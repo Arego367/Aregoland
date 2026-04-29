@@ -3,9 +3,25 @@ import { precacheAndRoute, cleanupOutdatedCaches } from "workbox-precaching";
 
 declare const self: ServiceWorkerGlobalScope;
 
+// ── Navigation Routing: domain-aware ─────────────────────────────────────────
+// aregoland.de (public website): Netz holt public.html via nginx — kein SW-Intercept.
+// dev.aregoland.de (App): Netz-first, offline-Fallback auf gecachte /index.html.
+self.addEventListener('fetch', (event) => {
+  if (event.request.mode !== 'navigate') return;
+  if (self.location.hostname === 'aregoland.de') return;
+  event.respondWith(
+    fetch(event.request).catch(async () => {
+      const cached = await caches.match('/index.html');
+      return cached ?? Response.error();
+    })
+  );
+});
+
 // ── Workbox Precaching ──────────────────────────────────────────────────────
 cleanupOutdatedCaches();
-precacheAndRoute(self.__WB_MANIFEST);
+// cleanUrls: false — verhindert, dass Workbox "/ " auf "/index.html" mappt.
+// Ohne das wuerde Workbox auf aregoland.de die App statt public.html ausliefern.
+precacheAndRoute(self.__WB_MANIFEST, { cleanUrls: false });
 
 // ── Reminder Storage (IndexedDB) ────────────────────────────────────────────
 
