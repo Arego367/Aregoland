@@ -3,6 +3,6 @@
   import App from "./app/App.tsx";
   import "./styles/index.css";
   import "./i18n/i18n";
+  import "./kz-inspect";
 
   createRoot(document.getElementById("root")!).render(<App />);
-  
