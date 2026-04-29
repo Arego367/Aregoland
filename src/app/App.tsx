@@ -1,0 +1,1792 @@
+import { useState, useEffect, useCallback, useRef, Component, type ReactNode, type ErrorInfo } from "react";
+
+// ── Error Boundary ──────────────────────────────────────────────────────────
+class AppErrorBoundary extends Component<{ children: ReactNode }, { error: Error | null }> {
+  state: { error: Error | null } = { error: null };
+  static getDerivedStateFromError(error: Error) { return { error }; }
+  componentDidCatch(error: Error, info: ErrorInfo) { console.error('[ErrorBoundary]', error, info.componentStack); }
+  render() {
+    if (this.state.error) {
+      return (
+        <div style={{ padding: 24, color: '#f87171', background: '#111827', minHeight: '100vh', fontFamily: 'monospace' }}>
+          <h2 style={{ fontSize: 18, marginBottom: 12 }}>Fehler beim Rendern</h2>
+          <pre style={{ fontSize: 12, whiteSpace: 'pre-wrap', color: '#fca5a5' }}>{this.state.error.message}</pre>
+          <pre style={{ fontSize: 10, whiteSpace: 'pre-wrap', color: '#6b7280', marginTop: 8 }}>{this.state.error.stack}</pre>
+          <button onClick={() => { this.setState({ error: null }); window.location.reload(); }}
+            style={{ marginTop: 16, padding: '8px 16px', background: '#2563eb', color: 'white', border: 'none', borderRadius: 8, cursor: 'pointer' }}>
+            Neu laden
+          </button>
+        </div>
+      );
+    }
+    return this.props.children;
+  }
+}
+import WelcomeScreen from "@/app/components/WelcomeScreen";
+import RegistrationScreen from "@/app/components/RegistrationScreen";
+import ChatListScreen from "@/app/components/ChatListScreen";
+import ProfileScreen from "@/app/components/ProfileScreen";
+import QRCodeScreen from "@/app/components/QRCodeScreen";
+import SettingsScreen from "@/app/components/SettingsScreen";
+import DashboardScreen from "@/app/components/DashboardScreen";
+import ChildProfileScreen from "@/app/components/ChildProfileScreen";
+import PeopleScreen from "@/app/components/PeopleScreen";
+import SpacesScreen from "@/app/components/SpacesScreen";
+import ConnectScreen from "@/app/components/ConnectScreen";
+import ChatScreen from "@/app/components/ChatScreen";
+import DocumentsScreen from "@/app/components/DocumentsScreen";
+import CalendarScreen from "@/app/components/CalendarScreen";
+import { Tab } from "@/app/types";
+import { loadIdentity, UserIdentity, setKindStatus } from "@/app/auth/identity";
+import { signData } from "@/app/auth/crypto";
+import { loadSubscription, hasAccess, initSubscription, getEffectiveStatus } from "@/app/auth/subscription";
+import { loadFsk, initFsk, saveFsk, type FskLevel, type FskStatus } from "@/app/auth/fsk";
+import { deriveRoomId, decodePayload, createSharePayload, encodePayload } from "@/app/auth/share";
+import { saveContact, isNonceUsed, markNonceUsed, loadContacts, removeContact } from "@/app/auth/contacts";
+import {
+  savePersistedChat, loadPersistedChats, updateChatLastMessage, deletePersistedChats,
+  clearChatUnread, incrementChatUnread, getTotalUnread, deleteAllHistory,
+  loadHistory, saveHistory, type StoredMessage,
+  savePendingMessage, loadPendingMessages, removePendingMessages, updateMessagesStatus,
+  deleteAllPending,
+  loadContactStatuses, setContactStatus, getContactStatus, deleteContactStatus, deleteAllContactStatuses,
+  type ContactStatus,
+} from "@/app/lib/chats";
+import { P2PManager, type P2PStatus, type CallSignal } from "@/app/lib/p2p-manager";
+import { removePendingRequest, sendSpaceSync, type SpaceSyncPayload } from "@/app/lib/spaces-api";
+import { SpaceVersionStore } from "@/app/lib/gossip";
+import { Phone, PhoneOff, Video } from "lucide-react";
+import { motion, AnimatePresence } from "motion/react";
+
+const DEFAULT_TABS: Tab[] = [
+  { id: "all", label: "Alle" },
+  { id: "family", label: "Familie" },
+  { id: "friends", label: "Freunde" },
+  { id: "work", label: "Arbeit" },
+  { id: "child", label: "Kinder" },
+  { id: "other", label: "Sonstige" },
+];
+
+function loadTabs(): Tab[] {
+  try {
+    const saved = JSON.parse(localStorage.getItem('arego_tabs') ?? '');
+    if (Array.isArray(saved) && saved.length > 0) return saved;
+  } catch { /* ignore */ }
+  return DEFAULT_TABS;
+}
+
+export default function App() {
+  const [currentScreen, setCurrentScreen] = useState<"welcome" | "registration" | "dashboard" | "chatList" | "profile" | "qrcode" | "settings" | "childProfile" | "people" | "spaces" | "connect" | "chatConversation" | "documents" | "calendar">(() => {
+    // Sofort prüfen ob Identity existiert — kein Flash zum WelcomeScreen
+    const hasIdentity = !!localStorage.getItem("aregoland_identity");
+    return hasIdentity ? "dashboard" : "welcome";
+  });
+  const [returnTo, setReturnTo] = useState<"dashboard" | "chatList" | "welcome" | "people" | "spaces" | "calendar" | "connect" | "documents">("dashboard");
+  const [qrCodeMode, setQrCodeMode] = useState<"display" | "scan">("display");
+  const [tabs, setTabsRaw] = useState<Tab[]>(loadTabs);
+  const setTabs = useCallback((newTabs: Tab[]) => {
+    setTabsRaw(newTabs);
+    localStorage.setItem('arego_tabs', JSON.stringify(newTabs));
+  }, []);
+  const [activeChatData, setActiveChatData] = useState<{ id: string; name: string; avatarUrl: string; isGroup: boolean; roomId: string } | null>(null);
+  const [identity, setIdentity] = useState<UserIdentity | null>(null);
+  const [subLocked, setSubLocked] = useState(false);
+  const [fskStatus, setFskStatus] = useState(() => loadFsk());
+  const [totalUnread, setTotalUnread] = useState(() => getTotalUnread());
+  const [onlineContacts, setOnlineContacts] = useState<Set<string>>(new Set());
+  const [hiddenStatusContacts, setHiddenStatusContacts] = useState<Set<string>>(new Set());
+  const [chatListVersion, setChatListVersion] = useState(0);
+  const [contactsVersion, setContactsVersion] = useState(0);
+  const [contactStatusMap, setContactStatusMap] = useState<Record<string, ContactStatus>>(() => loadContactStatuses());
+
+  // In-App Toast-Benachrichtigung (auf jedem Screen sichtbar)
+  const [toast, setToast] = useState<{ text: string; type: 'info' | 'warning'; onClick?: () => void; actionLabel?: string; onAction?: () => void } | null>(null);
+  useEffect(() => {
+    if (!toast) return;
+    const t = setTimeout(() => setToast(null), 6000);
+    return () => clearTimeout(t);
+  }, [toast]);
+
+  // Deep-Link in einen Space (spaceId + tab)
+  const [spaceDeepLink, setSpaceDeepLink] = useState<{ spaceId: string; tab?: string; autoCall?: 'audio' | 'video' } | null>(null);
+
+  // Eingehender Anruf wenn Chat nicht offen
+  const [incomingCall, setIncomingCall] = useState<{
+    roomId: string; chatId: string; chatName: string; chatAvatar: string;
+    callType: 'audio' | 'video';
+  } | null>(null);
+  const pendingCallOfferRef = useRef<CallSignal | null>(null);
+  const pendingCallIceRef = useRef<CallSignal[]>([]);
+
+  /** Setzt Contact-Status in localStorage + React State gleichzeitig */
+  const updateContactStatus = useCallback((aregoId: string, status: ContactStatus) => {
+    setContactStatus(aregoId, status);
+    setContactStatusMap((prev) => ({ ...prev, [aregoId]: status }));
+  }, []);
+
+  // P2P Status Map für UI (roomId → { status, error })
+  const [p2pStatuses, setP2PStatuses] = useState<Record<string, { status: P2PStatus; error: string | null }>>({});
+
+  // Handler-Refs: wenn ein ChatScreen offen ist, leitet er eingehende Nachrichten/Status-Updates/Call-Signale hierüber
+  const activeChatHandlerRef = useRef<((msg: StoredMessage) => void) | null>(null);
+  const activeChatStatusRef = useRef<((msgId: string, newStatus: StoredMessage['status']) => void) | null>(null);
+  const activeChatCallRef = useRef<((signal: import("@/app/lib/p2p-manager").CallSignal) => void) | null>(null);
+  const activeChatEditRef = useRef<((msgId: string, newText: string) => void) | null>(null);
+  const activeChatDeleteRef = useRef<((msgId: string) => void) | null>(null);
+  const activeChatDataRef = useRef(activeChatData);
+  useEffect(() => { activeChatDataRef.current = activeChatData; }, [activeChatData]);
+  const currentScreenRef = useRef(currentScreen);
+  useEffect(() => { currentScreenRef.current = currentScreen; }, [currentScreen]);
+
+  // ── P2P Connection Manager ─────────────────────────────────────────────────
+  const managerRef = useRef<P2PManager | null>(null);
+  if (!managerRef.current) managerRef.current = new P2PManager();
+  const manager = managerRef.current;
+
+  // Manager-Callbacks registrieren (einmalig)
+  useEffect(() => {
+    // Eingehende P2P-Nachricht
+    manager.onMessage((roomId, msg) => {
+      const msgId = msg.senderMsgId ?? `p2p-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+      const stored: StoredMessage = {
+        id: msgId,
+        text: msg.text,
+        sender: 'them',
+        timestamp: msg.timestamp,
+        status: 'delivered',
+        type: msg.type ?? 'text',
+        fileData: msg.fileData,
+        fileName: msg.fileName,
+        fileMime: msg.fileMime,
+      };
+
+      // Welcher Chat gehört zu diesem Room?
+      const chat = loadPersistedChats().find((c) => c.roomId === roomId);
+      const chatId = chat?.id;
+
+      // Ist der Chat gerade offen?
+      const isOpen =
+        currentScreenRef.current === 'chatConversation' &&
+        activeChatDataRef.current?.roomId === roomId &&
+        activeChatHandlerRef.current;
+
+      if (isOpen) {
+        // Live an ChatScreen weiterleiten — als gelesen markieren
+        stored.status = 'read';
+        activeChatHandlerRef.current!(stored);
+        // Lesebestätigung an Sender zurücksenden
+        if (msg.senderMsgId) manager.sendReadReceipt(roomId, [msg.senderMsgId]);
+      } else {
+        // Hintergrund: in localStorage speichern
+        const history = loadHistory(roomId);
+        history.push(stored);
+        saveHistory(roomId, history);
+      }
+
+      // Chat-Liste immer aktualisieren
+      if (chatId) {
+        updateChatLastMessage(chatId, msg.text);
+        setChatListVersion((v) => v + 1);
+        if (!isOpen) {
+          incrementChatUnread(chatId);
+          setTotalUnread(getTotalUnread());
+          // In-App Toast-Popup
+          const name = chat?.name ?? chatId;
+          const preview = msg.type === 'image' ? 'Bild'
+            : msg.type === 'file' ? (msg.fileName ?? 'Datei')
+            : msg.text.length > 60 ? msg.text.slice(0, 60) + '...' : msg.text;
+          setToast({ text: `${name}: ${preview}`, type: 'info' });
+          // Browser-Notification
+          if ('Notification' in window && Notification.permission === 'granted') {
+            new Notification(name, {
+              body: msg.text,
+              icon: '/favicon.ico',
+              tag: `arego-msg-${chatId}`,
+              silent: false,
+            });
+          }
+        }
+      }
+    });
+
+    // Status-Updates → React State + Pending-Flush
+    manager.onStatusChange((roomId, status, error) => {
+      setP2PStatuses((prev) => ({ ...prev, [roomId]: { status, error } }));
+
+      // Wenn Verbindung hergestellt → pending Nachrichten senden
+      if (status === 'connected') {
+        flushPending(roomId);
+      }
+    });
+
+    async function flushPending(roomId: string) {
+      const pending = loadPendingMessages(roomId);
+      if (pending.length === 0) return;
+
+      const delivered: string[] = [];
+      for (const { msgId, text } of pending) {
+        const ok = await manager.send(roomId, text, msgId);
+        if (ok) delivered.push(msgId);
+        else break; // Verbindung wieder weg → aufhören
+      }
+
+      if (delivered.length === 0) return;
+
+      // History + Pending-Queue aktualisieren
+      updateMessagesStatus(roomId, delivered, 'delivered');
+      removePendingMessages(roomId, delivered);
+
+      // Wenn ChatScreen offen → lokalen State aktualisieren
+      if (activeChatDataRef.current?.roomId === roomId && activeChatStatusRef.current) {
+        for (const msgId of delivered) {
+          activeChatStatusRef.current(msgId, 'delivered');
+        }
+      }
+    }
+
+    // Anruf-Signaling → an ChatScreen oder globalen Handler weiterleiten
+    manager.onCallSignal((roomId, signal) => {
+      console.log('[App] Call-Signal empfangen:', signal.action, 'roomId:', roomId, 'chatOffen:', activeChatDataRef.current?.roomId === roomId, 'handler:', !!activeChatCallRef.current);
+
+      // Chat ist offen → direkt weiterleiten
+      if (activeChatDataRef.current?.roomId === roomId && activeChatCallRef.current) {
+        activeChatCallRef.current(signal);
+        return;
+      }
+
+      // Chat ist NICHT offen → Anruf puffern
+      if (signal.action === 'offer') {
+        pendingCallOfferRef.current = signal;
+        pendingCallIceRef.current = [];
+        const chat = loadPersistedChats().find((c) => c.roomId === roomId);
+        if (chat) {
+          setIncomingCall({
+            roomId, chatId: chat.id, chatName: chat.name,
+            chatAvatar: chat.avatarUrl, callType: signal.callType,
+          });
+        }
+      } else if (signal.action === 'ice' && pendingCallOfferRef.current) {
+        pendingCallIceRef.current.push(signal);
+      } else if (signal.action === 'hangup') {
+        pendingCallOfferRef.current = null;
+        pendingCallIceRef.current = [];
+        setIncomingCall(null);
+      }
+    });
+
+    // Kontakt-Entfernung vom Peer über DataChannel empfangen
+    manager.onContactRemoved((connRoomId, aregoId) => {
+      // Name vor dem Löschen nachschlagen
+      const contact = loadContacts().find((c) => c.aregoId === aregoId);
+      const name = contact?.displayName ?? aregoId;
+      handleContactRemovedByPeer(aregoId, name, connRoomId);
+    });
+
+    // Lesebestätigung vom Peer empfangen → Nachrichten-Status auf 'read' setzen
+    manager.onReadReceipt((roomId, msgIds) => {
+      updateMessagesStatus(roomId, msgIds, 'read');
+      // Wenn ChatScreen offen → lokalen State aktualisieren
+      if (activeChatDataRef.current?.roomId === roomId && activeChatStatusRef.current) {
+        for (const msgId of msgIds) {
+          activeChatStatusRef.current(msgId, 'read');
+        }
+      }
+    });
+
+    // Edit-Signal vom Peer empfangen → Nachricht in History + ChatScreen aktualisieren
+    manager.onMessageEdit((roomId, msgId, newText) => {
+      // localStorage aktualisieren
+      const history = loadHistory(roomId);
+      const idx = history.findIndex((m) => m.id === msgId);
+      if (idx !== -1) {
+        history[idx] = { ...history[idx], text: newText, isEdited: true };
+        saveHistory(roomId, history);
+      }
+      // Wenn ChatScreen offen → lokalen State aktualisieren
+      if (activeChatDataRef.current?.roomId === roomId && activeChatEditRef.current) {
+        activeChatEditRef.current(msgId, newText);
+      }
+    });
+
+    // Delete-Signal vom Peer empfangen → Nachricht aus History + ChatScreen entfernen
+    manager.onMessageDelete((roomId, msgId) => {
+      // localStorage aktualisieren
+      const history = loadHistory(roomId);
+      const filtered = history.filter((m) => m.id !== msgId);
+      if (filtered.length !== history.length) {
+        saveHistory(roomId, filtered);
+      }
+      // Wenn ChatScreen offen → lokalen State aktualisieren
+      if (activeChatDataRef.current?.roomId === roomId && activeChatDeleteRef.current) {
+        activeChatDeleteRef.current(msgId);
+      }
+    });
+
+    // Kontakt-Austausch über DataChannel — Status prüfen
+    manager.onContactDiscovered((info) => {
+      const status = getContactStatus(info.aregoId);
+      if (status === 'removed') return; // entfernter Kontakt → nicht re-adden via Handshake
+
+      // Prüfen ob Kontakt wirklich neu ist (für Toast)
+      const isNew = !loadContacts().some((c) => c.aregoId === info.aregoId);
+
+      saveContact({
+        aregoId: info.aregoId,
+        displayName: info.displayName,
+        publicKeyJwk: info.publicKeyJwk,
+        addedAt: new Date().toISOString(),
+      });
+
+      // PersistedChat anlegen wenn noch nicht vorhanden (damit Chat in Liste erscheint)
+      const existingChats = loadPersistedChats();
+      if (!existingChats.some((c) => c.id === info.aregoId)) {
+        // Room-ID aus den aktiven Verbindungen ableiten
+        const matchingRoom = manager.getRoomIds().find((rid) => rid.includes(info.aregoId));
+        if (matchingRoom) {
+          savePersistedChat({
+            id: info.aregoId, name: info.displayName, avatarUrl: '',
+            isGroup: false, lastMessage: '', roomId: matchingRoom,
+            time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+            sortKey: Date.now(), unreadCount: 0,
+          });
+        }
+      }
+
+      // Status auf 'pending' setzen wenn noch kein Status existiert
+      if (isNew && !status) {
+        updateContactStatus(info.aregoId, 'pending');
+      }
+
+      setContactsVersion((v) => v + 1);
+      setChatListVersion((v) => v + 1);
+
+      // In-App Toast + Browser-Notification für neue Kontakte
+      if (isNew) {
+        console.log('[App] Neuer Kontakt via P2P entdeckt:', info.displayName, info.aregoId);
+        setToast({ text: `${info.displayName} hat dich als Kontakt hinzugefügt`, type: 'info' });
+        if ('Notification' in window && Notification.permission === 'granted') {
+          new Notification('Neuer Kontakt', {
+            body: `${info.displayName} hat dich als Kontakt hinzugefügt`,
+            icon: '/favicon.ico',
+            tag: `arego-contact-${info.aregoId}`,
+          });
+        }
+      }
+    });
+
+    return () => manager.disconnectAll();
+  }, [manager]);
+
+  // ── Verbindungen starten wenn Identität da ────────────────────────────────
+  useEffect(() => {
+    if (!identity) return;
+
+    // Identity-Payload für alle Verbindungen
+    manager.setIdentityPayload(
+      JSON.stringify({
+        aregoId: identity.aregoId,
+        displayName: identity.displayName,
+        publicKeyJwk: identity.publicKeyJwk,
+      }),
+    );
+
+    // Signal Key-Manager initialisieren (ARE-342)
+    const serverBase = `${window.location.protocol}//${window.location.host}`;
+    import('@/app/lib/signal/key-manager').then(({ initializeKeyManager }) => {
+      initializeKeyManager(identity.aregoId, identity.privateKeyJwk, serverBase)
+        .then((result) => {
+          manager.setSignalStore(result.store);
+          console.log('[App] Signal Key-Manager initialisiert', result.isNewIdentity ? '(neue Identität)' : '(geladen)');
+        })
+        .catch((err) => console.warn('[App] Signal Key-Manager Fehler:', err));
+    });
+
+    // Für jeden persistierten Chat eine Verbindung starten
+    const chats = loadPersistedChats();
+    for (const chat of chats) {
+      if (chat.roomId.includes(':')) {
+        manager.connect(chat.roomId);
+      }
+    }
+
+    // Notification-Permission anfordern
+    if ('Notification' in window && Notification.permission === 'default') {
+      Notification.requestPermission();
+    }
+  }, [identity?.aregoId, manager]);
+
+  // ── Zentrale Logik: Kontakt wurde vom Peer entfernt ─────────────────────────
+  const handleContactRemovedByPeer = useCallback((aregoId: string, displayName: string, roomId: string | null) => {
+    // Status auf 'removed' setzen — Chat bleibt sichtbar, aber gesperrt
+    updateContactStatus(aregoId, 'removed');
+
+    // System-Nachricht in Chat-History schreiben
+    if (roomId) {
+      const history = loadHistory(roomId);
+      history.push({
+        id: `sys-${Date.now()}`,
+        text: `${displayName} hat dich aus den Kontakten entfernt.`,
+        sender: 'them',
+        timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+        status: 'read',
+        type: 'text',
+      });
+      saveHistory(roomId, history);
+    }
+
+    // Kontakt aus Kontaktliste entfernen (aber PersistedChat bleibt!)
+    removeContact(aregoId);
+    setContactsVersion((v) => v + 1);
+    setChatListVersion((v) => v + 1);
+    setOnlineContacts((prev) => { const next = new Set(prev); next.delete(aregoId); return next; });
+
+    // P2P-Verbindung trennen
+    if (roomId) manager.disconnect(roomId);
+
+    // In-App Toast + Browser-Notification
+    setToast({ text: `${displayName} hat dich aus den Kontakten entfernt`, type: 'warning' });
+    if ('Notification' in window && Notification.permission === 'granted') {
+      new Notification('Kontakt entfernt', {
+        body: `${displayName} hat dich aus den Kontakten entfernt`,
+        icon: '/favicon.ico',
+        tag: `arego-remove-${aregoId}`,
+      });
+    }
+  }, [manager, updateContactStatus]);
+
+  // Einmaliger Beta-Willkommens-Toast
+  const [showBetaWelcome, setShowBetaWelcome] = useState(false);
+  const dismissBetaWelcome = useCallback(() => {
+    setShowBetaWelcome(false);
+    sessionStorage.setItem('aregoland_beta_welcome_seen', 'true');
+  }, []);
+
+  // Dark Mode beim Start anwenden
+  useEffect(() => {
+    const isDark = localStorage.getItem('aregoland_dark_mode') !== 'false';
+    document.documentElement.classList.toggle('dark', isDark);
+    document.documentElement.classList.toggle('light', !isDark);
+  }, []);
+
+  // Beim Start prüfen ob bereits eine Identität existiert → direkt zum Startscreen
+  // Server ist die einzige Wahrheitsquelle — /whoami überschreibt lokale Daten
+  useEffect(() => {
+    const existing = loadIdentity();
+    if (existing) {
+      setIdentity(existing);
+      // FSK-Status laden — Legacy-Accounts ohne FSK erhalten initFsk
+      let fsk = loadFsk();
+      if (!fsk) fsk = initFsk();
+      setFskStatus(fsk);
+
+      // Server als Wahrheitsquelle: /whoami überschreibt lokale FSK, Abo, Kind-Status
+      fetch(`/whoami/${encodeURIComponent(existing.aregoId)}`)
+        .then(r => r.ok ? r.json() : null)
+        .then(data => {
+          if (data) {
+            // FSK-Level vom Server übernehmen, verified/method lokal beibehalten
+            const serverFsk: FskLevel = [6, 12, 16, 18].includes(data.fsk_stufe) ? data.fsk_stufe : 6;
+            const localVerified = fsk?.verified ?? false;
+            const updatedFsk: FskStatus = {
+              level: serverFsk,
+              verified: localVerified || (serverFsk > 6 && !!fsk?.method),
+              verifiedAt: fsk?.verifiedAt ?? null,
+              method: fsk?.method ?? null,
+            };
+            saveFsk(updatedFsk);
+            setFskStatus(updatedFsk);
+
+            // Kind-Status vom Server übernehmen
+            if (data.verwalter_1) setKindStatus(data.verwalter_1);
+            if (data.verwalter_2) setKindStatus(data.verwalter_2);
+          }
+        })
+        .catch(() => {}); // Offline: lokale Daten als Fallback
+
+      // Abo pruefen — Legacy-Accounts ohne Subscription erhalten ein Trial
+      let sub = loadSubscription();
+      if (!sub) sub = initSubscription();
+      if (!hasAccess(sub)) {
+        setSubLocked(true);
+        setCurrentScreen("settings");
+        return;
+      }
+      // Auth passiert jetzt per WebSocket-Handshake, nicht per HTTP
+      const saved = localStorage.getItem("aregoland_start_screen");
+      const screenMap: Record<string, string> = { community: "spaces" };
+      const mapped = screenMap[saved ?? ""] ?? saved;
+      const validScreens = ["dashboard", "chatList", "calendar", "people", "spaces", "connect", "documents", "pay"];
+      if (mapped && validScreens.includes(mapped)) {
+        setCurrentScreen(mapped as any);
+        setReturnTo(mapped === "chatList" ? "chatList" : "dashboard");
+      } else {
+        setCurrentScreen("dashboard");
+      }
+    }
+  }, []);
+
+  // Cloud Auto-Backup beim Start (ARE-307)
+  useEffect(() => {
+    if (!identity) return;
+    import("@/app/lib/backup").then(({ autoBackupIfNeeded }) => {
+      autoBackupIfNeeded().catch(() => {});
+    });
+  }, [identity?.aregoId]);
+
+  // Beta-Willkommens-Toast nach Login anzeigen (einmalig)
+  useEffect(() => {
+    if (identity && sessionStorage.getItem('aregoland_beta_welcome_seen') !== 'true') {
+      setShowBetaWelcome(true);
+    }
+  }, [identity]);
+
+  // Persistenter Inbox-Listener + Online-Presence
+  useEffect(() => {
+    if (!identity) return;
+
+    const proto = window.location.protocol === 'https:' ? 'wss' : 'ws';
+    const ws = new WebSocket(`${proto}://${window.location.host}/ws-signal`);
+    (window as any).__aregoWs = ws;
+
+    ws.onopen = () => {
+      // Auth-Handshake: Arego-ID + Abo + FSK + Kontakte in einer Nachricht
+      const sub = loadSubscription();
+      const fskData = loadFsk();
+      const contacts = loadContacts();
+      const hideOnline = localStorage.getItem("aregoland_hide_online") !== "false";
+      ws.send(JSON.stringify({
+        type: 'auth',
+        aregoId: identity.aregoId,
+        displayName: identity.displayName,
+        publicKeyJwk: identity.publicKeyJwk,
+        abo_status: sub ? getEffectiveStatus(sub) : 'trial',
+        abo_gueltig_bis: sub?.expiresAt ?? sub?.trialEnd ?? null,
+        fsk_stufe: fskData?.level ?? 6,
+        watchIds: contacts.map((c) => c.aregoId),
+        hideOnlineStatus: hideOnline,
+      }));
+
+      // Inbox-Room joinen nach Auth
+      ws.send(JSON.stringify({ type: 'join', roomId: `inbox:${identity.aregoId}` }));
+
+      // Invite-Registry Heartbeat (alle 2 Tage)
+      try {
+        const lastHb = localStorage.getItem('aregoland_invite_heartbeat');
+        if (!lastHb || Date.now() - new Date(lastHb).getTime() > 2 * 24 * 60 * 60 * 1000) {
+          fetch('/invite/heartbeat', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ founderId: identity.aregoId }),
+          }).then(() => localStorage.setItem('aregoland_invite_heartbeat', new Date().toISOString())).catch(() => {});
+        }
+      } catch { /* ignore */ }
+    };
+
+    ws.onmessage = (e) => {
+      try {
+        const msg = JSON.parse(e.data as string);
+
+        // Auth-Handshake Antwort
+        if (msg.type === 'auth_ok') {
+          // Kind-Status vom Server synchronisieren (Server = Wahrheitsquelle)
+          try {
+            const idRaw = localStorage.getItem('aregoland_identity');
+            if (idRaw) {
+              const id = JSON.parse(idRaw);
+              const serverIstKind = !!msg.ist_kind;
+              if (id.ist_kind !== serverIstKind) {
+                id.ist_kind = serverIstKind;
+                if (!serverIstKind) {
+                  delete id.accountType;
+                  id.verwalter = [];
+                } else {
+                  id.verwalter = msg.verwalter ?? [];
+                }
+                localStorage.setItem('aregoland_identity', JSON.stringify(id));
+              }
+            }
+          } catch {}
+
+          // Initiale Presence-Daten aus Auth-Antwort
+          if (msg.statuses) {
+            setOnlineContacts((prev) => {
+              const next = new Set(prev);
+              for (const [id, online] of Object.entries(msg.statuses)) {
+                if (online === true) next.add(id); else next.delete(id);
+              }
+              return next;
+            });
+            setHiddenStatusContacts((prev) => {
+              const next = new Set(prev);
+              for (const [id, online] of Object.entries(msg.statuses)) {
+                if (online === null) next.add(id); else next.delete(id);
+              }
+              return next;
+            });
+          }
+
+          // Familien-Kontakte automatisch anlegen (Verwalter <-> Kind)
+          console.log('[App] auth_ok family_contacts:', msg.family_contacts?.length ?? 0, msg.family_contacts);
+          if (Array.isArray(msg.family_contacts) && msg.family_contacts.length > 0 && identity) {
+            const existingContacts = loadContacts();
+            let changed = false;
+            for (const fc of msg.family_contacts) {
+              console.log('[App] family_contact prüfe:', fc.aregoId, 'key?', !!fc.publicKeyJwk);
+              if (!fc.aregoId || !fc.publicKeyJwk || fc.aregoId === identity.aregoId) continue;
+              const exists = existingContacts.some(c => c.aregoId === fc.aregoId);
+              if (!exists) {
+                // Kontakt speichern
+                saveContact({
+                  aregoId: fc.aregoId,
+                  displayName: fc.displayName || fc.aregoId,
+                  publicKeyJwk: fc.publicKeyJwk,
+                  addedAt: new Date().toISOString(),
+                });
+                // Status: mutual (Familie)
+                updateContactStatus(fc.aregoId, 'mutual');
+                // Kategorie: Familie
+                try {
+                  const cats = JSON.parse(localStorage.getItem('arego_contact_categories') ?? '{}');
+                  cats[fc.aregoId] = ['family'];
+                  localStorage.setItem('arego_contact_categories', JSON.stringify(cats));
+                } catch {}
+                // PersistedChat anlegen
+                const rid = deriveRoomId(identity.aregoId, fc.aregoId);
+                const existingChat = loadPersistedChats().find(c => c.id === fc.aregoId);
+                if (!existingChat) {
+                  savePersistedChat({
+                    id: fc.aregoId, name: fc.displayName || fc.aregoId, avatarUrl: '',
+                    isGroup: false, lastMessage: '', roomId: rid,
+                    time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+                    sortKey: Date.now(), unreadCount: 0,
+                  });
+                }
+                manager.connect(rid);
+                changed = true;
+              }
+            }
+            if (changed) {
+              setContactsVersion(v => v + 1);
+              setChatListVersion(v => v + 1);
+            }
+          }
+
+          // Offline-Queue: Ausstehende Verwalter-Einstellungen abholen (Kind-Konten)
+          if (identity && msg.ist_kind) {
+            const ts = new Date().toISOString();
+            signData(identity.privateKeyJwk, identity.aregoId + 'pending' + ts).then(sig => {
+              const params = new URLSearchParams({ requester_id: identity.aregoId, signature: sig, timestamp: ts });
+              fetch(`/child-settings/pending/${encodeURIComponent(identity.aregoId)}?${params}`)
+                .then(r => r.ok ? r.json() : null)
+                .then(data => {
+                  if (data?.pending?.length) {
+                    for (const entry of data.pending) {
+                      window.dispatchEvent(new CustomEvent('arego-child-settings-update', {
+                        detail: { type: 'child_settings_update', kind_id: identity.aregoId, kategorie: entry.kategorie, verwalter_id: entry.verwalter_id, payload_encrypted: entry.payload_encrypted },
+                      }));
+                    }
+                  }
+                }).catch(() => {});
+            }).catch(() => {});
+          }
+
+          return;
+        }
+
+        if (msg.type === 'auth_error') {
+          console.error('Auth fehlgeschlagen:', msg.error, msg.message);
+          return;
+        }
+
+        if (msg.type === 'presence_update' && msg.statuses) {
+          setOnlineContacts((prev) => {
+            const next = new Set(prev);
+            for (const [id, online] of Object.entries(msg.statuses)) {
+              if (online === true) next.add(id); else next.delete(id);
+            }
+            return next;
+          });
+          setHiddenStatusContacts((prev) => {
+            const next = new Set(prev);
+            for (const [id, online] of Object.entries(msg.statuses)) {
+              if (online === null) next.add(id); else next.delete(id);
+            }
+            return next;
+          });
+          return;
+        }
+
+        // Kind-Eltern-Verknuepfung — Toast anzeigen (Dedup: nur einmal pro child_id/parent_id)
+        if (msg.type === 'child_linked') {
+          const dedupKey = `child_linked_${msg.child_id ?? ''}_${msg.parent_id ?? ''}`;
+          if (sessionStorage.getItem(dedupKey)) return; // Bereits verarbeitet
+          sessionStorage.setItem(dedupKey, '1');
+
+          if (msg.role === 'child' && msg.parent_id) {
+            // Kind: Verwalter lokal speichern
+            setKindStatus(msg.parent_id);
+          }
+
+          // Automatisch als Kontakte verknüpfen — eigene Identität an Gegenseite senden
+          const currentId = identity ?? loadIdentity();
+          if (currentId) {
+            const targetId = msg.role === 'parent' ? msg.child_id : msg.parent_id;
+            if (targetId) {
+              const myPayload = createSharePayload(currentId, 24 * 60 * 60 * 1000);
+              const proto = location.protocol === 'https:' ? 'wss' : 'ws';
+              const reverseWs = new WebSocket(`${proto}://${location.host}/ws-signal`);
+              reverseWs.onopen = () => {
+                reverseWs.send(JSON.stringify({ type: 'join', roomId: `inbox:${targetId}` }));
+                reverseWs.send(JSON.stringify({ type: 'contact_reverse', payload: encodePayload(myPayload), family: true }));
+                setTimeout(() => reverseWs.close(), 3000);
+              };
+              reverseWs.onerror = () => reverseWs.close();
+            }
+          }
+
+          // Toast anzeigen
+          const toastEl = document.createElement('div');
+          toastEl.className = 'fixed top-4 left-1/2 -translate-x-1/2 z-50 bg-green-600 text-white px-5 py-2.5 rounded-xl shadow-2xl text-sm font-medium max-w-xs text-center';
+          toastEl.textContent = msg.role === 'parent'
+            ? 'Kind erfolgreich verkn\u00fcpft'
+            : 'Du wurdest mit einem Elternteil verkn\u00fcpft';
+          document.body.appendChild(toastEl);
+          setTimeout(() => toastEl.remove(), 4000);
+          return;
+        }
+
+        // Kind-Aktionsanfrage — Verwalter bekommt Toast zum Zulassen/Ablehnen
+        if (msg.type === 'child_action_request' && msg.child_id) {
+          const toastEl = document.createElement('div');
+          toastEl.className = 'fixed top-4 left-1/2 -translate-x-1/2 z-50 bg-blue-600 text-white px-5 py-3 rounded-xl shadow-2xl text-sm font-medium max-w-sm text-center space-y-2';
+          toastEl.innerHTML = `
+            <p>${msg.child_id} m\u00f6chte: <strong>${msg.details ?? msg.action}</strong></p>
+            <div style="display:flex;gap:8px;justify-content:center">
+              <button id="cr-allow" style="padding:6px 16px;border-radius:8px;background:#16a34a;color:white;font-weight:600;border:none;cursor:pointer">Zulassen</button>
+              <button id="cr-deny" style="padding:6px 16px;border-radius:8px;background:#dc2626;color:white;font-weight:600;border:none;cursor:pointer">Ablehnen</button>
+            </div>`;
+          document.body.appendChild(toastEl);
+          const respond = (approved: boolean) => {
+            ws.send(JSON.stringify({ type: 'child_action_response', child_id: msg.child_id, request_id: msg.request_id, approved, action: msg.action }));
+            toastEl.remove();
+          };
+          toastEl.querySelector('#cr-allow')?.addEventListener('click', () => respond(true));
+          toastEl.querySelector('#cr-deny')?.addEventListener('click', () => respond(false));
+          setTimeout(() => toastEl.remove(), 30000);
+          return;
+        }
+
+        // Kind bekommt Antwort auf Aktionsanfrage
+        if (msg.type === 'child_action_response') {
+          const toastEl = document.createElement('div');
+          toastEl.className = `fixed top-4 left-1/2 -translate-x-1/2 z-50 ${msg.approved ? 'bg-green-600' : 'bg-red-600'} text-white px-5 py-2.5 rounded-xl shadow-2xl text-sm font-medium max-w-xs text-center`;
+          toastEl.textContent = msg.approved ? 'Dein Verwalter hat die Aktion erlaubt.' : 'Dein Verwalter hat die Aktion abgelehnt.';
+          document.body.appendChild(toastEl);
+          setTimeout(() => toastEl.remove(), 4000);
+          return;
+        }
+
+        // Verwalter: Kind hat FSK hochgestuft
+        if (msg.type === 'child_fsk_upgraded' && msg.child_id) {
+          const toastEl = document.createElement('div');
+          toastEl.className = 'fixed top-4 left-1/2 -translate-x-1/2 z-50 bg-blue-600 text-white px-5 py-2.5 rounded-xl shadow-2xl text-sm font-medium max-w-xs text-center';
+          toastEl.textContent = `Dein Kind hat sich auf FSK ${msg.new_fsk} hochgestuft.`;
+          document.body.appendChild(toastEl);
+          setTimeout(() => toastEl.remove(), 5000);
+          return;
+        }
+
+        // Kind: Verwalter hat Profil aktualisiert (legacy)
+        if (msg.type === 'child_profile_updated') {
+          try {
+            const profile = JSON.parse(localStorage.getItem('arego_profile') ?? '{}');
+            if (msg.firstName !== undefined) profile.firstName = msg.firstName;
+            if (msg.lastName !== undefined) profile.lastName = msg.lastName;
+            if (msg.nickname !== undefined) profile.nickname = msg.nickname;
+            localStorage.setItem('arego_profile', JSON.stringify(profile));
+            const idRaw = localStorage.getItem('aregoland_identity');
+            if (idRaw) {
+              const id = JSON.parse(idRaw);
+              const fullName = [msg.firstName, msg.lastName].filter(Boolean).join(' ');
+              if (fullName) id.displayName = fullName;
+              localStorage.setItem('aregoland_identity', JSON.stringify(id));
+            }
+            window.dispatchEvent(new Event('arego-profile-updated'));
+          } catch {}
+          const toastEl = document.createElement('div');
+          toastEl.className = 'fixed top-4 left-1/2 -translate-x-1/2 z-50 bg-blue-600 text-white px-5 py-2.5 rounded-xl shadow-2xl text-sm font-medium max-w-xs text-center';
+          toastEl.textContent = 'Dein Verwalter hat deinen Namen ge\u00e4ndert.';
+          document.body.appendChild(toastEl);
+          setTimeout(() => toastEl.remove(), 4000);
+          return;
+        }
+
+        // Kind/Verwalter: Vollständiges Profil-Sync vom Verwalter
+        if (msg.type === 'child_profile_sync' && msg.child_id && msg.profile) {
+          // ACK sofort senden damit Server die Nachricht als zugestellt markiert
+          if (ws.readyState === 1) {
+            ws.send(JSON.stringify({ type: 'child_profile_sync_ack', child_id: msg.child_id }));
+          }
+          const isMe = identity && msg.child_id === identity.aregoId;
+          if (isMe) {
+            // Ich bin das Kind — Profil übernehmen
+            try {
+              const current = JSON.parse(localStorage.getItem('arego_profile') ?? '{}');
+              const p = msg.profile;
+              if (p.firstName !== undefined) current.firstName = p.firstName;
+              if (p.lastName !== undefined) current.lastName = p.lastName;
+              if (p.nickname !== undefined) current.nickname = p.nickname;
+              if (p.status !== undefined) current.status = p.status;
+              if (p.addresses !== undefined) current.addresses = p.addresses;
+              if (p.socialLinks !== undefined) current.socialLinks = p.socialLinks;
+              if (p.contactEntries !== undefined) current.contactEntries = p.contactEntries;
+              if (p.avatarBase64 !== undefined) current.avatarBase64 = p.avatarBase64;
+              localStorage.setItem('arego_profile', JSON.stringify(current));
+              const idRaw = localStorage.getItem('aregoland_identity');
+              if (idRaw) {
+                const id = JSON.parse(idRaw);
+                const fullName = [p.firstName, p.lastName].filter(Boolean).join(' ');
+                if (fullName) id.displayName = fullName;
+                localStorage.setItem('aregoland_identity', JSON.stringify(id));
+              }
+              window.dispatchEvent(new Event('arego-profile-updated'));
+            } catch {}
+            const toastEl = document.createElement('div');
+            toastEl.className = 'fixed top-4 left-1/2 -translate-x-1/2 z-50 bg-blue-600 text-white px-5 py-2.5 rounded-xl shadow-2xl text-sm font-medium max-w-xs text-center';
+            toastEl.textContent = 'Dein Verwalter hat dein Profil aktualisiert.';
+            document.body.appendChild(toastEl);
+            setTimeout(() => toastEl.remove(), 4000);
+          } else {
+            // Ich bin der andere Verwalter — Kind-Profil lokal speichern
+            try {
+              const childProfiles = JSON.parse(localStorage.getItem('arego_child_profiles') ?? '{}');
+              childProfiles[msg.child_id] = { ...childProfiles[msg.child_id], ...msg.profile, updatedAt: new Date().toISOString() };
+              localStorage.setItem('arego_child_profiles', JSON.stringify(childProfiles));
+              window.dispatchEvent(new Event('arego-child-profile-updated'));
+            } catch {}
+          }
+          return;
+        }
+
+        // Verwalter: Kind hat eigene Felder bearbeitet (Nickname, Social Media ab FSK 16)
+        if (msg.type === 'child_profile_self_edit' && msg.child_id && msg.profile) {
+          try {
+            const childProfiles = JSON.parse(localStorage.getItem('arego_child_profiles') ?? '{}');
+            const existing = childProfiles[msg.child_id] ?? {};
+            if (msg.profile.nickname !== undefined) existing.nickname = msg.profile.nickname;
+            if (msg.profile.socialLinks !== undefined) existing.socialLinks = msg.profile.socialLinks;
+            if (msg.profile.contactEntries !== undefined) existing.contactEntries = msg.profile.contactEntries;
+            existing.updatedAt = new Date().toISOString();
+            childProfiles[msg.child_id] = existing;
+            localStorage.setItem('arego_child_profiles', JSON.stringify(childProfiles));
+            window.dispatchEvent(new Event('arego-child-profile-updated'));
+          } catch {}
+          const toastEl = document.createElement('div');
+          toastEl.className = 'fixed top-4 left-1/2 -translate-x-1/2 z-50 bg-blue-600 text-white px-5 py-2.5 rounded-xl shadow-2xl text-sm font-medium max-w-xs text-center';
+          toastEl.textContent = 'Dein Kind hat sein Profil bearbeitet.';
+          document.body.appendChild(toastEl);
+          setTimeout(() => toastEl.remove(), 4000);
+          return;
+        }
+
+        // Kind: FSK 18 — Loslösung vom Verwalter
+        if (msg.type === 'child_detached') {
+          const isMe = identity && msg.child_id === identity.aregoId;
+          if (isMe) {
+            // Eigenes Konto: Verwalter-Daten entfernen, Abo auf trial setzen
+            try {
+              const idRaw = localStorage.getItem('aregoland_identity');
+              if (idRaw) {
+                const id = JSON.parse(idRaw);
+                delete id.ist_kind;
+                id.verwalter = [];
+                id.accountType = 'adult';
+                localStorage.setItem('aregoland_identity', JSON.stringify(id));
+              }
+              // Abo auf trial setzen
+              const abo = { status: 'trial', gueltigBis: msg.abo_gueltig_bis };
+              localStorage.setItem('aregoland_abo', JSON.stringify(abo));
+              window.dispatchEvent(new Event('arego-profile-updated'));
+            } catch {}
+            const toastEl = document.createElement('div');
+            toastEl.className = 'fixed top-4 left-1/2 -translate-x-1/2 z-50 bg-green-600 text-white px-5 py-2.5 rounded-xl shadow-2xl text-sm font-medium max-w-xs text-center';
+            toastEl.textContent = 'Du bist jetzt volljährig — dein Konto ist eigenständig!';
+            document.body.appendChild(toastEl);
+            setTimeout(() => toastEl.remove(), 6000);
+          } else {
+            // Verwalter: Kind aus linkedChildren entfernen
+            try {
+              const childProfiles = JSON.parse(localStorage.getItem('arego_child_profiles') ?? '{}');
+              delete childProfiles[msg.child_id];
+              localStorage.setItem('arego_child_profiles', JSON.stringify(childProfiles));
+              window.dispatchEvent(new Event('arego-child-profile-updated'));
+            } catch {}
+            const toastEl = document.createElement('div');
+            toastEl.className = 'fixed top-4 left-1/2 -translate-x-1/2 z-50 bg-blue-600 text-white px-5 py-2.5 rounded-xl shadow-2xl text-sm font-medium max-w-xs text-center';
+            toastEl.textContent = `Dein Kind (FSK ${msg.new_fsk}) ist jetzt eigenständig.`;
+            document.body.appendChild(toastEl);
+            setTimeout(() => toastEl.remove(), 5000);
+          }
+          return;
+        }
+
+        // Kind: Verwalter hat Einstellung geaendert (child_settings_update)
+        if (msg.type === 'child_settings_update' && msg.kind_id && msg.kategorie) {
+          window.dispatchEvent(new CustomEvent('arego-child-settings-update', { detail: msg }));
+          const toastEl = document.createElement('div');
+          toastEl.className = 'fixed top-4 left-1/2 -translate-x-1/2 z-50 bg-blue-600 text-white px-5 py-2.5 rounded-xl shadow-2xl text-sm font-medium max-w-xs text-center';
+          toastEl.textContent = `Dein Verwalter hat eine Einstellung ge\u00e4ndert (${msg.kategorie}).`;
+          document.body.appendChild(toastEl);
+          setTimeout(() => toastEl.remove(), 4000);
+          return;
+        }
+
+        // Verwalter: Kind hat Verwalter-Zugriff geaendert (Selbstbestimmung ab FSK 16)
+        if (msg.type === 'verwalter_access_changed' && msg.kind_id !== undefined) {
+          window.dispatchEvent(new CustomEvent('arego-verwalter-access-changed', { detail: msg }));
+          const toastEl = document.createElement('div');
+          toastEl.className = `fixed top-4 left-1/2 -translate-x-1/2 z-50 ${msg.verwalter_einstellungen_erlaubt ? 'bg-green-600' : 'bg-orange-600'} text-white px-5 py-2.5 rounded-xl shadow-2xl text-sm font-medium max-w-xs text-center`;
+          toastEl.textContent = msg.verwalter_einstellungen_erlaubt
+            ? 'Dein Kind hat Verwalter-Einstellungen wieder aktiviert.'
+            : 'Dein Kind hat Verwalter-Einstellungen deaktiviert.';
+          document.body.appendChild(toastEl);
+          setTimeout(() => toastEl.remove(), 5000);
+          return;
+        }
+
+        // Kontakt-Entfernung über Inbox empfangen
+        if (msg.type === 'contact_removed' && typeof msg.aregoId === 'string') {
+          const removedId = msg.aregoId;
+          const name = msg.displayName ?? removedId;
+          const rid = identity ? deriveRoomId(identity.aregoId, removedId) : null;
+          handleContactRemovedByPeer(removedId, name, rid);
+          return;
+        }
+
+        // Beitrittsanfrage empfangen (Gründer)
+        if (msg.type === 'join_request' && typeof msg.user_name === 'string') {
+          const reqSpaceId = msg.space_id;
+          const reqUserId = msg.user_id;
+          const reqUserName = msg.user_name || msg.user_id;
+          setToast({
+            text: `Neue Beitrittsanfrage von ${reqUserName}`,
+            type: 'info',
+            onClick: () => {
+              setSpaceDeepLink({ spaceId: reqSpaceId, tab: 'members' });
+              setCurrentScreen('spaces');
+              setToast(null);
+            },
+            actionLabel: 'Annehmen',
+            onAction: async () => {
+              if (!identity) return;
+              // Space-Name aus localStorage holen
+              try {
+                const spaces: any[] = JSON.parse(localStorage.getItem('aregoland_spaces') ?? '[]');
+                const sp = spaces.find((s: any) => s.id === reqSpaceId);
+                await fetch('/join-request/respond', {
+                  method: 'POST',
+                  headers: { 'Content-Type': 'application/json' },
+                  body: JSON.stringify({
+                    user_id: reqUserId, space_id: reqSpaceId,
+                    gruender_id: identity.aregoId, action: 'approve',
+                    space_name: sp?.name ?? '', space_template: sp?.template ?? 'community',
+                    space_description: sp?.description ?? '', gruender_name: identity.displayName,
+                  }),
+                });
+                // Mitglied lokal hinzufügen
+                if (sp) {
+                  sp.members = [...(sp.members ?? []), { aregoId: reqUserId, displayName: reqUserName, role: 'guest', joinedAt: new Date().toISOString() }];
+                  localStorage.setItem('aregoland_spaces', JSON.stringify(spaces));
+                }
+              } catch { /* ignore */ }
+              setToast(null);
+            },
+          });
+          return;
+        }
+
+        // Beitrittsantwort empfangen (Antragsteller)
+        if (msg.type === 'join_response' && typeof msg.space_id === 'string') {
+          const spaceName = msg.space_name || 'Space';
+          if (msg.action === 'approve') {
+            // Space lokal anlegen
+            try {
+              const SPACES_KEY = 'aregoland_spaces';
+              const existing: unknown[] = JSON.parse(localStorage.getItem(SPACES_KEY) ?? '[]');
+              if (!existing.some((s: any) => s.id === msg.space_id) && identity) {
+                const members: any[] = [];
+                if (msg.gruender_id && msg.gruender_name) {
+                  members.push({
+                    aregoId: msg.gruender_id,
+                    displayName: msg.gruender_name,
+                    role: 'founder',
+                    joinedAt: new Date().toISOString(),
+                  });
+                }
+                members.push({
+                  aregoId: identity.aregoId,
+                  displayName: identity.displayName,
+                  role: 'guest',
+                  joinedAt: new Date().toISOString(),
+                });
+                const newSpace = {
+                  id: msg.space_id,
+                  name: spaceName,
+                  description: msg.space_description ?? '',
+                  template: msg.space_template ?? 'community',
+                  color: 'from-purple-600 to-fuchsia-500',
+                  identityRule: 'nickname',
+                  founderId: msg.gruender_id ?? '',
+                  members,
+                  posts: [], channels: [], subrooms: [], customRoles: [],
+                  tags: [],
+                  guestPermissions: { readChats: true },
+                  createdAt: new Date().toISOString(),
+                  visibility: 'public',
+                  settings: { membersVisible: true, coHostingAllowed: true, publicJoin: true, idVerification: false },
+                };
+                existing.push(newSpace);
+                localStorage.setItem(SPACES_KEY, JSON.stringify(existing));
+              }
+            } catch { /* ignore */ }
+            removePendingRequest(msg.space_id);
+            const approvedSpaceId = msg.space_id;
+            setToast({
+              text: `Deine Anfrage für „${spaceName}" wurde angenommen`,
+              type: 'info',
+              onClick: () => {
+                setSpaceDeepLink({ spaceId: approvedSpaceId, tab: 'overview' });
+                setCurrentScreen('spaces');
+                setToast(null);
+              },
+            });
+          } else {
+            removePendingRequest(msg.space_id);
+            setToast({
+              text: `Deine Anfrage für „${spaceName}" wurde abgelehnt`,
+              type: 'warning',
+              onClick: () => {
+                setCurrentScreen('spaces');
+                setToast(null);
+              },
+            });
+          }
+          return;
+        }
+
+        // Space-Sync-Request von Mitglied — Founder antwortet mit vollständigen Daten
+        if (msg.type === 'space_sync_request' && typeof msg.requester_id === 'string' && typeof msg.space_id === 'string') {
+          try {
+            const SPACES_KEY = 'aregoland_spaces';
+            const APPEARANCE_KEY = 'aregoland_space_appearance';
+            const spaces: any[] = JSON.parse(localStorage.getItem(SPACES_KEY) ?? '[]');
+            // Gossip: Jedes Mitglied kann antworten (nicht nur Founder)
+            const space = spaces.find((s: any) => s.id === msg.space_id);
+            if (space) {
+              const appearance = (() => { try { const all = JSON.parse(localStorage.getItem(APPEARANCE_KEY) ?? '{}'); return all[space.id] ?? undefined; } catch { return undefined; } })();
+              const payload: SpaceSyncPayload = {
+                space_id: space.id,
+                name: space.name,
+                description: space.description ?? '',
+                template: space.template,
+                color: space.color,
+                identityRule: space.identityRule ?? 'nickname',
+                founderId: space.founderId,
+                members: (space.members ?? []).map((m: any) => ({ aregoId: m.aregoId, displayName: m.displayName, role: m.role, joinedAt: m.joinedAt })),
+                channels: (space.channels ?? []).map((ch: any) => ({ id: ch.id, spaceId: ch.spaceId, name: ch.name, isGlobal: ch.isGlobal, readRoles: ch.readRoles, writeRoles: ch.writeRoles, membersVisible: ch.membersVisible, createdAt: ch.createdAt })),
+                customRoles: space.customRoles ?? [],
+                subrooms: (space.subrooms ?? []).map((sr: any) => ({ id: sr.id, spaceId: sr.spaceId, name: sr.name, creatorId: sr.creatorId, memberIds: sr.memberIds, channels: sr.channels ?? [], createdAt: sr.createdAt })),
+                tags: space.tags ?? [],
+                visibility: space.visibility ?? 'private',
+                guestPermissions: space.guestPermissions ?? { readChats: true },
+                settings: space.settings ?? {},
+                appearance,
+              };
+              sendSpaceSync(msg.requester_id, payload).catch(() => {});
+            }
+          } catch { /* ignore */ }
+          return;
+        }
+
+        // Space-Sync empfangen (von jedem Mitglied, nicht nur Gründer)
+        if (msg.type === 'space_sync' && typeof msg.space_id === 'string') {
+          try {
+            // Gelöschte Spaces ignorieren
+            const deletedSpaces: string[] = JSON.parse(localStorage.getItem('aregoland_deleted_spaces') ?? '[]');
+            if (deletedSpaces.includes(msg.space_id)) return;
+            // Version prüfen — nur akzeptieren wenn neuer
+            if (msg.versionMeta && !SpaceVersionStore.shouldAccept(msg.space_id, msg.versionMeta)) {
+              return; // Lokale Version ist neuer oder gleich
+            }
+            const SPACES_KEY = 'aregoland_spaces';
+            const APPEARANCE_KEY = 'aregoland_space_appearance';
+            const existing: any[] = JSON.parse(localStorage.getItem(SPACES_KEY) ?? '[]');
+            const idx = existing.findIndex((s: any) => s.id === msg.space_id);
+            const mergedSpace = {
+              ...(idx >= 0 ? existing[idx] : {}),
+              id: msg.space_id,
+              name: msg.name ?? existing[idx]?.name ?? '',
+              description: msg.description ?? '',
+              template: msg.template ?? 'community',
+              color: msg.color ?? existing[idx]?.color ?? 'from-purple-600 to-fuchsia-500',
+              identityRule: msg.identityRule ?? 'nickname',
+              founderId: msg.founderId ?? '',
+              members: msg.members ?? existing[idx]?.members ?? [],
+              posts: existing[idx]?.posts ?? [],
+              channels: msg.channels ?? existing[idx]?.channels ?? [],
+              subrooms: (() => {
+                const local: any[] = existing[idx]?.subrooms ?? [];
+                const remote: any[] = msg.subrooms ?? [];
+                if (remote.length === 0) return local;
+                const merged = [...local];
+                for (const rSr of remote) {
+                  const li = merged.findIndex((s: any) => s.id === rSr.id);
+                  if (li >= 0) {
+                    // Merge: creator hat Autoritaet ueber Config, memberIds = Union
+                    const localSr = merged[li];
+                    const useRemote = !localSr.createdAt || rSr.createdAt > localSr.createdAt;
+                    const unionMembers = Array.from(new Set([...(localSr.memberIds ?? []), ...(rSr.memberIds ?? [])]));
+                    merged[li] = { ...(useRemote ? rSr : localSr), memberIds: unionMembers };
+                  } else {
+                    merged.push(rSr);
+                  }
+                }
+                return merged;
+              })(),
+              customRoles: msg.customRoles ?? [],
+              tags: msg.tags ?? [],
+              guestPermissions: msg.guestPermissions ?? { readChats: true },
+              visibility: msg.visibility ?? 'private',
+              settings: msg.settings ?? existing[idx]?.settings ?? {},
+              createdAt: existing[idx]?.createdAt ?? new Date().toISOString(),
+            };
+            if (idx >= 0) {
+              existing[idx] = mergedSpace;
+            } else {
+              existing.push(mergedSpace);
+            }
+            localStorage.setItem(SPACES_KEY, JSON.stringify(existing));
+
+            // Appearance separat speichern
+            if (msg.appearance) {
+              const allApp = JSON.parse(localStorage.getItem(APPEARANCE_KEY) ?? '{}');
+              allApp[msg.space_id] = msg.appearance;
+              localStorage.setItem(APPEARANCE_KEY, JSON.stringify(allApp));
+            }
+            // Version aktualisieren
+            if (msg.versionMeta) {
+              SpaceVersionStore.set(msg.space_id, msg.versionMeta);
+            }
+          } catch { /* ignore */ }
+          return;
+        }
+
+        if (msg.type !== 'contact_reverse' || typeof msg.payload !== 'string') return;
+        console.log('[App] contact_reverse empfangen via Inbox-WS');
+        const p = decodePayload(msg.payload);
+        if (!p || p.exp < Date.now()) { console.warn('[App] contact_reverse ungültig oder abgelaufen'); return; }
+        if (isNonceUsed(p.n)) return;
+        markNonceUsed(p.n);
+
+        const isFamily = !!msg.family; // Familie-Verknüpfung → direkt mutual
+        const prevStatus = getContactStatus(p.aregoId);
+        const rid = identity ? deriveRoomId(identity.aregoId, p.aregoId) : null;
+
+        // Kontakt speichern
+        saveContact({
+          aregoId: p.aregoId,
+          displayName: p.displayName,
+          publicKeyJwk: p.publicKeyJwk,
+          addedAt: new Date().toISOString(),
+        });
+
+        if (isFamily) {
+          // Familie-Verknüpfung: direkt als mutual setzen + Chat anlegen
+          updateContactStatus(p.aregoId, 'mutual');
+
+          // In Kategorie "Familie" einsortieren
+          try {
+            const cats = JSON.parse(localStorage.getItem('arego_contact_categories') ?? '{}');
+            if (!cats[p.aregoId] || !cats[p.aregoId].includes('family')) {
+              cats[p.aregoId] = ['family'];
+              localStorage.setItem('arego_contact_categories', JSON.stringify(cats));
+            }
+          } catch {}
+
+          if (rid) {
+            const existing = loadPersistedChats().find((c) => c.id === p.aregoId);
+            if (!existing) {
+              savePersistedChat({
+                id: p.aregoId, name: p.displayName, avatarUrl: '',
+                isGroup: false, lastMessage: '', roomId: rid,
+                time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+                sortKey: Date.now(), unreadCount: 0,
+              });
+            }
+            manager.connect(rid);
+          }
+        } else if (prevStatus === 'removed') {
+          // War entfernt → jetzt 'pending' (sie haben mich re-added, ich muss noch zurück-adden)
+          updateContactStatus(p.aregoId, 'pending');
+
+          // System-Nachricht
+          if (rid) {
+            const history = loadHistory(rid);
+            history.push({
+              id: `sys-${Date.now()}`,
+              text: `${p.displayName} hat dich erneut als Kontakt hinzugefügt. Füge ${p.displayName} zurück hinzu um wieder schreiben zu können.`,
+              sender: 'them', timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+              status: 'read', type: 'text',
+            });
+            saveHistory(rid, history);
+            manager.connect(rid);
+          }
+        } else if (prevStatus === 'mutual') {
+          // Bereits gegenseitig → nichts ändern
+        } else {
+          // Neuer Kontakt oder 'pending' → setze auf 'pending' (ich muss sie noch hinzufügen)
+          if (prevStatus !== 'pending') {
+            updateContactStatus(p.aregoId, 'pending');
+          }
+
+          // PersistedChat anlegen wenn noch nicht vorhanden
+          if (rid) {
+            const existing = loadPersistedChats().find((c) => c.id === p.aregoId);
+            if (!existing) {
+              savePersistedChat({
+                id: p.aregoId, name: p.displayName, avatarUrl: '',
+                isGroup: false, lastMessage: '', roomId: rid,
+                time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+                sortKey: Date.now(), unreadCount: 0,
+              });
+            }
+            manager.connect(rid);
+          }
+        }
+
+        setContactsVersion((v) => v + 1);
+        setChatListVersion((v) => v + 1);
+
+        // In-App Toast + Browser-Notification
+        const toastText = isFamily
+          ? `${p.displayName} wurde als Familienkontakt hinzugef\u00fcgt`
+          : `${p.displayName} hat dich als Kontakt hinzugef\u00fcgt`;
+        setToast({ text: toastText, type: 'info' });
+        if ('Notification' in window && Notification.permission === 'granted') {
+          new Notification('Neuer Kontakt', {
+            body: `${p.displayName} hat dich als Kontakt hinzugefügt`,
+            icon: '/favicon.ico',
+            tag: `arego-contact-${p.aregoId}`,
+          });
+        }
+      } catch { /* ignorieren */ }
+    };
+
+    ws.onerror = () => {};
+    return () => { ws.close(); (window as any).__aregoWs = null; };
+  }, [identity?.aregoId]);
+
+  // ── Navigation ─────────────────────────────────────────────────────────────
+
+  const handleGetStarted = () => {
+    const existing = loadIdentity();
+    if (!existing) { setCurrentScreen("registration"); return; }
+    setIdentity(existing);
+    const saved = localStorage.getItem("aregoland_start_screen");
+    const screenMap: Record<string, string> = { community: "spaces" };
+    const mapped = screenMap[saved ?? ""] ?? saved;
+    const validScreens = ["dashboard", "chatList", "calendar", "people", "spaces", "connect", "documents", "pay"];
+    if (mapped && validScreens.includes(mapped)) {
+      setCurrentScreen(mapped as any);
+      setReturnTo(mapped === "chatList" ? "chatList" : "dashboard");
+    } else {
+      setCurrentScreen("dashboard");
+      setReturnTo("dashboard");
+    }
+  };
+
+  const handleRegistrationComplete = (newIdentity: UserIdentity) => {
+    setIdentity(newIdentity);
+    setFskStatus(loadFsk());
+    setCurrentScreen("dashboard");
+    setReturnTo("dashboard");
+    // FSK-Toast nach Registrierung
+    setTimeout(() => {
+      setToast({
+        text: 'Verifiziere dein Alter um alle Funktionen freizuschalten.',
+        type: 'warning',
+        onClick: () => { navigateTo("settings"); setTimeout(() => window.dispatchEvent(new CustomEvent('arego-open-fsk')), 100); },
+      });
+    }, 1500);
+  };
+
+  const navigateTo = (screen: "profile" | "qrcode" | "settings") => {
+    // returnTo setzen fuer alle Screens die ueber AppHeader-Dropdown navigieren
+    if (currentScreen !== "profile" && currentScreen !== "qrcode" && currentScreen !== "settings") {
+      setReturnTo(currentScreen as any);
+    }
+    if (screen === "qrcode") setQrCodeMode("display");
+    setCurrentScreen(screen);
+  };
+
+  const openSupport = useCallback(() => {
+    setSpaceDeepLink({ spaceId: '__aregoland_official__', tab: 'support' });
+    setCurrentScreen('spaces');
+  }, []);
+
+  // ── Chat öffnen ────────────────────────────────────────────────────────────
+
+  const openChat = (chatId: string, data: { id: string; name: string; avatarUrl: string; isGroup: boolean; roomId: string }) => {
+    clearChatUnread(chatId);
+    setTotalUnread(getTotalUnread());
+    setActiveChatData(data);
+    setCurrentScreen("chatConversation");
+    // Verbindung sicherstellen
+    if (data.roomId.includes(':')) manager.connect(data.roomId);
+
+    // Lesebestätigungen für alle ungelesenen Nachrichten von "them" senden
+    if (data.roomId.includes(':')) {
+      const history = loadHistory(data.roomId);
+      const unreadTheirIds = history
+        .filter((m) => m.sender === 'them' && m.status !== 'read')
+        .map((m) => m.id);
+      if (unreadTheirIds.length > 0) {
+        // Kurz warten bis Verbindung steht
+        setTimeout(() => manager.sendReadReceipt(data.roomId, unreadTheirIds), 500);
+      }
+    }
+  };
+
+  const handleChatSelect = (chatId: string) => {
+    const currentIdentity = identity ?? loadIdentity();
+    const persisted = loadPersistedChats().find((c) => c.id === chatId);
+    if (persisted) {
+      openChat(chatId, { id: persisted.id, name: persisted.name, avatarUrl: persisted.avatarUrl, isGroup: persisted.isGroup, roomId: persisted.roomId });
+      return;
+    }
+    // Kein Mock-Fallback mehr — nur persistierte Chats
+  };
+
+  const handleStartChat = (contact: import("@/app/types").Contact) => {
+    const currentIdentity = identity ?? loadIdentity();
+    const isRealContact = contact.id.startsWith("AC-");
+    const roomId = currentIdentity && isRealContact
+      ? deriveRoomId(currentIdentity.aregoId, contact.id)
+      : contact.id;
+
+    const chatData = { id: contact.id, name: contact.name, avatarUrl: contact.avatar ?? '', isGroup: contact.type === 'group', roomId };
+
+    if (isRealContact) {
+      // Explizites Hinzufügen → Status = mutual (ich darf schreiben)
+      updateContactStatus(contact.id, 'mutual');
+      savePersistedChat({
+        id: chatData.id, name: chatData.name, avatarUrl: chatData.avatarUrl,
+        isGroup: chatData.isGroup, lastMessage: '', roomId: chatData.roomId,
+        time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+        sortKey: Date.now(), unreadCount: 0,
+      });
+    }
+    openChat(chatData.id, chatData);
+  };
+
+  // ── Kontakt entfernen (gegenseitig) ─────────────────────────────────────────
+
+  const handleRemoveContact = useCallback((contactId: string) => {
+    const currentIdentity = identity ?? loadIdentity();
+    if (!currentIdentity) return;
+
+    const roomId = deriveRoomId(currentIdentity.aregoId, contactId);
+    const myName = currentIdentity.displayName;
+
+    // 1. Signal über Inbox-WS senden (funktioniert auch offline — Server puffert 24h)
+    const proto = window.location.protocol === 'https:' ? 'wss' : 'ws';
+    const tempWs = new WebSocket(`${proto}://${window.location.host}/ws-signal`);
+    tempWs.onopen = () => {
+      tempWs.send(JSON.stringify({ type: 'join', roomId: `inbox:${contactId}` }));
+      tempWs.send(JSON.stringify({ type: 'contact_removed', aregoId: currentIdentity.aregoId, displayName: myName }));
+      setTimeout(() => tempWs.close(), 2000);
+    };
+    tempWs.onerror = () => tempWs.close();
+
+    // 2. Zusätzlich über P2P DataChannel
+    manager.sendContactRemove(roomId, currentIdentity.aregoId);
+
+    // 3. Lokal: Kontakt entfernen, Status löschen (PersistedChat bleibt NICHT — Sender will es weg)
+    removeContact(contactId);
+    deleteContactStatus(contactId);
+    setContactStatusMap((prev) => { const next = { ...prev }; delete next[contactId]; return next; });
+    setContactsVersion((v) => v + 1);
+    setChatListVersion((v) => v + 1);
+    setOnlineContacts((prev) => { const next = new Set(prev); next.delete(contactId); return next; });
+
+    // 4. P2P-Verbindung trennen (nach kurzem Delay damit DataChannel-Signal noch rausgeht)
+    setTimeout(() => manager.disconnect(roomId), 500);
+  }, [identity, manager]);
+
+  // ── Send-Funktion für ChatScreen ───────────────────────────────────────────
+
+  /** Sendet P2P oder queued als pending. Gibt 'delivered' | 'pending' | false zurück. */
+  const sendP2PMessage = useCallback(async (text: string, msgId: string): Promise<'delivered' | 'pending' | false> => {
+    const roomId = activeChatDataRef.current?.roomId;
+    if (!roomId || !roomId.includes(':')) return false;
+    const sent = await manager.send(roomId, text, msgId);
+    if (sent) return 'delivered';
+    // P2P nicht verbunden → in Pending-Queue speichern
+    savePendingMessage(roomId, msgId, text);
+    return 'pending';
+  }, [manager]);
+
+  /** Sendet Datei chunked über P2P DataChannel */
+  const sendP2PFile = useCallback(async (fileData: string, fileName: string, fileMime: string, msgId: string): Promise<boolean> => {
+    const roomId = activeChatDataRef.current?.roomId;
+    if (!roomId || !roomId.includes(':')) return false;
+    return manager.sendFile(roomId, fileData, fileName, fileMime, msgId);
+  }, [manager]);
+
+  /** Sendet ein Edit-Signal an den Peer */
+  const sendP2PEdit = useCallback(async (msgId: string, newText: string): Promise<boolean> => {
+    const roomId = activeChatDataRef.current?.roomId;
+    if (!roomId || !roomId.includes(':')) return false;
+    return manager.sendEdit(roomId, msgId, newText);
+  }, [manager]);
+
+  /** Sendet ein Delete-Signal an den Peer */
+  const sendP2PDelete = useCallback(async (msgId: string): Promise<boolean> => {
+    const roomId = activeChatDataRef.current?.roomId;
+    if (!roomId || !roomId.includes(':')) return false;
+    return manager.sendDelete(roomId, msgId);
+  }, [manager]);
+
+  // ── Eingehenden Anruf annehmen/ablehnen ─────────────────────────────────────
+
+  const acceptIncomingCall = useCallback(() => {
+    if (!incomingCall) return;
+    const { chatId, roomId, chatName, chatAvatar } = incomingCall;
+    setIncomingCall(null);
+
+    // Chat öffnen
+    openChat(chatId, { id: chatId, name: chatName, avatarUrl: chatAvatar, isGroup: false, roomId });
+
+    // Gepufferte Signale an ChatScreen weiterleiten sobald Handler registriert ist
+    const replay = () => {
+      if (activeChatCallRef.current) {
+        if (pendingCallOfferRef.current) activeChatCallRef.current(pendingCallOfferRef.current);
+        for (const ice of pendingCallIceRef.current) activeChatCallRef.current(ice);
+        pendingCallOfferRef.current = null;
+        pendingCallIceRef.current = [];
+      } else {
+        // Handler noch nicht registriert → nochmal versuchen
+        setTimeout(replay, 50);
+      }
+    };
+    setTimeout(replay, 50);
+  }, [incomingCall, openChat]);
+
+  const rejectIncomingCall = useCallback(() => {
+    if (!incomingCall) return;
+    manager.sendCallSignal(incomingCall.roomId, { _t: 'call', action: 'hangup', callType: incomingCall.callType });
+    pendingCallOfferRef.current = null;
+    pendingCallIceRef.current = [];
+    setIncomingCall(null);
+  }, [incomingCall, manager]);
+
+  // ── 1:1-Call → Gruppen-Call (Quick-Space) ──────────────────────────────────
+  useEffect(() => {
+    const handler = (e: Event) => {
+      const { contactId, contactName, contactAvatar, mediaType, additionalContacts } = (e as CustomEvent).detail ?? {};
+      if (!contactId || !identity) return;
+      const spaceId = `space-call-${Date.now().toString(36)}`;
+      const globalChannel = {
+        id: `ch-global-${spaceId}`, spaceId, name: "Global", isGlobal: true,
+        readRoles: ["founder", "admin", "guest"], writeRoles: ["founder", "admin"],
+        membersVisible: true, createdAt: new Date().toISOString(), unreadCount: 0,
+      };
+      // Mitglieder: Gründer + Gesprächspartner + optional weitere Kontakte
+      const members: { aregoId: string; displayName: string; role: "founder" | "guest"; joinedAt: string }[] = [
+        { aregoId: identity.aregoId, displayName: identity.displayName, role: "founder" as const, joinedAt: new Date().toISOString() },
+        { aregoId: contactId, displayName: contactName, role: "guest" as const, joinedAt: new Date().toISOString() },
+      ];
+      if (Array.isArray(additionalContacts)) {
+        for (const ac of additionalContacts) {
+          if (ac.aregoId && ac.aregoId !== identity.aregoId && ac.aregoId !== contactId) {
+            members.push({ aregoId: ac.aregoId, displayName: ac.displayName ?? ac.aregoId.slice(0, 8), role: "guest" as const, joinedAt: new Date().toISOString() });
+          }
+        }
+      }
+      const nameList = members.filter(m => m.aregoId !== identity.aregoId).map(m => m.displayName);
+      const spaceName = nameList.length <= 2
+        ? `${identity.displayName} & ${nameList.join(' & ')}`
+        : `${identity.displayName} + ${nameList.length}`;
+      const space = {
+        id: spaceId, name: spaceName,
+        description: "", template: "custom" as const, color: "from-violet-600 to-fuchsia-600",
+        identityRule: "real_only" as const, founderId: identity.aregoId,
+        members,
+        posts: [], channels: [globalChannel], subrooms: [], customRoles: [], tags: [],
+        guestPermissions: { readChats: true }, createdAt: new Date().toISOString(),
+        visibility: "private" as const, fsk: (fskStatus?.level ?? 6) as any,
+        settings: { membersVisible: true, coHostingAllowed: false, publicJoin: false, idVerification: false },
+      };
+      // Space in localStorage speichern
+      try {
+        const existing = JSON.parse(localStorage.getItem("aregoland_spaces") ?? "[]");
+        existing.push(space);
+        localStorage.setItem("aregoland_spaces", JSON.stringify(existing));
+      } catch { /* ignore */ }
+      // Zu SpacesScreen navigieren und Call automatisch starten
+      setSpaceDeepLink({ spaceId, tab: "overview", autoCall: mediaType ?? "video" });
+      setCurrentScreen("spaces");
+    };
+    window.addEventListener("arego-promote-to-space-call", handler);
+    return () => window.removeEventListener("arego-promote-to-space-call", handler);
+  }, [identity, fskStatus]);
+
+  // ── Render ─────────────────────────────────────────────────────────────────
+
+  const activeRoomId = activeChatData?.roomId ?? '';
+  const activeP2P = p2pStatuses[activeRoomId];
+
+  return (
+    <AppErrorBoundary>
+    <div className="size-full flex flex-col">
+      <div className="flex-1 min-h-0 relative">
+      {currentScreen === "welcome" && (
+        <WelcomeScreen
+          onGetStarted={handleGetStarted}
+          onShowQRCode={() => { setQrCodeMode("display"); setCurrentScreen("qrcode"); setReturnTo("welcome"); }}
+          onScanQRCode={() => { setQrCodeMode("scan"); setCurrentScreen("qrcode"); setReturnTo("welcome"); }}
+        />
+      )}
+
+      {currentScreen === "registration" && (
+        <RegistrationScreen onComplete={handleRegistrationComplete} />
+      )}
+
+      {currentScreen === "dashboard" && (
+        <DashboardScreen
+          chatUnreadCount={totalUnread}
+          onNavigate={(target) => {
+            if (target === "chatList") setCurrentScreen("chatList");
+            else if (target === "calendar") setCurrentScreen("calendar");
+            else if (target === "people") setCurrentScreen("people");
+            else if (target === "community") setCurrentScreen("spaces");
+            else if (target === "connect") setCurrentScreen("connect");
+            else if (target === "documents") setCurrentScreen("documents");
+            else alert(`Funktion "${target}" ist noch nicht verfügbar.`);
+          }}
+          onOpenProfile={() => navigateTo("profile")}
+          onOpenQRCode={() => navigateTo("qrcode")}
+          onOpenSettings={() => navigateTo("settings")}
+          onOpenSupport={openSupport}
+        />
+      )}
+
+      {currentScreen === "chatList" && (
+        <ChatListScreen
+          onOpenProfile={() => navigateTo("profile")}
+          onOpenQRCode={() => navigateTo("qrcode")}
+          onOpenSettings={() => navigateTo("settings")}
+          onOpenSupport={openSupport}
+          onBack={() => setCurrentScreen("dashboard")}
+          tabs={tabs}
+          onUpdateTabs={setTabs}
+          onChatSelect={handleChatSelect}
+          onNewChat={handleStartChat}
+          onlineContacts={localStorage.getItem("aregoland_hide_online") !== "false" ? undefined : onlineContacts}
+          hiddenStatusContacts={hiddenStatusContacts}
+          chatListVersion={chatListVersion}
+        />
+      )}
+
+      {currentScreen === "chatConversation" && activeChatData && (
+        <ChatScreen
+          chatId={activeChatData.id}
+          chatName={activeChatData.name}
+          chatAvatar={activeChatData.avatarUrl}
+          isGroup={activeChatData.isGroup}
+          roomId={activeChatData.roomId}
+          onBack={() => setCurrentScreen("chatList")}
+          isContactOnline={
+            localStorage.getItem("aregoland_hide_online") !== "false"
+              ? undefined  // eigener Status versteckt → Gegenseitigkeit
+              : hiddenStatusContacts.has(activeChatData.id)
+                ? undefined  // Kontakt hat Status versteckt → Indicator ausblenden
+                : onlineContacts.has(activeChatData.id)
+          }
+          chatLockReason={
+            contactStatusMap[activeChatData.id] === 'removed'
+              ? `${activeChatData.name} hat dich aus den Kontakten entfernt.`
+              : contactStatusMap[activeChatData.id] === 'pending'
+              ? `${activeChatData.name} hat dich hinzugefügt. Füge ${activeChatData.name} zurück hinzu um antworten zu können.`
+              : null
+          }
+          p2pStatus={activeP2P?.status ?? 'connecting'}
+          p2pError={activeP2P?.error ?? null}
+          sendP2PMessage={sendP2PMessage}
+          sendP2PFile={sendP2PFile}
+          sendP2PEdit={sendP2PEdit}
+          sendP2PDelete={sendP2PDelete}
+          onLastMessage={(text) => { updateChatLastMessage(activeChatData.id, text); setChatListVersion((v) => v + 1); }}
+          registerMessageHandler={(handler) => { activeChatHandlerRef.current = handler; }}
+          unregisterMessageHandler={() => { activeChatHandlerRef.current = null; }}
+          registerStatusHandler={(handler) => { activeChatStatusRef.current = handler; }}
+          unregisterStatusHandler={() => { activeChatStatusRef.current = null; }}
+          registerEditHandler={(handler) => { activeChatEditRef.current = handler; }}
+          unregisterEditHandler={() => { activeChatEditRef.current = null; }}
+          registerDeleteHandler={(handler) => { activeChatDeleteRef.current = handler; }}
+          unregisterDeleteHandler={() => { activeChatDeleteRef.current = null; }}
+          sendCallSignal={async (signal) => manager.sendCallSignal(activeChatData.roomId, signal)}
+          registerCallSignalHandler={(handler) => { activeChatCallRef.current = handler; }}
+          unregisterCallSignalHandler={() => { activeChatCallRef.current = null; }}
+          onChatCleared={() => { updateChatLastMessage(activeChatData.id, ''); setChatListVersion((v) => v + 1); }}
+        />
+      )}
+
+      {currentScreen === "profile" && <ProfileScreen onBack={() => setCurrentScreen(returnTo)} />}
+      {currentScreen === "qrcode" && <QRCodeScreen onBack={() => setCurrentScreen(returnTo)} initialMode={qrCodeMode} />}
+      {currentScreen === "settings" && (
+        <SettingsScreen
+          onBack={() => setCurrentScreen(returnTo)}
+          subscriptionLocked={subLocked}
+          onSubscriptionUnlocked={() => { setSubLocked(false); setCurrentScreen("dashboard"); }}
+          onFskUpdated={() => setFskStatus(loadFsk())}
+          onResetAccount={() => {
+            manager.disconnectAll();
+            // Alles komplett leeren — kein einziger Wert darf übrig bleiben
+            localStorage.clear();
+            sessionStorage.clear();
+            // IndexedDB komplett löschen
+            if (indexedDB.databases) {
+              indexedDB.databases().then(dbs => { for (const db of dbs) { if (db.name) indexedDB.deleteDatabase(db.name); } });
+            }
+            // Caches leeren (Service Worker)
+            if (caches) {
+              caches.keys().then(names => { for (const name of names) caches.delete(name); });
+            }
+            setContactStatusMap({});
+            setTotalUnread(0);
+            setIdentity(null);
+            setCurrentScreen("welcome");
+          }}
+        />
+      )}
+      {currentScreen === "people" && (
+        <PeopleScreen
+          onBack={() => setCurrentScreen("dashboard")}
+          onOpenProfile={() => navigateTo("profile")}
+          onOpenQRCode={() => navigateTo("qrcode")}
+          onOpenSettings={() => navigateTo("settings")}
+          onOpenSupport={openSupport}
+          onOpenChildProfile={() => setCurrentScreen("childProfile")}
+          tabs={tabs} onUpdateTabs={setTabs} identity={identity} onStartChat={handleStartChat}
+          onStartCall={(contact, type) => { handleStartChat(contact); /* Chat öffnen, dann Anruf starten via setTimeout */ setTimeout(() => { const evt = new CustomEvent('arego-start-call', { detail: { type } }); window.dispatchEvent(evt); }, 300); }}
+          onlineContacts={localStorage.getItem("aregoland_hide_online") !== "false" ? undefined : onlineContacts}
+          hiddenStatusContacts={hiddenStatusContacts}
+          contactsVersion={contactsVersion} onRemoveContact={handleRemoveContact}
+        />
+      )}
+      {currentScreen === "childProfile" && <ChildProfileScreen onBack={() => setCurrentScreen("people")} />}
+      {currentScreen === "calendar" && <CalendarScreen onBack={() => setCurrentScreen("dashboard")} onOpenProfile={() => navigateTo("profile")} onOpenQRCode={() => navigateTo("qrcode")} onOpenSettings={() => navigateTo("settings")} onOpenSupport={openSupport} />}
+      {currentScreen === "spaces" && <SpacesScreen onBack={() => setCurrentScreen("dashboard")} onOpenProfile={() => navigateTo("profile")} onOpenQRCode={() => navigateTo("qrcode")} onOpenSettings={() => navigateTo("settings")} onOpenSupport={openSupport} onShowToast={(text, type) => setToast({ text, type: type ?? 'info' })} deepLink={spaceDeepLink} onDeepLinkConsumed={() => setSpaceDeepLink(null)} />}
+      {currentScreen === "connect" && <ConnectScreen onBack={() => setCurrentScreen("dashboard")} />}
+      {currentScreen === "documents" && <DocumentsScreen onBack={() => setCurrentScreen("dashboard")} />}
+
+      {/* In-App Toast-Benachrichtigung */}
+      <AnimatePresence>
+        {toast && (
+          <motion.div
+            initial={{ y: -80, opacity: 0 }}
+            animate={{ y: 0, opacity: 1 }}
+            exit={{ y: -80, opacity: 0 }}
+            onClick={toast.onClick}
+            className={`fixed top-4 left-4 right-4 z-[300] p-4 rounded-2xl shadow-2xl backdrop-blur-xl border ${
+              toast.onClick ? 'cursor-pointer active:scale-[0.98] transition-transform' : ''
+            } ${
+              toast.type === 'warning'
+                ? 'bg-red-950/90 border-red-800 text-red-200'
+                : 'bg-blue-950/90 border-blue-800 text-blue-200'
+            }`}
+          >
+            <div className={`flex items-center ${toast.actionLabel ? 'justify-between' : 'justify-center'} gap-3`}>
+              <p className="text-sm font-medium flex-1">{toast.text}</p>
+              {toast.actionLabel && toast.onAction && (
+                <button
+                  onClick={(e) => { e.stopPropagation(); toast.onAction!(); }}
+                  className="shrink-0 px-3 py-1.5 bg-green-600 hover:bg-green-500 text-white text-xs font-bold rounded-lg transition-colors"
+                >
+                  {toast.actionLabel}
+                </button>
+              )}
+            </div>
+            {toast.onClick && <p className="text-[10px] opacity-50 mt-1 text-center">Antippen zum Öffnen</p>}
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      {/* Globaler Incoming-Call-Banner — zeigt an wenn Chat nicht offen ist */}
+      <AnimatePresence>
+        {incomingCall && (
+          <motion.div
+            initial={{ y: -100, opacity: 0 }}
+            animate={{ y: 0, opacity: 1 }}
+            exit={{ y: -100, opacity: 0 }}
+            className="fixed top-0 inset-x-0 z-[200] p-4 bg-gray-900/95 backdrop-blur-xl border-b border-gray-700 shadow-2xl"
+          >
+            <div className="flex items-center gap-4 max-w-lg mx-auto">
+              <div className="p-3 rounded-full bg-blue-600/20 text-blue-400">
+                {incomingCall.callType === 'video' ? <Video size={24} /> : <Phone size={24} />}
+              </div>
+              <div className="flex-1 min-w-0">
+                <p className="text-white font-bold truncate">{incomingCall.chatName}</p>
+                <p className="text-gray-400 text-sm">
+                  {incomingCall.callType === 'video' ? 'Eingehender Videoanruf...' : 'Eingehender Anruf...'}
+                </p>
+              </div>
+              <div className="flex gap-3">
+                <button
+                  onClick={rejectIncomingCall}
+                  className="p-3 rounded-full bg-red-600 text-white shadow-lg hover:bg-red-500 transition-colors"
+                >
+                  <PhoneOff size={20} />
+                </button>
+                <button
+                  onClick={acceptIncomingCall}
+                  className="p-3 rounded-full bg-green-600 text-white shadow-lg hover:bg-green-500 transition-colors"
+                >
+                  <Phone size={20} />
+                </button>
+              </div>
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      {/* Beta-Willkommens-Toast (einmalig) */}
+      <AnimatePresence>
+        {showBetaWelcome && (
+          <motion.div
+            initial={{ opacity: 0, y: 40 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: 40 }}
+            className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-black/50"
+          >
+            <div className="bg-gray-800 border border-gray-700 rounded-2xl p-6 max-w-sm w-full shadow-xl">
+              <h3 className="text-base font-bold text-white mb-2">Willkommen bei Aregoland!</h3>
+              <p className="text-sm text-gray-300 leading-relaxed mb-4">
+                Die App ist noch in Entwicklung. Feedback kannst du direkt im <span className="text-amber-400 font-medium">Support-Chat</span> schreiben.
+              </p>
+              <button
+                onClick={dismissBetaWelcome}
+                className="w-full py-2.5 bg-amber-500 hover:bg-amber-400 text-black font-medium rounded-xl text-sm transition-colors"
+              >
+                Verstanden
+              </button>
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+      </div>
+    </div>
+    </AppErrorBoundary>
+  );
+}

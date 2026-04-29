@@ -1,0 +1,844 @@
+/**
+ * P2PManager — Imperativer WebRTC-Verbindungsmanager
+ *
+ * Verwaltet MEHRERE gleichzeitige P2P-Verbindungen (eine pro Kontakt).
+ * Lebt in App.tsx (als useRef) → bleibt aktiv wenn ChatScreen unmountet.
+ *
+ * Ablauf pro Verbindung:
+ *  1. WebSocket → Signaling Server → Room beitreten → warten
+ *  2. peer_joined → neue ECDH-Keys → RTCPeerConnection → Offer/Answer
+ *  3. DataChannel offen → E2E verschlüsselte Nachrichten
+ *  4. peer_left → PC abreißen, WS offen lassen, auf nächsten Peer warten
+ */
+
+import {
+  generateEphemeralKeyPair,
+  exportECDHPublicKey,
+  importECDHPublicKey,
+  deriveSessionKey,
+  encryptMessage,
+  decryptMessage,
+} from '@/app/lib/p2p-crypto';
+import type { SignalStore } from '@/app/lib/signal/signal-store';
+import type { SignalSession } from '@/app/lib/signal/session-manager';
+
+export type P2PStatus =
+  | 'connecting'
+  | 'waiting'
+  | 'handshake'
+  | 'connected'
+  | 'disconnected'
+  | 'error';
+
+export interface P2PIdentityInfo {
+  aregoId: string;
+  displayName: string;
+  publicKeyJwk: JsonWebKey;
+}
+
+export interface P2PIncomingMessage {
+  text: string;
+  timestamp: string;
+  /** Nur bei Datei-Nachrichten */
+  type?: 'text' | 'image' | 'file';
+  fileData?: string;
+  fileName?: string;
+  fileMime?: string;
+  /** Die Nachrichten-ID des Senders — für Lesebestätigungen */
+  senderMsgId?: string;
+}
+
+// ── TURN Credential-Generierung (HMAC-SHA1, time-limited) ────────────────────
+
+const TURN_SECRET = (import.meta as any).env?.VITE_TURN_SECRET as string | undefined;
+const TURN_HOST = (import.meta as any).env?.VITE_TURN_HOST as string | undefined;
+const TURN_TTL = 60 * 60; // 1h gültig (DSGVO Auflage 3)
+
+async function generateTurnCredentials(): Promise<{ username: string; credential: string }> {
+  const timestamp = Math.floor(Date.now() / 1000) + TURN_TTL;
+  // coturn erwartet "timestamp:beliebiger-string" — Nonce statt fester ID (DSGVO: nicht rückverfolgbar)
+  const nonce = crypto.getRandomValues(new Uint8Array(8)).reduce((s, b) => s + b.toString(16).padStart(2, '0'), '');
+  const username = `${timestamp}:${nonce}`;
+  const enc = new TextEncoder();
+  const key = await crypto.subtle.importKey(
+    'raw', enc.encode(TURN_SECRET!), { name: 'HMAC', hash: 'SHA-1' }, false, ['sign'],
+  );
+  const sig = await crypto.subtle.sign('HMAC', key, enc.encode(username));
+  const credential = btoa(String.fromCharCode(...new Uint8Array(sig)));
+  return { username, credential };
+}
+
+export async function buildIceServers(): Promise<RTCIceServer[]> {
+  const servers: RTCIceServer[] = [
+    { urls: 'stun:stun.l.google.com:19302' },
+    { urls: 'stun:stun1.l.google.com:19302' },
+  ];
+  if (TURN_SECRET && TURN_HOST) {
+    const { username, credential } = await generateTurnCredentials();
+    servers.push(
+      { urls: `turn:${TURN_HOST}:3478`, username, credential },
+      { urls: `turn:${TURN_HOST}:3478?transport=tcp`, username, credential },
+      { urls: `turns:${TURN_HOST}:5349`, username, credential },
+    );
+  }
+  return servers;
+}
+
+// ── Konfiguration ─────────────────────────────────────────────────────────────
+
+const SIGNALING_URL =
+  (import.meta as any).env?.VITE_SIGNALING_URL ??
+  `${window.location.protocol === 'https:' ? 'wss' : 'ws'}://${window.location.host}/ws-signal`;
+
+const RECONNECT_BASE_DELAY = 5_000;
+const RECONNECT_MAX_DELAY = 30_000;
+
+// ── Interner Verbindungstyp ──────────────────────────────────────────────────
+
+interface Conn {
+  roomId: string;
+  ws: WebSocket | null;
+  pc: RTCPeerConnection | null;
+  channel: RTCDataChannel | null;
+  sessionKey: CryptoKey | null;
+  /** Signal Protocol Session (wenn X3DH erfolgreich, sonst null → ECDH Fallback) */
+  signalSession: SignalSession | null;
+  status: P2PStatus;
+  error: string | null;
+  identityPayload?: string;
+  destroyed: boolean;
+  reconnectTimer?: ReturnType<typeof setTimeout>;
+  reconnectAttempts: number;
+}
+
+// ── Manager ──────────────────────────────────────────────────────────────────
+
+/** Anruf-Signaling über den DataChannel */
+export interface CallSignal {
+  _t: 'call';
+  action: 'offer' | 'answer' | 'ice' | 'hangup' | 'record-request' | 'record-accept' | 'record-reject' | 'record-stop';
+  callType: 'audio' | 'video';
+  sdp?: string;
+  candidate?: RTCIceCandidateInit;
+}
+
+type MessageCb = (roomId: string, msg: P2PIncomingMessage) => void;
+type StatusCb  = (roomId: string, status: P2PStatus, error: string | null) => void;
+type ContactCb = (info: P2PIdentityInfo) => void;
+type CallSignalCb = (roomId: string, signal: CallSignal) => void;
+type ContactRemovedCb = (roomId: string, aregoId: string) => void;
+type ReadReceiptCb = (roomId: string, msgIds: string[]) => void;
+
+// ── Calendar Invitation Messages ──────────────────────────────────────────────
+
+export interface CalendarInviteMessage {
+  _t: 'calendar_invite';
+  eventId: string;
+  title: string;
+  date: string;         // YYYY-MM-DD
+  startTime: string;    // HH:mm
+  duration: string;
+  organizerAregoId: string;
+  organizerName: string;
+  note?: string;
+}
+
+export interface CalendarRsvpMessage {
+  _t: 'calendar_rsvp';
+  eventId: string;
+  responderAregoId: string;
+  responderName: string;
+  status: 'accepted' | 'declined' | 'maybe';
+}
+
+// ── Absence & Booking Messages über P2P DataChannel ─────────────────────────
+
+export interface AbsenceUpdateMessage {
+  _t: 'absence_update';
+  spaceId: string;
+  memberId: string;
+  absenceType: 'sick' | 'vacation' | 'homeoffice' | 'other';
+  label?: string;
+  startDate: string;
+  endDate?: string;
+  visibility: 'full' | 'limited' | 'none';
+}
+
+export interface BookingUpdateMessage {
+  _t: 'booking_update';
+  spaceId: string;
+  templateId: string;
+  slotId?: string;
+  action: 'slot_booked' | 'slot_released' | 'request_created' | 'request_resolved';
+  bookedBy?: string;
+  requestId?: string;
+  status?: string;
+}
+
+export interface TimetableStatusMessage {
+  _t: 'timetable_status';
+  spaceId: string;
+  entryId: string;
+  subject: string;
+  weekday: number;
+  startTime: string;
+  endTime: string;
+  newStatus: 'normal' | 'cancelled' | 'substitution';
+  substituteTeacherName?: string;
+  substituteRoom?: string;
+  statusNote?: string;
+  changedBy: string;
+}
+
+export class P2PManager {
+  private conns = new Map<string, Conn>();
+  private fileBuffers: Map<string, { fileName: string; fileMime: string; totalChunks: number; chunks: (string | null)[]; received: number; roomId: string }> | null = null;
+  private messageCb: MessageCb | null = null;
+  private statusCb: StatusCb | null = null;
+  private contactCb: ContactCb | null = null;
+  private callSignalCb: CallSignalCb | null = null;
+  private contactRemovedCb: ContactRemovedCb | null = null;
+  private readReceiptCb: ReadReceiptCb | null = null;
+  private calendarInviteCb: ((roomId: string, invite: CalendarInviteMessage) => void) | null = null;
+  private calendarRsvpCb: ((roomId: string, rsvp: CalendarRsvpMessage) => void) | null = null;
+  private absenceUpdateCb: ((roomId: string, update: AbsenceUpdateMessage) => void) | null = null;
+  private bookingUpdateCb: ((roomId: string, update: BookingUpdateMessage) => void) | null = null;
+  private timetableStatusCb: ((roomId: string, update: TimetableStatusMessage) => void) | null = null;
+  private messageEditCb: ((roomId: string, msgId: string, newText: string) => void) | null = null;
+  private messageDeleteCb: ((roomId: string, msgId: string) => void) | null = null;
+  private globalIdentityPayload: string | undefined;
+  /** Signal Store für X3DH Sessions (lazy-loaded) */
+  private signalStore: SignalStore | null = null;
+  /** Mapping roomId → Peer Arego-ID (für Signal Session-Lookup) */
+  private roomPeerMap = new Map<string, string>();
+
+  // ── Callbacks registrieren ─────────────────────────────────────────────────
+
+  onMessage(cb: MessageCb) { this.messageCb = cb; }
+  onStatusChange(cb: StatusCb) { this.statusCb = cb; }
+  onContactDiscovered(cb: ContactCb) { this.contactCb = cb; }
+  onCallSignal(cb: CallSignalCb) { this.callSignalCb = cb; }
+  onContactRemoved(cb: ContactRemovedCb) { this.contactRemovedCb = cb; }
+  onReadReceipt(cb: ReadReceiptCb) { this.readReceiptCb = cb; }
+  onCalendarInvite(cb: (roomId: string, invite: CalendarInviteMessage) => void) { this.calendarInviteCb = cb; }
+  onCalendarRsvp(cb: (roomId: string, rsvp: CalendarRsvpMessage) => void) { this.calendarRsvpCb = cb; }
+  onAbsenceUpdate(cb: (roomId: string, update: AbsenceUpdateMessage) => void) { this.absenceUpdateCb = cb; }
+  onBookingUpdate(cb: (roomId: string, update: BookingUpdateMessage) => void) { this.bookingUpdateCb = cb; }
+  onTimetableStatus(cb: (roomId: string, update: TimetableStatusMessage) => void) { this.timetableStatusCb = cb; }
+  onMessageEdit(cb: (roomId: string, msgId: string, newText: string) => void) { this.messageEditCb = cb; }
+  onMessageDelete(cb: (roomId: string, msgId: string) => void) { this.messageDeleteCb = cb; }
+
+  setIdentityPayload(payload: string | undefined) {
+    this.globalIdentityPayload = payload;
+    for (const conn of this.conns.values()) conn.identityPayload = payload;
+  }
+
+  /** Setzt den Signal Store für X3DH-fähige Verbindungen */
+  setSignalStore(store: SignalStore) {
+    this.signalStore = store;
+  }
+
+  /** Verbindung starten mit Peer-Arego-ID für Signal-Session-Lookup */
+  connectWithPeer(roomId: string, peerAregoId: string) {
+    this.roomPeerMap.set(roomId, peerAregoId);
+    this.connect(roomId);
+  }
+
+  // ── Öffentliche API ────────────────────────────────────────────────────────
+
+  getStatus(roomId: string): P2PStatus {
+    return this.conns.get(roomId)?.status ?? 'disconnected';
+  }
+
+  getError(roomId: string): string | null {
+    return this.conns.get(roomId)?.error ?? null;
+  }
+
+  async send(roomId: string, text: string, msgId?: string): Promise<boolean> {
+    const c = this.conns.get(roomId);
+    if (!this.isEncryptionReady(c)) return false;
+    try {
+      const payload = msgId ? JSON.stringify({ _t: 'msg', id: msgId, text }) : text;
+      const encrypted = await this.encryptForConn(c, payload);
+      c.channel.send(encrypted);
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  /** Sendet eine Datei in Chunks über den DataChannel (max 14KB pro Chunk) */
+  async sendFile(roomId: string, fileData: string, fileName: string, fileMime: string, msgId: string): Promise<boolean> {
+    const c = this.conns.get(roomId);
+    if (!this.isEncryptionReady(c)) return false;
+    try {
+      const CHUNK_SIZE = 14_000; // 14KB Base64 pro Chunk → ~19KB verschlüsselt
+      const totalChunks = Math.ceil(fileData.length / CHUNK_SIZE);
+      const chunkId = msgId;
+
+      // File-Transfer: pro Chunk verschlüsseln (ECDH bleibt, Signal ratchetet pro Chunk)
+      // 1. Metadaten senden
+      const meta = JSON.stringify({ _t: 'file_start', chunkId, fileName, fileMime, totalChunks });
+      const metaEncrypted = await this.encryptForConn(c, meta, 'file');
+      c.channel.send(metaEncrypted);
+
+      // 2. Chunks senden
+      for (let i = 0; i < totalChunks; i++) {
+        const data = fileData.slice(i * CHUNK_SIZE, (i + 1) * CHUNK_SIZE);
+        const chunk = JSON.stringify({ _t: 'file_chunk', chunkId, idx: i, data });
+        const chunkEncrypted = await this.encryptForConn(c, chunk, 'file');
+        c.channel.send(chunkEncrypted);
+        // Kurz warten damit DataChannel-Buffer nicht überläuft
+        if (c.channel.bufferedAmount > 64_000) {
+          await new Promise<void>((resolve) => {
+            const check = () => {
+              if (!c.channel || c.channel.bufferedAmount < 16_000) resolve();
+              else setTimeout(check, 10);
+            };
+            check();
+          });
+        }
+      }
+      return true;
+    } catch (err) {
+      console.error('[P2P] sendFile FEHLER:', err);
+      return false;
+    }
+  }
+
+  /** Sendet ein Kontakt-Entfernen-Signal verschlüsselt über den DataChannel */
+  async sendContactRemove(roomId: string, myAregoId: string): Promise<boolean> {
+    const c = this.conns.get(roomId);
+    if (!this.isEncryptionReady(c)) return false;
+    try {
+      const encrypted = await this.encryptForConn(c, JSON.stringify({ aregoId: myAregoId }), 'contact_remove');
+      c.channel.send(encrypted);
+      return true;
+    } catch { return false; }
+  }
+
+  /** Sendet eine Lesebestätigung für Nachrichten-IDs verschlüsselt über den DataChannel */
+  async sendReadReceipt(roomId: string, msgIds: string[]): Promise<boolean> {
+    const c = this.conns.get(roomId);
+    if (!this.isEncryptionReady(c) || msgIds.length === 0) return false;
+    try {
+      const encrypted = await this.encryptForConn(c, JSON.stringify(msgIds), 'msg_read');
+      c.channel.send(encrypted);
+      return true;
+    } catch { return false; }
+  }
+
+  /** Sendet ein Edit-Signal für eine Nachricht verschlüsselt über den DataChannel */
+  async sendEdit(roomId: string, msgId: string, newText: string): Promise<boolean> {
+    const c = this.conns.get(roomId);
+    if (!this.isEncryptionReady(c)) return false;
+    try {
+      const encrypted = await this.encryptForConn(c, JSON.stringify({ msgId, text: newText }), 'msg_edit');
+      c.channel.send(encrypted);
+      return true;
+    } catch { return false; }
+  }
+
+  /** Sendet ein Delete-Signal für eine Nachricht verschlüsselt über den DataChannel */
+  async sendDelete(roomId: string, msgId: string): Promise<boolean> {
+    const c = this.conns.get(roomId);
+    if (!this.isEncryptionReady(c)) return false;
+    try {
+      const encrypted = await this.encryptForConn(c, JSON.stringify({ msgId }), 'msg_delete');
+      c.channel.send(encrypted);
+      return true;
+    } catch { return false; }
+  }
+
+  /** Sendet eine Kalender-Einladung verschlüsselt über den DataChannel */
+  async sendCalendarInvite(roomId: string, invite: CalendarInviteMessage): Promise<boolean> {
+    const c = this.conns.get(roomId);
+    if (!this.isEncryptionReady(c)) return false;
+    try {
+      const encrypted = await this.encryptForConn(c, JSON.stringify(invite), 'calendar_invite');
+      c.channel.send(encrypted);
+      return true;
+    } catch { return false; }
+  }
+
+  /** Sendet eine RSVP-Antwort auf eine Kalender-Einladung */
+  async sendCalendarRsvp(roomId: string, rsvp: CalendarRsvpMessage): Promise<boolean> {
+    const c = this.conns.get(roomId);
+    if (!this.isEncryptionReady(c)) return false;
+    try {
+      const encrypted = await this.encryptForConn(c, JSON.stringify(rsvp), 'calendar_rsvp');
+      c.channel.send(encrypted);
+      return true;
+    } catch { return false; }
+  }
+
+  /** Sendet ein Abwesenheits-Update verschlüsselt über den DataChannel */
+  async sendAbsenceUpdate(roomId: string, update: AbsenceUpdateMessage): Promise<boolean> {
+    const c = this.conns.get(roomId);
+    if (!this.isEncryptionReady(c)) return false;
+    try {
+      const encrypted = await this.encryptForConn(c, JSON.stringify(update), 'absence_update');
+      c.channel.send(encrypted);
+      return true;
+    } catch { return false; }
+  }
+
+  /** Sendet ein Buchungs-Update verschlüsselt über den DataChannel */
+  async sendBookingUpdate(roomId: string, update: BookingUpdateMessage): Promise<boolean> {
+    const c = this.conns.get(roomId);
+    if (!this.isEncryptionReady(c)) return false;
+    try {
+      const encrypted = await this.encryptForConn(c, JSON.stringify(update), 'booking_update');
+      c.channel.send(encrypted);
+      return true;
+    } catch { return false; }
+  }
+
+  /** Sendet ein Stundenplan-Status-Update verschlüsselt über den DataChannel */
+  async sendTimetableStatus(roomId: string, update: TimetableStatusMessage): Promise<boolean> {
+    const c = this.conns.get(roomId);
+    if (!this.isEncryptionReady(c)) return false;
+    try {
+      const encrypted = await this.encryptForConn(c, JSON.stringify(update), 'timetable_status');
+      c.channel.send(encrypted);
+      return true;
+    } catch { return false; }
+  }
+
+  /** Sendet ein Anruf-Signal verschlüsselt über den DataChannel */
+  async sendCallSignal(roomId: string, signal: CallSignal): Promise<boolean> {
+    const c = this.conns.get(roomId);
+    if (!this.isEncryptionReady(c)) {
+      console.warn('[P2P] sendCallSignal BLOCKED — channel:', c?.channel?.readyState, 'encryption:', !!c?.sessionKey || !!c?.signalSession);
+      return false;
+    }
+    try {
+      console.log('[P2P] sendCallSignal:', signal.action, 'callType:', signal.callType, 'sdp:', signal.sdp ? `${signal.sdp.length} chars` : 'none');
+      const encrypted = await this.encryptForConn(c, JSON.stringify(signal), 'call');
+      c.channel.send(encrypted);
+      return true;
+    } catch (err) {
+      console.error('[P2P] sendCallSignal FEHLER:', err);
+      return false;
+    }
+  }
+
+  // ── Signal/ECDH Verschlüsselungs-Adapter ───────────────────────────────────
+
+  /**
+   * Verschlüsselt mit Signal-Session oder Fallback auf ECDH AES-GCM.
+   * @param appType — Anwendungs-Nachrichtentyp (z.B. 'msg_edit', 'call')
+   */
+  private async encryptForConn(c: Conn, plaintext: string, appType?: string): Promise<string> {
+    if (c.signalSession) {
+      // Bei Signal: App-Typ in den Plaintext einbetten
+      const wrappedPayload = appType
+        ? JSON.stringify({ _st: appType, _sp: plaintext })
+        : plaintext;
+      const { signalEncrypt, serializeSignalMessage } = await import('@/app/lib/signal/session-manager');
+      const msg = await signalEncrypt(c.signalSession, wrappedPayload);
+      return serializeSignalMessage(msg);
+    }
+    if (!c.sessionKey) throw new Error('No session key');
+    const ct = await encryptMessage(c.sessionKey, plaintext);
+    return JSON.stringify(appType ? { t: appType, ct } : { ct });
+  }
+
+  /** Entschlüsselt Signal-Nachricht oder ECDH AES-GCM */
+  private async decryptForConn(c: Conn, raw: string): Promise<{ text: string; innerMsg: any }> {
+    const msg = JSON.parse(raw);
+    if (msg.t === 'sig' && c.signalSession) {
+      const { signalDecrypt } = await import('@/app/lib/signal/session-manager');
+      const decrypted = await signalDecrypt(c.signalSession, { type: msg.type, body: msg.body });
+      // Prüfen ob App-Typ eingebettet ist
+      try {
+        const parsed = JSON.parse(decrypted);
+        if (parsed._st) {
+          // Signal-Nachricht mit eingebettetem App-Typ
+          return { text: parsed._sp, innerMsg: { t: parsed._st } };
+        }
+      } catch { /* kein JSON — rohtext */ }
+      return { text: decrypted, innerMsg: msg };
+    }
+    if (!c.sessionKey) throw new Error('No session key');
+    const text = await decryptMessage(c.sessionKey, msg.ct);
+    return { text, innerMsg: msg };
+  }
+
+  /** Prüft ob Conn verschlüsselungsbereit ist (Signal oder ECDH) */
+  private isEncryptionReady(c: Conn | undefined): c is Conn {
+    return !!c?.channel && c.channel.readyState === 'open' && (!!c.sessionKey || !!c.signalSession);
+  }
+
+  /** Verbindung für einen Room starten (idempotent) */
+  connect(roomId: string) {
+    if (this.conns.has(roomId)) return;
+    const conn: Conn = {
+      roomId,
+      ws: null,
+      pc: null,
+      channel: null,
+      sessionKey: null,
+      signalSession: null,
+      status: 'connecting',
+      error: null,
+      identityPayload: this.globalIdentityPayload,
+      destroyed: false,
+      reconnectAttempts: 0,
+    };
+    this.conns.set(roomId, conn);
+    this.boot(conn);
+  }
+
+  /** Verbindung für einen Room sauber trennen */
+  disconnect(roomId: string) {
+    const c = this.conns.get(roomId);
+    if (!c) return;
+    c.destroyed = true;
+    clearTimeout(c.reconnectTimer);
+    c.channel?.close();
+    c.pc?.close();
+    c.ws?.close();
+    this.conns.delete(roomId);
+  }
+
+  /** Alle Verbindungen trennen */
+  disconnectAll() {
+    for (const id of [...this.conns.keys()]) this.disconnect(id);
+  }
+
+  isConnected(roomId: string): boolean {
+    return this.conns.get(roomId)?.status === 'connected';
+  }
+
+  /** Gibt alle aktiven Room-IDs zurück */
+  getRoomIds(): string[] {
+    return [...this.conns.keys()];
+  }
+
+  // ── Privat: Verbindung aufbauen ────────────────────────────────────────────
+
+  private setStatus(c: Conn, status: P2PStatus, error: string | null = null) {
+    if (c.destroyed) return;
+    c.status = status;
+    c.error = error;
+    this.statusCb?.(c.roomId, status, error);
+  }
+
+  private async boot(c: Conn) {
+    if (c.destroyed) return;
+
+    try {
+      const ws = new WebSocket(SIGNALING_URL);
+      c.ws = ws;
+
+      ws.onopen = () => {
+        if (c.destroyed) { ws.close(); return; }
+        ws.send(JSON.stringify({ type: 'join', roomId: c.roomId }));
+        this.setStatus(c, 'waiting');
+      };
+
+      ws.onmessage = async ({ data }) => {
+        if (c.destroyed) return;
+        let msg: any;
+        try { msg = JSON.parse(data); } catch { return; }
+
+        if (msg.type === 'peer_joined') {
+          await this.startWebRTC(c, true);
+        }
+
+        if (msg.type === 'offer') {
+          await this.startWebRTC(c, false, msg);
+        }
+
+        if (msg.type === 'answer' && c.pc) {
+          try {
+            const peerPub = await importECDHPublicKey(msg.ek);
+            c.sessionKey = await deriveSessionKey(
+              (c as any)._ephKP.privateKey,
+              peerPub,
+            );
+            await c.pc.setRemoteDescription({ type: 'answer', sdp: msg.sdp });
+          } catch { /* ignorieren */ }
+        }
+
+        if (msg.type === 'ice' && c.pc) {
+          try { await c.pc.addIceCandidate(msg.candidate); } catch { /* ok */ }
+        }
+
+        if (msg.type === 'peer_left') {
+          this.teardownPeer(c);
+          this.setStatus(c, 'waiting');
+        }
+      };
+
+      ws.onerror = () => {
+        if (!c.destroyed) this.setStatus(c, 'error', 'Signaling nicht erreichbar');
+      };
+
+      ws.onclose = () => {
+        if (c.destroyed) return;
+        this.teardownPeer(c);
+        this.setStatus(c, 'disconnected');
+        // Automatisch reconnecten mit Exponential Backoff
+        const delay = Math.min(RECONNECT_BASE_DELAY * 2 ** c.reconnectAttempts, RECONNECT_MAX_DELAY);
+        c.reconnectAttempts++;
+        c.reconnectTimer = setTimeout(() => {
+          if (!c.destroyed) {
+            c.ws = null;
+            this.setStatus(c, 'connecting');
+            this.boot(c);
+          }
+        }, delay);
+      };
+    } catch {
+      this.setStatus(c, 'error', 'WebRTC konnte nicht gestartet werden');
+    }
+  }
+
+  /**
+   * WebRTC-Handshake starten (Initiator oder Responder).
+   * Generiert pro Handshake neue ephemere ECDH-Keys → Forward Secrecy.
+   * Versucht X3DH wenn Signal Store + Peer-ID verfügbar.
+   */
+  private async startWebRTC(c: Conn, isInitiator: boolean, offerMsg?: any) {
+    // Alter PC aufräumen
+    this.teardownPeer(c);
+    this.setStatus(c, 'handshake');
+
+    // X3DH Session-Aufbau versuchen (nur als Initiator)
+    const peerAregoId = this.roomPeerMap.get(c.roomId);
+    if (isInitiator && this.signalStore && peerAregoId) {
+      try {
+        const { establishSession } = await import('@/app/lib/signal/session-manager');
+        const session = await establishSession(this.signalStore, peerAregoId);
+        if (session) {
+          c.signalSession = session;
+        }
+      } catch {
+        // X3DH fehlgeschlagen → Fallback auf ECDH
+      }
+    }
+
+    const ephKP = await generateEphemeralKeyPair();
+    const myPubJwk = await exportECDHPublicKey(ephKP.publicKey);
+    (c as any)._ephKP = ephKP; // temporär für answer-Empfang
+
+    const iceServers = await buildIceServers();
+    const pc = new RTCPeerConnection({ iceServers });
+    c.pc = pc;
+
+    pc.onicecandidate = ({ candidate }) => {
+      if (candidate && c.ws?.readyState === WebSocket.OPEN)
+        c.ws.send(JSON.stringify({ type: 'ice', candidate }));
+    };
+
+    pc.onconnectionstatechange = () => {
+      if (c.destroyed) return;
+      const s = pc.connectionState;
+      if (s === 'connected') { c.reconnectAttempts = 0; this.setStatus(c, 'connected'); }
+      if (s === 'disconnected' || s === 'failed') {
+        this.teardownPeer(c);
+        this.setStatus(c, 'waiting');
+      }
+    };
+
+    pc.ondatachannel = ({ channel }) => this.bindChannel(c, channel);
+
+    if (isInitiator) {
+      const ch = pc.createDataChannel('chat', { ordered: true });
+      this.bindChannel(c, ch);
+      const offer = await pc.createOffer();
+      await pc.setLocalDescription(offer);
+      c.ws?.send(JSON.stringify({
+        type: 'offer',
+        sdp: offer.sdp,
+        ek: myPubJwk,
+        signalCapable: !!c.signalSession,
+      }));
+    } else if (offerMsg) {
+      // Responder: wenn Initiator signalCapable ist und wir Signal Store haben
+      if (offerMsg.signalCapable && this.signalStore && peerAregoId) {
+        try {
+          const { getSessionCipher } = await import('@/app/lib/signal/session-manager');
+          c.signalSession = getSessionCipher(this.signalStore, peerAregoId);
+        } catch {
+          // Fallback: ECDH
+        }
+      }
+      const peerPub = await importECDHPublicKey(offerMsg.ek);
+      c.sessionKey = await deriveSessionKey(ephKP.privateKey, peerPub);
+      await pc.setRemoteDescription({ type: 'offer', sdp: offerMsg.sdp });
+      const answer = await pc.createAnswer();
+      await pc.setLocalDescription(answer);
+      c.ws?.send(JSON.stringify({
+        type: 'answer',
+        sdp: answer.sdp,
+        ek: myPubJwk,
+        signalCapable: !!c.signalSession,
+      }));
+    }
+  }
+
+  private bindChannel(c: Conn, ch: RTCDataChannel) {
+    c.channel = ch;
+
+    ch.onopen = () => {
+      if (!c.destroyed) { c.reconnectAttempts = 0; this.setStatus(c, 'connected'); }
+      // Identitäts-Handshake → gegenseitiger Kontakt-Austausch
+      const sendIdHandshake = async () => {
+        if ((!c.sessionKey && !c.signalSession) || !c.identityPayload || ch.readyState !== 'open') return;
+        try {
+          // signalCapable Flag in den Identity-Payload einbetten
+          const payload = JSON.parse(c.identityPayload);
+          payload.signalCapable = !!c.signalSession;
+          const payloadStr = JSON.stringify(payload);
+          const encrypted = await this.encryptForConn(c, payloadStr, 'id');
+          ch.send(encrypted);
+        } catch { /* ignorieren */ }
+      };
+      sendIdHandshake();
+    };
+
+    ch.onclose = () => {
+      if (!c.destroyed && c.status === 'connected') this.setStatus(c, 'waiting');
+    };
+
+    ch.onmessage = async ({ data }) => {
+      if (!c.sessionKey && !c.signalSession) return;
+      try {
+        const { text, innerMsg: msg } = await this.decryptForConn(c, data);
+
+        if (msg.t === 'id') {
+          try {
+            const info = JSON.parse(text) as P2PIdentityInfo;
+            if (info.aregoId && info.displayName && info.publicKeyJwk)
+              this.contactCb?.(info);
+          } catch { /* ignorieren */ }
+        } else if (msg.t === 'call') {
+          try {
+            const signal = JSON.parse(text) as CallSignal;
+            console.log('[P2P] Call-Signal empfangen:', signal.action, 'callType:', signal.callType, 'hasCb:', !!this.callSignalCb);
+            this.callSignalCb?.(c.roomId, signal);
+          } catch (err) { console.error('[P2P] Call-Signal parse Fehler:', err); }
+        } else if (msg.t === 'contact_remove') {
+          try {
+            const { aregoId } = JSON.parse(text) as { aregoId: string };
+            if (aregoId) this.contactRemovedCb?.(c.roomId, aregoId);
+          } catch { /* ignorieren */ }
+        } else if (msg.t === 'msg_read') {
+          try {
+            const msgIds = JSON.parse(text) as string[];
+            if (Array.isArray(msgIds)) this.readReceiptCb?.(c.roomId, msgIds);
+          } catch { /* ignorieren */ }
+        } else if (msg.t === 'msg_edit') {
+          try {
+            const { msgId, text: newText } = JSON.parse(text) as { msgId: string; text: string };
+            if (msgId && newText) this.messageEditCb?.(c.roomId, msgId, newText);
+          } catch { /* ignorieren */ }
+        } else if (msg.t === 'msg_delete') {
+          try {
+            const { msgId } = JSON.parse(text) as { msgId: string };
+            if (msgId) this.messageDeleteCb?.(c.roomId, msgId);
+          } catch { /* ignorieren */ }
+        } else if (msg.t === 'calendar_invite') {
+          try {
+            const invite = JSON.parse(text) as CalendarInviteMessage;
+            if (invite._t === 'calendar_invite') this.calendarInviteCb?.(c.roomId, invite);
+          } catch { /* ignorieren */ }
+        } else if (msg.t === 'calendar_rsvp') {
+          try {
+            const rsvp = JSON.parse(text) as CalendarRsvpMessage;
+            if (rsvp._t === 'calendar_rsvp') this.calendarRsvpCb?.(c.roomId, rsvp);
+          } catch { /* ignorieren */ }
+        } else if (msg.t === 'absence_update') {
+          try {
+            const update = JSON.parse(text) as AbsenceUpdateMessage;
+            if (update._t === 'absence_update') this.absenceUpdateCb?.(c.roomId, update);
+          } catch { /* ignorieren */ }
+        } else if (msg.t === 'booking_update') {
+          try {
+            const update = JSON.parse(text) as BookingUpdateMessage;
+            if (update._t === 'booking_update') this.bookingUpdateCb?.(c.roomId, update);
+          } catch { /* ignorieren */ }
+        } else if (msg.t === 'timetable_status') {
+          try {
+            const update = JSON.parse(text) as TimetableStatusMessage;
+            if (update._t === 'timetable_status') this.timetableStatusCb?.(c.roomId, update);
+          } catch { /* ignorieren */ }
+        } else if (msg.t === 'file') {
+          // Chunked File-Transfer
+          try {
+            const parsed = JSON.parse(text);
+            if (parsed._t === 'file_start') {
+              // Neuen Transfer starten
+              if (!this.fileBuffers) this.fileBuffers = new Map();
+              this.fileBuffers.set(parsed.chunkId, {
+                fileName: parsed.fileName, fileMime: parsed.fileMime,
+                totalChunks: parsed.totalChunks, chunks: new Array(parsed.totalChunks).fill(null),
+                received: 0, roomId: c.roomId,
+              });
+            } else if (parsed._t === 'file_chunk') {
+              const buf = this.fileBuffers?.get(parsed.chunkId);
+              if (buf && buf.chunks[parsed.idx] === null) {
+                buf.chunks[parsed.idx] = parsed.data;
+                buf.received++;
+                // Alle Chunks empfangen → zusammensetzen
+                if (buf.received === buf.totalChunks) {
+                  const fileData = buf.chunks.join('');
+                  const ts = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+                  const isAudio = buf.fileMime?.startsWith('audio/') || /^voice\./i.test(buf.fileName ?? '');
+                  this.messageCb?.(buf.roomId, {
+                    text: isAudio ? 'Sprachnachricht' : (buf.fileName ?? 'Datei'),
+                    timestamp: ts,
+                    type: buf.fileMime?.startsWith('image/') ? 'image' : isAudio ? 'audio' : 'file',
+                    fileData: `data:${buf.fileMime};base64,${fileData}`,
+                    fileName: buf.fileName,
+                    fileMime: buf.fileMime,
+                    senderMsgId: parsed.chunkId,
+                  });
+                  this.fileBuffers!.delete(parsed.chunkId);
+                }
+              }
+            }
+          } catch { /* ignorieren */ }
+        } else {
+          // Reguläre Chat-Nachricht oder Datei
+          const ts = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+          try {
+            const parsed = JSON.parse(text);
+            if (parsed._t === 'file') {
+              const isAudio = parsed.fileMime?.startsWith('audio/') || /^voice\./i.test(parsed.fileName ?? '');
+              this.messageCb?.(c.roomId, {
+                text: isAudio ? 'Sprachnachricht' : (parsed.fileName ?? 'Datei'),
+                timestamp: ts,
+                type: parsed.fileMime?.startsWith('image/') ? 'image' : isAudio ? 'audio' : 'file',
+                fileData: parsed.fileData,
+                fileName: parsed.fileName,
+                fileMime: parsed.fileMime,
+              });
+            } else if (parsed._t === 'msg' && parsed.id) {
+              // Nachricht mit Sender-ID → für Lesebestätigungen
+              this.messageCb?.(c.roomId, { text: parsed.text, timestamp: ts, senderMsgId: parsed.id });
+            } else {
+              this.messageCb?.(c.roomId, { text, timestamp: ts });
+            }
+          } catch {
+            // Kein JSON → normaler Text
+            this.messageCb?.(c.roomId, { text, timestamp: ts });
+          }
+        }
+      } catch { /* Entschlüsselungsfehler → verwerfen */ }
+    };
+  }
+
+  /** RTCPeerConnection + DataChannel aufräumen, WS bleibt offen */
+  private teardownPeer(c: Conn) {
+    c.channel?.close();
+    c.channel = null;
+    c.pc?.close();
+    c.pc = null;
+    c.sessionKey = null;
+    (c as any)._ephKP = null;
+  }
+}

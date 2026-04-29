@@ -1,0 +1,10 @@
+node_modules
+dist
+test-results
+.env
+.env.*
+signaling-server/data/
+signaling-server/.env
+tests/accounts/data/
+.next
+dev-dist
