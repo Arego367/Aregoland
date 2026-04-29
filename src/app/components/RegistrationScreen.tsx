@@ -22,6 +22,10 @@ export default function RegistrationScreen({ onComplete }: RegistrationScreenPro
   const [error, setError] = useState("");
 
   const handleGenerateIdentity = async () => {
+    if (!window.isSecureContext) {
+      setError("__insecure__");
+      return;
+    }
     setStep("generating");
     setError("");
     try {
@@ -141,7 +145,17 @@ export default function RegistrationScreen({ onComplete }: RegistrationScreenPro
 
               {error && (
                 <div className="bg-red-500/10 border border-red-500/30 rounded-xl px-4 py-3 mb-4 text-sm text-red-300">
-                  {error}
+                  {error === "__insecure__" ? (
+                    <span>
+                      Kryptographie nicht verfügbar — Browser sperrt WebCrypto in eingebetteten Seiten ohne HTTPS-Elternframe.{" "}
+                      <button
+                        onClick={() => window.open(window.location.href, "_blank")}
+                        className="underline hover:text-white transition-colors"
+                      >
+                        In eigenem Tab öffnen →
+                      </button>
+                    </span>
+                  ) : error}
                 </div>
               )}
 
