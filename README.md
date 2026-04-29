@@ -1,1 +1,1 @@
-# Aregoland
+# Aregoland — Forgejo CI/CD
