@@ -73,7 +73,16 @@ jobs:
             ${{ secrets.SERVER_USER }}@${{ secrets.SERVER_HOST }} '
               FLAG="/root/.signaling-restart-pending"
               echo "'"$(date -Iseconds)"' — Signaling-Änderungen erkannt, Restart auf 03:00 verschoben" > "$FLAG"
-              echo "⏰ Signaling-Restart geplant für 03:00 (systemd timer)"
+              echo "Signaling-Restart geplant für 03:00 (systemd timer)"
+            '
+
+      - name: Reload nginx
+        run: |
+          ssh -i ~/.ssh/deploy_key -p 1612 -o StrictHostKeyChecking=yes \
+            ${{ secrets.SERVER_USER }}@${{ secrets.SERVER_HOST }} '
+              nginx -t || { echo "nginx config test failed — aborting reload"; exit 1; }
+              nginx -s reload
+              echo "nginx reloaded"
             '
 
       - name: Health Check
@@ -84,7 +93,7 @@ jobs:
               sleep 3
               systemctl is-active --quiet nginx || { echo "Nginx is not running"; exit 1; }
               curl -sf -o /dev/null http://127.0.0.1/ || curl -sf -o /dev/null http://127.0.0.1:5173/ || { echo "Frontend not reachable"; exit 1; }
-              echo "✓ Health check passed"
+              echo "Health check passed"
             '
 
   deploy-manual:
@@ -108,6 +117,15 @@ jobs:
               ./start.sh
             '
 
+      - name: Reload nginx
+        run: |
+          ssh -i ~/.ssh/deploy_key -p 1612 -o StrictHostKeyChecking=yes \
+            ${{ secrets.SERVER_USER }}@${{ secrets.SERVER_HOST }} '
+              nginx -t || { echo "nginx config test failed — aborting reload"; exit 1; }
+              nginx -s reload
+              echo "nginx reloaded"
+            '
+
       - name: Health Check
         run: |
           ssh -i ~/.ssh/deploy_key -p 1612 -o StrictHostKeyChecking=yes \
@@ -116,5 +134,5 @@ jobs:
               systemctl is-active --quiet nginx || { echo "Nginx is not running"; exit 1; }
               curl -sf -o /dev/null http://127.0.0.1/ || curl -sf -o /dev/null http://127.0.0.1:5173/ || { echo "Frontend not reachable"; exit 1; }
               curl -sf http://127.0.0.1:3001/api/health || { echo "Signaling server not reachable"; exit 1; }
-              echo "✓ Full health check passed"
+              echo "Full health check passed"
             '
