@@ -113,6 +113,10 @@ export default defineConfig({
   },
   build: {
     rollupOptions: {
+      input: {
+        main: path.resolve(__dirname, 'index.html'),
+        public: path.resolve(__dirname, 'public.html'),
+      },
       output: {
         manualChunks: {
           signal: [
