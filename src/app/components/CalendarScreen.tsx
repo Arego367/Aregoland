@@ -2194,6 +2194,7 @@ function EventFormModal({
         transition={{ type: "spring", damping: 30, stiffness: 350 }}
         onClick={(e) => e.stopPropagation()}
         className="w-full max-w-lg bg-gray-900 rounded-t-3xl border-t border-gray-700 p-6 max-h-[90vh] overflow-y-auto"
+        data-chapter="3.4"
       >
         <div className="flex items-center justify-between mb-6">
           <h2 className="text-lg font-bold">{initial ? t('calendar.editEvent') : t('calendar.newEvent')}</h2>
@@ -2428,7 +2429,7 @@ function EventFormModal({
             </button>
           </div>
           {recurrence === 'custom' && (
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-2" data-chapter="3.4.2">
               <input
                 type="number"
                 min={1}
@@ -2628,6 +2629,7 @@ function EventFormModal({
 
         {/* Save as Default */}
         <button
+          data-chapter="3.4.3"
           onClick={handleSaveDefaults}
           className="w-full py-2.5 rounded-xl bg-gray-800 border border-gray-700 text-gray-300 font-medium text-xs hover:bg-gray-750 hover:text-white transition-colors flex items-center justify-center gap-2"
         >
