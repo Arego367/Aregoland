@@ -2325,6 +2325,7 @@ function EventFormModal({
 
         {/* ── Collapsible Pill Sections ─────────────────────────────────── */}
 
+        <div data-chapter="3.7">
         {/* Reminder Pill — multiple reminders */}
         <SectionPill
           label={t('calendar.reminder')}
@@ -2399,6 +2400,7 @@ function EventFormModal({
             + {t('calendar.bdAddReminder')}
           </button>
         </SectionPill>
+        </div>
 
         <div data-chapter="3.5">
         {/* Recurrence Pill */}
@@ -2529,7 +2531,7 @@ function EventFormModal({
 
         {/* Invitees */}
         {contacts.length > 0 && (
-          <div className="mb-4">
+          <div className="mb-4" data-chapter="3.6">
             <label className="text-xs text-gray-500 font-bold mb-2 block">{t('calendar.invitees')}</label>
             {selectedInvitees.length > 0 && (
               <div className="flex flex-wrap gap-1.5 mb-2">
