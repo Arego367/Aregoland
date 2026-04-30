@@ -1124,7 +1124,7 @@ export default function CalendarScreen({ onBack, onOpenProfile, onOpenQRCode, on
       {/* Expandable search bar */}
       <AnimatePresence>
         {calSearchOpen && (
-          <motion.div initial={{ height: 0, opacity: 0 }} animate={{ height: "auto", opacity: 1 }} exit={{ height: 0, opacity: 0 }} className="overflow-hidden border-b border-gray-800 bg-gray-900">
+          <motion.div initial={{ height: 0, opacity: 0 }} animate={{ height: "auto", opacity: 1 }} exit={{ height: 0, opacity: 0 }} className="overflow-hidden border-b border-gray-800 bg-gray-900" data-chapter="3.22">
             <div className="px-4 py-2.5 relative">
               <Search size={16} className="absolute left-7 top-1/2 -translate-y-1/2 text-gray-500 pointer-events-none" />
               <input
