@@ -770,6 +770,7 @@ export default function ChatScreen({
             initial={{ height: 0, opacity: 0 }}
             animate={{ height: 'auto', opacity: 1 }}
             exit={{ height: 0, opacity: 0 }}
+            data-chapter="2.49"
             className="bg-gray-900 border-b border-gray-800 overflow-hidden"
           >
             <div className="px-4 py-2 flex items-center gap-2">
@@ -797,6 +798,7 @@ export default function ChatScreen({
             initial={{ height: 0, opacity: 0 }}
             animate={{ height: 'auto', opacity: 1 }}
             exit={{ height: 0, opacity: 0 }}
+            data-chapter="2.49"
             className="bg-gray-900 border-b border-gray-800 overflow-hidden"
           >
             <div className="px-4 py-3 flex items-center gap-3">
