@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback } from "react";
 import { motion, AnimatePresence } from "motion/react";
-import { MessageCircle, Calendar, CreditCard, Users, LayoutGrid, CircleDashed, User, Settings, QrCode, LogOut, HeartHandshake, FileText, Globe } from "lucide-react";
+import { MessageCircle, Calendar, Euro, Users, LayoutGrid, CircleDashed, User, Settings, QrCode, LogOut, HeartHandshake, FileText, Globe } from "lucide-react";
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
 import { useTranslation } from 'react-i18next';
 
@@ -68,7 +68,7 @@ export default function DashboardScreen({ onNavigate, onOpenProfile, onOpenQRCod
     {
       id: "pay", chapter: "6",
       label: t('dashboard.pay'),
-      icon: CreditCard,
+      icon: Euro,
       color: "bg-green-600",
       description: t('dashboard.payDesc')
     },
