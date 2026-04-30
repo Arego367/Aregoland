@@ -2400,6 +2400,7 @@ function EventFormModal({
           </button>
         </SectionPill>
 
+        <div data-chapter="3.5">
         {/* Recurrence Pill */}
         <SectionPill
           label={t('calendar.recurrence')}
@@ -2451,6 +2452,7 @@ function EventFormModal({
             </div>
           )}
         </SectionPill>
+        </div>
 
         {/* Color & Label Pill */}
         <SectionPill
