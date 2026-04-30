@@ -3938,6 +3938,7 @@ function BirthdayFormModal({
         transition={{ type: "spring", damping: 25 }}
         onClick={(e) => e.stopPropagation()}
         className="w-full max-w-lg bg-gray-900 rounded-t-3xl border-t border-gray-700 p-6 max-h-[85vh] overflow-y-auto"
+        data-chapter="3.11"
       >
         <div className="flex items-center justify-between mb-4">
           <h2 className="text-lg font-bold flex items-center gap-2">
