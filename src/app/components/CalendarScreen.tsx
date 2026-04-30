@@ -1652,7 +1652,7 @@ function DaysView({
 
         {/* All-day row (if any day has all-day events) */}
         {visibleDates.some((d) => (eventsMap.get(toDateStr(d)) ?? []).some((e) => e.duration === "allday")) && (
-          <div className="shrink-0 flex flex-row border-b border-gray-800/60">
+          <div className="shrink-0 flex flex-row border-b border-gray-800/60" data-chapter="3.26">
             {visibleDates.map((d) => {
               const ds = toDateStr(d);
               const allDay = (eventsMap.get(ds) ?? []).filter((e) => e.duration === "allday");
@@ -2465,7 +2465,7 @@ function EventFormModal({
           colorDot={color}
         >
           {/* Color picker: preset colors + free hex input */}
-          <div className="flex items-center gap-3 mb-3">
+          <div className="flex items-center gap-3 mb-3" data-chapter="3.27">
             {COLORS.map((c) => (
               <button
                 key={c.id}
@@ -2684,7 +2684,7 @@ function EventDetailModal({
         animate={{ scale: 1, opacity: 1 }}
         exit={{ scale: 0.9, opacity: 0 }}
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-sm bg-gray-900 rounded-3xl border border-gray-700 p-6 shadow-2xl"
+        className="w-full max-w-sm bg-gray-900 rounded-3xl border border-gray-700 p-6 shadow-2xl" data-chapter="3.25"
       >
         {/* Color bar */}
         <div className={`w-full h-1.5 rounded-full ${colorBgClass(event.color)} mb-4`} style={colorStyle(event.color)} />
