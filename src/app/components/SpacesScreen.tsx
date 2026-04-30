@@ -5810,6 +5810,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                   <div>
                     <p className="text-[10px] font-bold text-gray-600 uppercase tracking-widest px-2 mb-2">{t('spaces.settingsGroupSecurity')}</p>
                     <div className="rounded-2xl overflow-hidden border border-gray-700/40 divide-y divide-gray-700/40">
+                  <div data-chapter="5.26">
                   <SettingsSection id="transfer" icon={<Crown size={16} />} title={t('spaces.transferFounder')} visible={myRole === "founder"} isOpen={settingsOpen["transfer"] ?? false} onToggle={() => toggleSection("transfer")}>
                     <div className="bg-gray-800/50 rounded-xl border border-yellow-900/30 p-4 space-y-3">
                         <p className="text-xs text-gray-400 leading-relaxed">{t('spaces.transferFounderDesc')}</p>
@@ -5834,6 +5835,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                         )}
                       </div>
                   </SettingsSection>
+                  </div>
 
                   {/* ── FSK Verifizierung — nur Gruender ── */}
                   <SettingsSection id="spaceFsk" icon={<Shield size={16} />} title={t('spaces.fskVerification')} visible={myRole === "founder"} isOpen={settingsOpen["spaceFsk"] ?? false} onToggle={() => toggleSection("spaceFsk")}>
