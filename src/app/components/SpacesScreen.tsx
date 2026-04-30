@@ -4398,7 +4398,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
               const spaceJoinRequests = joinRequests.filter(r => r.space_id === selectedSpace.id);
 
               return (
-                <>
+                <div data-chapter="5.1">
                   {/* Beitrittsanfragen — nur Gründer/Admin */}
                   {canManage && spaceJoinRequests.length > 0 && (
                     <div className="space-y-2 mb-3">
@@ -4584,7 +4584,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                       </motion.div>
                     )}
                   </AnimatePresence>
-                </>
+                </div>
               );
             })()}
 
@@ -4824,7 +4824,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
 
               if (moderatedRooms.length === 0) {
                 return (
-                  <div className="text-center py-12 text-gray-600">
+                  <div data-chapter="5.2" className="text-center py-12 text-gray-600">
                     <LayoutGrid size={32} className="mx-auto mb-2 opacity-50" />
                     <p className="text-sm">{t('spaces.myRoomsEmpty')}</p>
                   </div>
@@ -4832,7 +4832,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
               }
 
               return (
-                <div className="space-y-3">
+                <div data-chapter="5.2" className="space-y-3">
                   <div className="flex items-center gap-2 mb-1 px-1">
                     <LayoutGrid size={14} className="text-orange-400" />
                     <h3 className="text-xs font-bold text-gray-500 uppercase tracking-wider">{t('spaces.myRoomsTitle')}</h3>
@@ -5615,6 +5615,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                   </SettingsSection>
 
                   {/* ── Rollen & Rechte ── */}
+                  <div data-chapter="5.3">
                   <SettingsSection id="roles" icon={<Shield size={16} />} title={t('spaces.rolesAndPermissions')} visible={canSeeSection("roles")} isOpen={settingsOpen["roles"] ?? false} onToggle={() => toggleSection("roles")}>
                     {/* ── Gründer (fest) ── */}
                       <div className="bg-gray-800/50 rounded-xl border border-gray-700/50 p-3 opacity-60 cursor-not-allowed">
@@ -5799,6 +5800,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                         <p className="text-[10px] text-gray-500 leading-relaxed">{t('spaces.guestRoleHint')}</p>
                       </div>
                   </SettingsSection>
+                  </div>
                     </div>
                   </div>
 
