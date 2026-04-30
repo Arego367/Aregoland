@@ -75,6 +75,12 @@ function loadTabs(): Tab[] {
   return DEFAULT_TABS;
 }
 
+
+function readNotifSettings() {
+  try { return { push: true, messages: true, calls: true, sounds: true, ...JSON.parse(localStorage.getItem('aregoland_notifications') ?? '{}') }; }
+  catch { return { push: true, messages: true, calls: true, sounds: true }; }
+}
+
 export default function App() {
   const [currentScreen, setCurrentScreen] = useState<"welcome" | "registration" | "dashboard" | "chatList" | "profile" | "qrcode" | "settings" | "childProfile" | "people" | "spaces" | "connect" | "chatConversation" | "documents" | "calendar">(() => {
     // Sofort prüfen ob Identity existiert — kein Flash zum WelcomeScreen
@@ -198,12 +204,15 @@ export default function App() {
           setToast({ text: `${name}: ${preview}`, type: 'info' });
           // Browser-Notification
           if ('Notification' in window && Notification.permission === 'granted') {
-            new Notification(name, {
-              body: msg.text,
-              icon: '/favicon.ico',
-              tag: `arego-msg-${chatId}`,
-              silent: false,
-            });
+            const ns = readNotifSettings();
+            if (ns.push && ns.messages) {
+              new Notification(name, {
+                body: msg.text,
+                icon: '/favicon.ico',
+                tag: `arego-msg-${chatId}`,
+                silent: !ns.sounds,
+              });
+            }
           }
         }
       }
@@ -365,11 +374,13 @@ export default function App() {
         console.log('[App] Neuer Kontakt via P2P entdeckt:', info.displayName, info.aregoId);
         setToast({ text: `${info.displayName} hat dich als Kontakt hinzugefügt`, type: 'info' });
         if ('Notification' in window && Notification.permission === 'granted') {
-          new Notification('Neuer Kontakt', {
-            body: `${info.displayName} hat dich als Kontakt hinzugefügt`,
-            icon: '/favicon.ico',
-            tag: `arego-contact-${info.aregoId}`,
-          });
+          if (readNotifSettings().push) {
+            new Notification('Neuer Kontakt', {
+              body: `${info.displayName} hat dich als Kontakt hinzugefügt`,
+              icon: '/favicon.ico',
+              tag: `arego-contact-${info.aregoId}`,
+            });
+          }
         }
       }
     });
@@ -446,11 +457,13 @@ export default function App() {
     // In-App Toast + Browser-Notification
     setToast({ text: `${displayName} hat dich aus den Kontakten entfernt`, type: 'warning' });
     if ('Notification' in window && Notification.permission === 'granted') {
-      new Notification('Kontakt entfernt', {
-        body: `${displayName} hat dich aus den Kontakten entfernt`,
-        icon: '/favicon.ico',
-        tag: `arego-remove-${aregoId}`,
-      });
+      if (readNotifSettings().push) {
+        new Notification('Kontakt entfernt', {
+          body: `${displayName} hat dich aus den Kontakten entfernt`,
+          icon: '/favicon.ico',
+          tag: `arego-remove-${aregoId}`,
+        });
+      }
     }
   }, [manager, updateContactStatus]);
 
@@ -1273,11 +1286,13 @@ export default function App() {
           : `${p.displayName} hat dich als Kontakt hinzugef\u00fcgt`;
         setToast({ text: toastText, type: 'info' });
         if ('Notification' in window && Notification.permission === 'granted') {
-          new Notification('Neuer Kontakt', {
-            body: `${p.displayName} hat dich als Kontakt hinzugefügt`,
-            icon: '/favicon.ico',
-            tag: `arego-contact-${p.aregoId}`,
-          });
+          if (readNotifSettings().push) {
+            new Notification('Neuer Kontakt', {
+              body: `${p.displayName} hat dich als Kontakt hinzugefügt`,
+              icon: '/favicon.ico',
+              tag: `arego-contact-${p.aregoId}`,
+            });
+          }
         }
       } catch { /* ignorieren */ }
     };
