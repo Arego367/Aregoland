@@ -3903,7 +3903,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                           exit={{ height: 0, opacity: 0 }}
                           className="overflow-hidden border-b border-gray-800 shrink-0"
                         >
-                          <div className="px-4 py-3 bg-gray-800/30 space-y-2">
+                          <div data-chapter="5.8" className="px-4 py-3 bg-gray-800/30 space-y-2">
                             <div className="flex items-center gap-2 text-xs font-bold text-gray-400">
                               <Eye size={12} />
                               <span>{t('spaces.channelRoleTransparencyTitle')}</span>
@@ -4149,7 +4149,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                       <span className="text-xs text-gray-500 ml-auto">{openSubroom.memberIds.length} {t('spaces.members')}</span>
                     </div>
                     {subroomChannels.length === 0 && !canManage && (
-                      <div className="text-center py-8 text-gray-600">
+                      <div data-chapter="5.5" className="text-center py-8 text-gray-600">
                         <Lock size={24} className="mx-auto mb-2 opacity-50" />
                         <p className="text-xs">{t('spaces.noSubroomAccess')}</p>
                       </div>
@@ -4195,7 +4195,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                               updateSpace(updated);
                               setOpenSubroom({ ...openSubroom, channels: updatedChannels });
                             }}
-                            className="p-2 text-gray-500 hover:text-orange-400 rounded-lg hover:bg-orange-500/10 transition-all shrink-0"
+                            data-chapter="5.6" className="p-2 text-gray-500 hover:text-orange-400 rounded-lg hover:bg-orange-500/10 transition-all shrink-0"
                             title={t('spaces.selfExcludeChannel')}
                           >
                             <EyeOff size={14} />
@@ -4401,7 +4401,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                 <div data-chapter="5.1">
                   {/* Beitrittsanfragen — nur Gründer/Admin */}
                   {canManage && spaceJoinRequests.length > 0 && (
-                    <div className="space-y-2 mb-3">
+                    <div data-chapter="5.7" className="space-y-2 mb-3">
                       <h3 className="text-xs font-bold text-amber-400 uppercase tracking-wider px-1 flex items-center gap-1.5">
                         <UserPlus size={12} /> Beitrittsanfragen ({spaceJoinRequests.length})
                       </h3>
@@ -5491,6 +5491,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                   </SettingsSection>
 
                   {/* ── Chats verwalten ── */}
+                  <div data-chapter="5.4">
                   <SettingsSection id="chats" icon={<MessageCircle size={16} />} title={t('spaces.manageChats')} visible={canSeeSection("chats")} isOpen={settingsOpen["chats"] ?? false} onToggle={() => toggleSection("chats")}>
                     {/* Create Channel button */}
                       {!showCreateChannel && (
@@ -5613,6 +5614,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                         </div>
                       )}
                   </SettingsSection>
+                  </div>
 
                   {/* ── Rollen & Rechte ── */}
                   <div data-chapter="5.3">
