@@ -217,7 +217,7 @@ export default function ChatListScreen({ onOpenProfile, onOpenQRCode, onOpenSett
                       {chat.lastMessage}
                     </p>
                     {chat.unreadCount > 0 && (
-                      <div className="min-w-[20px] h-5 px-1.5 flex items-center justify-center bg-blue-600 text-white text-xs font-bold rounded-full">
+                      <div className="min-w-[20px] h-5 px-1.5 flex items-center justify-center bg-blue-600 text-white text-xs font-bold rounded-full" data-chapter="2.4">
                         {chat.unreadCount}
                       </div>
                     )}

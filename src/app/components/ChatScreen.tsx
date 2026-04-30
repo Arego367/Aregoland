@@ -169,7 +169,7 @@ function AudioMessage({ src, isMine }: { src: string; isMine: boolean }) {
   if (!blobUrl) return null;
 
   return (
-    <div className="flex items-center gap-2.5 min-w-[180px] py-1">
+    <div className="flex items-center gap-2.5 min-w-[180px] py-1" data-chapter="2.2">
       <audio
         ref={audioRef}
         src={blobUrl}
@@ -698,7 +698,7 @@ export default function ChatScreen({
   // ── UI ─────────────────────────────────────────────────────────────────────
 
   return (
-    <div className="flex flex-col h-screen w-full bg-gray-900 text-white relative">
+    <div className="flex flex-col h-screen w-full bg-gray-900 text-white relative" data-chapter="2.1">
       {/* Header */}
       <header className="px-4 py-3 flex items-center justify-between bg-gray-900/95 backdrop-blur-md sticky top-0 z-20 border-b border-gray-800">
         <div className="flex items-center gap-3">
@@ -1052,7 +1052,7 @@ export default function ChatScreen({
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0, y: 20 }}
               transition={{ duration: 0.15 }}
-              className="absolute bottom-20 left-2 right-2 z-30 flex justify-center"
+              className="absolute bottom-20 left-2 right-2 z-30 flex justify-center" data-chapter="2.3"
             >
               <Picker
                 data={data}
