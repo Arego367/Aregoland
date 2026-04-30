@@ -754,7 +754,7 @@ export default function ChatScreen({
                 <DropdownMenu.Separator className="h-px bg-gray-700 my-1" />
                 <DropdownMenu.Item onSelect={() => setIsClearDialogOpen(true)} className="flex items-center gap-3 px-3 py-2.5 text-sm text-red-400 rounded-lg hover:bg-red-500/10 outline-none cursor-pointer"><Trash2 size={16} /><span>Chatverlauf löschen</span></DropdownMenu.Item>
                 {!isGroup && !isBlocked(chatId) && (
-                  <DropdownMenu.Item onSelect={() => { blockContact(chatId); onBack(); }} className="flex items-center gap-3 px-3 py-2.5 text-sm text-orange-400 rounded-lg hover:bg-orange-500/10 outline-none cursor-pointer"><Ban size={16} /><span>Blockieren</span></DropdownMenu.Item>
+                  <DropdownMenu.Item data-chapter="2.8" onSelect={() => { blockContact(chatId); onBack(); }} className="flex items-center gap-3 px-3 py-2.5 text-sm text-orange-400 rounded-lg hover:bg-orange-500/10 outline-none cursor-pointer"><Ban size={16} /><span>Blockieren</span></DropdownMenu.Item>
                 )}
               </DropdownMenu.Content>
             </DropdownMenu.Portal>
@@ -1012,7 +1012,7 @@ export default function ChatScreen({
       {/* Input Area */}
       <div className="bg-gray-900 border-t border-gray-800 sticky bottom-0 z-20">
         {isBlocked(chatId) ? (
-          <div className="p-4 text-center flex items-center justify-center gap-2">
+          <div data-chapter="2.8" className="p-4 text-center flex items-center justify-center gap-2">
             <Ban size={16} className="text-orange-400" />
             <p className="text-orange-400 text-sm font-medium">{t('chat.blockedBanner')}</p>
           </div>
