@@ -829,6 +829,7 @@ export default function ChatScreen({
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
+            data-chapter="2.47"
             className="absolute inset-0 z-30 bg-gray-900 flex flex-col"
           >
             <div className="px-4 py-3 flex items-center gap-3 border-b border-gray-800">
@@ -1263,6 +1264,7 @@ export default function ChatScreen({
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
+            data-chapter="2.48"
             className="fixed inset-0 z-50 bg-black/90 flex items-center justify-center"
             onClick={() => setPreviewImage(null)}
           >
