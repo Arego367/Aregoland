@@ -3451,6 +3451,7 @@ function TimeBlockEditor({
         exit={{ y: "100%" }}
         transition={{ type: "spring", damping: 30, stiffness: 350 }}
         onClick={(e) => e.stopPropagation()}
+        data-chapter="3.10"
         className="w-full max-w-lg bg-gray-900 rounded-t-3xl border-t border-gray-700 p-6 max-h-[85vh] overflow-y-auto"
       >
         <div className="flex items-center justify-between mb-4">
