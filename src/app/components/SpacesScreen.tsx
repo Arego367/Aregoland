@@ -3517,7 +3517,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                     const canManageBookings = isFounderOrAdmin || !!overviewCustomRole?.permissions.manageBookingSlots;
                     if (!canManageBookings) return null;
                     return (
-                      <button
+                      <button data-chapter="5.12"
                         onClick={openBookingWizard}
                         className="w-full flex items-center gap-3 p-3 rounded-xl bg-blue-500/10 border border-blue-500/30 hover:bg-blue-500/20 transition-all"
                       >
@@ -6070,7 +6070,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
               const totalMembers = selectedSpace.members.length;
 
               return (
-                <div className="space-y-4">
+                <div data-chapter="5.11" className="space-y-4">
                   {/* Summary banner */}
                   <div className="bg-gray-800/50 rounded-xl border border-gray-700/50 p-4">
                     <div className="flex items-center justify-between">
