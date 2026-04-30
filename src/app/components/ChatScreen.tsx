@@ -1026,7 +1026,7 @@ export default function ChatScreen({
         <>
         <AnimatePresence>
           {replyTo && (
-            <motion.div initial={{ height: 0, opacity: 0 }} animate={{ height: "auto", opacity: 1 }} exit={{ height: 0, opacity: 0 }} className="bg-gray-800/50 backdrop-blur-md border-b border-gray-700 px-4 py-2 flex items-center justify-between">
+            <motion.div data-chapter="2.50" initial={{ height: 0, opacity: 0 }} animate={{ height: "auto", opacity: 1 }} exit={{ height: 0, opacity: 0 }} className="bg-gray-800/50 backdrop-blur-md border-b border-gray-700 px-4 py-2 flex items-center justify-between">
               <div className="flex items-start gap-3 overflow-hidden">
                 <Reply size={20} className="text-blue-400 mt-1 shrink-0" />
                 <div className="border-l-2 border-blue-500 pl-3">
