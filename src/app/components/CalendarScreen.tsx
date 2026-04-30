@@ -1175,7 +1175,7 @@ export default function CalendarScreen({ onBack, onOpenProfile, onOpenQRCode, on
       <AnimatePresence>
         {showLayers && layers.length > 0 && (
           <motion.div initial={{ height: 0, opacity: 0 }} animate={{ height: "auto", opacity: 1 }} exit={{ height: 0, opacity: 0 }} className="overflow-hidden border-b border-gray-800 bg-gray-900">
-            <div className="px-4 py-2.5 space-y-1.5">
+            <div className="px-4 py-2.5 space-y-1.5" data-chapter="3.8">
               <div className="flex items-center justify-between mb-1">
                 <span className="text-xs font-bold text-gray-500 uppercase tracking-wider">{t('calendar.spaceLayers')}</span>
                 <button onClick={() => setShowLayers(false)} className="text-gray-500 hover:text-white transition-colors">
