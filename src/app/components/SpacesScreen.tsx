@@ -3649,7 +3649,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
               return (
                 <>
                   {/* Filter chips */}
-                  <div className="flex gap-2 overflow-x-auto no-scrollbar pb-1">
+                  <div data-chapter="5.39" className="flex gap-2 overflow-x-auto no-scrollbar pb-1">
                     {(["all", "announcement", "news", "event"] as const).map(f => (
                       <button
                         key={f}
@@ -4612,7 +4612,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
               return (
                 <>
                   {/* Avatar + Name */}
-                  <div className="flex flex-col items-center text-center space-y-3">
+                  <div data-chapter="5.41" className="flex flex-col items-center text-center space-y-3">
                     <div className="w-20 h-20 rounded-full bg-gradient-to-br from-blue-600 to-blue-400 flex items-center justify-center text-2xl font-bold text-white">
                       {(memberDisplayName(myMember!, selectedSpace.identityRule)[0] ?? "?").toUpperCase()}
                     </div>
@@ -5155,6 +5155,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                   </SettingsSection>
 
                   {/* ── Anzeigename ── */}
+                  <div data-chapter="5.42">
                   <SettingsSection id="displayname" icon={<User size={16} />} title={t('spaces.displayNameRule')} visible={canSeeSection("visibility")} isOpen={settingsOpen["displayname"] ?? false} onToggle={() => toggleSection("displayname")}>
                     <div className="space-y-1.5">
                       {([
@@ -5175,6 +5176,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                       ))}
                     </div>
                   </SettingsSection>
+                  </div>
 
                   {/* ── QR-Code ── */}
                   {canSeeSection("invite") && (
@@ -6311,7 +6313,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
               };
 
               return (
-                <div className="space-y-4">
+                <div data-chapter="5.40" className="space-y-4">
                   {/* Cancellation alert banner */}
                   {todayCancellations.length > 0 && (
                     <div className="bg-red-500/10 border border-red-500/30 rounded-xl p-3 flex items-center gap-3">
