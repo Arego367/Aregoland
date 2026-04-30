@@ -1205,7 +1205,7 @@ export default function CalendarScreen({ onBack, onOpenProfile, onOpenQRCode, on
       </AnimatePresence>
 
       {/* View Toggle + Navigation (combined row) */}
-      <div className="px-4 pt-4 pb-2 flex items-center gap-1 bg-gray-900">
+      <div className="px-4 pt-4 pb-2 flex items-center gap-1 bg-gray-900" data-chapter="3.3">
         {/* Monat tab */}
         <button
           onClick={() => { setView("month"); setShowDaysTabMenu(false); setShowYearPicker(false); }}
@@ -1379,7 +1379,7 @@ export default function CalendarScreen({ onBack, onOpenProfile, onOpenQRCode, on
 
       {/* Content */}
       {view === "days" ? (
-        <div className="flex-1 min-h-0 px-4 pb-4 flex flex-col">
+        <div className="flex-1 min-h-0 px-4 pb-4 flex flex-col" data-chapter="3.2">
           <DaysView
             anchor={daysAnchor}
             config={daysConfig}
@@ -1399,7 +1399,7 @@ export default function CalendarScreen({ onBack, onOpenProfile, onOpenQRCode, on
           />
         </div>
       ) : (
-        <div className="flex-1 min-h-0 overflow-y-auto px-4 pb-4">
+        <div className="flex-1 min-h-0 overflow-y-auto px-4 pb-4" data-chapter="3.1">
           <MonthView
             date={selectedDate}
             todayStr={todayStr}
