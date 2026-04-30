@@ -766,6 +766,7 @@ export default function ChatScreen({
       <AnimatePresence>
         {showSearch && (
           <motion.div
+            data-chapter="2.16"
             initial={{ height: 0, opacity: 0 }}
             animate={{ height: 'auto', opacity: 1 }}
             exit={{ height: 0, opacity: 0 }}
@@ -963,7 +964,7 @@ export default function ChatScreen({
                         : linkifyText(msg.text)}
                     </p>
                   )}
-                  <div className={`flex items-center justify-end gap-1 mt-1 ${msg.sender === "me" ? "text-blue-200" : "text-gray-400"}`}>
+                  <div data-chapter="2.14" className={`flex items-center justify-end gap-1 mt-1 ${msg.sender === "me" ? "text-blue-200" : "text-gray-400"}`}>
                     {msg.isEdited && <span className="text-[10px] italic opacity-80 mr-1">bearbeitet</span>}
                     <span className="text-[10px]">{msg.timestamp}</span>
                     {msg.sender === "me" && (
