@@ -2535,7 +2535,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   // ── DISCOVER — Öffentliche Spaces ──
   if (view === "discover") {
     return (
-      <div className="flex flex-col h-screen w-full bg-gray-900 text-white font-sans">
+      <div data-chapter="5.15" className="flex flex-col h-screen w-full bg-gray-900 text-white font-sans">
         {renderHeader("Spaces entdecken", () => setView("newMenu"))}
         <div className="flex-1 overflow-y-auto p-4">
           <div className="space-y-4 max-w-lg mx-auto">
@@ -2674,7 +2674,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   // ── SCAN INVITE — Einladung annehmen (Kamera + Code-Eingabe) ──
   if (view === "scanInvite") {
     return (
-      <div className="flex flex-col h-screen w-full bg-gray-900 text-white font-sans">
+      <div data-chapter="5.14" className="flex flex-col h-screen w-full bg-gray-900 text-white font-sans">
         {renderHeader("Einladung annehmen", () => { stopInviteScanner(); setView("newMenu"); })}
         <div className="flex-1 overflow-y-auto p-4">
           <div className="space-y-4 max-w-lg mx-auto">
@@ -2738,7 +2738,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   // ── TEMPLATE SELECTION ──
   if (view === "templates") {
     return (
-      <div className="flex flex-col h-screen w-full bg-gray-900 text-white font-sans">
+      <div data-chapter="5.13" className="flex flex-col h-screen w-full bg-gray-900 text-white font-sans">
         {renderHeader(t('spaces.chooseTemplate'), () => setView("newMenu"))}
         <div className="flex-1 overflow-y-auto p-4">
           <div className="space-y-3">
@@ -5178,7 +5178,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
 
                   {/* ── QR-Code ── */}
                   {canSeeSection("invite") && (
-                    <div className="overflow-hidden">
+                    <div data-chapter="5.14" className="overflow-hidden">
                       <button
                         onClick={() => {
                           if (!settingsInviteOpen) handleOpenInvite();
