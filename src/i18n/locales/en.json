@@ -112,7 +112,7 @@
   "dashboard": {
     "welcome": "Welcome",
     "whatToDo": "What would you like to do?",
-    "chat": "Chat",
+    "chat": "Messages",
     "chatDesc": "Messages & Groups",
     "calendar": "Calendar",
     "calendarDesc": "Appointments & Events",
@@ -120,9 +120,9 @@
     "contactsDesc": "Family & Friends",
     "spacesLabel": "Spaces",
     "spacesDesc": "Rooms & Organizations",
-    "pay": "Pay",
+    "pay": "Money",
     "payDesc": "Send & Receive",
-    "connect": "Connect",
+    "connect": "Discover",
     "connectDesc": "Dating, Friends & Events",
     "documents": "Documents",
     "documentsDesc": "Files & Management",
@@ -132,7 +132,7 @@
     "worldComingSoonToast": "World is coming soon!"
   },
   "chatList": {
-    "title": "Chats",
+    "title": "Messages",
     "newChat": "Start New Chat",
     "newChatDesc": "Write to a person or group...",
     "newChatShort": "Create",
