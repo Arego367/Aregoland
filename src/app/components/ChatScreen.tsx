@@ -967,7 +967,7 @@ export default function ChatScreen({
                     {msg.isEdited && <span className="text-[10px] italic opacity-80 mr-1">bearbeitet</span>}
                     <span className="text-[10px]">{msg.timestamp}</span>
                     {msg.sender === "me" && (
-                      <span title={
+                      <span data-chapter="2.6" title={
                         msg.status === "pending" ? "Warteschlange – wird gesendet sobald Verbindung steht"
                           : msg.status === "sent" ? "Gesendet (verschlüsselt)"
                           : msg.status === "delivered" ? "Zugestellt (E2E-verschlüsselt)"
@@ -1096,7 +1096,7 @@ export default function ChatScreen({
           ) : (
             /* ── Normales Eingabefeld ─────────────────────────────────────── */
             <>
-              <button className="p-3 text-gray-400 hover:text-white bg-gray-800 hover:bg-gray-700 rounded-full transition-colors shrink-0"><PlusIconWrapper onPickFile={() => fileInputRef.current?.click()} onCamera={openCamera} /></button>
+              <button data-chapter="2.5" className="p-3 text-gray-400 hover:text-white bg-gray-800 hover:bg-gray-700 rounded-full transition-colors shrink-0"><PlusIconWrapper onPickFile={() => fileInputRef.current?.click()} onCamera={openCamera} /></button>
 
               <div className="flex-1 bg-gray-800 rounded-2xl flex items-center min-h-[48px] border border-gray-700 focus-within:border-blue-500/50 transition-colors">
                 <button

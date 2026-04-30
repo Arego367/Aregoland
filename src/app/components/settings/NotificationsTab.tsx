@@ -42,7 +42,7 @@ export default function NotificationsTab({ onBack, t }: NotificationsTabProps) {
   ];
 
   return (
-    <div className="flex flex-col h-screen w-full bg-gray-900 text-white font-sans">
+    <div className="flex flex-col h-screen w-full bg-gray-900 text-white font-sans" data-chapter="2.7">
       <header className="px-4 py-4 flex items-center gap-4 bg-gray-900 sticky top-0 z-20 border-b border-gray-800">
         <button onClick={onBack} className="p-2 -ml-2 text-gray-400 hover:text-white hover:bg-white/10 rounded-full transition-all"><ArrowLeft size={24} /></button>
         <h1 className="text-xl font-bold">{t('settings.notifications')}</h1>
