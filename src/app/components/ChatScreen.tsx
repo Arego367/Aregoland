@@ -715,7 +715,7 @@ export default function ChatScreen({
                 <ImageWithFallback src={chatAvatar} alt={chatName} className="w-full h-full object-cover" />
               </div>
               {!isGroup && isContactOnline !== undefined && (
-                <div className={`absolute -bottom-0.5 -right-0.5 w-3.5 h-3.5 rounded-full border-2 border-gray-900 ${isContactOnline ? 'bg-green-500' : 'bg-gray-600'}`} />
+                <div data-chapter="2.9" className={`absolute -bottom-0.5 -right-0.5 w-3.5 h-3.5 rounded-full border-2 border-gray-900 ${isContactOnline ? 'bg-green-500' : 'bg-gray-600'}`} />
               )}
             </div>
             <div>

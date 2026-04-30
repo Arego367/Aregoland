@@ -197,7 +197,7 @@ export default function ChatListScreen({ onOpenProfile, onOpenQRCode, onOpenSett
                       </div>
                     </div>
                   ) : onlineContacts && !hiddenStatusContacts?.has(chat.id) ? (
-                    <div className={`absolute -bottom-0.5 -right-0.5 w-4 h-4 rounded-full border-2 border-gray-900 ${
+                    <div data-chapter="2.9" className={`absolute -bottom-0.5 -right-0.5 w-4 h-4 rounded-full border-2 border-gray-900 ${
                       onlineContacts.has(chat.id) ? 'bg-green-500' : 'bg-gray-600'
                     }`} />
                   ) : null}
