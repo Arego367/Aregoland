@@ -4029,7 +4029,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
 
                     {/* Input */}
                     {canWrite ? (
-                      <div className="border-t border-gray-800 shrink-0">
+                      <div data-chapter="2.21" className="border-t border-gray-800 shrink-0">
                         {/* @Mentions popup */}
                         {showMentions && selectedSpace && (
                           <div className="px-4 py-2 border-b border-gray-800 max-h-32 overflow-y-auto">
