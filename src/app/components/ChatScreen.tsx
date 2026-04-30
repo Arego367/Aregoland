@@ -985,7 +985,7 @@ export default function ChatScreen({
                 </div>
               </ContextMenu.Trigger>
               <ContextMenu.Portal>
-                <ContextMenu.Content className="min-w-[180px] bg-gray-800 rounded-xl shadow-xl p-1.5 border border-gray-700 z-50 animate-in fade-in zoom-in-95 duration-200">
+                <ContextMenu.Content data-chapter="2.28" className="min-w-[180px] bg-gray-800 rounded-xl shadow-xl p-1.5 border border-gray-700 z-50 animate-in fade-in zoom-in-95 duration-200">
                   <ContextMenu.Item onSelect={() => handleReply(msg)} className="flex items-center gap-2 px-2 py-2 text-sm text-gray-200 rounded-lg hover:bg-gray-700 outline-none cursor-pointer"><Reply size={16} /><span>Antworten</span></ContextMenu.Item>
                   {msg.sender === "me" && (
                     <ContextMenu.Item onSelect={() => handleEdit(msg)} className="flex items-center gap-2 px-2 py-2 text-sm text-gray-200 rounded-lg hover:bg-gray-700 outline-none cursor-pointer"><Pencil size={16} /><span>Bearbeiten</span></ContextMenu.Item>
@@ -1302,7 +1302,7 @@ function PlusIconWrapper({ onPickFile, onCamera }: { onPickFile?: () => void; on
       <DropdownMenu.Portal>
         <DropdownMenu.Content className="min-w-[160px] bg-gray-800 rounded-xl shadow-2xl p-2 border border-gray-700 mb-2 ml-2 data-[side=top]:animate-slideUpAndFade z-50" sideOffset={10} align="start" side="top">
           <DropdownMenu.Item onSelect={() => onPickFile?.()} className="flex items-center gap-3 px-3 py-2.5 text-sm text-gray-200 rounded-lg hover:bg-gray-700 cursor-pointer outline-none"><div className="p-1.5 bg-purple-500/20 text-purple-400 rounded-lg"><ImageIcon size={18}/></div>Fotos & Videos</DropdownMenu.Item>
-          <DropdownMenu.Item onSelect={() => onCamera?.()} className="flex items-center gap-3 px-3 py-2.5 text-sm text-gray-200 rounded-lg hover:bg-gray-700 cursor-pointer outline-none"><div className="p-1.5 bg-blue-500/20 text-blue-400 rounded-lg"><Camera size={18}/></div>Kamera</DropdownMenu.Item>
+          <DropdownMenu.Item data-chapter="2.29" onSelect={() => onCamera?.()} className="flex items-center gap-3 px-3 py-2.5 text-sm text-gray-200 rounded-lg hover:bg-gray-700 cursor-pointer outline-none"><div className="p-1.5 bg-blue-500/20 text-blue-400 rounded-lg"><Camera size={18}/></div>Kamera</DropdownMenu.Item>
           <DropdownMenu.Item onSelect={() => onPickFile?.()} className="flex items-center gap-3 px-3 py-2.5 text-sm text-gray-200 rounded-lg hover:bg-gray-700 cursor-pointer outline-none"><div className="p-1.5 bg-indigo-500/20 text-indigo-400 rounded-lg"><FileText size={18}/></div>Dokument</DropdownMenu.Item>
         </DropdownMenu.Content>
       </DropdownMenu.Portal>
