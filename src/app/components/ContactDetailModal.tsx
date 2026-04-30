@@ -290,7 +290,7 @@ export function ContactDetailModal({ contact, onClose, onUpdateContact, tabs, on
             </div>
 
             {/* Zu Liste hinzufügen */}
-            <div className="mt-8">
+            <div className="mt-8" data-chapter="4.4">
                <button
                  onClick={() => setShowListSelector(!showListSelector)}
                  className={`w-full py-3 px-4 rounded-xl flex items-center justify-center gap-2 transition-all ${
