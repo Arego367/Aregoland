@@ -302,6 +302,7 @@ export default function CallOverlay({
       animate={{ opacity: 1 }}
       exit={{ opacity: 0 }}
       className="fixed inset-0 z-[100] bg-gray-950 flex flex-col"
+      data-chapter="2.11"
       onClick={handleScreenTap}
     >
       {/* ── Video-Anruf aktiv ──────────────────────────────────────────────── */}
