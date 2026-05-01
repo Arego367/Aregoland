@@ -193,6 +193,41 @@ export function deleteAllPending(): void {
   }
 }
 
+// ── Pending-Chat-Clear (Outbox für 'Für beide löschen' wenn Peer offline) ────
+
+const PENDING_CLEAR_PREFIX = 'aregoland_pend_clear_';
+
+/** Markiert dass für diesen Room ein „Für beide löschen"-Befehl ans Peer aussteht */
+export function savePendingChatClear(roomId: string): void {
+  if (!roomId.includes(':')) return;
+  localStorage.setItem(PENDING_CLEAR_PREFIX + roomId, '1');
+}
+
+export function hasPendingChatClear(roomId: string): boolean {
+  return localStorage.getItem(PENDING_CLEAR_PREFIX + roomId) === '1';
+}
+
+export function clearPendingChatClear(roomId: string): void {
+  localStorage.removeItem(PENDING_CLEAR_PREFIX + roomId);
+}
+
+export function deleteAllPendingChatClears(): void {
+  for (const key of Object.keys(localStorage)) {
+    if (key.startsWith(PENDING_CLEAR_PREFIX)) localStorage.removeItem(key);
+  }
+}
+
+/**
+ * Lokales Aufräumen beim Chatverlauf-Löschen.
+ * Entfernt History und alle ausstehenden Nachrichten für diesen Room.
+ * Wird sowohl beim eigenen „Nur lokal/Für beide löschen" als auch beim
+ * Empfang eines `chat_clear`-Signals vom Peer aufgerufen.
+ */
+export function clearChatLocal(roomId: string): void {
+  clearHistory(roomId);
+  clearPendingMessages(roomId);
+}
+
 // ── Contact-Status (Berechtigungssystem) ─────────────────────────────────────
 //
 //  'mutual'  — beide haben sich gegenseitig hinzugefügt → voller Chat

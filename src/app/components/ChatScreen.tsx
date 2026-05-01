@@ -6,7 +6,7 @@ import { motion, AnimatePresence } from "motion/react";
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
 import * as ContextMenu from "@radix-ui/react-context-menu";
 import * as AlertDialog from "@radix-ui/react-alert-dialog";
-import { loadHistory, saveHistory, clearHistory, type StoredMessage } from "@/app/lib/chats";
+import { loadHistory, saveHistory, clearChatLocal, type StoredMessage } from "@/app/lib/chats";
 import type { P2PStatus, CallSignal } from "@/app/lib/p2p-manager";
 import CallOverlay from './CallOverlay';
 import { CallManager, type CallState, type CallType } from '@/app/lib/call-manager';
@@ -38,6 +38,10 @@ interface ChatScreenProps {
   sendP2PFile: (fileData: string, fileName: string, fileMime: string, msgId: string) => Promise<boolean>;
   sendP2PEdit: (msgId: string, newText: string) => Promise<boolean>;
   sendP2PDelete: (msgId: string) => Promise<boolean>;
+  /** „Für beide löschen": sendet ein chat_clear-Signal oder queued bei Offline */
+  sendP2PChatClear: () => Promise<'delivered' | 'pending' | false>;
+  /** Toast-Anzeige (wird in App.tsx zentral gerendert) */
+  showToast?: (text: string, type: 'info' | 'warning') => void;
   /** App.tsx ruft handler(msg) auf wenn eine P2P-Nachricht für diesen Room ankommt */
   registerMessageHandler: (handler: (msg: StoredMessage) => void) => void;
   unregisterMessageHandler: () => void;
@@ -50,6 +54,9 @@ interface ChatScreenProps {
   /** App.tsx ruft handler(msgId) auf wenn der Peer eine Nachricht löscht */
   registerDeleteHandler: (handler: (msgId: string) => void) => void;
   unregisterDeleteHandler: () => void;
+  /** App.tsx ruft handler() auf wenn der Peer den ganzen Verlauf löscht */
+  registerClearHandler: (handler: () => void) => void;
+  unregisterClearHandler: () => void;
   /** Anruf-Signaling */
   sendCallSignal: (signal: CallSignal) => Promise<boolean>;
   registerCallSignalHandler: (handler: (signal: CallSignal) => void) => void;
@@ -225,11 +232,12 @@ const isRealP2PRoom = (roomId: string) => roomId.includes(':');
 export default function ChatScreen({
   chatId, chatName, chatAvatar, isGroup, roomId, onBack, onLastMessage,
   isContactOnline, chatLockReason, p2pStatus, p2pError, sendP2PMessage, sendP2PFile,
-  sendP2PEdit, sendP2PDelete,
+  sendP2PEdit, sendP2PDelete, sendP2PChatClear, showToast,
   registerMessageHandler, unregisterMessageHandler,
   registerStatusHandler, unregisterStatusHandler,
   registerEditHandler, unregisterEditHandler,
   registerDeleteHandler, unregisterDeleteHandler,
+  registerClearHandler, unregisterClearHandler,
   sendCallSignal, registerCallSignalHandler, unregisterCallSignalHandler,
   onChatCleared,
 }: ChatScreenProps) {
@@ -483,6 +491,16 @@ export default function ChatScreen({
     return () => unregisterDeleteHandler();
   }, [roomId, registerDeleteHandler, unregisterDeleteHandler]);
 
+  // Chat-Clear-Signal vom Peer: kompletten lokalen State leeren
+  useEffect(() => {
+    const handler = () => {
+      setMessages([]);
+      showToast?.('Der Chatverlauf wurde von der anderen Seite gelöscht.', 'info');
+    };
+    registerClearHandler(handler);
+    return () => unregisterClearHandler();
+  }, [roomId, registerClearHandler, unregisterClearHandler, showToast]);
+
   // Verlauf bei jeder Änderung persistieren
   useEffect(() => {
     if (isRealP2PRoom(roomId)) saveHistory(roomId, messages);
@@ -688,11 +706,33 @@ export default function ChatScreen({
     sendP2PDelete(msgId);
   };
 
-  const handleClearChat = () => {
+  /** Lokales Aufräumen (UI + localStorage) — gemeinsam für „Nur lokal" und „Für beide" */
+  const performLocalClear = () => {
     setMessages([]);
-    clearHistory(roomId);
+    if (isRealP2PRoom(roomId)) clearChatLocal(roomId);
     setIsClearDialogOpen(false);
     onChatCleared?.();
+  };
+
+  const handleClearLocal = () => {
+    performLocalClear();
+  };
+
+  const handleClearForBoth = async () => {
+    performLocalClear();
+    if (!isRealP2PRoom(roomId)) return;
+    try {
+      const result = await sendP2PChatClear();
+      if (result === 'delivered') {
+        showToast?.('Verlauf für beide gelöscht.', 'info');
+      } else if (result === 'pending') {
+        showToast?.('Verlauf gelöscht — wird beim Peer übermittelt sobald online.', 'info');
+      } else {
+        showToast?.('Verlauf nur lokal gelöscht — Peer-Sync nicht möglich.', 'warning');
+      }
+    } catch {
+      showToast?.('Verlauf nur lokal gelöscht — Peer-Sync fehlgeschlagen.', 'warning');
+    }
   };
 
   // ── UI ─────────────────────────────────────────────────────────────────────
@@ -1200,8 +1240,8 @@ export default function ChatScreen({
                 </div>
               </div>
               <div className="flex flex-col gap-2 mt-2">
-                <AlertDialog.Action onClick={handleClearChat} className="w-full py-3 bg-gray-800 hover:bg-gray-700 text-white rounded-lg font-medium transition-colors">Nur lokal löschen</AlertDialog.Action>
-                <AlertDialog.Action onClick={handleClearChat} className="w-full py-3 bg-red-600 hover:bg-red-700 text-white rounded-lg font-medium transition-colors">Für beide löschen</AlertDialog.Action>
+                <AlertDialog.Action onClick={handleClearLocal} className="w-full py-3 bg-gray-800 hover:bg-gray-700 text-white rounded-lg font-medium transition-colors">Nur lokal löschen</AlertDialog.Action>
+                <AlertDialog.Action onClick={handleClearForBoth} className="w-full py-3 bg-red-600 hover:bg-red-700 text-white rounded-lg font-medium transition-colors">Für beide löschen</AlertDialog.Action>
                 <AlertDialog.Cancel className="w-full py-3 bg-transparent hover:bg-gray-800 text-gray-400 hover:text-white rounded-lg font-medium transition-colors border border-gray-700">Abbrechen</AlertDialog.Cancel>
               </div>
             </div>

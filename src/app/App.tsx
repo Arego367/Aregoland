@@ -50,6 +50,7 @@ import {
   loadHistory, saveHistory, type StoredMessage,
   savePendingMessage, loadPendingMessages, removePendingMessages, updateMessagesStatus,
   deleteAllPending,
+  savePendingChatClear, hasPendingChatClear, clearPendingChatClear, clearChatLocal,
   loadContactStatuses, setContactStatus, getContactStatus, deleteContactStatus, deleteAllContactStatuses,
   type ContactStatus,
 } from "@/app/lib/chats";
@@ -140,6 +141,7 @@ export default function App() {
   const activeChatCallRef = useRef<((signal: import("@/app/lib/p2p-manager").CallSignal) => void) | null>(null);
   const activeChatEditRef = useRef<((msgId: string, newText: string) => void) | null>(null);
   const activeChatDeleteRef = useRef<((msgId: string) => void) | null>(null);
+  const activeChatClearRef = useRef<(() => void) | null>(null);
   const activeChatDataRef = useRef(activeChatData);
   useEffect(() => { activeChatDataRef.current = activeChatData; }, [activeChatData]);
   const currentScreenRef = useRef(currentScreen);
@@ -230,6 +232,12 @@ export default function App() {
     });
 
     async function flushPending(roomId: string) {
+      // Ausstehender Chat-Clear hat Vorrang — Peer braucht den Verlauf eh nicht mehr
+      if (hasPendingChatClear(roomId)) {
+        const ok = await manager.sendChatClear(roomId);
+        if (ok) clearPendingChatClear(roomId);
+      }
+
       const pending = loadPendingMessages(roomId);
       if (pending.length === 0) return;
 
@@ -329,6 +337,20 @@ export default function App() {
       // Wenn ChatScreen offen → lokalen State aktualisieren
       if (activeChatDataRef.current?.roomId === roomId && activeChatDeleteRef.current) {
         activeChatDeleteRef.current(msgId);
+      }
+    });
+
+    // Chat-Clear-Signal vom Peer empfangen → kompletten Verlauf lokal löschen
+    manager.onChatClear((roomId) => {
+      clearChatLocal(roomId);
+      const chat = loadPersistedChats().find((c) => c.roomId === roomId);
+      if (chat) {
+        updateChatLastMessage(chat.id, '');
+        setChatListVersion((v) => v + 1);
+      }
+      // Wenn ChatScreen offen → lokalen State leeren
+      if (activeChatDataRef.current?.roomId === roomId && activeChatClearRef.current) {
+        activeChatClearRef.current();
       }
     });
 
@@ -1473,6 +1495,20 @@ export default function App() {
     return manager.sendDelete(roomId, msgId);
   }, [manager]);
 
+  /**
+   * „Für beide löschen"-Signal an Peer.
+   * Liefert 'delivered' wenn live geschickt, 'pending' wenn als Outbox-Marker
+   * gespeichert (Peer offline), false wenn nicht persistierbar (kein P2P-Room).
+   */
+  const sendP2PChatClear = useCallback(async (): Promise<'delivered' | 'pending' | false> => {
+    const roomId = activeChatDataRef.current?.roomId;
+    if (!roomId || !roomId.includes(':')) return false;
+    const sent = await manager.sendChatClear(roomId);
+    if (sent) return 'delivered';
+    savePendingChatClear(roomId);
+    return 'pending';
+  }, [manager]);
+
   // ── Eingehenden Anruf annehmen/ablehnen ─────────────────────────────────────
 
   const acceptIncomingCall = useCallback(() => {
@@ -1643,6 +1679,8 @@ export default function App() {
           sendP2PFile={sendP2PFile}
           sendP2PEdit={sendP2PEdit}
           sendP2PDelete={sendP2PDelete}
+          sendP2PChatClear={sendP2PChatClear}
+          showToast={(text, type) => setToast({ text, type })}
           onLastMessage={(text) => { updateChatLastMessage(activeChatData.id, text); setChatListVersion((v) => v + 1); }}
           registerMessageHandler={(handler) => { activeChatHandlerRef.current = handler; }}
           unregisterMessageHandler={() => { activeChatHandlerRef.current = null; }}
@@ -1652,6 +1690,8 @@ export default function App() {
           unregisterEditHandler={() => { activeChatEditRef.current = null; }}
           registerDeleteHandler={(handler) => { activeChatDeleteRef.current = handler; }}
           unregisterDeleteHandler={() => { activeChatDeleteRef.current = null; }}
+          registerClearHandler={(handler) => { activeChatClearRef.current = handler; }}
+          unregisterClearHandler={() => { activeChatClearRef.current = null; }}
           sendCallSignal={async (signal) => manager.sendCallSignal(activeChatData.roomId, signal)}
           registerCallSignalHandler={(handler) => { activeChatCallRef.current = handler; }}
           unregisterCallSignalHandler={() => { activeChatCallRef.current = null; }}

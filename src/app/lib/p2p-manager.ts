@@ -206,6 +206,7 @@ export class P2PManager {
   private timetableStatusCb: ((roomId: string, update: TimetableStatusMessage) => void) | null = null;
   private messageEditCb: ((roomId: string, msgId: string, newText: string) => void) | null = null;
   private messageDeleteCb: ((roomId: string, msgId: string) => void) | null = null;
+  private chatClearCb: ((roomId: string) => void) | null = null;
   private globalIdentityPayload: string | undefined;
   /** Signal Store für X3DH Sessions (lazy-loaded) */
   private signalStore: SignalStore | null = null;
@@ -227,6 +228,7 @@ export class P2PManager {
   onTimetableStatus(cb: (roomId: string, update: TimetableStatusMessage) => void) { this.timetableStatusCb = cb; }
   onMessageEdit(cb: (roomId: string, msgId: string, newText: string) => void) { this.messageEditCb = cb; }
   onMessageDelete(cb: (roomId: string, msgId: string) => void) { this.messageDeleteCb = cb; }
+  onChatClear(cb: (roomId: string) => void) { this.chatClearCb = cb; }
 
   setIdentityPayload(payload: string | undefined) {
     this.globalIdentityPayload = payload;
@@ -345,6 +347,17 @@ export class P2PManager {
     if (!this.isEncryptionReady(c)) return false;
     try {
       const encrypted = await this.encryptForConn(c, JSON.stringify({ msgId }), 'msg_delete');
+      c.channel.send(encrypted);
+      return true;
+    } catch { return false; }
+  }
+
+  /** Sendet ein Chat-Clear-Signal („Für beide löschen") verschlüsselt über den DataChannel */
+  async sendChatClear(roomId: string): Promise<boolean> {
+    const c = this.conns.get(roomId);
+    if (!this.isEncryptionReady(c)) return false;
+    try {
+      const encrypted = await this.encryptForConn(c, JSON.stringify({ roomId }), 'chat_clear');
       c.channel.send(encrypted);
       return true;
     } catch { return false; }
@@ -741,6 +754,8 @@ export class P2PManager {
             const { msgId } = JSON.parse(text) as { msgId: string };
             if (msgId) this.messageDeleteCb?.(c.roomId, msgId);
           } catch { /* ignorieren */ }
+        } else if (msg.t === 'chat_clear') {
+          this.chatClearCb?.(c.roomId);
         } else if (msg.t === 'calendar_invite') {
           try {
             const invite = JSON.parse(text) as CalendarInviteMessage;
