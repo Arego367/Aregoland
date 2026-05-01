@@ -1,11 +1,12 @@
-import { ArrowLeft, Share2, RotateCcw, Download, Clock, Camera, UserPlus, Baby, Calendar as CalendarIcon, ExternalLink, FileText, X } from "lucide-react";
+import { ArrowLeft, Share2, RotateCcw, Download, Clock, Camera, UserPlus, Baby, Calendar as CalendarIcon, ExternalLink, FileText, X, KeyRound } from "lucide-react";
 import QRCode from "react-qr-code";
 import { useState, useEffect, useRef, useCallback, useMemo } from "react";
 import { useTranslation } from 'react-i18next';
 import { motion, AnimatePresence } from "motion/react";
-import { loadIdentity, decodeChildLinkPayload } from "@/app/auth/identity";
+import { loadIdentity, decodeChildLinkPayload, setKindStatus } from "@/app/auth/identity";
 import { createSharePayload, encodePayload, decodePayload, type ContactSharePayload } from "@/app/auth/share";
 import { saveContact, isNonceUsed, markNonceUsed, type StoredContact } from "@/app/auth/contacts";
+import { saveFsk, type FskStatus } from "@/app/auth/fsk";
 import { Html5Qrcode } from "html5-qrcode";
 
 interface QRCodeScreenProps {
@@ -13,29 +14,67 @@ interface QRCodeScreenProps {
   initialMode?: "display" | "scan";
 }
 
+/**
+ * Aregoland erzeugt vier QR-Code-Klassen, die hier eindeutig auseinandergehalten werden müssen:
+ *
+ *  - "child-link"  Eltern-Verwalter-QR — nackte AregoID im Format AC-XXXX-XXXXXXXX.
+ *                  Erkannt über decodeChildLinkPayload (Präfix + Mindestlänge). Der Bindestrich
+ *                  schließt eine Kollision mit Base64 aus, deshalb steht dieser Test ganz vorne.
+ *
+ *  - "recovery"    Wiederherstellungs-QR — Base64(JSON) mit privateKeyJwk. Wird hier NICHT
+ *                  importiert (Recovery läuft im WelcomeScreen), aber sicher abgefangen,
+ *                  damit private Schlüssel niemals als Roh-Text auf dem Schirm landen.
+ *
+ *  - "contact"     Kontakt-QR — Base64(JSON({v:1, aregoId, displayName, publicKeyJwk, exp, n})).
+ *                  Erkannt durch decodePayload (validiert v=1 + Pflichtfelder).
+ *
+ *  - "link"        Beliebige http(s)-URL.
+ *
+ *  - "unknown"     Alles andere — kontrollierte Fehlanzeige inkl. Roh-Text.
+ *
+ * Space-Einladungs-QRs werden in SpacesScreen mit eigenem Scanner behandelt und tauchen
+ * hier nicht auf.
+ */
 type ScanResult =
   | { type: "contact"; payload: ContactSharePayload }
-  | { type: "child-link"; parentId: string; parentName: string }
+  | { type: "child-link"; parentId: string }
+  | { type: "recovery" }
   | { type: "link"; url: string }
   | { type: "unknown"; raw: string };
 
+function tryDecodeBase64Json(raw: string): Record<string, unknown> | null {
+  try {
+    const binary = atob(raw);
+    const bytes = Uint8Array.from(binary, (c) => c.charCodeAt(0));
+    const obj = JSON.parse(new TextDecoder().decode(bytes));
+    return typeof obj === "object" && obj !== null ? (obj as Record<string, unknown>) : null;
+  } catch {
+    return null;
+  }
+}
+
 function classifyScan(raw: string): ScanResult {
-  // 1. Try contact payload
-  const contact = decodePayload(raw);
-  if (contact && contact.aregoId) {
-    return { type: "contact", payload: contact };
+  const trimmed = raw.trim();
+
+  // 1. child-link (nackte AregoID — Bindestrich schließt Base64 aus)
+  const parentId = decodeChildLinkPayload(trimmed);
+  if (parentId) return { type: "child-link", parentId };
+
+  // 2. Base64+JSON-Familie: einmal dekodieren und nach Form unterscheiden
+  const obj = tryDecodeBase64Json(trimmed);
+  if (obj) {
+    if (typeof obj.privateKeyJwk === "object" && obj.privateKeyJwk !== null) {
+      return { type: "recovery" };
+    }
+    const contact = decodePayload(trimmed);
+    if (contact && contact.aregoId) return { type: "contact", payload: contact };
   }
-  // 2. Try child-link payload
-  const child = decodeChildLinkPayload(raw);
-  if (child) {
-    return { type: "child-link", parentId: child.parentId, parentName: child.parentName };
-  }
+
   // 3. URL
-  if (/^https?:\/\//i.test(raw.trim())) {
-    return { type: "link", url: raw.trim() };
-  }
-  // 4. Unknown
-  return { type: "unknown", raw };
+  if (/^https?:\/\//i.test(trimmed)) return { type: "link", url: trimmed };
+
+  // 4. Alles andere
+  return { type: "unknown", raw: trimmed };
 }
 
 export default function QRCodeScreen({ onBack, initialMode = "display" }: QRCodeScreenProps) {
@@ -191,10 +230,46 @@ export default function QRCodeScreen({ onBack, initialMode = "display" }: QRCode
     setContactAdded(true);
   };
 
+  const [childLinking, setChildLinking] = useState(false);
+  const [childLinked, setChildLinked] = useState(false);
+
+  const handleLinkParent = async () => {
+    if (!identity || scanResult?.type !== "child-link" || childLinking) return;
+    if (scanResult.parentId === identity.aregoId) {
+      setScanError(t('qrScreen.childLinkSelf'));
+      return;
+    }
+    setChildLinking(true);
+    setScanError("");
+    try {
+      setKindStatus(scanResult.parentId);
+      const fskUpdate: FskStatus = {
+        level: 6,
+        verified: true,
+        verifiedAt: new Date().toISOString(),
+        method: "parent",
+      };
+      saveFsk(fskUpdate);
+      try {
+        await fetch('/child-link', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ child_id: identity.aregoId, parent_id: scanResult.parentId }),
+        });
+      } catch {
+        // Server nicht erreichbar — lokaler Status bleibt gesetzt
+      }
+      setChildLinked(true);
+    } finally {
+      setChildLinking(false);
+    }
+  };
+
   const resetScan = () => {
     setScanResult(null);
     setScanError("");
     setContactAdded(false);
+    setChildLinked(false);
     startScanner();
   };
 
@@ -403,14 +478,56 @@ export default function QRCodeScreen({ onBack, initialMode = "display" }: QRCode
                     </div>
                   )}
 
-                  {/* Child link */}
-                  {scanResult.type === "child-link" && (
+                  {/* Child link — Eltern-Kind-Verknüpfung */}
+                  {scanResult.type === "child-link" && !childLinked && (
                     <div className="bg-pink-500/10 border border-pink-500/30 rounded-2xl p-5 text-center space-y-3">
                       <div className="w-16 h-16 rounded-full bg-pink-500/20 flex items-center justify-center mx-auto">
                         <Baby size={28} className="text-pink-400" />
                       </div>
                       <div className="font-bold text-lg">{t('qrScreen.childLinkDetected')}</div>
-                      <div className="text-sm text-gray-400">{t('qrScreen.childLinkDesc', { name: scanResult.parentName })}</div>
+                      <div className="text-sm text-gray-400">{t('qrScreen.childLinkConfirm', { parentId: scanResult.parentId })}</div>
+                      <div className="flex gap-3 pt-2">
+                        <button
+                          onClick={handleLinkParent}
+                          disabled={childLinking}
+                          className="flex-1 flex items-center justify-center gap-2 bg-pink-600 hover:bg-pink-500 disabled:bg-gray-700 disabled:text-gray-400 text-white py-3 rounded-xl font-medium transition-all"
+                        >
+                          <Baby size={18} />
+                          {childLinking ? t('common.loading') : t('qrScreen.childLinkConfirmButton')}
+                        </button>
+                        <button
+                          onClick={resetScan}
+                          className="px-4 py-3 bg-gray-800 hover:bg-gray-700 text-white rounded-xl font-medium border border-gray-700 transition-all"
+                        >
+                          <X size={18} />
+                        </button>
+                      </div>
+                      {scanError && <p className="text-red-400 text-sm">{scanError}</p>}
+                    </div>
+                  )}
+
+                  {/* Child link — Erfolg */}
+                  {scanResult.type === "child-link" && childLinked && (
+                    <div className="bg-green-500/10 border border-green-500/30 rounded-2xl p-5 text-center space-y-3">
+                      <div className="w-16 h-16 rounded-full bg-green-500/20 flex items-center justify-center mx-auto">
+                        <Baby size={28} className="text-green-400" />
+                      </div>
+                      <div className="font-bold text-lg text-green-400">{t('qrScreen.childLinkDone')}</div>
+                      <div className="text-sm text-gray-400">{t('qrScreen.childLinkDoneDesc')}</div>
+                      <button onClick={resetScan} className="mt-2 bg-gray-800 hover:bg-gray-700 text-white px-5 py-2.5 rounded-xl text-sm font-medium border border-gray-700 transition-all">
+                        {t('qrScreen.scanAnother')}
+                      </button>
+                    </div>
+                  )}
+
+                  {/* Recovery — bewusst kein Roh-Text, enthält private Schlüssel */}
+                  {scanResult.type === "recovery" && (
+                    <div className="bg-amber-500/10 border border-amber-500/30 rounded-2xl p-5 text-center space-y-3">
+                      <div className="w-16 h-16 rounded-full bg-amber-500/20 flex items-center justify-center mx-auto">
+                        <KeyRound size={28} className="text-amber-400" />
+                      </div>
+                      <div className="font-bold text-lg">{t('qrScreen.recoveryDetected')}</div>
+                      <div className="text-sm text-gray-400">{t('qrScreen.recoveryDesc')}</div>
                       <button onClick={resetScan} className="mt-2 bg-gray-800 hover:bg-gray-700 text-white px-5 py-2.5 rounded-xl text-sm font-medium border border-gray-700 transition-all">
                         OK
                       </button>
