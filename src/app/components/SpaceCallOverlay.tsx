@@ -399,7 +399,7 @@ export default function SpaceCallOverlay({
         animate={{ opacity: 1 }}
         exit={{ opacity: 0 }}
         className="fixed inset-0 z-[100] bg-gray-950 flex flex-col items-center justify-center gap-6"
-        data-chapter="2.12"
+        data-chapter="4.12"
       >
         <div className="w-20 h-20 rounded-full bg-blue-600/20 flex items-center justify-center">
           <Phone size={32} className="text-blue-400 animate-pulse" />
@@ -434,7 +434,7 @@ export default function SpaceCallOverlay({
   return (
     <motion.div
       ref={containerRef}
-      data-chapter="2.12"
+      data-chapter="4.12"
       initial={{ opacity: 0 }}
       animate={{ opacity: 1 }}
       exit={{ opacity: 0 }}

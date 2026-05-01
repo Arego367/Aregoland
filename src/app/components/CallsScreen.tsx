@@ -47,7 +47,7 @@ export default function CallsScreen({ onBack }: CallsScreenProps) {
   }, []);
 
   return (
-    <div data-chapter="33" className="flex flex-col h-screen w-full bg-gray-900 text-white font-sans overflow-hidden">
+    <div data-chapter="5" className="flex flex-col h-screen w-full bg-gray-900 text-white font-sans overflow-hidden">
       {/* Header */}
       <header className="px-4 py-3 flex items-center gap-3 bg-gray-900/95 backdrop-blur-md sticky top-0 z-20 border-b border-gray-800">
         <button
@@ -62,7 +62,7 @@ export default function CallsScreen({ onBack }: CallsScreenProps) {
       {/* Content */}
       <div className="flex-1 overflow-y-auto">
         {log.length === 0 ? (
-          <div data-chapter="33.1" className="flex flex-col items-center justify-center py-20 text-center px-8">
+          <div data-chapter="5.1" className="flex flex-col items-center justify-center py-20 text-center px-8">
             <div className="w-20 h-20 bg-gray-800 rounded-full flex items-center justify-center text-sky-500 mb-4">
               <Phone size={36} />
             </div>
@@ -70,7 +70,7 @@ export default function CallsScreen({ onBack }: CallsScreenProps) {
             <p className="text-gray-400 text-sm leading-relaxed max-w-xs">{t("calls.noCallsDesc")}</p>
           </div>
         ) : (
-          <ul data-chapter="33.1">
+          <ul data-chapter="5.1">
             {log.map((entry) => (
               <li
                 key={entry.id}

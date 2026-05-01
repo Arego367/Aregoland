@@ -38,35 +38,35 @@ export default function DashboardScreen({ onNavigate, onOpenProfile, onOpenQRCod
   const { t } = useTranslation();
   const TILES = [
     {
-      id: "chatList", chapter: "2",
+      id: "chatList", chapter: "4",
       label: t('dashboard.chat'),
       icon: MessageCircle,
       color: "bg-blue-600",
       description: t('dashboard.chatDesc')
     },
     {
-      id: "calls", chapter: "33",
+      id: "calls", chapter: "5",
       label: t('dashboard.calls'),
       icon: Phone,
       color: "bg-sky-600",
       description: t('dashboard.callsDesc')
     },
     {
-      id: "people", chapter: "4",
+      id: "people", chapter: "6",
       label: t('dashboard.contacts'),
       icon: Users,
       color: "bg-pink-600",
       description: t('dashboard.contactsDesc')
     },
     {
-      id: "calendar", chapter: "3",
+      id: "calendar", chapter: "7",
       label: t('dashboard.calendar'),
       icon: Calendar,
       color: "bg-purple-600",
       description: t('dashboard.calendarDesc')
     },
     {
-      id: "community", chapter: "5",
+      id: "community", chapter: "8",
       label: t('dashboard.spacesLabel'),
       icon: LayoutGrid,
       color: "bg-orange-600",
@@ -81,21 +81,21 @@ export default function DashboardScreen({ onNavigate, onOpenProfile, onOpenQRCod
       disabled: true,
     },
     {
-      id: "connect", chapter: "7",
+      id: "connect", chapter: "10",
       label: t('dashboard.connect'),
       icon: HeartHandshake,
       color: "bg-indigo-600",
       description: t('dashboard.connectDesc')
     },
     {
-      id: "pay", chapter: "6",
+      id: "pay", chapter: "11",
       label: t('dashboard.pay'),
       icon: Euro,
       color: "bg-green-600",
       description: t('dashboard.payDesc')
     },
     {
-      id: "documents", chapter: "8",
+      id: "documents", chapter: "12",
       label: t('dashboard.documents'),
       icon: FileText,
       color: "bg-teal-600",

@@ -197,7 +197,7 @@ export default function ChatListScreen({ onOpenProfile, onOpenQRCode, onOpenSett
                       </div>
                     </div>
                   ) : onlineContacts && !hiddenStatusContacts?.has(chat.id) ? (
-                    <div data-chapter="2.9" className={`absolute -bottom-0.5 -right-0.5 w-4 h-4 rounded-full border-2 border-gray-900 ${
+                    <div data-chapter="4.9" className={`absolute -bottom-0.5 -right-0.5 w-4 h-4 rounded-full border-2 border-gray-900 ${
                       onlineContacts.has(chat.id) ? 'bg-green-500' : 'bg-gray-600'
                     }`} />
                   ) : null}
@@ -217,7 +217,7 @@ export default function ChatListScreen({ onOpenProfile, onOpenQRCode, onOpenSett
                       {chat.lastMessage}
                     </p>
                     {chat.unreadCount > 0 && (
-                      <div className="min-w-[20px] h-5 px-1.5 flex items-center justify-center bg-blue-600 text-white text-xs font-bold rounded-full" data-chapter="2.4">
+                      <div className="min-w-[20px] h-5 px-1.5 flex items-center justify-center bg-blue-600 text-white text-xs font-bold rounded-full" data-chapter="4.4">
                         {chat.unreadCount}
                       </div>
                     )}
