@@ -293,20 +293,23 @@ function BackupSubmenu({ onBack, t }: { onBack: () => void; t: (key: string, opt
 
   const preview = useMemo(() => getBackupPreview(), []);
   const scenario = useMemo(() => getBackupScenario(), []);
+  const aregoId = useMemo(() => loadIdentity()?.aregoId ?? '', []);
 
   // Cloud-Status laden
   useEffect(() => {
-    getCloudBackupStatus().then(setCloudStatus).catch(() => {});
-  }, []);
+    if (!aregoId) return;
+    getCloudBackupStatus(aregoId).then(setCloudStatus).catch(() => {});
+  }, [aregoId]);
 
   const handleCreate = async () => {
     setPasswordError('');
     if (password.length < 6) { setPasswordError(t('settings.backupPasswordTooShort')); return; }
     if (password !== passwordConfirm) { setPasswordError(t('settings.backupPasswordMismatch')); return; }
+    if (!aregoId) { setPasswordError(t('settings.backupCreateFailed')); return; }
     setCreating(true);
     try {
-      const data = await createEncryptedBackup(password, includeChats);
-      downloadBackup(data);
+      const data = await createEncryptedBackup(password, includeChats, 'password');
+      downloadBackup(data, aregoId);
       setCreated(true);
     } catch {
       setPasswordError(t('settings.backupCreateFailed'));
@@ -316,16 +319,13 @@ function BackupSubmenu({ onBack, t }: { onBack: () => void; t: (key: string, opt
   };
 
   const handleCloudUpload = async () => {
-    if (password.length < 6) { setPasswordError(t('settings.backupPasswordTooShort')); return; }
-    if (password !== passwordConfirm) { setPasswordError(t('settings.backupPasswordMismatch')); return; }
     setCloudUploading(true);
     setCloudError('');
     try {
-      const data = await createEncryptedBackup(password, includeChats);
-      const result = await uploadCloudBackup(data);
+      const result = await uploadCloudBackup(includeChats);
       if (result.ok) {
         setCloudSuccess(true);
-        getCloudBackupStatus().then(setCloudStatus).catch(() => {});
+        if (aregoId) getCloudBackupStatus(aregoId).then(setCloudStatus).catch(() => {});
       } else {
         setCloudError(result.error ?? t('settings.backupCloudUploadFailed'));
       }
@@ -346,9 +346,14 @@ function BackupSubmenu({ onBack, t }: { onBack: () => void; t: (key: string, opt
     const file = e.target.files?.[0];
     if (!file) return;
     try {
-      const info = await readBackupFile(file);
-      setImportFile(info);
-      setImportError('');
+      const buffer = await file.arrayBuffer();
+      const info = readBackupFile(buffer);
+      if (!info.valid) {
+        setImportError(t('settings.backupImportInvalidFile'));
+      } else {
+        setImportFile(info);
+        setImportError('');
+      }
     } catch {
       setImportError(t('settings.backupImportInvalidFile'));
     }
@@ -679,10 +684,7 @@ function BackupSubmenu({ onBack, t }: { onBack: () => void; t: (key: string, opt
               <span className="text-sm font-medium">{t('settings.backupCloudStatus')}</span>
             </div>
             <div className="text-xs text-gray-400 space-y-1">
-              <p>{t('settings.backupCloudLastBackup')}: {cloudStatus.lastBackupAt ? new Date(cloudStatus.lastBackupAt).toLocaleString('de-DE') : t('settings.backupCloudNever')}</p>
-              {cloudStatus.sizeBytes != null && (
-                <p>{t('settings.backupCloudSize')}: {(cloudStatus.sizeBytes / 1024 / 1024).toFixed(1)} MB</p>
-              )}
+              <p>{t('settings.backupCloudLastBackup')}: {cloudStatus.has_backup && cloudStatus.backup_updated_at ? new Date(cloudStatus.backup_updated_at).toLocaleString('de-DE') : t('settings.backupCloudNever')}</p>
             </div>
           </div>
         )}
@@ -707,9 +709,14 @@ function GdprImportView({ onBack, t }: { onBack: () => void; t: (key: string, op
     setError('');
     setImportResult(null);
     try {
-      const data = await readGdprFile(file);
-      const result = importGdprExport(data);
-      setImportResult(result);
+      const text = await file.text();
+      const data = readGdprFile(text);
+      if (!data) {
+        setError(t('settings.gdprImportError'));
+      } else {
+        const result = importGdprExport(data);
+        setImportResult({ success: result.restoredCategories.length > 0, restored: result.restoredCategories });
+      }
     } catch {
       setError(t('settings.gdprImportError'));
     } finally {
