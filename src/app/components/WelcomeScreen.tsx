@@ -16,11 +16,9 @@ const LANGUAGES = [
 
 interface WelcomeScreenProps {
   onGetStarted: () => void;
-  onShowQRCode: () => void;
-  onScanQRCode: () => void;
 }
 
-export default function WelcomeScreen({ onGetStarted, onShowQRCode, onScanQRCode }: WelcomeScreenProps) {
+export default function WelcomeScreen({ onGetStarted }: WelcomeScreenProps) {
   const { t, i18n } = useTranslation();
   const [view, setView] = useState<"welcome" | "restore" | "child">("welcome");
   const [langOpen, setLangOpen] = useState(false);

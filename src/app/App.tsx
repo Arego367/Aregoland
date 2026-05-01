@@ -89,7 +89,7 @@ export default function App() {
     const hasIdentity = !!localStorage.getItem("aregoland_identity");
     return hasIdentity ? "dashboard" : "welcome";
   });
-  const [returnTo, setReturnTo] = useState<"dashboard" | "chatList" | "calls" | "welcome" | "people" | "spaces" | "calendar" | "connect" | "documents">("dashboard");
+  const [returnTo, setReturnTo] = useState<"dashboard" | "chatList" | "calls" | "people" | "spaces" | "calendar" | "connect" | "documents">("dashboard");
   const [qrCodeMode, setQrCodeMode] = useState<"display" | "scan">("display");
   const [tabs, setTabsRaw] = useState<Tab[]>(loadTabs);
   const setTabs = useCallback((newTabs: Tab[]) => {
@@ -1605,8 +1605,6 @@ export default function App() {
       {currentScreen === "welcome" && (
         <WelcomeScreen
           onGetStarted={handleGetStarted}
-          onShowQRCode={() => { setQrCodeMode("display"); setCurrentScreen("qrcode"); setReturnTo("welcome"); }}
-          onScanQRCode={() => { setQrCodeMode("scan"); setCurrentScreen("qrcode"); setReturnTo("welcome"); }}
         />
       )}
 

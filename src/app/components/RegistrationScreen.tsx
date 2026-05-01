@@ -9,7 +9,7 @@ interface RegistrationScreenProps {
   onComplete: (identity: UserIdentity) => void;
 }
 
-type Step = "intro" | "name" | "generating" | "backup" | "done";
+type Step = "intro" | "name" | "generating" | "backup";
 
 export default function RegistrationScreen({ onComplete }: RegistrationScreenProps) {
   const { t } = useTranslation();
