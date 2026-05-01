@@ -3550,6 +3550,8 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                       {spaceBookingTemplates.map(tmpl => {
                         const freeCount = tmpl.slots.filter(s => s.status === "free").length;
                         const myBookings = identity ? tmpl.slots.filter(s => s.bookedBy === identity.aregoId).length : 0;
+                        const maxPerMember = tmpl.maxBookingsPerMember ?? 1;
+                        const quotaReached = myBookings >= maxPerMember;
                         return (
                           <div key={tmpl.id} className="bg-gray-800/50 rounded-xl border border-gray-700/50 p-3">
                             <div className="flex items-center justify-between mb-1">
@@ -3559,23 +3561,30 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                             <div className="flex items-center gap-3 text-xs text-gray-400 mb-2">
                               <span className="flex items-center gap-1"><Clock size={10} /> {tmpl.startTime} – {tmpl.endTime}</span>
                               <span className="flex items-center gap-1"><Calendar size={10} /> {t("spaces.bookingFreeSlots", { count: freeCount })}</span>
-                              {myBookings > 0 && <span className="text-green-400 flex items-center gap-1"><Check size={10} /> {t("spaces.bookingMyBookings", { count: myBookings })}</span>}
+                              {myBookings > 0 && (
+                                <span className={`flex items-center gap-1 ${quotaReached ? "text-amber-400" : "text-green-400"}`}>
+                                  <Check size={10} /> {maxPerMember > 1 ? t("spaces.bookingMyBookingsQuota", { count: myBookings, max: maxPerMember }) : t("spaces.bookingMyBookings", { count: myBookings })}
+                                </span>
+                              )}
                             </div>
                             <div className="flex gap-2">
-                              {freeCount > 0 && (
+                              {freeCount > 0 && !quotaReached && (
                                 <button
                                   onClick={() => openSlotPicker(tmpl)}
                                   className="flex-1 py-2 text-xs font-semibold rounded-lg bg-blue-600 hover:bg-blue-500 text-white transition-colors"
                                 >{t("spaces.bookingBookSlot")}</button>
                               )}
-                              {tmpl.slotFlex === "flexible" && (
+                              {tmpl.slotFlex === "flexible" && !quotaReached && (
                                 <button
                                   onClick={() => openBookingRequestForm(tmpl.id)}
                                   className="flex-1 py-2 text-xs font-semibold rounded-lg bg-gray-700 hover:bg-gray-600 text-gray-300 transition-colors"
                                 >{t("spaces.bookingRequestSlot")}</button>
                               )}
-                              {freeCount === 0 && tmpl.slotFlex === "fixed" && (
+                              {freeCount === 0 && tmpl.slotFlex === "fixed" && !quotaReached && (
                                 <div className="flex-1 py-2 text-xs text-center text-gray-600 italic">{t("spaces.bookingAllBooked")}</div>
+                              )}
+                              {quotaReached && (
+                                <div className="flex-1 py-2 text-xs text-center text-amber-500 italic">{t("spaces.bookingMaxReached")}</div>
                               )}
                             </div>
                           </div>
@@ -7402,7 +7411,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                 </div>
               )}
 
-              {/* Step 3: Flexibilität */}
+              {/* Step 3: Flexibilität + Max pro Mitglied */}
               {bookingStep === 3 && (
                 <div className="space-y-3">
                   <p className="text-sm text-gray-400">{t("spaces.bookingSlotFlex")}</p>
@@ -7424,6 +7433,23 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                       </button>
                     ))}
                   </div>
+                  <div>
+                    <label className="text-[10px] text-gray-500 mb-1 block">{t("spaces.bookingMaxPerMemberLabel")}</label>
+                    <div className="grid grid-cols-5 gap-2">
+                      {[1, 2, 3, 5, 10].map(n => (
+                        <button
+                          key={n}
+                          onClick={() => setBookingMaxPerMember(n)}
+                          className={`py-2 text-sm font-medium rounded-xl border transition-all ${
+                            bookingMaxPerMember === n
+                              ? "border-blue-500 bg-blue-500/10 text-blue-300"
+                              : "border-gray-700 bg-gray-800 text-gray-400 hover:bg-gray-700"
+                          }`}
+                        >{n}</button>
+                      ))}
+                    </div>
+                    <p className="text-[10px] text-gray-600 mt-1">{t("spaces.bookingMaxPerMemberDesc")}</p>
+                  </div>
                   <div className="flex gap-2">
                     <button onClick={() => setBookingStep(2)} className="flex-1 py-2.5 bg-gray-800 text-gray-400 text-sm font-medium rounded-xl hover:bg-gray-700 transition-colors">{t("common.back")}</button>
                     <button onClick={() => setBookingStep(4)} className="flex-1 py-2.5 bg-blue-600 hover:bg-blue-500 text-white text-sm font-bold rounded-xl transition-colors">{t("common.next")}</button>
@@ -7442,6 +7468,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                     <div className="flex justify-between"><span className="text-gray-500">{t("spaces.bookingSlotDuration")}</span><span className="text-white font-medium">{bookingSlotDuration} min</span></div>
                     <div className="flex justify-between"><span className="text-gray-500">{t("spaces.bookingBreakBetween")}</span><span className="text-white font-medium">{bookingBreakMin} min</span></div>
                     <div className="flex justify-between"><span className="text-gray-500">{t("spaces.bookingSlotFlex")}</span><span className="text-white font-medium">{bookingSlotFlex === "fixed" ? t("spaces.bookingFlexFixed") : t("spaces.bookingFlexFlexible")}</span></div>
+                    <div className="flex justify-between"><span className="text-gray-500">{t("spaces.bookingMaxPerMemberLabel")}</span><span className="text-white font-medium">{bookingMaxPerMember}</span></div>
                   </div>
                   {/* Generated slot preview */}
                   <div>
