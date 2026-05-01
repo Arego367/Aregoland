@@ -19,7 +19,6 @@ interface CategoryInfo {
   description: string;
   icon: React.ElementType;
   color: string;
-  image: string;
 }
 
 export default function ConnectScreen({ onBack }: ConnectScreenProps) {
@@ -31,40 +30,35 @@ export default function ConnectScreen({ onBack }: ConnectScreenProps) {
       label: t('connect.dating'),
       description: t('connect.datingDesc'),
       icon: Heart,
-      color: "from-pink-500 to-rose-500",
-      image: "https://images.unsplash.com/photo-1516589178581-6cd7833ae3b2?auto=format&fit=crop&q=80&w=800"
+      color: "from-pink-500 to-rose-500"
     },
     {
       id: "friends",
       label: t('connect.friendships'),
       description: t('connect.friendshipsDesc'),
       icon: Users,
-      color: "from-blue-500 to-cyan-500",
-      image: "https://images.unsplash.com/photo-1529156069898-49953e39b3ac?auto=format&fit=crop&q=80&w=800"
+      color: "from-blue-500 to-cyan-500"
     },
     {
       id: "travel",
       label: t('connect.travel'),
       description: t('connect.travelDesc'),
       icon: Map,
-      color: "from-green-500 to-emerald-500",
-      image: "https://images.unsplash.com/photo-1503220317375-aaad61436b1b?auto=format&fit=crop&q=80&w=800"
+      color: "from-green-500 to-emerald-500"
     },
     {
       id: "events",
       label: t('connect.events'),
       description: t('connect.eventsDesc'),
       icon: Calendar,
-      color: "from-purple-500 to-violet-500",
-      image: "https://images.unsplash.com/photo-1492684223066-81342ee5ff30?auto=format&fit=crop&q=80&w=800"
+      color: "from-purple-500 to-violet-500"
     },
     {
       id: "networking",
       label: t('connect.networking'),
       description: t('connect.networkingDesc'),
       icon: Globe,
-      color: "from-orange-500 to-amber-500",
-      image: "https://images.unsplash.com/photo-1515169067750-d51a73b05121?auto=format&fit=crop&q=80&w=800"
+      color: "from-orange-500 to-amber-500"
     }
   ];
   const [view, setView] = useState<"overview" | "create">("overview");
@@ -249,9 +243,9 @@ export default function ConnectScreen({ onBack }: ConnectScreenProps) {
                 whileTap={{ scale: 0.98 }}
                 className="group relative h-28 w-full rounded-2xl overflow-hidden border border-gray-700 shadow-lg"
               >
-                {/* Background Image */}
+                {/* Background Gradient (Privacy-First: no external images) */}
                 <div className="absolute inset-0">
-                  <img src={cat.image} alt={cat.label} className="w-full h-full object-cover transition-transform duration-700 group-hover:scale-110 opacity-60" />
+                  <div className={`w-full h-full bg-gradient-to-br ${cat.color} opacity-40 transition-transform duration-700 group-hover:scale-110`} />
                   <div className="absolute inset-0 bg-gradient-to-r from-gray-900 via-gray-900/60 to-transparent" />
                 </div>
                 
