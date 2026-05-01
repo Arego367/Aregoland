@@ -11,6 +11,7 @@ import {
   ClipboardList, Filter
 } from "lucide-react";
 import { useTranslation } from 'react-i18next';
+import i18n from '@/i18n/i18n';
 import { loadIdentity, isChildAccount, type LinkedChild } from "@/app/auth/identity";
 import { loadFsk, type FskLevel } from "@/app/auth/fsk";
 import { addAbsenceStatus, queueAbsenceReport, getActiveAbsences, getAbsencesBySpace, resolveVisibility, filterByVisibility } from "@/app/lib/member-absence";
@@ -331,14 +332,23 @@ function buildSyncPayload(space: Space): SpaceSyncPayload {
 }
 
 /** Anzeigename eines Mitglieds im Space */
-function memberDisplayName(member: SpaceMember, identityRule: IdentityRule): string {
+function memberDisplayName(member: SpaceMember, space: Pick<Space, "identityRule" | "customRoles">): string {
+  const identityRule = space.identityRule;
   if (identityRule === "nickname_only") {
     return member.spaceNickname || member.aregoId;
   }
   if (identityRule === "real_name") {
     return member.displayName || member.aregoId;
   }
-  // "mixed" / default: Mitglied entscheidet per useNickname
+  if (identityRule === "role_based") {
+    if (member.role === "founder" || member.role === "admin" || member.role === "guest") {
+      return i18n.t(`spaces.role_${member.role}`);
+    }
+    const custom = (space.customRoles ?? []).find(cr => cr.name === member.role);
+    if (custom) return custom.name;
+    return member.displayName || member.aregoId;
+  }
+  // "mixed" / "nickname" / default: Mitglied entscheidet per useNickname
   if (member.useNickname && member.spaceNickname) {
     return member.spaceNickname;
   }
@@ -983,7 +993,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   const getSpaceCallDisplayName = useCallback((aregoId: string) => {
     if (!selectedSpace) return aregoId;
     const member = selectedSpace.members.find(m => m.aregoId === aregoId);
-    if (member) return memberDisplayName(member, selectedSpace.identityRule);
+    if (member) return memberDisplayName(member, selectedSpace);
     return aregoId.slice(0, 8);
   }, [selectedSpace]);
 
@@ -3747,10 +3757,10 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                           <div className="flex items-center justify-between mb-2">
                             <div className="flex items-center gap-2">
                               <div className="w-8 h-8 rounded-full bg-gradient-to-br from-blue-600 to-blue-400 flex items-center justify-center text-xs font-bold text-white">
-                                {((() => { const m = selectedSpace.members.find(mm => mm.aregoId === post.authorId); return m ? memberDisplayName(m, selectedSpace.identityRule) : post.authorName; })()[0] ?? "?").toUpperCase()}
+                                {((() => { const m = selectedSpace.members.find(mm => mm.aregoId === post.authorId); return m ? memberDisplayName(m, selectedSpace) : post.authorName; })()[0] ?? "?").toUpperCase()}
                               </div>
                               <div>
-                                <div className="text-sm font-medium">{(() => { const m = selectedSpace.members.find(mm => mm.aregoId === post.authorId); return m ? memberDisplayName(m, selectedSpace.identityRule) : post.authorName; })()}</div>
+                                <div className="text-sm font-medium">{(() => { const m = selectedSpace.members.find(mm => mm.aregoId === post.authorId); return m ? memberDisplayName(m, selectedSpace) : post.authorName; })()}</div>
                                 <div className="text-xs text-gray-500">{t(`spaces.role_${post.authorRole}`)} · {new Date(post.createdAt).toLocaleDateString()}</div>
                               </div>
                             </div>
@@ -3977,7 +3987,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                           <div key={msg.id} className={`flex ${isMe ? "justify-end" : "justify-start"}`}>
                             <div className={`max-w-[75%] ${isMe ? "order-2" : ""}`}>
                               {!isMe && (
-                                <span className="text-[10px] text-gray-500 font-medium ml-1 mb-0.5 block">{(() => { const m = selectedSpace.members.find(mm => mm.aregoId === msg.authorId); return m ? memberDisplayName(m, selectedSpace.identityRule) : msg.authorName; })()}</span>
+                                <span className="text-[10px] text-gray-500 font-medium ml-1 mb-0.5 block">{(() => { const m = selectedSpace.members.find(mm => mm.aregoId === msg.authorId); return m ? memberDisplayName(m, selectedSpace) : msg.authorName; })()}</span>
                               )}
                               <div className={`rounded-2xl overflow-hidden ${
                                 isMe ? "bg-blue-600 text-white rounded-br-md" : "bg-gray-800 text-gray-200 rounded-bl-md"
@@ -4346,7 +4356,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                 if (memberSort === "role") {
                   cmp = ROLE_ORDER.indexOf(a.role) - ROLE_ORDER.indexOf(b.role);
                 } else if (memberSort === "name") {
-                  cmp = memberDisplayName(a, selectedSpace.identityRule).localeCompare(memberDisplayName(b, selectedSpace.identityRule));
+                  cmp = memberDisplayName(a, selectedSpace).localeCompare(memberDisplayName(b, selectedSpace));
                 } else {
                   cmp = new Date(a.joinedAt).getTime() - new Date(b.joinedAt).getTime();
                 }
@@ -4369,7 +4379,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
 
               const renderMember = (member: typeof membersWithDate[0]) => {
                 const isMe = member.aregoId === identity?.aregoId;
-                const name = memberDisplayName(member, selectedSpace.identityRule);
+                const name = memberDisplayName(member, selectedSpace);
                 return (
                 <div key={member.aregoId} className="bg-gray-800/50 rounded-xl border border-gray-700/50 overflow-hidden">
                   <div className="flex items-center justify-between p-3">
@@ -4614,10 +4624,10 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                   {/* Avatar + Name */}
                   <div data-chapter="8.41" className="flex flex-col items-center text-center space-y-3">
                     <div className="w-20 h-20 rounded-full bg-gradient-to-br from-blue-600 to-blue-400 flex items-center justify-center text-2xl font-bold text-white">
-                      {(memberDisplayName(myMember!, selectedSpace.identityRule)[0] ?? "?").toUpperCase()}
+                      {(memberDisplayName(myMember!, selectedSpace)[0] ?? "?").toUpperCase()}
                     </div>
                     <div>
-                      <div className="text-lg font-bold">{memberDisplayName(myMember!, selectedSpace.identityRule)}</div>
+                      <div className="text-lg font-bold">{memberDisplayName(myMember!, selectedSpace)}</div>
                       {myMember?.spaceNickname && <div className="text-xs text-gray-400">@{myMember.spaceNickname}</div>}
                       <div className="text-xs text-gray-500 font-mono">{identity?.aregoId}</div>
                     </div>
@@ -5162,11 +5172,12 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                         { id: "mixed" as IdentityRule, label: t('spaces.displayMixed'), desc: t('spaces.displayMixedDesc') },
                         { id: "real_name" as IdentityRule, label: t('spaces.displayRealName'), desc: t('spaces.displayRealNameDesc') },
                         { id: "nickname_only" as IdentityRule, label: t('spaces.displayNicknameOnly'), desc: t('spaces.displayNicknameOnlyDesc') },
+                        { id: "role_based" as IdentityRule, label: t('spaces.displayRoleBased'), desc: t('spaces.displayRoleBasedDesc') },
                       ]).map(opt => (
                         <button key={opt.id}
                           onClick={() => saveSettings({ ...selectedSpace, identityRule: opt.id })}
                           className={`w-full flex flex-col px-3 py-2.5 rounded-xl text-left transition-all border ${
-                            (selectedSpace.identityRule === opt.id || (opt.id === "mixed" && !["real_name", "nickname_only"].includes(selectedSpace.identityRule)))
+                            (selectedSpace.identityRule === opt.id || (opt.id === "mixed" && !["real_name", "nickname_only", "role_based"].includes(selectedSpace.identityRule)))
                               ? "bg-blue-600/20 text-blue-400 border-blue-500/50"
                               : "bg-gray-800/50 text-gray-500 border-gray-700/50 hover:bg-gray-800"
                           }`}>
@@ -5351,7 +5362,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                       const allChannels = selectedSpace.channels ?? [];
                       const manageable = selectedSpace.members.filter(m => m.role !== "founder");
                       const sorted = [...manageable].sort((a, b) => {
-                        if (memberMgmtSort === "name") return memberDisplayName(a, selectedSpace.identityRule).localeCompare(memberDisplayName(b, selectedSpace.identityRule));
+                        if (memberMgmtSort === "name") return memberDisplayName(a, selectedSpace).localeCompare(memberDisplayName(b, selectedSpace));
                         return new Date(b.joinedAt ?? 0).getTime() - new Date(a.joinedAt ?? 0).getTime();
                       });
                       return (
@@ -5367,7 +5378,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                           </div>
                           {sorted.map(member => {
                             const isExpanded = editingMember === member.aregoId;
-                            const name = memberDisplayName(member, selectedSpace.identityRule);
+                            const name = memberDisplayName(member, selectedSpace);
                             return (
                               <div key={member.aregoId} className="bg-gray-800/50 rounded-xl border border-gray-700/50 overflow-hidden">
                                 <button

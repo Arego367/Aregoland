@@ -1156,6 +1156,8 @@
     "displayRealNameDesc": "Kein Spitzname erlaubt — echter Name wird immer angezeigt.",
     "displayNicknameOnly": "Wir nutzen nur Spitznamen",
     "displayNicknameOnlyDesc": "Nur Spitzname erlaubt — wer keinen hat, zeigt Arego-ID.",
+    "displayRoleBased": "Wir nutzen Rollen-Bezeichnungen",
+    "displayRoleBasedDesc": "Mitglieder werden mit ihrer Rolle angezeigt (z.B. Lehrer, Schüler, Mutter).",
     "showNickname": "Zeige meinen Spitznamen",
     "realNameEnforced": "Dieser Space nutzt echte Namen — Spitzname wird nicht angezeigt.",
     "inviteCodeInvalid": "Dieser Einladungscode ist ungültig oder abgelaufen.",
