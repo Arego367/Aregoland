@@ -18,7 +18,7 @@ Button klicken → `collectGdprExport()` sammelt localStorage-Daten → Sanitize
 | Kategorie | localStorage-Keys |
 |-----------|------------------|
 | Profil | aregoland_identity (ohne Private Keys), arego_profile, arego_child_profiles |
-| Kontakte | arego_contacts, aregoland_contacts, aregoland_blocked, arego_contact_categories, arego_contact_statuses |
+| Kontakte | aregoland_contacts, aregoland_blocked, aregoland_contact_status, arego_contact_categories |
 | Kalender | arego_calendar_events |
 | Spaces | aregoland_spaces, aregoland_deleted_spaces, aregoland_space_appearance, aregoland_space_chats, aregoland_space_versions |
 | Chats | Alle Keys mit Prefix `arego_chat_` |

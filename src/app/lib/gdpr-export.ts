@@ -16,7 +16,17 @@ const EXPORT_KEYS: { category: string; keys: string[]; prefix?: string }[] = [
   },
   {
     category: "kontakte",
-    keys: ["arego_contacts", "aregoland_contacts", "aregoland_blocked", "arego_contact_categories", "arego_contact_statuses"],
+    // Live: aregoland_contacts (auth/contacts.ts), aregoland_contact_status Singular (chats.ts STATUS_KEY),
+    // aregoland_blocked, arego_contact_categories. Legacy-Tippfehler arego_contacts / arego_contact_statuses
+    // bleiben als Fallback, falls Altdaten existieren — werden in collectCategory() per getItem geprüft.
+    keys: [
+      "aregoland_contacts",
+      "aregoland_contact_status",
+      "aregoland_blocked",
+      "arego_contact_categories",
+      "arego_contacts",
+      "arego_contact_statuses",
+    ],
   },
   {
     category: "kalender",
@@ -148,7 +158,7 @@ export function validateGdprImport(data: unknown): data is GdprExportResult {
 /** Mapping GDPR-Kategorien → localStorage-Keys. */
 const GDPR_KEY_MAP: Record<string, string[]> = {
   profil: ['aregoland_identity', 'arego_profile', 'arego_child_profiles'],
-  kontakte: ['arego_contacts', 'aregoland_contacts', 'aregoland_blocked', 'arego_contact_categories', 'arego_contact_statuses'],
+  kontakte: ['aregoland_contacts', 'aregoland_contact_status', 'aregoland_blocked', 'arego_contact_categories', 'arego_contacts', 'arego_contact_statuses'],
   kalender: ['arego_calendar_events'],
   spaces: ['aregoland_spaces', 'aregoland_deleted_spaces', 'aregoland_space_appearance', 'aregoland_space_chats', 'aregoland_space_versions', 'aregoland_official_tiles', 'aregoland_space_notifications'],
   einstellungen: ['arego_tabs', 'aregoland_language', 'aregoland_dark_mode', 'aregoland_start_screen', 'aregoland_notifications', 'aregoland_privacy_visibility', 'aregoland_hide_online', 'aregoland_discoverable', 'aregoland_abo'],
