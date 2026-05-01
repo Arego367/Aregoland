@@ -162,7 +162,7 @@ export default function WelcomeScreen({ onGetStarted, onShowQRCode, onScanQRCode
   };
 
   return (
-    <div className="relative w-full h-screen bg-gray-900 text-white overflow-hidden flex flex-col items-center justify-center font-sans">
+    <div className="relative w-full h-screen bg-gray-900 text-white overflow-hidden flex flex-col items-center justify-center font-sans" data-chapter="3">
       {/* Language Selector — top right */}
       <div ref={langRef} className="absolute top-4 right-4 z-30">
         <button
@@ -213,7 +213,7 @@ export default function WelcomeScreen({ onGetStarted, onShowQRCode, onScanQRCode
           <motion.div
             key="welcome"
             exit={{ opacity: 0, scale: 0.95 }}
-            className="z-10 flex flex-col items-center px-6 text-center max-w-md w-full"
+            className="z-10 flex flex-col items-center px-6 text-center max-w-md w-full" data-chapter="3.1"
           >
             <motion.div
               initial={{ scale: 0.5, opacity: 0 }}
@@ -284,7 +284,7 @@ export default function WelcomeScreen({ onGetStarted, onShowQRCode, onScanQRCode
             initial={{ opacity: 0, x: 20 }}
             animate={{ opacity: 1, x: 0 }}
             exit={{ opacity: 0, x: -20 }}
-            className="z-10 flex flex-col h-full w-full max-w-md pt-8 pb-8 px-6"
+            className="z-10 flex flex-col h-full w-full max-w-md pt-8 pb-8 px-6" data-chapter="3.4"
           >
             <div className="flex items-center gap-4 mb-6">
               <button
@@ -405,7 +405,7 @@ export default function WelcomeScreen({ onGetStarted, onShowQRCode, onScanQRCode
             initial={{ opacity: 0, x: 20 }}
             animate={{ opacity: 1, x: 0 }}
             exit={{ opacity: 0, x: -20 }}
-            className="z-10 flex flex-col h-full w-full max-w-md pt-8 pb-8 px-6"
+            className="z-10 flex flex-col h-full w-full max-w-md pt-8 pb-8 px-6" data-chapter="3.3"
           >
             <div className="flex items-center gap-4 mb-6">
               <button
@@ -600,7 +600,7 @@ function CloudRestoreSection({ t, eudiHash, onRestored }: { t: (k: string, o?: R
   }
 
   return (
-    <div className="space-y-3">
+    <div className="space-y-3" data-chapter="3.5">
       {/* Cloud-Backup Button */}
       <button
         onClick={handleCloudRestore}
