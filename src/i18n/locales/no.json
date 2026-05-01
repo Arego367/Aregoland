@@ -109,7 +109,9 @@
     "world": "Verden",
     "worldDesc": "Sosiale medier",
     "comingSoon": "Snart",
-    "worldComingSoonToast": "World kommer snart!"
+    "worldComingSoonToast": "World kommer snart!",
+    "calls": "Samtaler",
+    "callsDesc": "Anropshistorikk"
   },
   "chatList": {
     "title": "Meldinger",
@@ -1166,5 +1168,9 @@
     "fsk14Desc": "Standard. Full chattilgang.",
     "fsk16": "FSK 16",
     "fsk16Desc": "Nesten ubegrenset."
+  },
+  "calls": {
+    "noCallsTitle": "Ingen samtaler",
+    "noCallsDesc": "Samtaler vises her når du har foretatt eller mottatt et anrop."
   }
 }

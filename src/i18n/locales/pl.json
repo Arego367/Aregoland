@@ -109,7 +109,9 @@
     "world": "Świat",
     "worldDesc": "Media społecznościowe",
     "comingSoon": "Wkrótce",
-    "worldComingSoonToast": "World już wkrótce!"
+    "worldComingSoonToast": "World już wkrótce!",
+    "calls": "Połączenia",
+    "callsDesc": "Historia połączeń"
   },
   "chatList": {
     "title": "Wiadomości",
@@ -1166,5 +1168,9 @@
     "fsk14Desc": "Standardowy. Pełny dostęp do czatu.",
     "fsk16": "FSK 16",
     "fsk16Desc": "Prawie bez ograniczeń."
+  },
+  "calls": {
+    "noCallsTitle": "Brak połączeń",
+    "noCallsDesc": "Połączenia pojawią się tutaj po nawiązaniu lub odebraniu rozmowy."
   }
 }

@@ -109,7 +109,9 @@
     "world": "Wereld",
     "worldDesc": "Sociale media",
     "comingSoon": "Binnenkort",
-    "worldComingSoonToast": "World komt binnenkort!"
+    "worldComingSoonToast": "World komt binnenkort!",
+    "calls": "Oproepen",
+    "callsDesc": "Belgeschiedenis"
   },
   "chatList": {
     "title": "Berichten",
@@ -1166,5 +1168,9 @@
     "fsk14Desc": "Standaard. Volledige chattoegang.",
     "fsk16": "FSK 16",
     "fsk16Desc": "Bijna onbeperkt."
+  },
+  "calls": {
+    "noCallsTitle": "Nog geen oproepen",
+    "noCallsDesc": "Oproepen verschijnen hier zodra je een oproep hebt gepleegd of ontvangen."
   }
 }

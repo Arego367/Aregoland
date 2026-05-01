@@ -35,6 +35,7 @@ import SpacesScreen from "@/app/components/SpacesScreen";
 import ConnectScreen from "@/app/components/ConnectScreen";
 import ChatScreen from "@/app/components/ChatScreen";
 import DocumentsScreen from "@/app/components/DocumentsScreen";
+import CallsScreen from "@/app/components/CallsScreen";
 import CalendarScreen from "@/app/components/CalendarScreen";
 import { Tab } from "@/app/types";
 import { loadIdentity, UserIdentity, setKindStatus } from "@/app/auth/identity";
@@ -82,12 +83,12 @@ function readNotifSettings() {
 }
 
 export default function App() {
-  const [currentScreen, setCurrentScreen] = useState<"welcome" | "registration" | "dashboard" | "chatList" | "profile" | "qrcode" | "settings" | "childProfile" | "people" | "spaces" | "connect" | "chatConversation" | "documents" | "calendar">(() => {
+  const [currentScreen, setCurrentScreen] = useState<"welcome" | "registration" | "dashboard" | "chatList" | "calls" | "profile" | "qrcode" | "settings" | "childProfile" | "people" | "spaces" | "connect" | "chatConversation" | "documents" | "calendar">(() => {
     // Sofort prüfen ob Identity existiert — kein Flash zum WelcomeScreen
     const hasIdentity = !!localStorage.getItem("aregoland_identity");
     return hasIdentity ? "dashboard" : "welcome";
   });
-  const [returnTo, setReturnTo] = useState<"dashboard" | "chatList" | "welcome" | "people" | "spaces" | "calendar" | "connect" | "documents">("dashboard");
+  const [returnTo, setReturnTo] = useState<"dashboard" | "chatList" | "calls" | "welcome" | "people" | "spaces" | "calendar" | "connect" | "documents">("dashboard");
   const [qrCodeMode, setQrCodeMode] = useState<"display" | "scan">("display");
   const [tabs, setTabsRaw] = useState<Tab[]>(loadTabs);
   const setTabs = useCallback((newTabs: Tab[]) => {
@@ -528,7 +529,7 @@ export default function App() {
       const saved = localStorage.getItem("aregoland_start_screen");
       const screenMap: Record<string, string> = { community: "spaces" };
       const mapped = screenMap[saved ?? ""] ?? saved;
-      const validScreens = ["dashboard", "chatList", "calendar", "people", "spaces", "connect", "documents", "pay"];
+      const validScreens = ["dashboard", "chatList", "calls", "calendar", "people", "spaces", "connect", "documents", "pay"];
       if (mapped && validScreens.includes(mapped)) {
         setCurrentScreen(mapped as any);
         setReturnTo(mapped === "chatList" ? "chatList" : "dashboard");
@@ -1310,7 +1311,7 @@ export default function App() {
     const saved = localStorage.getItem("aregoland_start_screen");
     const screenMap: Record<string, string> = { community: "spaces" };
     const mapped = screenMap[saved ?? ""] ?? saved;
-    const validScreens = ["dashboard", "chatList", "calendar", "people", "spaces", "connect", "documents", "pay"];
+    const validScreens = ["dashboard", "chatList", "calls", "calendar", "people", "spaces", "connect", "documents", "pay"];
     if (mapped && validScreens.includes(mapped)) {
       setCurrentScreen(mapped as any);
       setReturnTo(mapped === "chatList" ? "chatList" : "dashboard");
@@ -1585,6 +1586,7 @@ export default function App() {
             else if (target === "calendar") setCurrentScreen("calendar");
             else if (target === "people") setCurrentScreen("people");
             else if (target === "community") setCurrentScreen("spaces");
+            else if (target === "calls") setCurrentScreen("calls");
             else if (target === "connect") setCurrentScreen("connect");
             else if (target === "documents") setCurrentScreen("documents");
             else alert(`Funktion "${target}" ist noch nicht verfügbar.`);
@@ -1705,6 +1707,7 @@ export default function App() {
       {currentScreen === "spaces" && <SpacesScreen onBack={() => setCurrentScreen("dashboard")} onOpenProfile={() => navigateTo("profile")} onOpenQRCode={() => navigateTo("qrcode")} onOpenSettings={() => navigateTo("settings")} onOpenSupport={openSupport} onShowToast={(text, type) => setToast({ text, type: type ?? 'info' })} deepLink={spaceDeepLink} onDeepLinkConsumed={() => setSpaceDeepLink(null)} />}
       {currentScreen === "connect" && <ConnectScreen onBack={() => setCurrentScreen("dashboard")} />}
       {currentScreen === "documents" && <DocumentsScreen onBack={() => setCurrentScreen("dashboard")} />}
+      {currentScreen === "calls" && <CallsScreen onBack={() => setCurrentScreen("dashboard")} />}
 
       {/* In-App Toast-Benachrichtigung */}
       <AnimatePresence>

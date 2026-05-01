@@ -109,7 +109,9 @@
     "world": "Mondo",
     "worldDesc": "Social media",
     "comingSoon": "Presto",
-    "worldComingSoonToast": "World in arrivo!"
+    "worldComingSoonToast": "World in arrivo!",
+    "calls": "Chiamate",
+    "callsDesc": "Cronologia chiamate"
   },
   "chatList": {
     "title": "Messaggi",
@@ -1166,5 +1168,9 @@
     "fsk14Desc": "Standard. Accesso completo alla chat.",
     "fsk16": "FSK 16",
     "fsk16Desc": "Quasi senza restrizioni."
+  },
+  "calls": {
+    "noCallsTitle": "Nessuna chiamata",
+    "noCallsDesc": "Le chiamate appariranno qui dopo aver effettuato o ricevuto una chiamata."
   }
 }

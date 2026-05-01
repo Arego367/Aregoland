@@ -109,7 +109,9 @@
     "world": "Verden",
     "worldDesc": "Sociale medier",
     "comingSoon": "Snart",
-    "worldComingSoonToast": "World kommer snart!"
+    "worldComingSoonToast": "World kommer snart!",
+    "calls": "Opkald",
+    "callsDesc": "Opkaldshistorik"
   },
   "chatList": {
     "title": "Beskeder",
@@ -1166,5 +1168,9 @@
     "fsk14Desc": "Standard. Fuld chatadgang.",
     "fsk16": "FSK 16",
     "fsk16Desc": "Næsten ubegrænset."
+  },
+  "calls": {
+    "noCallsTitle": "Ingen opkald endnu",
+    "noCallsDesc": "Opkald vises her, når du har foretaget eller modtaget et opkald."
   }
 }

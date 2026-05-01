@@ -109,7 +109,9 @@
     "world": "Világ",
     "worldDesc": "Közösségi média",
     "comingSoon": "Hamarosan",
-    "worldComingSoonToast": "World hamarosan érkezik!"
+    "worldComingSoonToast": "World hamarosan érkezik!",
+    "calls": "Hívások",
+    "callsDesc": "Híváselőzmények"
   },
   "chatList": {
     "title": "Üzenetek",
@@ -1166,5 +1168,9 @@
     "fsk14Desc": "Standard. Teljes csevegési hozzáférés.",
     "fsk16": "FSK 16",
     "fsk16Desc": "Szinte korlátlan."
+  },
+  "calls": {
+    "noCallsTitle": "Nincs hívás",
+    "noCallsDesc": "A hívások megjelennek itt, amint hívást kezdeményezett vagy fogadott."
   }
 }

@@ -109,7 +109,9 @@
     "world": "العالم",
     "worldDesc": "وسائل التواصل الاجتماعي",
     "comingSoon": "قريباً",
-    "worldComingSoonToast": "World قريباً!"
+    "worldComingSoonToast": "World قريباً!",
+    "calls": "المكالمات",
+    "callsDesc": "سجل المكالمات"
   },
   "chatList": {
     "title": "رسائل",
@@ -1166,5 +1168,9 @@
     "fsk14Desc": "قياسي. وصول كامل للمحادثات.",
     "fsk16": "FSK 16",
     "fsk16Desc": "شبه غير مقيّد."
+  },
+  "calls": {
+    "noCallsTitle": "لا مكالمات بعد",
+    "noCallsDesc": "ستظهر المكالمات هنا بعد إجراء أو استقبال أي مكالمة."
   }
 }

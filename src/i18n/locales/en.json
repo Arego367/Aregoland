@@ -129,7 +129,9 @@
     "world": "World",
     "worldDesc": "Social Media",
     "comingSoon": "Soon",
-    "worldComingSoonToast": "World is coming soon!"
+    "worldComingSoonToast": "World is coming soon!",
+    "calls": "Calls",
+    "callsDesc": "Call history"
   },
   "chatList": {
     "title": "Messages",
@@ -1309,5 +1311,9 @@
     "fsk14Desc": "Standard. Full chat access.",
     "fsk16": "FSK 16",
     "fsk16Desc": "Almost unrestricted."
+  },
+  "calls": {
+    "noCallsTitle": "No calls yet",
+    "noCallsDesc": "Calls will appear here once you've made or received a call."
   }
 }

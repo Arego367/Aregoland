@@ -109,7 +109,9 @@
     "world": "Lume",
     "worldDesc": "Rețele sociale",
     "comingSoon": "În curând",
-    "worldComingSoonToast": "World vine în curând!"
+    "worldComingSoonToast": "World vine în curând!",
+    "calls": "Apeluri",
+    "callsDesc": "Istoric apeluri"
   },
   "chatList": {
     "title": "Mesaje",
@@ -1166,5 +1168,9 @@
     "fsk14Desc": "Standard. Acces complet la chat.",
     "fsk16": "FSK 16",
     "fsk16Desc": "Aproape fără restricții."
+  },
+  "calls": {
+    "noCallsTitle": "Niciun apel",
+    "noCallsDesc": "Apelurile vor apărea aici odată ce ați efectuat sau primit unul."
   }
 }

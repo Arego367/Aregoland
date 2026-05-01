@@ -109,7 +109,9 @@
     "world": "Svet",
     "worldDesc": "Sociálne médiá",
     "comingSoon": "Čoskoro",
-    "worldComingSoonToast": "World bude čoskoro k dispozícii!"
+    "worldComingSoonToast": "World bude čoskoro k dispozícii!",
+    "calls": "Hovory",
+    "callsDesc": "História hovorov"
   },
   "chatList": {
     "title": "Správy",
@@ -1166,5 +1168,9 @@
     "fsk14Desc": "Štandard. Plný prístup k chatu.",
     "fsk16": "FSK 16",
     "fsk16Desc": "Takmer neobmedzené."
+  },
+  "calls": {
+    "noCallsTitle": "Žiadne hovory",
+    "noCallsDesc": "Hovory sa zobrazia tu, keď zavoláte alebo prijmete hovor."
   }
 }

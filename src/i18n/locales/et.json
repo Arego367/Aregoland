@@ -109,7 +109,9 @@
     "world": "Maailm",
     "worldDesc": "Sotsiaalmeedia",
     "comingSoon": "Peagi",
-    "worldComingSoonToast": "World tuleb peagi!"
+    "worldComingSoonToast": "World tuleb peagi!",
+    "calls": "Kõned",
+    "callsDesc": "Kõnede ajalugu"
   },
   "chatList": {
     "title": "Sõnumid",
@@ -1166,5 +1168,9 @@
     "fsk14Desc": "Standard. Täielik vestluse ligipääs.",
     "fsk16": "FSK 16",
     "fsk16Desc": "Peaaegu piiramatu."
+  },
+  "calls": {
+    "noCallsTitle": "Kõnesid pole",
+    "noCallsDesc": "Kõned ilmuvad siia, kui oled helistanud või saanud kõne."
   }
 }

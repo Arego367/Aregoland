@@ -109,7 +109,9 @@
     "world": "Svet",
     "worldDesc": "Družbena omrežja",
     "comingSoon": "Kmalu",
-    "worldComingSoonToast": "World prihaja kmalu!"
+    "worldComingSoonToast": "World prihaja kmalu!",
+    "calls": "Klici",
+    "callsDesc": "Zgodovina klicev"
   },
   "chatList": {
     "title": "Sporočila",
@@ -1166,5 +1168,9 @@
     "fsk14Desc": "Standardno. Poln dostop do klepetov.",
     "fsk16": "FSK 16",
     "fsk16Desc": "Skoraj neomejeno."
+  },
+  "calls": {
+    "noCallsTitle": "Ni klicev",
+    "noCallsDesc": "Klici se bodo prikazali tukaj, ko boste opravili ali prejeli klic."
   }
 }

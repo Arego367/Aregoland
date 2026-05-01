@@ -109,7 +109,9 @@
     "world": "Svijet",
     "worldDesc": "Društvene mreže",
     "comingSoon": "Uskoro",
-    "worldComingSoonToast": "World uskoro dolazi!"
+    "worldComingSoonToast": "World uskoro dolazi!",
+    "calls": "Pozivi",
+    "callsDesc": "Povijest poziva"
   },
   "chatList": {
     "title": "Poruke",
@@ -1166,5 +1168,9 @@
     "fsk14Desc": "Standardno. Potpun pristup chatu.",
     "fsk16": "FSK 16",
     "fsk16Desc": "Gotovo neograničeno."
+  },
+  "calls": {
+    "noCallsTitle": "Nema poziva",
+    "noCallsDesc": "Pozivi će se pojaviti ovdje kada obavite ili primite poziv."
   }
 }

@@ -1,11 +1,11 @@
 import { useState, useEffect, useCallback } from "react";
 import { motion, AnimatePresence } from "motion/react";
-import { MessageCircle, Calendar, Euro, Users, LayoutGrid, CircleDashed, User, Settings, QrCode, LogOut, HeartHandshake, FileText, Globe } from "lucide-react";
+import { MessageCircle, Calendar, Euro, Users, LayoutGrid, CircleDashed, User, Settings, QrCode, LogOut, HeartHandshake, FileText, Globe, Phone } from "lucide-react";
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
 import { useTranslation } from 'react-i18next';
 
 interface DashboardScreenProps {
-  onNavigate: (screen: "chatList" | "calendar" | "pay" | "community" | "people" | "connect" | "documents") => void;
+  onNavigate: (screen: "chatList" | "calls" | "calendar" | "pay" | "community" | "people" | "connect" | "documents") => void;
   onOpenProfile: () => void;
   onOpenQRCode: () => void;
   onOpenSettings: () => void;
@@ -45,11 +45,11 @@ export default function DashboardScreen({ onNavigate, onOpenProfile, onOpenQRCod
       description: t('dashboard.chatDesc')
     },
     {
-      id: "calendar", chapter: "3",
-      label: t('dashboard.calendar'),
-      icon: Calendar,
-      color: "bg-purple-600",
-      description: t('dashboard.calendarDesc')
+      id: "calls", chapter: "33",
+      label: t('dashboard.calls'),
+      icon: Phone,
+      color: "bg-sky-600",
+      description: t('dashboard.callsDesc')
     },
     {
       id: "people", chapter: "4",
@@ -59,6 +59,13 @@ export default function DashboardScreen({ onNavigate, onOpenProfile, onOpenQRCod
       description: t('dashboard.contactsDesc')
     },
     {
+      id: "calendar", chapter: "3",
+      label: t('dashboard.calendar'),
+      icon: Calendar,
+      color: "bg-purple-600",
+      description: t('dashboard.calendarDesc')
+    },
+    {
       id: "community", chapter: "5",
       label: t('dashboard.spacesLabel'),
       icon: LayoutGrid,
@@ -66,11 +73,12 @@ export default function DashboardScreen({ onNavigate, onOpenProfile, onOpenQRCod
       description: t('dashboard.spacesDesc')
     },
     {
-      id: "pay", chapter: "6",
-      label: t('dashboard.pay'),
-      icon: Euro,
-      color: "bg-green-600",
-      description: t('dashboard.payDesc')
+      id: "world", chapter: "9",
+      label: t('dashboard.world'),
+      icon: Globe,
+      color: "bg-emerald-600",
+      description: t('dashboard.worldDesc'),
+      disabled: true,
     },
     {
       id: "connect", chapter: "7",
@@ -80,20 +88,19 @@ export default function DashboardScreen({ onNavigate, onOpenProfile, onOpenQRCod
       description: t('dashboard.connectDesc')
     },
     {
+      id: "pay", chapter: "6",
+      label: t('dashboard.pay'),
+      icon: Euro,
+      color: "bg-green-600",
+      description: t('dashboard.payDesc')
+    },
+    {
       id: "documents", chapter: "8",
       label: t('dashboard.documents'),
       icon: FileText,
       color: "bg-teal-600",
       description: t('dashboard.documentsDesc'),
       disabled: false,
-    },
-    {
-      id: "world", chapter: "9",
-      label: t('dashboard.world'),
-      icon: Globe,
-      color: "bg-emerald-600",
-      description: t('dashboard.worldDesc'),
-      disabled: true,
     },
   ];
 

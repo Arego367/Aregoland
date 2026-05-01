@@ -109,7 +109,9 @@
     "world": "Світ",
     "worldDesc": "Соціальні мережі",
     "comingSoon": "Незабаром",
-    "worldComingSoonToast": "World незабаром!"
+    "worldComingSoonToast": "World незабаром!",
+    "calls": "Дзвінки",
+    "callsDesc": "Історія дзвінків"
   },
   "chatList": {
     "title": "Повідомлення",
@@ -1166,5 +1168,9 @@
     "fsk14Desc": "Стандарт. Повний доступ до чату.",
     "fsk16": "FSK 16",
     "fsk16Desc": "Майже без обмежень."
+  },
+  "calls": {
+    "noCallsTitle": "Немає дзвінків",
+    "noCallsDesc": "Дзвінки з'являться тут після здійснення або отримання виклику."
   }
 }

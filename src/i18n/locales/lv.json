@@ -109,7 +109,9 @@
     "world": "Pasaule",
     "worldDesc": "Sociālie mediji",
     "comingSoon": "Drīzumā",
-    "worldComingSoonToast": "World drīzumā!"
+    "worldComingSoonToast": "World drīzumā!",
+    "calls": "Zvani",
+    "callsDesc": "Zvanu vēsture"
   },
   "chatList": {
     "title": "Ziņas",
@@ -1166,5 +1168,9 @@
     "fsk14Desc": "Standarta. Pilna čata piekļuve.",
     "fsk16": "FSK 16",
     "fsk16Desc": "Gandrīz neierobežots."
+  },
+  "calls": {
+    "noCallsTitle": "Nav zvanu",
+    "noCallsDesc": "Zvani parādīsies šeit, kad būsiet veicis vai saņēmis zvanu."
   }
 }

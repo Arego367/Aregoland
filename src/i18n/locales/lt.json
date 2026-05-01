@@ -110,7 +110,9 @@
     "world": "Pasaulis",
     "worldDesc": "Socialinė medija",
     "comingSoon": "Netrukus",
-    "worldComingSoonToast": "World netrukus!"
+    "worldComingSoonToast": "World netrukus!",
+    "calls": "Skambučiai",
+    "callsDesc": "Skambučių istorija"
   },
   "chatList": {
     "title": "Žinutės",
@@ -1167,5 +1169,9 @@
     "fsk14Desc": "Standartinis. Pilna prieiga prie pokalbių.",
     "fsk16": "FSK 16",
     "fsk16Desc": "Beveik neribota."
+  },
+  "calls": {
+    "noCallsTitle": "Nėra skambučių",
+    "noCallsDesc": "Skambučiai bus rodomi čia, kai paskambinsite ar gausite skambutį."
   }
 }

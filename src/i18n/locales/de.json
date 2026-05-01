@@ -130,7 +130,9 @@
     "world": "Welt",
     "worldDesc": "Social Media",
     "comingSoon": "Bald",
-    "worldComingSoonToast": "World kommt bald!"
+    "worldComingSoonToast": "World kommt bald!",
+    "calls": "Anrufe",
+    "callsDesc": "Anrufverlauf"
   },
   "chatList": {
     "title": "Post",
@@ -1379,5 +1381,9 @@
     "kicked": "Du wurdest vom Moderator entfernt",
     "mutedByModerator": "Moderator hat dich stummgeschaltet",
     "activeParticipants": "{{count}} aktiv"
+  },
+  "calls": {
+    "noCallsTitle": "Noch keine Anrufe",
+    "noCallsDesc": "Anrufe erscheinen hier, sobald du jemanden angerufen hast oder angerufen wurdest."
   }
 }

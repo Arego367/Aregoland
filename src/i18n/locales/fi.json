@@ -109,7 +109,9 @@
     "world": "Maailma",
     "worldDesc": "Sosiaalinen media",
     "comingSoon": "Pian",
-    "worldComingSoonToast": "World tulossa pian!"
+    "worldComingSoonToast": "World tulossa pian!",
+    "calls": "Puhelut",
+    "callsDesc": "Puheluhistoria"
   },
   "chatList": {
     "title": "Viestit",
@@ -1166,5 +1168,9 @@
     "fsk14Desc": "Standardi. Täysi keskusteluoikeus.",
     "fsk16": "FSK 16",
     "fsk16Desc": "Lähes rajoittamaton."
+  },
+  "calls": {
+    "noCallsTitle": "Ei puheluita",
+    "noCallsDesc": "Puhelut näkyvät täällä, kun olet soittanut tai saanut puhelun."
   }
 }

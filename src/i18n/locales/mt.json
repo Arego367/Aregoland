@@ -109,7 +109,9 @@
     "world": "Dinja",
     "worldDesc": "Midja Soċjali",
     "comingSoon": "Dalwaqt",
-    "worldComingSoonToast": "World dalwaqt!"
+    "worldComingSoonToast": "World dalwaqt!",
+    "calls": "Sejħiet",
+    "callsDesc": "Storja tas-sejħiet"
   },
   "chatList": {
     "title": "Messaġġi",
@@ -1166,5 +1168,9 @@
     "fsk14Desc": "Standard. Aċċess sħiħ għaċ-chat.",
     "fsk16": "FSK 16",
     "fsk16Desc": "Kważi mingħajr restrizzjonijiet."
+  },
+  "calls": {
+    "noCallsTitle": "L-ebda sejħiet",
+    "noCallsDesc": "Is-sejħiet se jidhru hawn ladarba tagħmel jew tirċievi waħda."
   }
 }
