@@ -1,0 +1,119 @@
+/** Menschen-Aktivitätsmodell — vereinte Liste aus Chats, Anruf-Log und Kontakten (siehe Aufgabe 1021a). */
+
+import { loadContacts } from "@/app/auth/contacts";
+import { loadCallLog, type CallLogEntry } from "@/app/lib/calls";
+import { loadPersistedChats, type PersistedChat } from "@/app/lib/chats";
+
+export type MenschenKind = "person" | "group" | "room";
+
+export interface MenschenLastActivity {
+  type: "message" | "call";
+  timestamp: number;
+  preview?: string;
+  callKind?: "audio" | "video";
+  callDuration?: number | null;
+  missed?: boolean;
+}
+
+export interface MenschenEntry {
+  id: string;
+  kind: MenschenKind;
+  avatar: string;
+  name: string;
+  lastActivity?: MenschenLastActivity;
+  unreadCount: number;
+  missedCallCount: number;
+}
+
+function chatToEntry(chat: PersistedChat): MenschenEntry {
+  return {
+    id: chat.id,
+    kind: chat.isGroup ? "group" : "person",
+    avatar: chat.avatarUrl ?? "",
+    name: chat.name,
+    unreadCount: chat.unreadCount,
+    missedCallCount: 0,
+    lastActivity: {
+      type: "message",
+      timestamp: chat.sortKey,
+      preview: chat.lastMessage,
+    },
+  };
+}
+
+function applyCallToEntry(entry: MenschenEntry, call: CallLogEntry): void {
+  if (call.direction === "missed") entry.missedCallCount += 1;
+
+  const currentTs = entry.lastActivity?.timestamp ?? 0;
+  if (call.timestamp > currentTs) {
+    entry.lastActivity = {
+      type: "call",
+      timestamp: call.timestamp,
+      callKind: call.callType,
+      callDuration: call.durationSeconds,
+      missed: call.direction === "missed",
+    };
+  }
+}
+
+/** Baut die unsortierte Liste aller bekannten Menschen-Einträge. */
+export function buildMenschenEntries(): MenschenEntry[] {
+  const byId = new Map<string, MenschenEntry>();
+
+  for (const chat of loadPersistedChats()) {
+    byId.set(chat.id, chatToEntry(chat));
+  }
+
+  for (const call of loadCallLog()) {
+    let entry = byId.get(call.contactId);
+    if (!entry) {
+      entry = {
+        id: call.contactId,
+        kind: "person",
+        avatar: call.contactAvatar ?? "",
+        name: call.contactName,
+        unreadCount: 0,
+        missedCallCount: 0,
+      };
+      byId.set(call.contactId, entry);
+    } else if (!entry.avatar && call.contactAvatar) {
+      entry.avatar = call.contactAvatar;
+    }
+    applyCallToEntry(entry, call);
+  }
+
+  for (const c of loadContacts()) {
+    if (!byId.has(c.aregolandId)) {
+      byId.set(c.aregolandId, {
+        id: c.aregolandId,
+        kind: "person",
+        avatar: "",
+        name: c.displayName,
+        unreadCount: 0,
+        missedCallCount: 0,
+      });
+    }
+  }
+
+  return Array.from(byId.values());
+}
+
+/** Smart-Sortierung: verpasste Anrufe + ungelesene Nachrichten oben, dann Recency. */
+export function sortMenschenEntries(entries: MenschenEntry[]): MenschenEntry[] {
+  return [...entries].sort((a, b) => {
+    const aPrio = a.missedCallCount > 0 || a.unreadCount > 0 ? 1 : 0;
+    const bPrio = b.missedCallCount > 0 || b.unreadCount > 0 ? 1 : 0;
+    if (aPrio !== bPrio) return bPrio - aPrio;
+
+    const aTs = a.lastActivity?.timestamp ?? 0;
+    const bTs = b.lastActivity?.timestamp ?? 0;
+    if (aTs !== bTs) return bTs - aTs;
+
+    return a.name.localeCompare(b.name);
+  });
+}
+
+/** Lädt alle Einträge und sortiert sie smart. */
+export function loadMenschenEntries(): MenschenEntry[] {
+  return sortMenschenEntries(buildMenschenEntries());
+}
