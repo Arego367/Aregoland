@@ -29,39 +29,52 @@ import sl from './locales/sl.json';
 import sv from './locales/sv.json';
 import uk from './locales/uk.json';
 
+const resources = {
+  ar: { translation: ar },
+  bg: { translation: bg },
+  cs: { translation: cs },
+  da: { translation: da },
+  de: { translation: de },
+  el: { translation: el },
+  en: { translation: en },
+  es: { translation: es },
+  et: { translation: et },
+  fi: { translation: fi },
+  fr: { translation: fr },
+  hr: { translation: hr },
+  hu: { translation: hu },
+  it: { translation: it },
+  lt: { translation: lt },
+  lv: { translation: lv },
+  mt: { translation: mt },
+  nl: { translation: nl },
+  no: { translation: no },
+  pl: { translation: pl },
+  pt: { translation: pt },
+  ro: { translation: ro },
+  ru: { translation: ru },
+  sk: { translation: sk },
+  sl: { translation: sl },
+  sv: { translation: sv },
+  uk: { translation: uk },
+};
+
+function resolveInitialLanguage(): string {
+  try {
+    if (typeof localStorage === 'undefined') return 'de';
+    const stored = localStorage.getItem('aregoland_language');
+    if (stored && stored in resources) return stored;
+  } catch {
+    // localStorage kann in Privacy-Modi/SSR fehlen
+  }
+  return 'de';
+}
+
 i18n
   .use(initReactI18next)
   .init({
-    resources: {
-      ar: { translation: ar },
-      bg: { translation: bg },
-      cs: { translation: cs },
-      da: { translation: da },
-      de: { translation: de },
-      el: { translation: el },
-      en: { translation: en },
-      es: { translation: es },
-      et: { translation: et },
-      fi: { translation: fi },
-      fr: { translation: fr },
-      hr: { translation: hr },
-      hu: { translation: hu },
-      it: { translation: it },
-      lt: { translation: lt },
-      lv: { translation: lv },
-      mt: { translation: mt },
-      nl: { translation: nl },
-      no: { translation: no },
-      pl: { translation: pl },
-      pt: { translation: pt },
-      ro: { translation: ro },
-      ru: { translation: ru },
-      sk: { translation: sk },
-      sl: { translation: sl },
-      sv: { translation: sv },
-      uk: { translation: uk },
-    },
-    lng: 'de',
+    resources,
+    lng: resolveInitialLanguage(),
     fallbackLng: 'de',
     interpolation: {
       escapeValue: false,
