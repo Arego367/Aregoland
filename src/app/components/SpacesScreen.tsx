@@ -856,7 +856,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   const openAbsenceModal = useCallback(() => {
     // Determine if user is a parent (has linked children)
     try {
-      const profiles = JSON.parse(localStorage.getItem("arego_child_profiles") ?? "{}");
+      const profiles = JSON.parse(localStorage.getItem("aregoland_child_profiles") ?? "{}");
       const childIds = Object.keys(profiles);
       if (childIds.length > 0) {
         setAbsenceIsParent(true);
@@ -1604,7 +1604,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
       new Notification(selectedSpace.name, {
         body: `${t('spaces.newEvent')}: ${postTitle.trim()}`,
         icon: "/favicon.ico",
-        tag: `arego-event-${post.id}`,
+        tag: `aregoland-event-${post.id}`,
       });
     }
     setPostTitle(""); setPostText(""); setPostBadge("news"); setPostPinned(false);
@@ -4616,8 +4616,8 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
               const myRole = myMember?.role ?? "guest";
               // Founder and Admin can always be network helper
               const canBeNetworkHelper = myRole === "founder" || myRole === "admin";
-              const relayKey = `arego_relay_${selectedSpace.id}`;
-              const mobileDataKey = `arego_relay_mobile_${selectedSpace.id}`;
+              const relayKey = `aregoland_relay_${selectedSpace.id}`;
+              const mobileDataKey = `aregoland_relay_mobile_${selectedSpace.id}`;
               const NOTIF_STORAGE = "aregoland_space_notifications";
               type NotifMode = "all" | "mute" | "none";
               type NotifConfig = { mode: NotifMode; messages: boolean; events: boolean; news: boolean; calls: boolean; mentions: boolean; newMembers: boolean };
@@ -6628,7 +6628,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                   {/* Child Schedule Config — OGS/Hort/Bus (Parent view) */}
                   {!isChild && !canManage && (() => {
                     const childProfiles: Record<string, { name?: string }> = (() => {
-                      try { return JSON.parse(localStorage.getItem("arego_child_profiles") ?? "{}"); }
+                      try { return JSON.parse(localStorage.getItem("aregoland_child_profiles") ?? "{}"); }
                       catch { return {}; }
                     })();
                     const childIds = Object.keys(childProfiles);
@@ -6793,7 +6793,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                   {/* Day Plan View (Eltern + Kind) */}
                   {!canManage && (() => {
                     const childProfiles: Record<string, { name?: string }> = (() => {
-                      try { return JSON.parse(localStorage.getItem("arego_child_profiles") ?? "{}"); }
+                      try { return JSON.parse(localStorage.getItem("aregoland_child_profiles") ?? "{}"); }
                       catch { return {}; }
                     })();
                     const childIds = Object.keys(childProfiles);

@@ -13,7 +13,7 @@ Jeder Space erscheint als eigener togglebarer Layer.
 - **Datenquelle:** `aregoland_spaces` localStorage → SpacePost mit `badge: "event"`
 
 ## Datenfluss
-Spaces laden → Posts mit `badge=event` filtern → CalendarLayer-Objekte erzeugen → Toggle-State in `arego_calendar_layers` localStorage → sichtbare Layer-Events in eventsMap mergen → Views rendern
+Spaces laden → Posts mit `badge=event` filtern → CalendarLayer-Objekte erzeugen → Toggle-State in `aregoland_calendar_layers` localStorage → sichtbare Layer-Events in eventsMap mergen → Views rendern
 
 ## CalendarLayer-Felder
 | Feld | Typ | Beschreibung |
@@ -32,7 +32,7 @@ SpacePost-Felder werden auf CalendarEvent gemappt:
 - Space-Farbe → naechste verfuegbare Kalender-Farbe
 
 ## Storage-Keys
-- `arego_calendar_layers` — Array der Layer-Toggle-States
+- `aregoland_calendar_layers` — Array der Layer-Toggle-States
 - `aregoland_spaces` — Quelle fuer Space-Events (readonly)
 
 ## UI

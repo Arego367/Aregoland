@@ -5,12 +5,12 @@
 
 import type { CalendarEvent, InviteStatus } from "@/app/types";
 
-const INVITATIONS_KEY = "arego_calendar_invitations";
+const INVITATIONS_KEY = "aregoland_calendar_invitations";
 
 // Notify other components (e.g. CalendarScreen) that the invitations store changed.
 function notifyChange() {
   if (typeof window !== "undefined") {
-    window.dispatchEvent(new Event("arego-calendar-invitations-changed"));
+    window.dispatchEvent(new Event("aregoland-calendar-invitations-changed"));
   }
 }
 
@@ -90,7 +90,7 @@ export function invitationsToEvents(invitations: ReceivedInvitation[]): Calendar
 
 // ── Pending Outbox per Room (offline-tolerantes Senden) ──────────────────────
 
-const PENDING_PREFIX = "arego_calendar_pending_";
+const PENDING_PREFIX = "aregoland_calendar_pending_";
 
 export interface PendingInvite {
   kind: "invite";

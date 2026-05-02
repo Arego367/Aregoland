@@ -24,10 +24,10 @@ Sicherer Austausch von Kontaktdaten ueber QR-Codes oder 6-stellige Shortcodes.
 4. `deriveRoomId()` erzeugt gemeinsame Room-ID fuer Chat
 
 ## Schluessel-Exports
-- `ContactSharePayload` — Typ: aregoId, publicKey, displayName, nonce, timestamp
+- `ContactSharePayload` — Typ: aregolandId, publicKey, displayName, nonce, timestamp
 - `createSharePayload()` / `encodePayload()` / `decodePayload()` — QR-Flow
 - `registerShortCode()` / `redeemShortCode()` — Shortcode-Flow
-- `deriveRoomId()` — Ableitung der Chat-Room-ID aus beiden AregoIds
+- `deriveRoomId()` — Ableitung der Chat-Room-ID aus beiden AregolandIds
 
 ## Abhaengigkeiten
 - Nutzt: [Signaling](/docs/p2p-network/signaling.md), [Identity](/docs/identity/registration.md)

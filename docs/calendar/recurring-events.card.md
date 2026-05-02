@@ -35,7 +35,7 @@ Event mit `rrule` erstellen → localStorage speichert Event einmalig → `expan
 - Exception Dates (EXDATE) werden bei der Expansion herausgefiltert
 
 ## Storage-Keys
-- `arego_calendar_events` — Array aller Events (mit rrule/exdates Feldern)
+- `aregoland_calendar_events` — Array aller Events (mit rrule/exdates Feldern)
 
 ## Abhaengigkeiten
 - Keine externen Abhaengigkeiten — eigener RRULE-Parser ohne Bibliothek

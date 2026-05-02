@@ -79,7 +79,7 @@ test('Chat-Screen öffnet ohne Fehler', async ({ page }) => {
     }));
 
     // Mock persisted chat
-    localStorage.setItem('arego_chats', JSON.stringify([{
+    localStorage.setItem('aregoland_chats', JSON.stringify([{
       id: 'AC-PEER-99999999',
       name: 'Peer User',
       avatarUrl: '',
@@ -92,7 +92,7 @@ test('Chat-Screen öffnet ohne Fehler', async ({ page }) => {
     }]));
 
     // Contact status
-    localStorage.setItem('arego_contact_statuses', JSON.stringify({
+    localStorage.setItem('aregoland_contact_statuses', JSON.stringify({
       'AC-PEER-99999999': 'mutual'
     }));
   });

@@ -23,7 +23,7 @@ Passwordless Registrierung neuer Nutzer mit automatischer Schluesselgenerierung 
 `intro` → `name` → `generating` → `backup` → `done`
 
 ## Schluessel-Exports
-- `UserIdentity` — Typ mit aregoId, displayName, keyPair, children, verwalter
+- `UserIdentity` — Typ mit aregolandId, displayName, keyPair, children, verwalter
 - `createIdentity()` — Erstellt und speichert neue Identitaet
 - `loadIdentity()` — Laedt gespeicherte Identitaet
 - `deleteIdentity()` — Loescht Account komplett

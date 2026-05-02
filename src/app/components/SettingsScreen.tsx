@@ -34,8 +34,8 @@ export default function SettingsScreen({ onBack, onResetAccount, subscriptionLoc
   // Deep-Link: Toast oeffnet FSK-Sektion
   useEffect(() => {
     const handler = () => setActiveSubmenu("fsk");
-    window.addEventListener("arego-open-fsk", handler);
-    return () => window.removeEventListener("arego-open-fsk", handler);
+    window.addEventListener("aregoland-open-fsk", handler);
+    return () => window.removeEventListener("aregoland-open-fsk", handler);
   }, []);
 
   const goMain = () => setActiveSubmenu("main");

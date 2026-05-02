@@ -17,12 +17,12 @@ Button klicken → `collectGdprExport()` sammelt localStorage-Daten → Sanitize
 ## Exportierte Kategorien
 | Kategorie | localStorage-Keys |
 |-----------|------------------|
-| Profil | aregoland_identity (ohne Private Keys), arego_profile, arego_child_profiles |
-| Kontakte | aregoland_contacts, aregoland_blocked, aregoland_contact_status, arego_contact_categories |
-| Kalender | arego_calendar_events |
+| Profil | aregoland_identity (ohne Private Keys), aregoland_profile, aregoland_child_profiles |
+| Kontakte | aregoland_contacts, aregoland_blocked, aregoland_contact_status, aregoland_contact_categories |
+| Kalender | aregoland_calendar_events |
 | Spaces | aregoland_spaces, aregoland_deleted_spaces, aregoland_space_appearance, aregoland_space_chats, aregoland_space_versions |
-| Chats | Alle Keys mit Prefix `arego_chat_` |
-| Einstellungen | arego_tabs, aregoland_language, aregoland_dark_mode, etc. |
+| Chats | Alle Keys mit Prefix `aregoland_chat_` |
+| Einstellungen | aregoland_tabs, aregoland_language, aregoland_dark_mode, etc. |
 
 ## Sicherheit
 - Private Keys (privateKey, signingPrivateKey) werden vor Export entfernt

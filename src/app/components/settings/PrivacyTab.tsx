@@ -18,7 +18,7 @@ function loadPrivacyVisibility(): PrivacyVisibility {
 }
 function loadTabs(): { id: string; label: string }[] {
   try {
-    const saved = JSON.parse(localStorage.getItem("arego_tabs") ?? "[]");
+    const saved = JSON.parse(localStorage.getItem("aregoland_tabs") ?? "[]");
     if (Array.isArray(saved) && saved.length > 0) return saved.filter((t: any) => t.id !== "all");
   } catch {}
   return [
@@ -31,7 +31,7 @@ function loadTabs(): { id: string; label: string }[] {
 
 async function directoryRegister(aregolandId: string, displayName: string): Promise<boolean> {
   try {
-    const profile = JSON.parse(localStorage.getItem("arego_profile") ?? "{}");
+    const profile = JSON.parse(localStorage.getItem("aregoland_profile") ?? "{}");
     const id = JSON.parse(localStorage.getItem("aregoland_identity") ?? "{}");
     const res = await fetch("/directory", {
       method: "POST",
@@ -313,7 +313,7 @@ export default function PrivacyTab({ onBack, t }: PrivacyTabProps) {
             <h3 className="text-sm font-bold text-gray-500 uppercase tracking-wider px-2">{t('settings.deleteData')}</h3>
             <div className="bg-gray-800/50 rounded-2xl border border-gray-700/50 overflow-hidden">
               <button
-                onClick={() => { localStorage.removeItem("arego_profile"); window.dispatchEvent(new Event("arego-profile-updated")); setPrivacyToastMsg(t('settings.profileDeleted')); setPrivacyToast(true); setTimeout(() => setPrivacyToast(false), 2500); }}
+                onClick={() => { localStorage.removeItem("aregoland_profile"); window.dispatchEvent(new Event("aregoland-profile-updated")); setPrivacyToastMsg(t('settings.profileDeleted')); setPrivacyToast(true); setTimeout(() => setPrivacyToast(false), 2500); }}
                 className="w-full flex items-center justify-between p-4 hover:bg-gray-800 transition-colors border-b border-gray-700/50 last:border-0"
               >
                 <div className="flex items-center gap-3">

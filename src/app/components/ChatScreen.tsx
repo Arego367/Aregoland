@@ -262,7 +262,7 @@ export default function ChatScreen({
   const [searchQuery, setSearchQuery] = useState('');
   const searchInputRef = useRef<HTMLInputElement>(null);
   const [showMediaGallery, setShowMediaGallery] = useState(false);
-  const [chatBg, setChatBg] = useState<string>(() => localStorage.getItem(`arego_chatbg_${roomId}`) ?? '');
+  const [chatBg, setChatBg] = useState<string>(() => localStorage.getItem(`aregoland_chatbg_${roomId}`) ?? '');
   const [showBgPicker, setShowBgPicker] = useState(false);
   const [showContactDetail, setShowContactDetail] = useState(false);
   const [previewImage, setPreviewImage] = useState<string | null>(null);
@@ -437,8 +437,8 @@ export default function ChatScreen({
       const type = (e as CustomEvent).detail?.type as CallType;
       if (type && p2pStatus === 'connected') startCall(type);
     };
-    window.addEventListener('arego-start-call', handler);
-    return () => window.removeEventListener('arego-start-call', handler);
+    window.addEventListener('aregoland-start-call', handler);
+    return () => window.removeEventListener('aregoland-start-call', handler);
   }, [p2pStatus, startCall]);
 
   // Stable ref für onLastMessage
@@ -853,7 +853,7 @@ export default function ChatScreen({
               ].map((bg) => (
                 <button
                   key={bg.id || 'default'}
-                  onClick={() => { setChatBg(bg.id); localStorage.setItem(`arego_chatbg_${roomId}`, bg.id); setShowBgPicker(false); }}
+                  onClick={() => { setChatBg(bg.id); localStorage.setItem(`aregoland_chatbg_${roomId}`, bg.id); setShowBgPicker(false); }}
                   className={`w-8 h-8 rounded-full border-2 shrink-0 transition-all ${bg.style} ${chatBg === bg.id ? 'border-blue-500 scale-110' : 'border-gray-600 hover:border-gray-400'}`}
                   title={bg.label}
                 />
@@ -1214,7 +1214,7 @@ export default function ChatScreen({
         onSelect={(contact) => {
           const mediaType = callType;
           cm.hangup();
-          window.dispatchEvent(new CustomEvent('arego-promote-to-space-call', {
+          window.dispatchEvent(new CustomEvent('aregoland-promote-to-space-call', {
             detail: {
               contactId: chatId,
               contactName: chatName,

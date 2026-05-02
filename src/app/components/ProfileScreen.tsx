@@ -5,7 +5,7 @@ import { useTranslation } from 'react-i18next';
 import { loadIdentity, isChildAccount } from "@/app/auth/identity";
 import { loadFsk } from "@/app/auth/fsk";
 
-const PROFILE_KEY = "arego_profile";
+const PROFILE_KEY = "aregoland_profile";
 
 interface SocialLink {
   platform: string;
@@ -329,7 +329,7 @@ export default function ProfileScreen({ onBack }: ProfileScreenProps) {
       }
     }
     // Notify other components (Dashboard, ChatList) about avatar change
-    window.dispatchEvent(new Event("arego-profile-updated"));
+    window.dispatchEvent(new Event("aregoland-profile-updated"));
     setToast(true);
     setTimeout(() => setToast(false), 2500);
   };

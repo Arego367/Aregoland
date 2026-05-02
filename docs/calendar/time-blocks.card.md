@@ -11,7 +11,7 @@ Jeder Zeitblock kann individuelle Nicht-stören-Einstellungen haben.
 ## Code-Anker
 - **Typen:** `src/app/types.ts` — `TimeBlock`, `TimeBlockType`, `TimeBlockReminder`, `DoNotDisturbSettings`, `DndNotificationMode`
 - **UI:** `src/app/components/CalendarScreen.tsx` — TimeBlockEditor Modal, SortableBlockItem (aufklappbar zur Bearbeitung), DndSettingsForm, Background-Rendering in Week/Day-Views
-- **Storage:** `arego_calendar_time_blocks` localStorage
+- **Storage:** `aregoland_calendar_time_blocks` localStorage
 
 ## Datenfluss
 Timer-Icon klicken → TimeBlockEditor Modal → Bloecke hinzufuegen/bearbeiten/entfernen → Speichern in localStorage → Week/Day-Views rendern Hintergrundfarben
@@ -54,7 +54,7 @@ Timer-Icon klicken → TimeBlockEditor Modal → Bloecke hinzufuegen/bearbeiten/
 | (alle) | Blau (bg-blue-500/10) | Einheitliche Farbe, Unterscheidung ueber isInterruptible |
 
 ## Storage-Keys
-- `arego_calendar_time_blocks` — Array der TimeBlock-Objekte
+- `aregoland_calendar_time_blocks` — Array der TimeBlock-Objekte
 
 ## UI-Elemente
 - Timer-Icon im Kalender-Header oeffnet Editor

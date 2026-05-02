@@ -109,7 +109,7 @@ export default function QRCodeScreen({ onBack, initialMode = "display" }: QRCode
 
   const displayName = useMemo(() => {
     try {
-      const p = JSON.parse(localStorage.getItem("arego_profile") ?? "{}");
+      const p = JSON.parse(localStorage.getItem("aregoland_profile") ?? "{}");
       return [p.firstName, p.lastName].filter(Boolean).join(" ") || identity?.displayName || "";
     } catch { return identity?.displayName ?? ""; }
   }, [identity]);

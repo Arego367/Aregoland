@@ -83,16 +83,16 @@ function ExtraStorageSection({ t, onNavigateSubscription }: { t: (key: string, o
 
 function LocalStorageSection({ t }: { t: (key: string, opts?: Record<string, unknown>) => string }) {
   const storageItems = useMemo(() => [
-    { label: t('settings.storageChats'), key: "arego_chat_", estimate: () => {
+    { label: t('settings.storageChats'), key: "aregoland_chat_", estimate: () => {
       let total = 0;
       for (let i = 0; i < localStorage.length; i++) {
         const k = localStorage.key(i);
-        if (k && (k.startsWith("arego_chat_") || k.startsWith("arego_history_") || k.startsWith("arego_pending_"))) total += estimateStorageBytes(k);
+        if (k && (k.startsWith("aregoland_chat_") || k.startsWith("aregoland_history_") || k.startsWith("aregoland_pending_"))) total += estimateStorageBytes(k);
       }
       return total;
     }},
-    { label: t('settings.storageProfile'), key: "arego_profile", estimate: () => estimateStorageBytes("arego_profile") },
-    { label: t('settings.storageContacts'), key: "arego_contacts", estimate: () => estimateStorageBytes("arego_contacts") },
+    { label: t('settings.storageProfile'), key: "aregoland_profile", estimate: () => estimateStorageBytes("aregoland_profile") },
+    { label: t('settings.storageContacts'), key: "aregoland_contacts", estimate: () => estimateStorageBytes("aregoland_contacts") },
   ], [t]);
 
   const formatSize = (bytes: number) => bytes < 1024 ? `${bytes} B` : bytes < 1024 * 1024 ? `${(bytes / 1024).toFixed(1)} KB` : `${(bytes / (1024 * 1024)).toFixed(1)} MB`;

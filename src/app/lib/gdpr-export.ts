@@ -12,25 +12,20 @@ interface ExportCategory {
 const EXPORT_KEYS: { category: string; keys: string[]; prefix?: string }[] = [
   {
     category: "profil",
-    keys: ["aregoland_identity", "arego_profile", "arego_child_profiles"],
+    keys: ["aregoland_identity", "aregoland_profile", "aregoland_child_profiles"],
   },
   {
     category: "kontakte",
-    // Live: aregoland_contacts (auth/contacts.ts), aregoland_contact_status Singular (chats.ts STATUS_KEY),
-    // aregoland_blocked, arego_contact_categories. Legacy-Tippfehler arego_contacts / arego_contact_statuses
-    // bleiben als Fallback, falls Altdaten existieren — werden in collectCategory() per getItem geprüft.
     keys: [
       "aregoland_contacts",
       "aregoland_contact_status",
       "aregoland_blocked",
-      "arego_contact_categories",
-      "arego_contacts",
-      "arego_contact_statuses",
+      "aregoland_contact_categories",
     ],
   },
   {
     category: "kalender",
-    keys: ["arego_calendar_events"],
+    keys: ["aregoland_calendar_events"],
   },
   {
     category: "spaces",
@@ -39,12 +34,12 @@ const EXPORT_KEYS: { category: string; keys: string[]; prefix?: string }[] = [
   {
     category: "chats",
     keys: [],
-    prefix: "arego_chat_",
+    prefix: "aregoland_chat_",
   },
   {
     category: "einstellungen",
     keys: [
-      "arego_tabs",
+      "aregoland_tabs",
       "aregoland_language",
       "aregoland_dark_mode",
       "aregoland_start_screen",
@@ -157,11 +152,11 @@ export function validateGdprImport(data: unknown): data is GdprExportResult {
 
 /** Mapping GDPR-Kategorien → localStorage-Keys. */
 const GDPR_KEY_MAP: Record<string, string[]> = {
-  profil: ['aregoland_identity', 'arego_profile', 'arego_child_profiles'],
-  kontakte: ['aregoland_contacts', 'aregoland_contact_status', 'aregoland_blocked', 'arego_contact_categories', 'arego_contacts', 'arego_contact_statuses'],
-  kalender: ['arego_calendar_events'],
+  profil: ['aregoland_identity', 'aregoland_profile', 'aregoland_child_profiles'],
+  kontakte: ['aregoland_contacts', 'aregoland_contact_status', 'aregoland_blocked', 'aregoland_contact_categories'],
+  kalender: ['aregoland_calendar_events'],
   spaces: ['aregoland_spaces', 'aregoland_deleted_spaces', 'aregoland_space_appearance', 'aregoland_space_chats', 'aregoland_space_versions', 'aregoland_official_tiles', 'aregoland_space_notifications'],
-  einstellungen: ['arego_tabs', 'aregoland_language', 'aregoland_dark_mode', 'aregoland_start_screen', 'aregoland_notifications', 'aregoland_privacy_visibility', 'aregoland_hide_online', 'aregoland_discoverable', 'aregoland_abo'],
+  einstellungen: ['aregoland_tabs', 'aregoland_language', 'aregoland_dark_mode', 'aregoland_start_screen', 'aregoland_notifications', 'aregoland_privacy_visibility', 'aregoland_hide_online', 'aregoland_discoverable', 'aregoland_abo'],
 };
 
 export interface GdprImportResult {
@@ -173,7 +168,7 @@ export interface GdprImportResult {
 /**
  * Importiert Daten aus einem GDPR-Export zurück in localStorage.
  * Achtung: Private Keys werden beim Export entfernt — Identität kann
- * nur teilweise wiederhergestellt werden (Arego-ID, DisplayName etc.).
+ * nur teilweise wiederhergestellt werden (Aregoland-ID, DisplayName etc.).
  */
 export function importGdprExport(data: GdprExportResult): GdprImportResult {
   const restoredCategories: string[] = [];
@@ -202,10 +197,10 @@ export function importGdprExport(data: GdprExportResult): GdprImportResult {
       }
     }
 
-    // Prefix-basierte Keys (z.B. arego_chat_*)
+    // Prefix-basierte Keys (z.B. aregoland_chat_*)
     if (cat.category === 'chats') {
       for (const [key, val] of Object.entries(catData)) {
-        if (key.startsWith('arego_chat_') && val != null) {
+        if (key.startsWith('aregoland_chat_') && val != null) {
           localStorage.setItem(key, typeof val === 'string' ? val : JSON.stringify(val));
           restoredKeys++;
           restored = true;

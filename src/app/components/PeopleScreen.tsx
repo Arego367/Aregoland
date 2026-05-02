@@ -38,7 +38,7 @@ export default function PeopleScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   const [activeTab, setActiveTab] = useState<string>("all");
   const [selectedContact, setSelectedContact] = useState<Contact | null>(null);
   const [contacts, setContacts] = useState<Contact[]>(() => {
-    const savedCats: Record<string, string[]> = (() => { try { return JSON.parse(localStorage.getItem('arego_contact_categories') ?? '{}'); } catch { return {}; } })();
+    const savedCats: Record<string, string[]> = (() => { try { return JSON.parse(localStorage.getItem('aregoland_contact_categories') ?? '{}'); } catch { return {}; } })();
     return loadContacts().map((c) => ({
       id: c.aregolandId,
       name: c.displayName,
@@ -56,7 +56,7 @@ export default function PeopleScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
 
   // Live-Refresh wenn ein neuer Kontakt hinzugefügt wird (contactsVersion ändert sich)
   useEffect(() => {
-    const savedCats: Record<string, string[]> = (() => { try { return JSON.parse(localStorage.getItem('arego_contact_categories') ?? '{}'); } catch { return {}; } })();
+    const savedCats: Record<string, string[]> = (() => { try { return JSON.parse(localStorage.getItem('aregoland_contact_categories') ?? '{}'); } catch { return {}; } })();
     const stored = loadContacts().map((c) => ({
       id: c.aregolandId,
       name: c.displayName,
@@ -76,9 +76,9 @@ export default function PeopleScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     setSelectedContact(updatedContact);
     // Kategorien in localStorage persistieren
     try {
-      const savedCats: Record<string, string[]> = JSON.parse(localStorage.getItem('arego_contact_categories') ?? '{}');
+      const savedCats: Record<string, string[]> = JSON.parse(localStorage.getItem('aregoland_contact_categories') ?? '{}');
       savedCats[updatedContact.id] = updatedContact.categories;
-      localStorage.setItem('arego_contact_categories', JSON.stringify(savedCats));
+      localStorage.setItem('aregoland_contact_categories', JSON.stringify(savedCats));
     } catch { /* ignorieren */ }
   };
 

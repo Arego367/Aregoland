@@ -25,7 +25,7 @@ App-Einstellungen fuer Benachrichtigungen, Sprache, Theme und Privacy.
 - `aregoland_notifications` — Benachrichtigungs-Einstellungen
 - `aregoland_privacy_visibility` — Privacy pro Kategorie
 - `aregoland_hide_online` — Online-Status verbergen (`"true"` = versteckt, Default: versteckt wenn Key fehlt)
-- `arego_tabs` — Benutzerdefinierte Kontakt-Kategorien
+- `aregoland_tabs` — Benutzerdefinierte Kontakt-Kategorien
 
 ## Abhaengigkeiten
 - Nutzt: [FSK-System](/docs/child-safety/fsk-system.md), [i18n](/docs/i18n/localization.md)

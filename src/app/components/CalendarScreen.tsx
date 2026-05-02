@@ -17,7 +17,7 @@ import { subscribeSpacesChanged } from "@/app/lib/spaces-events";
 
 // ── Persistence ──────────────────────────────────────────────────────────────
 
-const STORAGE_KEY = "arego_calendar_events";
+const STORAGE_KEY = "aregoland_calendar_events";
 
 function loadEvents(): CalendarEvent[] {
   try {
@@ -43,7 +43,7 @@ function saveEvents(events: CalendarEvent[]) {
 
 // ── Labels Persistence ──────────────────────────────────────────────────────
 
-const LABELS_KEY = "arego_calendar_labels";
+const LABELS_KEY = "aregoland_calendar_labels";
 
 function loadLabels(): CalendarLabel[] {
   try {
@@ -58,7 +58,7 @@ function saveLabels(labels: CalendarLabel[]) {
 
 // ── Event Defaults Persistence ──────────────────────────────────────────────
 
-const DEFAULTS_KEY = "arego_calendar_event_defaults";
+const DEFAULTS_KEY = "aregoland_calendar_event_defaults";
 
 const INITIAL_DEFAULTS: CalendarEventDefaults = {
   duration: "1h",
@@ -80,7 +80,7 @@ function saveDefaults(defaults: CalendarEventDefaults) {
 
 // ── Birthday Persistence ────────────────────────────────────────────────────
 
-const BIRTHDAYS_KEY = "arego_calendar_birthdays";
+const BIRTHDAYS_KEY = "aregoland_calendar_birthdays";
 
 function loadBirthdays(): CalendarBirthday[] {
   try {
@@ -565,7 +565,7 @@ function DayRowStack({
 
 // ── Time Blocks ─────────────────────────────────────────────────────────────
 
-const TIME_BLOCKS_KEY = "arego_calendar_time_blocks";
+const TIME_BLOCKS_KEY = "aregoland_calendar_time_blocks";
 
 /** Migrate legacy DND: merge allowedMessagers + allowedCallers → allowedContacts */
 function migrateDnd(dnd?: DoNotDisturbSettings): DoNotDisturbSettings | undefined {
@@ -639,7 +639,7 @@ function tbColor(color?: string): { bg: string; bgFaint: string; border: string;
 
 // ── Days-View Config Persistence ────────────────────────────────────────────
 
-const DAYS_CONFIG_KEY = "arego_calendar_days_config";
+const DAYS_CONFIG_KEY = "aregoland_calendar_days_config";
 
 interface DaysConfig {
   count: number;          // 1–5
@@ -718,7 +718,7 @@ function formatDays(days: number[], weekdays: string[]): string {
 
 // ── Calendar Layers (Space Events) ──────────────────────────────────────────
 
-const LAYERS_KEY = "arego_calendar_layers";
+const LAYERS_KEY = "aregoland_calendar_layers";
 
 function loadLayers(): CalendarLayer[] {
   try {
@@ -907,11 +907,11 @@ export default function CalendarScreen({ onBack, onOpenProfile, onOpenQRCode, on
   useEffect(() => {
     const refreshInvitations = () => setInvitations(loadInvitations());
     const refreshEvents = () => setEvents(loadEvents());
-    window.addEventListener('arego-calendar-invitations-changed', refreshInvitations);
-    window.addEventListener('arego-calendar-events-changed', refreshEvents);
+    window.addEventListener('aregoland-calendar-invitations-changed', refreshInvitations);
+    window.addEventListener('aregoland-calendar-events-changed', refreshEvents);
     return () => {
-      window.removeEventListener('arego-calendar-invitations-changed', refreshInvitations);
-      window.removeEventListener('arego-calendar-events-changed', refreshEvents);
+      window.removeEventListener('aregoland-calendar-invitations-changed', refreshInvitations);
+      window.removeEventListener('aregoland-calendar-events-changed', refreshEvents);
     };
   }, []);
 
@@ -1037,7 +1037,7 @@ export default function CalendarScreen({ onBack, onOpenProfile, onOpenQRCode, on
     if (myAregolandId && newInviteeIds.length > 0) {
       const targets = newInviteeIds.filter((id) => id !== myAregolandId);
       if (targets.length > 0) {
-        window.dispatchEvent(new CustomEvent('arego-send-calendar-invite', {
+        window.dispatchEvent(new CustomEvent('aregoland-send-calendar-invite', {
           detail: { event: eventWithOrganizer, inviteeAregolandIds: targets },
         }));
       }
@@ -1550,7 +1550,7 @@ export default function CalendarScreen({ onBack, onOpenProfile, onOpenQRCode, on
               // RSVP an den Organizer zurueckschicken — App.tsx hört auf das CustomEvent
               const organizerAregolandId = detailEvent?.organizerAregolandId;
               if (organizerAregolandId) {
-                window.dispatchEvent(new CustomEvent('arego-send-calendar-rsvp', {
+                window.dispatchEvent(new CustomEvent('aregoland-send-calendar-rsvp', {
                   detail: { eventId, organizerAregolandId, status },
                 }));
               }
@@ -2914,7 +2914,7 @@ const DEFAULT_TABS: Tab[] = [
 
 function loadTabs(): Tab[] {
   try {
-    const saved = JSON.parse(localStorage.getItem('arego_tabs') ?? '');
+    const saved = JSON.parse(localStorage.getItem('aregoland_tabs') ?? '');
     if (Array.isArray(saved) && saved.length > 0) return saved;
   } catch { /* ignore */ }
   return DEFAULT_TABS;
@@ -2927,7 +2927,7 @@ interface PickerEntry {
 }
 
 function loadPickerEntries(): PickerEntry[] {
-  const savedCats: Record<string, string[]> = (() => { try { return JSON.parse(localStorage.getItem('arego_contact_categories') ?? '{}'); } catch { return {}; } })();
+  const savedCats: Record<string, string[]> = (() => { try { return JSON.parse(localStorage.getItem('aregoland_contact_categories') ?? '{}'); } catch { return {}; } })();
   const contacts: PickerEntry[] = loadContacts().map((c) => ({
     id: c.aregolandId,
     label: c.displayName,

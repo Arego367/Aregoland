@@ -9,7 +9,7 @@ Anzeige und Bearbeitung des eigenen Nutzerprofils mit Avatar, Namen, Adressen un
 ## Code-Anker
 - **UI:** `src/app/components/ProfileScreen.tsx` — Profilbearbeitung
 - **Avatar:** `src/app/components/ProfileAvatar.tsx` — Avatar-Anzeige-Komponente
-- **Identity:** `src/app/auth/identity.ts` — Grunddaten (aregoId, displayName)
+- **Identity:** `src/app/auth/identity.ts` — Grunddaten (aregolandId, displayName)
 
 ## Profil-Felder
 - Vorname, Nachname, Spitzname
@@ -20,7 +20,7 @@ Anzeige und Bearbeitung des eigenen Nutzerprofils mit Avatar, Namen, Adressen un
 - Social Links
 
 ## Storage-Keys
-- `arego_profile` — Profildaten (JSON)
+- `aregoland_profile` — Profildaten (JSON)
 
 ## Abhaengigkeiten
 - Nutzt: [Identity](/docs/identity/registration.md)

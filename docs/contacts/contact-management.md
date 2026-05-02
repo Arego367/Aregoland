@@ -17,14 +17,14 @@ Speicherung, Anzeige und Verwaltung von Kontakten mit Kategorien und Blockliste.
 Kontakt hinzufuegen (QR/Shortcode) → `saveContact()` → localStorage → PeopleScreen zeigt Kontakt an
 
 ## Schluessel-Exports
-- `StoredContact` — Typ mit aregoId, displayName, publicKey, category
+- `StoredContact` — Typ mit aregolandId, displayName, publicKey, category
 - `loadContacts()` / `saveContact()` / `removeContact()` — CRUD
 - `loadBlocked()` / `blockContact()` / `unblockContact()` / `isBlocked()` — Blockliste
 - `isNonceUsed()` / `markNonceUsed()` — Replay-Schutz fuer QR-Codes
 
 ## Storage-Keys
 - `aregoland_contacts` — Kontaktliste (StoredContact[])
-- `aregoland_blocked` — Blockliste (AregoId[])
+- `aregoland_blocked` — Blockliste (AregolandId[])
 - `aregoland_used_nonces` — Verwendete Einmal-Codes
 
 ## Abhaengigkeiten

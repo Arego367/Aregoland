@@ -168,10 +168,10 @@ test.describe('Call-Button Zustand im ChatScreen', () => {
         publicKeyJwk: peerPubJwk,
         addedAt: new Date().toISOString(),
       }];
-      localStorage.setItem('arego_contacts', JSON.stringify(contacts));
+      localStorage.setItem('aregoland_contacts', JSON.stringify(contacts));
 
       const roomId = ['AC-PEER-CHATBTN-002', 'AC-TEST-CHATBTN-001'].sort().join(':');
-      localStorage.setItem('arego_chats', JSON.stringify([{
+      localStorage.setItem('aregoland_chats', JSON.stringify([{
         id: 'AC-PEER-CHATBTN-002',
         name: 'Call Partner',
         avatarUrl: '',
@@ -182,7 +182,7 @@ test.describe('Call-Button Zustand im ChatScreen', () => {
         sortKey: Date.now(),
         unreadCount: 0,
       }]));
-      localStorage.setItem('arego_contact_statuses', JSON.stringify({
+      localStorage.setItem('aregoland_contact_statuses', JSON.stringify({
         'AC-PEER-CHATBTN-002': 'mutual'
       }));
     });

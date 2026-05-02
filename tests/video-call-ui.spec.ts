@@ -12,7 +12,7 @@ test('Video-Anruf UI wird nach Annehmen korrekt angezeigt', async ({ page }) => 
       privateKey: 'mock-private-key',
       createdAt: Date.now(),
     };
-    localStorage.setItem('arego_identity', JSON.stringify(mockIdentity));
+    localStorage.setItem('aregoland_identity', JSON.stringify(mockIdentity));
   });
   await page.reload();
   await page.waitForTimeout(1000);

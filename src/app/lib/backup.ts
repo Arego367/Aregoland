@@ -76,28 +76,28 @@ const IV_BYTES = 12;
 // Backup-relevante localStorage Keys
 const BACKUP_KEYS: { key: string; field: keyof BackupData }[] = [
   { key: 'aregoland_identity', field: 'identity' },
-  { key: 'arego_calendar_events', field: 'calendar' },
-  { key: 'arego_calendar_time_blocks', field: 'timeBlocks' },
-  { key: 'arego_calendar_labels', field: 'calendarLabels' },
-  { key: 'arego_calendar_birthdays', field: 'calendarBirthdays' },
-  { key: 'arego_calendar_days_config', field: 'calendarDaysConfig' },
-  { key: 'arego_calendar_layers', field: 'calendarLayers' },
-  { key: 'arego_calendar_event_defaults', field: 'calendarEventDefaults' },
+  { key: 'aregoland_calendar_events', field: 'calendar' },
+  { key: 'aregoland_calendar_time_blocks', field: 'timeBlocks' },
+  { key: 'aregoland_calendar_labels', field: 'calendarLabels' },
+  { key: 'aregoland_calendar_birthdays', field: 'calendarBirthdays' },
+  { key: 'aregoland_calendar_days_config', field: 'calendarDaysConfig' },
+  { key: 'aregoland_calendar_layers', field: 'calendarLayers' },
+  { key: 'aregoland_calendar_event_defaults', field: 'calendarEventDefaults' },
   { key: 'aregoland_blocked', field: 'blocklist' },
   { key: 'aregoland_spaces', field: 'spaces' },
   { key: 'aregoland_spaces_order', field: 'spacesOrder' },
   { key: 'aregoland_space_appearance', field: 'spaceAppearance' },
   { key: 'aregoland_deleted_spaces', field: 'deletedSpaces' },
-  { key: 'arego_profile', field: 'profile' },
+  { key: 'aregoland_profile', field: 'profile' },
   { key: 'aregoland_fsk', field: 'fsk' },
   { key: 'aregoland_subscription', field: 'subscription' },
   { key: 'aregoland_eudi_hash', field: 'eudiHash' },
-  { key: 'arego_tabs', field: 'tabs' },
+  { key: 'aregoland_tabs', field: 'tabs' },
   { key: 'aregoland_privacy_visibility', field: 'privacyVisibility' },
   { key: 'aregoland_notifications', field: 'notifications' },
-  { key: 'arego_child_profiles', field: 'childProfiles' },
+  { key: 'aregoland_child_profiles', field: 'childProfiles' },
   { key: 'aregoland_child_settings', field: 'childSettings' },
-  { key: 'arego_contact_categories', field: 'contactCategories' },
+  { key: 'aregoland_contact_categories', field: 'contactCategories' },
 ];
 
 // Einstellungs-Keys die beim Import wiederhergestellt werden
@@ -172,8 +172,8 @@ export function getBackupPreview(): BackupPreview {
 
   const categories: BackupPreview['categories'] = [
     { key: 'identity', label: 'backupCatIdentity', count: identity ? 1 : 0, sizeBytes: estimateSize('aregoland_identity') },
-    { key: 'calendar', label: 'backupCatCalendar', count: countItems('arego_calendar_events') + countItems('arego_calendar_time_blocks'), sizeBytes: estimateSize('arego_calendar_events') + estimateSize('arego_calendar_time_blocks') + estimateSize('arego_calendar_labels') + estimateSize('arego_calendar_birthdays') },
-    { key: 'settings', label: 'backupCatSettings', count: SETTINGS_KEYS.filter(k => localStorage.getItem(k) !== null).length + BACKUP_KEYS.filter(b => ['profile', 'tabs', 'notifications', 'privacyVisibility'].includes(b.field as string) && localStorage.getItem(b.key) !== null).length, sizeBytes: SETTINGS_KEYS.reduce((s, k) => s + estimateSize(k), 0) + estimateSize('arego_profile') + estimateSize('arego_tabs') + estimateSize('aregoland_notifications') },
+    { key: 'calendar', label: 'backupCatCalendar', count: countItems('aregoland_calendar_events') + countItems('aregoland_calendar_time_blocks'), sizeBytes: estimateSize('aregoland_calendar_events') + estimateSize('aregoland_calendar_time_blocks') + estimateSize('aregoland_calendar_labels') + estimateSize('aregoland_calendar_birthdays') },
+    { key: 'settings', label: 'backupCatSettings', count: SETTINGS_KEYS.filter(k => localStorage.getItem(k) !== null).length + BACKUP_KEYS.filter(b => ['profile', 'tabs', 'notifications', 'privacyVisibility'].includes(b.field as string) && localStorage.getItem(b.key) !== null).length, sizeBytes: SETTINGS_KEYS.reduce((s, k) => s + estimateSize(k), 0) + estimateSize('aregoland_profile') + estimateSize('aregoland_tabs') + estimateSize('aregoland_notifications') },
     { key: 'blocklist', label: 'backupCatBlocklist', count: countItems('aregoland_blocked'), sizeBytes: estimateSize('aregoland_blocked') },
     { key: 'spaces', label: 'backupCatSpaces', count: countItems('aregoland_spaces'), sizeBytes: estimateSize('aregoland_spaces') + estimateSize('aregoland_spaces_order') + estimateSize('aregoland_space_appearance') },
   ];

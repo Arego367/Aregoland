@@ -11,7 +11,7 @@ Lokale Termin- und Erinnerungsverwaltung mit Monats-, Wochen- und Tagesansicht, 
 - **Typen:** `src/app/types.ts` — `CalendarEvent`, `CalendarLabel`, `CalendarEventDefaults`, `EventReminder`, `EventReminderPreset`
 
 ## Datenfluss
-Event erstellen/bearbeiten → localStorage `arego_calendar_events` → Views rendern Events
+Event erstellen/bearbeiten → localStorage `aregoland_calendar_events` → Views rendern Events
 
 ## CalendarEvent-Felder
 | Feld | Typ | Beschreibung |
@@ -32,7 +32,7 @@ Event erstellen/bearbeiten → localStorage `arego_calendar_events` → Views re
 | rrule | string? | RFC 5545 RRULE-String (siehe recurring-events.card.md) |
 | exdates | string[]? | Ausnahme-Daten fuer Serien (YYYY-MM-DD) |
 | invitees | EventInvitee[]? | Eingeladene Kontakte mit RSVP-Status (siehe invitations.card.md) |
-| organizerAregoId | string? | AregoId des Event-Organisators |
+| organizerAregolandId | string? | Aregoland-ID des Event-Organisators |
 
 ## EventReminder-Felder (Multi-Erinnerung, ARE-261)
 | Feld | Typ | Beschreibung |
@@ -48,7 +48,7 @@ Migration: Legacy-Events mit einzelnem `reminder`-Feld werden automatisch in `re
 - Auto-Scroll zum aktuell ausgewaehlten Jahr
 
 ## Storage-Keys
-- `arego_calendar_events` — Array aller Events
+- `aregoland_calendar_events` — Array aller Events
 
 ## Abhaengigkeiten
 - Keine externen Abhaengigkeiten (eigenstaendige Domain)

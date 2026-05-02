@@ -83,7 +83,7 @@ const DEFAULT_TABS: Tab[] = [
 
 function loadTabs(): Tab[] {
   try {
-    const saved = JSON.parse(localStorage.getItem('arego_tabs') ?? '');
+    const saved = JSON.parse(localStorage.getItem('aregoland_tabs') ?? '');
     if (Array.isArray(saved) && saved.length > 0) return saved;
   } catch { /* ignore */ }
   return DEFAULT_TABS;
@@ -106,7 +106,7 @@ export default function App() {
   const [tabs, setTabsRaw] = useState<Tab[]>(loadTabs);
   const setTabs = useCallback((newTabs: Tab[]) => {
     setTabsRaw(newTabs);
-    localStorage.setItem('arego_tabs', JSON.stringify(newTabs));
+    localStorage.setItem('aregoland_tabs', JSON.stringify(newTabs));
   }, []);
   const [activeChatData, setActiveChatData] = useState<{ id: string; name: string; avatarUrl: string; isGroup: boolean; roomId: string } | null>(null);
   const [identity, setIdentity] = useState<UserIdentity | null>(null);
@@ -225,7 +225,7 @@ export default function App() {
               new Notification(name, {
                 body: msg.text,
                 icon: '/favicon.ico',
-                tag: `arego-msg-${chatId}`,
+                tag: `aregoland-msg-${chatId}`,
                 silent: !ns.sounds || blockDnd === 'vibration',
               });
             }
@@ -340,7 +340,7 @@ export default function App() {
         organizerName: invite.organizerName,
         note: invite.note,
       });
-      // CalendarScreen hört auf 'arego-calendar-invitations-changed' (in saveInvitations)
+      // CalendarScreen hört auf 'aregoland-calendar-invitations-changed' (in saveInvitations)
     });
 
     // Kalender-RSVP vom Peer (Eingeladenem) empfangen → an Termin im Store anwenden
@@ -457,7 +457,7 @@ export default function App() {
             new Notification('Neuer Kontakt', {
               body: `${info.displayName} hat dich als Kontakt hinzugefügt`,
               icon: '/favicon.ico',
-              tag: `arego-contact-${info.aregolandId}`,
+              tag: `aregoland-contact-${info.aregolandId}`,
             });
           }
         }
@@ -540,7 +540,7 @@ export default function App() {
         new Notification('Kontakt entfernt', {
           body: `${displayName} hat dich aus den Kontakten entfernt`,
           icon: '/favicon.ico',
-          tag: `arego-remove-${aregolandId}`,
+          tag: `aregoland-remove-${aregolandId}`,
         });
       }
     }
@@ -738,9 +738,9 @@ export default function App() {
                 updateContactStatus(fc.aregolandId, 'mutual');
                 // Kategorie: Familie
                 try {
-                  const cats = JSON.parse(localStorage.getItem('arego_contact_categories') ?? '{}');
+                  const cats = JSON.parse(localStorage.getItem('aregoland_contact_categories') ?? '{}');
                   cats[fc.aregolandId] = ['family'];
-                  localStorage.setItem('arego_contact_categories', JSON.stringify(cats));
+                  localStorage.setItem('aregoland_contact_categories', JSON.stringify(cats));
                 } catch {}
                 // PersistedChat anlegen
                 const rid = deriveRoomId(identity.aregolandId, fc.aregolandId);
@@ -773,7 +773,7 @@ export default function App() {
                 .then(data => {
                   if (data?.pending?.length) {
                     for (const entry of data.pending) {
-                      window.dispatchEvent(new CustomEvent('arego-child-settings-update', {
+                      window.dispatchEvent(new CustomEvent('aregoland-child-settings-update', {
                         detail: { type: 'child_settings_update', kind_id: identity.aregolandId, kategorie: entry.kategorie, verwalter_id: entry.verwalter_id, payload_encrypted: entry.payload_encrypted },
                       }));
                     }
@@ -891,11 +891,11 @@ export default function App() {
         // Kind: Verwalter hat Profil aktualisiert (legacy)
         if (msg.type === 'child_profile_updated') {
           try {
-            const profile = JSON.parse(localStorage.getItem('arego_profile') ?? '{}');
+            const profile = JSON.parse(localStorage.getItem('aregoland_profile') ?? '{}');
             if (msg.firstName !== undefined) profile.firstName = msg.firstName;
             if (msg.lastName !== undefined) profile.lastName = msg.lastName;
             if (msg.nickname !== undefined) profile.nickname = msg.nickname;
-            localStorage.setItem('arego_profile', JSON.stringify(profile));
+            localStorage.setItem('aregoland_profile', JSON.stringify(profile));
             const idRaw = localStorage.getItem('aregoland_identity');
             if (idRaw) {
               const id = JSON.parse(idRaw);
@@ -903,7 +903,7 @@ export default function App() {
               if (fullName) id.displayName = fullName;
               localStorage.setItem('aregoland_identity', JSON.stringify(id));
             }
-            window.dispatchEvent(new Event('arego-profile-updated'));
+            window.dispatchEvent(new Event('aregoland-profile-updated'));
           } catch {}
           const toastEl = document.createElement('div');
           toastEl.className = 'fixed top-4 left-1/2 -translate-x-1/2 z-50 bg-blue-600 text-white px-5 py-2.5 rounded-xl shadow-2xl text-sm font-medium max-w-xs text-center';
@@ -923,7 +923,7 @@ export default function App() {
           if (isMe) {
             // Ich bin das Kind — Profil übernehmen
             try {
-              const current = JSON.parse(localStorage.getItem('arego_profile') ?? '{}');
+              const current = JSON.parse(localStorage.getItem('aregoland_profile') ?? '{}');
               const p = msg.profile;
               if (p.firstName !== undefined) current.firstName = p.firstName;
               if (p.lastName !== undefined) current.lastName = p.lastName;
@@ -933,7 +933,7 @@ export default function App() {
               if (p.socialLinks !== undefined) current.socialLinks = p.socialLinks;
               if (p.contactEntries !== undefined) current.contactEntries = p.contactEntries;
               if (p.avatarBase64 !== undefined) current.avatarBase64 = p.avatarBase64;
-              localStorage.setItem('arego_profile', JSON.stringify(current));
+              localStorage.setItem('aregoland_profile', JSON.stringify(current));
               const idRaw = localStorage.getItem('aregoland_identity');
               if (idRaw) {
                 const id = JSON.parse(idRaw);
@@ -941,7 +941,7 @@ export default function App() {
                 if (fullName) id.displayName = fullName;
                 localStorage.setItem('aregoland_identity', JSON.stringify(id));
               }
-              window.dispatchEvent(new Event('arego-profile-updated'));
+              window.dispatchEvent(new Event('aregoland-profile-updated'));
             } catch {}
             const toastEl = document.createElement('div');
             toastEl.className = 'fixed top-4 left-1/2 -translate-x-1/2 z-50 bg-blue-600 text-white px-5 py-2.5 rounded-xl shadow-2xl text-sm font-medium max-w-xs text-center';
@@ -951,10 +951,10 @@ export default function App() {
           } else {
             // Ich bin der andere Verwalter — Kind-Profil lokal speichern
             try {
-              const childProfiles = JSON.parse(localStorage.getItem('arego_child_profiles') ?? '{}');
+              const childProfiles = JSON.parse(localStorage.getItem('aregoland_child_profiles') ?? '{}');
               childProfiles[msg.child_id] = { ...childProfiles[msg.child_id], ...msg.profile, updatedAt: new Date().toISOString() };
-              localStorage.setItem('arego_child_profiles', JSON.stringify(childProfiles));
-              window.dispatchEvent(new Event('arego-child-profile-updated'));
+              localStorage.setItem('aregoland_child_profiles', JSON.stringify(childProfiles));
+              window.dispatchEvent(new Event('aregoland-child-profile-updated'));
             } catch {}
           }
           return;
@@ -963,15 +963,15 @@ export default function App() {
         // Verwalter: Kind hat eigene Felder bearbeitet (Nickname, Social Media ab FSK 16)
         if (msg.type === 'child_profile_self_edit' && msg.child_id && msg.profile) {
           try {
-            const childProfiles = JSON.parse(localStorage.getItem('arego_child_profiles') ?? '{}');
+            const childProfiles = JSON.parse(localStorage.getItem('aregoland_child_profiles') ?? '{}');
             const existing = childProfiles[msg.child_id] ?? {};
             if (msg.profile.nickname !== undefined) existing.nickname = msg.profile.nickname;
             if (msg.profile.socialLinks !== undefined) existing.socialLinks = msg.profile.socialLinks;
             if (msg.profile.contactEntries !== undefined) existing.contactEntries = msg.profile.contactEntries;
             existing.updatedAt = new Date().toISOString();
             childProfiles[msg.child_id] = existing;
-            localStorage.setItem('arego_child_profiles', JSON.stringify(childProfiles));
-            window.dispatchEvent(new Event('arego-child-profile-updated'));
+            localStorage.setItem('aregoland_child_profiles', JSON.stringify(childProfiles));
+            window.dispatchEvent(new Event('aregoland-child-profile-updated'));
           } catch {}
           const toastEl = document.createElement('div');
           toastEl.className = 'fixed top-4 left-1/2 -translate-x-1/2 z-50 bg-blue-600 text-white px-5 py-2.5 rounded-xl shadow-2xl text-sm font-medium max-w-xs text-center';
@@ -998,7 +998,7 @@ export default function App() {
               // Abo auf trial setzen
               const abo = { status: 'trial', gueltigBis: msg.abo_gueltig_bis };
               localStorage.setItem('aregoland_abo', JSON.stringify(abo));
-              window.dispatchEvent(new Event('arego-profile-updated'));
+              window.dispatchEvent(new Event('aregoland-profile-updated'));
             } catch {}
             const toastEl = document.createElement('div');
             toastEl.className = 'fixed top-4 left-1/2 -translate-x-1/2 z-50 bg-green-600 text-white px-5 py-2.5 rounded-xl shadow-2xl text-sm font-medium max-w-xs text-center';
@@ -1008,10 +1008,10 @@ export default function App() {
           } else {
             // Verwalter: Kind aus linkedChildren entfernen
             try {
-              const childProfiles = JSON.parse(localStorage.getItem('arego_child_profiles') ?? '{}');
+              const childProfiles = JSON.parse(localStorage.getItem('aregoland_child_profiles') ?? '{}');
               delete childProfiles[msg.child_id];
-              localStorage.setItem('arego_child_profiles', JSON.stringify(childProfiles));
-              window.dispatchEvent(new Event('arego-child-profile-updated'));
+              localStorage.setItem('aregoland_child_profiles', JSON.stringify(childProfiles));
+              window.dispatchEvent(new Event('aregoland-child-profile-updated'));
             } catch {}
             const toastEl = document.createElement('div');
             toastEl.className = 'fixed top-4 left-1/2 -translate-x-1/2 z-50 bg-blue-600 text-white px-5 py-2.5 rounded-xl shadow-2xl text-sm font-medium max-w-xs text-center';
@@ -1024,7 +1024,7 @@ export default function App() {
 
         // Kind: Verwalter hat Einstellung geaendert (child_settings_update)
         if (msg.type === 'child_settings_update' && msg.kind_id && msg.kategorie) {
-          window.dispatchEvent(new CustomEvent('arego-child-settings-update', { detail: msg }));
+          window.dispatchEvent(new CustomEvent('aregoland-child-settings-update', { detail: msg }));
           const toastEl = document.createElement('div');
           toastEl.className = 'fixed top-4 left-1/2 -translate-x-1/2 z-50 bg-blue-600 text-white px-5 py-2.5 rounded-xl shadow-2xl text-sm font-medium max-w-xs text-center';
           toastEl.textContent = `Dein Verwalter hat eine Einstellung ge\u00e4ndert (${msg.kategorie}).`;
@@ -1035,7 +1035,7 @@ export default function App() {
 
         // Verwalter: Kind hat Verwalter-Zugriff geaendert (Selbstbestimmung ab FSK 16)
         if (msg.type === 'verwalter_access_changed' && msg.kind_id !== undefined) {
-          window.dispatchEvent(new CustomEvent('arego-verwalter-access-changed', { detail: msg }));
+          window.dispatchEvent(new CustomEvent('aregoland-verwalter-access-changed', { detail: msg }));
           const toastEl = document.createElement('div');
           toastEl.className = `fixed top-4 left-1/2 -translate-x-1/2 z-50 ${msg.verwalter_einstellungen_erlaubt ? 'bg-green-600' : 'bg-orange-600'} text-white px-5 py-2.5 rounded-xl shadow-2xl text-sm font-medium max-w-xs text-center`;
           toastEl.textContent = msg.verwalter_einstellungen_erlaubt
@@ -1301,10 +1301,10 @@ export default function App() {
 
           // In Kategorie "Familie" einsortieren
           try {
-            const cats = JSON.parse(localStorage.getItem('arego_contact_categories') ?? '{}');
+            const cats = JSON.parse(localStorage.getItem('aregoland_contact_categories') ?? '{}');
             if (!cats[p.aregolandId] || !cats[p.aregolandId].includes('family')) {
               cats[p.aregolandId] = ['family'];
-              localStorage.setItem('arego_contact_categories', JSON.stringify(cats));
+              localStorage.setItem('aregoland_contact_categories', JSON.stringify(cats));
             }
           } catch {}
 
@@ -1372,7 +1372,7 @@ export default function App() {
             new Notification('Neuer Kontakt', {
               body: `${p.displayName} hat dich als Kontakt hinzugefügt`,
               icon: '/favicon.ico',
-              tag: `arego-contact-${p.aregolandId}`,
+              tag: `aregoland-contact-${p.aregolandId}`,
             });
           }
         }
@@ -1412,7 +1412,7 @@ export default function App() {
       setToast({
         text: 'Verifiziere dein Alter um alle Funktionen freizuschalten.',
         type: 'warning',
-        onClick: () => { navigateTo("settings"); setTimeout(() => window.dispatchEvent(new CustomEvent('arego-open-fsk')), 100); },
+        onClick: () => { navigateTo("settings"); setTimeout(() => window.dispatchEvent(new CustomEvent('aregoland-open-fsk')), 100); },
       });
     }, 1500);
   };
@@ -1651,8 +1651,8 @@ export default function App() {
       setSpaceDeepLink({ spaceId, tab: "overview", autoCall: mediaType ?? "video" });
       setCurrentScreen("spaces");
     };
-    window.addEventListener("arego-promote-to-space-call", handler);
-    return () => window.removeEventListener("arego-promote-to-space-call", handler);
+    window.addEventListener("aregoland-promote-to-space-call", handler);
+    return () => window.removeEventListener("aregoland-promote-to-space-call", handler);
   }, [identity, fskStatus]);
 
   // ── Kalender-Einladungen senden (CalendarScreen → P2P) ──────────────────────
@@ -1706,8 +1706,8 @@ export default function App() {
       }
     };
 
-    window.addEventListener('arego-send-calendar-invite', onSendInvite);
-    window.addEventListener('arego-send-calendar-rsvp', onSendRsvp);
+    window.addEventListener('aregoland-send-calendar-invite', onSendInvite);
+    window.addEventListener('aregoland-send-calendar-rsvp', onSendRsvp);
 
     // Beim Mount: alle bereits offenen Verbindungen auf gepufferte Pakete prüfen
     for (const roomId of listPendingRooms()) {
@@ -1724,8 +1724,8 @@ export default function App() {
     }
 
     return () => {
-      window.removeEventListener('arego-send-calendar-invite', onSendInvite);
-      window.removeEventListener('arego-send-calendar-rsvp', onSendRsvp);
+      window.removeEventListener('aregoland-send-calendar-invite', onSendInvite);
+      window.removeEventListener('aregoland-send-calendar-rsvp', onSendRsvp);
     };
   }, [identity, manager]);
 
@@ -1873,7 +1873,7 @@ export default function App() {
           onOpenHelp={openHelp}
           onOpenChildProfile={() => setCurrentScreen("childProfile")}
           tabs={tabs} onUpdateTabs={setTabs} identity={identity} onStartChat={handleStartChat}
-          onStartCall={(contact, type) => { handleStartChat(contact); /* Chat öffnen, dann Anruf starten via setTimeout */ setTimeout(() => { const evt = new CustomEvent('arego-start-call', { detail: { type } }); window.dispatchEvent(evt); }, 300); }}
+          onStartCall={(contact, type) => { handleStartChat(contact); /* Chat öffnen, dann Anruf starten via setTimeout */ setTimeout(() => { const evt = new CustomEvent('aregoland-start-call', { detail: { type } }); window.dispatchEvent(evt); }, 300); }}
           onlineContacts={localStorage.getItem("aregoland_hide_online") !== "false" ? undefined : onlineContacts}
           hiddenStatusContacts={hiddenStatusContacts}
           contactsVersion={contactsVersion} onRemoveContact={handleRemoveContact}

@@ -41,10 +41,10 @@ test('WebSocket Signaling + P2P Flow Simulation', async ({ page }) => {
         publicKeyJwk: pubJwk,
         addedAt: new Date().toISOString(),
       }];
-      localStorage.setItem('arego_contacts', JSON.stringify(contacts));
+      localStorage.setItem('aregoland_contacts', JSON.stringify(contacts));
 
       const roomId = ['AC-PEER-P2PFLOW2', 'AC-TEST-P2PFLOW1'].sort().join(':');
-      localStorage.setItem('arego_chats', JSON.stringify([{
+      localStorage.setItem('aregoland_chats', JSON.stringify([{
         id: 'AC-PEER-P2PFLOW2',
         name: 'Peer P2P',
         avatarUrl: '',
@@ -56,7 +56,7 @@ test('WebSocket Signaling + P2P Flow Simulation', async ({ page }) => {
         unreadCount: 0,
       }]));
 
-      localStorage.setItem('arego_contact_statuses', JSON.stringify({
+      localStorage.setItem('aregoland_contact_statuses', JSON.stringify({
         'AC-PEER-P2PFLOW2': 'mutual'
       }));
 

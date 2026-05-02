@@ -13,7 +13,7 @@ Jaehrlich wiederkehrend, mit optionaler Altersberechnung und mehreren Erinnerung
 - **Erinnerungen:** `src/app/lib/reminder-scheduler.ts` — Multi-Reminder fuer Geburtstage
 
 ## Datenfluss
-Geburtstag erstellen (manuell oder Kontakt-Import) → localStorage `arego_calendar_birthdays` → Kalender-Views rendern pink hervorgehobene Geburtstags-Eintraege → Erinnerungen via Service Worker
+Geburtstag erstellen (manuell oder Kontakt-Import) → localStorage `aregoland_calendar_birthdays` → Kalender-Views rendern pink hervorgehobene Geburtstags-Eintraege → Erinnerungen via Service Worker
 
 ## CalendarBirthday-Felder
 | Feld | Typ | Beschreibung |
@@ -40,7 +40,7 @@ Geburtstag erstellen (manuell oder Kontakt-Import) → localStorage `arego_calen
 - Datumsformat-Parser: `parseBirthdayDE()` konvertiert "DD.MM.YYYY" in internes Format
 
 ## Storage-Keys
-- `arego_calendar_birthdays` — Array der CalendarBirthday-Objekte
+- `aregoland_calendar_birthdays` — Array der CalendarBirthday-Objekte
 
 ## Abhaengigkeiten
 - Kontakte (`src/app/auth/contacts.ts`) — fuer Geburtstags-Import

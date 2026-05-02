@@ -141,7 +141,7 @@ export default function FamilyTab({ onBack, t, onFskUpdated }: FamilyTabProps) {
     if (!selectedChild) return;
     const child = linkedChildren.find(c => c.child_id === selectedChild);
     if (!child) return;
-    const childProfiles = JSON.parse(localStorage.getItem('arego_child_profiles') ?? '{}');
+    const childProfiles = JSON.parse(localStorage.getItem('aregoland_child_profiles') ?? '{}');
     const cp = childProfiles[child.child_id] ?? {};
     setChildFirstName(cp.firstName ?? child.firstName ?? '');
     setChildLastName(cp.lastName ?? child.lastName ?? '');
@@ -159,14 +159,14 @@ export default function FamilyTab({ onBack, t, onFskUpdated }: FamilyTabProps) {
   useEffect(() => {
     if (!selectedChild) return;
     const handler = () => {
-      const childProfiles = JSON.parse(localStorage.getItem('arego_child_profiles') ?? '{}');
+      const childProfiles = JSON.parse(localStorage.getItem('aregoland_child_profiles') ?? '{}');
       const cp = childProfiles[selectedChild] ?? {};
       if (cp.nickname !== undefined) setChildNickname(cp.nickname);
       if (cp.socialLinks !== undefined) setChildSocialLinks(cp.socialLinks);
       if (cp.contactEntries !== undefined) setChildContactEntries(cp.contactEntries);
     };
-    window.addEventListener('arego-child-profile-updated', handler);
-    return () => window.removeEventListener('arego-child-profile-updated', handler);
+    window.addEventListener('aregoland-child-profile-updated', handler);
+    return () => window.removeEventListener('aregoland-child-profile-updated', handler);
   }, [selectedChild]);
 
   const handleGenerateQR = async () => {
@@ -245,9 +245,9 @@ export default function FamilyTab({ onBack, t, onFskUpdated }: FamilyTabProps) {
         contactEntries: childContactEntries.filter(c => c.value.trim()),
         avatarBase64: childAvatarBase64,
       };
-      const childProfiles = JSON.parse(localStorage.getItem('arego_child_profiles') ?? '{}');
+      const childProfiles = JSON.parse(localStorage.getItem('aregoland_child_profiles') ?? '{}');
       childProfiles[activeChild.child_id] = { ...profile, updatedAt: new Date().toISOString() };
-      localStorage.setItem('arego_child_profiles', JSON.stringify(childProfiles));
+      localStorage.setItem('aregoland_child_profiles', JSON.stringify(childProfiles));
       const syncMsg = JSON.stringify({ type: 'child_profile_sync', child_id: activeChild.child_id, profile });
       const sendSync = (attempt: number) => {
         const wsRaw = (window as any).__aregolandWs;

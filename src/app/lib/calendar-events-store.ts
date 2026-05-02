@@ -6,7 +6,7 @@
 
 import type { CalendarEvent, InviteStatus } from "@/app/types";
 
-export const CALENDAR_EVENTS_KEY = "arego_calendar_events";
+export const CALENDAR_EVENTS_KEY = "aregoland_calendar_events";
 
 export function loadCalendarEvents(): CalendarEvent[] {
   try {
@@ -34,7 +34,7 @@ export function saveCalendarEvents(events: CalendarEvent[]) {
 
 function notifyChange() {
   if (typeof window !== "undefined") {
-    window.dispatchEvent(new Event("arego-calendar-events-changed"));
+    window.dispatchEvent(new Event("aregoland-calendar-events-changed"));
   }
 }
 

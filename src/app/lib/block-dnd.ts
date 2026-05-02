@@ -2,12 +2,12 @@
  * Block-DND — wertet den Nicht-Stoeren-Modus des aktuell laufenden TimeBlocks aus.
  *
  * TimeBlocks sind im Kalender pro Wochentag + Zeitraum konfiguriert
- * (`arego_calendar_time_blocks`). Pro Block kann ein DND-Modus
+ * (`aregoland_calendar_time_blocks`). Pro Block kann ein DND-Modus
  * (Stumm / Vibration / Normal) hinterlegt sein, plus Whitelist-Eintraege
  * (Einzel-Kontakte oder Listen aus den Tabs).
  *
  * Listen-Eintraege haben das Format `list:<tabId>` und werden ueber
- * `arego_contact_categories` aufgeloest (jeder Kontakt hat eine Liste an
+ * `aregoland_contact_categories` aufgeloest (jeder Kontakt hat eine Liste an
  * Kategorie-Tab-IDs zu denen er gehoert).
  */
 import type {
@@ -16,8 +16,8 @@ import type {
   DndNotificationMode,
 } from "@/app/types";
 
-const TIME_BLOCKS_KEY = "arego_calendar_time_blocks";
-const CONTACT_CATEGORIES_KEY = "arego_contact_categories";
+const TIME_BLOCKS_KEY = "aregoland_calendar_time_blocks";
+const CONTACT_CATEGORIES_KEY = "aregoland_contact_categories";
 const LIST_PREFIX = "list:";
 
 export interface ActiveBlockDND {

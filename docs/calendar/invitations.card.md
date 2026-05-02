@@ -15,7 +15,7 @@ Einladungen werden P2P ueber den bestehenden DataChannel synchronisiert.
 
 ## Datenfluss
 ### Einladung senden
-Event erstellen mit Invitees → `sendCalendarInvite()` per P2P DataChannel → Empfaenger speichert in `arego_calendar_invitations`
+Event erstellen mit Invitees → `sendCalendarInvite()` per P2P DataChannel → Empfaenger speichert in `aregoland_calendar_invitations`
 
 ### RSVP antworten
 RSVP-Button klicken → `updateRsvp()` lokal → `sendCalendarRsvp()` per P2P an Organizer → Organizer aktualisiert `invitees[].status`
@@ -30,12 +30,12 @@ RSVP-Button klicken → `updateRsvp()` lokal → `sendCalendarRsvp()` per P2P an
 | Feld | Typ | Beschreibung |
 |------|-----|-------------|
 | invitees | EventInvitee[]? | Liste eingeladener Kontakte mit RSVP-Status |
-| organizerAregoId | string? | AregoId des Organisators |
+| organizerAregolandId | string? | Aregoland-ID des Organisators |
 
 ## Storage-Keys
-- `arego_calendar_events` — Events mit invitees-Feld
-- `arego_calendar_invitations` — Empfangene Einladungen
-- `arego_calendar_invite_queue` — Offline-Queue fuer ausstehende Einladungen
+- `aregoland_calendar_events` — Events mit invitees-Feld
+- `aregoland_calendar_invitations` — Empfangene Einladungen
+- `aregoland_calendar_invite_queue` — Offline-Queue fuer ausstehende Einladungen
 
 ## UI-Elemente
 - Kontakt-Picker im Event-Editor (Chip-Tags + Dropdown)

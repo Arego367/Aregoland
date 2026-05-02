@@ -15,7 +15,7 @@ interface DashboardScreenProps {
 
 function loadAvatar(): { avatarBase64: string | null; initials: string } {
   try {
-    const profile = JSON.parse(localStorage.getItem("arego_profile") ?? "{}");
+    const profile = JSON.parse(localStorage.getItem("aregoland_profile") ?? "{}");
     const identity = JSON.parse(localStorage.getItem("aregoland_identity") ?? "{}");
     const firstName = profile.firstName ?? identity.displayName?.split(" ")[0] ?? "";
     const lastName = profile.lastName ?? identity.displayName?.split(" ").slice(1).join(" ") ?? "";
@@ -32,8 +32,8 @@ export default function DashboardScreen({ onNavigate, onOpenProfile, onOpenQRCod
   useEffect(() => {
     const refresh = () => setAvatar(loadAvatar());
     window.addEventListener("storage", refresh);
-    window.addEventListener("arego-profile-updated", refresh);
-    return () => { window.removeEventListener("storage", refresh); window.removeEventListener("arego-profile-updated", refresh); };
+    window.addEventListener("aregoland-profile-updated", refresh);
+    return () => { window.removeEventListener("storage", refresh); window.removeEventListener("aregoland-profile-updated", refresh); };
   }, []);
   const { t } = useTranslation();
   const TILES = [

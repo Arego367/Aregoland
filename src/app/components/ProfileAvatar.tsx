@@ -2,7 +2,7 @@ import { useState, useEffect } from "react";
 
 function loadAvatar(): { avatarBase64: string | null; initials: string } {
   try {
-    const profile = JSON.parse(localStorage.getItem("arego_profile") ?? "{}");
+    const profile = JSON.parse(localStorage.getItem("aregoland_profile") ?? "{}");
     const identity = JSON.parse(localStorage.getItem("aregoland_identity") ?? "{}");
     const firstName = profile.firstName ?? identity.displayName?.split(" ")[0] ?? "";
     const lastName = profile.lastName ?? identity.displayName?.split(" ").slice(1).join(" ") ?? "";
