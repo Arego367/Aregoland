@@ -1,10 +1,11 @@
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Phone, Video, PhoneMissed, MessageSquare, Users, BellOff } from "lucide-react";
+import { Phone, Video, PhoneMissed, MessageSquare, Users, BellOff, Inbox, ArrowLeft, Check, X } from "lucide-react";
 import AppHeader from "./AppHeader";
 import { ImageWithFallback } from "@/app/components/ImageWithFallback";
 import { loadMenschenEntries, type MenschenEntry, type MenschenLastActivity } from "@/app/lib/menschen";
 import { getRoomFloatingSettings } from "@/app/lib/menschen-rooms";
+import { loadRequestMode, loadRequests, acceptRequest, rejectRequest, type MenschenRequest } from "@/app/lib/menschen-requests";
 
 interface MenschenScreenProps {
   onBack: () => void;
@@ -98,10 +99,129 @@ export default function MenschenScreen({
 }: MenschenScreenProps) {
   const { t } = useTranslation();
   const [entries, setEntries] = useState<MenschenEntry[]>([]);
+  const [view, setView] = useState<"list" | "requests">("list");
+  const [requestMode, setRequestModeLocal] = useState<"strict" | "locker">("strict");
+  const [requests, setRequests] = useState<MenschenRequest[]>([]);
 
   useEffect(() => {
     setEntries(loadMenschenEntries());
   }, [entriesVersion]);
+
+  useEffect(() => {
+    const refresh = () => {
+      setRequestModeLocal(loadRequestMode());
+      setRequests(loadRequests());
+    };
+    refresh();
+    window.addEventListener("aregoland-requests-changed", refresh);
+    window.addEventListener("aregoland-request-mode-changed", refresh);
+    window.addEventListener("storage", refresh);
+    return () => {
+      window.removeEventListener("aregoland-requests-changed", refresh);
+      window.removeEventListener("aregoland-request-mode-changed", refresh);
+      window.removeEventListener("storage", refresh);
+    };
+  }, []);
+
+  // Wenn Locker-Modus aktiv wird während Anfragen-View offen → zurück zur Liste
+  useEffect(() => {
+    if (requestMode === "locker" && view === "requests") setView("list");
+  }, [requestMode, view]);
+
+  const showRequestsBanner = requestMode === "strict" && requests.length > 0 && view === "list";
+
+  const handleAccept = (req: MenschenRequest) => {
+    acceptRequest(req.id);
+    setEntries(loadMenschenEntries());
+    setRequests(loadRequests());
+  };
+  const handleReject = (req: MenschenRequest) => {
+    rejectRequest(req.id);
+    setRequests(loadRequests());
+  };
+
+  if (view === "requests") {
+    return (
+      <div className="flex flex-col h-screen w-full bg-gray-900 text-white font-sans overflow-hidden">
+        <header className="px-4 py-4 flex items-center gap-4 bg-gray-900 sticky top-0 z-20 border-b border-gray-800">
+          <button
+            onClick={() => setView("list")}
+            className="p-2 -ml-2 text-gray-400 hover:text-white hover:bg-white/10 rounded-full transition-all"
+            aria-label={t("menschen.requests.back")}
+          >
+            <ArrowLeft size={24} />
+          </button>
+          <div className="flex items-center gap-2 flex-1 min-w-0">
+            <Inbox size={20} className="text-blue-400 shrink-0" />
+            <h1 className="text-xl font-bold truncate">{t("menschen.requests.title")}</h1>
+            {requests.length > 0 && (
+              <span className="text-xs font-semibold bg-blue-500/20 text-blue-300 px-2 py-0.5 rounded-md">{requests.length}</span>
+            )}
+          </div>
+        </header>
+        <div className="flex-1 overflow-y-auto">
+          {requests.length === 0 ? (
+            <div className="flex flex-col items-center justify-center py-20 text-center px-8">
+              <div className="bg-gray-800 p-5 rounded-full mb-4">
+                <Inbox size={36} className="text-gray-600" />
+              </div>
+              <p className="text-base font-medium text-gray-400 mb-1">{t("menschen.requests.empty")}</p>
+              <p className="text-sm text-gray-600 max-w-xs">{t("menschen.requests.emptyDesc")}</p>
+            </div>
+          ) : (
+            <ul className="divide-y divide-gray-800">
+              {requests.map((req) => {
+                const initials = getInitials(req.name);
+                const previewText = req.kind === "call"
+                  ? (req.callKind === "video" ? t("menschen.callVideo") : t("menschen.callAudio"))
+                  : (req.preview ?? "");
+                return (
+                  <li key={req.id} className="flex items-center gap-3 px-4 py-3">
+                    <div className="w-12 h-12 rounded-full overflow-hidden bg-gradient-to-br from-blue-600 to-blue-400 flex items-center justify-center shrink-0">
+                      {req.avatar ? (
+                        <ImageWithFallback src={req.avatar} alt={req.name} className="w-full h-full object-cover" />
+                      ) : (
+                        <span className="text-sm font-bold text-white select-none">{initials}</span>
+                      )}
+                    </div>
+                    <div className="flex-1 min-w-0">
+                      <h3 className="text-base font-semibold text-white truncate">{req.name}</h3>
+                      <div className="text-sm text-gray-400 truncate flex items-center gap-1.5">
+                        {req.kind === "call" ? (
+                          <Phone size={12} className="shrink-0" />
+                        ) : (
+                          <MessageSquare size={12} className="shrink-0" />
+                        )}
+                        <span className="truncate">{previewText}</span>
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <button
+                        onClick={() => handleAccept(req)}
+                        className="px-3 py-2 bg-green-600/20 hover:bg-green-600/30 text-green-300 rounded-lg flex items-center gap-1.5 text-sm font-medium transition-colors"
+                        aria-label={t("menschen.requests.accept")}
+                      >
+                        <Check size={14} />
+                        <span>{t("menschen.requests.accept")}</span>
+                      </button>
+                      <button
+                        onClick={() => handleReject(req)}
+                        className="px-3 py-2 bg-gray-800 hover:bg-red-600/20 text-gray-300 hover:text-red-300 rounded-lg flex items-center gap-1.5 text-sm font-medium transition-colors"
+                        aria-label={t("menschen.requests.reject")}
+                      >
+                        <X size={14} />
+                        <span>{t("menschen.requests.reject")}</span>
+                      </button>
+                    </div>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="flex flex-col h-screen w-full bg-gray-900 text-white font-sans overflow-hidden">
@@ -115,13 +235,34 @@ export default function MenschenScreen({
       />
 
       <div className="flex-1 overflow-y-auto">
-        {entries.length === 0 ? (
+        {showRequestsBanner && (
+          <button
+            onClick={() => setView("requests")}
+            className="w-full flex items-center gap-3 px-4 py-3 bg-blue-600/15 hover:bg-blue-600/25 border-b border-blue-500/30 transition-colors text-left"
+          >
+            <div className="p-2 rounded-full bg-blue-500/20 text-blue-300 shrink-0">
+              <Inbox size={18} />
+            </div>
+            <div className="flex-1 min-w-0">
+              <p className="text-sm font-semibold text-blue-200">
+                {t("menschen.requests.bannerTitle", { count: requests.length })}
+              </p>
+              <p className="text-xs text-blue-300/70 truncate">{t("menschen.requests.bannerHint")}</p>
+            </div>
+            <span className="text-blue-300 text-xs font-semibold shrink-0">{t("menschen.requests.bannerCta")} →</span>
+          </button>
+        )}
+        {entries.length === 0 && !showRequestsBanner ? (
           <div className="flex flex-col items-center justify-center py-20 text-center px-8">
             <div className="bg-gray-800 p-5 rounded-full mb-4">
               <MessageSquare size={36} className="text-gray-600" />
             </div>
             <p className="text-base font-medium text-gray-400 mb-1">{t("menschen.empty")}</p>
             <p className="text-sm text-gray-600 max-w-xs">{t("menschen.emptyDesc")}</p>
+          </div>
+        ) : entries.length === 0 ? (
+          <div className="flex flex-col items-center justify-center py-12 text-center px-8">
+            <p className="text-sm text-gray-500">{t("menschen.empty")}</p>
           </div>
         ) : (
           <ul className="divide-y divide-gray-800">

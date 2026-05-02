@@ -301,6 +301,13 @@
     "language": "Sprache",
     "privacyImportant": "Wichtig:",
     "privacyNote": "Deine Nachrichten, Kontakte und persönlichen Daten werden nur lokal auf deinem Gerät gespeichert. Aregoland hat keinen Zugriff auf deine Nachrichten oder Kontakte.",
+    "requestMode": "Anfragen-Modus",
+    "requestModeDesc": "Wer darf dich kontaktieren, ohne dass du ihn zuerst kennst?",
+    "requestModeStrict": "Strikt",
+    "requestModeStrictDesc": "Nachrichten und Anrufe von Unbekannten landen erst in einer separaten Anfragen-Liste. Du entscheidest, wer dich erreichen darf.",
+    "requestModeLocker": "Locker",
+    "requestModeLockerDesc": "Jeder darf dir schreiben oder anrufen — neue Personen erscheinen direkt in deiner Menschen-Liste.",
+    "requestModeSaved": "Anfragen-Modus gespeichert",
     "profileVisibility": "Profil-Sichtbarkeit",
     "profileVisibilityDesc": "Wer kann deine Profilinformationen (Name, Bild) sehen?",
     "visPublic": "Öffentlich",
@@ -473,6 +480,13 @@
     "familyFskAutoHint": "FSK 6 ist fest — nur das Kind selbst kann per EUDI Wallet hochstufen.",
     "linkedChildren": "Verknüpfte Kinder",
     "noChildren": "Noch keine Kinder-Konten verknüpft.",
+    "parentInboxTitle": "Anfragen für deine Kinder",
+    "parentInboxAttempt": "Will {{name}} per {{kind}} erreichen",
+    "parentInboxMessage": "Nachricht",
+    "parentInboxCall": "Anruf",
+    "parentInboxAccept": "Annehmen",
+    "parentInboxReject": "Ablehnen",
+    "parentInboxHint": "Fremde Anfragen an dein Kind landen hier. Beim Annehmen wird der Kontakt für dein Kind freigeschaltet — beim Ablehnen einfach verworfen.",
     "addChild": "Kind hinzufügen",
     "addChildFskHint": "Das Kind erhält automatisch FSK 6 — maximaler Schutz. Eine Hochstufung ist nur möglich, wenn das Kind später selbst sein Alter per EUDI Wallet nachweist.",
     "addChildScanInstruction": "Zeige diesen QR-Code deinem Kind. Es scannt ihn mit seiner Aregoland-App unter Einstellungen → FSK Verifizierung → Elternteil verknüpfen.",
@@ -1437,6 +1451,8 @@
     "title": "Menschen",
     "empty": "Noch keine Aktivität",
     "emptyDesc": "Sobald du Nachrichten oder Anrufe austauschst, erscheinen die Personen hier.",
+    "childLockTitle": "Geschütztes Konto",
+    "childLockDesc": "Du kannst nur mit Menschen sprechen, die dein Verwalter für dich freigegeben hat. Anfragen von Fremden gehen an deinen Verwalter.",
     "tabEmpty": "Keine Treffer",
     "tabEmptyDesc": "Mit den aktuellen Filtern sind keine Einträge sichtbar. Passe den Reiter an oder wechsle zurück zu Aktivität.",
     "callMissed": "Verpasst",
@@ -1494,6 +1510,21 @@
       "delete": "Reiter löschen"
     },
     "roomMarker": "Raum",
-    "roomMuted": "Stumm geschaltet"
+    "roomMuted": "Stumm geschaltet",
+    "requests": {
+      "title": "Anfragen",
+      "back": "Zurück",
+      "empty": "Keine offenen Anfragen",
+      "emptyDesc": "Wenn dich jemand Unbekanntes kontaktiert, erscheint die Anfrage hier.",
+      "bannerTitle": "{{count}} neue Anfrage(n)",
+      "bannerHint": "Antippen, um zu prüfen wer dich erreichen will.",
+      "bannerCta": "Öffnen",
+      "accept": "Annehmen",
+      "reject": "Ablehnen"
+    }
+  },
+  "childLock": {
+    "addContactTitle": "Geschütztes Konto",
+    "addContactBlocked": "Neue Kontakte kann nur dein Verwalter für dich hinzufügen. Bitte ihn, den Kontakt für dich freizuschalten."
   }
 }

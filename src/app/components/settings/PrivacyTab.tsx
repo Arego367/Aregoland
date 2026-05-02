@@ -1,8 +1,9 @@
-import { useState, useMemo } from "react";
-import { ArrowLeft, Shield, Check, Eye, EyeOff, Users, MapPin, Phone, Link as LinkIcon, Ban, Clock, Baby, Trash2, X } from "lucide-react";
+import { useState, useMemo, useEffect } from "react";
+import { ArrowLeft, Shield, Check, Eye, EyeOff, Users, MapPin, Phone, Link as LinkIcon, Ban, Clock, Baby, Trash2, X, Inbox, DoorOpen } from "lucide-react";
 import { motion, AnimatePresence } from "motion/react";
 import { loadIdentity } from "@/app/auth/identity";
 import { loadBlocked, unblockContact, loadContacts } from "@/app/auth/contacts";
+import { loadRequestMode, setRequestMode, getRequestCount, type RequestMode } from "@/app/lib/menschen-requests";
 
 
 const PRIVACY_KEY = "aregoland_privacy_visibility";
@@ -77,6 +78,26 @@ export default function PrivacyTab({ onBack, t }: PrivacyTabProps) {
   const [privacyToast, setPrivacyToast] = useState(false);
   const [privacyToastMsg, setPrivacyToastMsg] = useState("");
   const [blockedList, setBlockedList] = useState<string[]>(() => loadBlocked());
+  const [requestMode, setRequestModeState] = useState<RequestMode>(() => loadRequestMode());
+  const [pendingRequestCount, setPendingRequestCount] = useState<number>(() => getRequestCount());
+
+  useEffect(() => {
+    const refresh = () => setPendingRequestCount(getRequestCount());
+    window.addEventListener("aregoland-requests-changed", refresh);
+    window.addEventListener("storage", refresh);
+    return () => {
+      window.removeEventListener("aregoland-requests-changed", refresh);
+      window.removeEventListener("storage", refresh);
+    };
+  }, []);
+
+  const updateRequestMode = (mode: RequestMode) => {
+    setRequestMode(mode);
+    setRequestModeState(mode);
+    setPrivacyToastMsg(t('settings.requestModeSaved'));
+    setPrivacyToast(true);
+    setTimeout(() => setPrivacyToast(false), 2000);
+  };
 
   const visCategories: { key: keyof PrivacyVisibility; label: string; desc: string; icon: typeof Users }[] = [
     { key: "personal", label: t('settings.visibilityPersonal'), desc: t('settings.visibilityPersonalDesc'), icon: Users },
@@ -204,6 +225,51 @@ export default function PrivacyTab({ onBack, t }: PrivacyTabProps) {
               )}
             </div>
           </div>
+
+          {/* Anfragen-Modus (Strikt / Locker) */}
+          {!isChildAccount && (
+            <div className="space-y-2">
+              <h3 className="text-sm font-bold text-gray-500 uppercase tracking-wider px-2">{t('settings.requestMode')}</h3>
+              <p className="text-xs text-gray-400 px-2 mb-2">{t('settings.requestModeDesc')}</p>
+              <div className="bg-gray-800/50 rounded-2xl border border-gray-700/50 overflow-hidden">
+                <button
+                  onClick={() => updateRequestMode("strict")}
+                  className={`w-full flex items-start gap-3 p-4 text-left transition-colors border-b border-gray-700/50 ${requestMode === "strict" ? "bg-blue-600/15" : "hover:bg-gray-800"}`}
+                >
+                  <div className={`p-2 rounded-lg shrink-0 ${requestMode === "strict" ? "bg-blue-500/20 text-blue-400" : "bg-gray-700/50 text-gray-500"}`}>
+                    <Inbox size={18} />
+                  </div>
+                  <div className="flex-1 min-w-0">
+                    <div className="flex items-center gap-2">
+                      <span className={`text-sm font-medium ${requestMode === "strict" ? "text-blue-400" : "text-white"}`}>{t('settings.requestModeStrict')}</span>
+                      {requestMode === "strict" && pendingRequestCount > 0 && (
+                        <span className="text-[10px] font-semibold bg-blue-500/20 text-blue-300 px-1.5 py-0.5 rounded-md">{pendingRequestCount}</span>
+                      )}
+                    </div>
+                    <div className="text-xs text-gray-500 mt-0.5">{t('settings.requestModeStrictDesc')}</div>
+                  </div>
+                  <div className={`w-5 h-5 rounded-full border-2 flex items-center justify-center shrink-0 mt-1 ${requestMode === "strict" ? "bg-blue-600 border-blue-600" : "border-gray-600"}`}>
+                    {requestMode === "strict" && <Check size={12} className="text-white" />}
+                  </div>
+                </button>
+                <button
+                  onClick={() => updateRequestMode("locker")}
+                  className={`w-full flex items-start gap-3 p-4 text-left transition-colors ${requestMode === "locker" ? "bg-blue-600/15" : "hover:bg-gray-800"}`}
+                >
+                  <div className={`p-2 rounded-lg shrink-0 ${requestMode === "locker" ? "bg-blue-500/20 text-blue-400" : "bg-gray-700/50 text-gray-500"}`}>
+                    <DoorOpen size={18} />
+                  </div>
+                  <div className="flex-1 min-w-0">
+                    <div className={`text-sm font-medium ${requestMode === "locker" ? "text-blue-400" : "text-white"}`}>{t('settings.requestModeLocker')}</div>
+                    <div className="text-xs text-gray-500 mt-0.5">{t('settings.requestModeLockerDesc')}</div>
+                  </div>
+                  <div className={`w-5 h-5 rounded-full border-2 flex items-center justify-center shrink-0 mt-1 ${requestMode === "locker" ? "bg-blue-600 border-blue-600" : "border-gray-600"}`}>
+                    {requestMode === "locker" && <Check size={12} className="text-white" />}
+                  </div>
+                </button>
+              </div>
+            </div>
+          )}
 
           {/* Profile Visibility */}
           <div className="space-y-2">
