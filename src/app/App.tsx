@@ -37,7 +37,7 @@ import ChatScreen from "@/app/components/ChatScreen";
 import DocumentsScreen from "@/app/components/DocumentsScreen";
 import CallsScreen from "@/app/components/CallsScreen";
 import CalendarScreen from "@/app/components/CalendarScreen";
-import { Tab } from "@/app/types";
+import { Tab, type CalendarEvent } from "@/app/types";
 import { loadIdentity, UserIdentity, setKindStatus } from "@/app/auth/identity";
 import { signData } from "@/app/auth/crypto";
 import { loadSubscription, hasAccess, initSubscription, getEffectiveStatus } from "@/app/auth/subscription";
@@ -57,6 +57,17 @@ import {
 import { P2PManager, type P2PStatus, type CallSignal } from "@/app/lib/p2p-manager";
 import { removePendingRequest, sendSpaceSync, type SpaceSyncPayload } from "@/app/lib/spaces-api";
 import { SpaceVersionStore } from "@/app/lib/gossip";
+import { notifySpacesChanged } from "@/app/lib/spaces-events";
+import { getActiveBlockDndForSender } from "@/app/lib/block-dnd";
+import {
+  addInvitation,
+  addCalendarPending,
+  removeCalendarPending,
+  loadCalendarPending,
+  listPendingRooms,
+  type PendingCalendarItem,
+} from "@/app/lib/calendar-invitations";
+import { applyReceivedRsvp } from "@/app/lib/calendar-events-store";
 import { Phone, PhoneOff, Video } from "lucide-react";
 import { motion, AnimatePresence } from "motion/react";
 
@@ -205,17 +216,22 @@ export default function App() {
             : msg.type === 'file' ? (msg.fileName ?? 'Datei')
             : msg.text.length > 60 ? msg.text.slice(0, 60) + '...' : msg.text;
           setToast({ text: `${name}: ${preview}`, type: 'info' });
-          // Browser-Notification
+          // Browser-Notification (mit Block-DND-Auswertung)
+          const blockDnd = getActiveBlockDndForSender(chat?.id ?? null);
           if ('Notification' in window && Notification.permission === 'granted') {
             const ns = readNotifSettings();
-            if (ns.push && ns.messages) {
+            if (ns.push && ns.messages && blockDnd !== 'silent') {
               new Notification(name, {
                 body: msg.text,
                 icon: '/favicon.ico',
                 tag: `arego-msg-${chatId}`,
-                silent: !ns.sounds,
+                silent: !ns.sounds || blockDnd === 'vibration',
               });
             }
+          }
+          // Block-DND: Vibration explizit triggern (falls Geraet das unterstuetzt)
+          if (blockDnd === 'vibration' && typeof navigator !== 'undefined' && 'vibrate' in navigator) {
+            navigator.vibrate([200]);
           }
         }
       }
@@ -228,8 +244,20 @@ export default function App() {
       // Wenn Verbindung hergestellt → pending Nachrichten senden
       if (status === 'connected') {
         flushPending(roomId);
+        flushPendingCalendar(roomId);
       }
     });
+
+    async function flushPendingCalendar(roomId: string) {
+      const items = loadCalendarPending(roomId);
+      for (const item of items) {
+        const ok = item.kind === 'invite'
+          ? await manager.sendCalendarInvite(roomId, item.invite)
+          : await manager.sendCalendarRsvp(roomId, item.rsvp);
+        if (ok) removeCalendarPending(roomId, item.kind, item.eventId);
+        else break; // Verbindung wieder weg
+      }
+    }
 
     async function flushPending(roomId: string) {
       // Ausstehender Chat-Clear hat Vorrang — Peer braucht den Verlauf eh nicht mehr
@@ -278,10 +306,17 @@ export default function App() {
         pendingCallIceRef.current = [];
         const chat = loadPersistedChats().find((c) => c.roomId === roomId);
         if (chat) {
-          setIncomingCall({
-            roomId, chatId: chat.id, chatName: chat.name,
-            chatAvatar: chat.avatarUrl, callType: signal.callType,
-          });
+          // Block-DND: Vibration ggf. ausloesen, Banner bei 'silent' optional unterdruecken
+          const blockDnd = getActiveBlockDndForSender(chat.id);
+          if (blockDnd === 'vibration' && typeof navigator !== 'undefined' && 'vibrate' in navigator) {
+            navigator.vibrate([400, 200, 400]);
+          }
+          if (blockDnd !== 'silent') {
+            setIncomingCall({
+              roomId, chatId: chat.id, chatName: chat.name,
+              chatAvatar: chat.avatarUrl, callType: signal.callType,
+            });
+          }
         }
       } else if (signal.action === 'ice' && pendingCallOfferRef.current) {
         pendingCallIceRef.current.push(signal);
@@ -290,6 +325,26 @@ export default function App() {
         pendingCallIceRef.current = [];
         setIncomingCall(null);
       }
+    });
+
+    // Kalender-Einladung vom Peer empfangen → in Invitations-Store ablegen
+    manager.onCalendarInvite((_roomId, invite) => {
+      addInvitation({
+        eventId: invite.eventId,
+        title: invite.title,
+        date: invite.date,
+        startTime: invite.startTime,
+        duration: invite.duration,
+        organizerAregoId: invite.organizerAregoId,
+        organizerName: invite.organizerName,
+        note: invite.note,
+      });
+      // CalendarScreen hört auf 'arego-calendar-invitations-changed' (in saveInvitations)
+    });
+
+    // Kalender-RSVP vom Peer (Eingeladenem) empfangen → an Termin im Store anwenden
+    manager.onCalendarRsvp((_roomId, rsvp) => {
+      applyReceivedRsvp(rsvp.eventId, rsvp.responderAregoId, rsvp.status);
     });
 
     // Kontakt-Entfernung vom Peer über DataChannel empfangen
@@ -1033,6 +1088,7 @@ export default function App() {
                 if (sp) {
                   sp.members = [...(sp.members ?? []), { aregoId: reqUserId, displayName: reqUserName, role: 'guest', joinedAt: new Date().toISOString() }];
                   localStorage.setItem('aregoland_spaces', JSON.stringify(spaces));
+                  notifySpacesChanged();
                 }
               } catch { /* ignore */ }
               setToast(null);
@@ -1083,6 +1139,7 @@ export default function App() {
                 };
                 existing.push(newSpace);
                 localStorage.setItem(SPACES_KEY, JSON.stringify(existing));
+                notifySpacesChanged();
               }
             } catch { /* ignore */ }
             removePendingRequest(msg.space_id);
@@ -1202,6 +1259,7 @@ export default function App() {
               existing.push(mergedSpace);
             }
             localStorage.setItem(SPACES_KEY, JSON.stringify(existing));
+            notifySpacesChanged();
 
             // Appearance separat speichern
             if (msg.appearance) {
@@ -1584,6 +1642,7 @@ export default function App() {
         const existing = JSON.parse(localStorage.getItem("aregoland_spaces") ?? "[]");
         existing.push(space);
         localStorage.setItem("aregoland_spaces", JSON.stringify(existing));
+        notifySpacesChanged();
       } catch { /* ignore */ }
       // Zu SpacesScreen navigieren und Call automatisch starten
       setSpaceDeepLink({ spaceId, tab: "overview", autoCall: mediaType ?? "video" });
@@ -1592,6 +1651,80 @@ export default function App() {
     window.addEventListener("arego-promote-to-space-call", handler);
     return () => window.removeEventListener("arego-promote-to-space-call", handler);
   }, [identity, fskStatus]);
+
+  // ── Kalender-Einladungen senden (CalendarScreen → P2P) ──────────────────────
+  useEffect(() => {
+    if (!identity) return;
+    const myAregoId = identity.aregoId;
+    const myName = identity.displayName;
+
+    const onSendInvite = async (e: Event) => {
+      const detail = (e as CustomEvent<{ event: CalendarEvent; inviteeAregoIds: string[] }>).detail;
+      if (!detail?.event || !detail?.inviteeAregoIds) return;
+      const ev = detail.event;
+      const invite = {
+        _t: 'calendar_invite' as const,
+        eventId: ev.id,
+        title: ev.title,
+        date: ev.date,
+        startTime: ev.startTime,
+        duration: ev.duration,
+        organizerAregoId: ev.organizerAregoId ?? myAregoId,
+        organizerName: myName,
+        note: ev.note,
+      };
+      for (const inviteeId of detail.inviteeAregoIds) {
+        if (inviteeId === myAregoId) continue;
+        const roomId = deriveRoomId(myAregoId, inviteeId);
+        const sent = await manager.sendCalendarInvite(roomId, invite);
+        if (!sent) {
+          // Offline → in Pending-Queue ablegen, bei Reconnect leeren
+          const item: PendingCalendarItem = { kind: 'invite', eventId: ev.id, invite };
+          addCalendarPending(roomId, item);
+        }
+      }
+    };
+
+    const onSendRsvp = async (e: Event) => {
+      const detail = (e as CustomEvent<{ eventId: string; organizerAregoId: string; status: 'accepted' | 'declined' | 'maybe' }>).detail;
+      if (!detail?.eventId || !detail?.organizerAregoId) return;
+      if (detail.organizerAregoId === myAregoId) return;
+      const roomId = deriveRoomId(myAregoId, detail.organizerAregoId);
+      const rsvp = {
+        _t: 'calendar_rsvp' as const,
+        eventId: detail.eventId,
+        responderAregoId: myAregoId,
+        responderName: myName,
+        status: detail.status,
+      };
+      const sent = await manager.sendCalendarRsvp(roomId, rsvp);
+      if (!sent) {
+        addCalendarPending(roomId, { kind: 'rsvp', eventId: detail.eventId, rsvp });
+      }
+    };
+
+    window.addEventListener('arego-send-calendar-invite', onSendInvite);
+    window.addEventListener('arego-send-calendar-rsvp', onSendRsvp);
+
+    // Beim Mount: alle bereits offenen Verbindungen auf gepufferte Pakete prüfen
+    for (const roomId of listPendingRooms()) {
+      const items = loadCalendarPending(roomId);
+      (async () => {
+        for (const item of items) {
+          const ok = item.kind === 'invite'
+            ? await manager.sendCalendarInvite(roomId, item.invite)
+            : await manager.sendCalendarRsvp(roomId, item.rsvp);
+          if (ok) removeCalendarPending(roomId, item.kind, item.eventId);
+          else break;
+        }
+      })();
+    }
+
+    return () => {
+      window.removeEventListener('arego-send-calendar-invite', onSendInvite);
+      window.removeEventListener('arego-send-calendar-rsvp', onSendRsvp);
+    };
+  }, [identity, manager]);
 
   // ── Render ─────────────────────────────────────────────────────────────────
 

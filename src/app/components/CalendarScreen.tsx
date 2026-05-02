@@ -10,9 +10,10 @@ import { DndContext, closestCenter, KeyboardSensor, PointerSensor, useSensor, us
 import { arrayMove, SortableContext, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import { expandRecurrence, buildRRule, rruleLabel } from "@/app/lib/rrule";
-import { scheduleReminder as scheduleSWReminder, cancelReminder, checkReminders } from "@/app/lib/reminder-scheduler";
+import { scheduleReminder as scheduleSWReminder, cancelReminder, checkReminders, scheduleBirthdayReminder, cancelBirthdayReminder, scheduleBlockReminder, cancelBlockReminder } from "@/app/lib/reminder-scheduler";
 import { loadInvitations, invitationsToEvents, updateRsvp, type ReceivedInvitation } from "@/app/lib/calendar-invitations";
 import { loadContacts, type StoredContact } from "@/app/auth/contacts";
+import { subscribeSpacesChanged } from "@/app/lib/spaces-events";
 
 // ── Persistence ──────────────────────────────────────────────────────────────
 
@@ -729,6 +730,25 @@ function saveLayers(layers: CalendarLayer[]) {
   localStorage.setItem(LAYERS_KEY, JSON.stringify(layers));
 }
 
+interface SpaceMeta {
+  id: string;
+  name: string;
+  color: string;
+}
+
+function loadSpacesMeta(): SpaceMeta[] {
+  try {
+    const spaces = JSON.parse(localStorage.getItem("aregoland_spaces") ?? "[]");
+    return Array.isArray(spaces)
+      ? spaces.map((s: { id: string; name: string; color?: string }) => ({
+          id: s.id,
+          name: s.name,
+          color: s.color ?? "blue",
+        }))
+      : [];
+  } catch { return []; }
+}
+
 interface SpaceEventData {
   spaceId: string;
   spaceName: string;
@@ -835,28 +855,36 @@ export default function CalendarScreen({ onBack, onOpenProfile, onOpenQRCode, on
     }
   }, [showYearPicker]);
 
-  // Sync layers with available spaces
+  // Sync layers with current spaces (reactive: re-runs on save in other screens)
   const spaceEvents = useMemo(() => loadSpaceEvents(), [events]); // re-derive when events change (forces refresh)
   useEffect(() => {
-    const se = loadSpaceEvents();
-    const spaceIds = new Set(se.map((e) => e.spaceId));
-    const existing = new Map(layers.map((l) => [l.spaceId, l]));
-    let changed = false;
-    const next: CalendarLayer[] = [];
-    for (const sid of spaceIds) {
-      const sample = se.find((e) => e.spaceId === sid)!;
-      if (existing.has(sid)) {
-        next.push(existing.get(sid)!);
-      } else {
-        next.push({ spaceId: sid, spaceName: sample.spaceName, color: sample.spaceColor, visible: true });
-        changed = true;
-      }
-    }
-    if (changed || next.length !== layers.length) {
-      setLayers(next);
-      saveLayers(next);
-    }
-  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+    const sync = () => {
+      const meta = loadSpacesMeta();
+      setLayers((prev) => {
+        const existing = new Map(prev.map((l) => [l.spaceId, l]));
+        const next: CalendarLayer[] = meta.map((s) => {
+          const cur = existing.get(s.id);
+          return cur
+            // Existing layer: preserve user's visibility choice, refresh name/color in case of rename.
+            ? { spaceId: s.id, spaceName: s.name, color: s.color, visible: cur.visible }
+            // New space: default to NOT visible — user opts in.
+            : { spaceId: s.id, spaceName: s.name, color: s.color, visible: false };
+        });
+        // Cheap structural compare to avoid pointless re-renders.
+        if (next.length === prev.length && next.every((n, i) =>
+          n.spaceId === prev[i].spaceId &&
+          n.spaceName === prev[i].spaceName &&
+          n.color === prev[i].color &&
+          n.visible === prev[i].visible
+        )) return prev;
+        saveLayers(next);
+        return next;
+      });
+    };
+    sync();
+    const unsubscribe = subscribeSpacesChanged(sync);
+    return unsubscribe;
+  }, []);
 
   const toggleLayer = useCallback((spaceId: string) => {
     setLayers((prev) => {
@@ -866,12 +894,26 @@ export default function CalendarScreen({ onBack, onOpenProfile, onOpenQRCode, on
     });
   }, []);
 
-  // Schedule reminders via Service Worker on load
+  // Schedule reminders via Service Worker on load (events + birthdays + time blocks)
   useEffect(() => {
     if (Notification.permission === "default") Notification.requestPermission();
     events.forEach(scheduleSWReminder);
+    birthdays.forEach((bd) => { scheduleBirthdayReminder(bd).catch(() => {}); });
+    timeBlocks.forEach((tb) => { scheduleBlockReminder(tb).catch(() => {}); });
     checkReminders();
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Reaktive Sync wenn App.tsx die Stores aus P2P-Empfang aktualisiert hat
+  useEffect(() => {
+    const refreshInvitations = () => setInvitations(loadInvitations());
+    const refreshEvents = () => setEvents(loadEvents());
+    window.addEventListener('arego-calendar-invitations-changed', refreshInvitations);
+    window.addEventListener('arego-calendar-events-changed', refreshEvents);
+    return () => {
+      window.removeEventListener('arego-calendar-invitations-changed', refreshInvitations);
+      window.removeEventListener('arego-calendar-events-changed', refreshEvents);
+    };
+  }, []);
 
   // Compute a visible range for recurrence expansion based on current view
   const expansionRange = useMemo(() => {
@@ -969,16 +1011,38 @@ export default function CalendarScreen({ onBack, onOpenProfile, onOpenQRCode, on
   const todayStr = toDateStr(new Date());
 
   const addOrUpdateEvent = useCallback((ev: CalendarEvent) => {
+    const myAregoId = loadIdentity()?.aregoId;
+    // Stamp organizer on creation; preserve on update (don't overwrite if peer-owned).
+    const eventWithOrganizer: CalendarEvent =
+      ev.organizerAregoId ? ev : { ...ev, organizerAregoId: myAregoId };
+
+    let newInviteeIds: string[] = [];
     setEvents((prev) => {
-      const exists = prev.findIndex((e) => e.id === ev.id);
+      const exists = prev.findIndex((e) => e.id === eventWithOrganizer.id);
       if (exists >= 0) {
+        const prevInviteeIds = new Set((prev[exists].invitees ?? []).map((i) => i.aregoId));
+        newInviteeIds = (eventWithOrganizer.invitees ?? [])
+          .map((i) => i.aregoId)
+          .filter((id) => !prevInviteeIds.has(id));
         const next = [...prev];
-        next[exists] = ev;
+        next[exists] = eventWithOrganizer;
         return next;
       }
-      return [...prev, ev];
+      newInviteeIds = (eventWithOrganizer.invitees ?? []).map((i) => i.aregoId);
+      return [...prev, eventWithOrganizer];
     });
-    scheduleSWReminder(ev);
+    scheduleSWReminder(eventWithOrganizer);
+
+    // Neue Eingeladene benachrichtigen — App.tsx hört auf das CustomEvent
+    if (myAregoId && newInviteeIds.length > 0) {
+      const targets = newInviteeIds.filter((id) => id !== myAregoId);
+      if (targets.length > 0) {
+        window.dispatchEvent(new CustomEvent('arego-send-calendar-invite', {
+          detail: { event: eventWithOrganizer, inviteeAregoIds: targets },
+        }));
+      }
+    }
+
     setShowForm(false);
     setEditingEvent(null);
   }, []);
@@ -996,21 +1060,28 @@ export default function CalendarScreen({ onBack, onOpenProfile, onOpenQRCode, on
       saveBirthdays(next);
       return next;
     });
+    // Re-schedule SW reminders for this birthday's next occurrence.
+    cancelBirthdayReminder(bd.id).then(() => scheduleBirthdayReminder(bd)).catch(() => {});
     setShowBirthdayForm(false);
     setEditingBirthday(null);
   }, []);
 
   const saveBirthdayBatch = useCallback((bds: CalendarBirthday[]) => {
+    let added: CalendarBirthday[] = [];
     setBirthdays((prev) => {
       const existingIds = new Set(prev.map(b => b.id));
       const newOnes = bds.filter(b => !existingIds.has(b.id));
       // Also skip duplicates by contactId
       const existingContactIds = new Set(prev.filter(b => b.contactId).map(b => b.contactId));
       const filtered = newOnes.filter(b => !b.contactId || !existingContactIds.has(b.contactId));
+      added = filtered;
       const next = [...prev, ...filtered];
       saveBirthdays(next);
       return next;
     });
+    for (const bd of added) {
+      scheduleBirthdayReminder(bd).catch(() => {});
+    }
     setShowBirthdayForm(false);
   }, []);
 
@@ -1020,7 +1091,22 @@ export default function CalendarScreen({ onBack, onOpenProfile, onOpenQRCode, on
       saveBirthdays(next);
       return next;
     });
+    cancelBirthdayReminder(id).catch(() => {});
   }, []);
+
+  // Wrap setTimeBlocks/saveTimeBlocks so SW reminders are reconciled.
+  // Cancel reminders for removed blocks, then re-schedule for the new full set.
+  const persistTimeBlocks = useCallback((next: TimeBlock[]) => {
+    const prevIds = new Set(timeBlocks.map((b) => b.id));
+    const nextIds = new Set(next.map((b) => b.id));
+    const removed = [...prevIds].filter((id) => !nextIds.has(id));
+    setTimeBlocks(next);
+    saveTimeBlocks(next);
+    for (const id of removed) cancelBlockReminder(id).catch(() => {});
+    for (const block of next) {
+      cancelBlockReminder(block.id).then(() => scheduleBlockReminder(block)).catch(() => {});
+    }
+  }, [timeBlocks]);
 
   const goToday = () => {
     setSelectedDate(new Date());
@@ -1420,7 +1506,7 @@ export default function CalendarScreen({ onBack, onOpenProfile, onOpenQRCode, on
             onSave={addOrUpdateEvent}
             onClose={() => { setShowForm(false); setEditingEvent(null); setFormDefaultStartTime(undefined); }}
             timeBlocks={timeBlocks}
-            onUpdateTimeBlocks={(blocks) => { setTimeBlocks(blocks); saveTimeBlocks(blocks); }}
+            onUpdateTimeBlocks={(blocks) => persistTimeBlocks(blocks)}
           />
         )}
       </AnimatePresence>
@@ -1430,7 +1516,7 @@ export default function CalendarScreen({ onBack, onOpenProfile, onOpenQRCode, on
         {showBlockEditor && (
           <TimeBlockEditor
             blocks={timeBlocks}
-            onSave={(blocks) => { setTimeBlocks(blocks); saveTimeBlocks(blocks); setShowBlockEditor(false); }}
+            onSave={(blocks) => { persistTimeBlocks(blocks); setShowBlockEditor(false); }}
             onClose={() => setShowBlockEditor(false)}
           />
         )}
@@ -1461,6 +1547,13 @@ export default function CalendarScreen({ onBack, onOpenProfile, onOpenQRCode, on
             onRsvp={(eventId, status) => {
               updateRsvp(eventId, status);
               setInvitations(loadInvitations());
+              // RSVP an den Organizer zurueckschicken — App.tsx hört auf das CustomEvent
+              const organizerAregoId = detailEvent?.organizerAregoId;
+              if (organizerAregoId) {
+                window.dispatchEvent(new CustomEvent('arego-send-calendar-rsvp', {
+                  detail: { eventId, organizerAregoId, status },
+                }));
+              }
               setDetailEvent(null);
             }}
           />
