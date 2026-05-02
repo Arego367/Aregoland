@@ -1411,5 +1411,19 @@
       "searchPlaceholder": "In der Bedienungsanleitung suchen …",
       "noResults": "Keine Treffer."
     }
+  },
+  "menschen": {
+    "title": "Menschen",
+    "empty": "Noch keine Aktivität",
+    "emptyDesc": "Sobald du Nachrichten oder Anrufe austauschst, erscheinen die Personen hier.",
+    "callMissed": "Verpasst",
+    "callAudio": "Audioanruf",
+    "callVideo": "Videoanruf",
+    "justNow": "gerade eben",
+    "minutesAgo": "vor {{n}} Min",
+    "hoursAgo": "vor {{n}} Std",
+    "yesterday": "Gestern",
+    "callBtn": "Anrufen",
+    "videoBtn": "Video-Anruf"
   }
 }
