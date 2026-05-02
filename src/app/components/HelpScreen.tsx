@@ -2,19 +2,19 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ArrowLeft, ChevronRight, MessageCircle, BookOpen, Shield, Phone } from "lucide-react";
 
-type HelpSubmenu = "main" | "support" | "usage" | "securityFaq" | "emergency";
+type HelpSubmenu = "main" | "usage" | "securityFaq" | "emergency";
 
 interface HelpScreenProps {
   onBack: () => void;
+  onOpenSupport: () => void;
 }
 
-export default function HelpScreen({ onBack }: HelpScreenProps) {
+export default function HelpScreen({ onBack, onOpenSupport }: HelpScreenProps) {
   const [active, setActive] = useState<HelpSubmenu>("main");
   const { t } = useTranslation();
 
   const goMain = () => setActive("main");
 
-  if (active === "support") return <PlaceholderTab onBack={goMain} title={t("help.supportChat")} chapter="2.3.1" />;
   if (active === "usage") return <PlaceholderTab onBack={goMain} title={t("help.usage")} chapter="2.3.2" />;
   if (active === "securityFaq") return <PlaceholderTab onBack={goMain} title={t("help.securityFaq")} chapter="2.3.4" />;
   if (active === "emergency") return <PlaceholderTab onBack={goMain} title={t("help.emergency")} chapter="2.3.5" />;
@@ -36,7 +36,7 @@ export default function HelpScreen({ onBack }: HelpScreenProps) {
           <div className="bg-gray-800/50 rounded-2xl overflow-hidden border border-gray-700/50">
             <button
               data-chapter="2.3.1"
-              onClick={() => setActive("support")}
+              onClick={onOpenSupport}
               className="w-full flex items-center justify-between p-4 hover:bg-gray-800 transition-colors border-b border-gray-700/50 last:border-0"
             >
               <div className="flex items-center gap-3">

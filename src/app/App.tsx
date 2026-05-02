@@ -1862,7 +1862,7 @@ export default function App() {
         />
       )}
       {currentScreen === "help" && (
-        <HelpScreen onBack={() => setCurrentScreen(returnTo)} />
+        <HelpScreen onBack={() => setCurrentScreen(returnTo)} onOpenSupport={openSupport} />
       )}
       {currentScreen === "people" && (
         <PeopleScreen
