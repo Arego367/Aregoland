@@ -3,6 +3,7 @@
 import { loadContacts } from "@/app/auth/contacts";
 import { loadCallLog, type CallLogEntry } from "@/app/lib/calls";
 import { loadPersistedChats, type PersistedChat } from "@/app/lib/chats";
+import { filterEntriesForChildLock } from "@/app/lib/child-lock";
 import { loadFloatingRoomEntries } from "@/app/lib/menschen-rooms";
 
 export type MenschenKind = "person" | "group" | "room";
@@ -148,7 +149,7 @@ export function sortMenschenEntries(entries: MenschenEntry[]): MenschenEntry[] {
   });
 }
 
-/** Lädt alle Einträge und sortiert sie smart. */
+/** Lädt alle Einträge und sortiert sie smart. Wendet FSK-Hardlock-Filter für Kinder-Konten an. */
 export function loadMenschenEntries(): MenschenEntry[] {
-  return sortMenschenEntries(buildMenschenEntries());
+  return sortMenschenEntries(filterEntriesForChildLock(buildMenschenEntries()));
 }

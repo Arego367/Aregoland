@@ -1,9 +1,15 @@
 import { useState, useEffect, useMemo, useRef, useCallback } from "react";
-import { ArrowLeft, Shield, ChevronRight, Baby, Lock, QrCode, X, Phone, PhoneOff, Bell, Eye, Globe, Ban, HeartHandshake, Camera, Pencil, Save, ToggleLeft, ToggleRight, Plus, Settings, History, ShieldCheck, Download, AlertTriangle, Check, LayoutGrid, MapPin, Link as LinkIcon, Trash2 } from "lucide-react";
+import { ArrowLeft, Shield, ChevronRight, Baby, Lock, QrCode, X, Phone, PhoneOff, Bell, Eye, Globe, Ban, HeartHandshake, Camera, Pencil, Save, ToggleLeft, ToggleRight, Plus, Settings, History, ShieldCheck, Download, AlertTriangle, Check, LayoutGrid, MapPin, Link as LinkIcon, Trash2, MessageSquare, Inbox } from "lucide-react";
 import { motion, AnimatePresence } from "motion/react";
 import { loadIdentity, createChildLinkPayload, decodeChildLinkPayload, setKindStatus, type LinkedChild } from "@/app/auth/identity";
 import { loadFsk, saveFsk, type FskStatus } from "@/app/auth/fsk";
 import { signData } from "@/app/auth/crypto";
+import {
+  loadPendingChildRequests,
+  acceptPendingChildRequest,
+  rejectPendingChildRequest,
+  type PendingChildRequest,
+} from "@/app/lib/parent-inbox";
 import QRCode from "qrcode";
 import { Html5Qrcode } from "html5-qrcode";
 
@@ -44,6 +50,43 @@ export default function FamilyTab({ onBack, t, onFskUpdated }: FamilyTabProps) {
   const [childSettingSaving, setChildSettingSaving] = useState(false);
   const [childVerwalterEinstellungenErlaubt, setChildVerwalterEinstellungenErlaubt] = useState(true);
   const [selfDeterminationSaving, setSelfDeterminationSaving] = useState(false);
+
+  // Verwalter-Inbox: fremde Anfragen für FSK 6/12-Kinder (siehe Aufgabe 1021k)
+  const [pendingRequests, setPendingRequests] = useState<PendingChildRequest[]>([]);
+  useEffect(() => {
+    if (isChildAccount) return;
+    const refresh = () => setPendingRequests(loadPendingChildRequests());
+    refresh();
+    window.addEventListener("aregoland-parent-inbox-updated", refresh);
+    return () => window.removeEventListener("aregoland-parent-inbox-updated", refresh);
+  }, [isChildAccount]);
+  const childIdToName = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const c of linkedChildren) {
+      const display = [c.firstName, c.lastName].filter(Boolean).join(" ") || c.displayName || c.child_id;
+      map.set(c.child_id, display);
+    }
+    return map;
+  }, [linkedChildren]);
+  const handleAcceptRequest = (req: PendingChildRequest) => {
+    acceptPendingChildRequest(req.id);
+    if (identity) {
+      fetch("/child-settings/approve-contact", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          parent_id: identity.aregolandId,
+          child_id: req.childId,
+          contact_aregoland_id: req.fromAregolandId,
+          contact_display_name: req.fromDisplayName,
+          contact_public_key_jwk: req.fromPublicKeyJwk,
+        }),
+      }).catch(() => { /* Server-Sync läuft asynchron, Inbox-Status ist bereits aktuell. */ });
+    }
+  };
+  const handleRejectRequest = (req: PendingChildRequest) => {
+    rejectPendingChildRequest(req.id);
+  };
 
   // Parent-Link Scanner State
   const [parentScanActive, setParentScanActive] = useState(false);
@@ -602,6 +645,48 @@ export default function FamilyTab({ onBack, t, onFskUpdated }: FamilyTabProps) {
                 <p>{t('settings.familyInfo')}</p>
                 <p className="text-xs text-pink-300/50">{t('settings.familyFskAutoHint')}</p>
               </div>
+            </div>
+          )}
+
+          {!isChildAccount && pendingRequests.length > 0 && (
+            <div className="space-y-2">
+              <h3 className="text-sm font-bold text-gray-500 uppercase tracking-wider px-2 flex items-center gap-2">
+                <Inbox size={14} className="text-pink-400" />
+                {t('settings.parentInboxTitle')}
+                <span className="ml-1 text-[10px] bg-pink-500/20 text-pink-300 px-1.5 py-0.5 rounded-full font-bold">{pendingRequests.length}</span>
+              </h3>
+              <div className="bg-gray-800/50 rounded-2xl border border-gray-700/50 overflow-hidden divide-y divide-gray-700/50">
+                {pendingRequests.map((req) => {
+                  const childName = childIdToName.get(req.childId) ?? req.childId;
+                  const Icon = req.kind === 'call' ? Phone : MessageSquare;
+                  const initial = (req.fromDisplayName[0] || '?').toUpperCase();
+                  return (
+                    <div key={req.id} className="p-4 space-y-3">
+                      <div className="flex items-start gap-3">
+                        <div className="w-10 h-10 rounded-full bg-gradient-to-br from-blue-500 to-cyan-500 flex items-center justify-center text-white font-bold text-sm shrink-0">{initial}</div>
+                        <div className="flex-1 min-w-0">
+                          <div className="font-medium text-sm text-white truncate">{req.fromDisplayName}</div>
+                          <div className="text-[11px] text-gray-500 font-mono truncate">{req.fromAregolandId}</div>
+                          <div className="flex items-center gap-1.5 text-xs text-pink-300/80 mt-1">
+                            <Icon size={12} className="shrink-0" />
+                            <span className="truncate">{t('settings.parentInboxAttempt', { name: childName, kind: t(req.kind === 'call' ? 'settings.parentInboxCall' : 'settings.parentInboxMessage') })}</span>
+                          </div>
+                          {req.preview && <div className="text-xs text-gray-400 mt-1 truncate italic">„{req.preview}"</div>}
+                        </div>
+                      </div>
+                      <div className="flex gap-2">
+                        <button onClick={() => handleAcceptRequest(req)} className="flex-1 flex items-center justify-center gap-1.5 bg-green-600 hover:bg-green-500 text-white py-2 rounded-xl text-xs font-medium transition-colors">
+                          <Check size={14} /> {t('settings.parentInboxAccept')}
+                        </button>
+                        <button onClick={() => handleRejectRequest(req)} className="flex-1 flex items-center justify-center gap-1.5 bg-gray-700 hover:bg-gray-600 text-gray-200 py-2 rounded-xl text-xs font-medium transition-colors">
+                          <X size={14} /> {t('settings.parentInboxReject')}
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+              <p className="text-[11px] text-gray-500 px-2 leading-relaxed">{t('settings.parentInboxHint')}</p>
             </div>
           )}
 

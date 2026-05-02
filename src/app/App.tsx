@@ -48,6 +48,7 @@ import { loadSubscription, hasAccess, initSubscription, getEffectiveStatus } fro
 import { loadFsk, initFsk, saveFsk, type FskLevel, type FskStatus } from "@/app/auth/fsk";
 import { deriveRoomId, decodePayload, createSharePayload, encodePayload } from "@/app/auth/share";
 import { saveContact, isNonceUsed, markNonceUsed, loadContacts, removeContact } from "@/app/auth/contacts";
+import { markVerwalterApproved } from "@/app/lib/child-lock";
 import {
   savePersistedChat, loadPersistedChats, updateChatLastMessage, deletePersistedChats,
   clearChatUnread, incrementChatUnread, getTotalUnread, deleteAllHistory,
@@ -743,6 +744,8 @@ export default function App() {
             for (const fc of msg.family_contacts) {
               console.log('[App] family_contact prüfe:', fc.aregolandId, 'key?', !!fc.publicKeyJwk);
               if (!fc.aregolandId || !fc.publicKeyJwk || fc.aregolandId === identity.aregolandId) continue;
+              // FSK-Hardlock: jeder Familie-Kontakt aus dem auth_ok-Sync gilt als verwalter-genehmigt (Aufgabe 1021k).
+              markVerwalterApproved(fc.aregolandId);
               const exists = existingContacts.some(c => c.aregolandId === fc.aregolandId);
               if (!exists) {
                 // Kontakt speichern

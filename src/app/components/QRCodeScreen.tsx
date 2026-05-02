@@ -1,4 +1,4 @@
-import { ArrowLeft, Share2, RotateCcw, Download, Clock, Camera, UserPlus, Baby, Calendar as CalendarIcon, ExternalLink, FileText, X, KeyRound } from "lucide-react";
+import { ArrowLeft, Share2, RotateCcw, Download, Clock, Camera, UserPlus, Baby, Calendar as CalendarIcon, ExternalLink, FileText, X, KeyRound, ShieldCheck } from "lucide-react";
 import QRCode from "react-qr-code";
 import { useState, useEffect, useRef, useCallback, useMemo } from "react";
 import { useTranslation } from 'react-i18next';
@@ -7,6 +7,7 @@ import { loadIdentity, decodeChildLinkPayload, setKindStatus } from "@/app/auth/
 import { createSharePayload, encodePayload, decodePayload, type ContactSharePayload } from "@/app/auth/share";
 import { saveContact, isNonceUsed, markNonceUsed, type StoredContact } from "@/app/auth/contacts";
 import { saveFsk, type FskStatus } from "@/app/auth/fsk";
+import { isChildLocked } from "@/app/lib/child-lock";
 import { Html5Qrcode } from "html5-qrcode";
 
 interface QRCodeScreenProps {
@@ -216,6 +217,7 @@ export default function QRCodeScreen({ onBack, initialMode = "display" }: QRCode
 
   const handleAddContact = () => {
     if (!identity || scanResult?.type !== "contact") return;
+    if (isChildLocked()) { setScanError(t('childLock.addContactBlocked')); return; }
     const p = scanResult.payload;
     if (Date.now() > p.exp) { setScanError(t('addContact.codeExpired')); return; }
     if (isNonceUsed(p.n)) { setScanError(t('addContact.codeUsed')); return; }
@@ -444,11 +446,19 @@ export default function QRCodeScreen({ onBack, initialMode = "display" }: QRCode
                           <div className="text-sm text-gray-400 font-mono">{scanResult.payload.aregolandId}</div>
                         </div>
                       </div>
-                      <p className="text-sm text-gray-400">{t('qrScreen.addContactQuestion')}</p>
+                      {isChildLocked() ? (
+                        <div className="bg-pink-500/10 border border-pink-500/20 rounded-xl p-3 flex items-start gap-2">
+                          <ShieldCheck size={16} className="text-pink-400 shrink-0 mt-0.5" />
+                          <p className="text-xs text-pink-200/90 leading-relaxed">{t('childLock.addContactBlocked')}</p>
+                        </div>
+                      ) : (
+                        <p className="text-sm text-gray-400">{t('qrScreen.addContactQuestion')}</p>
+                      )}
                       <div className="flex gap-3">
                         <button
                           onClick={handleAddContact}
-                          className="flex-1 flex items-center justify-center gap-2 bg-blue-600 hover:bg-blue-500 text-white py-3 rounded-xl font-medium transition-all"
+                          disabled={isChildLocked()}
+                          className="flex-1 flex items-center justify-center gap-2 bg-blue-600 hover:bg-blue-500 disabled:bg-gray-700 disabled:text-gray-500 disabled:cursor-not-allowed text-white py-3 rounded-xl font-medium transition-all"
                         >
                           <UserPlus size={18} />
                           {t('people.addContact')}

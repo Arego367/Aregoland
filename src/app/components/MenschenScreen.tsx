@@ -1,8 +1,9 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Phone, Video, PhoneMissed, MessageSquare, Users, BellOff, Inbox, ArrowLeft, Check, X } from "lucide-react";
+import { Phone, Video, PhoneMissed, MessageSquare, Users, BellOff, Inbox, ArrowLeft, Check, X, ShieldCheck } from "lucide-react";
 import AppHeader from "./AppHeader";
 import { ImageWithFallback } from "@/app/components/ImageWithFallback";
+import { isChildLocked } from "@/app/lib/child-lock";
 import { loadMenschenEntries, type MenschenEntry, type MenschenLastActivity } from "@/app/lib/menschen";
 import { getRoomFloatingSettings, loadHiddenCallingMemberIds } from "@/app/lib/menschen-rooms";
 import { loadRequestMode, loadRequests, acceptRequest, rejectRequest, type MenschenRequest } from "@/app/lib/menschen-requests";
@@ -131,7 +132,10 @@ export default function MenschenScreen({
     if (requestMode === "locker" && view === "requests") setView("list");
   }, [requestMode, view]);
 
-  const showRequestsBanner = requestMode === "strict" && requests.length > 0 && view === "list";
+  // FSK-Hardlock (Aufgabe 1021k): Anfragen-Banner für Kinder-Konten hart unterdrücken,
+  // damit fremde Anfragen nie auf der Kind-Seite landen — sie gehen in die Verwalter-Inbox.
+  const childLocked = useMemo(() => isChildLocked(), [entriesVersion]);
+  const showRequestsBanner = !childLocked && requestMode === "strict" && requests.length > 0 && view === "list";
 
   const handleAccept = (req: MenschenRequest) => {
     acceptRequest(req.id);
@@ -236,6 +240,16 @@ export default function MenschenScreen({
         onOpenSettings={onOpenSettings}
         onOpenHelp={onOpenHelp}
       />
+
+      {childLocked && (
+        <div className="px-4 py-3 bg-pink-500/10 border-b border-pink-500/20 flex items-start gap-3">
+          <ShieldCheck size={18} className="text-pink-400 shrink-0 mt-0.5" />
+          <div className="text-xs text-pink-200/90 leading-relaxed">
+            <p className="font-medium">{t("menschen.childLockTitle")}</p>
+            <p className="text-pink-300/70 mt-0.5">{t("menschen.childLockDesc")}</p>
+          </div>
+        </div>
+      )}
 
       <div className="flex-1 overflow-y-auto">
         {showRequestsBanner && (

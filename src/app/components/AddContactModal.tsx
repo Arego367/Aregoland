@@ -10,6 +10,7 @@ import * as Dialog from '@radix-ui/react-dialog';
 import { Html5Qrcode } from 'html5-qrcode';
 import { UserIdentity } from '@/app/auth/identity';
 import { StoredContact, saveContact, isNonceUsed, markNonceUsed } from '@/app/auth/contacts';
+import { isChildLocked } from '@/app/lib/child-lock';
 import { setContactStatus } from '@/app/lib/chats';
 import {
   createSharePayload, encodePayload, decodePayload,
@@ -303,6 +304,10 @@ function AddView({ identity, onContactAdded }: { identity: UserIdentity | null; 
   };
 
   const processPayload = (payload: ContactSharePayload) => {
+    if (isChildLocked()) {
+      setError(t('childLock.addContactBlocked'));
+      return;
+    }
     if (payload.exp < Date.now()) {
       setError(t('addContact.codeExpired'));
       return;
@@ -517,6 +522,7 @@ function AddView({ identity, onContactAdded }: { identity: UserIdentity | null; 
 export function AddContactModal({ open, onClose, identity, onContactAdded }: AddContactModalProps) {
   const { t } = useTranslation();
   const [mainTab, setMainTab] = useState<MainTab>('mycode');
+  const childLocked = isChildLocked();
 
   return (
     <Dialog.Root open={open} onOpenChange={(o) => !o && onClose()}>
@@ -537,6 +543,20 @@ export function AddContactModal({ open, onClose, identity, onContactAdded }: Add
               </button>
             </Dialog.Close>
           </div>
+
+          {childLocked && (
+            <div className="flex-1 overflow-y-auto px-6 py-10">
+              <div className="max-w-sm mx-auto bg-pink-500/10 border border-pink-500/30 rounded-2xl p-6 text-center space-y-3">
+                <div className="w-14 h-14 rounded-full bg-pink-500/20 flex items-center justify-center mx-auto">
+                  <ShieldCheck size={28} className="text-pink-400" />
+                </div>
+                <h3 className="text-base font-bold text-pink-200">{t('childLock.addContactTitle')}</h3>
+                <p className="text-sm text-pink-200/80 leading-relaxed">{t('childLock.addContactBlocked')}</p>
+              </div>
+            </div>
+          )}
+
+          {!childLocked && (<>
 
           {/* Haupt-Tabs */}
           <div className="flex gap-2 px-5 pb-3">
@@ -588,6 +608,7 @@ export function AddContactModal({ open, onClose, identity, onContactAdded }: Add
               )}
             </AnimatePresence>
           </div>
+          </>)}
         </Dialog.Content>
       </Dialog.Portal>
     </Dialog.Root>
