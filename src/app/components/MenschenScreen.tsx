@@ -1,9 +1,10 @@
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Phone, Video, PhoneMissed, MessageSquare } from "lucide-react";
+import { Phone, Video, PhoneMissed, MessageSquare, Users, BellOff } from "lucide-react";
 import AppHeader from "./AppHeader";
 import { ImageWithFallback } from "@/app/components/ImageWithFallback";
 import { loadMenschenEntries, type MenschenEntry, type MenschenLastActivity } from "@/app/lib/menschen";
+import { getRoomFloatingSettings } from "@/app/lib/menschen-rooms";
 
 interface MenschenScreenProps {
   onBack: () => void;
@@ -126,6 +127,13 @@ export default function MenschenScreen({
           <ul className="divide-y divide-gray-800">
             {entries.map((entry) => {
               const initials = getInitials(entry.name);
+              const isRoom = entry.kind === "room";
+              const roomMuted = isRoom && entry.roomSpaceId
+                ? getRoomFloatingSettings(entry.roomSpaceId).notifications === "muted"
+                : false;
+              const avatarGradient = isRoom
+                ? (entry.roomColor ?? "from-purple-600 to-purple-400")
+                : "from-blue-600 to-blue-400";
               return (
                 <li
                   key={entry.id}
@@ -133,14 +141,34 @@ export default function MenschenScreen({
                   className="flex items-center gap-3 px-4 py-3 hover:bg-gray-800/60 active:bg-gray-800 cursor-pointer transition-colors"
                 >
                   {/* Avatar */}
-                  <div
-                    onClick={(e) => { e.stopPropagation(); onSelectEntry?.(entry); }}
-                    className="w-12 h-12 rounded-full overflow-hidden bg-gradient-to-br from-blue-600 to-blue-400 flex items-center justify-center shrink-0 border-2 border-transparent hover:border-blue-500 transition-colors"
-                  >
-                    {entry.avatar ? (
-                      <ImageWithFallback src={entry.avatar} alt={entry.name} className="w-full h-full object-cover" />
-                    ) : (
-                      <span className="text-sm font-bold text-white select-none">{initials}</span>
+                  <div className="relative shrink-0">
+                    <div
+                      onClick={(e) => { e.stopPropagation(); onSelectEntry?.(entry); }}
+                      className={`w-12 h-12 rounded-full overflow-hidden bg-gradient-to-br ${avatarGradient} flex items-center justify-center border-2 border-transparent hover:border-blue-500 transition-colors`}
+                    >
+                      {entry.avatar ? (
+                        <ImageWithFallback src={entry.avatar} alt={entry.name} className="w-full h-full object-cover" />
+                      ) : (
+                        <span className="text-sm font-bold text-white select-none">{initials}</span>
+                      )}
+                    </div>
+                    {isRoom && (
+                      <span
+                        className="absolute -bottom-0.5 -right-0.5 w-5 h-5 rounded-full bg-purple-600 border-2 border-gray-900 flex items-center justify-center"
+                        title={t("menschen.roomMarker")}
+                        aria-label={t("menschen.roomMarker")}
+                      >
+                        <Users size={10} className="text-white" />
+                      </span>
+                    )}
+                    {roomMuted && (
+                      <span
+                        className="absolute -top-0.5 -right-0.5 w-4 h-4 rounded-full bg-gray-700 border-2 border-gray-900 flex items-center justify-center"
+                        title={t("menschen.roomMuted")}
+                        aria-label={t("menschen.roomMuted")}
+                      >
+                        <BellOff size={8} className="text-gray-300" />
+                      </span>
                     )}
                   </div>
 
@@ -152,25 +180,27 @@ export default function MenschenScreen({
                     </div>
                   </div>
 
-                  {/* Call buttons */}
-                  <div className="flex items-center gap-1 shrink-0">
-                    <button
-                      onClick={(e) => { e.stopPropagation(); onStartCall?.(entry, "audio"); }}
-                      className="p-2.5 text-gray-300 hover:text-white hover:bg-blue-500/20 active:bg-blue-500/30 rounded-full transition-colors"
-                      title={t("menschen.callBtn")}
-                      aria-label={t("menschen.callBtn")}
-                    >
-                      <Phone size={18} />
-                    </button>
-                    <button
-                      onClick={(e) => { e.stopPropagation(); onStartCall?.(entry, "video"); }}
-                      className="p-2.5 text-gray-300 hover:text-white hover:bg-blue-500/20 active:bg-blue-500/30 rounded-full transition-colors"
-                      title={t("menschen.videoBtn")}
-                      aria-label={t("menschen.videoBtn")}
-                    >
-                      <Video size={18} />
-                    </button>
-                  </div>
+                  {/* Call buttons (Räume haben keine 1:1-Anruf-Knöpfe) */}
+                  {!isRoom && (
+                    <div className="flex items-center gap-1 shrink-0">
+                      <button
+                        onClick={(e) => { e.stopPropagation(); onStartCall?.(entry, "audio"); }}
+                        className="p-2.5 text-gray-300 hover:text-white hover:bg-blue-500/20 active:bg-blue-500/30 rounded-full transition-colors"
+                        title={t("menschen.callBtn")}
+                        aria-label={t("menschen.callBtn")}
+                      >
+                        <Phone size={18} />
+                      </button>
+                      <button
+                        onClick={(e) => { e.stopPropagation(); onStartCall?.(entry, "video"); }}
+                        className="p-2.5 text-gray-300 hover:text-white hover:bg-blue-500/20 active:bg-blue-500/30 rounded-full transition-colors"
+                        title={t("menschen.videoBtn")}
+                        aria-label={t("menschen.videoBtn")}
+                      >
+                        <Video size={18} />
+                      </button>
+                    </div>
+                  )}
                 </li>
               );
             })}

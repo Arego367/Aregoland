@@ -23,6 +23,18 @@ export interface MenschenEntry {
   lastActivity?: MenschenLastActivity;
   unreadCount: number;
   missedCallCount: number;
+  /** Kategorien aus aregoland_contact_categories (nur bei kind === 'person') */
+  categories?: string[];
+  /** Timestamp des letzten Anrufs (egal welche Richtung). 0 wenn nie angerufen. */
+  lastCallAt: number;
+  /** roomId wenn kind === 'room' */
+  roomId?: string;
+}
+
+const CONTACT_CATEGORIES_KEY = "aregoland_contact_categories";
+
+function loadContactCategories(): Record<string, string[]> {
+  try { return JSON.parse(localStorage.getItem(CONTACT_CATEGORIES_KEY) ?? "{}"); } catch { return {}; }
 }
 
 function chatToEntry(chat: PersistedChat): MenschenEntry {
@@ -33,6 +45,7 @@ function chatToEntry(chat: PersistedChat): MenschenEntry {
     name: chat.name,
     unreadCount: chat.unreadCount,
     missedCallCount: 0,
+    lastCallAt: 0,
     lastActivity: {
       type: "message",
       timestamp: chat.sortKey,
@@ -43,6 +56,7 @@ function chatToEntry(chat: PersistedChat): MenschenEntry {
 
 function applyCallToEntry(entry: MenschenEntry, call: CallLogEntry): void {
   if (call.direction === "missed") entry.missedCallCount += 1;
+  if (call.timestamp > entry.lastCallAt) entry.lastCallAt = call.timestamp;
 
   const currentTs = entry.lastActivity?.timestamp ?? 0;
   if (call.timestamp > currentTs) {
@@ -59,6 +73,7 @@ function applyCallToEntry(entry: MenschenEntry, call: CallLogEntry): void {
 /** Baut die unsortierte Liste aller bekannten Menschen-Einträge. */
 export function buildMenschenEntries(): MenschenEntry[] {
   const byId = new Map<string, MenschenEntry>();
+  const cats = loadContactCategories();
 
   for (const chat of loadPersistedChats()) {
     byId.set(chat.id, chatToEntry(chat));
@@ -74,6 +89,7 @@ export function buildMenschenEntries(): MenschenEntry[] {
         name: call.contactName,
         unreadCount: 0,
         missedCallCount: 0,
+        lastCallAt: 0,
       };
       byId.set(call.contactId, entry);
     } else if (!entry.avatar && call.contactAvatar) {
@@ -91,7 +107,15 @@ export function buildMenschenEntries(): MenschenEntry[] {
         name: c.displayName,
         unreadCount: 0,
         missedCallCount: 0,
+        lastCallAt: 0,
       });
+    }
+  }
+
+  // Kategorien für Person-Einträge ergänzen (nur Kontakte haben Kategorien)
+  for (const entry of byId.values()) {
+    if (entry.kind === "person") {
+      entry.categories = cats[entry.id] ?? (loadContacts().some(c => c.aregolandId === entry.id) ? ["friends"] : []);
     }
   }
 

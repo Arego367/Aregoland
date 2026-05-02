@@ -1424,6 +1424,33 @@
     "hoursAgo": "vor {{n}} Std",
     "yesterday": "Gestern",
     "callBtn": "Anrufen",
-    "videoBtn": "Video-Anruf"
+    "videoBtn": "Video-Anruf",
+    "openProfile": "Profil von {{name}} öffnen",
+    "openChat": "Chat mit {{name}} öffnen",
+    "menuTitle": "Menü",
+    "editReiter": "Reiter bearbeiten",
+    "defaultReiter": "Aktivität",
+    "addReiter": "Reiter hinzufügen",
+    "emptyFiltered": "Keine Treffer",
+    "emptyFilteredDesc": "Mit den aktuellen Filtern sind keine Einträge sichtbar. Passe den Reiter an oder wechsle zurück zu Aktivität.",
+    "unreadCount": "{{n}} ungelesen"
+  },
+  "menschenReiter": {
+    "title": "Reiter verwalten",
+    "help": "Lege bis zu 4 eigene Reiter an. Wähle pro Reiter Kategorien, Räume oder Gruppen aus, die darin angezeigt werden sollen. Leerer Filter zeigt alles.",
+    "empty": "Noch keine eigenen Reiter angelegt.",
+    "addBtn": "Reiter hinzufügen",
+    "defaultName": "Neuer Reiter",
+    "namePlaceholder": "Name",
+    "kategorien": "Kategorien",
+    "raeume": "Räume",
+    "gruppen": "Gruppen",
+    "noKategorien": "Keine Kategorien vorhanden.",
+    "noRaeume": "Keine Räume vorhanden.",
+    "noGruppen": "Keine Gruppen vorhanden.",
+    "noFilter": "kein Filter",
+    "filterCount": "{{n}} Filter",
+    "collapse": "Einklappen",
+    "expand": "Aufklappen"
   }
 }
