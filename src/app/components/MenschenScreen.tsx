@@ -128,8 +128,8 @@ export default function MenschenScreen({
             {entries.map((entry) => {
               const initials = getInitials(entry.name);
               const isRoom = entry.kind === "room";
-              const roomMuted = isRoom && entry.roomSpaceId
-                ? getRoomFloatingSettings(entry.roomSpaceId).notifications === "muted"
+              const roomMuted = isRoom && entry.roomId
+                ? getRoomFloatingSettings(entry.roomId).notifications === "muted"
                 : false;
               const avatarGradient = isRoom
                 ? (entry.roomColor ?? "from-purple-600 to-purple-400")

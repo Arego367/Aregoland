@@ -23,7 +23,7 @@ export interface MenschenEntry {
   lastActivity?: MenschenLastActivity;
   unreadCount: number;
   missedCallCount: number;
-  /** Kategorien aus aregoland_contact_categories (nur bei kind === 'person') */
+  /** Kategorien aus aregoland_contact_categories (nur bei kind === 'person'). */
   categories?: string[];
   /** Timestamp des letzten Anrufs (egal welche Richtung). 0 wenn nie angerufen. */
   lastCallAt: number;
@@ -74,6 +74,7 @@ function applyCallToEntry(entry: MenschenEntry, call: CallLogEntry): void {
 export function buildMenschenEntries(): MenschenEntry[] {
   const byId = new Map<string, MenschenEntry>();
   const cats = loadContactCategories();
+  const contactIds = new Set(loadContacts().map((c) => c.aregolandId));
 
   for (const chat of loadPersistedChats()) {
     byId.set(chat.id, chatToEntry(chat));
@@ -112,10 +113,10 @@ export function buildMenschenEntries(): MenschenEntry[] {
     }
   }
 
-  // Kategorien für Person-Einträge ergänzen (nur Kontakte haben Kategorien)
+  // Kategorien für Person-Einträge ergänzen (nur Kontakte haben Kategorien).
   for (const entry of byId.values()) {
     if (entry.kind === "person") {
-      entry.categories = cats[entry.id] ?? (loadContacts().some(c => c.aregolandId === entry.id) ? ["friends"] : []);
+      entry.categories = cats[entry.id] ?? (contactIds.has(entry.id) ? ["friends"] : []);
     }
   }
 

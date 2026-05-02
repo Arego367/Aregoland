@@ -1193,6 +1193,16 @@
     "settingsGroupAccess": "Zugang & Sichtbarkeit",
     "settingsGroupManagement": "Verwaltung",
     "settingsGroupSecurity": "Sicherheit & Kontrolle",
+    "menschenSection": "In Menschen-Liste",
+    "menschenShowInList": "In Hauptliste zeigen",
+    "menschenShowInListDesc": "Aktivität dieses Raums erscheint zwischen Personen und Gruppen in der Menschen-Liste.",
+    "menschenNotifications": "Benachrichtigungen",
+    "menschenNotifAll": "Alle",
+    "menschenNotifAllDesc": "Jede neue Nachricht zählt als ungelesen und hebt den Raum hoch.",
+    "menschenNotifMentions": "Nur Erwähnungen",
+    "menschenNotifMentionsDesc": "Nur Nachrichten in denen du markiert wirst zählen als ungelesen.",
+    "menschenNotifMuted": "Stumm",
+    "menschenNotifMutedDesc": "Aktivität wird gezeigt, aber nichts wird hervorgehoben.",
     "selfExcludeChannel": "Mich aus diesem Kanal ausschließen",
     "reIncludeChannel": "Wieder in diesen Kanal einschließen",
     "excludedChannels": "Ausgeschlossene Kanäle",
@@ -1416,6 +1426,8 @@
     "title": "Menschen",
     "empty": "Noch keine Aktivität",
     "emptyDesc": "Sobald du Nachrichten oder Anrufe austauschst, erscheinen die Personen hier.",
+    "tabEmpty": "Keine Treffer",
+    "tabEmptyDesc": "Mit den aktuellen Filtern sind keine Einträge sichtbar. Passe den Reiter an oder wechsle zurück zu Aktivität.",
     "callMissed": "Verpasst",
     "callAudio": "Audioanruf",
     "callVideo": "Videoanruf",
@@ -1427,30 +1439,48 @@
     "videoBtn": "Video-Anruf",
     "openProfile": "Profil von {{name}} öffnen",
     "openChat": "Chat mit {{name}} öffnen",
-    "menuTitle": "Menü",
-    "editReiter": "Reiter bearbeiten",
-    "defaultReiter": "Aktivität",
-    "addReiter": "Reiter hinzufügen",
-    "emptyFiltered": "Keine Treffer",
-    "emptyFilteredDesc": "Mit den aktuellen Filtern sind keine Einträge sichtbar. Passe den Reiter an oder wechsle zurück zu Aktivität.",
-    "unreadCount": "{{n}} ungelesen"
-  },
-  "menschenReiter": {
-    "title": "Reiter verwalten",
-    "help": "Lege bis zu 4 eigene Reiter an. Wähle pro Reiter Kategorien, Räume oder Gruppen aus, die darin angezeigt werden sollen. Leerer Filter zeigt alles.",
-    "empty": "Noch keine eigenen Reiter angelegt.",
-    "addBtn": "Reiter hinzufügen",
-    "defaultName": "Neuer Reiter",
-    "namePlaceholder": "Name",
-    "kategorien": "Kategorien",
-    "raeume": "Räume",
-    "gruppen": "Gruppen",
-    "noKategorien": "Keine Kategorien vorhanden.",
-    "noRaeume": "Keine Räume vorhanden.",
-    "noGruppen": "Keine Gruppen vorhanden.",
-    "noFilter": "kein Filter",
-    "filterCount": "{{n}} Filter",
-    "collapse": "Einklappen",
-    "expand": "Aufklappen"
+    "tabs": {
+      "activity": "Aktivität",
+      "unnamed": "Reiter"
+    },
+    "sort": {
+      "activity": "Aktivität",
+      "calls": "Anrufe",
+      "az": "A–Z",
+      "za": "Z–A"
+    },
+    "menu": {
+      "title": "Menü",
+      "activeTab": "Reiter „{{name}}\"",
+      "editActive": "Reiter bearbeiten",
+      "sort": "Sortieren",
+      "newTab": "Neuer Reiter"
+    },
+    "kinds": {
+      "person": "Personen",
+      "group": "Gruppen",
+      "room": "Räume"
+    },
+    "categories": {
+      "friends": "Freunde",
+      "family": "Familie",
+      "work": "Arbeit",
+      "child": "Kind"
+    },
+    "tabEditor": {
+      "titleNew": "Neuer Reiter",
+      "titleEdit": "Reiter bearbeiten",
+      "maxReached": "Du hast bereits {{n}} eigene Reiter angelegt — das ist die Obergrenze.",
+      "name": "Name",
+      "namePlaceholder": "z.B. Familie, Arbeit, Verein…",
+      "sortMode": "Sortierung",
+      "kinds": "Eintrags-Typ",
+      "kindsHint": "Leer = alle Typen anzeigen.",
+      "categories": "Kategorien (nur Personen)",
+      "categoriesHint": "Leer = alle Personen ohne Kategorie-Filter.",
+      "groups": "Bestimmte Gruppen",
+      "rooms": "Bestimmte Räume",
+      "delete": "Reiter löschen"
+    }
   }
 }

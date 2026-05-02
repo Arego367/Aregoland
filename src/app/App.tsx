@@ -32,6 +32,9 @@ import HelpScreen from "@/app/components/HelpScreen";
 import DashboardScreen from "@/app/components/DashboardScreen";
 import ChildProfileScreen from "@/app/components/ChildProfileScreen";
 import PeopleScreen from "@/app/components/PeopleScreen";
+import MenschenScreen from "@/app/components/MenschenScreen";
+import { ContactDetailModal } from "@/app/components/ContactDetailModal";
+import { type MenschenEntry } from "@/app/lib/menschen";
 import SpacesScreen from "@/app/components/SpacesScreen";
 import ConnectScreen from "@/app/components/ConnectScreen";
 import ChatScreen from "@/app/components/ChatScreen";
@@ -96,7 +99,7 @@ function readNotifSettings() {
 }
 
 export default function App() {
-  const [currentScreen, setCurrentScreen] = useState<"welcome" | "registration" | "dashboard" | "chatList" | "calls" | "profile" | "qrcode" | "settings" | "help" | "childProfile" | "people" | "spaces" | "connect" | "chatConversation" | "documents" | "calendar">(() => {
+  const [currentScreen, setCurrentScreen] = useState<"welcome" | "registration" | "dashboard" | "chatList" | "calls" | "profile" | "qrcode" | "settings" | "help" | "childProfile" | "people" | "menschen" | "spaces" | "connect" | "chatConversation" | "documents" | "calendar">(() => {
     // Sofort prüfen ob Identity existiert — kein Flash zum WelcomeScreen
     const hasIdentity = !!localStorage.getItem("aregoland_identity");
     return hasIdentity ? "dashboard" : "welcome";
@@ -118,6 +121,10 @@ export default function App() {
   const [chatListVersion, setChatListVersion] = useState(0);
   const [contactsVersion, setContactsVersion] = useState(0);
   const [contactStatusMap, setContactStatusMap] = useState<Record<string, ContactStatus>>(() => loadContactStatuses());
+
+  // Menschen-Liste: Live-Refresh + Profil-Detail-Modal
+  const [menschenEntriesVersion, setMenschenEntriesVersion] = useState(0);
+  const [menschenContactDetail, setMenschenContactDetail] = useState<import("@/app/types").Contact | null>(null);
 
   // In-App Toast-Benachrichtigung (auf jedem Screen sichtbar)
   const [toast, setToast] = useState<{ text: string; type: 'info' | 'warning'; onClick?: () => void; actionLabel?: string; onAction?: () => void } | null>(null);
@@ -1501,6 +1508,56 @@ export default function App() {
     openChat(chatData.id, chatData);
   };
 
+  // ── Menschen-Liste: Klick-Pattern (1021c) ─────────────────────────────────
+
+  const handleMenschenOpenChat = (entry: MenschenEntry) => {
+    const persisted = loadPersistedChats().find((c) => c.id === entry.id);
+    if (persisted) {
+      openChat(entry.id, { id: persisted.id, name: persisted.name, avatarUrl: persisted.avatarUrl, isGroup: persisted.isGroup, roomId: persisted.roomId });
+      return;
+    }
+    // Eintrag aus Anruf-Log oder Kontakten ohne Chat → wie handleStartChat
+    const stored = loadContacts().find((c) => c.aregolandId === entry.id);
+    const contact: import("@/app/types").Contact = {
+      id: entry.id,
+      name: stored?.displayName ?? entry.name,
+      avatar: entry.avatar,
+      categories: entry.categories ?? [],
+      type: entry.kind === "group" ? "group" : "individual",
+    };
+    handleStartChat(contact);
+  };
+
+  const handleMenschenOpenProfile = (entry: MenschenEntry) => {
+    if (entry.kind === "person") {
+      const stored = loadContacts().find((c) => c.aregolandId === entry.id);
+      const savedCats: Record<string, string[]> = (() => { try { return JSON.parse(localStorage.getItem("aregoland_contact_categories") ?? "{}"); } catch { return {}; } })();
+      const contact: import("@/app/types").Contact = {
+        id: entry.id,
+        name: stored?.displayName ?? entry.name,
+        avatar: entry.avatar,
+        categories: savedCats[entry.id] ?? entry.categories ?? ["friends"],
+      };
+      setMenschenContactDetail(contact);
+      return;
+    }
+    if (entry.kind === "room") {
+      setSpaceDeepLink({ spaceId: entry.id });
+      setCurrentScreen("spaces");
+      return;
+    }
+    // Gruppe — kein eigener Gruppen-Profil-Screen, fällt zurück auf Chat öffnen
+    handleMenschenOpenChat(entry);
+  };
+
+  const handleMenschenStartCall = (entry: MenschenEntry, type: "audio" | "video") => {
+    handleMenschenOpenChat(entry);
+    setTimeout(() => {
+      const evt = new CustomEvent("aregoland-start-call", { detail: { type } });
+      window.dispatchEvent(evt);
+    }, 300);
+  };
+
   // ── Kontakt entfernen (gegenseitig) ─────────────────────────────────────────
 
   const handleRemoveContact = useCallback((contactId: string) => {
@@ -1894,6 +1951,45 @@ export default function App() {
           onlineContacts={localStorage.getItem("aregoland_hide_online") !== "false" ? undefined : onlineContacts}
           hiddenStatusContacts={hiddenStatusContacts}
           contactsVersion={contactsVersion} onRemoveContact={handleRemoveContact}
+        />
+      )}
+      {currentScreen === "menschen" && (
+        <MenschenScreen
+          onBack={() => setCurrentScreen("dashboard")}
+          onOpenProfile={() => navigateTo("profile")}
+          onOpenQRCode={() => navigateTo("qrcode")}
+          onOpenSettings={() => navigateTo("settings")}
+          onOpenHelp={openHelp}
+          onOpenEntryProfile={handleMenschenOpenProfile}
+          onOpenEntryChat={handleMenschenOpenChat}
+          onStartCall={handleMenschenStartCall}
+          entriesVersion={menschenEntriesVersion + chatListVersion + contactsVersion}
+        />
+      )}
+      {menschenContactDetail && (
+        <ContactDetailModal
+          contact={menschenContactDetail}
+          onClose={() => setMenschenContactDetail(null)}
+          onUpdateContact={(updated) => {
+            setMenschenContactDetail(updated);
+            try {
+              const saved: Record<string, string[]> = JSON.parse(localStorage.getItem("aregoland_contact_categories") ?? "{}");
+              saved[updated.id] = updated.categories;
+              localStorage.setItem("aregoland_contact_categories", JSON.stringify(saved));
+            } catch { /* ignorieren */ }
+            setMenschenEntriesVersion((v) => v + 1);
+          }}
+          tabs={tabs}
+          onStartChat={(c) => { setMenschenContactDetail(null); handleStartChat(c); }}
+          onStartCall={(c, type) => {
+            setMenschenContactDetail(null);
+            handleStartChat(c);
+            setTimeout(() => {
+              const evt = new CustomEvent("aregoland-start-call", { detail: { type } });
+              window.dispatchEvent(evt);
+            }, 300);
+          }}
+          onRemoveContact={(id) => { setMenschenContactDetail(null); handleRemoveContact(id); }}
         />
       )}
       {currentScreen === "childProfile" && <ChildProfileScreen onBack={() => setCurrentScreen("people")} />}
