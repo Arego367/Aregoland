@@ -803,10 +803,10 @@ interface CalendarScreenProps {
   onOpenProfile: () => void;
   onOpenQRCode: () => void;
   onOpenSettings: () => void;
-  onOpenSupport?: () => void;
+  onOpenHelp?: () => void;
 }
 
-export default function CalendarScreen({ onBack, onOpenProfile, onOpenQRCode, onOpenSettings, onOpenSupport }: CalendarScreenProps) {
+export default function CalendarScreen({ onBack, onOpenProfile, onOpenQRCode, onOpenSettings, onOpenHelp }: CalendarScreenProps) {
   const { t } = useTranslation();
   const [events, setEvents] = useState<CalendarEvent[]>(loadEvents);
   const [view, setView] = useState<View>("month");
@@ -1147,7 +1147,7 @@ export default function CalendarScreen({ onBack, onOpenProfile, onOpenQRCode, on
         onOpenProfile={onOpenProfile}
         onOpenQRCode={onOpenQRCode}
         onOpenSettings={onOpenSettings}
-        onOpenSupport={onOpenSupport}
+        onOpenHelp={onOpenHelp}
         centerExtra={
           <DropdownMenu.Root>
             <DropdownMenu.Trigger asChild>

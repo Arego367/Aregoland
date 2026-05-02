@@ -28,6 +28,7 @@ import ChatListScreen from "@/app/components/ChatListScreen";
 import ProfileScreen from "@/app/components/ProfileScreen";
 import QRCodeScreen from "@/app/components/QRCodeScreen";
 import SettingsScreen from "@/app/components/SettingsScreen";
+import HelpScreen from "@/app/components/HelpScreen";
 import DashboardScreen from "@/app/components/DashboardScreen";
 import ChildProfileScreen from "@/app/components/ChildProfileScreen";
 import PeopleScreen from "@/app/components/PeopleScreen";
@@ -95,7 +96,7 @@ function readNotifSettings() {
 }
 
 export default function App() {
-  const [currentScreen, setCurrentScreen] = useState<"welcome" | "registration" | "dashboard" | "chatList" | "calls" | "profile" | "qrcode" | "settings" | "childProfile" | "people" | "spaces" | "connect" | "chatConversation" | "documents" | "calendar">(() => {
+  const [currentScreen, setCurrentScreen] = useState<"welcome" | "registration" | "dashboard" | "chatList" | "calls" | "profile" | "qrcode" | "settings" | "help" | "childProfile" | "people" | "spaces" | "connect" | "chatConversation" | "documents" | "calendar">(() => {
     // Sofort prüfen ob Identity existiert — kein Flash zum WelcomeScreen
     const hasIdentity = !!localStorage.getItem("aregoland_identity");
     return hasIdentity ? "dashboard" : "welcome";
@@ -1416,9 +1417,9 @@ export default function App() {
     }, 1500);
   };
 
-  const navigateTo = (screen: "profile" | "qrcode" | "settings") => {
+  const navigateTo = (screen: "profile" | "qrcode" | "settings" | "help") => {
     // returnTo setzen fuer alle Screens die ueber AppHeader-Dropdown navigieren
-    if (currentScreen !== "profile" && currentScreen !== "qrcode" && currentScreen !== "settings") {
+    if (currentScreen !== "profile" && currentScreen !== "qrcode" && currentScreen !== "settings" && currentScreen !== "help") {
       setReturnTo(currentScreen as any);
     }
     if (screen === "qrcode") setQrCodeMode("display");
@@ -1429,6 +1430,8 @@ export default function App() {
     setSpaceDeepLink({ spaceId: '__aregoland_official__', tab: 'support' });
     setCurrentScreen('spaces');
   }, []);
+
+  const openHelp = () => navigateTo("help");
 
   // ── Chat öffnen ────────────────────────────────────────────────────────────
 
@@ -1761,7 +1764,7 @@ export default function App() {
           onOpenProfile={() => navigateTo("profile")}
           onOpenQRCode={() => navigateTo("qrcode")}
           onOpenSettings={() => navigateTo("settings")}
-          onOpenSupport={openSupport}
+          onOpenHelp={openHelp}
         />
       )}
 
@@ -1770,7 +1773,7 @@ export default function App() {
           onOpenProfile={() => navigateTo("profile")}
           onOpenQRCode={() => navigateTo("qrcode")}
           onOpenSettings={() => navigateTo("settings")}
-          onOpenSupport={openSupport}
+          onOpenHelp={openHelp}
           onBack={() => setCurrentScreen("dashboard")}
           tabs={tabs}
           onUpdateTabs={setTabs}
@@ -1858,13 +1861,16 @@ export default function App() {
           }}
         />
       )}
+      {currentScreen === "help" && (
+        <HelpScreen onBack={() => setCurrentScreen(returnTo)} />
+      )}
       {currentScreen === "people" && (
         <PeopleScreen
           onBack={() => setCurrentScreen("dashboard")}
           onOpenProfile={() => navigateTo("profile")}
           onOpenQRCode={() => navigateTo("qrcode")}
           onOpenSettings={() => navigateTo("settings")}
-          onOpenSupport={openSupport}
+          onOpenHelp={openHelp}
           onOpenChildProfile={() => setCurrentScreen("childProfile")}
           tabs={tabs} onUpdateTabs={setTabs} identity={identity} onStartChat={handleStartChat}
           onStartCall={(contact, type) => { handleStartChat(contact); /* Chat öffnen, dann Anruf starten via setTimeout */ setTimeout(() => { const evt = new CustomEvent('arego-start-call', { detail: { type } }); window.dispatchEvent(evt); }, 300); }}
@@ -1874,8 +1880,8 @@ export default function App() {
         />
       )}
       {currentScreen === "childProfile" && <ChildProfileScreen onBack={() => setCurrentScreen("people")} />}
-      {currentScreen === "calendar" && <CalendarScreen onBack={() => setCurrentScreen("dashboard")} onOpenProfile={() => navigateTo("profile")} onOpenQRCode={() => navigateTo("qrcode")} onOpenSettings={() => navigateTo("settings")} onOpenSupport={openSupport} />}
-      {currentScreen === "spaces" && <SpacesScreen onBack={() => setCurrentScreen("dashboard")} onOpenProfile={() => navigateTo("profile")} onOpenQRCode={() => navigateTo("qrcode")} onOpenSettings={() => navigateTo("settings")} onOpenSupport={openSupport} onShowToast={(text, type) => setToast({ text, type: type ?? 'info' })} deepLink={spaceDeepLink} onDeepLinkConsumed={() => setSpaceDeepLink(null)} />}
+      {currentScreen === "calendar" && <CalendarScreen onBack={() => setCurrentScreen("dashboard")} onOpenProfile={() => navigateTo("profile")} onOpenQRCode={() => navigateTo("qrcode")} onOpenSettings={() => navigateTo("settings")} onOpenHelp={openHelp} />}
+      {currentScreen === "spaces" && <SpacesScreen onBack={() => setCurrentScreen("dashboard")} onOpenProfile={() => navigateTo("profile")} onOpenQRCode={() => navigateTo("qrcode")} onOpenSettings={() => navigateTo("settings")} onOpenHelp={openHelp} onShowToast={(text, type) => setToast({ text, type: type ?? 'info' })} deepLink={spaceDeepLink} onDeepLinkConsumed={() => setSpaceDeepLink(null)} />}
       {currentScreen === "connect" && <ConnectScreen onBack={() => setCurrentScreen("dashboard")} />}
       {currentScreen === "documents" && <DocumentsScreen onBack={() => setCurrentScreen("dashboard")} />}
       {currentScreen === "calls" && <CallsScreen onBack={() => setCurrentScreen("dashboard")} />}

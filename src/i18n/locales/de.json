@@ -23,7 +23,8 @@
     "copy": "Kopieren",
     "share": "Teilen",
     "comingSoon": "{{feature}} kommt bald",
-    "addNew": "Neu hinzufügen"
+    "addNew": "Neu hinzufügen",
+    "help": "Hilfe"
   },
   "tabs": {
     "all": "Alle",
@@ -1396,5 +1397,13 @@
   "calls": {
     "noCallsTitle": "Noch keine Anrufe",
     "noCallsDesc": "Anrufe erscheinen hier, sobald du jemanden angerufen hast oder angerufen wurdest."
+  },
+  "help": {
+    "title": "Hilfe",
+    "supportChat": "Support-Chat zum Aregoland-Team",
+    "usage": "Bedienung der App",
+    "securityFaq": "Sicherheits-FAQ",
+    "emergency": "Notfall-Anlaufstellen",
+    "placeholder": "Inhalt folgt"
   }
 }

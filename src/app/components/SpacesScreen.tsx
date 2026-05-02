@@ -525,13 +525,13 @@ interface SpacesScreenProps {
   onOpenProfile: () => void;
   onOpenQRCode: () => void;
   onOpenSettings: () => void;
-  onOpenSupport?: () => void;
+  onOpenHelp?: () => void;
   onShowToast?: (text: string, type?: 'info' | 'warning') => void;
   deepLink?: { spaceId: string; tab?: string; autoCall?: 'audio' | 'video' } | null;
   onDeepLinkConsumed?: () => void;
 }
 
-export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOpenSettings, onOpenSupport, onShowToast, deepLink, onDeepLinkConsumed }: SpacesScreenProps) {
+export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOpenSettings, onOpenHelp, onShowToast, deepLink, onDeepLinkConsumed }: SpacesScreenProps) {
   const { t } = useTranslation();
   const identity = useMemo(() => loadIdentity(), []);
   const userFsk = useMemo(() => loadFsk(), []);
@@ -2305,7 +2305,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
       onOpenProfile={onOpenProfile}
       onOpenQRCode={onOpenQRCode}
       onOpenSettings={onOpenSettings}
-      onOpenSupport={onOpenSupport}
+      onOpenHelp={onOpenHelp}
       action={action}
     />
   );
@@ -2327,7 +2327,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
           onOpenProfile={onOpenProfile}
           onOpenQRCode={onOpenQRCode}
           onOpenSettings={onOpenSettings}
-          onOpenSupport={onOpenSupport}
+          onOpenHelp={onOpenHelp}
           action={{ icon: Plus, label: t('spaces.newSpace'), onClick: () => setView("newMenu") }}
           rightExtra={spaces.length > 0 ? (
             <div className="flex items-center gap-1">

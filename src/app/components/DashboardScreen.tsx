@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback } from "react";
 import { motion, AnimatePresence } from "motion/react";
-import { MessageCircle, Calendar, Euro, Users, LayoutGrid, CircleDashed, User, Settings, QrCode, LogOut, HeartHandshake, FileText, Globe, Phone } from "lucide-react";
+import { MessageCircle, Calendar, Euro, Users, LayoutGrid, CircleDashed, User, Settings, QrCode, LogOut, HeartHandshake, FileText, Globe, Phone, HelpCircle } from "lucide-react";
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
 import { useTranslation } from 'react-i18next';
 
@@ -9,7 +9,7 @@ interface DashboardScreenProps {
   onOpenProfile: () => void;
   onOpenQRCode: () => void;
   onOpenSettings: () => void;
-  onOpenSupport?: () => void;
+  onOpenHelp?: () => void;
   chatUnreadCount?: number;
 }
 
@@ -25,7 +25,7 @@ function loadAvatar(): { avatarBase64: string | null; initials: string } {
   } catch { return { avatarBase64: null, initials: "" }; }
 }
 
-export default function DashboardScreen({ onNavigate, onOpenProfile, onOpenQRCode, onOpenSettings, onOpenSupport, chatUnreadCount = 0 }: DashboardScreenProps) {
+export default function DashboardScreen({ onNavigate, onOpenProfile, onOpenQRCode, onOpenSettings, onOpenHelp, chatUnreadCount = 0 }: DashboardScreenProps) {
   const [avatar, setAvatar] = useState(loadAvatar);
   const [worldToast, setWorldToast] = useState(false);
 
@@ -160,13 +160,13 @@ export default function DashboardScreen({ onNavigate, onOpenProfile, onOpenQRCod
                 <span className="font-medium">{t('common.settings')}</span>
               </DropdownMenu.Item>
 
-              {onOpenSupport && (
+              {onOpenHelp && (
                 <DropdownMenu.Item
-                  onClick={onOpenSupport}
+                  onClick={onOpenHelp}
                   className="group flex items-center gap-3 px-3 py-2.5 text-sm text-gray-200 rounded-lg hover:bg-blue-600 hover:text-white outline-none cursor-pointer transition-colors"
                 >
-                  <MessageCircle size={18} />
-                  <span className="font-medium">Support</span>
+                  <HelpCircle size={18} />
+                  <span className="font-medium">{t('common.help')}</span>
                 </DropdownMenu.Item>
               )}
 

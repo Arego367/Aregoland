@@ -1,5 +1,5 @@
 import { useTranslation } from "react-i18next";
-import { ArrowLeft, User, QrCode, Settings, MessageCircle } from "lucide-react";
+import { ArrowLeft, User, QrCode, Settings, HelpCircle } from "lucide-react";
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
 import ProfileAvatar from "./ProfileAvatar";
 
@@ -9,7 +9,7 @@ interface AppHeaderProps {
   onOpenProfile: () => void;
   onOpenQRCode: () => void;
   onOpenSettings: () => void;
-  onOpenSupport?: () => void;
+  onOpenHelp?: () => void;
   /** Primary action button in the center */
   action?: {
     icon: React.ComponentType<{ size?: number; className?: string }>;
@@ -22,7 +22,7 @@ interface AppHeaderProps {
   rightExtra?: React.ReactNode;
 }
 
-export default function AppHeader({ title, onBack, onOpenProfile, onOpenQRCode, onOpenSettings, onOpenSupport, action, centerExtra, rightExtra }: AppHeaderProps) {
+export default function AppHeader({ title, onBack, onOpenProfile, onOpenQRCode, onOpenSettings, onOpenHelp, action, centerExtra, rightExtra }: AppHeaderProps) {
   const { t } = useTranslation();
 
   return (
@@ -90,13 +90,13 @@ export default function AppHeader({ title, onBack, onOpenProfile, onOpenQRCode, 
                 <span className="font-medium">{t("common.settings")}</span>
               </DropdownMenu.Item>
 
-              {onOpenSupport && (
+              {onOpenHelp && (
                 <DropdownMenu.Item
-                  onClick={onOpenSupport}
+                  onClick={onOpenHelp}
                   className="group flex items-center gap-3 px-3 py-2.5 text-sm text-gray-200 rounded-lg hover:bg-blue-600 hover:text-white outline-none cursor-pointer transition-colors"
                 >
-                  <MessageCircle size={18} />
-                  <span className="font-medium">Support</span>
+                  <HelpCircle size={18} />
+                  <span className="font-medium">{t("common.help")}</span>
                 </DropdownMenu.Item>
               )}
             </DropdownMenu.Content>

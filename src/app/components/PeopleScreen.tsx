@@ -20,7 +20,7 @@ interface PeopleScreenProps {
   onOpenProfile: () => void;
   onOpenQRCode: () => void;
   onOpenSettings: () => void;
-  onOpenSupport?: () => void;
+  onOpenHelp?: () => void;
   onOpenChildProfile: () => void;
   tabs: Tab[];
   onUpdateTabs: (tabs: Tab[]) => void;
@@ -33,7 +33,7 @@ interface PeopleScreenProps {
   onRemoveContact?: (contactId: string) => void;
 }
 
-export default function PeopleScreen({ onBack, onOpenProfile, onOpenQRCode, onOpenSettings, onOpenSupport, tabs, onUpdateTabs, identity, onStartChat, onStartCall, onlineContacts, hiddenStatusContacts, contactsVersion, onRemoveContact }: PeopleScreenProps) {
+export default function PeopleScreen({ onBack, onOpenProfile, onOpenQRCode, onOpenSettings, onOpenHelp, tabs, onUpdateTabs, identity, onStartChat, onStartCall, onlineContacts, hiddenStatusContacts, contactsVersion, onRemoveContact }: PeopleScreenProps) {
   const { t } = useTranslation();
   const [activeTab, setActiveTab] = useState<string>("all");
   const [selectedContact, setSelectedContact] = useState<Contact | null>(null);
@@ -110,7 +110,7 @@ export default function PeopleScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
         onOpenProfile={onOpenProfile}
         onOpenQRCode={onOpenQRCode}
         onOpenSettings={onOpenSettings}
-        onOpenSupport={onOpenSupport}
+        onOpenHelp={onOpenHelp}
         action={{ icon: UserPlus, label: t('people.newContact'), onClick: () => setIsAddContactOpen(true) }}
         rightExtra={
           <button onClick={() => { setSearchOpen(!searchOpen); if (!searchOpen) { setSearchQuery(""); setSearchResults([]); } }}
