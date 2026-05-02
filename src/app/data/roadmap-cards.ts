@@ -74,7 +74,7 @@ const allItems: RoadmapItem[] = [
   },
   {
     title: "Aregoland Official Space",
-    desc: "Unser zentraler Raum — hier findest du Neuigkeiten, diese Roadmap und den Support-Chat. Support-Anfragen werden automatisch als GitHub Issues erstellt, mit Arego-ID Vertrauenssystem und Rate-Limiting.",
+    desc: "Unser zentraler Raum — hier findest du Neuigkeiten, diese Roadmap und den Support-Chat. Support-Anfragen werden automatisch als GitHub Issues erstellt, mit Aregoland-ID Vertrauenssystem und Rate-Limiting.",
     cards: ["account/support"],
   },
   {

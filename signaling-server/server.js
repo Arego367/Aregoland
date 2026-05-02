@@ -1051,7 +1051,7 @@ const server = createServer(async (req, res) => {
       }
 
       const title = message.slice(0, 60) + (message.length > 60 ? '…' : '');
-      const issueBody = `${message}\n\n---\n**Arego-ID:** \`${arego_id}\`\n**Gesendet:** ${new Date().toISOString()}`;
+      const issueBody = `${message}\n\n---\n**Aregoland-ID:** \`${arego_id}\`\n**Gesendet:** ${new Date().toISOString()}`;
 
       const ghRes = await fetch(`https://api.github.com/repos/${GITHUB_REPO}/issues`, {
         method: 'POST',
@@ -2877,7 +2877,7 @@ wss.on('connection', (ws) => {
     if (msg.type === 'auth') {
       const aregoId = String(msg.aregoId ?? '').slice(0, 64);
       if (!aregoId) {
-        ws.send(JSON.stringify({ type: 'auth_error', error: 'missing_id', message: 'Arego-ID fehlt' }));
+        ws.send(JSON.stringify({ type: 'auth_error', error: 'missing_id', message: 'Aregoland-ID fehlt' }));
         ws.close(4001, 'Missing aregoId');
         return;
       }

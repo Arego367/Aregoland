@@ -177,7 +177,7 @@ export default function PrivacyTab({ onBack, t }: PrivacyTabProps) {
               <div className="space-y-1.5">
                 <p className="text-[10px] text-gray-500 font-medium">{t('settings.discoverableDataLabel')}</p>
                 <div className="flex flex-wrap gap-1.5">
-                  <span className="px-2 py-0.5 rounded-md text-[10px] font-medium bg-blue-500/15 text-blue-400">Arego-ID</span>
+                  <span className="px-2 py-0.5 rounded-md text-[10px] font-medium bg-blue-500/15 text-blue-400">Aregoland-ID</span>
                   <span className="px-2 py-0.5 rounded-md text-[10px] font-medium bg-purple-500/15 text-purple-400">{t('settings.firstName')}</span>
                   <span className="px-2 py-0.5 rounded-md text-[10px] font-medium bg-purple-500/15 text-purple-400">{t('settings.lastName')}</span>
                   <span className="px-2 py-0.5 rounded-md text-[10px] font-medium bg-cyan-500/15 text-cyan-400">{t('settings.nickname')}</span>

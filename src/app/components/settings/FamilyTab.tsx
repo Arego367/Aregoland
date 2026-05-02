@@ -474,7 +474,7 @@ export default function FamilyTab({ onBack, t, onFskUpdated }: FamilyTabProps) {
               </div>
 
               <div className="bg-gray-800/50 rounded-2xl border border-gray-700/50 p-4">
-                <p className="text-[10px] text-gray-600 uppercase tracking-wider mb-1">Arego-ID</p>
+                <p className="text-[10px] text-gray-600 uppercase tracking-wider mb-1">Aregoland-ID</p>
                 <p className="text-sm text-gray-400 font-mono">{activeChild.child_id}</p>
               </div>
             </>}
