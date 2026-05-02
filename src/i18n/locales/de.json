@@ -1404,6 +1404,12 @@
     "usage": "Bedienung der App",
     "securityFaq": "Sicherheits-FAQ",
     "emergency": "Notfall-Anlaufstellen",
-    "placeholder": "Inhalt folgt"
+    "placeholder": "Inhalt folgt",
+    "bedienung": {
+      "back": "Zurück zur Hilfe",
+      "backToList": "Zurück zur Übersicht",
+      "searchPlaceholder": "In der Bedienungsanleitung suchen …",
+      "noResults": "Keine Treffer."
+    }
   }
 }

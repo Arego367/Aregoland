@@ -1,6 +1,8 @@
-import { useState } from "react";
+import { lazy, Suspense, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ArrowLeft, ChevronRight, MessageCircle, BookOpen, Shield, Phone } from "lucide-react";
+
+const BedienungTab = lazy(() => import("./BedienungTab"));
 
 type HelpSubmenu = "main" | "usage" | "securityFaq" | "emergency";
 
@@ -15,7 +17,13 @@ export default function HelpScreen({ onBack, onOpenSupport }: HelpScreenProps) {
 
   const goMain = () => setActive("main");
 
-  if (active === "usage") return <PlaceholderTab onBack={goMain} title={t("help.usage")} chapter="2.3.2" />;
+  if (active === "usage") {
+    return (
+      <Suspense fallback={<BedienungLoading />}>
+        <BedienungTab onBack={goMain} />
+      </Suspense>
+    );
+  }
   if (active === "securityFaq") return <PlaceholderTab onBack={goMain} title={t("help.securityFaq")} chapter="2.3.4" />;
   if (active === "emergency") return <PlaceholderTab onBack={goMain} title={t("help.emergency")} chapter="2.3.5" />;
 
@@ -92,6 +100,14 @@ export default function HelpScreen({ onBack, onOpenSupport }: HelpScreenProps) {
           </div>
         </div>
       </div>
+    </div>
+  );
+}
+
+function BedienungLoading() {
+  return (
+    <div data-chapter="2.3.2" className="flex flex-col h-screen w-full bg-gray-900 text-white items-center justify-center">
+      <div className="h-6 w-6 rounded-full border-2 border-gray-700 border-t-emerald-400 animate-spin" />
     </div>
   );
 }
