@@ -8,7 +8,7 @@ import {
   Pin, ThumbsUp, MessageSquare, Megaphone, Newspaper, Send, Lock, Layers,
   Paperclip, Mic, Play, Pause, Download, AtSign, Image as ImageIcon, FileText, Square,
   Search, Tag, CheckCircle2, Hammer, Sparkles, Map, ArrowUpDown, SortAsc, EyeOff, Camera, RotateCcw, Copy, LogOut, Phone, Video,
-  ClipboardList, Filter
+  ClipboardList, Filter, Bell, BellOff
 } from "lucide-react";
 import { useTranslation } from 'react-i18next';
 import i18n from '@/i18n/i18n';
@@ -37,6 +37,7 @@ import SpaceCallOverlay from "./SpaceCallOverlay";
 import AddParticipantSheet from "./AddParticipantSheet";
 import { SpaceCallManager, type SpaceCallState, type SpaceCallMode, type SpaceCallParticipant, type CallMediaType } from "@/app/lib/space-call-manager";
 import { notifySpacesChanged } from "@/app/lib/spaces-events";
+import { getRoomFloatingSettings, setRoomFloatingSettings, type RoomNotificationsMode } from "@/app/lib/menschen-rooms";
 
 const AREGOLAND_OFFICIAL_ID = "__aregoland_official__";
 
@@ -5197,6 +5198,66 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                         </button>
                       ))}
                     </div>
+                  </SettingsSection>
+                  </div>
+
+                  {/* ── Menschen (Floating + Benachrichtigungen) ── */}
+                  <div>
+                  <SettingsSection id="menschen" icon={<Users size={16} />} title={t('spaces.menschenSection')} visible={canSeeSection("visibility")} isOpen={settingsOpen["menschen"] ?? false} onToggle={() => toggleSection("menschen")}>
+                    {(() => {
+                      const floating = getRoomFloatingSettings(selectedSpace.id);
+                      return (
+                        <div className="space-y-3">
+                          {/* In Hauptliste zeigen */}
+                          <div className="flex items-start gap-3 p-3 bg-gray-800/50 rounded-xl border border-gray-700/50">
+                            <div className="flex-1 min-w-0">
+                              <p className="text-sm font-semibold text-white">{t('spaces.menschenShowInList')}</p>
+                              <p className="text-[11px] text-gray-500 mt-0.5">{t('spaces.menschenShowInListDesc')}</p>
+                            </div>
+                            <button
+                              role="switch"
+                              aria-checked={floating.showInMenschen}
+                              onClick={() => {
+                                setRoomFloatingSettings(selectedSpace.id, { showInMenschen: !floating.showInMenschen });
+                                onShowToast?.("Änderung gespeichert", "info");
+                                setSettingsOpen(prev => ({ ...prev }));
+                              }}
+                              className={`relative w-11 h-6 rounded-full transition-colors shrink-0 ${floating.showInMenschen ? 'bg-blue-500' : 'bg-gray-700'}`}
+                              title={t('spaces.menschenShowInList')}
+                            >
+                              <span className={`absolute top-0.5 left-0.5 w-5 h-5 rounded-full bg-white transition-transform ${floating.showInMenschen ? 'translate-x-5' : ''}`} />
+                            </button>
+                          </div>
+
+                          {/* Benachrichtigungen */}
+                          <div className="space-y-1.5">
+                            <p className="text-[11px] font-semibold text-gray-400 uppercase tracking-wider px-1">{t('spaces.menschenNotifications')}</p>
+                            {([
+                              { id: "all" as RoomNotificationsMode, label: t('spaces.menschenNotifAll'), desc: t('spaces.menschenNotifAllDesc'), icon: <Bell size={14} /> },
+                              { id: "mentions" as RoomNotificationsMode, label: t('spaces.menschenNotifMentions'), desc: t('spaces.menschenNotifMentionsDesc'), icon: <AtSign size={14} /> },
+                              { id: "muted" as RoomNotificationsMode, label: t('spaces.menschenNotifMuted'), desc: t('spaces.menschenNotifMutedDesc'), icon: <BellOff size={14} /> },
+                            ]).map(opt => {
+                              const active = floating.notifications === opt.id;
+                              return (
+                                <button key={opt.id}
+                                  onClick={() => {
+                                    setRoomFloatingSettings(selectedSpace.id, { notifications: opt.id });
+                                    onShowToast?.("Änderung gespeichert", "info");
+                                    setSettingsOpen(prev => ({ ...prev }));
+                                  }}
+                                  className={`w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-left transition-all border ${active ? "bg-blue-600/20 text-blue-400 border-blue-500/50" : "bg-gray-800/50 text-gray-400 border-gray-700/50 hover:bg-gray-800"}`}>
+                                  <div className={active ? "text-blue-400" : "text-gray-500"}>{opt.icon}</div>
+                                  <div className="flex-1 min-w-0">
+                                    <span className="text-xs font-medium block">{opt.label}</span>
+                                    <span className="text-[10px] opacity-70 block mt-0.5">{opt.desc}</span>
+                                  </div>
+                                </button>
+                              );
+                            })}
+                          </div>
+                        </div>
+                      );
+                    })()}
                   </SettingsSection>
                   </div>
 

@@ -3,6 +3,7 @@
 import { loadContacts } from "@/app/auth/contacts";
 import { loadCallLog, type CallLogEntry } from "@/app/lib/calls";
 import { loadPersistedChats, type PersistedChat } from "@/app/lib/chats";
+import { loadFloatingRoomEntries } from "@/app/lib/menschen-rooms";
 
 export type MenschenKind = "person" | "group" | "room";
 
@@ -29,6 +30,10 @@ export interface MenschenEntry {
   lastCallAt: number;
   /** roomId wenn kind === 'room' */
   roomId?: string;
+  /** Bei kind="room": Channel-Id der letzten Aktivität (zur Navigation). */
+  roomChannelId?: string;
+  /** Bei kind="room": Avatar-Farb-Klassen (Tailwind gradient) für Fallback. */
+  roomColor?: string;
 }
 
 const CONTACT_CATEGORIES_KEY = "aregoland_contact_categories";
@@ -118,6 +123,11 @@ export function buildMenschenEntries(): MenschenEntry[] {
     if (entry.kind === "person") {
       entry.categories = cats[entry.id] ?? (contactIds.has(entry.id) ? ["friends"] : []);
     }
+  }
+
+  // Floating-Räume aus Pro-Raum-Setting (siehe Aufgabe 1021h) hinzufügen.
+  for (const room of loadFloatingRoomEntries()) {
+    byId.set(room.id, room);
   }
 
   return Array.from(byId.values());

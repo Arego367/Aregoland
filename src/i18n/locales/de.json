@@ -1481,6 +1481,8 @@
       "groups": "Bestimmte Gruppen",
       "rooms": "Bestimmte Räume",
       "delete": "Reiter löschen"
-    }
+    },
+    "roomMarker": "Raum",
+    "roomMuted": "Stumm geschaltet"
   }
 }
