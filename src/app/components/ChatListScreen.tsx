@@ -76,10 +76,19 @@ export default function ChatListScreen({ onOpenProfile, onOpenQRCode, onOpenSett
     const contact: Contact = {
       id: chat.id,
       name: chat.name,
-      avatar: chat.avatarUrl,
+      avatar: chat.avatarUrl ?? "",
       categories: [chat.category || "other"], // simple casting
     };
     setSelectedContact(contact);
+  };
+
+  const getChatInitials = (name: string): string => {
+    const parts = name.trim().split(/\s+/);
+    const first = parts[0] ?? "";
+    const second = parts.slice(1).join(" ");
+    const i1 = (first[0] ?? "").toUpperCase();
+    const i2 = (second[0] ?? first[1] ?? "").toUpperCase();
+    return i1 + i2;
   };
 
   // Nur echte persistierte Chats anzeigen, nach Tab + Suche gefiltert
@@ -179,11 +188,17 @@ export default function ChatListScreen({ onOpenProfile, onOpenQRCode, onOpenSett
               >
                 <div className="relative" onClick={(e) => handleAvatarClick(e, chat)}>
                   <div className="w-14 h-14 rounded-full overflow-hidden bg-gray-800 border border-gray-700 hover:border-blue-500 transition-colors">
-                    <ImageWithFallback
-                      src={chat.avatarUrl}
-                      alt={chat.name}
-                      className="w-full h-full object-cover"
-                    />
+                    {chat.avatarUrl ? (
+                      <ImageWithFallback
+                        src={chat.avatarUrl}
+                        alt={chat.name}
+                        className="w-full h-full object-cover"
+                      />
+                    ) : (
+                      <div className="w-full h-full bg-gradient-to-br from-blue-600 to-blue-400 flex items-center justify-center">
+                        <span className="text-base font-bold text-white select-none">{getChatInitials(chat.name)}</span>
+                      </div>
+                    )}
                   </div>
                   {chat.isGroup ? (
                     <div className="absolute -bottom-1 -right-1 bg-gray-900 rounded-full p-0.5">
