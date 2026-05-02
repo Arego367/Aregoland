@@ -36,6 +36,7 @@ import { roadmapSections, type RoadmapStatus } from "@/app/data/roadmap-cards";
 import SpaceCallOverlay from "./SpaceCallOverlay";
 import AddParticipantSheet from "./AddParticipantSheet";
 import { SpaceCallManager, type SpaceCallState, type SpaceCallMode, type SpaceCallParticipant, type CallMediaType } from "@/app/lib/space-call-manager";
+import { notifySpacesChanged } from "@/app/lib/spaces-events";
 
 const AREGOLAND_OFFICIAL_ID = "__aregoland_official__";
 
@@ -296,6 +297,7 @@ function createGlobalChannel(spaceId: string): SpaceChannel {
 
 function saveSpaces(spaces: Space[]) {
   localStorage.setItem(SPACES_KEY, JSON.stringify(spaces.filter(s => s.id !== AREGOLAND_OFFICIAL_ID)));
+  notifySpacesChanged();
 }
 
 const APPEARANCE_KEY = "aregoland_space_appearance";
@@ -3334,6 +3336,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
             const idx = all.findIndex((s: any) => s.id === selectedSpace.id);
             if (idx >= 0) { all[idx] = updated; }
             localStorage.setItem("aregoland_spaces", JSON.stringify(all));
+            notifySpacesChanged();
           } catch { /* ignore */ }
           setSelectedSpace(updated);
           if (onShowToast) onShowToast(t('call.participantAdded', { name: contact.displayName }), 'info');
