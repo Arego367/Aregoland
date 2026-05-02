@@ -1,6 +1,5 @@
 import { motion, AnimatePresence } from "motion/react";
 import { MessageCircle, ArrowRight, UserPlus, History, ShieldAlert, ChevronLeft, Camera, Loader2, ChevronDown, ShieldCheck, Smartphone, HardDrive, Lock, Check, Cloud, Users } from "lucide-react";
-import { ImageWithFallback } from "@/app/components/ImageWithFallback";
 import { useState, useRef, useEffect, useCallback } from "react";
 import { importFromRecoveryPayload, decodeChildLinkPayload, createChildIdentity, recoverByEudiHash } from "@/app/auth/identity";
 import { readBackupFile, decryptBackup, restoreBackup, downloadAndRestoreCloudBackup, fetchOnlineContacts, getRestoredSpaces, type BackupFileInfo } from "@/app/lib/backup";
@@ -193,14 +192,12 @@ export default function WelcomeScreen({ onGetStarted }: WelcomeScreenProps) {
         )}
       </div>
 
-      {/* Background Image with Overlay */}
+      {/* Background Gradient */}
       <div className="absolute inset-0 z-0">
-        <ImageWithFallback
-          src="https://images.unsplash.com/photo-1585905208683-e47c3b3d2bc8?crop=entropy&cs=tinysrgb&fit=max&fm=jpg&ixid=M3w3Nzg4Nzd8MHwxfHNlYXJjaHwxfHxhYnN0cmFjdCUyMHNvY2lhbCUyMGNvbm5lY3Rpb24lMjBjb21tdW5pY2F0aW9uJTIwbWluaW1hbGlzdHxlbnwxfHx8fDE3Njk2ODkzODN8MA&ixlib=rb-4.1.0&q=80&w=1080&utm_source=figma&utm_medium=referral"
-          alt="Background"
-          className="w-full h-full object-cover opacity-60"
-        />
-        <div className="absolute inset-0 bg-gradient-to-b from-gray-950/80 via-gray-900/80 to-gray-950/95" />
+        <div className="absolute inset-0 bg-gradient-to-br from-gray-900 via-gray-950 to-black" />
+        <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_top,_rgba(59,130,246,0.18),_transparent_55%)]" />
+        <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_bottom_right,_rgba(99,102,241,0.12),_transparent_60%)]" />
+        <div className="absolute inset-0 bg-gradient-to-b from-gray-950/40 via-gray-900/40 to-gray-950/80" />
       </div>
 
       {/* Content */}
