@@ -7,6 +7,13 @@ import type { CalendarEvent, InviteStatus } from "@/app/types";
 
 const INVITATIONS_KEY = "arego_calendar_invitations";
 
+// Notify other components (e.g. CalendarScreen) that the invitations store changed.
+function notifyChange() {
+  if (typeof window !== "undefined") {
+    window.dispatchEvent(new Event("arego-calendar-invitations-changed"));
+  }
+}
+
 export interface ReceivedInvitation {
   eventId: string;
   title: string;
@@ -28,6 +35,7 @@ export function loadInvitations(): ReceivedInvitation[] {
 
 export function saveInvitations(invitations: ReceivedInvitation[]) {
   localStorage.setItem(INVITATIONS_KEY, JSON.stringify(invitations));
+  notifyChange();
 }
 
 export function addInvitation(inv: Omit<ReceivedInvitation, "myStatus" | "receivedAt">): ReceivedInvitation {
@@ -80,11 +88,13 @@ export function invitationsToEvents(invitations: ReceivedInvitation[]): Calendar
     }));
 }
 
-/** Pending invitation queue for offline sending */
-const QUEUE_KEY = "arego_calendar_invite_queue";
+// ── Pending Outbox per Room (offline-tolerantes Senden) ──────────────────────
 
-export interface QueuedInvite {
-  roomId: string;
+const PENDING_PREFIX = "arego_calendar_pending_";
+
+export interface PendingInvite {
+  kind: "invite";
+  eventId: string;
   invite: {
     _t: "calendar_invite";
     eventId: string;
@@ -98,18 +108,45 @@ export interface QueuedInvite {
   };
 }
 
-export function queueInvite(item: QueuedInvite) {
-  const queue = loadQueue();
-  queue.push(item);
-  localStorage.setItem(QUEUE_KEY, JSON.stringify(queue));
+export interface PendingRsvp {
+  kind: "rsvp";
+  eventId: string;
+  rsvp: {
+    _t: "calendar_rsvp";
+    eventId: string;
+    responderAregoId: string;
+    responderName: string;
+    status: InviteStatus;
+  };
 }
 
-export function loadQueue(): QueuedInvite[] {
+export type PendingCalendarItem = PendingInvite | PendingRsvp;
+
+export function loadCalendarPending(roomId: string): PendingCalendarItem[] {
   try {
-    return JSON.parse(localStorage.getItem(QUEUE_KEY) ?? "[]");
+    return JSON.parse(localStorage.getItem(PENDING_PREFIX + roomId) ?? "[]");
   } catch { return []; }
 }
 
-export function clearQueue() {
-  localStorage.removeItem(QUEUE_KEY);
+export function addCalendarPending(roomId: string, item: PendingCalendarItem) {
+  const queue = loadCalendarPending(roomId);
+  // Dedupe: für RSVPs gleichen Events ersetzen, für Invites ebenfalls (Updates)
+  const filtered = queue.filter((q) => !(q.kind === item.kind && q.eventId === item.eventId));
+  filtered.push(item);
+  localStorage.setItem(PENDING_PREFIX + roomId, JSON.stringify(filtered));
+}
+
+export function removeCalendarPending(roomId: string, kind: "invite" | "rsvp", eventId: string) {
+  const queue = loadCalendarPending(roomId);
+  const remaining = queue.filter((q) => !(q.kind === kind && q.eventId === eventId));
+  if (remaining.length === 0) localStorage.removeItem(PENDING_PREFIX + roomId);
+  else localStorage.setItem(PENDING_PREFIX + roomId, JSON.stringify(remaining));
+}
+
+export function listPendingRooms(): string[] {
+  const rooms: string[] = [];
+  for (const key of Object.keys(localStorage)) {
+    if (key.startsWith(PENDING_PREFIX)) rooms.push(key.slice(PENDING_PREFIX.length));
+  }
+  return rooms;
 }

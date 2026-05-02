@@ -1,0 +1,62 @@
+/**
+ * Calendar Events store — shared localStorage access used by CalendarScreen
+ * and by App.tsx (to mutate when an RSVP arrives via P2P while the calendar
+ * screen isn't mounted).
+ */
+
+import type { CalendarEvent, InviteStatus } from "@/app/types";
+
+export const CALENDAR_EVENTS_KEY = "arego_calendar_events";
+
+export function loadCalendarEvents(): CalendarEvent[] {
+  try {
+    const raw = localStorage.getItem(CALENDAR_EVENTS_KEY);
+    const events: CalendarEvent[] = raw ? JSON.parse(raw) : [];
+    // Migrate legacy single-reminder field into the reminders array
+    for (const ev of events) {
+      if (!ev.reminders) {
+        if (ev.reminder && ev.reminder !== "none") {
+          ev.reminders = [{ preset: ev.reminder, customMinutes: ev.customReminderMinutes }];
+        } else {
+          ev.reminders = [];
+        }
+      }
+    }
+    return events;
+  } catch {
+    return [];
+  }
+}
+
+export function saveCalendarEvents(events: CalendarEvent[]) {
+  localStorage.setItem(CALENDAR_EVENTS_KEY, JSON.stringify(events));
+}
+
+function notifyChange() {
+  if (typeof window !== "undefined") {
+    window.dispatchEvent(new Event("arego-calendar-events-changed"));
+  }
+}
+
+/**
+ * Apply a received RSVP to the local event store.
+ * Returns true if a matching event + invitee were found and updated.
+ */
+export function applyReceivedRsvp(
+  eventId: string,
+  responderAregoId: string,
+  status: InviteStatus,
+): boolean {
+  const events = loadCalendarEvents();
+  const idx = events.findIndex((e) => e.id === eventId);
+  if (idx < 0) return false;
+  const ev = events[idx];
+  if (!ev.invitees) return false;
+  const invIdx = ev.invitees.findIndex((i) => i.aregoId === responderAregoId);
+  if (invIdx < 0) return false;
+  ev.invitees = ev.invitees.map((inv, i) => (i === invIdx ? { ...inv, status } : inv));
+  events[idx] = ev;
+  saveCalendarEvents(events);
+  notifyChange();
+  return true;
+}
