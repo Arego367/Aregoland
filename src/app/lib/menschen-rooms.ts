@@ -1,4 +1,4 @@
-/** Floating-Logik für Räume in der Menschen-Liste (siehe Aufgabe 1021h). */
+/** Floating-Logik für Räume in der Menschen-Liste (siehe Aufgabe 1021h) und Pro-Raum-Anruf-Verbergen (1021i). */
 
 import type { MenschenEntry } from "@/app/lib/menschen";
 
@@ -11,16 +11,26 @@ export type RoomNotificationsMode = "all" | "mentions" | "muted";
 export interface RoomFloatingSettings {
   showInMenschen: boolean;
   notifications: RoomNotificationsMode;
+  /** 1021i: Anruf+Video-Knöpfe in Mitglieder-Listen verbergen (nur Detail-Bildschirm). */
+  hideCallButtons: boolean;
+  /** 1021i: Mein eigenes Kind ist Mitglied dieses Raums — aktiviert 1021l-Schutz-Logik. */
+  childMode: boolean;
 }
 
 export const DEFAULT_ROOM_FLOATING: RoomFloatingSettings = {
   showInMenschen: false,
   notifications: "all",
+  hideCallButtons: false,
+  childMode: false,
 };
 
 interface MinimalChannel {
   id: string;
   unreadCount?: number;
+}
+
+interface MinimalMember {
+  aregolandId: string;
 }
 
 interface MinimalSpace {
@@ -29,6 +39,7 @@ interface MinimalSpace {
   color?: string;
   channels?: MinimalChannel[];
   subrooms?: { channels?: MinimalChannel[] }[];
+  members?: MinimalMember[];
 }
 
 interface MinimalChatMessage {
@@ -69,6 +80,8 @@ export function getRoomFloatingSettings(spaceId: string): RoomFloatingSettings {
   return {
     showInMenschen: !!stored.showInMenschen,
     notifications: stored.notifications ?? DEFAULT_ROOM_FLOATING.notifications,
+    hideCallButtons: !!stored.hideCallButtons,
+    childMode: !!stored.childMode,
   };
 }
 
@@ -79,8 +92,10 @@ export function setRoomFloatingSettings(
   const all = loadAllFloating();
   const current = all[spaceId] ?? { ...DEFAULT_ROOM_FLOATING };
   const next: RoomFloatingSettings = {
-    showInMenschen: patch.showInMenschen ?? current.showInMenschen,
-    notifications: patch.notifications ?? current.notifications,
+    showInMenschen: patch.showInMenschen ?? current.showInMenschen ?? DEFAULT_ROOM_FLOATING.showInMenschen,
+    notifications: patch.notifications ?? current.notifications ?? DEFAULT_ROOM_FLOATING.notifications,
+    hideCallButtons: patch.hideCallButtons ?? current.hideCallButtons ?? DEFAULT_ROOM_FLOATING.hideCallButtons,
+    childMode: patch.childMode ?? current.childMode ?? DEFAULT_ROOM_FLOATING.childMode,
   };
   all[spaceId] = next;
   writeJson(ROOM_FLOATING_KEY, all);
@@ -167,6 +182,25 @@ export function loadFloatingRoomEntries(): MenschenEntry[] {
       roomColor: space.color,
     };
     result.push(entry);
+  }
+  return result;
+}
+
+/**
+ * 1021i: Liefert die AregolandIDs aller Personen, deren 1:1-Anruf-Knöpfe in Listen-
+ * Ansichten (Menschen-Liste, Mitglieder-Anzeige) verborgen werden sollen — weil
+ * sie Mitglieder eines Raums mit aktiviertem hideCallButtons-Setting sind.
+ */
+export function loadHiddenCallingMemberIds(): Set<string> {
+  if (typeof window === "undefined") return new Set();
+  const result = new Set<string>();
+  const spaces = readJson<MinimalSpace[]>(SPACES_KEY, []);
+  for (const space of spaces) {
+    const settings = getRoomFloatingSettings(space.id);
+    if (!settings.hideCallButtons) continue;
+    for (const m of space.members ?? []) {
+      if (m.aregolandId) result.add(m.aregolandId);
+    }
   }
   return result;
 }

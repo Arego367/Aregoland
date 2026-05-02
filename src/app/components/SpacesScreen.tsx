@@ -5363,6 +5363,48 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                               );
                             })}
                           </div>
+
+                          {/* 1021i: Anruf-Knöpfe verstecken */}
+                          <div className="flex items-start gap-3 p-3 bg-gray-800/50 rounded-xl border border-gray-700/50">
+                            <div className="flex-1 min-w-0">
+                              <p className="text-sm font-semibold text-white">{t('spaces.menschenHideCalls')}</p>
+                              <p className="text-[11px] text-gray-500 mt-0.5">{t('spaces.menschenHideCallsDesc')}</p>
+                            </div>
+                            <button
+                              role="switch"
+                              aria-checked={floating.hideCallButtons}
+                              onClick={() => {
+                                setRoomFloatingSettings(selectedSpace.id, { hideCallButtons: !floating.hideCallButtons });
+                                onShowToast?.("Änderung gespeichert", "info");
+                                setSettingsOpen(prev => ({ ...prev }));
+                              }}
+                              className={`relative w-11 h-6 rounded-full transition-colors shrink-0 ${floating.hideCallButtons ? 'bg-blue-500' : 'bg-gray-700'}`}
+                              title={t('spaces.menschenHideCalls')}
+                            >
+                              <span className={`absolute top-0.5 left-0.5 w-5 h-5 rounded-full bg-white transition-transform ${floating.hideCallButtons ? 'translate-x-5' : ''}`} />
+                            </button>
+                          </div>
+
+                          {/* 1021i: Mein Kind hier mit drin (aktiviert 1021l-Schutz) */}
+                          <div className="flex items-start gap-3 p-3 bg-gray-800/50 rounded-xl border border-gray-700/50">
+                            <div className="flex-1 min-w-0">
+                              <p className="text-sm font-semibold text-white">{t('spaces.menschenChildMode')}</p>
+                              <p className="text-[11px] text-gray-500 mt-0.5">{t('spaces.menschenChildModeDesc')}</p>
+                            </div>
+                            <button
+                              role="switch"
+                              aria-checked={floating.childMode}
+                              onClick={() => {
+                                setRoomFloatingSettings(selectedSpace.id, { childMode: !floating.childMode });
+                                onShowToast?.("Änderung gespeichert", "info");
+                                setSettingsOpen(prev => ({ ...prev }));
+                              }}
+                              className={`relative w-11 h-6 rounded-full transition-colors shrink-0 ${floating.childMode ? 'bg-pink-500' : 'bg-gray-700'}`}
+                              title={t('spaces.menschenChildMode')}
+                            >
+                              <span className={`absolute top-0.5 left-0.5 w-5 h-5 rounded-full bg-white transition-transform ${floating.childMode ? 'translate-x-5' : ''}`} />
+                            </button>
+                          </div>
                         </div>
                       );
                     })()}

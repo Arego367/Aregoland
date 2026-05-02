@@ -4,7 +4,7 @@ import { Phone, Video, PhoneMissed, MessageSquare, Users, BellOff, Inbox, ArrowL
 import AppHeader from "./AppHeader";
 import { ImageWithFallback } from "@/app/components/ImageWithFallback";
 import { loadMenschenEntries, type MenschenEntry, type MenschenLastActivity } from "@/app/lib/menschen";
-import { getRoomFloatingSettings } from "@/app/lib/menschen-rooms";
+import { getRoomFloatingSettings, loadHiddenCallingMemberIds } from "@/app/lib/menschen-rooms";
 import { loadRequestMode, loadRequests, acceptRequest, rejectRequest, type MenschenRequest } from "@/app/lib/menschen-requests";
 
 interface MenschenScreenProps {
@@ -102,9 +102,12 @@ export default function MenschenScreen({
   const [view, setView] = useState<"list" | "requests">("list");
   const [requestMode, setRequestModeLocal] = useState<"strict" | "locker">("strict");
   const [requests, setRequests] = useState<MenschenRequest[]>([]);
+  // 1021i: Mitglieder von Räumen mit hideCallButtons → Anruf-Knöpfe in der Liste verbergen.
+  const [hiddenCallIds, setHiddenCallIds] = useState<Set<string>>(() => new Set());
 
   useEffect(() => {
     setEntries(loadMenschenEntries());
+    setHiddenCallIds(loadHiddenCallingMemberIds());
   }, [entriesVersion]);
 
   useEffect(() => {
@@ -321,8 +324,8 @@ export default function MenschenScreen({
                     </div>
                   </div>
 
-                  {/* Call buttons (Räume haben keine 1:1-Anruf-Knöpfe) */}
-                  {!isRoom && (
+                  {/* Call buttons (Räume haben keine 1:1-Anruf-Knöpfe; 1021i: hideCallButtons pro Raum) */}
+                  {!isRoom && !hiddenCallIds.has(entry.id) && (
                     <div className="flex items-center gap-1 shrink-0">
                       <button
                         onClick={(e) => { e.stopPropagation(); onStartCall?.(entry, "audio"); }}
