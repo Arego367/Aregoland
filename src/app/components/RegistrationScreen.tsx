@@ -51,7 +51,7 @@ export default function RegistrationScreen({ onComplete }: RegistrationScreenPro
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
-    a.download = `aregoland-recovery-${identity?.aregoId ?? "key"}.txt`;
+    a.download = `aregoland-recovery-${identity?.aregolandId ?? "key"}.txt`;
     a.click();
     URL.revokeObjectURL(url);
   };
@@ -209,13 +209,13 @@ export default function RegistrationScreen({ onComplete }: RegistrationScreenPro
               {/* Arego ID */}
               <div className="bg-gray-800/60 border border-gray-700 rounded-2xl px-4 py-3 mb-4 flex items-center justify-between">
                 <div>
-                  <p className="text-xs text-gray-500 mb-0.5">{t('registration.yourAregoId')}</p>
+                  <p className="text-xs text-gray-500 mb-0.5">{t('registration.yourAregolandId')}</p>
                   <p className="text-base font-mono font-bold text-blue-400 tracking-widest">
-                    {identity.aregoId}
+                    {identity.aregolandId}
                   </p>
                 </div>
                 <button
-                  onClick={() => navigator.clipboard.writeText(identity.aregoId)}
+                  onClick={() => navigator.clipboard.writeText(identity.aregolandId)}
                   className="p-2 text-gray-500 hover:text-white hover:bg-gray-700 rounded-lg transition-all"
                 >
                   <Copy size={16} />

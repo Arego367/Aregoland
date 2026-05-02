@@ -87,7 +87,7 @@ export default function FamilyTab({ onBack, t, onFskUpdated }: FamilyTabProps) {
           try { await scanner.stop(); } catch {}
           try { scanner.clear(); } catch {}
           parentScannerRef.current = null;
-          const childId = identity?.aregoId ?? '';
+          const childId = identity?.aregolandId ?? '';
           if (!childId || !parentId) { setParentScanActive(false); return; }
           setKindStatus(parentId);
           const fskUpdate: FskStatus = { level: 6, verified: true, verifiedAt: new Date().toISOString(), method: "parent" };
@@ -118,7 +118,7 @@ export default function FamilyTab({ onBack, t, onFskUpdated }: FamilyTabProps) {
   // Load children from server
   useEffect(() => {
     if (!identity) return;
-    fetch(`/whoami/${encodeURIComponent(identity.aregoId)}`)
+    fetch(`/whoami/${encodeURIComponent(identity.aregolandId)}`)
       .then(r => r.ok ? r.json() : null)
       .then(data => {
         if (data?.linked_children) setLinkedChildren(data.linked_children);
@@ -195,7 +195,7 @@ export default function FamilyTab({ onBack, t, onFskUpdated }: FamilyTabProps) {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
-            verwalter_id: identity.aregoId,
+            verwalter_id: identity.aregolandId,
             kind_id: activeChild.child_id,
             kategorie,
             aktion,
@@ -220,7 +220,7 @@ export default function FamilyTab({ onBack, t, onFskUpdated }: FamilyTabProps) {
       try {
         const ts = new Date().toISOString();
         const sig = await signData(identity.privateKeyJwk, activeChild.child_id + 'audit' + ts);
-        const params = new URLSearchParams({ requester_id: identity.aregoId, signature: sig, timestamp: ts });
+        const params = new URLSearchParams({ requester_id: identity.aregolandId, signature: sig, timestamp: ts });
         const resp = await fetch(`/child-settings/audit/${encodeURIComponent(activeChild.child_id)}?${params}`);
         if (resp.ok) {
           const data = await resp.json();
@@ -250,7 +250,7 @@ export default function FamilyTab({ onBack, t, onFskUpdated }: FamilyTabProps) {
       localStorage.setItem('arego_child_profiles', JSON.stringify(childProfiles));
       const syncMsg = JSON.stringify({ type: 'child_profile_sync', child_id: activeChild.child_id, profile });
       const sendSync = (attempt: number) => {
-        const wsRaw = (window as any).__aregoWs;
+        const wsRaw = (window as any).__aregolandWs;
         if (wsRaw && wsRaw.readyState === 1) {
           wsRaw.send(syncMsg);
         } else if (attempt < 3) {
@@ -263,7 +263,7 @@ export default function FamilyTab({ onBack, t, onFskUpdated }: FamilyTabProps) {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           child_id: activeChild.child_id,
-          parent_id: identity.aregoId,
+          parent_id: identity.aregolandId,
           firstName: profile.firstName,
           lastName: profile.lastName,
           nickname: profile.nickname,
@@ -286,7 +286,7 @@ export default function FamilyTab({ onBack, t, onFskUpdated }: FamilyTabProps) {
         const resp = await fetch('/child-settings', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ child_id: activeChild.child_id, parent_id: identity.aregoId, nickname_self_edit: newVal }),
+          body: JSON.stringify({ child_id: activeChild.child_id, parent_id: identity.aregolandId, nickname_self_edit: newVal }),
         });
         if (resp.ok) {
           setChildNickSelfEdit(newVal);
@@ -304,7 +304,7 @@ export default function FamilyTab({ onBack, t, onFskUpdated }: FamilyTabProps) {
         const resp = await fetch('/child-settings', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ child_id: activeChild.child_id, parent_id: identity.aregoId, calls_enabled: newVal }),
+          body: JSON.stringify({ child_id: activeChild.child_id, parent_id: identity.aregolandId, calls_enabled: newVal }),
         });
         if (resp.ok) {
           setChildCallsEnabled(newVal);
@@ -548,7 +548,7 @@ export default function FamilyTab({ onBack, t, onFskUpdated }: FamilyTabProps) {
                           <span className="text-[10px] text-gray-600">{new Date(entry.zeitstempel).toLocaleString('de-DE')}</span>
                         </div>
                         <p className="text-xs text-gray-400">{entry.aktion}</p>
-                        <p className="text-[10px] text-gray-600 mt-0.5">von {entry.verwalter_id === identity?.aregoId ? 'dir' : entry.verwalter_id}</p>
+                        <p className="text-[10px] text-gray-600 mt-0.5">von {entry.verwalter_id === identity?.aregolandId ? 'dir' : entry.verwalter_id}</p>
                       </div>
                     ))}
                   </div>
@@ -559,7 +559,7 @@ export default function FamilyTab({ onBack, t, onFskUpdated }: FamilyTabProps) {
                 try {
                   const ts = new Date().toISOString();
                   const sig = await signData(identity.privateKeyJwk, activeChild.child_id + 'export' + ts);
-                  const params = new URLSearchParams({ requester_id: identity.aregoId, signature: sig, timestamp: ts });
+                  const params = new URLSearchParams({ requester_id: identity.aregolandId, signature: sig, timestamp: ts });
                   const resp = await fetch(`/child-settings/export/${encodeURIComponent(activeChild.child_id)}?${params}`);
                   if (resp.ok) {
                     const data = await resp.json();
@@ -655,11 +655,11 @@ export default function FamilyTab({ onBack, t, onFskUpdated }: FamilyTabProps) {
                 const newVal = !childVerwalterEinstellungenErlaubt;
                 try {
                   const ts = new Date().toISOString();
-                  const sig = await signData(identity.privateKeyJwk, identity.aregoId + 'self_determination' + ts);
+                  const sig = await signData(identity.privateKeyJwk, identity.aregolandId + 'self_determination' + ts);
                   const resp = await fetch('/child-settings/self-determination', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ kind_id: identity.aregoId, verwalter_einstellungen_erlaubt: newVal, signature: sig, timestamp: ts }),
+                    body: JSON.stringify({ kind_id: identity.aregolandId, verwalter_einstellungen_erlaubt: newVal, signature: sig, timestamp: ts }),
                   });
                   if (resp.ok) setChildVerwalterEinstellungenErlaubt(newVal);
                 } catch (err) { console.error('self-determination Fehler:', err); }
@@ -684,9 +684,9 @@ export default function FamilyTab({ onBack, t, onFskUpdated }: FamilyTabProps) {
                   setChildAuditLoading(true);
                   try {
                     const ts = new Date().toISOString();
-                    const sig = await signData(identity.privateKeyJwk, identity.aregoId + 'audit' + ts);
-                    const params = new URLSearchParams({ requester_id: identity.aregoId, signature: sig, timestamp: ts });
-                    const resp = await fetch(`/child-settings/audit/${encodeURIComponent(identity.aregoId)}?${params}`);
+                    const sig = await signData(identity.privateKeyJwk, identity.aregolandId + 'audit' + ts);
+                    const params = new URLSearchParams({ requester_id: identity.aregolandId, signature: sig, timestamp: ts });
+                    const resp = await fetch(`/child-settings/audit/${encodeURIComponent(identity.aregolandId)}?${params}`);
                     if (resp.ok) { const data = await resp.json(); setChildAuditLog(data.audits ?? []); }
                   } catch (err) { console.error('audit-log Fehler:', err); }
                   setChildAuditLoading(false);

@@ -122,7 +122,7 @@ function MyCodeView({ identity, onContactAdded }: { identity: UserIdentity; onCo
   const [copied, setCopied] = useState(false);
   const [error, setError] = useState('');
   // Hinweis: Gegenseitiger Kontakt-Austausch läuft automatisch über den
-  // persistenten Inbox-Listener in App.tsx (inbox:<myAregoId>).
+  // persistenten Inbox-Listener in App.tsx (inbox:<myAregolandId>).
   // Kein separater WebSocket nötig — funktioniert auch wenn dieses Modal geschlossen ist.
 
   const generate = useCallback(async () => {
@@ -288,14 +288,14 @@ function AddView({ identity, onContactAdded }: { identity: UserIdentity | null; 
    * Schickt die eigene Identität in den persönlichen Inbox-Raum der Gegenseite.
    * Der Server puffert die Nachricht falls B gerade offline ist (24h TTL).
    */
-  const sendReverseIdentity = (targetAregoId: string) => {
+  const sendReverseIdentity = (targetAregolandId: string) => {
     if (!identity) return;
     // 24h TTL damit die Nachricht auch nach Offline-Delivery noch gültig ist
     const myPayload = createSharePayload(identity, 24 * 60 * 60 * 1000);
     const proto = location.protocol === 'https:' ? 'wss' : 'ws';
     const ws = new WebSocket(`${proto}://${location.host}/ws-signal`);
     ws.onopen = () => {
-      ws.send(JSON.stringify({ type: 'join', roomId: `inbox:${targetAregoId}` }));
+      ws.send(JSON.stringify({ type: 'join', roomId: `inbox:${targetAregolandId}` }));
       ws.send(JSON.stringify({ type: 'contact_reverse', payload: encodePayload(myPayload) }));
       setTimeout(() => ws.close(), 3000);
     };
@@ -313,14 +313,14 @@ function AddView({ identity, onContactAdded }: { identity: UserIdentity | null; 
     }
     markNonceUsed(payload.n);
     const contact: StoredContact = {
-      aregoId: payload.aregoId,
+      aregolandId: payload.aregolandId,
       displayName: payload.displayName,
       publicKeyJwk: payload.publicKeyJwk,
       addedAt: new Date().toISOString(),
     };
     saveContact(contact);
-    setContactStatus(payload.aregoId, "mutual");
-    sendReverseIdentity(payload.aregoId);
+    setContactStatus(payload.aregolandId, "mutual");
+    sendReverseIdentity(payload.aregolandId);
     setSuccess(contact);
     onContactAdded(contact);
   };
@@ -399,7 +399,7 @@ function AddView({ identity, onContactAdded }: { identity: UserIdentity | null; 
         </div>
         <div>
           <h3 className="text-xl font-bold text-white">{success.displayName}</h3>
-          <p className="text-sm text-gray-400 font-mono mt-1">{success.aregoId}</p>
+          <p className="text-sm text-gray-400 font-mono mt-1">{success.aregolandId}</p>
         </div>
         <p className="text-sm text-gray-400">{t('addContact.contactAdded')}</p>
         <div className="flex items-center gap-2 bg-green-500/10 border border-green-500/20 rounded-xl px-4 py-2">

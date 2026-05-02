@@ -81,7 +81,7 @@ type SpaceRole = "founder" | "admin" | "guest";
 type IdentityRule = "real_name" | "nickname" | "nickname_only" | "mixed" | "role_based";
 
 interface SpaceMember {
-  aregoId: string;
+  aregolandId: string;
   displayName: string;
   role: SpaceRole;
   joinedAt?: string;
@@ -106,14 +106,14 @@ interface SpacePost {
   text: string;
   badge: "announcement" | "news" | "event";
   pinned: boolean;
-  upvotes: string[]; // aregoIds
+  upvotes: string[]; // aregolandIds
   comments: SpaceComment[];
   createdAt: string;
   // Event-specific fields
   eventDate?: string;   // ISO date YYYY-MM-DD
   eventTime?: string;   // HH:mm
   eventLocation?: string;
-  rsvp?: Record<string, "yes" | "no" | "maybe">; // aregoId → response
+  rsvp?: Record<string, "yes" | "no" | "maybe">; // aregolandId → response
 }
 
 interface SpaceChatMessage {
@@ -127,7 +127,7 @@ interface SpaceChatMessage {
   fileData?: string;   // Base64
   fileName?: string;
   fileMime?: string;
-  mentions?: string[]; // aregoIds
+  mentions?: string[]; // aregolandIds
 }
 
 interface SpaceChannel {
@@ -138,7 +138,7 @@ interface SpaceChannel {
   readRoles: (SpaceRole | string)[];  // Wer darf lesen (built-in + custom role names)
   writeRoles: (SpaceRole | string)[]; // Wer darf schreiben
   membersVisible: boolean; // Mitglieder sehen sich gegenseitig in diesem Chat
-  excludedMemberIds?: string[]; // Moderatoren die sich selbst ausgeschlossen haben (aregoIds)
+  excludedMemberIds?: string[]; // Moderatoren die sich selbst ausgeschlossen haben (aregolandIds)
   createdAt: string;
   lastMessage?: string;
   lastMessageTime?: string;
@@ -170,9 +170,9 @@ interface SpaceSubroom {
   id: string;
   spaceId: string;
   name: string;
-  creatorId?: string; // aregoId des Subroom-Erstellers (Moderator)
+  creatorId?: string; // aregolandId des Subroom-Erstellers (Moderator)
   moderatorId?: string; // expliziter Moderator (falls nicht der Ersteller)
-  memberIds: string[]; // Teilmenge der Space-Mitglieder (aregoIds)
+  memberIds: string[]; // Teilmenge der Space-Mitglieder (aregolandIds)
   channels: SpaceChannel[];
   createdAt: string;
 }
@@ -321,7 +321,7 @@ function buildSyncPayload(space: Space): SpaceSyncPayload {
     color: space.color,
     identityRule: space.identityRule,
     founderId: space.founderId,
-    members: space.members.map(m => ({ aregoId: m.aregoId, displayName: m.displayName, role: m.role, joinedAt: m.joinedAt })),
+    members: space.members.map(m => ({ aregolandId: m.aregolandId, displayName: m.displayName, role: m.role, joinedAt: m.joinedAt })),
     channels: space.channels.map(ch => ({ id: ch.id, spaceId: ch.spaceId, name: ch.name, isGlobal: ch.isGlobal, readRoles: ch.readRoles, writeRoles: ch.writeRoles, membersVisible: ch.membersVisible, createdAt: ch.createdAt })),
     customRoles: space.customRoles,
     subrooms: (space.subrooms ?? []).map(sr => ({ id: sr.id, spaceId: sr.spaceId, name: sr.name, creatorId: sr.creatorId, moderatorId: sr.moderatorId, memberIds: sr.memberIds, channels: sr.channels.map(ch => ({ id: ch.id, spaceId: ch.spaceId, name: ch.name, isGlobal: ch.isGlobal, readRoles: ch.readRoles, writeRoles: ch.writeRoles, membersVisible: ch.membersVisible, excludedMemberIds: ch.excludedMemberIds, createdAt: ch.createdAt })), createdAt: sr.createdAt })),
@@ -337,10 +337,10 @@ function buildSyncPayload(space: Space): SpaceSyncPayload {
 function memberDisplayName(member: SpaceMember, space: Pick<Space, "identityRule" | "customRoles">): string {
   const identityRule = space.identityRule;
   if (identityRule === "nickname_only") {
-    return member.spaceNickname || member.aregoId;
+    return member.spaceNickname || member.aregolandId;
   }
   if (identityRule === "real_name") {
-    return member.displayName || member.aregoId;
+    return member.displayName || member.aregolandId;
   }
   if (identityRule === "role_based") {
     if (member.role === "founder" || member.role === "admin" || member.role === "guest") {
@@ -348,13 +348,13 @@ function memberDisplayName(member: SpaceMember, space: Pick<Space, "identityRule
     }
     const custom = (space.customRoles ?? []).find(cr => cr.name === member.role);
     if (custom) return custom.name;
-    return member.displayName || member.aregoId;
+    return member.displayName || member.aregolandId;
   }
   // "mixed" / "nickname" / default: Mitglied entscheidet per useNickname
   if (member.useNickname && member.spaceNickname) {
     return member.spaceNickname;
   }
-  return member.displayName || member.aregoId;
+  return member.displayName || member.aregolandId;
 }
 
 const ORDER_KEY = "aregoland_spaces_order";
@@ -796,7 +796,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     addTemplate({
       spaceId: selectedSpace.id,
       title: bookingTitle.trim(),
-      createdBy: identity.aregoId,
+      createdBy: identity.aregolandId,
       date: bookingDate,
       startTime: bookingStartTime,
       endTime: bookingEndTime,
@@ -823,12 +823,12 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
 
   const confirmBookSlot = useCallback(() => {
     if (!slotPickerTemplate || !slotPickerConfirm || !identity) return;
-    const memberBookings = countMemberBookings(slotPickerTemplate.id, identity.aregoId);
+    const memberBookings = countMemberBookings(slotPickerTemplate.id, identity.aregolandId);
     if (memberBookings >= slotPickerTemplate.maxBookingsPerMember) {
       if (onShowToast) onShowToast(t("spaces.bookingMaxReached"), "error");
       return;
     }
-    updateSlotStatus(slotPickerTemplate.id, slotPickerConfirm, "booked", identity.aregoId);
+    updateSlotStatus(slotPickerTemplate.id, slotPickerConfirm, "booked", identity.aregolandId);
     setShowSlotPicker(false);
     if (onShowToast) onShowToast(t("spaces.bookingBooked"), "info");
   }, [slotPickerTemplate, slotPickerConfirm, identity, onShowToast, t]);
@@ -845,7 +845,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     const times = bookingReqTimes.filter(t => t.trim());
     addRequest({
       templateId: bookingReqTemplateId,
-      requestedBy: identity.aregoId,
+      requestedBy: identity.aregolandId,
       preferredTimes: times.length > 0 ? times : undefined,
       message: bookingReqMessage.trim() || undefined,
     });
@@ -887,7 +887,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
 
   const submitAbsenceReport = useCallback(() => {
     if (!selectedSpace || !identity) return;
-    const memberId = absenceIsParent && absenceSelectedChild ? absenceSelectedChild : identity.aregoId;
+    const memberId = absenceIsParent && absenceSelectedChild ? absenceSelectedChild : identity.aregolandId;
     const record = {
       memberId,
       spaceId: selectedSpace.id,
@@ -896,7 +896,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
       startDate: absenceRangeMode === "today" ? new Date().toISOString().slice(0, 10) : absenceStartDate,
       endDate: absenceRangeMode === "range" && absenceEndDate ? absenceEndDate : undefined,
       note: absenceNote || undefined,
-      reportedBy: identity.aregoId,
+      reportedBy: identity.aregolandId,
       childId: absenceIsParent && absenceSelectedChild ? absenceSelectedChild : undefined,
     };
     try {
@@ -985,18 +985,18 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     // Kinderschutz: max participants check
     // (Server prueft auch, aber Client-Side Gate)
     setSpaceCallMediaType(mediaType);
-    mgr.join(selectedSpace.id, identity.aregoId, mediaType);
+    mgr.join(selectedSpace.id, identity.aregolandId, mediaType);
   }, [selectedSpace, identity, callsAllowed]);
 
   const handleLeaveSpaceCall = useCallback(() => {
     spaceCallManagerRef.current?.leave();
   }, []);
 
-  const getSpaceCallDisplayName = useCallback((aregoId: string) => {
-    if (!selectedSpace) return aregoId;
-    const member = selectedSpace.members.find(m => m.aregoId === aregoId);
+  const getSpaceCallDisplayName = useCallback((aregolandId: string) => {
+    if (!selectedSpace) return aregolandId;
+    const member = selectedSpace.members.find(m => m.aregolandId === aregolandId);
     if (member) return memberDisplayName(member, selectedSpace);
-    return aregoId.slice(0, 8);
+    return aregolandId.slice(0, 8);
   }, [selectedSpace]);
 
   // Support-Chat
@@ -1027,7 +1027,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
       const res = await fetch('/support', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ message: text, arego_id: identity.aregoId }),
+        body: JSON.stringify({ message: text, arego_id: identity.aregolandId }),
       });
       if (res.ok) {
         const data = await res.json();
@@ -1097,7 +1097,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
           const mgr = spaceCallManagerRef.current;
           if (mgr && mgr.getState() === "idle") {
             setSpaceCallMediaType(mediaType);
-            mgr.join(target.id, identity.aregoId, mediaType);
+            mgr.join(target.id, identity.aregolandId, mediaType);
           }
         }, 300);
       }
@@ -1109,7 +1109,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   useEffect(() => {
     if (!selectedSpace || !identity) return;
     if ((selectedSpace.visibility ?? "private") !== "public") return;
-    if (selectedSpace.founderId !== identity.aregoId) return;
+    if (selectedSpace.founderId !== identity.aregolandId) return;
     maybeHeartbeat({
       space_id: selectedSpace.id,
       name: selectedSpace.name,
@@ -1117,7 +1117,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
       sprache: localStorage.getItem('aregoland_language') ?? 'de',
       tags: selectedSpace.tags ?? [],
       mitgliederzahl: selectedSpace.members.length,
-      gruender_id: identity.aregoId,
+      gruender_id: identity.aregolandId,
       inaktivitaets_regel: selectedSpace.inaktivitaets_regel ?? 'delete',
     });
     // FSK-Heartbeat fuer freigeschaltete Spaces
@@ -1130,8 +1130,8 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   useEffect(() => {
     if (!selectedSpace || !identity) return;
     if (activeTab !== "members") return;
-    if (selectedSpace.founderId !== identity.aregoId) return;
-    fetchJoinRequests(identity.aregoId).then(setJoinRequests);
+    if (selectedSpace.founderId !== identity.aregolandId) return;
+    fetchJoinRequests(identity.aregolandId).then(setJoinRequests);
   }, [activeTab, selectedSpace?.id]);
 
   const loadDiscoverSpaces = useCallback(async () => {
@@ -1170,7 +1170,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
       // Gründer als Mitglied hinzufügen (falls im Payload)
       if (payload.founderId && payload.founderName) {
         initialMembers.push({
-          aregoId: payload.founderId,
+          aregolandId: payload.founderId,
           displayName: payload.founderName,
           role: "founder",
           joinedAt: new Date().toISOString(),
@@ -1179,7 +1179,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
       // Eigenes Mitglied
       if (identity) {
         initialMembers.push({
-          aregoId: identity.aregoId,
+          aregolandId: identity.aregolandId,
           displayName: identity.displayName,
           role: payload.role ?? "guest",
           joinedAt: new Date().toISOString(),
@@ -1241,7 +1241,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
       // Beitrittsanfrage senden
       if (identity && data.founderId) {
         const ok = await sendJoinRequest({
-          user_id: identity.aregoId,
+          user_id: identity.aregolandId,
           user_name: identity.displayName,
           space_id: data.spaceId,
           gruender_id: data.founderId,
@@ -1257,10 +1257,10 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
       const tmpl = getTemplate((data.template ?? "custom") as SpaceTemplate);
       const initialMembers: SpaceMember[] = [];
       if (data.founderId && data.founderName) {
-        initialMembers.push({ aregoId: data.founderId, displayName: data.founderName, role: "founder", joinedAt: new Date().toISOString() });
+        initialMembers.push({ aregolandId: data.founderId, displayName: data.founderName, role: "founder", joinedAt: new Date().toISOString() });
       }
       if (identity) {
-        initialMembers.push({ aregoId: identity.aregoId, displayName: identity.displayName, role: (data.role ?? "guest") as SpaceRole, joinedAt: new Date().toISOString() });
+        initialMembers.push({ aregolandId: identity.aregolandId, displayName: identity.displayName, role: (data.role ?? "guest") as SpaceRole, joinedAt: new Date().toISOString() });
       }
       const newSpace: Space = {
         id: data.spaceId, name: data.spaceName ?? "Space", description: "", template: (data.template ?? "custom") as SpaceTemplate,
@@ -1424,9 +1424,9 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
       template: selectedTemplate,
       color: spaceBanner?.type === "color" ? spaceBanner.value : tmpl.gradient,
       identityRule: tmpl.defaultIdentityRule,
-      founderId: identity.aregoId,
+      founderId: identity.aregolandId,
       members: [{
-        aregoId: identity.aregoId,
+        aregolandId: identity.aregolandId,
         displayName: identity.displayName,
         role: "founder",
         joinedAt: new Date().toISOString(),
@@ -1465,30 +1465,30 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     setSelectedSpace(updated);
     // Gossip: Version inkrementieren + Probe broadcasten
     if (identity) {
-      const myRole = updated.members.find(m => m.aregoId === identity.aregoId)?.role ?? "guest";
-      const newMeta = SpaceVersionStore.increment(updated.id, identity.aregoId, myRole);
+      const myRole = updated.members.find(m => m.aregolandId === identity.aregolandId)?.role ?? "guest";
+      const newMeta = SpaceVersionStore.increment(updated.id, identity.aregolandId, myRole);
       if (metaWsRef.current?.readyState === WebSocket.OPEN) {
-        metaWsRef.current.send(JSON.stringify({ type: "space-version-probe", spaceId: updated.id, ...newMeta, responderId: identity.aregoId }));
+        metaWsRef.current.send(JSON.stringify({ type: "space-version-probe", spaceId: updated.id, ...newMeta, responderId: identity.aregolandId }));
       }
     }
   };
 
-  const handleChangeRole = (aregoId: string, newRole: SpaceRole) => {
+  const handleChangeRole = (aregolandId: string, newRole: SpaceRole) => {
     if (!selectedSpace || !identity) return;
-    const member = selectedSpace.members.find(m => m.aregoId === aregoId);
+    const member = selectedSpace.members.find(m => m.aregolandId === aregolandId);
     if (!member) return;
     const oldRole = member.role;
     const roleName = newRole;
 
     // Mitgliederliste aktualisieren
-    const updatedMembers = selectedSpace.members.map(m => m.aregoId === aregoId ? { ...m, role: newRole } : m);
+    const updatedMembers = selectedSpace.members.map(m => m.aregolandId === aregolandId ? { ...m, role: newRole } : m);
 
     // Automatischer Neuigkeiten-Post
     const rolePost: SpacePost = {
       id: `post-${Date.now().toString(36)}`,
-      authorId: identity.aregoId,
+      authorId: identity.aregolandId,
       authorName: identity.displayName,
-      authorRole: (selectedSpace.members.find(m => m.aregoId === identity.aregoId)?.role ?? "guest") as SpaceRole,
+      authorRole: (selectedSpace.members.find(m => m.aregolandId === identity.aregolandId)?.role ?? "guest") as SpaceRole,
       title: `Rolle geändert`,
       text: `${member.displayName} hat die Rolle „${roleName}" erhalten.`,
       badge: "announcement" as const,
@@ -1508,16 +1508,16 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     setEditingMember(null);
 
     // Toast an betroffenes Mitglied senden (via space_sync)
-    if (aregoId !== identity.aregoId) {
-      sendSpaceSync(aregoId, buildSyncPayload(updated)).catch(() => {});
+    if (aregolandId !== identity.aregolandId) {
+      sendSpaceSync(aregolandId, buildSyncPayload(updated)).catch(() => {});
     }
   };
 
-  const handleRemoveMember = (aregoId: string) => {
+  const handleRemoveMember = (aregolandId: string) => {
     if (!selectedSpace) return;
     const updated = {
       ...selectedSpace,
-      members: selectedSpace.members.filter(m => m.aregoId !== aregoId),
+      members: selectedSpace.members.filter(m => m.aregolandId !== aregolandId),
     };
     updateSpace(updated);
     onShowToast?.("Änderung gespeichert", "info");
@@ -1536,7 +1536,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
           spaceId: space.id,
           spaceName: space.name,
           role,
-          founderId: identity.aregoId,
+          founderId: identity.aregolandId,
           founderName: identity.displayName,
           expiresAt,
           singleUse: false,
@@ -1577,10 +1577,10 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   const handleCreatePost = () => {
     if (!selectedSpace || !identity || !postTitle.trim()) return;
     if (postBadge === "event" && !postEventDate) return;
-    const myRole = selectedSpace.members.find(m => m.aregoId === identity.aregoId)?.role ?? "guest";
+    const myRole = selectedSpace.members.find(m => m.aregolandId === identity.aregolandId)?.role ?? "guest";
     const post: SpacePost = {
       id: `post-${Date.now().toString(36)}`,
-      authorId: identity.aregoId,
+      authorId: identity.aregolandId,
       authorName: identity.displayName,
       authorRole: myRole,
       title: postTitle.trim(),
@@ -1618,8 +1618,8 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
       ...selectedSpace,
       posts: selectedSpace.posts.map(p => {
         if (p.id !== postId) return p;
-        const has = p.upvotes.includes(identity.aregoId);
-        return { ...p, upvotes: has ? p.upvotes.filter(id => id !== identity.aregoId) : [...p.upvotes, identity.aregoId] };
+        const has = p.upvotes.includes(identity.aregolandId);
+        return { ...p, upvotes: has ? p.upvotes.filter(id => id !== identity.aregolandId) : [...p.upvotes, identity.aregolandId] };
       }),
     };
     updateSpace(updated);
@@ -1631,7 +1631,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     if (!text) return;
     const comment: SpaceComment = {
       id: `cmt-${Date.now().toString(36)}`,
-      authorId: identity.aregoId,
+      authorId: identity.aregolandId,
       authorName: identity.displayName,
       text,
       createdAt: new Date().toISOString(),
@@ -1659,7 +1659,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
       ...selectedSpace,
       posts: (selectedSpace.posts ?? []).map(p => {
         if (p.id !== postId) return p;
-        const rsvp = { ...(p.rsvp ?? {}), [identity.aregoId]: response };
+        const rsvp = { ...(p.rsvp ?? {}), [identity.aregolandId]: response };
         return { ...p, rsvp };
       }),
     };
@@ -1741,7 +1741,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
       ws.send(JSON.stringify({ type: "join", roomId }));
       // Offline Catch-up: Digest senden
       if (identity) {
-        const digest = buildDigest(channel.id, existingMsgs, identity.aregoId);
+        const digest = buildDigest(channel.id, existingMsgs, identity.aregolandId);
         setTimeout(() => {
           if (ws.readyState === WebSocket.OPEN) {
             ws.send(JSON.stringify({ type: "space-chat-digest", ...digest }));
@@ -1761,7 +1761,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
           processIncomingMsg(msg);
           // Gossip: an andere Peers weiterleiten
           if (ws.readyState === WebSocket.OPEN && identity) {
-            ws.send(JSON.stringify({ type: "space-chat-gossip", msg, hopCount: 1, originPeerId: identity.aregoId }));
+            ws.send(JSON.stringify({ type: "space-chat-gossip", msg, hopCount: 1, originPeerId: identity.aregolandId }));
           }
           return;
         }
@@ -1779,7 +1779,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
         }
 
         // ── Digest von anderem Peer → Backfill senden ──
-        if (data.type === "space-chat-digest" && data.requesterId && identity && data.requesterId !== identity.aregoId) {
+        if (data.type === "space-chat-digest" && data.requesterId && identity && data.requesterId !== identity.aregolandId) {
           const delay = randomBackfillDelay();
           setTimeout(() => {
             if (ws.readyState !== WebSocket.OPEN) return;
@@ -1793,7 +1793,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
         }
 
         // ── Backfill empfangen ──
-        if (data.type === "space-chat-backfill" && data.messages && identity && data.targetId === identity.aregoId) {
+        if (data.type === "space-chat-backfill" && data.messages && identity && data.targetId === identity.aregolandId) {
           for (const msg of data.messages as SpaceChatMessage[]) {
             processIncomingMsg(msg);
           }
@@ -1828,7 +1828,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
         const meta = SpaceVersionStore.get(spaceId);
         setTimeout(() => {
           if (ws.readyState === WebSocket.OPEN) {
-            ws.send(JSON.stringify({ type: "space-version-probe", spaceId, ...meta, responderId: identity.aregoId }));
+            ws.send(JSON.stringify({ type: "space-version-probe", spaceId, ...meta, responderId: identity.aregolandId }));
           }
         }, 200);
       }
@@ -1840,22 +1840,22 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
         if (data.type === "joined" || data.type === "peer_joined" || data.type === "peer_left") return;
 
         // ── Version-Probe von anderem Peer ──
-        if (data.type === "space-version-probe" && data.spaceId === spaceId && identity && data.responderId !== identity.aregoId) {
+        if (data.type === "space-version-probe" && data.spaceId === spaceId && identity && data.responderId !== identity.aregolandId) {
           const myMeta = SpaceVersionStore.get(spaceId);
           const incomingMeta: SpaceVersionMeta = { version: data.version ?? 0, lastChangedBy: data.lastChangedBy ?? "", lastChangedRole: data.lastChangedRole ?? "guest", lastChangedAt: data.lastChangedAt ?? "" };
           // Wenn ich eine neuere Version habe → meinen Probe als Antwort senden
           if (myMeta.version > incomingMeta.version && ws.readyState === WebSocket.OPEN) {
-            ws.send(JSON.stringify({ type: "space-version-probe", spaceId, ...myMeta, responderId: identity.aregoId }));
+            ws.send(JSON.stringify({ type: "space-version-probe", spaceId, ...myMeta, responderId: identity.aregolandId }));
           }
           // Wenn der andere eine neuere Version hat → Sync anfordern
           if (SpaceVersionStore.shouldAccept(spaceId, incomingMeta)) {
-            ws.send(JSON.stringify({ type: "space-version-sync-request", spaceId, requesterId: identity.aregoId, myVersion: myMeta.version }));
+            ws.send(JSON.stringify({ type: "space-version-sync-request", spaceId, requesterId: identity.aregolandId, myVersion: myMeta.version }));
           }
           return;
         }
 
         // ── Sync-Request von anderem Peer → Daten senden ──
-        if (data.type === "space-version-sync-request" && data.spaceId === spaceId && identity && data.requesterId !== identity.aregoId) {
+        if (data.type === "space-version-sync-request" && data.spaceId === spaceId && identity && data.requesterId !== identity.aregolandId) {
           const sp = spaces.find(s => s.id === spaceId);
           if (sp) {
             const payload = buildSyncPayload(sp);
@@ -1961,7 +1961,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     const msg: SpaceChatMessage = {
       id: `msg-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
       channelId: openChannel.id,
-      authorId: identity.aregoId,
+      authorId: identity.aregolandId,
       authorName: identity.displayName,
       text: chatInput.trim(),
       timestamp: new Date().toISOString(),
@@ -2021,7 +2021,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
           totalChunks,
           data: b64,
           // Metadata only on first chunk
-          ...(i === 0 ? { fileName: file.name, fileMime: file.type, msgType: type, authorId: identity.aregoId, authorName: identity.displayName } : {}),
+          ...(i === 0 ? { fileName: file.name, fileMime: file.type, msgType: type, authorId: identity.aregolandId, authorName: identity.displayName } : {}),
         }));
       }
 
@@ -2038,7 +2038,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
       const msg: SpaceChatMessage = {
         id: msgId,
         channelId: openChannel.id,
-        authorId: identity.aregoId,
+        authorId: identity.aregolandId,
         authorName: identity.displayName,
         text: "",
         timestamp: new Date().toISOString(),
@@ -2099,7 +2099,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
           const msg: SpaceChatMessage = {
             id: `msg-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
             channelId: openChannel.id,
-            authorId: identity.aregoId,
+            authorId: identity.aregolandId,
             authorName: identity.displayName,
             text: "",
             timestamp: new Date().toISOString(),
@@ -2157,7 +2157,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     setShowMentions(false);
   };
 
-  const insertMention = (member: { aregoId: string; displayName: string }) => {
+  const insertMention = (member: { aregolandId: string; displayName: string }) => {
     const lastAt = chatInput.lastIndexOf("@");
     const before = chatInput.slice(0, lastAt);
     setChatInput(`${before}@${member.displayName} `);
@@ -2165,8 +2165,8 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   };
 
   // Extract mentions from text
-  const extractMentions = (text: string, members: { aregoId: string; displayName: string }[]): string[] => {
-    return members.filter(m => text.includes(`@${m.displayName}`)).map(m => m.aregoId);
+  const extractMentions = (text: string, members: { aregolandId: string; displayName: string }[]): string[] => {
+    return members.filter(m => text.includes(`@${m.displayName}`)).map(m => m.aregolandId);
   };
 
   const handleCreateChannel = () => {
@@ -2228,14 +2228,14 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     setShowCreateRole(true);
   };
 
-  const handleTransferFounder = (toAregoId: string) => {
+  const handleTransferFounder = (toAregolandId: string) => {
     if (!selectedSpace || !identity) return;
     const updated = {
       ...selectedSpace,
-      founderId: toAregoId,
+      founderId: toAregolandId,
       members: selectedSpace.members.map(m => {
-        if (m.aregoId === toAregoId) return { ...m, role: "founder" as SpaceRole };
-        if (m.aregoId === identity.aregoId && m.role === "founder") return { ...m, role: "admin" as SpaceRole };
+        if (m.aregolandId === toAregolandId) return { ...m, role: "founder" as SpaceRole };
+        if (m.aregolandId === identity.aregolandId && m.role === "founder") return { ...m, role: "admin" as SpaceRole };
         return m;
       }),
     };
@@ -2273,7 +2273,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
       id: subroomId,
       spaceId: selectedSpace.id,
       name: subroomName.trim(),
-      creatorId: identity?.aregoId,
+      creatorId: identity?.aregolandId,
       memberIds: Array.from(subroomMemberIds),
       channels: [generalChannel],
       createdAt: new Date().toISOString(),
@@ -2651,7 +2651,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                           onClick={async () => {
                             if (!identity) return;
                             const ok = await sendJoinRequest({
-                              user_id: identity.aregoId,
+                              user_id: identity.aregolandId,
                               user_name: identity.displayName,
                               space_id: ps.space_id,
                               gruender_id: ps.gruender_id,
@@ -3300,7 +3300,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
           participants={spaceCallParticipants}
           localStream={spaceCallLocalStream}
           moderatorId={spaceCallModeratorId}
-          myAregoId={identity.aregoId}
+          myAregolandId={identity.aregolandId}
           getDisplayName={getSpaceCallDisplayName}
           onLeave={handleLeaveSpaceCall}
           onToggleMic={() => spaceCallManagerRef.current?.toggleMic() ?? false}
@@ -3316,9 +3316,9 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
         open={showAddParticipant}
         onClose={() => setShowAddParticipant(false)}
         excludeIds={[
-          ...(identity ? [identity.aregoId] : []),
-          ...spaceCallParticipants.map(p => p.aregoId),
-          ...(selectedSpace?.members.map(m => m.aregoId) ?? []),
+          ...(identity ? [identity.aregolandId] : []),
+          ...spaceCallParticipants.map(p => p.aregolandId),
+          ...(selectedSpace?.members.map(m => m.aregolandId) ?? []),
         ]}
         onSelect={(contact) => {
           if (!selectedSpace) return;
@@ -3327,7 +3327,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
             ...selectedSpace,
             members: [
               ...selectedSpace.members,
-              { aregoId: contact.aregoId, displayName: contact.displayName, role: "guest" as const, joinedAt: new Date().toISOString() },
+              { aregolandId: contact.aregolandId, displayName: contact.displayName, role: "guest" as const, joinedAt: new Date().toISOString() },
             ],
           };
           // Space in localStorage aktualisieren
@@ -3410,14 +3410,14 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
               const allTiles = tileOrder.length ? tileOrder : loadTileOrder(selectedSpace.id);
               if (!tileOrder.length) setTileOrder(allTiles);
 
-              const myRole = selectedSpace.members.find(m => m.aregoId === identity?.aregoId)?.role ?? "guest";
+              const myRole = selectedSpace.members.find(m => m.aregolandId === identity?.aregolandId)?.role ?? "guest";
               const isFounderOrAdmin = myRole === "founder" || myRole === "admin";
               const overviewCustomRole = (selectedSpace.customRoles ?? []).find(cr => cr.name === myRole);
               const canSeeAnySettings = isFounderOrAdmin || !!overviewCustomRole?.permissions.viewSettings;
               const canViewAbsence = isFounderOrAdmin || !!overviewCustomRole?.permissions.viewAbsenceDetails;
               const tiles = allTiles.filter(t => {
                 if (t === "settings" && !canSeeAnySettings) return false;
-                if (t === "myRooms" && (selectedSpace.subrooms ?? []).filter(sr => sr.creatorId === identity?.aregoId || sr.moderatorId === identity?.aregoId).length === 0) return false;
+                if (t === "myRooms" && (selectedSpace.subrooms ?? []).filter(sr => sr.creatorId === identity?.aregolandId || sr.moderatorId === identity?.aregolandId).length === 0) return false;
                 if (t === "status" && !canViewAbsence) return false;
                 return true;
               });
@@ -3437,7 +3437,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                 return `Vor ${Math.floor(diff / 86_400_000)} T`;
               };
 
-              const myModeratorRooms = (selectedSpace.subrooms ?? []).filter(sr => sr.creatorId === identity?.aregoId || sr.moderatorId === identity?.aregoId);
+              const myModeratorRooms = (selectedSpace.subrooms ?? []).filter(sr => sr.creatorId === identity?.aregolandId || sr.moderatorId === identity?.aregolandId);
               const todayStr = new Date().toISOString().slice(0, 10);
               const activeAbsenceCount = getActiveAbsences(selectedSpace.id, todayStr).length;
               const TILE_CONFIG: Record<TileId, { icon: typeof Newspaper; color: string; gradient: string; label: string; desc: string; activity?: string }> = {
@@ -3552,7 +3552,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                       <h4 className="text-xs font-semibold text-gray-500 uppercase tracking-wider">{t("spaces.bookingAvailableTitle")}</h4>
                       {spaceBookingTemplates.map(tmpl => {
                         const freeCount = tmpl.slots.filter(s => s.status === "free").length;
-                        const myBookings = identity ? tmpl.slots.filter(s => s.bookedBy === identity.aregoId).length : 0;
+                        const myBookings = identity ? tmpl.slots.filter(s => s.bookedBy === identity.aregolandId).length : 0;
                         const maxPerMember = tmpl.maxBookingsPerMember ?? 1;
                         const quotaReached = myBookings >= maxPerMember;
                         return (
@@ -3654,7 +3654,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
 
             {/* ── NEWS TAB ── */}
             {activeTab === "news" && (() => {
-              const myRole = selectedSpace.members.find(m => m.aregoId === identity?.aregoId)?.role ?? "guest";
+              const myRole = selectedSpace.members.find(m => m.aregolandId === identity?.aregolandId)?.role ?? "guest";
               const myCustomRole = (selectedSpace.customRoles ?? []).find(cr => cr.name === myRole);
               const canPost = myRole === "founder" || myRole === "admin" || !!myCustomRole?.permissions.postNews;
               const allPosts = selectedSpace.posts ?? [];
@@ -3760,8 +3760,8 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                   {sortedPosts.map(post => {
                     const badge = BADGE_STYLES[post.badge];
                     const isExpanded = expandedComments.has(post.id);
-                    const hasUpvoted = identity ? post.upvotes.includes(identity.aregoId) : false;
-                    const canManagePost = identity && (post.authorId === identity.aregoId || selectedSpace.founderId === identity.aregoId);
+                    const hasUpvoted = identity ? post.upvotes.includes(identity.aregolandId) : false;
+                    const canManagePost = identity && (post.authorId === identity.aregolandId || selectedSpace.founderId === identity.aregolandId);
                     return (
                       <div key={post.id} className={`bg-gray-800/50 border rounded-xl overflow-hidden ${post.pinned ? "border-yellow-500/30" : "border-gray-700/50"}`}>
                         {/* Post header */}
@@ -3769,10 +3769,10 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                           <div className="flex items-center justify-between mb-2">
                             <div className="flex items-center gap-2">
                               <div className="w-8 h-8 rounded-full bg-gradient-to-br from-blue-600 to-blue-400 flex items-center justify-center text-xs font-bold text-white">
-                                {((() => { const m = selectedSpace.members.find(mm => mm.aregoId === post.authorId); return m ? memberDisplayName(m, selectedSpace) : post.authorName; })()[0] ?? "?").toUpperCase()}
+                                {((() => { const m = selectedSpace.members.find(mm => mm.aregolandId === post.authorId); return m ? memberDisplayName(m, selectedSpace) : post.authorName; })()[0] ?? "?").toUpperCase()}
                               </div>
                               <div>
-                                <div className="text-sm font-medium">{(() => { const m = selectedSpace.members.find(mm => mm.aregoId === post.authorId); return m ? memberDisplayName(m, selectedSpace) : post.authorName; })()}</div>
+                                <div className="text-sm font-medium">{(() => { const m = selectedSpace.members.find(mm => mm.aregolandId === post.authorId); return m ? memberDisplayName(m, selectedSpace) : post.authorName; })()}</div>
                                 <div className="text-xs text-gray-500">{t(`spaces.role_${post.authorRole}`)} · {new Date(post.createdAt).toLocaleDateString()}</div>
                               </div>
                             </div>
@@ -3793,7 +3793,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                               {/* RSVP */}
                               <div className="flex gap-2">
                                 {(["yes", "no", "maybe"] as const).map(r => {
-                                  const myRsvp = post.rsvp?.[identity?.aregoId ?? ""];
+                                  const myRsvp = post.rsvp?.[identity?.aregolandId ?? ""];
                                   const count = Object.values(post.rsvp ?? {}).filter(v => v === r).length;
                                   const isSelected = myRsvp === r;
                                   const colors = r === "yes" ? "bg-green-500/20 text-green-400 ring-green-500/50" : r === "no" ? "bg-red-500/20 text-red-400 ring-red-500/50" : "bg-yellow-500/20 text-yellow-400 ring-yellow-500/50";
@@ -3856,7 +3856,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
             })()}
 
             {activeTab === "chats" && (() => {
-              const myRole = selectedSpace.members.find(m => m.aregoId === identity?.aregoId)?.role ?? "guest";
+              const myRole = selectedSpace.members.find(m => m.aregolandId === identity?.aregolandId)?.role ?? "guest";
               const canManage = myRole === "founder" || myRole === "admin";
               const channels = (selectedSpace.channels ?? []).filter(ch =>
                 ch.readRoles.includes(myRole)
@@ -3985,7 +3985,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                         </div>
                       )}
                       {chatMessages.map(msg => {
-                        const isMe = msg.authorId === identity?.aregoId;
+                        const isMe = msg.authorId === identity?.aregolandId;
                         const msgType = msg.type ?? "text";
                         // Render @mentions as bold blue
                         const renderText = (text: string) => {
@@ -3999,7 +3999,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                           <div key={msg.id} className={`flex ${isMe ? "justify-end" : "justify-start"}`}>
                             <div className={`max-w-[75%] ${isMe ? "order-2" : ""}`}>
                               {!isMe && (
-                                <span className="text-[10px] text-gray-500 font-medium ml-1 mb-0.5 block">{(() => { const m = selectedSpace.members.find(mm => mm.aregoId === msg.authorId); return m ? memberDisplayName(m, selectedSpace) : msg.authorName; })()}</span>
+                                <span className="text-[10px] text-gray-500 font-medium ml-1 mb-0.5 block">{(() => { const m = selectedSpace.members.find(mm => mm.aregolandId === msg.authorId); return m ? memberDisplayName(m, selectedSpace) : msg.authorName; })()}</span>
                               )}
                               <div className={`rounded-2xl overflow-hidden ${
                                 isMe ? "bg-blue-600 text-white rounded-br-md" : "bg-gray-800 text-gray-200 rounded-bl-md"
@@ -4059,7 +4059,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                               .filter(m => m.displayName.toLowerCase().includes(mentionFilter))
                               .slice(0, 6)
                               .map(m => (
-                                <button key={m.aregoId} onClick={() => insertMention(m)}
+                                <button key={m.aregolandId} onClick={() => insertMention(m)}
                                   className="w-full flex items-center gap-2 p-1.5 rounded-lg hover:bg-gray-800 transition-colors text-left">
                                   <div className="w-6 h-6 rounded-full bg-gradient-to-br from-blue-600 to-blue-400 flex items-center justify-center text-[10px] font-bold text-white shrink-0">
                                     {(m.displayName[0] ?? "").toUpperCase()}
@@ -4154,10 +4154,10 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
 
               // ── Open Subroom View ──
               if (openSubroom) {
-                const isSubroomCreator = openSubroom.creatorId === identity?.aregoId || openSubroom.moderatorId === identity?.aregoId;
-                const myAregoId = identity?.aregoId ?? '';
+                const isSubroomCreator = openSubroom.creatorId === identity?.aregolandId || openSubroom.moderatorId === identity?.aregolandId;
+                const myAregolandId = identity?.aregolandId ?? '';
                 const subroomChannels = (openSubroom.channels ?? []).filter(ch => {
-                  if (ch.excludedMemberIds?.includes(myAregoId)) return false;
+                  if (ch.excludedMemberIds?.includes(myAregolandId)) return false;
                   return isSubroomCreator || ch.readRoles.includes(myRole);
                 });
                 return (
@@ -4206,9 +4206,9 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                           <button
                             onClick={() => {
                               const excluded = ch.excludedMemberIds ?? [];
-                              const isExcluded = excluded.includes(myAregoId);
+                              const isExcluded = excluded.includes(myAregolandId);
                               const updatedChannels = (openSubroom.channels ?? []).map(c =>
-                                c.id !== ch.id ? c : { ...c, excludedMemberIds: isExcluded ? excluded.filter(id => id !== myAregoId) : [...excluded, myAregoId] }
+                                c.id !== ch.id ? c : { ...c, excludedMemberIds: isExcluded ? excluded.filter(id => id !== myAregolandId) : [...excluded, myAregolandId] }
                               );
                               const updatedSubrooms = (selectedSpace.subrooms ?? []).map(sr =>
                                 sr.id !== openSubroom.id ? sr : { ...sr, channels: updatedChannels }
@@ -4227,7 +4227,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                     ))}
                     {/* Excluded channels — moderator can re-include */}
                     {isSubroomCreator && (() => {
-                      const excludedChannels = (openSubroom.channels ?? []).filter(ch => ch.excludedMemberIds?.includes(myAregoId));
+                      const excludedChannels = (openSubroom.channels ?? []).filter(ch => ch.excludedMemberIds?.includes(myAregolandId));
                       return excludedChannels.length > 0 && (
                         <div className="mt-3 space-y-2">
                           <h4 className="text-[10px] font-bold text-gray-600 uppercase tracking-wider flex items-center gap-1.5 px-1">
@@ -4242,7 +4242,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                               <button
                                 onClick={() => {
                                   const updatedChannels = (openSubroom.channels ?? []).map(c =>
-                                    c.id !== ch.id ? c : { ...c, excludedMemberIds: (c.excludedMemberIds ?? []).filter(id => id !== myAregoId) }
+                                    c.id !== ch.id ? c : { ...c, excludedMemberIds: (c.excludedMemberIds ?? []).filter(id => id !== myAregolandId) }
                                   );
                                   const updatedSubrooms = (selectedSpace.subrooms ?? []).map(sr =>
                                     sr.id !== openSubroom.id ? sr : { ...sr, channels: updatedChannels }
@@ -4325,7 +4325,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                   ))}
 
                   {/* Unterräume */}
-                  {(() => { const mySubrooms = (selectedSpace.subrooms ?? []).filter(sr => sr.memberIds.includes(identity?.aregoId ?? '') || sr.creatorId === identity?.aregoId || sr.moderatorId === identity?.aregoId); return mySubrooms.length > 0 && (
+                  {(() => { const mySubrooms = (selectedSpace.subrooms ?? []).filter(sr => sr.memberIds.includes(identity?.aregolandId ?? '') || sr.creatorId === identity?.aregolandId || sr.moderatorId === identity?.aregolandId); return mySubrooms.length > 0 && (
                     <div className="mt-4 space-y-2">
                       <h3 className="text-xs font-bold text-gray-500 uppercase tracking-wider flex items-center gap-1.5 px-1">
                         <Layers size={12} /> {t('spaces.subrooms')}
@@ -4353,7 +4353,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
             })()}
 
             {activeTab === "members" && (() => {
-              const myRole = selectedSpace.members.find(m => m.aregoId === identity?.aregoId)?.role;
+              const myRole = selectedSpace.members.find(m => m.aregolandId === identity?.aregolandId)?.role;
               const canManage = myRole === "founder" || myRole === "admin";
 
               // Mitglieder mit joinedAt Fallback
@@ -4390,10 +4390,10 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
               };
 
               const renderMember = (member: typeof membersWithDate[0]) => {
-                const isMe = member.aregoId === identity?.aregoId;
+                const isMe = member.aregolandId === identity?.aregolandId;
                 const name = memberDisplayName(member, selectedSpace);
                 return (
-                <div key={member.aregoId} className="bg-gray-800/50 rounded-xl border border-gray-700/50 overflow-hidden">
+                <div key={member.aregolandId} className="bg-gray-800/50 rounded-xl border border-gray-700/50 overflow-hidden">
                   <div className="flex items-center justify-between p-3">
                     <button
                       onClick={() => !isMe && setMemberProfile(member)}
@@ -4405,7 +4405,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                       </div>
                       <div>
                         <div className="font-medium text-sm">{name}</div>
-                        <div className="text-xs text-gray-500 font-mono">{member.aregoId}</div>
+                        <div className="text-xs text-gray-500 font-mono">{member.aregolandId}</div>
                         <div className="text-[10px] text-gray-600 mt-0.5">{formatJoinDate(member.joinedAt)}</div>
                       </div>
                     </button>
@@ -4446,7 +4446,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                                   const ok = await respondJoinRequest({
                                     user_id: req.user_id,
                                     space_id: req.space_id,
-                                    gruender_id: identity.aregoId,
+                                    gruender_id: identity.aregolandId,
                                     action: 'approve',
                                     space_name: selectedSpace.name,
                                     space_template: selectedSpace.template,
@@ -4456,7 +4456,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                                   if (ok) {
                                     // Mitglied hinzufügen
                                     const newMember = {
-                                      aregoId: req.user_id,
+                                      aregolandId: req.user_id,
                                       displayName: req.user_name || req.user_id,
                                       role: "guest" as SpaceRole,
                                       joinedAt: new Date().toISOString(),
@@ -4478,7 +4478,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                                   const ok = await respondJoinRequest({
                                     user_id: req.user_id,
                                     space_id: req.space_id,
-                                    gruender_id: identity.aregoId,
+                                    gruender_id: identity.aregolandId,
                                     action: 'reject',
                                     space_name: selectedSpace.name,
                                   });
@@ -4557,7 +4557,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                             </div>
                             <div>
                               <div className="text-lg font-bold">{memberProfile.displayName}</div>
-                              <div className="text-xs text-gray-500 font-mono">{memberProfile.aregoId}</div>
+                              <div className="text-xs text-gray-500 font-mono">{memberProfile.aregolandId}</div>
                               <span className={`text-[10px] font-bold px-2 py-0.5 rounded-md mt-1 inline-block ${ROLE_COLORS[memberProfile.role].bg} ${ROLE_COLORS[memberProfile.role].text}`}>
                                 {t(`spaces.role_${memberProfile.role}`)}
                               </span>
@@ -4567,11 +4567,11 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                           {/* Kontakt-Aktionen */}
                           {(() => {
                             const contacts = loadContacts();
-                            const isContact = contacts.some(c => c.aregoId === memberProfile.aregoId);
+                            const isContact = contacts.some(c => c.aregolandId === memberProfile.aregolandId);
                             return isContact ? (
                               <button
                                 onClick={() => {
-                                  removeContact(memberProfile.aregoId);
+                                  removeContact(memberProfile.aregolandId);
                                   onShowToast?.(`${memberProfile.displayName} aus Kontakten entfernt`, 'warning');
                                   setMemberProfile(null);
                                 }}
@@ -4612,7 +4612,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
 
             {/* ── PROFIL TAB ── */}
             {activeTab === "profile" && (() => {
-              const myMember = selectedSpace.members.find(m => m.aregoId === identity?.aregoId);
+              const myMember = selectedSpace.members.find(m => m.aregolandId === identity?.aregolandId);
               const myRole = myMember?.role ?? "guest";
               // Founder and Admin can always be network helper
               const canBeNetworkHelper = myRole === "founder" || myRole === "admin";
@@ -4641,7 +4641,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                     <div>
                       <div className="text-lg font-bold">{memberDisplayName(myMember!, selectedSpace)}</div>
                       {myMember?.spaceNickname && <div className="text-xs text-gray-400">@{myMember.spaceNickname}</div>}
-                      <div className="text-xs text-gray-500 font-mono">{identity?.aregoId}</div>
+                      <div className="text-xs text-gray-500 font-mono">{identity?.aregolandId}</div>
                     </div>
                     {/* Role badge */}
                     <div className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-lg text-xs font-bold ${ROLE_COLORS[myRole as SpaceRole]?.bg ?? "bg-gray-700/50"} ${ROLE_COLORS[myRole as SpaceRole]?.text ?? "text-gray-400"}`}>
@@ -4663,7 +4663,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                           updateSpace({
                             ...selectedSpace,
                             members: selectedSpace.members.map(m =>
-                              m.aregoId === identity?.aregoId ? { ...m, spaceNickname: val || undefined } : m
+                              m.aregolandId === identity?.aregolandId ? { ...m, spaceNickname: val || undefined } : m
                             ),
                           });
                           onShowToast?.(t('spaces.nicknameSaved'), "info");
@@ -4684,7 +4684,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                             updateSpace({
                               ...selectedSpace,
                               members: selectedSpace.members.map(m =>
-                                m.aregoId === identity?.aregoId ? { ...m, useNickname: !m.useNickname } : m
+                                m.aregolandId === identity?.aregolandId ? { ...m, useNickname: !m.useNickname } : m
                               ),
                             });
                             onShowToast?.(t('spaces.nicknameSaved'), "info");
@@ -4820,7 +4820,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                         // Mitglied entfernen
                         const updated = {
                           ...selectedSpace,
-                          members: selectedSpace.members.filter(m => m.aregoId !== identity.aregoId),
+                          members: selectedSpace.members.filter(m => m.aregolandId !== identity.aregolandId),
                         };
                         // Space lokal löschen (nicht nur Mitglied entfernen)
                         const list = spaces.filter(s => s.id !== selectedSpace.id);
@@ -4841,8 +4841,8 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
             })()}
 
             {activeTab === "myRooms" && (() => {
-              const myAregoId = identity?.aregoId ?? '';
-              const moderatedRooms = (selectedSpace.subrooms ?? []).filter(sr => sr.creatorId === myAregoId || sr.moderatorId === myAregoId);
+              const myAregolandId = identity?.aregolandId ?? '';
+              const moderatedRooms = (selectedSpace.subrooms ?? []).filter(sr => sr.creatorId === myAregolandId || sr.moderatorId === myAregolandId);
 
               if (moderatedRooms.length === 0) {
                 return (
@@ -4910,7 +4910,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
             })()}
 
             {activeTab === "settings" && (() => {
-              const myRole = selectedSpace.members.find(m => m.aregoId === identity?.aregoId)?.role ?? "guest";
+              const myRole = selectedSpace.members.find(m => m.aregolandId === identity?.aregolandId)?.role ?? "guest";
               const myCustomRole = (selectedSpace.customRoles ?? []).find(cr => cr.name === myRole);
               const canManageSettings = myRole === "founder" || myRole === "admin" || !!myCustomRole?.permissions.viewSettings;
               // For custom roles: check if a specific section is visible
@@ -5116,11 +5116,11 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                                   sprache: localStorage.getItem('aregoland_language') ?? 'de',
                                   tags: selectedSpace.tags ?? [],
                                   mitgliederzahl: selectedSpace.members.length,
-                                  gruender_id: identity.aregoId,
+                                  gruender_id: identity.aregolandId,
                                   inaktivitaets_regel: selectedSpace.inaktivitaets_regel ?? 'delete',
                                 });
                               } else if (opt.id === "private" && identity) {
-                                await unregisterPublicSpace(selectedSpace.id, identity.aregoId);
+                                await unregisterPublicSpace(selectedSpace.id, identity.aregolandId);
                               }
                             }}
                             className={`flex-1 flex flex-col items-center gap-1.5 p-3 rounded-xl border transition-all ${
@@ -5389,12 +5389,12 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                             ))}
                           </div>
                           {sorted.map(member => {
-                            const isExpanded = editingMember === member.aregoId;
+                            const isExpanded = editingMember === member.aregolandId;
                             const name = memberDisplayName(member, selectedSpace);
                             return (
-                              <div key={member.aregoId} className="bg-gray-800/50 rounded-xl border border-gray-700/50 overflow-hidden">
+                              <div key={member.aregolandId} className="bg-gray-800/50 rounded-xl border border-gray-700/50 overflow-hidden">
                                 <button
-                                  onClick={() => setEditingMember(isExpanded ? null : member.aregoId)}
+                                  onClick={() => setEditingMember(isExpanded ? null : member.aregolandId)}
                                   className="w-full flex items-center justify-between p-3 hover:bg-gray-800/30 transition-colors"
                                 >
                                   <div className="flex items-center gap-3">
@@ -5403,7 +5403,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                                     </div>
                                     <div className="text-left">
                                       <div className="text-sm font-medium">{name}</div>
-                                      <div className="text-[10px] text-gray-500 font-mono">{member.aregoId}</div>
+                                      <div className="text-[10px] text-gray-500 font-mono">{member.aregolandId}</div>
                                     </div>
                                   </div>
                                   <div className="flex items-center gap-2">
@@ -5424,7 +5424,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                                           <div className="flex flex-wrap gap-1.5">
                                             {ROLE_ORDER.filter(r => r !== "founder").map(r => (
                                               <button key={r}
-                                                onClick={() => handleChangeRole(member.aregoId, r)}
+                                                onClick={() => handleChangeRole(member.aregolandId, r)}
                                                 className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-all ${
                                                   member.role === r
                                                     ? `${ROLE_COLORS[r].bg} ${ROLE_COLORS[r].text} ring-1 ring-current`
@@ -5436,7 +5436,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                                             {allCustomRoles.map(cr => (
                                               <button key={cr.id}
                                                 onClick={() => {
-                                                  handleChangeRole(member.aregoId, cr.name as SpaceRole);
+                                                  handleChangeRole(member.aregolandId, cr.name as SpaceRole);
                                                 }}
                                                 className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-all ${
                                                   member.role === (cr.name as SpaceRole)
@@ -5495,7 +5495,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
 
                                         {/* Entfernen */}
                                         <button
-                                          onClick={() => { handleRemoveMember(member.aregoId); setEditingMember(null); }}
+                                          onClick={() => { handleRemoveMember(member.aregolandId); setEditingMember(null); }}
                                           className="w-full flex items-center justify-center gap-2 text-red-400 text-xs font-medium py-2 hover:bg-red-500/10 rounded-lg transition-colors border border-red-500/20">
                                           <Trash2 size={12} />
                                           {t('spaces.removeMember')}
@@ -5847,7 +5847,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                         >
                           <option value="">{t('spaces.selectMember')}</option>
                           {selectedSpace.members.filter(m => m.role === "admin").map(m => (
-                            <option key={m.aregoId} value={m.aregoId}>{m.displayName}</option>
+                            <option key={m.aregolandId} value={m.aregolandId}>{m.displayName}</option>
                           ))}
                         </select>
                         {transferToMember && (
@@ -6049,7 +6049,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
 
             {/* ── STATUS TAB ── */}
             {activeTab === "status" && (() => {
-              const myRole = selectedSpace.members.find(m => m.aregoId === identity?.aregoId)?.role ?? "guest";
+              const myRole = selectedSpace.members.find(m => m.aregolandId === identity?.aregolandId)?.role ?? "guest";
               const isModRole = myRole === "founder" || myRole === "admin";
               const statusCustomRole = (selectedSpace.customRoles ?? []).find(cr => cr.name === myRole);
               const isModerator = isModRole || !!statusCustomRole?.permissions.viewAbsenceDetails;
@@ -6070,8 +6070,8 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
               const filtered = (statusFilter === "all" ? activeAbsences : activeAbsences.filter(a => a.type === statusFilter));
               const sorted = [...filtered].sort((a, b) => {
                 if (statusSort === "name") {
-                  const nameA = selectedSpace.members.find(m => m.aregoId === a.memberId)?.displayName ?? "";
-                  const nameB = selectedSpace.members.find(m => m.aregoId === b.memberId)?.displayName ?? "";
+                  const nameA = selectedSpace.members.find(m => m.aregolandId === a.memberId)?.displayName ?? "";
+                  const nameB = selectedSpace.members.find(m => m.aregolandId === b.memberId)?.displayName ?? "";
                   return nameA.localeCompare(nameB);
                 }
                 return new Date(b.reportedAt).getTime() - new Date(a.reportedAt).getTime();
@@ -6158,9 +6158,9 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                   ) : (
                     <div className="space-y-2">
                       {sorted.map(absence => {
-                        const member = selectedSpace.members.find(m => m.aregoId === absence.memberId);
+                        const member = selectedSpace.members.find(m => m.aregolandId === absence.memberId);
                         const reporter = viewerType === "moderator" && absence.reportedBy
-                          ? selectedSpace.members.find(m => m.aregoId === absence.reportedBy)
+                          ? selectedSpace.members.find(m => m.aregolandId === absence.reportedBy)
                           : null;
                         const dateLabel = absence.endDate
                           ? `${absence.startDate} – ${absence.endDate}`
@@ -6205,7 +6205,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
 
             {/* ── TIMETABLE TAB ── */}
             {activeTab === "timetable" && (() => {
-              const myRole = selectedSpace.members.find(m => m.aregoId === identity?.aregoId)?.role ?? "guest";
+              const myRole = selectedSpace.members.find(m => m.aregolandId === identity?.aregolandId)?.role ?? "guest";
               const isModRole = myRole === "founder" || myRole === "admin";
               const ttCustomRole = (selectedSpace.customRoles ?? []).find(cr => cr.name === myRole);
               const canManage = isModRole || !!ttCustomRole?.permissions.manageSchedule;
@@ -6316,7 +6316,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                     startTime: ttStart,
                     endTime: ttEnd,
                     status: ttStatus,
-                    createdBy: identity.aregoId,
+                    createdBy: identity.aregolandId,
                     ...(ttStatus === "substitution" ? {
                       substituteTeacherId: "",
                       substituteTeacherName: ttSubTeacher.trim(),
@@ -6504,7 +6504,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                           startDate: hdStart,
                           endDate: hdEnd,
                           type: hdType,
-                          createdBy: identity.aregoId,
+                          createdBy: identity.aregolandId,
                         });
                       }
                       setShowHolidayForm(false);
@@ -6658,7 +6658,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                         busArrival: csBusArr || undefined,
                         busDeparture: csBusDep || undefined,
                         notes: csNotes || undefined,
-                        updatedBy: identity.aregoId,
+                        updatedBy: identity.aregolandId,
                       };
                       if (csExistingId) {
                         updateScheduleConfig(csExistingId, data);
@@ -6667,7 +6667,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                           childId: csChildId,
                           spaceId: selectedSpace.id,
                           ...data,
-                          updatedBy: identity.aregoId,
+                          updatedBy: identity.aregolandId,
                         });
                       }
                       setShowChildScheduleModal(false);
@@ -6797,7 +6797,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                       catch { return {}; }
                     })();
                     const childIds = Object.keys(childProfiles);
-                    const selectedChild = dayPlanChildId ?? (childIds[0] || identity?.aregoId || "");
+                    const selectedChild = dayPlanChildId ?? (childIds[0] || identity?.aregolandId || "");
                     const holiday = getHolidayForDate(selectedSpace.id, dayPlanDate);
                     const dayPlan = selectedChild ? buildDayPlan(selectedChild, dayPlanDate, selectedSpace.id) : [];
 

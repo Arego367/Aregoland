@@ -20,7 +20,7 @@ export interface ReceivedInvitation {
   date: string;
   startTime: string;
   duration: CalendarEvent["duration"];
-  organizerAregoId: string;
+  organizerAregolandId: string;
   organizerName: string;
   note?: string;
   myStatus: InviteStatus;
@@ -84,7 +84,7 @@ export function invitationsToEvents(invitations: ReceivedInvitation[]): Calendar
       reminder: "none" as const,
       color: "purple",
       note: `${inv.organizerName}${inv.note ? ` — ${inv.note}` : ""}`,
-      organizerAregoId: inv.organizerAregoId,
+      organizerAregolandId: inv.organizerAregolandId,
     }));
 }
 
@@ -102,7 +102,7 @@ export interface PendingInvite {
     date: string;
     startTime: string;
     duration: string;
-    organizerAregoId: string;
+    organizerAregolandId: string;
     organizerName: string;
     note?: string;
   };
@@ -114,7 +114,7 @@ export interface PendingRsvp {
   rsvp: {
     _t: "calendar_rsvp";
     eventId: string;
-    responderAregoId: string;
+    responderAregolandId: string;
     responderName: string;
     status: InviteStatus;
   };

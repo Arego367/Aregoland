@@ -139,9 +139,9 @@ export default function App() {
   const pendingCallIceRef = useRef<CallSignal[]>([]);
 
   /** Setzt Contact-Status in localStorage + React State gleichzeitig */
-  const updateContactStatus = useCallback((aregoId: string, status: ContactStatus) => {
-    setContactStatus(aregoId, status);
-    setContactStatusMap((prev) => ({ ...prev, [aregoId]: status }));
+  const updateContactStatus = useCallback((aregolandId: string, status: ContactStatus) => {
+    setContactStatus(aregolandId, status);
+    setContactStatusMap((prev) => ({ ...prev, [aregolandId]: status }));
   }, []);
 
   // P2P Status Map für UI (roomId → { status, error })
@@ -336,7 +336,7 @@ export default function App() {
         date: invite.date,
         startTime: invite.startTime,
         duration: invite.duration,
-        organizerAregoId: invite.organizerAregoId,
+        organizerAregolandId: invite.organizerAregolandId,
         organizerName: invite.organizerName,
         note: invite.note,
       });
@@ -345,15 +345,15 @@ export default function App() {
 
     // Kalender-RSVP vom Peer (Eingeladenem) empfangen → an Termin im Store anwenden
     manager.onCalendarRsvp((_roomId, rsvp) => {
-      applyReceivedRsvp(rsvp.eventId, rsvp.responderAregoId, rsvp.status);
+      applyReceivedRsvp(rsvp.eventId, rsvp.responderAregolandId, rsvp.status);
     });
 
     // Kontakt-Entfernung vom Peer über DataChannel empfangen
-    manager.onContactRemoved((connRoomId, aregoId) => {
+    manager.onContactRemoved((connRoomId, aregolandId) => {
       // Name vor dem Löschen nachschlagen
-      const contact = loadContacts().find((c) => c.aregoId === aregoId);
-      const name = contact?.displayName ?? aregoId;
-      handleContactRemovedByPeer(aregoId, name, connRoomId);
+      const contact = loadContacts().find((c) => c.aregolandId === aregolandId);
+      const name = contact?.displayName ?? aregolandId;
+      handleContactRemovedByPeer(aregolandId, name, connRoomId);
     });
 
     // Lesebestätigung vom Peer empfangen → Nachrichten-Status auf 'read' setzen
@@ -412,14 +412,14 @@ export default function App() {
 
     // Kontakt-Austausch über DataChannel — Status prüfen
     manager.onContactDiscovered((info) => {
-      const status = getContactStatus(info.aregoId);
+      const status = getContactStatus(info.aregolandId);
       if (status === 'removed') return; // entfernter Kontakt → nicht re-adden via Handshake
 
       // Prüfen ob Kontakt wirklich neu ist (für Toast)
-      const isNew = !loadContacts().some((c) => c.aregoId === info.aregoId);
+      const isNew = !loadContacts().some((c) => c.aregolandId === info.aregolandId);
 
       saveContact({
-        aregoId: info.aregoId,
+        aregolandId: info.aregolandId,
         displayName: info.displayName,
         publicKeyJwk: info.publicKeyJwk,
         addedAt: new Date().toISOString(),
@@ -427,12 +427,12 @@ export default function App() {
 
       // PersistedChat anlegen wenn noch nicht vorhanden (damit Chat in Liste erscheint)
       const existingChats = loadPersistedChats();
-      if (!existingChats.some((c) => c.id === info.aregoId)) {
+      if (!existingChats.some((c) => c.id === info.aregolandId)) {
         // Room-ID aus den aktiven Verbindungen ableiten
-        const matchingRoom = manager.getRoomIds().find((rid) => rid.includes(info.aregoId));
+        const matchingRoom = manager.getRoomIds().find((rid) => rid.includes(info.aregolandId));
         if (matchingRoom) {
           savePersistedChat({
-            id: info.aregoId, name: info.displayName, avatarUrl: '',
+            id: info.aregolandId, name: info.displayName, avatarUrl: '',
             isGroup: false, lastMessage: '', roomId: matchingRoom,
             time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
             sortKey: Date.now(), unreadCount: 0,
@@ -442,7 +442,7 @@ export default function App() {
 
       // Status auf 'pending' setzen wenn noch kein Status existiert
       if (isNew && !status) {
-        updateContactStatus(info.aregoId, 'pending');
+        updateContactStatus(info.aregolandId, 'pending');
       }
 
       setContactsVersion((v) => v + 1);
@@ -450,14 +450,14 @@ export default function App() {
 
       // In-App Toast + Browser-Notification für neue Kontakte
       if (isNew) {
-        console.log('[App] Neuer Kontakt via P2P entdeckt:', info.displayName, info.aregoId);
+        console.log('[App] Neuer Kontakt via P2P entdeckt:', info.displayName, info.aregolandId);
         setToast({ text: `${info.displayName} hat dich als Kontakt hinzugefügt`, type: 'info' });
         if ('Notification' in window && Notification.permission === 'granted') {
           if (readNotifSettings().push) {
             new Notification('Neuer Kontakt', {
               body: `${info.displayName} hat dich als Kontakt hinzugefügt`,
               icon: '/favicon.ico',
-              tag: `arego-contact-${info.aregoId}`,
+              tag: `arego-contact-${info.aregolandId}`,
             });
           }
         }
@@ -474,7 +474,7 @@ export default function App() {
     // Identity-Payload für alle Verbindungen
     manager.setIdentityPayload(
       JSON.stringify({
-        aregoId: identity.aregoId,
+        aregolandId: identity.aregolandId,
         displayName: identity.displayName,
         publicKeyJwk: identity.publicKeyJwk,
       }),
@@ -483,7 +483,7 @@ export default function App() {
     // Signal Key-Manager initialisieren (ARE-342)
     const serverBase = `${window.location.protocol}//${window.location.host}`;
     import('@/app/lib/signal/key-manager').then(({ initializeKeyManager }) => {
-      initializeKeyManager(identity.aregoId, identity.privateKeyJwk, serverBase)
+      initializeKeyManager(identity.aregolandId, identity.privateKeyJwk, serverBase)
         .then((result) => {
           manager.setSignalStore(result.store);
           console.log('[App] Signal Key-Manager initialisiert', result.isNewIdentity ? '(neue Identität)' : '(geladen)');
@@ -503,12 +503,12 @@ export default function App() {
     if ('Notification' in window && Notification.permission === 'default') {
       Notification.requestPermission();
     }
-  }, [identity?.aregoId, manager]);
+  }, [identity?.aregolandId, manager]);
 
   // ── Zentrale Logik: Kontakt wurde vom Peer entfernt ─────────────────────────
-  const handleContactRemovedByPeer = useCallback((aregoId: string, displayName: string, roomId: string | null) => {
+  const handleContactRemovedByPeer = useCallback((aregolandId: string, displayName: string, roomId: string | null) => {
     // Status auf 'removed' setzen — Chat bleibt sichtbar, aber gesperrt
-    updateContactStatus(aregoId, 'removed');
+    updateContactStatus(aregolandId, 'removed');
 
     // System-Nachricht in Chat-History schreiben
     if (roomId) {
@@ -525,10 +525,10 @@ export default function App() {
     }
 
     // Kontakt aus Kontaktliste entfernen (aber PersistedChat bleibt!)
-    removeContact(aregoId);
+    removeContact(aregolandId);
     setContactsVersion((v) => v + 1);
     setChatListVersion((v) => v + 1);
-    setOnlineContacts((prev) => { const next = new Set(prev); next.delete(aregoId); return next; });
+    setOnlineContacts((prev) => { const next = new Set(prev); next.delete(aregolandId); return next; });
 
     // P2P-Verbindung trennen
     if (roomId) manager.disconnect(roomId);
@@ -540,7 +540,7 @@ export default function App() {
         new Notification('Kontakt entfernt', {
           body: `${displayName} hat dich aus den Kontakten entfernt`,
           icon: '/favicon.ico',
-          tag: `arego-remove-${aregoId}`,
+          tag: `arego-remove-${aregolandId}`,
         });
       }
     }
@@ -572,7 +572,7 @@ export default function App() {
       setFskStatus(fsk);
 
       // Server als Wahrheitsquelle: /whoami überschreibt lokale FSK, Abo, Kind-Status
-      fetch(`/whoami/${encodeURIComponent(existing.aregoId)}`)
+      fetch(`/whoami/${encodeURIComponent(existing.aregolandId)}`)
         .then(r => r.ok ? r.json() : null)
         .then(data => {
           if (data) {
@@ -623,7 +623,7 @@ export default function App() {
     import("@/app/lib/backup").then(({ autoBackupIfNeeded }) => {
       autoBackupIfNeeded().catch(() => {});
     });
-  }, [identity?.aregoId]);
+  }, [identity?.aregolandId]);
 
   // Beta-Willkommens-Toast nach Login anzeigen (einmalig)
   useEffect(() => {
@@ -638,7 +638,7 @@ export default function App() {
 
     const proto = window.location.protocol === 'https:' ? 'wss' : 'ws';
     const ws = new WebSocket(`${proto}://${window.location.host}/ws-signal`);
-    (window as any).__aregoWs = ws;
+    (window as any).__aregolandWs = ws;
 
     ws.onopen = () => {
       // Auth-Handshake: Arego-ID + Abo + FSK + Kontakte in einer Nachricht
@@ -648,18 +648,18 @@ export default function App() {
       const hideOnline = localStorage.getItem("aregoland_hide_online") !== "false";
       ws.send(JSON.stringify({
         type: 'auth',
-        aregoId: identity.aregoId,
+        aregolandId: identity.aregolandId,
         displayName: identity.displayName,
         publicKeyJwk: identity.publicKeyJwk,
         abo_status: sub ? getEffectiveStatus(sub) : 'trial',
         abo_gueltig_bis: sub?.expiresAt ?? sub?.trialEnd ?? null,
         fsk_stufe: fskData?.level ?? 6,
-        watchIds: contacts.map((c) => c.aregoId),
+        watchIds: contacts.map((c) => c.aregolandId),
         hideOnlineStatus: hideOnline,
       }));
 
       // Inbox-Room joinen nach Auth
-      ws.send(JSON.stringify({ type: 'join', roomId: `inbox:${identity.aregoId}` }));
+      ws.send(JSON.stringify({ type: 'join', roomId: `inbox:${identity.aregolandId}` }));
 
       // Invite-Registry Heartbeat (alle 2 Tage)
       try {
@@ -668,7 +668,7 @@ export default function App() {
           fetch('/invite/heartbeat', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ founderId: identity.aregoId }),
+            body: JSON.stringify({ founderId: identity.aregolandId }),
           }).then(() => localStorage.setItem('aregoland_invite_heartbeat', new Date().toISOString())).catch(() => {});
         }
       } catch { /* ignore */ }
@@ -723,31 +723,31 @@ export default function App() {
             const existingContacts = loadContacts();
             let changed = false;
             for (const fc of msg.family_contacts) {
-              console.log('[App] family_contact prüfe:', fc.aregoId, 'key?', !!fc.publicKeyJwk);
-              if (!fc.aregoId || !fc.publicKeyJwk || fc.aregoId === identity.aregoId) continue;
-              const exists = existingContacts.some(c => c.aregoId === fc.aregoId);
+              console.log('[App] family_contact prüfe:', fc.aregolandId, 'key?', !!fc.publicKeyJwk);
+              if (!fc.aregolandId || !fc.publicKeyJwk || fc.aregolandId === identity.aregolandId) continue;
+              const exists = existingContacts.some(c => c.aregolandId === fc.aregolandId);
               if (!exists) {
                 // Kontakt speichern
                 saveContact({
-                  aregoId: fc.aregoId,
-                  displayName: fc.displayName || fc.aregoId,
+                  aregolandId: fc.aregolandId,
+                  displayName: fc.displayName || fc.aregolandId,
                   publicKeyJwk: fc.publicKeyJwk,
                   addedAt: new Date().toISOString(),
                 });
                 // Status: mutual (Familie)
-                updateContactStatus(fc.aregoId, 'mutual');
+                updateContactStatus(fc.aregolandId, 'mutual');
                 // Kategorie: Familie
                 try {
                   const cats = JSON.parse(localStorage.getItem('arego_contact_categories') ?? '{}');
-                  cats[fc.aregoId] = ['family'];
+                  cats[fc.aregolandId] = ['family'];
                   localStorage.setItem('arego_contact_categories', JSON.stringify(cats));
                 } catch {}
                 // PersistedChat anlegen
-                const rid = deriveRoomId(identity.aregoId, fc.aregoId);
-                const existingChat = loadPersistedChats().find(c => c.id === fc.aregoId);
+                const rid = deriveRoomId(identity.aregolandId, fc.aregolandId);
+                const existingChat = loadPersistedChats().find(c => c.id === fc.aregolandId);
                 if (!existingChat) {
                   savePersistedChat({
-                    id: fc.aregoId, name: fc.displayName || fc.aregoId, avatarUrl: '',
+                    id: fc.aregolandId, name: fc.displayName || fc.aregolandId, avatarUrl: '',
                     isGroup: false, lastMessage: '', roomId: rid,
                     time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
                     sortKey: Date.now(), unreadCount: 0,
@@ -766,15 +766,15 @@ export default function App() {
           // Offline-Queue: Ausstehende Verwalter-Einstellungen abholen (Kind-Konten)
           if (identity && msg.ist_kind) {
             const ts = new Date().toISOString();
-            signData(identity.privateKeyJwk, identity.aregoId + 'pending' + ts).then(sig => {
-              const params = new URLSearchParams({ requester_id: identity.aregoId, signature: sig, timestamp: ts });
-              fetch(`/child-settings/pending/${encodeURIComponent(identity.aregoId)}?${params}`)
+            signData(identity.privateKeyJwk, identity.aregolandId + 'pending' + ts).then(sig => {
+              const params = new URLSearchParams({ requester_id: identity.aregolandId, signature: sig, timestamp: ts });
+              fetch(`/child-settings/pending/${encodeURIComponent(identity.aregolandId)}?${params}`)
                 .then(r => r.ok ? r.json() : null)
                 .then(data => {
                   if (data?.pending?.length) {
                     for (const entry of data.pending) {
                       window.dispatchEvent(new CustomEvent('arego-child-settings-update', {
-                        detail: { type: 'child_settings_update', kind_id: identity.aregoId, kategorie: entry.kategorie, verwalter_id: entry.verwalter_id, payload_encrypted: entry.payload_encrypted },
+                        detail: { type: 'child_settings_update', kind_id: identity.aregolandId, kategorie: entry.kategorie, verwalter_id: entry.verwalter_id, payload_encrypted: entry.payload_encrypted },
                       }));
                     }
                   }
@@ -919,7 +919,7 @@ export default function App() {
           if (ws.readyState === 1) {
             ws.send(JSON.stringify({ type: 'child_profile_sync_ack', child_id: msg.child_id }));
           }
-          const isMe = identity && msg.child_id === identity.aregoId;
+          const isMe = identity && msg.child_id === identity.aregolandId;
           if (isMe) {
             // Ich bin das Kind — Profil übernehmen
             try {
@@ -983,7 +983,7 @@ export default function App() {
 
         // Kind: FSK 18 — Loslösung vom Verwalter
         if (msg.type === 'child_detached') {
-          const isMe = identity && msg.child_id === identity.aregoId;
+          const isMe = identity && msg.child_id === identity.aregolandId;
           if (isMe) {
             // Eigenes Konto: Verwalter-Daten entfernen, Abo auf trial setzen
             try {
@@ -1047,10 +1047,10 @@ export default function App() {
         }
 
         // Kontakt-Entfernung über Inbox empfangen
-        if (msg.type === 'contact_removed' && typeof msg.aregoId === 'string') {
-          const removedId = msg.aregoId;
+        if (msg.type === 'contact_removed' && typeof msg.aregolandId === 'string') {
+          const removedId = msg.aregolandId;
           const name = msg.displayName ?? removedId;
-          const rid = identity ? deriveRoomId(identity.aregoId, removedId) : null;
+          const rid = identity ? deriveRoomId(identity.aregolandId, removedId) : null;
           handleContactRemovedByPeer(removedId, name, rid);
           return;
         }
@@ -1080,14 +1080,14 @@ export default function App() {
                   headers: { 'Content-Type': 'application/json' },
                   body: JSON.stringify({
                     user_id: reqUserId, space_id: reqSpaceId,
-                    gruender_id: identity.aregoId, action: 'approve',
+                    gruender_id: identity.aregolandId, action: 'approve',
                     space_name: sp?.name ?? '', space_template: sp?.template ?? 'community',
                     space_description: sp?.description ?? '', gruender_name: identity.displayName,
                   }),
                 });
                 // Mitglied lokal hinzufügen
                 if (sp) {
-                  sp.members = [...(sp.members ?? []), { aregoId: reqUserId, displayName: reqUserName, role: 'guest', joinedAt: new Date().toISOString() }];
+                  sp.members = [...(sp.members ?? []), { aregolandId: reqUserId, displayName: reqUserName, role: 'guest', joinedAt: new Date().toISOString() }];
                   localStorage.setItem('aregoland_spaces', JSON.stringify(spaces));
                   notifySpacesChanged();
                 }
@@ -1110,14 +1110,14 @@ export default function App() {
                 const members: any[] = [];
                 if (msg.gruender_id && msg.gruender_name) {
                   members.push({
-                    aregoId: msg.gruender_id,
+                    aregolandId: msg.gruender_id,
                     displayName: msg.gruender_name,
                     role: 'founder',
                     joinedAt: new Date().toISOString(),
                   });
                 }
                 members.push({
-                  aregoId: identity.aregoId,
+                  aregolandId: identity.aregolandId,
                   displayName: identity.displayName,
                   role: 'guest',
                   joinedAt: new Date().toISOString(),
@@ -1186,7 +1186,7 @@ export default function App() {
                 color: space.color,
                 identityRule: space.identityRule ?? 'nickname',
                 founderId: space.founderId,
-                members: (space.members ?? []).map((m: any) => ({ aregoId: m.aregoId, displayName: m.displayName, role: m.role, joinedAt: m.joinedAt })),
+                members: (space.members ?? []).map((m: any) => ({ aregolandId: m.aregolandId, displayName: m.displayName, role: m.role, joinedAt: m.joinedAt })),
                 channels: (space.channels ?? []).map((ch: any) => ({ id: ch.id, spaceId: ch.spaceId, name: ch.name, isGlobal: ch.isGlobal, readRoles: ch.readRoles, writeRoles: ch.writeRoles, membersVisible: ch.membersVisible, createdAt: ch.createdAt })),
                 customRoles: space.customRoles ?? [],
                 subrooms: (space.subrooms ?? []).map((sr: any) => ({ id: sr.id, spaceId: sr.spaceId, name: sr.name, creatorId: sr.creatorId, memberIds: sr.memberIds, channels: sr.channels ?? [], createdAt: sr.createdAt })),
@@ -1284,12 +1284,12 @@ export default function App() {
         markNonceUsed(p.n);
 
         const isFamily = !!msg.family; // Familie-Verknüpfung → direkt mutual
-        const prevStatus = getContactStatus(p.aregoId);
-        const rid = identity ? deriveRoomId(identity.aregoId, p.aregoId) : null;
+        const prevStatus = getContactStatus(p.aregolandId);
+        const rid = identity ? deriveRoomId(identity.aregolandId, p.aregolandId) : null;
 
         // Kontakt speichern
         saveContact({
-          aregoId: p.aregoId,
+          aregolandId: p.aregolandId,
           displayName: p.displayName,
           publicKeyJwk: p.publicKeyJwk,
           addedAt: new Date().toISOString(),
@@ -1297,22 +1297,22 @@ export default function App() {
 
         if (isFamily) {
           // Familie-Verknüpfung: direkt als mutual setzen + Chat anlegen
-          updateContactStatus(p.aregoId, 'mutual');
+          updateContactStatus(p.aregolandId, 'mutual');
 
           // In Kategorie "Familie" einsortieren
           try {
             const cats = JSON.parse(localStorage.getItem('arego_contact_categories') ?? '{}');
-            if (!cats[p.aregoId] || !cats[p.aregoId].includes('family')) {
-              cats[p.aregoId] = ['family'];
+            if (!cats[p.aregolandId] || !cats[p.aregolandId].includes('family')) {
+              cats[p.aregolandId] = ['family'];
               localStorage.setItem('arego_contact_categories', JSON.stringify(cats));
             }
           } catch {}
 
           if (rid) {
-            const existing = loadPersistedChats().find((c) => c.id === p.aregoId);
+            const existing = loadPersistedChats().find((c) => c.id === p.aregolandId);
             if (!existing) {
               savePersistedChat({
-                id: p.aregoId, name: p.displayName, avatarUrl: '',
+                id: p.aregolandId, name: p.displayName, avatarUrl: '',
                 isGroup: false, lastMessage: '', roomId: rid,
                 time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
                 sortKey: Date.now(), unreadCount: 0,
@@ -1322,7 +1322,7 @@ export default function App() {
           }
         } else if (prevStatus === 'removed') {
           // War entfernt → jetzt 'pending' (sie haben mich re-added, ich muss noch zurück-adden)
-          updateContactStatus(p.aregoId, 'pending');
+          updateContactStatus(p.aregolandId, 'pending');
 
           // System-Nachricht
           if (rid) {
@@ -1341,15 +1341,15 @@ export default function App() {
         } else {
           // Neuer Kontakt oder 'pending' → setze auf 'pending' (ich muss sie noch hinzufügen)
           if (prevStatus !== 'pending') {
-            updateContactStatus(p.aregoId, 'pending');
+            updateContactStatus(p.aregolandId, 'pending');
           }
 
           // PersistedChat anlegen wenn noch nicht vorhanden
           if (rid) {
-            const existing = loadPersistedChats().find((c) => c.id === p.aregoId);
+            const existing = loadPersistedChats().find((c) => c.id === p.aregolandId);
             if (!existing) {
               savePersistedChat({
-                id: p.aregoId, name: p.displayName, avatarUrl: '',
+                id: p.aregolandId, name: p.displayName, avatarUrl: '',
                 isGroup: false, lastMessage: '', roomId: rid,
                 time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
                 sortKey: Date.now(), unreadCount: 0,
@@ -1372,7 +1372,7 @@ export default function App() {
             new Notification('Neuer Kontakt', {
               body: `${p.displayName} hat dich als Kontakt hinzugefügt`,
               icon: '/favicon.ico',
-              tag: `arego-contact-${p.aregoId}`,
+              tag: `arego-contact-${p.aregolandId}`,
             });
           }
         }
@@ -1380,8 +1380,8 @@ export default function App() {
     };
 
     ws.onerror = () => {};
-    return () => { ws.close(); (window as any).__aregoWs = null; };
-  }, [identity?.aregoId]);
+    return () => { ws.close(); (window as any).__aregolandWs = null; };
+  }, [identity?.aregolandId]);
 
   // ── Navigation ─────────────────────────────────────────────────────────────
 
@@ -1470,7 +1470,7 @@ export default function App() {
     const currentIdentity = identity ?? loadIdentity();
     const isRealContact = contact.id.startsWith("AC-");
     const roomId = currentIdentity && isRealContact
-      ? deriveRoomId(currentIdentity.aregoId, contact.id)
+      ? deriveRoomId(currentIdentity.aregolandId, contact.id)
       : contact.id;
 
     const chatData = { id: contact.id, name: contact.name, avatarUrl: contact.avatar ?? '', isGroup: contact.type === 'group', roomId };
@@ -1494,7 +1494,7 @@ export default function App() {
     const currentIdentity = identity ?? loadIdentity();
     if (!currentIdentity) return;
 
-    const roomId = deriveRoomId(currentIdentity.aregoId, contactId);
+    const roomId = deriveRoomId(currentIdentity.aregolandId, contactId);
     const myName = currentIdentity.displayName;
 
     // 1. Signal über Inbox-WS senden (funktioniert auch offline — Server puffert 24h)
@@ -1502,13 +1502,13 @@ export default function App() {
     const tempWs = new WebSocket(`${proto}://${window.location.host}/ws-signal`);
     tempWs.onopen = () => {
       tempWs.send(JSON.stringify({ type: 'join', roomId: `inbox:${contactId}` }));
-      tempWs.send(JSON.stringify({ type: 'contact_removed', aregoId: currentIdentity.aregoId, displayName: myName }));
+      tempWs.send(JSON.stringify({ type: 'contact_removed', aregolandId: currentIdentity.aregolandId, displayName: myName }));
       setTimeout(() => tempWs.close(), 2000);
     };
     tempWs.onerror = () => tempWs.close();
 
     // 2. Zusätzlich über P2P DataChannel
-    manager.sendContactRemove(roomId, currentIdentity.aregoId);
+    manager.sendContactRemove(roomId, currentIdentity.aregolandId);
 
     // 3. Lokal: Kontakt entfernen, Status löschen (PersistedChat bleibt NICHT — Sender will es weg)
     removeContact(contactId);
@@ -1615,25 +1615,25 @@ export default function App() {
         membersVisible: true, createdAt: new Date().toISOString(), unreadCount: 0,
       };
       // Mitglieder: Gründer + Gesprächspartner + optional weitere Kontakte
-      const members: { aregoId: string; displayName: string; role: "founder" | "guest"; joinedAt: string }[] = [
-        { aregoId: identity.aregoId, displayName: identity.displayName, role: "founder" as const, joinedAt: new Date().toISOString() },
-        { aregoId: contactId, displayName: contactName, role: "guest" as const, joinedAt: new Date().toISOString() },
+      const members: { aregolandId: string; displayName: string; role: "founder" | "guest"; joinedAt: string }[] = [
+        { aregolandId: identity.aregolandId, displayName: identity.displayName, role: "founder" as const, joinedAt: new Date().toISOString() },
+        { aregolandId: contactId, displayName: contactName, role: "guest" as const, joinedAt: new Date().toISOString() },
       ];
       if (Array.isArray(additionalContacts)) {
         for (const ac of additionalContacts) {
-          if (ac.aregoId && ac.aregoId !== identity.aregoId && ac.aregoId !== contactId) {
-            members.push({ aregoId: ac.aregoId, displayName: ac.displayName ?? ac.aregoId.slice(0, 8), role: "guest" as const, joinedAt: new Date().toISOString() });
+          if (ac.aregolandId && ac.aregolandId !== identity.aregolandId && ac.aregolandId !== contactId) {
+            members.push({ aregolandId: ac.aregolandId, displayName: ac.displayName ?? ac.aregolandId.slice(0, 8), role: "guest" as const, joinedAt: new Date().toISOString() });
           }
         }
       }
-      const nameList = members.filter(m => m.aregoId !== identity.aregoId).map(m => m.displayName);
+      const nameList = members.filter(m => m.aregolandId !== identity.aregolandId).map(m => m.displayName);
       const spaceName = nameList.length <= 2
         ? `${identity.displayName} & ${nameList.join(' & ')}`
         : `${identity.displayName} + ${nameList.length}`;
       const space = {
         id: spaceId, name: spaceName,
         description: "", template: "custom" as const, color: "from-violet-600 to-fuchsia-600",
-        identityRule: "real_only" as const, founderId: identity.aregoId,
+        identityRule: "real_only" as const, founderId: identity.aregolandId,
         members,
         posts: [], channels: [globalChannel], subrooms: [], customRoles: [], tags: [],
         guestPermissions: { readChats: true }, createdAt: new Date().toISOString(),
@@ -1658,12 +1658,12 @@ export default function App() {
   // ── Kalender-Einladungen senden (CalendarScreen → P2P) ──────────────────────
   useEffect(() => {
     if (!identity) return;
-    const myAregoId = identity.aregoId;
+    const myAregolandId = identity.aregolandId;
     const myName = identity.displayName;
 
     const onSendInvite = async (e: Event) => {
-      const detail = (e as CustomEvent<{ event: CalendarEvent; inviteeAregoIds: string[] }>).detail;
-      if (!detail?.event || !detail?.inviteeAregoIds) return;
+      const detail = (e as CustomEvent<{ event: CalendarEvent; inviteeAregolandIds: string[] }>).detail;
+      if (!detail?.event || !detail?.inviteeAregolandIds) return;
       const ev = detail.event;
       const invite = {
         _t: 'calendar_invite' as const,
@@ -1672,13 +1672,13 @@ export default function App() {
         date: ev.date,
         startTime: ev.startTime,
         duration: ev.duration,
-        organizerAregoId: ev.organizerAregoId ?? myAregoId,
+        organizerAregolandId: ev.organizerAregolandId ?? myAregolandId,
         organizerName: myName,
         note: ev.note,
       };
-      for (const inviteeId of detail.inviteeAregoIds) {
-        if (inviteeId === myAregoId) continue;
-        const roomId = deriveRoomId(myAregoId, inviteeId);
+      for (const inviteeId of detail.inviteeAregolandIds) {
+        if (inviteeId === myAregolandId) continue;
+        const roomId = deriveRoomId(myAregolandId, inviteeId);
         const sent = await manager.sendCalendarInvite(roomId, invite);
         if (!sent) {
           // Offline → in Pending-Queue ablegen, bei Reconnect leeren
@@ -1689,14 +1689,14 @@ export default function App() {
     };
 
     const onSendRsvp = async (e: Event) => {
-      const detail = (e as CustomEvent<{ eventId: string; organizerAregoId: string; status: 'accepted' | 'declined' | 'maybe' }>).detail;
-      if (!detail?.eventId || !detail?.organizerAregoId) return;
-      if (detail.organizerAregoId === myAregoId) return;
-      const roomId = deriveRoomId(myAregoId, detail.organizerAregoId);
+      const detail = (e as CustomEvent<{ eventId: string; organizerAregolandId: string; status: 'accepted' | 'declined' | 'maybe' }>).detail;
+      if (!detail?.eventId || !detail?.organizerAregolandId) return;
+      if (detail.organizerAregolandId === myAregolandId) return;
+      const roomId = deriveRoomId(myAregolandId, detail.organizerAregolandId);
       const rsvp = {
         _t: 'calendar_rsvp' as const,
         eventId: detail.eventId,
-        responderAregoId: myAregoId,
+        responderAregolandId: myAregolandId,
         responderName: myName,
         status: detail.status,
       };

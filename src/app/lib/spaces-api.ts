@@ -239,7 +239,7 @@ export interface SpaceSyncPayload {
   color: string;
   identityRule: string;
   founderId: string;
-  members: { aregoId: string; displayName: string; role: string; joinedAt?: string }[];
+  members: { aregolandId: string; displayName: string; role: string; joinedAt?: string }[];
   channels: unknown[];
   customRoles: unknown[];
   tags: string[];

@@ -19,7 +19,7 @@
 export interface BackupManifest {
   version: 2;
   createdAt: string;
-  aregoId: string;
+  aregolandId: string;
   /** Welche Daten-Kategorien enthalten sind */
   includedCategories: string[];
   /** Ob Chats enthalten sind (opt-in) */
@@ -63,7 +63,7 @@ export interface BackupPreview {
   categories: { key: string; label: string; count: number; sizeBytes: number }[];
   totalSizeBytes: number;
   hasEudi: boolean;
-  aregoId: string;
+  aregolandId: string;
 }
 
 // ── Konstanten ────────────────────────────────────────────────────────────────
@@ -129,8 +129,8 @@ async function deriveKey(secret: string, salt: Uint8Array): Promise<CryptoKey> {
   );
 }
 
-function buildSecret(aregoId: string, eudiHashOrPassword: string): string {
-  return `${eudiHashOrPassword}:${aregoId}`;
+function buildSecret(aregolandId: string, eudiHashOrPassword: string): string {
+  return `${eudiHashOrPassword}:${aregolandId}`;
 }
 
 async function encryptData(plaintext: Uint8Array, key: CryptoKey): Promise<{ iv: Uint8Array; ciphertext: Uint8Array }> {
@@ -165,9 +165,9 @@ function countItems(key: string): number {
 
 export function getBackupPreview(): BackupPreview {
   const identity = localStorage.getItem('aregoland_identity');
-  let aregoId = '';
+  let aregolandId = '';
   try {
-    aregoId = identity ? JSON.parse(identity).aregoId ?? '' : '';
+    aregolandId = identity ? JSON.parse(identity).aregolandId ?? '' : '';
   } catch { /* */ }
 
   const categories: BackupPreview['categories'] = [
@@ -194,7 +194,7 @@ export function getBackupPreview(): BackupPreview {
     categories,
     totalSizeBytes: categories.reduce((s, c) => s + c.sizeBytes, 0),
     hasEudi: !!localStorage.getItem('aregoland_eudi_hash'),
-    aregoId,
+    aregolandId,
   };
 }
 
@@ -238,7 +238,7 @@ function collectBackupData(includeChats: boolean): BackupData {
   data.manifest = {
     version: 2,
     createdAt: new Date().toISOString(),
-    aregoId: identity?.aregoId ?? '',
+    aregolandId: identity?.aregolandId ?? '',
     includedCategories: BACKUP_KEYS.map(b => b.field).filter(f => data[f] != null),
     includesChats: includeChats,
     encryption: localStorage.getItem('aregoland_eudi_hash') ? 'eudi' : 'password',
@@ -260,8 +260,8 @@ export async function createEncryptedBackup(
   const json = JSON.stringify(data);
   const plaintext = new TextEncoder().encode(json);
 
-  const aregoId = (data.manifest as BackupManifest).aregoId;
-  const secret = buildSecret(aregoId, eudiHashOrPassword);
+  const aregolandId = (data.manifest as BackupManifest).aregolandId;
+  const secret = buildSecret(aregolandId, eudiHashOrPassword);
   const salt = crypto.getRandomValues(new Uint8Array(SALT_BYTES));
   const key = await deriveKey(secret, salt);
   const { iv, ciphertext } = await encryptData(plaintext, key);
@@ -280,13 +280,13 @@ export async function createEncryptedBackup(
   return result;
 }
 
-export function downloadBackup(data: Uint8Array, aregoId: string): void {
+export function downloadBackup(data: Uint8Array, aregolandId: string): void {
   const blob = new Blob([data], { type: 'application/octet-stream' });
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;
   const date = new Date().toISOString().slice(0, 10);
-  a.download = `aregoland-backup-${aregoId}-${date}.arego`;
+  a.download = `aregoland-backup-${aregolandId}-${date}.arego`;
   document.body.appendChild(a);
   a.click();
   document.body.removeChild(a);
@@ -323,7 +323,7 @@ export function readBackupFile(buffer: ArrayBuffer): BackupFileInfo {
 export async function decryptBackup(
   fileInfo: BackupFileInfo,
   eudiHashOrPassword: string,
-  aregoId: string,
+  aregolandId: string,
 ): Promise<BackupData | null> {
   if (!fileInfo.valid) return null;
 
@@ -335,7 +335,7 @@ export async function decryptBackup(
   const iv = bytes.slice(offset, offset + IV_BYTES); offset += IV_BYTES;
   const ciphertext = bytes.slice(offset);
 
-  const secret = buildSecret(aregoId, eudiHashOrPassword);
+  const secret = buildSecret(aregolandId, eudiHashOrPassword);
   const key = await deriveKey(secret, salt);
 
   try {
@@ -446,8 +446,8 @@ export interface CloudBackupStatus {
 }
 
 /** Cloud-Backup-Status für den aktuellen Nutzer abfragen. */
-export async function getCloudBackupStatus(aregoId: string): Promise<CloudBackupStatus> {
-  const res = await fetch(`${SIGNALING_HTTP}/backup/status/${encodeURIComponent(aregoId)}`);
+export async function getCloudBackupStatus(aregolandId: string): Promise<CloudBackupStatus> {
+  const res = await fetch(`${SIGNALING_HTTP}/backup/status/${encodeURIComponent(aregolandId)}`);
   if (!res.ok) return { has_backup: false, backup_updated_at: null, cloud_enabled: false };
   return res.json();
 }
@@ -458,9 +458,9 @@ export async function uploadCloudBackup(includeChats: boolean): Promise<{ ok: bo
   if (!eudiHash) return { ok: false, error: 'no_eudi' };
 
   const identity = localStorage.getItem('aregoland_identity');
-  let aregoId = '';
-  try { aregoId = identity ? JSON.parse(identity).aregoId ?? '' : ''; } catch { /* */ }
-  if (!aregoId) return { ok: false, error: 'no_identity' };
+  let aregolandId = '';
+  try { aregolandId = identity ? JSON.parse(identity).aregolandId ?? '' : ''; } catch { /* */ }
+  if (!aregolandId) return { ok: false, error: 'no_identity' };
 
   // Backup erstellen (mit EUDI verschlüsselt)
   const data = await createEncryptedBackup(eudiHash, includeChats, 'eudi');
@@ -470,7 +470,7 @@ export async function uploadCloudBackup(includeChats: boolean): Promise<{ ok: bo
     method: 'POST',
     headers: {
       'Content-Type': 'application/octet-stream',
-      'X-Arego-Id': aregoId,
+      'X-Arego-Id': aregolandId,
       'X-Eudi-Hash': eudiHash,
     },
     body: data,
@@ -490,7 +490,7 @@ export async function uploadCloudBackup(includeChats: boolean): Promise<{ ok: bo
 /** Cloud-Backup herunterladen und wiederherstellen (via EUDI-Hash). */
 export async function downloadAndRestoreCloudBackup(
   eudiHash: string,
-): Promise<{ ok: boolean; aregoId?: string; restored?: string[]; error?: string }> {
+): Promise<{ ok: boolean; aregolandId?: string; restored?: string[]; error?: string }> {
   // 1. Presigned URL vom Server holen
   const infoRes = await fetch(`${SIGNALING_HTTP}/backup/download`, {
     method: 'POST',
@@ -501,7 +501,7 @@ export async function downloadAndRestoreCloudBackup(
 
   const info = await infoRes.json();
   if (!info.found) return { ok: false, error: 'not_found' };
-  if (!info.has_backup) return { ok: false, error: 'no_backup', aregoId: info.arego_id };
+  if (!info.has_backup) return { ok: false, error: 'no_backup', aregolandId: info.arego_id };
 
   // 2. Backup-Datei von Hetzner herunterladen
   const fileRes = await fetch(info.backup_url);
@@ -517,7 +517,7 @@ export async function downloadAndRestoreCloudBackup(
 
   // 4. Wiederherstellen
   const { restored } = restoreBackup(data);
-  return { ok: true, aregoId: info.arego_id, restored };
+  return { ok: true, aregolandId: info.arego_id, restored };
 }
 
 /** Auto-Backup: Prüft ob ein Cloud-Backup nötig ist und führt es aus. */
@@ -526,13 +526,13 @@ export async function autoBackupIfNeeded(): Promise<void> {
   if (getBackupScenario() !== 'A') return;
 
   const identity = localStorage.getItem('aregoland_identity');
-  let aregoId = '';
-  try { aregoId = identity ? JSON.parse(identity).aregoId ?? '' : ''; } catch { /* */ }
-  if (!aregoId) return;
+  let aregolandId = '';
+  try { aregolandId = identity ? JSON.parse(identity).aregolandId ?? '' : ''; } catch { /* */ }
+  if (!aregolandId) return;
 
   // Prüfen ob Cloud-Backup aktiviert ist (Abo-Nutzer)
   try {
-    const status = await getCloudBackupStatus(aregoId);
+    const status = await getCloudBackupStatus(aregolandId);
     if (!status.cloud_enabled) return;
 
     // Nur wenn letztes Backup > 24h alt oder gar keins existiert
@@ -551,7 +551,7 @@ export async function autoBackupIfNeeded(): Promise<void> {
 }
 
 /** Online-Kontakte nach Wiederherstellung abfragen. */
-export async function fetchOnlineContacts(aregoId: string): Promise<{ id: string; displayName: string }[]> {
+export async function fetchOnlineContacts(aregolandId: string): Promise<{ id: string; displayName: string }[]> {
   // Kontakte aus localStorage laden
   const chatsRaw = localStorage.getItem('aregoland_chats');
   if (!chatsRaw) return [];
@@ -563,7 +563,7 @@ export async function fetchOnlineContacts(aregoId: string): Promise<{ id: string
     // Kontakt-IDs sammeln
     const contactIds = chats
       .map((c: { peerId?: string }) => c.peerId)
-      .filter((id: string | undefined): id is string => !!id && id !== aregoId);
+      .filter((id: string | undefined): id is string => !!id && id !== aregolandId);
 
     if (!contactIds.length) return [];
 
@@ -571,7 +571,7 @@ export async function fetchOnlineContacts(aregoId: string): Promise<{ id: string
     const res = await fetch(`${SIGNALING_HTTP}/contacts/online`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ arego_id: aregoId, contact_ids: contactIds }),
+      body: JSON.stringify({ arego_id: aregolandId, contact_ids: contactIds }),
     });
     if (!res.ok) return [];
     const data = await res.json();

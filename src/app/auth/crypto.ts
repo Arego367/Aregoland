@@ -13,7 +13,7 @@ export async function generateIdentityKeyPair(): Promise<CryptoKeyPair> {
 }
 
 /** Leitet die Arego-ID aus dem öffentlichen Schlüssel ab (SHA-256 Hash → "AC-XXXX-XXXX") */
-export async function deriveAregoId(publicKey: CryptoKey): Promise<string> {
+export async function deriveAregolandId(publicKey: CryptoKey): Promise<string> {
   const raw = await crypto.subtle.exportKey("raw", publicKey);
   const hash = new Uint8Array(await crypto.subtle.digest("SHA-256", raw));
   const toHex = (bytes: Uint8Array) =>

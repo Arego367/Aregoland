@@ -17,7 +17,7 @@ interface QRCodeScreenProps {
 /**
  * Aregoland erzeugt vier QR-Code-Klassen, die hier eindeutig auseinandergehalten werden müssen:
  *
- *  - "child-link"  Eltern-Verwalter-QR — nackte AregoID im Format AC-XXXX-XXXXXXXX.
+ *  - "child-link"  Eltern-Verwalter-QR — nackte AregolandID im Format AC-XXXX-XXXXXXXX.
  *                  Erkannt über decodeChildLinkPayload (Präfix + Mindestlänge). Der Bindestrich
  *                  schließt eine Kollision mit Base64 aus, deshalb steht dieser Test ganz vorne.
  *
@@ -25,7 +25,7 @@ interface QRCodeScreenProps {
  *                  importiert (Recovery läuft im WelcomeScreen), aber sicher abgefangen,
  *                  damit private Schlüssel niemals als Roh-Text auf dem Schirm landen.
  *
- *  - "contact"     Kontakt-QR — Base64(JSON({v:1, aregoId, displayName, publicKeyJwk, exp, n})).
+ *  - "contact"     Kontakt-QR — Base64(JSON({v:1, aregolandId, displayName, publicKeyJwk, exp, n})).
  *                  Erkannt durch decodePayload (validiert v=1 + Pflichtfelder).
  *
  *  - "link"        Beliebige http(s)-URL.
@@ -56,7 +56,7 @@ function tryDecodeBase64Json(raw: string): Record<string, unknown> | null {
 function classifyScan(raw: string): ScanResult {
   const trimmed = raw.trim();
 
-  // 1. child-link (nackte AregoID — Bindestrich schließt Base64 aus)
+  // 1. child-link (nackte AregolandID — Bindestrich schließt Base64 aus)
   const parentId = decodeChildLinkPayload(trimmed);
   if (parentId) return { type: "child-link", parentId };
 
@@ -67,7 +67,7 @@ function classifyScan(raw: string): ScanResult {
       return { type: "recovery" };
     }
     const contact = decodePayload(trimmed);
-    if (contact && contact.aregoId) return { type: "contact", payload: contact };
+    if (contact && contact.aregolandId) return { type: "contact", payload: contact };
   }
 
   // 3. URL
@@ -145,7 +145,7 @@ export default function QRCodeScreen({ onBack, initialMode = "display" }: QRCode
         ctx.fillRect(0, 0, canvas.width, canvas.height);
         ctx.drawImage(img, 24, 24);
         const a = document.createElement("a");
-        a.download = `Aregoland-QR-${identity?.aregoId ?? "code"}.png`;
+        a.download = `Aregoland-QR-${identity?.aregolandId ?? "code"}.png`;
         a.href = canvas.toDataURL("image/png");
         a.click();
       }
@@ -221,7 +221,7 @@ export default function QRCodeScreen({ onBack, initialMode = "display" }: QRCode
     if (isNonceUsed(p.n)) { setScanError(t('addContact.codeUsed')); return; }
     markNonceUsed(p.n);
     const contact: StoredContact = {
-      aregoId: p.aregoId,
+      aregolandId: p.aregolandId,
       displayName: p.displayName,
       publicKeyJwk: p.publicKeyJwk,
       addedAt: new Date().toISOString(),
@@ -235,7 +235,7 @@ export default function QRCodeScreen({ onBack, initialMode = "display" }: QRCode
 
   const handleLinkParent = async () => {
     if (!identity || scanResult?.type !== "child-link" || childLinking) return;
-    if (scanResult.parentId === identity.aregoId) {
+    if (scanResult.parentId === identity.aregolandId) {
       setScanError(t('qrScreen.childLinkSelf'));
       return;
     }
@@ -254,7 +254,7 @@ export default function QRCodeScreen({ onBack, initialMode = "display" }: QRCode
         await fetch('/child-link', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ child_id: identity.aregoId, parent_id: scanResult.parentId }),
+          body: JSON.stringify({ child_id: identity.aregolandId, parent_id: scanResult.parentId }),
         });
       } catch {
         // Server nicht erreichbar — lokaler Status bleibt gesetzt
@@ -361,7 +361,7 @@ export default function QRCodeScreen({ onBack, initialMode = "display" }: QRCode
             {/* Name + ID */}
             <h2 className="text-2xl font-bold mb-1 text-center">{displayName}</h2>
             <p className="text-blue-400 font-mono tracking-widest text-lg mb-8 bg-blue-500/10 px-3 py-1 rounded-lg border border-blue-500/20">
-              {identity?.aregoId ?? ""}
+              {identity?.aregolandId ?? ""}
             </p>
 
             <p className="text-gray-400 text-center text-sm leading-relaxed mb-8 px-4">
@@ -441,7 +441,7 @@ export default function QRCodeScreen({ onBack, initialMode = "display" }: QRCode
                         </div>
                         <div>
                           <div className="font-bold text-lg">{scanResult.payload.displayName}</div>
-                          <div className="text-sm text-gray-400 font-mono">{scanResult.payload.aregoId}</div>
+                          <div className="text-sm text-gray-400 font-mono">{scanResult.payload.aregolandId}</div>
                         </div>
                       </div>
                       <p className="text-sm text-gray-400">{t('qrScreen.addContactQuestion')}</p>

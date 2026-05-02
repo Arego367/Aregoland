@@ -40,9 +40,9 @@ export default function PeopleScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   const [contacts, setContacts] = useState<Contact[]>(() => {
     const savedCats: Record<string, string[]> = (() => { try { return JSON.parse(localStorage.getItem('arego_contact_categories') ?? '{}'); } catch { return {}; } })();
     return loadContacts().map((c) => ({
-      id: c.aregoId,
+      id: c.aregolandId,
       name: c.displayName,
-      categories: savedCats[c.aregoId] ?? ['friends'],
+      categories: savedCats[c.aregolandId] ?? ['friends'],
       avatar: '',
     } as Contact));
   });
@@ -51,16 +51,16 @@ export default function PeopleScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   const [removeTarget, setRemoveTarget] = useState<Contact | null>(null);
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
-  const [searchResults, setSearchResults] = useState<{ aregoId: string; displayName: string; firstName: string; lastName: string; nickname: string }[]>([]);
+  const [searchResults, setSearchResults] = useState<{ aregolandId: string; displayName: string; firstName: string; lastName: string; nickname: string }[]>([]);
   const [searchLoading, setSearchLoading] = useState(false);
 
   // Live-Refresh wenn ein neuer Kontakt hinzugefügt wird (contactsVersion ändert sich)
   useEffect(() => {
     const savedCats: Record<string, string[]> = (() => { try { return JSON.parse(localStorage.getItem('arego_contact_categories') ?? '{}'); } catch { return {}; } })();
     const stored = loadContacts().map((c) => ({
-      id: c.aregoId,
+      id: c.aregolandId,
       name: c.displayName,
-      categories: savedCats[c.aregoId] ?? ['friends'],
+      categories: savedCats[c.aregolandId] ?? ['friends'],
       avatar: '',
     } as Contact));
     setContacts(stored);
@@ -92,9 +92,9 @@ export default function PeopleScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
       if (res.ok) {
         const data = await res.json();
         // Eigene ID und bereits vorhandene Kontakte ausfiltern
-        const myId = identity?.aregoId;
+        const myId = identity?.aregolandId;
         const contactIds = new Set(contacts.map(c => c.id));
-        setSearchResults((data.profiles ?? []).filter((p: any) => p.aregoId !== myId && !contactIds.has(p.aregoId)));
+        setSearchResults((data.profiles ?? []).filter((p: any) => p.aregolandId !== myId && !contactIds.has(p.aregolandId)));
       } else {
         setSearchResults([]);
       }
@@ -149,17 +149,17 @@ export default function PeopleScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
               {searchResults.length > 0 && (
                 <div className="space-y-1.5 max-h-60 overflow-y-auto">
                   {searchResults.map(p => (
-                    <div key={p.aregoId} className="flex items-center justify-between p-3 bg-gray-800/50 rounded-xl border border-gray-700/50">
+                    <div key={p.aregolandId} className="flex items-center justify-between p-3 bg-gray-800/50 rounded-xl border border-gray-700/50">
                       <div className="flex items-center gap-3">
                         <div className="w-10 h-10 rounded-full bg-gradient-to-br from-blue-600 to-blue-400 flex items-center justify-center text-sm font-bold text-white">
-                          {((p.firstName || p.displayName || p.aregoId)[0] ?? "?").toUpperCase()}
+                          {((p.firstName || p.displayName || p.aregolandId)[0] ?? "?").toUpperCase()}
                         </div>
                         <div>
                           <div className="text-sm font-medium">
-                            {[p.firstName, p.lastName].filter(Boolean).join(" ") || p.displayName || p.nickname || p.aregoId}
+                            {[p.firstName, p.lastName].filter(Boolean).join(" ") || p.displayName || p.nickname || p.aregolandId}
                           </div>
                           {p.nickname && <div className="text-[10px] text-gray-500">@{p.nickname}</div>}
-                          <div className="text-[10px] text-gray-600 font-mono">{p.aregoId}</div>
+                          <div className="text-[10px] text-gray-600 font-mono">{p.aregolandId}</div>
                         </div>
                       </div>
                       <button
@@ -288,11 +288,11 @@ export default function PeopleScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
         identity={identity ?? null}
         onContactAdded={(contact) => {
           setContacts((prev: Contact[]) => {
-            if (prev.find((c: Contact) => c.id === contact.aregoId)) return prev;
+            if (prev.find((c: Contact) => c.id === contact.aregolandId)) return prev;
             return [
               ...prev,
               {
-                id: contact.aregoId,
+                id: contact.aregolandId,
                 name: contact.displayName,
                 categories: ['friends'],
                 avatar: '',

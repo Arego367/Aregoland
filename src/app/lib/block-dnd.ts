@@ -118,9 +118,9 @@ function membersOfList(tabId: string): Set<string> {
     );
     const out = new Set<string>();
     if (raw && typeof raw === "object") {
-      for (const [aregoId, cats] of Object.entries(raw)) {
+      for (const [aregolandId, cats] of Object.entries(raw)) {
         if (Array.isArray(cats) && (cats as unknown[]).includes(tabId)) {
-          out.add(aregoId);
+          out.add(aregolandId);
         }
       }
     }
@@ -132,15 +132,15 @@ function membersOfList(tabId: string): Set<string> {
 
 /** Steht dieser Kontakt direkt oder ueber eine Liste auf der Whitelist? */
 export function isInBlockWhitelist(
-  aregoId: string | null | undefined,
+  aregolandId: string | null | undefined,
   whitelist: string[],
 ): boolean {
-  if (!aregoId) return false;
+  if (!aregolandId) return false;
   for (const entry of whitelist) {
-    if (entry === aregoId) return true;
+    if (entry === aregolandId) return true;
     if (entry.startsWith(LIST_PREFIX)) {
       const tabId = entry.slice(LIST_PREFIX.length);
-      if (membersOfList(tabId).has(aregoId)) return true;
+      if (membersOfList(tabId).has(aregolandId)) return true;
     }
   }
   return false;
@@ -149,15 +149,15 @@ export function isInBlockWhitelist(
 /**
  * Komfort-API fuer Call/Messenger-Pfade.
  * Liefert den DND-Modus, der fuer eine eingehende Nachricht/Anruf von
- * `aregoId` greift — oder `null` wenn das Verhalten unveraendert bleiben
+ * `aregolandId` greift — oder `null` wenn das Verhalten unveraendert bleiben
  * soll (kein aktiver Block, DND aus, oder Sender auf Whitelist).
  */
 export function getActiveBlockDndForSender(
-  aregoId: string | null | undefined,
+  aregolandId: string | null | undefined,
   now: Date = new Date(),
 ): DndNotificationMode | null {
   const active = getActiveBlockDND(now);
   if (!active) return null;
-  if (isInBlockWhitelist(aregoId, active.whitelist)) return null;
+  if (isInBlockWhitelist(aregolandId, active.whitelist)) return null;
   return active.mode;
 }

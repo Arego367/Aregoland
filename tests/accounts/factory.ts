@@ -3,12 +3,12 @@ import { type AccountIdentity, type AccountEntry, addAccount, findByLabel, stora
 
 let idCounter = 0;
 
-function generateAregoId(): string {
+function generateAregolandId(): string {
   const hex = crypto.randomBytes(4).toString('hex').toUpperCase();
   return `AC-TEST-${hex}`;
 }
 
-export async function createAccount(label: string, opts?: { aregoId?: string; displayName?: string }): Promise<AccountEntry> {
+export async function createAccount(label: string, opts?: { aregolandId?: string; displayName?: string }): Promise<AccountEntry> {
   const existing = findByLabel(label);
   if (existing) return existing;
 
@@ -22,7 +22,7 @@ export async function createAccount(label: string, opts?: { aregoId?: string; di
   const privateKeyJwk = await (crypto.webcrypto as any).subtle.exportKey('jwk', keyPair.privateKey);
 
   const identity: AccountIdentity = {
-    aregoId: opts?.aregoId ?? generateAregoId(),
+    aregolandId: opts?.aregolandId ?? generateAregolandId(),
     displayName: opts?.displayName ?? label,
     publicKeyJwk,
     privateKeyJwk,

@@ -23,7 +23,7 @@ test('App lädt ohne Fehler und zeigt Dashboard nach Login', async ({ page }) =>
     const privJwk = await crypto.subtle.exportKey('jwk', keyPair.privateKey);
 
     const identity = {
-      aregoId: 'AC-TEST-ABCD1234',
+      aregolandId: 'AC-TEST-ABCD1234',
       displayName: 'Test User Ä Ö Ü',
       publicKeyJwk: pubJwk,
       privateKeyJwk: privJwk,
@@ -71,7 +71,7 @@ test('Chat-Screen öffnet ohne Fehler', async ({ page }) => {
     const privJwk = await crypto.subtle.exportKey('jwk', keyPair.privateKey);
 
     localStorage.setItem('aregoland_identity', JSON.stringify({
-      aregoId: 'AC-TEST-ABCD1234',
+      aregolandId: 'AC-TEST-ABCD1234',
       displayName: 'Test User',
       publicKeyJwk: pubJwk,
       privateKeyJwk: privJwk,
@@ -130,7 +130,7 @@ test('encodePayload und decodePayload roundtrip mit Unicode', async ({ page }) =
     const pubJwk = await crypto.subtle.exportKey('jwk', keyPair.publicKey);
 
     const identity = {
-      aregoId: 'AC-TEST-UNICODE',
+      aregolandId: 'AC-TEST-UNICODE',
       displayName: 'Müller Östreich 😎',
       publicKeyJwk: pubJwk,
     };
@@ -167,7 +167,7 @@ test('encodeRecoveryPayload mit Umlauten', async ({ page }) => {
     const privJwk = await crypto.subtle.exportKey('jwk', keyPair.privateKey);
 
     const identity = {
-      aregoId: 'AC-TEST-UNICODE',
+      aregolandId: 'AC-TEST-UNICODE',
       displayName: 'Günther Müßig 🚀',
       publicKeyJwk: pubJwk,
       privateKeyJwk: privJwk,

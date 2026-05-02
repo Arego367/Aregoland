@@ -6,7 +6,7 @@ export type AbsenceVisibility = "full" | "limited" | "none";
 
 export interface MemberAbsenceStatus {
   id: string;
-  memberId: string;         // aregoId
+  memberId: string;         // aregolandId
   spaceId: string;
   type: AbsenceStatusType;
   label?: string;           // Freitext für "other"
@@ -14,7 +14,7 @@ export interface MemberAbsenceStatus {
   endDate?: string;         // optional, für mehrtägig
   note?: string;            // nur für Moderator sichtbar
   reportedAt: string;       // ISO datetime
-  reportedBy: string;       // aregoId (Eltern melden für Kind)
+  reportedBy: string;       // aregolandId (Eltern melden für Kind)
   childId?: string;         // wenn Elternteil für Kind meldet
 }
 
@@ -31,7 +31,7 @@ export interface BookingSlot {
   templateId: string;
   startTime: string;        // HH:mm
   endTime: string;          // HH:mm
-  bookedBy?: string;        // aregoId — null = frei
+  bookedBy?: string;        // aregolandId — null = frei
   bookedAt?: string;        // ISO datetime
   status: SlotStatus;
 }
@@ -40,7 +40,7 @@ export interface BookingTemplate {
   id: string;
   spaceId: string;
   title: string;            // z.B. "Elternsprechtag Mai 2026"
-  createdBy: string;        // Moderator aregoId
+  createdBy: string;        // Moderator aregolandId
   date: string;             // ISO YYYY-MM-DD
   startTime: string;        // HH:mm — Fenster-Start
   endTime: string;          // HH:mm — Fenster-Ende
@@ -55,7 +55,7 @@ export interface BookingTemplate {
 export interface BookingRequest {
   id: string;
   templateId: string;
-  requestedBy: string;      // aregoId
+  requestedBy: string;      // aregolandId
   preferredTimes?: string[];
   message?: string;
   status: BookingRequestStatus;
@@ -97,7 +97,7 @@ export type RecurrenceFreq = 'DAILY' | 'WEEKLY' | 'MONTHLY' | 'YEARLY';
 export type InviteStatus = 'pending' | 'accepted' | 'declined' | 'maybe';
 
 export interface EventInvitee {
-  aregoId: string;
+  aregolandId: string;
   displayName: string;
   status: InviteStatus;
 }
@@ -126,7 +126,7 @@ export interface CalendarEvent {
   rrule?: string;      // RFC 5545 RRULE string, e.g. "FREQ=WEEKLY;INTERVAL=1;COUNT=10"
   exdates?: string[];  // Exception dates (YYYY-MM-DD) excluded from recurrence
   invitees?: EventInvitee[];  // Invited contacts with RSVP status
-  organizerAregoId?: string;  // Who created/owns this event
+  organizerAregolandId?: string;  // Who created/owns this event
 }
 
 export interface CalendarLabel {
@@ -222,14 +222,14 @@ export interface TimetableEntry {
   substituteRoom?: string;
   statusNote?: string;
   updatedAt: string;            // ISO datetime
-  createdBy: string;            // aregoId
+  createdBy: string;            // aregolandId
 }
 
 // ── Child Schedule / OGS / Bus types ──
 
 export interface ChildScheduleConfig {
   id: string;
-  childId: string;              // aregoId
+  childId: string;              // aregolandId
   spaceId: string;
   ogsStart?: string;            // HH:mm
   ogsEnd?: string;              // HH:mm
@@ -238,7 +238,7 @@ export interface ChildScheduleConfig {
   hortStart?: string;           // HH:mm
   hortEnd?: string;             // HH:mm
   notes?: string;
-  updatedBy: string;            // aregoId
+  updatedBy: string;            // aregolandId
   updatedAt: string;            // ISO datetime
 }
 
@@ -253,7 +253,7 @@ export interface SchoolHoliday {
   startDate: string;            // ISO YYYY-MM-DD
   endDate: string;              // ISO YYYY-MM-DD
   type: SchoolHolidayType;
-  createdBy: string;            // aregoId
+  createdBy: string;            // aregolandId
 }
 
 // ── Day Plan (aggregated view) types ──

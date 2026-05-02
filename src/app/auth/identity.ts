@@ -1,6 +1,6 @@
 import {
   generateIdentityKeyPair,
-  deriveAregoId,
+  deriveAregolandId,
   exportKeyPairAsJWK,
   importKeyPairFromJWK,
 } from "./crypto";
@@ -8,7 +8,7 @@ import { initSubscription, loadSubscription } from "./subscription";
 import { initFsk, loadFsk, saveFsk, type FskStatus } from "./fsk";
 
 export interface UserIdentity {
-  aregoId: string;
+  aregolandId: string;
   displayName: string;
   publicKeyJwk: JsonWebKey;
   privateKeyJwk: JsonWebKey;
@@ -33,12 +33,12 @@ const STORAGE_KEY = "aregoland_identity";
 /** Erstellt eine neue Identität, speichert sie lokal und gibt sie zurück. */
 export async function createIdentity(displayName: string): Promise<UserIdentity> {
   const keyPair = await generateIdentityKeyPair();
-  const aregoId = await deriveAregoId(keyPair.publicKey);
+  const aregolandId = await deriveAregolandId(keyPair.publicKey);
   const { publicKeyJwk, privateKeyJwk } = await exportKeyPairAsJWK(keyPair);
 
   const identity: UserIdentity = {
-    aregoId,
-    displayName: displayName.trim() || aregoId,
+    aregolandId,
+    displayName: displayName.trim() || aregolandId,
     publicKeyJwk,
     privateKeyJwk,
     createdAt: new Date().toISOString(),
@@ -72,7 +72,7 @@ export function deleteIdentity(): void {
  */
 export function encodeRecoveryPayload(identity: UserIdentity): string {
   const json = JSON.stringify({
-    aregoId: identity.aregoId,
+    aregolandId: identity.aregolandId,
     displayName: identity.displayName,
     publicKeyJwk: identity.publicKeyJwk,
     privateKeyJwk: identity.privateKeyJwk,
@@ -141,7 +141,7 @@ export function setKindStatus(parentId: string): void {
 
 /** Erstellt QR-Payload fuer Kind-Verknuepfung — enthaelt NUR die Eltern-Arego-ID */
 export function createChildLinkPayload(parentIdentity: UserIdentity): string {
-  return parentIdentity.aregoId;
+  return parentIdentity.aregolandId;
 }
 
 /** Dekodiert QR-Payload — gibt Eltern-Arego-ID zurueck oder null */
@@ -159,12 +159,12 @@ export async function createChildIdentity(
   fsk: 6 | 12 | 16 | 18 = 6
 ): Promise<UserIdentity & { accountType: 'child'; parentId: string; fsk: number }> {
   const keyPair = await generateIdentityKeyPair();
-  const aregoId = await deriveAregoId(keyPair.publicKey);
+  const aregolandId = await deriveAregolandId(keyPair.publicKey);
   const { publicKeyJwk, privateKeyJwk } = await exportKeyPairAsJWK(keyPair);
 
   const identity = {
-    aregoId,
-    displayName: displayName.trim() || aregoId,
+    aregolandId,
+    displayName: displayName.trim() || aregolandId,
     publicKeyJwk,
     privateKeyJwk,
     createdAt: new Date().toISOString(),
@@ -199,7 +199,7 @@ export async function registerEudiHash(hash: string): Promise<void> {
       await fetch('/eudi/register', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ arego_id: identity.aregoId, eudi_hash: normalized }),
+        body: JSON.stringify({ arego_id: identity.aregolandId, eudi_hash: normalized }),
       });
     } catch {
       // Server nicht erreichbar — Hash ist lokal gespeichert, wird beim nächsten Heartbeat synchronisiert
@@ -215,7 +215,7 @@ export function getEudiHash(): string | null {
 /**
  * Stellt ein Konto per EUDI-Hash wieder her.
  * Sucht server-seitig nach einem registrierten Hash und stellt
- * AregoID, FSK-Level und Abo-Status wieder her.
+ * AregolandID, FSK-Level und Abo-Status wieder her.
  *
  * Wichtig: Der Server speichert keine privaten Schlüssel. Bei EUDI-Recovery
  * wird eine neue Identität mit dem gleichen Arego-ID generiert. Der Nutzer
@@ -250,7 +250,7 @@ export async function recoverByEudiHash(hash: string): Promise<{
 
       const displayName = data.profile?.displayName || data.arego_id;
       const identity: UserIdentity = {
-        aregoId: data.arego_id,
+        aregolandId: data.arego_id,
         displayName,
         publicKeyJwk,
         privateKeyJwk,

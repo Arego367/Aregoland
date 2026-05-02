@@ -271,13 +271,13 @@ export default function AppSettingsTab({ onBack }: AppSettingsTabProps) {
                   const next = !showOnlineStatus;
                   setShowOnlineStatus(next);
                   localStorage.setItem('aregoland_hide_online', next ? 'false' : 'true');
-                  const ws = (window as any).__aregoWs;
+                  const ws = (window as any).__aregolandWs;
                   if (ws && ws.readyState === 1) {
                     const contacts = loadContacts();
                     ws.send(JSON.stringify({
                       type: 'update_presence',
                       hideOnlineStatus: !next,
-                      watchIds: contacts.map((c: any) => c.aregoId),
+                      watchIds: contacts.map((c: any) => c.aregolandId),
                     }));
                   }
                 }}

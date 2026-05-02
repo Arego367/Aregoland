@@ -31,7 +31,7 @@ export type P2PStatus =
   | 'error';
 
 export interface P2PIdentityInfo {
-  aregoId: string;
+  aregolandId: string;
   displayName: string;
   publicKeyJwk: JsonWebKey;
 }
@@ -126,7 +126,7 @@ type MessageCb = (roomId: string, msg: P2PIncomingMessage) => void;
 type StatusCb  = (roomId: string, status: P2PStatus, error: string | null) => void;
 type ContactCb = (info: P2PIdentityInfo) => void;
 type CallSignalCb = (roomId: string, signal: CallSignal) => void;
-type ContactRemovedCb = (roomId: string, aregoId: string) => void;
+type ContactRemovedCb = (roomId: string, aregolandId: string) => void;
 type ReadReceiptCb = (roomId: string, msgIds: string[]) => void;
 
 // ── Calendar Invitation Messages ──────────────────────────────────────────────
@@ -138,7 +138,7 @@ export interface CalendarInviteMessage {
   date: string;         // YYYY-MM-DD
   startTime: string;    // HH:mm
   duration: string;
-  organizerAregoId: string;
+  organizerAregolandId: string;
   organizerName: string;
   note?: string;
 }
@@ -146,7 +146,7 @@ export interface CalendarInviteMessage {
 export interface CalendarRsvpMessage {
   _t: 'calendar_rsvp';
   eventId: string;
-  responderAregoId: string;
+  responderAregolandId: string;
   responderName: string;
   status: 'accepted' | 'declined' | 'maybe';
 }
@@ -241,8 +241,8 @@ export class P2PManager {
   }
 
   /** Verbindung starten mit Peer-Arego-ID für Signal-Session-Lookup */
-  connectWithPeer(roomId: string, peerAregoId: string) {
-    this.roomPeerMap.set(roomId, peerAregoId);
+  connectWithPeer(roomId: string, peerAregolandId: string) {
+    this.roomPeerMap.set(roomId, peerAregolandId);
     this.connect(roomId);
   }
 
@@ -309,11 +309,11 @@ export class P2PManager {
   }
 
   /** Sendet ein Kontakt-Entfernen-Signal verschlüsselt über den DataChannel */
-  async sendContactRemove(roomId: string, myAregoId: string): Promise<boolean> {
+  async sendContactRemove(roomId: string, myAregolandId: string): Promise<boolean> {
     const c = this.conns.get(roomId);
     if (!this.isEncryptionReady(c)) return false;
     try {
-      const encrypted = await this.encryptForConn(c, JSON.stringify({ aregoId: myAregoId }), 'contact_remove');
+      const encrypted = await this.encryptForConn(c, JSON.stringify({ aregolandId: myAregolandId }), 'contact_remove');
       c.channel.send(encrypted);
       return true;
     } catch { return false; }
@@ -620,11 +620,11 @@ export class P2PManager {
     this.setStatus(c, 'handshake');
 
     // X3DH Session-Aufbau versuchen (nur als Initiator)
-    const peerAregoId = this.roomPeerMap.get(c.roomId);
-    if (isInitiator && this.signalStore && peerAregoId) {
+    const peerAregolandId = this.roomPeerMap.get(c.roomId);
+    if (isInitiator && this.signalStore && peerAregolandId) {
       try {
         const { establishSession } = await import('@/app/lib/signal/session-manager');
-        const session = await establishSession(this.signalStore, peerAregoId);
+        const session = await establishSession(this.signalStore, peerAregolandId);
         if (session) {
           c.signalSession = session;
         }
@@ -671,10 +671,10 @@ export class P2PManager {
       }));
     } else if (offerMsg) {
       // Responder: wenn Initiator signalCapable ist und wir Signal Store haben
-      if (offerMsg.signalCapable && this.signalStore && peerAregoId) {
+      if (offerMsg.signalCapable && this.signalStore && peerAregolandId) {
         try {
           const { getSessionCipher } = await import('@/app/lib/signal/session-manager');
-          c.signalSession = getSessionCipher(this.signalStore, peerAregoId);
+          c.signalSession = getSessionCipher(this.signalStore, peerAregolandId);
         } catch {
           // Fallback: ECDH
         }
@@ -725,7 +725,7 @@ export class P2PManager {
         if (msg.t === 'id') {
           try {
             const info = JSON.parse(text) as P2PIdentityInfo;
-            if (info.aregoId && info.displayName && info.publicKeyJwk)
+            if (info.aregolandId && info.displayName && info.publicKeyJwk)
               this.contactCb?.(info);
           } catch { /* ignorieren */ }
         } else if (msg.t === 'call') {
@@ -736,8 +736,8 @@ export class P2PManager {
           } catch (err) { console.error('[P2P] Call-Signal parse Fehler:', err); }
         } else if (msg.t === 'contact_remove') {
           try {
-            const { aregoId } = JSON.parse(text) as { aregoId: string };
-            if (aregoId) this.contactRemovedCb?.(c.roomId, aregoId);
+            const { aregolandId } = JSON.parse(text) as { aregolandId: string };
+            if (aregolandId) this.contactRemovedCb?.(c.roomId, aregolandId);
           } catch { /* ignorieren */ }
         } else if (msg.t === 'msg_read') {
           try {

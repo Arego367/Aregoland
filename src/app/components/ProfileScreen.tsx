@@ -161,7 +161,7 @@ interface ProfileScreenProps {
 export default function ProfileScreen({ onBack }: ProfileScreenProps) {
   const { t } = useTranslation();
   const identity = useMemo(() => loadIdentity(), []);
-  const [uniqueId] = useState(identity?.aregoId ?? "");
+  const [uniqueId] = useState(identity?.aregolandId ?? "");
   const [copied, setCopied] = useState(false);
   const [toast, setToast] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -173,7 +173,7 @@ export default function ProfileScreen({ onBack }: ProfileScreenProps) {
   // Kind: nickname_self_edit vom Server laden
   useEffect(() => {
     if (!isChild || !identity) return;
-    fetch(`/whoami/${encodeURIComponent(identity.aregoId)}`)
+    fetch(`/whoami/${encodeURIComponent(identity.aregolandId)}`)
       .then(r => r.ok ? r.json() : null)
       .then(data => { if (data) setNickSelfEdit(!!data.nickname_self_edit); })
       .catch(() => {});
@@ -315,7 +315,7 @@ export default function ProfileScreen({ onBack }: ProfileScreenProps) {
     }
     // Kind: Erlaubte Felder an Verwalter senden
     if (isChild) {
-      const wsRaw = (window as any).__aregoWs;
+      const wsRaw = (window as any).__aregolandWs;
       if (wsRaw && wsRaw.readyState === 1) {
         const selfEditProfile: Record<string, unknown> = { nickname: clean.nickname };
         if (fskLevel >= 16) {

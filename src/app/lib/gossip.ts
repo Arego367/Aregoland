@@ -97,12 +97,12 @@ export const SpaceVersionStore = {
     return all[spaceId] ?? { version: 0, lastChangedBy: "", lastChangedRole: "member", lastChangedAt: "" };
   },
 
-  increment(spaceId: string, changerAregoId: string, changerRole: string): SpaceVersionMeta {
+  increment(spaceId: string, changerAregolandId: string, changerRole: string): SpaceVersionMeta {
     const all = loadVersions();
     const current = all[spaceId] ?? { version: 0, lastChangedBy: "", lastChangedRole: "member", lastChangedAt: "" };
     const updated: SpaceVersionMeta = {
       version: current.version + 1,
-      lastChangedBy: changerAregoId,
+      lastChangedBy: changerAregolandId,
       lastChangedRole: changerRole,
       lastChangedAt: new Date().toISOString(),
     };
@@ -136,7 +136,7 @@ export interface GossipEnvelope {
   id: string;
   type: GossipMessageType;
   spaceId: string;
-  senderAregoId: string;
+  senderAregolandId: string;
   senderRole: string;
   timestamp: string;
   hop: number;

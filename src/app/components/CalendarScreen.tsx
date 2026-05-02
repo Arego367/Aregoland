@@ -1011,34 +1011,34 @@ export default function CalendarScreen({ onBack, onOpenProfile, onOpenQRCode, on
   const todayStr = toDateStr(new Date());
 
   const addOrUpdateEvent = useCallback((ev: CalendarEvent) => {
-    const myAregoId = loadIdentity()?.aregoId;
+    const myAregolandId = loadIdentity()?.aregolandId;
     // Stamp organizer on creation; preserve on update (don't overwrite if peer-owned).
     const eventWithOrganizer: CalendarEvent =
-      ev.organizerAregoId ? ev : { ...ev, organizerAregoId: myAregoId };
+      ev.organizerAregolandId ? ev : { ...ev, organizerAregolandId: myAregolandId };
 
     let newInviteeIds: string[] = [];
     setEvents((prev) => {
       const exists = prev.findIndex((e) => e.id === eventWithOrganizer.id);
       if (exists >= 0) {
-        const prevInviteeIds = new Set((prev[exists].invitees ?? []).map((i) => i.aregoId));
+        const prevInviteeIds = new Set((prev[exists].invitees ?? []).map((i) => i.aregolandId));
         newInviteeIds = (eventWithOrganizer.invitees ?? [])
-          .map((i) => i.aregoId)
+          .map((i) => i.aregolandId)
           .filter((id) => !prevInviteeIds.has(id));
         const next = [...prev];
         next[exists] = eventWithOrganizer;
         return next;
       }
-      newInviteeIds = (eventWithOrganizer.invitees ?? []).map((i) => i.aregoId);
+      newInviteeIds = (eventWithOrganizer.invitees ?? []).map((i) => i.aregolandId);
       return [...prev, eventWithOrganizer];
     });
     scheduleSWReminder(eventWithOrganizer);
 
     // Neue Eingeladene benachrichtigen — App.tsx hört auf das CustomEvent
-    if (myAregoId && newInviteeIds.length > 0) {
-      const targets = newInviteeIds.filter((id) => id !== myAregoId);
+    if (myAregolandId && newInviteeIds.length > 0) {
+      const targets = newInviteeIds.filter((id) => id !== myAregolandId);
       if (targets.length > 0) {
         window.dispatchEvent(new CustomEvent('arego-send-calendar-invite', {
-          detail: { event: eventWithOrganizer, inviteeAregoIds: targets },
+          detail: { event: eventWithOrganizer, inviteeAregolandIds: targets },
         }));
       }
     }
@@ -1548,10 +1548,10 @@ export default function CalendarScreen({ onBack, onOpenProfile, onOpenQRCode, on
               updateRsvp(eventId, status);
               setInvitations(loadInvitations());
               // RSVP an den Organizer zurueckschicken — App.tsx hört auf das CustomEvent
-              const organizerAregoId = detailEvent?.organizerAregoId;
-              if (organizerAregoId) {
+              const organizerAregolandId = detailEvent?.organizerAregolandId;
+              if (organizerAregolandId) {
                 window.dispatchEvent(new CustomEvent('arego-send-calendar-rsvp', {
-                  detail: { eventId, organizerAregoId, status },
+                  detail: { eventId, organizerAregolandId, status },
                 }));
               }
               setDetailEvent(null);
@@ -2115,7 +2115,7 @@ function EventFormModal({
   // Invitees
   const contacts = useMemo(() => loadContacts(), []);
   const [selectedInvitees, setSelectedInvitees] = useState<string[]>(
-    initial?.invitees?.map((i) => i.aregoId) ?? []
+    initial?.invitees?.map((i) => i.aregolandId) ?? []
   );
   const [showInviteePicker, setShowInviteePicker] = useState(false);
 
@@ -2178,9 +2178,9 @@ function EventFormModal({
     setDismissedTbHints(prev => new Set(prev).add(blockId));
   };
 
-  const toggleInvitee = (aregoId: string) => {
+  const toggleInvitee = (aregolandId: string) => {
     setSelectedInvitees((prev) =>
-      prev.includes(aregoId) ? prev.filter((id) => id !== aregoId) : [...prev, aregoId]
+      prev.includes(aregolandId) ? prev.filter((id) => id !== aregolandId) : [...prev, aregolandId]
     );
   };
 
@@ -2243,10 +2243,10 @@ function EventFormModal({
     if (labelText.trim()) handleSaveLabel();
     const invitees: EventInvitee[] | undefined = selectedInvitees.length > 0
       ? selectedInvitees.map((id) => {
-          const existing = initial?.invitees?.find((i) => i.aregoId === id);
-          const contact = contacts.find((c) => c.aregoId === id);
+          const existing = initial?.invitees?.find((i) => i.aregolandId === id);
+          const contact = contacts.find((c) => c.aregolandId === id);
           return {
-            aregoId: id,
+            aregolandId: id,
             displayName: existing?.displayName ?? contact?.displayName ?? id,
             status: existing?.status ?? ("pending" as InviteStatus),
           };
@@ -2629,7 +2629,7 @@ function EventFormModal({
             {selectedInvitees.length > 0 && (
               <div className="flex flex-wrap gap-1.5 mb-2">
                 {selectedInvitees.map((id) => {
-                  const c = contacts.find((ct) => ct.aregoId === id);
+                  const c = contacts.find((ct) => ct.aregolandId === id);
                   return (
                     <span key={id} className="inline-flex items-center gap-1 px-2 py-1 rounded-full bg-purple-600/20 text-purple-300 text-xs font-medium">
                       {c?.displayName ?? id.slice(0, 8)}
@@ -2655,11 +2655,11 @@ function EventFormModal({
                 >
                   <div className="max-h-40 overflow-y-auto space-y-1 bg-gray-800/50 rounded-xl p-2">
                     {contacts.map((c) => {
-                      const selected = selectedInvitees.includes(c.aregoId);
+                      const selected = selectedInvitees.includes(c.aregolandId);
                       return (
                         <button
-                          key={c.aregoId}
-                          onClick={() => toggleInvitee(c.aregoId)}
+                          key={c.aregolandId}
+                          onClick={() => toggleInvitee(c.aregolandId)}
                           className={`w-full flex items-center justify-between p-2 rounded-lg text-sm transition-all ${
                             selected ? "bg-purple-600/15 text-purple-300" : "text-gray-300 hover:bg-gray-700"
                           }`}
@@ -2834,7 +2834,7 @@ function EventDetailModal({
             <p className="text-xs text-gray-500 font-bold mb-1.5">{t('calendar.invitees')}</p>
             <div className="space-y-1">
               {event.invitees.map((inv) => (
-                <div key={inv.aregoId} className="flex items-center gap-2 text-sm">
+                <div key={inv.aregolandId} className="flex items-center gap-2 text-sm">
                   <span className={`w-2 h-2 rounded-full ${
                     inv.status === "accepted" ? "bg-green-500" :
                     inv.status === "declined" ? "bg-red-500" :
@@ -2929,7 +2929,7 @@ interface PickerEntry {
 function loadPickerEntries(): PickerEntry[] {
   const savedCats: Record<string, string[]> = (() => { try { return JSON.parse(localStorage.getItem('arego_contact_categories') ?? '{}'); } catch { return {}; } })();
   const contacts: PickerEntry[] = loadContacts().map((c) => ({
-    id: c.aregoId,
+    id: c.aregolandId,
     label: c.displayName,
     kind: 'contact' as const,
   }));
@@ -3914,7 +3914,7 @@ function BirthdayFormModal({
   // Import state — use real contacts from the Contacts app (no mock data)
   const realContacts: Contact[] = useMemo(() =>
     loadContacts().map(sc => ({
-      id: sc.aregoId,
+      id: sc.aregolandId,
       name: sc.displayName,
       categories: [] as string[],
       type: 'individual' as const,

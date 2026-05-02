@@ -29,7 +29,7 @@ function loadTabs(): { id: string; label: string }[] {
   ];
 }
 
-async function directoryRegister(aregoId: string, displayName: string): Promise<boolean> {
+async function directoryRegister(aregolandId: string, displayName: string): Promise<boolean> {
   try {
     const profile = JSON.parse(localStorage.getItem("arego_profile") ?? "{}");
     const id = JSON.parse(localStorage.getItem("aregoland_identity") ?? "{}");
@@ -37,7 +37,7 @@ async function directoryRegister(aregoId: string, displayName: string): Promise<
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
-        aregoId,
+        aregolandId,
         displayName,
         firstName: profile.firstName ?? "",
         lastName: profile.lastName ?? "",
@@ -49,9 +49,9 @@ async function directoryRegister(aregoId: string, displayName: string): Promise<
     return res.ok;
   } catch { return false; }
 }
-async function directoryRemove(aregoId: string): Promise<boolean> {
+async function directoryRemove(aregolandId: string): Promise<boolean> {
   try {
-    const res = await fetch("/directory", { method: "DELETE", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ aregoId }) });
+    const res = await fetch("/directory", { method: "DELETE", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ aregolandId }) });
     if (res.ok) localStorage.removeItem("aregoland_directory_last_heartbeat");
     return res.ok;
   } catch { return false; }
@@ -110,8 +110,8 @@ export default function PrivacyTab({ onBack, t }: PrivacyTabProps) {
     const next = !discoverable;
     setDirectoryStatus("loading");
     const ok = next
-      ? await directoryRegister(identity?.aregoId ?? "", identity?.displayName ?? "")
-      : await directoryRemove(identity?.aregoId ?? "");
+      ? await directoryRegister(identity?.aregolandId ?? "", identity?.displayName ?? "")
+      : await directoryRemove(identity?.aregolandId ?? "");
     if (ok) {
       setDiscoverable(next);
       localStorage.setItem("aregoland_discoverable", String(next));
@@ -335,7 +335,7 @@ export default function PrivacyTab({ onBack, t }: PrivacyTabProps) {
             ) : (
               <div className="bg-gray-800/50 rounded-2xl border border-gray-700/50 overflow-hidden">
                 {blockedList.map((id) => {
-                  const contact = loadContacts().find(c => c.aregoId === id);
+                  const contact = loadContacts().find(c => c.aregolandId === id);
                   return (
                     <div key={id} className="flex items-center justify-between p-4 border-b border-gray-700/50 last:border-0">
                       <div className="flex items-center gap-3">

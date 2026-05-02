@@ -38,7 +38,7 @@ export default function SecurityFaqTab({ onBack }: SecurityFaqTabProps) {
   const { t } = useTranslation();
 
   return (
-    <div data-chapter="2.3.4" className="flex flex-col h-screen w-full bg-gray-900 text-white font-sans">
+    <div data-chapter="2.3.3" className="flex flex-col h-screen w-full bg-gray-900 text-white font-sans">
       <header className="px-4 py-4 flex items-center gap-4 bg-gray-900 sticky top-0 z-20 border-b border-gray-800">
         <button
           onClick={onBack}

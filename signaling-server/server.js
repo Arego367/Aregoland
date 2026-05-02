@@ -31,8 +31,8 @@
  *  DELETE /push/register        → Push-Token deregistrieren (ECDSA-signiert)
  *
  *  POST /prekeys               → Pre-Key-Bundle hochladen (ECDSA-signiert)
- *  GET  /prekeys/:aregoId      → Pre-Key-Bundle abrufen (konsumiert einen One-Time-Pre-Key)
- *  DELETE /prekeys/:aregoId    → Alle Pre-Keys löschen (ECDSA-signiert)
+ *  GET  /prekeys/:aregolandId      → Pre-Key-Bundle abrufen (konsumiert einen One-Time-Pre-Key)
+ *  DELETE /prekeys/:aregolandId    → Alle Pre-Keys löschen (ECDSA-signiert)
  *  POST /prekeys/replenish     → One-Time-Pre-Keys nachliefern
  *
  *  POST /child-settings/update          → Verwalter ändert Kind-Einstellung (ECDSA-signiert)
@@ -44,7 +44,7 @@
  *
  * WebSocket:
  *  Räume vom Typ "chat:…" / normale IDs → max 2 Peers (P2P Chat)
- *  Räume vom Typ "inbox:<aregoId>"      → bis zu 50 Peers, Offline-Pufferung
+ *  Räume vom Typ "inbox:<aregolandId>"      → bis zu 50 Peers, Offline-Pufferung
  *
  * Presence:
  *  presence_subscribe  → als online markieren + Kontakte beobachten
@@ -279,10 +279,10 @@ function persistDb() {
 }
 
 // ── Abo-Übernahme: Kind erbt Abo vom Verwalter wenn eigenes abgelaufen ──────
-function resolveKindAbo(aregoId) {
+function resolveKindAbo(aregolandId) {
   const rows = db.exec(
     `SELECT abo_status, abo_gueltig_bis, verwalter_1, verwalter_2 FROM user_auth WHERE arego_id = ?`,
-    [aregoId]
+    [aregolandId]
   );
   if (!rows.length || !rows[0].values.length) return null;
   const [aboStatus, aboGueltigBis, v1, v2] = rows[0].values[0];
@@ -307,7 +307,7 @@ function resolveKindAbo(aregoId) {
       // Verwalter-Abo auf Kind übertragen
       db.run(
         `UPDATE user_auth SET abo_status = ?, abo_gueltig_bis = ? WHERE arego_id = ?`,
-        [vAbo, vBis, aregoId]
+        [vAbo, vBis, aregolandId]
       );
       persistDb();
       return { abo_status: vAbo, abo_gueltig_bis: vBis };
@@ -360,31 +360,31 @@ setInterval(() => {
 // ── In-Memory Stores ──────────────────────────────────────────────────────────
 const codes        = new Map(); // code → { payload, expires }
 const rooms        = new Map(); // roomId → Set<WebSocket>
-const inboxPending = new Map(); // 'inbox:<aregoId>' → [{ text, expires }]
+const inboxPending = new Map(); // 'inbox:<aregolandId>' → [{ text, expires }]
 
 // Rate-Limiting für Support-Chat: max 5 Nachrichten pro 10 Sekunden pro Arego-ID
-const supportRateLimit = new Map(); // aregoId → [timestamp, timestamp, ...]
+const supportRateLimit = new Map(); // aregolandId → [timestamp, timestamp, ...]
 
 // Rate-Limiting für Verwalter-Einstellungen: 20/h pro Verwalter, 5/h pro Kategorie
 const verwalterRateLimit = new Map(); // verwalterId → { total: [ts], categories: { cat: [ts] } }
 
 // Rate-Limiting für Pre-Key Uploads: max 10/min pro Arego-ID (ARE-341)
-const preKeyRateLimit = new Map(); // aregoId → [timestamp, ...]
+const preKeyRateLimit = new Map(); // aregolandId → [timestamp, ...]
 
 // Rate-Limiting für Push-Wakeup: max 5/min pro Arego-ID (ARE-345)
-const pushWakeupRateLimit = new Map(); // aregoId → [timestamp, ...]
+const pushWakeupRateLimit = new Map(); // aregolandId → [timestamp, ...]
 
 // Presence — nur RAM, kein Disk, kein Verlauf
-const onlineUsers      = new Map(); // aregoId → Set<WebSocket>
-const presenceWatchers = new Map(); // aregoId → Set<WebSocket>  (wer beobachtet diesen User?)
-const hiddenPresenceUsers = new Set(); // aregoIds die ihren Status verbergen
+const onlineUsers      = new Map(); // aregolandId → Set<WebSocket>
+const presenceWatchers = new Map(); // aregolandId → Set<WebSocket>  (wer beobachtet diesen User?)
+const hiddenPresenceUsers = new Set(); // aregolandIds die ihren Status verbergen
 
 // Authentifizierte Sessions — WebSocket-basiert, kein HTTP-Header nötig
 const wsSessions       = new Map(); // WebSocket → { arego_id, abo_status, fsk_stufe }
-const sessionsByAregoId = new Map(); // aregoId → { arego_id, abo_status, fsk_stufe }
+const sessionsByAregolandId = new Map(); // aregolandId → { arego_id, abo_status, fsk_stufe }
 
 // Space-Calls — nur RAM, keine Persistenz, keine Logs (DSGVO)
-// spaceId → { participants: Map<aregoId, WebSocket>, moderatorId, startTime }
+// spaceId → { participants: Map<aregolandId, WebSocket>, moderatorId, startTime }
 const spaceCalls = new Map();
 
 // Abgelaufene Einträge jede Minute bereinigen
@@ -446,8 +446,8 @@ function readBinaryBody(req, maxBytes = 10 * 1024 * 1024) {
 }
 
 // ── ECDSA-Signaturverifikation ────────────────────────────────────────────────
-async function verifyEcdsaSignature(aregoId, signatureBase64, dataToVerify) {
-  const rows = db.exec(`SELECT public_key_jwk FROM user_directory WHERE arego_id = ?`, [aregoId]);
+async function verifyEcdsaSignature(aregolandId, signatureBase64, dataToVerify) {
+  const rows = db.exec(`SELECT public_key_jwk FROM user_directory WHERE arego_id = ?`, [aregolandId]);
   if (!rows.length || !rows[0].values.length || !rows[0].values[0][0]) return false;
   try {
     const jwk = JSON.parse(rows[0].values[0][0]);
@@ -857,10 +857,10 @@ const server = createServer(async (req, res) => {
   if (req.method === 'POST' && req.url === '/directory') {
     try {
       const body = await readBody(req);
-      const { aregoId, displayName, firstName, lastName, nickname, publicKeyJwk } = JSON.parse(body);
-      if (!aregoId) {
+      const { aregolandId, displayName, firstName, lastName, nickname, publicKeyJwk } = JSON.parse(body);
+      if (!aregolandId) {
         res.writeHead(400, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'aregoId erforderlich' }));
+        res.end(JSON.stringify({ error: 'aregolandId erforderlich' }));
         return;
       }
       db.run(
@@ -873,7 +873,7 @@ const server = createServer(async (req, res) => {
            nickname = excluded.nickname,
            public_key_jwk = COALESCE(excluded.public_key_jwk, user_directory.public_key_jwk),
            updated_at = excluded.updated_at`,
-        [aregoId, displayName ?? '', firstName ?? '', lastName ?? '', nickname ?? '', publicKeyJwk ? JSON.stringify(publicKeyJwk) : null, new Date().toISOString()]
+        [aregolandId, displayName ?? '', firstName ?? '', lastName ?? '', nickname ?? '', publicKeyJwk ? JSON.stringify(publicKeyJwk) : null, new Date().toISOString()]
       );
       persistDb();
       res.writeHead(200, { 'Content-Type': 'application/json' });
@@ -888,13 +888,13 @@ const server = createServer(async (req, res) => {
   if (req.method === 'DELETE' && req.url === '/directory') {
     try {
       const body = await readBody(req);
-      const { aregoId } = JSON.parse(body);
-      if (!aregoId) {
+      const { aregolandId } = JSON.parse(body);
+      if (!aregolandId) {
         res.writeHead(400, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'aregoId erforderlich' }));
+        res.end(JSON.stringify({ error: 'aregolandId erforderlich' }));
         return;
       }
-      db.run(`DELETE FROM user_directory WHERE arego_id = ?`, [aregoId]);
+      db.run(`DELETE FROM user_directory WHERE arego_id = ?`, [aregolandId]);
       persistDb();
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ ok: true }));
@@ -923,7 +923,7 @@ const server = createServer(async (req, res) => {
         [like, like, like, like, like]
       );
       const profiles = (rows[0]?.values ?? []).map(r => ({
-        aregoId: r[0], displayName: r[1], firstName: r[2], lastName: r[3], nickname: r[4],
+        aregolandId: r[0], displayName: r[1], firstName: r[2], lastName: r[3], nickname: r[4],
       }));
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ profiles }));
@@ -1125,8 +1125,8 @@ const server = createServer(async (req, res) => {
   const whoamiMatch = req.method === 'GET' && req.url?.match(/^\/whoami\/(.+)$/);
   if (whoamiMatch) {
     try {
-      const aregoId = decodeURIComponent(whoamiMatch[1]);
-      const rows = db.exec(`SELECT abo_status, abo_gueltig_bis, fsk_stufe, verwalter_1, verwalter_2, nickname_self_edit, verwalter_einstellungen_erlaubt, calls_enabled, max_call_participants FROM user_auth WHERE arego_id = ?`, [aregoId]);
+      const aregolandId = decodeURIComponent(whoamiMatch[1]);
+      const rows = db.exec(`SELECT abo_status, abo_gueltig_bis, fsk_stufe, verwalter_1, verwalter_2, nickname_self_edit, verwalter_einstellungen_erlaubt, calls_enabled, max_call_participants FROM user_auth WHERE arego_id = ?`, [aregolandId]);
       if (!rows.length || !rows[0].values.length) {
         res.writeHead(404, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'not_found' }));
@@ -1138,7 +1138,7 @@ const server = createServer(async (req, res) => {
       // Kind-Abo-Übernahme: wenn abgelaufen, Verwalter-Abo prüfen
       const aboAbgelaufen = abo_status === 'expired' || (abo_gueltig_bis && new Date(abo_gueltig_bis) < new Date());
       if (aboAbgelaufen) {
-        const kindAbo = resolveKindAbo(aregoId);
+        const kindAbo = resolveKindAbo(aregolandId);
         if (kindAbo) {
           abo_status = kindAbo.abo_status;
           abo_gueltig_bis = kindAbo.abo_gueltig_bis;
@@ -1156,7 +1156,7 @@ const server = createServer(async (req, res) => {
          FROM user_auth ua
          LEFT JOIN user_directory ud ON ud.arego_id = ua.arego_id
          WHERE ua.verwalter_1 = ? OR ua.verwalter_2 = ?`,
-        [aregoId, aregoId]
+        [aregolandId, aregolandId]
       );
       const linked_children = childRows.length ? childRows[0].values.map(r => ({
         child_id: r[0], fsk_stufe: r[1], nickname_self_edit: !!r[2],
@@ -1165,7 +1165,7 @@ const server = createServer(async (req, res) => {
       })) : [];
 
       res.writeHead(200, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ arego_id: aregoId, abo_status, abo_gueltig_bis, fsk_stufe, verwalter_1, verwalter_2, nickname_self_edit: !!nickname_self_edit, verwalter_einstellungen_erlaubt: verwalter_einstellungen_erlaubt === null ? true : !!verwalter_einstellungen_erlaubt, calls_enabled: !!calls_enabled, max_call_participants: max_call_participants ?? 2, ist_kind, linked_children }));
+      res.end(JSON.stringify({ arego_id: aregolandId, abo_status, abo_gueltig_bis, fsk_stufe, verwalter_1, verwalter_2, nickname_self_edit: !!nickname_self_edit, verwalter_einstellungen_erlaubt: verwalter_einstellungen_erlaubt === null ? true : !!verwalter_einstellungen_erlaubt, calls_enabled: !!calls_enabled, max_call_participants: max_call_participants ?? 2, ist_kind, linked_children }));
     } catch {
       res.writeHead(500); res.end();
     }
@@ -1955,13 +1955,13 @@ const server = createServer(async (req, res) => {
         res.end(JSON.stringify({ found: false }));
         return;
       }
-      const [aregoId, aboStatus, aboGueltigBis, fskStufe, v1, v2, callsEnabled, maxCallParticipants] = rows[0].values[0];
+      const [aregolandId, aboStatus, aboGueltigBis, fskStufe, v1, v2, callsEnabled, maxCallParticipants] = rows[0].values[0];
 
       // Profildaten aus user_directory laden (falls vorhanden)
       const dirRows = db.exec(
         `SELECT display_name, first_name, last_name, nickname, public_key_jwk
          FROM user_directory WHERE arego_id = ?`,
-        [aregoId]
+        [aregolandId]
       );
       const profile = dirRows.length && dirRows[0].values.length
         ? { displayName: dirRows[0].values[0][0], firstName: dirRows[0].values[0][1],
@@ -1975,20 +1975,20 @@ const server = createServer(async (req, res) => {
         : null;
 
       // Konflikt-Erkennung: prüfen ob Nutzer gerade online ist (anderes Gerät)
-      const isOnline = onlineUsers.has(aregoId) && onlineUsers.get(aregoId).size > 0;
+      const isOnline = onlineUsers.has(aregolandId) && onlineUsers.get(aregolandId).size > 0;
       const conflict = isOnline
         ? { deviceA: 'Aktuelles Gerät', deviceB: 'Anderes Gerät (online)' }
         : undefined;
 
       // Heartbeat aktualisieren
       db.run(`UPDATE user_auth SET letzter_heartbeat = ? WHERE arego_id = ?`,
-        [new Date().toISOString(), aregoId]);
+        [new Date().toISOString(), aregolandId]);
       persistDb();
 
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({
         found: true,
-        arego_id: aregoId,
+        arego_id: aregolandId,
         fsk_level: fskStufe,
         subscription,
         profile,
@@ -2009,9 +2009,9 @@ const server = createServer(async (req, res) => {
   if (req.method === 'POST' && req.url === '/backup/upload') {
     try {
       // Arego-ID und EUDI-Hash aus Headern lesen
-      const aregoId = req.headers['x-arego-id'];
+      const aregolandId = req.headers['x-arego-id'];
       const eudiHash = req.headers['x-eudi-hash'];
-      if (!aregoId || !eudiHash) {
+      if (!aregolandId || !eudiHash) {
         res.writeHead(400, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'x-arego-id und x-eudi-hash Header erforderlich' }));
         return;
@@ -2020,7 +2020,7 @@ const server = createServer(async (req, res) => {
       // EUDI-Hash verifizieren — muss zum Arego-ID passen
       const authRows = db.exec(
         `SELECT eudi_hash, abo_status, abo_gueltig_bis FROM user_auth WHERE arego_id = ?`,
-        [aregoId]
+        [aregolandId]
       );
       if (!authRows.length || !authRows[0].values.length) {
         res.writeHead(403, { 'Content-Type': 'application/json' });
@@ -2048,13 +2048,13 @@ const server = createServer(async (req, res) => {
 
       // S3-Key: backups/{eudi-hash-prefix}/{arego-id}.arego
       const prefix = eudiHash.trim().substring(0, 8);
-      const s3Key = `backups/${prefix}/${aregoId}.arego`;
+      const s3Key = `backups/${prefix}/${aregolandId}.arego`;
 
       await uploadFile(s3Key, buffer, 'application/octet-stream');
 
       // Backup-Metadaten in DB speichern
       db.run(`UPDATE user_auth SET backup_s3_key = ?, backup_updated_at = ? WHERE arego_id = ?`,
-        [s3Key, new Date().toISOString(), aregoId]);
+        [s3Key, new Date().toISOString(), aregolandId]);
       persistDb();
 
       res.writeHead(200, { 'Content-Type': 'application/json' });
@@ -2094,10 +2094,10 @@ const server = createServer(async (req, res) => {
         res.end(JSON.stringify({ found: false }));
         return;
       }
-      const [aregoId, s3Key, backupUpdatedAt] = rows[0].values[0];
+      const [aregolandId, s3Key, backupUpdatedAt] = rows[0].values[0];
       if (!s3Key) {
         res.writeHead(200, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ found: true, arego_id: aregoId, has_backup: false }));
+        res.end(JSON.stringify({ found: true, arego_id: aregolandId, has_backup: false }));
         return;
       }
 
@@ -2107,7 +2107,7 @@ const server = createServer(async (req, res) => {
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({
         found: true,
-        arego_id: aregoId,
+        arego_id: aregolandId,
         has_backup: true,
         backup_url: url,
         backup_updated_at: backupUpdatedAt,
@@ -2118,11 +2118,11 @@ const server = createServer(async (req, res) => {
     return;
   }
 
-  // ── GET /backup/status/:aregoId — Backup-Status prüfen (ARE-307) ──
+  // ── GET /backup/status/:aregolandId — Backup-Status prüfen (ARE-307) ──
   if (req.method === 'GET' && req.url?.startsWith('/backup/status/')) {
     try {
-      const aregoId = decodeURIComponent(req.url.split('/backup/status/')[1]);
-      if (!aregoId) {
+      const aregolandId = decodeURIComponent(req.url.split('/backup/status/')[1]);
+      if (!aregolandId) {
         res.writeHead(400, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'arego_id erforderlich' }));
         return;
@@ -2130,7 +2130,7 @@ const server = createServer(async (req, res) => {
 
       const rows = db.exec(
         `SELECT backup_s3_key, backup_updated_at, abo_status, abo_gueltig_bis FROM user_auth WHERE arego_id = ?`,
-        [aregoId]
+        [aregolandId]
       );
       if (!rows.length || !rows[0].values.length) {
         res.writeHead(200, { 'Content-Type': 'application/json' });
@@ -2641,15 +2641,15 @@ const server = createServer(async (req, res) => {
     return;
   }
 
-  // ── GET /prekeys/:aregoId — Pre-Key-Bundle abrufen (konsumiert einen One-Time-Pre-Key) (ARE-341) ──
+  // ── GET /prekeys/:aregolandId — Pre-Key-Bundle abrufen (konsumiert einen One-Time-Pre-Key) (ARE-341) ──
   const preKeyGetMatch = req.method === 'GET' && req.url?.match(/^\/prekeys\/([A-Za-z0-9_-]+)$/);
   if (preKeyGetMatch) {
     try {
-      const aregoId = preKeyGetMatch[1];
+      const aregolandId = preKeyGetMatch[1];
       const rows = db.exec(
         `SELECT identity_key, signed_pre_key_id, signed_pre_key, signed_pre_key_signature, one_time_pre_keys
          FROM pre_key_bundles WHERE arego_id = ?`,
-        [aregoId]
+        [aregolandId]
       );
       if (!rows.length || !rows[0].values.length) {
         res.writeHead(404, { 'Content-Type': 'application/json' });
@@ -2664,12 +2664,12 @@ const server = createServer(async (req, res) => {
         consumedPreKey = otpks.shift();
         db.run(
           `UPDATE pre_key_bundles SET one_time_pre_keys = ? WHERE arego_id = ?`,
-          [JSON.stringify(otpks), aregoId]
+          [JSON.stringify(otpks), aregolandId]
         );
         persistDb();
       }
       const bundle = {
-        arego_id: aregoId,
+        arego_id: aregolandId,
         identity_key: identityKey,
         signed_pre_key: { keyId: signedPreKeyId, publicKey: signedPreKey, signature: signedPreKeySig },
         pre_key: consumedPreKey,
@@ -2683,11 +2683,11 @@ const server = createServer(async (req, res) => {
     return;
   }
 
-  // ── DELETE /prekeys/:aregoId — Alle Pre-Keys löschen (ECDSA-signiert) (ARE-341) ──
+  // ── DELETE /prekeys/:aregolandId — Alle Pre-Keys löschen (ECDSA-signiert) (ARE-341) ──
   const preKeyDeleteMatch = req.method === 'DELETE' && req.url?.match(/^\/prekeys\/([A-Za-z0-9_-]+)$/);
   if (preKeyDeleteMatch) {
     try {
-      const aregoId = preKeyDeleteMatch[1];
+      const aregolandId = preKeyDeleteMatch[1];
       const body = await readBody(req);
       const { signature, timestamp } = JSON.parse(body);
       if (!signature || !timestamp) {
@@ -2701,14 +2701,14 @@ const server = createServer(async (req, res) => {
         res.end(JSON.stringify({ error: 'timestamp_expired' }));
         return;
       }
-      const dataToVerify = aregoId + 'delete' + timestamp;
-      const valid = await verifyEcdsaSignature(aregoId, signature, dataToVerify);
+      const dataToVerify = aregolandId + 'delete' + timestamp;
+      const valid = await verifyEcdsaSignature(aregolandId, signature, dataToVerify);
       if (!valid) {
         res.writeHead(403, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'invalid_signature' }));
         return;
       }
-      db.run(`DELETE FROM pre_key_bundles WHERE arego_id = ?`, [aregoId]);
+      db.run(`DELETE FROM pre_key_bundles WHERE arego_id = ?`, [aregolandId]);
       persistDb();
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ ok: true }));
@@ -2726,8 +2726,8 @@ const wss = new WebSocketServer({ server });
 
 wss.on('connection', (ws) => {
   let roomId = null;
-  let presenceId = null;      // eigene aregoId für Presence
-  let watchIds = [];           // aregoIds die beobachtet werden
+  let presenceId = null;      // eigene aregolandId für Presence
+  let watchIds = [];           // aregolandIds die beobachtet werden
 
   ws.on('message', (raw) => {
     let msg;
@@ -2778,7 +2778,7 @@ wss.on('connection', (ws) => {
         // Call-State initialisieren oder beitreten
         if (!spaceCalls.has(spaceId)) {
           spaceCalls.set(spaceId, {
-            participants: new Map(), // aregoId → WebSocket
+            participants: new Map(), // aregolandId → WebSocket
             moderatorId: session.arego_id,
             startTime: Date.now(),
           });
@@ -2811,7 +2811,7 @@ wss.on('connection', (ws) => {
         // Allen bestehenden Teilnehmern den neuen Peer melden
         const joinMsg = JSON.stringify({
           type: 'space_call_participant_joined',
-          aregoId: session.arego_id,
+          aregolandId: session.arego_id,
           participantCount: call.participants.size,
           mode: call.participants.size <= 3 ? 'mesh' : 'sfu',
         });
@@ -2875,10 +2875,10 @@ wss.on('connection', (ws) => {
 
     // ── Auth Handshake — zentrale Authentifizierung beim Connect ────────────
     if (msg.type === 'auth') {
-      const aregoId = String(msg.aregoId ?? '').slice(0, 64);
-      if (!aregoId) {
+      const aregolandId = String(msg.aregolandId ?? '').slice(0, 64);
+      if (!aregolandId) {
         ws.send(JSON.stringify({ type: 'auth_error', error: 'missing_id', message: 'Aregoland-ID fehlt' }));
-        ws.close(4001, 'Missing aregoId');
+        ws.close(4001, 'Missing aregolandId');
         return;
       }
 
@@ -2897,7 +2897,7 @@ wss.on('connection', (ws) => {
           abo_gueltig_bis = excluded.abo_gueltig_bis,
           fsk_stufe = excluded.fsk_stufe,
           letzter_heartbeat = excluded.letzter_heartbeat
-      `, [aregoId, aboStatus, aboGueltigBis, fskStufe, now]);
+      `, [aregolandId, aboStatus, aboGueltigBis, fskStufe, now]);
 
       // Public Key in user_directory speichern (für Familien-Kontaktaustausch)
       if (msg.publicKeyJwk) {
@@ -2907,7 +2907,7 @@ wss.on('connection', (ws) => {
            ON CONFLICT(arego_id) DO UPDATE SET
              public_key_jwk = COALESCE(excluded.public_key_jwk, user_directory.public_key_jwk),
              updated_at = excluded.updated_at`,
-          [aregoId, msg.displayName ?? '', JSON.stringify(msg.publicKeyJwk), now]
+          [aregolandId, msg.displayName ?? '', JSON.stringify(msg.publicKeyJwk), now]
         );
       }
       persistDb();
@@ -2919,12 +2919,12 @@ wss.on('connection', (ws) => {
 
       if (aboAbgelaufen) {
         // Kind-Abo-Übernahme: Verwalter-Abo prüfen bevor expired
-        const kindAbo = resolveKindAbo(aregoId);
+        const kindAbo = resolveKindAbo(aregolandId);
         if (kindAbo) {
           effectiveAbo = kindAbo.abo_status;
           effectiveBis = kindAbo.abo_gueltig_bis;
         } else {
-          db.run(`UPDATE user_auth SET abo_status = 'expired' WHERE arego_id = ?`, [aregoId]);
+          db.run(`UPDATE user_auth SET abo_status = 'expired' WHERE arego_id = ?`, [aregolandId]);
           persistDb();
           ws.send(JSON.stringify({ type: 'auth_error', error: 'subscription_expired', message: 'Abo abgelaufen' }));
           ws.close(4002, 'Subscription expired');
@@ -2933,10 +2933,10 @@ wss.on('connection', (ws) => {
       }
 
       // Session speichern
-      const session = { arego_id: aregoId, abo_status: effectiveAbo, fsk_stufe: fskStufe };
+      const session = { arego_id: aregolandId, abo_status: effectiveAbo, fsk_stufe: fskStufe };
       wsSessions.set(ws, session);
-      sessionsByAregoId.set(aregoId, session);
-      presenceId = aregoId;
+      sessionsByAregolandId.set(aregolandId, session);
+      presenceId = aregolandId;
 
       // Hidden-Presence: wenn User seinen Status verbirgt
       const hideOnline = !!msg.hideOnlineStatus;
@@ -2979,7 +2979,7 @@ wss.on('connection', (ws) => {
       }
 
       // Kind-Status aus user_auth ermitteln (verwalter_1/verwalter_2 + nickname_self_edit)
-      const authRows = db.exec(`SELECT verwalter_1, verwalter_2, nickname_self_edit FROM user_auth WHERE arego_id = ?`, [aregoId]);
+      const authRows = db.exec(`SELECT verwalter_1, verwalter_2, nickname_self_edit FROM user_auth WHERE arego_id = ?`, [aregolandId]);
       const v1 = authRows.length ? authRows[0].values[0][0] : null;
       const v2 = authRows.length ? authRows[0].values[0][1] : null;
       const nickSelfEdit = authRows.length ? !!authRows[0].values[0][2] : false;
@@ -2996,7 +2996,7 @@ wss.on('connection', (ws) => {
          FROM user_auth ua
          LEFT JOIN user_directory ud ON ud.arego_id = ua.arego_id
          WHERE ua.verwalter_1 = ? OR ua.verwalter_2 = ?`,
-        [aregoId, aregoId]
+        [aregolandId, aregolandId]
       );
       const linkedChildren = linkedRows.length ? linkedRows[0].values.map(r => ({
         child_id: r[0], fsk_stufe: r[1], nickname_self_edit: !!r[2],
@@ -3017,7 +3017,7 @@ wss.on('connection', (ws) => {
           familyContacts = famRows[0].values
             .filter(r => r[4]) // nur mit Public Key
             .map(r => ({
-              aregoId: r[0],
+              aregolandId: r[0],
               displayName: [r[2], r[3]].filter(Boolean).join(' ') || r[1] || r[0],
               publicKeyJwk: JSON.parse(r[4]),
             }));
@@ -3031,7 +3031,7 @@ wss.on('connection', (ws) => {
       // Auth bestätigen mit allen Kontodaten
       ws.send(JSON.stringify({
         type: 'auth_ok',
-        arego_id: aregoId,
+        arego_id: aregolandId,
         abo_status: effectiveAbo,
         abo_gueltig_bis: effectiveBis,
         fsk_stufe: fskStufe,
@@ -3323,7 +3323,7 @@ wss.on('connection', (ws) => {
       } else {
         const leaveMsg = JSON.stringify({
           type: 'space_call_participant_left',
-          aregoId: session.arego_id,
+          aregolandId: session.arego_id,
           participantCount: call.participants.size,
           moderatorId: call.moderatorId,
           mode: call.participants.size <= 3 ? 'mesh' : 'sfu',
@@ -3370,24 +3370,24 @@ wss.on('connection', (ws) => {
       const session = wsSessions.get(ws);
       if (!session) return;
       const spaceId = String(msg.spaceId ?? '');
-      const targetAregoId = String(msg.targetAregoId ?? '');
-      if (!spaceId || !targetAregoId) return;
+      const targetAregolandId = String(msg.targetAregolandId ?? '');
+      if (!spaceId || !targetAregolandId) return;
 
       const payload = JSON.stringify({
         type: 'space_absence_update',
         spaceId,
         absence: msg.absence ?? {},
-        fromAregoId: session.arego_id,
+        fromAregolandId: session.arego_id,
       });
 
       // Direkt an Ziel senden (Moderator) oder offline puffern
-      const targetSockets = onlineUsers.get(targetAregoId);
+      const targetSockets = onlineUsers.get(targetAregolandId);
       if (targetSockets && targetSockets.size > 0) {
         for (const s of targetSockets) {
           if (s.readyState === 1) s.send(payload);
         }
       } else {
-        const inboxRoom = `inbox:${targetAregoId}`;
+        const inboxRoom = `inbox:${targetAregolandId}`;
         storePending(inboxRoom, Buffer.from(payload));
       }
       return;
@@ -3398,8 +3398,8 @@ wss.on('connection', (ws) => {
       const session = wsSessions.get(ws);
       if (!session) return;
       const spaceId = String(msg.spaceId ?? '');
-      const targetAregoIds = Array.isArray(msg.targetAregoIds) ? msg.targetAregoIds.map(String) : [];
-      if (!spaceId || targetAregoIds.length === 0) return;
+      const targetAregolandIds = Array.isArray(msg.targetAregolandIds) ? msg.targetAregolandIds.map(String) : [];
+      if (!spaceId || targetAregolandIds.length === 0) return;
 
       const payload = JSON.stringify({
         type: 'space_slot_booked',
@@ -3409,7 +3409,7 @@ wss.on('connection', (ws) => {
         bookedBy: session.arego_id,
       });
 
-      for (const targetId of targetAregoIds) {
+      for (const targetId of targetAregolandIds) {
         if (targetId === session.arego_id) continue; // Nicht an sich selbst
         const targetSockets = onlineUsers.get(targetId);
         if (targetSockets && targetSockets.size > 0) {
@@ -3428,8 +3428,8 @@ wss.on('connection', (ws) => {
       const session = wsSessions.get(ws);
       if (!session) return;
       const spaceId = String(msg.spaceId ?? '');
-      const moderatorAregoId = String(msg.moderatorAregoId ?? '');
-      if (!spaceId || !moderatorAregoId) return;
+      const moderatorAregolandId = String(msg.moderatorAregolandId ?? '');
+      if (!spaceId || !moderatorAregolandId) return;
 
       const payload = JSON.stringify({
         type: 'space_booking_request',
@@ -3441,13 +3441,13 @@ wss.on('connection', (ws) => {
         message: String(msg.message ?? '').slice(0, 500),
       });
 
-      const targetSockets = onlineUsers.get(moderatorAregoId);
+      const targetSockets = onlineUsers.get(moderatorAregolandId);
       if (targetSockets && targetSockets.size > 0) {
         for (const s of targetSockets) {
           if (s.readyState === 1) s.send(payload);
         }
       } else {
-        storePending(`inbox:${moderatorAregoId}`, Buffer.from(payload));
+        storePending(`inbox:${moderatorAregolandId}`, Buffer.from(payload));
       }
       return;
     }
@@ -3456,8 +3456,8 @@ wss.on('connection', (ws) => {
     if (msg.type === 'space_slot_reminder') {
       const session = wsSessions.get(ws);
       if (!session) return;
-      const targetAregoId = String(msg.targetAregoId ?? '');
-      if (!targetAregoId) return;
+      const targetAregolandId = String(msg.targetAregolandId ?? '');
+      if (!targetAregolandId) return;
 
       const payload = JSON.stringify({
         type: 'space_slot_reminder',
@@ -3469,13 +3469,13 @@ wss.on('connection', (ws) => {
         reminderMinutes: msg.reminderMinutes ?? 10,
       });
 
-      const targetSockets = onlineUsers.get(targetAregoId);
+      const targetSockets = onlineUsers.get(targetAregolandId);
       if (targetSockets && targetSockets.size > 0) {
         for (const s of targetSockets) {
           if (s.readyState === 1) s.send(payload);
         }
       } else {
-        storePending(`inbox:${targetAregoId}`, Buffer.from(payload));
+        storePending(`inbox:${targetAregolandId}`, Buffer.from(payload));
       }
       return;
     }
@@ -3498,7 +3498,7 @@ wss.on('connection', (ws) => {
       // Allen verbleibenden Teilnehmern melden
       const kickMsg = JSON.stringify({
         type: 'space_call_participant_left',
-        aregoId: targetId,
+        aregolandId: targetId,
         participantCount: call.participants.size,
         moderatorId: call.moderatorId,
         mode: call.participants.size <= 3 ? 'mesh' : 'sfu',
@@ -3576,7 +3576,7 @@ wss.on('connection', (ws) => {
           } else {
             const leaveMsg = JSON.stringify({
               type: 'space_call_participant_left',
-              aregoId: leavingId,
+              aregolandId: leavingId,
               participantCount: call.participants.size,
               moderatorId: call.moderatorId,
               mode: call.participants.size <= 3 ? 'mesh' : 'sfu',
@@ -3628,10 +3628,10 @@ wss.on('connection', (ws) => {
     // Session aufräumen
     const session = wsSessions.get(ws);
     if (session) {
-      // Nur aus sessionsByAregoId entfernen wenn kein anderer Socket mehr existiert
+      // Nur aus sessionsByAregolandId entfernen wenn kein anderer Socket mehr existiert
       const otherSockets = onlineUsers.get(session.arego_id);
       if (!otherSockets || otherSockets.size === 0) {
-        sessionsByAregoId.delete(session.arego_id);
+        sessionsByAregolandId.delete(session.arego_id);
       }
       wsSessions.delete(ws);
     }

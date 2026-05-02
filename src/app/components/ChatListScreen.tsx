@@ -58,7 +58,7 @@ export default function ChatListScreen({ onOpenProfile, onOpenQRCode, onOpenSett
 
   const allContacts = useMemo(() => {
     return loadContacts().map((c) => ({
-      id: c.aregoId,
+      id: c.aregolandId,
       name: c.displayName,
       categories: ['friends'] as string[],
       avatar: '',

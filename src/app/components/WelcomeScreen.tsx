@@ -99,7 +99,7 @@ export default function WelcomeScreen({ onGetStarted }: WelcomeScreenProps) {
             fetch('/child-link', {
               method: 'POST',
               headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({ child_id: childIdentity.aregoId, parent_id: parentId }),
+              body: JSON.stringify({ child_id: childIdentity.aregolandId, parent_id: parentId }),
             }).catch(() => {});
             onGetStarted();
           } catch {
@@ -510,7 +510,7 @@ function CloudRestoreSection({ t, eudiHash, onRestored }: { t: (k: string, o?: R
 
       // Post-Restore: Online-Kontakte und Spaces laden
       const [contacts, spaces] = await Promise.all([
-        result.aregoId ? fetchOnlineContacts(result.aregoId) : Promise.resolve([]),
+        result.aregolandId ? fetchOnlineContacts(result.aregolandId) : Promise.resolve([]),
         Promise.resolve(getRestoredSpaces()),
       ]);
 
@@ -623,7 +623,7 @@ function BackupFileImport({ t, onRestored }: { t: (k: string, o?: Record<string,
   const [expanded, setExpanded] = useState(false);
   const [file, setFile] = useState<BackupFileInfo | null>(null);
   const [importKey, setImportKey] = useState('');
-  const [importAregoId, setImportAregoId] = useState('');
+  const [importAregolandId, setImportAregolandId] = useState('');
   const [error, setError] = useState('');
   const [decrypting, setDecrypting] = useState(false);
   const [success, setSuccess] = useState(false);
@@ -647,11 +647,11 @@ function BackupFileImport({ t, onRestored }: { t: (k: string, o?: Record<string,
   };
 
   const handleDecrypt = async () => {
-    if (!file || !importKey.trim() || !importAregoId.trim()) return;
+    if (!file || !importKey.trim() || !importAregolandId.trim()) return;
     setDecrypting(true);
     setError('');
     try {
-      const data = await decryptBackup(file, importKey.trim(), importAregoId.trim());
+      const data = await decryptBackup(file, importKey.trim(), importAregolandId.trim());
       if (!data) {
         setError(t('settings.backupImportFailed'));
         return;
@@ -718,8 +718,8 @@ function BackupFileImport({ t, onRestored }: { t: (k: string, o?: Record<string,
                   </div>
                   <input
                     type="text"
-                    value={importAregoId}
-                    onChange={e => setImportAregoId(e.target.value)}
+                    value={importAregolandId}
+                    onChange={e => setImportAregolandId(e.target.value)}
                     placeholder="AC-XXXX-XXXXXXXX"
                     className="w-full px-4 py-3 rounded-xl bg-gray-800/80 border border-gray-700 text-white placeholder-gray-500 text-sm font-mono focus:outline-none focus:ring-2 focus:ring-blue-500"
                   />
@@ -733,7 +733,7 @@ function BackupFileImport({ t, onRestored }: { t: (k: string, o?: Record<string,
                   {error && <p className="text-xs text-red-400">{error}</p>}
                   <button
                     onClick={handleDecrypt}
-                    disabled={decrypting || !importKey.trim() || !importAregoId.trim()}
+                    disabled={decrypting || !importKey.trim() || !importAregolandId.trim()}
                     className="w-full bg-cyan-600 hover:bg-cyan-500 disabled:opacity-40 text-white font-medium py-3 px-4 rounded-xl transition-colors flex items-center justify-center gap-2"
                   >
                     {decrypting ? <Loader2 size={18} className="animate-spin" /> : <Lock size={18} />}

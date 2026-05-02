@@ -5,7 +5,7 @@
 const CHATS_KEY = 'aregoland_chats';
 
 export interface PersistedChat {
-  id: string;       // aregoId des Kontakts (oder Mock-ID)
+  id: string;       // aregolandId des Kontakts (oder Mock-ID)
   name: string;
   avatarUrl: string;
   isGroup: boolean;
@@ -247,19 +247,19 @@ export function loadContactStatuses(): Record<string, ContactStatus> {
   }
 }
 
-export function getContactStatus(aregoId: string): ContactStatus | null {
-  return loadContactStatuses()[aregoId] ?? null;
+export function getContactStatus(aregolandId: string): ContactStatus | null {
+  return loadContactStatuses()[aregolandId] ?? null;
 }
 
-export function setContactStatus(aregoId: string, status: ContactStatus): void {
+export function setContactStatus(aregolandId: string, status: ContactStatus): void {
   const all = loadContactStatuses();
-  all[aregoId] = status;
+  all[aregolandId] = status;
   localStorage.setItem(STATUS_KEY, JSON.stringify(all));
 }
 
-export function deleteContactStatus(aregoId: string): void {
+export function deleteContactStatus(aregolandId: string): void {
   const all = loadContactStatuses();
-  delete all[aregoId];
+  delete all[aregolandId];
   localStorage.setItem(STATUS_KEY, JSON.stringify(all));
 }
 

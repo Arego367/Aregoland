@@ -10,7 +10,7 @@ async function setupApp(page: any) {
   await page.goto('/');
   await page.evaluate(() => {
     localStorage.setItem('aregoland_identity', JSON.stringify({
-      aregoId: 'AC-TEST-CONN-001',
+      aregolandId: 'AC-TEST-CONN-001',
       displayName: 'Conn Tester',
       publicKeyJwk: { kty: 'EC', crv: 'P-256', x: 'test', y: 'test' },
       privateKeyJwk: { kty: 'EC', crv: 'P-256', x: 'test', y: 'test', d: 'test' },

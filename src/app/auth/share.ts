@@ -3,14 +3,14 @@
  *
  * QR-Code:   base64(JSON(ContactSharePayload))  — gültig 10 Min
  * Kurzcode:  6 Zeichen, auf Signaling-Server hinterlegt — gültig 1 Stunde, einmalig
- * Room-ID:   sort([aregoIdA, aregoIdB]).join(':')  — deterministisch für beide Seiten
+ * Room-ID:   sort([aregolandIdA, aregolandIdB]).join(':')  — deterministisch für beide Seiten
  */
 
 import { UserIdentity } from '@/app/auth/identity';
 
 export interface ContactSharePayload {
   v: 1;
-  aregoId: string;
+  aregolandId: string;
   displayName: string;
   publicKeyJwk: JsonWebKey;
   exp: number;  // Unix ms — Ablaufzeitpunkt
@@ -30,7 +30,7 @@ export function createSharePayload(
 ): ContactSharePayload {
   return {
     v: 1,
-    aregoId: identity.aregoId,
+    aregolandId: identity.aregolandId,
     displayName: identity.displayName,
     publicKeyJwk: identity.publicKeyJwk,
     exp: Date.now() + ttlMs,
@@ -54,7 +54,7 @@ export function decodePayload(encoded: string): ContactSharePayload | null {
     const p = JSON.parse(new TextDecoder().decode(bytes)) as ContactSharePayload;
     if (
       p.v !== 1 ||
-      typeof p.aregoId !== 'string' ||
+      typeof p.aregolandId !== 'string' ||
       typeof p.displayName !== 'string' ||
       !p.publicKeyJwk ||
       typeof p.exp !== 'number' ||
@@ -96,6 +96,6 @@ export async function redeemShortCode(code: string): Promise<ContactSharePayload
  * Leitet eine deterministische P2P Room-ID aus zwei Arego-IDs ab.
  * Beide Seiten berechnen dieselbe ID unabhängig voneinander.
  */
-export function deriveRoomId(aregoIdA: string, aregoIdB: string): string {
-  return [aregoIdA, aregoIdB].sort().join(':');
+export function deriveRoomId(aregolandIdA: string, aregolandIdB: string): string {
+  return [aregolandIdA, aregolandIdB].sort().join(':');
 }

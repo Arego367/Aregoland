@@ -265,7 +265,7 @@ function BackupSubmenu({ onBack, t }: { onBack: () => void; t: (key: string, opt
   const [created, setCreated] = useState(false);
   const [importFile, setImportFile] = useState<BackupFileInfo | null>(null);
   const [importKey, setImportKey] = useState('');
-  const [importAregoId, setImportAregoId] = useState('');
+  const [importAregolandId, setImportAregolandId] = useState('');
   const [importError, setImportError] = useState('');
   const [decrypting, setDecrypting] = useState(false);
   const [importSuccess, setImportSuccess] = useState(false);
@@ -279,23 +279,23 @@ function BackupSubmenu({ onBack, t }: { onBack: () => void; t: (key: string, opt
 
   const preview = useMemo(() => getBackupPreview(), []);
   const scenario = useMemo(() => getBackupScenario(), []);
-  const aregoId = useMemo(() => loadIdentity()?.aregoId ?? '', []);
+  const aregolandId = useMemo(() => loadIdentity()?.aregolandId ?? '', []);
 
   // Cloud-Status laden
   useEffect(() => {
-    if (!aregoId) return;
-    getCloudBackupStatus(aregoId).then(setCloudStatus).catch(() => {});
-  }, [aregoId]);
+    if (!aregolandId) return;
+    getCloudBackupStatus(aregolandId).then(setCloudStatus).catch(() => {});
+  }, [aregolandId]);
 
   const handleCreate = async () => {
     setPasswordError('');
     if (password.length < 6) { setPasswordError(t('settings.backupPasswordTooShort')); return; }
     if (password !== passwordConfirm) { setPasswordError(t('settings.backupPasswordMismatch')); return; }
-    if (!aregoId) { setPasswordError(t('settings.backupCreateFailed')); return; }
+    if (!aregolandId) { setPasswordError(t('settings.backupCreateFailed')); return; }
     setCreating(true);
     try {
       const data = await createEncryptedBackup(password, includeChats, 'password');
-      downloadBackup(data, aregoId);
+      downloadBackup(data, aregolandId);
       setCreated(true);
     } catch {
       setPasswordError(t('settings.backupCreateFailed'));
@@ -311,7 +311,7 @@ function BackupSubmenu({ onBack, t }: { onBack: () => void; t: (key: string, opt
       const result = await uploadCloudBackup(includeChats);
       if (result.ok) {
         setCloudSuccess(true);
-        if (aregoId) getCloudBackupStatus(aregoId).then(setCloudStatus).catch(() => {});
+        if (aregolandId) getCloudBackupStatus(aregolandId).then(setCloudStatus).catch(() => {});
       } else {
         setCloudError(result.error ?? t('settings.backupCloudUploadFailed'));
       }
@@ -347,11 +347,11 @@ function BackupSubmenu({ onBack, t }: { onBack: () => void; t: (key: string, opt
   };
 
   const handleDecrypt = async () => {
-    if (!importFile || !importKey.trim() || !importAregoId.trim()) return;
+    if (!importFile || !importKey.trim() || !importAregolandId.trim()) return;
     setDecrypting(true);
     setImportError('');
     try {
-      const data = await decryptBackup(importFile, importKey.trim(), importAregoId.trim());
+      const data = await decryptBackup(importFile, importKey.trim(), importAregolandId.trim());
       if (!data) {
         setImportError(t('settings.backupImportFailed'));
         return;
@@ -535,11 +535,11 @@ function BackupSubmenu({ onBack, t }: { onBack: () => void; t: (key: string, opt
                   </div>
 
                   <div className="space-y-1">
-                    <label className="text-xs text-gray-400">{t('settings.backupImportEnterAregoId')}</label>
+                    <label className="text-xs text-gray-400">{t('settings.backupImportEnterAregolandId')}</label>
                     <input
                       type="text"
-                      value={importAregoId}
-                      onChange={e => setImportAregoId(e.target.value)}
+                      value={importAregolandId}
+                      onChange={e => setImportAregolandId(e.target.value)}
                       placeholder="AC-XXXX-XXXXXXXX"
                       className="w-full bg-gray-700/50 border border-gray-600 rounded-xl px-4 py-2.5 text-sm font-mono placeholder-gray-500 focus:outline-none focus:border-blue-500"
                     />
@@ -565,7 +565,7 @@ function BackupSubmenu({ onBack, t }: { onBack: () => void; t: (key: string, opt
 
                   <button
                     onClick={handleDecrypt}
-                    disabled={decrypting || !importKey.trim() || !importAregoId.trim()}
+                    disabled={decrypting || !importKey.trim() || !importAregolandId.trim()}
                     className="w-full bg-blue-600 hover:bg-blue-500 disabled:bg-gray-700 disabled:text-gray-500 text-white font-medium py-3 px-4 rounded-xl transition-colors flex items-center justify-center gap-2"
                   >
                     {decrypting ? (

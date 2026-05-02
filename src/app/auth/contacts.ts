@@ -1,7 +1,7 @@
 /** Lokaler Kontaktspeicher — nur localStorage, kein Server */
 
 export interface StoredContact {
-  aregoId: string;
+  aregolandId: string;
   displayName: string;
   publicKeyJwk: JsonWebKey;
   addedAt: string;
@@ -20,7 +20,7 @@ export function loadContacts(): StoredContact[] {
 
 export function saveContact(contact: StoredContact): void {
   const all = loadContacts();
-  const idx = all.findIndex((c) => c.aregoId === contact.aregoId);
+  const idx = all.findIndex((c) => c.aregolandId === contact.aregolandId);
   if (idx >= 0) all[idx] = contact;
   else all.push(contact);
   localStorage.setItem(CONTACTS_KEY, JSON.stringify(all));
@@ -32,9 +32,9 @@ export function isNonceUsed(nonce: string): boolean {
 }
 
 /** Entfernt einen einzelnen Kontakt */
-export function removeContact(aregoId: string): void {
+export function removeContact(aregolandId: string): void {
   const all = loadContacts();
-  const filtered = all.filter((c) => c.aregoId !== aregoId);
+  const filtered = all.filter((c) => c.aregolandId !== aregolandId);
   localStorage.setItem(CONTACTS_KEY, JSON.stringify(filtered));
 }
 
@@ -53,19 +53,19 @@ export function loadBlocked(): string[] {
   catch { return []; }
 }
 
-export function blockContact(aregoId: string): void {
+export function blockContact(aregolandId: string): void {
   const list = loadBlocked();
-  if (!list.includes(aregoId)) list.push(aregoId);
+  if (!list.includes(aregolandId)) list.push(aregolandId);
   localStorage.setItem(BLOCKED_KEY, JSON.stringify(list));
 }
 
-export function unblockContact(aregoId: string): void {
-  const list = loadBlocked().filter(id => id !== aregoId);
+export function unblockContact(aregolandId: string): void {
+  const list = loadBlocked().filter(id => id !== aregolandId);
   localStorage.setItem(BLOCKED_KEY, JSON.stringify(list));
 }
 
-export function isBlocked(aregoId: string): boolean {
-  return loadBlocked().includes(aregoId);
+export function isBlocked(aregolandId: string): boolean {
+  return loadBlocked().includes(aregolandId);
 }
 
 export function markNonceUsed(nonce: string): void {

@@ -17,7 +17,7 @@ import * as crypto from 'node:crypto';
 // ── Test-Account Definitionen ─────────────────────────────────────────────────
 
 interface TestAccount {
-  aregoId: string;
+  aregolandId: string;
   displayName: string;
   publicKeyJwk: JsonWebKey;
   privateKeyJwk: JsonWebKey;
@@ -37,7 +37,7 @@ async function generateAccount(name: string, suffix: string): Promise<TestAccoun
   const privateKeyJwk = await (crypto.webcrypto as any).subtle.exportKey('jwk', keyPair.privateKey);
 
   return {
-    aregoId: `AC-TEST-GC${suffix}`,
+    aregolandId: `AC-TEST-GC${suffix}`,
     displayName: name,
     publicKeyJwk,
     privateKeyJwk,
@@ -54,12 +54,12 @@ function buildSpaceData(accounts: TestAccount[]) {
     template: 'family',
     color: 'from-blue-600 via-purple-600 to-indigo-700',
     identityRule: 'nickname',
-    founderId: accounts[0].aregoId,
+    founderId: accounts[0].aregolandId,
     createdAt: now,
     visibility: 'private',
     fsk: 18,
     members: accounts.map((acc, i) => ({
-      aregoId: acc.aregoId,
+      aregolandId: acc.aregolandId,
       displayName: acc.displayName,
       role: i === 0 ? 'founder' : 'admin',
       joinedAt: now,
@@ -95,7 +95,7 @@ function buildContactsData(allAccounts: TestAccount[], selfIndex: number) {
   return allAccounts
     .filter((_, i) => i !== selfIndex)
     .map((acc) => ({
-      aregoId: acc.aregoId,
+      aregolandId: acc.aregolandId,
       displayName: acc.displayName,
       publicKeyJwk: acc.publicKeyJwk,
       addedAt: new Date().toISOString(),
@@ -105,7 +105,7 @@ function buildContactsData(allAccounts: TestAccount[], selfIndex: number) {
 function buildContactStatuses(allAccounts: TestAccount[], selfIndex: number) {
   const statuses: Record<string, string> = {};
   allAccounts.forEach((acc, i) => {
-    if (i !== selfIndex) statuses[acc.aregoId] = 'mutual';
+    if (i !== selfIndex) statuses[acc.aregolandId] = 'mutual';
   });
   return statuses;
 }
@@ -114,9 +114,9 @@ function buildChatsData(allAccounts: TestAccount[], selfIndex: number) {
   return allAccounts
     .filter((_, i) => i !== selfIndex)
     .map((acc) => {
-      const roomId = [acc.aregoId, allAccounts[selfIndex].aregoId].sort().join(':');
+      const roomId = [acc.aregolandId, allAccounts[selfIndex].aregolandId].sort().join(':');
       return {
-        id: acc.aregoId,
+        id: acc.aregolandId,
         name: acc.displayName,
         avatarUrl: '',
         isGroup: false,
@@ -221,8 +221,8 @@ test.describe('ARE-199: Gruppen-Call mit 3 Personen', () => {
       });
 
       expect(contactData.contacts).toHaveLength(2);
-      expect(contactData.statuses[accounts[1].aregoId]).toBe('mutual');
-      expect(contactData.statuses[accounts[2].aregoId]).toBe('mutual');
+      expect(contactData.statuses[accounts[1].aregolandId]).toBe('mutual');
+      expect(contactData.statuses[accounts[2].aregolandId]).toBe('mutual');
 
       console.log('✓ Aras hat 2 Kontakte (Emma + Mia), beide mutual');
     } finally {
@@ -343,8 +343,8 @@ test.describe('ARE-199: Gruppen-Call mit 3 Personen', () => {
         // Check if signaling server is connected
         const identity = JSON.parse(localStorage.getItem('aregoland_identity') || '{}');
         return {
-          aregoId: identity.aregoId,
-          identityLoaded: !!identity.aregoId,
+          aregolandId: identity.aregolandId,
+          identityLoaded: !!identity.aregolandId,
         };
       });
 
@@ -427,7 +427,7 @@ test.describe('ARE-199: Gruppen-Call mit 3 Personen', () => {
       const identity = await page.evaluate(() => {
         return JSON.parse(localStorage.getItem('aregoland_identity') || '{}');
       });
-      expect(identity.aregoId).toBeTruthy();
+      expect(identity.aregolandId).toBeTruthy();
       expect(identity.displayName).toBe('Aras');
 
       // Check FSK is set to 18

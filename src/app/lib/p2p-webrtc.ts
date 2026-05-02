@@ -34,7 +34,7 @@ export interface P2PIncomingMessage {
 
 /** Identitätsdaten die beim DataChannel-Open E2E-verschlüsselt ausgetauscht werden */
 export interface P2PIdentityInfo {
-  aregoId: string;
+  aregolandId: string;
   displayName: string;
   publicKeyJwk: JsonWebKey;
 }
@@ -45,7 +45,7 @@ interface UseP2PChatOptions {
   /**
    * Eigene Identität als JSON-String — wird beim DataChannel-Open E2E-verschlüsselt
    * an den Peer gesendet, damit beide Seiten sich gegenseitig als Kontakt speichern können.
-   * Format: JSON.stringify({ aregoId, displayName, publicKeyJwk })
+   * Format: JSON.stringify({ aregolandId, displayName, publicKeyJwk })
    */
   identityPayload?: string;
   /**
@@ -157,7 +157,7 @@ export function useP2PChat(
                 // Identitäts-Handshake — Peer als Kontakt speichern
                 try {
                   const info = JSON.parse(text) as P2PIdentityInfo;
-                  if (info.aregoId && info.displayName && info.publicKeyJwk) {
+                  if (info.aregolandId && info.displayName && info.publicKeyJwk) {
                     onContactDiscoveredRef.current?.(info);
                   }
                 } catch { /* ungültiges Format ignorieren */ }

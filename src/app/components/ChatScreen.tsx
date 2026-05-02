@@ -361,7 +361,7 @@ export default function ChatScreen({
   // Arego-IDs fuer Glare-Resolution setzen
   useEffect(() => {
     const identity = loadIdentity();
-    if (identity) cm.setAregoIds(identity.aregoId, chatId);
+    if (identity) cm.setAregolandIds(identity.aregolandId, chatId);
   }, [cm, chatId]);
 
   // Stable ref für sendCallSignal
@@ -1220,7 +1220,7 @@ export default function ChatScreen({
               contactName: chatName,
               contactAvatar: chatAvatar,
               mediaType,
-              additionalContacts: [{ aregoId: contact.aregoId, displayName: contact.displayName }],
+              additionalContacts: [{ aregolandId: contact.aregolandId, displayName: contact.displayName }],
             },
           }));
         }}

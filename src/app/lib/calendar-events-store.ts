@@ -44,7 +44,7 @@ function notifyChange() {
  */
 export function applyReceivedRsvp(
   eventId: string,
-  responderAregoId: string,
+  responderAregolandId: string,
   status: InviteStatus,
 ): boolean {
   const events = loadCalendarEvents();
@@ -52,7 +52,7 @@ export function applyReceivedRsvp(
   if (idx < 0) return false;
   const ev = events[idx];
   if (!ev.invitees) return false;
-  const invIdx = ev.invitees.findIndex((i) => i.aregoId === responderAregoId);
+  const invIdx = ev.invitees.findIndex((i) => i.aregolandId === responderAregolandId);
   if (invIdx < 0) return false;
   ev.invitees = ev.invitees.map((inv, i) => (i === invIdx ? { ...inv, status } : inv));
   events[idx] = ev;

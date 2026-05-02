@@ -16,7 +16,7 @@ interface AddParticipantSheetProps {
   open: boolean;
   onClose: () => void;
   onSelect: (contact: StoredContact) => void;
-  /** AregoIDs der bereits im Call befindlichen Teilnehmer (werden ausgeblendet) */
+  /** AregolandIDs der bereits im Call befindlichen Teilnehmer (werden ausgeblendet) */
   excludeIds?: string[];
 }
 
@@ -29,7 +29,7 @@ export default function AddParticipantSheet({
   const contacts = useMemo(() => {
     const all = loadContacts();
     const excluded = new Set(excludeIds);
-    return all.filter(c => !excluded.has(c.aregoId));
+    return all.filter(c => !excluded.has(c.aregolandId));
   }, [excludeIds, open]); // reload when sheet opens
 
   const filtered = useMemo(() => {
@@ -93,7 +93,7 @@ export default function AddParticipantSheet({
               ) : (
                 filtered.map(contact => (
                   <button
-                    key={contact.aregoId}
+                    key={contact.aregolandId}
                     onClick={() => {
                       onSelect(contact);
                       onClose();
@@ -106,7 +106,7 @@ export default function AddParticipantSheet({
                     </div>
                     <div className="flex-1 min-w-0">
                       <p className="text-white text-sm font-medium truncate">{contact.displayName}</p>
-                      <p className="text-gray-500 text-xs truncate">{contact.aregoId.slice(0, 12)}...</p>
+                      <p className="text-gray-500 text-xs truncate">{contact.aregolandId.slice(0, 12)}...</p>
                     </div>
                     <UserPlus size={18} className="text-gray-500 shrink-0" />
                   </button>

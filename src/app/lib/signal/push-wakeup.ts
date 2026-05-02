@@ -16,25 +16,25 @@ const SIGNALING_BASE_URL =
 /**
  * Registriert einen Push-Token beim Server.
  *
- * @param aregoId - Eigene Arego-ID
+ * @param aregolandId - Eigene Arego-ID
  * @param privateKeyJwk - ECDSA P-256 Private Key für Signatur
  * @param token - FCM- oder APNs-Token
  * @param provider - 'fcm' oder 'apns'
  */
 export async function registerPushToken(
-  aregoId: string,
+  aregolandId: string,
   privateKeyJwk: JsonWebKey,
   token: string,
   provider: 'fcm' | 'apns',
 ): Promise<void> {
   const timestamp = new Date().toISOString();
-  const dataToSign = aregoId + token + timestamp;
+  const dataToSign = aregolandId + token + timestamp;
   const signature = await signData(privateKeyJwk, dataToSign);
 
   const resp = await fetch(`${SIGNALING_BASE_URL}/push/register`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ arego_id: aregoId, token, provider, signature, timestamp }),
+    body: JSON.stringify({ arego_id: aregolandId, token, provider, signature, timestamp }),
   });
 
   if (!resp.ok) {
@@ -47,18 +47,18 @@ export async function registerPushToken(
  * Deregistriert einen Push-Token.
  */
 export async function deregisterPushToken(
-  aregoId: string,
+  aregolandId: string,
   privateKeyJwk: JsonWebKey,
   token: string,
 ): Promise<void> {
   const timestamp = new Date().toISOString();
-  const dataToSign = aregoId + 'deregister' + timestamp;
+  const dataToSign = aregolandId + 'deregister' + timestamp;
   const signature = await signData(privateKeyJwk, dataToSign);
 
   const resp = await fetch(`${SIGNALING_BASE_URL}/push/register`, {
     method: 'DELETE',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ arego_id: aregoId, token, signature, timestamp }),
+    body: JSON.stringify({ arego_id: aregolandId, token, signature, timestamp }),
   });
 
   if (!resp.ok) {
@@ -72,20 +72,20 @@ export async function deregisterPushToken(
  * Gibt die Anzahl der tatsächlich gesendeten Pushes zurück.
  */
 export async function wakeupPeer(
-  aregoId: string,
+  aregolandId: string,
   privateKeyJwk: JsonWebKey,
-  targetAregoId: string,
+  targetAregolandId: string,
 ): Promise<number> {
   const timestamp = new Date().toISOString();
-  const dataToSign = aregoId + targetAregoId + timestamp;
+  const dataToSign = aregolandId + targetAregolandId + timestamp;
   const signature = await signData(privateKeyJwk, dataToSign);
 
   const resp = await fetch(`${SIGNALING_BASE_URL}/push/wakeup`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
-      arego_id: aregoId,
-      target_arego_id: targetAregoId,
+      arego_id: aregolandId,
+      target_arego_id: targetAregolandId,
       signature,
       timestamp,
     }),

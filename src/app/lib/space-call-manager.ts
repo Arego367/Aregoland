@@ -29,7 +29,7 @@ export type SpaceCallMode = 'mesh' | 'sfu';
 export type CallMediaType = 'audio' | 'video';
 
 export interface SpaceCallParticipant {
-  aregoId: string;
+  aregolandId: string;
   stream: MediaStream | null;
   screenStream: MediaStream | null;
 }
@@ -43,7 +43,7 @@ export interface SpaceCallCallbacks {
   onModeratorChange: (moderatorId: string) => void;
   onKicked: () => void;
   onMutedByModerator: (track: 'audio' | 'video') => void;
-  onScreenShareChange: (sharing: boolean, aregoId: string) => void;
+  onScreenShareChange: (sharing: boolean, aregolandId: string) => void;
 }
 
 // ── Konstanten ──────────────────────────────────────────────────────────────
@@ -55,7 +55,7 @@ const SIGNALING_URL =
 // ── Mesh-Peer Verbindung ────────────────────────────────────────────────────
 
 interface MeshPeer {
-  aregoId: string;
+  aregolandId: string;
   pc: RTCPeerConnection;
   remoteStream: MediaStream;
   pendingIce: RTCIceCandidateInit[];
@@ -67,7 +67,7 @@ export class SpaceCallManager {
   private state: SpaceCallState = 'idle';
   private mode: SpaceCallMode = 'mesh';
   private spaceId: string | null = null;
-  private myAregoId: string | null = null;
+  private myAregolandId: string | null = null;
   private moderatorId: string | null = null;
   private ws: WebSocket | null = null;
   private media = new MediaStreamManager();
@@ -102,7 +102,7 @@ export class SpaceCallManager {
   getState(): SpaceCallState { return this.state; }
   getMode(): SpaceCallMode { return this.mode; }
   getModeratorId(): string | null { return this.moderatorId; }
-  isModerator(): boolean { return this.myAregoId != null && this.myAregoId === this.moderatorId; }
+  isModerator(): boolean { return this.myAregolandId != null && this.myAregolandId === this.moderatorId; }
   getLocalStream(): MediaStream | null { return this.media.getStream(); }
   isScreenSharing(): boolean { return this.screenSharing; }
   getScreenStream(): MediaStream | null { return this.screenStream; }
@@ -117,16 +117,16 @@ export class SpaceCallManager {
   getParticipants(): SpaceCallParticipant[] {
     if (this.mode === 'mesh') {
       return Array.from(this.meshPeers.values()).map(p => ({
-        aregoId: p.aregoId,
+        aregolandId: p.aregolandId,
         stream: p.remoteStream.getTracks().length > 0 ? p.remoteStream : null,
-        screenStream: this.remoteScreenStreams.get(p.aregoId) ?? null,
+        screenStream: this.remoteScreenStreams.get(p.aregolandId) ?? null,
       }));
     }
     // SFU-Modus
-    return Array.from(this.sfuRemoteStreams.entries()).map(([aregoId, stream]) => ({
-      aregoId,
+    return Array.from(this.sfuRemoteStreams.entries()).map(([aregolandId, stream]) => ({
+      aregolandId,
       stream,
-      screenStream: this.remoteScreenStreams.get(aregoId) ?? null,
+      screenStream: this.remoteScreenStreams.get(aregolandId) ?? null,
     }));
   }
 
@@ -155,18 +155,18 @@ export class SpaceCallManager {
   /**
    * Einem Space-Call beitreten.
    * @param spaceId  Space-ID
-   * @param aregoId  Eigene Arego-ID
+   * @param aregolandId  Eigene Arego-ID
    * @param mediaType  'audio' oder 'video'
    * @param e2eeKey  Optionaler gemeinsamer E2EE-Schluessel
    */
-  async join(spaceId: string, aregoId: string, mediaType: CallMediaType, e2eeKey?: CryptoKey): Promise<void> {
+  async join(spaceId: string, aregolandId: string, mediaType: CallMediaType, e2eeKey?: CryptoKey): Promise<void> {
     if (this.state !== 'idle') {
       console.warn('[SpaceCallManager] join ignoriert — State:', this.state);
       return;
     }
 
     this.spaceId = spaceId;
-    this.myAregoId = aregoId;
+    this.myAregolandId = aregolandId;
     this.mediaType = mediaType;
     this.e2eeKey = e2eeKey ?? null;
     this.setState('joining');
@@ -268,7 +268,7 @@ export class SpaceCallManager {
     if (serverMode === 'mesh') {
       // Mesh-Verbindungen zu bestehenden Teilnehmern aufbauen (wir sind Polite Peer)
       for (const peerId of participants) {
-        if (peerId === this.myAregoId) continue;
+        if (peerId === this.myAregolandId) continue;
         await this.createMeshOffer(peerId);
       }
     }
@@ -280,7 +280,7 @@ export class SpaceCallManager {
   // ── Neuer Teilnehmer ──────────────────────────────────────────────────
 
   private async handleParticipantJoined(msg: any) {
-    const peerId = msg.aregoId as string;
+    const peerId = msg.aregolandId as string;
     const newMode: SpaceCallMode = msg.mode === 'sfu' ? 'sfu' : 'mesh';
 
     if (newMode !== this.mode) {
@@ -300,7 +300,7 @@ export class SpaceCallManager {
   // ── Teilnehmer verlassen ──────────────────────────────────────────────
 
   private handleParticipantLeft(msg: any) {
-    const peerId = msg.aregoId as string;
+    const peerId = msg.aregolandId as string;
     this.moderatorId = msg.moderatorId ?? this.moderatorId;
 
     // Mesh-Peer aufraeumen
@@ -333,7 +333,7 @@ export class SpaceCallManager {
     const remoteStream = new MediaStream();
 
     const meshPeer: MeshPeer = {
-      aregoId: peerId,
+      aregolandId: peerId,
       pc,
       remoteStream,
       pendingIce: [],
@@ -380,7 +380,7 @@ export class SpaceCallManager {
       const remoteStream = new MediaStream();
 
       const meshPeer: MeshPeer = {
-        aregoId: fromId,
+        aregolandId: fromId,
         pc,
         remoteStream,
         pendingIce: [],
@@ -448,18 +448,18 @@ export class SpaceCallManager {
   }
 
   private setupMeshPcCallbacks(meshPeer: MeshPeer) {
-    const { pc, remoteStream, aregoId } = meshPeer;
+    const { pc, remoteStream, aregolandId } = meshPeer;
 
     pc.ontrack = ({ track }) => {
-      console.log(`[SpaceCallManager] Mesh ontrack von ${aregoId}:`, track.kind, track.label);
+      console.log(`[SpaceCallManager] Mesh ontrack von ${aregolandId}:`, track.kind, track.label);
 
       // Screen-Share-Track erkennen: zweiter Video-Track
       const existingVideoTracks = remoteStream.getVideoTracks();
       if (track.kind === 'video' && existingVideoTracks.length > 0) {
         const screenStream = new MediaStream([track]);
-        this.remoteScreenStreams.set(aregoId, screenStream);
+        this.remoteScreenStreams.set(aregolandId, screenStream);
         track.onended = () => {
-          this.remoteScreenStreams.delete(aregoId);
+          this.remoteScreenStreams.delete(aregolandId);
           this.emitParticipants();
         };
         this.emitParticipants();
@@ -477,7 +477,7 @@ export class SpaceCallManager {
         this.wsSend({
           type: 'space_call_ice',
           spaceId: this.spaceId,
-          targetId: aregoId,
+          targetId: aregolandId,
           candidate: candidate.toJSON(),
         });
       }
@@ -485,11 +485,11 @@ export class SpaceCallManager {
 
     pc.onconnectionstatechange = () => {
       const s = pc.connectionState;
-      console.log(`[SpaceCallManager] Mesh PC ${aregoId} connectionState:`, s);
+      console.log(`[SpaceCallManager] Mesh PC ${aregolandId} connectionState:`, s);
       if (s === 'disconnected' || s === 'failed') {
         // Peer-Verbindung verloren — aufraeumen
         pc.close();
-        this.meshPeers.delete(aregoId);
+        this.meshPeers.delete(aregolandId);
         this.emitParticipants();
       }
     };
@@ -767,7 +767,7 @@ export class SpaceCallManager {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           spaceId: this.spaceId,
-          aregoId: this.myAregoId,
+          aregolandId: this.myAregolandId,
           roomName: this.livekitRoomName,
         }),
       });
@@ -796,8 +796,8 @@ export class SpaceCallManager {
 
     // Mesh-Verbindungen zu verbleibenden Teilnehmern aktiv aufbauen
     for (const peerId of remainingPeers) {
-      if (peerId === this.myAregoId) continue;
-      if (peerId === msg.aregoId) continue; // der gerade gegangen ist
+      if (peerId === this.myAregolandId) continue;
+      if (peerId === msg.aregolandId) continue; // der gerade gegangen ist
       if (!this.meshPeers.has(peerId)) {
         await this.createMeshOffer(peerId);
       }
@@ -987,12 +987,12 @@ export class SpaceCallManager {
       this.wsSend({
         type: 'space_call_screen_share',
         spaceId: this.spaceId,
-        fromId: this.myAregoId,
+        fromId: this.myAregolandId,
         sharing: true,
       });
 
       this.screenSharing = true;
-      this.callbacks.onScreenShareChange(true, this.myAregoId!);
+      this.callbacks.onScreenShareChange(true, this.myAregolandId!);
       console.log('[SpaceCallManager] Screen Sharing gestartet');
     } catch (err) {
       // User hat Dialog abgebrochen — kein Fehler
@@ -1036,13 +1036,13 @@ export class SpaceCallManager {
     this.wsSend({
       type: 'space_call_screen_share',
       spaceId: this.spaceId,
-      fromId: this.myAregoId,
+      fromId: this.myAregolandId,
       sharing: false,
     });
 
     this.screenStream = null;
     this.screenSharing = false;
-    this.callbacks.onScreenShareChange(false, this.myAregoId!);
+    this.callbacks.onScreenShareChange(false, this.myAregolandId!);
     console.log('[SpaceCallManager] Screen Sharing gestoppt');
   }
 
@@ -1055,7 +1055,7 @@ export class SpaceCallManager {
       this.wsSend({
         type: 'space_call_sdp',
         spaceId: this.spaceId,
-        targetId: peer.aregoId,
+        targetId: peer.aregolandId,
         sdp: offer.sdp,
         sdpType: 'offer',
       });
