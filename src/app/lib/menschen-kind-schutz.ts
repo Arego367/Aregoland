@@ -1,0 +1,93 @@
+/**
+ * Kind-in-Raum-Schutz — siehe Aufgabe 1021l.
+ *
+ * Wenn ein Kind (FSK 6/12) Mitglied eines Raums ist:
+ *   - andere Raum-Mitglieder können das Kind NICHT antippen → DM
+ *   - Klick auf den Kind-Eintrag führt nur in den Raum-Kanal
+ *   - für privaten Kontakt müssen sie den Verwalter ansprechen (Verwalter-Bridge)
+ *
+ * Aktivierung:
+ *   - explizit über Raum-Setting Mein Kind hier mit drin (Sub i) — Eltern markiert
+ *     das eigene Kind als geschützt in genau diesem Raum
+ *   - implizit über das Konto selbst: ist die FSK 6/12 (Sub k bringt Hardlock-
+ *     Konto-Erkennung) — derzeit nur lokal feststellbar (eigenes Konto), für
+ *     andere Mitglieder wird auf die explizite Markierung zurückgegriffen
+ */
+
+const STORAGE_KEY = aregoland_kind_in_raum;
+
+export interface KindInRoomEntry {
+  /** AregolandID des Kind-Mitglieds. */
+  childId: string;
+  /** AregolandID des Verwalters (Eltern), der das Kind hier markiert hat. */
+  parentId: string;
+  /** Anzeigename des Verwalters (Snapshot zum Zeitpunkt der Eintragung). */
+  parentName?: string;
+  /** Anzeigename des Kindes (Snapshot). */
+  childName?: string;
+  /** Wann eingetragen — Unix-ms. */
+  registeredAt: number;
+}
+
+type KindInRoomMap = Record<string, KindInRoomEntry[]>;
+
+function readMap(): KindInRoomMap {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw) as KindInRoomMap;
+    return parsed && typeof parsed === object ? parsed : {};
+  } catch {
+    return {};
+  }
+}
+
+function writeMap(map: KindInRoomMap): void {
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(map));
+  } catch {
+    // ignore
+  }
+}
+
+/** Liefert alle in einem Raum als Kind markierten Mitglieder. */
+export function getKindEntriesInRoom(spaceId: string): KindInRoomEntry[] {
+  const map = readMap();
+  return map[spaceId] ?? [];
+}
+
+/** Markiert ein Kind als in diesem Raum anwesend (von Eltern aufgerufen). */
+export function registerKindInRoom(spaceId: string, entry: KindInRoomEntry): void {
+  const map = readMap();
+  const list = map[spaceId] ?? [];
+  const idx = list.findIndex(e => e.childId === entry.childId);
+  if (idx >= 0) list[idx] = entry;
+  else list.push(entry);
+  map[spaceId] = list;
+  writeMap(map);
+}
+
+/** Entfernt die Markierung. */
+export function unregisterKindInRoom(spaceId: string, childId: string): void {
+  const map = readMap();
+  const list = map[spaceId] ?? [];
+  const next = list.filter(e => e.childId !== childId);
+  if (next.length === 0) delete map[spaceId];
+  else map[spaceId] = next;
+  writeMap(map);
+}
+
+/** True, wenn der Mitglied-Eintrag im Raum als Kind geschützt ist. */
+export function isProtectedChildInRoom(spaceId: string, memberAregolandId: string): boolean {
+  const list = getKindEntriesInRoom(spaceId);
+  return list.some(e => e.childId === memberAregolandId);
+}
+
+/** Liefert den Verwalter-Eintrag eines Kindes in einem Raum, oder null. */
+export function getVerwalterForKindInRoom(
+  spaceId: string,
+  childAregolandId: string,
+): KindInRoomEntry | null {
+  const list = getKindEntriesInRoom(spaceId);
+  return list.find(e => e.childId === childAregolandId) ?? null;
+}

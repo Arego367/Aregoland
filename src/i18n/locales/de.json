@@ -982,6 +982,17 @@
     "role_cohost": "Co-Host",
     "role_member": "Mitglied",
     "role_guest": "Gast",
+    "kidProtect": {
+      "badge": "Kind",
+      "badgeHint": "Geschütztes Kind in diesem Raum",
+      "title": "{{name}} ist ein Kind",
+      "body": "Du kannst {{name}} nur über den Raum-Kanal erreichen — keine private Nachricht. Wenn du privat Kontakt aufnehmen willst, sprich den Verwalter an.",
+      "openChannel": "Im Kanal {{channel}} schreiben",
+      "askVerwalter": "Verwalter ansprechen ({{name}})",
+      "verwalterHint": "Verwalter ist {{name}} — frag ihn direkt an.",
+      "verwalterUnknown": "Verwalter ist nicht in diesem Raum.",
+      "close": "Schließen"
+    },
     "tab_news": "Neuigkeiten",
     "pinnedPosts": "Angepinnt",
     "recentAnnouncements": "Ankündigungen",

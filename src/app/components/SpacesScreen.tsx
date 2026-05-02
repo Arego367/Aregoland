@@ -22,6 +22,7 @@ import type { TimetableEntry, TimetableEntryStatus, ChildScheduleConfig, DayPlan
 import { addTemplate, generateSlots, getTemplatesBySpace, getFreeSlots, countMemberBookings, updateSlotStatus, filterSlotsForMember, addRequest } from "@/app/lib/booking";
 import type { AbsenceStatusType, MemberAbsenceStatus, SlotFlexibility, BookingTemplate, BookingSlot } from "@/app/types";
 import { loadContacts, removeContact } from "@/app/auth/contacts";
+import { isProtectedChildInRoom, getVerwalterForKindInRoom } from "@/app/lib/menschen-kind-schutz";
 import { Html5Qrcode } from "html5-qrcode";
 import { DndContext, closestCenter, PointerSensor, TouchSensor, useSensor, useSensors, type DragEndEvent } from "@dnd-kit/core";
 import { SortableContext, verticalListSortingStrategy, useSortable, arrayMove } from "@dnd-kit/sortable";
@@ -925,6 +926,10 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
 
   // Mitglied-Profil Popup
   const [memberProfile, setMemberProfile] = useState<SpaceMember | null>(null);
+
+  // Kind-in-Raum-Schutz (Sub 1021l): Klick auf geschütztes Kind-Mitglied öffnet
+  // diesen Schutz-Modal statt des regulären memberProfile.
+  const [kidProtectModal, setKidProtectModal] = useState<SpaceMember | null>(null);
 
   // ── Space Call State ──
   const [spaceCallState, setSpaceCallState] = useState<SpaceCallState>("idle");
@@ -4392,11 +4397,20 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
               const renderMember = (member: typeof membersWithDate[0]) => {
                 const isMe = member.aregolandId === identity?.aregolandId;
                 const name = memberDisplayName(member, selectedSpace);
+                const isProtectedKid = !isMe && isProtectedChildInRoom(selectedSpace.id, member.aregolandId);
+                const handleMemberClick = () => {
+                  if (isMe) return;
+                  if (isProtectedKid) {
+                    setKidProtectModal(member);
+                    return;
+                  }
+                  setMemberProfile(member);
+                };
                 return (
                 <div key={member.aregolandId} className="bg-gray-800/50 rounded-xl border border-gray-700/50 overflow-hidden">
                   <div className="flex items-center justify-between p-3">
                     <button
-                      onClick={() => !isMe && setMemberProfile(member)}
+                      onClick={handleMemberClick}
                       disabled={isMe}
                       className={`flex items-center gap-3 text-left ${isMe ? "" : "hover:opacity-80 transition-opacity"}`}
                     >
@@ -4409,9 +4423,16 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                         <div className="text-[10px] text-gray-600 mt-0.5">{formatJoinDate(member.joinedAt)}</div>
                       </div>
                     </button>
-                    <span className={`text-xs font-bold px-2 py-0.5 rounded-md ${ROLE_COLORS[member.role].bg} ${ROLE_COLORS[member.role].text}`}>
-                      {t(`spaces.role_${member.role}`)}
-                    </span>
+                    <div className="flex items-center gap-1.5">
+                      {isProtectedKid && (
+                        <span className="flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-md bg-pink-500/15 text-pink-300" title={t('spaces.kidProtect.badgeHint')}>
+                          <Shield size={10} /> {t('spaces.kidProtect.badge')}
+                        </span>
+                      )}
+                      <span className={`text-xs font-bold px-2 py-0.5 rounded-md ${ROLE_COLORS[member.role].bg} ${ROLE_COLORS[member.role].text}`}>
+                        {t(`spaces.role_${member.role}`)}
+                      </span>
+                    </div>
                   </div>
                 </div>
               ); };
@@ -4605,6 +4626,93 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                         </motion.div>
                       </motion.div>
                     )}
+
+                    {/* Kind-in-Raum-Schutz Modal (Sub 1021l) */}
+                    {kidProtectModal && (() => {
+                      const kid = kidProtectModal;
+                      const kidName = memberDisplayName(kid, selectedSpace);
+                      const verwalterEntry = getVerwalterForKindInRoom(selectedSpace.id, kid.aregolandId);
+                      const verwalterMember = verwalterEntry
+                        ? selectedSpace.members.find(m => m.aregolandId === verwalterEntry.parentId)
+                        : null;
+                      const verwalterName = verwalterMember
+                        ? memberDisplayName(verwalterMember, selectedSpace)
+                        : (verwalterEntry?.parentName ?? verwalterEntry?.parentId ?? null);
+                      const defaultChannel = selectedSpace.channels.find(c => c.isGlobal) ?? selectedSpace.channels[0];
+                      return (
+                        <motion.div
+                          initial={{ opacity: 0 }}
+                          animate={{ opacity: 1 }}
+                          exit={{ opacity: 0 }}
+                          className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-black/60"
+                          onClick={() => setKidProtectModal(null)}
+                        >
+                          <motion.div
+                            initial={{ scale: 0.95, opacity: 0 }}
+                            animate={{ scale: 1, opacity: 1 }}
+                            exit={{ scale: 0.95, opacity: 0 }}
+                            onClick={e => e.stopPropagation()}
+                            className="bg-gray-800 border border-pink-500/30 rounded-2xl p-5 max-w-sm w-full shadow-xl space-y-4"
+                          >
+                            <div className="flex items-center gap-3">
+                              <div className="w-12 h-12 rounded-full bg-gradient-to-br from-pink-500 to-purple-500 flex items-center justify-center">
+                                <Shield size={22} className="text-white" />
+                              </div>
+                              <div className="min-w-0">
+                                <div className="text-base font-bold truncate">{t('spaces.kidProtect.title', { name: kidName })}</div>
+                                <div className="text-[10px] font-bold uppercase tracking-wider text-pink-400">{t('spaces.kidProtect.badge')}</div>
+                              </div>
+                            </div>
+
+                            <p className="text-sm text-gray-300 leading-relaxed">
+                              {t('spaces.kidProtect.body', { name: kidName })}
+                            </p>
+
+                            {defaultChannel && (
+                              <button
+                                onClick={() => {
+                                  setKidProtectModal(null);
+                                  setActiveTab("chats");
+                                  handleOpenChannel(defaultChannel);
+                                }}
+                                className="w-full flex items-center justify-center gap-2 py-3 bg-blue-600 hover:bg-blue-500 text-white font-bold rounded-xl transition-all text-sm"
+                              >
+                                <MessageCircle size={16} />
+                                {t('spaces.kidProtect.openChannel', { channel: defaultChannel.name })}
+                              </button>
+                            )}
+
+                            {verwalterMember ? (
+                              <button
+                                onClick={() => {
+                                  setKidProtectModal(null);
+                                  setMemberProfile(verwalterMember);
+                                }}
+                                className="w-full flex items-center justify-center gap-2 py-3 bg-pink-500/15 hover:bg-pink-500/25 text-pink-300 font-bold rounded-xl transition-all border border-pink-500/30 text-sm"
+                              >
+                                <UserPlus size={16} />
+                                {t('spaces.kidProtect.askVerwalter', { name: verwalterName ?? '' })}
+                              </button>
+                            ) : verwalterName ? (
+                              <div className="w-full text-center text-xs text-gray-400 px-3 py-2 bg-gray-900/40 rounded-xl border border-gray-700/40">
+                                {t('spaces.kidProtect.verwalterHint', { name: verwalterName })}
+                              </div>
+                            ) : (
+                              <div className="w-full text-center text-xs text-gray-500 px-3 py-2 bg-gray-900/40 rounded-xl border border-gray-700/40">
+                                {t('spaces.kidProtect.verwalterUnknown')}
+                              </div>
+                            )}
+
+                            <button
+                              onClick={() => setKidProtectModal(null)}
+                              className="w-full text-center text-xs text-gray-500 hover:text-gray-300 py-1 transition-colors"
+                            >
+                              {t('spaces.kidProtect.close')}
+                            </button>
+                          </motion.div>
+                        </motion.div>
+                      );
+                    })()}
                   </AnimatePresence>
                 </div>
               );
