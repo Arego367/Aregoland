@@ -617,6 +617,17 @@ export default function App() {
     }
   }, []);
 
+  // Identitaets-Guard: WelcomeScreen / RegistrationScreen duerfen NIE sichtbar sein wenn lokal eine Identitaet existiert.
+  // Schuetzt vor Identitaetsverlust durch fehlerhafte Navigation (z.B. Zurueck aus FSK-Verifizierung).
+  useEffect(() => {
+    if (currentScreen !== "welcome" && currentScreen !== "registration") return;
+    const stored = loadIdentity();
+    if (!stored) return;
+    if (!identity) setIdentity(stored);
+    setCurrentScreen("dashboard");
+    setReturnTo("dashboard");
+  }, [currentScreen, identity]);
+
   // Cloud Auto-Backup beim Start (ARE-307)
   useEffect(() => {
     if (!identity) return;
@@ -1402,19 +1413,21 @@ export default function App() {
     }
   };
 
+  const showFskReminderToast = useCallback(() => {
+    setToast({
+      text: 'Verifiziere dein Alter um alle Funktionen freizuschalten.',
+      type: 'warning',
+      onClick: () => { navigateTo("settings"); setTimeout(() => window.dispatchEvent(new CustomEvent('aregoland-open-fsk')), 100); },
+    });
+  }, []);
+
   const handleRegistrationComplete = (newIdentity: UserIdentity) => {
     setIdentity(newIdentity);
     setFskStatus(loadFsk());
     setCurrentScreen("dashboard");
     setReturnTo("dashboard");
     // FSK-Toast nach Registrierung
-    setTimeout(() => {
-      setToast({
-        text: 'Verifiziere dein Alter um alle Funktionen freizuschalten.',
-        type: 'warning',
-        onClick: () => { navigateTo("settings"); setTimeout(() => window.dispatchEvent(new CustomEvent('aregoland-open-fsk')), 100); },
-      });
-    }, 1500);
+    setTimeout(() => showFskReminderToast(), 1500);
   };
 
   const navigateTo = (screen: "profile" | "qrcode" | "settings" | "help") => {
@@ -1841,6 +1854,10 @@ export default function App() {
           subscriptionLocked={subLocked}
           onSubscriptionUnlocked={() => { setSubLocked(false); setCurrentScreen("dashboard"); }}
           onFskUpdated={() => setFskStatus(loadFsk())}
+          onExitFskDeepLink={() => {
+            // Nach Zurueck aus FSK-Verifizierung: Toast wieder anzeigen wenn FSK noch nicht verifiziert
+            if (!loadFsk()?.verified) setTimeout(() => showFskReminderToast(), 400);
+          }}
           onResetAccount={() => {
             manager.disconnectAll();
             // Alles komplett leeren — kein einziger Wert darf übrig bleiben

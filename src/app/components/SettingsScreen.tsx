@@ -25,20 +25,34 @@ interface SettingsScreenProps {
   subscriptionLocked?: boolean;
   onSubscriptionUnlocked?: () => void;
   onFskUpdated?: () => void;
+  onExitFskDeepLink?: () => void;
 }
 
-export default function SettingsScreen({ onBack, onResetAccount, subscriptionLocked, onSubscriptionUnlocked, onFskUpdated }: SettingsScreenProps) {
+export default function SettingsScreen({ onBack, onResetAccount, subscriptionLocked, onSubscriptionUnlocked, onFskUpdated, onExitFskDeepLink }: SettingsScreenProps) {
   const [activeSubmenu, setActiveSubmenu] = useState<"main" | "app" | "privacy" | "storage" | "subscription" | "family" | "notifications" | "fsk" | "backup">(subscriptionLocked ? "subscription" : "main");
   const { t } = useTranslation();
+  // Markiert wenn FskTab via Deep-Link (Dashboard-Toast) geoeffnet wurde — Zurueck verlaesst dann Settings komplett.
+  const fskOpenedViaDeepLink = useRef(false);
 
   // Deep-Link: Toast oeffnet FSK-Sektion
   useEffect(() => {
-    const handler = () => setActiveSubmenu("fsk");
+    const handler = () => { fskOpenedViaDeepLink.current = true; setActiveSubmenu("fsk"); };
     window.addEventListener("aregoland-open-fsk", handler);
     return () => window.removeEventListener("aregoland-open-fsk", handler);
   }, []);
 
   const goMain = () => setActiveSubmenu("main");
+
+  // Zurueck aus FskTab: bei Deep-Link direkt aus Settings raus, sonst zurueck ins Settings-Hauptmenue.
+  const exitFsk = () => {
+    if (fskOpenedViaDeepLink.current) {
+      fskOpenedViaDeepLink.current = false;
+      onExitFskDeepLink?.();
+      onBack();
+    } else {
+      goMain();
+    }
+  };
 
   // ── Extracted tab components ──
   if (activeSubmenu === "app") return <AppSettingsTab onBack={goMain} />;
@@ -46,7 +60,7 @@ export default function SettingsScreen({ onBack, onResetAccount, subscriptionLoc
   if (activeSubmenu === "privacy") return <PrivacyTab onBack={goMain} t={t} />;
   if (activeSubmenu === "backup") return <BackupSubmenu onBack={goMain} t={t} />;
   if (activeSubmenu === "subscription") return <SubscriptionTab onBack={goMain} t={t} subscriptionLocked={subscriptionLocked} onSubscriptionUnlocked={onSubscriptionUnlocked} />;
-  if (activeSubmenu === "fsk") return <FskTab onBack={goMain} t={t} onFskUpdated={onFskUpdated} />;
+  if (activeSubmenu === "fsk") return <FskTab onBack={exitFsk} t={t} onFskUpdated={onFskUpdated} />;
   if (activeSubmenu === "storage") return <StorageTab onBack={goMain} t={t} onNavigateSubscription={() => setActiveSubmenu("subscription")} />;
   if (activeSubmenu === "family") return <FamilyTab onBack={goMain} t={t} onFskUpdated={onFskUpdated} />;
 
