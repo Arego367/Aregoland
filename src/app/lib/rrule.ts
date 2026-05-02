@@ -85,10 +85,29 @@ function addToDate(d: Date, freq: RecurrenceFreq, interval: number): Date {
   return next;
 }
 
+const BYDAY_TO_JS_DOW: Record<string, number> = {
+  SU: 0, MO: 1, TU: 2, WE: 3, TH: 4, FR: 5, SA: 6,
+};
+
+/** Start of ISO week (Monday) for a given date, time normalized to 00:00. */
+function startOfIsoWeek(d: Date): Date {
+  const out = new Date(d);
+  const dow = out.getDay(); // 0=Sun..6=Sat
+  const diff = dow === 0 ? -6 : 1 - dow; // shift to Monday
+  out.setDate(out.getDate() + diff);
+  out.setHours(0, 0, 0, 0);
+  return out;
+}
+
 /**
  * Expand a recurring event into occurrence dates within [rangeStart, rangeEnd].
  * Returns an array of YYYY-MM-DD strings (excluding exdates).
  * Caps expansion at 400 occurrences for safety.
+ *
+ * BYDAY (FREQ=WEEKLY only): generates one occurrence per listed weekday in each
+ * eligible week. INTERVAL gates eligible weeks (interval=2 → every second week,
+ * anchored at startDate's ISO week). COUNT/UNTIL cap the result across all
+ * weekdays in chronological order.
  */
 export function expandRecurrence(
   startDate: string,
@@ -103,11 +122,51 @@ export function expandRecurrence(
   const exSet = new Set(exdates ?? []);
   const rangeStartDate = parseDateStr(rangeStart);
   const rangeEndDate = parseDateStr(rangeEnd);
-  const results: string[] = [];
-  let current = parseDateStr(startDate);
+  const start = parseDateStr(startDate);
   const untilDate = parsed.until ? parseDateStr(parsed.until) : null;
-  let count = 0;
   const maxOccurrences = parsed.count ?? 400;
+
+  // BYDAY expansion path (FREQ=WEEKLY with at least one valid weekday code).
+  if (parsed.freq === "WEEKLY" && parsed.byday && parsed.byday.length > 0) {
+    const byDows = parsed.byday
+      .map((c) => BYDAY_TO_JS_DOW[c.toUpperCase()])
+      .filter((n): n is number => n !== undefined)
+      .sort((a, b) => a - b);
+
+    if (byDows.length > 0) {
+      const results: string[] = [];
+      const startWeek = startOfIsoWeek(start);
+      const safetyWeekCap = (parsed.count ?? 400) * parsed.interval + 520;
+      let weekIdx = 0;
+      let count = 0;
+      while (count < maxOccurrences && weekIdx <= safetyWeekCap) {
+        const weekStart = new Date(startWeek);
+        weekStart.setDate(startWeek.getDate() + 7 * weekIdx);
+        if (weekStart > rangeEndDate) break;
+        if (weekIdx % parsed.interval === 0) {
+          for (const dow of byDows) {
+            const d = new Date(weekStart);
+            // weekStart is Monday → offset = (target - 1) mod 7 (so MO=0, TU=1, ..., SU=6)
+            d.setDate(weekStart.getDate() + ((dow + 6) % 7));
+            if (d < start) continue; // before the original start date
+            if (untilDate && d > untilDate) return results;
+            if (d > rangeEndDate) break;
+            count++;
+            const ds = toDateStr(d);
+            if (d >= rangeStartDate && !exSet.has(ds)) results.push(ds);
+            if (count >= maxOccurrences) break;
+          }
+        }
+        weekIdx++;
+      }
+      return results;
+    }
+  }
+
+  // Default expansion (no BYDAY, or non-weekly freq).
+  const results: string[] = [];
+  let current = start;
+  let count = 0;
 
   while (count < maxOccurrences) {
     if (untilDate && current > untilDate) break;
