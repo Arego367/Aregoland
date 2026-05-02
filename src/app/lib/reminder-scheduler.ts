@@ -4,7 +4,7 @@
  * and fires notifications even when the app tab is closed.
  */
 
-import type { CalendarEvent, EventReminder, EventReminderPreset } from "@/app/types";
+import type { CalendarEvent, EventReminder, EventReminderPreset, CalendarBirthday, BirthdayReminderPreset, TimeBlock } from "@/app/types";
 
 function parseDate(s: string): Date {
   const [y, m, d] = s.split("-").map(Number);
@@ -205,6 +205,198 @@ function fallbackScheduleSingle(title: string, startTime: string, fireAt: number
         body: `${startTime} Uhr`,
         icon: "/favicon.ico",
       });
+    }
+  }, delay);
+}
+
+// ── Birthday Reminders ──────────────────────────────────────────────────────
+
+const BIRTHDAY_NOMINAL_HOUR = 9; // wall-clock time we treat the birthday as "starting"
+
+function birthdayPresetOffsetMs(preset: BirthdayReminderPreset, customMinutes?: number): number {
+  switch (preset) {
+    case '1day': return 24 * 60 * 60_000;
+    case '1week': return 7 * 24 * 60 * 60_000;
+    case 'custom': return (customMinutes ?? 0) * 60_000;
+    default: return 0;
+  }
+}
+
+function birthdayBody(bd: CalendarBirthday, occYear: number): string {
+  const [, dStr] = bd.date.split('-');
+  const d = parseInt(dStr, 10);
+  const months = ['Januar','Februar','März','April','Mai','Juni','Juli','August','September','Oktober','November','Dezember'];
+  const m = parseInt(bd.date.slice(0, 2), 10);
+  const dateLabel = `${d}. ${months[m - 1]}`;
+  if (bd.year) return `${dateLabel} — ${occYear - bd.year}. Geburtstag`;
+  return dateLabel;
+}
+
+/** Schedule reminders for a birthday's next upcoming occurrence (this year or next). */
+export async function scheduleBirthdayReminder(bd: CalendarBirthday): Promise<void> {
+  if (!bd.reminders || bd.reminders.length === 0) return;
+
+  const sw = await getSW();
+  const now = new Date();
+  const m = parseInt(bd.date.slice(0, 2), 10);
+  const d = parseInt(bd.date.slice(3, 5), 10);
+
+  let occYear = now.getFullYear();
+  const thisYearOcc = new Date(occYear, m - 1, d, BIRTHDAY_NOMINAL_HOUR, 0, 0, 0);
+  if (thisYearOcc.getTime() <= now.getTime()) occYear += 1;
+  const occMs = new Date(occYear, m - 1, d, BIRTHDAY_NOMINAL_HOUR, 0, 0, 0).getTime();
+
+  const body = birthdayBody(bd, occYear);
+
+  for (let i = 0; i < bd.reminders.length; i++) {
+    const r = bd.reminders[i];
+    if (r.preset === 'none') continue;
+    const fireAt = occMs - birthdayPresetOffsetMs(r.preset, r.customMinutes);
+    if (fireAt <= Date.now()) continue;
+
+    const reminderId = `birthday:${bd.id}:${occYear}:r${i}`;
+
+    if (!sw) {
+      fallbackBirthdaySchedule(bd.name, body, fireAt);
+      continue;
+    }
+
+    sw.postMessage({
+      type: 'SCHEDULE_REMINDER',
+      reminder: {
+        eventId: reminderId,
+        title: `Geburtstag: ${bd.name}`,
+        body,
+        fireAt,
+      },
+    });
+  }
+}
+
+/** Cancel all scheduled reminders for a birthday (across upcoming years and reminder indices). */
+export async function cancelBirthdayReminder(birthdayId: string): Promise<void> {
+  const sw = await getSW();
+  if (!sw) return;
+  const startYear = new Date().getFullYear();
+  for (let y = startYear; y <= startYear + 5; y++) {
+    for (let i = 0; i < 10; i++) {
+      sw.postMessage({ type: 'CANCEL_REMINDER', eventId: `birthday:${birthdayId}:${y}:r${i}` });
+    }
+  }
+}
+
+function fallbackBirthdaySchedule(name: string, body: string, fireAt: number): void {
+  const delay = fireAt - Date.now();
+  if (delay <= 0 || delay > 24 * 60 * 60_000) return;
+  setTimeout(() => {
+    if (Notification.permission === 'granted') {
+      new Notification(`Geburtstag: ${name}`, { body, icon: '/favicon.ico' });
+    }
+  }, delay);
+}
+
+// ── Time Block Reminders ────────────────────────────────────────────────────
+
+type TimeBlockReminderPreset = 'none' | '5min' | '10min' | '30min' | '1h' | 'custom';
+
+function blockPresetOffsetMs(preset: TimeBlockReminderPreset, customMinutes?: number): number {
+  switch (preset) {
+    case '5min': return 5 * 60_000;
+    case '10min': return 10 * 60_000;
+    case '30min': return 30 * 60_000;
+    case '1h': return 60 * 60_000;
+    case 'custom': return (customMinutes ?? 0) * 60_000;
+    default: return 0;
+  }
+}
+
+function pad2(n: number): string { return n < 10 ? `0${n}` : `${n}`; }
+
+function toDateStr(d: Date): string {
+  return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
+}
+
+/** Find the next occurrence of a weekly block weekday within the upcoming 14 days, skipping exceptions.
+ *  App weekday convention: 0=Mo, 1=Di, ..., 6=So. JS Date.getDay(): 0=Sun..6=Sat. */
+function nextBlockOccurrence(weekdayMonZero: number, hh: number, mm: number, exceptions?: TimeBlock['exceptions']): Date | null {
+  const jsTargetDow = (weekdayMonZero + 1) % 7;
+  const now = new Date();
+  for (let offset = 0; offset < 14; offset++) {
+    const cand = new Date(now);
+    cand.setDate(now.getDate() + offset);
+    cand.setHours(hh, mm, 0, 0);
+    if (cand.getDay() !== jsTargetDow) continue;
+    if (cand.getTime() <= now.getTime()) continue;
+    const ds = toDateStr(cand);
+    const blocked = exceptions?.some(ex => ds >= ex.startDate && ds <= ex.endDate);
+    if (blocked) continue;
+    return cand;
+  }
+  return null;
+}
+
+/** Schedule the next occurrence of each weekday's reminders for a TimeBlock. */
+export async function scheduleBlockReminder(block: TimeBlock): Promise<void> {
+  const reminders = block.reminders ?? [];
+  if (reminders.length === 0) return;
+  if (!block.daysOfWeek || block.daysOfWeek.length === 0) return;
+
+  const sw = await getSW();
+  const [hh, mm] = block.startTime.split(':').map(Number);
+
+  for (const dow of block.daysOfWeek) {
+    const occ = nextBlockOccurrence(dow, hh, mm, block.exceptions);
+    if (!occ) continue;
+    const occMs = occ.getTime();
+    const ds = toDateStr(occ);
+
+    for (let i = 0; i < reminders.length; i++) {
+      const r = reminders[i];
+      if (r.preset === 'none') continue;
+      const fireAt = occMs - blockPresetOffsetMs(r.preset, r.customMinutes);
+      if (fireAt <= Date.now()) continue;
+
+      const reminderId = `block:${block.id}:${ds}:r${i}`;
+
+      if (!sw) {
+        fallbackBlockSchedule(block.name, block.startTime, fireAt);
+        continue;
+      }
+
+      sw.postMessage({
+        type: 'SCHEDULE_REMINDER',
+        reminder: {
+          eventId: reminderId,
+          title: `Zeitblock: ${block.name}`,
+          body: `${block.startTime} Uhr`,
+          fireAt,
+        },
+      });
+    }
+  }
+}
+
+/** Cancel all scheduled reminders for a block across the upcoming 14 days. */
+export async function cancelBlockReminder(blockId: string): Promise<void> {
+  const sw = await getSW();
+  if (!sw) return;
+  const now = new Date();
+  for (let offset = 0; offset < 14; offset++) {
+    const d = new Date(now);
+    d.setDate(now.getDate() + offset);
+    const ds = toDateStr(d);
+    for (let i = 0; i < 10; i++) {
+      sw.postMessage({ type: 'CANCEL_REMINDER', eventId: `block:${blockId}:${ds}:r${i}` });
+    }
+  }
+}
+
+function fallbackBlockSchedule(name: string, startTime: string, fireAt: number): void {
+  const delay = fireAt - Date.now();
+  if (delay <= 0 || delay > 24 * 60 * 60_000) return;
+  setTimeout(() => {
+    if (Notification.permission === 'granted') {
+      new Notification(`Zeitblock: ${name}`, { body: `${startTime} Uhr`, icon: '/favicon.ico' });
     }
   }, delay);
 }
