@@ -4,6 +4,7 @@ import { ArrowLeft, ChevronRight, MessageCircle, BookOpen, Shield, Phone } from 
 
 const BedienungTab = lazy(() => import("./BedienungTab"));
 const SecurityFaqTab = lazy(() => import("./SecurityFaqTab"));
+const EmergencyContactsTab = lazy(() => import("./EmergencyContactsTab"));
 
 type HelpSubmenu = "main" | "usage" | "securityFaq" | "emergency";
 
@@ -27,12 +28,18 @@ export default function HelpScreen({ onBack, onOpenSupport }: HelpScreenProps) {
   }
   if (active === "securityFaq") {
     return (
-      <Suspense fallback={<TabLoading chapter="2.3.4" />}>
+      <Suspense fallback={<TabLoading chapter="2.3.3" />}>
         <SecurityFaqTab onBack={goMain} />
       </Suspense>
     );
   }
-  if (active === "emergency") return <PlaceholderTab onBack={goMain} title={t("help.emergency")} chapter="2.3.5" />;
+  if (active === "emergency") {
+    return (
+      <Suspense fallback={<TabLoading chapter="2.3.4" />}>
+        <EmergencyContactsTab onBack={goMain} />
+      </Suspense>
+    );
+  }
 
   return (
     <div data-chapter="2.3" className="flex flex-col h-screen w-full bg-gray-900 text-white font-sans">
@@ -78,7 +85,7 @@ export default function HelpScreen({ onBack, onOpenSupport }: HelpScreenProps) {
             </button>
 
             <button
-              data-chapter="2.3.4"
+              data-chapter="2.3.3"
               onClick={() => setActive("securityFaq")}
               className="w-full flex items-center justify-between p-4 hover:bg-gray-800 transition-colors border-b border-gray-700/50 last:border-0"
             >
@@ -92,7 +99,7 @@ export default function HelpScreen({ onBack, onOpenSupport }: HelpScreenProps) {
             </button>
 
             <button
-              data-chapter="2.3.5"
+              data-chapter="2.3.4"
               onClick={() => setActive("emergency")}
               className="w-full flex items-center justify-between p-4 hover:bg-gray-800 transition-colors border-b border-gray-700/50 last:border-0"
             >
@@ -123,23 +130,3 @@ function TabLoading({ chapter }: { chapter: string }) {
   );
 }
 
-function PlaceholderTab({ onBack, title, chapter }: { onBack: () => void; title: string; chapter: string }) {
-  const { t } = useTranslation();
-  return (
-    <div data-chapter={chapter} className="flex flex-col h-screen w-full bg-gray-900 text-white font-sans">
-      <header className="px-4 py-4 flex items-center gap-4 bg-gray-900 sticky top-0 z-20 border-b border-gray-800">
-        <button
-          onClick={onBack}
-          className="p-2 -ml-2 text-gray-400 hover:text-white hover:bg-white/10 rounded-full transition-all"
-        >
-          <ArrowLeft size={24} />
-        </button>
-        <h1 className="text-xl font-bold">{title}</h1>
-      </header>
-
-      <div className="flex-1 flex items-center justify-center p-8">
-        <p className="text-gray-500 text-sm">{t("help.placeholder")}</p>
-      </div>
-    </div>
-  );
-}
