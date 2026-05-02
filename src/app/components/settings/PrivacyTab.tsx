@@ -326,7 +326,7 @@ export default function PrivacyTab({ onBack, t }: PrivacyTabProps) {
           </div>
 
           {/* Blocked users */}
-          <div data-chapter="4.8" className="space-y-2">
+          <div className="space-y-2">
             <h3 className="text-sm font-bold text-gray-500 uppercase tracking-wider px-2">{t('settings.blockedUsers')}</h3>
             {blockedList.length === 0 ? (
               <div className="bg-gray-800/50 rounded-2xl border border-gray-700/50 p-4 text-center">

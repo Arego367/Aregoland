@@ -176,7 +176,7 @@ function AudioMessage({ src, isMine }: { src: string; isMine: boolean }) {
   if (!blobUrl) return null;
 
   return (
-    <div className="flex items-center gap-2.5 min-w-[180px] py-1" data-chapter="4.2">
+    <div className="flex items-center gap-2.5 min-w-[180px] py-1">
       <audio
         ref={audioRef}
         src={blobUrl}
@@ -738,7 +738,7 @@ export default function ChatScreen({
   // ── UI ─────────────────────────────────────────────────────────────────────
 
   return (
-    <div className="flex flex-col h-screen w-full bg-gray-900 text-white relative" data-chapter="4.1">
+    <div className="flex flex-col h-screen w-full bg-gray-900 text-white relative">
       {/* Header */}
       <header className="px-4 py-3 flex items-center justify-between bg-gray-900/95 backdrop-blur-md sticky top-0 z-20 border-b border-gray-800">
         <div className="flex items-center gap-3">
@@ -755,7 +755,7 @@ export default function ChatScreen({
                 <ImageWithFallback src={chatAvatar} alt={chatName} className="w-full h-full object-cover" />
               </div>
               {!isGroup && isContactOnline !== undefined && (
-                <div data-chapter="4.9" className={`absolute -bottom-0.5 -right-0.5 w-3.5 h-3.5 rounded-full border-2 border-gray-900 ${isContactOnline ? 'bg-green-500' : 'bg-gray-600'}`} />
+                <div className={`absolute -bottom-0.5 -right-0.5 w-3.5 h-3.5 rounded-full border-2 border-gray-900 ${isContactOnline ? 'bg-green-500' : 'bg-gray-600'}`} />
               )}
             </div>
             <div>
@@ -778,7 +778,7 @@ export default function ChatScreen({
           </div>
         </div>
 
-        <div className="flex items-center gap-1" data-chapter="4.11">
+        <div className="flex items-center gap-1">
           <button onClick={() => startCall('video')} disabled={p2pStatus !== 'connected' || !!chatLockReason} className="p-2 text-gray-400 hover:text-white hover:bg-white/10 rounded-full transition-colors disabled:opacity-30"><Video size={22} /></button>
           <button onClick={() => startCall('audio')} disabled={p2pStatus !== 'connected' || !!chatLockReason} className="p-2 text-gray-400 hover:text-white hover:bg-white/10 rounded-full transition-colors disabled:opacity-30"><Phone size={20} /></button>
 
@@ -794,7 +794,7 @@ export default function ChatScreen({
                 <DropdownMenu.Separator className="h-px bg-gray-700 my-1" />
                 <DropdownMenu.Item onSelect={() => setIsClearDialogOpen(true)} className="flex items-center gap-3 px-3 py-2.5 text-sm text-red-400 rounded-lg hover:bg-red-500/10 outline-none cursor-pointer"><Trash2 size={16} /><span>Chatverlauf löschen</span></DropdownMenu.Item>
                 {!isGroup && !isBlocked(chatId) && (
-                  <DropdownMenu.Item data-chapter="4.8" onSelect={() => { blockContact(chatId); onBack(); }} className="flex items-center gap-3 px-3 py-2.5 text-sm text-orange-400 rounded-lg hover:bg-orange-500/10 outline-none cursor-pointer"><Ban size={16} /><span>Blockieren</span></DropdownMenu.Item>
+                  <DropdownMenu.Item onSelect={() => { blockContact(chatId); onBack(); }} className="flex items-center gap-3 px-3 py-2.5 text-sm text-orange-400 rounded-lg hover:bg-orange-500/10 outline-none cursor-pointer"><Ban size={16} /><span>Blockieren</span></DropdownMenu.Item>
                 )}
               </DropdownMenu.Content>
             </DropdownMenu.Portal>
@@ -806,11 +806,9 @@ export default function ChatScreen({
       <AnimatePresence>
         {showSearch && (
           <motion.div
-            data-chapter="4.16"
             initial={{ height: 0, opacity: 0 }}
             animate={{ height: 'auto', opacity: 1 }}
             exit={{ height: 0, opacity: 0 }}
-            data-chapter="4.49"
             className="bg-gray-900 border-b border-gray-800 overflow-hidden"
           >
             <div className="px-4 py-2 flex items-center gap-2">
@@ -838,7 +836,6 @@ export default function ChatScreen({
             initial={{ height: 0, opacity: 0 }}
             animate={{ height: 'auto', opacity: 1 }}
             exit={{ height: 0, opacity: 0 }}
-            data-chapter="4.49"
             className="bg-gray-900 border-b border-gray-800 overflow-hidden"
           >
             <div className="px-4 py-3 flex items-center gap-3">
@@ -871,7 +868,6 @@ export default function ChatScreen({
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            data-chapter="4.47"
             className="absolute inset-0 z-30 bg-gray-900 flex flex-col"
           >
             <div className="px-4 py-3 flex items-center gap-3 border-b border-gray-800">
@@ -1007,11 +1003,11 @@ export default function ChatScreen({
                         : linkifyText(msg.text)}
                     </p>
                   )}
-                  <div data-chapter="4.14" className={`flex items-center justify-end gap-1 mt-1 ${msg.sender === "me" ? "text-blue-200" : "text-gray-400"}`}>
+                  <div className={`flex items-center justify-end gap-1 mt-1 ${msg.sender === "me" ? "text-blue-200" : "text-gray-400"}`}>
                     {msg.isEdited && <span className="text-[10px] italic opacity-80 mr-1">bearbeitet</span>}
                     <span className="text-[10px]">{msg.timestamp}</span>
                     {msg.sender === "me" && (
-                      <span data-chapter="4.6" title={
+                      <span title={
                         msg.status === "pending" ? "Warteschlange – wird gesendet sobald Verbindung steht"
                           : msg.status === "sent" ? "Gesendet (verschlüsselt)"
                           : msg.status === "delivered" ? "Zugestellt (E2E-verschlüsselt)"
@@ -1028,7 +1024,7 @@ export default function ChatScreen({
                 </div>
               </ContextMenu.Trigger>
               <ContextMenu.Portal>
-                <ContextMenu.Content data-chapter="4.28" className="min-w-[180px] bg-gray-800 rounded-xl shadow-xl p-1.5 border border-gray-700 z-50 animate-in fade-in zoom-in-95 duration-200">
+                <ContextMenu.Content className="min-w-[180px] bg-gray-800 rounded-xl shadow-xl p-1.5 border border-gray-700 z-50 animate-in fade-in zoom-in-95 duration-200">
                   <ContextMenu.Item onSelect={() => handleReply(msg)} className="flex items-center gap-2 px-2 py-2 text-sm text-gray-200 rounded-lg hover:bg-gray-700 outline-none cursor-pointer"><Reply size={16} /><span>Antworten</span></ContextMenu.Item>
                   {msg.sender === "me" && (
                     <ContextMenu.Item onSelect={() => handleEdit(msg)} className="flex items-center gap-2 px-2 py-2 text-sm text-gray-200 rounded-lg hover:bg-gray-700 outline-none cursor-pointer"><Pencil size={16} /><span>Bearbeiten</span></ContextMenu.Item>
@@ -1056,7 +1052,7 @@ export default function ChatScreen({
       {/* Input Area */}
       <div className="bg-gray-900 border-t border-gray-800 sticky bottom-0 z-20">
         {isBlocked(chatId) ? (
-          <div data-chapter="4.8" className="p-4 text-center flex items-center justify-center gap-2">
+          <div className="p-4 text-center flex items-center justify-center gap-2">
             <Ban size={16} className="text-orange-400" />
             <p className="text-orange-400 text-sm font-medium">{t('chat.blockedBanner')}</p>
           </div>
@@ -1068,7 +1064,7 @@ export default function ChatScreen({
         <>
         <AnimatePresence>
           {replyTo && (
-            <motion.div data-chapter="4.50" initial={{ height: 0, opacity: 0 }} animate={{ height: "auto", opacity: 1 }} exit={{ height: 0, opacity: 0 }} className="bg-gray-800/50 backdrop-blur-md border-b border-gray-700 px-4 py-2 flex items-center justify-between">
+            <motion.div initial={{ height: 0, opacity: 0 }} animate={{ height: "auto", opacity: 1 }} exit={{ height: 0, opacity: 0 }} className="bg-gray-800/50 backdrop-blur-md border-b border-gray-700 px-4 py-2 flex items-center justify-between">
               <div className="flex items-start gap-3 overflow-hidden">
                 <Reply size={20} className="text-blue-400 mt-1 shrink-0" />
                 <div className="border-l-2 border-blue-500 pl-3">
@@ -1096,7 +1092,7 @@ export default function ChatScreen({
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0, y: 20 }}
               transition={{ duration: 0.15 }}
-              className="absolute bottom-20 left-2 right-2 z-30 flex justify-center" data-chapter="4.3"
+              className="absolute bottom-20 left-2 right-2 z-30 flex justify-center"
             >
               <Picker
                 data={data}
@@ -1140,7 +1136,7 @@ export default function ChatScreen({
           ) : (
             /* ── Normales Eingabefeld ─────────────────────────────────────── */
             <>
-              <button data-chapter="4.5" className="p-3 text-gray-400 hover:text-white bg-gray-800 hover:bg-gray-700 rounded-full transition-colors shrink-0"><PlusIconWrapper onPickFile={() => fileInputRef.current?.click()} onCamera={openCamera} /></button>
+              <button className="p-3 text-gray-400 hover:text-white bg-gray-800 hover:bg-gray-700 rounded-full transition-colors shrink-0"><PlusIconWrapper onPickFile={() => fileInputRef.current?.click()} onCamera={openCamera} /></button>
 
               <div className="flex-1 bg-gray-800 rounded-2xl flex items-center min-h-[48px] border border-gray-700 focus-within:border-blue-500/50 transition-colors">
                 <button
@@ -1306,7 +1302,6 @@ export default function ChatScreen({
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            data-chapter="4.48"
             className="fixed inset-0 z-50 bg-black/90 flex items-center justify-center"
             onClick={() => setPreviewImage(null)}
           >
@@ -1346,7 +1341,7 @@ function PlusIconWrapper({ onPickFile, onCamera }: { onPickFile?: () => void; on
       <DropdownMenu.Portal>
         <DropdownMenu.Content className="min-w-[160px] bg-gray-800 rounded-xl shadow-2xl p-2 border border-gray-700 mb-2 ml-2 data-[side=top]:animate-slideUpAndFade z-50" sideOffset={10} align="start" side="top">
           <DropdownMenu.Item onSelect={() => onPickFile?.()} className="flex items-center gap-3 px-3 py-2.5 text-sm text-gray-200 rounded-lg hover:bg-gray-700 cursor-pointer outline-none"><div className="p-1.5 bg-purple-500/20 text-purple-400 rounded-lg"><ImageIcon size={18}/></div>Fotos & Videos</DropdownMenu.Item>
-          <DropdownMenu.Item data-chapter="4.29" onSelect={() => onCamera?.()} className="flex items-center gap-3 px-3 py-2.5 text-sm text-gray-200 rounded-lg hover:bg-gray-700 cursor-pointer outline-none"><div className="p-1.5 bg-blue-500/20 text-blue-400 rounded-lg"><Camera size={18}/></div>Kamera</DropdownMenu.Item>
+          <DropdownMenu.Item onSelect={() => onCamera?.()} className="flex items-center gap-3 px-3 py-2.5 text-sm text-gray-200 rounded-lg hover:bg-gray-700 cursor-pointer outline-none"><div className="p-1.5 bg-blue-500/20 text-blue-400 rounded-lg"><Camera size={18}/></div>Kamera</DropdownMenu.Item>
           <DropdownMenu.Item onSelect={() => onPickFile?.()} className="flex items-center gap-3 px-3 py-2.5 text-sm text-gray-200 rounded-lg hover:bg-gray-700 cursor-pointer outline-none"><div className="p-1.5 bg-indigo-500/20 text-indigo-400 rounded-lg"><FileText size={18}/></div>Dokument</DropdownMenu.Item>
         </DropdownMenu.Content>
       </DropdownMenu.Portal>

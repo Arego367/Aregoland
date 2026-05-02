@@ -103,7 +103,7 @@ export default function PeopleScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   };
 
   return (
-    <div className="flex flex-col h-screen w-full bg-gray-900 text-white font-sans overflow-hidden" data-chapter="6.1">
+    <div className="flex flex-col h-screen w-full bg-gray-900 text-white font-sans overflow-hidden">
       <AppHeader
         title={t('people.title')}
         onBack={onBack}

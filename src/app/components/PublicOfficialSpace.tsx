@@ -112,7 +112,7 @@ export default function PublicOfficialSpace() {
   const sections = roadmapSections.map((rs) => ({ ...SECTION_STYLE[rs.status], items: rs.items }));
 
   return (
-    <div data-chapter="8.37" className="min-h-screen bg-gray-900 text-white font-sans">
+    <div className="min-h-screen bg-gray-900 text-white font-sans">
       <div className="mx-auto max-w-[960px]">
 
         {/* ── Header ─────────────────────────────────────────────────── */}

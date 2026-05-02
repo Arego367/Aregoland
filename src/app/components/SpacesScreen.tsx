@@ -2547,7 +2547,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   // ── DISCOVER — Öffentliche Spaces ──
   if (view === "discover") {
     return (
-      <div data-chapter="8.15" className="flex flex-col h-screen w-full bg-gray-900 text-white font-sans">
+      <div className="flex flex-col h-screen w-full bg-gray-900 text-white font-sans">
         {renderHeader("Spaces entdecken", () => setView("newMenu"))}
         <div className="flex-1 overflow-y-auto p-4">
           <div className="space-y-4 max-w-lg mx-auto">
@@ -2686,7 +2686,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   // ── SCAN INVITE — Einladung annehmen (Kamera + Code-Eingabe) ──
   if (view === "scanInvite") {
     return (
-      <div data-chapter="8.14" className="flex flex-col h-screen w-full bg-gray-900 text-white font-sans">
+      <div className="flex flex-col h-screen w-full bg-gray-900 text-white font-sans">
         {renderHeader("Einladung annehmen", () => { stopInviteScanner(); setView("newMenu"); })}
         <div className="flex-1 overflow-y-auto p-4">
           <div className="space-y-4 max-w-lg mx-auto">
@@ -2750,7 +2750,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   // ── TEMPLATE SELECTION ──
   if (view === "templates") {
     return (
-      <div data-chapter="8.13" className="flex flex-col h-screen w-full bg-gray-900 text-white font-sans">
+      <div className="flex flex-col h-screen w-full bg-gray-900 text-white font-sans">
         {renderHeader(t('spaces.chooseTemplate'), () => setView("newMenu"))}
         <div className="flex-1 overflow-y-auto p-4">
           <div className="space-y-3">
@@ -3530,7 +3530,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                     const canManageBookings = isFounderOrAdmin || !!overviewCustomRole?.permissions.manageBookingSlots;
                     if (!canManageBookings) return null;
                     return (
-                      <button data-chapter="8.12"
+                      <button
                         onClick={openBookingWizard}
                         className="w-full flex items-center gap-3 p-3 rounded-xl bg-blue-500/10 border border-blue-500/30 hover:bg-blue-500/20 transition-all"
                       >
@@ -3671,7 +3671,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
               return (
                 <>
                   {/* Filter chips */}
-                  <div data-chapter="8.39" className="flex gap-2 overflow-x-auto no-scrollbar pb-1">
+                  <div className="flex gap-2 overflow-x-auto no-scrollbar pb-1">
                     {(["all", "announcement", "news", "event"] as const).map(f => (
                       <button
                         key={f}
@@ -3925,7 +3925,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                           exit={{ height: 0, opacity: 0 }}
                           className="overflow-hidden border-b border-gray-800 shrink-0"
                         >
-                          <div data-chapter="8.8" className="px-4 py-3 bg-gray-800/30 space-y-2">
+                          <div className="px-4 py-3 bg-gray-800/30 space-y-2">
                             <div className="flex items-center gap-2 text-xs font-bold text-gray-400">
                               <Eye size={12} />
                               <span>{t('spaces.channelRoleTransparencyTitle')}</span>
@@ -4051,7 +4051,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
 
                     {/* Input */}
                     {canWrite ? (
-                      <div data-chapter="4.21" className="border-t border-gray-800 shrink-0">
+                      <div className="border-t border-gray-800 shrink-0">
                         {/* @Mentions popup */}
                         {showMentions && selectedSpace && (
                           <div className="px-4 py-2 border-b border-gray-800 max-h-32 overflow-y-auto">
@@ -4171,7 +4171,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                       <span className="text-xs text-gray-500 ml-auto">{openSubroom.memberIds.length} {t('spaces.members')}</span>
                     </div>
                     {subroomChannels.length === 0 && !canManage && (
-                      <div data-chapter="8.5" className="text-center py-8 text-gray-600">
+                      <div className="text-center py-8 text-gray-600">
                         <Lock size={24} className="mx-auto mb-2 opacity-50" />
                         <p className="text-xs">{t('spaces.noSubroomAccess')}</p>
                       </div>
@@ -4216,8 +4216,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                               const updated = { ...selectedSpace, subrooms: updatedSubrooms };
                               updateSpace(updated);
                               setOpenSubroom({ ...openSubroom, channels: updatedChannels });
-                            }}
-                            data-chapter="8.6" className="p-2 text-gray-500 hover:text-orange-400 rounded-lg hover:bg-orange-500/10 transition-all shrink-0"
+                            }} className="p-2 text-gray-500 hover:text-orange-400 rounded-lg hover:bg-orange-500/10 transition-all shrink-0"
                             title={t('spaces.selfExcludeChannel')}
                           >
                             <EyeOff size={14} />
@@ -4420,10 +4419,10 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
               const spaceJoinRequests = joinRequests.filter(r => r.space_id === selectedSpace.id);
 
               return (
-                <div data-chapter="8.1">
+                <div>
                   {/* Beitrittsanfragen — nur Gründer/Admin */}
                   {canManage && spaceJoinRequests.length > 0 && (
-                    <div data-chapter="8.7" className="space-y-2 mb-3">
+                    <div className="space-y-2 mb-3">
                       <h3 className="text-xs font-bold text-amber-400 uppercase tracking-wider px-1 flex items-center gap-1.5">
                         <UserPlus size={12} /> Beitrittsanfragen ({spaceJoinRequests.length})
                       </h3>
@@ -4634,7 +4633,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
               return (
                 <>
                   {/* Avatar + Name */}
-                  <div data-chapter="8.41" className="flex flex-col items-center text-center space-y-3">
+                  <div className="flex flex-col items-center text-center space-y-3">
                     <div className="w-20 h-20 rounded-full bg-gradient-to-br from-blue-600 to-blue-400 flex items-center justify-center text-2xl font-bold text-white">
                       {(memberDisplayName(myMember!, selectedSpace)[0] ?? "?").toUpperCase()}
                     </div>
@@ -4846,7 +4845,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
 
               if (moderatedRooms.length === 0) {
                 return (
-                  <div data-chapter="8.2" className="text-center py-12 text-gray-600">
+                  <div className="text-center py-12 text-gray-600">
                     <LayoutGrid size={32} className="mx-auto mb-2 opacity-50" />
                     <p className="text-sm">{t('spaces.myRoomsEmpty')}</p>
                   </div>
@@ -4854,7 +4853,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
               }
 
               return (
-                <div data-chapter="8.2" className="space-y-3">
+                <div className="space-y-3">
                   <div className="flex items-center gap-2 mb-1 px-1">
                     <LayoutGrid size={14} className="text-orange-400" />
                     <h3 className="text-xs font-bold text-gray-500 uppercase tracking-wider">{t('spaces.myRoomsTitle')}</h3>
@@ -5177,7 +5176,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                   </SettingsSection>
 
                   {/* ── Anzeigename ── */}
-                  <div data-chapter="8.42">
+                  <div>
                   <SettingsSection id="displayname" icon={<User size={16} />} title={t('spaces.displayNameRule')} visible={canSeeSection("visibility")} isOpen={settingsOpen["displayname"] ?? false} onToggle={() => toggleSection("displayname")}>
                     <div className="space-y-1.5">
                       {([
@@ -5203,7 +5202,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
 
                   {/* ── QR-Code ── */}
                   {canSeeSection("invite") && (
-                    <div data-chapter="8.14" className="overflow-hidden">
+                    <div className="overflow-hidden">
                       <button
                         onClick={() => {
                           if (!settingsInviteOpen) handleOpenInvite();
@@ -5516,7 +5515,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                   </SettingsSection>
 
                   {/* ── Chats verwalten ── */}
-                  <div data-chapter="8.4">
+                  <div>
                   <SettingsSection id="chats" icon={<MessageCircle size={16} />} title={t('spaces.manageChats')} visible={canSeeSection("chats")} isOpen={settingsOpen["chats"] ?? false} onToggle={() => toggleSection("chats")}>
                     {/* Create Channel button */}
                       {!showCreateChannel && (
@@ -5642,7 +5641,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                   </div>
 
                   {/* ── Rollen & Rechte ── */}
-                  <div data-chapter="8.3">
+                  <div>
                   <SettingsSection id="roles" icon={<Shield size={16} />} title={t('spaces.rolesAndPermissions')} visible={canSeeSection("roles")} isOpen={settingsOpen["roles"] ?? false} onToggle={() => toggleSection("roles")}>
                     {/* ── Gründer (fest) ── */}
                       <div className="bg-gray-800/50 rounded-xl border border-gray-700/50 p-3 opacity-60 cursor-not-allowed">
@@ -5835,7 +5834,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                   <div>
                     <p className="text-[10px] font-bold text-gray-600 uppercase tracking-widest px-2 mb-2">{t('spaces.settingsGroupSecurity')}</p>
                     <div className="rounded-2xl overflow-hidden border border-gray-700/40 divide-y divide-gray-700/40">
-                  <div data-chapter="8.26">
+                  <div>
                   <SettingsSection id="transfer" icon={<Crown size={16} />} title={t('spaces.transferFounder')} visible={myRole === "founder"} isOpen={settingsOpen["transfer"] ?? false} onToggle={() => toggleSection("transfer")}>
                     <div className="bg-gray-800/50 rounded-xl border border-yellow-900/30 p-4 space-y-3">
                         <p className="text-xs text-gray-400 leading-relaxed">{t('spaces.transferFounderDesc')}</p>
@@ -6097,7 +6096,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
               const totalMembers = selectedSpace.members.length;
 
               return (
-                <div data-chapter="8.11" className="space-y-4">
+                <div className="space-y-4">
                   {/* Summary banner */}
                   <div className="bg-gray-800/50 rounded-xl border border-gray-700/50 p-4">
                     <div className="flex items-center justify-between">
@@ -6336,7 +6335,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
               };
 
               return (
-                <div data-chapter="8.40" className="space-y-4">
+                <div className="space-y-4">
                   {/* Cancellation alert banner */}
                   {todayCancellations.length > 0 && (
                     <div className="bg-red-500/10 border border-red-500/30 rounded-xl p-3 flex items-center gap-3">

@@ -38,42 +38,42 @@ export default function DashboardScreen({ onNavigate, onOpenProfile, onOpenQRCod
   const { t } = useTranslation();
   const TILES = [
     {
-      id: "chatList", chapter: "4",
+      id: "chatList",
       label: t('dashboard.chat'),
       icon: MessageCircle,
       color: "bg-blue-600",
       description: t('dashboard.chatDesc')
     },
     {
-      id: "calls", chapter: "5",
+      id: "calls",
       label: t('dashboard.calls'),
       icon: Phone,
       color: "bg-sky-600",
       description: t('dashboard.callsDesc')
     },
     {
-      id: "people", chapter: "6",
+      id: "people",
       label: t('dashboard.contacts'),
       icon: Users,
       color: "bg-pink-600",
       description: t('dashboard.contactsDesc')
     },
     {
-      id: "calendar", chapter: "7",
+      id: "calendar",
       label: t('dashboard.calendar'),
       icon: Calendar,
       color: "bg-purple-600",
       description: t('dashboard.calendarDesc')
     },
     {
-      id: "community", chapter: "8",
+      id: "community",
       label: t('dashboard.spacesLabel'),
       icon: LayoutGrid,
       color: "bg-orange-600",
       description: t('dashboard.spacesDesc')
     },
     {
-      id: "world", chapter: "9",
+      id: "world",
       label: t('dashboard.world'),
       icon: Globe,
       color: "bg-emerald-600",
@@ -81,21 +81,21 @@ export default function DashboardScreen({ onNavigate, onOpenProfile, onOpenQRCod
       disabled: true,
     },
     {
-      id: "connect", chapter: "10",
+      id: "connect",
       label: t('dashboard.connect'),
       icon: HeartHandshake,
       color: "bg-indigo-600",
       description: t('dashboard.connectDesc')
     },
     {
-      id: "pay", chapter: "11",
+      id: "pay",
       label: t('dashboard.pay'),
       icon: Euro,
       color: "bg-green-600",
       description: t('dashboard.payDesc')
     },
     {
-      id: "documents", chapter: "12",
+      id: "documents",
       label: t('dashboard.documents'),
       icon: FileText,
       color: "bg-teal-600",
@@ -195,7 +195,6 @@ export default function DashboardScreen({ onNavigate, onOpenProfile, onOpenQRCod
               return (
               <motion.button
                 key={tile.id}
-                data-chapter={tile.chapter}
                 initial={{ opacity: 0, scale: 0.9 }}
                 animate={{ opacity: 1, scale: 1 }}
                 transition={{ delay: index * 0.1 }}

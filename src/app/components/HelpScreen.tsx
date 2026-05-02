@@ -21,28 +21,28 @@ export default function HelpScreen({ onBack, onOpenSupport }: HelpScreenProps) {
 
   if (active === "usage") {
     return (
-      <Suspense fallback={<BedienungLoading />}>
+      <Suspense fallback={<TabLoading />}>
         <BedienungTab onBack={goMain} />
       </Suspense>
     );
   }
   if (active === "securityFaq") {
     return (
-      <Suspense fallback={<TabLoading chapter="2.3.3" />}>
+      <Suspense fallback={<TabLoading />}>
         <SecurityFaqTab onBack={goMain} />
       </Suspense>
     );
   }
   if (active === "emergency") {
     return (
-      <Suspense fallback={<TabLoading chapter="2.3.4" />}>
+      <Suspense fallback={<TabLoading />}>
         <EmergencyContactsTab onBack={goMain} />
       </Suspense>
     );
   }
 
   return (
-    <div data-chapter="2.3" className="flex flex-col h-screen w-full bg-gray-900 text-white font-sans">
+    <div className="flex flex-col h-screen w-full bg-gray-900 text-white font-sans">
       <header className="px-4 py-4 flex items-center gap-4 bg-gray-900 sticky top-0 z-20 border-b border-gray-800">
         <button
           onClick={onBack}
@@ -57,7 +57,6 @@ export default function HelpScreen({ onBack, onOpenSupport }: HelpScreenProps) {
         <div className="space-y-4 max-w-lg mx-auto">
           <div className="bg-gray-800/50 rounded-2xl overflow-hidden border border-gray-700/50">
             <button
-              data-chapter="2.3.1"
               onClick={onOpenSupport}
               className="w-full flex items-center justify-between p-4 hover:bg-gray-800 transition-colors border-b border-gray-700/50 last:border-0"
             >
@@ -71,7 +70,6 @@ export default function HelpScreen({ onBack, onOpenSupport }: HelpScreenProps) {
             </button>
 
             <button
-              data-chapter="2.3.2"
               onClick={() => setActive("usage")}
               className="w-full flex items-center justify-between p-4 hover:bg-gray-800 transition-colors border-b border-gray-700/50 last:border-0"
             >
@@ -85,7 +83,6 @@ export default function HelpScreen({ onBack, onOpenSupport }: HelpScreenProps) {
             </button>
 
             <button
-              data-chapter="2.3.3"
               onClick={() => setActive("securityFaq")}
               className="w-full flex items-center justify-between p-4 hover:bg-gray-800 transition-colors border-b border-gray-700/50 last:border-0"
             >
@@ -99,7 +96,6 @@ export default function HelpScreen({ onBack, onOpenSupport }: HelpScreenProps) {
             </button>
 
             <button
-              data-chapter="2.3.4"
               onClick={() => setActive("emergency")}
               className="w-full flex items-center justify-between p-4 hover:bg-gray-800 transition-colors border-b border-gray-700/50 last:border-0"
             >
@@ -118,13 +114,9 @@ export default function HelpScreen({ onBack, onOpenSupport }: HelpScreenProps) {
   );
 }
 
-function BedienungLoading() {
-  return <TabLoading chapter="2.3.2" />;
-}
-
-function TabLoading({ chapter }: { chapter: string }) {
+function TabLoading() {
   return (
-    <div data-chapter={chapter} className="flex flex-col h-screen w-full bg-gray-900 text-white items-center justify-center">
+    <div className="flex flex-col h-screen w-full bg-gray-900 text-white items-center justify-center">
       <div className="h-6 w-6 rounded-full border-2 border-gray-700 border-t-emerald-400 animate-spin" />
     </div>
   );

@@ -61,7 +61,7 @@ export default function RegistrationScreen({ onComplete }: RegistrationScreenPro
   };
 
   return (
-    <div className="relative w-full h-screen bg-gray-900 text-white overflow-hidden flex flex-col items-center justify-center font-sans" data-chapter="3.2">
+    <div className="relative w-full h-screen bg-gray-900 text-white overflow-hidden flex flex-col items-center justify-center font-sans">
       <div className="absolute inset-0 bg-gradient-to-b from-gray-950 via-gray-900 to-gray-950" />
 
       <div className="z-10 w-full max-w-md px-6 flex flex-col items-center">

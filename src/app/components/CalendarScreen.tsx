@@ -1210,7 +1210,7 @@ export default function CalendarScreen({ onBack, onOpenProfile, onOpenQRCode, on
       {/* Expandable search bar */}
       <AnimatePresence>
         {calSearchOpen && (
-          <motion.div initial={{ height: 0, opacity: 0 }} animate={{ height: "auto", opacity: 1 }} exit={{ height: 0, opacity: 0 }} className="overflow-hidden border-b border-gray-800 bg-gray-900" data-chapter="7.22">
+          <motion.div initial={{ height: 0, opacity: 0 }} animate={{ height: "auto", opacity: 1 }} exit={{ height: 0, opacity: 0 }} className="overflow-hidden border-b border-gray-800 bg-gray-900">
             <div className="px-4 py-2.5 relative">
               <Search size={16} className="absolute left-7 top-1/2 -translate-y-1/2 text-gray-500 pointer-events-none" />
               <input
@@ -1261,7 +1261,7 @@ export default function CalendarScreen({ onBack, onOpenProfile, onOpenQRCode, on
       <AnimatePresence>
         {showLayers && layers.length > 0 && (
           <motion.div initial={{ height: 0, opacity: 0 }} animate={{ height: "auto", opacity: 1 }} exit={{ height: 0, opacity: 0 }} className="overflow-hidden border-b border-gray-800 bg-gray-900">
-            <div className="px-4 py-2.5 space-y-1.5" data-chapter="7.8">
+            <div className="px-4 py-2.5 space-y-1.5">
               <div className="flex items-center justify-between mb-1">
                 <span className="text-xs font-bold text-gray-500 uppercase tracking-wider">{t('calendar.spaceLayers')}</span>
                 <button onClick={() => setShowLayers(false)} className="text-gray-500 hover:text-white transition-colors">
@@ -1291,7 +1291,7 @@ export default function CalendarScreen({ onBack, onOpenProfile, onOpenQRCode, on
       </AnimatePresence>
 
       {/* View Toggle + Navigation (combined row) */}
-      <div className="px-4 pt-4 pb-2 flex items-center gap-1 bg-gray-900" data-chapter="7.3">
+      <div className="px-4 pt-4 pb-2 flex items-center gap-1 bg-gray-900">
         {/* Monat tab */}
         <button
           onClick={() => { setView("month"); setShowDaysTabMenu(false); setShowYearPicker(false); }}
@@ -1465,7 +1465,7 @@ export default function CalendarScreen({ onBack, onOpenProfile, onOpenQRCode, on
 
       {/* Content */}
       {view === "days" ? (
-        <div className="flex-1 min-h-0 px-4 pb-4 flex flex-col" data-chapter="7.2">
+        <div className="flex-1 min-h-0 px-4 pb-4 flex flex-col">
           <DaysView
             anchor={daysAnchor}
             config={daysConfig}
@@ -1485,7 +1485,7 @@ export default function CalendarScreen({ onBack, onOpenProfile, onOpenQRCode, on
           />
         </div>
       ) : (
-        <div className="flex-1 min-h-0 overflow-y-auto px-4 pb-4" data-chapter="7.1">
+        <div className="flex-1 min-h-0 overflow-y-auto px-4 pb-4">
           <MonthView
             date={selectedDate}
             todayStr={todayStr}
@@ -1745,7 +1745,7 @@ function DaysView({
 
         {/* All-day row (if any day has all-day events) */}
         {visibleDates.some((d) => (eventsMap.get(toDateStr(d)) ?? []).some((e) => e.duration === "allday")) && (
-          <div className="shrink-0 flex flex-row border-b border-gray-800/60" data-chapter="7.26">
+          <div className="shrink-0 flex flex-row border-b border-gray-800/60">
             {visibleDates.map((d) => {
               const ds = toDateStr(d);
               const allDay = (eventsMap.get(ds) ?? []).filter((e) => e.duration === "allday");
@@ -2287,7 +2287,6 @@ function EventFormModal({
         transition={{ type: "spring", damping: 30, stiffness: 350 }}
         onClick={(e) => e.stopPropagation()}
         className="w-full max-w-lg bg-gray-900 rounded-t-3xl border-t border-gray-700 p-6 max-h-[90vh] overflow-y-auto"
-        data-chapter="7.4"
       >
         <div className="flex items-center justify-between mb-6">
           <h2 className="text-lg font-bold">{initial ? t('calendar.editEvent') : t('calendar.newEvent')}</h2>
@@ -2418,7 +2417,7 @@ function EventFormModal({
 
         {/* ── Collapsible Pill Sections ─────────────────────────────────── */}
 
-        <div data-chapter="7.7">
+        <div>
         {/* Reminder Pill — multiple reminders */}
         <SectionPill
           label={t('calendar.reminder')}
@@ -2495,7 +2494,7 @@ function EventFormModal({
         </SectionPill>
         </div>
 
-        <div data-chapter="7.5">
+        <div>
         {/* Recurrence Pill */}
         <SectionPill
           label={t('calendar.recurrence')}
@@ -2525,7 +2524,7 @@ function EventFormModal({
             </button>
           </div>
           {recurrence === 'custom' && (
-            <div className="flex items-center gap-2" data-chapter="7.4.2">
+            <div className="flex items-center gap-2">
               <input
                 type="number"
                 min={1}
@@ -2558,7 +2557,7 @@ function EventFormModal({
           colorDot={color}
         >
           {/* Color picker: preset colors + free hex input */}
-          <div className="flex items-center gap-3 mb-3" data-chapter="7.27">
+          <div className="flex items-center gap-3 mb-3">
             {COLORS.map((c) => (
               <button
                 key={c.id}
@@ -2624,7 +2623,7 @@ function EventFormModal({
 
         {/* Invitees */}
         {contacts.length > 0 && (
-          <div className="mb-4" data-chapter="7.6">
+          <div className="mb-4">
             <label className="text-xs text-gray-500 font-bold mb-2 block">{t('calendar.invitees')}</label>
             {selectedInvitees.length > 0 && (
               <div className="flex flex-wrap gap-1.5 mb-2">
@@ -2726,7 +2725,6 @@ function EventFormModal({
 
         {/* Save as Default */}
         <button
-          data-chapter="7.4.3"
           onClick={handleSaveDefaults}
           className="w-full py-2.5 rounded-xl bg-gray-800 border border-gray-700 text-gray-300 font-medium text-xs hover:bg-gray-750 hover:text-white transition-colors flex items-center justify-center gap-2"
         >
@@ -2777,7 +2775,7 @@ function EventDetailModal({
         animate={{ scale: 1, opacity: 1 }}
         exit={{ scale: 0.9, opacity: 0 }}
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-sm bg-gray-900 rounded-3xl border border-gray-700 p-6 shadow-2xl" data-chapter="7.25"
+        className="w-full max-w-sm bg-gray-900 rounded-3xl border border-gray-700 p-6 shadow-2xl"
       >
         {/* Color bar */}
         <div className={`w-full h-1.5 rounded-full ${colorBgClass(event.color)} mb-4`} style={colorStyle(event.color)} />
@@ -3544,7 +3542,6 @@ function TimeBlockEditor({
         exit={{ y: "100%" }}
         transition={{ type: "spring", damping: 30, stiffness: 350 }}
         onClick={(e) => e.stopPropagation()}
-        data-chapter="7.10"
         className="w-full max-w-lg bg-gray-900 rounded-t-3xl border-t border-gray-700 p-6 max-h-[85vh] overflow-y-auto"
       >
         <div className="flex items-center justify-between mb-4">
@@ -4031,7 +4028,6 @@ function BirthdayFormModal({
         transition={{ type: "spring", damping: 25 }}
         onClick={(e) => e.stopPropagation()}
         className="w-full max-w-lg bg-gray-900 rounded-t-3xl border-t border-gray-700 p-6 max-h-[85vh] overflow-y-auto"
-        data-chapter="7.11"
       >
         <div className="flex items-center justify-between mb-4">
           <h2 className="text-lg font-bold flex items-center gap-2">

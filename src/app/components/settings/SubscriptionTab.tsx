@@ -95,7 +95,7 @@ export default function SubscriptionTab({ onBack, t, subscriptionLocked, onSubsc
           )}
 
           {/* ── Aktueller Plan (erweitert) ── */}
-          <div data-chapter="11.2" className="bg-gray-800/50 rounded-2xl border border-gray-700/50 p-4 space-y-4">
+          <div className="bg-gray-800/50 rounded-2xl border border-gray-700/50 p-4 space-y-4">
             <p className="text-sm font-bold text-gray-500 uppercase tracking-wider">{t('settings.subCurrentPlan')}</p>
 
             {status === "trial" && sub && (
@@ -212,7 +212,7 @@ export default function SubscriptionTab({ onBack, t, subscriptionLocked, onSubsc
 
           {/* Verfuegbare Plaene */}
           {status !== "active" && (
-            <div data-chapter="11.1" className="bg-gray-800/50 rounded-2xl border border-gray-700/50 p-4 space-y-4">
+            <div className="bg-gray-800/50 rounded-2xl border border-gray-700/50 p-4 space-y-4">
               <p className="text-sm font-bold text-gray-500 uppercase tracking-wider">{t('settings.subAvailablePlans')}</p>
               <ul className="space-y-2 text-sm text-gray-300 mb-2">
                 <li className="flex items-center gap-2"><Check size={14} className="text-amber-400 shrink-0" />{t('settings.subPlanCloud1')}</li>
@@ -317,7 +317,7 @@ export default function SubscriptionTab({ onBack, t, subscriptionLocked, onSubsc
           )}
 
           {/* Gutscheincode */}
-          <div data-chapter="11.3" className="bg-gray-800/50 rounded-2xl border border-gray-700/50 p-4 space-y-3">
+          <div className="bg-gray-800/50 rounded-2xl border border-gray-700/50 p-4 space-y-3">
             <p className="text-sm font-bold text-gray-500 uppercase tracking-wider">{t('settings.subVoucher')}</p>
             <p className="text-sm text-gray-500">{t('settings.subVoucherDesc')}</p>
             <div className="flex gap-2">
@@ -338,7 +338,7 @@ export default function SubscriptionTab({ onBack, t, subscriptionLocked, onSubsc
           </div>
 
           {/* Zahlungsmethode */}
-          <div data-chapter="11.4" className="bg-gray-800/50 rounded-2xl border border-gray-700/50 p-4 space-y-3">
+          <div className="bg-gray-800/50 rounded-2xl border border-gray-700/50 p-4 space-y-3">
             <p className="text-sm font-bold text-gray-500 uppercase tracking-wider">{t('settings.subPaymentMethod')}</p>
             <button
               disabled

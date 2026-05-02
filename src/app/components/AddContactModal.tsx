@@ -411,7 +411,7 @@ function AddView({ identity, onContactAdded }: { identity: UserIdentity | null; 
   }
 
   return (
-    <div className="space-y-4" data-chapter="6.6">
+    <div className="space-y-4">
       {/* Sub-Tabs */}
       <div className="flex gap-2 bg-gray-800/60 rounded-xl p-1">
         <button
