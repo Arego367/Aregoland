@@ -209,10 +209,6 @@ export default function DashboardScreen({ onNavigate, onOpenProfile, onOpenQRCod
                 </div>
                 <span className="text-lg font-bold text-gray-100">{tile.label}</span>
                 <span className="text-xs text-gray-500 mt-1 font-medium">{tile.description}</span>
-                {tile.disabled && (
-                  <span className="absolute top-3 right-3 px-2 py-0.5 rounded-md bg-gray-700 text-[9px] font-bold text-gray-400">{t('dashboard.comingSoon')}</span>
-                )}
-
               </motion.button>
               );
             })}
