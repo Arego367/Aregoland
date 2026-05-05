@@ -133,7 +133,9 @@
     "comingSoon": "Bald",
     "worldComingSoonToast": "World kommt bald!",
     "calls": "Anrufe",
-    "callsDesc": "Anrufverlauf"
+    "callsDesc": "Anrufverlauf",
+    "menschen": "Menschen",
+    "menschenDesc": "Personen, Gruppen & Räume"
   },
   "chatList": {
     "title": "Post",

@@ -1829,11 +1829,9 @@ export default function App() {
         <DashboardScreen
           chatUnreadCount={totalUnread}
           onNavigate={(target) => {
-            if (target === "chatList") setCurrentScreen("chatList");
+            if (target === "menschen") setCurrentScreen("menschen");
             else if (target === "calendar") setCurrentScreen("calendar");
-            else if (target === "people") setCurrentScreen("people");
             else if (target === "community") setCurrentScreen("spaces");
-            else if (target === "calls") setCurrentScreen("calls");
             else if (target === "connect") setCurrentScreen("connect");
             else if (target === "documents") setCurrentScreen("documents");
             else alert(`Funktion "${target}" ist noch nicht verfügbar.`);

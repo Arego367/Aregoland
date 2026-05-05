@@ -1,11 +1,11 @@
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect } from "react";
 import { motion, AnimatePresence } from "motion/react";
-import { MessageCircle, Calendar, Euro, Users, LayoutGrid, CircleDashed, User, Settings, QrCode, LogOut, HeartHandshake, FileText, Globe, Phone, HelpCircle } from "lucide-react";
+import { Calendar, Euro, Users, LayoutGrid, User, Settings, QrCode, HeartHandshake, FileText, Globe, HelpCircle } from "lucide-react";
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
 import { useTranslation } from 'react-i18next';
 
 interface DashboardScreenProps {
-  onNavigate: (screen: "chatList" | "calls" | "calendar" | "pay" | "community" | "people" | "connect" | "documents") => void;
+  onNavigate: (screen: "menschen" | "calendar" | "community" | "connect" | "pay" | "documents") => void;
   onOpenProfile: () => void;
   onOpenQRCode: () => void;
   onOpenSettings: () => void;
@@ -38,25 +38,11 @@ export default function DashboardScreen({ onNavigate, onOpenProfile, onOpenQRCod
   const { t } = useTranslation();
   const TILES = [
     {
-      id: "chatList",
-      label: t('dashboard.chat'),
-      icon: MessageCircle,
-      color: "bg-blue-600",
-      description: t('dashboard.chatDesc')
-    },
-    {
-      id: "calls",
-      label: t('dashboard.calls'),
-      icon: Phone,
-      color: "bg-sky-600",
-      description: t('dashboard.callsDesc')
-    },
-    {
-      id: "people",
-      label: t('dashboard.contacts'),
+      id: "menschen",
+      label: t('dashboard.menschen'),
       icon: Users,
       color: "bg-pink-600",
-      description: t('dashboard.contactsDesc')
+      description: t('dashboard.menschenDesc')
     },
     {
       id: "calendar",
@@ -215,7 +201,7 @@ export default function DashboardScreen({ onNavigate, onOpenProfile, onOpenQRCod
 
                 <div className={`relative p-5 rounded-2xl mb-4 ${tile.color} shadow-lg shadow-black/20 text-white`}>
                   <tile.icon size={32} />
-                  {tile.id === 'chatList' && chatUnreadCount > 0 && (
+                  {tile.id === 'menschen' && chatUnreadCount > 0 && (
                     <span className="absolute -top-2 -right-2 min-w-[22px] h-[22px] px-1.5 flex items-center justify-center bg-red-500 text-white text-xs font-bold rounded-full shadow-lg">
                       {chatUnreadCount > 99 ? '99+' : chatUnreadCount}
                     </span>
