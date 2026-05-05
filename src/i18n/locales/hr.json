@@ -92,8 +92,6 @@
   "dashboard": {
     "welcome": "Dobrodošli",
     "whatToDo": "Što želiš učiniti?",
-    "chat": "Poruke",
-    "chatDesc": "Poruke i grupe",
     "calendar": "Kalendar",
     "calendarDesc": "Termini i događaji",
     "contacts": "Kontakti",
@@ -111,7 +109,9 @@
     "comingSoon": "Uskoro",
     "worldComingSoonToast": "World uskoro dolazi!",
     "calls": "Pozivi",
-    "callsDesc": "Povijest poziva"
+    "callsDesc": "Povijest poziva",
+    "menschen": "Ljudi",
+    "menschenDesc": "Osobe, grupe i prostori"
   },
   "chatList": {
     "title": "Poruke",
@@ -1172,5 +1172,81 @@
   "calls": {
     "noCallsTitle": "Nema poziva",
     "noCallsDesc": "Pozivi će se pojaviti ovdje kada obavite ili primite poziv."
+  },
+  "menschen": {
+    "title": "Ljudi",
+    "empty": "Još nema aktivnosti",
+    "emptyDesc": "Čim razmijeniš poruke ili pozive, osobe će se pojaviti ovdje.",
+    "childLockTitle": "Zaštićen račun",
+    "childLockDesc": "Možeš razgovarati samo s osobama koje je tvoj skrbnik odobrio. Zahtjevi od nepoznatih idu tvom skrbniku.",
+    "tabEmpty": "Nema rezultata",
+    "tabEmptyDesc": "S trenutnim filterima nema vidljivih unosa. Prilagodi karticu ili se vrati na Aktivnost.",
+    "callMissed": "Propušteno",
+    "callAudio": "Audio poziv",
+    "callVideo": "Video poziv",
+    "justNow": "upravo sada",
+    "minutesAgo": "prije {{n}} min",
+    "hoursAgo": "prije {{n}} h",
+    "yesterday": "Jučer",
+    "callBtn": "Pozovi",
+    "videoBtn": "Video poziv",
+    "openProfile": "Otvori profil {{name}}",
+    "openChat": "Otvori razgovor s {{name}}",
+    "tabs": {
+      "activity": "Aktivnost",
+      "unnamed": "Kartica"
+    },
+    "sort": {
+      "activity": "Aktivnost",
+      "calls": "Pozivi",
+      "az": "A–Z",
+      "za": "Z–A"
+    },
+    "menu": {
+      "title": "Izbornik",
+      "activeTab": "Kartica „{{name}}”",
+      "editActive": "Uredi karticu",
+      "sort": "Sortiraj",
+      "newTab": "Nova kartica"
+    },
+    "kinds": {
+      "person": "Osobe",
+      "group": "Grupe",
+      "room": "Prostori"
+    },
+    "categories": {
+      "friends": "Prijatelji",
+      "family": "Obitelj",
+      "work": "Posao",
+      "child": "Dijete"
+    },
+    "tabEditor": {
+      "titleNew": "Nova kartica",
+      "titleEdit": "Uredi karticu",
+      "maxReached": "Već si stvorio/la {{n}} vlastitih kartica — to je maksimum.",
+      "name": "Naziv",
+      "namePlaceholder": "npr. Obitelj, Posao, Klub…",
+      "sortMode": "Sortiranje",
+      "kinds": "Vrsta unosa",
+      "kindsHint": "Prazno = prikaži sve vrste.",
+      "categories": "Kategorije (samo osobe)",
+      "categoriesHint": "Prazno = sve osobe bez filtra kategorije.",
+      "groups": "Određene grupe",
+      "rooms": "Određeni prostori",
+      "delete": "Obriši karticu"
+    },
+    "roomMarker": "Prostor",
+    "roomMuted": "Utišano",
+    "requests": {
+      "title": "Zahtjevi",
+      "back": "Natrag",
+      "empty": "Nema otvorenih zahtjeva",
+      "emptyDesc": "Kad te kontaktira netko nepoznat, zahtjev će se pojaviti ovdje.",
+      "bannerTitle": "{{count}} novih zahtjeva",
+      "bannerHint": "Dodirni da vidiš tko te želi kontaktirati.",
+      "bannerCta": "Otvori",
+      "accept": "Prihvati",
+      "reject": "Odbij"
+    }
   }
 }

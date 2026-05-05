@@ -92,8 +92,6 @@
   "dashboard": {
     "welcome": "Velkommen",
     "whatToDo": "Hvad vil du gøre?",
-    "chat": "Beskeder",
-    "chatDesc": "Beskeder & grupper",
     "calendar": "Kalender",
     "calendarDesc": "Aftaler & begivenheder",
     "contacts": "Kontakter",
@@ -111,7 +109,9 @@
     "comingSoon": "Snart",
     "worldComingSoonToast": "World kommer snart!",
     "calls": "Opkald",
-    "callsDesc": "Opkaldshistorik"
+    "callsDesc": "Opkaldshistorik",
+    "menschen": "Personer",
+    "menschenDesc": "Personer, grupper og rum"
   },
   "chatList": {
     "title": "Beskeder",
@@ -1172,5 +1172,81 @@
   "calls": {
     "noCallsTitle": "Ingen opkald endnu",
     "noCallsDesc": "Opkald vises her, når du har foretaget eller modtaget et opkald."
+  },
+  "menschen": {
+    "title": "Personer",
+    "empty": "Ingen aktivitet endnu",
+    "emptyDesc": "Så snart du udveksler beskeder eller opkald, vises personerne her.",
+    "childLockTitle": "Beskyttet konto",
+    "childLockDesc": "Du kan kun tale med personer, som din værge har godkendt. Anmodninger fra fremmede går til din værge.",
+    "tabEmpty": "Ingen resultater",
+    "tabEmptyDesc": "Med de aktuelle filtre er der ingen synlige poster. Juster fanen eller gå tilbage til Aktivitet.",
+    "callMissed": "Mistet",
+    "callAudio": "Lydopkald",
+    "callVideo": "Videoopkald",
+    "justNow": "lige nu",
+    "minutesAgo": "{{n}} min siden",
+    "hoursAgo": "{{n}} t siden",
+    "yesterday": "I går",
+    "callBtn": "Ring",
+    "videoBtn": "Videoopkald",
+    "openProfile": "Åbn {{name}}s profil",
+    "openChat": "Åbn chat med {{name}}",
+    "tabs": {
+      "activity": "Aktivitet",
+      "unnamed": "Fane"
+    },
+    "sort": {
+      "activity": "Aktivitet",
+      "calls": "Opkald",
+      "az": "A–Z",
+      "za": "Z–A"
+    },
+    "menu": {
+      "title": "Menu",
+      "activeTab": "Fanen ”{{name}}”",
+      "editActive": "Rediger fane",
+      "sort": "Sortér",
+      "newTab": "Ny fane"
+    },
+    "kinds": {
+      "person": "Personer",
+      "group": "Grupper",
+      "room": "Rum"
+    },
+    "categories": {
+      "friends": "Venner",
+      "family": "Familie",
+      "work": "Arbejde",
+      "child": "Barn"
+    },
+    "tabEditor": {
+      "titleNew": "Ny fane",
+      "titleEdit": "Rediger fane",
+      "maxReached": "Du har allerede oprettet {{n}} egne faner — det er grænsen.",
+      "name": "Navn",
+      "namePlaceholder": "f.eks. Familie, Arbejde, Klub…",
+      "sortMode": "Sortering",
+      "kinds": "Indtastningstype",
+      "kindsHint": "Tom = vis alle typer.",
+      "categories": "Kategorier (kun personer)",
+      "categoriesHint": "Tom = alle personer uden kategori­filter.",
+      "groups": "Bestemte grupper",
+      "rooms": "Bestemte rum",
+      "delete": "Slet fane"
+    },
+    "roomMarker": "Rum",
+    "roomMuted": "Lydløs",
+    "requests": {
+      "title": "Anmodninger",
+      "back": "Tilbage",
+      "empty": "Ingen åbne anmodninger",
+      "emptyDesc": "Når en ukendt kontakter dig, vises anmodningen her.",
+      "bannerTitle": "{{count}} nye anmodninger",
+      "bannerHint": "Tryk for at se, hvem der vil nå dig.",
+      "bannerCta": "Åbn",
+      "accept": "Accepter",
+      "reject": "Afvis"
+    }
   }
 }

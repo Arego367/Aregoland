@@ -92,8 +92,6 @@
   "dashboard": {
     "welcome": "Laipni lūgti",
     "whatToDo": "Ko vēlies darīt?",
-    "chat": "Ziņas",
-    "chatDesc": "Ziņas un grupas",
     "calendar": "Kalendārs",
     "calendarDesc": "Notikumi un pasākumi",
     "contacts": "Kontakti",
@@ -111,7 +109,9 @@
     "comingSoon": "Drīzumā",
     "worldComingSoonToast": "World drīzumā!",
     "calls": "Zvani",
-    "callsDesc": "Zvanu vēsture"
+    "callsDesc": "Zvanu vēsture",
+    "menschen": "Cilvēki",
+    "menschenDesc": "Personas, grupas un telpas"
   },
   "chatList": {
     "title": "Ziņas",
@@ -1172,5 +1172,81 @@
   "calls": {
     "noCallsTitle": "Nav zvanu",
     "noCallsDesc": "Zvani parādīsies šeit, kad būsiet veicis vai saņēmis zvanu."
+  },
+  "menschen": {
+    "title": "Cilvēki",
+    "empty": "Vēl nav aktivitātes",
+    "emptyDesc": "Tiklīdz apmainīsies ar ziņām vai zvaniem, personas parādīsies šeit.",
+    "childLockTitle": "Aizsargāts konts",
+    "childLockDesc": "Tu vari runāt tikai ar cilvēkiem, ko apstiprinājis tavs aizbildnis. Nepazīstamo lūgumi tiek nosūtīti tavam aizbildnim.",
+    "tabEmpty": "Nav rezultātu",
+    "tabEmptyDesc": "Ar pašreizējiem filtriem nav redzams neviens ieraksts. Pielāgo cilni vai atgriezies pie Aktivitātes.",
+    "callMissed": "Neatbildēts",
+    "callAudio": "Audio zvans",
+    "callVideo": "Video zvans",
+    "justNow": "tikko",
+    "minutesAgo": "pirms {{n}} min",
+    "hoursAgo": "pirms {{n}} st",
+    "yesterday": "Vakar",
+    "callBtn": "Zvanīt",
+    "videoBtn": "Video zvans",
+    "openProfile": "Atvērt {{name}} profilu",
+    "openChat": "Atvērt sarunu ar {{name}}",
+    "tabs": {
+      "activity": "Aktivitāte",
+      "unnamed": "Cilne"
+    },
+    "sort": {
+      "activity": "Aktivitāte",
+      "calls": "Zvani",
+      "az": "A–Z",
+      "za": "Z–A"
+    },
+    "menu": {
+      "title": "Izvēlne",
+      "activeTab": "Cilne „{{name}}“",
+      "editActive": "Rediģēt cilni",
+      "sort": "Kārtot",
+      "newTab": "Jauna cilne"
+    },
+    "kinds": {
+      "person": "Personas",
+      "group": "Grupas",
+      "room": "Telpas"
+    },
+    "categories": {
+      "friends": "Draugi",
+      "family": "Ģimene",
+      "work": "Darbs",
+      "child": "Bērns"
+    },
+    "tabEditor": {
+      "titleNew": "Jauna cilne",
+      "titleEdit": "Rediģēt cilni",
+      "maxReached": "Jau esi izveidojis/usi {{n}} savas cilnes — tas ir maksimums.",
+      "name": "Nosaukums",
+      "namePlaceholder": "piem. Ģimene, Darbs, Klubs…",
+      "sortMode": "Kārtošana",
+      "kinds": "Ieraksta veids",
+      "kindsHint": "Tukšs = rādīt visus veidus.",
+      "categories": "Kategorijas (tikai personas)",
+      "categoriesHint": "Tukšs = visas personas bez kategorijas filtra.",
+      "groups": "Noteiktas grupas",
+      "rooms": "Noteiktas telpas",
+      "delete": "Dzēst cilni"
+    },
+    "roomMarker": "Telpa",
+    "roomMuted": "Izslēgta skaņa",
+    "requests": {
+      "title": "Pieprasījumi",
+      "back": "Atpakaļ",
+      "empty": "Nav atvērtu pieprasījumu",
+      "emptyDesc": "Kad tev sazināsies kāds nepazīstams, pieprasījums parādīsies šeit.",
+      "bannerTitle": "{{count}} jauni pieprasījumi",
+      "bannerHint": "Pieskaries, lai redzētu, kurš grib ar tevi sazināties.",
+      "bannerCta": "Atvērt",
+      "accept": "Pieņemt",
+      "reject": "Noraidīt"
+    }
   }
 }

@@ -93,8 +93,6 @@
   "dashboard": {
     "welcome": "Sveiki",
     "whatToDo": "Ką norite daryti?",
-    "chat": "Žinutės",
-    "chatDesc": "Žinutės ir grupės",
     "calendar": "Kalendorius",
     "calendarDesc": "Susitikimai ir renginiai",
     "contacts": "Kontaktai",
@@ -112,7 +110,9 @@
     "comingSoon": "Netrukus",
     "worldComingSoonToast": "World netrukus!",
     "calls": "Skambučiai",
-    "callsDesc": "Skambučių istorija"
+    "callsDesc": "Skambučių istorija",
+    "menschen": "Žmonės",
+    "menschenDesc": "Asmenys, grupės ir erdvės"
   },
   "chatList": {
     "title": "Žinutės",
@@ -1173,5 +1173,81 @@
   "calls": {
     "noCallsTitle": "Nėra skambučių",
     "noCallsDesc": "Skambučiai bus rodomi čia, kai paskambinsite ar gausite skambutį."
+  },
+  "menschen": {
+    "title": "Žmonės",
+    "empty": "Dar nėra veiklos",
+    "emptyDesc": "Vos pradėjus keistis žinutėmis ar skambučiais, asmenys atsiras čia.",
+    "childLockTitle": "Apsaugota paskyra",
+    "childLockDesc": "Gali kalbėtis tik su žmonėmis, kuriuos patvirtino tavo globėjas. Nepažįstamųjų užklausos eina tavo globėjui.",
+    "tabEmpty": "Nėra rezultatų",
+    "tabEmptyDesc": "Su dabartiniais filtrais nematomas joks įrašas. Pakoreguok kortelę arba grįžk į Veiklą.",
+    "callMissed": "Praleistas",
+    "callAudio": "Garso skambutis",
+    "callVideo": "Vaizdo skambutis",
+    "justNow": "ką tik",
+    "minutesAgo": "prieš {{n}} min",
+    "hoursAgo": "prieš {{n}} val",
+    "yesterday": "Vakar",
+    "callBtn": "Skambinti",
+    "videoBtn": "Vaizdo skambutis",
+    "openProfile": "Atidaryti {{name}} profilį",
+    "openChat": "Atidaryti pokalbį su {{name}}",
+    "tabs": {
+      "activity": "Veikla",
+      "unnamed": "Kortelė"
+    },
+    "sort": {
+      "activity": "Veikla",
+      "calls": "Skambučiai",
+      "az": "A–Z",
+      "za": "Z–A"
+    },
+    "menu": {
+      "title": "Meniu",
+      "activeTab": "Kortelė „{{name}}“",
+      "editActive": "Redaguoti kortelę",
+      "sort": "Rūšiuoti",
+      "newTab": "Nauja kortelė"
+    },
+    "kinds": {
+      "person": "Asmenys",
+      "group": "Grupės",
+      "room": "Erdvės"
+    },
+    "categories": {
+      "friends": "Draugai",
+      "family": "Šeima",
+      "work": "Darbas",
+      "child": "Vaikas"
+    },
+    "tabEditor": {
+      "titleNew": "Nauja kortelė",
+      "titleEdit": "Redaguoti kortelę",
+      "maxReached": "Jau sukūrei {{n}} savo kortelių — tai yra didžiausias skaičius.",
+      "name": "Pavadinimas",
+      "namePlaceholder": "pvz. Šeima, Darbas, Klubas…",
+      "sortMode": "Rūšiavimas",
+      "kinds": "Įrašo tipas",
+      "kindsHint": "Tuščia = rodyti visus tipus.",
+      "categories": "Kategorijos (tik asmenys)",
+      "categoriesHint": "Tuščia = visi asmenys be kategorijų filtro.",
+      "groups": "Tam tikros grupės",
+      "rooms": "Tam tikros erdvės",
+      "delete": "Ištrinti kortelę"
+    },
+    "roomMarker": "Erdvė",
+    "roomMuted": "Nutildyta",
+    "requests": {
+      "title": "Užklausos",
+      "back": "Atgal",
+      "empty": "Nėra atvirų užklausų",
+      "emptyDesc": "Kai nepažįstamasis tave susisiekia, užklausa atsiras čia.",
+      "bannerTitle": "{{count}} naujų užklausų",
+      "bannerHint": "Bakstelėk, kad pamatytum, kas nori su tavimi susisiekti.",
+      "bannerCta": "Atidaryti",
+      "accept": "Priimti",
+      "reject": "Atmesti"
+    }
   }
 }

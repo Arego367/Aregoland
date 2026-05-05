@@ -92,8 +92,6 @@
   "dashboard": {
     "welcome": "Välkommen",
     "whatToDo": "Vad vill du göra?",
-    "chat": "Meddelanden",
-    "chatDesc": "Meddelanden & grupper",
     "calendar": "Kalender",
     "calendarDesc": "Möten & evenemang",
     "contacts": "Kontakter",
@@ -111,7 +109,9 @@
     "comingSoon": "Snart",
     "worldComingSoonToast": "World kommer snart!",
     "calls": "Samtal",
-    "callsDesc": "Samtalshistorik"
+    "callsDesc": "Samtalshistorik",
+    "menschen": "Personer",
+    "menschenDesc": "Personer, grupper och utrymmen"
   },
   "chatList": {
     "title": "Meddelanden",
@@ -1172,5 +1172,81 @@
   "calls": {
     "noCallsTitle": "Inga samtal",
     "noCallsDesc": "Samtal visas här när du har ringt eller blivit uppringd."
+  },
+  "menschen": {
+    "title": "Personer",
+    "empty": "Ingen aktivitet ännu",
+    "emptyDesc": "Så snart du utbyter meddelanden eller samtal dyker personerna upp här.",
+    "childLockTitle": "Skyddat konto",
+    "childLockDesc": "Du kan bara prata med personer som din vårdnadshavare har godkänt. Förfrågningar från okända går till din vårdnadshavare.",
+    "tabEmpty": "Inga träffar",
+    "tabEmptyDesc": "Med aktuella filter syns inga poster. Ändra fliken eller gå tillbaka till Aktivitet.",
+    "callMissed": "Missat",
+    "callAudio": "Ljudsamtal",
+    "callVideo": "Videosamtal",
+    "justNow": "just nu",
+    "minutesAgo": "{{n}} min sedan",
+    "hoursAgo": "{{n}} h sedan",
+    "yesterday": "Igår",
+    "callBtn": "Ring",
+    "videoBtn": "Videosamtal",
+    "openProfile": "Öppna {{name}}s profil",
+    "openChat": "Öppna chatt med {{name}}",
+    "tabs": {
+      "activity": "Aktivitet",
+      "unnamed": "Flik"
+    },
+    "sort": {
+      "activity": "Aktivitet",
+      "calls": "Samtal",
+      "az": "A–Z",
+      "za": "Z–A"
+    },
+    "menu": {
+      "title": "Meny",
+      "activeTab": "Fliken ”{{name}}”",
+      "editActive": "Redigera flik",
+      "sort": "Sortera",
+      "newTab": "Ny flik"
+    },
+    "kinds": {
+      "person": "Personer",
+      "group": "Grupper",
+      "room": "Utrymmen"
+    },
+    "categories": {
+      "friends": "Vänner",
+      "family": "Familj",
+      "work": "Arbete",
+      "child": "Barn"
+    },
+    "tabEditor": {
+      "titleNew": "Ny flik",
+      "titleEdit": "Redigera flik",
+      "maxReached": "Du har redan skapat {{n}} egna flikar — det är gränsen.",
+      "name": "Namn",
+      "namePlaceholder": "t.ex. Familj, Arbete, Klubb…",
+      "sortMode": "Sortering",
+      "kinds": "Posttyp",
+      "kindsHint": "Tomt = visa alla typer.",
+      "categories": "Kategorier (endast personer)",
+      "categoriesHint": "Tomt = alla personer utan kategorifilter.",
+      "groups": "Specifika grupper",
+      "rooms": "Specifika utrymmen",
+      "delete": "Ta bort flik"
+    },
+    "roomMarker": "Utrymme",
+    "roomMuted": "Tystad",
+    "requests": {
+      "title": "Förfrågningar",
+      "back": "Tillbaka",
+      "empty": "Inga öppna förfrågningar",
+      "emptyDesc": "När någon okänd kontaktar dig dyker förfrågan upp här.",
+      "bannerTitle": "{{count}} ny(a) förfrågan/förfrågningar",
+      "bannerHint": "Tryck för att se vem som vill nå dig.",
+      "bannerCta": "Öppna",
+      "accept": "Godkänn",
+      "reject": "Avvisa"
+    }
   }
 }

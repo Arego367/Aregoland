@@ -112,8 +112,6 @@
   "dashboard": {
     "welcome": "Welcome",
     "whatToDo": "What would you like to do?",
-    "chat": "Messages",
-    "chatDesc": "Messages & Groups",
     "calendar": "Calendar",
     "calendarDesc": "Appointments & Events",
     "contacts": "Contacts",
@@ -131,7 +129,9 @@
     "comingSoon": "Soon",
     "worldComingSoonToast": "World is coming soon!",
     "calls": "Calls",
-    "callsDesc": "Call history"
+    "callsDesc": "Call history",
+    "menschen": "People",
+    "menschenDesc": "People, groups & spaces"
   },
   "chatList": {
     "title": "Messages",
@@ -1318,5 +1318,81 @@
   "calls": {
     "noCallsTitle": "No calls yet",
     "noCallsDesc": "Calls will appear here once you've made or received a call."
+  },
+  "menschen": {
+    "title": "People",
+    "empty": "No activity yet",
+    "emptyDesc": "As soon as you exchange messages or calls, people will appear here.",
+    "childLockTitle": "Protected account",
+    "childLockDesc": "You can only talk to people that your guardian has approved for you. Requests from strangers go to your guardian.",
+    "tabEmpty": "No matches",
+    "tabEmptyDesc": "No entries are visible with the current filters. Adjust the tab or switch back to Activity.",
+    "callMissed": "Missed",
+    "callAudio": "Audio call",
+    "callVideo": "Video call",
+    "justNow": "just now",
+    "minutesAgo": "{{n}} min ago",
+    "hoursAgo": "{{n}} h ago",
+    "yesterday": "Yesterday",
+    "callBtn": "Call",
+    "videoBtn": "Video call",
+    "openProfile": "Open {{name}}'s profile",
+    "openChat": "Open chat with {{name}}",
+    "tabs": {
+      "activity": "Activity",
+      "unnamed": "Tab"
+    },
+    "sort": {
+      "activity": "Activity",
+      "calls": "Calls",
+      "az": "A–Z",
+      "za": "Z–A"
+    },
+    "menu": {
+      "title": "Menu",
+      "activeTab": "Tab „{{name}}”",
+      "editActive": "Edit tab",
+      "sort": "Sort",
+      "newTab": "New tab"
+    },
+    "kinds": {
+      "person": "People",
+      "group": "Groups",
+      "room": "Spaces"
+    },
+    "categories": {
+      "friends": "Friends",
+      "family": "Family",
+      "work": "Work",
+      "child": "Child"
+    },
+    "tabEditor": {
+      "titleNew": "New tab",
+      "titleEdit": "Edit tab",
+      "maxReached": "You already created {{n}} custom tabs — that is the maximum.",
+      "name": "Name",
+      "namePlaceholder": "e.g. Family, Work, Club…",
+      "sortMode": "Sort order",
+      "kinds": "Entry type",
+      "kindsHint": "Empty = show all types.",
+      "categories": "Categories (people only)",
+      "categoriesHint": "Empty = all people without category filter.",
+      "groups": "Specific groups",
+      "rooms": "Specific spaces",
+      "delete": "Delete tab"
+    },
+    "roomMarker": "Space",
+    "roomMuted": "Muted",
+    "requests": {
+      "title": "Requests",
+      "back": "Back",
+      "empty": "No open requests",
+      "emptyDesc": "When someone unknown contacts you, the request appears here.",
+      "bannerTitle": "{{count}} new request(s)",
+      "bannerHint": "Tap to see who wants to reach you.",
+      "bannerCta": "Open",
+      "accept": "Accept",
+      "reject": "Reject"
+    }
   }
 }

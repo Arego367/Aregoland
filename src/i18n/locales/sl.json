@@ -92,8 +92,6 @@
   "dashboard": {
     "welcome": "Dobrodošel/-a",
     "whatToDo": "Kaj želiš storiti?",
-    "chat": "Sporočila",
-    "chatDesc": "Sporočila in skupine",
     "calendar": "Koledar",
     "calendarDesc": "Termini in dogodki",
     "contacts": "Stiki",
@@ -111,7 +109,9 @@
     "comingSoon": "Kmalu",
     "worldComingSoonToast": "World prihaja kmalu!",
     "calls": "Klici",
-    "callsDesc": "Zgodovina klicev"
+    "callsDesc": "Zgodovina klicev",
+    "menschen": "Ljudje",
+    "menschenDesc": "Osebe, skupine in prostori"
   },
   "chatList": {
     "title": "Sporočila",
@@ -1172,5 +1172,81 @@
   "calls": {
     "noCallsTitle": "Ni klicev",
     "noCallsDesc": "Klici se bodo prikazali tukaj, ko boste opravili ali prejeli klic."
+  },
+  "menschen": {
+    "title": "Ljudje",
+    "empty": "Še ni dejavnosti",
+    "emptyDesc": "Takoj ko izmenjaš sporočila ali klice, se bodo osebe prikazale tukaj.",
+    "childLockTitle": "Zaščiten račun",
+    "childLockDesc": "Govoriš lahko samo z osebami, ki jih je odobril tvoj skrbnik. Zahteve neznancev gredo tvojemu skrbniku.",
+    "tabEmpty": "Ni zadetkov",
+    "tabEmptyDesc": "S trenutnimi filtri ni vidnih vnosov. Prilagodi zavihek ali se vrni na Dejavnost.",
+    "callMissed": "Zgrešeno",
+    "callAudio": "Avdio klic",
+    "callVideo": "Videoklic",
+    "justNow": "ravnokar",
+    "minutesAgo": "pred {{n}} min",
+    "hoursAgo": "pred {{n}} h",
+    "yesterday": "Včeraj",
+    "callBtn": "Pokliči",
+    "videoBtn": "Videoklic",
+    "openProfile": "Odpri profil osebe {{name}}",
+    "openChat": "Odpri klepet z {{name}}",
+    "tabs": {
+      "activity": "Dejavnost",
+      "unnamed": "Zavihek"
+    },
+    "sort": {
+      "activity": "Dejavnost",
+      "calls": "Klici",
+      "az": "A–Ž",
+      "za": "Ž–A"
+    },
+    "menu": {
+      "title": "Meni",
+      "activeTab": "Zavihek »{{name}}«",
+      "editActive": "Uredi zavihek",
+      "sort": "Razvrsti",
+      "newTab": "Nov zavihek"
+    },
+    "kinds": {
+      "person": "Osebe",
+      "group": "Skupine",
+      "room": "Prostori"
+    },
+    "categories": {
+      "friends": "Prijatelji",
+      "family": "Družina",
+      "work": "Delo",
+      "child": "Otrok"
+    },
+    "tabEditor": {
+      "titleNew": "Nov zavihek",
+      "titleEdit": "Uredi zavihek",
+      "maxReached": "Ustvaril/a si že {{n}} lastnih zavihkov — to je največ.",
+      "name": "Ime",
+      "namePlaceholder": "npr. Družina, Delo, Klub…",
+      "sortMode": "Razvrščanje",
+      "kinds": "Vrsta vnosa",
+      "kindsHint": "Prazno = prikaži vse vrste.",
+      "categories": "Kategorije (samo osebe)",
+      "categoriesHint": "Prazno = vse osebe brez filtra kategorije.",
+      "groups": "Določene skupine",
+      "rooms": "Določeni prostori",
+      "delete": "Izbriši zavihek"
+    },
+    "roomMarker": "Prostor",
+    "roomMuted": "Utišano",
+    "requests": {
+      "title": "Zahteve",
+      "back": "Nazaj",
+      "empty": "Ni odprtih zahtev",
+      "emptyDesc": "Ko te kontaktira nekdo neznan, se zahteva pojavi tukaj.",
+      "bannerTitle": "{{count}} novih zahtev",
+      "bannerHint": "Tapni, da vidiš, kdo te želi doseči.",
+      "bannerCta": "Odpri",
+      "accept": "Sprejmi",
+      "reject": "Zavrni"
+    }
   }
 }

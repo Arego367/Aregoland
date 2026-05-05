@@ -92,8 +92,6 @@
   "dashboard": {
     "welcome": "Bienvenido",
     "whatToDo": "¿Qué quieres hacer?",
-    "chat": "Mensajes",
-    "chatDesc": "Mensajes y grupos",
     "calendar": "Calendario",
     "calendarDesc": "Citas y eventos",
     "contacts": "Contactos",
@@ -111,7 +109,9 @@
     "comingSoon": "Pronto",
     "worldComingSoonToast": "¡World llega pronto!",
     "calls": "Llamadas",
-    "callsDesc": "Historial de llamadas"
+    "callsDesc": "Historial de llamadas",
+    "menschen": "Personas",
+    "menschenDesc": "Personas, grupos y espacios"
   },
   "chatList": {
     "title": "Mensajes",
@@ -1172,5 +1172,81 @@
   "calls": {
     "noCallsTitle": "Sin llamadas",
     "noCallsDesc": "Las llamadas aparecerán aquí una vez que hayas realizado o recibido una."
+  },
+  "menschen": {
+    "title": "Personas",
+    "empty": "Aún sin actividad",
+    "emptyDesc": "En cuanto intercambies mensajes o llamadas, las personas aparecerán aquí.",
+    "childLockTitle": "Cuenta protegida",
+    "childLockDesc": "Solo puedes hablar con personas que tu tutor haya aprobado. Las solicitudes de desconocidos van a tu tutor.",
+    "tabEmpty": "Sin resultados",
+    "tabEmptyDesc": "No hay entradas visibles con los filtros actuales. Ajusta la pestaña o vuelve a Actividad.",
+    "callMissed": "Perdida",
+    "callAudio": "Llamada de audio",
+    "callVideo": "Videollamada",
+    "justNow": "ahora mismo",
+    "minutesAgo": "hace {{n}} min",
+    "hoursAgo": "hace {{n}} h",
+    "yesterday": "Ayer",
+    "callBtn": "Llamar",
+    "videoBtn": "Videollamada",
+    "openProfile": "Abrir perfil de {{name}}",
+    "openChat": "Abrir chat con {{name}}",
+    "tabs": {
+      "activity": "Actividad",
+      "unnamed": "Pestaña"
+    },
+    "sort": {
+      "activity": "Actividad",
+      "calls": "Llamadas",
+      "az": "A–Z",
+      "za": "Z–A"
+    },
+    "menu": {
+      "title": "Menú",
+      "activeTab": "Pestaña «{{name}}»",
+      "editActive": "Editar pestaña",
+      "sort": "Ordenar",
+      "newTab": "Nueva pestaña"
+    },
+    "kinds": {
+      "person": "Personas",
+      "group": "Grupos",
+      "room": "Espacios"
+    },
+    "categories": {
+      "friends": "Amigos",
+      "family": "Familia",
+      "work": "Trabajo",
+      "child": "Niño"
+    },
+    "tabEditor": {
+      "titleNew": "Nueva pestaña",
+      "titleEdit": "Editar pestaña",
+      "maxReached": "Ya creaste {{n}} pestañas propias — es el límite.",
+      "name": "Nombre",
+      "namePlaceholder": "p. ej. Familia, Trabajo, Club…",
+      "sortMode": "Orden",
+      "kinds": "Tipo de entrada",
+      "kindsHint": "Vacío = mostrar todos los tipos.",
+      "categories": "Categorías (solo personas)",
+      "categoriesHint": "Vacío = todas las personas sin filtro de categoría.",
+      "groups": "Grupos específicos",
+      "rooms": "Espacios específicos",
+      "delete": "Eliminar pestaña"
+    },
+    "roomMarker": "Espacio",
+    "roomMuted": "Silenciado",
+    "requests": {
+      "title": "Solicitudes",
+      "back": "Atrás",
+      "empty": "Sin solicitudes pendientes",
+      "emptyDesc": "Cuando alguien desconocido te contacte, la solicitud aparecerá aquí.",
+      "bannerTitle": "{{count}} solicitud(es) nueva(s)",
+      "bannerHint": "Toca para ver quién quiere contactarte.",
+      "bannerCta": "Abrir",
+      "accept": "Aceptar",
+      "reject": "Rechazar"
+    }
   }
 }

@@ -92,8 +92,6 @@
   "dashboard": {
     "welcome": "Bem-vindo",
     "whatToDo": "O que deseja fazer?",
-    "chat": "Mensagens",
-    "chatDesc": "Mensagens e grupos",
     "calendar": "Calendário",
     "calendarDesc": "Compromissos e eventos",
     "contacts": "Contactos",
@@ -111,7 +109,9 @@
     "comingSoon": "Em breve",
     "worldComingSoonToast": "World chega em breve!",
     "calls": "Chamadas",
-    "callsDesc": "Histórico de chamadas"
+    "callsDesc": "Histórico de chamadas",
+    "menschen": "Pessoas",
+    "menschenDesc": "Pessoas, grupos e espaços"
   },
   "chatList": {
     "title": "Mensagens",
@@ -1172,5 +1172,81 @@
   "calls": {
     "noCallsTitle": "Sem chamadas",
     "noCallsDesc": "As chamadas aparecerão aqui assim que efetuar ou receber uma."
+  },
+  "menschen": {
+    "title": "Pessoas",
+    "empty": "Ainda sem atividade",
+    "emptyDesc": "Assim que trocares mensagens ou chamadas, as pessoas aparecerão aqui.",
+    "childLockTitle": "Conta protegida",
+    "childLockDesc": "Só podes falar com pessoas que o teu responsável aprovou. Os pedidos de estranhos vão para o teu responsável.",
+    "tabEmpty": "Sem resultados",
+    "tabEmptyDesc": "Não há entradas visíveis com os filtros atuais. Ajusta o separador ou volta para Atividade.",
+    "callMissed": "Perdida",
+    "callAudio": "Chamada de áudio",
+    "callVideo": "Chamada de vídeo",
+    "justNow": "agora mesmo",
+    "minutesAgo": "há {{n}} min",
+    "hoursAgo": "há {{n}} h",
+    "yesterday": "Ontem",
+    "callBtn": "Chamar",
+    "videoBtn": "Chamada de vídeo",
+    "openProfile": "Abrir perfil de {{name}}",
+    "openChat": "Abrir conversa com {{name}}",
+    "tabs": {
+      "activity": "Atividade",
+      "unnamed": "Separador"
+    },
+    "sort": {
+      "activity": "Atividade",
+      "calls": "Chamadas",
+      "az": "A–Z",
+      "za": "Z–A"
+    },
+    "menu": {
+      "title": "Menu",
+      "activeTab": "Separador «{{name}}»",
+      "editActive": "Editar separador",
+      "sort": "Ordenar",
+      "newTab": "Novo separador"
+    },
+    "kinds": {
+      "person": "Pessoas",
+      "group": "Grupos",
+      "room": "Espaços"
+    },
+    "categories": {
+      "friends": "Amigos",
+      "family": "Família",
+      "work": "Trabalho",
+      "child": "Criança"
+    },
+    "tabEditor": {
+      "titleNew": "Novo separador",
+      "titleEdit": "Editar separador",
+      "maxReached": "Já criaste {{n}} separadores próprios — é o limite.",
+      "name": "Nome",
+      "namePlaceholder": "ex. Família, Trabalho, Clube…",
+      "sortMode": "Ordenação",
+      "kinds": "Tipo de entrada",
+      "kindsHint": "Vazio = mostrar todos os tipos.",
+      "categories": "Categorias (só pessoas)",
+      "categoriesHint": "Vazio = todas as pessoas sem filtro de categoria.",
+      "groups": "Grupos específicos",
+      "rooms": "Espaços específicos",
+      "delete": "Eliminar separador"
+    },
+    "roomMarker": "Espaço",
+    "roomMuted": "Silenciado",
+    "requests": {
+      "title": "Pedidos",
+      "back": "Voltar",
+      "empty": "Sem pedidos pendentes",
+      "emptyDesc": "Quando alguém desconhecido te contactar, o pedido aparece aqui.",
+      "bannerTitle": "{{count}} novo(s) pedido(s)",
+      "bannerHint": "Toca para ver quem te quer contactar.",
+      "bannerCta": "Abrir",
+      "accept": "Aceitar",
+      "reject": "Recusar"
+    }
   }
 }

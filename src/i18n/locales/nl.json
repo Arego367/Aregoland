@@ -92,8 +92,6 @@
   "dashboard": {
     "welcome": "Welkom",
     "whatToDo": "Wat wil je doen?",
-    "chat": "Berichten",
-    "chatDesc": "Berichten & groepen",
     "calendar": "Kalender",
     "calendarDesc": "Afspraken & evenementen",
     "contacts": "Contacten",
@@ -111,7 +109,9 @@
     "comingSoon": "Binnenkort",
     "worldComingSoonToast": "World komt binnenkort!",
     "calls": "Oproepen",
-    "callsDesc": "Belgeschiedenis"
+    "callsDesc": "Belgeschiedenis",
+    "menschen": "Mensen",
+    "menschenDesc": "Personen, groepen en ruimtes"
   },
   "chatList": {
     "title": "Berichten",
@@ -1172,5 +1172,81 @@
   "calls": {
     "noCallsTitle": "Nog geen oproepen",
     "noCallsDesc": "Oproepen verschijnen hier zodra je een oproep hebt gepleegd of ontvangen."
+  },
+  "menschen": {
+    "title": "Mensen",
+    "empty": "Nog geen activiteit",
+    "emptyDesc": "Zodra je berichten of oproepen uitwisselt, verschijnen de personen hier.",
+    "childLockTitle": "Beveiligd account",
+    "childLockDesc": "Je kunt alleen praten met mensen die je voogd heeft goedgekeurd. Verzoeken van vreemden gaan naar je voogd.",
+    "tabEmpty": "Geen treffers",
+    "tabEmptyDesc": "Met de huidige filters zijn geen vermeldingen zichtbaar. Pas het tabblad aan of ga terug naar Activiteit.",
+    "callMissed": "Gemist",
+    "callAudio": "Audio-oproep",
+    "callVideo": "Video-oproep",
+    "justNow": "zojuist",
+    "minutesAgo": "{{n}} min geleden",
+    "hoursAgo": "{{n}} u geleden",
+    "yesterday": "Gisteren",
+    "callBtn": "Bellen",
+    "videoBtn": "Video-oproep",
+    "openProfile": "Profiel van {{name}} openen",
+    "openChat": "Chat met {{name}} openen",
+    "tabs": {
+      "activity": "Activiteit",
+      "unnamed": "Tabblad"
+    },
+    "sort": {
+      "activity": "Activiteit",
+      "calls": "Oproepen",
+      "az": "A–Z",
+      "za": "Z–A"
+    },
+    "menu": {
+      "title": "Menu",
+      "activeTab": "Tabblad „{{name}}”",
+      "editActive": "Tabblad bewerken",
+      "sort": "Sorteren",
+      "newTab": "Nieuw tabblad"
+    },
+    "kinds": {
+      "person": "Personen",
+      "group": "Groepen",
+      "room": "Ruimtes"
+    },
+    "categories": {
+      "friends": "Vrienden",
+      "family": "Familie",
+      "work": "Werk",
+      "child": "Kind"
+    },
+    "tabEditor": {
+      "titleNew": "Nieuw tabblad",
+      "titleEdit": "Tabblad bewerken",
+      "maxReached": "Je hebt al {{n}} eigen tabbladen — dat is de limiet.",
+      "name": "Naam",
+      "namePlaceholder": "bijv. Familie, Werk, Vereniging…",
+      "sortMode": "Sortering",
+      "kinds": "Soort vermelding",
+      "kindsHint": "Leeg = alle soorten tonen.",
+      "categories": "Categorieën (alleen personen)",
+      "categoriesHint": "Leeg = alle personen zonder categoriefilter.",
+      "groups": "Specifieke groepen",
+      "rooms": "Specifieke ruimtes",
+      "delete": "Tabblad verwijderen"
+    },
+    "roomMarker": "Ruimte",
+    "roomMuted": "Gedempt",
+    "requests": {
+      "title": "Verzoeken",
+      "back": "Terug",
+      "empty": "Geen openstaande verzoeken",
+      "emptyDesc": "Wanneer een onbekende contact opneemt, verschijnt het verzoek hier.",
+      "bannerTitle": "{{count}} nieuw(e) verzoek(en)",
+      "bannerHint": "Tik om te zien wie je wil bereiken.",
+      "bannerCta": "Openen",
+      "accept": "Accepteren",
+      "reject": "Weigeren"
+    }
   }
 }

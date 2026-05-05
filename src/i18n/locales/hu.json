@@ -92,8 +92,6 @@
   "dashboard": {
     "welcome": "Üdvözlünk",
     "whatToDo": "Mit szeretnél csinálni?",
-    "chat": "Üzenetek",
-    "chatDesc": "Üzenetek és csoportok",
     "calendar": "Naptár",
     "calendarDesc": "Időpontok és események",
     "contacts": "Névjegyek",
@@ -111,7 +109,9 @@
     "comingSoon": "Hamarosan",
     "worldComingSoonToast": "World hamarosan érkezik!",
     "calls": "Hívások",
-    "callsDesc": "Híváselőzmények"
+    "callsDesc": "Híváselőzmények",
+    "menschen": "Emberek",
+    "menschenDesc": "Emberek, csoportok és terek"
   },
   "chatList": {
     "title": "Üzenetek",
@@ -1172,5 +1172,81 @@
   "calls": {
     "noCallsTitle": "Nincs hívás",
     "noCallsDesc": "A hívások megjelennek itt, amint hívást kezdeményezett vagy fogadott."
+  },
+  "menschen": {
+    "title": "Emberek",
+    "empty": "Még nincs tevékenység",
+    "emptyDesc": "Amint üzeneteket vagy hívásokat váltasz, az emberek itt jelennek meg.",
+    "childLockTitle": "Védett fiók",
+    "childLockDesc": "Csak olyan emberekkel beszélhetsz, akiket a gondviselőd jóváhagyott. Az ismeretlenek kérései a gondviselődhöz mennek.",
+    "tabEmpty": "Nincs találat",
+    "tabEmptyDesc": "A jelenlegi szűrőkkel nincsenek látható bejegyzések. Módosítsd a lapot, vagy térj vissza a Tevékenységhez.",
+    "callMissed": "Nem fogadott",
+    "callAudio": "Hanghívás",
+    "callVideo": "Videóhívás",
+    "justNow": "most",
+    "minutesAgo": "{{n}} perce",
+    "hoursAgo": "{{n}} órája",
+    "yesterday": "Tegnap",
+    "callBtn": "Hívás",
+    "videoBtn": "Videóhívás",
+    "openProfile": "{{name}} profiljának megnyitása",
+    "openChat": "Csevegés megnyitása {{name}} névvel",
+    "tabs": {
+      "activity": "Tevékenység",
+      "unnamed": "Lap"
+    },
+    "sort": {
+      "activity": "Tevékenység",
+      "calls": "Hívások",
+      "az": "A–Z",
+      "za": "Z–A"
+    },
+    "menu": {
+      "title": "Menü",
+      "activeTab": "„{{name}}” lap",
+      "editActive": "Lap szerkesztése",
+      "sort": "Rendezés",
+      "newTab": "Új lap"
+    },
+    "kinds": {
+      "person": "Emberek",
+      "group": "Csoportok",
+      "room": "Terek"
+    },
+    "categories": {
+      "friends": "Barátok",
+      "family": "Család",
+      "work": "Munka",
+      "child": "Gyerek"
+    },
+    "tabEditor": {
+      "titleNew": "Új lap",
+      "titleEdit": "Lap szerkesztése",
+      "maxReached": "Már létrehoztál {{n}} saját lapot — ez a felső határ.",
+      "name": "Név",
+      "namePlaceholder": "pl. Család, Munka, Klub…",
+      "sortMode": "Rendezés",
+      "kinds": "Bejegyzés típusa",
+      "kindsHint": "Üres = minden típus megjelenítése.",
+      "categories": "Kategóriák (csak emberek)",
+      "categoriesHint": "Üres = minden ember kategóriaszűrő nélkül.",
+      "groups": "Adott csoportok",
+      "rooms": "Adott terek",
+      "delete": "Lap törlése"
+    },
+    "roomMarker": "Tér",
+    "roomMuted": "Némítva",
+    "requests": {
+      "title": "Kérések",
+      "back": "Vissza",
+      "empty": "Nincs nyitott kérés",
+      "emptyDesc": "Ha egy ismeretlen kapcsolatba lép veled, a kérés itt jelenik meg.",
+      "bannerTitle": "{{count}} új kérés",
+      "bannerHint": "Koppints, hogy lásd, ki szeretne elérni.",
+      "bannerCta": "Megnyitás",
+      "accept": "Elfogadás",
+      "reject": "Elutasítás"
+    }
   }
 }

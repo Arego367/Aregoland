@@ -92,8 +92,6 @@
   "dashboard": {
     "welcome": "Bun venit",
     "whatToDo": "Ce dorești să faci?",
-    "chat": "Mesaje",
-    "chatDesc": "Mesaje și grupuri",
     "calendar": "Calendar",
     "calendarDesc": "Întâlniri și evenimente",
     "contacts": "Contacte",
@@ -111,7 +109,9 @@
     "comingSoon": "În curând",
     "worldComingSoonToast": "World vine în curând!",
     "calls": "Apeluri",
-    "callsDesc": "Istoric apeluri"
+    "callsDesc": "Istoric apeluri",
+    "menschen": "Persoane",
+    "menschenDesc": "Persoane, grupuri și spații"
   },
   "chatList": {
     "title": "Mesaje",
@@ -1172,5 +1172,81 @@
   "calls": {
     "noCallsTitle": "Niciun apel",
     "noCallsDesc": "Apelurile vor apărea aici odată ce ați efectuat sau primit unul."
+  },
+  "menschen": {
+    "title": "Persoane",
+    "empty": "Încă nicio activitate",
+    "emptyDesc": "De îndată ce schimbi mesaje sau apeluri, persoanele apar aici.",
+    "childLockTitle": "Cont protejat",
+    "childLockDesc": "Poți vorbi doar cu persoane aprobate de tutorele tău. Solicitările de la necunoscuți merg la tutorele tău.",
+    "tabEmpty": "Niciun rezultat",
+    "tabEmptyDesc": "Cu filtrele actuale nu sunt vizibile intrări. Ajustează fila sau revino la Activitate.",
+    "callMissed": "Pierdut",
+    "callAudio": "Apel audio",
+    "callVideo": "Apel video",
+    "justNow": "chiar acum",
+    "minutesAgo": "acum {{n}} min",
+    "hoursAgo": "acum {{n}} h",
+    "yesterday": "Ieri",
+    "callBtn": "Sună",
+    "videoBtn": "Apel video",
+    "openProfile": "Deschide profilul lui {{name}}",
+    "openChat": "Deschide conversația cu {{name}}",
+    "tabs": {
+      "activity": "Activitate",
+      "unnamed": "Filă"
+    },
+    "sort": {
+      "activity": "Activitate",
+      "calls": "Apeluri",
+      "az": "A–Z",
+      "za": "Z–A"
+    },
+    "menu": {
+      "title": "Meniu",
+      "activeTab": "Fila „{{name}}”",
+      "editActive": "Editează fila",
+      "sort": "Sortează",
+      "newTab": "Filă nouă"
+    },
+    "kinds": {
+      "person": "Persoane",
+      "group": "Grupuri",
+      "room": "Spații"
+    },
+    "categories": {
+      "friends": "Prieteni",
+      "family": "Familie",
+      "work": "Muncă",
+      "child": "Copil"
+    },
+    "tabEditor": {
+      "titleNew": "Filă nouă",
+      "titleEdit": "Editează fila",
+      "maxReached": "Ai creat deja {{n}} file proprii — aceasta este limita.",
+      "name": "Nume",
+      "namePlaceholder": "ex. Familie, Muncă, Club…",
+      "sortMode": "Sortare",
+      "kinds": "Tip intrare",
+      "kindsHint": "Gol = afișează toate tipurile.",
+      "categories": "Categorii (doar persoane)",
+      "categoriesHint": "Gol = toate persoanele fără filtru de categorie.",
+      "groups": "Grupuri specifice",
+      "rooms": "Spații specifice",
+      "delete": "Șterge fila"
+    },
+    "roomMarker": "Spațiu",
+    "roomMuted": "Mut",
+    "requests": {
+      "title": "Solicitări",
+      "back": "Înapoi",
+      "empty": "Nicio solicitare în așteptare",
+      "emptyDesc": "Când cineva necunoscut te contactează, solicitarea apare aici.",
+      "bannerTitle": "{{count}} solicitare/solicitări noi",
+      "bannerHint": "Atinge pentru a vedea cine vrea să te contacteze.",
+      "bannerCta": "Deschide",
+      "accept": "Acceptă",
+      "reject": "Respinge"
+    }
   }
 }

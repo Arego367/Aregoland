@@ -92,8 +92,6 @@
   "dashboard": {
     "welcome": "Bienvenue",
     "whatToDo": "Que souhaitez-vous faire ?",
-    "chat": "Messages",
-    "chatDesc": "Messages et groupes",
     "calendar": "Calendrier",
     "calendarDesc": "Rendez-vous et événements",
     "contacts": "Contacts",
@@ -111,7 +109,9 @@
     "comingSoon": "Bientôt",
     "worldComingSoonToast": "World arrive bientôt !",
     "calls": "Appels",
-    "callsDesc": "Historique des appels"
+    "callsDesc": "Historique des appels",
+    "menschen": "Personnes",
+    "menschenDesc": "Personnes, groupes et espaces"
   },
   "chatList": {
     "title": "Messages",
@@ -1172,5 +1172,81 @@
   "calls": {
     "noCallsTitle": "Aucun appel",
     "noCallsDesc": "Les appels apparaîtront ici une fois que vous en aurez passé ou reçu un."
+  },
+  "menschen": {
+    "title": "Personnes",
+    "empty": "Aucune activité",
+    "emptyDesc": "Dès que tu échanges des messages ou des appels, les personnes apparaîtront ici.",
+    "childLockTitle": "Compte protégé",
+    "childLockDesc": "Tu ne peux parler qu’aux personnes que ton tuteur a approuvées. Les demandes d’inconnus vont à ton tuteur.",
+    "tabEmpty": "Aucun résultat",
+    "tabEmptyDesc": "Aucune entrée n’est visible avec les filtres actuels. Modifie l’onglet ou reviens à Activité.",
+    "callMissed": "Manqué",
+    "callAudio": "Appel audio",
+    "callVideo": "Appel vidéo",
+    "justNow": "à l’instant",
+    "minutesAgo": "il y a {{n}} min",
+    "hoursAgo": "il y a {{n}} h",
+    "yesterday": "Hier",
+    "callBtn": "Appeler",
+    "videoBtn": "Appel vidéo",
+    "openProfile": "Ouvrir le profil de {{name}}",
+    "openChat": "Ouvrir la discussion avec {{name}}",
+    "tabs": {
+      "activity": "Activité",
+      "unnamed": "Onglet"
+    },
+    "sort": {
+      "activity": "Activité",
+      "calls": "Appels",
+      "az": "A–Z",
+      "za": "Z–A"
+    },
+    "menu": {
+      "title": "Menu",
+      "activeTab": "Onglet « {{name}} »",
+      "editActive": "Modifier l’onglet",
+      "sort": "Trier",
+      "newTab": "Nouvel onglet"
+    },
+    "kinds": {
+      "person": "Personnes",
+      "group": "Groupes",
+      "room": "Espaces"
+    },
+    "categories": {
+      "friends": "Amis",
+      "family": "Famille",
+      "work": "Travail",
+      "child": "Enfant"
+    },
+    "tabEditor": {
+      "titleNew": "Nouvel onglet",
+      "titleEdit": "Modifier l’onglet",
+      "maxReached": "Tu as déjà créé {{n}} onglets personnels — c’est la limite.",
+      "name": "Nom",
+      "namePlaceholder": "p. ex. Famille, Travail, Club…",
+      "sortMode": "Tri",
+      "kinds": "Type d’entrée",
+      "kindsHint": "Vide = afficher tous les types.",
+      "categories": "Catégories (personnes uniquement)",
+      "categoriesHint": "Vide = toutes les personnes sans filtre de catégorie.",
+      "groups": "Groupes spécifiques",
+      "rooms": "Espaces spécifiques",
+      "delete": "Supprimer l’onglet"
+    },
+    "roomMarker": "Espace",
+    "roomMuted": "Muet",
+    "requests": {
+      "title": "Demandes",
+      "back": "Retour",
+      "empty": "Aucune demande en attente",
+      "emptyDesc": "Quand un inconnu te contacte, la demande apparaît ici.",
+      "bannerTitle": "{{count}} nouvelle(s) demande(s)",
+      "bannerHint": "Appuie pour voir qui veut te joindre.",
+      "bannerCta": "Ouvrir",
+      "accept": "Accepter",
+      "reject": "Refuser"
+    }
   }
 }

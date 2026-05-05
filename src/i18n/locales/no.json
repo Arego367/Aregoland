@@ -92,8 +92,6 @@
   "dashboard": {
     "welcome": "Velkommen",
     "whatToDo": "Hva vil du gjøre?",
-    "chat": "Meldinger",
-    "chatDesc": "Meldinger og grupper",
     "calendar": "Kalender",
     "calendarDesc": "Avtaler og hendelser",
     "contacts": "Kontakter",
@@ -111,7 +109,9 @@
     "comingSoon": "Snart",
     "worldComingSoonToast": "World kommer snart!",
     "calls": "Samtaler",
-    "callsDesc": "Anropshistorikk"
+    "callsDesc": "Anropshistorikk",
+    "menschen": "Personer",
+    "menschenDesc": "Personer, grupper og rom"
   },
   "chatList": {
     "title": "Meldinger",
@@ -1172,5 +1172,81 @@
   "calls": {
     "noCallsTitle": "Ingen samtaler",
     "noCallsDesc": "Samtaler vises her når du har foretatt eller mottatt et anrop."
+  },
+  "menschen": {
+    "title": "Personer",
+    "empty": "Ingen aktivitet ennå",
+    "emptyDesc": "Så snart du utveksler meldinger eller anrop, vises personene her.",
+    "childLockTitle": "Beskyttet konto",
+    "childLockDesc": "Du kan bare snakke med personer som vergen din har godkjent. Forespørsler fra ukjente går til vergen din.",
+    "tabEmpty": "Ingen treff",
+    "tabEmptyDesc": "Med de gjeldende filtrene er ingen oppføringer synlige. Juster fanen eller gå tilbake til Aktivitet.",
+    "callMissed": "Tapt",
+    "callAudio": "Lydanrop",
+    "callVideo": "Videoanrop",
+    "justNow": "akkurat nå",
+    "minutesAgo": "for {{n}} min siden",
+    "hoursAgo": "for {{n}} t siden",
+    "yesterday": "I går",
+    "callBtn": "Ring",
+    "videoBtn": "Videoanrop",
+    "openProfile": "Åpne profilen til {{name}}",
+    "openChat": "Åpne samtale med {{name}}",
+    "tabs": {
+      "activity": "Aktivitet",
+      "unnamed": "Fane"
+    },
+    "sort": {
+      "activity": "Aktivitet",
+      "calls": "Anrop",
+      "az": "A–Z",
+      "za": "Z–A"
+    },
+    "menu": {
+      "title": "Meny",
+      "activeTab": "Fanen «{{name}}»",
+      "editActive": "Rediger fane",
+      "sort": "Sorter",
+      "newTab": "Ny fane"
+    },
+    "kinds": {
+      "person": "Personer",
+      "group": "Grupper",
+      "room": "Rom"
+    },
+    "categories": {
+      "friends": "Venner",
+      "family": "Familie",
+      "work": "Arbeid",
+      "child": "Barn"
+    },
+    "tabEditor": {
+      "titleNew": "Ny fane",
+      "titleEdit": "Rediger fane",
+      "maxReached": "Du har allerede opprettet {{n}} egne faner — det er grensen.",
+      "name": "Navn",
+      "namePlaceholder": "f.eks. Familie, Arbeid, Klubb…",
+      "sortMode": "Sortering",
+      "kinds": "Oppføringstype",
+      "kindsHint": "Tom = vis alle typer.",
+      "categories": "Kategorier (kun personer)",
+      "categoriesHint": "Tom = alle personer uten kategorifilter.",
+      "groups": "Bestemte grupper",
+      "rooms": "Bestemte rom",
+      "delete": "Slett fane"
+    },
+    "roomMarker": "Rom",
+    "roomMuted": "Dempet",
+    "requests": {
+      "title": "Forespørsler",
+      "back": "Tilbake",
+      "empty": "Ingen åpne forespørsler",
+      "emptyDesc": "Når en ukjent kontakter deg, vises forespørselen her.",
+      "bannerTitle": "{{count}} nye forespørsler",
+      "bannerHint": "Trykk for å se hvem som vil nå deg.",
+      "bannerCta": "Åpne",
+      "accept": "Godta",
+      "reject": "Avvis"
+    }
   }
 }

@@ -92,8 +92,6 @@
   "dashboard": {
     "welcome": "Tere tulemast",
     "whatToDo": "Mida soovid teha?",
-    "chat": "Sõnumid",
-    "chatDesc": "Sõnumid ja grupid",
     "calendar": "Kalender",
     "calendarDesc": "Kohtumised ja sündmused",
     "contacts": "Kontaktid",
@@ -111,7 +109,9 @@
     "comingSoon": "Peagi",
     "worldComingSoonToast": "World tuleb peagi!",
     "calls": "Kõned",
-    "callsDesc": "Kõnede ajalugu"
+    "callsDesc": "Kõnede ajalugu",
+    "menschen": "Inimesed",
+    "menschenDesc": "Inimesed, grupid ja ruumid"
   },
   "chatList": {
     "title": "Sõnumid",
@@ -1172,5 +1172,81 @@
   "calls": {
     "noCallsTitle": "Kõnesid pole",
     "noCallsDesc": "Kõned ilmuvad siia, kui oled helistanud või saanud kõne."
+  },
+  "menschen": {
+    "title": "Inimesed",
+    "empty": "Tegevust pole veel",
+    "emptyDesc": "Kohe, kui vahetad sõnumeid või kõnesid, ilmuvad inimesed siia.",
+    "childLockTitle": "Kaitstud konto",
+    "childLockDesc": "Saad rääkida ainult inimestega, kelle on heaks kiitnud sinu hooldaja. Tundmatute taotlused lähevad sinu hooldajale.",
+    "tabEmpty": "Tulemusi pole",
+    "tabEmptyDesc": "Praeguste filtritega pole kirjeid näha. Kohanda vahekaarti või mine tagasi Tegevuse juurde.",
+    "callMissed": "Vastamata",
+    "callAudio": "Helikõne",
+    "callVideo": "Videokõne",
+    "justNow": "just praegu",
+    "minutesAgo": "{{n}} min tagasi",
+    "hoursAgo": "{{n}} t tagasi",
+    "yesterday": "Eile",
+    "callBtn": "Helista",
+    "videoBtn": "Videokõne",
+    "openProfile": "Ava {{name}} profiil",
+    "openChat": "Ava vestlus inimesega {{name}}",
+    "tabs": {
+      "activity": "Tegevus",
+      "unnamed": "Vahekaart"
+    },
+    "sort": {
+      "activity": "Tegevus",
+      "calls": "Kõned",
+      "az": "A–Z",
+      "za": "Z–A"
+    },
+    "menu": {
+      "title": "Menüü",
+      "activeTab": "Vahekaart „{{name}}“",
+      "editActive": "Muuda vahekaarti",
+      "sort": "Sorteeri",
+      "newTab": "Uus vahekaart"
+    },
+    "kinds": {
+      "person": "Inimesed",
+      "group": "Grupid",
+      "room": "Ruumid"
+    },
+    "categories": {
+      "friends": "Sõbrad",
+      "family": "Pere",
+      "work": "Töö",
+      "child": "Laps"
+    },
+    "tabEditor": {
+      "titleNew": "Uus vahekaart",
+      "titleEdit": "Muuda vahekaarti",
+      "maxReached": "Oled juba loonud {{n}} oma vahekaarti — see on ülempiir.",
+      "name": "Nimi",
+      "namePlaceholder": "nt Pere, Töö, Klubi…",
+      "sortMode": "Sortimine",
+      "kinds": "Kirje tüüp",
+      "kindsHint": "Tühi = näita kõiki tüüpe.",
+      "categories": "Kategooriad (ainult inimesed)",
+      "categoriesHint": "Tühi = kõik inimesed ilma kategooria filtrita.",
+      "groups": "Kindlad grupid",
+      "rooms": "Kindlad ruumid",
+      "delete": "Kustuta vahekaart"
+    },
+    "roomMarker": "Ruum",
+    "roomMuted": "Vaigistatud",
+    "requests": {
+      "title": "Taotlused",
+      "back": "Tagasi",
+      "empty": "Avatud taotlusi pole",
+      "emptyDesc": "Kui sinuga võtab ühendust keegi tundmatu, ilmub taotlus siia.",
+      "bannerTitle": "{{count}} uut taotlust",
+      "bannerHint": "Puuduta, et näha, kes soovib sinuga ühendust võtta.",
+      "bannerCta": "Ava",
+      "accept": "Nõustu",
+      "reject": "Lükka tagasi"
+    }
   }
 }

@@ -92,8 +92,6 @@
   "dashboard": {
     "welcome": "Merħba",
     "whatToDo": "Xi trid tagħmel?",
-    "chat": "Messaġġi",
-    "chatDesc": "Messaġġi u Gruppi",
     "calendar": "Kalendarju",
     "calendarDesc": "Appuntamenti u Avvenimenti",
     "contacts": "Kuntatti",
@@ -111,7 +109,9 @@
     "comingSoon": "Dalwaqt",
     "worldComingSoonToast": "World dalwaqt!",
     "calls": "Sejħiet",
-    "callsDesc": "Storja tas-sejħiet"
+    "callsDesc": "Storja tas-sejħiet",
+    "menschen": "Nies",
+    "menschenDesc": "Persuni, gruppi u spazji"
   },
   "chatList": {
     "title": "Messaġġi",
@@ -1172,5 +1172,81 @@
   "calls": {
     "noCallsTitle": "L-ebda sejħiet",
     "noCallsDesc": "Is-sejħiet se jidhru hawn ladarba tagħmel jew tirċievi waħda."
+  },
+  "menschen": {
+    "title": "Nies",
+    "empty": "Għad m'hemm l-ebda attività",
+    "emptyDesc": "Hekk kif tibda taqsam messaġġi jew sejħiet, in-nies jidhru hawn.",
+    "childLockTitle": "Kont protett",
+    "childLockDesc": "Tista' titkellem biss ma' nies li approva l-kustodju tiegħek. It-talbiet minn nies mhux magħrufa jmorru għand il-kustodju tiegħek.",
+    "tabEmpty": "L-ebda riżultat",
+    "tabEmptyDesc": "Bil-filtri attwali m'hemm l-ebda annotazzjoni viżibbli. Adatta t-tab jew erġa' lura għall-Attività.",
+    "callMissed": "Mitlufa",
+    "callAudio": "Sejħa awdjo",
+    "callVideo": "Sejħa video",
+    "justNow": "issa",
+    "minutesAgo": "{{n}} min ilu",
+    "hoursAgo": "{{n}} s ilu",
+    "yesterday": "Ilbieraħ",
+    "callBtn": "Ċempel",
+    "videoBtn": "Sejħa video",
+    "openProfile": "Iftaħ il-profil ta' {{name}}",
+    "openChat": "Iftaħ chat ma' {{name}}",
+    "tabs": {
+      "activity": "Attività",
+      "unnamed": "Tab"
+    },
+    "sort": {
+      "activity": "Attività",
+      "calls": "Sejħiet",
+      "az": "A–Z",
+      "za": "Z–A"
+    },
+    "menu": {
+      "title": "Menu",
+      "activeTab": "Tab „{{name}}”",
+      "editActive": "Editja t-tab",
+      "sort": "Issortja",
+      "newTab": "Tab ġdid"
+    },
+    "kinds": {
+      "person": "Persuni",
+      "group": "Gruppi",
+      "room": "Spazji"
+    },
+    "categories": {
+      "friends": "Ħbieb",
+      "family": "Familja",
+      "work": "Xogħol",
+      "child": "Tifel/Tifla"
+    },
+    "tabEditor": {
+      "titleNew": "Tab ġdid",
+      "titleEdit": "Editja t-tab",
+      "maxReached": "Diġà ħloqt {{n}} tabs personali — dan huwa l-massimu.",
+      "name": "Isem",
+      "namePlaceholder": "eż. Familja, Xogħol, Klabb…",
+      "sortMode": "Sortjar",
+      "kinds": "Tip ta' annotazzjoni",
+      "kindsHint": "Vojt = uri t-tipi kollha.",
+      "categories": "Kategoriji (persuni biss)",
+      "categoriesHint": "Vojt = il-persuni kollha mingħajr filtru ta' kategorija.",
+      "groups": "Gruppi speċifiċi",
+      "rooms": "Spazji speċifiċi",
+      "delete": "Ħassar it-tab"
+    },
+    "roomMarker": "Spazju",
+    "roomMuted": "Imsikket",
+    "requests": {
+      "title": "Talbiet",
+      "back": "Lura",
+      "empty": "L-ebda talba miftuħa",
+      "emptyDesc": "Meta xi ħadd mhux magħruf jikkuntattjak, it-talba tidher hawn.",
+      "bannerTitle": "{{count}} talbiet ġodda",
+      "bannerHint": "Tektek biex tara min irid jasal għandek.",
+      "bannerCta": "Iftaħ",
+      "accept": "Aċċetta",
+      "reject": "Irrifjuta"
+    }
   }
 }

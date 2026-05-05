@@ -92,8 +92,6 @@
   "dashboard": {
     "welcome": "Witaj",
     "whatToDo": "Co chcesz zrobić?",
-    "chat": "Wiadomości",
-    "chatDesc": "Wiadomości i grupy",
     "calendar": "Kalendarz",
     "calendarDesc": "Spotkania i wydarzenia",
     "contacts": "Kontakty",
@@ -111,7 +109,9 @@
     "comingSoon": "Wkrótce",
     "worldComingSoonToast": "World już wkrótce!",
     "calls": "Połączenia",
-    "callsDesc": "Historia połączeń"
+    "callsDesc": "Historia połączeń",
+    "menschen": "Osoby",
+    "menschenDesc": "Osoby, grupy i przestrzenie"
   },
   "chatList": {
     "title": "Wiadomości",
@@ -1172,5 +1172,81 @@
   "calls": {
     "noCallsTitle": "Brak połączeń",
     "noCallsDesc": "Połączenia pojawią się tutaj po nawiązaniu lub odebraniu rozmowy."
+  },
+  "menschen": {
+    "title": "Osoby",
+    "empty": "Brak aktywności",
+    "emptyDesc": "Gdy zaczniesz wymieniać wiadomości lub połączenia, osoby pojawią się tutaj.",
+    "childLockTitle": "Konto chronione",
+    "childLockDesc": "Możesz rozmawiać tylko z osobami zatwierdzonymi przez opiekuna. Prośby od nieznajomych trafiają do opiekuna.",
+    "tabEmpty": "Brak wyników",
+    "tabEmptyDesc": "Przy obecnych filtrach żadne wpisy nie są widoczne. Dostosuj kartę lub wróć do Aktywności.",
+    "callMissed": "Nieodebrane",
+    "callAudio": "Połączenie audio",
+    "callVideo": "Połączenie wideo",
+    "justNow": "przed chwilą",
+    "minutesAgo": "{{n}} min temu",
+    "hoursAgo": "{{n}} godz. temu",
+    "yesterday": "Wczoraj",
+    "callBtn": "Zadzwoń",
+    "videoBtn": "Połączenie wideo",
+    "openProfile": "Otwórz profil {{name}}",
+    "openChat": "Otwórz czat z {{name}}",
+    "tabs": {
+      "activity": "Aktywność",
+      "unnamed": "Karta"
+    },
+    "sort": {
+      "activity": "Aktywność",
+      "calls": "Połączenia",
+      "az": "A–Z",
+      "za": "Z–A"
+    },
+    "menu": {
+      "title": "Menu",
+      "activeTab": "Karta „{{name}}”",
+      "editActive": "Edytuj kartę",
+      "sort": "Sortuj",
+      "newTab": "Nowa karta"
+    },
+    "kinds": {
+      "person": "Osoby",
+      "group": "Grupy",
+      "room": "Przestrzenie"
+    },
+    "categories": {
+      "friends": "Przyjaciele",
+      "family": "Rodzina",
+      "work": "Praca",
+      "child": "Dziecko"
+    },
+    "tabEditor": {
+      "titleNew": "Nowa karta",
+      "titleEdit": "Edytuj kartę",
+      "maxReached": "Utworzono już {{n}} własnych kart — to maksimum.",
+      "name": "Nazwa",
+      "namePlaceholder": "np. Rodzina, Praca, Klub…",
+      "sortMode": "Sortowanie",
+      "kinds": "Typ wpisu",
+      "kindsHint": "Puste = pokazuj wszystkie typy.",
+      "categories": "Kategorie (tylko osoby)",
+      "categoriesHint": "Puste = wszystkie osoby bez filtra kategorii.",
+      "groups": "Wybrane grupy",
+      "rooms": "Wybrane przestrzenie",
+      "delete": "Usuń kartę"
+    },
+    "roomMarker": "Przestrzeń",
+    "roomMuted": "Wyciszone",
+    "requests": {
+      "title": "Prośby",
+      "back": "Wstecz",
+      "empty": "Brak oczekujących próśb",
+      "emptyDesc": "Gdy ktoś nieznajomy się odezwie, prośba pojawi się tutaj.",
+      "bannerTitle": "{{count}} nowych próśb",
+      "bannerHint": "Dotknij, aby sprawdzić, kto chce się skontaktować.",
+      "bannerCta": "Otwórz",
+      "accept": "Akceptuj",
+      "reject": "Odrzuć"
+    }
   }
 }

@@ -114,8 +114,6 @@
   "dashboard": {
     "welcome": "Willkommen",
     "whatToDo": "Was möchtest du tun?",
-    "chat": "Post",
-    "chatDesc": "Nachrichten & Gruppen",
     "calendar": "Kalender",
     "calendarDesc": "Termine & Events",
     "spacesLabel": "Räume",

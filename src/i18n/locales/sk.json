@@ -92,8 +92,6 @@
   "dashboard": {
     "welcome": "Vitaj",
     "whatToDo": "Čo chceš robiť?",
-    "chat": "Správy",
-    "chatDesc": "Správy a skupiny",
     "calendar": "Kalendár",
     "calendarDesc": "Udalosti a termíny",
     "contacts": "Kontakty",
@@ -111,7 +109,9 @@
     "comingSoon": "Čoskoro",
     "worldComingSoonToast": "World bude čoskoro k dispozícii!",
     "calls": "Hovory",
-    "callsDesc": "História hovorov"
+    "callsDesc": "História hovorov",
+    "menschen": "Ľudia",
+    "menschenDesc": "Ľudia, skupiny a priestory"
   },
   "chatList": {
     "title": "Správy",
@@ -1172,5 +1172,81 @@
   "calls": {
     "noCallsTitle": "Žiadne hovory",
     "noCallsDesc": "Hovory sa zobrazia tu, keď zavoláte alebo prijmete hovor."
+  },
+  "menschen": {
+    "title": "Ľudia",
+    "empty": "Zatiaľ žiadna aktivita",
+    "emptyDesc": "Hneď ako si vymeníš správy alebo hovory, ľudia sa tu zobrazia.",
+    "childLockTitle": "Chránený účet",
+    "childLockDesc": "Môžeš sa rozprávať iba s ľuďmi, ktorých ti schválil tvoj opatrovník. Žiadosti od cudzích ľudí idú tvojmu opatrovníkovi.",
+    "tabEmpty": "Žiadne výsledky",
+    "tabEmptyDesc": "S aktuálnymi filtrami nie sú viditeľné žiadne záznamy. Uprav kartu alebo sa vráť k Aktivite.",
+    "callMissed": "Zmeškané",
+    "callAudio": "Audio hovor",
+    "callVideo": "Videohovor",
+    "justNow": "práve teraz",
+    "minutesAgo": "pred {{n}} min",
+    "hoursAgo": "pred {{n}} h",
+    "yesterday": "Včera",
+    "callBtn": "Zavolať",
+    "videoBtn": "Videohovor",
+    "openProfile": "Otvoriť profil {{name}}",
+    "openChat": "Otvoriť chat s {{name}}",
+    "tabs": {
+      "activity": "Aktivita",
+      "unnamed": "Karta"
+    },
+    "sort": {
+      "activity": "Aktivita",
+      "calls": "Hovory",
+      "az": "A–Z",
+      "za": "Z–A"
+    },
+    "menu": {
+      "title": "Menu",
+      "activeTab": "Karta „{{name}}“",
+      "editActive": "Upraviť kartu",
+      "sort": "Zoradiť",
+      "newTab": "Nová karta"
+    },
+    "kinds": {
+      "person": "Ľudia",
+      "group": "Skupiny",
+      "room": "Priestory"
+    },
+    "categories": {
+      "friends": "Priatelia",
+      "family": "Rodina",
+      "work": "Práca",
+      "child": "Dieťa"
+    },
+    "tabEditor": {
+      "titleNew": "Nová karta",
+      "titleEdit": "Upraviť kartu",
+      "maxReached": "Už si vytvoril/a {{n}} vlastných kariet — to je maximum.",
+      "name": "Názov",
+      "namePlaceholder": "napr. Rodina, Práca, Klub…",
+      "sortMode": "Zoradenie",
+      "kinds": "Typ záznamu",
+      "kindsHint": "Prázdne = zobraziť všetky typy.",
+      "categories": "Kategórie (iba ľudia)",
+      "categoriesHint": "Prázdne = všetci ľudia bez filtra kategórií.",
+      "groups": "Konkrétne skupiny",
+      "rooms": "Konkrétne priestory",
+      "delete": "Zmazať kartu"
+    },
+    "roomMarker": "Priestor",
+    "roomMuted": "Stlmené",
+    "requests": {
+      "title": "Žiadosti",
+      "back": "Späť",
+      "empty": "Žiadne otvorené žiadosti",
+      "emptyDesc": "Keď ťa kontaktuje niekto neznámy, žiadosť sa zobrazí tu.",
+      "bannerTitle": "{{count}} nových žiadostí",
+      "bannerHint": "Klepni a zisti, kto ťa chce kontaktovať.",
+      "bannerCta": "Otvoriť",
+      "accept": "Prijať",
+      "reject": "Odmietnuť"
+    }
   }
 }

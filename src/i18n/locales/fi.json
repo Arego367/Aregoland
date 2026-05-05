@@ -92,8 +92,6 @@
   "dashboard": {
     "welcome": "Tervetuloa",
     "whatToDo": "Mitä haluaisit tehdä?",
-    "chat": "Viestit",
-    "chatDesc": "Viestit ja ryhmät",
     "calendar": "Kalenteri",
     "calendarDesc": "Tapaamiset ja tapahtumat",
     "contacts": "Yhteystiedot",
@@ -111,7 +109,9 @@
     "comingSoon": "Pian",
     "worldComingSoonToast": "World tulossa pian!",
     "calls": "Puhelut",
-    "callsDesc": "Puheluhistoria"
+    "callsDesc": "Puheluhistoria",
+    "menschen": "Ihmiset",
+    "menschenDesc": "Henkilöt, ryhmät ja tilat"
   },
   "chatList": {
     "title": "Viestit",
@@ -1172,5 +1172,81 @@
   "calls": {
     "noCallsTitle": "Ei puheluita",
     "noCallsDesc": "Puhelut näkyvät täällä, kun olet soittanut tai saanut puhelun."
+  },
+  "menschen": {
+    "title": "Ihmiset",
+    "empty": "Ei vielä toimintaa",
+    "emptyDesc": "Heti kun vaihdat viestejä tai puheluita, henkilöt näkyvät täällä.",
+    "childLockTitle": "Suojattu tili",
+    "childLockDesc": "Voit puhua vain henkilöille, jotka huoltajasi on hyväksynyt. Tuntemattomien pyynnöt menevät huoltajallesi.",
+    "tabEmpty": "Ei tuloksia",
+    "tabEmptyDesc": "Nykyisillä suodattimilla ei näy merkintöjä. Säädä välilehteä tai palaa Toiminta-näkymään.",
+    "callMissed": "Vastaamatta",
+    "callAudio": "Äänipuhelu",
+    "callVideo": "Videopuhelu",
+    "justNow": "juuri nyt",
+    "minutesAgo": "{{n}} min sitten",
+    "hoursAgo": "{{n}} h sitten",
+    "yesterday": "Eilen",
+    "callBtn": "Soita",
+    "videoBtn": "Videopuhelu",
+    "openProfile": "Avaa {{name}}n profiili",
+    "openChat": "Avaa keskustelu {{name}}n kanssa",
+    "tabs": {
+      "activity": "Toiminta",
+      "unnamed": "Välilehti"
+    },
+    "sort": {
+      "activity": "Toiminta",
+      "calls": "Puhelut",
+      "az": "A–Z",
+      "za": "Z–A"
+    },
+    "menu": {
+      "title": "Valikko",
+      "activeTab": "Välilehti ”{{name}}”",
+      "editActive": "Muokkaa välilehteä",
+      "sort": "Lajittele",
+      "newTab": "Uusi välilehti"
+    },
+    "kinds": {
+      "person": "Henkilöt",
+      "group": "Ryhmät",
+      "room": "Tilat"
+    },
+    "categories": {
+      "friends": "Ystävät",
+      "family": "Perhe",
+      "work": "Työ",
+      "child": "Lapsi"
+    },
+    "tabEditor": {
+      "titleNew": "Uusi välilehti",
+      "titleEdit": "Muokkaa välilehteä",
+      "maxReached": "Olet jo luonut {{n}} omaa välilehteä — se on yläraja.",
+      "name": "Nimi",
+      "namePlaceholder": "esim. Perhe, Työ, Yhdistys…",
+      "sortMode": "Järjestys",
+      "kinds": "Merkinnän tyyppi",
+      "kindsHint": "Tyhjä = näytä kaikki tyypit.",
+      "categories": "Luokat (vain henkilöt)",
+      "categoriesHint": "Tyhjä = kaikki henkilöt ilman luokkasuodatinta.",
+      "groups": "Tietyt ryhmät",
+      "rooms": "Tietyt tilat",
+      "delete": "Poista välilehti"
+    },
+    "roomMarker": "Tila",
+    "roomMuted": "Mykistetty",
+    "requests": {
+      "title": "Pyynnöt",
+      "back": "Takaisin",
+      "empty": "Ei avoimia pyyntöjä",
+      "emptyDesc": "Kun joku tuntematon ottaa yhteyttä, pyyntö näkyy täällä.",
+      "bannerTitle": "{{count}} uutta pyyntöä",
+      "bannerHint": "Napauta nähdäksesi, kuka haluaa tavoittaa sinut.",
+      "bannerCta": "Avaa",
+      "accept": "Hyväksy",
+      "reject": "Hylkää"
+    }
   }
 }
