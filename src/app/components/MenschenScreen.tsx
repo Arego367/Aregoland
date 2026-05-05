@@ -6,6 +6,7 @@ import { ImageWithFallback } from "@/app/components/ImageWithFallback";
 import { isChildLocked } from "@/app/lib/child-lock";
 import { loadMenschenEntries, type MenschenEntry, type MenschenLastActivity } from "@/app/lib/menschen";
 import { getRoomFloatingSettings, loadHiddenCallingMemberIds } from "@/app/lib/menschen-rooms";
+import { loadHiddenCallingGroupIds } from "@/app/lib/menschen-groups";
 import { loadRequestMode, loadRequests, acceptRequest, rejectRequest, type MenschenRequest } from "@/app/lib/menschen-requests";
 import { searchMenschen, totalHits, type MessageHit, type CallHit } from "@/app/lib/menschen-search";
 
@@ -131,12 +132,15 @@ export default function MenschenScreen({
   const [requests, setRequests] = useState<MenschenRequest[]>([]);
   // 1021i: Mitglieder von Räumen mit hideCallButtons → Anruf-Knöpfe in der Liste verbergen.
   const [hiddenCallIds, setHiddenCallIds] = useState<Set<string>>(() => new Set());
+  // 1021t: Gruppen mit hideCallButtons → Anruf-Knöpfe der Gruppe in der Liste verbergen.
+  const [hiddenGroupIds, setHiddenGroupIds] = useState<Set<string>>(() => new Set());
   // 1021s: Suche
   const [searchQuery, setSearchQuery] = useState("");
 
   useEffect(() => {
     setEntries(loadMenschenEntries());
     setHiddenCallIds(loadHiddenCallingMemberIds());
+    setHiddenGroupIds(loadHiddenCallingGroupIds());
   }, [entriesVersion]);
 
   useEffect(() => {
@@ -408,8 +412,8 @@ export default function MenschenScreen({
                         </div>
                       </div>
 
-                      {/* Call buttons (Räume haben keine 1:1-Anruf-Knöpfe; 1021i: hideCallButtons pro Raum) */}
-                      {!isRoom && !hiddenCallIds.has(entry.id) && (
+                      {/* Call buttons (Räume haben keine 1:1-Anruf-Knöpfe; 1021i: hideCallButtons pro Raum; 1021t: hideCallButtons pro Gruppe) */}
+                      {!isRoom && !hiddenCallIds.has(entry.id) && !(entry.kind === "group" && hiddenGroupIds.has(entry.id)) && (
                         <div className="flex items-center gap-1 shrink-0">
                           <button
                             onClick={(e) => { e.stopPropagation(); onStartCall?.(entry, "audio"); }}

@@ -14,6 +14,7 @@ import { useCallRecording } from '@/app/hooks/useCallRecording';
 import { ContactDetailModal } from './ContactDetailModal';
 import { blockContact, isBlocked } from "@/app/auth/contacts";
 import { loadIdentity } from "@/app/auth/identity";
+import { getGroupSettings } from "@/app/lib/menschen-groups";
 import AddParticipantSheet from './AddParticipantSheet';
 import data from '@emoji-mart/data';
 import Picker from '@emoji-mart/react';
@@ -272,6 +273,11 @@ export default function ChatScreen({
   const [showBgPicker, setShowBgPicker] = useState(false);
   const [showContactDetail, setShowContactDetail] = useState(false);
   const [previewImage, setPreviewImage] = useState<string | null>(null);
+  // 1021t: Pro-Gruppe Anruf-Knöpfe im Header verbergen.
+  const [hideGroupCalls, setHideGroupCalls] = useState<boolean>(() => isGroup ? getGroupSettings(chatId).hideCallButtons : false);
+  useEffect(() => {
+    setHideGroupCalls(isGroup ? getGroupSettings(chatId).hideCallButtons : false);
+  }, [isGroup, chatId]);
 
   // ── Sprachnachricht ─────────────────────────────────────────────────────────
   const [isRecording, setIsRecording] = useState(false);
@@ -811,8 +817,12 @@ export default function ChatScreen({
         </div>
 
         <div className="flex items-center gap-1">
-          <button onClick={() => startCall('video')} disabled={p2pStatus !== 'connected' || !!chatLockReason} className="p-2 text-gray-400 hover:text-white hover:bg-white/10 rounded-full transition-colors disabled:opacity-30"><Video size={22} /></button>
-          <button onClick={() => startCall('audio')} disabled={p2pStatus !== 'connected' || !!chatLockReason} className="p-2 text-gray-400 hover:text-white hover:bg-white/10 rounded-full transition-colors disabled:opacity-30"><Phone size={20} /></button>
+          {!hideGroupCalls && (
+            <>
+              <button onClick={() => startCall('video')} disabled={p2pStatus !== 'connected' || !!chatLockReason} className="p-2 text-gray-400 hover:text-white hover:bg-white/10 rounded-full transition-colors disabled:opacity-30"><Video size={22} /></button>
+              <button onClick={() => startCall('audio')} disabled={p2pStatus !== 'connected' || !!chatLockReason} className="p-2 text-gray-400 hover:text-white hover:bg-white/10 rounded-full transition-colors disabled:opacity-30"><Phone size={20} /></button>
+            </>
+          )}
 
           <DropdownMenu.Root>
             <DropdownMenu.Trigger asChild>
@@ -1284,10 +1294,11 @@ export default function ChatScreen({
             id: chatId,
             name: chatName,
             avatar: chatAvatar,
+            type: isGroup ? "group" : "individual",
             categories: [],
             status: isContactOnline === undefined ? '' : isContactOnline ? t('common.online') : t('common.offline'),
           }}
-          onClose={() => setShowContactDetail(false)}
+          onClose={() => { setShowContactDetail(false); setHideGroupCalls(isGroup ? getGroupSettings(chatId).hideCallButtons : false); }}
           onUpdateContact={() => {}}
           tabs={[]}
           onStartCall={(_contact, type) => { setShowContactDetail(false); startCall(type); }}

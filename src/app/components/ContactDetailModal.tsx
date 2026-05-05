@@ -10,6 +10,7 @@ import { useTranslation } from 'react-i18next';
 import { ImageWithFallback } from "@/app/components/ImageWithFallback";
 import { Contact, Tab } from "@/app/types";
 import { blockContact, isBlocked } from "@/app/auth/contacts";
+import { getGroupSettings, setGroupSettings } from "@/app/lib/menschen-groups";
 
 interface ContactDetailModalProps {
   contact: Contact | null;
@@ -27,6 +28,8 @@ export function ContactDetailModal({ contact, onClose, onUpdateContact, tabs, on
   const [showListSelector, setShowListSelector] = useState(false);
   const [comingSoon, setComingSoon] = useState<string | null>(null);
   const [showRemoveConfirm, setShowRemoveConfirm] = useState(false);
+  // 1021t: Pro-Gruppe Toggle Anruf-Knöpfe verstecken in Listen-Ansichten.
+  const [groupHideCalls, setGroupHideCalls] = useState(false);
   const comingSoonTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   // Kategorien = alle Tabs außer "Alle"
@@ -43,6 +46,10 @@ export function ContactDetailModal({ contact, onClose, onUpdateContact, tabs, on
       setShowListSelector(false);
       setComingSoon(null);
       setShowRemoveConfirm(false);
+      return;
+    }
+    if (contact.type === "group") {
+      setGroupHideCalls(getGroupSettings(contact.id).hideCallButtons);
     }
   }, [contact]);
 
@@ -229,6 +236,27 @@ export function ContactDetailModal({ contact, onClose, onUpdateContact, tabs, on
                        onChange={(e) => onUpdateContact({...contact, groupManagers: e.target.value.split(", ")})}
                        className="bg-transparent w-full outline-none text-sm text-white pl-8 placeholder-gray-600"
                      />
+                   </div>
+
+                   {/* 1021t: Pro-Gruppe Anruf-Knöpfe in Listen-Ansichten verbergen. */}
+                   <div className="flex items-start gap-3 bg-gray-800/30 p-3 rounded-xl border border-gray-700/50">
+                     <div className="flex-1 min-w-0">
+                       <p className="text-sm font-semibold text-white">{t('contactDetail.groupHideCalls')}</p>
+                       <p className="text-[11px] text-gray-500 mt-0.5">{t('contactDetail.groupHideCallsDesc')}</p>
+                     </div>
+                     <button
+                       role="switch"
+                       aria-checked={groupHideCalls}
+                       onClick={() => {
+                         const next = !groupHideCalls;
+                         setGroupSettings(contact.id, { hideCallButtons: next });
+                         setGroupHideCalls(next);
+                       }}
+                       className={`relative w-11 h-6 rounded-full transition-colors shrink-0 ${groupHideCalls ? 'bg-blue-500' : 'bg-gray-700'}`}
+                       title={t('contactDetail.groupHideCalls')}
+                     >
+                       <span className={`absolute top-0.5 left-0.5 w-5 h-5 rounded-full bg-white transition-transform ${groupHideCalls ? 'translate-x-5' : ''}`} />
+                     </button>
                    </div>
                 </div>
               ) : (
