@@ -24,32 +24,30 @@ class AppErrorBoundary extends Component<{ children: ReactNode }, { error: Error
 }
 import WelcomeScreen from "@/app/components/WelcomeScreen";
 import RegistrationScreen from "@/app/components/RegistrationScreen";
-import ChatListScreen from "@/app/components/ChatListScreen";
 import ProfileScreen from "@/app/components/ProfileScreen";
 import QRCodeScreen from "@/app/components/QRCodeScreen";
 import SettingsScreen from "@/app/components/SettingsScreen";
 import HelpScreen from "@/app/components/HelpScreen";
 import DashboardScreen from "@/app/components/DashboardScreen";
 import ChildProfileScreen from "@/app/components/ChildProfileScreen";
-import PeopleScreen from "@/app/components/PeopleScreen";
 import MenschenScreen from "@/app/components/MenschenScreen";
-import { ContactDetailModal } from "@/app/components/ContactDetailModal";
 import { type MenschenEntry } from "@/app/lib/menschen";
 import { runMenschenMigrationOnce } from "@/app/lib/menschen-migration";
 import SpacesScreen from "@/app/components/SpacesScreen";
 import ConnectScreen from "@/app/components/ConnectScreen";
 import ChatScreen from "@/app/components/ChatScreen";
 import DocumentsScreen from "@/app/components/DocumentsScreen";
-import CallsScreen from "@/app/components/CallsScreen";
 import CalendarScreen from "@/app/components/CalendarScreen";
-import { Tab, type CalendarEvent } from "@/app/types";
+import { type CalendarEvent } from "@/app/types";
 import { loadIdentity, UserIdentity, setKindStatus } from "@/app/auth/identity";
 import { signData } from "@/app/auth/crypto";
 import { loadSubscription, hasAccess, initSubscription, getEffectiveStatus } from "@/app/auth/subscription";
 import { loadFsk, initFsk, saveFsk, type FskLevel, type FskStatus } from "@/app/auth/fsk";
 import { deriveRoomId, decodePayload, createSharePayload, encodePayload } from "@/app/auth/share";
 import { saveContact, isNonceUsed, markNonceUsed, loadContacts, removeContact } from "@/app/auth/contacts";
-import { markVerwalterApproved } from "@/app/lib/child-lock";
+import { markVerwalterApproved, isChildLocked } from "@/app/lib/child-lock";
+import { addPendingChildRequest } from "@/app/lib/parent-inbox";
+import { isKnownPeer, loadRequestMode, addRequest } from "@/app/lib/menschen-requests";
 import {
   savePersistedChat, loadPersistedChats, updateChatLastMessage, deletePersistedChats,
   clearChatUnread, incrementChatUnread, getTotalUnread, deleteAllHistory,
@@ -77,42 +75,71 @@ import { applyReceivedRsvp } from "@/app/lib/calendar-events-store";
 import { Phone, PhoneOff, Video } from "lucide-react";
 import { motion, AnimatePresence } from "motion/react";
 
-const DEFAULT_TABS: Tab[] = [
-  { id: "all", label: "Alle" },
-  { id: "family", label: "Familie" },
-  { id: "friends", label: "Freunde" },
-  { id: "work", label: "Arbeit" },
-  { id: "child", label: "Kinder" },
-  { id: "other", label: "Sonstige" },
-];
-
-function loadTabs(): Tab[] {
-  try {
-    const saved = JSON.parse(localStorage.getItem('aregoland_tabs') ?? '');
-    if (Array.isArray(saved) && saved.length > 0) return saved;
-  } catch { /* ignore */ }
-  return DEFAULT_TABS;
-}
-
-
 function readNotifSettings() {
   try { return { push: true, messages: true, calls: true, sounds: true, ...JSON.parse(localStorage.getItem('aregoland_notifications') ?? '{}') }; }
   catch { return { push: true, messages: true, calls: true, sounds: true }; }
 }
 
+/** Extrahiert die Aregoland-ID des Gegenübers aus einer Room-ID (myId:peerId sortiert). */
+function getPeerIdFromRoomId(roomId: string, myId: string | null | undefined): string | null {
+  if (!myId || !roomId.includes(':')) return null;
+  const parts = roomId.split(':');
+  return parts.find((p) => p !== myId) ?? null;
+}
+
+/**
+ * Empfangs-Hook für Anfragen (1021m + 1021k):
+ * - Kind-Konto (Hardlock): Anfrage geht in die Verwalter-Inbox.
+ * - Erwachsenen-Konto im Strikt-Modus: Anfrage erscheint als pending Request.
+ * - Locker-Modus oder bekannter Peer: Funktion gibt false zurück und der Caller
+ *   führt den normalen Pfad aus (Nachricht in Liste, Anruf-Banner).
+ */
+function routeStrangerToRequests(args: {
+  senderId: string;
+  senderName: string;
+  myId: string;
+  request:
+    | { kind: 'message'; preview: string }
+    | { kind: 'call'; callKind: 'audio' | 'video' };
+  publicKeyJwk?: JsonWebKey;
+}): boolean {
+  if (isKnownPeer(args.senderId)) return false;
+
+  if (isChildLocked()) {
+    addPendingChildRequest({
+      childId: args.myId,
+      fromAregolandId: args.senderId,
+      fromDisplayName: args.senderName,
+      fromPublicKeyJwk: args.publicKeyJwk,
+      kind: args.request.kind,
+      preview: args.request.kind === 'message' ? args.request.preview : undefined,
+    });
+    return true;
+  }
+
+  if (loadRequestMode() === 'strict') {
+    addRequest({
+      id: args.senderId,
+      name: args.senderName,
+      kind: args.request.kind,
+      preview: args.request.kind === 'message' ? args.request.preview : undefined,
+      callKind: args.request.kind === 'call' ? args.request.callKind : undefined,
+      timestamp: Date.now(),
+    });
+    return true;
+  }
+
+  return false;
+}
+
 export default function App() {
-  const [currentScreen, setCurrentScreen] = useState<"welcome" | "registration" | "dashboard" | "chatList" | "calls" | "profile" | "qrcode" | "settings" | "help" | "childProfile" | "people" | "menschen" | "spaces" | "connect" | "chatConversation" | "documents" | "calendar">(() => {
+  const [currentScreen, setCurrentScreen] = useState<"welcome" | "registration" | "dashboard" | "profile" | "qrcode" | "settings" | "help" | "childProfile" | "menschen" | "spaces" | "connect" | "chatConversation" | "documents" | "calendar">(() => {
     // Sofort prüfen ob Identity existiert — kein Flash zum WelcomeScreen
     const hasIdentity = !!localStorage.getItem("aregoland_identity");
     return hasIdentity ? "dashboard" : "welcome";
   });
-  const [returnTo, setReturnTo] = useState<"dashboard" | "chatList" | "calls" | "people" | "spaces" | "calendar" | "connect" | "documents">("dashboard");
+  const [returnTo, setReturnTo] = useState<"dashboard" | "menschen" | "spaces" | "calendar" | "connect" | "documents">("dashboard");
   const [qrCodeMode, setQrCodeMode] = useState<"display" | "scan">("display");
-  const [tabs, setTabsRaw] = useState<Tab[]>(loadTabs);
-  const setTabs = useCallback((newTabs: Tab[]) => {
-    setTabsRaw(newTabs);
-    localStorage.setItem('aregoland_tabs', JSON.stringify(newTabs));
-  }, []);
   const [activeChatData, setActiveChatData] = useState<{ id: string; name: string; avatarUrl: string; isGroup: boolean; roomId: string } | null>(null);
   const [identity, setIdentity] = useState<UserIdentity | null>(null);
   const [subLocked, setSubLocked] = useState(false);
@@ -124,9 +151,6 @@ export default function App() {
   const [contactsVersion, setContactsVersion] = useState(0);
   const [contactStatusMap, setContactStatusMap] = useState<Record<string, ContactStatus>>(() => loadContactStatuses());
 
-  // Menschen-Liste: Live-Refresh + Profil-Detail-Modal
-  const [menschenEntriesVersion, setMenschenEntriesVersion] = useState(0);
-  const [menschenContactDetail, setMenschenContactDetail] = useState<import("@/app/types").Contact | null>(null);
 
   // In-App Toast-Benachrichtigung (auf jedem Screen sichtbar)
   const [toast, setToast] = useState<{ text: string; type: 'info' | 'warning'; onClick?: () => void; actionLabel?: string; onAction?: () => void } | null>(null);
@@ -177,6 +201,30 @@ export default function App() {
   useEffect(() => {
     // Eingehende P2P-Nachricht
     manager.onMessage((roomId, msg) => {
+      // Welcher Chat gehört zu diesem Room?
+      const chat = loadPersistedChats().find((c) => c.roomId === roomId);
+
+      // Anfragen-Hook (1021m/1021k): Nachricht von Unbekanntem → Anfrage statt Direkt-Anzeige.
+      if (!chat) {
+        const me = loadIdentity();
+        const senderId = getPeerIdFromRoomId(roomId, me?.aregolandId);
+        if (me && senderId) {
+          const preview = msg.type === 'image' ? 'Bild'
+            : msg.type === 'file' ? (msg.fileName ?? 'Datei')
+            : msg.text.length > 60 ? msg.text.slice(0, 60) + '...' : msg.text;
+          if (
+            routeStrangerToRequests({
+              senderId,
+              senderName: senderId,
+              myId: me.aregolandId,
+              request: { kind: 'message', preview },
+            })
+          ) {
+            return;
+          }
+        }
+      }
+
       const msgId = msg.senderMsgId ?? `p2p-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
       const stored: StoredMessage = {
         id: msgId,
@@ -190,8 +238,6 @@ export default function App() {
         fileMime: msg.fileMime,
       };
 
-      // Welcher Chat gehört zu diesem Room?
-      const chat = loadPersistedChats().find((c) => c.roomId === roomId);
       const chatId = chat?.id;
 
       // Ist der Chat gerade offen?
@@ -312,9 +358,28 @@ export default function App() {
 
       // Chat ist NICHT offen → Anruf puffern
       if (signal.action === 'offer') {
+        const chat = loadPersistedChats().find((c) => c.roomId === roomId);
+
+        // Anfragen-Hook (1021m/1021k): Anruf von Unbekanntem → Anfrage statt Banner.
+        if (!chat) {
+          const me = loadIdentity();
+          const senderId = getPeerIdFromRoomId(roomId, me?.aregolandId);
+          if (me && senderId) {
+            if (
+              routeStrangerToRequests({
+                senderId,
+                senderName: senderId,
+                myId: me.aregolandId,
+                request: { kind: 'call', callKind: signal.callType },
+              })
+            ) {
+              return;
+            }
+          }
+        }
+
         pendingCallOfferRef.current = signal;
         pendingCallIceRef.current = [];
-        const chat = loadPersistedChats().find((c) => c.roomId === roomId);
         if (chat) {
           // Block-DND: Vibration ggf. ausloesen, Banner bei 'silent' optional unterdruecken
           const blockDnd = getActiveBlockDndForSender(chat.id);
@@ -426,6 +491,25 @@ export default function App() {
 
       // Prüfen ob Kontakt wirklich neu ist (für Toast)
       const isNew = !loadContacts().some((c) => c.aregolandId === info.aregolandId);
+
+      // Anfragen-Hook (1021m/1021k): Unbekannter Peer im Strikt-Modus oder Kind-Konto
+      // → Anfrage anstatt Direkt-Save als Kontakt.
+      if (isNew) {
+        const me = loadIdentity();
+        if (me && me.aregolandId !== info.aregolandId) {
+          if (
+            routeStrangerToRequests({
+              senderId: info.aregolandId,
+              senderName: info.displayName,
+              myId: me.aregolandId,
+              request: { kind: 'message', preview: '' },
+              publicKeyJwk: info.publicKeyJwk,
+            })
+          ) {
+            return;
+          }
+        }
+      }
 
       saveContact({
         aregolandId: info.aregolandId,
@@ -1499,16 +1583,6 @@ export default function App() {
     }
   };
 
-  const handleChatSelect = (chatId: string) => {
-    const currentIdentity = identity ?? loadIdentity();
-    const persisted = loadPersistedChats().find((c) => c.id === chatId);
-    if (persisted) {
-      openChat(chatId, { id: persisted.id, name: persisted.name, avatarUrl: persisted.avatarUrl, isGroup: persisted.isGroup, roomId: persisted.roomId });
-      return;
-    }
-    // Kein Mock-Fallback mehr — nur persistierte Chats
-  };
-
   const handleStartChat = (contact: import("@/app/types").Contact) => {
     const currentIdentity = identity ?? loadIdentity();
     const isRealContact = contact.id.startsWith("AC-");
@@ -1549,28 +1623,6 @@ export default function App() {
       type: entry.kind === "group" ? "group" : "individual",
     };
     handleStartChat(contact);
-  };
-
-  const handleMenschenOpenProfile = (entry: MenschenEntry) => {
-    if (entry.kind === "person") {
-      const stored = loadContacts().find((c) => c.aregolandId === entry.id);
-      const savedCats: Record<string, string[]> = (() => { try { return JSON.parse(localStorage.getItem("aregoland_contact_categories") ?? "{}"); } catch { return {}; } })();
-      const contact: import("@/app/types").Contact = {
-        id: entry.id,
-        name: stored?.displayName ?? entry.name,
-        avatar: entry.avatar,
-        categories: savedCats[entry.id] ?? entry.categories ?? ["friends"],
-      };
-      setMenschenContactDetail(contact);
-      return;
-    }
-    if (entry.kind === "room") {
-      setSpaceDeepLink({ spaceId: entry.id });
-      setCurrentScreen("spaces");
-      return;
-    }
-    // Gruppe — kein eigener Gruppen-Profil-Screen, fällt zurück auf Chat öffnen
-    handleMenschenOpenChat(entry);
   };
 
   const handleMenschenStartCall = (entry: MenschenEntry, type: "audio" | "video") => {
@@ -1859,23 +1911,6 @@ export default function App() {
         />
       )}
 
-      {currentScreen === "chatList" && (
-        <ChatListScreen
-          onOpenProfile={() => navigateTo("profile")}
-          onOpenQRCode={() => navigateTo("qrcode")}
-          onOpenSettings={() => navigateTo("settings")}
-          onOpenHelp={openHelp}
-          onBack={() => setCurrentScreen("dashboard")}
-          tabs={tabs}
-          onUpdateTabs={setTabs}
-          onChatSelect={handleChatSelect}
-          onNewChat={handleStartChat}
-          onlineContacts={localStorage.getItem("aregoland_hide_online") !== "false" ? undefined : onlineContacts}
-          hiddenStatusContacts={hiddenStatusContacts}
-          chatListVersion={chatListVersion}
-        />
-      )}
-
       {currentScreen === "chatConversation" && activeChatData && (
         <ChatScreen
           chatId={activeChatData.id}
@@ -1883,7 +1918,7 @@ export default function App() {
           chatAvatar={activeChatData.avatarUrl}
           isGroup={activeChatData.isGroup}
           roomId={activeChatData.roomId}
-          onBack={() => setCurrentScreen("chatList")}
+          onBack={() => setCurrentScreen("menschen")}
           isContactOnline={
             localStorage.getItem("aregoland_hide_online") !== "false"
               ? undefined  // eigener Status versteckt → Gegenseitigkeit
@@ -1959,21 +1994,6 @@ export default function App() {
       {currentScreen === "help" && (
         <HelpScreen onBack={() => setCurrentScreen(returnTo)} onOpenSupport={openSupport} />
       )}
-      {currentScreen === "people" && (
-        <PeopleScreen
-          onBack={() => setCurrentScreen("dashboard")}
-          onOpenProfile={() => navigateTo("profile")}
-          onOpenQRCode={() => navigateTo("qrcode")}
-          onOpenSettings={() => navigateTo("settings")}
-          onOpenHelp={openHelp}
-          onOpenChildProfile={() => setCurrentScreen("childProfile")}
-          tabs={tabs} onUpdateTabs={setTabs} identity={identity} onStartChat={handleStartChat}
-          onStartCall={(contact, type) => { handleStartChat(contact); /* Chat öffnen, dann Anruf starten via setTimeout */ setTimeout(() => { const evt = new CustomEvent('aregoland-start-call', { detail: { type } }); window.dispatchEvent(evt); }, 300); }}
-          onlineContacts={localStorage.getItem("aregoland_hide_online") !== "false" ? undefined : onlineContacts}
-          hiddenStatusContacts={hiddenStatusContacts}
-          contactsVersion={contactsVersion} onRemoveContact={handleRemoveContact}
-        />
-      )}
       {currentScreen === "menschen" && (
         <MenschenScreen
           onBack={() => setCurrentScreen("dashboard")}
@@ -1981,44 +2001,16 @@ export default function App() {
           onOpenQRCode={() => navigateTo("qrcode")}
           onOpenSettings={() => navigateTo("settings")}
           onOpenHelp={openHelp}
-          onOpenEntryProfile={handleMenschenOpenProfile}
-          onOpenEntryChat={handleMenschenOpenChat}
+          onSelectEntry={handleMenschenOpenChat}
           onStartCall={handleMenschenStartCall}
-          entriesVersion={menschenEntriesVersion + chatListVersion + contactsVersion}
+          entriesVersion={chatListVersion + contactsVersion}
         />
       )}
-      {menschenContactDetail && (
-        <ContactDetailModal
-          contact={menschenContactDetail}
-          onClose={() => setMenschenContactDetail(null)}
-          onUpdateContact={(updated) => {
-            setMenschenContactDetail(updated);
-            try {
-              const saved: Record<string, string[]> = JSON.parse(localStorage.getItem("aregoland_contact_categories") ?? "{}");
-              saved[updated.id] = updated.categories;
-              localStorage.setItem("aregoland_contact_categories", JSON.stringify(saved));
-            } catch { /* ignorieren */ }
-            setMenschenEntriesVersion((v) => v + 1);
-          }}
-          tabs={tabs}
-          onStartChat={(c) => { setMenschenContactDetail(null); handleStartChat(c); }}
-          onStartCall={(c, type) => {
-            setMenschenContactDetail(null);
-            handleStartChat(c);
-            setTimeout(() => {
-              const evt = new CustomEvent("aregoland-start-call", { detail: { type } });
-              window.dispatchEvent(evt);
-            }, 300);
-          }}
-          onRemoveContact={(id) => { setMenschenContactDetail(null); handleRemoveContact(id); }}
-        />
-      )}
-      {currentScreen === "childProfile" && <ChildProfileScreen onBack={() => setCurrentScreen("people")} />}
+      {currentScreen === "childProfile" && <ChildProfileScreen onBack={() => setCurrentScreen("menschen")} />}
       {currentScreen === "calendar" && <CalendarScreen onBack={() => setCurrentScreen("dashboard")} onOpenProfile={() => navigateTo("profile")} onOpenQRCode={() => navigateTo("qrcode")} onOpenSettings={() => navigateTo("settings")} onOpenHelp={openHelp} />}
       {currentScreen === "spaces" && <SpacesScreen onBack={() => setCurrentScreen("dashboard")} onOpenProfile={() => navigateTo("profile")} onOpenQRCode={() => navigateTo("qrcode")} onOpenSettings={() => navigateTo("settings")} onOpenHelp={openHelp} onShowToast={(text, type) => setToast({ text, type: type ?? 'info' })} deepLink={spaceDeepLink} onDeepLinkConsumed={() => setSpaceDeepLink(null)} />}
       {currentScreen === "connect" && <ConnectScreen onBack={() => setCurrentScreen("dashboard")} />}
       {currentScreen === "documents" && <DocumentsScreen onBack={() => setCurrentScreen("dashboard")} />}
-      {currentScreen === "calls" && <CallsScreen onBack={() => setCurrentScreen("dashboard")} />}
 
       {/* In-App Toast-Benachrichtigung */}
       <AnimatePresence>

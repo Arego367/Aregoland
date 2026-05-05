@@ -8,13 +8,11 @@ Speicherung, Anzeige und Verwaltung von Kontakten mit Kategorien und Blockliste.
 
 ## Code-Anker
 - **Logik:** `src/app/auth/contacts.ts` — Kontakt-Persistenz, Blockliste, Nonce-Tracking
-- **UI:** `src/app/components/PeopleScreen.tsx` — Kontaktliste mit Tabs/Kategorien
+- **UI:** `src/app/components/MenschenScreen.tsx` — Personen, Gruppen und Räume in einer Liste
 - **Detail:** `src/app/components/ContactDetailModal.tsx` — Kontaktdetails bearbeiten, Chat/Anruf starten
-- **Hinzufuegen:** `src/app/components/AddContactModal.tsx` — QR/Shortcode Kontaktaustausch
-- **Mock-Daten:** `src/app/data/contacts.ts` — Test-Kontakte
 
 ## Datenfluss
-Kontakt hinzufuegen (QR/Shortcode) → `saveContact()` → localStorage → PeopleScreen zeigt Kontakt an
+Kontakt hinzufuegen (QR/Shortcode) → `saveContact()` → localStorage → MenschenScreen zeigt Kontakt an
 
 ## Schluessel-Exports
 - `StoredContact` — Typ mit aregolandId, displayName, publicKey, category

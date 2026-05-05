@@ -19,7 +19,7 @@ export interface FskStatus {
 const STORAGE_KEY = "aregoland_fsk";
 
 /** Gesperrte Features bei unverifiziertem FSK-Status. */
-export const FSK_LOCKED_FEATURES = ["chatList", "people", "community", "world"] as const;
+export const FSK_LOCKED_FEATURES = ["menschen", "community", "world"] as const;
 
 /** Erstellt den initialen FSK-Status (FSK 6, nicht verifiziert). */
 export function initFsk(): FskStatus {

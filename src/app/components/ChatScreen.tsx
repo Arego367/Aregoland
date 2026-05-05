@@ -431,7 +431,7 @@ export default function ChatScreen({
     return () => unregisterCallSignalHandler();
   }, [roomId, registerCallSignalHandler, unregisterCallSignalHandler, cm, recordingActions]);
 
-  // Auto-Start Anruf (aus Kontakt-Detail oder PeopleScreen)
+  // Auto-Start Anruf (aus Kontakt-Detail oder MenschenScreen)
   useEffect(() => {
     const handler = (e: Event) => {
       const type = (e as CustomEvent).detail?.type as CallType;

@@ -118,8 +118,6 @@
     "chatDesc": "Nachrichten & Gruppen",
     "calendar": "Kalender",
     "calendarDesc": "Termine & Events",
-    "contacts": "Kontakte",
-    "contactsDesc": "Familie & Freunde",
     "spacesLabel": "Räume",
     "spacesDesc": "Räume & Organisationen",
     "pay": "Geld",
@@ -132,23 +130,11 @@
     "worldDesc": "Social Media",
     "comingSoon": "Bald",
     "worldComingSoonToast": "World kommt bald!",
-    "calls": "Anrufe",
-    "callsDesc": "Anrufverlauf",
     "menschen": "Menschen",
     "menschenDesc": "Personen, Gruppen & Räume"
   },
   "chatList": {
-    "title": "Post",
-    "newChat": "Neuen Chat beginnen",
-    "newChatDesc": "Schreibe einer Person oder Gruppe...",
-    "newChatShort": "Erstellen",
-    "noChats": "Noch keine Chats",
-    "noChatsDesc": "Starte einen neuen Chat mit einem deiner Kontakte",
-    "startChat": "Chat starten",
-    "searchContact": "Kontakt suchen...",
-    "noContactsFound": "Keine Kontakte gefunden",
-    "tapToWrite": "Tippe um zu schreiben...",
-    "searchPlaceholder": "Chats suchen..."
+    "title": "Post"
   },
   "chat": {
     "waiting": "Warte",
@@ -160,24 +146,11 @@
     "blockedBanner": "Du hast diesen Nutzer blockiert"
   },
   "people": {
-    "title": "Kontakte",
     "addContact": "Kontakt hinzufügen",
-    "addContactDesc": "Per QR-Code oder Kurzcode",
-    "addShort": "Hinzufügen",
-    "addNew": "Neu hinzufügen",
-    "newContact": "Neuer Kontakt",
-    "sendMessage": "Nachricht senden",
     "removeContact": "Kontakt entfernen",
     "blockContact": "Blockieren",
-    "noContacts": "Noch keine Kontakte",
-    "noContactsDesc": "Füge Kontakte per QR-Code oder Kurzcode hinzu",
-    "p2pContact": "P2P Kontakt",
     "removeConfirmTitle": "{{name}} entfernen?",
-    "removeConfirmDesc": "Dieser Kontakt wird von deinem Gerät und vom Gerät des Kontakts entfernt. Wenn ihr wieder chatten wollt, müsst ihr euch erneut als Kontakte hinzufügen. Chathistorie wird nicht gelöscht.",
-    "setupChildProtection": "Kinderschutz einrichten",
-    "chooseAgeLevel": "Wähle eine Altersstufe für das neue Profil.",
-    "searchProfiles": "Nutzer suchen (Name, Spitzname, Aregoland-ID)...",
-    "noProfilesFound": "Keine öffentlichen Profile gefunden."
+    "removeConfirmDesc": "Dieser Kontakt wird von deinem Gerät und vom Gerät des Kontakts entfernt. Wenn ihr wieder chatten wollt, müsst ihr euch erneut als Kontakte hinzufügen. Chathistorie wird nicht gelöscht."
   },
   "addContact": {
     "title": "Kontakt hinzufügen",
@@ -1434,10 +1407,6 @@
     "kicked": "Du wurdest vom Moderator entfernt",
     "mutedByModerator": "Moderator hat dich stummgeschaltet",
     "activeParticipants": "{{count}} aktiv"
-  },
-  "calls": {
-    "noCallsTitle": "Noch keine Anrufe",
-    "noCallsDesc": "Anrufe erscheinen hier, sobald du jemanden angerufen hast oder angerufen wurdest."
   },
   "help": {
     "title": "Hilfe",

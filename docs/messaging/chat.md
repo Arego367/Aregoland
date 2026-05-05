@@ -8,7 +8,7 @@ Echtzeit-Textnachrichten zwischen zwei Kontakten ueber P2P-Verbindung.
 
 ## Code-Anker
 - **UI:** `src/app/components/ChatScreen.tsx` — Chat-Ansicht mit Nachrichten-Eingabe, Medien-Upload, Anruf-Buttons
-- **Liste:** `src/app/components/ChatListScreen.tsx` — Chat-Uebersicht mit Unread-Counter
+- **Liste:** `src/app/components/MenschenScreen.tsx` — Personen, Gruppen und Räume in einer Liste (mit Unread-Counter)
 - **Logik:** `src/app/lib/chats.ts` — Persistenz (localStorage), Nachrichten-History, Pending-Queue
 - **Typen:** `src/app/types.ts` — `StoredMessage`, `PersistedChat`
 
