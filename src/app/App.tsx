@@ -35,6 +35,7 @@ import PeopleScreen from "@/app/components/PeopleScreen";
 import MenschenScreen from "@/app/components/MenschenScreen";
 import { ContactDetailModal } from "@/app/components/ContactDetailModal";
 import { type MenschenEntry } from "@/app/lib/menschen";
+import { runMenschenMigrationOnce } from "@/app/lib/menschen-migration";
 import SpacesScreen from "@/app/components/SpacesScreen";
 import ConnectScreen from "@/app/components/ConnectScreen";
 import ChatScreen from "@/app/components/ChatScreen";
@@ -567,6 +568,9 @@ export default function App() {
     document.documentElement.classList.toggle('dark', isDark);
     document.documentElement.classList.toggle('light', !isDark);
   }, []);
+
+  // Big-Bang-Menschen-Welle: Einmal-Migrations-Marker setzen (siehe 1021n)
+  useEffect(() => { runMenschenMigrationOnce(); }, []);
 
   // Beim Start prüfen ob bereits eine Identität existiert → direkt zum Startscreen
   // Server ist die einzige Wahrheitsquelle — /whoami überschreibt lokale Daten
