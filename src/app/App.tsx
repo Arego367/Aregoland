@@ -617,12 +617,20 @@ export default function App() {
       }
       // Auth passiert jetzt per WebSocket-Handshake, nicht per HTTP
       const saved = localStorage.getItem("aregoland_start_screen");
-      const screenMap: Record<string, string> = { community: "spaces" };
+      const screenMap: Record<string, string> = {
+        community: "spaces",
+        chatList: "menschen",
+        chats: "menschen",
+        people: "menschen",
+        contacts: "menschen",
+        calls: "menschen",
+      };
       const mapped = screenMap[saved ?? ""] ?? saved;
-      const validScreens = ["dashboard", "chatList", "calls", "calendar", "people", "spaces", "connect", "documents", "pay"];
+      if (mapped && mapped !== saved) localStorage.setItem("aregoland_start_screen", mapped);
+      const validScreens = ["dashboard", "menschen", "calendar", "spaces", "connect", "documents", "pay"];
       if (mapped && validScreens.includes(mapped)) {
         setCurrentScreen(mapped as any);
-        setReturnTo(mapped === "chatList" ? "chatList" : "dashboard");
+        setReturnTo("dashboard");
       } else {
         setCurrentScreen("dashboard");
       }
@@ -1415,12 +1423,20 @@ export default function App() {
     if (!existing) { setCurrentScreen("registration"); return; }
     setIdentity(existing);
     const saved = localStorage.getItem("aregoland_start_screen");
-    const screenMap: Record<string, string> = { community: "spaces" };
+    const screenMap: Record<string, string> = {
+      community: "spaces",
+      chatList: "menschen",
+      chats: "menschen",
+      people: "menschen",
+      contacts: "menschen",
+      calls: "menschen",
+    };
     const mapped = screenMap[saved ?? ""] ?? saved;
-    const validScreens = ["dashboard", "chatList", "calls", "calendar", "people", "spaces", "connect", "documents", "pay"];
+    if (mapped && mapped !== saved) localStorage.setItem("aregoland_start_screen", mapped);
+    const validScreens = ["dashboard", "menschen", "calendar", "spaces", "connect", "documents", "pay"];
     if (mapped && validScreens.includes(mapped)) {
       setCurrentScreen(mapped as any);
-      setReturnTo(mapped === "chatList" ? "chatList" : "dashboard");
+      setReturnTo("dashboard");
     } else {
       setCurrentScreen("dashboard");
       setReturnTo("dashboard");

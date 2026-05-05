@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef, useCallback } from "react";
 import { useTranslation } from 'react-i18next';
-import { ArrowLeft, Moon, ChevronDown, Check, Eye, Globe, LayoutGrid, MessageCircle, Calendar, Users, HeartHandshake, FileText, CreditCard } from "lucide-react";
+import { ArrowLeft, Moon, ChevronDown, Check, Eye, Globe, LayoutGrid, Calendar, Users, HeartHandshake, FileText, CreditCard } from "lucide-react";
 import { motion, AnimatePresence } from "motion/react";
 import { loadContacts } from "@/app/auth/contacts";
 import { getLiveKitNodeUrl, setLiveKitNodeUrl } from "@/app/lib/call-manager";
@@ -58,9 +58,8 @@ export default function AppSettingsTab({ onBack }: AppSettingsTabProps) {
 
   const START_SCREENS = [
     { id: "dashboard", label: t('settings.dashboardDefault'), icon: LayoutGrid },
-    { id: "chatList", label: t('chatList.title'), icon: MessageCircle },
+    { id: "menschen", label: t('dashboard.menschen'), icon: Users },
     { id: "calendar", label: t('dashboard.calendar'), icon: Calendar },
-    { id: "people", label: t('dashboard.contacts'), icon: Users },
     { id: "spaces", label: t('dashboard.spacesLabel'), icon: LayoutGrid },
     { id: "connect", label: t('dashboard.connect'), icon: HeartHandshake },
     { id: "documents", label: t('dashboard.documents'), icon: FileText },
@@ -87,7 +86,15 @@ export default function AppSettingsTab({ onBack }: AppSettingsTabProps) {
   useEffect(() => {
     const savedStartScreen = localStorage.getItem("aregoland_start_screen");
     if (savedStartScreen) {
-      const mapped = savedStartScreen === "community" ? "spaces" : savedStartScreen;
+      const migrationMap: Record<string, string> = {
+        community: "spaces",
+        chatList: "menschen",
+        chats: "menschen",
+        people: "menschen",
+        contacts: "menschen",
+        calls: "menschen",
+      };
+      const mapped = migrationMap[savedStartScreen] ?? savedStartScreen;
       if (mapped !== savedStartScreen) localStorage.setItem("aregoland_start_screen", mapped);
       setStartScreen(mapped);
     }
