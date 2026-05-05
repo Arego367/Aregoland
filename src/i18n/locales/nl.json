@@ -97,7 +97,7 @@
     "contacts": "Contacten",
     "contactsDesc": "Familie & vrienden",
     "spacesLabel": "Ruimtes",
-    "spacesDesc": "Ruimtes & organisaties",
+    "spacesDesc": "Gemeenschappen",
     "pay": "Geld",
     "payDesc": "Verzenden & ontvangen",
     "connect": "Ontdekken",
@@ -111,7 +111,7 @@
     "calls": "Oproepen",
     "callsDesc": "Belgeschiedenis",
     "menschen": "Mensen",
-    "menschenDesc": "Personen, groepen en ruimtes"
+    "menschenDesc": "Communicatie"
   },
   "chatList": {
     "title": "Berichten",

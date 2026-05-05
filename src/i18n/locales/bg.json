@@ -97,7 +97,7 @@
     "contacts": "Контакти",
     "contactsDesc": "Семейство и приятели",
     "spacesLabel": "Пространства",
-    "spacesDesc": "Стаи и организации",
+    "spacesDesc": "Общности",
     "pay": "Пари",
     "payDesc": "Изпращане и получаване",
     "connect": "Открий",
@@ -111,7 +111,7 @@
     "calls": "Обаждания",
     "callsDesc": "История на обажданията",
     "menschen": "Хора",
-    "menschenDesc": "Хора, групи и пространства"
+    "menschenDesc": "Комуникация"
   },
   "chatList": {
     "title": "Съобщения",

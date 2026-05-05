@@ -98,7 +98,7 @@
     "contacts": "Kontaktai",
     "contactsDesc": "Šeima ir draugai",
     "spacesLabel": "Erdvės",
-    "spacesDesc": "Kambariai ir organizacijos",
+    "spacesDesc": "Bendruomenės",
     "pay": "Pinigai",
     "payDesc": "Siųsti ir gauti",
     "connect": "Atrask",
@@ -112,7 +112,7 @@
     "calls": "Skambučiai",
     "callsDesc": "Skambučių istorija",
     "menschen": "Žmonės",
-    "menschenDesc": "Asmenys, grupės ir erdvės"
+    "menschenDesc": "Komunikacija"
   },
   "chatList": {
     "title": "Žinutės",

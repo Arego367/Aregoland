@@ -97,7 +97,7 @@
     "contacts": "Kontakti",
     "contactsDesc": "Ģimene un draugi",
     "spacesLabel": "Telpas",
-    "spacesDesc": "Telpas un organizācijas",
+    "spacesDesc": "Kopienas",
     "pay": "Nauda",
     "payDesc": "Sūtīt un saņemt",
     "connect": "Atklāj",
@@ -111,7 +111,7 @@
     "calls": "Zvani",
     "callsDesc": "Zvanu vēsture",
     "menschen": "Cilvēki",
-    "menschenDesc": "Personas, grupas un telpas"
+    "menschenDesc": "Komunikācija"
   },
   "chatList": {
     "title": "Ziņas",

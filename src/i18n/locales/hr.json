@@ -97,7 +97,7 @@
     "contacts": "Kontakti",
     "contactsDesc": "Obitelj i prijatelji",
     "spacesLabel": "Prostori",
-    "spacesDesc": "Prostori i organizacije",
+    "spacesDesc": "Zajednice",
     "pay": "Novac",
     "payDesc": "Slanje i primanje",
     "connect": "Otkrij",
@@ -111,7 +111,7 @@
     "calls": "Pozivi",
     "callsDesc": "Povijest poziva",
     "menschen": "Ljudi",
-    "menschenDesc": "Osobe, grupe i prostori"
+    "menschenDesc": "Komunikacija"
   },
   "chatList": {
     "title": "Poruke",

@@ -97,7 +97,7 @@
     "contacts": "Kuntatti",
     "contactsDesc": "Familja u Ħbieb",
     "spacesLabel": "Spazji",
-    "spacesDesc": "Kmamar u Organizzazzjonijiet",
+    "spacesDesc": "Komunitajiet",
     "pay": "Flus",
     "payDesc": "Ibgħat u Irċievi",
     "connect": "Skopri",
@@ -111,7 +111,7 @@
     "calls": "Sejħiet",
     "callsDesc": "Storja tas-sejħiet",
     "menschen": "Nies",
-    "menschenDesc": "Persuni, gruppi u spazji"
+    "menschenDesc": "Komunikazzjoni"
   },
   "chatList": {
     "title": "Messaġġi",

@@ -97,7 +97,7 @@
     "contacts": "Kontakter",
     "contactsDesc": "Familj & vänner",
     "spacesLabel": "Utrymmen",
-    "spacesDesc": "Rum & organisationer",
+    "spacesDesc": "Gemenskaper",
     "pay": "Pengar",
     "payDesc": "Skicka & ta emot",
     "connect": "Upptäck",
@@ -111,7 +111,7 @@
     "calls": "Samtal",
     "callsDesc": "Samtalshistorik",
     "menschen": "Personer",
-    "menschenDesc": "Personer, grupper och utrymmen"
+    "menschenDesc": "Kommunikation"
   },
   "chatList": {
     "title": "Meddelanden",

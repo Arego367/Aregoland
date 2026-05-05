@@ -117,7 +117,7 @@
     "contacts": "Contacts",
     "contactsDesc": "Family & Friends",
     "spacesLabel": "Spaces",
-    "spacesDesc": "Rooms & Organizations",
+    "spacesDesc": "Communities",
     "pay": "Money",
     "payDesc": "Send & Receive",
     "connect": "Discover",
@@ -131,7 +131,7 @@
     "calls": "Calls",
     "callsDesc": "Call history",
     "menschen": "People",
-    "menschenDesc": "People, groups & spaces"
+    "menschenDesc": "Communication"
   },
   "chatList": {
     "title": "Messages",

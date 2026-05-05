@@ -97,7 +97,7 @@
     "contacts": "Kontakty",
     "contactsDesc": "Rodina a přátelé",
     "spacesLabel": "Prostory",
-    "spacesDesc": "Místnosti a organizace",
+    "spacesDesc": "Komunity",
     "pay": "Peníze",
     "payDesc": "Posílání a přijímání",
     "connect": "Objevit",
@@ -111,7 +111,7 @@
     "calls": "Hovory",
     "callsDesc": "Historie hovorů",
     "menschen": "Lidé",
-    "menschenDesc": "Lidé, skupiny a prostory"
+    "menschenDesc": "Komunikace"
   },
   "chatList": {
     "title": "Zprávy",

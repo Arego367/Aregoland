@@ -97,7 +97,7 @@
     "contacts": "Contacts",
     "contactsDesc": "Famille et amis",
     "spacesLabel": "Espaces",
-    "spacesDesc": "Espaces et organisations",
+    "spacesDesc": "Communautés",
     "pay": "Argent",
     "payDesc": "Envoyer et recevoir",
     "connect": "Découvrir",
@@ -111,7 +111,7 @@
     "calls": "Appels",
     "callsDesc": "Historique des appels",
     "menschen": "Personnes",
-    "menschenDesc": "Personnes, groupes et espaces"
+    "menschenDesc": "Communication"
   },
   "chatList": {
     "title": "Messages",

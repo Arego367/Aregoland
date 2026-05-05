@@ -117,7 +117,7 @@
     "calendar": "Kalender",
     "calendarDesc": "Termine & Events",
     "spacesLabel": "Räume",
-    "spacesDesc": "Räume & Organisationen",
+    "spacesDesc": "Gemeinschaften",
     "pay": "Geld",
     "payDesc": "Senden & Empfangen",
     "connect": "Entdecken",
@@ -129,7 +129,7 @@
     "comingSoon": "Bald",
     "worldComingSoonToast": "World kommt bald!",
     "menschen": "Menschen",
-    "menschenDesc": "Personen, Gruppen & Räume"
+    "menschenDesc": "Kommunikation"
   },
   "chatList": {
     "title": "Post"

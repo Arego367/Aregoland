@@ -97,7 +97,7 @@
     "contacts": "Επαφές",
     "contactsDesc": "Οικογένεια & Φίλοι",
     "spacesLabel": "Χώροι",
-    "spacesDesc": "Χώροι & Οργανισμοί",
+    "spacesDesc": "Κοινότητες",
     "pay": "Χρήματα",
     "payDesc": "Αποστολή & Λήψη",
     "connect": "Ανακάλυψε",
@@ -111,7 +111,7 @@
     "calls": "Κλήσεις",
     "callsDesc": "Ιστορικό κλήσεων",
     "menschen": "Άνθρωποι",
-    "menschenDesc": "Άτομα, ομάδες και χώροι"
+    "menschenDesc": "Επικοινωνία"
   },
   "chatList": {
     "title": "Μηνύματα",

@@ -97,7 +97,7 @@
     "contacts": "جهات الاتصال",
     "contactsDesc": "العائلة والأصدقاء",
     "spacesLabel": "مساحات",
-    "spacesDesc": "الغرف والمنظمات",
+    "spacesDesc": "المجتمعات",
     "pay": "المال",
     "payDesc": "إرسال واستقبال",
     "connect": "اكتشف",
@@ -111,7 +111,7 @@
     "calls": "المكالمات",
     "callsDesc": "سجل المكالمات",
     "menschen": "الأشخاص",
-    "menschenDesc": "الأشخاص والمجموعات والمساحات"
+    "menschenDesc": "التواصل"
   },
   "chatList": {
     "title": "رسائل",

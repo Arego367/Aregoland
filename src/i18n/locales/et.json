@@ -97,7 +97,7 @@
     "contacts": "Kontaktid",
     "contactsDesc": "Perekond ja sõbrad",
     "spacesLabel": "Ruumid",
-    "spacesDesc": "Ruumid ja organisatsioonid",
+    "spacesDesc": "Kogukonnad",
     "pay": "Raha",
     "payDesc": "Saatmine ja vastuvõtmine",
     "connect": "Avasta",
@@ -111,7 +111,7 @@
     "calls": "Kõned",
     "callsDesc": "Kõnede ajalugu",
     "menschen": "Inimesed",
-    "menschenDesc": "Inimesed, grupid ja ruumid"
+    "menschenDesc": "Suhtlus"
   },
   "chatList": {
     "title": "Sõnumid",

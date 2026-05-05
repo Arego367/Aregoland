@@ -97,7 +97,7 @@
     "contacts": "Kontakter",
     "contactsDesc": "Familie & venner",
     "spacesLabel": "Rum",
-    "spacesDesc": "Rum & organisationer",
+    "spacesDesc": "Fællesskaber",
     "pay": "Penge",
     "payDesc": "Send & modtag",
     "connect": "Opdag",
@@ -111,7 +111,7 @@
     "calls": "Opkald",
     "callsDesc": "Opkaldshistorik",
     "menschen": "Personer",
-    "menschenDesc": "Personer, grupper og rum"
+    "menschenDesc": "Kommunikation"
   },
   "chatList": {
     "title": "Beskeder",

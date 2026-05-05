@@ -97,7 +97,7 @@
     "contacts": "Kontakty",
     "contactsDesc": "Rodzina i przyjaciele",
     "spacesLabel": "Przestrzenie",
-    "spacesDesc": "Przestrzenie i organizacje",
+    "spacesDesc": "Społeczności",
     "pay": "Pieniądze",
     "payDesc": "Wysy��aj i odbieraj",
     "connect": "Odkryj",
@@ -111,7 +111,7 @@
     "calls": "Połączenia",
     "callsDesc": "Historia połączeń",
     "menschen": "Osoby",
-    "menschenDesc": "Osoby, grupy i przestrzenie"
+    "menschenDesc": "Komunikacja"
   },
   "chatList": {
     "title": "Wiadomości",

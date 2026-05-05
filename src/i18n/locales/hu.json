@@ -97,7 +97,7 @@
     "contacts": "Névjegyek",
     "contactsDesc": "Család és barátok",
     "spacesLabel": "Terek",
-    "spacesDesc": "Terek és szervezetek",
+    "spacesDesc": "Közösségek",
     "pay": "Pénz",
     "payDesc": "Küldés és fogadás",
     "connect": "Felfedez",
@@ -111,7 +111,7 @@
     "calls": "Hívások",
     "callsDesc": "Híváselőzmények",
     "menschen": "Emberek",
-    "menschenDesc": "Emberek, csoportok és terek"
+    "menschenDesc": "Kommunikáció"
   },
   "chatList": {
     "title": "Üzenetek",

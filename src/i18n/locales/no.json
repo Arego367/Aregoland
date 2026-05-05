@@ -97,7 +97,7 @@
     "contacts": "Kontakter",
     "contactsDesc": "Familie og venner",
     "spacesLabel": "Rom",
-    "spacesDesc": "Rom og organisasjoner",
+    "spacesDesc": "Fellesskap",
     "pay": "Penger",
     "payDesc": "Send og motta",
     "connect": "Oppdage",
@@ -111,7 +111,7 @@
     "calls": "Samtaler",
     "callsDesc": "Anropshistorikk",
     "menschen": "Personer",
-    "menschenDesc": "Personer, grupper og rom"
+    "menschenDesc": "Kommunikasjon"
   },
   "chatList": {
     "title": "Meldinger",

@@ -97,7 +97,7 @@
     "contacts": "Contacte",
     "contactsDesc": "Familie și prieteni",
     "spacesLabel": "Spații",
-    "spacesDesc": "Spații și organizații",
+    "spacesDesc": "Comunități",
     "pay": "Bani",
     "payDesc": "Trimite și primește",
     "connect": "Descoperă",
@@ -111,7 +111,7 @@
     "calls": "Apeluri",
     "callsDesc": "Istoric apeluri",
     "menschen": "Persoane",
-    "menschenDesc": "Persoane, grupuri și spații"
+    "menschenDesc": "Comunicare"
   },
   "chatList": {
     "title": "Mesaje",

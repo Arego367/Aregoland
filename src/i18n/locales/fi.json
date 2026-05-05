@@ -97,7 +97,7 @@
     "contacts": "Yhteystiedot",
     "contactsDesc": "Perhe ja ystävät",
     "spacesLabel": "Tilat",
-    "spacesDesc": "Tilat ja organisaatiot",
+    "spacesDesc": "Yhteisöt",
     "pay": "Raha",
     "payDesc": "Lähetä ja vastaanota",
     "connect": "Tutustu",
@@ -111,7 +111,7 @@
     "calls": "Puhelut",
     "callsDesc": "Puheluhistoria",
     "menschen": "Ihmiset",
-    "menschenDesc": "Henkilöt, ryhmät ja tilat"
+    "menschenDesc": "Viestintä"
   },
   "chatList": {
     "title": "Viestit",
