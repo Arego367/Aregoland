@@ -1,0 +1,213 @@
+/** Suche über alle Menschen-Daten — Personen, Gruppen, Räume, Nachrichten, Anrufe (Aufgabe 1021s). */
+
+import type { MenschenEntry } from "@/app/lib/menschen";
+import { loadPersistedChats } from "@/app/lib/chats";
+import { loadCallLog, type CallLogEntry } from "@/app/lib/calls";
+
+export interface MessageHit {
+  /** ID des Eintrags zu dem die Nachricht gehört (Person/Gruppe/Raum). */
+  entryId: string;
+  /** Anzeigename des Chats/Raums für den Treffer. */
+  chatName: string;
+  /** Avatar-URL (falls vorhanden) für den Treffer. */
+  chatAvatar: string;
+  /** Bei Räumen: zugehörige Channel-ID (für Navigation). */
+  channelId?: string;
+  /** Direkt-Chat: zugehöriger roomId für deepLink. */
+  roomId?: string;
+  /** Gefundene Nachricht. */
+  messageId: string;
+  /** Voller Text der Nachricht. */
+  text: string;
+  /** Sender (für Direktchats: 'me' | 'them'; für Räume: Autor-Name). */
+  sender: string;
+  /** Zeitstempel als Date.now()-Millis. */
+  timestamp: number;
+  /** Nachrichtentyp. */
+  kind: "direct" | "group" | "room";
+}
+
+export interface CallHit {
+  call: CallLogEntry;
+}
+
+export interface SearchResults {
+  people: MenschenEntry[];
+  groups: MenschenEntry[];
+  rooms: MenschenEntry[];
+  messages: MessageHit[];
+  calls: CallHit[];
+}
+
+const HISTORY_PREFIX = "aregoland_msg_";
+const SPACE_CHATS_KEY = "aregoland_space_chats";
+
+interface StoredMsgLite {
+  id: string;
+  text: string;
+  sender: "me" | "them";
+  timestamp: string;
+  type?: "text" | "image" | "audio" | "file";
+}
+
+interface SpaceMsgLite {
+  id: string;
+  channelId: string;
+  authorName: string;
+  text: string;
+  timestamp: string;
+  type?: "text" | "image" | "audio" | "file";
+}
+
+interface MinimalSpace {
+  id: string;
+  name: string;
+  channels?: { id: string }[];
+  subrooms?: { channels?: { id: string }[] }[];
+}
+
+const SPACES_KEY = "aregoland_spaces";
+
+function readJson<T>(key: string, fallback: T): T {
+  try {
+    const raw = localStorage.getItem(key);
+    if (!raw) return fallback;
+    return JSON.parse(raw) as T;
+  } catch {
+    return fallback;
+  }
+}
+
+function loadDirectHistory(roomId: string): StoredMsgLite[] {
+  if (!roomId || !roomId.includes(":")) return [];
+  try {
+    return JSON.parse(localStorage.getItem(HISTORY_PREFIX + roomId) ?? "[]");
+  } catch {
+    return [];
+  }
+}
+
+function parseTs(raw: string): number {
+  const n = Date.parse(raw);
+  return Number.isFinite(n) ? n : 0;
+}
+
+function normalize(s: string): string {
+  return s.toLocaleLowerCase("de-DE");
+}
+
+/**
+ * Suche über die übergebenen Menschen-Einträge sowie alle persistierten
+ * Nachrichten und Anrufe. Die Einträge werden vom Aufrufer bestimmt — so
+ * respektiert die Suche automatisch jeden vorgelagerten Filter (z.B. Reiter).
+ */
+export function searchMenschen(query: string, visibleEntries: MenschenEntry[]): SearchResults {
+  const empty: SearchResults = { people: [], groups: [], rooms: [], messages: [], calls: [] };
+  const q = query.trim();
+  if (!q) return empty;
+  const needle = normalize(q);
+
+  // ── 1) Personen / Gruppen / Räume nach Name ────────────────────────────────
+  const people: MenschenEntry[] = [];
+  const groups: MenschenEntry[] = [];
+  const rooms: MenschenEntry[] = [];
+  const visibleIds = new Set(visibleEntries.map((e) => e.id));
+  for (const e of visibleEntries) {
+    if (!normalize(e.name).includes(needle)) continue;
+    if (e.kind === "person") people.push(e);
+    else if (e.kind === "group") groups.push(e);
+    else rooms.push(e);
+  }
+
+  // ── 2) Nachrichten in Direkt-/Gruppen-Chats ────────────────────────────────
+  const messages: MessageHit[] = [];
+  const persistedChats = loadPersistedChats();
+  for (const chat of persistedChats) {
+    if (!visibleIds.has(chat.id)) continue;
+    const history = loadDirectHistory(chat.roomId);
+    for (const m of history) {
+      if (m.type && m.type !== "text") continue;
+      if (!m.text || !normalize(m.text).includes(needle)) continue;
+      messages.push({
+        entryId: chat.id,
+        chatName: chat.name,
+        chatAvatar: chat.avatarUrl,
+        roomId: chat.roomId,
+        messageId: m.id,
+        text: m.text,
+        sender: m.sender,
+        timestamp: parseTs(m.timestamp),
+        kind: chat.isGroup ? "group" : "direct",
+      });
+    }
+  }
+
+  // ── 3) Nachrichten in Räumen (Spaces) ──────────────────────────────────────
+  const spaceMsgs = readJson<Record<string, SpaceMsgLite[]>>(SPACE_CHATS_KEY, {});
+  const spaces = readJson<MinimalSpace[]>(SPACES_KEY, []);
+  // Channel → Space Lookup
+  const channelToSpace = new Map<string, MinimalSpace>();
+  for (const s of spaces) {
+    for (const ch of s.channels ?? []) channelToSpace.set(ch.id, s);
+    for (const sr of s.subrooms ?? []) {
+      for (const ch of sr.channels ?? []) channelToSpace.set(ch.id, s);
+    }
+  }
+  for (const [channelId, msgs] of Object.entries(spaceMsgs)) {
+    const space = channelToSpace.get(channelId);
+    if (!space) continue;
+    if (!visibleIds.has(space.id)) continue;
+    for (const m of msgs) {
+      if (m.type && m.type !== "text") continue;
+      if (!m.text || !normalize(m.text).includes(needle)) continue;
+      messages.push({
+        entryId: space.id,
+        chatName: space.name,
+        chatAvatar: "",
+        channelId,
+        messageId: m.id,
+        text: m.text,
+        sender: m.authorName,
+        timestamp: parseTs(m.timestamp),
+        kind: "room",
+      });
+    }
+  }
+
+  messages.sort((a, b) => b.timestamp - a.timestamp);
+
+  // ── 4) Anruf-Verlauf ──────────────────────────────────────────────────────
+  const calls: CallHit[] = [];
+  for (const c of loadCallLog()) {
+    if (callMatches(c, needle)) calls.push({ call: c });
+  }
+
+  return { people, groups, rooms, messages, calls };
+}
+
+function callMatches(c: CallLogEntry, needle: string): boolean {
+  if (normalize(c.contactName).includes(needle)) return true;
+  // Datum / Uhrzeit (formatiert wie in der Liste)
+  const d = new Date(c.timestamp);
+  const dateStr = d.toLocaleDateString("de-DE", { day: "2-digit", month: "2-digit", year: "numeric" });
+  const timeStr = d.toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" });
+  if (normalize(`${dateStr} ${timeStr}`).includes(needle)) return true;
+  // Typ-Schlüsselwörter
+  if (needle === "audio" && c.callType === "audio") return true;
+  if (needle === "video" && c.callType === "video") return true;
+  if ((needle === "verpasst" || needle === "missed") && c.direction === "missed") return true;
+  if ((needle === "ausgehend" || needle === "outgoing") && c.direction === "outgoing") return true;
+  if ((needle === "eingehend" || needle === "incoming") && c.direction === "incoming") return true;
+  // Dauer "1:23 min" oder "23s"
+  if (c.durationSeconds && c.durationSeconds > 0) {
+    const m = Math.floor(c.durationSeconds / 60);
+    const s = c.durationSeconds % 60;
+    const dur = m === 0 ? `${s}s` : `${m}:${s.toString().padStart(2, "0")} min`;
+    if (normalize(dur).includes(needle)) return true;
+  }
+  return false;
+}
+
+export function totalHits(r: SearchResults): number {
+  return r.people.length + r.groups.length + r.rooms.length + r.messages.length + r.calls.length;
+}

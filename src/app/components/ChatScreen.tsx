@@ -62,6 +62,10 @@ interface ChatScreenProps {
   registerCallSignalHandler: (handler: (signal: CallSignal) => void) => void;
   unregisterCallSignalHandler: () => void;
   onChatCleared?: () => void;
+  /** 1021s: Wenn gesetzt, springt der Chat beim Öffnen zur Nachricht und hebt sie kurz hervor. */
+  deepLinkMessageId?: string | null;
+  /** 1021s: Wird aufgerufen sobald die DeepLink-Anzeige verbraucht ist. */
+  onDeepLinkConsumed?: () => void;
 }
 
 function P2PBadge({ status, error }: { status: P2PStatus; error: string | null }) {
@@ -240,6 +244,8 @@ export default function ChatScreen({
   registerClearHandler, unregisterClearHandler,
   sendCallSignal, registerCallSignalHandler, unregisterCallSignalHandler,
   onChatCleared,
+  deepLinkMessageId,
+  onDeepLinkConsumed,
 }: ChatScreenProps) {
   console.log('[ChatScreen] render', { chatId, chatName, roomId, p2pStatus });
   const { t } = useTranslation();
@@ -508,6 +514,32 @@ export default function ChatScreen({
 
   const scrollToBottom = () => messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
   useEffect(() => { scrollToBottom(); }, [messages, replyTo, editingMessageId]);
+
+  // 1021s: DeepLink-Scroll — wenn von der Menschen-Suche aus eine Nachricht angetippt wurde
+  const [highlightedMsgId, setHighlightedMsgId] = useState<string | null>(null);
+  const consumedDeepLinkRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (!deepLinkMessageId || consumedDeepLinkRef.current === deepLinkMessageId) return;
+    let highlightTimeout: ReturnType<typeof setTimeout> | null = null;
+    const tryScroll = () => {
+      const el = document.querySelector<HTMLElement>(`[data-msg-id="${CSS.escape(deepLinkMessageId)}"]`);
+      if (!el) return false;
+      el.scrollIntoView({ behavior: "smooth", block: "center" });
+      setHighlightedMsgId(deepLinkMessageId);
+      highlightTimeout = setTimeout(() => setHighlightedMsgId(null), 1800);
+      consumedDeepLinkRef.current = deepLinkMessageId;
+      onDeepLinkConsumed?.();
+      return true;
+    };
+    if (tryScroll()) return () => { if (highlightTimeout) clearTimeout(highlightTimeout); };
+    // History wird async geladen — kurz warten und nochmal probieren
+    const retry = setTimeout(tryScroll, 250);
+    return () => {
+      clearTimeout(retry);
+      if (highlightTimeout) clearTimeout(highlightTimeout);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [deepLinkMessageId, messages.length]);
 
   // ── Senden ─────────────────────────────────────────────────────────────────
 
@@ -955,7 +987,7 @@ export default function ChatScreen({
         </div>
 
         {messages.map((msg) => (
-          <div key={msg.id} className={`flex ${msg.sender === "me" ? "justify-end" : "justify-start"}`}>
+          <div key={msg.id} data-msg-id={msg.id} className={`flex ${msg.sender === "me" ? "justify-end" : "justify-start"} transition-all ${highlightedMsgId === msg.id ? "ring-2 ring-yellow-400 rounded-2xl" : ""}`}>
             <ContextMenu.Root>
               <ContextMenu.Trigger asChild>
                 <div className={`max-w-[75%] min-w-0 rounded-2xl px-4 py-2 shadow-sm relative group cursor-pointer overflow-hidden ${msg.sender === "me" ? "bg-blue-600 text-white rounded-tr-none" : "bg-gray-800 text-gray-100 rounded-tl-none border border-gray-700"}`}>

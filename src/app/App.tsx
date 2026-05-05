@@ -163,6 +163,9 @@ export default function App() {
   // Deep-Link in einen Space (spaceId + tab)
   const [spaceDeepLink, setSpaceDeepLink] = useState<{ spaceId: string; tab?: string; autoCall?: 'audio' | 'video' } | null>(null);
 
+  // 1021s: DeepLink in einen Chat zu einer bestimmten Nachricht (von der Menschen-Suche aus)
+  const [chatDeepLinkMessageId, setChatDeepLinkMessageId] = useState<string | null>(null);
+
   // Eingehender Anruf wenn Chat nicht offen
   const [incomingCall, setIncomingCall] = useState<{
     roomId: string; chatId: string; chatName: string; chatAvatar: string;
@@ -1633,6 +1636,36 @@ export default function App() {
     }, 300);
   };
 
+  // 1021s: Tap-Handler für Such-Treffer aus der Menschen-Suche
+  const handleSearchOpenChatAtMessage = (entryId: string, messageId: string) => {
+    const persisted = loadPersistedChats().find((c) => c.id === entryId);
+    if (!persisted) return;
+    setChatDeepLinkMessageId(messageId);
+    openChat(entryId, { id: persisted.id, name: persisted.name, avatarUrl: persisted.avatarUrl, isGroup: persisted.isGroup, roomId: persisted.roomId });
+  };
+
+  const handleSearchOpenRoomMessage = (spaceId: string, _channelId: string, _messageId: string) => {
+    // Channel/Message-DeepLink in SpacesScreen ist noch nicht verdrahtet — bis dahin Raum auf "chats"-Tab öffnen.
+    setSpaceDeepLink({ spaceId, tab: "chats" });
+    setCurrentScreen("spaces");
+  };
+
+  const handleSearchOpenCallContact = (contactId: string, name: string, avatar: string) => {
+    const persisted = loadPersistedChats().find((c) => c.id === contactId);
+    if (persisted) {
+      openChat(contactId, { id: persisted.id, name: persisted.name, avatarUrl: persisted.avatarUrl, isGroup: persisted.isGroup, roomId: persisted.roomId });
+      return;
+    }
+    const stored = loadContacts().find((c) => c.aregolandId === contactId);
+    handleStartChat({
+      id: contactId,
+      name: stored?.displayName ?? name,
+      avatar,
+      categories: [],
+      type: "individual",
+    });
+  };
+
   // ── Kontakt entfernen (gegenseitig) ─────────────────────────────────────────
 
   const handleRemoveContact = useCallback((contactId: string) => {
@@ -1956,6 +1989,8 @@ export default function App() {
           registerCallSignalHandler={(handler) => { activeChatCallRef.current = handler; }}
           unregisterCallSignalHandler={() => { activeChatCallRef.current = null; }}
           onChatCleared={() => { updateChatLastMessage(activeChatData.id, ''); setChatListVersion((v) => v + 1); }}
+          deepLinkMessageId={chatDeepLinkMessageId}
+          onDeepLinkConsumed={() => setChatDeepLinkMessageId(null)}
         />
       )}
 
@@ -2003,6 +2038,9 @@ export default function App() {
           onOpenHelp={openHelp}
           onSelectEntry={handleMenschenOpenChat}
           onStartCall={handleMenschenStartCall}
+          onOpenChatAtMessage={handleSearchOpenChatAtMessage}
+          onOpenRoomMessage={handleSearchOpenRoomMessage}
+          onOpenCallContact={handleSearchOpenCallContact}
           entriesVersion={chatListVersion + contactsVersion}
         />
       )}
