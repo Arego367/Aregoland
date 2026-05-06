@@ -22,6 +22,10 @@ echo "→ Production Build (vite build) ..."
 pnpm build
 echo "  ✓ Build abgeschlossen"
 
+# ── Build-Commit-Hash für Sync-Status-Badges in KZ ───────────────────────────
+git rev-parse HEAD > dist/build-commit.txt
+echo "  ✓ build-commit.txt = $(cat dist/build-commit.txt)"
+
 # ── systemd Service-Files aktualisieren (falls geändert) ─────────────────────
 SERVICES_CHANGED=0
 for svc in arego-vite.service; do
