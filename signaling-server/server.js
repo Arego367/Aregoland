@@ -466,30 +466,109 @@ async function verifyEcdsaSignature(aregolandId, signatureBase64, dataToVerify) 
 
 // ── Push Wakeup Sender (ARE-345) ────────────────────────────────────────────
 
-const FCM_SERVER_KEY = process.env.FCM_SERVER_KEY || '';
+const FCM_SERVICE_ACCOUNT_PATH = process.env.FCM_SERVICE_ACCOUNT_PATH || '/home/node/app/data/fcm-service-account.json';
 const APNS_KEY_ID = process.env.APNS_KEY_ID || '';
 const APNS_TEAM_ID = process.env.APNS_TEAM_ID || '';
 const APNS_BUNDLE_ID = process.env.APNS_BUNDLE_ID || 'de.aregoland.app';
 
+// FCM HTTP v1 — Service-Account beim Start einlesen, OAuth-Access-Token cachen
+let fcmServiceAccount = null;
+let fcmAccessToken = null; // { token, expiresAt }
+try {
+  if (existsSync(FCM_SERVICE_ACCOUNT_PATH)) {
+    fcmServiceAccount = JSON.parse(readFileSync(FCM_SERVICE_ACCOUNT_PATH, 'utf8'));
+    if (!fcmServiceAccount.client_email || !fcmServiceAccount.private_key || !fcmServiceAccount.project_id) {
+      console.error('[fcm] Service-Account-JSON unvollständig (client_email/private_key/project_id fehlt)');
+      fcmServiceAccount = null;
+    } else {
+      console.log(`[fcm] Service-Account geladen: project=${fcmServiceAccount.project_id}`);
+    }
+  } else {
+    console.log(`[fcm] kein Service-Account unter ${FCM_SERVICE_ACCOUNT_PATH} — FCM-Wakeups deaktiviert`);
+  }
+} catch (e) {
+  console.error('[fcm] Service-Account-Laden fehlgeschlagen:', e.message);
+  fcmServiceAccount = null;
+}
+
+function base64Url(buf) {
+  return Buffer.from(buf).toString('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+
+async function fetchFcmAccessToken() {
+  if (!fcmServiceAccount) return null;
+  const nowSec = Math.floor(Date.now() / 1000);
+  if (fcmAccessToken && fcmAccessToken.expiresAt - 300 > nowSec) return fcmAccessToken.token;
+
+  const header = base64Url(JSON.stringify({ alg: 'RS256', typ: 'JWT' }));
+  const claims = base64Url(JSON.stringify({
+    iss: fcmServiceAccount.client_email,
+    scope: 'https://www.googleapis.com/auth/firebase.messaging',
+    aud: 'https://oauth2.googleapis.com/token',
+    iat: nowSec,
+    exp: nowSec + 3600,
+  }));
+  const signingInput = `${header}.${claims}`;
+
+  const pem = fcmServiceAccount.private_key
+    .replace(/-----BEGIN PRIVATE KEY-----/, '')
+    .replace(/-----END PRIVATE KEY-----/, '')
+    .replace(/\s+/g, '');
+  const pkcs8 = Uint8Array.from(Buffer.from(pem, 'base64'));
+  const key = await globalThis.crypto.subtle.importKey(
+    'pkcs8', pkcs8,
+    { name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256' },
+    false, ['sign']
+  );
+  const sig = await globalThis.crypto.subtle.sign(
+    'RSASSA-PKCS1-v1_5', key, new TextEncoder().encode(signingInput)
+  );
+  const jwt = `${signingInput}.${base64Url(new Uint8Array(sig))}`;
+
+  const resp = await fetch('https://oauth2.googleapis.com/token', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({
+      grant_type: 'urn:ietf:params:oauth:grant-type:jwt-bearer',
+      assertion: jwt,
+    }),
+  });
+  if (!resp.ok) {
+    const text = await resp.text().catch(() => '');
+    console.error(`[fcm] OAuth-Token-Abruf fehlgeschlagen: ${resp.status} ${text}`);
+    return null;
+  }
+  const json = await resp.json();
+  fcmAccessToken = { token: json.access_token, expiresAt: nowSec + (json.expires_in || 3600) };
+  return fcmAccessToken.token;
+}
+
 /**
  * Sendet einen leeren FCM-Wakeup-Push (kein Titel, kein Body, kein Inhalt).
- * Nutzt FCM Legacy HTTP API — nur data-message, kein notification.
+ * Nutzt FCM HTTP v1 API — Daten-Message mit hoher Priorität, kein Notification-Block.
  */
 async function sendFcmWakeup(token) {
-  if (!FCM_SERVER_KEY) return;
-  await fetch('https://fcm.googleapis.com/fcm/send', {
+  if (!fcmServiceAccount) return;
+  const accessToken = await fetchFcmAccessToken();
+  if (!accessToken) return;
+  const url = `https://fcm.googleapis.com/v1/projects/${fcmServiceAccount.project_id}/messages:send`;
+  const resp = await fetch(url, {
     method: 'POST',
     headers: {
-      'Authorization': `key=${FCM_SERVER_KEY}`,
+      'Authorization': `Bearer ${accessToken}`,
       'Content-Type': 'application/json',
     },
     body: JSON.stringify({
-      to: token,
-      data: { _t: 'wakeup' }, // Leerer Trigger — kein Nachrichteninhalt
-      priority: 'high',
-      content_available: true, // iOS background wake
+      message: {
+        token,
+        data: { _t: 'wakeup' }, // Leerer Trigger — kein Nachrichteninhalt
+        android: { priority: 'HIGH' },
+      },
     }),
   });
+  if (!resp.ok && resp.status === 401) {
+    fcmAccessToken = null; // Token abgelaufen oder revoked — beim nächsten Versuch neu holen
+  }
 }
 
 /**
