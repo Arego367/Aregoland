@@ -89,9 +89,15 @@ android/app/build/outputs/bundle/release/app-release.aab
 ### Release-Pipeline (Forgejo)
 Das Skript `android/release-aab.sh` automatisiert die Veroeffentlichung. Es ruft `./gradlew bundleRelease` auf (oder ueberspringt diesen Schritt mit `--skip-build`), verifiziert die Signatur via `jarsigner -verify`, leitet `versionName` und `versionCode` aus `app/build.gradle` ab und erstellt einen Forgejo-Release.
 
-- **Tag-Konvention:** `android-v<versionName>-<versionCode>` (z.B. `android-v0.1.0-1`)
-- **Tag-Kollision:** existiert der Tag bereits (z.B. nach Compile-Fix-Iteration ohne `versionCode`-Bump), haengt das Skript `-build2`, `-build3`, ... an. Bestehende Releases werden nie ueberschrieben.
-- **Release-Notes:** kurze Beschreibung + Tabelle mit Datei, Groesse, sha256, Commit
+- **Tag-Schema:** Semantic Versioning — `v<MAJOR>.<MINOR>.<PATCH>` (z.B. `v0.1.0`, `v1.0.0`). versionCode bleibt internes Build-Detail und taucht im Tag nicht auf.
+  - **PATCH +1:** Bug-Fix
+  - **MINOR +1:** neues Feature, kompatibel
+  - **MAJOR +1:** Breaking Change
+  - **`v0.x.y`:** Pre-Production-Phase, „alles kann sich ändern". Solange wir noch keinen Production-Track im Play Store fahren, bleiben wir hier.
+  - **`v1.0.0`:** offizieller Launch (z.B. mit dem ersten Production-Track-Release).
+- **versionCode:** wächst weiterhin monoton (Android-Pflicht; Play Store akzeptiert keinen niedrigeren Code als der zuletzt hochgeladene). Wird in den Release-Notes dokumentiert, steht aber nicht im Tag.
+- **Tag-Kollision:** existiert der Tag bereits, bricht das Skript mit klarer Meldung ab — `versionName` in `android/app/build.gradle` muss erhoeht und der Build neu angestossen werden. Kein automatisches `-buildN`-Suffix mehr; jeder Release ist eindeutig einer Versionsnummer zugeordnet.
+- **Release-Notes:** kurze Beschreibung + Tabelle mit Datei, Groesse, sha256, Commit, versionCode
 - **Asset:** `app-release.aab` direkt am Release angehaengt
 - **Sichtbarkeit:** Aras kann jeden Build im Browser unter <https://forgejo.aregoland.de/aregoland/aregoland/releases> oeffnen und den AAB ohne SSH herunterladen.
 

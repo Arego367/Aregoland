@@ -5,8 +5,11 @@
 #   1. (optional) ./gradlew bundleRelease ausfuehren
 #   2. Signierten AAB mit jarsigner verifizieren
 #   3. versionName/versionCode aus app/build.gradle lesen
-#   4. Forgejo-Release anlegen (Tag android-v<versionName>-<versionCode>)
+#   4. Forgejo-Release anlegen (SemVer-Tag v<versionName>)
 #   5. AAB als Asset hochladen, sha256 in den Release-Notes
+#
+# Tag-Schema: SemVer `v<MAJOR>.<MINOR>.<PATCH>` (z.B. v0.1.0, v1.0.0).
+# versionCode bleibt internes Build-Detail und steht nur in den Release-Notes.
 #
 # Usage:  ./release-aab.sh                # Build + Release
 #         ./release-aab.sh --skip-build   # nur Release des bestehenden AAB
@@ -70,20 +73,12 @@ set -a; . "$FORGEJO_ENV"; set +a
 API="$FORGEJO_BASE/api/v1/repos/$FORGEJO_REPO"
 AUTH=(-H "Authorization: token $FORGEJO_TOKEN")
 
-# Tag-Kollision: -build2, -build3, ...
-BASE_TAG="android-v${VERSION_NAME}-${VERSION_CODE}"
-TAG="$BASE_TAG"
-N=2
-while :; do
-  CODE=$(curl -sk -o /dev/null -w "%{http_code}" "${AUTH[@]}" "$API/releases/tags/$TAG")
-  if [[ "$CODE" == "200" ]]; then
-    log "Tag $TAG existiert bereits — verwende ${BASE_TAG}-build${N}"
-    TAG="${BASE_TAG}-build${N}"
-    N=$((N + 1))
-    continue
-  fi
-  break
-done
+# Tag-Kollision: harter Fehler, kein Auto-Suffix mehr.
+TAG="v${VERSION_NAME}"
+CODE=$(curl -sk -o /dev/null -w "%{http_code}" "${AUTH[@]}" "$API/releases/tags/$TAG")
+if [[ "$CODE" == "200" ]]; then
+  fail "Tag $TAG existiert bereits — bitte versionName in android/app/build.gradle erhoehen, dann erneut bauen."
+fi
 log "Tag: $TAG"
 
 # Aktueller Commit (Release zeigt auf den Code-Stand zum Build-Zeitpunkt)
@@ -102,6 +97,7 @@ Erste interne Testversion. Native Huelle Kotlin, OTA-Bundle-Konsument, FCM-Bruec
 | Groesse | ${SIZE_HUMAN} |
 | SHA-256 | \`${SHA256}\` |
 | Commit | \`${COMMIT}\` |
+| versionCode | ${VERSION_CODE} |
 NOTE
 )
 
@@ -110,7 +106,7 @@ log "Erstelle Release ..."
 PAYLOAD=$(jq -n \
   --arg tag "$TAG" \
   --arg target "$COMMIT" \
-  --arg name "Aregoland Android v${VERSION_NAME} (build ${VERSION_CODE})" \
+  --arg name "Aregoland Android v${VERSION_NAME}" \
   --arg body "$NOTES" \
   "{tag_name:\$tag, target_commitish:\$target, name:\$name, body:\$body, draft:false, prerelease:true}")
 
