@@ -228,6 +228,10 @@ export default defineConfig({
       srcDir: 'src',
       filename: 'sw.ts',
       registerType: 'autoUpdate',
+      // Auto-Inject deaktiviert — sonst landet `registerSW.js` auch in
+      // public.html und der SW wird auf der Hauptseite registriert.
+      // Registrierung erfolgt manuell, domain-aware in src/main.tsx.
+      injectRegister: false,
       includeAssets: ['favicon.ico', 'apple-touch-icon.png', 'icon.svg'],
       manifest: {
         name: 'Aregoland Chat',
