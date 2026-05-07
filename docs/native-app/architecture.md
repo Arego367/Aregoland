@@ -1,34 +1,77 @@
 # Framework-Architektur
 
 ## Zweck
-Entscheidung und Umsetzung des nativen App-Frameworks (Capacitor vs. Tauri) fuer Store-Releases ohne Browser-Abhaengigkeit.
+Native Android-App fuer Store-Releases — Eigenbau in Kotlin, kein Wrapper-Framework
+(Capacitor / Tauri / Cordova). Web-Codebase laeuft in einer System-WebView, die App
+selbst ist eine duenne native Hülle.
 
 ## Status
-`geplant`
+`aktiv` (Android), `geplant` (iOS — Plattform-Hülle aequivalent)
 
 ## Code-Anker
-- **Build-Config:** `vite.config.ts` — Vite 6.x mit React-Plugin, Tailwind, PWA-Plugin
-- **Entry:** `src/main.tsx` → `src/app/App.tsx` — React-App-Entry
-- **TWA-Stub:** `android-twa/` — Bisheriger Android TWA-Ansatz (wird ersetzt)
+- **Android-Projekt:** `android/` — Gradle-Modul, AGP 8.2.2, Kotlin 1.9.22
+- **App-Modul:** `android/app/build.gradle` — `applicationId eu.aregoland.app`
+- **Hauptaktivitaet:** `android/app/src/main/java/eu/aregoland/app/MainActivity.kt`
+  — laedt `BuildConfig.WEBVIEW_URL` in eine `WebView`
+- **Manifest:** `android/app/src/main/AndroidManifest.xml`
+- **Build-Output:** `android/app/build/outputs/bundle/release/app-release.aab`
 
-## Framework-Optionen
+## Entscheidung — Eigenbau Kotlin
+Wrapper-Frameworks bringen Tooling- und Update-Overhead, schraenken aber den
+Zugriff auf Plattform-APIs ein. Die Aregoland-App ist eine bewusst duenne
+native Schicht, die fast die gesamte Logik im Web-Bundle behaelt:
 
-### Capacitor
-- Vorteile: Mature, grosse Community, Plugins fuer native APIs
-- Nachteile: Nutzt System-WebView (Chrome auf Android, WKWebView auf iOS)
-- Bewertung: Akzeptabel, aber nicht voellig unabhaengig von System-Browser
+- Vollstaendige Kontrolle ueber Manifest, Berechtigungen, Lifecycle.
+- Keine fremde JS-Bridge — direkter Kanal von Kotlin zur WebView.
+- Build-Pipeline minimal — nur AGP, Kotlin, AndroidX. Keine Node-Toolchain im
+  nativen Build.
+- Spaetere Erweiterungen (QR-Scanner, FLAG_SECURE, EUDI-Wallet-Hooks) hinzufuegen
+  ohne Wrapper-Plugin-Zwischenschicht.
 
-### Tauri
-- Vorteile: Eigene WebView (wry), kleiner Footprint, Rust-Backend
-- Nachteile: Mobile-Support noch jung, weniger Plugins
-- Bewertung: Beste Option fuer vollstaendige Browser-Unabhaengigkeit
+Der frueher in `android-twa/` liegende Trusted-Web-Activity-Ansatz wird ersetzt.
+TWA bindet zwingend Chrome auf dem Geraet — Eigenbau-WebView ist plattform-eigen
+und unabhaengig vom installierten Browser.
 
-## Kernprinzip
-Die App bringt ihre eigene Engine mit. Kein Chrome, kein Safari noetig.
+## Build-Profile
+| Build-Type | `applicationId`           | URL                         |
+|------------|---------------------------|-----------------------------|
+| `release`  | `eu.aregoland.app`        | `https://app.aregoland.eu`  |
+| `debug`    | `eu.aregoland.app.debug`  | `https://dev.aregoland.eu`  |
+
+URL pro Build-Type ueber `buildConfigField "String", "WEBVIEW_URL", ...` —
+in Kotlin als `BuildConfig.WEBVIEW_URL` lesbar.
+
+## Berechtigungen — minimal
+- `INTERNET` — WebView laedt aregoland.eu
+- `POST_NOTIFICATIONS` — lokale Push-Anzeige (Android 13+)
+
+`CAMERA` (QR-Scanner) wird beim ersten Feature, das es braucht, nachgezogen —
+keine Auf-Vorrat-Berechtigung im Manifest.
+
+## Signed AAB-Build
+```bash
+cd android
+./gradlew bundleRelease
+# Output: app/build/outputs/bundle/release/app-release.aab
+```
+
+Keystore-Passwoerter werden **nicht** im Repo abgelegt:
+- Primaer ueber Environment-Variablen `AREGO_KEYSTORE_PATH`, `AREGO_KEYSTORE_PASSWORD`,
+  `AREGO_KEY_ALIAS`, `AREGO_KEY_PASSWORD` — Vorrang vor Datei.
+- Fallback ueber `android/keystore.properties` (per `.gitignore` ausgeschlossen,
+  Vorlage in `keystore.properties.example`).
+- Keystore-Datei selbst liegt unter `android/keystore/aregoland.jks`,
+  ebenfalls per `.gitignore` ausgeschlossen.
+
+Pipeline-Automatisierung (CI-Build, Play-Console-Upload) folgt als eigener Task —
+fuer jetzt ist der manuelle Upload nach Internal Testing der Lieferweg.
 
 ## Abhaengigkeiten
-- Nutzt: Bestehende Web-Codebase (React + Vite)
+- Nutzt: bestehende Web-Codebase via `app.aregoland.eu` / `dev.aregoland.eu`
+- Genutzt von: [Web-Engine](web-engine.md), [Build-Pipeline](build-pipeline.md)
 
 ## Einschraenkungen
-- Entscheidung noch ausstehend
-- Android TWA wird als Uebergangsloesung beibehalten
+- iOS-Aequivalent (Swift + WKWebView) noch nicht aufgesetzt — gleiche Linie
+  geplant, eigene Aufgabe.
+- WebView ist System-Chromium — siehe [Web-Engine](web-engine.md). Eine eigene
+  Engine ist ausserhalb der Reichweite.

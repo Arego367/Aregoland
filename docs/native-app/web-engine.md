@@ -1,30 +1,55 @@
-# Eigene Web-Engine
+# Web-Engine
 
 ## Zweck
-Unabhaengigkeit von System-Browsern durch eigene WebView-Engine in der nativen App.
+WebView-Engine, in der die Aregoland-Web-Codebase auf dem Geraet laeuft.
 
 ## Status
-`geplant`
+`aktiv` (Android: System-Chromium WebView)
 
 ## Code-Anker
-- **Aktuell:** `vite.config.ts` — PWA-Konfiguration (nutzt derzeit System-WebView)
-- **TWA-Stub:** `android-twa/` — Bisheriger TWA-Ansatz (Chrome-abhaengig)
+- **Android-WebView-Setup:** `android/app/src/main/java/eu/aregoland/app/MainActivity.kt`
+- **AndroidX WebKit:** `android/app/build.gradle` — Dependency `androidx.webkit:webkit`
+  fuer Forward-Kompat-Helfer auf aelteren Geraeten
+- **PWA-Manifest (Browser-Pfad):** [PWA-Kompatibilitaet](pwa-legacy.md)
 
-## Ziel
-- App funktioniert im Store ohne installiertes Chrome/Safari
-- Eigene WebView (z.B. Tauri wry oder Capacitor mit Custom WebView)
-- Vollstaendige Kontrolle ueber Rendering-Engine und Web-APIs
+## Entscheidung — System-Chromium akzeptiert
+Eine eigene WebView-Engine ins App-Bundle zu packen (z. B. ueber Crosswalk,
+GeckoView oder eine geshrinkte Chromium-Distribution) ist ausserhalb der
+Reichweite — Update-Pflichten, Bundle-Groesse und Wartung waeren um Groessen-
+ordnungen hoeher als der Sicherheits-/Konsistenz-Gewinn.
 
-## Optionen
-| Engine | Plattform | Beschreibung |
-|--------|-----------|-------------|
-| wry (Tauri) | Android/iOS/Desktop | Eigene WebView-Bibliothek auf Basis von webkitgtk/WebKit2 |
-| Custom WKWebView | iOS | System-WebView, aber App-gebunden |
-| Android WebView | Android | System-Komponente, Update-unabhaengig moeglich |
+Stattdessen nutzt die Aregoland-App die **Android-System-WebView** (Chromium,
+geraeteweit von Google ueber den Play Store gepflegt). Vorteile:
+
+- Sicherheits-Patches kommen automatisch via Play Store, ohne App-Update.
+- Konstante Code-Basis quer ueber Android-Versionen ab Android 7
+  (`minSdk 24`) — alle Geraete in dieser Range haben WebView 60+.
+- Bundle bleibt klein (~200 KB AAB statt ~50 MB mit eigener Engine).
+
+Konsequenz fuers Web-Bundle: nur Browser-APIs verwenden, die in
+Chromium-stable seit ~3 Jahren stabil sind. Keine Vendor-Locks.
+
+## Plattform-WebView-Eigenschaften
+| Plattform | Engine            | Update-Pfad            |
+|-----------|-------------------|------------------------|
+| Android   | System-WebView    | Google Play Store      |
+| iOS       | WKWebView         | Mit iOS-Updates (gepl.)|
+| Browser   | Beliebig (PWA)    | Browser-Eigenupdate    |
+
+## WebView-Konfiguration (Android)
+- `javaScriptEnabled = true`
+- `domStorageEnabled = true`
+- `mediaPlaybackRequiresUserGesture = false` — fuer Voice-/Video-Calls noetig
+- State-Restore via `saveState/restoreState` ueber Konfigurations-Aenderungen
+- Back-Stack ueber `WebView.canGoBack()` an System-Backbutton angebunden
 
 ## Abhaengigkeiten
-- Nutzt: [Framework-Architektur](architecture.md)
+- Genutzt von: [Framework-Architektur](architecture.md)
 
 ## Einschraenkungen
-- Entscheidung abhaengig von Framework-Wahl (Capacitor vs. Tauri)
-- WebCrypto API muss in gewaehlter Engine verfuegbar sein
+- WebCrypto / IndexedDB / WebSocket-Verfuegbarkeit folgt Chromium-Stable —
+  fuer Aregolands Crypto-Stack heute kein limitierender Faktor.
+- Auf alten Geraeten ohne Play-Store-Updates (< Android 7) kann die WebView
+  veraltet sein — `minSdk 24` sperrt diese Geraete bewusst aus.
+- Eigene Engine bleibt nur als ferne Option fuer AregoOS reserviert
+  (`Ideen.md` → AregoOS).

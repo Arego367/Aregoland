@@ -1,0 +1,73 @@
+plugins {
+    id 'com.android.application'
+    id 'org.jetbrains.kotlin.android'
+}
+
+def keystorePropertiesFile = rootProject.file('keystore.properties')
+def keystoreProperties = new Properties()
+if (keystorePropertiesFile.exists()) {
+    keystoreProperties.load(new FileInputStream(keystorePropertiesFile))
+}
+
+def keystoreStoreFile = System.getenv('AREGO_KEYSTORE_PATH')     ?: keystoreProperties.getProperty('storeFile')
+def keystoreStorePass = System.getenv('AREGO_KEYSTORE_PASSWORD') ?: keystoreProperties.getProperty('storePassword')
+def keystoreKeyAlias  = System.getenv('AREGO_KEY_ALIAS')         ?: keystoreProperties.getProperty('keyAlias')
+def keystoreKeyPass   = System.getenv('AREGO_KEY_PASSWORD')      ?: keystoreProperties.getProperty('keyPassword')
+
+android {
+    namespace 'eu.aregoland.app'
+    compileSdk 35
+
+    defaultConfig {
+        applicationId 'eu.aregoland.app'
+        minSdk 24
+        targetSdk 35
+        versionCode 1
+        versionName '0.1.0'
+    }
+
+    signingConfigs {
+        release {
+            if (keystoreStoreFile) {
+                storeFile     rootProject.file(keystoreStoreFile)
+                storePassword keystoreStorePass
+                keyAlias      keystoreKeyAlias
+                keyPassword   keystoreKeyPass
+            }
+        }
+    }
+
+    buildTypes {
+        debug {
+            applicationIdSuffix '.debug'
+            versionNameSuffix   '-debug'
+            buildConfigField 'String', 'WEBVIEW_URL', '"https://dev.aregoland.eu"'
+        }
+        release {
+            buildConfigField 'String', 'WEBVIEW_URL', '"https://app.aregoland.eu"'
+            minifyEnabled true
+            shrinkResources true
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+            if (keystoreStoreFile) {
+                signingConfig signingConfigs.release
+            }
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+    kotlinOptions {
+        jvmTarget = '17'
+    }
+    buildFeatures {
+        buildConfig true
+    }
+}
+
+dependencies {
+    implementation 'androidx.core:core-ktx:1.13.1'
+    implementation 'androidx.activity:activity-ktx:1.9.0'
+    implementation 'androidx.webkit:webkit:1.11.0'
+}

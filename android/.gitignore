@@ -1,0 +1,20 @@
+# Build-Ausgaben
+build/
+app/build/
+.gradle/
+
+# IDE
+.idea/
+*.iml
+
+# Lokale SDK-Konfiguration
+local.properties
+
+# Signing-Keys NIEMALS committen
+keystore/*.jks
+keystore/*.keystore
+keystore.properties
+
+# AAB / APK Builds
+*.aab
+*.apk
