@@ -22,3 +22,6 @@ keystore.properties
 # Firebase: enthaelt Projekt-/API-Schluessel — NICHT committen.
 # Datei wird per Secret-Volume / manuellem Drop bereitgestellt.
 app/google-services.json
+
+# Initial-Bundle wird zur Build-Zeit aus dist/bundles/ kopiert (s. app/build.gradle)
+app/src/main/assets/initial-bundle.tar.gz
