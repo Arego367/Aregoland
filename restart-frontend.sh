@@ -26,6 +26,45 @@ echo "  ✓ Build abgeschlossen"
 git rev-parse HEAD > dist/build-commit.txt
 echo "  ✓ build-commit.txt = $(cat dist/build-commit.txt)"
 
+# ── OTA-Bundle: Archiv + version.json (Aufgabe 1047) ─────────────────────────
+# Native Hülle prüft /version.json gegen lokal gecachten Hash, lädt bundle-<hash>.tar.gz
+# nach und extrahiert es im App-private Storage. Inhalt: dist/ ohne bundles/ (Hen-Ei)
+# und ohne version.json (Manifest selbst).
+echo "→ OTA-Bundle erzeugen ..."
+BUNDLES_DIR="$SCRIPT_DIR/dist/bundles"
+rm -rf "$BUNDLES_DIR"
+mkdir -p "$BUNDLES_DIR"
+
+# Reproduzierbares tar.gz: sortierte Reihenfolge, fester mtime, kein gzip-Timestamp.
+TMP_TAR="$(mktemp)"
+trap 'rm -f "$TMP_TAR"' EXIT
+tar --sort=name --mtime='UTC 2020-01-01' \
+    --owner=0 --group=0 --numeric-owner \
+    --exclude='./bundles' --exclude='./version.json' \
+    -C "$SCRIPT_DIR/dist" -cf - . | gzip -n > "$TMP_TAR"
+
+BUNDLE_HASH="$(sha256sum "$TMP_TAR" | awk '{print $1}')"
+BUNDLE_NAME="bundle-${BUNDLE_HASH}.tar.gz"
+mv "$TMP_TAR" "$BUNDLES_DIR/$BUNDLE_NAME"
+chmod 644 "$BUNDLES_DIR/$BUNDLE_NAME"
+trap - EXIT
+BUNDLE_SIZE="$(stat -c%s "$BUNDLES_DIR/$BUNDLE_NAME")"
+BUILD_TIMESTAMP="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+BUILD_COMMIT="$(cat dist/build-commit.txt)"
+
+# version.json — Manifest, nicht gecacht (no-store via Nginx). Pfad relativ zum Endpoint.
+cat > "$SCRIPT_DIR/dist/version.json" <<JSON
+{
+  "hash": "${BUNDLE_HASH}",
+  "buildTimestamp": "${BUILD_TIMESTAMP}",
+  "bundleUrl": "/bundles/${BUNDLE_NAME}",
+  "bundleSize": ${BUNDLE_SIZE},
+  "buildCommit": "${BUILD_COMMIT}"
+}
+JSON
+echo "  ✓ Bundle: $BUNDLE_NAME ($BUNDLE_SIZE Bytes)"
+echo "  ✓ version.json geschrieben"
+
 # ── systemd Service-Files aktualisieren (falls geändert) ─────────────────────
 SERVICES_CHANGED=0
 for svc in arego-vite.service; do
