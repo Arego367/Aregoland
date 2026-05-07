@@ -4,7 +4,7 @@
 Build-Prozess fuer Web, PWA und native Store-Releases (Android AAB).
 
 ## Status
-`aktiv` (Web/PWA, Android-AAB-Erstbau)
+`aktiv` (Web/PWA, Android-AAB inkl. Forgejo-Release-Pipeline)
 
 ## Code-Anker
 - **Build-Config:** `vite.config.ts` — Vite Build mit Plugins
@@ -13,6 +13,7 @@ Build-Prozess fuer Web, PWA und native Store-Releases (Android AAB).
 - **Android-Modul:** `android/` — Kotlin-Hülle (Gradle 8.5, AGP 8.2.2, JDK 17, compileSdk 35)
 - **Signing-Config:** `android/app/build.gradle` — liest `AREGO_*`-Env-Vars oder `keystore.properties`
 - **Initial-Bundle-Task:** `android/app/build.gradle` → `copyInitialBundle` — kopiert das jüngste `dist/bundles/bundle-*.tar.gz` als `assets/initial-bundle.tar.gz` ins APK (siehe OTA in `architecture.md`)
+- **Release-Skript:** `android/release-aab.sh` — Build + jarsigner-Verify + Forgejo-Release inkl. AAB-Asset und sha256
 
 ## Build-Befehle
 | Befehl | Zweck |
@@ -21,6 +22,8 @@ Build-Prozess fuer Web, PWA und native Store-Releases (Android AAB).
 | `pnpm build` | Production Build nach `dist/` (inkl. `dist/bundles/bundle-<hash>.tar.gz` für OTA + Initial-Bundle) |
 | `npx playwright test` | E2E-Tests |
 | `cd android && ./gradlew bundleRelease` | Signiertes AAB für Play Store |
+| `android/release-aab.sh` | Build + Forgejo-Release (Tag, AAB-Upload, sha256) |
+| `android/release-aab.sh --skip-build` | Bestehenden AAB veroeffentlichen, ohne neu zu bauen |
 
 ## Stack
 - **Build-Tool:** Vite 6.x
@@ -82,7 +85,34 @@ Signiertes AAB unter:
 ```
 android/app/build/outputs/bundle/release/app-release.aab
 ```
-Wird manuell in **Play Console → Internal Testing** hochgeladen — Pipeline-Automatisierung (Forgejo-Action) ist Folge-Cluster.
+
+### Release-Pipeline (Forgejo)
+Das Skript `android/release-aab.sh` automatisiert die Veroeffentlichung. Es ruft `./gradlew bundleRelease` auf (oder ueberspringt diesen Schritt mit `--skip-build`), verifiziert die Signatur via `jarsigner -verify`, leitet `versionName` und `versionCode` aus `app/build.gradle` ab und erstellt einen Forgejo-Release.
+
+- **Tag-Konvention:** `android-v<versionName>-<versionCode>` (z.B. `android-v0.1.0-1`)
+- **Tag-Kollision:** existiert der Tag bereits (z.B. nach Compile-Fix-Iteration ohne `versionCode`-Bump), haengt das Skript `-build2`, `-build3`, ... an. Bestehende Releases werden nie ueberschrieben.
+- **Release-Notes:** kurze Beschreibung + Tabelle mit Datei, Groesse, sha256, Commit
+- **Asset:** `app-release.aab` direkt am Release angehaengt
+- **Sichtbarkeit:** Aras kann jeden Build im Browser unter <https://forgejo.aregoland.de/aregoland/aregoland/releases> oeffnen und den AAB ohne SSH herunterladen.
+
+API-Token-Setup (einmalig):
+```
+# /root/Aregoland/secrets/forgejo.env (chmod 600)
+FORGEJO_BASE=https://forgejo.aregoland.de
+FORGEJO_REPO=aregoland/aregoland
+FORGEJO_TOKEN=<Forgejo-Access-Token, scope: write:repository>
+```
+Token wird ueber Forgejo → User → Settings → Applications → Generate New Token erzeugt (oder via `forgejo admin user generate-access-token` im Container). Liegt im `secrets/`-Verzeichnis (durch `.gitignore` ausgeschlossen).
+
+Aufruf nach erfolgreichem Build:
+```bash
+cd /root/Aregoland/android
+set -a && . /root/Aregoland/secrets/keystore.env && set +a
+./release-aab.sh                # Build + Release
+# oder: ./release-aab.sh --skip-build  # bereits gebauten AAB hochladen
+```
+
+Manueller Play-Store-Upload erfolgt aus dem Forgejo-Release heraus — Aras zieht den AAB ueber den Browser auf seinen PC und laedt ihn in **Play Console → Internal Testing** hoch.
 
 ### FCM (optional)
 Solange `android/app/google-services.json` fehlt, schaltet `build.gradle` das `com.google.gms.google-services`-Plugin automatisch ab und `BuildConfig.FCM_AVAILABLE` ist `false`. Für den Live-Test mit Push-Token in der App: Datei aus dem Firebase-Projekt nach `android/app/google-services.json` legen — sie ist `.gitignore`d und gehört nicht ins Repo.
@@ -94,5 +124,5 @@ Falls vor dem Android-Build ein `pnpm build` durchläuft, legt der Frontend-Buil
 - Genutzt von: [Framework-Architektur](architecture.md), [Native-Architektur](architecture.md), [OTA-Konsument](architecture.md)
 
 ## Einschraenkungen
-- Pipeline-Automatisierung für Android (Forgejo-Action für AAB-Build bei Push) noch nicht aufgesetzt — Erstbau läuft manuell auf dem Aregoland-Server.
+- Build laeuft weiterhin manuell auf dem Aregoland-Server (per `release-aab.sh`); eine Forgejo-Action, die jeden `main`-Push automatisch baut, ist Folge-Cluster.
 - Docker-Deployment für Server (Node.js Signaling + Nginx) bleibt unverändert.
