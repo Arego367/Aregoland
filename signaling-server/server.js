@@ -466,31 +466,9 @@ async function verifyEcdsaSignature(aregolandId, signatureBase64, dataToVerify) 
 
 // ── Push Wakeup Sender (ARE-345) ────────────────────────────────────────────
 
-const FCM_SERVER_KEY = process.env.FCM_SERVER_KEY || '';
 const APNS_KEY_ID = process.env.APNS_KEY_ID || '';
 const APNS_TEAM_ID = process.env.APNS_TEAM_ID || '';
 const APNS_BUNDLE_ID = process.env.APNS_BUNDLE_ID || 'de.aregoland.app';
-
-/**
- * Sendet einen leeren FCM-Wakeup-Push (kein Titel, kein Body, kein Inhalt).
- * Nutzt FCM Legacy HTTP API — nur data-message, kein notification.
- */
-async function sendFcmWakeup(token) {
-  if (!FCM_SERVER_KEY) return;
-  await fetch('https://fcm.googleapis.com/fcm/send', {
-    method: 'POST',
-    headers: {
-      'Authorization': `key=${FCM_SERVER_KEY}`,
-      'Content-Type': 'application/json',
-    },
-    body: JSON.stringify({
-      to: token,
-      data: { _t: 'wakeup' }, // Leerer Trigger — kein Nachrichteninhalt
-      priority: 'high',
-      content_available: true, // iOS background wake
-    }),
-  });
-}
 
 /**
  * Sendet einen leeren APNs-Wakeup-Push (background push, kein Alert).
@@ -2507,10 +2485,7 @@ const server = createServer(async (req, res) => {
       let pushed = 0;
       for (const [token, provider] of rows[0].values) {
         try {
-          if (provider === 'fcm') {
-            await sendFcmWakeup(token);
-            pushed++;
-          } else if (provider === 'apns') {
+          if (provider === 'apns') {
             await sendApnsWakeup(token);
             pushed++;
           }

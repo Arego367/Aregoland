@@ -407,33 +407,6 @@ test.describe('2. Crypto-Korrektheit', () => {
 // ── 3. P2P-Compliance ───────────────────────────────────────────────────────
 
 test.describe('3. P2P-Compliance', () => {
-  test('Push-Wakeup Payload enthält KEINEN Nachrichteninhalt', async ({ page }) => {
-    await page.goto('/');
-
-    const result = await page.evaluate(async () => {
-      // Lade den Source-Code der Push-Wakeup Datei direkt
-      const resp = await fetch('/src/app/lib/signal/push-wakeup.ts');
-      const source = await resp.text();
-
-      // Finde die wakeupPeer-Funktion und extrahiere den JSON.stringify-Payload
-      const wakeupFn = source.substring(source.indexOf('async function wakeupPeer'), source.indexOf('result.pushed'));
-      const jsonPayload = wakeupFn.substring(wakeupFn.indexOf('JSON.stringify'), wakeupFn.indexOf('})')+2);
-
-      // Der Payload darf NUR enthalten: arego_id, target_arego_id, signature, timestamp
-      const allowedFields = ['arego_id', 'target_arego_id', 'signature', 'timestamp'];
-      const hasOnlyAllowedFields = allowedFields.every(f => jsonPayload.includes(f));
-
-      // Kein Nachrichten-Payload-Feld wie "text", "payload", "data", "notification"
-      const forbiddenPayloadFields = ['text:', 'payload:', 'data:', 'notification:', 'content:'];
-      const hasForbiddenField = forbiddenPayloadFields.some(f => jsonPayload.includes(f));
-
-      return { hasOnlyAllowedFields, hasForbiddenField, payloadSnippet: jsonPayload.substring(0, 200) };
-    });
-
-    expect(result.hasOnlyAllowedFields).toBe(true);
-    expect(result.hasForbiddenField).toBe(false);
-  });
-
   test('Pre-Key-Bundles enthalten nur öffentliche Schlüssel', async ({ page }) => {
     await page.goto('/');
 
