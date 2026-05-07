@@ -71,3 +71,41 @@ dependencies {
     implementation 'androidx.activity:activity-ktx:1.9.0'
     implementation 'androidx.webkit:webkit:1.11.0'
 }
+
+/**
+ * OTA-Initial-Bundle aus dem Frontend-Build ins APK packen, falls vorhanden.
+ * Der Frontend-Build legt reproduzierbare Bundles unter dist/bundles/ ab
+ * (siehe restart-frontend.sh aus 1047). Wir kopieren das jüngste Archiv als
+ * assets/initial-bundle.tar.gz — ohne dieses Asset läuft die App trotzdem,
+ * sie fällt dann beim ersten Start auf den Online-Endpoint zurück.
+ */
+tasks.register('copyInitialBundle') {
+    def frontendBundles = rootProject.file('../dist/bundles')
+    def assetsDir = file('src/main/assets')
+    def target = new File(assetsDir, 'initial-bundle.tar.gz')
+    inputs.dir(frontendBundles).optional(true)
+    outputs.file(target)
+    doLast {
+        if (!frontendBundles.isDirectory()) {
+            logger.lifecycle("OTA: ${frontendBundles} nicht vorhanden — kein Initial-Bundle eingebacken")
+            target.delete()
+            return
+        }
+        def candidates = frontendBundles.listFiles()?.findAll { it.name ==~ /bundle-[0-9a-f]{64}\.tar\.gz/ }
+        if (!candidates) {
+            logger.lifecycle("OTA: keine bundle-*.tar.gz in ${frontendBundles} — kein Initial-Bundle eingebacken")
+            target.delete()
+            return
+        }
+        def latest = candidates.max { it.lastModified() }
+        assetsDir.mkdirs()
+        target.bytes = latest.bytes
+        logger.lifecycle("OTA: ${latest.name} → ${target} eingebacken (${target.length()} B)")
+    }
+}
+
+afterEvaluate {
+    tasks.matching { it.name.startsWith('merge') && it.name.endsWith('Assets') }.configureEach {
+        dependsOn tasks.named('copyInitialBundle')
+    }
+}

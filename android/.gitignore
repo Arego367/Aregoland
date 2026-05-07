@@ -18,3 +18,6 @@ keystore.properties
 # AAB / APK Builds
 *.aab
 *.apk
+
+# Initial-Bundle wird zur Build-Zeit aus dist/bundles/ kopiert (s. app/build.gradle)
+app/src/main/assets/initial-bundle.tar.gz
