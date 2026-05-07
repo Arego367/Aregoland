@@ -4,7 +4,7 @@
 Weiterhin PWA-Unterstuetzung fuer Browser-Nutzung parallel zur nativen App.
 
 ## Status
-`aktiv`
+`legacy aktiv`
 
 ## Code-Anker
 - **PWA-Config:** `vite.config.ts` — vite-plugin-pwa mit Workbox-Konfiguration
