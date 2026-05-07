@@ -1,0 +1,19 @@
+{
+  "_comment": "Vorlage — die echte google-services.json wird von Aras aus der Firebase-Console heruntergeladen und nach android/app/google-services.json gelegt. Diese Datei NICHT committen.",
+  "project_info": {
+    "project_id": "REPLACE_PROJECT_ID",
+    "project_number": "REPLACE_PROJECT_NUMBER",
+    "storage_bucket": "REPLACE_PROJECT_ID.appspot.com"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "REPLACE_APP_ID",
+        "android_client_info": {
+          "package_name": "eu.aregoland.app"
+        }
+      },
+      "api_key": [{ "current_key": "REPLACE_API_KEY" }]
+    }
+  ]
+}

@@ -743,6 +743,16 @@ export default function App() {
     });
   }, [identity?.aregolandId]);
 
+  // Nativer Shell: FCM-Token registrieren (ARE-1052) — No-Op im Browser
+  useEffect(() => {
+    if (!identity) return;
+    let cleanup: (() => void) | null = null;
+    import("@/app/lib/native/bridge").then(({ setupNativePushRegistration }) => {
+      cleanup = setupNativePushRegistration(identity);
+    });
+    return () => { cleanup?.(); };
+  }, [identity?.aregolandId]);
+
   // Beta-Willkommens-Toast nach Login anzeigen (einmalig)
   useEffect(() => {
     if (identity && sessionStorage.getItem('aregoland_beta_welcome_seen') !== 'true') {

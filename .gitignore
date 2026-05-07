@@ -8,3 +8,4 @@ signaling-server/.env
 tests/accounts/data/
 .next
 dev-dist
+secrets/

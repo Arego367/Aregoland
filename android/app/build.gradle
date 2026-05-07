@@ -1,0 +1,134 @@
+plugins {
+    id 'com.android.application'
+    id 'org.jetbrains.kotlin.android'
+}
+
+// Firebase: google-services-Plugin nur aktivieren, wenn die Service-Datei
+// vorliegt. Erlaubt sauberen Gradle-Sync auch ohne Geheimnisse —
+// FCM-Code laeuft dann zur Laufzeit als No-Op (FirebaseApp.initializeApp wirft).
+def googleServicesFile = file('google-services.json')
+def hasGoogleServices = googleServicesFile.exists()
+if (hasGoogleServices) {
+    apply plugin: 'com.google.gms.google-services'
+}
+
+def keystorePropertiesFile = rootProject.file('keystore.properties')
+def keystoreProperties = new Properties()
+if (keystorePropertiesFile.exists()) {
+    keystoreProperties.load(new FileInputStream(keystorePropertiesFile))
+}
+
+def keystoreStoreFile = System.getenv('AREGO_KEYSTORE_PATH')     ?: keystoreProperties.getProperty('storeFile')
+def keystoreStorePass = System.getenv('AREGO_KEYSTORE_PASSWORD') ?: keystoreProperties.getProperty('storePassword')
+def keystoreKeyAlias  = System.getenv('AREGO_KEY_ALIAS')         ?: keystoreProperties.getProperty('keyAlias')
+def keystoreKeyPass   = System.getenv('AREGO_KEY_PASSWORD')      ?: keystoreProperties.getProperty('keyPassword')
+
+android {
+    namespace 'eu.aregoland.app'
+    compileSdk 35
+
+    defaultConfig {
+        applicationId 'eu.aregoland.app'
+        minSdk 24
+        targetSdk 35
+        versionCode 1
+        versionName '0.1.0'
+        buildConfigField 'boolean', 'FCM_AVAILABLE', hasGoogleServices.toString()
+    }
+
+    signingConfigs {
+        release {
+            if (keystoreStoreFile) {
+                storeFile     rootProject.file(keystoreStoreFile)
+                storePassword keystoreStorePass
+                keyAlias      keystoreKeyAlias
+                keyPassword   keystoreKeyPass
+            }
+        }
+    }
+
+    buildTypes {
+        debug {
+            applicationIdSuffix '.debug'
+            versionNameSuffix   '-debug'
+            buildConfigField 'String', 'WEBVIEW_URL', '"https://dev.aregoland.eu"'
+        }
+        release {
+            buildConfigField 'String', 'WEBVIEW_URL', '"https://app.aregoland.eu"'
+            minifyEnabled true
+            shrinkResources true
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+            if (keystoreStoreFile) {
+                signingConfig signingConfigs.release
+            }
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+    kotlinOptions {
+        jvmTarget = '17'
+    }
+    buildFeatures {
+        buildConfig true
+    }
+}
+
+dependencies {
+    implementation 'androidx.core:core-ktx:1.13.1'
+    implementation 'androidx.activity:activity-ktx:1.9.0'
+    implementation 'androidx.webkit:webkit:1.11.0'
+    implementation 'androidx.localbroadcastmanager:localbroadcastmanager:1.1.0'
+
+    // Firebase Cloud Messaging — BOM hält die Versionen synchron
+    implementation platform('com.google.firebase:firebase-bom:33.7.0')
+    implementation 'com.google.firebase:firebase-messaging-ktx'
+}
+
+/**
+ * OTA-Initial-Bundle aus dem Frontend-Build ins APK packen, falls vorhanden.
+ * Der Frontend-Build legt reproduzierbare Bundles unter dist/bundles/ ab
+ * (siehe restart-frontend.sh aus 1047). Wir kopieren das jüngste Archiv als
+ * assets/initial-bundle.tar.gz — ohne dieses Asset läuft die App trotzdem,
+ * sie fällt dann beim ersten Start auf den Online-Endpoint zurück.
+ */
+tasks.register('copyInitialBundle') {
+    def frontendBundles = rootProject.file('../dist/bundles')
+    def assetsDir = file('src/main/assets')
+    def target = new File(assetsDir, 'initial-bundle.tar.gz')
+    // 'inputs.dir' validiert in Gradle 8.5 trotz .optional() das Vorhandensein.
+    // Beim Erstbau existiert dist/bundles möglicherweise noch nicht — wir
+    // registrieren den Eingang nur, wenn vorhanden, sonst nur ein up-to-date-Marker
+    // damit der Task in einem zweiten Build nicht erneut läuft.
+    if (frontendBundles.isDirectory()) {
+        inputs.dir(frontendBundles)
+    } else {
+        inputs.property('frontendBundlesAbsent', true)
+    }
+    outputs.file(target)
+    doLast {
+        if (!frontendBundles.isDirectory()) {
+            logger.lifecycle("OTA: ${frontendBundles} nicht vorhanden — kein Initial-Bundle eingebacken")
+            target.delete()
+            return
+        }
+        def candidates = frontendBundles.listFiles()?.findAll { it.name ==~ /bundle-[0-9a-f]{64}\.tar\.gz/ }
+        if (!candidates) {
+            logger.lifecycle("OTA: keine bundle-*.tar.gz in ${frontendBundles} — kein Initial-Bundle eingebacken")
+            target.delete()
+            return
+        }
+        def latest = candidates.max { it.lastModified() }
+        assetsDir.mkdirs()
+        target.bytes = latest.bytes
+        logger.lifecycle("OTA: ${latest.name} → ${target} eingebacken (${target.length()} B)")
+    }
+}
+
+afterEvaluate {
+    tasks.matching { it.name.startsWith('merge') && it.name.endsWith('Assets') }.configureEach {
+        dependsOn tasks.named('copyInitialBundle')
+    }
+}

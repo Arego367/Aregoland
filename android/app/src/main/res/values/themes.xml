@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.Aregoland" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:statusBarColor">@color/aregoland_blue</item>
+        <item name="android:navigationBarColor">@color/aregoland_dark</item>
+        <item name="android:windowBackground">@color/aregoland_dark</item>
+    </style>
+</resources>
