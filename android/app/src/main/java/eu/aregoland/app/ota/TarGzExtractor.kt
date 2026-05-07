@@ -59,7 +59,8 @@ object TarGzExtractor {
                     skipPadding(input, size)
                 }
                 '0', ' ' -> {
-                    val outFile = safeChild(canonicalDest, name) ?: run {
+                    val outFile = safeChild(canonicalDest, name)
+                    if (outFile == null) {
                         skipExactly(input, size)
                         skipPadding(input, size)
                         continue

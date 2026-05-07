@@ -98,7 +98,15 @@ tasks.register('copyInitialBundle') {
     def frontendBundles = rootProject.file('../dist/bundles')
     def assetsDir = file('src/main/assets')
     def target = new File(assetsDir, 'initial-bundle.tar.gz')
-    inputs.dir(frontendBundles).optional(true)
+    // 'inputs.dir' validiert in Gradle 8.5 trotz .optional() das Vorhandensein.
+    // Beim Erstbau existiert dist/bundles möglicherweise noch nicht — wir
+    // registrieren den Eingang nur, wenn vorhanden, sonst nur ein up-to-date-Marker
+    // damit der Task in einem zweiten Build nicht erneut läuft.
+    if (frontendBundles.isDirectory()) {
+        inputs.dir(frontendBundles)
+    } else {
+        inputs.property('frontendBundlesAbsent', true)
+    }
     outputs.file(target)
     doLast {
         if (!frontendBundles.isDirectory()) {
