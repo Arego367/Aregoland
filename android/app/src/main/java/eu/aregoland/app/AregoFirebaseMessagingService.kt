@@ -1,0 +1,109 @@
+package eu.aregoland.app
+
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.Context
+import android.content.Intent
+import android.os.Build
+import android.util.Log
+import androidx.core.app.NotificationCompat
+import androidx.localbroadcastmanager.content.LocalBroadcastManager
+import com.google.firebase.messaging.FirebaseMessagingService
+import com.google.firebase.messaging.RemoteMessage
+import org.json.JSONObject
+
+/**
+ * Empfaengt FCM-Pushes und neue Tokens.
+ *
+ * Zwei Modi:
+ *  - Stiller Wakeup (nur data-Payload, ohne notification) → keine sichtbare
+ *    Notification, statt dessen wird die Bruecke in die WebView getriggert
+ *    (App soll Inbox/P2P-Verbindung neu pruefen).
+ *  - Sichtbare Push (notification-Payload oder data.title/body) →
+ *    Android-Notification anzeigen, Click oeffnet MainActivity mit
+ *    Deep-Link-Daten als Intent-Extras.
+ *
+ * Inhalte sind irrelevant fuer die Plattform — Aregoland-Pushes enthalten
+ * grundsaetzlich keine Nachrichteninhalte (P2P-Prinzip), nur Metadaten zum
+ * Routing (z. B. Raum-ID).
+ */
+class AregoFirebaseMessagingService : FirebaseMessagingService() {
+
+    override fun onNewToken(token: String) {
+        Log.d(TAG, "onNewToken (len=${token.length})")
+        PushTokenStore.setToken(applicationContext, token)
+        val intent = Intent(ACTION_NEW_TOKEN).putExtra(EXTRA_TOKEN, token)
+        LocalBroadcastManager.getInstance(applicationContext).sendBroadcast(intent)
+    }
+
+    override fun onMessageReceived(remoteMessage: RemoteMessage) {
+        val data = remoteMessage.data
+        val notification = remoteMessage.notification
+        val payload = JSONObject().apply {
+            data.forEach { (k, v) -> put(k, v) }
+        }
+
+        if (notification != null || data.containsKey("title") || data.containsKey("body")) {
+            val title = notification?.title ?: data["title"] ?: getString(R.string.app_name)
+            val body  = notification?.body  ?: data["body"]  ?: ""
+            showNotification(title, body, payload)
+        } else {
+            // Stiller Wakeup — Bruecke in die WebView triggern.
+            val intent = Intent(ACTION_WAKEUP).putExtra(EXTRA_PAYLOAD, payload.toString())
+            LocalBroadcastManager.getInstance(applicationContext).sendBroadcast(intent)
+        }
+    }
+
+    private fun showNotification(title: String, body: String, payload: JSONObject) {
+        ensureChannel(applicationContext)
+
+        val click = Intent(applicationContext, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
+            putExtra(EXTRA_NOTIFICATION_PAYLOAD, payload.toString())
+        }
+        val pi = PendingIntent.getActivity(
+            applicationContext,
+            payload.toString().hashCode(),
+            click,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+
+        val notif = NotificationCompat.Builder(applicationContext, CHANNEL_ID)
+            .setSmallIcon(R.mipmap.ic_launcher)
+            .setContentTitle(title)
+            .setContentText(body)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(body))
+            .setAutoCancel(true)
+            .setContentIntent(pi)
+            .build()
+
+        val nm = applicationContext.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        nm.notify(payload.toString().hashCode(), notif)
+    }
+
+    companion object {
+        private const val TAG = "AregoFcmService"
+        const val CHANNEL_ID = "aregoland_default"
+
+        const val ACTION_NEW_TOKEN = "eu.aregoland.app.NEW_TOKEN"
+        const val ACTION_WAKEUP    = "eu.aregoland.app.WAKEUP"
+        const val EXTRA_TOKEN      = "token"
+        const val EXTRA_PAYLOAD    = "payload"
+        const val EXTRA_NOTIFICATION_PAYLOAD = "notification_payload"
+
+        fun ensureChannel(ctx: Context) {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                val nm = ctx.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+                if (nm.getNotificationChannel(CHANNEL_ID) == null) {
+                    val channel = NotificationChannel(
+                        CHANNEL_ID,
+                        ctx.getString(R.string.app_name),
+                        NotificationManager.IMPORTANCE_DEFAULT
+                    )
+                    nm.createNotificationChannel(channel)
+                }
+            }
+        }
+    }
+}

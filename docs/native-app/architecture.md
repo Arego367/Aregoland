@@ -48,6 +48,17 @@ in Kotlin als `BuildConfig.WEBVIEW_URL` lesbar.
 `CAMERA` (QR-Scanner) wird beim ersten Feature, das es braucht, nachgezogen —
 keine Auf-Vorrat-Berechtigung im Manifest.
 
+## FCM-Push-Bruecke
+Native Android-Hülle ↔ WebView ↔ Signaling-Server. Detail-Doku in
+[push.md](push.md). Kurz:
+- Firebase Messaging SDK eingebunden, `google-services`-Plugin nur aktiv
+  wenn `android/app/google-services.json` lokal vorliegt — Sync laeuft
+  auch ohne Geheimnisse durch (FCM dann zur Laufzeit Null-Operation).
+- `NativeBridge` (`@JavascriptInterface`) als `window.AregoNative` —
+  WebView fragt Token an, native Schicht liefert.
+- Token-Registrierung beim Server passiert im WebView (ECDSA-signiert)
+  ueber den existierenden `/push/register`-Endpoint.
+
 ## Signed AAB-Build
 ```bash
 cd android

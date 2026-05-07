@@ -18,3 +18,7 @@ keystore.properties
 # AAB / APK Builds
 *.aab
 *.apk
+
+# Firebase: enthaelt Projekt-/API-Schluessel — NICHT committen.
+# Datei wird per Secret-Volume / manuellem Drop bereitgestellt.
+app/google-services.json

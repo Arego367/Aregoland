@@ -1,0 +1,90 @@
+# Push-Pipeline (FCM HTTP v1)
+
+## Zweck
+Wakeup-Pushes an Android-Geraete, damit die Aregoland-App auch im
+Hintergrund Inbox/P2P-Verbindung neu pruefen kann. Aregoland sendet keine
+Nachrichteninhalte ueber Push — Push ist reines Wakeup-Signal (P2P-Prinzip).
+
+## Status
+`aktiv` — Server-Seite (Aufgabe 1050) + Android-Seite (Aufgabe 1052) in
+`feature/fcm-v1-1050` bzw. `feature/android-fcm-1052`. End-to-End-Test
+erfolgt sobald Aras das Firebase-Projekt erstellt und Geheimnisse ausgerollt
+hat.
+
+## Bestandteile
+
+### Server (Signaling)
+- `signaling-server/server.js` — `/push/wakeup`-Handler nutzt FCM HTTP v1
+  (`projects/<id>/messages:send`) mit OAuth-2.0-Bearer-Token.
+- Service-Account-JSON via `FCM_SERVICE_ACCOUNT_PATH` — Default-Pfad
+  `/home/node/app/data/fcm-service-account.json` auf dem data-Volume.
+- APNs-Pfad parallel via HTTP/2 + JWT (unveraendert).
+
+### Android-Hülle
+- Dependency: `com.google.firebase:firebase-messaging-ktx` ueber
+  `firebase-bom:33.7.0` (`android/app/build.gradle`).
+- `com.google.gms.google-services`-Plugin nur aktiv wenn
+  `android/app/google-services.json` lokal vorliegt
+  (`buildConfigField FCM_AVAILABLE` reflektiert das auch zur Laufzeit).
+- `AregoFirebaseMessagingService`
+  — `onNewToken`: persistiert Token in `PushTokenStore` (SharedPreferences) +
+    LocalBroadcast `ACTION_NEW_TOKEN`.
+  — `onMessageReceived` ohne Notification-Payload (= stiller Wakeup):
+    LocalBroadcast `ACTION_WAKEUP` mit Daten als JSON.
+  — `onMessageReceived` mit Notification-Payload (= sichtbarer Push):
+    `NotificationCompat`-Notification (Channel `aregoland_default`).
+    Click oeffnet `MainActivity` mit Daten als Intent-Extras.
+- `MainActivity`
+  — installiert `NativeBridge` als JavaScript-Interface `AregoNative`.
+  — registriert `LocalBroadcastReceiver` und dispatcht CustomEvents in
+    die WebView.
+  — verarbeitet Notification-Click-Extras und dispatcht
+    `aregonative:notification-clicked`.
+
+### WebView ↔ Native
+- `window.AregoNative.getShellInfo()` — JSON mit `platform`,
+  `applicationId`, `versionName`, `fcmAvailable`.
+- `window.AregoNative.getFcmToken()` — letzter Token oder leerer String;
+  stoesst zugleich Async-Refresh an.
+- Native Events am window:
+  - `aregonative:fcm-token-changed` — `{ token: string }`
+  - `aregonative:push-wakeup` — `{ ...data }`
+  - `aregonative:notification-clicked` — `{ ...data }`
+
+### Web-Adapter
+- `src/app/lib/native/bridge.ts` — typisierte Helfer
+  (`getShellInfo`, `isNativeShell`, `getNativeFcmToken`,
+  `setupNativePushRegistration`).
+- `setupNativePushRegistration(identity)` ruft beim Login einmal den
+  initialen Token ab und hoert auf `aregonative:fcm-token-changed`.
+  Registrierung ueber existierenden `registerPushToken` (ECDSA-signiert)
+  in `src/app/lib/signal/push-wakeup.ts`.
+- Hook: `src/app/App.tsx` (useEffect auf `identity?.aregolandId`),
+  No-Op im Browser oder ohne FCM.
+
+## Geheimnisse — nicht im Repo
+- `android/app/google-services.json` — in `android/.gitignore`.
+  Vorlage: `google-services.json.example`.
+- Service-Account-JSON fuer den Server — auf das data-Volume gemountet,
+  separat per scp / Secret-Volume verteilt.
+
+## Bootstrap-Schritte (Aras)
+1. Firebase-Projekt anlegen (Firebase-Console).
+2. Android-App im Projekt registrieren mit Package-Name `eu.aregoland.app`.
+3. `google-services.json` herunterladen und nach
+   `android/app/google-services.json` legen.
+4. Service-Account erstellen → JSON nach
+   `/root/Aregoland/signaling-server/data/fcm-service-account.json`.
+5. Signaling-Server neu starten (laedt Service-Account).
+6. AAB neu bauen: `cd android && ./gradlew bundleRelease`.
+
+## Abhaengigkeiten
+- Nutzt: [architecture](architecture.md) (native Hülle), Web-Adapter im
+  React-Bundle, `/push/register` und `/push/wakeup` im Signaling-Server.
+- Genutzt von: P2P-Wakeups bei Anrufen / Inbox-Zustellung.
+
+## Einschraenkungen
+- iOS-Pfad fehlt noch (APNs auf Server-Seite ist da, native iOS-Hülle ist
+  eigene Aufgabe).
+- Kein VAPID/Web-Push — Browser-PWA verbleibt ohne Push, Push laeuft
+  ausschliesslich ueber FCM/APNs in der nativen Hülle.
