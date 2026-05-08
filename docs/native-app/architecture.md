@@ -122,11 +122,16 @@ in Kotlin als `BuildConfig.WEBVIEW_URL` lesbar.
 keine Auf-Vorrat-Berechtigung im Manifest.
 
 ## FCM-Push-Bruecke
-Native Android-Hülle ↔ WebView ↔ Signaling-Server. Detail-Doku in
-[push.md](push.md). Kurz:
-- Firebase Messaging SDK eingebunden, `google-services`-Plugin nur aktiv
-  wenn `android/app/google-services.json` lokal vorliegt — Sync laeuft
-  auch ohne Geheimnisse durch (FCM dann zur Laufzeit Null-Operation).
+Native Android-Hülle ↔ WebView ↔ Signaling-Server. **Status: live mit
+Service-Account** (Firebase-Projekt `aregoland-3c3f3`, ab Release `v0.1.1`).
+Detail-Doku in [push.md](push.md). Kurz:
+- Firebase Messaging SDK eingebunden, `google-services`-Plugin im
+  Release-Build aktiv (`android/app/google-services.json` liegt auf dem
+  Build-Server). Ohne die Datei wuerde der Build trotzdem durchlaufen, FCM
+  liefe dann zur Laufzeit als No-Op.
+- Signaling-Server liest Service-Account aus
+  `signaling-server/data/fcm-service-account.json` und sendet FCM-v1-
+  Wakeups via OAuth-2.0-Bearer-Token.
 - `NativeBridge` (`@JavascriptInterface`) als `window.AregoNative` —
   WebView fragt Token an, native Schicht liefert.
 - Token-Registrierung beim Server passiert im WebView (ECDSA-signiert)

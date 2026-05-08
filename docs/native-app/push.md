@@ -6,10 +6,10 @@ Hintergrund Inbox/P2P-Verbindung neu pruefen kann. Aregoland sendet keine
 Nachrichteninhalte ueber Push — Push ist reines Wakeup-Signal (P2P-Prinzip).
 
 ## Status
-`aktiv` — Server-Seite (Aufgabe 1050) + Android-Seite (Aufgabe 1052) in
-`feature/fcm-v1-1050` bzw. `feature/android-fcm-1052`. End-to-End-Test
-erfolgt sobald Aras das Firebase-Projekt erstellt und Geheimnisse ausgerollt
-hat.
+`live` — Firebase-Projekt `aregoland-3c3f3` aktiv. Beide Geheimnisse
+liegen auf dem Aregoland-Server, das `com.google.gms.google-services`-Plugin
+ist im Release-Build aktiv (siehe Forgejo-Release `v0.1.1`), Signaling-Server
+laedt den Service-Account beim Boot.
 
 ## Bestandteile
 
@@ -18,6 +18,8 @@ hat.
   (`projects/<id>/messages:send`) mit OAuth-2.0-Bearer-Token.
 - Service-Account-JSON via `FCM_SERVICE_ACCOUNT_PATH` — Default-Pfad
   `/home/node/app/data/fcm-service-account.json` auf dem data-Volume.
+- Boot-Log: `[fcm] Service-Account geladen: project=<id>` (Erfolg) bzw.
+  `[fcm] kein Service-Account ... — FCM-Wakeups deaktiviert` (Fallback).
 - APNs-Pfad parallel via HTTP/2 + JWT (unveraendert).
 
 ### Android-Hülle
@@ -67,16 +69,21 @@ hat.
   Vorlage: `google-services.json.example`.
 - Service-Account-JSON fuer den Server — auf das data-Volume gemountet,
   separat per scp / Secret-Volume verteilt.
+- **Datei-Eigentuemer** im Container: `signaling-server/data/fcm-service-account.json`
+  muss UID 1000 (`node`-User im Container) gehoeren, sonst EACCES beim Start.
+  Fix: `chown 1000:1000 <pfad> && chmod 600 <pfad>`.
 
-## Bootstrap-Schritte (Aras)
-1. Firebase-Projekt anlegen (Firebase-Console).
+## Bootstrap-Schritte (einmalig durchgefuehrt)
+1. Firebase-Projekt anlegen (Firebase-Console). — Projekt `aregoland-3c3f3`.
 2. Android-App im Projekt registrieren mit Package-Name `eu.aregoland.app`.
 3. `google-services.json` herunterladen und nach
    `android/app/google-services.json` legen.
 4. Service-Account erstellen → JSON nach
    `/root/Aregoland/signaling-server/data/fcm-service-account.json`.
-5. Signaling-Server neu starten (laedt Service-Account).
-6. AAB neu bauen: `cd android && ./gradlew bundleRelease`.
+   Eigentuemer auf UID 1000 setzen (`chown 1000:1000`).
+5. Signaling-Server neu starten (`./restart-signaling.sh`) — Boot-Log
+   muss `[fcm] Service-Account geladen` zeigen.
+6. AAB neu bauen + Forgejo-Release: `cd android && ./release-aab.sh`.
 
 ## Abhaengigkeiten
 - Nutzt: [architecture](architecture.md) (native Hülle), Web-Adapter im
