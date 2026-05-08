@@ -22,7 +22,7 @@ Build-Prozess fuer Web, PWA und native Store-Releases (Android AAB).
 | `pnpm build` | Production Build nach `dist/` (inkl. `dist/bundles/bundle-<hash>.tar.gz` für OTA + Initial-Bundle) |
 | `npx playwright test` | E2E-Tests |
 | `cd android && ./gradlew bundleRelease` | Signiertes AAB für Play Store |
-| `android/release-aab.sh` | Build + Forgejo-Release (Tag, AAB-Upload, sha256) |
+| `android/release-aab.sh` | Build + Forgejo-Release + Play-Console-Upload (sofern aktiviert) |
 | `android/release-aab.sh --skip-build` | Bestehenden AAB veroeffentlichen, ohne neu zu bauen |
 
 ## Stack
@@ -118,7 +118,32 @@ set -a && . /root/Aregoland/secrets/keystore.env && set +a
 # oder: ./release-aab.sh --skip-build  # bereits gebauten AAB hochladen
 ```
 
-Manueller Play-Store-Upload erfolgt aus dem Forgejo-Release heraus — Aras zieht den AAB ueber den Browser auf seinen PC und laedt ihn in **Play Console → Internal Testing** hoch.
+### Auto-Upload zur Play Console
+Nach erfolgreichem Forgejo-Release versucht das Skript, den AAB direkt in die Play Console hochzuladen — kein Drittanbieter-Tool, direkter Aufruf der Google Play Developer API v3 mit `curl`, `openssl` (JWT-Signatur RS256) und `jq`. Das Service-Account-JSON wird gegen `https://oauth2.googleapis.com/token` zu einem OAuth-Token getauscht; danach Edit anlegen → AAB als `application/octet-stream` hochladen → Track aktualisieren (Release-Status `completed`, Sprache `de-DE`) → Edit committen.
+
+**Konfiguration ueber Env-Variablen:**
+
+| Variable | Default | Zweck |
+|----------|---------|-------|
+| `PLAY_SERVICE_ACCOUNT` | `/root/Aregoland/secrets/play-console-service-account.json` | Pfad zum Google-Service-Account-JSON |
+| `PLAY_TRACK` | `internal` | Play-Console-Track-Slug (`internal`, `alpha`, `beta`, oder Closed-Testing-Slug) |
+| `PLAY_PACKAGE` | `eu.aregoland.app` | Android-Package-Name; muss zur Play-Console-App passen |
+
+Beispiel fuer Closed-Alpha-Track:
+```bash
+PLAY_TRACK=alpha ./release-aab.sh --skip-build
+```
+
+**Skip-Verhalten:** fehlt die Service-Account-JSON-Datei, ueberspringt das Skript den Upload mit der Log-Meldung `Play-Console-Upload deaktiviert (kein Service-Account)` — der Forgejo-Release wird trotzdem geschrieben. Damit laeuft der Build auch auf einer frischen Maschine ohne Play-Bootstrap. Auch API-/Permission-Fehler (z.B. solange API-Zugriff in Play Console noch nicht freigeschaltet ist) sind nicht-fatal: das Skript loggt eine Warnung und beendet den Forgejo-Release sauber.
+
+**Release-Notes:** dieselben wie im Forgejo-Release, gekuerzt auf 500 Zeichen pro Sprache (Play-API-Limit).
+
+**Erforderliche Berechtigungen** (einmaliger Setup):
+1. **GCP-Projekt** des Service Accounts: API `androidpublisher.googleapis.com` aktivieren (`https://console.developers.google.com/apis/api/androidpublisher.googleapis.com/overview?project=<gcp-project-number>`).
+2. **Play Console** → Users and permissions → Service Account einladen → Tab **App permissions** → Aregoland-App hinzufuegen mit „Admin (all permissions)“ oder mindestens „Release manager“. Permission-Propagation kann bis zu 24 h dauern.
+3. **Play Console API access** muss im jeweiligen Konto freigeschaltet sein — bei frischen Privatkonten ist das nicht automatisch der Fall (UI redirected dann zur Apps-Liste). Konto-Reifezeit + ggf. weitere Verifikations-Stufe noetig.
+
+**Status:** Pipeline-Code ist live in `release-aab.sh`. Aktiv sobald die Play-Console-API im Aregoland-Konto verfuegbar ist; bis dahin laeuft das Skript ohne Service-Account-JSON (oder ueberspringt den Upload-Schritt) und Aras laedt manuell aus dem Forgejo-Release in **Play Console → Internal Testing** hoch.
 
 ### FCM (optional)
 Solange `android/app/google-services.json` fehlt, schaltet `build.gradle` das `com.google.gms.google-services`-Plugin automatisch ab und `BuildConfig.FCM_AVAILABLE` ist `false`. Für den Live-Test mit Push-Token in der App: Datei aus dem Firebase-Projekt nach `android/app/google-services.json` legen — sie ist `.gitignore`d und gehört nicht ins Repo.
