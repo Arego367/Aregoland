@@ -22,7 +22,7 @@ interface FamilyTabProps {
 export default function FamilyTab({ onBack, t, onFskUpdated }: FamilyTabProps) {
   const identity = useMemo(() => loadIdentity(), []);
   const isChildAccount = useMemo(() => {
-    try { const id = JSON.parse(localStorage.getItem("aregoland_identity") ?? "{}"); return id.ist_kind === true || id.accountType === "child"; }
+    try { const id = JSON.parse(localStorage.getItem("aregoland_identity") ?? "{}"); return id.is_child === true || id.accountType === "child"; }
     catch { return false; }
   }, []);
 
@@ -43,9 +43,9 @@ export default function FamilyTab({ onBack, t, onFskUpdated }: FamilyTabProps) {
   const [childNameSaving, setChildNameSaving] = useState(false);
   const [childNameToast, setChildNameToast] = useState(false);
   const childAvatarInputRef = useRef<HTMLInputElement>(null);
-  const [verwalterNames, setVerwalterNames] = useState<{ id: string; name: string }[]>([]);
+  const [guardianNames, setVerwalterNames] = useState<{ id: string; name: string }[]>([]);
   const [childSettingsView, setChildSettingsView] = useState<'profile' | 'settings' | 'audit'>('profile');
-  const [childAuditLog, setChildAuditLog] = useState<{ id: number; verwalter_id: string; aktion: string; kategorie: string; zeitstempel: string }[]>([]);
+  const [childAuditLog, setChildAuditLog] = useState<{ id: number; guardian_id: string; aktion: string; kategorie: string; zeitstempel: string }[]>([]);
   const [childAuditLoading, setChildAuditLoading] = useState(false);
   const [childSettingSaving, setChildSettingSaving] = useState(false);
   const [childVerwalterEinstellungenErlaubt, setChildVerwalterEinstellungenErlaubt] = useState(true);
@@ -165,10 +165,10 @@ export default function FamilyTab({ onBack, t, onFskUpdated }: FamilyTabProps) {
       .then(r => r.ok ? r.json() : null)
       .then(data => {
         if (data?.linked_children) setLinkedChildren(data.linked_children);
-        if (data?.verwalter_einstellungen_erlaubt !== undefined) setChildVerwalterEinstellungenErlaubt(!!data.verwalter_einstellungen_erlaubt);
-        const verwalterIds = [data?.verwalter_1, data?.verwalter_2].filter(Boolean) as string[];
-        if (verwalterIds.length > 0) {
-          Promise.all(verwalterIds.map(vid =>
+        if (data?.guardian_settings_allowed !== undefined) setChildVerwalterEinstellungenErlaubt(!!data.guardian_settings_allowed);
+        const guardianIds = [data?.guardian_1, data?.guardian_2].filter(Boolean) as string[];
+        if (guardianIds.length > 0) {
+          Promise.all(guardianIds.map(vid =>
             fetch(`/child-settings/${encodeURIComponent(vid)}`)
               .then(r => r.ok ? r.json() : null)
               .then(d => d ? { id: vid, name: [d.firstName, d.lastName].filter(Boolean).join(' ') || d.displayName || vid } : { id: vid, name: vid })
@@ -238,8 +238,8 @@ export default function FamilyTab({ onBack, t, onFskUpdated }: FamilyTabProps) {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
-            verwalter_id: identity.aregolandId,
-            kind_id: activeChild.child_id,
+            guardian_id: identity.aregolandId,
+            child_id: activeChild.child_id,
             kategorie,
             aktion,
             payload_encrypted: payloadEncrypted ?? '',
@@ -591,7 +591,7 @@ export default function FamilyTab({ onBack, t, onFskUpdated }: FamilyTabProps) {
                           <span className="text-[10px] text-gray-600">{new Date(entry.zeitstempel).toLocaleString('de-DE')}</span>
                         </div>
                         <p className="text-xs text-gray-400">{entry.aktion}</p>
-                        <p className="text-[10px] text-gray-600 mt-0.5">von {entry.verwalter_id === identity?.aregolandId ? 'dir' : entry.verwalter_id}</p>
+                        <p className="text-[10px] text-gray-600 mt-0.5">von {entry.guardian_id === identity?.aregolandId ? 'dir' : entry.guardian_id}</p>
                       </div>
                     ))}
                   </div>
@@ -718,14 +718,14 @@ export default function FamilyTab({ onBack, t, onFskUpdated }: FamilyTabProps) {
             </div>
           )}
 
-          {isChildAccount && verwalterNames.length > 0 && (
+          {isChildAccount && guardianNames.length > 0 && (
             <div className="space-y-2">
               <h3 className="text-sm font-bold text-gray-500 uppercase tracking-wider px-2">{t('settings.myVerwalter')}</h3>
               <div className="bg-gray-800/50 rounded-2xl border border-gray-700/50 overflow-hidden">
-                {verwalterNames.map(v => (
+                {guardianNames.map(v => (
                   <div key={v.id} className="p-4 border-b border-gray-700/50 last:border-0 flex items-center gap-3">
                     <div className="w-10 h-10 rounded-full bg-gradient-to-br from-blue-500 to-cyan-500 flex items-center justify-center text-white font-bold text-sm">{(v.name[0] || '?').toUpperCase()}</div>
-                    <div><div className="font-medium">{v.name}</div><div className="text-xs text-gray-500">{t('settings.verwalterRole')}</div></div>
+                    <div><div className="font-medium">{v.name}</div><div className="text-xs text-gray-500">{t('settings.guardianRole')}</div></div>
                   </div>
                 ))}
               </div>
@@ -744,7 +744,7 @@ export default function FamilyTab({ onBack, t, onFskUpdated }: FamilyTabProps) {
                   const resp = await fetch('/child-settings/self-determination', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ kind_id: identity.aregolandId, verwalter_einstellungen_erlaubt: newVal, signature: sig, timestamp: ts }),
+                    body: JSON.stringify({ child_id: identity.aregolandId, guardian_settings_allowed: newVal, signature: sig, timestamp: ts }),
                   });
                   if (resp.ok) setChildVerwalterEinstellungenErlaubt(newVal);
                 } catch (err) { console.error('self-determination Fehler:', err); }

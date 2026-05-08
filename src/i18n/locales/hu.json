@@ -100,8 +100,8 @@
     "spacesDesc": "Közösségek",
     "pay": "Pénz",
     "payDesc": "Hamarosan",
-    "connect": "Felfedez",
-    "connectDesc": "Hamarosan",
+    "discover": "Felfedez",
+    "discoverDesc": "Hamarosan",
     "documents": "Dokumentumok",
     "documentsDesc": "Hamarosan",
     "world": "Világ",
@@ -518,7 +518,7 @@
     "childFskUpgradeNotify": "Your child has upgraded to FSK {{level}}.",
     "childProfileUpdatedToast": "Your guardian has changed your name.",
     "myVerwalter": "My Guardians",
-    "verwalterRole": "Guardian",
+    "guardianRole": "Guardian",
     "familyContactAdded": "{{name}} was added as a family contact",
     "livekitNode": "LiveKit Node",
     "livekitNodeUrl": "Node URL",
@@ -745,7 +745,7 @@
     "openLink": "Megnyitás",
     "scannedContent": "Beolvasott tartalom"
   },
-  "connect": {
+  "discover": {
     "title": "Connect",
     "dating": "Társkeresés",
     "datingDesc": "Találd meg a nagy szerelmet",

@@ -100,8 +100,8 @@
     "spacesDesc": "Κοινότητες",
     "pay": "Χρήματα",
     "payDesc": "Σύντομα",
-    "connect": "Ανακάλυψε",
-    "connectDesc": "Σύντομα",
+    "discover": "Ανακάλυψε",
+    "discoverDesc": "Σύντομα",
     "documents": "Έγγραφα",
     "documentsDesc": "Σύντομα",
     "world": "Κόσμος",
@@ -518,7 +518,7 @@
     "childFskUpgradeNotify": "Your child has upgraded to FSK {{level}}.",
     "childProfileUpdatedToast": "Your guardian has changed your name.",
     "myVerwalter": "My Guardians",
-    "verwalterRole": "Guardian",
+    "guardianRole": "Guardian",
     "familyContactAdded": "{{name}} was added as a family contact",
     "livekitNode": "LiveKit Node",
     "livekitNodeUrl": "Node URL",
@@ -745,7 +745,7 @@
     "openLink": "Άνοιγμα",
     "scannedContent": "Σαρωμένο περιεχόμενο"
   },
-  "connect": {
+  "discover": {
     "title": "Connect",
     "dating": "Γνωριμίες",
     "datingDesc": "Βρες τον μεγάλο σου έρωτα",

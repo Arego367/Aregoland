@@ -5,7 +5,7 @@ import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
 import { useTranslation } from 'react-i18next';
 
 interface DashboardScreenProps {
-  onNavigate: (screen: "menschen" | "calendar" | "community" | "connect" | "pay" | "documents") => void;
+  onNavigate: (screen: "menschen" | "calendar" | "community" | "discover" | "pay" | "documents") => void;
   onOpenProfile: () => void;
   onOpenQRCode: () => void;
   onOpenSettings: () => void;
@@ -67,11 +67,11 @@ export default function DashboardScreen({ onNavigate, onOpenProfile, onOpenQRCod
       disabled: true,
     },
     {
-      id: "connect",
-      label: t('dashboard.connect'),
+      id: "discover",
+      label: t('dashboard.discover'),
       icon: HeartHandshake,
       color: "bg-indigo-600",
-      description: t('dashboard.connectDesc')
+      description: t('dashboard.discoverDesc')
     },
     {
       id: "pay",

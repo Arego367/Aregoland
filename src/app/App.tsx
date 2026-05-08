@@ -34,7 +34,7 @@ import MenschenScreen from "@/app/components/MenschenScreen";
 import { type MenschenEntry } from "@/app/lib/menschen";
 import { runMenschenMigrationOnce } from "@/app/lib/menschen-migration";
 import SpacesScreen from "@/app/components/SpacesScreen";
-import ConnectScreen from "@/app/components/ConnectScreen";
+import DiscoverScreen from "@/app/components/DiscoverScreen";
 import ChatScreen from "@/app/components/ChatScreen";
 import DocumentsScreen from "@/app/components/DocumentsScreen";
 import CalendarScreen from "@/app/components/CalendarScreen";
@@ -79,6 +79,30 @@ function readNotifSettings() {
   try { return { push: true, messages: true, calls: true, sounds: true, ...JSON.parse(localStorage.getItem('aregoland_notifications') ?? '{}') }; }
   catch { return { push: true, messages: true, calls: true, sounds: true }; }
 }
+
+// Migration (Aufgabe 1066): localStorage-Keys/Properties mit deutschen Bestandteilen
+// einmalig auf englische Pendants umschreiben. Liest alte Keys, schreibt neue, löscht alte.
+(function migrateLegacyStorageKeys() {
+  try {
+    const renameKey = (oldKey: string, newKey: string) => {
+      const v = localStorage.getItem(oldKey);
+      if (v !== null && localStorage.getItem(newKey) === null) {
+        localStorage.setItem(newKey, v);
+      }
+      if (v !== null) localStorage.removeItem(oldKey);
+    };
+    renameKey('aregoland_kind_in_raum', 'aregoland_child_in_space');
+    renameKey('aregoland_verwalter_approved', 'aregoland_guardian_approved');
+    const idRaw = localStorage.getItem('aregoland_identity');
+    if (idRaw) {
+      const id = JSON.parse(idRaw);
+      let changed = false;
+      if ('ist_kind' in id) { id.is_child = id.ist_kind; delete id.ist_kind; changed = true; }
+      if ('verwalter' in id) { id.guardians = id.verwalter; delete id.verwalter; changed = true; }
+      if (changed) localStorage.setItem('aregoland_identity', JSON.stringify(id));
+    }
+  } catch { /* ignore */ }
+})();
 
 /** Extrahiert die Aregoland-ID des Gegenübers aus einer Room-ID (myId:peerId sortiert). */
 function getPeerIdFromRoomId(roomId: string, myId: string | null | undefined): string | null {
@@ -133,12 +157,12 @@ function routeStrangerToRequests(args: {
 }
 
 export default function App() {
-  const [currentScreen, setCurrentScreen] = useState<"welcome" | "registration" | "dashboard" | "profile" | "qrcode" | "settings" | "help" | "childProfile" | "menschen" | "spaces" | "connect" | "chatConversation" | "documents" | "calendar">(() => {
+  const [currentScreen, setCurrentScreen] = useState<"welcome" | "registration" | "dashboard" | "profile" | "qrcode" | "settings" | "help" | "childProfile" | "menschen" | "spaces" | "discover" | "chatConversation" | "documents" | "calendar">(() => {
     // Sofort prüfen ob Identity existiert — kein Flash zum WelcomeScreen
     const hasIdentity = !!localStorage.getItem("aregoland_identity");
     return hasIdentity ? "dashboard" : "welcome";
   });
-  const [returnTo, setReturnTo] = useState<"dashboard" | "menschen" | "spaces" | "calendar" | "connect" | "documents">("dashboard");
+  const [returnTo, setReturnTo] = useState<"dashboard" | "menschen" | "spaces" | "calendar" | "discover" | "documents">("dashboard");
   const [qrCodeMode, setQrCodeMode] = useState<"display" | "scan">("display");
   const [activeChatData, setActiveChatData] = useState<{ id: string; name: string; avatarUrl: string; isGroup: boolean; roomId: string } | null>(null);
   const [identity, setIdentity] = useState<UserIdentity | null>(null);
@@ -688,8 +712,8 @@ export default function App() {
             setFskStatus(updatedFsk);
 
             // Kind-Status vom Server übernehmen
-            if (data.verwalter_1) setKindStatus(data.verwalter_1);
-            if (data.verwalter_2) setKindStatus(data.verwalter_2);
+            if (data.guardian_1) setKindStatus(data.guardian_1);
+            if (data.guardian_2) setKindStatus(data.guardian_2);
           }
         })
         .catch(() => {}); // Offline: lokale Daten als Fallback
@@ -711,10 +735,11 @@ export default function App() {
         people: "menschen",
         contacts: "menschen",
         calls: "menschen",
+        connect: "discover",
       };
       const mapped = screenMap[saved ?? ""] ?? saved;
       if (mapped && mapped !== saved) localStorage.setItem("aregoland_start_screen", mapped);
-      const validScreens = ["dashboard", "menschen", "calendar", "spaces", "connect", "documents", "pay"];
+      const validScreens = ["dashboard", "menschen", "calendar", "spaces", "discover", "documents", "pay"];
       if (mapped && validScreens.includes(mapped)) {
         setCurrentScreen(mapped as any);
         setReturnTo("dashboard");
@@ -813,14 +838,14 @@ export default function App() {
             const idRaw = localStorage.getItem('aregoland_identity');
             if (idRaw) {
               const id = JSON.parse(idRaw);
-              const serverIstKind = !!msg.ist_kind;
-              if (id.ist_kind !== serverIstKind) {
-                id.ist_kind = serverIstKind;
+              const serverIstKind = !!msg.is_child;
+              if (id.is_child !== serverIstKind) {
+                id.is_child = serverIstKind;
                 if (!serverIstKind) {
                   delete id.accountType;
-                  id.verwalter = [];
+                  id.guardians = [];
                 } else {
-                  id.verwalter = msg.verwalter ?? [];
+                  id.guardians = msg.guardians ?? [];
                 }
                 localStorage.setItem('aregoland_identity', JSON.stringify(id));
               }
@@ -853,7 +878,7 @@ export default function App() {
             for (const fc of msg.family_contacts) {
               console.log('[App] family_contact prüfe:', fc.aregolandId, 'key?', !!fc.publicKeyJwk);
               if (!fc.aregolandId || !fc.publicKeyJwk || fc.aregolandId === identity.aregolandId) continue;
-              // FSK-Hardlock: jeder Familie-Kontakt aus dem auth_ok-Sync gilt als verwalter-genehmigt (Aufgabe 1021k).
+              // FSK-Hardlock: jeder Familie-Kontakt aus dem auth_ok-Sync gilt als guardians-genehmigt (Aufgabe 1021k).
               markVerwalterApproved(fc.aregolandId);
               const exists = existingContacts.some(c => c.aregolandId === fc.aregolandId);
               if (!exists) {
@@ -894,7 +919,7 @@ export default function App() {
           }
 
           // Offline-Queue: Ausstehende Verwalter-Einstellungen abholen (Kind-Konten)
-          if (identity && msg.ist_kind) {
+          if (identity && msg.is_child) {
             const ts = new Date().toISOString();
             signData(identity.privateKeyJwk, identity.aregolandId + 'pending' + ts).then(sig => {
               const params = new URLSearchParams({ requester_id: identity.aregolandId, signature: sig, timestamp: ts });
@@ -904,7 +929,7 @@ export default function App() {
                   if (data?.pending?.length) {
                     for (const entry of data.pending) {
                       window.dispatchEvent(new CustomEvent('aregoland-child-settings-update', {
-                        detail: { type: 'child_settings_update', kind_id: identity.aregolandId, kategorie: entry.kategorie, verwalter_id: entry.verwalter_id, payload_encrypted: entry.payload_encrypted },
+                        detail: { type: 'child_settings_update', child_id: identity.aregolandId, kategorie: entry.kategorie, guardian_id: entry.guardian_id, payload_encrypted: entry.payload_encrypted },
                       }));
                     }
                   }
@@ -1120,8 +1145,8 @@ export default function App() {
               const idRaw = localStorage.getItem('aregoland_identity');
               if (idRaw) {
                 const id = JSON.parse(idRaw);
-                delete id.ist_kind;
-                id.verwalter = [];
+                delete id.is_child;
+                id.guardians = [];
                 id.accountType = 'adult';
                 localStorage.setItem('aregoland_identity', JSON.stringify(id));
               }
@@ -1153,7 +1178,7 @@ export default function App() {
         }
 
         // Kind: Verwalter hat Einstellung geaendert (child_settings_update)
-        if (msg.type === 'child_settings_update' && msg.kind_id && msg.kategorie) {
+        if (msg.type === 'child_settings_update' && msg.child_id && msg.kategorie) {
           window.dispatchEvent(new CustomEvent('aregoland-child-settings-update', { detail: msg }));
           const toastEl = document.createElement('div');
           toastEl.className = 'fixed top-4 left-1/2 -translate-x-1/2 z-50 bg-blue-600 text-white px-5 py-2.5 rounded-xl shadow-2xl text-sm font-medium max-w-xs text-center';
@@ -1164,11 +1189,11 @@ export default function App() {
         }
 
         // Verwalter: Kind hat Verwalter-Zugriff geaendert (Selbstbestimmung ab FSK 16)
-        if (msg.type === 'verwalter_access_changed' && msg.kind_id !== undefined) {
-          window.dispatchEvent(new CustomEvent('aregoland-verwalter-access-changed', { detail: msg }));
+        if (msg.type === 'guardian_access_changed' && msg.child_id !== undefined) {
+          window.dispatchEvent(new CustomEvent('aregoland-guardian-access-changed', { detail: msg }));
           const toastEl = document.createElement('div');
-          toastEl.className = `fixed top-4 left-1/2 -translate-x-1/2 z-50 ${msg.verwalter_einstellungen_erlaubt ? 'bg-green-600' : 'bg-orange-600'} text-white px-5 py-2.5 rounded-xl shadow-2xl text-sm font-medium max-w-xs text-center`;
-          toastEl.textContent = msg.verwalter_einstellungen_erlaubt
+          toastEl.className = `fixed top-4 left-1/2 -translate-x-1/2 z-50 ${msg.guardian_settings_allowed ? 'bg-green-600' : 'bg-orange-600'} text-white px-5 py-2.5 rounded-xl shadow-2xl text-sm font-medium max-w-xs text-center`;
+          toastEl.textContent = msg.guardian_settings_allowed
             ? 'Dein Kind hat Verwalter-Einstellungen wieder aktiviert.'
             : 'Dein Kind hat Verwalter-Einstellungen deaktiviert.';
           document.body.appendChild(toastEl);
@@ -1530,7 +1555,7 @@ export default function App() {
     };
     const mapped = screenMap[saved ?? ""] ?? saved;
     if (mapped && mapped !== saved) localStorage.setItem("aregoland_start_screen", mapped);
-    const validScreens = ["dashboard", "menschen", "calendar", "spaces", "connect", "documents", "pay"];
+    const validScreens = ["dashboard", "menschen", "calendar", "spaces", "discover", "documents", "pay"];
     if (mapped && validScreens.includes(mapped)) {
       setCurrentScreen(mapped as any);
       setReturnTo("dashboard");
@@ -1943,7 +1968,7 @@ export default function App() {
             if (target === "menschen") setCurrentScreen("menschen");
             else if (target === "calendar") setCurrentScreen("calendar");
             else if (target === "community") setCurrentScreen("spaces");
-            else if (target === "connect") setCurrentScreen("connect");
+            else if (target === "discover") setCurrentScreen("discover");
             else if (target === "documents") setCurrentScreen("documents");
             else alert(`Funktion "${target}" ist noch nicht verfügbar.`);
           }}
@@ -2057,7 +2082,7 @@ export default function App() {
       {currentScreen === "childProfile" && <ChildProfileScreen onBack={() => setCurrentScreen("menschen")} />}
       {currentScreen === "calendar" && <CalendarScreen onBack={() => setCurrentScreen("dashboard")} onOpenProfile={() => navigateTo("profile")} onOpenQRCode={() => navigateTo("qrcode")} onOpenSettings={() => navigateTo("settings")} onOpenHelp={openHelp} />}
       {currentScreen === "spaces" && <SpacesScreen onBack={() => setCurrentScreen("dashboard")} onOpenProfile={() => navigateTo("profile")} onOpenQRCode={() => navigateTo("qrcode")} onOpenSettings={() => navigateTo("settings")} onOpenHelp={openHelp} onShowToast={(text, type) => setToast({ text, type: type ?? 'info' })} deepLink={spaceDeepLink} onDeepLinkConsumed={() => setSpaceDeepLink(null)} />}
-      {currentScreen === "connect" && <ConnectScreen onBack={() => setCurrentScreen("dashboard")} />}
+      {currentScreen === "discover" && <DiscoverScreen onBack={() => setCurrentScreen("dashboard")} />}
       {currentScreen === "documents" && <DocumentsScreen onBack={() => setCurrentScreen("dashboard")} />}
 
       {/* In-App Toast-Benachrichtigung */}

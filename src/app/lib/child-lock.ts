@@ -2,23 +2,23 @@
  * FSK-Hardlock auf App-Ebene für Kinder-Konten (siehe Aufgabe 1021k).
  *
  * Regeln:
- * - FSK 6 oder FSK 12 + ist_kind=true → Hard-Lock: nur verwalter-genehmigte Kontakte sichtbar,
+ * - FSK 6 oder FSK 12 + is_child=true → Hard-Lock: nur guardians-genehmigte Kontakte sichtbar,
  *   kein Anfragen-Bereich, kein Add-Contact-Pfad, kein Anfragen-Modus-Toggle.
  * - FSK 16+ und Erwachsene: kein Hard-Lock auf App-Ebene.
  *
  * Verwalter-Genehmigung:
- * Ein Kontakt gilt als "verwalter-genehmigt", sobald seine Aregoland-ID in
- * `aregoland_verwalter_approved` steht. Dorthin landet er automatisch durch:
+ * Ein Kontakt gilt als "guardians-genehmigt", sobald seine Aregoland-ID in
+ * `aregoland_guardian_approved` steht. Dorthin landet er automatisch durch:
  * - family_contacts-Sync beim auth_ok (Verwalter+Geschwister)
  * - Verwalter-Inbox: Annehmen einer fremden Anfrage (siehe parent-inbox.ts)
  */
 
 const IDENTITY_KEY = "aregoland_identity";
 const FSK_KEY = "aregoland_fsk";
-const APPROVED_KEY = "aregoland_verwalter_approved";
+const APPROVED_KEY = "aregoland_guardian_approved";
 
 interface IdentityShape {
-  ist_kind?: boolean;
+  is_child?: boolean;
   accountType?: "child" | string;
 }
 
@@ -26,11 +26,11 @@ interface FskShape {
   level?: number;
 }
 
-/** True wenn das aktuelle Konto ein Kind-Konto ist (ist_kind=true oder accountType=child). */
+/** True wenn das aktuelle Konto ein Kind-Konto ist (is_child=true oder accountType=child). */
 export function isChildAccount(): boolean {
   try {
     const id: IdentityShape = JSON.parse(localStorage.getItem(IDENTITY_KEY) ?? "{}");
-    return id.ist_kind === true || id.accountType === "child";
+    return id.is_child === true || id.accountType === "child";
   } catch {
     return false;
   }

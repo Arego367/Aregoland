@@ -100,8 +100,8 @@
     "spacesDesc": "Kogukonnad",
     "pay": "Raha",
     "payDesc": "Peagi",
-    "connect": "Avasta",
-    "connectDesc": "Peagi",
+    "discover": "Avasta",
+    "discoverDesc": "Peagi",
     "documents": "Dokumendid",
     "documentsDesc": "Peagi",
     "world": "Maailm",
@@ -518,7 +518,7 @@
     "childFskUpgradeNotify": "Your child has upgraded to FSK {{level}}.",
     "childProfileUpdatedToast": "Your guardian has changed your name.",
     "myVerwalter": "My Guardians",
-    "verwalterRole": "Guardian",
+    "guardianRole": "Guardian",
     "familyContactAdded": "{{name}} was added as a family contact",
     "livekitNode": "LiveKit Node",
     "livekitNodeUrl": "Node URL",
@@ -745,7 +745,7 @@
     "openLink": "Ava",
     "scannedContent": "Skannitud sisu"
   },
-  "connect": {
+  "discover": {
     "title": "Connect",
     "dating": "Tutvumine",
     "datingDesc": "Leia oma suur armastus",

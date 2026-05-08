@@ -100,8 +100,8 @@
     "spacesDesc": "Gemenskaper",
     "pay": "Pengar",
     "payDesc": "Snart",
-    "connect": "Upptäck",
-    "connectDesc": "Snart",
+    "discover": "Upptäck",
+    "discoverDesc": "Snart",
     "documents": "Dokument",
     "documentsDesc": "Snart",
     "world": "Värld",
@@ -518,7 +518,7 @@
     "childFskUpgradeNotify": "Your child has upgraded to FSK {{level}}.",
     "childProfileUpdatedToast": "Your guardian has changed your name.",
     "myVerwalter": "My Guardians",
-    "verwalterRole": "Guardian",
+    "guardianRole": "Guardian",
     "familyContactAdded": "{{name}} was added as a family contact",
     "livekitNode": "LiveKit Node",
     "livekitNodeUrl": "Node URL",
@@ -745,7 +745,7 @@
     "openLink": "Öppna",
     "scannedContent": "Skannat innehåll"
   },
-  "connect": {
+  "discover": {
     "title": "Connect",
     "dating": "Dejting",
     "datingDesc": "Hitta din stora kärlek",

@@ -1,6 +1,6 @@
 // Notfall-Anlaufstellen (Hilfe-Screen 2.3.4)
 // Quelle: Doku/1 Inhalt.md 2.3.4. Öffnungszeiten nach offiziellen Websites
-// (Stand Mai 2026). Liste ist verwalter-blind — wird im UI niemals durch
+// (Stand Mai 2026). Liste ist guardian-blind — wird im UI niemals durch
 // parental-controls oder FSK-Gating gefiltert.
 
 export interface EmergencyContact {

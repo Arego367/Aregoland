@@ -100,8 +100,8 @@
     "spacesDesc": "Gemeenschappen",
     "pay": "Geld",
     "payDesc": "Binnenkort",
-    "connect": "Ontdekken",
-    "connectDesc": "Binnenkort",
+    "discover": "Ontdekken",
+    "discoverDesc": "Binnenkort",
     "documents": "Documenten",
     "documentsDesc": "Binnenkort",
     "world": "Wereld",
@@ -518,7 +518,7 @@
     "childFskUpgradeNotify": "Your child has upgraded to FSK {{level}}.",
     "childProfileUpdatedToast": "Your guardian has changed your name.",
     "myVerwalter": "My Guardians",
-    "verwalterRole": "Guardian",
+    "guardianRole": "Guardian",
     "familyContactAdded": "{{name}} was added as a family contact",
     "livekitNode": "LiveKit Node",
     "livekitNodeUrl": "Node URL",
@@ -745,7 +745,7 @@
     "openLink": "Openen",
     "scannedContent": "Gescande inhoud"
   },
-  "connect": {
+  "discover": {
     "title": "Connect",
     "dating": "Dating",
     "datingDesc": "Vind je grote liefde",

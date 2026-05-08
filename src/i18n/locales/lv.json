@@ -100,8 +100,8 @@
     "spacesDesc": "Kopienas",
     "pay": "Nauda",
     "payDesc": "Drīzumā",
-    "connect": "Atklāj",
-    "connectDesc": "Drīzumā",
+    "discover": "Atklāj",
+    "discoverDesc": "Drīzumā",
     "documents": "Dokumenti",
     "documentsDesc": "Drīzumā",
     "world": "Pasaule",
@@ -518,7 +518,7 @@
     "childFskUpgradeNotify": "Your child has upgraded to FSK {{level}}.",
     "childProfileUpdatedToast": "Your guardian has changed your name.",
     "myVerwalter": "My Guardians",
-    "verwalterRole": "Guardian",
+    "guardianRole": "Guardian",
     "familyContactAdded": "{{name}} was added as a family contact",
     "livekitNode": "LiveKit Node",
     "livekitNodeUrl": "Node URL",
@@ -745,7 +745,7 @@
     "openLink": "Atvērt",
     "scannedContent": "Noskenēts saturs"
   },
-  "connect": {
+  "discover": {
     "title": "Connect",
     "dating": "Iepazīšanās",
     "datingDesc": "Atrodi savu lielo mīlestību",

@@ -14,7 +14,7 @@
  *     andere Mitglieder wird auf die explizite Markierung zurückgegriffen
  */
 
-const STORAGE_KEY = 'aregoland_kind_in_raum';
+const STORAGE_KEY = 'aregoland_child_in_space';
 
 export interface KindInRoomEntry {
   /** AregolandID des Kind-Mitglieds. */

@@ -6,7 +6,7 @@ import {
 import { useTranslation } from 'react-i18next';
 import { motion, AnimatePresence } from "motion/react";
 
-interface ConnectScreenProps {
+interface DiscoverScreenProps {
   onBack: () => void;
 }
 
@@ -21,42 +21,42 @@ interface CategoryInfo {
   color: string;
 }
 
-export default function ConnectScreen({ onBack }: ConnectScreenProps) {
+export default function DiscoverScreen({ onBack }: DiscoverScreenProps) {
   const { t } = useTranslation();
 
   const CATEGORIES: CategoryInfo[] = [
     {
       id: "dating",
-      label: t('connect.dating'),
-      description: t('connect.datingDesc'),
+      label: t('discover.dating'),
+      description: t('discover.datingDesc'),
       icon: Heart,
       color: "from-pink-500 to-rose-500"
     },
     {
       id: "friends",
-      label: t('connect.friendships'),
-      description: t('connect.friendshipsDesc'),
+      label: t('discover.friendships'),
+      description: t('discover.friendshipsDesc'),
       icon: Users,
       color: "from-blue-500 to-cyan-500"
     },
     {
       id: "travel",
-      label: t('connect.travel'),
-      description: t('connect.travelDesc'),
+      label: t('discover.travel'),
+      description: t('discover.travelDesc'),
       icon: Map,
       color: "from-green-500 to-emerald-500"
     },
     {
       id: "events",
-      label: t('connect.events'),
-      description: t('connect.eventsDesc'),
+      label: t('discover.events'),
+      description: t('discover.eventsDesc'),
       icon: Calendar,
       color: "from-purple-500 to-violet-500"
     },
     {
       id: "networking",
-      label: t('connect.networking'),
-      description: t('connect.networkingDesc'),
+      label: t('discover.networking'),
+      description: t('discover.networkingDesc'),
       icon: Globe,
       color: "from-orange-500 to-amber-500"
     }
@@ -92,14 +92,14 @@ export default function ConnectScreen({ onBack }: ConnectScreenProps) {
   if (view === "create") {
     return (
       <div className="flex flex-col h-screen w-full bg-gray-900 text-white font-sans">
-        {renderHeader(t('connect.createSpace'), () => setView("overview"))}
+        {renderHeader(t('discover.createSpace'), () => setView("overview"))}
         
         <div className="flex-1 overflow-y-auto p-4 pb-24">
           <div className="max-w-md mx-auto space-y-6">
             
             {/* Name */}
             <div className="space-y-2">
-              <label className="text-sm font-medium text-gray-400 ml-1">{t('connect.spaceName')}</label>
+              <label className="text-sm font-medium text-gray-400 ml-1">{t('discover.spaceName')}</label>
               <input 
                 type="text" 
                 value={newSpaceName}
@@ -111,7 +111,7 @@ export default function ConnectScreen({ onBack }: ConnectScreenProps) {
 
             {/* Category */}
             <div className="space-y-2">
-              <label className="text-sm font-medium text-gray-400 ml-1">{t('connect.category')}</label>
+              <label className="text-sm font-medium text-gray-400 ml-1">{t('discover.category')}</label>
               <div className="grid grid-cols-2 gap-2">
                 {CATEGORIES.map((cat) => (
                   <button
@@ -132,11 +132,11 @@ export default function ConnectScreen({ onBack }: ConnectScreenProps) {
 
             {/* Description */}
             <div className="space-y-2">
-              <label className="text-sm font-medium text-gray-400 ml-1">{t('connect.description')}</label>
+              <label className="text-sm font-medium text-gray-400 ml-1">{t('discover.description')}</label>
               <textarea 
                 value={description}
                 onChange={(e) => setDescription(e.target.value)}
-                placeholder={t('connect.descPlaceholder')}
+                placeholder={t('discover.descPlaceholder')}
                 rows={4}
                 className="w-full bg-gray-800 border border-gray-700 rounded-xl p-4 text-white placeholder-gray-500 focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500 transition-all resize-none"
               />
@@ -144,11 +144,11 @@ export default function ConnectScreen({ onBack }: ConnectScreenProps) {
 
             {/* Identity Rules */}
             <div className="space-y-3">
-              <label className="text-sm font-medium text-gray-400 ml-1">{t('connect.identity')}</label>
+              <label className="text-sm font-medium text-gray-400 ml-1">{t('discover.identity')}</label>
               <div className="bg-gray-800 rounded-xl p-1 border border-gray-700 flex">
                 {[
-                  { id: "nickname", label: t('connect.nicknameAllowed') },
-                  { id: "real_name", label: t('connect.realNameRequired') }
+                  { id: "nickname", label: t('discover.nicknameAllowed') },
+                  { id: "real_name", label: t('discover.realNameRequired') }
                 ].map((rule) => (
                   <button
                     key={rule.id}
@@ -172,8 +172,8 @@ export default function ConnectScreen({ onBack }: ConnectScreenProps) {
                   <CheckCircle size={20} />
                 </div>
                 <div>
-                  <div className="font-medium text-sm text-white">{t('connect.verifiedOnly')}</div>
-                  <div className="text-xs text-yellow-500/80">{t('connect.premiumFeature')}</div>
+                  <div className="font-medium text-sm text-white">{t('discover.verifiedOnly')}</div>
+                  <div className="text-xs text-yellow-500/80">{t('discover.premiumFeature')}</div>
                 </div>
               </div>
               <button 
@@ -192,7 +192,7 @@ export default function ConnectScreen({ onBack }: ConnectScreenProps) {
               onClick={handleCreateSpace}
               className="w-full bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 text-white font-bold py-4 rounded-xl shadow-lg shadow-blue-600/20"
             >
-              {t('connect.createBtn')}
+              {t('discover.createBtn')}
             </button>
 
           </div>
@@ -203,7 +203,7 @@ export default function ConnectScreen({ onBack }: ConnectScreenProps) {
 
   return (
     <div className="flex flex-col h-screen w-full bg-gray-900 text-white font-sans relative">
-      {renderHeader(t('connect.title'), onBack)}
+      {renderHeader(t('discover.title'), onBack)}
       
       <div className="flex-1 overflow-y-auto p-4 pb-24">
         <div className="max-w-lg mx-auto space-y-6">
@@ -211,9 +211,9 @@ export default function ConnectScreen({ onBack }: ConnectScreenProps) {
           {/* Intro Card */}
           <div className="bg-gradient-to-br from-indigo-900 to-purple-900 rounded-2xl p-6 relative overflow-hidden border border-white/10">
             <div className="absolute top-0 right-0 -mr-10 -mt-10 w-40 h-40 bg-purple-500/30 blur-3xl rounded-full" />
-            <h2 className="text-2xl font-bold mb-2 relative z-10">{t('connect.findCommunity')}</h2>
+            <h2 className="text-2xl font-bold mb-2 relative z-10">{t('discover.findCommunity')}</h2>
             <p className="text-purple-200 text-sm relative z-10 mb-4 max-w-[80%]">
-              {t('connect.findCommunityDesc')}
+              {t('discover.findCommunityDesc')}
             </p>
             
             {/* Filter Toggle */}
@@ -227,7 +227,7 @@ export default function ConnectScreen({ onBack }: ConnectScreenProps) {
                  onClick={() => setShowVerifiedOnly(!showVerifiedOnly)}
                  className="text-xs font-medium text-white text-left"
                >
-                 {t('connect.verifiedOnly')} <span className="text-yellow-400 opacity-80">({t('connect.premium')})</span>
+                 {t('discover.verifiedOnly')} <span className="text-yellow-400 opacity-80">({t('discover.premium')})</span>
                </button>
             </div>
           </div>
@@ -269,7 +269,7 @@ export default function ConnectScreen({ onBack }: ConnectScreenProps) {
             onClick={() => setView("create")}
             className="w-full bg-gray-800 border border-gray-700 hover:bg-gray-750 text-white font-bold py-4 rounded-xl flex items-center justify-center gap-2 transition-colors"
           >
-            <Plus size={20} className="text-blue-400" /> {t('connect.newConnectSpace')}
+            <Plus size={20} className="text-blue-400" /> {t('discover.newConnectSpace')}
           </button>
 
         </div>

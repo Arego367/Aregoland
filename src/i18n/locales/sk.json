@@ -100,8 +100,8 @@
     "spacesDesc": "Komunity",
     "pay": "Peniaze",
     "payDesc": "Čoskoro",
-    "connect": "Objavovať",
-    "connectDesc": "Čoskoro",
+    "discover": "Objavovať",
+    "discoverDesc": "Čoskoro",
     "documents": "Dokumenty",
     "documentsDesc": "Čoskoro",
     "world": "Svet",
@@ -518,7 +518,7 @@
     "childFskUpgradeNotify": "Your child has upgraded to FSK {{level}}.",
     "childProfileUpdatedToast": "Your guardian has changed your name.",
     "myVerwalter": "My Guardians",
-    "verwalterRole": "Guardian",
+    "guardianRole": "Guardian",
     "familyContactAdded": "{{name}} was added as a family contact",
     "livekitNode": "LiveKit Node",
     "livekitNodeUrl": "Node URL",
@@ -745,7 +745,7 @@
     "openLink": "Otvoriť",
     "scannedContent": "Naskenovaný obsah"
   },
-  "connect": {
+  "discover": {
     "title": "Connect",
     "dating": "Zoznamka",
     "datingDesc": "Nájdi svoju veľkú lásku",

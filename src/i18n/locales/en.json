@@ -120,8 +120,8 @@
     "spacesDesc": "Communities",
     "pay": "Money",
     "payDesc": "Soon",
-    "connect": "Discover",
-    "connectDesc": "Soon",
+    "discover": "Discover",
+    "discoverDesc": "Soon",
     "documents": "Documents",
     "documentsDesc": "Soon",
     "world": "World",
@@ -610,7 +610,7 @@
     "childFskUpgradeNotify": "Your child has upgraded to FSK {{level}}.",
     "childProfileUpdatedToast": "Your guardian has changed your name.",
     "myVerwalter": "My Guardians",
-    "verwalterRole": "Guardian",
+    "guardianRole": "Guardian",
     "familyContactAdded": "{{name}} was added as a family contact",
     "livekitNode": "LiveKit Node",
     "livekitNodeUrl": "Node URL",
@@ -884,7 +884,7 @@
     "openLink": "Open",
     "scannedContent": "Scanned content"
   },
-  "connect": {
+  "discover": {
     "title": "Connect",
     "dating": "Dating",
     "datingDesc": "Find your true love",

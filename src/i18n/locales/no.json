@@ -100,8 +100,8 @@
     "spacesDesc": "Fellesskap",
     "pay": "Penger",
     "payDesc": "Snart",
-    "connect": "Oppdage",
-    "connectDesc": "Snart",
+    "discover": "Oppdage",
+    "discoverDesc": "Snart",
     "documents": "Dokumenter",
     "documentsDesc": "Snart",
     "world": "Verden",
@@ -518,7 +518,7 @@
     "childFskUpgradeNotify": "Your child has upgraded to FSK {{level}}.",
     "childProfileUpdatedToast": "Your guardian has changed your name.",
     "myVerwalter": "My Guardians",
-    "verwalterRole": "Guardian",
+    "guardianRole": "Guardian",
     "familyContactAdded": "{{name}} was added as a family contact",
     "livekitNode": "LiveKit Node",
     "livekitNodeUrl": "Node URL",
@@ -745,7 +745,7 @@
     "openLink": "Åpne",
     "scannedContent": "Skannet innhold"
   },
-  "connect": {
+  "discover": {
     "title": "Connect",
     "dating": "Dating",
     "datingDesc": "Finn din store kjærlighet",

@@ -100,8 +100,8 @@
     "spacesDesc": "Общности",
     "pay": "Пари",
     "payDesc": "Скоро",
-    "connect": "Открий",
-    "connectDesc": "Скоро",
+    "discover": "Открий",
+    "discoverDesc": "Скоро",
     "documents": "Документи",
     "documentsDesc": "Скоро",
     "world": "Свят",
@@ -518,7 +518,7 @@
     "childFskUpgradeNotify": "Your child has upgraded to FSK {{level}}.",
     "childProfileUpdatedToast": "Your guardian has changed your name.",
     "myVerwalter": "My Guardians",
-    "verwalterRole": "Guardian",
+    "guardianRole": "Guardian",
     "familyContactAdded": "{{name}} was added as a family contact",
     "livekitNode": "LiveKit Node",
     "livekitNodeUrl": "Node URL",
@@ -745,7 +745,7 @@
     "openLink": "Отваряне",
     "scannedContent": "Сканирано съдържание"
   },
-  "connect": {
+  "discover": {
     "title": "Connect",
     "dating": "Запознанства",
     "datingDesc": "Намери голямата си любов",

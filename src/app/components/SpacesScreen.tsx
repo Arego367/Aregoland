@@ -197,7 +197,7 @@ interface Space {
   guestPermissions: { readChats: boolean };
   createdAt: string;
   visibility: "public" | "private";
-  inaktivitaets_regel?: "delete" | "transfer";
+  inactivity_policy?: "delete" | "transfer";
   fsk: FskLevel;
   settings: {
     membersVisible: boolean;
@@ -946,7 +946,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   const callsAllowed = useMemo(() => {
     try {
       const id = JSON.parse(localStorage.getItem("aregoland_identity") ?? "{}");
-      if (!id.ist_kind && id.accountType !== "child") return true;
+      if (!id.is_child && id.accountType !== "child") return true;
       // Kind-Konto: calls_enabled aus child_settings
       const settings = JSON.parse(localStorage.getItem("aregoland_child_settings") ?? "{}");
       return settings.calls_enabled !== false;
@@ -956,7 +956,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   const maxCallParticipants = useMemo(() => {
     try {
       const id = JSON.parse(localStorage.getItem("aregoland_identity") ?? "{}");
-      if (!id.ist_kind && id.accountType !== "child") return Infinity;
+      if (!id.is_child && id.accountType !== "child") return Infinity;
       const settings = JSON.parse(localStorage.getItem("aregoland_child_settings") ?? "{}");
       return settings.max_call_participants ?? Infinity;
     } catch { return Infinity; }
@@ -1125,7 +1125,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
       tags: selectedSpace.tags ?? [],
       mitgliederzahl: selectedSpace.members.length,
       gruender_id: identity.aregolandId,
-      inaktivitaets_regel: selectedSpace.inaktivitaets_regel ?? 'delete',
+      inactivity_policy: selectedSpace.inactivity_policy ?? 'delete',
     });
     // FSK-Heartbeat fuer freigeschaltete Spaces
     if (selectedSpace.fsk < 18) {
@@ -4633,13 +4633,13 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                     {kidProtectModal && (() => {
                       const kid = kidProtectModal;
                       const kidName = memberDisplayName(kid, selectedSpace);
-                      const verwalterEntry = getVerwalterForKindInRoom(selectedSpace.id, kid.aregolandId);
-                      const verwalterMember = verwalterEntry
-                        ? selectedSpace.members.find(m => m.aregolandId === verwalterEntry.parentId)
+                      const guardianEntry = getVerwalterForKindInRoom(selectedSpace.id, kid.aregolandId);
+                      const guardianMember = guardianEntry
+                        ? selectedSpace.members.find(m => m.aregolandId === guardianEntry.parentId)
                         : null;
-                      const verwalterName = verwalterMember
-                        ? memberDisplayName(verwalterMember, selectedSpace)
-                        : (verwalterEntry?.parentName ?? verwalterEntry?.parentId ?? null);
+                      const guardianName = guardianMember
+                        ? memberDisplayName(guardianMember, selectedSpace)
+                        : (guardianEntry?.parentName ?? guardianEntry?.parentId ?? null);
                       const defaultChannel = selectedSpace.channels.find(c => c.isGlobal) ?? selectedSpace.channels[0];
                       return (
                         <motion.div
@@ -4684,24 +4684,24 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                               </button>
                             )}
 
-                            {verwalterMember ? (
+                            {guardianMember ? (
                               <button
                                 onClick={() => {
                                   setKidProtectModal(null);
-                                  setMemberProfile(verwalterMember);
+                                  setMemberProfile(guardianMember);
                                 }}
                                 className="w-full flex items-center justify-center gap-2 py-3 bg-pink-500/15 hover:bg-pink-500/25 text-pink-300 font-bold rounded-xl transition-all border border-pink-500/30 text-sm"
                               >
                                 <UserPlus size={16} />
-                                {t('spaces.kidProtect.askVerwalter', { name: verwalterName ?? '' })}
+                                {t('spaces.kidProtect.askGuardian', { name: guardianName ?? '' })}
                               </button>
-                            ) : verwalterName ? (
+                            ) : guardianName ? (
                               <div className="w-full text-center text-xs text-gray-400 px-3 py-2 bg-gray-900/40 rounded-xl border border-gray-700/40">
-                                {t('spaces.kidProtect.verwalterHint', { name: verwalterName })}
+                                {t('spaces.kidProtect.guardianHint', { name: guardianName })}
                               </div>
                             ) : (
                               <div className="w-full text-center text-xs text-gray-500 px-3 py-2 bg-gray-900/40 rounded-xl border border-gray-700/40">
-                                {t('spaces.kidProtect.verwalterUnknown')}
+                                {t('spaces.kidProtect.guardianUnknown')}
                               </div>
                             )}
 
@@ -5227,7 +5227,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                                   tags: selectedSpace.tags ?? [],
                                   mitgliederzahl: selectedSpace.members.length,
                                   gruender_id: identity.aregolandId,
-                                  inaktivitaets_regel: selectedSpace.inaktivitaets_regel ?? 'delete',
+                                  inactivity_policy: selectedSpace.inactivity_policy ?? 'delete',
                                 });
                               } else if (opt.id === "private" && identity) {
                                 await unregisterPublicSpace(selectedSpace.id, identity.aregolandId);
@@ -5270,9 +5270,9 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                                 { id: "transfer" as const, label: "Weitergeben", desc: "An nächstes Mitglied nach Rolle" },
                               ]).map(rule => (
                                 <button key={rule.id}
-                                  onClick={() => saveSettings({ ...selectedSpace, inaktivitaets_regel: rule.id })}
+                                  onClick={() => saveSettings({ ...selectedSpace, inactivity_policy: rule.id })}
                                   className={`flex-1 flex flex-col items-center gap-1 p-2.5 rounded-xl border transition-all text-center ${
-                                    (selectedSpace.inaktivitaets_regel ?? "delete") === rule.id
+                                    (selectedSpace.inactivity_policy ?? "delete") === rule.id
                                       ? "border-blue-500/50 bg-blue-500/10 text-blue-400"
                                       : "border-gray-700/50 bg-gray-800/50 text-gray-500 hover:border-gray-600"
                                   }`}>

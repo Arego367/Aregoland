@@ -16,7 +16,7 @@ export default function FskTab({ onBack, t, onFskUpdated }: FskTabProps) {
 
   const identity = useMemo(() => loadIdentity(), []);
   const isChildAccount = useMemo(() => {
-    try { const id = JSON.parse(localStorage.getItem("aregoland_identity") ?? "{}"); return id.ist_kind === true || id.accountType === "child"; }
+    try { const id = JSON.parse(localStorage.getItem("aregoland_identity") ?? "{}"); return id.is_child === true || id.accountType === "child"; }
     catch { return false; }
   }, []);
 

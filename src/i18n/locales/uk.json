@@ -100,8 +100,8 @@
     "spacesDesc": "Спільноти",
     "pay": "Гроші",
     "payDesc": "Незабаром",
-    "connect": "Відкрити",
-    "connectDesc": "Незабаром",
+    "discover": "Відкрити",
+    "discoverDesc": "Незабаром",
     "documents": "Документи",
     "documentsDesc": "Незабаром",
     "world": "Світ",
@@ -518,7 +518,7 @@
     "childFskUpgradeNotify": "Your child has upgraded to FSK {{level}}.",
     "childProfileUpdatedToast": "Your guardian has changed your name.",
     "myVerwalter": "My Guardians",
-    "verwalterRole": "Guardian",
+    "guardianRole": "Guardian",
     "familyContactAdded": "{{name}} was added as a family contact",
     "livekitNode": "LiveKit Node",
     "livekitNodeUrl": "Node URL",
@@ -745,7 +745,7 @@
     "openLink": "Відкрити",
     "scannedContent": "Відсканований вміст"
   },
-  "connect": {
+  "discover": {
     "title": "Connect",
     "dating": "Знайомства",
     "datingDesc": "Знайдіть своє кохання",

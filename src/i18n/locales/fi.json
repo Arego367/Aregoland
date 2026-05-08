@@ -100,8 +100,8 @@
     "spacesDesc": "Yhteisöt",
     "pay": "Raha",
     "payDesc": "Pian",
-    "connect": "Tutustu",
-    "connectDesc": "Pian",
+    "discover": "Tutustu",
+    "discoverDesc": "Pian",
     "documents": "Asiakirjat",
     "documentsDesc": "Pian",
     "world": "Maailma",
@@ -518,7 +518,7 @@
     "childFskUpgradeNotify": "Your child has upgraded to FSK {{level}}.",
     "childProfileUpdatedToast": "Your guardian has changed your name.",
     "myVerwalter": "My Guardians",
-    "verwalterRole": "Guardian",
+    "guardianRole": "Guardian",
     "familyContactAdded": "{{name}} was added as a family contact",
     "livekitNode": "LiveKit Node",
     "livekitNodeUrl": "Node URL",
@@ -745,7 +745,7 @@
     "openLink": "Avaa",
     "scannedContent": "Skannattu sisältö"
   },
-  "connect": {
+  "discover": {
     "title": "Connect",
     "dating": "Treffit",
     "datingDesc": "Löydä suuri rakkautesi",

@@ -20,7 +20,7 @@ export interface PublicSpace {
   erstellt_am: string;
   letzte_aktivitaet: string;
   oeffentlich: boolean;
-  inaktivitaets_regel: 'delete' | 'transfer';
+  inactivity_policy: 'delete' | 'transfer';
 }
 
 /** Space als öffentlich registrieren / Heartbeat senden */
@@ -32,7 +32,7 @@ export async function registerPublicSpace(data: {
   tags: string[];
   mitgliederzahl: number;
   gruender_id: string;
-  inaktivitaets_regel: 'delete' | 'transfer';
+  inactivity_policy: 'delete' | 'transfer';
 }): Promise<boolean> {
   try {
     const res = await fetch(`${BASE}/spaces`, {
@@ -119,7 +119,7 @@ export async function maybeHeartbeat(data: {
   tags: string[];
   mitgliederzahl: number;
   gruender_id: string;
-  inaktivitaets_regel: 'delete' | 'transfer';
+  inactivity_policy: 'delete' | 'transfer';
 }): Promise<void> {
   const map = loadHeartbeats();
   const last = map[data.space_id];

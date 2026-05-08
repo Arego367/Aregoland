@@ -90,7 +90,7 @@ export function removePendingChildRequest(id: string): void {
 }
 
 /**
- * Verwalter nimmt die Anfrage an: Kontakt wird als verwalter-genehmigt markiert und
+ * Verwalter nimmt die Anfrage an: Kontakt wird als guardian-genehmigt markiert und
  * Anfrage aus Inbox entfernt. Server-Push an das Kind-Gerät übernimmt Sub 1021m
  * (hier nur lokale Buchhaltung).
  */

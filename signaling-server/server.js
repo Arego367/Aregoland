@@ -36,11 +36,11 @@
  *  POST /prekeys/replenish     → One-Time-Pre-Keys nachliefern
  *
  *  POST /child-settings/update          → Verwalter ändert Kind-Einstellung (ECDSA-signiert)
- *  GET  /child-settings/audit/:kind_id  → Audit-Log abrufen (Verwalter + Kind ab FSK 12)
+ *  GET  /child-settings/audit/:child_id  → Audit-Log abrufen (Verwalter + Kind ab FSK 12)
  *  POST /child-settings/self-determination → Kind ab FSK 16 deaktiviert Verwalter-Zugriff
- *  GET  /child-settings/pending/:kind_id → Ausstehende Sync-Einträge abholen + löschen
- *  GET  /child-settings/export/:kind_id  → DSGVO Art. 20 Datenexport
- *  DELETE /child-settings/data/:kind_id  → DSGVO Art. 17 Löschung ohne Vorbehalt
+ *  GET  /child-settings/pending/:child_id → Ausstehende Sync-Einträge abholen + löschen
+ *  GET  /child-settings/export/:child_id  → DSGVO Art. 20 Datenexport
+ *  DELETE /child-settings/data/:child_id  → DSGVO Art. 17 Löschung ohne Vorbehalt
  *
  * WebSocket:
  *  Räume vom Typ "chat:…" / normale IDs → max 2 Peers (P2P Chat)
@@ -90,6 +90,19 @@ async function initDb() {
   } else {
     db = new SQL.Database();
   }
+  // Migration (Aufgabe 1066): deutsche → englische Identifier in DB-Schema
+  // Tabellen umbenennen, dann Spalten umbenennen — vor CREATE TABLE IF NOT EXISTS,
+  // sonst kollidiert die neue Definition mit der alten Tabelle.
+  try { db.run(`ALTER TABLE verwalter_audit_log RENAME TO guardian_audit_log`); } catch {}
+  try { db.run(`ALTER TABLE verwalter_settings_sync RENAME TO guardian_settings_sync`); } catch {}
+  try { db.run(`ALTER TABLE guardian_audit_log RENAME COLUMN verwalter_id TO guardian_id`); } catch {}
+  try { db.run(`ALTER TABLE guardian_audit_log RENAME COLUMN kind_id TO child_id`); } catch {}
+  try { db.run(`ALTER TABLE guardian_settings_sync RENAME COLUMN verwalter_id TO guardian_id`); } catch {}
+  try { db.run(`ALTER TABLE guardian_settings_sync RENAME COLUMN kind_id TO child_id`); } catch {}
+  try { db.run(`ALTER TABLE user_auth RENAME COLUMN verwalter_1 TO guardian_1`); } catch {}
+  try { db.run(`ALTER TABLE user_auth RENAME COLUMN verwalter_2 TO guardian_2`); } catch {}
+  try { db.run(`ALTER TABLE user_auth RENAME COLUMN verwalter_einstellungen_erlaubt TO guardian_settings_allowed`); } catch {}
+  try { db.run(`ALTER TABLE public_spaces RENAME COLUMN inaktivitaets_regel TO inactivity_policy`); } catch {}
   db.run(`
     CREATE TABLE IF NOT EXISTS public_spaces (
       space_id           TEXT PRIMARY KEY,
@@ -102,7 +115,7 @@ async function initDb() {
       erstellt_am        TEXT NOT NULL,
       letzte_aktivitaet  TEXT NOT NULL,
       oeffentlich        INTEGER DEFAULT 1,
-      inaktivitaets_regel TEXT DEFAULT 'delete'
+      inactivity_policy TEXT DEFAULT 'delete'
     )
   `);
   db.run(`
@@ -162,19 +175,19 @@ async function initDb() {
       abo_status        TEXT NOT NULL DEFAULT 'trial',
       abo_gueltig_bis   TEXT DEFAULT NULL,
       fsk_stufe         INTEGER NOT NULL DEFAULT 6,
-      verwalter_1       TEXT DEFAULT NULL,
-      verwalter_2       TEXT DEFAULT NULL,
+      guardian_1       TEXT DEFAULT NULL,
+      guardian_2       TEXT DEFAULT NULL,
       nickname_self_edit INTEGER NOT NULL DEFAULT 0,
       letzter_heartbeat TEXT NOT NULL
     )
   `);
-  // Migration: verwalter-Spalten hinzufügen falls Tabelle schon existiert
-  try { db.run(`ALTER TABLE user_auth ADD COLUMN verwalter_1 TEXT DEFAULT NULL`); } catch {}
-  try { db.run(`ALTER TABLE user_auth ADD COLUMN verwalter_2 TEXT DEFAULT NULL`); } catch {}
+  // Migration: guardians-Spalten hinzufügen falls Tabelle schon existiert
+  try { db.run(`ALTER TABLE user_auth ADD COLUMN guardian_1 TEXT DEFAULT NULL`); } catch {}
+  try { db.run(`ALTER TABLE user_auth ADD COLUMN guardian_2 TEXT DEFAULT NULL`); } catch {}
   // Migration: nickname_self_edit Spalte
   try { db.run(`ALTER TABLE user_auth ADD COLUMN nickname_self_edit INTEGER NOT NULL DEFAULT 0`); } catch {}
-  // Migration: verwalter_einstellungen_erlaubt Spalte (Selbstbestimmung ab FSK 16)
-  try { db.run(`ALTER TABLE user_auth ADD COLUMN verwalter_einstellungen_erlaubt INTEGER DEFAULT 1`); } catch {}
+  // Migration: guardian_settings_allowed Spalte (Selbstbestimmung ab FSK 16)
+  try { db.run(`ALTER TABLE user_auth ADD COLUMN guardian_settings_allowed INTEGER DEFAULT 1`); } catch {}
   // Migration: Kinderschutz Phase 1 — Anruf-Einstellungen
   try { db.run(`ALTER TABLE user_auth ADD COLUMN calls_enabled INTEGER NOT NULL DEFAULT 1`); } catch {}
   try { db.run(`ALTER TABLE user_auth ADD COLUMN max_call_participants INTEGER NOT NULL DEFAULT 2`); } catch {}
@@ -186,28 +199,28 @@ async function initDb() {
 
   // Verwalter-Audit-Log (nur Metadaten, keine Hashes — CR-1)
   db.run(`
-    CREATE TABLE IF NOT EXISTS verwalter_audit_log (
+    CREATE TABLE IF NOT EXISTS guardian_audit_log (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
-      verwalter_id TEXT NOT NULL,
-      kind_id TEXT NOT NULL,
+      guardian_id TEXT NOT NULL,
+      child_id TEXT NOT NULL,
       aktion TEXT NOT NULL,
       kategorie TEXT NOT NULL,
       zeitstempel TEXT NOT NULL DEFAULT (datetime('now')),
-      FOREIGN KEY (verwalter_id) REFERENCES user_auth(arego_id),
-      FOREIGN KEY (kind_id) REFERENCES user_auth(arego_id)
+      FOREIGN KEY (guardian_id) REFERENCES user_auth(arego_id),
+      FOREIGN KEY (child_id) REFERENCES user_auth(arego_id)
     )
   `);
 
   // Verwalter-Settings-Sync (Offline-Queue, sofort nach Abholung löschen — VG-1)
   db.run(`
-    CREATE TABLE IF NOT EXISTS verwalter_settings_sync (
+    CREATE TABLE IF NOT EXISTS guardian_settings_sync (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
-      kind_id TEXT NOT NULL,
-      verwalter_id TEXT NOT NULL,
+      child_id TEXT NOT NULL,
+      guardian_id TEXT NOT NULL,
       settings_kategorie TEXT NOT NULL,
       payload_encrypted TEXT NOT NULL,
       erstellt_am TEXT NOT NULL DEFAULT (datetime('now')),
-      FOREIGN KEY (kind_id) REFERENCES user_auth(arego_id)
+      FOREIGN KEY (child_id) REFERENCES user_auth(arego_id)
     )
   `);
   // Pending child_profile_sync — SQLite-Buffer bis ACK (max 48h TTL)
@@ -228,12 +241,12 @@ async function initDb() {
     if (links.length) {
       for (const row of links[0].values) {
         const [childId, parentId] = row;
-        const existing = db.exec(`SELECT verwalter_1, verwalter_2 FROM user_auth WHERE arego_id = ?`, [childId]);
+        const existing = db.exec(`SELECT guardian_1, guardian_2 FROM user_auth WHERE arego_id = ?`, [childId]);
         if (existing.length) {
           const v1 = existing[0].values[0][0];
           const v2 = existing[0].values[0][1];
-          if (!v1) db.run(`UPDATE user_auth SET verwalter_1 = ? WHERE arego_id = ?`, [parentId, childId]);
-          else if (!v2 && v1 !== parentId) db.run(`UPDATE user_auth SET verwalter_2 = ? WHERE arego_id = ?`, [parentId, childId]);
+          if (!v1) db.run(`UPDATE user_auth SET guardian_1 = ? WHERE arego_id = ?`, [parentId, childId]);
+          else if (!v2 && v1 !== parentId) db.run(`UPDATE user_auth SET guardian_2 = ? WHERE arego_id = ?`, [parentId, childId]);
         }
       }
     }
@@ -281,7 +294,7 @@ function persistDb() {
 // ── Abo-Übernahme: Kind erbt Abo vom Verwalter wenn eigenes abgelaufen ──────
 function resolveKindAbo(aregolandId) {
   const rows = db.exec(
-    `SELECT abo_status, abo_gueltig_bis, verwalter_1, verwalter_2 FROM user_auth WHERE arego_id = ?`,
+    `SELECT abo_status, abo_gueltig_bis, guardian_1, guardian_2 FROM user_auth WHERE arego_id = ?`,
     [aregolandId]
   );
   if (!rows.length || !rows[0].values.length) return null;
@@ -296,10 +309,10 @@ function resolveKindAbo(aregolandId) {
   if (aboStatus === 'active' && nochGueltig) return null;
 
   // Verwalter der Reihe nach prüfen
-  for (const verwalterId of [v1, v2].filter(Boolean)) {
+  for (const guardianId of [v1, v2].filter(Boolean)) {
     const vRows = db.exec(
       `SELECT abo_status, abo_gueltig_bis FROM user_auth WHERE arego_id = ?`,
-      [verwalterId]
+      [guardianId]
     );
     if (!vRows.length || !vRows[0].values.length) continue;
     const [vAbo, vBis] = vRows[0].values[0];
@@ -335,16 +348,16 @@ setInterval(() => {
   // Auth: Nutzer ohne Heartbeat > 90 Tage entfernen (+ Art. 17 Kaskade)
   const authCutoff = new Date(Date.now() - 90 * 24 * 60 * 60 * 1000).toISOString();
   // Vor dem Löschen: Kaskade für Verwalter-Daten (Art. 17 ohne Vorbehalt)
-  db.run(`DELETE FROM verwalter_audit_log WHERE kind_id IN (SELECT arego_id FROM user_auth WHERE letzter_heartbeat < ?)`, [authCutoff]);
-  db.run(`DELETE FROM verwalter_audit_log WHERE verwalter_id IN (SELECT arego_id FROM user_auth WHERE letzter_heartbeat < ?)`, [authCutoff]);
-  db.run(`DELETE FROM verwalter_settings_sync WHERE kind_id IN (SELECT arego_id FROM user_auth WHERE letzter_heartbeat < ?)`, [authCutoff]);
+  db.run(`DELETE FROM guardian_audit_log WHERE child_id IN (SELECT arego_id FROM user_auth WHERE letzter_heartbeat < ?)`, [authCutoff]);
+  db.run(`DELETE FROM guardian_audit_log WHERE guardian_id IN (SELECT arego_id FROM user_auth WHERE letzter_heartbeat < ?)`, [authCutoff]);
+  db.run(`DELETE FROM guardian_settings_sync WHERE child_id IN (SELECT arego_id FROM user_auth WHERE letzter_heartbeat < ?)`, [authCutoff]);
   db.run(`DELETE FROM user_auth WHERE letzter_heartbeat < ?`, [authCutoff]);
   // Audit-Log: Einträge älter als 90 Tage automatisch löschen
   const auditCutoff = new Date(Date.now() - 90 * 24 * 60 * 60 * 1000).toISOString();
-  db.run(`DELETE FROM verwalter_audit_log WHERE zeitstempel < ?`, [auditCutoff]);
+  db.run(`DELETE FROM guardian_audit_log WHERE zeitstempel < ?`, [auditCutoff]);
   // Settings-Sync: Einträge älter als 30 Tage löschen (TTL)
   const syncCutoff = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString();
-  db.run(`DELETE FROM verwalter_settings_sync WHERE erstellt_am < ?`, [syncCutoff]);
+  db.run(`DELETE FROM guardian_settings_sync WHERE erstellt_am < ?`, [syncCutoff]);
   // Pending child_profile_sync: Einträge älter als 48h löschen (TTL)
   const childSyncCutoff = new Date(Date.now() - 48 * 60 * 60 * 1000).toISOString();
   db.run(`DELETE FROM pending_child_sync WHERE created_at < ?`, [childSyncCutoff]);
@@ -366,7 +379,7 @@ const inboxPending = new Map(); // 'inbox:<aregolandId>' → [{ text, expires }]
 const supportRateLimit = new Map(); // aregolandId → [timestamp, timestamp, ...]
 
 // Rate-Limiting für Verwalter-Einstellungen: 20/h pro Verwalter, 5/h pro Kategorie
-const verwalterRateLimit = new Map(); // verwalterId → { total: [ts], categories: { cat: [ts] } }
+const guardianRateLimit = new Map(); // guardianId → { total: [ts], categories: { cat: [ts] } }
 
 // Rate-Limiting für Pre-Key Uploads: max 10/min pro Arego-ID (ARE-341)
 const preKeyRateLimit = new Map(); // aregolandId → [timestamp, ...]
@@ -593,13 +606,13 @@ async function sendApnsWakeup(token) {
 }
 
 // ── Verwalter Rate Limiting ──────────────────────────────────────────────────
-function checkVerwalterRateLimit(verwalterId, kategorie) {
+function checkGuardianRateLimit(guardianId, kategorie) {
   const now = Date.now();
   const hourAgo = now - 3_600_000;
-  if (!verwalterRateLimit.has(verwalterId)) {
-    verwalterRateLimit.set(verwalterId, { total: [], categories: {} });
+  if (!guardianRateLimit.has(guardianId)) {
+    guardianRateLimit.set(guardianId, { total: [], categories: {} });
   }
-  const entry = verwalterRateLimit.get(verwalterId);
+  const entry = guardianRateLimit.get(guardianId);
   entry.total = entry.total.filter(t => t > hourAgo);
   if (entry.total.length >= 20) return { allowed: false, reason: 'rate_limit_total' };
   if (!entry.categories[kategorie]) entry.categories[kategorie] = [];
@@ -662,7 +675,7 @@ const server = createServer(async (req, res) => {
     try {
       const body = await readBody(req);
       const data = JSON.parse(body);
-      const { space_id, name, beschreibung, sprache, tags, mitgliederzahl, gruender_id, inaktivitaets_regel } = data;
+      const { space_id, name, beschreibung, sprache, tags, mitgliederzahl, gruender_id, inactivity_policy } = data;
 
       if (!space_id || !name || !gruender_id) {
         res.writeHead(400, { 'Content-Type': 'application/json' });
@@ -672,11 +685,11 @@ const server = createServer(async (req, res) => {
 
       const now = new Date().toISOString();
       const tagsJson = JSON.stringify(Array.isArray(tags) ? tags.slice(0, 10) : []);
-      const regel = inaktivitaets_regel === 'transfer' ? 'transfer' : 'delete';
+      const regel = inactivity_policy === 'transfer' ? 'transfer' : 'delete';
 
       // UPSERT: wenn Space existiert → aktualisieren (Heartbeat), sonst → neu anlegen
       db.run(`
-        INSERT INTO public_spaces (space_id, name, beschreibung, sprache, tags, mitgliederzahl, gruender_id, erstellt_am, letzte_aktivitaet, oeffentlich, inaktivitaets_regel)
+        INSERT INTO public_spaces (space_id, name, beschreibung, sprache, tags, mitgliederzahl, gruender_id, erstellt_am, letzte_aktivitaet, oeffentlich, inactivity_policy)
         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?)
         ON CONFLICT(space_id) DO UPDATE SET
           name = excluded.name,
@@ -685,7 +698,7 @@ const server = createServer(async (req, res) => {
           tags = excluded.tags,
           mitgliederzahl = excluded.mitgliederzahl,
           letzte_aktivitaet = excluded.letzte_aktivitaet,
-          inaktivitaets_regel = excluded.inaktivitaets_regel
+          inactivity_policy = excluded.inactivity_policy
       `, [space_id, name.slice(0, 100), (beschreibung ?? '').slice(0, 500), sprache ?? 'de', tagsJson, mitgliederzahl ?? 1, gruender_id, now, now, regel]);
       persistDb();
 
@@ -1205,14 +1218,14 @@ const server = createServer(async (req, res) => {
   if (whoamiMatch) {
     try {
       const aregolandId = decodeURIComponent(whoamiMatch[1]);
-      const rows = db.exec(`SELECT abo_status, abo_gueltig_bis, fsk_stufe, verwalter_1, verwalter_2, nickname_self_edit, verwalter_einstellungen_erlaubt, calls_enabled, max_call_participants FROM user_auth WHERE arego_id = ?`, [aregolandId]);
+      const rows = db.exec(`SELECT abo_status, abo_gueltig_bis, fsk_stufe, guardian_1, guardian_2, nickname_self_edit, guardian_settings_allowed, calls_enabled, max_call_participants FROM user_auth WHERE arego_id = ?`, [aregolandId]);
       if (!rows.length || !rows[0].values.length) {
         res.writeHead(404, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'not_found' }));
         return;
       }
-      let [abo_status, abo_gueltig_bis, fsk_stufe, verwalter_1, verwalter_2, nickname_self_edit, verwalter_einstellungen_erlaubt, calls_enabled, max_call_participants] = rows[0].values[0];
-      const ist_kind = !!(verwalter_1 || verwalter_2);
+      let [abo_status, abo_gueltig_bis, fsk_stufe, guardian_1, guardian_2, nickname_self_edit, guardian_settings_allowed, calls_enabled, max_call_participants] = rows[0].values[0];
+      const is_child = !!(guardian_1 || guardian_2);
 
       // Kind-Abo-Übernahme: wenn abgelaufen, Verwalter-Abo prüfen
       const aboAbgelaufen = abo_status === 'expired' || (abo_gueltig_bis && new Date(abo_gueltig_bis) < new Date());
@@ -1234,7 +1247,7 @@ const server = createServer(async (req, res) => {
                 ua.calls_enabled, ua.max_call_participants
          FROM user_auth ua
          LEFT JOIN user_directory ud ON ud.arego_id = ua.arego_id
-         WHERE ua.verwalter_1 = ? OR ua.verwalter_2 = ?`,
+         WHERE ua.guardian_1 = ? OR ua.guardian_2 = ?`,
         [aregolandId, aregolandId]
       );
       const linked_children = childRows.length ? childRows[0].values.map(r => ({
@@ -1244,7 +1257,7 @@ const server = createServer(async (req, res) => {
       })) : [];
 
       res.writeHead(200, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ arego_id: aregolandId, abo_status, abo_gueltig_bis, fsk_stufe, verwalter_1, verwalter_2, nickname_self_edit: !!nickname_self_edit, verwalter_einstellungen_erlaubt: verwalter_einstellungen_erlaubt === null ? true : !!verwalter_einstellungen_erlaubt, calls_enabled: !!calls_enabled, max_call_participants: max_call_participants ?? 2, ist_kind, linked_children }));
+      res.end(JSON.stringify({ arego_id: aregolandId, abo_status, abo_gueltig_bis, fsk_stufe, guardian_1, guardian_2, nickname_self_edit: !!nickname_self_edit, guardian_settings_allowed: guardian_settings_allowed === null ? true : !!guardian_settings_allowed, calls_enabled: !!calls_enabled, max_call_participants: max_call_participants ?? 2, is_child, linked_children }));
     } catch {
       res.writeHead(500); res.end();
     }
@@ -1262,11 +1275,11 @@ const server = createServer(async (req, res) => {
         return;
       }
       // Aktuellen Verwalter-Status prüfen
-      const existing = db.exec(`SELECT verwalter_1, verwalter_2 FROM user_auth WHERE arego_id = ?`, [child_id]);
+      const existing = db.exec(`SELECT guardian_1, guardian_2 FROM user_auth WHERE arego_id = ?`, [child_id]);
       if (!existing.length || !existing[0].values.length) {
         // Kind hat noch keinen user_auth Eintrag — anlegen
         const now = new Date().toISOString();
-        db.run(`INSERT INTO user_auth (arego_id, verwalter_1, fsk_stufe, letzter_heartbeat) VALUES (?, ?, 6, ?)`, [child_id, parent_id, now]);
+        db.run(`INSERT INTO user_auth (arego_id, guardian_1, fsk_stufe, letzter_heartbeat) VALUES (?, ?, 6, ?)`, [child_id, parent_id, now]);
       } else {
         const [v1, v2] = existing[0].values[0];
         if (v1 === parent_id || v2 === parent_id) {
@@ -1281,9 +1294,9 @@ const server = createServer(async (req, res) => {
           return;
         }
         if (!v1) {
-          db.run(`UPDATE user_auth SET verwalter_1 = ?, fsk_stufe = 6 WHERE arego_id = ?`, [parent_id, child_id]);
+          db.run(`UPDATE user_auth SET guardian_1 = ?, fsk_stufe = 6 WHERE arego_id = ?`, [parent_id, child_id]);
         } else {
-          db.run(`UPDATE user_auth SET verwalter_2 = ?, fsk_stufe = 6 WHERE arego_id = ?`, [parent_id, child_id]);
+          db.run(`UPDATE user_auth SET guardian_2 = ?, fsk_stufe = 6 WHERE arego_id = ?`, [parent_id, child_id]);
         }
       }
       persistDb();
@@ -1325,7 +1338,7 @@ const server = createServer(async (req, res) => {
         return;
       }
       // Prüfen ob parent_id tatsächlich Verwalter ist
-      const rows = db.exec(`SELECT verwalter_1, verwalter_2 FROM user_auth WHERE arego_id = ?`, [child_id]);
+      const rows = db.exec(`SELECT guardian_1, guardian_2 FROM user_auth WHERE arego_id = ?`, [child_id]);
       if (!rows.length || !rows[0].values.length) {
         res.writeHead(404, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'child_not_found' }));
@@ -1334,7 +1347,7 @@ const server = createServer(async (req, res) => {
       const [v1, v2] = rows[0].values[0];
       if (v1 !== parent_id && v2 !== parent_id) {
         res.writeHead(403, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'not_verwalter', message: 'Du bist kein Verwalter dieses Kindes' }));
+        res.end(JSON.stringify({ error: 'not_guardian', message: 'Du bist kein Verwalter dieses Kindes' }));
         return;
       }
       // Display-Name aus Vor-/Nachname
@@ -1374,10 +1387,10 @@ const server = createServer(async (req, res) => {
   if (req.method === 'POST' && req.url === '/child-settings/update') {
     try {
       const body = await readBody(req);
-      const { verwalter_id, kind_id, kategorie, aktion, payload_encrypted, signature, timestamp } = JSON.parse(body);
-      if (!verwalter_id || !kind_id || !kategorie || !aktion || !signature || !timestamp) {
+      const { guardian_id, child_id, kategorie, aktion, payload_encrypted, signature, timestamp } = JSON.parse(body);
+      if (!guardian_id || !child_id || !kategorie || !aktion || !signature || !timestamp) {
         res.writeHead(400, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'verwalter_id, kind_id, kategorie, aktion, signature, timestamp erforderlich' }));
+        res.end(JSON.stringify({ error: 'guardian_id, child_id, kategorie, aktion, signature, timestamp erforderlich' }));
         return;
       }
       // Timestamp-Validierung (max 5 Minuten alt)
@@ -1388,8 +1401,8 @@ const server = createServer(async (req, res) => {
         return;
       }
       // ECDSA-Signaturverifikation
-      const dataToVerify = kind_id + kategorie + timestamp;
-      const valid = await verifyEcdsaSignature(verwalter_id, signature, dataToVerify);
+      const dataToVerify = child_id + kategorie + timestamp;
+      const valid = await verifyEcdsaSignature(guardian_id, signature, dataToVerify);
       if (!valid) {
         res.writeHead(403, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'invalid_signature' }));
@@ -1397,30 +1410,30 @@ const server = createServer(async (req, res) => {
       }
       // Verwalter-Berechtigung prüfen
       const rows = db.exec(
-        `SELECT verwalter_1, verwalter_2, fsk_stufe, verwalter_einstellungen_erlaubt FROM user_auth WHERE arego_id = ?`,
-        [kind_id]
+        `SELECT guardian_1, guardian_2, fsk_stufe, guardian_settings_allowed FROM user_auth WHERE arego_id = ?`,
+        [child_id]
       );
       if (!rows.length || !rows[0].values.length) {
         res.writeHead(404, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'kind_not_found' }));
+        res.end(JSON.stringify({ error: 'child_not_found' }));
         return;
       }
       const [v1, v2, kindFsk, einstellungenErlaubt] = rows[0].values[0];
-      if (v1 !== verwalter_id && v2 !== verwalter_id) {
+      if (v1 !== guardian_id && v2 !== guardian_id) {
         res.writeHead(403, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'not_verwalter' }));
+        res.end(JSON.stringify({ error: 'not_guardian' }));
         return;
       }
       if (!einstellungenErlaubt) {
         res.writeHead(403, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'verwalter_einstellungen_deaktiviert', message: 'Kind hat Verwalter-Einstellungen deaktiviert' }));
+        res.end(JSON.stringify({ error: 'guardian_settings_disabled', message: 'Kind hat Verwalter-Einstellungen deaktiviert' }));
         return;
       }
       // FSK-Validierung bei Kategorie 'fsk'
       if (kategorie === 'fsk') {
         // Verwalter-FSK prüfen
-        const vRows = db.exec(`SELECT fsk_stufe FROM user_auth WHERE arego_id = ?`, [verwalter_id]);
-        const verwalterFsk = vRows.length && vRows[0].values.length ? vRows[0].values[0][0] : 6;
+        const vRows = db.exec(`SELECT fsk_stufe FROM user_auth WHERE arego_id = ?`, [guardian_id]);
+        const guardianFsk = vRows.length && vRows[0].values.length ? vRows[0].values[0][0] : 6;
         // payload_encrypted enthält bei FSK die gewünschte Stufe nicht im Klartext,
         // aber aktion enthält die Stufe als 'fsk_upgrade_XX'
         const targetFskMatch = aktion.match(/fsk_upgrade_(\d+)/);
@@ -1431,15 +1444,15 @@ const server = createServer(async (req, res) => {
             res.end(JSON.stringify({ error: 'fsk_no_downgrade', message: 'FSK kann nicht gesenkt werden' }));
             return;
           }
-          if (targetFsk > verwalterFsk) {
+          if (targetFsk > guardianFsk) {
             res.writeHead(403, { 'Content-Type': 'application/json' });
-            res.end(JSON.stringify({ error: 'fsk_exceeds_verwalter', message: 'FSK darf Verwalter-Stufe nicht überschreiten' }));
+            res.end(JSON.stringify({ error: 'fsk_exceeds_guardian', message: 'FSK darf Verwalter-Stufe nicht überschreiten' }));
             return;
           }
         }
       }
       // Rate Limiting
-      const rateCheck = checkVerwalterRateLimit(verwalter_id, kategorie);
+      const rateCheck = checkGuardianRateLimit(guardian_id, kategorie);
       if (!rateCheck.allowed) {
         res.writeHead(429, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: rateCheck.reason }));
@@ -1448,21 +1461,21 @@ const server = createServer(async (req, res) => {
       // Audit-Log schreiben (nur Metadaten — CR-1)
       const now = new Date().toISOString();
       db.run(
-        `INSERT INTO verwalter_audit_log (verwalter_id, kind_id, aktion, kategorie, zeitstempel) VALUES (?, ?, ?, ?, ?)`,
-        [verwalter_id, kind_id, aktion.slice(0, 100), kategorie.slice(0, 50), now]
+        `INSERT INTO guardian_audit_log (guardian_id, child_id, aktion, kategorie, zeitstempel) VALUES (?, ?, ?, ?, ?)`,
+        [guardian_id, child_id, aktion.slice(0, 100), kategorie.slice(0, 50), now]
       );
       const auditId = db.exec(`SELECT last_insert_rowid()`)[0].values[0][0];
       // Zustellung: WebSocket oder Sync-Queue
       let delivered = false;
       const notify = JSON.stringify({
         type: 'child_settings_update',
-        verwalter_id,
-        kind_id,
+        guardian_id,
+        child_id,
         kategorie,
         aktion,
         payload_encrypted: payload_encrypted ?? '',
       });
-      const kindSockets = onlineUsers.get(kind_id);
+      const kindSockets = onlineUsers.get(child_id);
       if (kindSockets) {
         for (const ws of kindSockets) {
           if (ws.readyState === 1) { ws.send(notify); delivered = true; }
@@ -1471,13 +1484,13 @@ const server = createServer(async (req, res) => {
       if (!delivered && payload_encrypted) {
         // Offline → in Sync-Queue (max 50 Einträge, FIFO)
         db.run(
-          `INSERT INTO verwalter_settings_sync (kind_id, verwalter_id, settings_kategorie, payload_encrypted, erstellt_am) VALUES (?, ?, ?, ?, ?)`,
-          [kind_id, verwalter_id, kategorie, payload_encrypted, now]
+          `INSERT INTO guardian_settings_sync (child_id, guardian_id, settings_kategorie, payload_encrypted, erstellt_am) VALUES (?, ?, ?, ?, ?)`,
+          [child_id, guardian_id, kategorie, payload_encrypted, now]
         );
         // FIFO: älteste löschen wenn > 50
         db.run(
-          `DELETE FROM verwalter_settings_sync WHERE kind_id = ? AND id NOT IN (SELECT id FROM verwalter_settings_sync WHERE kind_id = ? ORDER BY id DESC LIMIT 50)`,
-          [kind_id, kind_id]
+          `DELETE FROM guardian_settings_sync WHERE child_id = ? AND id NOT IN (SELECT id FROM guardian_settings_sync WHERE child_id = ? ORDER BY id DESC LIMIT 50)`,
+          [child_id, child_id]
         );
       }
       persistDb();
@@ -1489,7 +1502,7 @@ const server = createServer(async (req, res) => {
     return;
   }
 
-  // ── GET /child-settings/audit/:kind_id — Audit-Log abrufen ─────────────────
+  // ── GET /child-settings/audit/:child_id — Audit-Log abrufen ─────────────────
   const auditMatch = req.method === 'GET' && req.url?.match(/^\/child-settings\/audit\/([^?]+)/);
   if (auditMatch) {
     try {
@@ -1512,12 +1525,12 @@ const server = createServer(async (req, res) => {
       }
       // Zugriffsprüfung: Verwalter des Kindes ODER Kind selbst (ab FSK 12)
       const rows = db.exec(
-        `SELECT verwalter_1, verwalter_2, fsk_stufe FROM user_auth WHERE arego_id = ?`,
+        `SELECT guardian_1, guardian_2, fsk_stufe FROM user_auth WHERE arego_id = ?`,
         [kindId]
       );
       if (!rows.length || !rows[0].values.length) {
         res.writeHead(404, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'kind_not_found' }));
+        res.end(JSON.stringify({ error: 'child_not_found' }));
         return;
       }
       const [v1, v2, fsk] = rows[0].values[0];
@@ -1530,11 +1543,11 @@ const server = createServer(async (req, res) => {
       }
       // Audit-Log abfragen
       const auditRows = db.exec(
-        `SELECT id, verwalter_id, aktion, kategorie, zeitstempel FROM verwalter_audit_log WHERE kind_id = ? ORDER BY zeitstempel DESC LIMIT 200`,
+        `SELECT id, guardian_id, aktion, kategorie, zeitstempel FROM guardian_audit_log WHERE child_id = ? ORDER BY zeitstempel DESC LIMIT 200`,
         [kindId]
       );
       const audits = auditRows.length ? auditRows[0].values.map(r => ({
-        id: r[0], verwalter_id: r[1], aktion: r[2], kategorie: r[3], zeitstempel: r[4],
+        id: r[0], guardian_id: r[1], aktion: r[2], kategorie: r[3], zeitstempel: r[4],
       })) : [];
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ audits }));
@@ -1548,24 +1561,24 @@ const server = createServer(async (req, res) => {
   if (req.method === 'POST' && req.url === '/child-settings/self-determination') {
     try {
       const body = await readBody(req);
-      const { kind_id, verwalter_einstellungen_erlaubt, signature, timestamp } = JSON.parse(body);
-      if (!kind_id || verwalter_einstellungen_erlaubt === undefined || !signature || !timestamp) {
+      const { child_id, guardian_settings_allowed, signature, timestamp } = JSON.parse(body);
+      if (!child_id || guardian_settings_allowed === undefined || !signature || !timestamp) {
         res.writeHead(400, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'kind_id, verwalter_einstellungen_erlaubt, signature, timestamp erforderlich' }));
+        res.end(JSON.stringify({ error: 'child_id, guardian_settings_allowed, signature, timestamp erforderlich' }));
         return;
       }
       // ECDSA-Signaturverifikation des Kindes
-      const valid = await verifyEcdsaSignature(kind_id, signature, kind_id + 'self_determination' + timestamp);
+      const valid = await verifyEcdsaSignature(child_id, signature, child_id + 'self_determination' + timestamp);
       if (!valid) {
         res.writeHead(403, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'invalid_signature' }));
         return;
       }
       // FSK prüfen: >= 16
-      const rows = db.exec(`SELECT fsk_stufe, verwalter_1, verwalter_2 FROM user_auth WHERE arego_id = ?`, [kind_id]);
+      const rows = db.exec(`SELECT fsk_stufe, guardian_1, guardian_2 FROM user_auth WHERE arego_id = ?`, [child_id]);
       if (!rows.length || !rows[0].values.length) {
         res.writeHead(404, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'kind_not_found' }));
+        res.end(JSON.stringify({ error: 'child_not_found' }));
         return;
       }
       const [fsk, v1, v2] = rows[0].values[0];
@@ -1574,21 +1587,21 @@ const server = createServer(async (req, res) => {
         res.end(JSON.stringify({ error: 'fsk_zu_niedrig', message: 'Selbstbestimmung erst ab FSK 16' }));
         return;
       }
-      const erlaubt = verwalter_einstellungen_erlaubt ? 1 : 0;
-      db.run(`UPDATE user_auth SET verwalter_einstellungen_erlaubt = ? WHERE arego_id = ?`, [erlaubt, kind_id]);
+      const erlaubt = guardian_settings_allowed ? 1 : 0;
+      db.run(`UPDATE user_auth SET guardian_settings_allowed = ? WHERE arego_id = ?`, [erlaubt, child_id]);
       // Audit-Log
       const now = new Date().toISOString();
       const auditAktion = erlaubt ? 'activated' : 'deactivated';
       db.run(
-        `INSERT INTO verwalter_audit_log (verwalter_id, kind_id, aktion, kategorie, zeitstempel) VALUES (?, ?, ?, ?, ?)`,
-        [kind_id, kind_id, auditAktion, 'verwalter_access', now]
+        `INSERT INTO guardian_audit_log (guardian_id, child_id, aktion, kategorie, zeitstempel) VALUES (?, ?, ?, ?, ?)`,
+        [child_id, child_id, auditAktion, 'guardian_access', now]
       );
       persistDb();
       // Verwalter benachrichtigen
       const notify = JSON.stringify({
-        type: 'verwalter_access_changed',
-        kind_id,
-        verwalter_einstellungen_erlaubt: !!erlaubt,
+        type: 'guardian_access_changed',
+        child_id,
+        guardian_settings_allowed: !!erlaubt,
       });
       for (const parentId of [v1, v2].filter(Boolean)) {
         const parentSockets = onlineUsers.get(parentId);
@@ -1606,7 +1619,7 @@ const server = createServer(async (req, res) => {
     return;
   }
 
-  // ── GET /child-settings/pending/:kind_id — Ausstehende Sync-Einträge abrufen + löschen ──
+  // ── GET /child-settings/pending/:child_id — Ausstehende Sync-Einträge abrufen + löschen ──
   const pendingMatch = req.method === 'GET' && req.url?.match(/^\/child-settings\/pending\/([^?]+)/);
   if (pendingMatch) {
     try {
@@ -1635,16 +1648,16 @@ const server = createServer(async (req, res) => {
       }
       // Ausstehende Einträge abrufen
       const syncRows = db.exec(
-        `SELECT id, verwalter_id, settings_kategorie, payload_encrypted, erstellt_am FROM verwalter_settings_sync WHERE kind_id = ? ORDER BY erstellt_am ASC`,
+        `SELECT id, guardian_id, settings_kategorie, payload_encrypted, erstellt_am FROM guardian_settings_sync WHERE child_id = ? ORDER BY erstellt_am ASC`,
         [kindId]
       );
       const pending = syncRows.length ? syncRows[0].values.map(r => ({
-        id: r[0], verwalter_id: r[1], kategorie: r[2], payload_encrypted: r[3], erstellt_am: r[4],
+        id: r[0], guardian_id: r[1], kategorie: r[2], payload_encrypted: r[3], erstellt_am: r[4],
       })) : [];
       // Sofort nach Abholung löschen (VG-1: DELETE, kein Soft-Delete)
       if (pending.length > 0) {
         const ids = pending.map(p => p.id);
-        db.run(`DELETE FROM verwalter_settings_sync WHERE id IN (${ids.map(() => '?').join(',')})`, ids);
+        db.run(`DELETE FROM guardian_settings_sync WHERE id IN (${ids.map(() => '?').join(',')})`, ids);
         persistDb();
       }
       res.writeHead(200, { 'Content-Type': 'application/json' });
@@ -1655,7 +1668,7 @@ const server = createServer(async (req, res) => {
     return;
   }
 
-  // ── GET /child-settings/export/:kind_id — DSGVO Art. 20 Export ─────────────
+  // ── GET /child-settings/export/:child_id — DSGVO Art. 20 Export ─────────────
   const exportMatch = req.method === 'GET' && req.url?.match(/^\/child-settings\/export\/([^?]+)/);
   if (exportMatch) {
     try {
@@ -1678,12 +1691,12 @@ const server = createServer(async (req, res) => {
       }
       // Zugriffsprüfung: Verwalter des Kindes ODER Kind selbst (ab FSK 12)
       const rows = db.exec(
-        `SELECT fsk_stufe, verwalter_1, verwalter_2, verwalter_einstellungen_erlaubt FROM user_auth WHERE arego_id = ?`,
+        `SELECT fsk_stufe, guardian_1, guardian_2, guardian_settings_allowed FROM user_auth WHERE arego_id = ?`,
         [kindId]
       );
       if (!rows.length || !rows[0].values.length) {
         res.writeHead(404, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'kind_not_found' }));
+        res.end(JSON.stringify({ error: 'child_not_found' }));
         return;
       }
       const [fsk, v1, v2, einstellungenErlaubt] = rows[0].values[0];
@@ -1697,37 +1710,37 @@ const server = createServer(async (req, res) => {
       // Audit-Log für Export loggen
       const now = new Date().toISOString();
       db.run(
-        `INSERT INTO verwalter_audit_log (verwalter_id, kind_id, aktion, kategorie, zeitstempel) VALUES (?, ?, ?, ?, ?)`,
+        `INSERT INTO guardian_audit_log (guardian_id, child_id, aktion, kategorie, zeitstempel) VALUES (?, ?, ?, ?, ?)`,
         [requesterId, kindId, 'art20_export', 'export', now]
       );
       persistDb();
       // Export-Daten zusammenstellen
-      const verwalterBeziehungen = [];
-      if (v1) verwalterBeziehungen.push({ verwalter_id: v1, rolle: 'verwalter_1' });
-      if (v2) verwalterBeziehungen.push({ verwalter_id: v2, rolle: 'verwalter_2' });
+      const guardianRelations = [];
+      if (v1) guardianRelations.push({ guardian_id: v1, rolle: 'guardian_1' });
+      if (v2) guardianRelations.push({ guardian_id: v2, rolle: 'guardian_2' });
       // Audit-Log
       const auditRows = db.exec(
-        `SELECT id, verwalter_id, aktion, kategorie, zeitstempel FROM verwalter_audit_log WHERE kind_id = ? ORDER BY zeitstempel DESC`,
+        `SELECT id, guardian_id, aktion, kategorie, zeitstempel FROM guardian_audit_log WHERE child_id = ? ORDER BY zeitstempel DESC`,
         [kindId]
       );
       const auditLog = auditRows.length ? auditRows[0].values.map(r => ({
-        id: r[0], verwalter_id: r[1], aktion: r[2], kategorie: r[3], zeitstempel: r[4],
+        id: r[0], guardian_id: r[1], aktion: r[2], kategorie: r[3], zeitstempel: r[4],
       })) : [];
       // Pending sync (verschlüsselt)
       const syncRows = db.exec(
-        `SELECT id, verwalter_id, settings_kategorie, payload_encrypted, erstellt_am FROM verwalter_settings_sync WHERE kind_id = ?`,
+        `SELECT id, guardian_id, settings_kategorie, payload_encrypted, erstellt_am FROM guardian_settings_sync WHERE child_id = ?`,
         [kindId]
       );
       const pendingSync = syncRows.length ? syncRows[0].values.map(r => ({
-        id: r[0], verwalter_id: r[1], kategorie: r[2], payload_encrypted: r[3], erstellt_am: r[4],
+        id: r[0], guardian_id: r[1], kategorie: r[2], payload_encrypted: r[3], erstellt_am: r[4],
       })) : [];
 
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({
         export: {
-          kind_id: kindId,
+          child_id: kindId,
           export_zeitstempel: now,
-          verwalter_beziehungen: verwalterBeziehungen,
+          guardian_relations: guardianRelations,
           einstellungen_erlaubt: !!einstellungenErlaubt,
           fsk_stufe: fsk,
           audit_log: auditLog,
@@ -1740,7 +1753,7 @@ const server = createServer(async (req, res) => {
     return;
   }
 
-  // ── DELETE /child-settings/data/:kind_id — DSGVO Art. 17 Löschung ohne Vorbehalt ──
+  // ── DELETE /child-settings/data/:child_id — DSGVO Art. 17 Löschung ohne Vorbehalt ──
   const deleteDataMatch = req.method === 'DELETE' && req.url?.match(/^\/child-settings\/data\/([^?]+)/);
   if (deleteDataMatch) {
     try {
@@ -1761,12 +1774,12 @@ const server = createServer(async (req, res) => {
       }
       // Zugriffsprüfung: Verwalter des Kindes ODER Kind selbst (ab FSK 12)
       const rows = db.exec(
-        `SELECT fsk_stufe, verwalter_1, verwalter_2 FROM user_auth WHERE arego_id = ?`,
+        `SELECT fsk_stufe, guardian_1, guardian_2 FROM user_auth WHERE arego_id = ?`,
         [kindId]
       );
       if (!rows.length || !rows[0].values.length) {
         res.writeHead(404, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'kind_not_found' }));
+        res.end(JSON.stringify({ error: 'child_not_found' }));
         return;
       }
       const [fsk, v1, v2] = rows[0].values[0];
@@ -1778,8 +1791,8 @@ const server = createServer(async (req, res) => {
         return;
       }
       // Art. 17: Ohne Vorbehalt löschen — keine Aufbewahrungspflicht
-      db.run(`DELETE FROM verwalter_audit_log WHERE kind_id = ?`, [kindId]);
-      db.run(`DELETE FROM verwalter_settings_sync WHERE kind_id = ?`, [kindId]);
+      db.run(`DELETE FROM guardian_audit_log WHERE child_id = ?`, [kindId]);
+      db.run(`DELETE FROM guardian_settings_sync WHERE child_id = ?`, [kindId]);
       persistDb();
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ ok: true, deleted: { audit_log: true, settings_sync: true } }));
@@ -1794,7 +1807,7 @@ const server = createServer(async (req, res) => {
   if (childSettingsGet) {
     try {
       const childId = decodeURIComponent(childSettingsGet[1]);
-      const rows = db.exec(`SELECT fsk_stufe, nickname_self_edit, verwalter_1, verwalter_2, verwalter_einstellungen_erlaubt, calls_enabled, max_call_participants FROM user_auth WHERE arego_id = ?`, [childId]);
+      const rows = db.exec(`SELECT fsk_stufe, nickname_self_edit, guardian_1, guardian_2, guardian_settings_allowed, calls_enabled, max_call_participants FROM user_auth WHERE arego_id = ?`, [childId]);
       if (!rows.length || !rows[0].values.length) {
         res.writeHead(404, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'not_found' }));
@@ -1808,8 +1821,8 @@ const server = createServer(async (req, res) => {
       res.end(JSON.stringify({
         fsk_stufe,
         nickname_self_edit: !!nickname_self_edit,
-        verwalter_einstellungen_erlaubt: einstellungen_erlaubt === null ? true : !!einstellungen_erlaubt,
-        verwalter_1: v1, verwalter_2: v2,
+        guardian_settings_allowed: einstellungen_erlaubt === null ? true : !!einstellungen_erlaubt,
+        guardian_1: v1, guardian_2: v2,
         calls_enabled: !!calls_enabled,
         max_call_participants: max_call_participants ?? 2,
         firstName: dir[0] ?? '', lastName: dir[1] ?? '', nickname: dir[2] ?? '', displayName: dir[3] ?? '',
@@ -1831,7 +1844,7 @@ const server = createServer(async (req, res) => {
         return;
       }
       // Verwalter-Check
-      const rows = db.exec(`SELECT verwalter_1, verwalter_2, fsk_stufe FROM user_auth WHERE arego_id = ?`, [child_id]);
+      const rows = db.exec(`SELECT guardian_1, guardian_2, fsk_stufe FROM user_auth WHERE arego_id = ?`, [child_id]);
       if (!rows.length || !rows[0].values.length) {
         res.writeHead(404, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'child_not_found' }));
@@ -1840,7 +1853,7 @@ const server = createServer(async (req, res) => {
       const [v1, v2, fsk] = rows[0].values[0];
       if (v1 !== parent_id && v2 !== parent_id) {
         res.writeHead(403, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'not_verwalter' }));
+        res.end(JSON.stringify({ error: 'not_guardian' }));
         return;
       }
       // Ab FSK 16 kann der Toggle nicht mehr gesetzt werden
@@ -1887,7 +1900,7 @@ const server = createServer(async (req, res) => {
       else if (verified_age >= 12) newFsk = 12;
 
       // Nur hochstufen, nicht runterstufen
-      const rows = db.exec(`SELECT fsk_stufe, verwalter_1, verwalter_2 FROM user_auth WHERE arego_id = ?`, [arego_id]);
+      const rows = db.exec(`SELECT fsk_stufe, guardian_1, guardian_2 FROM user_auth WHERE arego_id = ?`, [arego_id]);
       if (!rows.length || !rows[0].values.length) {
         res.writeHead(404, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'not_found' }));
@@ -1907,12 +1920,12 @@ const server = createServer(async (req, res) => {
         db.run(`UPDATE user_auth SET nickname_self_edit = 1 WHERE arego_id = ?`, [arego_id]);
       }
 
-      const verwalter = [v1, v2].filter(Boolean);
+      const guardians = [v1, v2].filter(Boolean);
 
       // ── FSK 18: Loslösung — Verknüpfung lösen + Probe-Abo ──────────────
-      if (newFsk >= 18 && verwalter.length > 0) {
+      if (newFsk >= 18 && guardians.length > 0) {
         // Verwalter-Verknüpfung entfernen
-        db.run(`UPDATE user_auth SET verwalter_1 = NULL, verwalter_2 = NULL, nickname_self_edit = 1 WHERE arego_id = ?`, [arego_id]);
+        db.run(`UPDATE user_auth SET guardian_1 = NULL, guardian_2 = NULL, nickname_self_edit = 1 WHERE arego_id = ?`, [arego_id]);
         // Frisches Probe-Abo (30 Tage)
         const trialEnd = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString();
         db.run(`UPDATE user_auth SET abo_status = 'trial', abo_gueltig_bis = ? WHERE arego_id = ?`, [trialEnd, arego_id]);
@@ -1933,7 +1946,7 @@ const server = createServer(async (req, res) => {
         }
 
         // Verwalter benachrichtigen: Kind hat sich gelöst
-        for (const parentId of verwalter) {
+        for (const parentId of guardians) {
           const notify = JSON.stringify({ type: 'child_detached', child_id: arego_id, new_fsk: newFsk });
           const parentSockets = onlineUsers.get(parentId);
           let delivered = false;
@@ -1944,7 +1957,7 @@ const server = createServer(async (req, res) => {
         }
       } else {
         // Normale FSK-Hochstufung: Verwalter benachrichtigen
-        for (const parentId of verwalter) {
+        for (const parentId of guardians) {
           const notify = JSON.stringify({ type: 'child_fsk_upgraded', child_id: arego_id, new_fsk: newFsk });
           const parentSockets = onlineUsers.get(parentId);
           let delivered = false;
@@ -1958,7 +1971,7 @@ const server = createServer(async (req, res) => {
       persistDb();
 
       res.writeHead(200, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ ok: true, changed: true, fsk_stufe: newFsk, detached: newFsk >= 18 && verwalter.length > 0 }));
+      res.end(JSON.stringify({ ok: true, changed: true, fsk_stufe: newFsk, detached: newFsk >= 18 && guardians.length > 0 }));
     } catch {
       res.writeHead(400); res.end();
     }
@@ -2024,7 +2037,7 @@ const server = createServer(async (req, res) => {
 
       // Nutzer anhand EUDI-Hash suchen
       const rows = db.exec(
-        `SELECT arego_id, abo_status, abo_gueltig_bis, fsk_stufe, verwalter_1, verwalter_2,
+        `SELECT arego_id, abo_status, abo_gueltig_bis, fsk_stufe, guardian_1, guardian_2,
                 calls_enabled, max_call_participants
          FROM user_auth WHERE eudi_hash = ?`,
         [normalized]
@@ -2071,9 +2084,9 @@ const server = createServer(async (req, res) => {
         fsk_level: fskStufe,
         subscription,
         profile,
-        ist_kind: !!(v1 || v2),
-        verwalter_1: v1,
-        verwalter_2: v2,
+        is_child: !!(v1 || v2),
+        guardian_1: v1,
+        guardian_2: v2,
         calls_enabled: !!callsEnabled,
         max_call_participants: maxCallParticipants ?? 2,
         conflict,
@@ -3057,13 +3070,13 @@ wss.on('connection', (ws) => {
         }
       }
 
-      // Kind-Status aus user_auth ermitteln (verwalter_1/verwalter_2 + nickname_self_edit)
-      const authRows = db.exec(`SELECT verwalter_1, verwalter_2, nickname_self_edit FROM user_auth WHERE arego_id = ?`, [aregolandId]);
+      // Kind-Status aus user_auth ermitteln (guardian_1/guardian_2 + nickname_self_edit)
+      const authRows = db.exec(`SELECT guardian_1, guardian_2, nickname_self_edit FROM user_auth WHERE arego_id = ?`, [aregolandId]);
       const v1 = authRows.length ? authRows[0].values[0][0] : null;
       const v2 = authRows.length ? authRows[0].values[0][1] : null;
       const nickSelfEdit = authRows.length ? !!authRows[0].values[0][2] : false;
-      const verwalter = [v1, v2].filter(Boolean);
-      const istKind = verwalter.length > 0;
+      const guardians = [v1, v2].filter(Boolean);
+      const istKind = guardians.length > 0;
 
       // Verknüpfte Kinder dieses Nutzers (als Elternteil) — inkl. Namen
       const linkedRows = db.exec(
@@ -3074,7 +3087,7 @@ wss.on('connection', (ws) => {
                 COALESCE(ud.display_name, '') AS display_name
          FROM user_auth ua
          LEFT JOIN user_directory ud ON ud.arego_id = ua.arego_id
-         WHERE ua.verwalter_1 = ? OR ua.verwalter_2 = ?`,
+         WHERE ua.guardian_1 = ? OR ua.guardian_2 = ?`,
         [aregolandId, aregolandId]
       );
       const linkedChildren = linkedRows.length ? linkedRows[0].values.map(r => ({
@@ -3083,7 +3096,7 @@ wss.on('connection', (ws) => {
       })) : [];
 
       // Familien-Kontakte sammeln (Verwalter + Kinder) — mit Public Keys für automatische Kontakt-Verknüpfung
-      const familyIds = [...verwalter, ...linkedChildren.map(c => c.child_id)].filter(Boolean);
+      const familyIds = [...guardians, ...linkedChildren.map(c => c.child_id)].filter(Boolean);
       let familyContacts = [];
       if (familyIds.length > 0) {
         const placeholders = familyIds.map(() => '?').join(',');
@@ -3104,8 +3117,8 @@ wss.on('connection', (ws) => {
       }
 
       // Session erweitern
-      session.ist_kind = istKind;
-      session.verwalter = verwalter;
+      session.is_child = istKind;
+      session.guardians = guardians;
 
       // Auth bestätigen mit allen Kontodaten
       ws.send(JSON.stringify({
@@ -3114,8 +3127,8 @@ wss.on('connection', (ws) => {
         abo_status: effectiveAbo,
         abo_gueltig_bis: effectiveBis,
         fsk_stufe: fskStufe,
-        ist_kind: istKind,
-        verwalter,
+        is_child: istKind,
+        guardians,
         nickname_self_edit: nickSelfEdit,
         linked_children: linkedChildren,
         family_contacts: familyContacts,
@@ -3204,7 +3217,7 @@ wss.on('connection', (ws) => {
     // ── Kind-Aktion: Kind will etwas tun → Server leitet an Verwalter ──────
     if (msg.type === 'child_action_request') {
       const session = wsSessions.get(ws);
-      if (!session?.ist_kind || !session.verwalter?.length) return;
+      if (!session?.is_child || !session.guardians?.length) return;
 
       const requestId = `cr-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
       const notify = JSON.stringify({
@@ -3216,7 +3229,7 @@ wss.on('connection', (ws) => {
       });
 
       // An alle Verwalter senden (online oder inbox-puffer)
-      for (const parentId of session.verwalter) {
+      for (const parentId of session.guardians) {
         const parentSockets = onlineUsers.get(parentId);
         if (parentSockets?.size) {
           for (const pw of parentSockets) {
@@ -3265,7 +3278,7 @@ wss.on('connection', (ws) => {
       if (!childId) return;
 
       // Prüfen ob Sender tatsächlich Verwalter ist
-      const rows = db.exec(`SELECT verwalter_1, verwalter_2 FROM user_auth WHERE arego_id = ?`, [childId]);
+      const rows = db.exec(`SELECT guardian_1, guardian_2 FROM user_auth WHERE arego_id = ?`, [childId]);
       if (!rows.length || !rows[0].values.length) return;
       const [v1, v2] = rows[0].values[0];
       if (v1 !== session.arego_id && v2 !== session.arego_id) return;
@@ -3311,7 +3324,7 @@ wss.on('connection', (ws) => {
     // ── Kind sendet erlaubte Profiländerungen (Self-Edit) ────────────────────
     if (msg.type === 'child_profile_self_edit') {
       const session = wsSessions.get(ws);
-      if (!session?.ist_kind || !session.verwalter?.length) return;
+      if (!session?.is_child || !session.guardians?.length) return;
 
       // FSK prüfen für Berechtigungen
       const fskRows = db.exec(`SELECT fsk_stufe FROM user_auth WHERE arego_id = ?`, [session.arego_id]);
@@ -3332,7 +3345,7 @@ wss.on('connection', (ws) => {
       });
 
       // An alle Verwalter senden
-      for (const parentId of session.verwalter) {
+      for (const parentId of session.guardians) {
         const sockets = onlineUsers.get(parentId);
         let delivered = false;
         if (sockets) {

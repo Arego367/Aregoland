@@ -101,8 +101,8 @@
     "spacesDesc": "Bendruomenės",
     "pay": "Pinigai",
     "payDesc": "Netrukus",
-    "connect": "Atrask",
-    "connectDesc": "Netrukus",
+    "discover": "Atrask",
+    "discoverDesc": "Netrukus",
     "documents": "Dokumentai",
     "documentsDesc": "Netrukus",
     "world": "Pasaulis",
@@ -519,7 +519,7 @@
     "childFskUpgradeNotify": "Your child has upgraded to FSK {{level}}.",
     "childProfileUpdatedToast": "Your guardian has changed your name.",
     "myVerwalter": "My Guardians",
-    "verwalterRole": "Guardian",
+    "guardianRole": "Guardian",
     "familyContactAdded": "{{name}} was added as a family contact",
     "livekitNode": "LiveKit Node",
     "livekitNodeUrl": "Node URL",
@@ -746,7 +746,7 @@
     "openLink": "Atidaryti",
     "scannedContent": "Nuskaitytas turinys"
   },
-  "connect": {
+  "discover": {
     "title": "Connect",
     "dating": "Pažintys",
     "datingDesc": "Raskite savo meilę",

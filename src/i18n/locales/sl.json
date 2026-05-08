@@ -100,8 +100,8 @@
     "spacesDesc": "Skupnosti",
     "pay": "Denar",
     "payDesc": "Kmalu",
-    "connect": "Odkrijte",
-    "connectDesc": "Kmalu",
+    "discover": "Odkrijte",
+    "discoverDesc": "Kmalu",
     "documents": "Dokumenti",
     "documentsDesc": "Kmalu",
     "world": "Svet",
@@ -518,7 +518,7 @@
     "childFskUpgradeNotify": "Your child has upgraded to FSK {{level}}.",
     "childProfileUpdatedToast": "Your guardian has changed your name.",
     "myVerwalter": "My Guardians",
-    "verwalterRole": "Guardian",
+    "guardianRole": "Guardian",
     "familyContactAdded": "{{name}} was added as a family contact",
     "livekitNode": "LiveKit Node",
     "livekitNodeUrl": "Node URL",
@@ -745,7 +745,7 @@
     "openLink": "Odpri",
     "scannedContent": "Skenirana vsebina"
   },
-  "connect": {
+  "discover": {
     "title": "Connect",
     "dating": "Zmenki",
     "datingDesc": "Najdi svojo veliko ljubezen",

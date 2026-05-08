@@ -113,7 +113,7 @@ export async function importFromRecoveryPayload(
 export function isChildAccount(): boolean {
   try {
     const id = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? '{}');
-    return id.ist_kind === true;
+    return id.is_child === true;
   } catch { return false; }
 }
 
@@ -121,7 +121,7 @@ export function isChildAccount(): boolean {
 export function getVerwalter(): string[] {
   try {
     const id = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? '{}');
-    return Array.isArray(id.verwalter) ? id.verwalter : [];
+    return Array.isArray(id.guardians) ? id.guardians : [];
   } catch { return []; }
 }
 
@@ -129,12 +129,12 @@ export function getVerwalter(): string[] {
 export function setKindStatus(parentId: string): void {
   try {
     const id = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? '{}');
-    id.ist_kind = true;
-    const verwalter: string[] = Array.isArray(id.verwalter) ? id.verwalter : [];
-    if (!verwalter.includes(parentId) && verwalter.length < 2) {
-      verwalter.push(parentId);
+    id.is_child = true;
+    const guardians: string[] = Array.isArray(id.guardians) ? id.guardians : [];
+    if (!guardians.includes(parentId) && guardians.length < 2) {
+      guardians.push(parentId);
     }
-    id.verwalter = verwalter;
+    id.guardians = guardians;
     localStorage.setItem(STORAGE_KEY, JSON.stringify(id));
   } catch {}
 }
@@ -262,10 +262,10 @@ export async function recoverByEudiHash(hash: string): Promise<{
       localStorage.setItem(EUDI_HASH_KEY, normalized);
 
       // Kind-Status wiederherstellen
-      if (data.ist_kind && (data.verwalter_1 || data.verwalter_2)) {
+      if (data.is_child && (data.guardian_1 || data.guardian_2)) {
         const stored = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? '{}');
-        stored.ist_kind = true;
-        stored.verwalter = [data.verwalter_1, data.verwalter_2].filter(Boolean);
+        stored.is_child = true;
+        stored.guardians = [data.guardian_1, data.guardian_2].filter(Boolean);
         localStorage.setItem(STORAGE_KEY, JSON.stringify(stored));
       }
 

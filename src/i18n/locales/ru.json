@@ -100,8 +100,8 @@
     "spacesDesc": "Сообщества",
     "pay": "Деньги",
     "payDesc": "Скоро",
-    "connect": "Открыть",
-    "connectDesc": "Скоро",
+    "discover": "Открыть",
+    "discoverDesc": "Скоро",
     "documents": "Документы",
     "documentsDesc": "Скоро",
     "world": "Мир",
@@ -518,7 +518,7 @@
     "childFskUpgradeNotify": "Your child has upgraded to FSK {{level}}.",
     "childProfileUpdatedToast": "Your guardian has changed your name.",
     "myVerwalter": "My Guardians",
-    "verwalterRole": "Guardian",
+    "guardianRole": "Guardian",
     "familyContactAdded": "{{name}} was added as a family contact",
     "livekitNode": "LiveKit Node",
     "livekitNodeUrl": "Node URL",
@@ -745,7 +745,7 @@
     "openLink": "Открыть",
     "scannedContent": "Отсканированное содержимое"
   },
-  "connect": {
+  "discover": {
     "title": "Connect",
     "dating": "Знакомства",
     "datingDesc": "Найдите свою любовь",

@@ -100,8 +100,8 @@
     "spacesDesc": "Communautés",
     "pay": "Argent",
     "payDesc": "Bientôt",
-    "connect": "Découvrir",
-    "connectDesc": "Bientôt",
+    "discover": "Découvrir",
+    "discoverDesc": "Bientôt",
     "documents": "Documents",
     "documentsDesc": "Bientôt",
     "world": "Monde",
@@ -518,7 +518,7 @@
     "childFskUpgradeNotify": "Your child has upgraded to FSK {{level}}.",
     "childProfileUpdatedToast": "Your guardian has changed your name.",
     "myVerwalter": "My Guardians",
-    "verwalterRole": "Guardian",
+    "guardianRole": "Guardian",
     "familyContactAdded": "{{name}} was added as a family contact",
     "livekitNode": "LiveKit Node",
     "livekitNodeUrl": "Node URL",
@@ -745,7 +745,7 @@
     "openLink": "Ouvrir",
     "scannedContent": "Contenu scanné"
   },
-  "connect": {
+  "discover": {
     "title": "Connect",
     "dating": "Rencontres",
     "datingDesc": "Trouvez votre grand amour",

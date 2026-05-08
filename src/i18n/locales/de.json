@@ -120,8 +120,8 @@
     "spacesDesc": "Gemeinschaften",
     "pay": "Geld",
     "payDesc": "Bald",
-    "connect": "Entdecken",
-    "connectDesc": "Bald",
+    "discover": "Entdecken",
+    "discoverDesc": "Bald",
     "documents": "Dokumente",
     "documentsDesc": "Bald",
     "world": "Welt",
@@ -513,7 +513,7 @@
     "childFskUpgradeNotify": "Dein Kind hat sich auf FSK {{level}} hochgestuft.",
     "childProfileUpdatedToast": "Dein Verwalter hat deinen Namen geändert.",
     "myVerwalter": "Meine Verwalter",
-    "verwalterRole": "Verwalter",
+    "guardianRole": "Verwalter",
     "familyContactAdded": "{{name}} wurde als Familienkontakt hinzugefügt",
     "livekitNode": "LiveKit-Node",
     "livekitNodeUrl": "Node-URL",
@@ -876,7 +876,7 @@
     "openLink": "Öffnen",
     "scannedContent": "Gescannter Inhalt"
   },
-  "connect": {
+  "discover": {
     "title": "Connect",
     "dating": "Dating",
     "datingDesc": "Finde deine große Liebe",
@@ -977,9 +977,9 @@
       "title": "{{name}} ist ein Kind",
       "body": "Du kannst {{name}} nur über den Raum-Kanal erreichen — keine private Nachricht. Wenn du privat Kontakt aufnehmen willst, sprich den Verwalter an.",
       "openChannel": "Im Kanal {{channel}} schreiben",
-      "askVerwalter": "Verwalter ansprechen ({{name}})",
-      "verwalterHint": "Verwalter ist {{name}} — frag ihn direkt an.",
-      "verwalterUnknown": "Verwalter ist nicht in diesem Raum.",
+      "askGuardian": "Verwalter ansprechen ({{name}})",
+      "guardianHint": "Verwalter ist {{name}} — frag ihn direkt an.",
+      "guardianUnknown": "Verwalter ist nicht in diesem Raum.",
       "close": "Schließen"
     },
     "tab_news": "Neuigkeiten",
