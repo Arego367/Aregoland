@@ -36,6 +36,7 @@ import aregolandNews from "@/app/data/aregoland-news.json";
 import { roadmapSections, type RoadmapStatus } from "@/app/data/roadmap-cards";
 import SpaceCallOverlay from "./SpaceCallOverlay";
 import AddParticipantSheet from "./AddParticipantSheet";
+import PrivacyPolicy from "./PrivacyPolicy";
 import { SpaceCallManager, type SpaceCallState, type SpaceCallMode, type SpaceCallParticipant, type CallMediaType } from "@/app/lib/space-call-manager";
 import { notifySpacesChanged } from "@/app/lib/spaces-events";
 import { getRoomFloatingSettings, setRoomFloatingSettings, type RoomNotificationsMode } from "@/app/lib/menschen-rooms";
@@ -577,7 +578,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   const bannerFileRef = useRef<HTMLInputElement>(null);
 
   // Detail
-  const [activeTab, setActiveTab] = useState<"overview" | "news" | "chats" | "members" | "profile" | "settings" | "world" | "myRooms" | "status" | "timetable">("overview");
+  const [activeTab, setActiveTab] = useState<"overview" | "news" | "chats" | "members" | "profile" | "settings" | "world" | "myRooms" | "status" | "timetable" | "privacy">("overview");
 
   // Kachel-Grid Reihenfolge
   type TileId = "news" | "chats" | "members" | "profile" | "settings" | "world" | "myRooms" | "status" | "timetable";
@@ -2940,13 +2941,13 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
 
   // ── OFFICIAL AREGOLAND SPACE DETAIL ──
   if (view === "detail" && selectedSpace?.id === AREGOLAND_OFFICIAL_ID) {
-    type OfficialTab = "overview" | "news" | "about" | "support" | "world";
-    const currentOfficialTab = (["overview", "news", "about", "support", "world"].includes(activeTab as string) ? activeTab : "overview") as OfficialTab;
-    const officialTabLabel: Record<OfficialTab, string> = { overview: "Aregoland", news: "Neuigkeiten", about: "Über", support: "Support", world: "World" };
+    type OfficialTab = "overview" | "news" | "about" | "support" | "world" | "privacy";
+    const currentOfficialTab = (["overview", "news", "about", "support", "world", "privacy"].includes(activeTab as string) ? activeTab : "overview") as OfficialTab;
+    const officialTabLabel: Record<OfficialTab, string> = { overview: "Aregoland", news: "Neuigkeiten", about: "Über", support: "Support", world: "World", privacy: "Datenschutz" };
 
     // Kachel-Reihenfolge
-    type OfficialTileId = "news" | "about" | "support" | "world";
-    const OFFICIAL_TILE_DEFAULTS: OfficialTileId[] = ["news", "about", "support", "world"];
+    type OfficialTileId = "news" | "about" | "support" | "world" | "privacy";
+    const OFFICIAL_TILE_DEFAULTS: OfficialTileId[] = ["news", "about", "support", "world", "privacy"];
     const loadOfficialTileOrder = (): OfficialTileId[] => {
       try {
         const raw: OfficialTileId[] = JSON.parse(localStorage.getItem("aregoland_official_tiles") ?? "[]");
@@ -2963,6 +2964,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
       about: { icon: Heart, gradient: "from-pink-600 to-rose-500", label: "Über", desc: "Hintergrund, Roadmap, Spenden" },
       support: { icon: MessageCircle, gradient: "from-blue-600 to-cyan-500", label: "Support", desc: "KI-Assistent", activity: "Bald verfügbar" },
       world: { icon: Globe, gradient: "from-cyan-600 to-teal-500", label: "World", desc: "Öffentlicher Feed", activity: "Bald verfügbar" },
+      privacy: { icon: Shield, gradient: "from-emerald-600 to-green-500", label: "Datenschutz", desc: "DSGVO, E2E, kein Tracking" },
     };
 
     return (
@@ -7307,6 +7309,9 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                 <span className="px-4 py-2 rounded-full bg-gray-800 border border-gray-700/50 text-xs font-medium text-gray-500">{t('spaces.comingSoon')}</span>
               </div>
             )}
+
+            {/* ── PRIVACY TAB ── */}
+            {activeTab === "privacy" && <PrivacyPolicy />}
           </div>
         </div>
       </div>

@@ -2,13 +2,14 @@ import { useState } from "react";
 import {
   Newspaper, Heart, MessageCircle, Globe, ChevronRight,
   Clock, ArrowLeft, CheckCircle2, Hammer, Sparkles,
-  Map, ChevronDown, Info,
+  Map, ChevronDown, Info, Shield,
 } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import aregolandNews from "@/app/data/aregoland-news.json";
 import { roadmapSections, type RoadmapStatus } from "@/app/data/roadmap-cards";
+import PrivacyPolicy from "./PrivacyPolicy";
 
-type Tab = "overview" | "news" | "about" | "support";
+type Tab = "overview" | "news" | "about" | "support" | "privacy";
 
 const TILES = [
   {
@@ -42,6 +43,13 @@ const TILES = [
     desc: "Öffentlicher Feed",
     activity: "Bald verfügbar",
   },
+  {
+    id: "privacy" as const,
+    icon: Shield,
+    gradient: "from-emerald-600 to-green-500",
+    label: "Datenschutz",
+    desc: "DSGVO, E2E, kein Tracking",
+  },
 ] as const;
 
 type TileId = (typeof TILES)[number]["id"];
@@ -51,6 +59,7 @@ const TAB_LABEL: Record<Tab, string> = {
   news: "Neuigkeiten",
   about: "Über",
   support: "Support",
+  privacy: "Datenschutz",
 };
 
 type SectionStyle = {
@@ -351,6 +360,9 @@ export default function PublicOfficialSpace() {
               </p>
             </div>
           )}
+
+          {/* Datenschutz */}
+          {activeTab === "privacy" && <PrivacyPolicy />}
 
         </div>
       </div>
