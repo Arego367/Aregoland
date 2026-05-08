@@ -9,3 +9,4 @@ tests/accounts/data/
 .next
 dev-dist
 secrets/
+android/app/google-services.json
