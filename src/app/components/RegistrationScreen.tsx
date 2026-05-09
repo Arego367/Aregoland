@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { motion, AnimatePresence } from "motion/react";
 import { ArrowRight, Shield, Key, CheckCircle2, Copy, Fingerprint } from "lucide-react";
-import { createIdentity, UserIdentity } from "@/app/auth/identity";
+import { createIdentity, shouldUseAndroidKeystore, UserIdentity } from "@/app/auth/identity";
 import { isWebAuthnAvailable } from "@/app/auth/crypto";
 import { useTranslation } from 'react-i18next';
 
@@ -19,7 +19,9 @@ export default function RegistrationScreen({ onComplete }: RegistrationScreenPro
   const [error, setError] = useState("");
   // Sub e Phase 2 (1074a): WebAuthn-Hardware-Schlüssel als Opt-in. Default off,
   // weil's eine UX-Hürde ist (Touch ID / Windows Hello bei jeder signierten Aktion).
-  const webauthnAvailable = isWebAuthnAvailable();
+  // Auf der Android-Hülle (Aufgabe 1074b) ist Hardware automatisch — kein Toggle.
+  const androidKeystoreAuto = shouldUseAndroidKeystore();
+  const webauthnAvailable = isWebAuthnAvailable() && !androidKeystoreAuto;
   const [useHardwareKey, setUseHardwareKey] = useState(false);
 
   const handleGenerateIdentity = async () => {
@@ -37,8 +39,10 @@ export default function RegistrationScreen({ onComplete }: RegistrationScreenPro
       const msg = e instanceof Error ? e.message : '';
       if (msg === 'webauthn_cancelled') {
         setError("Hardware-Schlüssel-Anlage abgebrochen.");
-      } else if (msg === 'webauthn_unavailable') {
+      } else if (msg === 'webauthn_unavailable' || msg === 'android_keystore_unavailable') {
         setError("Hardware-Schlüssel auf diesem Gerät nicht verfügbar.");
+      } else if (msg.startsWith('native_hardware_key_')) {
+        setError("Anlage des Android-Hardware-Schlüssels fehlgeschlagen — bitte später erneut versuchen.");
       } else {
         setError(t('registration.generateError'));
       }
@@ -132,6 +136,18 @@ export default function RegistrationScreen({ onComplete }: RegistrationScreenPro
               <p className="text-xs text-gray-600 mb-4 ml-1">
                 {t('registration.nameOptional')}
               </p>
+
+              {androidKeystoreAuto && (
+                <div className="w-full mb-6 px-4 py-3 rounded-xl border border-green-500/40 bg-green-500/10 flex items-start gap-3">
+                  <Fingerprint size={18} className="shrink-0 mt-0.5 text-green-400" />
+                  <div className="flex-1 min-w-0">
+                    <p className="text-sm font-medium text-white">Hardware-Schlüssel aktiv</p>
+                    <p className="text-xs text-gray-300 leading-relaxed mt-0.5">
+                      Dein Schlüssel wird im Android-Keystore (StrongBox/TEE) angelegt — der private Teil verlässt das Sicherheitselement nie. Keine Touch-ID-Bestätigung pro Aktion nötig.
+                    </p>
+                  </div>
+                </div>
+              )}
 
               {webauthnAvailable && (
                 <button

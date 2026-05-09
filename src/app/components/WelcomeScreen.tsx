@@ -1,7 +1,7 @@
 import { motion, AnimatePresence } from "motion/react";
 import { MessageCircle, ArrowRight, UserPlus, History, ShieldAlert, ChevronLeft, Camera, Loader2, ChevronDown, ShieldCheck, Smartphone, HardDrive, Lock, Check, Cloud, Users, Fingerprint } from "lucide-react";
 import { useState, useRef, useEffect, useCallback } from "react";
-import { decodeChildLinkPayload, createChildIdentity, recoverByEudiHash, addThisDeviceToEudi, replaceDeviceOnEudi, defaultDeviceName, type RecoverFoundResult, type LinkedDevice } from "@/app/auth/identity";
+import { decodeChildLinkPayload, createChildIdentity, recoverByEudiHash, addThisDeviceToEudi, replaceDeviceOnEudi, defaultDeviceName, shouldUseAndroidKeystore, type RecoverFoundResult, type LinkedDevice } from "@/app/auth/identity";
 import { isWebAuthnAvailable } from "@/app/auth/crypto";
 import { readBackupFile, decryptBackup, restoreBackup, downloadAndRestoreCloudBackup, fetchOnlineContacts, getRestoredSpaces, type BackupFileInfo } from "@/app/lib/backup";
 import { saveFsk, type FskStatus } from "@/app/auth/fsk";
@@ -39,8 +39,10 @@ export default function WelcomeScreen({ onGetStarted }: WelcomeScreenProps) {
   const [eudiExisting, setEudiExisting] = useState<RecoverFoundResult | null>(null);
   const [decisionPending, setDecisionPending] = useState(false);
   const [decisionError, setDecisionError] = useState<string | null>(null);
-  // Sub e Phase 2 (1074a): WebAuthn-Hardware-Schlüssel-Opt-in beim Geräte-Hinzufügen
-  const webauthnAvailable = isWebAuthnAvailable();
+  // Sub e Phase 2 (1074a): WebAuthn-Hardware-Schlüssel-Opt-in beim Geräte-Hinzufügen.
+  // Auf der Android-Hülle (Aufgabe 1074b) ist Hardware automatisch — kein Toggle.
+  const androidKeystoreAuto = shouldUseAndroidKeystore();
+  const webauthnAvailable = isWebAuthnAvailable() && !androidKeystoreAuto;
   const [useHardwareKey, setUseHardwareKey] = useState(false);
   const [childError, setChildError] = useState<string | null>(null);
   const [childCreating, setChildCreating] = useState(false);
@@ -374,6 +376,18 @@ export default function WelcomeScreen({ onGetStarted }: WelcomeScreenProps) {
                       </p>
                     </div>
                   </div>
+
+                  {androidKeystoreAuto && (
+                    <div className="w-full px-3 py-2.5 rounded-xl border border-green-500/40 bg-green-500/10 flex items-start gap-2.5">
+                      <Fingerprint size={16} className="shrink-0 mt-0.5 text-green-400" />
+                      <div className="flex-1 min-w-0">
+                        <p className="text-sm font-medium text-white">Hardware-Schlüssel aktiv</p>
+                        <p className="text-xs text-gray-300 leading-relaxed">
+                          Anlage im Android-Keystore (StrongBox/TEE) — der private Schlüssel verlässt das Sicherheitselement nie.
+                        </p>
+                      </div>
+                    </div>
+                  )}
 
                   {webauthnAvailable && (
                     <button

@@ -1,0 +1,46 @@
+name: Build Android APK (Sideload)
+
+# APK fuer Direkt-Sideload (kein Play Store): signiert, fertig zum Installieren.
+# Trigger:
+#   - workflow_dispatch  (manuell aus der Forgejo-UI)
+#   - push auf tags v*   (Release-Tag)
+#
+# Build laeuft auf dem Aregoland-Server via SSH — dort ist Android-SDK + JDK 17
+# installiert, und der Release-Keystore liegt sicher auf der Platte. Die
+# AREGOLAND_KEYSTORE_*-Werte kommen aus /root/Aregoland/secrets/keystore.env.
+# Der Action-Job selbst braucht nur SSH-Zugang, keine Keystore-Secrets im
+# CI-Vault.
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - 'v*'
+
+jobs:
+  build-apk:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Setup SSH
+        run: |
+          mkdir -p ~/.ssh
+          echo "${{ secrets.SERVER_SSH_KEY }}" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          ssh-keyscan -p 1612 ${{ secrets.SERVER_HOST }} >> ~/.ssh/known_hosts 2>/dev/null
+
+      - name: Pull latest code on server
+        run: |
+          ssh -i ~/.ssh/deploy_key -p 1612 -o StrictHostKeyChecking=yes \
+            ${{ secrets.SERVER_USER }}@${{ secrets.SERVER_HOST }} '
+              cd /root/Aregoland
+              git fetch origin
+              git reset --hard ${{ github.sha }}
+            '
+
+      - name: Build & release signed APK
+        run: |
+          ssh -i ~/.ssh/deploy_key -p 1612 -o StrictHostKeyChecking=yes \
+            ${{ secrets.SERVER_USER }}@${{ secrets.SERVER_HOST }} '
+              cd /root/Aregoland/android
+              set -a && . /root/Aregoland/secrets/keystore.env && set +a
+              ./release-apk.sh
+            '

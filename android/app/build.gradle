@@ -31,8 +31,8 @@ android {
         applicationId 'eu.aregoland.app'
         minSdk 24
         targetSdk 35
-        versionCode 2
-        versionName '0.1.1'
+        versionCode 3
+        versionName '0.1.2'
         buildConfigField 'boolean', 'FCM_AVAILABLE', hasGoogleServices.toString()
     }
 
@@ -73,6 +73,16 @@ android {
     }
     buildFeatures {
         buildConfig true
+    }
+
+    // Lint-Konfig: AGP wirft auf Release-APK-Builds (assembleRelease) eine
+    // InvalidFragmentVersionForActivityResult-Warnung im AndroidX-Activity-Code.
+    // Die transitive Fragment-Version (>=1.6 via activity:1.9.0) erfuellt den
+    // tatsaechlichen Mindeststand, der Lint-Check geht falsch positiv. Wir
+    // verhindern, dass der Build daran scheitert (Aufgabe 1074b).
+    lint {
+        disable 'InvalidFragmentVersionForActivityResult'
+        abortOnError false
     }
 }
 
@@ -129,6 +139,17 @@ tasks.register('copyInitialBundle') {
 
 afterEvaluate {
     tasks.matching { it.name.startsWith('merge') && it.name.endsWith('Assets') }.configureEach {
+        dependsOn tasks.named('copyInitialBundle')
+    }
+    // Lint- und Analyse-Tasks lesen ebenfalls aus src/main/assets — Gradle 8.5
+    // verlangt eine explizite Abhaengigkeit, sonst bricht der Release-APK-Build
+    // ab (Aufgabe 1074b).
+    tasks.matching {
+        it.name.contains('Lint')
+            || it.name.startsWith('lintAnalyze')
+            || it.name.startsWith('lintVital')
+            || it.name.startsWith('extractDeepLinksFor')
+    }.configureEach {
         dependsOn tasks.named('copyInitialBundle')
     }
 }

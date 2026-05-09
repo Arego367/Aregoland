@@ -191,7 +191,7 @@ export default function DevicesTab({ onBack, onNavigateFsk }: DevicesTabProps) {
                 <div className="space-y-1">
                   <p className="text-sm font-medium text-amber-100">Dieses Gerät nutzt einen Software-Schlüssel</p>
                   <p className="text-xs text-amber-100/80 leading-relaxed">
-                    Diebstahl-Schutz ist reduziert — der private Schlüssel liegt im Browser-Storage und kann beim Geräte-Auslesen extrahiert werden. Beim nächsten Geräte-Hinzufügen-Flow kannst du „Mit Hardware-Schlüssel sichern" anhaken (WebAuthn / Touch ID / Windows Hello), um auf einen nicht-extrahierbaren Hardware-Schlüssel zu wechseln.
+                    Diebstahl-Schutz ist reduziert — der private Schlüssel liegt im Browser-Storage und kann beim Geräte-Auslesen extrahiert werden. Auf der Aregoland-Android-App entsteht der Hardware-Schlüssel automatisch (StrongBox/TEE); im Browser kannst du beim nächsten Geräte-Hinzufügen-Flow „Mit Hardware-Schlüssel sichern" anhaken (WebAuthn / Touch ID / Windows Hello).
                   </p>
                 </div>
               </div>
@@ -274,9 +274,26 @@ export default function DevicesTab({ onBack, onNavigateFsk }: DevicesTabProps) {
                                   WebAuthn
                                 </span>
                               ) : device.keyMaterial === 'hardware-android' ? (
-                                <span className="text-xs bg-green-500/20 text-green-300 px-2 py-0.5 rounded-full" title="Android Keystore (StrongBox/TEE)">
-                                  Android-Keystore
-                                </span>
+                                (() => {
+                                  // Lokales Gerät kennt das Sicherheitslevel direkt aus dem Native-Layer —
+                                  // andernfalls den vom Server gelieferten Wert nutzen.
+                                  const localLevel = isOwn ? ownIdentity?.hardwareSecurityLevel : undefined;
+                                  const level = localLevel ?? device.hardwareSecurityLevel;
+                                  const sub = level === 'strongbox' ? 'StrongBox'
+                                    : level === 'tee' ? 'TEE'
+                                    : level === 'software' ? 'Software-Fallback'
+                                    : null;
+                                  return (
+                                    <span className="text-xs bg-green-500/20 text-green-300 px-2 py-0.5 rounded-full inline-flex items-center gap-1" title="Android Keystore — hardware-gebundener Schlüssel">
+                                      <span>Android-Keystore</span>
+                                      {sub && (
+                                        <span className="px-1 rounded bg-green-500/30 text-[10px] uppercase tracking-wide">
+                                          {sub}
+                                        </span>
+                                      )}
+                                    </span>
+                                  );
+                                })()
                               ) : device.hasAttestation ? (
                                 <span className="text-xs bg-green-500/20 text-green-300 px-2 py-0.5 rounded-full" title="Hardware-gebundener Schlüssel">
                                   Hardware

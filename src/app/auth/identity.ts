@@ -5,10 +5,19 @@ import {
   exportKeyPairAsJWK,
   createWebAuthnCredential,
   isWebAuthnAvailable,
+  isAndroidKeystoreAvailable,
+  createAndroidKeystoreCredential,
   type SigningKey,
 } from "./crypto";
 import { initSubscription, loadSubscription } from "./subscription";
 import { initFsk, loadFsk, saveFsk, type FskStatus } from "./fsk";
+import { getShellInfo } from "@/app/lib/native/bridge";
+
+/**
+ * Sicherheitslevel des Hardware-Schlüssels (Aufgabe 1074b). Lowercased Variante
+ * des Native-Reports — wird nur bei keyType='android-keystore' gesetzt.
+ */
+export type HardwareSecurityLevelLower = 'strongbox' | 'tee' | 'software' | 'unknown';
 
 /**
  * Schlüsselmaterial-Backend einer Identität.
@@ -20,19 +29,24 @@ export type KeyMaterial = 'software' | 'hardware-android' | 'hardware-webauthn';
 
 /**
  * Diskriminant für das Signatur-Backend einer Identität (Sub e Phase 2 / 1074a).
- *  - 'jwk':      privater Schlüssel als JWK in localStorage (extrahierbar)
- *  - 'webauthn': WebAuthn-Hardware-Credential, signData ruft authenticator.get()
+ *  - 'jwk':              privater Schlüssel als JWK in localStorage (extrahierbar)
+ *  - 'webauthn':         WebAuthn-Hardware-Credential, signData ruft authenticator.get()
+ *  - 'android-keystore': AndroidKeyStore (StrongBox/TEE) — Aufgabe 1074b
  */
-export type IdentityKeyType = 'jwk' | 'webauthn';
+export type IdentityKeyType = 'jwk' | 'webauthn' | 'android-keystore';
 
 export interface UserIdentity {
   aregolandId: string;
   displayName: string;
   publicKeyJwk: JsonWebKey;
-  /** Vorhanden im Software-Pfad (keyType 'jwk'); fehlt bei keyType 'webauthn'. */
+  /** Vorhanden im Software-Pfad (keyType 'jwk'); fehlt bei Hardware-Pfaden. */
   privateKeyJwk?: JsonWebKey;
   /** Vorhanden bei keyType 'webauthn' (Base64URL der WebAuthn-credential.rawId). */
   credentialId?: string;
+  /** Vorhanden bei keyType 'android-keystore' (Alias des AndroidKeyStore-Eintrags). */
+  keystoreAlias?: string;
+  /** Vorhanden bei keyType 'android-keystore' — vom Native-Layer gemeldetes Level. */
+  hardwareSecurityLevel?: HardwareSecurityLevelLower;
   createdAt: string;
   keyMaterial?: KeyMaterial;
   /** Default 'jwk' wenn nicht gesetzt — alle Bestands-Identitäten sind Software. */
@@ -49,8 +63,23 @@ export function getSigningKey(identity: UserIdentity): SigningKey {
     if (!identity.credentialId) throw new Error('webauthn_identity_missing_credential_id');
     return { keyType: 'webauthn', credentialId: identity.credentialId };
   }
+  if (identity.keyType === 'android-keystore') {
+    if (!identity.keystoreAlias) throw new Error('android_keystore_identity_missing_alias');
+    return { keyType: 'android-keystore', keystoreAlias: identity.keystoreAlias };
+  }
   if (!identity.privateKeyJwk) throw new Error('software_identity_missing_private_key');
   return { keyType: 'jwk', privateKeyJwk: identity.privateKeyJwk };
+}
+
+/**
+ * Auto-Detect: Soll auf diesem Gerät der Android-Keystore-Pfad genutzt werden?
+ * Auf der Android-Hülle ist Hardware-Pfad immer Default (kein opt-in nötig);
+ * im Browser/PWA bleibt es Software, WebAuthn ist dort opt-in (Sub a).
+ */
+export function shouldUseAndroidKeystore(): boolean {
+  const info = getShellInfo();
+  if (!info || info.platform !== 'android') return false;
+  return isAndroidKeystoreAvailable();
 }
 
 /** Server-seitige Kind-Daten (von GET /whoami) */
@@ -84,6 +113,11 @@ export async function createIdentity(
   displayName: string,
   opts: CreateIdentityOptions = {},
 ): Promise<UserIdentity> {
+  // Auf der Android-Hülle ist der Hardware-Pfad automatisch — kein opt-in nötig.
+  // Aufgabe 1074b.
+  if (shouldUseAndroidKeystore()) {
+    return createIdentityAndroidKeystore(displayName);
+  }
   if (opts.hardware) {
     if (!isWebAuthnAvailable()) throw new Error('webauthn_unavailable');
     return createIdentityWebAuthn(displayName);
@@ -104,6 +138,27 @@ export async function createIdentity(
   };
 
   localStorage.setItem(STORAGE_KEY, JSON.stringify(identity));
+  initSubscription();
+  initFsk();
+  return identity;
+}
+
+async function createIdentityAndroidKeystore(displayName: string): Promise<UserIdentity> {
+  const trimmed = displayName.trim();
+  const cred = await createAndroidKeystoreCredential();
+  const aregolandId = await deriveAregolandIdFromJwk(cred.publicKeyJwk);
+  const identity: UserIdentity = {
+    aregolandId,
+    displayName: trimmed || aregolandId,
+    publicKeyJwk: cred.publicKeyJwk,
+    keystoreAlias: cred.keystoreAlias,
+    hardwareSecurityLevel: cred.securityLevel.toLowerCase() as HardwareSecurityLevelLower,
+    createdAt: new Date().toISOString(),
+    keyMaterial: 'hardware-android',
+    keyType: 'android-keystore',
+  };
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(identity));
+  if (cred.attestation) localStorage.setItem(PENDING_ATTESTATION_KEY, cred.attestation);
   initSubscription();
   initFsk();
   return identity;
@@ -248,10 +303,12 @@ export async function registerEudiHash(hash: string): Promise<void> {
   const identity = loadIdentity();
   if (identity) {
     try {
-      // Sub e Phase 2 (1074a): WebAuthn-attestationObject einmalig nachreichen,
-      // wenn die Identität als Hardware-Schlüssel angelegt wurde.
+      // Sub e Phase 2: Attestation einmalig nachreichen, wenn die Identität
+      // einen Hardware-Schlüssel besitzt (WebAuthn 1074a oder Android-Keystore 1074b).
       const pendingAttestation =
-        identity.keyType === 'webauthn' ? consumePendingAttestation() : null;
+        (identity.keyType === 'webauthn' || identity.keyType === 'android-keystore')
+          ? consumePendingAttestation()
+          : null;
       await fetch('/eudi/register', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -259,6 +316,9 @@ export async function registerEudiHash(hash: string): Promise<void> {
           aregoland_id: identity.aregolandId,
           eudi_hash: normalized,
           key_material: identity.keyMaterial ?? 'software',
+          ...(identity.hardwareSecurityLevel
+            ? { hardware_security_level: identity.hardwareSecurityLevel }
+            : {}),
           ...(pendingAttestation ? { attestation: pendingAttestation } : {}),
         }),
       });
@@ -288,6 +348,8 @@ export interface LinkedDevice {
   keyMaterial?: KeyMaterial;
   /** Sub e Phase 2: Server-Format-Validierung der Attestation erfolgreich. */
   attestationVerified?: boolean;
+  /** Aufgabe 1074b: bei Android-Keystore — StrongBox / TEE / Software. */
+  hardwareSecurityLevel?: HardwareSecurityLevelLower;
 }
 
 interface ServerLinkedRow {
@@ -301,6 +363,7 @@ interface ServerLinkedRow {
   has_attestation?: boolean;
   key_material?: string | null;
   attestation_verified?: boolean;
+  hardware_security_level?: string | null;
 }
 
 function mapLinked(rows: ServerLinkedRow[] | undefined): LinkedDevice[] {
@@ -316,7 +379,15 @@ function mapLinked(rows: ServerLinkedRow[] | undefined): LinkedDevice[] {
     hasAttestation: !!r.has_attestation,
     keyMaterial: (r.key_material as KeyMaterial | null | undefined) ?? undefined,
     attestationVerified: !!r.attestation_verified,
+    hardwareSecurityLevel: normalizeServerSecurityLevel(r.hardware_security_level),
   }));
+}
+
+function normalizeServerSecurityLevel(v: string | null | undefined): HardwareSecurityLevelLower | undefined {
+  if (typeof v !== 'string' || !v.length) return undefined;
+  const lower = v.toLowerCase();
+  return lower === 'strongbox' || lower === 'tee' || lower === 'software' || lower === 'unknown'
+    ? lower : undefined;
 }
 
 export interface RecoverFoundResult {
@@ -450,9 +521,11 @@ function applyRecoverState(hash: string, existing: RecoverFoundResult, identity:
  * verknüpft sie unter dem EUDI-Hash via POST /identity/link, speichert lokal.
  * Server wählt automatisch: Erstgerät = primary, alle weiteren = sekundär.
  *
- * Mit `opts.hardware = true` wird statt eines Software-JWKs eine WebAuthn-
- * Hardware-Credential angelegt (Sub e Phase 2 / 1074a). Der attestationObject
- * wird dem `/identity/link` als optionales `attestation`-Feld mitgegeben.
+ * Hardware-Pfade:
+ *  - Android-Hülle (Aufgabe 1074b): automatisch AndroidKeyStore — kein opt-in nötig.
+ *  - PWA mit `opts.hardware = true` (1074a): WebAuthn-Hardware-Credential.
+ *  - Sonst: Software-JWK.
+ * Die Attestation wird dem `/identity/link` als optionales `attestation`-Feld mitgegeben.
  */
 export async function addThisDeviceToEudi(
   hash: string,
@@ -466,7 +539,21 @@ export async function addThisDeviceToEudi(
   let identity: UserIdentity;
   let attestation: string | null = null;
 
-  if (opts.hardware) {
+  if (shouldUseAndroidKeystore()) {
+    const cred = await createAndroidKeystoreCredential();
+    const aregolandId = await deriveAregolandIdFromJwk(cred.publicKeyJwk);
+    identity = {
+      aregolandId,
+      displayName: displayName || aregolandId,
+      publicKeyJwk: cred.publicKeyJwk,
+      keystoreAlias: cred.keystoreAlias,
+      hardwareSecurityLevel: cred.securityLevel.toLowerCase() as HardwareSecurityLevelLower,
+      createdAt: new Date().toISOString(),
+      keyMaterial: 'hardware-android',
+      keyType: 'android-keystore',
+    };
+    attestation = cred.attestation;
+  } else if (opts.hardware) {
     if (!isWebAuthnAvailable()) throw new Error('webauthn_unavailable');
     const cred = await createWebAuthnCredential({
       userName: displayName || 'aregoland',
@@ -508,6 +595,9 @@ export async function addThisDeviceToEudi(
       aregoland_id: identity.aregolandId,
       device_name: deviceName ?? defaultDeviceName(),
       key_material: identity.keyMaterial ?? 'software',
+      ...(identity.hardwareSecurityLevel
+        ? { hardware_security_level: identity.hardwareSecurityLevel }
+        : {}),
       ...(attestation ? { attestation } : {}),
     }),
   });

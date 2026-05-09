@@ -16,11 +16,27 @@ export interface ShellInfo {
   versionName: string;
   versionCode: number;
   fcmAvailable: boolean;
+  /** Aufgabe 1074b: native Hardware-Keystore-API verfügbar (Android-Shell). */
+  hardwareKeystore?: boolean;
 }
 
 interface NativeBridgeApi {
   getShellInfo(): string;
   getFcmToken(): string;
+  // Aufgabe 1074b: Hardware-Keystore (synchrone JS-Interface-Methoden, JSON-Strings).
+  hasHardwareKey?(alias: string): boolean;
+  deleteHardwareKey?(alias: string): boolean;
+  generateHardwareKey?(alias: string, attestationChallengeB64: string): string;
+  signWithHardwareKey?(alias: string, dataB64: string): string;
+}
+
+export type HardwareSecurityLevel = 'STRONGBOX' | 'TEE' | 'SOFTWARE' | 'UNKNOWN';
+
+export interface NativeHardwareKeyResult {
+  publicKeyJwk: JsonWebKey;
+  /** Base64URL des Leaf-Cert-DER (Android-Key-Attestation), falls vorhanden. */
+  attestation: string | null;
+  securityLevel: HardwareSecurityLevel;
 }
 
 declare global {
@@ -96,3 +112,80 @@ export function setupNativePushRegistration(identity: UserIdentity): () => void 
     window.removeEventListener('aregolandnative:fcm-token-changed', onTokenChanged);
   };
 }
+
+// ── Hardware-Keystore (Aufgabe 1074b) ────────────────────────────────────────
+
+/** True wenn die native Bruecke die Keystore-API anbietet (Android-Shell ab APK 0.1.2). */
+export function hasNativeHardwareKeyApi(): boolean {
+  const api = typeof window !== 'undefined' ? window.AregoNative : undefined;
+  return !!api?.generateHardwareKey && !!api?.signWithHardwareKey;
+}
+
+/** Prüft ob unter dem Alias bereits ein Hardware-Schlüssel angelegt ist. */
+export function nativeHasHardwareKey(alias: string): boolean {
+  const api = typeof window !== 'undefined' ? window.AregoNative : undefined;
+  if (!api?.hasHardwareKey) return false;
+  try { return !!api.hasHardwareKey(alias); } catch { return false; }
+}
+
+/** Entfernt den Hardware-Schlüssel-Eintrag (z.B. nach Identity-Reset). */
+export function nativeDeleteHardwareKey(alias: string): boolean {
+  const api = typeof window !== 'undefined' ? window.AregoNative : undefined;
+  if (!api?.deleteHardwareKey) return false;
+  try { return !!api.deleteHardwareKey(alias); } catch { return false; }
+}
+
+/**
+ * Legt einen ECDSA-P-256-Schlüssel im AndroidKeyStore an (StrongBox bevorzugt,
+ * TEE-Fallback). Ergebnis enthält den Public-Key als JWK + Attestation +
+ * Security-Level für die UI-Anzeige.
+ */
+export function nativeGenerateHardwareKey(
+  alias: string,
+  attestationChallenge: Uint8Array,
+): NativeHardwareKeyResult {
+  const api = typeof window !== 'undefined' ? window.AregoNative : undefined;
+  if (!api?.generateHardwareKey) throw new Error('native_hardware_key_unavailable');
+  const challengeB64 = bufferToBase64Url(attestationChallenge);
+  const raw = api.generateHardwareKey(alias, challengeB64);
+  const parsed = safeParseJson(raw);
+  if (!parsed || !parsed.ok) {
+    throw new Error(parsed?.error ? `native_hardware_key_${parsed.error}` : 'native_hardware_key_generate_failed');
+  }
+  return {
+    publicKeyJwk: parsed.publicKeyJwk as JsonWebKey,
+    attestation: typeof parsed.attestation === 'string' ? parsed.attestation : null,
+    securityLevel: normalizeSecurityLevel(parsed.securityLevel),
+  };
+}
+
+/**
+ * Signiert UTF-8-Bytes mit dem Hardware-Schlüssel. Liefert eine raw IEEE-P1363-
+ * Signatur (64 B r||s) als Standard-Base64 — drop-in zum bestehenden
+ * Software-Pfad (signWithJwk).
+ */
+export function nativeSignWithHardwareKey(alias: string, data: Uint8Array): string {
+  const api = typeof window !== 'undefined' ? window.AregoNative : undefined;
+  if (!api?.signWithHardwareKey) throw new Error('native_hardware_key_unavailable');
+  const raw = api.signWithHardwareKey(alias, bufferToBase64Url(data));
+  const parsed = safeParseJson(raw);
+  if (!parsed || !parsed.ok || typeof parsed.signatureBase64 !== 'string') {
+    throw new Error(parsed?.error ? `native_hardware_sign_${parsed.error}` : 'native_hardware_sign_failed');
+  }
+  return parsed.signatureBase64;
+}
+
+function safeParseJson(s: string): { ok?: boolean; error?: string; [k: string]: unknown } | null {
+  try { return JSON.parse(s) as { ok?: boolean; error?: string }; } catch { return null; }
+}
+
+function normalizeSecurityLevel(v: unknown): HardwareSecurityLevel {
+  return v === 'STRONGBOX' || v === 'TEE' || v === 'SOFTWARE' ? v : 'UNKNOWN';
+}
+
+function bufferToBase64Url(bytes: Uint8Array): string {
+  let bin = '';
+  for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+  return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/g, '');
+}
+

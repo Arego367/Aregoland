@@ -315,6 +315,8 @@ async function initDb() {
   try { db.run(`ALTER TABLE eudi_identity_link ADD COLUMN key_material TEXT DEFAULT NULL`); } catch {}
   // Sub e Phase 2 (1074a): Server-Format-Validierung der Attestation erfolgreich (1) oder nicht/fehlt (0). Voll-Chain-Verifikation = Sub-c.
   try { db.run(`ALTER TABLE eudi_identity_link ADD COLUMN attestation_verified INTEGER DEFAULT 0`); } catch {}
+  // Aufgabe 1074b: bei hardware-android — vom Native-Layer gemeldetes Sicherheitslevel ('strongbox' | 'tee' | 'software' | 'unknown').
+  try { db.run(`ALTER TABLE eudi_identity_link ADD COLUMN hardware_security_level TEXT DEFAULT NULL`); } catch {}
   db.run(`CREATE INDEX IF NOT EXISTS idx_eudi_identity_link_aregoland ON eudi_identity_link(aregoland_id)`);
 
   // Backfill: bestehende user_auth.eudi_hash-Einträge in eudi_identity_link überführen
@@ -595,6 +597,15 @@ async function verifyWebAuthnAssertion(publicKey, payloadB64Url, dataToVerify) {
   }
 }
 
+// Whitelist-Normalisierer für hardware_security_level (Aufgabe 1074b).
+// Akzeptiert nur die vom Native-Layer gemeldeten Werte; alles andere → null.
+function normalizeHardwareSecurityLevel(v) {
+  if (typeof v !== 'string') return null;
+  const lower = v.toLowerCase();
+  return (lower === 'strongbox' || lower === 'tee' || lower === 'software' || lower === 'unknown')
+    ? lower : null;
+}
+
 // Format-only-Validator für attestation-Strings (Sub e Phase 2 / 1074a).
 // Keine Trust-Chain, kein Signature-Verify — nur strukturelle Plausibilität.
 function validateAttestationFormat(keyMaterial, attestationB64) {
@@ -669,13 +680,13 @@ function derToRawSignatureP256(der) {
 function listLinkedIdentities(eudiHash) {
   if (!db || !eudiHash) return [];
   const rows = db.exec(
-    `SELECT aregoland_id, is_primary, is_separated, device_name, created_at, last_seen_at, attestation, key_material, attestation_verified
+    `SELECT aregoland_id, is_primary, is_separated, device_name, created_at, last_seen_at, attestation, key_material, attestation_verified, hardware_security_level
      FROM eudi_identity_link WHERE eudi_hash = ?
      ORDER BY is_separated ASC, is_primary DESC, created_at ASC`,
     [eudiHash]
   );
   if (!rows.length || !rows[0].values.length) return [];
-  return rows[0].values.map(([id, primary, separated, name, created, lastSeen, attestation, keyMaterial, attestationVerified]) => ({
+  return rows[0].values.map(([id, primary, separated, name, created, lastSeen, attestation, keyMaterial, attestationVerified, hardwareSecurityLevel]) => ({
     aregoland_id: id,
     is_primary: !!primary,
     is_separated: !!separated,
@@ -688,6 +699,9 @@ function listLinkedIdentities(eudiHash) {
     key_material: typeof keyMaterial === 'string' && keyMaterial.length > 0 ? keyMaterial : null,
     // Sub e Phase 2 (1074a): Format-only-Validierung der Attestation erfolgreich.
     attestation_verified: !!attestationVerified,
+    // Aufgabe 1074b: bei hardware-android — StrongBox/TEE/Software (vom Native-Layer gemeldet).
+    hardware_security_level: typeof hardwareSecurityLevel === 'string' && hardwareSecurityLevel.length > 0
+      ? hardwareSecurityLevel : null,
   }));
 }
 
@@ -2300,7 +2314,7 @@ const server = createServer(async (req, res) => {
   if (req.method === 'POST' && req.url === '/eudi/register') {
     try {
       const body = await readBody(req);
-      const { aregoland_id, eudi_hash, attestation, key_material } = JSON.parse(body);
+      const { aregoland_id, eudi_hash, attestation, key_material, hardware_security_level } = JSON.parse(body);
       if (!aregoland_id || !eudi_hash) {
         res.writeHead(400, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'aregoland_id und eudi_hash erforderlich' }));
@@ -2336,6 +2350,7 @@ const server = createServer(async (req, res) => {
         ? attestation.slice(0, 4096) : null;
       const keyMaterialValue = ['software', 'hardware-webauthn', 'hardware-android'].includes(key_material)
         ? key_material : null;
+      const securityLevelValue = normalizeHardwareSecurityLevel(hardware_security_level);
       const attestationVerified = attestationValue && keyMaterialValue
         ? validateAttestationFormat(keyMaterialValue, attestationValue) ? 1 : 0
         : 0;
@@ -2352,20 +2367,21 @@ const server = createServer(async (req, res) => {
         const isPrimary = !(existingPrimary.length && existingPrimary[0].values.length) ? 1 : 0;
         db.run(
           `INSERT INTO eudi_identity_link
-             (eudi_hash, aregoland_id, is_primary, is_separated, device_name, created_at, last_seen_at, attestation, key_material, attestation_verified)
-           VALUES (?, ?, ?, 0, NULL, ?, ?, ?, ?, ?)`,
-          [normalized, aregoland_id, isPrimary, now, now, attestationValue, keyMaterialValue, attestationVerified]
+             (eudi_hash, aregoland_id, is_primary, is_separated, device_name, created_at, last_seen_at, attestation, key_material, attestation_verified, hardware_security_level)
+           VALUES (?, ?, ?, 0, NULL, ?, ?, ?, ?, ?, ?)`,
+          [normalized, aregoland_id, isPrimary, now, now, attestationValue, keyMaterialValue, attestationVerified, securityLevelValue]
         );
-      } else if (attestationValue || keyMaterialValue) {
-        // Existierende Zeile updaten falls jetzt erstmals Attestation/Material vorliegt
+      } else if (attestationValue || keyMaterialValue || securityLevelValue) {
+        // Existierende Zeile updaten falls jetzt erstmals Attestation/Material/Level vorliegt
         db.run(
           `UPDATE eudi_identity_link SET
              attestation = COALESCE(?, attestation),
              key_material = COALESCE(?, key_material),
              attestation_verified = CASE WHEN ? IS NOT NULL THEN ? ELSE attestation_verified END,
+             hardware_security_level = COALESCE(?, hardware_security_level),
              last_seen_at = ?
            WHERE eudi_hash = ? AND aregoland_id = ?`,
-          [attestationValue, keyMaterialValue, attestationValue, attestationVerified, now, normalized, aregoland_id]
+          [attestationValue, keyMaterialValue, attestationValue, attestationVerified, securityLevelValue, now, normalized, aregoland_id]
         );
       } else {
         touchIdentityLastSeen(normalized, aregoland_id);
@@ -2510,7 +2526,7 @@ const server = createServer(async (req, res) => {
   if (req.method === 'POST' && req.url === '/identity/link') {
     try {
       const body = await readBody(req);
-      const { eudi_hash, aregoland_id, device_name, attestation, key_material } = JSON.parse(body);
+      const { eudi_hash, aregoland_id, device_name, attestation, key_material, hardware_security_level } = JSON.parse(body);
       if (!eudi_hash || !aregoland_id) {
         res.writeHead(400, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'eudi_hash und aregoland_id erforderlich' }));
@@ -2526,6 +2542,7 @@ const server = createServer(async (req, res) => {
         : null;
       const keyMaterialValue = ['software', 'hardware-webauthn', 'hardware-android'].includes(key_material)
         ? key_material : null;
+      const securityLevelValue = normalizeHardwareSecurityLevel(hardware_security_level);
       // Format-only-Validierung (Sub e Phase 2 / 1074a). Voll-Chain-Verifikation ist Sub-c.
       const attestationVerified = attestationValue && keyMaterialValue
         ? validateAttestationFormat(keyMaterialValue, attestationValue) ? 1 : 0
@@ -2554,17 +2571,19 @@ const server = createServer(async (req, res) => {
             `UPDATE eudi_identity_link SET device_name = COALESCE(?, device_name),
                                           attestation = ?, last_seen_at = ?,
                                           key_material = COALESCE(?, key_material),
-                                          attestation_verified = ?
+                                          attestation_verified = ?,
+                                          hardware_security_level = COALESCE(?, hardware_security_level)
              WHERE eudi_hash = ? AND aregoland_id = ?`,
-            [typeof device_name === 'string' ? device_name.slice(0, 80) : null, attestationValue, now, keyMaterialValue, attestationVerified, normalized, id]
+            [typeof device_name === 'string' ? device_name.slice(0, 80) : null, attestationValue, now, keyMaterialValue, attestationVerified, securityLevelValue, normalized, id]
           );
-        } else if (typeof device_name === 'string' || keyMaterialValue) {
+        } else if (typeof device_name === 'string' || keyMaterialValue || securityLevelValue) {
           db.run(
             `UPDATE eudi_identity_link SET device_name = COALESCE(?, device_name),
                                           last_seen_at = ?,
-                                          key_material = COALESCE(?, key_material)
+                                          key_material = COALESCE(?, key_material),
+                                          hardware_security_level = COALESCE(?, hardware_security_level)
              WHERE eudi_hash = ? AND aregoland_id = ?`,
-            [typeof device_name === 'string' ? device_name.slice(0, 80) : null, now, keyMaterialValue, normalized, id]
+            [typeof device_name === 'string' ? device_name.slice(0, 80) : null, now, keyMaterialValue, securityLevelValue, normalized, id]
           );
         } else {
           touchIdentityLastSeen(normalized, id);
@@ -2580,9 +2599,9 @@ const server = createServer(async (req, res) => {
         const name = typeof device_name === 'string' ? device_name.slice(0, 80) : null;
         db.run(
           `INSERT INTO eudi_identity_link
-             (eudi_hash, aregoland_id, is_primary, is_separated, device_name, created_at, last_seen_at, attestation, key_material, attestation_verified)
-           VALUES (?, ?, ?, 0, ?, ?, ?, ?, ?, ?)`,
-          [normalized, id, isPrimary, name, now, now, attestationValue, keyMaterialValue, attestationVerified]
+             (eudi_hash, aregoland_id, is_primary, is_separated, device_name, created_at, last_seen_at, attestation, key_material, attestation_verified, hardware_security_level)
+           VALUES (?, ?, ?, 0, ?, ?, ?, ?, ?, ?, ?)`,
+          [normalized, id, isPrimary, name, now, now, attestationValue, keyMaterialValue, attestationVerified, securityLevelValue]
         );
         // Spiegeln in user_auth.eudi_hash für Legacy-Pfade (Backup-Recovery etc.)
         const userExists = db.exec(`SELECT 1 FROM user_auth WHERE aregoland_id = ?`, [id]);

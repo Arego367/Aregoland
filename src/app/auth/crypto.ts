@@ -5,6 +5,17 @@
 // Software-JWK oder Hardware-Authenticator (ECDSA P-256, COSE alg -7). Die
 // WebAuthn-Signatur trägt zusätzlich authenticatorData + clientDataJSON, damit
 // der Server beide Pfade über einen gemeinsamen Verifizierer prüfen kann.
+//
+// Aufgabe 1074b: Dritter Pfad — Android-Native-Keystore. Auf der nativen Hülle
+// liegt der private Schlüssel im AndroidKeyStore (StrongBox/TEE), die Signatur
+// kommt als raw IEEE-P1363 zurück und ist drop-in-kompatibel zum Software-Pfad.
+
+import {
+  hasNativeHardwareKeyApi,
+  nativeGenerateHardwareKey,
+  nativeSignWithHardwareKey,
+  type HardwareSecurityLevel,
+} from "@/app/lib/native/bridge";
 
 const KEY_ALGO = { name: "ECDSA", namedCurve: "P-256" } as const;
 const SIGNATURE_PREFIX_WEBAUTHN = "WA1:";
@@ -18,7 +29,8 @@ function getRpId(): string {
 
 export type SigningKey =
   | { keyType?: "jwk"; privateKeyJwk: JsonWebKey }
-  | { keyType: "webauthn"; credentialId: string };
+  | { keyType: "webauthn"; credentialId: string }
+  | { keyType: "android-keystore"; keystoreAlias: string };
 
 export async function generateIdentityKeyPair(): Promise<CryptoKeyPair> {
   if (!crypto?.subtle) {
@@ -80,6 +92,9 @@ export async function importKeyPairFromJWK(
 export async function signData(key: SigningKey, data: string): Promise<string> {
   if (key.keyType === "webauthn") {
     return signWithWebAuthn(key.credentialId, data);
+  }
+  if (key.keyType === "android-keystore") {
+    return signWithAndroidKeystore(key.keystoreAlias, data);
   }
   return signWithJwk(key.privateKeyJwk, data);
 }
@@ -167,6 +182,51 @@ async function signWithWebAuthn(credentialId: string, data: string): Promise<str
     c: bufferToBase64Url(r.clientDataJSON),
   };
   return SIGNATURE_PREFIX_WEBAUTHN + bufferToBase64Url(new TextEncoder().encode(JSON.stringify(payload)));
+}
+
+// ── Android-Keystore-Pfad (Aufgabe 1074b) ────────────────────────────────────
+
+export function isAndroidKeystoreAvailable(): boolean {
+  return hasNativeHardwareKeyApi();
+}
+
+export interface AndroidKeystoreCredential {
+  keystoreAlias: string;
+  publicKeyJwk: JsonWebKey;
+  attestation: string | null;
+  securityLevel: HardwareSecurityLevel;
+}
+
+/**
+ * Legt einen ECDSA-P-256-Schlüssel im AndroidKeyStore an. Der private Schlüssel
+ * verlässt die sichere Hardware niemals; der Caller bekommt den Public-Key als
+ * JWK (für die Aregoland-ID-Ableitung) plus den Alias zurück.
+ *
+ * Der `attestationChallenge` ist heute Client-seitig zufällig — Sub-c führt
+ * eine Server-Challenge ein, sobald die Voll-Chain-Verifikation kommt.
+ */
+export async function createAndroidKeystoreCredential(): Promise<AndroidKeystoreCredential> {
+  if (!isAndroidKeystoreAvailable()) throw new Error("android_keystore_unavailable");
+  const alias = `aregoland-identity-${randomHex(16)}`;
+  const challenge = crypto.getRandomValues(new Uint8Array(32));
+  const result = nativeGenerateHardwareKey(alias, challenge);
+  return {
+    keystoreAlias: alias,
+    publicKeyJwk: result.publicKeyJwk,
+    attestation: result.attestation,
+    securityLevel: result.securityLevel,
+  };
+}
+
+async function signWithAndroidKeystore(alias: string, data: string): Promise<string> {
+  return nativeSignWithHardwareKey(alias, new TextEncoder().encode(data));
+}
+
+function randomHex(byteCount: number): string {
+  const bytes = crypto.getRandomValues(new Uint8Array(byteCount));
+  let hex = "";
+  for (let i = 0; i < bytes.length; i++) hex += bytes[i].toString(16).padStart(2, "0");
+  return hex;
 }
 
 async function extractPublicKeyJwk(response: AuthenticatorAttestationResponse): Promise<JsonWebKey> {
