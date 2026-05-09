@@ -18,10 +18,10 @@ if (keystorePropertiesFile.exists()) {
     keystoreProperties.load(new FileInputStream(keystorePropertiesFile))
 }
 
-def keystoreStoreFile = System.getenv('AREGO_KEYSTORE_PATH')     ?: keystoreProperties.getProperty('storeFile')
-def keystoreStorePass = System.getenv('AREGO_KEYSTORE_PASSWORD') ?: keystoreProperties.getProperty('storePassword')
-def keystoreKeyAlias  = System.getenv('AREGO_KEY_ALIAS')         ?: keystoreProperties.getProperty('keyAlias')
-def keystoreKeyPass   = System.getenv('AREGO_KEY_PASSWORD')      ?: keystoreProperties.getProperty('keyPassword')
+def keystoreStoreFile = System.getenv('AREGOLAND_KEYSTORE_PATH')     ?: keystoreProperties.getProperty('storeFile')
+def keystoreStorePass = System.getenv('AREGOLAND_KEYSTORE_PASSWORD') ?: keystoreProperties.getProperty('storePassword')
+def keystoreKeyAlias  = System.getenv('AREGOLAND_KEY_ALIAS')         ?: keystoreProperties.getProperty('keyAlias')
+def keystoreKeyPass   = System.getenv('AREGOLAND_KEY_PASSWORD')      ?: keystoreProperties.getProperty('keyPassword')
 
 android {
     namespace 'eu.aregoland.app'

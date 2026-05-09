@@ -145,8 +145,8 @@ cd android
 ```
 
 Keystore-Passwoerter werden **nicht** im Repo abgelegt:
-- Primaer ueber Environment-Variablen `AREGO_KEYSTORE_PATH`, `AREGO_KEYSTORE_PASSWORD`,
-  `AREGO_KEY_ALIAS`, `AREGO_KEY_PASSWORD` — Vorrang vor Datei.
+- Primaer ueber Environment-Variablen `AREGOLAND_KEYSTORE_PATH`, `AREGOLAND_KEYSTORE_PASSWORD`,
+  `AREGOLAND_KEY_ALIAS`, `AREGOLAND_KEY_PASSWORD` — Vorrang vor Datei.
 - Fallback ueber `android/keystore.properties` (per `.gitignore` ausgeschlossen,
   Vorlage in `keystore.properties.example`).
 - Keystore-Datei selbst liegt unter `android/keystore/aregoland.jks`,

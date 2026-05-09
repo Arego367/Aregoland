@@ -20,7 +20,7 @@
 
 Du erreichst dein Profil über das Menü oben rechts → „Mein Konto" → „Profil". Dort siehst du:
 
-* **Deine AregoID** ganz oben — deine eindeutige Aregoland-Adresse, die ändert sich nie. Mit einem Tipp auf das Kopier-Symbol kannst du sie kopieren.
+* **Deine Aregoland-ID** ganz oben — deine eindeutige Aregoland-Adresse, die ändert sich nie. Mit einem Tipp auf das Kopier-Symbol kannst du sie kopieren.
 * **Profilfoto** — tippe drauf, um eines aus deiner Galerie auszuwählen oder mit der Kamera aufzunehmen. Maximal 500 Kilobyte. Ein X-Symbol entfernt das Bild wieder.
 * **Vorname und Nachname** — Pflichtfelder, werden auch im Chat und QR-Code angezeigt.
 * **Spitzname** *(optional)* — eine alternative Anzeige, falls du nicht mit dem echten Namen erscheinen willst.
@@ -37,7 +37,7 @@ Wenn ein Foto gesetzt ist, erscheint ein kleines X. Tippe drauf, dann auf Speich
 
 ### Deinen QR-Code zeigen
 
-Im Menü oben rechts → „QR-Code". Im Tab **„Mein Code"** siehst du deinen aktuellen QR-Code mit deinem Namen und deiner AregoID darunter. Der Code läuft nach 10 Minuten ab — ein Countdown unter dem Code zeigt die Restzeit. Unter 60 Sekunden blinkt er orange, danach wird er unscharf und ein **Refresh-Button** erscheint. Tippe drauf, dann hast du einen neuen Code für 10 Minuten.
+Im Menü oben rechts → „QR-Code". Im Tab **„Mein Code"** siehst du deinen aktuellen QR-Code mit deinem Namen und deiner Aregoland-ID darunter. Der Code läuft nach 10 Minuten ab — ein Countdown unter dem Code zeigt die Restzeit. Unter 60 Sekunden blinkt er orange, danach wird er unscharf und ein **Refresh-Button** erscheint. Tippe drauf, dann hast du einen neuen Code für 10 Minuten.
 
 Mit **Teilen** schickst du den Code direkt an andere Apps (WhatsApp, Mail etc.) — der Empfänger bekommt einen Link, mit dem er dich als Kontakt hinzufügen kann.
 
@@ -47,7 +47,7 @@ Mit **Als PNG herunterladen** speicherst du den Code als Bild.
 
 Im QR-Bereich auf den Tab **„Scannen"** wechseln. Die Kamera startet automatisch. Halte den fremden Code vor die Linse — Aregoland erkennt:
 
-* **Aregoland-Kontakte** — du siehst Namen + AregoID, kannst auf „Kontakt hinzufügen" tippen, fertig
+* **Aregoland-Kontakte** — du siehst Namen + Aregoland-ID, kannst auf „Kontakt hinzufügen" tippen, fertig
 * **Kind-Link-Codes** — für die Einrichtung eines Kind-Kontos auf einem zweiten Gerät
 * **Web-Links** — werden im Browser geöffnet
 * **Anderes** — Aregoland zeigt den Inhalt als Text mit Kopier-Button
@@ -87,7 +87,7 @@ Mehr zu Kinderschutz und der Notfall-Anlaufstelle siehe `Bedienung/Kinderschutz.
 
 Menü → „Einstellungen" → „Backup". Du siehst eine Vorschau aller Daten die gesichert werden:
 
-* Identität (AregoID + Schlüssel)
+* Identität (Aregoland-ID + Schlüssel)
 * Kalender und Zeitblöcke
 * Einstellungen
 * Blockierliste
@@ -99,10 +99,10 @@ Menü → „Einstellungen" → „Backup". Du siehst eine Vorschau aller Daten 
 
 Tippe auf **Backup-Datei erstellen**. Aregoland erkennt automatisch:
 
-* **Wenn du EUDI-verifiziert bist** (Szenario A): Schlüssel wird aus deinem EUDI-Hash und deiner AregoID abgeleitet. Du musst dir nichts merken — beim Wiederherstellen brauchst du nur dieselbe EUDI-Wallet.
+* **Wenn du EUDI-verifiziert bist** (Szenario A): Schlüssel wird aus deinem EUDI-Hash und deiner Aregoland-ID abgeleitet. Du musst dir nichts merken — beim Wiederherstellen brauchst du nur dieselbe EUDI-Wallet.
 * **Wenn du keine EUDI hast** (Szenario B): du wirst aufgefordert, ein **Backup-Passwort** zu setzen. **Merk es dir gut** — ohne das Passwort gibts kein Wiederherstellen, nicht mal Aregoland kann es entschlüsseln.
 
-Die Backup-Datei wird heruntergeladen, Endung `.arego`. Verschlüsselt mit AES-256, militärischer Standard.
+Die Backup-Datei wird heruntergeladen, Endung `.aregoland`. Verschlüsselt mit AES-256, militärischer Standard.
 
 ### Cloud-Backup *(nur mit Abo)*
 
@@ -110,14 +110,14 @@ Mit aktivem Abo kannst du dein Backup automatisch in der Cloud speichern lassen 
 
 ### Backup wiederherstellen
 
-In den Einstellungen → „Backup" → „Aus Datei wiederherstellen". Wähle deine `.arego`-Datei aus, gib deine AregoID + EUDI-Hash oder Passwort ein, fertig. Die Daten werden lokal zurückgeschrieben. **Achtung:** vorhandene Daten werden überschrieben — Aregoland warnt vorher.
+In den Einstellungen → „Backup" → „Aus Datei wiederherstellen". Wähle deine `.aregoland`-Datei aus, gib deine Aregoland-ID + EUDI-Hash oder Passwort ein, fertig. Die Daten werden lokal zurückgeschrieben. **Achtung:** vorhandene Daten werden überschrieben — Aregoland warnt vorher.
 
 Mehr zur Wiederherstellung im Welcome-Flow siehe `Bedienung/3 Willkommen.md`.
 
 ## Wichtig zu wissen
 
-* **Profil ist lokal:** dein Profil-Objekt liegt nur auf deinem Gerät. Aregoland synchronisiert nicht das ganze Profil. Nur wenige Felder (Anzeigename, Public Key, AregoID) gehen ins Verzeichnis — und auch nur wenn du das angeschaltet hast.
-* **AregoID ist unveränderlich:** dein Vorname/Nachname kannst du jederzeit ändern, deine AregoID nicht. Sie identifiziert dich dauerhaft.
+* **Profil ist lokal:** dein Profil-Objekt liegt nur auf deinem Gerät. Aregoland synchronisiert nicht das ganze Profil. Nur wenige Felder (Anzeigename, Public Key, Aregoland-ID) gehen ins Verzeichnis — und auch nur wenn du das angeschaltet hast.
+* **Aregoland-ID ist unveränderlich:** dein Vorname/Nachname kannst du jederzeit ändern, deine Aregoland-ID nicht. Sie identifiziert dich dauerhaft.
 * **QR-Code Ablauf nach 10 Minuten:** Sicherheitsmaßnahme. Wer den Code geteilt hat und das Display offen liegen lässt, verhindert dass jemand den Code Stunden später noch einfängt.
 * **Discoverable und Kinder:** Kind-Konten sind **immer** nicht im Verzeichnis auffindbar, egal was der Toggle sagt. Das wird vom Server erzwungen.
 * **Profil-Sichtbarkeit:** Auch wenn du jemanden als Kontakt hast — wenn du z.B. „Adresse: Niemand" gesetzt hast, sieht selbst dein Kontakt deine Adresse nicht. Du entscheidest pro Kategorie.
@@ -139,7 +139,7 @@ Was ist der Unterschied zwischen QR-Code und Kurzcode?
 QR-Code = Kamera-Scan, schnell wenn ihr beieinander seid. Kurzcode = 11 Zeichen zum Eintippen, gut wenn ihr telefoniert oder die andere Person keinen Scanner aufmachen kann. Beide leisten dasselbe: Kontakt hinzufügen.
 
 Was passiert wenn ich „Profil löschen" tippe?
-Dein lokales Profil-Objekt wird gelöscht — Foto, Name, Adressen, soziale Links, alles. Deine AregoID und dein Konto bleiben aber bestehen. Es ist eine Privacy-Aktion, kein Konto-Löschen.
+Dein lokales Profil-Objekt wird gelöscht — Foto, Name, Adressen, soziale Links, alles. Deine Aregoland-ID und dein Konto bleiben aber bestehen. Es ist eine Privacy-Aktion, kein Konto-Löschen.
 
 Wie lösche ich mein gesamtes Konto?
 Komplettes Konto-Löschen läuft über den Support-Chat (siehe `Bedienung/2.3 Hilfe.md`). Schreib uns, wir kümmern uns. Bei EUDI-verifizierten Konten kommt das später per Self-Service über die EU-Wallet.
@@ -154,7 +154,7 @@ Was wird im Backup gespeichert?
 Identität, Kalender, Einstellungen, Blockliste, Spaces, Profil, FSK, Abo-Status, Kind-Profile. Chats nur wenn du den Toggle anmachst — die können groß werden, deshalb separat. Anrufhistorie ist Teil der lokalen Geräte-Daten und im Backup enthalten.
 
 Was passiert wenn ich mein Handy verliere?
-Mit Backup: neues Gerät, AregoID + EUDI/Passwort eingeben, Backup-Datei einspielen — alles zurück (siehe `Bedienung/3 Willkommen.md`). Ohne Backup: AregoID und Schlüssel sind weg, du musst neu starten. Deshalb: regelmäßig Backup machen, oder Abo + Cloud-Backup.
+Mit Backup: neues Gerät, Aregoland-ID + EUDI/Passwort eingeben, Backup-Datei einspielen — alles zurück (siehe `Bedienung/3 Willkommen.md`). Ohne Backup: Aregoland-ID und Schlüssel sind weg, du musst neu starten. Deshalb: regelmäßig Backup machen, oder Abo + Cloud-Backup.
 
 Was passiert mit meinen Daten wenn das Abo abläuft?
 Lokale Daten bleiben unangetastet. Cloud-Backup wird nach Ablauf nach Karenzzeit gelöscht. Du kannst jederzeit ein lokales Backup machen und selbst aufheben.

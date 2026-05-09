@@ -114,7 +114,7 @@ Einstellungen → Benachrichtigungen. Pro Bereich einzeln an/aus: Push, Nachrich
 * **Offline-Nachrichten:** Was du offline schreibst, wird automatisch nachgesendet sobald die Verbindung steht. Achtung — **Dateien** werden offline aktuell **nicht** automatisch nachgesendet, nur Texte. Das Limit von 8 MB pro Datei und das Datei-Nachsenden bessern wir später.
 * **Medien werden direkt geschickt:** Bilder/Videos/Dateien gehen verschlüsselt direkt vom Sender zum Empfänger, nicht über einen Server. Daten bleiben auf den Geräten.
 * **Was wenn der Empfänger offline ist:** Deine Nachricht wartet als verschlüsseltes Paket auf deinem Gerät. Sobald der Empfänger online geht (eventuell unterstützt durch eine stille Push-Benachrichtigung, die nur sein Handy aufweckt — kein Inhalt), wird sie zugestellt.
-* **Block ist gegenseitig wirksam — aktuell aregoID-basiert:** Blockierst du jemanden, kommen Nachrichten von dieser AregoID nicht mehr durch. Wenn dieselbe Person sich neu registriert (neue AregoID), umgeht sie den Block. Mit EU Digital Identity Wallet wird Blockieren später Personen-genau wirken — auch über Neuanlagen hinweg.
+* **Block ist gegenseitig wirksam — aktuell Aregoland-ID-basiert:** Blockierst du jemanden, kommen Nachrichten von dieser Aregoland-ID nicht mehr durch. Wenn dieselbe Person sich neu registriert (neue Aregoland-ID), umgeht sie den Block. Mit EU Digital Identity Wallet wird Blockieren später Personen-genau wirken — auch über Neuanlagen hinweg.
 * **Wenn du blockierst, wird die Person das später sehen:** Geplant ist eine Anzeige „Diese Person hat dich blockiert" beim Blockierten. Vermeidet Ghosting und Stalking-Eskalation. Aktuell sieht der Blockierte nichts — er fängt einfach keine Nachrichten mehr.
 * **Kein Server-Backup von Chats:** Aregoland speichert keine Chat-Verläufe auf einem Server — by Design. Wenn du Verläufe sichern willst: Einstellungen → Backup → Chats im Backup einschließen (Opt-in).
 
@@ -160,4 +160,4 @@ Wer sieht meinen Online-Status?
 Wer deinen Status sehen kann, sind nur deine Kontakte — und nur wenn du das nicht versteckt hast. Versteckst du ihn, siehst auch du keine fremden Status (Gegenseitigkeit).
 
 Kann ich mehrere Geräte gleichzeitig nutzen (Handy + Laptop)?
-Aktuell nicht. Pro AregoID ein aktives Gerät. Multi-Device-Support kommt später.
+Aktuell nicht. Pro Aregoland-ID ein aktives Gerät. Multi-Device-Support kommt später.

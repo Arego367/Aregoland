@@ -78,7 +78,7 @@ Voucher überbrücken die Zeit, bis die EU Digital Identity Wallet (EUDI) als Za
 * **Aktuell Mock-Modus:** Bis EUDI-Wallet produktiv ist, läuft die Abo-Aktivierung als Platzhalter — du klickst „Plan auswählen", der Account wird aktiv ohne dass Geld fließt. Das ist gewollt und nur Übergang.
 * **Beim Store-Launch:** Wenn Aregoland in Google Play und Apple App Store kommt, läuft die **Erstabwicklung** dort über die Store-eigenen Bezahl-Mechanismen — anders geht's nicht, der Store schreibt das vor. Das ist kein Stripe.
 * **Voucher haben Ablaufdatum:** Damit ein verschenkter Voucher nicht jahrelang offen rumliegt. Maximale Gültigkeit wird pro Voucher festgelegt.
-* **Probezeit ist einmalig:** Pro AregoID 7 Tage. Wenn du sie aufgebraucht hast, geht's nur mit Abo oder Voucher weiter. Neuanlegen hilft dir nicht — die EUDI-Verifikation (sobald da) erkennt das.
+* **Probezeit ist einmalig:** Pro Aregoland-ID 7 Tage. Wenn du sie aufgebraucht hast, geht's nur mit Abo oder Voucher weiter. Neuanlegen hilft dir nicht — die EUDI-Verifikation (sobald da) erkennt das.
 * **Was wenn ich nicht zahle:** Deine **lokalen Daten bleiben unangetastet**. Du verlierst nur den Zugriff auf die App-Funktion und die Cloud-Backups. Lokales Backup auf Datei kannst du jederzeit machen.
 * **Speicher gilt nur für Aregoland-Cloud:** Der gebuchte Cloud-Speicher gilt für Backup-Dateien und Avatare, nicht für Chat-Inhalte (die sind P2P direkt zwischen Geräten — kein Server-Speicher).
 

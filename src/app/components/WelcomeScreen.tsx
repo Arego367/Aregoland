@@ -699,7 +699,7 @@ function BackupFileImport({ t, onRestored }: { t: (k: string, o?: Record<string,
             </div>
           ) : (
             <>
-              <input ref={fileRef} type="file" accept=".arego" onChange={handleFile} className="hidden" />
+              <input ref={fileRef} type="file" accept=".aregoland" onChange={handleFile} className="hidden" />
               <button
                 onClick={() => fileRef.current?.click()}
                 className="w-full border-2 border-dashed border-gray-600 hover:border-cyan-500 rounded-2xl p-4 text-center transition-colors"

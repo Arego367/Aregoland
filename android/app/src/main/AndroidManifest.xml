@@ -29,7 +29,7 @@
 
         <!-- FCM: leitet eingehende Nachrichten + neue Tokens an die Bruecke weiter -->
         <service
-            android:name=".AregoFirebaseMessagingService"
+            android:name=".AregolandFirebaseMessagingService"
             android:exported="false">
             <intent-filter>
                 <action android:name="com.google.firebase.MESSAGING_EVENT" />

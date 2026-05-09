@@ -1,8 +1,8 @@
 [Unit]
-Description=Arego Chat — Vite Dev Server (HTTP :5173, hinter Nginx)
-Documentation=https://github.com/Aregoland/arego-chat
-After=network.target arego-signaling.service
-Wants=arego-signaling.service
+Description=Aregoland — Vite Dev Server (HTTP :5173, hinter Nginx)
+Documentation=https://forgejo.aregoland.de/aregoland/aregoland
+After=network.target aregoland-signaling.service
+Wants=aregoland-signaling.service
 
 [Service]
 Type=simple

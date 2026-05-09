@@ -33,7 +33,7 @@ class NativeBridge(private val ctx: Context) {
     /**
      * Liefert den zuletzt bekannten FCM-Token. Stoesst zugleich einen
      * Refresh ueber FirebaseMessaging.token an — ein neues Token kommt
-     * asynchron als 'aregonative:fcm-token-changed'-Event in die WebView
+     * asynchron als 'aregolandnative:fcm-token-changed'-Event in die WebView
      * (ueber MainActivity-Broadcast-Listener).
      *
      * Gibt einen leeren String zurueck wenn FCM nicht konfiguriert ist
@@ -48,8 +48,8 @@ class NativeBridge(private val ctx: Context) {
                     val token = task.result
                     if (!token.isNullOrEmpty() && token != PushTokenStore.getToken(ctx)) {
                         PushTokenStore.setToken(ctx, token)
-                        val intent = Intent(AregoFirebaseMessagingService.ACTION_NEW_TOKEN)
-                            .putExtra(AregoFirebaseMessagingService.EXTRA_TOKEN, token)
+                        val intent = Intent(AregolandFirebaseMessagingService.ACTION_NEW_TOKEN)
+                            .putExtra(AregolandFirebaseMessagingService.EXTRA_TOKEN, token)
                         LocalBroadcastManager.getInstance(ctx).sendBroadcast(intent)
                     }
                 } else {

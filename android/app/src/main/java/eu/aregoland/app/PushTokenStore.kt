@@ -12,7 +12,7 @@ import android.content.SharedPreferences
  * nach App-Neustart sofort verfuegbar ist.
  */
 object PushTokenStore {
-    private const val PREFS = "arego_push"
+    private const val PREFS = "aregoland_push"
     private const val KEY_TOKEN = "fcm_token"
 
     private fun prefs(ctx: Context): SharedPreferences =

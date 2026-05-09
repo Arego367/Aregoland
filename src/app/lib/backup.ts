@@ -68,7 +68,7 @@ export interface BackupPreview {
 
 // ── Konstanten ────────────────────────────────────────────────────────────────
 
-const BACKUP_MAGIC = 'AREGO-BACKUP-V2';
+const BACKUP_MAGIC = 'AREGOLAND-BACKUP-V2';
 const PBKDF2_ITERATIONS = 310_000;
 const SALT_BYTES = 16;
 const IV_BYTES = 12;
@@ -286,7 +286,7 @@ export function downloadBackup(data: Uint8Array, aregolandId: string): void {
   const a = document.createElement('a');
   a.href = url;
   const date = new Date().toISOString().slice(0, 10);
-  a.download = `aregoland-backup-${aregolandId}-${date}.arego`;
+  a.download = `aregoland-backup-${aregolandId}-${date}.aregoland`;
   document.body.appendChild(a);
   a.click();
   document.body.removeChild(a);
@@ -470,7 +470,7 @@ export async function uploadCloudBackup(includeChats: boolean): Promise<{ ok: bo
     method: 'POST',
     headers: {
       'Content-Type': 'application/octet-stream',
-      'X-Arego-Id': aregolandId,
+      'X-Aregoland-Id': aregolandId,
       'X-Eudi-Hash': eudiHash,
     },
     body: data,
@@ -501,7 +501,7 @@ export async function downloadAndRestoreCloudBackup(
 
   const info = await infoRes.json();
   if (!info.found) return { ok: false, error: 'not_found' };
-  if (!info.has_backup) return { ok: false, error: 'no_backup', aregolandId: info.arego_id };
+  if (!info.has_backup) return { ok: false, error: 'no_backup', aregolandId: info.aregoland_id };
 
   // 2. Backup-Datei von Hetzner herunterladen
   const fileRes = await fetch(info.backup_url);
@@ -512,12 +512,12 @@ export async function downloadAndRestoreCloudBackup(
   if (!fileInfo.valid) return { ok: false, error: 'invalid_file' };
 
   // 3. Entschlüsseln (EUDI + Arego-ID)
-  const data = await decryptBackup(fileInfo, eudiHash, info.arego_id);
+  const data = await decryptBackup(fileInfo, eudiHash, info.aregoland_id);
   if (!data) return { ok: false, error: 'decrypt_failed' };
 
   // 4. Wiederherstellen
   const { restored } = restoreBackup(data);
-  return { ok: true, aregolandId: info.arego_id, restored };
+  return { ok: true, aregolandId: info.aregoland_id, restored };
 }
 
 /** Auto-Backup: Prüft ob ein Cloud-Backup nötig ist und führt es aus. */
@@ -571,7 +571,7 @@ export async function fetchOnlineContacts(aregolandId: string): Promise<{ id: st
     const res = await fetch(`${SIGNALING_HTTP}/contacts/online`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ arego_id: aregolandId, contact_ids: contactIds }),
+      body: JSON.stringify({ aregoland_id: aregolandId, contact_ids: contactIds }),
     });
     if (!res.ok) return [];
     const data = await res.json();

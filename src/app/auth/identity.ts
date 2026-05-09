@@ -199,7 +199,7 @@ export async function registerEudiHash(hash: string): Promise<void> {
       await fetch('/eudi/register', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ arego_id: identity.aregolandId, eudi_hash: normalized }),
+        body: JSON.stringify({ aregoland_id: identity.aregolandId, eudi_hash: normalized }),
       });
     } catch {
       // Server nicht erreichbar — Hash ist lokal gespeichert, wird beim nächsten Heartbeat synchronisiert
@@ -238,7 +238,7 @@ export async function recoverByEudiHash(hash: string): Promise<{
     });
     const data = await resp.json();
 
-    if (data.found && data.arego_id) {
+    if (data.found && data.aregoland_id) {
       // Konflikt zuerst prüfen — bei Konflikt noch keine Wiederherstellung
       if (data.conflict) {
         return { found: true, fskLevel: data.fsk_level, conflict: data.conflict };
@@ -248,9 +248,9 @@ export async function recoverByEudiHash(hash: string): Promise<{
       const keyPair = await generateIdentityKeyPair();
       const { publicKeyJwk, privateKeyJwk } = await exportKeyPairAsJWK(keyPair);
 
-      const displayName = data.profile?.displayName || data.arego_id;
+      const displayName = data.profile?.displayName || data.aregoland_id;
       const identity: UserIdentity = {
-        aregolandId: data.arego_id,
+        aregolandId: data.aregoland_id,
         displayName,
         publicKeyJwk,
         privateKeyJwk,

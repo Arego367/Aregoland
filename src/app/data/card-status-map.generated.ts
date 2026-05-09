@@ -41,7 +41,6 @@ const cardStatusMap: Record<string, RoadmapStatus> = {
   "messaging/message-storage": "done",
   "native-app/architecture": "done",
   "native-app/build-pipeline": "done",
-  "native-app/push": "done",
   "native-app/web-engine": "done",
   "p2p-network/e2e-encryption": "done",
   "p2p-network/gossip-protocol": "done",

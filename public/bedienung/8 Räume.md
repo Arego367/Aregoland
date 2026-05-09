@@ -203,7 +203,7 @@ Räume-Liste → Tab **„Entdecken"**. Suchfeld + Sprachfilter + Sortierung (A�
 ## Wichtig zu wissen
 
 * **Raum-Inhalte: ein anderer Pfad als Post:** Nachrichten in Raum-Kanälen laufen über das Aregoland-Server-Relay (mit kurzem Puffer für Offline-Zustellung), nicht strikt P2P wie 1:1-Chats. Direkte Ende-zu-Ende-Verschlüsselung für Raum-Kanäle (Sender Keys) ist die größte offene Lücke der aktuellen Architektur — kommt als Schwerpunkt.
-* **Server-Speicherung minimal:** Bei privaten Räumen speichert der Aregoland-Server nichts persistent — nur kurzlebigen Puffer für Offline-Zustellung. Bei öffentlich gelisteten Räumen ist die Raum-Kennung und Gründer-AregoID gespeichert (für die Suche). Inhalte und Mitgliederlisten **immer nur lokal** auf den Geräten.
+* **Server-Speicherung minimal:** Bei privaten Räumen speichert der Aregoland-Server nichts persistent — nur kurzlebigen Puffer für Offline-Zustellung. Bei öffentlich gelisteten Räumen ist die Raum-Kennung und Gründer-Aregoland-ID gespeichert (für die Suche). Inhalte und Mitgliederlisten **immer nur lokal** auf den Geräten.
 * **Mitglieder-Wartezimmer:** Wer einer Einladung folgt, ist erstmal **Gast** — sieht nichts. Erst wenn der Admin/Gründer eine echte Rolle vergibt, öffnet sich der Zugang. Schutz gegen Fehl-Einladungen.
 * **Gründer kann (noch) alles sehen:** Aktuell wird der Gründer beim Erstellen eines Kanals automatisch in die Lese-/Schreib-Rollen eingetragen. „Privacy by Design" (Gründer sieht nur was ausdrücklich freigegeben ist) ist Vision für später.
 * **Identitäts-Regel ist verbindlich:** In einem Raum mit „Realname immer" kannst du keinen Spitznamen erzwingen — der Anzeigename folgt der Regel. Pseudonymität nur in „Mixed", „Spitzname wenn vorhanden" oder „Nur Spitzname"-Räumen.

@@ -6,7 +6,7 @@ Kinderschutz ist eine der **fünf Säulen** von Aregoland. Wir bauen die App von
 
 ## Die Grundprinzipien
 
-* **Kind-Konten sind eigene Konten** — das Kind hat eine eigene AregoID, eigene Schlüssel, eigenes Profil. Nicht „ein Eltern-Konto mit Kinder-Modus".
+* **Kind-Konten sind eigene Konten** — das Kind hat eine eigene Aregoland-ID, eigene Schlüssel, eigenes Profil. Nicht „ein Eltern-Konto mit Kinder-Modus".
 * **Eltern (Verwalter) sind Helfer**, nicht Eigentümer — sie schalten frei, was das Kind tun darf, sehen aber nicht alles, was das Kind tut.
 * **Notfall-Anlaufstelle ist absolut frei** — Eltern können sie nicht sperren, nicht einsehen, nicht beschränken. Bewusste Entscheidung, weil Missbrauch oft aus dem nahen Umfeld kommt.
 * **Altersfreigabe (FSK) als Boden, nicht als Käfig** — die Stufen 6/12/16/18 schalten progressiv mehr Funktionen frei, das Kind wächst in die App rein.
@@ -95,7 +95,7 @@ Schritt für Schritt — Details siehe `Bedienung/3 Willkommen.md`:
 
 1. **Auf dem Gerät des Kindes**: Aregoland-App öffnen → Willkommen-Screen → **„Kind-Konto einrichten"** → QR-Scanner öffnet sich
 2. **Auf deinem Eltern-Gerät**: Mein Konto → QR-Code → **„Mein Code"** → halte ihn vor die Kamera des Kind-Geräts
-3. **Das Kind-Gerät** legt automatisch ein Kind-Konto an — eigene AregoID, eigenes Schlüsselpaar, mit dir als **Verwalter** verknüpft
+3. **Das Kind-Gerät** legt automatisch ein Kind-Konto an — eigene Aregoland-ID, eigenes Schlüsselpaar, mit dir als **Verwalter** verknüpft
 4. **FSK wird auf 6 gesetzt** — durch dich als Verwalter, nicht über EUDI
 5. **Du siehst das verknüpfte Kind** ab jetzt im Familien-Tab deiner Einstellungen — von dort steuerst du die Eltern-Einstellungen
 
@@ -112,7 +112,7 @@ Mein Konto → Einstellungen → **Familien-Tab** → wähle ein Kind:
 
 * **Du brauchst kein eigenes Kind-Gerät** zwingend, aber empfohlen. Kinder unter 12 sollten nicht parallel auf dem gleichen Gerät wie ein Erwachsener arbeiten — Auto-Login und Cookies können verwirren.
 * **Backup für das Kind-Konto** kannst nur du als Verwalter machen (über das Kind-Gerät). Bei Geräteverlust des Kind-Geräts ist nur über dein Backup wiederherstellbar.
-* **Wenn das Kind 16/18 wird**: Verifikation über EUDI macht aus dem „Verwalter-geschützten" Konto ein eigenständiges Erwachsenen-Konto. Alte AregoID bleibt, FSK-Stufe wird angehoben, Verwalter-Verknüpfung gelockert (wird aufgelöst — geplant).
+* **Wenn das Kind 16/18 wird**: Verifikation über EUDI macht aus dem „Verwalter-geschützten" Konto ein eigenständiges Erwachsenen-Konto. Alte Aregoland-ID bleibt, FSK-Stufe wird angehoben, Verwalter-Verknüpfung gelockert (wird aufgelöst — geplant).
 * **Kein zwangsläufiges Tracking**: Du kannst sehen, dass Aktivität läuft (Online-Status), aber **nicht inhaltlich was** passiert. Wenn du als Eltern Bedenken hast, ist Gespräch mit dem Kind die richtige Antwort, nicht heimliches Mitlesen — geht hier eh nicht.
 
 ## Häufige Fragen

@@ -28,7 +28,7 @@ laedt den Service-Account beim Boot.
 - `com.google.gms.google-services`-Plugin nur aktiv wenn
   `android/app/google-services.json` lokal vorliegt
   (`buildConfigField FCM_AVAILABLE` reflektiert das auch zur Laufzeit).
-- `AregoFirebaseMessagingService`
+- `AregolandFirebaseMessagingService`
   — `onNewToken`: persistiert Token in `PushTokenStore` (SharedPreferences) +
     LocalBroadcast `ACTION_NEW_TOKEN`.
   — `onMessageReceived` ohne Notification-Payload (= stiller Wakeup):
@@ -41,7 +41,7 @@ laedt den Service-Account beim Boot.
   — registriert `LocalBroadcastReceiver` und dispatcht CustomEvents in
     die WebView.
   — verarbeitet Notification-Click-Extras und dispatcht
-    `aregonative:notification-clicked`.
+    `aregolandnative:notification-clicked`.
 
 ### WebView ↔ Native
 - `window.AregoNative.getShellInfo()` — JSON mit `platform`,
@@ -49,16 +49,16 @@ laedt den Service-Account beim Boot.
 - `window.AregoNative.getFcmToken()` — letzter Token oder leerer String;
   stoesst zugleich Async-Refresh an.
 - Native Events am window:
-  - `aregonative:fcm-token-changed` — `{ token: string }`
-  - `aregonative:push-wakeup` — `{ ...data }`
-  - `aregonative:notification-clicked` — `{ ...data }`
+  - `aregolandnative:fcm-token-changed` — `{ token: string }`
+  - `aregolandnative:push-wakeup` — `{ ...data }`
+  - `aregolandnative:notification-clicked` — `{ ...data }`
 
 ### Web-Adapter
 - `src/app/lib/native/bridge.ts` — typisierte Helfer
   (`getShellInfo`, `isNativeShell`, `getNativeFcmToken`,
   `setupNativePushRegistration`).
 - `setupNativePushRegistration(identity)` ruft beim Login einmal den
-  initialen Token ab und hoert auf `aregonative:fcm-token-changed`.
+  initialen Token ab und hoert auf `aregolandnative:fcm-token-changed`.
   Registrierung ueber existierenden `registerPushToken` (ECDSA-signiert)
   in `src/app/lib/signal/push-wakeup.ts`.
 - Hook: `src/app/App.tsx` (useEffect auf `identity?.aregolandId`),

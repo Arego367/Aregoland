@@ -11,7 +11,7 @@ Build-Prozess fuer Web, PWA und native Store-Releases (Android AAB).
 - **Package:** `package.json` — Scripts und Abhaengigkeiten
 - **Entry:** `index.html` → `src/main.tsx` — HTML-Shell
 - **Android-Modul:** `android/` — Kotlin-Hülle (Gradle 8.5, AGP 8.2.2, JDK 17, compileSdk 35)
-- **Signing-Config:** `android/app/build.gradle` — liest `AREGO_*`-Env-Vars oder `keystore.properties`
+- **Signing-Config:** `android/app/build.gradle` — liest `AREGOLAND_*`-Env-Vars oder `keystore.properties`
 - **Initial-Bundle-Task:** `android/app/build.gradle` → `copyInitialBundle` — kopiert das jüngste `dist/bundles/bundle-*.tar.gz` als `assets/initial-bundle.tar.gz` ins APK (siehe OTA in `architecture.md`)
 - **Release-Skript:** `android/release-aab.sh` — Build + jarsigner-Verify + Forgejo-Release inkl. AAB-Asset und sha256
 
@@ -49,7 +49,7 @@ Build-Prozess fuer Web, PWA und native Store-Releases (Android AAB).
 - Wird auf dem Aregoland-Server (`ssh aregoland`) bereits bereitgestellt — `ANDROID_HOME=/opt/android-sdk`, in `~/.bashrc` exportiert.
 
 ### Keystore (einmalig)
-Der Release-Keystore liegt **außerhalb** des Repos unter `/root/Aregoland/secrets/aregoland.jks`. Er wird **nicht** ins Git committet, kein Hardcoding der Passwörter — Build liest sie über `AREGO_*`-Env-Vars (alternativ `keystore.properties` im Repo-Root, ebenfalls `.gitignore`d).
+Der Release-Keystore liegt **außerhalb** des Repos unter `/root/Aregoland/secrets/aregoland.jks`. Er wird **nicht** ins Git committet, kein Hardcoding der Passwörter — Build liest sie über `AREGOLAND_*`-Env-Vars (alternativ `keystore.properties` im Repo-Root, ebenfalls `.gitignore`d).
 
 Erst-Erzeugung (nur einmal pro App-Identität ausführen — verlorener Keystore = neue App-Identität im Play Store):
 ```bash
@@ -67,10 +67,10 @@ Hinweis: PKCS12-Keystores erlauben kein abweichendes Key-Passwort — Store- und
 Anschließend Env-Datei anlegen (ebenfalls `chmod 600`):
 ```
 # /root/Aregoland/secrets/keystore.env
-AREGO_KEYSTORE_PATH=/root/Aregoland/secrets/aregoland.jks
-AREGO_KEYSTORE_PASSWORD=<storePass>
-AREGO_KEY_ALIAS=aregoland
-AREGO_KEY_PASSWORD=<storePass>
+AREGOLAND_KEYSTORE_PATH=/root/Aregoland/secrets/aregoland.jks
+AREGOLAND_KEYSTORE_PASSWORD=<storePass>
+AREGOLAND_KEY_ALIAS=aregoland
+AREGOLAND_KEY_PASSWORD=<storePass>
 ```
 
 ### Build-Aufruf

@@ -10,7 +10,7 @@ Aregoland nutzt EUDI für drei Dinge:
 2. **Wiederherstellung deines Aregoland-Kontos** — bei Geräteverlust ohne Recovery-Schlüssel
 3. **Zahlung deines Aregoland-Abos** — sobald produktiv (statt Stripe oder Kreditkarte)
 
-EUDI ersetzt **nicht** deine AregoID. Du behältst deinen pseudonymen Aregoland-Account — EUDI ist nur die staatliche Bestätigung, dass dahinter eine echte Person steht.
+EUDI ersetzt **nicht** deine Aregoland-ID. Du behältst deinen pseudonymen Aregoland-Account — EUDI ist nur die staatliche Bestätigung, dass dahinter eine echte Person steht.
 
 ## Was kann ich damit machen?
 
@@ -35,11 +35,11 @@ In den Einstellungen → **Sicherheit & FSK** wählst du **„EUDI verifizieren"
 3. **Die Wallet bestätigt** zusätzlich deine **Altersstufe** (FSK 12/16/18), ebenfalls als kryptografischer Beweis ohne Klarname.
 4. **Aregoland markiert** deine FSK-Stufe als **verifiziert**. Funktionen, die deine Stufe brauchen, schalten sich frei.
 
-Ergebnis: Aregoland weiß „diese AregoID gehört zu einer Person, die mindestens 16 Jahre alt ist und einen bestimmten EUDI-Hash hat" — ohne den Namen zu kennen.
+Ergebnis: Aregoland weiß „diese Aregoland-ID gehört zu einer Person, die mindestens 16 Jahre alt ist und einen bestimmten EUDI-Hash hat" — ohne den Namen zu kennen.
 
 ### Schritt 3 — Pseudonymität bleibt
 
-Wichtig: dein **Klarname** liegt **niemals** bei Aregoland. Wer mit dir chattet, sieht den Anzeigenamen, den du selbst gewählt hast (Vor-/Nachname, Spitzname oder AregoID). EUDI ist nur die Bestätigung „eine echte Person ist dahinter, in der und der Altersgruppe".
+Wichtig: dein **Klarname** liegt **niemals** bei Aregoland. Wer mit dir chattet, sieht den Anzeigenamen, den du selbst gewählt hast (Vor-/Nachname, Spitzname oder Aregoland-ID). EUDI ist nur die Bestätigung „eine echte Person ist dahinter, in der und der Altersgruppe".
 
 ## EUDI bei Konto-Wiederherstellung
 
@@ -47,8 +47,8 @@ Wenn du dein Gerät verlierst:
 
 1. **Auf dem neuen Gerät** öffnest du Aregoland → **„Wiederherstellen"**
 2. **EUDI-Wallet** wird befragt → liefert deinen EUDI-Hash
-3. **Aregoland-Server schaut** in der Datenbank: gibt es eine AregoID mit diesem Hash?
-4. **Ja** → AregoID, FSK-Stufe und Abo-Status werden zurückgegeben. Aregoland erzeugt einen neuen kryptografischen Schlüssel — die alte AregoID bleibt erhalten.
+3. **Aregoland-Server schaut** in der Datenbank: gibt es eine Aregoland-ID mit diesem Hash?
+4. **Ja** → Aregoland-ID, FSK-Stufe und Abo-Status werden zurückgegeben. Aregoland erzeugt einen neuen kryptografischen Schlüssel — die alte Aregoland-ID bleibt erhalten.
 5. **Mit Cloud-Backup** *(falls aktiviert)* werden zusätzlich deine lokalen Daten zurückgespielt — der Hash ist gleichzeitig Teil des Backup-Schlüssels.
 
 Mehr siehe `Bedienung/3 Willkommen.md`.
@@ -76,7 +76,7 @@ Aber: bei missbräuchlichem Verhalten (z.B. „Brand New Start" um einen Block z
 Wenn jemand Aregoland für eine Straftat missbraucht:
 
 1. **Behörde stellt rechtlich gültige Anfrage** an Aregoland zu einem konkreten Vorfall
-2. **Aregoland gibt** den **EUDI-Hash** der beteiligten AregoID heraus
+2. **Aregoland gibt** den **EUDI-Hash** der beteiligten Aregoland-ID heraus
 3. **Behörde fragt** dann die **EUDI-Authority** (das offizielle Behörden-Backend) nach der **realen Identität** zu diesem Hash
 4. **Aregoland selbst kennt den Klarnamen nicht** — wir sind „Briefkasten", kein Ermittler
 5. **Aregoland blockiert das Konto nicht eigenmächtig** — der Rechtsstaat führt das Verfahren

@@ -4,7 +4,7 @@
  * Im Browser: kein Effekt — die Helfer geben null zurueck und Listener
  * laufen ins Leere. Im nativen Shell ist window.AregoNative durch
  * addJavascriptInterface gesetzt; native Events kommen als CustomEvents
- * ("aregonative:*") am window an.
+ * ("aregolandnative:*") am window an.
  */
 
 import { registerPushToken } from '@/app/lib/signal/push-wakeup';
@@ -46,7 +46,7 @@ export function isNativeShell(): boolean {
 /**
  * Holt den aktuellen FCM-Token von der nativen Bruecke (oder null).
  * Stoesst zugleich einen async-Refresh an — das Ergebnis kommt als
- * 'aregonative:fcm-token-changed'-Event.
+ * 'aregolandnative:fcm-token-changed'-Event.
  */
 export function getNativeFcmToken(): string | null {
   const api = typeof window !== 'undefined' ? window.AregoNative : undefined;
@@ -62,7 +62,7 @@ export function getNativeFcmToken(): string | null {
 /**
  * Registriert den FCM-Token des nativen Shells beim Signaling-Server
  * (ECDSA-signiert mit der Identitaet aus dem WebView). Hoert auf
- * 'aregonative:fcm-token-changed' fuer Token-Rotation.
+ * 'aregolandnative:fcm-token-changed' fuer Token-Rotation.
  *
  * Gibt eine Cleanup-Funktion zurueck (Listener abmelden).
  * No-Op im Browser oder wenn FCM in der nativen Hülle nicht konfiguriert ist.
@@ -90,9 +90,9 @@ export function setupNativePushRegistration(identity: UserIdentity): () => void 
     const detail = (e as CustomEvent<{ token?: string }>).detail;
     if (detail?.token) void registerIfFresh(detail.token);
   };
-  window.addEventListener('aregonative:fcm-token-changed', onTokenChanged);
+  window.addEventListener('aregolandnative:fcm-token-changed', onTokenChanged);
 
   return () => {
-    window.removeEventListener('aregonative:fcm-token-changed', onTokenChanged);
+    window.removeEventListener('aregolandnative:fcm-token-changed', onTokenChanged);
   };
 }

@@ -4,7 +4,7 @@
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-SIGNALING_SERVICE="arego-signaling"
+SIGNALING_SERVICE="aregoland-signaling"
 FLAG_FILE="/root/.signaling-restart-pending"
 
 if [[ $EUID -ne 0 ]]; then
@@ -13,17 +13,17 @@ if [[ $EUID -ne 0 ]]; then
 fi
 
 # ── systemd Service-File aktualisieren (falls geändert) ──────────────────────
-src="$SCRIPT_DIR/arego-signaling.service"
-dst="/etc/systemd/system/arego-signaling.service"
+src="$SCRIPT_DIR/aregoland-signaling.service"
+dst="/etc/systemd/system/aregoland-signaling.service"
 if [[ ! -f "$dst" ]] || ! diff -q "$src" "$dst" > /dev/null 2>&1; then
   cp "$src" "$dst"
   systemctl daemon-reload
-  echo "  ✓ arego-signaling.service aktualisiert"
+  echo "  ✓ aregoland-signaling.service aktualisiert"
 fi
 
 # ── Docker-Image bauen ───────────────────────────────────────────────────────
-echo "→ Docker-Image bauen: arego-signaling ..."
-docker build --no-cache -t arego-signaling "$SCRIPT_DIR/signaling-server" --quiet
+echo "→ Docker-Image bauen: aregoland-signaling ..."
+docker build --no-cache -t aregoland-signaling "$SCRIPT_DIR/signaling-server" --quiet
 echo "  ✓ Image bereit"
 
 # ── Signaling-Server neu starten ─────────────────────────────────────────────
@@ -40,7 +40,7 @@ fi
 
 # ── Code-Verifikation ────────────────────────────────────────────────────────
 echo "→ Code-Verifikation ..."
-CONTAINER_HASH=$(docker exec arego-signaling md5sum /home/node/app/server.js | cut -d" " -f1)
+CONTAINER_HASH=$(docker exec aregoland-signaling md5sum /home/node/app/server.js | cut -d" " -f1)
 LOCAL_HASH=$(md5sum "$SCRIPT_DIR/signaling-server/server.js" | cut -d" " -f1)
 if [ "$CONTAINER_HASH" != "$LOCAL_HASH" ]; then
   echo "  ✗ Code im Container stimmt nicht mit lokalem Code überein!" >&2

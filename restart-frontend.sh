@@ -67,7 +67,7 @@ echo "  ✓ version.json geschrieben"
 
 # ── systemd Service-Files aktualisieren (falls geändert) ─────────────────────
 SERVICES_CHANGED=0
-for svc in arego-vite.service; do
+for svc in aregoland-vite.service; do
   src="$SCRIPT_DIR/$svc"
   dst="/etc/systemd/system/$svc"
   if [[ -f "$src" ]] && { [[ ! -f "$dst" ]] || ! diff -q "$src" "$dst" > /dev/null 2>&1; }; then
@@ -81,7 +81,7 @@ if [[ $SERVICES_CHANGED -eq 1 ]]; then
 fi
 
 # ── Vite Dev-Server stoppen (Production nutzt dist/ über Nginx) ──────────────
-VITE_SERVICE="arego-vite"
+VITE_SERVICE="aregoland-vite"
 if systemctl is-active --quiet "$VITE_SERVICE" 2>/dev/null; then
   echo "→ Vite Dev-Server stoppen (Production braucht ihn nicht) ..."
   systemctl stop "$VITE_SERVICE"

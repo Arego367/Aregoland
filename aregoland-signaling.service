@@ -1,6 +1,6 @@
 [Unit]
-Description=Arego Chat — Signaling Server (Docker)
-Documentation=https://github.com/Aregoland/arego-chat
+Description=Aregoland — Signaling Server (Docker)
+Documentation=https://forgejo.aregoland.de/aregoland/aregoland
 After=network.target docker.service
 Requires=docker.service
 
@@ -10,17 +10,17 @@ Restart=always
 RestartSec=5
 
 # Image muss vor dem Start gebaut sein (start.sh macht das)
-ExecStartPre=-/usr/bin/docker stop arego-signaling
-ExecStartPre=-/usr/bin/docker rm arego-signaling
+ExecStartPre=-/usr/bin/docker stop aregoland-signaling
+ExecStartPre=-/usr/bin/docker rm aregoland-signaling
 ExecStart=/usr/bin/docker run \
     --rm \
-    --name arego-signaling \
+    --name aregoland-signaling \
     -p 127.0.0.1:3001:3001 \
     -v /root/Aregoland/signaling-server/data:/home/node/app/data \
     --memory=128m \
     --cpus=0.5 \
-    arego-signaling
-ExecStop=/usr/bin/docker stop arego-signaling
+    aregoland-signaling
+ExecStop=/usr/bin/docker stop aregoland-signaling
 
 [Install]
 WantedBy=multi-user.target

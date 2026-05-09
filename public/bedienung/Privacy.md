@@ -8,9 +8,9 @@ Privatsphäre ist eine der **fünf Säulen** von Aregoland. Hier erklären wir k
 
 ### Auf deinem Gerät (lokal)
 
-* Dein **Privat-Schlüssel** — der mathematische Schlüssel deiner AregoID
+* Dein **Privat-Schlüssel** — der mathematische Schlüssel deiner Aregoland-ID
 * Dein **Profil** — Name, Foto, Adressen, Kontaktdaten, soziale Links
-* Dein **Adressbuch** — alle deine Kontakte mit AregoID, Public Key, Anzeigename
+* Dein **Adressbuch** — alle deine Kontakte mit Aregoland-ID, Public Key, Anzeigename
 * Deine **Listen** (Kategorien für Kontakte)
 * Deine **Anrufhistorie**
 * Dein **Kalender** mit Terminen, Erinnerungen, Zeitblöcken, Geburtstagen
@@ -26,12 +26,12 @@ Aregoland-Server haben **keinen** dieser Inhalte als Klartext. Bei Räumen liegt
 
 Bewusst minimal:
 
-* **AregoID** + **öffentlicher Schlüssel** — als Anker, damit andere dich erreichen können
+* **Aregoland-ID** + **öffentlicher Schlüssel** — als Anker, damit andere dich erreichen können
 * **EUDI-Hash** *(wenn hinterlegt)* — als Anker für Wiederherstellung und FSK-Stufe
-* **Verzeichnis-Eintrag** *(nur wenn aktiv)* — Anzeigename, AregoID, Public Key (TTL 7 Tage)
+* **Verzeichnis-Eintrag** *(nur wenn aktiv)* — Anzeigename, Aregoland-ID, Public Key (TTL 7 Tage)
 * **Pre-Keys** für asynchrone Erstkontakte (Einweg-Pakete, nach Verbrauch gelöscht)
 * **Push-Tokens** für stille Wakeup-Pushes (keine Inhalte)
-* **Verwalter-Verknüpfung** für Kind-Konten (Verwalter-AregoID ↔ Kind-AregoID)
+* **Verwalter-Verknüpfung** für Kind-Konten (Verwalter-Aregoland-ID ↔ Kind-Aregoland-ID)
 * **Cloud-Backup-Datei** *(wenn aktiv, nur mit Abo)* — verschlüsselt
 * **Liste öffentlicher Räume** — nur wo der Gründer aktiv „öffentlich auffindbar" gemacht hat
 * **Kurzlebiger Offline-Puffer** für Raum-Nachrichten und persönliche Inbox-Pakete (verschlüsselt, im Speicher)
@@ -52,7 +52,7 @@ Standard-Verhalten:
 | Daten | Sichtbar für |
 |---|---|
 | Name (Vor-/Nach-) | Wer dich als Kontakt hat |
-| AregoID | Wer dich als Kontakt hat |
+| Aregoland-ID | Wer dich als Kontakt hat |
 | Profilfoto | Wer dich als Kontakt hat |
 | Status-Text | Wer dich als Kontakt hat |
 | Adressen | Niemand *(Default)* — du wählst pro Kategorie |
@@ -76,7 +76,7 @@ In den Einstellungen → **Privatsphäre → Profil-Sichtbarkeit** stellst du pr
 Einstellungen → Privatsphäre → **„Im Verzeichnis auffindbar"**:
 
 * **Aus** *(Default)*: Du tauchst in keiner Suche auf. Andere finden dich nur, wenn du ihnen aktiv deinen QR-Code/Kurzcode gibst.
-* **An**: Anzeigename, AregoID und Public Key landen im Verzeichnis. Andere können dich per Suche finden (Mindestens 4 Zeichen Eingabe).
+* **An**: Anzeigename, Aregoland-ID und Public Key landen im Verzeichnis. Andere können dich per Suche finden (Mindestens 4 Zeichen Eingabe).
 
 Einträge im Verzeichnis haben eine **TTL von 7 Tagen** — wenn deine App in der Zeit nicht den Eintrag erneuert (was sie tut, sobald du online bist), verfällt er. So sammeln sich keine toten Einträge.
 
@@ -84,11 +84,11 @@ Einträge im Verzeichnis haben eine **TTL von 7 Tagen** — wenn deine App in de
 
 ## Wer kann mit dir kommunizieren?
 
-Aregoland hat aktuell **keinen** „nur Freunde dürfen schreiben"-Modus. Wer deine AregoID hat (z.B. via QR oder Verzeichnis), kann dir schreiben. Wenn du das nicht willst:
+Aregoland hat aktuell **keinen** „nur Freunde dürfen schreiben"-Modus. Wer deine Aregoland-ID hat (z.B. via QR oder Verzeichnis), kann dir schreiben. Wenn du das nicht willst:
 
 * **Block** — die Person kommt nicht durch (siehe `Bedienung/4 Post.md`).
 * **Verzeichnis aus** — niemand findet dich neu.
-* **QR/Kurzcode nur an Vertraute** — du steuerst, wer deine AregoID kennt.
+* **QR/Kurzcode nur an Vertraute** — du steuerst, wer deine Aregoland-ID kennt.
 
 Geplant ist eine feinere Anrufe-Filterung („Anrufe nur von Kontakten") — kommt mit Sender Keys und der Vertrauens-Strukturen.
 
@@ -144,7 +144,7 @@ In der App: Einstellungen → Privatsphäre → **„Daten exportieren"** — li
 
 ### Konto löschen
 
-Aktuell über den **Support-Chat** (siehe `Bedienung/2.3 Hilfe.md`). Wir entfernen alle deine Server-Spuren (AregoID, EUDI-Hash, Verzeichnis-Eintrag, Push-Token, Pre-Keys, Verwalter-Verknüpfungen). Lokale Daten löschst du selbst durch Deinstallation der App. Mit EUDI (sobald produktiv) wird Self-Service-Löschung möglich.
+Aktuell über den **Support-Chat** (siehe `Bedienung/2.3 Hilfe.md`). Wir entfernen alle deine Server-Spuren (Aregoland-ID, EUDI-Hash, Verzeichnis-Eintrag, Push-Token, Pre-Keys, Verwalter-Verknüpfungen). Lokale Daten löschst du selbst durch Deinstallation der App. Mit EUDI (sobald produktiv) wird Self-Service-Löschung möglich.
 
 ## Privatsphäre-Defaults — was ist Standard?
 
@@ -170,8 +170,8 @@ Du musst aktiv mehr freigeben, um sichtbarer zu werden — nicht aktiv weniger, 
 Was passiert mit meinen Daten wenn Aregoland mal eingestellt wird?
 Server-Daten werden gelöscht. Du verlierst Cloud-Backup und Verzeichnis-Eintrag — lokale Daten auf deinem Gerät bleiben. Open Source: andere können den Code übernehmen, Self-Hosted ist geplant. Komplette Abschaltung im klassischen Sinn ist daher unwahrscheinlich.
 
-Kann ich Aregoland nutzen ohne dass irgendwer meine AregoID irgendwo sieht?
-Nicht ganz: Aregoland-Server muss deine AregoID kennen (sonst kann niemand dich erreichen). Du kannst aber das **Verzeichnis aus** lassen — dann sieht nur, wem du selbst die AregoID gegeben hast.
+Kann ich Aregoland nutzen ohne dass irgendwer meine Aregoland-ID irgendwo sieht?
+Nicht ganz: Aregoland-Server muss deine Aregoland-ID kennen (sonst kann niemand dich erreichen). Du kannst aber das **Verzeichnis aus** lassen — dann sieht nur, wem du selbst die Aregoland-ID gegeben hast.
 
 Wer sieht meine Online-Anwesenheit?
 Wer dich als Kontakt hat **und** wer selbst seinen Online-Status nicht versteckt (Gegenseitigkeit). Versteckst du deinen Status, siehst auch du keine fremden Status.
@@ -180,17 +180,17 @@ Werden meine Standortdaten verarbeitet?
 Standardmäßig nein. Wenn du Aregoland Standortzugriff erlaubt hast (z.B. für Adress-Eingabe in Termine), liegt der Standort lokal — Server bekommt nichts. Standort wird nicht für Tracking verwendet.
 
 Was passiert wenn ich „Profil löschen" tippe?
-Dein lokales Profil-Objekt (Foto, Name, Adressen, Kontaktdaten, soziale Links) wird gelöscht. Deine AregoID und dein Konto bleiben — du tauchst nur mit AregoID auf, ohne Inhalte.
+Dein lokales Profil-Objekt (Foto, Name, Adressen, Kontaktdaten, soziale Links) wird gelöscht. Deine Aregoland-ID und dein Konto bleiben — du tauchst nur mit Aregoland-ID auf, ohne Inhalte.
 
 Werden meine Daten ins EU-Ausland transferiert?
 Aregoland-Server stehen in Deutschland (Hetzner). EUDI ist EU-weit. Push-Anbieter (Apple, Google) sind US-Konzerne — Push-Tokens gehen daher in die USA, ohne Inhalte. Andere Drittanbieter sind alle EU.
 
-Kann jemand meine AregoID erraten?
+Kann jemand meine Aregoland-ID erraten?
 Sehr unwahrscheinlich. AregoIDs werden aus deinem Public Key gehasht — der Hash hat einen sehr großen Wertebereich, zufälliges Erraten praktisch unmöglich. Aber: AregoIDs werden in Lists gepostet (z.B. wenn du sie in eine Email schreibst). Behandle sie wie eine Telefonnummer.
 
 Was wenn ich gestalkt werde?
 * Verzeichnis aus (Stalker findet dich nicht über Suche)
-* AregoID nur an Vertraute weitergeben
+* Aregoland-ID nur an Vertraute weitergeben
 * Person blockieren (geplant: Block sieht der andere als „blockiert" — gegen Eskalations-Spiral)
 * Bei Bedrohung: Polizei. Aregoland kooperiert über Briefkasten-Prinzip mit Behörden, EUDI-Hash wird weitergegeben.
 
@@ -204,7 +204,7 @@ Werden meine Daten zur Werbe-Optimierung genutzt?
 Nein. Aregoland hat keine Werbung, keine Werbe-Verträge, keine Datennutzungs-Lizenz an irgendwen. Werbung in Räumen ist nur dann erlaubt, wenn der Nutzer sie aktiv für sich anschaltet — und auch dann nur Aregoland-eigene Werbung, nie externe Netzwerke wie Google.
 
 Kann ich Aregoland anonym nutzen?
-Pseudonym ja: deine AregoID identifiziert dich, aber dein Klarname ist nicht zwingend angegeben. Mit EUDI später kommt eine Altersbestätigung dazu, ohne den Klarnamen preiszugeben. Vollständig anonym (gar keine Bindung an eine Person) ist mit EUDI später nicht mehr möglich — wir nutzen EUDI für Alters-Schutz, nicht für Klarname-Pflicht.
+Pseudonym ja: deine Aregoland-ID identifiziert dich, aber dein Klarname ist nicht zwingend angegeben. Mit EUDI später kommt eine Altersbestätigung dazu, ohne den Klarnamen preiszugeben. Vollständig anonym (gar keine Bindung an eine Person) ist mit EUDI später nicht mehr möglich — wir nutzen EUDI für Alters-Schutz, nicht für Klarname-Pflicht.
 
 Was passiert mit Daten in Räumen wenn ich austrete?
 Lokale Inhalte des Raums werden auf deinem Gerät gelöscht. Server-Verzeichnis-Einträge, die deinen Beitritt vermerkt hatten, werden bereinigt. Was andere Mitglieder noch sehen (z.B. „Du bist beigetreten am 04.05.2026"), bleibt in deren lokalen Logs.

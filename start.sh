@@ -5,8 +5,8 @@
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-SIGNALING_SERVICE="arego-signaling"
-VITE_SERVICE="arego-vite"
+SIGNALING_SERVICE="aregoland-signaling"
+VITE_SERVICE="aregoland-vite"
 NGINX_SERVICE="nginx"
 
 # ── Root-Check ────────────────────────────────────────────────────────────────
@@ -16,13 +16,13 @@ if [[ $EUID -ne 0 ]]; then
 fi
 
 # ── 1. Signaling-Server Docker-Image bauen ────────────────────────────────────
-echo "→ Docker-Image bauen: arego-signaling (--no-cache) ..."
-docker build --no-cache -t arego-signaling "$SCRIPT_DIR/signaling-server" --quiet
+echo "→ Docker-Image bauen: aregoland-signaling (--no-cache) ..."
+docker build --no-cache -t aregoland-signaling "$SCRIPT_DIR/signaling-server" --quiet
 echo "  ✓ Image bereit"
 
 # ── 2. systemd Service-Files installieren (nur wenn geändert) ─────────────────
 SERVICES_CHANGED=0
-for svc in arego-signaling.service arego-vite.service; do
+for svc in aregoland-signaling.service aregoland-vite.service; do
   src="$SCRIPT_DIR/$svc"
   dst="/etc/systemd/system/$svc"
   if [[ ! -f "$dst" ]] || ! diff -q "$src" "$dst" > /dev/null 2>&1; then
@@ -52,7 +52,7 @@ fi
 
 # ── 4. Code-Verifikation ─────────────────────────────────────────────────────
 echo "→ Code-Verifikation: Container vs. lokaler Code ..."
-CONTAINER_HASH=$(docker exec arego-signaling md5sum /home/node/app/server.js | cut -d" " -f1)
+CONTAINER_HASH=$(docker exec aregoland-signaling md5sum /home/node/app/server.js | cut -d" " -f1)
 LOCAL_HASH=$(md5sum "$SCRIPT_DIR/signaling-server/server.js" | cut -d" " -f1)
 if [ "$CONTAINER_HASH" != "$LOCAL_HASH" ]; then
   echo "  ✗ FEHLER: Code im Container stimmt nicht mit lokalem Code überein!" >&2
@@ -94,10 +94,10 @@ echo "  Signaling: ws://127.0.0.1:3001    (nur intern, via Nginx-Proxy)"
 echo "  Nginx:     HTTPS :443 (SSL-Terminierung, Reverse Proxy)"
 echo ""
 echo " Logs live:"
-echo "  journalctl -fu arego-vite"
-echo "  journalctl -fu arego-signaling"
+echo "  journalctl -fu aregoland-vite"
+echo "  journalctl -fu aregoland-signaling"
 echo "  journalctl -fu nginx"
 echo ""
 echo " Stoppen:"
-echo "  systemctl stop arego-vite arego-signaling nginx"
+echo "  systemctl stop aregoland-vite aregoland-signaling nginx"
 echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"

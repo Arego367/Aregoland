@@ -54,7 +54,7 @@ Bis dahin: Aregoland-Server **könnten theoretisch** Raum-Inhalte lesen. Wir tun
 
 ### Identität
 
-* **Dein Konto-Schlüssel** ist ein **ECDSA-P256-Schlüsselpaar**. Der **private Teil** verlässt nie dein Gerät. Der **öffentliche Teil** wird gehasht — daraus entsteht deine **AregoID**. So weiß die Welt nicht, was dein Schlüssel ist; sie sieht nur die ID.
+* **Dein Konto-Schlüssel** ist ein **ECDSA-P256-Schlüsselpaar**. Der **private Teil** verlässt nie dein Gerät. Der **öffentliche Teil** wird gehasht — daraus entsteht deine **Aregoland-ID**. So weiß die Welt nicht, was dein Schlüssel ist; sie sieht nur die ID.
 * **Aregoland sieht nie deinen privaten Schlüssel.** Wenn du dich „anmeldest", signierst du mit dem privaten Schlüssel — der Server prüft nur die Signatur. Kein Passwort, keine Datenbank-Einträge mit Hash-Salt.
 * **Daher gibt's auch kein „Passwort vergessen"** — und damit keine Angriffsfläche für Phishing oder Datenbank-Lecks.
 
@@ -77,12 +77,12 @@ Wenn dein Internet-Anschluss keine direkte Verbindung zulässt (z.B. strenge Fir
 
 Bewusst minimal:
 
-* **AregoID** + **öffentlicher Schlüssel** — damit dich andere finden und Nachrichten an dich senden können (und du dich verifizieren kannst)
+* **Aregoland-ID** + **öffentlicher Schlüssel** — damit dich andere finden und Nachrichten an dich senden können (und du dich verifizieren kannst)
 * **EUDI-Hash** *(wenn du ihn hinterlegt hast)* — als Anker für FSK-Stufe und Wiederherstellung
-* **Verzeichnis-Eintrag** *(wenn du „Im Verzeichnis auffindbar" angeschaltet hast)* — Anzeigename, AregoID, öffentlicher Schlüssel; mit 7-Tage-TTL (verfällt, wenn du nicht erneuerst)
+* **Verzeichnis-Eintrag** *(wenn du „Im Verzeichnis auffindbar" angeschaltet hast)* — Anzeigename, Aregoland-ID, öffentlicher Schlüssel; mit 7-Tage-TTL (verfällt, wenn du nicht erneuerst)
 * **Pre-Keys** für asynchrone Erstkontakte (Einweg-Pakete, vom Server nach Verbrauch gelöscht)
 * **Push-Tokens** für stille Wakeup-Pushes — keine Inhalte
-* **Verwalter-Verknüpfung** für Kind-Konten — nur welche Eltern-AregoID welche Kind-AregoID verwaltet
+* **Verwalter-Verknüpfung** für Kind-Konten — nur welche Eltern-Aregoland-ID welche Kind-Aregoland-ID verwaltet
 * **Cloud-Backup-Datei** *(wenn du es nutzt)* — verschlüsselt, Server kann nichts lesen
 * **Liste öffentlicher Räume** — nur Räume die der Gründer aktiv als „öffentlich auffindbar" markiert hat
 * **Kurzlebiger Offline-Puffer** für Raum-Nachrichten und persönliche Inbox-Nachrichten

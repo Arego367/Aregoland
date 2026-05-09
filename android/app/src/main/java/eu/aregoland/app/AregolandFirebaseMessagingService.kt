@@ -28,7 +28,7 @@ import org.json.JSONObject
  * grundsaetzlich keine Nachrichteninhalte (P2P-Prinzip), nur Metadaten zum
  * Routing (z. B. Raum-ID).
  */
-class AregoFirebaseMessagingService : FirebaseMessagingService() {
+class AregolandFirebaseMessagingService : FirebaseMessagingService() {
 
     override fun onNewToken(token: String) {
         Log.d(TAG, "onNewToken (len=${token.length})")

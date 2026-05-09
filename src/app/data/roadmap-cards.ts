@@ -89,7 +89,7 @@ const allItems: RoadmapItem[] = [
   },
   {
     title: "Backup & Recovery",
-    desc: "Erweitertes Backup im .arego Format, komplett E2E verschluesselt. Recovery per Datei-Upload und Shamir's Secret Sharing — dein Schluessel wird aufgeteilt, damit kein einzelner Punkt alles verlieren kann.",
+    desc: "Erweitertes Backup im .aregoland Format, komplett E2E verschluesselt. Recovery per Datei-Upload und Shamir's Secret Sharing — dein Schluessel wird aufgeteilt, damit kein einzelner Punkt alles verlieren kann.",
     cards: ["identity/crypto-keys"],
   },
   {

@@ -528,7 +528,7 @@ function BackupSubmenu({ onBack, t }: { onBack: () => void; t: (key: string, opt
             </div>
           ) : (
             <>
-              <input ref={fileInputRef} type="file" accept=".arego" onChange={handleFileSelect} className="hidden" />
+              <input ref={fileInputRef} type="file" accept=".aregoland" onChange={handleFileSelect} className="hidden" />
               <button
                 onClick={() => fileInputRef.current?.click()}
                 className="w-full bg-gray-800/50 border-2 border-dashed border-gray-600 hover:border-blue-500 rounded-2xl p-6 text-center transition-colors"

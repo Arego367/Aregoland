@@ -39,14 +39,14 @@ class MainActivity : ComponentActivity() {
     private val fcmReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
             when (intent.action) {
-                AregoFirebaseMessagingService.ACTION_NEW_TOKEN -> {
-                    val token = intent.getStringExtra(AregoFirebaseMessagingService.EXTRA_TOKEN) ?: return
-                    dispatchEvent("aregonative:fcm-token-changed", JSONObject().put("token", token))
+                AregolandFirebaseMessagingService.ACTION_NEW_TOKEN -> {
+                    val token = intent.getStringExtra(AregolandFirebaseMessagingService.EXTRA_TOKEN) ?: return
+                    dispatchEvent("aregolandnative:fcm-token-changed", JSONObject().put("token", token))
                 }
-                AregoFirebaseMessagingService.ACTION_WAKEUP -> {
-                    val raw = intent.getStringExtra(AregoFirebaseMessagingService.EXTRA_PAYLOAD)
+                AregolandFirebaseMessagingService.ACTION_WAKEUP -> {
+                    val raw = intent.getStringExtra(AregolandFirebaseMessagingService.EXTRA_PAYLOAD)
                     val payload = parseJson(raw)
-                    dispatchEvent("aregonative:push-wakeup", payload)
+                    dispatchEvent("aregolandnative:push-wakeup", payload)
                 }
             }
         }
@@ -89,7 +89,7 @@ class MainActivity : ComponentActivity() {
         }
         setContentView(webView)
 
-        AregoFirebaseMessagingService.ensureChannel(applicationContext)
+        AregolandFirebaseMessagingService.ensureChannel(applicationContext)
         maybeRequestNotificationPermission()
 
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
@@ -111,8 +111,8 @@ class MainActivity : ComponentActivity() {
     override fun onStart() {
         super.onStart()
         val filter = IntentFilter().apply {
-            addAction(AregoFirebaseMessagingService.ACTION_NEW_TOKEN)
-            addAction(AregoFirebaseMessagingService.ACTION_WAKEUP)
+            addAction(AregolandFirebaseMessagingService.ACTION_NEW_TOKEN)
+            addAction(AregolandFirebaseMessagingService.ACTION_WAKEUP)
         }
         LocalBroadcastManager.getInstance(this).registerReceiver(fcmReceiver, filter)
     }
@@ -148,10 +148,10 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun consumeNotificationPayload(intent: Intent?) {
-        val raw = intent?.getStringExtra(AregoFirebaseMessagingService.EXTRA_NOTIFICATION_PAYLOAD)
+        val raw = intent?.getStringExtra(AregolandFirebaseMessagingService.EXTRA_NOTIFICATION_PAYLOAD)
             ?: return
         val payload = parseJson(raw)
-        dispatchEvent("aregonative:notification-clicked", payload)
+        dispatchEvent("aregolandnative:notification-clicked", payload)
     }
 
     private fun maybeRequestNotificationPermission() {

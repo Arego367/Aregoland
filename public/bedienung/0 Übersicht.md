@@ -23,7 +23,7 @@ Pro Hauptkachel oder Querschnitts-Thema eine Datei. Nummerierung folgt der Inhal
 | Datei | Thema |
 |---|---|
 | `2 Mein Konto.md` | Profil, QR-Code, Support, Einstellungen |
-| `3 Willkommen.md` | Erster App-Start, AregoID, EUDI-Setup, Konto-Wiederherstellung |
+| `3 Willkommen.md` | Erster App-Start, Aregoland-ID, EUDI-Setup, Konto-Wiederherstellung |
 | `4 Post.md` | Chats, Sprachnachrichten, Dateien teilen |
 | `5 Anrufe.md` | Anrufhistorie, Audio-/Videoanrufe |
 | `6 Kontakte.md` | Kontakte hinzufügen, verwalten, blockieren |

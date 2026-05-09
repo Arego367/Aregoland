@@ -56,7 +56,7 @@ Das Skript nutzt `$SCRIPT_DIR` für portable Pfade. Ablauf:
 ```bash
 pnpm install --frozen-lockfile  # Fallback: pnpm install
 pnpm build                      # dist/ neu bauen — KRITISCH
-systemctl stop arego-vite       # Vite Dev-Server stoppen (falls aktiv)
+systemctl stop aregoland-vite       # Vite Dev-Server stoppen (falls aktiv)
 systemctl restart nginx         # Nginx neu starten (nicht nur reload)
 ```
 
@@ -100,7 +100,7 @@ cd /root/Aregoland && git log -1          # Welcher Commit läuft?
 git fetch origin main && git reset --hard origin/main  # Code aktuell?
 pnpm install && pnpm build                # Neu bauen
 ls -la dist/assets/index-*.js             # dist/ aktuell? (Datum prüfen)
-systemctl status arego-vite               # Vite Dev-Server aus?
+systemctl status aregoland-vite               # Vite Dev-Server aus?
 nginx -t                                  # Nginx Config OK?
 systemctl restart nginx                   # Nginx neu starten
 ```
