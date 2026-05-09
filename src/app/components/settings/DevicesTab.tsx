@@ -11,6 +11,7 @@ import {
   RefreshCw,
   Circle,
   Info,
+  ShieldAlert,
 } from "lucide-react";
 import * as AlertDialog from "@radix-ui/react-alert-dialog";
 import {
@@ -181,6 +182,21 @@ export default function DevicesTab({ onBack, onNavigateFsk }: DevicesTabProps) {
             </div>
           </div>
 
+          {/* Software-Schlüssel-Banner (Sub e Phase 1): aktuelles Gerät hat keinen Hardware-Bound-Key */}
+          {(!ownIdentity?.keyMaterial || ownIdentity.keyMaterial === 'software') && (
+            <div className="bg-amber-500/10 border border-amber-500/30 rounded-2xl p-4">
+              <div className="flex items-start gap-3">
+                <ShieldAlert size={18} className="text-amber-400 shrink-0 mt-0.5" />
+                <div className="space-y-1">
+                  <p className="text-sm font-medium text-amber-100">Dieses Gerät nutzt einen Software-Schlüssel</p>
+                  <p className="text-xs text-amber-100/80 leading-relaxed">
+                    Diebstahl-Schutz ist reduziert — der private Schlüssel liegt im Browser-Storage und kann beim Geräte-Auslesen extrahiert werden. Hardware-gebundene Schlüssel (StrongBox/TEE auf Android, Secure Enclave auf iOS, WebAuthn-Authenticator im Browser) folgen in einer kommenden App-Version.
+                  </p>
+                </div>
+              </div>
+            </div>
+          )}
+
           {error && (
             <div className="bg-red-500/10 border border-red-500/30 rounded-2xl p-3 text-sm text-red-300">
               {error}
@@ -250,6 +266,15 @@ export default function DevicesTab({ onBack, onNavigateFsk }: DevicesTabProps) {
                               {isOwn && (
                                 <span className="text-xs bg-blue-500/20 text-blue-300 px-2 py-0.5 rounded-full">
                                   Dieses Gerät
+                                </span>
+                              )}
+                              {device.hasAttestation ? (
+                                <span className="text-xs bg-green-500/20 text-green-300 px-2 py-0.5 rounded-full" title="Hardware-gebundener Schlüssel">
+                                  Hardware
+                                </span>
+                              ) : (
+                                <span className="text-xs bg-gray-700/40 text-gray-400 px-2 py-0.5 rounded-full" title="Software-Schlüssel im Browser-Storage">
+                                  Software
                                 </span>
                               )}
                               <button

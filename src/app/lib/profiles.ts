@@ -190,6 +190,7 @@ export async function createSeparatedProfile(
     publicKeyJwk,
     privateKeyJwk,
     createdAt: new Date().toISOString(),
+    keyMaterial: 'software' as const,
   };
   localStorage.setItem("aregoland_identity", JSON.stringify(identity));
   localStorage.setItem("aregoland_eudi_hash", eudiHash);

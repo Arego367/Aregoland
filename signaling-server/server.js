@@ -305,9 +305,12 @@ async function initDb() {
       device_name    TEXT DEFAULT NULL,
       created_at     TEXT NOT NULL,
       last_seen_at   TEXT NOT NULL,
+      attestation    TEXT DEFAULT NULL,
       PRIMARY KEY (eudi_hash, aregoland_id)
     )
   `);
+  // Sub e Phase 1: attestation-Spalte für hardware-bound-Schlüssel-Attestation (optional, persistiert wenn vom Client geliefert)
+  try { db.run(`ALTER TABLE eudi_identity_link ADD COLUMN attestation TEXT DEFAULT NULL`); } catch {}
   db.run(`CREATE INDEX IF NOT EXISTS idx_eudi_identity_link_aregoland ON eudi_identity_link(aregoland_id)`);
 
   // Backfill: bestehende user_auth.eudi_hash-Einträge in eudi_identity_link überführen
@@ -509,6 +512,13 @@ function readBinaryBody(req, maxBytes = 10 * 1024 * 1024) {
   });
 }
 
+// Vergleicht zwei ECDSA-JWK-Public-Keys auf strikte Gleichheit der relevanten Felder.
+// (Sub e Phase 1: Basis für Klon-Erkennung im WS-Auth.)
+function jwkPublicKeyEquals(a, b) {
+  if (!a || !b) return false;
+  return a.kty === b.kty && a.crv === b.crv && a.x === b.x && a.y === b.y;
+}
+
 // ── ECDSA-Signaturverifikation ────────────────────────────────────────────────
 async function verifyEcdsaSignature(aregolandId, signatureBase64, dataToVerify) {
   const rows = db.exec(`SELECT public_key_jwk FROM user_directory WHERE aregoland_id = ?`, [aregolandId]);
@@ -536,19 +546,21 @@ async function verifyEcdsaSignature(aregolandId, signatureBase64, dataToVerify) 
 function listLinkedIdentities(eudiHash) {
   if (!db || !eudiHash) return [];
   const rows = db.exec(
-    `SELECT aregoland_id, is_primary, is_separated, device_name, created_at, last_seen_at
+    `SELECT aregoland_id, is_primary, is_separated, device_name, created_at, last_seen_at, attestation
      FROM eudi_identity_link WHERE eudi_hash = ?
      ORDER BY is_separated ASC, is_primary DESC, created_at ASC`,
     [eudiHash]
   );
   if (!rows.length || !rows[0].values.length) return [];
-  return rows[0].values.map(([id, primary, separated, name, created, lastSeen]) => ({
+  return rows[0].values.map(([id, primary, separated, name, created, lastSeen, attestation]) => ({
     aregoland_id: id,
     is_primary: !!primary,
     is_separated: !!separated,
     device_name: name,
     created_at: created,
     last_seen_at: lastSeen,
+    // Sub e Phase 1: Hardware-Attestation. NULL = software-key, sonst = hardware-bound.
+    has_attestation: !!attestation,
   }));
 }
 
@@ -2298,11 +2310,13 @@ const server = createServer(async (req, res) => {
   }
 
   // ── POST /identity/link — neues Gerät am EUDI-Hash registrieren ───────────
-  // Body: { eudi_hash, aregoland_id, device_name? }. Erstes Gerät wird primär.
+  // Body: { eudi_hash, aregoland_id, device_name?, attestation? }. Erstes Gerät wird primär.
+  // attestation (Sub e Phase 1) ist ein optionaler String — Aregoland persistiert ihn wenn vorhanden,
+  // verifiziert ihn aber in Phase 1 noch nicht. Phase 2 fügt Android-Key-Attestation und WebAuthn hinzu.
   if (req.method === 'POST' && req.url === '/identity/link') {
     try {
       const body = await readBody(req);
-      const { eudi_hash, aregoland_id, device_name } = JSON.parse(body);
+      const { eudi_hash, aregoland_id, device_name, attestation } = JSON.parse(body);
       if (!eudi_hash || !aregoland_id) {
         res.writeHead(400, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'eudi_hash und aregoland_id erforderlich' }));
@@ -2313,6 +2327,9 @@ const server = createServer(async (req, res) => {
       if (!id) {
         res.writeHead(400); res.end(JSON.stringify({ error: 'invalid_aregoland_id' })); return;
       }
+      const attestationValue = typeof attestation === 'string' && attestation.length > 0
+        ? attestation.slice(0, 4096)
+        : null;
       // Prüfen ob diese Aregoland-ID schon unter einem anderen EUDI verknüpft ist
       const conflict = db.exec(
         `SELECT eudi_hash FROM eudi_identity_link WHERE aregoland_id = ? AND eudi_hash != ?`,
@@ -2324,7 +2341,7 @@ const server = createServer(async (req, res) => {
         return;
       }
 
-      // Bereits unter dieses EUDI verknüpft? — dann nur device_name + last_seen aktualisieren
+      // Bereits unter dieses EUDI verknüpft? — dann nur device_name + last_seen + attestation aktualisieren
       const existing = db.exec(
         `SELECT is_primary FROM eudi_identity_link WHERE eudi_hash = ? AND aregoland_id = ?`,
         [normalized, id]
@@ -2332,7 +2349,14 @@ const server = createServer(async (req, res) => {
       const now = new Date().toISOString();
 
       if (existing.length && existing[0].values.length) {
-        if (typeof device_name === 'string') {
+        if (attestationValue !== null) {
+          db.run(
+            `UPDATE eudi_identity_link SET device_name = COALESCE(?, device_name),
+                                          attestation = ?, last_seen_at = ?
+             WHERE eudi_hash = ? AND aregoland_id = ?`,
+            [typeof device_name === 'string' ? device_name.slice(0, 80) : null, attestationValue, now, normalized, id]
+          );
+        } else if (typeof device_name === 'string') {
           db.run(
             `UPDATE eudi_identity_link SET device_name = ?, last_seen_at = ?
              WHERE eudi_hash = ? AND aregoland_id = ?`,
@@ -2352,9 +2376,9 @@ const server = createServer(async (req, res) => {
         const name = typeof device_name === 'string' ? device_name.slice(0, 80) : null;
         db.run(
           `INSERT INTO eudi_identity_link
-             (eudi_hash, aregoland_id, is_primary, is_separated, device_name, created_at, last_seen_at)
-           VALUES (?, ?, ?, 0, ?, ?, ?)`,
-          [normalized, id, isPrimary, name, now, now]
+             (eudi_hash, aregoland_id, is_primary, is_separated, device_name, created_at, last_seen_at, attestation)
+           VALUES (?, ?, ?, 0, ?, ?, ?, ?)`,
+          [normalized, id, isPrimary, name, now, now, attestationValue]
         );
         // Spiegeln in user_auth.eudi_hash für Legacy-Pfade (Backup-Recovery etc.)
         const userExists = db.exec(`SELECT 1 FROM user_auth WHERE aregoland_id = ?`, [id]);
@@ -3478,12 +3502,33 @@ wss.on('connection', (ws) => {
       `, [aregolandId, aboStatus, aboGueltigBis, fskStufe, now]);
 
       // Public Key in user_directory speichern (für Familien-Kontaktaustausch)
+      // Sub e Phase 1: Klon-Erkennung — sobald für eine Aregoland-ID ein public_key_jwk
+      // hinterlegt ist, ist dieser monoton (kein legitimer Wechsel ohne neue Aregoland-ID,
+      // siehe Multi-Device + EUDI-Recovery in Sub b). Eintreffender Mismatch = Klon-Versuch
+      // → Auth ablehnen. Sub f hängt hier den intrusion_alert-Push an.
       if (msg.publicKeyJwk) {
+        const existingKey = db.exec(
+          `SELECT public_key_jwk FROM user_directory WHERE aregoland_id = ?`, [aregolandId]
+        );
+        if (existingKey.length && existingKey[0].values.length && existingKey[0].values[0][0]) {
+          let stored = null;
+          try { stored = JSON.parse(existingKey[0].values[0][0]); } catch {}
+          if (stored && !jwkPublicKeyEquals(stored, msg.publicKeyJwk)) {
+            ws.send(JSON.stringify({
+              type: 'auth_error',
+              error: 'public_key_mismatch',
+              message: 'Sicherheitsprüfung fehlgeschlagen — diese Aregoland-ID gehört zu einem anderen Schlüsselpaar.',
+            }));
+            ws.close(4003, 'Public key mismatch');
+            return;
+          }
+        }
         db.run(
           `INSERT INTO user_directory (aregoland_id, display_name, public_key_jwk, updated_at)
            VALUES (?, ?, ?, ?)
            ON CONFLICT(aregoland_id) DO UPDATE SET
-             public_key_jwk = COALESCE(excluded.public_key_jwk, user_directory.public_key_jwk),
+             display_name = COALESCE(NULLIF(excluded.display_name, ''), user_directory.display_name),
+             public_key_jwk = excluded.public_key_jwk,
              updated_at = excluded.updated_at`,
           [aregolandId, msg.displayName ?? '', JSON.stringify(msg.publicKeyJwk), now]
         );

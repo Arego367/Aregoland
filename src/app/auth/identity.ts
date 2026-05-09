@@ -6,12 +6,21 @@ import {
 import { initSubscription, loadSubscription } from "./subscription";
 import { initFsk, loadFsk, saveFsk, type FskStatus } from "./fsk";
 
+/**
+ * Schlüsselmaterial-Backend einer Identität (Sub e Phase 1).
+ *  - 'software':         lokal in localStorage (aktueller Default)
+ *  - 'hardware-android': Android-Keystore-Backed (Phase 2)
+ *  - 'hardware-webauthn':WebAuthn-Authenticator (Phase 2)
+ */
+export type KeyMaterial = 'software' | 'hardware-android' | 'hardware-webauthn';
+
 export interface UserIdentity {
   aregolandId: string;
   displayName: string;
   publicKeyJwk: JsonWebKey;
   privateKeyJwk: JsonWebKey;
   createdAt: string;
+  keyMaterial?: KeyMaterial;
 }
 
 /** Server-seitige Kind-Daten (von GET /whoami) */
@@ -41,6 +50,7 @@ export async function createIdentity(displayName: string): Promise<UserIdentity>
     publicKeyJwk,
     privateKeyJwk,
     createdAt: new Date().toISOString(),
+    keyMaterial: 'software',
   };
 
   localStorage.setItem(STORAGE_KEY, JSON.stringify(identity));
@@ -126,6 +136,7 @@ export async function createChildIdentity(
     publicKeyJwk,
     privateKeyJwk,
     createdAt: new Date().toISOString(),
+    keyMaterial: 'software' as KeyMaterial,
     accountType: 'child' as const,
     parentId,
     fsk,
@@ -180,6 +191,7 @@ export interface LinkedDevice {
   createdAt: string;
   lastSeenAt: string;
   online: boolean;
+  hasAttestation: boolean;
 }
 
 interface ServerLinkedRow {
@@ -190,6 +202,7 @@ interface ServerLinkedRow {
   created_at: string;
   last_seen_at: string;
   online?: boolean;
+  has_attestation?: boolean;
 }
 
 function mapLinked(rows: ServerLinkedRow[] | undefined): LinkedDevice[] {
@@ -202,6 +215,7 @@ function mapLinked(rows: ServerLinkedRow[] | undefined): LinkedDevice[] {
     createdAt: r.created_at,
     lastSeenAt: r.last_seen_at,
     online: !!r.online,
+    hasAttestation: !!r.has_attestation,
   }));
 }
 
@@ -275,6 +289,7 @@ export async function recoverByEudiHash(hash: string): Promise<RecoverResult> {
             createdAt: identity.createdAt,
             lastSeenAt: identity.createdAt,
             online: true,
+            hasAttestation: false,
           }],
         },
       };
@@ -351,6 +366,7 @@ export async function addThisDeviceToEudi(
     publicKeyJwk,
     privateKeyJwk,
     createdAt: new Date().toISOString(),
+    keyMaterial: 'software',
   };
   localStorage.setItem(STORAGE_KEY, JSON.stringify(identity));
 
