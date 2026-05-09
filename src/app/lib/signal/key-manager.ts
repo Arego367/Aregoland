@@ -14,7 +14,7 @@
 import { KeyHelper } from '@privacyresearch/libsignal-protocol-typescript';
 import type { KeyPairType, SignedPreKeyPairType, PreKeyPairType } from '@privacyresearch/libsignal-protocol-typescript';
 import { SignalStore } from './signal-store';
-import { signData } from '@/app/auth/crypto';
+import { signData, type SigningKey } from '@/app/auth/crypto';
 
 const SIGNED_PRE_KEY_ROTATION_MS = 7 * 24 * 60 * 60 * 1000; // 7 Tage
 const ONE_TIME_PRE_KEY_BATCH = 50;
@@ -93,12 +93,12 @@ export interface KeyManagerResult {
  * - Füllt One-Time-Pre-Keys auf
  *
  * @param aregolandId - Die Arego-ID des Nutzers
- * @param privateKeyJwk - Der ECDSA P-256 Private Key (für Signatur)
+ * @param signingKey - Signatur-Backend (Software-JWK oder WebAuthn)
  * @param serverBaseUrl - Server-URL für Pre-Key-Upload
  */
 export async function initializeKeyManager(
   aregolandId: string,
-  privateKeyJwk: JsonWebKey,
+  signingKey: SigningKey,
   serverBaseUrl: string,
 ): Promise<KeyManagerResult> {
   const store = new SignalStore();
@@ -152,7 +152,7 @@ export async function initializeKeyManager(
     if (currentSignedPreKey) {
       await uploadPreKeyBundle(
         aregolandId,
-        privateKeyJwk,
+        signingKey,
         serverBaseUrl,
         identityKeyPair,
         currentSignedPreKey,
@@ -169,7 +169,7 @@ export async function initializeKeyManager(
  */
 export async function replenishIfNeeded(
   aregolandId: string,
-  privateKeyJwk: JsonWebKey,
+  signingKey: SigningKey,
   serverBaseUrl: string,
   store: SignalStore,
   remainingKeysOnServer: number,
@@ -182,7 +182,7 @@ export async function replenishIfNeeded(
   await saveMeta(meta);
 
   if (newPreKeys.length > 0) {
-    await replenishPreKeys(aregolandId, privateKeyJwk, serverBaseUrl, newPreKeys);
+    await replenishPreKeys(aregolandId, signingKey, serverBaseUrl, newPreKeys);
   }
 }
 
@@ -216,7 +216,7 @@ async function loadCurrentSignedPreKey(
 
 async function uploadPreKeyBundle(
   aregolandId: string,
-  privateKeyJwk: JsonWebKey,
+  signingKey: SigningKey,
   serverBaseUrl: string,
   identityKeyPair: KeyPairType,
   signedPreKey: SignedPreKeyPairType,
@@ -225,7 +225,7 @@ async function uploadPreKeyBundle(
   const timestamp = new Date().toISOString();
   const identityKeyB64 = arrayBufferToBase64(identityKeyPair.pubKey);
   const dataToSign = aregolandId + identityKeyB64 + timestamp;
-  const signature = await signData(privateKeyJwk, dataToSign);
+  const signature = await signData(signingKey, dataToSign);
 
   const payload = {
     arego_id: aregolandId,
@@ -255,13 +255,13 @@ async function uploadPreKeyBundle(
 
 async function replenishPreKeys(
   aregolandId: string,
-  privateKeyJwk: JsonWebKey,
+  signingKey: SigningKey,
   serverBaseUrl: string,
   newPreKeys: PreKeyPairType[],
 ): Promise<void> {
   const timestamp = new Date().toISOString();
   const dataToSign = aregolandId + 'replenish' + timestamp;
-  const signature = await signData(privateKeyJwk, dataToSign);
+  const signature = await signData(signingKey, dataToSign);
 
   const payload = {
     arego_id: aregolandId,

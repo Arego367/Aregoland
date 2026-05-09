@@ -182,7 +182,8 @@ export default function DevicesTab({ onBack, onNavigateFsk }: DevicesTabProps) {
             </div>
           </div>
 
-          {/* Software-Schlüssel-Banner (Sub e Phase 1): aktuelles Gerät hat keinen Hardware-Bound-Key */}
+          {/* Software-Schlüssel-Banner: aktuelles Gerät hat keinen Hardware-Bound-Key.
+              Auto-Hide ab Sub e Phase 2 (1074a), sobald keyMaterial nicht 'software'. */}
           {(!ownIdentity?.keyMaterial || ownIdentity.keyMaterial === 'software') && (
             <div className="bg-amber-500/10 border border-amber-500/30 rounded-2xl p-4">
               <div className="flex items-start gap-3">
@@ -190,7 +191,7 @@ export default function DevicesTab({ onBack, onNavigateFsk }: DevicesTabProps) {
                 <div className="space-y-1">
                   <p className="text-sm font-medium text-amber-100">Dieses Gerät nutzt einen Software-Schlüssel</p>
                   <p className="text-xs text-amber-100/80 leading-relaxed">
-                    Diebstahl-Schutz ist reduziert — der private Schlüssel liegt im Browser-Storage und kann beim Geräte-Auslesen extrahiert werden. Hardware-gebundene Schlüssel (StrongBox/TEE auf Android, Secure Enclave auf iOS, WebAuthn-Authenticator im Browser) folgen in einer kommenden App-Version.
+                    Diebstahl-Schutz ist reduziert — der private Schlüssel liegt im Browser-Storage und kann beim Geräte-Auslesen extrahiert werden. Beim nächsten Geräte-Hinzufügen-Flow kannst du „Mit Hardware-Schlüssel sichern" anhaken (WebAuthn / Touch ID / Windows Hello), um auf einen nicht-extrahierbaren Hardware-Schlüssel zu wechseln.
                   </p>
                 </div>
               </div>
@@ -268,7 +269,15 @@ export default function DevicesTab({ onBack, onNavigateFsk }: DevicesTabProps) {
                                   Dieses Gerät
                                 </span>
                               )}
-                              {device.hasAttestation ? (
+                              {device.keyMaterial === 'hardware-webauthn' ? (
+                                <span className="text-xs bg-green-500/20 text-green-300 px-2 py-0.5 rounded-full" title="WebAuthn-Hardware-Authenticator (Touch ID / Windows Hello / YubiKey)">
+                                  WebAuthn
+                                </span>
+                              ) : device.keyMaterial === 'hardware-android' ? (
+                                <span className="text-xs bg-green-500/20 text-green-300 px-2 py-0.5 rounded-full" title="Android Keystore (StrongBox/TEE)">
+                                  Android-Keystore
+                                </span>
+                              ) : device.hasAttestation ? (
                                 <span className="text-xs bg-green-500/20 text-green-300 px-2 py-0.5 rounded-full" title="Hardware-gebundener Schlüssel">
                                   Hardware
                                 </span>

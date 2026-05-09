@@ -1,7 +1,8 @@
 import { motion, AnimatePresence } from "motion/react";
-import { MessageCircle, ArrowRight, UserPlus, History, ShieldAlert, ChevronLeft, Camera, Loader2, ChevronDown, ShieldCheck, Smartphone, HardDrive, Lock, Check, Cloud, Users } from "lucide-react";
+import { MessageCircle, ArrowRight, UserPlus, History, ShieldAlert, ChevronLeft, Camera, Loader2, ChevronDown, ShieldCheck, Smartphone, HardDrive, Lock, Check, Cloud, Users, Fingerprint } from "lucide-react";
 import { useState, useRef, useEffect, useCallback } from "react";
 import { decodeChildLinkPayload, createChildIdentity, recoverByEudiHash, addThisDeviceToEudi, replaceDeviceOnEudi, defaultDeviceName, type RecoverFoundResult, type LinkedDevice } from "@/app/auth/identity";
+import { isWebAuthnAvailable } from "@/app/auth/crypto";
 import { readBackupFile, decryptBackup, restoreBackup, downloadAndRestoreCloudBackup, fetchOnlineContacts, getRestoredSpaces, type BackupFileInfo } from "@/app/lib/backup";
 import { saveFsk, type FskStatus } from "@/app/auth/fsk";
 import { Html5Qrcode } from "html5-qrcode";
@@ -38,6 +39,9 @@ export default function WelcomeScreen({ onGetStarted }: WelcomeScreenProps) {
   const [eudiExisting, setEudiExisting] = useState<RecoverFoundResult | null>(null);
   const [decisionPending, setDecisionPending] = useState(false);
   const [decisionError, setDecisionError] = useState<string | null>(null);
+  // Sub e Phase 2 (1074a): WebAuthn-Hardware-Schlüssel-Opt-in beim Geräte-Hinzufügen
+  const webauthnAvailable = isWebAuthnAvailable();
+  const [useHardwareKey, setUseHardwareKey] = useState(false);
   const [childError, setChildError] = useState<string | null>(null);
   const [childCreating, setChildCreating] = useState(false);
   const [childScanActive, setChildScanActive] = useState(false);
@@ -143,11 +147,13 @@ export default function WelcomeScreen({ onGetStarted }: WelcomeScreenProps) {
     setDecisionError(null);
     setDecisionPending(true);
     try {
-      await addThisDeviceToEudi(eudiHash.trim(), eudiExisting, defaultDeviceName());
+      await addThisDeviceToEudi(eudiHash.trim(), eudiExisting, defaultDeviceName(), { hardware: useHardwareKey });
       setEudiExisting(null);
       onGetStarted();
-    } catch {
-      setDecisionError(t('welcome.eudiHashError'));
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : '';
+      if (msg === 'webauthn_cancelled') setDecisionError("Hardware-Schlüssel-Anlage abgebrochen.");
+      else setDecisionError(t('welcome.eudiHashError'));
     } finally {
       setDecisionPending(false);
     }
@@ -158,11 +164,13 @@ export default function WelcomeScreen({ onGetStarted }: WelcomeScreenProps) {
     setDecisionError(null);
     setDecisionPending(true);
     try {
-      await replaceDeviceOnEudi(eudiHash.trim(), eudiExisting, target.aregolandId, defaultDeviceName());
+      await replaceDeviceOnEudi(eudiHash.trim(), eudiExisting, target.aregolandId, defaultDeviceName(), { hardware: useHardwareKey });
       setEudiExisting(null);
       onGetStarted();
-    } catch {
-      setDecisionError(t('welcome.eudiHashError'));
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : '';
+      if (msg === 'webauthn_cancelled') setDecisionError("Hardware-Schlüssel-Anlage abgebrochen.");
+      else setDecisionError(t('welcome.eudiHashError'));
     } finally {
       setDecisionPending(false);
     }
@@ -366,6 +374,27 @@ export default function WelcomeScreen({ onGetStarted }: WelcomeScreenProps) {
                       </p>
                     </div>
                   </div>
+
+                  {webauthnAvailable && (
+                    <button
+                      type="button"
+                      onClick={() => setUseHardwareKey(v => !v)}
+                      className={`w-full px-3 py-2.5 rounded-xl border transition-colors flex items-start gap-2.5 text-left ${useHardwareKey ? 'border-green-500/50 bg-green-500/10' : 'border-gray-700 bg-gray-900/40 hover:bg-gray-900/70'}`}
+                      aria-pressed={useHardwareKey}
+                      disabled={decisionPending}
+                    >
+                      <Fingerprint size={16} className={`shrink-0 mt-0.5 ${useHardwareKey ? 'text-green-400' : 'text-gray-400'}`} />
+                      <div className="flex-1 min-w-0">
+                        <p className="text-sm font-medium text-white">Mit Hardware-Schlüssel sichern</p>
+                        <p className="text-xs text-gray-400 leading-relaxed">
+                          WebAuthn (Touch&nbsp;ID, Windows&nbsp;Hello, Sicherheits-Stick) — der private Schlüssel verlässt das Gerät nie.
+                        </p>
+                      </div>
+                      <span className={`shrink-0 h-4 w-4 mt-1 rounded border ${useHardwareKey ? 'bg-green-500 border-green-500' : 'border-gray-600'} flex items-center justify-center`}>
+                        {useHardwareKey && <Check size={11} className="text-white" />}
+                      </span>
+                    </button>
+                  )}
 
                   <button
                     onClick={handleAddThisDevice}

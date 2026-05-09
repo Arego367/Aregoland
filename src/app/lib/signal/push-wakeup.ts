@@ -6,7 +6,7 @@
  * ECDSA aus der Identitaet im WebView.
  */
 
-import { signData } from '@/app/auth/crypto';
+import { signData, type SigningKey } from '@/app/auth/crypto';
 
 const SIGNALING_BASE_URL =
   (import.meta as any).env?.VITE_SIGNALING_URL_HTTP ??
@@ -14,13 +14,13 @@ const SIGNALING_BASE_URL =
 
 export async function registerPushToken(
   aregolandId: string,
-  privateKeyJwk: JsonWebKey,
+  signingKey: SigningKey,
   token: string,
   provider: 'fcm' | 'apns',
 ): Promise<void> {
   const timestamp = new Date().toISOString();
   const dataToSign = aregolandId + token + timestamp;
-  const signature = await signData(privateKeyJwk, dataToSign);
+  const signature = await signData(signingKey, dataToSign);
 
   const resp = await fetch(`${SIGNALING_BASE_URL}/push/register`, {
     method: 'POST',

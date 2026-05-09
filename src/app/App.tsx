@@ -39,7 +39,7 @@ import ChatScreen from "@/app/components/ChatScreen";
 import DocumentsScreen from "@/app/components/DocumentsScreen";
 import CalendarScreen from "@/app/components/CalendarScreen";
 import { type CalendarEvent } from "@/app/types";
-import { loadIdentity, UserIdentity, setKindStatus } from "@/app/auth/identity";
+import { loadIdentity, UserIdentity, setKindStatus, getSigningKey } from "@/app/auth/identity";
 import { signData } from "@/app/auth/crypto";
 import { loadSubscription, hasAccess, initSubscription, getEffectiveStatus } from "@/app/auth/subscription";
 import { loadFsk, initFsk, saveFsk, type FskLevel, type FskStatus } from "@/app/auth/fsk";
@@ -612,7 +612,7 @@ export default function App() {
     // Signal Key-Manager initialisieren (ARE-342)
     const serverBase = `${window.location.protocol}//${window.location.host}`;
     import('@/app/lib/signal/key-manager').then(({ initializeKeyManager }) => {
-      initializeKeyManager(identity.aregolandId, identity.privateKeyJwk, serverBase)
+      initializeKeyManager(identity.aregolandId, getSigningKey(identity), serverBase)
         .then((result) => {
           manager.setSignalStore(result.store);
           console.log('[App] Signal Key-Manager initialisiert', result.isNewIdentity ? '(neue Identität)' : '(geladen)');
@@ -939,7 +939,7 @@ export default function App() {
           // Offline-Queue: Ausstehende Verwalter-Einstellungen abholen (Kind-Konten)
           if (identity && msg.is_child) {
             const ts = new Date().toISOString();
-            signData(identity.privateKeyJwk, identity.aregolandId + 'pending' + ts).then(sig => {
+            signData(getSigningKey(identity), identity.aregolandId + 'pending' + ts).then(sig => {
               const params = new URLSearchParams({ requester_id: identity.aregolandId, signature: sig, timestamp: ts });
               fetch(`/child-settings/pending/${encodeURIComponent(identity.aregolandId)}?${params}`)
                 .then(r => r.ok ? r.json() : null)

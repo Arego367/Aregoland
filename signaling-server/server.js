@@ -311,6 +311,10 @@ async function initDb() {
   `);
   // Sub e Phase 1: attestation-Spalte für hardware-bound-Schlüssel-Attestation (optional, persistiert wenn vom Client geliefert)
   try { db.run(`ALTER TABLE eudi_identity_link ADD COLUMN attestation TEXT DEFAULT NULL`); } catch {}
+  // Sub e Phase 2 (1074a): vom Client gemeldetes Schlüssel-Backend ('software' | 'hardware-webauthn' | 'hardware-android')
+  try { db.run(`ALTER TABLE eudi_identity_link ADD COLUMN key_material TEXT DEFAULT NULL`); } catch {}
+  // Sub e Phase 2 (1074a): Server-Format-Validierung der Attestation erfolgreich (1) oder nicht/fehlt (0). Voll-Chain-Verifikation = Sub-c.
+  try { db.run(`ALTER TABLE eudi_identity_link ADD COLUMN attestation_verified INTEGER DEFAULT 0`); } catch {}
   db.run(`CREATE INDEX IF NOT EXISTS idx_eudi_identity_link_aregoland ON eudi_identity_link(aregoland_id)`);
 
   // Backfill: bestehende user_auth.eudi_hash-Einträge in eudi_identity_link überführen
@@ -519,8 +523,19 @@ function jwkPublicKeyEquals(a, b) {
   return a.kty === b.kty && a.crv === b.crv && a.x === b.x && a.y === b.y;
 }
 
-// ── ECDSA-Signaturverifikation ────────────────────────────────────────────────
-async function verifyEcdsaSignature(aregolandId, signatureBase64, dataToVerify) {
+// ── Signaturverifikation (Software-ECDSA + WebAuthn, Sub e Phase 2 / 1074a) ──
+// Akzeptiert beide Signatur-Formate transparent. Caller-Endpoints brauchen keine
+// Verzweigung — sie übergeben weiter den Signatur-String aus dem Request-Body.
+//
+//  - Software-Pfad: rohe ECDSA-Signatur (Base64 von WebCrypto) über die UTF-8-
+//    Bytes des dataToVerify-Strings. Bestehender 1.x-Verifier bleibt unverändert.
+//  - WebAuthn-Pfad: signature beginnt mit 'WA1:' und enthält ein Base64URL-JSON
+//    {s, a, c} mit Signatur, authenticatorData und clientDataJSON. Der Server
+//    validiert: clientData.type === 'webauthn.get', clientData.challenge ===
+//    Base64URL(SHA-256(dataToVerify)), und die ECDSA-Signatur über
+//    authenticatorData || sha256(clientDataJSON) gegen den gespeicherten
+//    public_key_jwk.
+async function verifyEcdsaSignature(aregolandId, signature, dataToVerify) {
   const rows = db.exec(`SELECT public_key_jwk FROM user_directory WHERE aregoland_id = ?`, [aregolandId]);
   if (!rows.length || !rows[0].values.length || !rows[0].values[0][0]) return false;
   try {
@@ -528,7 +543,10 @@ async function verifyEcdsaSignature(aregolandId, signatureBase64, dataToVerify) 
     const key = await globalThis.crypto.subtle.importKey(
       'jwk', jwk, { name: 'ECDSA', namedCurve: 'P-256' }, false, ['verify']
     );
-    const sig = Buffer.from(signatureBase64, 'base64');
+    if (typeof signature === 'string' && signature.startsWith('WA1:')) {
+      return await verifyWebAuthnAssertion(key, signature.slice(4), dataToVerify);
+    }
+    const sig = Buffer.from(signature, 'base64');
     const data = new TextEncoder().encode(dataToVerify);
     return await globalThis.crypto.subtle.verify(
       { name: 'ECDSA', hash: 'SHA-256' }, key, sig, data
@@ -536,6 +554,111 @@ async function verifyEcdsaSignature(aregolandId, signatureBase64, dataToVerify) 
   } catch {
     return false;
   }
+}
+
+// ── WebAuthn-Assertion-Verifikation (Sub e Phase 2 / 1074a) ──────────────────
+// Wrapping-Format des Clients: 'WA1:' + Base64URL(JSON({s, a, c})) mit
+//   s = ECDSA-Signatur (DER, vom Authenticator), Base64URL
+//   a = authenticatorData,                       Base64URL
+//   c = clientDataJSON,                          Base64URL
+async function verifyWebAuthnAssertion(publicKey, payloadB64Url, dataToVerify) {
+  try {
+    const payloadBytes = base64UrlToBuffer(payloadB64Url);
+    const payload = JSON.parse(Buffer.from(payloadBytes).toString('utf8'));
+    if (!payload || typeof payload.s !== 'string' || typeof payload.a !== 'string' || typeof payload.c !== 'string') return false;
+    const sigDer = base64UrlToBuffer(payload.s);
+    const authData = base64UrlToBuffer(payload.a);
+    const clientDataJSON = base64UrlToBuffer(payload.c);
+
+    // 1) Replay-/Bind-Prüfung: clientData.challenge MUSS SHA-256(dataToVerify) sein.
+    const clientData = JSON.parse(Buffer.from(clientDataJSON).toString('utf8'));
+    if (clientData.type !== 'webauthn.get') return false;
+    const expectedChallenge = new Uint8Array(
+      await globalThis.crypto.subtle.digest('SHA-256', new TextEncoder().encode(dataToVerify))
+    );
+    const challengeBytes = base64UrlToBuffer(clientData.challenge);
+    if (!buffersEqual(challengeBytes, expectedChallenge)) return false;
+
+    // 2) Signatur über authenticatorData || sha256(clientDataJSON) verifizieren.
+    const cdHash = new Uint8Array(await globalThis.crypto.subtle.digest('SHA-256', clientDataJSON));
+    const signed = new Uint8Array(authData.length + cdHash.length);
+    signed.set(authData, 0);
+    signed.set(cdHash, authData.length);
+    // WebAuthn-Signaturen sind DER-encoded; WebCrypto erwartet IEEE P1363 (raw r||s).
+    const sigRaw = derToRawSignatureP256(sigDer);
+    if (!sigRaw) return false;
+    return await globalThis.crypto.subtle.verify(
+      { name: 'ECDSA', hash: 'SHA-256' }, publicKey, sigRaw, signed
+    );
+  } catch {
+    return false;
+  }
+}
+
+// Format-only-Validator für attestation-Strings (Sub e Phase 2 / 1074a).
+// Keine Trust-Chain, kein Signature-Verify — nur strukturelle Plausibilität.
+function validateAttestationFormat(keyMaterial, attestationB64) {
+  try {
+    if (keyMaterial === 'hardware-webauthn') {
+      // attestationObject = CBOR mit Top-Level-Map {fmt, attStmt, authData}.
+      // Wir prüfen nur, dass es sich um plausibles CBOR mit Map-Header handelt
+      // und dass die Größe in einem realistischen Rahmen liegt.
+      const bytes = base64UrlToBuffer(attestationB64);
+      if (bytes.length < 32 || bytes.length > 4096) return false;
+      // CBOR Major Type 5 (Map) im ersten Byte: Top-3-Bits = 101.
+      const majorType = (bytes[0] >> 5) & 0x07;
+      return majorType === 5;
+    }
+    if (keyMaterial === 'hardware-android') {
+      // Android-Key-Attestation = X.509-Cert-Chain. Prüfen auf base64-decodierbar.
+      const bytes = base64UrlToBuffer(attestationB64);
+      return bytes.length >= 64 && bytes.length <= 4096;
+    }
+    return false;
+  } catch {
+    return false;
+  }
+}
+
+// Base64URL-Decoder (Buffer-frei, akzeptiert mit/ohne Padding).
+function base64UrlToBuffer(b64url) {
+  if (typeof b64url !== 'string' || !b64url.length) return new Uint8Array();
+  const padded = b64url.replace(/-/g, '+').replace(/_/g, '/') +
+    '='.repeat((4 - (b64url.length % 4)) % 4);
+  return new Uint8Array(Buffer.from(padded, 'base64'));
+}
+
+function buffersEqual(a, b) {
+  if (a.length !== b.length) return false;
+  let diff = 0;
+  for (let i = 0; i < a.length; i++) diff |= a[i] ^ b[i];
+  return diff === 0;
+}
+
+// DER → IEEE P1363 (raw 64 Bytes r||s) für ECDSA P-256.
+function derToRawSignatureP256(der) {
+  // SEQUENCE
+  if (der[0] !== 0x30) return null;
+  let offset = 2;
+  if (der[1] & 0x80) offset = 2 + (der[1] & 0x7f);
+  // INTEGER r
+  if (der[offset] !== 0x02) return null;
+  let rLen = der[offset + 1];
+  let rStart = offset + 2;
+  let r = der.slice(rStart, rStart + rLen);
+  if (r[0] === 0x00 && r.length > 32) r = r.slice(r.length - 32);
+  offset = rStart + rLen;
+  // INTEGER s
+  if (der[offset] !== 0x02) return null;
+  let sLen = der[offset + 1];
+  let sStart = offset + 2;
+  let s = der.slice(sStart, sStart + sLen);
+  if (s[0] === 0x00 && s.length > 32) s = s.slice(s.length - 32);
+  if (r.length > 32 || s.length > 32) return null;
+  const out = new Uint8Array(64);
+  out.set(r, 32 - r.length);
+  out.set(s, 64 - s.length);
+  return out;
 }
 
 // ── EUDI Identity Link Helper (Aufgabe 1070, Sub a) ──────────────────────────
@@ -546,13 +669,13 @@ async function verifyEcdsaSignature(aregolandId, signatureBase64, dataToVerify) 
 function listLinkedIdentities(eudiHash) {
   if (!db || !eudiHash) return [];
   const rows = db.exec(
-    `SELECT aregoland_id, is_primary, is_separated, device_name, created_at, last_seen_at, attestation
+    `SELECT aregoland_id, is_primary, is_separated, device_name, created_at, last_seen_at, attestation, key_material, attestation_verified
      FROM eudi_identity_link WHERE eudi_hash = ?
      ORDER BY is_separated ASC, is_primary DESC, created_at ASC`,
     [eudiHash]
   );
   if (!rows.length || !rows[0].values.length) return [];
-  return rows[0].values.map(([id, primary, separated, name, created, lastSeen, attestation]) => ({
+  return rows[0].values.map(([id, primary, separated, name, created, lastSeen, attestation, keyMaterial, attestationVerified]) => ({
     aregoland_id: id,
     is_primary: !!primary,
     is_separated: !!separated,
@@ -561,6 +684,10 @@ function listLinkedIdentities(eudiHash) {
     last_seen_at: lastSeen,
     // Sub e Phase 1: Hardware-Attestation. NULL = software-key, sonst = hardware-bound.
     has_attestation: !!attestation,
+    // Sub e Phase 2 (1074a): vom Client gemeldetes Schlüssel-Backend.
+    key_material: typeof keyMaterial === 'string' && keyMaterial.length > 0 ? keyMaterial : null,
+    // Sub e Phase 2 (1074a): Format-only-Validierung der Attestation erfolgreich.
+    attestation_verified: !!attestationVerified,
   }));
 }
 
@@ -2167,10 +2294,13 @@ const server = createServer(async (req, res) => {
   }
 
   // ── POST /eudi/register — EUDI-Hash mit Arego-ID verknüpfen (ARE-305) ──────
+  // Sub e Phase 2 (1074a): optional `attestation` + `key_material` für die
+  // erste Geräte-Verknüpfung (sonst kennt der Server bei WebAuthn-Registrierungen
+  // bis zum nächsten /identity/link kein Hardware-Material).
   if (req.method === 'POST' && req.url === '/eudi/register') {
     try {
       const body = await readBody(req);
-      const { aregoland_id, eudi_hash } = JSON.parse(body);
+      const { aregoland_id, eudi_hash, attestation, key_material } = JSON.parse(body);
       if (!aregoland_id || !eudi_hash) {
         res.writeHead(400, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'aregoland_id und eudi_hash erforderlich' }));
@@ -2202,6 +2332,13 @@ const server = createServer(async (req, res) => {
         db.run(`UPDATE user_auth SET eudi_hash = ? WHERE aregoland_id = ?`, [normalized, aregoland_id]);
       }
       // Spiegeln in eudi_identity_link — Erst-Registrierung ist primär, nicht abgespalten
+      const attestationValue = typeof attestation === 'string' && attestation.length > 0
+        ? attestation.slice(0, 4096) : null;
+      const keyMaterialValue = ['software', 'hardware-webauthn', 'hardware-android'].includes(key_material)
+        ? key_material : null;
+      const attestationVerified = attestationValue && keyMaterialValue
+        ? validateAttestationFormat(keyMaterialValue, attestationValue) ? 1 : 0
+        : 0;
       const linkExists = db.exec(
         `SELECT 1 FROM eudi_identity_link WHERE eudi_hash = ? AND aregoland_id = ?`,
         [normalized, aregoland_id]
@@ -2215,9 +2352,20 @@ const server = createServer(async (req, res) => {
         const isPrimary = !(existingPrimary.length && existingPrimary[0].values.length) ? 1 : 0;
         db.run(
           `INSERT INTO eudi_identity_link
-             (eudi_hash, aregoland_id, is_primary, is_separated, device_name, created_at, last_seen_at)
-           VALUES (?, ?, ?, 0, NULL, ?, ?)`,
-          [normalized, aregoland_id, isPrimary, now, now]
+             (eudi_hash, aregoland_id, is_primary, is_separated, device_name, created_at, last_seen_at, attestation, key_material, attestation_verified)
+           VALUES (?, ?, ?, 0, NULL, ?, ?, ?, ?, ?)`,
+          [normalized, aregoland_id, isPrimary, now, now, attestationValue, keyMaterialValue, attestationVerified]
+        );
+      } else if (attestationValue || keyMaterialValue) {
+        // Existierende Zeile updaten falls jetzt erstmals Attestation/Material vorliegt
+        db.run(
+          `UPDATE eudi_identity_link SET
+             attestation = COALESCE(?, attestation),
+             key_material = COALESCE(?, key_material),
+             attestation_verified = CASE WHEN ? IS NOT NULL THEN ? ELSE attestation_verified END,
+             last_seen_at = ?
+           WHERE eudi_hash = ? AND aregoland_id = ?`,
+          [attestationValue, keyMaterialValue, attestationValue, attestationVerified, now, normalized, aregoland_id]
         );
       } else {
         touchIdentityLastSeen(normalized, aregoland_id);
@@ -2355,13 +2503,14 @@ const server = createServer(async (req, res) => {
   }
 
   // ── POST /identity/link — neues Gerät am EUDI-Hash registrieren ───────────
-  // Body: { eudi_hash, aregoland_id, device_name?, attestation? }. Erstes Gerät wird primär.
-  // attestation (Sub e Phase 1) ist ein optionaler String — Aregoland persistiert ihn wenn vorhanden,
-  // verifiziert ihn aber in Phase 1 noch nicht. Phase 2 fügt Android-Key-Attestation und WebAuthn hinzu.
+  // Body: { eudi_hash, aregoland_id, device_name?, attestation?, key_material? }. Erstes Gerät wird primär.
+  // attestation (Sub e Phase 1) ist ein optionaler String — Aregoland persistiert ihn wenn vorhanden.
+  // Sub e Phase 2 (1074a): key_material zeigt das Schlüssel-Backend an, attestation_verified
+  // wird format-only gegen das jeweilige Schema geprüft (Voll-Chain-Verifikation = Sub-c).
   if (req.method === 'POST' && req.url === '/identity/link') {
     try {
       const body = await readBody(req);
-      const { eudi_hash, aregoland_id, device_name, attestation } = JSON.parse(body);
+      const { eudi_hash, aregoland_id, device_name, attestation, key_material } = JSON.parse(body);
       if (!eudi_hash || !aregoland_id) {
         res.writeHead(400, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'eudi_hash und aregoland_id erforderlich' }));
@@ -2375,6 +2524,12 @@ const server = createServer(async (req, res) => {
       const attestationValue = typeof attestation === 'string' && attestation.length > 0
         ? attestation.slice(0, 4096)
         : null;
+      const keyMaterialValue = ['software', 'hardware-webauthn', 'hardware-android'].includes(key_material)
+        ? key_material : null;
+      // Format-only-Validierung (Sub e Phase 2 / 1074a). Voll-Chain-Verifikation ist Sub-c.
+      const attestationVerified = attestationValue && keyMaterialValue
+        ? validateAttestationFormat(keyMaterialValue, attestationValue) ? 1 : 0
+        : 0;
       // Prüfen ob diese Aregoland-ID schon unter einem anderen EUDI verknüpft ist
       const conflict = db.exec(
         `SELECT eudi_hash FROM eudi_identity_link WHERE aregoland_id = ? AND eudi_hash != ?`,
@@ -2397,15 +2552,19 @@ const server = createServer(async (req, res) => {
         if (attestationValue !== null) {
           db.run(
             `UPDATE eudi_identity_link SET device_name = COALESCE(?, device_name),
-                                          attestation = ?, last_seen_at = ?
+                                          attestation = ?, last_seen_at = ?,
+                                          key_material = COALESCE(?, key_material),
+                                          attestation_verified = ?
              WHERE eudi_hash = ? AND aregoland_id = ?`,
-            [typeof device_name === 'string' ? device_name.slice(0, 80) : null, attestationValue, now, normalized, id]
+            [typeof device_name === 'string' ? device_name.slice(0, 80) : null, attestationValue, now, keyMaterialValue, attestationVerified, normalized, id]
           );
-        } else if (typeof device_name === 'string') {
+        } else if (typeof device_name === 'string' || keyMaterialValue) {
           db.run(
-            `UPDATE eudi_identity_link SET device_name = ?, last_seen_at = ?
+            `UPDATE eudi_identity_link SET device_name = COALESCE(?, device_name),
+                                          last_seen_at = ?,
+                                          key_material = COALESCE(?, key_material)
              WHERE eudi_hash = ? AND aregoland_id = ?`,
-            [device_name.slice(0, 80), now, normalized, id]
+            [typeof device_name === 'string' ? device_name.slice(0, 80) : null, now, keyMaterialValue, normalized, id]
           );
         } else {
           touchIdentityLastSeen(normalized, id);
@@ -2421,9 +2580,9 @@ const server = createServer(async (req, res) => {
         const name = typeof device_name === 'string' ? device_name.slice(0, 80) : null;
         db.run(
           `INSERT INTO eudi_identity_link
-             (eudi_hash, aregoland_id, is_primary, is_separated, device_name, created_at, last_seen_at, attestation)
-           VALUES (?, ?, ?, 0, ?, ?, ?, ?)`,
-          [normalized, id, isPrimary, name, now, now, attestationValue]
+             (eudi_hash, aregoland_id, is_primary, is_separated, device_name, created_at, last_seen_at, attestation, key_material, attestation_verified)
+           VALUES (?, ?, ?, 0, ?, ?, ?, ?, ?, ?)`,
+          [normalized, id, isPrimary, name, now, now, attestationValue, keyMaterialValue, attestationVerified]
         );
         // Spiegeln in user_auth.eudi_hash für Legacy-Pfade (Backup-Recovery etc.)
         const userExists = db.exec(`SELECT 1 FROM user_auth WHERE aregoland_id = ?`, [id]);

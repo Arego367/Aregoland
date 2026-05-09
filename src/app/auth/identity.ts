@@ -1,26 +1,56 @@
 import {
   generateIdentityKeyPair,
   deriveAregolandId,
+  deriveAregolandIdFromJwk,
   exportKeyPairAsJWK,
+  createWebAuthnCredential,
+  isWebAuthnAvailable,
+  type SigningKey,
 } from "./crypto";
 import { initSubscription, loadSubscription } from "./subscription";
 import { initFsk, loadFsk, saveFsk, type FskStatus } from "./fsk";
 
 /**
- * Schlüsselmaterial-Backend einer Identität (Sub e Phase 1).
- *  - 'software':         lokal in localStorage (aktueller Default)
- *  - 'hardware-android': Android-Keystore-Backed (Phase 2)
- *  - 'hardware-webauthn':WebAuthn-Authenticator (Phase 2)
+ * Schlüsselmaterial-Backend einer Identität.
+ *  - 'software':          lokal in localStorage (Default)
+ *  - 'hardware-android':  Android-Keystore-Backed (Sub b)
+ *  - 'hardware-webauthn': WebAuthn-Authenticator (Sub a / 1074a)
  */
 export type KeyMaterial = 'software' | 'hardware-android' | 'hardware-webauthn';
+
+/**
+ * Diskriminant für das Signatur-Backend einer Identität (Sub e Phase 2 / 1074a).
+ *  - 'jwk':      privater Schlüssel als JWK in localStorage (extrahierbar)
+ *  - 'webauthn': WebAuthn-Hardware-Credential, signData ruft authenticator.get()
+ */
+export type IdentityKeyType = 'jwk' | 'webauthn';
 
 export interface UserIdentity {
   aregolandId: string;
   displayName: string;
   publicKeyJwk: JsonWebKey;
-  privateKeyJwk: JsonWebKey;
+  /** Vorhanden im Software-Pfad (keyType 'jwk'); fehlt bei keyType 'webauthn'. */
+  privateKeyJwk?: JsonWebKey;
+  /** Vorhanden bei keyType 'webauthn' (Base64URL der WebAuthn-credential.rawId). */
+  credentialId?: string;
   createdAt: string;
   keyMaterial?: KeyMaterial;
+  /** Default 'jwk' wenn nicht gesetzt — alle Bestands-Identitäten sind Software. */
+  keyType?: IdentityKeyType;
+}
+
+/**
+ * Extrahiert das Signatur-Backend einer Identität für signData(). Trifft die
+ * Verzweigung Software/WebAuthn an einer einzigen Stelle, damit Caller die
+ * Wahl nicht selbst treffen müssen.
+ */
+export function getSigningKey(identity: UserIdentity): SigningKey {
+  if (identity.keyType === 'webauthn') {
+    if (!identity.credentialId) throw new Error('webauthn_identity_missing_credential_id');
+    return { keyType: 'webauthn', credentialId: identity.credentialId };
+  }
+  if (!identity.privateKeyJwk) throw new Error('software_identity_missing_private_key');
+  return { keyType: 'jwk', privateKeyJwk: identity.privateKeyJwk };
 }
 
 /** Server-seitige Kind-Daten (von GET /whoami) */
@@ -37,9 +67,28 @@ export interface LinkedChild {
 }
 
 const STORAGE_KEY = "aregoland_identity";
+/**
+ * Cache für den attestationObject einer noch nicht beim Server registrierten
+ * WebAuthn-Identität. Wird beim ersten /eudi/register oder /identity/link mit
+ * Hardware-Schlüssel mitgeschickt (Sub e Phase 2 / 1074a).
+ */
+const PENDING_ATTESTATION_KEY = "aregoland_pending_attestation";
+
+export type CreateIdentityOptions = {
+  /** Wenn true und WebAuthn verfügbar: Hardware-Schlüssel via WebAuthn anlegen. */
+  hardware?: boolean;
+};
 
 /** Erstellt eine neue Identität, speichert sie lokal und gibt sie zurück. */
-export async function createIdentity(displayName: string): Promise<UserIdentity> {
+export async function createIdentity(
+  displayName: string,
+  opts: CreateIdentityOptions = {},
+): Promise<UserIdentity> {
+  if (opts.hardware) {
+    if (!isWebAuthnAvailable()) throw new Error('webauthn_unavailable');
+    return createIdentityWebAuthn(displayName);
+  }
+
   const keyPair = await generateIdentityKeyPair();
   const aregolandId = await deriveAregolandId(keyPair.publicKey);
   const { publicKeyJwk, privateKeyJwk } = await exportKeyPairAsJWK(keyPair);
@@ -51,12 +100,45 @@ export async function createIdentity(displayName: string): Promise<UserIdentity>
     privateKeyJwk,
     createdAt: new Date().toISOString(),
     keyMaterial: 'software',
+    keyType: 'jwk',
   };
 
   localStorage.setItem(STORAGE_KEY, JSON.stringify(identity));
   initSubscription();
   initFsk();
   return identity;
+}
+
+async function createIdentityWebAuthn(displayName: string): Promise<UserIdentity> {
+  const trimmed = displayName.trim();
+  const cred = await createWebAuthnCredential({
+    userName: trimmed || 'aregoland',
+    displayName: trimmed || 'Aregoland',
+  });
+  const aregolandId = await deriveAregolandIdFromJwk(cred.publicKeyJwk);
+  const identity: UserIdentity = {
+    aregolandId,
+    displayName: trimmed || aregolandId,
+    publicKeyJwk: cred.publicKeyJwk,
+    credentialId: cred.credentialId,
+    createdAt: new Date().toISOString(),
+    keyMaterial: 'hardware-webauthn',
+    keyType: 'webauthn',
+  };
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(identity));
+  // attestationObject puffern — wird vom EUDI-Register-Flow oder dem ersten
+  // /identity/link nachgereicht.
+  localStorage.setItem(PENDING_ATTESTATION_KEY, cred.attestationObject);
+  initSubscription();
+  initFsk();
+  return identity;
+}
+
+/** Gibt das gepufferte attestationObject einmalig heraus und löscht es. */
+export function consumePendingAttestation(): string | null {
+  const v = localStorage.getItem(PENDING_ATTESTATION_KEY);
+  if (v) localStorage.removeItem(PENDING_ATTESTATION_KEY);
+  return v;
 }
 
 /** Lädt die lokal gespeicherte Identität, oder null wenn keine vorhanden. */
@@ -137,6 +219,7 @@ export async function createChildIdentity(
     privateKeyJwk,
     createdAt: new Date().toISOString(),
     keyMaterial: 'software' as KeyMaterial,
+    keyType: 'jwk' as IdentityKeyType,
     accountType: 'child' as const,
     parentId,
     fsk,
@@ -165,10 +248,19 @@ export async function registerEudiHash(hash: string): Promise<void> {
   const identity = loadIdentity();
   if (identity) {
     try {
+      // Sub e Phase 2 (1074a): WebAuthn-attestationObject einmalig nachreichen,
+      // wenn die Identität als Hardware-Schlüssel angelegt wurde.
+      const pendingAttestation =
+        identity.keyType === 'webauthn' ? consumePendingAttestation() : null;
       await fetch('/eudi/register', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ aregoland_id: identity.aregolandId, eudi_hash: normalized }),
+        body: JSON.stringify({
+          aregoland_id: identity.aregolandId,
+          eudi_hash: normalized,
+          key_material: identity.keyMaterial ?? 'software',
+          ...(pendingAttestation ? { attestation: pendingAttestation } : {}),
+        }),
       });
     } catch {
       // Server nicht erreichbar — Hash ist lokal gespeichert, wird beim nächsten Heartbeat synchronisiert
@@ -192,6 +284,10 @@ export interface LinkedDevice {
   lastSeenAt: string;
   online: boolean;
   hasAttestation: boolean;
+  /** Sub e Phase 2: vom Client gemeldetes Schlüssel-Backend (Default 'software'). */
+  keyMaterial?: KeyMaterial;
+  /** Sub e Phase 2: Server-Format-Validierung der Attestation erfolgreich. */
+  attestationVerified?: boolean;
 }
 
 interface ServerLinkedRow {
@@ -203,6 +299,8 @@ interface ServerLinkedRow {
   last_seen_at: string;
   online?: boolean;
   has_attestation?: boolean;
+  key_material?: string | null;
+  attestation_verified?: boolean;
 }
 
 function mapLinked(rows: ServerLinkedRow[] | undefined): LinkedDevice[] {
@@ -216,6 +314,8 @@ function mapLinked(rows: ServerLinkedRow[] | undefined): LinkedDevice[] {
     lastSeenAt: r.last_seen_at,
     online: !!r.online,
     hasAttestation: !!r.has_attestation,
+    keyMaterial: (r.key_material as KeyMaterial | null | undefined) ?? undefined,
+    attestationVerified: !!r.attestation_verified,
   }));
 }
 
@@ -349,25 +449,55 @@ function applyRecoverState(hash: string, existing: RecoverFoundResult, identity:
  * „Dieses Gerät hinzufügen" — generiert eigenes Schlüsselpaar mit eigener Aregoland-ID,
  * verknüpft sie unter dem EUDI-Hash via POST /identity/link, speichert lokal.
  * Server wählt automatisch: Erstgerät = primary, alle weiteren = sekundär.
+ *
+ * Mit `opts.hardware = true` wird statt eines Software-JWKs eine WebAuthn-
+ * Hardware-Credential angelegt (Sub e Phase 2 / 1074a). Der attestationObject
+ * wird dem `/identity/link` als optionales `attestation`-Feld mitgegeben.
  */
 export async function addThisDeviceToEudi(
   hash: string,
   existing: RecoverFoundResult,
   deviceName?: string,
+  opts: CreateIdentityOptions = {},
 ): Promise<UserIdentity> {
   const normalized = hash.trim();
-  const keyPair = await generateIdentityKeyPair();
-  const aregolandId = await deriveAregolandId(keyPair.publicKey);
-  const { publicKeyJwk, privateKeyJwk } = await exportKeyPairAsJWK(keyPair);
-  const displayName = existing.profile?.displayName?.trim() || aregolandId;
-  const identity: UserIdentity = {
-    aregolandId,
-    displayName,
-    publicKeyJwk,
-    privateKeyJwk,
-    createdAt: new Date().toISOString(),
-    keyMaterial: 'software',
-  };
+  const displayName = existing.profile?.displayName?.trim();
+
+  let identity: UserIdentity;
+  let attestation: string | null = null;
+
+  if (opts.hardware) {
+    if (!isWebAuthnAvailable()) throw new Error('webauthn_unavailable');
+    const cred = await createWebAuthnCredential({
+      userName: displayName || 'aregoland',
+      displayName: displayName || 'Aregoland',
+    });
+    const aregolandId = await deriveAregolandIdFromJwk(cred.publicKeyJwk);
+    identity = {
+      aregolandId,
+      displayName: displayName || aregolandId,
+      publicKeyJwk: cred.publicKeyJwk,
+      credentialId: cred.credentialId,
+      createdAt: new Date().toISOString(),
+      keyMaterial: 'hardware-webauthn',
+      keyType: 'webauthn',
+    };
+    attestation = cred.attestationObject;
+  } else {
+    const keyPair = await generateIdentityKeyPair();
+    const aregolandId = await deriveAregolandId(keyPair.publicKey);
+    const { publicKeyJwk, privateKeyJwk } = await exportKeyPairAsJWK(keyPair);
+    identity = {
+      aregolandId,
+      displayName: displayName || aregolandId,
+      publicKeyJwk,
+      privateKeyJwk,
+      createdAt: new Date().toISOString(),
+      keyMaterial: 'software',
+      keyType: 'jwk',
+    };
+  }
+
   localStorage.setItem(STORAGE_KEY, JSON.stringify(identity));
 
   const resp = await fetch('/identity/link', {
@@ -375,8 +505,10 @@ export async function addThisDeviceToEudi(
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
       eudi_hash: normalized,
-      aregoland_id: aregolandId,
+      aregoland_id: identity.aregolandId,
       device_name: deviceName ?? defaultDeviceName(),
+      key_material: identity.keyMaterial ?? 'software',
+      ...(attestation ? { attestation } : {}),
     }),
   });
   if (!resp.ok) {
@@ -397,8 +529,9 @@ export async function replaceDeviceOnEudi(
   existing: RecoverFoundResult,
   targetAregolandIdToUnlink: string,
   deviceName?: string,
+  opts: CreateIdentityOptions = {},
 ): Promise<UserIdentity> {
-  const identity = await addThisDeviceToEudi(hash, existing, deviceName);
+  const identity = await addThisDeviceToEudi(hash, existing, deviceName, opts);
   try {
     await fetch('/identity/unlink', {
       method: 'POST',

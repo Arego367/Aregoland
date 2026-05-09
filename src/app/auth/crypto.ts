@@ -1,7 +1,24 @@
 // WebCrypto-basierte Schlüsselgenerierung für Passwordless Auth
 // Kein Passwort wird auf dem Server gespeichert — die Identität liegt beim Nutzer.
+//
+// Sub e Phase 2 (1074a): Optionaler WebAuthn-Pfad. signData verzweigt intern auf
+// Software-JWK oder Hardware-Authenticator (ECDSA P-256, COSE alg -7). Die
+// WebAuthn-Signatur trägt zusätzlich authenticatorData + clientDataJSON, damit
+// der Server beide Pfade über einen gemeinsamen Verifizierer prüfen kann.
 
 const KEY_ALGO = { name: "ECDSA", namedCurve: "P-256" } as const;
+const SIGNATURE_PREFIX_WEBAUTHN = "WA1:";
+
+function getRpId(): string {
+  if (typeof window !== "undefined" && window.location?.hostname) {
+    return window.location.hostname;
+  }
+  return "aregoland.de";
+}
+
+export type SigningKey =
+  | { keyType?: "jwk"; privateKeyJwk: JsonWebKey }
+  | { keyType: "webauthn"; credentialId: string };
 
 export async function generateIdentityKeyPair(): Promise<CryptoKeyPair> {
   if (!crypto?.subtle) {
@@ -21,6 +38,12 @@ export async function deriveAregolandId(publicKey: CryptoKey): Promise<string> {
       .map((b) => b.toString(16).padStart(2, "0").toUpperCase())
       .join("");
   return `AC-${toHex(hash.slice(0, 2))}-${toHex(hash.slice(2, 6))}`;
+}
+
+/** Leitet die Arego-ID direkt aus einem ECDSA-P-256 JWK ab (Convenience-Wrapper). */
+export async function deriveAregolandIdFromJwk(publicKeyJwk: JsonWebKey): Promise<string> {
+  const key = await crypto.subtle.importKey("jwk", publicKeyJwk, KEY_ALGO, true, ["verify"]);
+  return deriveAregolandId(key);
 }
 
 export async function exportKeyPairAsJWK(
@@ -44,10 +67,135 @@ export async function importKeyPairFromJWK(
   return { publicKey, privateKey };
 }
 
-/** Signiert einen String mit dem privaten ECDSA-Schluessel und gibt Base64 zurueck */
-export async function signData(privateKeyJwk: JsonWebKey, data: string): Promise<string> {
+/**
+ * Signiert einen String. Verzweigt intern auf Software-JWK oder WebAuthn —
+ * die Caller arbeiten weiter mit dem öffentlichen `signData`-API.
+ *
+ *  - keyType 'jwk' (Default): rohe ECDSA-Signatur, Base64. Server verifiziert
+ *    direkt mit dem hinterlegten public_key_jwk.
+ *  - keyType 'webauthn': triggert `navigator.credentials.get()`, liefert
+ *    `WA1:<Base64URL(JSON({s,a,c}))>` — der Server entpackt und verifiziert
+ *    die WebAuthn-Signatur (authenticatorData || sha256(clientDataJSON)).
+ */
+export async function signData(key: SigningKey, data: string): Promise<string> {
+  if (key.keyType === "webauthn") {
+    return signWithWebAuthn(key.credentialId, data);
+  }
+  return signWithJwk(key.privateKeyJwk, data);
+}
+
+async function signWithJwk(privateKeyJwk: JsonWebKey, data: string): Promise<string> {
   const privateKey = await crypto.subtle.importKey("jwk", privateKeyJwk, KEY_ALGO, false, ["sign"]);
   const encoded = new TextEncoder().encode(data);
   const sig = await crypto.subtle.sign({ name: "ECDSA", hash: "SHA-256" }, privateKey, encoded);
   return btoa(String.fromCharCode(...new Uint8Array(sig)));
+}
+
+// ── WebAuthn-Pfad (Sub e Phase 2 / 1074a) ────────────────────────────────────
+
+export function isWebAuthnAvailable(): boolean {
+  return (
+    typeof window !== "undefined" &&
+    typeof window.PublicKeyCredential !== "undefined" &&
+    !!navigator.credentials?.create
+  );
+}
+
+/**
+ * Legt eine neue ECDSA-P-256-Hardware-Credential an (Touch ID / Windows Hello /
+ * YubiKey). Gibt credentialId, public-Key-JWK (zur Aregoland-ID-Ableitung) und
+ * den rohen attestationObject (Base64URL) zur Server-Persistenz zurück.
+ */
+export async function createWebAuthnCredential(opts: {
+  userName: string;
+  displayName: string;
+  /** Optional: vorgegebene userHandle-Bytes (sonst zufällig). */
+  userId?: Uint8Array;
+}): Promise<{
+  credentialId: string;
+  publicKeyJwk: JsonWebKey;
+  attestationObject: string;
+}> {
+  if (!isWebAuthnAvailable()) throw new Error("webauthn_unavailable");
+  const challenge = crypto.getRandomValues(new Uint8Array(32));
+  const userId = opts.userId ?? crypto.getRandomValues(new Uint8Array(16));
+  const publicKey: PublicKeyCredentialCreationOptions = {
+    challenge,
+    rp: { name: "Aregoland", id: getRpId() },
+    user: { id: userId, name: opts.userName, displayName: opts.displayName },
+    pubKeyCredParams: [{ type: "public-key", alg: -7 }],
+    authenticatorSelection: {
+      userVerification: "preferred",
+      residentKey: "preferred",
+    },
+    attestation: "direct",
+    timeout: 60_000,
+  };
+  const cred = (await navigator.credentials.create({ publicKey })) as PublicKeyCredential | null;
+  if (!cred) throw new Error("webauthn_cancelled");
+  const response = cred.response as AuthenticatorAttestationResponse;
+  const publicKeyJwk = await extractPublicKeyJwk(response);
+  return {
+    credentialId: bufferToBase64Url(cred.rawId),
+    publicKeyJwk,
+    attestationObject: bufferToBase64Url(response.attestationObject),
+  };
+}
+
+async function signWithWebAuthn(credentialId: string, data: string): Promise<string> {
+  if (!isWebAuthnAvailable()) throw new Error("webauthn_unavailable");
+  // Server verifiziert: clientData.challenge === SHA-256(data). Damit kann der
+  // Server jede signierte Operation in dasselbe Schema wie den Software-Pfad
+  // einbetten, ohne pro Endpoint einen serverseitigen Challenge-Roundtrip zu
+  // brauchen.
+  const challenge = new Uint8Array(
+    await crypto.subtle.digest("SHA-256", new TextEncoder().encode(data))
+  );
+  const publicKey: PublicKeyCredentialRequestOptions = {
+    challenge,
+    rpId: getRpId(),
+    allowCredentials: [{ type: "public-key", id: base64UrlToBuffer(credentialId) }],
+    userVerification: "preferred",
+    timeout: 60_000,
+  };
+  const cred = (await navigator.credentials.get({ publicKey })) as PublicKeyCredential | null;
+  if (!cred) throw new Error("webauthn_cancelled");
+  const r = cred.response as AuthenticatorAssertionResponse;
+  const payload = {
+    s: bufferToBase64Url(r.signature),
+    a: bufferToBase64Url(r.authenticatorData),
+    c: bufferToBase64Url(r.clientDataJSON),
+  };
+  return SIGNATURE_PREFIX_WEBAUTHN + bufferToBase64Url(new TextEncoder().encode(JSON.stringify(payload)));
+}
+
+async function extractPublicKeyJwk(response: AuthenticatorAttestationResponse): Promise<JsonWebKey> {
+  // WebAuthn Level 2: response.getPublicKey() → SubjectPublicKeyInfo
+  const r = response as AuthenticatorAttestationResponse & { getPublicKey?: () => ArrayBuffer | null };
+  if (typeof r.getPublicKey === "function") {
+    const spki = r.getPublicKey();
+    if (spki) {
+      const key = await crypto.subtle.importKey("spki", spki, KEY_ALGO, true, ["verify"]);
+      return crypto.subtle.exportKey("jwk", key);
+    }
+  }
+  throw new Error("webauthn_no_public_key_api");
+}
+
+// ── Base64URL-Helfer (für WebAuthn-Bytes) ────────────────────────────────────
+
+function bufferToBase64Url(buf: ArrayBuffer | Uint8Array): string {
+  const bytes = buf instanceof Uint8Array ? buf : new Uint8Array(buf);
+  let binary = "";
+  for (let i = 0; i < bytes.length; i++) binary += String.fromCharCode(bytes[i]);
+  return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
+}
+
+function base64UrlToBuffer(b64url: string): Uint8Array {
+  const pad = (4 - (b64url.length % 4)) % 4;
+  const b64 = b64url.replace(/-/g, "+").replace(/_/g, "/") + "=".repeat(pad);
+  const binary = atob(b64);
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+  return bytes;
 }

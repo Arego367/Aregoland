@@ -1,7 +1,8 @@
 import { useState } from "react";
 import { motion, AnimatePresence } from "motion/react";
-import { ArrowRight, Shield, Key, CheckCircle2, Copy } from "lucide-react";
+import { ArrowRight, Shield, Key, CheckCircle2, Copy, Fingerprint } from "lucide-react";
 import { createIdentity, UserIdentity } from "@/app/auth/identity";
+import { isWebAuthnAvailable } from "@/app/auth/crypto";
 import { useTranslation } from 'react-i18next';
 
 interface RegistrationScreenProps {
@@ -16,6 +17,10 @@ export default function RegistrationScreen({ onComplete }: RegistrationScreenPro
   const [displayName, setDisplayName] = useState("");
   const [identity, setIdentity] = useState<UserIdentity | null>(null);
   const [error, setError] = useState("");
+  // Sub e Phase 2 (1074a): WebAuthn-Hardware-Schlüssel als Opt-in. Default off,
+  // weil's eine UX-Hürde ist (Touch ID / Windows Hello bei jeder signierten Aktion).
+  const webauthnAvailable = isWebAuthnAvailable();
+  const [useHardwareKey, setUseHardwareKey] = useState(false);
 
   const handleGenerateIdentity = async () => {
     if (!window.isSecureContext) {
@@ -25,11 +30,18 @@ export default function RegistrationScreen({ onComplete }: RegistrationScreenPro
     setStep("generating");
     setError("");
     try {
-      const newIdentity = await createIdentity(displayName);
+      const newIdentity = await createIdentity(displayName, { hardware: useHardwareKey });
       setIdentity(newIdentity);
       setStep("backup");
     } catch (e) {
-      setError(t('registration.generateError'));
+      const msg = e instanceof Error ? e.message : '';
+      if (msg === 'webauthn_cancelled') {
+        setError("Hardware-Schlüssel-Anlage abgebrochen.");
+      } else if (msg === 'webauthn_unavailable') {
+        setError("Hardware-Schlüssel auf diesem Gerät nicht verfügbar.");
+      } else {
+        setError(t('registration.generateError'));
+      }
       setStep("name");
     }
   };
@@ -117,9 +129,29 @@ export default function RegistrationScreen({ onComplete }: RegistrationScreenPro
                 autoFocus
                 className="w-full bg-gray-800 border border-gray-700 focus:border-blue-500 focus:outline-none rounded-xl px-4 py-3.5 text-lg text-white placeholder-gray-500 transition-colors mb-2"
               />
-              <p className="text-xs text-gray-600 mb-8 ml-1">
+              <p className="text-xs text-gray-600 mb-4 ml-1">
                 {t('registration.nameOptional')}
               </p>
+
+              {webauthnAvailable && (
+                <button
+                  type="button"
+                  onClick={() => setUseHardwareKey(v => !v)}
+                  className={`w-full mb-6 px-4 py-3 rounded-xl border transition-colors flex items-start gap-3 text-left ${useHardwareKey ? 'border-green-500/50 bg-green-500/10' : 'border-gray-700 bg-gray-800/40 hover:bg-gray-800/70'}`}
+                  aria-pressed={useHardwareKey}
+                >
+                  <Fingerprint size={18} className={`shrink-0 mt-0.5 ${useHardwareKey ? 'text-green-400' : 'text-gray-400'}`} />
+                  <div className="flex-1 min-w-0">
+                    <p className="text-sm font-medium text-white">Mit Hardware-Schlüssel sichern</p>
+                    <p className="text-xs text-gray-400 leading-relaxed mt-0.5">
+                      WebAuthn (Touch&nbsp;ID / Windows&nbsp;Hello / Sicherheits-Stick). Der private Schlüssel verlässt den Authenticator nie. Erfordert pro signierter Aktion eine Bestätigung am Gerät.
+                    </p>
+                  </div>
+                  <span className={`shrink-0 h-5 w-5 rounded border ${useHardwareKey ? 'bg-green-500 border-green-500' : 'border-gray-600'} flex items-center justify-center`}>
+                    {useHardwareKey && <CheckCircle2 size={14} className="text-white" />}
+                  </span>
+                </button>
+              )}
 
               {error && (
                 <div className="bg-red-500/10 border border-red-500/30 rounded-xl px-4 py-3 mb-4 text-sm text-red-300">

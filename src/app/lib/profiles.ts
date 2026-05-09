@@ -191,6 +191,7 @@ export async function createSeparatedProfile(
     privateKeyJwk,
     createdAt: new Date().toISOString(),
     keyMaterial: 'software' as const,
+    keyType: 'jwk' as const,
   };
   localStorage.setItem("aregoland_identity", JSON.stringify(identity));
   localStorage.setItem("aregoland_eudi_hash", eudiHash);

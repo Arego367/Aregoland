@@ -8,7 +8,7 @@
  */
 
 import { registerPushToken } from '@/app/lib/signal/push-wakeup';
-import type { UserIdentity } from '@/app/auth/identity';
+import { getSigningKey, type UserIdentity } from '@/app/auth/identity';
 
 export interface ShellInfo {
   platform: 'android' | 'ios';
@@ -76,7 +76,7 @@ export function setupNativePushRegistration(identity: UserIdentity): () => void 
   const registerIfFresh = async (token: string) => {
     if (!token || token === lastRegistered) return;
     try {
-      await registerPushToken(identity.aregolandId, identity.privateKeyJwk, token, 'fcm');
+      await registerPushToken(identity.aregolandId, getSigningKey(identity), token, 'fcm');
       lastRegistered = token;
     } catch (err) {
       console.warn('[native-bridge] push register failed', err);

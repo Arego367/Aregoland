@@ -1,7 +1,7 @@
 import { useState, useEffect, useMemo, useRef, useCallback } from "react";
 import { ArrowLeft, Shield, ChevronRight, Baby, Lock, QrCode, X, Phone, PhoneOff, Bell, Eye, Globe, Ban, HeartHandshake, Camera, Pencil, Save, ToggleLeft, ToggleRight, Plus, Settings, History, ShieldCheck, Download, AlertTriangle, Check, LayoutGrid, MapPin, Link as LinkIcon, Trash2, MessageSquare, Inbox } from "lucide-react";
 import { motion, AnimatePresence } from "motion/react";
-import { loadIdentity, createChildLinkPayload, decodeChildLinkPayload, setKindStatus, type LinkedChild } from "@/app/auth/identity";
+import { loadIdentity, createChildLinkPayload, decodeChildLinkPayload, setKindStatus, getSigningKey, type LinkedChild } from "@/app/auth/identity";
 import { loadFsk, saveFsk, type FskStatus } from "@/app/auth/fsk";
 import { signData } from "@/app/auth/crypto";
 import {
@@ -233,7 +233,7 @@ export default function FamilyTab({ onBack, t, onFskUpdated }: FamilyTabProps) {
       setChildSettingSaving(true);
       try {
         const ts = new Date().toISOString();
-        const sig = await signData(identity.privateKeyJwk, activeChild.child_id + kategorie + ts);
+        const sig = await signData(getSigningKey(identity), activeChild.child_id + kategorie + ts);
         const resp = await fetch('/child-settings/update', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
@@ -262,7 +262,7 @@ export default function FamilyTab({ onBack, t, onFskUpdated }: FamilyTabProps) {
       setChildAuditLoading(true);
       try {
         const ts = new Date().toISOString();
-        const sig = await signData(identity.privateKeyJwk, activeChild.child_id + 'audit' + ts);
+        const sig = await signData(getSigningKey(identity), activeChild.child_id + 'audit' + ts);
         const params = new URLSearchParams({ requester_id: identity.aregolandId, signature: sig, timestamp: ts });
         const resp = await fetch(`/child-settings/audit/${encodeURIComponent(activeChild.child_id)}?${params}`);
         if (resp.ok) {
@@ -601,7 +601,7 @@ export default function FamilyTab({ onBack, t, onFskUpdated }: FamilyTabProps) {
                 if (!identity) return;
                 try {
                   const ts = new Date().toISOString();
-                  const sig = await signData(identity.privateKeyJwk, activeChild.child_id + 'export' + ts);
+                  const sig = await signData(getSigningKey(identity), activeChild.child_id + 'export' + ts);
                   const params = new URLSearchParams({ requester_id: identity.aregolandId, signature: sig, timestamp: ts });
                   const resp = await fetch(`/child-settings/export/${encodeURIComponent(activeChild.child_id)}?${params}`);
                   if (resp.ok) {
@@ -740,7 +740,7 @@ export default function FamilyTab({ onBack, t, onFskUpdated }: FamilyTabProps) {
                 const newVal = !childVerwalterEinstellungenErlaubt;
                 try {
                   const ts = new Date().toISOString();
-                  const sig = await signData(identity.privateKeyJwk, identity.aregolandId + 'self_determination' + ts);
+                  const sig = await signData(getSigningKey(identity), identity.aregolandId + 'self_determination' + ts);
                   const resp = await fetch('/child-settings/self-determination', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
@@ -769,7 +769,7 @@ export default function FamilyTab({ onBack, t, onFskUpdated }: FamilyTabProps) {
                   setChildAuditLoading(true);
                   try {
                     const ts = new Date().toISOString();
-                    const sig = await signData(identity.privateKeyJwk, identity.aregolandId + 'audit' + ts);
+                    const sig = await signData(getSigningKey(identity), identity.aregolandId + 'audit' + ts);
                     const params = new URLSearchParams({ requester_id: identity.aregolandId, signature: sig, timestamp: ts });
                     const resp = await fetch(`/child-settings/audit/${encodeURIComponent(identity.aregolandId)}?${params}`);
                     if (resp.ok) { const data = await resp.json(); setChildAuditLog(data.audits ?? []); }
