@@ -1,8 +1,9 @@
 import { useState, useEffect, useMemo, useRef, useCallback } from "react";
 import { useTranslation } from 'react-i18next';
-import { ArrowLeft, Bell, Shield, ChevronRight, Smartphone, Trash2, Baby, Lock, X, HardDrive, CreditCard, Download, Upload, Check, Cloud, Loader2, RefreshCw, AlertTriangle, FileText, ArrowLeft as ArrowLeftIcon } from "lucide-react";
+import { ArrowLeft, Bell, Shield, ChevronRight, Smartphone, Trash2, Baby, Lock, X, HardDrive, CreditCard, Download, Upload, Check, Cloud, Loader2, RefreshCw, AlertTriangle, FileText, Users, ArrowLeft as ArrowLeftIcon } from "lucide-react";
 import * as AlertDialog from "@radix-ui/react-alert-dialog";
 import { deleteIdentity, loadIdentity } from "@/app/auth/identity";
+import { listProfiles, getActiveProfileId } from "@/app/lib/profiles";
 import { deleteContacts } from "@/app/auth/contacts";
 import { loadFsk } from "@/app/auth/fsk";
 import { downloadGdprExport, readGdprFile, importGdprExport } from "@/app/lib/gdpr-export";
@@ -16,6 +17,7 @@ import FskTab from "./settings/FskTab";
 import StorageTab from "./settings/StorageTab";
 import FamilyTab from "./settings/FamilyTab";
 import DevicesTab from "./settings/DevicesTab";
+import ProfilesTab from "./settings/ProfilesTab";
 
 declare const __GIT_HASH__: string;
 declare const __BUILD_DATE__: string;
@@ -30,7 +32,7 @@ interface SettingsScreenProps {
 }
 
 export default function SettingsScreen({ onBack, onResetAccount, subscriptionLocked, onSubscriptionUnlocked, onFskUpdated, onExitFskDeepLink }: SettingsScreenProps) {
-  const [activeSubmenu, setActiveSubmenu] = useState<"main" | "app" | "privacy" | "storage" | "subscription" | "family" | "notifications" | "fsk" | "backup" | "devices">(subscriptionLocked ? "subscription" : "main");
+  const [activeSubmenu, setActiveSubmenu] = useState<"main" | "app" | "privacy" | "storage" | "subscription" | "family" | "notifications" | "fsk" | "backup" | "devices" | "profiles">(subscriptionLocked ? "subscription" : "main");
   const { t } = useTranslation();
   // Markiert wenn FskTab via Deep-Link (Dashboard-Toast) geoeffnet wurde — Zurueck verlaesst dann Settings komplett.
   const fskOpenedViaDeepLink = useRef(false);
@@ -65,6 +67,7 @@ export default function SettingsScreen({ onBack, onResetAccount, subscriptionLoc
   if (activeSubmenu === "storage") return <StorageTab onBack={goMain} t={t} onNavigateSubscription={() => setActiveSubmenu("subscription")} />;
   if (activeSubmenu === "family") return <FamilyTab onBack={goMain} t={t} onFskUpdated={onFskUpdated} />;
   if (activeSubmenu === "devices") return <DevicesTab onBack={goMain} onNavigateFsk={() => setActiveSubmenu("fsk")} />;
+  if (activeSubmenu === "profiles") return <ProfilesTab onBack={goMain} onNavigateFsk={() => setActiveSubmenu("fsk")} />;
 
   // ── Main Settings Menu ──
   return (
@@ -76,7 +79,8 @@ export default function SettingsScreen({ onBack, onResetAccount, subscriptionLoc
         >
           <ArrowLeft size={24} />
         </button>
-        <h1 className="text-xl font-bold">{t('settings.title')}</h1>
+        <h1 className="text-xl font-bold flex-1">{t('settings.title')}</h1>
+        <ProfileChip onClick={() => setActiveSubmenu("profiles")} />
       </header>
 
       <div className="flex-1 overflow-y-auto p-4">
@@ -125,6 +129,19 @@ export default function SettingsScreen({ onBack, onResetAccount, subscriptionLoc
                     <Smartphone size={20} />
                   </div>
                   <span className="font-medium">Geräte</span>
+                </div>
+                <ChevronRight size={20} className="text-gray-500" />
+              </button>
+
+              <button
+                onClick={() => setActiveSubmenu("profiles")}
+                className="w-full flex items-center justify-between p-4 hover:bg-gray-800 transition-colors border-b border-gray-700/50 last:border-0"
+              >
+                <div className="flex items-center gap-3">
+                  <div className="bg-purple-500/20 p-2 rounded-lg text-purple-400">
+                    <Users size={20} />
+                  </div>
+                  <span className="font-medium">Profile</span>
                 </div>
                 <ChevronRight size={20} className="text-gray-500" />
               </button>
@@ -790,3 +807,24 @@ function GdprImportView({ onBack, t }: { onBack: () => void; t: (key: string, op
   );
 }
 
+
+// ── Profile-Chip im Settings-Header (1070 Sub c) ────────────────────────────
+// Zeigt das aktive Profil als kleinen Chip; Klick führt in den Profile-Tab.
+// Nur sichtbar wenn der Nutzer mehr als ein Profil hat — reduziert Lärm.
+function ProfileChip({ onClick }: { onClick: () => void }) {
+  const profiles = listProfiles();
+  if (profiles.length < 2) return null;
+  const activeId = getActiveProfileId();
+  const active = profiles.find(p => p.id === activeId);
+  if (!active) return null;
+  return (
+    <button
+      onClick={onClick}
+      className="flex items-center gap-1.5 px-3 py-1.5 bg-purple-500/15 border border-purple-500/30 text-purple-200 hover:bg-purple-500/25 rounded-full text-xs font-medium transition-colors"
+      title="Profil wechseln"
+    >
+      <Users size={12} />
+      <span className="max-w-[120px] truncate">{active.name}</span>
+    </button>
+  );
+}

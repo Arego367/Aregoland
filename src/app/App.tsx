@@ -46,6 +46,8 @@ import { loadFsk, initFsk, saveFsk, type FskLevel, type FskStatus } from "@/app/
 import { deriveRoomId, decodePayload, createSharePayload, encodePayload } from "@/app/auth/share";
 import { saveContact, isNonceUsed, markNonceUsed, loadContacts, removeContact, initContactSync } from "@/app/auth/contacts";
 import { startDeviceSync } from "@/app/lib/device-sync";
+import { ensureProfilesInitialized, listProfiles, getActiveProfileId, switchProfile, type ProfileMeta } from "@/app/lib/profiles";
+import ProfilePickerModal from "@/app/components/ProfilePickerModal";
 import { markVerwalterApproved, isChildLocked } from "@/app/lib/child-lock";
 import { addPendingChildRequest } from "@/app/lib/parent-inbox";
 import { isKnownPeer, loadRequestMode, addRequest } from "@/app/lib/menschen-requests";
@@ -169,6 +171,8 @@ export default function App() {
   const [identity, setIdentity] = useState<UserIdentity | null>(null);
   const [subLocked, setSubLocked] = useState(false);
   const [fskStatus, setFskStatus] = useState(() => loadFsk());
+  // Multi-Profile (1070 Sub c): Profil-Picker beim App-Start wenn mehrere Profile existieren.
+  const [profilePicker, setProfilePicker] = useState<{ profiles: ProfileMeta[]; activeId: string | null } | null>(null);
   const [totalUnread, setTotalUnread] = useState(() => getTotalUnread());
   const [onlineContacts, setOnlineContacts] = useState<Set<string>>(new Set());
   const [hiddenStatusContacts, setHiddenStatusContacts] = useState<Set<string>>(new Set());
@@ -690,6 +694,11 @@ export default function App() {
     const existing = loadIdentity();
     if (existing) {
       setIdentity(existing);
+      // Multi-Profile (1070 Sub c): Legacy-Konto als „Persönlich"-Profil registrieren wenn noch keine Profil-Meta da ist.
+      const profiles = ensureProfilesInitialized(existing.aregolandId);
+      if (profiles.length > 1) {
+        setProfilePicker({ profiles, activeId: getActiveProfileId() });
+      }
       // FSK-Status laden — Legacy-Accounts ohne FSK erhalten initFsk
       let fsk = loadFsk();
       if (!fsk) fsk = initFsk();
@@ -1961,6 +1970,18 @@ export default function App() {
     <AppErrorBoundary>
     <div className="size-full flex flex-col">
       <div className="flex-1 min-h-0 relative">
+      {profilePicker && (
+        <ProfilePickerModal
+          profiles={profilePicker.profiles}
+          activeId={profilePicker.activeId}
+          onPick={(id) => {
+            if (id !== profilePicker.activeId) {
+              try { switchProfile(id); window.location.reload(); return; } catch {}
+            }
+            setProfilePicker(null);
+          }}
+        />
+      )}
       {currentScreen === "welcome" && (
         <WelcomeScreen
           onGetStarted={handleGetStarted}

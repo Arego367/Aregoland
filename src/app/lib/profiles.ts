@@ -1,0 +1,272 @@
+/**
+ * Multi-Profile-Verwaltung (Aufgabe 1070, Sub c).
+ *
+ * Mehrere voneinander getrennte Identitäten unter demselben Menschen — nach außen
+ * jede ein eigenständiger Kontakt, intern alle nur unter demselben EUDI-Hash mit
+ * Flag is_separated=true.
+ *
+ * Strategie für localStorage: das aktive Profil nutzt die existierenden
+ * `aregoland_*`-Keys direkt (keine Refactor-Welle nötig). Inaktive Profile
+ * werden mit Prefix `__p_<profileId>__aregoland_*` schlafen gelegt. Beim Wechsel:
+ *   1. aktive Daten unter aktuellem Prefix einfrieren
+ *   2. Ziel-Prefix-Daten ins aktive Namespace zurückspielen
+ *   3. Seite neu laden, Re-Init übernimmt
+ *
+ * Nicht geswappt werden:
+ *   - Profile-Metadaten (`aregoland_profiles`, `aregoland_active_profile_id`)
+ *   - Geräte-globale UI-Preferences (`aregoland_dark_mode`, `aregoland_language`)
+ *   - Profile-Storage-Prefix-Keys (`__p_*`) selbst
+ */
+
+import { generateIdentityKeyPair, deriveAregolandId, exportKeyPairAsJWK } from "@/app/auth/crypto";
+
+const PROFILES_KEY = "aregoland_profiles";
+const ACTIVE_PROFILE_KEY = "aregoland_active_profile_id";
+const PROFILE_PREFIX = "__p_"; // gefolgt von <profileId>__<originalKey>
+
+const NON_PROFILE_SCOPED_KEYS = new Set([
+  PROFILES_KEY,
+  ACTIVE_PROFILE_KEY,
+  "aregoland_dark_mode",
+  "aregoland_language",
+]);
+
+export interface ProfileMeta {
+  id: string;          // Stabiler Identifier (= aregolandId der Profil-Identität)
+  name: string;        // Vom Nutzer gewählter Anzeige-Name (intern, nicht extern sichtbar)
+  aregolandId: string; // Aregoland-ID dieses Profils
+  isSeparated: boolean;// false = Multi-Device-Profil (primär), true = abgespalten
+  isHidden: boolean;   // Sub d (Geheim-Modus) — verstecktes Profil auf Nicht-Primary-Geräten
+  createdAt: string;
+}
+
+// ── Meta-Zugriff ─────────────────────────────────────────────────────────────
+
+export function listProfiles(): ProfileMeta[] {
+  try {
+    const raw = localStorage.getItem(PROFILES_KEY);
+    if (!raw) return [];
+    return JSON.parse(raw) as ProfileMeta[];
+  } catch {
+    return [];
+  }
+}
+
+export function getActiveProfileId(): string | null {
+  return localStorage.getItem(ACTIVE_PROFILE_KEY);
+}
+
+function setProfilesMeta(profiles: ProfileMeta[]): void {
+  localStorage.setItem(PROFILES_KEY, JSON.stringify(profiles));
+}
+
+function setActiveProfileId(id: string): void {
+  localStorage.setItem(ACTIVE_PROFILE_KEY, id);
+}
+
+/** Profile-Liste + aktive ID. Falls keine Meta da ist, gilt das aktuelle aregoland_*-Setup als Default-Profil. */
+export function ensureProfilesInitialized(currentIdentityAregolandId: string | null): ProfileMeta[] {
+  const profiles = listProfiles();
+  if (profiles.length > 0) return profiles;
+  if (!currentIdentityAregolandId) return [];
+  // Legacy-Profil eintragen (= bisheriges Konto wird als „Persönlich" erfasst)
+  const legacy: ProfileMeta = {
+    id: currentIdentityAregolandId,
+    name: "Persönlich",
+    aregolandId: currentIdentityAregolandId,
+    isSeparated: false,
+    isHidden: false,
+    createdAt: new Date().toISOString(),
+  };
+  setProfilesMeta([legacy]);
+  setActiveProfileId(legacy.id);
+  return [legacy];
+}
+
+// ── Storage-Namespace-Swap ───────────────────────────────────────────────────
+
+function isProfileScopedKey(key: string): boolean {
+  if (!key.startsWith("aregoland_")) return false;
+  if (NON_PROFILE_SCOPED_KEYS.has(key)) return false;
+  return true;
+}
+
+function profileSnapshotPrefix(id: string): string {
+  return `${PROFILE_PREFIX}${id}__`;
+}
+
+function snapshotActive(profileId: string): void {
+  const prefix = profileSnapshotPrefix(profileId);
+  const keys: string[] = [];
+  for (let i = 0; i < localStorage.length; i++) {
+    const k = localStorage.key(i);
+    if (k && isProfileScopedKey(k)) keys.push(k);
+  }
+  for (const k of keys) {
+    const v = localStorage.getItem(k);
+    if (v != null) localStorage.setItem(prefix + k, v);
+    localStorage.removeItem(k);
+  }
+}
+
+function restoreFromSnapshot(profileId: string): void {
+  const prefix = profileSnapshotPrefix(profileId);
+  const restoreOps: Array<[string, string]> = [];
+  for (let i = 0; i < localStorage.length; i++) {
+    const k = localStorage.key(i);
+    if (k && k.startsWith(prefix)) {
+      const original = k.slice(prefix.length);
+      const v = localStorage.getItem(k);
+      if (v != null) restoreOps.push([original, v]);
+    }
+  }
+  for (const [orig, val] of restoreOps) {
+    localStorage.setItem(orig, val);
+    localStorage.removeItem(prefix + orig);
+  }
+}
+
+// ── Operationen ──────────────────────────────────────────────────────────────
+
+/** Wechselt zum Ziel-Profil — friert das aktive Namespace ein und stellt das Ziel her. Reload danach im Caller. */
+export function switchProfile(targetId: string): void {
+  const activeId = getActiveProfileId();
+  const profiles = listProfiles();
+  if (!profiles.some(p => p.id === targetId)) {
+    throw new Error("unknown_profile");
+  }
+  if (activeId && activeId !== targetId) {
+    snapshotActive(activeId);
+    restoreFromSnapshot(targetId);
+  }
+  setActiveProfileId(targetId);
+}
+
+/**
+ * Erstellt ein neues abgespaltenes Profil:
+ *  - aktuelles Profil einfrieren
+ *  - neues Schlüsselpaar + Aregoland-ID generieren
+ *  - Server: POST /identity/separate action=create
+ *  - aregoland_identity + aregoland_eudi_hash im jetzt-leeren Namespace setzen
+ *  - Profil-Meta um neuen Eintrag ergänzen
+ *  - aktiv setzen, Caller löst Reload aus
+ *
+ * Wichtig: ohne EUDI-Hash kann kein abgespaltenes Profil erstellt werden — Constraint
+ * stammt aus der Server-API (Mapping läuft über eudi_identity_link). Caller muss vorab prüfen.
+ */
+export async function createSeparatedProfile(
+  internalName: string,
+  eudiHash: string,
+  callerAregolandId: string,
+  deviceName?: string,
+): Promise<ProfileMeta> {
+  const trimmed = internalName.trim() || "Neues Profil";
+  const keyPair = await generateIdentityKeyPair();
+  const newAregolandId = await deriveAregolandId(keyPair.publicKey);
+  const { publicKeyJwk, privateKeyJwk } = await exportKeyPairAsJWK(keyPair);
+
+  // Server-Eintrag anlegen — vor lokalen Änderungen, falls Server das ablehnt
+  const resp = await fetch("/identity/separate", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      eudi_hash: eudiHash,
+      aregoland_id: callerAregolandId,
+      action: "create",
+      new_aregoland_id: newAregolandId,
+      device_name: deviceName ?? trimmed,
+    }),
+  });
+  if (!resp.ok) throw new Error("server_separate_failed");
+
+  // Aktives Profil einfrieren
+  const activeId = getActiveProfileId();
+  if (activeId) snapshotActive(activeId);
+
+  // Neuen Namespace bestücken
+  const identity = {
+    aregolandId: newAregolandId,
+    displayName: trimmed,
+    publicKeyJwk,
+    privateKeyJwk,
+    createdAt: new Date().toISOString(),
+  };
+  localStorage.setItem("aregoland_identity", JSON.stringify(identity));
+  localStorage.setItem("aregoland_eudi_hash", eudiHash);
+  // FSK + Subscription bleiben fürs erste leer; werden vom App-Init beim
+  // Re-Init via /whoami / EUDI-Verifikation neu hergestellt.
+
+  const meta: ProfileMeta = {
+    id: newAregolandId,
+    name: trimmed,
+    aregolandId: newAregolandId,
+    isSeparated: true,
+    isHidden: false,
+    createdAt: new Date().toISOString(),
+  };
+  const profiles = listProfiles();
+  profiles.push(meta);
+  setProfilesMeta(profiles);
+  setActiveProfileId(newAregolandId);
+
+  return meta;
+}
+
+/** Profil umbenennen (nur Meta-Eintrag, lokaler Anzeige-Name). */
+export function renameProfile(profileId: string, newName: string): void {
+  const profiles = listProfiles();
+  const idx = profiles.findIndex(p => p.id === profileId);
+  if (idx < 0) return;
+  profiles[idx].name = newName.trim().slice(0, 80) || profiles[idx].name;
+  setProfilesMeta(profiles);
+}
+
+/**
+ * Profil entfernen — Server-Eintrag löschen + lokalen Snapshot löschen.
+ * Aktives Profil kann nicht entfernt werden (UX: erst wechseln). Falls Caller
+ * trotzdem das aktive entfernt, throw.
+ */
+export async function deleteProfile(
+  profileId: string,
+  eudiHash: string,
+  callerAregolandId: string,
+): Promise<void> {
+  const profiles = listProfiles();
+  const target = profiles.find(p => p.id === profileId);
+  if (!target) return;
+  if (getActiveProfileId() === profileId) {
+    throw new Error("cannot_delete_active_profile");
+  }
+
+  // Server-Eintrag entfernen
+  await fetch("/identity/unlink", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      eudi_hash: eudiHash,
+      aregoland_id: callerAregolandId,
+      target_aregoland_id: target.aregolandId,
+    }),
+  }).catch(() => {});
+
+  // Lokalen Snapshot löschen
+  const prefix = profileSnapshotPrefix(profileId);
+  const toDelete: string[] = [];
+  for (let i = 0; i < localStorage.length; i++) {
+    const k = localStorage.key(i);
+    if (k && k.startsWith(prefix)) toDelete.push(k);
+  }
+  for (const k of toDelete) localStorage.removeItem(k);
+
+  // Meta-Eintrag entfernen
+  setProfilesMeta(profiles.filter(p => p.id !== profileId));
+}
+
+/** Setzt isHidden-Flag eines Profils (Sub d Geheim-Modus). */
+export function setProfileHidden(profileId: string, hidden: boolean): void {
+  const profiles = listProfiles();
+  const idx = profiles.findIndex(p => p.id === profileId);
+  if (idx < 0) return;
+  profiles[idx].isHidden = hidden;
+  setProfilesMeta(profiles);
+}
