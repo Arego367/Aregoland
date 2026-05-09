@@ -290,6 +290,50 @@ async function initDb() {
       updated_at                INTEGER NOT NULL
     )
   `);
+
+  // EUDI Identity Link Table (Aufgabe 1070, Sub a)
+  // Mapping eudi_hash → aregoland_id mit Flags is_primary / is_separated.
+  // Constraints werden in Application-Logik durchgesetzt:
+  //   – pro eudi_hash genau eine is_primary=1 Zeile unter is_separated=0
+  //   – is_separated=1 darf parallel mehrfach existieren
+  db.run(`
+    CREATE TABLE IF NOT EXISTS eudi_identity_link (
+      eudi_hash      TEXT NOT NULL,
+      aregoland_id   TEXT NOT NULL,
+      is_primary     INTEGER NOT NULL DEFAULT 0,
+      is_separated   INTEGER NOT NULL DEFAULT 0,
+      device_name    TEXT DEFAULT NULL,
+      created_at     TEXT NOT NULL,
+      last_seen_at   TEXT NOT NULL,
+      PRIMARY KEY (eudi_hash, aregoland_id)
+    )
+  `);
+  db.run(`CREATE INDEX IF NOT EXISTS idx_eudi_identity_link_aregoland ON eudi_identity_link(aregoland_id)`);
+
+  // Backfill: bestehende user_auth.eudi_hash-Einträge in eudi_identity_link überführen
+  // (jeder als is_primary=1, is_separated=0 — Single-Device-Default).
+  try {
+    const legacyRows = db.exec(
+      `SELECT ua.aregoland_id, ua.eudi_hash, ua.letzter_heartbeat
+       FROM user_auth ua
+       LEFT JOIN eudi_identity_link eil
+         ON eil.aregoland_id = ua.aregoland_id AND eil.eudi_hash = ua.eudi_hash
+       WHERE ua.eudi_hash IS NOT NULL AND eil.aregoland_id IS NULL`
+    );
+    if (legacyRows.length && legacyRows[0].values.length) {
+      const now = new Date().toISOString();
+      for (const [aregolandId, eudiHash, lastHeartbeat] of legacyRows[0].values) {
+        const created = lastHeartbeat || now;
+        db.run(
+          `INSERT OR IGNORE INTO eudi_identity_link
+             (eudi_hash, aregoland_id, is_primary, is_separated, device_name, created_at, last_seen_at)
+           VALUES (?, ?, 1, 0, NULL, ?, ?)`,
+          [eudiHash, aregolandId, created, lastHeartbeat || now]
+        );
+      }
+    }
+  } catch {}
+
   persistDb();
 }
 
@@ -482,6 +526,86 @@ async function verifyEcdsaSignature(aregolandId, signatureBase64, dataToVerify) 
   } catch {
     return false;
   }
+}
+
+// ── EUDI Identity Link Helper (Aufgabe 1070, Sub a) ──────────────────────────
+// Mapping eudi_hash → [aregoland_id, …]. Server tritt nur als Routing-Anchor auf,
+// kennt keine Inhalte und keine Geräte-Topologie zwischen den verknüpften IDs.
+// EUDI-Bestätigung = Client legt eudi_hash bei (kennt = besitzt EUDI Wallet).
+
+function listLinkedIdentities(eudiHash) {
+  if (!db || !eudiHash) return [];
+  const rows = db.exec(
+    `SELECT aregoland_id, is_primary, is_separated, device_name, created_at, last_seen_at
+     FROM eudi_identity_link WHERE eudi_hash = ?
+     ORDER BY is_separated ASC, is_primary DESC, created_at ASC`,
+    [eudiHash]
+  );
+  if (!rows.length || !rows[0].values.length) return [];
+  return rows[0].values.map(([id, primary, separated, name, created, lastSeen]) => ({
+    aregoland_id: id,
+    is_primary: !!primary,
+    is_separated: !!separated,
+    device_name: name,
+    created_at: created,
+    last_seen_at: lastSeen,
+  }));
+}
+
+function findEudiHashForAregolandId(aregolandId) {
+  if (!db || !aregolandId) return null;
+  const rows = db.exec(
+    `SELECT eudi_hash FROM eudi_identity_link WHERE aregoland_id = ? AND is_separated = 0 LIMIT 1`,
+    [aregolandId]
+  );
+  if (rows.length && rows[0].values.length) return rows[0].values[0][0];
+  return null;
+}
+
+/**
+ * Liefert Online-Sockets von verknüpften, nicht-abgespaltenen Geräten zurück
+ * — als Fallback wenn das eigentliche Ziel-Gerät offline ist.
+ * Empfangs-Gerät übernimmt P2P-Distribution an alle anderen verknüpften Geräte.
+ */
+function getOnlineLinkedFallbackSockets(targetAregolandId) {
+  if (!db || !targetAregolandId) return null;
+  const eudiHash = findEudiHashForAregolandId(targetAregolandId);
+  if (!eudiHash) return null;
+  const linked = db.exec(
+    `SELECT aregoland_id FROM eudi_identity_link
+     WHERE eudi_hash = ? AND is_separated = 0 AND aregoland_id != ?`,
+    [eudiHash, targetAregolandId]
+  );
+  if (!linked.length || !linked[0].values.length) return null;
+  for (const row of linked[0].values) {
+    const id = row[0];
+    const sockets = onlineUsers.get(id);
+    if (sockets && sockets.size > 0) {
+      return { fallbackId: id, sockets };
+    }
+  }
+  return null;
+}
+
+/**
+ * Prüft ob aregoland_id unter eudi_hash registriert ist
+ * — minimale EUDI-Ownership-Bestätigung für /identity/* Endpoints.
+ */
+function isLinkedUnderEudi(eudiHash, aregolandId) {
+  if (!db || !eudiHash || !aregolandId) return false;
+  const rows = db.exec(
+    `SELECT 1 FROM eudi_identity_link WHERE eudi_hash = ? AND aregoland_id = ? LIMIT 1`,
+    [eudiHash, aregolandId]
+  );
+  return rows.length > 0 && rows[0].values.length > 0;
+}
+
+function touchIdentityLastSeen(eudiHash, aregolandId) {
+  if (!db || !eudiHash || !aregolandId) return;
+  db.run(
+    `UPDATE eudi_identity_link SET last_seen_at = ? WHERE eudi_hash = ? AND aregoland_id = ?`,
+    [new Date().toISOString(), eudiHash, aregolandId]
+  );
 }
 
 // ── Push Wakeup Sender (ARE-345) ────────────────────────────────────────────
@@ -2009,16 +2133,37 @@ const server = createServer(async (req, res) => {
       }
 
       // Hash speichern (user_auth Eintrag muss existieren)
+      const now = new Date().toISOString();
       const rows = db.exec(`SELECT aregoland_id FROM user_auth WHERE aregoland_id = ?`, [aregoland_id]);
       if (!rows.length || !rows[0].values.length) {
         // Nutzer hat noch keinen user_auth Eintrag — anlegen
-        const now = new Date().toISOString();
         db.run(
           `INSERT INTO user_auth (aregoland_id, eudi_hash, letzter_heartbeat) VALUES (?, ?, ?)`,
           [aregoland_id, normalized, now]
         );
       } else {
         db.run(`UPDATE user_auth SET eudi_hash = ? WHERE aregoland_id = ?`, [normalized, aregoland_id]);
+      }
+      // Spiegeln in eudi_identity_link — Erst-Registrierung ist primär, nicht abgespalten
+      const linkExists = db.exec(
+        `SELECT 1 FROM eudi_identity_link WHERE eudi_hash = ? AND aregoland_id = ?`,
+        [normalized, aregoland_id]
+      );
+      if (!linkExists.length || !linkExists[0].values.length) {
+        const existingPrimary = db.exec(
+          `SELECT 1 FROM eudi_identity_link
+           WHERE eudi_hash = ? AND is_primary = 1 AND is_separated = 0 LIMIT 1`,
+          [normalized]
+        );
+        const isPrimary = !(existingPrimary.length && existingPrimary[0].values.length) ? 1 : 0;
+        db.run(
+          `INSERT INTO eudi_identity_link
+             (eudi_hash, aregoland_id, is_primary, is_separated, device_name, created_at, last_seen_at)
+           VALUES (?, ?, ?, 0, NULL, ?, ?)`,
+          [normalized, aregoland_id, isPrimary, now, now]
+        );
+      } else {
+        touchIdentityLastSeen(normalized, aregoland_id);
       }
       persistDb();
 
@@ -2030,7 +2175,10 @@ const server = createServer(async (req, res) => {
     return;
   }
 
-  // ── POST /eudi/recover — Konto via EUDI-Hash wiederherstellen (ARE-305) ────
+  // ── POST /eudi/recover — Konto via EUDI-Hash wiederherstellen ─────────────
+  // Antwort enthält bei mehreren verknüpften Geräten die volle Liste, damit der
+  // Client „Dieses Gerät hinzufügen" vs. „Bestehendes Gerät ablösen" anbieten kann.
+  // Der frühere Konflikt-Stub (1067) wurde mit dem Multi-Device-Modell ersetzt.
   if (req.method === 'POST' && req.url === '/eudi/recover') {
     try {
       const body = await readBody(req);
@@ -2042,19 +2190,39 @@ const server = createServer(async (req, res) => {
       }
       const normalized = eudi_hash.trim();
 
-      // Nutzer anhand EUDI-Hash suchen
-      const rows = db.exec(
-        `SELECT aregoland_id, abo_status, abo_gueltig_bis, fsk_stufe, guardian_1, guardian_2,
-                calls_enabled, max_call_participants
-         FROM user_auth WHERE eudi_hash = ?`,
-        [normalized]
-      );
-      if (!rows.length || !rows[0].values.length) {
+      // Verknüpfte Identitäten aus eudi_identity_link laden
+      const linked = listLinkedIdentities(normalized);
+
+      // Primäre nicht-abgespaltene ID als Recovery-Ziel wählen.
+      // Fallback: legacy user_auth.eudi_hash (für Pre-Migration-Konten).
+      let primaryRow = linked.find(l => l.is_primary && !l.is_separated)
+        ?? linked.find(l => !l.is_separated);
+      let aregolandId = primaryRow?.aregoland_id;
+
+      if (!aregolandId) {
+        const legacy = db.exec(
+          `SELECT aregoland_id FROM user_auth WHERE eudi_hash = ?`,
+          [normalized]
+        );
+        if (legacy.length && legacy[0].values.length) {
+          aregolandId = legacy[0].values[0][0];
+        }
+      }
+
+      if (!aregolandId) {
         res.writeHead(200, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ found: false }));
         return;
       }
-      const [aregolandId, aboStatus, aboGueltigBis, fskStufe, v1, v2, callsEnabled, maxCallParticipants] = rows[0].values[0];
+
+      const rows = db.exec(
+        `SELECT abo_status, abo_gueltig_bis, fsk_stufe, guardian_1, guardian_2,
+                calls_enabled, max_call_participants
+         FROM user_auth WHERE aregoland_id = ?`,
+        [aregolandId]
+      );
+      const [aboStatus, aboGueltigBis, fskStufe, v1, v2, callsEnabled, maxCallParticipants] =
+        rows.length && rows[0].values.length ? rows[0].values[0] : [null, null, 6, null, null, 1, 2];
 
       // Profildaten aus user_directory laden (falls vorhanden)
       const dirRows = db.exec(
@@ -2073,11 +2241,11 @@ const server = createServer(async (req, res) => {
         ? { status: aboStatus, gueltig_bis: aboGueltigBis }
         : null;
 
-      // Konflikt-Erkennung: prüfen ob Nutzer gerade online ist (anderes Gerät)
-      const isOnline = onlineUsers.has(aregolandId) && onlineUsers.get(aregolandId).size > 0;
-      const conflict = isOnline
-        ? { deviceA: 'Aktuelles Gerät', deviceB: 'Anderes Gerät (online)' }
-        : undefined;
+      // Online-Status pro verknüpfter ID — Client nutzt das für UI-Status
+      const linkedWithOnline = linked.map(l => ({
+        ...l,
+        online: onlineUsers.has(l.aregoland_id) && onlineUsers.get(l.aregoland_id).size > 0,
+      }));
 
       // Heartbeat aktualisieren
       db.run(`UPDATE user_auth SET letzter_heartbeat = ? WHERE aregoland_id = ?`,
@@ -2096,8 +2264,293 @@ const server = createServer(async (req, res) => {
         guardian_2: v2,
         calls_enabled: !!callsEnabled,
         max_call_participants: maxCallParticipants ?? 2,
-        conflict,
+        linked_identities: linkedWithOnline,
       }));
+    } catch {
+      res.writeHead(400); res.end();
+    }
+    return;
+  }
+
+  // ── POST /identity/link — neues Gerät am EUDI-Hash registrieren ───────────
+  // Body: { eudi_hash, aregoland_id, device_name? }. Erstes Gerät wird primär.
+  if (req.method === 'POST' && req.url === '/identity/link') {
+    try {
+      const body = await readBody(req);
+      const { eudi_hash, aregoland_id, device_name } = JSON.parse(body);
+      if (!eudi_hash || !aregoland_id) {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'eudi_hash und aregoland_id erforderlich' }));
+        return;
+      }
+      const normalized = eudi_hash.trim();
+      const id = sanitizeId(aregoland_id);
+      if (!id) {
+        res.writeHead(400); res.end(JSON.stringify({ error: 'invalid_aregoland_id' })); return;
+      }
+      // Prüfen ob diese Aregoland-ID schon unter einem anderen EUDI verknüpft ist
+      const conflict = db.exec(
+        `SELECT eudi_hash FROM eudi_identity_link WHERE aregoland_id = ? AND eudi_hash != ?`,
+        [id, normalized]
+      );
+      if (conflict.length && conflict[0].values.length) {
+        res.writeHead(409, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'aregoland_id_already_linked_to_other_eudi' }));
+        return;
+      }
+
+      // Bereits unter dieses EUDI verknüpft? — dann nur device_name + last_seen aktualisieren
+      const existing = db.exec(
+        `SELECT is_primary FROM eudi_identity_link WHERE eudi_hash = ? AND aregoland_id = ?`,
+        [normalized, id]
+      );
+      const now = new Date().toISOString();
+
+      if (existing.length && existing[0].values.length) {
+        if (typeof device_name === 'string') {
+          db.run(
+            `UPDATE eudi_identity_link SET device_name = ?, last_seen_at = ?
+             WHERE eudi_hash = ? AND aregoland_id = ?`,
+            [device_name.slice(0, 80), now, normalized, id]
+          );
+        } else {
+          touchIdentityLastSeen(normalized, id);
+        }
+      } else {
+        // Erstes nicht-abgespaltenes Gerät? → primär
+        const existingPrimary = db.exec(
+          `SELECT 1 FROM eudi_identity_link
+           WHERE eudi_hash = ? AND is_primary = 1 AND is_separated = 0 LIMIT 1`,
+          [normalized]
+        );
+        const isPrimary = !(existingPrimary.length && existingPrimary[0].values.length) ? 1 : 0;
+        const name = typeof device_name === 'string' ? device_name.slice(0, 80) : null;
+        db.run(
+          `INSERT INTO eudi_identity_link
+             (eudi_hash, aregoland_id, is_primary, is_separated, device_name, created_at, last_seen_at)
+           VALUES (?, ?, ?, 0, ?, ?, ?)`,
+          [normalized, id, isPrimary, name, now, now]
+        );
+        // Spiegeln in user_auth.eudi_hash für Legacy-Pfade (Backup-Recovery etc.)
+        const userExists = db.exec(`SELECT 1 FROM user_auth WHERE aregoland_id = ?`, [id]);
+        if (userExists.length && userExists[0].values.length) {
+          db.run(`UPDATE user_auth SET eudi_hash = ? WHERE aregoland_id = ?`, [normalized, id]);
+        } else {
+          db.run(
+            `INSERT INTO user_auth (aregoland_id, eudi_hash, letzter_heartbeat) VALUES (?, ?, ?)`,
+            [id, normalized, now]
+          );
+        }
+      }
+      persistDb();
+
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ ok: true, linked_identities: listLinkedIdentities(normalized) }));
+    } catch {
+      res.writeHead(400); res.end();
+    }
+    return;
+  }
+
+  // ── POST /identity/unlink — Gerät vom EUDI-Hash entfernen ─────────────────
+  // Body: { eudi_hash, aregoland_id (Caller, EUDI-Bestätigung), target_aregoland_id }
+  if (req.method === 'POST' && req.url === '/identity/unlink') {
+    try {
+      const body = await readBody(req);
+      const { eudi_hash, aregoland_id, target_aregoland_id } = JSON.parse(body);
+      if (!eudi_hash || !aregoland_id || !target_aregoland_id) {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'eudi_hash, aregoland_id und target_aregoland_id erforderlich' }));
+        return;
+      }
+      const normalized = eudi_hash.trim();
+      if (!isLinkedUnderEudi(normalized, aregoland_id)) {
+        res.writeHead(403, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'caller_not_linked_under_eudi' }));
+        return;
+      }
+      // War das Ziel primär? → ggf. anderen non-separated als primär promoten
+      const targetRow = db.exec(
+        `SELECT is_primary, is_separated FROM eudi_identity_link
+         WHERE eudi_hash = ? AND aregoland_id = ?`,
+        [normalized, target_aregoland_id]
+      );
+      if (!targetRow.length || !targetRow[0].values.length) {
+        res.writeHead(404, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'target_not_linked' }));
+        return;
+      }
+      const [wasPrimary, wasSeparated] = targetRow[0].values[0];
+      db.run(
+        `DELETE FROM eudi_identity_link WHERE eudi_hash = ? AND aregoland_id = ?`,
+        [normalized, target_aregoland_id]
+      );
+      if (wasPrimary && !wasSeparated) {
+        const candidates = db.exec(
+          `SELECT aregoland_id FROM eudi_identity_link
+           WHERE eudi_hash = ? AND is_separated = 0
+           ORDER BY last_seen_at DESC, created_at ASC LIMIT 1`,
+          [normalized]
+        );
+        if (candidates.length && candidates[0].values.length) {
+          db.run(
+            `UPDATE eudi_identity_link SET is_primary = 1
+             WHERE eudi_hash = ? AND aregoland_id = ?`,
+            [normalized, candidates[0].values[0][0]]
+          );
+        }
+      }
+      // Legacy-Spalte aufräumen wenn die letzte Verknüpfung entfernt wurde
+      const remaining = db.exec(
+        `SELECT 1 FROM eudi_identity_link WHERE aregoland_id = ? LIMIT 1`,
+        [target_aregoland_id]
+      );
+      if (!remaining.length || !remaining[0].values.length) {
+        db.run(`UPDATE user_auth SET eudi_hash = NULL WHERE aregoland_id = ?`, [target_aregoland_id]);
+      }
+      persistDb();
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ ok: true, linked_identities: listLinkedIdentities(normalized) }));
+    } catch {
+      res.writeHead(400); res.end();
+    }
+    return;
+  }
+
+  // ── POST /identity/set-primary — primäre verknüpfte ID umstellen ──────────
+  // Body: { eudi_hash, aregoland_id (Caller), target_aregoland_id }
+  if (req.method === 'POST' && req.url === '/identity/set-primary') {
+    try {
+      const body = await readBody(req);
+      const { eudi_hash, aregoland_id, target_aregoland_id } = JSON.parse(body);
+      if (!eudi_hash || !aregoland_id || !target_aregoland_id) {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'eudi_hash, aregoland_id und target_aregoland_id erforderlich' }));
+        return;
+      }
+      const normalized = eudi_hash.trim();
+      if (!isLinkedUnderEudi(normalized, aregoland_id)) {
+        res.writeHead(403, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'caller_not_linked_under_eudi' }));
+        return;
+      }
+      const targetRow = db.exec(
+        `SELECT is_separated FROM eudi_identity_link WHERE eudi_hash = ? AND aregoland_id = ?`,
+        [normalized, target_aregoland_id]
+      );
+      if (!targetRow.length || !targetRow[0].values.length) {
+        res.writeHead(404, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'target_not_linked' }));
+        return;
+      }
+      if (targetRow[0].values[0][0]) {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'cannot_set_separated_as_primary' }));
+        return;
+      }
+      // Alle non-separated auf 0, Ziel auf 1
+      db.run(
+        `UPDATE eudi_identity_link SET is_primary = 0
+         WHERE eudi_hash = ? AND is_separated = 0`,
+        [normalized]
+      );
+      db.run(
+        `UPDATE eudi_identity_link SET is_primary = 1, last_seen_at = ?
+         WHERE eudi_hash = ? AND aregoland_id = ?`,
+        [new Date().toISOString(), normalized, target_aregoland_id]
+      );
+      persistDb();
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ ok: true, linked_identities: listLinkedIdentities(normalized) }));
+    } catch {
+      res.writeHead(400); res.end();
+    }
+    return;
+  }
+
+  // ── POST /identity/separate — abgespaltene ID markieren oder anlegen ─────
+  // Body Variante 1 (mark):   { eudi_hash, aregoland_id (Caller), target_aregoland_id, action: 'mark' }
+  // Body Variante 2 (create): { eudi_hash, aregoland_id (Caller), action: 'create',
+  //                             new_aregoland_id, device_name? }
+  if (req.method === 'POST' && req.url === '/identity/separate') {
+    try {
+      const body = await readBody(req);
+      const { eudi_hash, aregoland_id, action, target_aregoland_id, new_aregoland_id, device_name } =
+        JSON.parse(body);
+      if (!eudi_hash || !aregoland_id || !action) {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'eudi_hash, aregoland_id und action erforderlich' }));
+        return;
+      }
+      const normalized = eudi_hash.trim();
+      if (!isLinkedUnderEudi(normalized, aregoland_id)) {
+        res.writeHead(403, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'caller_not_linked_under_eudi' }));
+        return;
+      }
+      const now = new Date().toISOString();
+
+      if (action === 'mark') {
+        if (!target_aregoland_id) {
+          res.writeHead(400); res.end(JSON.stringify({ error: 'target_aregoland_id erforderlich' })); return;
+        }
+        const row = db.exec(
+          `SELECT is_primary, is_separated FROM eudi_identity_link
+           WHERE eudi_hash = ? AND aregoland_id = ?`,
+          [normalized, target_aregoland_id]
+        );
+        if (!row.length || !row[0].values.length) {
+          res.writeHead(404); res.end(JSON.stringify({ error: 'target_not_linked' })); return;
+        }
+        const [wasPrimary] = row[0].values[0];
+        db.run(
+          `UPDATE eudi_identity_link SET is_separated = 1, is_primary = 0, last_seen_at = ?
+           WHERE eudi_hash = ? AND aregoland_id = ?`,
+          [now, normalized, target_aregoland_id]
+        );
+        if (wasPrimary) {
+          const candidates = db.exec(
+            `SELECT aregoland_id FROM eudi_identity_link
+             WHERE eudi_hash = ? AND is_separated = 0
+             ORDER BY last_seen_at DESC, created_at ASC LIMIT 1`,
+            [normalized]
+          );
+          if (candidates.length && candidates[0].values.length) {
+            db.run(
+              `UPDATE eudi_identity_link SET is_primary = 1
+               WHERE eudi_hash = ? AND aregoland_id = ?`,
+              [normalized, candidates[0].values[0][0]]
+            );
+          }
+        }
+      } else if (action === 'create') {
+        if (!new_aregoland_id) {
+          res.writeHead(400); res.end(JSON.stringify({ error: 'new_aregoland_id erforderlich' })); return;
+        }
+        const newId = sanitizeId(new_aregoland_id);
+        if (!newId) {
+          res.writeHead(400); res.end(JSON.stringify({ error: 'invalid_aregoland_id' })); return;
+        }
+        const exists = db.exec(
+          `SELECT 1 FROM eudi_identity_link WHERE aregoland_id = ? LIMIT 1`,
+          [newId]
+        );
+        if (exists.length && exists[0].values.length) {
+          res.writeHead(409); res.end(JSON.stringify({ error: 'aregoland_id_already_used' })); return;
+        }
+        const name = typeof device_name === 'string' ? device_name.slice(0, 80) : null;
+        db.run(
+          `INSERT INTO eudi_identity_link
+             (eudi_hash, aregoland_id, is_primary, is_separated, device_name, created_at, last_seen_at)
+           VALUES (?, ?, 0, 1, ?, ?, ?)`,
+          [normalized, newId, name, now, now]
+        );
+      } else {
+        res.writeHead(400); res.end(JSON.stringify({ error: 'invalid_action' })); return;
+      }
+      persistDb();
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ ok: true, linked_identities: listLinkedIdentities(normalized) }));
     } catch {
       res.writeHead(400); res.end();
     }
@@ -3037,6 +3490,10 @@ wss.on('connection', (ws) => {
       sessionsByAregolandId.set(aregolandId, session);
       presenceId = aregolandId;
 
+      // last_seen_at auf eudi_identity_link aktualisieren (Aufgabe 1070, Sub a)
+      const eudiHashOfId = findEudiHashForAregolandId(aregolandId);
+      if (eudiHashOfId) touchIdentityLastSeen(eudiHashOfId, aregolandId);
+
       // Hidden-Presence: wenn User seinen Status verbirgt
       const hideOnline = !!msg.hideOnlineStatus;
       if (hideOnline) {
@@ -3628,7 +4085,19 @@ wss.on('connection', (ws) => {
 
     const room = rooms.get(roomId);
     if (!room) {
-      if (roomId.startsWith('inbox:')) storePending(roomId, raw);
+      if (roomId.startsWith('inbox:')) {
+        // Multi-Device-Fallback (Aufgabe 1070, Sub a): Ziel-ID offline →
+        // an verknüpftes online-Gerät zustellen, das die P2P-Distribution übernimmt.
+        const targetId = roomId.slice('inbox:'.length);
+        const fallback = getOnlineLinkedFallbackSockets(targetId);
+        if (fallback) {
+          for (const peer of fallback.sockets) {
+            if (peer.readyState === 1) peer.send(text);
+          }
+        } else {
+          storePending(roomId, raw);
+        }
+      }
       return;
     }
 
@@ -3641,6 +4110,16 @@ wss.on('connection', (ws) => {
     }
 
     if (delivered === 0 && (roomId.startsWith('inbox:') || roomId.startsWith('space-chat:') || roomId.startsWith('space-meta:'))) {
+      if (roomId.startsWith('inbox:')) {
+        const targetId = roomId.slice('inbox:'.length);
+        const fallback = getOnlineLinkedFallbackSockets(targetId);
+        if (fallback) {
+          for (const peer of fallback.sockets) {
+            if (peer.readyState === 1) peer.send(text);
+          }
+          return;
+        }
+      }
       storePending(roomId, raw);
     }
   });
