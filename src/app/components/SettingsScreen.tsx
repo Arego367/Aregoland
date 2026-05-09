@@ -15,6 +15,7 @@ import SubscriptionTab from "./settings/SubscriptionTab";
 import FskTab from "./settings/FskTab";
 import StorageTab from "./settings/StorageTab";
 import FamilyTab from "./settings/FamilyTab";
+import DevicesTab from "./settings/DevicesTab";
 
 declare const __GIT_HASH__: string;
 declare const __BUILD_DATE__: string;
@@ -29,7 +30,7 @@ interface SettingsScreenProps {
 }
 
 export default function SettingsScreen({ onBack, onResetAccount, subscriptionLocked, onSubscriptionUnlocked, onFskUpdated, onExitFskDeepLink }: SettingsScreenProps) {
-  const [activeSubmenu, setActiveSubmenu] = useState<"main" | "app" | "privacy" | "storage" | "subscription" | "family" | "notifications" | "fsk" | "backup">(subscriptionLocked ? "subscription" : "main");
+  const [activeSubmenu, setActiveSubmenu] = useState<"main" | "app" | "privacy" | "storage" | "subscription" | "family" | "notifications" | "fsk" | "backup" | "devices">(subscriptionLocked ? "subscription" : "main");
   const { t } = useTranslation();
   // Markiert wenn FskTab via Deep-Link (Dashboard-Toast) geoeffnet wurde — Zurueck verlaesst dann Settings komplett.
   const fskOpenedViaDeepLink = useRef(false);
@@ -63,6 +64,7 @@ export default function SettingsScreen({ onBack, onResetAccount, subscriptionLoc
   if (activeSubmenu === "fsk") return <FskTab onBack={exitFsk} t={t} onFskUpdated={onFskUpdated} />;
   if (activeSubmenu === "storage") return <StorageTab onBack={goMain} t={t} onNavigateSubscription={() => setActiveSubmenu("subscription")} />;
   if (activeSubmenu === "family") return <FamilyTab onBack={goMain} t={t} onFskUpdated={onFskUpdated} />;
+  if (activeSubmenu === "devices") return <DevicesTab onBack={goMain} onNavigateFsk={() => setActiveSubmenu("fsk")} />;
 
   // ── Main Settings Menu ──
   return (
@@ -110,6 +112,19 @@ export default function SettingsScreen({ onBack, onResetAccount, subscriptionLoc
                       <p className="text-xs text-orange-400">{t('settings.fskNotVerified')}</p>
                     )}
                   </div>
+                </div>
+                <ChevronRight size={20} className="text-gray-500" />
+              </button>
+
+              <button
+                onClick={() => setActiveSubmenu("devices")}
+                className="w-full flex items-center justify-between p-4 hover:bg-gray-800 transition-colors border-b border-gray-700/50 last:border-0"
+              >
+                <div className="flex items-center gap-3">
+                  <div className="bg-blue-500/20 p-2 rounded-lg text-blue-400">
+                    <Smartphone size={20} />
+                  </div>
+                  <span className="font-medium">Geräte</span>
                 </div>
                 <ChevronRight size={20} className="text-gray-500" />
               </button>

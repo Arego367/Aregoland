@@ -2272,6 +2272,31 @@ const server = createServer(async (req, res) => {
     return;
   }
 
+  // ── POST /identity/list — verknüpfte Geräte unter EUDI-Hash auflisten ────
+  // Body: { eudi_hash }. Antwort enthält online-Flag pro Gerät — wird vom
+  // DevicesTab/UI gepollt für die Geräte-Liste, leichter als /eudi/recover.
+  if (req.method === 'POST' && req.url === '/identity/list') {
+    try {
+      const body = await readBody(req);
+      const { eudi_hash } = JSON.parse(body);
+      if (!eudi_hash) {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'eudi_hash erforderlich' }));
+        return;
+      }
+      const normalized = eudi_hash.trim();
+      const linked = listLinkedIdentities(normalized).map(l => ({
+        ...l,
+        online: onlineUsers.has(l.aregoland_id) && onlineUsers.get(l.aregoland_id).size > 0,
+      }));
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ linked_identities: linked }));
+    } catch {
+      res.writeHead(400); res.end();
+    }
+    return;
+  }
+
   // ── POST /identity/link — neues Gerät am EUDI-Hash registrieren ───────────
   // Body: { eudi_hash, aregoland_id, device_name? }. Erstes Gerät wird primär.
   if (req.method === 'POST' && req.url === '/identity/link') {
@@ -3299,6 +3324,7 @@ wss.on('connection', (ws) => {
       const isSpaceChat = roomId.startsWith('space-chat:');
       const isSpaceMeta = roomId.startsWith('space-meta:');
       const isSpaceCall = roomId.startsWith('space-call:');
+      const isDeviceSync = roomId.startsWith('device-sync:');
 
       // ── Space-Call Join (eigene Logik) ─────────────────────────────────────
       if (isSpaceCall) {
@@ -3391,7 +3417,7 @@ wss.on('connection', (ws) => {
         return;
       }
 
-      const limit   = isInbox ? 50 : (isSpaceChat || isSpaceMeta) ? 500 : 2;
+      const limit   = isInbox || isDeviceSync ? 50 : (isSpaceChat || isSpaceMeta) ? 500 : 2;
       if (room.size >= limit) { ws.close(1008, 'Room full'); return; }
 
       room.add(ws);
@@ -3401,8 +3427,8 @@ wss.on('connection', (ws) => {
           peer.send(JSON.stringify({ type: 'peer_joined' }));
       }
 
-      // Inbox / Space-Chat / Space-Meta: gepufferte Nachrichten sofort ausliefern
-      if (isInbox || isSpaceChat || isSpaceMeta) {
+      // Inbox / Space-Chat / Space-Meta / Device-Sync: gepufferte Nachrichten sofort ausliefern
+      if (isInbox || isSpaceChat || isSpaceMeta || isDeviceSync) {
         const pending = inboxPending.get(roomId);
         if (pending?.length) {
           const now = Date.now();
@@ -4109,7 +4135,7 @@ wss.on('connection', (ws) => {
       }
     }
 
-    if (delivered === 0 && (roomId.startsWith('inbox:') || roomId.startsWith('space-chat:') || roomId.startsWith('space-meta:'))) {
+    if (delivered === 0 && (roomId.startsWith('inbox:') || roomId.startsWith('space-chat:') || roomId.startsWith('space-meta:') || roomId.startsWith('device-sync:'))) {
       if (roomId.startsWith('inbox:')) {
         const targetId = roomId.slice('inbox:'.length);
         const fallback = getOnlineLinkedFallbackSockets(targetId);

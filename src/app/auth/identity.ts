@@ -170,24 +170,64 @@ export function getEudiHash(): string | null {
   return localStorage.getItem(EUDI_HASH_KEY);
 }
 
+// ── Multi-Device-Mapping (Aufgabe 1070, Sub b) ──────────────────────────────
+
+export interface LinkedDevice {
+  aregolandId: string;
+  isPrimary: boolean;
+  isSeparated: boolean;
+  deviceName: string | null;
+  createdAt: string;
+  lastSeenAt: string;
+  online: boolean;
+}
+
+interface ServerLinkedRow {
+  aregoland_id: string;
+  is_primary: boolean;
+  is_separated: boolean;
+  device_name: string | null;
+  created_at: string;
+  last_seen_at: string;
+  online?: boolean;
+}
+
+function mapLinked(rows: ServerLinkedRow[] | undefined): LinkedDevice[] {
+  if (!Array.isArray(rows)) return [];
+  return rows.map(r => ({
+    aregolandId: r.aregoland_id,
+    isPrimary: !!r.is_primary,
+    isSeparated: !!r.is_separated,
+    deviceName: r.device_name ?? null,
+    createdAt: r.created_at,
+    lastSeenAt: r.last_seen_at,
+    online: !!r.online,
+  }));
+}
+
+export interface RecoverFoundResult {
+  aregolandId: string;
+  fskLevel: number;
+  subscription: { status: string; gueltig_bis?: string | null } | null;
+  profile: { displayName?: string; firstName?: string; lastName?: string; nickname?: string; publicKeyJwk?: JsonWebKey } | null;
+  isChild: boolean;
+  guardianIds: string[];
+  callsEnabled: boolean;
+  maxCallParticipants: number;
+  linkedIdentities: LinkedDevice[];
+}
+
+export type RecoverResult = { found: false } | { found: true; existing: RecoverFoundResult };
+
 /**
- * Stellt ein Konto per EUDI-Hash wieder her.
- * Sucht server-seitig nach einem registrierten Hash und stellt
- * AregolandID, FSK-Level und Abo-Status wieder her.
- *
- * Wichtig: Der Server speichert keine privaten Schlüssel. Bei EUDI-Recovery
- * wird eine neue Identität mit dem gleichen Arego-ID generiert. Der Nutzer
- * behält seine Arego-ID, Kontakte und Spaces — aber braucht ein neues Schlüsselpaar.
+ * Fragt den Server, ob ein EUDI-Hash bereits existiert.
+ * Anders als früher wird hier **keine** Identität mehr lokal gespeichert —
+ * der Caller muss explizit `addThisDeviceToEudi` oder `replaceDeviceOnEudi`
+ * aufrufen, sobald der Nutzer sich entschieden hat.
  */
-export async function recoverByEudiHash(hash: string): Promise<{
-  found: boolean;
-  identity?: UserIdentity;
-  fskLevel?: number;
-  conflict?: { deviceA: string; deviceB: string };
-}> {
+export async function recoverByEudiHash(hash: string): Promise<RecoverResult> {
   const normalized = hash.trim();
   if (!normalized) return { found: false };
-
   try {
     const resp = await fetch('/eudi/recover', {
       method: 'POST',
@@ -195,78 +235,232 @@ export async function recoverByEudiHash(hash: string): Promise<{
       body: JSON.stringify({ eudi_hash: normalized }),
     });
     const data = await resp.json();
-
-    if (data.found && data.aregoland_id) {
-      // Konflikt zuerst prüfen — bei Konflikt noch keine Wiederherstellung
-      if (data.conflict) {
-        return { found: true, fskLevel: data.fsk_level, conflict: data.conflict };
-      }
-
-      // Neues Schlüsselpaar generieren, alte Arego-ID beibehalten
-      const keyPair = await generateIdentityKeyPair();
-      const { publicKeyJwk, privateKeyJwk } = await exportKeyPairAsJWK(keyPair);
-
-      const displayName = data.profile?.displayName || data.aregoland_id;
-      const identity: UserIdentity = {
+    if (!data.found || !data.aregoland_id) return { found: false };
+    return {
+      found: true,
+      existing: {
         aregolandId: data.aregoland_id,
-        displayName,
-        publicKeyJwk,
-        privateKeyJwk,
-        createdAt: new Date().toISOString(),
-      };
-
-      // Identität lokal speichern
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(identity));
-      localStorage.setItem(EUDI_HASH_KEY, normalized);
-
-      // Kind-Status wiederherstellen
-      if (data.is_child && (data.guardian_1 || data.guardian_2)) {
-        const stored = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? '{}');
-        stored.is_child = true;
-        stored.guardians = [data.guardian_1, data.guardian_2].filter(Boolean);
-        localStorage.setItem(STORAGE_KEY, JSON.stringify(stored));
-      }
-
-      // FSK wiederherstellen
-      const fskStatus: FskStatus = {
-        level: data.fsk_level ?? 6,
-        verified: true,
-        verifiedAt: new Date().toISOString(),
-        method: 'eudi',
-        eudiHash: normalized,
-      };
-      saveFsk(fskStatus);
-
-      // Abo wiederherstellen wenn vorhanden
-      if (data.subscription) {
-        const sub = {
-          status: data.subscription.status === 'active' ? 'active' : data.subscription.status,
-          gueltigBis: data.subscription.gueltig_bis,
-          plan: 'basic',
-        };
-        localStorage.setItem('aregoland_subscription', JSON.stringify(sub));
-      } else if (!loadSubscription()) {
-        initSubscription();
-      }
-
+        fskLevel: data.fsk_level ?? 6,
+        subscription: data.subscription ?? null,
+        profile: data.profile ?? null,
+        isChild: !!data.is_child,
+        guardianIds: [data.guardian_1, data.guardian_2].filter(Boolean),
+        callsEnabled: !!data.calls_enabled,
+        maxCallParticipants: data.max_call_participants ?? 2,
+        linkedIdentities: mapLinked(data.linked_identities),
+      },
+    };
+  } catch {
+    // Server nicht erreichbar → lokale Suche (Demo-Modus, Single-Device-Annahme)
+    const localHash = localStorage.getItem(EUDI_HASH_KEY);
+    const identity = loadIdentity();
+    if (localHash === normalized && identity) {
+      const fsk = loadFsk();
       return {
         found: true,
-        identity,
-        fskLevel: data.fsk_level,
+        existing: {
+          aregolandId: identity.aregolandId,
+          fskLevel: fsk?.level ?? 6,
+          subscription: null,
+          profile: { displayName: identity.displayName },
+          isChild: false,
+          guardianIds: [],
+          callsEnabled: true,
+          maxCallParticipants: 2,
+          linkedIdentities: [{
+            aregolandId: identity.aregolandId,
+            isPrimary: true,
+            isSeparated: false,
+            deviceName: null,
+            createdAt: identity.createdAt,
+            lastSeenAt: identity.createdAt,
+            online: true,
+          }],
+        },
       };
-    }
-
-    return { found: false };
-  } catch {
-    // Server nicht erreichbar → lokale Suche (Demo-Modus)
-    const localHash = localStorage.getItem(EUDI_HASH_KEY);
-    if (localHash === normalized) {
-      const identity = loadIdentity();
-      if (identity) {
-        const fsk = loadFsk();
-        return { found: true, identity, fskLevel: fsk?.level ?? 6 };
-      }
     }
     return { found: false };
   }
+}
+
+/** Default-Gerätename aus User-Agent / Plattform — vom Nutzer in DevicesTab überschreibbar. */
+export function defaultDeviceName(): string {
+  if (typeof navigator === 'undefined') return 'Unbekanntes Gerät';
+  const ua = navigator.userAgent || '';
+  if (/Android/i.test(ua)) return 'Android-Gerät';
+  if (/iPhone|iPad|iPod/i.test(ua)) return 'iOS-Gerät';
+  if (/Macintosh/i.test(ua)) return 'Mac';
+  if (/Windows/i.test(ua)) return 'Windows-PC';
+  if (/Linux/i.test(ua)) return 'Linux-PC';
+  return 'Gerät';
+}
+
+/** Persistiert FSK + Abo + Kind-Status aus dem Recover-Result lokal. */
+function applyRecoverState(hash: string, existing: RecoverFoundResult, identity: UserIdentity): void {
+  localStorage.setItem(EUDI_HASH_KEY, hash);
+  if (existing.isChild && existing.guardianIds.length) {
+    const stored = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? '{}');
+    stored.is_child = true;
+    stored.guardians = existing.guardianIds;
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(stored));
+  }
+  const fskStatus: FskStatus = {
+    level: existing.fskLevel,
+    verified: true,
+    verifiedAt: new Date().toISOString(),
+    method: 'eudi',
+    eudiHash: hash,
+  };
+  saveFsk(fskStatus);
+  if (existing.subscription) {
+    const sub = {
+      status: existing.subscription.status === 'active' ? 'active' : existing.subscription.status,
+      gueltigBis: existing.subscription.gueltig_bis,
+      plan: 'basic',
+    };
+    localStorage.setItem('aregoland_subscription', JSON.stringify(sub));
+  } else if (!loadSubscription()) {
+    initSubscription();
+  }
+  // Display name vom Server-Profil übernehmen wenn lokal noch leer
+  if (existing.profile?.displayName && (!identity.displayName || identity.displayName === identity.aregolandId)) {
+    const stored = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? '{}');
+    stored.displayName = existing.profile.displayName;
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(stored));
+  }
+}
+
+/**
+ * „Dieses Gerät hinzufügen" — generiert eigenes Schlüsselpaar mit eigener Aregoland-ID,
+ * verknüpft sie unter dem EUDI-Hash via POST /identity/link, speichert lokal.
+ * Server wählt automatisch: Erstgerät = primary, alle weiteren = sekundär.
+ */
+export async function addThisDeviceToEudi(
+  hash: string,
+  existing: RecoverFoundResult,
+  deviceName?: string,
+): Promise<UserIdentity> {
+  const normalized = hash.trim();
+  const keyPair = await generateIdentityKeyPair();
+  const aregolandId = await deriveAregolandId(keyPair.publicKey);
+  const { publicKeyJwk, privateKeyJwk } = await exportKeyPairAsJWK(keyPair);
+  const displayName = existing.profile?.displayName?.trim() || aregolandId;
+  const identity: UserIdentity = {
+    aregolandId,
+    displayName,
+    publicKeyJwk,
+    privateKeyJwk,
+    createdAt: new Date().toISOString(),
+  };
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(identity));
+
+  const resp = await fetch('/identity/link', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      eudi_hash: normalized,
+      aregoland_id: aregolandId,
+      device_name: deviceName ?? defaultDeviceName(),
+    }),
+  });
+  if (!resp.ok) {
+    // Lokal wieder entfernen, damit Welcome-Flow nicht hängen bleibt
+    localStorage.removeItem(STORAGE_KEY);
+    throw new Error('identity_link_failed');
+  }
+  applyRecoverState(normalized, existing, identity);
+  return identity;
+}
+
+/**
+ * „Bestehendes Gerät ablösen" — fügt dieses Gerät hinzu (link) und entfernt
+ * danach das vom Nutzer gewählte alte Gerät via /identity/unlink.
+ */
+export async function replaceDeviceOnEudi(
+  hash: string,
+  existing: RecoverFoundResult,
+  targetAregolandIdToUnlink: string,
+  deviceName?: string,
+): Promise<UserIdentity> {
+  const identity = await addThisDeviceToEudi(hash, existing, deviceName);
+  try {
+    await fetch('/identity/unlink', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        eudi_hash: hash.trim(),
+        aregoland_id: identity.aregolandId,
+        target_aregoland_id: targetAregolandIdToUnlink,
+      }),
+    });
+  } catch {
+    // Schon hinzugefügt — Unlink kann nachträglich vom DevicesTab erledigt werden
+  }
+  return identity;
+}
+
+/** Liste aller verknüpften Geräte unter dem aktuellen EUDI-Hash. */
+export async function listLinkedDevices(): Promise<LinkedDevice[]> {
+  const eudi = getEudiHash();
+  if (!eudi) return [];
+  try {
+    const resp = await fetch('/identity/list', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ eudi_hash: eudi }),
+    });
+    if (!resp.ok) return [];
+    const data = await resp.json();
+    return mapLinked(data.linked_identities);
+  } catch {
+    return [];
+  }
+}
+
+export async function setPrimaryDevice(targetAregolandId: string): Promise<LinkedDevice[]> {
+  const eudi = getEudiHash();
+  const identity = loadIdentity();
+  if (!eudi || !identity) return [];
+  const resp = await fetch('/identity/set-primary', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      eudi_hash: eudi,
+      aregoland_id: identity.aregolandId,
+      target_aregoland_id: targetAregolandId,
+    }),
+  });
+  if (!resp.ok) throw new Error('set_primary_failed');
+  const data = await resp.json();
+  return mapLinked(data.linked_identities);
+}
+
+export async function unlinkDevice(targetAregolandId: string): Promise<LinkedDevice[]> {
+  const eudi = getEudiHash();
+  const identity = loadIdentity();
+  if (!eudi || !identity) return [];
+  const resp = await fetch('/identity/unlink', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      eudi_hash: eudi,
+      aregoland_id: identity.aregolandId,
+      target_aregoland_id: targetAregolandId,
+    }),
+  });
+  if (!resp.ok) throw new Error('unlink_failed');
+  const data = await resp.json();
+  return mapLinked(data.linked_identities);
+}
+
+/** Setzt einen vom Nutzer gewählten Anzeige-Namen für ein verknüpftes Gerät. */
+export async function setLinkedDeviceName(targetAregolandId: string, name: string): Promise<void> {
+  const eudi = getEudiHash();
+  if (!eudi) return;
+  // /identity/link ist idempotent: wenn die Zeile schon existiert, wird nur device_name + last_seen aktualisiert.
+  await fetch('/identity/link', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ eudi_hash: eudi, aregoland_id: targetAregolandId, device_name: name }),
+  });
 }

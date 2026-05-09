@@ -44,7 +44,8 @@ import { signData } from "@/app/auth/crypto";
 import { loadSubscription, hasAccess, initSubscription, getEffectiveStatus } from "@/app/auth/subscription";
 import { loadFsk, initFsk, saveFsk, type FskLevel, type FskStatus } from "@/app/auth/fsk";
 import { deriveRoomId, decodePayload, createSharePayload, encodePayload } from "@/app/auth/share";
-import { saveContact, isNonceUsed, markNonceUsed, loadContacts, removeContact } from "@/app/auth/contacts";
+import { saveContact, isNonceUsed, markNonceUsed, loadContacts, removeContact, initContactSync } from "@/app/auth/contacts";
+import { startDeviceSync } from "@/app/lib/device-sync";
 import { markVerwalterApproved, isChildLocked } from "@/app/lib/child-lock";
 import { addPendingChildRequest } from "@/app/lib/parent-inbox";
 import { isKnownPeer, loadRequestMode, addRequest } from "@/app/lib/menschen-requests";
@@ -726,6 +727,10 @@ export default function App() {
         setCurrentScreen("settings");
         return;
       }
+      // Multi-Device-Sync starten (1070 Sub b) — verteilt Kontakte/Blocklist P2P
+      // an alle anderen verknüpften Geräte unter demselben EUDI-Hash.
+      startDeviceSync().then(() => initContactSync()).catch(() => {});
+
       // Auth passiert jetzt per WebSocket-Handshake, nicht per HTTP
       const saved = localStorage.getItem("aregoland_start_screen");
       const screenMap: Record<string, string> = {
@@ -1544,6 +1549,9 @@ export default function App() {
     const existing = loadIdentity();
     if (!existing) { setCurrentScreen("registration"); return; }
     setIdentity(existing);
+    // Device-Sync starten — neue Identität (z.B. via Welcome-Add-Device) hat sich
+    // gerade etabliert und muss jetzt mit anderen verknüpften Geräten gossipen.
+    startDeviceSync().then(() => initContactSync()).catch(() => {});
     const saved = localStorage.getItem("aregoland_start_screen");
     const screenMap: Record<string, string> = {
       community: "spaces",
@@ -1578,6 +1586,8 @@ export default function App() {
     setFskStatus(loadFsk());
     setCurrentScreen("dashboard");
     setReturnTo("dashboard");
+    // Device-Sync für die frisch registrierte Identität ankurbeln.
+    startDeviceSync().then(() => initContactSync()).catch(() => {});
     // FSK-Toast nach Registrierung
     setTimeout(() => showFskReminderToast(), 1500);
   };

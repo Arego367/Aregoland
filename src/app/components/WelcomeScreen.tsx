@@ -1,7 +1,7 @@
 import { motion, AnimatePresence } from "motion/react";
 import { MessageCircle, ArrowRight, UserPlus, History, ShieldAlert, ChevronLeft, Camera, Loader2, ChevronDown, ShieldCheck, Smartphone, HardDrive, Lock, Check, Cloud, Users } from "lucide-react";
 import { useState, useRef, useEffect, useCallback } from "react";
-import { decodeChildLinkPayload, createChildIdentity, recoverByEudiHash } from "@/app/auth/identity";
+import { decodeChildLinkPayload, createChildIdentity, recoverByEudiHash, addThisDeviceToEudi, replaceDeviceOnEudi, defaultDeviceName, type RecoverFoundResult, type LinkedDevice } from "@/app/auth/identity";
 import { readBackupFile, decryptBackup, restoreBackup, downloadAndRestoreCloudBackup, fetchOnlineContacts, getRestoredSpaces, type BackupFileInfo } from "@/app/lib/backup";
 import { saveFsk, type FskStatus } from "@/app/auth/fsk";
 import { Html5Qrcode } from "html5-qrcode";
@@ -34,7 +34,10 @@ export default function WelcomeScreen({ onGetStarted }: WelcomeScreenProps) {
   const [eudiHash, setEudiHash] = useState("");
   const [eudiError, setEudiError] = useState<string | null>(null);
   const [eudiRecovering, setEudiRecovering] = useState(false);
-  const [eudiConflict, setEudiConflict] = useState<{ deviceA: string; deviceB: string } | null>(null);
+  // Multi-Device-Recover: Existing-Mapping vom Server, Nutzer wählt „Hinzufügen" oder „Ablösen"
+  const [eudiExisting, setEudiExisting] = useState<RecoverFoundResult | null>(null);
+  const [decisionPending, setDecisionPending] = useState(false);
+  const [decisionError, setDecisionError] = useState<string | null>(null);
   const [childError, setChildError] = useState<string | null>(null);
   const [childCreating, setChildCreating] = useState(false);
   const [childScanActive, setChildScanActive] = useState(false);
@@ -117,16 +120,14 @@ export default function WelcomeScreen({ onGetStarted }: WelcomeScreenProps) {
   const handleRecoverWithEudiHash = async () => {
     if (!eudiHash.trim() || eudiRecovering) return;
     setEudiError(null);
-    setEudiConflict(null);
+    setEudiExisting(null);
+    setDecisionError(null);
     setEudiRecovering(true);
     try {
       const result = await recoverByEudiHash(eudiHash.trim());
       if (result.found) {
-        if (result.conflict) {
-          setEudiConflict(result.conflict);
-        } else {
-          onGetStarted();
-        }
+        // Multi-Device: Nutzer entscheidet „Hinzufügen" vs. „Ablösen"
+        setEudiExisting(result.existing);
       } else {
         setEudiError(t('welcome.eudiHashNotFound'));
       }
@@ -134,6 +135,36 @@ export default function WelcomeScreen({ onGetStarted }: WelcomeScreenProps) {
       setEudiError(t('welcome.eudiHashError'));
     } finally {
       setEudiRecovering(false);
+    }
+  };
+
+  const handleAddThisDevice = async () => {
+    if (!eudiExisting || decisionPending) return;
+    setDecisionError(null);
+    setDecisionPending(true);
+    try {
+      await addThisDeviceToEudi(eudiHash.trim(), eudiExisting, defaultDeviceName());
+      setEudiExisting(null);
+      onGetStarted();
+    } catch {
+      setDecisionError(t('welcome.eudiHashError'));
+    } finally {
+      setDecisionPending(false);
+    }
+  };
+
+  const handleReplaceDevice = async (target: LinkedDevice) => {
+    if (!eudiExisting || decisionPending) return;
+    setDecisionError(null);
+    setDecisionPending(true);
+    try {
+      await replaceDeviceOnEudi(eudiHash.trim(), eudiExisting, target.aregolandId, defaultDeviceName());
+      setEudiExisting(null);
+      onGetStarted();
+    } catch {
+      setDecisionError(t('welcome.eudiHashError'));
+    } finally {
+      setDecisionPending(false);
     }
   };
 
@@ -316,41 +347,74 @@ export default function WelcomeScreen({ onGetStarted }: WelcomeScreenProps) {
               {/* ── Backup-Datei Import ── */}
               <BackupFileImport t={t} onRestored={onGetStarted} />
 
-              {/* Konflikt-Anzeige */}
-              {eudiConflict && (
+              {/* Multi-Device-Auswahl: Hinzufügen vs. Ablösen */}
+              {eudiExisting && (
                 <motion.div
                   initial={{ opacity: 0, scale: 0.95 }}
                   animate={{ opacity: 1, scale: 1 }}
-                  className="bg-yellow-500/10 border border-yellow-500/20 rounded-2xl p-4 space-y-3"
+                  className="bg-gray-800/80 border border-gray-700 rounded-2xl p-4 space-y-4"
                 >
                   <div className="flex gap-3">
-                    <ShieldAlert size={20} className="text-yellow-500 shrink-0 mt-0.5" />
-                    <p className="text-sm text-yellow-200/80">
-                      {t('welcome.eudiConflictText')}
-                    </p>
+                    <Users size={20} className="text-blue-400 shrink-0 mt-0.5" />
+                    <div className="space-y-1">
+                      <p className="text-sm font-medium text-white">
+                        Bereits {eudiExisting.linkedIdentities.filter(d => !d.isSeparated).length} Gerät(e) mit diesem EUDI verknüpft
+                      </p>
+                      <p className="text-xs text-gray-400">
+                        Du kannst dieses Gerät als zusätzliches verknüpfen — beide bleiben synchron.
+                        Oder ein bestehendes Gerät ablösen, falls du es nicht mehr besitzt.
+                      </p>
+                    </div>
                   </div>
-                  <div className="grid grid-cols-2 gap-3">
-                    <button
-                      onClick={() => { setEudiConflict(null); onGetStarted(); }}
-                      className="bg-blue-600 hover:bg-blue-500 text-white font-medium py-3 px-4 rounded-xl transition-colors text-sm flex items-center justify-center gap-2"
-                    >
-                      <Smartphone size={16} />
-                      {eudiConflict.deviceA}
-                    </button>
-                    <button
-                      onClick={() => { setEudiConflict(null); onGetStarted(); }}
-                      className="bg-gray-700 hover:bg-gray-600 text-white font-medium py-3 px-4 rounded-xl transition-colors text-sm flex items-center justify-center gap-2"
-                    >
-                      <Smartphone size={16} />
-                      {eudiConflict.deviceB}
-                    </button>
+
+                  <button
+                    onClick={handleAddThisDevice}
+                    disabled={decisionPending}
+                    className="w-full bg-blue-600 hover:bg-blue-500 disabled:opacity-40 text-white font-medium py-3 px-4 rounded-xl flex items-center justify-center gap-2"
+                  >
+                    {decisionPending ? <Loader2 size={16} className="animate-spin" /> : <Smartphone size={16} />}
+                    Dieses Gerät hinzufügen
+                  </button>
+
+                  <div className="pt-2 border-t border-gray-700/60 space-y-2">
+                    <p className="text-xs text-gray-500 uppercase tracking-wider px-1">Bestehendes Gerät ablösen</p>
+                    {eudiExisting.linkedIdentities.filter(d => !d.isSeparated).map(device => (
+                      <button
+                        key={device.aregolandId}
+                        onClick={() => handleReplaceDevice(device)}
+                        disabled={decisionPending}
+                        className="w-full text-left bg-gray-900/60 hover:bg-gray-900 disabled:opacity-40 border border-gray-700/50 rounded-xl px-4 py-3 flex items-center gap-3"
+                      >
+                        <Smartphone size={16} className={device.online ? "text-green-400" : "text-gray-500"} />
+                        <div className="flex-1 min-w-0">
+                          <p className="text-sm text-white truncate">
+                            {device.deviceName?.trim() || `Gerät …${device.aregolandId.slice(-8)}`}
+                            {device.isPrimary && <span className="text-xs text-amber-400 ml-2">(primär)</span>}
+                          </p>
+                          <p className="text-xs text-gray-500">
+                            {device.online ? "online" : `zuletzt ${new Date(device.lastSeenAt).toLocaleDateString('de-DE')}`}
+                          </p>
+                        </div>
+                      </button>
+                    ))}
                   </div>
+
+                  {decisionError && (
+                    <p className="text-sm text-red-400">{decisionError}</p>
+                  )}
+
+                  <button
+                    onClick={() => { setEudiExisting(null); setDecisionError(null); }}
+                    className="w-full text-sm text-gray-400 hover:text-white py-2"
+                  >
+                    Abbrechen
+                  </button>
                 </motion.div>
               )}
             </div>
 
             {/* Bestaetigen Button */}
-            {!eudiConflict && (
+            {!eudiExisting && (
               <button
                 onClick={handleRecoverWithEudiHash}
                 disabled={!eudiHash.trim() || eudiRecovering}
