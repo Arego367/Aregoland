@@ -48,6 +48,8 @@ import { saveContact, isNonceUsed, markNonceUsed, loadContacts, removeContact, i
 import { startDeviceSync } from "@/app/lib/device-sync";
 import { ensureProfilesInitialized, listProfiles, getActiveProfileId, switchProfile, type ProfileMeta } from "@/app/lib/profiles";
 import ProfilePickerModal from "@/app/components/ProfilePickerModal";
+import IntrusionAlertBanner from "@/app/components/IntrusionAlertBanner";
+import AccountLockedModal, { SELF_LOCK_KEY, isSelfLocked, setSelfLock } from "@/app/components/AccountLockedModal";
 import { markVerwalterApproved, isChildLocked } from "@/app/lib/child-lock";
 import { addPendingChildRequest } from "@/app/lib/parent-inbox";
 import { isKnownPeer, loadRequestMode, addRequest } from "@/app/lib/menschen-requests";
@@ -173,6 +175,8 @@ export default function App() {
   const [fskStatus, setFskStatus] = useState(() => loadFsk());
   // Multi-Profile (1070 Sub c): Profil-Picker beim App-Start wenn mehrere Profile existieren.
   const [profilePicker, setProfilePicker] = useState<{ profiles: ProfileMeta[]; activeId: string | null } | null>(null);
+  // Sub f (1070): Selbst-Lock — Modal blockiert App bis EUDI bestätigt
+  const [accountLocked, setAccountLocked] = useState<boolean>(() => isSelfLocked());
   const [totalUnread, setTotalUnread] = useState(() => getTotalUnread());
   const [onlineContacts, setOnlineContacts] = useState<Set<string>>(new Set());
   const [hiddenStatusContacts, setHiddenStatusContacts] = useState<Set<string>>(new Set());
@@ -956,6 +960,21 @@ export default function App() {
 
         if (msg.type === 'auth_error') {
           console.error('Auth fehlgeschlagen:', msg.error, msg.message);
+          return;
+        }
+
+        // Sub f (Aufgabe 1070): Intrusion-Alert vom Server. Wird live an alle online
+        // verknüpften Geräte des Eigentümers gepusht und nicht persistiert.
+        if (msg.type === 'intrusion_alert') {
+          window.dispatchEvent(new CustomEvent('aregoland-intrusion-alert', {
+            detail: {
+              targetAregolandId: msg.target_aregoland_id ?? null,
+              timestamp: msg.timestamp ?? new Date().toISOString(),
+              reason: msg.reason ?? 'unknown',
+              ip: msg.source?.ip ?? null,
+              userAgent: msg.source?.user_agent ?? null,
+            },
+          }));
           return;
         }
 
@@ -1979,6 +1998,23 @@ export default function App() {
               try { switchProfile(id); window.location.reload(); return; } catch {}
             }
             setProfilePicker(null);
+          }}
+        />
+      )}
+      {/* Sub f (1070): Übernahme-Versuch-Banner + Selbst-Lock-Modal */}
+      <IntrusionAlertBanner
+        onSelfLock={() => { setSelfLock(); setAccountLocked(true); }}
+        onOpenEmergencyContacts={() => {
+          navigateTo("help");
+          setTimeout(() => window.dispatchEvent(new CustomEvent("aregoland-open-emergency")), 100);
+        }}
+      />
+      {accountLocked && (
+        <AccountLockedModal
+          onUnlock={() => setAccountLocked(false)}
+          onOpenEmergencyContacts={() => {
+            navigateTo("help");
+            setTimeout(() => window.dispatchEvent(new CustomEvent("aregoland-open-emergency")), 100);
           }}
         />
       )}

@@ -620,6 +620,51 @@ function touchIdentityLastSeen(eudiHash, aregolandId) {
   );
 }
 
+/**
+ * Sub f (Aufgabe 1070): Intrusion-Alert.
+ * Pusht einen Live-Event an alle gerade-online verknüpften Geräte des Eigentümers,
+ * der ein bedrohtes (oder bereits abgewiesenes) Anmelde-Versuch meldet.
+ *
+ * Privacy: KEINE Persistenz. Nur live-Broadcast. Nach Auslieferung verfällt der
+ * Event-Eintrag im Speicher (es gibt keinen Speicher — der Funktionsaufruf endet).
+ *
+ * @param {string} eudiHash — EUDI-Hash des Eigentümers (zur Empfänger-Auswahl)
+ * @param {string} targetAregolandId — die Aregoland-ID, gegen die der Versuch lief
+ * @param {object} sourceInfo — { ip, userAgent? } vom Versuchs-Socket
+ * @param {string} reason — Detail (z.B. 'public_key_mismatch')
+ */
+function pushIntrusionAlert(eudiHash, targetAregolandId, sourceInfo, reason) {
+  if (!eudiHash) return;
+  const linked = db.exec(
+    `SELECT aregoland_id FROM eudi_identity_link
+     WHERE eudi_hash = ? AND is_separated = 0`,
+    [eudiHash]
+  );
+  if (!linked.length || !linked[0].values.length) return;
+  const event = {
+    type: 'intrusion_alert',
+    target_aregoland_id: targetAregolandId,
+    timestamp: new Date().toISOString(),
+    reason,
+    source: {
+      ip: sourceInfo?.ip ?? null,
+      user_agent: sourceInfo?.userAgent ?? null,
+    },
+  };
+  const payload = JSON.stringify(event);
+  for (const row of linked[0].values) {
+    const id = row[0];
+    if (id === targetAregolandId) continue; // den Versuch nicht an ihn selbst zurückspiegeln
+    const sockets = onlineUsers.get(id);
+    if (!sockets) continue;
+    for (const ws of sockets) {
+      if (ws.readyState === 1) {
+        try { ws.send(payload); } catch {}
+      }
+    }
+  }
+}
+
 // ── Push Wakeup Sender (ARE-345) ────────────────────────────────────────────
 
 const FCM_SERVICE_ACCOUNT_PATH = process.env.FCM_SERVICE_ACCOUNT_PATH || '/home/node/app/data/fcm-service-account.json';
@@ -3325,7 +3370,7 @@ const server = createServer(async (req, res) => {
 // ── WebSocket Signaling + Presence ──────────────────────────────────────────
 const wss = new WebSocketServer({ server });
 
-wss.on('connection', (ws) => {
+wss.on('connection', (ws, req) => {
   let roomId = null;
   let presenceId = null;      // eigene aregolandId für Presence
   let watchIds = [];           // aregolandIds die beobachtet werden
@@ -3514,6 +3559,18 @@ wss.on('connection', (ws) => {
           let stored = null;
           try { stored = JSON.parse(existingKey[0].values[0][0]); } catch {}
           if (stored && !jwkPublicKeyEquals(stored, msg.publicKeyJwk)) {
+            // Sub f: intrusion_alert an alle online verknüpften Geräte des Eigentümers
+            try {
+              const ownerEudi = findEudiHashForAregolandId(aregolandId);
+              if (ownerEudi) {
+                const ip =
+                  (req.headers['x-forwarded-for']?.toString().split(',')[0].trim()) ||
+                  req.socket?.remoteAddress ||
+                  null;
+                const userAgent = req.headers['user-agent']?.toString().slice(0, 200) || null;
+                pushIntrusionAlert(ownerEudi, aregolandId, { ip, userAgent }, 'public_key_mismatch');
+              }
+            } catch {}
             ws.send(JSON.stringify({
               type: 'auth_error',
               error: 'public_key_mismatch',

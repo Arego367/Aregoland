@@ -1,4 +1,4 @@
-import { lazy, Suspense, useState } from "react";
+import { lazy, Suspense, useState, useEffect } from "react";
 import { useTranslation } from "react-i18next";
 import { ArrowLeft, ChevronRight, MessageCircle, BookOpen, Shield, Phone } from "lucide-react";
 
@@ -16,6 +16,13 @@ interface HelpScreenProps {
 export default function HelpScreen({ onBack, onOpenSupport }: HelpScreenProps) {
   const [active, setActive] = useState<HelpSubmenu>("main");
   const { t } = useTranslation();
+
+  // Sub f (1070): Deep-Link-Event vom Intrusion-Alert öffnet direkt Notfall-Anlaufstellen
+  useEffect(() => {
+    const handler = () => setActive("emergency");
+    window.addEventListener("aregoland-open-emergency", handler);
+    return () => window.removeEventListener("aregoland-open-emergency", handler);
+  }, []);
 
   const goMain = () => setActive("main");
 
