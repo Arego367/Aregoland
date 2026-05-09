@@ -1,7 +1,7 @@
 import { motion, AnimatePresence } from "motion/react";
 import { MessageCircle, ArrowRight, UserPlus, History, ShieldAlert, ChevronLeft, Camera, Loader2, ChevronDown, ShieldCheck, Smartphone, HardDrive, Lock, Check, Cloud, Users } from "lucide-react";
 import { useState, useRef, useEffect, useCallback } from "react";
-import { importFromRecoveryPayload, decodeChildLinkPayload, createChildIdentity, recoverByEudiHash } from "@/app/auth/identity";
+import { decodeChildLinkPayload, createChildIdentity, recoverByEudiHash } from "@/app/auth/identity";
 import { readBackupFile, decryptBackup, restoreBackup, downloadAndRestoreCloudBackup, fetchOnlineContacts, getRestoredSpaces, type BackupFileInfo } from "@/app/lib/backup";
 import { saveFsk, type FskStatus } from "@/app/auth/fsk";
 import { Html5Qrcode } from "html5-qrcode";
@@ -31,9 +31,6 @@ export default function WelcomeScreen({ onGetStarted }: WelcomeScreenProps) {
     document.addEventListener("mousedown", handleClick);
     return () => document.removeEventListener("mousedown", handleClick);
   }, []);
-  const [recoveryKey, setRecoveryKey] = useState("");
-  const [recoveryError, setRecoveryError] = useState<string | null>(null);
-  const [recovering, setRecovering] = useState(false);
   const [eudiHash, setEudiHash] = useState("");
   const [eudiError, setEudiError] = useState<string | null>(null);
   const [eudiRecovering, setEudiRecovering] = useState(false);
@@ -116,24 +113,6 @@ export default function WelcomeScreen({ onGetStarted }: WelcomeScreenProps) {
       setChildScanActive(false);
     }
   }, [t, onGetStarted]);
-
-  const handleRecoverWithKey = async () => {
-    if (!recoveryKey.trim() || recovering) return;
-    setRecoveryError(null);
-    setRecovering(true);
-    try {
-      const identity = await importFromRecoveryPayload(recoveryKey.trim());
-      if (identity) {
-        onGetStarted();
-      } else {
-        setRecoveryError(t('welcome.invalidKey'));
-      }
-    } catch {
-      setRecoveryError("Ungültiger Schlüssel. Bitte prüfe die Eingabe.");
-    } finally {
-      setRecovering(false);
-    }
-  };
 
   const handleRecoverWithEudiHash = async () => {
     if (!eudiHash.trim() || eudiRecovering) return;

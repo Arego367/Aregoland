@@ -1,8 +1,7 @@
 import { useState } from "react";
 import { motion, AnimatePresence } from "motion/react";
-import { ArrowRight, Shield, Key, CheckCircle2, ShieldAlert, Copy, Check, Download } from "lucide-react";
-import QRCode from "react-qr-code";
-import { createIdentity, encodeRecoveryPayload, UserIdentity } from "@/app/auth/identity";
+import { ArrowRight, Shield, Key, CheckCircle2, Copy } from "lucide-react";
+import { createIdentity, UserIdentity } from "@/app/auth/identity";
 import { useTranslation } from 'react-i18next';
 
 interface RegistrationScreenProps {
@@ -16,9 +15,6 @@ export default function RegistrationScreen({ onComplete }: RegistrationScreenPro
   const [step, setStep] = useState<Step>("intro");
   const [displayName, setDisplayName] = useState("");
   const [identity, setIdentity] = useState<UserIdentity | null>(null);
-  const [recoveryPayload, setRecoveryPayload] = useState("");
-  const [backupConfirmed, setBackupConfirmed] = useState(false);
-  const [copied, setCopied] = useState(false);
   const [error, setError] = useState("");
 
   const handleGenerateIdentity = async () => {
@@ -30,30 +26,12 @@ export default function RegistrationScreen({ onComplete }: RegistrationScreenPro
     setError("");
     try {
       const newIdentity = await createIdentity(displayName);
-      const payload = encodeRecoveryPayload(newIdentity);
       setIdentity(newIdentity);
-      setRecoveryPayload(payload);
       setStep("backup");
     } catch (e) {
       setError(t('registration.generateError'));
       setStep("name");
     }
-  };
-
-  const handleCopyKey = async () => {
-    await navigator.clipboard.writeText(recoveryPayload);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 2000);
-  };
-
-  const handleDownloadKey = () => {
-    const blob = new Blob([recoveryPayload], { type: "text/plain" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = `aregoland-recovery-${identity?.aregolandId ?? "key"}.txt`;
-    a.click();
-    URL.revokeObjectURL(url);
   };
 
   const handleFinish = () => {
@@ -190,7 +168,7 @@ export default function RegistrationScreen({ onComplete }: RegistrationScreenPro
             </motion.div>
           )}
 
-          {/* Schritt 4: Backup QR-Code */}
+          {/* Schritt 4: Konto bereit — Aregoland-ID + Backup-Hinweis */}
           {step === "backup" && identity && (
             <motion.div
               key="backup"
@@ -200,13 +178,13 @@ export default function RegistrationScreen({ onComplete }: RegistrationScreenPro
               className="w-full flex flex-col"
             >
               <div className="mb-5">
-                <h2 className="text-2xl font-bold mb-1">{t('registration.recoveryQR')}</h2>
+                <h2 className="text-2xl font-bold mb-1">{t('registration.accountReadyTitle')}</h2>
                 <p className="text-gray-400 text-sm">
-                  {t('registration.saveQRHint')}
+                  {t('registration.accountReadyHint')}
                 </p>
               </div>
 
-              {/* Arego ID */}
+              {/* Aregoland-ID */}
               <div className="bg-gray-800/60 border border-gray-700 rounded-2xl px-4 py-3 mb-4 flex items-center justify-between">
                 <div>
                   <p className="text-xs text-gray-500 mb-0.5">{t('registration.yourAregolandId')}</p>
@@ -222,73 +200,14 @@ export default function RegistrationScreen({ onComplete }: RegistrationScreenPro
                 </button>
               </div>
 
-              {/* QR Code */}
-              <div className="flex justify-center mb-4">
-                <div className="bg-white p-4 rounded-2xl shadow-xl">
-                  <QRCode
-                    value={recoveryPayload}
-                    size={180}
-                    bgColor="#ffffff"
-                    fgColor="#111827"
-                  />
-                </div>
+              {/* Backup-Hinweis */}
+              <div className="bg-blue-500/10 border border-blue-500/20 rounded-xl p-4 mb-5 text-sm text-blue-100/80 leading-relaxed">
+                {t('registration.backupHint')}
               </div>
-
-              {/* Recovery Key Text */}
-              <div className="bg-gray-800/60 border border-gray-700 rounded-2xl p-3 mb-4">
-                <div className="flex items-center justify-between mb-1.5">
-                  <p className="text-xs text-gray-500">{t('registration.recoveryKeyText')}</p>
-                  <div className="flex items-center gap-3">
-                    <button
-                      onClick={handleDownloadKey}
-                      className="flex items-center gap-1.5 text-xs text-blue-400 hover:text-blue-300 transition-colors"
-                    >
-                      <Download size={14} />
-                      {t('registration.download')}
-                    </button>
-                    <button
-                      onClick={handleCopyKey}
-                      className="flex items-center gap-1.5 text-xs text-blue-400 hover:text-blue-300 transition-colors"
-                    >
-                      {copied ? <Check size={14} /> : <Copy size={14} />}
-                      {copied ? t('common.copied') : t('common.copy')}
-                    </button>
-                  </div>
-                </div>
-                <p className="font-mono text-[10px] text-gray-400 break-all leading-relaxed line-clamp-3">
-                  {recoveryPayload}
-                </p>
-              </div>
-
-              {/* Warnung */}
-              <div className="bg-yellow-500/10 border border-yellow-500/20 rounded-xl p-3 mb-4 flex gap-2.5">
-                <ShieldAlert size={18} className="text-yellow-400 shrink-0 mt-0.5" />
-                <p className="text-xs text-yellow-200/80 leading-relaxed">
-                  {t('registration.qrWarning')}
-                </p>
-              </div>
-
-              {/* Bestätigung */}
-              <label className="flex items-start gap-3 cursor-pointer mb-5 group">
-                <div
-                  onClick={() => setBackupConfirmed((v) => !v)}
-                  className={`mt-0.5 w-5 h-5 shrink-0 rounded border-2 flex items-center justify-center transition-all ${
-                    backupConfirmed
-                      ? "bg-blue-600 border-blue-600"
-                      : "border-gray-600 group-hover:border-gray-400"
-                  }`}
-                >
-                  {backupConfirmed && <Check size={12} className="text-white" />}
-                </div>
-                <span className="text-sm text-gray-300 leading-snug">
-                  {t('registration.backupConfirm')}
-                </span>
-              </label>
 
               <button
                 onClick={handleFinish}
-                disabled={!backupConfirmed}
-                className="w-full group bg-blue-600 hover:bg-blue-500 disabled:bg-gray-700 disabled:text-gray-500 disabled:cursor-not-allowed text-white font-semibold py-4 px-6 rounded-2xl transition-all flex items-center justify-center gap-3 shadow-lg shadow-blue-600/25 active:scale-98"
+                className="w-full group bg-blue-600 hover:bg-blue-500 text-white font-semibold py-4 px-6 rounded-2xl transition-all flex items-center justify-center gap-3 shadow-lg shadow-blue-600/25 active:scale-98"
               >
                 <CheckCircle2 size={20} />
                 <span>{t('welcome.getStarted')}</span>

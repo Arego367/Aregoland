@@ -2,7 +2,6 @@ import {
   generateIdentityKeyPair,
   deriveAregolandId,
   exportKeyPairAsJWK,
-  importKeyPairFromJWK,
 } from "./crypto";
 import { initSubscription, loadSubscription } from "./subscription";
 import { initFsk, loadFsk, saveFsk, type FskStatus } from "./fsk";
@@ -64,47 +63,6 @@ export function loadIdentity(): UserIdentity | null {
 /** Löscht die lokale Identität (Abmelden / Konto entfernen). */
 export function deleteIdentity(): void {
   localStorage.removeItem(STORAGE_KEY);
-}
-
-/**
- * Kodiert die Identität als Base64-String für den Recovery-QR-Code.
- * Enthält den privaten Schlüssel — NUR offline aufbewahren!
- */
-export function encodeRecoveryPayload(identity: UserIdentity): string {
-  const json = JSON.stringify({
-    aregolandId: identity.aregolandId,
-    displayName: identity.displayName,
-    publicKeyJwk: identity.publicKeyJwk,
-    privateKeyJwk: identity.privateKeyJwk,
-    createdAt: identity.createdAt,
-  });
-  // btoa kann kein Unicode → erst UTF-8 kodieren
-  return btoa(
-    new TextEncoder().encode(json).reduce((s, b) => s + String.fromCharCode(b), '')
-  );
-}
-
-/**
- * Importiert eine Identität aus einem Recovery-Payload (QR-Code oder Schlüssel-Text).
- * Gibt null zurück wenn das Payload ungültig oder korrumpiert ist.
- */
-export async function importFromRecoveryPayload(
-  encoded: string
-): Promise<UserIdentity | null> {
-  try {
-    // atob → UTF-8 dekodieren (Unicode-safe)
-    const binary = atob(encoded);
-    const bytes = Uint8Array.from(binary, (c) => c.charCodeAt(0));
-    const data = JSON.parse(new TextDecoder().decode(bytes)) as UserIdentity;
-    // Schlüssel validieren
-    await importKeyPairFromJWK(data.publicKeyJwk, data.privateKeyJwk);
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
-    if (!loadSubscription()) initSubscription();
-    if (!loadFsk()) initFsk();
-    return data;
-  } catch {
-    return null;
-  }
 }
 
 // ── Kind-Konten ──────────────────────────────────────────────────────────────

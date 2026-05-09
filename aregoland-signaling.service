@@ -17,6 +17,7 @@ ExecStart=/usr/bin/docker run \
     --name aregoland-signaling \
     -p 127.0.0.1:3001:3001 \
     -v /root/Aregoland/signaling-server/data:/home/node/app/data \
+    --env-file /root/Aregoland/signaling-server/.env \
     --memory=128m \
     --cpus=0.5 \
     aregoland-signaling
