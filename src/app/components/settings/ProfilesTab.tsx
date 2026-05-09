@@ -13,6 +13,7 @@ import {
   Eye,
   Info,
   CheckCircle2,
+  ShieldCheck,
 } from "lucide-react";
 import * as AlertDialog from "@radix-ui/react-alert-dialog";
 import {
@@ -41,6 +42,10 @@ export default function ProfilesTab({ onBack, onNavigateFsk }: ProfilesTabProps)
   const [newName, setNewName] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // Sub d (Geheim-Modus): Reaktivierung erfordert EUDI-Confirm
+  const [unhideTarget, setUnhideTarget] = useState<ProfileMeta | null>(null);
+  const [unhideEudiInput, setUnhideEudiInput] = useState("");
+  const [unhideError, setUnhideError] = useState<string | null>(null);
 
   const eudi = getEudiHash();
   const ownIdentity = loadIdentity();
@@ -91,7 +96,33 @@ export default function ProfilesTab({ onBack, onNavigateFsk }: ProfilesTabProps)
   };
 
   const handleToggleHidden = (p: ProfileMeta) => {
-    setProfileHidden(p.id, !p.isHidden);
+    if (p.isHidden) {
+      // Reaktivierung: EUDI-Confirm erforderlich (Sub d)
+      setUnhideTarget(p);
+      setUnhideEudiInput("");
+      setUnhideError(null);
+      return;
+    }
+    // Verstecken: keine Bestätigung — der Nutzer kann es jederzeit zurücknehmen,
+    // solange er den EUDI-Hash kennt.
+    setProfileHidden(p.id, true);
+    refresh();
+  };
+
+  const handleConfirmUnhide = () => {
+    if (!unhideTarget) return;
+    if (!eudi) {
+      setUnhideError("Kein EUDI-Hash auf diesem Gerät hinterlegt.");
+      return;
+    }
+    if (unhideEudiInput.trim() !== eudi) {
+      setUnhideError("EUDI-Hash stimmt nicht überein.");
+      return;
+    }
+    setProfileHidden(unhideTarget.id, false);
+    setUnhideTarget(null);
+    setUnhideEudiInput("");
+    setUnhideError(null);
     refresh();
   };
 
@@ -151,6 +182,47 @@ export default function ProfilesTab({ onBack, onNavigateFsk }: ProfilesTabProps)
         </button>
         <h1 className="text-xl font-bold flex-1">Profile</h1>
       </header>
+
+      {/* EUDI-Confirm-Dialog für Reaktivierung versteckter Profile (Sub d) */}
+      {unhideTarget && (
+        <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-md flex items-center justify-center p-4">
+          <div className="bg-gray-900 border border-gray-700 rounded-2xl p-6 w-full max-w-md shadow-2xl">
+            <div className="flex items-center gap-3 mb-3">
+              <div className="bg-purple-500/20 p-2 rounded-lg text-purple-400">
+                <ShieldCheck size={22} />
+              </div>
+              <h2 className="text-lg font-bold text-white">Verstecktes Profil reaktivieren</h2>
+            </div>
+            <p className="text-sm text-gray-400 mb-4 leading-relaxed">
+              Zur Reaktivierung von „{unhideTarget.name}" bitte den EUDI-Hash dieses Geräts eingeben. Aregoland prüft lokal — der Hash wird nirgends gesendet.
+            </p>
+            <input
+              type="text"
+              value={unhideEudiInput}
+              onChange={(e) => { setUnhideEudiInput(e.target.value); setUnhideError(null); }}
+              placeholder="EUDI-Hash"
+              autoFocus
+              className="w-full px-3 py-2 bg-gray-950 border border-gray-700 rounded-lg text-sm text-white placeholder-gray-500 focus:outline-none focus:ring-1 focus:ring-purple-500 mb-3"
+            />
+            {unhideError && <p className="text-sm text-red-400 mb-3">{unhideError}</p>}
+            <div className="flex gap-2">
+              <button
+                onClick={handleConfirmUnhide}
+                disabled={!unhideEudiInput.trim()}
+                className="flex-1 bg-purple-600 hover:bg-purple-500 disabled:opacity-40 text-white font-medium py-3 rounded-xl flex items-center justify-center gap-2"
+              >
+                <Eye size={14} /> Sichtbar machen
+              </button>
+              <button
+                onClick={() => { setUnhideTarget(null); setUnhideError(null); setUnhideEudiInput(""); }}
+                className="flex-1 bg-gray-800 hover:bg-gray-700 text-white font-medium py-3 rounded-xl border border-gray-700"
+              >
+                Abbrechen
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       <div className="flex-1 overflow-y-auto p-4">
         <div className="max-w-lg mx-auto space-y-4">
