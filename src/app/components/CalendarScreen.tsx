@@ -1,11 +1,11 @@
 import { useState, useMemo, useEffect, useCallback, useRef, useLayoutEffect } from "react";
 import { useTranslation } from 'react-i18next';
-import { ArrowLeft, Plus, ChevronLeft, ChevronRight, X, Trash2, Edit2, Clock, CalendarPlus, Search, Repeat, Layers, UserPlus, Check, XCircle, HelpCircle, Timer, GripVertical, Settings, ChevronDown, ChevronUp, Tag, Save, BellOff, Bell, Users, Cake, Import, PenLine, EyeOff, Upload, ListFilter } from "lucide-react";
+import { ArrowLeft, Plus, ChevronLeft, ChevronRight, X, Trash2, Edit2, Clock, CalendarPlus, Search, Repeat, Layers, UserPlus, Check, XCircle, HelpCircle, Timer, GripVertical, Settings, ChevronDown, ChevronUp, Tag, Save, BellOff, Bell, Users, Cake, Import, PenLine, EyeOff, Upload, ListFilter, Briefcase, Lock, Dumbbell, CheckCircle2 } from "lucide-react";
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
 import ProfileAvatar from "./ProfileAvatar";
 import AppHeader from "./AppHeader";
 import { motion, AnimatePresence } from "motion/react";
-import type { CalendarEvent, RecurrenceFreq, CalendarLayer, EventInvitee, InviteStatus, TimeBlock, TimeBlockType, TimeBlockBuffer, TimeBlockReminder, TimeBlockException, CalendarLabel, CalendarEventDefaults, DoNotDisturbSettings, DndNotificationMode, Tab, Contact, CalendarBirthday, BirthdayReminder, BirthdayReminderPreset, EventReminder, EventReminderPreset } from "@/app/types";
+import type { CalendarEvent, RecurrenceFreq, CalendarLayer, EventInvitee, InviteStatus, TimeBlock, TimeBlockType, BlockType, TimeBlockBuffer, TimeBlockReminder, TimeBlockException, CalendarLabel, CalendarEventDefaults, DoNotDisturbSettings, DndNotificationMode, Tab, Contact, CalendarBirthday, BirthdayReminder, BirthdayReminderPreset, EventReminder, EventReminderPreset } from "@/app/types";
 import { DndContext, closestCenter, KeyboardSensor, PointerSensor, useSensor, useSensors, type DragEndEvent } from "@dnd-kit/core";
 import { arrayMove, SortableContext, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
@@ -3692,6 +3692,7 @@ function SortableBlockItem({
   const [editReminders, setEditReminders] = useState<TimeBlockReminder[]>(block.reminders ?? []);
   const [showReminders, setShowReminders] = useState(editReminders.length > 0);
   const [editColor, setEditColor] = useState(block.color ?? "blue");
+  const [editBlockType, setEditBlockType] = useState<BlockType>(effectiveBlockType(block));
 
   const toggleEditDay = (d: number) => {
     setEditDays((prev) => prev.includes(d) ? prev.filter((x) => x !== d) : [...prev, d]);
@@ -3706,6 +3707,7 @@ function SortableBlockItem({
       startTime: editStart,
       endTime: editEnd,
       isInterruptible: editInterruptible,
+      blockType: editBlockType,
       bufferBefore: editBufferBefore ? { minutes: parseInt(editBufferBefore), name: editBufferBeforeName.trim() || undefined } : undefined,
       bufferAfter: editBufferAfter ? { minutes: parseInt(editBufferAfter), name: editBufferAfterName.trim() || undefined } : undefined,
       doNotDisturb: showDnd ? { ...editDnd, enabled: true } : undefined,
@@ -3727,8 +3729,11 @@ function SortableBlockItem({
         </button>
         <div className="text-sm font-bold text-gray-400 w-5 text-center">{index + 1}.</div>
         <div className="flex-1 min-w-0">
-          <div className="text-sm font-medium">
-            {block.name} | {formatDays(block.daysOfWeek, weekdays)} {block.startTime}–{block.endTime} | {block.isInterruptible ? t('calendar.interruptibleYes') : t('calendar.interruptibleNo')}
+          <div className="text-sm font-medium flex items-center gap-1.5">
+            <span className="text-gray-400 shrink-0" title={t(BLOCK_TYPE_I18N[effectiveBlockType(block)])}>
+              <BlockTypeIcon type={effectiveBlockType(block)} size={12} />
+            </span>
+            <span className="truncate">{block.name} | {formatDays(block.daysOfWeek, weekdays)} {block.startTime}–{block.endTime} | {block.isInterruptible ? t('calendar.interruptibleYes') : t('calendar.interruptibleNo')}</span>
           </div>
           {(block.bufferBefore || block.bufferAfter) && (
             <div className="text-xs text-gray-400 mt-0.5">
@@ -3759,6 +3764,25 @@ function SortableBlockItem({
             <label className="text-xs text-gray-500 mb-1 block">{t('calendar.blockName')}</label>
             <input type="text" value={editName} onChange={(e) => setEditName(e.target.value)}
               placeholder={t('calendar.blockNamePlaceholder')} className={inputClass} />
+          </div>
+
+          {/* Block-Typ */}
+          <div>
+            <label className="text-xs text-gray-500 mb-1 block">{t('calendar.blockType')}</label>
+            <div className="relative">
+              <span className="pointer-events-none absolute left-2 top-1/2 -translate-y-1/2 text-gray-400">
+                <BlockTypeIcon type={editBlockType} size={14} />
+              </span>
+              <select
+                value={editBlockType}
+                onChange={(e) => setEditBlockType(e.target.value as BlockType)}
+                className={`${inputClass} pl-8 appearance-none`}
+              >
+                {BLOCK_TYPE_ORDER.map((bt) => (
+                  <option key={bt} value={bt}>{t(BLOCK_TYPE_I18N[bt])}</option>
+                ))}
+              </select>
+            </div>
           </div>
 
           {/* Color picker */}
@@ -4034,6 +4058,38 @@ function SortableBlockItem({
 
 // ── Time Block Editor ──────────────────────────────────────────────────────
 
+// Reihenfolge im Selector-Dropdown
+const BLOCK_TYPE_ORDER: BlockType[] = [
+  'work', 'fixed_meeting', 'interruptible', 'sport_hobby', 'buffer', 'available',
+];
+
+const BLOCK_TYPE_I18N: Record<BlockType, string> = {
+  work: 'calendar.blockTypeWork',
+  fixed_meeting: 'calendar.blockTypeFixedMeeting',
+  interruptible: 'calendar.blockTypeInterruptible',
+  sport_hobby: 'calendar.blockTypeSportHobby',
+  buffer: 'calendar.blockTypeBuffer',
+  available: 'calendar.blockTypeAvailable',
+};
+
+function BlockTypeIcon({ type, size = 12 }: { type: BlockType; size?: number }) {
+  switch (type) {
+    case 'work':          return <Briefcase size={size} />;
+    case 'fixed_meeting': return <Lock size={size} />;
+    case 'interruptible': return <Clock size={size} />;
+    case 'sport_hobby':   return <Dumbbell size={size} />;
+    case 'buffer':        return <Timer size={size} />;
+    case 'available':     return <CheckCircle2 size={size} />;
+  }
+}
+
+// Leitet einen Default-blockType aus dem Legacy-`isInterruptible`-Flag ab,
+// wenn `blockType` (noch) nicht gesetzt ist. Nur Read-Path — kein Persist.
+function effectiveBlockType(b: TimeBlock): BlockType {
+  if (b.blockType) return b.blockType;
+  return b.isInterruptible ? 'interruptible' : 'fixed_meeting';
+}
+
 function TimeBlockEditor({
   blocks, onSave, onClose,
 }: {
@@ -4063,6 +4119,7 @@ function TimeBlockEditor({
   const [addShowInterruptible, setAddShowInterruptible] = useState(false);
   const [addExceptions, setAddExceptions] = useState<TimeBlockException[]>([]);
   const [addColor, setAddColor] = useState("blue");
+  const [addBlockType, setAddBlockType] = useState<BlockType>('work');
   const [showAddForm, setShowAddForm] = useState(false);
 
   const sensors = useSensors(
@@ -4084,6 +4141,7 @@ function TimeBlockEditor({
       startTime: addStart,
       endTime: addEnd,
       isInterruptible: addInterruptible,
+      blockType: addBlockType,
       priority: editing.length,
       bufferBefore: addBufferBefore ? { minutes: parseInt(addBufferBefore), name: addBufferBeforeName.trim() || undefined } : undefined,
       bufferAfter: addBufferAfter ? { minutes: parseInt(addBufferAfter), name: addBufferAfterName.trim() || undefined } : undefined,
@@ -4098,7 +4156,7 @@ function TimeBlockEditor({
     setAddBufferAfter(""); setAddBufferAfterName("");
     setAddDnd({ enabled: false, allowedContacts: [], notificationMode: 'silent' });
     setAddShowDnd(false); setAddReminders([]); setAddExceptions([]); setAddShowBuffer(false);
-    setAddShowInterruptible(false); setAddColor("blue"); setShowAddForm(false);
+    setAddShowInterruptible(false); setAddColor("blue"); setAddBlockType('work'); setShowAddForm(false);
   };
 
   const updateBlock = (updated: TimeBlock) => {
@@ -4183,6 +4241,25 @@ function TimeBlockEditor({
             <input type="text" value={addName} onChange={(e) => setAddName(e.target.value)}
               placeholder={t('calendar.blockNamePlaceholder')}
               className={inputClass} />
+          </div>
+
+          {/* Block-Typ */}
+          <div>
+            <label className="text-xs text-gray-500 mb-1 block">{t('calendar.blockType')}</label>
+            <div className="relative">
+              <span className="pointer-events-none absolute left-2 top-1/2 -translate-y-1/2 text-gray-400">
+                <BlockTypeIcon type={addBlockType} size={14} />
+              </span>
+              <select
+                value={addBlockType}
+                onChange={(e) => setAddBlockType(e.target.value as BlockType)}
+                className={`${inputClass} pl-8 appearance-none`}
+              >
+                {BLOCK_TYPE_ORDER.map((bt) => (
+                  <option key={bt} value={bt}>{t(BLOCK_TYPE_I18N[bt])}</option>
+                ))}
+              </select>
+            </div>
           </div>
 
           {/* Color picker */}

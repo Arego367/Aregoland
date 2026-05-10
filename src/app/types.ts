@@ -150,6 +150,15 @@ export interface CalendarEventDefaults {
 
 export type TimeBlockType = 'work' | 'interruptible' | 'buffer' | 'available';
 
+// Semantische Block-Typen für Verfügbarkeits-Logik (Welle B → Welle D)
+export type BlockType =
+  | 'work'           // Arbeitszeit (kontextabhängig verfügbar)
+  | 'fixed_meeting'  // Festes Meeting — nicht verfügbar, nicht verschiebbar
+  | 'interruptible'  // Arbeit läuft, kurze Pause möglich
+  | 'sport_hobby'    // Persönliche Aktivität, nicht verfügbar
+  | 'buffer'         // Bewusst freigehaltene Zeit, kontextabhängig
+  | 'available';     // Explizit freigegeben für Anfragen
+
 export interface TimeBlockBuffer {
   minutes: number;    // Puffer-Dauer in Minuten
   name?: string;      // optionaler Name (z.B. "Weg zur Arbeit")
@@ -191,6 +200,10 @@ export interface TimeBlock {
   reminders?: TimeBlockReminder[];
   exceptions?: TimeBlockException[];  // Tage/Zeiträume an denen der Block pausiert ist
   color?: string;            // Tailwind color ID or hex string (e.g. "blue", "#ff5500")
+  // Semantischer Block-Typ — steuert Verfügbarkeits-Logik (Welle D).
+  // Optional, weil Bestandsdaten nur `isInterruptible` haben — Migration leitet
+  // bei Bedarf einen Default ab (`isInterruptible ? 'interruptible' : 'fixed_meeting'`).
+  blockType?: BlockType;
   // Legacy support
   type?: TimeBlockType;
   dayOfWeek?: number;
