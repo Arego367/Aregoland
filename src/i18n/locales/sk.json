@@ -1248,5 +1248,18 @@
       "accept": "Prijať",
       "reject": "Odmietnuť"
     }
+  },
+  "tasks": {
+    "nudge": {
+      "title1": "Malá pripomienka",
+      "title2": "Ahoj",
+      "title3": "Pripomienka",
+      "bodyFresh1": "Čo tak „{{title}}“? Nebude to dlho trvať.",
+      "bodyFresh2": "„{{title}}“ stále čaká.",
+      "bodyMedium1": "Máš dnes chuť na „{{title}}“?",
+      "bodyMedium2": "„{{title}}“ leží už pár dní.",
+      "bodyOld1": "Ahoj, dnes „{{title}}“? Leží to už týždne.",
+      "bodyOld2": "Pustíš sa do „{{title}}“? Už je to chvíľa."
+    }
   }
 }

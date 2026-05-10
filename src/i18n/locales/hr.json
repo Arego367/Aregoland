@@ -1248,5 +1248,18 @@
       "accept": "Prihvati",
       "reject": "Odbij"
     }
+  },
+  "tasks": {
+    "nudge": {
+      "title1": "Mali podsjetnik",
+      "title2": "Hej",
+      "title3": "Podsjetnik",
+      "bodyFresh1": "Što kažeš na „{{title}}“? Neće dugo trajati.",
+      "bodyFresh2": "„{{title}}“ još čeka.",
+      "bodyMedium1": "Imaš li volje za „{{title}}“ danas?",
+      "bodyMedium2": "„{{title}}“ stoji već par dana.",
+      "bodyOld1": "Hej, volja za „{{title}}“ danas? Već tjednima čeka.",
+      "bodyOld2": "Hoćeš se uhvatiti „{{title}}“? Već neko vrijeme stoji."
+    }
   }
 }

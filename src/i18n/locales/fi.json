@@ -1248,5 +1248,18 @@
       "accept": "Hyväksy",
       "reject": "Hylkää"
     }
+  },
+  "tasks": {
+    "nudge": {
+      "title1": "Pieni muistutus",
+      "title2": "Hei",
+      "title3": "Muistutus",
+      "bodyFresh1": "Mitä jos ”{{title}}”? Ei kestä kauan.",
+      "bodyFresh2": "”{{title}}” odottaa vielä.",
+      "bodyMedium1": "Tekisikö mieli ”{{title}}” tänään?",
+      "bodyMedium2": "”{{title}}” on odottanut jo päiviä.",
+      "bodyOld1": "Hei, tekisikö mieli ”{{title}}”? Viikkoja jo.",
+      "bodyOld2": "Tarttuisitko ”{{title}}”? On ollut tovin."
+    }
   }
 }

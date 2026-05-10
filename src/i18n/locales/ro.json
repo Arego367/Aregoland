@@ -1248,5 +1248,18 @@
       "accept": "Acceptă",
       "reject": "Respinge"
     }
+  },
+  "tasks": {
+    "nudge": {
+      "title1": "Un mic ghiont",
+      "title2": "Salut",
+      "title3": "Reamintire",
+      "bodyFresh1": "Ce zici de „{{title}}”? Nu durează mult.",
+      "bodyFresh2": "„{{title}}” încă aşteaptă.",
+      "bodyMedium1": "Ai chef de „{{title}}” azi?",
+      "bodyMedium2": "„{{title}}” stă de câteva zile.",
+      "bodyOld1": "Salut, chef de „{{title}}” azi? E de săptămâni.",
+      "bodyOld2": "Vrei să ataci „{{title}}”? E de ceva vreme."
+    }
   }
 }

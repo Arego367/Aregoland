@@ -1248,5 +1248,18 @@
       "accept": "Accepteren",
       "reject": "Weigeren"
     }
+  },
+  "tasks": {
+    "nudge": {
+      "title1": "Even pingen",
+      "title2": "Hé",
+      "title3": "Herinnering",
+      "bodyFresh1": "Zin in „{{title}}”? Duurt niet lang.",
+      "bodyFresh2": "„{{title}}” wacht nog.",
+      "bodyMedium1": "Trek in „{{title}}” vandaag?",
+      "bodyMedium2": "„{{title}}” ligt al een paar dagen klaar.",
+      "bodyOld1": "Hé, zin in „{{title}}” vandaag? Ligt al weken.",
+      "bodyOld2": "Wil je „{{title}}” aanpakken? Ligt er al een tijdje."
+    }
   }
 }

@@ -1249,5 +1249,18 @@
       "accept": "Priimti",
       "reject": "Atmesti"
     }
+  },
+  "tasks": {
+    "nudge": {
+      "title1": "Trumpas priminimas",
+      "title2": "Sveikas",
+      "title3": "Priminimas",
+      "bodyFresh1": "Kaip dėl „{{title}}“? Užtruks neilgai.",
+      "bodyFresh2": "„{{title}}“ vis dar laukia.",
+      "bodyMedium1": "Ar šiandien norėtum „{{title}}“?",
+      "bodyMedium2": "„{{title}}“ laukia jau keletą dienų.",
+      "bodyOld1": "Sveikas, šiandien „{{title}}“? Jau savaites laukia.",
+      "bodyOld2": "Gal imkis „{{title}}“? Jau kuris laikas."
+    }
   }
 }

@@ -1248,5 +1248,18 @@
       "accept": "Nõustu",
       "reject": "Lükka tagasi"
     }
+  },
+  "tasks": {
+    "nudge": {
+      "title1": "Väike meeldetuletus",
+      "title2": "Hei",
+      "title3": "Meeldetuletus",
+      "bodyFresh1": "Mis oleks, kui „{{title}}“? Ei võta kaua.",
+      "bodyFresh2": "„{{title}}“ ootab veel.",
+      "bodyMedium1": "Tahaks täna „{{title}}“ ette võtta?",
+      "bodyMedium2": "„{{title}}“ on ootel paar päeva.",
+      "bodyOld1": "Hei, täna „{{title}}“? Juba nädalaid ootab.",
+      "bodyOld2": "Kas võtaks „{{title}}“ ette? Mõnda aega ootab."
+    }
   }
 }

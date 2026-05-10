@@ -1248,5 +1248,18 @@
       "accept": "Pieņemt",
       "reject": "Noraidīt"
     }
+  },
+  "tasks": {
+    "nudge": {
+      "title1": "Mazs pamudinājums",
+      "title2": "Sveiks",
+      "title3": "Atgādinājums",
+      "bodyFresh1": "Kā ar „{{title}}“? Nepaņems daudz laika.",
+      "bodyFresh2": "„{{title}}“ vēl gaida.",
+      "bodyMedium1": "Vai šodien gribi „{{title}}“?",
+      "bodyMedium2": "„{{title}}“ jau pāris dienu gaida.",
+      "bodyOld1": "Sveiks, šodien „{{title}}“? Jau nedēļām gaida.",
+      "bodyOld2": "Varbūt ķeries pie „{{title}}“? Jau kādu laiku gaida."
+    }
   }
 }

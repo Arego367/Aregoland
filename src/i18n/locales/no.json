@@ -1248,5 +1248,18 @@
       "accept": "Godta",
       "reject": "Avvis"
     }
+  },
+  "tasks": {
+    "nudge": {
+      "title1": "Liten påminnelse",
+      "title2": "Hei",
+      "title3": "Påminnelse",
+      "bodyFresh1": "Hva med «{{title}}»? Det tar ikke lang tid.",
+      "bodyFresh2": "«{{title}}» venter fortsatt.",
+      "bodyMedium1": "Sugen på «{{title}}» i dag?",
+      "bodyMedium2": "«{{title}}» har ligget et par dager.",
+      "bodyOld1": "Hei, sugen på «{{title}}» i dag? Det er ukevis siden.",
+      "bodyOld2": "Lyst til å ta fatt på «{{title}}»? Har ligget en stund."
+    }
   }
 }

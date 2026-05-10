@@ -1248,5 +1248,18 @@
       "accept": "Sprejmi",
       "reject": "Zavrni"
     }
+  },
+  "tasks": {
+    "nudge": {
+      "title1": "Kratko opozorilo",
+      "title2": "Živjo",
+      "title3": "Opomnik",
+      "bodyFresh1": "Kaj pa „{{title}}“? Ne bo trajalo dolgo.",
+      "bodyFresh2": "„{{title}}“ še čaka.",
+      "bodyMedium1": "Si danes za „{{title}}“?",
+      "bodyMedium2": "„{{title}}“ čaka že nekaj dni.",
+      "bodyOld1": "Živjo, si danes za „{{title}}“? Že tedne čaka.",
+      "bodyOld2": "Bi se lotil „{{title}}“? Že nekaj časa stoji."
+    }
   }
 }

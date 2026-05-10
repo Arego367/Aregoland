@@ -1248,5 +1248,18 @@
       "accept": "Aceitar",
       "reject": "Recusar"
     }
+  },
+  "tasks": {
+    "nudge": {
+      "title1": "Lembrete rápido",
+      "title2": "Olá",
+      "title3": "Lembrete",
+      "bodyFresh1": "Que tal «{{title}}»? Não vai demorar.",
+      "bodyFresh2": "«{{title}}» ainda está esperando.",
+      "bodyMedium1": "Topa encarar «{{title}}» hoje?",
+      "bodyMedium2": "«{{title}}» está aí há uns dias.",
+      "bodyOld1": "Olá, topa «{{title}}» hoje? Está há semanas.",
+      "bodyOld2": "Quer atacar «{{title}}»? Faz tempo que está aí."
+    }
   }
 }

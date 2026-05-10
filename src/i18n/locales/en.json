@@ -1394,5 +1394,18 @@
       "accept": "Accept",
       "reject": "Reject"
     }
+  },
+  "tasks": {
+    "nudge": {
+      "title1": "Quick nudge",
+      "title2": "Hey",
+      "title3": "Reminder",
+      "bodyFresh1": "How about \"{{title}}\"? Won’t take long.",
+      "bodyFresh2": "\"{{title}}\" is still waiting.",
+      "bodyMedium1": "Feel like tackling \"{{title}}\" today?",
+      "bodyMedium2": "\"{{title}}\" has been sitting for a few days.",
+      "bodyOld1": "Hey, up for \"{{title}}\" today? It’s been weeks.",
+      "bodyOld2": "Want to take a swing at \"{{title}}\"? It’s been a while."
+    }
   }
 }

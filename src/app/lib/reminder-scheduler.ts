@@ -4,7 +4,8 @@
  * and fires notifications even when the app tab is closed.
  */
 
-import type { CalendarEvent, EventReminder, EventReminderPreset, CalendarBirthday, BirthdayReminderPreset, TimeBlock } from "@/app/types";
+import type { CalendarEvent, EventReminder, EventReminderPreset, CalendarBirthday, BirthdayReminderPreset, TimeBlock, Task } from "@/app/types";
+import { getTaskNudgeCopy } from "./nudge-copy";
 
 function parseDate(s: string): Date {
   const [y, m, d] = s.split("-").map(Number);
@@ -397,6 +398,98 @@ function fallbackBlockSchedule(name: string, startTime: string, fireAt: number):
   setTimeout(() => {
     if (Notification.permission === 'granted') {
       new Notification(`Zeitblock: ${name}`, { body: `${startTime} Uhr`, icon: '/favicon.ico' });
+    }
+  }, delay);
+}
+
+// ── Task Nudges ──────────────────────────────────────────────────────────────
+
+
+const NUDGE_HOUR = 11; // wall-clock Uhrzeit für den täglichen Nudge
+const NUDGE_HORIZON_DAYS = 7; // wie viele Tage voraus geschedult wird
+
+function isTaskNudgeEligible(task: Task, todayStr: string): boolean {
+  if (task.status !== 'open') return false;
+  // Nudge nur bei fehlendem oder vergangenem dueDate.
+  if (task.dueDate && task.dueDate > todayStr) return false;
+  return true;
+}
+
+/**
+ * Schedule Push-Nudges für einen offenen Task — pro Tag genau einen um
+ * NUDGE_HOUR Uhr, NUDGE_HORIZON_DAYS Tage voraus. Tasks mit `status !==
+ * 'open'` oder zukünftigem `dueDate` werden übersprungen, Tage vor
+ * `snoozedUntil` ebenfalls. Ruft erst {@link cancelTaskNudge}, damit
+ * Re-Schedules sauber sind.
+ */
+export async function scheduleTaskNudge(task: Task): Promise<void> {
+  await cancelTaskNudge(task.id);
+
+  const now = new Date();
+  const todayStr = toDateStr(now);
+  if (!isTaskNudgeEligible(task, todayStr)) return;
+
+  const sw = await getSW();
+  const snoozeMs = task.snoozedUntil ? new Date(task.snoozedUntil).getTime() : 0;
+
+  for (let offset = 0; offset < NUDGE_HORIZON_DAYS; offset++) {
+    const fireDate = new Date(now);
+    fireDate.setDate(now.getDate() + offset);
+    fireDate.setHours(NUDGE_HOUR, 0, 0, 0);
+    const fireMs = fireDate.getTime();
+    if (fireMs <= now.getTime()) continue;
+    if (fireMs < snoozeMs) continue;
+
+    const dKey = toDateStr(fireDate);
+    const copy = getTaskNudgeCopy(task, dKey, now);
+    const reminderId = `task:${task.id}:${dKey}`;
+
+    if (!sw) {
+      fallbackTaskSchedule(copy.title, copy.body, fireMs);
+      continue;
+    }
+
+    sw.postMessage({
+      type: 'SCHEDULE_REMINDER',
+      reminder: {
+        eventId: reminderId,
+        title: copy.title,
+        body: copy.body,
+        fireAt: fireMs,
+      },
+    });
+  }
+}
+
+/** Cancel alle anstehenden Nudges für eine Task-ID innerhalb des Horizonts. */
+export async function cancelTaskNudge(taskId: string): Promise<void> {
+  const sw = await getSW();
+  if (!sw) return;
+  const now = new Date();
+  // Range -1 .. HORIZON+1 deckt Kanten-Tage und gestrige Reste ab.
+  for (let offset = -1; offset <= NUDGE_HORIZON_DAYS + 1; offset++) {
+    const d = new Date(now);
+    d.setDate(now.getDate() + offset);
+    sw.postMessage({ type: 'CANCEL_REMINDER', eventId: `task:${taskId}:${toDateStr(d)}` });
+  }
+}
+
+/**
+ * Re-schedule alle offenen Tasks. Aufrufer triggert das pro Status-Änderung
+ * oder täglich (z.B. via `aregoland-tasks-changed`-Event oder App-Init).
+ */
+export async function rescheduleAllTaskNudges(tasks: Task[]): Promise<void> {
+  for (const task of tasks) {
+    await scheduleTaskNudge(task);
+  }
+}
+
+function fallbackTaskSchedule(title: string, body: string, fireAt: number): void {
+  const delay = fireAt - Date.now();
+  if (delay <= 0 || delay > 24 * 60 * 60_000) return;
+  setTimeout(() => {
+    if (Notification.permission === 'granted') {
+      new Notification(title, { body, icon: '/favicon.ico' });
     }
   }, delay);
 }

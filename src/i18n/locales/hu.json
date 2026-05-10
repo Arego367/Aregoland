@@ -1248,5 +1248,18 @@
       "accept": "Elfogadás",
       "reject": "Elutasítás"
     }
+  },
+  "tasks": {
+    "nudge": {
+      "title1": "Gyors emlékeztető",
+      "title2": "Szia",
+      "title3": "Emlékeztető",
+      "bodyFresh1": "Mi lenne, ha „{{title}}”? Nem tart sokáig.",
+      "bodyFresh2": "„{{title}}” még vár.",
+      "bodyMedium1": "Lenne kedved a „{{title}}”-t megcsinálni?",
+      "bodyMedium2": "„{{title}}” pár napja itt vár.",
+      "bodyOld1": "Szia, kedved van „{{title}}”? Hetek óta itt van.",
+      "bodyOld2": "Nekiallánál a „{{title}}”-nak? Régóta itt van."
+    }
   }
 }

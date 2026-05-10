@@ -1248,5 +1248,18 @@
       "accept": "Akceptuj",
       "reject": "Odrzuć"
     }
+  },
+  "tasks": {
+    "nudge": {
+      "title1": "Krótki ping",
+      "title2": "Hej",
+      "title3": "Przypomnienie",
+      "bodyFresh1": "Co powiesz na „{{title}}”? To nie potrwa długo.",
+      "bodyFresh2": "„{{title}}” wciąż czeka.",
+      "bodyMedium1": "Masz dziś ochotę na „{{title}}”?",
+      "bodyMedium2": "„{{title}}” leży już parę dni.",
+      "bodyOld1": "Hej, ochota dziś na „{{title}}”? Leży tygodniami.",
+      "bodyOld2": "Może zabierzesz się za „{{title}}”? Trochę już to leży."
+    }
   }
 }

@@ -1248,5 +1248,18 @@
       "accept": "Accetta",
       "reject": "Rifiuta"
     }
+  },
+  "tasks": {
+    "nudge": {
+      "title1": "Promemoria veloce",
+      "title2": "Hey",
+      "title3": "Promemoria",
+      "bodyFresh1": "Che ne dici di «{{title}}»? Sarà veloce.",
+      "bodyFresh2": "«{{title}}» sta ancora aspettando.",
+      "bodyMedium1": "Hai voglia di «{{title}}» oggi?",
+      "bodyMedium2": "«{{title}}» è lì da qualche giorno.",
+      "bodyOld1": "Hey, voglia di «{{title}}» oggi? È lì da settimane.",
+      "bodyOld2": "Ti va di affrontare «{{title}}»? È un po’ che c’è."
+    }
   }
 }

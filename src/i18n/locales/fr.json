@@ -1248,5 +1248,18 @@
       "accept": "Accepter",
       "reject": "Refuser"
     }
+  },
+  "tasks": {
+    "nudge": {
+      "title1": "Petit rappel",
+      "title2": "Hé",
+      "title3": "Rappel",
+      "bodyFresh1": "Et « {{title}} » ? Ça ne prendra pas longtemps.",
+      "bodyFresh2": "« {{title}} » attend encore.",
+      "bodyMedium1": "Envie de t’attaquer à « {{title}} » aujourd’hui ?",
+      "bodyMedium2": "« {{title}} » attend depuis quelques jours.",
+      "bodyOld1": "Hé, envie de « {{title}} » aujourd’hui ? Ça fait des semaines.",
+      "bodyOld2": "Tu veux tenter « {{title}} » ? Ça traîne depuis un moment."
+    }
   }
 }

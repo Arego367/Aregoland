@@ -710,7 +710,7 @@
     "priorityLabel": "Priorität",
     "priorityFixed": "Fest",
     "priorityFlexible": "Flexibel",
-    "priorityHint": "„Fest“ bleibt bei Konflikt unverschoben. „Flexibel“ wird zum Verschieben vorgeschlagen.",
+    "priorityHint": "Die Reihenfolge bestimmt, welche Termine Vorrang haben.",
     "priorityAutoFixed": "Automatisch fest (Block)",
     "newEvent": "Neuer Termin",
     "editEvent": "Termin bearbeiten",
@@ -851,7 +851,6 @@
     "tbHintInBlock": "Liegt im Zeitblock '{{name}}' — für diesen Tag pausieren?",
     "tbHintPause": "Ja, pausieren",
     "tbHintIgnore": "Nein, ignorieren",
-    "priorityHint": "Die Reihenfolge bestimmt, welche Termine Vorrang haben.",
     "dndLabel": "Nicht stören",
     "dndActive": "Aktiv",
     "dndOff": "Aus",
@@ -1635,5 +1634,18 @@
   "childLock": {
     "addContactTitle": "Geschütztes Konto",
     "addContactBlocked": "Neue Kontakte kann nur dein Verwalter für dich hinzufügen. Bitte ihn, den Kontakt für dich freizuschalten."
+  },
+  "tasks": {
+    "nudge": {
+      "title1": "Kurzer Push",
+      "title2": "Hey",
+      "title3": "Erinnerung",
+      "bodyFresh1": "Wie wär's mit „{{title}}“? Dauert kurz.",
+      "bodyFresh2": "„{{title}}“ wartet noch.",
+      "bodyMedium1": "Hast du heute Bock auf „{{title}}“?",
+      "bodyMedium2": "„{{title}}“ liegt seit ein paar Tagen.",
+      "bodyOld1": "Hey, hast du heute Bock auf „{{title}}“? Liegt seit Wochen.",
+      "bodyOld2": "Magst du „{{title}}“ mal angehen? Schon eine Weile her."
+    }
   }
 }

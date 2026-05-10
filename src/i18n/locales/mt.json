@@ -1248,5 +1248,18 @@
       "accept": "Aċċetta",
       "reject": "Irrifjuta"
     }
+  },
+  "tasks": {
+    "nudge": {
+      "title1": "Tfakkira qasira",
+      "title2": "Hi",
+      "title3": "Tfakkira",
+      "bodyFresh1": "Xi ngħidu għal “{{title}}”? M’għandux idum.",
+      "bodyFresh2": "“{{title}}” għadu jistenna.",
+      "bodyMedium1": "Tixtieq tagħmel “{{title}}” illum?",
+      "bodyMedium2": "“{{title}}” ilu xi ftit jiem hemm.",
+      "bodyOld1": "Hi, illum “{{title}}”? Ilu ġimġat.",
+      "bodyOld2": "Tixtieq tagħfas fuq “{{title}}”? Ilu xi żmien hemm."
+    }
   }
 }
