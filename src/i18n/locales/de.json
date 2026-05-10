@@ -705,6 +705,7 @@
     "recurEveryNWeeks": "Alle {{n}} Wochen",
     "recurEveryNMonths": "Alle {{n}} Monate",
     "recurEveryNYears": "Alle {{n}} Jahre",
+    "recurWeekdays": "Wochentage",
     "recurEditPrompt": "Wiederkehrenden Termin bearbeiten",
     "recurEditPromptHint": "Was möchtest du ändern?",
     "recurDeletePrompt": "Was möchtest du löschen?",
