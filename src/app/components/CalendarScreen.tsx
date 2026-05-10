@@ -1,6 +1,6 @@
 import { useState, useMemo, useEffect, useCallback, useRef, useLayoutEffect } from "react";
 import { useTranslation } from 'react-i18next';
-import { ArrowLeft, Plus, ChevronLeft, ChevronRight, X, Trash2, Edit2, Clock, CalendarPlus, Search, Repeat, Layers, UserPlus, Check, XCircle, HelpCircle, Timer, GripVertical, Settings, ChevronDown, ChevronUp, Tag, Save, BellOff, Bell, Users, Cake, Import, PenLine, EyeOff } from "lucide-react";
+import { ArrowLeft, Plus, ChevronLeft, ChevronRight, X, Trash2, Edit2, Clock, CalendarPlus, Search, Repeat, Layers, UserPlus, Check, XCircle, HelpCircle, Timer, GripVertical, Settings, ChevronDown, ChevronUp, Tag, Save, BellOff, Bell, Users, Cake, Import, PenLine, EyeOff, Upload } from "lucide-react";
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
 import ProfileAvatar from "./ProfileAvatar";
 import AppHeader from "./AppHeader";
@@ -14,6 +14,7 @@ import { scheduleReminder as scheduleSWReminder, cancelReminder, checkReminders,
 import { loadInvitations, invitationsToEvents, updateRsvp, type ReceivedInvitation } from "@/app/lib/calendar-invitations";
 import { loadContacts, type StoredContact } from "@/app/auth/contacts";
 import { subscribeSpacesChanged } from "@/app/lib/spaces-events";
+import IcsImportModal from "./IcsImportModal";
 
 // ── Persistence ──────────────────────────────────────────────────────────────
 
@@ -835,6 +836,7 @@ export default function CalendarScreen({ onBack, onOpenProfile, onOpenQRCode, on
   const [birthdays, setBirthdays] = useState<CalendarBirthday[]>(loadBirthdays);
   const [showBirthdayForm, setShowBirthdayForm] = useState(false);
   const [editingBirthday, setEditingBirthday] = useState<CalendarBirthday | null>(null);
+  const [showIcsImport, setShowIcsImport] = useState(false);
   const [showDaysTabMenu, setShowDaysTabMenu] = useState(false);
   const [showYearPicker, setShowYearPicker] = useState(false);
   const yearPickerRef = useRef<HTMLDivElement>(null);
@@ -1054,6 +1056,16 @@ export default function CalendarScreen({ onBack, onOpenProfile, onOpenQRCode, on
     setDetailEvent(null);
   }, []);
 
+  const importIcsEvents = useCallback((imported: CalendarEvent[]) => {
+    if (imported.length === 0) return;
+    setEvents((prev) => {
+      const byId = new Map(prev.map((e) => [e.id, e]));
+      for (const ev of imported) byId.set(ev.id, ev);
+      return Array.from(byId.values());
+    });
+    for (const ev of imported) scheduleSWReminder(ev);
+  }, []);
+
   const saveBirthdayEntry = useCallback((bd: CalendarBirthday) => {
     setBirthdays((prev) => {
       const exists = prev.findIndex((b) => b.id === bd.id);
@@ -1183,6 +1195,13 @@ export default function CalendarScreen({ onBack, onOpenProfile, onOpenQRCode, on
                 >
                   <Cake size={18} />
                   <span className="font-medium">{t('calendar.birthdays')}</span>
+                </DropdownMenu.Item>
+                <DropdownMenu.Item
+                  onClick={() => setShowIcsImport(true)}
+                  className="group flex items-center gap-3 px-3 py-2.5 text-sm text-gray-200 rounded-lg hover:bg-blue-600 hover:text-white outline-none cursor-pointer transition-colors"
+                >
+                  <Upload size={18} />
+                  <span className="font-medium">{t('calendar.icsImportMenu')}</span>
                 </DropdownMenu.Item>
               </DropdownMenu.Content>
             </DropdownMenu.Portal>
@@ -1533,6 +1552,16 @@ export default function CalendarScreen({ onBack, onOpenProfile, onOpenQRCode, on
             onSaveBatch={saveBirthdayBatch}
             onDelete={deleteBirthday}
             onClose={() => { setShowBirthdayForm(false); setEditingBirthday(null); }}
+          />
+        )}
+      </AnimatePresence>
+
+      {/* .ics Import Modal */}
+      <AnimatePresence>
+        {showIcsImport && (
+          <IcsImportModal
+            onImport={importIcsEvents}
+            onClose={() => setShowIcsImport(false)}
           />
         )}
       </AnimatePresence>

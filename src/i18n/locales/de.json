@@ -804,7 +804,20 @@
     "bdRem1week": "1 Woche vorher",
     "bdExisting": "Gespeicherte Geburtstage",
     "remMultiple": "Erinnerungen",
-    "tbRem5min": "5 Min vorher"
+    "tbRem5min": "5 Min vorher",
+    "icsImportMenu": "Aus Datei importieren (.ics)",
+    "icsImportTitle": "Termine importieren",
+    "icsImportIntro": "Lade eine .ics-Datei aus Google, Outlook, Apple oder einem anderen Kalender hoch — Aregoland übernimmt die Termine als deine eigenen. Es findet keine fortlaufende Synchronisation statt.",
+    "icsImportDrop": ".ics-Datei hierher ziehen",
+    "icsImportPickHint": "oder zum Auswählen klicken",
+    "icsImportPickOther": "Andere Datei",
+    "icsImportFound": "{{count}} Termine erkannt",
+    "icsImportSelectAll": "Alle",
+    "icsImportDeselectAll": "Keine",
+    "icsImportRecurring": "wiederkehrend",
+    "icsImportBtn": "{{count}} Termine importieren",
+    "icsImportEmpty": "Keine Termine in dieser Datei gefunden.",
+    "icsImportError": "Datei konnte nicht gelesen werden — kein gültiges .ics-Format."
   },
   "call": {
     "micOn": "Mikrofon an",
