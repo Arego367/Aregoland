@@ -9,11 +9,12 @@ import type { CalendarEvent, RecurrenceFreq, CalendarLayer, EventInvitee, Invite
 import { DndContext, closestCenter, KeyboardSensor, PointerSensor, useSensor, useSensors, type DragEndEvent } from "@dnd-kit/core";
 import { arrayMove, SortableContext, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
-import { expandRecurrence, buildRRule, parseRRule, rruleLabel } from "@/app/lib/rrule";
+import { expandRecurrence, buildRRule, rruleLabel } from "@/app/lib/rrule";
 import { scheduleReminder as scheduleSWReminder, cancelReminder, checkReminders, scheduleBirthdayReminder, cancelBirthdayReminder, scheduleBlockReminder, cancelBlockReminder } from "@/app/lib/reminder-scheduler";
 import { loadInvitations, invitationsToEvents, updateRsvp, type ReceivedInvitation } from "@/app/lib/calendar-invitations";
 import { loadContacts, type StoredContact } from "@/app/auth/contacts";
 import { subscribeSpacesChanged } from "@/app/lib/spaces-events";
+import { loadSubscriptions, loadSubscribedEvents, toggleSubscriptionVisibility, unsubscribeFromSpaceCalendar, subscribeSubscriptionsChanged, fetchSubscriptionFeed, type CalendarSubscription, type SubscribedEvent } from "@/app/lib/calendar-subscriptions";
 import IcsImportModal from "./IcsImportModal";
 
 // ── Persistence ──────────────────────────────────────────────────────────────
@@ -133,11 +134,6 @@ const RECURRENCES: { value: RecurrenceFreq | "none"; labelKey: string }[] = [
   { value: "MONTHLY", labelKey: "calendar.recurMonthly" },
   { value: "YEARLY", labelKey: "calendar.recurYearly" },
 ];
-
-const BYDAY_ORDER = ["MO", "TU", "WE", "TH", "FR", "SA", "SU"] as const;
-const BYDAY_LABELS: Record<string, string> = {
-  MO: "Mo", TU: "Di", WE: "Mi", TH: "Do", FR: "Fr", SA: "Sa", SU: "So",
-};
 
 function toDateStr(d: Date): string {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
@@ -834,6 +830,8 @@ export default function CalendarScreen({ onBack, onOpenProfile, onOpenQRCode, on
   const [calSearchQuery, setCalSearchQuery] = useState("");
   const calSearchRef = useRef<HTMLInputElement>(null);
   const [layers, setLayers] = useState<CalendarLayer[]>(loadLayers);
+  const [subscriptions, setSubscriptions] = useState<CalendarSubscription[]>(loadSubscriptions);
+  const [subscribedEvents, setSubscribedEvents] = useState<Record<string, SubscribedEvent[]>>(loadSubscribedEvents);
   const [showLayers, setShowLayers] = useState(false);
   const [invitations, setInvitations] = useState<ReceivedInvitation[]>(loadInvitations);
   const [timeBlocks, setTimeBlocks] = useState<TimeBlock[]>(loadTimeBlocks);
@@ -899,6 +897,27 @@ export default function CalendarScreen({ onBack, onOpenProfile, onOpenQRCode, on
       saveLayers(next);
       return next;
     });
+  }, []);
+
+  // Aufgabe 1082: abonnierte Community-Kalender (Layer ohne Mitgliedschaft).
+  useEffect(() => {
+    const refresh = () => {
+      setSubscriptions(loadSubscriptions());
+      setSubscribedEvents(loadSubscribedEvents());
+    };
+    refresh();
+    const unsubscribe = subscribeSubscriptionsChanged(refresh);
+    // Beim Mount alle Abos auffrischen — falls Server-Updates verpasst wurden.
+    loadSubscriptions().forEach(s => { fetchSubscriptionFeed(s).catch(() => {}); });
+    return unsubscribe;
+  }, []);
+
+  const toggleSubscription = useCallback((spaceId: string) => {
+    toggleSubscriptionVisibility(spaceId);
+  }, []);
+
+  const removeSubscription = useCallback((spaceId: string) => {
+    unsubscribeFromSpaceCalendar(spaceId).catch(() => {});
   }, []);
 
   // Schedule reminders via Service Worker on load (events + birthdays + time blocks)
@@ -978,6 +997,28 @@ export default function CalendarScreen({ onBack, onOpenProfile, onOpenQRCode, on
       list.push(calEv);
       m.set(se.date, list);
     }
+    // Merge subscribed community calendars (Aufgabe 1082) — sichtbare Abos.
+    for (const sub of subscriptions) {
+      if (!sub.visible) continue;
+      const events = subscribedEvents[sub.spaceId];
+      if (!events || events.length === 0) continue;
+      for (const ev of events) {
+        if (!ev.event_date) continue;
+        const calEv: CalendarEvent = {
+          id: `sub-${sub.spaceId}-${ev.post_id}`,
+          title: `[${sub.spaceName}] ${ev.title}`,
+          date: ev.event_date,
+          startTime: ev.event_time || "00:00",
+          duration: "1h",
+          reminder: "none",
+          color: mapSpaceColor(sub.spaceColor),
+          address: ev.event_location || undefined,
+        };
+        const list = m.get(ev.event_date) ?? [];
+        list.push(calEv);
+        m.set(ev.event_date, list);
+      }
+    }
     // Merge received invitations (not declined)
     for (const invEv of invitationsToEvents(invitations)) {
       const list = m.get(invEv.date) ?? [];
@@ -985,7 +1026,7 @@ export default function CalendarScreen({ onBack, onOpenProfile, onOpenQRCode, on
       m.set(invEv.date, list);
     }
     return m;
-  }, [events, expansionRange, layers, spaceEvents, invitations]);
+  }, [events, expansionRange, layers, spaceEvents, invitations, subscriptions, subscribedEvents]);
 
   // Build a map of date-string -> birthdays for the visible range
   const birthdaysMap = useMemo(() => {
@@ -1213,7 +1254,7 @@ export default function CalendarScreen({ onBack, onOpenProfile, onOpenQRCode, on
           </DropdownMenu.Root>
         }
         rightExtra={<>
-          {layers.length > 0 && (
+          {(layers.length > 0 || subscriptions.length > 0) && (
             <button onClick={() => setShowLayers(!showLayers)}
               className={`p-2 rounded-full transition-all ${showLayers ? "text-blue-400 bg-blue-500/10" : "text-gray-400 hover:text-white hover:bg-white/10"}`}>
               <Layers size={20} />
@@ -1284,7 +1325,7 @@ export default function CalendarScreen({ onBack, onOpenProfile, onOpenQRCode, on
 
       {/* Layer toggle panel */}
       <AnimatePresence>
-        {showLayers && layers.length > 0 && (
+        {showLayers && (layers.length > 0 || subscriptions.length > 0) && (
           <motion.div initial={{ height: 0, opacity: 0 }} animate={{ height: "auto", opacity: 1 }} exit={{ height: 0, opacity: 0 }} className="overflow-hidden border-b border-gray-800 bg-gray-900">
             <div className="px-4 py-2.5 space-y-1.5">
               <div className="flex items-center justify-between mb-1">
@@ -1310,6 +1351,40 @@ export default function CalendarScreen({ onBack, onOpenProfile, onOpenQRCode, on
                   </div>
                 </button>
               ))}
+              {/* Aufgabe 1082: zweite Sektion „Abonniert" — Community-Kalender ohne Mitgliedschaft */}
+              {subscriptions.length > 0 && (
+                <>
+                  <div className="flex items-center mt-3 mb-1">
+                    <span className="text-xs font-bold text-gray-500 uppercase tracking-wider">{t('calendar.subscribedLayers')}</span>
+                  </div>
+                  {subscriptions.map((sub) => (
+                    <div
+                      key={sub.spaceId}
+                      className={`w-full flex items-center gap-3 p-2 rounded-xl transition-all ${
+                        sub.visible ? "bg-gray-800/70" : "bg-gray-800/30 opacity-50"
+                      }`}
+                    >
+                      <button onClick={() => toggleSubscription(sub.spaceId)} className="flex items-center gap-3 flex-1 min-w-0">
+                        <div className={`w-3 h-3 rounded-full bg-${mapSpaceColor(sub.spaceColor)}-500 ${sub.visible ? "" : "opacity-30"}`} />
+                        <span className="text-sm font-medium flex-1 text-left truncate">{sub.spaceName}</span>
+                        <div className={`w-5 h-5 rounded-md border-2 flex items-center justify-center transition-all ${
+                          sub.visible ? "bg-blue-600 border-blue-600" : "border-gray-600"
+                        }`}>
+                          {sub.visible && <span className="text-white text-xs font-bold">✓</span>}
+                        </div>
+                      </button>
+                      <button
+                        onClick={(e) => { e.stopPropagation(); removeSubscription(sub.spaceId); }}
+                        className="text-gray-500 hover:text-red-400 transition-colors p-1"
+                        aria-label={t('calendar.unsubscribe')}
+                        title={t('calendar.unsubscribe')}
+                      >
+                        <Trash2 size={14} />
+                      </button>
+                    </div>
+                  ))}
+                </>
+              )}
             </div>
           </motion.div>
         )}
@@ -2144,10 +2219,6 @@ function EventFormModal({
     }
     return defaults.customRecurrenceUnit ?? 'days';
   });
-  const [selectedWeekdays, setSelectedWeekdays] = useState<string[]>(() => {
-    if (!initial?.rrule) return [];
-    return parseRRule(initial.rrule)?.byday ?? [];
-  });
 
   // Labels
   const [labels, setLabels] = useState<CalendarLabel[]>(() => loadLabels());
@@ -2271,19 +2342,10 @@ function EventFormModal({
   const handleSave = () => {
     if (!title.trim()) return;
     let rrule: string | undefined;
-    const weeklyByday = selectedWeekdays.length > 0 ? selectedWeekdays : undefined;
     if (recurrence === "custom") {
-      const customFreq = recurrenceUnitToFreq(customRecUnit);
-      rrule = buildRRule({
-        freq: customFreq,
-        interval: customRecInterval,
-        byday: customFreq === "WEEKLY" ? weeklyByday : undefined,
-      });
+      rrule = buildRRule({ freq: recurrenceUnitToFreq(customRecUnit), interval: customRecInterval });
     } else if (recurrence !== "none") {
-      rrule = buildRRule({
-        freq: recurrence,
-        byday: recurrence === "WEEKLY" ? weeklyByday : undefined,
-      });
+      rrule = buildRRule({ freq: recurrence });
     }
     const customReminderMinutes = reminder === 'custom'
       ? toCustomReminderMinutes(customReminderValue, customReminderUnit)
@@ -2593,32 +2655,6 @@ function EventFormModal({
                 <option value="months">{t('calendar.unitMonths')}</option>
                 <option value="years">{t('calendar.unitYears')}</option>
               </select>
-            </div>
-          )}
-          {(recurrence === 'WEEKLY' || (recurrence === 'custom' && customRecUnit === 'weeks')) && (
-            <div className="mt-3">
-              <div className="text-xs text-gray-400 mb-2">{t('calendar.recurWeekdays')}</div>
-              <div className="flex flex-wrap gap-2">
-                {BYDAY_ORDER.map((code) => {
-                  const active = selectedWeekdays.includes(code);
-                  return (
-                    <button
-                      key={code}
-                      type="button"
-                      onClick={() =>
-                        setSelectedWeekdays((prev) =>
-                          prev.includes(code) ? prev.filter((c) => c !== code) : [...prev, code]
-                        )
-                      }
-                      className={`w-9 h-9 rounded-full text-xs font-bold transition-colors ${
-                        active ? "bg-blue-600 text-white" : "bg-gray-800 text-gray-400 hover:text-white"
-                      }`}
-                    >
-                      {BYDAY_LABELS[code]}
-                    </button>
-                  );
-                })}
-              </div>
             </div>
           )}
         </SectionPill>

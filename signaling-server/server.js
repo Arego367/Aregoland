@@ -10,6 +10,11 @@
  *  GET  /spaces/tags   → Alle einzigartigen Tags
  *  DELETE /spaces/:id  → Space aus öffentlicher Liste entfernen
  *
+ *  POST /spaces/:id/subscribe              → Anonymer Calendar-Abo (opaker Token)
+ *  DELETE /spaces/:id/subscribe/:token     → Abmeldung
+ *  POST /spaces/:id/calendar-broadcast     → Event-Snapshot pushen (Mitglied)
+ *  GET  /spaces/:id/calendar-feed?token=…  → Subscriber pulled Events
+ *
  *  POST /join-request          → Beitrittsanfrage stellen
  *  GET  /join-requests/:id     → Ausstehende Anfragen für Gründer
  *  POST /join-request/respond  → Anfrage genehmigen oder ablehnen
@@ -343,6 +348,32 @@ async function initDb() {
     }
   } catch {}
 
+  // Aufgabe 1082: Community-Kalender-Abos (Privacy-Preserving)
+  // Server speichert pro Raum eine Liste anonymer opaker Sub-Tokens.
+  // Token → space_id, NIE Token → aregoland_id (sonst Privacy-Bruch).
+  db.run(`
+    CREATE TABLE IF NOT EXISTS calendar_subscriptions (
+      sub_token   TEXT PRIMARY KEY,
+      space_id    TEXT NOT NULL,
+      created_at  TEXT NOT NULL
+    )
+  `);
+  db.run(`CREATE INDEX IF NOT EXISTS idx_calendar_subs_space ON calendar_subscriptions(space_id)`);
+  // Cache der öffentlichen Event-Posts pro Raum — Snapshot, vom Autor gepushed.
+  db.run(`
+    CREATE TABLE IF NOT EXISTS calendar_feed (
+      space_id        TEXT NOT NULL,
+      post_id         TEXT NOT NULL,
+      title           TEXT NOT NULL,
+      event_date      TEXT NOT NULL,
+      event_time      TEXT,
+      event_location  TEXT,
+      updated_at      TEXT NOT NULL,
+      PRIMARY KEY (space_id, post_id)
+    )
+  `);
+  db.run(`CREATE INDEX IF NOT EXISTS idx_calendar_feed_space ON calendar_feed(space_id)`);
+
   persistDb();
 }
 
@@ -427,6 +458,9 @@ setInterval(() => {
   // Pre-Key Bundles: älter als 30 Tage ohne Update löschen (ARE-341)
   const preKeyCutoff = Date.now() - 30 * 24 * 60 * 60 * 1000;
   db.run(`DELETE FROM pre_key_bundles WHERE updated_at < ?`, [preKeyCutoff]);
+  // Aufgabe 1082: Calendar-Subscriptions räumen, wenn Raum nicht mehr public_spaces ist.
+  db.run(`DELETE FROM calendar_subscriptions WHERE space_id NOT IN (SELECT space_id FROM public_spaces)`);
+  db.run(`DELETE FROM calendar_feed WHERE space_id NOT IN (SELECT space_id FROM public_spaces)`);
   persistDb();
 }, 60 * 60 * 1000).unref(); // stündlich (war: täglich; ARE-341 fordert 1h-Intervall)
 
@@ -996,6 +1030,130 @@ const server = createServer(async (req, res) => {
     codes.delete(code);
     res.writeHead(200, { 'Content-Type': 'application/json' });
     res.end(JSON.stringify({ payload: entry.payload }));
+    return;
+  }
+
+  // ── POST /spaces/:id/subscribe — Anonymer Calendar-Abo (Aufgabe 1082) ──────
+  // Server vergibt opaken Token. Speichert nur (token, space_id) — nie token → aregolandId.
+  // Nur für öffentliche Räume.
+  const subscribeMatch = req.method === 'POST' && req.url?.match(/^\/spaces\/([^/]+)\/subscribe$/);
+  if (subscribeMatch) {
+    try {
+      const spaceId = decodeURIComponent(subscribeMatch[1]);
+      const exists = db.exec(`SELECT space_id FROM public_spaces WHERE space_id = ? AND oeffentlich = 1`, [spaceId]);
+      if (!exists.length || !exists[0].values.length) {
+        res.writeHead(404, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'public space not found' }));
+        return;
+      }
+      const tokenBytes = new Uint8Array(32);
+      globalThis.crypto.getRandomValues(tokenBytes);
+      const subToken = Array.from(tokenBytes, b => b.toString(16).padStart(2, '0')).join('');
+      const now = new Date().toISOString();
+      db.run(`INSERT INTO calendar_subscriptions (sub_token, space_id, created_at) VALUES (?, ?, ?)`,
+        [subToken, spaceId, now]);
+      const feedRows = db.exec(`SELECT post_id, title, event_date, event_time, event_location, updated_at FROM calendar_feed WHERE space_id = ?`, [spaceId]);
+      const events = (feedRows.length ? feedRows[0].values : []).map(([post_id, title, event_date, event_time, event_location, updated_at]) => ({
+        post_id, title, event_date, event_time, event_location, updated_at,
+      }));
+      persistDb();
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ ok: true, sub_token: subToken, events }));
+    } catch {
+      res.writeHead(400); res.end();
+    }
+    return;
+  }
+
+  // ── DELETE /spaces/:id/subscribe/:token — Abmeldung (Aufgabe 1082) ─────────
+  const unsubscribeMatch = req.method === 'DELETE' && req.url?.match(/^\/spaces\/([^/]+)\/subscribe\/([a-f0-9]+)$/);
+  if (unsubscribeMatch) {
+    try {
+      const spaceId = decodeURIComponent(unsubscribeMatch[1]);
+      const subToken = unsubscribeMatch[2];
+      db.run(`DELETE FROM calendar_subscriptions WHERE sub_token = ? AND space_id = ?`, [subToken, spaceId]);
+      persistDb();
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ ok: true }));
+    } catch {
+      res.writeHead(400); res.end();
+    }
+    return;
+  }
+
+  // ── POST /spaces/:id/calendar-broadcast — Snapshot der Events pushen ───────
+  const broadcastMatch = req.method === 'POST' && req.url?.match(/^\/spaces\/([^/]+)\/calendar-broadcast$/);
+  if (broadcastMatch) {
+    try {
+      const spaceId = decodeURIComponent(broadcastMatch[1]);
+      const exists = db.exec(`SELECT space_id FROM public_spaces WHERE space_id = ? AND oeffentlich = 1`, [spaceId]);
+      if (!exists.length || !exists[0].values.length) {
+        res.writeHead(404, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'public space not found' }));
+        return;
+      }
+      const body = await readBody(req);
+      const data = JSON.parse(body);
+      const events = Array.isArray(data?.events) ? data.events.slice(0, 500) : [];
+      const now = new Date().toISOString();
+      db.run(`DELETE FROM calendar_feed WHERE space_id = ?`, [spaceId]);
+      for (const ev of events) {
+        if (!ev || typeof ev !== 'object') continue;
+        const postId = String(ev.post_id ?? '').slice(0, 80);
+        const title = String(ev.title ?? '').slice(0, 200);
+        const eventDate = String(ev.event_date ?? '').slice(0, 20);
+        const eventTime = ev.event_time ? String(ev.event_time).slice(0, 8) : null;
+        const eventLocation = ev.event_location ? String(ev.event_location).slice(0, 200) : null;
+        if (!postId || !title || !eventDate) continue;
+        db.run(`INSERT OR REPLACE INTO calendar_feed (space_id, post_id, title, event_date, event_time, event_location, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)`,
+          [spaceId, postId, title, eventDate, eventTime, eventLocation, now]);
+      }
+      persistDb();
+      const subRows = db.exec(`SELECT sub_token FROM calendar_subscriptions WHERE space_id = ?`, [spaceId]);
+      const subTokens = subRows.length ? subRows[0].values.map(r => r[0]) : [];
+      const ping = JSON.stringify({ type: 'calendar_subscription_update', space_id: spaceId, updated_at: now });
+      for (const tok of subTokens) {
+        const room = rooms.get(`cal-sub:${tok}`);
+        if (!room) continue;
+        for (const peer of room) {
+          if (peer.readyState === 1) { try { peer.send(ping); } catch {} }
+        }
+      }
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ ok: true, subscribers: subTokens.length }));
+    } catch {
+      res.writeHead(400); res.end();
+    }
+    return;
+  }
+
+  // ── GET /spaces/:id/calendar-feed?token=... — Subscriber pulled Events ─────
+  const feedMatch = req.method === 'GET' && req.url?.match(/^\/spaces\/([^/]+)\/calendar-feed(\?.*)?$/);
+  if (feedMatch) {
+    try {
+      const spaceId = decodeURIComponent(feedMatch[1]);
+      const url = new URL(req.url, `http://localhost:${PORT}`);
+      const subToken = url.searchParams.get('token') ?? '';
+      if (!/^[a-f0-9]+$/.test(subToken)) {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'token erforderlich' }));
+        return;
+      }
+      const validRows = db.exec(`SELECT 1 FROM calendar_subscriptions WHERE sub_token = ? AND space_id = ?`, [subToken, spaceId]);
+      if (!validRows.length || !validRows[0].values.length) {
+        res.writeHead(403, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'invalid token' }));
+        return;
+      }
+      const feedRows = db.exec(`SELECT post_id, title, event_date, event_time, event_location, updated_at FROM calendar_feed WHERE space_id = ?`, [spaceId]);
+      const events = (feedRows.length ? feedRows[0].values : []).map(([post_id, title, event_date, event_time, event_location, updated_at]) => ({
+        post_id, title, event_date, event_time, event_location, updated_at,
+      }));
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ space_id: spaceId, events }));
+    } catch {
+      res.writeHead(400); res.end();
+    }
     return;
   }
 

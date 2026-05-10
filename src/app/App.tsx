@@ -65,6 +65,11 @@ import {
 } from "@/app/lib/chats";
 import { P2PManager, type P2PStatus, type CallSignal } from "@/app/lib/p2p-manager";
 import { removePendingRequest, sendSpaceSync, type SpaceSyncPayload } from "@/app/lib/spaces-api";
+import {
+  loadSubscriptions as loadCalendarSubscriptions,
+  fetchSubscriptionFeed as fetchCalendarSubscriptionFeed,
+  refreshAllSubscriptions as refreshAllCalendarSubscriptions,
+} from "@/app/lib/calendar-subscriptions";
 import { SpaceVersionStore } from "@/app/lib/gossip";
 import { notifySpacesChanged } from "@/app/lib/spaces-events";
 import { getActiveBlockDndForSender } from "@/app/lib/block-dnd";
@@ -879,6 +884,16 @@ export default function App() {
       // Inbox-Room joinen nach Auth
       ws.send(JSON.stringify({ type: 'join', roomId: `inbox:${identity.aregolandId}` }));
 
+      // Aufgabe 1082: cal-sub:<token>-Räume joinen für alle Community-Kalender-Abos.
+      // Server pingt diese Räume bei Event-Snapshot-Updates — Client refetcht dann.
+      try {
+        for (const s of loadCalendarSubscriptions()) {
+          if (s?.subToken) ws.send(JSON.stringify({ type: 'join', roomId: `cal-sub:${s.subToken}` }));
+        }
+        // Beim Connect alle Abos initial auffrischen — falls Server-Updates verpasst wurden.
+        refreshAllCalendarSubscriptions().catch(() => {});
+      } catch { /* ignore */ }
+
       // Invite-Registry Heartbeat (alle 2 Tage)
       try {
         const lastHb = localStorage.getItem('aregoland_invite_heartbeat');
@@ -1452,6 +1467,14 @@ export default function App() {
               sendSpaceSync(msg.requester_id, payload).catch(() => {});
             }
           } catch { /* ignore */ }
+          return;
+        }
+
+        // Aufgabe 1082: Server hat Subscriber-Update gepusht — Feed neu ziehen.
+        if (msg.type === 'calendar_subscription_update' && typeof msg.space_id === 'string') {
+          const targetSpace = msg.space_id;
+          const subs = loadCalendarSubscriptions().filter(s => s.spaceId === targetSpace);
+          for (const s of subs) fetchCalendarSubscriptionFeed(s).catch(() => {});
           return;
         }
 

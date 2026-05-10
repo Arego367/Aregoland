@@ -28,6 +28,7 @@ import { DndContext, closestCenter, PointerSensor, TouchSensor, useSensor, useSe
 import { SortableContext, verticalListSortingStrategy, useSortable, arrayMove } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import { registerPublicSpace, unregisterPublicSpace, searchPublicSpaces, fetchPublicTags, maybeHeartbeat, sendJoinRequest, fetchJoinRequests, respondJoinRequest, loadPendingRequests, savePendingRequest, removePendingRequest, sendSpaceSync, redeemFskCode, maybeFskHeartbeat, type PublicSpace, type JoinRequest, type PendingJoinRequest, type SpaceSyncPayload } from "@/app/lib/spaces-api";
+import { loadSubscriptions, subscribeToSpaceCalendar, unsubscribeFromSpaceCalendar, broadcastSpaceCalendar, subscribeSubscriptionsChanged } from "@/app/lib/calendar-subscriptions";
 import { SeenSet, SpaceVersionStore, MAX_HOP_COUNT, buildDigest, computeBackfill, randomBackfillDelay, type SpaceVersionMeta } from "@/app/lib/gossip";
 import QRCodeSvg from "react-qr-code";
 import ProfileAvatar from "./ProfileAvatar";
@@ -920,6 +921,41 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   const [discoverTag, setDiscoverTag] = useState<string | null>(null);
   const [discoverTags, setDiscoverTags] = useState<string[]>([]);
 
+  // Aufgabe 1082: abonnierte Community-Kalender (Set von spaceIds für UI-Feedback)
+  const [subscribedSpaceIds, setSubscribedSpaceIds] = useState<Set<string>>(() =>
+    new Set(loadSubscriptions().map(s => s.spaceId))
+  );
+  useEffect(() => {
+    const refresh = () => setSubscribedSpaceIds(new Set(loadSubscriptions().map(s => s.spaceId)));
+    return subscribeSubscriptionsChanged(refresh);
+  }, []);
+
+  // Aufgabe 1082: beim Mount Snapshot aller eigenen öffentlichen Räume an Subscriber pushen.
+  // Damit wird der server-seitige Feed-Cache initial seeded — sonst sehen frisch
+  // abonnierte Clients leere Listen, bis der nächste Event-Post passiert.
+  useEffect(() => {
+    const seed = () => {
+      try {
+        const list: Space[] = JSON.parse(localStorage.getItem("aregoland_spaces") ?? "[]");
+        for (const s of list) {
+          if (s.visibility !== "public") continue;
+          const events = (s.posts ?? [])
+            .filter((p: SpacePost) => p.badge === "event" && p.eventDate)
+            .map((p: SpacePost) => ({
+              post_id: p.id,
+              title: p.title,
+              event_date: p.eventDate!,
+              event_time: p.eventTime ?? null,
+              event_location: p.eventLocation ?? null,
+            }));
+          if (events.length > 0) broadcastSpaceCalendar(s.id, events).catch(() => {});
+        }
+      } catch { /* ignore */ }
+    };
+    const timer = setTimeout(seed, 1500);
+    return () => clearTimeout(timer);
+  }, []);
+
   // Beitrittsanfragen
   const [pendingRequests, setPendingRequests] = useState<PendingJoinRequest[]>(() => loadPendingRequests());
   const [joinRequests, setJoinRequests] = useState<JoinRequest[]>([]);
@@ -1614,10 +1650,30 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
         tag: `aregoland-event-${post.id}`,
       });
     }
+    // Aufgabe 1082: Calendar-Snapshot an alle Subscriber dieses öffentlichen Raums pushen.
+    if (postBadge === "event" && updated.visibility === "public") {
+      maybeBroadcastSpaceCalendar(updated);
+    }
     setPostTitle(""); setPostText(""); setPostBadge("news"); setPostPinned(false);
     setPostEventDate(""); setPostEventTime(""); setPostEventLocation("");
     setShowCreatePost(false);
   };
+
+  // Aufgabe 1082: schiebt aktuellen Event-Snapshot eines öffentlichen Raums
+  // an den Server. Wird nach Post-Create/Edit/Delete von Event-Posts aufgerufen.
+  const maybeBroadcastSpaceCalendar = useCallback((space: Space) => {
+    if (space.visibility !== "public") return;
+    const events = (space.posts ?? [])
+      .filter(p => p.badge === "event" && p.eventDate)
+      .map(p => ({
+        post_id: p.id,
+        title: p.title,
+        event_date: p.eventDate!,
+        event_time: p.eventTime ?? null,
+        event_location: p.eventLocation ?? null,
+      }));
+    broadcastSpaceCalendar(space.id, events).catch(() => {});
+  }, []);
 
   const handleUpvote = (postId: string) => {
     if (!selectedSpace || !identity) return;
@@ -1675,7 +1731,13 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
 
   const handleDeletePost = (postId: string) => {
     if (!selectedSpace) return;
-    updateSpace({ ...selectedSpace, posts: selectedSpace.posts.filter(p => p.id !== postId) });
+    const removed = selectedSpace.posts.find(p => p.id === postId);
+    const updated = { ...selectedSpace, posts: selectedSpace.posts.filter(p => p.id !== postId) };
+    updateSpace(updated);
+    // Aufgabe 1082: Event-Post aus öffentlichem Raum entfernt → Subscriber-Snapshot aktualisieren.
+    if (removed?.badge === "event" && updated.visibility === "public") {
+      maybeBroadcastSpaceCalendar(updated);
+    }
   };
 
   const handleDeleteSpace = (id: string) => {
@@ -2649,36 +2711,59 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                           )}
                         </div>
                       </div>
-                      {alreadyJoined ? (
-                        <span className="text-[10px] text-green-400 font-bold px-2 py-1 bg-green-500/10 rounded-lg">Beigetreten</span>
-                      ) : pendingRequests.some(r => r.space_id === ps.space_id) || joinRequestSent.has(ps.space_id) ? (
-                        <span className="text-[10px] text-amber-400 font-bold px-2 py-1 bg-amber-500/10 rounded-lg">Angefragt</span>
-                      ) : (
-                        <button
-                          onClick={async () => {
-                            if (!identity) return;
-                            const ok = await sendJoinRequest({
-                              user_id: identity.aregolandId,
-                              user_name: identity.displayName,
-                              space_id: ps.space_id,
-                              gruender_id: ps.gruender_id,
-                            });
-                            if (ok) {
-                              savePendingRequest({
+                      <div className="flex flex-col items-end gap-1.5 shrink-0">
+                        {alreadyJoined ? (
+                          <span className="text-[10px] text-green-400 font-bold px-2 py-1 bg-green-500/10 rounded-lg">Beigetreten</span>
+                        ) : pendingRequests.some(r => r.space_id === ps.space_id) || joinRequestSent.has(ps.space_id) ? (
+                          <span className="text-[10px] text-amber-400 font-bold px-2 py-1 bg-amber-500/10 rounded-lg">Angefragt</span>
+                        ) : (
+                          <button
+                            onClick={async () => {
+                              if (!identity) return;
+                              const ok = await sendJoinRequest({
+                                user_id: identity.aregolandId,
+                                user_name: identity.displayName,
                                 space_id: ps.space_id,
-                                space_name: ps.name,
                                 gruender_id: ps.gruender_id,
-                                sent_at: new Date().toISOString(),
                               });
-                              setPendingRequests(loadPendingRequests());
-                              setJoinRequestSent(prev => new Set([...prev, ps.space_id]));
-                            }
-                          }}
-                          className="text-xs font-bold text-blue-400 px-3 py-1.5 bg-blue-500/10 rounded-lg hover:bg-blue-500/20 transition-colors"
-                        >
-                          Beitreten
-                        </button>
-                      )}
+                              if (ok) {
+                                savePendingRequest({
+                                  space_id: ps.space_id,
+                                  space_name: ps.name,
+                                  gruender_id: ps.gruender_id,
+                                  sent_at: new Date().toISOString(),
+                                });
+                                setPendingRequests(loadPendingRequests());
+                                setJoinRequestSent(prev => new Set([...prev, ps.space_id]));
+                              }
+                            }}
+                            className="text-xs font-bold text-blue-400 px-3 py-1.5 bg-blue-500/10 rounded-lg hover:bg-blue-500/20 transition-colors"
+                          >
+                            Beitreten
+                          </button>
+                        )}
+                        {/* Aufgabe 1082: Kalender abonnieren — funktioniert auch ohne Beitritt */}
+                        {subscribedSpaceIds.has(ps.space_id) ? (
+                          <button
+                            onClick={async () => {
+                              await unsubscribeFromSpaceCalendar(ps.space_id);
+                            }}
+                            className="text-[10px] font-bold text-purple-400 px-2 py-1 bg-purple-500/10 rounded-lg hover:bg-purple-500/20 transition-colors flex items-center gap-1"
+                          >
+                            <Calendar size={10} /> {t('calendar.unsubscribeCalendar')}
+                          </button>
+                        ) : (
+                          <button
+                            onClick={async () => {
+                              const sub = await subscribeToSpaceCalendar({ id: ps.space_id, name: ps.name, color: "purple" });
+                              if (!sub && onShowToast) onShowToast(t('calendar.subscribeFailed'), "error");
+                            }}
+                            className="text-[10px] font-bold text-purple-400 px-2 py-1 bg-purple-500/10 rounded-lg hover:bg-purple-500/20 transition-colors flex items-center gap-1"
+                          >
+                            <Calendar size={10} /> {t('calendar.subscribeCalendar')}
+                          </button>
+                        )}
+                      </div>
                     </div>
                   );
                 })}

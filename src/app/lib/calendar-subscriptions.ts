@@ -1,0 +1,219 @@
+/**
+ * Community-Kalender — Privacy-Preserving Subscriptions (Aufgabe 1082)
+ *
+ * Eltern/Mitglieder können Kalender-Feeds öffentlicher Räume abonnieren —
+ * ohne Mitgliedschaft im Raum, ohne Identitäts-Auflösung server-seitig.
+ *
+ * Server kennt nur Token → space_id, nie Token → aregoland_id.
+ * Abos sind read-only — Subscriber kann nichts in den Layer schreiben.
+ */
+
+const BASE = (import.meta as any).env?.VITE_SIGNALING_HTTP_URL ?? "";
+const JSON_HEADERS = { "Content-Type": "application/json" } as const;
+
+export const SUBSCRIPTIONS_KEY = "aregoland_calendar_subscriptions";
+export const SUBSCRIBED_EVENTS_KEY = "aregoland_calendar_subscribed_events";
+export const SUBSCRIPTIONS_CHANGED_EVENT = "aregoland:calendar-subscriptions-changed";
+
+export interface CalendarSubscription {
+  spaceId: string;
+  spaceName: string;
+  spaceColor: string;
+  subToken: string;
+  subscribedAt: string;
+  lastSyncedAt: string | null;
+  visible: boolean;
+}
+
+export interface SubscribedEvent {
+  post_id: string;
+  title: string;
+  event_date: string;       // YYYY-MM-DD
+  event_time: string | null;
+  event_location: string | null;
+  updated_at: string;
+}
+
+// ── Storage ──────────────────────────────────────────────────────────────────
+
+export function loadSubscriptions(): CalendarSubscription[] {
+  try {
+    const raw = localStorage.getItem(SUBSCRIPTIONS_KEY);
+    return raw ? JSON.parse(raw) : [];
+  } catch {
+    return [];
+  }
+}
+
+export function saveSubscriptions(subs: CalendarSubscription[]): void {
+  localStorage.setItem(SUBSCRIPTIONS_KEY, JSON.stringify(subs));
+  notifySubscriptionsChanged();
+}
+
+function notifySubscriptionsChanged(): void {
+  if (typeof window === "undefined") return;
+  window.dispatchEvent(new CustomEvent(SUBSCRIPTIONS_CHANGED_EVENT));
+}
+
+export function subscribeSubscriptionsChanged(handler: () => void): () => void {
+  if (typeof window === "undefined") return () => {};
+  const onCustom = () => handler();
+  const onStorage = (ev: StorageEvent) => {
+    if (ev.key === SUBSCRIPTIONS_KEY || ev.key === SUBSCRIBED_EVENTS_KEY || ev.key === null) handler();
+  };
+  window.addEventListener(SUBSCRIPTIONS_CHANGED_EVENT, onCustom);
+  window.addEventListener("storage", onStorage);
+  return () => {
+    window.removeEventListener(SUBSCRIPTIONS_CHANGED_EVENT, onCustom);
+    window.removeEventListener("storage", onStorage);
+  };
+}
+
+// Events pro Raum (nicht pro Token — der Raum ist die Identität für den Kalender)
+type EventStore = Record<string, SubscribedEvent[]>;
+
+export function loadSubscribedEvents(): EventStore {
+  try {
+    return JSON.parse(localStorage.getItem(SUBSCRIBED_EVENTS_KEY) ?? "{}");
+  } catch {
+    return {};
+  }
+}
+
+export function saveSubscribedEventsForSpace(spaceId: string, events: SubscribedEvent[]): void {
+  const all = loadSubscribedEvents();
+  all[spaceId] = events;
+  localStorage.setItem(SUBSCRIBED_EVENTS_KEY, JSON.stringify(all));
+  notifySubscriptionsChanged();
+}
+
+export function deleteSubscribedEventsForSpace(spaceId: string): void {
+  const all = loadSubscribedEvents();
+  if (all[spaceId]) {
+    delete all[spaceId];
+    localStorage.setItem(SUBSCRIBED_EVENTS_KEY, JSON.stringify(all));
+    notifySubscriptionsChanged();
+  }
+}
+
+// ── API ──────────────────────────────────────────────────────────────────────
+
+/** Abonniert einen öffentlichen Raum-Kalender. Server vergibt opaken Token. */
+export async function subscribeToSpaceCalendar(space: { id: string; name: string; color?: string }): Promise<CalendarSubscription | null> {
+  try {
+    const res = await fetch(`${BASE}/spaces/${encodeURIComponent(space.id)}/subscribe`, {
+      method: "POST",
+      headers: JSON_HEADERS,
+      body: "{}",
+    });
+    if (!res.ok) return null;
+    const data = await res.json();
+    if (!data?.sub_token) return null;
+    const sub: CalendarSubscription = {
+      spaceId: space.id,
+      spaceName: space.name,
+      spaceColor: space.color || "blue",
+      subToken: String(data.sub_token),
+      subscribedAt: new Date().toISOString(),
+      lastSyncedAt: new Date().toISOString(),
+      visible: true,
+    };
+    const subs = loadSubscriptions().filter(s => s.spaceId !== space.id);
+    subs.push(sub);
+    saveSubscriptions(subs);
+    if (Array.isArray(data.events)) saveSubscribedEventsForSpace(space.id, data.events);
+    // Direkt auf der bestehenden globalen WS den cal-sub-Room joinen, damit
+    // Live-Pushes ab sofort ankommen — sonst erst nach Reconnect.
+    try {
+      const ws = (typeof window !== "undefined" ? (window as any).__aregolandWs : null) as WebSocket | null;
+      if (ws && ws.readyState === 1) {
+        ws.send(JSON.stringify({ type: "join", roomId: `cal-sub:${sub.subToken}` }));
+      }
+    } catch { /* ignore */ }
+    return sub;
+  } catch {
+    return null;
+  }
+}
+
+/** Beendet ein Abo (Server-side + lokal). */
+export async function unsubscribeFromSpaceCalendar(spaceId: string): Promise<boolean> {
+  const subs = loadSubscriptions();
+  const sub = subs.find(s => s.spaceId === spaceId);
+  if (!sub) return true;
+  try {
+    await fetch(`${BASE}/spaces/${encodeURIComponent(spaceId)}/subscribe/${encodeURIComponent(sub.subToken)}`, {
+      method: "DELETE",
+      headers: JSON_HEADERS,
+    });
+  } catch {
+    // Server-Fehler ignorieren — lokale Bereinigung trotzdem durchziehen.
+  }
+  saveSubscriptions(subs.filter(s => s.spaceId !== spaceId));
+  deleteSubscribedEventsForSpace(spaceId);
+  return true;
+}
+
+/** Pollt den Server-Feed für ein bestehendes Abo und aktualisiert lokalen Cache. */
+export async function fetchSubscriptionFeed(sub: CalendarSubscription): Promise<SubscribedEvent[] | null> {
+  try {
+    const url = `${BASE}/spaces/${encodeURIComponent(sub.spaceId)}/calendar-feed?token=${encodeURIComponent(sub.subToken)}`;
+    const res = await fetch(url);
+    if (res.status === 403 || res.status === 404) {
+      // Token ungültig → Abo lokal entfernen, sonst bleibt es als Geist-Eintrag
+      saveSubscriptions(loadSubscriptions().filter(s => s.spaceId !== sub.spaceId));
+      deleteSubscribedEventsForSpace(sub.spaceId);
+      return null;
+    }
+    if (!res.ok) return null;
+    const data = await res.json();
+    const events: SubscribedEvent[] = Array.isArray(data?.events) ? data.events : [];
+    saveSubscribedEventsForSpace(sub.spaceId, events);
+    // lastSyncedAt aktualisieren
+    const subs = loadSubscriptions().map(s => s.spaceId === sub.spaceId ? { ...s, lastSyncedAt: new Date().toISOString() } : s);
+    saveSubscriptions(subs);
+    return events;
+  } catch {
+    return null;
+  }
+}
+
+/** Sichtbarkeit eines abonnierten Layers togglen. */
+export function toggleSubscriptionVisibility(spaceId: string): void {
+  const subs = loadSubscriptions().map(s =>
+    s.spaceId === spaceId ? { ...s, visible: !s.visible } : s,
+  );
+  saveSubscriptions(subs);
+}
+
+/** Alle Abos refreshen (z.B. beim App-Start oder nach WS-Ping). */
+export async function refreshAllSubscriptions(): Promise<void> {
+  const subs = loadSubscriptions();
+  await Promise.all(subs.map(s => fetchSubscriptionFeed(s)));
+}
+
+// ── Broadcast (Mitglieder-Seite) ─────────────────────────────────────────────
+
+/**
+ * Mitglied pusht aktuellen Event-Snapshot eines Raums an den Server.
+ * Wird vom SpacesScreen nach Event-Post-Create/Edit/Delete aufgerufen.
+ * Server forwarded an alle abonnierten Tokens dieses Raums.
+ */
+export async function broadcastSpaceCalendar(spaceId: string, events: Array<{
+  post_id: string;
+  title: string;
+  event_date: string;
+  event_time?: string | null;
+  event_location?: string | null;
+}>): Promise<boolean> {
+  try {
+    const res = await fetch(`${BASE}/spaces/${encodeURIComponent(spaceId)}/calendar-broadcast`, {
+      method: "POST",
+      headers: JSON_HEADERS,
+      body: JSON.stringify({ events }),
+    });
+    return res.ok;
+  } catch {
+    return false;
+  }
+}
