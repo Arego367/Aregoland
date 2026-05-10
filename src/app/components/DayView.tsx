@@ -46,6 +46,8 @@ import {
   updateTaskList,
   removeTaskList,
   getOpenTasksForToday,
+  expandTaskOccurrences,
+  parseTaskOccurrenceId,
 } from "@/app/lib/tasks";
 import TaskEditorModal, { type TaskEditorPatch } from "./TaskEditorModal";
 import TaskListEditorModal, { type TaskListEditorPatch } from "./TaskListEditorModal";
@@ -196,7 +198,11 @@ export default function DayView({ onOpenEvent }: DayViewProps) {
 
   const dayTasks = useMemo(() => {
     if (isToday) return getOpenTasksForToday();
-    return tasks.filter((t) => t.dueDate === day && t.status !== "done");
+    // Andere Tage: nicht-wiederkehrende Tasks via dueDate, wiederkehrende via Expansion
+    // auf den ausgewählten Tag (Sub c, 1108c).
+    const flat = tasks.filter((t) => !t.recurrence && t.dueDate === day && t.status !== "done");
+    const recurring = expandTaskOccurrences(tasks, day, day).filter((t) => t.status !== "done");
+    return [...flat, ...recurring];
   }, [tasks, day, isToday]);
 
   const goToday = useCallback(() => setDay(toIsoDate(new Date())), []);
@@ -212,17 +218,26 @@ export default function DayView({ onOpenEvent }: DayViewProps) {
       dueDate: patch.dueDate,
       listId: patch.listId,
       description: patch.description,
+      color: patch.color,
+      reminder: patch.reminder,
+      recurrence: patch.recurrence,
     });
     setCreatingTask(null);
     refreshTasksAndLists();
   };
 
   const handleUpdateTask = (id: string, patch: TaskEditorPatch) => {
-    updateTask(id, {
+    // Recurrence-Vorkommen-IDs (`master@date`) bearbeiten den Master.
+    const occ = parseTaskOccurrenceId(id);
+    const targetId = occ ? occ.masterId : id;
+    updateTask(targetId, {
       title: patch.title,
       dueDate: patch.dueDate,
       listId: patch.listId,
       description: patch.description,
+      color: patch.color,
+      reminder: patch.reminder,
+      recurrence: patch.recurrence,
     });
     setEditingTask(null);
     refreshTasksAndLists();
@@ -294,12 +309,25 @@ export default function DayView({ onOpenEvent }: DayViewProps) {
           day={day}
           tasks={dayTasks}
           onOpenAdd={() => setCreatingTask({ defaultDueDate: isToday ? undefined : day })}
-          onOpenEdit={(task) => setEditingTask(task)}
+          onOpenEdit={(task) => {
+            // Recurrence-Vorkommen → Master nachladen, damit der Editor
+            // recurrence/completedDates/snoozedDates korrekt wieder findet.
+            const occ = parseTaskOccurrenceId(task.id);
+            if (occ) {
+              const master = tasks.find((t) => t.id === occ.masterId);
+              if (master) { setEditingTask(master); return; }
+            }
+            setEditingTask(task);
+          }}
           onToggle={(taskId) => {
-            const target = tasks.find((t) => t.id === taskId);
-            if (!target) return;
-            if (target.status === "done") {
-              updateTask(taskId, { status: "open", snoozedUntil: undefined });
+            // Vorkommen-IDs werden über die virtual-task-Liste aufgelöst — der
+            // per-Vorkommen-Status lebt im Master-State (completedDates).
+            const occ = parseTaskOccurrenceId(taskId);
+            const virtual = dayTasks.find((t) => t.id === taskId);
+            const status = virtual?.status ?? tasks.find((t) => t.id === taskId)?.status;
+            if (status === "done") {
+              if (occ) updateTask(taskId, { status: "open" });
+              else updateTask(taskId, { status: "open", snoozedUntil: undefined });
             } else {
               markTaskDone(taskId);
             }
@@ -551,6 +579,8 @@ function TaskRow({
 
   const isDone = task.status === "done";
   const isSnoozed = task.status === "snoozed";
+  const isRecurring = !!parseTaskOccurrenceId(task.id);
+  const hasReminder = !!task.reminder;
 
   return (
     <div className="relative">
@@ -570,6 +600,13 @@ function TaskRow({
           setSnoozeOpen(true);
         }}
       >
+        {task.color && (
+          <div
+            className="w-1 h-8 rounded-full shrink-0"
+            style={{ backgroundColor: hexFromColor(task.color) }}
+            aria-hidden="true"
+          />
+        )}
         <button
           onClick={onToggle}
           className={`w-5 h-5 rounded-md border-2 shrink-0 flex items-center justify-center transition-colors ${
@@ -587,11 +624,17 @@ function TaskRow({
           className="flex-1 min-w-0 text-left"
         >
           <div
-            className={`text-sm truncate ${
+            className={`text-sm truncate flex items-center gap-1.5 ${
               isDone ? "line-through text-gray-500" : "text-white"
             }`}
           >
-            {task.title}
+            <span className="truncate">{task.title}</span>
+            {isRecurring && (
+              <span className="text-[10px] text-blue-400/80 shrink-0" title={t("day.taskRecurring")}>↻</span>
+            )}
+            {hasReminder && (
+              <AlarmClock size={11} className="text-amber-400/70 shrink-0" aria-label={t("day.taskHasReminder")} />
+            )}
           </div>
           {isSnoozed && task.snoozedUntil && (
             <div className="text-xs text-amber-400/80 flex items-center gap-1 mt-0.5">

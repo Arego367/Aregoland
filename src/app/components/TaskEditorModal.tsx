@@ -1,25 +1,32 @@
 /**
- * TaskEditorModal — voller CRUD-Editor für Tasks (Alltag-Modul, 1108b).
+ * TaskEditorModal — voller CRUD-Editor für Tasks (Alltag-Modul).
  *
- * Sheet-Modal von unten. Felder: Titel (Pflicht), Fälligkeitsdatum (optional),
- * Liste-Zuordnung (optional, leer = freistehend), Beschreibung (optional).
- * Im Bearbeiten-Modus zusätzlich Löschen-Aktion (zweistufig: Klick → Bestätigen).
+ * Sheet-Modal von unten. Felder:
+ *   - Titel (Pflicht), Fälligkeitsdatum, Liste, Beschreibung (Sub b, 1108b)
+ *   - Farbe, Erinnerung, Wiederholung (Sub c, 1108c) — analog Termin-Editor
  *
  * Wird von DayView geöffnet sowohl beim Anlegen ("+ Aufgabe", "+ Eintrag" einer Liste)
  * als auch beim Tap auf eine bestehende Aufgabe oder ein Listen-Item.
+ *
+ * Recurrence-Hinweis: braucht ein Fälligkeitsdatum als Anker — wenn keins gesetzt
+ * ist, wird die Recurrence-Auswahl ausgegraut und beim Speichern verworfen.
  */
 
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { motion } from "motion/react";
 import { X, Trash2 } from "lucide-react";
-import type { Task, TaskList } from "@/app/types";
+import type { Task, TaskList, TaskReminder } from "@/app/types";
+import { buildRRule, parseRRule } from "@/app/lib/rrule";
 
 export interface TaskEditorPatch {
   title: string;
   dueDate?: string;
   listId?: string;
   description?: string;
+  color?: string;
+  reminder?: TaskReminder;
+  recurrence?: string;
 }
 
 interface Props {
@@ -30,6 +37,58 @@ interface Props {
   onSave: (input: TaskEditorPatch) => void;
   onDelete?: () => void;
   onClose: () => void;
+}
+
+// ── Picker-Konstanten (gleicher Wertebereich wie Termin-Editor in CalendarScreen.tsx) ──
+
+const COLORS = [
+  { id: "blue", bg: "bg-blue-600", ring: "ring-blue-500" },
+  { id: "purple", bg: "bg-purple-600", ring: "ring-purple-500" },
+  { id: "pink", bg: "bg-pink-600", ring: "ring-pink-500" },
+  { id: "green", bg: "bg-green-600", ring: "ring-green-500" },
+  { id: "orange", bg: "bg-orange-600", ring: "ring-orange-500" },
+  { id: "teal", bg: "bg-teal-600", ring: "ring-teal-500" },
+];
+
+type ReminderPreset = 'none' | 'sameDay' | '30min' | '1h' | '3h' | '1day' | '1week' | 'custom';
+
+const REMINDER_PRESETS: { value: ReminderPreset; offsetMinutes: number }[] = [
+  { value: 'none',    offsetMinutes: -1 },           // -1 = none
+  { value: 'sameDay', offsetMinutes: 0 },             // Anker-Stunde am Fälligkeitstag
+  { value: '30min',   offsetMinutes: 30 },
+  { value: '1h',      offsetMinutes: 60 },
+  { value: '3h',      offsetMinutes: 180 },
+  { value: '1day',    offsetMinutes: 1440 },          // 1 Tag vorher (selbe Anker-Stunde)
+  { value: '1week',   offsetMinutes: 7 * 1440 },
+];
+
+function reminderToPreset(r: TaskReminder | undefined): { preset: ReminderPreset; custom: number } {
+  if (!r) return { preset: 'none', custom: 60 };
+  const match = REMINDER_PRESETS.find((p) => p.offsetMinutes === r.offsetMinutes);
+  if (match && match.value !== 'none') return { preset: match.value, custom: r.offsetMinutes };
+  return { preset: 'custom', custom: r.offsetMinutes };
+}
+
+function presetToReminder(preset: ReminderPreset, custom: number): TaskReminder | undefined {
+  if (preset === 'none') return undefined;
+  if (preset === 'custom') return { offsetMinutes: Math.max(0, Math.floor(custom)), channel: 'push' };
+  const match = REMINDER_PRESETS.find((p) => p.value === preset);
+  if (!match) return undefined;
+  return { offsetMinutes: match.offsetMinutes, channel: 'push' };
+}
+
+type RecurFreq = 'NONE' | 'DAILY' | 'WEEKLY' | 'MONTHLY' | 'YEARLY';
+
+function recurrenceToState(rrule: string | undefined): { freq: RecurFreq; interval: number } {
+  if (!rrule) return { freq: 'NONE', interval: 1 };
+  const parsed = parseRRule(rrule);
+  if (!parsed) return { freq: 'NONE', interval: 1 };
+  return { freq: parsed.freq as RecurFreq, interval: parsed.interval || 1 };
+}
+
+function stateToRecurrence(freq: RecurFreq, interval: number): string | undefined {
+  if (freq === 'NONE') return undefined;
+  return buildRRule({ freq, interval: Math.max(1, Math.floor(interval)) });
 }
 
 export default function TaskEditorModal({
@@ -46,7 +105,17 @@ export default function TaskEditorModal({
   const [dueDate, setDueDate] = useState(initial?.dueDate ?? defaultDueDate ?? "");
   const [listId, setListId] = useState(initial?.listId ?? defaultListId ?? "");
   const [description, setDescription] = useState(initial?.description ?? "");
+  const [color, setColor] = useState<string>(initial?.color ?? "");
+  const initialReminder = reminderToPreset(initial?.reminder);
+  const [reminderPreset, setReminderPreset] = useState<ReminderPreset>(initialReminder.preset);
+  const [reminderCustom, setReminderCustom] = useState<number>(initialReminder.custom);
+  const initialRecur = recurrenceToState(initial?.recurrence);
+  const [recurFreq, setRecurFreq] = useState<RecurFreq>(initialRecur.freq);
+  const [recurInterval, setRecurInterval] = useState<number>(initialRecur.interval);
   const [confirmDelete, setConfirmDelete] = useState(false);
+
+  const canRecur = !!dueDate;
+  const effectiveRecurFreq: RecurFreq = canRecur ? recurFreq : 'NONE';
 
   const handleSave = () => {
     const trimmed = title.trim();
@@ -56,6 +125,9 @@ export default function TaskEditorModal({
       dueDate: dueDate || undefined,
       listId: listId || undefined,
       description: description.trim() || undefined,
+      color: color || undefined,
+      reminder: presetToReminder(reminderPreset, reminderCustom),
+      recurrence: stateToRecurrence(effectiveRecurFreq, recurInterval),
     });
   };
 
@@ -150,6 +222,117 @@ export default function TaskEditorModal({
             className="w-full px-4 py-3 rounded-xl bg-gray-800 border border-gray-700 text-white placeholder-gray-500 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 resize-none"
           />
         </label>
+
+        {/* Farb-Picker (Sub c) — gleicher Wertebereich wie Termin-Farb-Picker */}
+        <div className="mt-4">
+          <span className="text-xs text-gray-500 font-bold mb-1 block">
+            {t("day.editorColor")}
+          </span>
+          <div className="flex items-center gap-2 flex-wrap">
+            <button
+              type="button"
+              onClick={() => setColor("")}
+              className={`w-7 h-7 rounded-full border-2 border-dashed transition-all ${
+                color === "" ? "border-white scale-110" : "border-gray-600 hover:border-gray-400"
+              }`}
+              aria-label={t("day.editorColorNone")}
+              title={t("day.editorColorNone")}
+            />
+            {COLORS.map((c) => (
+              <button
+                key={c.id}
+                type="button"
+                onClick={() => setColor(c.id)}
+                className={`w-7 h-7 rounded-full ${c.bg} transition-all ${
+                  color === c.id
+                    ? `ring-2 ${c.ring} ring-offset-2 ring-offset-gray-900 scale-110`
+                    : "opacity-60 hover:opacity-100"
+                }`}
+              />
+            ))}
+            <input
+              type="color"
+              value={color.startsWith("#") ? color : "#3b82f6"}
+              onChange={(e) => setColor(e.target.value)}
+              className="w-7 h-7 rounded-full cursor-pointer border-0 p-0 bg-transparent [&::-webkit-color-swatch-wrapper]:p-0 [&::-webkit-color-swatch]:rounded-full [&::-webkit-color-swatch]:border-0"
+              title={t("day.editorColorCustom")}
+            />
+          </div>
+        </div>
+
+        {/* Erinnerung-Picker (Sub c) */}
+        <div className="mt-4">
+          <span className="text-xs text-gray-500 font-bold mb-1 block">
+            {t("day.editorReminder")}
+          </span>
+          <div className="flex items-center gap-2">
+            <select
+              value={reminderPreset}
+              onChange={(e) => setReminderPreset(e.target.value as ReminderPreset)}
+              disabled={!dueDate}
+              className="flex-1 px-4 py-3 rounded-xl bg-gray-800 border border-gray-700 text-white text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:opacity-50"
+            >
+              <option value="none">{t("day.editorReminderNone")}</option>
+              <option value="sameDay">{t("day.editorReminderSameDay")}</option>
+              <option value="30min">{t("day.editorReminder30min")}</option>
+              <option value="1h">{t("day.editorReminder1h")}</option>
+              <option value="3h">{t("day.editorReminder3h")}</option>
+              <option value="1day">{t("day.editorReminder1day")}</option>
+              <option value="1week">{t("day.editorReminder1week")}</option>
+              <option value="custom">{t("day.editorReminderCustom")}</option>
+            </select>
+            {reminderPreset === 'custom' && (
+              <input
+                type="number"
+                min={0}
+                value={reminderCustom}
+                onChange={(e) => setReminderCustom(parseInt(e.target.value, 10) || 0)}
+                disabled={!dueDate}
+                className="w-24 px-3 py-3 rounded-xl bg-gray-800 border border-gray-700 text-white text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:opacity-50"
+                title={t("day.editorReminderMinutes")}
+              />
+            )}
+          </div>
+          {!dueDate && (
+            <p className="text-xs text-gray-500 mt-1">{t("day.editorReminderNeedsDueDate")}</p>
+          )}
+        </div>
+
+        {/* Wiederholung-Picker (Sub c) */}
+        <div className="mt-4">
+          <span className="text-xs text-gray-500 font-bold mb-1 block">
+            {t("day.editorRecurrence")}
+          </span>
+          <div className="flex items-center gap-2">
+            <select
+              value={effectiveRecurFreq}
+              onChange={(e) => setRecurFreq(e.target.value as RecurFreq)}
+              disabled={!canRecur}
+              className="flex-1 px-4 py-3 rounded-xl bg-gray-800 border border-gray-700 text-white text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:opacity-50"
+            >
+              <option value="NONE">{t("day.editorRecurNone")}</option>
+              <option value="DAILY">{t("day.editorRecurDaily")}</option>
+              <option value="WEEKLY">{t("day.editorRecurWeekly")}</option>
+              <option value="MONTHLY">{t("day.editorRecurMonthly")}</option>
+              <option value="YEARLY">{t("day.editorRecurYearly")}</option>
+            </select>
+            {effectiveRecurFreq !== 'NONE' && (
+              <div className="flex items-center gap-1">
+                <span className="text-xs text-gray-400">{t("day.editorRecurEvery")}</span>
+                <input
+                  type="number"
+                  min={1}
+                  value={recurInterval}
+                  onChange={(e) => setRecurInterval(parseInt(e.target.value, 10) || 1)}
+                  className="w-16 px-2 py-3 rounded-xl bg-gray-800 border border-gray-700 text-white text-sm text-center focus:outline-none focus:ring-2 focus:ring-blue-500"
+                />
+              </div>
+            )}
+          </div>
+          {!canRecur && (
+            <p className="text-xs text-gray-500 mt-1">{t("day.editorRecurNeedsDueDate")}</p>
+          )}
+        </div>
 
         <div className="flex items-center gap-2 mt-6">
           {initial && onDelete && (

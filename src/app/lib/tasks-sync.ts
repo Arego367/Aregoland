@@ -25,6 +25,8 @@ import { getDeviceSync, type DeviceSyncEvent, type TaskListSync } from "@/app/li
 import {
   scheduleTaskNudge,
   cancelTaskNudge,
+  scheduleTaskReminder,
+  cancelTaskReminder,
 } from "@/app/lib/reminder-scheduler";
 
 // ── Storage Keys (gleiche Konstanten wie tasks.ts verwendet) ─────────────────
@@ -166,9 +168,14 @@ function reconcileNudge(task: Task) {
   // scheduleTaskNudge ruft intern erst cancelTaskNudge — daher idempotent für Updates.
   if (task.status === 'open') {
     scheduleTaskNudge(task).catch(() => {});
-  } else {
+  } else if (!task.recurrence) {
     cancelTaskNudge(task.id).catch(() => {});
   }
+
+  // Echter Reminder (Sub c, 1108c): Reschedule für jeden Empfangs-Update,
+  // sodass `reminder`/`recurrence`-Edits anderer Geräte hier korrekt feuern.
+  // scheduleTaskReminder ruft intern erst cancelTaskReminder.
+  scheduleTaskReminder(task).catch(() => {});
 }
 
 // ── Init: Empfangs-Listener am Device-Sync registrieren (idempotent) ─────────
@@ -192,6 +199,7 @@ export function initTasksSync(): void {
       case 'task_remove': {
         if (internalRemoveTask(event.taskId)) {
           cancelTaskNudge(event.taskId).catch(() => {});
+          cancelTaskReminder(event.taskId).catch(() => {});
         }
         break;
       }

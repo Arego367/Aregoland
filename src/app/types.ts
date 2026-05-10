@@ -319,6 +319,24 @@ export type { UserIdentity } from "@/app/auth/identity";
 
 export type TaskStatus = 'open' | 'done' | 'snoozed';
 
+/**
+ * Reminder-Konfiguration einer Aufgabe (Sub c aus 1108).
+ *
+ * Anker für die Reminder-Auslösung ist `dueDate` um {@link TASK_REMINDER_ANCHOR_HOUR}
+ * Uhr lokal — `offsetMinutes` verschiebt den fireAt-Zeitpunkt nach vorne. Beispiele:
+ *   - `{ offsetMinutes: 0 }`     → Anker-Stunde am Fälligkeitstag
+ *   - `{ offsetMinutes: 60 }`    → 60 min vorher
+ *   - `{ offsetMinutes: 1440 }`  → 24 h vorher (Anker-Stunde am Vortag)
+ *
+ * `channel` ist aktuell immer `push`; das Feld bleibt offen für künftige Kanäle
+ * (E-Mail, SMS, Telegram). Tasks ohne `dueDate` werden ignoriert — Reminder
+ * brauchen einen Anker.
+ */
+export interface TaskReminder {
+  offsetMinutes: number;
+  channel?: 'push';
+}
+
 export interface Task {
   id: string;
   title: string;
@@ -336,11 +354,44 @@ export interface Task {
   /** Optionale Beschreibung / Notiz für die Aufgabe (Multi-Line, Plaintext). */
   description?: string;
   /**
+   * Farb-Akzent für die Aufgabe (Tag-Modul Sub c, 1108c). Tailwind-Color-ID
+   * (z.B. `blue`) oder Hex (`#ff5500`) — gleicher Wertebereich wie
+   * {@link CalendarEvent.color}. Optional; ohne Wert rendert die UI neutral.
+   */
+  color?: string;
+  /**
+   * Push-Reminder mit echtem Auslöse-Zeitpunkt (Tag-Modul Sub c, 1108c). Ergänzt
+   * — ersetzt nicht — den sanften `scheduleTaskNudge`-Tag-Nudge aus 1086c. Bei
+   * `recurrence` wird der Reminder pro expandiertem Vorkommen geschedult.
+   */
+  reminder?: TaskReminder;
+  /**
+   * Recurrence-Done-State (Tag-Modul Sub c, 1108c). Liste der Vorkommen-Daten
+   * (YYYY-MM-DD), die als erledigt markiert sind — analog zu Event-`exdates`,
+   * aber semantisch „abgehakt" statt „gelöscht". Nur sinnvoll bei `recurrence`;
+   * für nicht-wiederkehrende Tasks führt das normale `status`-Feld.
+   */
+  completedDates?: string[];
+  /**
+   * Recurrence-Snooze-State (Tag-Modul Sub c, 1108c). Map: Vorkommen-Datum
+   * (YYYY-MM-DD) → snoozed-bis (ISO-Date oder ISO-Datetime). Vorkommen mit
+   * abgelaufenem Snooze rollen wieder als offen mit (analog `snoozedUntil`).
+   * Nur sinnvoll bei `recurrence`.
+   */
+  snoozedDates?: Record<string, string>;
+  /**
    * Last-Write-Wins-Anker für Multi-Device-Sync (Tag-Modul Sub d, 1086d). ISO-Datetime
    * des letzten Schreibens. Fehlend → epoch (Bestand verliert immer gegen frische Edits).
    */
   updatedAt?: string;
 }
+
+/**
+ * Anker-Stunde (lokale Zeit) für Task-Reminder ohne explizite Uhrzeit.
+ * `Task.reminder.offsetMinutes` wird relativ zu `dueDate` zu dieser Stunde
+ * gerechnet.
+ */
+export const TASK_REMINDER_ANCHOR_HOUR = 9;
 
 export interface TaskList {
   id: string;
