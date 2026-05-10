@@ -110,22 +110,22 @@
   "dashboard": {
     "welcome": "Willkommen",
     "whatToDo": "Was möchtest du tun?",
-    "calendar": "Tag",
-    "calendarDesc": "Aufgaben, Termine, Listen",
+    "calendar": "Alltag",
+    "calendarDesc": "",
     "spacesLabel": "Räume",
-    "spacesDesc": "Gemeinschaften",
+    "spacesDesc": "",
     "pay": "Geld",
-    "payDesc": "Bald",
+    "payDesc": "",
     "discover": "Entdecken",
-    "discoverDesc": "Bald",
+    "discoverDesc": "",
     "documents": "Dokumente",
-    "documentsDesc": "Bald",
+    "documentsDesc": "",
     "world": "Welt",
-    "worldDesc": "Bald",
+    "worldDesc": "",
     "comingSoon": "Bald",
     "worldComingSoonToast": "World kommt bald!",
     "menschen": "Menschen",
-    "menschenDesc": "Kommunikation"
+    "menschenDesc": ""
   },
   "chatList": {
     "title": "Post"
@@ -629,7 +629,7 @@
     "storageManageLinkDesc": "Zusatz-Speicher buchen oder ändern unter Abo & Zahlung."
   },
   "calendar": {
-    "title": "Tag",
+    "title": "Alltag",
     "today": "Heute",
     "month": "Monat",
     "week": "Woche",
@@ -1649,7 +1649,7 @@
     }
   },
   "day": {
-    "title": "Tag",
+    "title": "Alltag",
     "openClassic": "Klassischer Kalender",
     "prevDay": "Vorheriger Tag",
     "nextDay": "Nächster Tag",

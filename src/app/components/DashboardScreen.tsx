@@ -42,28 +42,24 @@ export default function DashboardScreen({ onNavigate, onOpenProfile, onOpenQRCod
       label: t('dashboard.menschen'),
       icon: Users,
       color: "bg-pink-600",
-      description: t('dashboard.menschenDesc')
     },
     {
       id: "calendar",
       label: t('dashboard.calendar'),
       icon: Calendar,
       color: "bg-purple-600",
-      description: t('dashboard.calendarDesc')
     },
     {
       id: "community",
       label: t('dashboard.spacesLabel'),
       icon: LayoutGrid,
       color: "bg-orange-600",
-      description: t('dashboard.spacesDesc')
     },
     {
       id: "world",
       label: t('dashboard.world'),
       icon: Globe,
       color: "bg-emerald-600",
-      description: t('dashboard.worldDesc'),
       disabled: true,
     },
     {
@@ -71,21 +67,18 @@ export default function DashboardScreen({ onNavigate, onOpenProfile, onOpenQRCod
       label: t('dashboard.discover'),
       icon: HeartHandshake,
       color: "bg-indigo-600",
-      description: t('dashboard.discoverDesc')
     },
     {
       id: "pay",
       label: t('dashboard.pay'),
       icon: Euro,
       color: "bg-green-600",
-      description: t('dashboard.payDesc')
     },
     {
       id: "documents",
       label: t('dashboard.documents'),
       icon: FileText,
       color: "bg-teal-600",
-      description: t('dashboard.documentsDesc'),
       disabled: false,
     },
   ];
@@ -199,6 +192,11 @@ export default function DashboardScreen({ onNavigate, onOpenProfile, onOpenQRCod
                 {/* Background Glow */}
                 <div className={`absolute inset-0 opacity-0 group-hover:opacity-10 transition-opacity duration-500 bg-gradient-to-br from-white to-transparent`} />
 
+                {tile.disabled && (
+                  <span className="absolute top-3 right-3 px-2 py-0.5 bg-gray-700 text-gray-300 text-[10px] font-semibold uppercase tracking-wider rounded-full">
+                    {t('dashboard.comingSoon')}
+                  </span>
+                )}
                 <div className={`relative p-5 rounded-2xl mb-4 ${tile.color} shadow-lg shadow-black/20 text-white`}>
                   <tile.icon size={32} />
                   {tile.id === 'menschen' && chatUnreadCount > 0 && (
@@ -208,7 +206,6 @@ export default function DashboardScreen({ onNavigate, onOpenProfile, onOpenQRCod
                   )}
                 </div>
                 <span className="text-lg font-bold text-gray-100">{tile.label}</span>
-                <span className="text-xs text-gray-500 mt-1 font-medium">{tile.description}</span>
               </motion.button>
               );
             })}
