@@ -127,6 +127,7 @@ export interface CalendarEvent {
   exdates?: string[];  // Exception dates (YYYY-MM-DD) excluded from recurrence
   invitees?: EventInvitee[];  // Invited contacts with RSVP status
   organizerAregolandId?: string;  // Who created/owns this event
+  shielded?: boolean;   // Privacy-Shield (Lite): event stays local — never shared to spaces or invitees. Still syncs to own devices via device-sync.
 }
 
 export interface CalendarLabel {

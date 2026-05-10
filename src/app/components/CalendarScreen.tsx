@@ -1,6 +1,6 @@
 import { useState, useMemo, useEffect, useCallback, useRef, useLayoutEffect } from "react";
 import { useTranslation } from 'react-i18next';
-import { ArrowLeft, Plus, ChevronLeft, ChevronRight, X, Trash2, Edit2, Clock, CalendarPlus, Search, Repeat, Layers, UserPlus, Check, XCircle, HelpCircle, Timer, GripVertical, Settings, ChevronDown, ChevronUp, Tag, Save, BellOff, Bell, Users, Cake, Import, PenLine } from "lucide-react";
+import { ArrowLeft, Plus, ChevronLeft, ChevronRight, X, Trash2, Edit2, Clock, CalendarPlus, Search, Repeat, Layers, UserPlus, Check, XCircle, HelpCircle, Timer, GripVertical, Settings, ChevronDown, ChevronUp, Tag, Save, BellOff, Bell, Users, Cake, Import, PenLine, EyeOff } from "lucide-react";
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
 import ProfileAvatar from "./ProfileAvatar";
 import AppHeader from "./AppHeader";
@@ -1034,7 +1034,8 @@ export default function CalendarScreen({ onBack, onOpenProfile, onOpenQRCode, on
     scheduleSWReminder(eventWithOrganizer);
 
     // Neue Eingeladene benachrichtigen — App.tsx hört auf das CustomEvent
-    if (myAregolandId && newInviteeIds.length > 0) {
+    // Privacy-Shield (shielded): Termin lebt nur lokal — nichts an Eingeladene verteilen.
+    if (myAregolandId && newInviteeIds.length > 0 && !eventWithOrganizer.shielded) {
       const targets = newInviteeIds.filter((id) => id !== myAregolandId);
       if (targets.length > 0) {
         window.dispatchEvent(new CustomEvent('aregoland-send-calendar-invite', {
@@ -2083,6 +2084,7 @@ function EventFormModal({
   const [labelText, setLabelText] = useState(initial?.label ?? defaults.label ?? "");
   const [address, setAddress] = useState(initial?.address ?? "");
   const [note, setNote] = useState(initial?.note ?? "");
+  const [shielded, setShielded] = useState<boolean>(initial?.shielded ?? false);
 
   // Recurrence state
   const initialFreq = (() => {
@@ -2269,6 +2271,7 @@ function EventFormModal({
       rrule,
       exdates: initial?.exdates,
       invitees,
+      shielded,
     });
   };
 
@@ -2714,6 +2717,30 @@ function EventFormModal({
           </div>
         ))}
 
+        {/* Privat-Toggle (Privacy-Shield Lite) — Termin lebt nur lokal, kein Teilen an Räume oder Eingeladene */}
+        <button
+          type="button"
+          onClick={() => setShielded((s) => !s)}
+          className={`w-full mb-3 px-4 py-3 rounded-xl border text-sm transition-colors flex items-start gap-3 text-left ${
+            shielded
+              ? "bg-purple-600/15 border-purple-500/40 text-purple-200"
+              : "bg-gray-800 border-gray-700 text-gray-300 hover:bg-gray-750"
+          }`}
+        >
+          <div className="flex items-center justify-center w-9 h-5 rounded-full shrink-0 mt-0.5 relative" style={{ background: shielded ? "rgba(168,85,247,0.35)" : "#374151" }}>
+            <span className={`absolute top-0.5 w-4 h-4 rounded-full bg-white transition-all ${shielded ? "right-0.5" : "left-0.5"}`} />
+          </div>
+          <div className="flex-1 min-w-0">
+            <div className="flex items-center gap-1.5 font-bold">
+              <EyeOff size={14} />
+              {t('calendar.shieldedToggle')}
+            </div>
+            <p className="text-xs text-gray-400 mt-0.5">
+              {t('calendar.shieldedDesc')}
+            </p>
+          </div>
+        </button>
+
         {/* Save Event */}
         <button
           onClick={handleSave}
@@ -2780,7 +2807,14 @@ function EventDetailModal({
         {/* Color bar */}
         <div className={`w-full h-1.5 rounded-full ${colorBgClass(event.color)} mb-4`} style={colorStyle(event.color)} />
 
-        <h2 className="text-xl font-bold text-white mb-1">{event.title}</h2>
+        <h2 className="text-xl font-bold text-white mb-1 flex items-center gap-2">
+          {event.title}
+          {event.shielded && (
+            <span title={t('calendar.shieldedHint')}>
+              <EyeOff size={14} className="text-purple-400 shrink-0" />
+            </span>
+          )}
+        </h2>
         <p className="text-sm text-gray-400 mb-4">
           {dateObj.getDate()}. {MONTHS[dateObj.getMonth()]} {dateObj.getFullYear()}
           {event.duration !== "allday" && ` | ${t('calendar.atTime', { time: event.startTime })}`}
