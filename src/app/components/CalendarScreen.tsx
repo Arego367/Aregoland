@@ -6,7 +6,7 @@ import ProfileAvatar from "./ProfileAvatar";
 import AppHeader from "./AppHeader";
 import { motion, AnimatePresence } from "motion/react";
 import type { CalendarEvent, RecurrenceFreq, CalendarLayer, EventInvitee, InviteStatus, TimeBlock, TimeBlockType, BlockType, TimeBlockBuffer, TimeBlockReminder, TimeBlockException, CalendarLabel, CalendarEventDefaults, DoNotDisturbSettings, DndNotificationMode, Tab, Contact, CalendarBirthday, BirthdayReminder, BirthdayReminderPreset, EventReminder, EventReminderPreset } from "@/app/types";
-import { DndContext, closestCenter, KeyboardSensor, PointerSensor, useSensor, useSensors, type DragEndEvent } from "@dnd-kit/core";
+import { DndContext, closestCenter, KeyboardSensor, PointerSensor, useSensor, useSensors, useDraggable, useDroppable, type DragEndEvent, type DragStartEvent, type DragMoveEvent } from "@dnd-kit/core";
 import { arrayMove, SortableContext, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import { expandRecurrence, buildRRule, rruleLabel, truncateRRuleBefore, type RecurrenceScope } from "@/app/lib/rrule";
@@ -449,6 +449,66 @@ interface DayRowStackProps {
   freeLabel: string;
   density?: "normal" | "compact";
   timeBlocks?: TimeBlock[];
+  /** dragHoverSlot: aktuell gehoverter 15-Min-Slot in dieser Spalte (für visuelles Feedback während Drag); null wenn nicht aktiv */
+  dragHoverSlot?: { startMin: number; endMin: number } | null;
+  /** Drag-Snap: Klick-Datum dieser Spalte — wird in EventPill als Daten-Attribut zur Master-Erkennung mitgegeben */
+  dateStr: string;
+}
+
+/** 1085 — Drag-fähige Event-Pille. Nutzt useDraggable mit Long-Press-Activation. */
+interface DraggableEventPillProps {
+  event: CalendarEvent;
+  dateStr: string;
+  position: "top" | "bottom" | "only";
+  compact: boolean;
+  onSelectEvent: (ev: CalendarEvent) => void;
+  evTc: ReturnType<typeof tbColor> | null;
+  evTbHex: boolean;
+}
+
+function DraggableEventPill({ event, dateStr, position, compact, onSelectEvent, evTc, evTbHex }: DraggableEventPillProps) {
+  // Drag nur am Top/Only-Row aktiv — Bottom-Row (Adresse) bleibt klick-only.
+  const enableDrag = position === "top" || position === "only";
+  const dragId = `event:${event.id}:${dateStr}`;
+  const { attributes, listeners, setNodeRef, isDragging } = useDraggable({
+    id: dragId,
+    data: { eventId: event.id, instanceDate: dateStr },
+    disabled: !enableDrag,
+  });
+
+  const isTop = position === "top" || position === "only";
+  const isBottom = position === "bottom" || position === "only";
+  const cornerClass = `${isTop ? "rounded-t-md" : ""} ${isBottom ? "rounded-b-md mb-0.5" : ""}`;
+
+  return (
+    <div className={`relative ${evTc && !evTbHex ? evTc.bgFaint : ""}`} style={evTc && evTbHex ? evTc.styleFaint : undefined}>
+      <button
+        ref={enableDrag ? setNodeRef : undefined}
+        {...(enableDrag ? attributes : {})}
+        {...(enableDrag ? listeners : {})}
+        onClick={() => onSelectEvent(event)}
+        className={`w-full h-full flex items-center ${compact ? "px-1.5 gap-1" : "px-2 gap-2"} text-left text-white ${colorBgClass(event.color)} ${cornerClass} overflow-hidden focus:outline-none focus:ring-2 focus:ring-white/40 ${enableDrag ? "touch-none" : ""}`}
+        style={{ ...colorStyle(event.color), zIndex: 1, opacity: isDragging ? 0.4 : 1 }}
+      >
+        {position === "top" || position === "only" ? (
+          <>
+            {!compact && (
+              <span className="text-[10px] font-semibold opacity-80 shrink-0 tabular-nums">
+                {event.startTime}
+              </span>
+            )}
+            <span className={`truncate font-semibold ${compact ? "text-[10px]" : "text-xs sm:text-sm"}`}>
+              {event.title}
+            </span>
+          </>
+        ) : (
+          <span className={`truncate opacity-90 ${compact ? "text-[9px] pl-1" : "text-[11px] pl-2"}`}>
+            📍 {event.address}
+          </span>
+        )}
+      </button>
+    </div>
+  );
 }
 
 function DayRowStack({
@@ -459,6 +519,8 @@ function DayRowStack({
   freeLabel,
   density = "normal",
   timeBlocks,
+  dragHoverSlot,
+  dateStr,
 }: DayRowStackProps) {
   const plan = useMemo(() => computeRowPlan(events, height), [events, height]);
 
@@ -515,6 +577,19 @@ function DayRowStack({
   if (height <= 0 || plan.rows.length === 0) return null;
   const compact = density === "compact";
 
+  // 1085 — Drag-Hover-Highlight: zeichne ein Overlay-Band über die 15-Min-Range,
+  // die der Drop ergeben würde. Position berechnet sich aus 0..1440 Minuten.
+  const hoverOverlay = dragHoverSlot ? (
+    <div
+      className="absolute left-0 right-0 bg-blue-500/30 border-y border-blue-400/70 pointer-events-none"
+      style={{
+        top: `${(dragHoverSlot.startMin / (24 * 60)) * 100}%`,
+        height: `${((dragHoverSlot.endMin - dragHoverSlot.startMin) / (24 * 60)) * 100}%`,
+        zIndex: 5,
+      }}
+    />
+  ) : null;
+
   return (
     <div
       className="w-full h-full grid overflow-hidden relative"
@@ -561,39 +636,22 @@ function DayRowStack({
           );
         }
         const ev = row.event;
-        const isTop = row.position === "top" || row.position === "only";
-        const isBottom = row.position === "bottom" || row.position === "only";
-        const cornerClass = `${isTop ? "rounded-t-md" : ""} ${isBottom ? "rounded-b-md mb-0.5" : ""}`;
-        // Event row — if inside a time block, show block background behind event
         const evTc = tb ? tbColor(tb.color) : null;
-        const evTbHex = tb?.color?.startsWith("#");
+        const evTbHex = !!tb?.color?.startsWith("#");
         return (
-          <div key={i} className={`relative ${evTc && !evTbHex ? evTc.bgFaint : ""}`} style={evTc && evTbHex ? evTc.styleFaint : undefined}>
-            <button
-              onClick={() => onSelectEvent(ev)}
-              className={`w-full h-full flex items-center ${compact ? "px-1.5 gap-1" : "px-2 gap-2"} text-left text-white ${colorBgClass(ev.color)} ${cornerClass} overflow-hidden focus:outline-none focus:ring-2 focus:ring-white/40`}
-              style={{ ...colorStyle(ev.color), zIndex: 1 }}
-            >
-              {row.position === "top" || row.position === "only" ? (
-                <>
-                  {!compact && (
-                    <span className="text-[10px] font-semibold opacity-80 shrink-0 tabular-nums">
-                      {ev.startTime}
-                    </span>
-                  )}
-                  <span className={`truncate font-semibold ${compact ? "text-[10px]" : "text-xs sm:text-sm"}`}>
-                    {ev.title}
-                  </span>
-                </>
-              ) : (
-                <span className={`truncate opacity-90 ${compact ? "text-[9px] pl-1" : "text-[11px] pl-2"}`}>
-                  📍 {ev.address}
-                </span>
-              )}
-            </button>
-          </div>
+          <DraggableEventPill
+            key={`${i}:${ev.id}`}
+            event={ev}
+            dateStr={dateStr}
+            position={row.position}
+            compact={compact}
+            onSelectEvent={onSelectEvent}
+            evTc={evTc}
+            evTbHex={evTbHex}
+          />
         );
       })}
+      {hoverOverlay}
     </div>
   );
 }
@@ -1572,6 +1630,101 @@ export default function CalendarScreen({ onBack, onOpenProfile, onOpenQRCode, on
     }
   };
 
+  // ── 1085: Drag & Drop für Termine im Zeitraster ────────────────────────────
+  // Long-Press-Activation (Touch + Desktop einheitlich) — Klick auf die Pille bleibt
+  // erhalten, Drag startet erst nach 250 ms gehaltenem Druck.
+  const dndSensors = useSensors(
+    useSensor(PointerSensor, { activationConstraint: { delay: 250, tolerance: 5 } }),
+  );
+  const [dragOverDate, setDragOverDate] = useState<string | null>(null);
+  const [dragHoverSlot, setDragHoverSlot] = useState<{ startMin: number; endMin: number } | null>(null);
+  const [pendingDragMove, setPendingDragMove] = useState<{
+    masterEvent: CalendarEvent;
+    instanceDate: string;
+    newDate: string;
+    newStartTime: string;
+  } | null>(null);
+
+  /** Pointer-Y → Minuten-im-Tag, gesnappt auf 15-Min-Grid. */
+  const computeSnappedSlot = (pointerY: number, rect: { top: number; height: number }): { startMin: number; endMin: number } => {
+    if (rect.height <= 0) return { startMin: 0, endMin: 15 };
+    const ratio = Math.max(0, Math.min(1, (pointerY - rect.top) / rect.height));
+    const minutes = Math.floor((ratio * 24 * 60) / 15) * 15;
+    const clamped = Math.min(24 * 60 - 15, Math.max(0, minutes));
+    return { startMin: clamped, endMin: clamped + 15 };
+  };
+
+  const handleEventDragStart = useCallback((_e: DragStartEvent) => {
+    setDragOverDate(null);
+    setDragHoverSlot(null);
+  }, []);
+
+  const handleEventDragMove = useCallback((e: DragMoveEvent) => {
+    const overData = e.over?.data?.current as { dateStr?: string } | undefined;
+    const dateStr = overData?.dateStr;
+    if (!dateStr || !e.over) {
+      setDragOverDate(null);
+      setDragHoverSlot(null);
+      return;
+    }
+    const activatorRect = (e.activatorEvent as PointerEvent).clientY ?? 0;
+    const finalY = activatorRect + e.delta.y;
+    const slot = computeSnappedSlot(finalY, { top: e.over.rect.top, height: e.over.rect.height });
+    setDragOverDate(dateStr);
+    setDragHoverSlot(slot);
+  }, []);
+
+  const handleEventDragEnd = useCallback((e: DragEndEvent) => {
+    const dragData = e.active.data?.current as { eventId?: string; instanceDate?: string } | undefined;
+    const overData = e.over?.data?.current as { dateStr?: string } | undefined;
+    setDragOverDate(null);
+    setDragHoverSlot(null);
+    if (!dragData?.eventId || !dragData.instanceDate || !overData?.dateStr || !e.over) return;
+    const activatorY = (e.activatorEvent as PointerEvent).clientY ?? 0;
+    const finalY = activatorY + e.delta.y;
+    const slot = computeSnappedSlot(finalY, { top: e.over.rect.top, height: e.over.rect.height });
+    const newDate = overData.dateStr;
+    const newStartTime = formatMinuteOfDay(slot.startMin);
+    const master = events.find((ev) => ev.id === dragData.eventId);
+    if (!master) return;
+    // No-op-Schutz: gleiche Position → nichts tun.
+    if (newDate === dragData.instanceDate && newStartTime === master.startTime && !master.rrule) return;
+    // Bei Recurrence-Instanz mit abweichendem Klick-Datum: Scope-Dialog.
+    const isSeriesInstance = !!(master.rrule && dragData.instanceDate !== master.date);
+    if (isSeriesInstance) {
+      setPendingDragMove({
+        masterEvent: master,
+        instanceDate: dragData.instanceDate,
+        newDate,
+        newStartTime,
+      });
+      return;
+    }
+    // Direkt: non-recurring oder Master-Klick → All-Scope.
+    addOrUpdateEvent({ ...master, date: newDate, startTime: newStartTime });
+  }, [events, addOrUpdateEvent]);
+
+  /** 1085 — Scope-Wahl nach Drag-Drop einer Recurrence-Instanz. Spiegelt den Edit-Pfad. */
+  const applyDragMoveWithScope = (scope: RecurrenceScope) => {
+    if (!pendingDragMove) return;
+    const { masterEvent, instanceDate, newDate, newStartTime } = pendingDragMove;
+    if (scope === 'all') {
+      // Master-Datum bleibt — nur startTime ändert sich. Datum-Änderung würde die ganze Serie verschieben.
+      addOrUpdateEvent({ ...masterEvent, startTime: newStartTime });
+    } else {
+      // 'one' oder 'future': addOrUpdateEvent splittet via opts; date wird auf newDate gesetzt.
+      const eventForSave: CalendarEvent = {
+        ...masterEvent,
+        date: newDate,
+        startTime: newStartTime,
+        rrule: scope === 'one' ? undefined : masterEvent.rrule,
+        exdates: undefined,
+      };
+      addOrUpdateEvent(eventForSave, { scope, instanceDate, originalMasterId: masterEvent.id });
+    }
+    setPendingDragMove(null);
+  };
+
   // ── Render ─────────────────────────────────────────────────────────────────
 
   return (
@@ -2180,23 +2333,34 @@ export default function CalendarScreen({ onBack, onOpenProfile, onOpenQRCode, on
       {/* Content */}
       {view === "days" ? (
         <div className="flex-1 min-h-0 px-4 pb-4 flex flex-col">
-          <DaysView
-            anchor={daysAnchor}
-            config={daysConfig}
-            todayStr={todayStr}
-            eventsMap={eventsMap}
-            birthdaysMap={birthdaysMap}
-            timeBlocks={timeBlocks}
-            onSelectEvent={openDetail}
-            onClickFreeSlot={(dateStr, startMin) => {
-              const hour = Math.floor(startMin / 60);
-              const roundedTime = `${String(hour).padStart(2, "0")}:00`;
-              setSelectedDate(new Date(dateStr + "T00:00:00"));
-              setFormDefaultStartTime(roundedTime);
-              setEditingEvent(null);
-              setShowForm(true);
-            }}
-          />
+          {/* 1085 — DnD-Context für Termin-Verschiebung im Zeitraster */}
+          <DndContext
+            sensors={dndSensors}
+            onDragStart={handleEventDragStart}
+            onDragMove={handleEventDragMove}
+            onDragEnd={handleEventDragEnd}
+            onDragCancel={() => { setDragOverDate(null); setDragHoverSlot(null); }}
+          >
+            <DaysView
+              anchor={daysAnchor}
+              config={daysConfig}
+              todayStr={todayStr}
+              eventsMap={eventsMap}
+              birthdaysMap={birthdaysMap}
+              timeBlocks={timeBlocks}
+              onSelectEvent={openDetail}
+              onClickFreeSlot={(dateStr, startMin) => {
+                const hour = Math.floor(startMin / 60);
+                const roundedTime = `${String(hour).padStart(2, "0")}:00`;
+                setSelectedDate(new Date(dateStr + "T00:00:00"));
+                setFormDefaultStartTime(roundedTime);
+                setEditingEvent(null);
+                setShowForm(true);
+              }}
+              dragOverDate={dragOverDate}
+              dragHoverSlot={dragHoverSlot}
+            />
+          </DndContext>
         </div>
       ) : (
         <div className="flex-1 min-h-0 overflow-y-auto px-4 pb-4">
@@ -2223,6 +2387,54 @@ export default function CalendarScreen({ onBack, onOpenProfile, onOpenQRCode, on
             timeBlocks={timeBlocks}
             onUpdateTimeBlocks={(blocks) => persistTimeBlocks(blocks)}
           />
+        )}
+      </AnimatePresence>
+
+      {/* 1085 — Recurrence-Scope-Dialog nach Drag-Drop einer Serien-Instanz */}
+      <AnimatePresence>
+        {pendingDragMove && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-end justify-center"
+            onClick={() => setPendingDragMove(null)}
+          >
+            <motion.div
+              initial={{ y: "100%" }}
+              animate={{ y: 0 }}
+              exit={{ y: "100%" }}
+              transition={{ type: "spring", damping: 30, stiffness: 350 }}
+              onClick={(e) => e.stopPropagation()}
+              className="w-full max-w-lg bg-gray-900 rounded-t-3xl border-t border-gray-700 p-6"
+            >
+              <div className="flex items-center justify-between mb-4">
+                <h2 className="text-lg font-bold">{t('calendar.dragMovePrompt')}</h2>
+                <button onClick={() => setPendingDragMove(null)} className="p-2 rounded-full hover:bg-gray-800"><X size={20} /></button>
+              </div>
+              <p className="text-sm text-gray-400 mb-5">{t('calendar.recurEditPromptHint')}</p>
+              <div className="flex flex-col gap-2">
+                <button
+                  onClick={() => applyDragMoveWithScope('one')}
+                  className="w-full py-3 rounded-xl bg-gray-800 hover:bg-gray-700 text-white text-sm font-bold transition-colors text-left px-4"
+                >
+                  {t('calendar.recurScopeOne')}
+                </button>
+                <button
+                  onClick={() => applyDragMoveWithScope('future')}
+                  className="w-full py-3 rounded-xl bg-gray-800 hover:bg-gray-700 text-white text-sm font-bold transition-colors text-left px-4"
+                >
+                  {t('calendar.recurScopeFuture')}
+                </button>
+                <button
+                  onClick={() => applyDragMoveWithScope('all')}
+                  className="w-full py-3 rounded-xl bg-gray-800 hover:bg-gray-700 text-white text-sm font-bold transition-colors text-left px-4"
+                >
+                  {t('calendar.recurScopeAll')}
+                </button>
+              </div>
+            </motion.div>
+          </motion.div>
         )}
       </AnimatePresence>
 
@@ -2557,8 +2769,31 @@ function MonthView({
 
 // ── Days View (replaces old Week View) ──────────────────────────────────────
 
+/** 1085 — Tagsspalte mit useDroppable, damit der ganze Bereich Drop-Target ist und die Pointer-Y-Berechnung über `over.rect` läuft. */
+function DroppableDayColumn({
+  dateStr, isToday, children, dragOverActive,
+}: {
+  dateStr: string;
+  isToday: boolean;
+  children: React.ReactNode;
+  dragOverActive: boolean;
+}) {
+  const { setNodeRef } = useDroppable({ id: `day-col:${dateStr}`, data: { dateStr } });
+  return (
+    <div
+      ref={setNodeRef}
+      data-day-col={dateStr}
+      className={`flex-1 min-w-0 border-r border-gray-800/40 last:border-r-0 min-h-0 transition-colors ${
+        dragOverActive ? (isToday ? "bg-blue-500/10" : "bg-blue-500/8") : ""
+      }`}
+    >
+      {children}
+    </div>
+  );
+}
+
 function DaysView({
-  anchor, config, todayStr, eventsMap, birthdaysMap, onSelectEvent, onClickFreeSlot, timeBlocks,
+  anchor, config, todayStr, eventsMap, birthdaysMap, onSelectEvent, onClickFreeSlot, timeBlocks, dragOverDate, dragHoverSlot,
 }: {
   anchor: Date | null;
   config: DaysConfig;
@@ -2568,6 +2803,10 @@ function DaysView({
   onSelectEvent: (ev: CalendarEvent) => void;
   onClickFreeSlot?: (dateStr: string, startMin: number, endMin: number) => void;
   timeBlocks?: TimeBlock[];
+  /** 1085 — aktuell gehoverte Tagsspalte während Drag */
+  dragOverDate?: string | null;
+  /** 1085 — gehoverter 15-Min-Slot (relativ zu dragOverDate) */
+  dragHoverSlot?: { startMin: number; endMin: number } | null;
 }) {
   const { t } = useTranslation();
   const WEEKDAYS_SHORT = t('calendar.weekdaysShort', { returnObjects: true }) as string[];
@@ -2669,9 +2908,11 @@ function DaysView({
             });
 
             return (
-              <div
+              <DroppableDayColumn
                 key={ds}
-                className="flex-1 min-w-0 border-r border-gray-800/40 last:border-r-0 min-h-0"
+                dateStr={ds}
+                isToday={ds === todayStr}
+                dragOverActive={dragOverDate === ds}
               >
                 <DayRowStack
                   events={timed}
@@ -2681,8 +2922,10 @@ function DaysView({
                   freeLabel={t('calendar.free')}
                   density={config.count === 1 ? "normal" : "compact"}
                   timeBlocks={dayTbs}
+                  dateStr={ds}
+                  dragHoverSlot={dragOverDate === ds ? dragHoverSlot ?? null : null}
                 />
-              </div>
+              </DroppableDayColumn>
             );
           })}
         </div>

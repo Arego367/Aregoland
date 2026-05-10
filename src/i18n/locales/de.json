@@ -787,6 +787,7 @@
     "recurEditPrompt": "Wiederkehrenden Termin bearbeiten",
     "recurEditPromptHint": "Was möchtest du ändern?",
     "recurDeletePrompt": "Was möchtest du löschen?",
+    "dragMovePrompt": "Termin verschieben",
     "recurScopeOne": "Nur diesen Termin",
     "recurScopeFuture": "Diesen und alle zukünftigen",
     "recurScopeAll": "Alle Termine der Serie",
