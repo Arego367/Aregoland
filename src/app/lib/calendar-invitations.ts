@@ -4,6 +4,11 @@
  */
 
 import type { CalendarEvent, InviteStatus } from "@/app/types";
+import {
+  broadcastInvitationAdd,
+  broadcastInvitationStatus,
+  broadcastInvitationRemove,
+} from "@/app/lib/calendar-sync";
 
 const INVITATIONS_KEY = "aregoland_calendar_invitations";
 
@@ -25,6 +30,7 @@ export interface ReceivedInvitation {
   note?: string;
   myStatus: InviteStatus;
   receivedAt: string;
+  updatedAt?: string;     // ISO datetime — Last-Write-Wins-Anker für Multi-Device-Sync (1079).
 }
 
 export function loadInvitations(): ReceivedInvitation[] {
@@ -41,19 +47,25 @@ export function saveInvitations(invitations: ReceivedInvitation[]) {
 export function addInvitation(inv: Omit<ReceivedInvitation, "myStatus" | "receivedAt">): ReceivedInvitation {
   const invitations = loadInvitations();
   const existing = invitations.findIndex((i) => i.eventId === inv.eventId);
+  const now = new Date().toISOString();
   const record: ReceivedInvitation = {
     ...inv,
     myStatus: "pending",
-    receivedAt: new Date().toISOString(),
+    receivedAt: now,
+    updatedAt: now,
   };
   if (existing >= 0) {
-    // Update existing invitation (re-invite)
+    // Outbox-Dedup (1079): doppelter Invite (z.B. parallel von einem anderen
+    // verknüpften Gerät via P2P plus device-sync) wird auf eventId-Ebene
+    // zusammengeführt; aktueller `myStatus` bleibt erhalten.
     record.myStatus = invitations[existing].myStatus;
     invitations[existing] = record;
   } else {
     invitations.push(record);
   }
   saveInvitations(invitations);
+  // An verknüpfte Geräte verteilen — beide Seiten sollen die Einladung sehen.
+  broadcastInvitationAdd(record);
   return record;
 }
 
@@ -61,14 +73,18 @@ export function updateRsvp(eventId: string, status: InviteStatus) {
   const invitations = loadInvitations();
   const idx = invitations.findIndex((i) => i.eventId === eventId);
   if (idx >= 0) {
+    const now = new Date().toISOString();
     invitations[idx].myStatus = status;
+    invitations[idx].updatedAt = now;
     saveInvitations(invitations);
+    broadcastInvitationStatus(eventId, status, now);
   }
 }
 
 export function removeInvitation(eventId: string) {
   const invitations = loadInvitations().filter((i) => i.eventId !== eventId);
   saveInvitations(invitations);
+  broadcastInvitationRemove(eventId);
 }
 
 /** Convert received invitations to CalendarEvents for display */

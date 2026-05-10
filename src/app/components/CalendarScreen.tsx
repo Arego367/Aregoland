@@ -15,6 +15,18 @@ import { loadInvitations, invitationsToEvents, updateRsvp, type ReceivedInvitati
 import { loadContacts, type StoredContact } from "@/app/auth/contacts";
 import { subscribeSpacesChanged } from "@/app/lib/spaces-events";
 import { loadSubscriptions, loadSubscribedEvents, toggleSubscriptionVisibility, unsubscribeFromSpaceCalendar, subscribeSubscriptionsChanged, fetchSubscriptionFeed, type CalendarSubscription, type SubscribedEvent } from "@/app/lib/calendar-subscriptions";
+import {
+  stampUpdatedAt,
+  broadcastEventUpsert,
+  broadcastEventRemove,
+  broadcastBlockUpsert,
+  broadcastBlockRemove,
+  broadcastBirthdayUpsert,
+  broadcastBirthdayRemove,
+  broadcastLayerUpsert,
+  broadcastLabelUpsert,
+  broadcastLabelRemove,
+} from "@/app/lib/calendar-sync";
 import IcsImportModal from "./IcsImportModal";
 
 // ── Persistence ──────────────────────────────────────────────────────────────
@@ -913,22 +925,32 @@ export default function CalendarScreen({ onBack, onOpenProfile, onOpenQRCode, on
 
   const toggleLayer = useCallback((spaceId: string) => {
     setLayers((prev) => {
-      const next = prev.map((l) => l.spaceId === spaceId ? { ...l, visible: !l.visible } : l);
+      let updated: CalendarLayer | null = null;
+      const next = prev.map((l) => {
+        if (l.spaceId !== spaceId) return l;
+        // 1079: Layer-Konfig ist persönlich → updatedAt stempeln + broadcasten.
+        updated = stampUpdatedAt({ ...l, visible: !l.visible });
+        return updated;
+      });
       saveLayers(next);
+      if (updated) broadcastLayerUpsert(updated, 'update');
       return next;
     });
   }, []);
 
   const setLayerColorOverride = useCallback((spaceId: string, override: string | undefined) => {
     setLayers((prev) => {
+      let updated: CalendarLayer | null = null;
       const next = prev.map((l) => {
         if (l.spaceId !== spaceId) return l;
         const copy: CalendarLayer = { ...l };
         if (override === undefined) delete copy.colorOverride;
         else copy.colorOverride = override;
-        return copy;
+        updated = stampUpdatedAt(copy);
+        return updated;
       });
       saveLayers(next);
+      if (updated) broadcastLayerUpsert(updated, 'update');
       return next;
     });
   }, []);
@@ -1152,36 +1174,42 @@ export default function CalendarScreen({ onBack, onOpenProfile, onOpenQRCode, on
         if (scope === 'one') {
           // (1) Master: instanceDate als exdate ergänzen.
           const exdates = Array.from(new Set([...(master.exdates ?? []), opts.instanceDate!]));
-          next[idx] = { ...master, exdates };
+          next[idx] = stampUpdatedAt({ ...master, exdates });
           // (2) Neuer Standalone-Event mit den geänderten Werten — eigene ID, ohne rrule/exdates.
-          const standalone: CalendarEvent = {
+          const standalone: CalendarEvent = stampUpdatedAt({
             ...ev,
             id: generateId(),
             date: opts.instanceDate!,
             rrule: undefined,
             exdates: undefined,
             organizerAregolandId: ev.organizerAregolandId ?? master.organizerAregolandId ?? myAregolandId,
-          };
+          });
           next.push(standalone);
           scheduleSWReminder(standalone);
           notifyInvitees(standalone, prevInvitees);
+          // 1079: Multi-Device-Sync — Master-Update + Neuanlage broadcasten.
+          broadcastEventUpsert(next[idx], 'update');
+          broadcastEventUpsert(standalone, 'add');
         } else if (scope === 'future') {
           // (1) Master: rrule-UNTIL = Tag vor instanceDate, COUNT raus.
           const truncated = truncateRRuleBefore(master.rrule ?? '', opts.instanceDate!);
-          next[idx] = { ...master, rrule: truncated };
+          next[idx] = stampUpdatedAt({ ...master, rrule: truncated });
           // (2) Neuer Master ab instanceDate mit den geänderten Werten + neue ID.
-          const newMaster: CalendarEvent = {
+          const newMaster: CalendarEvent = stampUpdatedAt({
             ...ev,
             id: generateId(),
             date: opts.instanceDate!,
             exdates: undefined,
             organizerAregolandId: ev.organizerAregolandId ?? master.organizerAregolandId ?? myAregolandId,
-          };
+          });
           next.push(newMaster);
           // Reminder am alten Master neu setzen (Datum unverändert; Sicherheit), neuer Master frisch.
           cancelReminder(master.id).then(() => scheduleSWReminder(next[idx])).catch(() => {});
           scheduleSWReminder(newMaster);
           notifyInvitees(newMaster, prevInvitees);
+          // 1079: Multi-Device-Sync — Master-Update + Neuanlage broadcasten.
+          broadcastEventUpsert(next[idx], 'update');
+          broadcastEventUpsert(newMaster, 'add');
         }
         return next;
       });
@@ -1192,13 +1220,17 @@ export default function CalendarScreen({ onBack, onOpenProfile, onOpenQRCode, on
     }
 
     // scope === 'all' (Default für non-recurring & "Alle Termine der Serie")
-    const eventWithOrganizer: CalendarEvent =
-      ev.organizerAregolandId ? ev : { ...ev, organizerAregolandId: myAregolandId };
+    // 1079: updatedAt-Stempel als Last-Write-Wins-Anker für Multi-Device-Sync.
+    const eventWithOrganizer: CalendarEvent = stampUpdatedAt(
+      ev.organizerAregolandId ? ev : { ...ev, organizerAregolandId: myAregolandId }
+    );
 
     let newInviteeIds: string[] = [];
+    let wasUpdate = false;
     setEvents((prev) => {
       const exists = prev.findIndex((e) => e.id === eventWithOrganizer.id);
       if (exists >= 0) {
+        wasUpdate = true;
         const prevInviteeIds = new Set((prev[exists].invitees ?? []).map((i) => i.aregolandId));
         newInviteeIds = (eventWithOrganizer.invitees ?? [])
           .map((i) => i.aregolandId)
@@ -1211,6 +1243,7 @@ export default function CalendarScreen({ onBack, onOpenProfile, onOpenQRCode, on
       return [...prev, eventWithOrganizer];
     });
     scheduleSWReminder(eventWithOrganizer);
+    broadcastEventUpsert(eventWithOrganizer, wasUpdate ? 'update' : 'add');
 
     // Neue Eingeladene benachrichtigen — App.tsx hört auf das CustomEvent
     // Privacy-Shield (shielded): Termin lebt nur lokal — nichts an Eingeladene verteilen.
@@ -1238,12 +1271,14 @@ export default function CalendarScreen({ onBack, onOpenProfile, onOpenQRCode, on
         const next = [...prev];
         if (scope === 'one') {
           const exdates = Array.from(new Set([...(master.exdates ?? []), opts.instanceDate!]));
-          next[idx] = { ...master, exdates };
+          next[idx] = stampUpdatedAt({ ...master, exdates });
         } else if (scope === 'future') {
           const truncated = truncateRRuleBefore(master.rrule ?? '', opts.instanceDate!);
-          next[idx] = { ...master, rrule: truncated };
+          next[idx] = stampUpdatedAt({ ...master, rrule: truncated });
           cancelReminder(master.id).then(() => scheduleSWReminder(next[idx])).catch(() => {});
         }
+        // 1079: partielles Löschen ist tatsächlich ein Master-Update.
+        broadcastEventUpsert(next[idx], 'update');
         return next;
       });
       setDetailEvent(null);
@@ -1252,29 +1287,42 @@ export default function CalendarScreen({ onBack, onOpenProfile, onOpenQRCode, on
     }
     setEvents((prev) => prev.filter((e) => e.id !== id));
     cancelReminder(id);
+    broadcastEventRemove(id);
     setDetailEvent(null);
     setDetailInstanceDate(null);
   }, []);
 
   const importIcsEvents = useCallback((imported: CalendarEvent[]) => {
     if (imported.length === 0) return;
+    // 1079: jeden Import-Eintrag mit `updatedAt` stempeln, damit Multi-Device-Sync
+    // den Stand auf andere verknüpfte Geräte übernimmt.
+    const stamped = imported.map((ev) => stampUpdatedAt(ev));
     setEvents((prev) => {
       const byId = new Map(prev.map((e) => [e.id, e]));
-      for (const ev of imported) byId.set(ev.id, ev);
+      for (const ev of stamped) byId.set(ev.id, ev);
       return Array.from(byId.values());
     });
-    for (const ev of imported) scheduleSWReminder(ev);
+    for (const ev of stamped) {
+      scheduleSWReminder(ev);
+      broadcastEventUpsert(ev, 'add');
+    }
   }, []);
 
   const saveBirthdayEntry = useCallback((bd: CalendarBirthday) => {
+    const stamped = stampUpdatedAt(bd);
+    let wasUpdate = false;
     setBirthdays((prev) => {
-      const exists = prev.findIndex((b) => b.id === bd.id);
-      const next = exists >= 0 ? [...prev.slice(0, exists), bd, ...prev.slice(exists + 1)] : [...prev, bd];
+      const exists = prev.findIndex((b) => b.id === stamped.id);
+      wasUpdate = exists >= 0;
+      const next = wasUpdate
+        ? [...prev.slice(0, exists), stamped, ...prev.slice(exists + 1)]
+        : [...prev, stamped];
       saveBirthdays(next);
       return next;
     });
     // Re-schedule SW reminders for this birthday's next occurrence.
-    cancelBirthdayReminder(bd.id).then(() => scheduleBirthdayReminder(bd)).catch(() => {});
+    cancelBirthdayReminder(stamped.id).then(() => scheduleBirthdayReminder(stamped)).catch(() => {});
+    broadcastBirthdayUpsert(stamped, wasUpdate ? 'update' : 'add');
     setShowBirthdayForm(false);
     setEditingBirthday(null);
   }, []);
@@ -1286,7 +1334,9 @@ export default function CalendarScreen({ onBack, onOpenProfile, onOpenQRCode, on
       const newOnes = bds.filter(b => !existingIds.has(b.id));
       // Also skip duplicates by contactId
       const existingContactIds = new Set(prev.filter(b => b.contactId).map(b => b.contactId));
-      const filtered = newOnes.filter(b => !b.contactId || !existingContactIds.has(b.contactId));
+      const filtered = newOnes
+        .filter(b => !b.contactId || !existingContactIds.has(b.contactId))
+        .map(b => stampUpdatedAt(b));
       added = filtered;
       const next = [...prev, ...filtered];
       saveBirthdays(next);
@@ -1294,6 +1344,7 @@ export default function CalendarScreen({ onBack, onOpenProfile, onOpenQRCode, on
     });
     for (const bd of added) {
       scheduleBirthdayReminder(bd).catch(() => {});
+      broadcastBirthdayUpsert(bd, 'add');
     }
     setShowBirthdayForm(false);
   }, []);
@@ -1305,18 +1356,34 @@ export default function CalendarScreen({ onBack, onOpenProfile, onOpenQRCode, on
       return next;
     });
     cancelBirthdayReminder(id).catch(() => {});
+    broadcastBirthdayRemove(id);
   }, []);
 
   // Wrap setTimeBlocks/saveTimeBlocks so SW reminders are reconciled.
   // Cancel reminders for removed blocks, then re-schedule for the new full set.
   const persistTimeBlocks = useCallback((next: TimeBlock[]) => {
-    const prevIds = new Set(timeBlocks.map((b) => b.id));
+    const prev = timeBlocks;
+    const prevById = new Map(prev.map((b) => [b.id, b] as const));
     const nextIds = new Set(next.map((b) => b.id));
-    const removed = [...prevIds].filter((id) => !nextIds.has(id));
-    setTimeBlocks(next);
-    saveTimeBlocks(next);
-    for (const id of removed) cancelBlockReminder(id).catch(() => {});
-    for (const block of next) {
+    const removed = prev.map((b) => b.id).filter((id) => !nextIds.has(id));
+    // 1079: nur tatsächlich geänderte / neue Blöcke stempeln + broadcasten,
+    // damit Last-Write-Wins auf anderen Geräten greift ohne unnötigen Traffic.
+    const stamped = next.map((b) => {
+      const before = prevById.get(b.id);
+      if (before && JSON.stringify({ ...before, updatedAt: undefined }) === JSON.stringify({ ...b, updatedAt: undefined })) {
+        return before;
+      }
+      const s = stampUpdatedAt(b);
+      broadcastBlockUpsert(s, before ? 'update' : 'add');
+      return s;
+    });
+    setTimeBlocks(stamped);
+    saveTimeBlocks(stamped);
+    for (const id of removed) {
+      cancelBlockReminder(id).catch(() => {});
+      broadcastBlockRemove(id);
+    }
+    for (const block of stamped) {
       cancelBlockReminder(block.id).then(() => scheduleBlockReminder(block)).catch(() => {});
     }
   }, [timeBlocks]);
@@ -2676,14 +2743,17 @@ function EventFormModal({
     const existing = labels.find((l) => l.name.toLowerCase() === labelText.trim().toLowerCase());
     if (existing) {
       // Update color of existing label
-      const updated = labels.map((l) => l.id === existing.id ? { ...l, color } : l);
+      const stamped = stampUpdatedAt({ ...existing, color });
+      const updated = labels.map((l) => l.id === existing.id ? stamped : l);
       setLabels(updated);
       saveLabels(updated);
+      broadcastLabelUpsert(stamped, 'update');
     } else {
-      const newLabel: CalendarLabel = { id: generateId(), name: labelText.trim(), color };
+      const newLabel: CalendarLabel = stampUpdatedAt({ id: generateId(), name: labelText.trim(), color });
       const updated = [...labels, newLabel];
       setLabels(updated);
       saveLabels(updated);
+      broadcastLabelUpsert(newLabel, 'add');
     }
   };
 
@@ -2696,6 +2766,7 @@ function EventFormModal({
     const updated = labels.filter((l) => l.id !== labelId);
     setLabels(updated);
     saveLabels(updated);
+    broadcastLabelRemove(labelId);
   };
 
   const handleSave = () => {

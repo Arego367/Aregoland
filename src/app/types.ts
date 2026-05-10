@@ -128,12 +128,14 @@ export interface CalendarEvent {
   invitees?: EventInvitee[];  // Invited contacts with RSVP status
   organizerAregolandId?: string;  // Who created/owns this event
   shielded?: boolean;   // Privacy-Shield (Lite): event stays local — never shared to spaces or invitees. Still syncs to own devices via device-sync.
+  updatedAt?: string;   // ISO datetime — Last-Write-Wins-Anker für Multi-Device-Sync (1079). Bestand ohne Feld → epoch.
 }
 
 export interface CalendarLabel {
   id: string;
   name: string;
   color: string;       // Hex color, e.g. '#ff5500'
+  updatedAt?: string;  // ISO datetime — Last-Write-Wins-Anker für Multi-Device-Sync (1079).
 }
 
 export interface CalendarEventDefaults {
@@ -207,6 +209,7 @@ export interface TimeBlock {
   // Legacy support
   type?: TimeBlockType;
   dayOfWeek?: number;
+  updatedAt?: string;       // ISO datetime — Last-Write-Wins-Anker für Multi-Device-Sync (1079).
 }
 
 export interface CalendarLayer {
@@ -215,6 +218,7 @@ export interface CalendarLayer {
   color: string;        // Space color string (default, mirrors space color)
   colorOverride?: string; // User-chosen color (Tailwind id or hex), takes precedence over `color`
   visible: boolean;
+  updatedAt?: string;   // ISO datetime — Last-Write-Wins-Anker für Multi-Device-Sync (1079).
 }
 
 // ── Timetable / Stundenplan types ──
@@ -301,6 +305,7 @@ export interface CalendarBirthday {
   contactId?: string;    // Link to contact (optional, for imported birthdays)
   note?: string;
   reminders: BirthdayReminder[];
+  updatedAt?: string;    // ISO datetime — Last-Write-Wins-Anker für Multi-Device-Sync (1079).
 }
 
 export type { UserIdentity } from "@/app/auth/identity";

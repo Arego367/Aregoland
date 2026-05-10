@@ -33,13 +33,58 @@ const RECENT_SNAPSHOT_WINDOW_MS = 60_000;
 
 // ── Event-Typen ──────────────────────────────────────────────────────────────
 
+import type {
+  CalendarEvent,
+  TimeBlock,
+  CalendarBirthday,
+  CalendarLayer,
+  CalendarLabel,
+  InviteStatus,
+} from "@/app/types";
+import type { ReceivedInvitation } from "@/app/lib/calendar-invitations";
+
 export type DeviceSyncEvent =
   | { type: 'contact_add'; contact: ContactSyncRecord; ts: string }
   | { type: 'contact_remove'; aregolandId: string; ts: string }
   | { type: 'contact_block'; aregolandId: string; ts: string }
   | { type: 'contact_unblock'; aregolandId: string; ts: string }
   | { type: 'request_snapshot'; ts: string }
-  | { type: 'snapshot'; contacts: ContactSyncRecord[]; blocked: string[]; ts: string };
+  | { type: 'snapshot'; contacts: ContactSyncRecord[]; blocked: string[]; ts: string }
+  // Calendar (1079 / Welle C) — Last-Write-Wins via `updatedAt` auf Empfänger-Seite.
+  | { type: 'calendar_event_add'; event: CalendarEvent; ts: string }
+  | { type: 'calendar_event_update'; event: CalendarEvent; ts: string }
+  | { type: 'calendar_event_remove'; eventId: string; ts: string }
+  | { type: 'calendar_block_add'; block: TimeBlock; ts: string }
+  | { type: 'calendar_block_update'; block: TimeBlock; ts: string }
+  | { type: 'calendar_block_remove'; blockId: string; ts: string }
+  | { type: 'calendar_birthday_add'; birthday: CalendarBirthday; ts: string }
+  | { type: 'calendar_birthday_update'; birthday: CalendarBirthday; ts: string }
+  | { type: 'calendar_birthday_remove'; birthdayId: string; ts: string }
+  | { type: 'calendar_layer_add'; layer: CalendarLayer; ts: string }
+  | { type: 'calendar_layer_update'; layer: CalendarLayer; ts: string }
+  | { type: 'calendar_layer_remove'; spaceId: string; ts: string }
+  | { type: 'calendar_label_add'; label: CalendarLabel; ts: string }
+  | { type: 'calendar_label_update'; label: CalendarLabel; ts: string }
+  | { type: 'calendar_label_remove'; labelId: string; ts: string }
+  | { type: 'calendar_invitation_add'; invitation: ReceivedInvitation; ts: string }
+  | {
+      type: 'calendar_invitation_update';
+      eventId: string;
+      status: InviteStatus;
+      updatedAt: string;
+      ts: string;
+    }
+  | { type: 'calendar_invitation_remove'; eventId: string; ts: string }
+  | {
+      type: 'calendar_snapshot';
+      events: CalendarEvent[];
+      blocks: TimeBlock[];
+      birthdays: CalendarBirthday[];
+      layers: CalendarLayer[];
+      labels: CalendarLabel[];
+      invitations: ReceivedInvitation[];
+      ts: string;
+    };
 
 export interface ContactSyncRecord {
   aregolandId: string;

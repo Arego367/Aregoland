@@ -5,6 +5,7 @@
  */
 
 import type { CalendarEvent, InviteStatus } from "@/app/types";
+import { broadcastEventUpsert } from "@/app/lib/calendar-sync";
 
 export const CALENDAR_EVENTS_KEY = "aregoland_calendar_events";
 
@@ -55,8 +56,13 @@ export function applyReceivedRsvp(
   const invIdx = ev.invitees.findIndex((i) => i.aregolandId === responderAregolandId);
   if (invIdx < 0) return false;
   ev.invitees = ev.invitees.map((inv, i) => (i === invIdx ? { ...inv, status } : inv));
+  // Last-Write-Wins-Anker für Multi-Device-Sync (1079) stempeln, damit andere
+  // Geräte das aktualisierte Event als „neuer" erkennen.
+  ev.updatedAt = new Date().toISOString();
   events[idx] = ev;
   saveCalendarEvents(events);
   notifyChange();
+  // Update an verknüpfte Geräte verteilen — RSVP-Empfang nur auf einem Gerät.
+  broadcastEventUpsert(ev, 'update');
   return true;
 }
