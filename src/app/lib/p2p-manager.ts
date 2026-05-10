@@ -21,6 +21,12 @@ import {
 } from '@/app/lib/p2p-crypto';
 import type { SignalStore } from '@/app/lib/signal/signal-store';
 import type { SignalSession } from '@/app/lib/signal/session-manager';
+import type {
+  Task,
+  TaskList,
+  TaskInvitedMember,
+  TaskStatus,
+} from '@/app/types';
 
 export type P2PStatus =
   | 'connecting'
@@ -220,6 +226,65 @@ export interface EventAlternativeProposalMessage {
   note?: string;
 }
 
+// ── Task Invite & Status Messages (Tag-Modul Sub d, 1108d) ──────────────────
+
+/**
+ * Eine Aufgabe wird einer Liste von Mitgliedern als kollaboratives Objekt
+ * geteilt. Das vollständige Task-Objekt wandert mit (inklusive Datum, Farbe,
+ * Reminder, Recurrence) — der Empfänger speichert es in seinem lokalen
+ * `aregoland_tasks`-Topf und legt einen eigenen `invitedMembers`-Eintrag an.
+ */
+export interface TaskInviteMessage {
+  _t: 'task_invite';
+  taskId: string;
+  senderAregolandId: string;
+  senderName: string;
+  task: Task;
+  members: TaskInvitedMember[];
+}
+
+/**
+ * Status-Wechsel eines einzelnen Mitglieds zu einer eingeladenen Aufgabe.
+ * Wird vom Sender des Wechsels an alle weiteren Eingeladenen + Original-Sender
+ * geschickt; der Empfänger merged via LWW (`updatedAt`) in den eigenen
+ * `invitedMembers`-Eintrag.
+ */
+export interface TaskStatusUpdateMessage {
+  _t: 'task_status_update';
+  taskId: string;
+  aregolandId: string;
+  name: string;
+  status: TaskStatus;
+  updatedAt: string;
+}
+
+/**
+ * Eine Liste wird einem Mitglied als kollaboratives Objekt geteilt. Items
+ * der Liste werden separat als `task_invite` verteilt — diese Nachricht
+ * trägt nur die Listen-Metadaten.
+ */
+export interface TaskListInviteMessage {
+  _t: 'task_list_invite';
+  listId: string;
+  senderAregolandId: string;
+  senderName: string;
+  list: TaskList;
+}
+
+/**
+ * Status-Wechsel eines Mitglieds an einem Listen-Item. Der Empfänger merged
+ * via LWW in den passenden `Task.invitedMembers`-Eintrag des Items.
+ */
+export interface TaskListItemStatusMessage {
+  _t: 'task_list_item_status';
+  listId: string;
+  taskId: string;
+  aregolandId: string;
+  name: string;
+  status: TaskStatus;
+  updatedAt: string;
+}
+
 // ── Absence & Booking Messages über P2P DataChannel ─────────────────────────
 
 export interface AbsenceUpdateMessage {
@@ -278,6 +343,10 @@ export class P2PManager {
   private absenceUpdateCb: ((roomId: string, update: AbsenceUpdateMessage) => void) | null = null;
   private bookingUpdateCb: ((roomId: string, update: BookingUpdateMessage) => void) | null = null;
   private timetableStatusCb: ((roomId: string, update: TimetableStatusMessage) => void) | null = null;
+  private taskInviteCb: ((roomId: string, msg: TaskInviteMessage) => void) | null = null;
+  private taskStatusUpdateCb: ((roomId: string, msg: TaskStatusUpdateMessage) => void) | null = null;
+  private taskListInviteCb: ((roomId: string, msg: TaskListInviteMessage) => void) | null = null;
+  private taskListItemStatusCb: ((roomId: string, msg: TaskListItemStatusMessage) => void) | null = null;
   private messageEditCb: ((roomId: string, msgId: string, newText: string) => void) | null = null;
   private messageDeleteCb: ((roomId: string, msgId: string) => void) | null = null;
   private chatClearCb: ((roomId: string) => void) | null = null;
@@ -305,6 +374,10 @@ export class P2PManager {
   onAbsenceUpdate(cb: (roomId: string, update: AbsenceUpdateMessage) => void) { this.absenceUpdateCb = cb; }
   onBookingUpdate(cb: (roomId: string, update: BookingUpdateMessage) => void) { this.bookingUpdateCb = cb; }
   onTimetableStatus(cb: (roomId: string, update: TimetableStatusMessage) => void) { this.timetableStatusCb = cb; }
+  onTaskInvite(cb: (roomId: string, msg: TaskInviteMessage) => void) { this.taskInviteCb = cb; }
+  onTaskStatusUpdate(cb: (roomId: string, msg: TaskStatusUpdateMessage) => void) { this.taskStatusUpdateCb = cb; }
+  onTaskListInvite(cb: (roomId: string, msg: TaskListInviteMessage) => void) { this.taskListInviteCb = cb; }
+  onTaskListItemStatus(cb: (roomId: string, msg: TaskListItemStatusMessage) => void) { this.taskListItemStatusCb = cb; }
   onMessageEdit(cb: (roomId: string, msgId: string, newText: string) => void) { this.messageEditCb = cb; }
   onMessageDelete(cb: (roomId: string, msgId: string) => void) { this.messageDeleteCb = cb; }
   onChatClear(cb: (roomId: string) => void) { this.chatClearCb = cb; }
@@ -536,6 +609,50 @@ export class P2PManager {
     if (!this.isEncryptionReady(c)) return false;
     try {
       const encrypted = await this.encryptForConn(c, JSON.stringify(update), 'booking_update');
+      c.channel.send(encrypted);
+      return true;
+    } catch { return false; }
+  }
+
+  /** Sendet eine Aufgaben-Einladung verschlüsselt über den DataChannel (1108d) */
+  async sendTaskInvite(roomId: string, msg: TaskInviteMessage): Promise<boolean> {
+    const c = this.conns.get(roomId);
+    if (!this.isEncryptionReady(c)) return false;
+    try {
+      const encrypted = await this.encryptForConn(c, JSON.stringify(msg), 'task_invite');
+      c.channel.send(encrypted);
+      return true;
+    } catch { return false; }
+  }
+
+  /** Sendet einen Aufgaben-Status-Wechsel eines Mitglieds (1108d) */
+  async sendTaskStatusUpdate(roomId: string, msg: TaskStatusUpdateMessage): Promise<boolean> {
+    const c = this.conns.get(roomId);
+    if (!this.isEncryptionReady(c)) return false;
+    try {
+      const encrypted = await this.encryptForConn(c, JSON.stringify(msg), 'task_status_update');
+      c.channel.send(encrypted);
+      return true;
+    } catch { return false; }
+  }
+
+  /** Sendet eine Listen-Einladung verschlüsselt über den DataChannel (1108d) */
+  async sendTaskListInvite(roomId: string, msg: TaskListInviteMessage): Promise<boolean> {
+    const c = this.conns.get(roomId);
+    if (!this.isEncryptionReady(c)) return false;
+    try {
+      const encrypted = await this.encryptForConn(c, JSON.stringify(msg), 'task_list_invite');
+      c.channel.send(encrypted);
+      return true;
+    } catch { return false; }
+  }
+
+  /** Sendet einen Status-Wechsel eines Listen-Items (1108d) */
+  async sendTaskListItemStatus(roomId: string, msg: TaskListItemStatusMessage): Promise<boolean> {
+    const c = this.conns.get(roomId);
+    if (!this.isEncryptionReady(c)) return false;
+    try {
+      const encrypted = await this.encryptForConn(c, JSON.stringify(msg), 'task_list_item_status');
       c.channel.send(encrypted);
       return true;
     } catch { return false; }
@@ -939,6 +1056,26 @@ export class P2PManager {
           try {
             const update = JSON.parse(text) as TimetableStatusMessage;
             if (update._t === 'timetable_status') this.timetableStatusCb?.(c.roomId, update);
+          } catch { /* ignorieren */ }
+        } else if (msg.t === 'task_invite') {
+          try {
+            const invite = JSON.parse(text) as TaskInviteMessage;
+            if (invite._t === 'task_invite') this.taskInviteCb?.(c.roomId, invite);
+          } catch { /* ignorieren */ }
+        } else if (msg.t === 'task_status_update') {
+          try {
+            const update = JSON.parse(text) as TaskStatusUpdateMessage;
+            if (update._t === 'task_status_update') this.taskStatusUpdateCb?.(c.roomId, update);
+          } catch { /* ignorieren */ }
+        } else if (msg.t === 'task_list_invite') {
+          try {
+            const invite = JSON.parse(text) as TaskListInviteMessage;
+            if (invite._t === 'task_list_invite') this.taskListInviteCb?.(c.roomId, invite);
+          } catch { /* ignorieren */ }
+        } else if (msg.t === 'task_list_item_status') {
+          try {
+            const update = JSON.parse(text) as TaskListItemStatusMessage;
+            if (update._t === 'task_list_item_status') this.taskListItemStatusCb?.(c.roomId, update);
           } catch { /* ignorieren */ }
         } else if (msg.t === 'file') {
           // Chunked File-Transfer

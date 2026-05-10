@@ -337,6 +337,35 @@ export interface TaskReminder {
   channel?: 'push';
 }
 
+/**
+ * Pro-Person-Status einer eingeladenen Aufgabe (Tag-Modul Sub d, 1108d).
+ *
+ * Wenn ein Sender eine Aufgabe mit Mitgliedern teilt, wird sie zum kollaborativen
+ * Objekt: jede eingeladene Person trägt ihren eigenen Erledigt-Status. Das
+ * lokale Gerät zeigt den Status der eigenen `aregolandId`; die anderen Stati
+ * werden via `task_status_update`-Pakete von den jeweiligen Peers gemerged
+ * (Last-Write-Wins via `updatedAt`).
+ */
+export interface TaskInvitedMember {
+  aregolandId: string;
+  name: string;
+  status: TaskStatus;
+  /** ISO datetime — LWW-Anker für den Pro-Person-Status. */
+  updatedAt: string;
+}
+
+/**
+ * Listen-Mitglied (Tag-Modul Sub d, 1108d). Rolle ist aktuell immer `editor` —
+ * Mitglieder dürfen Items der Liste anlegen und ihren eigenen Status pro Item
+ * pflegen. Status-Felder gehören nicht hierhin: pro Listen-Item lebt der Status
+ * in `Task.invitedMembers`.
+ */
+export interface TaskListInvitedMember {
+  aregolandId: string;
+  name: string;
+  role: 'editor';
+}
+
 export interface Task {
   id: string;
   title: string;
@@ -384,6 +413,28 @@ export interface Task {
    * des letzten Schreibens. Fehlend → epoch (Bestand verliert immer gegen frische Edits).
    */
   updatedAt?: string;
+  /**
+   * Eingeladene Mitglieder mit Pro-Person-Status (Tag-Modul Sub d, 1108d).
+   * Wenn gesetzt, wird die Aufgabe zum kollaborativen Objekt: der Sender ist
+   * mit drin (sofern er die Aufgabe für sich pflegt) und jede weitere Person
+   * trägt einen eigenen Status. Updates kommen pro Person als
+   * `task_status_update`-P2P-Paket — gemerged via LWW gegen `updatedAt`
+   * pro Mitglied.
+   *
+   * Die *eigene* Sicht (lokal) bleibt zusätzlich in `task.status` gespiegelt,
+   * damit der Tag-Filter und die Recurrence-Logik unverändert weiter
+   * funktionieren. Empfänger erkennen die Aufgabe als „eingeladen", wenn
+   * `invitedMembers` einen Eintrag mit ihrer eigenen `aregolandId` enthält.
+   */
+  invitedMembers?: TaskInvitedMember[];
+  /**
+   * AregolandId des ursprünglichen Senders (Tag-Modul Sub d, 1108d). Nur gesetzt,
+   * wenn die Aufgabe geteilt wurde — Empfänger füllen das Feld aus dem
+   * `task_invite`-Paket. Wird zum Routing der `task_status_update`-Antwort
+   * benötigt: Empfänger broadcasten den eigenen Status-Wechsel an alle
+   * Eingeladenen + Sender.
+   */
+  invitedBy?: string;
 }
 
 /**
@@ -406,4 +457,14 @@ export interface TaskList {
   createdAt: string;
   /** Last-Write-Wins-Anker für Multi-Device-Sync (1086d). ISO-Datetime des letzten Schreibens. */
   updatedAt?: string;
+  /**
+   * Eingeladene Mitglieder der Liste (Tag-Modul Sub d, 1108d). Mitglieder
+   * dürfen Items pflegen — der Pro-Person-Erledigt-Status pro Listen-Item
+   * lebt in `Task.invitedMembers`. Beim Anlegen neuer Items in einer Liste
+   * mit Mitgliedern werden diese automatisch als `invitedMembers` des Tasks
+   * vorbelegt (die UI-Schicht erledigt das beim addTask-Aufruf).
+   */
+  invitedMembers?: TaskListInvitedMember[];
+  /** AregolandId des Listen-Eigentümers — gesetzt bei eingeladenen Listen. */
+  invitedBy?: string;
 }

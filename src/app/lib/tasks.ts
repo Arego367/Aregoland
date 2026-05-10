@@ -28,7 +28,13 @@
  * Empfänger.
  */
 
-import type { Task, TaskList } from "@/app/types";
+import type {
+  Task,
+  TaskList,
+  TaskInvitedMember,
+  TaskListInvitedMember,
+  TaskStatus,
+} from "@/app/types";
 import { expandRecurrence } from "@/app/lib/rrule";
 import {
   broadcastTaskUpsert,
@@ -451,4 +457,252 @@ export function snoozeTask(id: string, until: string): Task | undefined {
   const occ = parseTaskOccurrenceId(id);
   if (occ) return snoozeTaskOccurrence(occ.masterId, occ.date, until);
   return updateTask(id, { status: "snoozed", snoozedUntil: until });
+}
+
+// ── Eingeladene Mitglieder (Sub d, 1108d) ────────────────────────────────────
+
+/**
+ * True, wenn die Aufgabe ein kollaboratives Objekt mit Mitgliedern ist —
+ * unabhängig davon, ob ich Sender oder Empfänger bin.
+ */
+export function isInvitedTask(task: Task): boolean {
+  return Array.isArray(task.invitedMembers) && task.invitedMembers.length > 0;
+}
+
+/** Findet den eigenen Mitglieder-Eintrag (oder undefined). */
+export function getOwnInvitedMember(
+  task: Task,
+  aregolandId: string,
+): TaskInvitedMember | undefined {
+  return task.invitedMembers?.find((m) => m.aregolandId === aregolandId);
+}
+
+/**
+ * Spiegelt den eigenen Status in `invitedMembers` und in `task.status`. Wird
+ * lokal aufgerufen, wenn der Nutzer eine eingeladene Aufgabe abhakt / snoozt.
+ *
+ * Liefert den aktualisierten Master-Task. Nicht über `updateTask` — wir
+ * brauchen Kontrolle über den `updatedAt`-Stempel im Mitglieder-Eintrag.
+ */
+export function setLocalMemberStatus(
+  taskId: string,
+  aregolandId: string,
+  name: string,
+  status: TaskStatus,
+  snoozedUntil?: string,
+): Task | undefined {
+  const occ = parseTaskOccurrenceId(taskId);
+  const masterId = occ ? occ.masterId : taskId;
+  const all = loadTasks();
+  const idx = all.findIndex((t) => t.id === masterId);
+  if (idx < 0) return undefined;
+  const master = all[idx];
+  const stamp = nowIso();
+  const members = (master.invitedMembers ?? []).slice();
+  const memberIdx = members.findIndex((m) => m.aregolandId === aregolandId);
+  const memberEntry: TaskInvitedMember = {
+    aregolandId,
+    name,
+    status,
+    updatedAt: stamp,
+  };
+  if (memberIdx >= 0) members[memberIdx] = memberEntry;
+  else members.push(memberEntry);
+
+  // Bei nicht-recurrenten Aufgaben den Master-Status spiegeln (für Tag-Filter,
+  // Roll-Over und Editor-Vorbelegung). Recurrente Aufgaben pflegen den Status
+  // pro Vorkommen über completedDates / snoozedDates — der Master-Status
+  // bleibt dort `open`.
+  let nextMaster: Task = { ...master, invitedMembers: members, updatedAt: stamp };
+  if (!master.recurrence) {
+    nextMaster.status = status;
+    nextMaster.snoozedUntil = status === 'snoozed' ? snoozedUntil : undefined;
+  }
+  if (occ && master.recurrence) {
+    // Vorkommen-State weiter über die bestehenden Maps führen — die Member-
+    // Synchronisation dort ist eine künftige Erweiterung, hier Best-Effort.
+    if (status === 'done') {
+      const completed = new Set(master.completedDates ?? []);
+      completed.add(occ.date);
+      nextMaster = {
+        ...nextMaster,
+        completedDates: Array.from(completed),
+      };
+    }
+  }
+  all[idx] = nextMaster;
+  saveTasks(all);
+  broadcastTaskUpsert(nextMaster, 'update');
+  reconcileTaskScheduling(nextMaster, nextMaster.id);
+  return nextMaster;
+}
+
+/**
+ * Merged einen via P2P empfangenen Status-Update eines Mitglieds in den lokalen
+ * Task. LWW gegen den bestehenden `updatedAt`-Stempel im Mitglieder-Eintrag.
+ *
+ * Liefert true, wenn ein Update angewendet wurde.
+ */
+export function applyRemoteMemberStatus(
+  taskId: string,
+  member: TaskInvitedMember,
+): boolean {
+  const all = loadTasks();
+  const idx = all.findIndex((t) => t.id === taskId);
+  if (idx < 0) return false;
+  const master = all[idx];
+  const members = (master.invitedMembers ?? []).slice();
+  const memberIdx = members.findIndex((m) => m.aregolandId === member.aregolandId);
+  if (memberIdx >= 0) {
+    const existing = members[memberIdx];
+    if (Date.parse(existing.updatedAt) >= Date.parse(member.updatedAt)) return false;
+    members[memberIdx] = member;
+  } else {
+    members.push(member);
+  }
+  const next: Task = { ...master, invitedMembers: members };
+  // Bei eingehenden Updates den eigenen Master-Stempel NICHT verändern —
+  // Multi-Device-Sync würde sonst die fremden Stati als Master-Edit propagieren.
+  all[idx] = next;
+  saveTasks(all);
+  return true;
+}
+
+/**
+ * Speichert eine empfangene eingeladene Aufgabe lokal. Wenn die Aufgabe noch
+ * nicht im Topf liegt, wird sie hinzugefügt. Sonst wird sie via LWW gemerged
+ * (gleiche Logik wie Multi-Device-Sync).
+ *
+ * Der Empfänger bekommt einen eigenen Mitglieder-Eintrag mit `status: 'open'`,
+ * falls noch nicht vorhanden.
+ */
+export function applyReceivedInvite(
+  incoming: Task,
+  myAregolandId: string,
+  myName: string,
+  invitedBy: string,
+): Task {
+  const all = loadTasks();
+  const idx = all.findIndex((t) => t.id === incoming.id);
+  const stamp = nowIso();
+  const members = (incoming.invitedMembers ?? []).slice();
+  if (!members.find((m) => m.aregolandId === myAregolandId)) {
+    members.push({
+      aregolandId: myAregolandId,
+      name: myName,
+      status: 'open',
+      updatedAt: stamp,
+    });
+  }
+  const merged: Task = {
+    ...incoming,
+    status: incoming.status === 'done' ? 'open' : incoming.status,
+    invitedMembers: members,
+    invitedBy,
+    updatedAt: incoming.updatedAt ?? stamp,
+  };
+  if (idx < 0) {
+    all.push(merged);
+  } else {
+    const existing = all[idx];
+    const existingTs = existing.updatedAt ? Date.parse(existing.updatedAt) : 0;
+    const incomingTs = merged.updatedAt ? Date.parse(merged.updatedAt) : 0;
+    if (existingTs >= incomingTs) return existing;
+    all[idx] = merged;
+  }
+  saveTasks(all);
+  reconcileTaskScheduling(merged, merged.id);
+  return merged;
+}
+
+/**
+ * Setzt die Mitglieder einer Liste lokal und propagiert sie auf alle Items
+ * der Liste. Bestehende Mitglieder-Stati an den Items bleiben erhalten —
+ * neue Mitglieder werden mit `status: 'open'` hinzugefügt. Liefert die
+ * aktualisierte Liste.
+ */
+export function setListMembers(
+  listId: string,
+  members: TaskListInvitedMember[],
+): TaskList | undefined {
+  const stored = loadStoredTaskLists();
+  const idx = stored.findIndex((l) => l.id === listId);
+  if (idx < 0) return undefined;
+  const stamp = nowIso();
+  const nextMeta: StoredTaskList = {
+    ...stored[idx],
+    invitedMembers: members.length > 0 ? members : undefined,
+    updatedAt: stamp,
+  };
+  stored[idx] = nextMeta;
+  saveStoredTaskLists(stored);
+  broadcastTaskListUpsert(nextMeta, 'update');
+
+  const tasks = loadTasks();
+  let mutated = false;
+  for (const t of tasks) {
+    if (t.listId !== listId) continue;
+    const memberMap = new Map<string, TaskInvitedMember>();
+    for (const m of t.invitedMembers ?? []) memberMap.set(m.aregolandId, m);
+    for (const lm of members) {
+      if (!memberMap.has(lm.aregolandId)) {
+        memberMap.set(lm.aregolandId, {
+          aregolandId: lm.aregolandId,
+          name: lm.name,
+          status: 'open',
+          updatedAt: stamp,
+        });
+      }
+    }
+    const nextMembers = Array.from(memberMap.values());
+    const had = (t.invitedMembers ?? []).length;
+    if (nextMembers.length !== had) {
+      t.invitedMembers = nextMembers;
+      t.updatedAt = stamp;
+      mutated = true;
+    }
+  }
+  if (mutated) {
+    saveTasks(tasks);
+    for (const t of tasks) {
+      if (t.listId === listId) broadcastTaskUpsert(t, 'update');
+    }
+  }
+  return { ...nextMeta, items: tasks.filter((t) => t.listId === listId) };
+}
+
+/**
+ * Speichert eine empfangene eingeladene Liste lokal. Tasks in der Liste werden
+ * separat als Aufgaben-Invites verteilt — diese Funktion legt nur die
+ * Listen-Metadaten an.
+ */
+export function applyReceivedListInvite(
+  incoming: TaskList,
+  myAregolandId: string,
+  invitedBy: string,
+): TaskList {
+  const stored = loadStoredTaskLists();
+  const idx = stored.findIndex((l) => l.id === incoming.id);
+  const members = (incoming.invitedMembers ?? []).slice();
+  if (!members.find((m) => m.aregolandId === myAregolandId)) {
+    members.push({ aregolandId: myAregolandId, name: '', role: 'editor' });
+  }
+  const meta: StoredTaskList = {
+    id: incoming.id,
+    title: incoming.title,
+    createdAt: incoming.createdAt,
+    updatedAt: incoming.updatedAt ?? nowIso(),
+    invitedMembers: members,
+    invitedBy,
+  };
+  if (idx < 0) {
+    stored.push(meta);
+  } else {
+    const existingTs = stored[idx].updatedAt ? Date.parse(stored[idx].updatedAt!) : 0;
+    const incomingTs = meta.updatedAt ? Date.parse(meta.updatedAt) : 0;
+    if (existingTs >= incomingTs) return { ...stored[idx], items: loadTasks().filter((t) => t.listId === meta.id) };
+    stored[idx] = meta;
+  }
+  saveStoredTaskLists(stored);
+  return { ...meta, items: loadTasks().filter((t) => t.listId === meta.id) };
 }

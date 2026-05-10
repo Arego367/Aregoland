@@ -12,11 +12,11 @@
  * ist, wird die Recurrence-Auswahl ausgegraut und beim Speichern verworfen.
  */
 
-import { useState } from "react";
+import { useState, useMemo } from "react";
 import { useTranslation } from "react-i18next";
-import { motion } from "motion/react";
-import { X, Trash2 } from "lucide-react";
-import type { Task, TaskList, TaskReminder } from "@/app/types";
+import { motion, AnimatePresence } from "motion/react";
+import { X, Trash2, UserPlus, Check, Lock } from "lucide-react";
+import type { Task, TaskList, TaskReminder, TaskInvitedMember } from "@/app/types";
 import { buildRRule, parseRRule } from "@/app/lib/rrule";
 
 export interface TaskEditorPatch {
@@ -27,6 +27,13 @@ export interface TaskEditorPatch {
   color?: string;
   reminder?: TaskReminder;
   recurrence?: string;
+  /** AregolandIds, mit denen die Aufgabe geteilt wird (1108d). */
+  invitedMemberIds?: string[];
+}
+
+export interface ContactPickerEntry {
+  aregolandId: string;
+  displayName: string;
 }
 
 interface Props {
@@ -34,6 +41,14 @@ interface Props {
   defaultDueDate?: string;
   defaultListId?: string;
   lists: TaskList[];
+  /** Eigene aregolandId — wird beim Speichern in `invitedMembers` aufgenommen,
+   *  damit der Sender selbst eigene Stati pflegen kann (1108d). */
+  myAregolandId?: string;
+  /** Verfügbare Kontakte für den Mitglieder-Picker (1108d). */
+  contacts?: ContactPickerEntry[];
+  /** True, wenn die Aufgabe von jemand anderem eingeladen wurde — Mitglieder-
+   *  Picker bleibt sichtbar (Stati anschauen), Edits sind aber gesperrt. */
+  readOnly?: boolean;
   onSave: (input: TaskEditorPatch) => void;
   onDelete?: () => void;
   onClose: () => void;
@@ -96,6 +111,9 @@ export default function TaskEditorModal({
   defaultDueDate,
   defaultListId,
   lists,
+  myAregolandId,
+  contacts,
+  readOnly,
   onSave,
   onDelete,
   onClose,
@@ -113,9 +131,27 @@ export default function TaskEditorModal({
   const [recurFreq, setRecurFreq] = useState<RecurFreq>(initialRecur.freq);
   const [recurInterval, setRecurInterval] = useState<number>(initialRecur.interval);
   const [confirmDelete, setConfirmDelete] = useState(false);
+  // Mitglieder-Picker (1108d) — initial befüllt aus invitedMembers (ohne mich).
+  const initialMemberIds = (initial?.invitedMembers ?? [])
+    .filter((m) => m.aregolandId !== myAregolandId)
+    .map((m) => m.aregolandId);
+  const [memberIds, setMemberIds] = useState<string[]>(initialMemberIds);
+  const [showMemberPicker, setShowMemberPicker] = useState(false);
+  const memberStatus = useMemo(() => {
+    const map = new Map<string, TaskInvitedMember>();
+    for (const m of initial?.invitedMembers ?? []) map.set(m.aregolandId, m);
+    return map;
+  }, [initial]);
+  const availableContacts = contacts ?? [];
 
   const canRecur = !!dueDate;
   const effectiveRecurFreq: RecurFreq = canRecur ? recurFreq : 'NONE';
+
+  const toggleMember = (aregolandId: string) => {
+    setMemberIds((prev) => prev.includes(aregolandId)
+      ? prev.filter((id) => id !== aregolandId)
+      : [...prev, aregolandId]);
+  };
 
   const handleSave = () => {
     const trimmed = title.trim();
@@ -128,6 +164,7 @@ export default function TaskEditorModal({
       color: color || undefined,
       reminder: presetToReminder(reminderPreset, reminderCustom),
       recurrence: stateToRecurrence(effectiveRecurFreq, recurInterval),
+      invitedMemberIds: memberIds.length > 0 ? memberIds : undefined,
     });
   };
 
@@ -333,6 +370,86 @@ export default function TaskEditorModal({
             <p className="text-xs text-gray-500 mt-1">{t("day.editorRecurNeedsDueDate")}</p>
           )}
         </div>
+
+        {/* Mitglieder-Picker (Sub d, 1108d) — Aufgabe einladen */}
+        {availableContacts.length > 0 && (
+          <div className="mt-4">
+            <span className="text-xs text-gray-500 font-bold mb-1 block">
+              {t("day.editorMembers")}
+            </span>
+            {memberIds.length > 0 && (
+              <div className="flex flex-wrap gap-1.5 mb-2">
+                {memberIds.map((id) => {
+                  const c = availableContacts.find((ct) => ct.aregolandId === id);
+                  const status = memberStatus.get(id)?.status;
+                  const dot = status === 'done' ? '✓ ' : status === 'snoozed' ? '⏸ ' : '';
+                  return (
+                    <span
+                      key={id}
+                      className="inline-flex items-center gap-1 px-2 py-1 rounded-full bg-blue-600/20 text-blue-300 text-xs font-medium"
+                    >
+                      {dot}{c?.displayName ?? id.slice(0, 8)}
+                      {!readOnly && (
+                        <button
+                          type="button"
+                          onClick={() => toggleMember(id)}
+                          className="hover:text-white"
+                          aria-label={t("common.close")}
+                        >
+                          <X size={12} />
+                        </button>
+                      )}
+                    </span>
+                  );
+                })}
+              </div>
+            )}
+            {!readOnly && (
+              <button
+                type="button"
+                onClick={() => setShowMemberPicker((v) => !v)}
+                className="flex items-center gap-2 px-3 py-1.5 rounded-full text-xs font-bold bg-gray-800 text-gray-400 hover:text-white transition-colors"
+              >
+                <UserPlus size={14} /> {t("day.editorAddMembers")}
+              </button>
+            )}
+            {readOnly && (
+              <div className="flex items-center gap-1.5 text-xs text-gray-500">
+                <Lock size={12} />
+                {t("day.editorMembersReadOnly")}
+              </div>
+            )}
+            <AnimatePresence>
+              {showMemberPicker && !readOnly && (
+                <motion.div
+                  initial={{ height: 0, opacity: 0 }}
+                  animate={{ height: "auto", opacity: 1 }}
+                  exit={{ height: 0, opacity: 0 }}
+                  className="overflow-hidden mt-2"
+                >
+                  <div className="max-h-40 overflow-y-auto space-y-1 bg-gray-800/50 rounded-xl p-2">
+                    {availableContacts.map((c) => {
+                      const selected = memberIds.includes(c.aregolandId);
+                      return (
+                        <button
+                          key={c.aregolandId}
+                          type="button"
+                          onClick={() => toggleMember(c.aregolandId)}
+                          className={`w-full flex items-center justify-between p-2 rounded-lg text-sm transition-all ${
+                            selected ? "bg-blue-600/15 text-blue-300" : "text-gray-300 hover:bg-gray-700"
+                          }`}
+                        >
+                          <span className="truncate">{c.displayName}</span>
+                          {selected && <Check size={14} className="text-blue-400 shrink-0" />}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </motion.div>
+              )}
+            </AnimatePresence>
+          </div>
+        )}
 
         <div className="flex items-center gap-2 mt-6">
           {initial && onDelete && (

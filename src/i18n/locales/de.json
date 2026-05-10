@@ -1718,6 +1718,18 @@
     "editorRecurEvery": "alle",
     "editorRecurNeedsDueDate": "Wiederholung braucht ein Fälligkeitsdatum als Anker.",
     "taskRecurring": "Wiederkehrend",
-    "taskHasReminder": "Erinnerung gesetzt"
+    "taskHasReminder": "Erinnerung gesetzt",
+    "editorMembers": "Eingeladene Mitglieder (optional)",
+    "editorAddMembers": "Einladen",
+    "editorMembersReadOnly": "Eingeladen — Mitglieder ändern darf nur der Sender",
+    "editorListMembers": "Listen-Mitglieder (optional)",
+    "editorListMembersHint": "Eingeladene dürfen Items anlegen und ihren eigenen Status pro Item pflegen.",
+    "memberStatusDone": "Erledigt",
+    "memberStatusSnoozed": "Verschoben",
+    "memberStatusOpen": "Offen",
+    "memberProgress": "{{done}} von {{total}} erledigt",
+    "memberInvitedBy": "Eingeladen von {{name}}",
+    "memberStatusUpdated": "Aktualisiert {{date}}",
+    "memberDoneAt": "Erledigt am {{date}}"
   }
 }

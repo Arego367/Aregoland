@@ -1,47 +1,84 @@
 /**
  * TaskListEditorModal — voller CRUD-Editor für Tages-Listen (Alltag-Modul, 1108b).
  *
- * Sheet-Modal von unten. Einziges Pflichtfeld: Titel. Im Bearbeiten-Modus
- * zusätzlich Löschen-Aktion (zweistufig). Beim Löschen einer Liste bleiben
- * die Tasks erhalten und werden zu freistehenden Tasks (siehe `removeTaskList`
- * in `tasks.ts`).
+ * Sheet-Modal von unten. Pflichtfeld Titel; optional Mitglieder-Picker
+ * (Sub d, 1108d) für kollaborative Listen. Im Bearbeiten-Modus zusätzlich
+ * Löschen-Aktion (zweistufig). Beim Löschen einer Liste bleiben die Tasks
+ * erhalten und werden zu freistehenden Tasks (siehe `removeTaskList` in
+ * `tasks.ts`).
  */
 
-import { useState } from "react";
+import { useState, useMemo, type FC } from "react";
 import { useTranslation } from "react-i18next";
-import { motion } from "motion/react";
-import { X, Trash2 } from "lucide-react";
-import type { TaskList } from "@/app/types";
+import { motion, AnimatePresence } from "motion/react";
+import { X, Trash2, UserPlus, Check, Lock } from "lucide-react";
+import type { TaskList, TaskListInvitedMember } from "@/app/types";
 
 export interface TaskListEditorPatch {
   title: string;
+  /** AregolandIds der eingeladenen Mitglieder (1108d). */
+  invitedMemberIds?: string[];
+}
+
+export interface ContactPickerEntry {
+  aregolandId: string;
+  displayName: string;
 }
 
 interface Props {
   initial: TaskList | null;
+  myAregolandId?: string;
+  contacts?: ContactPickerEntry[];
+  /** True, wenn die Liste von jemand anderem eingeladen wurde — Mitglieder-
+   *  Anzeige read-only. */
+  readOnly?: boolean;
   onSave: (input: TaskListEditorPatch) => void;
   onDelete?: () => void;
   onClose: () => void;
 }
 
-export default function TaskListEditorModal({
+const TaskListEditorModal: FC<Props> = ({
   initial,
+  myAregolandId,
+  contacts,
+  readOnly,
   onSave,
   onDelete,
   onClose,
-}: Props) {
+}) => {
   const { t } = useTranslation();
   const [title, setTitle] = useState(initial?.title ?? "");
   const [confirmDelete, setConfirmDelete] = useState(false);
 
+  const initialMemberIds = (initial?.invitedMembers ?? [])
+    .filter((m) => m.aregolandId !== myAregolandId)
+    .map((m) => m.aregolandId);
+  const [memberIds, setMemberIds] = useState<string[]>(initialMemberIds);
+  const [showMemberPicker, setShowMemberPicker] = useState(false);
+  const memberMap = useMemo(() => {
+    const map = new Map<string, TaskListInvitedMember>();
+    for (const m of initial?.invitedMembers ?? []) map.set(m.aregolandId, m);
+    return map;
+  }, [initial]);
+  const availableContacts = contacts ?? [];
+
+  const toggleMember = (aregolandId: string) => {
+    setMemberIds((prev) => prev.includes(aregolandId)
+      ? prev.filter((id) => id !== aregolandId)
+      : [...prev, aregolandId]);
+  };
+
   const handleSave = () => {
     const trimmed = title.trim();
     if (!trimmed) return;
-    onSave({ title: trimmed });
+    onSave({
+      title: trimmed,
+      invitedMemberIds: memberIds.length > 0 ? memberIds : undefined,
+    });
   };
 
   const handleKey = (e: React.KeyboardEvent) => {
-    if (e.key === "Enter") handleSave();
+    if (e.key === "Enter" && !showMemberPicker) handleSave();
     if (e.key === "Escape") onClose();
   };
 
@@ -60,7 +97,7 @@ export default function TaskListEditorModal({
         transition={{ type: "spring", damping: 30, stiffness: 350 }}
         onClick={(e) => e.stopPropagation()}
         onKeyDown={handleKey}
-        className="w-full max-w-lg bg-gray-900 rounded-t-3xl border-t border-gray-700 p-6"
+        className="w-full max-w-lg bg-gray-900 rounded-t-3xl border-t border-gray-700 p-6 max-h-[90vh] overflow-y-auto"
       >
         <div className="flex items-center justify-between mb-6">
           <h2 className="text-lg font-bold text-white">
@@ -89,8 +126,88 @@ export default function TaskListEditorModal({
           />
         </label>
 
+        {/* Listen-Mitglieder-Picker (Sub d, 1108d) */}
+        {availableContacts.length > 0 && (
+          <div className="mt-4">
+            <span className="text-xs text-gray-500 font-bold mb-1 block">
+              {t("day.editorListMembers")}
+            </span>
+            <p className="text-xs text-gray-500 mb-2">{t("day.editorListMembersHint")}</p>
+            {memberIds.length > 0 && (
+              <div className="flex flex-wrap gap-1.5 mb-2">
+                {memberIds.map((id) => {
+                  const c = availableContacts.find((ct) => ct.aregolandId === id);
+                  const name = memberMap.get(id)?.name ?? c?.displayName ?? id.slice(0, 8);
+                  return (
+                    <span
+                      key={id}
+                      className="inline-flex items-center gap-1 px-2 py-1 rounded-full bg-orange-600/20 text-orange-300 text-xs font-medium"
+                    >
+                      {name}
+                      {!readOnly && (
+                        <button
+                          type="button"
+                          onClick={() => toggleMember(id)}
+                          className="hover:text-white"
+                          aria-label={t("common.close")}
+                        >
+                          <X size={12} />
+                        </button>
+                      )}
+                    </span>
+                  );
+                })}
+              </div>
+            )}
+            {!readOnly && (
+              <button
+                type="button"
+                onClick={() => setShowMemberPicker((v) => !v)}
+                className="flex items-center gap-2 px-3 py-1.5 rounded-full text-xs font-bold bg-gray-800 text-gray-400 hover:text-white transition-colors"
+              >
+                <UserPlus size={14} /> {t("day.editorAddMembers")}
+              </button>
+            )}
+            {readOnly && (
+              <div className="flex items-center gap-1.5 text-xs text-gray-500">
+                <Lock size={12} />
+                {t("day.editorMembersReadOnly")}
+              </div>
+            )}
+            <AnimatePresence>
+              {showMemberPicker && !readOnly && (
+                <motion.div
+                  initial={{ height: 0, opacity: 0 }}
+                  animate={{ height: "auto", opacity: 1 }}
+                  exit={{ height: 0, opacity: 0 }}
+                  className="overflow-hidden mt-2"
+                >
+                  <div className="max-h-40 overflow-y-auto space-y-1 bg-gray-800/50 rounded-xl p-2">
+                    {availableContacts.map((c) => {
+                      const selected = memberIds.includes(c.aregolandId);
+                      return (
+                        <button
+                          key={c.aregolandId}
+                          type="button"
+                          onClick={() => toggleMember(c.aregolandId)}
+                          className={`w-full flex items-center justify-between p-2 rounded-lg text-sm transition-all ${
+                            selected ? "bg-orange-600/15 text-orange-300" : "text-gray-300 hover:bg-gray-700"
+                          }`}
+                        >
+                          <span className="truncate">{c.displayName}</span>
+                          {selected && <Check size={14} className="text-orange-400 shrink-0" />}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </motion.div>
+              )}
+            </AnimatePresence>
+          </div>
+        )}
+
         <div className="flex items-center gap-2 mt-6">
-          {initial && onDelete && (
+          {initial && onDelete && !readOnly && (
             confirmDelete ? (
               <button
                 onClick={onDelete}
@@ -125,4 +242,6 @@ export default function TaskListEditorModal({
       </motion.div>
     </motion.div>
   );
-}
+};
+
+export default TaskListEditorModal;

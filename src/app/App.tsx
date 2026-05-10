@@ -93,6 +93,23 @@ import {
   updateSlotOutboxStatus,
 } from "@/app/lib/slot-requests";
 import { addEventAlternativeProposal } from "@/app/lib/event-alternative-proposals";
+import {
+  addTaskPending,
+  loadTaskPending,
+  removeTaskPending,
+  listTaskPendingRooms,
+  handleTaskInvite,
+  handleTaskStatusUpdate,
+  handleTaskListInvite,
+  handleTaskListItemStatus,
+  type PendingTaskItem,
+} from "@/app/lib/task-invitations";
+import type {
+  TaskInviteMessage,
+  TaskStatusUpdateMessage,
+  TaskListInviteMessage,
+  TaskListItemStatusMessage,
+} from "@/app/lib/p2p-manager";
 import { Phone, PhoneOff, Video } from "lucide-react";
 import { motion, AnimatePresence } from "motion/react";
 
@@ -353,8 +370,32 @@ export default function App() {
       if (status === 'connected') {
         flushPending(roomId);
         flushPendingCalendar(roomId);
+        flushPendingTasks(roomId);
       }
     });
+
+    async function flushPendingTasks(roomId: string) {
+      const items = loadTaskPending(roomId);
+      for (const item of items as PendingTaskItem[]) {
+        let ok = false;
+        let key = '';
+        if (item.kind === 'task_invite') {
+          ok = await manager.sendTaskInvite(roomId, item.msg);
+          key = item.taskId;
+        } else if (item.kind === 'task_status_update') {
+          ok = await manager.sendTaskStatusUpdate(roomId, item.msg);
+          key = item.taskId;
+        } else if (item.kind === 'task_list_invite') {
+          ok = await manager.sendTaskListInvite(roomId, item.msg);
+          key = item.listId;
+        } else if (item.kind === 'task_list_item_status') {
+          ok = await manager.sendTaskListItemStatus(roomId, item.msg);
+          key = `${item.listId}:${item.taskId}`;
+        }
+        if (ok) removeTaskPending(roomId, item.kind, key);
+        else break;
+      }
+    }
 
     async function flushPendingCalendar(roomId: string) {
       const items = loadCalendarPending(roomId);
@@ -568,6 +609,30 @@ export default function App() {
       window.dispatchEvent(new CustomEvent('aregoland-receive-event-alternative-proposal', {
         detail: alt,
       }));
+    });
+
+    // Aufgaben-Einladung empfangen (1108d) → in lokalen Tasks-Topf
+    manager.onTaskInvite((_roomId, msg) => {
+      const me = loadIdentity();
+      if (!me) return;
+      handleTaskInvite(msg, me.aregolandId, me.displayName);
+    });
+
+    // Aufgaben-Status-Update eines Mitglieds empfangen (1108d) → LWW-Merge
+    manager.onTaskStatusUpdate((_roomId, msg) => {
+      handleTaskStatusUpdate(msg);
+    });
+
+    // Listen-Einladung empfangen (1108d) → Listen-Metadaten anlegen
+    manager.onTaskListInvite((_roomId, msg) => {
+      const me = loadIdentity();
+      if (!me) return;
+      handleTaskListInvite(msg, me.aregolandId);
+    });
+
+    // Listen-Item-Status-Update eines Mitglieds empfangen (1108d) → LWW-Merge
+    manager.onTaskListItemStatus((_roomId, msg) => {
+      handleTaskListItemStatus(msg);
     });
 
     // Kontakt-Entfernung vom Peer über DataChannel empfangen
@@ -2207,6 +2272,67 @@ export default function App() {
       }
     };
 
+    // Aufgaben-Einladung senden (1108d)
+    const onSendTaskInvite = async (e: Event) => {
+      const detail = (e as CustomEvent<{ msg: TaskInviteMessage; recipientAregolandIds: string[] }>).detail;
+      if (!detail?.msg || !detail?.recipientAregolandIds) return;
+      for (const peerId of detail.recipientAregolandIds) {
+        if (peerId === myAregolandId) continue;
+        const roomId = deriveRoomId(myAregolandId, peerId);
+        const sent = await manager.sendTaskInvite(roomId, detail.msg);
+        if (!sent) {
+          addTaskPending(roomId, { kind: 'task_invite', taskId: detail.msg.taskId, msg: detail.msg });
+        }
+      }
+    };
+
+    // Aufgaben-Status-Wechsel an alle Eingeladenen + Sender broadcasten (1108d)
+    const onSendTaskStatusUpdate = async (e: Event) => {
+      const detail = (e as CustomEvent<{ msg: TaskStatusUpdateMessage; recipientAregolandIds: string[] }>).detail;
+      if (!detail?.msg || !detail?.recipientAregolandIds) return;
+      for (const peerId of detail.recipientAregolandIds) {
+        if (peerId === myAregolandId) continue;
+        const roomId = deriveRoomId(myAregolandId, peerId);
+        const sent = await manager.sendTaskStatusUpdate(roomId, detail.msg);
+        if (!sent) {
+          addTaskPending(roomId, { kind: 'task_status_update', taskId: detail.msg.taskId, msg: detail.msg });
+        }
+      }
+    };
+
+    // Listen-Einladung senden (1108d)
+    const onSendTaskListInvite = async (e: Event) => {
+      const detail = (e as CustomEvent<{ msg: TaskListInviteMessage; recipientAregolandIds: string[] }>).detail;
+      if (!detail?.msg || !detail?.recipientAregolandIds) return;
+      for (const peerId of detail.recipientAregolandIds) {
+        if (peerId === myAregolandId) continue;
+        const roomId = deriveRoomId(myAregolandId, peerId);
+        const sent = await manager.sendTaskListInvite(roomId, detail.msg);
+        if (!sent) {
+          addTaskPending(roomId, { kind: 'task_list_invite', listId: detail.msg.listId, msg: detail.msg });
+        }
+      }
+    };
+
+    // Listen-Item-Status-Wechsel broadcasten (1108d)
+    const onSendTaskListItemStatus = async (e: Event) => {
+      const detail = (e as CustomEvent<{ msg: TaskListItemStatusMessage; recipientAregolandIds: string[] }>).detail;
+      if (!detail?.msg || !detail?.recipientAregolandIds) return;
+      for (const peerId of detail.recipientAregolandIds) {
+        if (peerId === myAregolandId) continue;
+        const roomId = deriveRoomId(myAregolandId, peerId);
+        const sent = await manager.sendTaskListItemStatus(roomId, detail.msg);
+        if (!sent) {
+          addTaskPending(roomId, {
+            kind: 'task_list_item_status',
+            listId: detail.msg.listId,
+            taskId: detail.msg.taskId,
+            msg: detail.msg,
+          });
+        }
+      }
+    };
+
     window.addEventListener('aregoland-send-calendar-invite', onSendInvite);
     window.addEventListener('aregoland-send-calendar-rsvp', onSendRsvp);
     window.addEventListener('aregoland-send-calendar-proposal', onSendProposal);
@@ -2214,6 +2340,10 @@ export default function App() {
     window.addEventListener('aregoland-send-slot-request', onSendSlotRequest);
     window.addEventListener('aregoland-send-slot-response', onSendSlotResponse);
     window.addEventListener('aregoland-send-event-alternative-proposal', onSendEventAlt);
+    window.addEventListener('aregoland-send-task-invite', onSendTaskInvite);
+    window.addEventListener('aregoland-send-task-status-update', onSendTaskStatusUpdate);
+    window.addEventListener('aregoland-send-task-list-invite', onSendTaskListInvite);
+    window.addEventListener('aregoland-send-task-list-item-status', onSendTaskListItemStatus);
 
     // Beim Mount: alle bereits offenen Verbindungen auf gepufferte Pakete prüfen
     for (const roomId of listPendingRooms()) {
@@ -2235,6 +2365,32 @@ export default function App() {
       })();
     }
 
+    // Beim Mount: alle gepufferten Task-Invite/Status-Pakete nachreichen (1108d)
+    for (const roomId of listTaskPendingRooms()) {
+      const items = loadTaskPending(roomId);
+      (async () => {
+        for (const item of items as PendingTaskItem[]) {
+          let ok = false;
+          let key = '';
+          if (item.kind === 'task_invite') {
+            ok = await manager.sendTaskInvite(roomId, item.msg);
+            key = item.taskId;
+          } else if (item.kind === 'task_status_update') {
+            ok = await manager.sendTaskStatusUpdate(roomId, item.msg);
+            key = item.taskId;
+          } else if (item.kind === 'task_list_invite') {
+            ok = await manager.sendTaskListInvite(roomId, item.msg);
+            key = item.listId;
+          } else if (item.kind === 'task_list_item_status') {
+            ok = await manager.sendTaskListItemStatus(roomId, item.msg);
+            key = `${item.listId}:${item.taskId}`;
+          }
+          if (ok) removeTaskPending(roomId, item.kind, key);
+          else break;
+        }
+      })();
+    }
+
     return () => {
       window.removeEventListener('aregoland-send-calendar-invite', onSendInvite);
       window.removeEventListener('aregoland-send-calendar-rsvp', onSendRsvp);
@@ -2243,6 +2399,10 @@ export default function App() {
       window.removeEventListener('aregoland-send-slot-request', onSendSlotRequest);
       window.removeEventListener('aregoland-send-event-alternative-proposal', onSendEventAlt);
       window.removeEventListener('aregoland-send-slot-response', onSendSlotResponse);
+      window.removeEventListener('aregoland-send-task-invite', onSendTaskInvite);
+      window.removeEventListener('aregoland-send-task-status-update', onSendTaskStatusUpdate);
+      window.removeEventListener('aregoland-send-task-list-invite', onSendTaskListInvite);
+      window.removeEventListener('aregoland-send-task-list-item-status', onSendTaskListItemStatus);
     };
   }, [identity, manager]);
 
