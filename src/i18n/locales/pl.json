@@ -92,8 +92,8 @@
   "dashboard": {
     "welcome": "Witaj",
     "whatToDo": "Co chcesz zrobić?",
-    "calendar": "Kalendarz",
-    "calendarDesc": "Spotkania i wydarzenia",
+    "calendar": "Dzień",
+    "calendarDesc": "Zadania, spotkania, listy",
     "contacts": "Kontakty",
     "contactsDesc": "Rodzina i przyjaciele",
     "spacesLabel": "Przestrzenie",
@@ -604,7 +604,7 @@
     "extraStorageFree": "Free"
   },
   "calendar": {
-    "title": "Kalendarz",
+    "title": "Dzień",
     "today": "Dziś",
     "month": "Miesiąc",
     "week": "Tydzień",

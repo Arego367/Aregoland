@@ -92,8 +92,8 @@
   "dashboard": {
     "welcome": "Bun venit",
     "whatToDo": "Ce dorești să faci?",
-    "calendar": "Calendar",
-    "calendarDesc": "Întâlniri și evenimente",
+    "calendar": "Zi",
+    "calendarDesc": "Sarcini, întâlniri, liste",
     "contacts": "Contacte",
     "contactsDesc": "Familie și prieteni",
     "spacesLabel": "Spații",
@@ -604,7 +604,7 @@
     "extraStorageFree": "Free"
   },
   "calendar": {
-    "title": "Calendar",
+    "title": "Zi",
     "today": "Astăzi",
     "month": "Lună",
     "week": "Săptămână",

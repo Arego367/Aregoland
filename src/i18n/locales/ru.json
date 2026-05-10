@@ -92,8 +92,8 @@
   "dashboard": {
     "welcome": "Добро пожаловать",
     "whatToDo": "Что вы хотите сделать?",
-    "calendar": "Календарь",
-    "calendarDesc": "Встречи и события",
+    "calendar": "День",
+    "calendarDesc": "Задачи, встречи, списки",
     "contacts": "Контакты",
     "contactsDesc": "Семья и друзья",
     "spacesLabel": "Пространства",
@@ -604,7 +604,7 @@
     "extraStorageFree": "Free"
   },
   "calendar": {
-    "title": "Календарь",
+    "title": "День",
     "today": "Сегодня",
     "month": "Месяц",
     "week": "Неделя",

@@ -110,8 +110,8 @@
   "dashboard": {
     "welcome": "Willkommen",
     "whatToDo": "Was möchtest du tun?",
-    "calendar": "Kalender",
-    "calendarDesc": "Termine & Events",
+    "calendar": "Tag",
+    "calendarDesc": "Aufgaben, Termine, Listen",
     "spacesLabel": "Räume",
     "spacesDesc": "Gemeinschaften",
     "pay": "Geld",
@@ -629,7 +629,7 @@
     "storageManageLinkDesc": "Zusatz-Speicher buchen oder ändern unter Abo & Zahlung."
   },
   "calendar": {
-    "title": "Kalender",
+    "title": "Tag",
     "today": "Heute",
     "month": "Monat",
     "week": "Woche",
@@ -1647,5 +1647,37 @@
       "bodyOld1": "Hey, hast du heute Bock auf „{{title}}“? Liegt seit Wochen.",
       "bodyOld2": "Magst du „{{title}}“ mal angehen? Schon eine Weile her."
     }
+  },
+  "day": {
+    "title": "Tag",
+    "openClassic": "Klassischer Kalender",
+    "prevDay": "Vorheriger Tag",
+    "nextDay": "Nächster Tag",
+    "jumpToday": "Zum heutigen Tag",
+    "eventsTitle": "Termine & Geburtstage",
+    "eventsEmpty": "Keine Termine an diesem Tag.",
+    "allDay": "Ganztägig",
+    "birthdayToday": "Geburtstag",
+    "birthdayAge": "Wird heute {{age}}",
+    "tasksTitle": "Aufgaben",
+    "tasksEmpty": "Keine offenen Aufgaben.",
+    "addTask": "Aufgabe",
+    "taskPlaceholder": "Was steht an?",
+    "taskCheck": "Erledigt",
+    "taskUncheck": "Wieder offen",
+    "taskDelete": "Aufgabe löschen",
+    "snooze": "Verschieben",
+    "snoozeTomorrow": "Auf morgen",
+    "snoozeWeekend": "Aufs Wochenende",
+    "snoozeNextWeek": "Nächste Woche",
+    "snoozedUntil": "Verschoben bis {{date}}",
+    "listsTitle": "Listen",
+    "listsEmpty": "Noch keine Listen — z.B. Einkaufsliste oder Reise-Checkliste anlegen.",
+    "addList": "Liste",
+    "listPlaceholder": "Listen-Name",
+    "listDelete": "Liste löschen",
+    "listItemCount": "{{open}} offen · {{total}} insgesamt",
+    "addItem": "Eintrag",
+    "itemPlaceholder": "Was kommt drauf?"
   }
 }

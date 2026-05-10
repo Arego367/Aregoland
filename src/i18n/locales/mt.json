@@ -92,8 +92,8 @@
   "dashboard": {
     "welcome": "Merħba",
     "whatToDo": "Xi trid tagħmel?",
-    "calendar": "Kalendarju",
-    "calendarDesc": "Appuntamenti u Avvenimenti",
+    "calendar": "Jum",
+    "calendarDesc": "Xogħol, appuntamenti, listi",
     "contacts": "Kuntatti",
     "contactsDesc": "Familja u Ħbieb",
     "spacesLabel": "Spazji",
@@ -604,7 +604,7 @@
     "extraStorageFree": "Free"
   },
   "calendar": {
-    "title": "Kalendarju",
+    "title": "Jum",
     "today": "Illum",
     "month": "Xahar",
     "week": "Ġimgħa",

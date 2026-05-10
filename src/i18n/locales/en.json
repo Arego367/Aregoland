@@ -112,8 +112,8 @@
   "dashboard": {
     "welcome": "Welcome",
     "whatToDo": "What would you like to do?",
-    "calendar": "Calendar",
-    "calendarDesc": "Appointments & Events",
+    "calendar": "Day",
+    "calendarDesc": "Tasks, events, lists",
     "contacts": "Contacts",
     "contactsDesc": "Family & Friends",
     "spacesLabel": "Spaces",
@@ -671,7 +671,7 @@
     "storageManageLinkDesc": "Book or change extra storage under Subscription & Payment."
   },
   "calendar": {
-    "title": "Calendar",
+    "title": "Day",
     "today": "Today",
     "month": "Month",
     "week": "Week",

@@ -93,8 +93,8 @@
   "dashboard": {
     "welcome": "Sveiki",
     "whatToDo": "Ką norite daryti?",
-    "calendar": "Kalendorius",
-    "calendarDesc": "Susitikimai ir renginiai",
+    "calendar": "Diena",
+    "calendarDesc": "Užduotys, susitikimai, sąrašai",
     "contacts": "Kontaktai",
     "contactsDesc": "Šeima ir draugai",
     "spacesLabel": "Erdvės",
@@ -605,7 +605,7 @@
     "extraStorageFree": "Free"
   },
   "calendar": {
-    "title": "Kalendorius",
+    "title": "Diena",
     "today": "Šiandien",
     "month": "Mėnuo",
     "week": "Savaitė",

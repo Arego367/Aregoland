@@ -92,8 +92,8 @@
   "dashboard": {
     "welcome": "Dobrodošli",
     "whatToDo": "Što želiš učiniti?",
-    "calendar": "Kalendar",
-    "calendarDesc": "Termini i događaji",
+    "calendar": "Dan",
+    "calendarDesc": "Zadaci, termini, popisi",
     "contacts": "Kontakti",
     "contactsDesc": "Obitelj i prijatelji",
     "spacesLabel": "Prostori",
@@ -604,7 +604,7 @@
     "extraStorageFree": "Free"
   },
   "calendar": {
-    "title": "Kalendar",
+    "title": "Dan",
     "today": "Danas",
     "month": "Mjesec",
     "week": "Tjedan",
