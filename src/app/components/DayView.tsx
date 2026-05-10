@@ -5,8 +5,11 @@
  *   1. Termine + Geburtstage  — Events aus aregoland_calendar_events
  *      (mit Recurrence-Expansion) + Birthdays aus aregoland_calendar_birthdays.
  *   2. Offene Aufgaben         — getOpenTasksForToday() aus tasks.ts (Sub a),
- *      mit Checkbox zum Abhaken, Long-Press zum Snoozen, "+ Aufgabe" als CTA.
- *   3. Tages-Listen            — TaskLists aus tasks.ts, inline editierbar.
+ *      mit Checkbox zum Abhaken, Long-Press zum Snoozen, "+ Aufgabe" öffnet
+ *      den TaskEditorModal (1108b).
+ *   3. Tages-Listen            — TaskLists aus tasks.ts; "+ Liste" / Klick auf
+ *      Listen-Header öffnet den TaskListEditorModal, Tap auf Listen-Item öffnet
+ *      den TaskEditorModal (1108b).
  *
  * Wird von CalendarScreen im Tage-Tab eingebettet — kein eigener AppHeader,
  * Termin-Klick öffnet den vollen Termin-Detail-Modal des CalendarScreen.
@@ -14,6 +17,7 @@
 
 import { useState, useEffect, useMemo, useRef, useCallback } from "react";
 import { useTranslation } from "react-i18next";
+import { AnimatePresence } from "motion/react";
 import {
   Plus,
   ChevronLeft,
@@ -43,6 +47,8 @@ import {
   removeTaskList,
   getOpenTasksForToday,
 } from "@/app/lib/tasks";
+import TaskEditorModal, { type TaskEditorPatch } from "./TaskEditorModal";
+import TaskListEditorModal, { type TaskListEditorPatch } from "./TaskListEditorModal";
 
 const EVENTS_KEY = "aregoland_calendar_events";
 const BIRTHDAYS_KEY = "aregoland_calendar_birthdays";
@@ -141,6 +147,11 @@ interface DayViewProps {
   onOpenEvent: (displayEv: CalendarEvent) => void;
 }
 
+interface CreatingTaskCtx {
+  defaultDueDate?: string;
+  defaultListId?: string;
+}
+
 export default function DayView({ onOpenEvent }: DayViewProps) {
   const { t, i18n } = useTranslation();
 
@@ -149,6 +160,12 @@ export default function DayView({ onOpenEvent }: DayViewProps) {
   const [birthdays, setBirthdays] = useState<CalendarBirthday[]>(readBirthdays);
   const [tasks, setTasks] = useState<Task[]>(loadTasks);
   const [taskLists, setTaskLists] = useState<TaskList[]>(loadTaskLists);
+
+  // Editor-State (1108b)
+  const [editingTask, setEditingTask] = useState<Task | null>(null);
+  const [creatingTask, setCreatingTask] = useState<CreatingTaskCtx | null>(null);
+  const [editingList, setEditingList] = useState<TaskList | null>(null);
+  const [creatingList, setCreatingList] = useState(false);
 
   useEffect(() => {
     const refresh = () => {
@@ -183,6 +200,57 @@ export default function DayView({ onOpenEvent }: DayViewProps) {
   }, [tasks, day, isToday]);
 
   const goToday = useCallback(() => setDay(toIsoDate(new Date())), []);
+
+  const refreshTasksAndLists = () => {
+    setTasks(loadTasks());
+    setTaskLists(loadTaskLists());
+  };
+
+  const handleCreateTask = (patch: TaskEditorPatch) => {
+    addTask({
+      title: patch.title,
+      dueDate: patch.dueDate,
+      listId: patch.listId,
+      description: patch.description,
+    });
+    setCreatingTask(null);
+    refreshTasksAndLists();
+  };
+
+  const handleUpdateTask = (id: string, patch: TaskEditorPatch) => {
+    updateTask(id, {
+      title: patch.title,
+      dueDate: patch.dueDate,
+      listId: patch.listId,
+      description: patch.description,
+    });
+    setEditingTask(null);
+    refreshTasksAndLists();
+  };
+
+  const handleDeleteTaskFromEditor = (id: string) => {
+    removeTask(id);
+    setEditingTask(null);
+    refreshTasksAndLists();
+  };
+
+  const handleCreateList = (patch: TaskListEditorPatch) => {
+    addTaskList({ title: patch.title });
+    setCreatingList(false);
+    setTaskLists(loadTaskLists());
+  };
+
+  const handleUpdateList = (id: string, patch: TaskListEditorPatch) => {
+    updateTaskList(id, { title: patch.title });
+    setEditingList(null);
+    setTaskLists(loadTaskLists());
+  };
+
+  const handleDeleteListFromEditor = (id: string) => {
+    removeTaskList(id);
+    setEditingList(null);
+    refreshTasksAndLists();
+  };
 
   return (
     <div className="flex-1 min-h-0 flex flex-col">
@@ -225,10 +293,8 @@ export default function DayView({ onOpenEvent }: DayViewProps) {
         <TasksSection
           day={day}
           tasks={dayTasks}
-          onAdd={(title) => {
-            addTask({ title, dueDate: isToday ? undefined : day });
-            setTasks(loadTasks());
-          }}
+          onOpenAdd={() => setCreatingTask({ defaultDueDate: isToday ? undefined : day })}
+          onOpenEdit={(task) => setEditingTask(task)}
           onToggle={(taskId) => {
             const target = tasks.find((t) => t.id === taskId);
             if (!target) return;
@@ -251,24 +317,13 @@ export default function DayView({ onOpenEvent }: DayViewProps) {
         <ListsSection
           lists={taskLists}
           allTasks={tasks}
-          onAddList={(title) => {
-            addTaskList({ title });
-            setTaskLists(loadTaskLists());
-          }}
-          onRenameList={(listId, title) => {
-            updateTaskList(listId, { title });
-            setTaskLists(loadTaskLists());
-          }}
-          onDeleteList={(listId) => {
-            removeTaskList(listId);
-            setTaskLists(loadTaskLists());
-            setTasks(loadTasks());
-          }}
+          onOpenAddList={() => setCreatingList(true)}
+          onOpenEditList={(list) => setEditingList(list)}
           onAddItem={(listId, title) => {
             addTask({ title, listId });
-            setTasks(loadTasks());
-            setTaskLists(loadTaskLists());
+            refreshTasksAndLists();
           }}
+          onOpenEditItem={(task) => setEditingTask(task)}
           onToggleItem={(taskId) => {
             const target = tasks.find((t) => t.id === taskId);
             if (!target) return;
@@ -277,16 +332,51 @@ export default function DayView({ onOpenEvent }: DayViewProps) {
             } else {
               markTaskDone(taskId);
             }
-            setTasks(loadTasks());
-            setTaskLists(loadTaskLists());
+            refreshTasksAndLists();
           }}
           onDeleteItem={(taskId) => {
             removeTask(taskId);
-            setTasks(loadTasks());
-            setTaskLists(loadTaskLists());
+            refreshTasksAndLists();
           }}
         />
       </div>
+
+      <AnimatePresence>
+        {creatingTask && (
+          <TaskEditorModal
+            initial={null}
+            defaultDueDate={creatingTask.defaultDueDate}
+            defaultListId={creatingTask.defaultListId}
+            lists={taskLists}
+            onSave={handleCreateTask}
+            onClose={() => setCreatingTask(null)}
+          />
+        )}
+        {editingTask && (
+          <TaskEditorModal
+            initial={editingTask}
+            lists={taskLists}
+            onSave={(patch) => handleUpdateTask(editingTask.id, patch)}
+            onDelete={() => handleDeleteTaskFromEditor(editingTask.id)}
+            onClose={() => setEditingTask(null)}
+          />
+        )}
+        {creatingList && (
+          <TaskListEditorModal
+            initial={null}
+            onSave={handleCreateList}
+            onClose={() => setCreatingList(false)}
+          />
+        )}
+        {editingList && (
+          <TaskListEditorModal
+            initial={editingList}
+            onSave={(patch) => handleUpdateList(editingList.id, patch)}
+            onDelete={() => handleDeleteListFromEditor(editingList.id)}
+            onClose={() => setEditingList(null)}
+          />
+        )}
+      </AnimatePresence>
     </div>
   );
 }
@@ -376,32 +466,21 @@ function hexFromColor(c: string): string {
 function TasksSection({
   day,
   tasks,
-  onAdd,
+  onOpenAdd,
+  onOpenEdit,
   onToggle,
   onSnooze,
   onDelete,
 }: {
   day: string;
   tasks: Task[];
-  onAdd: (title: string) => void;
+  onOpenAdd: () => void;
+  onOpenEdit: (task: Task) => void;
   onToggle: (id: string) => void;
   onSnooze: (id: string, untilDay: string) => void;
   onDelete: (id: string) => void;
 }) {
   const { t } = useTranslation();
-  const [adding, setAdding] = useState(false);
-  const [draft, setDraft] = useState("");
-
-  const submit = () => {
-    const trimmed = draft.trim();
-    if (!trimmed) {
-      setAdding(false);
-      return;
-    }
-    onAdd(trimmed);
-    setDraft("");
-    setAdding(false);
-  };
 
   return (
     <section>
@@ -409,48 +488,27 @@ function TasksSection({
         icon={<CheckSquare size={18} className="text-green-400" />}
         title={t("day.tasksTitle")}
         action={
-          !adding && (
-            <button
-              onClick={() => setAdding(true)}
-              className="text-xs font-medium text-blue-400 hover:text-blue-300 flex items-center gap-1"
-            >
-              <Plus size={14} /> {t("day.addTask")}
-            </button>
-          )
+          <button
+            onClick={onOpenAdd}
+            className="text-xs font-medium text-blue-400 hover:text-blue-300 flex items-center gap-1"
+          >
+            <Plus size={14} /> {t("day.addTask")}
+          </button>
         }
       />
       <div className="mt-3 space-y-2">
-        {adding && (
-          <div className="flex items-center gap-2 px-3 py-2.5 bg-gray-800 border border-blue-500/40 rounded-2xl">
-            <div className="w-5 h-5 rounded-md border-2 border-gray-600 shrink-0" />
-            <input
-              autoFocus
-              value={draft}
-              onChange={(e) => setDraft(e.target.value)}
-              onBlur={submit}
-              onKeyDown={(e) => {
-                if (e.key === "Enter") submit();
-                if (e.key === "Escape") {
-                  setDraft("");
-                  setAdding(false);
-                }
-              }}
-              placeholder={t("day.taskPlaceholder")}
-              className="flex-1 bg-transparent text-sm text-white placeholder:text-gray-500 outline-none"
-            />
-          </div>
-        )}
         {tasks.map((task) => (
           <TaskRow
             key={task.id}
             task={task}
             day={day}
+            onOpenEdit={() => onOpenEdit(task)}
             onToggle={() => onToggle(task.id)}
             onSnooze={(until) => onSnooze(task.id, until)}
             onDelete={() => onDelete(task.id)}
           />
         ))}
-        {tasks.length === 0 && !adding && (
+        {tasks.length === 0 && (
           <div className="text-sm text-gray-500 italic px-2 py-3">
             {t("day.tasksEmpty")}
           </div>
@@ -463,12 +521,14 @@ function TasksSection({
 function TaskRow({
   task,
   day,
+  onOpenEdit,
   onToggle,
   onSnooze,
   onDelete,
 }: {
   task: Task;
   day: string;
+  onOpenEdit: () => void;
   onToggle: () => void;
   onSnooze: (until: string) => void;
   onDelete: () => void;
@@ -521,7 +581,11 @@ function TaskRow({
         >
           {isDone && <Check size={14} />}
         </button>
-        <div className="flex-1 min-w-0">
+        <button
+          onClick={onOpenEdit}
+          aria-label={t("day.taskOpenEditor")}
+          className="flex-1 min-w-0 text-left"
+        >
           <div
             className={`text-sm truncate ${
               isDone ? "line-through text-gray-500" : "text-white"
@@ -535,7 +599,7 @@ function TaskRow({
               {t("day.snoozedUntil", { date: task.snoozedUntil.slice(0, 10) })}
             </div>
           )}
-        </div>
+        </button>
         <button
           onClick={onDelete}
           className="p-1.5 text-gray-500 hover:text-red-400 rounded-lg shrink-0"
@@ -611,36 +675,23 @@ function daysUntilWeekend(iso: string): number {
 function ListsSection({
   lists,
   allTasks,
-  onAddList,
-  onRenameList,
-  onDeleteList,
+  onOpenAddList,
+  onOpenEditList,
   onAddItem,
+  onOpenEditItem,
   onToggleItem,
   onDeleteItem,
 }: {
   lists: TaskList[];
   allTasks: Task[];
-  onAddList: (title: string) => void;
-  onRenameList: (id: string, title: string) => void;
-  onDeleteList: (id: string) => void;
+  onOpenAddList: () => void;
+  onOpenEditList: (list: TaskList) => void;
   onAddItem: (listId: string, title: string) => void;
+  onOpenEditItem: (task: Task) => void;
   onToggleItem: (taskId: string) => void;
   onDeleteItem: (taskId: string) => void;
 }) {
   const { t } = useTranslation();
-  const [newListOpen, setNewListOpen] = useState(false);
-  const [newListTitle, setNewListTitle] = useState("");
-
-  const submitNewList = () => {
-    const trimmed = newListTitle.trim();
-    if (!trimmed) {
-      setNewListOpen(false);
-      return;
-    }
-    onAddList(trimmed);
-    setNewListTitle("");
-    setNewListOpen(false);
-  };
 
   return (
     <section>
@@ -648,50 +699,28 @@ function ListsSection({
         icon={<ListChecks size={18} className="text-orange-400" />}
         title={t("day.listsTitle")}
         action={
-          !newListOpen && (
-            <button
-              onClick={() => setNewListOpen(true)}
-              className="text-xs font-medium text-blue-400 hover:text-blue-300 flex items-center gap-1"
-            >
-              <Plus size={14} /> {t("day.addList")}
-            </button>
-          )
+          <button
+            onClick={onOpenAddList}
+            className="text-xs font-medium text-blue-400 hover:text-blue-300 flex items-center gap-1"
+          >
+            <Plus size={14} /> {t("day.addList")}
+          </button>
         }
       />
       <div className="mt-3 space-y-3">
-        {newListOpen && (
-          <div className="flex items-center gap-2 px-3 py-2.5 bg-gray-800 border border-blue-500/40 rounded-2xl">
-            <ListChecks size={16} className="text-orange-400 shrink-0" />
-            <input
-              autoFocus
-              value={newListTitle}
-              onChange={(e) => setNewListTitle(e.target.value)}
-              onBlur={submitNewList}
-              onKeyDown={(e) => {
-                if (e.key === "Enter") submitNewList();
-                if (e.key === "Escape") {
-                  setNewListTitle("");
-                  setNewListOpen(false);
-                }
-              }}
-              placeholder={t("day.listPlaceholder")}
-              className="flex-1 bg-transparent text-sm text-white placeholder:text-gray-500 outline-none"
-            />
-          </div>
-        )}
         {lists.map((list) => (
           <ListBlock
             key={list.id}
             list={list}
             allTasks={allTasks}
-            onRename={(title) => onRenameList(list.id, title)}
-            onDelete={() => onDeleteList(list.id)}
+            onOpenEditList={() => onOpenEditList(list)}
             onAddItem={(title) => onAddItem(list.id, title)}
+            onOpenEditItem={onOpenEditItem}
             onToggleItem={onToggleItem}
             onDeleteItem={onDeleteItem}
           />
         ))}
-        {lists.length === 0 && !newListOpen && (
+        {lists.length === 0 && (
           <div className="text-sm text-gray-500 italic px-2 py-3">
             {t("day.listsEmpty")}
           </div>
@@ -704,23 +733,21 @@ function ListsSection({
 function ListBlock({
   list,
   allTasks,
-  onRename,
-  onDelete,
+  onOpenEditList,
   onAddItem,
+  onOpenEditItem,
   onToggleItem,
   onDeleteItem,
 }: {
   list: TaskList;
   allTasks: Task[];
-  onRename: (title: string) => void;
-  onDelete: () => void;
+  onOpenEditList: () => void;
   onAddItem: (title: string) => void;
+  onOpenEditItem: (task: Task) => void;
   onToggleItem: (taskId: string) => void;
   onDeleteItem: (taskId: string) => void;
 }) {
   const { t } = useTranslation();
-  const [editingTitle, setEditingTitle] = useState(false);
-  const [titleDraft, setTitleDraft] = useState(list.title);
   const [adding, setAdding] = useState(false);
   const [itemDraft, setItemDraft] = useState("");
 
@@ -739,55 +766,23 @@ function ListBlock({
     setAdding(false);
   };
 
-  const submitTitle = () => {
-    const trimmed = titleDraft.trim();
-    if (trimmed && trimmed !== list.title) onRename(trimmed);
-    setEditingTitle(false);
-  };
-
   return (
     <div className="bg-gray-800 border border-gray-700 rounded-2xl overflow-hidden">
-      <div className="flex items-center gap-2 px-4 py-3 border-b border-gray-700">
+      <button
+        onClick={onOpenEditList}
+        aria-label={t("day.listOpenEditor")}
+        className="w-full flex items-center gap-2 px-4 py-3 border-b border-gray-700 text-left hover:bg-gray-750"
+      >
         <ListChecks size={16} className="text-orange-400 shrink-0" />
         <div className="flex-1 min-w-0">
-          {editingTitle ? (
-            <input
-              autoFocus
-              value={titleDraft}
-              onChange={(e) => setTitleDraft(e.target.value)}
-              onBlur={submitTitle}
-              onKeyDown={(e) => {
-                if (e.key === "Enter") submitTitle();
-                if (e.key === "Escape") {
-                  setTitleDraft(list.title);
-                  setEditingTitle(false);
-                }
-              }}
-              className="w-full bg-transparent text-sm font-semibold text-white outline-none"
-            />
-          ) : (
-            <button
-              onClick={() => {
-                setTitleDraft(list.title);
-                setEditingTitle(true);
-              }}
-              className="text-sm font-semibold text-white text-left truncate w-full hover:text-blue-300"
-            >
-              {list.title}
-            </button>
-          )}
+          <div className="text-sm font-semibold text-white truncate">
+            {list.title}
+          </div>
           <div className="text-xs text-gray-500">
             {t("day.listItemCount", { open: openCount, total: totalCount })}
           </div>
         </div>
-        <button
-          onClick={onDelete}
-          className="p-1.5 text-gray-500 hover:text-red-400 rounded-lg shrink-0"
-          aria-label={t("day.listDelete")}
-        >
-          <Trash2 size={14} />
-        </button>
-      </div>
+      </button>
       <div className="px-2 py-2 space-y-1">
         {items.map((tk) => {
           const done = tk.status === "done";
@@ -807,13 +802,15 @@ function ListBlock({
               >
                 {done && <Check size={10} />}
               </button>
-              <span
-                className={`flex-1 text-sm truncate ${
+              <button
+                onClick={() => onOpenEditItem(tk)}
+                aria-label={t("day.taskOpenEditor")}
+                className={`flex-1 text-sm truncate text-left ${
                   done ? "line-through text-gray-500" : "text-gray-200"
                 }`}
               >
                 {tk.title}
-              </span>
+              </button>
               <button
                 onClick={() => onDeleteItem(tk.id)}
                 className="p-1 text-gray-500 hover:text-red-400 rounded shrink-0"

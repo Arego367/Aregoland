@@ -1678,6 +1678,22 @@
     "listDelete": "Liste löschen",
     "listItemCount": "{{open}} offen · {{total}} insgesamt",
     "addItem": "Eintrag",
-    "itemPlaceholder": "Was kommt drauf?"
+    "itemPlaceholder": "Was kommt drauf?",
+    "taskNew": "Neue Aufgabe",
+    "taskEdit": "Aufgabe bearbeiten",
+    "taskOpenEditor": "Aufgabe öffnen",
+    "listNew": "Neue Liste",
+    "listEdit": "Liste bearbeiten",
+    "listOpenEditor": "Liste öffnen",
+    "editorTitle": "Titel",
+    "editorDueDate": "Fälligkeitsdatum (optional)",
+    "editorList": "Liste (optional)",
+    "editorListNone": "Keine Liste",
+    "editorDescription": "Beschreibung (optional)",
+    "editorDescriptionPlaceholder": "Notizen, Details …",
+    "editorSave": "Speichern",
+    "editorCancel": "Abbrechen",
+    "editorDelete": "Löschen",
+    "editorDeleteConfirm": "Wirklich löschen?"
   }
 }

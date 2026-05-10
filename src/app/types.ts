@@ -333,6 +333,8 @@ export interface Task {
   recurrence?: string;
   /** Optionaler Verweis auf eine TaskList. Tasks ohne listId sind freistehend. */
   listId?: string;
+  /** Optionale Beschreibung / Notiz für die Aufgabe (Multi-Line, Plaintext). */
+  description?: string;
   /**
    * Last-Write-Wins-Anker für Multi-Device-Sync (Tag-Modul Sub d, 1086d). ISO-Datetime
    * des letzten Schreibens. Fehlend → epoch (Bestand verliert immer gegen frische Edits).
