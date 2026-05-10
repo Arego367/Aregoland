@@ -40,8 +40,13 @@ import type {
   CalendarLayer,
   CalendarLabel,
   InviteStatus,
+  Task,
+  TaskList,
 } from "@/app/types";
 import type { ReceivedInvitation } from "@/app/lib/calendar-invitations";
+
+/** TaskList ohne `items`-View-Feld auf der Wire (Wahrheit ist die flache Tasks-Liste). */
+export type TaskListSync = Omit<TaskList, "items">;
 
 export type DeviceSyncEvent =
   | { type: 'contact_add'; contact: ContactSyncRecord; ts: string }
@@ -84,7 +89,15 @@ export type DeviceSyncEvent =
       labels: CalendarLabel[];
       invitations: ReceivedInvitation[];
       ts: string;
-    };
+    }
+  // Tasks / TaskLists (Tag-Modul Sub d, 1086d) — Last-Write-Wins via `updatedAt`.
+  | { type: 'task_add'; task: Task; ts: string }
+  | { type: 'task_update'; task: Task; ts: string }
+  | { type: 'task_remove'; taskId: string; ts: string }
+  | { type: 'task_list_add'; list: TaskListSync; ts: string }
+  | { type: 'task_list_update'; list: TaskListSync; ts: string }
+  | { type: 'task_list_remove'; listId: string; ts: string }
+  | { type: 'tasks_snapshot'; tasks: Task[]; lists: TaskListSync[]; ts: string };
 
 export interface ContactSyncRecord {
   aregolandId: string;

@@ -16,9 +16,19 @@
  * Snooze: `snoozeTask(id, until)` setzt `status: snoozed` + `snoozedUntil`. Tasks
  * deren Snooze-Zeitpunkt verstrichen ist, werden in `getOpenTasksForToday()` wieder
  * als offen behandelt (lazy reactivation, keine Datenmutation).
+ *
+ * Multi-Device-Sync (Tag-Modul Sub d, 1086d): Jede Mutation stempelt `updatedAt`
+ * und broadcastet via `tasks-sync.ts` an verknüpfte Geräte. Last-Write-Wins beim
+ * Empfänger.
  */
 
 import type { Task, TaskList } from "@/app/types";
+import {
+  broadcastTaskUpsert,
+  broadcastTaskRemove,
+  broadcastTaskListUpsert,
+  broadcastTaskListRemove,
+} from "@/app/lib/tasks-sync";
 
 export const TASKS_KEY = "aregoland_tasks";
 export const TASK_LISTS_KEY = "aregoland_task_lists";
@@ -64,17 +74,19 @@ export function saveTasks(tasks: Task[]): void {
 }
 
 export function addTask(
-  input: Omit<Task, "id" | "createdAt" | "status"> & { status?: Task["status"] },
+  input: Omit<Task, "id" | "createdAt" | "status" | "updatedAt"> & { status?: Task["status"] },
 ): Task {
   const task: Task = {
     ...input,
     id: crypto.randomUUID(),
     createdAt: nowIso(),
     status: input.status ?? "open",
+    updatedAt: nowIso(),
   };
   const all = loadTasks();
   all.push(task);
   saveTasks(all);
+  broadcastTaskUpsert(task, 'add');
   return task;
 }
 
@@ -82,15 +94,19 @@ export function updateTask(id: string, patch: Partial<Omit<Task, "id" | "created
   const all = loadTasks();
   const idx = all.findIndex((t) => t.id === id);
   if (idx < 0) return undefined;
-  const next: Task = { ...all[idx], ...patch };
+  const next: Task = { ...all[idx], ...patch, updatedAt: nowIso() };
   all[idx] = next;
   saveTasks(all);
+  broadcastTaskUpsert(next, 'update');
   return next;
 }
 
 export function removeTask(id: string): void {
-  const all = loadTasks().filter((t) => t.id !== id);
+  const before = loadTasks();
+  const all = before.filter((t) => t.id !== id);
+  if (all.length === before.length) return;
   saveTasks(all);
+  broadcastTaskRemove(id);
 }
 
 // ── TaskLists CRUD ──
@@ -133,16 +149,24 @@ export function saveTaskLists(lists: TaskList[]): void {
   saveStoredTaskLists(meta);
 }
 
-export function addTaskList(input: Omit<TaskList, "id" | "createdAt" | "items">): TaskList {
+export function addTaskList(input: Omit<TaskList, "id" | "createdAt" | "items" | "updatedAt">): TaskList {
   const list: TaskList = {
     ...input,
     id: crypto.randomUUID(),
     createdAt: nowIso(),
     items: [],
+    updatedAt: nowIso(),
   };
   const stored = loadStoredTaskLists();
-  stored.push({ id: list.id, title: list.title, createdAt: list.createdAt });
+  const meta: StoredTaskList = {
+    id: list.id,
+    title: list.title,
+    createdAt: list.createdAt,
+    updatedAt: list.updatedAt,
+  };
+  stored.push(meta);
   saveStoredTaskLists(stored);
+  broadcastTaskListUpsert(meta, 'add');
   return list;
 }
 
@@ -153,27 +177,38 @@ export function updateTaskList(
   const stored = loadStoredTaskLists();
   const idx = stored.findIndex((l) => l.id === id);
   if (idx < 0) return undefined;
-  stored[idx] = { ...stored[idx], ...patch };
+  const nextMeta: StoredTaskList = { ...stored[idx], ...patch, updatedAt: nowIso() };
+  stored[idx] = nextMeta;
   saveStoredTaskLists(stored);
-  return { ...stored[idx], items: loadTasks().filter((t) => t.listId === id) };
+  broadcastTaskListUpsert(nextMeta, 'update');
+  return { ...nextMeta, items: loadTasks().filter((t) => t.listId === id) };
 }
 
 /**
  * Entfernt die Liste. Tasks der Liste bleiben bestehen — ihre `listId` wird
  * gelöscht, sodass sie als freistehende Tasks weiterleben (kein Datenverlust).
+ * Jede `listId`-Mutation broadcastet einzeln als `task_update`, damit andere
+ * Geräte ihren Stand konsistent nachziehen.
  */
 export function removeTaskList(id: string): void {
-  const stored = loadStoredTaskLists().filter((l) => l.id !== id);
-  saveStoredTaskLists(stored);
+  const before = loadStoredTaskLists();
+  const stored = before.filter((l) => l.id !== id);
+  const listExisted = stored.length !== before.length;
+  if (listExisted) saveStoredTaskLists(stored);
   const tasks = loadTasks();
+  const updatedTasks: Task[] = [];
   let mutated = false;
   for (const t of tasks) {
     if (t.listId === id) {
       delete t.listId;
+      t.updatedAt = nowIso();
+      updatedTasks.push(t);
       mutated = true;
     }
   }
   if (mutated) saveTasks(tasks);
+  if (listExisted) broadcastTaskListRemove(id);
+  for (const t of updatedTasks) broadcastTaskUpsert(t, 'update');
 }
 
 // ── Tag-Filter & Status-Übergänge ──

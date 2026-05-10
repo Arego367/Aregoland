@@ -47,6 +47,7 @@ import { deriveRoomId, decodePayload, createSharePayload, encodePayload } from "
 import { saveContact, isNonceUsed, markNonceUsed, loadContacts, removeContact, initContactSync } from "@/app/auth/contacts";
 import { startDeviceSync } from "@/app/lib/device-sync";
 import { initCalendarSync } from "@/app/lib/calendar-sync";
+import { initTasksSync } from "@/app/lib/tasks-sync";
 import { ensureProfilesInitialized, listProfiles, getActiveProfileId, switchProfile, type ProfileMeta } from "@/app/lib/profiles";
 import ProfilePickerModal from "@/app/components/ProfilePickerModal";
 import IntrusionAlertBanner from "@/app/components/IntrusionAlertBanner";
@@ -853,7 +854,7 @@ export default function App() {
       }
       // Multi-Device-Sync starten (1070 Sub b) — verteilt Kontakte/Blocklist P2P
       // an alle anderen verknüpften Geräte unter demselben EUDI-Hash.
-      startDeviceSync().then(() => { initContactSync(); initCalendarSync(); }).catch(() => {});
+      startDeviceSync().then(() => { initContactSync(); initCalendarSync(); initTasksSync(); }).catch(() => {});
 
       // Auth passiert jetzt per WebSocket-Handshake, nicht per HTTP
       const saved = localStorage.getItem("aregoland_start_screen");
@@ -1726,7 +1727,7 @@ export default function App() {
     setIdentity(existing);
     // Device-Sync starten — neue Identität (z.B. via Welcome-Add-Device) hat sich
     // gerade etabliert und muss jetzt mit anderen verknüpften Geräten gossipen.
-    startDeviceSync().then(() => { initContactSync(); initCalendarSync(); }).catch(() => {});
+    startDeviceSync().then(() => { initContactSync(); initCalendarSync(); initTasksSync(); }).catch(() => {});
     const saved = localStorage.getItem("aregoland_start_screen");
     const screenMap: Record<string, string> = {
       community: "spaces",
@@ -1762,7 +1763,7 @@ export default function App() {
     setCurrentScreen("dashboard");
     setReturnTo("dashboard");
     // Device-Sync für die frisch registrierte Identität ankurbeln.
-    startDeviceSync().then(() => { initContactSync(); initCalendarSync(); }).catch(() => {});
+    startDeviceSync().then(() => { initContactSync(); initCalendarSync(); initTasksSync(); }).catch(() => {});
     // FSK-Toast nach Registrierung
     setTimeout(() => showFskReminderToast(), 1500);
   };
