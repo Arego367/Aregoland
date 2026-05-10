@@ -166,11 +166,46 @@ export interface PendingProposalResponse {
   };
 }
 
-export type PendingCalendarItem = PendingInvite | PendingRsvp | PendingProposal | PendingProposalResponse;
+export interface PendingSlotRequest {
+  kind: "slot_request";
+  requestId: string;
+  request: {
+    _t: "slot_request";
+    requestId: string;
+    requesterAregolandId: string;
+    requesterName: string;
+    candidates: { date: string; start: string; end: string }[];
+    note?: string;
+  };
+}
+
+export interface PendingSlotResponse {
+  kind: "slot_response";
+  requestId: string;
+  response: {
+    _t: "slot_response";
+    requestId: string;
+    responderAregolandId: string;
+    responderName: string;
+    kind: "accept" | "decline" | "counter";
+    chosenSlot?: { date: string; start: string; end: string };
+    counterSlot?: { date: string; start: string; end: string };
+    note?: string;
+  };
+}
+
+export type PendingCalendarItem =
+  | PendingInvite
+  | PendingRsvp
+  | PendingProposal
+  | PendingProposalResponse
+  | PendingSlotRequest
+  | PendingSlotResponse;
 
 function pendingItemKey(item: PendingCalendarItem): string {
   if (item.kind === "invite" || item.kind === "rsvp") return item.eventId;
-  return item.proposalId;
+  if (item.kind === "proposal" || item.kind === "proposal_response") return item.proposalId;
+  return item.requestId;
 }
 
 export function loadCalendarPending(roomId: string): PendingCalendarItem[] {

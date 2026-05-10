@@ -87,6 +87,10 @@ import {
   addInboxEntry as addProposalInboxEntry,
   saveVisibleSpaceIds,
 } from "@/app/lib/calendar-proposals";
+import {
+  addSlotRequest,
+  updateSlotOutboxStatus,
+} from "@/app/lib/slot-requests";
 import { Phone, PhoneOff, Video } from "lucide-react";
 import { motion, AnimatePresence } from "motion/react";
 
@@ -507,6 +511,37 @@ export default function App() {
           parentName: response.parentName,
           approved: response.approved,
           declineNote: response.declineNote,
+        },
+      }));
+    });
+
+    // Aufgabe 1080a: Persönliche Terminanfrage empfangen → Inbox + UI-Event
+    manager.onSlotRequest((_roomId, request) => {
+      addSlotRequest({
+        requestId: request.requestId,
+        requesterAregolandId: request.requesterAregolandId,
+        requesterName: request.requesterName,
+        candidates: request.candidates,
+        note: request.note,
+      });
+    });
+
+    // Aufgabe 1080a: Antwort auf eigene Anfrage empfangen → Outbox aktualisieren + Toast
+    manager.onSlotResponse((_roomId, response) => {
+      const status = response.kind === 'accept' ? 'accepted'
+        : response.kind === 'decline' ? 'declined'
+        : 'countered';
+      const slot = response.chosenSlot ?? response.counterSlot;
+      updateSlotOutboxStatus(response.requestId, status, slot, response.note);
+      window.dispatchEvent(new CustomEvent('aregoland-receive-slot-response', {
+        detail: {
+          requestId: response.requestId,
+          responderAregolandId: response.responderAregolandId,
+          responderName: response.responderName,
+          kind: response.kind,
+          chosenSlot: response.chosenSlot,
+          counterSlot: response.counterSlot,
+          note: response.note,
         },
       }));
     });
@@ -2091,10 +2126,36 @@ export default function App() {
       }
     };
 
+    // Aufgabe 1080a: Persönliche Terminanfrage senden
+    const onSendSlotRequest = async (e: Event) => {
+      const detail = (e as CustomEvent<{ request: import('@/app/lib/p2p-manager').SlotRequestMessage; recipientAregolandId: string }>).detail;
+      if (!detail?.request || !detail?.recipientAregolandId) return;
+      if (detail.recipientAregolandId === myAregolandId) return;
+      const roomId = deriveRoomId(myAregolandId, detail.recipientAregolandId);
+      const sent = await manager.sendSlotRequest(roomId, detail.request);
+      if (!sent) {
+        addCalendarPending(roomId, { kind: 'slot_request', requestId: detail.request.requestId, request: detail.request });
+      }
+    };
+
+    // Aufgabe 1080a: Antwort auf Terminanfrage senden
+    const onSendSlotResponse = async (e: Event) => {
+      const detail = (e as CustomEvent<{ response: import('@/app/lib/p2p-manager').SlotResponseMessage; recipientAregolandId: string }>).detail;
+      if (!detail?.response || !detail?.recipientAregolandId) return;
+      if (detail.recipientAregolandId === myAregolandId) return;
+      const roomId = deriveRoomId(myAregolandId, detail.recipientAregolandId);
+      const sent = await manager.sendSlotResponse(roomId, detail.response);
+      if (!sent) {
+        addCalendarPending(roomId, { kind: 'slot_response', requestId: detail.response.requestId, response: detail.response });
+      }
+    };
+
     window.addEventListener('aregoland-send-calendar-invite', onSendInvite);
     window.addEventListener('aregoland-send-calendar-rsvp', onSendRsvp);
     window.addEventListener('aregoland-send-calendar-proposal', onSendProposal);
     window.addEventListener('aregoland-send-calendar-proposal-response', onSendProposalResponse);
+    window.addEventListener('aregoland-send-slot-request', onSendSlotRequest);
+    window.addEventListener('aregoland-send-slot-response', onSendSlotResponse);
 
     // Beim Mount: alle bereits offenen Verbindungen auf gepufferte Pakete prüfen
     for (const roomId of listPendingRooms()) {
@@ -2107,6 +2168,8 @@ export default function App() {
           else if (item.kind === 'rsvp') { ok = await manager.sendCalendarRsvp(roomId, item.rsvp); key = item.eventId; }
           else if (item.kind === 'proposal') { ok = await manager.sendCalendarProposal(roomId, item.proposal); key = item.proposalId; }
           else if (item.kind === 'proposal_response') { ok = await manager.sendCalendarProposalResponse(roomId, item.response); key = item.proposalId; }
+          else if (item.kind === 'slot_request') { ok = await manager.sendSlotRequest(roomId, item.request); key = item.requestId; }
+          else if (item.kind === 'slot_response') { ok = await manager.sendSlotResponse(roomId, item.response); key = item.requestId; }
           if (ok) removeCalendarPending(roomId, item.kind, key);
           else break;
         }
@@ -2118,6 +2181,8 @@ export default function App() {
       window.removeEventListener('aregoland-send-calendar-rsvp', onSendRsvp);
       window.removeEventListener('aregoland-send-calendar-proposal', onSendProposal);
       window.removeEventListener('aregoland-send-calendar-proposal-response', onSendProposalResponse);
+      window.removeEventListener('aregoland-send-slot-request', onSendSlotRequest);
+      window.removeEventListener('aregoland-send-slot-response', onSendSlotResponse);
     };
   }, [identity, manager]);
 

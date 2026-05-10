@@ -175,6 +175,34 @@ export interface CalendarProposalResponseMessage {
   declineNote?: string;
 }
 
+// ── Slot-Request Messages (Welle D / 1080a — Persönliche Terminanfragen) ─────
+
+export interface SlotCandidate {
+  date: string;       // YYYY-MM-DD
+  start: string;      // HH:mm
+  end: string;        // HH:mm
+}
+
+export interface SlotRequestMessage {
+  _t: 'slot_request';
+  requestId: string;
+  requesterAregolandId: string;
+  requesterName: string;
+  candidates: SlotCandidate[];
+  note?: string;
+}
+
+export interface SlotResponseMessage {
+  _t: 'slot_response';
+  requestId: string;
+  responderAregolandId: string;
+  responderName: string;
+  kind: 'accept' | 'decline' | 'counter';
+  chosenSlot?: SlotCandidate;
+  counterSlot?: SlotCandidate;
+  note?: string;
+}
+
 // ── Absence & Booking Messages über P2P DataChannel ─────────────────────────
 
 export interface AbsenceUpdateMessage {
@@ -227,6 +255,8 @@ export class P2PManager {
   private calendarRsvpCb: ((roomId: string, rsvp: CalendarRsvpMessage) => void) | null = null;
   private calendarProposalCb: ((roomId: string, proposal: CalendarProposalMessage) => void) | null = null;
   private calendarProposalResponseCb: ((roomId: string, response: CalendarProposalResponseMessage) => void) | null = null;
+  private slotRequestCb: ((roomId: string, request: SlotRequestMessage) => void) | null = null;
+  private slotResponseCb: ((roomId: string, response: SlotResponseMessage) => void) | null = null;
   private absenceUpdateCb: ((roomId: string, update: AbsenceUpdateMessage) => void) | null = null;
   private bookingUpdateCb: ((roomId: string, update: BookingUpdateMessage) => void) | null = null;
   private timetableStatusCb: ((roomId: string, update: TimetableStatusMessage) => void) | null = null;
@@ -251,6 +281,8 @@ export class P2PManager {
   onCalendarRsvp(cb: (roomId: string, rsvp: CalendarRsvpMessage) => void) { this.calendarRsvpCb = cb; }
   onCalendarProposal(cb: (roomId: string, proposal: CalendarProposalMessage) => void) { this.calendarProposalCb = cb; }
   onCalendarProposalResponse(cb: (roomId: string, response: CalendarProposalResponseMessage) => void) { this.calendarProposalResponseCb = cb; }
+  onSlotRequest(cb: (roomId: string, request: SlotRequestMessage) => void) { this.slotRequestCb = cb; }
+  onSlotResponse(cb: (roomId: string, response: SlotResponseMessage) => void) { this.slotResponseCb = cb; }
   onAbsenceUpdate(cb: (roomId: string, update: AbsenceUpdateMessage) => void) { this.absenceUpdateCb = cb; }
   onBookingUpdate(cb: (roomId: string, update: BookingUpdateMessage) => void) { this.bookingUpdateCb = cb; }
   onTimetableStatus(cb: (roomId: string, update: TimetableStatusMessage) => void) { this.timetableStatusCb = cb; }
@@ -430,6 +462,28 @@ export class P2PManager {
     if (!this.isEncryptionReady(c)) return false;
     try {
       const encrypted = await this.encryptForConn(c, JSON.stringify(response), 'calendar_proposal_response');
+      c.channel.send(encrypted);
+      return true;
+    } catch { return false; }
+  }
+
+  /** Sendet eine persönliche Terminanfrage (1080a) */
+  async sendSlotRequest(roomId: string, request: SlotRequestMessage): Promise<boolean> {
+    const c = this.conns.get(roomId);
+    if (!this.isEncryptionReady(c)) return false;
+    try {
+      const encrypted = await this.encryptForConn(c, JSON.stringify(request), 'slot_request');
+      c.channel.send(encrypted);
+      return true;
+    } catch { return false; }
+  }
+
+  /** Sendet die Antwort auf eine persönliche Terminanfrage (1080a) */
+  async sendSlotResponse(roomId: string, response: SlotResponseMessage): Promise<boolean> {
+    const c = this.conns.get(roomId);
+    if (!this.isEncryptionReady(c)) return false;
+    try {
+      const encrypted = await this.encryptForConn(c, JSON.stringify(response), 'slot_response');
       c.channel.send(encrypted);
       return true;
     } catch { return false; }
@@ -825,6 +879,16 @@ export class P2PManager {
           try {
             const response = JSON.parse(text) as CalendarProposalResponseMessage;
             if (response._t === 'calendar_proposal_response') this.calendarProposalResponseCb?.(c.roomId, response);
+          } catch { /* ignorieren */ }
+        } else if (msg.t === 'slot_request') {
+          try {
+            const request = JSON.parse(text) as SlotRequestMessage;
+            if (request._t === 'slot_request') this.slotRequestCb?.(c.roomId, request);
+          } catch { /* ignorieren */ }
+        } else if (msg.t === 'slot_response') {
+          try {
+            const response = JSON.parse(text) as SlotResponseMessage;
+            if (response._t === 'slot_response') this.slotResponseCb?.(c.roomId, response);
           } catch { /* ignorieren */ }
         } else if (msg.t === 'absence_update') {
           try {
