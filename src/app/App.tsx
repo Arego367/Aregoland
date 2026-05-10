@@ -37,7 +37,7 @@ import SpacesScreen from "@/app/components/SpacesScreen";
 import DiscoverScreen from "@/app/components/DiscoverScreen";
 import ChatScreen from "@/app/components/ChatScreen";
 import DocumentsScreen from "@/app/components/DocumentsScreen";
-import DayScreen from "@/app/components/DayScreen";
+import CalendarScreen from "@/app/components/CalendarScreen";
 import { type CalendarEvent } from "@/app/types";
 import { loadIdentity, UserIdentity, setKindStatus, getSigningKey } from "@/app/auth/identity";
 import { signData } from "@/app/auth/crypto";
@@ -2413,7 +2413,7 @@ export default function App() {
         />
       )}
       {currentScreen === "childProfile" && <ChildProfileScreen onBack={() => setCurrentScreen("menschen")} />}
-      {currentScreen === "calendar" && <DayScreen onBack={() => setCurrentScreen("dashboard")} onOpenProfile={() => navigateTo("profile")} onOpenQRCode={() => navigateTo("qrcode")} onOpenSettings={() => navigateTo("settings")} onOpenHelp={openHelp} />}
+      {currentScreen === "calendar" && <CalendarScreen onBack={() => setCurrentScreen("dashboard")} onOpenProfile={() => navigateTo("profile")} onOpenQRCode={() => navigateTo("qrcode")} onOpenSettings={() => navigateTo("settings")} onOpenHelp={openHelp} />}
       {currentScreen === "spaces" && <SpacesScreen onBack={() => setCurrentScreen("dashboard")} onOpenProfile={() => navigateTo("profile")} onOpenQRCode={() => navigateTo("qrcode")} onOpenSettings={() => navigateTo("settings")} onOpenHelp={openHelp} onShowToast={(text, type) => setToast({ text, type: type ?? 'info' })} deepLink={spaceDeepLink} onDeepLinkConsumed={() => setSpaceDeepLink(null)} />}
       {currentScreen === "discover" && <DiscoverScreen onBack={() => setCurrentScreen("dashboard")} />}
       {currentScreen === "documents" && <DocumentsScreen onBack={() => setCurrentScreen("dashboard")} />}

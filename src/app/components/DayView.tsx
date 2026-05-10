@@ -1,18 +1,15 @@
 /**
- * DayScreen — Tag-Modul-Container (Aufgabe 1086b).
+ * DayView — Inhalts-Komponente für die Tage-Ansicht im Alltag-Modul.
  *
- * Default-Sicht des umbenannten Moduls "Tag" (vormals "Kalender"). Zeigt drei
- * Sektionen pro Tag:
+ * Drei Sektionen pro ausgewähltem Tag:
  *   1. Termine + Geburtstage  — Events aus aregoland_calendar_events
  *      (mit Recurrence-Expansion) + Birthdays aus aregoland_calendar_birthdays.
  *   2. Offene Aufgaben         — getOpenTasksForToday() aus tasks.ts (Sub a),
  *      mit Checkbox zum Abhaken, Long-Press zum Snoozen, "+ Aufgabe" als CTA.
  *   3. Tages-Listen            — TaskLists aus tasks.ts, inline editierbar.
  *
- * Der bestehende CalendarScreen bleibt vollständig funktional und ist als
- * Sub-Sicht erreichbar (Header-Action "Klassischer Kalender") — dort leben
- * Drag&Drop, Recurrence-Exceptions, Slot-Anfragen, Konflikt-Management,
- * Layer-Verwaltung etc. ohne Änderung weiter.
+ * Wird von CalendarScreen im Tage-Tab eingebettet — kein eigener AppHeader,
+ * Termin-Klick öffnet den vollen Termin-Detail-Modal des CalendarScreen.
  */
 
 import { useState, useEffect, useMemo, useRef, useCallback } from "react";
@@ -29,11 +26,8 @@ import {
   ListChecks,
   Trash2,
   X,
-  CalendarRange,
   AlarmClock,
 } from "lucide-react";
-import AppHeader from "./AppHeader";
-import CalendarScreen from "./CalendarScreen";
 import type { CalendarEvent, CalendarBirthday, Task, TaskList } from "@/app/types";
 import { expandRecurrence } from "@/app/lib/rrule";
 import {
@@ -49,8 +43,6 @@ import {
   removeTaskList,
   getOpenTasksForToday,
 } from "@/app/lib/tasks";
-
-// ── Storage-Keys (read-only spiegeln, was CalendarScreen schreibt) ──────────
 
 const EVENTS_KEY = "aregoland_calendar_events";
 const BIRTHDAYS_KEY = "aregoland_calendar_birthdays";
@@ -72,8 +64,6 @@ function readBirthdays(): CalendarBirthday[] {
     return [];
   }
 }
-
-// ── Datums-Helper ───────────────────────────────────────────────────────────
 
 function toIsoDate(d: Date): string {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
@@ -99,15 +89,10 @@ function formatDayHeader(iso: string, locale: string): string {
   });
 }
 
-function isSameMonthDay(iso: string, mmdd: string): boolean {
-  return iso.slice(5) === mmdd;
-}
-
-// ── Termine für einen Tag ───────────────────────────────────────────────────
-
 interface DayEventInstance {
-  id: string;          // event.id + "@" + occurrenceDate
+  id: string;
   source: CalendarEvent;
+  occurrenceDate: string;
   startTime: string;
   duration: CalendarEvent["duration"];
 }
@@ -121,6 +106,7 @@ function getEventsForDay(events: CalendarEvent[], day: string): DayEventInstance
         out.push({
           id: `${ev.id}@${d}`,
           source: ev,
+          occurrenceDate: d,
           startTime: ev.startTime,
           duration: ev.duration,
         });
@@ -129,6 +115,7 @@ function getEventsForDay(events: CalendarEvent[], day: string): DayEventInstance
       out.push({
         id: ev.id,
         source: ev,
+        occurrenceDate: ev.date,
         startTime: ev.startTime,
         duration: ev.duration,
       });
@@ -144,34 +131,17 @@ function getEventsForDay(events: CalendarEvent[], day: string): DayEventInstance
 
 function getBirthdaysForDay(birthdays: CalendarBirthday[], day: string): CalendarBirthday[] {
   const mmdd = day.slice(5);
-  return birthdays.filter((b) => isSameMonthDay(`0000-${mmdd}`, b.date));
+  return birthdays.filter((b) => b.date === mmdd);
 }
 
-// ── Komponente ──────────────────────────────────────────────────────────────
-
-interface DayScreenProps {
-  onBack: () => void;
-  onOpenProfile: () => void;
-  onOpenQRCode: () => void;
-  onOpenSettings: () => void;
-  onOpenHelp?: () => void;
+interface DayViewProps {
+  /** Wird aufgerufen, wenn der Nutzer auf eine Termin-Karte tippt — soll
+   *  den Termin-Detail-Modal des CalendarScreen öffnen. Empfangen wird
+   *  ein synthetisierter Display-Event mit `date = occurrenceDate`. */
+  onOpenEvent: (displayEv: CalendarEvent) => void;
 }
 
-type Mode = "day" | "classic";
-
-export default function DayScreen(props: DayScreenProps) {
-  const [mode, setMode] = useState<Mode>("day");
-  if (mode === "classic") {
-    return <CalendarScreen {...props} onBack={() => setMode("day")} />;
-  }
-  return <DayView {...props} onSwitchToClassic={() => setMode("classic")} />;
-}
-
-interface DayViewProps extends DayScreenProps {
-  onSwitchToClassic: () => void;
-}
-
-function DayView({ onBack, onOpenProfile, onOpenQRCode, onOpenSettings, onOpenHelp, onSwitchToClassic }: DayViewProps) {
+export default function DayView({ onOpenEvent }: DayViewProps) {
   const { t, i18n } = useTranslation();
 
   const [day, setDay] = useState<string>(() => toIsoDate(new Date()));
@@ -180,7 +150,6 @@ function DayView({ onBack, onOpenProfile, onOpenQRCode, onOpenSettings, onOpenHe
   const [tasks, setTasks] = useState<Task[]>(loadTasks);
   const [taskLists, setTaskLists] = useState<TaskList[]>(loadTaskLists);
 
-  // Storage-Events: andere Tabs / Sync / CalendarScreen-Mutationen mitkriegen.
   useEffect(() => {
     const refresh = () => {
       setEvents(readEvents());
@@ -188,15 +157,18 @@ function DayView({ onBack, onOpenProfile, onOpenQRCode, onOpenSettings, onOpenHe
       setTasks(loadTasks());
       setTaskLists(loadTaskLists());
     };
+    const goToday = () => setDay(toIsoDate(new Date()));
     window.addEventListener("storage", refresh);
     window.addEventListener("aregoland-tasks-changed", refresh);
     window.addEventListener("aregoland-task-lists-changed", refresh);
     window.addEventListener("aregoland-calendar-changed", refresh);
+    window.addEventListener("aregoland-day-go-today", goToday);
     return () => {
       window.removeEventListener("storage", refresh);
       window.removeEventListener("aregoland-tasks-changed", refresh);
       window.removeEventListener("aregoland-task-lists-changed", refresh);
       window.removeEventListener("aregoland-calendar-changed", refresh);
+      window.removeEventListener("aregoland-day-go-today", goToday);
     };
   }, []);
 
@@ -205,8 +177,6 @@ function DayView({ onBack, onOpenProfile, onOpenQRCode, onOpenSettings, onOpenHe
 
   const isToday = day === toIsoDate(new Date());
 
-  // Aufgaben-Sicht: bei "heute" nutzen wir den Roll-Over-Filter, sonst Tasks
-  // mit dueDate === day (und open/snoozed).
   const dayTasks = useMemo(() => {
     if (isToday) return getOpenTasksForToday();
     return tasks.filter((t) => t.dueDate === day && t.status !== "done");
@@ -215,27 +185,7 @@ function DayView({ onBack, onOpenProfile, onOpenQRCode, onOpenSettings, onOpenHe
   const goToday = useCallback(() => setDay(toIsoDate(new Date())), []);
 
   return (
-    <div className="flex flex-col h-screen w-full bg-gray-900 text-white font-sans overflow-hidden">
-      <AppHeader
-        title={t("day.title")}
-        onBack={onBack}
-        onOpenProfile={onOpenProfile}
-        onOpenQRCode={onOpenQRCode}
-        onOpenSettings={onOpenSettings}
-        onOpenHelp={onOpenHelp}
-        rightExtra={
-          <button
-            onClick={onSwitchToClassic}
-            className="p-2 text-gray-400 hover:text-white hover:bg-white/10 rounded-full transition-all"
-            title={t("day.openClassic")}
-            aria-label={t("day.openClassic")}
-          >
-            <CalendarRange size={20} />
-          </button>
-        }
-      />
-
-      {/* Datums-Navigation */}
+    <div className="flex-1 min-h-0 flex flex-col">
       <div className="flex items-center justify-between px-4 py-3 bg-gray-900 border-b border-gray-800">
         <button
           onClick={() => setDay(shiftDay(day, -1))}
@@ -270,7 +220,7 @@ function DayView({ onBack, onOpenProfile, onOpenQRCode, onOpenSettings, onOpenHe
         <EventsSection
           events={dayEvents}
           birthdays={dayBirthdays}
-          onOpenClassic={onSwitchToClassic}
+          onOpenEvent={onOpenEvent}
         />
         <TasksSection
           day={day}
@@ -341,16 +291,14 @@ function DayView({ onBack, onOpenProfile, onOpenQRCode, onOpenSettings, onOpenHe
   );
 }
 
-// ── Sektion 1: Termine + Geburtstage ────────────────────────────────────────
-
 function EventsSection({
   events,
   birthdays,
-  onOpenClassic,
+  onOpenEvent,
 }: {
   events: DayEventInstance[];
   birthdays: CalendarBirthday[];
-  onOpenClassic: () => void;
+  onOpenEvent: (displayEv: CalendarEvent) => void;
 }) {
   const { t } = useTranslation();
   const empty = events.length === 0 && birthdays.length === 0;
@@ -360,14 +308,6 @@ function EventsSection({
       <SectionHeader
         icon={<CalendarDays size={18} className="text-purple-400" />}
         title={t("day.eventsTitle")}
-        action={
-          <button
-            onClick={onOpenClassic}
-            className="text-xs text-blue-400 hover:text-blue-300 font-medium"
-          >
-            {t("day.openClassic")}
-          </button>
-        }
       />
       <div className="mt-3 space-y-2">
         {birthdays.map((b) => (
@@ -389,7 +329,7 @@ function EventsSection({
         {events.map((inst) => (
           <button
             key={inst.id}
-            onClick={onOpenClassic}
+            onClick={() => onOpenEvent({ ...inst.source, date: inst.occurrenceDate })}
             className="w-full flex items-center gap-3 px-4 py-3 bg-gray-800 hover:bg-gray-750 border border-gray-700 rounded-2xl text-left transition-colors"
           >
             <div
@@ -420,7 +360,6 @@ function yearsSince(b: CalendarBirthday): number {
   return new Date().getFullYear() - b.year;
 }
 
-/** Maps known Tailwind color IDs to hex; falls back to the value itself. */
 function hexFromColor(c: string): string {
   if (c.startsWith("#")) return c;
   const map: Record<string, string> = {
@@ -433,8 +372,6 @@ function hexFromColor(c: string): string {
   };
   return map[c] ?? "#2563eb";
 }
-
-// ── Sektion 2: Aufgaben ─────────────────────────────────────────────────────
 
 function TasksSection({
   day,
@@ -665,13 +602,11 @@ function SnoozeMenu({
 
 function daysUntilWeekend(iso: string): number {
   const d = parseIsoDate(iso);
-  const dow = d.getDay(); // 0=Sun, 6=Sat
-  if (dow === 6) return 1; // morgen ist Sonntag
-  if (dow === 0) return 6; // morgen ist nächster Samstag
+  const dow = d.getDay();
+  if (dow === 6) return 1;
+  if (dow === 0) return 6;
   return 6 - dow;
 }
-
-// ── Sektion 3: Tages-Listen ─────────────────────────────────────────────────
 
 function ListsSection({
   lists,
@@ -789,9 +724,6 @@ function ListBlock({
   const [adding, setAdding] = useState(false);
   const [itemDraft, setItemDraft] = useState("");
 
-  // items werden nicht aus list.items genommen (das ist beim Initial-Load
-  // gerendert), sondern reaktiv aus allTasks: so spiegelt sich Toggle/Delete
-  // ohne Re-Mount-Glitch.
   const items = useMemo(() => allTasks.filter((tk) => tk.listId === list.id), [allTasks, list.id]);
   const openCount = items.filter((t) => t.status !== "done").length;
   const totalCount = items.length;
@@ -923,8 +855,6 @@ function ListBlock({
     </div>
   );
 }
-
-// ── Section-Header ──────────────────────────────────────────────────────────
 
 function SectionHeader({
   icon,
