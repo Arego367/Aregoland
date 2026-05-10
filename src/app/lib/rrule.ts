@@ -6,6 +6,9 @@
 
 import type { RecurrenceFreq } from "@/app/types";
 
+/** Wahl-Scope beim Bearbeiten/Löschen einer Instanz eines wiederkehrenden Termins. */
+export type RecurrenceScope = 'one' | 'future' | 'all';
+
 export interface ParsedRRule {
   freq: RecurrenceFreq;
   interval: number;
@@ -48,6 +51,29 @@ export function buildRRule(opts: {
   if (opts.until) rule += `;UNTIL=${opts.until.replace(/-/g, "")}`;
   if (opts.byday && opts.byday.length > 0) rule += `;BYDAY=${opts.byday.join(",")}`;
   return rule;
+}
+
+/**
+ * Trim a recurring series so it ends strictly before `instanceDate`.
+ * Sets UNTIL to the day before instanceDate (YYYYMMDD form per RFC 5545)
+ * and drops COUNT — the two are mutually exclusive in iCal anyway.
+ * Returns "" if the resulting series would be empty (UNTIL < startDate is left
+ * to the caller; here we just compute the truncated rule).
+ */
+export function truncateRRuleBefore(rrule: string, instanceDate: string): string {
+  const parsed = parseRRule(rrule);
+  if (!parsed) return rrule;
+  const dayBefore = (() => {
+    const d = parseDateStr(instanceDate);
+    d.setDate(d.getDate() - 1);
+    return toDateStr(d);
+  })();
+  return buildRRule({
+    freq: parsed.freq,
+    interval: parsed.interval,
+    until: dayBefore,
+    byday: parsed.byday,
+  });
 }
 
 function normalizeUntilDate(val: string): string {

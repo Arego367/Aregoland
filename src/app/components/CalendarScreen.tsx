@@ -9,7 +9,7 @@ import type { CalendarEvent, RecurrenceFreq, CalendarLayer, EventInvitee, Invite
 import { DndContext, closestCenter, KeyboardSensor, PointerSensor, useSensor, useSensors, type DragEndEvent } from "@dnd-kit/core";
 import { arrayMove, SortableContext, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
-import { expandRecurrence, buildRRule, rruleLabel } from "@/app/lib/rrule";
+import { expandRecurrence, buildRRule, rruleLabel, truncateRRuleBefore, type RecurrenceScope } from "@/app/lib/rrule";
 import { scheduleReminder as scheduleSWReminder, cancelReminder, checkReminders, scheduleBirthdayReminder, cancelBirthdayReminder, scheduleBlockReminder, cancelBlockReminder } from "@/app/lib/reminder-scheduler";
 import { loadInvitations, invitationsToEvents, updateRsvp, type ReceivedInvitation } from "@/app/lib/calendar-invitations";
 import { loadContacts, type StoredContact } from "@/app/auth/contacts";
@@ -827,6 +827,9 @@ export default function CalendarScreen({ onBack, onOpenProfile, onOpenQRCode, on
   const [editingEvent, setEditingEvent] = useState<CalendarEvent | null>(null);
   const [formDefaultStartTime, setFormDefaultStartTime] = useState<string | undefined>(undefined);
   const [detailEvent, setDetailEvent] = useState<CalendarEvent | null>(null);
+  // Klick-Datum der Instanz (bei wiederkehrenden Terminen) — bleibt mit detailEvent/editingEvent gepaart.
+  const [detailInstanceDate, setDetailInstanceDate] = useState<string | null>(null);
+  const [editingInstanceDate, setEditingInstanceDate] = useState<string | null>(null);
   const [calSearchOpen, setCalSearchOpen] = useState(false);
   const [calSearchQuery, setCalSearchQuery] = useState("");
   const [calSearchFiltersOpen, setCalSearchFiltersOpen] = useState(false);
@@ -1113,9 +1116,82 @@ export default function CalendarScreen({ onBack, onOpenProfile, onOpenQRCode, on
 
   const todayStr = toDateStr(new Date());
 
-  const addOrUpdateEvent = useCallback((ev: CalendarEvent) => {
+  // Bei Klick auf einen Termin: Master-Event aus events laden + Klick-Datum (Instanz) merken.
+  // displayEv kommt aus eventsMap mit date = Instanz-Datum, id = Master-ID.
+  const openDetail = useCallback((displayEv: CalendarEvent) => {
+    const master = events.find((e) => e.id === displayEv.id) ?? displayEv;
+    setDetailEvent(master);
+    setDetailInstanceDate(displayEv.date);
+  }, [events]);
+
+  const addOrUpdateEvent = useCallback((ev: CalendarEvent, opts?: { scope?: RecurrenceScope; instanceDate?: string; originalMasterId?: string }) => {
     const myAregolandId = loadIdentity()?.aregolandId;
-    // Stamp organizer on creation; preserve on update (don't overwrite if peer-owned).
+    const scope: RecurrenceScope = opts?.scope ?? 'all';
+
+    // Helper: dispatch invite events to new invitees (skip for shielded).
+    const notifyInvitees = (forEvent: CalendarEvent, prevInviteeIds: Set<string>) => {
+      if (forEvent.shielded || !myAregolandId) return;
+      const newIds = (forEvent.invitees ?? [])
+        .map((i) => i.aregolandId)
+        .filter((id) => !prevInviteeIds.has(id) && id !== myAregolandId);
+      if (newIds.length === 0) return;
+      window.dispatchEvent(new CustomEvent('aregoland-send-calendar-invite', {
+        detail: { event: forEvent, inviteeAregolandIds: newIds },
+      }));
+    };
+
+    if (scope !== 'all' && opts?.instanceDate && opts?.originalMasterId) {
+      // 'one' / 'future' arbeiten am ursprünglichen Master.
+      setEvents((prev) => {
+        const idx = prev.findIndex((e) => e.id === opts.originalMasterId);
+        if (idx < 0) return prev;
+        const master = prev[idx];
+        const next = [...prev];
+        const prevInvitees = new Set((master.invitees ?? []).map((i) => i.aregolandId));
+
+        if (scope === 'one') {
+          // (1) Master: instanceDate als exdate ergänzen.
+          const exdates = Array.from(new Set([...(master.exdates ?? []), opts.instanceDate!]));
+          next[idx] = { ...master, exdates };
+          // (2) Neuer Standalone-Event mit den geänderten Werten — eigene ID, ohne rrule/exdates.
+          const standalone: CalendarEvent = {
+            ...ev,
+            id: generateId(),
+            date: opts.instanceDate!,
+            rrule: undefined,
+            exdates: undefined,
+            organizerAregolandId: ev.organizerAregolandId ?? master.organizerAregolandId ?? myAregolandId,
+          };
+          next.push(standalone);
+          scheduleSWReminder(standalone);
+          notifyInvitees(standalone, prevInvitees);
+        } else if (scope === 'future') {
+          // (1) Master: rrule-UNTIL = Tag vor instanceDate, COUNT raus.
+          const truncated = truncateRRuleBefore(master.rrule ?? '', opts.instanceDate!);
+          next[idx] = { ...master, rrule: truncated };
+          // (2) Neuer Master ab instanceDate mit den geänderten Werten + neue ID.
+          const newMaster: CalendarEvent = {
+            ...ev,
+            id: generateId(),
+            date: opts.instanceDate!,
+            exdates: undefined,
+            organizerAregolandId: ev.organizerAregolandId ?? master.organizerAregolandId ?? myAregolandId,
+          };
+          next.push(newMaster);
+          // Reminder am alten Master neu setzen (Datum unverändert; Sicherheit), neuer Master frisch.
+          cancelReminder(master.id).then(() => scheduleSWReminder(next[idx])).catch(() => {});
+          scheduleSWReminder(newMaster);
+          notifyInvitees(newMaster, prevInvitees);
+        }
+        return next;
+      });
+      setShowForm(false);
+      setEditingEvent(null);
+      setEditingInstanceDate(null);
+      return;
+    }
+
+    // scope === 'all' (Default für non-recurring & "Alle Termine der Serie")
     const eventWithOrganizer: CalendarEvent =
       ev.organizerAregolandId ? ev : { ...ev, organizerAregolandId: myAregolandId };
 
@@ -1149,12 +1225,35 @@ export default function CalendarScreen({ onBack, onOpenProfile, onOpenQRCode, on
 
     setShowForm(false);
     setEditingEvent(null);
-  }, []);
+    setEditingInstanceDate(null);
+  }, [events]);
 
-  const deleteEvent = useCallback((id: string) => {
+  const deleteEvent = useCallback((id: string, opts?: { scope?: RecurrenceScope; instanceDate?: string }) => {
+    const scope: RecurrenceScope = opts?.scope ?? 'all';
+    if (scope !== 'all' && opts?.instanceDate) {
+      setEvents((prev) => {
+        const idx = prev.findIndex((e) => e.id === id);
+        if (idx < 0) return prev;
+        const master = prev[idx];
+        const next = [...prev];
+        if (scope === 'one') {
+          const exdates = Array.from(new Set([...(master.exdates ?? []), opts.instanceDate!]));
+          next[idx] = { ...master, exdates };
+        } else if (scope === 'future') {
+          const truncated = truncateRRuleBefore(master.rrule ?? '', opts.instanceDate!);
+          next[idx] = { ...master, rrule: truncated };
+          cancelReminder(master.id).then(() => scheduleSWReminder(next[idx])).catch(() => {});
+        }
+        return next;
+      });
+      setDetailEvent(null);
+      setDetailInstanceDate(null);
+      return;
+    }
     setEvents((prev) => prev.filter((e) => e.id !== id));
     cancelReminder(id);
     setDetailEvent(null);
+    setDetailInstanceDate(null);
   }, []);
 
   const importIcsEvents = useCallback((imported: CalendarEvent[]) => {
@@ -1816,7 +1915,7 @@ export default function CalendarScreen({ onBack, onOpenProfile, onOpenQRCode, on
             eventsMap={eventsMap}
             birthdaysMap={birthdaysMap}
             timeBlocks={timeBlocks}
-            onSelectEvent={setDetailEvent}
+            onSelectEvent={openDetail}
             onClickFreeSlot={(dateStr, startMin) => {
               const hour = Math.floor(startMin / 60);
               const roundedTime = `${String(hour).padStart(2, "0")}:00`;
@@ -1844,10 +1943,11 @@ export default function CalendarScreen({ onBack, onOpenProfile, onOpenQRCode, on
         {showForm && (
           <EventFormModal
             initial={editingEvent}
+            instanceDate={editingInstanceDate}
             defaultDate={toDateStr(selectedDate)}
             defaultStartTime={formDefaultStartTime}
             onSave={addOrUpdateEvent}
-            onClose={() => { setShowForm(false); setEditingEvent(null); setFormDefaultStartTime(undefined); }}
+            onClose={() => { setShowForm(false); setEditingEvent(null); setEditingInstanceDate(null); setFormDefaultStartTime(undefined); }}
             timeBlocks={timeBlocks}
             onUpdateTimeBlocks={(blocks) => persistTimeBlocks(blocks)}
           />
@@ -1894,9 +1994,17 @@ export default function CalendarScreen({ onBack, onOpenProfile, onOpenQRCode, on
         {detailEvent && (
           <EventDetailModal
             event={detailEvent}
-            onClose={() => setDetailEvent(null)}
-            onEdit={() => { setEditingEvent(detailEvent); setDetailEvent(null); setFormDefaultStartTime(undefined); setShowForm(true); }}
-            onDelete={() => deleteEvent(detailEvent.id)}
+            instanceDate={detailInstanceDate}
+            onClose={() => { setDetailEvent(null); setDetailInstanceDate(null); }}
+            onEdit={() => {
+              setEditingEvent(detailEvent);
+              setEditingInstanceDate(detailInstanceDate);
+              setDetailEvent(null);
+              setDetailInstanceDate(null);
+              setFormDefaultStartTime(undefined);
+              setShowForm(true);
+            }}
+            onDelete={(scope) => deleteEvent(detailEvent.id, scope ? { scope, instanceDate: detailInstanceDate ?? undefined } : undefined)}
             onRsvp={(eventId, status) => {
               updateRsvp(eventId, status);
               setInvitations(loadInvitations());
@@ -1908,6 +2016,7 @@ export default function CalendarScreen({ onBack, onOpenProfile, onOpenQRCode, on
                 }));
               }
               setDetailEvent(null);
+              setDetailInstanceDate(null);
             }}
           />
         )}
@@ -2387,12 +2496,13 @@ function SectionPill({
 // ── Event Form Modal ─────────────────────────────────────────────────────────
 
 function EventFormModal({
-  initial, defaultDate, defaultStartTime, onSave, onClose, timeBlocks, onUpdateTimeBlocks,
+  initial, instanceDate, defaultDate, defaultStartTime, onSave, onClose, timeBlocks, onUpdateTimeBlocks,
 }: {
   initial: CalendarEvent | null;
+  instanceDate?: string | null;
   defaultDate: string;
   defaultStartTime?: string;
-  onSave: (ev: CalendarEvent) => void;
+  onSave: (ev: CalendarEvent, opts?: { scope?: RecurrenceScope; instanceDate?: string; originalMasterId?: string }) => void;
   onClose: () => void;
   timeBlocks?: TimeBlock[];
   onUpdateTimeBlocks?: (blocks: TimeBlock[]) => void;
@@ -2400,8 +2510,14 @@ function EventFormModal({
   const { t } = useTranslation();
   const defaults = useMemo(() => loadDefaults(), []);
 
+  // Recurrence-Scope-Wahl bei Klick auf eine Instanz einer wiederkehrenden Serie:
+  // null = noch nicht gewählt → Vor-Dialog rendern; sonst: 'one'/'future'/'all' bestimmt Save-Verhalten.
+  const isSeriesInstance = !!(initial?.rrule && instanceDate && instanceDate !== initial.date);
+  const [recurrenceScope, setRecurrenceScope] = useState<RecurrenceScope | null>(isSeriesInstance ? null : 'all');
+
   const [title, setTitle] = useState(initial?.title ?? "");
-  const [date, setDate] = useState(initial?.date ?? defaultDate);
+  // Bei Serien-Instanzen: Default-Datum = Klick-Datum (mental „diesen Termin"); bei 'all' setzt der Scope-Picker zurück.
+  const [date, setDate] = useState(isSeriesInstance && instanceDate ? instanceDate : (initial?.date ?? defaultDate));
   const [startTime, setStartTime] = useState(initial?.startTime ?? defaultStartTime ?? "09:00");
   const [duration, setDuration] = useState<CalendarEvent["duration"]>(initial?.duration ?? defaults.duration);
   const [customDurationMinutes, setCustomDurationMinutes] = useState<number>(initial?.customDurationMinutes ?? 60);
@@ -2606,6 +2722,9 @@ function EventFormModal({
           };
         })
       : undefined;
+    const effectiveScope: RecurrenceScope = recurrenceScope ?? 'all';
+    // 'one' → Standalone-Event ohne rrule; Container splittet weiter.
+    const draftRrule = effectiveScope === 'one' ? undefined : rrule;
     onSave({
       id: initial?.id ?? generateId(),
       title: title.trim(),
@@ -2620,12 +2739,64 @@ function EventFormModal({
       label: labelText.trim() || undefined,
       address: address.trim() || undefined,
       note: note.trim() || undefined,
-      rrule,
-      exdates: initial?.exdates,
+      rrule: draftRrule,
+      exdates: effectiveScope === 'all' ? initial?.exdates : undefined,
       invitees,
       shielded,
-    });
+    }, isSeriesInstance ? {
+      scope: effectiveScope,
+      instanceDate: instanceDate ?? undefined,
+      originalMasterId: initial?.id,
+    } : undefined);
   };
+
+  // Vor-Dialog: Bei Klick auf Instanz einer wiederkehrenden Serie zuerst Scope wählen.
+  if (isSeriesInstance && recurrenceScope === null) {
+    return (
+      <motion.div
+        initial={{ opacity: 0 }}
+        animate={{ opacity: 1 }}
+        exit={{ opacity: 0 }}
+        className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-end justify-center"
+        onClick={onClose}
+      >
+        <motion.div
+          initial={{ y: "100%" }}
+          animate={{ y: 0 }}
+          exit={{ y: "100%" }}
+          transition={{ type: "spring", damping: 30, stiffness: 350 }}
+          onClick={(e) => e.stopPropagation()}
+          className="w-full max-w-lg bg-gray-900 rounded-t-3xl border-t border-gray-700 p-6"
+        >
+          <div className="flex items-center justify-between mb-4">
+            <h2 className="text-lg font-bold">{t('calendar.recurEditPrompt')}</h2>
+            <button onClick={onClose} className="p-2 rounded-full hover:bg-gray-800"><X size={20} /></button>
+          </div>
+          <p className="text-sm text-gray-400 mb-5">{t('calendar.recurEditPromptHint')}</p>
+          <div className="flex flex-col gap-2">
+            <button
+              onClick={() => { setRecurrenceScope('one'); if (instanceDate) setDate(instanceDate); }}
+              className="w-full py-3 rounded-xl bg-gray-800 hover:bg-gray-700 text-white text-sm font-bold transition-colors text-left px-4"
+            >
+              {t('calendar.recurScopeOne')}
+            </button>
+            <button
+              onClick={() => { setRecurrenceScope('future'); if (instanceDate) setDate(instanceDate); }}
+              className="w-full py-3 rounded-xl bg-gray-800 hover:bg-gray-700 text-white text-sm font-bold transition-colors text-left px-4"
+            >
+              {t('calendar.recurScopeFuture')}
+            </button>
+            <button
+              onClick={() => { setRecurrenceScope('all'); if (initial?.date) setDate(initial.date); }}
+              className="w-full py-3 rounded-xl bg-gray-800 hover:bg-gray-700 text-white text-sm font-bold transition-colors text-left px-4"
+            >
+              {t('calendar.recurScopeAll')}
+            </button>
+          </div>
+        </motion.div>
+      </motion.div>
+    );
+  }
 
   return (
     <motion.div
@@ -3127,19 +3298,23 @@ function EventFormModal({
 // ── Event Detail Modal ───────────────────────────────────────────────────────
 
 function EventDetailModal({
-  event, onClose, onEdit, onDelete, onRsvp,
+  event, instanceDate, onClose, onEdit, onDelete, onRsvp,
 }: {
   event: CalendarEvent;
+  instanceDate?: string | null;
   onClose: () => void;
   onEdit: () => void;
-  onDelete: () => void;
+  onDelete: (scope?: RecurrenceScope) => void;
   onRsvp?: (eventId: string, status: InviteStatus) => void;
 }) {
   const { t } = useTranslation();
   const MONTHS = t('calendar.months', { returnObjects: true }) as string[];
+  // Bei Klick auf eine Serien-Instanz: Datum + Confirm-Scope beziehen sich auf das Klick-Datum, nicht das Master-Datum.
+  const displayDateStr = instanceDate ?? event.date;
+  const isSeriesInstance = !!(event.rrule && instanceDate && instanceDate !== event.date);
   const [showConfirm, setShowConfirm] = useState(false);
   const c = getColor(event.color);
-  const dateObj = parseDate(event.date);
+  const dateObj = parseDate(displayDateStr);
 
   return (
     <motion.div
@@ -3267,15 +3442,48 @@ function EventDetailModal({
             >
               <Trash2 size={16} /> {t('common.delete')}
             </button>
-          ) : (
+          ) : isSeriesInstance ? null : (
             <button
-              onClick={onDelete}
+              onClick={() => onDelete()}
               className="flex-1 flex items-center justify-center gap-2 py-2.5 rounded-xl bg-red-600 text-white text-sm font-bold transition-colors animate-pulse"
             >
               {t('calendar.confirmDelete')}
             </button>
           )}
         </div>
+
+        {/* Serien-Lösch-Auswahl: Bei Instanz einer wiederkehrenden Serie den Scope vor dem Löschen wählen. */}
+        {showConfirm && isSeriesInstance && (
+          <div className="mt-4 p-3 rounded-xl bg-gray-800 border border-gray-700">
+            <p className="text-xs font-bold text-gray-300 mb-2">{t('calendar.recurDeletePrompt')}</p>
+            <div className="flex flex-col gap-2">
+              <button
+                onClick={() => onDelete('one')}
+                className="w-full py-2 rounded-lg bg-red-600/20 hover:bg-red-600/30 text-red-300 text-xs font-bold transition-colors"
+              >
+                {t('calendar.recurScopeOne')}
+              </button>
+              <button
+                onClick={() => onDelete('future')}
+                className="w-full py-2 rounded-lg bg-red-600/20 hover:bg-red-600/30 text-red-300 text-xs font-bold transition-colors"
+              >
+                {t('calendar.recurScopeFuture')}
+              </button>
+              <button
+                onClick={() => onDelete('all')}
+                className="w-full py-2 rounded-lg bg-red-600 hover:bg-red-500 text-white text-xs font-bold transition-colors"
+              >
+                {t('calendar.recurScopeAll')}
+              </button>
+              <button
+                onClick={() => setShowConfirm(false)}
+                className="w-full py-1.5 rounded-lg text-gray-500 text-xs hover:text-gray-300 transition-colors"
+              >
+                {t('common.cancel')}
+              </button>
+            </div>
+          </div>
+        )}
       </motion.div>
     </motion.div>
   );
