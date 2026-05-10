@@ -203,6 +203,23 @@ export interface SlotResponseMessage {
   note?: string;
 }
 
+// ── Konflikt-Management (Welle D / 1080b) ───────────────────────────────────
+// Gegenvorschlag bei Termin-Konflikt: Empfänger schlägt eine alternative Zeit
+// vor (kind='counter') oder lehnt mit Grund ab (kind='decline').
+
+export interface EventAlternativeProposalMessage {
+  _t: 'event_alternative_proposal';
+  eventId: string;             // Bezug auf bestehenden Termin (Original-Event-ID)
+  proposalId: string;          // Eigene ID des Gegenvorschlags
+  fromAregolandId: string;
+  fromName: string;
+  kind: 'counter' | 'decline';
+  counterDate?: string;        // YYYY-MM-DD — bei kind='counter'
+  counterStartTime?: string;   // HH:mm — bei kind='counter'
+  counterDurationMinutes?: number;
+  note?: string;
+}
+
 // ── Absence & Booking Messages über P2P DataChannel ─────────────────────────
 
 export interface AbsenceUpdateMessage {
@@ -257,6 +274,7 @@ export class P2PManager {
   private calendarProposalResponseCb: ((roomId: string, response: CalendarProposalResponseMessage) => void) | null = null;
   private slotRequestCb: ((roomId: string, request: SlotRequestMessage) => void) | null = null;
   private slotResponseCb: ((roomId: string, response: SlotResponseMessage) => void) | null = null;
+  private eventAlternativeProposalCb: ((roomId: string, msg: EventAlternativeProposalMessage) => void) | null = null;
   private absenceUpdateCb: ((roomId: string, update: AbsenceUpdateMessage) => void) | null = null;
   private bookingUpdateCb: ((roomId: string, update: BookingUpdateMessage) => void) | null = null;
   private timetableStatusCb: ((roomId: string, update: TimetableStatusMessage) => void) | null = null;
@@ -283,6 +301,7 @@ export class P2PManager {
   onCalendarProposalResponse(cb: (roomId: string, response: CalendarProposalResponseMessage) => void) { this.calendarProposalResponseCb = cb; }
   onSlotRequest(cb: (roomId: string, request: SlotRequestMessage) => void) { this.slotRequestCb = cb; }
   onSlotResponse(cb: (roomId: string, response: SlotResponseMessage) => void) { this.slotResponseCb = cb; }
+  onEventAlternativeProposal(cb: (roomId: string, msg: EventAlternativeProposalMessage) => void) { this.eventAlternativeProposalCb = cb; }
   onAbsenceUpdate(cb: (roomId: string, update: AbsenceUpdateMessage) => void) { this.absenceUpdateCb = cb; }
   onBookingUpdate(cb: (roomId: string, update: BookingUpdateMessage) => void) { this.bookingUpdateCb = cb; }
   onTimetableStatus(cb: (roomId: string, update: TimetableStatusMessage) => void) { this.timetableStatusCb = cb; }
@@ -484,6 +503,17 @@ export class P2PManager {
     if (!this.isEncryptionReady(c)) return false;
     try {
       const encrypted = await this.encryptForConn(c, JSON.stringify(response), 'slot_response');
+      c.channel.send(encrypted);
+      return true;
+    } catch { return false; }
+  }
+
+  /** Sendet einen Gegenvorschlag/Ablehnung bei Termin-Konflikt (Welle D / 1080b) */
+  async sendEventAlternativeProposal(roomId: string, msg: EventAlternativeProposalMessage): Promise<boolean> {
+    const c = this.conns.get(roomId);
+    if (!this.isEncryptionReady(c)) return false;
+    try {
+      const encrypted = await this.encryptForConn(c, JSON.stringify(msg), 'event_alternative_proposal');
       c.channel.send(encrypted);
       return true;
     } catch { return false; }
@@ -889,6 +919,11 @@ export class P2PManager {
           try {
             const response = JSON.parse(text) as SlotResponseMessage;
             if (response._t === 'slot_response') this.slotResponseCb?.(c.roomId, response);
+          } catch { /* ignorieren */ }
+        } else if (msg.t === 'event_alternative_proposal') {
+          try {
+            const altMsg = JSON.parse(text) as EventAlternativeProposalMessage;
+            if (altMsg._t === 'event_alternative_proposal') this.eventAlternativeProposalCb?.(c.roomId, altMsg);
           } catch { /* ignorieren */ }
         } else if (msg.t === 'absence_update') {
           try {

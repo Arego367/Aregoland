@@ -128,6 +128,11 @@ export interface CalendarEvent {
   invitees?: EventInvitee[];  // Invited contacts with RSVP status
   organizerAregolandId?: string;  // Who created/owns this event
   shielded?: boolean;   // Privacy-Shield (Lite): event stays local — never shared to spaces or invitees. Still syncs to own devices via device-sync.
+  // Welle D / 1080b — Konflikt-Management.
+  // 'fixed': fest, nicht verschiebbar (z.B. Termin in fixed_meeting-Block, oder explizit so markiert).
+  // 'flexible': verschiebbar bei Konflikt — Default. Bestand ohne Feld wird wie 'flexible' behandelt.
+  // 'proposal': noch unbestätigte Slot-Anfrage aus 1080a (slot_request mit Status pending).
+  priority?: 'fixed' | 'flexible' | 'proposal';
   updatedAt?: string;   // ISO datetime — Last-Write-Wins-Anker für Multi-Device-Sync (1079). Bestand ohne Feld → epoch.
 }
 
@@ -309,3 +314,36 @@ export interface CalendarBirthday {
 }
 
 export type { UserIdentity } from "@/app/auth/identity";
+
+// ── Tasks / TaskLists types (Tag-Modul, 1086a) ──
+
+export type TaskStatus = 'open' | 'done' | 'snoozed';
+
+export interface Task {
+  id: string;
+  title: string;
+  /** ISO date YYYY-MM-DD. Optional — Tasks ohne Datum rollen automatisch mit. */
+  dueDate?: string;
+  status: TaskStatus;
+  /** ISO datetime der Erstellung. */
+  createdAt: string;
+  /** ISO datetime — bis wann snoozed. Nur gesetzt wenn status === 'snoozed'. */
+  snoozedUntil?: string;
+  /** RFC 5545 RRULE-String (z.B. FREQ=WEEKLY;INTERVAL=1), analog zu CalendarEvent.rrule. */
+  recurrence?: string;
+  /** Optionaler Verweis auf eine TaskList. Tasks ohne listId sind freistehend. */
+  listId?: string;
+}
+
+export interface TaskList {
+  id: string;
+  title: string;
+  /**
+   * Tasks dieser Liste — bei loadTaskLists() zur Laufzeit aus aregoland_tasks
+   * zusammengeführt. In aregoland_task_lists selbst nicht persistiert (Wahrheit
+   * ist die flache Tasks-Liste).
+   */
+  items: Task[];
+  /** ISO datetime der Erstellung. */
+  createdAt: string;
+}

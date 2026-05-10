@@ -1,6 +1,6 @@
 import { useState, useMemo, useEffect, useCallback, useRef, useLayoutEffect } from "react";
 import { useTranslation } from 'react-i18next';
-import { ArrowLeft, Plus, ChevronLeft, ChevronRight, X, Trash2, Edit2, Clock, CalendarPlus, Search, Repeat, Layers, UserPlus, Check, XCircle, HelpCircle, Timer, GripVertical, Settings, ChevronDown, ChevronUp, Tag, Save, BellOff, Bell, Users, Cake, Import, PenLine, EyeOff, Upload, ListFilter, Briefcase, Lock, Dumbbell, CheckCircle2 } from "lucide-react";
+import { ArrowLeft, Plus, ChevronLeft, ChevronRight, X, Trash2, Edit2, Clock, CalendarPlus, Search, Repeat, Layers, UserPlus, Check, XCircle, HelpCircle, Timer, GripVertical, Settings, ChevronDown, ChevronUp, Tag, Save, BellOff, Bell, Users, Cake, Import, PenLine, EyeOff, Upload, ListFilter, Briefcase, Lock, Dumbbell, CheckCircle2, AlertTriangle } from "lucide-react";
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
 import ProfileAvatar from "./ProfileAvatar";
 import AppHeader from "./AppHeader";
@@ -29,6 +29,12 @@ import {
   broadcastLabelRemove,
 } from "@/app/lib/calendar-sync";
 import IcsImportModal from "./IcsImportModal";
+import {
+  loadAlternativeProposals,
+  resolveAlternativeProposal,
+  subscribeAltProposalsChanged,
+  type ReceivedEventAlternativeProposal,
+} from "@/app/lib/event-alternative-proposals";
 import SlotRequestForm from "./SlotRequestForm";
 import SlotPickerModal from "./SlotPickerModal";
 import CalendarPrioritiesModal from "./CalendarPrioritiesModal";
@@ -824,6 +830,50 @@ function mapSpaceColor(spaceColor: string): string {
   return map[spaceColor] || "blue";
 }
 
+// ── Konflikt-Management (Welle D / 1080b) ─────────────────────────────────────
+
+const CONFLICT_DISMISSAL_KEY = "aregoland_calendar_conflict_dismissals";
+
+function loadConflictDismissals(): Set<string> {
+  try {
+    const raw = localStorage.getItem(CONFLICT_DISMISSAL_KEY);
+    const list: string[] = raw ? JSON.parse(raw) : [];
+    return new Set(list);
+  } catch { return new Set(); }
+}
+
+function saveConflictDismissals(dismissals: Set<string>) {
+  localStorage.setItem(CONFLICT_DISMISSAL_KEY, JSON.stringify(Array.from(dismissals)));
+}
+
+/** Konflikt-Pärchen-Schlüssel: stabile Sortierung der IDs + Datum. */
+function conflictPairKey(aId: string, bId: string, date: string): string {
+  return aId < bId ? `${aId}|${bId}|${date}` : `${bId}|${aId}|${date}`;
+}
+
+type ConflictKind = 'fixed_vs_flexible' | 'fixed_vs_fixed' | 'flexible_vs_flexible' | 'with_proposal';
+
+interface EventConflict {
+  date: string;
+  a: CalendarEvent;
+  b: CalendarEvent;
+  kind: ConflictKind;
+  key: string;
+}
+
+function eventPriority(ev: CalendarEvent): 'fixed' | 'flexible' | 'proposal' {
+  return ev.priority ?? 'flexible';
+}
+
+function classifyConflict(a: CalendarEvent, b: CalendarEvent): ConflictKind {
+  const pa = eventPriority(a);
+  const pb = eventPriority(b);
+  if (pa === 'proposal' || pb === 'proposal') return 'with_proposal';
+  if (pa === 'fixed' && pb === 'fixed') return 'fixed_vs_fixed';
+  if (pa === 'flexible' && pb === 'flexible') return 'flexible_vs_flexible';
+  return 'fixed_vs_flexible';
+}
+
 // ── Component ────────────────────────────────────────────────────────────────
 
 type View = "month" | "days";
@@ -1134,6 +1184,63 @@ export default function CalendarScreen({ onBack, onOpenProfile, onOpenQRCode, on
     }
     return m;
   }, [events, expansionRange, layers, spaceEvents, invitations, subscriptions, subscribedEvents]);
+
+  // ── Konflikt-Management (Welle D / 1080b) ──────────────────────────────────
+  // Erkennt überlappende eigene/persönliche Termine pro Tag. Allday, Spaces-
+  // und Subscription-Events bleiben außen vor — die teilen sich keine echte
+  // Zeitachse mit dem Nutzer-Kalender.
+  const [conflictDismissals, setConflictDismissals] = useState<Set<string>>(loadConflictDismissals);
+  const [showConflictModal, setShowConflictModal] = useState(false);
+  const [altProposals, setAltProposals] = useState<ReceivedEventAlternativeProposal[]>(loadAlternativeProposals);
+
+  useEffect(() => {
+    const refresh = () => setAltProposals(loadAlternativeProposals());
+    return subscribeAltProposalsChanged(refresh);
+  }, []);
+
+  const conflicts = useMemo<EventConflict[]>(() => {
+    const all: EventConflict[] = [];
+    for (const [date, dayEvs] of eventsMap.entries()) {
+      if (dayEvs.length < 2) continue;
+      const personal = dayEvs.filter((e) =>
+        e.duration !== 'allday' &&
+        !e.id.startsWith('space-') &&
+        !e.id.startsWith('sub-')
+      );
+      personal.sort((a, b) => a.startTime.localeCompare(b.startTime));
+      for (let i = 0; i < personal.length; i++) {
+        const a = personal[i];
+        const aStart = toMinutes(a.startTime);
+        const aEnd = aStart + durationMinutes(a.duration, a.customDurationMinutes);
+        for (let j = i + 1; j < personal.length; j++) {
+          const b = personal[j];
+          const bStart = toMinutes(b.startTime);
+          if (bStart >= aEnd) break;
+          const bEnd = bStart + durationMinutes(b.duration, b.customDurationMinutes);
+          if (bEnd <= aStart) continue;
+          const key = conflictPairKey(a.id, b.id, date);
+          if (conflictDismissals.has(key)) continue;
+          all.push({ date, a, b, kind: classifyConflict(a, b), key });
+        }
+      }
+    }
+    return all;
+  }, [eventsMap, conflictDismissals]);
+
+  const conflictEventIds = useMemo(() => {
+    const ids = new Set<string>();
+    for (const c of conflicts) { ids.add(c.a.id); ids.add(c.b.id); }
+    return ids;
+  }, [conflicts]);
+
+  const dismissConflict = useCallback((c: EventConflict) => {
+    setConflictDismissals((prev) => {
+      const next = new Set(prev);
+      next.add(c.key);
+      saveConflictDismissals(next);
+      return next;
+    });
+  }, []);
 
   // Build a map of date-string -> birthdays for the visible range
   const birthdaysMap = useMemo(() => {
@@ -2056,6 +2163,20 @@ export default function CalendarScreen({ onBack, onOpenProfile, onOpenQRCode, on
         );
       })()}
 
+      {/* Konflikt-Pille (Welle D / 1080b) — über dem Tagesraster */}
+      {conflicts.length > 0 && (
+        <button
+          onClick={() => setShowConflictModal(true)}
+          className="mx-4 mb-2 flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-red-500/15 border border-red-500/40 text-red-300 hover:bg-red-500/25 transition-colors"
+        >
+          <span className="text-xs font-bold flex items-center gap-2">
+            <AlertTriangle size={14} />
+            {t('calendar.conflictPill', { count: conflicts.length })}
+          </span>
+          <ChevronRight size={14} />
+        </button>
+      )}
+
       {/* Content */}
       {view === "days" ? (
         <div className="flex-1 min-h-0 px-4 pb-4 flex flex-col">
@@ -2202,6 +2323,95 @@ export default function CalendarScreen({ onBack, onOpenProfile, onOpenQRCode, on
           onClose={() => setShowCalendarPriorities(false)}
         />
       )}
+
+      {/* Konflikt-Management Modal (Welle D / 1080b) */}
+      <AnimatePresence>
+        {showConflictModal && (
+          <ConflictModal
+            conflicts={conflicts}
+            altProposals={altProposals.filter((p) => !p.resolved)}
+            onAccept={(c) => dismissConflict(c)}
+            onIgnore={(c) => dismissConflict(c)}
+            onDecline={(c, target) => {
+              const myAregolandId = loadIdentity()?.aregolandId;
+              const ev = target;
+              // Eingeladenes Event (anderer Organizer) → RSVP=declined
+              if (ev.organizerAregolandId && ev.organizerAregolandId !== myAregolandId) {
+                updateRsvp(ev.id, 'declined');
+                setInvitations(loadInvitations());
+                window.dispatchEvent(new CustomEvent('aregoland-send-calendar-rsvp', {
+                  detail: { eventId: ev.id, organizerAregolandId: ev.organizerAregolandId, status: 'declined' },
+                }));
+              } else if (ev.invitees && ev.invitees.length > 0) {
+                // Eigener Termin mit Eingeladenen → decline-Pakettyp an alle Eingeladenen
+                for (const inv of ev.invitees) {
+                  if (myAregolandId && inv.aregolandId !== myAregolandId) {
+                    window.dispatchEvent(new CustomEvent('aregoland-send-event-alternative-proposal', {
+                      detail: {
+                        targetAregolandId: inv.aregolandId,
+                        eventId: ev.id,
+                        proposalId: generateId(),
+                        kind: 'decline',
+                        note: undefined,
+                      },
+                    }));
+                  }
+                }
+              }
+              dismissConflict(c);
+            }}
+            onPropose={(c, target, alt) => {
+              const myAregolandId = loadIdentity()?.aregolandId;
+              const ev = target;
+              const targetAregolandId = (ev.organizerAregolandId && ev.organizerAregolandId !== myAregolandId)
+                ? ev.organizerAregolandId
+                : (ev.invitees ?? []).map((i) => i.aregolandId).find((id) => id !== myAregolandId);
+              if (targetAregolandId) {
+                window.dispatchEvent(new CustomEvent('aregoland-send-event-alternative-proposal', {
+                  detail: {
+                    targetAregolandId,
+                    eventId: ev.id,
+                    proposalId: generateId(),
+                    kind: 'counter',
+                    counterDate: alt.date,
+                    counterStartTime: alt.startTime,
+                    counterDurationMinutes: alt.durationMinutes,
+                    note: alt.note,
+                  },
+                }));
+              }
+              dismissConflict(c);
+            }}
+            onApplyIncomingAlt={(prop) => {
+              // Organizer-Seite: Vorschlag eines Empfängers übernehmen → eigenen Termin verschieben.
+              if (prop.kind !== 'counter' || !prop.counterDate || !prop.counterStartTime) {
+                resolveAlternativeProposal(prop.proposalId);
+                return;
+              }
+              setEvents((prev) => {
+                const idx = prev.findIndex((e) => e.id === prop.eventId);
+                if (idx < 0) return prev;
+                const updated: CalendarEvent = stampUpdatedAt({
+                  ...prev[idx],
+                  date: prop.counterDate!,
+                  startTime: prop.counterStartTime!,
+                  ...(prop.counterDurationMinutes
+                    ? { duration: 'custom' as const, customDurationMinutes: prop.counterDurationMinutes }
+                    : {}),
+                });
+                const next = [...prev];
+                next[idx] = updated;
+                broadcastEventUpsert(updated, 'update');
+                scheduleSWReminder(updated);
+                return next;
+              });
+              resolveAlternativeProposal(prop.proposalId);
+            }}
+            onDismissIncomingAlt={(prop) => resolveAlternativeProposal(prop.proposalId)}
+            onClose={() => setShowConflictModal(false)}
+          />
+        )}
+      </AnimatePresence>
 
       {/* Event Detail Modal */}
       <AnimatePresence>
@@ -2647,7 +2857,7 @@ function colorLabelSummary(
 
 // ── Pill Section Component ──────────────────────────────────────────────────
 
-type PillSection = 'reminder' | 'recurrence' | 'colorLabel';
+type PillSection = 'reminder' | 'recurrence' | 'colorLabel' | 'priority';
 
 function SectionPill({
   label,
@@ -2767,6 +2977,16 @@ function EventFormModal({
   const [address, setAddress] = useState(initial?.address ?? "");
   const [note, setNote] = useState(initial?.note ?? "");
   const [shielded, setShielded] = useState<boolean>(initial?.shielded ?? false);
+  // Welle D / 1080b — priority. User darf 'fixed' / 'flexible' wählen;
+  // 'proposal' kommt aus Sub a (slot_request) und ist im Form nicht selektierbar.
+  const [priority, setPriority] = useState<'fixed' | 'flexible'>(() => {
+    if (initial?.priority === 'fixed') return 'fixed';
+    if (initial?.priority === 'flexible') return 'flexible';
+    return 'flexible';
+  });
+  // True sobald der Nutzer die Pille manuell umgelegt hat — verhindert dass
+  // der fixed_meeting-Auto-Default die explizite Wahl überschreibt.
+  const [priorityTouched, setPriorityTouched] = useState<boolean>(initial?.priority !== undefined);
 
   // Recurrence state
   const initialFreq = (() => {
@@ -2943,6 +3163,11 @@ function EventFormModal({
     const effectiveScope: RecurrenceScope = recurrenceScope ?? 'all';
     // 'one' → Standalone-Event ohne rrule; Container splittet weiter.
     const draftRrule = effectiveScope === 'one' ? undefined : rrule;
+    // Welle D / 1080b: bei Termin in fixed_meeting-Block — Default-Vorschlag 'fixed'.
+    // Manuelle Wahl im Form überschreibt (priorityTouched-Flag).
+    const finalPriority: 'fixed' | 'flexible' = (!priorityTouched && overlappingBlocks.some((b) => b.blockType === 'fixed_meeting'))
+      ? 'fixed'
+      : priority;
     onSave({
       id: initial?.id ?? generateId(),
       title: title.trim(),
@@ -2961,6 +3186,7 @@ function EventFormModal({
       exdates: effectiveScope === 'all' ? initial?.exdates : undefined,
       invitees,
       shielded,
+      priority: finalPriority,
     }, isSeriesInstance ? {
       scope: effectiveScope,
       instanceDate: instanceDate ?? undefined,
@@ -3457,6 +3683,42 @@ function EventFormModal({
             </div>
           </div>
         ))}
+
+        {/* Priority-Pille (Welle D / 1080b) — fest vs. flexibel bei Konflikt */}
+        {(() => {
+          const autoFixed = !priorityTouched && overlappingBlocks.some((b) => b.blockType === 'fixed_meeting');
+          const effective: 'fixed' | 'flexible' = autoFixed ? 'fixed' : priority;
+          return (
+            <div className="mb-3 px-4 py-2.5 rounded-xl bg-gray-800 border border-gray-700">
+              <div className="flex items-center justify-between gap-2 mb-2">
+                <span className="text-xs font-bold text-gray-400">{t('calendar.priorityLabel')}</span>
+                {autoFixed && <span className="text-[10px] text-amber-400 font-bold">{t('calendar.priorityAutoFixed')}</span>}
+              </div>
+              <div className="flex gap-2">
+                <button
+                  type="button"
+                  onClick={() => { setPriority('fixed'); setPriorityTouched(true); }}
+                  className={`flex-1 px-3 py-1.5 rounded-lg text-xs font-bold transition-colors ${
+                    effective === 'fixed' ? "bg-rose-600 text-white" : "bg-gray-700 text-gray-300 hover:bg-gray-600"
+                  }`}
+                >
+                  <Lock size={12} className="inline mr-1" />
+                  {t('calendar.priorityFixed')}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => { setPriority('flexible'); setPriorityTouched(true); }}
+                  className={`flex-1 px-3 py-1.5 rounded-lg text-xs font-bold transition-colors ${
+                    effective === 'flexible' ? "bg-emerald-600 text-white" : "bg-gray-700 text-gray-300 hover:bg-gray-600"
+                  }`}
+                >
+                  {t('calendar.priorityFlexible')}
+                </button>
+              </div>
+              <p className="text-[11px] text-gray-500 mt-2">{t('calendar.priorityHint')}</p>
+            </div>
+          );
+        })()}
 
         {/* Privat-Toggle (Privacy-Shield Lite) — Termin lebt nur lokal, kein Teilen an Räume oder Eingeladene */}
         <button
@@ -5271,5 +5533,248 @@ function SlotOutboxModal({
         </div>
       </div>
     </div>
+  );
+}
+
+// ── Konflikt-Modal (Welle D / 1080b) ─────────────────────────────────────────
+
+function ConflictModal({
+  conflicts,
+  altProposals,
+  onAccept,
+  onIgnore,
+  onDecline,
+  onPropose,
+  onApplyIncomingAlt,
+  onDismissIncomingAlt,
+  onClose,
+}: {
+  conflicts: EventConflict[];
+  altProposals: ReceivedEventAlternativeProposal[];
+  onAccept: (c: EventConflict) => void;
+  onIgnore: (c: EventConflict) => void;
+  onDecline: (c: EventConflict, target: CalendarEvent) => void;
+  onPropose: (c: EventConflict, target: CalendarEvent, alt: { date: string; startTime: string; durationMinutes?: number; note?: string }) => void;
+  onApplyIncomingAlt: (prop: ReceivedEventAlternativeProposal) => void;
+  onDismissIncomingAlt: (prop: ReceivedEventAlternativeProposal) => void;
+  onClose: () => void;
+}) {
+  const { t } = useTranslation();
+  const [proposeFor, setProposeFor] = useState<{ key: string; ev: CalendarEvent } | null>(null);
+  const [propDate, setPropDate] = useState("");
+  const [propStart, setPropStart] = useState("");
+  const [propDuration, setPropDuration] = useState<number>(60);
+  const [propNote, setPropNote] = useState("");
+
+  const openPropose = (c: EventConflict, ev: CalendarEvent) => {
+    setProposeFor({ key: c.key, ev });
+    setPropDate(ev.date);
+    setPropStart(ev.startTime);
+    setPropDuration(durationMinutes(ev.duration, ev.customDurationMinutes));
+    setPropNote("");
+  };
+
+  const sendProposal = (c: EventConflict) => {
+    if (!proposeFor || !propDate || !propStart) return;
+    onPropose(c, proposeFor.ev, {
+      date: propDate,
+      startTime: propStart,
+      durationMinutes: propDuration,
+      note: propNote.trim() || undefined,
+    });
+    setProposeFor(null);
+  };
+
+  const kindLabel = (k: ConflictKind) =>
+    k === 'fixed_vs_fixed' ? t('calendar.conflictKindFixedFixed')
+      : k === 'flexible_vs_flexible' ? t('calendar.conflictKindFlexFlex')
+      : k === 'with_proposal' ? t('calendar.conflictKindWithProposal')
+      : t('calendar.conflictKindFixedFlex');
+
+  return (
+    <motion.div
+      initial={{ opacity: 0 }}
+      animate={{ opacity: 1 }}
+      exit={{ opacity: 0 }}
+      className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-end justify-center"
+      onClick={onClose}
+    >
+      <motion.div
+        initial={{ y: "100%" }}
+        animate={{ y: 0 }}
+        exit={{ y: "100%" }}
+        transition={{ type: "spring", damping: 30, stiffness: 350 }}
+        onClick={(e) => e.stopPropagation()}
+        className="w-full max-w-lg max-h-[90vh] overflow-y-auto bg-gray-900 rounded-t-3xl border-t border-gray-700 p-5"
+      >
+        <div className="flex items-center justify-between mb-4">
+          <h2 className="text-base font-bold flex items-center gap-2 text-red-300">
+            <AlertTriangle size={18} />
+            {t('calendar.conflictModalTitle')}
+          </h2>
+          <button onClick={onClose} className="p-2 rounded-full hover:bg-gray-800"><X size={18} /></button>
+        </div>
+
+        {altProposals.length > 0 && (
+          <div className="mb-4">
+            <div className="text-xs font-bold text-gray-400 uppercase mb-2">{t('calendar.altInboxTitle')}</div>
+            <div className="space-y-2">
+              {altProposals.map((p) => (
+                <div key={p.proposalId} className="rounded-xl bg-amber-500/10 border border-amber-500/30 p-3">
+                  <div className="text-xs text-amber-300 font-bold mb-1">
+                    {p.kind === 'counter' ? t('calendar.altKindCounter') : t('calendar.altKindDecline')} — {p.fromName}
+                  </div>
+                  {p.kind === 'counter' && p.counterDate && p.counterStartTime && (
+                    <div className="text-sm text-white">
+                      {p.counterDate} · {p.counterStartTime}
+                      {p.counterDurationMinutes ? ` (${p.counterDurationMinutes} Min)` : ''}
+                    </div>
+                  )}
+                  {p.note && <div className="text-xs text-gray-400 mt-1">{p.note}</div>}
+                  <div className="flex gap-2 mt-2">
+                    {p.kind === 'counter' && (
+                      <button
+                        onClick={() => onApplyIncomingAlt(p)}
+                        className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold"
+                      >
+                        {t('calendar.altApply')}
+                      </button>
+                    )}
+                    <button
+                      onClick={() => onDismissIncomingAlt(p)}
+                      className="px-3 py-1.5 rounded-lg bg-gray-700 hover:bg-gray-600 text-gray-200 text-xs font-bold"
+                    >
+                      {t('calendar.altDismiss')}
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {conflicts.length === 0 && altProposals.length === 0 && (
+          <p className="text-sm text-gray-500 text-center py-6">{t('calendar.conflictNone')}</p>
+        )}
+
+        <div className="space-y-3">
+          {conflicts.map((c) => {
+            const advice = c.kind === 'fixed_vs_flexible' ? t('calendar.conflictAdviceFixedFlex')
+              : c.kind === 'fixed_vs_fixed' ? t('calendar.conflictAdviceFixedFixed')
+              : c.kind === 'with_proposal' ? t('calendar.conflictAdviceWithProposal')
+              : t('calendar.conflictAdviceFlexFlex');
+            const suggestedTarget: CalendarEvent =
+              c.kind === 'fixed_vs_flexible'
+                ? (eventPriority(c.a) === 'fixed' ? c.b : c.a)
+                : c.b;
+            const proposeOpenFor = proposeFor?.key === c.key ? proposeFor.ev : null;
+
+            return (
+              <div key={c.key} className="rounded-xl bg-gray-800/60 border border-gray-700 p-3">
+                <div className="text-[10px] font-bold uppercase text-red-300 mb-1">{kindLabel(c.kind)} · {c.date}</div>
+                <div className="text-sm text-white">
+                  <div className="flex justify-between gap-2">
+                    <span className="font-semibold truncate">{c.a.title}</span>
+                    <span className="tabular-nums text-gray-400 text-xs shrink-0">{c.a.startTime} ({eventPriority(c.a)})</span>
+                  </div>
+                  <div className="flex justify-between gap-2">
+                    <span className="font-semibold truncate">{c.b.title}</span>
+                    <span className="tabular-nums text-gray-400 text-xs shrink-0">{c.b.startTime} ({eventPriority(c.b)})</span>
+                  </div>
+                </div>
+                <p className="text-[11px] text-gray-400 italic mt-2">{advice}</p>
+
+                {!proposeOpenFor && (
+                  <div className="grid grid-cols-2 gap-2 mt-3">
+                    <button
+                      onClick={() => onAccept(c)}
+                      className="px-3 py-1.5 rounded-lg bg-emerald-600/80 hover:bg-emerald-500 text-white text-xs font-bold"
+                    >
+                      {t('calendar.conflictActionAccept')}
+                    </button>
+                    <button
+                      onClick={() => onDecline(c, suggestedTarget)}
+                      className="px-3 py-1.5 rounded-lg bg-rose-600/80 hover:bg-rose-500 text-white text-xs font-bold"
+                    >
+                      {t('calendar.conflictActionDecline')}
+                    </button>
+                    <button
+                      onClick={() => openPropose(c, suggestedTarget)}
+                      className="px-3 py-1.5 rounded-lg bg-blue-600/80 hover:bg-blue-500 text-white text-xs font-bold"
+                    >
+                      {t('calendar.conflictActionPropose')}
+                    </button>
+                    <button
+                      onClick={() => onIgnore(c)}
+                      className="px-3 py-1.5 rounded-lg bg-gray-700 hover:bg-gray-600 text-gray-200 text-xs font-bold"
+                    >
+                      {t('calendar.conflictActionIgnore')}
+                    </button>
+                  </div>
+                )}
+
+                {proposeOpenFor && (
+                  <div className="mt-3 space-y-2 border-t border-gray-700 pt-3">
+                    <div className="text-[11px] text-gray-400">
+                      {t('calendar.conflictProposeFor', { title: proposeOpenFor.title })}
+                    </div>
+                    <div className="grid grid-cols-3 gap-2">
+                      <input
+                        type="date"
+                        value={propDate}
+                        onChange={(e) => setPropDate(e.target.value)}
+                        className="px-2 py-1.5 rounded-lg bg-gray-800 border border-gray-700 text-white text-xs [color-scheme:dark]"
+                      />
+                      <input
+                        type="text"
+                        inputMode="numeric"
+                        placeholder="hh:mm"
+                        value={propStart}
+                        onChange={(e) => setPropStart(e.target.value)}
+                        onBlur={(e) => {
+                          const f = formatTimeInput(e.target.value);
+                          if (f) setPropStart(f);
+                        }}
+                        className="px-2 py-1.5 rounded-lg bg-gray-800 border border-gray-700 text-white text-xs tabular-nums"
+                      />
+                      <input
+                        type="number"
+                        min={5}
+                        max={1440}
+                        step={5}
+                        value={propDuration}
+                        onChange={(e) => setPropDuration(Math.max(5, parseInt(e.target.value) || 60))}
+                        className="px-2 py-1.5 rounded-lg bg-gray-800 border border-gray-700 text-white text-xs tabular-nums"
+                      />
+                    </div>
+                    <textarea
+                      value={propNote}
+                      onChange={(e) => setPropNote(e.target.value)}
+                      placeholder={t('calendar.conflictProposeNote')}
+                      className="w-full px-2 py-1.5 rounded-lg bg-gray-800 border border-gray-700 text-white text-xs resize-none"
+                      rows={2}
+                    />
+                    <div className="flex gap-2">
+                      <button
+                        onClick={() => sendProposal(c)}
+                        className="flex-1 px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-500 text-white text-xs font-bold"
+                      >
+                        {t('calendar.conflictProposeSend')}
+                      </button>
+                      <button
+                        onClick={() => setProposeFor(null)}
+                        className="px-3 py-1.5 rounded-lg bg-gray-700 hover:bg-gray-600 text-gray-200 text-xs font-bold"
+                      >
+                        {t('common.cancel')}
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      </motion.div>
+    </motion.div>
   );
 }

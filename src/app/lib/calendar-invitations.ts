@@ -194,17 +194,37 @@ export interface PendingSlotResponse {
   };
 }
 
+// Welle D / 1080b — Konflikt-Gegenvorschlag
+export interface PendingEventAlternativeProposal {
+  kind: "event_alternative_proposal";
+  proposalId: string;
+  message: {
+    _t: "event_alternative_proposal";
+    eventId: string;
+    proposalId: string;
+    fromAregolandId: string;
+    fromName: string;
+    kind: "counter" | "decline";
+    counterDate?: string;
+    counterStartTime?: string;
+    counterDurationMinutes?: number;
+    note?: string;
+  };
+}
+
 export type PendingCalendarItem =
   | PendingInvite
   | PendingRsvp
   | PendingProposal
   | PendingProposalResponse
   | PendingSlotRequest
-  | PendingSlotResponse;
+  | PendingSlotResponse
+  | PendingEventAlternativeProposal;
 
 function pendingItemKey(item: PendingCalendarItem): string {
   if (item.kind === "invite" || item.kind === "rsvp") return item.eventId;
   if (item.kind === "proposal" || item.kind === "proposal_response") return item.proposalId;
+  if (item.kind === "event_alternative_proposal") return item.proposalId;
   return item.requestId;
 }
 
