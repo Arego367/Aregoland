@@ -151,6 +151,30 @@ export interface CalendarRsvpMessage {
   status: 'accepted' | 'declined' | 'maybe';
 }
 
+// ── Calendar Proposal Messages (Kinder-Modus, Aufgabe 1083) ──────────────────
+
+export interface CalendarProposalMessage {
+  _t: 'calendar_proposal';
+  proposalId: string;
+  childAregolandId: string;
+  childName: string;
+  title: string;
+  date: string;        // YYYY-MM-DD
+  startTime: string;   // HH:mm
+  duration: '15min' | '30min' | '1h' | '2h' | 'allday' | 'custom';
+  customDurationMinutes?: number;
+  note?: string;
+}
+
+export interface CalendarProposalResponseMessage {
+  _t: 'calendar_proposal_response';
+  proposalId: string;
+  parentAregolandId: string;
+  parentName: string;
+  approved: boolean;
+  declineNote?: string;
+}
+
 // ── Absence & Booking Messages über P2P DataChannel ─────────────────────────
 
 export interface AbsenceUpdateMessage {
@@ -201,6 +225,8 @@ export class P2PManager {
   private readReceiptCb: ReadReceiptCb | null = null;
   private calendarInviteCb: ((roomId: string, invite: CalendarInviteMessage) => void) | null = null;
   private calendarRsvpCb: ((roomId: string, rsvp: CalendarRsvpMessage) => void) | null = null;
+  private calendarProposalCb: ((roomId: string, proposal: CalendarProposalMessage) => void) | null = null;
+  private calendarProposalResponseCb: ((roomId: string, response: CalendarProposalResponseMessage) => void) | null = null;
   private absenceUpdateCb: ((roomId: string, update: AbsenceUpdateMessage) => void) | null = null;
   private bookingUpdateCb: ((roomId: string, update: BookingUpdateMessage) => void) | null = null;
   private timetableStatusCb: ((roomId: string, update: TimetableStatusMessage) => void) | null = null;
@@ -223,6 +249,8 @@ export class P2PManager {
   onReadReceipt(cb: ReadReceiptCb) { this.readReceiptCb = cb; }
   onCalendarInvite(cb: (roomId: string, invite: CalendarInviteMessage) => void) { this.calendarInviteCb = cb; }
   onCalendarRsvp(cb: (roomId: string, rsvp: CalendarRsvpMessage) => void) { this.calendarRsvpCb = cb; }
+  onCalendarProposal(cb: (roomId: string, proposal: CalendarProposalMessage) => void) { this.calendarProposalCb = cb; }
+  onCalendarProposalResponse(cb: (roomId: string, response: CalendarProposalResponseMessage) => void) { this.calendarProposalResponseCb = cb; }
   onAbsenceUpdate(cb: (roomId: string, update: AbsenceUpdateMessage) => void) { this.absenceUpdateCb = cb; }
   onBookingUpdate(cb: (roomId: string, update: BookingUpdateMessage) => void) { this.bookingUpdateCb = cb; }
   onTimetableStatus(cb: (roomId: string, update: TimetableStatusMessage) => void) { this.timetableStatusCb = cb; }
@@ -380,6 +408,28 @@ export class P2PManager {
     if (!this.isEncryptionReady(c)) return false;
     try {
       const encrypted = await this.encryptForConn(c, JSON.stringify(rsvp), 'calendar_rsvp');
+      c.channel.send(encrypted);
+      return true;
+    } catch { return false; }
+  }
+
+  /** Sendet einen Kind-Termin-Vorschlag an den Verwalter (Kinder-Modus, 1083) */
+  async sendCalendarProposal(roomId: string, proposal: CalendarProposalMessage): Promise<boolean> {
+    const c = this.conns.get(roomId);
+    if (!this.isEncryptionReady(c)) return false;
+    try {
+      const encrypted = await this.encryptForConn(c, JSON.stringify(proposal), 'calendar_proposal');
+      c.channel.send(encrypted);
+      return true;
+    } catch { return false; }
+  }
+
+  /** Sendet die Verwalter-Antwort auf einen Kind-Termin-Vorschlag (1083) */
+  async sendCalendarProposalResponse(roomId: string, response: CalendarProposalResponseMessage): Promise<boolean> {
+    const c = this.conns.get(roomId);
+    if (!this.isEncryptionReady(c)) return false;
+    try {
+      const encrypted = await this.encryptForConn(c, JSON.stringify(response), 'calendar_proposal_response');
       c.channel.send(encrypted);
       return true;
     } catch { return false; }
@@ -765,6 +815,16 @@ export class P2PManager {
           try {
             const rsvp = JSON.parse(text) as CalendarRsvpMessage;
             if (rsvp._t === 'calendar_rsvp') this.calendarRsvpCb?.(c.roomId, rsvp);
+          } catch { /* ignorieren */ }
+        } else if (msg.t === 'calendar_proposal') {
+          try {
+            const proposal = JSON.parse(text) as CalendarProposalMessage;
+            if (proposal._t === 'calendar_proposal') this.calendarProposalCb?.(c.roomId, proposal);
+          } catch { /* ignorieren */ }
+        } else if (msg.t === 'calendar_proposal_response') {
+          try {
+            const response = JSON.parse(text) as CalendarProposalResponseMessage;
+            if (response._t === 'calendar_proposal_response') this.calendarProposalResponseCb?.(c.roomId, response);
           } catch { /* ignorieren */ }
         } else if (msg.t === 'absence_update') {
           try {

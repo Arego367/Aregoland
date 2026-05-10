@@ -9,7 +9,7 @@ import type { CalendarEvent, RecurrenceFreq, CalendarLayer, EventInvitee, Invite
 import { DndContext, closestCenter, KeyboardSensor, PointerSensor, useSensor, useSensors, type DragEndEvent } from "@dnd-kit/core";
 import { arrayMove, SortableContext, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
-import { expandRecurrence, buildRRule, rruleLabel } from "@/app/lib/rrule";
+import { expandRecurrence, buildRRule, parseRRule, rruleLabel } from "@/app/lib/rrule";
 import { scheduleReminder as scheduleSWReminder, cancelReminder, checkReminders, scheduleBirthdayReminder, cancelBirthdayReminder, scheduleBlockReminder, cancelBlockReminder } from "@/app/lib/reminder-scheduler";
 import { loadInvitations, invitationsToEvents, updateRsvp, type ReceivedInvitation } from "@/app/lib/calendar-invitations";
 import { loadContacts, type StoredContact } from "@/app/auth/contacts";
@@ -133,6 +133,11 @@ const RECURRENCES: { value: RecurrenceFreq | "none"; labelKey: string }[] = [
   { value: "MONTHLY", labelKey: "calendar.recurMonthly" },
   { value: "YEARLY", labelKey: "calendar.recurYearly" },
 ];
+
+const BYDAY_ORDER = ["MO", "TU", "WE", "TH", "FR", "SA", "SU"] as const;
+const BYDAY_LABELS: Record<string, string> = {
+  MO: "Mo", TU: "Di", WE: "Mi", TH: "Do", FR: "Fr", SA: "Sa", SU: "So",
+};
 
 function toDateStr(d: Date): string {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
@@ -2139,6 +2144,10 @@ function EventFormModal({
     }
     return defaults.customRecurrenceUnit ?? 'days';
   });
+  const [selectedWeekdays, setSelectedWeekdays] = useState<string[]>(() => {
+    if (!initial?.rrule) return [];
+    return parseRRule(initial.rrule)?.byday ?? [];
+  });
 
   // Labels
   const [labels, setLabels] = useState<CalendarLabel[]>(() => loadLabels());
@@ -2262,10 +2271,19 @@ function EventFormModal({
   const handleSave = () => {
     if (!title.trim()) return;
     let rrule: string | undefined;
+    const weeklyByday = selectedWeekdays.length > 0 ? selectedWeekdays : undefined;
     if (recurrence === "custom") {
-      rrule = buildRRule({ freq: recurrenceUnitToFreq(customRecUnit), interval: customRecInterval });
+      const customFreq = recurrenceUnitToFreq(customRecUnit);
+      rrule = buildRRule({
+        freq: customFreq,
+        interval: customRecInterval,
+        byday: customFreq === "WEEKLY" ? weeklyByday : undefined,
+      });
     } else if (recurrence !== "none") {
-      rrule = buildRRule({ freq: recurrence });
+      rrule = buildRRule({
+        freq: recurrence,
+        byday: recurrence === "WEEKLY" ? weeklyByday : undefined,
+      });
     }
     const customReminderMinutes = reminder === 'custom'
       ? toCustomReminderMinutes(customReminderValue, customReminderUnit)
@@ -2575,6 +2593,32 @@ function EventFormModal({
                 <option value="months">{t('calendar.unitMonths')}</option>
                 <option value="years">{t('calendar.unitYears')}</option>
               </select>
+            </div>
+          )}
+          {(recurrence === 'WEEKLY' || (recurrence === 'custom' && customRecUnit === 'weeks')) && (
+            <div className="mt-3">
+              <div className="text-xs text-gray-400 mb-2">{t('calendar.recurWeekdays')}</div>
+              <div className="flex flex-wrap gap-2">
+                {BYDAY_ORDER.map((code) => {
+                  const active = selectedWeekdays.includes(code);
+                  return (
+                    <button
+                      key={code}
+                      type="button"
+                      onClick={() =>
+                        setSelectedWeekdays((prev) =>
+                          prev.includes(code) ? prev.filter((c) => c !== code) : [...prev, code]
+                        )
+                      }
+                      className={`w-9 h-9 rounded-full text-xs font-bold transition-colors ${
+                        active ? "bg-blue-600 text-white" : "bg-gray-800 text-gray-400 hover:text-white"
+                      }`}
+                    >
+                      {BYDAY_LABELS[code]}
+                    </button>
+                  );
+                })}
+              </div>
             </div>
           )}
         </SectionPill>

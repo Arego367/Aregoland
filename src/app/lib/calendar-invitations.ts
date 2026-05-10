@@ -120,7 +120,42 @@ export interface PendingRsvp {
   };
 }
 
-export type PendingCalendarItem = PendingInvite | PendingRsvp;
+export interface PendingProposal {
+  kind: "proposal";
+  proposalId: string;
+  proposal: {
+    _t: "calendar_proposal";
+    proposalId: string;
+    childAregolandId: string;
+    childName: string;
+    title: string;
+    date: string;
+    startTime: string;
+    duration: CalendarEvent["duration"];
+    customDurationMinutes?: number;
+    note?: string;
+  };
+}
+
+export interface PendingProposalResponse {
+  kind: "proposal_response";
+  proposalId: string;
+  response: {
+    _t: "calendar_proposal_response";
+    proposalId: string;
+    parentAregolandId: string;
+    parentName: string;
+    approved: boolean;
+    declineNote?: string;
+  };
+}
+
+export type PendingCalendarItem = PendingInvite | PendingRsvp | PendingProposal | PendingProposalResponse;
+
+function pendingItemKey(item: PendingCalendarItem): string {
+  if (item.kind === "invite" || item.kind === "rsvp") return item.eventId;
+  return item.proposalId;
+}
 
 export function loadCalendarPending(roomId: string): PendingCalendarItem[] {
   try {
@@ -130,15 +165,20 @@ export function loadCalendarPending(roomId: string): PendingCalendarItem[] {
 
 export function addCalendarPending(roomId: string, item: PendingCalendarItem) {
   const queue = loadCalendarPending(roomId);
-  // Dedupe: für RSVPs gleichen Events ersetzen, für Invites ebenfalls (Updates)
-  const filtered = queue.filter((q) => !(q.kind === item.kind && q.eventId === item.eventId));
+  const key = pendingItemKey(item);
+  // Dedupe: gleiche Art + gleicher Schlüssel ersetzen
+  const filtered = queue.filter((q) => !(q.kind === item.kind && pendingItemKey(q) === key));
   filtered.push(item);
   localStorage.setItem(PENDING_PREFIX + roomId, JSON.stringify(filtered));
 }
 
-export function removeCalendarPending(roomId: string, kind: "invite" | "rsvp", eventId: string) {
+export function removeCalendarPending(
+  roomId: string,
+  kind: PendingCalendarItem["kind"],
+  key: string,
+) {
   const queue = loadCalendarPending(roomId);
-  const remaining = queue.filter((q) => !(q.kind === kind && q.eventId === eventId));
+  const remaining = queue.filter((q) => !(q.kind === kind && pendingItemKey(q) === key));
   if (remaining.length === 0) localStorage.removeItem(PENDING_PREFIX + roomId);
   else localStorage.setItem(PENDING_PREFIX + roomId, JSON.stringify(remaining));
 }

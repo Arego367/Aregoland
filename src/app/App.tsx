@@ -77,6 +77,10 @@ import {
   type PendingCalendarItem,
 } from "@/app/lib/calendar-invitations";
 import { applyReceivedRsvp } from "@/app/lib/calendar-events-store";
+import {
+  addInboxEntry as addProposalInboxEntry,
+  saveVisibleSpaceIds,
+} from "@/app/lib/calendar-proposals";
 import { Phone, PhoneOff, Video } from "lucide-react";
 import { motion, AnimatePresence } from "motion/react";
 
@@ -343,10 +347,22 @@ export default function App() {
     async function flushPendingCalendar(roomId: string) {
       const items = loadCalendarPending(roomId);
       for (const item of items) {
-        const ok = item.kind === 'invite'
-          ? await manager.sendCalendarInvite(roomId, item.invite)
-          : await manager.sendCalendarRsvp(roomId, item.rsvp);
-        if (ok) removeCalendarPending(roomId, item.kind, item.eventId);
+        let ok = false;
+        let key = '';
+        if (item.kind === 'invite') {
+          ok = await manager.sendCalendarInvite(roomId, item.invite);
+          key = item.eventId;
+        } else if (item.kind === 'rsvp') {
+          ok = await manager.sendCalendarRsvp(roomId, item.rsvp);
+          key = item.eventId;
+        } else if (item.kind === 'proposal') {
+          ok = await manager.sendCalendarProposal(roomId, item.proposal);
+          key = item.proposalId;
+        } else if (item.kind === 'proposal_response') {
+          ok = await manager.sendCalendarProposalResponse(roomId, item.response);
+          key = item.proposalId;
+        }
+        if (ok) removeCalendarPending(roomId, item.kind, key);
         else break; // Verbindung wieder weg
       }
     }
@@ -456,6 +472,37 @@ export default function App() {
     // Kalender-RSVP vom Peer (Eingeladenem) empfangen → an Termin im Store anwenden
     manager.onCalendarRsvp((_roomId, rsvp) => {
       applyReceivedRsvp(rsvp.eventId, rsvp.responderAregolandId, rsvp.status);
+    });
+
+    // Aufgabe 1083: Kind-Termin-Vorschlag (an Verwalter) empfangen → Inbox
+    manager.onCalendarProposal((_roomId, proposal) => {
+      const me = loadIdentity();
+      addProposalInboxEntry({
+        proposalId: proposal.proposalId,
+        childAregolandId: proposal.childAregolandId,
+        childName: proposal.childName,
+        parentAregolandId: me?.aregolandId ?? '',
+        title: proposal.title,
+        date: proposal.date,
+        startTime: proposal.startTime,
+        duration: proposal.duration,
+        customDurationMinutes: proposal.customDurationMinutes,
+        note: proposal.note,
+        createdAt: new Date().toISOString(),
+      });
+    });
+
+    // Aufgabe 1083: Verwalter-Antwort auf Kind-Vorschlag empfangen → CalendarScreen reagiert
+    manager.onCalendarProposalResponse((_roomId, response) => {
+      window.dispatchEvent(new CustomEvent('aregoland-receive-calendar-proposal-response', {
+        detail: {
+          proposalId: response.proposalId,
+          parentAregolandId: response.parentAregolandId,
+          parentName: response.parentName,
+          approved: response.approved,
+          declineNote: response.declineNote,
+        },
+      }));
     });
 
     // Kontakt-Entfernung vom Peer über DataChannel empfangen
@@ -946,6 +993,15 @@ export default function App() {
                 .then(data => {
                   if (data?.pending?.length) {
                     for (const entry of data.pending) {
+                      // Aufgabe 1083: visible_spaces — payload als JSON-Whitelist persistieren.
+                      if (entry.kategorie === 'visible_spaces' && typeof entry.payload_encrypted === 'string' && entry.payload_encrypted) {
+                        try {
+                          const parsed = JSON.parse(entry.payload_encrypted);
+                          if (Array.isArray(parsed)) {
+                            saveVisibleSpaceIds(parsed.filter((x: unknown): x is string => typeof x === 'string'));
+                          }
+                        } catch { /* ignore */ }
+                      }
                       window.dispatchEvent(new CustomEvent('aregoland-child-settings-update', {
                         detail: { type: 'child_settings_update', child_id: identity.aregolandId, kategorie: entry.kategorie, guardian_id: entry.guardian_id, payload_encrypted: entry.payload_encrypted },
                       }));
@@ -1212,6 +1268,15 @@ export default function App() {
 
         // Kind: Verwalter hat Einstellung geaendert (child_settings_update)
         if (msg.type === 'child_settings_update' && msg.child_id && msg.kategorie) {
+          // Aufgabe 1083: visible_spaces \u2014 payload ist JSON-Array von Space-IDs (Whitelist).
+          if (msg.kategorie === 'visible_spaces' && typeof msg.payload_encrypted === 'string' && msg.payload_encrypted) {
+            try {
+              const parsed = JSON.parse(msg.payload_encrypted);
+              if (Array.isArray(parsed)) {
+                saveVisibleSpaceIds(parsed.filter((x: unknown): x is string => typeof x === 'string'));
+              }
+            } catch { /* ignore \u2014 falsches Format */ }
+          }
           window.dispatchEvent(new CustomEvent('aregoland-child-settings-update', { detail: msg }));
           const toastEl = document.createElement('div');
           toastEl.className = 'fixed top-4 left-1/2 -translate-x-1/2 z-50 bg-blue-600 text-white px-5 py-2.5 rounded-xl shadow-2xl text-sm font-medium max-w-xs text-center';
@@ -1957,18 +2022,68 @@ export default function App() {
       }
     };
 
+    // Aufgabe 1083: Kind-Vorschlag senden (Kind → Verwalter)
+    const onSendProposal = async (e: Event) => {
+      const detail = (e as CustomEvent<{ proposal: import("@/app/lib/calendar-proposals").CalendarProposal }>).detail;
+      const p = detail?.proposal;
+      if (!p) return;
+      if (p.parentAregolandId === myAregolandId) return;
+      const roomId = deriveRoomId(myAregolandId, p.parentAregolandId);
+      const proposalMsg = {
+        _t: 'calendar_proposal' as const,
+        proposalId: p.proposalId,
+        childAregolandId: p.childAregolandId,
+        childName: p.childName ?? myName,
+        title: p.title,
+        date: p.date,
+        startTime: p.startTime,
+        duration: p.duration,
+        customDurationMinutes: p.customDurationMinutes,
+        note: p.note,
+      };
+      const sent = await manager.sendCalendarProposal(roomId, proposalMsg);
+      if (!sent) {
+        addCalendarPending(roomId, { kind: 'proposal', proposalId: p.proposalId, proposal: proposalMsg });
+      }
+    };
+
+    // Aufgabe 1083: Verwalter-Antwort senden (Verwalter → Kind)
+    const onSendProposalResponse = async (e: Event) => {
+      const detail = (e as CustomEvent<{ proposalId: string; childAregolandId: string; approved: boolean; declineNote?: string }>).detail;
+      if (!detail?.proposalId || !detail?.childAregolandId) return;
+      if (detail.childAregolandId === myAregolandId) return;
+      const roomId = deriveRoomId(myAregolandId, detail.childAregolandId);
+      const responseMsg = {
+        _t: 'calendar_proposal_response' as const,
+        proposalId: detail.proposalId,
+        parentAregolandId: myAregolandId,
+        parentName: myName,
+        approved: detail.approved,
+        declineNote: detail.declineNote,
+      };
+      const sent = await manager.sendCalendarProposalResponse(roomId, responseMsg);
+      if (!sent) {
+        addCalendarPending(roomId, { kind: 'proposal_response', proposalId: detail.proposalId, response: responseMsg });
+      }
+    };
+
     window.addEventListener('aregoland-send-calendar-invite', onSendInvite);
     window.addEventListener('aregoland-send-calendar-rsvp', onSendRsvp);
+    window.addEventListener('aregoland-send-calendar-proposal', onSendProposal);
+    window.addEventListener('aregoland-send-calendar-proposal-response', onSendProposalResponse);
 
     // Beim Mount: alle bereits offenen Verbindungen auf gepufferte Pakete prüfen
     for (const roomId of listPendingRooms()) {
       const items = loadCalendarPending(roomId);
       (async () => {
         for (const item of items) {
-          const ok = item.kind === 'invite'
-            ? await manager.sendCalendarInvite(roomId, item.invite)
-            : await manager.sendCalendarRsvp(roomId, item.rsvp);
-          if (ok) removeCalendarPending(roomId, item.kind, item.eventId);
+          let ok = false;
+          let key = '';
+          if (item.kind === 'invite') { ok = await manager.sendCalendarInvite(roomId, item.invite); key = item.eventId; }
+          else if (item.kind === 'rsvp') { ok = await manager.sendCalendarRsvp(roomId, item.rsvp); key = item.eventId; }
+          else if (item.kind === 'proposal') { ok = await manager.sendCalendarProposal(roomId, item.proposal); key = item.proposalId; }
+          else if (item.kind === 'proposal_response') { ok = await manager.sendCalendarProposalResponse(roomId, item.response); key = item.proposalId; }
+          if (ok) removeCalendarPending(roomId, item.kind, key);
           else break;
         }
       })();
@@ -1977,6 +2092,8 @@ export default function App() {
     return () => {
       window.removeEventListener('aregoland-send-calendar-invite', onSendInvite);
       window.removeEventListener('aregoland-send-calendar-rsvp', onSendRsvp);
+      window.removeEventListener('aregoland-send-calendar-proposal', onSendProposal);
+      window.removeEventListener('aregoland-send-calendar-proposal-response', onSendProposalResponse);
     };
   }, [identity, manager]);
 

@@ -1,5 +1,5 @@
 import { useState, useEffect, useMemo, useRef, useCallback } from "react";
-import { ArrowLeft, Shield, ChevronRight, Baby, Lock, QrCode, X, Phone, PhoneOff, Bell, Eye, Globe, Ban, HeartHandshake, Camera, Pencil, Save, ToggleLeft, ToggleRight, Plus, Settings, History, ShieldCheck, Download, AlertTriangle, Check, LayoutGrid, MapPin, Link as LinkIcon, Trash2, MessageSquare, Inbox } from "lucide-react";
+import { ArrowLeft, Shield, ChevronRight, Baby, Lock, QrCode, X, Phone, PhoneOff, Bell, Eye, Globe, Ban, HeartHandshake, Camera, Pencil, Save, ToggleLeft, ToggleRight, Plus, Settings, History, ShieldCheck, Download, AlertTriangle, Check, LayoutGrid, MapPin, Link as LinkIcon, Trash2, MessageSquare, Inbox, Layers } from "lucide-react";
 import { motion, AnimatePresence } from "motion/react";
 import { loadIdentity, createChildLinkPayload, decodeChildLinkPayload, setKindStatus, getSigningKey, type LinkedChild } from "@/app/auth/identity";
 import { loadFsk, saveFsk, type FskStatus } from "@/app/auth/fsk";
@@ -40,6 +40,8 @@ export default function FamilyTab({ onBack, t, onFskUpdated }: FamilyTabProps) {
   const [childAvatarBase64, setChildAvatarBase64] = useState<string | null>(null);
   const [childNickSelfEdit, setChildNickSelfEdit] = useState(false);
   const [childCallsEnabled, setChildCallsEnabled] = useState(true);
+  const [childVisibleSpaceIds, setChildVisibleSpaceIds] = useState<string[] | null>(null);
+  const [parentSpaces, setParentSpaces] = useState<{ id: string; name: string; color?: string }[]>([]);
   const [childNameSaving, setChildNameSaving] = useState(false);
   const [childNameToast, setChildNameToast] = useState(false);
   const childAvatarInputRef = useRef<HTMLInputElement>(null);
@@ -196,6 +198,19 @@ export default function FamilyTab({ onBack, t, onFskUpdated }: FamilyTabProps) {
     setChildAvatarBase64(cp.avatarBase64 ?? null);
     setChildNickSelfEdit(child.nickname_self_edit ?? false);
     setChildCallsEnabled(child.calls_enabled ?? true);
+    // visibleSpaceIds — parent-side per-child Whitelist (Aufgabe 1083)
+    try {
+      const map = JSON.parse(localStorage.getItem('aregoland_child_visible_spaces') ?? '{}');
+      const ids = map[child.child_id];
+      setChildVisibleSpaceIds(Array.isArray(ids) ? ids : null);
+    } catch { setChildVisibleSpaceIds(null); }
+    // Räume des Verwalters laden — Quelle für die Multi-Select-Liste
+    try {
+      const spaces = JSON.parse(localStorage.getItem('aregoland_spaces') ?? '[]');
+      setParentSpaces(Array.isArray(spaces)
+        ? spaces.map((s: { id: string; name: string; color?: string }) => ({ id: s.id, name: s.name, color: s.color }))
+        : []);
+    } catch { setParentSpaces([]); }
   }, [selectedChild, linkedChildren]);
 
   // Live-Updates from child/other manager
@@ -338,6 +353,20 @@ export default function FamilyTab({ onBack, t, onFskUpdated }: FamilyTabProps) {
           ));
         }
       } catch (err) { console.error('child-settings Fehler:', err); }
+    };
+
+    const handleToggleVisibleSpace = async (spaceId: string) => {
+      // Aufgabe 1083: Eltern-Whitelist welche Raum-Layer das Kind im Kalender sieht.
+      // Toggle aktualisiert die parent-seitige Map und schickt sie via /child-settings/update an das Kind.
+      const current = childVisibleSpaceIds ?? parentSpaces.map(s => s.id);
+      const next = current.includes(spaceId) ? current.filter(id => id !== spaceId) : [...current, spaceId];
+      setChildVisibleSpaceIds(next);
+      try {
+        const map = JSON.parse(localStorage.getItem('aregoland_child_visible_spaces') ?? '{}');
+        map[activeChild.child_id] = next;
+        localStorage.setItem('aregoland_child_visible_spaces', JSON.stringify(map));
+      } catch {}
+      void handleVerwalterSettingUpdate('visible_spaces', 'update', JSON.stringify(next));
     };
 
     const handleToggleCallsEnabled = async () => {
@@ -559,6 +588,40 @@ export default function FamilyTab({ onBack, t, onFskUpdated }: FamilyTabProps) {
                   {childCallsEnabled ? <ToggleRight size={24} className="text-green-400" /> : <ToggleLeft size={24} className="text-gray-500" />}
                 </button>
               </div>
+
+              {/* Sichtbare Kalender-Layer (Aufgabe 1083) — Eltern-Whitelist welche Räume das Kind im Kalender sieht */}
+              <div className="bg-gray-800/50 rounded-2xl border border-gray-700/50 overflow-hidden">
+                <div className="p-4 border-b border-gray-700/50">
+                  <div className="flex items-center gap-2"><Layers size={16} className="text-blue-400" /><h3 className="font-medium text-sm">Sichtbare Kalender-Layer</h3></div>
+                  <p className="text-xs text-gray-500 mt-1">Wähle aus, welche Raum-Kalender im Kalender deines Kindes erscheinen.</p>
+                </div>
+                {parentSpaces.length === 0 ? (
+                  <div className="p-6 text-center text-gray-500 text-xs">
+                    Du bist in keinen Räumen — sobald du einem Raum beitrittst, kannst du hier festlegen, ob dein Kind den Kalender-Layer sieht.
+                  </div>
+                ) : (
+                  <div className="divide-y divide-gray-700/50">
+                    {parentSpaces.map(sp => {
+                      // childVisibleSpaceIds === null → alles sichtbar (Default).
+                      const visible = childVisibleSpaceIds === null ? true : childVisibleSpaceIds.includes(sp.id);
+                      return (
+                        <button key={sp.id} onClick={() => handleToggleVisibleSpace(sp.id)} disabled={childSettingSaving}
+                          className="w-full p-4 flex items-center justify-between hover:bg-gray-800/80 transition-colors text-left">
+                          <div className="flex items-center gap-3 min-w-0">
+                            <div className={`w-3 h-3 rounded-full bg-${sp.color || 'blue'}-500 shrink-0`} />
+                            <div className="min-w-0">
+                              <p className="text-sm font-medium truncate">{sp.name}</p>
+                              <p className="text-xs text-gray-500">{visible ? 'Im Kind-Kalender sichtbar' : 'Versteckt'}</p>
+                            </div>
+                          </div>
+                          {visible ? <ToggleRight size={24} className="text-blue-400 shrink-0" /> : <ToggleLeft size={24} className="text-gray-500 shrink-0" />}
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+
               <div className="bg-orange-500/10 border border-orange-500/20 rounded-2xl p-4 flex gap-3">
                 <ShieldCheck size={18} className="text-orange-400 shrink-0 mt-0.5" />
                 <div className="text-xs text-orange-300/80 space-y-1">

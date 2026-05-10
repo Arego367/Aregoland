@@ -1,0 +1,150 @@
+/**
+ * Calendar Proposals — Kind-Vorschläge an Eltern (Kinder-Modus, Aufgabe 1083).
+ *
+ * Outbox: Vorschläge die das Kind gesendet hat, mit Status pending|approved|declined.
+ * Inbox: Vorschläge die ein Verwalter empfangen hat, mit Annehmen/Ablehnen-Aktion.
+ */
+
+import type { CalendarEvent } from "@/app/types";
+
+const OUTBOX_KEY = "aregoland_calendar_proposals_outbox";
+const INBOX_KEY = "aregoland_calendar_proposals_inbox";
+
+export type ProposalStatus = "pending" | "approved" | "declined";
+
+export interface CalendarProposal {
+  proposalId: string;
+  childAregolandId: string;
+  childName?: string;
+  parentAregolandId: string;
+  title: string;
+  date: string;        // YYYY-MM-DD
+  startTime: string;   // HH:mm
+  duration: CalendarEvent["duration"];
+  customDurationMinutes?: number;
+  note?: string;
+  createdAt: string;   // ISO
+}
+
+export interface OutboxEntry extends CalendarProposal {
+  status: ProposalStatus;
+  resolvedAt?: string;
+  declineNote?: string;
+}
+
+export interface InboxEntry extends CalendarProposal {
+  receivedAt: string;
+  resolved: boolean;
+}
+
+function notifyOutbox() {
+  if (typeof window !== "undefined") {
+    window.dispatchEvent(new Event("aregoland-calendar-proposals-outbox-changed"));
+  }
+}
+
+function notifyInbox() {
+  if (typeof window !== "undefined") {
+    window.dispatchEvent(new Event("aregoland-calendar-proposals-inbox-changed"));
+  }
+}
+
+// ── Outbox (Kind-Seite) ─────────────────────────────────────────────────────
+
+export function loadOutbox(): OutboxEntry[] {
+  try {
+    return JSON.parse(localStorage.getItem(OUTBOX_KEY) ?? "[]");
+  } catch { return []; }
+}
+
+export function saveOutbox(items: OutboxEntry[]) {
+  localStorage.setItem(OUTBOX_KEY, JSON.stringify(items));
+  notifyOutbox();
+}
+
+export function addOutboxEntry(proposal: CalendarProposal): OutboxEntry {
+  const list = loadOutbox();
+  const entry: OutboxEntry = { ...proposal, status: "pending" };
+  list.push(entry);
+  saveOutbox(list);
+  return entry;
+}
+
+export function setOutboxStatus(proposalId: string, status: ProposalStatus, declineNote?: string): OutboxEntry | null {
+  const list = loadOutbox();
+  const idx = list.findIndex((e) => e.proposalId === proposalId);
+  if (idx < 0) return null;
+  list[idx] = { ...list[idx], status, resolvedAt: new Date().toISOString(), declineNote };
+  saveOutbox(list);
+  return list[idx];
+}
+
+export function removeOutboxEntry(proposalId: string) {
+  const list = loadOutbox().filter((e) => e.proposalId !== proposalId);
+  saveOutbox(list);
+}
+
+// ── Inbox (Eltern-Seite) ────────────────────────────────────────────────────
+
+export function loadInbox(): InboxEntry[] {
+  try {
+    return JSON.parse(localStorage.getItem(INBOX_KEY) ?? "[]");
+  } catch { return []; }
+}
+
+export function saveInbox(items: InboxEntry[]) {
+  localStorage.setItem(INBOX_KEY, JSON.stringify(items));
+  notifyInbox();
+}
+
+export function addInboxEntry(proposal: CalendarProposal): InboxEntry {
+  const list = loadInbox();
+  const existingIdx = list.findIndex((e) => e.proposalId === proposal.proposalId);
+  const entry: InboxEntry = {
+    ...proposal,
+    receivedAt: new Date().toISOString(),
+    resolved: false,
+  };
+  if (existingIdx >= 0) list[existingIdx] = entry;
+  else list.push(entry);
+  saveInbox(list);
+  return entry;
+}
+
+export function removeInboxEntry(proposalId: string) {
+  const list = loadInbox().filter((e) => e.proposalId !== proposalId);
+  saveInbox(list);
+}
+
+export function pendingInboxCount(): number {
+  return loadInbox().filter((e) => !e.resolved).length;
+}
+
+// ── visibleSpaceIds Helper (Eltern-Whitelist für Kinder-Kalender-Layer) ─────
+
+const CHILD_SETTINGS_KEY = "aregoland_child_settings";
+
+/**
+ * Liest die `visibleSpaceIds`-Whitelist aus den Kind-Einstellungen.
+ * Rückgabe `null` bedeutet "keine Whitelist gesetzt" — alle Räume sichtbar.
+ * Rückgabe `[]` bedeutet "Whitelist leer" — keine Räume sichtbar.
+ */
+export function loadVisibleSpaceIds(): string[] | null {
+  try {
+    const settings = JSON.parse(localStorage.getItem(CHILD_SETTINGS_KEY) ?? "{}");
+    if (!Array.isArray(settings.visibleSpaceIds)) return null;
+    return settings.visibleSpaceIds.filter((x: unknown): x is string => typeof x === "string");
+  } catch { return null; }
+}
+
+/** Schreibt die Whitelist (auf Kind-Seite, nach Empfang vom Verwalter). */
+export function saveVisibleSpaceIds(ids: string[]): void {
+  try {
+    const settings = JSON.parse(localStorage.getItem(CHILD_SETTINGS_KEY) ?? "{}");
+    settings.visibleSpaceIds = ids;
+    localStorage.setItem(CHILD_SETTINGS_KEY, JSON.stringify(settings));
+    if (typeof window !== "undefined") {
+      window.dispatchEvent(new Event("aregoland-child-settings-changed"));
+    }
+  } catch {}
+}
