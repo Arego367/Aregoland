@@ -1,6 +1,6 @@
 import { useState, useMemo, useEffect, useCallback, useRef, useLayoutEffect } from "react";
 import { useTranslation } from 'react-i18next';
-import { ArrowLeft, Plus, ChevronLeft, ChevronRight, X, Trash2, Edit2, Clock, CalendarPlus, Search, Repeat, Layers, UserPlus, Check, XCircle, HelpCircle, Timer, GripVertical, Settings, ChevronDown, ChevronUp, Tag, Save, BellOff, Bell, Users, Cake, Import, PenLine, EyeOff, Upload } from "lucide-react";
+import { ArrowLeft, Plus, ChevronLeft, ChevronRight, X, Trash2, Edit2, Clock, CalendarPlus, Search, Repeat, Layers, UserPlus, Check, XCircle, HelpCircle, Timer, GripVertical, Settings, ChevronDown, ChevronUp, Tag, Save, BellOff, Bell, Users, Cake, Import, PenLine, EyeOff, Upload, ListFilter } from "lucide-react";
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
 import ProfileAvatar from "./ProfileAvatar";
 import AppHeader from "./AppHeader";
@@ -829,7 +829,22 @@ export default function CalendarScreen({ onBack, onOpenProfile, onOpenQRCode, on
   const [detailEvent, setDetailEvent] = useState<CalendarEvent | null>(null);
   const [calSearchOpen, setCalSearchOpen] = useState(false);
   const [calSearchQuery, setCalSearchQuery] = useState("");
+  const [calSearchFiltersOpen, setCalSearchFiltersOpen] = useState(false);
+  const [searchDateFrom, setSearchDateFrom] = useState("");
+  const [searchDateTo, setSearchDateTo] = useState("");
+  const [searchLabels, setSearchLabels] = useState<string[]>([]);
+  const [searchInvitees, setSearchInvitees] = useState<string[]>([]);
   const calSearchRef = useRef<HTMLInputElement>(null);
+  const searchLabelsList = useMemo<CalendarLabel[]>(() => loadLabels(), [calSearchOpen]);
+  const searchContactsList = useMemo<StoredContact[]>(() => loadContacts(), [calSearchOpen]);
+  const resetSearchFilters = useCallback(() => {
+    setSearchDateFrom("");
+    setSearchDateTo("");
+    setSearchLabels([]);
+    setSearchInvitees([]);
+  }, []);
+  const hasActiveSearchFilters =
+    searchDateFrom !== "" || searchDateTo !== "" || searchLabels.length > 0 || searchInvitees.length > 0;
   const [layers, setLayers] = useState<CalendarLayer[]>(loadLayers);
   const [subscriptions, setSubscriptions] = useState<CalendarSubscription[]>(loadSubscriptions);
   const [subscribedEvents, setSubscribedEvents] = useState<Record<string, SubscribedEvent[]>>(loadSubscribedEvents);
@@ -1068,12 +1083,33 @@ export default function CalendarScreen({ onBack, onOpenProfile, onOpenQRCode, on
   }, [birthdays, expansionRange]);
 
   const searchResults = useMemo(() => {
-    if (!calSearchQuery.trim()) return [];
     const q = calSearchQuery.toLowerCase().trim();
+    if (!q && !hasActiveSearchFilters) return [];
+    const labelNamesById = new Map(searchLabelsList.map((l) => [l.id, l.name.toLowerCase()]));
+    const selectedLabelNames = new Set(
+      searchLabels.map((id) => labelNamesById.get(id)).filter((n): n is string => !!n)
+    );
     return events
-      .filter(ev => ev.title.toLowerCase().includes(q) || (ev.note ?? "").toLowerCase().includes(q))
+      .filter((ev) => {
+        if (q) {
+          const matches =
+            ev.title.toLowerCase().includes(q) || (ev.note ?? "").toLowerCase().includes(q);
+          if (!matches) return false;
+        }
+        if (searchDateFrom && ev.date < searchDateFrom) return false;
+        if (searchDateTo && ev.date > searchDateTo) return false;
+        if (selectedLabelNames.size > 0) {
+          const evLabel = (ev.label ?? "").toLowerCase();
+          if (!selectedLabelNames.has(evLabel)) return false;
+        }
+        if (searchInvitees.length > 0) {
+          const inviteeIds = new Set((ev.invitees ?? []).map((i) => i.aregolandId));
+          if (!searchInvitees.some((id) => inviteeIds.has(id))) return false;
+        }
+        return true;
+      })
       .sort((a, b) => a.date.localeCompare(b.date));
-  }, [events, calSearchQuery]);
+  }, [events, calSearchQuery, searchDateFrom, searchDateTo, searchLabels, searchInvitees, searchLabelsList, hasActiveSearchFilters]);
 
   const todayStr = toDateStr(new Date());
 
@@ -1296,6 +1332,53 @@ export default function CalendarScreen({ onBack, onOpenProfile, onOpenQRCode, on
       <AnimatePresence>
         {calSearchOpen && (
           <motion.div initial={{ height: 0, opacity: 0 }} animate={{ height: "auto", opacity: 1 }} exit={{ height: 0, opacity: 0 }} className="overflow-hidden border-b border-gray-800 bg-gray-900">
+            {hasActiveSearchFilters && (
+              <div className="px-4 pt-2.5 flex flex-wrap gap-1.5">
+                {(searchDateFrom || searchDateTo) && (
+                  <button
+                    onClick={() => { setSearchDateFrom(""); setSearchDateTo(""); }}
+                    className="inline-flex items-center gap-1 bg-blue-500/15 text-blue-300 text-[11px] font-medium px-2 py-1 rounded-full hover:bg-blue-500/25 transition-colors"
+                  >
+                    {`${t('calendar.searchFilterDate')}: ${searchDateFrom || '…'} – ${searchDateTo || '…'}`}
+                    <X size={11} />
+                  </button>
+                )}
+                {searchLabels.map((id) => {
+                  const lbl = searchLabelsList.find((l) => l.id === id);
+                  if (!lbl) return null;
+                  return (
+                    <button
+                      key={`pill-label-${id}`}
+                      onClick={() => setSearchLabels((prev) => prev.filter((x) => x !== id))}
+                      className="inline-flex items-center gap-1 bg-blue-500/15 text-blue-300 text-[11px] font-medium px-2 py-1 rounded-full hover:bg-blue-500/25 transition-colors"
+                    >
+                      {`${t('calendar.searchFilterLabel')}: ${lbl.name}`}
+                      <X size={11} />
+                    </button>
+                  );
+                })}
+                {searchInvitees.map((id) => {
+                  const c = searchContactsList.find((sc) => sc.aregolandId === id);
+                  if (!c) return null;
+                  return (
+                    <button
+                      key={`pill-inv-${id}`}
+                      onClick={() => setSearchInvitees((prev) => prev.filter((x) => x !== id))}
+                      className="inline-flex items-center gap-1 bg-blue-500/15 text-blue-300 text-[11px] font-medium px-2 py-1 rounded-full hover:bg-blue-500/25 transition-colors"
+                    >
+                      {`${t('calendar.searchFilterInvitee')}: ${c.displayName}`}
+                      <X size={11} />
+                    </button>
+                  );
+                })}
+                <button
+                  onClick={resetSearchFilters}
+                  className="inline-flex items-center gap-1 text-[11px] text-gray-400 hover:text-white px-2 py-1 transition-colors"
+                >
+                  {t('calendar.searchFilterClearAll')}
+                </button>
+              </div>
+            )}
             <div className="px-4 py-2.5 relative">
               <Search size={16} className="absolute left-7 top-1/2 -translate-y-1/2 text-gray-500 pointer-events-none" />
               <input
@@ -1304,14 +1387,107 @@ export default function CalendarScreen({ onBack, onOpenProfile, onOpenQRCode, on
                 value={calSearchQuery}
                 onChange={e => setCalSearchQuery(e.target.value)}
                 placeholder={t('calendar.searchPlaceholder')}
-                className="w-full bg-gray-800/50 border border-gray-700/50 rounded-xl pl-9 pr-9 py-2.5 text-sm text-white placeholder-gray-600 focus:outline-none focus:border-blue-500 transition-all"
+                className="w-full bg-gray-800/50 border border-gray-700/50 rounded-xl pl-9 pr-16 py-2.5 text-sm text-white placeholder-gray-600 focus:outline-none focus:border-blue-500 transition-all"
               />
-              <button onClick={() => { setCalSearchOpen(false); setCalSearchQuery(""); }} className="absolute right-7 top-1/2 -translate-y-1/2 text-gray-500 hover:text-white transition-colors">
+              <button
+                onClick={() => setCalSearchFiltersOpen((v) => !v)}
+                aria-label={t('calendar.searchFiltersToggle')}
+                className={`absolute right-14 top-1/2 -translate-y-1/2 transition-colors ${calSearchFiltersOpen || hasActiveSearchFilters ? "text-blue-400" : "text-gray-500 hover:text-white"}`}
+              >
+                <ListFilter size={16} />
+              </button>
+              <button
+                onClick={() => { setCalSearchOpen(false); setCalSearchQuery(""); resetSearchFilters(); setCalSearchFiltersOpen(false); }}
+                className="absolute right-7 top-1/2 -translate-y-1/2 text-gray-500 hover:text-white transition-colors"
+              >
                 <X size={16} />
               </button>
             </div>
+            <AnimatePresence>
+              {calSearchFiltersOpen && (
+                <motion.div initial={{ height: 0, opacity: 0 }} animate={{ height: "auto", opacity: 1 }} exit={{ height: 0, opacity: 0 }} className="overflow-hidden">
+                  <div className="px-4 pb-3 space-y-3 border-t border-gray-800/60 pt-3">
+                    <div>
+                      <div className="text-[11px] font-bold uppercase tracking-wider text-gray-500 mb-1.5">{t('calendar.searchFilterDate')}</div>
+                      <div className="flex items-center gap-2">
+                        <input
+                          type="date"
+                          value={searchDateFrom}
+                          onChange={(e) => setSearchDateFrom(e.target.value)}
+                          className="flex-1 bg-gray-800/50 border border-gray-700/50 rounded-lg px-2 py-1.5 text-xs text-white focus:outline-none focus:border-blue-500"
+                          aria-label={t('calendar.searchFilterDateFrom')}
+                        />
+                        <span className="text-xs text-gray-500">–</span>
+                        <input
+                          type="date"
+                          value={searchDateTo}
+                          onChange={(e) => setSearchDateTo(e.target.value)}
+                          className="flex-1 bg-gray-800/50 border border-gray-700/50 rounded-lg px-2 py-1.5 text-xs text-white focus:outline-none focus:border-blue-500"
+                          aria-label={t('calendar.searchFilterDateTo')}
+                        />
+                      </div>
+                    </div>
+                    {searchLabelsList.length > 0 && (
+                      <div>
+                        <div className="text-[11px] font-bold uppercase tracking-wider text-gray-500 mb-1.5">{t('calendar.searchFilterLabel')}</div>
+                        <div className="flex flex-wrap gap-1.5">
+                          {searchLabelsList.map((lbl) => {
+                            const active = searchLabels.includes(lbl.id);
+                            return (
+                              <button
+                                key={lbl.id}
+                                onClick={() =>
+                                  setSearchLabels((prev) =>
+                                    prev.includes(lbl.id) ? prev.filter((x) => x !== lbl.id) : [...prev, lbl.id]
+                                  )
+                                }
+                                className={`text-[11px] px-2 py-1 rounded-full border transition-colors ${
+                                  active
+                                    ? "bg-blue-500/20 border-blue-500/60 text-blue-200"
+                                    : "bg-gray-800/50 border-gray-700/50 text-gray-300 hover:text-white"
+                                }`}
+                              >
+                                <span className="inline-block w-2 h-2 rounded-full mr-1.5 align-middle" style={{ backgroundColor: lbl.color }} />
+                                {lbl.name}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    )}
+                    {searchContactsList.length > 0 && (
+                      <div>
+                        <div className="text-[11px] font-bold uppercase tracking-wider text-gray-500 mb-1.5">{t('calendar.searchFilterInvitee')}</div>
+                        <div className="flex flex-wrap gap-1.5">
+                          {searchContactsList.map((c) => {
+                            const active = searchInvitees.includes(c.aregolandId);
+                            return (
+                              <button
+                                key={c.aregolandId}
+                                onClick={() =>
+                                  setSearchInvitees((prev) =>
+                                    prev.includes(c.aregolandId) ? prev.filter((x) => x !== c.aregolandId) : [...prev, c.aregolandId]
+                                  )
+                                }
+                                className={`text-[11px] px-2 py-1 rounded-full border transition-colors ${
+                                  active
+                                    ? "bg-blue-500/20 border-blue-500/60 text-blue-200"
+                                    : "bg-gray-800/50 border-gray-700/50 text-gray-300 hover:text-white"
+                                }`}
+                              >
+                                {c.displayName}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                </motion.div>
+              )}
+            </AnimatePresence>
             {/* Search results */}
-            {calSearchQuery.trim() && (
+            {(calSearchQuery.trim() || hasActiveSearchFilters) && (
               <div className="px-4 pb-3 max-h-64 overflow-y-auto space-y-1.5">
                 {searchResults.length === 0 ? (
                   <p className="text-xs text-gray-500 text-center py-3">{t('calendar.noSearchResults')}</p>
@@ -1325,6 +1501,8 @@ export default function CalendarScreen({ onBack, onOpenProfile, onOpenQRCode, on
                           switchToDayView(new Date(y, m - 1, d));
                           setCalSearchOpen(false);
                           setCalSearchQuery("");
+                          resetSearchFilters();
+                          setCalSearchFiltersOpen(false);
                         }}
                         className="w-full flex items-center gap-3 p-2.5 bg-gray-800/50 rounded-xl hover:bg-gray-800 transition-colors text-left">
                         <div className={`w-2 h-8 rounded-full bg-${ev.color}-500 shrink-0`} />
