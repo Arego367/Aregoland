@@ -698,6 +698,7 @@
     "recurEveryNWeeks": "Alle {{n}} Wochen",
     "recurEveryNMonths": "Alle {{n}} Monate",
     "recurEveryNYears": "Alle {{n}} Jahre",
+    "recurWeekdays": "Wochentage",
     "spaceLayers": "Space-Kalender",
     "invitees": "Eingeladene",
     "addInvitees": "Kontakte einladen",

@@ -40,11 +40,13 @@ export function buildRRule(opts: {
   interval?: number;
   count?: number;
   until?: string;
+  byday?: string[];
 }): string {
   let rule = `FREQ=${opts.freq}`;
   if (opts.interval && opts.interval > 1) rule += `;INTERVAL=${opts.interval}`;
   if (opts.count) rule += `;COUNT=${opts.count}`;
   if (opts.until) rule += `;UNTIL=${opts.until.replace(/-/g, "")}`;
+  if (opts.byday && opts.byday.length > 0) rule += `;BYDAY=${opts.byday.join(",")}`;
   return rule;
 }
 
