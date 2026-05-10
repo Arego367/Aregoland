@@ -199,7 +199,8 @@ export interface TimeBlock {
 export interface CalendarLayer {
   spaceId: string;
   spaceName: string;
-  color: string;        // Space color string
+  color: string;        // Space color string (default, mirrors space color)
+  colorOverride?: string; // User-chosen color (Tailwind id or hex), takes precedence over `color`
   visible: boolean;
 }
 

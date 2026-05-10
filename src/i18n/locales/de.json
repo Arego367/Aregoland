@@ -699,6 +699,8 @@
     "recurEveryNMonths": "Alle {{n}} Monate",
     "recurEveryNYears": "Alle {{n}} Jahre",
     "spaceLayers": "Räume",
+    "layerColorPick": "Farbe für diesen Kalender wählen",
+    "layerColorReset": "Auf Raum-Farbe zurücksetzen",
     "subscribedLayers": "Abonniert",
     "subscribeCalendar": "Kalender abonnieren",
     "unsubscribeCalendar": "Kalender-Abo beenden",

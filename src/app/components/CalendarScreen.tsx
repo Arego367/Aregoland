@@ -787,8 +787,9 @@ function loadSpaceEvents(): SpaceEventData[] {
   } catch { return []; }
 }
 
-/** Map space color to a CalendarEvent-compatible color */
+/** Map space color to a CalendarEvent-compatible color (hex pass-through). */
 function mapSpaceColor(spaceColor: string): string {
+  if (spaceColor.startsWith("#")) return spaceColor;
   const map: Record<string, string> = {
     blue: "blue", red: "pink", green: "green", purple: "purple",
     orange: "orange", teal: "teal", yellow: "orange", pink: "pink",
@@ -870,8 +871,8 @@ export default function CalendarScreen({ onBack, onOpenProfile, onOpenQRCode, on
         const next: CalendarLayer[] = meta.map((s) => {
           const cur = existing.get(s.id);
           return cur
-            // Existing layer: preserve user's visibility choice, refresh name/color in case of rename.
-            ? { spaceId: s.id, spaceName: s.name, color: s.color, visible: cur.visible }
+            // Existing layer: preserve user's visibility + colorOverride; refresh name/color (default) in case of rename.
+            ? { spaceId: s.id, spaceName: s.name, color: s.color, colorOverride: cur.colorOverride, visible: cur.visible }
             // New space: default to NOT visible — user opts in.
             : { spaceId: s.id, spaceName: s.name, color: s.color, visible: false };
         });
@@ -880,6 +881,7 @@ export default function CalendarScreen({ onBack, onOpenProfile, onOpenQRCode, on
           n.spaceId === prev[i].spaceId &&
           n.spaceName === prev[i].spaceName &&
           n.color === prev[i].color &&
+          n.colorOverride === prev[i].colorOverride &&
           n.visible === prev[i].visible
         )) return prev;
         saveLayers(next);
@@ -898,6 +900,22 @@ export default function CalendarScreen({ onBack, onOpenProfile, onOpenQRCode, on
       return next;
     });
   }, []);
+
+  const setLayerColorOverride = useCallback((spaceId: string, override: string | undefined) => {
+    setLayers((prev) => {
+      const next = prev.map((l) => {
+        if (l.spaceId !== spaceId) return l;
+        const copy: CalendarLayer = { ...l };
+        if (override === undefined) delete copy.colorOverride;
+        else copy.colorOverride = override;
+        return copy;
+      });
+      saveLayers(next);
+      return next;
+    });
+  }, []);
+
+  const [layerColorPickerId, setLayerColorPickerId] = useState<string | null>(null);
 
   // Aufgabe 1082: abonnierte Community-Kalender (Layer ohne Mitgliedschaft).
   useEffect(() => {
@@ -980,9 +998,10 @@ export default function CalendarScreen({ onBack, onOpenProfile, onOpenQRCode, on
       }
     }
     // Merge visible space events
-    const visibleSpaces = new Set(layers.filter((l) => l.visible).map((l) => l.spaceId));
+    const layerBySpaceId = new Map(layers.map((l) => [l.spaceId, l]));
     for (const se of spaceEvents) {
-      if (!visibleSpaces.has(se.spaceId)) continue;
+      const layer = layerBySpaceId.get(se.spaceId);
+      if (!layer || !layer.visible) continue;
       const calEv: CalendarEvent = {
         id: `space-${se.spaceId}-${se.postId}`,
         title: `[${se.spaceName}] ${se.title}`,
@@ -990,7 +1009,7 @@ export default function CalendarScreen({ onBack, onOpenProfile, onOpenQRCode, on
         startTime: se.time,
         duration: "1h",
         reminder: "none",
-        color: mapSpaceColor(se.spaceColor),
+        color: mapSpaceColor(layer.colorOverride ?? layer.color),
         address: se.location,
       };
       const list = m.get(se.date) ?? [];
@@ -1334,23 +1353,69 @@ export default function CalendarScreen({ onBack, onOpenProfile, onOpenQRCode, on
                   <X size={14} />
                 </button>
               </div>
-              {layers.map((layer) => (
-                <button
-                  key={layer.spaceId}
-                  onClick={() => toggleLayer(layer.spaceId)}
-                  className={`w-full flex items-center gap-3 p-2 rounded-xl transition-all ${
-                    layer.visible ? "bg-gray-800/70" : "bg-gray-800/30 opacity-50"
-                  }`}
-                >
-                  <div className={`w-3 h-3 rounded-full bg-${mapSpaceColor(layer.color)}-500 ${layer.visible ? "" : "opacity-30"}`} />
-                  <span className="text-sm font-medium flex-1 text-left truncate">{layer.spaceName}</span>
-                  <div className={`w-5 h-5 rounded-md border-2 flex items-center justify-center transition-all ${
-                    layer.visible ? "bg-blue-600 border-blue-600" : "border-gray-600"
-                  }`}>
-                    {layer.visible && <span className="text-white text-xs font-bold">✓</span>}
+              {layers.map((layer) => {
+                const effective = layer.colorOverride ?? layer.color;
+                const isHex = effective.startsWith("#");
+                const mapped = mapSpaceColor(effective);
+                const pickerOpen = layerColorPickerId === layer.spaceId;
+                return (
+                  <div key={layer.spaceId} className="space-y-1">
+                    <div className={`w-full flex items-center gap-3 p-2 rounded-xl transition-all ${
+                      layer.visible ? "bg-gray-800/70" : "bg-gray-800/30 opacity-50"
+                    }`}>
+                      <button
+                        type="button"
+                        onClick={() => setLayerColorPickerId(pickerOpen ? null : layer.spaceId)}
+                        title={t('calendar.layerColorPick')}
+                        className={`w-4 h-4 rounded-full hover:scale-125 transition-transform ${layer.visible ? "" : "opacity-30"} ${isHex ? "" : `bg-${mapped}-500`} ${layer.colorOverride !== undefined ? "ring-2 ring-white/40 ring-offset-1 ring-offset-gray-900" : ""}`}
+                        style={isHex ? { backgroundColor: mapped } : undefined}
+                      />
+                      <button
+                        type="button"
+                        onClick={() => toggleLayer(layer.spaceId)}
+                        className="flex-1 flex items-center gap-3 text-left"
+                      >
+                        <span className="text-sm font-medium flex-1 truncate">{layer.spaceName}</span>
+                        <div className={`w-5 h-5 rounded-md border-2 flex items-center justify-center transition-all ${
+                          layer.visible ? "bg-blue-600 border-blue-600" : "border-gray-600"
+                        }`}>
+                          {layer.visible && <span className="text-white text-xs font-bold">✓</span>}
+                        </div>
+                      </button>
+                    </div>
+                    {pickerOpen && (
+                      <div className="px-3 py-2 bg-gray-800/50 rounded-xl flex items-center gap-2 flex-wrap">
+                        {COLORS.map((c) => (
+                          <button
+                            key={c.id}
+                            type="button"
+                            onClick={() => setLayerColorOverride(layer.spaceId, c.id)}
+                            className={`w-7 h-7 rounded-full ${c.bg} transition-all ${
+                              effective === c.id ? `ring-2 ${c.ring} ring-offset-2 ring-offset-gray-900` : "opacity-60 hover:opacity-100"
+                            }`}
+                          />
+                        ))}
+                        <input
+                          type="color"
+                          value={isHex ? effective : "#3b82f6"}
+                          onChange={(e) => setLayerColorOverride(layer.spaceId, e.target.value)}
+                          className="w-7 h-7 rounded-full cursor-pointer border-0 p-0 bg-transparent [&::-webkit-color-swatch-wrapper]:p-0 [&::-webkit-color-swatch]:rounded-full [&::-webkit-color-swatch]:border-0"
+                          title="Colorpicker"
+                        />
+                        {layer.colorOverride !== undefined && (
+                          <button
+                            type="button"
+                            onClick={() => setLayerColorOverride(layer.spaceId, undefined)}
+                            className="ml-auto text-xs text-gray-300 hover:text-white px-2 py-1 rounded-md bg-gray-700/60 hover:bg-gray-700 transition-colors"
+                          >
+                            {t('calendar.layerColorReset')}
+                          </button>
+                        )}
+                      </div>
+                    )}
                   </div>
-                </button>
-              ))}
+                );
+              })}
               {/* Aufgabe 1082: zweite Sektion „Abonniert" — Community-Kalender ohne Mitgliedschaft */}
               {subscriptions.length > 0 && (
                 <>
