@@ -935,7 +935,7 @@ function classifyConflict(a: CalendarEvent, b: CalendarEvent): ConflictKind {
 
 // ── Component ────────────────────────────────────────────────────────────────
 
-type View = "month" | "days";
+type View = "month" | "days" | "alltag";
 
 interface CalendarScreenProps {
   onBack: () => void;
@@ -948,7 +948,9 @@ interface CalendarScreenProps {
 export default function CalendarScreen({ onBack, onOpenProfile, onOpenQRCode, onOpenSettings, onOpenHelp }: CalendarScreenProps) {
   const { t } = useTranslation();
   const [events, setEvents] = useState<CalendarEvent[]>(loadEvents);
-  const [view, setView] = useState<View>("month");
+  // 1110: Default-Tab beim Klick auf die Alltag-Kachel ist „Alltag" — das ist
+  // der Modul-Sinn („was mache ich heute"), Monat/Tage sind Detail-Ansichten.
+  const [view, setView] = useState<View>("alltag");
   const switchToDayView = (d: Date) => {
     const cfg: DaysConfig = { ...daysConfig, count: 1 };
     setDaysConfig(cfg);
@@ -1004,6 +1006,9 @@ export default function CalendarScreen({ onBack, onOpenProfile, onOpenQRCode, on
   const [showSlotInbox, setShowSlotInbox] = useState(false);
   const [showSlotOutbox, setShowSlotOutbox] = useState(false);
   const [showCalendarPriorities, setShowCalendarPriorities] = useState(false);
+  // 1110: Tage-Tab Settings-Dropdown (Tagesanzahl + Wochentag-Auswahl) — wird
+  // beim zweiten Klick auf den bereits aktiven Tage-Tab geöffnet.
+  const [showDaysTabMenu, setShowDaysTabMenu] = useState(false);
   const [showYearPicker, setShowYearPicker] = useState(false);
   const yearPickerRef = useRef<HTMLDivElement>(null);
   const MONTHS = t('calendar.months', { returnObjects: true }) as string[];
@@ -1602,10 +1607,18 @@ export default function CalendarScreen({ onBack, onOpenProfile, onOpenQRCode, on
   }, [timeBlocks]);
 
   const goToday = () => {
-    setSelectedDate(new Date());
-    setDaysAnchor(null); // reset to rolling mode
-    // DayView (Tage-Tab) hat eigenen Tag-State — per Event mitziehen
-    window.dispatchEvent(new CustomEvent('aregoland-day-go-today'));
+    // 1110: Heute-Verhalten pro aktivem Tab.
+    //  - Monat → springt zum heutigen Monat
+    //  - Tage  → springt zum heutigen Tag im Raster (rolling-Reset)
+    //  - Alltag → DayView reagiert per CustomEvent auf den heutigen Tag
+    if (view === "month") {
+      setSelectedDate(new Date());
+    } else if (view === "days") {
+      setSelectedDate(new Date());
+      setDaysAnchor(null);
+    } else {
+      window.dispatchEvent(new CustomEvent('aregoland-day-go-today'));
+    }
   };
 
   const navigate = (dir: -1 | 1) => {
@@ -2149,7 +2162,7 @@ export default function CalendarScreen({ onBack, onOpenProfile, onOpenQRCode, on
       <div className="px-4 pt-4 pb-2 flex items-center gap-1 bg-gray-900">
         {/* Monat tab */}
         <button
-          onClick={() => { setView("month"); setShowYearPicker(false); }}
+          onClick={() => { setView("month"); setShowDaysTabMenu(false); setShowYearPicker(false); }}
           className={`py-1.5 px-3 text-xs font-bold rounded-full transition-colors ${
             view === "month" ? "bg-blue-600 text-white" : "bg-gray-800 text-gray-400 hover:text-white"
           }`}
@@ -2157,20 +2170,113 @@ export default function CalendarScreen({ onBack, onOpenProfile, onOpenQRCode, on
           {t('calendar.month')}
         </button>
 
-        {/* Tage tab */}
+        {/* Tage tab — double-tap: first tap switches view, second tap opens settings */}
+        <div className="relative">
+          <button
+            onClick={() => {
+              if (view !== "days") {
+                setView("days");
+                setShowDaysTabMenu(false);
+              } else {
+                setShowDaysTabMenu(!showDaysTabMenu);
+              }
+            }}
+            className={`py-1.5 px-3 text-xs font-bold rounded-full transition-colors flex items-center gap-1 ${
+              view === "days" ? "bg-blue-600 text-white" : "bg-gray-800 text-gray-400 hover:text-white"
+            }`}
+          >
+            {t('calendar.days')}
+            {view === "days" && <Settings size={12} />}
+          </button>
+
+          {/* Settings dropdown (day count + weekday picker) */}
+          {showDaysTabMenu && (
+            <>
+            {/* Invisible backdrop to close menu on outside click */}
+            <div className="fixed inset-0 z-40" onClick={() => setShowDaysTabMenu(false)} />
+            <div className="absolute top-full left-0 mt-1 bg-gray-800 rounded-xl shadow-2xl border border-gray-700 p-2 z-50 min-w-[200px]">
+              {/* Day count selection */}
+              <div className="text-[10px] font-bold text-gray-500 uppercase px-2 pb-1">{t('calendar.daysCount')}</div>
+              <div className="flex flex-wrap gap-1 px-1 pb-2">
+                {[1, 2, 3, 4, 5].map((n) => (
+                  <button
+                    key={n}
+                    onClick={() => {
+                      const cfg = { ...daysConfig, count: n };
+                      setDaysConfig(cfg);
+                      saveDaysConfig(cfg);
+                    }}
+                    className={`px-2.5 py-1 rounded-lg text-xs font-bold transition-colors ${
+                      daysConfig.count === n
+                        ? "bg-blue-600 text-white"
+                        : "bg-gray-700 text-gray-300 hover:bg-gray-600"
+                    }`}
+                  >
+                    {n}
+                  </button>
+                ))}
+              </div>
+
+              {/* Weekday selection — only for multi-day */}
+              {daysConfig.count > 1 && (
+                <>
+                  <div className="border-t border-gray-700 my-1" />
+                  <div className="text-[10px] font-bold text-gray-500 uppercase px-2 pb-1">{t('calendar.daysWhich')}</div>
+                  {WEEKDAYS_FULL.map((name, i) => (
+                    <button
+                      key={i}
+                      onClick={() => {
+                        const next = daysConfig.selectedDays.includes(i)
+                          ? daysConfig.selectedDays.filter((d) => d !== i)
+                          : [...daysConfig.selectedDays, i].sort((a, b) => a - b);
+                        if (next.length > 0) {
+                          const cfg = { ...daysConfig, selectedDays: next };
+                          setDaysConfig(cfg);
+                          saveDaysConfig(cfg);
+                        }
+                      }}
+                      className={`w-full flex items-center gap-2 px-2 py-1.5 rounded-lg text-xs font-medium transition-colors ${
+                        daysConfig.selectedDays.includes(i)
+                          ? "bg-blue-600/20 text-blue-400"
+                          : "text-gray-400 hover:text-white hover:bg-gray-700"
+                      }`}
+                    >
+                      <div className={`w-4 h-4 rounded border-2 flex items-center justify-center shrink-0 ${
+                        daysConfig.selectedDays.includes(i) ? "bg-blue-600 border-blue-600" : "border-gray-600"
+                      }`}>
+                        {daysConfig.selectedDays.includes(i) && <span className="text-white text-[10px] font-bold">✓</span>}
+                      </div>
+                      {name}
+                    </button>
+                  ))}
+                </>
+              )}
+
+              <button
+                onClick={() => setShowDaysTabMenu(false)}
+                className="w-full mt-1 py-1.5 text-[11px] font-bold text-gray-500 hover:text-white rounded-lg hover:bg-gray-700 transition-colors"
+              >
+                {t('common.close')}
+              </button>
+            </div>
+            </>
+          )}
+        </div>
+
+        {/* Alltag tab — drei-Sektionen-Ansicht (1110) */}
         <button
-          onClick={() => setView("days")}
+          onClick={() => { setView("alltag"); setShowDaysTabMenu(false); setShowYearPicker(false); }}
           className={`py-1.5 px-3 text-xs font-bold rounded-full transition-colors ${
-            view === "days" ? "bg-blue-600 text-white" : "bg-gray-800 text-gray-400 hover:text-white"
+            view === "alltag" ? "bg-blue-600 text-white" : "bg-gray-800 text-gray-400 hover:text-white"
           }`}
         >
-          {t('calendar.days')}
+          {t('calendar.alltag')}
         </button>
 
         {/* Spacer */}
         <div className="flex-1" />
 
-        {/* Monats-Navigation — nur im Monatsmodus, DayView macht ihre eigene */}
+        {/* Navigations-Anzeige — Monat: Pfeile + Monat/Jahr; Tage: Pfeile + Anker-Datum; Alltag: leer (DayView hat eigene) */}
         {view === "month" && (
           <>
             <button onClick={() => navigate(-1)} className="p-1.5 rounded-full hover:bg-gray-800">
@@ -2181,6 +2287,25 @@ export default function CalendarScreen({ onBack, onOpenProfile, onOpenQRCode, on
               <button onClick={() => setShowYearPicker(!showYearPicker)} className="inline text-sm font-bold text-blue-400 hover:text-blue-300 transition-colors">
                 {selectedDate.getFullYear()}
               </button>
+            </span>
+            <button onClick={() => navigate(1)} className="p-1.5 rounded-full hover:bg-gray-800">
+              <ChevronRight size={18} />
+            </button>
+          </>
+        )}
+        {view === "days" && (
+          <>
+            <button onClick={() => navigate(-1)} className="p-1.5 rounded-full hover:bg-gray-800">
+              <ChevronLeft size={18} />
+            </button>
+            <span className="text-sm font-bold text-gray-200 whitespace-nowrap">
+              {(() => {
+                const a = daysAnchor ?? new Date();
+                const vis = computeRollingDates(a, daysConfig.count, daysConfig.selectedDays);
+                if (vis.length === 0) return "";
+                const first = vis[0];
+                return `${t('calendar.daysFrom')} ${first.getDate()}. ${MONTHS[first.getMonth()].slice(0, 3)}.`;
+              })()}
             </span>
             <button onClick={() => navigate(1)} className="p-1.5 rounded-full hover:bg-gray-800">
               <ChevronRight size={18} />
@@ -2249,8 +2374,39 @@ export default function CalendarScreen({ onBack, onOpenProfile, onOpenQRCode, on
       )}
 
       {/* Content */}
-      {view === "days" ? (
+      {view === "alltag" ? (
         <DayView onOpenEvent={openDetail} />
+      ) : view === "days" ? (
+        <div className="flex-1 min-h-0 px-4 pb-4 flex flex-col">
+          {/* 1085 — DnD-Context für Termin-Verschiebung im Zeitraster */}
+          <DndContext
+            sensors={dndSensors}
+            onDragStart={handleEventDragStart}
+            onDragMove={handleEventDragMove}
+            onDragEnd={handleEventDragEnd}
+            onDragCancel={() => { setDragOverDate(null); setDragHoverSlot(null); }}
+          >
+            <DaysView
+              anchor={daysAnchor}
+              config={daysConfig}
+              todayStr={todayStr}
+              eventsMap={eventsMap}
+              birthdaysMap={birthdaysMap}
+              timeBlocks={timeBlocks}
+              onSelectEvent={openDetail}
+              onClickFreeSlot={(dateStr, startMin) => {
+                const hour = Math.floor(startMin / 60);
+                const roundedTime = `${String(hour).padStart(2, "0")}:00`;
+                setSelectedDate(new Date(dateStr + "T00:00:00"));
+                setFormDefaultStartTime(roundedTime);
+                setEditingEvent(null);
+                setShowForm(true);
+              }}
+              dragOverDate={dragOverDate}
+              dragHoverSlot={dragHoverSlot}
+            />
+          </DndContext>
+        </div>
       ) : (
         <div className="flex-1 min-h-0 overflow-y-auto px-4 pb-4">
           <MonthView
