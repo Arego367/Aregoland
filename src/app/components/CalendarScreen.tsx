@@ -946,7 +946,7 @@ interface CalendarScreenProps {
 }
 
 export default function CalendarScreen({ onBack, onOpenProfile, onOpenQRCode, onOpenSettings, onOpenHelp }: CalendarScreenProps) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const [events, setEvents] = useState<CalendarEvent[]>(loadEvents);
   // 1110: Default-Tab beim Klick auf die Alltag-Kachel ist „Alltag" — das ist
   // der Modul-Sinn („was mache ich heute"), Monat/Tage sind Detail-Ansichten.
@@ -2327,10 +2327,7 @@ export default function CalendarScreen({ onBack, onOpenProfile, onOpenQRCode, on
               <ChevronLeft size={18} />
             </button>
             <span className="text-sm font-bold text-gray-200 whitespace-nowrap">
-              {(() => {
-                const d = parseDate(alltagDay);
-                return `${WEEKDAYS_SHORT[weekdayMon(d)]}, ${d.getDate()}. ${MONTHS[d.getMonth()].slice(0, 3)}.`;
-              })()}
+              {parseDate(alltagDay).toLocaleDateString(i18n.language, { weekday: 'long', day: 'numeric', month: 'long' })}
             </span>
             <button
               onClick={() => {
