@@ -961,6 +961,8 @@ export default function CalendarScreen({ onBack, onOpenProfile, onOpenQRCode, on
   const [selectedDate, setSelectedDate] = useState<Date>(new Date());
   const [daysConfig, setDaysConfig] = useState<DaysConfig>(loadDaysConfig);
   const [daysAnchor, setDaysAnchor] = useState<Date | null>(null); // null = rolling from today
+  // 1112 — Alltag-Tag wird hier gehalten, damit der Datums-Switcher in der Tab-Bar leben kann (vorher in DayView lokal).
+  const [alltagDay, setAlltagDay] = useState<string>(() => toDateStr(new Date()));
   const [showForm, setShowForm] = useState(false);
   const [editingEvent, setEditingEvent] = useState<CalendarEvent | null>(null);
   const [formDefaultStartTime, setFormDefaultStartTime] = useState<string | undefined>(undefined);
@@ -1607,17 +1609,17 @@ export default function CalendarScreen({ onBack, onOpenProfile, onOpenQRCode, on
   }, [timeBlocks]);
 
   const goToday = () => {
-    // 1110: Heute-Verhalten pro aktivem Tab.
+    // 1110/1112: Heute-Verhalten pro aktivem Tab.
     //  - Monat → springt zum heutigen Monat
     //  - Tage  → springt zum heutigen Tag im Raster (rolling-Reset)
-    //  - Alltag → DayView reagiert per CustomEvent auf den heutigen Tag
+    //  - Alltag → setzt alltagDay auf heute (DayView re-rendert via Prop)
     if (view === "month") {
       setSelectedDate(new Date());
     } else if (view === "days") {
       setSelectedDate(new Date());
       setDaysAnchor(null);
     } else {
-      window.dispatchEvent(new CustomEvent('aregoland-day-go-today'));
+      setAlltagDay(toDateStr(new Date()));
     }
   };
 
@@ -2312,6 +2314,36 @@ export default function CalendarScreen({ onBack, onOpenProfile, onOpenQRCode, on
             </button>
           </>
         )}
+        {view === "alltag" && (
+          <>
+            <button
+              onClick={() => {
+                const d = parseDate(alltagDay);
+                d.setDate(d.getDate() - 1);
+                setAlltagDay(toDateStr(d));
+              }}
+              className="p-1.5 rounded-full hover:bg-gray-800"
+            >
+              <ChevronLeft size={18} />
+            </button>
+            <span className="text-sm font-bold text-gray-200 whitespace-nowrap">
+              {(() => {
+                const d = parseDate(alltagDay);
+                return `${WEEKDAYS_SHORT[weekdayMon(d)]}, ${d.getDate()}. ${MONTHS[d.getMonth()].slice(0, 3)}.`;
+              })()}
+            </span>
+            <button
+              onClick={() => {
+                const d = parseDate(alltagDay);
+                d.setDate(d.getDate() + 1);
+                setAlltagDay(toDateStr(d));
+              }}
+              className="p-1.5 rounded-full hover:bg-gray-800"
+            >
+              <ChevronRight size={18} />
+            </button>
+          </>
+        )}
       </div>
 
       {/* Year Picker Grid */}
@@ -2375,7 +2407,7 @@ export default function CalendarScreen({ onBack, onOpenProfile, onOpenQRCode, on
 
       {/* Content */}
       {view === "alltag" ? (
-        <DayView onOpenEvent={openDetail} />
+        <DayView onOpenEvent={openDetail} day={alltagDay} />
       ) : view === "days" ? (
         <div className="flex-1 min-h-0 px-4 pb-4 flex flex-col">
           {/* 1085 — DnD-Context für Termin-Verschiebung im Zeitraster */}

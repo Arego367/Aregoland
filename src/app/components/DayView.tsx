@@ -20,8 +20,6 @@ import { useTranslation } from "react-i18next";
 import { AnimatePresence } from "motion/react";
 import {
   Plus,
-  ChevronLeft,
-  ChevronRight,
   Check,
   Clock,
   Cake,
@@ -112,15 +110,6 @@ function shiftDay(iso: string, offset: number): string {
   return toIsoDate(d);
 }
 
-function formatDayHeader(iso: string, locale: string): string {
-  const d = parseIsoDate(iso);
-  return d.toLocaleDateString(locale, {
-    weekday: "long",
-    day: "numeric",
-    month: "long",
-  });
-}
-
 interface DayEventInstance {
   id: string;
   source: CalendarEvent;
@@ -171,6 +160,9 @@ interface DayViewProps {
    *  den Termin-Detail-Modal des CalendarScreen öffnen. Empfangen wird
    *  ein synthetisierter Display-Event mit `date = occurrenceDate`. */
   onOpenEvent: (displayEv: CalendarEvent) => void;
+  /** Tag im ISO-Format (YYYY-MM-DD). Wird vom CalendarScreen gehalten,
+   *  damit der Datums-Switcher in der Tab-Bar daneben leben kann (1112). */
+  day: string;
 }
 
 interface CreatingTaskCtx {
@@ -178,10 +170,9 @@ interface CreatingTaskCtx {
   defaultListId?: string;
 }
 
-export default function DayView({ onOpenEvent }: DayViewProps) {
-  const { t, i18n } = useTranslation();
+export default function DayView({ onOpenEvent, day }: DayViewProps) {
+  const { t } = useTranslation();
 
-  const [day, setDay] = useState<string>(() => toIsoDate(new Date()));
   const [events, setEvents] = useState<CalendarEvent[]>(readEvents);
   const [birthdays, setBirthdays] = useState<CalendarBirthday[]>(readBirthdays);
   const [tasks, setTasks] = useState<Task[]>(loadTasks);
@@ -216,20 +207,17 @@ export default function DayView({ onOpenEvent }: DayViewProps) {
       setTaskLists(loadTaskLists());
     };
     const refreshContacts = () => setContactsVersion((v) => v + 1);
-    const goToday = () => setDay(toIsoDate(new Date()));
     window.addEventListener("storage", refresh);
     window.addEventListener("aregoland-tasks-changed", refresh);
     window.addEventListener("aregoland-task-lists-changed", refresh);
     window.addEventListener("aregoland-calendar-changed", refresh);
     window.addEventListener("aregoland-contacts-changed", refreshContacts);
-    window.addEventListener("aregoland-day-go-today", goToday);
     return () => {
       window.removeEventListener("storage", refresh);
       window.removeEventListener("aregoland-tasks-changed", refresh);
       window.removeEventListener("aregoland-task-lists-changed", refresh);
       window.removeEventListener("aregoland-calendar-changed", refresh);
       window.removeEventListener("aregoland-contacts-changed", refreshContacts);
-      window.removeEventListener("aregoland-day-go-today", goToday);
     };
   }, []);
 
@@ -321,8 +309,6 @@ export default function DayView({ onOpenEvent }: DayViewProps) {
     const recurring = expandTaskOccurrences(tasks, day, day).filter((t) => t.status !== "done");
     return [...flat, ...recurring];
   }, [tasks, day, isToday]);
-
-  const goToday = useCallback(() => setDay(toIsoDate(new Date())), []);
 
   const refreshTasksAndLists = () => {
     setTasks(loadTasks());
@@ -481,36 +467,6 @@ export default function DayView({ onOpenEvent }: DayViewProps) {
 
   return (
     <div className="flex-1 min-h-0 flex flex-col">
-      <div className="flex items-center justify-between px-4 py-3 bg-gray-900 border-b border-gray-800">
-        <button
-          onClick={() => setDay(shiftDay(day, -1))}
-          className="p-2 text-gray-400 hover:text-white hover:bg-white/10 rounded-full"
-          aria-label={t("day.prevDay")}
-        >
-          <ChevronLeft size={20} />
-        </button>
-        <div className="flex flex-col items-center min-w-0">
-          <span className="text-base font-semibold text-white truncate">
-            {formatDayHeader(day, i18n.language)}
-          </span>
-          {!isToday && (
-            <button
-              onClick={goToday}
-              className="text-xs text-blue-400 hover:text-blue-300 mt-0.5"
-            >
-              {t("day.jumpToday")}
-            </button>
-          )}
-        </div>
-        <button
-          onClick={() => setDay(shiftDay(day, 1))}
-          className="p-2 text-gray-400 hover:text-white hover:bg-white/10 rounded-full"
-          aria-label={t("day.nextDay")}
-        >
-          <ChevronRight size={20} />
-        </button>
-      </div>
-
       <div className="flex-1 overflow-y-auto px-4 py-4 space-y-6 pb-24">
         <EventsSection
           events={dayEvents}
