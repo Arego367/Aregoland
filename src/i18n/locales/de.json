@@ -608,6 +608,7 @@
     "groupApp": "App",
     "groupFamily": "Familie",
     "groupDangerZone": "Gefahrenzone",
+    "modulePlaceholderText": "Hier kommen bald Einstellungen für {{module}}.",
     "advancedSection": "Erweitert",
     "subPlanName": "{{plan}}",
     "subValidUntil": "Gültig bis",

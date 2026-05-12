@@ -1,6 +1,6 @@
 import { useState, useEffect, useMemo, useRef, useCallback } from "react";
 import { useTranslation } from 'react-i18next';
-import { ArrowLeft, Bell, Shield, ChevronRight, Smartphone, Trash2, Baby, Lock, X, HardDrive, CreditCard, Download, Upload, Check, Cloud, Loader2, RefreshCw, AlertTriangle, FileText, Users, ArrowLeft as ArrowLeftIcon } from "lucide-react";
+import { ArrowLeft, Bell, Shield, ChevronRight, Smartphone, Trash2, Baby, Lock, X, HardDrive, CreditCard, Download, Upload, Check, Cloud, Loader2, RefreshCw, AlertTriangle, FileText, Users, ArrowLeft as ArrowLeftIcon, Calendar, LayoutGrid, Globe, HeartHandshake, Euro } from "lucide-react";
 import * as AlertDialog from "@radix-ui/react-alert-dialog";
 import { deleteIdentity, loadIdentity } from "@/app/auth/identity";
 import { listProfiles, getActiveProfileId } from "@/app/lib/profiles";
@@ -18,6 +18,7 @@ import StorageTab from "./settings/StorageTab";
 import FamilyTab from "./settings/FamilyTab";
 import DevicesTab from "./settings/DevicesTab";
 import ProfilesTab from "./settings/ProfilesTab";
+import ModulePlaceholderTab, { type ModuleSettingsId } from "./settings/ModulePlaceholderTab";
 
 declare const __GIT_HASH__: string;
 declare const __BUILD_DATE__: string;
@@ -32,7 +33,8 @@ interface SettingsScreenProps {
 }
 
 export default function SettingsScreen({ onBack, onResetAccount, subscriptionLocked, onSubscriptionUnlocked, onFskUpdated, onExitFskDeepLink }: SettingsScreenProps) {
-  const [activeSubmenu, setActiveSubmenu] = useState<"main" | "app" | "privacy" | "storage" | "subscription" | "family" | "notifications" | "fsk" | "backup" | "devices" | "profiles">(subscriptionLocked ? "subscription" : "main");
+  const [activeSubmenu, setActiveSubmenu] = useState<"main" | "app" | "privacy" | "storage" | "subscription" | "family" | "notifications" | "fsk" | "backup" | "devices" | "profiles" | "module">(subscriptionLocked ? "subscription" : "main");
+  const [moduleSubmenuId, setModuleSubmenuId] = useState<ModuleSettingsId | null>(null);
   const { t } = useTranslation();
   // Markiert wenn FskTab via Deep-Link (Dashboard-Toast) geoeffnet wurde — Zurueck verlaesst dann Settings komplett.
   const fskOpenedViaDeepLink = useRef(false);
@@ -44,7 +46,9 @@ export default function SettingsScreen({ onBack, onResetAccount, subscriptionLoc
     return () => window.removeEventListener("aregoland-open-fsk", handler);
   }, []);
 
-  const goMain = () => setActiveSubmenu("main");
+  const goMain = () => { setActiveSubmenu("main"); setModuleSubmenuId(null); };
+
+  const openModuleSettings = (id: ModuleSettingsId) => { setModuleSubmenuId(id); setActiveSubmenu("module"); };
 
   // Zurueck aus FskTab: bei Deep-Link direkt aus Settings raus, sonst zurueck ins Settings-Hauptmenue.
   const exitFsk = () => {
@@ -68,6 +72,7 @@ export default function SettingsScreen({ onBack, onResetAccount, subscriptionLoc
   if (activeSubmenu === "family") return <FamilyTab onBack={goMain} t={t} onFskUpdated={onFskUpdated} />;
   if (activeSubmenu === "devices") return <DevicesTab onBack={goMain} onNavigateFsk={() => setActiveSubmenu("fsk")} />;
   if (activeSubmenu === "profiles") return <ProfilesTab onBack={goMain} onNavigateFsk={() => setActiveSubmenu("fsk")} />;
+  if (activeSubmenu === "module" && moduleSubmenuId) return <ModulePlaceholderTab moduleId={moduleSubmenuId} onBack={goMain} t={t} />;
 
   // ── Main Settings Menu ──
   return (
@@ -219,6 +224,98 @@ export default function SettingsScreen({ onBack, onResetAccount, subscriptionLoc
                     <Bell size={20} />
                   </div>
                   <span className="font-medium">{t('settings.notifications')}</span>
+                </div>
+                <ChevronRight size={20} className="text-gray-500" />
+              </button>
+
+              {/* Modul-Platzhalter: pro Kachel ein Eintrag, Reihenfolge wie Dashboard. Inhalt der Sub-Seiten wird nach und nach gefuellt. */}
+              <button
+                onClick={() => openModuleSettings("menschen")}
+                className="w-full flex items-center justify-between p-4 hover:bg-gray-800 transition-colors border-b border-gray-700/50 last:border-0"
+              >
+                <div className="flex items-center gap-3">
+                  <div className="bg-pink-500/20 p-2 rounded-lg text-pink-400">
+                    <Users size={20} />
+                  </div>
+                  <span className="font-medium">{t('dashboard.menschen')}</span>
+                </div>
+                <ChevronRight size={20} className="text-gray-500" />
+              </button>
+
+              <button
+                onClick={() => openModuleSettings("calendar")}
+                className="w-full flex items-center justify-between p-4 hover:bg-gray-800 transition-colors border-b border-gray-700/50 last:border-0"
+              >
+                <div className="flex items-center gap-3">
+                  <div className="bg-purple-500/20 p-2 rounded-lg text-purple-400">
+                    <Calendar size={20} />
+                  </div>
+                  <span className="font-medium">{t('dashboard.calendar')}</span>
+                </div>
+                <ChevronRight size={20} className="text-gray-500" />
+              </button>
+
+              <button
+                onClick={() => openModuleSettings("spaces")}
+                className="w-full flex items-center justify-between p-4 hover:bg-gray-800 transition-colors border-b border-gray-700/50 last:border-0"
+              >
+                <div className="flex items-center gap-3">
+                  <div className="bg-orange-500/20 p-2 rounded-lg text-orange-400">
+                    <LayoutGrid size={20} />
+                  </div>
+                  <span className="font-medium">{t('dashboard.spacesLabel')}</span>
+                </div>
+                <ChevronRight size={20} className="text-gray-500" />
+              </button>
+
+              <button
+                onClick={() => openModuleSettings("world")}
+                className="w-full flex items-center justify-between p-4 hover:bg-gray-800 transition-colors border-b border-gray-700/50 last:border-0"
+              >
+                <div className="flex items-center gap-3">
+                  <div className="bg-emerald-500/20 p-2 rounded-lg text-emerald-400">
+                    <Globe size={20} />
+                  </div>
+                  <span className="font-medium">{t('dashboard.world')}</span>
+                </div>
+                <ChevronRight size={20} className="text-gray-500" />
+              </button>
+
+              <button
+                onClick={() => openModuleSettings("discover")}
+                className="w-full flex items-center justify-between p-4 hover:bg-gray-800 transition-colors border-b border-gray-700/50 last:border-0"
+              >
+                <div className="flex items-center gap-3">
+                  <div className="bg-indigo-500/20 p-2 rounded-lg text-indigo-400">
+                    <HeartHandshake size={20} />
+                  </div>
+                  <span className="font-medium">{t('dashboard.discover')}</span>
+                </div>
+                <ChevronRight size={20} className="text-gray-500" />
+              </button>
+
+              <button
+                onClick={() => openModuleSettings("money")}
+                className="w-full flex items-center justify-between p-4 hover:bg-gray-800 transition-colors border-b border-gray-700/50 last:border-0"
+              >
+                <div className="flex items-center gap-3">
+                  <div className="bg-green-500/20 p-2 rounded-lg text-green-400">
+                    <Euro size={20} />
+                  </div>
+                  <span className="font-medium">{t('dashboard.pay')}</span>
+                </div>
+                <ChevronRight size={20} className="text-gray-500" />
+              </button>
+
+              <button
+                onClick={() => openModuleSettings("documents")}
+                className="w-full flex items-center justify-between p-4 hover:bg-gray-800 transition-colors border-b border-gray-700/50 last:border-0"
+              >
+                <div className="flex items-center gap-3">
+                  <div className="bg-teal-500/20 p-2 rounded-lg text-teal-400">
+                    <FileText size={20} />
+                  </div>
+                  <span className="font-medium">{t('dashboard.documents')}</span>
                 </div>
                 <ChevronRight size={20} className="text-gray-500" />
               </button>
