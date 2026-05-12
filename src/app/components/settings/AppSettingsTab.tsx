@@ -1,39 +1,189 @@
-import { useState, useEffect, useRef, useCallback } from "react";
+import { useState, useEffect, useRef, useCallback, type ComponentType } from "react";
 import { useTranslation } from 'react-i18next';
-import { ArrowLeft, Moon, ChevronDown, Check, Eye, Globe, LayoutGrid, Calendar, Users, HeartHandshake, FileText, CreditCard } from "lucide-react";
+import { ArrowLeft, Moon, Sun, ChevronDown, Check, Eye, EyeOff, Globe, LayoutGrid, Calendar, Users, HeartHandshake, FileText, CreditCard } from "lucide-react";
 import { motion, AnimatePresence } from "motion/react";
 import { loadContacts } from "@/app/auth/contacts";
 import { getLiveKitNodeUrl, setLiveKitNodeUrl } from "@/app/lib/call-manager";
 
 const LANGUAGES = [
-  { code: "ar", name: "\u0627\u0644\u0639\u0631\u0628\u064A\u0629", flag: "\uD83C\uDDF8\uD83C\uDDE6" },
-  { code: "bg", name: "\u0411\u044A\u043B\u0433\u0430\u0440\u0441\u043A\u0438", flag: "\uD83C\uDDE7\uD83C\uDDEC" },
-  { code: "cs", name: "\u010Ce\u0161tina", flag: "\uD83C\uDDE8\uD83C\uDDFF" },
-  { code: "da", name: "Dansk", flag: "\uD83C\uDDE9\uD83C\uDDF0" },
-  { code: "de", name: "Deutsch", flag: "\uD83C\uDDE9\uD83C\uDDEA" },
-  { code: "el", name: "\u0395\u03BB\u03BB\u03B7\u03BD\u03B9\u03BA\u03AC", flag: "\uD83C\uDDEC\uD83C\uDDF7" },
-  { code: "en", name: "English", flag: "\uD83C\uDDEC\uD83C\uDDE7" },
-  { code: "es", name: "Espa\u00F1ol", flag: "\uD83C\uDDEA\uD83C\uDDF8" },
-  { code: "et", name: "Eesti", flag: "\uD83C\uDDEA\uD83C\uDDEA" },
-  { code: "fi", name: "Suomi", flag: "\uD83C\uDDEB\uD83C\uDDEE" },
-  { code: "fr", name: "Fran\u00E7ais", flag: "\uD83C\uDDEB\uD83C\uDDF7" },
-  { code: "hr", name: "Hrvatski", flag: "\uD83C\uDDED\uD83C\uDDF7" },
-  { code: "hu", name: "Magyar", flag: "\uD83C\uDDED\uD83C\uDDFA" },
-  { code: "it", name: "Italiano", flag: "\uD83C\uDDEE\uD83C\uDDF9" },
-  { code: "lt", name: "Lietuvi\u0173", flag: "\uD83C\uDDF1\uD83C\uDDF9" },
-  { code: "lv", name: "Latvie\u0161u", flag: "\uD83C\uDDF1\uD83C\uDDFB" },
-  { code: "mt", name: "Malti", flag: "\uD83C\uDDF2\uD83C\uDDF9" },
-  { code: "nl", name: "Nederlands", flag: "\uD83C\uDDF3\uD83C\uDDF1" },
-  { code: "no", name: "Norsk", flag: "\uD83C\uDDF3\uD83C\uDDF4" },
-  { code: "pl", name: "Polski", flag: "\uD83C\uDDF5\uD83C\uDDF1" },
-  { code: "pt", name: "Portugu\u00EAs", flag: "\uD83C\uDDF5\uD83C\uDDF9" },
-  { code: "ro", name: "Rom\u00E2n\u0103", flag: "\uD83C\uDDF7\uD83C\uDDF4" },
-  { code: "ru", name: "\u0420\u0443\u0441\u0441\u043A\u0438\u0439", flag: "\uD83C\uDDF7\uD83C\uDDFA" },
-  { code: "sk", name: "Sloven\u010Dina", flag: "\uD83C\uDDF8\uD83C\uDDF0" },
-  { code: "sl", name: "Sloven\u0161\u010Dina", flag: "\uD83C\uDDF8\uD83C\uDDEE" },
-  { code: "sv", name: "Svenska", flag: "\uD83C\uDDF8\uD83C\uDDEA" },
-  { code: "uk", name: "\u0423\u043A\u0440\u0430\u0457\u043D\u0441\u044C\u043A\u0430", flag: "\uD83C\uDDFA\uD83C\uDDE6" },
+  { code: "ar", name: "العربية", flag: "🇸🇦" },
+  { code: "bg", name: "Български", flag: "🇧🇬" },
+  { code: "cs", name: "Čeština", flag: "🇨🇿" },
+  { code: "da", name: "Dansk", flag: "🇩🇰" },
+  { code: "de", name: "Deutsch", flag: "🇩🇪" },
+  { code: "el", name: "Ελληνικά", flag: "🇬🇷" },
+  { code: "en", name: "English", flag: "🇬🇧" },
+  { code: "es", name: "Español", flag: "🇪🇸" },
+  { code: "et", name: "Eesti", flag: "🇪🇪" },
+  { code: "fi", name: "Suomi", flag: "🇫🇮" },
+  { code: "fr", name: "Français", flag: "🇫🇷" },
+  { code: "hr", name: "Hrvatski", flag: "🇭🇷" },
+  { code: "hu", name: "Magyar", flag: "🇭🇺" },
+  { code: "it", name: "Italiano", flag: "🇮🇹" },
+  { code: "lt", name: "Lietuvių", flag: "🇱🇹" },
+  { code: "lv", name: "Latviešu", flag: "🇱🇻" },
+  { code: "mt", name: "Malti", flag: "🇲🇹" },
+  { code: "nl", name: "Nederlands", flag: "🇳🇱" },
+  { code: "no", name: "Norsk", flag: "🇳🇴" },
+  { code: "pl", name: "Polski", flag: "🇵🇱" },
+  { code: "pt", name: "Português", flag: "🇵🇹" },
+  { code: "ro", name: "Română", flag: "🇷🇴" },
+  { code: "ru", name: "Русский", flag: "🇷🇺" },
+  { code: "sk", name: "Slovenčina", flag: "🇸🇰" },
+  { code: "sl", name: "Slovenščina", flag: "🇸🇮" },
+  { code: "sv", name: "Svenska", flag: "🇸🇪" },
+  { code: "uk", name: "Українська", flag: "🇺🇦" },
 ];
+
+type IconType = ComponentType<{ size?: number | string }>;
+
+type SectionKey = "start" | "appearance" | "online" | "lang" | null;
+
+type DropdownOption = {
+  id: string;
+  label: string;
+  leading: React.ReactNode;
+  disabled?: boolean;
+  disabledHint?: string;
+};
+
+type SettingsDropdownProps = {
+  title: string;
+  description?: string;
+  options: DropdownOption[];
+  currentId: string;
+  onChange: (id: string) => void;
+  isOpen: boolean;
+  onToggle: () => void;
+  searchable?: boolean;
+};
+
+function SettingsDropdown({
+  title,
+  description,
+  options,
+  currentId,
+  onChange,
+  isOpen,
+  onToggle,
+  searchable,
+}: SettingsDropdownProps) {
+  const containerRef = useRef<HTMLDivElement>(null);
+  const lastKey = useRef("");
+  const lastIndex = useRef(-1);
+
+  useEffect(() => {
+    if (isOpen && searchable) {
+      lastKey.current = "";
+      lastIndex.current = -1;
+      setTimeout(() => containerRef.current?.focus(), 50);
+    }
+  }, [isOpen, searchable]);
+
+  const handleKeyDown = useCallback((e: React.KeyboardEvent) => {
+    if (!searchable) return;
+    if (e.key.length !== 1 || e.ctrlKey || e.metaKey || e.altKey) return;
+    const key = e.key.toLowerCase();
+    const matches = options
+      .map((o, i) => ({ o, i }))
+      .filter(({ o }) => o.label.toLowerCase().startsWith(key));
+    if (matches.length === 0) return;
+    e.preventDefault();
+    let targetIndex: number;
+    if (key === lastKey.current) {
+      const currentPos = matches.findIndex(m => m.i === lastIndex.current);
+      const next = currentPos === -1 ? 0 : (currentPos + 1) % matches.length;
+      targetIndex = matches[next].i;
+    } else {
+      targetIndex = matches[0].i;
+    }
+    lastKey.current = key;
+    lastIndex.current = targetIndex;
+    const buttons = containerRef.current?.querySelectorAll("button");
+    buttons?.[targetIndex]?.scrollIntoView({ block: "nearest" });
+  }, [options, searchable]);
+
+  const current = options.find(o => o.id === currentId) ?? options[0];
+
+  return (
+    <div className="space-y-2">
+      <h3 className="text-sm font-bold text-gray-500 uppercase tracking-wider px-2">{title}</h3>
+      <div className="relative">
+        <button
+          onClick={onToggle}
+          className="w-full flex items-center justify-between p-4 bg-gray-800/50 rounded-2xl border border-gray-700/50 hover:bg-gray-800 transition-colors"
+        >
+          <div className="flex items-center gap-3">
+            {current.leading}
+            <span className="font-medium text-white">{current.label}</span>
+          </div>
+          <ChevronDown size={18} className={`text-gray-400 transition-transform ${isOpen ? "rotate-180" : ""}`} />
+        </button>
+        <AnimatePresence>
+          {isOpen && (
+            <motion.div
+              initial={{ opacity: 0, y: -8 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -8 }}
+              transition={{ duration: 0.15 }}
+              ref={containerRef}
+              tabIndex={searchable ? 0 : undefined}
+              onKeyDown={handleKeyDown}
+              className="absolute z-50 mt-2 w-full max-h-64 overflow-y-auto bg-gray-800 rounded-2xl border border-gray-700/50 shadow-xl outline-none"
+            >
+              {options.map(opt => {
+                const selected = opt.id === currentId;
+                return (
+                  <button
+                    key={opt.id}
+                    onClick={() => {
+                      if (opt.disabled) return;
+                      onChange(opt.id);
+                    }}
+                    className={`w-full flex items-center justify-between px-4 py-3 transition-colors border-b border-gray-700/30 last:border-0 ${
+                      opt.disabled ? "opacity-40 cursor-not-allowed" :
+                      selected ? "bg-blue-900/20" : "hover:bg-gray-700/50"
+                    }`}
+                  >
+                    <div className="flex items-center gap-3">
+                      {opt.leading}
+                      <span className={`text-sm font-medium ${selected ? "text-blue-400" : "text-white"}`}>
+                        {opt.label}
+                      </span>
+                      {opt.disabledHint && <span className="text-[10px] text-gray-600 ml-1">{opt.disabledHint}</span>}
+                    </div>
+                    {selected && (
+                      <div className="bg-blue-500 rounded-full p-0.5">
+                        <Check size={12} className="text-white" />
+                      </div>
+                    )}
+                  </button>
+                );
+              })}
+            </motion.div>
+          )}
+        </AnimatePresence>
+      </div>
+      {description && <p className="text-xs text-gray-500 px-2">{description}</p>}
+    </div>
+  );
+}
+
+function iconBadgeBlue(Icon: IconType) {
+  return <div className="bg-blue-500/20 p-2 rounded-lg text-blue-400"><Icon size={18} /></div>;
+}
+function iconBadgeIndigo(Icon: IconType) {
+  return <div className="bg-indigo-500/20 p-2 rounded-lg text-indigo-400"><Icon size={18} /></div>;
+}
+function iconBadgeAmber(Icon: IconType) {
+  return <div className="bg-amber-500/20 p-2 rounded-lg text-amber-400"><Icon size={18} /></div>;
+}
+function iconBadgeGreen(Icon: IconType) {
+  return <div className="bg-green-500/20 p-2 rounded-lg text-green-400"><Icon size={18} /></div>;
+}
+function iconBadgeGray(Icon: IconType) {
+  return <div className="bg-gray-700/50 p-2 rounded-lg text-gray-400"><Icon size={18} /></div>;
+}
 
 interface AppSettingsTabProps {
   onBack: () => void;
@@ -41,47 +191,17 @@ interface AppSettingsTabProps {
 
 export default function AppSettingsTab({ onBack }: AppSettingsTabProps) {
   const { t, i18n } = useTranslation();
-  const [selectedLang, setSelectedLang] = useState(() => LANGUAGES.find(l => l.code === localStorage.getItem('aregoland_language')) || LANGUAGES.find(l => l.code === 'de')!);
-  const [langDropdownOpen, setLangDropdownOpen] = useState(false);
-  const langDropdownRef = useRef<HTMLDivElement>(null);
-  const langLastKey = useRef("");
-  const langLastIndex = useRef(-1);
+  const [openSection, setOpenSection] = useState<SectionKey>(null);
+  const toggleSection = (key: Exclude<SectionKey, null>) =>
+    setOpenSection(prev => (prev === key ? null : key));
 
+  const [selectedLang, setSelectedLang] = useState(
+    () => LANGUAGES.find(l => l.code === localStorage.getItem('aregoland_language')) || LANGUAGES.find(l => l.code === 'de')!
+  );
   const [darkMode, setDarkMode] = useState(() => localStorage.getItem('aregoland_dark_mode') !== 'false');
   const [livekitNodeUrl, setLivekitNodeUrlState] = useState(() => getLiveKitNodeUrl() ?? '');
   const [showOnlineStatus, setShowOnlineStatus] = useState(() => localStorage.getItem("aregoland_hide_online") === "false");
   const [startScreen, setStartScreen] = useState("dashboard");
-  const [startDropdownOpen, setStartDropdownOpen] = useState(false);
-  const startDropdownRef = useRef<HTMLDivElement>(null);
-  const startLastKey = useRef("");
-  const startLastIndex = useRef(-1);
-
-  const START_SCREENS = [
-    { id: "dashboard", label: t('settings.dashboardDefault'), icon: LayoutGrid },
-    { id: "menschen", label: t('dashboard.menschen'), icon: Users },
-    { id: "calendar", label: t('dashboard.calendar'), icon: Calendar },
-    { id: "spaces", label: t('dashboard.spacesLabel'), icon: LayoutGrid },
-    { id: "connect", label: t('dashboard.connect'), icon: HeartHandshake },
-    { id: "documents", label: t('dashboard.documents'), icon: FileText },
-    { id: "pay", label: t('dashboard.pay'), icon: CreditCard, disabled: true },
-    { id: "world", label: t('dashboard.world'), icon: Globe, disabled: true },
-  ];
-
-  useEffect(() => {
-    if (langDropdownOpen) {
-      langLastKey.current = "";
-      langLastIndex.current = -1;
-      setTimeout(() => langDropdownRef.current?.focus(), 50);
-    }
-  }, [langDropdownOpen]);
-
-  useEffect(() => {
-    if (startDropdownOpen) {
-      startLastKey.current = "";
-      startLastIndex.current = -1;
-      setTimeout(() => startDropdownRef.current?.focus(), 50);
-    }
-  }, [startDropdownOpen]);
 
   useEffect(() => {
     const savedStartScreen = localStorage.getItem("aregoland_start_screen");
@@ -100,60 +220,66 @@ export default function AppSettingsTab({ onBack }: AppSettingsTabProps) {
     }
   }, []);
 
-  const handleLangKeyDown = useCallback((e: React.KeyboardEvent) => {
-    if (e.key.length !== 1 || e.ctrlKey || e.metaKey || e.altKey) return;
-    const key = e.key.toLowerCase();
-    const matches = LANGUAGES.map((lang, i) => ({ lang, i })).filter(({ lang }) =>
-      lang.name.toLowerCase().startsWith(key)
-    );
-    if (matches.length === 0) return;
-    e.preventDefault();
-    let targetIndex: number;
-    if (key === langLastKey.current) {
-      const currentPos = matches.findIndex(m => m.i === langLastIndex.current);
-      const next = currentPos === -1 ? 0 : (currentPos + 1) % matches.length;
-      targetIndex = matches[next].i;
-    } else {
-      targetIndex = matches[0].i;
-    }
-    langLastKey.current = key;
-    langLastIndex.current = targetIndex;
-    const container = langDropdownRef.current;
-    if (container) {
-      const buttons = container.querySelectorAll("button");
-      buttons[targetIndex]?.scrollIntoView({ block: "nearest" });
-    }
-  }, []);
-
   const handleStartScreenChange = (screenId: string) => {
     setStartScreen(screenId);
     localStorage.setItem("aregoland_start_screen", screenId);
   };
 
-  const handleStartKeyDown = useCallback((e: React.KeyboardEvent) => {
-    if (e.key.length !== 1 || e.ctrlKey || e.metaKey || e.altKey) return;
-    const key = e.key.toLowerCase();
-    const matches = START_SCREENS.map((s, i) => ({ s, i })).filter(({ s }) =>
-      s.label.toLowerCase().startsWith(key)
-    );
-    if (matches.length === 0) return;
-    e.preventDefault();
-    let targetIndex: number;
-    if (key === startLastKey.current) {
-      const currentPos = matches.findIndex(m => m.i === startLastIndex.current);
-      const next = currentPos === -1 ? 0 : (currentPos + 1) % matches.length;
-      targetIndex = matches[next].i;
-    } else {
-      targetIndex = matches[0].i;
+  const applyDarkMode = (dark: boolean) => {
+    setDarkMode(dark);
+    localStorage.setItem('aregoland_dark_mode', String(dark));
+    document.documentElement.classList.toggle('dark', dark);
+    document.documentElement.classList.toggle('light', !dark);
+  };
+
+  const applyOnlineStatus = (visible: boolean) => {
+    setShowOnlineStatus(visible);
+    localStorage.setItem('aregoland_hide_online', visible ? 'false' : 'true');
+    const ws = (window as any).__aregolandWs;
+    if (ws && ws.readyState === 1) {
+      const contacts = loadContacts();
+      ws.send(JSON.stringify({
+        type: 'update_presence',
+        hideOnlineStatus: !visible,
+        watchIds: contacts.map((c: any) => c.aregolandId),
+      }));
     }
-    startLastKey.current = key;
-    startLastIndex.current = targetIndex;
-    const container = startDropdownRef.current;
-    if (container) {
-      const buttons = container.querySelectorAll("button");
-      buttons[targetIndex]?.scrollIntoView({ block: "nearest" });
-    }
-  }, [START_SCREENS]);
+  };
+
+  const applyLanguage = (code: string) => {
+    const lang = LANGUAGES.find(l => l.code === code);
+    if (!lang) return;
+    setSelectedLang(lang);
+    i18n.changeLanguage(lang.code);
+    localStorage.setItem('aregoland_language', lang.code);
+  };
+
+  const startScreenOptions: DropdownOption[] = [
+    { id: "dashboard", label: t('settings.dashboardDefault'), leading: iconBadgeBlue(LayoutGrid) },
+    { id: "menschen", label: t('dashboard.menschen'), leading: iconBadgeBlue(Users) },
+    { id: "calendar", label: t('dashboard.calendar'), leading: iconBadgeBlue(Calendar) },
+    { id: "spaces", label: t('dashboard.spacesLabel'), leading: iconBadgeBlue(LayoutGrid) },
+    { id: "connect", label: t('dashboard.connect'), leading: iconBadgeBlue(HeartHandshake) },
+    { id: "documents", label: t('dashboard.documents'), leading: iconBadgeBlue(FileText) },
+    { id: "pay", label: t('dashboard.pay'), leading: iconBadgeBlue(CreditCard), disabled: true, disabledHint: "(bald)" },
+    { id: "world", label: t('dashboard.world'), leading: iconBadgeBlue(Globe), disabled: true, disabledHint: "(bald)" },
+  ];
+
+  const appearanceOptions: DropdownOption[] = [
+    { id: "light", label: t('settings.appearanceLight'), leading: iconBadgeAmber(Sun) },
+    { id: "dark", label: t('settings.appearanceDark'), leading: iconBadgeIndigo(Moon) },
+  ];
+
+  const onlineOptions: DropdownOption[] = [
+    { id: "visible", label: t('settings.onlineVisible'), leading: iconBadgeGreen(Eye) },
+    { id: "hidden", label: t('settings.onlineHidden'), leading: iconBadgeGray(EyeOff) },
+  ];
+
+  const languageOptions: DropdownOption[] = LANGUAGES.map(l => ({
+    id: l.code,
+    label: l.name,
+    leading: <span className="text-2xl">{l.flag}</span>,
+  }));
 
   return (
     <div className="flex flex-col h-screen w-full bg-gray-900 text-white font-sans">
@@ -170,188 +296,45 @@ export default function AppSettingsTab({ onBack }: AppSettingsTabProps) {
       <div className="flex-1 overflow-y-auto p-4">
         <div className="space-y-6 max-w-lg mx-auto">
 
-          {/* Start Screen Selector */}
-          <div className="space-y-2">
-            <h3 className="text-sm font-bold text-gray-500 uppercase tracking-wider px-2">{t('settings.startScreen')}</h3>
-            <div className="relative">
-              <button
-                onClick={() => setStartDropdownOpen(!startDropdownOpen)}
-                className="w-full flex items-center justify-between p-4 bg-gray-800/50 rounded-2xl border border-gray-700/50 hover:bg-gray-800 transition-colors"
-              >
-                <div className="flex items-center gap-3">
-                  {(() => { const cur = START_SCREENS.find(s => s.id === startScreen) || START_SCREENS[0]; const Icon = cur.icon; return (<><div className="bg-blue-500/20 p-2 rounded-lg text-blue-400"><Icon size={18} /></div><span className="font-medium text-white">{cur.label}</span></>); })()}
-                </div>
-                <ChevronDown size={18} className={`text-gray-400 transition-transform ${startDropdownOpen ? "rotate-180" : ""}`} />
-              </button>
-              <AnimatePresence>
-                {startDropdownOpen && (
-                  <motion.div
-                    initial={{ opacity: 0, y: -8 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    exit={{ opacity: 0, y: -8 }}
-                    transition={{ duration: 0.15 }}
-                    ref={startDropdownRef}
-                    tabIndex={0}
-                    onKeyDown={handleStartKeyDown}
-                    className="absolute z-50 mt-2 w-full max-h-64 overflow-y-auto bg-gray-800 rounded-2xl border border-gray-700/50 shadow-xl outline-none"
-                  >
-                    {START_SCREENS.map((screen) => {
-                      const Icon = screen.icon;
-                      const disabled = "disabled" in screen && screen.disabled;
-                      return (
-                        <button
-                          key={screen.id}
-                          onClick={() => {
-                            if (disabled) return;
-                            handleStartScreenChange(screen.id);
-                            setStartDropdownOpen(false);
-                          }}
-                          className={`w-full flex items-center justify-between px-4 py-3 transition-colors border-b border-gray-700/30 last:border-0 ${
-                            disabled ? "opacity-40 cursor-not-allowed" :
-                            startScreen === screen.id ? "bg-blue-900/20" : "hover:bg-gray-700/50"
-                          }`}
-                        >
-                          <div className="flex items-center gap-3">
-                            <div className={`p-2 rounded-lg ${startScreen === screen.id ? "bg-blue-500/20 text-blue-400" : "bg-gray-700/50 text-gray-400"}`}>
-                              <Icon size={18} />
-                            </div>
-                            <span className={`text-sm font-medium ${startScreen === screen.id ? "text-blue-400" : "text-white"}`}>
-                              {screen.label}
-                            </span>
-                            {disabled && <span className="text-[10px] text-gray-600 ml-1">(bald)</span>}
-                          </div>
-                          {startScreen === screen.id && (
-                            <div className="bg-blue-500 rounded-full p-0.5">
-                              <Check size={12} className="text-white" />
-                            </div>
-                          )}
-                        </button>
-                      );
-                    })}
-                  </motion.div>
-                )}
-              </AnimatePresence>
-            </div>
-            <p className="text-xs text-gray-500 px-2">{t('settings.startScreenDesc')}</p>
-          </div>
+          <SettingsDropdown
+            title={t('settings.startScreen')}
+            description={t('settings.startScreenDesc')}
+            options={startScreenOptions}
+            currentId={startScreen}
+            onChange={(id) => { handleStartScreenChange(id); setOpenSection(null); }}
+            isOpen={openSection === 'start'}
+            onToggle={() => toggleSection('start')}
+            searchable
+          />
 
-          {/* Theme Toggle */}
-          <div className="space-y-2">
-            <h3 className="text-sm font-bold text-gray-500 uppercase tracking-wider px-2">{t('settings.appearance')}</h3>
-            <div className="bg-gray-800/50 rounded-2xl border border-gray-700/50 overflow-hidden p-4 flex items-center justify-between">
-              <div className="flex items-center gap-3">
-                <div className="bg-indigo-500/20 p-2 rounded-lg text-indigo-400">
-                  <Moon size={20} />
-                </div>
-                <span className="font-medium">{t('settings.darkMode')}</span>
-              </div>
-              <button
-                onClick={() => {
-                  const next = !darkMode;
-                  setDarkMode(next);
-                  localStorage.setItem('aregoland_dark_mode', String(next));
-                  document.documentElement.classList.toggle('dark', next);
-                  document.documentElement.classList.toggle('light', !next);
-                }}
-                className={`relative w-12 h-6 rounded-full transition-colors ${darkMode ? "bg-blue-600" : "bg-gray-600"}`}
-              >
-                <div className={`absolute top-1 left-1 bg-white w-4 h-4 rounded-full transition-transform ${darkMode ? "translate-x-6" : "translate-x-0"}`}></div>
-              </button>
-            </div>
-          </div>
+          <SettingsDropdown
+            title={t('settings.appearance')}
+            options={appearanceOptions}
+            currentId={darkMode ? 'dark' : 'light'}
+            onChange={(id) => { applyDarkMode(id === 'dark'); setOpenSection(null); }}
+            isOpen={openSection === 'appearance'}
+            onToggle={() => toggleSection('appearance')}
+          />
 
-          {/* Online Status Toggle */}
-          <div className="space-y-2">
-            <h3 className="text-sm font-bold text-gray-500 uppercase tracking-wider px-2">{t('settings.onlineStatus')}</h3>
-            <div className="bg-gray-800/50 rounded-2xl border border-gray-700/50 overflow-hidden p-4 flex items-center justify-between">
-              <div className="flex items-center gap-3">
-                <div className={`p-2 rounded-lg ${showOnlineStatus ? "bg-green-500/20 text-green-400" : "bg-gray-700/50 text-gray-500"}`}>
-                  <Eye size={20} />
-                </div>
-                <div>
-                  <span className="font-medium">{t('settings.showOnlineStatus')}</span>
-                  <div className="text-xs text-gray-500">{t('settings.showOnlineStatusDesc')}</div>
-                </div>
-              </div>
-              <button
-                onClick={() => {
-                  const next = !showOnlineStatus;
-                  setShowOnlineStatus(next);
-                  localStorage.setItem('aregoland_hide_online', next ? 'false' : 'true');
-                  const ws = (window as any).__aregolandWs;
-                  if (ws && ws.readyState === 1) {
-                    const contacts = loadContacts();
-                    ws.send(JSON.stringify({
-                      type: 'update_presence',
-                      hideOnlineStatus: !next,
-                      watchIds: contacts.map((c: any) => c.aregolandId),
-                    }));
-                  }
-                }}
-                className={`relative w-12 h-6 rounded-full transition-colors ${showOnlineStatus ? "bg-green-600" : "bg-gray-600"}`}
-              >
-                <div className={`absolute top-1 left-1 bg-white w-4 h-4 rounded-full transition-transform ${showOnlineStatus ? "translate-x-6" : "translate-x-0"}`}></div>
-              </button>
-            </div>
-          </div>
+          <SettingsDropdown
+            title={t('settings.onlineStatus')}
+            description={t('settings.showOnlineStatusDesc')}
+            options={onlineOptions}
+            currentId={showOnlineStatus ? 'visible' : 'hidden'}
+            onChange={(id) => { applyOnlineStatus(id === 'visible'); setOpenSection(null); }}
+            isOpen={openSection === 'online'}
+            onToggle={() => toggleSection('online')}
+          />
 
-          {/* Language Selector */}
-          <div className="space-y-2">
-            <h3 className="text-sm font-bold text-gray-500 uppercase tracking-wider px-2">{t('settings.language')}</h3>
-            <div className="relative">
-              <button
-                onClick={() => setLangDropdownOpen(!langDropdownOpen)}
-                className="w-full flex items-center justify-between p-4 bg-gray-800/50 rounded-2xl border border-gray-700/50 hover:bg-gray-800 transition-colors"
-              >
-                <div className="flex items-center gap-3">
-                  <span className="text-2xl">{selectedLang.flag}</span>
-                  <span className="font-medium text-white">{selectedLang.name}</span>
-                </div>
-                <ChevronDown size={18} className={`text-gray-400 transition-transform ${langDropdownOpen ? "rotate-180" : ""}`} />
-              </button>
-              <AnimatePresence>
-                {langDropdownOpen && (
-                  <motion.div
-                    initial={{ opacity: 0, y: -8 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    exit={{ opacity: 0, y: -8 }}
-                    transition={{ duration: 0.15 }}
-                    ref={langDropdownRef}
-                    tabIndex={0}
-                    onKeyDown={handleLangKeyDown}
-                    className="absolute z-50 mt-2 w-full max-h-64 overflow-y-auto bg-gray-800 rounded-2xl border border-gray-700/50 shadow-xl outline-none"
-                  >
-                    {LANGUAGES.map((lang) => (
-                      <button
-                        key={lang.code}
-                        onClick={() => {
-                          setSelectedLang(lang);
-                          i18n.changeLanguage(lang.code);
-                          localStorage.setItem('aregoland_language', lang.code);
-                          setLangDropdownOpen(false);
-                        }}
-                        className={`w-full flex items-center justify-between px-4 py-3 transition-colors border-b border-gray-700/30 last:border-0 ${
-                          selectedLang.code === lang.code ? "bg-blue-900/20" : "hover:bg-gray-700/50"
-                        }`}
-                      >
-                        <div className="flex items-center gap-3">
-                          <span className="text-xl">{lang.flag}</span>
-                          <span className={`text-sm font-medium ${selectedLang.code === lang.code ? "text-blue-400" : "text-white"}`}>
-                            {lang.name}
-                          </span>
-                        </div>
-                        {selectedLang.code === lang.code && (
-                          <div className="bg-blue-500 rounded-full p-0.5">
-                            <Check size={12} className="text-white" />
-                          </div>
-                        )}
-                      </button>
-                    ))}
-                  </motion.div>
-                )}
-              </AnimatePresence>
-            </div>
-          </div>
+          <SettingsDropdown
+            title={t('settings.language')}
+            options={languageOptions}
+            currentId={selectedLang.code}
+            onChange={(code) => { applyLanguage(code); setOpenSection(null); }}
+            isOpen={openSection === 'lang'}
+            onToggle={() => toggleSection('lang')}
+            searchable
+          />
 
           {/* Erweitert — LiveKit Node-URL */}
           <div className="space-y-2">
