@@ -14,11 +14,12 @@ import { useState, useMemo, useEffect, useCallback } from "react";
 import { useTranslation } from "react-i18next";
 import { AnimatePresence, motion } from "motion/react";
 import {
-  ArrowLeft, ChevronDown, Cake, Timer, ListOrdered, Upload, Plus, Trash2, Bell, X, Check, Pencil,
+  ArrowLeft, ChevronDown, Cake, Timer, ListOrdered, Upload, Download, Plus, Trash2, Bell, X, Check, Pencil,
 } from "lucide-react";
 import { BirthdayFormModal, TimeBlockEditor } from "@/app/components/CalendarScreen";
 import { CalendarPrioritiesList } from "@/app/components/CalendarPrioritiesModal";
 import IcsImportModal from "@/app/components/IcsImportModal";
+import IcsExportModal from "@/app/components/IcsExportModal";
 import { loadSubscriptions, type CalendarSubscription } from "@/app/lib/calendar-subscriptions";
 import { stampUpdatedAt, broadcastBirthdayUpsert, broadcastBirthdayRemove, broadcastEventUpsert, broadcastBlockUpsert, broadcastBlockRemove } from "@/app/lib/calendar-sync";
 import { scheduleReminder as scheduleSWReminder, scheduleBirthdayReminder, cancelBirthdayReminder, scheduleBlockReminder, cancelBlockReminder } from "@/app/lib/reminder-scheduler";
@@ -53,7 +54,7 @@ const COLORS = [
   { id: "teal",   ring: "ring-teal-500",   bg: "bg-teal-600" },
 ];
 
-type SectionKey = "birthdays" | "blocks" | "priorities" | "ics" | null;
+type SectionKey = "birthdays" | "blocks" | "priorities" | "ics" | "icsExport" | null;
 
 interface Props { onBack: () => void }
 
@@ -90,6 +91,7 @@ export default function CalendarSettingsTab({ onBack }: Props) {
   const [detailBirthday, setDetailBirthday] = useState<CalendarBirthday | null>(null);
   const [showBlockEditor, setShowBlockEditor] = useState(false);
   const [showIcsImport, setShowIcsImport] = useState(false);
+  const [showIcsExport, setShowIcsExport] = useState(false);
 
   // Save handlers — mirror CalendarScreen logic but call broadcast/sync helpers directly
   const saveBirthdayEntry = useCallback((bd: CalendarBirthday) => {
@@ -259,6 +261,26 @@ export default function CalendarSettingsTab({ onBack }: Props) {
             </div>
           </AccordionSection>
 
+          {/* 5. In Datei exportieren (.ics) — 1118c */}
+          <AccordionSection
+            icon={<div className="bg-blue-500/20 p-2 rounded-lg text-blue-400"><Download size={18} /></div>}
+            title={t('calendar.icsExportMenu')}
+            subtitle={t('calendarSettings.icsExportHint')}
+            isOpen={openSection === 'icsExport'}
+            onToggle={() => toggleSection('icsExport')}
+          >
+            <div className="p-3 space-y-3">
+              <p className="text-xs text-gray-400 leading-relaxed">{t('calendarSettings.icsExportDesc')}</p>
+              <button
+                onClick={() => setShowIcsExport(true)}
+                className="w-full px-4 py-3 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-medium text-sm transition-colors flex items-center justify-center gap-2"
+              >
+                <Download size={16} />
+                {t('calendarSettings.icsExportPick')}
+              </button>
+            </div>
+          </AccordionSection>
+
         </div>
       </div>
 
@@ -307,6 +329,13 @@ export default function CalendarSettingsTab({ onBack }: Props) {
             onImport={importIcsEvents}
             onClose={() => setShowIcsImport(false)}
           />
+        )}
+      </AnimatePresence>
+
+      {/* ICS Export (1118c) */}
+      <AnimatePresence>
+        {showIcsExport && (
+          <IcsExportModal onClose={() => setShowIcsExport(false)} />
         )}
       </AnimatePresence>
     </div>
