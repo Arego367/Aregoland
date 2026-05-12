@@ -2278,7 +2278,7 @@ export default function CalendarScreen({ onBack, onOpenProfile, onOpenQRCode, on
         {/* Spacer */}
         <div className="flex-1" />
 
-        {/* Navigations-Anzeige — Monat: Pfeile + Monat/Jahr; Tage: Pfeile + Anker-Datum; Alltag: leer (DayView hat eigene) */}
+        {/* Navigations-Anzeige — Monat: Pfeile + Monat/Jahr; Tage: Pfeile + Anker-Datum; Alltag: Pfeile + Wochentag/Tag/Monat (1112) */}
         {view === "month" && (
           <>
             <button onClick={() => navigate(-1)} className="p-1.5 rounded-full hover:bg-gray-800">
