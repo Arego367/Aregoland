@@ -9,7 +9,7 @@
 import { useState, useEffect } from "react";
 import { useTranslation } from "react-i18next";
 import * as Dialog from "@radix-ui/react-dialog";
-import { X, Plus, Trash2, Calendar, Clock, UserPlus, Send } from "lucide-react";
+import { X, Plus, Trash2, Calendar, Clock, UserPlus, Send, Inbox } from "lucide-react";
 import { loadContacts, type StoredContact } from "@/app/auth/contacts";
 import { loadIdentity } from "@/app/auth/identity";
 import { addSlotOutboxEntry } from "@/app/lib/slot-requests";
@@ -17,6 +17,9 @@ import type { SlotCandidate, SlotRequestMessage } from "@/app/lib/p2p-manager";
 
 interface SlotRequestFormProps {
   presetRecipient?: StoredContact | null;
+  outboxTotal?: number;
+  outboxPendingCount?: number;
+  onOpenOutbox?: () => void;
   onClose: () => void;
 }
 
@@ -39,7 +42,7 @@ function todayStr(): string {
   return `${y}-${m}-${day}`;
 }
 
-export default function SlotRequestForm({ presetRecipient, onClose }: SlotRequestFormProps) {
+export default function SlotRequestForm({ presetRecipient, outboxTotal = 0, outboxPendingCount = 0, onOpenOutbox, onClose }: SlotRequestFormProps) {
   const { t } = useTranslation();
   const myIdentity = loadIdentity();
   const allContacts = loadContacts();
@@ -129,6 +132,23 @@ export default function SlotRequestForm({ presetRecipient, onClose }: SlotReques
           </div>
 
           <div className="p-4 space-y-4">
+            {outboxTotal > 0 && onOpenOutbox && (
+              <button
+                onClick={onOpenOutbox}
+                className="w-full flex items-center justify-between bg-gray-800 hover:bg-gray-700 border border-gray-700 rounded-xl px-3 py-2.5 text-sm text-gray-200 transition-colors"
+              >
+                <span className="flex items-center gap-2">
+                  <Inbox size={16} className="text-blue-400" />
+                  <span className="font-medium">{t("calendar.slotRequest.outboxTitle")}</span>
+                </span>
+                {outboxPendingCount > 0 && (
+                  <span className="px-2 py-0.5 text-xs bg-blue-600 text-white rounded-full font-bold min-w-[20px] text-center">
+                    {outboxPendingCount}
+                  </span>
+                )}
+              </button>
+            )}
+
             <p className="text-xs text-gray-400 leading-relaxed">
               {t("calendar.slotRequest.privacyHint")}
             </p>

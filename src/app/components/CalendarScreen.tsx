@@ -1,6 +1,6 @@
 import { useState, useMemo, useEffect, useCallback, useRef, useLayoutEffect } from "react";
 import { useTranslation } from 'react-i18next';
-import { ArrowLeft, Plus, ChevronLeft, ChevronRight, X, Trash2, Edit2, Clock, CalendarPlus, Search, Repeat, Layers, UserPlus, Check, XCircle, HelpCircle, Timer, GripVertical, Settings, ChevronDown, ChevronUp, Tag, Save, BellOff, Bell, Users, Cake, Import, PenLine, EyeOff, Upload, ListFilter, Briefcase, Lock, Dumbbell, CheckCircle2, AlertTriangle } from "lucide-react";
+import { ArrowLeft, Plus, ChevronLeft, ChevronRight, X, Trash2, Edit2, Clock, CalendarPlus, Search, Repeat, Layers, UserPlus, Check, XCircle, HelpCircle, Timer, GripVertical, Settings, ChevronDown, ChevronUp, Tag, Save, BellOff, Bell, Users, Cake, Import, PenLine, EyeOff, ListFilter, Briefcase, Lock, Dumbbell, CheckCircle2, AlertTriangle } from "lucide-react";
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
 import ProfileAvatar from "./ProfileAvatar";
 import AppHeader from "./AppHeader";
@@ -1800,52 +1800,6 @@ export default function CalendarScreen({ onBack, onOpenProfile, onOpenQRCode, on
                   <span className="font-medium">{t('calendar.newEvent')}</span>
                 </DropdownMenu.Item>
                 <DropdownMenu.Item
-                  onClick={() => setShowBlockEditor(true)}
-                  className="group flex items-center gap-3 px-3 py-2.5 text-sm text-gray-200 rounded-lg hover:bg-blue-600 hover:text-white outline-none cursor-pointer transition-colors"
-                >
-                  <Timer size={18} />
-                  <span className="font-medium">{t('calendar.timeBlocks')}</span>
-                </DropdownMenu.Item>
-                <DropdownMenu.Item
-                  onClick={() => { setEditingBirthday(null); setShowBirthdayForm(true); }}
-                  className="group flex items-center gap-3 px-3 py-2.5 text-sm text-gray-200 rounded-lg hover:bg-pink-600 hover:text-white outline-none cursor-pointer transition-colors"
-                >
-                  <Cake size={18} />
-                  <span className="font-medium">{t('calendar.birthdays')}</span>
-                </DropdownMenu.Item>
-                <DropdownMenu.Item
-                  onClick={() => setShowIcsImport(true)}
-                  className="group flex items-center gap-3 px-3 py-2.5 text-sm text-gray-200 rounded-lg hover:bg-blue-600 hover:text-white outline-none cursor-pointer transition-colors"
-                >
-                  <Upload size={18} />
-                  <span className="font-medium">{t('calendar.icsImportMenu')}</span>
-                </DropdownMenu.Item>
-                <DropdownMenu.Separator className="h-px bg-gray-700 my-1" />
-                <DropdownMenu.Item
-                  onClick={() => { setSlotFormPreset(null); setShowSlotRequestForm(true); }}
-                  className="group flex items-center gap-3 px-3 py-2.5 text-sm text-gray-200 rounded-lg hover:bg-blue-600 hover:text-white outline-none cursor-pointer transition-colors"
-                >
-                  <UserPlus size={18} />
-                  <span className="font-medium">{t('calendar.slotRequest.menuLabel')}</span>
-                </DropdownMenu.Item>
-                {slotOutbox.length > 0 && (
-                  <DropdownMenu.Item
-                    onClick={() => setShowSlotOutbox(true)}
-                    className="group flex items-center gap-3 px-3 py-2.5 text-sm text-gray-200 rounded-lg hover:bg-blue-600 hover:text-white outline-none cursor-pointer transition-colors"
-                  >
-                    <Inbox size={18} />
-                    <span className="font-medium">{t('calendar.slotRequest.outboxTitle')}</span>
-                  </DropdownMenu.Item>
-                )}
-                <DropdownMenu.Item
-                  onClick={() => setShowCalendarPriorities(true)}
-                  className="group flex items-center gap-3 px-3 py-2.5 text-sm text-gray-200 rounded-lg hover:bg-blue-600 hover:text-white outline-none cursor-pointer transition-colors"
-                >
-                  <ListOrdered size={18} />
-                  <span className="font-medium">{t('calendar.priorities.menuLabel')}</span>
-                </DropdownMenu.Item>
-                <DropdownMenu.Separator className="h-px bg-gray-700 my-1" />
-                <DropdownMenu.Item
                   onClick={() => { setView('alltag'); setPendingDayCreate('task'); }}
                   className="group flex items-center gap-3 px-3 py-2.5 text-sm text-gray-200 rounded-lg hover:bg-blue-600 hover:text-white outline-none cursor-pointer transition-colors"
                 >
@@ -1858,6 +1812,14 @@ export default function CalendarScreen({ onBack, onOpenProfile, onOpenQRCode, on
                 >
                   <ListChecks size={18} />
                   <span className="font-medium">{t('calendar.newList')}</span>
+                </DropdownMenu.Item>
+                <DropdownMenu.Separator className="h-px bg-gray-700 my-1" />
+                <DropdownMenu.Item
+                  onClick={() => { setSlotFormPreset(null); setShowSlotRequestForm(true); }}
+                  className="group flex items-center gap-3 px-3 py-2.5 text-sm text-gray-200 rounded-lg hover:bg-blue-600 hover:text-white outline-none cursor-pointer transition-colors"
+                >
+                  <UserPlus size={18} />
+                  <span className="font-medium">{t('calendar.slotRequest.menuLabel')}</span>
                 </DropdownMenu.Item>
               </DropdownMenu.Content>
             </DropdownMenu.Portal>
@@ -2601,6 +2563,9 @@ export default function CalendarScreen({ onBack, onOpenProfile, onOpenQRCode, on
       {showSlotRequestForm && (
         <SlotRequestForm
           presetRecipient={slotFormPreset}
+          outboxTotal={slotOutbox.length}
+          outboxPendingCount={slotOutbox.filter((o) => o.status === 'pending').length}
+          onOpenOutbox={() => { setShowSlotRequestForm(false); setSlotFormPreset(null); setShowSlotOutbox(true); }}
           onClose={() => { setShowSlotRequestForm(false); setSlotFormPreset(null); }}
         />
       )}
