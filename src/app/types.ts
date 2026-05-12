@@ -310,6 +310,7 @@ export interface CalendarBirthday {
   contactId?: string;    // Link to contact (optional, for imported birthdays)
   note?: string;
   reminders: BirthdayReminder[];
+  color?: string;        // Preset-ID or hex string. Falls back to pink default.
   updatedAt?: string;    // ISO datetime — Last-Write-Wins-Anker für Multi-Device-Sync (1079).
 }
 

@@ -932,6 +932,21 @@
     "icsImportEmpty": "Keine Termine in dieser Datei gefunden.",
     "icsImportError": "Datei konnte nicht gelesen werden — kein gültiges .ics-Format."
   },
+  "calendarSettings": {
+    "bdEmpty": "Noch keine Geburtstage",
+    "bdEmptyList": "Hier erscheinen deine eingetragenen Geburtstage.",
+    "bdCount_one": "{{count}} Geburtstag",
+    "bdCount_other": "{{count}} Geburtstage",
+    "bdColor": "Farbe",
+    "bdEditNameDate": "Name & Datum bearbeiten",
+    "blocksHint": "Arbeitszeiten, Sport, Freizeit als Hintergrund",
+    "blocksDesc": "Bilde deinen Lebensrhythmus als farbige Zeitblöcke ab. Sie erscheinen in der Tages-Ansicht als Hintergrund und steuern \"Nicht stören\"-Verhalten.",
+    "blocksManage": "Zeitblöcke verwalten",
+    "prioritiesHint": "Reihenfolge der Kalender-Layer für Konflikte",
+    "icsHint": "Termine aus Google, Outlook oder Apple übernehmen",
+    "icsDesc": "Lade eine .ics-Datei hoch — Aregoland übernimmt die Termine als deine eigenen. Es findet keine fortlaufende Synchronisation statt.",
+    "icsPick": "Datei wählen"
+  },
   "call": {
     "micOn": "Mikrofon an",
     "micOff": "Mikrofon aus",

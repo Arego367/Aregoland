@@ -266,6 +266,29 @@ function colorBgClass(id: string): string {
   return getColor(id).bg;
 }
 
+/**
+ * Birthday-Pill-Stil je nach Farb-Auswahl pro Geburtstag (1118b).
+ * Fällt auf Pink zurück wenn nichts gesetzt — bestehende Optik bleibt unverändert.
+ */
+const BIRTHDAY_PILL_CLASSES: Record<string, string> = {
+  blue:   "bg-blue-500/20 border-blue-500/30 text-blue-300",
+  purple: "bg-purple-500/20 border-purple-500/30 text-purple-300",
+  pink:   "bg-pink-500/20 border-pink-500/30 text-pink-300",
+  green:  "bg-green-500/20 border-green-500/30 text-green-300",
+  orange: "bg-orange-500/20 border-orange-500/30 text-orange-300",
+  teal:   "bg-teal-500/20 border-teal-500/30 text-teal-300",
+};
+
+function birthdayPillStyle(color?: string): { className: string; style: React.CSSProperties } {
+  if (color && color.startsWith("#")) {
+    return {
+      className: "border",
+      style: { backgroundColor: `${color}33`, borderColor: `${color}55`, color },
+    };
+  }
+  return { className: BIRTHDAY_PILL_CLASSES[color ?? "pink"] ?? BIRTHDAY_PILL_CLASSES.pink, style: {} };
+}
+
 function generateId(): string {
   return `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
 }
@@ -2836,14 +2859,18 @@ function MonthView({
                   {cell.getDate()}
                 </span>
                 <div className="flex flex-col gap-0.5 flex-1 min-w-0">
-                  {dayBirthdays.map((bd) => (
-                    <div
-                      key={`bd-${bd.id}`}
-                      className="bg-pink-500/20 border border-pink-500/30 rounded px-1 py-1 truncate text-[11px] leading-none font-semibold text-pink-300"
-                    >
-                      {bd.name}
-                    </div>
-                  ))}
+                  {dayBirthdays.map((bd) => {
+                    const pill = birthdayPillStyle(bd.color);
+                    return (
+                      <div
+                        key={`bd-${bd.id}`}
+                        className={`${pill.className} border rounded px-1 py-1 truncate text-[11px] leading-none font-semibold`}
+                        style={pill.style}
+                      >
+                        {bd.name}
+                      </div>
+                    );
+                  })}
                   {visible.map((ev) => (
                     <div
                       key={ev.id}
@@ -2954,10 +2981,12 @@ function DaysView({
                 <div key={ds} className="flex-1 min-w-0 px-0.5 py-0.5 border-r border-gray-800/40 last:border-r-0">
                   {dayBds.map((bd) => {
                     const age = bd.year ? (d.getFullYear() - bd.year) : null;
+                    const pill = birthdayPillStyle(bd.color);
                     return (
                       <div
                         key={bd.id}
-                        className="w-full text-left px-1.5 py-0.5 rounded text-[10px] font-semibold text-pink-300 bg-pink-500/20 border border-pink-500/30 truncate mb-0.5"
+                        className={`w-full text-left px-1.5 py-0.5 rounded text-[10px] font-semibold border truncate mb-0.5 ${pill.className}`}
+                        style={pill.style}
                       >
                         {bd.name}{age !== null ? ` (${age})` : ''}
                       </div>
@@ -4914,7 +4943,7 @@ function effectiveBlockType(b: TimeBlock): BlockType {
   return b.isInterruptible ? 'interruptible' : 'fixed_meeting';
 }
 
-function TimeBlockEditor({
+export function TimeBlockEditor({
   blocks, onSave, onClose,
 }: {
   blocks: TimeBlock[];
@@ -5377,7 +5406,7 @@ function birthdayToMMDD(day: number, month: number): string {
   return `${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
 }
 
-function BirthdayFormModal({
+export function BirthdayFormModal({
   initial, existingBirthdays, onSave, onSaveBatch, onDelete, onClose,
 }: {
   initial: CalendarBirthday | null;

@@ -54,14 +54,16 @@ function buildRows(
   return rows;
 }
 
-export default function CalendarPrioritiesModal({ layers, subscriptions, onClose }: CalendarPrioritiesModalProps) {
-  const { t } = useTranslation();
+/**
+ * Inline-Variante der Drag-Sort-Liste — wird sowohl im Modal als auch in der
+ * Alltag-Sub-Seite (1118b) verwendet.
+ */
+export function CalendarPrioritiesList({ layers, subscriptions }: { layers: CalendarLayer[]; subscriptions: CalendarSubscription[] }) {
   const [order, setOrder] = useState<string[]>(() => loadCalendarPriorities());
   const rows = useMemo(() => buildRows(layers, subscriptions, order), [layers, subscriptions, order]);
   const sensors = useSensors(useSensor(PointerSensor));
 
   useEffect(() => {
-    // Beim Öffnen: order aufbauen, falls leer
     if (order.length === 0) {
       const seed = rows.map((r) => r.key);
       setOrder(seed);
@@ -82,6 +84,22 @@ export default function CalendarPrioritiesModal({ layers, subscriptions, onClose
   };
 
   return (
+    <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleDragEnd}>
+      <SortableContext items={rows.map((r) => r.key)} strategy={verticalListSortingStrategy}>
+        <div className="space-y-2">
+          {rows.map((row, i) => (
+            <PriorityItem key={row.key} row={row} index={i} />
+          ))}
+        </div>
+      </SortableContext>
+    </DndContext>
+  );
+}
+
+export default function CalendarPrioritiesModal({ layers, subscriptions, onClose }: CalendarPrioritiesModalProps) {
+  const { t } = useTranslation();
+
+  return (
     <Dialog.Root open onOpenChange={(o) => { if (!o) onClose(); }}>
       <Dialog.Portal>
         <Dialog.Overlay className="fixed inset-0 bg-black/70 backdrop-blur-sm z-50" />
@@ -96,16 +114,7 @@ export default function CalendarPrioritiesModal({ layers, subscriptions, onClose
 
           <div className="p-4">
             <p className="text-xs text-gray-400 leading-relaxed mb-4">{t("calendar.priorities.hint")}</p>
-
-            <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleDragEnd}>
-              <SortableContext items={rows.map((r) => r.key)} strategy={verticalListSortingStrategy}>
-                <div className="space-y-2">
-                  {rows.map((row, i) => (
-                    <PriorityItem key={row.key} row={row} index={i} />
-                  ))}
-                </div>
-              </SortableContext>
-            </DndContext>
+            <CalendarPrioritiesList layers={layers} subscriptions={subscriptions} />
           </div>
         </Dialog.Content>
       </Dialog.Portal>

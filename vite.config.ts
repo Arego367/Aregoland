@@ -264,7 +264,7 @@ export default defineConfig({
         ],
       },
       injectManifest: {
-        maximumFileSizeToCacheInBytes: 4 * 1024 * 1024, // 4 MiB — Bundle waechst durch 27 Sprachen
+        maximumFileSizeToCacheInBytes: 6 * 1024 * 1024, // 6 MiB — Bundle waechst durch 27 Sprachen
         globPatterns: ['**/*.{js,css,html,ico,png,svg,woff,woff2}'],
       },
       devOptions: {
