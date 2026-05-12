@@ -2344,7 +2344,12 @@ export default function CalendarScreen({ onBack, onOpenProfile, onOpenQRCode, on
               <ChevronLeft size={18} />
             </button>
             <span className="text-sm font-bold text-gray-200 whitespace-nowrap">
-              {parseDate(alltagDay).toLocaleDateString(i18n.language, { weekday: 'long', day: 'numeric', month: 'long' })}
+              {(() => {
+                const d = parseDate(alltagDay);
+                const weekday = d.toLocaleDateString(i18n.language, { weekday: 'short' }).replace(/\.$/, '');
+                const dayMonth = d.toLocaleDateString(i18n.language, { day: 'numeric', month: 'long' });
+                return `${weekday}, ${dayMonth}`;
+              })()}
             </span>
             <button
               onClick={() => {
