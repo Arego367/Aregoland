@@ -714,6 +714,8 @@
     "priorityHint": "Die Reihenfolge bestimmt, welche Termine Vorrang haben.",
     "priorityAutoFixed": "Automatisch fest (Block)",
     "newEvent": "Neuer Termin",
+    "newTask": "Neue Aufgabe",
+    "newList": "Neue Liste",
     "editEvent": "Termin bearbeiten",
     "eventTitle": "Titel",
     "date": "Datum",

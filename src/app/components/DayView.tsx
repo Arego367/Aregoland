@@ -5,11 +5,13 @@
  *   1. Termine + Geburtstage  — Events aus aregoland_calendar_events
  *      (mit Recurrence-Expansion) + Birthdays aus aregoland_calendar_birthdays.
  *   2. Offene Aufgaben         — getOpenTasksForToday() aus tasks.ts (Sub a),
- *      mit Checkbox zum Abhaken, Long-Press zum Snoozen, "+ Aufgabe" öffnet
- *      den TaskEditorModal (1108b).
- *   3. Tages-Listen            — TaskLists aus tasks.ts; "+ Liste" / Klick auf
- *      Listen-Header öffnet den TaskListEditorModal, Tap auf Listen-Item öffnet
- *      den TaskEditorModal (1108b).
+ *      mit Checkbox zum Abhaken, Long-Press zum Snoozen. Tap öffnet den
+ *      TaskEditorModal (1108b); Erstellen läuft seit 1113 ausschließlich
+ *      über das Plus-Dropdown im CalendarScreen-Header (`pendingCreate`-Prop).
+ *   3. Tages-Listen            — TaskLists aus tasks.ts; Klick auf Listen-
+ *      Header öffnet den TaskListEditorModal, Tap auf Listen-Item öffnet den
+ *      TaskEditorModal. Bearbeiten + Löschen laufen ausschließlich über
+ *      den Editor — Aktions-Icons in den Zeilen sind mit 1113 entfallen.
  *
  * Wird von CalendarScreen im Tage-Tab eingebettet — kein eigener AppHeader,
  * Termin-Klick öffnet den vollen Termin-Detail-Modal des CalendarScreen.
@@ -26,7 +28,6 @@ import {
   CalendarDays,
   CheckSquare,
   ListChecks,
-  Trash2,
   X,
   AlarmClock,
 } from "lucide-react";
@@ -163,6 +164,11 @@ interface DayViewProps {
   /** Tag im ISO-Format (YYYY-MM-DD). Wird vom CalendarScreen gehalten,
    *  damit der Datums-Switcher in der Tab-Bar daneben leben kann (1112). */
   day: string;
+  /** Erstell-Trigger aus dem Plus-Dropdown im CalendarScreen-Header (1113).
+   *  Bei `'task'`/`'list'` öffnet DayView den passenden Editor und ruft
+   *  anschließend `onClearPendingCreate`. */
+  pendingCreate?: 'task' | 'list' | null;
+  onClearPendingCreate?: () => void;
 }
 
 interface CreatingTaskCtx {
@@ -170,7 +176,7 @@ interface CreatingTaskCtx {
   defaultListId?: string;
 }
 
-export default function DayView({ onOpenEvent, day }: DayViewProps) {
+export default function DayView({ onOpenEvent, day, pendingCreate, onClearPendingCreate }: DayViewProps) {
   const { t } = useTranslation();
 
   const [events, setEvents] = useState<CalendarEvent[]>(readEvents);
@@ -300,6 +306,18 @@ export default function DayView({ onOpenEvent, day }: DayViewProps) {
   const dayBirthdays = useMemo(() => getBirthdaysForDay(birthdays, day), [birthdays, day]);
 
   const isToday = day === toIsoDate(new Date());
+
+  // Plus-Dropdown-Trigger aus dem CalendarScreen (1113): öffnet den passenden
+  // Editor und meldet zurück, damit der Trigger nicht wiederholt feuert.
+  useEffect(() => {
+    if (!pendingCreate) return;
+    if (pendingCreate === 'task') {
+      setCreatingTask({ defaultDueDate: isToday ? undefined : day });
+    } else if (pendingCreate === 'list') {
+      setCreatingList(true);
+    }
+    onClearPendingCreate?.();
+  }, [pendingCreate, isToday, day, onClearPendingCreate]);
 
   const dayTasks = useMemo(() => {
     if (isToday) return getOpenTasksForToday();
@@ -476,7 +494,6 @@ export default function DayView({ onOpenEvent, day }: DayViewProps) {
         <TasksSection
           day={day}
           tasks={dayTasks}
-          onOpenAdd={() => setCreatingTask({ defaultDueDate: isToday ? undefined : day })}
           onOpenEdit={(task) => {
             // Recurrence-Vorkommen → Master nachladen, damit der Editor
             // recurrence/completedDates/snoozedDates korrekt wieder findet.
@@ -521,16 +538,11 @@ export default function DayView({ onOpenEvent, day }: DayViewProps) {
             }
             setTasks(loadTasks());
           }}
-          onDelete={(taskId) => {
-            removeTask(taskId);
-            setTasks(loadTasks());
-          }}
           myAregolandId={myAregolandId}
         />
         <ListsSection
           lists={taskLists}
           allTasks={tasks}
-          onOpenAddList={() => setCreatingList(true)}
           onOpenEditList={(list) => setEditingList(list)}
           onAddItem={(listId, title) => {
             const list = taskLists.find((l) => l.id === listId);
@@ -593,10 +605,6 @@ export default function DayView({ onOpenEvent, day }: DayViewProps) {
             } else {
               markTaskDone(taskId);
             }
-            refreshTasksAndLists();
-          }}
-          onDeleteItem={(taskId) => {
-            removeTask(taskId);
             refreshTasksAndLists();
           }}
           myAregolandId={myAregolandId}
@@ -738,20 +746,16 @@ function hexFromColor(c: string): string {
 function TasksSection({
   day,
   tasks,
-  onOpenAdd,
   onOpenEdit,
   onToggle,
   onSnooze,
-  onDelete,
   myAregolandId,
 }: {
   day: string;
   tasks: Task[];
-  onOpenAdd: () => void;
   onOpenEdit: (task: Task) => void;
   onToggle: (id: string) => void;
   onSnooze: (id: string, untilDay: string) => void;
-  onDelete: (id: string) => void;
   myAregolandId: string;
 }) {
   const { t } = useTranslation();
@@ -761,14 +765,6 @@ function TasksSection({
       <SectionHeader
         icon={<CheckSquare size={18} className="text-green-400" />}
         title={t("day.tasksTitle")}
-        action={
-          <button
-            onClick={onOpenAdd}
-            className="text-xs font-medium text-blue-400 hover:text-blue-300 flex items-center gap-1"
-          >
-            <Plus size={14} /> {t("day.addTask")}
-          </button>
-        }
       />
       <div className="mt-3 space-y-2">
         {tasks.map((task) => (
@@ -780,7 +776,6 @@ function TasksSection({
             onOpenEdit={() => onOpenEdit(task)}
             onToggle={() => onToggle(task.id)}
             onSnooze={(until) => onSnooze(task.id, until)}
-            onDelete={() => onDelete(task.id)}
           />
         ))}
         {tasks.length === 0 && (
@@ -800,7 +795,6 @@ function TaskRow({
   onOpenEdit,
   onToggle,
   onSnooze,
-  onDelete,
 }: {
   task: Task;
   day: string;
@@ -808,7 +802,6 @@ function TaskRow({
   onOpenEdit: () => void;
   onToggle: () => void;
   onSnooze: (until: string) => void;
-  onDelete: () => void;
 }) {
   const { t } = useTranslation();
   const [snoozeOpen, setSnoozeOpen] = useState(false);
@@ -905,13 +898,6 @@ function TaskRow({
             />
           )}
         </button>
-        <button
-          onClick={onDelete}
-          className="p-1.5 text-gray-500 hover:text-red-400 rounded-lg shrink-0"
-          aria-label={t("day.taskDelete")}
-        >
-          <Trash2 size={14} />
-        </button>
       </div>
       {snoozeOpen && (
         <SnoozeMenu
@@ -980,22 +966,18 @@ function daysUntilWeekend(iso: string): number {
 function ListsSection({
   lists,
   allTasks,
-  onOpenAddList,
   onOpenEditList,
   onAddItem,
   onOpenEditItem,
   onToggleItem,
-  onDeleteItem,
   myAregolandId,
 }: {
   lists: TaskList[];
   allTasks: Task[];
-  onOpenAddList: () => void;
   onOpenEditList: (list: TaskList) => void;
   onAddItem: (listId: string, title: string) => void;
   onOpenEditItem: (task: Task) => void;
   onToggleItem: (taskId: string) => void;
-  onDeleteItem: (taskId: string) => void;
   myAregolandId: string;
 }) {
   const { t } = useTranslation();
@@ -1005,14 +987,6 @@ function ListsSection({
       <SectionHeader
         icon={<ListChecks size={18} className="text-orange-400" />}
         title={t("day.listsTitle")}
-        action={
-          <button
-            onClick={onOpenAddList}
-            className="text-xs font-medium text-blue-400 hover:text-blue-300 flex items-center gap-1"
-          >
-            <Plus size={14} /> {t("day.addList")}
-          </button>
-        }
       />
       <div className="mt-3 space-y-3">
         {lists.map((list) => (
@@ -1025,7 +999,6 @@ function ListsSection({
             onAddItem={(title) => onAddItem(list.id, title)}
             onOpenEditItem={onOpenEditItem}
             onToggleItem={onToggleItem}
-            onDeleteItem={onDeleteItem}
           />
         ))}
         {lists.length === 0 && (
@@ -1046,7 +1019,6 @@ function ListBlock({
   onAddItem,
   onOpenEditItem,
   onToggleItem,
-  onDeleteItem,
 }: {
   list: TaskList;
   allTasks: Task[];
@@ -1055,7 +1027,6 @@ function ListBlock({
   onAddItem: (title: string) => void;
   onOpenEditItem: (task: Task) => void;
   onToggleItem: (taskId: string) => void;
-  onDeleteItem: (taskId: string) => void;
 }) {
   const { t } = useTranslation();
   const [adding, setAdding] = useState(false);
@@ -1132,13 +1103,6 @@ function ListBlock({
                     invitedBy={tk.invitedBy}
                   />
                 )}
-              </button>
-              <button
-                onClick={() => onDeleteItem(tk.id)}
-                className="p-1 mt-0.5 text-gray-500 hover:text-red-400 rounded shrink-0"
-                aria-label={t("day.taskDelete")}
-              >
-                <X size={12} />
               </button>
             </div>
           );

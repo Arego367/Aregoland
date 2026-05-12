@@ -49,7 +49,7 @@ import {
   type ReceivedSlotRequest,
   type OutboxSlotRequest,
 } from "@/app/lib/slot-requests";
-import { Inbox, ListOrdered } from "lucide-react";
+import { Inbox, ListOrdered, CheckSquare, ListChecks } from "lucide-react";
 
 // ── Persistence ──────────────────────────────────────────────────────────────
 
@@ -963,6 +963,8 @@ export default function CalendarScreen({ onBack, onOpenProfile, onOpenQRCode, on
   const [daysAnchor, setDaysAnchor] = useState<Date | null>(null); // null = rolling from today
   // 1112 — Alltag-Tag wird hier gehalten, damit der Datums-Switcher in der Tab-Bar leben kann (vorher in DayView lokal).
   const [alltagDay, setAlltagDay] = useState<string>(() => toDateStr(new Date()));
+  // 1113 — Plus-Dropdown triggert Aufgabe/Liste-Erstellung im DayView (siehe 5.39).
+  const [pendingDayCreate, setPendingDayCreate] = useState<'task' | 'list' | null>(null);
   const [showForm, setShowForm] = useState(false);
   const [editingEvent, setEditingEvent] = useState<CalendarEvent | null>(null);
   const [formDefaultStartTime, setFormDefaultStartTime] = useState<string | undefined>(undefined);
@@ -1819,6 +1821,21 @@ export default function CalendarScreen({ onBack, onOpenProfile, onOpenQRCode, on
                   <ListOrdered size={18} />
                   <span className="font-medium">{t('calendar.priorities.menuLabel')}</span>
                 </DropdownMenu.Item>
+                <DropdownMenu.Separator className="h-px bg-gray-700 my-1" />
+                <DropdownMenu.Item
+                  onClick={() => { setView('alltag'); setPendingDayCreate('task'); }}
+                  className="group flex items-center gap-3 px-3 py-2.5 text-sm text-gray-200 rounded-lg hover:bg-blue-600 hover:text-white outline-none cursor-pointer transition-colors"
+                >
+                  <CheckSquare size={18} />
+                  <span className="font-medium">{t('calendar.newTask')}</span>
+                </DropdownMenu.Item>
+                <DropdownMenu.Item
+                  onClick={() => { setView('alltag'); setPendingDayCreate('list'); }}
+                  className="group flex items-center gap-3 px-3 py-2.5 text-sm text-gray-200 rounded-lg hover:bg-blue-600 hover:text-white outline-none cursor-pointer transition-colors"
+                >
+                  <ListChecks size={18} />
+                  <span className="font-medium">{t('calendar.newList')}</span>
+                </DropdownMenu.Item>
               </DropdownMenu.Content>
             </DropdownMenu.Portal>
           </DropdownMenu.Root>
@@ -2404,7 +2421,12 @@ export default function CalendarScreen({ onBack, onOpenProfile, onOpenQRCode, on
 
       {/* Content */}
       {view === "alltag" ? (
-        <DayView onOpenEvent={openDetail} day={alltagDay} />
+        <DayView
+          onOpenEvent={openDetail}
+          day={alltagDay}
+          pendingCreate={pendingDayCreate}
+          onClearPendingCreate={() => setPendingDayCreate(null)}
+        />
       ) : view === "days" ? (
         <div className="flex-1 min-h-0 px-4 pb-4 flex flex-col">
           {/* 1085 — DnD-Context für Termin-Verschiebung im Zeitraster */}
