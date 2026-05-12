@@ -256,7 +256,6 @@
   "settings": {
     "title": "Einstellungen",
     "appSettings": "App Einstellungen",
-    "appSettingsDesc": "Sprache, Startseite",
     "notifications": "Benachrichtigungen",
     "privacy": "Datenschutz & Sicherheit",
     "helpSupport": "Hilfe & Support",

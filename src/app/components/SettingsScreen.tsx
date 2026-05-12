@@ -207,10 +207,7 @@ export default function SettingsScreen({ onBack, onResetAccount, subscriptionLoc
                   </div>
                   <span className="font-medium">{t('settings.appSettings')}</span>
                 </div>
-                <div className="flex items-center gap-2">
-                  <span className="text-xs text-gray-500">{t('settings.appSettingsDesc')}</span>
-                  <ChevronRight size={20} className="text-gray-500" />
-                </div>
+                <ChevronRight size={20} className="text-gray-500" />
               </button>
 
               <button
