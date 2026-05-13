@@ -180,7 +180,7 @@ export async function notifyCancellation(info: CancellationNotification): Promis
         fireAt: Date.now() + 500, // fire immediately (small delay for SW processing)
       },
     });
-  } else if (Notification.permission === 'granted') {
+  } else if (typeof Notification !== 'undefined' && Notification.permission === 'granted') {
     new Notification(title, { body, icon: '/favicon.ico' });
   }
 }
@@ -189,7 +189,7 @@ function fallbackSlotSchedule(slot: SlotReminderInfo, fireAt: number): void {
   const delay = fireAt - Date.now();
   if (delay <= 0 || delay > 24 * 60 * 60_000) return;
   setTimeout(() => {
-    if (Notification.permission === 'granted') {
+    if (typeof Notification !== 'undefined' && Notification.permission === 'granted') {
       new Notification(`Buchung: ${slot.title}`, {
         body: `Startet um ${new Date(slot.startTime).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} Uhr`,
         icon: '/favicon.ico',
@@ -203,7 +203,7 @@ function fallbackScheduleSingle(title: string, startTime: string, fireAt: number
   const delay = fireAt - Date.now();
   if (delay <= 0 || delay > 24 * 60 * 60_000) return;
   setTimeout(() => {
-    if (Notification.permission === "granted") {
+    if (typeof Notification !== "undefined" && Notification.permission === "granted") {
       new Notification(`Termin: ${title}`, {
         body: `${startTime} Uhr`,
         icon: "/favicon.ico",
@@ -292,7 +292,7 @@ function fallbackBirthdaySchedule(name: string, body: string, fireAt: number): v
   const delay = fireAt - Date.now();
   if (delay <= 0 || delay > 24 * 60 * 60_000) return;
   setTimeout(() => {
-    if (Notification.permission === 'granted') {
+    if (typeof Notification !== 'undefined' && Notification.permission === 'granted') {
       new Notification(`Geburtstag: ${name}`, { body, icon: '/favicon.ico' });
     }
   }, delay);
@@ -398,7 +398,7 @@ function fallbackBlockSchedule(name: string, startTime: string, fireAt: number):
   const delay = fireAt - Date.now();
   if (delay <= 0 || delay > 24 * 60 * 60_000) return;
   setTimeout(() => {
-    if (Notification.permission === 'granted') {
+    if (typeof Notification !== 'undefined' && Notification.permission === 'granted') {
       new Notification(`Zeitblock: ${name}`, { body: `${startTime} Uhr`, icon: '/favicon.ico' });
     }
   }, delay);
@@ -490,7 +490,7 @@ function fallbackTaskSchedule(title: string, body: string, fireAt: number): void
   const delay = fireAt - Date.now();
   if (delay <= 0 || delay > 24 * 60 * 60_000) return;
   setTimeout(() => {
-    if (Notification.permission === 'granted') {
+    if (typeof Notification !== 'undefined' && Notification.permission === 'granted') {
       new Notification(title, { body, icon: '/favicon.ico' });
     }
   }, delay);

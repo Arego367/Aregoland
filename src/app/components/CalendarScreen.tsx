@@ -1144,7 +1144,7 @@ export default function CalendarScreen({ onBack, onOpenProfile, onOpenQRCode, on
 
   // Schedule reminders via Service Worker on load (events + birthdays + time blocks)
   useEffect(() => {
-    if (Notification.permission === "default") Notification.requestPermission();
+    if (typeof Notification !== "undefined" && Notification.permission === "default") Notification.requestPermission();
     events.forEach(scheduleSWReminder);
     birthdays.forEach((bd) => { scheduleBirthdayReminder(bd).catch(() => {}); });
     timeBlocks.forEach((tb) => { scheduleBlockReminder(tb).catch(() => {}); });
