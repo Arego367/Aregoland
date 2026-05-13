@@ -3495,7 +3495,6 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                   type="file"
                   accept="image/*"
                   multiple
-                  capture="environment"
                   onChange={handlePickSupportFiles}
                   className="hidden"
                 />
