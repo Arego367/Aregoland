@@ -1043,47 +1043,153 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   }, [selectedSpace]);
 
   // Support-Chat
-  interface SupportMsg { id: string; text: string; fromUser: boolean; issueNumber?: number; timestamp: string }
+  // Issues landen anonym in Aregoland/aregoland auf Forgejo (Open-Source-Repo).
+  // 15-Min-Aggregation: weitere Nachrichten innerhalb des Fensters werden als
+  // Kommentare am bestehenden Issue angehängt statt neuer Issues zu erzeugen.
+  interface SupportMsg {
+    id: string;
+    text: string;
+    fromUser: boolean;
+    issueNumber?: number;
+    issueUrl?: string;
+    imageUrls?: string[];
+    timestamp: string;
+  }
   const SUPPORT_KEY = 'aregoland_support_messages';
+  const SUPPORT_LAST_ISSUE_KEY = 'aregoland_support_last_issue';
+  const SUPPORT_AGGREGATION_MS = 15 * 60 * 1000;
+  const SUPPORT_HINT_DISMISSED_KEY = 'aregoland_support_hint_dismissed';
   const loadSupportMsgs = (): SupportMsg[] => { try { return JSON.parse(localStorage.getItem(SUPPORT_KEY) ?? '[]'); } catch { return []; } };
   const saveSupportMsgs = (msgs: SupportMsg[]) => localStorage.setItem(SUPPORT_KEY, JSON.stringify(msgs));
+  type LastIssue = { number: number; timestamp: number; htmlUrl: string };
+  const loadLastSupportIssue = (): LastIssue | null => {
+    try { return JSON.parse(localStorage.getItem(SUPPORT_LAST_ISSUE_KEY) ?? 'null'); }
+    catch { return null; }
+  };
+  const saveLastSupportIssue = (v: LastIssue) => localStorage.setItem(SUPPORT_LAST_ISSUE_KEY, JSON.stringify(v));
+
+  const detectSupportPlatform = (): string => {
+    const ua = typeof navigator !== 'undefined' ? (navigator.userAgent || '') : '';
+    if (/Android/i.test(ua)) return 'Mobile/Android';
+    if (/iPhone|iPad|iPod/i.test(ua)) return 'Mobile/iOS';
+    if (/Mobile/i.test(ua)) return 'Mobile';
+    if (/Macintosh|Mac OS X/i.test(ua)) return 'Desktop/macOS';
+    if (/Windows/i.test(ua)) return 'Desktop/Windows';
+    if (/Linux/i.test(ua)) return 'Desktop/Linux';
+    return 'Desktop';
+  };
+  const fileToSupportBase64 = (file: File): Promise<string> =>
+    new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => {
+        const result = reader.result as string;
+        const idx = result.indexOf(',');
+        resolve(idx >= 0 ? result.slice(idx + 1) : result);
+      };
+      reader.onerror = () => reject(new Error('file_read_failed'));
+      reader.readAsDataURL(file);
+    });
+
   const [supportMessages, setSupportMessages] = useState<SupportMsg[]>(() => loadSupportMsgs());
   const [supportInput, setSupportInput] = useState("");
   const [supportSending, setSupportSending] = useState(false);
+  const [supportPendingFiles, setSupportPendingFiles] = useState<File[]>([]);
+  const [supportHintDismissed, setSupportHintDismissed] = useState<boolean>(() => localStorage.getItem(SUPPORT_HINT_DISMISSED_KEY) === '1');
   const supportEndRef = useRef<HTMLDivElement>(null);
+  const supportFileInputRef = useRef<HTMLInputElement>(null);
+
+  const dismissSupportHint = () => {
+    localStorage.setItem(SUPPORT_HINT_DISMISSED_KEY, '1');
+    setSupportHintDismissed(true);
+  };
+
+  const handlePickSupportFiles = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const picked = Array.from(e.target.files ?? []);
+    if (!picked.length) return;
+    const maxBytes = 5 * 1024 * 1024;
+    const valid = picked.filter(f => f.type.startsWith('image/') && f.size <= maxBytes);
+    setSupportPendingFiles(prev => [...prev, ...valid].slice(0, 5));
+    e.target.value = '';
+  };
+
+  const removeSupportPendingFile = (idx: number) => {
+    setSupportPendingFiles(prev => prev.filter((_, i) => i !== idx));
+  };
 
   const handleSendSupport = async () => {
-    if (!supportInput.trim() || !identity || supportSending) return;
+    const trimmed = supportInput.trim();
+    if ((!trimmed && supportPendingFiles.length === 0) || !identity || supportSending) return;
     setSupportSending(true);
-    const text = supportInput.trim();
+    const text = trimmed || '(nur Screenshot)';
+    const filesSnapshot = supportPendingFiles;
     setSupportInput("");
+    setSupportPendingFiles([]);
 
-    // Nachricht lokal hinzufügen
+    // Nachricht optimistisch ins lokale Log
     const userMsg: SupportMsg = { id: `sup-${Date.now()}`, text, fromUser: true, timestamp: new Date().toISOString() };
     const updated = [...supportMessages, userMsg];
     setSupportMessages(updated);
     saveSupportMsgs(updated);
     setTimeout(() => supportEndRef.current?.scrollIntoView({ behavior: 'smooth' }), 100);
 
-    // An Server senden → GitHub Issue
+    // Screenshots → Base64
+    let screenshots: Array<{ filename: string; contentType: string; dataBase64: string }> = [];
     try {
+      screenshots = await Promise.all(filesSnapshot.map(async (f) => ({
+        filename: f.name,
+        contentType: f.type || 'image/png',
+        dataBase64: await fileToSupportBase64(f),
+      })));
+    } catch {
+      const errMsg: SupportMsg = { id: `sup-err-${Date.now()}`, text: 'Screenshot konnte nicht gelesen werden. Bitte erneut versuchen.', fromUser: false, timestamp: new Date().toISOString() };
+      const withErr = [...updated, errMsg];
+      setSupportMessages(withErr);
+      saveSupportMsgs(withErr);
+      setSupportSending(false);
+      return;
+    }
+
+    // 15-Minuten-Aggregation: zweite Nachricht innerhalb des Fensters → Kommentar
+    const last = loadLastSupportIssue();
+    const now = Date.now();
+    const aggregateOn = last && (now - last.timestamp) < SUPPORT_AGGREGATION_MS ? last.number : null;
+
+    try {
+      const platform = detectSupportPlatform();
+      const locale = i18n.language || 'de';
+      const isMobile = platform.startsWith('Mobile');
       const res = await fetch('/support', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ message: text, arego_id: identity.aregolandId }),
+        body: JSON.stringify({
+          message: text,
+          aregoland_id: identity.aregolandId,
+          issue_number: aggregateOn,
+          version: `${__APP_VERSION__} (${__GIT_HASH__})`,
+          platform,
+          locale,
+          labels: ['triage', 'support', isMobile ? 'mobile' : 'desktop'],
+          screenshots,
+        }),
       });
       if (res.ok) {
         const data = await res.json();
-        // Bestätigung hinzufügen
+        const issueNumber: number = data.issue_number;
+        const htmlUrl: string = data.html_url || '';
+        saveLastSupportIssue({ number: issueNumber, timestamp: now, htmlUrl });
+        const isComment = data.kind === 'comment';
         const confirmMsg: SupportMsg = {
           id: `sup-confirm-${Date.now()}`,
-          text: 'Deine Nachricht wurde als Support-Anfrage weitergeleitet.',
+          text: isComment
+            ? `Ergänzung an Issue #${issueNumber} angehängt.`
+            : `Als Issue #${issueNumber} weitergeleitet.`,
           fromUser: false,
-          issueNumber: data.issue_number,
+          issueNumber,
+          issueUrl: htmlUrl || undefined,
           timestamp: new Date().toISOString(),
         };
-        // Issue-Nummer an die Nutzernachricht anhängen
-        userMsg.issueNumber = data.issue_number;
+        userMsg.issueNumber = issueNumber;
+        userMsg.issueUrl = htmlUrl || undefined;
         const withConfirm = [...updated.map(m => m.id === userMsg.id ? userMsg : m), confirmMsg];
         setSupportMessages(withConfirm);
         saveSupportMsgs(withConfirm);
@@ -3294,6 +3400,19 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
 
           {currentOfficialTab === "support" && (
             <div className="flex flex-col h-full -my-4 -mx-4">
+              {/* Öffentlichkeits-Hinweis */}
+              {!supportHintDismissed && (
+                <div className="shrink-0 mx-4 mt-3 mb-1 bg-amber-500/10 border border-amber-500/30 rounded-xl px-3 py-2 flex items-start gap-2">
+                  <Info size={14} className="text-amber-400 shrink-0 mt-0.5" />
+                  <div className="flex-1 text-[11px] text-amber-200/90 leading-relaxed">
+                    Deine Nachrichten landen <strong>öffentlich</strong> als Issue auf forgejo.aregoland.de. Anonym (kein Konto-Bezug), aber lesbar für alle. Bitte keine sensiblen Daten in Text oder Screenshots.
+                  </div>
+                  <button onClick={dismissSupportHint} className="text-amber-300/70 hover:text-amber-200 shrink-0" aria-label="Hinweis ausblenden">
+                    <X size={14} />
+                  </button>
+                </div>
+              )}
+
               {/* Nachrichten */}
               <div className="flex-1 overflow-y-auto px-4 py-4 space-y-3">
                 {/* Willkommensnachricht */}
@@ -3304,7 +3423,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                     </div>
                     <h3 className="text-sm font-bold mb-1">Support-Chat</h3>
                     <p className="text-xs text-gray-500 leading-relaxed max-w-xs mx-auto">
-                      Schreib uns dein Anliegen — Fragen, Probleme, Ideen. Jede Nachricht wird als Support-Anfrage weitergeleitet.
+                      Schreib uns dein Anliegen — Fragen, Probleme, Ideen. Mit 📎 kannst du Screenshots anhängen.
                     </p>
                   </div>
                 )}
@@ -3316,15 +3435,26 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                         ? 'bg-blue-600 text-white rounded-br-md'
                         : 'bg-gray-800 text-gray-200 border border-gray-700/50 rounded-bl-md'
                     }`}>
-                      <p className="text-sm leading-relaxed">{msg.text}</p>
+                      <p className="text-sm leading-relaxed whitespace-pre-wrap">{msg.text}</p>
                       <div className="flex items-center gap-2 mt-1">
                         <span className={`text-[10px] ${msg.fromUser ? 'text-blue-200/60' : 'text-gray-500'}`}>
                           {new Date(msg.timestamp).toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" })}
                         </span>
                         {msg.issueNumber && (
-                          <span className={`text-[10px] ${msg.fromUser ? 'text-blue-200/60' : 'text-gray-500'}`}>
-                            #{msg.issueNumber}
-                          </span>
+                          msg.issueUrl ? (
+                            <a
+                              href={msg.issueUrl}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className={`text-[10px] underline hover:no-underline ${msg.fromUser ? 'text-blue-100' : 'text-blue-400'}`}
+                            >
+                              #{msg.issueNumber}
+                            </a>
+                          ) : (
+                            <span className={`text-[10px] ${msg.fromUser ? 'text-blue-200/60' : 'text-gray-500'}`}>
+                              #{msg.issueNumber}
+                            </span>
+                          )
                         )}
                       </div>
                     </div>
@@ -3333,15 +3463,58 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                 <div ref={supportEndRef} />
               </div>
 
+              {/* Datei-Vorschau */}
+              {supportPendingFiles.length > 0 && (
+                <div className="shrink-0 px-4 pt-2 pb-1 border-t border-gray-800 bg-gray-900">
+                  <div className="flex gap-2 overflow-x-auto pb-1">
+                    {supportPendingFiles.map((f, i) => (
+                      <div key={`${f.name}-${i}`} className="relative shrink-0">
+                        <img
+                          src={URL.createObjectURL(f)}
+                          alt={f.name}
+                          className="h-14 w-14 object-cover rounded-lg border border-gray-700"
+                          onLoad={e => URL.revokeObjectURL((e.target as HTMLImageElement).src)}
+                        />
+                        <button
+                          onClick={() => removeSupportPendingFile(i)}
+                          className="absolute -top-1.5 -right-1.5 w-5 h-5 bg-gray-700 hover:bg-red-600 rounded-full flex items-center justify-center text-white"
+                          aria-label="Screenshot entfernen"
+                        >
+                          <X size={10} />
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
               {/* Eingabe */}
               <div className="shrink-0 px-4 py-3 border-t border-gray-800 bg-gray-900">
+                <input
+                  ref={supportFileInputRef}
+                  type="file"
+                  accept="image/*"
+                  multiple
+                  capture="environment"
+                  onChange={handlePickSupportFiles}
+                  className="hidden"
+                />
                 <div className="flex items-center gap-2">
+                  <button
+                    onClick={() => supportFileInputRef.current?.click()}
+                    disabled={supportSending || supportPendingFiles.length >= 5}
+                    className="p-2.5 bg-gray-800/50 hover:bg-gray-700 disabled:opacity-40 rounded-xl text-gray-300 transition-all"
+                    aria-label="Screenshot anhängen"
+                    title="Screenshot anhängen (max. 5)"
+                  >
+                    <Paperclip size={18} />
+                  </button>
                   <input
                     type="text"
                     value={supportInput}
                     onChange={e => setSupportInput(e.target.value)}
                     onKeyDown={e => {
-                      if (e.key === 'Enter' && !e.shiftKey && supportInput.trim()) {
+                      if (e.key === 'Enter' && !e.shiftKey && (supportInput.trim() || supportPendingFiles.length > 0)) {
                         e.preventDefault();
                         handleSendSupport();
                       }
@@ -3352,7 +3525,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                   />
                   <button
                     onClick={handleSendSupport}
-                    disabled={!supportInput.trim() || supportSending}
+                    disabled={(!supportInput.trim() && supportPendingFiles.length === 0) || supportSending}
                     className="p-2.5 bg-blue-600 hover:bg-blue-500 disabled:opacity-40 rounded-xl text-white transition-all"
                   >
                     <Send size={18} />

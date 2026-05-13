@@ -24,8 +24,10 @@
  *  POST /fsk/heartbeat          → FSK-Heartbeat (30-Tage-Frist)
  *  GET  /fsk/status/:id         → FSK-Status eines Spaces prüfen
  *
- *  POST /support               → Support-Nachricht als GitHub Issue
- *  POST /support/close         → GitHub Issue schließen
+ *  POST /support               → Support-Nachricht als Forgejo-Issue/Kommentar
+ *                                (anonym, optional Screenshots, 15-Min-Aggregation
+ *                                über issue_number-Parameter vom Client gesteuert)
+ *  POST /support/close         → Forgejo-Issue schließen (für KZ-Poller bei „erledigt")
  *
  *  POST /node                  → LiveKit-Node registrieren
  *  GET  /nodes                 → Alle registrierten LiveKit-Nodes abrufen
@@ -81,8 +83,10 @@ const PORT = process.env.PORT || 3001;
 const CHARSET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const DB_PATH = process.env.DB_PATH || './spaces.db';
 const INACTIVITY_DAYS = 30;
-const GITHUB_TOKEN = process.env.GITHUB_TOKEN || '';
-const GITHUB_REPO = process.env.GITHUB_REPO || 'Arego367/Aregoland';
+const FORGEJO_BASE = process.env.FORGEJO_BASE || 'https://forgejo.aregoland.de';
+const FORGEJO_REPO = process.env.FORGEJO_REPO || 'Aregoland/aregoland';
+const FORGEJO_SUPPORT_BOT_TOKEN = process.env.FORGEJO_SUPPORT_BOT_TOKEN || '';
+const SUPPORT_LABEL_DEFAULTS = ['triage', 'support'];
 
 // ── SQLite initialisieren ─────────────────────────────────────────────────────
 let db;
@@ -550,6 +554,29 @@ function readBinaryBody(req, maxBytes = 10 * 1024 * 1024) {
     req.on('end', () => resolve(Buffer.concat(chunks)));
     req.on('error', reject);
   });
+}
+
+// Forgejo-Labels: Name → ID übersetzen (gecacht). Labels mit unbekanntem Namen
+// werden stillschweigend ausgelassen.
+const _forgejoLabelCache = new Map();
+async function resolveLabelIds(names, headers, repoUrl) {
+  if (!Array.isArray(names) || !names.length) return [];
+  if (!_forgejoLabelCache.size) {
+    try {
+      const r = await fetch(`${repoUrl}/labels`, { headers });
+      if (r.ok) {
+        const list = await r.json();
+        for (const l of list) _forgejoLabelCache.set(l.name, l.id);
+      }
+    } catch {}
+  }
+  return names.map(n => _forgejoLabelCache.get(n)).filter(Number.isInteger);
+}
+
+// Dateiname für Forgejo-Asset-Upload entschärfen (kein Pfad, keine Steuerzeichen).
+function sanitizeFilename(name) {
+  const base = String(name).split(/[\\/]/).pop() || 'screenshot.png';
+  return base.replace(/[^A-Za-z0-9._-]/g, '_').slice(0, 80) || 'screenshot.png';
 }
 
 // Vergleicht zwei ECDSA-JWK-Public-Keys auf strikte Gleichheit der relevanten Felder.
@@ -1601,18 +1628,33 @@ const server = createServer(async (req, res) => {
     return;
   }
 
-  // ── POST /support — Support-Nachricht als GitHub Issue anlegen ──────────────
+  // ── POST /support — Support-Nachricht als Forgejo-Issue/Kommentar ───────────
+  // Body (JSON):
+  //   message         — Pflicht, Chat-Text
+  //   aregoland_id    — Pflicht (nur Rate-Limit-Schlüssel, landet nicht im Issue)
+  //   issue_number    — optional: wenn gesetzt, wird ein Kommentar am bestehenden
+  //                     Issue angehängt (15-Min-Aggregation, Entscheidung Client-seitig)
+  //   version, platform, locale — Footer-Metadaten
+  //   labels          — optional, Default ['triage','support']
+  //   screenshots     — optional, Array von { filename, contentType, dataBase64 }
+  // Antwort: { ok, kind:'issue'|'comment', issue_number, html_url }
   if (req.method === 'POST' && req.url === '/support') {
     try {
-      const body = await readBody(req);
-      const { message, aregoland_id } = JSON.parse(body);
+      const raw = await readBinaryBody(req, 20 * 1024 * 1024); // 20 MB inkl. base64-Overhead
+      let payload;
+      try { payload = JSON.parse(raw.toString('utf8')); } catch {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'invalid_json' }));
+        return;
+      }
+      const { message, aregoland_id, issue_number, version, platform, locale, labels, screenshots } = payload;
       if (!message || !aregoland_id) {
         res.writeHead(400, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'message und aregoland_id erforderlich' }));
         return;
       }
 
-      // Rate-Limiting: max 5 Nachrichten pro 10 Sekunden
+      // Rate-Limiting: max 5 Nachrichten pro 10 Sekunden pro Aregoland-ID
       const now = Date.now();
       const timestamps = (supportRateLimit.get(aregoland_id) ?? []).filter(t => t > now - 10_000);
       if (timestamps.length >= 5) {
@@ -1623,72 +1665,141 @@ const server = createServer(async (req, res) => {
       timestamps.push(now);
       supportRateLimit.set(aregoland_id, timestamps);
 
-      if (!GITHUB_TOKEN) {
+      if (!FORGEJO_SUPPORT_BOT_TOKEN) {
         res.writeHead(503, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'GitHub Token nicht konfiguriert' }));
+        res.end(JSON.stringify({ error: 'forgejo_token_missing' }));
         return;
       }
 
-      const title = message.slice(0, 60) + (message.length > 60 ? '…' : '');
-      const issueBody = `${message}\n\n---\n**Aregoland-ID:** \`${aregoland_id}\`\n**Gesendet:** ${new Date().toISOString()}`;
+      const authHeaders = {
+        'Authorization': `token ${FORGEJO_SUPPORT_BOT_TOKEN}`,
+        'Accept': 'application/json',
+      };
+      const repoUrl = `${FORGEJO_BASE}/api/v1/repos/${FORGEJO_REPO}`;
 
-      const ghRes = await fetch(`https://api.github.com/repos/${GITHUB_REPO}/issues`, {
-        method: 'POST',
-        headers: {
-          'Authorization': `Bearer ${GITHUB_TOKEN}`,
-          'Content-Type': 'application/json',
-          'Accept': 'application/vnd.github+json',
-          'X-GitHub-Api-Version': '2022-11-28',
-        },
-        body: JSON.stringify({ title, body: issueBody, labels: ['support'] }),
-      });
+      const supportFooter = () => {
+        const parts = [];
+        if (version) parts.push(`Version ${version}`);
+        if (platform) parts.push(platform);
+        if (locale) parts.push(locale);
+        return `\n\n— Aregoland Support${parts.length ? ' · ' + parts.join(' · ') : ''}`;
+      };
 
-      if (!ghRes.ok) {
-        res.writeHead(502, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'GitHub API Fehler' }));
-        return;
+      // Schritt 1: Issue anlegen ODER bestehendes übernehmen
+      let issueNumber = Number.isInteger(issue_number) && issue_number > 0 ? issue_number : null;
+      let htmlUrl = null;
+      const isComment = !!issueNumber;
+
+      if (!isComment) {
+        const firstLine = String(message).split('\n')[0].trim();
+        const title = firstLine.slice(0, 80) + (firstLine.length > 80 ? '…' : '');
+        const initialBody = `${message}${supportFooter()}`;
+        const labelIds = await resolveLabelIds(Array.isArray(labels) ? labels : SUPPORT_LABEL_DEFAULTS, authHeaders, repoUrl);
+        const createRes = await fetch(`${repoUrl}/issues`, {
+          method: 'POST',
+          headers: { ...authHeaders, 'Content-Type': 'application/json' },
+          body: JSON.stringify({ title: title || 'Support-Anfrage', body: initialBody, labels: labelIds }),
+        });
+        if (!createRes.ok) {
+          const errText = await createRes.text();
+          res.writeHead(502, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({ error: 'forgejo_create_failed', detail: errText.slice(0, 200) }));
+          return;
+        }
+        const issue = await createRes.json();
+        issueNumber = issue.number;
+        htmlUrl = issue.html_url;
       }
 
-      const issue = await ghRes.json();
+      // Schritt 2: Screenshots als Issue-Assets hochladen, Markdown sammeln
+      const attachmentLines = [];
+      if (Array.isArray(screenshots) && screenshots.length) {
+        const maxPerFile = 5 * 1024 * 1024;
+        for (const s of screenshots.slice(0, 5)) {
+          if (!s || typeof s.dataBase64 !== 'string') continue;
+          const buf = Buffer.from(s.dataBase64, 'base64');
+          if (buf.length === 0 || buf.length > maxPerFile) continue;
+          const filename = sanitizeFilename(s.filename || 'screenshot.png');
+          const ct = typeof s.contentType === 'string' && s.contentType.startsWith('image/') ? s.contentType : 'image/png';
+          const form = new FormData();
+          form.append('attachment', new Blob([buf], { type: ct }), filename);
+          form.append('name', filename);
+          const upRes = await fetch(`${repoUrl}/issues/${issueNumber}/assets`, {
+            method: 'POST',
+            headers: authHeaders,
+            body: form,
+          });
+          if (upRes.ok) {
+            const asset = await upRes.json();
+            attachmentLines.push(`![${filename}](${asset.browser_download_url})`);
+          }
+        }
+      }
+
+      // Schritt 3: Bei Kommentar einen neuen Comment anhängen; bei neuem Issue
+      // PATCH den Body, damit Screenshots inline erscheinen
+      if (isComment) {
+        const commentBody = `${message}${attachmentLines.length ? '\n\n' + attachmentLines.join('\n') : ''}${supportFooter()}`;
+        const cRes = await fetch(`${repoUrl}/issues/${issueNumber}/comments`, {
+          method: 'POST',
+          headers: { ...authHeaders, 'Content-Type': 'application/json' },
+          body: JSON.stringify({ body: commentBody }),
+        });
+        if (!cRes.ok) {
+          const errText = await cRes.text();
+          res.writeHead(502, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({ error: 'forgejo_comment_failed', detail: errText.slice(0, 200) }));
+          return;
+        }
+        // html_url des Issues nachladen für die Rückantwort
+        const iRes = await fetch(`${repoUrl}/issues/${issueNumber}`, { headers: authHeaders });
+        if (iRes.ok) { htmlUrl = (await iRes.json()).html_url; }
+      } else if (attachmentLines.length) {
+        const newBody = `${message}\n\n${attachmentLines.join('\n')}${supportFooter()}`;
+        await fetch(`${repoUrl}/issues/${issueNumber}`, {
+          method: 'PATCH',
+          headers: { ...authHeaders, 'Content-Type': 'application/json' },
+          body: JSON.stringify({ body: newBody }),
+        });
+      }
+
       res.writeHead(200, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ ok: true, issue_number: issue.number }));
-    } catch {
-      res.writeHead(400); res.end();
+      res.end(JSON.stringify({
+        ok: true,
+        kind: isComment ? 'comment' : 'issue',
+        issue_number: issueNumber,
+        html_url: htmlUrl,
+      }));
+    } catch (e) {
+      res.writeHead(500, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ error: 'internal', detail: String(e?.message || e).slice(0, 200) }));
     }
     return;
   }
 
-  // ── POST /support/close — GitHub Issue schließen ───────────────────────────
+  // ── POST /support/close — Forgejo-Issue schließen (für KZ-Poller) ───────────
   if (req.method === 'POST' && req.url === '/support/close') {
     try {
       const body = await readBody(req);
       const { issue_number, reason } = JSON.parse(body);
-      if (!issue_number || !GITHUB_TOKEN) {
+      if (!issue_number || !FORGEJO_SUPPORT_BOT_TOKEN) {
         res.writeHead(400); res.end(); return;
       }
+      const authHeaders = {
+        'Authorization': `token ${FORGEJO_SUPPORT_BOT_TOKEN}`,
+        'Accept': 'application/json',
+      };
+      const repoUrl = `${FORGEJO_BASE}/api/v1/repos/${FORGEJO_REPO}`;
 
-      // Kommentar hinzufügen
       const comment = reason === 'rejected' ? 'Abgelehnt — Issue geschlossen.' : 'Erledigt — Issue geschlossen.';
-      await fetch(`https://api.github.com/repos/${GITHUB_REPO}/issues/${issue_number}/comments`, {
+      await fetch(`${repoUrl}/issues/${issue_number}/comments`, {
         method: 'POST',
-        headers: {
-          'Authorization': `Bearer ${GITHUB_TOKEN}`,
-          'Content-Type': 'application/json',
-          'Accept': 'application/vnd.github+json',
-          'X-GitHub-Api-Version': '2022-11-28',
-        },
+        headers: { ...authHeaders, 'Content-Type': 'application/json' },
         body: JSON.stringify({ body: comment }),
       });
-
-      // Issue schließen
-      await fetch(`https://api.github.com/repos/${GITHUB_REPO}/issues/${issue_number}`, {
+      await fetch(`${repoUrl}/issues/${issue_number}`, {
         method: 'PATCH',
-        headers: {
-          'Authorization': `Bearer ${GITHUB_TOKEN}`,
-          'Content-Type': 'application/json',
-          'Accept': 'application/vnd.github+json',
-          'X-GitHub-Api-Version': '2022-11-28',
-        },
+        headers: { ...authHeaders, 'Content-Type': 'application/json' },
         body: JSON.stringify({ state: 'closed' }),
       });
 
