@@ -5,6 +5,18 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <!-- Lokale Push-Notifications anzeigen (Android 13+) -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!--
+      File-Picker fuer <input type="file"> im WebView (Support-Chat Screenshot-Upload, 2.3.1).
+      Android 13+: feingranular nach Mediengruppen.
+      Android <= 12 (maxSdkVersion=32): READ_EXTERNAL_STORAGE deckt denselben Zweck ab.
+      Der System-Picker selbst (Storage Access Framework) liefert content://-URIs mit
+      URI-Permission auch ohne diese Permission — sie ist nuetzlich fuer Apps, die
+      Galerie-Vorschauen aus MediaStore lesen.
+    -->
+    <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />
+    <uses-permission
+        android:name="android.permission.READ_EXTERNAL_STORAGE"
+        android:maxSdkVersion="32" />
 
     <application
         android:allowBackup="false"

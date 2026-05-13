@@ -10,6 +10,8 @@ import android.os.Build
 import android.os.Bundle
 import android.util.Log
 import android.view.ViewGroup
+import android.webkit.ValueCallback
+import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import android.webkit.WebView
@@ -35,6 +37,30 @@ class MainActivity : ComponentActivity() {
     private val notifPermissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestPermission()
     ) { /* keine UI-Reaktion noetig — Permission ist optional */ }
+
+    // File-Picker fuer <input type="file"> im WebView (Support-Chat Screenshot-Upload etc.).
+    // FileChooserParams.parseResult uebersetzt das Activity-Result in das vom WebView
+    // erwartete Array<Uri>-Format; bei Abbruch liefert es null.
+    private var pendingFileCallback: ValueCallback<Array<Uri>>? = null
+
+    private val fileChooserLauncher = registerForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        val cb = pendingFileCallback
+        pendingFileCallback = null
+        if (cb != null) {
+            val uris = WebChromeClient.FileChooserParams.parseResult(result.resultCode, result.data)
+            cb.onReceiveValue(uris)
+        }
+    }
+
+    // READ_MEDIA_IMAGES (Android 13+) wird vom System-Picker selbst nicht zwingend
+    // gebraucht — Storage-Access-Framework liefert content-URIs mit URI-Permission.
+    // Wir fragen sie trotzdem an, damit Apps die direkt aus MediaStore lesen
+    // (z. B. Galerie-Vorschau im Picker) den vollen Komfort bekommen.
+    private val mediaPermissionLauncher = registerForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { /* Ergebnis ist optional — Picker funktioniert auch ohne. */ }
 
     private val fcmReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
@@ -86,6 +112,7 @@ class MainActivity : ComponentActivity() {
             settings.mediaPlaybackRequiresUserGesture = false
             addJavascriptInterface(NativeBridge(applicationContext), NativeBridge.NAME)
             webViewClient = client
+            webChromeClient = AregolandWebChromeClient()
         }
         setContentView(webView)
 
@@ -164,6 +191,19 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    private fun maybeRequestMediaPermission() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return
+        val permission = android.Manifest.permission.READ_MEDIA_IMAGES
+        val granted = checkSelfPermission(permission) ==
+            android.content.pm.PackageManager.PERMISSION_GRANTED
+        if (granted) return
+        try {
+            mediaPermissionLauncher.launch(permission)
+        } catch (t: Throwable) {
+            Log.w(TAG, "media-permission request failed", t)
+        }
+    }
+
     private fun dispatchEvent(name: String, detail: JSONObject) {
         val script = "window.dispatchEvent(new CustomEvent(${jsString(name)}, {detail: ${detail}}));"
         if (pageReady) {
@@ -189,6 +229,41 @@ class MainActivity : ComponentActivity() {
 
     companion object {
         private const val TAG = "MainActivity"
+    }
+
+    /**
+     * Hook fuer <input type="file"> aus der WebView. Ohne diesen Override macht
+     * der nackte Android-WebView beim Tap auf einen File-Input gar nichts —
+     * Browser haben den File-Picker eingebaut, eine WebView-App muss ihn
+     * selbst aus FileChooserParams.createIntent() starten.
+     */
+    private inner class AregolandWebChromeClient : WebChromeClient() {
+        override fun onShowFileChooser(
+            view: WebView?,
+            filePathCallback: ValueCallback<Array<Uri>>?,
+            fileChooserParams: FileChooserParams?
+        ): Boolean {
+            // Falls noch ein alter Callback offen ist (User taps mehrfach), verwerfen.
+            pendingFileCallback?.onReceiveValue(null)
+            pendingFileCallback = filePathCallback
+
+            val intent = fileChooserParams?.createIntent()
+            if (intent == null) {
+                pendingFileCallback = null
+                return false
+            }
+
+            maybeRequestMediaPermission()
+            return try {
+                fileChooserLauncher.launch(intent)
+                true
+            } catch (t: Throwable) {
+                Log.w(TAG, "fileChooser launch failed", t)
+                pendingFileCallback = null
+                filePathCallback?.onReceiveValue(null)
+                false
+            }
+        }
     }
 
     /**
