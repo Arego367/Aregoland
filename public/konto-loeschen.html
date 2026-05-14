@@ -6,7 +6,7 @@
   <link rel="icon" href="/favicon.ico" />
   <title>Konto löschen — Aregoland</title>
   <meta name="theme-color" content="#1D4ED8" />
-  <meta name="description" content="So löschst du dein Aregoland-Konto — direkt aus der App, per Support-Anfrage oder per Auto-Cleanup nach Inaktivität." />
+  <meta name="description" content="So löschst du dein Aregoland-Konto — endgültig zurücksetzen, nur lokal aufräumen, gestohlenes Gerät melden, oder durch Auto-Cleanup nach Inaktivität." />
   <meta name="robots" content="noindex,nofollow" />
   <style>
     *, *::before, *::after { box-sizing: border-box; }
@@ -130,7 +130,7 @@
     <div class="inner">
       <a class="back" href="/">← Zurück zur Startseite</a>
       <h1>Konto löschen</h1>
-      <p class="sub">Konto direkt in der App löschen, Support-Anfrage oder Auto-Cleanup — die drei Wege im Überblick.</p>
+      <p class="sub">Endgültig zurücksetzen, nur lokal aufräumen, gestohlenes Gerät melden oder Auto-Cleanup nach Inaktivität — die Wege im Überblick.</p>
     </div>
   </header>
 
@@ -138,82 +138,122 @@
     <div class="intro">
       Aregoland speichert <strong>kein klassisches Server-Konto</strong>. Deine
       Identität (Aregoland-ID) lebt kryptographisch lokal auf deinem Gerät.
-      „Konto löschen" gibt es deshalb in drei Varianten — wähle die, die zu
-      deiner Situation passt.
+      „Konto löschen" gibt es deshalb in mehreren Varianten — wähle die, die
+      zu deiner Situation passt.
     </div>
 
     <div class="section-card">
-      <h2>1. Konto zurücksetzen — endgültig per App</h2>
+      <h2>1. Konto endgültig zurücksetzen</h2>
       <p>
-        <strong>Ein-Schritt-Löschung direkt aus der App.</strong> Entfernt deine Aregoland-ID
-        samt Server-Eintrag (EUDI-Hash-Verknüpfung, Public Key, Heartbeat, Raum-Mitgliedschaften,
-        Push-Subscriptions, Pre-Keys, Cloud-Backup-Blob), kündigt das Abo und löst alle verknüpften
-        Geräte unter demselben EUDI-Hash auf. Nach dieser Aktion ist <strong>keine Wiederherstellung
-        mehr möglich</strong> — auch nicht über den EUDI-Wallet.
+        <strong>Endgültige Löschung direkt aus der App.</strong> Entfernt deine
+        Aregoland-ID samt Server-Eintrag, kündigt das Abo, entkoppelt den
+        EUDI-Wallet und löst alle unter demselben EUDI-Hash verknüpften
+        Geräte mit auf. Nach dieser Aktion ist <strong>keine Wiederherstellung
+        mehr möglich</strong>.
       </p>
       <h3>So geht's:</h3>
       <ol>
         <li>Aregoland-App öffnen</li>
-        <li>Mein Konto → Einstellungen → ganz unten in der roten Box „Gefahrenzone": <strong>Konto zurücksetzen</strong></li>
-        <li>Zweistufige Bestätigung (zwei aufeinanderfolgende Warn-Dialoge — letzter Schritt ist nicht umkehrbar)</li>
-        <li>Server räumt alles auf; deine anderen online Geräte werden über einen Lösch-Ping sofort zurückgesetzt; offline Geräte resetten sich beim nächsten Start automatisch</li>
-        <li>Die App startet im Welcome-Screen</li>
+        <li>Mein Konto → Einstellungen → Gefahrenzone → <strong>Konto zurücksetzen</strong></li>
+        <li>Zweistufige Bestätigung — zwei aufeinanderfolgende Warn-Dialoge, der letzte Schritt ist nicht umkehrbar</li>
+        <li>Sofort danach ist alles weg: lokale Daten, Server-Eintrag, alle verknüpften Geräte, Abo gekündigt, EUDI-Wallet entkoppelt</li>
+        <li>Andere online Geräte werden per Lösch-Ping sofort zurückgesetzt; offline Geräte resetten sich beim nächsten Start automatisch</li>
+        <li>Die App startet wieder im Welcome-Screen</li>
+      </ol>
+    </div>
+
+    <div class="section-card">
+      <h2>2. Nur lokal löschen</h2>
+      <p>
+        <strong>Nur App-Cache leeren — Konto und Abo bleiben.</strong> Entfernt
+        ausschließlich die lokalen App-Daten auf diesem Gerät (App-Cache,
+        IndexedDB, Service-Worker-Caches). Deine Aregoland-ID, dein Abo, deine
+        EUDI-Verknüpfung und alle anderen verknüpften Geräte bleiben unverändert.
+      </p>
+      <h3>So geht's:</h3>
+      <ol>
+        <li>Aregoland-App öffnen</li>
+        <li>Mein Konto → Einstellungen → Gefahrenzone → <strong>Lokal löschen</strong></li>
+        <li>Einstufige Bestätigung</li>
+        <li>Lokale Daten werden gewipt, App startet neu im Welcome-Screen</li>
+        <li>Dort bietet die App die <strong>Wiederherstellungs-Option</strong> über deine EUDI-Verknüpfung an — danach lädt die App alle Daten neu</li>
       </ol>
       <p>
-        Wenn du nur lokal aufräumen willst, ohne die Aregoland-ID zu verlieren, gibt es im selben
-        Menü den Schalter <em>„Lokal löschen"</em> (löscht nur den App-Cache; ID, Abo und EUDI bleiben).
+        Sinnvoll wenn du das Gerät weitergeben willst, einen Cache-Fehler vermutest
+        oder den Welcome-Flow erneut durchlaufen möchtest, ohne dein Konto aufzugeben.
       </p>
     </div>
 
     <div class="section-card">
-      <h2>2. Konto-Löschung via Support — wenn du keinen App-Zugang mehr hast</h2>
+      <h2>3. Gestohlenes oder verlorenes Gerät melden</h2>
       <p>
-        Wenn dein Gerät verloren ist und du die ID dennoch sofort entfernen lassen willst, schreib
-        an <a href="mailto:support@aregoland.de">support@aregoland.de</a>. Der Server kennt dich
-        nicht eindeutig ohne deinen privaten Schlüssel — wir prüfen Anfragen manuell und können
-        nicht ausschließen, dass eine zusätzliche Verifizierung nötig ist.
+        <strong>Ein einzelnes Gerät aus deinem Konto entfernen — von einem anderen
+        deiner Geräte aus.</strong> Wenn ein Smartphone verloren oder gestohlen
+        wurde, kannst du dessen Aregoland-ID gezielt sperren, ohne dein restliches
+        Konto anzutasten.
+      </p>
+      <h3>So geht's:</h3>
+      <ol>
+        <li>Aregoland-App auf einem deiner anderen verknüpften Geräte öffnen</li>
+        <li>Mein Konto → <strong>Geräte</strong></li>
+        <li>Das verlorene Gerät in der Liste auswählen</li>
+        <li>Aktion <strong>„Als geklaut melden"</strong> → zweistufige Bestätigung</li>
+      </ol>
+      <p>
+        Die Aregoland-ID des gemeldeten Geräts wird sofort vom Server entfernt.
+        Sobald das verlorene Gerät online geht (oder falls es bereits online ist),
+        räumt es sich automatisch auf — alle lokalen Daten werden gewipt, der
+        Finder oder Dieb sieht nur noch einen leeren Welcome-Screen.
       </p>
       <p>
-        Hintergrund: Aregoland kennt keine Web-Login-Schicht. Eine sofortige Selbstbedienungs-Löschung
-        ohne Gerät hätten wir nicht zuverlässig sicher hinbekommen, ohne wieder Klar-Identität zu
-        speichern. Die Alternative — Auto-Cleanup nach Inaktivität (siehe 3.) — funktioniert in jedem
-        Fall ohne dein Zutun.
+        <strong>Andere Geräte bleiben unverändert.</strong> Abo läuft weiter,
+        EUDI-Verknüpfung bleibt, deine anderen Aregoland-IDs unter demselben
+        EUDI-Hash sind unberührt.
       </p>
     </div>
 
     <div class="section-card">
-      <h2>3. Auto-Cleanup — automatisch nach Inaktivität</h2>
+      <h2>4. Automatische Löschung bei Inaktivität</h2>
       <p>
-        Wenn du keinen Zugriff mehr auf dein Gerät hast (verloren, gestohlen, kaputt),
-        kannst du gar keine Aktion mehr durchführen — und genau das ist Privacy-Feature,
-        nicht Bug. Niemand sonst kann dein Konto übernehmen, weil der kryptographische
-        Schlüssel verloren ist.
+        Wenn du keinen Zugriff mehr auf dein Gerät hast (verloren, gestohlen,
+        kaputt) und auch kein anderes verknüpftes Gerät zur Hand hast, läuft
+        dein Konto automatisch nach Inaktivität aus — kein Zutun nötig:
       </p>
-      <p>Dein Konto läuft dann <strong>automatisch nach Inaktivität aus</strong>:</p>
       <ul>
-        <li><strong>Aregoland-ID-Server-Eintrag:</strong> 90 Tage ohne Heartbeat → automatische Löschung (samt Verwalter-Verknüpfungen)</li>
-        <li><strong>Pre-Key-Bundles (E2E-Verschlüsselung):</strong> 30 Tage ohne Update → entfernt</li>
-        <li><strong>Push-Subscriptions:</strong> 90 Tage ohne Update → entfernt</li>
-        <li><strong>Raum-Mitgliedschaften:</strong> 30 Tage ohne Aktivität → entfernt</li>
+        <li><strong>Tag 14 ohne Heartbeat:</strong> Abo-Auto-Renewal wird abgeschaltet. Das Abo wird nicht weiter verlängert.</li>
+        <li><strong>Tag 90 ohne Heartbeat:</strong> Konto endgültig weg. Aregoland-ID, Server-Eintrag, verknüpfte Daten — alles wie bei der manuellen „Konto zurücksetzen"-Aktion (Punkt 1).</li>
       </ul>
       <p>
-        „Aktivität" heißt: der Aregoland-Server hat mindestens einen Heartbeat von einem
-        deiner Geräte gesehen. Sobald dein letztes Gerät offline bleibt, läuft die Frist.
+        <strong>Mit EUDI-Wallet:</strong> Die Frist gilt auf EUDI-Hash-Ebene
+        über alle deine verknüpften Geräte hinweg. Solange mindestens ein
+        einziges Gerät unter dem Hash einen Heartbeat sendet, läuft der Timer
+        nicht. Das verhindert versehentlichen Verlust, wenn z.&nbsp;B. ein altes
+        Tablet inaktiv ist, aber dein Hauptgerät weiter läuft.
       </p>
       <p>
-        <em>Geplant (siehe Roadmap, noch nicht live):</em> nach EUDI-Verifizierung wird die
-        Heartbeat-Frist auf <strong>1 Jahr</strong> verlängert. Aktuell gilt 90 Tage für
-        alle Aregoland-IDs einheitlich.
+        <strong>Ohne EUDI-Wallet:</strong> Die Frist gilt pro Aregoland-ID
+        einzeln — jedes Gerät hat seine eigene 14- und 90-Tage-Uhr.
+      </p>
+      <p>
+        Aregoland verschickt <strong>keine Vorwarnung</strong> — kein Push, keine
+        E-Mail. Der Server vergisst still, der Client reagiert beim nächsten
+        Versuch automatisch (siehe Auto-Reset unten).
       </p>
     </div>
 
-    <h2>Was passiert beim Löschen</h2>
+    <h2>Was bei „Konto zurücksetzen" und Auto-Cleanup gemeinsam passiert</h2>
+    <p>
+      Manueller Reset (Punkt 1), Geklaut-Meldung pro Gerät (Punkt 3) und
+      Auto-Cleanup nach 90 Tagen (Punkt 4) nutzen denselben Server-Code-Pfad.
+      Konkret heißt das:
+    </p>
     <ul>
       <li>Die Aregoland-ID wird auf dem Server entfernt → niemand kann dich mehr adressieren</li>
       <li>Du verschwindest aus den Räumen deiner Kontakte</li>
       <li>Push-Notifications werden eingestellt</li>
+      <li>Abo wird gekündigt (außer bei Geklaut-Meldung pro Gerät — da bleibt das Abo unter dem EUDI-Hash erhalten)</li>
       <li>Lokale Daten werden bei „Konto zurücksetzen" automatisch gewipt (alle Aregoland-Storage-Keys, IndexedDB, Service-Worker-Caches); bei Geräteverlust sind sie kryptographisch unzugänglich</li>
-      <li>Alle verknüpften Geräte unter dem gemeinsamen EUDI-Hash werden mit aufgelöst — online über einen Lösch-Ping, offline beim nächsten App-Start (HTTP 410 vom Server)</li>
+      <li>Verknüpfte Geräte unter dem gemeinsamen EUDI-Hash werden mit aufgelöst — online über einen Lösch-Ping, offline beim nächsten Start (HTTP 410 vom Server, „Auto-Reset")</li>
     </ul>
 
     <h2>Welche Server-Daten Aregoland überhaupt speichert</h2>
@@ -233,7 +273,7 @@
       <tbody>
         <tr>
           <td>Aregoland-ID, Public Key, EUDI-Hash, Heartbeat-Zeitstempel</td>
-          <td>90 Tage Inaktivität</td>
+          <td>Tag 14 ohne Heartbeat: Abo-Auto-Renewal aus. Tag 90 ohne Heartbeat: ID gelöscht. Mit EUDI-Wallet zählt das Maximum über alle verknüpften Geräte unter demselben Hash.</td>
           <td>Routing zwischen Geräten, Kinderschutz, Missbrauchsprävention</td>
         </tr>
         <tr>
@@ -297,10 +337,12 @@
     </ul>
 
     <div class="support">
-      <strong>Hilfe nötig?</strong> Falls etwas nicht funktioniert, du eine sofortige
-      Server-seitige Löschung beantragen willst oder Fragen zu deinen Daten hast — schreib
-      an <a href="mailto:support@aregoland.de">support@aregoland.de</a>. Wir antworten
-      persönlich.
+      <strong>Hilfe nötig?</strong> Falls etwas nicht funktioniert, du dein einziges
+      Gerät verloren hast (und keine Geklaut-Meldung von einem anderen Gerät aus
+      möglich ist) oder Fragen zu deinen Daten hast — schreib an
+      <a href="mailto:support@aregoland.de">support@aregoland.de</a>. Wir antworten
+      persönlich. Ohne anderes Gerät prüfen wir die Identität manuell; alternativ
+      greift der Auto-Cleanup nach 90 Tagen automatisch.
     </div>
 
     <p class="meta">
