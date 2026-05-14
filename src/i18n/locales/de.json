@@ -269,6 +269,7 @@
     "resetConfirmFinalBtn": "Ja, Konto endgültig löschen",
     "resetDeleting": "Konto wird gelöscht …",
     "resetFailed": "Server konnte das Konto nicht löschen. Verbindung prüfen und erneut versuchen.",
+    "resetOfflineHint": "Online erforderlich — Konto-Reset braucht Server-Bestätigung.",
     "accountAutoResetToast": "Dieses Konto wurde gelöscht — App wird zurückgesetzt.",
     "startScreen": "Startbildschirm",
     "startScreenDesc": "Legt fest, welche Ansicht beim Starten der App zuerst angezeigt wird.",
