@@ -12,6 +12,7 @@ import {
   Circle,
   Info,
   ShieldAlert,
+  AlertOctagon,
 } from "lucide-react";
 import * as AlertDialog from "@radix-ui/react-alert-dialog";
 import {
@@ -19,6 +20,7 @@ import {
   setPrimaryDevice,
   unlinkDevice,
   setLinkedDeviceName,
+  reportDeviceStolen,
   loadIdentity,
   getEudiHash,
   type LinkedDevice,
@@ -36,6 +38,11 @@ export default function DevicesTab({ onBack, onNavigateFsk }: DevicesTabProps) {
   const [renamingId, setRenamingId] = useState<string | null>(null);
   const [renameValue, setRenameValue] = useState("");
   const [busyId, setBusyId] = useState<string | null>(null);
+  // Aufgabe 1137d: zweistufige „Als geklaut melden"-Bestätigung pro Gerät.
+  // null = zu, sonst Aregoland-ID des Ziel-Geräts. Stufe wechselt zwischen 1 und 2.
+  const [stolenTarget, setStolenTarget] = useState<string | null>(null);
+  const [stolenStage, setStolenStage] = useState<1 | 2>(1);
+  const [stolenError, setStolenError] = useState<string | null>(null);
 
   const ownIdentity = loadIdentity();
   const ownAregolandId = ownIdentity?.aregolandId ?? null;
@@ -97,6 +104,35 @@ export default function DevicesTab({ onBack, onNavigateFsk }: DevicesTabProps) {
       await refresh();
     } catch {
       setError("Gerät entfernen fehlgeschlagen.");
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const openStolenFlow = (device: LinkedDevice) => {
+    setStolenTarget(device.aregolandId);
+    setStolenStage(1);
+    setStolenError(null);
+  };
+
+  const closeStolenFlow = () => {
+    if (busyId === stolenTarget) return; // während Server-Call nicht abbrechbar
+    setStolenTarget(null);
+    setStolenStage(1);
+    setStolenError(null);
+  };
+
+  const confirmStolen = async () => {
+    if (!stolenTarget) return;
+    setBusyId(stolenTarget);
+    setStolenError(null);
+    try {
+      await reportDeviceStolen(stolenTarget);
+      setStolenTarget(null);
+      setStolenStage(1);
+      await refresh();
+    } catch (err) {
+      setStolenError((err as Error).message || "report_stolen_failed");
     } finally {
       setBusyId(null);
     }
@@ -333,6 +369,15 @@ export default function DevicesTab({ onBack, onNavigateFsk }: DevicesTabProps) {
                                 <Crown size={12} /> Primär machen
                               </button>
                             )}
+                            {!isOwn && (
+                              <button
+                                onClick={() => openStolenFlow(device)}
+                                disabled={busy}
+                                className="text-xs bg-red-900/40 hover:bg-red-800/60 disabled:opacity-50 text-red-300 px-3 py-1.5 rounded-lg flex items-center gap-1"
+                              >
+                                <AlertOctagon size={12} /> Als geklaut melden
+                              </button>
+                            )}
                             <AlertDialog.Root>
                               <AlertDialog.Trigger asChild>
                                 <button
@@ -383,6 +428,81 @@ export default function DevicesTab({ onBack, onNavigateFsk }: DevicesTabProps) {
 
         </div>
       </div>
+
+      {/* Zweistufige „Als geklaut melden"-Bestätigung (Aufgabe 1137d). */}
+      <AlertDialog.Root open={stolenTarget !== null} onOpenChange={(next) => { if (!next) closeStolenFlow(); }}>
+        <AlertDialog.Portal>
+          <AlertDialog.Overlay className="fixed inset-0 bg-black/70 backdrop-blur-sm z-50" />
+          <AlertDialog.Content className="fixed left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 z-50 w-[90vw] max-w-sm bg-gray-900 border border-gray-700 rounded-2xl p-6 shadow-2xl">
+            <div className="flex justify-center mb-4">
+              <div className="bg-red-500/15 p-4 rounded-2xl">
+                <AlertOctagon size={32} className="text-red-500" />
+              </div>
+            </div>
+            {(() => {
+              const targetDevice = devices.find(d => d.aregolandId === stolenTarget);
+              const label = targetDevice?.deviceName?.trim() || (stolenTarget ? `Gerät …${idSuffix(stolenTarget)}` : '');
+              const busy = busyId === stolenTarget;
+              if (stolenStage === 1) {
+                return (
+                  <>
+                    <AlertDialog.Title className="text-lg font-bold text-white text-center mb-2">
+                      Dieses Gerät wurde gestohlen
+                    </AlertDialog.Title>
+                    <AlertDialog.Description className="text-sm text-gray-400 text-center leading-relaxed mb-6">
+                      „{label}" — die Aregoland-ID wird sofort gesperrt. Beim nächsten Online-Gehen räumt sich das Gerät auf, alle lokalen Daten werden gelöscht. Andere Geräte bleiben unberührt, dein Abo läuft weiter, EUDI bleibt verknüpft.
+                    </AlertDialog.Description>
+                    <div className="flex flex-col gap-2">
+                      <button
+                        onClick={() => setStolenStage(2)}
+                        className="w-full bg-red-600 hover:bg-red-500 text-white font-semibold py-3 px-4 rounded-xl transition-colors"
+                      >
+                        Weiter
+                      </button>
+                      <AlertDialog.Cancel asChild>
+                        <button className="w-full bg-gray-800 hover:bg-gray-700 text-white font-medium py-3 px-4 rounded-xl transition-colors border border-gray-700">
+                          Abbrechen
+                        </button>
+                      </AlertDialog.Cancel>
+                    </div>
+                  </>
+                );
+              }
+              return (
+                <>
+                  <AlertDialog.Title className="text-lg font-bold text-white text-center mb-2">
+                    Aregoland-ID sofort sperren?
+                  </AlertDialog.Title>
+                  <AlertDialog.Description className="text-sm text-gray-400 text-center leading-relaxed mb-4">
+                    Endgültig — kein Rückgängig. Die Ziel-ID wird vom Server entfernt, dieses Gerät und dein Abo bleiben unverändert.
+                  </AlertDialog.Description>
+                  {stolenError && (
+                    <p className="text-xs text-red-400 text-center mb-4 font-mono break-all">{stolenError}</p>
+                  )}
+                  <div className="flex flex-col gap-2">
+                    <button
+                      onClick={confirmStolen}
+                      disabled={busy}
+                      className="w-full bg-red-600 hover:bg-red-500 disabled:opacity-50 text-white font-semibold py-3 px-4 rounded-xl transition-colors flex items-center justify-center gap-2"
+                    >
+                      {busy && <Loader2 size={16} className="animate-spin" />}
+                      Als geklaut melden
+                    </button>
+                    <AlertDialog.Cancel asChild>
+                      <button
+                        disabled={busy}
+                        className="w-full bg-gray-800 hover:bg-gray-700 disabled:opacity-50 text-white font-medium py-3 px-4 rounded-xl transition-colors border border-gray-700"
+                      >
+                        Abbrechen
+                      </button>
+                    </AlertDialog.Cancel>
+                  </div>
+                </>
+              );
+            })()}
+          </AlertDialog.Content>
+        </AlertDialog.Portal>
+      </AlertDialog.Root>
     </div>
   );
 }

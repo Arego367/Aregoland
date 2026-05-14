@@ -524,7 +524,10 @@ function pushAccountDeletedAndClose(aregolandId) {
 }
 
 // Entfernt alle Server-Spuren einer einzelnen Aregoland-ID. Idempotent.
-async function purgeSingleAregolandId(aregolandId) {
+// `skipBillingCancel`: Diebstahl-Meldung (1137d) lässt das Abo unter den anderen
+// verknüpften IDs weiterlaufen — nur die eine ID verschwindet, der Play-Billing-
+// Stub wird übersprungen.
+async function purgeSingleAregolandId(aregolandId, { skipBillingCancel = false } = {}) {
   // Backup-Blob aus Object Storage (Hetzner) entfernen, falls vorhanden
   try {
     const rows = db.exec(
@@ -540,7 +543,9 @@ async function purgeSingleAregolandId(aregolandId) {
   } catch {}
 
   // Play-Billing-Subscription canceln (aktuell Stub — siehe TODO oben).
-  try { cancelPlayBillingSubscription(aregolandId); } catch {}
+  if (!skipBillingCancel) {
+    try { cancelPlayBillingSubscription(aregolandId); } catch {}
+  }
 
   // DB-Cleanup — alle Tabellen mit aregoland_id-Bezug
   try { db.run(`DELETE FROM user_directory WHERE aregoland_id = ?`, [aregolandId]); } catch {}
@@ -3414,6 +3419,59 @@ const server = createServer(async (req, res) => {
       console.error('[Account-Delete] Fehler:', err.message);
       res.writeHead(500, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ error: 'delete_failed' }));
+    }
+    return;
+  }
+
+  // ── POST /identity/report-stolen — einzelne Aregoland-ID als geklaut melden (Aufgabe 1137d) ──
+  // Body: { aregoland_id (Caller), target_aregoland_id, signature, timestamp }
+  // Signiert mit dem privaten Schlüssel des Callers über `aregoland_id + 'report-stolen' + target_aregoland_id + timestamp`.
+  // Räumt ausschließlich die Ziel-ID (purgeSingleAregolandId); Caller-ID, EUDI-Hash und alle anderen verknüpften Geräte bleiben.
+  // Keine Logs, keine Audit-Trail — Server vergisst, Client reagiert auf nicht existent.
+  if (req.method === 'POST' && req.url === '/identity/report-stolen') {
+    try {
+      const body = await readBody(req);
+      const { aregoland_id, target_aregoland_id, signature, timestamp } = JSON.parse(body);
+      if (!aregoland_id || !target_aregoland_id || !signature || !timestamp) {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'aregoland_id, target_aregoland_id, signature, timestamp erforderlich' }));
+        return;
+      }
+      if (aregoland_id === target_aregoland_id) {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'cannot_report_self' }));
+        return;
+      }
+      const tsAge = Date.now() - new Date(timestamp).getTime();
+      if (!Number.isFinite(tsAge) || tsAge < -5 * 60_000 || tsAge > 5 * 60_000) {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'stale_timestamp' }));
+        return;
+      }
+      const valid = await verifyEcdsaSignature(
+        aregoland_id, signature, aregoland_id + 'report-stolen' + target_aregoland_id + timestamp
+      );
+      if (!valid) {
+        res.writeHead(403, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'invalid_signature' }));
+        return;
+      }
+      // Caller und Ziel müssen unter demselben EUDI-Hash verknüpft sein.
+      const callerEudi = findEudiHashForAregolandId(aregoland_id);
+      if (!callerEudi || !isLinkedUnderEudi(callerEudi, target_aregoland_id)) {
+        res.writeHead(403, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'target_not_linked_under_caller_eudi' }));
+        return;
+      }
+      // Cleanup-Pfad wie 1137a/1137c, aber für genau eine ID und ohne Abo-Cancel:
+      // andere Geräte unter demselben EUDI-Hash sollen das Abo behalten.
+      await purgeSingleAregolandId(target_aregoland_id, { skipBillingCancel: true });
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ ok: true, linked_identities: listLinkedIdentities(callerEudi) }));
+    } catch (err) {
+      console.error('[Report-Stolen] Fehler:', err.message);
+      res.writeHead(500, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ error: 'report_stolen_failed' }));
     }
     return;
   }

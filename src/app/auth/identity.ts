@@ -7,6 +7,7 @@ import {
   isWebAuthnAvailable,
   isAndroidKeystoreAvailable,
   createAndroidKeystoreCredential,
+  signData,
   type SigningKey,
 } from "./crypto";
 import { initSubscription, loadSubscription } from "./subscription";
@@ -688,6 +689,41 @@ export async function unlinkDevice(targetAregolandId: string): Promise<LinkedDev
     }),
   });
   if (!resp.ok) throw new Error('unlink_failed');
+  const data = await resp.json();
+  return mapLinked(data.linked_identities);
+}
+
+/**
+ * Aufgabe 1137d: Aregoland-ID eines verlorenen/gestohlenen Geräts als geklaut melden.
+ * Caller signiert mit eigenem privaten Schlüssel; Server räumt ausschließlich
+ * die Ziel-ID (gleicher Code-Pfad wie /account/delete, aber `purgeSingleAregolandId`
+ * statt EUDI-Gruppen-Löschung). Wirft `target_offline_no_ping` nicht — Lösch-Ping
+ * geht nur an Online-Sockets, Offline-Geräte räumen sich beim nächsten Heartbeat auf.
+ */
+export async function reportDeviceStolen(targetAregolandId: string): Promise<LinkedDevice[]> {
+  const identity = loadIdentity();
+  const eudi = getEudiHash();
+  if (!identity) throw new Error('no_identity');
+  if (!eudi) throw new Error('no_eudi');
+  if (identity.aregolandId === targetAregolandId) throw new Error('cannot_report_self');
+  const timestamp = new Date().toISOString();
+  const dataToSign = identity.aregolandId + 'report-stolen' + targetAregolandId + timestamp;
+  const signature = await signData(getSigningKey(identity), dataToSign);
+  const resp = await fetch('/identity/report-stolen', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      aregoland_id: identity.aregolandId,
+      target_aregoland_id: targetAregolandId,
+      signature,
+      timestamp,
+    }),
+  });
+  if (!resp.ok) {
+    let error = `http_${resp.status}`;
+    try { const data = await resp.json(); if (data?.error) error = data.error; } catch {}
+    throw new Error(error);
+  }
   const data = await resp.json();
   return mapLinked(data.linked_identities);
 }
