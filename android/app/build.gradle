@@ -23,6 +23,36 @@ def keystoreStorePass = System.getenv('AREGOLAND_KEYSTORE_PASSWORD') ?: keystore
 def keystoreKeyAlias  = System.getenv('AREGOLAND_KEY_ALIAS')         ?: keystoreProperties.getProperty('keyAlias')
 def keystoreKeyPass   = System.getenv('AREGOLAND_KEY_PASSWORD')      ?: keystoreProperties.getProperty('keyPassword')
 
+// ──────────────────────────────────────────────────────────────────────────
+// WebView-Endpoint: fest verdrahtet auf Production (Aufgabe 1131b).
+// Die Native-APK darf niemals gegen eine Test-/Dev-Umgebung gebaut werden —
+// kein Build-Type-Override, kein Setting, kein ENV-Knopf. Wer dev. testen
+// will, nimmt den Browser auf dev.aregoland.eu, nicht die APK.
+// Der Guard unten bricht den Build, sobald die Konstante abweicht oder ein
+// verbotener Host (dev./staging./localhost) reinrutscht.
+// ──────────────────────────────────────────────────────────────────────────
+def WEBVIEW_URL_PRODUCTION = 'https://app.aregoland.eu'
+def WEBVIEW_URL_FORBIDDEN_HOSTS = [
+    'dev.aregoland.eu',
+    'staging.aregoland.eu',
+    'test.aregoland.eu',
+    'localhost',
+    '127.0.0.1',
+    '0.0.0.0',
+]
+if (WEBVIEW_URL_PRODUCTION != 'https://app.aregoland.eu') {
+    throw new GradleException(
+        "WEBVIEW_URL_PRODUCTION must be exactly 'https://app.aregoland.eu' — got: ${WEBVIEW_URL_PRODUCTION}"
+    )
+}
+WEBVIEW_URL_FORBIDDEN_HOSTS.each { host ->
+    if (WEBVIEW_URL_PRODUCTION.contains(host)) {
+        throw new GradleException(
+            "WEBVIEW_URL_PRODUCTION contains forbidden host '${host}' — only app.aregoland.eu is allowed for native builds"
+        )
+    }
+}
+
 android {
     namespace 'eu.aregoland.app'
     compileSdk 35
@@ -34,6 +64,7 @@ android {
         versionCode 4
         versionName '0.1.3'
         buildConfigField 'boolean', 'FCM_AVAILABLE', hasGoogleServices.toString()
+        buildConfigField 'String', 'WEBVIEW_URL', '"' + WEBVIEW_URL_PRODUCTION + '"'
     }
 
     signingConfigs {
@@ -51,10 +82,10 @@ android {
         debug {
             applicationIdSuffix '.debug'
             versionNameSuffix   '-debug'
-            buildConfigField 'String', 'WEBVIEW_URL', '"https://dev.aregoland.eu"'
+            // WEBVIEW_URL kommt aus defaultConfig — kein Override erlaubt (siehe Guard oben).
         }
         release {
-            buildConfigField 'String', 'WEBVIEW_URL', '"https://app.aregoland.eu"'
+            // WEBVIEW_URL kommt aus defaultConfig — kein Override erlaubt (siehe Guard oben).
             minifyEnabled true
             shrinkResources true
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
@@ -138,6 +169,22 @@ tasks.register('copyInitialBundle') {
 }
 
 afterEvaluate {
+    // WebView-URL-Guard (Aufgabe 1131b): kein Build-Type darf den in
+    // defaultConfig fixierten WEBVIEW_URL nachträglich umbiegen. Wenn doch,
+    // bricht der Build hier hart ab — wir verhindern eine versehentliche
+    // dev./staging.-APK noch vor dem ersten Compile-Schritt.
+    android.buildTypes.each { bt ->
+        def field = bt.buildConfigFields.get('WEBVIEW_URL')
+        if (field != null) {
+            def expected = '"' + WEBVIEW_URL_PRODUCTION + '"'
+            if (field.value != expected) {
+                throw new GradleException(
+                    "BuildType '${bt.name}' overrides WEBVIEW_URL to ${field.value} — only ${expected} is allowed. " +
+                    "Native-APK must always load app.aregoland.eu."
+                )
+            }
+        }
+    }
     tasks.matching { it.name.startsWith('merge') && it.name.endsWith('Assets') }.configureEach {
         dependsOn tasks.named('copyInitialBundle')
     }

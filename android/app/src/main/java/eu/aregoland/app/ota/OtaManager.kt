@@ -5,8 +5,10 @@ import android.util.Log
 import java.io.File
 
 /**
- * Orchestriert den OTA-Konsumenten gegen einen einzelnen Endpoint
- * (`app.aregoland.eu` für Production, `dev.aregoland.eu` für Debug).
+ * Orchestriert den OTA-Konsumenten gegen einen einzelnen Endpoint.
+ * Der Endpoint ist hartcodiert auf `app.aregoland.eu` (siehe
+ * `app/build.gradle` → `WEBVIEW_URL_PRODUCTION`); die Native-App spricht
+ * niemals mit einer Test-/Dev-Umgebung.
  *
  * Lebenszyklus pro App-Start:
  * 1. [prepareLaunchSource] (Main-Thread, synchron, schnell):
