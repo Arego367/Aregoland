@@ -1,5 +1,7 @@
 node_modules
 dist
+dist-app
+dist-dev
 test-results
 .env
 .env.*
