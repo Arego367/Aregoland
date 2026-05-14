@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <link rel="icon" href="/favicon.ico" />
+  <title>Konto löschen — Aregoland</title>
+  <meta name="theme-color" content="#1D4ED8" />
+  <meta name="description" content="So löschst du dein Aregoland-Konto — mit oder ohne Gerätezugriff." />
+  <meta name="robots" content="noindex,nofollow" />
+  <style>
+    *, *::before, *::after { box-sizing: border-box; }
+    html, body { margin: 0; padding: 0; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+      background: #111827;
+      color: #e5e7eb;
+      line-height: 1.6;
+      -webkit-font-smoothing: antialiased;
+    }
+    .wrap { max-width: 760px; margin: 0 auto; padding: 0 1.25rem 4rem; }
+    header.hero {
+      background: linear-gradient(135deg, #2563eb 0%, #7c3aed 50%, #4338ca 100%);
+      padding: 2.5rem 1.25rem 2rem;
+      margin-bottom: 2rem;
+    }
+    header.hero .inner { max-width: 760px; margin: 0 auto; }
+    header.hero a.back {
+      display: inline-flex; align-items: center; gap: 0.4rem;
+      color: rgba(255,255,255,0.85); text-decoration: none;
+      font-size: 0.9rem; margin-bottom: 1rem;
+    }
+    header.hero a.back:hover { color: #fff; }
+    header.hero h1 {
+      margin: 0; font-size: 1.75rem; font-weight: 700; color: #fff;
+      letter-spacing: -0.01em;
+    }
+    header.hero p.sub {
+      margin: 0.5rem 0 0; color: rgba(255,255,255,0.85); font-size: 0.95rem;
+    }
+    .intro {
+      background: rgba(59, 130, 246, 0.08);
+      border: 1px solid rgba(59, 130, 246, 0.3);
+      border-radius: 0.5rem;
+      padding: 0.85rem 1rem;
+      margin-bottom: 2rem;
+      color: #bfdbfe;
+      font-size: 0.95rem;
+    }
+    .intro strong { color: #dbeafe; }
+    h2 {
+      color: #fff; font-size: 1.2rem; font-weight: 600;
+      margin: 2rem 0 0.75rem; letter-spacing: -0.005em;
+    }
+    h2:first-of-type { margin-top: 0; }
+    p { margin: 0 0 0.85rem; color: #d1d5db; }
+    ol, ul { margin: 0 0 0.85rem; padding-left: 1.25rem; color: #d1d5db; }
+    ol li, ul li { margin-bottom: 0.4rem; }
+    code {
+      background: rgba(55, 65, 81, 0.5);
+      padding: 0.1rem 0.35rem;
+      border-radius: 0.25rem;
+      font-size: 0.88em;
+      color: #f3f4f6;
+    }
+    .meta {
+      margin-top: 3rem;
+      padding-top: 1.5rem;
+      border-top: 1px solid rgba(75, 85, 99, 0.5);
+      color: #9ca3af;
+      font-size: 0.85rem;
+    }
+    a { color: #93c5fd; }
+    a:hover { color: #bfdbfe; }
+  </style>
+</head>
+<body>
+  <header class="hero">
+    <div class="inner">
+      <a class="back" href="/">← Zurück zur Startseite</a>
+      <h1>Konto löschen</h1>
+      <p class="sub">So entfernst du deine Aregoland-ID.</p>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <div class="intro">
+      Aregoland speichert <strong>kein klassisches Server-Konto</strong>. Deine
+      Identität (Aregoland-ID) lebt kryptographisch lokal auf deinem Gerät.
+      Konto löschen funktioniert daher anders als bei den meisten Apps.
+    </div>
+
+    <h2>Mit Gerätezugriff — sofort</h2>
+    <ol>
+      <li>Aregoland-App öffnen</li>
+      <li>Mein Konto → Einstellungen → ganz unten unter „Gefahrenzone": <strong>Konto zurücksetzen</strong></li>
+      <li>Zweistufige Bestätigung</li>
+      <li>Fertig — alle lokalen Daten sind weg, Aregoland-ID gilt nicht mehr</li>
+    </ol>
+
+    <h2>Ohne Gerätezugriff (verlorenes Handy etc.) — automatisch</h2>
+    <p>
+      Wenn du keinen Zugriff mehr auf dein Gerät hast, kannst du keine Aktion
+      mehr durchführen — und genau das ist Privacy-Feature, nicht Bug. Niemand
+      sonst kann dein Konto übernehmen, weil der kryptographische Schlüssel
+      verloren ist.
+    </p>
+    <p>Dein Konto läuft dann <strong>automatisch nach Inaktivität aus</strong>:</p>
+    <ul>
+      <li><strong>Ohne EUDI-Verifizierung:</strong> Aregoland-ID-Server-Eintrag wird nach 3–6 Monaten gelöscht</li>
+      <li><strong>Mit EUDI-Verifizierung:</strong> 1 Jahr Inaktivität, dann Löschung</li>
+    </ul>
+    <p>
+      „Aktivität" heißt: der Aregoland-Server hat mindestens einen Heartbeat
+      von einem deiner Geräte gesehen.
+    </p>
+
+    <h2>Was passiert beim Löschen</h2>
+    <ul>
+      <li>Die Aregoland-ID wird auf dem Server entfernt → niemand kann dich mehr adressieren</li>
+      <li>Du verschwindest aus den Räumen deiner Kontakte</li>
+      <li>Push-Notifications werden eingestellt</li>
+      <li>Lokale Daten sind durch den App-Reset entfernt (bei „Konto zurücksetzen") oder durch Geräteverlust unzugänglich</li>
+    </ul>
+
+    <h2>Was Aregoland gar nicht erst speichert</h2>
+    <ul>
+      <li>Keine privaten Inhalte (Chats, Termine, Aufgaben) — die liegen nur auf den Geräten der Nutzer (P2P/E2E)</li>
+      <li>Keine Klar-Identitäten (Name, Adresse, E-Mail, Telefonnummer)</li>
+      <li>Bei EUDI-Verifizierung: nur der Hash, nie die echten Daten</li>
+    </ul>
+
+    <p class="meta">
+      Mehr zum Umgang mit deinen Daten:
+      <a href="https://aregoland.eu/datenschutz">aregoland.eu/datenschutz</a>
+    </p>
+  </main>
+</body>
+</html>
