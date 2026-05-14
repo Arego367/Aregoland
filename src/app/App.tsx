@@ -40,6 +40,7 @@ import DocumentsScreen from "@/app/components/DocumentsScreen";
 import CalendarScreen from "@/app/components/CalendarScreen";
 import { type CalendarEvent } from "@/app/types";
 import { loadIdentity, UserIdentity, setKindStatus, getSigningKey } from "@/app/auth/identity";
+import { wipeLocalAccount } from "@/app/auth/account-deletion";
 import { signData } from "@/app/auth/crypto";
 import { loadSubscription, hasAccess, initSubscription, getEffectiveStatus } from "@/app/auth/subscription";
 import { loadFsk, initFsk, saveFsk, type FskLevel, type FskStatus } from "@/app/auth/fsk";
@@ -885,9 +886,13 @@ export default function App() {
       if (!fsk) fsk = initFsk();
       setFskStatus(fsk);
 
-      // Server als Wahrheitsquelle: /whoami überschreibt lokale FSK, Abo, Kind-Status
+      // Server als Wahrheitsquelle: /whoami überschreibt lokale FSK, Abo, Kind-Status.
+      // 1137a: 410 = Konto wurde gelöscht → Auto-Reset triggern.
       fetch(`/whoami/${encodeURIComponent(existing.aregolandId)}`)
-        .then(r => r.ok ? r.json() : null)
+        .then(r => {
+          if (r.status === 410) { triggerAccountAutoReset(); return null; }
+          return r.ok ? r.json() : null;
+        })
         .then(data => {
           if (data) {
             // FSK-Level vom Server übernehmen, verified/method lokal beibehalten
@@ -1156,6 +1161,18 @@ export default function App() {
 
         if (msg.type === 'auth_error') {
           console.error('Auth fehlgeschlagen:', msg.error, msg.message);
+          // 1137a: Server hat das Konto verworfen — lokal aufräumen, Welcome zeigen.
+          if (msg.error === 'account_deleted') {
+            triggerAccountAutoReset();
+          }
+          return;
+        }
+
+        // 1137a: Server-seitiger Lösch-Ping an alle online verbundenen Geräte
+        // unter dem gemeinsamen EUDI-Hash. Direkter Auto-Reset, kein zweiter
+        // Roundtrip nötig.
+        if (msg.type === 'account_deleted') {
+          triggerAccountAutoReset();
           return;
         }
 
@@ -1820,6 +1837,30 @@ export default function App() {
       type: 'warning',
       onClick: () => { navigateTo("settings"); setTimeout(() => window.dispatchEvent(new CustomEvent('aregoland-open-fsk')), 100); },
     });
+  }, []);
+
+  // Aufgabe 1137a: Auto-Reset bei „ID nicht (mehr) bekannt". Wird vom
+  // WS-`account_deleted`-Event, vom WS-`auth_error: account_deleted` und vom
+  // HTTP 410 auf /whoami getriggert. Idempotent — mehrfaches Auslösen schadet
+  // nicht (Lokal-Wipe ist re-entrant, Welcome-Screen ist Stable-State).
+  const autoResetTriggered = useRef(false);
+  const triggerAccountAutoReset = useCallback(async () => {
+    if (autoResetTriggered.current) return;
+    autoResetTriggered.current = true;
+    // i18n-Bundle direkt — App.tsx nutzt selbst keinen useTranslation-Hook.
+    let toastText = 'Dieses Konto wurde gelöscht — App wird zurückgesetzt.';
+    try {
+      const { default: i18n } = await import('@/i18n/i18n');
+      toastText = i18n.t('settings.accountAutoResetToast');
+    } catch {}
+    setToast({ text: toastText, type: 'warning' });
+    try { (window as any).__aregolandWs?.close?.(); } catch {}
+    try { manager.disconnectAll(); } catch {}
+    await wipeLocalAccount();
+    setContactStatusMap({});
+    setTotalUnread(0);
+    setIdentity(null);
+    setCurrentScreen("welcome");
   }, []);
 
   const handleRegistrationComplete = (newIdentity: UserIdentity) => {

@@ -6,7 +6,7 @@
   <link rel="icon" href="/favicon.ico" />
   <title>Konto löschen — Aregoland</title>
   <meta name="theme-color" content="#1D4ED8" />
-  <meta name="description" content="So löschst du dein Aregoland-Konto — App-Reset, endgültige Löschung, Auto-Cleanup." />
+  <meta name="description" content="So löschst du dein Aregoland-Konto — direkt aus der App, per Support-Anfrage oder per Auto-Cleanup nach Inaktivität." />
   <meta name="robots" content="noindex,nofollow" />
   <style>
     *, *::before, *::after { box-sizing: border-box; }
@@ -130,7 +130,7 @@
     <div class="inner">
       <a class="back" href="/">← Zurück zur Startseite</a>
       <h1>Konto löschen</h1>
-      <p class="sub">App-Reset, endgültige Löschung, Auto-Cleanup — die drei Wege im Überblick.</p>
+      <p class="sub">Konto direkt in der App löschen, Support-Anfrage oder Auto-Cleanup — die drei Wege im Überblick.</p>
     </div>
   </header>
 
@@ -143,46 +143,41 @@
     </div>
 
     <div class="section-card">
-      <h2>1. App-Reset — lokale Leerung</h2>
+      <h2>1. Konto zurücksetzen — endgültig per App</h2>
       <p>
-        Setzt nur das Gerät zurück. Deine Aregoland-ID, der EUDI-Hash und der
-        zugehörige Server-Eintrag bleiben bestehen. Wer die Wiederherstellungs-Datei
-        oder den EUDI-Wallet-Login besitzt, kann die gleiche Identität später wieder
-        auf einem Gerät einrichten.
+        <strong>Ein-Schritt-Löschung direkt aus der App.</strong> Entfernt deine Aregoland-ID
+        samt Server-Eintrag (EUDI-Hash-Verknüpfung, Public Key, Heartbeat, Raum-Mitgliedschaften,
+        Push-Subscriptions, Pre-Keys, Cloud-Backup-Blob), kündigt das Abo und löst alle verknüpften
+        Geräte unter demselben EUDI-Hash auf. Nach dieser Aktion ist <strong>keine Wiederherstellung
+        mehr möglich</strong> — auch nicht über den EUDI-Wallet.
       </p>
       <h3>So geht's:</h3>
       <ol>
         <li>Aregoland-App öffnen</li>
         <li>Mein Konto → Einstellungen → ganz unten in der roten Box „Gefahrenzone": <strong>Konto zurücksetzen</strong></li>
-        <li>Zweistufige Bestätigung</li>
-        <li>Fertig — die lokalen Identitäts- und Kontakt-Daten sind weg, die App startet im Welcome-Screen</li>
+        <li>Zweistufige Bestätigung (zwei aufeinanderfolgende Warn-Dialoge — letzter Schritt ist nicht umkehrbar)</li>
+        <li>Server räumt alles auf; deine anderen online Geräte werden über einen Lösch-Ping sofort zurückgesetzt; offline Geräte resetten sich beim nächsten Start automatisch</li>
+        <li>Die App startet im Welcome-Screen</li>
       </ol>
       <p>
-        Sinnvoll, wenn du das Gerät weitergibst, neu aufsetzt oder einfach von vorn anfangen
-        willst, ohne deine Aregoland-ID dauerhaft aufzugeben.
+        Wenn du nur lokal aufräumen willst, ohne die Aregoland-ID zu verlieren, gibt es im selben
+        Menü den Schalter <em>„Lokal löschen"</em> (löscht nur den App-Cache; ID, Abo und EUDI bleiben).
       </p>
     </div>
 
     <div class="section-card">
-      <h2>2. Konto-Löschung — endgültig</h2>
+      <h2>2. Konto-Löschung via Support — wenn du keinen App-Zugang mehr hast</h2>
       <p>
-        Entfernt deine Aregoland-ID samt Server-Eintrag (EUDI-Hash-Verknüpfung, Public Key,
-        Heartbeat, Raum-Mitgliedschaften, Push-Subscriptions, Pre-Keys). Nach dieser Aktion
-        ist <strong>keine Wiederherstellung mehr möglich</strong> — auch nicht über den
-        EUDI-Wallet.
+        Wenn dein Gerät verloren ist und du die ID dennoch sofort entfernen lassen willst, schreib
+        an <a href="mailto:support@aregoland.de">support@aregoland.de</a>. Der Server kennt dich
+        nicht eindeutig ohne deinen privaten Schlüssel — wir prüfen Anfragen manuell und können
+        nicht ausschließen, dass eine zusätzliche Verifizierung nötig ist.
       </p>
-      <h3>So geht's:</h3>
-      <ol>
-        <li>App-Reset wie unter 1. durchführen (lokale Daten entfernen)</li>
-        <li>Keine Aregoland-App mehr auf einem anderen Gerät mit dieser ID online bringen — sonst startet der Heartbeat neu und die ID bleibt aktiv</li>
-        <li>Den Server-Eintrag entfernen lassen: entweder per Auto-Cleanup abwarten (siehe 3.) oder per E-Mail an <a href="mailto:support@aregoland.de">support@aregoland.de</a> die sofortige Löschung beantragen</li>
-      </ol>
       <p>
-        Hintergrund: Aregoland kennt keine Web-Login-Schicht, mit der wir dich am Server
-        zweifelsfrei als Eigentümer einer Aregoland-ID erkennen könnten. Eine sofortige
-        Selbstbedienungs-Löschung ohne Gerät hätten wir nicht zuverlässig sicher hinbekommen,
-        ohne wieder Klar-Identität zu speichern — also läuft der Endgültig-Weg über
-        Support-Anfrage oder Auto-Cleanup.
+        Hintergrund: Aregoland kennt keine Web-Login-Schicht. Eine sofortige Selbstbedienungs-Löschung
+        ohne Gerät hätten wir nicht zuverlässig sicher hinbekommen, ohne wieder Klar-Identität zu
+        speichern. Die Alternative — Auto-Cleanup nach Inaktivität (siehe 3.) — funktioniert in jedem
+        Fall ohne dein Zutun.
       </p>
     </div>
 
@@ -217,7 +212,8 @@
       <li>Die Aregoland-ID wird auf dem Server entfernt → niemand kann dich mehr adressieren</li>
       <li>Du verschwindest aus den Räumen deiner Kontakte</li>
       <li>Push-Notifications werden eingestellt</li>
-      <li>Lokale Daten sind durch den App-Reset entfernt (bei „Konto zurücksetzen") oder durch Geräteverlust unzugänglich</li>
+      <li>Lokale Daten werden bei „Konto zurücksetzen" automatisch gewipt (alle Aregoland-Storage-Keys, IndexedDB, Service-Worker-Caches); bei Geräteverlust sind sie kryptographisch unzugänglich</li>
+      <li>Alle verknüpften Geräte unter dem gemeinsamen EUDI-Hash werden mit aufgelöst — online über einen Lösch-Ping, offline beim nächsten App-Start (HTTP 410 vom Server)</li>
     </ul>
 
     <h2>Welche Server-Daten Aregoland überhaupt speichert</h2>

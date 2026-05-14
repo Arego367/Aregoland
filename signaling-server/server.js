@@ -373,6 +373,20 @@ async function initDb() {
     )
   `);
   db.run(`CREATE INDEX IF NOT EXISTS idx_calendar_feed_space ON calendar_feed(space_id)`);
+
+  // Aufgabe 1137a: Tombstone-Liste für endgültig gelöschte Aregoland-IDs.
+  // Enthält ausschließlich den öffentlichen Identifier — keinen Konto-Zustand,
+  // keine personenbezogenen Daten. Verhindert Resurrection nach Konto-Reset
+  // (offline-Gerät könnte sonst per WS-Auth-Auto-Insert die ID neu anlegen).
+  // TTL 30 Tage: nach Ablauf sind alle bekannten Geräte sicher 410'd, der
+  // Tombstone kann verschwinden, ein neuer Nutzer könnte die ID rein
+  // theoretisch wieder belegen (kryptographisch unmöglich ohne den Schlüssel).
+  db.run(`
+    CREATE TABLE IF NOT EXISTS deleted_aregoland_ids (
+      aregoland_id TEXT PRIMARY KEY,
+      deleted_at   TEXT NOT NULL
+    )
+  `);
 }
 
 // ── Abo-Übernahme: Kind erbt Abo vom Verwalter wenn eigenes abgelaufen ──────
@@ -410,6 +424,183 @@ function resolveKindAbo(aregolandId) {
     }
   }
   return null;
+}
+
+// ── Konto-Löschung (Aufgabe 1137a) ────────────────────────────────────────────
+// Gemeinsamer Pfad für: manueller Konto-Reset, Auto-Cleanup-Cron, Geräte-Diebstahl-
+// Meldung. Server-State wird minimal gehalten — alle Spuren der gelisteten
+// Aregoland-IDs werden entfernt, eine Tombstone-Zeile pro ID verhindert das
+// Resurrection-Szenario für offline-Geräte.
+
+// Hook für Google Play Billing Subscription-Cancel.
+// TODO(play-billing): Play-Billing-Anbindung ist noch nicht live (kein purchase_token
+// gespeichert, kein androidpublisher-Service-Account). Sobald die echte Integration
+// kommt (vermutlich Card 9 / EUDI-Wallet-Zahlung), wird hier der
+// androidpublisher.purchases.subscriptions:cancel-Aufruf platziert. Aktuell No-Op —
+// das App-interne Abo ist bereits durch den user_auth-DELETE auf Server-Seite weg.
+function cancelPlayBillingSubscription(aregolandId) { // eslint-disable-line no-unused-vars
+  // Intentionally empty — siehe TODO oben.
+}
+
+function isAregolandIdTombstoned(aregolandId) {
+  try {
+    const rows = db.exec(
+      `SELECT 1 FROM deleted_aregoland_ids WHERE aregoland_id = ? LIMIT 1`,
+      [aregolandId]
+    );
+    return !!(rows.length && rows[0].values.length);
+  } catch {
+    return false;
+  }
+}
+
+// Findet den EUDI-Hash für eine Aregoland-ID — sowohl via eudi_identity_link
+// (neues Multi-Device-Mapping) als auch über das Legacy-Feld user_auth.eudi_hash.
+function findEudiHashForCleanup(aregolandId) {
+  try {
+    const linkRows = db.exec(
+      `SELECT eudi_hash FROM eudi_identity_link WHERE aregoland_id = ? LIMIT 1`,
+      [aregolandId]
+    );
+    if (linkRows.length && linkRows[0].values.length) {
+      return linkRows[0].values[0][0];
+    }
+    const authRows = db.exec(
+      `SELECT eudi_hash FROM user_auth WHERE aregoland_id = ? LIMIT 1`,
+      [aregolandId]
+    );
+    if (authRows.length && authRows[0].values.length && authRows[0].values[0][0]) {
+      return authRows[0].values[0][0];
+    }
+  } catch {}
+  return null;
+}
+
+// Sammelt alle Aregoland-IDs, die zum Konto gehören (entweder via gemeinsamem
+// EUDI-Hash oder — wenn kein EUDI verknüpft ist — nur die übergebene ID).
+function collectAregolandIdsForDeletion(initiatorAregolandId) {
+  const eudiHash = findEudiHashForCleanup(initiatorAregolandId);
+  const ids = new Set([initiatorAregolandId]);
+  if (eudiHash) {
+    try {
+      const linkRows = db.exec(
+        `SELECT aregoland_id FROM eudi_identity_link WHERE eudi_hash = ?`,
+        [eudiHash]
+      );
+      if (linkRows.length) {
+        for (const row of linkRows[0].values) {
+          if (row[0]) ids.add(row[0]);
+        }
+      }
+      const legacyRows = db.exec(
+        `SELECT aregoland_id FROM user_auth WHERE eudi_hash = ?`,
+        [eudiHash]
+      );
+      if (legacyRows.length) {
+        for (const row of legacyRows[0].values) {
+          if (row[0]) ids.add(row[0]);
+        }
+      }
+    } catch {}
+  }
+  return { eudiHash, ids: Array.from(ids) };
+}
+
+// Schickt allen online-Sockets der Aregoland-ID einen account_deleted-Push und
+// schließt die Verbindungen. Offline-Geräte bekommen den Reset beim nächsten
+// WS-Auth/HTTP-Whoami über den Tombstone-Pfad.
+function pushAccountDeletedAndClose(aregolandId) {
+  const sockets = onlineUsers.get(aregolandId);
+  if (!sockets || !sockets.size) return;
+  const payload = JSON.stringify({
+    type: 'account_deleted',
+    aregoland_id: aregolandId,
+    timestamp: new Date().toISOString(),
+  });
+  for (const ws of Array.from(sockets)) {
+    try { ws.send(payload); } catch {}
+    try { ws.close(4010, 'Account deleted'); } catch {}
+  }
+}
+
+// Entfernt alle Server-Spuren einer einzelnen Aregoland-ID. Idempotent.
+async function purgeSingleAregolandId(aregolandId) {
+  // Backup-Blob aus Object Storage (Hetzner) entfernen, falls vorhanden
+  try {
+    const rows = db.exec(
+      `SELECT backup_s3_key FROM user_auth WHERE aregoland_id = ? AND backup_s3_key IS NOT NULL`,
+      [aregolandId]
+    );
+    if (rows.length && rows[0].values.length && rows[0].values[0][0]) {
+      const key = rows[0].values[0][0];
+      try { await deleteFile(key); } catch (err) {
+        console.error('[Account-Delete] S3-Blob konnte nicht entfernt werden:', err.message);
+      }
+    }
+  } catch {}
+
+  // Play-Billing-Subscription canceln (aktuell Stub — siehe TODO oben).
+  try { cancelPlayBillingSubscription(aregolandId); } catch {}
+
+  // DB-Cleanup — alle Tabellen mit aregoland_id-Bezug
+  try { db.run(`DELETE FROM user_directory WHERE aregoland_id = ?`, [aregolandId]); } catch {}
+  try { db.run(`DELETE FROM push_tokens WHERE aregoland_id = ?`, [aregolandId]); } catch {}
+  try { db.run(`DELETE FROM pre_key_bundles WHERE aregoland_id = ?`, [aregolandId]); } catch {}
+  try { db.run(`DELETE FROM eudi_identity_link WHERE aregoland_id = ?`, [aregolandId]); } catch {}
+  try { db.run(`DELETE FROM guardian_audit_log WHERE child_id = ? OR guardian_id = ?`, [aregolandId, aregolandId]); } catch {}
+  try { db.run(`DELETE FROM guardian_settings_sync WHERE child_id = ? OR guardian_id = ?`, [aregolandId, aregolandId]); } catch {}
+  try { db.run(`DELETE FROM pending_child_sync WHERE target_id = ? OR child_id = ? OR from_id = ?`, [aregolandId, aregolandId, aregolandId]); } catch {}
+  try { db.run(`DELETE FROM invite_registry WHERE founder_id = ?`, [aregolandId]); } catch {}
+  try { db.run(`DELETE FROM join_requests WHERE user_id = ? OR gruender_id = ?`, [aregolandId, aregolandId]); } catch {}
+  try {
+    const spaceRows = db.exec(`SELECT space_id FROM public_spaces WHERE gruender_id = ?`, [aregolandId]);
+    if (spaceRows.length && spaceRows[0].values.length) {
+      for (const row of spaceRows[0].values) {
+        const spaceId = row[0];
+        if (!spaceId) continue;
+        try { db.run(`DELETE FROM calendar_subscriptions WHERE space_id = ?`, [spaceId]); } catch {}
+        try { db.run(`DELETE FROM calendar_feed WHERE space_id = ?`, [spaceId]); } catch {}
+        try { db.run(`DELETE FROM fsk_approved_spaces WHERE space_id = ?`, [spaceId]); } catch {}
+      }
+      db.run(`DELETE FROM public_spaces WHERE gruender_id = ?`, [aregolandId]);
+    }
+  } catch {}
+  // Verwalter-Verknüpfung in fremden user_auth-Zeilen lösen (Kind verliert Eltern,
+  // wenn Eltern-Konto gelöscht wird).
+  try { db.run(`UPDATE user_auth SET guardian_1 = NULL WHERE guardian_1 = ?`, [aregolandId]); } catch {}
+  try { db.run(`UPDATE user_auth SET guardian_2 = NULL WHERE guardian_2 = ?`, [aregolandId]); } catch {}
+  // Eigentlicher user_auth-Eintrag zuletzt
+  try { db.run(`DELETE FROM user_auth WHERE aregoland_id = ?`, [aregolandId]); } catch {}
+
+  // Tombstone setzen — verhindert Resurrection durch offline-Gerät
+  const now = new Date().toISOString();
+  try {
+    db.run(
+      `INSERT INTO deleted_aregoland_ids (aregoland_id, deleted_at) VALUES (?, ?)
+       ON CONFLICT(aregoland_id) DO UPDATE SET deleted_at = excluded.deleted_at`,
+      [aregolandId, now]
+    );
+  } catch {}
+
+  // Online-Geräte aufräumen
+  pushAccountDeletedAndClose(aregolandId);
+
+  // In-Memory-Spuren räumen
+  try { sessionsByAregolandId.delete(aregolandId); } catch {}
+  try { onlineUsers.delete(aregolandId); } catch {}
+  try { hiddenPresenceUsers.delete(aregolandId); } catch {}
+}
+
+// Endgültige Konto-Löschung: räumt alle Aregoland-IDs unter dem gemeinsamen
+// EUDI-Hash; ohne EUDI nur die eine ID. Wird sowohl vom manuellen Reset
+// (`POST /account/delete`) als auch von Auto-Cleanup und Diebstahl-Meldung
+// (Aufgaben 1137c/1137d) genutzt.
+async function deleteAccountForUser(initiatorAregolandId) {
+  const { ids } = collectAregolandIdsForDeletion(initiatorAregolandId);
+  for (const id of ids) {
+    await purgeSingleAregolandId(id);
+  }
+  return { deleted_count: ids.length };
 }
 
 // Cronjob: täglich inaktive Spaces löschen (älter als 30 Tage) + abgelaufene Directory-Einträge (3 Tage)
@@ -453,6 +644,10 @@ setInterval(() => {
   // Aufgabe 1082: Calendar-Subscriptions räumen, wenn Raum nicht mehr public_spaces ist.
   db.run(`DELETE FROM calendar_subscriptions WHERE space_id NOT IN (SELECT space_id FROM public_spaces)`);
   db.run(`DELETE FROM calendar_feed WHERE space_id NOT IN (SELECT space_id FROM public_spaces)`);
+  // Aufgabe 1137a: Tombstones nach 30 Tagen löschen — danach sind alle bekannten
+  // Geräte sicher über 410/account_deleted resetet, der Tombstone wird obsolet.
+  const tombstoneCutoff = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString();
+  db.run(`DELETE FROM deleted_aregoland_ids WHERE deleted_at < ?`, [tombstoneCutoff]);
 }, 60 * 60 * 1000).unref(); // stündlich (war: täglich; ARE-341 fordert 1h-Intervall)
 
 // ── In-Memory Stores ──────────────────────────────────────────────────────────
@@ -1450,6 +1645,12 @@ const server = createServer(async (req, res) => {
         res.end(JSON.stringify({ error: 'aregolandId erforderlich' }));
         return;
       }
+      // 1137a: Auto-Reset-Signal für offline-Geräte beim nächsten Heartbeat.
+      if (isAregolandIdTombstoned(aregolandId)) {
+        res.writeHead(410, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'account_deleted' }));
+        return;
+      }
       db.run(
         `INSERT INTO user_directory (aregoland_id, display_name, first_name, last_name, nickname, public_key_jwk, updated_at)
          VALUES (?, ?, ?, ?, ?, ?, ?)
@@ -1791,8 +1992,15 @@ const server = createServer(async (req, res) => {
   if (whoamiMatch) {
     try {
       const aregolandId = decodeURIComponent(whoamiMatch[1]);
+      // 1137a: getombstonete IDs sofort als 410 — Client triggert Auto-Reset.
+      if (isAregolandIdTombstoned(aregolandId)) {
+        res.writeHead(410, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'account_deleted' }));
+        return;
+      }
       const rows = db.exec(`SELECT abo_status, abo_gueltig_bis, fsk_stufe, guardian_1, guardian_2, nickname_self_edit, guardian_settings_allowed, calls_enabled, max_call_participants FROM user_auth WHERE aregoland_id = ?`, [aregolandId]);
       if (!rows.length || !rows[0].values.length) {
+        // Konto nie existent (z.B. WS-Auth-Insert wurde verpasst) — 404 für normalen Fall.
         res.writeHead(404, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'not_found' }));
         return;
@@ -2553,6 +2761,12 @@ const server = createServer(async (req, res) => {
         res.end(JSON.stringify({ error: 'aregoland_id und eudi_hash erforderlich' }));
         return;
       }
+      // 1137a: getombstonete IDs nicht resurrecten — Client soll Auto-Reset machen.
+      if (isAregolandIdTombstoned(aregoland_id)) {
+        res.writeHead(410, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'account_deleted' }));
+        return;
+      }
       const normalized = eudi_hash.trim();
 
       // Prüfen ob dieser Hash bereits einem anderen Nutzer zugeordnet ist
@@ -3052,6 +3266,46 @@ const server = createServer(async (req, res) => {
       res.end(JSON.stringify({ ok: true, linked_identities: listLinkedIdentities(normalized) }));
     } catch {
       res.writeHead(400); res.end();
+    }
+    return;
+  }
+
+  // ── POST /account/delete — Konto endgültig löschen (Aufgabe 1137a) ─────────
+  // Signiert mit dem privaten Schlüssel der initiierenden Aregoland-ID.
+  // Räumt alle Aregoland-IDs unter dem gemeinsamen EUDI-Hash; ohne EUDI nur die
+  // initiierende ID. Identischer Code-Pfad wie Auto-Cleanup (1137c) und
+  // Diebstahl-Meldung (1137d).
+  if (req.method === 'POST' && req.url === '/account/delete') {
+    try {
+      const body = await readBody(req);
+      const { aregoland_id, signature, timestamp } = JSON.parse(body);
+      if (!aregoland_id || !signature || !timestamp) {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'aregoland_id, signature, timestamp erforderlich' }));
+        return;
+      }
+      // Timestamp-Frische: 5 Minuten — Replay-Schutz
+      const tsAge = Date.now() - new Date(timestamp).getTime();
+      if (!Number.isFinite(tsAge) || tsAge < -5 * 60_000 || tsAge > 5 * 60_000) {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'stale_timestamp' }));
+        return;
+      }
+      const valid = await verifyEcdsaSignature(
+        aregoland_id, signature, aregoland_id + 'delete-account' + timestamp
+      );
+      if (!valid) {
+        res.writeHead(403, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'invalid_signature' }));
+        return;
+      }
+      const result = await deleteAccountForUser(aregoland_id);
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ ok: true, deleted_count: result.deleted_count }));
+    } catch (err) {
+      console.error('[Account-Delete] Fehler:', err.message);
+      res.writeHead(500, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ error: 'delete_failed' }));
     }
     return;
   }
@@ -3918,6 +4172,19 @@ wss.on('connection', (ws, req) => {
       if (!aregolandId) {
         ws.send(JSON.stringify({ type: 'auth_error', error: 'missing_id', message: 'Aregoland-ID fehlt' }));
         ws.close(4001, 'Missing aregolandId');
+        return;
+      }
+
+      // 1137a: Tombstone-Check. Eine ID, die per Konto-Reset/Auto-Cleanup/Diebstahl
+      // entsorgt wurde, wird nicht resurrected — auch nicht durch ein offline-Gerät,
+      // das den privaten Schlüssel noch hat. Der Client triggert daraufhin Auto-Reset.
+      if (isAregolandIdTombstoned(aregolandId)) {
+        ws.send(JSON.stringify({
+          type: 'auth_error',
+          error: 'account_deleted',
+          message: 'Konto wurde gelöscht.',
+        }));
+        ws.close(4010, 'Account deleted');
         return;
       }
 

@@ -2,9 +2,9 @@ import { useState, useEffect, useMemo, useRef, useCallback } from "react";
 import { useTranslation } from 'react-i18next';
 import { ArrowLeft, Bell, Shield, ChevronRight, Smartphone, Trash2, Baby, Lock, X, HardDrive, CreditCard, Download, Upload, Check, Cloud, Loader2, RefreshCw, AlertTriangle, FileText, Users, ArrowLeft as ArrowLeftIcon, Calendar, LayoutGrid, Globe, HeartHandshake, Euro } from "lucide-react";
 import * as AlertDialog from "@radix-ui/react-alert-dialog";
-import { deleteIdentity, loadIdentity } from "@/app/auth/identity";
+import { loadIdentity } from "@/app/auth/identity";
 import { listProfiles, getActiveProfileId } from "@/app/lib/profiles";
-import { deleteContacts } from "@/app/auth/contacts";
+import { deleteAccountOnServer, wipeLocalAccount } from "@/app/auth/account-deletion";
 import { loadFsk } from "@/app/auth/fsk";
 import { downloadGdprExport, readGdprFile, importGdprExport } from "@/app/lib/gdpr-export";
 import { getBackupPreview, getBackupScenario, createEncryptedBackup, downloadBackup, readBackupFile, decryptBackup, restoreBackup, uploadCloudBackup, getCloudBackupStatus, getChatBackupOptIn, setChatBackupOptIn, type BackupFileInfo, type CloudBackupStatus } from "@/app/lib/backup";
@@ -346,46 +346,7 @@ export default function SettingsScreen({ onBack, onResetAccount, subscriptionLoc
           {/* Gefahrenzone */}
           <div>
             <h3 className="text-xs font-bold text-red-500/70 uppercase tracking-wider px-2 mb-2">{t('settings.groupDangerZone')}</h3>
-          <AlertDialog.Root>
-            <AlertDialog.Trigger asChild>
-              <button className="w-full flex items-center justify-center gap-2 p-4 text-red-600 font-medium hover:bg-red-500/10 rounded-2xl transition-colors border border-red-900/40">
-                <Trash2 size={18} />
-                {t('settings.resetAccount')}
-              </button>
-            </AlertDialog.Trigger>
-
-            <AlertDialog.Portal>
-              <AlertDialog.Overlay className="fixed inset-0 bg-black/70 backdrop-blur-sm z-50 data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0" />
-              <AlertDialog.Content className="fixed left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 z-50 w-[90vw] max-w-sm bg-gray-900 border border-gray-700 rounded-2xl p-6 shadow-2xl data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 data-[state=closed]:zoom-out-95 data-[state=open]:zoom-in-95">
-                <div className="flex justify-center mb-4">
-                  <div className="bg-red-500/15 p-4 rounded-2xl">
-                    <Trash2 size={32} className="text-red-500" />
-                  </div>
-                </div>
-                <AlertDialog.Title className="text-lg font-bold text-white text-center mb-2">
-                  {t('settings.resetConfirmTitle')}
-                </AlertDialog.Title>
-                <AlertDialog.Description className="text-sm text-gray-400 text-center leading-relaxed mb-6">
-                  {t('settings.resetConfirmDesc')}
-                </AlertDialog.Description>
-                <div className="flex flex-col gap-2">
-                  <AlertDialog.Action asChild>
-                    <button
-                      onClick={() => { deleteIdentity(); deleteContacts(); onResetAccount?.(); }}
-                      className="w-full bg-red-600 hover:bg-red-500 text-white font-semibold py-3 px-4 rounded-xl transition-colors"
-                    >
-                      {t('settings.resetConfirmBtn')}
-                    </button>
-                  </AlertDialog.Action>
-                  <AlertDialog.Cancel asChild>
-                    <button className="w-full bg-gray-800 hover:bg-gray-700 text-white font-medium py-3 px-4 rounded-xl transition-colors border border-gray-700">
-                      {t('common.cancel')}
-                    </button>
-                  </AlertDialog.Cancel>
-                </div>
-              </AlertDialog.Content>
-            </AlertDialog.Portal>
-          </AlertDialog.Root>
+            <DangerZoneResetAccount onResetAccount={onResetAccount} />
           </div>
 
           <p className="text-center text-xs text-gray-600 mt-4">Version: {__GIT_HASH__} — {__BUILD_DATE__}</p>
@@ -922,5 +883,140 @@ function ProfileChip({ onClick }: { onClick: () => void }) {
       <Users size={12} />
       <span className="max-w-[120px] truncate">{active.name}</span>
     </button>
+  );
+}
+
+// ── Konto-Reset (Gefahrenzone) — Aufgabe 1137a ────────────────────────────────
+// Zweistufige Bestätigung mit Server-Cleanup zwischen Schritt 2 und lokalem
+// Wipe. Identifier-Vergessen passiert server-seitig; danach räumt App.tsx via
+// onResetAccount-Callback localStorage, IndexedDB und Caches.
+function DangerZoneResetAccount({ onResetAccount }: { onResetAccount?: () => void }) {
+  const { t } = useTranslation();
+  const [step, setStep] = useState<'idle' | 'confirm1' | 'confirm2' | 'deleting' | 'failed'>('idle');
+  const [errorMsg, setErrorMsg] = useState<string>('');
+
+  const open = step !== 'idle';
+  const setOpen = (next: boolean) => { if (!next) { setStep('idle'); setErrorMsg(''); } };
+
+  const handleFinalConfirm = async () => {
+    setStep('deleting');
+    setErrorMsg('');
+    const result = await deleteAccountOnServer();
+    if (!result.ok) {
+      setErrorMsg(result.error);
+      setStep('failed');
+      return;
+    }
+    // Server hat alle Aregoland-IDs unter dem EUDI-Hash gelöscht. Jetzt lokal alles
+    // wegräumen (Multi-Profil-Namespaces, IndexedDB, SW-Caches) und Welcome-Flow starten.
+    await wipeLocalAccount();
+    onResetAccount?.();
+  };
+
+  return (
+    <AlertDialog.Root open={open} onOpenChange={setOpen}>
+      <AlertDialog.Trigger asChild>
+        <button
+          onClick={() => setStep('confirm1')}
+          className="w-full flex items-center justify-center gap-2 p-4 text-red-600 font-medium hover:bg-red-500/10 rounded-2xl transition-colors border border-red-900/40"
+        >
+          <Trash2 size={18} />
+          {t('settings.resetAccount')}
+        </button>
+      </AlertDialog.Trigger>
+
+      <AlertDialog.Portal>
+        <AlertDialog.Overlay className="fixed inset-0 bg-black/70 backdrop-blur-sm z-50 data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0" />
+        <AlertDialog.Content className="fixed left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 z-50 w-[90vw] max-w-sm bg-gray-900 border border-gray-700 rounded-2xl p-6 shadow-2xl data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 data-[state=closed]:zoom-out-95 data-[state=open]:zoom-in-95">
+          <div className="flex justify-center mb-4">
+            <div className="bg-red-500/15 p-4 rounded-2xl">
+              <Trash2 size={32} className="text-red-500" />
+            </div>
+          </div>
+          {step === 'confirm1' && (
+            <>
+              <AlertDialog.Title className="text-lg font-bold text-white text-center mb-2">
+                {t('settings.resetConfirmTitle')}
+              </AlertDialog.Title>
+              <AlertDialog.Description className="text-sm text-gray-400 text-center leading-relaxed mb-6">
+                {t('settings.resetConfirmDesc')}
+              </AlertDialog.Description>
+              <div className="flex flex-col gap-2">
+                <button
+                  onClick={() => setStep('confirm2')}
+                  className="w-full bg-red-600 hover:bg-red-500 text-white font-semibold py-3 px-4 rounded-xl transition-colors"
+                >
+                  {t('settings.resetConfirmBtn')}
+                </button>
+                <AlertDialog.Cancel asChild>
+                  <button className="w-full bg-gray-800 hover:bg-gray-700 text-white font-medium py-3 px-4 rounded-xl transition-colors border border-gray-700">
+                    {t('common.cancel')}
+                  </button>
+                </AlertDialog.Cancel>
+              </div>
+            </>
+          )}
+          {step === 'confirm2' && (
+            <>
+              <AlertDialog.Title className="text-lg font-bold text-white text-center mb-2">
+                {t('settings.resetConfirmFinalTitle')}
+              </AlertDialog.Title>
+              <AlertDialog.Description className="text-sm text-gray-400 text-center leading-relaxed mb-6">
+                {t('settings.resetConfirmFinalDesc')}
+              </AlertDialog.Description>
+              <div className="flex flex-col gap-2">
+                <button
+                  onClick={handleFinalConfirm}
+                  className="w-full bg-red-600 hover:bg-red-500 text-white font-semibold py-3 px-4 rounded-xl transition-colors"
+                >
+                  {t('settings.resetConfirmFinalBtn')}
+                </button>
+                <AlertDialog.Cancel asChild>
+                  <button className="w-full bg-gray-800 hover:bg-gray-700 text-white font-medium py-3 px-4 rounded-xl transition-colors border border-gray-700">
+                    {t('common.cancel')}
+                  </button>
+                </AlertDialog.Cancel>
+              </div>
+            </>
+          )}
+          {step === 'deleting' && (
+            <>
+              <AlertDialog.Title className="text-lg font-bold text-white text-center mb-2">
+                {t('settings.resetDeleting')}
+              </AlertDialog.Title>
+              <div className="flex justify-center py-4">
+                <Loader2 size={32} className="text-red-500 animate-spin" />
+              </div>
+            </>
+          )}
+          {step === 'failed' && (
+            <>
+              <AlertDialog.Title className="text-lg font-bold text-white text-center mb-2">
+                {t('settings.resetConfirmFinalTitle')}
+              </AlertDialog.Title>
+              <AlertDialog.Description className="text-sm text-red-300 text-center leading-relaxed mb-2">
+                {t('settings.resetFailed')}
+              </AlertDialog.Description>
+              {errorMsg && (
+                <p className="text-xs text-gray-500 text-center mb-4 font-mono break-all">{errorMsg}</p>
+              )}
+              <div className="flex flex-col gap-2">
+                <button
+                  onClick={handleFinalConfirm}
+                  className="w-full bg-red-600 hover:bg-red-500 text-white font-semibold py-3 px-4 rounded-xl transition-colors"
+                >
+                  {t('common.retry') ?? 'Erneut versuchen'}
+                </button>
+                <AlertDialog.Cancel asChild>
+                  <button className="w-full bg-gray-800 hover:bg-gray-700 text-white font-medium py-3 px-4 rounded-xl transition-colors border border-gray-700">
+                    {t('common.cancel')}
+                  </button>
+                </AlertDialog.Cancel>
+              </div>
+            </>
+          )}
+        </AlertDialog.Content>
+      </AlertDialog.Portal>
+    </AlertDialog.Root>
   );
 }

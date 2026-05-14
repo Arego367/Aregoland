@@ -1,0 +1,77 @@
+// Aufgabe 1137a: endgültige Konto-Löschung — Server-Cleanup + Lokal-Wipe.
+//
+// Wird sowohl vom manuellen Reset (Settings → Gefahrenzone) als auch vom
+// Auto-Reset-Pfad (Server-Antwort 410 / WS account_deleted / auth_error
+// account_deleted) genutzt. Der Server-Cleanup ist Voraussetzung für den
+// manuellen Reset; beim Auto-Reset hat der Server schon gelöscht, dort wird
+// nur noch lokal gewipt.
+
+import { loadIdentity, getSigningKey } from '@/app/auth/identity';
+import { signData } from '@/app/auth/crypto';
+
+export type DeleteAccountResult =
+  | { ok: true; deletedCount: number }
+  | { ok: false; error: string };
+
+// Signiert mit dem privaten Schlüssel der eigenen Aregoland-ID und ruft
+// POST /account/delete auf. Der Server räumt dann alle Aregoland-IDs unter
+// dem gemeinsamen EUDI-Hash (oder nur die eine ID, wenn kein EUDI verknüpft).
+export async function deleteAccountOnServer(): Promise<DeleteAccountResult> {
+  const identity = loadIdentity();
+  if (!identity) return { ok: false, error: 'no_identity' };
+  const timestamp = new Date().toISOString();
+  const dataToSign = identity.aregolandId + 'delete-account' + timestamp;
+  let signature: string;
+  try {
+    signature = await signData(getSigningKey(identity), dataToSign);
+  } catch (err) {
+    return { ok: false, error: `sign_failed:${(err as Error).message}` };
+  }
+  try {
+    const resp = await fetch('/account/delete', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        aregoland_id: identity.aregolandId,
+        signature,
+        timestamp,
+      }),
+    });
+    if (!resp.ok) {
+      let error = `http_${resp.status}`;
+      try { const data = await resp.json(); if (data?.error) error = data.error; } catch {}
+      return { ok: false, error };
+    }
+    const data = await resp.json();
+    return { ok: true, deletedCount: data?.deleted_count ?? 0 };
+  } catch (err) {
+    return { ok: false, error: `network:${(err as Error).message}` };
+  }
+}
+
+// Vollständiger lokaler Wipe: alle aregoland_*-localStorage-Keys (inkl.
+// Multi-Profil-Namespaces), sessionStorage, IndexedDB-Datenbanken und
+// Service-Worker-Caches. Identisch mit dem heutigen onResetAccount-Handler
+// in App.tsx, jetzt zentralisiert für Wiederverwendung im Auto-Reset.
+export async function wipeLocalAccount(): Promise<void> {
+  try { localStorage.clear(); } catch {}
+  try { sessionStorage.clear(); } catch {}
+  try {
+    if (indexedDB.databases) {
+      const dbs = await indexedDB.databases();
+      for (const db of dbs) {
+        if (db.name) {
+          try { indexedDB.deleteDatabase(db.name); } catch {}
+        }
+      }
+    }
+  } catch {}
+  try {
+    if (typeof caches !== 'undefined') {
+      const names = await caches.keys();
+      for (const name of names) {
+        try { await caches.delete(name); } catch {}
+      }
+    }
+  } catch {}
+}
