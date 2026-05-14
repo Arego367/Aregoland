@@ -895,6 +895,20 @@ function DangerZoneResetAccount({ onResetAccount }: { onResetAccount?: () => voi
   const [step, setStep] = useState<'idle' | 'confirm1' | 'confirm2' | 'deleting' | 'failed'>('idle');
   const [errorMsg, setErrorMsg] = useState<string>('');
 
+  // Aras 2026-05-14: Konto-Reset nur online erlaubt — sonst lokale Daten weg,
+  // Server-Cleanup pendelt in der Browser-Send-Queue und wird vielleicht nie
+  // zugestellt. Live an navigator.onLine + den online/offline-Events hängen.
+  const [online, setOnline] = useState<boolean>(() => typeof navigator !== 'undefined' ? navigator.onLine : true);
+  useEffect(() => {
+    const set = () => setOnline(navigator.onLine);
+    window.addEventListener('online', set);
+    window.addEventListener('offline', set);
+    return () => {
+      window.removeEventListener('online', set);
+      window.removeEventListener('offline', set);
+    };
+  }, []);
+
   const open = step !== 'idle';
   const setOpen = (next: boolean) => { if (!next) { setStep('idle'); setErrorMsg(''); } };
 
@@ -918,12 +932,19 @@ function DangerZoneResetAccount({ onResetAccount }: { onResetAccount?: () => voi
       <AlertDialog.Trigger asChild>
         <button
           onClick={() => setStep('confirm1')}
-          className="w-full flex items-center justify-center gap-2 p-4 text-red-600 font-medium hover:bg-red-500/10 rounded-2xl transition-colors border border-red-900/40"
+          disabled={!online}
+          title={!online ? t('settings.resetOfflineHint') : undefined}
+          className="w-full flex items-center justify-center gap-2 p-4 text-red-600 font-medium hover:bg-red-500/10 rounded-2xl transition-colors border border-red-900/40 disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:bg-transparent"
         >
           <Trash2 size={18} />
           {t('settings.resetAccount')}
         </button>
       </AlertDialog.Trigger>
+      {!online && (
+        <p className="text-xs text-gray-500 text-center mt-2 px-4">
+          {t('settings.resetOfflineHint')}
+        </p>
+      )}
 
       <AlertDialog.Portal>
         <AlertDialog.Overlay className="fixed inset-0 bg-black/70 backdrop-blur-sm z-50 data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0" />
