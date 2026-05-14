@@ -4,7 +4,7 @@ import { ArrowLeft, Bell, Shield, ChevronRight, Smartphone, Trash2, Baby, Lock, 
 import * as AlertDialog from "@radix-ui/react-alert-dialog";
 import { loadIdentity } from "@/app/auth/identity";
 import { listProfiles, getActiveProfileId } from "@/app/lib/profiles";
-import { deleteAccountOnServer, wipeLocalAccount } from "@/app/auth/account-deletion";
+import { deleteAccountOnServer, wipeLocalAccount, wipeLocalCacheKeepIdentity } from "@/app/auth/account-deletion";
 import { loadFsk } from "@/app/auth/fsk";
 import { downloadGdprExport, readGdprFile, importGdprExport } from "@/app/lib/gdpr-export";
 import { getBackupPreview, getBackupScenario, createEncryptedBackup, downloadBackup, readBackupFile, decryptBackup, restoreBackup, uploadCloudBackup, getCloudBackupStatus, getChatBackupOptIn, setChatBackupOptIn, type BackupFileInfo, type CloudBackupStatus } from "@/app/lib/backup";
@@ -347,6 +347,8 @@ export default function SettingsScreen({ onBack, onResetAccount, subscriptionLoc
           <div>
             <h3 className="text-xs font-bold text-red-500/70 uppercase tracking-wider px-2 mb-2">{t('settings.groupDangerZone')}</h3>
             <DangerZoneResetAccount onResetAccount={onResetAccount} />
+            <div className="h-2" />
+            <DangerZoneLocalDelete />
           </div>
 
           <p className="text-center text-xs text-gray-600 mt-4">Version: {__GIT_HASH__} — {__BUILD_DATE__}</p>
@@ -1033,6 +1035,80 @@ function DangerZoneResetAccount({ onResetAccount }: { onResetAccount?: () => voi
                     {t('common.cancel')}
                   </button>
                 </AlertDialog.Cancel>
+              </div>
+            </>
+          )}
+        </AlertDialog.Content>
+      </AlertDialog.Portal>
+    </AlertDialog.Root>
+  );
+}
+
+// ── Lokal löschen (Gefahrenzone) — Aufgabe 1137b ──────────────────────────────
+// App-Cache + lokale Daten weg, Identität (Aregoland-ID, Schlüssel, EUDI-Hash)
+// und Abo bleiben. Einstufige Bestätigung. Nach Wipe Reload — App.tsx erkennt
+// den Pending-Recovery-Flag und zeigt den Wiederherstellen-Pfad im WelcomeScreen.
+function DangerZoneLocalDelete() {
+  const { t } = useTranslation();
+  const [open, setOpen] = useState(false);
+  const [busy, setBusy] = useState(false);
+
+  const handleConfirm = async () => {
+    setBusy(true);
+    await wipeLocalCacheKeepIdentity();
+    window.location.reload();
+  };
+
+  return (
+    <AlertDialog.Root open={open} onOpenChange={(next) => { if (!busy) setOpen(next); }}>
+      <AlertDialog.Trigger asChild>
+        <button
+          onClick={() => setOpen(true)}
+          className="w-full flex items-center justify-center gap-2 p-4 text-amber-500 font-medium hover:bg-amber-500/10 rounded-2xl transition-colors border border-amber-700/40"
+        >
+          <HardDrive size={18} />
+          {t('settings.localDeleteAction')}
+        </button>
+      </AlertDialog.Trigger>
+      <p className="text-xs text-gray-500 text-center mt-2 px-4">{t('settings.localDeleteHint')}</p>
+
+      <AlertDialog.Portal>
+        <AlertDialog.Overlay className="fixed inset-0 bg-black/70 backdrop-blur-sm z-50 data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0" />
+        <AlertDialog.Content className="fixed left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 z-50 w-[90vw] max-w-sm bg-gray-900 border border-gray-700 rounded-2xl p-6 shadow-2xl data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 data-[state=closed]:zoom-out-95 data-[state=open]:zoom-in-95">
+          <div className="flex justify-center mb-4">
+            <div className="bg-amber-500/15 p-4 rounded-2xl">
+              <HardDrive size={32} className="text-amber-500" />
+            </div>
+          </div>
+          {!busy ? (
+            <>
+              <AlertDialog.Title className="text-lg font-bold text-white text-center mb-2">
+                {t('settings.localDeleteConfirmTitle')}
+              </AlertDialog.Title>
+              <AlertDialog.Description className="text-sm text-gray-400 text-center leading-relaxed mb-6">
+                {t('settings.localDeleteConfirmDesc')}
+              </AlertDialog.Description>
+              <div className="flex flex-col gap-2">
+                <button
+                  onClick={handleConfirm}
+                  className="w-full bg-amber-600 hover:bg-amber-500 text-white font-semibold py-3 px-4 rounded-xl transition-colors"
+                >
+                  {t('settings.localDeleteConfirmBtn')}
+                </button>
+                <AlertDialog.Cancel asChild>
+                  <button className="w-full bg-gray-800 hover:bg-gray-700 text-white font-medium py-3 px-4 rounded-xl transition-colors border border-gray-700">
+                    {t('common.cancel')}
+                  </button>
+                </AlertDialog.Cancel>
+              </div>
+            </>
+          ) : (
+            <>
+              <AlertDialog.Title className="text-lg font-bold text-white text-center mb-2">
+                {t('settings.localDeleteRunning')}
+              </AlertDialog.Title>
+              <div className="flex justify-center py-4">
+                <Loader2 size={32} className="text-amber-500 animate-spin" />
               </div>
             </>
           )}

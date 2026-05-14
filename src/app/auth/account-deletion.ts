@@ -75,3 +75,66 @@ export async function wipeLocalAccount(): Promise<void> {
     }
   } catch {}
 }
+
+// Aufgabe 1137b: „Lokal löschen" — leert App-Cache und alle Konto-Daten,
+// behält aber Auth-Material (Aregoland-ID + Schlüssel + EUDI-Hash) und
+// UI-Settings (Sprache, Dunkelmodus). Beim nächsten Boot zeigt der
+// WelcomeScreen den Wiederherstellen-Pfad — Daten kommen über die normalen
+// Sync-Pfade (Heartbeat, /whoami, Cloud-Backup) automatisch nach.
+//
+// Push-Subscription bleibt unverändert: Aregoland nutzt aktuell keine
+// PushSubscription (kein pushManager.subscribe-Call im Code-Stand). Sobald
+// eine echte Web-Push-Anbindung dazukommt, lebt deren Subscription-Endpoint
+// im Service-Worker — IndexedDB-Wipe lässt den SW selbst intakt, nur dessen
+// Cache-Storage wird geleert.
+const LOCAL_DELETE_PRESERVED_KEYS = [
+  'aregoland_identity',
+  'aregoland_eudi_hash',
+  'aregoland_pending_attestation',
+  'aregoland_language',
+  'aregoland_dark_mode',
+] as const;
+
+export const PENDING_LOCAL_RECOVERY_KEY = 'aregoland_pending_local_recovery';
+
+export async function wipeLocalCacheKeepIdentity(): Promise<void> {
+  try {
+    const preserved: Record<string, string> = {};
+    for (const k of LOCAL_DELETE_PRESERVED_KEYS) {
+      const v = localStorage.getItem(k);
+      if (v !== null) preserved[k] = v;
+    }
+    localStorage.clear();
+    for (const [k, v] of Object.entries(preserved)) {
+      localStorage.setItem(k, v);
+    }
+    localStorage.setItem(PENDING_LOCAL_RECOVERY_KEY, '1');
+  } catch {}
+  try { sessionStorage.clear(); } catch {}
+  try {
+    if (indexedDB.databases) {
+      const dbs = await indexedDB.databases();
+      for (const db of dbs) {
+        if (db.name) {
+          try { indexedDB.deleteDatabase(db.name); } catch {}
+        }
+      }
+    }
+  } catch {}
+  try {
+    if (typeof caches !== 'undefined') {
+      const names = await caches.keys();
+      for (const name of names) {
+        try { await caches.delete(name); } catch {}
+      }
+    }
+  } catch {}
+}
+
+export function isPendingLocalRecovery(): boolean {
+  try { return localStorage.getItem(PENDING_LOCAL_RECOVERY_KEY) === '1'; } catch { return false; }
+}
+
+export function consumePendingLocalRecovery(): void {
+  try { localStorage.removeItem(PENDING_LOCAL_RECOVERY_KEY); } catch {}
+}
