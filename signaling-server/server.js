@@ -603,8 +603,94 @@ async function deleteAccountForUser(initiatorAregolandId) {
   return { deleted_count: ids.length };
 }
 
+// Auto-Cleanup-Cron (Aufgabe 1137c): durchsetzt 14/90-Tage-Inaktivitäts-Fristen.
+// Frist-Logik mit EUDI-Hash auf Gruppen-Ebene (max(letzter_heartbeat) über alle
+// verknüpften IDs); ohne EUDI-Hash pro Aregoland-ID.
+//
+// * effective_hb < 90 Tage alt → komplettes Löschen (gleicher Pfad wie Sub a)
+// * effective_hb < 14 Tage alt → abo_status='expired' + Play-Billing-Cancel-Stub
+//
+// Idempotent: kann beliebig oft laufen, bereits canceled oder gelöschte IDs
+// werden nicht erneut angefasst.
+export async function runAutoCleanupCron() {
+  if (!db) return { cancelled: 0, deleted: 0 };
+  const now = Date.now();
+  const cutoff14 = new Date(now - 14 * 24 * 60 * 60 * 1000).toISOString();
+  const cutoff90 = new Date(now - 90 * 24 * 60 * 60 * 1000).toISOString();
+
+  // Pro Aregoland-ID: eindeutiger EUDI-Hash (Link-Tabelle bevorzugt, Legacy-Feld
+  // als Fallback) + effektiver Heartbeat (Gruppen-Max bei EUDI-Hash, sonst eigen).
+  let rows;
+  try {
+    rows = db.exec(`
+      WITH eudi_for_id AS (
+        SELECT ua.aregoland_id AS aregoland_id,
+               COALESCE(
+                 (SELECT eil.eudi_hash FROM eudi_identity_link eil
+                  WHERE eil.aregoland_id = ua.aregoland_id LIMIT 1),
+                 ua.eudi_hash
+               ) AS eudi_hash
+        FROM user_auth ua
+      ),
+      group_max_hb AS (
+        SELECT efi.eudi_hash AS eudi_hash, MAX(ua.letzter_heartbeat) AS max_hb
+        FROM eudi_for_id efi
+        JOIN user_auth ua ON ua.aregoland_id = efi.aregoland_id
+        WHERE efi.eudi_hash IS NOT NULL
+        GROUP BY efi.eudi_hash
+      )
+      SELECT ua.aregoland_id,
+             ua.abo_status,
+             COALESCE(gmh.max_hb, ua.letzter_heartbeat) AS effective_hb
+      FROM user_auth ua
+      JOIN eudi_for_id efi ON efi.aregoland_id = ua.aregoland_id
+      LEFT JOIN group_max_hb gmh ON gmh.eudi_hash = efi.eudi_hash
+    `);
+  } catch (err) {
+    console.error('[Auto-Cleanup] Query fehlgeschlagen:', err.message);
+    return { cancelled: 0, deleted: 0 };
+  }
+
+  if (!rows.length) return { cancelled: 0, deleted: 0 };
+
+  const toDelete = [];
+  const toCancelOnly = [];
+  for (const row of rows[0].values) {
+    const [aregolandId, aboStatus, effectiveHb] = row;
+    if (!aregolandId || !effectiveHb) continue;
+    if (effectiveHb < cutoff90) {
+      toDelete.push(aregolandId);
+    } else if (effectiveHb < cutoff14 && aboStatus !== 'expired') {
+      toCancelOnly.push(aregolandId);
+    }
+  }
+
+  let deleted = 0;
+  for (const id of toDelete) {
+    try {
+      await deleteAccountForUser(id);
+      deleted += 1;
+    } catch (err) {
+      console.error('[Auto-Cleanup] Löschung fehlgeschlagen für', id, err.message);
+    }
+  }
+
+  let cancelled = 0;
+  for (const id of toCancelOnly) {
+    try { cancelPlayBillingSubscription(id); } catch {}
+    try {
+      db.run(`UPDATE user_auth SET abo_status = 'expired' WHERE aregoland_id = ?`, [id]);
+      cancelled += 1;
+    } catch (err) {
+      console.error('[Auto-Cleanup] Abo-Cancel fehlgeschlagen für', id, err.message);
+    }
+  }
+
+  return { cancelled, deleted };
+}
+
 // Cronjob: täglich inaktive Spaces löschen (älter als 30 Tage) + abgelaufene Directory-Einträge (3 Tage)
-setInterval(() => {
+setInterval(async () => {
   if (!db) return;
   const spaceCutoff = new Date(Date.now() - INACTIVITY_DAYS * 24 * 60 * 60 * 1000).toISOString();
   db.run(`DELETE FROM public_spaces WHERE letzte_aktivitaet < ?`, [spaceCutoff]);
@@ -619,13 +705,11 @@ setInterval(() => {
   db.run(`DELETE FROM fsk_approved_spaces WHERE letzter_heartbeat < ?`, [fskCutoff]);
   // FSK: abgelaufene, nicht eingelöste Codes entfernen
   db.run(`DELETE FROM fsk_approved_spaces WHERE code_eingeloest = 0 AND code_gueltig_bis < ?`, [now]);
-  // Auth: Nutzer ohne Heartbeat > 90 Tage entfernen (+ Art. 17 Kaskade)
-  const authCutoff = new Date(Date.now() - 90 * 24 * 60 * 60 * 1000).toISOString();
-  // Vor dem Löschen: Kaskade für Verwalter-Daten (Art. 17 ohne Vorbehalt)
-  db.run(`DELETE FROM guardian_audit_log WHERE child_id IN (SELECT aregoland_id FROM user_auth WHERE letzter_heartbeat < ?)`, [authCutoff]);
-  db.run(`DELETE FROM guardian_audit_log WHERE guardian_id IN (SELECT aregoland_id FROM user_auth WHERE letzter_heartbeat < ?)`, [authCutoff]);
-  db.run(`DELETE FROM guardian_settings_sync WHERE child_id IN (SELECT aregoland_id FROM user_auth WHERE letzter_heartbeat < ?)`, [authCutoff]);
-  db.run(`DELETE FROM user_auth WHERE letzter_heartbeat < ?`, [authCutoff]);
+  // Auto-Cleanup 14/90 (Aufgabe 1137c): Inaktivitäts-Fristen durchsetzen.
+  // EUDI-Gruppen-Ebene wenn EUDI-Hash vorhanden, sonst pro Aregoland-ID.
+  try { await runAutoCleanupCron(); } catch (err) {
+    console.error('[Auto-Cleanup] unerwarteter Fehler:', err.message);
+  }
   // Audit-Log: Einträge älter als 90 Tage automatisch löschen
   const auditCutoff = new Date(Date.now() - 90 * 24 * 60 * 60 * 1000).toISOString();
   db.run(`DELETE FROM guardian_audit_log WHERE zeitstempel < ?`, [auditCutoff]);
