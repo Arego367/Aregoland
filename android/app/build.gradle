@@ -61,7 +61,12 @@ android {
         applicationId 'eu.aregoland.app'
         minSdk 24
         targetSdk 35
-        versionCode 4
+        // versionCode: ENV-Override fuer CI (release-internal.sh setzt
+        // AREGOLAND_VERSION_CODE = `git rev-list --count HEAD`, garantiert
+        // monoton fuer jeden Commit auf main). Lokale Builds ohne ENV nehmen
+        // den hartkodierten Default. Play Store akzeptiert keinen niedrigeren
+        // Code als der zuletzt hochgeladene — Auto-Inkrement vermeidet Konflikte.
+        versionCode (System.getenv('AREGOLAND_VERSION_CODE')?.toInteger() ?: 4)
         versionName '0.1.3'
         buildConfigField 'boolean', 'FCM_AVAILABLE', hasGoogleServices.toString()
         buildConfigField 'String', 'WEBVIEW_URL', '"' + WEBVIEW_URL_PRODUCTION + '"'

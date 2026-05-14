@@ -1,0 +1,64 @@
+name: Android Internal Testing (Play Store)
+
+# Jeder Push auf main, der Native-Code unter android/ aendert, baut automatisch
+# ein signiertes AAB und laedt es in den Play-Store-Internal-Testing-Track.
+# Aras + Dev sehen das Update in Play Store auf dem Handy in ~5-10 Min — kein
+# Google-Review fuer Internal, nur Static-Scan.
+#
+# Trigger:
+#   - push auf main mit Aenderung an android/** oder am Workflow selbst
+#   - workflow_dispatch (manuelles Re-Build aus Forgejo-UI)
+#
+# Build laeuft auf dem Aregoland-Server via SSH — dort sind Android-SDK + JDK 17
+# installiert, Release-Keystore + Play-Service-Account-JSON liegen sicher auf
+# der Platte (siehe /root/Aregoland/secrets/). Der Action-Job selbst braucht
+# nur SSH-Zugang, keine Keystore- oder Play-Secrets im CI-Vault.
+#
+# Schema: kein neuer Forgejo-Release-Tag pro CI-Build (das uebernimmt
+# release-aab.sh manuell). Hier nur Play-Internal-Upload — versionCode wird
+# automatisch aus `git rev-list --count HEAD` gesetzt, garantiert monoton.
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'android/**'
+      - '.forgejo/workflows/android-internal.yml'
+  workflow_dispatch:
+
+# Mehrere parallele Internal-Builds wuerden Play-Edit-Konflikte ausloesen
+# (jeder Build legt ein eigenes Edit an, aber Track-Update auf demselben
+# versionCode-Slot ist nicht race-frei). Wir serialisieren strikt.
+concurrency:
+  group: android-internal
+  cancel-in-progress: false
+
+jobs:
+  build-and-upload:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Setup SSH
+        run: |
+          mkdir -p ~/.ssh
+          echo "${{ secrets.SERVER_SSH_KEY }}" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          ssh-keyscan -p 1612 ${{ secrets.SERVER_HOST }} >> ~/.ssh/known_hosts 2>/dev/null
+
+      - name: Pull latest main on server
+        run: |
+          ssh -i ~/.ssh/deploy_key -p 1612 -o StrictHostKeyChecking=yes \
+            ${{ secrets.SERVER_USER }}@${{ secrets.SERVER_HOST }} '
+              set -e
+              cd /root/Aregoland
+              git fetch origin main
+              git reset --hard ${{ github.sha }}
+            '
+
+      - name: Build signed AAB + upload to Play Internal Testing
+        run: |
+          ssh -i ~/.ssh/deploy_key -p 1612 -o StrictHostKeyChecking=yes \
+            ${{ secrets.SERVER_USER }}@${{ secrets.SERVER_HOST }} '
+              set -e
+              cd /root/Aregoland/android
+              ./release-internal.sh
+            '

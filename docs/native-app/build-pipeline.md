@@ -4,16 +4,19 @@
 Build-Prozess fuer Web, PWA und native Store-Releases (Android AAB).
 
 ## Status
-`aktiv` (Web/PWA, Android-AAB inkl. Forgejo-Release-Pipeline)
+`aktiv` (Web/PWA, Android-AAB inkl. Forgejo-Release-Pipeline, automatischer Internal-Testing-Track-Upload via Forgejo-Action)
 
 ## Code-Anker
 - **Build-Config:** `vite.config.ts` — Vite Build mit Plugins
 - **Package:** `package.json` — Scripts und Abhaengigkeiten
 - **Entry:** `index.html` → `src/main.tsx` — HTML-Shell
 - **Android-Modul:** `android/` — Kotlin-Hülle (Gradle 8.5, AGP 8.2.2, JDK 17, compileSdk 35)
-- **Signing-Config:** `android/app/build.gradle` — liest `AREGOLAND_*`-Env-Vars oder `keystore.properties`
+- **Signing-Config:** `android/app/build.gradle` — liest `AREGOLAND_*`-Env-Vars oder `keystore.properties`; `versionCode` per ENV `AREGOLAND_VERSION_CODE` ueberschreibbar (CI nutzt das fuer Auto-Inkrement)
 - **Initial-Bundle-Task:** `android/app/build.gradle` → `copyInitialBundle` — kopiert das jüngste `dist/bundles/bundle-*.tar.gz` als `assets/initial-bundle.tar.gz` ins APK (siehe OTA in `architecture.md`)
-- **Release-Skript:** `android/release-aab.sh` — Build + jarsigner-Verify + Forgejo-Release inkl. AAB-Asset und sha256
+- **Manuelles Release:** `android/release-aab.sh` — Build + jarsigner-Verify + Forgejo-Release inkl. AAB-Asset und sha256, plus optionaler Play-Console-Upload
+- **CI-Internal-Build:** `android/release-internal.sh` — versionCode auto + Build + jarsigner-Verify + Play-Console-Upload (kein Forgejo-Release)
+- **Play-Upload-Lib:** `android/lib-play-upload.sh` — geteilte `play_console_upload`-Funktion (JWT/RS256 → OAuth → Edit-Flow), wird von beiden Release-Skripten gesourct
+- **Forgejo-Workflow:** `.forgejo/workflows/android-internal.yml` — auto-Trigger auf Push nach `main` mit Aenderung in `android/**`
 
 ## Build-Befehle
 | Befehl | Zweck |
@@ -24,6 +27,7 @@ Build-Prozess fuer Web, PWA und native Store-Releases (Android AAB).
 | `cd android && ./gradlew bundleRelease` | Signiertes AAB für Play Store |
 | `android/release-aab.sh` | Build + Forgejo-Release + Play-Console-Upload (sofern aktiviert) |
 | `android/release-aab.sh --skip-build` | Bestehenden AAB veroeffentlichen, ohne neu zu bauen |
+| `android/release-internal.sh` | CI-Pfad: versionCode auto + Build + Play-Internal-Upload, kein Forgejo-Release |
 
 ## Stack
 - **Build-Tool:** Vite 6.x
@@ -143,7 +147,24 @@ PLAY_TRACK=alpha ./release-aab.sh --skip-build
 2. **Play Console** → Users and permissions → Service Account einladen → Tab **App permissions** → Aregoland-App hinzufuegen mit „Admin (all permissions)“ oder mindestens „Release manager“. Permission-Propagation kann bis zu 24 h dauern.
 3. **Play Console API access** muss im jeweiligen Konto freigeschaltet sein — bei frischen Privatkonten ist das nicht automatisch der Fall (UI redirected dann zur Apps-Liste). Konto-Reifezeit + ggf. weitere Verifikations-Stufe noetig.
 
-**Status:** Pipeline-Code ist live in `release-aab.sh`. Aktiv sobald die Play-Console-API im Aregoland-Konto verfuegbar ist; bis dahin laeuft das Skript ohne Service-Account-JSON (oder ueberspringt den Upload-Schritt) und Aras laedt manuell aus dem Forgejo-Release in **Play Console → Internal Testing** hoch.
+**Status:** Pipeline-Code ist live in `release-aab.sh` (manueller Release-Pfad) und `release-internal.sh` (CI-Pfad). Service-Account-JSON liegt auf dem Aregoland-Server unter `/root/Aregoland/secrets/play-console-service-account.json` (von 1131d). Play-Console-API ist im Aregoland-Konto freigeschaltet.
+
+### CI-Workflow `android-internal.yml`
+Aufgabe 1131c — automatische Auslieferung in den Play-Store-Internal-Testing-Track ohne manuelles `release-aab.sh`-Aufrufen:
+
+| Aspekt | Verhalten |
+|--------|-----------|
+| Trigger | Push auf `main` mit Aenderung in `android/**` oder am Workflow selbst; plus `workflow_dispatch` fuer manuelles Re-Build |
+| Concurrency | `android-internal`-Gruppe, kein paralleler Build (Play-Edit-Race-Schutz) |
+| Build | Auf dem Aregoland-Server via SSH — dort sind JDK 17, Android-SDK, Keystore und Service-Account vorhanden |
+| versionCode | `git rev-list --count HEAD` (Commit-Count) — garantiert monoton steigend, klein, idempotent fuer denselben Commit |
+| versionName | bleibt aus `app/build.gradle` (von Aras manuell gepflegt fuer SemVer) |
+| Forgejo-Release | wird hier **nicht** angelegt — der CI-Pfad ist nur fuer Play-Internal, manuelle SemVer-Releases laufen weiter ueber `release-aab.sh` |
+| Laufzeit | ~5-10 Min vom Push bis APK auf dem Tester-Handy (Static-Scan + Cache-Propagation in Play) |
+
+Auf dem Geraet erscheint das Update in der Play-Store-App unter „Meine Apps & Spiele" — kein Sideload, kein Forgejo-Download, kein Google-Review-Wartezeit (Internal-Track skippt das).
+
+**Anti-Patterns, die wir nicht nehmen:** Fastlane, Bubblewrap, Gradle-Play-Publisher — alle drei waeren Wrapper-Frameworks; der direkte Google-Play-Developer-API-Call mit `curl`/`openssl`/`jq` reicht und bleibt lesbar (siehe `lib-play-upload.sh`).
 
 ### FCM (optional)
 Solange `android/app/google-services.json` fehlt, schaltet `build.gradle` das `com.google.gms.google-services`-Plugin automatisch ab und `BuildConfig.FCM_AVAILABLE` ist `false`. Für den Live-Test mit Push-Token in der App: Datei aus dem Firebase-Projekt nach `android/app/google-services.json` legen — sie ist `.gitignore`d und gehört nicht ins Repo.
@@ -155,5 +176,6 @@ Falls vor dem Android-Build ein `pnpm build` durchläuft, legt der Frontend-Buil
 - Genutzt von: [Framework-Architektur](architecture.md), [Native-Architektur](architecture.md), [OTA-Konsument](architecture.md)
 
 ## Einschraenkungen
-- Build laeuft weiterhin manuell auf dem Aregoland-Server (per `release-aab.sh`); eine Forgejo-Action, die jeden `main`-Push automatisch baut, ist Folge-Cluster.
+- Forgejo-Sideload-Pfad (`release-apk.sh` + `android-apk.yml`) bleibt fuer Notfall- und Tag-Releases erhalten, ist aber als Endnutzer-Distribution tot (siehe Eltern-Aufgabe 1131).
+- Internal-Testing-Auslieferung erfordert, dass der Empfaenger den Internal-Track-Opt-in-Link einmalig akzeptiert hat (siehe 1131d).
 - Docker-Deployment für Server (Node.js Signaling + Nginx) bleibt unverändert.

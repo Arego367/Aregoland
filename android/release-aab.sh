@@ -30,131 +30,19 @@ FORGEJO_ENV="$SECRETS/forgejo.env"
 AAB="$ANDROID_DIR/app/build/outputs/bundle/release/app-release.aab"
 GRADLE_BUILD="$ANDROID_DIR/app/build.gradle"
 
-PLAY_SERVICE_ACCOUNT="${PLAY_SERVICE_ACCOUNT:-/root/Aregoland/secrets/play-console-service-account.json}"
-PLAY_TRACK="${PLAY_TRACK:-internal}"
-PLAY_PACKAGE="${PLAY_PACKAGE:-eu.aregoland.app}"
+export PLAY_SERVICE_ACCOUNT="${PLAY_SERVICE_ACCOUNT:-/root/Aregoland/secrets/play-console-service-account.json}"
+export PLAY_TRACK="${PLAY_TRACK:-internal}"
+export PLAY_PACKAGE="${PLAY_PACKAGE:-eu.aregoland.app}"
+
+# Play-Upload-Funktion + b64url-Helper sourcen (geteilte Logik mit
+# release-internal.sh — siehe lib-play-upload.sh fuer Implementierungs-Details).
+. "$ANDROID_DIR/lib-play-upload.sh"
 
 SKIP_BUILD=0
 [[ "${1:-}" == "--skip-build" ]] && SKIP_BUILD=1
 
 log() { printf "[release-aab] %s\n" "$*"; }
 fail() { printf "[release-aab] FEHLER: %s\n" "$*" >&2; exit 1; }
-
-# base64url-Kodierung (RFC 7515) — Eingabe ueber stdin, Ausgabe ueber stdout.
-b64url() { openssl base64 -A | tr -d '=' | tr '/+' '_-'; }
-
-# Play-Console-Upload (Google Play Developer API v3, direkter REST-Call).
-# Args: $1 = AAB-Pfad, $2 = Release-Notes (Plain), $3 = versionName
-# Skipped wenn Service-Account-JSON fehlt (Build laeuft trotzdem durch).
-play_console_upload() {
-  local aab="$1"
-  local notes="$2"
-  local version_name="$3"
-  local warn="[release-aab] Play-Console-Upload uebersprungen:"
-
-  if [[ ! -f "$PLAY_SERVICE_ACCOUNT" ]]; then
-    log "Play-Console-Upload deaktiviert (kein Service-Account: $PLAY_SERVICE_ACCOUNT)"
-    return 0
-  fi
-
-  log "Play-Console-Upload: package=$PLAY_PACKAGE track=$PLAY_TRACK"
-
-  local client_email private_key
-  client_email=$(jq -r '.client_email' "$PLAY_SERVICE_ACCOUNT")
-  private_key=$(jq -r '.private_key' "$PLAY_SERVICE_ACCOUNT")
-  if [[ -z "$client_email" || -z "$private_key" ]]; then
-    log "$warn Service-Account-JSON unvollstaendig (client_email/private_key)"
-    return 0
-  fi
-
-  # JWT bauen (RS256, 1 h Gueltigkeit) und gegen OAuth-Token tauschen.
-  local now exp header_b64 claims_b64 signing_input signature jwt
-  now=$(date +%s)
-  exp=$((now + 3600))
-  header_b64=$(printf '%s' '{"alg":"RS256","typ":"JWT"}' | b64url)
-  claims_b64=$(jq -nc \
-    --arg iss "$client_email" \
-    --argjson iat "$now" \
-    --argjson exp "$exp" \
-    '{iss:$iss, scope:"https://www.googleapis.com/auth/androidpublisher", aud:"https://oauth2.googleapis.com/token", iat:$iat, exp:$exp}' \
-    | b64url)
-  signing_input="${header_b64}.${claims_b64}"
-  signature=$(printf '%s' "$signing_input" \
-    | openssl dgst -sha256 -sign <(printf '%s' "$private_key") -binary \
-    | b64url)
-  jwt="${signing_input}.${signature}"
-
-  local token_resp access_token
-  token_resp=$(curl -sS -X POST https://oauth2.googleapis.com/token \
-    --data-urlencode "grant_type=urn:ietf:params:oauth:grant-type:jwt-bearer" \
-    --data-urlencode "assertion=${jwt}")
-  access_token=$(echo "$token_resp" | jq -r '.access_token // empty')
-  if [[ -z "$access_token" ]]; then
-    log "$warn Kein OAuth-Token von Google: $token_resp"
-    return 0
-  fi
-
-  local API="https://androidpublisher.googleapis.com/androidpublisher/v3/applications/$PLAY_PACKAGE"
-  local UPLOAD="https://androidpublisher.googleapis.com/upload/androidpublisher/v3/applications/$PLAY_PACKAGE"
-  local AUTH=(-H "Authorization: Bearer $access_token")
-
-  # 1. Edit anlegen
-  local edit_resp edit_id
-  edit_resp=$(curl -sS -X POST "${AUTH[@]}" -H "Content-Length: 0" "$API/edits")
-  edit_id=$(echo "$edit_resp" | jq -r '.id // empty')
-  if [[ -z "$edit_id" ]]; then
-    log "$warn Edit anlegen fehlgeschlagen: $edit_resp"
-    return 0
-  fi
-  log "Play-Edit angelegt: $edit_id"
-
-  # 2. AAB hochladen (Simple-Media-Upload)
-  local upload_resp version_code_play
-  upload_resp=$(curl -sS -X POST "${AUTH[@]}" \
-    -H "Content-Type: application/octet-stream" \
-    --data-binary "@$aab" \
-    "$UPLOAD/edits/$edit_id/bundles?uploadType=media")
-  version_code_play=$(echo "$upload_resp" | jq -r '.versionCode // empty')
-  if [[ -z "$version_code_play" || "$version_code_play" == "null" ]]; then
-    log "$warn AAB-Upload fehlgeschlagen: $upload_resp"
-    return 0
-  fi
-  log "AAB hochgeladen, Play-versionCode=$version_code_play"
-
-  # 3. Release-Notes auf 500 Zeichen pro Sprache trimmen (Play-API-Limit).
-  local notes_short
-  if [[ ${#notes} -gt 500 ]]; then
-    notes_short="${notes:0:497}..."
-  else
-    notes_short="$notes"
-  fi
-
-  # 4. Track aktualisieren — Release auf 'completed' (sofort verfuegbar im Track).
-  local track_payload track_resp
-  track_payload=$(jq -n \
-    --arg name "$version_name" \
-    --arg notes "$notes_short" \
-    --arg vc "$version_code_play" \
-    '{releases:[{name:$name, status:"completed", versionCodes:[$vc], releaseNotes:[{language:"de-DE", text:$notes}]}]}')
-  track_resp=$(curl -sS -X PUT "${AUTH[@]}" \
-    -H "Content-Type: application/json" \
-    -d "$track_payload" \
-    "$API/edits/$edit_id/tracks/$PLAY_TRACK")
-  if ! echo "$track_resp" | jq -e '.track' >/dev/null 2>&1; then
-    log "$warn Track '$PLAY_TRACK' aktualisieren fehlgeschlagen: $track_resp"
-    return 0
-  fi
-
-  # 5. Edit committen
-  local commit_resp
-  commit_resp=$(curl -sS -X POST "${AUTH[@]}" -H "Content-Length: 0" "$API/edits/$edit_id:commit")
-  if ! echo "$commit_resp" | jq -e '.id' >/dev/null 2>&1; then
-    log "$warn Edit-Commit fehlgeschlagen: $commit_resp"
-    return 0
-  fi
-
-  log "Play-Console: Release auf Track '$PLAY_TRACK' veroeffentlicht (versionCode=$version_code_play)"
-}
 
 # Build (optional)
 if [[ "$SKIP_BUILD" -eq 0 ]]; then
@@ -255,6 +143,16 @@ log "Release: $RELEASE_URL"
 log "AAB:     $ASSET_URL"
 
 # Play-Console-Upload (gleiche Release-Notes wie im Forgejo-Release).
+# Fehler hier darf den manuellen Forgejo-Release nicht ruinieren — der ist
+# schon angelegt. Daher Return-Code abfangen und nur loggen.
+set +e
 play_console_upload "$AAB" "$NOTES" "$VERSION_NAME"
+PLAY_RC=$?
+set -e
+case $PLAY_RC in
+  0) log "Play-Console-Upload OK." ;;
+  2) log "Play-Console-Upload uebersprungen (Service-Account fehlt)." ;;
+  *) log "Play-Console-Upload fehlgeschlagen (rc=$PLAY_RC) — Forgejo-Release bleibt erhalten." ;;
+esac
 
 log "Fertig."
