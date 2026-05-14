@@ -1,7 +1,7 @@
 // Smoke-Test für Aufgabe 1137c (Auto-Cleanup-Cron 14/90).
 //
 // Importiert den echten Server in einem Test-DB-Pfad + Random-Port, seedet
-// User-Rows mit künstlichen Heartbeats, ruft runAutoCleanupCron, prüft den
+// User-Rows mit künstlichen Heartbeats, ruft runAutoCleanup1137c, prüft den
 // Endzustand: Tag-14 → Abo expired, Tag-90 → ID gelöscht + Tombstone, EUDI-
 // Gruppen → Schutz/Cleanup auf Gruppen-Ebene. Lauf: `node signaling-server/auto-cleanup.smoke.mjs`.
 
@@ -15,7 +15,7 @@ for (const p of [TEST_DB, TEST_DB + '-wal', TEST_DB + '-shm']) {
 process.env.DB_PATH = TEST_DB;
 process.env.PORT = '0';
 
-const { runAutoCleanupCron } = await import('./server.js');
+const { runAutoCleanup1137c } = await import('./server.js');
 const { openDb } = await import('./db.js');
 
 const db = openDb(TEST_DB);
@@ -66,8 +66,8 @@ const before = db.exec(
 );
 console.table(before[0]?.values || []);
 
-const result = await runAutoCleanupCron();
-console.log('--- runAutoCleanupCron result ---', result);
+const result = await runAutoCleanup1137c();
+console.log('--- runAutoCleanup1137c result ---', result);
 
 const after = db.exec(`SELECT aregoland_id, abo_status FROM user_auth ORDER BY aregoland_id`);
 const survivors = new Map((after[0]?.values || []).map(([id, abo]) => [id, abo]));
@@ -96,7 +96,7 @@ expect(tombSet.has('AC-SOLO-T90'), 'AC-SOLO-T90: Tombstone gesetzt');
 expect(tombSet.has('AC-EUDI-T90-A'), 'AC-EUDI-T90-A: Tombstone gesetzt');
 expect(tombSet.has('AC-EUDI-T90-B'), 'AC-EUDI-T90-B: Tombstone gesetzt');
 
-const result2 = await runAutoCleanupCron();
+const result2 = await runAutoCleanup1137c();
 expect(result2.cancelled === 0, 'zweiter Run: kein erneutes Abo-Cancel (Idempotenz)');
 expect(result2.deleted === 0, 'zweiter Run: keine erneute Löschung (Idempotenz)');
 

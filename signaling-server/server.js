@@ -603,86 +603,109 @@ async function deleteAccountForUser(initiatorAregolandId) {
   return { deleted_count: ids.length };
 }
 
-// Auto-Cleanup-Cron (Aufgabe 1137c): durchsetzt 14/90-Tage-Inaktivitäts-Fristen.
-// Frist-Logik mit EUDI-Hash auf Gruppen-Ebene (max(letzter_heartbeat) über alle
-// verknüpften IDs); ohne EUDI-Hash pro Aregoland-ID.
-//
-// * effective_hb < 90 Tage alt → komplettes Löschen (gleicher Pfad wie Sub a)
-// * effective_hb < 14 Tage alt → abo_status='expired' + Play-Billing-Cancel-Stub
-//
-// Idempotent: kann beliebig oft laufen, bereits canceled oder gelöschte IDs
-// werden nicht erneut angefasst.
-export async function runAutoCleanupCron() {
+// Auto-Cleanup-Cron (Aufgabe 1137c, Variante C): durchsetzt 14/90-Tage-Inaktivität.
+// Frist-Logik:
+//   * EUDI-Hash vorhanden → Gruppen-MAX(letzter_heartbeat) über alle verknüpften
+//     Aregoland-IDs entscheidet. Solange ein Gerät einen Heartbeat sendet, läuft
+//     kein Timer für die ganze Gruppe.
+//   * Kein EUDI-Hash → Frist pro Aregoland-ID.
+// Aktionen:
+//   * effective_hb < 14 d → abo_status='expired' + cancelPlayBillingSubscription-Stub
+//   * effective_hb < 90 d → deleteAccountForUser (gleicher Pfad wie Sub a 1137a),
+//     pro EUDI-Gruppe genau einmal (deleteAccountForUser räumt die ganze Gruppe).
+// Idempotent: ein Folge-Lauf findet keine neuen Kandidaten.
+export async function runAutoCleanup1137c() {
   if (!db) return { cancelled: 0, deleted: 0 };
   const now = Date.now();
-  const cutoff14 = new Date(now - 14 * 24 * 60 * 60 * 1000).toISOString();
-  const cutoff90 = new Date(now - 90 * 24 * 60 * 60 * 1000).toISOString();
+  const cutoff14Ms = now - 14 * 24 * 60 * 60 * 1000;
+  const cutoff90Ms = now - 90 * 24 * 60 * 60 * 1000;
 
-  // Pro Aregoland-ID: eindeutiger EUDI-Hash (Link-Tabelle bevorzugt, Legacy-Feld
-  // als Fallback) + effektiver Heartbeat (Gruppen-Max bei EUDI-Hash, sonst eigen).
-  let rows;
+  // user_auth einlesen — Heartbeat + Abo-Status + Legacy-EUDI-Hash pro ID.
+  let authRows;
   try {
-    rows = db.exec(`
-      WITH eudi_for_id AS (
-        SELECT ua.aregoland_id AS aregoland_id,
-               COALESCE(
-                 (SELECT eil.eudi_hash FROM eudi_identity_link eil
-                  WHERE eil.aregoland_id = ua.aregoland_id LIMIT 1),
-                 ua.eudi_hash
-               ) AS eudi_hash
-        FROM user_auth ua
-      ),
-      group_max_hb AS (
-        SELECT efi.eudi_hash AS eudi_hash, MAX(ua.letzter_heartbeat) AS max_hb
-        FROM eudi_for_id efi
-        JOIN user_auth ua ON ua.aregoland_id = efi.aregoland_id
-        WHERE efi.eudi_hash IS NOT NULL
-        GROUP BY efi.eudi_hash
-      )
-      SELECT ua.aregoland_id,
-             ua.abo_status,
-             COALESCE(gmh.max_hb, ua.letzter_heartbeat) AS effective_hb
-      FROM user_auth ua
-      JOIN eudi_for_id efi ON efi.aregoland_id = ua.aregoland_id
-      LEFT JOIN group_max_hb gmh ON gmh.eudi_hash = efi.eudi_hash
-    `);
+    const res = db.exec(
+      `SELECT aregoland_id, abo_status, letzter_heartbeat, eudi_hash FROM user_auth`
+    );
+    authRows = res.length ? res[0].values : [];
   } catch (err) {
-    console.error('[Auto-Cleanup] Query fehlgeschlagen:', err.message);
+    console.error('[Auto-Cleanup-1137c] user_auth-Read fehlgeschlagen:', err.message);
     return { cancelled: 0, deleted: 0 };
   }
+  if (!authRows.length) return { cancelled: 0, deleted: 0 };
 
-  if (!rows.length) return { cancelled: 0, deleted: 0 };
+  // eudi_identity_link einlesen — neues Multi-Device-Mapping bevorzugt.
+  let linkRows;
+  try {
+    const res = db.exec(`SELECT aregoland_id, eudi_hash FROM eudi_identity_link`);
+    linkRows = res.length ? res[0].values : [];
+  } catch {
+    linkRows = [];
+  }
+  const eudiByAregolandId = new Map(); // aregoland_id → eudi_hash
+  for (const [id, hash] of linkRows) if (id && hash) eudiByAregolandId.set(id, hash);
 
-  const toDelete = [];
-  const toCancelOnly = [];
-  for (const row of rows[0].values) {
-    const [aregolandId, aboStatus, effectiveHb] = row;
-    if (!aregolandId || !effectiveHb) continue;
-    if (effectiveHb < cutoff90) {
-      toDelete.push(aregolandId);
-    } else if (effectiveHb < cutoff14 && aboStatus !== 'expired') {
-      toCancelOnly.push(aregolandId);
+  // Gruppen-MAX im Application-Code: pro EUDI-Hash das jüngste letzter_heartbeat.
+  const groupMaxHb = new Map(); // eudi_hash → max ISO-Timestamp
+  for (const [id, , hb, legacyHash] of authRows) {
+    const hash = eudiByAregolandId.get(id) || legacyHash;
+    if (!hash || !hb) continue;
+    const prev = groupMaxHb.get(hash);
+    if (!prev || hb > prev) groupMaxHb.set(hash, hb);
+  }
+
+  const toCancel = new Set();           // Aregoland-IDs für Tag-14-Abo-Cancel
+  const groupsToDelete = new Set();     // EUDI-Gruppen für Tag-90-Löschung
+  const singlesToDelete = new Set();    // Aregoland-IDs ohne EUDI für Tag-90-Löschung
+
+  for (const [aregolandId, aboStatus, hb, legacyHash] of authRows) {
+    if (!aregolandId || !hb) continue;
+    const hash = eudiByAregolandId.get(aregolandId) || legacyHash;
+    const effectiveHb = hash ? (groupMaxHb.get(hash) || hb) : hb;
+    const effectiveMs = Date.parse(effectiveHb);
+    if (Number.isNaN(effectiveMs)) continue;
+
+    if (effectiveMs < cutoff90Ms) {
+      // Tag-90 hat Vorrang — Cancel-Schritt entfällt, weil die ID ohnehin weg ist.
+      if (hash) groupsToDelete.add(hash);
+      else singlesToDelete.add(aregolandId);
+    } else if (effectiveMs < cutoff14Ms && aboStatus !== 'expired') {
+      toCancel.add(aregolandId);
     }
   }
 
   let deleted = 0;
-  for (const id of toDelete) {
+  // Pro EUDI-Gruppe genau einmal: ein beliebiger Member trägt die Löschung.
+  for (const hash of groupsToDelete) {
+    let initiator = null;
+    for (const [id, , , legacyHash] of authRows) {
+      const h = eudiByAregolandId.get(id) || legacyHash;
+      if (h === hash) { initiator = id; break; }
+    }
+    if (!initiator) continue;
     try {
-      await deleteAccountForUser(id);
-      deleted += 1;
+      const res = await deleteAccountForUser(initiator);
+      deleted += res?.deleted_count || 0;
     } catch (err) {
-      console.error('[Auto-Cleanup] Löschung fehlgeschlagen für', id, err.message);
+      console.error('[Auto-Cleanup-1137c] Gruppen-Löschung fehlgeschlagen für', hash, err.message);
+    }
+  }
+  for (const id of singlesToDelete) {
+    try {
+      const res = await deleteAccountForUser(id);
+      deleted += res?.deleted_count || 0;
+    } catch (err) {
+      console.error('[Auto-Cleanup-1137c] Löschung fehlgeschlagen für', id, err.message);
     }
   }
 
   let cancelled = 0;
-  for (const id of toCancelOnly) {
+  for (const id of toCancel) {
     try { cancelPlayBillingSubscription(id); } catch {}
     try {
       db.run(`UPDATE user_auth SET abo_status = 'expired' WHERE aregoland_id = ?`, [id]);
       cancelled += 1;
     } catch (err) {
-      console.error('[Auto-Cleanup] Abo-Cancel fehlgeschlagen für', id, err.message);
+      console.error('[Auto-Cleanup-1137c] Abo-Cancel fehlgeschlagen für', id, err.message);
     }
   }
 
@@ -690,7 +713,7 @@ export async function runAutoCleanupCron() {
 }
 
 // Cronjob: täglich inaktive Spaces löschen (älter als 30 Tage) + abgelaufene Directory-Einträge (3 Tage)
-setInterval(async () => {
+setInterval(() => {
   if (!db) return;
   const spaceCutoff = new Date(Date.now() - INACTIVITY_DAYS * 24 * 60 * 60 * 1000).toISOString();
   db.run(`DELETE FROM public_spaces WHERE letzte_aktivitaet < ?`, [spaceCutoff]);
@@ -707,9 +730,10 @@ setInterval(async () => {
   db.run(`DELETE FROM fsk_approved_spaces WHERE code_eingeloest = 0 AND code_gueltig_bis < ?`, [now]);
   // Auto-Cleanup 14/90 (Aufgabe 1137c): Inaktivitäts-Fristen durchsetzen.
   // EUDI-Gruppen-Ebene wenn EUDI-Hash vorhanden, sonst pro Aregoland-ID.
-  try { await runAutoCleanupCron(); } catch (err) {
-    console.error('[Auto-Cleanup] unerwarteter Fehler:', err.message);
-  }
+  // Fire-and-forget — Cron-Tick wartet nicht auf das Cleanup-Promise.
+  runAutoCleanup1137c().catch((err) => {
+    console.error('[Auto-Cleanup-1137c] unerwarteter Fehler:', err.message);
+  });
   // Audit-Log: Einträge älter als 90 Tage automatisch löschen
   const auditCutoff = new Date(Date.now() - 90 * 24 * 60 * 60 * 1000).toISOString();
   db.run(`DELETE FROM guardian_audit_log WHERE zeitstempel < ?`, [auditCutoff]);
