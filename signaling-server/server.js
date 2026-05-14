@@ -718,7 +718,7 @@ export async function runAutoCleanup1137c() {
 }
 
 // Cronjob: täglich inaktive Spaces löschen (älter als 30 Tage) + abgelaufene Directory-Einträge (3 Tage)
-setInterval(() => {
+function runMaintenanceTick() {
   if (!db) return;
   const spaceCutoff = new Date(Date.now() - INACTIVITY_DAYS * 24 * 60 * 60 * 1000).toISOString();
   db.run(`DELETE FROM public_spaces WHERE letzte_aktivitaet < ?`, [spaceCutoff]);
@@ -761,7 +761,11 @@ setInterval(() => {
   // Geräte sicher über 410/account_deleted resetet, der Tombstone wird obsolet.
   const tombstoneCutoff = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString();
   db.run(`DELETE FROM deleted_aregoland_ids WHERE deleted_at < ?`, [tombstoneCutoff]);
-}, 60 * 60 * 1000).unref(); // stündlich (war: täglich; ARE-341 fordert 1h-Intervall)
+}
+setInterval(runMaintenanceTick, 60 * 60 * 1000).unref(); // stündlich (war: täglich; ARE-341 fordert 1h-Intervall)
+// Aufgabe 1137c: Beim Server-Start einmal nach 60 s — verhindert, dass
+// auf-restartete Server eine volle Stunde lang den 14/90-Cleanup-Cron verpassen.
+setTimeout(runMaintenanceTick, 60_000).unref();
 
 // ── In-Memory Stores ──────────────────────────────────────────────────────────
 const codes        = new Map(); // code → { payload, expires }
@@ -2149,6 +2153,16 @@ const server = createServer(async (req, res) => {
         firstName: r[3], lastName: r[4], nickname: r[5], displayName: r[6],
         calls_enabled: !!r[7], max_call_participants: r[8] ?? 2,
       })) : [];
+
+      // Aufgabe 1137c: `/whoami` ist der Polling-Endpoint der App. Heartbeat
+      // hier mit-aktualisieren, damit der 14/90-Cleanup-Cron eine ID nicht
+      // als „inaktiv" wertet, wenn nur die WS-Verbindung gerade nicht offen ist.
+      try {
+        db.run(
+          `UPDATE user_auth SET letzter_heartbeat = ? WHERE aregoland_id = ?`,
+          [new Date().toISOString(), aregolandId]
+        );
+      } catch {}
 
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ aregoland_id: aregolandId, abo_status, abo_gueltig_bis, fsk_stufe, guardian_1, guardian_2, nickname_self_edit: !!nickname_self_edit, guardian_settings_allowed: guardian_settings_allowed === null ? true : !!guardian_settings_allowed, calls_enabled: !!calls_enabled, max_call_participants: max_call_participants ?? 2, is_child, linked_children }));
