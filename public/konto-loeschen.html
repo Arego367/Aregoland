@@ -6,7 +6,7 @@
   <link rel="icon" href="/favicon.ico" />
   <title>Konto löschen — Aregoland</title>
   <meta name="theme-color" content="#1D4ED8" />
-  <meta name="description" content="So löschst du dein Aregoland-Konto — mit oder ohne Gerätezugriff." />
+  <meta name="description" content="So löschst du dein Aregoland-Konto — App-Reset, endgültige Löschung, Auto-Cleanup." />
   <meta name="robots" content="noindex,nofollow" />
   <style>
     *, *::before, *::after { box-sizing: border-box; }
@@ -50,9 +50,13 @@
     .intro strong { color: #dbeafe; }
     h2 {
       color: #fff; font-size: 1.2rem; font-weight: 600;
-      margin: 2rem 0 0.75rem; letter-spacing: -0.005em;
+      margin: 2.25rem 0 0.75rem; letter-spacing: -0.005em;
     }
     h2:first-of-type { margin-top: 0; }
+    h3 {
+      color: #f3f4f6; font-size: 1rem; font-weight: 600;
+      margin: 1.25rem 0 0.5rem;
+    }
     p { margin: 0 0 0.85rem; color: #d1d5db; }
     ol, ul { margin: 0 0 0.85rem; padding-left: 1.25rem; color: #d1d5db; }
     ol li, ul li { margin-bottom: 0.4rem; }
@@ -63,6 +67,47 @@
       font-size: 0.88em;
       color: #f3f4f6;
     }
+    .section-card {
+      background: rgba(31, 41, 55, 0.5);
+      border: 1px solid rgba(75, 85, 99, 0.4);
+      border-radius: 0.5rem;
+      padding: 1rem 1.1rem;
+      margin-bottom: 1.25rem;
+    }
+    .section-card h2 { margin-top: 0; }
+    .retention-table {
+      width: 100%;
+      border-collapse: collapse;
+      margin: 0.5rem 0 1rem;
+      font-size: 0.9rem;
+    }
+    .retention-table th,
+    .retention-table td {
+      text-align: left;
+      padding: 0.55rem 0.7rem;
+      border-bottom: 1px solid rgba(75, 85, 99, 0.4);
+      vertical-align: top;
+      color: #d1d5db;
+    }
+    .retention-table th {
+      color: #f3f4f6;
+      font-weight: 600;
+      background: rgba(55, 65, 81, 0.35);
+      border-bottom: 1px solid rgba(107, 114, 128, 0.5);
+    }
+    .retention-table tr:last-child td { border-bottom: none; }
+    .support {
+      background: rgba(16, 185, 129, 0.08);
+      border: 1px solid rgba(16, 185, 129, 0.3);
+      border-radius: 0.5rem;
+      padding: 0.85rem 1rem;
+      margin-top: 2rem;
+      color: #a7f3d0;
+      font-size: 0.95rem;
+    }
+    .support strong { color: #d1fae5; }
+    .support a { color: #6ee7b7; }
+    .support a:hover { color: #a7f3d0; }
     .meta {
       margin-top: 3rem;
       padding-top: 1.5rem;
@@ -72,6 +117,12 @@
     }
     a { color: #93c5fd; }
     a:hover { color: #bfdbfe; }
+
+    @media (max-width: 520px) {
+      .retention-table { font-size: 0.85rem; }
+      .retention-table th,
+      .retention-table td { padding: 0.45rem 0.5rem; }
+    }
   </style>
 </head>
 <body>
@@ -79,7 +130,7 @@
     <div class="inner">
       <a class="back" href="/">← Zurück zur Startseite</a>
       <h1>Konto löschen</h1>
-      <p class="sub">So entfernst du deine Aregoland-ID.</p>
+      <p class="sub">App-Reset, endgültige Löschung, Auto-Cleanup — die drei Wege im Überblick.</p>
     </div>
   </header>
 
@@ -87,33 +138,79 @@
     <div class="intro">
       Aregoland speichert <strong>kein klassisches Server-Konto</strong>. Deine
       Identität (Aregoland-ID) lebt kryptographisch lokal auf deinem Gerät.
-      Konto löschen funktioniert daher anders als bei den meisten Apps.
+      „Konto löschen" gibt es deshalb in drei Varianten — wähle die, die zu
+      deiner Situation passt.
     </div>
 
-    <h2>Mit Gerätezugriff — sofort</h2>
-    <ol>
-      <li>Aregoland-App öffnen</li>
-      <li>Mein Konto → Einstellungen → ganz unten unter „Gefahrenzone": <strong>Konto zurücksetzen</strong></li>
-      <li>Zweistufige Bestätigung</li>
-      <li>Fertig — alle lokalen Daten sind weg, Aregoland-ID gilt nicht mehr</li>
-    </ol>
+    <div class="section-card">
+      <h2>1. App-Reset — lokale Leerung</h2>
+      <p>
+        Setzt nur das Gerät zurück. Deine Aregoland-ID, der EUDI-Hash und der
+        zugehörige Server-Eintrag bleiben bestehen. Wer die Wiederherstellungs-Datei
+        oder den EUDI-Wallet-Login besitzt, kann die gleiche Identität später wieder
+        auf einem Gerät einrichten.
+      </p>
+      <h3>So geht's:</h3>
+      <ol>
+        <li>Aregoland-App öffnen</li>
+        <li>Mein Konto → Einstellungen → ganz unten in der roten Box „Gefahrenzone": <strong>Konto zurücksetzen</strong></li>
+        <li>Zweistufige Bestätigung</li>
+        <li>Fertig — die lokalen Identitäts- und Kontakt-Daten sind weg, die App startet im Welcome-Screen</li>
+      </ol>
+      <p>
+        Sinnvoll, wenn du das Gerät weitergibst, neu aufsetzt oder einfach von vorn anfangen
+        willst, ohne deine Aregoland-ID dauerhaft aufzugeben.
+      </p>
+    </div>
 
-    <h2>Ohne Gerätezugriff (verlorenes Handy etc.) — automatisch</h2>
-    <p>
-      Wenn du keinen Zugriff mehr auf dein Gerät hast, kannst du keine Aktion
-      mehr durchführen — und genau das ist Privacy-Feature, nicht Bug. Niemand
-      sonst kann dein Konto übernehmen, weil der kryptographische Schlüssel
-      verloren ist.
-    </p>
-    <p>Dein Konto läuft dann <strong>automatisch nach Inaktivität aus</strong>:</p>
-    <ul>
-      <li><strong>Ohne EUDI-Verifizierung:</strong> Aregoland-ID-Server-Eintrag wird nach 3–6 Monaten gelöscht</li>
-      <li><strong>Mit EUDI-Verifizierung:</strong> 1 Jahr Inaktivität, dann Löschung</li>
-    </ul>
-    <p>
-      „Aktivität" heißt: der Aregoland-Server hat mindestens einen Heartbeat
-      von einem deiner Geräte gesehen.
-    </p>
+    <div class="section-card">
+      <h2>2. Konto-Löschung — endgültig</h2>
+      <p>
+        Entfernt deine Aregoland-ID samt Server-Eintrag (EUDI-Hash-Verknüpfung, Public Key,
+        Heartbeat, Raum-Mitgliedschaften, Push-Subscriptions, Pre-Keys). Nach dieser Aktion
+        ist <strong>keine Wiederherstellung mehr möglich</strong> — auch nicht über den
+        EUDI-Wallet.
+      </p>
+      <h3>So geht's:</h3>
+      <ol>
+        <li>App-Reset wie unter 1. durchführen (lokale Daten entfernen)</li>
+        <li>Keine Aregoland-App mehr auf einem anderen Gerät mit dieser ID online bringen — sonst startet der Heartbeat neu und die ID bleibt aktiv</li>
+        <li>Den Server-Eintrag entfernen lassen: entweder per Auto-Cleanup abwarten (siehe 3.) oder per E-Mail an <a href="mailto:support@aregoland.de">support@aregoland.de</a> die sofortige Löschung beantragen</li>
+      </ol>
+      <p>
+        Hintergrund: Aregoland kennt keine Web-Login-Schicht, mit der wir dich am Server
+        zweifelsfrei als Eigentümer einer Aregoland-ID erkennen könnten. Eine sofortige
+        Selbstbedienungs-Löschung ohne Gerät hätten wir nicht zuverlässig sicher hinbekommen,
+        ohne wieder Klar-Identität zu speichern — also läuft der Endgültig-Weg über
+        Support-Anfrage oder Auto-Cleanup.
+      </p>
+    </div>
+
+    <div class="section-card">
+      <h2>3. Auto-Cleanup — automatisch nach Inaktivität</h2>
+      <p>
+        Wenn du keinen Zugriff mehr auf dein Gerät hast (verloren, gestohlen, kaputt),
+        kannst du gar keine Aktion mehr durchführen — und genau das ist Privacy-Feature,
+        nicht Bug. Niemand sonst kann dein Konto übernehmen, weil der kryptographische
+        Schlüssel verloren ist.
+      </p>
+      <p>Dein Konto läuft dann <strong>automatisch nach Inaktivität aus</strong>:</p>
+      <ul>
+        <li><strong>Aregoland-ID-Server-Eintrag:</strong> 90 Tage ohne Heartbeat → automatische Löschung (samt Verwalter-Verknüpfungen)</li>
+        <li><strong>Pre-Key-Bundles (E2E-Verschlüsselung):</strong> 30 Tage ohne Update → entfernt</li>
+        <li><strong>Push-Subscriptions:</strong> 90 Tage ohne Update → entfernt</li>
+        <li><strong>Raum-Mitgliedschaften:</strong> 30 Tage ohne Aktivität → entfernt</li>
+      </ul>
+      <p>
+        „Aktivität" heißt: der Aregoland-Server hat mindestens einen Heartbeat von einem
+        deiner Geräte gesehen. Sobald dein letztes Gerät offline bleibt, läuft die Frist.
+      </p>
+      <p>
+        <em>Geplant (siehe Roadmap, noch nicht live):</em> nach EUDI-Verifizierung wird die
+        Heartbeat-Frist auf <strong>1 Jahr</strong> verlängert. Aktuell gilt 90 Tage für
+        alle Aregoland-IDs einheitlich.
+      </p>
+    </div>
 
     <h2>Was passiert beim Löschen</h2>
     <ul>
@@ -123,12 +220,92 @@
       <li>Lokale Daten sind durch den App-Reset entfernt (bei „Konto zurücksetzen") oder durch Geräteverlust unzugänglich</li>
     </ul>
 
+    <h2>Welche Server-Daten Aregoland überhaupt speichert</h2>
+    <p>
+      Aregoland speichert das technisch notwendige Minimum, damit Routing zwischen Geräten
+      und Kinderschutz funktionieren. Folgende Tabelle listet alle Server-Datenkategorien
+      mit Aufbewahrungsdauer und Zweck.
+    </p>
+    <table class="retention-table">
+      <thead>
+        <tr>
+          <th>Daten</th>
+          <th>Aufbewahrung</th>
+          <th>Zweck</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td>Aregoland-ID, Public Key, EUDI-Hash, Heartbeat-Zeitstempel</td>
+          <td>90 Tage Inaktivität</td>
+          <td>Routing zwischen Geräten, Kinderschutz, Missbrauchsprävention</td>
+        </tr>
+        <tr>
+          <td>Raum-Mitgliedschaften (öffentliche Spaces)</td>
+          <td>30 Tage ohne Heartbeat</td>
+          <td>Raum-Anzeige, Mitglieder-Routing</td>
+        </tr>
+        <tr>
+          <td>User-Directory (Adressbuch-Discovery)</td>
+          <td>3 Tage ohne Update</td>
+          <td>Kontakt finden per Nutzername</td>
+        </tr>
+        <tr>
+          <td>Push-Subscriptions (FCM/Web-Push-Tokens)</td>
+          <td>90 Tage ohne Update</td>
+          <td>Push-Benachrichtigungen zustellen</td>
+        </tr>
+        <tr>
+          <td>Pre-Key-Bundles (X3DH-Initial-Keys)</td>
+          <td>30 Tage ohne Update</td>
+          <td>Erst-Verschlüsselung neuer Chats</td>
+        </tr>
+        <tr>
+          <td>FSK-Genehmigungen für Räume</td>
+          <td>30 Tage ohne Heartbeat</td>
+          <td>FSK-Stufen-Durchsetzung (Kinderschutz)</td>
+        </tr>
+        <tr>
+          <td>Verwalter-Audit-Log (Eltern-Aktionen)</td>
+          <td>90 Tage</td>
+          <td>Nachvollziehbarkeit Eltern-Kontrolle</td>
+        </tr>
+        <tr>
+          <td>Pending-Inbox (verschlüsselter Cipher-Text bei Offline-Empfänger)</td>
+          <td>24 Stunden (nur RAM)</td>
+          <td>Zustellung wenn Empfänger wieder online</td>
+        </tr>
+        <tr>
+          <td>Pending Child-Profile-Sync</td>
+          <td>48 Stunden</td>
+          <td>Eltern-Kind-Profil-Übergabe an neue Geräte</td>
+        </tr>
+        <tr>
+          <td>Nginx Access-Logs (Zeitstempel, IP, URL, User-Agent)</td>
+          <td>28 Tage (4 × wöchentliche Rotation)</td>
+          <td>Security, Missbrauchs-Erkennung, Fehleranalyse</td>
+        </tr>
+      </tbody>
+    </table>
+    <p>
+      Cleanup läuft stündlich als Cronjob im Signaling-Server. Wo „Inaktivität" steht,
+      ist gemeint: in diesem Zeitraum hat der Server keinen Heartbeat vom Gerät gesehen.
+    </p>
+
     <h2>Was Aregoland gar nicht erst speichert</h2>
     <ul>
       <li>Keine privaten Inhalte (Chats, Termine, Aufgaben) — die liegen nur auf den Geräten der Nutzer (P2P/E2E)</li>
       <li>Keine Klar-Identitäten (Name, Adresse, E-Mail, Telefonnummer)</li>
       <li>Bei EUDI-Verifizierung: nur der Hash, nie die echten Daten</li>
+      <li>Kein Werbe- oder Tracking-Profil — Aregoland finanziert sich über Abo, nicht über Daten</li>
     </ul>
+
+    <div class="support">
+      <strong>Hilfe nötig?</strong> Falls etwas nicht funktioniert, du eine sofortige
+      Server-seitige Löschung beantragen willst oder Fragen zu deinen Daten hast — schreib
+      an <a href="mailto:support@aregoland.de">support@aregoland.de</a>. Wir antworten
+      persönlich.
+    </div>
 
     <p class="meta">
       Mehr zum Umgang mit deinen Daten:
