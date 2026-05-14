@@ -8,7 +8,7 @@ import {
   Pin, ThumbsUp, MessageSquare, Megaphone, Newspaper, Send, Lock, Layers,
   Paperclip, Mic, Play, Pause, Download, AtSign, Image as ImageIcon, FileText, Square,
   Search, Tag, CheckCircle2, Hammer, Sparkles, Map, ArrowUpDown, SortAsc, EyeOff, Camera, RotateCcw, Copy, LogOut, Phone, Video,
-  ClipboardList, Filter, Bell, BellOff
+  ClipboardList, Filter, Bell, BellOff, BarChart3
 } from "lucide-react";
 import { useTranslation } from 'react-i18next';
 import i18n from '@/i18n/i18n';
@@ -38,6 +38,7 @@ import { roadmapSections, type RoadmapStatus } from "@/app/data/roadmap-cards";
 import SpaceCallOverlay from "./SpaceCallOverlay";
 import AddParticipantSheet from "./AddParticipantSheet";
 import PrivacyPolicy from "./PrivacyPolicy";
+import { TransparencyPanel } from "./TransparencyPanel";
 import { SpaceCallManager, type SpaceCallState, type SpaceCallMode, type SpaceCallParticipant, type CallMediaType } from "@/app/lib/space-call-manager";
 import { notifySpacesChanged } from "@/app/lib/spaces-events";
 import { getRoomFloatingSettings, setRoomFloatingSettings, type RoomNotificationsMode } from "@/app/lib/menschen-rooms";
@@ -3132,13 +3133,13 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
 
   // ── OFFICIAL AREGOLAND SPACE DETAIL ──
   if (view === "detail" && selectedSpace?.id === AREGOLAND_OFFICIAL_ID) {
-    type OfficialTab = "overview" | "news" | "about" | "support" | "world" | "privacy";
-    const currentOfficialTab = (["overview", "news", "about", "support", "world", "privacy"].includes(activeTab as string) ? activeTab : "overview") as OfficialTab;
-    const officialTabLabel: Record<OfficialTab, string> = { overview: "Aregoland", news: "Neuigkeiten", about: "Über", support: "Support", world: "World", privacy: "Datenschutz" };
+    type OfficialTab = "overview" | "news" | "about" | "support" | "world" | "privacy" | "transparency";
+    const currentOfficialTab = (["overview", "news", "about", "support", "world", "privacy", "transparency"].includes(activeTab as string) ? activeTab : "overview") as OfficialTab;
+    const officialTabLabel: Record<OfficialTab, string> = { overview: "Aregoland", news: "Neuigkeiten", about: "Über", support: "Support", world: "World", privacy: "Datenschutz", transparency: "Transparenz" };
 
     // Kachel-Reihenfolge
-    type OfficialTileId = "news" | "about" | "support" | "world" | "privacy";
-    const OFFICIAL_TILE_DEFAULTS: OfficialTileId[] = ["news", "about", "support", "world", "privacy"];
+    type OfficialTileId = "news" | "about" | "support" | "world" | "privacy" | "transparency";
+    const OFFICIAL_TILE_DEFAULTS: OfficialTileId[] = ["news", "about", "transparency", "support", "world", "privacy"];
     const loadOfficialTileOrder = (): OfficialTileId[] => {
       try {
         const raw: OfficialTileId[] = JSON.parse(localStorage.getItem("aregoland_official_tiles") ?? "[]");
@@ -3153,6 +3154,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     const officialTileConfig: Record<OfficialTileId, { icon: typeof Newspaper; gradient: string; label: string; desc: string; activity?: string }> = {
       news: { icon: Newspaper, gradient: "from-amber-600 to-orange-500", label: "Neuigkeiten", desc: "Updates & Ankündigungen", activity: `${(aregolandNews as unknown[]).length} Einträge` },
       about: { icon: Heart, gradient: "from-pink-600 to-rose-500", label: "Über", desc: "Hintergrund, Roadmap, Spenden" },
+      transparency: { icon: BarChart3, gradient: "from-violet-600 to-purple-500", label: "Transparenz", desc: "Konten, Räume, Einnahmen — alles offen" },
       support: { icon: MessageCircle, gradient: "from-blue-600 to-cyan-500", label: "Support", desc: "KI-Assistent", activity: "Bald verfügbar" },
       world: { icon: Globe, gradient: "from-cyan-600 to-teal-500", label: "World", desc: "Öffentlicher Feed", activity: "Bald verfügbar" },
       privacy: { icon: Shield, gradient: "from-emerald-600 to-green-500", label: "Datenschutz", desc: "DSGVO, E2E, kein Tracking" },
@@ -3545,6 +3547,8 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
               </div>
             </div>
           )}
+
+          {currentOfficialTab === "transparency" && <TransparencyPanel />}
         </div>
       </div>
     );

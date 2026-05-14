@@ -7,6 +7,7 @@
  *
  *  POST /spaces        → Öffentlichen Space registrieren / aktualisieren (Heartbeat)
  *  GET  /spaces        → Alle öffentlichen Spaces abrufen (sortierbar)
+ *  GET  /api/public-stats → Transparenz-Stats (1138, anonym, Snapshot stündlich)
  *  GET  /spaces/tags   → Alle einzigartigen Tags
  *  DELETE /spaces/:id  → Space aus öffentlicher Liste entfernen
  *
@@ -87,6 +88,12 @@ const FORGEJO_BASE = process.env.FORGEJO_BASE || 'https://forgejo.aregoland.de';
 const FORGEJO_REPO = process.env.FORGEJO_REPO || 'Aregoland/aregoland';
 const FORGEJO_SUPPORT_BOT_TOKEN = process.env.FORGEJO_SUPPORT_BOT_TOKEN || '';
 const SUPPORT_LABEL_DEFAULTS = ['triage', 'support'];
+
+// Aufgabe 1138 — Transparenz-Stats: Datenschutz-Threshold + monatliche Server-Kosten.
+// Server-Kosten als Festwert in der Env (signaling-server/.env via aregoland-signaling.service);
+// Aras pflegt den Wert, wenn sich Hetzner/Domains/S3-Kosten ändern. Default 0 → "—" in UI.
+const STATS_PRIVACY_THRESHOLD = 10;
+const STATS_MONTHLY_COSTS_EUR = Number.parseFloat(process.env.PUBLIC_STATS_MONTHLY_COSTS_EUR ?? '0') || 0;
 
 // ── SQLite initialisieren ─────────────────────────────────────────────────────
 // better-sqlite3 mit WAL-Mode (siehe db.js). WAL erlaubt mehrere Prozesse auf
@@ -387,6 +394,30 @@ async function initDb() {
       deleted_at   TEXT NOT NULL
     )
   `);
+  // Aufgabe 1138: deletion_reason ('manual' | 'auto_cleanup' | 'theft') auf der
+  // Tombstone-Zeile. Wird im computeStatsSnapshot nicht direkt ausgewertet
+  // (Counter sitzen in lifetime_counters), erleichtert aber forensische Checks.
+  try { db.run(`ALTER TABLE deleted_aregoland_ids ADD COLUMN deletion_reason TEXT DEFAULT NULL`); } catch {}
+
+  // Aufgabe 1138: Lifetime-Counter (KV) — kumulative Zähler, die aus den jetzigen
+  // Tabellen nicht rekonstruiert werden können (gelöschte IDs/Räume/Hashes).
+  // Wird beim Snapshot ausgewertet, niemals zurückgesetzt.
+  db.run(`
+    CREATE TABLE IF NOT EXISTS lifetime_counters (
+      counter_key TEXT PRIMARY KEY,
+      value       INTEGER NOT NULL DEFAULT 0
+    )
+  `);
+
+  // Aufgabe 1138: Stats-Snapshot — Cache der für /api/public-stats berechneten
+  // Werte. Wird stündlich vom MaintenanceTick aktualisiert, Endpoint liest nur.
+  db.run(`
+    CREATE TABLE IF NOT EXISTS stats_snapshot (
+      counter_key TEXT PRIMARY KEY,
+      value       INTEGER NOT NULL DEFAULT 0,
+      computed_at TEXT NOT NULL
+    )
+  `);
 }
 
 // ── Abo-Übernahme: Kind erbt Abo vom Verwalter wenn eigenes abgelaufen ──────
@@ -527,7 +558,7 @@ function pushAccountDeletedAndClose(aregolandId) {
 // `skipBillingCancel`: Diebstahl-Meldung (1137d) lässt das Abo unter den anderen
 // verknüpften IDs weiterlaufen — nur die eine ID verschwindet, der Play-Billing-
 // Stub wird übersprungen.
-async function purgeSingleAregolandId(aregolandId, { skipBillingCancel = false } = {}) {
+async function purgeSingleAregolandId(aregolandId, { skipBillingCancel = false, reason = 'unknown' } = {}) {
   // Backup-Blob aus Object Storage (Hetzner) entfernen, falls vorhanden
   try {
     const rows = db.exec(
@@ -560,6 +591,7 @@ async function purgeSingleAregolandId(aregolandId, { skipBillingCancel = false }
   try {
     const spaceRows = db.exec(`SELECT space_id FROM public_spaces WHERE gruender_id = ?`, [aregolandId]);
     if (spaceRows.length && spaceRows[0].values.length) {
+      const spacesRemoved = spaceRows[0].values.length;
       for (const row of spaceRows[0].values) {
         const spaceId = row[0];
         if (!spaceId) continue;
@@ -568,6 +600,8 @@ async function purgeSingleAregolandId(aregolandId, { skipBillingCancel = false }
         try { db.run(`DELETE FROM fsk_approved_spaces WHERE space_id = ?`, [spaceId]); } catch {}
       }
       db.run(`DELETE FROM public_spaces WHERE gruender_id = ?`, [aregolandId]);
+      // Aufgabe 1138: gelöschte Räume in den Lifetime-Counter eintragen.
+      bumpLifetimeCounter('spaces_deleted', spacesRemoved);
     }
   } catch {}
   // Verwalter-Verknüpfung in fremden user_auth-Zeilen lösen (Kind verliert Eltern,
@@ -577,15 +611,26 @@ async function purgeSingleAregolandId(aregolandId, { skipBillingCancel = false }
   // Eigentlicher user_auth-Eintrag zuletzt
   try { db.run(`DELETE FROM user_auth WHERE aregoland_id = ?`, [aregolandId]); } catch {}
 
-  // Tombstone setzen — verhindert Resurrection durch offline-Gerät
+  // Tombstone setzen — verhindert Resurrection durch offline-Gerät.
+  // Aufgabe 1138: deletion_reason für Forensik + Lifetime-Counter.
   const now = new Date().toISOString();
   try {
     db.run(
-      `INSERT INTO deleted_aregoland_ids (aregoland_id, deleted_at) VALUES (?, ?)
-       ON CONFLICT(aregoland_id) DO UPDATE SET deleted_at = excluded.deleted_at`,
-      [aregolandId, now]
+      `INSERT INTO deleted_aregoland_ids (aregoland_id, deleted_at, deletion_reason) VALUES (?, ?, ?)
+       ON CONFLICT(aregoland_id) DO UPDATE SET
+         deleted_at = excluded.deleted_at,
+         deletion_reason = excluded.deletion_reason`,
+      [aregolandId, now, reason]
     );
   } catch {}
+
+  // Aufgabe 1138: Lifetime-Counter für Transparenz-Stats.
+  // 'theft' wird unter 'manuell zurückgesetzt' subsummiert (User-initiierte Aktion).
+  if (reason === 'auto_cleanup') {
+    bumpLifetimeCounter('aregoland_ids_deleted_auto', 1);
+  } else if (reason === 'manual' || reason === 'theft') {
+    bumpLifetimeCounter('aregoland_ids_deleted_manual', 1);
+  }
 
   // Online-Geräte aufräumen
   pushAccountDeletedAndClose(aregolandId);
@@ -599,13 +644,109 @@ async function purgeSingleAregolandId(aregolandId, { skipBillingCancel = false }
 // Endgültige Konto-Löschung: räumt alle Aregoland-IDs unter dem gemeinsamen
 // EUDI-Hash; ohne EUDI nur die eine ID. Wird sowohl vom manuellen Reset
 // (`POST /account/delete`) als auch von Auto-Cleanup und Diebstahl-Meldung
-// (Aufgaben 1137c/1137d) genutzt.
-async function deleteAccountForUser(initiatorAregolandId) {
+// (Aufgaben 1137c/1137d) genutzt. `reason` fließt in den 1138-Lifetime-Counter.
+async function deleteAccountForUser(initiatorAregolandId, { reason = 'manual' } = {}) {
   const { ids } = collectAregolandIdsForDeletion(initiatorAregolandId);
   for (const id of ids) {
-    await purgeSingleAregolandId(id);
+    await purgeSingleAregolandId(id, { reason });
   }
   return { deleted_count: ids.length };
+}
+
+// ── Aufgabe 1138: Transparenz-Stats-Helpers ─────────────────────────────────
+// Lifetime-Counters speichern kumulative Werte (gelöschte IDs/Räume, EUDI-Hashes),
+// die aus den jetzigen Tabellen nicht rekonstruiert werden können, weil
+// Tombstones nach 30 Tagen verschwinden und das Schema sonst keine History hält.
+// Counters werden niemals zurückgesetzt.
+function bumpLifetimeCounter(key, delta = 1) {
+  if (!db) return;
+  try {
+    db.run(
+      `INSERT INTO lifetime_counters (counter_key, value) VALUES (?, ?)
+       ON CONFLICT(counter_key) DO UPDATE SET value = value + excluded.value`,
+      [key, delta]
+    );
+  } catch (err) {
+    console.error('[Stats-1138] Counter-Update fehlgeschlagen:', key, err.message);
+  }
+}
+
+function readLifetimeCounter(key) {
+  if (!db) return 0;
+  try {
+    const rows = db.exec(`SELECT value FROM lifetime_counters WHERE counter_key = ?`, [key]);
+    if (rows.length && rows[0].values.length) return Number(rows[0].values[0][0] ?? 0);
+  } catch {}
+  return 0;
+}
+
+function singleScalar(sql, params = []) {
+  if (!db) return 0;
+  try {
+    const rows = db.exec(sql, params);
+    if (rows.length && rows[0].values.length) return Number(rows[0].values[0][0] ?? 0);
+  } catch {}
+  return 0;
+}
+
+function writeSnapshotValue(key, value, computedAt) {
+  if (!db) return;
+  try {
+    db.run(
+      `INSERT INTO stats_snapshot (counter_key, value, computed_at) VALUES (?, ?, ?)
+       ON CONFLICT(counter_key) DO UPDATE SET
+         value = excluded.value,
+         computed_at = excluded.computed_at`,
+      [key, Math.max(0, Math.round(value)), computedAt]
+    );
+  } catch (err) {
+    console.error('[Stats-1138] Snapshot-Update fehlgeschlagen:', key, err.message);
+  }
+}
+
+// Berechnet alle Counter aus den jetzigen Tabellen + Lifetime-Counters und
+// schreibt sie in stats_snapshot. Wird stündlich vom MaintenanceTick angestoßen.
+function computeStatsSnapshot() {
+  if (!db) return;
+  const now = new Date().toISOString();
+
+  const idsActive = singleScalar(`SELECT COUNT(*) FROM user_auth`);
+  const idsDeletedAuto = readLifetimeCounter('aregoland_ids_deleted_auto');
+  const idsDeletedManual = readLifetimeCounter('aregoland_ids_deleted_manual');
+  const idsTotalCreated = idsActive + idsDeletedAuto + idsDeletedManual;
+
+  // EUDI-Hashes — Aktiv = COUNT(DISTINCT) in eudi_identity_link. Lifetime =
+  // max(counter, aktiv), damit Backfill-Differenz nicht negativ wird.
+  const eudiActive = singleScalar(`SELECT COUNT(DISTINCT eudi_hash) FROM eudi_identity_link`);
+  const eudiLifetime = Math.max(readLifetimeCounter('eudi_hashes_total_linked'), eudiActive);
+  const eudiWithDeleted = Math.max(0, eudiLifetime - eudiActive);
+
+  const spacesActive = singleScalar(`SELECT COUNT(*) FROM public_spaces`);
+  const spacesDeleted = readLifetimeCounter('spaces_deleted');
+  const spacesTotal = spacesActive + spacesDeleted;
+
+  const subscriptionsActive = singleScalar(
+    `SELECT COUNT(*) FROM user_auth WHERE abo_status = 'active'`
+  );
+  // 1€/aktiver User + 1€/aktivem öffentlichem Raum (Geld-Politik aus Card 9).
+  const monthlyRevenueEstimate = subscriptionsActive + spacesActive;
+
+  writeSnapshotValue('aregoland_ids_total_created', idsTotalCreated, now);
+  writeSnapshotValue('aregoland_ids_active', idsActive, now);
+  writeSnapshotValue('aregoland_ids_deleted_auto', idsDeletedAuto, now);
+  writeSnapshotValue('aregoland_ids_deleted_manual', idsDeletedManual, now);
+
+  writeSnapshotValue('eudi_hashes_total_linked', eudiLifetime, now);
+  writeSnapshotValue('eudi_hashes_active', eudiActive, now);
+  writeSnapshotValue('eudi_hashes_with_deleted', eudiWithDeleted, now);
+
+  writeSnapshotValue('spaces_total_created', spacesTotal, now);
+  writeSnapshotValue('spaces_active', spacesActive, now);
+  writeSnapshotValue('spaces_deleted', spacesDeleted, now);
+
+  writeSnapshotValue('subscriptions_active', subscriptionsActive, now);
+  writeSnapshotValue('monthly_revenue_estimate_eur', monthlyRevenueEstimate, now);
+  writeSnapshotValue('monthly_costs_eur', STATS_MONTHLY_COSTS_EUR, now);
 }
 
 // Auto-Cleanup-Cron (Aufgabe 1137c, Variante C): durchsetzt 14/90-Tage-Inaktivität.
@@ -688,7 +829,7 @@ export async function runAutoCleanup1137c() {
     }
     if (!initiator) continue;
     try {
-      const res = await deleteAccountForUser(initiator);
+      const res = await deleteAccountForUser(initiator, { reason: 'auto_cleanup' });
       deleted += res?.deleted_count || 0;
     } catch (err) {
       console.error('[Auto-Cleanup-1137c] Gruppen-Löschung fehlgeschlagen für', hash, err.message);
@@ -696,7 +837,7 @@ export async function runAutoCleanup1137c() {
   }
   for (const id of singlesToDelete) {
     try {
-      const res = await deleteAccountForUser(id);
+      const res = await deleteAccountForUser(id, { reason: 'auto_cleanup' });
       deleted += res?.deleted_count || 0;
     } catch (err) {
       console.error('[Auto-Cleanup-1137c] Löschung fehlgeschlagen für', id, err.message);
@@ -721,7 +862,12 @@ export async function runAutoCleanup1137c() {
 function runMaintenanceTick() {
   if (!db) return;
   const spaceCutoff = new Date(Date.now() - INACTIVITY_DAYS * 24 * 60 * 60 * 1000).toISOString();
+  // Aufgabe 1138: Inaktivitäts-Löschung in den Lifetime-Counter eintragen, bevor die Zeile weg ist.
+  const inactiveSpaces = singleScalar(
+    `SELECT COUNT(*) FROM public_spaces WHERE letzte_aktivitaet < ?`, [spaceCutoff]
+  );
   db.run(`DELETE FROM public_spaces WHERE letzte_aktivitaet < ?`, [spaceCutoff]);
+  if (inactiveSpaces > 0) bumpLifetimeCounter('spaces_deleted', inactiveSpaces);
   const directoryCutoff = new Date(Date.now() - 3 * 24 * 60 * 60 * 1000).toISOString();
   db.run(`DELETE FROM user_directory WHERE updated_at < ?`, [directoryCutoff]);
   // Invite-Registry: Heartbeat älter als 3 Tage + abgelaufene Codes
@@ -761,6 +907,13 @@ function runMaintenanceTick() {
   // Geräte sicher über 410/account_deleted resetet, der Tombstone wird obsolet.
   const tombstoneCutoff = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString();
   db.run(`DELETE FROM deleted_aregoland_ids WHERE deleted_at < ?`, [tombstoneCutoff]);
+
+  // Aufgabe 1138: Stats-Snapshot für /api/public-stats aktualisieren. Stündlich
+  // ist deutlich häufiger als die geforderten „1x täglich" — kein Overhead, da
+  // alle Counter aus winzigen Aggregat-SELECTs kommen.
+  try { computeStatsSnapshot(); } catch (err) {
+    console.error('[Stats-1138] Snapshot-Aktualisierung fehlgeschlagen:', err.message);
+  }
 }
 setInterval(runMaintenanceTick, 60 * 60 * 1000).unref(); // stündlich (war: täglich; ARE-341 fordert 1h-Intervall)
 // Aufgabe 1137c: Beim Server-Start einmal nach 60 s — verhindert, dass
@@ -1515,6 +1668,65 @@ const server = createServer(async (req, res) => {
       res.end(JSON.stringify({ ok: true }));
     } catch {
       res.writeHead(400); res.end();
+    }
+    return;
+  }
+
+  // ── GET /api/public-stats — Transparenz-Stats (Aufgabe 1138) ───────────────
+  // Liefert die jüngste Snapshot-Zeile aus stats_snapshot. Werte unter dem
+  // Datenschutz-Threshold werden als "<N" maskiert (Identifizierung einzelner
+  // Konten verhindern). EUR-Werte (Einnahmen-Schätzung, Server-Kosten) sind
+  // Aggregat-Geld-Zahlen ohne Privacy-Bezug — nicht maskieren.
+  if (req.method === 'GET' && req.url === '/api/public-stats') {
+    try {
+      const rows = db.exec(`SELECT counter_key, value, computed_at FROM stats_snapshot`);
+      const counters = {};
+      let latestComputedAt = null;
+      if (rows.length) {
+        for (const [key, value, computedAt] of rows[0].values) {
+          const numericValue = Number(value ?? 0);
+          const isCurrencyKey = String(key).endsWith('_eur');
+          const masked = !isCurrencyKey && numericValue > 0 && numericValue < STATS_PRIVACY_THRESHOLD
+            ? `<${STATS_PRIVACY_THRESHOLD}`
+            : numericValue;
+          counters[key] = masked;
+          if (!latestComputedAt || (computedAt && computedAt > latestComputedAt)) {
+            latestComputedAt = computedAt;
+          }
+        }
+      }
+      // Erster Aufruf vor dem ersten MaintenanceTick → sofort einen Snapshot
+      // berechnen, damit der Endpoint nicht leer antwortet.
+      if (!latestComputedAt) {
+        try { computeStatsSnapshot(); } catch {}
+        const reread = db.exec(`SELECT counter_key, value, computed_at FROM stats_snapshot`);
+        if (reread.length) {
+          for (const [key, value, computedAt] of reread[0].values) {
+            const numericValue = Number(value ?? 0);
+            const isCurrencyKey = String(key).endsWith('_eur');
+            const masked = !isCurrencyKey && numericValue > 0 && numericValue < STATS_PRIVACY_THRESHOLD
+              ? `<${STATS_PRIVACY_THRESHOLD}`
+              : numericValue;
+            counters[key] = masked;
+            if (!latestComputedAt || (computedAt && computedAt > latestComputedAt)) {
+              latestComputedAt = computedAt;
+            }
+          }
+        }
+      }
+      res.writeHead(200, {
+        'Content-Type': 'application/json',
+        'Cache-Control': 'public, max-age=300',
+      });
+      res.end(JSON.stringify({
+        counters,
+        privacy_threshold: STATS_PRIVACY_THRESHOLD,
+        computed_at: latestComputedAt,
+      }));
+    } catch (err) {
+      console.error('[Public-Stats-1138] Fehler:', err.message);
+      res.writeHead(500, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ error: 'stats_failed' }));
     }
     return;
   }
@@ -2939,6 +3151,8 @@ const server = createServer(async (req, res) => {
           [normalized]
         );
         const isPrimary = !(existingPrimary.length && existingPrimary[0].values.length) ? 1 : 0;
+        // Aufgabe 1138: neuer EUDI-Hash → Lifetime-Counter +1 (nur beim ersten Auftauchen).
+        if (isPrimary === 1) bumpLifetimeCounter('eudi_hashes_total_linked', 1);
         db.run(
           `INSERT INTO eudi_identity_link
              (eudi_hash, aregoland_id, is_primary, is_separated, device_name, created_at, last_seen_at, attestation, key_material, attestation_verified, hardware_security_level)
@@ -3168,6 +3382,8 @@ const server = createServer(async (req, res) => {
           [normalized]
         );
         const isPrimary = !(existingPrimary.length && existingPrimary[0].values.length) ? 1 : 0;
+        // Aufgabe 1138: neuer EUDI-Hash (kein bisheriges Primary) → Lifetime-Counter +1.
+        if (isPrimary === 1) bumpLifetimeCounter('eudi_hashes_total_linked', 1);
         const name = typeof device_name === 'string' ? device_name.slice(0, 80) : null;
         db.run(
           `INSERT INTO eudi_identity_link
@@ -3426,7 +3642,7 @@ const server = createServer(async (req, res) => {
         res.end(JSON.stringify({ error: 'invalid_signature' }));
         return;
       }
-      const result = await deleteAccountForUser(aregoland_id);
+      const result = await deleteAccountForUser(aregoland_id, { reason: 'manual' });
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ ok: true, deleted_count: result.deleted_count }));
     } catch (err) {
@@ -3479,7 +3695,7 @@ const server = createServer(async (req, res) => {
       }
       // Cleanup-Pfad wie 1137a/1137c, aber für genau eine ID und ohne Abo-Cancel:
       // andere Geräte unter demselben EUDI-Hash sollen das Abo behalten.
-      await purgeSingleAregolandId(target_aregoland_id, { skipBillingCancel: true });
+      await purgeSingleAregolandId(target_aregoland_id, { skipBillingCancel: true, reason: 'theft' });
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ ok: true, linked_identities: listLinkedIdentities(callerEudi) }));
     } catch (err) {

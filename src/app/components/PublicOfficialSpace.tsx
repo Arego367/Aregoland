@@ -2,14 +2,15 @@ import { useState } from "react";
 import {
   Newspaper, Heart, MessageCircle, Globe, ChevronRight,
   Clock, ArrowLeft, CheckCircle2, Hammer, Sparkles,
-  Map, ChevronDown, Info, Shield,
+  Map, ChevronDown, Info, Shield, BarChart3,
 } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import aregolandNews from "@/app/data/aregoland-news.json";
 import { roadmapSections, type RoadmapStatus } from "@/app/data/roadmap-cards";
 import PrivacyPolicy from "./PrivacyPolicy";
+import { TransparencyPanel } from "./TransparencyPanel";
 
-type Tab = "overview" | "news" | "about" | "support" | "privacy";
+type Tab = "overview" | "news" | "about" | "support" | "privacy" | "transparency";
 
 const TILES = [
   {
@@ -26,6 +27,13 @@ const TILES = [
     gradient: "from-pink-600 to-rose-500",
     label: "Über",
     desc: "Hintergrund, Roadmap, Spenden",
+  },
+  {
+    id: "transparency" as const,
+    icon: BarChart3,
+    gradient: "from-violet-600 to-purple-500",
+    label: "Transparenz",
+    desc: "Konten, Räume, Einnahmen — alles offen",
   },
   {
     id: "support" as const,
@@ -60,6 +68,7 @@ const TAB_LABEL: Record<Tab, string> = {
   about: "Über",
   support: "Support",
   privacy: "Datenschutz",
+  transparency: "Transparenz",
 };
 
 type SectionStyle = {
@@ -363,6 +372,9 @@ export default function PublicOfficialSpace() {
 
           {/* Datenschutz */}
           {activeTab === "privacy" && <PrivacyPolicy />}
+
+          {/* Transparenz */}
+          {activeTab === "transparency" && <TransparencyPanel />}
 
         </div>
       </div>
