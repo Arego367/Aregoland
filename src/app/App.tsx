@@ -1889,6 +1889,11 @@ export default function App() {
   }, []);
 
   const openHelp = () => navigateTo("help");
+  const [pendingBedienungFile, setPendingBedienungFile] = useState<string | null>(null);
+  const openHelpBedienung = (file: string) => {
+    setPendingBedienungFile(file);
+    navigateTo("help");
+  };
 
   // ── Chat öffnen ────────────────────────────────────────────────────────────
 
@@ -2575,6 +2580,7 @@ export default function App() {
             // Nach Zurueck aus FSK-Verifizierung: Toast wieder anzeigen wenn FSK noch nicht verifiziert
             if (!loadFsk()?.verified) setTimeout(() => showFskReminderToast(), 400);
           }}
+          onOpenBedienung={openHelpBedienung}
           onResetAccount={() => {
             manager.disconnectAll();
             // Alles komplett leeren — kein einziger Wert darf übrig bleiben
@@ -2596,7 +2602,7 @@ export default function App() {
         />
       )}
       {currentScreen === "help" && (
-        <HelpScreen onBack={() => setCurrentScreen(returnTo)} onOpenSupport={openSupport} />
+        <HelpScreen onBack={() => setCurrentScreen(returnTo)} onOpenSupport={openSupport} initialBedienungFile={pendingBedienungFile} onInitialBedienungConsumed={() => setPendingBedienungFile(null)} />
       )}
       {currentScreen === "menschen" && (
         <MenschenScreen

@@ -27,6 +27,30 @@ const securityFaqItems: { q: string; a: string }[] = [
     q: 'Wie sicher ist die Verschlüsselung?',
     a: 'Jede Sitzung generiert neue ECDH-Schlüssel (P-256). Daraus wird ein AES-256-GCM Sitzungsschlüssel abgeleitet. Jede Nachricht bekommt eine eigene zufällige IV. Das bietet Forward Secrecy pro Sitzung — ein kompromittierter Schlüssel betrifft nicht vergangene Sitzungen.',
   },
+  {
+    q: 'Was passiert mit meinen Daten beim Konto zurücksetzen?',
+    a: 'Alles, was dich auf dem Server identifiziert, wird gelöscht: dein Aregoland-Profil-Eintrag, deine Push-Tokens, deine Schlüssel-Bündel, dein Verzeichnis-Eintrag, dein Cloud-Backup auf Hetzner. Räume, in denen du Gründer warst, werden aufgelöst — Räume, in denen du nur Mitglied warst, bleiben (du fliegst nur raus). Lokal wird der ganze App-Speicher geleert. Übrig bleibt 30 Tage lang nur deine alte Aregoland-ID als „Grabstein" (ohne Daten), damit Offline-Geräte die später online gehen erkennen „Konto existiert nicht mehr" und sich automatisch aufräumen. Nach 30 Tagen ist auch das weg.',
+  },
+  {
+    q: 'Was bleibt erhalten, was ist endgültig weg?',
+    a: 'Endgültig weg: Aregoland-ID, dein Profil, Cloud-Backup, Push-Tokens, Schlüssel-Material, Verzeichnis-Eintrag, gegründete Räume, EUDI-zu-Aregoland-ID-Verknüpfung. Bleibt erhalten: Nachrichten, die du in der Vergangenheit verschickt hast, liegen auf den Geräten der Empfänger weiter — Aregoland kann sie nicht zurückrufen. Wer dich als Kontakt gespeichert hat, sieht deine alten Profil-Daten, bis er sie selbst löscht. Räume, in denen du nur Mitglied warst, existieren weiter ohne dich. Dein EUDI-Hash bleibt deins — du kannst jederzeit ein neues Aregoland-Konto mit derselben EUDI-Wallet anlegen (neue ID, keine Verknüpfung zur alten).',
+  },
+  {
+    q: 'Wie lange werden Server-Daten aufbewahrt?',
+    a: 'Aregoland-Filter ist „so wenig wie möglich, so kurz wie möglich". Kategorien: Aregoland-Profil → bis zur Löschung. Profil-Cache (Verzeichnis-Suche) → 3 Tage. Schlüssel-Bündel → 30 Tage nach letztem Heartbeat. Push-Tokens → 90 Tage nach letztem Heartbeat. Räume-Mitgliedschaft → 30 Tage nach letztem Aktivitäts-Heartbeat des Raums. Einladungen (QR-Codes) → 3 Tage. Verwalter-Audit-Log → 90 Tage (DSGVO Art. 15). Cloud-Backup → bis du es ersetzt oder das Konto löschst. „Grabstein" gelöschter IDs → 30 Tage. Offline-Nachrichten (RAM) → 24 Stunden. Nginx-Zugriffs-Logs → 28 Tage (Betriebs-Diagnostik, keine User-Profile). Keine Analytics, kein Tracking-Pixel.',
+  },
+  {
+    q: 'Was passiert bei Geräteverlust ohne EUDI?',
+    a: 'Ohne EUDI-Wallet hängt deine Aregoland-ID nur an dem einen Gerät. Ist das Gerät weg und du hast kein lokales Backup, ist die ID weg — niemand (auch nicht das Aregoland-Team) kann sie wiederherstellen, weil der private Schlüssel nur auf dem verlorenen Gerät existierte. Du kannst das Gerät auch nicht „als geklaut melden", weil dafür ein zweiter Anker nötig wäre. Auto-Cleanup nach 90 Tagen räumt das Konto automatisch weg. Für sofortige Löschung: schreib eine E-Mail an support@aregoland.de. Lehre: Mit EUDI-Wallet hast du immer einen zweiten Wiederherstellungs-Anker — Sicherheit gegen Geräteverlust, nicht Überwachung.',
+  },
+  {
+    q: 'Wie funktioniert die automatische Löschung bei Inaktivität?',
+    a: 'Aregoland schaltet bei längerer Inaktivität still ab — ohne Warnung per Push oder Mail. Zwei feste Fristen: Tag 14 ohne App-Start (Heartbeat) → Abo-Auto-Verlängerung wird abgeschaltet. Konto bleibt; du kannst zurückkommen, das Abo ist nur abbestellt. Tag 90 ohne Heartbeat → komplette Löschung wie beim manuellen „Konto zurücksetzen". Bei mehreren Geräten unter derselben EUDI-Wallet zählt das aktivste Gerät: solange irgendein Gerät erreichbar ist, läuft kein Timer. Begründung: Server vergisst still — keine Notifikations-Server, keine Mail-Erinnerungen, kein Tracking wer wann was vergisst.',
+  },
+  {
+    q: 'Was passiert mit meinem Abo, wenn das Konto gelöscht wird?',
+    a: 'Beim manuellen Konto-Reset wird das Abo sofort gekündigt — Auto-Verlängerung aus, kein neuer Abbuchungs-Versuch. Eine bereits laufende, bezahlte Abo-Periode bleibt offen (du hast bezahlt, du hattest den Service), wird aber nach Ablauf nicht erneuert. Beim Auto-Cleanup nach Tag 14 wird nur die Auto-Verlängerung abgeschaltet — die bezahlte Periode bleibt offen, falls du in den nächsten 76 Tagen doch noch zurückkommst. Nach Tag 90 ist das Konto komplett weg, Abo damit auch — keine offenen Beträge mehr. Aregoland hat aktuell keine Google-Play-Billing-Anbindung — Abos laufen über den eigenen Server. Sobald Google Play Billing live ist, wird der Cancel zusätzlich an die Google-API gemeldet.',
+  },
 ];
 
 interface SecurityFaqTabProps {

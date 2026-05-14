@@ -11,10 +11,12 @@ type HelpSubmenu = "main" | "usage" | "securityFaq" | "emergency";
 interface HelpScreenProps {
   onBack: () => void;
   onOpenSupport: () => void;
+  initialBedienungFile?: string | null;
+  onInitialBedienungConsumed?: () => void;
 }
 
-export default function HelpScreen({ onBack, onOpenSupport }: HelpScreenProps) {
-  const [active, setActive] = useState<HelpSubmenu>("main");
+export default function HelpScreen({ onBack, onOpenSupport, initialBedienungFile, onInitialBedienungConsumed }: HelpScreenProps) {
+  const [active, setActive] = useState<HelpSubmenu>(initialBedienungFile ? "usage" : "main");
   const { t } = useTranslation();
 
   // Sub f (1070): Deep-Link-Event vom Intrusion-Alert öffnet direkt Notfall-Anlaufstellen
@@ -24,12 +26,24 @@ export default function HelpScreen({ onBack, onOpenSupport }: HelpScreenProps) {
     return () => window.removeEventListener("aregoland-open-emergency", handler);
   }, []);
 
+  // Sub f 1137f: Deep-Link-Event vom "Mehr Infos"-Link in der Gefahrenzone öffnet
+  // direkt die Bedienungs-Liste; BedienungTab konsumiert den Dateinamen separat.
+  useEffect(() => {
+    const handler = () => setActive("usage");
+    window.addEventListener("aregoland-open-bedienung", handler);
+    return () => window.removeEventListener("aregoland-open-bedienung", handler);
+  }, []);
+
   const goMain = () => setActive("main");
 
   if (active === "usage") {
     return (
       <Suspense fallback={<TabLoading />}>
-        <BedienungTab onBack={goMain} />
+        <BedienungTab
+          onBack={goMain}
+          initialFile={initialBedienungFile}
+          onInitialFileConsumed={onInitialBedienungConsumed}
+        />
       </Suspense>
     );
   }

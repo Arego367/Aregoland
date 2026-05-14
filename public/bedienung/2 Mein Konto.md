@@ -91,7 +91,7 @@ Menü → „Einstellungen" → „Backup". Du siehst eine Vorschau aller Daten 
 * Kalender und Zeitblöcke
 * Einstellungen
 * Blockierliste
-* Spaces, in denen du bist
+* Räume, in denen du bist
 * Profil
 * FSK-Stufe und Abo
 * Kind-Profile
@@ -113,6 +113,137 @@ Mit aktivem Abo kannst du dein Backup automatisch in der Cloud speichern lassen 
 In den Einstellungen → „Backup" → „Aus Datei wiederherstellen". Wähle deine `.aregoland`-Datei aus, gib deine Aregoland-ID + EUDI-Hash oder Passwort ein, fertig. Die Daten werden lokal zurückgeschrieben. **Achtung:** vorhandene Daten werden überschrieben — Aregoland warnt vorher.
 
 Mehr zur Wiederherstellung im Welcome-Flow siehe `Bedienung/3 Willkommen.md`.
+
+### Mehrere Geräte verwenden
+
+Aregoland kann auf mehreren Geräten gleichzeitig laufen — Handy + Tablet + Laptop, alle synchron. Beide Geräte teilen sich denselben EUDI-Hash, aber jedes hat seine eigene Aregoland-ID und seinen eigenen Schlüssel. Server schickt jede Nachricht nur einmal — eines deiner Geräte empfängt, der Rest wird per P2P direkt von Gerät zu Gerät synchronisiert.
+
+**Neues Gerät hinzufügen:**
+1. Auf dem neuen Gerät die Aregoland-App öffnen → „Konto wiederherstellen".
+2. Den EUDI-Hash eingeben (denselben wie auf deinem ersten Gerät).
+3. Aregoland zeigt deine bestehenden Geräte an. Wähle „Dieses Gerät hinzufügen".
+4. Fertig — auf dem alten Gerät erscheint das neue in „Einstellungen → Geräte".
+
+**Gerät verloren oder defekt?** Im selben Dialog auf das verlorene Gerät tippen → „Ablösen". Damit ist der Schlüssel des verlorenen Geräts ungültig, niemand kann mehr in deinem Namen damit etwas senden.
+
+**Geräte verwalten:** Einstellungen → „Geräte". Du siehst alle deine Geräte mit Online-Status, kannst sie umbenennen, das primäre Gerät umstellen oder einzelne Geräte entfernen. Das primäre Gerät ist das, an das der Server zuerst zustellt — wenn es offline ist, fällt der Server automatisch auf eines deiner anderen Geräte zurück.
+
+**Was wird zwischen Geräten synchronisiert?** Aktuell: Kontakte und Blocklist. Kalender, Räume, Profil-Felder und Chat-Verlauf folgen schrittweise. Sync läuft Ende-zu-Ende verschlüsselt — der Aregoland-Server sieht nur, dass deine Geräte miteinander reden, nicht was.
+
+### Mehrere Profile verwenden
+
+Manchmal willst du Privates und Arbeit getrennt halten — oder ein Künstler-Profil neben deinem Privat-Konto führen. Aregoland kennt das als „Profile". Jedes Profil hat seine eigene Aregoland-ID, eigene Kontakte, eigene Räume. Nach außen sieht jedes Profil aus wie eine eigenständige Identität — niemand kann sehen, dass mehrere Profile zur selben Person gehören.
+
+**Neues Profil erstellen:** Einstellungen → „Profile" → „Neues Profil erstellen" → einen internen Namen vergeben (nur du siehst ihn). Aregoland erzeugt einen frischen Schlüssel und eine neue Aregoland-ID. Die App lädt anschließend neu — du bist im neuen Profil.
+
+**Zwischen Profilen wechseln:** Beim App-Start mit mehr als einem Profil zeigt Aregoland einen kleinen Auswahl-Dialog. Während der Sitzung kannst du jederzeit über Einstellungen → „Profile" wechseln, oder über den lila Profil-Chip oben rechts in den Einstellungen direkt zur Profile-Liste springen.
+
+**Was bleibt pro Profil getrennt?** Alles außer Dark-Mode-Schalter und Sprache. Kontakte, Räume, Kalender, Identität, Backups — alles ist pro Profil eigenständig. Du kannst keine Information versehentlich zwischen Profilen leaken.
+
+**Profil löschen:** In der Profile-Liste auf das Profil tippen → „Löschen" (nur möglich wenn nicht aktiv). Der Server-Eintrag verschwindet, externe Kontakte verlieren die Verbindung — unwiderruflich.
+
+### Geheim-Profil verstecken
+
+Bei abgespaltenen Profilen kannst du auf „Verstecken" tippen — das Profil ist dann im Profil-Auswahl-Dialog beim App-Start nicht mehr sichtbar. Nur in der Profile-Liste der Einstellungen siehst du es weiterhin, damit du den Schalter wieder umlegen kannst.
+
+**Zur Reaktivierung („Sichtbar machen")** verlangt Aregoland die Eingabe deines EUDI-Hashes. Der Vergleich passiert lokal auf dem Gerät — dein Hash wird nicht ans Backend gesendet.
+
+**Wichtig zu wissen:**
+* Geheim-Profile leben ausschließlich auf dem Gerät, auf dem du sie erstellt hast. Andere Geräte deines Kontos bekommen davon nichts mit — kein Eintrag, keine Daten, keine Spur.
+* Wenn jemand dein Gerät beschlagnahmt und forensisch auswertet: auf einem Nicht-Home-Gerät findet er nichts vom Geheim-Profil. Auf dem Home-Gerät selbst hängt der Schutz von der Geräte-PIN/Biometrie ab.
+* Aregoland-Server sieht nur, dass es eine abgespaltene Aregoland-ID gibt (nötig fürs Routing) — er weiß aber nicht, dass sie versteckt ist, wer sie sieht und wem sie gehört.
+
+Klassischer Anwendungsfall: Whistleblower-Konto auf einem Zweitgerät in einem anderen Land, Hauptkonto auf dem Handy. Auf dem Handy gibt es keinen Hinweis auf das Whistleblower-Konto. Bei Beschlagnahme des Handys läuft die forensische Auswertung ins Leere.
+
+### Konto zurücksetzen oder lokal löschen
+
+In den Einstellungen ganz unten gibt es einen rot umrandeten Bereich „Gefahrenzone". Dort sitzen zwei Knöpfe — sie sehen ähnlich aus, machen aber etwas grundlegend Anderes. Bitte ruhig lesen, bevor du tippst.
+
+**1. Lokal löschen — App-Cache leeren, Konto bleibt** *(gelber Knopf)*
+
+Das ist der harmlose der beiden Knöpfe. Er räumt nur die App-Daten auf deinem aktuellen Gerät weg — Chats, Kontakte, Kalender, Profil-Texte, alles was lokal liegt. Deine Aregoland-ID, dein EUDI-Hash und dein Abo bleiben unangetastet auf dem Server.
+
+So funktioniert's:
+
+1. Einstellungen → ganz nach unten zur Gefahrenzone scrollen.
+2. Auf „Lokal löschen" tippen.
+3. Einmal bestätigen („App-Cache wirklich leeren?").
+4. Die App lädt automatisch neu. Du landest direkt im Dashboard — erstmal leer.
+5. Im Hintergrund holt Aregoland deine Daten wieder rein, wie nach einer längeren Offline-Phase: Kontakte, Räume, Kalender, Cloud-Backup *(wenn du Abo hast)* füllen sich nach und nach.
+
+Wann nutzen?
+
+* Die App fühlt sich langsam oder verklemmt an — du willst „einmal neu aufsetzen, aber nichts verlieren".
+* Du gibst dein Gerät kurz aus der Hand und willst zwischendurch nichts Lesbares draufhaben.
+* Ein Bug — Support sagt „bitte Cache leeren und neu starten".
+
+Wichtig: Spracheinstellung und Dark-Mode bleiben erhalten, damit du nach dem Reload nicht erst alles wieder einstellen musst. Profil-Auswahl (bei mehreren Profilen) wird zurückgesetzt — du landest im persönlichen Hauptprofil.
+
+**2. Konto zurücksetzen — endgültig** *(roter Knopf)*
+
+Das ist der richtige Lösch-Knopf. Tippst du den, ist dein Konto **weg** — auf allen deinen Geräten, auf dem Server, samt Abo. Nicht wiederherstellbar.
+
+Was genau passiert:
+
+* Alle Aregoland-IDs unter deinem EUDI-Hash werden auf dem Server gelöscht (also alle deine verknüpften Geräte gleichzeitig).
+* Dein Abo wird gekündigt — Auto-Verlängerung aus, kein neuer Abbuchungs-Versuch.
+* Dein Push-Token wird vom Server entfernt — keine Benachrichtigungen mehr.
+* Dein Cloud-Backup (Hetzner, Deutschland) wird gelöscht.
+* Räume, in denen du Gründer warst, werden mit aufgelöst. Räume, in denen du nur Mitglied warst, bleiben — du fliegst nur raus.
+* Andere Geräte unter deiner EUDI-Wallet, die gerade online sind, bekommen einen sofortigen „Konto gelöscht"-Hinweis und räumen sich selbst auf. Offline-Geräte merken es beim nächsten Start.
+
+So funktioniert's:
+
+1. Einstellungen → ganz nach unten zur Gefahrenzone scrollen.
+2. Auf „Konto zurücksetzen" tippen.
+3. **Erste Bestätigung**: „Konto wirklich zurücksetzen? Endgültig, Abo gekündigt, alle Geräte werden aufgelöst." — auf den roten Bestätigen-Knopf tippen.
+4. **Zweite Bestätigung**: nochmal als Sicherheitsschranke. Erst hier wird wirklich ausgelöst.
+5. Die App schickt den Lösch-Befehl ans Aregoland-Backend (Hetzner, Deutschland). Sobald der Server bestätigt: lokale Daten weg, Welcome-Bildschirm.
+
+Wichtig:
+
+* **Online erforderlich.** Wenn du offline bist, ist der rote Knopf grau. Begründung: ein Konto-Reset ohne Server-Bestätigung würde nur lokale Daten löschen, während Server-Eintrag und Abo weiterlaufen — das wäre keine echte Löschung.
+* **Nicht rückgängig.** Es gibt keinen „Konto wiederherstellen"-Knopf nachher. Wenn du Daten behalten willst, mach **vorher** ein lokales Backup *(Einstellungen → Backup → Backup-Datei erstellen)*.
+* **Aregoland-ID ist 30 Tage gesperrt**, danach wieder frei für andere — aber niemand kann sie zurückgewinnen.
+
+**Was, wenn die App weg ist? — Konto über Support löschen**
+
+Wenn dein Gerät verloren oder kaputt ist und du **kein** zweites verknüpftes Gerät hast, kannst du das Konto nicht selbst per Klick löschen. In dem Fall schreibst du eine E-Mail an `support@aregoland.de` — wir prüfen und löschen manuell.
+
+### Gerät als geklaut melden
+
+Wenn du dein Handy verloren oder dir wurde es geklaut, willst du **nicht** dein ganzes Konto zurücksetzen — sondern nur diese eine Aregoland-ID auf dem fremden Gerät unbrauchbar machen. Andere Geräte (PC, Tablet) sollen weiterlaufen, Abo bleibt aktiv, dein EUDI-Hash bleibt.
+
+So funktioniert's vom PC oder Tablet aus:
+
+1. Mein Konto → Einstellungen → „Geräte verwalten".
+2. In der Geräteliste das verlorene Gerät finden (Name + Online-Status helfen, du findest es).
+3. Auf den roten Knopf „Als geklaut melden" tippen.
+4. Zweistufige Bestätigung „Dieses Gerät wurde gestohlen, Aregoland-ID sofort sperren" → bestätigen.
+5. Der Server löscht **nur diese eine Aregoland-ID**. Deine anderen Geräte bleiben unberührt, das Abo läuft weiter, dein EUDI-Hash bleibt.
+6. Wenn das geklaute Gerät jemals online geht: es merkt, dass seine ID nicht mehr existiert, und räumt sich selbst auf. Vorher (offline) ist es leer-aussehend lesbar — Schutz hängt von deiner Geräte-PIN ab.
+
+Wann „Als geklaut melden" statt „Konto zurücksetzen"?
+
+* Du hast **andere Geräte** und willst sie weiter benutzen → Geklaut-Meldung.
+* Du hattest nur **dieses eine Gerät** → kein Unterschied in der Wirkung, aber dann hast du auch keine zweite Stelle, von der du melden könntest. In dem Fall: per Support-E-Mail.
+
+### Automatische Aufräumung bei Inaktivität (Auto-Cleanup)
+
+Aregoland räumt Konten still auf, wenn lange nichts mehr passiert ist. Kein Push, keine Mail vorher — die App vergisst still.
+
+* **14 Tage** ohne einen einzigen Heartbeat von irgendeinem deiner Geräte → das Abo-Auto-Renewal wird abgeschaltet. Das Konto bleibt, du kannst zurückkommen, das Abo ist nur abbestellt.
+* **90 Tage** ohne Heartbeat → das komplette Konto wird gelöscht (gleicher Pfad wie der manuelle Reset).
+
+Was zählt als Heartbeat: einfach die App auf irgendeinem deiner Geräte öffnen. Sie pingt im Hintergrund den Server an, das reicht.
+
+Bei mehreren Geräten unter einer EUDI-Wallet zählt das **Gerät, das am längsten online war**. Solange mindestens ein Gerät regelmäßig erreichbar ist, läuft kein Timer.
+
+Wenn du nach Tag 90 mit einem alten Gerät online gehst und dein Konto wurde aufgeräumt: kurzer Hinweis „Dieses Konto wurde gelöscht", App wird zurückgesetzt, du landest im Welcome-Flow. Du kannst dann ein neues Konto anlegen — entweder mit derselben EUDI-Wallet oder neu.
+
+### Mehr Infos in der App
+
+In den Einstellungen → Gefahrenzone steht unter den beiden Knöpfen ein „Mehr Infos zum Löschen"-Link. Tippst du den, öffnet sich genau diese Bedienungsanleitung direkt in der App — auch offline. Du brauchst keinen Browser-Tab.
 
 ## Wichtig zu wissen
 
@@ -142,7 +273,7 @@ Was passiert wenn ich „Profil löschen" tippe?
 Dein lokales Profil-Objekt wird gelöscht — Foto, Name, Adressen, soziale Links, alles. Deine Aregoland-ID und dein Konto bleiben aber bestehen. Es ist eine Privacy-Aktion, kein Konto-Löschen.
 
 Wie lösche ich mein gesamtes Konto?
-Komplettes Konto-Löschen läuft über den Support-Chat (siehe `Bedienung/2.3 Hilfe.md`). Schreib uns, wir kümmern uns. Bei EUDI-verifizierten Konten kommt das später per Self-Service über die EU-Wallet.
+Direkt in der App: Einstellungen → ganz nach unten zur Gefahrenzone → „Konto zurücksetzen" (roter Knopf, zweistufige Bestätigung). Damit sind Aregoland-ID, Abo, Cloud-Backup und alle verknüpften Geräte sofort weg. Mehr dazu in der Sektion „Konto zurücksetzen oder lokal löschen" weiter oben. Wenn du keinen App-Zugang mehr hast (Gerät verloren, keine andere Verknüpfung): per E-Mail an `support@aregoland.de`.
 
 Was ist EUDI und wofür der Hash?
 Die EU Digital Identity Wallet ist die offizielle EU-Identitäts-App, die ab 2026/27 für alle EU-Bürger verfügbar wird. Aregoland nutzt sie für Altersverifikation (FSK 12/16/18) — du beweist dein Alter, ohne deinen echten Namen preisgeben zu müssen. Der Hash ist eine Einweg-Prüfnummer, mit der dein Backup-Schlüssel berechnet wird. Mehr in `Bedienung/EUDI.md`.
@@ -151,7 +282,7 @@ Kann Aregoland mein Backup entschlüsseln?
 Nein. Die Verschlüsselung passiert auf deinem Gerät, bevor die Datei das Gerät verlässt. Aregoland-Server sehen nur verschlüsselten Salat. Selbst wenn unsere Server gehackt würden, bekäme niemand deine Daten ohne dein Passwort/EUDI.
 
 Was wird im Backup gespeichert?
-Identität, Kalender, Einstellungen, Blockliste, Spaces, Profil, FSK, Abo-Status, Kind-Profile. Chats nur wenn du den Toggle anmachst — die können groß werden, deshalb separat. Anrufhistorie ist Teil der lokalen Geräte-Daten und im Backup enthalten.
+Identität, Kalender, Einstellungen, Blockliste, Räume, Profil, FSK, Abo-Status, Kind-Profile. Chats nur wenn du den Toggle anmachst — die können groß werden, deshalb separat. Anrufhistorie ist Teil der lokalen Geräte-Daten und im Backup enthalten.
 
 Was passiert wenn ich mein Handy verliere?
 Mit Backup: neues Gerät, Aregoland-ID + EUDI/Passwort eingeben, Backup-Datei einspielen — alles zurück (siehe `Bedienung/3 Willkommen.md`). Ohne Backup: Aregoland-ID und Schlüssel sind weg, du musst neu starten. Deshalb: regelmäßig Backup machen, oder Abo + Cloud-Backup.
@@ -159,5 +290,5 @@ Mit Backup: neues Gerät, Aregoland-ID + EUDI/Passwort eingeben, Backup-Datei ei
 Was passiert mit meinen Daten wenn das Abo abläuft?
 Lokale Daten bleiben unangetastet. Cloud-Backup wird nach Ablauf nach Karenzzeit gelöscht. Du kannst jederzeit ein lokales Backup machen und selbst aufheben.
 
-Mein Spitzname im Familien-Space ist anders als mein Profil-Name — geht das?
-Ja. Pro Space kannst du einen eigenen „Space-Spitznamen" setzen — siehe `Bedienung/8 Räume.md`. Z.B. heißt du in der App „Maria Müller", im Familien-Space aber „Mama".
+Mein Spitzname im Familien-Raum ist anders als mein Profil-Name — geht das?
+Ja. Pro Raum kannst du einen eigenen „Raum-Spitznamen" setzen — siehe `Bedienung/8 Räume.md`. Z.B. heißt du in der App „Maria Müller", im Familien-Raum aber „Mama".

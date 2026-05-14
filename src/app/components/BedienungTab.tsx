@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import type { ComponentPropsWithoutRef } from "react";
 import { useTranslation } from "react-i18next";
 import { ArrowLeft, BookOpen, ChevronRight, Search } from "lucide-react";
@@ -8,6 +8,8 @@ import bedienungIndex from "../data/bedienung-index.generated";
 
 interface BedienungTabProps {
   onBack: () => void;
+  initialFile?: string | null;
+  onInitialFileConsumed?: () => void;
 }
 
 const markdownComponents = {
@@ -70,10 +72,33 @@ const markdownComponents = {
   ),
 };
 
-export default function BedienungTab({ onBack }: BedienungTabProps) {
+export default function BedienungTab({ onBack, initialFile, onInitialFileConsumed }: BedienungTabProps) {
   const { t } = useTranslation();
-  const [activeFile, setActiveFile] = useState<string | null>(null);
+  const [activeFile, setActiveFile] = useState<string | null>(initialFile ?? null);
   const [query, setQuery] = useState("");
+
+  // Deep-Link: Sub f 1137f. Externer Aufruf (z.B. "Mehr Infos"-Link in der
+  // Gefahrenzone der Einstellungen) setzt eine Datei vor — wir scrollen direkt
+  // in den Reader. Window-Event als zusätzlicher Pfad, falls der Tab schon
+  // gemountet ist und nur die Datei wechseln soll.
+  useEffect(() => {
+    if (initialFile && bedienungIndex.some((e) => e.file === initialFile)) {
+      setActiveFile(initialFile);
+      onInitialFileConsumed?.();
+    }
+  }, [initialFile, onInitialFileConsumed]);
+
+  useEffect(() => {
+    const handler = (event: Event) => {
+      const detail = (event as CustomEvent<{ file?: string }>).detail;
+      const file = detail?.file;
+      if (file && bedienungIndex.some((e) => e.file === file)) {
+        setActiveFile(file);
+      }
+    };
+    window.addEventListener("aregoland-open-bedienung", handler as EventListener);
+    return () => window.removeEventListener("aregoland-open-bedienung", handler as EventListener);
+  }, []);
 
   const active = activeFile ? bedienungIndex.find((e) => e.file === activeFile) ?? null : null;
 

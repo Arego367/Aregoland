@@ -1,6 +1,6 @@
 import { useState, useEffect, useMemo, useRef, useCallback } from "react";
 import { useTranslation } from 'react-i18next';
-import { ArrowLeft, Bell, Shield, ChevronRight, Smartphone, Trash2, Baby, Lock, X, HardDrive, CreditCard, Download, Upload, Check, Cloud, Loader2, RefreshCw, AlertTriangle, FileText, Users, ArrowLeft as ArrowLeftIcon, Calendar, LayoutGrid, Globe, HeartHandshake, Euro } from "lucide-react";
+import { ArrowLeft, Bell, Shield, ChevronRight, Smartphone, Trash2, Baby, Lock, X, HardDrive, CreditCard, Download, Upload, Check, Cloud, Loader2, RefreshCw, AlertTriangle, FileText, Users, ArrowLeft as ArrowLeftIcon, Calendar, LayoutGrid, Globe, HeartHandshake, Euro, Info } from "lucide-react";
 import * as AlertDialog from "@radix-ui/react-alert-dialog";
 import { loadIdentity } from "@/app/auth/identity";
 import { listProfiles, getActiveProfileId } from "@/app/lib/profiles";
@@ -27,13 +27,14 @@ declare const __BUILD_DATE__: string;
 interface SettingsScreenProps {
   onBack: () => void;
   onResetAccount?: () => void;
+  onOpenBedienung?: (file: string) => void;
   subscriptionLocked?: boolean;
   onSubscriptionUnlocked?: () => void;
   onFskUpdated?: () => void;
   onExitFskDeepLink?: () => void;
 }
 
-export default function SettingsScreen({ onBack, onResetAccount, subscriptionLocked, onSubscriptionUnlocked, onFskUpdated, onExitFskDeepLink }: SettingsScreenProps) {
+export default function SettingsScreen({ onBack, onResetAccount, onOpenBedienung, subscriptionLocked, onSubscriptionUnlocked, onFskUpdated, onExitFskDeepLink }: SettingsScreenProps) {
   const [activeSubmenu, setActiveSubmenu] = useState<"main" | "app" | "privacy" | "storage" | "subscription" | "family" | "notifications" | "fsk" | "backup" | "devices" | "profiles" | "module">(subscriptionLocked ? "subscription" : "main");
   const [moduleSubmenuId, setModuleSubmenuId] = useState<ModuleSettingsId | null>(null);
   const { t } = useTranslation();
@@ -349,6 +350,15 @@ export default function SettingsScreen({ onBack, onResetAccount, subscriptionLoc
             <DangerZoneResetAccount onResetAccount={onResetAccount} />
             <div className="h-2" />
             <DangerZoneLocalDelete />
+            {onOpenBedienung && (
+              <button
+                onClick={() => onOpenBedienung('2 Mein Konto.md')}
+                className="w-full mt-3 flex items-center justify-center gap-2 px-3 py-2.5 text-sm text-gray-400 hover:text-emerald-300 hover:bg-emerald-500/5 rounded-xl transition-colors"
+              >
+                <Info size={14} />
+                <span>{t('settings.dangerZoneMoreInfo')}</span>
+              </button>
+            )}
           </div>
 
           <p className="text-center text-xs text-gray-600 mt-4">Version: {__GIT_HASH__} — {__BUILD_DATE__}</p>
