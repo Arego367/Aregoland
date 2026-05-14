@@ -1,9 +1,21 @@
-name: Deploy to Hetzner VPS
+name: Deploy dev.aregoland.eu
+
+# dev.aregoland.eu = Test-Umgebung. Jeder Push auf main wird automatisch
+# nach Sekunden auf dev. sichtbar — sowohl Frontend (dist-dev/) als auch
+# Signaling-Server (Container aregoland-signaling-dev, Port 3002).
+#
+# Production (app.aregoland.eu) ist NICHT betroffen — siehe deploy-prod.yml.
+# Datenbank wird geteilt (SQLite WAL); siehe Aregoland.md → Stack-Architektur.
 
 on:
   push:
     branches: [main]
   workflow_dispatch:
+
+# Verhindert parallele Deploys (auch zwischen deploy-dev und deploy-prod).
+concurrency:
+  group: deploy-aregoland
+  cancel-in-progress: false
 
 jobs:
   detect-changes:
@@ -33,7 +45,7 @@ jobs:
             echo "frontend=false" >> "$GITHUB_OUTPUT"
           fi
 
-  deploy-push:
+  deploy-dev:
     needs: detect-changes
     if: github.event_name == 'push'
     runs-on: ubuntu-latest
@@ -45,7 +57,7 @@ jobs:
           chmod 600 ~/.ssh/deploy_key
           ssh-keyscan -p 1612 ${{ secrets.SERVER_HOST }} >> ~/.ssh/known_hosts 2>/dev/null
 
-      - name: Deploy Frontend
+      - name: Pull main + build dev frontend
         if: needs.detect-changes.outputs.frontend_changed == 'true'
         run: |
           ssh -i ~/.ssh/deploy_key -p 1612 -o StrictHostKeyChecking=yes \
@@ -53,10 +65,10 @@ jobs:
               cd /root/Aregoland
               git fetch origin main
               git reset --hard origin/main
-              ./restart-frontend.sh
+              ./restart-frontend.sh dev
             '
 
-      - name: Pull code (signaling-only change)
+      - name: Pull main (signaling-only change) + restart signaling-dev
         if: needs.detect-changes.outputs.frontend_changed == 'false'
         run: |
           ssh -i ~/.ssh/deploy_key -p 1612 -o StrictHostKeyChecking=yes \
@@ -66,14 +78,13 @@ jobs:
               git reset --hard origin/main
             '
 
-      - name: Schedule signaling restart
+      - name: Restart signaling-dev (Port 3002)
         if: needs.detect-changes.outputs.signaling_changed == 'true'
         run: |
           ssh -i ~/.ssh/deploy_key -p 1612 -o StrictHostKeyChecking=yes \
             ${{ secrets.SERVER_USER }}@${{ secrets.SERVER_HOST }} '
-              FLAG="/root/.signaling-restart-pending"
-              echo "'"$(date -Iseconds)"' — Signaling-Änderungen erkannt, Restart auf 03:00 verschoben" > "$FLAG"
-              echo "Signaling-Restart geplant für 03:00 (systemd timer)"
+              cd /root/Aregoland
+              ./restart-signaling.sh dev
             '
 
       - name: Reload nginx
@@ -85,15 +96,16 @@ jobs:
               echo "nginx reloaded"
             '
 
-      - name: Health Check
-        if: needs.detect-changes.outputs.frontend_changed == 'true'
+      - name: Health check dev.aregoland.eu
         run: |
           ssh -i ~/.ssh/deploy_key -p 1612 -o StrictHostKeyChecking=yes \
             ${{ secrets.SERVER_USER }}@${{ secrets.SERVER_HOST }} '
               sleep 3
               systemctl is-active --quiet nginx || { echo "Nginx is not running"; exit 1; }
-              curl -sf -o /dev/null http://127.0.0.1/ || curl -sf -o /dev/null http://127.0.0.1:5173/ || { echo "Frontend not reachable"; exit 1; }
-              echo "Health check passed"
+              systemctl is-active --quiet aregoland-signaling-dev || { echo "signaling-dev is not running"; exit 1; }
+              curl -sf -o /dev/null https://dev.aregoland.eu/ || { echo "dev.aregoland.eu nicht erreichbar"; exit 1; }
+              curl -sf -o /dev/null http://127.0.0.1:3002/spaces || { echo "signaling-dev API nicht erreichbar"; exit 1; }
+              echo "dev. health check passed"
             '
 
   deploy-manual:
@@ -107,32 +119,14 @@ jobs:
           chmod 600 ~/.ssh/deploy_key
           ssh-keyscan -p 1612 ${{ secrets.SERVER_HOST }} >> ~/.ssh/known_hosts 2>/dev/null
 
-      - name: Full Deploy (manual)
+      - name: Full dev redeploy
         run: |
           ssh -i ~/.ssh/deploy_key -p 1612 -o StrictHostKeyChecking=yes \
             ${{ secrets.SERVER_USER }}@${{ secrets.SERVER_HOST }} '
               cd /root/Aregoland
               git fetch origin main
               git reset --hard origin/main
-              ./start.sh
-            '
-
-      - name: Reload nginx
-        run: |
-          ssh -i ~/.ssh/deploy_key -p 1612 -o StrictHostKeyChecking=yes \
-            ${{ secrets.SERVER_USER }}@${{ secrets.SERVER_HOST }} '
-              nginx -t || { echo "nginx config test failed — aborting reload"; exit 1; }
-              nginx -s reload
-              echo "nginx reloaded"
-            '
-
-      - name: Health Check
-        run: |
-          ssh -i ~/.ssh/deploy_key -p 1612 -o StrictHostKeyChecking=yes \
-            ${{ secrets.SERVER_USER }}@${{ secrets.SERVER_HOST }} '
-              sleep 3
-              systemctl is-active --quiet nginx || { echo "Nginx is not running"; exit 1; }
-              curl -sf -o /dev/null http://127.0.0.1/ || curl -sf -o /dev/null http://127.0.0.1:5173/ || { echo "Frontend not reachable"; exit 1; }
-              curl -sf http://127.0.0.1:3001/api/health || { echo "Signaling server not reachable"; exit 1; }
-              echo "Full health check passed"
+              ./restart-frontend.sh dev
+              ./restart-signaling.sh dev
+              nginx -t && nginx -s reload
             '

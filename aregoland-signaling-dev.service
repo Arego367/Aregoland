@@ -1,0 +1,30 @@
+[Unit]
+Description=Aregoland — Signaling Server DEV (Docker, Port 3002)
+Documentation=https://forgejo.aregoland.de/aregoland/aregoland
+After=network.target docker.service
+Requires=docker.service
+
+[Service]
+Type=simple
+Restart=always
+RestartSec=5
+
+# Image wird vom restart-signaling.sh gebaut (beide Container nutzen dasselbe Image,
+# nur der Port unterscheidet sich). Volume teilt die SQLite-Datei mit signaling-prod —
+# WAL-Mode regelt Concurrency.
+ExecStartPre=-/usr/bin/docker stop aregoland-signaling-dev
+ExecStartPre=-/usr/bin/docker rm aregoland-signaling-dev
+ExecStart=/usr/bin/docker run \
+    --rm \
+    --name aregoland-signaling-dev \
+    -p 127.0.0.1:3002:3001 \
+    -v /root/Aregoland/signaling-server/data:/home/node/app/data \
+    --env-file /root/Aregoland/signaling-server/.env \
+    -e INSTANCE_ID=dev \
+    --memory=128m \
+    --cpus=0.5 \
+    aregoland-signaling:dev
+ExecStop=/usr/bin/docker stop aregoland-signaling-dev
+
+[Install]
+WantedBy=multi-user.target

@@ -75,8 +75,8 @@
 
 import { createServer } from 'http';
 import { WebSocketServer } from 'ws';
-import initSqlJs from 'sql.js';
-import { writeFileSync, readFileSync, existsSync } from 'fs';
+import { readFileSync, existsSync } from 'fs';
+import { openDb } from './db.js';
 import { testConnection as testStorage, uploadFile, getFileUrl, deleteFile } from './storage.js';
 
 const PORT = process.env.PORT || 3001;
@@ -89,16 +89,12 @@ const FORGEJO_SUPPORT_BOT_TOKEN = process.env.FORGEJO_SUPPORT_BOT_TOKEN || '';
 const SUPPORT_LABEL_DEFAULTS = ['triage', 'support'];
 
 // ── SQLite initialisieren ─────────────────────────────────────────────────────
+// better-sqlite3 mit WAL-Mode (siehe db.js). WAL erlaubt mehrere Prozesse auf
+// derselben Datei — Voraussetzung für signaling-prod + signaling-dev parallel.
 let db;
 
 async function initDb() {
-  const SQL = await initSqlJs();
-  if (existsSync(DB_PATH)) {
-    const buffer = readFileSync(DB_PATH);
-    db = new SQL.Database(buffer);
-  } else {
-    db = new SQL.Database();
-  }
+  db = openDb(DB_PATH);
   // Migration (Aufgabe 1066): deutsche → englische Identifier in DB-Schema
   // Tabellen umbenennen, dann Spalten umbenennen — vor CREATE TABLE IF NOT EXISTS,
   // sonst kollidiert die neue Definition mit der alten Tabelle.
@@ -377,13 +373,6 @@ async function initDb() {
     )
   `);
   db.run(`CREATE INDEX IF NOT EXISTS idx_calendar_feed_space ON calendar_feed(space_id)`);
-
-  persistDb();
-}
-
-function persistDb() {
-  const data = db.export();
-  writeFileSync(DB_PATH, Buffer.from(data));
 }
 
 // ── Abo-Übernahme: Kind erbt Abo vom Verwalter wenn eigenes abgelaufen ──────
@@ -417,7 +406,6 @@ function resolveKindAbo(aregolandId) {
         `UPDATE user_auth SET abo_status = ?, abo_gueltig_bis = ? WHERE aregoland_id = ?`,
         [vAbo, vBis, aregolandId]
       );
-      persistDb();
       return { abo_status: vAbo, abo_gueltig_bis: vBis };
     }
   }
@@ -465,7 +453,6 @@ setInterval(() => {
   // Aufgabe 1082: Calendar-Subscriptions räumen, wenn Raum nicht mehr public_spaces ist.
   db.run(`DELETE FROM calendar_subscriptions WHERE space_id NOT IN (SELECT space_id FROM public_spaces)`);
   db.run(`DELETE FROM calendar_feed WHERE space_id NOT IN (SELECT space_id FROM public_spaces)`);
-  persistDb();
 }, 60 * 60 * 1000).unref(); // stündlich (war: täglich; ARE-341 fordert 1h-Intervall)
 
 // ── In-Memory Stores ──────────────────────────────────────────────────────────
@@ -1083,7 +1070,6 @@ const server = createServer(async (req, res) => {
       const events = (feedRows.length ? feedRows[0].values : []).map(([post_id, title, event_date, event_time, event_location, updated_at]) => ({
         post_id, title, event_date, event_time, event_location, updated_at,
       }));
-      persistDb();
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ ok: true, sub_token: subToken, events }));
     } catch {
@@ -1099,7 +1085,6 @@ const server = createServer(async (req, res) => {
       const spaceId = decodeURIComponent(unsubscribeMatch[1]);
       const subToken = unsubscribeMatch[2];
       db.run(`DELETE FROM calendar_subscriptions WHERE sub_token = ? AND space_id = ?`, [subToken, spaceId]);
-      persistDb();
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ ok: true }));
     } catch {
@@ -1135,7 +1120,6 @@ const server = createServer(async (req, res) => {
         db.run(`INSERT OR REPLACE INTO calendar_feed (space_id, post_id, title, event_date, event_time, event_location, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)`,
           [spaceId, postId, title, eventDate, eventTime, eventLocation, now]);
       }
-      persistDb();
       const subRows = db.exec(`SELECT sub_token FROM calendar_subscriptions WHERE space_id = ?`, [spaceId]);
       const subTokens = subRows.length ? subRows[0].values.map(r => r[0]) : [];
       const ping = JSON.stringify({ type: 'calendar_subscription_update', space_id: spaceId, updated_at: now });
@@ -1214,7 +1198,6 @@ const server = createServer(async (req, res) => {
           letzte_aktivitaet = excluded.letzte_aktivitaet,
           inactivity_policy = excluded.inactivity_policy
       `, [space_id, name.slice(0, 100), (beschreibung ?? '').slice(0, 500), sprache ?? 'de', tagsJson, mitgliederzahl ?? 1, gruender_id, now, now, regel]);
-      persistDb();
 
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ ok: true }));
@@ -1314,7 +1297,6 @@ const server = createServer(async (req, res) => {
         INSERT OR IGNORE INTO join_requests (user_id, user_name, space_id, gruender_id, status, erstellt_am)
         VALUES (?, ?, ?, ?, 'pending', ?)
       `, [user_id, (user_name ?? '').slice(0, 100), space_id, gruender_id, now]);
-      persistDb();
 
       // Wenn Gründer online → sofort per WebSocket benachrichtigen
       const founderSockets = onlineUsers.get(gruender_id);
@@ -1364,7 +1346,6 @@ const server = createServer(async (req, res) => {
 
       // Anfrage löschen
       db.run(`DELETE FROM join_requests WHERE user_id = ? AND space_id = ?`, [user_id, space_id]);
-      persistDb();
 
       // Nutzer benachrichtigen — online per WebSocket, offline per Inbox-Pufferung
       const notify = JSON.stringify({
@@ -1481,7 +1462,6 @@ const server = createServer(async (req, res) => {
            updated_at = excluded.updated_at`,
         [aregolandId, displayName ?? '', firstName ?? '', lastName ?? '', nickname ?? '', publicKeyJwk ? JSON.stringify(publicKeyJwk) : null, new Date().toISOString()]
       );
-      persistDb();
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ ok: true }));
     } catch {
@@ -1501,7 +1481,6 @@ const server = createServer(async (req, res) => {
         return;
       }
       db.run(`DELETE FROM user_directory WHERE aregoland_id = ?`, [aregolandId]);
-      persistDb();
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ ok: true }));
     } catch {
@@ -1556,7 +1535,6 @@ const server = createServer(async (req, res) => {
          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         [code, spaceId, spaceName ?? '', role ?? 'member', founderId, founderName ?? '', now, now, expiresAt ?? null, singleUse ? 1 : 0]
       );
-      persistDb();
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ ok: true, code }));
     } catch {
@@ -1587,7 +1565,6 @@ const server = createServer(async (req, res) => {
       // Einmalige Codes sofort löschen
       if (r[6]) {
         db.run(`DELETE FROM invite_registry WHERE short_code = ?`, [code]);
-        persistDb();
       }
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify(invite));
@@ -1602,7 +1579,6 @@ const server = createServer(async (req, res) => {
     try {
       const code = req.url.slice('/invite/'.length).toUpperCase().trim();
       db.run(`DELETE FROM invite_registry WHERE short_code = ?`, [code]);
-      persistDb();
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ ok: true }));
     } catch {
@@ -1619,7 +1595,6 @@ const server = createServer(async (req, res) => {
       if (!founderId) { res.writeHead(400); res.end(); return; }
       const now = new Date().toISOString();
       db.run(`UPDATE invite_registry SET last_heartbeat = ? WHERE founder_id = ?`, [now, founderId]);
-      persistDb();
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ ok: true }));
     } catch {
@@ -1897,7 +1872,6 @@ const server = createServer(async (req, res) => {
           db.run(`UPDATE user_auth SET guardian_2 = ?, fsk_stufe = 6 WHERE aregoland_id = ?`, [parent_id, child_id]);
         }
       }
-      persistDb();
 
       // Beide per WebSocket benachrichtigen
       const notifyParent = JSON.stringify({ type: 'child_linked', child_id, role: 'parent' });
@@ -1962,7 +1936,6 @@ const server = createServer(async (req, res) => {
            updated_at = excluded.updated_at`,
         [child_id, displayName, firstName ?? '', lastName ?? '', nickname ?? '', new Date().toISOString()]
       );
-      persistDb();
 
       // Kind per WebSocket benachrichtigen
       const notify = JSON.stringify({ type: 'child_profile_updated', firstName, lastName, nickname });
@@ -2091,7 +2064,6 @@ const server = createServer(async (req, res) => {
           [child_id, child_id]
         );
       }
-      persistDb();
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ ok: true, audit_id: auditId, delivered }));
     } catch {
@@ -2194,7 +2166,6 @@ const server = createServer(async (req, res) => {
         `INSERT INTO guardian_audit_log (guardian_id, child_id, aktion, kategorie, zeitstempel) VALUES (?, ?, ?, ?, ?)`,
         [child_id, child_id, auditAktion, 'guardian_access', now]
       );
-      persistDb();
       // Verwalter benachrichtigen
       const notify = JSON.stringify({
         type: 'guardian_access_changed',
@@ -2256,7 +2227,6 @@ const server = createServer(async (req, res) => {
       if (pending.length > 0) {
         const ids = pending.map(p => p.id);
         db.run(`DELETE FROM guardian_settings_sync WHERE id IN (${ids.map(() => '?').join(',')})`, ids);
-        persistDb();
       }
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ pending }));
@@ -2311,7 +2281,6 @@ const server = createServer(async (req, res) => {
         `INSERT INTO guardian_audit_log (guardian_id, child_id, aktion, kategorie, zeitstempel) VALUES (?, ?, ?, ?, ?)`,
         [requesterId, kindId, 'art20_export', 'export', now]
       );
-      persistDb();
       // Export-Daten zusammenstellen
       const guardianRelations = [];
       if (v1) guardianRelations.push({ guardian_id: v1, rolle: 'guardian_1' });
@@ -2391,7 +2360,6 @@ const server = createServer(async (req, res) => {
       // Art. 17: Ohne Vorbehalt löschen — keine Aufbewahrungspflicht
       db.run(`DELETE FROM guardian_audit_log WHERE child_id = ?`, [kindId]);
       db.run(`DELETE FROM guardian_settings_sync WHERE child_id = ?`, [kindId]);
-      persistDb();
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ ok: true, deleted: { audit_log: true, settings_sync: true } }));
     } catch {
@@ -2462,16 +2430,13 @@ const server = createServer(async (req, res) => {
       }
       if (nickname_self_edit !== undefined) {
         db.run(`UPDATE user_auth SET nickname_self_edit = ? WHERE aregoland_id = ?`, [nickname_self_edit ? 1 : 0, child_id]);
-        persistDb();
       }
       if (calls_enabled !== undefined) {
         db.run(`UPDATE user_auth SET calls_enabled = ? WHERE aregoland_id = ?`, [calls_enabled ? 1 : 0, child_id]);
-        persistDb();
       }
       if (max_call_participants !== undefined) {
         const val = Math.max(2, Math.min(10, parseInt(max_call_participants) || 2));
         db.run(`UPDATE user_auth SET max_call_participants = ? WHERE aregoland_id = ?`, [val, child_id]);
-        persistDb();
       }
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ ok: true }));
@@ -2566,7 +2531,6 @@ const server = createServer(async (req, res) => {
         }
       }
 
-      persistDb();
 
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ ok: true, changed: true, fsk_stufe: newFsk, detached: newFsk >= 18 && guardians.length > 0 }));
@@ -2655,7 +2619,6 @@ const server = createServer(async (req, res) => {
       } else {
         touchIdentityLastSeen(normalized, aregoland_id);
       }
-      persistDb();
 
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ ok: true }));
@@ -2740,7 +2703,6 @@ const server = createServer(async (req, res) => {
       // Heartbeat aktualisieren
       db.run(`UPDATE user_auth SET letzter_heartbeat = ? WHERE aregoland_id = ?`,
         [new Date().toISOString(), aregolandId]);
-      persistDb();
 
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({
@@ -2883,7 +2845,6 @@ const server = createServer(async (req, res) => {
           );
         }
       }
-      persistDb();
 
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ ok: true, linked_identities: listLinkedIdentities(normalized) }));
@@ -2949,7 +2910,6 @@ const server = createServer(async (req, res) => {
       if (!remaining.length || !remaining[0].values.length) {
         db.run(`UPDATE user_auth SET eudi_hash = NULL WHERE aregoland_id = ?`, [target_aregoland_id]);
       }
-      persistDb();
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ ok: true, linked_identities: listLinkedIdentities(normalized) }));
     } catch {
@@ -3000,7 +2960,6 @@ const server = createServer(async (req, res) => {
          WHERE eudi_hash = ? AND aregoland_id = ?`,
         [new Date().toISOString(), normalized, target_aregoland_id]
       );
-      persistDb();
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ ok: true, linked_identities: listLinkedIdentities(normalized) }));
     } catch {
@@ -3089,7 +3048,6 @@ const server = createServer(async (req, res) => {
       } else {
         res.writeHead(400); res.end(JSON.stringify({ error: 'invalid_action' })); return;
       }
-      persistDb();
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ ok: true, linked_identities: listLinkedIdentities(normalized) }));
     } catch {
@@ -3148,7 +3106,6 @@ const server = createServer(async (req, res) => {
       // Backup-Metadaten in DB speichern
       db.run(`UPDATE user_auth SET backup_s3_key = ?, backup_updated_at = ? WHERE aregoland_id = ?`,
         [s3Key, new Date().toISOString(), aregolandId]);
-      persistDb();
 
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ ok: true, size: buffer.length }));
@@ -3297,7 +3254,6 @@ const server = createServer(async (req, res) => {
       const gueltigBis = new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString();
       db.run(`INSERT OR REPLACE INTO fsk_approved_spaces (space_id, fsk_stufe, freischaltcode, code_erstellt_am, code_gueltig_bis, code_eingeloest, letzter_heartbeat) VALUES (?, ?, ?, ?, ?, 0, ?)`,
         [space_id, fsk_stufe, code, now, gueltigBis, now]);
-      persistDb();
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ ok: true, code, gueltig_bis: gueltigBis }));
     } catch {
@@ -3335,7 +3291,6 @@ const server = createServer(async (req, res) => {
       }
       const now = new Date().toISOString();
       db.run(`UPDATE fsk_approved_spaces SET code_eingeloest = 1, letzter_heartbeat = ? WHERE space_id = ? AND freischaltcode = ?`, [now, space_id, code]);
-      persistDb();
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ ok: true, fsk_stufe }));
     } catch {
@@ -3360,7 +3315,6 @@ const server = createServer(async (req, res) => {
       }
       const now = new Date().toISOString();
       db.run(`UPDATE fsk_approved_spaces SET letzter_heartbeat = ? WHERE space_id = ?`, [now, space_id]);
-      persistDb();
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ ok: true }));
     } catch {
@@ -3407,7 +3361,6 @@ const server = createServer(async (req, res) => {
       }
 
       db.run(`DELETE FROM public_spaces WHERE space_id = ?`, [spaceId]);
-      persistDb();
 
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ ok: true }));
@@ -3433,7 +3386,6 @@ const server = createServer(async (req, res) => {
         INSERT INTO livekit_nodes (id, url, name, registered_at)
         VALUES (?, ?, ?, ?)
       `, [id, url, (name ?? '').slice(0, 100), now]);
-      persistDb();
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ ok: true, id, url, name: name ?? '', registeredAt: now }));
     } catch {
@@ -3467,7 +3419,6 @@ const server = createServer(async (req, res) => {
         res.writeHead(404); res.end(); return;
       }
       db.run(`DELETE FROM livekit_nodes WHERE id = ?`, [nodeId]);
-      persistDb();
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ ok: true }));
     } catch {
@@ -3509,7 +3460,6 @@ const server = createServer(async (req, res) => {
         `INSERT OR REPLACE INTO push_tokens (aregoland_id, token, provider, updated_at) VALUES (?, ?, ?, ?)`,
         [aregoland_id, token, provider, now]
       );
-      persistDb();
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ ok: true }));
     } catch {
@@ -3542,7 +3492,6 @@ const server = createServer(async (req, res) => {
         return;
       }
       db.run(`DELETE FROM push_tokens WHERE aregoland_id = ? AND token = ?`, [aregoland_id, token]);
-      persistDb();
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ ok: true }));
     } catch {
@@ -3665,7 +3614,6 @@ const server = createServer(async (req, res) => {
          VALUES (?, ?, ?, ?, ?, ?, ?)`,
         [aregoland_id, identity_key, signed_pre_key_id, signed_pre_key, signed_pre_key_signature, JSON.stringify(otpks), now]
       );
-      persistDb();
       timestamps.push(now);
       preKeyRateLimit.set(aregoland_id, timestamps);
       res.writeHead(200, { 'Content-Type': 'application/json' });
@@ -3723,7 +3671,6 @@ const server = createServer(async (req, res) => {
         `UPDATE pre_key_bundles SET one_time_pre_keys = ?, updated_at = ? WHERE aregoland_id = ?`,
         [JSON.stringify(merged), now, aregoland_id]
       );
-      persistDb();
       timestamps.push(now);
       preKeyRateLimit.set(aregoland_id, timestamps);
       res.writeHead(200, { 'Content-Type': 'application/json' });
@@ -3759,7 +3706,6 @@ const server = createServer(async (req, res) => {
           `UPDATE pre_key_bundles SET one_time_pre_keys = ? WHERE aregoland_id = ?`,
           [JSON.stringify(otpks), aregolandId]
         );
-        persistDb();
       }
       const bundle = {
         aregoland_id: aregolandId,
@@ -3802,7 +3748,6 @@ const server = createServer(async (req, res) => {
         return;
       }
       db.run(`DELETE FROM pre_key_bundles WHERE aregoland_id = ?`, [aregolandId]);
-      persistDb();
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ ok: true }));
     } catch {
@@ -4037,7 +3982,6 @@ wss.on('connection', (ws, req) => {
           [aregolandId, msg.displayName ?? '', JSON.stringify(msg.publicKeyJwk), now]
         );
       }
-      persistDb();
 
       // Abo-Gültigkeit serverseitig prüfen
       let effectiveAbo = aboStatus;
@@ -4052,7 +3996,6 @@ wss.on('connection', (ws, req) => {
           effectiveBis = kindAbo.abo_gueltig_bis;
         } else {
           db.run(`UPDATE user_auth SET abo_status = 'expired' WHERE aregoland_id = ?`, [aregolandId]);
-          persistDb();
           ws.send(JSON.stringify({ type: 'auth_error', error: 'subscription_expired', message: 'Abo abgelaufen' }));
           ws.close(4002, 'Subscription expired');
           return;
@@ -4345,7 +4288,6 @@ wss.on('connection', (ws, req) => {
           }
         }
       }
-      persistDb();
       return;
     }
 
@@ -4356,7 +4298,6 @@ wss.on('connection', (ws, req) => {
       const childId = String(msg.child_id ?? '');
       if (!childId) return;
       db.run(`DELETE FROM pending_child_sync WHERE target_id = ? AND child_id = ?`, [session.aregoland_id, childId]);
-      persistDb();
       return;
     }
 

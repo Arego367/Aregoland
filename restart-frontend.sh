@@ -1,7 +1,19 @@
 #!/usr/bin/env bash
 # Aregoland — Frontend bauen und Nginx neu starten.
+# Argument: `dev` (Default, baut nach dist-dev/), `prod` (baut nach dist-app/) oder `all`.
 # Signaling-Server wird NICHT angefasst.
+#
+# Hintergrund: Seit 1131a sind dev. und app. Frontends getrennt:
+#   * dist-dev/ → dev.aregoland.eu (Test-App) + aregoland.eu (Hauptseite, public.html)
+#   * dist-app/ → app.aregoland.eu (Live-App, Native-WebView-Quelle)
+# dev wird bei jedem Push auf main automatisch deployt; app nur bei Tag prod-YYYY-MM-DD.
 set -euo pipefail
+
+TARGET="${1:-dev}"
+case "$TARGET" in
+  dev|prod|all) ;;
+  *) echo "Verwendung: $0 [dev|prod|all]" >&2; exit 1 ;;
+esac
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 NGINX_SERVICE="nginx"
@@ -11,59 +23,78 @@ if [[ $EUID -ne 0 ]]; then
   exit 1
 fi
 
+cd "$SCRIPT_DIR"
+
 # ── Dependencies installieren (falls geändert) ───────────────────────────────
 echo "→ Dependencies prüfen ..."
-cd "$SCRIPT_DIR"
 pnpm install --frozen-lockfile 2>/dev/null || pnpm install
 echo "  ✓ Dependencies aktuell"
 
-# ── Production Build ─────────────────────────────────────────────────────────
-echo "→ Production Build (vite build) ..."
-pnpm build
-echo "  ✓ Build abgeschlossen"
+# Baut einmal nach dist/, verschiebt dann nach dist-$suffix/. Vite hat keinen
+# Multi-Output-Switch — eine Build-Maschine, zwei Targets-per-Tarball.
+build_target() {
+  local suffix="$1"           # "dev" oder "app"
+  local include_ota="$2"      # "yes" für app (Native-Distribution), sonst "no"
+  local out_dir="$SCRIPT_DIR/dist-$suffix"
+  local tmp_dir="$SCRIPT_DIR/dist-build-tmp-$suffix"
 
-# ── Build-Commit-Hash für Sync-Status-Badges in KZ ───────────────────────────
-git rev-parse HEAD > dist/build-commit.txt
-echo "  ✓ build-commit.txt = $(cat dist/build-commit.txt)"
+  echo "→ Build $suffix → $out_dir ..."
+  # Vite-Default-OutDir ist `dist`. Wir bauen erst in einen temp-Pfad, damit
+  # ein evtl. noch existierendes `dist/` (Übergangsphase vor 1131a-Bootstrap)
+  # während des Builds nicht weggewischt wird.
+  rm -rf "$out_dir" "$tmp_dir"
+  pnpm exec vite build --outDir "$tmp_dir" --emptyOutDir
+  mv "$tmp_dir" "$out_dir"
 
-# ── OTA-Bundle: Archiv + version.json (Aufgabe 1047) ─────────────────────────
-# Native Hülle prüft /version.json gegen lokal gecachten Hash, lädt bundle-<hash>.tar.gz
-# nach und extrahiert es im App-private Storage. Inhalt: dist/ ohne bundles/ (Hen-Ei)
-# und ohne version.json (Manifest selbst).
-echo "→ OTA-Bundle erzeugen ..."
-BUNDLES_DIR="$SCRIPT_DIR/dist/bundles"
-rm -rf "$BUNDLES_DIR"
-mkdir -p "$BUNDLES_DIR"
+  # Commit-Hash für KZ-Sync-Status-Badges
+  git rev-parse HEAD > "$out_dir/build-commit.txt"
+  echo "  ✓ build-commit.txt = $(cat "$out_dir/build-commit.txt")"
 
-# Reproduzierbares tar.gz: sortierte Reihenfolge, fester mtime, kein gzip-Timestamp.
-TMP_TAR="$(mktemp)"
-trap 'rm -f "$TMP_TAR"' EXIT
-tar --sort=name --mtime='UTC 2020-01-01' \
-    --owner=0 --group=0 --numeric-owner \
-    --exclude='./bundles' --exclude='./version.json' \
-    -C "$SCRIPT_DIR/dist" -cf - . | gzip -n > "$TMP_TAR"
+  if [[ "$include_ota" == "yes" ]]; then
+    # OTA-Bundle: Archiv + version.json (Aufgabe 1047). Nur für app — Native-Hülle
+    # hängt an app.aregoland.eu, dev. wird im Browser benutzt (kein OTA-Pfad).
+    echo "  → OTA-Bundle erzeugen ..."
+    local bundles_dir="$out_dir/bundles"
+    rm -rf "$bundles_dir"
+    mkdir -p "$bundles_dir"
 
-BUNDLE_HASH="$(sha256sum "$TMP_TAR" | awk '{print $1}')"
-BUNDLE_NAME="bundle-${BUNDLE_HASH}.tar.gz"
-mv "$TMP_TAR" "$BUNDLES_DIR/$BUNDLE_NAME"
-chmod 644 "$BUNDLES_DIR/$BUNDLE_NAME"
-trap - EXIT
-BUNDLE_SIZE="$(stat -c%s "$BUNDLES_DIR/$BUNDLE_NAME")"
-BUILD_TIMESTAMP="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
-BUILD_COMMIT="$(cat dist/build-commit.txt)"
+    local tmp_tar
+    tmp_tar="$(mktemp)"
+    # Reproduzierbares tar.gz: sortierte Reihenfolge, fester mtime, kein gzip-Timestamp.
+    tar --sort=name --mtime='UTC 2020-01-01' \
+        --owner=0 --group=0 --numeric-owner \
+        --exclude='./bundles' --exclude='./version.json' \
+        -C "$out_dir" -cf - . | gzip -n > "$tmp_tar"
 
-# version.json — Manifest, nicht gecacht (no-store via Nginx). Pfad relativ zum Endpoint.
-cat > "$SCRIPT_DIR/dist/version.json" <<JSON
+    local bundle_hash bundle_name bundle_size build_timestamp build_commit
+    bundle_hash="$(sha256sum "$tmp_tar" | awk '{print $1}')"
+    bundle_name="bundle-${bundle_hash}.tar.gz"
+    mv "$tmp_tar" "$bundles_dir/$bundle_name"
+    chmod 644 "$bundles_dir/$bundle_name"
+    bundle_size="$(stat -c%s "$bundles_dir/$bundle_name")"
+    build_timestamp="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+    build_commit="$(cat "$out_dir/build-commit.txt")"
+
+    cat > "$out_dir/version.json" <<JSON
 {
-  "hash": "${BUNDLE_HASH}",
-  "buildTimestamp": "${BUILD_TIMESTAMP}",
-  "bundleUrl": "/bundles/${BUNDLE_NAME}",
-  "bundleSize": ${BUNDLE_SIZE},
-  "buildCommit": "${BUILD_COMMIT}"
+  "hash": "${bundle_hash}",
+  "buildTimestamp": "${build_timestamp}",
+  "bundleUrl": "/bundles/${bundle_name}",
+  "bundleSize": ${bundle_size},
+  "buildCommit": "${build_commit}"
 }
 JSON
-echo "  ✓ Bundle: $BUNDLE_NAME ($BUNDLE_SIZE Bytes)"
-echo "  ✓ version.json geschrieben"
+    echo "    ✓ Bundle: $bundle_name ($bundle_size Bytes)"
+  fi
+
+  echo "  ✓ Build $suffix abgeschlossen"
+}
+
+case "$TARGET" in
+  dev)  build_target dev no  ;;
+  prod) build_target app yes ;;
+  all)  build_target dev no; build_target app yes ;;
+esac
 
 # ── systemd Service-Files aktualisieren (falls geändert) ─────────────────────
 SERVICES_CHANGED=0
@@ -80,7 +111,7 @@ if [[ $SERVICES_CHANGED -eq 1 ]]; then
   systemctl daemon-reload
 fi
 
-# ── Vite Dev-Server stoppen (Production nutzt dist/ über Nginx) ──────────────
+# ── Vite Dev-Server stoppen (Production nutzt dist-* über Nginx) ─────────────
 VITE_SERVICE="aregoland-vite"
 if systemctl is-active --quiet "$VITE_SERVICE" 2>/dev/null; then
   echo "→ Vite Dev-Server stoppen (Production braucht ihn nicht) ..."
@@ -88,16 +119,14 @@ if systemctl is-active --quiet "$VITE_SERVICE" 2>/dev/null; then
   echo "  ✓ Vite gestoppt"
 fi
 
-# ── Nginx neu starten (um gecachte Dateien zu aktualisieren) ──────────────────
-echo "→ Nginx neu starten ..."
-systemctl restart "$NGINX_SERVICE"
-sleep 1
-if systemctl is-active --quiet "$NGINX_SERVICE"; then
-  echo "  ✓ Nginx läuft"
+# ── Nginx reload (statisches Material wird sofort neu aus dist-* gelesen) ────
+echo "→ Nginx reload ..."
+if nginx -t 2>&1; then
+  systemctl reload "$NGINX_SERVICE"
+  echo "  ✓ Nginx reload OK"
 else
-  echo "  ✗ Nginx-Start fehlgeschlagen" >&2
-  journalctl -u "$NGINX_SERVICE" -n 20 --no-pager >&2
+  echo "  ✗ Nginx-Config invalid — Reload abgebrochen" >&2
   exit 1
 fi
 
-echo "✓ Frontend-Deploy abgeschlossen (Signaling unberührt)"
+echo "✓ Frontend-Deploy abgeschlossen ($TARGET)"

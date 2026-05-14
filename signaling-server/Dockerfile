@@ -1,15 +1,27 @@
-FROM node:22-alpine
+# Stage 1: Build-Deps installieren und better-sqlite3 nativ kompilieren
+# (Alpine/musl hat keine prebuilds — wir bauen einmal hier, das Production-Image bleibt
+# danach schlank ohne Compiler.)
+FROM node:22-alpine AS builder
+WORKDIR /build
+RUN apk add --no-cache python3 make g++
+COPY package.json package-lock.json ./
+RUN npm ci --omit=dev
 
-# Kein Root
+# Stage 2: Production Image (kein Compiler, kein Python). better-sqlite3.node
+# braucht zur Laufzeit libstdc++ aus Alpine (sonst Ladefehler).
+FROM node:22-alpine
+RUN apk add --no-cache libstdc++
+
 USER node
 WORKDIR /home/node/app
 
+COPY --from=builder --chown=node:node /build/node_modules ./node_modules
 COPY --chown=node:node package.json package-lock.json ./
-RUN npm ci --production
+COPY --chown=node:node server.js storage.js db.js ./
 
-COPY --chown=node:node server.js storage.js ./
-
-# Persistentes Volume für SQLite
+# Persistentes Volume für SQLite (WAL: Datei wird vom OS-Locking-Layer geteilt
+# zwischen den signaling-prod- und signaling-dev-Containern, die beide das gleiche
+# /home/node/app/data mounten).
 VOLUME /home/node/app/data
 ENV DB_PATH=/home/node/app/data/spaces.db
 
