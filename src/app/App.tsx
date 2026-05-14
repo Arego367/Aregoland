@@ -40,7 +40,7 @@ import DocumentsScreen from "@/app/components/DocumentsScreen";
 import CalendarScreen from "@/app/components/CalendarScreen";
 import { type CalendarEvent } from "@/app/types";
 import { loadIdentity, UserIdentity, setKindStatus, getSigningKey } from "@/app/auth/identity";
-import { wipeLocalAccount, isPendingLocalRecovery } from "@/app/auth/account-deletion";
+import { wipeLocalAccount } from "@/app/auth/account-deletion";
 import { signData } from "@/app/auth/crypto";
 import { loadSubscription, hasAccess, initSubscription, getEffectiveStatus } from "@/app/auth/subscription";
 import { loadFsk, initFsk, saveFsk, type FskLevel, type FskStatus } from "@/app/auth/fsk";
@@ -197,12 +197,8 @@ function routeStrangerToRequests(args: {
 
 export default function App() {
   const [currentScreen, setCurrentScreen] = useState<"welcome" | "registration" | "dashboard" | "profile" | "qrcode" | "settings" | "help" | "childProfile" | "menschen" | "spaces" | "discover" | "chatConversation" | "documents" | "calendar">(() => {
-    // Sofort prüfen ob Identity existiert — kein Flash zum WelcomeScreen.
-    // Sub b 1137b: nach „Lokal löschen" ist die Identity noch da, aber der
-    // Pending-Recovery-Flag signalisiert, dass der User den Wiederherstellen-
-    // Pfad im WelcomeScreen sehen soll, bevor er ins Dashboard zurückkehrt.
+    // Sofort prüfen ob Identity existiert — kein Flash zum WelcomeScreen
     const hasIdentity = !!localStorage.getItem("aregoland_identity");
-    if (hasIdentity && isPendingLocalRecovery()) return "welcome";
     return hasIdentity ? "dashboard" : "welcome";
   });
   const [returnTo, setReturnTo] = useState<"dashboard" | "menschen" | "spaces" | "calendar" | "discover" | "documents">("dashboard");
@@ -955,13 +951,10 @@ export default function App() {
 
   // Identitaets-Guard: WelcomeScreen / RegistrationScreen duerfen NIE sichtbar sein wenn lokal eine Identitaet existiert.
   // Schuetzt vor Identitaetsverlust durch fehlerhafte Navigation (z.B. Zurueck aus FSK-Verifizierung).
-  // Sub b 1137b: Pending-Local-Recovery ist die einzige erlaubte Ausnahme — der
-  // WelcomeScreen zeigt dort den Wiederherstellen-Pfad, ohne die Identity zu verlieren.
   useEffect(() => {
     if (currentScreen !== "welcome" && currentScreen !== "registration") return;
     const stored = loadIdentity();
     if (!stored) return;
-    if (isPendingLocalRecovery()) return;
     if (!identity) setIdentity(stored);
     setCurrentScreen("dashboard");
     setReturnTo("dashboard");

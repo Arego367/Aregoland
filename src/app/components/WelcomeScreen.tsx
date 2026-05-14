@@ -1,8 +1,7 @@
 import { motion, AnimatePresence } from "motion/react";
 import { MessageCircle, ArrowRight, UserPlus, History, ShieldAlert, ChevronLeft, Camera, Loader2, ChevronDown, ShieldCheck, Smartphone, HardDrive, Lock, Check, Cloud, Users, Fingerprint } from "lucide-react";
 import { useState, useRef, useEffect, useCallback } from "react";
-import { decodeChildLinkPayload, createChildIdentity, recoverByEudiHash, addThisDeviceToEudi, replaceDeviceOnEudi, defaultDeviceName, shouldUseAndroidKeystore, loadIdentity, type RecoverFoundResult, type LinkedDevice } from "@/app/auth/identity";
-import { isPendingLocalRecovery, consumePendingLocalRecovery } from "@/app/auth/account-deletion";
+import { decodeChildLinkPayload, createChildIdentity, recoverByEudiHash, addThisDeviceToEudi, replaceDeviceOnEudi, defaultDeviceName, shouldUseAndroidKeystore, type RecoverFoundResult, type LinkedDevice } from "@/app/auth/identity";
 import { isWebAuthnAvailable } from "@/app/auth/crypto";
 import { readBackupFile, decryptBackup, restoreBackup, downloadAndRestoreCloudBackup, fetchOnlineContacts, getRestoredSpaces, type BackupFileInfo } from "@/app/lib/backup";
 import { saveFsk, type FskStatus } from "@/app/auth/fsk";
@@ -21,16 +20,7 @@ interface WelcomeScreenProps {
 
 export default function WelcomeScreen({ onGetStarted }: WelcomeScreenProps) {
   const { t, i18n } = useTranslation();
-  // Sub b 1137b: nach „Lokal löschen" lebt die Identity noch im localStorage,
-  // aber der Pending-Recovery-Flag schickt den User zuerst in den Recovery-View
-  // statt direkt ins Dashboard.
-  const [view, setView] = useState<"welcome" | "restore" | "child" | "local-recovery">(() =>
-    isPendingLocalRecovery() && loadIdentity() ? "local-recovery" : "welcome"
-  );
-  const handleLocalRecovery = () => {
-    consumePendingLocalRecovery();
-    onGetStarted();
-  };
+  const [view, setView] = useState<"welcome" | "restore" | "child">("welcome");
   const [langOpen, setLangOpen] = useState(false);
   const langRef = useRef<HTMLDivElement>(null);
   const currentLang = LANGUAGES.find(l => l.code === i18n.language) || LANGUAGES[0];
@@ -232,37 +222,6 @@ export default function WelcomeScreen({ onGetStarted }: WelcomeScreenProps) {
 
       {/* Content */}
       <AnimatePresence mode="wait">
-
-        {/* ── Lokal-Recovery (1137b) — Identity bleibt, Daten kommen via Sync zurück ─ */}
-        {view === "local-recovery" && (
-          <motion.div
-            key="local-recovery"
-            initial={{ opacity: 0, scale: 0.95 }}
-            animate={{ opacity: 1, scale: 1 }}
-            exit={{ opacity: 0, scale: 0.95 }}
-            transition={{ duration: 0.3 }}
-            className="z-10 flex flex-col items-center px-6 text-center max-w-md w-full"
-          >
-            <div className="bg-amber-500/15 p-5 rounded-3xl mb-8 shadow-2xl shadow-amber-500/10">
-              <HardDrive size={56} className="text-amber-400" />
-            </div>
-            <h1 className="text-3xl font-extrabold mb-4 tracking-tight text-white">
-              {t('welcome.localRecoveryTitle')}
-            </h1>
-            <p className="text-gray-300 text-base mb-10 leading-relaxed">
-              {t('welcome.localRecoveryDesc')}
-            </p>
-            <div className="w-full space-y-3">
-              <button
-                onClick={handleLocalRecovery}
-                className="w-full group bg-amber-600 hover:bg-amber-500 text-white font-semibold py-4 px-6 rounded-2xl transition-all flex items-center justify-center gap-3 cursor-pointer shadow-lg shadow-amber-600/25 active:scale-98"
-              >
-                <span className="text-lg">{t('welcome.localRecoveryBtn')}</span>
-                <ArrowRight size={20} className="group-hover:translate-x-1 transition-transform" />
-              </button>
-            </div>
-          </motion.div>
-        )}
 
         {/* ── Welcome ──────────────────────────────────────────────── */}
         {view === "welcome" && (

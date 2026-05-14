@@ -78,9 +78,13 @@ export async function wipeLocalAccount(): Promise<void> {
 
 // Aufgabe 1137b: „Lokal löschen" — leert App-Cache und alle Konto-Daten,
 // behält aber Auth-Material (Aregoland-ID + Schlüssel + EUDI-Hash) und
-// UI-Settings (Sprache, Dunkelmodus). Beim nächsten Boot zeigt der
-// WelcomeScreen den Wiederherstellen-Pfad — Daten kommen über die normalen
-// Sync-Pfade (Heartbeat, /whoami, Cloud-Backup) automatisch nach.
+// UI-Settings (Sprache, Dunkelmodus). Nach `location.reload()` startet die
+// App direkt ins Dashboard (Identity-Guard hat eine intakte Identity vor sich)
+// und die normalen Sync-Pfade (Heartbeat, /whoami, /directory, Device-Sync,
+// Contact-Sync, Calendar-Sync, Tasks-Sync, Auto-Backup-Pull) füllen die
+// leere App wieder — wie nach einer längeren Offline-Phase. Bewusst kein
+// Welcome-Override-Schritt (CEO 1137b Variante A): „nur Cache leeren"-User
+// erwartet sein Dashboard, kein Wiederherstellungs-Dialog.
 //
 // Push-Subscription bleibt unverändert: Aregoland nutzt aktuell keine
 // PushSubscription (kein pushManager.subscribe-Call im Code-Stand). Sobald
@@ -95,8 +99,6 @@ const LOCAL_DELETE_PRESERVED_KEYS = [
   'aregoland_dark_mode',
 ] as const;
 
-export const PENDING_LOCAL_RECOVERY_KEY = 'aregoland_pending_local_recovery';
-
 export async function wipeLocalCacheKeepIdentity(): Promise<void> {
   try {
     const preserved: Record<string, string> = {};
@@ -108,7 +110,6 @@ export async function wipeLocalCacheKeepIdentity(): Promise<void> {
     for (const [k, v] of Object.entries(preserved)) {
       localStorage.setItem(k, v);
     }
-    localStorage.setItem(PENDING_LOCAL_RECOVERY_KEY, '1');
   } catch {}
   try { sessionStorage.clear(); } catch {}
   try {
@@ -129,12 +130,4 @@ export async function wipeLocalCacheKeepIdentity(): Promise<void> {
       }
     }
   } catch {}
-}
-
-export function isPendingLocalRecovery(): boolean {
-  try { return localStorage.getItem(PENDING_LOCAL_RECOVERY_KEY) === '1'; } catch { return false; }
-}
-
-export function consumePendingLocalRecovery(): void {
-  try { localStorage.removeItem(PENDING_LOCAL_RECOVERY_KEY); } catch {}
 }
