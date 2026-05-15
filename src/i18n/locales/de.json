@@ -662,6 +662,13 @@
       "birthdays": "Geburtstage",
       "slotRequest": "Termin anfragen"
     },
+    "manager": {
+      "eventsTitle": "Termine",
+      "eventsAdd": "Termin hinzufügen",
+      "filterUpcoming": "Kommende",
+      "filterAll": "Alle",
+      "empty": "Noch keine Termine."
+    },
     "slotRequest": {
       "title": "Termin anfragen",
       "menuLabel": "Termin anfragen",

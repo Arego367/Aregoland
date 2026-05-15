@@ -50,7 +50,7 @@ import {
   type OutboxSlotRequest,
 } from "@/app/lib/slot-requests";
 import { Inbox, ListOrdered, CheckSquare, ListChecks } from "lucide-react";
-import { EntityManagerSheet } from "./EntityManagerSheet";
+import { EntityManagerSheet, EntityManagerRow } from "./EntityManagerSheet";
 
 // ── Persistence ──────────────────────────────────────────────────────────────
 
@@ -990,6 +990,8 @@ export default function CalendarScreen({ onBack, onOpenProfile, onOpenQRCode, on
   // 1113 — Plus-Dropdown triggert Aufgabe/Liste-Erstellung im DayView (siehe 5.39).
   const [pendingDayCreate, setPendingDayCreate] = useState<'task' | 'list' | null>(null);
   const [showForm, setShowForm] = useState(false);
+  // 1148b — Plus-Dropdown „Termine" öffnet jetzt den Manager-Sheet statt direkt das Form.
+  const [showEventManager, setShowEventManager] = useState(false);
   const [editingEvent, setEditingEvent] = useState<CalendarEvent | null>(null);
   const [formDefaultStartTime, setFormDefaultStartTime] = useState<string | undefined>(undefined);
   const [detailEvent, setDetailEvent] = useState<CalendarEvent | null>(null);
@@ -1797,7 +1799,7 @@ export default function CalendarScreen({ onBack, onOpenProfile, onOpenQRCode, on
                 align="center"
               >
                 <DropdownMenu.Item
-                  onClick={() => { setEditingEvent(null); setFormDefaultStartTime(undefined); setShowForm(true); }}
+                  onClick={() => { setShowEventManager(true); }}
                   className="group flex items-center gap-3 px-3 py-2.5 text-sm text-gray-200 rounded-lg hover:bg-blue-600 hover:text-white outline-none cursor-pointer transition-colors"
                 >
                   <CalendarPlus size={18} />
@@ -2493,6 +2495,21 @@ export default function CalendarScreen({ onBack, onOpenProfile, onOpenQRCode, on
             onClose={() => { setShowForm(false); setEditingEvent(null); setEditingInstanceDate(null); setFormDefaultStartTime(undefined); }}
             timeBlocks={timeBlocks}
             onUpdateTimeBlocks={(blocks) => persistTimeBlocks(blocks)}
+          />
+        )}
+      </AnimatePresence>
+
+      {/* Event Manager Sheet (1148b) */}
+      <AnimatePresence>
+        {showEventManager && (
+          <EventManagerSheet
+            events={events}
+            onSave={(ev) => addOrUpdateEvent(ev)}
+            onDelete={(id) => deleteEvent(id)}
+            defaultDate={toDateStr(selectedDate)}
+            timeBlocks={timeBlocks}
+            onUpdateTimeBlocks={(blocks) => persistTimeBlocks(blocks)}
+            onClose={() => setShowEventManager(false)}
           />
         )}
       </AnimatePresence>
@@ -3299,7 +3316,7 @@ function SectionPill({
 // ── Event Form Modal ─────────────────────────────────────────────────────────
 
 function EventFormModal({
-  initial, instanceDate, defaultDate, defaultStartTime, onSave, onClose, timeBlocks, onUpdateTimeBlocks,
+  initial, instanceDate, defaultDate, defaultStartTime, onSave, onClose, timeBlocks, onUpdateTimeBlocks, inline,
 }: {
   initial: CalendarEvent | null;
   instanceDate?: string | null;
@@ -3309,6 +3326,8 @@ function EventFormModal({
   onClose: () => void;
   timeBlocks?: TimeBlock[];
   onUpdateTimeBlocks?: (blocks: TimeBlock[]) => void;
+  /** Im Manager-Sheet (1148b) eingebettet rendern — keine Modal-Hülle, kein Header. */
+  inline?: boolean;
 }) {
   const { t } = useTranslation();
   const defaults = useMemo(() => loadDefaults(), []);
@@ -3621,27 +3640,8 @@ function EventFormModal({
     );
   }
 
-  return (
-    <motion.div
-      initial={{ opacity: 0 }}
-      animate={{ opacity: 1 }}
-      exit={{ opacity: 0 }}
-      className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-end justify-center"
-      onClick={onClose}
-    >
-      <motion.div
-        initial={{ y: "100%" }}
-        animate={{ y: 0 }}
-        exit={{ y: "100%" }}
-        transition={{ type: "spring", damping: 30, stiffness: 350 }}
-        onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-lg bg-gray-900 rounded-t-3xl border-t border-gray-700 p-6 max-h-[90vh] overflow-y-auto"
-      >
-        <div className="flex items-center justify-between mb-6">
-          <h2 className="text-lg font-bold">{initial ? t('calendar.editEvent') : t('calendar.newEvent')}</h2>
-          <button onClick={onClose} className="p-2 rounded-full hover:bg-gray-800"><X size={20} /></button>
-        </div>
-
+  const formBody = (
+    <>
         {/* Title */}
         <input
           type="text"
@@ -4149,8 +4149,183 @@ function EventFormModal({
             </>
           )}
         </button>
+    </>
+  );
+
+  if (inline) {
+    return <div>{formBody}</div>;
+  }
+
+  return (
+    <motion.div
+      initial={{ opacity: 0 }}
+      animate={{ opacity: 1 }}
+      exit={{ opacity: 0 }}
+      className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-end justify-center"
+      onClick={onClose}
+    >
+      <motion.div
+        initial={{ y: "100%" }}
+        animate={{ y: 0 }}
+        exit={{ y: "100%" }}
+        transition={{ type: "spring", damping: 30, stiffness: 350 }}
+        onClick={(e) => e.stopPropagation()}
+        className="w-full max-w-lg bg-gray-900 rounded-t-3xl border-t border-gray-700 p-6 max-h-[90vh] overflow-y-auto"
+      >
+        <div className="flex items-center justify-between mb-6">
+          <h2 className="text-lg font-bold">{initial ? t('calendar.editEvent') : t('calendar.newEvent')}</h2>
+          <button onClick={onClose} className="p-2 rounded-full hover:bg-gray-800"><X size={20} /></button>
+        </div>
+        {formBody}
       </motion.div>
     </motion.div>
+  );
+}
+
+// ── Event Manager Sheet (1148b) ─────────────────────────────────────────────
+//
+// Verwaltungs-Sicht für alle persistierten Eigen-Termine: chronologische Liste
+// mit inline aufklappbaren EventFormModal-Feldern pro Eintrag. Recurrence-Master
+// werden als ein Item gezeigt (nicht expandiert). Subscription-/Layer-Events
+// bleiben außen vor — sie sind Layer, nicht Eigen-Termine.
+// Foundation: EntityManagerSheet/EntityManagerRow (5.43).
+
+function EventManagerSheet({
+  events,
+  onSave,
+  onDelete,
+  defaultDate,
+  timeBlocks,
+  onUpdateTimeBlocks,
+  onClose,
+}: {
+  events: CalendarEvent[];
+  onSave: (ev: CalendarEvent) => void;
+  onDelete: (id: string) => void;
+  defaultDate: string;
+  timeBlocks: TimeBlock[];
+  onUpdateTimeBlocks: (blocks: TimeBlock[]) => void;
+  onClose: () => void;
+}) {
+  const { t, i18n } = useTranslation();
+  const [filter, setFilter] = useState<'upcoming' | 'all'>('upcoming');
+  const todayStr = useMemo(() => toDateStr(new Date()), []);
+
+  const isUpcomingMaster = useCallback((ev: CalendarEvent) => {
+    if (ev.rrule) {
+      const untilMatch = ev.rrule.match(/UNTIL=(\d{8})/);
+      if (untilMatch) {
+        const raw = untilMatch[1];
+        const untilStr = `${raw.slice(0, 4)}-${raw.slice(4, 6)}-${raw.slice(6, 8)}`;
+        return untilStr >= todayStr;
+      }
+      return true; // offene Serie → immer „kommend"
+    }
+    return ev.date >= todayStr;
+  }, [todayStr]);
+
+  const visibleEvents = useMemo(() => {
+    const list = filter === 'all' ? events : events.filter(isUpcomingMaster);
+    return [...list].sort((a, b) => {
+      if (a.date !== b.date) return a.date < b.date ? -1 : 1;
+      const at = a.startTime ?? '';
+      const bt = b.startTime ?? '';
+      return at.localeCompare(bt);
+    });
+  }, [events, filter, isUpcomingMaster]);
+
+  const dateLocale = i18n.language || 'de';
+  const formatItemDate = useCallback((dateStr: string) => {
+    const d = parseDate(dateStr);
+    return d.toLocaleDateString(dateLocale, { day: '2-digit', month: 'short', year: 'numeric' });
+  }, [dateLocale]);
+
+  const renderPreview = (ev: CalendarEvent) => {
+    const dot = colorBgClass(ev.color);
+    const allDay = ev.duration === 'allday';
+    const timePart = allDay
+      ? t('calendar.allDay')
+      : ev.startTime + ' – ' + addMinutesToTime(ev.startTime, durationMinutes(ev.duration, ev.customDurationMinutes));
+    const recurMarker = ev.rrule ? `  ↻ ${rruleLabel(ev.rrule, t)}` : '';
+    return (
+      <div className="flex items-center gap-2 min-w-0">
+        <span
+          className={`w-2.5 h-2.5 rounded-full shrink-0 ${dot}`}
+          style={colorStyle(ev.color)}
+          aria-hidden
+        />
+        <div className="min-w-0 flex-1">
+          <div className="text-sm font-bold truncate">{ev.title}</div>
+          <div className="text-xs text-gray-400 truncate tabular-nums">
+            {formatItemDate(ev.date)} · {timePart}{recurMarker}
+          </div>
+        </div>
+      </div>
+    );
+  };
+
+  const filterRow = (
+    <div className="flex gap-2 mb-1">
+      {(['upcoming', 'all'] as const).map((opt) => (
+        <button
+          key={opt}
+          onClick={() => setFilter(opt)}
+          className={`px-3 py-1.5 rounded-full text-xs font-bold transition-colors ${
+            filter === opt
+              ? 'bg-blue-600 text-white'
+              : 'bg-gray-800 text-gray-400 hover:text-white'
+          }`}
+        >
+          {t(opt === 'upcoming' ? 'calendar.manager.filterUpcoming' : 'calendar.manager.filterAll')}
+        </button>
+      ))}
+    </div>
+  );
+
+  return (
+    <EntityManagerSheet
+      title={t('calendar.manager.eventsTitle')}
+      addLabel={t('calendar.manager.eventsAdd')}
+      renderAddForm={(close) => (
+        <EventFormModal
+          inline
+          initial={null}
+          defaultDate={defaultDate}
+          onSave={(ev) => {
+            onSave(ev);
+            close();
+          }}
+          onClose={close}
+          timeBlocks={timeBlocks}
+          onUpdateTimeBlocks={onUpdateTimeBlocks}
+        />
+      )}
+      onClose={onClose}
+    >
+      {filterRow}
+      {visibleEvents.length === 0 ? (
+        <p className="text-sm text-gray-500 py-6 text-center">{t('calendar.manager.empty')}</p>
+      ) : (
+        visibleEvents.map((ev) => (
+          <EntityManagerRow
+            key={ev.id}
+            preview={renderPreview(ev)}
+            onDelete={() => onDelete(ev.id)}
+            expandedContent={
+              <EventFormModal
+                inline
+                initial={ev}
+                defaultDate={ev.date}
+                onSave={(saved) => onSave(saved)}
+                onClose={() => {}}
+                timeBlocks={timeBlocks}
+                onUpdateTimeBlocks={onUpdateTimeBlocks}
+              />
+            }
+          />
+        ))
+      )}
+    </EntityManagerSheet>
   );
 }
 
