@@ -679,7 +679,10 @@
       "listsAdd": "Liste hinzufügen",
       "listsEmpty": "Noch keine Listen — z.B. Einkaufsliste oder Reise-Checkliste anlegen.",
       "listItemsTitle": "Einträge",
-      "listItemsEmpty": "Noch keine Einträge."
+      "listItemsEmpty": "Noch keine Einträge.",
+      "birthdaysTitle": "Geburtstage",
+      "birthdaysAdd": "Geburtstag hinzufügen",
+      "birthdaysEmpty": "Noch keine Geburtstage."
     },
     "slotRequest": {
       "title": "Termin anfragen",
