@@ -286,18 +286,22 @@ function AddView({ identity, onContactAdded }: { identity: UserIdentity | null; 
   const scanRegionId = 'add-contact-qr-scan';
 
   /**
-   * Schickt die eigene Identität in den persönlichen Inbox-Raum der Gegenseite.
-   * Der Server puffert die Nachricht falls B gerade offline ist (24h TTL).
+   * Sym-Pairing-Handshake: A schickt nach erfolgreichem QR/Kurzcode-Einlesen
+   * die eigene Identität an den Inbox-Raum von B. B speichert A direkt als
+   * mutual-Kontakt — keine Bestätigung nötig, weil der eingelesene Code von B
+   * die wechselseitige Einwilligung beweist.
+   *
+   * Offline-Pfad: Server puffert (inboxPending) bis B sich verbindet — siehe
+   * signaling-server/server.js `storePending` für `inbox:<id>`.
    */
-  const sendReverseIdentity = (targetAregolandId: string) => {
+  const sendSymPairingHandshake = (targetAregolandId: string) => {
     if (!identity) return;
-    // 24h TTL damit die Nachricht auch nach Offline-Delivery noch gültig ist
     const myPayload = createSharePayload(identity, 24 * 60 * 60 * 1000);
     const proto = location.protocol === 'https:' ? 'wss' : 'ws';
     const ws = new WebSocket(`${proto}://${location.host}/ws-signal`);
     ws.onopen = () => {
       ws.send(JSON.stringify({ type: 'join', roomId: `inbox:${targetAregolandId}` }));
-      ws.send(JSON.stringify({ type: 'contact_reverse', payload: encodePayload(myPayload) }));
+      ws.send(JSON.stringify({ type: 'sym_pairing', payload: encodePayload(myPayload) }));
       setTimeout(() => ws.close(), 3000);
     };
     ws.onerror = () => ws.close();
@@ -325,7 +329,7 @@ function AddView({ identity, onContactAdded }: { identity: UserIdentity | null; 
     };
     saveContact(contact);
     setContactStatus(payload.aregolandId, "mutual");
-    sendReverseIdentity(payload.aregolandId);
+    sendSymPairingHandshake(payload.aregolandId);
     setSuccess(contact);
     onContactAdded(contact);
   };

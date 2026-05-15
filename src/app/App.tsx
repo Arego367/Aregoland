@@ -1694,6 +1694,60 @@ export default function App() {
           return;
         }
 
+        // Sym-Pairing-Handshake (Aufgabe 1146a): A hat B's QR/Kurzcode
+        // eingelesen → B speichert A direkt als mutual-Kontakt, ohne zweiten
+        // Scan. Der eingelesene Code ist die wechselseitige Einwilligung.
+        if (msg.type === 'sym_pairing' && typeof msg.payload === 'string') {
+          // FSK-Hardlock (4.9): Sym-Pairing an Kind-Konto wird verworfen.
+          // Anfragen an Kinder gehen über die Verwalter-Inbox, nicht über QR.
+          if (isChildLocked()) return;
+          const p = decodePayload(msg.payload);
+          if (!p || p.exp < Date.now()) return;
+          // Idempotenz: Nonce verbraucht → no-op (auch bei Mehrfach-Delivery
+          // durch Offline-Outbox + Reconnect).
+          if (isNonceUsed(p.n)) return;
+          markNonceUsed(p.n);
+
+          const alreadyMutual = getContactStatus(p.aregolandId) === 'mutual';
+
+          saveContact({
+            aregolandId: p.aregolandId,
+            displayName: p.displayName,
+            publicKeyJwk: p.publicKeyJwk,
+            addedAt: new Date().toISOString(),
+          });
+          updateContactStatus(p.aregolandId, 'mutual');
+
+          const rid = identity ? deriveRoomId(identity.aregolandId, p.aregolandId) : null;
+          if (rid) {
+            const existing = loadPersistedChats().find((c) => c.id === p.aregolandId);
+            if (!existing) {
+              savePersistedChat({
+                id: p.aregolandId, name: p.displayName, avatarUrl: '',
+                isGroup: false, lastMessage: '', roomId: rid,
+                time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+                sortKey: Date.now(), unreadCount: 0,
+              });
+            }
+            manager.connect(rid);
+          }
+
+          setContactsVersion((v) => v + 1);
+          setChatListVersion((v) => v + 1);
+
+          if (!alreadyMutual) {
+            setToast({ text: `${p.displayName} hat dich als Kontakt hinzugefügt`, type: 'info' });
+            if ('Notification' in window && Notification.permission === 'granted' && readNotifSettings().push) {
+              new Notification('Neuer Kontakt', {
+                body: `${p.displayName} hat dich als Kontakt hinzugefügt`,
+                icon: '/favicon.ico',
+                tag: `aregoland-contact-${p.aregolandId}`,
+              });
+            }
+          }
+          return;
+        }
+
         if (msg.type !== 'contact_reverse' || typeof msg.payload !== 'string') return;
         console.log('[App] contact_reverse empfangen via Inbox-WS');
         const p = decodePayload(msg.payload);
