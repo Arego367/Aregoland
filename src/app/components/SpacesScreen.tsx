@@ -619,7 +619,12 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   const [inviteCodeCopied, setInviteCodeCopied] = useState(false);
   const [settingsInviteOpen, setSettingsInviteOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState<Record<string, boolean>>({});
-  const toggleSection = (key: string) => setSettingsOpen(prev => ({ ...prev, [key]: !prev[key] }));
+  // Single-Open-Akkordeon: das Öffnen einer Sektion schließt jede andere offene Sektion
+  // (inkl. der separat verwalteten QR-Code-Sektion).
+  const toggleSection = (key: string) => {
+    setSettingsOpen(prev => (prev[key] ? {} : { [key]: true }));
+    setSettingsInviteOpen(false);
+  };
 
   const getInviteTtlMs = () => {
     if (inviteTtlId === "custom") {
@@ -1701,6 +1706,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   const handleOpenInvite = () => {
     if (!selectedSpace) return;
     setSettingsInviteOpen(true);
+    setSettingsOpen({}); // Single-Open: andere offene Sektion schließt sich
     setActiveTab("settings");
     registerInviteToRegistry(selectedSpace, inviteRole, getInviteTtlMs());
   };
@@ -5376,9 +5382,9 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
               return (
                 <div className="space-y-4">
 
-                  {/* ━━ Gruppe 1: Erscheinungsbild ━━ */}
+                  {/* ━━ Gruppe 1: Allgemein ━━ */}
                   <div>
-                    <p className="text-[10px] font-bold text-gray-600 uppercase tracking-widest px-2 mb-2">{t('spaces.settingsGroupAppearance')}</p>
+                    <p className="text-[10px] font-bold text-gray-600 uppercase tracking-widest px-2 mb-2">{t('spaces.settingsGroupGeneral')}</p>
                     <div className="rounded-2xl overflow-hidden border border-gray-700/40 divide-y divide-gray-700/40">
                   <SettingsSection id="appearance" icon={<Edit2 size={16} />} title={t('spaces.appearance')} visible={canSeeSection("appearance")} isOpen={settingsOpen["appearance"] ?? false} onToggle={() => toggleSection("appearance")}>
                     {(() => {
@@ -5465,6 +5471,31 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                       );
                     })()}
                   </SettingsSection>
+
+                  {/* ── Anzeigename ── */}
+                  <div>
+                  <SettingsSection id="displayname" icon={<User size={16} />} title={t('spaces.displayNameRule')} visible={canSeeSection("visibility")} isOpen={settingsOpen["displayname"] ?? false} onToggle={() => toggleSection("displayname")}>
+                    <div className="space-y-1.5">
+                      {([
+                        { id: "mixed" as IdentityRule, label: t('spaces.displayMixed'), desc: t('spaces.displayMixedDesc') },
+                        { id: "real_name" as IdentityRule, label: t('spaces.displayRealName'), desc: t('spaces.displayRealNameDesc') },
+                        { id: "nickname_only" as IdentityRule, label: t('spaces.displayNicknameOnly'), desc: t('spaces.displayNicknameOnlyDesc') },
+                        { id: "role_based" as IdentityRule, label: t('spaces.displayRoleBased'), desc: t('spaces.displayRoleBasedDesc') },
+                      ]).map(opt => (
+                        <button key={opt.id}
+                          onClick={() => saveSettings({ ...selectedSpace, identityRule: opt.id })}
+                          className={`w-full flex flex-col px-3 py-2.5 rounded-xl text-left transition-all border ${
+                            (selectedSpace.identityRule === opt.id || (opt.id === "mixed" && !["real_name", "nickname_only", "role_based"].includes(selectedSpace.identityRule)))
+                              ? "bg-blue-600/20 text-blue-400 border-blue-500/50"
+                              : "bg-gray-800/50 text-gray-500 border-gray-700/50 hover:bg-gray-800"
+                          }`}>
+                          <span className="text-xs font-medium">{opt.label}</span>
+                          <span className="text-[10px] opacity-70 mt-0.5">{opt.desc}</span>
+                        </button>
+                      ))}
+                    </div>
+                  </SettingsSection>
+                  </div>
 
                   {/* ── Tags ── */}
                   <SettingsSection id="tags" icon={<Tag size={16} />} title={t('spaces.tags')} visible={canSeeSection("tags")} isOpen={settingsOpen["tags"] ?? false} onToggle={() => toggleSection("tags")}>
@@ -5620,31 +5651,6 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                         </div>
                       )}
                   </SettingsSection>
-
-                  {/* ── Anzeigename ── */}
-                  <div>
-                  <SettingsSection id="displayname" icon={<User size={16} />} title={t('spaces.displayNameRule')} visible={canSeeSection("visibility")} isOpen={settingsOpen["displayname"] ?? false} onToggle={() => toggleSection("displayname")}>
-                    <div className="space-y-1.5">
-                      {([
-                        { id: "mixed" as IdentityRule, label: t('spaces.displayMixed'), desc: t('spaces.displayMixedDesc') },
-                        { id: "real_name" as IdentityRule, label: t('spaces.displayRealName'), desc: t('spaces.displayRealNameDesc') },
-                        { id: "nickname_only" as IdentityRule, label: t('spaces.displayNicknameOnly'), desc: t('spaces.displayNicknameOnlyDesc') },
-                        { id: "role_based" as IdentityRule, label: t('spaces.displayRoleBased'), desc: t('spaces.displayRoleBasedDesc') },
-                      ]).map(opt => (
-                        <button key={opt.id}
-                          onClick={() => saveSettings({ ...selectedSpace, identityRule: opt.id })}
-                          className={`w-full flex flex-col px-3 py-2.5 rounded-xl text-left transition-all border ${
-                            (selectedSpace.identityRule === opt.id || (opt.id === "mixed" && !["real_name", "nickname_only", "role_based"].includes(selectedSpace.identityRule)))
-                              ? "bg-blue-600/20 text-blue-400 border-blue-500/50"
-                              : "bg-gray-800/50 text-gray-500 border-gray-700/50 hover:bg-gray-800"
-                          }`}>
-                          <span className="text-xs font-medium">{opt.label}</span>
-                          <span className="text-[10px] opacity-70 mt-0.5">{opt.desc}</span>
-                        </button>
-                      ))}
-                    </div>
-                  </SettingsSection>
-                  </div>
 
                   {/* ── Menschen (Floating + Benachrichtigungen) ── */}
                   <div>
@@ -5911,7 +5917,142 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                     </div>
                   </div>
 
-                  {/* ━━ Gruppe 3: Verwaltung ━━ */}
+                  {/* ━━ Gruppe 3: FSK ━━ */}
+                  {myRole === "founder" && (
+                    <div>
+                      <p className="text-[10px] font-bold text-gray-600 uppercase tracking-widest px-2 mb-2">{t('spaces.settingsGroupFsk')}</p>
+                      <div className="rounded-2xl overflow-hidden border border-gray-700/40 divide-y divide-gray-700/40">
+                        <SettingsSection id="spaceFsk" icon={<Shield size={16} />} title={t('spaces.fskVerification')} visible={myRole === "founder"} isOpen={settingsOpen["spaceFsk"] ?? false} onToggle={() => toggleSection("spaceFsk")}>
+                          <div className="space-y-4">
+                            {/* Aktueller Status */}
+                            <div className="flex items-center gap-3 bg-gray-900/50 rounded-xl p-3">
+                              <div className={`w-3 h-3 rounded-full ${selectedSpace.fsk === 18 ? 'bg-red-400' : selectedSpace.fsk === 16 ? 'bg-orange-400' : selectedSpace.fsk === 12 ? 'bg-yellow-400' : 'bg-green-400'}`} />
+                              <div>
+                                <p className="text-sm font-medium">FSK {selectedSpace.fsk}</p>
+                                <p className="text-[10px] text-gray-500">{selectedSpace.fsk === 18 ? t('spaces.fskDefaultHint') : t('spaces.fskApprovedHint')}</p>
+                              </div>
+                            </div>
+
+                            {/* Erklaerung */}
+                            <div className="bg-orange-500/10 border border-orange-500/20 rounded-xl p-3">
+                              <p className="text-xs text-orange-300/80 leading-relaxed">{t('spaces.fskExplanation')}</p>
+                            </div>
+
+                            {/* Antrag-Formular */}
+                            {selectedSpace.fsk === 18 && !fskAntragSent && (
+                              <div className="space-y-3">
+                                <p className="text-xs font-medium text-gray-400 uppercase tracking-wider">{t('spaces.fskApplicationTitle')}</p>
+
+                                <div className="space-y-1">
+                                  <label className="text-[11px] text-gray-500">{t('spaces.fskInstitution')}</label>
+                                  <input type="text" value={fskAntragInstitution} onChange={e => setFskAntragInstitution(e.target.value)} placeholder={t('spaces.fskInstitutionPlaceholder')} className="w-full bg-gray-900/50 border border-gray-700 rounded-xl px-3 py-2 text-sm text-white placeholder-gray-600 focus:outline-none focus:border-blue-500 transition-all" />
+                                </div>
+
+                                <div className="space-y-1">
+                                  <label className="text-[11px] text-gray-500">{t('spaces.fskWebsite')}</label>
+                                  <input type="url" value={fskAntragWebsite} onChange={e => setFskAntragWebsite(e.target.value)} placeholder="https://..." className="w-full bg-gray-900/50 border border-gray-700 rounded-xl px-3 py-2 text-sm text-white placeholder-gray-600 focus:outline-none focus:border-blue-500 transition-all" />
+                                </div>
+
+                                <div className="space-y-1">
+                                  <label className="text-[11px] text-gray-500">{t('spaces.fskEmail')}</label>
+                                  <input type="email" value={fskAntragEmail} onChange={e => setFskAntragEmail(e.target.value)} placeholder="kontakt@institution.de" className="w-full bg-gray-900/50 border border-gray-700 rounded-xl px-3 py-2 text-sm text-white placeholder-gray-600 focus:outline-none focus:border-blue-500 transition-all" />
+                                </div>
+
+                                <div className="space-y-1">
+                                  <label className="text-[11px] text-gray-500">{t('spaces.fskDesiredLevel')}</label>
+                                  <div className="grid grid-cols-3 gap-2">
+                                    {([6, 12, 16] as const).map(level => (
+                                      <button key={level} onClick={() => setFskAntragStufe(level)} className={`py-2 rounded-xl text-sm font-bold transition-all ${fskAntragStufe === level ? (level === 6 ? 'bg-green-500/20 text-green-400 ring-2 ring-green-500' : level === 12 ? 'bg-yellow-500/20 text-yellow-400 ring-2 ring-yellow-500' : 'bg-orange-500/20 text-orange-400 ring-2 ring-orange-500') : 'bg-gray-800 text-gray-400 hover:bg-gray-700'}`}>
+                                        FSK {level}
+                                      </button>
+                                    ))}
+                                  </div>
+                                </div>
+
+                                <button
+                                  disabled={!fskAntragInstitution.trim() || !fskAntragEmail.trim()}
+                                  onClick={async () => {
+                                    const title = `FSK-Antrag: ${selectedSpace.name} → FSK ${fskAntragStufe}`;
+                                    const body = [
+                                      `| Feld | Wert |`,
+                                      `|------|------|`,
+                                      `| **Space** | ${selectedSpace.name} |`,
+                                      `| **Space-ID** | \`${selectedSpace.id}\` |`,
+                                      `| **Gründer-ID** | \`${selectedSpace.founderId}\` |`,
+                                      `| **Institution** | ${fskAntragInstitution} |`,
+                                      `| **Webseite** | ${fskAntragWebsite || '—'} |`,
+                                      `| **E-Mail** | ${fskAntragEmail} |`,
+                                      `| **Gewünschte Stufe** | FSK ${fskAntragStufe} |`,
+                                      `| **Datum** | ${new Date().toISOString()} |`,
+                                    ].join('\n');
+                                    try {
+                                      const res = await fetch('https://forgejo.aregoland.de/api/v1/repos/aregoland/aregoland/issues', {
+                                        method: 'POST',
+                                        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${(window as any).__AREGO_FORGEJO_TOKEN ?? ''}` },
+                                        body: JSON.stringify({ title, body, labels: ['fsk-antrag'] }),
+                                      });
+                                      if (!res.ok) throw new Error();
+                                    } catch {
+                                      // Fallback: Issue via URL oeffnen
+                                      const params = new URLSearchParams({ title, body, labels: 'fsk-antrag' });
+                                      window.open(`https://forgejo.aregoland.de/aregoland/aregoland/issues/new?${params.toString()}`, '_blank');
+                                    }
+                                    setFskAntragSent(true);
+                                    onShowToast?.(t('spaces.fskApplicationSentToast'));
+                                  }}
+                                  className="w-full bg-blue-600 hover:bg-blue-500 disabled:opacity-40 disabled:cursor-not-allowed text-white font-medium py-2.5 rounded-xl transition-all text-sm flex items-center justify-center gap-2"
+                                >
+                                  <Send size={14} />
+                                  {t('spaces.fskSendApplication')}
+                                </button>
+                              </div>
+                            )}
+
+                            {fskAntragSent && selectedSpace.fsk === 18 && (
+                              <div className="bg-green-500/10 border border-green-500/20 rounded-xl p-3 flex gap-2">
+                                <Check size={16} className="text-green-400 shrink-0 mt-0.5" />
+                                <p className="text-xs text-green-300/80">{t('spaces.fskApplicationSent')}</p>
+                              </div>
+                            )}
+
+                            {/* Freischaltcode eingeben */}
+                            <div className="space-y-2 pt-2 border-t border-gray-700/50">
+                              <p className="text-xs font-medium text-gray-400 uppercase tracking-wider">{t('spaces.fskActivationTitle')}</p>
+                              <div className="flex gap-2">
+                                <input
+                                  type="text"
+                                  value={fskFreischaltcode}
+                                  onChange={e => setFskFreischaltcode(e.target.value.toUpperCase())}
+                                  placeholder={t('spaces.fskCodePlaceholder')}
+                                  className="flex-1 bg-gray-900/50 border border-gray-700 rounded-xl px-3 py-2 text-sm text-white placeholder-gray-600 focus:outline-none focus:border-green-500 transition-all font-mono tracking-wider"
+                                />
+                                <button
+                                  disabled={!fskFreischaltcode.trim()}
+                                  onClick={async () => {
+                                    const result = await redeemFskCode(selectedSpace.id, fskFreischaltcode.trim());
+                                    if (result) {
+                                      const updated = { ...selectedSpace, fsk: result.fsk_stufe as FskLevel };
+                                      updateSpace(updated);
+                                      setFskFreischaltcode("");
+                                      onShowToast?.(t('spaces.fskActivated', { level: result.fsk_stufe }));
+                                    } else {
+                                      onShowToast?.(t('spaces.fskInvalidCode'), 'warning');
+                                    }
+                                  }}
+                                  className="bg-green-600 hover:bg-green-500 disabled:opacity-40 disabled:cursor-not-allowed text-white font-medium px-4 py-2 rounded-xl transition-all text-sm"
+                                >
+                                  {t('spaces.fskActivate')}
+                                </button>
+                              </div>
+                              <p className="text-[10px] text-gray-600">{t('spaces.fskCodeHint')}</p>
+                            </div>
+                          </div>
+                        </SettingsSection>
+                      </div>
+                    </div>
+                  )}
+
+                  {/* ━━ Gruppe 4: Verwaltung ━━ */}
                   <div>
                     <p className="text-[10px] font-bold text-gray-600 uppercase tracking-widest px-2 mb-2">{t('spaces.settingsGroupManagement')}</p>
                     <div className="rounded-2xl overflow-hidden border border-gray-700/40 divide-y divide-gray-700/40">
@@ -6233,7 +6374,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                     </div>
                   </div>
 
-                  {/* ━━ Gruppe 4: Sicherheit & Kontrolle ━━ */}
+                  {/* ━━ Gruppe 5: Sicherheit ━━ */}
                   <div>
                     <p className="text-[10px] font-bold text-gray-600 uppercase tracking-widest px-2 mb-2">{t('spaces.settingsGroupSecurity')}</p>
                     <div className="rounded-2xl overflow-hidden border border-gray-700/40 divide-y divide-gray-700/40">
@@ -6264,187 +6405,61 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                   </SettingsSection>
                   </div>
 
-                  {/* ── FSK Verifizierung — nur Gruender ── */}
-                  <SettingsSection id="spaceFsk" icon={<Shield size={16} />} title={t('spaces.fskVerification')} visible={myRole === "founder"} isOpen={settingsOpen["spaceFsk"] ?? false} onToggle={() => toggleSection("spaceFsk")}>
-                    <div className="space-y-4">
-                      {/* Aktueller Status */}
-                      <div className="flex items-center gap-3 bg-gray-900/50 rounded-xl p-3">
-                        <div className={`w-3 h-3 rounded-full ${selectedSpace.fsk === 18 ? 'bg-red-400' : selectedSpace.fsk === 16 ? 'bg-orange-400' : selectedSpace.fsk === 12 ? 'bg-yellow-400' : 'bg-green-400'}`} />
-                        <div>
-                          <p className="text-sm font-medium">FSK {selectedSpace.fsk}</p>
-                          <p className="text-[10px] text-gray-500">{selectedSpace.fsk === 18 ? t('spaces.fskDefaultHint') : t('spaces.fskApprovedHint')}</p>
-                        </div>
-                      </div>
+                  {/* ── Space löschen — mehrstufig ── */}
+                  <div className="p-3">
+                    {deleteStep === 0 && (
+                      <button
+                        onClick={() => setDeleteStep(1)}
+                        className="w-full flex items-center justify-center gap-2 p-3 text-red-600 font-medium hover:bg-red-500/10 rounded-xl transition-colors border border-red-900/40"
+                      >
+                        <Trash2 size={18} />
+                        {t('spaces.deleteSpace')}
+                      </button>
+                    )}
 
-                      {/* Erklaerung */}
-                      <div className="bg-orange-500/10 border border-orange-500/20 rounded-xl p-3">
-                        <p className="text-xs text-orange-300/80 leading-relaxed">{t('spaces.fskExplanation')}</p>
-                      </div>
-
-                      {/* Antrag-Formular */}
-                      {selectedSpace.fsk === 18 && !fskAntragSent && (
-                        <div className="space-y-3">
-                          <p className="text-xs font-medium text-gray-400 uppercase tracking-wider">{t('spaces.fskApplicationTitle')}</p>
-
-                          <div className="space-y-1">
-                            <label className="text-[11px] text-gray-500">{t('spaces.fskInstitution')}</label>
-                            <input type="text" value={fskAntragInstitution} onChange={e => setFskAntragInstitution(e.target.value)} placeholder={t('spaces.fskInstitutionPlaceholder')} className="w-full bg-gray-900/50 border border-gray-700 rounded-xl px-3 py-2 text-sm text-white placeholder-gray-600 focus:outline-none focus:border-blue-500 transition-all" />
-                          </div>
-
-                          <div className="space-y-1">
-                            <label className="text-[11px] text-gray-500">{t('spaces.fskWebsite')}</label>
-                            <input type="url" value={fskAntragWebsite} onChange={e => setFskAntragWebsite(e.target.value)} placeholder="https://..." className="w-full bg-gray-900/50 border border-gray-700 rounded-xl px-3 py-2 text-sm text-white placeholder-gray-600 focus:outline-none focus:border-blue-500 transition-all" />
-                          </div>
-
-                          <div className="space-y-1">
-                            <label className="text-[11px] text-gray-500">{t('spaces.fskEmail')}</label>
-                            <input type="email" value={fskAntragEmail} onChange={e => setFskAntragEmail(e.target.value)} placeholder="kontakt@institution.de" className="w-full bg-gray-900/50 border border-gray-700 rounded-xl px-3 py-2 text-sm text-white placeholder-gray-600 focus:outline-none focus:border-blue-500 transition-all" />
-                          </div>
-
-                          <div className="space-y-1">
-                            <label className="text-[11px] text-gray-500">{t('spaces.fskDesiredLevel')}</label>
-                            <div className="grid grid-cols-3 gap-2">
-                              {([6, 12, 16] as const).map(level => (
-                                <button key={level} onClick={() => setFskAntragStufe(level)} className={`py-2 rounded-xl text-sm font-bold transition-all ${fskAntragStufe === level ? (level === 6 ? 'bg-green-500/20 text-green-400 ring-2 ring-green-500' : level === 12 ? 'bg-yellow-500/20 text-yellow-400 ring-2 ring-yellow-500' : 'bg-orange-500/20 text-orange-400 ring-2 ring-orange-500') : 'bg-gray-800 text-gray-400 hover:bg-gray-700'}`}>
-                                  FSK {level}
-                                </button>
-                              ))}
-                            </div>
-                          </div>
-
-                          <button
-                            disabled={!fskAntragInstitution.trim() || !fskAntragEmail.trim()}
-                            onClick={async () => {
-                              const title = `FSK-Antrag: ${selectedSpace.name} \u2192 FSK ${fskAntragStufe}`;
-                              const body = [
-                                `| Feld | Wert |`,
-                                `|------|------|`,
-                                `| **Space** | ${selectedSpace.name} |`,
-                                `| **Space-ID** | \`${selectedSpace.id}\` |`,
-                                `| **Gr\u00fcnder-ID** | \`${selectedSpace.founderId}\` |`,
-                                `| **Institution** | ${fskAntragInstitution} |`,
-                                `| **Webseite** | ${fskAntragWebsite || '\u2014'} |`,
-                                `| **E-Mail** | ${fskAntragEmail} |`,
-                                `| **Gew\u00fcnschte Stufe** | FSK ${fskAntragStufe} |`,
-                                `| **Datum** | ${new Date().toISOString()} |`,
-                              ].join('\n');
-                              try {
-                                const res = await fetch('https://forgejo.aregoland.de/api/v1/repos/aregoland/aregoland/issues', {
-                                  method: 'POST',
-                                  headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${(window as any).__AREGO_FORGEJO_TOKEN ?? ''}` },
-                                  body: JSON.stringify({ title, body, labels: ['fsk-antrag'] }),
-                                });
-                                if (!res.ok) throw new Error();
-                              } catch {
-                                // Fallback: Issue via URL oeffnen
-                                const params = new URLSearchParams({ title, body, labels: 'fsk-antrag' });
-                                window.open(`https://forgejo.aregoland.de/aregoland/aregoland/issues/new?${params.toString()}`, '_blank');
-                              }
-                              setFskAntragSent(true);
-                              onShowToast?.(t('spaces.fskApplicationSentToast'));
-                            }}
-                            className="w-full bg-blue-600 hover:bg-blue-500 disabled:opacity-40 disabled:cursor-not-allowed text-white font-medium py-2.5 rounded-xl transition-all text-sm flex items-center justify-center gap-2"
-                          >
-                            <Send size={14} />
-                            {t('spaces.fskSendApplication')}
-                          </button>
-                        </div>
-                      )}
-
-                      {fskAntragSent && selectedSpace.fsk === 18 && (
-                        <div className="bg-green-500/10 border border-green-500/20 rounded-xl p-3 flex gap-2">
-                          <Check size={16} className="text-green-400 shrink-0 mt-0.5" />
-                          <p className="text-xs text-green-300/80">{t('spaces.fskApplicationSent')}</p>
-                        </div>
-                      )}
-
-                      {/* Freischaltcode eingeben */}
-                      <div className="space-y-2 pt-2 border-t border-gray-700/50">
-                        <p className="text-xs font-medium text-gray-400 uppercase tracking-wider">{t('spaces.fskActivationTitle')}</p>
+                    {/* Schritt 1: Bestätigung */}
+                    {deleteStep === 1 && (
+                      <div className="bg-red-500/10 border border-red-500/30 rounded-xl p-4 space-y-3">
+                        <p className="text-sm font-bold text-red-400">{t('spaces.deleteConfirmTitle')}</p>
+                        <p className="text-xs text-gray-400 leading-relaxed">{t('spaces.deleteConfirmDesc')}</p>
                         <div className="flex gap-2">
-                          <input
-                            type="text"
-                            value={fskFreischaltcode}
-                            onChange={e => setFskFreischaltcode(e.target.value.toUpperCase())}
-                            placeholder={t('spaces.fskCodePlaceholder')}
-                            className="flex-1 bg-gray-900/50 border border-gray-700 rounded-xl px-3 py-2 text-sm text-white placeholder-gray-600 focus:outline-none focus:border-green-500 transition-all font-mono tracking-wider"
-                          />
-                          <button
-                            disabled={!fskFreischaltcode.trim()}
-                            onClick={async () => {
-                              const result = await redeemFskCode(selectedSpace.id, fskFreischaltcode.trim());
-                              if (result) {
-                                const updated = { ...selectedSpace, fsk: result.fsk_stufe as FskLevel };
-                                updateSpace(updated);
-                                setFskFreischaltcode("");
-                                onShowToast?.(t('spaces.fskActivated', { level: result.fsk_stufe }));
-                              } else {
-                                onShowToast?.(t('spaces.fskInvalidCode'), 'warning');
-                              }
-                            }}
-                            className="bg-green-600 hover:bg-green-500 disabled:opacity-40 disabled:cursor-not-allowed text-white font-medium px-4 py-2 rounded-xl transition-all text-sm"
-                          >
-                            {t('spaces.fskActivate')}
-                          </button>
+                          <button onClick={() => setDeleteStep(2)} className="flex-1 py-2.5 bg-red-600 hover:bg-red-500 text-white text-xs font-medium rounded-xl transition-colors">{t('spaces.deleteYes')}</button>
+                          <button onClick={() => setDeleteStep(0)} className="flex-1 py-2.5 bg-gray-800 text-gray-400 text-xs font-medium rounded-xl hover:bg-gray-700 transition-colors">{t('common.cancel')}</button>
                         </div>
-                        <p className="text-[10px] text-gray-600">{t('spaces.fskCodeHint')}</p>
                       </div>
-                    </div>
-                  </SettingsSection>
+                    )}
+
+                    {/* Schritt 2: Übertragen? */}
+                    {deleteStep === 2 && (
+                      <div className="bg-yellow-500/10 border border-yellow-500/30 rounded-xl p-4 space-y-3">
+                        <p className="text-sm font-bold text-yellow-300">{t('spaces.deleteTransferTitle')}</p>
+                        <div className="flex gap-2">
+                          <button onClick={() => {
+                            setDeleteStep(0);
+                            // Scroll to transfer section
+                            if (myRole === "founder") {
+                              setTransferToMember(null);
+                            }
+                          }} className="flex-1 py-2.5 bg-yellow-600 hover:bg-yellow-500 text-white text-xs font-medium rounded-xl transition-colors">{t('spaces.deleteTransferYes')}</button>
+                          <button onClick={() => setDeleteStep(3)} className="flex-1 py-2.5 bg-gray-800 text-gray-400 text-xs font-medium rounded-xl hover:bg-gray-700 transition-colors">{t('spaces.deleteTransferNo')}</button>
+                        </div>
+                      </div>
+                    )}
+
+                    {/* Schritt 3: Endgültig */}
+                    {deleteStep === 3 && (
+                      <div className="bg-red-500/10 border border-red-500/30 rounded-xl p-4 space-y-3">
+                        <p className="text-sm font-bold text-red-400">{t('spaces.deleteFinalTitle')}</p>
+                        <div className="flex gap-2">
+                          <button onClick={() => { handleDeleteSpace(selectedSpace.id); setDeleteStep(0); }}
+                            className="flex-1 py-2.5 bg-red-600 hover:bg-red-500 text-white text-xs font-medium rounded-xl transition-colors">{t('spaces.deleteFinalConfirm')}</button>
+                          <button onClick={() => setDeleteStep(0)} className="flex-1 py-2.5 bg-gray-800 text-gray-400 text-xs font-medium rounded-xl hover:bg-gray-700 transition-colors">{t('common.cancel')}</button>
+                        </div>
+                      </div>
+                    )}
+                  </div>
                     </div>
                   </div>
-
-                  {/* ── Space löschen — mehrstufig ── */}
-                  {deleteStep === 0 && (
-                    <button
-                      onClick={() => setDeleteStep(1)}
-                      className="w-full flex items-center justify-center gap-2 p-4 text-red-600 font-medium hover:bg-red-500/10 rounded-2xl transition-colors border border-red-900/40"
-                    >
-                      <Trash2 size={18} />
-                      {t('spaces.deleteSpace')}
-                    </button>
-                  )}
-
-                  {/* Schritt 1: Bestätigung */}
-                  {deleteStep === 1 && (
-                    <div className="bg-red-500/10 border border-red-500/30 rounded-xl p-4 space-y-3">
-                      <p className="text-sm font-bold text-red-400">{t('spaces.deleteConfirmTitle')}</p>
-                      <p className="text-xs text-gray-400 leading-relaxed">{t('spaces.deleteConfirmDesc')}</p>
-                      <div className="flex gap-2">
-                        <button onClick={() => setDeleteStep(2)} className="flex-1 py-2.5 bg-red-600 hover:bg-red-500 text-white text-xs font-medium rounded-xl transition-colors">{t('spaces.deleteYes')}</button>
-                        <button onClick={() => setDeleteStep(0)} className="flex-1 py-2.5 bg-gray-800 text-gray-400 text-xs font-medium rounded-xl hover:bg-gray-700 transition-colors">{t('common.cancel')}</button>
-                      </div>
-                    </div>
-                  )}
-
-                  {/* Schritt 2: Übertragen? */}
-                  {deleteStep === 2 && (
-                    <div className="bg-yellow-500/10 border border-yellow-500/30 rounded-xl p-4 space-y-3">
-                      <p className="text-sm font-bold text-yellow-300">{t('spaces.deleteTransferTitle')}</p>
-                      <div className="flex gap-2">
-                        <button onClick={() => {
-                          setDeleteStep(0);
-                          // Scroll to transfer section
-                          if (myRole === "founder") {
-                            setTransferToMember(null);
-                          }
-                        }} className="flex-1 py-2.5 bg-yellow-600 hover:bg-yellow-500 text-white text-xs font-medium rounded-xl transition-colors">{t('spaces.deleteTransferYes')}</button>
-                        <button onClick={() => setDeleteStep(3)} className="flex-1 py-2.5 bg-gray-800 text-gray-400 text-xs font-medium rounded-xl hover:bg-gray-700 transition-colors">{t('spaces.deleteTransferNo')}</button>
-                      </div>
-                    </div>
-                  )}
-
-                  {/* Schritt 3: Endgültig */}
-                  {deleteStep === 3 && (
-                    <div className="bg-red-500/10 border border-red-500/30 rounded-xl p-4 space-y-3">
-                      <p className="text-sm font-bold text-red-400">{t('spaces.deleteFinalTitle')}</p>
-                      <div className="flex gap-2">
-                        <button onClick={() => { handleDeleteSpace(selectedSpace.id); setDeleteStep(0); }}
-                          className="flex-1 py-2.5 bg-red-600 hover:bg-red-500 text-white text-xs font-medium rounded-xl transition-colors">{t('spaces.deleteFinalConfirm')}</button>
-                        <button onClick={() => setDeleteStep(0)} className="flex-1 py-2.5 bg-gray-800 text-gray-400 text-xs font-medium rounded-xl hover:bg-gray-700 transition-colors">{t('common.cancel')}</button>
-                      </div>
-                    </div>
-                  )}
                 </div>
               );
             })()}
