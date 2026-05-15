@@ -1,6 +1,6 @@
 import { useState, useMemo, useEffect, useCallback, useRef, useLayoutEffect } from "react";
 import { useTranslation } from 'react-i18next';
-import { ArrowLeft, Plus, ChevronLeft, ChevronRight, X, Trash2, Edit2, Clock, CalendarPlus, Search, Repeat, Layers, UserPlus, Check, XCircle, HelpCircle, Timer, GripVertical, Settings, ChevronDown, ChevronUp, Tag, Save, BellOff, Bell, Users, Cake, Import, PenLine, EyeOff, ListFilter, Briefcase, Lock, Dumbbell, CheckCircle2, AlertTriangle } from "lucide-react";
+import { ArrowLeft, Plus, ChevronLeft, ChevronRight, X, Trash2, Edit2, Clock, CalendarPlus, Search, Repeat, Layers, UserPlus, Check, XCircle, HelpCircle, Timer, GripVertical, Settings, ChevronDown, ChevronUp, Tag, Save, BellOff, Bell, Users, Cake, Import, PenLine, EyeOff, ListFilter, Briefcase, Lock, Dumbbell, CheckCircle2, AlertTriangle, ClipboardCheck } from "lucide-react";
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
 import ProfileAvatar from "./ProfileAvatar";
 import AppHeader from "./AppHeader";
@@ -54,6 +54,11 @@ import { Inbox, ListOrdered, CheckSquare, ListChecks } from "lucide-react";
 import { EntityManagerSheet, EntityManagerRow } from "./EntityManagerSheet";
 import TaskManagerSheet from "./TaskManagerSheet";
 import ListManagerSheet from "./ListManagerSheet";
+import {
+  buildRoomTaskCalendarEvents,
+  isRoomTaskEventId,
+  parseRoomTaskEventId,
+} from "@/app/lib/calendar-room-tasks-bridge";
 
 // ── Persistence ──────────────────────────────────────────────────────────────
 
@@ -999,6 +1004,13 @@ export default function CalendarScreen({
 }: CalendarScreenProps) {
   const { t, i18n } = useTranslation();
   const [events, setEvents] = useState<CalendarEvent[]>(loadEvents);
+  // 1158d — RoomTasks mit Fälligkeit als virtuelle, read-only CalendarEvents.
+  // Quelle ist der Cross-Raum-Aggregator (1158c); die Bridge filtert auf
+  // `dueDate && status !== 'done'`. Status-Wechsel auf `done` (eigene oder
+  // empfangen) lässt das Event automatisch verschwinden.
+  const [roomTaskEvents, setRoomTaskEvents] = useState<CalendarEvent[]>(() =>
+    buildRoomTaskCalendarEvents(loadIdentity()?.aregolandId ?? ""),
+  );
   // 1110: Default-Tab beim Klick auf die Alltag-Kachel ist „Alltag" — das ist
   // der Modul-Sinn („was mache ich heute"), Monat/Tage sind Detail-Ansichten.
   const [view, setView] = useState<View>("alltag");
@@ -1194,8 +1206,17 @@ export default function CalendarScreen({
       setSlotRequests(loadSlotRequests());
       setSlotOutbox(loadSlotOutbox());
     };
+    // 1158d — RoomTask-Bridge: virtuelle Events aus mir zugewiesenen
+    // RoomTasks mit Fälligkeit. Quelle ist `loadMyAssignedRoomTasks` (1158c).
+    const refreshRoomTasks = () => {
+      const myId = loadIdentity()?.aregolandId ?? "";
+      setRoomTaskEvents(buildRoomTaskCalendarEvents(myId));
+    };
     window.addEventListener('aregoland-calendar-invitations-changed', refreshInvitations);
     window.addEventListener('aregoland-calendar-events-changed', refreshEvents);
+    window.addEventListener('aregoland:room-tasks-changed', refreshRoomTasks);
+    window.addEventListener('aregoland:spaces-changed', refreshRoomTasks);
+    window.addEventListener('storage', refreshRoomTasks);
     const unsubscribeSlots = subscribeSlotRequestsChanged(refreshSlots);
 
     // 1080a — Slot-Request-Form aus ContactDetailModal öffnen
@@ -1215,6 +1236,9 @@ export default function CalendarScreen({
     return () => {
       window.removeEventListener('aregoland-calendar-invitations-changed', refreshInvitations);
       window.removeEventListener('aregoland-calendar-events-changed', refreshEvents);
+      window.removeEventListener('aregoland:room-tasks-changed', refreshRoomTasks);
+      window.removeEventListener('aregoland:spaces-changed', refreshRoomTasks);
+      window.removeEventListener('storage', refreshRoomTasks);
       window.removeEventListener('aregoland-open-slot-request', openSlotForm);
       window.removeEventListener('aregoland-receive-slot-response', onSlotResponse);
       unsubscribeSlots();
@@ -1307,8 +1331,15 @@ export default function CalendarScreen({
       list.push(invEv);
       m.set(invEv.date, list);
     }
+    // 1158d — Räume-Aufgaben mit Fälligkeit als virtuelle Allday-Events.
+    // Render-Variante erkennt die Bridge-Events am `room-task:`-ID-Präfix.
+    for (const rtEv of roomTaskEvents) {
+      const list = m.get(rtEv.date) ?? [];
+      list.push(rtEv);
+      m.set(rtEv.date, list);
+    }
     return m;
-  }, [events, expansionRange, layers, spaceEvents, invitations, subscriptions, subscribedEvents]);
+  }, [events, expansionRange, layers, spaceEvents, invitations, subscriptions, subscribedEvents, roomTaskEvents]);
 
   // ── Konflikt-Management (Welle D / 1080b) ──────────────────────────────────
   // Erkennt überlappende eigene/persönliche Termine pro Tag. Allday, Spaces-
@@ -1421,10 +1452,17 @@ export default function CalendarScreen({
   // Bei Klick auf einen Termin: Master-Event aus events laden + Klick-Datum (Instanz) merken.
   // displayEv kommt aus eventsMap mit date = Instanz-Datum, id = Master-ID.
   const openDetail = useCallback((displayEv: CalendarEvent) => {
+    // 1158d — Bridge-Events haben kein editierbares Master-Event. Tap springt
+    // in den Aufgaben-Tab des Raums (Spec: „oder springt in den Raum").
+    const parsed = parseRoomTaskEventId(displayEv.id);
+    if (parsed) {
+      onOpenSpaceTasks?.(parsed.spaceId);
+      return;
+    }
     const master = events.find((e) => e.id === displayEv.id) ?? displayEv;
     setDetailEvent(master);
     setDetailInstanceDate(displayEv.date);
-  }, [events]);
+  }, [events, onOpenSpaceTasks]);
 
   const addOrUpdateEvent = useCallback((ev: CalendarEvent, opts?: { scope?: RecurrenceScope; instanceDate?: string; originalMasterId?: string }) => {
     const myAregolandId = loadIdentity()?.aregolandId;
@@ -2929,15 +2967,25 @@ function MonthView({
                       </div>
                     );
                   })}
-                  {visible.map((ev) => (
-                    <div
-                      key={ev.id}
-                      className={`${colorBgClass(ev.color)} rounded px-1 py-1 truncate text-[11px] leading-none font-semibold text-white`}
-                      style={colorStyle(ev.color)}
-                    >
-                      {ev.title}
-                    </div>
-                  ))}
+                  {visible.map((ev) => {
+                    const isRoomTask = isRoomTaskEventId(ev.id);
+                    return (
+                      <div
+                        key={ev.id}
+                        className={`${colorBgClass(ev.color)} rounded px-1 py-1 truncate text-[11px] leading-none font-semibold text-white flex items-center gap-1 min-w-0`}
+                        style={colorStyle(ev.color)}
+                      >
+                        {isRoomTask && (
+                          <ClipboardCheck
+                            size={10}
+                            className="shrink-0 opacity-90"
+                            aria-hidden="true"
+                          />
+                        )}
+                        <span className="truncate">{ev.title}</span>
+                      </div>
+                    );
+                  })}
                   {overflow > 0 && (
                     <span className="text-[10px] text-gray-500 font-bold text-center leading-none">
                       {t('calendar.moreEvents', { count: overflow })}
@@ -3067,16 +3115,26 @@ function DaysView({
               const allDay = (eventsMap.get(ds) ?? []).filter((e) => e.duration === "allday");
               return (
                 <div key={ds} className="flex-1 min-w-0 px-0.5 py-0.5 border-r border-gray-800/40 last:border-r-0">
-                  {allDay.map((ev) => (
-                    <button
-                      key={ev.id}
-                      onClick={() => onSelectEvent(ev)}
-                      className={`w-full text-left px-1.5 py-0.5 rounded text-[10px] font-semibold text-white truncate ${colorBgClass(ev.color)} mb-0.5`}
-                      style={colorStyle(ev.color)}
-                    >
-                      {ev.title}
-                    </button>
-                  ))}
+                  {allDay.map((ev) => {
+                    const isRoomTask = isRoomTaskEventId(ev.id);
+                    return (
+                      <button
+                        key={ev.id}
+                        onClick={() => onSelectEvent(ev)}
+                        className={`w-full text-left px-1.5 py-0.5 rounded text-[10px] font-semibold text-white truncate ${colorBgClass(ev.color)} mb-0.5 flex items-center gap-1 min-w-0`}
+                        style={colorStyle(ev.color)}
+                      >
+                        {isRoomTask && (
+                          <ClipboardCheck
+                            size={11}
+                            className="shrink-0 opacity-90"
+                            aria-hidden="true"
+                          />
+                        )}
+                        <span className="truncate">{ev.title}</span>
+                      </button>
+                    );
+                  })}
                 </div>
               );
             })}
