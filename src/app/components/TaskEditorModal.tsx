@@ -49,6 +49,9 @@ interface Props {
   /** True, wenn die Aufgabe von jemand anderem eingeladen wurde — Mitglieder-
    *  Picker bleibt sichtbar (Stati anschauen), Edits sind aber gesperrt. */
   readOnly?: boolean;
+  /** True wenn als Akkordeon-Inhalt im Aufgaben-Manager (5.45) gerendert — keine
+   *  eigene Modal-Hülle, kein Auto-Focus, keine Header/X. */
+  inline?: boolean;
   onSave: (input: TaskEditorPatch) => void;
   onDelete?: () => void;
   onClose: () => void;
@@ -114,6 +117,7 @@ export default function TaskEditorModal({
   myAregolandId,
   contacts,
   readOnly,
+  inline,
   onSave,
   onDelete,
   onClose,
@@ -173,36 +177,8 @@ export default function TaskEditorModal({
     if (e.key === "Escape") onClose();
   };
 
-  return (
-    <motion.div
-      initial={{ opacity: 0 }}
-      animate={{ opacity: 1 }}
-      exit={{ opacity: 0 }}
-      className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-end justify-center"
-      onClick={onClose}
-    >
-      <motion.div
-        initial={{ y: "100%" }}
-        animate={{ y: 0 }}
-        exit={{ y: "100%" }}
-        transition={{ type: "spring", damping: 30, stiffness: 350 }}
-        onClick={(e) => e.stopPropagation()}
-        onKeyDown={handleKey}
-        className="w-full max-w-lg bg-gray-900 rounded-t-3xl border-t border-gray-700 p-6 max-h-[90vh] overflow-y-auto"
-      >
-        <div className="flex items-center justify-between mb-6">
-          <h2 className="text-lg font-bold text-white">
-            {initial ? t("day.taskEdit") : t("day.taskNew")}
-          </h2>
-          <button
-            onClick={onClose}
-            className="p-2 rounded-full hover:bg-gray-800 text-gray-400"
-            aria-label={t("common.close")}
-          >
-            <X size={20} />
-          </button>
-        </div>
-
+  const formBody = (
+    <>
         <label className="block">
           <span className="text-xs text-gray-500 font-bold mb-1 block">
             {t("day.editorTitle")}
@@ -212,7 +188,7 @@ export default function TaskEditorModal({
             value={title}
             onChange={(e) => setTitle(e.target.value)}
             placeholder={t("day.taskPlaceholder")}
-            autoFocus
+            autoFocus={!inline}
             className="w-full px-4 py-3 rounded-xl bg-gray-800 border border-gray-700 text-white placeholder-gray-500 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
           />
         </label>
@@ -484,6 +460,43 @@ export default function TaskEditorModal({
             {t("day.editorSave")}
           </button>
         </div>
+    </>
+  );
+
+  if (inline) {
+    return <div onKeyDown={handleKey}>{formBody}</div>;
+  }
+
+  return (
+    <motion.div
+      initial={{ opacity: 0 }}
+      animate={{ opacity: 1 }}
+      exit={{ opacity: 0 }}
+      className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-end justify-center"
+      onClick={onClose}
+    >
+      <motion.div
+        initial={{ y: "100%" }}
+        animate={{ y: 0 }}
+        exit={{ y: "100%" }}
+        transition={{ type: "spring", damping: 30, stiffness: 350 }}
+        onClick={(e) => e.stopPropagation()}
+        onKeyDown={handleKey}
+        className="w-full max-w-lg bg-gray-900 rounded-t-3xl border-t border-gray-700 p-6 max-h-[90vh] overflow-y-auto"
+      >
+        <div className="flex items-center justify-between mb-6">
+          <h2 className="text-lg font-bold text-white">
+            {initial ? t("day.taskEdit") : t("day.taskNew")}
+          </h2>
+          <button
+            onClick={onClose}
+            className="p-2 rounded-full hover:bg-gray-800 text-gray-400"
+            aria-label={t("common.close")}
+          >
+            <X size={20} />
+          </button>
+        </div>
+        {formBody}
       </motion.div>
     </motion.div>
   );

@@ -667,7 +667,14 @@
       "eventsAdd": "Termin hinzufügen",
       "filterUpcoming": "Kommende",
       "filterAll": "Alle",
-      "empty": "Noch keine Termine."
+      "empty": "Noch keine Termine.",
+      "tasksTitle": "Aufgaben",
+      "tasksAdd": "Aufgabe hinzufügen",
+      "tasksEmpty": "Noch keine Aufgaben.",
+      "doneSection_one": "{{count}} erledigt",
+      "doneSection_other": "{{count}} erledigt",
+      "reopen": "Wieder öffnen",
+      "noDueDate": "Kein Datum"
     },
     "slotRequest": {
       "title": "Termin anfragen",

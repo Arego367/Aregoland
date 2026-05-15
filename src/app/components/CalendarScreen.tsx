@@ -51,6 +51,7 @@ import {
 } from "@/app/lib/slot-requests";
 import { Inbox, ListOrdered, CheckSquare, ListChecks } from "lucide-react";
 import { EntityManagerSheet, EntityManagerRow } from "./EntityManagerSheet";
+import TaskManagerSheet from "./TaskManagerSheet";
 
 // ── Persistence ──────────────────────────────────────────────────────────────
 
@@ -992,6 +993,8 @@ export default function CalendarScreen({ onBack, onOpenProfile, onOpenQRCode, on
   const [showForm, setShowForm] = useState(false);
   // 1148b — Plus-Dropdown „Termine" öffnet jetzt den Manager-Sheet statt direkt das Form.
   const [showEventManager, setShowEventManager] = useState(false);
+  // 1148c — Plus-Dropdown „Aufgaben" öffnet den Aufgaben-Manager-Sheet.
+  const [showTaskManager, setShowTaskManager] = useState(false);
   const [editingEvent, setEditingEvent] = useState<CalendarEvent | null>(null);
   const [formDefaultStartTime, setFormDefaultStartTime] = useState<string | undefined>(undefined);
   const [detailEvent, setDetailEvent] = useState<CalendarEvent | null>(null);
@@ -1806,7 +1809,7 @@ export default function CalendarScreen({ onBack, onOpenProfile, onOpenQRCode, on
                   <span className="font-medium">{t('calendar.menu.events')}</span>
                 </DropdownMenu.Item>
                 <DropdownMenu.Item
-                  onClick={() => { setView('alltag'); setPendingDayCreate('task'); }}
+                  onClick={() => { setShowTaskManager(true); }}
                   className="group flex items-center gap-3 px-3 py-2.5 text-sm text-gray-200 rounded-lg hover:bg-blue-600 hover:text-white outline-none cursor-pointer transition-colors"
                 >
                   <CheckSquare size={18} />
@@ -2510,6 +2513,16 @@ export default function CalendarScreen({ onBack, onOpenProfile, onOpenQRCode, on
             timeBlocks={timeBlocks}
             onUpdateTimeBlocks={(blocks) => persistTimeBlocks(blocks)}
             onClose={() => setShowEventManager(false)}
+          />
+        )}
+      </AnimatePresence>
+
+      {/* Task Manager Sheet (1148c) */}
+      <AnimatePresence>
+        {showTaskManager && (
+          <TaskManagerSheet
+            defaultDay={alltagDay}
+            onClose={() => setShowTaskManager(false)}
           />
         )}
       </AnimatePresence>
