@@ -559,9 +559,9 @@ export async function scheduleTaskReminder(task: Task): Promise<void> {
     const startStr = toDateStr(today);
     const endStr = toDateStr(horizonEnd);
     const dates = expandRecurrence(task.dueDate, task.recurrence, startStr, endStr);
-    const completed = new Set(task.completedDates ?? []);
+    const completed = task.completedDates ?? {};
     for (const date of dates) {
-      if (completed.has(date)) continue;
+      if ((completed[date] ?? 0) > 0) continue;
       const snoozedUntil = task.snoozedDates?.[date];
       if (snoozedUntil && new Date(snoozedUntil).getTime() > taskReminderFireAt(date, offsetMinutes)) continue;
       const fireAt = taskReminderFireAt(date, offsetMinutes);

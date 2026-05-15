@@ -396,12 +396,14 @@ export interface Task {
    */
   reminder?: TaskReminder;
   /**
-   * Recurrence-Done-State (Tag-Modul Sub c, 1108c). Liste der Vorkommen-Daten
-   * (YYYY-MM-DD), die als erledigt markiert sind — analog zu Event-`exdates`,
-   * aber semantisch „abgehakt" statt „gelöscht". Nur sinnvoll bei `recurrence`;
-   * für nicht-wiederkehrende Tasks führt das normale `status`-Feld.
+   * Recurrence-Done-State + Multi-Tap-Counter (1108c → 1155a). Map: Vorkommen-Datum
+   * (YYYY-MM-DD) → Anzahl Erledigungen an diesem Tag. Bestand `string[]` aus 1108c
+   * wird beim Laden lazy zu `{ [date]: 1 }` migriert (siehe `loadTasks`). Counter > 1
+   * entsteht via Multi-Tap (Habit-Tracker-Pattern). Eintrag verschwindet, wenn der
+   * Counter auf 0 dekrementiert wird. Nur sinnvoll bei `recurrence`; für nicht-
+   * wiederkehrende Tasks führt das normale `status`-Feld.
    */
-  completedDates?: string[];
+  completedDates?: Record<string, number>;
   /**
    * Recurrence-Snooze-State (Tag-Modul Sub c, 1108c). Map: Vorkommen-Datum
    * (YYYY-MM-DD) → snoozed-bis (ISO-Date oder ISO-Datetime). Vorkommen mit
@@ -436,6 +438,45 @@ export interface Task {
    * Eingeladenen + Sender.
    */
   invitedBy?: string;
+  /**
+   * Sub-Aufgaben-Verbindung (1155a). Verweist auf einen Parent-Task im selben Topf.
+   * Max 1 Ebene: ein Task mit `parentTaskId` darf selbst kein Parent für weitere
+   * Tasks sein. Die Validation lebt im CRUD (`addTask`/`updateTask`). TaskList-Items
+   * dürfen ebenfalls Subs haben — Parent + Sub teilen sich dann die `listId`.
+   */
+  parentTaskId?: string;
+  /**
+   * Trigger-Abhängigkeit (1155a). Wenn gesetzt, ist die Aufgabe erst sichtbar, sobald
+   * die Quelle die Schwelle erreicht hat. `isTaskVisible(task, allTasks, today)`
+   * wertet das aus. Beim Erledigen einer dependsOn-Aufgabe wird `lastResolvedAt`
+   * auf jetzt gestempelt — das setzt die Schwellen-Zählung zurück (count) bzw.
+   * den Zeit-Anker (intervalDays).
+   */
+  dependsOn?: TaskDependency;
+}
+
+/**
+ * Trigger-Abhängigkeit eines Tasks/Listen-Items (1155a). Ein Task mit `dependsOn`
+ * taucht erst auf, wenn die Quelle (`sourceTaskId`) die Schwelle erfüllt:
+ *
+ *  - **`threshold`** (Count-Modus, Default 1): Quelle muss seit `lastResolvedAt`
+ *    (oder seit Beginn) mindestens `threshold` Erledigungen haben. Beispiel:
+ *    „Mülltüten kaufen" nach 20x „Müll rausbringen".
+ *  - **`intervalDays`** (Zeit-Modus): mindestens `intervalDays` Tage müssen seit
+ *    `lastResolvedAt` (oder dem ersten Source-Completion-Datum als Anker) vergangen
+ *    sein. Beispiel: „Auto-Öl wechseln" 180 Tage nach „Wartung".
+ *
+ *  Wenn beide gesetzt sind, gewinnt `intervalDays` (Zeit-Pfad). `lastResolvedAt`
+ *  wird beim Erledigen der Dependent-Aufgabe in `markTaskDone` gestempelt.
+ */
+export interface TaskDependency {
+  sourceTaskId: string;
+  /** Anzahl Erledigungen der Quelle, ab der die Aufgabe sichtbar wird. Default 1. */
+  threshold?: number;
+  /** Mindest-Tage seit dem letzten Resolve, ab denen die Aufgabe wieder sichtbar wird. */
+  intervalDays?: number;
+  /** ISO-Datetime des letzten Resolve (=Erledigung der Dependent-Aufgabe). */
+  lastResolvedAt?: string;
 }
 
 /**

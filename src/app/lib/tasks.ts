@@ -26,6 +26,14 @@
  * Multi-Device-Sync (Tag-Modul Sub d, 1086d): Jede Mutation stempelt `updatedAt`
  * und broadcastet via `tasks-sync.ts` an verknüpfte Geräte. Last-Write-Wins beim
  * Empfänger.
+ *
+ * Sub-Aufgaben + Trigger-Engine (1155a): Tasks können einen `parentTaskId` haben
+ * (max 1 Ebene — Validation im CRUD) und/oder eine `dependsOn`-Schwelle gegen eine
+ * Quelle. `isTaskVisible` wertet die Schwelle aus, `resolveCascadeUp` zieht den
+ * Parent-Status nach, sobald alle Subs erledigt sind. Multi-Tap-Counter: das
+ * Format von `completedDates` ist Map `{ [date]: count }`; jeder Tap inkrementiert
+ * den Eintrag, Long-Press / Unmark dekrementiert (Eintrag verschwindet bei 0).
+ * Bestand `string[]` aus 1108c wird in `loadTasks()` lazy migriert.
  */
 
 import type {
@@ -95,11 +103,30 @@ function reconcileTaskScheduling(task: Task | null, taskId: string): void {
 
 // ── Tasks CRUD ──
 
+/**
+ * Lazy-Migration des `completedDates`-Felds (1108c → 1155a): die alte Liste
+ * `string[]` wird in `Record<string, number>` mit Counter 1 pro Datum überführt.
+ * Bestehende Map-Form bleibt unverändert. Persistiert wird erst beim nächsten
+ * Save; ein nicht-mutiertes Laden überschreibt den Disk-Stand nicht.
+ */
+function migrateCompletedDates(task: Task): Task {
+  const cd = task.completedDates as unknown;
+  if (Array.isArray(cd)) {
+    const map: Record<string, number> = {};
+    for (const date of cd) {
+      if (typeof date === 'string') map[date] = (map[date] ?? 0) + 1;
+    }
+    return { ...task, completedDates: map };
+  }
+  return task;
+}
+
 export function loadTasks(): Task[] {
   try {
     const raw = localStorage.getItem(TASKS_KEY);
     const tasks: unknown = raw ? JSON.parse(raw) : [];
-    return Array.isArray(tasks) ? (tasks as Task[]) : [];
+    if (!Array.isArray(tasks)) return [];
+    return (tasks as Task[]).map(migrateCompletedDates);
   } catch {
     return [];
   }
@@ -110,17 +137,42 @@ export function saveTasks(tasks: Task[]): void {
   notifyTasksChanged();
 }
 
+/**
+ * Stellt sicher, dass `parentTaskId` (1155a) gültig ist: Parent muss existieren
+ * und selbst kein Sub sein. Wirft synchron — die UI fängt das ab und zeigt eine
+ * Meldung. Best-Effort gegen kaputte Sync-Replikate: ein unbekannter Parent
+ * wird stillschweigend entfernt statt zu werfen, damit der Hauptpfad weiterläuft.
+ */
+function validateAndCleanParent(
+  parentTaskId: string | undefined,
+  all: Task[],
+  selfId?: string,
+): string | undefined {
+  if (!parentTaskId) return undefined;
+  if (selfId && parentTaskId === selfId) {
+    throw new Error('Task kann nicht eigene Sub-Aufgabe sein');
+  }
+  const parent = all.find((t) => t.id === parentTaskId);
+  if (!parent) return undefined;
+  if (parent.parentTaskId) {
+    throw new Error('Sub-Aufgaben max 1 Ebene — Parent hat selbst einen Parent');
+  }
+  return parentTaskId;
+}
+
 export function addTask(
   input: Omit<Task, "id" | "createdAt" | "status" | "updatedAt"> & { status?: Task["status"] },
 ): Task {
+  const all = loadTasks();
+  const parentTaskId = validateAndCleanParent(input.parentTaskId, all);
   const task: Task = {
     ...input,
+    parentTaskId,
     id: crypto.randomUUID(),
     createdAt: nowIso(),
     status: input.status ?? "open",
     updatedAt: nowIso(),
   };
-  const all = loadTasks();
   all.push(task);
   saveTasks(all);
   broadcastTaskUpsert(task, 'add');
@@ -144,7 +196,12 @@ export function updateTask(id: string, patch: Partial<Omit<Task, "id" | "created
   const all = loadTasks();
   const idx = all.findIndex((t) => t.id === id);
   if (idx < 0) return undefined;
-  const next: Task = { ...all[idx], ...patch, updatedAt: nowIso() };
+  let nextPatch: typeof patch = patch;
+  if ('parentTaskId' in patch) {
+    const cleaned = validateAndCleanParent(patch.parentTaskId, all, id);
+    nextPatch = { ...patch, parentTaskId: cleaned };
+  }
+  const next: Task = { ...all[idx], ...nextPatch, updatedAt: nowIso() };
   all[idx] = next;
   saveTasks(all);
   broadcastTaskUpsert(next, 'update');
@@ -293,7 +350,7 @@ export function buildTaskOccurrenceId(masterId: string, date: string): string {
 
 /** Status eines einzelnen Vorkommens auf Basis der Master-Maps berechnen. */
 function occurrenceStatus(master: Task, date: string): { status: Task['status']; snoozedUntil?: string } {
-  if (master.completedDates?.includes(date)) return { status: 'done' };
+  if ((master.completedDates?.[date] ?? 0) > 0) return { status: 'done' };
   const snoozedUntil = master.snoozedDates?.[date];
   if (snoozedUntil) return { status: 'snoozed', snoozedUntil };
   return { status: 'open' };
@@ -337,19 +394,22 @@ export function expandTaskOccurrences(
   return out;
 }
 
-/** Markiert ein einzelnes Vorkommen einer Recurrence als erledigt. */
+/**
+ * Markiert ein einzelnes Vorkommen einer Recurrence als erledigt — bzw. inkrementiert
+ * bei Multi-Tap (1155a) den Counter um 1. Snooze wird gelöscht.
+ */
 export function markTaskOccurrenceDone(masterId: string, date: string): Task | undefined {
   const all = loadTasks();
   const idx = all.findIndex((t) => t.id === masterId);
   if (idx < 0) return undefined;
   const master = all[idx];
-  const completed = new Set(master.completedDates ?? []);
-  completed.add(date);
+  const completed = { ...(master.completedDates ?? {}) };
+  completed[date] = (completed[date] ?? 0) + 1;
   const snoozed = { ...(master.snoozedDates ?? {}) };
   delete snoozed[date];
   const next: Task = {
     ...master,
-    completedDates: Array.from(completed),
+    completedDates: completed,
     snoozedDates: Object.keys(snoozed).length > 0 ? snoozed : undefined,
     updatedAt: nowIso(),
   };
@@ -360,18 +420,26 @@ export function markTaskOccurrenceDone(masterId: string, date: string): Task | u
   return buildOccurrence(next, date);
 }
 
-/** Setzt ein einzelnes Vorkommen wieder auf offen (entfernt aus done + snoozed). */
+/**
+ * Dekrementiert den Counter eines Vorkommens um 1 (1155a). Bei Counter 0 verschwindet
+ * der Eintrag und das Vorkommen ist wieder offen. Snooze wird beim Dekrementieren
+ * ebenfalls gelöscht — Aufrufer kann anschließend `snoozeTaskOccurrence` aufrufen,
+ * wenn er stattdessen snoozen will.
+ */
 export function unmarkTaskOccurrence(masterId: string, date: string): Task | undefined {
   const all = loadTasks();
   const idx = all.findIndex((t) => t.id === masterId);
   if (idx < 0) return undefined;
   const master = all[idx];
-  const completed = (master.completedDates ?? []).filter((d) => d !== date);
+  const completed = { ...(master.completedDates ?? {}) };
+  const current = completed[date] ?? 0;
+  if (current <= 1) delete completed[date];
+  else completed[date] = current - 1;
   const snoozed = { ...(master.snoozedDates ?? {}) };
   delete snoozed[date];
   const next: Task = {
     ...master,
-    completedDates: completed.length > 0 ? completed : undefined,
+    completedDates: Object.keys(completed).length > 0 ? completed : undefined,
     snoozedDates: Object.keys(snoozed).length > 0 ? snoozed : undefined,
     updatedAt: nowIso(),
   };
@@ -388,11 +456,12 @@ export function snoozeTaskOccurrence(masterId: string, date: string, until: stri
   const idx = all.findIndex((t) => t.id === masterId);
   if (idx < 0) return undefined;
   const master = all[idx];
-  const completed = (master.completedDates ?? []).filter((d) => d !== date);
+  const completed = { ...(master.completedDates ?? {}) };
+  delete completed[date];
   const snoozed = { ...(master.snoozedDates ?? {}), [date]: until };
   const next: Task = {
     ...master,
-    completedDates: completed.length > 0 ? completed : undefined,
+    completedDates: Object.keys(completed).length > 0 ? completed : undefined,
     snoozedDates: snoozed,
     updatedAt: nowIso(),
   };
@@ -443,10 +512,62 @@ export function getOpenTasksForToday(): Task[] {
   return out;
 }
 
-export function markTaskDone(id: string): Task | undefined {
+/**
+ * Markiert eine Aufgabe als erledigt. Verhalten je nach Form:
+ *  - Vorkommen-ID `master@YYYY-MM-DD` → Counter für dieses Datum +1 (Multi-Tap-Pfad).
+ *  - Recurrence-Master ohne Vorkommen-ID → Counter für `date` (Default heute) +1.
+ *  - Einmalige Aufgabe → klassischer Toggle `status='done'`. Cascade-Down auf
+ *    Sub-Aufgaben (alle Subs werden auch done) und Cascade-Up zum Parent
+ *    (falls alle Geschwister done sind) folgen automatisch.
+ *
+ * Wenn die Aufgabe eine `dependsOn`-Schwelle hat, wird `lastResolvedAt` auf jetzt
+ * gestempelt — das setzt die Trigger-Zählung zurück.
+ */
+export function markTaskDone(id: string, date?: string): Task | undefined {
   const occ = parseTaskOccurrenceId(id);
-  if (occ) return markTaskOccurrenceDone(occ.masterId, occ.date);
-  return updateTask(id, { status: "done", snoozedUntil: undefined });
+  const masterId = occ ? occ.masterId : id;
+  const all = loadTasks();
+  const master = all.find((t) => t.id === masterId);
+  if (!master) return undefined;
+
+  if (master.recurrence || occ) {
+    const targetDate = occ ? occ.date : (date ?? todayIso());
+    const result = markTaskOccurrenceDone(masterId, targetDate);
+    if (master.dependsOn) stampDependencyResolve(masterId);
+    return result;
+  }
+
+  // Einmalige Aufgabe — klassischer Toggle + Cascades.
+  const result = updateTask(masterId, { status: 'done', snoozedUntil: undefined });
+  if (master.dependsOn) stampDependencyResolve(masterId);
+  cascadeDown(masterId, 'done');
+  resolveCascadeUp(masterId);
+  return result;
+}
+
+/**
+ * Hebt die Erledigung wieder auf. Gegenstück zu `markTaskDone`:
+ *  - Vorkommen-ID oder Recurrence-Master → Counter -1 (Eintrag verschwindet bei 0).
+ *  - Einmalige Aufgabe → `status='open'` + Cascade-Down auf Subs.
+ *
+ * `lastResolvedAt` wird nicht zurückgesetzt — das wäre eine Heuristik, die der
+ * Aufrufer bewusst anstoßen muss (z.B. via direkter `updateTask`-Mutation).
+ */
+export function unmarkTaskDone(id: string, date?: string): Task | undefined {
+  const occ = parseTaskOccurrenceId(id);
+  const masterId = occ ? occ.masterId : id;
+  const all = loadTasks();
+  const master = all.find((t) => t.id === masterId);
+  if (!master) return undefined;
+
+  if (master.recurrence || occ) {
+    const targetDate = occ ? occ.date : (date ?? todayIso());
+    return unmarkTaskOccurrence(masterId, targetDate);
+  }
+
+  const result = updateTask(masterId, { status: 'open', snoozedUntil: undefined });
+  cascadeDown(masterId, 'open');
+  return result;
 }
 
 /**
@@ -457,6 +578,141 @@ export function snoozeTask(id: string, until: string): Task | undefined {
   const occ = parseTaskOccurrenceId(id);
   if (occ) return snoozeTaskOccurrence(occ.masterId, occ.date, until);
   return updateTask(id, { status: "snoozed", snoozedUntil: until });
+}
+
+// ── Trigger-Engine (1155a) ───────────────────────────────────────────────────
+
+/**
+ * Zählt die Gesamt-Erledigungen einer Aufgabe (Multi-Tap respektiert), optional
+ * gefiltert auf Vorkommen-Daten `> sinceDate` (YYYY-MM-DD oder ISO-Datetime —
+ * verglichen werden die ersten 10 Zeichen).
+ *
+ * Für nicht-wiederkehrende Aufgaben: `status === 'done'` zählt als 1, sonst 0
+ * (mit `sinceDate` ggfs. 0, wenn die Erledigung vor dem Anker lag). Recurrente
+ * Aufgaben summieren `completedDates`-Counter.
+ */
+export function getTotalCompletionCount(task: Task, sinceDate?: string): number {
+  const anchor = sinceDate ? sinceDate.slice(0, 10) : null;
+  if (task.completedDates && Object.keys(task.completedDates).length > 0) {
+    let total = 0;
+    for (const [date, count] of Object.entries(task.completedDates)) {
+      if (anchor && date <= anchor) continue;
+      total += count;
+    }
+    return total;
+  }
+  if (task.status !== 'done') return 0;
+  // Einmalige Done-Aufgabe — wir haben kein explizites Datum. Wenn ein Anker
+  // gesetzt ist und `updatedAt` davor liegt, zählen wir 0.
+  if (anchor && task.updatedAt && task.updatedAt.slice(0, 10) <= anchor) return 0;
+  return 1;
+}
+
+/** Liefert das früheste Erledigungs-Datum (YYYY-MM-DD) oder undefined. */
+function firstCompletionDate(task: Task): string | undefined {
+  if (task.completedDates && Object.keys(task.completedDates).length > 0) {
+    return Object.keys(task.completedDates).sort()[0];
+  }
+  if (task.status === 'done' && task.updatedAt) return task.updatedAt.slice(0, 10);
+  return undefined;
+}
+
+/** Differenz in ganzen Tagen zwischen zwei YYYY-MM-DD-Daten (b - a). */
+function daysBetween(a: string, b: string): number {
+  const aMs = Date.parse(`${a}T00:00:00Z`);
+  const bMs = Date.parse(`${b}T00:00:00Z`);
+  if (Number.isNaN(aMs) || Number.isNaN(bMs)) return 0;
+  return Math.floor((bMs - aMs) / 86_400_000);
+}
+
+/**
+ * Prüft, ob eine Aufgabe heute sichtbar ist. Aufgaben ohne `dependsOn` sind
+ * immer sichtbar. Mit `dependsOn`:
+ *  - `intervalDays`: heute ≥ Anker + intervalDays. Anker = `lastResolvedAt` oder
+ *    (falls fehlt) das früheste Erledigungs-Datum der Quelle. Ohne Quell-
+ *    Erledigung ist die Aufgabe nicht sichtbar.
+ *  - `threshold` (Default 1): Quelle muss seit `lastResolvedAt` ≥ threshold mal
+ *    erledigt worden sein.
+ *
+ * Fehlt die Quelle (gelöscht?), wird die Aufgabe großzügig sichtbar — sonst
+ * verschwände sie unwiederbringlich.
+ */
+export function isTaskVisible(task: Task, allTasks: Task[], today: string): boolean {
+  if (!task.dependsOn) return true;
+  const { sourceTaskId, threshold, intervalDays, lastResolvedAt } = task.dependsOn;
+  const source = allTasks.find((t) => t.id === sourceTaskId);
+  if (!source) return true;
+
+  if (intervalDays != null && intervalDays > 0) {
+    const anchor = lastResolvedAt
+      ? lastResolvedAt.slice(0, 10)
+      : firstCompletionDate(source);
+    if (!anchor) return false;
+    return daysBetween(anchor, today) >= intervalDays;
+  }
+
+  const wanted = threshold != null && threshold > 0 ? threshold : 1;
+  const count = getTotalCompletionCount(source, lastResolvedAt);
+  return count >= wanted;
+}
+
+/**
+ * Setzt `dependsOn.lastResolvedAt = jetzt` auf der Dependent-Aufgabe — wird in
+ * `markTaskDone` aufgerufen und resettet damit die Trigger-Zählung. Schweigt,
+ * wenn die Aufgabe keinen Trigger hat.
+ */
+function stampDependencyResolve(taskId: string): void {
+  const all = loadTasks();
+  const idx = all.findIndex((t) => t.id === taskId);
+  if (idx < 0) return;
+  const task = all[idx];
+  if (!task.dependsOn) return;
+  const stamp = nowIso();
+  const next: Task = {
+    ...task,
+    dependsOn: { ...task.dependsOn, lastResolvedAt: stamp },
+    updatedAt: stamp,
+  };
+  all[idx] = next;
+  saveTasks(all);
+  broadcastTaskUpsert(next, 'update');
+}
+
+/**
+ * Cascade-Up: wenn alle einmaligen Sub-Aufgaben eines Parents erledigt sind,
+ * wird der Parent automatisch auf `done` gesetzt. Recurrente Subs werden
+ * ignoriert (deren Status lebt pro Vorkommen, nicht im Master-`status`).
+ *
+ * Idempotent: wenn der Parent schon erledigt ist, passiert nichts.
+ */
+export function resolveCascadeUp(taskId: string): Task | undefined {
+  const all = loadTasks();
+  const child = all.find((t) => t.id === taskId);
+  if (!child?.parentTaskId) return undefined;
+  const parentId = child.parentTaskId;
+  const parent = all.find((t) => t.id === parentId);
+  if (!parent || parent.status === 'done') return undefined;
+  const siblings = all.filter((t) => t.parentTaskId === parentId && !t.recurrence);
+  if (siblings.length === 0) return undefined;
+  const allDone = siblings.every((s) => s.status === 'done');
+  if (!allDone) return undefined;
+  return updateTask(parentId, { status: 'done', snoozedUntil: undefined });
+}
+
+/**
+ * Cascade-Down: beim manuellen Parent-Toggle werden alle einmaligen Subs auf
+ * denselben Status gesetzt (Default-Verhalten 1155a: „alle Subs ge-toggled").
+ * Recurrente Subs werden ausgenommen — die müssen weiter pro Vorkommen
+ * gepflegt werden.
+ */
+function cascadeDown(parentId: string, status: TaskStatus): void {
+  const all = loadTasks();
+  for (const sub of all) {
+    if (sub.parentTaskId !== parentId) continue;
+    if (sub.recurrence) continue;
+    if (sub.status === status) continue;
+    updateTask(sub.id, { status, snoozedUntil: undefined });
+  }
 }
 
 // ── Eingeladene Mitglieder (Sub d, 1108d) ────────────────────────────────────
@@ -522,11 +778,11 @@ export function setLocalMemberStatus(
     // Vorkommen-State weiter über die bestehenden Maps führen — die Member-
     // Synchronisation dort ist eine künftige Erweiterung, hier Best-Effort.
     if (status === 'done') {
-      const completed = new Set(master.completedDates ?? []);
-      completed.add(occ.date);
+      const completed = { ...(master.completedDates ?? {}) };
+      completed[occ.date] = (completed[occ.date] ?? 0) + 1;
       nextMaster = {
         ...nextMaster,
-        completedDates: Array.from(completed),
+        completedDates: completed,
       };
     }
   }
