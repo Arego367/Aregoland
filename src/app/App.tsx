@@ -33,6 +33,7 @@ import ChildProfileScreen from "@/app/components/ChildProfileScreen";
 import MenschenScreen from "@/app/components/MenschenScreen";
 import { type MenschenEntry } from "@/app/lib/menschen";
 import { runMenschenMigrationOnce } from "@/app/lib/menschen-migration";
+import { runGroupToSpaceMigrationOnce } from "@/app/lib/group-to-space-migration";
 import SpacesScreen from "@/app/components/SpacesScreen";
 import DiscoverScreen from "@/app/components/DiscoverScreen";
 import ChatScreen from "@/app/components/ChatScreen";
@@ -1001,6 +1002,10 @@ export default function App() {
   // 1146b: Alt-Anfragen-Welt (`aregoland_pending_requests` + `aregoland_request_mode`)
   // einmalig in normale PersistedChats mit „Unbekannt"-Markierung migrieren.
   useEffect(() => { migratePendingRequestsOnce(); }, []);
+
+  // 1160c: Group-Contact-Migration — gruppenmarkierte PersistedChats werden
+  // zu echten Räumen (siehe spaces-recycling, 1160a). Idempotent über Marker.
+  useEffect(() => { runGroupToSpaceMigrationOnce(); }, []);
 
   // Beim Start prüfen ob bereits eine Identität existiert → direkt zum Startscreen
   // Server ist die einzige Wahrheitsquelle — /whoami überschreibt lokale Daten
