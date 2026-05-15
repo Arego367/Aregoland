@@ -25,7 +25,8 @@ import type { TimetableEntry, TimetableEntryStatus, ChildScheduleConfig, DayPlan
 import { addTemplate, generateSlots, getTemplatesBySpace, getFreeSlots, countMemberBookings, updateSlotStatus, filterSlotsForMember, addRequest } from "@/app/lib/booking";
 import type { AbsenceStatusType, MemberAbsenceStatus, SlotFlexibility, BookingTemplate, BookingSlot } from "@/app/types";
 import { loadContacts, removeContact } from "@/app/auth/contacts";
-import { isProtectedChildInRoom, getVerwalterForKindInRoom } from "@/app/lib/menschen-kind-schutz";
+import { isProtectedChildInRoom, getVerwalterForKindInRoom, registerKindInRoom, unregisterKindInRoom } from "@/app/lib/menschen-kind-schutz";
+import { EntityManagerRow } from "./EntityManagerSheet";
 import { Html5Qrcode } from "html5-qrcode";
 import { DndContext, closestCenter, PointerSensor, TouchSensor, useSensor, useSensors, type DragEndEvent } from "@dnd-kit/core";
 import { SortableContext, verticalListSortingStrategy, useSortable, arrayMove } from "@dnd-kit/sortable";
@@ -636,11 +637,11 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     return t(`spaces.ttl_${inviteTtlId}`);
   };
 
-  // Role editing
-  const [editingMember, setEditingMember] = useState<string | null>(null);
-  const [memberSort, setMemberSort] = useState<"role" | "name" | "date">("role");
+  // Mitglieder-Sortierung: Name oder Beitritts-Reihenfolge (kein User-Ordering)
+  const [memberSort, setMemberSort] = useState<"name" | "date">("name");
   const [memberSortAsc, setMemberSortAsc] = useState(true);
-  const [memberMgmtSort, setMemberMgmtSort] = useState<"name" | "date">("name");
+  // Re-Render-Trigger nach Toggle der Kind-in-Raum-Markierung (localStorage-Schreiben)
+  const [kidMarkBump, setKidMarkBump] = useState(0);
 
   // Chats
   const [showCreateChannel, setShowCreateChannel] = useState(false);
@@ -964,13 +965,6 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   const [pendingRequests, setPendingRequests] = useState<PendingJoinRequest[]>(() => loadPendingRequests());
   const [joinRequests, setJoinRequests] = useState<JoinRequest[]>([]);
   const [joinRequestSent, setJoinRequestSent] = useState<Set<string>>(new Set());
-
-  // Mitglied-Profil Popup
-  const [memberProfile, setMemberProfile] = useState<SpaceMember | null>(null);
-
-  // Kind-in-Raum-Schutz (Sub 1021l): Klick auf geschütztes Kind-Mitglied öffnet
-  // diesen Schutz-Modal statt des regulären memberProfile.
-  const [kidProtectModal, setKidProtectModal] = useState<SpaceMember | null>(null);
 
   // ── Space Call State ──
   const [spaceCallState, setSpaceCallState] = useState<SpaceCallState>("idle");
@@ -1658,7 +1652,6 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     };
     updateSpace(updated);
     onShowToast?.("Änderung gespeichert", "info");
-    setEditingMember(null);
 
     // Toast an betroffenes Mitglied senden (via space_sync)
     if (aregolandId !== identity.aregolandId) {
@@ -4751,75 +4744,198 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                 joinedAt: m.joinedAt ?? selectedSpace.createdAt,
               }));
 
-              // Sortierung
+              // Sortierung — alphabetisch oder nach Beitritts-Reihenfolge (1159a)
               const sortedMembers = [...membersWithDate].sort((a, b) => {
-                let cmp = 0;
-                if (memberSort === "role") {
-                  cmp = ROLE_ORDER.indexOf(a.role) - ROLE_ORDER.indexOf(b.role);
-                } else if (memberSort === "name") {
-                  cmp = memberDisplayName(a, selectedSpace).localeCompare(memberDisplayName(b, selectedSpace));
-                } else {
-                  cmp = new Date(a.joinedAt).getTime() - new Date(b.joinedAt).getTime();
-                }
+                const cmp = memberSort === "name"
+                  ? memberDisplayName(a, selectedSpace).localeCompare(memberDisplayName(b, selectedSpace))
+                  : new Date(a.joinedAt).getTime() - new Date(b.joinedAt).getTime();
                 return memberSortAsc ? cmp : -cmp;
               });
 
-              // Gruppiert nur bei Rollen-Sortierung
-              const roleOrder = memberSortAsc ? ROLE_ORDER : [...ROLE_ORDER].reverse();
-              const grouped = memberSort === "role"
-                ? roleOrder.map(role => ({
-                    role,
-                    members: sortedMembers.filter(m => m.role === role),
-                  })).filter(g => g.members.length > 0)
-                : null;
-
               const formatJoinDate = (iso: string) => {
                 const d = new Date(iso);
-                return d.toLocaleDateString("de-DE", { day: "2-digit", month: "2-digit", year: "numeric" }) + " " + d.toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" });
+                return d.toLocaleDateString("de-DE", { day: "2-digit", month: "2-digit", year: "numeric" });
               };
+
+              const allCustomRoles = selectedSpace.customRoles ?? [];
+              // kidMarkBump bewusst referenziert, damit der Re-Render nach Toggle greift
+              void kidMarkBump;
+
+              const defaultChannel = selectedSpace.channels.find(c => c.isGlobal) ?? selectedSpace.channels[0];
 
               const renderMember = (member: typeof membersWithDate[0]) => {
                 const isMe = member.aregolandId === identity?.aregolandId;
                 const name = memberDisplayName(member, selectedSpace);
-                const isProtectedKid = !isMe && isProtectedChildInRoom(selectedSpace.id, member.aregolandId);
-                const handleMemberClick = () => {
-                  if (isMe) return;
-                  if (isProtectedKid) {
-                    setKidProtectModal(member);
-                    return;
-                  }
-                  setMemberProfile(member);
-                };
-                return (
-                <div key={member.aregolandId} className="bg-gray-800/50 rounded-xl border border-gray-700/50 overflow-hidden">
-                  <div className="flex items-center justify-between p-3">
-                    <button
-                      onClick={handleMemberClick}
-                      disabled={isMe}
-                      className={`flex items-center gap-3 text-left ${isMe ? "" : "hover:opacity-80 transition-opacity"}`}
-                    >
-                      <div className="w-10 h-10 rounded-full bg-gradient-to-br from-blue-600 to-blue-400 flex items-center justify-center text-sm font-bold text-white">
-                        {(name[0] ?? "?").toUpperCase()}
-                      </div>
-                      <div>
-                        <div className="font-medium text-sm">{name}</div>
-                        <div className="text-xs text-gray-500 font-mono">{member.aregolandId}</div>
-                        <div className="text-[10px] text-gray-600 mt-0.5">{formatJoinDate(member.joinedAt)}</div>
-                      </div>
-                    </button>
-                    <div className="flex items-center gap-1.5">
-                      {isProtectedKid && (
-                        <span className="flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-md bg-pink-500/15 text-pink-300" title={t('spaces.kidProtect.badgeHint')}>
+                const isKidMarked = !isMe && isProtectedChildInRoom(selectedSpace.id, member.aregolandId);
+                const guardianEntry = isKidMarked ? getVerwalterForKindInRoom(selectedSpace.id, member.aregolandId) : null;
+                const guardianMember = guardianEntry
+                  ? selectedSpace.members.find(m => m.aregolandId === guardianEntry.parentId)
+                  : null;
+                const guardianName = guardianMember
+                  ? memberDisplayName(guardianMember, selectedSpace)
+                  : (guardianEntry?.parentName ?? null);
+                const canRemove = canManage && !isMe && member.role !== "founder";
+
+                const preview = (
+                  <div className="flex items-center gap-3 min-w-0">
+                    <div className="w-9 h-9 rounded-full bg-gradient-to-br from-blue-600 to-blue-400 flex items-center justify-center text-sm font-bold text-white shrink-0">
+                      {(name[0] ?? "?").toUpperCase()}
+                    </div>
+                    <div className="min-w-0 flex-1">
+                      <div className="text-sm font-medium truncate">{name}{isMe && <span className="text-[10px] text-gray-500 ml-1">({t('spaces.you')})</span>}</div>
+                      <div className="text-[10px] text-gray-500 font-mono truncate">{member.aregolandId}</div>
+                    </div>
+                    <div className="flex items-center gap-1 shrink-0">
+                      {isKidMarked && (
+                        <span className="flex items-center gap-1 text-[10px] font-bold px-1.5 py-0.5 rounded-md bg-pink-500/15 text-pink-300" title={t('spaces.kidProtect.badgeHint')}>
                           <Shield size={10} /> {t('spaces.kidProtect.badge')}
                         </span>
                       )}
-                      <span className={`text-xs font-bold px-2 py-0.5 rounded-md ${ROLE_COLORS[member.role].bg} ${ROLE_COLORS[member.role].text}`}>
-                        {t(`spaces.role_${member.role}`)}
+                      <span className={`text-[10px] font-bold px-1.5 py-0.5 rounded-md ${ROLE_COLORS[member.role]?.bg ?? "bg-gray-700"} ${ROLE_COLORS[member.role]?.text ?? "text-gray-400"}`}>
+                        {t(`spaces.role_${member.role}`, member.role)}
                       </span>
                     </div>
                   </div>
-                </div>
-              ); };
+                );
+
+                const expanded = (
+                  <>
+                    <div className="flex items-center justify-between text-[11px]">
+                      <span className="text-gray-500">{t('spaces.joinedAt')}</span>
+                      <span className="text-gray-300">{formatJoinDate(member.joinedAt)}</span>
+                    </div>
+
+                    {canManage && !isMe && member.role !== "founder" && (
+                      <div className="space-y-1.5">
+                        <p className="text-xs text-gray-500 font-medium">{t('spaces.assignRole')}</p>
+                        <div className="flex flex-wrap gap-1.5">
+                          {ROLE_ORDER.filter(r => r !== "founder").map(r => (
+                            <button key={r}
+                              onClick={() => handleChangeRole(member.aregolandId, r)}
+                              className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-all ${
+                                member.role === r
+                                  ? `${ROLE_COLORS[r].bg} ${ROLE_COLORS[r].text} ring-1 ring-current`
+                                  : "bg-gray-800 text-gray-500 hover:bg-gray-700"
+                              }`}>
+                              {t(`spaces.role_${r}`)}
+                            </button>
+                          ))}
+                          {allCustomRoles.map(cr => (
+                            <button key={cr.id}
+                              onClick={() => handleChangeRole(member.aregolandId, cr.name as SpaceRole)}
+                              className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-all ${
+                                member.role === (cr.name as SpaceRole)
+                                  ? "ring-1 ring-current"
+                                  : "bg-gray-800 text-gray-500 hover:bg-gray-700"
+                              }`}
+                              style={member.role === (cr.name as SpaceRole) ? { backgroundColor: `${cr.color}30`, color: cr.color } : undefined}>
+                              {cr.name}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+
+                    {canManage && !isMe && (
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="flex items-center gap-1.5 min-w-0">
+                          <Shield size={12} className="text-pink-400 shrink-0" />
+                          <span className="text-xs text-gray-300 truncate">{t('spaces.markAsKid')}</span>
+                        </div>
+                        <button
+                          onClick={() => {
+                            if (!identity) return;
+                            if (isKidMarked) {
+                              unregisterKindInRoom(selectedSpace.id, member.aregolandId);
+                              onShowToast?.(t('spaces.kidUnmarkToast', { name }), 'info');
+                            } else {
+                              registerKindInRoom(selectedSpace.id, {
+                                childId: member.aregolandId,
+                                parentId: identity.aregolandId,
+                                parentName: identity.displayName,
+                                childName: name,
+                                registeredAt: Date.now(),
+                              });
+                              onShowToast?.(t('spaces.kidMarkToast', { name }), 'info');
+                            }
+                            setKidMarkBump(b => b + 1);
+                          }}
+                          aria-label={t('spaces.markAsKid')}
+                          className={`relative w-10 h-5 rounded-full transition-colors shrink-0 ${isKidMarked ? "bg-pink-600" : "bg-gray-700"}`}>
+                          <div className={`absolute top-0.5 left-0.5 w-4 h-4 rounded-full bg-white transition-transform ${isKidMarked ? "translate-x-5" : "translate-x-0"}`} />
+                        </button>
+                      </div>
+                    )}
+
+                    {!canManage && isKidMarked && (
+                      <div className="space-y-2 bg-pink-500/5 border border-pink-500/20 rounded-lg p-3">
+                        <p className="text-xs text-pink-200/90 leading-relaxed">
+                          {t('spaces.kidProtect.body', { name })}
+                        </p>
+                        {defaultChannel && (
+                          <button
+                            onClick={() => {
+                              setActiveTab("chats");
+                              handleOpenChannel(defaultChannel);
+                            }}
+                            className="w-full flex items-center justify-center gap-2 py-2 bg-blue-600 hover:bg-blue-500 text-white font-bold rounded-lg transition-all text-xs"
+                          >
+                            <MessageCircle size={12} />
+                            {t('spaces.kidProtect.openChannel', { channel: defaultChannel.name })}
+                          </button>
+                        )}
+                        {guardianName && (
+                          <div className="text-center text-[10px] text-pink-200/70 px-2 py-1">
+                            {t('spaces.kidProtect.guardianHint', { name: guardianName })}
+                          </div>
+                        )}
+                        {!guardianName && (
+                          <div className="text-center text-[10px] text-gray-500 px-2 py-1">
+                            {t('spaces.kidProtect.guardianUnknown')}
+                          </div>
+                        )}
+                      </div>
+                    )}
+
+                    {!isMe && !isKidMarked && (() => {
+                      const contacts = loadContacts();
+                      const isContact = contacts.some(c => c.aregolandId === member.aregolandId);
+                      return isContact ? (
+                        <button
+                          onClick={() => {
+                            removeContact(member.aregolandId);
+                            onShowToast?.(t('spaces.contactRemovedToast', { name }), 'warning');
+                          }}
+                          className="w-full flex items-center justify-center gap-2 py-2 bg-red-600/15 hover:bg-red-600/25 text-red-400 font-medium rounded-lg transition-all border border-red-500/20 text-xs"
+                        >
+                          <Trash2 size={12} />
+                          {t('spaces.removeContact')}
+                        </button>
+                      ) : (
+                        <button
+                          onClick={() => {
+                            onOpenQRCode();
+                            onShowToast?.(t('spaces.contactAddHint', { name }), 'info');
+                          }}
+                          className="w-full flex items-center justify-center gap-2 py-2 bg-blue-600/15 hover:bg-blue-600/25 text-blue-400 font-medium rounded-lg transition-all border border-blue-500/20 text-xs"
+                        >
+                          <UserPlus size={12} />
+                          {t('spaces.addContact')}
+                        </button>
+                      );
+                    })()}
+                  </>
+                );
+
+                return (
+                  <EntityManagerRow
+                    key={member.aregolandId}
+                    preview={preview}
+                    expandedContent={expanded}
+                    onDelete={canRemove ? () => handleRemoveMember(member.aregolandId) : undefined}
+                  />
+                );
+              };
 
               // Anfragen für diesen Space filtern
               const spaceJoinRequests = joinRequests.filter(r => r.space_id === selectedSpace.id);
@@ -4902,9 +5018,9 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                     </div>
                   )}
 
-                  {/* Sortier-Leiste */}
+                  {/* Sortier-Leiste — Name oder Beitrittsdatum (1159a) */}
                   <div className="flex items-center gap-1.5 mb-3 mt-1">
-                    {(["role", "name", "date"] as const).map(s => (
+                    {(["name", "date"] as const).map(s => (
                       <button key={s}
                         onClick={() => {
                           if (memberSort === s) { setMemberSortAsc(p => !p); }
@@ -4913,7 +5029,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                         className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-all flex items-center gap-1 ${
                           memberSort === s ? "bg-blue-500/20 text-blue-400 ring-1 ring-blue-500/50" : "bg-gray-800 text-gray-500 hover:bg-gray-700"
                         }`}>
-                        {s === "role" ? "Rolle" : s === "name" ? "Name" : "Beitrittsdatum"}
+                        {s === "name" ? t('spaces.sortByName') : t('spaces.sortByDate')}
                         {memberSort === s && (
                           <ChevronDown size={12} className={`transition-transform ${memberSortAsc ? "rotate-180" : ""}`} />
                         )}
@@ -4921,183 +5037,20 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                     ))}
                   </div>
 
-                  {/* Members list */}
-                  {grouped ? (
-                    grouped.map(({ role, members: roleMembers }) => (
-                      <div key={role} className="space-y-2">
-                        <div className="flex items-center gap-2 px-1 mt-3">
-                          <span className={`text-xs font-bold uppercase tracking-wider ${ROLE_COLORS[role].text}`}>{t(`spaces.role_${role}`)}</span>
-                          <span className="text-xs text-gray-600">{roleMembers.length}</span>
-                        </div>
-                        {roleMembers.map(renderMember)}
-                      </div>
-                    ))
-                  ) : (
-                    <div className="space-y-2">
-                      {sortedMembers.map(renderMember)}
-                    </div>
+                  {/* Mitgliederliste — EntityManagerRow pro Mitglied (1159a) */}
+                  <div className="space-y-2">
+                    {sortedMembers.map(renderMember)}
+                  </div>
+
+                  {/* + Mitglied einladen — nur für Gründer/Admin */}
+                  {canManage && (
+                    <button
+                      onClick={handleOpenInvite}
+                      className="w-full py-3 mt-3 rounded-2xl border border-dashed border-gray-600 text-gray-400 hover:text-white hover:border-gray-400 text-sm font-bold transition-colors"
+                    >
+                      + {t('spaces.inviteMember')}
+                    </button>
                   )}
-
-                  {/* Mitglied-Profil Popup */}
-                  <AnimatePresence>
-                    {memberProfile && (
-                      <motion.div
-                        initial={{ opacity: 0 }}
-                        animate={{ opacity: 1 }}
-                        exit={{ opacity: 0 }}
-                        className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-black/60"
-                        onClick={() => setMemberProfile(null)}
-                      >
-                        <motion.div
-                          initial={{ scale: 0.95, opacity: 0 }}
-                          animate={{ scale: 1, opacity: 1 }}
-                          exit={{ scale: 0.95, opacity: 0 }}
-                          onClick={e => e.stopPropagation()}
-                          className="bg-gray-800 border border-gray-700 rounded-2xl p-5 max-w-sm w-full shadow-xl space-y-4"
-                        >
-                          {/* Avatar + Name */}
-                          <div className="flex items-center gap-4">
-                            <div className="w-14 h-14 rounded-full bg-gradient-to-br from-blue-600 to-blue-400 flex items-center justify-center text-xl font-bold text-white">
-                              {(memberProfile.displayName[0] ?? "").toUpperCase()}
-                            </div>
-                            <div>
-                              <div className="text-lg font-bold">{memberProfile.displayName}</div>
-                              <div className="text-xs text-gray-500 font-mono">{memberProfile.aregolandId}</div>
-                              <span className={`text-[10px] font-bold px-2 py-0.5 rounded-md mt-1 inline-block ${ROLE_COLORS[memberProfile.role].bg} ${ROLE_COLORS[memberProfile.role].text}`}>
-                                {t(`spaces.role_${memberProfile.role}`)}
-                              </span>
-                            </div>
-                          </div>
-
-                          {/* Kontakt-Aktionen */}
-                          {(() => {
-                            const contacts = loadContacts();
-                            const isContact = contacts.some(c => c.aregolandId === memberProfile.aregolandId);
-                            return isContact ? (
-                              <button
-                                onClick={() => {
-                                  removeContact(memberProfile.aregolandId);
-                                  onShowToast?.(`${memberProfile.displayName} aus Kontakten entfernt`, 'warning');
-                                  setMemberProfile(null);
-                                }}
-                                className="w-full flex items-center justify-center gap-2 py-3 bg-red-600/20 hover:bg-red-600/30 text-red-400 font-bold rounded-xl transition-all border border-red-500/30 text-sm"
-                              >
-                                <Trash2 size={16} />
-                                Kontakt entfernen
-                              </button>
-                            ) : (
-                              <button
-                                onClick={() => {
-                                  onOpenQRCode();
-                                  onShowToast?.(`Öffne QR-Code um ${memberProfile.displayName} als Kontakt hinzuzufügen`, 'info');
-                                  setMemberProfile(null);
-                                }}
-                                className="w-full flex items-center justify-center gap-2 py-3 bg-blue-600 hover:bg-blue-500 text-white font-bold rounded-xl transition-all text-sm"
-                              >
-                                <UserPlus size={16} />
-                                Kontakt hinzufügen
-                              </button>
-                            );
-                          })()}
-
-                          {/* Schließen */}
-                          <button
-                            onClick={() => setMemberProfile(null)}
-                            className="w-full text-center text-xs text-gray-500 hover:text-gray-300 py-1 transition-colors"
-                          >
-                            Schließen
-                          </button>
-                        </motion.div>
-                      </motion.div>
-                    )}
-
-                    {/* Kind-in-Raum-Schutz Modal (Sub 1021l) */}
-                    {kidProtectModal && (() => {
-                      const kid = kidProtectModal;
-                      const kidName = memberDisplayName(kid, selectedSpace);
-                      const guardianEntry = getVerwalterForKindInRoom(selectedSpace.id, kid.aregolandId);
-                      const guardianMember = guardianEntry
-                        ? selectedSpace.members.find(m => m.aregolandId === guardianEntry.parentId)
-                        : null;
-                      const guardianName = guardianMember
-                        ? memberDisplayName(guardianMember, selectedSpace)
-                        : (guardianEntry?.parentName ?? guardianEntry?.parentId ?? null);
-                      const defaultChannel = selectedSpace.channels.find(c => c.isGlobal) ?? selectedSpace.channels[0];
-                      return (
-                        <motion.div
-                          initial={{ opacity: 0 }}
-                          animate={{ opacity: 1 }}
-                          exit={{ opacity: 0 }}
-                          className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-black/60"
-                          onClick={() => setKidProtectModal(null)}
-                        >
-                          <motion.div
-                            initial={{ scale: 0.95, opacity: 0 }}
-                            animate={{ scale: 1, opacity: 1 }}
-                            exit={{ scale: 0.95, opacity: 0 }}
-                            onClick={e => e.stopPropagation()}
-                            className="bg-gray-800 border border-pink-500/30 rounded-2xl p-5 max-w-sm w-full shadow-xl space-y-4"
-                          >
-                            <div className="flex items-center gap-3">
-                              <div className="w-12 h-12 rounded-full bg-gradient-to-br from-pink-500 to-purple-500 flex items-center justify-center">
-                                <Shield size={22} className="text-white" />
-                              </div>
-                              <div className="min-w-0">
-                                <div className="text-base font-bold truncate">{t('spaces.kidProtect.title', { name: kidName })}</div>
-                                <div className="text-[10px] font-bold uppercase tracking-wider text-pink-400">{t('spaces.kidProtect.badge')}</div>
-                              </div>
-                            </div>
-
-                            <p className="text-sm text-gray-300 leading-relaxed">
-                              {t('spaces.kidProtect.body', { name: kidName })}
-                            </p>
-
-                            {defaultChannel && (
-                              <button
-                                onClick={() => {
-                                  setKidProtectModal(null);
-                                  setActiveTab("chats");
-                                  handleOpenChannel(defaultChannel);
-                                }}
-                                className="w-full flex items-center justify-center gap-2 py-3 bg-blue-600 hover:bg-blue-500 text-white font-bold rounded-xl transition-all text-sm"
-                              >
-                                <MessageCircle size={16} />
-                                {t('spaces.kidProtect.openChannel', { channel: defaultChannel.name })}
-                              </button>
-                            )}
-
-                            {guardianMember ? (
-                              <button
-                                onClick={() => {
-                                  setKidProtectModal(null);
-                                  setMemberProfile(guardianMember);
-                                }}
-                                className="w-full flex items-center justify-center gap-2 py-3 bg-pink-500/15 hover:bg-pink-500/25 text-pink-300 font-bold rounded-xl transition-all border border-pink-500/30 text-sm"
-                              >
-                                <UserPlus size={16} />
-                                {t('spaces.kidProtect.askGuardian', { name: guardianName ?? '' })}
-                              </button>
-                            ) : guardianName ? (
-                              <div className="w-full text-center text-xs text-gray-400 px-3 py-2 bg-gray-900/40 rounded-xl border border-gray-700/40">
-                                {t('spaces.kidProtect.guardianHint', { name: guardianName })}
-                              </div>
-                            ) : (
-                              <div className="w-full text-center text-xs text-gray-500 px-3 py-2 bg-gray-900/40 rounded-xl border border-gray-700/40">
-                                {t('spaces.kidProtect.guardianUnknown')}
-                              </div>
-                            )}
-
-                            <button
-                              onClick={() => setKidProtectModal(null)}
-                              className="w-full text-center text-xs text-gray-500 hover:text-gray-300 py-1 transition-colors"
-                            >
-                              {t('spaces.kidProtect.close')}
-                            </button>
-                          </motion.div>
-                        </motion.div>
-                      );
-                    })()}
-                  </AnimatePresence>
                 </div>
               );
             })()}
@@ -5962,152 +5915,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                   <div>
                     <p className="text-[10px] font-bold text-gray-600 uppercase tracking-widest px-2 mb-2">{t('spaces.settingsGroupManagement')}</p>
                     <div className="rounded-2xl overflow-hidden border border-gray-700/40 divide-y divide-gray-700/40">
-                  <SettingsSection id="members" icon={<Users size={16} />} title={t('spaces.manageMembers')} visible={canSeeSection("members")} isOpen={settingsOpen["members"] ?? false} onToggle={() => toggleSection("members")}>
-                    {(() => {
-                      const allCustomRoles = selectedSpace.customRoles ?? [];
-                      const allChannels = selectedSpace.channels ?? [];
-                      const manageable = selectedSpace.members.filter(m => m.role !== "founder");
-                      const sorted = [...manageable].sort((a, b) => {
-                        if (memberMgmtSort === "name") return memberDisplayName(a, selectedSpace).localeCompare(memberDisplayName(b, selectedSpace));
-                        return new Date(b.joinedAt ?? 0).getTime() - new Date(a.joinedAt ?? 0).getTime();
-                      });
-                      return (
-                        <div className="space-y-2">
-                          {/* Sortierung */}
-                          <div className="flex gap-1.5">
-                            {(["name", "date"] as const).map(s => (
-                              <button key={s} onClick={() => setMemberMgmtSort(s)}
-                                className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-all ${memberMgmtSort === s ? "bg-blue-500/20 text-blue-400 ring-1 ring-blue-500/50" : "bg-gray-800 text-gray-500 hover:bg-gray-700"}`}>
-                                {s === "name" ? t('spaces.sortByName') : t('spaces.sortByDate')}
-                              </button>
-                            ))}
-                          </div>
-                          {sorted.map(member => {
-                            const isExpanded = editingMember === member.aregolandId;
-                            const name = memberDisplayName(member, selectedSpace);
-                            return (
-                              <div key={member.aregolandId} className="bg-gray-800/50 rounded-xl border border-gray-700/50 overflow-hidden">
-                                <button
-                                  onClick={() => setEditingMember(isExpanded ? null : member.aregolandId)}
-                                  className="w-full flex items-center justify-between p-3 hover:bg-gray-800/30 transition-colors"
-                                >
-                                  <div className="flex items-center gap-3">
-                                    <div className="w-9 h-9 rounded-full bg-gradient-to-br from-blue-600 to-blue-400 flex items-center justify-center text-sm font-bold text-white">
-                                      {(name[0] ?? "?").toUpperCase()}
-                                    </div>
-                                    <div className="text-left">
-                                      <div className="text-sm font-medium">{name}</div>
-                                      <div className="text-[10px] text-gray-500 font-mono">{member.aregolandId}</div>
-                                    </div>
-                                  </div>
-                                  <div className="flex items-center gap-2">
-                                    <span className={`text-[10px] font-bold px-1.5 py-0.5 rounded-md ${ROLE_COLORS[member.role]?.bg ?? "bg-gray-700"} ${ROLE_COLORS[member.role]?.text ?? "text-gray-400"}`}>
-                                      {t(`spaces.role_${member.role}`, member.role)}
-                                    </span>
-                                    <ChevronDown size={14} className={`text-gray-500 transition-transform ${isExpanded ? "rotate-180" : ""}`} />
-                                  </div>
-                                </button>
-
-                                <AnimatePresence>
-                                  {isExpanded && (
-                                    <motion.div initial={{ height: 0, opacity: 0 }} animate={{ height: "auto", opacity: 1 }} exit={{ height: 0, opacity: 0 }} className="overflow-hidden">
-                                      <div className="px-3 pb-3 pt-1 border-t border-gray-700/50 space-y-3">
-                                        {/* Rolle zuweisen */}
-                                        <div className="space-y-1.5">
-                                          <p className="text-xs text-gray-500 font-medium">{t('spaces.assignRole')}</p>
-                                          <div className="flex flex-wrap gap-1.5">
-                                            {ROLE_ORDER.filter(r => r !== "founder").map(r => (
-                                              <button key={r}
-                                                onClick={() => handleChangeRole(member.aregolandId, r)}
-                                                className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-all ${
-                                                  member.role === r
-                                                    ? `${ROLE_COLORS[r].bg} ${ROLE_COLORS[r].text} ring-1 ring-current`
-                                                    : "bg-gray-800 text-gray-500 hover:bg-gray-700"
-                                                }`}>
-                                                {t(`spaces.role_${r}`)}
-                                              </button>
-                                            ))}
-                                            {allCustomRoles.map(cr => (
-                                              <button key={cr.id}
-                                                onClick={() => {
-                                                  handleChangeRole(member.aregolandId, cr.name as SpaceRole);
-                                                }}
-                                                className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-all ${
-                                                  member.role === (cr.name as SpaceRole)
-                                                    ? "ring-1 ring-current"
-                                                    : "bg-gray-800 text-gray-500 hover:bg-gray-700"
-                                                }`}
-                                                style={member.role === (cr.name as SpaceRole) ? { backgroundColor: `${cr.color}30`, color: cr.color } : undefined}>
-                                                {cr.name}
-                                              </button>
-                                            ))}
-                                          </div>
-                                        </div>
-
-                                        {/* Chat-Zugehörigkeit */}
-                                        {allChannels.length > 0 && (
-                                          <div className="space-y-1.5">
-                                            <p className="text-xs text-gray-500 font-medium">{t('spaces.memberChats')}</p>
-                                            <div className="space-y-1">
-                                              {allChannels.map(ch => {
-                                                const hasAccess = ch.readRoles.includes(member.role) || ch.writeRoles.includes(member.role);
-                                                return (
-                                                  <button key={ch.id}
-                                                    onClick={() => {
-                                                      const updatedChannels = allChannels.map(c => {
-                                                        if (c.id !== ch.id) return c;
-                                                        if (hasAccess) {
-                                                          return {
-                                                            ...c,
-                                                            readRoles: c.readRoles.filter(r => r !== member.role),
-                                                            writeRoles: c.writeRoles.filter(r => r !== member.role),
-                                                          };
-                                                        } else {
-                                                          return {
-                                                            ...c,
-                                                            readRoles: [...c.readRoles, member.role],
-                                                            writeRoles: [...c.writeRoles, member.role],
-                                                          };
-                                                        }
-                                                      });
-                                                      saveSettings({ ...selectedSpace, channels: updatedChannels });
-                                                    }}
-                                                    className="w-full flex items-center justify-between p-2 rounded-lg hover:bg-gray-800/50 bg-gray-900/30 transition-colors">
-                                                    <div className="flex items-center gap-2">
-                                                      <Hash size={12} className="text-gray-500" />
-                                                      <span className="text-[11px] text-gray-300">{ch.name}</span>
-                                                    </div>
-                                                    <div className={`w-4 h-4 rounded flex items-center justify-center transition-colors ${hasAccess ? "bg-blue-600" : "bg-gray-700"}`}>
-                                                      {hasAccess && <Check size={10} className="text-white" />}
-                                                    </div>
-                                                  </button>
-                                                );
-                                              })}
-                                            </div>
-                                          </div>
-                                        )}
-
-                                        {/* Entfernen */}
-                                        <button
-                                          onClick={() => { handleRemoveMember(member.aregolandId); setEditingMember(null); }}
-                                          className="w-full flex items-center justify-center gap-2 text-red-400 text-xs font-medium py-2 hover:bg-red-500/10 rounded-lg transition-colors border border-red-500/20">
-                                          <Trash2 size={12} />
-                                          {t('spaces.removeMember')}
-                                        </button>
-                                      </div>
-                                    </motion.div>
-                                  )}
-                                </AnimatePresence>
-                              </div>
-                            );
-                          })}
-                          {selectedSpace.members.filter(m => m.role !== "founder").length === 0 && (
-                            <p className="text-xs text-gray-600 text-center py-4">{t('spaces.noMembersToManage')}</p>
-                          )}
-                        </div>
-                      );
-                    })()}
-                  </SettingsSection>
+                  {/* Mitglieder-Verwaltung lebt seit 1159a im Mitglieder-Tab (Manager-Pattern). */}
 
                   {/* ── Chats verwalten ── */}
                   <div>
@@ -6262,7 +6070,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
 
                       {/* ── Benutzerdefinierte Rollen ── */}
                       {(selectedSpace.customRoles ?? []).map(cr => {
-                        const SECTION_IDS = ["appearance", "tags", "visibility", "invite", "members", "chats", "roles"] as const;
+                        const SECTION_IDS = ["appearance", "tags", "visibility", "invite", "chats", "roles"] as const;
                         return (
                           <div key={cr.id} className="bg-gray-800/50 rounded-xl border border-gray-700/50 p-3">
                             <div className="flex items-center justify-between mb-2">
@@ -6353,7 +6161,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                               <label className="text-xs font-medium text-gray-400">{t('spaces.settingsSections')}</label>
                               <p className="text-[10px] text-gray-600">{t('spaces.settingsSectionsHint')}</p>
                               <div className="space-y-1">
-                                {(["appearance", "tags", "visibility", "invite", "members", "chats", "roles"] as const).map(sec => {
+                                {(["appearance", "tags", "visibility", "invite", "chats", "roles"] as const).map(sec => {
                                   const active = (newRolePerms.visibleSettingsSections ?? []).includes(sec);
                                   return (
                                     <button key={sec}

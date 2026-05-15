@@ -120,7 +120,8 @@ export function EntityManagerSheet({
 export type EntityManagerRowProps = {
   preview: ReactNode;
   expandedContent: ReactNode;
-  onDelete: () => void;
+  /** Wenn nicht gesetzt, wird kein Trash-Button gerendert (read-only Row). */
+  onDelete?: () => void;
   dragHandle?: ReactNode;
   defaultOpen?: boolean;
   className?: string;
@@ -147,6 +148,7 @@ export function EntityManagerRow({
 
   const handleDeleteClick = (e: React.MouseEvent) => {
     e.stopPropagation();
+    if (!onDelete) return;
     if (confirmingDelete) {
       if (confirmTimeoutRef.current) window.clearTimeout(confirmTimeoutRef.current);
       confirmTimeoutRef.current = null;
@@ -179,17 +181,19 @@ export function EntityManagerRow({
           ) : (
             <ChevronDown size={14} className="text-gray-500" />
           )}
-          <button
-            onClick={handleDeleteClick}
-            className={`p-1 rounded transition-colors ${
-              confirmingDelete
-                ? "bg-red-600 text-white animate-pulse"
-                : "text-gray-500 hover:text-red-400"
-            }`}
-            title={confirmingDelete ? t("calendar.confirmDelete") : t("common.delete")}
-          >
-            <Trash2 size={14} />
-          </button>
+          {onDelete && (
+            <button
+              onClick={handleDeleteClick}
+              className={`p-1 rounded transition-colors ${
+                confirmingDelete
+                  ? "bg-red-600 text-white animate-pulse"
+                  : "text-gray-500 hover:text-red-400"
+              }`}
+              title={confirmingDelete ? t("calendar.confirmDelete") : t("common.delete")}
+            >
+              <Trash2 size={14} />
+            </button>
+          )}
         </div>
       </div>
 
