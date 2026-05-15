@@ -970,9 +970,26 @@ interface CalendarScreenProps {
   onOpenQRCode: () => void;
   onOpenSettings: () => void;
   onOpenHelp?: () => void;
+  /**
+   * 1155d: Deep-Link aus einer Hauptchat-Diskussions-Pille zur passenden
+   * Container-Bubble — reicht App.tsx → CalendarScreen → DayView durch.
+   */
+  miniChatDeepLink?: { containerId: string; messageId: string } | null;
+  onMiniChatDeepLinkConsumed?: () => void;
+  /** 1155d: Mini-Chat-Header „Im Chat öffnen"-Link öffnet 1:1-Chat. */
+  onOpenContainerChat?: (peerAregolandId: string) => void;
 }
 
-export default function CalendarScreen({ onBack, onOpenProfile, onOpenQRCode, onOpenSettings, onOpenHelp }: CalendarScreenProps) {
+export default function CalendarScreen({
+  onBack,
+  onOpenProfile,
+  onOpenQRCode,
+  onOpenSettings,
+  onOpenHelp,
+  miniChatDeepLink = null,
+  onMiniChatDeepLinkConsumed,
+  onOpenContainerChat,
+}: CalendarScreenProps) {
   const { t, i18n } = useTranslation();
   const [events, setEvents] = useState<CalendarEvent[]>(loadEvents);
   // 1110: Default-Tab beim Klick auf die Alltag-Kachel ist „Alltag" — das ist
@@ -2437,6 +2454,9 @@ export default function CalendarScreen({ onBack, onOpenProfile, onOpenQRCode, on
         <DayView
           onOpenEvent={openDetail}
           day={alltagDay}
+          miniChatDeepLink={miniChatDeepLink}
+          onMiniChatDeepLinkConsumed={onMiniChatDeepLinkConsumed}
+          onOpenContainerChat={onOpenContainerChat}
         />
       ) : view === "days" ? (
         <div className="flex-1 min-h-0 px-4 pb-4 flex flex-col">

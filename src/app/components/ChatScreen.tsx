@@ -67,6 +67,12 @@ interface ChatScreenProps {
   deepLinkMessageId?: string | null;
   /** 1021s: Wird aufgerufen sobald die DeepLink-Anzeige verbraucht ist. */
   onDeepLinkConsumed?: () => void;
+  /**
+   * 1155d: Klick auf eine task_discussion_marker-Pille springt zur passenden
+   * Container-Bubble im Alltag. App.tsx setzt den Deep-Link-State und
+   * navigiert zum Kalender-Screen.
+   */
+  onOpenTaskDiscussion?: (containerId: string, messageId: string) => void;
 }
 
 function P2PBadge({ status, error }: { status: P2PStatus; error: string | null }) {
@@ -247,6 +253,7 @@ export default function ChatScreen({
   onChatCleared,
   deepLinkMessageId,
   onDeepLinkConsumed,
+  onOpenTaskDiscussion,
 }: ChatScreenProps) {
   console.log('[ChatScreen] render', { chatId, chatName, roomId, p2pStatus });
   const { t } = useTranslation();
@@ -996,7 +1003,48 @@ export default function ChatScreen({
           <span className="bg-gray-800/80 text-gray-400 text-xs px-3 py-1 rounded-full shadow-sm backdrop-blur-sm">Heute</span>
         </div>
 
-        {messages.map((msg) => (
+        {messages.map((msg) => {
+          // 1155d: task_discussion_marker → Pille statt Bubble. Klick springt
+          // zur Container-Bubble im Alltag-Tab.
+          if (msg.type === 'task_discussion_marker' && msg.relatedTaskId) {
+            const isMe = msg.sender === 'me';
+            const authorLabel = isMe ? 'Du' : chatName;
+            const verb = `kommentiert in ${msg.relatedTaskTitle ?? 'Aufgabe'}`;
+            const preview = msg.text.length > 80 ? msg.text.slice(0, 80) + '…' : msg.text;
+            const clickable = !!onOpenTaskDiscussion;
+            return (
+              <div
+                key={msg.id}
+                data-msg-id={msg.id}
+                className={`flex justify-center transition-all ${highlightedMsgId === msg.id ? 'ring-2 ring-yellow-400 rounded-2xl' : ''}`}
+              >
+                <button
+                  type="button"
+                  disabled={!clickable}
+                  onClick={() => onOpenTaskDiscussion?.(msg.relatedTaskId!, msg.id)}
+                  className={`max-w-[85%] flex items-start gap-2 px-3 py-2 rounded-xl border text-left transition-colors ${
+                    isMe
+                      ? 'bg-blue-900/40 border-blue-700/60 hover:bg-blue-900/60'
+                      : 'bg-gray-800/70 border-gray-700 hover:bg-gray-800'
+                  } ${clickable ? 'cursor-pointer' : 'cursor-default'}`}
+                >
+                  <span className="text-base shrink-0 mt-0.5" aria-hidden="true">📋</span>
+                  <span className="min-w-0 flex-1">
+                    <span className="block text-[12px] text-gray-300">
+                      <span className="font-semibold">{authorLabel}</span>
+                      <span className="mx-1 text-gray-500">·</span>
+                      <span>{verb}</span>
+                    </span>
+                    <span className="block text-[13px] text-gray-100 mt-0.5 line-clamp-2">
+                      {preview}
+                    </span>
+                    <span className="block text-[10px] text-gray-500 mt-0.5">{msg.timestamp}</span>
+                  </span>
+                </button>
+              </div>
+            );
+          }
+          return (
           <div key={msg.id} data-msg-id={msg.id} className={`flex ${msg.sender === "me" ? "justify-end" : "justify-start"} transition-all ${highlightedMsgId === msg.id ? "ring-2 ring-yellow-400 rounded-2xl" : ""}`}>
             <ContextMenu.Root>
               <ContextMenu.Trigger asChild>
@@ -1087,7 +1135,8 @@ export default function ChatScreen({
               </ContextMenu.Portal>
             </ContextMenu.Root>
           </div>
-        ))}
+          );
+        })}
         <div ref={messagesEndRef} />
       </div>
 

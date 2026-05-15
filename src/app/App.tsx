@@ -220,6 +220,11 @@ export default function App() {
   // 1021s: DeepLink in einen Chat zu einer bestimmten Nachricht (von der Menschen-Suche aus)
   const [chatDeepLinkMessageId, setChatDeepLinkMessageId] = useState<string | null>(null);
 
+  // 1155d: DeepLink aus einer Chat-Diskussions-Pille zur passenden Container-Bubble
+  // im Alltag. CalendarScreen reicht das an DayView durch; dort wird die passende
+  // Bubble auf-geklappt, gescrollt und der Kommentar hervorgehoben.
+  const [alltagDeepLink, setAlltagDeepLink] = useState<{ containerId: string; messageId: string } | null>(null);
+
   // Eingehender Anruf wenn Chat nicht offen
   const [incomingCall, setIncomingCall] = useState<{
     roomId: string; chatId: string; chatName: string; chatAvatar: string;
@@ -296,6 +301,8 @@ export default function App() {
         fileData: msg.fileData,
         fileName: msg.fileName,
         fileMime: msg.fileMime,
+        relatedTaskId: msg.relatedTaskId,
+        relatedTaskTitle: msg.relatedTaskTitle,
       };
 
       const chatId = chat?.id;
@@ -319,9 +326,18 @@ export default function App() {
         saveHistory(roomId, history);
       }
 
+      // 1155d: Offene Mini-Chats in der DayView-Bubble auf neue Diskussions-
+      // Kommentare aufmerksam machen — sie reloaden dann ihre History.
+      if (stored.type === 'task_discussion_marker') {
+        window.dispatchEvent(new CustomEvent('aregoland-chat-history-changed', { detail: { roomId } }));
+      }
+
       // Chat-Liste immer aktualisieren
       if (chatId) {
-        updateChatLastMessage(chatId, msg.text);
+        const lastMessageText = msg.type === 'task_discussion_marker' && msg.relatedTaskTitle
+          ? `📋 ${msg.relatedTaskTitle}: ${msg.text}`
+          : msg.text;
+        updateChatLastMessage(chatId, lastMessageText);
         setChatListVersion((v) => v + 1);
         if (!isOpen) {
           incrementChatUnread(chatId);
@@ -330,6 +346,8 @@ export default function App() {
           const name = chat?.name ?? chatId;
           const preview = msg.type === 'image' ? 'Bild'
             : msg.type === 'file' ? (msg.fileName ?? 'Datei')
+            : msg.type === 'task_discussion_marker' && msg.relatedTaskTitle
+            ? `📋 ${msg.relatedTaskTitle}: ${msg.text.length > 40 ? msg.text.slice(0, 40) + '...' : msg.text}`
             : msg.text.length > 60 ? msg.text.slice(0, 60) + '...' : msg.text;
           setToast({ text: `${name}: ${preview}`, type: 'info' });
           // Browser-Notification (mit Block-DND-Auswertung)
@@ -2487,6 +2505,34 @@ export default function App() {
       }
     };
 
+    /**
+     * 1155d: Container-Diskussions-Kommentar senden. Wird vom Mini-Chat in
+     * der DayView-ContainerBubble gefeuert. Routing: peerAregolandId → 1:1-Room.
+     * Beim Versand-Fehler bleibt der Kommentar nur lokal sichtbar (kein Replay-
+     * Mechanismus für v1 — Best-Effort gemäß Aregoland-Filter).
+     */
+    const onSendTaskDiscussion = async (e: Event) => {
+      const detail = (e as CustomEvent<{
+        peerAregolandId: string;
+        msgId: string;
+        text: string;
+        relatedTaskId: string;
+        relatedTaskTitle: string;
+      }>).detail;
+      if (!detail?.peerAregolandId || !detail?.msgId || !detail?.text) return;
+      if (detail.peerAregolandId === myAregolandId) return;
+      const roomId = deriveRoomId(myAregolandId, detail.peerAregolandId);
+      // Verbindung sicherstellen (sonst send falls)
+      manager.connect(roomId);
+      await manager.sendTaskDiscussion(
+        roomId,
+        detail.text,
+        detail.msgId,
+        detail.relatedTaskId,
+        detail.relatedTaskTitle,
+      );
+    };
+
     window.addEventListener('aregoland-send-calendar-invite', onSendInvite);
     window.addEventListener('aregoland-send-calendar-rsvp', onSendRsvp);
     window.addEventListener('aregoland-send-calendar-proposal', onSendProposal);
@@ -2498,6 +2544,7 @@ export default function App() {
     window.addEventListener('aregoland-send-task-status-update', onSendTaskStatusUpdate);
     window.addEventListener('aregoland-send-task-list-invite', onSendTaskListInvite);
     window.addEventListener('aregoland-send-task-list-item-status', onSendTaskListItemStatus);
+    window.addEventListener('aregoland-send-task-discussion', onSendTaskDiscussion);
 
     // Beim Mount: alle bereits offenen Verbindungen auf gepufferte Pakete prüfen
     for (const roomId of listPendingRooms()) {
@@ -2557,6 +2604,7 @@ export default function App() {
       window.removeEventListener('aregoland-send-task-status-update', onSendTaskStatusUpdate);
       window.removeEventListener('aregoland-send-task-list-invite', onSendTaskListInvite);
       window.removeEventListener('aregoland-send-task-list-item-status', onSendTaskListItemStatus);
+      window.removeEventListener('aregoland-send-task-discussion', onSendTaskDiscussion);
     };
   }, [identity, manager]);
 
@@ -2673,6 +2721,10 @@ export default function App() {
           onChatCleared={() => { updateChatLastMessage(activeChatData.id, ''); setChatListVersion((v) => v + 1); }}
           deepLinkMessageId={chatDeepLinkMessageId}
           onDeepLinkConsumed={() => setChatDeepLinkMessageId(null)}
+          onOpenTaskDiscussion={(containerId, messageId) => {
+            setAlltagDeepLink({ containerId, messageId });
+            setCurrentScreen("calendar");
+          }}
         />
       )}
 
@@ -2730,7 +2782,39 @@ export default function App() {
         />
       )}
       {currentScreen === "childProfile" && <ChildProfileScreen onBack={() => setCurrentScreen("menschen")} />}
-      {currentScreen === "calendar" && <CalendarScreen onBack={() => setCurrentScreen("dashboard")} onOpenProfile={() => navigateTo("profile")} onOpenQRCode={() => navigateTo("qrcode")} onOpenSettings={() => navigateTo("settings")} onOpenHelp={openHelp} />}
+      {currentScreen === "calendar" && (
+        <CalendarScreen
+          onBack={() => setCurrentScreen("dashboard")}
+          onOpenProfile={() => navigateTo("profile")}
+          onOpenQRCode={() => navigateTo("qrcode")}
+          onOpenSettings={() => navigateTo("settings")}
+          onOpenHelp={openHelp}
+          miniChatDeepLink={alltagDeepLink}
+          onMiniChatDeepLinkConsumed={() => setAlltagDeepLink(null)}
+          onOpenContainerChat={(peerId) => {
+            const persisted = loadPersistedChats().find((c) => c.id === peerId);
+            if (persisted) {
+              openChat(peerId, {
+                id: persisted.id,
+                name: persisted.name,
+                avatarUrl: persisted.avatarUrl,
+                isGroup: persisted.isGroup,
+                roomId: persisted.roomId,
+              });
+              return;
+            }
+            const contact = loadContacts().find((c) => c.aregolandId === peerId);
+            if (!contact || !identity) return;
+            handleStartChat({
+              id: peerId,
+              name: contact.displayName,
+              avatar: '',
+              categories: [],
+              type: 'individual',
+            });
+          }}
+        />
+      )}
       {currentScreen === "spaces" && <SpacesScreen onBack={() => setCurrentScreen("dashboard")} onOpenProfile={() => navigateTo("profile")} onOpenQRCode={() => navigateTo("qrcode")} onOpenSettings={() => navigateTo("settings")} onOpenHelp={openHelp} onShowToast={(text, type) => setToast({ text, type: type ?? 'info' })} deepLink={spaceDeepLink} onDeepLinkConsumed={() => setSpaceDeepLink(null)} />}
       {currentScreen === "discover" && <DiscoverScreen onBack={() => setCurrentScreen("dashboard")} />}
       {currentScreen === "documents" && <DocumentsScreen onBack={() => setCurrentScreen("dashboard")} />}

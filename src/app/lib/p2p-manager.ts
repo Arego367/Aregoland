@@ -48,13 +48,21 @@ export interface P2PIdentityInfo {
 export interface P2PIncomingMessage {
   text: string;
   timestamp: string;
-  /** Nur bei Datei-Nachrichten */
-  type?: 'text' | 'image' | 'file';
+  /** Nur bei Datei-Nachrichten / Diskussions-Markern */
+  type?: 'text' | 'image' | 'file' | 'task_discussion_marker';
   fileData?: string;
   fileName?: string;
   fileMime?: string;
   /** Die Nachrichten-ID des Senders — für Lesebestätigungen */
   senderMsgId?: string;
+  /**
+   * Container-Bubble-Diskussions-Marker (1155d). Gesetzt, wenn die Nachricht
+   * ein Kommentar zu einer Aufgabe/Liste ist; Empfänger speichert sie mit
+   * diesen Feldern, rendert sie als Pille im normalen Chat und listet sie
+   * im Mini-Chat der referenzierten Container-Bubble.
+   */
+  relatedTaskId?: string;
+  relatedTaskTitle?: string;
 }
 
 // ── TURN Credential-Generierung (HMAC-SHA1, time-limited) ────────────────────
@@ -416,6 +424,37 @@ export class P2PManager {
     if (!this.isEncryptionReady(c)) return false;
     try {
       const payload = msgId ? JSON.stringify({ _t: 'msg', id: msgId, text }) : text;
+      const encrypted = await this.encryptForConn(c, payload);
+      c.channel.send(encrypted);
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  /**
+   * Sendet einen Container-Diskussions-Kommentar (1155d). Verpackt den Text
+   * mit `relatedTaskId` + `relatedTaskTitle` in den bestehenden `_t: 'msg'`-Umschlag
+   * — der Empfänger erkennt die Felder im normalen Text-Pfad und macht daraus
+   * eine task_discussion_marker-Nachricht.
+   */
+  async sendTaskDiscussion(
+    roomId: string,
+    text: string,
+    msgId: string,
+    relatedTaskId: string,
+    relatedTaskTitle: string,
+  ): Promise<boolean> {
+    const c = this.conns.get(roomId);
+    if (!this.isEncryptionReady(c)) return false;
+    try {
+      const payload = JSON.stringify({
+        _t: 'msg',
+        id: msgId,
+        text,
+        relatedTaskId,
+        relatedTaskTitle,
+      });
       const encrypted = await this.encryptForConn(c, payload);
       c.channel.send(encrypted);
       return true;
@@ -1149,8 +1188,20 @@ export class P2PManager {
                 fileMime: parsed.fileMime,
               });
             } else if (parsed._t === 'msg' && parsed.id) {
-              // Nachricht mit Sender-ID → für Lesebestätigungen
-              this.messageCb?.(c.roomId, { text: parsed.text, timestamp: ts, senderMsgId: parsed.id });
+              // Nachricht mit Sender-ID → für Lesebestätigungen.
+              // 1155d: optionale relatedTaskId/relatedTaskTitle markieren die
+              // Nachricht als Container-Diskussions-Kommentar.
+              const incoming: P2PIncomingMessage = {
+                text: parsed.text,
+                timestamp: ts,
+                senderMsgId: parsed.id,
+              };
+              if (parsed.relatedTaskId) {
+                incoming.type = 'task_discussion_marker';
+                incoming.relatedTaskId = parsed.relatedTaskId;
+                incoming.relatedTaskTitle = parsed.relatedTaskTitle;
+              }
+              this.messageCb?.(c.roomId, incoming);
             } else {
               this.messageCb?.(c.roomId, { text, timestamp: ts });
             }

@@ -1914,6 +1914,15 @@
     "newForYou": "Neu für dich",
     "multiTapCount": "{{count}}x",
     "multiTapIncrement": "Eins mehr",
-    "multiTapDecrement": "Eins weniger"
+    "multiTapDecrement": "Eins weniger",
+    "miniChatHeader": "{{count}} Nachrichten",
+    "miniChatHeader_one": "{{count}} Nachricht",
+    "miniChatHeader_zero": "Keine Nachrichten",
+    "miniChatOpen": "Im Chat öffnen",
+    "miniChatEmpty": "Noch keine Kommentare.",
+    "miniChatPlaceholder": "Kommentar schreiben …",
+    "miniChatSend": "Senden",
+    "miniChatYou": "Du",
+    "miniChatMultiMember": "Mehrere Mitglieder — gemeinsame Diskussion folgt in eigener Welle."
   }
 }

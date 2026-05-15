@@ -85,6 +85,8 @@ import TaskEditorModal, {
 import TaskListEditorModal, {
   type TaskListEditorPatch,
 } from "./TaskListEditorModal";
+import MiniChat from "./MiniChat";
+import { deriveRoomId } from "@/app/auth/share";
 
 const EVENTS_KEY = "aregoland_calendar_events";
 const BIRTHDAYS_KEY = "aregoland_calendar_birthdays";
@@ -175,9 +177,29 @@ interface DayViewProps {
   /** Tag im ISO-Format (YYYY-MM-DD). Wird vom CalendarScreen gehalten,
    *  damit der Datums-Switcher in der Tab-Bar daneben leben kann (1112). */
   day: string;
+  /**
+   * 1155d: Deep-Link aus einer Hauptchat-Diskussions-Pille zur passenden
+   * Container-Bubble. CalendarScreen reicht den von App.tsx erhaltenen
+   * Zustand durch; DayView leitet ihn an die richtige Bubble weiter, die
+   * sich öffnet und im Mini-Chat den Kommentar markiert.
+   */
+  miniChatDeepLink?: { containerId: string; messageId: string } | null;
+  onMiniChatDeepLinkConsumed?: () => void;
+  /**
+   * 1155d: Öffnet den 1:1-Chat eines Mitglieds (Link „Im Chat öffnen"-Pfeil
+   * im Mini-Chat-Header). Empfänger ist die andere Aregoland-ID; App.tsx
+   * wired das auf die normale `openChat`-Funktion.
+   */
+  onOpenContainerChat?: (peerAregolandId: string) => void;
 }
 
-export default function DayView({ onOpenEvent, day }: DayViewProps) {
+export default function DayView({
+  onOpenEvent,
+  day,
+  miniChatDeepLink = null,
+  onMiniChatDeepLinkConsumed,
+  onOpenContainerChat,
+}: DayViewProps) {
   const { t } = useTranslation();
 
   const [events, setEvents] = useState<CalendarEvent[]>(readEvents);
@@ -584,6 +606,7 @@ export default function DayView({ onOpenEvent, day }: DayViewProps) {
           allTasks={tasks}
           subsByParentId={subsByParentId}
           myAregolandId={myAregolandId}
+          myName={myName}
           day={day}
           todayIso={todayIsoStr}
           onToggleItem={handleToggleItem}
@@ -604,6 +627,7 @@ export default function DayView({ onOpenEvent, day }: DayViewProps) {
             allTasks={tasks}
             subsByParentId={subsByParentId}
             myAregolandId={myAregolandId}
+            myName={myName}
             day={day}
             todayIso={todayIsoStr}
             onToggleItem={handleToggleItem}
@@ -613,6 +637,9 @@ export default function DayView({ onOpenEvent, day }: DayViewProps) {
             onOpenItem={handleOpenItemEditor}
             onAddItem={(title) => handleAddListItem(list.id, title)}
             onOpenEditContainer={() => setEditingList(list)}
+            miniChatDeepLink={miniChatDeepLink}
+            onMiniChatDeepLinkConsumed={onMiniChatDeepLinkConsumed}
+            onOpenContainerChat={onOpenContainerChat}
           />
         ))}
 
@@ -813,6 +840,7 @@ function ContainerBubble({
   allTasks,
   subsByParentId,
   myAregolandId,
+  myName,
   day,
   todayIso,
   onToggleItem,
@@ -822,6 +850,9 @@ function ContainerBubble({
   onOpenItem,
   onAddItem,
   onOpenEditContainer,
+  miniChatDeepLink,
+  onMiniChatDeepLinkConsumed,
+  onOpenContainerChat,
 }: {
   kind: "freestanding" | "list";
   list?: TaskList;
@@ -831,6 +862,7 @@ function ContainerBubble({
   allTasks: Task[];
   subsByParentId: Map<string, Task[]>;
   myAregolandId: string;
+  myName: string;
   day: string;
   todayIso: string;
   onToggleItem: (id: string) => void;
@@ -840,14 +872,71 @@ function ContainerBubble({
   onOpenItem: (task: Task) => void;
   onAddItem?: (title: string) => void;
   onOpenEditContainer?: () => void;
+  miniChatDeepLink?: { containerId: string; messageId: string } | null;
+  onMiniChatDeepLinkConsumed?: () => void;
+  onOpenContainerChat?: (peerAregolandId: string) => void;
 }) {
   const { t } = useTranslation();
-  const [expanded, setExpanded] = useState<boolean>(() => loadDayCollapseDefault() !== "collapsed");
+  const containerId = kind === "list" ? list?.id ?? "" : "";
+
+  // 1155d: Routing-Modus aus der Mitglieder-Liste herleiten. Nur Listen mit
+  // mindestens einem *anderen* Mitglied bekommen einen Mini-Chat. Freistehende
+  // Aufgaben-Töpfe haben keine Container-Mitgliedschaft → kein Mini-Chat.
+  const otherMembers = useMemo(() => {
+    if (kind !== "list") return [] as { aregolandId: string; name: string }[];
+    const seen = new Set<string>();
+    const out: { aregolandId: string; name: string }[] = [];
+    const collect = (id: string | undefined, name: string | undefined) => {
+      if (!id || !name) return;
+      if (id === myAregolandId) return;
+      if (seen.has(id)) return;
+      seen.add(id);
+      out.push({ aregolandId: id, name });
+    };
+    for (const m of list?.invitedMembers ?? []) {
+      collect(m.aregolandId, m.name);
+    }
+    // Sender (invitedBy) als zusätzliches Gegenüber, wenn nicht selbst Sender:
+    if (list?.invitedBy && list.invitedBy !== myAregolandId) {
+      collect(list.invitedBy, list.invitedBy);
+    }
+    return out;
+  }, [kind, list, myAregolandId]);
+
+  const miniChatMode: "none" | "one_to_one" | "multi_stub" = useMemo(() => {
+    if (kind !== "list" || !containerId) return "none";
+    if (otherMembers.length === 0) return "none";
+    if (otherMembers.length === 1) return "one_to_one";
+    return "multi_stub";
+  }, [kind, containerId, otherMembers]);
+
+  const miniChatRoomId = useMemo(() => {
+    if (miniChatMode !== "one_to_one") return null;
+    return deriveRoomId(myAregolandId, otherMembers[0].aregolandId);
+  }, [miniChatMode, myAregolandId, otherMembers]);
+
+  const deepLinkForThisBubble =
+    miniChatDeepLink && miniChatDeepLink.containerId === containerId
+      ? miniChatDeepLink
+      : null;
+
+  const [expanded, setExpanded] = useState<boolean>(
+    () => loadDayCollapseDefault() !== "collapsed",
+  );
   const [showBlocked, setShowBlocked] = useState(false);
   const [adding, setAdding] = useState(false);
   const [itemDraft, setItemDraft] = useState("");
   const defaultRef = useRef<"open" | "collapsed">(loadDayCollapseDefault());
   const userToggledRef = useRef(false);
+
+  // Deep-Link aus dem Hauptchat: Bubble auf jeden Fall aufklappen.
+  useEffect(() => {
+    if (deepLinkForThisBubble && !expanded) {
+      setExpanded(true);
+    }
+    // expanded NICHT in deps — wir wollen nicht im Re-Render Schleifen erzeugen.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [deepLinkForThisBubble?.messageId]);
 
   // Setting-Änderung in Mein Konto soll alle noch nicht manuell verändert
   // umgestellten Bubbles nachziehen.
@@ -1043,6 +1132,28 @@ function ContainerBubble({
                   </div>
                 )}
               </div>
+            )}
+
+            {miniChatMode !== "none" && (
+              <MiniChat
+                containerId={containerId}
+                containerTitle={title}
+                roomId={miniChatRoomId}
+                peerAregolandId={
+                  miniChatMode === "one_to_one" ? otherMembers[0].aregolandId : null
+                }
+                multiMemberStub={miniChatMode === "multi_stub"}
+                peerName={miniChatMode === "one_to_one" ? otherMembers[0].name : null}
+                myAregolandId={myAregolandId}
+                myName={myName}
+                onOpenChat={
+                  miniChatMode === "one_to_one" && onOpenContainerChat
+                    ? () => onOpenContainerChat(otherMembers[0].aregolandId)
+                    : undefined
+                }
+                highlightMessageId={deepLinkForThisBubble?.messageId ?? null}
+                onHighlightConsumed={onMiniChatDeepLinkConsumed}
+              />
             )}
           </motion.div>
         )}

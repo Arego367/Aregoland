@@ -91,7 +91,7 @@ export interface StoredMessage {
   sender: 'me' | 'them';
   timestamp: string;
   status: 'sent' | 'delivered' | 'read' | 'pending';
-  type: 'text' | 'image' | 'audio' | 'file';
+  type: 'text' | 'image' | 'audio' | 'file' | 'task_discussion_marker';
   replyTo?: { id: string; text: string; sender: string };
   isEdited?: boolean;
   /** Base64-Daten für Bilder / Dateien */
@@ -100,6 +100,17 @@ export interface StoredMessage {
   fileName?: string;
   /** MIME-Type */
   fileMime?: string;
+  /**
+   * Container-Bubble-Diskussions-Marker (1155d). Wenn gesetzt, ist diese
+   * Nachricht ein Kommentar zu einer Aufgabe oder Liste — wird im normalen
+   * Chat-Verlauf als „📋"-Pille mit Sprung-Funktion gerendert (statt als
+   * normale Text-Bubble) und parallel im Mini-Chat der Container-Bubble
+   * gelistet. `relatedTaskTitle` wird beim Senden gestempelt, damit die
+   * Pille auch dann eine sprechende Bezeichnung trägt, wenn der Container
+   * später umbenannt oder gelöscht wird.
+   */
+  relatedTaskId?: string;
+  relatedTaskTitle?: string;
 }
 
 /** Lädt den Nachrichtenverlauf für einen P2P-Room (nur echte "AC-:AC-" Rooms) */
