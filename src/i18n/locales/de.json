@@ -2020,8 +2020,12 @@
     "miniChatOpen": "Im Chat öffnen",
     "miniChatEmpty": "Noch keine Kommentare.",
     "miniChatPlaceholder": "Kommentar schreiben …",
+    "miniChatPlaceholderSpace": "Kommentar im Gruppen-Chat …",
     "miniChatSend": "Senden",
     "miniChatYou": "Du",
-    "miniChatMultiMember": "Mehrere Mitglieder — gemeinsame Diskussion folgt in eigener Welle."
+    "miniChatNoGroupChat": "Diese Sache hat mehrere Mitglieder, aber wir haben noch keinen Gruppen-Chat.",
+    "miniChatCreateGroupChat": "Gruppen-Chat anlegen",
+    "miniChatFallbackTitle": "Aufgabe",
+    "taskDiscussionVerb": "kommentiert in {{title}}"
   }
 }

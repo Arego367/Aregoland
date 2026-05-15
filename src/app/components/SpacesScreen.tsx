@@ -46,6 +46,12 @@ import { TransparencyPanel } from "./TransparencyPanel";
 import { SpaceCallManager, type SpaceCallState, type SpaceCallMode, type SpaceCallParticipant, type CallMediaType } from "@/app/lib/space-call-manager";
 import { notifySpacesChanged } from "@/app/lib/spaces-events";
 import { getRoomFloatingSettings, setRoomFloatingSettings, type RoomNotificationsMode } from "@/app/lib/menschen-rooms";
+import {
+  type SpaceChatMessage,
+  loadSpaceChatMessages,
+  saveSpaceChatMessage,
+  subscribeSpaceChatsChanged,
+} from "@/app/lib/space-chats";
 
 const AREGOLAND_OFFICIAL_ID = "__aregoland_official__";
 
@@ -123,20 +129,6 @@ interface SpacePost {
   eventTime?: string;   // HH:mm
   eventLocation?: string;
   rsvp?: Record<string, "yes" | "no" | "maybe">; // aregolandId → response
-}
-
-interface SpaceChatMessage {
-  id: string;
-  channelId: string;
-  authorId: string;
-  authorName: string;
-  text: string;
-  timestamp: string; // ISO string
-  type?: "text" | "image" | "audio" | "file";
-  fileData?: string;   // Base64
-  fileName?: string;
-  fileMime?: string;
-  mentions?: string[]; // aregolandIds
 }
 
 interface SpaceChannel {
@@ -273,28 +265,6 @@ const AREGOLAND_OFFICIAL_SPACE: Space = {
   fsk: 6,
   settings: { membersVisible: false, coHostingAllowed: false, publicJoin: false, idVerification: false },
 };
-
-// ── Space Chat Storage ──
-
-const SPACE_CHATS_KEY = "aregoland_space_chats";
-
-function loadSpaceChatMessages(channelId: string): SpaceChatMessage[] {
-  try {
-    const all: Record<string, SpaceChatMessage[]> = JSON.parse(localStorage.getItem(SPACE_CHATS_KEY) ?? "{}");
-    return all[channelId] ?? [];
-  } catch { return []; }
-}
-
-function saveSpaceChatMessage(channelId: string, msg: SpaceChatMessage) {
-  try {
-    const all: Record<string, SpaceChatMessage[]> = JSON.parse(localStorage.getItem(SPACE_CHATS_KEY) ?? "{}");
-    const msgs = all[channelId] ?? [];
-    msgs.push(msg);
-    // Max 500 Nachrichten pro Channel
-    all[channelId] = msgs.slice(-500);
-    localStorage.setItem(SPACE_CHATS_KEY, JSON.stringify(all));
-  } catch { /* ignore */ }
-}
 
 function createGlobalChannel(spaceId: string): SpaceChannel {
   return {
@@ -543,11 +513,28 @@ interface SpacesScreenProps {
   onOpenSettings: () => void;
   onOpenHelp?: () => void;
   onShowToast?: (text: string, type?: 'info' | 'warning') => void;
-  deepLink?: { spaceId: string; tab?: string; autoCall?: 'audio' | 'video' } | null;
+  deepLink?: {
+    spaceId: string;
+    tab?: string;
+    autoCall?: 'audio' | 'video';
+    /**
+     * 1160b: Sprung in einen konkreten Channel mit optionaler Highlight-Message.
+     * Wird gesetzt, wenn der Mini-Chat unter einer Multi-Member-Bubble auf
+     * „Im Chat öffnen" klickt oder die Hauptchat-Pille einen Raum-Chat
+     * referenziert.
+     */
+    channelId?: string;
+    focusMessageId?: string;
+  } | null;
   onDeepLinkConsumed?: () => void;
+  /**
+   * 1160b: Klick auf eine task_discussion_marker-Pille im Raum-Chat-Verlauf.
+   * App.tsx setzt damit den `alltagDeepLink` und schaltet auf den Alltag-Tab.
+   */
+  onOpenTaskDiscussion?: (containerId: string, messageId: string) => void;
 }
 
-export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOpenSettings, onOpenHelp, onShowToast, deepLink, onDeepLinkConsumed }: SpacesScreenProps) {
+export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOpenSettings, onOpenHelp, onShowToast, deepLink, onDeepLinkConsumed, onOpenTaskDiscussion }: SpacesScreenProps) {
   const { t } = useTranslation();
   const identity = useMemo(() => loadIdentity(), []);
   const userFsk = useMemo(() => loadFsk(), []);
@@ -679,6 +666,13 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   const [mentionFilter, setMentionFilter] = useState("");
   const [uploadProgress, setUploadProgress] = useState<{ msgId: string; percent: number; fileName: string } | null>(null);
   const [showLargeFileWarning, setShowLargeFileWarning] = useState<File | null>(null);
+  // 1160b: Deep-Link aus Mini-Chat „Im Chat öffnen" oder Hauptchat-Pille mit
+  // `relatedTaskId`. `pendingChannelOpenId` wird vom deepLink-Pfad gesetzt;
+  // ein Effekt wartet bis `selectedSpace` passt und ruft dann
+  // `handleOpenChannel` (inkl. WS-Connect) auf. `spaceChatHighlightId` wird
+  // anschließend beim Render scharfgestellt + nach 1.8s wieder geleert.
+  const [pendingChannelOpenId, setPendingChannelOpenId] = useState<string | null>(null);
+  const [spaceChatHighlightId, setSpaceChatHighlightId] = useState<string | null>(null);
 
   // Subrooms
   const [showCreateSubroom, setShowCreateSubroom] = useState(false);
@@ -1259,6 +1253,17 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
             mgr.join(target.id, identity.aregolandId, mediaType);
           }
         }, 300);
+      }
+      // 1160b: Channel-Deep-Link aus dem Mini-Chat („Im Chat öffnen") oder
+      // einer task_discussion_marker-Pille im Raum-Chat. chats-Tab aktivieren,
+      // Channel-Open im Folge-Effekt anstoßen (wartet auf neuen Render mit
+      // gesetztem selectedSpace + frischem connectToChannel-Callback).
+      if (deepLink.channelId) {
+        setActiveTab("chats");
+        setPendingChannelOpenId(deepLink.channelId);
+        if (deepLink.focusMessageId) {
+          setSpaceChatHighlightId(deepLink.focusMessageId);
+        }
       }
     }
     onDeepLinkConsumed?.();
@@ -2173,6 +2178,52 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   useEffect(() => {
     chatEndRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [chatMessages]);
+
+  // 1160b: External space-chat-writes (z.B. Mini-Chat unter einer Container-
+  // Bubble) feuern `aregoland:space-chats-changed`. Wir reloaden den offenen
+  // Channel-Verlauf, damit beide Sichten synchron bleiben.
+  useEffect(() => {
+    if (!openChannel) return;
+    return subscribeSpaceChatsChanged((channelId) => {
+      if (channelId && channelId !== openChannel.id) return;
+      setChatMessages(loadSpaceChatMessages(openChannel.id));
+    });
+  }, [openChannel?.id]);
+
+  // 1160b: Deep-Link aus Mini-Chat/Hauptchat-Pille — sobald die Highlight-ID
+  // gesetzt ist und der passende Channel geöffnet ist, scroll und blink.
+  useEffect(() => {
+    if (!spaceChatHighlightId || !openChannel) return;
+    if (!chatMessages.some(m => m.id === spaceChatHighlightId)) return;
+    const id = spaceChatHighlightId;
+    requestAnimationFrame(() => {
+      const el = document.querySelector<HTMLElement>(
+        `[data-space-chat-msg="${CSS.escape(id)}"]`,
+      );
+      el?.scrollIntoView({ behavior: "smooth", block: "center" });
+    });
+    const timeout = setTimeout(() => setSpaceChatHighlightId(null), 1800);
+    return () => clearTimeout(timeout);
+  }, [spaceChatHighlightId, openChannel?.id, chatMessages]);
+
+  // 1160b: Wenn ein channel-DeepLink den `pendingChannelOpenId` gesetzt hat,
+  // warten wir auf einen Render mit gesetztem `selectedSpace` und öffnen dann
+  // den Channel über den regulären Pfad (inkl. WS-Connect via
+  // `connectToChannel`). Wir consumen die Pending-ID einmalig.
+  useEffect(() => {
+    if (!pendingChannelOpenId || !selectedSpace) return;
+    const channel = selectedSpace.channels.find(ch => ch.id === pendingChannelOpenId);
+    if (!channel) {
+      setPendingChannelOpenId(null);
+      return;
+    }
+    handleOpenChannel(channel);
+    setPendingChannelOpenId(null);
+    // handleOpenChannel ist eine stabile Closure auf jedem Render —
+    // wir lassen sie absichtlich aus der Dep-Liste, damit der Effekt nicht
+    // bei jedem Render erneut feuert.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pendingChannelOpenId, selectedSpace?.id]);
 
   const handleOpenChannel = (channel: SpaceChannel) => {
     setOpenChannel(channel);
@@ -4355,8 +4406,61 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                             part.startsWith("@") ? <span key={i} className="font-bold text-blue-300">{part}</span> : part
                           );
                         };
+                        const isHighlighted = spaceChatHighlightId === msg.id;
+
+                        // 1160b: Container-Diskussions-Pille — Nachrichten aus
+                        // einem Mini-Chat (relatedTaskId gesetzt) erscheinen im
+                        // Raum-Chat-Verlauf nicht als reguläre Bubble, sondern
+                        // als zentrierte Pille. Klick springt in den Alltag-Tab
+                        // und hebt den Kommentar dort hervor (gleiches Muster
+                        // wie die 1:1-Hauptchat-Pille aus 1155d).
+                        if (msg.relatedTaskId) {
+                          const authorMember = selectedSpace.members.find(mm => mm.aregolandId === msg.authorId);
+                          const authorLabel = isMe
+                            ? t('day.miniChatYou')
+                            : authorMember
+                              ? memberDisplayName(authorMember, selectedSpace)
+                              : msg.authorName;
+                          const verb = t('day.taskDiscussionVerb', { title: msg.relatedTaskTitle ?? t('day.miniChatFallbackTitle') });
+                          const preview = msg.text.length > 80 ? msg.text.slice(0, 80) + '…' : msg.text;
+                          const clickable = !!onOpenTaskDiscussion;
+                          return (
+                            <div
+                              key={msg.id}
+                              data-space-chat-msg={msg.id}
+                              className={`flex justify-center transition-all ${isHighlighted ? 'ring-2 ring-yellow-400 rounded-2xl' : ''}`}
+                            >
+                              <button
+                                type="button"
+                                disabled={!clickable}
+                                onClick={() => onOpenTaskDiscussion?.(msg.relatedTaskId!, msg.id)}
+                                className={`max-w-[85%] flex items-start gap-2 px-3 py-2 rounded-xl border text-left transition-colors ${
+                                  isMe
+                                    ? 'bg-blue-900/40 border-blue-700/60 hover:bg-blue-900/60'
+                                    : 'bg-gray-800/70 border-gray-700 hover:bg-gray-800'
+                                } ${clickable ? 'cursor-pointer' : 'cursor-default'}`}
+                              >
+                                <span className="text-base shrink-0 mt-0.5" aria-hidden="true">📋</span>
+                                <span className="min-w-0 flex-1">
+                                  <span className="block text-[12px] text-gray-300">
+                                    <span className="font-semibold">{authorLabel}</span>
+                                    <span className="mx-1 text-gray-500">·</span>
+                                    <span>{verb}</span>
+                                  </span>
+                                  <span className="block text-[13px] text-gray-100 mt-0.5 line-clamp-2">
+                                    {preview}
+                                  </span>
+                                  <span className="block text-[10px] text-gray-500 mt-0.5">
+                                    {new Date(msg.timestamp).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
+                                  </span>
+                                </span>
+                              </button>
+                            </div>
+                          );
+                        }
+
                         return (
-                          <div key={msg.id} className={`flex ${isMe ? "justify-end" : "justify-start"}`}>
+                          <div key={msg.id} data-space-chat-msg={msg.id} className={`flex ${isMe ? "justify-end" : "justify-start"} transition-all ${isHighlighted ? 'ring-2 ring-yellow-400 rounded-2xl' : ''}`}>
                             <div className={`max-w-[75%] ${isMe ? "order-2" : ""}`}>
                               {!isMe && (
                                 <span className="text-[10px] text-gray-500 font-medium ml-1 mb-0.5 block">{(() => { const m = selectedSpace.members.find(mm => mm.aregolandId === msg.authorId); return m ? memberDisplayName(m, selectedSpace) : msg.authorName; })()}</span>
