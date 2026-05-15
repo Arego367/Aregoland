@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Phone, Video, PhoneMissed, MessageSquare, Users, BellOff, Inbox, ArrowLeft, Check, X, ShieldCheck, Search } from "lucide-react";
+import { Phone, Video, PhoneMissed, MessageSquare, Users, BellOff, Inbox, ArrowLeft, Check, X, ShieldCheck, Search, UserPlus } from "lucide-react";
 import AppHeader from "./AppHeader";
+import { AddContactModal } from "./AddContactModal";
 import { ImageWithFallback } from "@/app/components/ImageWithFallback";
 import { isChildLocked } from "@/app/lib/child-lock";
 import { loadMenschenEntries, type MenschenEntry, type MenschenLastActivity } from "@/app/lib/menschen";
@@ -9,6 +10,8 @@ import { getRoomFloatingSettings, loadHiddenCallingMemberIds } from "@/app/lib/m
 import { loadHiddenCallingGroupIds } from "@/app/lib/menschen-groups";
 import { loadRequestMode, loadRequests, acceptRequest, rejectRequest, type MenschenRequest } from "@/app/lib/menschen-requests";
 import { searchMenschen, totalHits, type MessageHit, type CallHit } from "@/app/lib/menschen-search";
+import type { UserIdentity } from "@/app/auth/identity";
+import type { StoredContact } from "@/app/auth/contacts";
 
 interface MenschenScreenProps {
   onBack: () => void;
@@ -26,6 +29,10 @@ interface MenschenScreenProps {
   onOpenCallContact?: (contactId: string, name: string, avatar: string) => void;
   /** Inkrementiert bei externem Update (neue Nachricht, neuer Anruf) → Live-Refresh */
   entriesVersion?: number;
+  /** Identität für AddContactModal (QR/Shortcode-Generierung). */
+  identity?: UserIdentity | null;
+  /** Wird nach erfolgreichem Kontakt-Hinzufügen aus AddContactModal aufgerufen. */
+  onContactAdded?: (contact: StoredContact) => void;
 }
 
 function getInitials(name: string): string {
@@ -124,6 +131,8 @@ export default function MenschenScreen({
   onOpenRoomMessage,
   onOpenCallContact,
   entriesVersion,
+  identity,
+  onContactAdded,
 }: MenschenScreenProps) {
   const { t } = useTranslation();
   const [entries, setEntries] = useState<MenschenEntry[]>([]);
@@ -136,6 +145,8 @@ export default function MenschenScreen({
   const [hiddenGroupIds, setHiddenGroupIds] = useState<Set<string>>(() => new Set());
   // 1021s: Suche
   const [searchQuery, setSearchQuery] = useState("");
+  // 1143b: Plus-Button öffnet AddContactModal (Kontakt hinzufügen).
+  const [addContactOpen, setAddContactOpen] = useState(false);
 
   useEffect(() => {
     setEntries(loadMenschenEntries());
@@ -277,6 +288,21 @@ export default function MenschenScreen({
         onOpenQRCode={onOpenQRCode}
         onOpenSettings={onOpenSettings}
         onOpenHelp={onOpenHelp}
+        centerExtra={
+          <button
+            onClick={() => {
+              if (childLocked) return;
+              setAddContactOpen(true);
+            }}
+            disabled={childLocked}
+            title={childLocked ? t("menschen.addContactDisabled") : t("menschen.addContactBtn")}
+            aria-label={childLocked ? t("menschen.addContactDisabled") : t("menschen.addContactBtn")}
+            className="flex items-center gap-1.5 px-3 py-2 bg-blue-600 hover:bg-blue-500 disabled:bg-gray-700 disabled:text-gray-500 disabled:cursor-not-allowed text-white rounded-xl max-[480px]:rounded-full max-[480px]:p-2.5 transition-all text-sm font-medium min-w-[44px] min-h-[44px] justify-center shrink-0"
+          >
+            <UserPlus size={18} />
+            <span className="max-[480px]:hidden">{t("menschen.addContactBtn")}</span>
+          </button>
+        }
       />
 
       {childLocked && (
@@ -441,6 +467,17 @@ export default function MenschenScreen({
           </>
         )}
       </div>
+
+      {/* 1143b: Plus-Button → AddContactModal (auf Kind-Konten ist der Button disabled — defensiver Child-Lock-Check zusätzlich im Modal selbst, vgl. 4.9) */}
+      <AddContactModal
+        open={addContactOpen}
+        onClose={() => setAddContactOpen(false)}
+        identity={identity ?? null}
+        onContactAdded={(c) => {
+          onContactAdded?.(c);
+          setEntries(loadMenschenEntries());
+        }}
+      />
     </div>
   );
 }

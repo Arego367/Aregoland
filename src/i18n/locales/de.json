@@ -1625,6 +1625,8 @@
     "yesterday": "Gestern",
     "callBtn": "Anrufen",
     "videoBtn": "Video-Anruf",
+    "addContactBtn": "Kontakt hinzufügen",
+    "addContactDisabled": "Neue Kontakte kann nur dein Verwalter für dich freischalten.",
     "openProfile": "Profil von {{name}} öffnen",
     "openChat": "Chat mit {{name}} öffnen",
     "tabs": {
