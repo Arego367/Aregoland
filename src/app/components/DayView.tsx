@@ -36,6 +36,7 @@ import {
   EyeOff,
   CornerDownRight,
   Sparkles,
+  ListTodo,
 } from "lucide-react";
 import type {
   CalendarEvent,
@@ -86,6 +87,7 @@ import TaskListEditorModal, {
   type TaskListEditorPatch,
 } from "./TaskListEditorModal";
 import MiniChat from "./MiniChat";
+import TodayDoneModal from "./TodayDoneModal";
 import { deriveRoomId } from "@/app/auth/share";
 
 const EVENTS_KEY = "aregoland_calendar_events";
@@ -226,6 +228,12 @@ export default function DayView({
   // ab 1148d in den Plus-Dropdown-Managern (TaskManagerSheet, ListManagerSheet).
   const [editingTask, setEditingTask] = useState<Task | null>(null);
   const [editingList, setEditingList] = useState<TaskList | null>(null);
+
+  // 1155f — Heute-gemacht-Sicht. `focusId` = Master-ID der Aufgabe, deren Zeile
+  // beim Öffnen hervorgehoben werden soll (Long-Press-Pfad auf der Counter-Pille).
+  const [todayDoneModal, setTodayDoneModal] = useState<{ open: boolean; focusId: string | null }>(
+    { open: false, focusId: null },
+  );
 
   useEffect(() => {
     const refresh = () => {
@@ -532,8 +540,9 @@ export default function DayView({
     refreshTasksAndLists();
   };
 
-  /** Multi-Tap-Counter-Pille Long-Press → -1. Eingeladene Aufgaben nicht
-   *  betroffen (deren Status lebt im Member-Eintrag). */
+  /** Counter-Korrektur -1 (1155f). Wird vom „-"-Button in der Heute-gemacht-Sicht
+   *  aufgerufen. Eingeladene Aufgaben nicht betroffen (deren Status lebt im
+   *  Member-Eintrag). */
   const handleDecrementCounter = (taskId: string) => {
     const occ = parseTaskOccurrenceId(taskId);
     const masterId = occ ? occ.masterId : taskId;
@@ -542,6 +551,16 @@ export default function DayView({
     if (isInvitedTask(master)) return;
     unmarkTaskDone(taskId);
     refreshTasksAndLists();
+  };
+
+  /** Long-Press auf der Multi-Tap-Counter-Pille öffnet die Heute-gemacht-Sicht
+   *  mit Fokus auf diesem Eintrag (1155f). Eingeladene Aufgaben springen
+   *  ebenfalls in die Übersicht — sie sind dort schlicht nicht enthalten, weil
+   *  buildEntries() sie filtert. */
+  const handleOpenTodayDoneFromItem = (taskId: string) => {
+    const occ = parseTaskOccurrenceId(taskId);
+    const masterId = occ ? occ.masterId : taskId;
+    setTodayDoneModal({ open: true, focusId: masterId });
   };
 
   const handleSnoozeItem = (taskId: string, untilDay: string) => {
@@ -592,6 +611,21 @@ export default function DayView({
   return (
     <div className="flex-1 min-h-0 flex flex-col">
       <div className="flex-1 overflow-y-auto px-4 py-4 space-y-4 pb-24">
+        {isToday && (
+          <div className="flex justify-end">
+            <button
+              type="button"
+              onClick={() => setTodayDoneModal({ open: true, focusId: null })}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-gray-800 hover:bg-gray-750 border border-gray-700 text-xs text-gray-200"
+              aria-label={t("day.todayDoneOpen")}
+              title={t("day.todayDoneOpen")}
+            >
+              <ListTodo size={14} className="text-green-400" />
+              <span>{t("day.todayDoneButton")}</span>
+            </button>
+          </div>
+        )}
+
         <EventsSection
           events={dayEvents}
           birthdays={dayBirthdays}
@@ -611,7 +645,7 @@ export default function DayView({
           todayIso={todayIsoStr}
           onToggleItem={handleToggleItem}
           onIncrementCounter={handleIncrementCounter}
-          onDecrementCounter={handleDecrementCounter}
+          onLongPressCounter={handleOpenTodayDoneFromItem}
           onSnoozeItem={handleSnoozeItem}
           onOpenItem={handleOpenItemEditor}
         />
@@ -632,7 +666,7 @@ export default function DayView({
             todayIso={todayIsoStr}
             onToggleItem={handleToggleItem}
             onIncrementCounter={handleIncrementCounter}
-            onDecrementCounter={handleDecrementCounter}
+            onLongPressCounter={handleOpenTodayDoneFromItem}
             onSnoozeItem={handleSnoozeItem}
             onOpenItem={handleOpenItemEditor}
             onAddItem={(title) => handleAddListItem(list.id, title)}
@@ -683,6 +717,18 @@ export default function DayView({
           />
         )}
       </AnimatePresence>
+
+      <TodayDoneModal
+        open={todayDoneModal.open}
+        todayIso={todayIsoStr}
+        tasks={tasks}
+        taskLists={taskLists}
+        myAregolandId={myAregolandId}
+        focusTaskId={todayDoneModal.focusId}
+        onIncrement={handleIncrementCounter}
+        onDecrement={handleDecrementCounter}
+        onClose={() => setTodayDoneModal({ open: false, focusId: null })}
+      />
     </div>
   );
 }
@@ -845,7 +891,7 @@ function ContainerBubble({
   todayIso,
   onToggleItem,
   onIncrementCounter,
-  onDecrementCounter,
+  onLongPressCounter,
   onSnoozeItem,
   onOpenItem,
   onAddItem,
@@ -867,7 +913,7 @@ function ContainerBubble({
   todayIso: string;
   onToggleItem: (id: string) => void;
   onIncrementCounter: (id: string) => void;
-  onDecrementCounter: (id: string) => void;
+  onLongPressCounter: (id: string) => void;
   onSnoozeItem: (id: string, untilDay: string) => void;
   onOpenItem: (task: Task) => void;
   onAddItem?: (title: string) => void;
@@ -1065,7 +1111,7 @@ function ContainerBubble({
                   todayIso={todayIso}
                   onToggle={onToggleItem}
                   onIncrement={onIncrementCounter}
-                  onDecrement={onDecrementCounter}
+                  onLongPressCounter={onLongPressCounter}
                   onSnooze={onSnoozeItem}
                   onOpenItem={onOpenItem}
                 />
@@ -1173,7 +1219,8 @@ function effectiveStatus(item: Task, myAregolandId: string): TaskStatus {
  * Sub-Aufgaben (nested) und Recurrence-Vorkommen ab. Long-Press auf der Reihe
  * öffnet das Snooze-Menü. Multi-Tap-Counter-Pille rechts neben der Checkbox
  * erscheint, wenn `completedDates[day] > 1` — Tap auf die Pille = +1, Long-Press
- * auf die Pille = -1.
+ * auf die Pille öffnet die Heute-gemacht-Sicht mit Fokus auf diesem Eintrag
+ * (1155f). Counter-Korrektur (-1) lebt dort hinter dem „-"-Button.
  */
 function ItemRow({
   item,
@@ -1184,7 +1231,7 @@ function ItemRow({
   todayIso,
   onToggle,
   onIncrement,
-  onDecrement,
+  onLongPressCounter,
   onSnooze,
   onOpenItem,
   nested = false,
@@ -1197,7 +1244,7 @@ function ItemRow({
   todayIso: string;
   onToggle: (id: string) => void;
   onIncrement: (id: string) => void;
-  onDecrement: (id: string) => void;
+  onLongPressCounter: (id: string) => void;
   onSnooze: (id: string, until: string) => void;
   onOpenItem: (task: Task) => void;
   nested?: boolean;
@@ -1272,7 +1319,7 @@ function ItemRow({
           <MultiTapCounter
             count={completedCount}
             onIncrement={() => onIncrement(item.id)}
-            onDecrement={() => onDecrement(item.id)}
+            onLongPress={() => onLongPressCounter(item.id)}
           />
         )}
         <button
@@ -1339,7 +1386,7 @@ function ItemRow({
               todayIso={todayIso}
               onToggle={onToggle}
               onIncrement={onIncrement}
-              onDecrement={onDecrement}
+              onLongPressCounter={onLongPressCounter}
               onSnooze={onSnooze}
               onOpenItem={onOpenItem}
               nested
@@ -1352,19 +1399,19 @@ function ItemRow({
 }
 
 /**
- * Multi-Tap-Counter-Pille (1155c) — Tap = +1, Long-Press = -1. Wird neben der
- * Checkbox gerendert, wenn `completedDates[day] > 1`. Pointer-Capture sorgt
- * dafür, dass der Long-Press auch dann auslöst, wenn der Finger leicht
- * wandert.
+ * Multi-Tap-Counter-Pille (1155c, Long-Press-Pfad mit 1155f überarbeitet) —
+ * Tap = +1, Long-Press = Heute-gemacht-Sicht mit Fokus auf diesem Eintrag.
+ * Wird neben der Checkbox gerendert, wenn `completedDates[day] > 1`. Counter-
+ * Korrektur (-1) lebt im Modal hinter dem „-"-Button (1155f).
  */
 function MultiTapCounter({
   count,
   onIncrement,
-  onDecrement,
+  onLongPress,
 }: {
   count: number;
   onIncrement: () => void;
-  onDecrement: () => void;
+  onLongPress: () => void;
 }) {
   const { t } = useTranslation();
   const timer = useRef<number | null>(null);
@@ -1374,7 +1421,7 @@ function MultiTapCounter({
     heldRef.current = false;
     timer.current = window.setTimeout(() => {
       heldRef.current = true;
-      onDecrement();
+      onLongPress();
     }, 500);
   };
   const cancel = () => {
@@ -1404,7 +1451,7 @@ function MultiTapCounter({
       onContextMenu={(e) => { e.preventDefault(); e.stopPropagation(); }}
       className="mt-0.5 inline-flex items-center justify-center h-4 px-1.5 rounded-full text-[10px] font-bold bg-green-700/80 border border-green-500/70 text-green-50 shrink-0 hover:bg-green-600"
       aria-label={t("day.multiTapIncrement")}
-      title={`${t("day.multiTapIncrement")} · ${t("day.multiTapDecrement")}`}
+      title={`${t("day.multiTapIncrement")} · ${t("day.todayDoneOpen")}`}
     >
       {t("day.multiTapCount", { count })}
     </button>
