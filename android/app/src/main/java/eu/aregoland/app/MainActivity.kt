@@ -16,9 +16,13 @@ import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import android.widget.FrameLayout
 import androidx.activity.ComponentActivity
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.ContextCompat
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import androidx.localbroadcastmanager.content.LocalBroadcastManager
 import androidx.webkit.WebViewAssetLoader
 import eu.aregoland.app.ota.BundlePathHandler
@@ -114,7 +118,26 @@ class MainActivity : ComponentActivity() {
             webViewClient = client
             webChromeClient = AregolandWebChromeClient()
         }
-        setContentView(webView)
+        // Edge-to-edge ab targetSdk 35: ohne Insets-Durchreichung wuerde die
+        // WebView unter Status-Bar/Notch und ueber die Navigations-Gesten zeichnen.
+        // Container faengt systemBars + displayCutout als Padding ab und fuellt
+        // den Restbereich im Aregoland-Blau (passt zur theme-color in index.html).
+        val rootContainer = FrameLayout(this).apply {
+            layoutParams = ViewGroup.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT
+            )
+            setBackgroundColor(ContextCompat.getColor(this@MainActivity, R.color.aregoland_blue))
+            addView(webView)
+        }
+        ViewCompat.setOnApplyWindowInsetsListener(rootContainer) { v, insets ->
+            val typeMask = WindowInsetsCompat.Type.systemBars() or
+                WindowInsetsCompat.Type.displayCutout()
+            val bars = insets.getInsets(typeMask)
+            v.setPadding(bars.left, bars.top, bars.right, bars.bottom)
+            WindowInsetsCompat.CONSUMED
+        }
+        setContentView(rootContainer)
 
         AregolandFirebaseMessagingService.ensureChannel(applicationContext)
         maybeRequestNotificationPermission()
