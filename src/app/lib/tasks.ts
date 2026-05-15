@@ -657,6 +657,50 @@ export function isTaskVisible(task: Task, allTasks: Task[], today: string): bool
 }
 
 /**
+ * Berechnet das Datum, an dem die Aufgabe durch ihre Trigger-Schwelle sichtbar
+ * wurde (1155c — „Neu für dich"-Banner). Liefert `undefined`, wenn keine
+ * `dependsOn`-Konfiguration vorliegt oder die Schwelle noch nicht überschritten
+ * ist.
+ *
+ *  - **Zeit-Modus (`intervalDays`)**: Anker (`lastResolvedAt` oder frühestes Source-
+ *    Completion-Datum) + `intervalDays`.
+ *  - **Count-Modus (`threshold`)**: das Datum, an dem die kumulative Quell-
+ *    Erledigungs-Zählung seit `lastResolvedAt` die Schwelle erreicht.
+ */
+export function getTaskBecameVisibleDate(task: Task, allTasks: Task[]): string | undefined {
+  if (!task.dependsOn) return undefined;
+  const { sourceTaskId, threshold, intervalDays, lastResolvedAt } = task.dependsOn;
+  const source = allTasks.find((t) => t.id === sourceTaskId);
+  if (!source) return undefined;
+
+  if (intervalDays != null && intervalDays > 0) {
+    const anchor = lastResolvedAt
+      ? lastResolvedAt.slice(0, 10)
+      : firstCompletionDate(source);
+    if (!anchor) return undefined;
+    const aMs = Date.parse(`${anchor}T00:00:00Z`);
+    if (Number.isNaN(aMs)) return undefined;
+    const target = new Date(aMs + intervalDays * 86_400_000);
+    return target.toISOString().slice(0, 10);
+  }
+
+  const wanted = threshold != null && threshold > 0 ? threshold : 1;
+  const anchorIso = lastResolvedAt ? lastResolvedAt.slice(0, 10) : null;
+  const entries = Object.entries(source.completedDates ?? {}).sort();
+  let cumulative = 0;
+  for (const [date, count] of entries) {
+    if (anchorIso && date <= anchorIso) continue;
+    cumulative += count;
+    if (cumulative >= wanted) return date;
+  }
+  if (entries.length === 0 && source.status === 'done' && source.updatedAt) {
+    const date = source.updatedAt.slice(0, 10);
+    if (!anchorIso || date > anchorIso) return wanted <= 1 ? date : undefined;
+  }
+  return undefined;
+}
+
+/**
  * Setzt `dependsOn.lastResolvedAt = jetzt` auf der Dependent-Aufgabe — wird in
  * `markTaskDone` aufgerufen und resettet damit die Trigger-Zählung. Schweigt,
  * wenn die Aufgabe keinen Trigger hat.

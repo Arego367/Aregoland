@@ -16,7 +16,14 @@
 import { useState, useEffect, useCallback } from "react";
 import { useTranslation } from "react-i18next";
 import { AnimatePresence, motion } from "motion/react";
-import { ArrowLeft, ChevronDown, ListOrdered, Upload, Download } from "lucide-react";
+import { ArrowLeft, ChevronDown, ListOrdered, Upload, Download, ChevronsUpDown } from "lucide-react";
+import {
+  DAY_COLLAPSE_DEFAULT_KEY,
+  DAY_COLLAPSE_DEFAULT_EVENT,
+  loadDayCollapseDefault,
+  saveDayCollapseDefault,
+  type DayCollapseDefault,
+} from "@/app/lib/day-preferences";
 import { CalendarPrioritiesList } from "@/app/components/CalendarPrioritiesModal";
 import IcsImportModal from "@/app/components/IcsImportModal";
 import IcsExportModal from "@/app/components/IcsExportModal";
@@ -31,7 +38,7 @@ function loadLayersLocal(): CalendarLayer[] {
   try { return JSON.parse(localStorage.getItem(LAYERS_KEY) ?? "[]"); } catch { return []; }
 }
 
-type SectionKey = "priorities" | "ics" | "icsExport" | null;
+type SectionKey = "priorities" | "ics" | "icsExport" | "dayDefault" | null;
 
 interface Props { onBack: () => void }
 
@@ -43,6 +50,25 @@ export default function CalendarSettingsTab({ onBack }: Props) {
 
   const [layers, setLayers] = useState<CalendarLayer[]>(loadLayersLocal);
   const [subscriptions, setSubscriptions] = useState<CalendarSubscription[]>(() => loadSubscriptions());
+  const [dayCollapseDefault, setDayCollapseDefault] = useState<DayCollapseDefault>(() => loadDayCollapseDefault());
+
+  const setDayCollapse = (value: DayCollapseDefault) => {
+    saveDayCollapseDefault(value);
+    setDayCollapseDefault(value);
+  };
+
+  useEffect(() => {
+    const sync = () => setDayCollapseDefault(loadDayCollapseDefault());
+    window.addEventListener(DAY_COLLAPSE_DEFAULT_EVENT, sync);
+    const onStorage = (ev: StorageEvent) => {
+      if (ev.key === DAY_COLLAPSE_DEFAULT_KEY) sync();
+    };
+    window.addEventListener("storage", onStorage);
+    return () => {
+      window.removeEventListener(DAY_COLLAPSE_DEFAULT_EVENT, sync);
+      window.removeEventListener("storage", onStorage);
+    };
+  }, []);
 
   useEffect(() => {
     const refresh = () => {
@@ -104,7 +130,38 @@ export default function CalendarSettingsTab({ onBack }: Props) {
             </div>
           </AccordionSection>
 
-          {/* 2. Aus Datei importieren (.ics) */}
+          {/* 2. Sachen standardmäßig zu/auf (1155c) */}
+          <AccordionSection
+            icon={<div className="bg-cyan-500/20 p-2 rounded-lg text-cyan-300"><ChevronsUpDown size={18} /></div>}
+            title={t('calendarSettings.dayCollapseDefaultTitle')}
+            subtitle={t('calendarSettings.dayCollapseDefaultHint')}
+            isOpen={openSection === 'dayDefault'}
+            onToggle={() => toggleSection('dayDefault')}
+          >
+            <div className="p-3 space-y-2">
+              <p className="text-xs text-gray-400 leading-relaxed">
+                {t('calendarSettings.dayCollapseDefaultDesc')}
+              </p>
+              <div className="space-y-2">
+                <DayCollapseOption
+                  value="open"
+                  label={t('calendarSettings.dayCollapseDefaultOpen')}
+                  description={t('calendarSettings.dayCollapseDefaultOpenHint')}
+                  current={dayCollapseDefault}
+                  onSelect={setDayCollapse}
+                />
+                <DayCollapseOption
+                  value="collapsed"
+                  label={t('calendarSettings.dayCollapseDefaultClosed')}
+                  description={t('calendarSettings.dayCollapseDefaultClosedHint')}
+                  current={dayCollapseDefault}
+                  onSelect={setDayCollapse}
+                />
+              </div>
+            </div>
+          </AccordionSection>
+
+          {/* 3. Aus Datei importieren (.ics) */}
           <AccordionSection
             icon={<div className="bg-green-500/20 p-2 rounded-lg text-green-400"><Upload size={18} /></div>}
             title={t('calendar.icsImportMenu')}
@@ -124,7 +181,7 @@ export default function CalendarSettingsTab({ onBack }: Props) {
             </div>
           </AccordionSection>
 
-          {/* 3. In Datei exportieren (.ics) — 1118c */}
+          {/* 4. In Datei exportieren (.ics) — 1118c */}
           <AccordionSection
             icon={<div className="bg-blue-500/20 p-2 rounded-lg text-blue-400"><Download size={18} /></div>}
             title={t('calendar.icsExportMenu')}
@@ -164,6 +221,46 @@ export default function CalendarSettingsTab({ onBack }: Props) {
         )}
       </AnimatePresence>
     </div>
+  );
+}
+
+function DayCollapseOption({
+  value,
+  label,
+  description,
+  current,
+  onSelect,
+}: {
+  value: DayCollapseDefault;
+  label: string;
+  description: string;
+  current: DayCollapseDefault;
+  onSelect: (v: DayCollapseDefault) => void;
+}) {
+  const active = current === value;
+  return (
+    <button
+      type="button"
+      onClick={() => onSelect(value)}
+      className={`w-full text-left p-3 rounded-xl border transition-colors flex items-start gap-3 ${
+        active
+          ? "bg-cyan-500/10 border-cyan-400/60"
+          : "bg-gray-800/50 border-gray-700/60 hover:bg-gray-800"
+      }`}
+    >
+      <span
+        className={`mt-0.5 w-4 h-4 rounded-full border-2 shrink-0 flex items-center justify-center ${
+          active ? "border-cyan-400 bg-cyan-400" : "border-gray-500"
+        }`}
+        aria-hidden="true"
+      >
+        {active && <span className="w-1.5 h-1.5 rounded-full bg-gray-900" />}
+      </span>
+      <span className="flex-1 min-w-0">
+        <span className="block text-sm font-medium text-white">{label}</span>
+        <span className="block text-xs text-gray-400 mt-0.5">{description}</span>
+      </span>
+    </button>
   );
 }
 

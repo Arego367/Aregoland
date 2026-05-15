@@ -19,7 +19,7 @@
 
 import { useState, useEffect, useMemo, useRef, useCallback } from "react";
 import { useTranslation } from "react-i18next";
-import { AnimatePresence } from "motion/react";
+import { AnimatePresence, motion } from "motion/react";
 import {
   Plus,
   Check,
@@ -30,6 +30,12 @@ import {
   ListChecks,
   X,
   AlarmClock,
+  ChevronDown,
+  Pencil,
+  Eye,
+  EyeOff,
+  CornerDownRight,
+  Sparkles,
 } from "lucide-react";
 import type {
   CalendarEvent,
@@ -47,17 +53,23 @@ import {
   updateTask,
   removeTask,
   markTaskDone,
+  unmarkTaskDone,
   snoozeTask,
   loadTaskLists,
   updateTaskList,
   removeTaskList,
-  getOpenTasksForToday,
   expandTaskOccurrences,
   parseTaskOccurrenceId,
+  isTaskVisible,
+  getTaskBecameVisibleDate,
   isInvitedTask,
   setLocalMemberStatus,
   setListMembers,
 } from "@/app/lib/tasks";
+import {
+  DAY_COLLAPSE_DEFAULT_EVENT,
+  loadDayCollapseDefault,
+} from "@/app/lib/day-preferences";
 import { loadIdentity } from "@/app/auth/identity";
 import { loadContacts } from "@/app/auth/contacts";
 import type {
@@ -293,15 +305,35 @@ export default function DayView({ onOpenEvent, day }: DayViewProps) {
   const dayEvents = useMemo(() => getEventsForDay(events, day), [events, day]);
   const dayBirthdays = useMemo(() => getBirthdaysForDay(birthdays, day), [birthdays, day]);
 
-  const isToday = day === toIsoDate(new Date());
+  const todayIsoStr = toIsoDate(new Date());
+  const isToday = day === todayIsoStr;
 
-  const dayTasks = useMemo(() => {
-    if (isToday) return getOpenTasksForToday();
-    // Andere Tage: nicht-wiederkehrende Tasks via dueDate, wiederkehrende via Expansion
-    // auf den ausgewählten Tag (Sub c, 1108c).
-    const flat = tasks.filter((t) => !t.recurrence && t.dueDate === day && t.status !== "done");
-    const recurring = expandTaskOccurrences(tasks, day, day).filter((t) => t.status !== "done");
-    return [...flat, ...recurring];
+  // Container-Bubble-Refactor (1155c): liefert pro Tag **alle** relevanten Top-Level-
+  // Aufgaben ohne `listId` — offen UND an diesem Tag erledigt — damit der Bubble-
+  // Counter „X offen · Y insgesamt" beide Zahlen ausweisen kann.
+  const dayTaskItems = useMemo(() => {
+    const out: Task[] = [];
+    for (const t of tasks) {
+      if (t.listId || t.parentTaskId || t.recurrence) continue;
+      if (isToday) {
+        if (t.status === "open") {
+          if (!t.dueDate || t.dueDate <= day) out.push(t);
+        } else if (t.status === "done") {
+          if ((t.updatedAt ?? "").slice(0, 10) === day) out.push(t);
+        } else if (t.status === "snoozed") {
+          if (t.snoozedUntil && t.snoozedUntil.slice(0, 10) <= day) out.push(t);
+        }
+      } else if (t.dueDate === day) {
+        out.push(t);
+      }
+    }
+    const recurring = expandTaskOccurrences(
+      tasks.filter((t) => !t.parentTaskId && !t.listId),
+      day,
+      day,
+    );
+    out.push(...recurring);
+    return out;
   }, [tasks, day, isToday]);
 
   const refreshTasksAndLists = () => {
@@ -400,140 +432,195 @@ export default function DayView({ onOpenEvent, day }: DayViewProps) {
     refreshTasksAndLists();
   };
 
+  /** Editor öffnen — Vorkommen-IDs werden zum Master aufgelöst. */
+  const handleOpenItemEditor = (task: Task) => {
+    const occ = parseTaskOccurrenceId(task.id);
+    if (occ) {
+      const master = tasks.find((t) => t.id === occ.masterId);
+      if (master) { setEditingTask(master); return; }
+    }
+    setEditingTask(task);
+  };
+
+  /** Sendet Listen-Item-Status an Listen-Mitglieder (für reine Listen-Mitglieder,
+   *  die das Item selbst nicht direkt eingeladen sind — siehe 5.41). */
+  const broadcastListItemStatus = (target: Task, next: TaskStatus) => {
+    if (!target.listId || !myAregolandId) return;
+    const list = taskLists.find((l) => l.id === target.listId);
+    if (!list?.invitedMembers || list.invitedMembers.length === 0) return;
+    const recipients = list.invitedMembers
+      .map((m) => m.aregolandId)
+      .filter((id) => id !== myAregolandId);
+    if (list.invitedBy && list.invitedBy !== myAregolandId) {
+      recipients.push(list.invitedBy);
+    }
+    if (recipients.length === 0) return;
+    const msg: TaskListItemStatusMessage = {
+      _t: 'task_list_item_status',
+      listId: target.listId,
+      taskId: target.id,
+      aregolandId: myAregolandId,
+      name: myName,
+      status: next,
+      updatedAt: new Date().toISOString(),
+    };
+    window.dispatchEvent(new CustomEvent('aregoland-send-task-list-item-status', {
+      detail: { msg, recipientAregolandIds: Array.from(new Set(recipients)) },
+    }));
+  };
+
+  /** Gemeinsamer Toggle-Pfad für Bubble-Items — deckt freistehende Aufgaben,
+   *  Listen-Items, Sub-Aufgaben und Recurrence-Vorkommen ab. */
+  const handleToggleItem = (taskId: string) => {
+    const occ = parseTaskOccurrenceId(taskId);
+    const masterId = occ ? occ.masterId : taskId;
+    const master = tasks.find((t) => t.id === masterId);
+    if (!master) return;
+    const ownMember = master.invitedMembers?.find((m) => m.aregolandId === myAregolandId);
+    const currentStatus: TaskStatus =
+      isInvitedTask(master) ? (ownMember?.status ?? 'open') : (master.status ?? 'open');
+    const isRecOcc = !!occ && !!master.recurrence;
+    const occStatus = isRecOcc && master.completedDates && (master.completedDates[occ!.date] ?? 0) > 0
+      ? 'done'
+      : 'open';
+    const effective = isRecOcc ? occStatus : currentStatus;
+    const nextStatus: TaskStatus = effective === 'done' ? 'open' : 'done';
+    const multiTap = !!master.recurrence && master.allowMultiTap !== false;
+
+    if (isInvitedTask(master) && myAregolandId) {
+      const updated = setLocalMemberStatus(taskId, myAregolandId, myName, nextStatus);
+      if (updated) {
+        dispatchTaskStatusUpdate(updated, nextStatus);
+        if (master.listId) broadcastListItemStatus(master, nextStatus);
+      }
+    } else if (multiTap) {
+      // Multi-Tap-Pfad: jeder Tap +1. Long-Press auf Counter-Pille macht -1.
+      markTaskDone(taskId);
+    } else if (effective === 'done') {
+      updateTask(taskId, { status: 'open', snoozedUntil: undefined });
+    } else {
+      markTaskDone(taskId);
+    }
+    refreshTasksAndLists();
+  };
+
+  /** Multi-Tap-Counter-Pille +1 — explizit nur Increment (egal welcher Status). */
+  const handleIncrementCounter = (taskId: string) => {
+    markTaskDone(taskId);
+    refreshTasksAndLists();
+  };
+
+  /** Multi-Tap-Counter-Pille Long-Press → -1. Eingeladene Aufgaben nicht
+   *  betroffen (deren Status lebt im Member-Eintrag). */
+  const handleDecrementCounter = (taskId: string) => {
+    const occ = parseTaskOccurrenceId(taskId);
+    const masterId = occ ? occ.masterId : taskId;
+    const master = tasks.find((t) => t.id === masterId);
+    if (!master) return;
+    if (isInvitedTask(master)) return;
+    unmarkTaskDone(taskId);
+    refreshTasksAndLists();
+  };
+
+  const handleSnoozeItem = (taskId: string, untilDay: string) => {
+    const occ = parseTaskOccurrenceId(taskId);
+    const masterId = occ ? occ.masterId : taskId;
+    const master = tasks.find((t) => t.id === masterId);
+    if (master && isInvitedTask(master) && myAregolandId) {
+      const updated = setLocalMemberStatus(taskId, myAregolandId, myName, 'snoozed', untilDay);
+      if (updated) dispatchTaskStatusUpdate(updated, 'snoozed');
+    } else {
+      snoozeTask(taskId, untilDay);
+    }
+    refreshTasksAndLists();
+  };
+
+  const handleAddListItem = (listId: string, title: string) => {
+    const list = taskLists.find((l) => l.id === listId);
+    const inheritedIds = list?.invitedMembers
+      ?.filter((m) => m.aregolandId !== myAregolandId)
+      .map((m) => m.aregolandId) ?? [];
+    const invitedMembers = inheritedIds.length > 0
+      ? buildInvitedMembers(inheritedIds)
+      : undefined;
+    const created = addTask({
+      title,
+      listId,
+      invitedMembers,
+      invitedBy: invitedMembers ? myAregolandId : undefined,
+    });
+    refreshTasksAndLists();
+    if (invitedMembers) dispatchTaskInvites(created, inheritedIds);
+  };
+
+  /** Map aller Sub-Aufgaben (parentTaskId → Liste der Subs). Wird einmal pro
+   *  Render aus dem flachen Tasks-Array abgeleitet, damit jeder ItemRow die
+   *  Subs seines Items in O(1) findet. */
+  const subsByParentId = useMemo(() => {
+    const map = new Map<string, Task[]>();
+    for (const t of tasks) {
+      if (!t.parentTaskId) continue;
+      const list = map.get(t.parentTaskId);
+      if (list) list.push(t);
+      else map.set(t.parentTaskId, [t]);
+    }
+    return map;
+  }, [tasks]);
+
   return (
     <div className="flex-1 min-h-0 flex flex-col">
-      <div className="flex-1 overflow-y-auto px-4 py-4 space-y-6 pb-24">
+      <div className="flex-1 overflow-y-auto px-4 py-4 space-y-4 pb-24">
         <EventsSection
           events={dayEvents}
           birthdays={dayBirthdays}
           onOpenEvent={onOpenEvent}
         />
-        <TasksSection
-          day={day}
-          tasks={dayTasks}
-          onOpenEdit={(task) => {
-            // Recurrence-Vorkommen → Master nachladen, damit der Editor
-            // recurrence/completedDates/snoozedDates korrekt wieder findet.
-            const occ = parseTaskOccurrenceId(task.id);
-            if (occ) {
-              const master = tasks.find((t) => t.id === occ.masterId);
-              if (master) { setEditingTask(master); return; }
-            }
-            setEditingTask(task);
-          }}
-          onToggle={(taskId) => {
-            // Vorkommen-IDs werden über die virtual-task-Liste aufgelöst — der
-            // per-Vorkommen-Status lebt im Master-State (completedDates).
-            const occ = parseTaskOccurrenceId(taskId);
-            const masterId = occ ? occ.masterId : taskId;
-            const master = tasks.find((t) => t.id === masterId);
-            const virtual = dayTasks.find((t) => t.id === taskId);
-            const status = virtual?.status ?? master?.status;
-            const nextStatus: TaskStatus = status === 'done' ? 'open' : 'done';
-            // Multi-Tap (1155b): bei recurrenten Aufgaben mit `allowMultiTap !== false`
-            // inkrementiert jeder Tap den Counter, statt zu togglen.
-            const multiTap = !!master?.recurrence && master.allowMultiTap !== false;
 
-            if (master && isInvitedTask(master) && myAregolandId) {
-              // Eingeladene Aufgabe: eigenen Member-Status setzen + broadcasten.
-              const updated = setLocalMemberStatus(taskId, myAregolandId, myName, nextStatus);
-              if (updated) dispatchTaskStatusUpdate(updated, nextStatus);
-            } else if (multiTap) {
-              markTaskDone(taskId);
-            } else if (status === "done") {
-              if (occ) updateTask(taskId, { status: "open" });
-              else updateTask(taskId, { status: "open", snoozedUntil: undefined });
-            } else {
-              markTaskDone(taskId);
-            }
-            setTasks(loadTasks());
-          }}
-          onSnooze={(taskId, untilDay) => {
-            const occ = parseTaskOccurrenceId(taskId);
-            const masterId = occ ? occ.masterId : taskId;
-            const master = tasks.find((t) => t.id === masterId);
-            if (master && isInvitedTask(master) && myAregolandId) {
-              const updated = setLocalMemberStatus(taskId, myAregolandId, myName, 'snoozed', untilDay);
-              if (updated) dispatchTaskStatusUpdate(updated, 'snoozed');
-            } else {
-              snoozeTask(taskId, untilDay);
-            }
-            setTasks(loadTasks());
-          }}
-          myAregolandId={myAregolandId}
-        />
-        <ListsSection
-          lists={taskLists}
+        <ContainerBubble
+          kind="freestanding"
+          title={t('day.freestandingTasksTitle')}
+          icon={<CheckSquare size={18} className="text-green-400" />}
+          items={dayTaskItems}
           allTasks={tasks}
-          onOpenEditList={(list) => setEditingList(list)}
-          onAddItem={(listId, title) => {
-            const list = taskLists.find((l) => l.id === listId);
-            const inheritedIds = list?.invitedMembers
-              ?.filter((m) => m.aregolandId !== myAregolandId)
-              .map((m) => m.aregolandId) ?? [];
-            const invitedMembers = inheritedIds.length > 0
-              ? buildInvitedMembers(inheritedIds)
-              : undefined;
-            const created = addTask({
-              title,
-              listId,
-              invitedMembers,
-              invitedBy: invitedMembers ? myAregolandId : undefined,
-            });
-            refreshTasksAndLists();
-            if (invitedMembers) dispatchTaskInvites(created, inheritedIds);
-          }}
-          onOpenEditItem={(task) => setEditingTask(task)}
-          onToggleItem={(taskId) => {
-            const target = tasks.find((t) => t.id === taskId);
-            if (!target) return;
-            const multiTap = !!target.recurrence && target.allowMultiTap !== false;
-            if (isInvitedTask(target) && myAregolandId) {
-              const next: TaskStatus = target.status === 'done' ? 'open' : 'done';
-              const updated = setLocalMemberStatus(taskId, myAregolandId, myName, next);
-              if (updated) {
-                // Item gehört einer Liste — broadcasten als Listen-Item-Status,
-                // damit auch reine Listen-Mitglieder informiert sind, die das Item
-                // selbst nicht eingeladen sind. Zusätzlich klassisches
-                // task_status_update für Direkt-Eingeladene.
-                dispatchTaskStatusUpdate(updated, next);
-                if (target.listId) {
-                  const list = taskLists.find((l) => l.id === target.listId);
-                  if (list?.invitedMembers && list.invitedMembers.length > 0) {
-                    const recipients = list.invitedMembers
-                      .map((m) => m.aregolandId)
-                      .filter((id) => id !== myAregolandId);
-                    if (list.invitedBy && list.invitedBy !== myAregolandId) {
-                      recipients.push(list.invitedBy);
-                    }
-                    if (recipients.length > 0) {
-                      const msg: TaskListItemStatusMessage = {
-                        _t: 'task_list_item_status',
-                        listId: target.listId,
-                        taskId,
-                        aregolandId: myAregolandId,
-                        name: myName,
-                        status: next,
-                        updatedAt: new Date().toISOString(),
-                      };
-                      window.dispatchEvent(new CustomEvent('aregoland-send-task-list-item-status', {
-                        detail: { msg, recipientAregolandIds: Array.from(new Set(recipients)) },
-                      }));
-                    }
-                  }
-                }
-              }
-            } else if (multiTap) {
-              markTaskDone(taskId);
-            } else if (target.status === "done") {
-              updateTask(taskId, { status: "open" });
-            } else {
-              markTaskDone(taskId);
-            }
-            refreshTasksAndLists();
-          }}
+          subsByParentId={subsByParentId}
           myAregolandId={myAregolandId}
+          day={day}
+          todayIso={todayIsoStr}
+          onToggleItem={handleToggleItem}
+          onIncrementCounter={handleIncrementCounter}
+          onDecrementCounter={handleDecrementCounter}
+          onSnoozeItem={handleSnoozeItem}
+          onOpenItem={handleOpenItemEditor}
         />
+
+        {taskLists.map((list) => (
+          <ContainerBubble
+            key={list.id}
+            kind="list"
+            list={list}
+            title={list.title}
+            icon={<ListChecks size={18} className="text-orange-400" />}
+            items={tasks.filter((t) => t.listId === list.id && !t.parentTaskId)}
+            allTasks={tasks}
+            subsByParentId={subsByParentId}
+            myAregolandId={myAregolandId}
+            day={day}
+            todayIso={todayIsoStr}
+            onToggleItem={handleToggleItem}
+            onIncrementCounter={handleIncrementCounter}
+            onDecrementCounter={handleDecrementCounter}
+            onSnoozeItem={handleSnoozeItem}
+            onOpenItem={handleOpenItemEditor}
+            onAddItem={(title) => handleAddListItem(list.id, title)}
+            onOpenEditContainer={() => setEditingList(list)}
+          />
+        ))}
+
+        {taskLists.length === 0 && (
+          <div className="text-sm text-gray-500 italic px-2 py-3">
+            {t('day.listsEmpty')}
+          </div>
+        )}
       </div>
 
       <AnimatePresence>
@@ -655,182 +742,6 @@ function hexFromColor(c: string): string {
   return map[c] ?? "#2563eb";
 }
 
-function TasksSection({
-  day,
-  tasks,
-  onOpenEdit,
-  onToggle,
-  onSnooze,
-  myAregolandId,
-}: {
-  day: string;
-  tasks: Task[];
-  onOpenEdit: (task: Task) => void;
-  onToggle: (id: string) => void;
-  onSnooze: (id: string, untilDay: string) => void;
-  myAregolandId: string;
-}) {
-  const { t } = useTranslation();
-
-  return (
-    <section>
-      <SectionHeader
-        icon={<CheckSquare size={18} className="text-green-400" />}
-        title={t("day.tasksTitle")}
-      />
-      <div className="mt-3 space-y-2">
-        {tasks.map((task) => (
-          <TaskRow
-            key={task.id}
-            task={task}
-            day={day}
-            myAregolandId={myAregolandId}
-            onOpenEdit={() => onOpenEdit(task)}
-            onToggle={() => onToggle(task.id)}
-            onSnooze={(until) => onSnooze(task.id, until)}
-          />
-        ))}
-        {tasks.length === 0 && (
-          <div className="text-sm text-gray-500 italic px-2 py-3">
-            {t("day.tasksEmpty")}
-          </div>
-        )}
-      </div>
-    </section>
-  );
-}
-
-function TaskRow({
-  task,
-  day,
-  myAregolandId,
-  onOpenEdit,
-  onToggle,
-  onSnooze,
-}: {
-  task: Task;
-  day: string;
-  myAregolandId: string;
-  onOpenEdit: () => void;
-  onToggle: () => void;
-  onSnooze: (until: string) => void;
-}) {
-  const { t } = useTranslation();
-  const [snoozeOpen, setSnoozeOpen] = useState(false);
-  const pressTimer = useRef<number | null>(null);
-
-  const startPress = () => {
-    pressTimer.current = window.setTimeout(() => {
-      setSnoozeOpen(true);
-    }, 600);
-  };
-  const cancelPress = () => {
-    if (pressTimer.current) {
-      window.clearTimeout(pressTimer.current);
-      pressTimer.current = null;
-    }
-  };
-
-  // Pro-Person-Status der eingeladenen Aufgabe (1108d) — Status, der angezeigt
-  // wird, ist der eigene; die Avatar-Reihe zeigt alle Mitglieder mit ihren
-  // Stati. Bei Vorkommen-IDs der Recurrence schauen wir auf den Master-Status.
-  const ownMember = task.invitedMembers?.find((m) => m.aregolandId === myAregolandId);
-  const isInvited = (task.invitedMembers?.length ?? 0) > 0;
-  const ownStatus = ownMember?.status ?? task.status;
-  const isDone = (isInvited ? ownStatus : task.status) === "done";
-  const isSnoozed = (isInvited ? ownStatus : task.status) === "snoozed";
-  const isRecurring = !!parseTaskOccurrenceId(task.id);
-  const hasReminder = !!task.reminder;
-
-  return (
-    <div className="relative">
-      <div
-        className={`flex items-center gap-3 px-3 py-2.5 rounded-2xl border transition-colors ${
-          isDone
-            ? "bg-gray-800/40 border-gray-800"
-            : "bg-gray-800 border-gray-700 hover:bg-gray-750"
-        }`}
-        onMouseDown={startPress}
-        onMouseUp={cancelPress}
-        onMouseLeave={cancelPress}
-        onTouchStart={startPress}
-        onTouchEnd={cancelPress}
-        onContextMenu={(e) => {
-          e.preventDefault();
-          setSnoozeOpen(true);
-        }}
-      >
-        {task.color && (
-          <div
-            className="w-1 h-8 rounded-full shrink-0"
-            style={{ backgroundColor: hexFromColor(task.color) }}
-            aria-hidden="true"
-          />
-        )}
-        <button
-          onClick={onToggle}
-          className={`w-5 h-5 rounded-md border-2 shrink-0 flex items-center justify-center transition-colors ${
-            isDone
-              ? "bg-green-600 border-green-600 text-white"
-              : "border-gray-500 hover:border-green-500"
-          }`}
-          aria-label={isDone ? t("day.taskUncheck") : t("day.taskCheck")}
-        >
-          {isDone && <Check size={14} />}
-        </button>
-        <button
-          onClick={onOpenEdit}
-          aria-label={t("day.taskOpenEditor")}
-          className="flex-1 min-w-0 text-left"
-        >
-          <div
-            className={`text-sm truncate flex items-center gap-1.5 ${
-              isDone ? "line-through text-gray-500" : "text-white"
-            }`}
-          >
-            <span className="truncate">{task.title}</span>
-            {isRecurring && (
-              <span className="text-[10px] text-blue-400/80 shrink-0" title={t("day.taskRecurring")}>↻</span>
-            )}
-            {hasReminder && (
-              <AlarmClock size={11} className="text-amber-400/70 shrink-0" aria-label={t("day.taskHasReminder")} />
-            )}
-            {isInvited && (
-              <InlineMemberStatus
-                members={task.invitedMembers ?? []}
-                myAregolandId={myAregolandId}
-              />
-            )}
-          </div>
-          {isSnoozed && task.snoozedUntil && (
-            <div className="text-xs text-amber-400/80 flex items-center gap-1 mt-0.5">
-              <AlarmClock size={12} />
-              {t("day.snoozedUntil", { date: task.snoozedUntil.slice(0, 10) })}
-            </div>
-          )}
-          {isInvited && (
-            <MemberRow
-              members={task.invitedMembers ?? []}
-              myAregolandId={myAregolandId}
-              invitedBy={task.invitedBy}
-            />
-          )}
-        </button>
-      </div>
-      {snoozeOpen && (
-        <SnoozeMenu
-          baseDay={day}
-          onClose={() => setSnoozeOpen(false)}
-          onPick={(until) => {
-            onSnooze(until);
-            setSnoozeOpen(false);
-          }}
-        />
-      )}
-    </div>
-  );
-}
-
 function SnoozeMenu({
   baseDay,
   onClose,
@@ -881,208 +792,585 @@ function daysUntilWeekend(iso: string): number {
   return 6 - dow;
 }
 
-function ListsSection({
-  lists,
-  allTasks,
-  onOpenEditList,
-  onAddItem,
-  onOpenEditItem,
-  onToggleItem,
-  myAregolandId,
-}: {
-  lists: TaskList[];
-  allTasks: Task[];
-  onOpenEditList: (list: TaskList) => void;
-  onAddItem: (listId: string, title: string) => void;
-  onOpenEditItem: (task: Task) => void;
-  onToggleItem: (taskId: string) => void;
-  myAregolandId: string;
-}) {
-  const { t } = useTranslation();
-
-  return (
-    <section>
-      <SectionHeader
-        icon={<ListChecks size={18} className="text-orange-400" />}
-        title={t("day.listsTitle")}
-      />
-      <div className="mt-3 space-y-3">
-        {lists.map((list) => (
-          <ListBlock
-            key={list.id}
-            list={list}
-            allTasks={allTasks}
-            myAregolandId={myAregolandId}
-            onOpenEditList={() => onOpenEditList(list)}
-            onAddItem={(title) => onAddItem(list.id, title)}
-            onOpenEditItem={onOpenEditItem}
-            onToggleItem={onToggleItem}
-          />
-        ))}
-        {lists.length === 0 && (
-          <div className="text-sm text-gray-500 italic px-2 py-3">
-            {t("day.listsEmpty")}
-          </div>
-        )}
-      </div>
-    </section>
-  );
-}
-
-function ListBlock({
+/**
+ * Container-Bubble (1155c) — eine Akkordeon-Karte pro „Container" (freistehende
+ * Aufgaben oder eine Liste). Header rendert Icon, User-Titel, Counter-Pille
+ * „X offen · Y insgesamt", optional Stift-Icon (Lists), Chevron + Toggle für
+ * blockierte Items. Body rendert die Items als Checkbox-Reihen mit Sub-Aufgaben
+ * eingerückt darunter, plus optional die ausgeblendeten (Trigger-blockierten)
+ * Items in einem ausgegrauten Abschnitt.
+ *
+ *  Default-Zustand kommt aus `loadDayCollapseDefault()` (Setting in Mein Konto →
+ *  Alltag, siehe CalendarSettingsTab). Der Toggle wechselt nur den Container
+ *  lokal — andere Container und die globale Voreinstellung bleiben unberührt.
+ */
+function ContainerBubble({
+  kind,
   list,
+  title,
+  icon,
+  items,
   allTasks,
+  subsByParentId,
   myAregolandId,
-  onOpenEditList,
-  onAddItem,
-  onOpenEditItem,
+  day,
+  todayIso,
   onToggleItem,
+  onIncrementCounter,
+  onDecrementCounter,
+  onSnoozeItem,
+  onOpenItem,
+  onAddItem,
+  onOpenEditContainer,
 }: {
-  list: TaskList;
+  kind: "freestanding" | "list";
+  list?: TaskList;
+  title: string;
+  icon: React.ReactNode;
+  items: Task[];
   allTasks: Task[];
+  subsByParentId: Map<string, Task[]>;
   myAregolandId: string;
-  onOpenEditList: () => void;
-  onAddItem: (title: string) => void;
-  onOpenEditItem: (task: Task) => void;
-  onToggleItem: (taskId: string) => void;
+  day: string;
+  todayIso: string;
+  onToggleItem: (id: string) => void;
+  onIncrementCounter: (id: string) => void;
+  onDecrementCounter: (id: string) => void;
+  onSnoozeItem: (id: string, untilDay: string) => void;
+  onOpenItem: (task: Task) => void;
+  onAddItem?: (title: string) => void;
+  onOpenEditContainer?: () => void;
 }) {
   const { t } = useTranslation();
+  const [expanded, setExpanded] = useState<boolean>(() => loadDayCollapseDefault() !== "collapsed");
+  const [showBlocked, setShowBlocked] = useState(false);
   const [adding, setAdding] = useState(false);
   const [itemDraft, setItemDraft] = useState("");
+  const defaultRef = useRef<"open" | "collapsed">(loadDayCollapseDefault());
+  const userToggledRef = useRef(false);
 
-  const items = useMemo(() => allTasks.filter((tk) => tk.listId === list.id), [allTasks, list.id]);
-  const openCount = items.filter((t) => t.status !== "done").length;
-  const totalCount = items.length;
+  // Setting-Änderung in Mein Konto soll alle noch nicht manuell verändert
+  // umgestellten Bubbles nachziehen.
+  useEffect(() => {
+    const sync = () => {
+      const next = loadDayCollapseDefault();
+      if (next === defaultRef.current) return;
+      defaultRef.current = next;
+      if (!userToggledRef.current) {
+        setExpanded(next !== "collapsed");
+      }
+    };
+    window.addEventListener(DAY_COLLAPSE_DEFAULT_EVENT, sync);
+    return () => window.removeEventListener(DAY_COLLAPSE_DEFAULT_EVENT, sync);
+  }, []);
 
-  const submitItem = () => {
-    const trimmed = itemDraft.trim();
-    if (!trimmed) {
-      setAdding(false);
-      return;
+  // Trigger-Filter: blockierte Items werden über `dependsOn` ausgewertet (1155a).
+  const { visibleItems, blockedItems } = useMemo(() => {
+    const vis: Task[] = [];
+    const blocked: Task[] = [];
+    for (const item of items) {
+      const masterId = parseTaskOccurrenceId(item.id)?.masterId ?? item.id;
+      const master = allTasks.find((t) => t.id === masterId) ?? item;
+      if (isTaskVisible(master, allTasks, day)) vis.push(item);
+      else blocked.push(item);
     }
-    onAddItem(trimmed);
+    return { visibleItems: vis, blockedItems: blocked };
+  }, [items, allTasks, day]);
+
+  // Counter sieht nur den freigeschalteten Topf — blockierte sind nicht „im
+  // Spiel". Eigener Status (oder Member-Status bei eingeladenen Aufgaben).
+  const openCount = useMemo(() => {
+    let n = 0;
+    for (const item of visibleItems) {
+      const ownStatus = effectiveStatus(item, myAregolandId);
+      if (ownStatus !== 'done') n += 1;
+    }
+    return n;
+  }, [visibleItems, myAregolandId]);
+  const totalCount = visibleItems.length;
+
+  const submitNewItem = () => {
+    const trimmed = itemDraft.trim();
+    if (trimmed && onAddItem) onAddItem(trimmed);
     setItemDraft("");
     setAdding(false);
   };
 
+  const handleAccordionToggle = () => {
+    userToggledRef.current = true;
+    setExpanded((v) => !v);
+  };
+
+  const listMembers = kind === "list" ? list?.invitedMembers ?? [] : [];
+  const listInvitedBy = kind === "list" ? list?.invitedBy : undefined;
+  const showMiniInfo = expanded && listMembers.length > 0;
+
   return (
     <div className="bg-gray-800 border border-gray-700 rounded-2xl overflow-hidden">
-      <button
-        onClick={onOpenEditList}
-        aria-label={t("day.listOpenEditor")}
-        className="w-full flex items-center gap-2 px-4 py-3 border-b border-gray-700 text-left hover:bg-gray-750"
-      >
-        <ListChecks size={16} className="text-orange-400 shrink-0" />
-        <div className="flex-1 min-w-0">
-          <div className="text-sm font-semibold text-white truncate">
-            {list.title}
-          </div>
-          <div className="text-xs text-gray-500">
-            {t("day.listItemCount", { open: openCount, total: totalCount })}
-          </div>
-          {list.invitedMembers && list.invitedMembers.length > 0 && (
-            <ListMemberStrip members={list.invitedMembers} myAregolandId={myAregolandId} invitedBy={list.invitedBy} />
-          )}
-        </div>
-      </button>
-      <div className="px-2 py-2 space-y-1">
-        {items.map((tk) => {
-          const ownMember = tk.invitedMembers?.find((m) => m.aregolandId === myAregolandId);
-          const itemInvited = (tk.invitedMembers?.length ?? 0) > 0;
-          const done = (itemInvited ? ownMember?.status : tk.status) === "done";
-          return (
-            <div
-              key={tk.id}
-              className="flex items-start gap-2 px-2 py-1.5 rounded-xl hover:bg-gray-750"
-            >
-              <button
-                onClick={() => onToggleItem(tk.id)}
-                className={`mt-0.5 w-4 h-4 rounded border-2 shrink-0 flex items-center justify-center transition-colors ${
-                  done
-                    ? "bg-green-600 border-green-600 text-white"
-                    : "border-gray-500 hover:border-green-500"
-                }`}
-                aria-label={done ? t("day.taskUncheck") : t("day.taskCheck")}
-              >
-                {done && <Check size={10} />}
-              </button>
-              <button
-                onClick={() => onOpenEditItem(tk)}
-                aria-label={t("day.taskOpenEditor")}
-                className="flex-1 min-w-0 text-left"
-              >
-                <div className={`text-sm flex items-center gap-1.5 ${done ? "line-through text-gray-500" : "text-gray-200"}`}>
-                  <span className="truncate">{tk.title}</span>
-                  {itemInvited && (
-                    <InlineMemberStatus
-                      members={tk.invitedMembers ?? []}
-                      myAregolandId={myAregolandId}
-                    />
-                  )}
-                </div>
-                {itemInvited && (
-                  <MemberRow
-                    members={tk.invitedMembers ?? []}
-                    myAregolandId={myAregolandId}
-                    invitedBy={tk.invitedBy}
-                  />
-                )}
-              </button>
-            </div>
-          );
-        })}
-        {adding ? (
-          <div className="flex items-center gap-2 px-2 py-1.5">
-            <div className="w-4 h-4 rounded border-2 border-gray-600 shrink-0" />
-            <input
-              autoFocus
-              value={itemDraft}
-              onChange={(e) => setItemDraft(e.target.value)}
-              onBlur={submitItem}
-              onKeyDown={(e) => {
-                if (e.key === "Enter") submitItem();
-                if (e.key === "Escape") {
-                  setItemDraft("");
-                  setAdding(false);
-                }
-              }}
-              placeholder={t("day.itemPlaceholder")}
-              className="flex-1 bg-transparent text-sm text-white placeholder:text-gray-500 outline-none"
-            />
-          </div>
-        ) : (
+      <div className="flex items-stretch">
+        <button
+          type="button"
+          onClick={handleAccordionToggle}
+          aria-expanded={expanded}
+          aria-label={expanded ? t("day.bubbleCollapse") : t("day.bubbleExpand")}
+          className="flex-1 min-w-0 flex items-center gap-2 px-4 py-3 text-left hover:bg-gray-750 transition-colors"
+        >
+          <span className="shrink-0">{icon}</span>
+          <span className="flex-1 min-w-0">
+            <span className="block text-sm font-semibold text-white truncate">{title}</span>
+            <span className="block text-xs text-gray-500">
+              {t("day.bubbleCount", { open: openCount, total: totalCount })}
+            </span>
+          </span>
+          <ChevronDown
+            size={18}
+            className={`text-gray-400 transition-transform shrink-0 ${expanded ? "rotate-180" : ""}`}
+            aria-hidden="true"
+          />
+        </button>
+        {onOpenEditContainer && (
           <button
-            onClick={() => setAdding(true)}
-            className="flex items-center gap-2 px-2 py-1.5 text-sm text-blue-400 hover:text-blue-300 w-full text-left"
+            type="button"
+            onClick={onOpenEditContainer}
+            aria-label={t("day.bubbleEdit")}
+            className="px-3 border-l border-gray-700 text-gray-400 hover:text-white hover:bg-gray-750 transition-colors"
           >
-            <Plus size={14} /> {t("day.addItem")}
+            <Pencil size={16} />
           </button>
         )}
       </div>
+
+      <AnimatePresence initial={false}>
+        {expanded && (
+          <motion.div
+            initial={{ height: 0, opacity: 0 }}
+            animate={{ height: "auto", opacity: 1 }}
+            exit={{ height: 0, opacity: 0 }}
+            transition={{ duration: 0.18 }}
+            className="overflow-hidden border-t border-gray-700"
+          >
+            {showMiniInfo && (
+              <div className="px-4 py-2 border-b border-gray-700/60 bg-gray-800/60">
+                <ListMemberStrip
+                  members={listMembers}
+                  myAregolandId={myAregolandId}
+                  invitedBy={listInvitedBy}
+                />
+              </div>
+            )}
+
+            <div className="px-2 py-2 space-y-1">
+              {visibleItems.length === 0 && blockedItems.length === 0 && (
+                <div className="text-sm text-gray-500 italic px-2 py-2">
+                  {t("day.bubbleEmpty")}
+                </div>
+              )}
+              {visibleItems.map((item) => (
+                <ItemRow
+                  key={item.id}
+                  item={item}
+                  allTasks={allTasks}
+                  subs={subsByParentId.get(item.id) ?? []}
+                  myAregolandId={myAregolandId}
+                  day={day}
+                  todayIso={todayIso}
+                  onToggle={onToggleItem}
+                  onIncrement={onIncrementCounter}
+                  onDecrement={onDecrementCounter}
+                  onSnooze={onSnoozeItem}
+                  onOpenItem={onOpenItem}
+                />
+              ))}
+
+              {onAddItem && (
+                adding ? (
+                  <div className="flex items-center gap-2 px-2 py-1.5">
+                    <div className="w-4 h-4 rounded border-2 border-gray-600 shrink-0" />
+                    <input
+                      autoFocus
+                      value={itemDraft}
+                      onChange={(e) => setItemDraft(e.target.value)}
+                      onBlur={submitNewItem}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter") submitNewItem();
+                        if (e.key === "Escape") {
+                          setItemDraft("");
+                          setAdding(false);
+                        }
+                      }}
+                      placeholder={t("day.itemPlaceholder")}
+                      className="flex-1 bg-transparent text-sm text-white placeholder:text-gray-500 outline-none"
+                    />
+                  </div>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => setAdding(true)}
+                    className="flex items-center gap-2 px-2 py-1.5 text-sm text-blue-400 hover:text-blue-300 w-full text-left"
+                  >
+                    <Plus size={14} /> {t("day.addItem")}
+                  </button>
+                )
+              )}
+            </div>
+
+            {blockedItems.length > 0 && (
+              <div className="border-t border-gray-700/60 px-2 py-2 bg-gray-900/40">
+                <button
+                  type="button"
+                  onClick={() => setShowBlocked((v) => !v)}
+                  className="w-full flex items-center gap-2 px-2 py-1.5 text-xs text-gray-400 hover:text-white"
+                >
+                  {showBlocked ? <EyeOff size={12} /> : <Eye size={12} />}
+                  <span className="flex-1 text-left">
+                    {showBlocked ? t("day.bubbleHideBlocked") : t("day.bubbleShowBlocked")}
+                  </span>
+                  <span className="text-gray-500">
+                    {t("day.bubbleBlockedCountHint", { count: blockedItems.length })}
+                  </span>
+                </button>
+                {showBlocked && (
+                  <div className="mt-1 space-y-1">
+                    {blockedItems.map((item) => (
+                      <BlockedItemRow
+                        key={item.id}
+                        item={item}
+                        allTasks={allTasks}
+                        day={day}
+                        onOpenItem={onOpenItem}
+                      />
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
+          </motion.div>
+        )}
+      </AnimatePresence>
     </div>
   );
 }
 
-function SectionHeader({
-  icon,
-  title,
-  action,
+function effectiveStatus(item: Task, myAregolandId: string): TaskStatus {
+  const ownMember = item.invitedMembers?.find((m) => m.aregolandId === myAregolandId);
+  const invited = (item.invitedMembers?.length ?? 0) > 0;
+  return (invited ? (ownMember?.status ?? 'open') : item.status) as TaskStatus;
+}
+
+/**
+ * Eine Item-Reihe innerhalb einer Container-Bubble — deckt Top-Level-Items,
+ * Sub-Aufgaben (nested) und Recurrence-Vorkommen ab. Long-Press auf der Reihe
+ * öffnet das Snooze-Menü. Multi-Tap-Counter-Pille rechts neben der Checkbox
+ * erscheint, wenn `completedDates[day] > 1` — Tap auf die Pille = +1, Long-Press
+ * auf die Pille = -1.
+ */
+function ItemRow({
+  item,
+  allTasks,
+  subs,
+  myAregolandId,
+  day,
+  todayIso,
+  onToggle,
+  onIncrement,
+  onDecrement,
+  onSnooze,
+  onOpenItem,
+  nested = false,
 }: {
-  icon: React.ReactNode;
-  title: string;
-  action?: React.ReactNode;
+  item: Task;
+  allTasks: Task[];
+  subs: Task[];
+  myAregolandId: string;
+  day: string;
+  todayIso: string;
+  onToggle: (id: string) => void;
+  onIncrement: (id: string) => void;
+  onDecrement: (id: string) => void;
+  onSnooze: (id: string, until: string) => void;
+  onOpenItem: (task: Task) => void;
+  nested?: boolean;
 }) {
+  const { t } = useTranslation();
+  const [snoozeOpen, setSnoozeOpen] = useState(false);
+  const pressTimer = useRef<number | null>(null);
+
+  const startPress = () => {
+    pressTimer.current = window.setTimeout(() => setSnoozeOpen(true), 600);
+  };
+  const cancelPress = () => {
+    if (pressTimer.current) {
+      window.clearTimeout(pressTimer.current);
+      pressTimer.current = null;
+    }
+  };
+
+  const occ = parseTaskOccurrenceId(item.id);
+  const masterId = occ ? occ.masterId : item.id;
+  const master = allTasks.find((t) => t.id === masterId) ?? item;
+
+  const ownMember = master.invitedMembers?.find((m) => m.aregolandId === myAregolandId);
+  const isInvited = (master.invitedMembers?.length ?? 0) > 0;
+  const ownStatus = ownMember?.status ?? master.status;
+  const isDone = (isInvited ? ownStatus : item.status) === "done";
+  const isSnoozed = (isInvited ? ownStatus : item.status) === "snoozed";
+  const isRecurrenceInstance = !!occ;
+  const hasReminder = !!master.reminder;
+  const allowMultiTap = !!master.recurrence && master.allowMultiTap !== false && !isInvited;
+  const completedCount = master.completedDates?.[day] ?? 0;
+  const showCounterPill = allowMultiTap && completedCount > 1;
+  const becameVisibleDate = getTaskBecameVisibleDate(master, allTasks);
+  const isNew = !!master.dependsOn && becameVisibleDate === todayIso && day === todayIso;
+
   return (
-    <div className="flex items-center justify-between">
-      <div className="flex items-center gap-2">
-        {icon}
-        <h2 className="text-sm font-semibold text-gray-300 uppercase tracking-wider">
-          {title}
-        </h2>
+    <div className={`relative ${nested ? "pl-6" : ""}`}>
+      <div
+        className={`flex items-start gap-2 px-2 py-1.5 rounded-xl ${
+          isDone ? "opacity-70" : ""
+        } ${nested ? "" : "hover:bg-gray-750"}`}
+        onMouseDown={startPress}
+        onMouseUp={cancelPress}
+        onMouseLeave={cancelPress}
+        onTouchStart={startPress}
+        onTouchEnd={cancelPress}
+        onContextMenu={(e) => { e.preventDefault(); setSnoozeOpen(true); }}
+      >
+        {nested && (
+          <CornerDownRight size={12} className="mt-1.5 text-gray-600 shrink-0" aria-hidden="true" />
+        )}
+        {!nested && master.color && (
+          <div
+            className="mt-1 w-1 h-6 rounded-full shrink-0"
+            style={{ backgroundColor: hexFromColor(master.color) }}
+            aria-hidden="true"
+          />
+        )}
+        <button
+          type="button"
+          onClick={(e) => { e.stopPropagation(); onToggle(item.id); }}
+          className={`mt-0.5 w-4 h-4 rounded border-2 shrink-0 flex items-center justify-center transition-colors ${
+            isDone
+              ? "bg-green-600 border-green-600 text-white"
+              : "border-gray-500 hover:border-green-500"
+          }`}
+          aria-label={isDone ? t("day.taskUncheck") : t("day.taskCheck")}
+        >
+          {isDone && <Check size={10} />}
+        </button>
+        {showCounterPill && (
+          <MultiTapCounter
+            count={completedCount}
+            onIncrement={() => onIncrement(item.id)}
+            onDecrement={() => onDecrement(item.id)}
+          />
+        )}
+        <button
+          type="button"
+          onClick={() => onOpenItem(item)}
+          aria-label={t("day.taskOpenEditor")}
+          className="flex-1 min-w-0 text-left"
+        >
+          <div className={`text-sm flex items-center gap-1.5 ${
+            isDone ? "line-through text-gray-500" : nested ? "text-gray-200" : "text-white"
+          }`}>
+            <span className="truncate">{item.title}</span>
+            {isRecurrenceInstance && (
+              <span className="text-[10px] text-blue-400/80 shrink-0" title={t("day.taskRecurring")}>↻</span>
+            )}
+            {hasReminder && (
+              <AlarmClock size={11} className="text-amber-400/70 shrink-0" aria-label={t("day.taskHasReminder")} />
+            )}
+            {isInvited && (
+              <InlineMemberStatus
+                members={master.invitedMembers ?? []}
+                myAregolandId={myAregolandId}
+              />
+            )}
+            {isNew && (
+              <span className="inline-flex items-center gap-1 h-4 px-1.5 rounded-full text-[10px] font-semibold bg-cyan-700/70 border border-cyan-400/60 text-cyan-50 shrink-0">
+                <Sparkles size={9} />
+                {t("day.newForYou")}
+              </span>
+            )}
+          </div>
+          {isSnoozed && (item.snoozedUntil || master.snoozedUntil) && (
+            <div className="text-xs text-amber-400/80 flex items-center gap-1 mt-0.5">
+              <AlarmClock size={12} />
+              {t("day.snoozedUntil", { date: (item.snoozedUntil ?? master.snoozedUntil ?? '').slice(0, 10) })}
+            </div>
+          )}
+          {isInvited && (
+            <MemberRow
+              members={master.invitedMembers ?? []}
+              myAregolandId={myAregolandId}
+              invitedBy={master.invitedBy}
+            />
+          )}
+        </button>
       </div>
-      {action}
+      {snoozeOpen && (
+        <SnoozeMenu
+          baseDay={day}
+          onClose={() => setSnoozeOpen(false)}
+          onPick={(until) => { onSnooze(item.id, until); setSnoozeOpen(false); }}
+        />
+      )}
+      {subs.length > 0 && (
+        <div className="space-y-1">
+          {subs.map((sub) => (
+            <ItemRow
+              key={sub.id}
+              item={sub}
+              allTasks={allTasks}
+              subs={[]}
+              myAregolandId={myAregolandId}
+              day={day}
+              todayIso={todayIso}
+              onToggle={onToggle}
+              onIncrement={onIncrement}
+              onDecrement={onDecrement}
+              onSnooze={onSnooze}
+              onOpenItem={onOpenItem}
+              nested
+            />
+          ))}
+        </div>
+      )}
     </div>
   );
+}
+
+/**
+ * Multi-Tap-Counter-Pille (1155c) — Tap = +1, Long-Press = -1. Wird neben der
+ * Checkbox gerendert, wenn `completedDates[day] > 1`. Pointer-Capture sorgt
+ * dafür, dass der Long-Press auch dann auslöst, wenn der Finger leicht
+ * wandert.
+ */
+function MultiTapCounter({
+  count,
+  onIncrement,
+  onDecrement,
+}: {
+  count: number;
+  onIncrement: () => void;
+  onDecrement: () => void;
+}) {
+  const { t } = useTranslation();
+  const timer = useRef<number | null>(null);
+  const heldRef = useRef(false);
+
+  const start = () => {
+    heldRef.current = false;
+    timer.current = window.setTimeout(() => {
+      heldRef.current = true;
+      onDecrement();
+    }, 500);
+  };
+  const cancel = () => {
+    if (timer.current) {
+      window.clearTimeout(timer.current);
+      timer.current = null;
+    }
+  };
+  const handleClick = (e: React.MouseEvent) => {
+    e.stopPropagation();
+    if (heldRef.current) {
+      heldRef.current = false;
+      return;
+    }
+    onIncrement();
+  };
+
+  return (
+    <button
+      type="button"
+      onClick={handleClick}
+      onMouseDown={(e) => { e.stopPropagation(); start(); }}
+      onMouseUp={cancel}
+      onMouseLeave={cancel}
+      onTouchStart={(e) => { e.stopPropagation(); start(); }}
+      onTouchEnd={cancel}
+      onContextMenu={(e) => { e.preventDefault(); e.stopPropagation(); }}
+      className="mt-0.5 inline-flex items-center justify-center h-4 px-1.5 rounded-full text-[10px] font-bold bg-green-700/80 border border-green-500/70 text-green-50 shrink-0 hover:bg-green-600"
+      aria-label={t("day.multiTapIncrement")}
+      title={`${t("day.multiTapIncrement")} · ${t("day.multiTapDecrement")}`}
+    >
+      {t("day.multiTapCount", { count })}
+    </button>
+  );
+}
+
+/**
+ * Eine ausgegraute Item-Reihe für Trigger-blockierte Items. Zeigt den Titel +
+ * den Hinweis „Erscheint nach 12 weiteren Erledigungen" bzw. „Erscheint in X
+ * Tagen". Klick öffnet den Editor.
+ */
+function BlockedItemRow({
+  item,
+  allTasks,
+  day,
+  onOpenItem,
+}: {
+  item: Task;
+  allTasks: Task[];
+  day: string;
+  onOpenItem: (task: Task) => void;
+}) {
+  const { t } = useTranslation();
+  const masterId = parseTaskOccurrenceId(item.id)?.masterId ?? item.id;
+  const master = allTasks.find((t) => t.id === masterId) ?? item;
+  const hint = blockedHint(master, allTasks, day, t);
+  return (
+    <button
+      type="button"
+      onClick={() => onOpenItem(item)}
+      className="w-full flex items-start gap-2 px-2 py-1.5 rounded-xl text-left opacity-60 hover:opacity-90 hover:bg-gray-800"
+    >
+      <div className="mt-0.5 w-4 h-4 rounded border-2 border-gray-600 shrink-0" aria-hidden="true" />
+      <div className="flex-1 min-w-0">
+        <div className="text-sm text-gray-400 truncate">{item.title}</div>
+        <div className="text-xs text-gray-500 italic">{hint}</div>
+      </div>
+    </button>
+  );
+}
+
+/**
+ * Formuliert den Hinweis-Text für blockierte Items abhängig vom Trigger-Modus
+ * (Count- oder Zeit-Schwelle).
+ */
+function blockedHint(
+  task: Task,
+  allTasks: Task[],
+  today: string,
+  t: (key: string, opts?: Record<string, unknown>) => string,
+): string {
+  const dep = task.dependsOn;
+  if (!dep) return t("day.blockedHintGeneric");
+  const source = allTasks.find((s) => s.id === dep.sourceTaskId);
+  if (!source) return t("day.blockedHintGeneric");
+  if (dep.intervalDays != null && dep.intervalDays > 0) {
+    const becameVisible = getTaskBecameVisibleDate(task, allTasks);
+    if (!becameVisible) return t("day.blockedHintGeneric");
+    const dueMs = Date.parse(`${becameVisible}T00:00:00Z`);
+    const todayMs = Date.parse(`${today}T00:00:00Z`);
+    if (Number.isNaN(dueMs) || Number.isNaN(todayMs)) return t("day.blockedHintGeneric");
+    const daysLeft = Math.max(1, Math.ceil((dueMs - todayMs) / 86_400_000));
+    return t("day.blockedHintDays", { count: daysLeft });
+  }
+  const wanted = dep.threshold != null && dep.threshold > 0 ? dep.threshold : 1;
+  const anchor = dep.lastResolvedAt;
+  let have = 0;
+  if (source.completedDates) {
+    for (const [date, count] of Object.entries(source.completedDates)) {
+      if (anchor && date <= anchor.slice(0, 10)) continue;
+      have += count;
+    }
+  } else if (source.status === 'done') {
+    have = 1;
+  }
+  const missing = Math.max(1, wanted - have);
+  return t("day.blockedHintCount", { count: missing });
 }
 
 /**

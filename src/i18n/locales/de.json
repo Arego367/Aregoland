@@ -1050,7 +1050,14 @@
     "icsPick": "Datei wählen",
     "icsExportHint": "Termine als .ics-Datei teilen oder sichern",
     "icsExportDesc": "Lade deine Termine als Standard-Kalenderdatei herunter — mit Auswahl, welche Layer, welcher Zeitraum und welche Typen mitkommen.",
-    "icsExportPick": "Datei erstellen"
+    "icsExportPick": "Datei erstellen",
+    "dayCollapseDefaultTitle": "Sachen standardmäßig zu/auf",
+    "dayCollapseDefaultHint": "Wie Container im Alltag-Tab starten",
+    "dayCollapseDefaultDesc": "Bestimmt, ob Aufgaben- und Listen-Container beim Öffnen des Alltag-Tabs aufgeklappt oder zugeklappt erscheinen. Du kannst jeden Container danach einzeln umstellen.",
+    "dayCollapseDefaultOpen": "Standardmäßig aufgeklappt",
+    "dayCollapseDefaultOpenHint": "Inhalte sofort sichtbar — gut, wenn du Tag-Items direkt abhaken willst.",
+    "dayCollapseDefaultClosed": "Standardmäßig zugeklappt",
+    "dayCollapseDefaultClosedHint": "Ruhige Übersicht — Container öffnen sich erst per Klick."
   },
   "call": {
     "micOn": "Mikrofon an",
@@ -1872,6 +1879,24 @@
     "editorSubtaskAdd": "+ Sub-Aufgabe",
     "editorSubtaskPlaceholder": "Titel der Sub-Aufgabe",
     "editorSubtaskOpen": "Öffnen",
-    "editorSubtasksEmpty": "Noch keine Sub-Aufgaben."
+    "editorSubtasksEmpty": "Noch keine Sub-Aufgaben.",
+    "freestandingTasksTitle": "Persönliche Aufgaben",
+    "bubbleExpand": "Aufklappen",
+    "bubbleCollapse": "Zuklappen",
+    "bubbleEdit": "Bearbeiten",
+    "bubbleCount": "{{open}} offen · {{total}} insgesamt",
+    "bubbleEmpty": "Noch nichts hier.",
+    "bubbleShowBlocked": "Alle anzeigen inkl. blockierte",
+    "bubbleHideBlocked": "Nur freigeschaltete zeigen",
+    "bubbleBlockedCountHint": "{{count}} blockierte Aufgaben",
+    "blockedHintCount": "Erscheint nach {{count}} weiteren Erledigungen",
+    "blockedHintCount_one": "Erscheint nach {{count}} weiterer Erledigung",
+    "blockedHintDays": "Erscheint in {{count}} Tagen",
+    "blockedHintDays_one": "Erscheint in {{count}} Tag",
+    "blockedHintGeneric": "Wartet auf Quelle",
+    "newForYou": "Neu für dich",
+    "multiTapCount": "{{count}}x",
+    "multiTapIncrement": "Eins mehr",
+    "multiTapDecrement": "Eins weniger"
   }
 }
