@@ -111,6 +111,8 @@ import type {
   TaskListInviteMessage,
   TaskListItemStatusMessage,
 } from "@/app/lib/p2p-manager";
+import { firePushTrigger } from "@/app/lib/push-triggers";
+import { loadTasks, loadTaskLists } from "@/app/lib/tasks";
 import { Phone, PhoneOff, Video } from "lucide-react";
 import { motion, AnimatePresence } from "motion/react";
 
@@ -610,8 +612,26 @@ export default function App() {
     });
 
     // Aufgaben-Status-Update eines Mitglieds empfangen (1108d) → LWW-Merge
+    // + Push-Trigger 1/2 aus 1155e: Member done / Member snoozed
     manager.onTaskStatusUpdate((_roomId, msg) => {
       handleTaskStatusUpdate(msg);
+      const me = loadIdentity();
+      if (me && me.aregolandId === msg.aregolandId) return;
+      const task = loadTasks().find((t) => t.id === msg.taskId);
+      const title = task?.title ?? 'Aufgabe';
+      if (msg.status === 'done') {
+        firePushTrigger('task_member_done', {
+          title,
+          body: `${msg.name} hat erledigt`,
+          tag: `aregoland-task-done-${msg.taskId}-${msg.aregolandId}`,
+        });
+      } else if (msg.status === 'snoozed') {
+        firePushTrigger('task_member_snoozed', {
+          title,
+          body: `${msg.name} hat verschoben`,
+          tag: `aregoland-task-snoozed-${msg.taskId}-${msg.aregolandId}`,
+        });
+      }
     });
 
     // Listen-Einladung empfangen (1108d) → Listen-Metadaten anlegen
@@ -622,8 +642,21 @@ export default function App() {
     });
 
     // Listen-Item-Status-Update eines Mitglieds empfangen (1108d) → LWW-Merge
+    // + Push-Trigger 3 aus 1155e: Listen-Item abgehakt durch Mitglied
     manager.onTaskListItemStatus((_roomId, msg) => {
       handleTaskListItemStatus(msg);
+      const me = loadIdentity();
+      if (me && me.aregolandId === msg.aregolandId) return;
+      if (msg.status !== 'done') return;
+      const item = loadTasks().find((t) => t.id === msg.taskId);
+      const list = loadTaskLists().find((l) => l.id === msg.listId);
+      const itemTitle = item?.title ?? 'Item';
+      const listTitle = list?.title;
+      firePushTrigger('list_item_member_done', {
+        title: listTitle ? `${listTitle}: ${itemTitle}` : itemTitle,
+        body: `${msg.name} hat abgehakt`,
+        tag: `aregoland-list-item-done-${msg.taskId}-${msg.aregolandId}`,
+      });
     });
 
     // Kontakt-Entfernung vom Peer über DataChannel empfangen

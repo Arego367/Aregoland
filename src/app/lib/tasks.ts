@@ -56,6 +56,7 @@ import {
   scheduleTaskReminder,
   cancelTaskReminder,
 } from "@/app/lib/reminder-scheduler";
+import { firePushTrigger } from "@/app/lib/push-triggers";
 
 export const TASKS_KEY = "aregoland_tasks";
 export const TASK_LISTS_KEY = "aregoland_task_lists";
@@ -530,18 +531,41 @@ export function markTaskDone(id: string, date?: string): Task | undefined {
   const master = all.find((t) => t.id === masterId);
   if (!master) return undefined;
 
+  const today = todayIso();
+  const dependents = all.filter((t) => t.dependsOn?.sourceTaskId === masterId);
+  const dependentVisibilityBefore = new Map(
+    dependents.map((d) => [d.id, isTaskVisible(d, all, today)] as const),
+  );
+
+  let result: Task | undefined;
   if (master.recurrence || occ) {
-    const targetDate = occ ? occ.date : (date ?? todayIso());
-    const result = markTaskOccurrenceDone(masterId, targetDate);
+    const targetDate = occ ? occ.date : (date ?? today);
+    result = markTaskOccurrenceDone(masterId, targetDate);
     if (master.dependsOn) stampDependencyResolve(masterId);
-    return result;
+  } else {
+    // Einmalige Aufgabe — klassischer Toggle + Cascades.
+    result = updateTask(masterId, { status: 'done', snoozedUntil: undefined });
+    if (master.dependsOn) stampDependencyResolve(masterId);
+    cascadeDown(masterId, 'done');
+    resolveCascadeUp(masterId);
   }
 
-  // Einmalige Aufgabe — klassischer Toggle + Cascades.
-  const result = updateTask(masterId, { status: 'done', snoozedUntil: undefined });
-  if (master.dependsOn) stampDependencyResolve(masterId);
-  cascadeDown(masterId, 'done');
-  resolveCascadeUp(masterId);
+  // Trigger 6 (1155e): Aufgabe wird durch Schwellen-Erreichen sichtbar.
+  if (dependents.length > 0) {
+    const afterAll = loadTasks();
+    for (const before of dependents) {
+      if (dependentVisibilityBefore.get(before.id)) continue;
+      const after = afterAll.find((t) => t.id === before.id);
+      if (!after) continue;
+      if (!isTaskVisible(after, afterAll, today)) continue;
+      firePushTrigger("task_threshold_reached", {
+        title: after.title,
+        body: `Diese Aufgabe ist jetzt fällig.`,
+        tag: `aregoland-trigger-${after.id}`,
+      });
+    }
+  }
+
   return result;
 }
 
@@ -740,7 +764,16 @@ export function resolveCascadeUp(taskId: string): Task | undefined {
   if (siblings.length === 0) return undefined;
   const allDone = siblings.every((s) => s.status === 'done');
   if (!allDone) return undefined;
-  return updateTask(parentId, { status: 'done', snoozedUntil: undefined });
+  const updated = updateTask(parentId, { status: 'done', snoozedUntil: undefined });
+  if (updated) {
+    // Trigger 7 (1155e): Parent ist durch Sub-Cascade automatisch fertig.
+    firePushTrigger("task_parent_auto_done", {
+      title: updated.title,
+      body: `Alle Unteraufgaben sind erledigt — Hauptaufgabe ist fertig.`,
+      tag: `aregoland-cascade-${updated.id}`,
+    });
+  }
+  return updated;
 }
 
 /**
