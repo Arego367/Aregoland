@@ -1,0 +1,237 @@
+/**
+ * Nachweis-Upload für Raum-Aufgaben (1158e).
+ *
+ * Pro RoomTask kann der Zugewiesene einen Nachweis anhängen (Foto, PDF).
+ * Datei wird clientseitig mit einem frisch generierten AES-GCM-256-Schlüssel
+ * verschlüsselt und ins Hetzner-Object-Storage hochgeladen. Schlüssel + IV
+ * landen im RoomTask-Datenmodell und reisen über den existierenden
+ * Räume-Sync-Pfad (selbst Ende-zu-Ende verschlüsselt) — der Server sieht
+ * weder Klartext noch Schlüssel.
+ *
+ * Wenn echte Raum-Keys (Sender Keys / MLS) landen, kann der Per-Attachment-
+ * Key zusätzlich mit dem Raum-Key gewrappt werden — das hier definierte
+ * Datenmodell bleibt davon unberührt, weil die Schlüssel im Sync schon
+ * verschlüsselt mitreisen.
+ *
+ * Negativ-Liste (Spec):
+ *   * Nur image/* + application/pdf in dieser Welle.
+ *   * Keine Komprimierung — Original-Auflösung.
+ *   * Kein OCR/KI.
+ */
+
+import type { RoomTaskAttachment } from '@/app/types';
+
+// ── Limits + Whitelist ──────────────────────────────────────────────────────
+
+export const MAX_ATTACHMENT_SIZE = 25 * 1024 * 1024; // 25 MB
+export const ACCEPTED_MIME_TYPES = [
+  'image/jpeg',
+  'image/png',
+  'image/heic',
+  'image/heif',
+  'image/webp',
+  'image/gif',
+  'application/pdf',
+] as const;
+
+export function isAcceptedMimeType(mime: string): boolean {
+  return (ACCEPTED_MIME_TYPES as readonly string[]).includes(mime);
+}
+
+// ── Base64-Helfer (Web-Crypto liefert ArrayBuffer/Uint8Array) ───────────────
+
+function bytesToBase64(bytes: Uint8Array): string {
+  let bin = '';
+  for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+  return btoa(bin);
+}
+
+function base64ToBytes(b64: string): Uint8Array {
+  const bin = atob(b64);
+  const out = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+  return out;
+}
+
+// ── AES-GCM-256 Encrypt/Decrypt ─────────────────────────────────────────────
+
+async function generateKey(): Promise<CryptoKey> {
+  return crypto.subtle.generateKey({ name: 'AES-GCM', length: 256 }, true, [
+    'encrypt',
+    'decrypt',
+  ]);
+}
+
+async function exportKeyB64(key: CryptoKey): Promise<string> {
+  const raw = new Uint8Array(await crypto.subtle.exportKey('raw', key));
+  return bytesToBase64(raw);
+}
+
+async function importKeyB64(b64: string): Promise<CryptoKey> {
+  const raw = base64ToBytes(b64);
+  return crypto.subtle.importKey('raw', raw, { name: 'AES-GCM' }, false, [
+    'encrypt',
+    'decrypt',
+  ]);
+}
+
+async function encryptBlob(
+  file: Blob,
+  key: CryptoKey,
+  iv: Uint8Array,
+): Promise<ArrayBuffer> {
+  const plaintext = await file.arrayBuffer();
+  return crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, plaintext);
+}
+
+async function decryptBlob(
+  ciphertext: ArrayBuffer,
+  key: CryptoKey,
+  iv: Uint8Array,
+): Promise<ArrayBuffer> {
+  return crypto.subtle.decrypt({ name: 'AES-GCM', iv }, key, ciphertext);
+}
+
+// ── Signaling-API ───────────────────────────────────────────────────────────
+
+const API_BASE = (import.meta as unknown as { env?: { VITE_SIGNALING_HTTP_URL?: string } })
+  .env?.VITE_SIGNALING_HTTP_URL ?? '';
+
+async function getPresignedUploadUrl(
+  aregolandId: string,
+  spaceId: string,
+  attachmentId: string,
+  mimeType: string,
+): Promise<{ url: string; s3Key: string }> {
+  const res = await fetch(`${API_BASE}/room-task-attachments/upload-url`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'X-Aregoland-Id': aregolandId,
+    },
+    body: JSON.stringify({ spaceId, attachmentId, mimeType }),
+  });
+  if (!res.ok) throw new Error(`upload-url failed (${res.status})`);
+  return res.json();
+}
+
+async function getPresignedDownloadUrl(
+  aregolandId: string,
+  s3Key: string,
+): Promise<string> {
+  const res = await fetch(`${API_BASE}/room-task-attachments/download-url`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'X-Aregoland-Id': aregolandId,
+    },
+    body: JSON.stringify({ s3Key }),
+  });
+  if (!res.ok) throw new Error(`download-url failed (${res.status})`);
+  const data = await res.json();
+  return data.url as string;
+}
+
+async function deleteFromBucket(aregolandId: string, s3Key: string): Promise<void> {
+  const res = await fetch(`${API_BASE}/room-task-attachments/delete`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'X-Aregoland-Id': aregolandId,
+    },
+    body: JSON.stringify({ s3Key }),
+  });
+  if (!res.ok) throw new Error(`delete failed (${res.status})`);
+}
+
+// ── Public API ──────────────────────────────────────────────────────────────
+
+export class AttachmentTooLargeError extends Error {
+  constructor() { super('attachment_too_large'); this.name = 'AttachmentTooLargeError'; }
+}
+export class UnsupportedMimeTypeError extends Error {
+  constructor(public mime: string) { super('unsupported_mime_type'); this.name = 'UnsupportedMimeTypeError'; }
+}
+
+export interface UploadAttachmentOptions {
+  spaceId: string;
+  file: File;
+  uploadedBy: string;
+}
+
+/**
+ * Lädt die Datei verschlüsselt zum Bucket und liefert das RoomTaskAttachment-
+ * Metadatum, das dann in den RoomTask geschrieben + via Sync verteilt wird.
+ */
+export async function uploadRoomTaskAttachment(
+  opts: UploadAttachmentOptions,
+): Promise<RoomTaskAttachment> {
+  const { spaceId, file, uploadedBy } = opts;
+  if (!isAcceptedMimeType(file.type)) throw new UnsupportedMimeTypeError(file.type);
+  if (file.size > MAX_ATTACHMENT_SIZE) throw new AttachmentTooLargeError();
+
+  const attachmentId = crypto.randomUUID();
+  const key = await generateKey();
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+
+  const ciphertext = await encryptBlob(file, key, iv);
+
+  const { url, s3Key } = await getPresignedUploadUrl(
+    uploadedBy,
+    spaceId,
+    attachmentId,
+    file.type,
+  );
+
+  const putRes = await fetch(url, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/octet-stream' },
+    body: ciphertext,
+  });
+  if (!putRes.ok) throw new Error(`S3 PUT failed (${putRes.status})`);
+
+  return {
+    id: attachmentId,
+    s3Key,
+    fileName: file.name,
+    mimeType: file.type,
+    size: ciphertext.byteLength,
+    keyB64: await exportKeyB64(key),
+    ivB64: bytesToBase64(iv),
+    uploadedBy,
+    uploadedAt: new Date().toISOString(),
+  };
+}
+
+/**
+ * Lädt den verschlüsselten Blob, entschlüsselt ihn und liefert einen Blob
+ * im Original-Mime — direkt verwendbar für `URL.createObjectURL` (Preview).
+ */
+export async function downloadRoomTaskAttachment(
+  attachment: RoomTaskAttachment,
+  viewerAregolandId: string,
+): Promise<Blob> {
+  const url = await getPresignedDownloadUrl(viewerAregolandId, attachment.s3Key);
+  const res = await fetch(url);
+  if (!res.ok) throw new Error(`S3 GET failed (${res.status})`);
+  const ciphertext = await res.arrayBuffer();
+  const key = await importKeyB64(attachment.keyB64);
+  const iv = base64ToBytes(attachment.ivB64);
+  const plaintext = await decryptBlob(ciphertext, key, iv);
+  return new Blob([plaintext], { type: attachment.mimeType });
+}
+
+export async function deleteRoomTaskAttachment(
+  attachment: RoomTaskAttachment,
+  callerAregolandId: string,
+): Promise<void> {
+  await deleteFromBucket(callerAregolandId, attachment.s3Key);
+}
+
+export function isImageAttachment(attachment: RoomTaskAttachment): boolean {
+  return attachment.mimeType.startsWith('image/');
+}
+
+export function isPdfAttachment(attachment: RoomTaskAttachment): boolean {
+  return attachment.mimeType === 'application/pdf';
+}

@@ -544,8 +544,13 @@ export interface RoomTask {
   proofRequired: boolean;
   /** Wer den Nachweis sehen darf. Default `requester_and_assignee`. */
   proofVisibility: RoomTaskProofVisibility;
-  /** Verweis auf das hochgeladene Nachweis-Attachment (1158e). Nicht im Foundation. */
-  proofAttachmentId?: string;
+  /**
+   * Hochgeladener Nachweis (1158e). Datei liegt verschlüsselt in Hetzner-S3,
+   * `keyB64`/`ivB64` reisen verschlüsselt im Räume-Sync mit. Bei
+   * `proofVisibility: 'requester_and_assignee'` wird das Feld beim Fan-Out
+   * an nicht-berechtigte Mitglieder gestrippt — siehe RoomTaskManagerSection.
+   */
+  proofAttachment?: RoomTaskAttachment;
   /** Frei wählbare Tags pro Raum (kein vordefinierter Katalog). */
   tags: string[];
   /** AregolandId des Aufgabenstellers. */
@@ -554,6 +559,35 @@ export interface RoomTask {
   createdAt: string;
   /** Last-Write-Wins-Anker für Raum-Sync. ISO-Datetime des letzten Schreibens. */
   updatedAt: string;
+}
+
+/**
+ * Verschlüsselter Nachweis-Anhang an einer RoomTask (1158e). Datei wird
+ * clientseitig mit AES-GCM-256 (pro-Attachment-Key) verschlüsselt und ins
+ * Hetzner-Object-Storage hochgeladen. Schlüssel + IV reisen mit der RoomTask
+ * über den existierenden Räume-Sync-Pfad — der ist selbst Ende-zu-Ende
+ * verschlüsselt (Signal/ECDH per Peer; mit MLS-Wechsel auf Raum-Key
+ * automatisch upgradet). Server sieht weder Klartext noch Schlüssel.
+ */
+export interface RoomTaskAttachment {
+  /** Stabile UUID des Anhangs — wird auch Teil des S3-Keys. */
+  id: string;
+  /** Voller S3-Key: `room-task-attachments/<spaceId>/<id>`. */
+  s3Key: string;
+  /** Originaler Dateiname (rein zur Anzeige, optional). */
+  fileName: string;
+  /** MIME-Type der Original-Datei (nur Foto + PDF in dieser Welle). */
+  mimeType: string;
+  /** Größe des verschlüsselten Blobs in Bytes. */
+  size: number;
+  /** Raw AES-GCM-256 Schlüssel, base64. */
+  keyB64: string;
+  /** 12-Byte AES-GCM IV, base64. */
+  ivB64: string;
+  /** AregolandId des Hochladers (typisch der Zugewiesene). */
+  uploadedBy: string;
+  /** ISO-Datetime des Uploads. */
+  uploadedAt: string;
 }
 
 /**

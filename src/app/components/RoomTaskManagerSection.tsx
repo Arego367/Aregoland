@@ -1,6 +1,15 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Calendar as CalendarIcon, MessageSquare, Tag as TagIcon, Users as UsersIcon } from "lucide-react";
+import {
+  Calendar as CalendarIcon,
+  FileText,
+  Image as ImageIcon,
+  MessageSquare,
+  Paperclip,
+  Tag as TagIcon,
+  Trash2,
+  Users as UsersIcon,
+} from "lucide-react";
 import { EntityManagerRow } from "./EntityManagerSheet";
 import {
   loadRoomTasks,
@@ -9,12 +18,25 @@ import {
   updateRoomTask,
   removeRoomTask,
   addRoomTaskComment,
+  fanOutRoomTaskUpsert,
   loadRoomMemberIds,
   type RoomTaskInput,
   type RoomTaskPatch,
 } from "@/app/lib/room-tasks";
+import {
+  uploadRoomTaskAttachment,
+  downloadRoomTaskAttachment,
+  deleteRoomTaskAttachment,
+  isImageAttachment,
+  isPdfAttachment,
+  MAX_ATTACHMENT_SIZE,
+  ACCEPTED_MIME_TYPES,
+  AttachmentTooLargeError,
+  UnsupportedMimeTypeError,
+} from "@/app/lib/room-task-attachments";
 import type {
   RoomTask,
+  RoomTaskAttachment,
   RoomTaskComment,
   RoomTaskProofVisibility,
   RoomTaskStatus,
@@ -134,8 +156,13 @@ export default function RoomTaskManagerSection({
     return map;
   }, [members]);
 
-  const fanOut = useCallback(
-    (kind: "upsert" | "remove" | "comment", msg: unknown) => {
+  /**
+   * Fan-Out für non-upsert Pakete (`remove`, `comment`) — die enthalten
+   * keinen Nachweis, deshalb gehen sie an alle Mitglieder. Für `upsert`
+   * nutzen wir `fanOutRoomTaskUpsert` (visibility-aware Split, 1158e).
+   */
+  const fanOutFlat = useCallback(
+    (kind: "remove" | "comment", msg: unknown) => {
       const recipients = loadRoomMemberIds(spaceId);
       window.dispatchEvent(
         new CustomEvent(`aregoland-send-room-task-${kind}`, {
@@ -160,26 +187,36 @@ export default function RoomTaskManagerSection({
         createdBy: myAregolandId,
       };
       const task = addRoomTask(spaceId, input);
-      fanOut("upsert", { _t: "room_task_upsert", spaceId, task });
+      fanOutRoomTaskUpsert(spaceId, task);
       refresh();
     },
-    [spaceId, myAregolandId, fanOut, refresh],
+    [spaceId, myAregolandId, refresh],
   );
 
   const handleUpdate = useCallback(
     (taskId: string, patch: RoomTaskPatch) => {
       const updated = updateRoomTask(spaceId, taskId, patch);
       if (!updated) return;
-      fanOut("upsert", { _t: "room_task_upsert", spaceId, task: updated });
+      fanOutRoomTaskUpsert(spaceId, updated);
       refresh();
     },
-    [spaceId, fanOut, refresh],
+    [spaceId, refresh],
   );
 
   const handleDelete = useCallback(
-    (taskId: string) => {
+    async (taskId: string) => {
+      const task = tasks.find((t) => t.id === taskId);
+      // S3-Blob mit löschen (Best-Effort) — die Task-Löschung selbst ist
+      // idempotent, deshalb darf der S3-Call ruhig fehlschlagen.
+      if (task?.proofAttachment) {
+        try {
+          await deleteRoomTaskAttachment(task.proofAttachment, myAregolandId);
+        } catch (err) {
+          console.warn("[RoomTaskAttachment] delete failed:", err);
+        }
+      }
       removeRoomTask(spaceId, taskId);
-      fanOut("remove", {
+      fanOutFlat("remove", {
         _t: "room_task_remove",
         spaceId,
         taskId,
@@ -187,7 +224,7 @@ export default function RoomTaskManagerSection({
       });
       refresh();
     },
-    [spaceId, fanOut, refresh],
+    [spaceId, tasks, myAregolandId, fanOutFlat, refresh],
   );
 
   const handleAddComment = useCallback(
@@ -199,10 +236,50 @@ export default function RoomTaskManagerSection({
         authorId: myAregolandId,
         text: trimmed,
       });
-      fanOut("comment", { _t: "room_task_comment", spaceId, comment });
+      fanOutFlat("comment", { _t: "room_task_comment", spaceId, comment });
       refresh();
     },
-    [spaceId, myAregolandId, fanOut, refresh],
+    [spaceId, myAregolandId, fanOutFlat, refresh],
+  );
+
+  /**
+   * Nachweis-Upload (1158e). Verschlüsselt + lädt hoch, schreibt das
+   * `proofAttachment`-Metadatum in den RoomTask und verteilt visibility-aware.
+   * Wirft Fehler nach oben — Row zeigt sie inline an.
+   */
+  const handleUploadAttachment = useCallback(
+    async (taskId: string, file: File) => {
+      const attachment = await uploadRoomTaskAttachment({
+        spaceId,
+        file,
+        uploadedBy: myAregolandId,
+      });
+      // Alten Anhang (falls vorhanden) aus dem Bucket räumen — Best-Effort.
+      const prev = loadRoomTasks(spaceId).find((t) => t.id === taskId)?.proofAttachment;
+      if (prev && prev.s3Key !== attachment.s3Key) {
+        try {
+          await deleteRoomTaskAttachment(prev, myAregolandId);
+        } catch (err) {
+          console.warn("[RoomTaskAttachment] cleanup of previous failed:", err);
+        }
+      }
+      handleUpdate(taskId, { proofAttachment: attachment });
+    },
+    [spaceId, myAregolandId, handleUpdate],
+  );
+
+  const handleRemoveAttachment = useCallback(
+    async (taskId: string) => {
+      const current = loadRoomTasks(spaceId).find((t) => t.id === taskId)?.proofAttachment;
+      if (!current) return;
+      try {
+        await deleteRoomTaskAttachment(current, myAregolandId);
+      } catch (err) {
+        console.warn("[RoomTaskAttachment] delete failed:", err);
+      }
+      handleUpdate(taskId, { proofAttachment: undefined });
+    },
+    [spaceId, myAregolandId, handleUpdate],
   );
 
   const sortedTasks = useMemo(() => {
@@ -254,6 +331,8 @@ export default function RoomTaskManagerSection({
               handleUpdate(task.id, { status });
               if (comment && comment.trim()) handleAddComment(task.id, comment);
             }}
+            onUploadAttachment={(file) => handleUploadAttachment(task.id, file)}
+            onRemoveAttachment={() => handleRemoveAttachment(task.id)}
           />
         ))}
       </div>
@@ -318,6 +397,8 @@ interface RoomTaskRowProps {
   onDelete: () => void;
   onAddComment: (text: string) => void;
   onStatusChange: (status: RoomTaskStatus, comment?: string) => void;
+  onUploadAttachment: (file: File) => Promise<void>;
+  onRemoveAttachment: () => Promise<void>;
 }
 
 function RoomTaskRow({
@@ -331,6 +412,8 @@ function RoomTaskRow({
   onDelete,
   onAddComment,
   onStatusChange,
+  onUploadAttachment,
+  onRemoveAttachment,
 }: RoomTaskRowProps) {
   const { t } = useTranslation();
 
@@ -475,6 +558,17 @@ function RoomTaskRow({
         </button>
       )}
 
+      {/* Nachweis-Block (1158e) — Upload für Assignee, Preview für Berechtigte */}
+      <ProofSection
+        task={task}
+        isCreator={isCreator}
+        isAssignee={isAssignee}
+        myAregolandId={myAregolandId}
+        onUploadAttachment={onUploadAttachment}
+        onRemoveAttachment={onRemoveAttachment}
+        onUpdate={onUpdate}
+      />
+
       {/* Status-Workflow-Aktionen */}
       <StatusActions
         task={task}
@@ -584,6 +678,12 @@ function StatusActions({
     onClick: () => void;
   }> = [];
 
+  const hasProof = !!task.proofAttachment;
+  // 1158e: Bei proofRequired muss erst ein Nachweis hoch, bevor der
+  // Aufgabensteller akzeptieren kann. Der Zugewiesene darf in dem Fall
+  // nicht direkt auf "Erledigt" — Workflow geht über Creator-Akzeptanz.
+  const blockAssigneeDone = task.proofRequired && !hasProof;
+
   // Assignee-Aktionen
   if (isAssignee) {
     if (task.status === "open") {
@@ -599,7 +699,8 @@ function StatusActions({
         color: "bg-gray-700 hover:bg-gray-600 text-gray-200",
         onClick: () => onSetRejectMode(true),
       });
-    } else if (task.status === "in_progress") {
+    } else if (task.status === "in_progress" && !task.proofRequired) {
+      // Ohne Nachweis-Pflicht darf der Zugewiesene direkt auf erledigt.
       buttons.push({
         key: "done",
         label: t("spaces.roomTasks.actionDone"),
@@ -609,8 +710,23 @@ function StatusActions({
     }
   }
 
-  // Creator-Aktionen (Akzeptanz/Zurückweisung des Nachweis-Schritts)
+  // Creator-Aktionen
   if (isCreator) {
+    // 1158e: Nachweis vorhanden + Status nicht abgeschlossen → Akzeptanz-Schritt.
+    if (hasProof && (task.status === "open" || task.status === "in_progress")) {
+      buttons.push({
+        key: "proof_accept",
+        label: t("spaces.roomTasks.proofAccept"),
+        color: "bg-green-600 hover:bg-green-500 text-white",
+        onClick: () => onChange("done"),
+      });
+      buttons.push({
+        key: "proof_reject",
+        label: t("spaces.roomTasks.proofReject"),
+        color: "bg-red-600/80 hover:bg-red-500 text-white",
+        onClick: () => onSetRejectMode(true),
+      });
+    }
     if (task.status === "done") {
       buttons.push({
         key: "reopen",
@@ -627,11 +743,20 @@ function StatusActions({
         onClick: () => onChange("open"),
       });
     }
-    // Creator kann jederzeit auf "Anfangen"/"Ablehnen" verzichten — Edit-Pfad
-    // läuft über die Felder oben.
   }
 
-  if (buttons.length === 0 && !rejectMode) return null;
+  const showAwaitingProofHint =
+    isAssignee && task.status === "in_progress" && blockAssigneeDone;
+  const showAwaitingReviewHint =
+    isAssignee && task.status === "in_progress" && hasProof && task.proofRequired;
+
+  if (
+    buttons.length === 0 &&
+    !rejectMode &&
+    !showAwaitingProofHint &&
+    !showAwaitingReviewHint
+  )
+    return null;
 
   if (rejectMode) {
     return (
@@ -668,16 +793,290 @@ function StatusActions({
   }
 
   return (
-    <div className="flex flex-wrap gap-2">
-      {buttons.map((b) => (
+    <div className="space-y-2">
+      {showAwaitingProofHint && (
+        <div className="text-[11px] text-amber-300/80">
+          {t("spaces.roomTasks.proofRequiredHint")}
+        </div>
+      )}
+      {showAwaitingReviewHint && (
+        <div className="text-[11px] text-blue-300/80">
+          {t("spaces.roomTasks.proofAwaitingReview")}
+        </div>
+      )}
+      {buttons.length > 0 && (
+        <div className="flex flex-wrap gap-2">
+          {buttons.map((b) => (
+            <button
+              key={b.key}
+              onClick={b.onClick}
+              className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors ${b.color}`}
+            >
+              {b.label}
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ── ProofSection: Upload + Preview für Raum-Task-Nachweise (1158e) ──────────
+
+interface ProofSectionProps {
+  task: RoomTask;
+  isCreator: boolean;
+  isAssignee: boolean;
+  myAregolandId: string;
+  onUploadAttachment: (file: File) => Promise<void>;
+  onRemoveAttachment: () => Promise<void>;
+  onUpdate: (patch: RoomTaskPatch) => void;
+}
+
+function ProofSection({
+  task,
+  isCreator,
+  isAssignee,
+  myAregolandId,
+  onUploadAttachment,
+  onRemoveAttachment,
+  onUpdate,
+}: ProofSectionProps) {
+  const { t } = useTranslation();
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const [uploading, setUploading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const attachment = task.proofAttachment;
+  const canSeeProof =
+    !!attachment &&
+    (task.proofVisibility === "whole_space" ||
+      isCreator ||
+      attachment.uploadedBy === myAregolandId ||
+      task.assignedTo.includes(myAregolandId));
+
+  const canUpload =
+    isAssignee &&
+    task.status !== "done" &&
+    (task.proofRequired || !!attachment); // freiwillig, wenn keine Pflicht — über Toggle abgedeckt
+
+  // Wenn weder Upload-Möglichkeit noch Sicht — Section komplett aus.
+  if (!canUpload && !canSeeProof) return null;
+
+  const pickFile = () => {
+    setError(null);
+    fileInputRef.current?.click();
+  };
+
+  const onFileChosen = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = ""; // reset input
+    if (!file) return;
+    setUploading(true);
+    setError(null);
+    try {
+      await onUploadAttachment(file);
+      // Re-Upload aus 'rejected' bringt die Aufgabe automatisch zurück
+      // in den Prüf-Modus.
+      if (task.status === "rejected") {
+        onUpdate({ status: "in_progress" });
+      }
+    } catch (err) {
+      if (err instanceof UnsupportedMimeTypeError) {
+        setError(t("spaces.roomTasks.proofUnsupportedType"));
+      } else if (err instanceof AttachmentTooLargeError) {
+        setError(
+          t("spaces.roomTasks.proofTooLarge", {
+            mb: Math.round(MAX_ATTACHMENT_SIZE / (1024 * 1024)),
+          }),
+        );
+      } else {
+        console.error("[ProofUpload] Fehler:", err);
+        setError(t("spaces.roomTasks.proofError"));
+      }
+    } finally {
+      setUploading(false);
+    }
+  };
+
+  const handleRemove = async () => {
+    setError(null);
+    setUploading(true);
+    try {
+      await onRemoveAttachment();
+    } catch (err) {
+      console.error("[ProofRemove] Fehler:", err);
+      setError(t("spaces.roomTasks.proofError"));
+    } finally {
+      setUploading(false);
+    }
+  };
+
+  return (
+    <div className="rounded-lg border border-gray-700 bg-gray-900/40 p-3 space-y-2">
+      <div className="flex items-center gap-2 text-[10px] uppercase tracking-wider text-gray-400 font-semibold">
+        <Paperclip size={12} />
+        {t("spaces.roomTasks.proofTitle")}
+      </div>
+
+      {attachment && canSeeProof && (
+        <ProofPreview attachment={attachment} myAregolandId={myAregolandId} />
+      )}
+      {attachment && !canSeeProof && (
+        <div className="text-[11px] text-gray-500 italic">
+          {t("spaces.roomTasks.proofRestrictedHint")}
+        </div>
+      )}
+
+      {canUpload && (
+        <div className="flex flex-wrap gap-2 items-center">
+          <input
+            ref={fileInputRef}
+            type="file"
+            className="hidden"
+            accept={ACCEPTED_MIME_TYPES.join(",")}
+            onChange={onFileChosen}
+          />
+          <button
+            type="button"
+            onClick={pickFile}
+            disabled={uploading}
+            className="px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-500 disabled:bg-gray-700 disabled:text-gray-500 text-white text-xs font-semibold transition-colors"
+          >
+            {uploading
+              ? t("spaces.roomTasks.proofUploading")
+              : attachment
+                ? t("spaces.roomTasks.proofReplace")
+                : t("spaces.roomTasks.proofUpload")}
+          </button>
+          {attachment && attachment.uploadedBy === myAregolandId && (
+            <button
+              type="button"
+              onClick={handleRemove}
+              disabled={uploading}
+              className="flex items-center gap-1 px-3 py-1.5 rounded-lg bg-gray-700 hover:bg-gray-600 text-xs text-gray-200 font-medium transition-colors disabled:opacity-50"
+            >
+              <Trash2 size={12} />
+              {t("spaces.roomTasks.proofRemove")}
+            </button>
+          )}
+        </div>
+      )}
+      {error && (
+        <div className="text-[11px] text-red-300">{error}</div>
+      )}
+    </div>
+  );
+}
+
+// ── ProofPreview ───────────────────────────────────────────────────────────
+
+interface ProofPreviewProps {
+  attachment: RoomTaskAttachment;
+  myAregolandId: string;
+}
+
+function ProofPreview({ attachment, myAregolandId }: ProofPreviewProps) {
+  const { t } = useTranslation();
+  const [objectUrl, setObjectUrl] = useState<string | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const isImage = isImageAttachment(attachment);
+  const isPdf = isPdfAttachment(attachment);
+
+  // Lazy-Load: erst beim Klick herunterladen + entschlüsseln. Bei Bildern
+  // mit kleinem Größenfilter (<3 MB) direkt inline laden für Preview-UX.
+  useEffect(() => {
+    let cancelled = false;
+    let revoke: string | null = null;
+    if (isImage && attachment.size < 3 * 1024 * 1024) {
+      setLoading(true);
+      setError(null);
+      downloadRoomTaskAttachment(attachment, myAregolandId)
+        .then((blob) => {
+          if (cancelled) return;
+          const url = URL.createObjectURL(blob);
+          revoke = url;
+          setObjectUrl(url);
+        })
+        .catch((err) => {
+          if (cancelled) return;
+          console.error("[ProofPreview] Fehler:", err);
+          setError(t("spaces.roomTasks.proofError"));
+        })
+        .finally(() => {
+          if (!cancelled) setLoading(false);
+        });
+    }
+    return () => {
+      cancelled = true;
+      if (revoke) URL.revokeObjectURL(revoke);
+    };
+  }, [attachment, myAregolandId, isImage, t]);
+
+  const handleOpen = async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      const blob = await downloadRoomTaskAttachment(attachment, myAregolandId);
+      const url = URL.createObjectURL(blob);
+      // Anker bauen: für Bilder neue Tab, für PDFs neue Tab, sonst Download.
+      const a = document.createElement("a");
+      a.href = url;
+      a.target = "_blank";
+      a.rel = "noopener";
+      if (!isImage && !isPdf) a.download = attachment.fileName || "nachweis";
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      // 60 s offen halten — Browser kann Tab eventuell noch laden.
+      setTimeout(() => URL.revokeObjectURL(url), 60_000);
+    } catch (err) {
+      console.error("[ProofPreview] open failed:", err);
+      setError(t("spaces.roomTasks.proofError"));
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  return (
+    <div className="space-y-2">
+      <div className="flex items-center gap-2 text-[11px] text-gray-300">
+        {isImage ? <ImageIcon size={14} /> : <FileText size={14} />}
+        <span className="truncate">{attachment.fileName || attachment.id}</span>
+        <span className="text-gray-500">
+          · {(attachment.size / 1024).toFixed(0)} KB
+        </span>
+      </div>
+      {isImage && objectUrl && (
         <button
-          key={b.key}
-          onClick={b.onClick}
-          className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors ${b.color}`}
+          type="button"
+          onClick={handleOpen}
+          className="block w-full overflow-hidden rounded-lg border border-gray-700 bg-black/40"
         >
-          {b.label}
+          <img
+            src={objectUrl}
+            alt={attachment.fileName}
+            className="max-h-64 w-auto mx-auto object-contain"
+          />
         </button>
-      ))}
+      )}
+      {(!isImage || !objectUrl) && (
+        <button
+          type="button"
+          onClick={handleOpen}
+          disabled={loading}
+          className="px-3 py-1.5 rounded-lg bg-gray-700 hover:bg-gray-600 text-xs text-gray-200 font-semibold transition-colors disabled:opacity-50"
+        >
+          {loading
+            ? t("spaces.roomTasks.proofLoading")
+            : t("spaces.roomTasks.proofOpen")}
+        </button>
+      )}
+      {error && (
+        <div className="text-[11px] text-red-300">{error}</div>
+      )}
     </div>
   );
 }

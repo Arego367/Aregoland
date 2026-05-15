@@ -18,6 +18,7 @@ import type {
   RoomTask,
   RoomTaskStatus,
   RoomTaskProofVisibility,
+  RoomTaskAttachment,
   RoomTaskComment,
 } from '@/app/types';
 import { isChildAccount } from '@/app/lib/child-lock';
@@ -85,7 +86,7 @@ export interface RoomTaskInput {
   status?: RoomTaskStatus;
   proofRequired?: boolean;
   proofVisibility?: RoomTaskProofVisibility;
-  proofAttachmentId?: string;
+  proofAttachment?: RoomTaskAttachment;
   tags?: string[];
   createdBy: string;
 }
@@ -102,7 +103,7 @@ export function addRoomTask(spaceId: string, input: RoomTaskInput): RoomTask {
     status: input.status ?? 'open',
     proofRequired: input.proofRequired ?? false,
     proofVisibility: input.proofVisibility ?? 'requester_and_assignee',
-    proofAttachmentId: input.proofAttachmentId,
+    proofAttachment: input.proofAttachment,
     tags: input.tags ?? [],
     createdBy: input.createdBy,
     createdAt: now,
@@ -253,4 +254,59 @@ export function loadRoomMemberIds(spaceId: string): string[] {
     if (m.aregolandId) ids.add(m.aregolandId);
   }
   return Array.from(ids);
+}
+
+/**
+ * Visibility-aware Fan-Out für `room_task_upsert` (1158e).
+ *
+ * - `whole_space` (oder kein Attachment): volle Task an alle Mitglieder.
+ * - `requester_and_assignee` + Attachment: volle Task nur an Aufgabensteller
+ *   + Zugewiesene; an alle anderen wird `proofAttachment` gestrippt verteilt.
+ *
+ * Wir streuen den Per-Attachment-Key trotzdem nur an Berechtigte — auch
+ * wenn die S3-Datei verschlüsselt liegt, soll der Schlüssel nicht breiter
+ * verteilt werden als nötig.
+ */
+export function fanOutRoomTaskUpsert(spaceId: string, task: RoomTask): void {
+  const allMembers = loadRoomMemberIds(spaceId);
+  const restricted =
+    !!task.proofAttachment && task.proofVisibility === 'requester_and_assignee';
+
+  if (!restricted) {
+    window.dispatchEvent(
+      new CustomEvent('aregoland-send-room-task-upsert', {
+        detail: {
+          msg: { _t: 'room_task_upsert', spaceId, task },
+          recipientAregolandIds: allMembers,
+        },
+      }),
+    );
+    return;
+  }
+
+  const allowed = new Set<string>([task.createdBy, ...task.assignedTo]);
+  const allowedList = allMembers.filter((id) => allowed.has(id));
+  const restList = allMembers.filter((id) => !allowed.has(id));
+
+  if (allowedList.length > 0) {
+    window.dispatchEvent(
+      new CustomEvent('aregoland-send-room-task-upsert', {
+        detail: {
+          msg: { _t: 'room_task_upsert', spaceId, task },
+          recipientAregolandIds: allowedList,
+        },
+      }),
+    );
+  }
+  if (restList.length > 0) {
+    const stripped: RoomTask = { ...task, proofAttachment: undefined };
+    window.dispatchEvent(
+      new CustomEvent('aregoland-send-room-task-upsert', {
+        detail: {
+          msg: { _t: 'room_task_upsert', spaceId, task: stripped },
+          recipientAregolandIds: restList,
+        },
+      }),
+    );
+  }
 }

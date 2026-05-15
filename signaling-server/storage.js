@@ -55,6 +55,23 @@ export async function getFileUrl(key) {
 }
 
 /**
+ * Presigned PUT-URL erzeugen — Client lädt verschlüsselten Blob direkt zu S3.
+ * 15 min gültig, ContentType ist in der Signatur eingebrannt (Client muss
+ * exakt diesen Header beim PUT senden).
+ *
+ * @param {string} key — Pfad/Name im Bucket
+ * @param {string} contentType — MIME-Type (z.B. "application/octet-stream")
+ * @returns {Promise<string>} — Signierte PUT-URL
+ */
+export async function getUploadUrl(key, contentType) {
+  return getSignedUrl(s3, new PutObjectCommand({
+    Bucket: BUCKET,
+    Key: key,
+    ContentType: contentType,
+  }), { expiresIn: 900 });
+}
+
+/**
  * Datei loeschen.
  * @param {string} key — Pfad/Name im Bucket
  */

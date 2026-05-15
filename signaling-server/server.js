@@ -78,7 +78,7 @@ import { createServer } from 'http';
 import { WebSocketServer } from 'ws';
 import { readFileSync, existsSync } from 'fs';
 import { openDb } from './db.js';
-import { testConnection as testStorage, uploadFile, getFileUrl, deleteFile } from './storage.js';
+import { testConnection as testStorage, uploadFile, getFileUrl, getUploadUrl, deleteFile } from './storage.js';
 
 const PORT = process.env.PORT || 3001;
 const CHARSET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
@@ -3702,6 +3702,99 @@ const server = createServer(async (req, res) => {
       console.error('[Report-Stolen] Fehler:', err.message);
       res.writeHead(500, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ error: 'report_stolen_failed' }));
+    }
+    return;
+  }
+
+  // ── Room-Task-Attachments (1158e) — Presigned PUT/GET/DELETE für Nachweis-Blobs ──
+  //
+  // Client verschlüsselt Foto/PDF lokal (AES-GCM-256), holt eine Presigned-URL
+  // hier ab und PUT'tet den verschlüsselten Blob direkt zu Hetzner. Server
+  // sieht weder Plaintext noch Schlüssel — die Schlüssel liegen im RoomTask-
+  // Datenmodell und reisen über den Räume-Sync (selbst Ende-zu-Ende).
+  //
+  // Auth: x-aregoland-id-Header. Reicht aus, um Zufalls-Bots aus dem Bucket
+  // zu halten — die eigentliche Privatsphäre der Inhalte garantiert die
+  // clientseitige Verschlüsselung.
+  //
+  // Key-Format: room-task-attachments/<spaceId>/<attachmentId>
+  // spaceId/attachmentId müssen Alphanumerisch+Bindestrich sein (Pfad-Safety).
+  if (req.method === 'POST' && (
+    req.url === '/room-task-attachments/upload-url' ||
+    req.url === '/room-task-attachments/download-url' ||
+    req.url === '/room-task-attachments/delete'
+  )) {
+    const action = req.url.split('/').pop(); // upload-url | download-url | delete
+    try {
+      const aregolandId = req.headers['x-aregoland-id'];
+      if (!aregolandId || typeof aregolandId !== 'string') {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'x-aregoland-id Header erforderlich' }));
+        return;
+      }
+      const authRows = db.exec(
+        `SELECT 1 FROM user_auth WHERE aregoland_id = ?`,
+        [aregolandId]
+      );
+      if (!authRows.length || !authRows[0].values.length) {
+        res.writeHead(403, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'aregoland_id_not_found' }));
+        return;
+      }
+
+      const body = await readBody(req);
+      const parsed = JSON.parse(body || '{}');
+      const safe = /^[A-Za-z0-9_-]+$/;
+
+      if (action === 'upload-url') {
+        const { spaceId, attachmentId, mimeType } = parsed;
+        if (!spaceId || !attachmentId || !mimeType) {
+          res.writeHead(400, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({ error: 'spaceId, attachmentId, mimeType erforderlich' }));
+          return;
+        }
+        if (!safe.test(spaceId) || !safe.test(attachmentId)) {
+          res.writeHead(400, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({ error: 'spaceId/attachmentId nur A-Z 0-9 _ -' }));
+          return;
+        }
+        const s3Key = `room-task-attachments/${spaceId}/${attachmentId}`;
+        // Client lädt encrypted-ciphertext hoch → Content-Type ist immer octet-stream.
+        const url = await getUploadUrl(s3Key, 'application/octet-stream');
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ ok: true, url, s3Key }));
+        return;
+      }
+
+      if (action === 'download-url') {
+        const { s3Key } = parsed;
+        if (!s3Key || typeof s3Key !== 'string' || !s3Key.startsWith('room-task-attachments/')) {
+          res.writeHead(400, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({ error: 'gültiger s3Key (room-task-attachments/...) erforderlich' }));
+          return;
+        }
+        const url = await getFileUrl(s3Key);
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ ok: true, url }));
+        return;
+      }
+
+      if (action === 'delete') {
+        const { s3Key } = parsed;
+        if (!s3Key || typeof s3Key !== 'string' || !s3Key.startsWith('room-task-attachments/')) {
+          res.writeHead(400, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({ error: 'gültiger s3Key (room-task-attachments/...) erforderlich' }));
+          return;
+        }
+        await deleteFile(s3Key);
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ ok: true }));
+        return;
+      }
+    } catch (err) {
+      console.error('[RoomTaskAttachments] Fehler:', err.message);
+      res.writeHead(500, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ error: 'attachment_op_failed' }));
     }
     return;
   }

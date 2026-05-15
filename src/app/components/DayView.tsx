@@ -101,6 +101,7 @@ import {
   updateRoomTask,
   addRoomTaskComment,
   loadRoomMemberIds,
+  fanOutRoomTaskUpsert,
 } from "@/app/lib/room-tasks";
 
 const EVENTS_KEY = "aregoland_calendar_events";
@@ -647,15 +648,10 @@ export default function DayView({
     ) => {
       const updated = updateRoomTask(spaceId, taskId, { status: next });
       if (!updated) return;
+      // 1158e: visibility-aware Split — bei Nachweis-Restriction reisen
+      // proofAttachment-Felder nur zu Aufgabensteller + Zugewiesenen.
+      fanOutRoomTaskUpsert(spaceId, updated);
       const recipients = loadRoomMemberIds(spaceId);
-      window.dispatchEvent(
-        new CustomEvent("aregoland-send-room-task-upsert", {
-          detail: {
-            msg: { _t: "room_task_upsert", spaceId, task: updated },
-            recipientAregolandIds: recipients,
-          },
-        }),
-      );
       if (reason && reason.trim().length > 0 && myAregolandId) {
         const comment = addRoomTaskComment(spaceId, {
           roomTaskId: taskId,
