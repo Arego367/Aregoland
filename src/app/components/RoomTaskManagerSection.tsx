@@ -1,0 +1,891 @@
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { useTranslation } from "react-i18next";
+import { Calendar as CalendarIcon, MessageSquare, Tag as TagIcon, Users as UsersIcon } from "lucide-react";
+import { EntityManagerRow } from "./EntityManagerSheet";
+import {
+  loadRoomTasks,
+  loadRoomTaskComments,
+  addRoomTask,
+  updateRoomTask,
+  removeRoomTask,
+  addRoomTaskComment,
+  loadRoomMemberIds,
+  type RoomTaskInput,
+  type RoomTaskPatch,
+} from "@/app/lib/room-tasks";
+import type {
+  RoomTask,
+  RoomTaskComment,
+  RoomTaskProofVisibility,
+  RoomTaskStatus,
+} from "@/app/types";
+
+// ── RoomTaskManagerSection ──────────────────────────────────────────────────
+//
+// Inline-Sektion für den Aufgaben-Tab im Räume-Screen (1158b). Folgt dem
+// Manager-Pattern aus 5.43 (`EntityManagerRow` + gestrichelter Add-Button +
+// zweistufiger Trash + Akkordeon-Aufklapp), nutzt aber **keine** Sheet-Hülle —
+// die Sektion lebt direkt im Tab-Body (ohne Modal-Overlay). Storage und Sync
+// kommen aus der Foundation 1158a (`room-tasks.ts`, `room-task-pending.ts`).
+
+export interface RoomTaskManagerSectionProps {
+  spaceId: string;
+  myAregolandId: string;
+  /** Mitglieder mit Anzeigenamen (für Zuweisungs-Picker und Author-Labels). */
+  members: Array<{ aregolandId: string; displayName: string }>;
+  /** Darf der aktuelle Nutzer Aufgaben anlegen? Aus `createAllowed` (Foundation). */
+  canCreate: boolean;
+}
+
+interface FormState {
+  title: string;
+  description: string;
+  assignedTo: string[];
+  dueDate: string;
+  tags: string;
+  proofRequired: boolean;
+  proofVisibility: RoomTaskProofVisibility;
+}
+
+const EMPTY_FORM: FormState = {
+  title: "",
+  description: "",
+  assignedTo: [],
+  dueDate: "",
+  tags: "",
+  proofRequired: false,
+  proofVisibility: "requester_and_assignee",
+};
+
+function tagsFromString(input: string): string[] {
+  return input
+    .split(",")
+    .map((s) => s.trim())
+    .filter((s) => s.length > 0);
+}
+
+function tagsToString(tags: string[]): string {
+  return tags.join(", ");
+}
+
+function formatDate(iso: string | undefined, locale: string): string {
+  if (!iso) return "";
+  try {
+    return new Date(iso + "T00:00:00").toLocaleDateString(locale, {
+      day: "2-digit",
+      month: "short",
+      year: "numeric",
+    });
+  } catch {
+    return iso;
+  }
+}
+
+function formatDateTime(iso: string, locale: string): string {
+  try {
+    return new Date(iso).toLocaleString(locale, {
+      day: "2-digit",
+      month: "short",
+      hour: "2-digit",
+      minute: "2-digit",
+    });
+  } catch {
+    return iso;
+  }
+}
+
+export default function RoomTaskManagerSection({
+  spaceId,
+  myAregolandId,
+  members,
+  canCreate,
+}: RoomTaskManagerSectionProps) {
+  const { t, i18n } = useTranslation();
+  const locale = i18n.language;
+
+  const [tasks, setTasks] = useState<RoomTask[]>(() => loadRoomTasks(spaceId));
+  const [comments, setComments] = useState<RoomTaskComment[]>(() =>
+    loadRoomTaskComments(spaceId),
+  );
+  const [showAddForm, setShowAddForm] = useState(false);
+  const [addForm, setAddForm] = useState<FormState>(EMPTY_FORM);
+
+  const refresh = useCallback(() => {
+    setTasks(loadRoomTasks(spaceId));
+    setComments(loadRoomTaskComments(spaceId));
+  }, [spaceId]);
+
+  useEffect(() => {
+    refresh();
+  }, [refresh, spaceId]);
+
+  useEffect(() => {
+    const handler = (e: Event) => {
+      const detail = (e as CustomEvent<{ spaceId: string }>).detail;
+      if (!detail?.spaceId || detail.spaceId === spaceId) refresh();
+    };
+    window.addEventListener("aregoland:room-tasks-changed", handler);
+    return () => window.removeEventListener("aregoland:room-tasks-changed", handler);
+  }, [spaceId, refresh]);
+
+  const memberMap = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const m of members) map.set(m.aregolandId, m.displayName);
+    return map;
+  }, [members]);
+
+  const fanOut = useCallback(
+    (kind: "upsert" | "remove" | "comment", msg: unknown) => {
+      const recipients = loadRoomMemberIds(spaceId);
+      window.dispatchEvent(
+        new CustomEvent(`aregoland-send-room-task-${kind}`, {
+          detail: { msg, recipientAregolandIds: recipients },
+        }),
+      );
+    },
+    [spaceId],
+  );
+
+  const handleCreate = useCallback(
+    (form: FormState) => {
+      if (!form.title.trim()) return;
+      const input: RoomTaskInput = {
+        title: form.title.trim(),
+        description: form.description.trim() || undefined,
+        assignedTo: form.assignedTo,
+        dueDate: form.dueDate || undefined,
+        proofRequired: form.proofRequired,
+        proofVisibility: form.proofVisibility,
+        tags: tagsFromString(form.tags),
+        createdBy: myAregolandId,
+      };
+      const task = addRoomTask(spaceId, input);
+      fanOut("upsert", { _t: "room_task_upsert", spaceId, task });
+      refresh();
+    },
+    [spaceId, myAregolandId, fanOut, refresh],
+  );
+
+  const handleUpdate = useCallback(
+    (taskId: string, patch: RoomTaskPatch) => {
+      const updated = updateRoomTask(spaceId, taskId, patch);
+      if (!updated) return;
+      fanOut("upsert", { _t: "room_task_upsert", spaceId, task: updated });
+      refresh();
+    },
+    [spaceId, fanOut, refresh],
+  );
+
+  const handleDelete = useCallback(
+    (taskId: string) => {
+      removeRoomTask(spaceId, taskId);
+      fanOut("remove", {
+        _t: "room_task_remove",
+        spaceId,
+        taskId,
+        removedAt: new Date().toISOString(),
+      });
+      refresh();
+    },
+    [spaceId, fanOut, refresh],
+  );
+
+  const handleAddComment = useCallback(
+    (taskId: string, text: string) => {
+      const trimmed = text.trim();
+      if (!trimmed) return;
+      const comment = addRoomTaskComment(spaceId, {
+        roomTaskId: taskId,
+        authorId: myAregolandId,
+        text: trimmed,
+      });
+      fanOut("comment", { _t: "room_task_comment", spaceId, comment });
+      refresh();
+    },
+    [spaceId, myAregolandId, fanOut, refresh],
+  );
+
+  const sortedTasks = useMemo(() => {
+    return [...tasks].sort((a, b) => {
+      const aDone = a.status === "done" || a.status === "rejected";
+      const bDone = b.status === "done" || b.status === "rejected";
+      if (aDone !== bDone) return aDone ? 1 : -1;
+      const aDue = a.dueDate ?? "￿";
+      const bDue = b.dueDate ?? "￿";
+      if (aDue !== bDue) return aDue.localeCompare(bDue);
+      return (a.createdAt ?? "").localeCompare(b.createdAt ?? "");
+    });
+  }, [tasks]);
+
+  const openCount = tasks.filter(
+    (x) => x.status === "open" || x.status === "in_progress",
+  ).length;
+  const totalCount = tasks.length;
+
+  return (
+    <div className="space-y-3">
+      {/* Header mit Counter */}
+      <div className="px-1 text-xs text-gray-400 font-medium">
+        {t("spaces.roomTasks.counter", { open: openCount, total: totalCount })}
+      </div>
+
+      {/* Liste */}
+      <div className="space-y-2">
+        {sortedTasks.length === 0 && (
+          <div className="text-center text-sm text-gray-500 py-6">
+            {t("spaces.roomTasks.empty")}
+          </div>
+        )}
+        {sortedTasks.map((task) => (
+          <RoomTaskRow
+            key={task.id}
+            task={task}
+            comments={comments
+              .filter((c) => c.roomTaskId === task.id)
+              .sort((a, b) => a.createdAt.localeCompare(b.createdAt))}
+            members={members}
+            memberMap={memberMap}
+            myAregolandId={myAregolandId}
+            locale={locale}
+            onUpdate={(patch) => handleUpdate(task.id, patch)}
+            onDelete={() => handleDelete(task.id)}
+            onAddComment={(text) => handleAddComment(task.id, text)}
+            onStatusChange={(status, comment) => {
+              handleUpdate(task.id, { status });
+              if (comment && comment.trim()) handleAddComment(task.id, comment);
+            }}
+          />
+        ))}
+      </div>
+
+      {/* + Aufgabe (nur für Berechtigte) */}
+      {canCreate && !showAddForm && (
+        <button
+          onClick={() => {
+            setAddForm(EMPTY_FORM);
+            setShowAddForm(true);
+          }}
+          className="w-full py-3 rounded-2xl border border-dashed border-gray-600 text-gray-400 hover:text-white hover:border-gray-400 text-sm font-bold transition-colors"
+        >
+          + {t("spaces.roomTasks.add")}
+        </button>
+      )}
+      {canCreate && showAddForm && (
+        <div className="rounded-2xl border border-gray-700 bg-gray-800/50 p-4 space-y-3">
+          <RoomTaskFormFields
+            form={addForm}
+            members={members}
+            onChange={setAddForm}
+          />
+          <div className="flex gap-2">
+            <button
+              onClick={() => {
+                handleCreate(addForm);
+                setAddForm(EMPTY_FORM);
+                setShowAddForm(false);
+              }}
+              disabled={!addForm.title.trim()}
+              className="flex-1 py-2 rounded-lg bg-blue-600 hover:bg-blue-500 disabled:bg-gray-700 disabled:text-gray-500 text-white text-sm font-semibold transition-colors"
+            >
+              {t("spaces.roomTasks.save")}
+            </button>
+            <button
+              onClick={() => {
+                setAddForm(EMPTY_FORM);
+                setShowAddForm(false);
+              }}
+              className="px-4 py-2 rounded-lg bg-gray-700 hover:bg-gray-600 text-sm text-gray-200 transition-colors"
+            >
+              {t("common.cancel")}
+            </button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ── RoomTaskRow ─────────────────────────────────────────────────────────────
+
+interface RoomTaskRowProps {
+  task: RoomTask;
+  comments: RoomTaskComment[];
+  members: Array<{ aregolandId: string; displayName: string }>;
+  memberMap: Map<string, string>;
+  myAregolandId: string;
+  locale: string;
+  onUpdate: (patch: RoomTaskPatch) => void;
+  onDelete: () => void;
+  onAddComment: (text: string) => void;
+  onStatusChange: (status: RoomTaskStatus, comment?: string) => void;
+}
+
+function RoomTaskRow({
+  task,
+  comments,
+  members,
+  memberMap,
+  myAregolandId,
+  locale,
+  onUpdate,
+  onDelete,
+  onAddComment,
+  onStatusChange,
+}: RoomTaskRowProps) {
+  const { t } = useTranslation();
+
+  const isCreator = task.createdBy === myAregolandId;
+  const isAssignee = task.assignedTo.includes(myAregolandId);
+  const canEdit = isCreator;
+
+  const [form, setForm] = useState<FormState>(() => ({
+    title: task.title,
+    description: task.description ?? "",
+    assignedTo: task.assignedTo,
+    dueDate: task.dueDate ?? "",
+    tags: tagsToString(task.tags),
+    proofRequired: task.proofRequired,
+    proofVisibility: task.proofVisibility,
+  }));
+
+  // Re-sync local form when the task changes from outside (P2P-Sync)
+  useEffect(() => {
+    setForm({
+      title: task.title,
+      description: task.description ?? "",
+      assignedTo: task.assignedTo,
+      dueDate: task.dueDate ?? "",
+      tags: tagsToString(task.tags),
+      proofRequired: task.proofRequired,
+      proofVisibility: task.proofVisibility,
+    });
+  }, [task]);
+
+  const [commentDraft, setCommentDraft] = useState("");
+  const [rejectMode, setRejectMode] = useState(false);
+
+  const dirty =
+    form.title !== task.title ||
+    (form.description || "") !== (task.description ?? "") ||
+    JSON.stringify(form.assignedTo) !== JSON.stringify(task.assignedTo) ||
+    (form.dueDate || "") !== (task.dueDate ?? "") ||
+    form.tags !== tagsToString(task.tags) ||
+    form.proofRequired !== task.proofRequired ||
+    form.proofVisibility !== task.proofVisibility;
+
+  const saveEdits = () => {
+    if (!form.title.trim()) return;
+    onUpdate({
+      title: form.title.trim(),
+      description: form.description.trim() || undefined,
+      assignedTo: form.assignedTo,
+      dueDate: form.dueDate || undefined,
+      tags: tagsFromString(form.tags),
+      proofRequired: form.proofRequired,
+      proofVisibility: form.proofVisibility,
+    });
+  };
+
+  const statusBadge = (() => {
+    const map: Record<RoomTaskStatus, { label: string; color: string }> = {
+      open: {
+        label: t("spaces.roomTasks.statusOpen"),
+        color: "bg-gray-500/20 text-gray-300",
+      },
+      in_progress: {
+        label: t("spaces.roomTasks.statusInProgress"),
+        color: "bg-blue-500/20 text-blue-300",
+      },
+      done: {
+        label: t("spaces.roomTasks.statusDone"),
+        color: "bg-green-500/20 text-green-300",
+      },
+      rejected: {
+        label: t("spaces.roomTasks.statusRejected"),
+        color: "bg-red-500/20 text-red-300",
+      },
+    };
+    return map[task.status];
+  })();
+
+  const assigneeNames = task.assignedTo
+    .map((id) => memberMap.get(id) ?? id)
+    .join(", ");
+
+  const preview = (
+    <div className="min-w-0">
+      <div className="flex items-center gap-2 min-w-0">
+        <span
+          className={`text-[10px] uppercase tracking-wider font-bold px-2 py-0.5 rounded ${statusBadge.color}`}
+        >
+          {statusBadge.label}
+        </span>
+        <span
+          className={`text-sm font-semibold truncate ${task.status === "done" ? "line-through opacity-60" : ""}`}
+        >
+          {task.title}
+        </span>
+      </div>
+      <div className="text-[11px] text-gray-500 mt-0.5 flex items-center gap-2 flex-wrap">
+        {task.dueDate && (
+          <span className="flex items-center gap-1">
+            <CalendarIcon size={10} />
+            {formatDate(task.dueDate, locale)}
+          </span>
+        )}
+        {task.assignedTo.length > 0 && (
+          <span className="flex items-center gap-1 truncate">
+            <UsersIcon size={10} />
+            <span className="truncate">{assigneeNames}</span>
+          </span>
+        )}
+        {task.tags.length > 0 && (
+          <span className="flex items-center gap-1">
+            <TagIcon size={10} />
+            {task.tags.slice(0, 3).join(", ")}
+          </span>
+        )}
+        {comments.length > 0 && (
+          <span className="flex items-center gap-1">
+            <MessageSquare size={10} />
+            {comments.length}
+          </span>
+        )}
+      </div>
+    </div>
+  );
+
+  const expanded = (
+    <div className="space-y-3">
+      {/* Edit-Felder (nur Aufgabensteller, sonst read-only Anzeige) */}
+      {canEdit ? (
+        <RoomTaskFormFields form={form} members={members} onChange={setForm} />
+      ) : (
+        <RoomTaskReadOnlyFields task={task} memberMap={memberMap} locale={locale} />
+      )}
+
+      {/* Save für Editier-Pfad */}
+      {canEdit && dirty && (
+        <button
+          onClick={saveEdits}
+          disabled={!form.title.trim()}
+          className="w-full py-2 rounded-lg bg-blue-600 hover:bg-blue-500 disabled:bg-gray-700 disabled:text-gray-500 text-white text-sm font-semibold transition-colors"
+        >
+          {t("spaces.roomTasks.save")}
+        </button>
+      )}
+
+      {/* Status-Workflow-Aktionen */}
+      <StatusActions
+        task={task}
+        isCreator={isCreator}
+        isAssignee={isAssignee}
+        rejectMode={rejectMode}
+        onSetRejectMode={setRejectMode}
+        commentDraft={commentDraft}
+        onSetCommentDraft={setCommentDraft}
+        onChange={(status, comment) => {
+          onStatusChange(status, comment);
+          setRejectMode(false);
+          setCommentDraft("");
+        }}
+      />
+
+      {/* Kommentar-Reihe */}
+      <div className="border-t border-gray-700/50 pt-3 space-y-2">
+        <div className="text-[10px] uppercase tracking-wider text-gray-500 font-semibold">
+          {t("spaces.roomTasks.commentsTitle", { count: comments.length })}
+        </div>
+        {comments.length === 0 && (
+          <div className="text-xs text-gray-600 italic">
+            {t("spaces.roomTasks.commentsEmpty")}
+          </div>
+        )}
+        {comments.map((c) => (
+          <div
+            key={c.id}
+            className="text-xs bg-gray-900/50 border border-gray-800 rounded-lg p-2"
+          >
+            <div className="flex items-center justify-between text-[10px] text-gray-500 mb-1">
+              <span className="font-semibold text-gray-300">
+                {memberMap.get(c.authorId) ?? c.authorId}
+              </span>
+              <span>{formatDateTime(c.createdAt, locale)}</span>
+            </div>
+            <div className="text-gray-200 whitespace-pre-wrap break-words">
+              {c.text}
+            </div>
+          </div>
+        ))}
+
+        {!rejectMode && (
+          <div className="flex gap-2">
+            <input
+              type="text"
+              value={commentDraft}
+              onChange={(e) => setCommentDraft(e.target.value)}
+              placeholder={t("spaces.roomTasks.commentPlaceholder")}
+              className="flex-1 px-3 py-1.5 rounded-lg bg-gray-900 border border-gray-700 text-xs text-white placeholder:text-gray-600"
+            />
+            <button
+              onClick={() => {
+                onAddComment(commentDraft);
+                setCommentDraft("");
+              }}
+              disabled={!commentDraft.trim()}
+              className="px-3 py-1.5 rounded-lg bg-gray-700 hover:bg-gray-600 disabled:bg-gray-800 disabled:text-gray-600 text-xs text-gray-200 font-semibold transition-colors"
+            >
+              {t("spaces.roomTasks.commentSend")}
+            </button>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+
+  return (
+    <EntityManagerRow
+      preview={preview}
+      expandedContent={expanded}
+      onDelete={onDelete}
+    />
+  );
+}
+
+// ── StatusActions ───────────────────────────────────────────────────────────
+
+interface StatusActionsProps {
+  task: RoomTask;
+  isCreator: boolean;
+  isAssignee: boolean;
+  rejectMode: boolean;
+  onSetRejectMode: (v: boolean) => void;
+  commentDraft: string;
+  onSetCommentDraft: (v: string) => void;
+  onChange: (status: RoomTaskStatus, comment?: string) => void;
+}
+
+function StatusActions({
+  task,
+  isCreator,
+  isAssignee,
+  rejectMode,
+  onSetRejectMode,
+  commentDraft,
+  onSetCommentDraft,
+  onChange,
+}: StatusActionsProps) {
+  const { t } = useTranslation();
+
+  const buttons: Array<{
+    key: string;
+    label: string;
+    color: string;
+    onClick: () => void;
+  }> = [];
+
+  // Assignee-Aktionen
+  if (isAssignee) {
+    if (task.status === "open") {
+      buttons.push({
+        key: "accept",
+        label: t("spaces.roomTasks.actionAccept"),
+        color: "bg-blue-600 hover:bg-blue-500 text-white",
+        onClick: () => onChange("in_progress"),
+      });
+      buttons.push({
+        key: "decline",
+        label: t("spaces.roomTasks.actionDecline"),
+        color: "bg-gray-700 hover:bg-gray-600 text-gray-200",
+        onClick: () => onSetRejectMode(true),
+      });
+    } else if (task.status === "in_progress") {
+      buttons.push({
+        key: "done",
+        label: t("spaces.roomTasks.actionDone"),
+        color: "bg-green-600 hover:bg-green-500 text-white",
+        onClick: () => onChange("done"),
+      });
+    }
+  }
+
+  // Creator-Aktionen (Akzeptanz/Zurückweisung des Nachweis-Schritts)
+  if (isCreator) {
+    if (task.status === "done") {
+      buttons.push({
+        key: "reopen",
+        label: t("spaces.roomTasks.actionReopen"),
+        color: "bg-gray-700 hover:bg-gray-600 text-gray-200",
+        onClick: () => onChange("in_progress"),
+      });
+    }
+    if (task.status === "rejected") {
+      buttons.push({
+        key: "reopen2",
+        label: t("spaces.roomTasks.actionReopen"),
+        color: "bg-gray-700 hover:bg-gray-600 text-gray-200",
+        onClick: () => onChange("open"),
+      });
+    }
+    // Creator kann jederzeit auf "Anfangen"/"Ablehnen" verzichten — Edit-Pfad
+    // läuft über die Felder oben.
+  }
+
+  if (buttons.length === 0 && !rejectMode) return null;
+
+  if (rejectMode) {
+    return (
+      <div className="rounded-lg border border-red-500/30 bg-red-500/5 p-3 space-y-2">
+        <div className="text-xs text-red-300 font-semibold">
+          {t("spaces.roomTasks.rejectReasonTitle")}
+        </div>
+        <input
+          type="text"
+          value={commentDraft}
+          onChange={(e) => onSetCommentDraft(e.target.value)}
+          placeholder={t("spaces.roomTasks.rejectReasonPlaceholder")}
+          className="w-full px-3 py-2 rounded-lg bg-gray-900 border border-gray-700 text-xs text-white placeholder:text-gray-600"
+        />
+        <div className="flex gap-2">
+          <button
+            onClick={() => onChange("rejected", commentDraft)}
+            className="flex-1 py-2 rounded-lg bg-red-600 hover:bg-red-500 text-white text-xs font-semibold transition-colors"
+          >
+            {t("spaces.roomTasks.rejectConfirm")}
+          </button>
+          <button
+            onClick={() => {
+              onSetRejectMode(false);
+              onSetCommentDraft("");
+            }}
+            className="px-4 py-2 rounded-lg bg-gray-700 hover:bg-gray-600 text-xs text-gray-200 transition-colors"
+          >
+            {t("common.cancel")}
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="flex flex-wrap gap-2">
+      {buttons.map((b) => (
+        <button
+          key={b.key}
+          onClick={b.onClick}
+          className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors ${b.color}`}
+        >
+          {b.label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+// ── Read-Only-Anzeige für Nicht-Aufgabensteller ─────────────────────────────
+
+interface RoomTaskReadOnlyFieldsProps {
+  task: RoomTask;
+  memberMap: Map<string, string>;
+  locale: string;
+}
+
+function RoomTaskReadOnlyFields({
+  task,
+  memberMap,
+  locale,
+}: RoomTaskReadOnlyFieldsProps) {
+  const { t } = useTranslation();
+  return (
+    <div className="space-y-2 text-sm">
+      {task.description && (
+        <div className="text-gray-300 whitespace-pre-wrap">{task.description}</div>
+      )}
+      <div className="grid grid-cols-2 gap-2 text-xs">
+        <div>
+          <div className="text-gray-500 mb-0.5">{t("spaces.roomTasks.fieldAssigned")}</div>
+          <div className="text-gray-200">
+            {task.assignedTo.length > 0
+              ? task.assignedTo.map((id) => memberMap.get(id) ?? id).join(", ")
+              : "–"}
+          </div>
+        </div>
+        <div>
+          <div className="text-gray-500 mb-0.5">{t("spaces.roomTasks.fieldDueDate")}</div>
+          <div className="text-gray-200">
+            {task.dueDate ? formatDate(task.dueDate, locale) : "–"}
+          </div>
+        </div>
+        {task.tags.length > 0 && (
+          <div className="col-span-2">
+            <div className="text-gray-500 mb-0.5">{t("spaces.roomTasks.fieldTags")}</div>
+            <div className="flex flex-wrap gap-1">
+              {task.tags.map((tag) => (
+                <span
+                  key={tag}
+                  className="px-2 py-0.5 rounded bg-gray-700/60 text-gray-200 text-[11px]"
+                >
+                  {tag}
+                </span>
+              ))}
+            </div>
+          </div>
+        )}
+        {task.proofRequired && (
+          <div className="col-span-2 text-amber-300/80 text-[11px]">
+            {t("spaces.roomTasks.proofRequiredHint")}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+// ── Edit-Form-Felder (geteilt zwischen Add und Edit) ────────────────────────
+
+interface RoomTaskFormFieldsProps {
+  form: FormState;
+  members: Array<{ aregolandId: string; displayName: string }>;
+  onChange: (next: FormState) => void;
+}
+
+function RoomTaskFormFields({ form, members, onChange }: RoomTaskFormFieldsProps) {
+  const { t } = useTranslation();
+  const update = <K extends keyof FormState>(key: K, value: FormState[K]) => {
+    onChange({ ...form, [key]: value });
+  };
+
+  const toggleAssignee = (id: string) => {
+    const next = form.assignedTo.includes(id)
+      ? form.assignedTo.filter((x) => x !== id)
+      : [...form.assignedTo, id];
+    update("assignedTo", next);
+  };
+
+  return (
+    <div className="space-y-3">
+      <div>
+        <label className="block text-[11px] text-gray-400 mb-1 font-medium">
+          {t("spaces.roomTasks.fieldTitle")}
+        </label>
+        <input
+          type="text"
+          value={form.title}
+          onChange={(e) => update("title", e.target.value)}
+          placeholder={t("spaces.roomTasks.fieldTitlePlaceholder")}
+          className="w-full px-3 py-2 rounded-lg bg-gray-900 border border-gray-700 text-sm text-white placeholder:text-gray-600"
+        />
+      </div>
+
+      <div>
+        <label className="block text-[11px] text-gray-400 mb-1 font-medium">
+          {t("spaces.roomTasks.fieldDescription")}
+        </label>
+        <textarea
+          value={form.description}
+          onChange={(e) => update("description", e.target.value)}
+          rows={2}
+          placeholder={t("spaces.roomTasks.fieldDescriptionPlaceholder")}
+          className="w-full px-3 py-2 rounded-lg bg-gray-900 border border-gray-700 text-sm text-white placeholder:text-gray-600 resize-y"
+        />
+      </div>
+
+      <div>
+        <label className="block text-[11px] text-gray-400 mb-1 font-medium">
+          {t("spaces.roomTasks.fieldAssigned")}
+        </label>
+        {members.length === 0 ? (
+          <div className="text-[11px] text-gray-600 italic">
+            {t("spaces.roomTasks.noMembers")}
+          </div>
+        ) : (
+          <div className="flex flex-wrap gap-1.5">
+            {members.map((m) => {
+              const active = form.assignedTo.includes(m.aregolandId);
+              return (
+                <button
+                  key={m.aregolandId}
+                  onClick={() => toggleAssignee(m.aregolandId)}
+                  className={`px-2 py-1 rounded-full text-[11px] font-medium border transition-colors ${
+                    active
+                      ? "bg-blue-600 border-blue-500 text-white"
+                      : "bg-gray-900 border-gray-700 text-gray-300 hover:border-gray-500"
+                  }`}
+                >
+                  {m.displayName}
+                </button>
+              );
+            })}
+          </div>
+        )}
+      </div>
+
+      <div className="grid grid-cols-2 gap-3">
+        <div>
+          <label className="block text-[11px] text-gray-400 mb-1 font-medium">
+            {t("spaces.roomTasks.fieldDueDate")}
+          </label>
+          <input
+            type="date"
+            value={form.dueDate}
+            onChange={(e) => update("dueDate", e.target.value)}
+            className="w-full px-3 py-2 rounded-lg bg-gray-900 border border-gray-700 text-sm text-white"
+          />
+        </div>
+        <div>
+          <label className="block text-[11px] text-gray-400 mb-1 font-medium">
+            {t("spaces.roomTasks.fieldTags")}
+          </label>
+          <input
+            type="text"
+            value={form.tags}
+            onChange={(e) => update("tags", e.target.value)}
+            placeholder={t("spaces.roomTasks.fieldTagsPlaceholder")}
+            className="w-full px-3 py-2 rounded-lg bg-gray-900 border border-gray-700 text-sm text-white placeholder:text-gray-600"
+          />
+        </div>
+      </div>
+
+      <div className="space-y-2">
+        <label className="flex items-center gap-2 text-xs text-gray-300 cursor-pointer">
+          <input
+            type="checkbox"
+            checked={form.proofRequired}
+            onChange={(e) => update("proofRequired", e.target.checked)}
+            className="rounded"
+          />
+          <span>{t("spaces.roomTasks.fieldProofRequired")}</span>
+        </label>
+        {form.proofRequired && (
+          <div className="ml-6">
+            <div className="text-[11px] text-gray-500 mb-1">
+              {t("spaces.roomTasks.fieldProofVisibility")}
+            </div>
+            <div className="flex gap-1.5">
+              <button
+                onClick={() => update("proofVisibility", "requester_and_assignee")}
+                className={`px-3 py-1 rounded-full text-[11px] font-medium border transition-colors ${
+                  form.proofVisibility === "requester_and_assignee"
+                    ? "bg-blue-600 border-blue-500 text-white"
+                    : "bg-gray-900 border-gray-700 text-gray-300 hover:border-gray-500"
+                }`}
+              >
+                {t("spaces.roomTasks.proofVisibilityRequester")}
+              </button>
+              <button
+                onClick={() => update("proofVisibility", "whole_space")}
+                className={`px-3 py-1 rounded-full text-[11px] font-medium border transition-colors ${
+                  form.proofVisibility === "whole_space"
+                    ? "bg-blue-600 border-blue-500 text-white"
+                    : "bg-gray-900 border-gray-700 text-gray-300 hover:border-gray-500"
+                }`}
+              >
+                {t("spaces.roomTasks.proofVisibilityWholeSpace")}
+              </button>
+            </div>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}

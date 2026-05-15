@@ -8,7 +8,7 @@ import {
   Pin, ThumbsUp, MessageSquare, Megaphone, Newspaper, Send, Lock, Layers,
   Paperclip, Mic, Play, Pause, Download, AtSign, Image as ImageIcon, FileText, Square,
   Search, Tag, CheckCircle2, Hammer, Sparkles, Map, ArrowUpDown, SortAsc, EyeOff, Camera, RotateCcw, Copy, LogOut, Phone, Video,
-  ClipboardList, Filter, Bell, BellOff, BarChart3
+  ClipboardList, Filter, Bell, BellOff, BarChart3, ListChecks
 } from "lucide-react";
 import { useTranslation } from 'react-i18next';
 import i18n from '@/i18n/i18n';
@@ -16,6 +16,8 @@ import { loadIdentity, isChildAccount, type LinkedChild } from "@/app/auth/ident
 import { loadFsk, type FskLevel } from "@/app/auth/fsk";
 import { addAbsenceStatus, queueAbsenceReport, getActiveAbsences, getAbsencesBySpace, resolveVisibility, filterByVisibility } from "@/app/lib/member-absence";
 import { getEntriesBySpace, addTimetableEntry, updateTimetableEntry, deleteTimetableEntry } from "@/app/lib/timetable";
+import { loadRoomTasks, createAllowed } from "@/app/lib/room-tasks";
+import RoomTaskManagerSection from "./RoomTaskManagerSection";
 import { getConfigByChild, addScheduleConfig, updateScheduleConfig, buildDayPlan, getHolidayForDate, getHolidaysBySpace, addHoliday, updateHoliday, deleteHoliday } from "@/app/lib/school-schedule";
 import { notifyCancellation } from "@/app/lib/reminder-scheduler";
 import type { TimetableEntry, TimetableEntryStatus, ChildScheduleConfig, DayPlanEntry, DayPlanEntryType } from "@/app/types";
@@ -580,11 +582,11 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   const bannerFileRef = useRef<HTMLInputElement>(null);
 
   // Detail
-  const [activeTab, setActiveTab] = useState<"overview" | "news" | "chats" | "members" | "profile" | "settings" | "world" | "myRooms" | "status" | "timetable" | "privacy">("overview");
+  const [activeTab, setActiveTab] = useState<"overview" | "news" | "chats" | "tasks" | "members" | "profile" | "settings" | "world" | "myRooms" | "status" | "timetable" | "privacy">("overview");
 
   // Kachel-Grid Reihenfolge
-  type TileId = "news" | "chats" | "members" | "profile" | "settings" | "world" | "myRooms" | "status" | "timetable";
-  const TILE_DEFAULTS: TileId[] = ["news", "chats", "myRooms", "timetable", "status", "members", "profile", "settings", "world"];
+  type TileId = "news" | "chats" | "tasks" | "members" | "profile" | "settings" | "world" | "myRooms" | "status" | "timetable";
+  const TILE_DEFAULTS: TileId[] = ["news", "chats", "tasks", "myRooms", "timetable", "status", "members", "profile", "settings", "world"];
   const loadTileOrder = (spaceId: string): TileId[] => {
     try {
       const raw: TileId[] = JSON.parse(localStorage.getItem(`aregoland_space_tiles_${spaceId}`) ?? "[]");
@@ -3720,6 +3722,17 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                   label: t('spaces.tab_chats'), desc: `${(selectedSpace.channels ?? []).length} Kanäle`,
                   activity: lastChatTime ? `${timeAgo(lastChatTime)}${chatUnread > 0 ? ` · ${chatUnread} neu` : ""}` : undefined,
                 },
+                tasks: (() => {
+                  const allTasks = loadRoomTasks(selectedSpace.id);
+                  const openTasks = allTasks.filter(rt => rt.status === "open" || rt.status === "in_progress").length;
+                  return {
+                    icon: ListChecks, color: "text-teal-400", gradient: "from-teal-600 to-cyan-500",
+                    label: t('spaces.tab_tasks'), desc: t('spaces.roomTasks.tileDesc'),
+                    activity: allTasks.length > 0
+                      ? t('spaces.roomTasks.tileActivity', { open: openTasks, total: allTasks.length })
+                      : undefined,
+                  };
+                })(),
                 myRooms: {
                   icon: LayoutGrid, color: "text-orange-400", gradient: "from-orange-600 to-red-500",
                   label: t('spaces.tab_myRooms'), desc: `${myModeratorRooms.length} ${t('spaces.myRoomsCount')}`,
@@ -4617,6 +4630,24 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                     </div>
                   ); })()}
                 </>
+              );
+            })()}
+
+            {/* ── TASKS TAB (1158b) ── */}
+            {activeTab === "tasks" && (() => {
+              if (!identity) return null;
+              const canCreate = createAllowed(selectedSpace.id, identity.aregolandId);
+              const taskMembers = selectedSpace.members.map(m => ({
+                aregolandId: m.aregolandId,
+                displayName: memberDisplayName(m, selectedSpace),
+              }));
+              return (
+                <RoomTaskManagerSection
+                  spaceId={selectedSpace.id}
+                  myAregolandId={identity.aregolandId}
+                  members={taskMembers}
+                  canCreate={canCreate}
+                />
               );
             })()}
 
