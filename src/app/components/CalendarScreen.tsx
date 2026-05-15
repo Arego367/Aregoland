@@ -50,6 +50,7 @@ import {
   type OutboxSlotRequest,
 } from "@/app/lib/slot-requests";
 import { Inbox, ListOrdered, CheckSquare, ListChecks } from "lucide-react";
+import { EntityManagerSheet } from "./EntityManagerSheet";
 
 // ── Persistence ──────────────────────────────────────────────────────────────
 
@@ -1800,21 +1801,21 @@ export default function CalendarScreen({ onBack, onOpenProfile, onOpenQRCode, on
                   className="group flex items-center gap-3 px-3 py-2.5 text-sm text-gray-200 rounded-lg hover:bg-blue-600 hover:text-white outline-none cursor-pointer transition-colors"
                 >
                   <CalendarPlus size={18} />
-                  <span className="font-medium">{t('calendar.newEvent')}</span>
+                  <span className="font-medium">{t('calendar.menu.events')}</span>
                 </DropdownMenu.Item>
                 <DropdownMenu.Item
                   onClick={() => { setView('alltag'); setPendingDayCreate('task'); }}
                   className="group flex items-center gap-3 px-3 py-2.5 text-sm text-gray-200 rounded-lg hover:bg-blue-600 hover:text-white outline-none cursor-pointer transition-colors"
                 >
                   <CheckSquare size={18} />
-                  <span className="font-medium">{t('calendar.newTask')}</span>
+                  <span className="font-medium">{t('calendar.menu.tasks')}</span>
                 </DropdownMenu.Item>
                 <DropdownMenu.Item
                   onClick={() => { setView('alltag'); setPendingDayCreate('list'); }}
                   className="group flex items-center gap-3 px-3 py-2.5 text-sm text-gray-200 rounded-lg hover:bg-blue-600 hover:text-white outline-none cursor-pointer transition-colors"
                 >
                   <ListChecks size={18} />
-                  <span className="font-medium">{t('calendar.newList')}</span>
+                  <span className="font-medium">{t('calendar.menu.lists')}</span>
                 </DropdownMenu.Item>
                 <DropdownMenu.Separator className="h-px bg-gray-700 my-1" />
                 <DropdownMenu.Item
@@ -1822,14 +1823,14 @@ export default function CalendarScreen({ onBack, onOpenProfile, onOpenQRCode, on
                   className="group flex items-center gap-3 px-3 py-2.5 text-sm text-gray-200 rounded-lg hover:bg-blue-600 hover:text-white outline-none cursor-pointer transition-colors"
                 >
                   <Timer size={18} />
-                  <span className="font-medium">{t('calendar.newBlock')}</span>
+                  <span className="font-medium">{t('calendar.menu.timeblocks')}</span>
                 </DropdownMenu.Item>
                 <DropdownMenu.Item
                   onClick={() => { setEditingBirthday(null); setShowBirthdayForm(true); }}
                   className="group flex items-center gap-3 px-3 py-2.5 text-sm text-gray-200 rounded-lg hover:bg-blue-600 hover:text-white outline-none cursor-pointer transition-colors"
                 >
                   <Cake size={18} />
-                  <span className="font-medium">{t('calendar.bdCreate')}</span>
+                  <span className="font-medium">{t('calendar.menu.birthdays')}</span>
                 </DropdownMenu.Item>
                 <DropdownMenu.Separator className="h-px bg-gray-700 my-1" />
                 <DropdownMenu.Item
@@ -1837,7 +1838,7 @@ export default function CalendarScreen({ onBack, onOpenProfile, onOpenQRCode, on
                   className="group flex items-center gap-3 px-3 py-2.5 text-sm text-gray-200 rounded-lg hover:bg-blue-600 hover:text-white outline-none cursor-pointer transition-colors"
                 >
                   <UserPlus size={18} />
-                  <span className="font-medium">{t('calendar.slotRequest.menuLabel')}</span>
+                  <span className="font-medium">{t('calendar.menu.slotRequest')}</span>
                 </DropdownMenu.Item>
               </DropdownMenu.Content>
             </DropdownMenu.Portal>
@@ -4978,7 +4979,6 @@ export function TimeBlockEditor({
   const [addExceptions, setAddExceptions] = useState<TimeBlockException[]>([]);
   const [addColor, setAddColor] = useState("blue");
   const [addBlockType, setAddBlockType] = useState<BlockType>('work');
-  const [showAddForm, setShowAddForm] = useState(false);
 
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 5 } }),
@@ -5014,7 +5014,7 @@ export function TimeBlockEditor({
     setAddBufferAfter(""); setAddBufferAfterName("");
     setAddDnd({ enabled: false, allowedContacts: [], notificationMode: 'silent' });
     setAddShowDnd(false); setAddReminders([]); setAddExceptions([]); setAddShowBuffer(false);
-    setAddShowInterruptible(false); setAddColor("blue"); setAddBlockType('work'); setShowAddForm(false);
+    setAddShowInterruptible(false); setAddColor("blue"); setAddBlockType('work');
   };
 
   const updateBlock = (updated: TimeBlock) => {
@@ -5038,57 +5038,11 @@ export function TimeBlockEditor({
 
   const inputClass = "w-full bg-gray-800 border border-gray-700 rounded-lg px-2 py-1.5 text-sm text-white [color-scheme:dark]";
 
-  return (
-    <motion.div
-      initial={{ opacity: 0 }}
-      animate={{ opacity: 1 }}
-      exit={{ opacity: 0 }}
-      className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-end justify-center"
-      onClick={onClose}
-    >
-      <motion.div
-        initial={{ y: "100%" }}
-        animate={{ y: 0 }}
-        exit={{ y: "100%" }}
-        transition={{ type: "spring", damping: 30, stiffness: 350 }}
-        onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-lg bg-gray-900 rounded-t-3xl border-t border-gray-700 p-6 max-h-[85vh] overflow-y-auto"
-      >
-        <div className="flex items-center justify-between mb-4">
-          <h2 className="text-lg font-bold">{t('calendar.timeBlocks')}</h2>
-          <button onClick={onClose} className="p-2 rounded-full hover:bg-gray-800"><X size={20} /></button>
-        </div>
-
-        {/* Existing blocks — drag & drop sortable */}
-        <div className="space-y-2 mb-2">
-          {editing.length === 0 && (
-            <p className="text-sm text-gray-500 text-center py-4">{t('calendar.noTimeBlocks')}</p>
-          )}
-          <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleDragEnd}>
-            <SortableContext items={editing.map((b) => b.id)} strategy={verticalListSortingStrategy}>
-              {editing.map((b, i) => (
-                <SortableBlockItem key={b.id} block={b} index={i} weekdays={WEEKDAYS_SHORT} weekdayIndices={WEEKDAY_INDICES} onRemove={removeBlock} onUpdate={updateBlock} inputClass={inputClass} />
-              ))}
-            </SortableContext>
-          </DndContext>
-        </div>
-        {editing.length > 0 && (
-          <p className="text-xs text-gray-500 text-center mb-4">{t('calendar.priorityHint')}</p>
-        )}
-
-        {/* Add new block — collapsible */}
-        {!showAddForm ? (
-          <button
-            onClick={() => setShowAddForm(true)}
-            className="w-full py-3 rounded-2xl border border-dashed border-gray-600 text-gray-400 hover:text-white hover:border-gray-400 text-sm font-bold transition-colors mb-4"
-          >
-            + {t('calendar.addTimeBlock')}
-          </button>
-        ) : (
-        <div className="bg-gray-800/50 rounded-2xl border border-gray-700/50 p-4 space-y-3 mb-4">
+  const renderAddBlockForm = (closeForm: () => void) => (
+        <div className="bg-gray-800/50 rounded-2xl border border-gray-700/50 p-4 space-y-3">
           <div className="flex items-center justify-between">
             <p className="text-xs text-gray-500 font-bold uppercase">{t('calendar.addTimeBlock')}</p>
-            <button onClick={() => setShowAddForm(false)} className="p-1 rounded-full hover:bg-gray-700 text-gray-500 hover:text-gray-300">
+            <button onClick={closeForm} className="p-1 rounded-full hover:bg-gray-700 text-gray-500 hover:text-gray-300">
               <X size={14} />
             </button>
           </div>
@@ -5378,20 +5332,39 @@ export function TimeBlockEditor({
             )}
           </div>
 
-          <button onClick={addBlock}
+          <button onClick={() => { addBlock(); closeForm(); }}
             disabled={!addName.trim() || addDays.length === 0}
             className="w-full py-2 rounded-xl bg-gray-700 hover:bg-gray-600 disabled:opacity-40 disabled:cursor-not-allowed text-white text-sm font-bold transition-colors">
             + {t('calendar.addTimeBlock')}
           </button>
         </div>
-        )}
+  );
 
+  return (
+    <EntityManagerSheet
+      title={t('calendar.timeBlocks')}
+      addLabel={t('calendar.addTimeBlock')}
+      onClose={onClose}
+      hint={editing.length > 0 ? t('calendar.priorityHint') : undefined}
+      renderAddForm={renderAddBlockForm}
+      footer={
         <button onClick={() => onSave(editing)}
           className="w-full py-3 rounded-xl bg-blue-600 text-white font-bold text-sm hover:bg-blue-500 transition-colors">
           {t('common.save')}
         </button>
-      </motion.div>
-    </motion.div>
+      }
+    >
+      {editing.length === 0 && (
+        <p className="text-sm text-gray-500 text-center py-4">{t('calendar.noTimeBlocks')}</p>
+      )}
+      <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleDragEnd}>
+        <SortableContext items={editing.map((b) => b.id)} strategy={verticalListSortingStrategy}>
+          {editing.map((b, i) => (
+            <SortableBlockItem key={b.id} block={b} index={i} weekdays={WEEKDAYS_SHORT} weekdayIndices={WEEKDAY_INDICES} onRemove={removeBlock} onUpdate={updateBlock} inputClass={inputClass} />
+          ))}
+        </SortableContext>
+      </DndContext>
+    </EntityManagerSheet>
   );
 }
 

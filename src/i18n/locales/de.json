@@ -654,6 +654,14 @@
     "alltag": "Alltag",
     "week": "Woche",
     "day": "Tag",
+    "menu": {
+      "events": "Termine",
+      "tasks": "Aufgaben",
+      "lists": "Listen",
+      "timeblocks": "Zeitblöcke",
+      "birthdays": "Geburtstage",
+      "slotRequest": "Termin anfragen"
+    },
     "slotRequest": {
       "title": "Termin anfragen",
       "menuLabel": "Termin anfragen",
