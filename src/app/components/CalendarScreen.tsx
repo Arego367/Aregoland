@@ -978,6 +978,12 @@ interface CalendarScreenProps {
   onMiniChatDeepLinkConsumed?: () => void;
   /** 1155d: Mini-Chat-Header „Im Chat öffnen"-Link öffnet 1:1-Chat. */
   onOpenContainerChat?: (peerAregolandId: string) => void;
+  /**
+   * 1158c: Tap auf eine Reihe in der „Aus Räumen"-Sektion des Alltag-Tabs
+   * springt in den Aufgaben-Tab des Raums. Reicht nur durch — App.tsx setzt
+   * den `spaceDeepLink` und schaltet auf den Räume-Screen.
+   */
+  onOpenSpaceTasks?: (spaceId: string) => void;
 }
 
 export default function CalendarScreen({
@@ -989,6 +995,7 @@ export default function CalendarScreen({
   miniChatDeepLink = null,
   onMiniChatDeepLinkConsumed,
   onOpenContainerChat,
+  onOpenSpaceTasks,
 }: CalendarScreenProps) {
   const { t, i18n } = useTranslation();
   const [events, setEvents] = useState<CalendarEvent[]>(loadEvents);
@@ -2457,6 +2464,7 @@ export default function CalendarScreen({
           miniChatDeepLink={miniChatDeepLink}
           onMiniChatDeepLinkConsumed={onMiniChatDeepLinkConsumed}
           onOpenContainerChat={onOpenContainerChat}
+          onOpenSpaceTasks={onOpenSpaceTasks}
         />
       ) : view === "days" ? (
         <div className="flex-1 min-h-0 px-4 pb-4 flex flex-col">

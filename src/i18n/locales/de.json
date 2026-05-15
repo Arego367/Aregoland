@@ -1839,6 +1839,8 @@
     "jumpToday": "Zum heutigen Tag",
     "eventsTitle": "Termine",
     "eventsEmpty": "Keine Termine an diesem Tag.",
+    "fromSpacesTitle": "Aus Räumen",
+    "fromSpacesOpenInSpace": "Im Raum {{space}} öffnen",
     "allDay": "Ganztägig",
     "birthdayToday": "Geburtstag",
     "birthdayAge": "Wird heute {{age}}",

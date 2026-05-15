@@ -37,6 +37,8 @@ import {
   CornerDownRight,
   Sparkles,
   ListTodo,
+  Building2,
+  ClipboardList,
 } from "lucide-react";
 import type {
   CalendarEvent,
@@ -46,6 +48,8 @@ import type {
   TaskInvitedMember,
   TaskListInvitedMember,
   TaskStatus,
+  RoomTask,
+  RoomTaskStatus,
 } from "@/app/types";
 import { expandRecurrence } from "@/app/lib/rrule";
 import {
@@ -89,6 +93,15 @@ import TaskListEditorModal, {
 import MiniChat from "./MiniChat";
 import TodayDoneModal from "./TodayDoneModal";
 import { deriveRoomId } from "@/app/auth/share";
+import {
+  loadMyAssignedRoomTasks,
+  type AggregatedRoomTask,
+} from "@/app/lib/room-tasks-aggregator";
+import {
+  updateRoomTask,
+  addRoomTaskComment,
+  loadRoomMemberIds,
+} from "@/app/lib/room-tasks";
 
 const EVENTS_KEY = "aregoland_calendar_events";
 const BIRTHDAYS_KEY = "aregoland_calendar_birthdays";
@@ -193,6 +206,13 @@ interface DayViewProps {
    * wired das auf die normale `openChat`-Funktion.
    */
   onOpenContainerChat?: (peerAregolandId: string) => void;
+  /**
+   * 1158c: Sprung in den Aufgaben-Tab des Raums. Die „Aus Räumen"-Sektion
+   * im Alltag listet alle mir zugewiesenen RoomTasks aller meiner Räume —
+   * Tap auf eine Reihe ruft diesen Handler mit der `spaceId`. App.tsx setzt
+   * den `spaceDeepLink` (`tab: 'tasks'`) und schaltet auf den Räume-Screen.
+   */
+  onOpenSpaceTasks?: (spaceId: string) => void;
 }
 
 export default function DayView({
@@ -201,6 +221,7 @@ export default function DayView({
   miniChatDeepLink = null,
   onMiniChatDeepLinkConsumed,
   onOpenContainerChat,
+  onOpenSpaceTasks,
 }: DayViewProps) {
   const { t } = useTranslation();
 
@@ -235,6 +256,14 @@ export default function DayView({
     { open: false, focusId: null },
   );
 
+  // 1158c — Cross-Raum-Aggregator. Alle mir zugewiesenen, offenen RoomTasks
+  // über alle Räume hinweg; raum-übergreifend und tag-unabhängig (Sortierung
+  // nach Fälligkeit). Refresh bei lokalen Mutationen (`aregoland:room-tasks-
+  // changed`), Sync-Updates aus App.tsx und Raum-Änderungen.
+  const [fromSpacesTasks, setFromSpacesTasks] = useState<AggregatedRoomTask[]>(() =>
+    loadMyAssignedRoomTasks(loadIdentity()?.aregolandId ?? ""),
+  );
+
   useEffect(() => {
     const refresh = () => {
       setEvents(readEvents());
@@ -242,20 +271,27 @@ export default function DayView({
       setTasks(loadTasks());
       setTaskLists(loadTaskLists());
     };
+    const refreshFromSpaces = () => setFromSpacesTasks(loadMyAssignedRoomTasks(myAregolandId));
     const refreshContacts = () => setContactsVersion((v) => v + 1);
     window.addEventListener("storage", refresh);
+    window.addEventListener("storage", refreshFromSpaces);
     window.addEventListener("aregoland-tasks-changed", refresh);
     window.addEventListener("aregoland-task-lists-changed", refresh);
     window.addEventListener("aregoland-calendar-changed", refresh);
     window.addEventListener("aregoland-contacts-changed", refreshContacts);
+    window.addEventListener("aregoland:room-tasks-changed", refreshFromSpaces);
+    window.addEventListener("aregoland:spaces-changed", refreshFromSpaces);
     return () => {
       window.removeEventListener("storage", refresh);
+      window.removeEventListener("storage", refreshFromSpaces);
       window.removeEventListener("aregoland-tasks-changed", refresh);
       window.removeEventListener("aregoland-task-lists-changed", refresh);
       window.removeEventListener("aregoland-calendar-changed", refresh);
       window.removeEventListener("aregoland-contacts-changed", refreshContacts);
+      window.removeEventListener("aregoland:room-tasks-changed", refreshFromSpaces);
+      window.removeEventListener("aregoland:spaces-changed", refreshFromSpaces);
     };
-  }, []);
+  }, [myAregolandId]);
 
   /** Hilfs-Helfer: Mitglieder-Liste aus IDs + eigenem Eintrag bauen (1108d). */
   const buildInvitedMembers = useCallback(
@@ -594,6 +630,57 @@ export default function DayView({
     if (invitedMembers) dispatchTaskInvites(created, inheritedIds);
   };
 
+  /**
+   * 1158c — Status-Aktion auf eine RoomTask aus der „Aus Räumen"-Sektion.
+   * Mutiert lokal über `updateRoomTask` und feuert Fan-Out via App.tsx-Listener
+   * (`aregoland-send-room-task-upsert`). Optionaler Begründungs-Kommentar wird
+   * als RoomTaskComment angehängt und ebenfalls fan-outed. Zum Schluss wird
+   * `aregoland:room-tasks-changed` dispatched, damit Aggregator und ggf.
+   * geöffnete Raum-Sektionen sich auffrischen.
+   */
+  const handleRoomTaskStatusChange = useCallback(
+    (
+      spaceId: string,
+      taskId: string,
+      next: RoomTaskStatus,
+      reason?: string,
+    ) => {
+      const updated = updateRoomTask(spaceId, taskId, { status: next });
+      if (!updated) return;
+      const recipients = loadRoomMemberIds(spaceId);
+      window.dispatchEvent(
+        new CustomEvent("aregoland-send-room-task-upsert", {
+          detail: {
+            msg: { _t: "room_task_upsert", spaceId, task: updated },
+            recipientAregolandIds: recipients,
+          },
+        }),
+      );
+      if (reason && reason.trim().length > 0 && myAregolandId) {
+        const comment = addRoomTaskComment(spaceId, {
+          roomTaskId: taskId,
+          authorId: myAregolandId,
+          text: reason.trim(),
+        });
+        window.dispatchEvent(
+          new CustomEvent("aregoland-send-room-task-comment", {
+            detail: {
+              msg: { _t: "room_task_comment", spaceId, comment },
+              recipientAregolandIds: recipients,
+            },
+          }),
+        );
+      }
+      window.dispatchEvent(
+        new CustomEvent("aregoland:room-tasks-changed", {
+          detail: { spaceId, taskId, kind: "upsert" },
+        }),
+      );
+      setFromSpacesTasks(loadMyAssignedRoomTasks(myAregolandId));
+    },
+    [myAregolandId],
+  );
+
   /** Map aller Sub-Aufgaben (parentTaskId → Liste der Subs). Wird einmal pro
    *  Render aus dem flachen Tasks-Array abgeleitet, damit jeder ItemRow die
    *  Subs seines Items in O(1) findet. */
@@ -630,6 +717,13 @@ export default function DayView({
           events={dayEvents}
           birthdays={dayBirthdays}
           onOpenEvent={onOpenEvent}
+        />
+
+        <FromSpacesSection
+          items={fromSpacesTasks}
+          myAregolandId={myAregolandId}
+          onOpenSpaceTasks={onOpenSpaceTasks}
+          onStatusChange={handleRoomTaskStatusChange}
         />
 
         <ContainerBubble
@@ -822,6 +916,211 @@ function EventsSection({
 function yearsSince(b: CalendarBirthday): number {
   if (!b.year) return 0;
   return new Date().getFullYear() - b.year;
+}
+
+/**
+ * 1158c — „Aus Räumen"-Sektion. Listet alle mir zugewiesenen, offenen
+ * RoomTasks aller Räume, in denen ich Mitglied bin (raum-übergreifend,
+ * tag-unabhängig, sortiert nach Fälligkeit). Visuell klar getrennt von
+ * den freistehenden / Listen-Aufgaben (Aras-Vision der bewussten Trennung).
+ *
+ * Tap auf eine Reihe springt in den Aufgaben-Tab des Raums (Edit lebt dort,
+ * nicht hier). Status-Aktionen sind direkt aus dem Alltag möglich:
+ * Annehmen, Erledigt-melden, Ablehnen (Reject mit optionalem Grund-Kommentar).
+ * Negativ-Liste laut Spec: kein Editier-Pfad, keine Cross-Raum-Filter,
+ * keine Anbindung an die persönlichen Aufgaben (1155-Cluster).
+ */
+function FromSpacesSection({
+  items,
+  myAregolandId,
+  onOpenSpaceTasks,
+  onStatusChange,
+}: {
+  items: AggregatedRoomTask[];
+  myAregolandId: string;
+  onOpenSpaceTasks?: (spaceId: string) => void;
+  onStatusChange: (
+    spaceId: string,
+    taskId: string,
+    next: RoomTaskStatus,
+    reason?: string,
+  ) => void;
+}) {
+  const { t, i18n } = useTranslation();
+  const [rejectingId, setRejectingId] = useState<string | null>(null);
+  const [rejectReason, setRejectReason] = useState("");
+
+  if (items.length === 0) return null;
+
+  return (
+    <section>
+      <SectionHeader
+        icon={<Building2 size={18} className="text-teal-400" />}
+        title={t("day.fromSpacesTitle")}
+      />
+      <div className="mt-3 space-y-2">
+        {items.map((entry) => {
+          const { task, space } = entry;
+          const isAssignee = task.assignedTo.includes(myAregolandId);
+          const inReject = rejectingId === task.id;
+          return (
+            <div
+              key={`${space.id}:${task.id}`}
+              className="bg-gray-800 border border-gray-700 rounded-2xl overflow-hidden"
+            >
+              <button
+                type="button"
+                onClick={() => onOpenSpaceTasks?.(space.id)}
+                className="w-full flex items-center gap-3 px-4 py-3 text-left hover:bg-gray-750 transition-colors"
+                aria-label={t("day.fromSpacesOpenInSpace", { space: space.name })}
+              >
+                <SpaceMarker space={space} />
+                <div className="flex-1 min-w-0">
+                  <div className="text-sm font-semibold text-white truncate">
+                    {task.title}
+                  </div>
+                  <div className="text-xs text-gray-400 flex items-center gap-2 flex-wrap mt-0.5">
+                    <span className="truncate text-teal-300/90">{space.name}</span>
+                    {task.dueDate && (
+                      <span className="flex items-center gap-1">
+                        <Clock size={11} />
+                        {formatDueDate(task.dueDate, i18n.language)}
+                      </span>
+                    )}
+                    <StatusBadge status={task.status} />
+                  </div>
+                </div>
+                <ClipboardList size={16} className="text-gray-500 shrink-0" />
+              </button>
+              {isAssignee && !inReject && (
+                <div className="flex flex-wrap gap-2 px-4 pb-3">
+                  {task.status === "open" && (
+                    <button
+                      type="button"
+                      onClick={() => onStatusChange(space.id, task.id, "in_progress")}
+                      className="px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-500 text-white text-xs font-semibold transition-colors"
+                    >
+                      {t("spaces.roomTasks.actionAccept")}
+                    </button>
+                  )}
+                  {(task.status === "open" || task.status === "in_progress") && (
+                    <button
+                      type="button"
+                      onClick={() => onStatusChange(space.id, task.id, "done")}
+                      className="px-3 py-1.5 rounded-lg bg-green-600 hover:bg-green-500 text-white text-xs font-semibold transition-colors"
+                    >
+                      {t("spaces.roomTasks.actionDone")}
+                    </button>
+                  )}
+                  {task.status === "open" && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setRejectingId(task.id);
+                        setRejectReason("");
+                      }}
+                      className="px-3 py-1.5 rounded-lg bg-gray-700 hover:bg-gray-600 text-gray-200 text-xs font-semibold transition-colors"
+                    >
+                      {t("spaces.roomTasks.actionDecline")}
+                    </button>
+                  )}
+                </div>
+              )}
+              {isAssignee && inReject && (
+                <div className="px-4 pb-3">
+                  <div className="rounded-lg border border-red-500/30 bg-red-500/5 p-3 space-y-2">
+                    <div className="text-xs text-red-300 font-semibold">
+                      {t("spaces.roomTasks.rejectReasonTitle")}
+                    </div>
+                    <input
+                      type="text"
+                      value={rejectReason}
+                      onChange={(e) => setRejectReason(e.target.value)}
+                      placeholder={t("spaces.roomTasks.rejectReasonPlaceholder")}
+                      className="w-full px-3 py-2 rounded-lg bg-gray-900 border border-gray-700 text-xs text-white placeholder:text-gray-600"
+                    />
+                    <div className="flex gap-2">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          onStatusChange(space.id, task.id, "rejected", rejectReason);
+                          setRejectingId(null);
+                          setRejectReason("");
+                        }}
+                        className="flex-1 py-2 rounded-lg bg-red-600 hover:bg-red-500 text-white text-xs font-semibold transition-colors"
+                      >
+                        {t("spaces.roomTasks.rejectConfirm")}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setRejectingId(null);
+                          setRejectReason("");
+                        }}
+                        className="px-4 py-2 rounded-lg bg-gray-700 hover:bg-gray-600 text-xs text-gray-200 transition-colors"
+                      >
+                        {t("common.cancel")}
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              )}
+            </div>
+          );
+        })}
+      </div>
+    </section>
+  );
+}
+
+function SpaceMarker({
+  space,
+}: {
+  space: AggregatedRoomTask["space"];
+}) {
+  const initial = (space.name || "?").trim().slice(0, 1).toUpperCase();
+  const gradient = space.color ?? "from-gray-600 to-gray-500";
+  return (
+    <div
+      className={`w-9 h-9 rounded-xl shrink-0 bg-gradient-to-br ${gradient} flex items-center justify-center text-white text-sm font-bold shadow-inner`}
+      aria-hidden="true"
+      title={space.name}
+    >
+      {initial}
+    </div>
+  );
+}
+
+function StatusBadge({ status }: { status: RoomTaskStatus }) {
+  const { t } = useTranslation();
+  const map: Record<RoomTaskStatus, { label: string; color: string }> = {
+    open: { label: t("spaces.roomTasks.statusOpen"), color: "bg-gray-600/40 text-gray-200" },
+    in_progress: {
+      label: t("spaces.roomTasks.statusInProgress"),
+      color: "bg-blue-600/40 text-blue-200",
+    },
+    done: { label: t("spaces.roomTasks.statusDone"), color: "bg-green-600/40 text-green-200" },
+    rejected: { label: t("spaces.roomTasks.statusRejected"), color: "bg-red-600/40 text-red-200" },
+  };
+  const entry = map[status];
+  return (
+    <span
+      className={`text-[10px] uppercase tracking-wider font-bold px-1.5 py-0.5 rounded ${entry.color}`}
+    >
+      {entry.label}
+    </span>
+  );
+}
+
+function formatDueDate(iso: string, locale: string): string {
+  try {
+    return new Date(iso + "T00:00:00").toLocaleDateString(locale, {
+      day: "2-digit",
+      month: "short",
+    });
+  } catch {
+    return iso;
+  }
 }
 
 function hexFromColor(c: string): string {

@@ -2970,6 +2970,13 @@ export default function App() {
               type: 'individual',
             });
           }}
+          onOpenSpaceTasks={(spaceId) => {
+            // 1158c — Sprung aus der „Aus Räumen"-Sektion des Alltag-Tabs in
+            // den Aufgaben-Tab des Raums. SpacesScreen verbraucht den
+            // `spaceDeepLink` beim Mount.
+            setSpaceDeepLink({ spaceId, tab: "tasks" });
+            setCurrentScreen("spaces");
+          }}
         />
       )}
       {currentScreen === "spaces" && <SpacesScreen onBack={() => setCurrentScreen("dashboard")} onOpenProfile={() => navigateTo("profile")} onOpenQRCode={() => navigateTo("qrcode")} onOpenSettings={() => navigateTo("settings")} onOpenHelp={openHelp} onShowToast={(text, type) => setToast({ text, type: type ?? 'info' })} deepLink={spaceDeepLink} onDeepLinkConsumed={() => setSpaceDeepLink(null)} />}
