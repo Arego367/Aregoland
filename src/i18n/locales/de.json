@@ -708,6 +708,35 @@
       "outboxToastDeclined": "{{name}} hat abgesagt.",
       "outboxToastCountered": "{{name}} hat einen Gegenvorschlag geschickt."
     },
+    "slotRequestManager": {
+      "title": "Termin-Anfragen",
+      "add": "Anfrage hinzufügen",
+      "empty": "Keine offenen oder gespeicherten Anfragen.",
+      "proposedSlots": "Vorgeschlagene Slots",
+      "responseNote": "Antwort-Notiz",
+      "accept": "Annehmen",
+      "decline": "Ablehnen",
+      "counter": "Alternative vorschlagen",
+      "withdraw": "Zurückziehen",
+      "direction": {
+        "incoming": "Empfangen",
+        "outgoing": "Gesendet"
+      },
+      "status": {
+        "pending": "Offen",
+        "accepted": "Bestätigt",
+        "declined": "Abgesagt",
+        "countered": "Gegenvorschlag",
+        "withdrawn": "Zurückgezogen"
+      },
+      "resolvedNote": {
+        "accepted": "Bestätigt für",
+        "declined": "Abgesagt.",
+        "countered": "Gegenvorschlag:",
+        "withdrawn": "Anfrage zurückgezogen.",
+        "pending": ""
+      }
+    },
     "slotPicker": {
       "title": "Termin-Vorschlag",
       "from": "Von {{name}}",

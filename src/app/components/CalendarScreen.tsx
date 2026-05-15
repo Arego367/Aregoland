@@ -38,6 +38,7 @@ import {
 } from "@/app/lib/event-alternative-proposals";
 import SlotRequestForm from "./SlotRequestForm";
 import SlotPickerModal from "./SlotPickerModal";
+import SlotRequestManagerSheet from "./SlotRequestManagerSheet";
 import CalendarPrioritiesModal from "./CalendarPrioritiesModal";
 import {
   loadSlotRequests,
@@ -1035,9 +1036,13 @@ export default function CalendarScreen({ onBack, onOpenProfile, onOpenQRCode, on
   const [slotOutbox, setSlotOutbox] = useState<OutboxSlotRequest[]>(loadSlotOutbox);
   const [showSlotRequestForm, setShowSlotRequestForm] = useState(false);
   const [slotFormPreset, setSlotFormPreset] = useState<StoredContact | null>(null);
-  const [activeSlotPicker, setActiveSlotPicker] = useState<ReceivedSlotRequest | null>(null);
-  const [showSlotInbox, setShowSlotInbox] = useState(false);
-  const [showSlotOutbox, setShowSlotOutbox] = useState(false);
+  // Aktiver SlotPicker (für Empfangs-Aktion). `mode` steuert, ob das Modal
+  // direkt im Counter-Modus startet (Trigger über „Alternative vorschlagen"
+  // im Termin-Anfragen-Manager — 1148f).
+  const [activeSlotPicker, setActiveSlotPicker] = useState<
+    { request: ReceivedSlotRequest; mode: "choose" | "counter" } | null
+  >(null);
+  const [showSlotRequestManager, setShowSlotRequestManager] = useState(false);
   const [showCalendarPriorities, setShowCalendarPriorities] = useState(false);
   // 1110: Tage-Tab Settings-Dropdown (Tagesanzahl + Wochentag-Auswahl) — wird
   // beim zweiten Klick auf den bereits aktiven Tage-Tab geöffnet.
@@ -1833,7 +1838,7 @@ export default function CalendarScreen({ onBack, onOpenProfile, onOpenQRCode, on
                 </DropdownMenu.Item>
                 <DropdownMenu.Separator className="h-px bg-gray-700 my-1" />
                 <DropdownMenu.Item
-                  onClick={() => { setSlotFormPreset(null); setShowSlotRequestForm(true); }}
+                  onClick={() => setShowSlotRequestManager(true)}
                   className="group flex items-center gap-3 px-3 py-2.5 text-sm text-gray-200 rounded-lg hover:bg-blue-600 hover:text-white outline-none cursor-pointer transition-colors"
                 >
                   <UserPlus size={18} />
@@ -1846,7 +1851,7 @@ export default function CalendarScreen({ onBack, onOpenProfile, onOpenQRCode, on
         rightExtra={<>
           {slotRequests.filter((r) => r.status === 'pending').length > 0 && (
             <button
-              onClick={() => setShowSlotInbox(true)}
+              onClick={() => setShowSlotRequestManager(true)}
               className="relative p-2 rounded-full text-amber-400 hover:bg-amber-500/10 transition-all"
               title={t('calendar.inbox.title')}
             >
@@ -2615,7 +2620,11 @@ export default function CalendarScreen({ onBack, onOpenProfile, onOpenQRCode, on
           presetRecipient={slotFormPreset}
           outboxTotal={slotOutbox.length}
           outboxPendingCount={slotOutbox.filter((o) => o.status === 'pending').length}
-          onOpenOutbox={() => { setShowSlotRequestForm(false); setSlotFormPreset(null); setShowSlotOutbox(true); }}
+          onOpenOutbox={() => {
+            setShowSlotRequestForm(false);
+            setSlotFormPreset(null);
+            setShowSlotRequestManager(true);
+          }}
           onClose={() => { setShowSlotRequestForm(false); setSlotFormPreset(null); }}
         />
       )}
@@ -2623,46 +2632,48 @@ export default function CalendarScreen({ onBack, onOpenProfile, onOpenQRCode, on
       {/* 1080a — Slot-Request: Empfangs-Modal (Slot-Picker) */}
       {activeSlotPicker && (
         <SlotPickerModal
-          request={activeSlotPicker}
+          request={activeSlotPicker.request}
           timeBlocks={timeBlocks}
           allEvents={events}
           layers={layers}
+          initialCounterMode={activeSlotPicker.mode === "counter"}
           onClose={() => {
             // Beim Schließen: Inbox als gelesen markieren oder bestehen lassen
             // → wir nutzen Status erst beim Reagieren. Hier nur Modal zu.
             setActiveSlotPicker(null);
             setSlotRequests(loadSlotRequests());
-          }}
-        />
-      )}
-
-      {/* 1080a — Slot-Request: Inbox */}
-      {showSlotInbox && (
-        <SlotInboxModal
-          requests={slotRequests}
-          onOpen={(req) => {
-            // Status auf accepted/declined/countered wird gesetzt, wenn der
-            // Empfänger im Picker eine Aktion ausführt. Vorerst: Picker öffnen.
-            setShowSlotInbox(false);
-            setActiveSlotPicker(req);
-          }}
-          onDismiss={(req) => {
-            removeSlotRequest(req.requestId);
-            setSlotRequests(loadSlotRequests());
-          }}
-          onClose={() => setShowSlotInbox(false)}
-        />
-      )}
-
-      {/* 1080a — Slot-Request: Outbox (eigene Anfragen) */}
-      {showSlotOutbox && (
-        <SlotOutboxModal
-          outbox={slotOutbox}
-          onRemove={(req) => {
-            removeSlotOutboxEntry(req.requestId);
             setSlotOutbox(loadSlotOutbox());
           }}
-          onClose={() => setShowSlotOutbox(false)}
+        />
+      )}
+
+      {/* 1148f — Termin-Anfragen-Manager (kombiniert Inbox + Outbox) */}
+      {showSlotRequestManager && (
+        <SlotRequestManagerSheet
+          inbox={slotRequests}
+          outbox={slotOutbox}
+          onOpenPicker={(request, mode) => {
+            setShowSlotRequestManager(false);
+            setActiveSlotPicker({ request, mode });
+          }}
+          onOpenNewRequest={() => {
+            setShowSlotRequestManager(false);
+            setSlotFormPreset(null);
+            setShowSlotRequestForm(true);
+          }}
+          onChanged={() => {
+            setSlotRequests(loadSlotRequests());
+            setSlotOutbox(loadSlotOutbox());
+          }}
+          onRemoveIncoming={(requestId) => {
+            removeSlotRequest(requestId);
+            setSlotRequests(loadSlotRequests());
+          }}
+          onRemoveOutgoing={(requestId) => {
+            removeSlotOutboxEntry(requestId);
+            setSlotOutbox(loadSlotOutbox());
+          }}
+          onClose={() => setShowSlotRequestManager(false)}
         />
       )}
 
@@ -6037,128 +6048,6 @@ function BirthdayAddForm({
           autoFocusName
         />
       )}
-    </div>
-  );
-}
-
-// ── 1080a — Slot-Request Inbox/Outbox Sub-Modals ───────────────────────────
-
-function SlotInboxModal({
-  requests,
-  onOpen,
-  onDismiss,
-  onClose,
-}: {
-  requests: ReceivedSlotRequest[];
-  onOpen: (req: ReceivedSlotRequest) => void;
-  onDismiss: (req: ReceivedSlotRequest) => void;
-  onClose: () => void;
-}) {
-  const { t } = useTranslation();
-  const sorted = [...requests].sort((a, b) => (a.receivedAt < b.receivedAt ? 1 : -1));
-  return (
-    <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4" onClick={onClose}>
-      <div className="w-full max-w-md max-h-[85vh] overflow-y-auto bg-gray-900 border border-gray-700 rounded-2xl shadow-2xl" onClick={(e) => e.stopPropagation()}>
-        <div className="sticky top-0 bg-gray-900/95 backdrop-blur border-b border-gray-800 p-4 flex items-center justify-between">
-          <h2 className="text-base font-bold text-white">{t('calendar.inbox.title')}</h2>
-          <button onClick={onClose} className="p-1.5 rounded-full text-gray-400 hover:text-white hover:bg-white/10">
-            <X size={18} />
-          </button>
-        </div>
-        <div className="p-4 space-y-2">
-          {sorted.length === 0 ? (
-            <p className="text-sm text-gray-500 text-center py-6">—</p>
-          ) : sorted.map((r) => {
-            const statusColor = r.status === 'pending' ? 'text-amber-400'
-              : r.status === 'accepted' ? 'text-emerald-400'
-              : r.status === 'declined' ? 'text-rose-400' : 'text-blue-400';
-            return (
-              <div key={r.requestId} className="bg-gray-800 border border-gray-700 rounded-xl p-3">
-                <div className="flex items-center justify-between gap-2 mb-2">
-                  <div className="min-w-0">
-                    <p className="text-sm font-medium text-white truncate">{r.requesterName}</p>
-                    <p className={`text-[11px] font-bold uppercase ${statusColor}`}>{r.status}</p>
-                  </div>
-                  <span className="text-[11px] text-gray-500 shrink-0">{r.candidates.length} {t('calendar.slotRequest.candidates')}</span>
-                </div>
-                {r.note && <p className="text-xs text-gray-300 mb-2">„{r.note}"</p>}
-                <div className="flex gap-2">
-                  <button
-                    onClick={() => onOpen(r)}
-                    className="flex-1 px-3 py-1.5 bg-blue-600 hover:bg-blue-500 text-white rounded-lg text-xs font-medium transition-colors"
-                  >
-                    {t('calendar.inbox.open')}
-                  </button>
-                  <button
-                    onClick={() => onDismiss(r)}
-                    className="px-3 py-1.5 bg-gray-700 hover:bg-gray-600 text-gray-300 rounded-lg text-xs font-medium transition-colors"
-                  >
-                    <Trash2 size={12} />
-                  </button>
-                </div>
-              </div>
-            );
-          })}
-        </div>
-      </div>
-    </div>
-  );
-}
-
-function SlotOutboxModal({
-  outbox,
-  onRemove,
-  onClose,
-}: {
-  outbox: OutboxSlotRequest[];
-  onRemove: (entry: OutboxSlotRequest) => void;
-  onClose: () => void;
-}) {
-  const { t } = useTranslation();
-  const sorted = [...outbox].sort((a, b) => (a.sentAt < b.sentAt ? 1 : -1));
-  return (
-    <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4" onClick={onClose}>
-      <div className="w-full max-w-md max-h-[85vh] overflow-y-auto bg-gray-900 border border-gray-700 rounded-2xl shadow-2xl" onClick={(e) => e.stopPropagation()}>
-        <div className="sticky top-0 bg-gray-900/95 backdrop-blur border-b border-gray-800 p-4 flex items-center justify-between">
-          <h2 className="text-base font-bold text-white">{t('calendar.slotRequest.outboxTitle')}</h2>
-          <button onClick={onClose} className="p-1.5 rounded-full text-gray-400 hover:text-white hover:bg-white/10">
-            <X size={18} />
-          </button>
-        </div>
-        <div className="p-4 space-y-2">
-          {sorted.length === 0 ? (
-            <p className="text-sm text-gray-500 text-center py-6">{t('calendar.slotRequest.outboxEmpty')}</p>
-          ) : sorted.map((r) => {
-            const statusKey = r.status === 'pending' ? 'calendar.slotRequest.outboxStatusPending'
-              : r.status === 'accepted' ? 'calendar.slotRequest.outboxStatusAccepted'
-              : r.status === 'declined' ? 'calendar.slotRequest.outboxStatusDeclined'
-              : 'calendar.slotRequest.outboxStatusCountered';
-            const statusColor = r.status === 'pending' ? 'text-amber-400'
-              : r.status === 'accepted' ? 'text-emerald-400'
-              : r.status === 'declined' ? 'text-rose-400' : 'text-blue-400';
-            return (
-              <div key={r.requestId} className="bg-gray-800 border border-gray-700 rounded-xl p-3">
-                <div className="flex items-center justify-between gap-2 mb-1">
-                  <p className="text-sm font-medium text-white truncate">{r.recipientName}</p>
-                  <button
-                    onClick={() => onRemove(r)}
-                    className="p-1 rounded text-gray-500 hover:text-rose-400 hover:bg-rose-500/10"
-                  >
-                    <Trash2 size={12} />
-                  </button>
-                </div>
-                <p className={`text-[11px] font-bold uppercase ${statusColor} mb-1`}>{t(statusKey)}</p>
-                {r.responseSlot && (
-                  <p className="text-xs text-gray-300">
-                    {r.responseSlot.date} · {r.responseSlot.start} – {r.responseSlot.end}
-                  </p>
-                )}
-                {r.responseNote && <p className="text-xs text-gray-400 mt-1">„{r.responseNote}"</p>}
-              </div>
-            );
-          })}
-        </div>
-      </div>
     </div>
   );
 }

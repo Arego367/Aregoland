@@ -47,6 +47,11 @@ interface SlotPickerModalProps {
   allEvents: CalendarEvent[];
   /** Layer-Zuordnung pro Event-Layer-Key (für Prioritäts-Highlight) */
   layers: CalendarLayer[];
+  /**
+   * Initial direkt im Gegenvorschlag-Modus öffnen — vom Termin-Anfragen-Manager
+   * (5.48) für die Aktion „Alternative vorschlagen" gesetzt.
+   */
+  initialCounterMode?: boolean;
   onClose: () => void;
 }
 
@@ -183,6 +188,7 @@ export default function SlotPickerModal({
   timeBlocks,
   allEvents,
   layers,
+  initialCounterMode = false,
   onClose,
 }: SlotPickerModalProps) {
   const { t } = useTranslation();
@@ -194,7 +200,7 @@ export default function SlotPickerModal({
     [request.candidates, timeBlocks, allEvents, layers, priorities],
   );
 
-  const [counterMode, setCounterMode] = useState(false);
+  const [counterMode, setCounterMode] = useState(initialCounterMode);
   const [counterDate, setCounterDate] = useState(request.candidates[0]?.date ?? "");
   const [counterStart, setCounterStart] = useState(request.candidates[0]?.start ?? "10:00");
   const [counterEnd, setCounterEnd] = useState(request.candidates[0]?.end ?? "11:00");
