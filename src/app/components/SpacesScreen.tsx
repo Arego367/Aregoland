@@ -18,6 +18,7 @@ import { addAbsenceStatus, queueAbsenceReport, getActiveAbsences, getAbsencesByS
 import { getEntriesBySpace, addTimetableEntry, updateTimetableEntry, deleteTimetableEntry } from "@/app/lib/timetable";
 import { loadRoomTasks, createAllowed } from "@/app/lib/room-tasks";
 import RoomTaskManagerSection from "./RoomTaskManagerSection";
+import SpaceEventManagerSection from "./SpaceEventManagerSection";
 import { getConfigByChild, addScheduleConfig, updateScheduleConfig, buildDayPlan, getHolidayForDate, getHolidaysBySpace, addHoliday, updateHoliday, deleteHoliday } from "@/app/lib/school-schedule";
 import { notifyCancellation } from "@/app/lib/reminder-scheduler";
 import type { TimetableEntry, TimetableEntryStatus, ChildScheduleConfig, DayPlanEntry, DayPlanEntryType } from "@/app/types";
@@ -582,11 +583,11 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   const bannerFileRef = useRef<HTMLInputElement>(null);
 
   // Detail
-  const [activeTab, setActiveTab] = useState<"overview" | "news" | "chats" | "tasks" | "members" | "profile" | "settings" | "world" | "myRooms" | "status" | "timetable" | "privacy">("overview");
+  const [activeTab, setActiveTab] = useState<"overview" | "news" | "chats" | "tasks" | "events" | "members" | "profile" | "settings" | "world" | "myRooms" | "status" | "timetable" | "privacy">("overview");
 
   // Kachel-Grid Reihenfolge
-  type TileId = "news" | "chats" | "tasks" | "members" | "profile" | "settings" | "world" | "myRooms" | "status" | "timetable";
-  const TILE_DEFAULTS: TileId[] = ["news", "chats", "tasks", "myRooms", "timetable", "status", "members", "profile", "settings", "world"];
+  type TileId = "news" | "chats" | "tasks" | "events" | "members" | "profile" | "settings" | "world" | "myRooms" | "status" | "timetable";
+  const TILE_DEFAULTS: TileId[] = ["news", "chats", "tasks", "events", "myRooms", "timetable", "status", "members", "profile", "settings", "world"];
   const loadTileOrder = (spaceId: string): TileId[] => {
     try {
       const raw: TileId[] = JSON.parse(localStorage.getItem(`aregoland_space_tiles_${spaceId}`) ?? "[]");
@@ -1845,6 +1846,65 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     updateSpace(updated);
     // Aufgabe 1082: Event-Post aus öffentlichem Raum entfernt → Subscriber-Snapshot aktualisieren.
     if (removed?.badge === "event" && updated.visibility === "public") {
+      maybeBroadcastSpaceCalendar(updated);
+    }
+  };
+
+  // 1159b — Termine-Tab im Raum (Manager-Pattern). Schreibt in dieselbe
+  // SpacePost-Liste wie der News-Tab, damit die 5.8-Layer-Mechanik
+  // (Raum-Termine als Kalender-Layer) unverändert greift.
+  const handleAddSpaceEvent = (input: { title: string; description: string; eventDate: string; eventTime: string; eventLocation: string }, myRole: SpaceRole) => {
+    if (!selectedSpace || !identity) return;
+    if (!input.title.trim() || !input.eventDate) return;
+    const post: SpacePost = {
+      id: `post-${Date.now().toString(36)}`,
+      authorId: identity.aregolandId,
+      authorName: identity.displayName,
+      authorRole: myRole,
+      title: input.title.trim(),
+      text: input.description.trim(),
+      badge: "event",
+      pinned: false,
+      upvotes: [],
+      comments: [],
+      createdAt: new Date().toISOString(),
+      eventDate: input.eventDate,
+      eventTime: input.eventTime,
+      eventLocation: input.eventLocation.trim() || undefined,
+      rsvp: {},
+    };
+    const updated = { ...selectedSpace, posts: [post, ...(selectedSpace.posts ?? [])] };
+    updateSpace(updated);
+    if ("Notification" in window && Notification.permission === "granted") {
+      new Notification(selectedSpace.name, {
+        body: `${t('spaces.newEvent')}: ${post.title}`,
+        icon: "/favicon.ico",
+        tag: `aregoland-event-${post.id}`,
+      });
+    }
+    if (updated.visibility === "public") {
+      maybeBroadcastSpaceCalendar(updated);
+    }
+  };
+
+  const handleUpdateSpaceEvent = (postId: string, input: { title: string; description: string; eventDate: string; eventTime: string; eventLocation: string }) => {
+    if (!selectedSpace) return;
+    if (!input.title.trim() || !input.eventDate) return;
+    const updated = {
+      ...selectedSpace,
+      posts: selectedSpace.posts.map(p => p.id === postId && p.badge === "event"
+        ? {
+            ...p,
+            title: input.title.trim(),
+            text: input.description.trim(),
+            eventDate: input.eventDate,
+            eventTime: input.eventTime,
+            eventLocation: input.eventLocation.trim() || undefined,
+          }
+        : p),
+    };
+    updateSpace(updated);
+    if (updated.visibility === "public") {
       maybeBroadcastSpaceCalendar(updated);
     }
   };
@@ -3733,6 +3793,18 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                       : undefined,
                   };
                 })(),
+                events: (() => {
+                  const eventPosts = (selectedSpace.posts ?? []).filter(p => p.badge === "event" && p.eventDate);
+                  const today = new Date().toISOString().slice(0, 10);
+                  const upcomingEvents = eventPosts.filter(p => (p.eventDate ?? "") >= today).length;
+                  return {
+                    icon: Calendar, color: "text-purple-400", gradient: "from-purple-600 to-fuchsia-500",
+                    label: t('spaces.tab_events'), desc: t('spaces.events.tileDesc'),
+                    activity: eventPosts.length > 0
+                      ? t('spaces.events.tileActivity', { upcoming: upcomingEvents, total: eventPosts.length })
+                      : undefined,
+                  };
+                })(),
                 myRooms: {
                   icon: LayoutGrid, color: "text-orange-400", gradient: "from-orange-600 to-red-500",
                   label: t('spaces.tab_myRooms'), desc: `${myModeratorRooms.length} ${t('spaces.myRoomsCount')}`,
@@ -4647,6 +4719,24 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                   myAregolandId={identity.aregolandId}
                   members={taskMembers}
                   canCreate={canCreate}
+                />
+              );
+            })()}
+
+            {/* ── EVENTS TAB (1159b) ── */}
+            {activeTab === "events" && (() => {
+              if (!identity) return null;
+              const myRole = selectedSpace.members.find(m => m.aregolandId === identity.aregolandId)?.role ?? "guest";
+              const myCustomRole = (selectedSpace.customRoles ?? []).find(cr => cr.name === myRole);
+              const canCreateEvents = myRole === "founder" || myRole === "admin" || !!myCustomRole?.permissions.createEvents;
+              const eventPosts = (selectedSpace.posts ?? []).filter(p => p.badge === "event" && p.eventDate);
+              return (
+                <SpaceEventManagerSection
+                  events={eventPosts}
+                  canCreate={canCreateEvents}
+                  onAddEvent={(input) => handleAddSpaceEvent(input, myRole)}
+                  onUpdateEvent={handleUpdateSpaceEvent}
+                  onDeleteEvent={handleDeletePost}
                 />
               );
             })()}
