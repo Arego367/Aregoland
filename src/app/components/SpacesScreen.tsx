@@ -211,6 +211,12 @@ interface Space {
     publicJoin: boolean;
     idVerification: boolean;
   };
+  /**
+   * Aregoland-1160a: Markiert Räume aus der Multi-Member-Recycling-Mechanik
+   * (Mini-Chat-Container, Group-Contact-Migration). UI (Sub b) zeigt eigene
+   * Kennzeichnung; an der Sync-/Berechtigungs-Logik ändert sich nichts.
+   */
+  isImplicit?: boolean;
 }
 
 // ── Storage ──
@@ -339,6 +345,7 @@ function buildSyncPayload(space: Space): SpaceSyncPayload {
     guestPermissions: space.guestPermissions,
     settings: space.settings,
     appearance: (appearance.icon || appearance.banner) ? appearance : undefined,
+    isImplicit: space.isImplicit,
   };
 }
 

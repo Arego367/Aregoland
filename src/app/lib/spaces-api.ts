@@ -249,6 +249,12 @@ export interface SpaceSyncPayload {
   subrooms?: { id: string; spaceId: string; name: string; creatorId?: string; moderatorId?: string; memberIds: string[]; channels: unknown[]; createdAt: string }[];
   appearance?: { icon?: { type: string; value: string }; banner?: { type: string; value: string } };
   versionMeta?: import('./gossip').SpaceVersionMeta;
+  /**
+   * Markiert Räume, die via Multi-Member-Trigger automatisch entstanden sind
+   * (Mini-Chat-Container ≥2 Mitglieder, Group-Contact-Migration — Aufgabe 1160).
+   * UI (Sub b) differenziert solche Räume visuell.
+   */
+  isImplicit?: boolean;
 }
 
 export async function sendSpaceSync(targetUserId: string, payload: SpaceSyncPayload): Promise<boolean> {
