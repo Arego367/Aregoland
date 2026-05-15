@@ -72,7 +72,7 @@ function SettingsSection({ id, icon, title, children, visible = true, isOpen, on
             initial={{ height: 0, opacity: 0 }}
             animate={{ height: "auto", opacity: 1 }}
             exit={{ height: 0, opacity: 0 }}
-            transition={{ duration: 0.2 }}
+            transition={{ duration: 0.18 }}
             className="overflow-hidden"
           >
             <div className="px-4 pb-4 pt-1 space-y-3">{children}</div>
@@ -3401,7 +3401,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                                 initial={{ height: 0, opacity: 0 }}
                                 animate={{ height: "auto", opacity: 1 }}
                                 exit={{ height: 0, opacity: 0 }}
-                                transition={{ duration: 0.2 }}
+                                transition={{ duration: 0.18 }}
                                 className="overflow-hidden"
                               >
                                 <div className="grid grid-cols-1 gap-2 mt-3">
