@@ -405,6 +405,8 @@ export default function TaskManagerSheet({ defaultDay, onClose }: Props) {
       recurrence: patch.recurrence,
       invitedMembers,
       invitedBy: invitedMembers ? myAregolandId : undefined,
+      dependsOn: patch.dependsOn === null ? undefined : patch.dependsOn,
+      allowMultiTap: patch.recurrence ? patch.allowMultiTap : undefined,
     });
     refreshLocal();
     if (invitedMembers) dispatchTaskInvites(created, allMemberIds);
@@ -438,6 +440,8 @@ export default function TaskManagerSheet({ defaultDay, onClose }: Props) {
       invitedBy: invitedMembers
         ? (existing?.invitedBy ?? myAregolandId)
         : undefined,
+      dependsOn: patch.dependsOn === null ? undefined : patch.dependsOn,
+      allowMultiTap: patch.recurrence ? patch.allowMultiTap : undefined,
     });
     refreshLocal();
     if (updated && invitedMembers && allMemberIds.length > 0) {
@@ -543,6 +547,11 @@ export default function TaskManagerSheet({ defaultDay, onClose }: Props) {
               lists={taskLists}
               myAregolandId={myAregolandId}
               contacts={contactPicker}
+              allTasks={tasks}
+              onAddSubtask={(title) => {
+                addTask({ title, parentTaskId: task.id });
+                refreshLocal();
+              }}
               readOnly={readOnly}
               onSave={(patch) => handleUpdateTask(task.id, patch)}
               onClose={() => {}}
@@ -576,6 +585,7 @@ export default function TaskManagerSheet({ defaultDay, onClose }: Props) {
           lists={taskLists}
           myAregolandId={myAregolandId}
           contacts={contactPicker}
+          allTasks={tasks}
           onSave={(patch) => {
             handleCreateTask(patch);
             close();

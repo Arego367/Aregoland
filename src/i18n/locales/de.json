@@ -1851,6 +1851,27 @@
     "memberProgress": "{{done}} von {{total}} erledigt",
     "memberInvitedBy": "Eingeladen von {{name}}",
     "memberStatusUpdated": "Aktualisiert {{date}}",
-    "memberDoneAt": "Erledigt am {{date}}"
+    "memberDoneAt": "Erledigt am {{date}}",
+    "editorMultiTap": "Mehrfach pro Tag möglich?",
+    "editorMultiTapHint": "Jeder Tap zählt +1 (Habit-Tracker-Stil). Aus = klassischer Haken.",
+    "editorTrigger": "Hängt ab von …",
+    "editorTriggerSource": "Quelle (optional)",
+    "editorTriggerSourceNone": "Keine Abhängigkeit",
+    "editorTriggerSourcePlaceholder": "Quelle wählen …",
+    "editorTriggerModeCount": "nach X-mal Erledigung",
+    "editorTriggerModeTime": "nach X Tagen seit letzter Erledigung",
+    "editorTriggerCountLabel": "Anzahl Erledigungen",
+    "editorTriggerDaysLabel": "Tage Abstand",
+    "editorTriggerPreviewCount": "Erscheint nach {{count}}x „{{source}}\"",
+    "editorTriggerPreviewDays": "Erscheint {{days}} Tage nach „{{source}}\"",
+    "editorTriggerHint": "Aufgabe taucht erst auf, wenn die Quelle die Schwelle erreicht.",
+    "editorTriggerSourceListPrefix": "Liste {{list}}: {{title}}",
+    "editorSubtasks": "Sub-Aufgaben",
+    "editorSubtasksHint": "Eine Ebene tief. Wenn alle erledigt, gilt die Hauptaufgabe als erledigt.",
+    "editorSubtasksNeedSave": "Erst speichern, dann Sub-Aufgaben hinzufügen.",
+    "editorSubtaskAdd": "+ Sub-Aufgabe",
+    "editorSubtaskPlaceholder": "Titel der Sub-Aufgabe",
+    "editorSubtaskOpen": "Öffnen",
+    "editorSubtasksEmpty": "Noch keine Sub-Aufgaben."
   }
 }

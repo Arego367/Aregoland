@@ -453,6 +453,13 @@ export interface Task {
    * den Zeit-Anker (intervalDays).
    */
   dependsOn?: TaskDependency;
+  /**
+   * Multi-Tap-Schalter (1155b). Nur sinnvoll bei `recurrence`. `true` (Default für
+   * wiederkehrende Aufgaben) = jeder Check-Tap inkrementiert `completedDates[date]`
+   * im Habit-Tracker-Stil. `false` = klassischer Toggle (1x abhaken → done, erneut
+   * tappen → wieder offen). Für nicht-wiederkehrende Aufgaben wird das Feld ignoriert.
+   */
+  allowMultiTap?: boolean;
 }
 
 /**

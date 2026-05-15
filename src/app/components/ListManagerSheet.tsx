@@ -211,6 +211,7 @@ interface ListExpandedProps {
   myName: string;
   contacts: ContactPickerEntry[];
   taskLists: TaskList[];
+  allTasks: Task[];
   onRename: (id: string, title: string) => void;
   onSetMembers: (id: string, memberIds: string[]) => void;
   onAddItem: (listId: string, title: string) => void;
@@ -225,6 +226,7 @@ const ListExpanded: FC<ListExpandedProps> = ({
   myName,
   contacts,
   taskLists,
+  allTasks,
   onRename,
   onSetMembers,
   onAddItem,
@@ -367,6 +369,7 @@ const ListExpanded: FC<ListExpandedProps> = ({
                   lists={taskLists}
                   myAregolandId={myAregolandId}
                   contacts={contacts}
+                  allTasks={allTasks}
                   readOnly={itemReadOnly}
                   onSave={(patch) => {
                     onUpdateItem(item.id, patch);
@@ -882,6 +885,8 @@ export default function ListManagerSheet({ onClose }: Props) {
       invitedBy: invitedMembers
         ? (existing?.invitedBy ?? myAregolandId)
         : undefined,
+      dependsOn: patch.dependsOn === null ? undefined : patch.dependsOn,
+      allowMultiTap: patch.recurrence ? patch.allowMultiTap : undefined,
     });
     refreshLocal();
     if (updated && invitedMembers && allMemberIds.length > 0) {
@@ -954,6 +959,7 @@ export default function ListManagerSheet({ onClose }: Props) {
                 myName={myName}
                 contacts={contactPicker}
                 taskLists={taskLists}
+                allTasks={tasks}
                 onRename={handleRenameList}
                 onSetMembers={handleSetMembers}
                 onAddItem={handleAddItem}

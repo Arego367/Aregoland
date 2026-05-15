@@ -15,8 +15,22 @@
 import { useState, useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { motion, AnimatePresence } from "motion/react";
-import { X, Trash2, UserPlus, Check, Lock } from "lucide-react";
-import type { Task, TaskList, TaskReminder, TaskInvitedMember } from "@/app/types";
+import {
+  X,
+  Trash2,
+  UserPlus,
+  Check,
+  Lock,
+  CornerDownRight,
+  ChevronRight,
+} from "lucide-react";
+import type {
+  Task,
+  TaskList,
+  TaskReminder,
+  TaskInvitedMember,
+  TaskDependency,
+} from "@/app/types";
 import { buildRRule, parseRRule } from "@/app/lib/rrule";
 
 export interface TaskEditorPatch {
@@ -29,6 +43,10 @@ export interface TaskEditorPatch {
   recurrence?: string;
   /** AregolandIds, mit denen die Aufgabe geteilt wird (1108d). */
   invitedMemberIds?: string[];
+  /** Trigger-Abhängigkeit (1155b). `null` = entfernen, `undefined` = unverändert. */
+  dependsOn?: TaskDependency | null;
+  /** Multi-Tap-Schalter (1155b). Nur sinnvoll bei `recurrence`. */
+  allowMultiTap?: boolean;
 }
 
 export interface ContactPickerEntry {
@@ -46,6 +64,13 @@ interface Props {
   myAregolandId?: string;
   /** Verfügbare Kontakte für den Mitglieder-Picker (1108d). */
   contacts?: ContactPickerEntry[];
+  /** Alle Tasks (für Trigger-Picker + Sub-Aufgaben-Liste, 1155b). */
+  allTasks?: Task[];
+  /** Fügt eine Sub-Aufgabe zum aktuellen Task hinzu (Parent-Component-Pfad).
+   *  Nur sinnvoll, wenn `initial` gesetzt ist und kein Sub-/Listen-Item. */
+  onAddSubtask?: (title: string) => void;
+  /** Öffnet eine Sub-Aufgabe im Editor (Parent-Component-Pfad, 1155b). */
+  onOpenSubtask?: (sub: Task) => void;
   /** True, wenn die Aufgabe von jemand anderem eingeladen wurde — Mitglieder-
    *  Picker bleibt sichtbar (Stati anschauen), Edits sind aber gesperrt. */
   readOnly?: boolean;
@@ -109,6 +134,64 @@ function stateToRecurrence(freq: RecurFreq, interval: number): string | undefine
   return buildRRule({ freq, interval: Math.max(1, Math.floor(interval)) });
 }
 
+// ── Trigger-Picker (1155b) ──────────────────────────────────────────────────
+
+type TriggerMode = 'NONE' | 'COUNT' | 'TIME';
+
+interface TriggerState {
+  mode: TriggerMode;
+  sourceTaskId: string;
+  threshold: number;
+  intervalDays: number;
+  lastResolvedAt?: string;
+}
+
+const DEFAULT_TRIGGER_COUNT = 1;
+const DEFAULT_TRIGGER_DAYS = 30;
+
+function dependencyToTrigger(dep: TaskDependency | undefined): TriggerState {
+  if (!dep) {
+    return {
+      mode: 'NONE',
+      sourceTaskId: '',
+      threshold: DEFAULT_TRIGGER_COUNT,
+      intervalDays: DEFAULT_TRIGGER_DAYS,
+    };
+  }
+  if (dep.intervalDays != null && dep.intervalDays > 0) {
+    return {
+      mode: 'TIME',
+      sourceTaskId: dep.sourceTaskId,
+      threshold: DEFAULT_TRIGGER_COUNT,
+      intervalDays: dep.intervalDays,
+      lastResolvedAt: dep.lastResolvedAt,
+    };
+  }
+  return {
+    mode: 'COUNT',
+    sourceTaskId: dep.sourceTaskId,
+    threshold: dep.threshold ?? DEFAULT_TRIGGER_COUNT,
+    intervalDays: DEFAULT_TRIGGER_DAYS,
+    lastResolvedAt: dep.lastResolvedAt,
+  };
+}
+
+function triggerToDependency(t: TriggerState): TaskDependency | null {
+  if (t.mode === 'NONE' || !t.sourceTaskId) return null;
+  if (t.mode === 'TIME') {
+    return {
+      sourceTaskId: t.sourceTaskId,
+      intervalDays: Math.max(1, Math.floor(t.intervalDays)),
+      lastResolvedAt: t.lastResolvedAt,
+    };
+  }
+  return {
+    sourceTaskId: t.sourceTaskId,
+    threshold: Math.max(1, Math.floor(t.threshold)),
+    lastResolvedAt: t.lastResolvedAt,
+  };
+}
+
 export default function TaskEditorModal({
   initial,
   defaultDueDate,
@@ -116,6 +199,9 @@ export default function TaskEditorModal({
   lists,
   myAregolandId,
   contacts,
+  allTasks,
+  onAddSubtask,
+  onOpenSubtask,
   readOnly,
   inline,
   onSave,
@@ -134,6 +220,16 @@ export default function TaskEditorModal({
   const initialRecur = recurrenceToState(initial?.recurrence);
   const [recurFreq, setRecurFreq] = useState<RecurFreq>(initialRecur.freq);
   const [recurInterval, setRecurInterval] = useState<number>(initialRecur.interval);
+  // Multi-Tap-Schalter (1155b). Default für recurrente Aufgaben = an, sonst undefined.
+  const [allowMultiTap, setAllowMultiTap] = useState<boolean>(
+    initial?.allowMultiTap ?? true,
+  );
+  // Trigger-Picker-State (1155b).
+  const [trigger, setTrigger] = useState<TriggerState>(() =>
+    dependencyToTrigger(initial?.dependsOn),
+  );
+  // Inline-„+ Sub-Aufgabe"-Entwurf (1155b). Leerer String = Eingabe nicht aktiv.
+  const [subDraft, setSubDraft] = useState<string>("");
   const [confirmDelete, setConfirmDelete] = useState(false);
   // Mitglieder-Picker (1108d) — initial befüllt aus invitedMembers (ohne mich).
   const initialMemberIds = (initial?.invitedMembers ?? [])
@@ -150,6 +246,40 @@ export default function TaskEditorModal({
 
   const canRecur = !!dueDate;
   const effectiveRecurFreq: RecurFreq = canRecur ? recurFreq : 'NONE';
+  const isRecurring = effectiveRecurFreq !== 'NONE';
+
+  // Trigger-Picker-Quellen (1155b): alle Tasks außer der aktuelle Task und dessen
+  // eigene Subs (Anti-Loop). Eingeladene Tasks werden ausgeblendet — deren
+  // `completedDates` reflektieren nur den lokalen Member-Status.
+  const triggerSources = useMemo<{ task: Task; list: TaskList | undefined }[]>(() => {
+    if (!allTasks) return [];
+    const selfId = initial?.id;
+    const listById = new Map(lists.map((l) => [l.id, l] as const));
+    return allTasks
+      .filter((t) => t.id !== selfId)
+      .filter((t) => !(selfId && t.parentTaskId === selfId))
+      .filter((t) => !t.invitedBy || t.invitedBy === myAregolandId)
+      .map((t) => ({ task: t, list: t.listId ? listById.get(t.listId) : undefined }))
+      .sort((a, b) => (a.task.title || "").localeCompare(b.task.title || ""));
+  }, [allTasks, initial?.id, lists, myAregolandId]);
+
+  const triggerSourceTitle = useMemo(() => {
+    if (!trigger.sourceTaskId) return "";
+    const entry = triggerSources.find((e) => e.task.id === trigger.sourceTaskId);
+    return entry?.task.title ?? "";
+  }, [triggerSources, trigger.sourceTaskId]);
+
+  // Sub-Aufgaben (1155b): nur für Top-Level-Aufgaben außerhalb von Listen, und nur
+  // im Bearbeiten-Modus (eine ID braucht's). Subs eines Subs sind per CRUD-Regel
+  // unmöglich → für Sub-Aufgaben selbst auch versteckt.
+  const showSubtaskSection =
+    !!initial?.id && !initial.parentTaskId && !initial.listId;
+  const subtasks = useMemo<Task[]>(() => {
+    if (!showSubtaskSection || !allTasks) return [];
+    return allTasks
+      .filter((t) => t.parentTaskId === initial!.id)
+      .sort((a, b) => (a.createdAt ?? "").localeCompare(b.createdAt ?? ""));
+  }, [showSubtaskSection, allTasks, initial]);
 
   const toggleMember = (aregolandId: string) => {
     setMemberIds((prev) => prev.includes(aregolandId)
@@ -160,6 +290,7 @@ export default function TaskEditorModal({
   const handleSave = () => {
     const trimmed = title.trim();
     if (!trimmed) return;
+    const recurrence = stateToRecurrence(effectiveRecurFreq, recurInterval);
     onSave({
       title: trimmed,
       dueDate: dueDate || undefined,
@@ -167,9 +298,18 @@ export default function TaskEditorModal({
       description: description.trim() || undefined,
       color: color || undefined,
       reminder: presetToReminder(reminderPreset, reminderCustom),
-      recurrence: stateToRecurrence(effectiveRecurFreq, recurInterval),
+      recurrence,
       invitedMemberIds: memberIds.length > 0 ? memberIds : undefined,
+      dependsOn: triggerToDependency(trigger),
+      allowMultiTap: recurrence ? allowMultiTap : undefined,
     });
+  };
+
+  const handleAddSubtask = () => {
+    const trimmed = subDraft.trim();
+    if (!trimmed || !onAddSubtask) return;
+    onAddSubtask(trimmed);
+    setSubDraft("");
   };
 
   const handleKey = (e: React.KeyboardEvent) => {
@@ -347,6 +487,143 @@ export default function TaskEditorModal({
           )}
         </div>
 
+        {/* Multi-Tap-Schalter (1155b) — nur bei Recurrence */}
+        {isRecurring && (
+          <div className="mt-4">
+            <label className="flex items-center justify-between gap-3 px-4 py-3 rounded-xl bg-gray-800 border border-gray-700 cursor-pointer">
+              <span className="text-sm text-gray-200">
+                {t("day.editorMultiTap")}
+              </span>
+              <input
+                type="checkbox"
+                checked={allowMultiTap}
+                onChange={(e) => setAllowMultiTap(e.target.checked)}
+                disabled={readOnly}
+                className="w-5 h-5 accent-blue-500"
+              />
+            </label>
+            <p className="text-xs text-gray-500 mt-1">{t("day.editorMultiTapHint")}</p>
+          </div>
+        )}
+
+        {/* Trigger-Picker (1155b) — Hängt ab von … */}
+        <div className="mt-4">
+          <span className="text-xs text-gray-500 font-bold mb-1 block">
+            {t("day.editorTrigger")}
+          </span>
+          <select
+            value={trigger.sourceTaskId ? trigger.sourceTaskId : ""}
+            onChange={(e) => {
+              const sourceTaskId = e.target.value;
+              if (!sourceTaskId) {
+                setTrigger((prev) => ({ ...prev, mode: 'NONE', sourceTaskId: "" }));
+              } else {
+                setTrigger((prev) => ({
+                  ...prev,
+                  sourceTaskId,
+                  mode: prev.mode === 'NONE' ? 'COUNT' : prev.mode,
+                }));
+              }
+            }}
+            disabled={readOnly || triggerSources.length === 0}
+            className="w-full px-4 py-3 rounded-xl bg-gray-800 border border-gray-700 text-white text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:opacity-50"
+          >
+            <option value="">{t("day.editorTriggerSourceNone")}</option>
+            {triggerSources.map(({ task, list }) => (
+              <option key={task.id} value={task.id}>
+                {list
+                  ? t("day.editorTriggerSourceListPrefix", { list: list.title, title: task.title })
+                  : task.title}
+              </option>
+            ))}
+          </select>
+          {trigger.mode !== 'NONE' && trigger.sourceTaskId && (
+            <div className="mt-2 space-y-2">
+              <div className="flex items-center gap-2 text-xs">
+                <label className="flex items-center gap-1.5 cursor-pointer">
+                  <input
+                    type="radio"
+                    name="trigger-mode"
+                    checked={trigger.mode === 'COUNT'}
+                    onChange={() => setTrigger((prev) => ({ ...prev, mode: 'COUNT' }))}
+                    disabled={readOnly}
+                    className="accent-blue-500"
+                  />
+                  <span className="text-gray-300">{t("day.editorTriggerModeCount")}</span>
+                </label>
+                <label className="flex items-center gap-1.5 cursor-pointer">
+                  <input
+                    type="radio"
+                    name="trigger-mode"
+                    checked={trigger.mode === 'TIME'}
+                    onChange={() => setTrigger((prev) => ({ ...prev, mode: 'TIME' }))}
+                    disabled={readOnly}
+                    className="accent-blue-500"
+                  />
+                  <span className="text-gray-300">{t("day.editorTriggerModeTime")}</span>
+                </label>
+              </div>
+              <div className="flex items-center gap-2">
+                {trigger.mode === 'COUNT' ? (
+                  <>
+                    <input
+                      type="number"
+                      min={1}
+                      value={trigger.threshold}
+                      onChange={(e) =>
+                        setTrigger((prev) => ({
+                          ...prev,
+                          threshold: parseInt(e.target.value, 10) || 1,
+                        }))
+                      }
+                      disabled={readOnly}
+                      className="w-20 px-3 py-2 rounded-lg bg-gray-800 border border-gray-700 text-white text-sm text-center focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:opacity-50"
+                    />
+                    <span className="text-xs text-gray-400">
+                      {t("day.editorTriggerCountLabel")}
+                    </span>
+                  </>
+                ) : (
+                  <>
+                    <input
+                      type="number"
+                      min={1}
+                      value={trigger.intervalDays}
+                      onChange={(e) =>
+                        setTrigger((prev) => ({
+                          ...prev,
+                          intervalDays: parseInt(e.target.value, 10) || 1,
+                        }))
+                      }
+                      disabled={readOnly}
+                      className="w-20 px-3 py-2 rounded-lg bg-gray-800 border border-gray-700 text-white text-sm text-center focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:opacity-50"
+                    />
+                    <span className="text-xs text-gray-400">
+                      {t("day.editorTriggerDaysLabel")}
+                    </span>
+                  </>
+                )}
+              </div>
+              {triggerSourceTitle && (
+                <p className="text-xs text-blue-300/80 italic">
+                  {trigger.mode === 'COUNT'
+                    ? t("day.editorTriggerPreviewCount", {
+                        count: Math.max(1, Math.floor(trigger.threshold)),
+                        source: triggerSourceTitle,
+                      })
+                    : t("day.editorTriggerPreviewDays", {
+                        days: Math.max(1, Math.floor(trigger.intervalDays)),
+                        source: triggerSourceTitle,
+                      })}
+                </p>
+              )}
+            </div>
+          )}
+          {triggerSources.length === 0 ? null : (
+            <p className="text-xs text-gray-500 mt-1">{t("day.editorTriggerHint")}</p>
+          )}
+        </div>
+
         {/* Mitglieder-Picker (Sub d, 1108d) — Aufgabe einladen */}
         {availableContacts.length > 0 && (
           <div className="mt-4">
@@ -425,6 +702,86 @@ export default function TaskEditorModal({
               )}
             </AnimatePresence>
           </div>
+        )}
+
+        {/* Sub-Aufgaben (1155b) — nur für Top-Level-Aufgaben außerhalb von Listen */}
+        {showSubtaskSection && (
+          <div className="mt-4">
+            <span className="text-xs text-gray-500 font-bold mb-1 block">
+              {t("day.editorSubtasks")}
+            </span>
+            <p className="text-xs text-gray-500 mb-2">{t("day.editorSubtasksHint")}</p>
+            {subtasks.length === 0 ? (
+              <p className="text-xs text-gray-500 py-1">{t("day.editorSubtasksEmpty")}</p>
+            ) : (
+              <div className="space-y-1 mb-2">
+                {subtasks.map((sub) => {
+                  const done = sub.status === 'done';
+                  return (
+                    <div
+                      key={sub.id}
+                      className="flex items-center gap-2 pl-2 relative"
+                    >
+                      <CornerDownRight
+                        size={14}
+                        className="text-gray-600 shrink-0"
+                        aria-hidden
+                      />
+                      <span
+                        className={`w-2.5 h-2.5 rounded-full shrink-0 ${
+                          done ? 'bg-blue-500' : 'bg-gray-700'
+                        }`}
+                        aria-hidden
+                      />
+                      <button
+                        type="button"
+                        onClick={() => onOpenSubtask?.(sub)}
+                        disabled={!onOpenSubtask}
+                        className={`flex-1 text-left text-sm truncate ${
+                          done ? 'line-through text-gray-500' : 'text-gray-200'
+                        } ${onOpenSubtask ? 'hover:text-blue-300' : 'cursor-default'}`}
+                      >
+                        {sub.title}
+                      </button>
+                      {onOpenSubtask && (
+                        <ChevronRight size={14} className="text-gray-500 shrink-0" aria-hidden />
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+            {!readOnly && onAddSubtask && (
+              <div className="flex items-center gap-2">
+                <input
+                  type="text"
+                  value={subDraft}
+                  onChange={(e) => setSubDraft(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      e.preventDefault();
+                      handleAddSubtask();
+                    }
+                  }}
+                  placeholder={t("day.editorSubtaskPlaceholder")}
+                  className="flex-1 px-3 py-2 rounded-lg bg-gray-800 border border-gray-700 text-white placeholder-gray-500 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+                />
+                <button
+                  type="button"
+                  onClick={handleAddSubtask}
+                  disabled={!subDraft.trim()}
+                  className="px-3 py-2 rounded-lg bg-gray-800 hover:bg-blue-600 disabled:bg-gray-800 disabled:text-gray-600 text-gray-300 hover:text-white text-sm font-bold transition-colors"
+                >
+                  {t("day.editorSubtaskAdd")}
+                </button>
+              </div>
+            )}
+          </div>
+        )}
+        {!showSubtaskSection && !initial && !listId && (
+          <p className="mt-4 text-xs text-gray-500 italic">
+            {t("day.editorSubtasksNeedSave")}
+          </p>
         )}
 
         <div className="flex items-center gap-2 mt-6">

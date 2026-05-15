@@ -339,6 +339,8 @@ export default function DayView({ onOpenEvent, day }: DayViewProps) {
       recurrence: patch.recurrence,
       invitedMembers,
       invitedBy: invitedMembers ? (existing?.invitedBy ?? myAregolandId) : undefined,
+      dependsOn: patch.dependsOn === null ? undefined : patch.dependsOn,
+      allowMultiTap: patch.recurrence ? patch.allowMultiTap : undefined,
     });
     setEditingTask(null);
     refreshTasksAndLists();
@@ -428,11 +430,16 @@ export default function DayView({ onOpenEvent, day }: DayViewProps) {
             const virtual = dayTasks.find((t) => t.id === taskId);
             const status = virtual?.status ?? master?.status;
             const nextStatus: TaskStatus = status === 'done' ? 'open' : 'done';
+            // Multi-Tap (1155b): bei recurrenten Aufgaben mit `allowMultiTap !== false`
+            // inkrementiert jeder Tap den Counter, statt zu togglen.
+            const multiTap = !!master?.recurrence && master.allowMultiTap !== false;
 
             if (master && isInvitedTask(master) && myAregolandId) {
               // Eingeladene Aufgabe: eigenen Member-Status setzen + broadcasten.
               const updated = setLocalMemberStatus(taskId, myAregolandId, myName, nextStatus);
               if (updated) dispatchTaskStatusUpdate(updated, nextStatus);
+            } else if (multiTap) {
+              markTaskDone(taskId);
             } else if (status === "done") {
               if (occ) updateTask(taskId, { status: "open" });
               else updateTask(taskId, { status: "open", snoozedUntil: undefined });
@@ -480,6 +487,7 @@ export default function DayView({ onOpenEvent, day }: DayViewProps) {
           onToggleItem={(taskId) => {
             const target = tasks.find((t) => t.id === taskId);
             if (!target) return;
+            const multiTap = !!target.recurrence && target.allowMultiTap !== false;
             if (isInvitedTask(target) && myAregolandId) {
               const next: TaskStatus = target.status === 'done' ? 'open' : 'done';
               const updated = setLocalMemberStatus(taskId, myAregolandId, myName, next);
@@ -515,6 +523,8 @@ export default function DayView({ onOpenEvent, day }: DayViewProps) {
                   }
                 }
               }
+            } else if (multiTap) {
+              markTaskDone(taskId);
             } else if (target.status === "done") {
               updateTask(taskId, { status: "open" });
             } else {
@@ -533,6 +543,14 @@ export default function DayView({ onOpenEvent, day }: DayViewProps) {
             lists={taskLists}
             myAregolandId={myAregolandId}
             contacts={contactPicker}
+            allTasks={tasks}
+            onAddSubtask={(title) => {
+              const occ = parseTaskOccurrenceId(editingTask.id);
+              const parentId = occ ? occ.masterId : editingTask.id;
+              addTask({ title, parentTaskId: parentId });
+              refreshTasksAndLists();
+            }}
+            onOpenSubtask={(sub) => setEditingTask(sub)}
             readOnly={!!editingTask.invitedBy && editingTask.invitedBy !== myAregolandId}
             onSave={(patch) => handleUpdateTask(editingTask.id, patch)}
             onDelete={() => handleDeleteTaskFromEditor(editingTask.id)}
