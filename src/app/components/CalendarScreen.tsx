@@ -1023,6 +1023,7 @@ export default function CalendarScreen({ onBack, onOpenProfile, onOpenQRCode, on
   const [birthdays, setBirthdays] = useState<CalendarBirthday[]>(loadBirthdays);
   const [showBirthdayForm, setShowBirthdayForm] = useState(false);
   const [editingBirthday, setEditingBirthday] = useState<CalendarBirthday | null>(null);
+  const [detailBirthday, setDetailBirthday] = useState<CalendarBirthday | null>(null);
   const [showIcsImport, setShowIcsImport] = useState(false);
   // 1080a — Persönliche Terminanfragen (Slot-Requests)
   const [slotRequests, setSlotRequests] = useState<ReceivedSlotRequest[]>(loadSlotRequests);
@@ -1570,6 +1571,7 @@ export default function CalendarScreen({ onBack, onOpenProfile, onOpenQRCode, on
     broadcastBirthdayUpsert(stamped, wasUpdate ? 'update' : 'add');
     setShowBirthdayForm(false);
     setEditingBirthday(null);
+    setDetailBirthday(null);
   }, []);
 
   const saveBirthdayBatch = useCallback((bds: CalendarBirthday[]) => {
@@ -1602,6 +1604,7 @@ export default function CalendarScreen({ onBack, onOpenProfile, onOpenQRCode, on
     });
     cancelBirthdayReminder(id).catch(() => {});
     broadcastBirthdayRemove(id);
+    setDetailBirthday(null);
   }, []);
 
   // Wrap setTimeBlocks/saveTimeBlocks so SW reminders are reconciled.
@@ -1812,6 +1815,21 @@ export default function CalendarScreen({ onBack, onOpenProfile, onOpenQRCode, on
                 >
                   <ListChecks size={18} />
                   <span className="font-medium">{t('calendar.newList')}</span>
+                </DropdownMenu.Item>
+                <DropdownMenu.Separator className="h-px bg-gray-700 my-1" />
+                <DropdownMenu.Item
+                  onClick={() => { setShowBlockEditor(true); }}
+                  className="group flex items-center gap-3 px-3 py-2.5 text-sm text-gray-200 rounded-lg hover:bg-blue-600 hover:text-white outline-none cursor-pointer transition-colors"
+                >
+                  <Timer size={18} />
+                  <span className="font-medium">{t('calendar.newBlock')}</span>
+                </DropdownMenu.Item>
+                <DropdownMenu.Item
+                  onClick={() => { setEditingBirthday(null); setShowBirthdayForm(true); }}
+                  className="group flex items-center gap-3 px-3 py-2.5 text-sm text-gray-200 rounded-lg hover:bg-blue-600 hover:text-white outline-none cursor-pointer transition-colors"
+                >
+                  <Cake size={18} />
+                  <span className="font-medium">{t('calendar.bdCreate')}</span>
                 </DropdownMenu.Item>
                 <DropdownMenu.Separator className="h-px bg-gray-700 my-1" />
                 <DropdownMenu.Item
@@ -2435,6 +2453,7 @@ export default function CalendarScreen({ onBack, onOpenProfile, onOpenQRCode, on
               birthdaysMap={birthdaysMap}
               timeBlocks={timeBlocks}
               onSelectEvent={openDetail}
+              onSelectBirthday={(bd) => setDetailBirthday(bd)}
               onClickFreeSlot={(dateStr, startMin) => {
                 const hour = Math.floor(startMin / 60);
                 const roundedTime = `${String(hour).padStart(2, "0")}:00`;
@@ -2456,6 +2475,7 @@ export default function CalendarScreen({ onBack, onOpenProfile, onOpenQRCode, on
             eventsMap={eventsMap}
             birthdaysMap={birthdaysMap}
             onSelectDate={(d) => switchToDayView(d)}
+            onSelectBirthday={(bd) => setDetailBirthday(bd)}
           />
         </div>
       )}
@@ -2545,6 +2565,19 @@ export default function CalendarScreen({ onBack, onOpenProfile, onOpenQRCode, on
             onSaveBatch={saveBirthdayBatch}
             onDelete={deleteBirthday}
             onClose={() => { setShowBirthdayForm(false); setEditingBirthday(null); }}
+          />
+        )}
+      </AnimatePresence>
+
+      {/* Birthday Detail Modal — Farb-Picker + Reminder-Editor (1143a) */}
+      <AnimatePresence>
+        {detailBirthday && (
+          <BirthdayDetailModal
+            birthday={detailBirthday}
+            onSave={saveBirthdayEntry}
+            onDelete={deleteBirthday}
+            onEditFull={() => { setEditingBirthday(detailBirthday); setShowBirthdayForm(true); setDetailBirthday(null); }}
+            onClose={() => setDetailBirthday(null)}
           />
         )}
       </AnimatePresence>
@@ -2762,12 +2795,13 @@ const MONTH_OVERFLOW_H = 14;
 const MONTH_CELL_PAD = 4;
 
 function MonthView({
-  date, todayStr, eventsMap, birthdaysMap, onSelectDate,
+  date, todayStr, eventsMap, birthdaysMap, onSelectDate, onSelectBirthday,
 }: {
   date: Date; todayStr: string;
   eventsMap: Map<string, CalendarEvent[]>;
   birthdaysMap: Map<string, CalendarBirthday[]>;
   onSelectDate: (d: Date) => void;
+  onSelectBirthday: (bd: CalendarBirthday) => void;
 }) {
   const { t } = useTranslation();
   const WEEKDAYS_SHORT = t('calendar.weekdaysShort', { returnObjects: true }) as string[];
@@ -2829,7 +2863,10 @@ function MonthView({
                     return (
                       <div
                         key={`bd-${bd.id}`}
-                        className={`${pill.className} border rounded px-1 py-1 truncate text-[11px] leading-none font-semibold`}
+                        role="button"
+                        tabIndex={0}
+                        onClick={(e) => { e.stopPropagation(); onSelectBirthday(bd); }}
+                        className={`${pill.className} border rounded px-1 py-1 truncate text-[11px] leading-none font-semibold cursor-pointer hover:brightness-125`}
                         style={pill.style}
                       >
                         {bd.name}
@@ -2886,7 +2923,7 @@ function DroppableDayColumn({
 }
 
 function DaysView({
-  anchor, config, todayStr, eventsMap, birthdaysMap, onSelectEvent, onClickFreeSlot, timeBlocks, dragOverDate, dragHoverSlot,
+  anchor, config, todayStr, eventsMap, birthdaysMap, onSelectEvent, onSelectBirthday, onClickFreeSlot, timeBlocks, dragOverDate, dragHoverSlot,
 }: {
   anchor: Date | null;
   config: DaysConfig;
@@ -2894,6 +2931,7 @@ function DaysView({
   eventsMap: Map<string, CalendarEvent[]>;
   birthdaysMap: Map<string, CalendarBirthday[]>;
   onSelectEvent: (ev: CalendarEvent) => void;
+  onSelectBirthday: (bd: CalendarBirthday) => void;
   onClickFreeSlot?: (dateStr: string, startMin: number, endMin: number) => void;
   timeBlocks?: TimeBlock[];
   /** 1085 — aktuell gehoverte Tagsspalte während Drag */
@@ -2948,13 +2986,15 @@ function DaysView({
                     const age = bd.year ? (d.getFullYear() - bd.year) : null;
                     const pill = birthdayPillStyle(bd.color);
                     return (
-                      <div
+                      <button
                         key={bd.id}
-                        className={`w-full text-left px-1.5 py-0.5 rounded text-[10px] font-semibold border truncate mb-0.5 ${pill.className}`}
+                        type="button"
+                        onClick={() => onSelectBirthday(bd)}
+                        className={`w-full text-left px-1.5 py-0.5 rounded text-[10px] font-semibold border truncate mb-0.5 cursor-pointer hover:brightness-125 ${pill.className}`}
                         style={pill.style}
                       >
                         {bd.name}{age !== null ? ` (${age})` : ''}
-                      </div>
+                      </button>
                     );
                   })}
                 </div>
@@ -5747,6 +5787,193 @@ export function BirthdayFormModal({
             </div>
           </div>
         )}
+      </motion.div>
+    </motion.div>
+  );
+}
+
+// ── Birthday Detail Modal — Reminder + Farbe pro Geburtstag ─────────────────
+
+function computeBirthdayAgeInfo(bd: CalendarBirthday): string | null {
+  if (!bd.year) return null;
+  const now = new Date();
+  const [mm, dd] = bd.date.split('-').map((s) => parseInt(s, 10));
+  const thisYearDate = new Date(now.getFullYear(), mm - 1, dd);
+  const isFuture = thisYearDate >= new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  const turnsNow = now.getFullYear() - bd.year;
+  const currentAge = isFuture ? turnsNow - 1 : turnsNow;
+  const nextAge = isFuture ? turnsNow : turnsNow + 1;
+  return `${currentAge} Jahre · wird ${nextAge}`;
+}
+
+function BirthdayDetailModal({
+  birthday, onSave, onDelete, onEditFull, onClose,
+}: {
+  birthday: CalendarBirthday;
+  onSave: (bd: CalendarBirthday) => void;
+  onDelete: (id: string) => void;
+  onEditFull: () => void;
+  onClose: () => void;
+}) {
+  const { t } = useTranslation();
+  const DEFAULT_REMINDERS: BirthdayReminder[] = [{ preset: '1week' }, { preset: '1day' }];
+  const [reminders, setReminders] = useState<BirthdayReminder[]>(
+    birthday.reminders && birthday.reminders.length > 0 ? birthday.reminders : DEFAULT_REMINDERS,
+  );
+  const [color, setColor] = useState<string>(birthday.color ?? 'pink');
+  const [confirmDelete, setConfirmDelete] = useState(false);
+
+  const REMINDER_PRESETS: { value: BirthdayReminderPreset; label: string }[] = [
+    { value: 'none',   label: t('calendar.remNone') },
+    { value: '1day',   label: t('calendar.rem1day') },
+    { value: '1week',  label: t('calendar.bdRem1week') },
+    { value: 'custom', label: t('calendar.remCustom') },
+  ];
+
+  const updateReminder = (idx: number, next: BirthdayReminder) =>
+    setReminders(prev => prev.map((r, i) => i === idx ? next : r));
+  const removeReminder = (idx: number) =>
+    setReminders(prev => prev.filter((_, i) => i !== idx));
+  const addReminder = () =>
+    setReminders(prev => [...prev, { preset: '1day' }]);
+
+  const handleSave = () => {
+    onSave({ ...birthday, reminders, color });
+  };
+
+  const [mm, dd] = birthday.date.split('-');
+  const dateLabel = `${dd}.${mm}.${birthday.year ?? ''}`.replace(/\.$/, '');
+  const ageInfo = computeBirthdayAgeInfo(birthday);
+
+  return (
+    <motion.div
+      initial={{ opacity: 0 }}
+      animate={{ opacity: 1 }}
+      exit={{ opacity: 0 }}
+      className="fixed inset-0 z-50 flex items-end justify-center bg-black/60"
+      onClick={onClose}
+    >
+      <motion.div
+        initial={{ y: "100%" }}
+        animate={{ y: 0 }}
+        exit={{ y: "100%" }}
+        transition={{ type: "spring", damping: 25 }}
+        onClick={(e) => e.stopPropagation()}
+        className="w-full max-w-lg bg-gray-900 rounded-t-3xl border-t border-gray-700 p-6 max-h-[85vh] overflow-y-auto"
+      >
+        <div className="flex items-center justify-between mb-4">
+          <div className="flex items-center gap-2 min-w-0">
+            <Cake size={20} className="text-pink-400 shrink-0" />
+            <div className="min-w-0">
+              <h2 className="text-lg font-bold truncate">{birthday.name}</h2>
+              <div className="text-xs text-gray-500">
+                {dateLabel}{ageInfo && <span className="ml-2">· {ageInfo}</span>}
+              </div>
+            </div>
+          </div>
+          <button onClick={onClose} className="p-2 rounded-full hover:bg-gray-800 shrink-0"><X size={20} /></button>
+        </div>
+
+        <div className="space-y-5">
+          {/* Color picker */}
+          <div>
+            <label className="text-xs text-gray-500 mb-2 block">{t('calendarSettings.bdColor')}</label>
+            <div className="flex flex-wrap gap-2 items-center">
+              {COLORS.map(c => (
+                <button
+                  key={c.id}
+                  onClick={() => setColor(c.id)}
+                  className={`w-9 h-9 rounded-full ${c.bg} transition-transform ${color === c.id ? `ring-2 ring-offset-2 ring-offset-gray-900 ${c.ring}` : 'hover:scale-110'}`}
+                  aria-label={c.id}
+                />
+              ))}
+              <div className="relative">
+                <input
+                  type="color"
+                  value={color.startsWith('#') ? color : '#ec4899'}
+                  onChange={(e) => setColor(e.target.value)}
+                  className="w-9 h-9 rounded-full cursor-pointer border-2 border-gray-700"
+                />
+                {color.startsWith('#') && (
+                  <div className="absolute -top-1 -right-1 w-3 h-3 bg-blue-500 rounded-full border border-gray-900" />
+                )}
+              </div>
+            </div>
+          </div>
+
+          {/* Reminders */}
+          <div>
+            <label className="text-xs text-gray-500 mb-2 flex items-center gap-1.5">
+              <Bell size={12} /> {t('calendar.reminder')}
+            </label>
+            <div className="space-y-2">
+              {reminders.map((r, idx) => (
+                <div key={idx} className="flex items-center gap-2">
+                  <select
+                    value={r.preset}
+                    onChange={(e) => updateReminder(idx, { ...r, preset: e.target.value as BirthdayReminderPreset })}
+                    className="flex-1 px-3 py-2 bg-gray-800 rounded-lg text-sm text-white border border-gray-700 outline-none"
+                  >
+                    {REMINDER_PRESETS.map(p => (
+                      <option key={p.value} value={p.value}>{p.label}</option>
+                    ))}
+                  </select>
+                  {r.preset === 'custom' && (
+                    <input
+                      type="number"
+                      min={1}
+                      value={r.customMinutes ?? 60}
+                      onChange={(e) => updateReminder(idx, { ...r, customMinutes: parseInt(e.target.value, 10) || 60 })}
+                      className="w-20 px-2 py-2 bg-gray-800 rounded-lg text-sm text-white border border-gray-700 outline-none"
+                    />
+                  )}
+                  <button onClick={() => removeReminder(idx)} className="p-1.5 rounded-full hover:bg-gray-800 text-gray-500 hover:text-red-400">
+                    <X size={14} />
+                  </button>
+                </div>
+              ))}
+              <button onClick={addReminder} className="text-xs text-pink-400 hover:text-pink-300 font-medium">
+                + {t('calendar.bdAddReminder')}
+              </button>
+            </div>
+          </div>
+
+          {/* Edit name + date — secondary action */}
+          <button
+            onClick={onEditFull}
+            className="w-full px-4 py-2.5 rounded-xl bg-gray-800 hover:bg-gray-700 text-gray-300 text-xs font-medium transition-colors flex items-center justify-center gap-2"
+          >
+            <PenLine size={14} />
+            {t('calendarSettings.bdEditNameDate')}
+          </button>
+
+          {/* Save / Delete */}
+          <div className="flex gap-2 pt-2">
+            {confirmDelete ? (
+              <button
+                onClick={() => { onDelete(birthday.id); onClose(); }}
+                className="flex-1 px-4 py-3 rounded-xl bg-red-600 hover:bg-red-500 text-white font-bold text-sm transition-colors flex items-center justify-center gap-2"
+              >
+                <Trash2 size={16} />
+                {t('calendar.confirmDelete')}
+              </button>
+            ) : (
+              <button
+                onClick={() => setConfirmDelete(true)}
+                className="px-4 py-3 rounded-xl bg-red-600/20 text-red-400 font-bold text-sm hover:bg-red-600/30 transition-colors"
+              >
+                <Trash2 size={16} />
+              </button>
+            )}
+            <button
+              onClick={handleSave}
+              className="flex-1 py-3 rounded-xl bg-pink-600 text-white font-bold text-sm hover:bg-pink-500 transition-colors flex items-center justify-center gap-2"
+            >
+              <Check size={16} />
+              {t('common.save')}
+            </button>
+          </div>
+        </div>
       </motion.div>
     </motion.div>
   );

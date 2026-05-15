@@ -735,6 +735,7 @@
     "newEvent": "Neuer Termin",
     "newTask": "Neue Aufgabe",
     "newList": "Neue Liste",
+    "newBlock": "Zeitblock anlegen",
     "editEvent": "Termin bearbeiten",
     "eventTitle": "Titel",
     "date": "Datum",
