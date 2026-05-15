@@ -1,6 +1,9 @@
-name: Build Android APK (Sideload)
+name: Build Android Release (AAB + APK)
 
-# APK fuer Direkt-Sideload (kein Play Store): signiert, fertig zum Installieren.
+# SemVer-Release fuer Android: baut AAB (Play Store) + APK (Sideload) in
+# einem Lauf und haengt beides an den Forgejo-Release. Loest die alte
+# Sideload-eigene Action ab.
+#
 # Trigger:
 #   - workflow_dispatch  (manuell aus der Forgejo-UI)
 #   - push auf tags v*   (Release-Tag)
@@ -17,7 +20,7 @@ on:
       - 'v*'
 
 jobs:
-  build-apk:
+  build-release:
     runs-on: ubuntu-latest
     steps:
       - name: Setup SSH
@@ -36,11 +39,11 @@ jobs:
               git reset --hard ${{ github.sha }}
             '
 
-      - name: Build & release signed APK
+      - name: Build & release signed AAB + APK
         run: |
           ssh -i ~/.ssh/deploy_key -p 1612 -o StrictHostKeyChecking=yes \
             ${{ secrets.SERVER_USER }}@${{ secrets.SERVER_HOST }} '
               cd /root/Aregoland/android
               set -a && . /root/Aregoland/secrets/keystore.env && set +a
-              ./release-apk.sh
+              ./release-aab.sh
             '

@@ -13,10 +13,11 @@ Build-Prozess fuer Web, PWA und native Store-Releases (Android AAB).
 - **Android-Modul:** `android/` — Kotlin-Hülle (Gradle 8.5, AGP 8.2.2, JDK 17, compileSdk 35)
 - **Signing-Config:** `android/app/build.gradle` — liest `AREGOLAND_*`-Env-Vars oder `keystore.properties`; `versionCode` per ENV `AREGOLAND_VERSION_CODE` ueberschreibbar (CI nutzt das fuer Auto-Inkrement)
 - **Initial-Bundle-Task:** `android/app/build.gradle` → `copyInitialBundle` — kopiert das jüngste `dist/bundles/bundle-*.tar.gz` als `assets/initial-bundle.tar.gz` ins APK (siehe OTA in `architecture.md`)
-- **Manuelles Release:** `android/release-aab.sh` — Build + jarsigner-Verify + Forgejo-Release inkl. AAB-Asset und sha256, plus optionaler Play-Console-Upload
+- **Manuelles Release:** `android/release-aab.sh` — Build (AAB + APK in einem Lauf) + jarsigner/apksigner-Verify + Forgejo-Release mit BEIDEN Assets, plus optionaler Play-Console-Upload
 - **CI-Internal-Build:** `android/release-internal.sh` — versionCode auto + Build + jarsigner-Verify + Play-Console-Upload (kein Forgejo-Release)
 - **Play-Upload-Lib:** `android/lib-play-upload.sh` — geteilte `play_console_upload`-Funktion (JWT/RS256 → OAuth → Edit-Flow), wird von beiden Release-Skripten gesourct
-- **Forgejo-Workflow:** `.forgejo/workflows/android-internal.yml` — auto-Trigger auf Push nach `main` mit Aenderung in `android/**`
+- **Forgejo-Workflow (CI-Internal):** `.forgejo/workflows/android-internal.yml` — auto-Trigger auf Push nach `main` mit Aenderung in `android/**`, lädt nur zur Play Console hoch
+- **Forgejo-Workflow (Release):** `.forgejo/workflows/android-release.yml` — Trigger auf Tag-Push `v*` oder `workflow_dispatch`, ruft `release-aab.sh` auf (AAB + APK an einen Forgejo-Release)
 
 ## Build-Befehle
 | Befehl | Zweck |
@@ -25,8 +26,9 @@ Build-Prozess fuer Web, PWA und native Store-Releases (Android AAB).
 | `pnpm build` | Production Build nach `dist/` (inkl. `dist/bundles/bundle-<hash>.tar.gz` für OTA + Initial-Bundle) |
 | `npx playwright test` | E2E-Tests |
 | `cd android && ./gradlew bundleRelease` | Signiertes AAB für Play Store |
-| `android/release-aab.sh` | Build + Forgejo-Release + Play-Console-Upload (sofern aktiviert) |
-| `android/release-aab.sh --skip-build` | Bestehenden AAB veroeffentlichen, ohne neu zu bauen |
+| `cd android && ./gradlew assembleRelease` | Signiertes APK für Sideload |
+| `android/release-aab.sh` | Build (AAB + APK) + Forgejo-Release mit beiden Assets + Play-Console-Upload (sofern aktiviert) |
+| `android/release-aab.sh --skip-build` | Bestehenden AAB + APK veroeffentlichen, ohne neu zu bauen |
 | `android/release-internal.sh` | CI-Pfad: versionCode auto + Build + Play-Internal-Upload, kein Forgejo-Release |
 
 ## Stack
@@ -91,7 +93,7 @@ android/app/build/outputs/bundle/release/app-release.aab
 ```
 
 ### Release-Pipeline (Forgejo)
-Das Skript `android/release-aab.sh` automatisiert die Veroeffentlichung. Es ruft `./gradlew bundleRelease` auf (oder ueberspringt diesen Schritt mit `--skip-build`), verifiziert die Signatur via `jarsigner -verify`, leitet `versionName` und `versionCode` aus `app/build.gradle` ab und erstellt einen Forgejo-Release.
+Das Skript `android/release-aab.sh` automatisiert die Veroeffentlichung. Es ruft `./gradlew bundleRelease assembleRelease` auf (oder ueberspringt diesen Schritt mit `--skip-build`), verifiziert AAB-Signatur via `jarsigner -verify` und APK-Signatur via `apksigner verify` (Fallback `jarsigner`), leitet `versionName` und `versionCode` aus `app/build.gradle` ab und erstellt einen Forgejo-Release mit beiden Artifacts.
 
 - **Tag-Schema:** Semantic Versioning — `v<MAJOR>.<MINOR>.<PATCH>` (z.B. `v0.1.0`, `v1.0.0`). versionCode bleibt internes Build-Detail und taucht im Tag nicht auf.
   - **PATCH +1:** Bug-Fix
@@ -101,9 +103,10 @@ Das Skript `android/release-aab.sh` automatisiert die Veroeffentlichung. Es ruft
   - **`v1.0.0`:** offizieller Launch (z.B. mit dem ersten Production-Track-Release).
 - **versionCode:** wächst weiterhin monoton (Android-Pflicht; Play Store akzeptiert keinen niedrigeren Code als der zuletzt hochgeladene). Wird in den Release-Notes dokumentiert, steht aber nicht im Tag.
 - **Tag-Kollision:** existiert der Tag bereits, bricht das Skript mit klarer Meldung ab — `versionName` in `android/app/build.gradle` muss erhoeht und der Build neu angestossen werden. Kein automatisches `-buildN`-Suffix mehr; jeder Release ist eindeutig einer Versionsnummer zugeordnet.
-- **Release-Notes:** kurze Beschreibung + Tabelle mit Datei, Groesse, sha256, Commit, versionCode
-- **Asset:** `app-release.aab` direkt am Release angehaengt
-- **Sichtbarkeit:** Aras kann jeden Build im Browser unter <https://forgejo.aregoland.de/aregoland/aregoland/releases> oeffnen und den AAB ohne SSH herunterladen.
+- **Release-Notes:** kurze Beschreibung + Tabelle mit beiden Dateien (Groesse + sha256) + Commit + versionCode
+- **Assets:** `app-release.aab` (Play Store) und `app-release.apk` (Sideload) am selben Release angehaengt
+- **Sichtbarkeit:** Aras kann jeden Build im Browser unter <https://forgejo.aregoland.de/aregoland/aregoland/releases> oeffnen und beide Artifacts ohne SSH herunterladen.
+- **Historie:** Tags der alten Aufspaltung (`v<ver>` nur AAB, `v<ver>-apk` nur APK) bleiben als Archiv erhalten, werden nicht retroaktiv zusammengelegt.
 
 API-Token-Setup (einmalig):
 ```
@@ -176,6 +179,6 @@ Falls vor dem Android-Build ein `pnpm build` durchläuft, legt der Frontend-Buil
 - Genutzt von: [Framework-Architektur](architecture.md), [Native-Architektur](architecture.md), [OTA-Konsument](architecture.md)
 
 ## Einschraenkungen
-- Forgejo-Sideload-Pfad (`release-apk.sh` + `android-apk.yml`) bleibt fuer Notfall- und Tag-Releases erhalten, ist aber als Endnutzer-Distribution tot (siehe Eltern-Aufgabe 1131).
+- Sideload-APK ist Notfall-Pfad fuer Tester ohne Play-Store-Zugang — als Endnutzer-Distribution tot (siehe Eltern-Aufgabe 1131). Wird seit Konsolidierung von `release-apk.sh` in `release-aab.sh` am selben Release-Tag mit ausgeliefert.
 - Internal-Testing-Auslieferung erfordert, dass der Empfaenger den Internal-Track-Opt-in-Link einmalig akzeptiert hat (siehe 1131d).
 - Docker-Deployment für Server (Node.js Signaling + Nginx) bleibt unverändert.

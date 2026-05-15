@@ -1,19 +1,24 @@
 #!/usr/bin/env bash
-# Aregoland Android — Build & Release.
+# Aregoland Android — Build & Release (AAB + APK).
 #
 # Workflow:
-#   1. (optional) ./gradlew bundleRelease ausfuehren
-#   2. Signierten AAB mit jarsigner verifizieren
+#   1. (optional) ./gradlew bundleRelease assembleRelease ausfuehren
+#   2. Signierten AAB mit jarsigner verifizieren, APK mit apksigner (wenn verfuegbar)
 #   3. versionName/versionCode aus app/build.gradle lesen
 #   4. Forgejo-Release anlegen (SemVer-Tag v<versionName>)
-#   5. AAB als Asset hochladen, sha256 in den Release-Notes
+#   5. AAB + APK als Assets hochladen, sha256 + Groesse in den Release-Notes
 #   6. (optional) AAB zur Play Console hochladen (Track via PLAY_TRACK)
+#
+# Ein Release-Tag, beide Artifacts: Play-Upload nimmt den AAB, Sideload-Tester
+# nehmen das APK aus demselben Release. Loest die alte Aufspaltung von
+# release-apk.sh ab (`v<ver>-apk` Tag-Schema entfaellt). Bestehende
+# `v<ver>-apk`-Tags bleiben als Historie unveraendert.
 #
 # Tag-Schema: SemVer `v<MAJOR>.<MINOR>.<PATCH>` (z.B. v0.1.0, v1.0.0).
 # versionCode bleibt internes Build-Detail und steht nur in den Release-Notes.
 #
 # Usage:  ./release-aab.sh                # Build + Release
-#         ./release-aab.sh --skip-build   # nur Release des bestehenden AAB
+#         ./release-aab.sh --skip-build   # nur Release der bestehenden AAB/APK
 #
 # Voraussetzungen: secrets/keystore.env (fuer Build) + secrets/forgejo.env
 # (FORGEJO_BASE, FORGEJO_REPO, FORGEJO_TOKEN). Fuer Play-Console-Upload
@@ -28,6 +33,7 @@ SECRETS="$REPO_DIR/secrets"
 KEYSTORE_ENV="$SECRETS/keystore.env"
 FORGEJO_ENV="$SECRETS/forgejo.env"
 AAB="$ANDROID_DIR/app/build/outputs/bundle/release/app-release.aab"
+APK="$ANDROID_DIR/app/build/outputs/apk/release/app-release.apk"
 GRADLE_BUILD="$ANDROID_DIR/app/build.gradle"
 
 export PLAY_SERVICE_ACCOUNT="${PLAY_SERVICE_ACCOUNT:-/root/Aregoland/secrets/play-console-service-account.json}"
@@ -44,23 +50,39 @@ SKIP_BUILD=0
 log() { printf "[release-aab] %s\n" "$*"; }
 fail() { printf "[release-aab] FEHLER: %s\n" "$*" >&2; exit 1; }
 
-# Build (optional)
+# Build (optional) — beide Artifacts in einem Gradle-Lauf (inkremental).
 if [[ "$SKIP_BUILD" -eq 0 ]]; then
   [[ -f "$KEYSTORE_ENV" ]] || fail "Keystore-Env fehlt: $KEYSTORE_ENV"
   set -a; . "$KEYSTORE_ENV"; set +a
-  log "Starte ./gradlew bundleRelease ..."
+  log "Starte ./gradlew bundleRelease assembleRelease ..."
   cd "$ANDROID_DIR"
-  ./gradlew bundleRelease
+  ./gradlew bundleRelease assembleRelease
 fi
 
 [[ -f "$AAB" ]] || fail "AAB nicht gefunden: $AAB"
+[[ -f "$APK" ]] || fail "APK nicht gefunden: $APK"
 
-# Signatur verifizieren
+# AAB-Signatur verifizieren (jarsigner: ZIP-Signatur des Bundle-Containers).
 log "Verifiziere AAB-Signatur via jarsigner ..."
 if ! jarsigner -verify "$AAB" >/dev/null; then
   fail "AAB-Signatur ungueltig"
 fi
-log "Signatur OK."
+log "AAB-Signatur OK."
+
+# APK-Signatur verifizieren — apksigner ist autoritativ fuer Android, jarsigner
+# nur Fallback. Wenn keins verfuegbar ist, ueberspringen statt zu failen
+# (Aregoland-Server hat beide, lokale Dev-Rechner ggf. nicht).
+if command -v apksigner >/dev/null 2>&1; then
+  log "Verifiziere APK-Signatur via apksigner ..."
+  apksigner verify "$APK" || fail "APK-Signatur ungueltig"
+  log "APK-Signatur OK."
+elif command -v jarsigner >/dev/null 2>&1; then
+  log "apksigner nicht im PATH — fallback jarsigner ..."
+  jarsigner -verify "$APK" >/dev/null || fail "APK-Signatur ungueltig"
+  log "APK-Signatur OK (jarsigner-Fallback)."
+else
+  log "Weder apksigner noch jarsigner verfuegbar — APK-Signatur-Check uebersprungen."
+fi
 
 # Version aus build.gradle
 VERSION_NAME=$(awk -F"[\x27\"]" "/^[[:space:]]*versionName /{print \$2; exit}" "$GRADLE_BUILD")
@@ -68,11 +90,15 @@ VERSION_CODE=$(awk "/^[[:space:]]*versionCode /{print \$2; exit}" "$GRADLE_BUILD
 [[ -n "$VERSION_NAME" && -n "$VERSION_CODE" ]] || fail "versionName/versionCode nicht aus $GRADLE_BUILD ableitbar"
 log "versionName=$VERSION_NAME versionCode=$VERSION_CODE"
 
-# Hash + Groesse
-SHA256=$(sha256sum "$AAB" | cut -d" " -f1)
-SIZE_BYTES=$(stat -c%s "$AAB")
-SIZE_HUMAN=$(numfmt --to=iec --suffix=B "$SIZE_BYTES")
-log "sha256=$SHA256 size=$SIZE_HUMAN"
+# Hashes + Groessen
+AAB_SHA=$(sha256sum "$AAB" | cut -d" " -f1)
+AAB_SIZE_BYTES=$(stat -c%s "$AAB")
+AAB_SIZE_HUMAN=$(numfmt --to=iec --suffix=B "$AAB_SIZE_BYTES")
+APK_SHA=$(sha256sum "$APK" | cut -d" " -f1)
+APK_SIZE_BYTES=$(stat -c%s "$APK")
+APK_SIZE_HUMAN=$(numfmt --to=iec --suffix=B "$APK_SIZE_BYTES")
+log "aab sha256=$AAB_SHA size=$AAB_SIZE_HUMAN"
+log "apk sha256=$APK_SHA size=$APK_SIZE_HUMAN"
 
 # Forgejo-Auth
 [[ -f "$FORGEJO_ENV" ]] || fail "Forgejo-Env fehlt: $FORGEJO_ENV"
@@ -100,15 +126,20 @@ COMMIT=$(git rev-parse HEAD)
 NOTES=$(cat <<NOTE
 **Aregoland Android — versionName ${VERSION_NAME}, versionCode ${VERSION_CODE}**
 
-Erste interne Testversion. Native Huelle Kotlin, OTA-Bundle-Konsument, FCM-Bruecke (FCM-Bootstrap ausstehend).
+Native Huelle Kotlin, OTA-Bundle-Konsument, FCM-Bruecke.
+
+| Datei | Groesse | SHA-256 |
+|-------|---------|---------|
+| \`app-release.aab\` | ${AAB_SIZE_HUMAN} | \`${AAB_SHA}\` |
+| \`app-release.apk\` | ${APK_SIZE_HUMAN} | \`${APK_SHA}\` |
 
 | Feld | Wert |
 |------|------|
-| Datei | \`app-release.aab\` |
-| Groesse | ${SIZE_HUMAN} |
-| SHA-256 | \`${SHA256}\` |
 | Commit | \`${COMMIT}\` |
 | versionCode | ${VERSION_CODE} |
+
+AAB ist fuer den Play Store. APK ist fuer Direkt-Installation auf Testgeraeten
+(Sideload — "Installation aus unbekannten Quellen" erlauben, dann anklicken).
 NOTE
 )
 
@@ -129,18 +160,26 @@ RELEASE_ID=$(echo "$RESP" | jq -r ".id // empty")
 [[ -n "$RELEASE_ID" ]] || fail "Release-Erstellung fehlgeschlagen: $RESP"
 log "Release angelegt (id=$RELEASE_ID)"
 
-# AAB hochladen
+# AAB + APK hochladen
 log "Lade AAB hoch ..."
-UPLOAD=$(curl -sk -X POST "${AUTH[@]}" \
+AAB_UPLOAD=$(curl -sk -X POST "${AUTH[@]}" \
   -F "attachment=@${AAB};type=application/octet-stream" \
   "$API/releases/$RELEASE_ID/assets?name=app-release.aab")
-ASSET_URL=$(echo "$UPLOAD" | jq -r ".browser_download_url // empty")
-[[ -n "$ASSET_URL" ]] || fail "Asset-Upload fehlgeschlagen: $UPLOAD"
+AAB_URL=$(echo "$AAB_UPLOAD" | jq -r ".browser_download_url // empty")
+[[ -n "$AAB_URL" ]] || fail "AAB-Upload fehlgeschlagen: $AAB_UPLOAD"
+
+log "Lade APK hoch ..."
+APK_UPLOAD=$(curl -sk -X POST "${AUTH[@]}" \
+  -F "attachment=@${APK};type=application/vnd.android.package-archive" \
+  "$API/releases/$RELEASE_ID/assets?name=app-release.apk")
+APK_URL=$(echo "$APK_UPLOAD" | jq -r ".browser_download_url // empty")
+[[ -n "$APK_URL" ]] || fail "APK-Upload fehlgeschlagen: $APK_UPLOAD"
 
 RELEASE_URL="$FORGEJO_BASE/$FORGEJO_REPO/releases/tag/$TAG"
 log "Forgejo-Release fertig."
 log "Release: $RELEASE_URL"
-log "AAB:     $ASSET_URL"
+log "AAB:     $AAB_URL"
+log "APK:     $APK_URL"
 
 # Play-Console-Upload (gleiche Release-Notes wie im Forgejo-Release).
 # Fehler hier darf den manuellen Forgejo-Release nicht ruinieren — der ist
