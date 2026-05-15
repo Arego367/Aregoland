@@ -27,6 +27,9 @@ import type {
   TaskInvitedMember,
   TaskStatus,
 } from '@/app/types';
+import { isBlocked } from '@/app/auth/contacts';
+import { shouldDropFromUnknown } from '@/app/lib/menschen-unknown';
+import { loadIdentity } from '@/app/auth/identity';
 
 export type P2PStatus =
   | 'connecting'
@@ -970,6 +973,23 @@ export class P2PManager {
 
     ch.onmessage = async ({ data }) => {
       if (!c.sessionKey && !c.signalSession) return;
+
+      // 1146b: Eingehende Pakete von blockierten Sendern oder — wenn
+      // `unknown_policy === 'block'` — von Sendern ausserhalb der Kontaktliste
+      // werden hier sofort verworfen. Kein Decrypt, kein UI-Eintrag, kein
+      // Sound. Sender-ID aus der sortierten Pair-Room-ID `id1:id2` ableiten.
+      try {
+        const me = loadIdentity();
+        if (me?.aregolandId && c.roomId.includes(':')) {
+          const parts = c.roomId.split(':');
+          const peerId = parts.find((p) => p !== me.aregolandId);
+          if (peerId) {
+            if (isBlocked(peerId)) return;
+            if (shouldDropFromUnknown(peerId)) return;
+          }
+        }
+      } catch { /* defensive — bei Fehler weiter, nicht versehentlich blockieren */ }
+
       try {
         const { text, innerMsg: msg } = await this.decryptForConn(c, data);
 

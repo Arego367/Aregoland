@@ -45,7 +45,7 @@ import { signData } from "@/app/auth/crypto";
 import { loadSubscription, hasAccess, initSubscription, getEffectiveStatus } from "@/app/auth/subscription";
 import { loadFsk, initFsk, saveFsk, type FskLevel, type FskStatus } from "@/app/auth/fsk";
 import { deriveRoomId, decodePayload, createSharePayload, encodePayload } from "@/app/auth/share";
-import { saveContact, isNonceUsed, markNonceUsed, loadContacts, removeContact, initContactSync } from "@/app/auth/contacts";
+import { saveContact, isNonceUsed, markNonceUsed, loadContacts, removeContact, initContactSync, isBlocked } from "@/app/auth/contacts";
 import { startDeviceSync } from "@/app/lib/device-sync";
 import { initCalendarSync } from "@/app/lib/calendar-sync";
 import { initTasksSync } from "@/app/lib/tasks-sync";
@@ -55,7 +55,7 @@ import IntrusionAlertBanner from "@/app/components/IntrusionAlertBanner";
 import AccountLockedModal, { SELF_LOCK_KEY, isSelfLocked, setSelfLock } from "@/app/components/AccountLockedModal";
 import { markVerwalterApproved, isChildLocked } from "@/app/lib/child-lock";
 import { addPendingChildRequest } from "@/app/lib/parent-inbox";
-import { isKnownPeer, loadRequestMode, addRequest } from "@/app/lib/menschen-requests";
+import { migratePendingRequestsOnce, loadUnknownPolicy } from "@/app/lib/menschen-unknown";
 import {
   savePersistedChat, loadPersistedChats, updateChatLastMessage, deletePersistedChats,
   clearChatUnread, incrementChatUnread, getTotalUnread, deleteAllHistory,
@@ -151,13 +151,15 @@ function getPeerIdFromRoomId(roomId: string, myId: string | null | undefined): s
 }
 
 /**
- * Empfangs-Hook für Anfragen (1021m + 1021k):
- * - Kind-Konto (Hardlock): Anfrage geht in die Verwalter-Inbox.
- * - Erwachsenen-Konto im Strikt-Modus: Anfrage erscheint als pending Request.
- * - Locker-Modus oder bekannter Peer: Funktion gibt false zurück und der Caller
- *   führt den normalen Pfad aus (Nachricht in Liste, Anruf-Banner).
+ * Empfangs-Hook für Fremde (1146b ersetzt 1021m + 1021k):
+ * - Kind-Konto (4.9-Hardlock): Anfrage landet in der Verwalter-Inbox, NICHT auf
+ *   der Kind-Seite. Caller bricht ab.
+ * - Erwachsenen-Konto: keine Sammelstelle mehr. Pakete von Unbekannten, die der
+ *   P2P-/Inbox-Receiver durchgelassen hat (unknown_policy=allow), laufen den
+ *   normalen Pfad — der Eintrag erscheint mit „Unbekannt"-Markierung in der
+ *   Menschen-Liste (siehe 4.12).
  */
-function routeStrangerToRequests(args: {
+function routeStrangerForChildLock(args: {
   senderId: string;
   senderName: string;
   myId: string;
@@ -166,33 +168,16 @@ function routeStrangerToRequests(args: {
     | { kind: 'call'; callKind: 'audio' | 'video' };
   publicKeyJwk?: JsonWebKey;
 }): boolean {
-  if (isKnownPeer(args.senderId)) return false;
-
-  if (isChildLocked()) {
-    addPendingChildRequest({
-      childId: args.myId,
-      fromAregolandId: args.senderId,
-      fromDisplayName: args.senderName,
-      fromPublicKeyJwk: args.publicKeyJwk,
-      kind: args.request.kind,
-      preview: args.request.kind === 'message' ? args.request.preview : undefined,
-    });
-    return true;
-  }
-
-  if (loadRequestMode() === 'strict') {
-    addRequest({
-      id: args.senderId,
-      name: args.senderName,
-      kind: args.request.kind,
-      preview: args.request.kind === 'message' ? args.request.preview : undefined,
-      callKind: args.request.kind === 'call' ? args.request.callKind : undefined,
-      timestamp: Date.now(),
-    });
-    return true;
-  }
-
-  return false;
+  if (!isChildLocked()) return false;
+  addPendingChildRequest({
+    childId: args.myId,
+    fromAregolandId: args.senderId,
+    fromDisplayName: args.senderName,
+    fromPublicKeyJwk: args.publicKeyJwk,
+    kind: args.request.kind,
+    preview: args.request.kind === 'message' ? args.request.preview : undefined,
+  });
+  return true;
 }
 
 export default function App() {
@@ -274,7 +259,10 @@ export default function App() {
       // Welcher Chat gehört zu diesem Room?
       const chat = loadPersistedChats().find((c) => c.roomId === roomId);
 
-      // Anfragen-Hook (1021m/1021k): Nachricht von Unbekanntem → Anfrage statt Direkt-Anzeige.
+      // Kind-Konto (4.9-Hardlock): Nachricht von Unbekanntem geht in die
+      // Verwalter-Inbox, nicht auf die Kind-Seite. Erwachsene bekommen den
+      // Eintrag direkt mit „Unbekannt"-Markierung in die Liste (1146b);
+      // blockierte Sender wurden bereits im P2P-Receiver verworfen.
       if (!chat) {
         const me = loadIdentity();
         const senderId = getPeerIdFromRoomId(roomId, me?.aregolandId);
@@ -283,7 +271,7 @@ export default function App() {
             : msg.type === 'file' ? (msg.fileName ?? 'Datei')
             : msg.text.length > 60 ? msg.text.slice(0, 60) + '...' : msg.text;
           if (
-            routeStrangerToRequests({
+            routeStrangerForChildLock({
               senderId,
               senderName: senderId,
               myId: me.aregolandId,
@@ -469,13 +457,15 @@ export default function App() {
       if (signal.action === 'offer') {
         const chat = loadPersistedChats().find((c) => c.roomId === roomId);
 
-        // Anfragen-Hook (1021m/1021k): Anruf von Unbekanntem → Anfrage statt Banner.
+        // Kind-Konto (4.9-Hardlock): Anruf eines Unbekannten klingelt nicht
+        // durch, sondern landet in der Verwalter-Inbox. Erwachsene bekommen das
+        // Banner direkt — Block-Filter greift bereits im P2P-Receiver (1146b).
         if (!chat) {
           const me = loadIdentity();
           const senderId = getPeerIdFromRoomId(roomId, me?.aregolandId);
           if (me && senderId) {
             if (
-              routeStrangerToRequests({
+              routeStrangerForChildLock({
                 senderId,
                 senderName: senderId,
                 myId: me.aregolandId,
@@ -706,13 +696,16 @@ export default function App() {
       // Prüfen ob Kontakt wirklich neu ist (für Toast)
       const isNew = !loadContacts().some((c) => c.aregolandId === info.aregolandId);
 
-      // Anfragen-Hook (1021m/1021k): Unbekannter Peer im Strikt-Modus oder Kind-Konto
-      // → Anfrage anstatt Direkt-Save als Kontakt.
+      // Kind-Konto (4.9-Hardlock): Unbekannter Peer landet in der Verwalter-
+      // Inbox, nicht im Kontakt-Store. Erwachsene speichern den Kontakt nicht
+      // automatisch, sondern lassen den Eintrag mit „Unbekannt"-Markierung in
+      // der Liste stehen, bis der Nutzer explizit „Als Kontakt speichern"
+      // wählt (1146b). Block-Filter greift bereits im P2P-Receiver.
       if (isNew) {
         const me = loadIdentity();
         if (me && me.aregolandId !== info.aregolandId) {
           if (
-            routeStrangerToRequests({
+            routeStrangerForChildLock({
               senderId: info.aregolandId,
               senderName: info.displayName,
               myId: me.aregolandId,
@@ -720,6 +713,23 @@ export default function App() {
               publicKeyJwk: info.publicKeyJwk,
             })
           ) {
+            return;
+          }
+          // Erwachsene: Eintrag soll als „Unbekannt" in der Liste erscheinen —
+          // wir speichern KEINEN Kontakt, sondern legen nur einen PersistedChat
+          // an, sobald die Pair-Room steht. Saving als Kontakt geschieht erst
+          // explizit über die Aktion „Als Kontakt speichern" im Listen-Eintrag.
+          if (loadUnknownPolicy() === 'allow') {
+            const matchingRoom = manager.getRoomIds().find((rid) => rid.includes(info.aregolandId));
+            if (matchingRoom && !loadPersistedChats().some((c) => c.id === info.aregolandId)) {
+              savePersistedChat({
+                id: info.aregolandId, name: info.displayName, avatarUrl: '',
+                isGroup: false, lastMessage: '', roomId: matchingRoom,
+                time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+                sortKey: Date.now(), unreadCount: 0,
+              });
+              setChatListVersion((v) => v + 1);
+            }
             return;
           }
         }
@@ -869,6 +879,10 @@ export default function App() {
 
   // Big-Bang-Menschen-Welle: Einmal-Migrations-Marker setzen (siehe 1021n)
   useEffect(() => { runMenschenMigrationOnce(); }, []);
+
+  // 1146b: Alt-Anfragen-Welt (`aregoland_pending_requests` + `aregoland_request_mode`)
+  // einmalig in normale PersistedChats mit „Unbekannt"-Markierung migrieren.
+  useEffect(() => { migratePendingRequestsOnce(); }, []);
 
   // Beim Start prüfen ob bereits eine Identität existiert → direkt zum Startscreen
   // Server ist die einzige Wahrheitsquelle — /whoami überschreibt lokale Daten
@@ -1703,6 +1717,10 @@ export default function App() {
           if (isChildLocked()) return;
           const p = decodePayload(msg.payload);
           if (!p || p.exp < Date.now()) return;
+          // 1146b: Blockierte Sender werden auch hier verworfen — sie sollen
+          // nicht durch QR-Pairing-Handshakes „zurückkommen". Unknown-Policy
+          // greift bewusst NICHT, weil der QR-Scan explizite Einwilligung ist.
+          if (isBlocked(p.aregolandId)) return;
           // Idempotenz: Nonce verbraucht → no-op (auch bei Mehrfach-Delivery
           // durch Offline-Outbox + Reconnect).
           if (isNonceUsed(p.n)) return;
@@ -1753,6 +1771,9 @@ export default function App() {
         const p = decodePayload(msg.payload);
         if (!p || p.exp < Date.now()) { console.warn('[App] contact_reverse ungültig oder abgelaufen'); return; }
         if (isNonceUsed(p.n)) return;
+        // 1146b: Blockierte Sender werden auch beim Familien-Auto-Linking
+        // (`contact_reverse`) verworfen.
+        if (isBlocked(p.aregolandId)) return;
         markNonceUsed(p.n);
 
         const isFamily = !!msg.family; // Familie-Verknüpfung → direkt mutual
