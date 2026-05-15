@@ -105,11 +105,24 @@ import {
   handleTaskListItemStatus,
   type PendingTaskItem,
 } from "@/app/lib/task-invitations";
+import {
+  addRoomTaskPending,
+  loadRoomTaskPending,
+  removeRoomTaskPending,
+  listRoomTaskPendingRooms,
+  handleRoomTaskUpsert,
+  handleRoomTaskRemove,
+  handleRoomTaskComment,
+  type PendingRoomTaskItem,
+} from "@/app/lib/room-task-pending";
 import type {
   TaskInviteMessage,
   TaskStatusUpdateMessage,
   TaskListInviteMessage,
   TaskListItemStatusMessage,
+  RoomTaskUpsertMessage,
+  RoomTaskRemoveMessage,
+  RoomTaskCommentMessage,
 } from "@/app/lib/p2p-manager";
 import { firePushTrigger } from "@/app/lib/push-triggers";
 import { loadTasks, loadTaskLists } from "@/app/lib/tasks";
@@ -380,6 +393,7 @@ export default function App() {
         flushPending(roomId);
         flushPendingCalendar(roomId);
         flushPendingTasks(roomId);
+        flushPendingRoomTasks(roomId);
       }
     });
 
@@ -402,6 +416,27 @@ export default function App() {
           key = `${item.listId}:${item.taskId}`;
         }
         if (ok) removeTaskPending(roomId, item.kind, key);
+        else break;
+      }
+    }
+
+    // Räume-Aufgaben-Outbox (1158a) — pro Peer-Room nachreichen
+    async function flushPendingRoomTasks(roomId: string) {
+      const items = loadRoomTaskPending(roomId);
+      for (const item of items as PendingRoomTaskItem[]) {
+        let ok = false;
+        let key = '';
+        if (item.kind === 'room_task_upsert') {
+          ok = await manager.sendRoomTaskUpsert(roomId, item.msg);
+          key = `${item.spaceId}:${item.taskId}`;
+        } else if (item.kind === 'room_task_remove') {
+          ok = await manager.sendRoomTaskRemove(roomId, item.msg);
+          key = `${item.spaceId}:${item.taskId}`;
+        } else if (item.kind === 'room_task_comment') {
+          ok = await manager.sendRoomTaskComment(roomId, item.msg);
+          key = `${item.spaceId}:${item.taskId}:${item.commentId}`;
+        }
+        if (ok) removeRoomTaskPending(roomId, item.kind, key);
         else break;
       }
     }
@@ -675,6 +710,30 @@ export default function App() {
         body: `${msg.name} hat abgehakt`,
         tag: `aregoland-list-item-done-${msg.taskId}-${msg.aregolandId}`,
       });
+    });
+
+    // Räume-Aufgaben Upsert empfangen (1158a) → LWW-Merge in raum-lokalen Topf
+    manager.onRoomTaskUpsert((_roomId, msg) => {
+      handleRoomTaskUpsert(msg);
+      window.dispatchEvent(new CustomEvent('aregoland:room-tasks-changed', {
+        detail: { spaceId: msg.spaceId, taskId: msg.task.id, kind: 'upsert' },
+      }));
+    });
+
+    // Räume-Aufgaben Remove empfangen (1158a) → idempotent löschen
+    manager.onRoomTaskRemove((_roomId, msg) => {
+      handleRoomTaskRemove(msg);
+      window.dispatchEvent(new CustomEvent('aregoland:room-tasks-changed', {
+        detail: { spaceId: msg.spaceId, taskId: msg.taskId, kind: 'remove' },
+      }));
+    });
+
+    // Räume-Aufgaben Kommentar empfangen (1158a) → append-only mit Dedup
+    manager.onRoomTaskComment((_roomId, msg) => {
+      handleRoomTaskComment(msg);
+      window.dispatchEvent(new CustomEvent('aregoland:room-tasks-changed', {
+        detail: { spaceId: msg.spaceId, taskId: msg.comment.roomTaskId, kind: 'comment' },
+      }));
     });
 
     // Kontakt-Entfernung vom Peer über DataChannel empfangen
@@ -2505,6 +2564,75 @@ export default function App() {
       }
     };
 
+    // ── Räume-Aufgaben Fan-Out (1158a) ──────────────────────────────────────
+    // Sender feuert pro Raum-Mitglied (außer sich selbst) eine 1:1-Pair-Room-
+    // Nachricht. Bei offline-Peer landet das Paket in der raum-Aufgaben-Outbox
+    // und wird beim Reconnect via `flushPendingRoomTasks` nachgereicht.
+
+    const onSendRoomTaskUpsert = async (e: Event) => {
+      const detail = (e as CustomEvent<{
+        msg: RoomTaskUpsertMessage;
+        recipientAregolandIds: string[];
+      }>).detail;
+      if (!detail?.msg || !detail?.recipientAregolandIds) return;
+      for (const peerId of detail.recipientAregolandIds) {
+        if (peerId === myAregolandId) continue;
+        const roomId = deriveRoomId(myAregolandId, peerId);
+        const sent = await manager.sendRoomTaskUpsert(roomId, detail.msg);
+        if (!sent) {
+          addRoomTaskPending(roomId, {
+            kind: 'room_task_upsert',
+            spaceId: detail.msg.spaceId,
+            taskId: detail.msg.task.id,
+            msg: detail.msg,
+          });
+        }
+      }
+    };
+
+    const onSendRoomTaskRemove = async (e: Event) => {
+      const detail = (e as CustomEvent<{
+        msg: RoomTaskRemoveMessage;
+        recipientAregolandIds: string[];
+      }>).detail;
+      if (!detail?.msg || !detail?.recipientAregolandIds) return;
+      for (const peerId of detail.recipientAregolandIds) {
+        if (peerId === myAregolandId) continue;
+        const roomId = deriveRoomId(myAregolandId, peerId);
+        const sent = await manager.sendRoomTaskRemove(roomId, detail.msg);
+        if (!sent) {
+          addRoomTaskPending(roomId, {
+            kind: 'room_task_remove',
+            spaceId: detail.msg.spaceId,
+            taskId: detail.msg.taskId,
+            msg: detail.msg,
+          });
+        }
+      }
+    };
+
+    const onSendRoomTaskComment = async (e: Event) => {
+      const detail = (e as CustomEvent<{
+        msg: RoomTaskCommentMessage;
+        recipientAregolandIds: string[];
+      }>).detail;
+      if (!detail?.msg || !detail?.recipientAregolandIds) return;
+      for (const peerId of detail.recipientAregolandIds) {
+        if (peerId === myAregolandId) continue;
+        const roomId = deriveRoomId(myAregolandId, peerId);
+        const sent = await manager.sendRoomTaskComment(roomId, detail.msg);
+        if (!sent) {
+          addRoomTaskPending(roomId, {
+            kind: 'room_task_comment',
+            spaceId: detail.msg.spaceId,
+            taskId: detail.msg.comment.roomTaskId,
+            commentId: detail.msg.comment.id,
+            msg: detail.msg,
+          });
+        }
+      }
+    };
+
     /**
      * 1155d: Container-Diskussions-Kommentar senden. Wird vom Mini-Chat in
      * der DayView-ContainerBubble gefeuert. Routing: peerAregolandId → 1:1-Room.
@@ -2545,6 +2673,9 @@ export default function App() {
     window.addEventListener('aregoland-send-task-list-invite', onSendTaskListInvite);
     window.addEventListener('aregoland-send-task-list-item-status', onSendTaskListItemStatus);
     window.addEventListener('aregoland-send-task-discussion', onSendTaskDiscussion);
+    window.addEventListener('aregoland-send-room-task-upsert', onSendRoomTaskUpsert);
+    window.addEventListener('aregoland-send-room-task-remove', onSendRoomTaskRemove);
+    window.addEventListener('aregoland-send-room-task-comment', onSendRoomTaskComment);
 
     // Beim Mount: alle bereits offenen Verbindungen auf gepufferte Pakete prüfen
     for (const roomId of listPendingRooms()) {
@@ -2592,6 +2723,29 @@ export default function App() {
       })();
     }
 
+    // Beim Mount: alle gepufferten Räume-Aufgaben-Pakete nachreichen (1158a)
+    for (const roomId of listRoomTaskPendingRooms()) {
+      const items = loadRoomTaskPending(roomId);
+      (async () => {
+        for (const item of items as PendingRoomTaskItem[]) {
+          let ok = false;
+          let key = '';
+          if (item.kind === 'room_task_upsert') {
+            ok = await manager.sendRoomTaskUpsert(roomId, item.msg);
+            key = `${item.spaceId}:${item.taskId}`;
+          } else if (item.kind === 'room_task_remove') {
+            ok = await manager.sendRoomTaskRemove(roomId, item.msg);
+            key = `${item.spaceId}:${item.taskId}`;
+          } else if (item.kind === 'room_task_comment') {
+            ok = await manager.sendRoomTaskComment(roomId, item.msg);
+            key = `${item.spaceId}:${item.taskId}:${item.commentId}`;
+          }
+          if (ok) removeRoomTaskPending(roomId, item.kind, key);
+          else break;
+        }
+      })();
+    }
+
     return () => {
       window.removeEventListener('aregoland-send-calendar-invite', onSendInvite);
       window.removeEventListener('aregoland-send-calendar-rsvp', onSendRsvp);
@@ -2605,6 +2759,9 @@ export default function App() {
       window.removeEventListener('aregoland-send-task-list-invite', onSendTaskListInvite);
       window.removeEventListener('aregoland-send-task-list-item-status', onSendTaskListItemStatus);
       window.removeEventListener('aregoland-send-task-discussion', onSendTaskDiscussion);
+      window.removeEventListener('aregoland-send-room-task-upsert', onSendRoomTaskUpsert);
+      window.removeEventListener('aregoland-send-room-task-remove', onSendRoomTaskRemove);
+      window.removeEventListener('aregoland-send-room-task-comment', onSendRoomTaskComment);
     };
   }, [identity, manager]);
 

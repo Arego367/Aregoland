@@ -26,6 +26,8 @@ import type {
   TaskList,
   TaskInvitedMember,
   TaskStatus,
+  RoomTask,
+  RoomTaskComment,
 } from '@/app/types';
 import { isBlocked } from '@/app/auth/contacts';
 import { shouldDropFromUnknown } from '@/app/lib/menschen-unknown';
@@ -335,6 +337,42 @@ export interface TimetableStatusMessage {
   changedBy: string;
 }
 
+// ── Room Task Messages (Räume-Aufgaben-Layer Foundation, 1158a) ─────────────
+
+/**
+ * Eine RoomTask wurde im Raum angelegt oder verändert. Das vollständige
+ * Objekt (inkl. `updatedAt`) wandert mit; der Empfänger merged per LWW in
+ * den raum-lokalen Topf `aregoland_room_tasks_<spaceId>`.
+ *
+ * Fan-Out im App-Layer: pro Raum-Mitglied (außer sich selbst) einmal über
+ * die jeweilige 1:1-Pair-Room — die Raum-Schlüssel-basierte Verteilung
+ * (Sender Keys < 1000 / MLS analog darüber) folgt demselben Pfad wie
+ * Raum-Messages und wird im Sender ausgewählt.
+ */
+export interface RoomTaskUpsertMessage {
+  _t: 'room_task_upsert';
+  spaceId: string;
+  task: RoomTask;
+}
+
+/** Eine RoomTask wurde im Raum gelöscht. Idempotent beim Empfänger. */
+export interface RoomTaskRemoveMessage {
+  _t: 'room_task_remove';
+  spaceId: string;
+  taskId: string;
+  removedAt: string;
+}
+
+/**
+ * Kommentar an einer RoomTask — typischerweise Akzeptanz- oder Zurückweisungs-
+ * Kommentar bei der Nachweis-Prüfung (1158e). Append-only, dedupe per `id`.
+ */
+export interface RoomTaskCommentMessage {
+  _t: 'room_task_comment';
+  spaceId: string;
+  comment: RoomTaskComment;
+}
+
 export class P2PManager {
   private conns = new Map<string, Conn>();
   private fileBuffers: Map<string, { fileName: string; fileMime: string; totalChunks: number; chunks: (string | null)[]; received: number; roomId: string }> | null = null;
@@ -358,6 +396,9 @@ export class P2PManager {
   private taskStatusUpdateCb: ((roomId: string, msg: TaskStatusUpdateMessage) => void) | null = null;
   private taskListInviteCb: ((roomId: string, msg: TaskListInviteMessage) => void) | null = null;
   private taskListItemStatusCb: ((roomId: string, msg: TaskListItemStatusMessage) => void) | null = null;
+  private roomTaskUpsertCb: ((roomId: string, msg: RoomTaskUpsertMessage) => void) | null = null;
+  private roomTaskRemoveCb: ((roomId: string, msg: RoomTaskRemoveMessage) => void) | null = null;
+  private roomTaskCommentCb: ((roomId: string, msg: RoomTaskCommentMessage) => void) | null = null;
   private messageEditCb: ((roomId: string, msgId: string, newText: string) => void) | null = null;
   private messageDeleteCb: ((roomId: string, msgId: string) => void) | null = null;
   private chatClearCb: ((roomId: string) => void) | null = null;
@@ -389,6 +430,9 @@ export class P2PManager {
   onTaskStatusUpdate(cb: (roomId: string, msg: TaskStatusUpdateMessage) => void) { this.taskStatusUpdateCb = cb; }
   onTaskListInvite(cb: (roomId: string, msg: TaskListInviteMessage) => void) { this.taskListInviteCb = cb; }
   onTaskListItemStatus(cb: (roomId: string, msg: TaskListItemStatusMessage) => void) { this.taskListItemStatusCb = cb; }
+  onRoomTaskUpsert(cb: (roomId: string, msg: RoomTaskUpsertMessage) => void) { this.roomTaskUpsertCb = cb; }
+  onRoomTaskRemove(cb: (roomId: string, msg: RoomTaskRemoveMessage) => void) { this.roomTaskRemoveCb = cb; }
+  onRoomTaskComment(cb: (roomId: string, msg: RoomTaskCommentMessage) => void) { this.roomTaskCommentCb = cb; }
   onMessageEdit(cb: (roomId: string, msgId: string, newText: string) => void) { this.messageEditCb = cb; }
   onMessageDelete(cb: (roomId: string, msgId: string) => void) { this.messageDeleteCb = cb; }
   onChatClear(cb: (roomId: string) => void) { this.chatClearCb = cb; }
@@ -695,6 +739,39 @@ export class P2PManager {
     if (!this.isEncryptionReady(c)) return false;
     try {
       const encrypted = await this.encryptForConn(c, JSON.stringify(msg), 'task_list_item_status');
+      c.channel.send(encrypted);
+      return true;
+    } catch { return false; }
+  }
+
+  /** Sendet ein RoomTask-Upsert verschlüsselt über den DataChannel (1158a) */
+  async sendRoomTaskUpsert(roomId: string, msg: RoomTaskUpsertMessage): Promise<boolean> {
+    const c = this.conns.get(roomId);
+    if (!this.isEncryptionReady(c)) return false;
+    try {
+      const encrypted = await this.encryptForConn(c, JSON.stringify(msg), 'room_task_upsert');
+      c.channel.send(encrypted);
+      return true;
+    } catch { return false; }
+  }
+
+  /** Sendet ein RoomTask-Remove verschlüsselt über den DataChannel (1158a) */
+  async sendRoomTaskRemove(roomId: string, msg: RoomTaskRemoveMessage): Promise<boolean> {
+    const c = this.conns.get(roomId);
+    if (!this.isEncryptionReady(c)) return false;
+    try {
+      const encrypted = await this.encryptForConn(c, JSON.stringify(msg), 'room_task_remove');
+      c.channel.send(encrypted);
+      return true;
+    } catch { return false; }
+  }
+
+  /** Sendet einen RoomTask-Kommentar verschlüsselt über den DataChannel (1158a) */
+  async sendRoomTaskComment(roomId: string, msg: RoomTaskCommentMessage): Promise<boolean> {
+    const c = this.conns.get(roomId);
+    if (!this.isEncryptionReady(c)) return false;
+    try {
+      const encrypted = await this.encryptForConn(c, JSON.stringify(msg), 'room_task_comment');
       c.channel.send(encrypted);
       return true;
     } catch { return false; }
@@ -1135,6 +1212,21 @@ export class P2PManager {
           try {
             const update = JSON.parse(text) as TaskListItemStatusMessage;
             if (update._t === 'task_list_item_status') this.taskListItemStatusCb?.(c.roomId, update);
+          } catch { /* ignorieren */ }
+        } else if (msg.t === 'room_task_upsert') {
+          try {
+            const upsert = JSON.parse(text) as RoomTaskUpsertMessage;
+            if (upsert._t === 'room_task_upsert') this.roomTaskUpsertCb?.(c.roomId, upsert);
+          } catch { /* ignorieren */ }
+        } else if (msg.t === 'room_task_remove') {
+          try {
+            const rem = JSON.parse(text) as RoomTaskRemoveMessage;
+            if (rem._t === 'room_task_remove') this.roomTaskRemoveCb?.(c.roomId, rem);
+          } catch { /* ignorieren */ }
+        } else if (msg.t === 'room_task_comment') {
+          try {
+            const cmt = JSON.parse(text) as RoomTaskCommentMessage;
+            if (cmt._t === 'room_task_comment') this.roomTaskCommentCb?.(c.roomId, cmt);
           } catch { /* ignorieren */ }
         } else if (msg.t === 'file') {
           // Chunked File-Transfer

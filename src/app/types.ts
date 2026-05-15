@@ -517,3 +517,55 @@ export interface TaskList {
   /** AregolandId des Listen-Eigentümers — gesetzt bei eingeladenen Listen. */
   invitedBy?: string;
 }
+
+// ── Room Tasks (Räume-Aufgaben-Layer, 1158a Foundation) ─────────────────────
+
+export type RoomTaskStatus = 'open' | 'in_progress' | 'done' | 'rejected';
+
+export type RoomTaskProofVisibility = 'requester_and_assignee' | 'whole_space';
+
+/**
+ * Eine Aufgabe innerhalb eines Raums. Strukturell getrennt von `Task` (1155):
+ * der Mitgliederkreis ist der Raum, nicht eine 1:1-Einladung, und die
+ * Verschlüsselung läuft über die Raum-Schlüssel — derselbe Pfad wie
+ * Raum-Messages (Signal Sender Keys < 1000 Mitglieder, MLS analog darüber).
+ * Storage clientseitig pro Raum: `aregoland_room_tasks_<spaceId>` als Array.
+ */
+export interface RoomTask {
+  id: string;
+  spaceId: string;
+  title: string;
+  description?: string;
+  /** AregolandIds der zugewiesenen Raum-Mitglieder. */
+  assignedTo: string[];
+  /** ISO date YYYY-MM-DD. Optional — Aufgaben ohne Fälligkeit erscheinen nur in 'Aus Räumen'. */
+  dueDate?: string;
+  status: RoomTaskStatus;
+  proofRequired: boolean;
+  /** Wer den Nachweis sehen darf. Default `requester_and_assignee`. */
+  proofVisibility: RoomTaskProofVisibility;
+  /** Verweis auf das hochgeladene Nachweis-Attachment (1158e). Nicht im Foundation. */
+  proofAttachmentId?: string;
+  /** Frei wählbare Tags pro Raum (kein vordefinierter Katalog). */
+  tags: string[];
+  /** AregolandId des Aufgabenstellers. */
+  createdBy: string;
+  /** ISO-Datetime der Erstellung. */
+  createdAt: string;
+  /** Last-Write-Wins-Anker für Raum-Sync. ISO-Datetime des letzten Schreibens. */
+  updatedAt: string;
+}
+
+/**
+ * Kommentar an einer RoomTask — wird vor allem für Akzeptanz-/Zurückweisungs-
+ * Kommentare bei der Nachweis-Prüfung verwendet. Storage pro Raum:
+ * `aregoland_room_task_comments_<spaceId>` als Array.
+ */
+export interface RoomTaskComment {
+  id: string;
+  roomTaskId: string;
+  authorId: string;
+  text: string;
+  attachmentId?: string;
+  createdAt: string;
+}
