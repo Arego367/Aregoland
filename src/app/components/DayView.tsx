@@ -733,6 +733,28 @@ export default function DayView({
   );
 }
 
+function SectionHeader({
+  icon,
+  title,
+  action,
+}: {
+  icon: React.ReactNode;
+  title: string;
+  action?: React.ReactNode;
+}) {
+  return (
+    <div className="flex items-center justify-between">
+      <div className="flex items-center gap-2">
+        {icon}
+        <h2 className="text-sm font-semibold text-gray-300 uppercase tracking-wider">
+          {title}
+        </h2>
+      </div>
+      {action}
+    </div>
+  );
+}
+
 function EventsSection({
   events,
   birthdays,
