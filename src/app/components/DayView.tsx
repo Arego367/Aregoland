@@ -883,6 +883,12 @@ function TaskRow({
             {hasReminder && (
               <AlarmClock size={11} className="text-amber-400/70 shrink-0" aria-label={t("day.taskHasReminder")} />
             )}
+            {isInvited && (
+              <InlineMemberStatus
+                members={task.invitedMembers ?? []}
+                myAregolandId={myAregolandId}
+              />
+            )}
           </div>
           {isSnoozed && task.snoozedUntil && (
             <div className="text-xs text-amber-400/80 flex items-center gap-1 mt-0.5">
@@ -1093,8 +1099,14 @@ function ListBlock({
                 aria-label={t("day.taskOpenEditor")}
                 className="flex-1 min-w-0 text-left"
               >
-                <div className={`text-sm truncate ${done ? "line-through text-gray-500" : "text-gray-200"}`}>
-                  {tk.title}
+                <div className={`text-sm flex items-center gap-1.5 ${done ? "line-through text-gray-500" : "text-gray-200"}`}>
+                  <span className="truncate">{tk.title}</span>
+                  {itemInvited && (
+                    <InlineMemberStatus
+                      members={tk.invitedMembers ?? []}
+                      myAregolandId={myAregolandId}
+                    />
+                  )}
                 </div>
                 {itemInvited && (
                   <MemberRow
@@ -1158,6 +1170,81 @@ function SectionHeader({
       </div>
       {action}
     </div>
+  );
+}
+
+/**
+ * Inline-Status-Marker direkt am Item (1149): zeigt nur andere Mitglieder
+ * (nicht den eigenen User), die das geteilte Item bereits auf done/snoozed
+ * gesetzt haben. Eigene Erledigung bleibt durch die Checkbox sichtbar.
+ *
+ * Eine Person → kompakte Pille mit Häkchen/Snooze-Icon + Vorname/Initial.
+ * Mehrere → Bubble-Stack max 3 + „+N", jeweils Initial mit Status-Punkt.
+ */
+function InlineMemberStatus({
+  members,
+  myAregolandId,
+}: {
+  members: TaskInvitedMember[];
+  myAregolandId: string;
+}) {
+  const { t } = useTranslation();
+  const others = members.filter(
+    (m) => m.aregolandId !== myAregolandId && (m.status === "done" || m.status === "snoozed"),
+  );
+  if (others.length === 0) return null;
+
+  const statusGlyph = (status: "done" | "snoozed") => (status === "done" ? "✓" : "⏸");
+  const statusLabel = (status: "done" | "snoozed") =>
+    status === "done" ? t("day.memberStatusDone") : t("day.memberStatusSnoozed");
+
+  if (others.length === 1) {
+    const m = others[0];
+    const status = m.status as "done" | "snoozed";
+    const displayName = (m.name || m.aregolandId).split(" ")[0];
+    return (
+      <span
+        title={`${m.name}: ${statusLabel(status)}`}
+        className={`inline-flex items-center gap-0.5 h-4 px-1.5 rounded-full text-[10px] font-semibold border shrink-0 ${
+          status === "done"
+            ? "bg-green-700/70 border-green-500/60 text-green-50"
+            : "bg-amber-700/70 border-amber-500/60 text-amber-50"
+        }`}
+      >
+        <span className="leading-none">{statusGlyph(status)}</span>
+        <span className="leading-none truncate max-w-[6em]">{displayName}</span>
+      </span>
+    );
+  }
+
+  const visible = others.slice(0, 3);
+  const overflow = others.length - visible.length;
+  return (
+    <span className="inline-flex items-center -space-x-1.5 shrink-0">
+      {visible.map((m) => {
+        const initial = (m.name || m.aregolandId).slice(0, 1).toUpperCase();
+        const status = m.status as "done" | "snoozed";
+        return (
+          <span
+            key={m.aregolandId}
+            title={`${m.name}: ${statusLabel(status)}`}
+            className={`relative inline-flex items-center justify-center w-5 h-5 rounded-full text-[9px] font-bold border-2 border-gray-900 ${
+              status === "done" ? "bg-green-700 text-green-50" : "bg-amber-700 text-amber-50"
+            }`}
+          >
+            {initial}
+            <span className="absolute -right-0.5 -bottom-0.5 w-2.5 h-2.5 rounded-full bg-gray-900 flex items-center justify-center text-[7px] text-white">
+              {statusGlyph(status)}
+            </span>
+          </span>
+        );
+      })}
+      {overflow > 0 && (
+        <span className="inline-flex items-center justify-center w-5 h-5 rounded-full bg-gray-700 border-2 border-gray-900 text-[9px] font-bold text-gray-200">
+          +{overflow}
+        </span>
+      )}
+    </span>
   );
 }
 
