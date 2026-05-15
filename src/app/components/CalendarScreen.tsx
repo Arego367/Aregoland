@@ -52,6 +52,7 @@ import {
 import { Inbox, ListOrdered, CheckSquare, ListChecks } from "lucide-react";
 import { EntityManagerSheet, EntityManagerRow } from "./EntityManagerSheet";
 import TaskManagerSheet from "./TaskManagerSheet";
+import ListManagerSheet from "./ListManagerSheet";
 
 // ── Persistence ──────────────────────────────────────────────────────────────
 
@@ -988,13 +989,13 @@ export default function CalendarScreen({ onBack, onOpenProfile, onOpenQRCode, on
   const [daysAnchor, setDaysAnchor] = useState<Date | null>(null); // null = rolling from today
   // 1112 — Alltag-Tag wird hier gehalten, damit der Datums-Switcher in der Tab-Bar leben kann (vorher in DayView lokal).
   const [alltagDay, setAlltagDay] = useState<string>(() => toDateStr(new Date()));
-  // 1113 — Plus-Dropdown triggert Aufgabe/Liste-Erstellung im DayView (siehe 5.39).
-  const [pendingDayCreate, setPendingDayCreate] = useState<'task' | 'list' | null>(null);
   const [showForm, setShowForm] = useState(false);
   // 1148b — Plus-Dropdown „Termine" öffnet jetzt den Manager-Sheet statt direkt das Form.
   const [showEventManager, setShowEventManager] = useState(false);
   // 1148c — Plus-Dropdown „Aufgaben" öffnet den Aufgaben-Manager-Sheet.
   const [showTaskManager, setShowTaskManager] = useState(false);
+  // 1148d — Plus-Dropdown „Listen" öffnet den Listen-Manager-Sheet.
+  const [showListManager, setShowListManager] = useState(false);
   const [editingEvent, setEditingEvent] = useState<CalendarEvent | null>(null);
   const [formDefaultStartTime, setFormDefaultStartTime] = useState<string | undefined>(undefined);
   const [detailEvent, setDetailEvent] = useState<CalendarEvent | null>(null);
@@ -1816,7 +1817,7 @@ export default function CalendarScreen({ onBack, onOpenProfile, onOpenQRCode, on
                   <span className="font-medium">{t('calendar.menu.tasks')}</span>
                 </DropdownMenu.Item>
                 <DropdownMenu.Item
-                  onClick={() => { setView('alltag'); setPendingDayCreate('list'); }}
+                  onClick={() => { setShowListManager(true); }}
                   className="group flex items-center gap-3 px-3 py-2.5 text-sm text-gray-200 rounded-lg hover:bg-blue-600 hover:text-white outline-none cursor-pointer transition-colors"
                 >
                   <ListChecks size={18} />
@@ -2438,8 +2439,6 @@ export default function CalendarScreen({ onBack, onOpenProfile, onOpenQRCode, on
         <DayView
           onOpenEvent={openDetail}
           day={alltagDay}
-          pendingCreate={pendingDayCreate}
-          onClearPendingCreate={() => setPendingDayCreate(null)}
         />
       ) : view === "days" ? (
         <div className="flex-1 min-h-0 px-4 pb-4 flex flex-col">
@@ -2524,6 +2523,13 @@ export default function CalendarScreen({ onBack, onOpenProfile, onOpenQRCode, on
             defaultDay={alltagDay}
             onClose={() => setShowTaskManager(false)}
           />
+        )}
+      </AnimatePresence>
+
+      {/* List Manager Sheet (1148d) */}
+      <AnimatePresence>
+        {showListManager && (
+          <ListManagerSheet onClose={() => setShowListManager(false)} />
         )}
       </AnimatePresence>
 

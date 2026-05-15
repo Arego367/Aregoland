@@ -49,7 +49,6 @@ import {
   markTaskDone,
   snoozeTask,
   loadTaskLists,
-  addTaskList,
   updateTaskList,
   removeTaskList,
   getOpenTasksForToday,
@@ -164,19 +163,9 @@ interface DayViewProps {
   /** Tag im ISO-Format (YYYY-MM-DD). Wird vom CalendarScreen gehalten,
    *  damit der Datums-Switcher in der Tab-Bar daneben leben kann (1112). */
   day: string;
-  /** Erstell-Trigger aus dem Plus-Dropdown im CalendarScreen-Header (1113).
-   *  Bei `'task'`/`'list'` öffnet DayView den passenden Editor und ruft
-   *  anschließend `onClearPendingCreate`. */
-  pendingCreate?: 'task' | 'list' | null;
-  onClearPendingCreate?: () => void;
 }
 
-interface CreatingTaskCtx {
-  defaultDueDate?: string;
-  defaultListId?: string;
-}
-
-export default function DayView({ onOpenEvent, day, pendingCreate, onClearPendingCreate }: DayViewProps) {
+export default function DayView({ onOpenEvent, day }: DayViewProps) {
   const { t } = useTranslation();
 
   const [events, setEvents] = useState<CalendarEvent[]>(readEvents);
@@ -199,11 +188,10 @@ export default function DayView({ onOpenEvent, day, pendingCreate, onClearPendin
     }));
   }, [contactsVersion]);
 
-  // Editor-State (1108b)
+  // Editor-State (1108b) — Bearbeiten via Tap im DayView; Neu-Anlegen lebt
+  // ab 1148d in den Plus-Dropdown-Managern (TaskManagerSheet, ListManagerSheet).
   const [editingTask, setEditingTask] = useState<Task | null>(null);
-  const [creatingTask, setCreatingTask] = useState<CreatingTaskCtx | null>(null);
   const [editingList, setEditingList] = useState<TaskList | null>(null);
-  const [creatingList, setCreatingList] = useState(false);
 
   useEffect(() => {
     const refresh = () => {
@@ -307,18 +295,6 @@ export default function DayView({ onOpenEvent, day, pendingCreate, onClearPendin
 
   const isToday = day === toIsoDate(new Date());
 
-  // Plus-Dropdown-Trigger aus dem CalendarScreen (1113): öffnet den passenden
-  // Editor und meldet zurück, damit der Trigger nicht wiederholt feuert.
-  useEffect(() => {
-    if (!pendingCreate) return;
-    if (pendingCreate === 'task') {
-      setCreatingTask({ defaultDueDate: isToday ? undefined : day });
-    } else if (pendingCreate === 'list') {
-      setCreatingList(true);
-    }
-    onClearPendingCreate?.();
-  }, [pendingCreate, isToday, day, onClearPendingCreate]);
-
   const dayTasks = useMemo(() => {
     if (isToday) return getOpenTasksForToday();
     // Andere Tage: nicht-wiederkehrende Tasks via dueDate, wiederkehrende via Expansion
@@ -331,36 +307,6 @@ export default function DayView({ onOpenEvent, day, pendingCreate, onClearPendin
   const refreshTasksAndLists = () => {
     setTasks(loadTasks());
     setTaskLists(loadTaskLists());
-  };
-
-  const handleCreateTask = (patch: TaskEditorPatch) => {
-    const memberIds = patch.invitedMemberIds ?? [];
-    // Listen-Mitglieder auto-erben, falls die Aufgabe einer geteilten Liste zugeordnet wird (1108d).
-    const list = patch.listId
-      ? taskLists.find((l) => l.id === patch.listId)
-      : undefined;
-    const inheritedIds = list?.invitedMembers
-      ?.filter((m) => m.aregolandId !== myAregolandId)
-      .map((m) => m.aregolandId) ?? [];
-    const allMemberIds = Array.from(new Set([...memberIds, ...inheritedIds]));
-    const invitedMembers = allMemberIds.length > 0
-      ? buildInvitedMembers(allMemberIds)
-      : undefined;
-
-    const created = addTask({
-      title: patch.title,
-      dueDate: patch.dueDate,
-      listId: patch.listId,
-      description: patch.description,
-      color: patch.color,
-      reminder: patch.reminder,
-      recurrence: patch.recurrence,
-      invitedMembers,
-      invitedBy: invitedMembers ? myAregolandId : undefined,
-    });
-    setCreatingTask(null);
-    refreshTasksAndLists();
-    if (invitedMembers) dispatchTaskInvites(created, allMemberIds);
   };
 
   const handleUpdateTask = (id: string, patch: TaskEditorPatch) => {
@@ -410,37 +356,6 @@ export default function DayView({ onOpenEvent, day, pendingCreate, onClearPendin
     removeTask(id);
     setEditingTask(null);
     refreshTasksAndLists();
-  };
-
-  const handleCreateList = (patch: TaskListEditorPatch) => {
-    const memberIds = patch.invitedMemberIds ?? [];
-    const list = addTaskList({ title: patch.title });
-    if (memberIds.length > 0 && myAregolandId) {
-      const stamp = new Date().toISOString();
-      const members: TaskListInvitedMember[] = [];
-      members.push({ aregolandId: myAregolandId, name: myName, role: 'editor' });
-      for (const id of memberIds) {
-        if (id === myAregolandId) continue;
-        const c = contactPicker.find((cp) => cp.aregolandId === id);
-        members.push({ aregolandId: id, name: c?.displayName ?? id.slice(0, 8), role: 'editor' });
-      }
-      const updatedList = setListMembers(list.id, members);
-      void stamp;
-      // Listen-Invite an alle frischen Mitglieder broadcasten (1108d).
-      const listMsg: TaskListInviteMessage = {
-        _t: 'task_list_invite',
-        listId: list.id,
-        senderAregolandId: myAregolandId,
-        senderName: myName,
-        list: { ...(updatedList ?? { ...list, items: [] }), invitedMembers: members, invitedBy: myAregolandId },
-      };
-      const recipientIds = memberIds.filter((id) => id !== myAregolandId);
-      window.dispatchEvent(new CustomEvent('aregoland-send-task-list-invite', {
-        detail: { msg: listMsg, recipientAregolandIds: recipientIds },
-      }));
-    }
-    setCreatingList(false);
-    setTaskLists(loadTaskLists());
   };
 
   const handleUpdateList = (id: string, patch: TaskListEditorPatch) => {
@@ -612,18 +527,6 @@ export default function DayView({ onOpenEvent, day, pendingCreate, onClearPendin
       </div>
 
       <AnimatePresence>
-        {creatingTask && (
-          <TaskEditorModal
-            initial={null}
-            defaultDueDate={creatingTask.defaultDueDate}
-            defaultListId={creatingTask.defaultListId}
-            lists={taskLists}
-            myAregolandId={myAregolandId}
-            contacts={contactPicker}
-            onSave={handleCreateTask}
-            onClose={() => setCreatingTask(null)}
-          />
-        )}
         {editingTask && (
           <TaskEditorModal
             initial={editingTask}
@@ -634,15 +537,6 @@ export default function DayView({ onOpenEvent, day, pendingCreate, onClearPendin
             onSave={(patch) => handleUpdateTask(editingTask.id, patch)}
             onDelete={() => handleDeleteTaskFromEditor(editingTask.id)}
             onClose={() => setEditingTask(null)}
-          />
-        )}
-        {creatingList && (
-          <TaskListEditorModal
-            initial={null}
-            myAregolandId={myAregolandId}
-            contacts={contactPicker}
-            onSave={handleCreateList}
-            onClose={() => setCreatingList(false)}
           />
         )}
         {editingList && (

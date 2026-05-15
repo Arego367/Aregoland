@@ -674,7 +674,12 @@
       "doneSection_one": "{{count}} erledigt",
       "doneSection_other": "{{count}} erledigt",
       "reopen": "Wieder öffnen",
-      "noDueDate": "Kein Datum"
+      "noDueDate": "Kein Datum",
+      "listsTitle": "Listen",
+      "listsAdd": "Liste hinzufügen",
+      "listsEmpty": "Noch keine Listen — z.B. Einkaufsliste oder Reise-Checkliste anlegen.",
+      "listItemsTitle": "Einträge",
+      "listItemsEmpty": "Noch keine Einträge."
     },
     "slotRequest": {
       "title": "Termin anfragen",
