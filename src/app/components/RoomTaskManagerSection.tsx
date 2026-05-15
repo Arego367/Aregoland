@@ -34,6 +34,7 @@ import {
   AttachmentTooLargeError,
   UnsupportedMimeTypeError,
 } from "@/app/lib/room-task-attachments";
+import { loadLinkedChildren } from "@/app/lib/guardian-children";
 import type {
   RoomTask,
   RoomTaskAttachment,
@@ -155,6 +156,24 @@ export default function RoomTaskManagerSection({
     for (const m of members) map.set(m.aregolandId, m.displayName);
     return map;
   }, [members]);
+
+  // 1158f — Verknüpfte Kinder lokal (aus `auth_ok`-Cache). Reaktiv auf
+  // Verwalter-Eltern-Updates, damit der „für [Kind]"-Marker und das
+  // Action-Lock direkt nach der Verknüpfung greifen.
+  const [linkedChildrenVersion, setLinkedChildrenVersion] = useState(0);
+  useEffect(() => {
+    const refresh = () => setLinkedChildrenVersion((v) => v + 1);
+    window.addEventListener("aregoland-linked-children-updated", refresh);
+    return () => window.removeEventListener("aregoland-linked-children-updated", refresh);
+  }, []);
+  const myChildIdToName = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const c of loadLinkedChildren()) map.set(c.childId, c.displayName);
+    return map;
+    // linkedChildrenVersion ist die Reaktions-Quelle — der Cache liegt im
+    // localStorage und ändert sich beim `aregoland-linked-children-updated`-Event.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [linkedChildrenVersion]);
 
   /**
    * Fan-Out für non-upsert Pakete (`remove`, `comment`) — die enthalten
@@ -323,6 +342,7 @@ export default function RoomTaskManagerSection({
             members={members}
             memberMap={memberMap}
             myAregolandId={myAregolandId}
+            myChildIdToName={myChildIdToName}
             locale={locale}
             onUpdate={(patch) => handleUpdate(task.id, patch)}
             onDelete={() => handleDelete(task.id)}
@@ -392,6 +412,8 @@ interface RoomTaskRowProps {
   members: Array<{ aregolandId: string; displayName: string }>;
   memberMap: Map<string, string>;
   myAregolandId: string;
+  /** 1158f: childId → Anzeigename meiner verknüpften Kinder, leer wenn ich kein Verwalter bin. */
+  myChildIdToName: Map<string, string>;
   locale: string;
   onUpdate: (patch: RoomTaskPatch) => void;
   onDelete: () => void;
@@ -407,6 +429,7 @@ function RoomTaskRow({
   members,
   memberMap,
   myAregolandId,
+  myChildIdToName,
   locale,
   onUpdate,
   onDelete,
@@ -419,6 +442,13 @@ function RoomTaskRow({
 
   const isCreator = task.createdBy === myAregolandId;
   const isAssignee = task.assignedTo.includes(myAregolandId);
+  // 1158f — Tasks die an meine verknüpften Kinder gehen (ich selbst nicht
+  // notwendigerweise Assignee/Creator). Bestimmt den „für [Kind]"-Marker und
+  // sperrt Status-Aktionen für den Verwalter.
+  const childAssignees = task.assignedTo
+    .map((id) => ({ id, name: myChildIdToName.get(id) }))
+    .filter((x): x is { id: string; name: string } => !!x.name);
+  const isParentOfAssignee = childAssignees.length > 0;
   const canEdit = isCreator;
 
   const [form, setForm] = useState<FormState>(() => ({
@@ -497,7 +527,7 @@ function RoomTaskRow({
 
   const preview = (
     <div className="min-w-0">
-      <div className="flex items-center gap-2 min-w-0">
+      <div className="flex items-center gap-2 min-w-0 flex-wrap">
         <span
           className={`text-[10px] uppercase tracking-wider font-bold px-2 py-0.5 rounded ${statusBadge.color}`}
         >
@@ -508,6 +538,15 @@ function RoomTaskRow({
         >
           {task.title}
         </span>
+        {/* 1158f — „für [Kindname]"-Marker, wenn die Task an mein verknüpftes
+            Kind geht. Mehrere Kinder werden komma-separiert in eine Pill geschrieben. */}
+        {isParentOfAssignee && !isAssignee && (
+          <span className="text-[10px] uppercase tracking-wider font-bold px-2 py-0.5 rounded bg-purple-500/20 text-purple-300">
+            {t("spaces.roomTasks.forChild", {
+              name: childAssignees.map((c) => c.name).join(", "),
+            })}
+          </span>
+        )}
       </div>
       <div className="text-[11px] text-gray-500 mt-0.5 flex items-center gap-2 flex-wrap">
         {task.dueDate && (

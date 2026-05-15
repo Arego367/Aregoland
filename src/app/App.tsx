@@ -54,6 +54,7 @@ import ProfilePickerModal from "@/app/components/ProfilePickerModal";
 import IntrusionAlertBanner from "@/app/components/IntrusionAlertBanner";
 import AccountLockedModal, { SELF_LOCK_KEY, isSelfLocked, setSelfLock } from "@/app/components/AccountLockedModal";
 import { markVerwalterApproved, isChildLocked } from "@/app/lib/child-lock";
+import { saveLinkedChildrenFromServer } from "@/app/lib/guardian-children";
 import { addPendingChildRequest } from "@/app/lib/parent-inbox";
 import { migratePendingRequestsOnce, loadUnknownPolicy } from "@/app/lib/menschen-unknown";
 import {
@@ -1203,6 +1204,10 @@ export default function App() {
               return next;
             });
           }
+
+          // 1158f: Verknüpfte Kinder lokal cachen — Quelle für Eltern-Sicht auf
+          // Kind-RoomTasks (Aggregator, Räume-Tab, Kalender-Bridge).
+          saveLinkedChildrenFromServer(msg.linked_children);
 
           // Familien-Kontakte automatisch anlegen (Verwalter <-> Kind)
           console.log('[App] auth_ok family_contacts:', msg.family_contacts?.length ?? 0, msg.family_contacts);

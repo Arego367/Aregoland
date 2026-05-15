@@ -24,11 +24,22 @@
 import type { CalendarEvent } from '@/app/types';
 import {
   loadMyAssignedRoomTasks,
+  loadChildrenAssignedRoomTasksFlat,
+  type AggregatedChildRoomTask,
   type AggregatedRoomTask,
 } from '@/app/lib/room-tasks-aggregator';
 
 /** Stabiles ID-Präfix für Bridge-Events; muss `:` enthalten, damit Parser eindeutig ist. */
 export const ROOM_TASK_EVENT_PREFIX = 'room-task:';
+
+/**
+ * 1158f — ID-Präfix für Kind-RoomTask-Bridge-Events im Eltern-Kalender.
+ * Eigene Marke, damit `MonthView`/`DaysView` einen anderen Marker (Kind-
+ * Avatar) zeigen können und `CalendarScreen.openDetail` weiß, dass der
+ * Tap zum Raum des Kindes springen soll. **Muss vor** {@link ROOM_TASK_EVENT_PREFIX}
+ * geprüft werden, weil das Präfix mit `room-task` beginnt.
+ */
+export const ROOM_TASK_CHILD_EVENT_PREFIX = 'room-task-child:';
 
 /**
  * Tailwind-Gradient-Strings aus dem Raum-Storage (z.B. `from-blue-600 to-cyan-500`)
@@ -112,9 +123,11 @@ export function makeRoomTaskEventId(spaceId: string, taskId: string): string {
   return `${ROOM_TASK_EVENT_PREFIX}${spaceId}:${taskId}`;
 }
 
-/** True wenn die ID von einem Bridge-Event stammt. */
+/** True wenn die ID von einem (eigenen) Bridge-Event stammt. */
 export function isRoomTaskEventId(id: string): boolean {
-  return id.startsWith(ROOM_TASK_EVENT_PREFIX);
+  // Disjunkt mit der Kind-Variante halten, damit Aufrufer die beiden Pfade
+  // (Eigenes vs. Kind) sicher unterscheiden können.
+  return id.startsWith(ROOM_TASK_EVENT_PREFIX) && !id.startsWith(ROOM_TASK_CHILD_EVENT_PREFIX);
 }
 
 /**
@@ -130,4 +143,78 @@ export function parseRoomTaskEventId(id: string): { spaceId: string; taskId: str
   const taskId = rest.slice(sep + 1);
   if (!spaceId || !taskId) return null;
   return { spaceId, taskId };
+}
+
+/**
+ * 1158f — Kind-RoomTask in einen virtuellen Eltern-Kalender-Event umsetzen.
+ * Liefert `null` ohne `dueDate` (Spec-Vorgabe wie bei Eigenen).
+ */
+export function childRoomTaskToCalendarEvent(
+  entry: AggregatedChildRoomTask,
+): CalendarEvent | null {
+  const { task, space, child } = entry;
+  if (!task.dueDate) return null;
+  return {
+    id: makeRoomTaskChildEventId(child.childId, space.id, task.id),
+    title: task.title,
+    date: task.dueDate,
+    startTime: '00:00',
+    duration: 'allday',
+    reminder: 'none',
+    color: mapRoomGradientToCalendarColor(space.color),
+  };
+}
+
+/**
+ * 1158f — Eltern-Sicht: virtuelle Kalender-Events aus offenen RoomTasks der
+ * verknüpften Kinder. Filterung (Raum-Mitgliedschaft von Eltern UND Kind,
+ * `dueDate` gesetzt, `status !== 'done'`) wird vom Aggregator vorgenommen.
+ *
+ * Render-Variante zeigt eine Kind-Markierung neben dem `ClipboardCheck`-Icon
+ * (siehe `MonthView`/`DaysView` — Kind-Avatar wird über die ID-Parse-
+ * Information rausgereicht).
+ */
+export function buildChildRoomTaskCalendarEvents(myId: string): CalendarEvent[] {
+  if (!myId) return [];
+  const out: CalendarEvent[] = [];
+  for (const entry of loadChildrenAssignedRoomTasksFlat(myId)) {
+    const ev = childRoomTaskToCalendarEvent(entry);
+    if (ev) out.push(ev);
+  }
+  return out;
+}
+
+/** Stabile, parsbare Event-ID für Kind-Bridge-Events. */
+export function makeRoomTaskChildEventId(
+  childId: string,
+  spaceId: string,
+  taskId: string,
+): string {
+  return `${ROOM_TASK_CHILD_EVENT_PREFIX}${childId}:${spaceId}:${taskId}`;
+}
+
+/** True wenn die ID von einem Kind-Bridge-Event stammt. */
+export function isRoomTaskChildEventId(id: string): boolean {
+  return id.startsWith(ROOM_TASK_CHILD_EVENT_PREFIX);
+}
+
+/**
+ * Kind-Bridge-Event-ID in `{ childId, spaceId, taskId }` zerlegen. Liefert
+ * `null`, wenn die ID nicht das erwartete Format hat.
+ */
+export function parseRoomTaskChildEventId(
+  id: string,
+): { childId: string; spaceId: string; taskId: string } | null {
+  if (!isRoomTaskChildEventId(id)) return null;
+  const rest = id.slice(ROOM_TASK_CHILD_EVENT_PREFIX.length);
+  const firstSep = rest.indexOf(':');
+  if (firstSep < 0) return null;
+  const childId = rest.slice(0, firstSep);
+  const remainder = rest.slice(firstSep + 1);
+  const secondSep = remainder.indexOf(':');
+  if (secondSep < 0) return null;
+  const spaceId = remainder.slice(0, secondSep);
+  const taskId = remainder.slice(secondSep + 1);
+  if (!childId || !spaceId || !taskId) return null;
+  return { childId, spaceId, taskId };
 }

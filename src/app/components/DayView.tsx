@@ -95,7 +95,9 @@ import TodayDoneModal from "./TodayDoneModal";
 import { deriveRoomId } from "@/app/auth/share";
 import {
   loadMyAssignedRoomTasks,
+  loadChildrenAssignedRoomTasks,
   type AggregatedRoomTask,
+  type ChildRoomTasksBundle,
 } from "@/app/lib/room-tasks-aggregator";
 import {
   updateRoomTask,
@@ -264,6 +266,10 @@ export default function DayView({
   const [fromSpacesTasks, setFromSpacesTasks] = useState<AggregatedRoomTask[]>(() =>
     loadMyAssignedRoomTasks(loadIdentity()?.aregolandId ?? ""),
   );
+  // 1158f — Eltern-Sicht: RoomTasks der verknüpften Kinder, pro Kind gebündelt.
+  const [childrenTaskBundles, setChildrenTaskBundles] = useState<ChildRoomTasksBundle[]>(() =>
+    loadChildrenAssignedRoomTasks(loadIdentity()?.aregolandId ?? ""),
+  );
 
   useEffect(() => {
     const refresh = () => {
@@ -272,7 +278,10 @@ export default function DayView({
       setTasks(loadTasks());
       setTaskLists(loadTaskLists());
     };
-    const refreshFromSpaces = () => setFromSpacesTasks(loadMyAssignedRoomTasks(myAregolandId));
+    const refreshFromSpaces = () => {
+      setFromSpacesTasks(loadMyAssignedRoomTasks(myAregolandId));
+      setChildrenTaskBundles(loadChildrenAssignedRoomTasks(myAregolandId));
+    };
     const refreshContacts = () => setContactsVersion((v) => v + 1);
     window.addEventListener("storage", refresh);
     window.addEventListener("storage", refreshFromSpaces);
@@ -282,6 +291,7 @@ export default function DayView({
     window.addEventListener("aregoland-contacts-changed", refreshContacts);
     window.addEventListener("aregoland:room-tasks-changed", refreshFromSpaces);
     window.addEventListener("aregoland:spaces-changed", refreshFromSpaces);
+    window.addEventListener("aregoland-linked-children-updated", refreshFromSpaces);
     return () => {
       window.removeEventListener("storage", refresh);
       window.removeEventListener("storage", refreshFromSpaces);
@@ -291,6 +301,7 @@ export default function DayView({
       window.removeEventListener("aregoland-contacts-changed", refreshContacts);
       window.removeEventListener("aregoland:room-tasks-changed", refreshFromSpaces);
       window.removeEventListener("aregoland:spaces-changed", refreshFromSpaces);
+      window.removeEventListener("aregoland-linked-children-updated", refreshFromSpaces);
     };
   }, [myAregolandId]);
 
@@ -673,6 +684,7 @@ export default function DayView({
         }),
       );
       setFromSpacesTasks(loadMyAssignedRoomTasks(myAregolandId));
+      setChildrenTaskBundles(loadChildrenAssignedRoomTasks(myAregolandId));
     },
     [myAregolandId],
   );
@@ -721,6 +733,17 @@ export default function DayView({
           onOpenSpaceTasks={onOpenSpaceTasks}
           onStatusChange={handleRoomTaskStatusChange}
         />
+
+        {/* 1158f — Eltern-Sicht: Aufgaben pro verknüpftem Kind, read-only.
+            Eltern können den Status nicht ändern (das macht das Kind); Tap
+            springt in den Aufgaben-Tab des Raums, wo kommentiert werden kann. */}
+        {childrenTaskBundles.map((bundle) => (
+          <ChildFromSpacesSection
+            key={bundle.child.childId}
+            bundle={bundle}
+            onOpenSpaceTasks={onOpenSpaceTasks}
+          />
+        ))}
 
         <ContainerBubble
           kind="freestanding"
@@ -1062,6 +1085,67 @@ function FromSpacesSection({
                 </div>
               )}
             </div>
+          );
+        })}
+      </div>
+    </section>
+  );
+}
+
+/**
+ * 1158f — „Aufgaben für [Kindname]"-Sektion. Eltern sehen die offenen
+ * RoomTasks ihres Kindes über alle Räume, in denen beide Mitglied sind
+ * (Kind-in-Raum-Schutz 4.10/4.11). Read-only Liste: Status ändert das
+ * Kind selbst; Tap springt in den Aufgaben-Tab des Raums (dort kann der
+ * Verwalter kommentieren).
+ */
+function ChildFromSpacesSection({
+  bundle,
+  onOpenSpaceTasks,
+}: {
+  bundle: ChildRoomTasksBundle;
+  onOpenSpaceTasks?: (spaceId: string) => void;
+}) {
+  const { t, i18n } = useTranslation();
+  if (bundle.items.length === 0) return null;
+  return (
+    <section>
+      <SectionHeader
+        icon={<Building2 size={18} className="text-purple-400" />}
+        title={t("day.fromSpacesChildTitle", { name: bundle.child.displayName })}
+      />
+      <div className="mt-3 space-y-2">
+        {bundle.items.map((entry) => {
+          const { task, space } = entry;
+          return (
+            <button
+              key={`${space.id}:${task.id}`}
+              type="button"
+              onClick={() => onOpenSpaceTasks?.(space.id)}
+              className="w-full flex items-center gap-3 px-4 py-3 text-left bg-gray-800 border border-gray-700 rounded-2xl hover:bg-gray-750 transition-colors"
+              aria-label={t("day.fromSpacesOpenInSpace", { space: space.name })}
+            >
+              <SpaceMarker space={space} />
+              <div className="flex-1 min-w-0">
+                <div className="text-sm font-semibold text-white truncate">
+                  {task.title}
+                </div>
+                <div className="text-xs text-gray-400 flex items-center gap-2 flex-wrap mt-0.5">
+                  <span className="truncate text-teal-300/90">{space.name}</span>
+                  <span className="text-purple-300/90 truncate">
+                    {t("day.fromSpacesForChild", { name: bundle.child.displayName })}
+                  </span>
+                  {task.dueDate && (
+                    <span className="flex items-center gap-1">
+                      <Clock size={11} />
+                      {formatDueDate(task.dueDate, i18n.language)}
+                    </span>
+                  )}
+                  <StatusBadge status={task.status} />
+                </div>
+              </div>
+              <ClipboardList size={16} className="text-gray-500 shrink-0" />
+            </button>
           );
         })}
       </div>

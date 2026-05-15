@@ -56,9 +56,13 @@ import TaskManagerSheet from "./TaskManagerSheet";
 import ListManagerSheet from "./ListManagerSheet";
 import {
   buildRoomTaskCalendarEvents,
+  buildChildRoomTaskCalendarEvents,
   isRoomTaskEventId,
+  isRoomTaskChildEventId,
   parseRoomTaskEventId,
+  parseRoomTaskChildEventId,
 } from "@/app/lib/calendar-room-tasks-bridge";
+import { getChildDisplayName } from "@/app/lib/guardian-children";
 
 // ── Persistence ──────────────────────────────────────────────────────────────
 
@@ -1011,6 +1015,11 @@ export default function CalendarScreen({
   const [roomTaskEvents, setRoomTaskEvents] = useState<CalendarEvent[]>(() =>
     buildRoomTaskCalendarEvents(loadIdentity()?.aregolandId ?? ""),
   );
+  // 1158f — Eltern-Sicht: virtuelle Events aus RoomTasks der verknüpften Kinder.
+  // Read-only, eigenes ID-Präfix (`room-task-child:`), Tap springt zum Raum.
+  const [childRoomTaskEvents, setChildRoomTaskEvents] = useState<CalendarEvent[]>(() =>
+    buildChildRoomTaskCalendarEvents(loadIdentity()?.aregolandId ?? ""),
+  );
   // 1110: Default-Tab beim Klick auf die Alltag-Kachel ist „Alltag" — das ist
   // der Modul-Sinn („was mache ich heute"), Monat/Tage sind Detail-Ansichten.
   const [view, setView] = useState<View>("alltag");
@@ -1211,11 +1220,13 @@ export default function CalendarScreen({
     const refreshRoomTasks = () => {
       const myId = loadIdentity()?.aregolandId ?? "";
       setRoomTaskEvents(buildRoomTaskCalendarEvents(myId));
+      setChildRoomTaskEvents(buildChildRoomTaskCalendarEvents(myId));
     };
     window.addEventListener('aregoland-calendar-invitations-changed', refreshInvitations);
     window.addEventListener('aregoland-calendar-events-changed', refreshEvents);
     window.addEventListener('aregoland:room-tasks-changed', refreshRoomTasks);
     window.addEventListener('aregoland:spaces-changed', refreshRoomTasks);
+    window.addEventListener('aregoland-linked-children-updated', refreshRoomTasks);
     window.addEventListener('storage', refreshRoomTasks);
     const unsubscribeSlots = subscribeSlotRequestsChanged(refreshSlots);
 
@@ -1238,6 +1249,7 @@ export default function CalendarScreen({
       window.removeEventListener('aregoland-calendar-events-changed', refreshEvents);
       window.removeEventListener('aregoland:room-tasks-changed', refreshRoomTasks);
       window.removeEventListener('aregoland:spaces-changed', refreshRoomTasks);
+      window.removeEventListener('aregoland-linked-children-updated', refreshRoomTasks);
       window.removeEventListener('storage', refreshRoomTasks);
       window.removeEventListener('aregoland-open-slot-request', openSlotForm);
       window.removeEventListener('aregoland-receive-slot-response', onSlotResponse);
@@ -1338,8 +1350,15 @@ export default function CalendarScreen({
       list.push(rtEv);
       m.set(rtEv.date, list);
     }
+    // 1158f — Kind-RoomTasks mit Fälligkeit im Eltern-Kalender.
+    // Eigenes ID-Präfix `room-task-child:` für Render-Differenzierung.
+    for (const rtEv of childRoomTaskEvents) {
+      const list = m.get(rtEv.date) ?? [];
+      list.push(rtEv);
+      m.set(rtEv.date, list);
+    }
     return m;
-  }, [events, expansionRange, layers, spaceEvents, invitations, subscriptions, subscribedEvents, roomTaskEvents]);
+  }, [events, expansionRange, layers, spaceEvents, invitations, subscriptions, subscribedEvents, roomTaskEvents, childRoomTaskEvents]);
 
   // ── Konflikt-Management (Welle D / 1080b) ──────────────────────────────────
   // Erkennt überlappende eigene/persönliche Termine pro Tag. Allday, Spaces-
@@ -1457,6 +1476,13 @@ export default function CalendarScreen({
     const parsed = parseRoomTaskEventId(displayEv.id);
     if (parsed) {
       onOpenSpaceTasks?.(parsed.spaceId);
+      return;
+    }
+    // 1158f — Kind-Bridge-Events: gleicher Sprungpfad, der Raum hat den Eltern
+    // bereits als Mitglied (sonst wäre das Event nicht im Aggregator).
+    const parsedChild = parseRoomTaskChildEventId(displayEv.id);
+    if (parsedChild) {
+      onOpenSpaceTasks?.(parsedChild.spaceId);
       return;
     }
     const master = events.find((e) => e.id === displayEv.id) ?? displayEv;
@@ -2969,18 +2995,24 @@ function MonthView({
                   })}
                   {visible.map((ev) => {
                     const isRoomTask = isRoomTaskEventId(ev.id);
+                    const childParsed = parseRoomTaskChildEventId(ev.id);
+                    const childName = childParsed ? getChildDisplayName(childParsed.childId) : null;
                     return (
                       <div
                         key={ev.id}
                         className={`${colorBgClass(ev.color)} rounded px-1 py-1 truncate text-[11px] leading-none font-semibold text-white flex items-center gap-1 min-w-0`}
                         style={colorStyle(ev.color)}
+                        title={childName ? t('calendar.roomTaskChildTitle', { name: childName, title: ev.title }) : undefined}
                       >
-                        {isRoomTask && (
+                        {(isRoomTask || childParsed) && (
                           <ClipboardCheck
                             size={10}
                             className="shrink-0 opacity-90"
                             aria-hidden="true"
                           />
+                        )}
+                        {childParsed && (
+                          <ChildAvatarPill name={childName ?? childParsed.childId} />
                         )}
                         <span className="truncate">{ev.title}</span>
                       </div>
@@ -3117,19 +3149,25 @@ function DaysView({
                 <div key={ds} className="flex-1 min-w-0 px-0.5 py-0.5 border-r border-gray-800/40 last:border-r-0">
                   {allDay.map((ev) => {
                     const isRoomTask = isRoomTaskEventId(ev.id);
+                    const childParsed = parseRoomTaskChildEventId(ev.id);
+                    const childName = childParsed ? getChildDisplayName(childParsed.childId) : null;
                     return (
                       <button
                         key={ev.id}
                         onClick={() => onSelectEvent(ev)}
                         className={`w-full text-left px-1.5 py-0.5 rounded text-[10px] font-semibold text-white truncate ${colorBgClass(ev.color)} mb-0.5 flex items-center gap-1 min-w-0`}
                         style={colorStyle(ev.color)}
+                        title={childName ? t('calendar.roomTaskChildTitle', { name: childName, title: ev.title }) : undefined}
                       >
-                        {isRoomTask && (
+                        {(isRoomTask || childParsed) && (
                           <ClipboardCheck
                             size={11}
                             className="shrink-0 opacity-90"
                             aria-hidden="true"
                           />
+                        )}
+                        {childParsed && (
+                          <ChildAvatarPill name={childName ?? childParsed.childId} />
                         )}
                         <span className="truncate">{ev.title}</span>
                       </button>
@@ -3350,6 +3388,25 @@ function colorLabelSummary(
 // ── Pill Section Component ──────────────────────────────────────────────────
 
 type PillSection = 'reminder' | 'recurrence' | 'colorLabel' | 'priority';
+
+/**
+ * 1158f — Kompakte Kind-Markierung neben einem Kalender-Eintrag im
+ * Eltern-Kalender. Zeigt das erste Zeichen des Kind-Namens als Pill —
+ * günstig in der schmalen Monatszelle, deutlich genug als „das ist die
+ * Aufgabe von [Kind]"-Hinweis.
+ */
+function ChildAvatarPill({ name }: { name: string }) {
+  const initial = name.trim().slice(0, 1).toUpperCase() || '?';
+  return (
+    <span
+      className="shrink-0 inline-flex items-center justify-center w-3.5 h-3.5 rounded-full bg-purple-500/80 text-[8px] font-bold text-white"
+      aria-hidden="true"
+      title={name}
+    >
+      {initial}
+    </span>
+  );
+}
 
 function SectionPill({
   label,

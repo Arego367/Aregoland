@@ -14,6 +14,7 @@
 
 import type { RoomTask } from '@/app/types';
 import { loadRoomTasks } from '@/app/lib/room-tasks';
+import { loadLinkedChildren, type CachedLinkedChild } from '@/app/lib/guardian-children';
 
 const SPACES_KEY = 'aregoland_spaces';
 
@@ -86,11 +87,87 @@ export function loadMyAssignedRoomTasks(myId: string): AggregatedRoomTask[] {
       });
     }
   }
-  out.sort((a, b) => {
+  sortAggregated(out);
+  return out;
+}
+
+/** Aggregierter Kind-Task: trägt zusätzlich den Kind-Kontext. */
+export interface AggregatedChildRoomTask extends AggregatedRoomTask {
+  child: CachedLinkedChild;
+}
+
+/** Pro Kind aufgeschlüsseltes Bündel für die DayView-Sub-Sektion (1158f). */
+export interface ChildRoomTasksBundle {
+  child: CachedLinkedChild;
+  items: AggregatedRoomTask[];
+}
+
+/**
+ * 1158f — alle offenen RoomTasks meiner verknüpften Kinder, gruppiert pro
+ * Kind. Liefert nur Räume, in denen sowohl der Verwalter (`myId`) als auch
+ * das Kind Mitglied sind (Kind-in-Raum-Schutz 4.10/4.11) — kein
+ * Kollektiv-View über alle Räume des Kindes, sondern Sichtbarkeit
+ * gebunden an die geteilte Raum-Mitgliedschaft.
+ *
+ * „Offen" wie in {@link loadMyAssignedRoomTasks}: `status !== 'done'`.
+ * Sortierung innerhalb eines Kindes nach Fälligkeit. Kinder ohne Tasks
+ * werden weggefiltert — der DayView soll nicht mit leeren Sektionen für
+ * jedes Kind anschwellen.
+ */
+export function loadChildrenAssignedRoomTasks(myId: string): ChildRoomTasksBundle[] {
+  if (!myId) return [];
+  const children = loadLinkedChildren();
+  if (children.length === 0) return [];
+  const spaces = loadSpaceList();
+  const out: ChildRoomTasksBundle[] = [];
+  for (const child of children) {
+    if (!child.childId || child.childId === myId) continue;
+    const items: AggregatedRoomTask[] = [];
+    for (const s of spaces) {
+      if (!s?.id) continue;
+      if (!isMemberOf(s, myId)) continue;
+      if (!isMemberOf(s, child.childId)) continue;
+      for (const t of loadRoomTasks(s.id)) {
+        if (t.status === 'done') continue;
+        if (!t.assignedTo?.includes(child.childId)) continue;
+        items.push({
+          task: t,
+          space: {
+            id: s.id,
+            name: s.name ?? s.id,
+            color: s.color,
+            template: s.template,
+          },
+        });
+      }
+    }
+    if (items.length === 0) continue;
+    sortAggregated(items);
+    out.push({ child, items });
+  }
+  return out;
+}
+
+/**
+ * Flache Liste aller Kind-Tasks mit Kind-Kontext — für die Kalender-Bridge
+ * (1158f). Eltern-Kalender rendert Bridge-Events mit Kind-Avatar/Marker.
+ * Filterregeln identisch zu {@link loadChildrenAssignedRoomTasks}.
+ */
+export function loadChildrenAssignedRoomTasksFlat(myId: string): AggregatedChildRoomTask[] {
+  const out: AggregatedChildRoomTask[] = [];
+  for (const bundle of loadChildrenAssignedRoomTasks(myId)) {
+    for (const item of bundle.items) {
+      out.push({ ...item, child: bundle.child });
+    }
+  }
+  return out;
+}
+
+function sortAggregated(list: AggregatedRoomTask[]): void {
+  list.sort((a, b) => {
     const aDue = a.task.dueDate ?? '￿';
     const bDue = b.task.dueDate ?? '￿';
     if (aDue !== bDue) return aDue.localeCompare(bDue);
     return (a.task.createdAt ?? '').localeCompare(b.task.createdAt ?? '');
   });
-  return out;
 }
