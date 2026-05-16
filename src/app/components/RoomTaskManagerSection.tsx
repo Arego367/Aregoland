@@ -58,6 +58,12 @@ export interface RoomTaskManagerSectionProps {
   members: Array<{ aregolandId: string; displayName: string }>;
   /** Darf der aktuelle Nutzer Aufgaben anlegen? Aus `createAllowed` (Foundation). */
   canCreate: boolean;
+  /**
+   * 1171a: Vorraum-Sicht — Rolle des Betrachters. Gäste sehen nur Aufgaben mit
+   * `public === true`. Founder/Admin sehen alles, Custom-Rollen default ebenfalls
+   * alles (Aufgaben haben kein eigenes Read-Permission-System).
+   */
+  viewerRole?: string;
 }
 
 interface FormState {
@@ -68,6 +74,8 @@ interface FormState {
   tags: string;
   proofRequired: boolean;
   proofVisibility: RoomTaskProofVisibility;
+  // 1171a: Vorraum-Flag im Form-State.
+  public: boolean;
 }
 
 const EMPTY_FORM: FormState = {
@@ -78,6 +86,7 @@ const EMPTY_FORM: FormState = {
   tags: "",
   proofRequired: false,
   proofVisibility: "requester_and_assignee",
+  public: false,
 };
 
 function tagsFromString(input: string): string[] {
@@ -122,6 +131,7 @@ export default function RoomTaskManagerSection({
   myAregolandId,
   members,
   canCreate,
+  viewerRole,
 }: RoomTaskManagerSectionProps) {
   const { t, i18n } = useTranslation();
   const locale = i18n.language;
@@ -204,6 +214,7 @@ export default function RoomTaskManagerSection({
         proofVisibility: form.proofVisibility,
         tags: tagsFromString(form.tags),
         createdBy: myAregolandId,
+        public: form.public,
       };
       const task = addRoomTask(spaceId, input);
       fanOutRoomTaskUpsert(spaceId, task);
@@ -302,7 +313,11 @@ export default function RoomTaskManagerSection({
   );
 
   const sortedTasks = useMemo(() => {
-    return [...tasks].sort((a, b) => {
+    // 1171a: Vorraum-Filter — Gäste sehen nur öffentliche Aufgaben.
+    const visible = viewerRole === "guest"
+      ? tasks.filter(t => t.public === true)
+      : tasks;
+    return [...visible].sort((a, b) => {
       const aDone = a.status === "done" || a.status === "rejected";
       const bDone = b.status === "done" || b.status === "rejected";
       if (aDone !== bDone) return aDone ? 1 : -1;
@@ -311,7 +326,7 @@ export default function RoomTaskManagerSection({
       if (aDue !== bDue) return aDue.localeCompare(bDue);
       return (a.createdAt ?? "").localeCompare(b.createdAt ?? "");
     });
-  }, [tasks]);
+  }, [tasks, viewerRole]);
 
   const openCount = tasks.filter(
     (x) => x.status === "open" || x.status === "in_progress",
@@ -459,6 +474,7 @@ function RoomTaskRow({
     tags: tagsToString(task.tags),
     proofRequired: task.proofRequired,
     proofVisibility: task.proofVisibility,
+    public: task.public ?? false,
   }));
 
   // Re-sync local form when the task changes from outside (P2P-Sync)
@@ -471,6 +487,7 @@ function RoomTaskRow({
       tags: tagsToString(task.tags),
       proofRequired: task.proofRequired,
       proofVisibility: task.proofVisibility,
+      public: task.public ?? false,
     });
   }, [task]);
 
@@ -484,7 +501,8 @@ function RoomTaskRow({
     (form.dueDate || "") !== (task.dueDate ?? "") ||
     form.tags !== tagsToString(task.tags) ||
     form.proofRequired !== task.proofRequired ||
-    form.proofVisibility !== task.proofVisibility;
+    form.proofVisibility !== task.proofVisibility ||
+    form.public !== (task.public ?? false);
 
   const saveEdits = () => {
     if (!form.title.trim()) return;
@@ -496,6 +514,7 @@ function RoomTaskRow({
       tags: tagsFromString(form.tags),
       proofRequired: form.proofRequired,
       proofVisibility: form.proofVisibility,
+      public: form.public,
     });
   };
 
@@ -1324,6 +1343,18 @@ function RoomTaskFormFields({ form, members, onChange }: RoomTaskFormFieldsProps
           </div>
         )}
       </div>
+
+      {/* 1171a: Vorraum-Sicht — Aufgabe für Gäste sichtbar */}
+      <button
+        type="button"
+        onClick={() => update("public", !form.public)}
+        className={`w-full flex items-center justify-between p-2.5 rounded-lg transition-all ${form.public ? "bg-emerald-500/15 text-emerald-300 ring-1 ring-emerald-500/40" : "bg-gray-900/40 text-gray-400 hover:bg-gray-800/60"}`}
+      >
+        <span className="text-xs font-medium">{t('spaces.publicToggle')}</span>
+        <span className={`w-9 h-5 rounded-full relative transition-colors shrink-0 ${form.public ? "bg-emerald-500" : "bg-gray-700"}`}>
+          <span className={`w-4 h-4 rounded-full bg-white absolute top-0.5 transition-transform ${form.public ? "translate-x-4" : "translate-x-0.5"}`} />
+        </span>
+      </button>
     </div>
   );
 }

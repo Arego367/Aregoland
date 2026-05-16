@@ -559,6 +559,12 @@ export interface RoomTask {
   createdAt: string;
   /** Last-Write-Wins-Anker für Raum-Sync. ISO-Datetime des letzten Schreibens. */
   updatedAt: string;
+  /**
+   * 1171a: Vorraum-Sicht. Aufgaben mit `public === true` sind für die Gast-Rolle
+   * sichtbar; ohne Flag bleiben sie nur für Mitglieder mit zugewiesener Rolle
+   * lesbar.
+   */
+  public?: boolean;
 }
 
 /**

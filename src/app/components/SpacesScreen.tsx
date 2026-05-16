@@ -126,6 +126,8 @@ interface SpacePost {
   upvotes: string[]; // aregolandIds
   comments: SpaceComment[];
   createdAt: string;
+  // 1171a: Vorraum-Flag — Gäste sehen den Post nur, wenn `public === true`.
+  public?: boolean;
   // Event-specific fields
   eventDate?: string;   // ISO date YYYY-MM-DD
   eventTime?: string;   // HH:mm
@@ -142,6 +144,9 @@ interface SpaceChannel {
   writeRoles: (SpaceRole | string)[]; // Wer darf schreiben
   membersVisible: boolean; // Mitglieder sehen sich gegenseitig in diesem Chat
   excludedMemberIds?: string[]; // Moderatoren die sich selbst ausgeschlossen haben (aregolandIds)
+  // 1171a: Gast-Sicht. Channels mit `public === true` zählen zum „Vorraum"
+  // und sind für die Gast-Rolle sichtbar, auch ohne Eintrag in `readRoles`.
+  public?: boolean;
   createdAt: string;
   lastMessage?: string;
   lastMessageTime?: string;
@@ -418,6 +423,10 @@ function createGlobalChannel(spaceId: string): SpaceChannel {
     readRoles: ["founder", "admin", "guest"],
     writeRoles: ["founder", "admin"],
     membersVisible: true,
+    // 1171a: Vorraum-Default — der globale Chat ist die Willkommens-Sicht
+    // für neue Gäste. Gründer/Admin können weitere Kanäle gezielt
+    // öffentlich schalten.
+    public: true,
     createdAt: new Date().toISOString(),
     unreadCount: 0,
   };
@@ -450,9 +459,9 @@ function buildSyncPayload(space: Space): SpaceSyncPayload {
     identityRule: space.identityRule,
     founderId: space.founderId,
     members: space.members.map(m => ({ aregolandId: m.aregolandId, displayName: m.displayName, role: m.role, joinedAt: m.joinedAt })),
-    channels: space.channels.map(ch => ({ id: ch.id, spaceId: ch.spaceId, name: ch.name, isGlobal: ch.isGlobal, readRoles: ch.readRoles, writeRoles: ch.writeRoles, membersVisible: ch.membersVisible, createdAt: ch.createdAt })),
+    channels: space.channels.map(ch => ({ id: ch.id, spaceId: ch.spaceId, name: ch.name, isGlobal: ch.isGlobal, readRoles: ch.readRoles, writeRoles: ch.writeRoles, membersVisible: ch.membersVisible, public: ch.public, createdAt: ch.createdAt })),
     customRoles: space.customRoles,
-    subrooms: (space.subrooms ?? []).map(sr => ({ id: sr.id, spaceId: sr.spaceId, name: sr.name, creatorId: sr.creatorId, moderatorId: sr.moderatorId, memberIds: sr.memberIds, channels: sr.channels.map(ch => ({ id: ch.id, spaceId: ch.spaceId, name: ch.name, isGlobal: ch.isGlobal, readRoles: ch.readRoles, writeRoles: ch.writeRoles, membersVisible: ch.membersVisible, excludedMemberIds: ch.excludedMemberIds, createdAt: ch.createdAt })), createdAt: sr.createdAt })),
+    subrooms: (space.subrooms ?? []).map(sr => ({ id: sr.id, spaceId: sr.spaceId, name: sr.name, creatorId: sr.creatorId, moderatorId: sr.moderatorId, memberIds: sr.memberIds, channels: sr.channels.map(ch => ({ id: ch.id, spaceId: ch.spaceId, name: ch.name, isGlobal: ch.isGlobal, readRoles: ch.readRoles, writeRoles: ch.writeRoles, membersVisible: ch.membersVisible, public: ch.public, excludedMemberIds: ch.excludedMemberIds, createdAt: ch.createdAt })), createdAt: sr.createdAt })),
     tags: space.tags ?? [],
     visibility: space.visibility,
     guestPermissions: space.guestPermissions,
@@ -549,6 +558,25 @@ const ROLE_COLORS: Record<SpaceRole, { bg: string; text: string }> = {
   admin: { bg: "bg-red-500/20", text: "text-red-400" },
   guest: { bg: "bg-gray-800", text: "text-gray-500" },
 };
+
+// 1171a: Sichtbarkeits-Helper für Vorraum-Logik.
+// Gäste sehen einen Inhalt nur, wenn er explizit als `public` markiert ist.
+// Founder/Admin sehen immer alles. Andere Custom-Rollen sehen den Inhalt,
+// wenn er public ist oder ihre Rolle in `readRoles` steht (sonst — bei
+// Posts/Tasks ohne readRoles — default sichtbar).
+function canSeeContent(
+  role: SpaceRole | string | undefined,
+  content: { public?: boolean; readRoles?: readonly (SpaceRole | string)[] },
+): boolean {
+  if (!role) return false;
+  if (role === "founder" || role === "admin") return true;
+  if (content.public === true) return true;
+  if (role === "guest") return false;
+  if (content.readRoles && content.readRoles.length > 0) {
+    return content.readRoles.includes(role as SpaceRole);
+  }
+  return true;
+}
 
 const BANNER_PRESETS = [
   "from-pink-600 to-rose-500", "from-blue-600 to-cyan-500", "from-orange-600 to-amber-500",
@@ -818,6 +846,8 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   // Mitglieder-Sortierung: Name oder Beitritts-Reihenfolge (kein User-Ordering)
   const [memberSort, setMemberSort] = useState<"name" | "date">("name");
   const [memberSortAsc, setMemberSortAsc] = useState(true);
+  // 1171a: Aufklapp-Status der „Wartet auf Rollen-Zuweisung"-Sektion (Default offen).
+  const [pendingMembersOpen, setPendingMembersOpen] = useState(true);
   // Re-Render-Trigger nach Toggle der Kind-in-Raum-Markierung (localStorage-Schreiben)
   const [kidMarkBump, setKidMarkBump] = useState(0);
 
@@ -827,6 +857,8 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   const [channelWriteRoles, setChannelWriteRoles] = useState<Set<string>>(new Set(["guest"]));
   const [channelReadRoles, setChannelReadRoles] = useState<Set<string>>(new Set(["guest"]));
   const [channelMembersVisible, setChannelMembersVisible] = useState(true);
+  // 1171a: Vorraum-Flag — Channels mit `public === true` sehen Gäste.
+  const [channelPublic, setChannelPublic] = useState(false);
   const [openChannel, setOpenChannel] = useState<SpaceChannel | null>(null);
   const [showChannelRoles, setShowChannelRoles] = useState(false);
   const [chatMessages, setChatMessages] = useState<SpaceChatMessage[]>([]);
@@ -886,6 +918,8 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   const [postText, setPostText] = useState("");
   const [postBadge, setPostBadge] = useState<SpacePost["badge"]>("news");
   const [postPinned, setPostPinned] = useState(false);
+  // 1171a: Vorraum-Flag — Posts mit `public === true` sehen auch Gäste.
+  const [postPublic, setPostPublic] = useState(false);
   const [postEventDate, setPostEventDate] = useState("");
   const [postEventTime, setPostEventTime] = useState("");
   const [postEventLocation, setPostEventLocation] = useState("");
@@ -1580,12 +1614,14 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
           joinedAt: new Date().toISOString(),
         });
       }
-      // Eigenes Mitglied
+      // Eigenes Mitglied — 1171a: Beitritt setzt immer `guest`, der Gründer
+      // weist im Mitglieder-Tab eine Rolle zu. `payload.role` (Bestand) wird
+      // bewusst ignoriert, um Auto-Eskalation zu verhindern.
       if (identity) {
         initialMembers.push({
           aregolandId: identity.aregolandId,
           displayName: identity.displayName,
-          role: payload.role ?? "guest",
+          role: "guest",
           joinedAt: new Date().toISOString(),
         });
       }
@@ -1667,7 +1703,9 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
         initialMembers.push({ aregolandId: data.founderId, displayName: data.founderName, role: "founder", joinedAt: new Date().toISOString() });
       }
       if (identity) {
-        initialMembers.push({ aregolandId: identity.aregolandId, displayName: identity.displayName, role: (data.role ?? "guest") as SpaceRole, joinedAt: new Date().toISOString() });
+        // 1171a: Kurzcode-Fallback — Beitritt erzwingt `guest`, Gründer
+        // promotet später bewusst.
+        initialMembers.push({ aregolandId: identity.aregolandId, displayName: identity.displayName, role: "guest" as SpaceRole, joinedAt: new Date().toISOString() });
       }
       const newSpace: Space = {
         id: data.spaceId, name: data.spaceName ?? "Space", description: "", template: (data.template ?? "custom") as SpaceTemplate,
@@ -2056,6 +2094,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
       text: postText.trim(),
       badge: postBadge,
       pinned: postPinned,
+      public: postPublic,
       upvotes: [],
       comments: [],
       createdAt: new Date().toISOString(),
@@ -2080,7 +2119,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     if (postBadge === "event" && updated.visibility === "public") {
       maybeBroadcastSpaceCalendar(updated);
     }
-    setPostTitle(""); setPostText(""); setPostBadge("news"); setPostPinned(false);
+    setPostTitle(""); setPostText(""); setPostBadge("news"); setPostPinned(false); setPostPublic(false);
     setPostEventDate(""); setPostEventTime(""); setPostEventLocation("");
     setShowCreatePost(false);
   };
@@ -2170,7 +2209,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   // 1159b — Termine-Tab im Raum (Manager-Pattern). Schreibt in dieselbe
   // SpacePost-Liste wie der News-Tab, damit die 5.8-Layer-Mechanik
   // (Raum-Termine als Kalender-Layer) unverändert greift.
-  const handleAddSpaceEvent = (input: { title: string; description: string; eventDate: string; eventTime: string; eventLocation: string }, myRole: SpaceRole) => {
+  const handleAddSpaceEvent = (input: { title: string; description: string; eventDate: string; eventTime: string; eventLocation: string; public?: boolean }, myRole: SpaceRole) => {
     if (!selectedSpace || !identity) return;
     if (!input.title.trim() || !input.eventDate) return;
     const post: SpacePost = {
@@ -2182,6 +2221,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
       text: input.description.trim(),
       badge: "event",
       pinned: false,
+      public: input.public ?? false,
       upvotes: [],
       comments: [],
       createdAt: new Date().toISOString(),
@@ -2204,7 +2244,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     }
   };
 
-  const handleUpdateSpaceEvent = (postId: string, input: { title: string; description: string; eventDate: string; eventTime: string; eventLocation: string }) => {
+  const handleUpdateSpaceEvent = (postId: string, input: { title: string; description: string; eventDate: string; eventTime: string; eventLocation: string; public?: boolean }) => {
     if (!selectedSpace) return;
     if (!input.title.trim() || !input.eventDate) return;
     const updated = {
@@ -2217,6 +2257,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
             eventDate: input.eventDate,
             eventTime: input.eventTime,
             eventLocation: input.eventLocation.trim() || undefined,
+            ...(input.public !== undefined ? { public: input.public } : {}),
           }
         : p),
     };
@@ -2805,6 +2846,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
             readRoles: ["founder", "admin", ...Array.from(channelReadRoles)],
             writeRoles: ["founder", "admin", ...Array.from(channelWriteRoles)],
             membersVisible: channelMembersVisible,
+            public: channelPublic,
           } : ch
         ),
       };
@@ -2820,6 +2862,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
         readRoles: ["founder", "admin", ...Array.from(channelReadRoles)],
         writeRoles: ["founder", "admin", ...Array.from(channelWriteRoles)],
         membersVisible: channelMembersVisible,
+        public: channelPublic,
         createdAt: new Date().toISOString(),
         unreadCount: 0,
       };
@@ -2830,6 +2873,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     setChannelWriteRoles(new Set(["guest"]));
     setChannelReadRoles(new Set(["guest"]));
     setChannelMembersVisible(true);
+    setChannelPublic(false);
     setShowCreateChannel(false);
     setEditingChannelId(null);
   };
@@ -2839,6 +2883,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     setChannelReadRoles(new Set(ch.readRoles.filter(r => r !== "founder" && r !== "admin")));
     setChannelWriteRoles(new Set(ch.writeRoles.filter(r => r !== "founder" && r !== "admin")));
     setChannelMembersVisible(ch.membersVisible ?? true);
+    setChannelPublic(ch.public ?? false);
     setEditingChannelId(ch.id);
     setShowCreateChannel(true);
   };
@@ -4248,6 +4293,18 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
         <div className="flex-1 overflow-y-auto p-4">
           <div className="space-y-4">
 
+            {/* 1171a: Vorraum-Banner für Gäste */}
+            {(() => {
+              const myRoleForBanner = selectedSpace.members.find(m => m.aregolandId === identity?.aregolandId)?.role;
+              if (myRoleForBanner !== "guest") return null;
+              return (
+                <div className="bg-gray-800/70 border border-gray-700/50 rounded-xl px-3 py-2 flex items-start gap-2.5">
+                  <UserPlus size={14} className="text-gray-400 shrink-0 mt-0.5" />
+                  <p className="text-[11px] text-gray-300 leading-snug">{t('spaces.guestBanner')}</p>
+                </div>
+              );
+            })()}
+
             {(() => {
               // 1168 Sub c: Raum-Abo Banner / Overlay
               const payState = ensureSpacePayState(selectedSpace);
@@ -4611,7 +4668,8 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
               const myRole = selectedSpace.members.find(m => m.aregolandId === identity?.aregolandId)?.role ?? "guest";
               const myCustomRole = (selectedSpace.customRoles ?? []).find(cr => cr.name === myRole);
               const canPost = myRole === "founder" || myRole === "admin" || !!myCustomRole?.permissions.postNews;
-              const allPosts = selectedSpace.posts ?? [];
+              // 1171a: Vorraum-Filter — Gäste sehen nur Posts mit `public: true`.
+              const allPosts = (selectedSpace.posts ?? []).filter(p => canSeeContent(myRole, p));
               const pinned = allPosts.filter(p => p.pinned);
               const filtered = allPosts.filter(p => !p.pinned && (newsFilter === "all" || p.badge === newsFilter));
               const sortedPosts = [...pinned, ...filtered];
@@ -4694,6 +4752,16 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                               </div>
                             </div>
                           )}
+                          {/* 1171a: Vorraum-Sicht — auch Gäste sehen den Beitrag */}
+                          <button
+                            onClick={() => setPostPublic(p => !p)}
+                            className={`w-full flex items-center justify-between p-2.5 rounded-lg transition-all ${postPublic ? "bg-emerald-500/15 text-emerald-300 ring-1 ring-emerald-500/40" : "bg-gray-900/40 text-gray-400 hover:bg-gray-800/60"}`}
+                          >
+                            <span className="text-xs font-medium">{t('spaces.publicToggle')}</span>
+                            <span className={`w-9 h-5 rounded-full relative transition-colors ${postPublic ? "bg-emerald-500" : "bg-gray-700"}`}>
+                              <span className={`w-4 h-4 rounded-full bg-white absolute top-0.5 transition-transform ${postPublic ? "translate-x-4" : "translate-x-0.5"}`} />
+                            </span>
+                          </button>
                           <button onClick={handleCreatePost} disabled={!postTitle.trim() || (postBadge === "event" && !postEventDate)}
                             className="w-full bg-blue-600 hover:bg-blue-500 disabled:opacity-40 text-white font-semibold py-2.5 rounded-xl transition-all text-sm">
                             {t('spaces.publishPost')}
@@ -4812,9 +4880,9 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
             {activeTab === "chats" && !spacePayMemberBlocked && (() => {
               const myRole = selectedSpace.members.find(m => m.aregolandId === identity?.aregolandId)?.role ?? "guest";
               const canManage = myRole === "founder" || myRole === "admin";
-              const channels = (selectedSpace.channels ?? []).filter(ch =>
-                ch.readRoles.includes(myRole)
-              );
+              // 1171a: Vorraum-Filter — Gäste sehen nur Channels mit `public: true`,
+              // andere Rollen behalten die alte readRoles-Logik.
+              const channels = (selectedSpace.channels ?? []).filter(ch => canSeeContent(myRole, ch));
 
               // ── Open Channel View (Gruppen-Chat) ──
               if (openChannel) {
@@ -5366,12 +5434,15 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                 aregolandId: m.aregolandId,
                 displayName: memberDisplayName(m, selectedSpace),
               }));
+              // 1171a: Vorraum-Sicht — Gäste sehen nur public Tasks.
+              const myRoleForTasks = selectedSpace.members.find(m => m.aregolandId === identity.aregolandId)?.role ?? "guest";
               return (
                 <RoomTaskManagerSection
                   spaceId={selectedSpace.id}
                   myAregolandId={identity.aregolandId}
                   members={taskMembers}
                   canCreate={canCreate}
+                  viewerRole={myRoleForTasks}
                 />
               );
             })()}
@@ -5382,7 +5453,10 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
               const myRole = selectedSpace.members.find(m => m.aregolandId === identity.aregolandId)?.role ?? "guest";
               const myCustomRole = (selectedSpace.customRoles ?? []).find(cr => cr.name === myRole);
               const canCreateEvents = myRole === "founder" || myRole === "admin" || !!myCustomRole?.permissions.createEvents;
-              const eventPosts = (selectedSpace.posts ?? []).filter(p => p.badge === "event" && p.eventDate);
+              // 1171a: Vorraum-Filter — Gäste sehen nur `public: true` Events.
+              const eventPosts = (selectedSpace.posts ?? []).filter(p =>
+                p.badge === "event" && p.eventDate && canSeeContent(myRole, p)
+              );
               return (
                 <SpaceEventManagerSection
                   events={eventPosts}
@@ -5411,6 +5485,13 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                   : new Date(a.joinedAt).getTime() - new Date(b.joinedAt).getTime();
                 return memberSortAsc ? cmp : -cmp;
               });
+
+              // 1171a: Pending-Sektion oben — Gäste warten auf Rollen-Zuweisung,
+              // sortiert nach joinedAt absteigend (neueste zuerst).
+              const pendingMembers = [...membersWithDate]
+                .filter(m => m.role === "guest")
+                .sort((a, b) => new Date(b.joinedAt).getTime() - new Date(a.joinedAt).getTime());
+              const regularMembers = sortedMembers.filter(m => m.role !== "guest");
 
               const formatJoinDate = (iso: string) => {
                 const d = new Date(iso);
@@ -5697,9 +5778,40 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                     ))}
                   </div>
 
+                  {/* 1171a: Pending-Sektion — Gäste warten auf Rollen-Zuweisung */}
+                  {pendingMembers.length > 0 && (
+                    <div className="mb-3 rounded-2xl border border-amber-500/30 bg-amber-500/5 overflow-hidden">
+                      <button
+                        onClick={() => setPendingMembersOpen(o => !o)}
+                        className="w-full flex items-center gap-2 px-3 py-2.5 hover:bg-amber-500/10 transition-colors"
+                      >
+                        <UserPlus size={12} className="text-amber-400" />
+                        <span className="text-xs font-bold text-amber-300 uppercase tracking-wider flex-1 text-left">
+                          {t('spaces.pendingMembersSection')} ({pendingMembers.length})
+                        </span>
+                        <ChevronDown size={14} className={`text-amber-400/70 transition-transform ${pendingMembersOpen ? "rotate-180" : ""}`} />
+                      </button>
+                      <AnimatePresence>
+                        {pendingMembersOpen && (
+                          <motion.div
+                            initial={{ height: 0, opacity: 0 }}
+                            animate={{ height: "auto", opacity: 1 }}
+                            exit={{ height: 0, opacity: 0 }}
+                            transition={{ duration: 0.18 }}
+                            className="overflow-hidden"
+                          >
+                            <div className="px-3 pb-3 space-y-2">
+                              {pendingMembers.map(renderMember)}
+                            </div>
+                          </motion.div>
+                        )}
+                      </AnimatePresence>
+                    </div>
+                  )}
+
                   {/* Mitgliederliste — EntityManagerRow pro Mitglied (1159a) */}
                   <div className="space-y-2">
-                    {sortedMembers.map(renderMember)}
+                    {regularMembers.map(renderMember)}
                   </div>
 
                   {/* + Mitglied einladen — nur für Gründer/Admin */}
@@ -6982,6 +7094,17 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                                       <button onClick={() => setChannelMembersVisible(!channelMembersVisible)}
                                         className={`w-9 h-5 rounded-full transition-colors relative ${channelMembersVisible ? "bg-blue-600" : "bg-gray-700"}`}>
                                         <div className={`w-4 h-4 rounded-full bg-white absolute top-0.5 transition-transform ${channelMembersVisible ? "translate-x-4" : "translate-x-0.5"}`} />
+                                      </button>
+                                    </div>
+                                    {/* 1171a: Vorraum-Sicht für Gäste */}
+                                    <div className="flex items-center justify-between p-2.5 bg-gray-900/30 rounded-lg">
+                                      <div className="min-w-0">
+                                        <div className="text-xs text-gray-300">{t('spaces.publicToggle')}</div>
+                                        <div className="text-[10px] text-gray-500">{t('spaces.publicToggleHint')}</div>
+                                      </div>
+                                      <button onClick={() => setChannelPublic(!channelPublic)}
+                                        className={`w-9 h-5 rounded-full transition-colors relative shrink-0 ${channelPublic ? "bg-emerald-500" : "bg-gray-700"}`}>
+                                        <div className={`w-4 h-4 rounded-full bg-white absolute top-0.5 transition-transform ${channelPublic ? "translate-x-4" : "translate-x-0.5"}`} />
                                       </button>
                                     </div>
                                   </>

@@ -89,6 +89,8 @@ export interface RoomTaskInput {
   proofAttachment?: RoomTaskAttachment;
   tags?: string[];
   createdBy: string;
+  // 1171a: Vorraum-Sicht — Aufgabe ist für Gäste sichtbar wenn `true`.
+  public?: boolean;
 }
 
 export function addRoomTask(spaceId: string, input: RoomTaskInput): RoomTask {
@@ -108,6 +110,7 @@ export function addRoomTask(spaceId: string, input: RoomTaskInput): RoomTask {
     createdBy: input.createdBy,
     createdAt: now,
     updatedAt: now,
+    public: input.public ?? false,
   };
   const all = loadRoomTasks(spaceId);
   all.push(task);

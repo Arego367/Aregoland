@@ -30,6 +30,8 @@ export interface SpaceEventLite {
   upvotes: string[];
   comments: unknown[];
   createdAt: string;
+  // 1171a: Vorraum-Flag — Gäste sehen den Termin nur bei `public: true`.
+  public?: boolean;
   eventDate?: string;
   eventTime?: string;
   eventLocation?: string;
@@ -42,6 +44,8 @@ export interface SpaceEventInput {
   eventDate: string;
   eventTime: string;
   eventLocation: string;
+  // 1171a: Vorraum-Flag aus dem Formular durchreichen.
+  public?: boolean;
 }
 
 export interface SpaceEventManagerSectionProps {
@@ -58,6 +62,8 @@ interface FormState {
   eventDate: string;
   eventTime: string;
   eventLocation: string;
+  // 1171a: Vorraum-Flag im lokalen Form-State.
+  public: boolean;
 }
 
 const EMPTY_FORM: FormState = {
@@ -66,6 +72,7 @@ const EMPTY_FORM: FormState = {
   eventDate: "",
   eventTime: "",
   eventLocation: "",
+  public: false,
 };
 
 function todayStr(): string {
@@ -199,6 +206,7 @@ export default function SpaceEventManagerSection({
                   eventDate: addForm.eventDate,
                   eventTime: addForm.eventTime,
                   eventLocation: addForm.eventLocation.trim(),
+                  public: addForm.public,
                 });
                 setAddForm(EMPTY_FORM);
                 setShowAddForm(false);
@@ -242,13 +250,14 @@ function SpaceEventRow({ event, formatDate, onSave, onDelete }: SpaceEventRowPro
     eventDate: event.eventDate ?? "",
     eventTime: event.eventTime ?? "",
     eventLocation: event.eventLocation ?? "",
+    public: event.public ?? false,
   });
 
   // Sync down when external changes arrive (z.B. via P2P-Sync der Spaces).
   // Wir lassen das eingebettete Form vom übergebenen `event` getrieben werden,
   // bauen aber lokalen State für laufende Edits.
   // Beim Tausch der `event`-Prop wird ein Reset durchgeführt:
-  const eventKey = `${event.id}|${event.title}|${event.eventDate}|${event.eventTime}|${event.eventLocation}|${event.text}`;
+  const eventKey = `${event.id}|${event.title}|${event.eventDate}|${event.eventTime}|${event.eventLocation}|${event.text}|${event.public ? 1 : 0}`;
   const [seenKey, setSeenKey] = useState(eventKey);
   if (seenKey !== eventKey) {
     setSeenKey(eventKey);
@@ -258,6 +267,7 @@ function SpaceEventRow({ event, formatDate, onSave, onDelete }: SpaceEventRowPro
       eventDate: event.eventDate ?? "",
       eventTime: event.eventTime ?? "",
       eventLocation: event.eventLocation ?? "",
+      public: event.public ?? false,
     });
   }
 
@@ -266,7 +276,8 @@ function SpaceEventRow({ event, formatDate, onSave, onDelete }: SpaceEventRowPro
     (form.description ?? "") !== (event.text ?? "") ||
     (form.eventDate ?? "") !== (event.eventDate ?? "") ||
     (form.eventTime ?? "") !== (event.eventTime ?? "") ||
-    (form.eventLocation ?? "") !== (event.eventLocation ?? "");
+    (form.eventLocation ?? "") !== (event.eventLocation ?? "") ||
+    (form.public ?? false) !== (event.public ?? false);
 
   const dateLabel = formatDate(event.eventDate);
   const timeLabel = event.eventTime ? ` · ${event.eventTime}` : "";
@@ -297,6 +308,7 @@ function SpaceEventRow({ event, formatDate, onSave, onDelete }: SpaceEventRowPro
             eventDate: form.eventDate,
             eventTime: form.eventTime,
             eventLocation: form.eventLocation.trim(),
+            public: form.public,
           });
         }}
         disabled={!form.title.trim() || !form.eventDate || !dirty}
@@ -384,6 +396,17 @@ function SpaceEventFormFields({ form, onChange }: SpaceEventFormFieldsProps) {
           className="w-full px-3 py-2 rounded-lg bg-gray-900 border border-gray-700 text-sm text-white placeholder:text-gray-600 resize-none"
         />
       </div>
+      {/* 1171a: Vorraum-Toggle */}
+      <button
+        type="button"
+        onClick={() => onChange({ ...form, public: !form.public })}
+        className={`w-full flex items-center justify-between p-2.5 rounded-lg transition-all ${form.public ? "bg-emerald-500/15 text-emerald-300 ring-1 ring-emerald-500/40" : "bg-gray-900/40 text-gray-400 hover:bg-gray-800/60"}`}
+      >
+        <span className="text-xs font-medium">{t('spaces.publicToggle')}</span>
+        <span className={`w-9 h-5 rounded-full relative transition-colors shrink-0 ${form.public ? "bg-emerald-500" : "bg-gray-700"}`}>
+          <span className={`w-4 h-4 rounded-full bg-white absolute top-0.5 transition-transform ${form.public ? "translate-x-4" : "translate-x-0.5"}`} />
+        </span>
+      </button>
     </div>
   );
 }
