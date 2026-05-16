@@ -78,7 +78,6 @@ import {
 } from "@/app/lib/calendar-subscriptions";
 import { SpaceVersionStore } from "@/app/lib/gossip";
 import { notifySpacesChanged } from "@/app/lib/spaces-events";
-import type { SpaceChatMessage } from "@/app/lib/space-chats";
 import { getActiveBlockDndForSender } from "@/app/lib/block-dnd";
 import {
   addInvitation,
@@ -2701,41 +2700,6 @@ export default function App() {
       );
     };
 
-    /**
-     * 1160b: Multi-Member-Container-Diskussion → Raum-Chat. Wird vom Mini-Chat
-     * gefeuert, wenn `spaceRoute` gesetzt ist. Wir nutzen die bestehende WS-
-     * Relay-Mechanik des Raum-Chats (`space-chat:spaceId:channelId`): kurz
-     * verbinden, `space-chat-msg` senden, schließen. Empfänger persistieren
-     * via SpacesScreen WS-Pfad (falls Channel offen) oder via gossip-Digest
-     * beim nächsten Raum-Chat-Besuch. Lokale Persistenz hat der Mini-Chat
-     * schon erledigt — der Event ist reines Fan-Out.
-     */
-    const onSendSpaceTaskDiscussion = (e: Event) => {
-      const detail = (e as CustomEvent<{
-        spaceId: string;
-        channelId: string;
-        msg: SpaceChatMessage;
-      }>).detail;
-      if (!detail?.spaceId || !detail?.channelId || !detail?.msg) return;
-      const proto = window.location.protocol === 'https:' ? 'wss' : 'ws';
-      const tempWs = new WebSocket(`${proto}://${window.location.host}/ws-signal`);
-      const roomId = `space-chat:${detail.spaceId}:${detail.channelId}`;
-      let closed = false;
-      const closeOnce = () => {
-        if (closed) return;
-        closed = true;
-        try { tempWs.close(); } catch { /* ignore */ }
-      };
-      tempWs.onopen = () => {
-        try {
-          tempWs.send(JSON.stringify({ type: 'join', roomId }));
-          tempWs.send(JSON.stringify({ type: 'space-chat-msg', msg: detail.msg }));
-        } catch { /* ignore */ }
-        setTimeout(closeOnce, 1500);
-      };
-      tempWs.onerror = closeOnce;
-    };
-
     window.addEventListener('aregoland-send-calendar-invite', onSendInvite);
     window.addEventListener('aregoland-send-calendar-rsvp', onSendRsvp);
     window.addEventListener('aregoland-send-calendar-proposal', onSendProposal);
@@ -2748,7 +2712,6 @@ export default function App() {
     window.addEventListener('aregoland-send-task-list-invite', onSendTaskListInvite);
     window.addEventListener('aregoland-send-task-list-item-status', onSendTaskListItemStatus);
     window.addEventListener('aregoland-send-task-discussion', onSendTaskDiscussion);
-    window.addEventListener('aregoland-send-space-task-discussion', onSendSpaceTaskDiscussion);
     window.addEventListener('aregoland-send-room-task-upsert', onSendRoomTaskUpsert);
     window.addEventListener('aregoland-send-room-task-remove', onSendRoomTaskRemove);
     window.addEventListener('aregoland-send-room-task-comment', onSendRoomTaskComment);
@@ -2835,7 +2798,6 @@ export default function App() {
       window.removeEventListener('aregoland-send-task-list-invite', onSendTaskListInvite);
       window.removeEventListener('aregoland-send-task-list-item-status', onSendTaskListItemStatus);
       window.removeEventListener('aregoland-send-task-discussion', onSendTaskDiscussion);
-      window.removeEventListener('aregoland-send-space-task-discussion', onSendSpaceTaskDiscussion);
       window.removeEventListener('aregoland-send-room-task-upsert', onSendRoomTaskUpsert);
       window.removeEventListener('aregoland-send-room-task-remove', onSendRoomTaskRemove);
       window.removeEventListener('aregoland-send-room-task-comment', onSendRoomTaskComment);
@@ -3059,16 +3021,6 @@ export default function App() {
             // den Aufgaben-Tab des Raums. SpacesScreen verbraucht den
             // `spaceDeepLink` beim Mount.
             setSpaceDeepLink({ spaceId, tab: "tasks" });
-            setCurrentScreen("spaces");
-          }}
-          onOpenContainerSpaceChat={(spaceId, channelId, focusMessageId) => {
-            // 1160b — „Im Chat öffnen" aus dem Mini-Chat eines Multi-Member-
-            // Containers. SpacesScreen öffnet den chats-Tab und den passenden
-            // Channel. 1165b: Mini-Chat reicht die ID der letzten Container-
-            // Diskussion hoch — der Raum-Chat scrollt anschließend dorthin
-            // und hebt sie hervor (existierender `spaceChatHighlightId`-Pfad
-            // in SpacesScreen.tsx:1271).
-            setSpaceDeepLink({ spaceId, tab: "chats", channelId, focusMessageId });
             setCurrentScreen("spaces");
           }}
         />

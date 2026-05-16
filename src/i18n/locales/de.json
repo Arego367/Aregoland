@@ -2040,11 +2040,9 @@
     "miniChatOpen": "Im Chat öffnen",
     "miniChatEmpty": "Noch keine Kommentare.",
     "miniChatPlaceholder": "Kommentar schreiben …",
-    "miniChatPlaceholderSpace": "Kommentar im Gruppen-Chat …",
     "miniChatSend": "Senden",
     "miniChatYou": "Du",
-    "miniChatNoGroupChat": "Diese Sache hat mehrere Mitglieder, aber wir haben noch keinen Gruppen-Chat.",
-    "miniChatCreateGroupChat": "Gruppen-Chat anlegen",
+    "miniChatGroupPending": "Diese Sache hat mehrere Mitglieder. Gruppen-Chat-Sendung folgt.",
     "miniChatFallbackTitle": "Aufgabe",
     "taskDiscussionVerb": "kommentiert in {{title}}"
   }

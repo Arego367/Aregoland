@@ -1,42 +1,29 @@
 /**
- * MiniChat — kompakter Diskussions-Streifen am Fuß einer Container-Bubble (1155d/1160b).
+ * MiniChat — kompakter Diskussions-Streifen am Fuß einer Container-Bubble (1155d).
  *
  * Routing-Modi:
  *   - Genau 1 anderes Mitglied → 1:1-Modus. Kommentare wandern als normale
  *     Text-Nachrichten in den Verlauf des 1:1-Chats mit dem einzigen weiteren
  *     Mitglied, getaggt via `relatedTaskId` + `relatedTaskTitle`.
- *   - ≥ 2 andere Mitglieder + passender Raum-Chat gefunden → Space-Modus
- *     (1160b). Kommentare wandern in den Raum-Chat des recyclten Raums mit
- *     denselben Tag-Feldern. Pille im Raum-Chat-Verlauf wie im Hauptchat.
- *   - ≥ 2 andere Mitglieder + kein passender Raum → Empty-State mit Button
- *     „Gruppen-Chat anlegen". Klick erzeugt einen impliziten Raum (1160a) —
- *     kein Auto-Erstellen ohne User-Klick (Aregoland-Filter: User-Klarheit).
+ *   - ≥ 2 andere Mitglieder → Read-Only-Hinweis (1167b). Eine echte Group-
+ *     Chat-Send-Infrastruktur existiert im aktuellen Code-Stand nicht — die
+ *     1160er-Räume-Konsolidierung wurde zurückgerollt, ein echter Group-Chat-
+ *     Bau-Cluster ist separat geplant. Bis dahin: kein Send-Pfad, nur Hinweis.
  *   - 0 andere Mitglieder → MiniChat wird nicht gerendert (Self-Talk).
  *
  * Re-Use der bestehenden Infrastruktur:
  *   - 1:1 → loadHistory(roomId) aus `chats.ts`, P2P-Sendung über App.tsx.
- *   - Raum → loadSpaceChatMessages(channelId) aus `space-chats.ts`, WS-Sendung
- *     über App.tsx an `space-chat:spaceId:channelId`.
  *
  * Negativ-Liste:
  *   - Keine eigene Persistenz; lebt rein in der jeweiligen Chat-History.
  *   - Keine Lese-Markierung pro Container.
  *   - Kein Pending-/Replay-Queue im v1 (best-effort).
- *   - Im Raum-Modus läuft Real-Time-Empfang nur, wenn die SpacesScreen den
- *     passenden Channel offen hat (bestehende WS-Mechanik) — Offline-Catch-up
- *     erfolgt beim nächsten Raum-Chat-Besuch via gossip-Digest.
  */
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { MessageSquare, Send, ExternalLink, UsersRound } from "lucide-react";
 import { loadHistory, saveHistory, type StoredMessage } from "@/app/lib/chats";
-import {
-  loadSpaceChatMessages,
-  saveSpaceChatMessage,
-  subscribeSpaceChatsChanged,
-  type SpaceChatMessage,
-} from "@/app/lib/space-chats";
 
 const HISTORY_EVENT = "aregoland-chat-history-changed";
 
@@ -49,9 +36,8 @@ function dispatchHistoryChanged(roomId: string) {
 }
 
 /**
- * Normierte Darstellung einer Kommentar-Zeile — sowohl 1:1-StoredMessages als
- * auch Space-Chat-Nachrichten werden in dieses Format gegossen, damit das
- * Rendering einheitlich bleibt.
+ * Normierte Darstellung einer Kommentar-Zeile — 1:1-StoredMessages werden in
+ * dieses Format gegossen, damit das Rendering einheitlich bleibt.
  */
 interface MiniComment {
   id: string;
@@ -60,11 +46,6 @@ interface MiniComment {
   authorName: string;
   /** Bereits formatierter Anzeige-Zeitstempel (HH:MM). */
   timeLabel: string;
-}
-
-interface SpaceRoute {
-  spaceId: string;
-  channelId: string;
 }
 
 interface MiniChatProps {
@@ -82,25 +63,12 @@ interface MiniChatProps {
   myAregolandId: string;
   myName: string;
   /**
-   * 1160b: Multi-Member-Modus mit gefundenem Raum. Wenn gesetzt: lade Verlauf
-   * aus dem Raum-Chat (channelId), Sende-Pfad geht über die WS-Mechanik des
-   * Raum-Chats.
+   * 1167b: ≥ 2 weitere Mitglieder — Read-Only-Hinweis statt Eingabe-Feld.
+   * Sender-Pfad existiert nicht (kein echter Group-Chat-Mechanismus).
    */
-  spaceRoute?: SpaceRoute | null;
-  /**
-   * 1160b: Empty-State-Modus für ≥ 2 Mitglieder ohne passenden Raum. Zeigt
-   * Hinweis + „Gruppen-Chat anlegen"-Button (Klick → onCreateGroupChat).
-   */
-  noSpaceFound?: boolean;
-  /** Empty-State-Action: legt impliziten Raum an (1160a). */
-  onCreateGroupChat?: () => void;
-  /**
-   * Öffnet den vollen Chat (1:1 oder Raum-Chat). Im Space-Modus reicht der
-   * Mini-Chat die ID des neuesten Container-Kommentars hoch (1165b), damit
-   * App.tsx den `spaceDeepLink.focusMessageId` setzen und SpacesScreen direkt
-   * auf die letzte Diskussion zu diesem Container scrollen kann.
-   */
-  onOpenChat?: (focusMessageId?: string) => void;
+  multiMemberReadOnly?: boolean;
+  /** Öffnet den vollen 1:1-Chat. */
+  onOpenChat?: () => void;
   /** Wenn gesetzt, scrollt der Mini-Chat auf den passenden Kommentar und
    *  hebt ihn kurz hervor (Deep-Link aus der Hauptchat-Pille). */
   highlightMessageId?: string | null;
@@ -115,33 +83,26 @@ export default function MiniChat({
   peerName,
   myAregolandId,
   myName,
-  spaceRoute = null,
-  noSpaceFound = false,
-  onCreateGroupChat,
+  multiMemberReadOnly = false,
   onOpenChat,
   highlightMessageId,
   onHighlightConsumed,
 }: MiniChatProps) {
   const { t } = useTranslation();
 
-  const channelId = spaceRoute?.channelId ?? null;
-  const isSpaceMode = !!spaceRoute;
-  const is1on1Mode = !!roomId && !!peerAregolandId && !isSpaceMode && !noSpaceFound;
+  const is1on1Mode = !!roomId && !!peerAregolandId && !multiMemberReadOnly;
 
-  // ── Mode-spezifische History-Loader ────────────────────────────────────────
+  // ── 1:1-History-Loader ─────────────────────────────────────────────────────
 
   const [oneOnOneMessages, setOneOnOneMessages] = useState<StoredMessage[]>(() =>
     roomId && is1on1Mode ? loadHistory(roomId) : [],
-  );
-  const [spaceMessages, setSpaceMessages] = useState<SpaceChatMessage[]>(() =>
-    channelId ? loadSpaceChatMessages(channelId) : [],
   );
   const [input, setInput] = useState("");
   const inputRef = useRef<HTMLInputElement | null>(null);
   const listEndRef = useRef<HTMLDivElement | null>(null);
   const [highlighted, setHighlighted] = useState<string | null>(null);
 
-  // 1:1-Mode: lädt History neu, wenn sie sich von außen ändert.
+  // Lädt History neu, wenn sie sich von außen ändert.
   useEffect(() => {
     if (!is1on1Mode || !roomId) return;
     setOneOnOneMessages(loadHistory(roomId));
@@ -159,47 +120,20 @@ export default function MiniChat({
     };
   }, [is1on1Mode, roomId]);
 
-  // Space-Mode: lädt Verlauf neu, wenn `aregoland:space-chats-changed` für
-  // den passenden Channel feuert (oder Cross-Tab via storage).
-  useEffect(() => {
-    if (!isSpaceMode || !channelId) return;
-    setSpaceMessages(loadSpaceChatMessages(channelId));
-    return subscribeSpaceChatsChanged((ch) => {
-      if (ch && ch !== channelId) return;
-      setSpaceMessages(loadSpaceChatMessages(channelId));
-    });
-  }, [isSpaceMode, channelId]);
-
   // ── Container-gefilterte Kommentare ────────────────────────────────────────
 
   const containerComments = useMemo<MiniComment[]>(() => {
-    if (is1on1Mode) {
-      return oneOnOneMessages
-        .filter((m) => m.relatedTaskId === containerId)
-        .map<MiniComment>((m) => ({
-          id: m.id,
-          text: m.text,
-          isMe: m.sender === "me",
-          authorName: m.sender === "me" ? myName || t("day.miniChatYou") : peerName ?? "",
-          timeLabel: m.timestamp,
-        }));
-    }
-    if (isSpaceMode) {
-      return spaceMessages
-        .filter((m) => m.relatedTaskId === containerId)
-        .map<MiniComment>((m) => {
-          const isMe = m.authorId === myAregolandId;
-          return {
-            id: m.id,
-            text: m.text,
-            isMe,
-            authorName: isMe ? myName || t("day.miniChatYou") : m.authorName || "",
-            timeLabel: new Date(m.timestamp).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
-          };
-        });
-    }
-    return [];
-  }, [is1on1Mode, isSpaceMode, oneOnOneMessages, spaceMessages, containerId, myName, peerName, myAregolandId, t]);
+    if (!is1on1Mode) return [];
+    return oneOnOneMessages
+      .filter((m) => m.relatedTaskId === containerId)
+      .map<MiniComment>((m) => ({
+        id: m.id,
+        text: m.text,
+        isMe: m.sender === "me",
+        authorName: m.sender === "me" ? myName || t("day.miniChatYou") : peerName ?? "",
+        timeLabel: m.timestamp,
+      }));
+  }, [is1on1Mode, oneOnOneMessages, containerId, myName, peerName, t]);
 
   // Deep-Link: passenden Kommentar hervorheben + scrollen.
   useEffect(() => {
@@ -220,10 +154,11 @@ export default function MiniChat({
     return () => clearTimeout(timeout);
   }, [highlightMessageId, containerComments, onHighlightConsumed]);
 
-  // ── Sende-Pfade ────────────────────────────────────────────────────────────
+  // ── Sende-Pfad (nur 1:1) ───────────────────────────────────────────────────
 
-  const handleSend1on1 = (text: string) => {
-    if (!roomId || !peerAregolandId) return;
+  const handleSend = () => {
+    const text = input.trim();
+    if (!text || !is1on1Mode || !roomId || !peerAregolandId) return;
     const msgId = `tdm-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
     const stored: StoredMessage = {
       id: msgId,
@@ -250,41 +185,6 @@ export default function MiniChat({
         },
       }),
     );
-  };
-
-  const handleSendSpace = (text: string) => {
-    if (!spaceRoute) return;
-    const msgId = `sptdm-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
-    const msg: SpaceChatMessage = {
-      id: msgId,
-      channelId: spaceRoute.channelId,
-      authorId: myAregolandId,
-      authorName: myName,
-      text,
-      timestamp: new Date().toISOString(),
-      type: "text",
-      relatedTaskId: containerId,
-      relatedTaskTitle: containerTitle,
-    };
-    saveSpaceChatMessage(spaceRoute.channelId, msg);
-    setSpaceMessages((prev) => [...prev, msg]);
-    window.dispatchEvent(
-      new CustomEvent("aregoland-send-space-task-discussion", {
-        detail: {
-          spaceId: spaceRoute.spaceId,
-          channelId: spaceRoute.channelId,
-          msg,
-        },
-      }),
-    );
-  };
-
-  const handleSend = () => {
-    const text = input.trim();
-    if (!text) return;
-    if (is1on1Mode) handleSend1on1(text);
-    else if (isSpaceMode) handleSendSpace(text);
-    else return;
     setInput("");
     requestAnimationFrame(() => {
       listEndRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
@@ -293,38 +193,23 @@ export default function MiniChat({
 
   // ── Render ─────────────────────────────────────────────────────────────────
 
-  // Empty-State: ≥ 2 Mitglieder, kein passender Raum.
-  if (noSpaceFound) {
+  // 1167b: Read-Only-Hinweis bei ≥ 2 weiteren Mitgliedern.
+  if (multiMemberReadOnly) {
     return (
-      <div className="border-t border-gray-700/60 bg-gray-900/40 px-4 py-3 space-y-2">
+      <div className="border-t border-gray-700/60 bg-gray-900/40 px-4 py-3">
         <div className="flex items-start gap-2 text-xs text-gray-400">
           <UsersRound size={14} className="text-gray-500 shrink-0 mt-0.5" />
-          <span className="flex-1">{t("day.miniChatNoGroupChat")}</span>
+          <span className="flex-1">{t("day.miniChatGroupPending")}</span>
         </div>
-        {onCreateGroupChat && (
-          <button
-            type="button"
-            onClick={onCreateGroupChat}
-            className="w-full text-[12px] font-semibold px-3 py-1.5 rounded-md bg-blue-600 hover:bg-blue-500 text-white transition-colors"
-          >
-            {t("day.miniChatCreateGroupChat")}
-          </button>
-        )}
       </div>
     );
   }
 
-  // Keine sinnvolle Quelle (weder 1:1 noch Space) → nichts rendern.
-  if (!is1on1Mode && !isSpaceMode) return null;
+  if (!is1on1Mode) return null;
 
   const count = containerComments.length;
   const recent = containerComments.slice(-3);
   const headerLabel = t("day.miniChatHeader", { count });
-  const placeholderKey = isSpaceMode ? "day.miniChatPlaceholderSpace" : "day.miniChatPlaceholder";
-  // 1165b: ID des neuesten Container-Kommentars an `onOpenChat` mitgeben,
-  // damit der Sprung in den vollen Chat auf die letzte Diskussion scrollen
-  // kann (Space-Modus: SpacesScreen-Highlight, 1:1: noch nicht verkabelt).
-  const lastCommentId = count > 0 ? containerComments[count - 1].id : undefined;
 
   return (
     <div className="border-t border-gray-700/60 bg-gray-900/30 px-3 py-2 space-y-1">
@@ -334,7 +219,7 @@ export default function MiniChat({
         {count > 0 && onOpenChat && (
           <button
             type="button"
-            onClick={() => onOpenChat(lastCommentId)}
+            onClick={() => onOpenChat()}
             className="flex items-center gap-1 text-[11px] text-blue-400 hover:text-blue-300"
           >
             <ExternalLink size={11} />
@@ -392,7 +277,7 @@ export default function MiniChat({
               handleSend();
             }
           }}
-          placeholder={t(placeholderKey)}
+          placeholder={t("day.miniChatPlaceholder")}
           className="flex-1 bg-gray-800 border border-gray-700 rounded-md px-2 py-1 text-[12px] text-white placeholder:text-gray-500 outline-none focus:border-blue-500"
         />
         <button

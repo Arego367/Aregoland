@@ -91,9 +91,6 @@ import TaskListEditorModal, {
 } from "./TaskListEditorModal";
 import MiniChat from "./MiniChat";
 import { deriveRoomId } from "@/app/auth/share";
-import { findSpaceByMemberSet, createImplicitSpace } from "@/app/lib/spaces-recycling";
-import { getGlobalChannelId } from "@/app/lib/space-chats";
-import { subscribeSpacesChanged } from "@/app/lib/spaces-events";
 import {
   loadMyAssignedRoomTasks,
   loadChildrenAssignedRoomTasks,
@@ -217,14 +214,6 @@ interface DayViewProps {
    * den `spaceDeepLink` (`tab: 'tasks'`) und schaltet auf den Räume-Screen.
    */
   onOpenSpaceTasks?: (spaceId: string) => void;
-  /**
-   * 1160b: „Im Chat öffnen"-Sprung bei Multi-Member-Containern. Öffnet den
-   * Raum-Chat des recyclten Raums (Channel = globaler Channel). 1165b: Mini-
-   * Chat reicht die ID des neuesten Container-Kommentars als `focusMessageId`
-   * mit, damit SpacesScreen auf diese Nachricht scrollen und sie hervorheben
-   * kann.
-   */
-  onOpenContainerSpaceChat?: (spaceId: string, channelId: string, focusMessageId?: string) => void;
 }
 
 export default function DayView({
@@ -234,7 +223,6 @@ export default function DayView({
   onMiniChatDeepLinkConsumed,
   onOpenContainerChat,
   onOpenSpaceTasks,
-  onOpenContainerSpaceChat,
 }: DayViewProps) {
   const { t } = useTranslation();
 
@@ -765,7 +753,6 @@ export default function DayView({
             miniChatDeepLink={miniChatDeepLink}
             onMiniChatDeepLinkConsumed={onMiniChatDeepLinkConsumed}
             onOpenContainerChat={onOpenContainerChat}
-            onOpenContainerSpaceChat={onOpenContainerSpaceChat}
           />
         ))}
 
@@ -1268,7 +1255,6 @@ function ContainerBubble({
   miniChatDeepLink,
   onMiniChatDeepLinkConsumed,
   onOpenContainerChat,
-  onOpenContainerSpaceChat,
 }: {
   kind: "freestanding" | "list";
   list?: TaskList;
@@ -1291,7 +1277,6 @@ function ContainerBubble({
   miniChatDeepLink?: { containerId: string; messageId: string } | null;
   onMiniChatDeepLinkConsumed?: () => void;
   onOpenContainerChat?: (peerAregolandId: string) => void;
-  onOpenContainerSpaceChat?: (spaceId: string, channelId: string, focusMessageId?: string) => void;
 }) {
   const { t } = useTranslation();
   const containerId = kind === "list" ? list?.id ?? "" : "";
@@ -1320,46 +1305,21 @@ function ContainerBubble({
     return out;
   }, [kind, list, myAregolandId]);
 
-  // 1160b: Bei ≥ 2 anderen Mitgliedern wird der Mini-Chat in den passenden
-  // Raum-Chat gemappt (Räume-Recycling, 1160a). Wir tracken Spaces-Änderungen
-  // damit Auto-Erstellungen über `createImplicitSpace` reaktiv anschlagen.
-  const [spacesVersion, setSpacesVersion] = useState(0);
-  useEffect(() => {
-    if (kind !== "list" || otherMembers.length < 2) return;
-    return subscribeSpacesChanged(() => setSpacesVersion((v) => v + 1));
-  }, [kind, otherMembers.length]);
-
-  const matchedSpaceRoute = useMemo<{ spaceId: string; channelId: string } | null>(() => {
-    if (kind !== "list" || otherMembers.length < 2) return null;
-    void spacesVersion;
-    const memberIds = otherMembers.map((m) => m.aregolandId);
-    const space = findSpaceByMemberSet(memberIds);
-    if (!space) return null;
-    const channelId = getGlobalChannelId(space.channels);
-    if (!channelId) return null;
-    return { spaceId: space.id, channelId };
-  }, [kind, otherMembers, spacesVersion]);
-
-  const miniChatMode: "none" | "one_to_one" | "multi_space" | "multi_empty" = useMemo(() => {
+  // Multi-Member-Container (≥ 2 weitere Mitglieder) zeigen den Mini-Chat als
+  // Read-Only-Hinweis — der Gruppen-Chat-Sende-Pfad existiert im aktuellen
+  // Stand nicht (1167b: 1160er-Räume-Konsolidierung zurückgerollt, echte
+  // Gruppen-Chat-Send-Infrastruktur kommt separat).
+  const miniChatMode: "none" | "one_to_one" | "multi_readonly" = useMemo(() => {
     if (kind !== "list" || !containerId) return "none";
     if (otherMembers.length === 0) return "none";
     if (otherMembers.length === 1) return "one_to_one";
-    return matchedSpaceRoute ? "multi_space" : "multi_empty";
-  }, [kind, containerId, otherMembers, matchedSpaceRoute]);
+    return "multi_readonly";
+  }, [kind, containerId, otherMembers]);
 
   const miniChatRoomId = useMemo(() => {
     if (miniChatMode !== "one_to_one") return null;
     return deriveRoomId(myAregolandId, otherMembers[0].aregolandId);
   }, [miniChatMode, myAregolandId, otherMembers]);
-
-  const handleCreateGroupChat = useCallback(() => {
-    if (kind !== "list" || otherMembers.length < 2) return;
-    const memberIds = otherMembers.map((m) => m.aregolandId);
-    // Suggested name: Listen-Titel als Raum-Vorschlag — User kann später
-    // umbenennen. Bei leerem Titel fängt createImplicitSpace mit „Gruppe" ab.
-    createImplicitSpace(memberIds, title);
-    // notifySpacesChanged feuert intern, useEffect oben triggert re-eval.
-  }, [kind, otherMembers, title]);
 
   const deepLinkForThisBubble =
     miniChatDeepLink && miniChatDeepLink.containerId === containerId
@@ -1591,22 +1551,11 @@ function ContainerBubble({
                 peerName={miniChatMode === "one_to_one" ? otherMembers[0].name : null}
                 myAregolandId={myAregolandId}
                 myName={myName}
-                spaceRoute={miniChatMode === "multi_space" ? matchedSpaceRoute : null}
-                noSpaceFound={miniChatMode === "multi_empty"}
-                onCreateGroupChat={
-                  miniChatMode === "multi_empty" ? handleCreateGroupChat : undefined
-                }
+                multiMemberReadOnly={miniChatMode === "multi_readonly"}
                 onOpenChat={
                   miniChatMode === "one_to_one" && onOpenContainerChat
                     ? () => onOpenContainerChat(otherMembers[0].aregolandId)
-                    : miniChatMode === "multi_space" && matchedSpaceRoute && onOpenContainerSpaceChat
-                      ? (focusMessageId) =>
-                          onOpenContainerSpaceChat(
-                            matchedSpaceRoute.spaceId,
-                            matchedSpaceRoute.channelId,
-                            focusMessageId,
-                          )
-                      : undefined
+                    : undefined
                 }
                 highlightMessageId={deepLinkForThisBubble?.messageId ?? null}
                 onHighlightConsumed={onMiniChatDeepLinkConsumed}

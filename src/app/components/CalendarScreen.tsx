@@ -993,13 +993,6 @@ interface CalendarScreenProps {
    * den `spaceDeepLink` und schaltet auf den Räume-Screen.
    */
   onOpenSpaceTasks?: (spaceId: string) => void;
-  /**
-   * 1160b: „Im Chat öffnen"-Sprung bei Multi-Member-Containern. Springt in
-   * den Raum-Chat des recyclten Raums (siehe spaces-recycling). App.tsx setzt
-   * den `spaceDeepLink` mit channelId und (1165b) `focusMessageId` aus der
-   * letzten Container-Diskussion.
-   */
-  onOpenContainerSpaceChat?: (spaceId: string, channelId: string, focusMessageId?: string) => void;
 }
 
 export default function CalendarScreen({
@@ -1012,7 +1005,6 @@ export default function CalendarScreen({
   onMiniChatDeepLinkConsumed,
   onOpenContainerChat,
   onOpenSpaceTasks,
-  onOpenContainerSpaceChat,
 }: CalendarScreenProps) {
   const { t, i18n } = useTranslation();
   const [events, setEvents] = useState<CalendarEvent[]>(loadEvents);
@@ -2537,7 +2529,6 @@ export default function CalendarScreen({
           onMiniChatDeepLinkConsumed={onMiniChatDeepLinkConsumed}
           onOpenContainerChat={onOpenContainerChat}
           onOpenSpaceTasks={onOpenSpaceTasks}
-          onOpenContainerSpaceChat={onOpenContainerSpaceChat}
         />
       ) : view === "days" ? (
         <div className="flex-1 min-h-0 px-4 pb-4 flex flex-col">
