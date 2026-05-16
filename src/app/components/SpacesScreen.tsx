@@ -647,6 +647,22 @@ function canSeeContent(
   return true;
 }
 
+// 1173b: Strikte Sicht-Permission für Kanäle — Privacy by Design.
+// Im Gegensatz zu `canSeeContent` gibt es KEINEN Auto-Bypass für
+// Founder/Admin: wer keine Rolle in `readRoles` hat, sieht den Kanal
+// nicht. Global-Kanäle (`isGlobal: true`) sind für alle sichtbar,
+// `public: true` öffnet den Kanal für Gäste (Vorraum-Sicht).
+function canSeeChannel(
+  role: SpaceRole | string | undefined,
+  channel: { public?: boolean; isGlobal?: boolean; readRoles?: readonly (SpaceRole | string)[] },
+): boolean {
+  if (!role) return false;
+  if (channel.isGlobal === true) return true;
+  if (channel.public === true) return true;
+  if (!channel.readRoles || channel.readRoles.length === 0) return false;
+  return channel.readRoles.includes(role as SpaceRole);
+}
+
 const BANNER_PRESETS = [
   "from-pink-600 to-rose-500", "from-blue-600 to-cyan-500", "from-orange-600 to-amber-500",
   "from-indigo-600 to-violet-500", "from-emerald-600 to-teal-500", "from-purple-600 to-fuchsia-500",
@@ -991,6 +1007,10 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   const [newRolePerms, setNewRolePerms] = useState<CustomRole["permissions"]>({ inviteMembers: false, removeMembers: false, manageChats: false, postNews: false, createEvents: false, viewSettings: false, visibleSettingsSections: [], manageCalendar: false, manageSchedule: false, reportAbsence: false, viewAbsenceDetails: false, manageBookingSlots: false, sendPushToAll: false });
   const [editingRoleId, setEditingRoleId] = useState<string | null>(null);
   const [editingChannelId, setEditingChannelId] = useState<string | null>(null);
+  // 1173b: Confirmation-Dialog beim Kanal-/Subroom-Erstellen ohne eigene
+  // Sicht-Permission. `pendingCreateChannel === "create"` → neuer Kanal,
+  // `"edit"` → Bearbeiten, `"subroom"` → Subroom-Erstellen.
+  const [pendingCreateChannel, setPendingCreateChannel] = useState<null | "create" | "edit" | "subroom">(null);
   const [deleteStep, setDeleteStep] = useState(0); // 0=none, 1=confirm, 2=transfer, 3=final
   const [transferToMember, setTransferToMember] = useState<string | null>(null);
   // FSK Antrag
@@ -3150,18 +3170,28 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     return members.filter(m => text.includes(`@${m.displayName}`)).map(m => m.aregolandId);
   };
 
-  const handleCreateChannel = () => {
+  // 1173b: Prüft, ob die eigene Rolle Lese-Zugriff auf den künftigen Kanal
+  // hätte. `channelPublic === true` öffnet den Kanal für alle Rollen
+  // (Vorraum-Sicht), also brauchts dann keinen Self-Access-Check.
+  const wouldHaveOwnAccess = (): boolean => {
+    if (channelPublic) return true;
+    const myRole = selectedSpace?.members.find(m => m.aregolandId === identity?.aregolandId)?.role;
+    if (!myRole) return false;
+    return channelReadRoles.has(myRole as string);
+  };
+
+  const persistCreateChannel = () => {
     if (!channelName.trim() || !selectedSpace) return;
     if (editingChannelId) {
-      // Update existing channel
       const updated = {
         ...selectedSpace,
         channels: selectedSpace.channels.map(ch =>
           ch.id === editingChannelId ? {
             ...ch,
             name: channelName.trim(),
-            readRoles: ["founder", "admin", ...Array.from(channelReadRoles)],
-            writeRoles: ["founder", "admin", ...Array.from(channelWriteRoles)],
+            // 1173b: Kein Auto-Insert von founder/admin mehr.
+            readRoles: Array.from(channelReadRoles),
+            writeRoles: Array.from(channelWriteRoles),
             membersVisible: channelMembersVisible,
             public: channelPublic,
           } : ch
@@ -3170,14 +3200,83 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
       updateSpace(updated);
       onShowToast?.("Änderung gespeichert", "info");
     } else {
-      // Create new channel
       const channel: SpaceChannel = {
         id: `ch-${Date.now().toString(36)}`,
         spaceId: selectedSpace.id,
         name: channelName.trim(),
         isGlobal: false,
-        readRoles: ["founder", "admin", ...Array.from(channelReadRoles)],
-        writeRoles: ["founder", "admin", ...Array.from(channelWriteRoles)],
+        // 1173b: Kein Auto-Insert von founder/admin mehr.
+        readRoles: Array.from(channelReadRoles),
+        writeRoles: Array.from(channelWriteRoles),
+        membersVisible: channelMembersVisible,
+        public: channelPublic,
+        createdAt: new Date().toISOString(),
+        unreadCount: 0,
+      };
+      updateSpace({ ...selectedSpace, channels: [...(selectedSpace.channels ?? []), channel] });
+      onShowToast?.("Änderung gespeichert", "info");
+    }
+    setChannelName("");
+    setChannelWriteRoles(new Set(["guest"]));
+    setChannelReadRoles(new Set(["guest"]));
+    setChannelMembersVisible(true);
+    setChannelPublic(false);
+    setShowCreateChannel(false);
+    setEditingChannelId(null);
+    setPendingCreateChannel(null);
+  };
+
+  const handleCreateChannel = () => {
+    if (!channelName.trim() || !selectedSpace) return;
+    // 1173b: Wenn der Ersteller sich selbst keinen Lese-Zugriff gibt,
+    // erst Confirmation-Dialog zeigen — Privacy-by-Design heißt der
+    // Gründer kann sich aus eigenen Kanälen aussperren, aber nicht
+    // versehentlich.
+    if (!wouldHaveOwnAccess()) {
+      setPendingCreateChannel(editingChannelId ? "edit" : "create");
+      return;
+    }
+    persistCreateChannel();
+  };
+
+  // 1173b: „Mir Zugriff geben" im Confirmation-Dialog — fügt die eigene
+  // Rolle in readRoles + writeRoles ein und erstellt dann den Kanal.
+  const handleGrantSelfAccessAndCreate = () => {
+    const myRole = selectedSpace?.members.find(m => m.aregolandId === identity?.aregolandId)?.role;
+    if (myRole) {
+      setChannelReadRoles(prev => new Set([...prev, myRole as string]));
+      setChannelWriteRoles(prev => new Set([...prev, myRole as string]));
+    }
+    setPendingCreateChannel(null);
+    // Persist mit den frisch erweiterten Mengen — setState ist async,
+    // also direkt mit lokalen Arrays speichern statt auf Re-Render warten.
+    if (!channelName.trim() || !selectedSpace) return;
+    const nextRead = myRole ? Array.from(new Set([...channelReadRoles, myRole as string])) : Array.from(channelReadRoles);
+    const nextWrite = myRole ? Array.from(new Set([...channelWriteRoles, myRole as string])) : Array.from(channelWriteRoles);
+    if (editingChannelId) {
+      const updated = {
+        ...selectedSpace,
+        channels: selectedSpace.channels.map(ch =>
+          ch.id === editingChannelId ? {
+            ...ch,
+            name: channelName.trim(),
+            readRoles: nextRead,
+            writeRoles: nextWrite,
+            membersVisible: channelMembersVisible,
+            public: channelPublic,
+          } : ch
+        ),
+      };
+      updateSpace(updated);
+      onShowToast?.("Änderung gespeichert", "info");
+    } else {
+      const channel: SpaceChannel = {
+        id: `ch-${Date.now().toString(36)}`,
+        spaceId: selectedSpace.id,
+        name: channelName.trim(),
+        isGlobal: false,
+        readRoles: nextRead,
+        writeRoles: nextWrite,
         membersVisible: channelMembersVisible,
         public: channelPublic,
         createdAt: new Date().toISOString(),
@@ -3197,8 +3296,10 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
 
   const startEditChannel = (ch: SpaceChannel) => {
     setChannelName(ch.name);
-    setChannelReadRoles(new Set(ch.readRoles.filter(r => r !== "founder" && r !== "admin")));
-    setChannelWriteRoles(new Set(ch.writeRoles.filter(r => r !== "founder" && r !== "admin")));
+    // 1173b: Kein Filter mehr — founder/admin sind keine Auto-Rollen,
+    // sondern normale Picker-Optionen. Alte Kanäle behalten ihre Werte 1:1.
+    setChannelReadRoles(new Set(ch.readRoles));
+    setChannelWriteRoles(new Set(ch.writeRoles));
     setChannelMembersVisible(ch.membersVisible ?? true);
     setChannelPublic(ch.public ?? false);
     setEditingChannelId(ch.id);
@@ -3241,16 +3342,22 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
 
   // ── Unterräume ──
 
-  const handleCreateSubroom = () => {
+  // 1173b: Subroom-Default-Channel hat per default `readRoles = []` — niemand
+  // sieht ihn. `persistCreateSubroom` persistet entweder mit leeren Rollen
+  // (Creator sperrt sich aus) oder mit der Creator-Rolle in readRoles/writeRoles
+  // (Self-Access-Pfad), je nach `grantSelfAccess`.
+  const persistCreateSubroom = (grantSelfAccess: boolean = false) => {
     if (!subroomName.trim() || !selectedSpace) return;
+    const myRole = selectedSpace.members.find(m => m.aregolandId === identity?.aregolandId)?.role;
     const subroomId = `sub-${Date.now().toString(36)}`;
+    const grantRoles = grantSelfAccess && myRole ? [myRole as string] : [];
     const generalChannel: SpaceChannel = {
       id: `ch-sub-${subroomId}`,
       spaceId: selectedSpace.id,
       name: "Allgemein",
       isGlobal: false,
-      readRoles: [],
-      writeRoles: [],
+      readRoles: grantRoles,
+      writeRoles: grantRoles,
       createdAt: new Date().toISOString(),
       unreadCount: 0,
     };
@@ -3271,6 +3378,15 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     setSubroomName("");
     setSubroomMemberIds(new Set());
     setShowCreateSubroom(false);
+    setPendingCreateChannel(null);
+  };
+
+  const handleCreateSubroom = () => {
+    if (!subroomName.trim() || !selectedSpace) return;
+    // 1173b: Privacy-by-Design — der Default-Channel hat leere readRoles,
+    // niemand sieht ihn. Confirmation-Dialog warnt den Creator vor dem
+    // Aussperren und bietet „Mir Zugriff geben"-Pfad an.
+    setPendingCreateChannel("subroom");
   };
 
   const handleDeleteSubroom = (subroomId: string) => {
@@ -5231,9 +5347,10 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
             {activeTab === "chats" && !spacePayMemberBlocked && (() => {
               const myRole = selectedSpace.members.find(m => m.aregolandId === identity?.aregolandId)?.role ?? "guest";
               const canManage = myRole === "founder" || myRole === "admin";
-              // 1171a: Vorraum-Filter — Gäste sehen nur Channels mit `public: true`,
-              // andere Rollen behalten die alte readRoles-Logik.
-              const channels = (selectedSpace.channels ?? []).filter(ch => canSeeContent(myRole, ch));
+              // 1173b: Privacy-by-Design — Kanal-Filter ohne Founder/Admin-Bypass.
+              // Wer keine Rolle in `readRoles` hat, sieht den Kanal nicht (auch
+              // nicht der Gründer). Globale + `public`-Kanäle bleiben für alle.
+              const channels = (selectedSpace.channels ?? []).filter(ch => canSeeChannel(myRole, ch));
 
               // ── Open Channel View (Gruppen-Chat) ──
               if (openChannel) {
@@ -5675,11 +5792,15 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
 
               // ── Open Subroom View ──
               if (openSubroom) {
+                // 1173b: `isSubroomCreator` steuert nur noch UI-Aktionen
+                // (Self-Exclude, Re-Include). Der frühere Sicht-Bypass
+                // („Creator sieht alle Subroom-Kanäle automatisch") ist raus —
+                // jetzt strikt über `canSeeChannel` (readRoles + isGlobal/public).
                 const isSubroomCreator = openSubroom.creatorId === identity?.aregolandId || openSubroom.moderatorId === identity?.aregolandId;
                 const myAregolandId = identity?.aregolandId ?? '';
                 const subroomChannels = (openSubroom.channels ?? []).filter(ch => {
                   if (ch.excludedMemberIds?.includes(myAregolandId)) return false;
-                  return isSubroomCreator || ch.readRoles.includes(myRole);
+                  return canSeeChannel(myRole, ch);
                 });
                 return (
                   <div className="space-y-3 -mt-1">
@@ -7753,9 +7874,12 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                               <input type="text" value={channelName} onChange={e => setChannelName(e.target.value)} placeholder={t('spaces.chatNamePlaceholder')} autoFocus
                                 className="w-full bg-gray-900/50 border border-gray-700 rounded-xl px-3 py-2.5 text-white text-sm placeholder-gray-600 focus:outline-none focus:border-blue-500 transition-all" />
                               {(() => {
-                                // Build role list: built-in (member, guest) + all custom roles
+                                // 1173b: founder/admin sind jetzt normale Picker-Optionen
+                                // (kein Auto-Insert mehr). Wer Sicht-Zugriff will, muss seine
+                                // Rolle hier explizit auswählen — Privacy by Design.
                                 const allRoles: { id: string; label: string; color: string }[] = [
-                                  { id: "guest", label: t('spaces.role_guest'), color: ROLE_COLORS.guest.text },
+                                  { id: "founder", label: t('spaces.role_founder'), color: ROLE_COLORS.founder.text },
+                                  { id: "admin", label: t('spaces.role_admin'), color: ROLE_COLORS.admin.text },
                                   { id: "guest", label: t('spaces.role_guest'), color: ROLE_COLORS.guest.text },
                                   ...(selectedSpace.customRoles ?? []).map(cr => ({ id: cr.name, label: cr.name, color: cr.color })),
                                 ];
@@ -7784,7 +7908,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                                           </button>
                                         ))}
                                       </div>
-                                      <p className="text-[10px] text-gray-600 px-0.5">{t('spaces.adminAlwaysAccess')}</p>
+                                      <p className="text-[10px] text-gray-600 px-0.5">{t('spaces.channelSelfAccessHint')}</p>
                                       <p className="text-[10px] text-gray-500 px-0.5">{t('spaces.guestHint')}</p>
                                     </div>
                                     {/* Schreibzugriff — nur wenn mindestens eine Rolle Lesen hat */}
@@ -10200,6 +10324,75 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                     onClick={submitReport}
                     className="flex-1 py-2.5 bg-amber-600 hover:bg-amber-500 text-white text-sm font-bold rounded-xl transition-colors"
                   >{t('spaces.reportSend')}</button>
+                </div>
+              </motion.div>
+            </motion.div>
+          );
+        })()}
+      </AnimatePresence>
+
+      {/* ── 1173b: Confirmation-Dialog wenn der Ersteller sich selbst keinen
+         Lese-Zugriff auf den Kanal/Subroom gibt (Privacy by Design). ── */}
+      <AnimatePresence>
+        {pendingCreateChannel && selectedSpace && (() => {
+          const myRole = selectedSpace.members.find(m => m.aregolandId === identity?.aregolandId)?.role;
+          const myRoleIsRealRole = !!myRole; // Auch "founder"/"admin" sind valide Rollen.
+          const isSubroom = pendingCreateChannel === "subroom";
+          const isEdit = pendingCreateChannel === "edit";
+          const titleKey = isSubroom ? "spaces.subroomNoSelfAccessTitle" : "spaces.channelNoSelfAccessTitle";
+          const bodyKey = isSubroom
+            ? "spaces.subroomNoSelfAccessBody"
+            : isEdit ? "spaces.channelNoSelfAccessBodyEdit" : "spaces.channelNoSelfAccessBody";
+          const confirmKey = isSubroom
+            ? "spaces.subroomCreateAnyway"
+            : isEdit ? "spaces.channelSaveAnyway" : "spaces.channelCreateAnyway";
+          return (
+            <motion.div
+              initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
+              className="fixed inset-0 z-[60] bg-black/70 flex items-end sm:items-center justify-center p-4"
+              onClick={() => setPendingCreateChannel(null)}
+            >
+              <motion.div
+                initial={{ y: 100, opacity: 0 }} animate={{ y: 0, opacity: 1 }} exit={{ y: 100, opacity: 0 }}
+                transition={{ type: "spring", damping: 25, stiffness: 300 }}
+                className="w-full max-w-md bg-gray-900 border border-gray-700/50 rounded-t-2xl sm:rounded-2xl p-5 space-y-4"
+                onClick={e => e.stopPropagation()}
+              >
+                <div className="flex items-center gap-2">
+                  <Lock size={18} className="text-amber-400 shrink-0" />
+                  <h3 className="text-lg font-bold text-white">{t(titleKey)}</h3>
+                </div>
+                <p className="text-sm text-gray-300 leading-relaxed">{t(bodyKey)}</p>
+                {!myRoleIsRealRole && (
+                  <p className="text-xs text-amber-400 leading-relaxed">{t('spaces.channelNoSelfAccessNoRole')}</p>
+                )}
+                <div className="flex flex-col gap-2">
+                  {myRoleIsRealRole && (
+                    <button
+                      onClick={() => {
+                        if (isSubroom) {
+                          persistCreateSubroom(true);
+                        } else {
+                          handleGrantSelfAccessAndCreate();
+                        }
+                      }}
+                      className="w-full py-2.5 bg-blue-600 hover:bg-blue-500 text-white text-sm font-bold rounded-xl transition-colors"
+                    >{t('spaces.channelGrantSelfAccess')}</button>
+                  )}
+                  <button
+                    onClick={() => {
+                      if (isSubroom) {
+                        persistCreateSubroom(false);
+                      } else {
+                        persistCreateChannel();
+                      }
+                    }}
+                    className="w-full py-2.5 bg-gray-700 hover:bg-gray-600 text-white text-sm font-medium rounded-xl transition-colors"
+                  >{t(confirmKey)}</button>
+                  <button
+                    onClick={() => setPendingCreateChannel(null)}
+                    className="w-full py-2.5 bg-gray-800 text-gray-400 text-sm font-medium rounded-xl hover:bg-gray-700 transition-colors"
+                  >{t('common.cancel')}</button>
                 </div>
               </motion.div>
             </motion.div>
