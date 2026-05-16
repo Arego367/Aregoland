@@ -299,6 +299,26 @@ export interface SpaceFeatures {
   identityRule: boolean;
 }
 
+// Aufgabe 1171b: Melde-System. Pro Raum eine Inbox von Meldungen — Mitglied
+// meldet eine Chat-Nachricht oder ein Mitgliedsprofil an eine gewählte Rolle.
+// Routing: Meldung geht an alle Mitglieder mit `targetRoleId`. Der „seen"-
+// Zustand ist lokal pro Empfänger (jeder verwaltet seine eigene Inbox), nicht
+// synchronisiert. `channelId` ist nur bei type==='message' gesetzt und wird
+// für den Deep-Link-Sprung in den Channel gebraucht.
+export interface SpaceReport {
+  id: string;
+  spaceId: string;
+  type: 'message' | 'member';
+  targetId: string;
+  channelId?: string;
+  reporterId: string;
+  reporterAnonymous: boolean;
+  targetRoleId: string;
+  note?: string;
+  createdAt: string;
+  preview?: string;
+}
+
 export interface SpaceSyncPayload {
   space_id: string;
   name: string;
@@ -324,6 +344,10 @@ export interface SpaceSyncPayload {
   payStatus?: 'trial' | 'active' | 'grace' | 'suspended' | 'deleted_pending';
   // Aufgabe 1170a: Feature-Häkchen, LWW über versionMeta wie andere Space-Felder.
   features?: SpaceFeatures;
+  // Aufgabe 1171b: Melde-Inbox des Raums. Sync wie andere Space-Felder
+  // (LWW über versionMeta). Lokaler „seen"-Status pro Empfänger bleibt im
+  // localStorage — wird nicht mitgesendet.
+  reports?: SpaceReport[];
 }
 
 export async function sendSpaceSync(targetUserId: string, payload: SpaceSyncPayload): Promise<boolean> {

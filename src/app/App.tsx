@@ -1804,6 +1804,9 @@ export default function App() {
                   news: true, timetable: true, absence: true, customRoles: true,
                   fsk: true, publicVisibility: true, identityRule: true,
                 },
+                // Aufgabe 1171b: Reports-Inbox mitschicken, damit neue
+                // Mitglieder mit Empfänger-Rolle alle offenen Meldungen sehen.
+                reports: space.reports ?? [],
               };
               sendSpaceSync(msg.requester_id, payload).catch(() => {});
             }
@@ -1878,7 +1881,36 @@ export default function App() {
                 news: true, timetable: true, absence: true, customRoles: true,
                 fsk: true, publicVisibility: true, identityRule: true,
               },
+              // Aufgabe 1171b: Reports-Inbox per Union mergen (per id), damit
+              // auch parallele Meldungen aus verschiedenen Branches nicht
+              // verloren gehen. Lokaler „gesehen"-Status bleibt unabhängig
+              // davon (`aregoland_space_report_seen`).
+              reports: (() => {
+                const local: any[] = existing[idx]?.reports ?? [];
+                const remote: any[] = msg.reports ?? [];
+                if (remote.length === 0) return local;
+                const byId = new Map<string, any>();
+                for (const r of local) byId.set(r.id, r);
+                for (const r of remote) if (!byId.has(r.id)) byId.set(r.id, r);
+                return Array.from(byId.values());
+              })(),
             };
+            // 1171b: Neue Meldungen erkennen, die an meine Rolle gerichtet sind,
+            // und Browser-Notification feuern (gleiches Muster wie Event-Posts).
+            try {
+              const oldReportIds = new Set<string>((existing[idx]?.reports ?? []).map((r: any) => r.id));
+              const newReports: any[] = (msg.reports ?? []).filter((r: any) => !oldReportIds.has(r.id));
+              const myMember = (mergedSpace.members ?? []).find((m: any) => m.aregolandId === identity?.aregolandId);
+              const myRole = myMember?.role;
+              const myInboxNew = newReports.filter(r => r.targetRoleId === myRole);
+              if (myInboxNew.length > 0 && typeof Notification !== 'undefined' && Notification.permission === 'granted') {
+                const title = mergedSpace.name || 'Aregoland';
+                const body = myInboxNew.length === 1
+                  ? `Neue Meldung in ${title}`
+                  : `${myInboxNew.length} neue Meldungen in ${title}`;
+                new Notification(title, { body, tag: `space-report-${mergedSpace.id}` });
+              }
+            } catch { /* ignore */ }
             if (idx >= 0) {
               existing[idx] = mergedSpace;
             } else {

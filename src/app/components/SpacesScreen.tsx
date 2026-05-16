@@ -8,7 +8,8 @@ import {
   Pin, ThumbsUp, MessageSquare, Megaphone, Newspaper, Send, Lock, Layers,
   Paperclip, Mic, Play, Pause, Download, AtSign, Image as ImageIcon, FileText, Square,
   Search, Tag, CheckCircle2, Hammer, Sparkles, Map, ArrowUpDown, SortAsc, EyeOff, Camera, RotateCcw, Copy, LogOut, Phone, Video,
-  ClipboardList, Filter, Bell, BellOff, BarChart3, ListChecks, Rss, Euro
+  ClipboardList, Filter, Bell, BellOff, BarChart3, ListChecks, Rss, Euro,
+  Flag, AlertTriangle
 } from "lucide-react";
 import { useTranslation } from 'react-i18next';
 import i18n from '@/i18n/i18n';
@@ -31,7 +32,7 @@ import { Html5Qrcode } from "html5-qrcode";
 import { DndContext, closestCenter, PointerSensor, TouchSensor, useSensor, useSensors, type DragEndEvent } from "@dnd-kit/core";
 import { SortableContext, verticalListSortingStrategy, useSortable, arrayMove } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
-import { registerPublicSpace, unregisterPublicSpace, searchPublicSpaces, fetchPublicTags, maybeHeartbeat, sendJoinRequest, fetchJoinRequests, respondJoinRequest, loadPendingRequests, savePendingRequest, removePendingRequest, sendSpaceSync, redeemFskCode, maybeFskHeartbeat, enableCaldavToken, disableCaldavToken, buildCaldavFeedUrl, initSpaceSubscription, fetchSpaceSubscription, paySpaceSubscription, setSpaceAutoRenew, type PublicSpace, type JoinRequest, type PendingJoinRequest, type SpaceSyncPayload, type SpaceFeatures } from "@/app/lib/spaces-api";
+import { registerPublicSpace, unregisterPublicSpace, searchPublicSpaces, fetchPublicTags, maybeHeartbeat, sendJoinRequest, fetchJoinRequests, respondJoinRequest, loadPendingRequests, savePendingRequest, removePendingRequest, sendSpaceSync, redeemFskCode, maybeFskHeartbeat, enableCaldavToken, disableCaldavToken, buildCaldavFeedUrl, initSpaceSubscription, fetchSpaceSubscription, paySpaceSubscription, setSpaceAutoRenew, type PublicSpace, type JoinRequest, type PendingJoinRequest, type SpaceSyncPayload, type SpaceFeatures, type SpaceReport } from "@/app/lib/spaces-api";
 import { applyTopUpToSpacePayState, effectiveSpacePayStatus, ensureSpacePayState, makeInitialSpacePayState, spaceDeleteDaysRemaining, spaceGraceDaysRemaining, spaceShowsGraceBanner, spaceShowsSuspendedOverlay, spaceWritesAllowed, type SpacePayStatus } from "@/app/auth/space-subscription";
 import { PAY_TOP_UP_PRICE, formatDateDE as formatPayDateDE, daysUntilIso } from "@/app/lib/pay-status";
 import { loadSubscriptions, subscribeToSpaceCalendar, unsubscribeFromSpaceCalendar, broadcastSpaceCalendar, subscribeSubscriptionsChanged } from "@/app/lib/calendar-subscriptions";
@@ -220,6 +221,9 @@ interface Space {
   // Set aus der Vorlage (TEMPLATES.defaultFeatures), bei bestehenden Räumen
   // wird per Migration alles aktiviert (Backward-Compat, keine Regression).
   features?: SpaceFeatures;
+  // Aufgabe 1171b: Melde-Inbox des Raums. Sync wie andere Space-Felder.
+  // „Gesehen"-Status pro Empfänger ist lokal (siehe REPORT_SEEN_KEY).
+  reports?: SpaceReport[];
 }
 
 // ── Storage ──
@@ -316,6 +320,7 @@ function loadSpaces(): Space[] {
       posts: s.posts ?? [],
       channels: s.channels ?? [],
       subrooms: s.subrooms ?? [],
+      reports: s.reports ?? [],
       members: (s.members ?? []).map(m => ({ ...m, joinedAt: m.joinedAt ?? s.createdAt, role: m.role === "member" ? "guest" : m.role })),
       guestPermissions: { readChats: (s as any).guestPermissions?.readChats ?? true },
       customRoles: (s.customRoles ?? []).map((cr: any) => ({
@@ -448,6 +453,22 @@ function saveAppearance(spaceId: string, app: SpaceAppearance) {
   catch { /* ignore */ }
 }
 
+// Aufgabe 1171b: Lokaler „gesehen"-Status pro Empfänger. Wird NICHT mitgesendet —
+// jeder Empfänger einer Rolle hat seine eigene Inbox-Sicht. Map: `{ [reportId]: true }`.
+const REPORT_SEEN_KEY = "aregoland_space_report_seen";
+
+function loadReportSeen(): Record<string, true> {
+  try { return JSON.parse(localStorage.getItem(REPORT_SEEN_KEY) ?? "{}"); } catch { return {}; }
+}
+function isReportSeen(reportId: string): boolean {
+  return loadReportSeen()[reportId] === true;
+}
+function markReportSeen(reportId: string) {
+  const map = loadReportSeen();
+  map[reportId] = true;
+  localStorage.setItem(REPORT_SEEN_KEY, JSON.stringify(map));
+}
+
 function buildSyncPayload(space: Space): SpaceSyncPayload {
   const appearance = loadAppearance(space.id);
   return {
@@ -474,6 +495,9 @@ function buildSyncPayload(space: Space): SpaceSyncPayload {
     // Space-Objekt im Speicher noch kein features-Feld hat (z.B. direkt nach
     // Migration in einem anderen Tab).
     features: space.features ?? { ...ALL_FEATURES_ON },
+    // Aufgabe 1171b: Reports-Inbox des Raums. Lokaler „gesehen"-Status nicht
+    // mitsenden — jeder Empfänger verwaltet seine eigene Sicht.
+    reports: space.reports ?? [],
   };
 }
 
@@ -697,6 +721,12 @@ function SortableTile({ id, children }: SortableTileProps) {
   );
 }
 
+// 1171b: Long-Press-Handler für Chat-Nachrichten. `onContextMenu` deckt sowohl
+// den Desktop-Rechtsklick als auch das Long-Press-Gesto auf iOS/Android
+// Browsern ab (Browser feuern dann ein contextmenu-Event auf das Element).
+// Zusätzlich wird ein expliziter „Mehr"-Button auf jeder Bubble gerendert,
+// damit es ein eindeutiges, sichtbares Affordance gibt.
+
 // ── Component ──
 
 interface SpacesScreenProps {
@@ -779,11 +809,11 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   const bannerFileRef = useRef<HTMLInputElement>(null);
 
   // Detail
-  const [activeTab, setActiveTab] = useState<"overview" | "news" | "chats" | "tasks" | "events" | "members" | "profile" | "settings" | "world" | "myRooms" | "status" | "timetable" | "privacy">("overview");
+  const [activeTab, setActiveTab] = useState<"overview" | "news" | "chats" | "tasks" | "events" | "members" | "profile" | "settings" | "world" | "myRooms" | "status" | "timetable" | "privacy" | "reports">("overview");
 
   // Kachel-Grid Reihenfolge
-  type TileId = "news" | "chats" | "tasks" | "events" | "members" | "profile" | "settings" | "world" | "myRooms" | "status" | "timetable";
-  const TILE_DEFAULTS: TileId[] = ["news", "chats", "tasks", "events", "myRooms", "timetable", "status", "members", "profile", "settings", "world"];
+  type TileId = "news" | "chats" | "tasks" | "events" | "members" | "profile" | "settings" | "world" | "myRooms" | "status" | "timetable" | "reports";
+  const TILE_DEFAULTS: TileId[] = ["news", "chats", "tasks", "events", "myRooms", "timetable", "status", "members", "reports", "profile", "settings", "world"];
   const loadTileOrder = (spaceId: string): TileId[] => {
     try {
       const raw: TileId[] = JSON.parse(localStorage.getItem(`aregoland_space_tiles_${spaceId}`) ?? "[]");
@@ -930,6 +960,21 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   // Status Board
   const [statusFilter, setStatusFilter] = useState<AbsenceStatusType | "all">("all");
   const [statusSort, setStatusSort] = useState<"name" | "date">("date");
+
+  // 1171b: Melden-Sheet — wird sowohl für Nachrichten (`type: 'message'`) als
+  // auch für Mitglieder (`type: 'member'`) verwendet. Bei Nachrichten ist
+  // `channelId` gesetzt und `preview` der Nachrichten-Text.
+  const [reportSheet, setReportSheet] = useState<{
+    type: 'message' | 'member';
+    targetId: string;
+    channelId?: string;
+    preview?: string;
+  } | null>(null);
+  const [reportTargetRole, setReportTargetRole] = useState<string>("founder");
+  const [reportAnonymous, setReportAnonymous] = useState(false);
+  const [reportNote, setReportNote] = useState("");
+  // Re-Render-Trigger nach „als gesehen markieren" (lokaler localStorage-Schreiber).
+  const [reportSeenBump, setReportSeenBump] = useState(0);
 
   // Timetable
   const [timetableDay, setTimetableDay] = useState<number>(() => {
@@ -2016,6 +2061,91 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     // Toast an betroffenes Mitglied senden (via space_sync)
     if (aregolandId !== identity.aregolandId) {
       sendSpaceSync(aregolandId, buildSyncPayload(updated)).catch(() => {});
+    }
+  };
+
+  // 1171b: Verfügbare Empfänger-Rollen für das Melden-Sheet. Built-in
+  // („founder", „admin") + alle Custom-Rollen, die im Raum existieren.
+  const getTargetRoles = (space: Space): { id: string; label: string }[] => {
+    const builtin: { id: string; label: string }[] = [
+      { id: "founder", label: t("spaces.role_founder") },
+      { id: "admin", label: t("spaces.role_admin") },
+    ];
+    const custom = (space.customRoles ?? []).map(cr => ({ id: cr.name, label: cr.name }));
+    return [...builtin, ...custom];
+  };
+
+  // 1171b: Wer ist Empfänger einer Rolle? Rollen-Mitgliedschaft = `member.role === roleId`.
+  const memberHasRole = (member: { role: string }, roleId: string) => member.role === roleId;
+
+  const openReportMessage = (msg: SpaceChatMessage, channelId: string) => {
+    const preview = (msg.text ?? msg.fileName ?? "").slice(0, 200);
+    setReportSheet({ type: "message", targetId: msg.id, channelId, preview });
+    setReportTargetRole("founder");
+    setReportAnonymous(false);
+    setReportNote("");
+  };
+
+  const openReportMember = (aregolandId: string) => {
+    setReportSheet({ type: "member", targetId: aregolandId });
+    setReportTargetRole("founder");
+    setReportAnonymous(false);
+    setReportNote("");
+  };
+
+  const submitReport = () => {
+    if (!selectedSpace || !identity || !reportSheet) return;
+    const report: SpaceReport = {
+      id: `rep-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`,
+      spaceId: selectedSpace.id,
+      type: reportSheet.type,
+      targetId: reportSheet.targetId,
+      channelId: reportSheet.channelId,
+      reporterId: identity.aregolandId,
+      reporterAnonymous: reportAnonymous,
+      targetRoleId: reportTargetRole,
+      note: reportNote.trim() || undefined,
+      createdAt: new Date().toISOString(),
+      preview: reportSheet.preview,
+    };
+    const updated = {
+      ...selectedSpace,
+      reports: [...(selectedSpace.reports ?? []), report],
+    };
+    updateSpace(updated);
+    // Sync an alle Mitglieder mit der Empfänger-Rolle. Mitglieder, die einen
+    // anderen Raum-Stand haben, ziehen über die Gossip-Probe nach — wir pushen
+    // hier nur einen direkten Hinweis, damit der Empfänger sofort eine Notif
+    // sieht (siehe space_sync-Handler in App.tsx).
+    const payload = buildSyncPayload(updated);
+    const recipients = selectedSpace.members.filter(m => memberHasRole(m, reportTargetRole) && m.aregolandId !== identity.aregolandId);
+    for (const r of recipients) {
+      sendSpaceSync(r.aregolandId, payload).catch(() => {});
+    }
+    setReportSheet(null);
+    onShowToast?.(t("spaces.reportSentToast"), "info");
+  };
+
+  const handleMarkReportSeen = (reportId: string) => {
+    markReportSeen(reportId);
+    setReportSeenBump(b => b + 1);
+  };
+
+  const handleOpenReportTarget = (report: SpaceReport) => {
+    if (!selectedSpace) return;
+    if (report.type === "message" && report.channelId) {
+      const channel = (selectedSpace.channels ?? []).find(c => c.id === report.channelId);
+      if (channel) {
+        setActiveTab("chats");
+        setSpaceChatHighlightId(report.targetId);
+        // handleOpenChannel ist später im File definiert; hier reicht der
+        // pending-Open-Mechanismus aus dem deepLink-Pfad.
+        setPendingChannelOpenId(channel.id);
+      }
+    } else if (report.type === "member") {
+      // Sprung in den Mitglieder-Tab. Eigenes Mitglieds-Detail-Aufklappen
+      // bleibt dem Nutzer überlassen (EntityManagerRow rendert die Liste).
+      setActiveTab("members");
     }
   };
 
@@ -4397,16 +4527,21 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
               // `chats`/`members`/`profile`/`settings`/`world` sind Pflicht-Funktionen
               // und kennen keinen Feature-Toggle.
               const spaceFeatures = selectedSpace.features ?? ALL_FEATURES_ON;
-              const tiles = allTiles.filter(t => {
-                if (t === "settings" && !canSeeAnySettings) return false;
-                if (t === "myRooms" && (selectedSpace.subrooms ?? []).filter(sr => sr.creatorId === identity?.aregolandId || sr.moderatorId === identity?.aregolandId).length === 0) return false;
-                if (t === "status" && !canViewAbsence) return false;
-                if (t === "news" && !spaceFeatures.news) return false;
-                if (t === "tasks" && !spaceFeatures.tasks) return false;
-                if (t === "events" && !spaceFeatures.events) return false;
-                if (t === "timetable" && !spaceFeatures.timetable) return false;
-                if (t === "status" && !spaceFeatures.absence) return false;
-                if (t === "myRooms" && !spaceFeatures.subrooms) return false;
+              // 1171b: Reports-Tab — sichtbar wenn das aktuelle Mitglied
+              // Empfänger mindestens einer offenen Meldung ist (über Rolle).
+              const myReportInbox = (selectedSpace.reports ?? []).filter(r => r.targetRoleId === myRole);
+              const tiles = allTiles.filter(tk => {
+                if (tk === "settings" && !canSeeAnySettings) return false;
+                if (tk === "myRooms" && (selectedSpace.subrooms ?? []).filter(sr => sr.creatorId === identity?.aregolandId || sr.moderatorId === identity?.aregolandId).length === 0) return false;
+                if (tk === "status" && !canViewAbsence) return false;
+                if (tk === "news" && !spaceFeatures.news) return false;
+                if (tk === "tasks" && !spaceFeatures.tasks) return false;
+                if (tk === "events" && !spaceFeatures.events) return false;
+                if (tk === "timetable" && !spaceFeatures.timetable) return false;
+                if (tk === "status" && !spaceFeatures.absence) return false;
+                if (tk === "myRooms" && !spaceFeatures.subrooms) return false;
+                // Reports-Tab: nur wenn ich Empfänger mindestens einer Meldung bin.
+                if (tk === "reports" && myReportInbox.length === 0) return false;
                 return true;
               });
 
@@ -4501,7 +4636,17 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                       : todayEntries.length > 0 ? t('spaces.timetableLessonCount', { count: todayEntries.length }) : undefined,
                   };
                 })(),
+                reports: (() => {
+                  const openInbox = myReportInbox.filter(r => !isReportSeen(r.id)).length;
+                  return {
+                    icon: Flag, color: "text-amber-400", gradient: "from-amber-600 to-orange-500",
+                    label: t('spaces.reportsTab'), desc: t('spaces.reportsTabDesc'),
+                    activity: openInbox > 0 ? t('spaces.reportsOpenCount', { count: openInbox }) : undefined,
+                  };
+                })(),
               };
+              // Re-Render-Trigger nach „als gesehen markieren" referenzieren.
+              void reportSeenBump;
 
               return (
                 <>
@@ -5070,11 +5215,32 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                           );
                         }
 
+                        const canReportMsg = !isMe && openChannel != null;
+                        const openReportForMsg = () => {
+                          if (!canReportMsg || !openChannel) return;
+                          openReportMessage(msg, openChannel.id);
+                        };
                         return (
-                          <div key={msg.id} data-space-chat-msg={msg.id} className={`flex ${isMe ? "justify-end" : "justify-start"} transition-all ${isHighlighted ? 'ring-2 ring-yellow-400 rounded-2xl' : ''}`}>
-                            <div className={`max-w-[75%] ${isMe ? "order-2" : ""}`}>
+                          <div
+                            key={msg.id}
+                            data-space-chat-msg={msg.id}
+                            onContextMenu={canReportMsg ? (e) => { e.preventDefault(); openReportForMsg(); } : undefined}
+                            className={`group flex ${isMe ? "justify-end" : "justify-start"} transition-all ${isHighlighted ? 'ring-2 ring-yellow-400 rounded-2xl' : ''}`}
+                          >
+                            <div className={`max-w-[75%] ${isMe ? "order-2" : ""} relative`}>
                               {!isMe && (
                                 <span className="text-[10px] text-gray-500 font-medium ml-1 mb-0.5 block">{(() => { const m = selectedSpace.members.find(mm => mm.aregolandId === msg.authorId); return m ? memberDisplayName(m, selectedSpace) : msg.authorName; })()}</span>
+                              )}
+                              {canReportMsg && (
+                                <button
+                                  type="button"
+                                  onClick={openReportForMsg}
+                                  aria-label={t('spaces.reportMessage')}
+                                  title={t('spaces.reportMessage')}
+                                  className="absolute -top-1 -right-1 z-10 w-6 h-6 rounded-full bg-gray-900/80 border border-gray-700 text-gray-300 hover:text-red-400 hover:border-red-500/50 opacity-0 group-hover:opacity-100 focus:opacity-100 transition-opacity flex items-center justify-center"
+                                >
+                                  <Flag size={11} />
+                                </button>
                               )}
                               <div className={`rounded-2xl overflow-hidden ${
                                 isMe ? "bg-blue-600 text-white rounded-br-md" : "bg-gray-800 text-gray-200 rounded-bl-md"
@@ -5665,6 +5831,17 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                         </button>
                       );
                     })()}
+
+                    {/* 1171b: Mitglied melden — gleiche Mechanik wie Nachricht melden. */}
+                    {!isMe && (
+                      <button
+                        onClick={() => openReportMember(member.aregolandId)}
+                        className="w-full flex items-center justify-center gap-2 py-2 bg-amber-600/10 hover:bg-amber-600/20 text-amber-400 font-medium rounded-lg transition-all border border-amber-500/20 text-xs"
+                      >
+                        <Flag size={12} />
+                        {t('spaces.reportMember')}
+                      </button>
+                    )}
                   </>
                 );
 
@@ -8631,6 +8808,129 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
 
             {/* ── PRIVACY TAB ── */}
             {activeTab === "privacy" && <PrivacyPolicy />}
+
+            {/* ── 1171b: REPORTS TAB — Meldungen-Inbox für die eigene Rolle ── */}
+            {activeTab === "reports" && !spacePayMemberBlocked && (() => {
+              const myRole = selectedSpace.members.find(m => m.aregolandId === identity?.aregolandId)?.role;
+              // Inbox: alle Meldungen, deren targetRoleId meiner Rolle entspricht.
+              const inbox = (selectedSpace.reports ?? [])
+                .filter(r => r.targetRoleId === myRole)
+                .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+              const openReports = inbox.filter(r => !isReportSeen(r.id));
+              const seenReports = inbox.filter(r => isReportSeen(r.id));
+              void reportSeenBump;
+
+              const findMember = (aid: string) => selectedSpace.members.find(m => m.aregolandId === aid);
+              const formatTs = (iso: string) => {
+                const d = new Date(iso);
+                return d.toLocaleString("de-DE", { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" });
+              };
+
+              const renderRow = (r: SpaceReport) => {
+                const target = findMember(r.targetId);
+                const reporter = r.reporterAnonymous ? null : findMember(r.reporterId);
+                const targetLabel = r.type === "member"
+                  ? (target ? memberDisplayName(target, selectedSpace) : r.targetId)
+                  : (target ? memberDisplayName(target, selectedSpace) : r.targetId);
+                const seen = isReportSeen(r.id);
+                return (
+                  <div key={r.id} className={`rounded-xl border p-3 space-y-2 ${seen ? "bg-gray-800/30 border-gray-700/30" : "bg-amber-500/5 border-amber-500/20"}`}>
+                    <div className="flex items-start gap-2">
+                      <div className={`w-8 h-8 rounded-lg flex items-center justify-center shrink-0 ${r.type === "message" ? "bg-blue-500/15 text-blue-400" : "bg-purple-500/15 text-purple-400"}`}>
+                        {r.type === "message" ? <MessageCircle size={14} /> : <User size={14} />}
+                      </div>
+                      <div className="flex-1 min-w-0">
+                        <div className="flex items-center gap-2 mb-0.5">
+                          <span className="text-[10px] font-bold uppercase tracking-wider text-gray-500">
+                            {r.type === "message" ? t('spaces.reportTypeMessage') : t('spaces.reportTypeMember')}
+                          </span>
+                          <span className="text-[10px] text-gray-600">{formatTs(r.createdAt)}</span>
+                        </div>
+                        {r.type === "message" && r.preview && (
+                          <button
+                            onClick={() => handleOpenReportTarget(r)}
+                            className="block w-full text-left text-xs text-gray-200 bg-gray-900/60 rounded-lg px-2 py-1.5 mb-1 hover:bg-gray-900 transition-colors line-clamp-3"
+                          >
+                            {r.preview}
+                          </button>
+                        )}
+                        <div className="text-[11px] text-gray-400 space-y-0.5">
+                          <button
+                            onClick={() => handleOpenReportTarget(r)}
+                            className="text-blue-400 hover:text-blue-300 underline underline-offset-2"
+                          >
+                            {r.type === "member" ? t('spaces.reportOpenMember', { name: targetLabel }) : t('spaces.reportOpenMessage')}
+                          </button>
+                          <div className="flex items-center gap-1">
+                            <span className="text-gray-500">{t('spaces.reportReporterLabel')}:</span>
+                            {r.reporterAnonymous ? (
+                              <span className="text-gray-400 italic">{t('spaces.reportAnonymousLabel')}</span>
+                            ) : reporter ? (
+                              <button
+                                onClick={() => setActiveTab("members")}
+                                className="text-blue-400 hover:text-blue-300 underline underline-offset-2"
+                              >
+                                {memberDisplayName(reporter, selectedSpace)}
+                              </button>
+                            ) : (
+                              <span className="text-gray-500 font-mono">{r.reporterId}</span>
+                            )}
+                          </div>
+                          {r.note && (
+                            <div className="bg-gray-900/40 rounded-md px-2 py-1.5 mt-1 text-gray-300">
+                              <div className="text-[9px] text-gray-500 uppercase tracking-wider mb-0.5">{t('spaces.reportNote')}</div>
+                              {r.note}
+                            </div>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+                    {!seen && (
+                      <button
+                        onClick={() => handleMarkReportSeen(r.id)}
+                        className="w-full py-1.5 bg-gray-800 hover:bg-gray-700 text-gray-300 text-xs font-medium rounded-lg transition-colors flex items-center justify-center gap-1.5"
+                      >
+                        <Check size={12} />
+                        {t('spaces.reportMarkSeen')}
+                      </button>
+                    )}
+                  </div>
+                );
+              };
+
+              return (
+                <div className="space-y-4">
+                  <div className="bg-gray-800/40 border border-gray-700/40 rounded-xl px-3 py-2.5 flex items-start gap-2">
+                    <AlertTriangle size={14} className="text-amber-400 shrink-0 mt-0.5" />
+                    <p className="text-[11px] text-gray-400 leading-relaxed">{t('spaces.reportsTabHint')}</p>
+                  </div>
+
+                  <div>
+                    <h3 className="text-xs font-bold text-amber-300 uppercase tracking-wider px-1 mb-2">
+                      {t('spaces.reportOpen')} ({openReports.length})
+                    </h3>
+                    {openReports.length === 0 ? (
+                      <p className="text-xs text-gray-600 italic px-1">{t('spaces.reportsNoneOpen')}</p>
+                    ) : (
+                      <div className="space-y-2">
+                        {openReports.map(renderRow)}
+                      </div>
+                    )}
+                  </div>
+
+                  {seenReports.length > 0 && (
+                    <div>
+                      <h3 className="text-xs font-bold text-gray-500 uppercase tracking-wider px-1 mb-2">
+                        {t('spaces.reportSeen')} ({seenReports.length})
+                      </h3>
+                      <div className="space-y-2">
+                        {seenReports.map(renderRow)}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              );
+            })()}
           </div>
         </div>
       </div>
@@ -9186,6 +9486,102 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
             </motion.div>
           </motion.div>
         )}
+      </AnimatePresence>
+
+      {/* ── 1171b: REPORT BOTTOM-SHEET (Nachricht oder Mitglied melden) ── */}
+      <AnimatePresence>
+        {reportSheet && selectedSpace && (() => {
+          const targetRoles = getTargetRoles(selectedSpace);
+          const isMessage = reportSheet.type === "message";
+          return (
+            <motion.div
+              initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
+              className="fixed inset-0 z-50 bg-black/70 flex items-end sm:items-center justify-center"
+              onClick={() => setReportSheet(null)}
+            >
+              <motion.div
+                initial={{ y: 100, opacity: 0 }} animate={{ y: 0, opacity: 1 }} exit={{ y: 100, opacity: 0 }}
+                transition={{ type: "spring", damping: 25, stiffness: 300 }}
+                className="w-full max-w-md bg-gray-900 border border-gray-700/50 rounded-t-2xl sm:rounded-2xl p-5 space-y-4 max-h-[85vh] overflow-y-auto"
+                onClick={e => e.stopPropagation()}
+              >
+                <div className="flex items-center justify-between">
+                  <h3 className="text-lg font-bold text-white flex items-center gap-2">
+                    <Flag size={18} className="text-amber-400" />
+                    {isMessage ? t('spaces.reportMessage') : t('spaces.reportMember')}
+                  </h3>
+                  <button onClick={() => setReportSheet(null)} className="p-1 text-gray-500 hover:text-white"><X size={20} /></button>
+                </div>
+
+                {isMessage && reportSheet.preview && (
+                  <div className="bg-gray-800/60 border border-gray-700/50 rounded-xl px-3 py-2">
+                    <div className="text-[10px] text-gray-500 uppercase tracking-wider mb-0.5">{t('spaces.reportPreviewLabel')}</div>
+                    <div className="text-xs text-gray-300 line-clamp-3">{reportSheet.preview}</div>
+                  </div>
+                )}
+
+                <div>
+                  <label className="text-[10px] text-gray-500 mb-1.5 block uppercase tracking-wider">{t('spaces.reportTargetRole')}</label>
+                  <div className="flex flex-wrap gap-1.5">
+                    {targetRoles.map(r => (
+                      <button
+                        key={r.id}
+                        onClick={() => setReportTargetRole(r.id)}
+                        className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-all ${
+                          reportTargetRole === r.id
+                            ? "bg-blue-600/20 text-blue-300 ring-1 ring-blue-500/50"
+                            : "bg-gray-800 text-gray-400 hover:bg-gray-700"
+                        }`}
+                      >
+                        {r.label}
+                      </button>
+                    ))}
+                  </div>
+                  <p className="text-[10px] text-gray-600 mt-1.5">{t('spaces.reportTargetRoleHint')}</p>
+                </div>
+
+                <div className="flex items-center justify-between gap-3 bg-gray-800/40 border border-gray-700/50 rounded-xl px-3 py-2.5">
+                  <div className="min-w-0">
+                    <div className="text-sm font-semibold text-white">{t('spaces.reportAnonymous')}</div>
+                    <div className="text-[10px] text-gray-500 leading-snug">
+                      {reportAnonymous ? t('spaces.reportAnonymousOnDesc') : t('spaces.reportAnonymousOffDesc')}
+                    </div>
+                  </div>
+                  <button
+                    onClick={() => setReportAnonymous(a => !a)}
+                    aria-label={t('spaces.reportAnonymous')}
+                    className={`relative w-10 h-5 rounded-full transition-colors shrink-0 ${reportAnonymous ? "bg-blue-600" : "bg-gray-700"}`}
+                  >
+                    <div className={`absolute top-0.5 left-0.5 w-4 h-4 rounded-full bg-white transition-transform ${reportAnonymous ? "translate-x-5" : "translate-x-0"}`} />
+                  </button>
+                </div>
+
+                <div>
+                  <label className="text-[10px] text-gray-500 mb-1 block uppercase tracking-wider">{t('spaces.reportNote')}</label>
+                  <textarea
+                    value={reportNote}
+                    onChange={e => setReportNote(e.target.value)}
+                    placeholder={t('spaces.reportNotePlaceholder')}
+                    rows={3}
+                    maxLength={500}
+                    className="w-full bg-gray-800 border border-gray-700 rounded-xl px-3 py-2.5 text-white text-sm placeholder-gray-600 focus:outline-none focus:border-blue-500 resize-none"
+                  />
+                </div>
+
+                <div className="flex gap-2">
+                  <button
+                    onClick={() => setReportSheet(null)}
+                    className="flex-1 py-2.5 bg-gray-800 text-gray-400 text-sm font-medium rounded-xl hover:bg-gray-700 transition-colors"
+                  >{t('common.cancel')}</button>
+                  <button
+                    onClick={submitReport}
+                    className="flex-1 py-2.5 bg-amber-600 hover:bg-amber-500 text-white text-sm font-bold rounded-xl transition-colors"
+                  >{t('spaces.reportSend')}</button>
+                </div>
+              </motion.div>
+            </motion.div>
+          );
+        })()}
       </AnimatePresence>
       </>
     );
