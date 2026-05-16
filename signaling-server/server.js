@@ -93,6 +93,22 @@ const FORGEJO_REPO = process.env.FORGEJO_REPO || 'Aregoland/aregoland';
 const FORGEJO_SUPPORT_BOT_TOKEN = process.env.FORGEJO_SUPPORT_BOT_TOKEN || '';
 const SUPPORT_LABEL_DEFAULTS = ['triage', 'support'];
 
+// Aufgabe 1178a: URL-Antrag-Flow
+const URL_REQUEST_LABEL_DEFAULTS = ['triage', 'url-request'];
+// Slug-Format: alphanumerisch + Unterstrich + Bindestrich, 3–40 Zeichen
+const SLUG_FORMAT_RE = /^[a-z0-9][a-z0-9_-]{1,38}[a-z0-9]$/;
+// Reservierte Slugs (Aregoland-Routing, Subdomains, Marken). Erweiterbar.
+const RESERVED_URL_SLUGS = new Set([
+  'app', 'dev', 'staging', 'test', 'signaling', 'support', 'info', 'api',
+  'aregoland', 'admin', 'root', 'www', 'mail', 'forgejo', 'public', 'static',
+  'assets', 'cdn', 'docs', 'doc', 'help', 'login', 'logout', 'register',
+  'datenschutz', 'impressum', 'agb', 'terms', 'privacy',
+  'invite', 'i', 'r', 'space', 'spaces', 'raum', 'raeume', 'world', 'welt',
+  'discover', 'entdecken', 'people', 'menschen', 'day', 'alltag', 'money',
+  'geld', 'documents', 'dokumente', 'settings', 'einstellungen', 'profile',
+  'profil', 'me', 'oauth', 'auth', 'callback', 'about', 'ueber',
+]);
+
 // Aufgabe 1138 — Transparenz-Stats: Datenschutz-Threshold + monatliche Server-Kosten.
 // Server-Kosten als Festwert in der Env (signaling-server/.env via aregoland-signaling.service);
 // Aras pflegt den Wert, wenn sich Hetzner/Domains/S3-Kosten ändern. Default 0 → "—" in UI.
@@ -481,6 +497,30 @@ async function initDb() {
   `);
   try { db.run(`CREATE INDEX IF NOT EXISTS idx_soft_blocks_aregoland ON aregoland_soft_blocks(aregoland_id, status)`); } catch {}
   try { db.run(`CREATE INDEX IF NOT EXISTS idx_soft_blocks_scope ON aregoland_soft_blocks(aregoland_id, scope, scope_target, status)`); } catch {}
+
+  // Aufgabe 1178a: Antrag auf öffentliche URL (aregoland.eu/<slug>) für einen
+  // öffentlichen Raum. Antrag wird hier persistiert UND als Forgejo-Issue
+  // angelegt; Aras prüft manuell und triggert die Aktivierung (Sub b).
+  db.run(`
+    CREATE TABLE IF NOT EXISTS space_url_requests (
+      id                     INTEGER PRIMARY KEY AUTOINCREMENT,
+      space_id               TEXT NOT NULL,
+      gruender_id            TEXT NOT NULL,
+      slug_wish              TEXT NOT NULL,
+      impressum_name         TEXT NOT NULL,
+      impressum_address      TEXT NOT NULL,
+      impressum_contact      TEXT NOT NULL,
+      anmerkung              TEXT DEFAULT '',
+      disclaimer_accepted_at TEXT NOT NULL,
+      forgejo_issue_number   INTEGER DEFAULT NULL,
+      status                 TEXT NOT NULL DEFAULT 'pending',
+      created_at             TEXT NOT NULL,
+      updated_at             TEXT NOT NULL
+    )
+  `);
+  try { db.run(`CREATE INDEX IF NOT EXISTS idx_space_url_requests_space ON space_url_requests(space_id)`); } catch {}
+  try { db.run(`CREATE INDEX IF NOT EXISTS idx_space_url_requests_slug ON space_url_requests(slug_wish)`); } catch {}
+  try { db.run(`CREATE INDEX IF NOT EXISTS idx_space_url_requests_gruender ON space_url_requests(gruender_id)`); } catch {}
 }
 
 // ── Abo-Übernahme: Kind erbt Abo vom Verwalter wenn eigenes abgelaufen ──────
@@ -1343,6 +1383,9 @@ const inboxPending = new Map(); // 'inbox:<aregolandId>' → [{ text, expires }]
 
 // Rate-Limiting für Support-Chat: max 5 Nachrichten pro 10 Sekunden pro Arego-ID
 const supportRateLimit = new Map(); // aregolandId → [timestamp, timestamp, ...]
+
+// Rate-Limiting für URL-Antrag (1178a): max 10 Anträge pro Tag pro Arego-ID
+const urlRequestRateLimit = new Map(); // aregolandId → [timestamp, ...]
 
 // Rate-Limiting für Verwalter-Einstellungen: 20/h pro Verwalter, 5/h pro Kategorie
 const guardianRateLimit = new Map(); // guardianId → { total: [ts], categories: { cat: [ts] } }
@@ -3481,6 +3524,262 @@ const server = createServer(async (req, res) => {
       res.end(JSON.stringify({ ok: true }));
     } catch {
       res.writeHead(400); res.end();
+    }
+    return;
+  }
+
+  // ── GET /space-url-slug-available?slug=<x> — Vorab-Check für URL-Slug (1178a) ─
+  // Antwort: { available: boolean, reason?: 'invalid_format' | 'reserved' | 'taken' }
+  if (req.method === 'GET' && req.url?.startsWith('/space-url-slug-available')) {
+    try {
+      const u = new URL(req.url, 'http://localhost');
+      const slug = (u.searchParams.get('slug') || '').toLowerCase().trim();
+      if (!SLUG_FORMAT_RE.test(slug)) {
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ available: false, reason: 'invalid_format' }));
+        return;
+      }
+      if (RESERVED_URL_SLUGS.has(slug)) {
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ available: false, reason: 'reserved' }));
+        return;
+      }
+      const taken = db.exec(
+        `SELECT 1 FROM space_url_requests WHERE slug_wish = ? AND status IN ('pending','approved') LIMIT 1`,
+        [slug]
+      );
+      if (taken.length && taken[0].values.length) {
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ available: false, reason: 'taken' }));
+        return;
+      }
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ available: true }));
+    } catch {
+      res.writeHead(400, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ error: 'invalid_request' }));
+    }
+    return;
+  }
+
+  // ── GET /space-url-request?space_id=<x> — Aktuellen Antrag-Status laden (1178a) ─
+  if (req.method === 'GET' && req.url?.startsWith('/space-url-request')) {
+    try {
+      const u = new URL(req.url, 'http://localhost');
+      const spaceId = (u.searchParams.get('space_id') || '').trim();
+      if (!spaceId) {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'space_id required' }));
+        return;
+      }
+      const rows = db.exec(
+        `SELECT id, slug_wish, forgejo_issue_number, status, created_at, updated_at
+         FROM space_url_requests
+         WHERE space_id = ? AND status IN ('pending','approved')
+         ORDER BY id DESC LIMIT 1`,
+        [spaceId]
+      );
+      if (!rows.length || !rows[0].values.length) {
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ request: null }));
+        return;
+      }
+      const [id, slug_wish, issue_number, status, created_at, updated_at] = rows[0].values[0];
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({
+        request: {
+          id, slug_wish, forgejo_issue_number: issue_number, status, created_at, updated_at,
+          html_url: issue_number
+            ? `${FORGEJO_BASE}/${FORGEJO_REPO}/issues/${issue_number}`
+            : null,
+        },
+      }));
+    } catch {
+      res.writeHead(400, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ error: 'invalid_request' }));
+    }
+    return;
+  }
+
+  // ── POST /space-url-request — URL-Antrag stellen (1178a) ────────────────────
+  // Body (JSON):
+  //   space_id            — Pflicht
+  //   gruender_id         — Pflicht (Rate-Limit-Schlüssel UND landet im Issue)
+  //   slug_wish           — Pflicht, alphanumerisch + _/- 3–40 Zeichen, eindeutig
+  //   impressum_name      — Pflicht
+  //   impressum_address   — Pflicht (Freitext: Straße, PLZ, Ort, Land)
+  //   impressum_contact   — Pflicht (E-Mail ODER Telefon, Format-Check)
+  //   anmerkung           — optional, Freitext an Aregoland
+  //   version, platform   — Footer-Metadaten
+  // Antwort: { ok, request_id, issue_number, html_url }
+  if (req.method === 'POST' && req.url === '/space-url-request') {
+    try {
+      const body = await readBody(req);
+      let payload;
+      try { payload = JSON.parse(body); } catch {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'invalid_json' }));
+        return;
+      }
+      const {
+        space_id, gruender_id, slug_wish, impressum_name, impressum_address,
+        impressum_contact, anmerkung, version, platform,
+      } = payload;
+
+      if (!space_id || !gruender_id || !slug_wish || !impressum_name || !impressum_address || !impressum_contact) {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'missing_fields' }));
+        return;
+      }
+
+      const slug = String(slug_wish).toLowerCase().trim();
+      if (!SLUG_FORMAT_RE.test(slug)) {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'invalid_slug', reason: 'invalid_format' }));
+        return;
+      }
+      if (RESERVED_URL_SLUGS.has(slug)) {
+        res.writeHead(409, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'invalid_slug', reason: 'reserved' }));
+        return;
+      }
+      const slugTaken = db.exec(
+        `SELECT 1 FROM space_url_requests WHERE slug_wish = ? AND status IN ('pending','approved') LIMIT 1`,
+        [slug]
+      );
+      if (slugTaken.length && slugTaken[0].values.length) {
+        res.writeHead(409, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'invalid_slug', reason: 'taken' }));
+        return;
+      }
+
+      // Kontakt-Format-Check (E-Mail ODER Telefon — mindestens ein gültiges Format)
+      const contactStr = String(impressum_contact).trim();
+      const emailLike = /[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/.test(contactStr);
+      const phoneLike = /^[+\d][\d\s\-/()]{4,}$/.test(contactStr);
+      if (!emailLike && !phoneLike) {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'invalid_contact' }));
+        return;
+      }
+
+      // Rate-Limit: max 10 Anträge pro Aregoland-ID pro Tag
+      const now = Date.now();
+      const dayAgo = now - 24 * 60 * 60 * 1000;
+      const stamps = (urlRequestRateLimit.get(gruender_id) ?? []).filter(t => t > dayAgo);
+      if (stamps.length >= 10) {
+        res.writeHead(429, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'rate_limited' }));
+        return;
+      }
+      stamps.push(now);
+      urlRequestRateLimit.set(gruender_id, stamps);
+
+      if (!FORGEJO_SUPPORT_BOT_TOKEN) {
+        res.writeHead(503, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'forgejo_token_missing' }));
+        return;
+      }
+
+      const nowIso = new Date(now).toISOString();
+      const anmerkungClean = typeof anmerkung === 'string' ? anmerkung.trim() : '';
+
+      // Persistierung (zuerst, damit Issue-Nummer später nachgetragen werden kann)
+      db.run(
+        `INSERT INTO space_url_requests
+         (space_id, gruender_id, slug_wish, impressum_name, impressum_address,
+          impressum_contact, anmerkung, disclaimer_accepted_at, status,
+          created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?)`,
+        [
+          String(space_id), String(gruender_id), slug,
+          String(impressum_name).trim(), String(impressum_address).trim(),
+          contactStr, anmerkungClean, nowIso, nowIso, nowIso,
+        ]
+      );
+      const idRows = db.exec(`SELECT last_insert_rowid()`);
+      const requestId = idRows[0].values[0][0];
+
+      // Forgejo-Issue anlegen
+      const authHeaders = {
+        'Authorization': `token ${FORGEJO_SUPPORT_BOT_TOKEN}`,
+        'Accept': 'application/json',
+      };
+      const repoUrl = `${FORGEJO_BASE}/api/v1/repos/${FORGEJO_REPO}`;
+
+      const footerParts = [];
+      if (version) footerParts.push(`Version ${version}`);
+      if (platform) footerParts.push(platform);
+      const footer = footerParts.length ? `\n\n— ${footerParts.join(' · ')}` : '';
+
+      const issueTitle = `URL-Antrag: ${slug} für Raum ${space_id}`;
+      const issueBody = [
+        `## URL-Antrag`,
+        ``,
+        `| Feld | Wert |`,
+        `|------|------|`,
+        `| **Slug-Wunsch** | \`${slug}\` |`,
+        `| **Ziel-URL** | https://aregoland.eu/${slug} |`,
+        `| **Raum-ID** | \`${space_id}\` |`,
+        `| **Gründer-Aregoland-ID** | \`${gruender_id}\` |`,
+        `| **Antrag-ID** | \`${requestId}\` |`,
+        ``,
+        `### Impressum (Gründer-Angabe, ungeprüft)`,
+        ``,
+        `**Name / Verantwortlich:**`,
+        impressum_name,
+        ``,
+        `**Anschrift:**`,
+        impressum_address,
+        ``,
+        `**Kontakt:**`,
+        contactStr,
+        ``,
+        anmerkungClean ? `### Anmerkung an Aregoland\n\n${anmerkungClean}\n` : '',
+        `---`,
+        `Disclaimer wurde am ${nowIso} bestätigt (§ 5 DDG — Verantwortung beim Gründer).${footer}`,
+      ].filter(Boolean).join('\n');
+
+      const labelIds = await resolveLabelIds(URL_REQUEST_LABEL_DEFAULTS, authHeaders, repoUrl);
+
+      let issueNumber = null;
+      let htmlUrl = null;
+      try {
+        const createRes = await fetch(`${repoUrl}/issues`, {
+          method: 'POST',
+          headers: { ...authHeaders, 'Content-Type': 'application/json' },
+          body: JSON.stringify({ title: issueTitle, body: issueBody, labels: labelIds }),
+        });
+        if (createRes.ok) {
+          const issue = await createRes.json();
+          issueNumber = issue.number;
+          htmlUrl = issue.html_url;
+          db.run(
+            `UPDATE space_url_requests SET forgejo_issue_number = ?, updated_at = ? WHERE id = ?`,
+            [issueNumber, new Date().toISOString(), requestId]
+          );
+        } else {
+          const errText = await createRes.text();
+          res.writeHead(502, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({ error: 'forgejo_create_failed', detail: errText.slice(0, 200) }));
+          return;
+        }
+      } catch (e) {
+        res.writeHead(502, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'forgejo_unreachable', detail: String(e?.message || e).slice(0, 200) }));
+        return;
+      }
+
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({
+        ok: true,
+        request_id: requestId,
+        issue_number: issueNumber,
+        html_url: htmlUrl,
+      }));
+    } catch (e) {
+      res.writeHead(500, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ error: 'internal', detail: String(e?.message || e).slice(0, 200) }));
     }
     return;
   }

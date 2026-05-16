@@ -32,7 +32,7 @@ import { Html5Qrcode } from "html5-qrcode";
 import { DndContext, closestCenter, PointerSensor, TouchSensor, useSensor, useSensors, type DragEndEvent } from "@dnd-kit/core";
 import { SortableContext, verticalListSortingStrategy, useSortable, arrayMove } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
-import { registerPublicSpace, unregisterPublicSpace, searchPublicSpaces, fetchPublicTags, maybeHeartbeat, sendJoinRequest, fetchJoinRequests, respondJoinRequest, loadPendingRequests, savePendingRequest, removePendingRequest, sendSpaceSync, redeemFskCode, maybeFskHeartbeat, enableCaldavToken, disableCaldavToken, buildCaldavFeedUrl, initSpaceSubscription, fetchSpaceSubscription, paySpaceSubscription, setSpaceAutoRenew, type PublicSpace, type JoinRequest, type PendingJoinRequest, type SpaceSyncPayload, type SpaceFeatures, type SpaceReport } from "@/app/lib/spaces-api";
+import { registerPublicSpace, unregisterPublicSpace, searchPublicSpaces, fetchPublicTags, maybeHeartbeat, sendJoinRequest, fetchJoinRequests, respondJoinRequest, loadPendingRequests, savePendingRequest, removePendingRequest, sendSpaceSync, redeemFskCode, maybeFskHeartbeat, enableCaldavToken, disableCaldavToken, buildCaldavFeedUrl, initSpaceSubscription, fetchSpaceSubscription, paySpaceSubscription, setSpaceAutoRenew, checkUrlSlugAvailable, fetchSpaceUrlRequest, submitSpaceUrlRequest, type PublicSpace, type JoinRequest, type PendingJoinRequest, type SpaceSyncPayload, type SpaceFeatures, type SpaceReport, type SpaceUrlRequest, type UrlSlugReason } from "@/app/lib/spaces-api";
 import { applyTopUpToSpacePayState, effectiveSpacePayStatus, ensureSpacePayState, makeInitialSpacePayState, spaceDeleteDaysRemaining, spaceGraceDaysRemaining, spaceShowsGraceBanner, spaceShowsSuspendedOverlay, spaceWritesAllowed, type SpacePayStatus } from "@/app/auth/space-subscription";
 import { setSoftBlock, listSoftBlocks, revokeSoftBlock, findActiveBlock as findActiveSoftBlock, formatBlockExpiry, type SoftBlock, type SoftBlockScope, type SoftBlockSuggestion } from "@/app/lib/soft-blocks";
 import { PAY_TOP_UP_PRICE, formatDateDE as formatPayDateDE, daysUntilIso } from "@/app/lib/pay-status";
@@ -1052,6 +1052,21 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   const [fskFreischaltcode, setFskFreischaltcode] = useState("");
   // 1168 Sub c: Voucher-Stub im Raum-Abo (9.3-Pattern, ohne Funktion).
   const [roomVoucherCode, setRoomVoucherCode] = useState("");
+  // 1178a: Öffentliche URL — Antrag-Flow
+  const [urlRequest, setUrlRequest] = useState<SpaceUrlRequest | null>(null);
+  const [urlRequestLoading, setUrlRequestLoading] = useState(false);
+  const [urlSheetOpen, setUrlSheetOpen] = useState(false);
+  const [urlSlug, setUrlSlug] = useState("");
+  const [urlSlugStatus, setUrlSlugStatus] = useState<"idle" | "checking" | "available" | "invalid_format" | "reserved" | "taken">("idle");
+  const [urlName, setUrlName] = useState("");
+  const [urlStreet, setUrlStreet] = useState("");
+  const [urlPlz, setUrlPlz] = useState("");
+  const [urlCity, setUrlCity] = useState("");
+  const [urlCountry, setUrlCountry] = useState("Deutschland");
+  const [urlContact, setUrlContact] = useState("");
+  const [urlNotes, setUrlNotes] = useState("");
+  const [urlDisclaimer, setUrlDisclaimer] = useState(false);
+  const [urlSubmitting, setUrlSubmitting] = useState(false);
 
   // News/Posts
   const [showCreatePost, setShowCreatePost] = useState(false);
@@ -1385,6 +1400,42 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     return () => { cancelled = true; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedSpace?.id, view]);
+
+  // 1178a: Slug-Verfügbarkeit (debounced) prüfen, sobald der Gründer im
+  // Antrag-Sheet etwas in das Slug-Feld tippt.
+  useEffect(() => {
+    if (!urlSheetOpen) return;
+    const slug = urlSlug.trim().toLowerCase();
+    if (!slug) { setUrlSlugStatus("idle"); return; }
+    setUrlSlugStatus("checking");
+    let cancelled = false;
+    const timer = setTimeout(async () => {
+      const r = await checkUrlSlugAvailable(slug);
+      if (cancelled) return;
+      if (r.available) setUrlSlugStatus("available");
+      else setUrlSlugStatus((r.reason as any) ?? "invalid_format");
+    }, 350);
+    return () => { cancelled = true; clearTimeout(timer); };
+  }, [urlSlug, urlSheetOpen]);
+
+  // 1178a: Aktuellen Status des URL-Antrags laden, sobald der Gründer in den
+  // Settings-Tab eines Raumes wechselt. Nur Gründer brauchen den Stand.
+  useEffect(() => {
+    if (!selectedSpace || view !== "detail" || activeTab !== "settings") return;
+    if (selectedSpace.id === AREGOLAND_OFFICIAL_ID) return;
+    if (selectedSpace.founderId !== identity?.aregolandId) {
+      setUrlRequest(null);
+      return;
+    }
+    let cancelled = false;
+    setUrlRequestLoading(true);
+    fetchSpaceUrlRequest(selectedSpace.id).then(req => {
+      if (cancelled) return;
+      setUrlRequest(req);
+    }).finally(() => { if (!cancelled) setUrlRequestLoading(false); });
+    return () => { cancelled = true; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selectedSpace?.id, view, activeTab]);
 
   // Aufgabe 1082: beim Mount Snapshot aller eigenen öffentlichen Räume an Subscriber pushen.
   // Damit wird der server-seitige Feed-Cache initial seeded — sonst sehen frisch
@@ -7652,6 +7703,132 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                       )}
                   </SettingsSection>
 
+                  {/* ── Öffentliche URL — Antrag-Flow (Aufgabe 1178a) ── */}
+                  <SettingsSection
+                    id="publicUrl"
+                    icon={<Globe size={16} />}
+                    title={t('spaces.publicUrlTitle')}
+                    visible={myRole === "founder"}
+                    isOpen={settingsOpen["publicUrl"] ?? false}
+                    onToggle={() => toggleSection("publicUrl")}
+                  >
+                    {(() => {
+                      const isPublic = (selectedSpace.visibility ?? "private") === "public";
+                      const status = urlRequest?.status ?? (urlRequest ? "pending" : null);
+                      const issueNumber = urlRequest?.forgejo_issue_number ?? null;
+                      const slug = urlRequest?.slug_wish ?? null;
+                      return (
+                        <div className="space-y-4">
+                          {/* Status-Anzeige */}
+                          {urlRequestLoading && !urlRequest && (
+                            <div className="flex items-center gap-2 bg-gray-900/50 rounded-xl p-3">
+                              <div className="w-3 h-3 rounded-full bg-gray-500 animate-pulse" />
+                              <p className="text-sm text-gray-400">{t('spaces.publicUrlStatusLoading')}</p>
+                            </div>
+                          )}
+                          {!urlRequestLoading && !urlRequest && (
+                            <div className="flex items-center gap-3 bg-gray-900/50 rounded-xl p-3">
+                              <div className="w-3 h-3 rounded-full bg-gray-500" />
+                              <div>
+                                <p className="text-sm font-medium">{t('spaces.publicUrlStatusNone')}</p>
+                                <p className="text-[10px] text-gray-500">{t('spaces.publicUrlStatusNoneHint')}</p>
+                              </div>
+                            </div>
+                          )}
+                          {urlRequest && status === "pending" && (
+                            <div className="flex items-center gap-3 bg-amber-500/10 border border-amber-500/20 rounded-xl p-3">
+                              <div className="w-3 h-3 rounded-full bg-amber-400" />
+                              <div className="flex-1 min-w-0">
+                                <p className="text-sm font-medium text-amber-300">{t('spaces.publicUrlStatusPending', { number: issueNumber ?? '–' })}</p>
+                                <p className="text-[10px] text-amber-300/70 truncate">{t('spaces.publicUrlStatusPendingHint', { slug: slug ?? '' })}</p>
+                              </div>
+                              {urlRequest.html_url && (
+                                <button
+                                  onClick={() => window.open(urlRequest.html_url!, '_blank')}
+                                  className="shrink-0 text-[10px] font-medium text-amber-300 hover:text-amber-200 underline"
+                                >
+                                  {t('spaces.publicUrlOpenIssue')}
+                                </button>
+                              )}
+                            </div>
+                          )}
+                          {urlRequest && status === "approved" && slug && (
+                            <div className="space-y-2">
+                              <div className="flex items-center gap-3 bg-green-500/10 border border-green-500/20 rounded-xl p-3">
+                                <div className="w-3 h-3 rounded-full bg-green-400" />
+                                <div className="flex-1 min-w-0">
+                                  <p className="text-sm font-medium text-green-300">{t('spaces.publicUrlStatusActive')}</p>
+                                  <p className="text-[10px] text-green-300/70 font-mono truncate">aregoland.eu/{slug}</p>
+                                </div>
+                              </div>
+                              <div className="flex gap-2">
+                                <button
+                                  onClick={() => {
+                                    navigator.clipboard?.writeText(`https://aregoland.eu/${slug}`);
+                                    onShowToast?.(t('spaces.publicUrlCopied'));
+                                  }}
+                                  className="flex-1 bg-gray-800 hover:bg-gray-700 text-white font-medium py-2 rounded-xl transition-all text-xs flex items-center justify-center gap-2"
+                                >
+                                  <Copy size={12} />
+                                  {t('spaces.publicUrlCopyUrl')}
+                                </button>
+                                <button
+                                  onClick={() => window.open(`https://aregoland.eu/${slug}`, '_blank')}
+                                  className="flex-1 bg-blue-600 hover:bg-blue-500 text-white font-medium py-2 rounded-xl transition-all text-xs flex items-center justify-center gap-2"
+                                >
+                                  <Globe size={12} />
+                                  {t('spaces.publicUrlOpenWeb')}
+                                </button>
+                              </div>
+                            </div>
+                          )}
+
+                          {/* Erklärung */}
+                          <div className="bg-blue-500/10 border border-blue-500/20 rounded-xl p-3">
+                            <p className="text-xs text-blue-300/80 leading-relaxed">{t('spaces.publicUrlExplanation')}</p>
+                          </div>
+
+                          {/* Antrag-Button-Bereich (nur wenn kein laufender Antrag) */}
+                          {!urlRequest && (
+                            <>
+                              {!isPublic && (
+                                <div className="bg-amber-500/10 border border-amber-500/20 rounded-xl p-3 space-y-2">
+                                  <p className="text-xs text-amber-300/90 leading-relaxed">{t('spaces.publicUrlNotPublicHint')}</p>
+                                  <button
+                                    onClick={() => toggleSection("visibility")}
+                                    className="text-[11px] font-medium text-amber-300 hover:text-amber-200 underline"
+                                  >
+                                    {t('spaces.publicUrlGoToVisibility')}
+                                  </button>
+                                </div>
+                              )}
+                              <button
+                                disabled={!isPublic}
+                                onClick={() => {
+                                  setUrlSlug("");
+                                  setUrlSlugStatus("idle");
+                                  setUrlName("");
+                                  setUrlStreet("");
+                                  setUrlPlz("");
+                                  setUrlCity("");
+                                  setUrlCountry("Deutschland");
+                                  setUrlContact("");
+                                  setUrlNotes("");
+                                  setUrlDisclaimer(false);
+                                  setUrlSheetOpen(true);
+                                }}
+                                className="w-full bg-blue-600 hover:bg-blue-500 disabled:opacity-40 disabled:cursor-not-allowed text-white font-medium py-2.5 rounded-xl transition-all text-sm flex items-center justify-center gap-2"
+                              >
+                                <Send size={14} />
+                                {t('spaces.publicUrlRequestButton')}
+                              </button>
+                            </>
+                          )}
+                        </div>
+                      );
+                    })()}
+                  </SettingsSection>
+
                   {/* ── Externer Kalender-Feed (Aufgabe 1161) ── */}
                   <SettingsSection
                     id="caldav"
@@ -10918,6 +11095,204 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
             </motion.div>
           );
         })()}
+      </AnimatePresence>
+
+      {/* ── 1178a: URL-Antrag — Bottom-Sheet ── */}
+      <AnimatePresence>
+        {urlSheetOpen && selectedSpace && (
+          <motion.div
+            initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
+            className="fixed inset-0 z-[60] bg-black/70 flex items-end sm:items-center justify-center p-4"
+            onClick={() => !urlSubmitting && setUrlSheetOpen(false)}
+          >
+            <motion.div
+              initial={{ y: 100, opacity: 0 }} animate={{ y: 0, opacity: 1 }} exit={{ y: 100, opacity: 0 }}
+              transition={{ type: "spring", damping: 25, stiffness: 300 }}
+              className="w-full max-w-md bg-gray-900 border border-gray-700/50 rounded-t-2xl sm:rounded-2xl p-5 space-y-4 max-h-[90vh] overflow-y-auto"
+              onClick={e => e.stopPropagation()}
+            >
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-2">
+                  <Globe size={18} className="text-blue-400 shrink-0" />
+                  <h3 className="text-lg font-bold text-white">{t('spaces.publicUrlSheetTitle')}</h3>
+                </div>
+                <button
+                  disabled={urlSubmitting}
+                  onClick={() => setUrlSheetOpen(false)}
+                  className="p-1 text-gray-500 hover:text-white disabled:opacity-40"
+                ><X size={20} /></button>
+              </div>
+
+              <p className="text-xs text-gray-400 leading-relaxed">{t('spaces.publicUrlSheetIntro')}</p>
+
+              {/* Slug-Wunsch */}
+              <div className="space-y-1">
+                <label className="text-[11px] text-gray-500">{t('spaces.publicUrlSlugLabel')}</label>
+                <div className="flex items-center gap-2 bg-gray-900/50 border border-gray-700 rounded-xl px-3 py-2 focus-within:border-blue-500 transition-all">
+                  <span className="text-xs text-gray-500 font-mono">aregoland.eu/</span>
+                  <input
+                    type="text"
+                    value={urlSlug}
+                    onChange={e => setUrlSlug(e.target.value.toLowerCase().replace(/[^a-z0-9_-]/g, ''))}
+                    placeholder="mein-raum"
+                    autoFocus
+                    maxLength={40}
+                    className="flex-1 bg-transparent text-sm text-white placeholder-gray-600 focus:outline-none font-mono"
+                  />
+                  {urlSlugStatus === "checking" && <span className="text-[10px] text-gray-500">…</span>}
+                  {urlSlugStatus === "available" && <Check size={14} className="text-green-400" />}
+                  {(urlSlugStatus === "taken" || urlSlugStatus === "reserved" || urlSlugStatus === "invalid_format") && <X size={14} className="text-red-400" />}
+                </div>
+                {urlSlugStatus === "available" && <p className="text-[10px] text-green-400">{t('spaces.publicUrlSlugAvailable')}</p>}
+                {urlSlugStatus === "taken" && <p className="text-[10px] text-red-400">{t('spaces.publicUrlSlugTaken')}</p>}
+                {urlSlugStatus === "reserved" && <p className="text-[10px] text-red-400">{t('spaces.publicUrlSlugReserved')}</p>}
+                {urlSlugStatus === "invalid_format" && <p className="text-[10px] text-red-400">{t('spaces.publicUrlSlugInvalid')}</p>}
+                <p className="text-[10px] text-gray-600">{t('spaces.publicUrlSlugHint')}</p>
+              </div>
+
+              <div className="space-y-3 pt-2 border-t border-gray-700/50">
+                <p className="text-[11px] font-bold text-gray-400 uppercase tracking-wider">{t('spaces.publicUrlImpressumTitle')}</p>
+
+                <div className="space-y-1">
+                  <label className="text-[11px] text-gray-500">{t('spaces.publicUrlNameLabel')}</label>
+                  <input
+                    type="text" value={urlName} onChange={e => setUrlName(e.target.value)}
+                    placeholder={t('spaces.publicUrlNamePlaceholder')}
+                    className="w-full bg-gray-900/50 border border-gray-700 rounded-xl px-3 py-2 text-sm text-white placeholder-gray-600 focus:outline-none focus:border-blue-500 transition-all"
+                  />
+                </div>
+
+                <div className="space-y-1">
+                  <label className="text-[11px] text-gray-500">{t('spaces.publicUrlStreetLabel')}</label>
+                  <input
+                    type="text" value={urlStreet} onChange={e => setUrlStreet(e.target.value)}
+                    placeholder={t('spaces.publicUrlStreetPlaceholder')}
+                    className="w-full bg-gray-900/50 border border-gray-700 rounded-xl px-3 py-2 text-sm text-white placeholder-gray-600 focus:outline-none focus:border-blue-500 transition-all"
+                  />
+                </div>
+
+                <div className="grid grid-cols-3 gap-2">
+                  <div className="space-y-1">
+                    <label className="text-[11px] text-gray-500">{t('spaces.publicUrlPlzLabel')}</label>
+                    <input
+                      type="text" value={urlPlz} onChange={e => setUrlPlz(e.target.value)}
+                      placeholder="12345"
+                      className="w-full bg-gray-900/50 border border-gray-700 rounded-xl px-3 py-2 text-sm text-white placeholder-gray-600 focus:outline-none focus:border-blue-500 transition-all"
+                    />
+                  </div>
+                  <div className="space-y-1 col-span-2">
+                    <label className="text-[11px] text-gray-500">{t('spaces.publicUrlCityLabel')}</label>
+                    <input
+                      type="text" value={urlCity} onChange={e => setUrlCity(e.target.value)}
+                      placeholder={t('spaces.publicUrlCityPlaceholder')}
+                      className="w-full bg-gray-900/50 border border-gray-700 rounded-xl px-3 py-2 text-sm text-white placeholder-gray-600 focus:outline-none focus:border-blue-500 transition-all"
+                    />
+                  </div>
+                </div>
+
+                <div className="space-y-1">
+                  <label className="text-[11px] text-gray-500">{t('spaces.publicUrlCountryLabel')}</label>
+                  <input
+                    type="text" value={urlCountry} onChange={e => setUrlCountry(e.target.value)}
+                    placeholder="Deutschland"
+                    className="w-full bg-gray-900/50 border border-gray-700 rounded-xl px-3 py-2 text-sm text-white placeholder-gray-600 focus:outline-none focus:border-blue-500 transition-all"
+                  />
+                </div>
+
+                <div className="space-y-1">
+                  <label className="text-[11px] text-gray-500">{t('spaces.publicUrlContactLabel')}</label>
+                  <input
+                    type="text" value={urlContact} onChange={e => setUrlContact(e.target.value)}
+                    placeholder={t('spaces.publicUrlContactPlaceholder')}
+                    className="w-full bg-gray-900/50 border border-gray-700 rounded-xl px-3 py-2 text-sm text-white placeholder-gray-600 focus:outline-none focus:border-blue-500 transition-all"
+                  />
+                  <p className="text-[10px] text-gray-600">{t('spaces.publicUrlContactHint')}</p>
+                </div>
+              </div>
+
+              <div className="space-y-1 pt-2 border-t border-gray-700/50">
+                <label className="text-[11px] text-gray-500">{t('spaces.publicUrlNotesLabel')}</label>
+                <textarea
+                  value={urlNotes} onChange={e => setUrlNotes(e.target.value)}
+                  placeholder={t('spaces.publicUrlNotesPlaceholder')}
+                  rows={3}
+                  className="w-full bg-gray-900/50 border border-gray-700 rounded-xl px-3 py-2 text-sm text-white placeholder-gray-600 focus:outline-none focus:border-blue-500 transition-all resize-none"
+                />
+              </div>
+
+              <label className="flex items-start gap-2 cursor-pointer pt-2 border-t border-gray-700/50">
+                <input
+                  type="checkbox"
+                  checked={urlDisclaimer}
+                  onChange={e => setUrlDisclaimer(e.target.checked)}
+                  className="mt-0.5 w-4 h-4 accent-blue-500 shrink-0"
+                />
+                <span className="text-[11px] text-gray-300 leading-relaxed">{t('spaces.publicUrlDisclaimer')}</span>
+              </label>
+
+              <button
+                disabled={
+                  urlSubmitting ||
+                  urlSlugStatus !== "available" ||
+                  !urlName.trim() ||
+                  !urlStreet.trim() ||
+                  !urlPlz.trim() ||
+                  !urlCity.trim() ||
+                  !urlCountry.trim() ||
+                  !urlContact.trim() ||
+                  !urlDisclaimer
+                }
+                onClick={async () => {
+                  if (!identity || !selectedSpace) return;
+                  setUrlSubmitting(true);
+                  try {
+                    const impressumAddress = [
+                      urlStreet.trim(),
+                      `${urlPlz.trim()} ${urlCity.trim()}`.trim(),
+                      urlCountry.trim(),
+                    ].filter(Boolean).join('\n');
+                    const result = await submitSpaceUrlRequest({
+                      space_id: selectedSpace.id,
+                      gruender_id: identity.aregolandId,
+                      slug_wish: urlSlug.trim().toLowerCase(),
+                      impressum_name: urlName.trim(),
+                      impressum_address: impressumAddress,
+                      impressum_contact: urlContact.trim(),
+                      anmerkung: urlNotes.trim(),
+                      version: (window as any).__APP_VERSION ?? '',
+                      platform: /Mobi|Android/i.test(navigator.userAgent) ? 'Mobile' : 'Desktop',
+                    });
+                    if (result.ok) {
+                      const fresh = await fetchSpaceUrlRequest(selectedSpace.id);
+                      setUrlRequest(fresh);
+                      setUrlSheetOpen(false);
+                      onShowToast?.(t('spaces.publicUrlSentToast', { number: result.issue_number ?? '–' }));
+                    } else if (result.reason === 'taken') {
+                      setUrlSlugStatus('taken');
+                      onShowToast?.(t('spaces.publicUrlSlugTaken'), 'warning');
+                    } else if (result.reason === 'reserved') {
+                      setUrlSlugStatus('reserved');
+                      onShowToast?.(t('spaces.publicUrlSlugReserved'), 'warning');
+                    } else if (result.reason === 'invalid_format') {
+                      setUrlSlugStatus('invalid_format');
+                      onShowToast?.(t('spaces.publicUrlSlugInvalid'), 'warning');
+                    } else if (result.error === 'rate_limited') {
+                      onShowToast?.(t('spaces.publicUrlRateLimited'), 'warning');
+                    } else {
+                      onShowToast?.(t('spaces.publicUrlSubmitFailed'), 'warning');
+                    }
+                  } finally {
+                    setUrlSubmitting(false);
+                  }
+                }}
+                className="w-full bg-blue-600 hover:bg-blue-500 disabled:opacity-40 disabled:cursor-not-allowed text-white font-bold py-2.5 rounded-xl transition-all text-sm flex items-center justify-center gap-2"
+              >
+                <Send size={14} />
+                {urlSubmitting ? t('spaces.publicUrlSubmitting') : t('spaces.publicUrlSubmit')}
+              </button>
+            </motion.div>
+          </motion.div>
+        )}
       </AnimatePresence>
       </>
     );

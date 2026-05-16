@@ -564,3 +564,68 @@ export async function maybeFskHeartbeat(spaceId: string): Promise<void> {
     localStorage.setItem(FSK_HEARTBEAT_KEY, JSON.stringify(map));
   }
 }
+
+// ── Öffentliche URL — Antrag-Flow (Aufgabe 1178a) ──────────────────────────
+
+export type UrlSlugReason = 'invalid_format' | 'reserved' | 'taken';
+
+export interface SpaceUrlRequest {
+  id: number;
+  slug_wish: string;
+  forgejo_issue_number: number | null;
+  status: 'pending' | 'approved' | 'rejected';
+  created_at: string;
+  updated_at: string;
+  html_url: string | null;
+}
+
+/** Prüft, ob ein Slug für die öffentliche URL noch verfügbar ist. */
+export async function checkUrlSlugAvailable(slug: string): Promise<{ available: boolean; reason?: UrlSlugReason }> {
+  try {
+    const res = await fetch(`${BASE}/space-url-slug-available?slug=${encodeURIComponent(slug)}`);
+    if (!res.ok) return { available: false, reason: 'invalid_format' };
+    return await res.json();
+  } catch {
+    return { available: false, reason: 'invalid_format' };
+  }
+}
+
+/** Lädt den aktuellen URL-Antrag-Status für einen Raum (oder null). */
+export async function fetchSpaceUrlRequest(spaceId: string): Promise<SpaceUrlRequest | null> {
+  try {
+    const res = await fetch(`${BASE}/space-url-request?space_id=${encodeURIComponent(spaceId)}`);
+    if (!res.ok) return null;
+    const data = await res.json();
+    return data.request ?? null;
+  } catch {
+    return null;
+  }
+}
+
+/** Reicht einen URL-Antrag ein. Server legt parallel ein Forgejo-Issue an. */
+export async function submitSpaceUrlRequest(data: {
+  space_id: string;
+  gruender_id: string;
+  slug_wish: string;
+  impressum_name: string;
+  impressum_address: string;
+  impressum_contact: string;
+  anmerkung?: string;
+  version?: string;
+  platform?: string;
+}): Promise<{ ok: true; request_id: number; issue_number: number | null; html_url: string | null } | { ok: false; error: string; reason?: UrlSlugReason }> {
+  try {
+    const res = await fetch(`${BASE}/space-url-request`, {
+      method: 'POST',
+      headers: JSON_HEADERS,
+      body: JSON.stringify(data),
+    });
+    const json = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      return { ok: false, error: json.error || `http_${res.status}`, reason: json.reason };
+    }
+    return { ok: true, request_id: json.request_id, issue_number: json.issue_number ?? null, html_url: json.html_url ?? null };
+  } catch (e: any) {
+    return { ok: false, error: 'network_error' };
+  }
+}
