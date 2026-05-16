@@ -1746,7 +1746,6 @@ export default function App() {
                 guestPermissions: space.guestPermissions ?? { readChats: true },
                 settings: space.settings ?? {},
                 appearance,
-                isImplicit: space.isImplicit,
               };
               sendSpaceSync(msg.requester_id, payload).catch(() => {});
             }
@@ -1813,7 +1812,6 @@ export default function App() {
               visibility: msg.visibility ?? 'private',
               settings: msg.settings ?? existing[idx]?.settings ?? {},
               createdAt: existing[idx]?.createdAt ?? new Date().toISOString(),
-              isImplicit: msg.isImplicit ?? existing[idx]?.isImplicit,
             };
             if (idx >= 0) {
               existing[idx] = mergedSpace;
