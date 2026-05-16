@@ -32,6 +32,12 @@ export interface SubscribedEvent {
   event_time: string | null;
   event_location: string | null;
   updated_at: string;
+  // Aufgabe 1161: erweiterte Felder für RFC-5545-treuen externen CalDAV-Feed.
+  // Bleiben für 5.31-interne Subscriber optional — alte Snapshots ohne diese
+  // Felder bleiben kompatibel.
+  event_end_time?: string | null;
+  description?: string | null;
+  rrule?: string | null;
 }
 
 // ── Storage ──────────────────────────────────────────────────────────────────
@@ -205,6 +211,9 @@ export async function broadcastSpaceCalendar(spaceId: string, events: Array<{
   event_date: string;
   event_time?: string | null;
   event_location?: string | null;
+  event_end_time?: string | null;
+  description?: string | null;
+  rrule?: string | null;
 }>): Promise<boolean> {
   try {
     const res = await fetch(`${BASE}/spaces/${encodeURIComponent(spaceId)}/calendar-broadcast`, {

@@ -8,7 +8,7 @@ import {
   Pin, ThumbsUp, MessageSquare, Megaphone, Newspaper, Send, Lock, Layers,
   Paperclip, Mic, Play, Pause, Download, AtSign, Image as ImageIcon, FileText, Square,
   Search, Tag, CheckCircle2, Hammer, Sparkles, Map, ArrowUpDown, SortAsc, EyeOff, Camera, RotateCcw, Copy, LogOut, Phone, Video,
-  ClipboardList, Filter, Bell, BellOff, BarChart3, ListChecks
+  ClipboardList, Filter, Bell, BellOff, BarChart3, ListChecks, Rss
 } from "lucide-react";
 import { useTranslation } from 'react-i18next';
 import i18n from '@/i18n/i18n';
@@ -31,7 +31,7 @@ import { Html5Qrcode } from "html5-qrcode";
 import { DndContext, closestCenter, PointerSensor, TouchSensor, useSensor, useSensors, type DragEndEvent } from "@dnd-kit/core";
 import { SortableContext, verticalListSortingStrategy, useSortable, arrayMove } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
-import { registerPublicSpace, unregisterPublicSpace, searchPublicSpaces, fetchPublicTags, maybeHeartbeat, sendJoinRequest, fetchJoinRequests, respondJoinRequest, loadPendingRequests, savePendingRequest, removePendingRequest, sendSpaceSync, redeemFskCode, maybeFskHeartbeat, type PublicSpace, type JoinRequest, type PendingJoinRequest, type SpaceSyncPayload } from "@/app/lib/spaces-api";
+import { registerPublicSpace, unregisterPublicSpace, searchPublicSpaces, fetchPublicTags, maybeHeartbeat, sendJoinRequest, fetchJoinRequests, respondJoinRequest, loadPendingRequests, savePendingRequest, removePendingRequest, sendSpaceSync, redeemFskCode, maybeFskHeartbeat, enableCaldavToken, disableCaldavToken, buildCaldavFeedUrl, type PublicSpace, type JoinRequest, type PendingJoinRequest, type SpaceSyncPayload } from "@/app/lib/spaces-api";
 import { loadSubscriptions, subscribeToSpaceCalendar, unsubscribeFromSpaceCalendar, broadcastSpaceCalendar, subscribeSubscriptionsChanged } from "@/app/lib/calendar-subscriptions";
 import { SeenSet, SpaceVersionStore, MAX_HOP_COUNT, buildDigest, computeBackfill, randomBackfillDelay, type SpaceVersionMeta } from "@/app/lib/gossip";
 import QRCodeSvg from "react-qr-code";
@@ -613,6 +613,12 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   const [inviteCodeCopied, setInviteCodeCopied] = useState(false);
   const [settingsInviteOpen, setSettingsInviteOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState<Record<string, boolean>>({});
+  // Aufgabe 1161: externer CalDAV-Feed pro Raum (Token lazy-geladen sobald
+  // die Sektion erstmals geöffnet wird; Werte beim Wechsel des selectedSpace
+  // bewusst nicht zurückgesetzt — beim nächsten Section-Open wird neu geladen).
+  const [caldavToken, setCaldavToken] = useState<string | null>(null);
+  const [caldavLoading, setCaldavLoading] = useState(false);
+  const [caldavCopied, setCaldavCopied] = useState(false);
   // Single-Open-Akkordeon: das Öffnen einer Sektion schließt jede andere offene Sektion
   // (inkl. der separat verwalteten QR-Code-Sektion).
   const toggleSection = (key: string) => {
@@ -958,6 +964,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
               event_date: p.eventDate!,
               event_time: p.eventTime ?? null,
               event_location: p.eventLocation ?? null,
+              description: p.text ?? null,
             }));
           if (events.length > 0) broadcastSpaceCalendar(s.id, events).catch(() => {});
         }
@@ -1792,6 +1799,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
         event_date: p.eventDate!,
         event_time: p.eventTime ?? null,
         event_location: p.eventLocation ?? null,
+        description: p.text ?? null,
       }));
     broadcastSpaceCalendar(space.id, events).catch(() => {});
   }, []);
@@ -5761,6 +5769,135 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                           </div>
                         </div>
                       )}
+                  </SettingsSection>
+
+                  {/* ── Externer Kalender-Feed (Aufgabe 1161) ── */}
+                  <SettingsSection
+                    id="caldav"
+                    icon={<Rss size={16} />}
+                    title={t('spaces.caldavFeedTitle')}
+                    visible={canSeeSection("visibility") && (selectedSpace.visibility ?? "private") === "public"}
+                    isOpen={settingsOpen["caldav"] ?? false}
+                    onToggle={() => {
+                      const willOpen = !settingsOpen["caldav"];
+                      toggleSection("caldav");
+                      if (willOpen && identity && (selectedSpace.visibility ?? "private") === "public") {
+                        // Beim Aufklappen: idempotent fragen, ob ein Token existiert.
+                        // Server liefert den bestehenden Token oder erzeugt einen frischen.
+                        setCaldavLoading(true);
+                        // Bewusst KEIN regenerate=true beim Aufklappen — sonst würde
+                        // jedes Öffnen die laufenden Drittanbieter-Abos zerstören.
+                        // Stattdessen: wir wissen vorher nicht, ob der Token existiert.
+                        // Lösung: erst lokal cachen (sessionStorage) — wenn nichts da
+                        // ist, leer lassen und auf den „Aktivieren"-Klick warten.
+                        try {
+                          const cached = sessionStorage.getItem(`aregoland_caldav_${selectedSpace.id}`);
+                          setCaldavToken(cached || null);
+                        } catch { setCaldavToken(null); }
+                        setCaldavLoading(false);
+                      }
+                    }}
+                  >
+                    <p className="text-[11px] text-gray-400 leading-relaxed">
+                      {t('spaces.caldavFeedDesc')}
+                    </p>
+                    {!caldavToken && (
+                      <button
+                        disabled={caldavLoading || !identity}
+                        onClick={async () => {
+                          if (!identity) return;
+                          setCaldavLoading(true);
+                          const token = await enableCaldavToken(selectedSpace.id, identity.aregolandId, false);
+                          setCaldavLoading(false);
+                          if (token) {
+                            setCaldavToken(token);
+                            try { sessionStorage.setItem(`aregoland_caldav_${selectedSpace.id}`, token); } catch {}
+                            onShowToast?.(t('spaces.caldavFeedEnabledToast'), 'info');
+                          } else {
+                            onShowToast?.(t('spaces.caldavFeedError'), 'warning');
+                          }
+                        }}
+                        className="w-full py-2.5 rounded-xl bg-blue-500/10 border border-blue-500/30 text-blue-300 text-sm font-semibold hover:bg-blue-500/20 transition-colors disabled:opacity-50"
+                      >
+                        {caldavLoading ? '…' : t('spaces.caldavFeedEnable')}
+                      </button>
+                    )}
+                    {caldavToken && (
+                      <div className="space-y-2">
+                        <div className="bg-gray-800/60 border border-gray-700/50 rounded-xl p-3">
+                          <p className="text-[10px] font-bold text-gray-500 uppercase tracking-wider mb-1">{t('spaces.caldavFeedUrlLabel')}</p>
+                          <p className="text-[11px] font-mono text-blue-300 break-all leading-snug select-all">
+                            {buildCaldavFeedUrl(selectedSpace.id, caldavToken)}
+                          </p>
+                        </div>
+                        <div className="flex gap-2">
+                          <button
+                            onClick={async () => {
+                              const url = buildCaldavFeedUrl(selectedSpace.id, caldavToken);
+                              try {
+                                await navigator.clipboard.writeText(url);
+                                setCaldavCopied(true);
+                                onShowToast?.(t('spaces.caldavFeedCopied'), 'info');
+                                setTimeout(() => setCaldavCopied(false), 2000);
+                              } catch {
+                                onShowToast?.(t('spaces.caldavFeedCopyError'), 'warning');
+                              }
+                            }}
+                            className="flex-1 flex items-center justify-center gap-1.5 py-2 rounded-xl bg-blue-500/10 border border-blue-500/30 text-blue-300 text-[12px] font-semibold hover:bg-blue-500/20 transition-colors"
+                          >
+                            {caldavCopied ? <Check size={14} /> : <Copy size={14} />}
+                            {caldavCopied ? t('spaces.caldavFeedCopiedShort') : t('spaces.caldavFeedCopyBtn')}
+                          </button>
+                          <button
+                            disabled={caldavLoading || !identity}
+                            onClick={async () => {
+                              if (!identity) return;
+                              if (!window.confirm(t('spaces.caldavFeedRegenerateConfirm'))) return;
+                              setCaldavLoading(true);
+                              const token = await enableCaldavToken(selectedSpace.id, identity.aregolandId, true);
+                              setCaldavLoading(false);
+                              if (token) {
+                                setCaldavToken(token);
+                                try { sessionStorage.setItem(`aregoland_caldav_${selectedSpace.id}`, token); } catch {}
+                                onShowToast?.(t('spaces.caldavFeedRegenerated'), 'info');
+                              } else {
+                                onShowToast?.(t('spaces.caldavFeedError'), 'warning');
+                              }
+                            }}
+                            className="flex-1 flex items-center justify-center gap-1.5 py-2 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-300 text-[12px] font-semibold hover:bg-amber-500/20 transition-colors disabled:opacity-50"
+                          >
+                            <RotateCcw size={14} />
+                            {t('spaces.caldavFeedRegenerate')}
+                          </button>
+                        </div>
+                        <button
+                          disabled={caldavLoading || !identity}
+                          onClick={async () => {
+                            if (!identity) return;
+                            if (!window.confirm(t('spaces.caldavFeedDisableConfirm'))) return;
+                            setCaldavLoading(true);
+                            const ok = await disableCaldavToken(selectedSpace.id, identity.aregolandId);
+                            setCaldavLoading(false);
+                            if (ok) {
+                              setCaldavToken(null);
+                              try { sessionStorage.removeItem(`aregoland_caldav_${selectedSpace.id}`); } catch {}
+                              onShowToast?.(t('spaces.caldavFeedDisabledToast'), 'info');
+                            } else {
+                              onShowToast?.(t('spaces.caldavFeedError'), 'warning');
+                            }
+                          }}
+                          className="w-full py-2 rounded-xl bg-rose-500/10 border border-rose-500/30 text-rose-300 text-[12px] font-semibold hover:bg-rose-500/20 transition-colors disabled:opacity-50"
+                        >
+                          {t('spaces.caldavFeedDisable')}
+                        </button>
+                      </div>
+                    )}
+                    <div className="bg-blue-500/5 border border-blue-500/20 rounded-xl p-3">
+                      <p className="text-[10px] font-bold text-blue-400 uppercase tracking-wider mb-1">{t('spaces.caldavFeedHowToTitle')}</p>
+                      <p className="text-[11px] text-blue-300/80 leading-relaxed whitespace-pre-line">
+                        {t('spaces.caldavFeedHowToBody')}
+                      </p>
+                    </div>
                   </SettingsSection>
 
                   {/* ── Menschen (Floating + Benachrichtigungen) ── */}

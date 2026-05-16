@@ -60,6 +60,56 @@ export async function unregisterPublicSpace(spaceId: string, gruenderId: string)
   }
 }
 
+// ── Externer CalDAV-ICS-Feed (Aufgabe 1161) ─────────────────────────────────
+// Drittanbieter-Kalender-Apps (Apple, Google, Thunderbird) können einen
+// öffentlichen Raum als read-only iCalendar abonnieren. Der Toggle in den
+// Raum-Settings ruft enableCaldavToken auf, „Neu generieren" denselben Endpoint
+// (Server vergibt frischen Token, alte URL geht ins 401), Toggle-off ruft
+// disableCaldavToken. Die URL zum Reinkopieren in die Drittanbieter-App baut
+// das UI selbst (siehe buildCaldavFeedUrl).
+
+/**
+ * Externen ICS-Feed aktivieren (idempotent — wenn schon vorhanden, kommt der
+ * bestehende Token zurück). Mit `regenerate: true` immer einen frischen Token
+ * vergeben — die alte URL bekommt danach 401.
+ */
+export async function enableCaldavToken(spaceId: string, gruenderId: string, regenerate = false): Promise<string | null> {
+  try {
+    const res = await fetch(`${BASE}/spaces/${encodeURIComponent(spaceId)}/caldav-token`, {
+      method: 'POST',
+      headers: JSON_HEADERS,
+      body: JSON.stringify({ gruender_id: gruenderId, regenerate }),
+    });
+    if (!res.ok) return null;
+    const data = await res.json();
+    return typeof data?.caldav_token === 'string' ? data.caldav_token : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Externen ICS-Feed deaktivieren — bestehende URL geht danach ins 404. */
+export async function disableCaldavToken(spaceId: string, gruenderId: string): Promise<boolean> {
+  try {
+    const res = await fetch(`${BASE}/spaces/${encodeURIComponent(spaceId)}/caldav-token`, {
+      method: 'DELETE',
+      headers: JSON_HEADERS,
+      body: JSON.stringify({ gruender_id: gruenderId }),
+    });
+    return res.ok;
+  } catch {
+    return false;
+  }
+}
+
+/** Volle ICS-URL für eine Drittanbieter-App. Origin = aktueller Browser-Host. */
+export function buildCaldavFeedUrl(spaceId: string, token: string): string {
+  const origin = typeof window !== 'undefined' && window.location?.origin
+    ? window.location.origin
+    : '';
+  return `${origin}/spaces/${encodeURIComponent(spaceId)}/calendar.ics?token=${encodeURIComponent(token)}`;
+}
+
 /** Öffentliche Spaces suchen */
 export async function searchPublicSpaces(params?: {
   sprache?: string;

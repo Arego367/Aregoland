@@ -16,6 +16,10 @@
  *  POST /spaces/:id/calendar-broadcast     → Event-Snapshot pushen (Mitglied)
  *  GET  /spaces/:id/calendar-feed?token=…  → Subscriber pulled Events
  *
+ *  POST /spaces/:id/caldav-token            → Externen CalDAV-ICS-Feed aktivieren/regenerieren (Gründer)
+ *  DELETE /spaces/:id/caldav-token          → Externen CalDAV-ICS-Feed deaktivieren (Gründer)
+ *  GET  /spaces/:id/calendar.ics?token=…    → RFC 5545 iCalendar-Feed für Drittanbieter (read-only)
+ *
  *  POST /join-request          → Beitrittsanfrage stellen
  *  GET  /join-requests/:id     → Ausstehende Anfragen für Gründer
  *  POST /join-request/respond  → Anfrage genehmigen oder ablehnen
@@ -137,6 +141,9 @@ async function initDb() {
       inactivity_policy TEXT DEFAULT 'delete'
     )
   `);
+  // Aufgabe 1161: opaker Token für read-only iCalendar-Feed an Drittanbieter
+  // (Apple Kalender / Google Calendar / Thunderbird). NULL = Toggle aus.
+  try { db.run(`ALTER TABLE public_spaces ADD COLUMN caldav_token TEXT DEFAULT NULL`); } catch {}
   db.run(`
     CREATE TABLE IF NOT EXISTS join_requests (
       id                 INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -380,6 +387,11 @@ async function initDb() {
     )
   `);
   db.run(`CREATE INDEX IF NOT EXISTS idx_calendar_feed_space ON calendar_feed(space_id)`);
+  // Aufgabe 1161: zusätzliche Felder für RFC-5545-Treue im externen CalDAV-Feed.
+  // Werden vom Mitglied-Broadcast befüllt; alte Snapshots bleiben kompatibel (NULL).
+  try { db.run(`ALTER TABLE calendar_feed ADD COLUMN event_end_time TEXT DEFAULT NULL`); } catch {}
+  try { db.run(`ALTER TABLE calendar_feed ADD COLUMN description    TEXT DEFAULT NULL`); } catch {}
+  try { db.run(`ALTER TABLE calendar_feed ADD COLUMN rrule          TEXT DEFAULT NULL`); } catch {}
 
   // Aufgabe 1137a: Tombstone-Liste für endgültig gelöschte Aregoland-IDs.
   // Enthält ausschließlich den öffentlichen Identifier — keinen Konto-Zustand,
@@ -993,6 +1005,122 @@ function readBody(req) {
   });
 }
 
+// ── ICS-Builder (RFC 5545) ─────────────────────────────────────────────────
+// Aufgabe 1161: minimaler iCalendar-Generator für den externen CalDAV-Feed.
+// Kein Dritt-Lib — VCALENDAR/VEVENT als Strings, Text-Escaping nach
+// 3.3.11 (Komma/Semikolon/Backslash/Newline) und Line-Folding nach 3.1 (75
+// Oktett-Zeilen → Fortsetzung mit CRLF + Space). UID = post_id@aregoland,
+// DTSTART/DTEND in UTC (mit „Z") wenn Uhrzeit vorhanden, sonst Ganztag
+// (VALUE=DATE). RRULE wird wörtlich übernommen, falls vorhanden — der Client
+// hat sie bereits in RFC-5545-Form aufgebaut (Aregoland-RRULE-Lib, siehe 5.5).
+function escapeIcsText(value) {
+  return String(value ?? '')
+    .replace(/\\/g, '\\\\')
+    .replace(/;/g, '\\;')
+    .replace(/,/g, '\\,')
+    .replace(/\r\n|\r|\n/g, '\\n');
+}
+
+function foldIcsLine(line) {
+  const out = [];
+  let buf = Buffer.from(line, 'utf8');
+  // Erste Zeile: max 75 Oktette. Folgezeilen: max 74 Oktette + führendes Space.
+  const FIRST_MAX = 75;
+  const CONT_MAX = 74;
+  if (buf.length <= FIRST_MAX) return line;
+  out.push(buf.slice(0, FIRST_MAX).toString('utf8'));
+  buf = buf.slice(FIRST_MAX);
+  while (buf.length > CONT_MAX) {
+    out.push(' ' + buf.slice(0, CONT_MAX).toString('utf8'));
+    buf = buf.slice(CONT_MAX);
+  }
+  if (buf.length) out.push(' ' + buf.toString('utf8'));
+  return out.join('\r\n');
+}
+
+// Wandelt YYYY-MM-DD + optional HH:mm in UTC-Stempel. Annahme: lokale Server-
+// Zeit gleich Europe/Berlin — gleicher Vereinfachungs-Pfad wie der bestehende
+// .ics-Export im Client (siehe 5.42). Wenn keine Uhrzeit vorhanden ist, wird
+// Ganztag-Format zurückgegeben.
+function toIcsDateTime(dateStr, timeStr) {
+  const [y, m, d] = String(dateStr).split('-').map(n => Number(n));
+  if (!y || !m || !d) return null;
+  if (!timeStr) {
+    return { value: `${y.toString().padStart(4, '0')}${m.toString().padStart(2, '0')}${d.toString().padStart(2, '0')}`, allDay: true };
+  }
+  const [hh, mm] = String(timeStr).split(':').map(n => Number(n));
+  // Datum + Uhrzeit als Europe/Berlin interpretieren und in UTC umrechnen.
+  // JS `new Date(y, m-1, d, hh, mm)` interpretiert in lokaler Zeit des Servers.
+  const local = new Date(y, m - 1, d, hh || 0, mm || 0, 0);
+  const pad = n => n.toString().padStart(2, '0');
+  const value = `${local.getUTCFullYear()}${pad(local.getUTCMonth() + 1)}${pad(local.getUTCDate())}T${pad(local.getUTCHours())}${pad(local.getUTCMinutes())}${pad(local.getUTCSeconds())}Z`;
+  return { value, allDay: false };
+}
+
+function buildIcs({ spaceId, spaceName, events }) {
+  const lines = [];
+  const push = (line) => lines.push(foldIcsLine(line));
+  push('BEGIN:VCALENDAR');
+  push('VERSION:2.0');
+  push('PRODID:-//Aregoland//Space Calendar//DE');
+  push('CALSCALE:GREGORIAN');
+  push('METHOD:PUBLISH');
+  push(`X-WR-CALNAME:${escapeIcsText(spaceName)}`);
+  push(`X-WR-CALDESC:${escapeIcsText(`Aregoland-Raum ${spaceName}`)}`);
+  const dtstamp = new Date().toISOString().replace(/[-:]/g, '').replace(/\.\d{3}Z$/, 'Z');
+  for (const ev of events) {
+    const dt = toIcsDateTime(ev.event_date, ev.event_time);
+    if (!dt) continue;
+    push('BEGIN:VEVENT');
+    push(`UID:${escapeIcsText(`${ev.post_id}@${spaceId}.aregoland`)}`);
+    push(`DTSTAMP:${dtstamp}`);
+    if (dt.allDay) {
+      push(`DTSTART;VALUE=DATE:${dt.value}`);
+      // Ganztags-DTEND: nächster Tag (RFC 5545 exklusiv).
+      const next = new Date(Date.UTC(
+        Number(String(ev.event_date).slice(0, 4)),
+        Number(String(ev.event_date).slice(5, 7)) - 1,
+        Number(String(ev.event_date).slice(8, 10)) + 1,
+      ));
+      const pad = n => n.toString().padStart(2, '0');
+      const endVal = `${next.getUTCFullYear()}${pad(next.getUTCMonth() + 1)}${pad(next.getUTCDate())}`;
+      push(`DTEND;VALUE=DATE:${endVal}`);
+    } else {
+      push(`DTSTART:${dt.value}`);
+      let endDt = null;
+      if (ev.event_end_time) {
+        endDt = toIcsDateTime(ev.event_date, ev.event_end_time);
+      }
+      if (!endDt) {
+        // Default-Dauer 1h, wenn kein Ende geliefert.
+        const startMs = Date.UTC(
+          Number(dt.value.slice(0, 4)),
+          Number(dt.value.slice(4, 6)) - 1,
+          Number(dt.value.slice(6, 8)),
+          Number(dt.value.slice(9, 11)),
+          Number(dt.value.slice(11, 13)),
+          Number(dt.value.slice(13, 15)),
+        );
+        const end = new Date(startMs + 60 * 60 * 1000);
+        const pad = n => n.toString().padStart(2, '0');
+        endDt = { value: `${end.getUTCFullYear()}${pad(end.getUTCMonth() + 1)}${pad(end.getUTCDate())}T${pad(end.getUTCHours())}${pad(end.getUTCMinutes())}${pad(end.getUTCSeconds())}Z`, allDay: false };
+      }
+      push(`DTEND:${endDt.value}`);
+    }
+    push(`SUMMARY:${escapeIcsText(ev.title)}`);
+    if (ev.description) push(`DESCRIPTION:${escapeIcsText(ev.description)}`);
+    if (ev.event_location) push(`LOCATION:${escapeIcsText(ev.event_location)}`);
+    if (ev.rrule) push(`RRULE:${String(ev.rrule).replace(/^RRULE:/i, '')}`);
+    if (ev.updated_at) {
+      const stamp = new Date(ev.updated_at).toISOString().replace(/[-:]/g, '').replace(/\.\d{3}Z$/, 'Z');
+      push(`LAST-MODIFIED:${stamp}`);
+    }
+    push('END:VEVENT');
+  }
+  push('END:VCALENDAR');
+  return lines.join('\r\n') + '\r\n';
+}
+
 /** Binären Body lesen (max 10 MB für Backup-Dateien). */
 function readBinaryBody(req, maxBytes = 10 * 1024 * 1024) {
   return new Promise((resolve, reject) => {
@@ -1531,9 +1659,9 @@ const server = createServer(async (req, res) => {
       const now = new Date().toISOString();
       db.run(`INSERT INTO calendar_subscriptions (sub_token, space_id, created_at) VALUES (?, ?, ?)`,
         [subToken, spaceId, now]);
-      const feedRows = db.exec(`SELECT post_id, title, event_date, event_time, event_location, updated_at FROM calendar_feed WHERE space_id = ?`, [spaceId]);
-      const events = (feedRows.length ? feedRows[0].values : []).map(([post_id, title, event_date, event_time, event_location, updated_at]) => ({
-        post_id, title, event_date, event_time, event_location, updated_at,
+      const feedRows = db.exec(`SELECT post_id, title, event_date, event_time, event_location, updated_at, event_end_time, description, rrule FROM calendar_feed WHERE space_id = ?`, [spaceId]);
+      const events = (feedRows.length ? feedRows[0].values : []).map(([post_id, title, event_date, event_time, event_location, updated_at, event_end_time, description, rrule]) => ({
+        post_id, title, event_date, event_time, event_location, updated_at, event_end_time, description, rrule,
       }));
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ ok: true, sub_token: subToken, events }));
@@ -1580,10 +1708,13 @@ const server = createServer(async (req, res) => {
         const title = String(ev.title ?? '').slice(0, 200);
         const eventDate = String(ev.event_date ?? '').slice(0, 20);
         const eventTime = ev.event_time ? String(ev.event_time).slice(0, 8) : null;
+        const eventEndTime = ev.event_end_time ? String(ev.event_end_time).slice(0, 8) : null;
         const eventLocation = ev.event_location ? String(ev.event_location).slice(0, 200) : null;
+        const description = ev.description ? String(ev.description).slice(0, 2000) : null;
+        const rrule = ev.rrule ? String(ev.rrule).slice(0, 500) : null;
         if (!postId || !title || !eventDate) continue;
-        db.run(`INSERT OR REPLACE INTO calendar_feed (space_id, post_id, title, event_date, event_time, event_location, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)`,
-          [spaceId, postId, title, eventDate, eventTime, eventLocation, now]);
+        db.run(`INSERT OR REPLACE INTO calendar_feed (space_id, post_id, title, event_date, event_time, event_location, updated_at, event_end_time, description, rrule) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          [spaceId, postId, title, eventDate, eventTime, eventLocation, now, eventEndTime, description, rrule]);
       }
       const subRows = db.exec(`SELECT sub_token FROM calendar_subscriptions WHERE space_id = ?`, [spaceId]);
       const subTokens = subRows.length ? subRows[0].values.map(r => r[0]) : [];
@@ -1621,14 +1752,161 @@ const server = createServer(async (req, res) => {
         res.end(JSON.stringify({ error: 'invalid token' }));
         return;
       }
-      const feedRows = db.exec(`SELECT post_id, title, event_date, event_time, event_location, updated_at FROM calendar_feed WHERE space_id = ?`, [spaceId]);
-      const events = (feedRows.length ? feedRows[0].values : []).map(([post_id, title, event_date, event_time, event_location, updated_at]) => ({
-        post_id, title, event_date, event_time, event_location, updated_at,
+      const feedRows = db.exec(`SELECT post_id, title, event_date, event_time, event_location, updated_at, event_end_time, description, rrule FROM calendar_feed WHERE space_id = ?`, [spaceId]);
+      const events = (feedRows.length ? feedRows[0].values : []).map(([post_id, title, event_date, event_time, event_location, updated_at, event_end_time, description, rrule]) => ({
+        post_id, title, event_date, event_time, event_location, updated_at, event_end_time, description, rrule,
       }));
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ space_id: spaceId, events }));
     } catch {
       res.writeHead(400); res.end();
+    }
+    return;
+  }
+
+  // ── POST /spaces/:id/caldav-token — Externen CalDAV-Feed aktivieren ──────
+  // Aufgabe 1161: nur der Gründer des öffentlichen Raums darf den Toggle setzen.
+  // Body: { gruender_id, regenerate?: boolean }. Idempotent: wenn schon ein
+  // Token gesetzt ist, wird er unverändert zurückgegeben — sonst neu erzeugt.
+  // Mit regenerate=true wird IMMER ein frischer Token vergeben; die alte URL
+  // läuft danach ins 401 (Token-Mismatch).
+  const caldavSetMatch = req.method === 'POST' && req.url?.match(/^\/spaces\/([^/]+)\/caldav-token$/);
+  if (caldavSetMatch) {
+    try {
+      const spaceId = decodeURIComponent(caldavSetMatch[1]);
+      const body = await readBody(req);
+      const { gruender_id, regenerate } = JSON.parse(body);
+      if (!gruender_id) {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'gruender_id erforderlich' }));
+        return;
+      }
+      const existing = db.exec(`SELECT gruender_id, oeffentlich, caldav_token FROM public_spaces WHERE space_id = ?`, [spaceId]);
+      if (!existing.length || !existing[0].values.length) {
+        res.writeHead(404, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'space not found' }));
+        return;
+      }
+      const [foundFounder, oeffentlich, storedToken] = existing[0].values[0];
+      if (foundFounder !== gruender_id) {
+        res.writeHead(403, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'nur der Gründer darf den CalDAV-Feed verwalten' }));
+        return;
+      }
+      if (Number(oeffentlich) !== 1) {
+        res.writeHead(409, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'CalDAV-Feed nur für öffentliche Räume' }));
+        return;
+      }
+      let caldavToken = storedToken;
+      if (!caldavToken || regenerate === true) {
+        const tokenBytes = new Uint8Array(32);
+        globalThis.crypto.getRandomValues(tokenBytes);
+        caldavToken = Array.from(tokenBytes, b => b.toString(16).padStart(2, '0')).join('');
+        db.run(`UPDATE public_spaces SET caldav_token = ? WHERE space_id = ?`, [caldavToken, spaceId]);
+      }
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ ok: true, caldav_token: caldavToken }));
+    } catch {
+      res.writeHead(400); res.end();
+    }
+    return;
+  }
+
+  // ── DELETE /spaces/:id/caldav-token — Externen CalDAV-Feed deaktivieren ─────
+  // Aufgabe 1161: Body { gruender_id }. Setzt caldav_token auf NULL → bestehende
+  // URL gibt danach 404.
+  const caldavDelMatch = req.method === 'DELETE' && req.url?.match(/^\/spaces\/([^/]+)\/caldav-token$/);
+  if (caldavDelMatch) {
+    try {
+      const spaceId = decodeURIComponent(caldavDelMatch[1]);
+      const body = await readBody(req);
+      const { gruender_id } = JSON.parse(body);
+      const existing = db.exec(`SELECT gruender_id FROM public_spaces WHERE space_id = ?`, [spaceId]);
+      if (!existing.length || !existing[0].values.length) {
+        res.writeHead(404); res.end(); return;
+      }
+      if (existing[0].values[0][0] !== gruender_id) {
+        res.writeHead(403, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'nur der Gründer darf den CalDAV-Feed verwalten' }));
+        return;
+      }
+      db.run(`UPDATE public_spaces SET caldav_token = NULL WHERE space_id = ?`, [spaceId]);
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ ok: true }));
+    } catch {
+      res.writeHead(400); res.end();
+    }
+    return;
+  }
+
+  // ── GET /spaces/:id/calendar.ics?token=... — RFC 5545 iCalendar-Feed ────────
+  // Aufgabe 1161: read-only Feed für Drittanbieter-Kalender-Apps (Apple, Google,
+  // Thunderbird). Token-Lookup → Public-Flag-Check → ICS-Antwort. ETag aus
+  // MAX(updated_at) — Drittanbieter darf mit If-None-Match 304 zurückbekommen.
+  // Bei Token-Mismatch (alte URL nach Regen): 401. Bei Toggle aus / privatem
+  // Raum: 404. Kein PROPFIND/REPORT — flacher GET, nichts weiter.
+  const icsMatch = (req.method === 'GET' || req.method === 'HEAD') && req.url?.match(/^\/spaces\/([^/]+)\/calendar\.ics(\?.*)?$/);
+  if (icsMatch) {
+    try {
+      const spaceId = decodeURIComponent(icsMatch[1]);
+      const url = new URL(req.url, `http://localhost:${PORT}`);
+      const token = url.searchParams.get('token') ?? '';
+      if (!/^[a-f0-9]{16,128}$/.test(token)) {
+        res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
+        res.end('not found');
+        return;
+      }
+      const spaceRows = db.exec(`SELECT name, caldav_token, oeffentlich FROM public_spaces WHERE space_id = ?`, [spaceId]);
+      if (!spaceRows.length || !spaceRows[0].values.length) {
+        res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
+        res.end('not found');
+        return;
+      }
+      const [spaceName, storedToken, oeffentlich] = spaceRows[0].values[0];
+      if (Number(oeffentlich) !== 1 || !storedToken) {
+        res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
+        res.end('not found');
+        return;
+      }
+      if (storedToken !== token) {
+        res.writeHead(401, { 'Content-Type': 'text/plain; charset=utf-8' });
+        res.end('invalid token');
+        return;
+      }
+      const feedRows = db.exec(
+        `SELECT post_id, title, event_date, event_time, event_location, updated_at, event_end_time, description, rrule FROM calendar_feed WHERE space_id = ? ORDER BY event_date ASC, COALESCE(event_time,'') ASC`,
+        [spaceId],
+      );
+      const rows = feedRows.length ? feedRows[0].values : [];
+      const events = rows.map(([post_id, title, event_date, event_time, event_location, updated_at, event_end_time, description, rrule]) => ({
+        post_id, title, event_date, event_time, event_location, updated_at, event_end_time, description, rrule,
+      }));
+      const latest = events.reduce((acc, e) => (e.updated_at && e.updated_at > acc ? e.updated_at : acc), '');
+      const etag = '"' + (latest ? Buffer.from(latest).toString('base64').replace(/=+$/, '') : 'empty') + '"';
+      if (req.headers['if-none-match'] === etag) {
+        res.writeHead(304, { ETag: etag });
+        res.end();
+        return;
+      }
+      const ics = buildIcs({ spaceId, spaceName: String(spaceName || spaceId), events });
+      const headers = {
+        'Content-Type': 'text/calendar; charset=utf-8',
+        'Content-Disposition': `inline; filename="aregoland-${encodeURIComponent(spaceId)}.ics"`,
+        ETag: etag,
+        'Cache-Control': 'public, max-age=300',
+      };
+      if (latest) headers['Last-Modified'] = new Date(latest).toUTCString();
+      if (req.method === 'HEAD') {
+        res.writeHead(200, headers);
+        res.end();
+      } else {
+        res.writeHead(200, headers);
+        res.end(ics);
+      }
+    } catch {
+      res.writeHead(400, { 'Content-Type': 'text/plain; charset=utf-8' });
+      res.end('bad request');
     }
     return;
   }
