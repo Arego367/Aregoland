@@ -34,7 +34,7 @@ import ChildProfileScreen from "@/app/components/ChildProfileScreen";
 import MenschenScreen from "@/app/components/MenschenScreen";
 import { type MenschenEntry } from "@/app/lib/menschen";
 import { runMenschenMigrationOnce } from "@/app/lib/menschen-migration";
-import { runGroupToSpaceMigrationOnce } from "@/app/lib/group-to-space-migration";
+import { runGroupToSpaceRollbackOnce } from "@/app/lib/group-to-space-rollback";
 import SpacesScreen from "@/app/components/SpacesScreen";
 import DiscoverScreen from "@/app/components/DiscoverScreen";
 import ChatScreen from "@/app/components/ChatScreen";
@@ -1004,9 +1004,9 @@ export default function App() {
   // einmalig in normale PersistedChats mit „Unbekannt"-Markierung migrieren.
   useEffect(() => { migratePendingRequestsOnce(); }, []);
 
-  // 1160c: Group-Contact-Migration — gruppenmarkierte PersistedChats werden
-  // zu echten Räumen (siehe spaces-recycling, 1160a). Idempotent über Marker.
-  useEffect(() => { runGroupToSpaceMigrationOnce(); }, []);
+  // 1167a: Rollback der 1160c-Migration — implizite Stub-Räume (nur Gründer
+  // als Mitglied) aus dem Bestand entfernen. Einmalig pro Browser-Profil.
+  useEffect(() => { runGroupToSpaceRollbackOnce(); }, []);
 
   // Beim Start prüfen ob bereits eine Identität existiert → direkt zum Startscreen
   // Server ist die einzige Wahrheitsquelle — /whoami überschreibt lokale Daten
