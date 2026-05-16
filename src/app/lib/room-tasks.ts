@@ -22,6 +22,7 @@ import type {
   RoomTaskComment,
 } from '@/app/types';
 import { isChildAccount } from '@/app/lib/child-lock';
+import { nextOccurrenceAfter } from '@/app/lib/rrule';
 
 // ── Storage-Keys ────────────────────────────────────────────────────────────
 
@@ -91,6 +92,8 @@ export interface RoomTaskInput {
   createdBy: string;
   // 1171a: Vorraum-Sicht — Aufgabe ist für Gäste sichtbar wenn `true`.
   public?: boolean;
+  // 1172b: RFC-5545-RRULE-String (siehe rrule.ts). Nur sinnvoll mit `dueDate`.
+  recurrence?: string;
 }
 
 export function addRoomTask(spaceId: string, input: RoomTaskInput): RoomTask {
@@ -111,11 +114,55 @@ export function addRoomTask(spaceId: string, input: RoomTaskInput): RoomTask {
     createdAt: now,
     updatedAt: now,
     public: input.public ?? false,
+    recurrence: input.recurrence,
   };
   const all = loadRoomTasks(spaceId);
   all.push(task);
   saveRoomTasks(spaceId, all);
   return task;
+}
+
+/**
+ * 1172b — Erledigen einer wiederkehrenden RoomTask: rückt `dueDate` auf das
+ * nächste Vorkommen (`nextOccurrenceAfter`), setzt Status zurück auf `open`,
+ * verwirft den Nachweis-Anhang (S3-Cleanup macht der Caller) und liefert die
+ * neue Task. Ohne `recurrence` oder ohne nächstes Vorkommen läuft die Funktion
+ * auf `status === 'done'` (Standard-Erledigt-Pfad).
+ *
+ * Liefert `{ task, advanced }`: `advanced === true` heisst „neues dueDate
+ * gesetzt, Serie läuft weiter", `false` heisst „Serie ausgelaufen oder keine
+ * Wiederholung" — in dem Fall ist Status `done`.
+ */
+export function completeRoomTaskOccurrence(
+  spaceId: string,
+  taskId: string,
+): { task: RoomTask; advanced: boolean } | undefined {
+  const all = loadRoomTasks(spaceId);
+  const idx = all.findIndex((t) => t.id === taskId);
+  if (idx < 0) return undefined;
+  const current = all[idx];
+  const now = new Date().toISOString();
+
+  if (current.recurrence && current.dueDate) {
+    const next = nextOccurrenceAfter(current.dueDate, current.recurrence, current.dueDate);
+    if (next) {
+      const advanced: RoomTask = {
+        ...current,
+        dueDate: next,
+        status: 'open',
+        proofAttachment: undefined,
+        updatedAt: now,
+      };
+      all[idx] = advanced;
+      saveRoomTasks(spaceId, all);
+      return { task: advanced, advanced: true };
+    }
+  }
+
+  const done: RoomTask = { ...current, status: 'done', updatedAt: now };
+  all[idx] = done;
+  saveRoomTasks(spaceId, all);
+  return { task: done, advanced: false };
 }
 
 export type RoomTaskPatch = Partial<Omit<RoomTask, 'id' | 'spaceId' | 'createdBy' | 'createdAt'>>;

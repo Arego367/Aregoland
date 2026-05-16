@@ -6,6 +6,7 @@ import {
   Image as ImageIcon,
   MessageSquare,
   Paperclip,
+  Repeat,
   Tag as TagIcon,
   Trash2,
   Users as UsersIcon,
@@ -18,11 +19,14 @@ import {
   updateRoomTask,
   removeRoomTask,
   addRoomTaskComment,
+  completeRoomTaskOccurrence,
   fanOutRoomTaskUpsert,
   loadRoomMemberIds,
   type RoomTaskInput,
   type RoomTaskPatch,
 } from "@/app/lib/room-tasks";
+import { buildRRule, parseRRule } from "@/app/lib/rrule";
+import type { RecurrenceFreq } from "@/app/types";
 import {
   uploadRoomTaskAttachment,
   downloadRoomTaskAttachment,
@@ -76,6 +80,52 @@ interface FormState {
   proofVisibility: RoomTaskProofVisibility;
   // 1171a: Vorraum-Flag im Form-State.
   public: boolean;
+  // 1172b: Wiederholung — Frequenz + Intervall. Custom-Mode nutzt `freq=DAILY`
+  // mit dem gewählten Intervall (Tage/Wochen/Monate/Jahre werden auf das
+  // passende FREQ gemappt: weeks→WEEKLY, months→MONTHLY, years→YEARLY).
+  recurFreq: RecurFreq;
+  recurInterval: number;
+  recurUnit: 'days' | 'weeks' | 'months' | 'years';
+}
+
+type RecurFreq = 'NONE' | 'DAILY' | 'WEEKLY' | 'MONTHLY' | 'YEARLY' | 'CUSTOM';
+
+function recurrenceToFormState(rrule: string | undefined): {
+  recurFreq: RecurFreq;
+  recurInterval: number;
+  recurUnit: 'days' | 'weeks' | 'months' | 'years';
+} {
+  const parsed = parseRRule(rrule ?? '');
+  if (!parsed) return { recurFreq: 'NONE', recurInterval: 1, recurUnit: 'days' };
+  const unitMap: Record<RecurrenceFreq, 'days' | 'weeks' | 'months' | 'years'> = {
+    DAILY: 'days',
+    WEEKLY: 'weeks',
+    MONTHLY: 'months',
+    YEARLY: 'years',
+  };
+  const unit = unitMap[parsed.freq];
+  const interval = parsed.interval || 1;
+  // Interval > 1 → Eigene; sonst die jeweilige Standard-Frequenz.
+  if (interval === 1) {
+    return { recurFreq: parsed.freq, recurInterval: 1, recurUnit: unit };
+  }
+  return { recurFreq: 'CUSTOM', recurInterval: interval, recurUnit: unit };
+}
+
+function formStateToRecurrence(form: Pick<FormState, 'recurFreq' | 'recurInterval' | 'recurUnit' | 'dueDate'>): string | undefined {
+  if (form.recurFreq === 'NONE' || !form.dueDate) return undefined;
+  if (form.recurFreq === 'CUSTOM') {
+    const freq: RecurrenceFreq =
+      form.recurUnit === 'weeks'
+        ? 'WEEKLY'
+        : form.recurUnit === 'months'
+          ? 'MONTHLY'
+          : form.recurUnit === 'years'
+            ? 'YEARLY'
+            : 'DAILY';
+    return buildRRule({ freq, interval: Math.max(1, Math.floor(form.recurInterval)) });
+  }
+  return buildRRule({ freq: form.recurFreq, interval: 1 });
 }
 
 const EMPTY_FORM: FormState = {
@@ -87,6 +137,9 @@ const EMPTY_FORM: FormState = {
   proofRequired: false,
   proofVisibility: "requester_and_assignee",
   public: false,
+  recurFreq: 'NONE',
+  recurInterval: 1,
+  recurUnit: 'days',
 };
 
 function tagsFromString(input: string): string[] {
@@ -215,6 +268,7 @@ export default function RoomTaskManagerSection({
         tags: tagsFromString(form.tags),
         createdBy: myAregolandId,
         public: form.public,
+        recurrence: formStateToRecurrence(form),
       };
       const task = addRoomTask(spaceId, input);
       fanOutRoomTaskUpsert(spaceId, task);
@@ -231,6 +285,35 @@ export default function RoomTaskManagerSection({
       refresh();
     },
     [spaceId, refresh],
+  );
+
+  /**
+   * 1172b — Status-Wechsel mit Recurrence-Vorrücken. Bei `done` auf einer
+   * Aufgabe mit `recurrence` rückt `completeRoomTaskOccurrence` das `dueDate`
+   * auf das nächste Vorkommen und setzt den Status zurück auf `open`. Ohne
+   * Wiederholung bleibt der klassische Update-Pfad.
+   */
+  const handleStatusChange = useCallback(
+    (taskId: string, status: RoomTaskStatus) => {
+      if (status === "done") {
+        const prev = tasks.find((t) => t.id === taskId);
+        const result = completeRoomTaskOccurrence(spaceId, taskId);
+        if (!result) return;
+        fanOutRoomTaskUpsert(spaceId, result.task);
+        // Beim Vorrücken auf das nächste Vorkommen ist der alte Nachweis
+        // hinfällig — S3-Blob best-effort entsorgen (Cleanup-Fehler werden
+        // verschluckt, der Task-State ist bereits korrekt).
+        if (result.advanced && prev?.proofAttachment) {
+          deleteRoomTaskAttachment(prev.proofAttachment, myAregolandId).catch((err) => {
+            console.warn("[RoomTaskAttachment] recurrence-advance cleanup failed:", err);
+          });
+        }
+        refresh();
+        return;
+      }
+      handleUpdate(taskId, { status });
+    },
+    [spaceId, tasks, myAregolandId, handleUpdate, refresh],
   );
 
   const handleDelete = useCallback(
@@ -363,7 +446,7 @@ export default function RoomTaskManagerSection({
             onDelete={() => handleDelete(task.id)}
             onAddComment={(text) => handleAddComment(task.id, text)}
             onStatusChange={(status, comment) => {
-              handleUpdate(task.id, { status });
+              handleStatusChange(task.id, status);
               if (comment && comment.trim()) handleAddComment(task.id, comment);
             }}
             onUploadAttachment={(file) => handleUploadAttachment(task.id, file)}
@@ -475,6 +558,7 @@ function RoomTaskRow({
     proofRequired: task.proofRequired,
     proofVisibility: task.proofVisibility,
     public: task.public ?? false,
+    ...recurrenceToFormState(task.recurrence),
   }));
 
   // Re-sync local form when the task changes from outside (P2P-Sync)
@@ -488,12 +572,14 @@ function RoomTaskRow({
       proofRequired: task.proofRequired,
       proofVisibility: task.proofVisibility,
       public: task.public ?? false,
+      ...recurrenceToFormState(task.recurrence),
     });
   }, [task]);
 
   const [commentDraft, setCommentDraft] = useState("");
   const [rejectMode, setRejectMode] = useState(false);
 
+  const formRecurrence = formStateToRecurrence(form);
   const dirty =
     form.title !== task.title ||
     (form.description || "") !== (task.description ?? "") ||
@@ -502,7 +588,8 @@ function RoomTaskRow({
     form.tags !== tagsToString(task.tags) ||
     form.proofRequired !== task.proofRequired ||
     form.proofVisibility !== task.proofVisibility ||
-    form.public !== (task.public ?? false);
+    form.public !== (task.public ?? false) ||
+    (formRecurrence ?? "") !== (task.recurrence ?? "");
 
   const saveEdits = () => {
     if (!form.title.trim()) return;
@@ -515,6 +602,7 @@ function RoomTaskRow({
       proofRequired: form.proofRequired,
       proofVisibility: form.proofVisibility,
       public: form.public,
+      recurrence: formRecurrence,
     });
   };
 
@@ -557,6 +645,13 @@ function RoomTaskRow({
         >
           {task.title}
         </span>
+        {task.recurrence && (
+          <Repeat
+            size={12}
+            className="text-teal-300 shrink-0"
+            aria-label={t("spaces.roomTasks.recurringBadge")}
+          />
+        )}
         {/* 1158f — „für [Kindname]"-Marker, wenn die Task an mein verknüpftes
             Kind geht. Mehrere Kinder werden komma-separiert in eine Pill geschrieben. */}
         {isParentOfAssignee && !isAssignee && (
@@ -1301,6 +1396,59 @@ function RoomTaskFormFields({ form, members, onChange }: RoomTaskFormFieldsProps
             className="w-full px-3 py-2 rounded-lg bg-gray-900 border border-gray-700 text-sm text-white placeholder:text-gray-600"
           />
         </div>
+      </div>
+
+      {/* 1172b — Wiederholung */}
+      <div>
+        <label className="block text-[11px] text-gray-400 mb-1 font-medium">
+          {t("spaces.roomTasks.fieldRecurrence")}
+        </label>
+        <select
+          value={form.recurFreq}
+          onChange={(e) => update("recurFreq", e.target.value as RecurFreq)}
+          disabled={!form.dueDate}
+          className="w-full px-3 py-2 rounded-lg bg-gray-900 border border-gray-700 text-sm text-white disabled:opacity-50"
+        >
+          <option value="NONE">{t("spaces.roomTasks.recurNone")}</option>
+          <option value="DAILY">{t("spaces.roomTasks.recurDaily")}</option>
+          <option value="WEEKLY">{t("spaces.roomTasks.recurWeekly")}</option>
+          <option value="MONTHLY">{t("spaces.roomTasks.recurMonthly")}</option>
+          <option value="YEARLY">{t("spaces.roomTasks.recurYearly")}</option>
+          <option value="CUSTOM">{t("spaces.roomTasks.recurCustom")}</option>
+        </select>
+        {form.recurFreq === 'CUSTOM' && form.dueDate && (
+          <div className="flex items-center gap-2 mt-2">
+            <span className="text-[11px] text-gray-400">
+              {t("spaces.roomTasks.recurEvery")}
+            </span>
+            <input
+              type="number"
+              min={1}
+              value={form.recurInterval}
+              onChange={(e) =>
+                update("recurInterval", Math.max(1, parseInt(e.target.value, 10) || 1))
+              }
+              className="w-16 px-2 py-1.5 rounded-lg bg-gray-900 border border-gray-700 text-sm text-white text-center"
+            />
+            <select
+              value={form.recurUnit}
+              onChange={(e) =>
+                update("recurUnit", e.target.value as FormState["recurUnit"])
+              }
+              className="flex-1 px-2 py-1.5 rounded-lg bg-gray-900 border border-gray-700 text-sm text-white"
+            >
+              <option value="days">{t("spaces.roomTasks.recurUnitDays")}</option>
+              <option value="weeks">{t("spaces.roomTasks.recurUnitWeeks")}</option>
+              <option value="months">{t("spaces.roomTasks.recurUnitMonths")}</option>
+              <option value="years">{t("spaces.roomTasks.recurUnitYears")}</option>
+            </select>
+          </div>
+        )}
+        {!form.dueDate && (
+          <p className="text-[11px] text-gray-500 mt-1">
+            {t("spaces.roomTasks.recurNeedsDueDate")}
+          </p>
+        )}
       </div>
 
       <div className="space-y-2">

@@ -565,6 +565,14 @@ export interface RoomTask {
    * lesbar.
    */
   public?: boolean;
+  /**
+   * 1172b: Wiederholung. RFC-5545-RRULE-String wie bei {@link CalendarEvent.rrule}
+   * und {@link Task.recurrence}. Nur sinnvoll mit `dueDate` als Anker. Beim
+   * Erledigen der aktuellen Instanz wird `dueDate` per `expandRecurrence` auf
+   * das nächste Vorkommen vorgerückt und `status` zurück auf `open` gesetzt;
+   * läuft die Serie aus (UNTIL/COUNT), bleibt die Task auf `done`.
+   */
+  recurrence?: string;
 }
 
 /**

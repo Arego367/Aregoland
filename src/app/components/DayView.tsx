@@ -38,6 +38,7 @@ import {
   Sparkles,
   Building2,
   ClipboardList,
+  Repeat,
 } from "lucide-react";
 import type {
   CalendarEvent,
@@ -102,6 +103,7 @@ import {
   addRoomTaskComment,
   loadRoomMemberIds,
   fanOutRoomTaskUpsert,
+  completeRoomTaskOccurrence,
 } from "@/app/lib/room-tasks";
 
 const EVENTS_KEY = "aregoland_calendar_events";
@@ -638,6 +640,10 @@ export default function DayView({
    * als RoomTaskComment angehängt und ebenfalls fan-outed. Zum Schluss wird
    * `aregoland:room-tasks-changed` dispatched, damit Aggregator und ggf.
    * geöffnete Raum-Sektionen sich auffrischen.
+   *
+   * 1172b — bei `done` auf einer wiederkehrenden Aufgabe rückt
+   * `completeRoomTaskOccurrence` `dueDate` auf das nächste Vorkommen vor;
+   * die Serie bleibt damit `open` und erscheint sofort wieder im Alltag.
    */
   const handleRoomTaskStatusChange = useCallback(
     (
@@ -646,7 +652,13 @@ export default function DayView({
       next: RoomTaskStatus,
       reason?: string,
     ) => {
-      const updated = updateRoomTask(spaceId, taskId, { status: next });
+      let updated;
+      if (next === "done") {
+        const result = completeRoomTaskOccurrence(spaceId, taskId);
+        updated = result?.task;
+      } else {
+        updated = updateRoomTask(spaceId, taskId, { status: next });
+      }
       if (!updated) return;
       // 1158e: visibility-aware Split — bei Nachweis-Restriction reisen
       // proofAttachment-Felder nur zu Aufgabensteller + Zugewiesenen.
@@ -959,8 +971,15 @@ function FromSpacesSection({
               >
                 <SpaceMarker space={space} />
                 <div className="flex-1 min-w-0">
-                  <div className="text-sm font-semibold text-white truncate">
-                    {task.title}
+                  <div className="text-sm font-semibold text-white truncate flex items-center gap-1.5">
+                    <span className="truncate">{task.title}</span>
+                    {task.recurrence && (
+                      <Repeat
+                        size={12}
+                        className="text-teal-300 shrink-0"
+                        aria-label={t("spaces.roomTasks.recurringBadge")}
+                      />
+                    )}
                   </div>
                   <div className="text-xs text-gray-400 flex items-center gap-2 flex-wrap mt-0.5">
                     <span className="truncate text-teal-300/90">{space.name}</span>
@@ -1091,8 +1110,15 @@ function ChildFromSpacesSection({
             >
               <SpaceMarker space={space} />
               <div className="flex-1 min-w-0">
-                <div className="text-sm font-semibold text-white truncate">
-                  {task.title}
+                <div className="text-sm font-semibold text-white truncate flex items-center gap-1.5">
+                  <span className="truncate">{task.title}</span>
+                  {task.recurrence && (
+                    <Repeat
+                      size={12}
+                      className="text-teal-300 shrink-0"
+                      aria-label={t("spaces.roomTasks.recurringBadge")}
+                    />
+                  )}
                 </div>
                 <div className="text-xs text-gray-400 flex items-center gap-2 flex-wrap mt-0.5">
                   <span className="truncate text-teal-300/90">{space.name}</span>

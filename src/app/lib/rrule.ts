@@ -212,6 +212,33 @@ export function expandRecurrence(
   return results;
 }
 
+/**
+ * Find the next occurrence date strictly after `afterDate` for a recurring
+ * series anchored at `startDate`. Returns `null` when the series is exhausted
+ * (UNTIL or COUNT reached, or no further occurrence within a multi-year
+ * lookup window). Used by RoomTask-Recurrence (1172b), wo das Master-Objekt
+ * pro Erledigung auf das nächste Vorkommen vorrückt.
+ */
+export function nextOccurrenceAfter(
+  startDate: string,
+  rrule: string,
+  afterDate: string,
+): string | null {
+  if (!parseRRule(rrule)) return null;
+  // Lookup mit wachsendem Fenster — yearly-interval=1 braucht ~366 Tage,
+  // exotische Intervalle (z.B. INTERVAL=5 YEARLY) bekommen den 4000-Tage-Pass.
+  for (const span of [400, 4000]) {
+    const after = parseDateStr(afterDate);
+    const rangeEnd = new Date(after);
+    rangeEnd.setDate(rangeEnd.getDate() + span);
+    const dates = expandRecurrence(startDate, rrule, afterDate, toDateStr(rangeEnd));
+    for (const d of dates) {
+      if (d > afterDate) return d;
+    }
+  }
+  return null;
+}
+
 /** Human-readable summary of an RRULE for display */
 export function rruleLabel(rrule: string, t: (key: string, opts?: Record<string, unknown>) => string): string {
   const parsed = parseRRule(rrule);
