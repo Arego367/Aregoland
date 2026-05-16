@@ -345,6 +345,47 @@ export function canToggleFeature(space: Pick<Space, "founderId">, member: Pick<S
   return member.role === "founder" || member.role === "admin";
 }
 
+// Aufgabe 1170b/c: gemeinsame Anzeige-Gruppen der 11 togglebaren Features.
+// Wird im Erstellungs-Wizard und im Settings-Tab identisch gerendert.
+const FEATURE_GROUPS: { titleKey: string; keys: (keyof SpaceFeatures)[] }[] = [
+  { titleKey: 'spaces.featuresStep_groupCommunication', keys: ['channels', 'subrooms'] },
+  { titleKey: 'spaces.featuresStep_groupContent', keys: ['tasks', 'events', 'news', 'timetable'] },
+  { titleKey: 'spaces.featuresStep_groupAdmin', keys: ['absence', 'customRoles', 'fsk', 'publicVisibility', 'identityRule'] },
+];
+
+/**
+ * Aufgabe 1170c: Prüft, ob ein Feature-Aus aktuell genutzten Inhalt verstecken
+ * würde. Wenn ja, erzwingt das UI eine Confirmation („Inhalte werden nur
+ * ausgeblendet, beim Wieder-Einschalten sind sie zurück"). Die Daten bleiben
+ * immer in der DB — das hier ist nur die Schwelle für die Sicherheitsabfrage.
+ */
+function featureHasContent(space: Space, key: keyof SpaceFeatures): boolean {
+  switch (key) {
+    case "channels":
+      return (space.channels ?? []).filter(ch => !ch.isGlobal).length > 0;
+    case "subrooms":
+      return (space.subrooms ?? []).length > 0;
+    case "tasks":
+      return loadRoomTasks(space.id).length > 0;
+    case "events":
+      return (space.posts ?? []).some(p => p.badge === "event");
+    case "news":
+      return (space.posts ?? []).some(p => p.badge === "news" || p.badge === "announcement");
+    case "timetable":
+      return getEntriesBySpace(space.id).length > 0;
+    case "absence":
+      return getAbsencesBySpace(space.id).length > 0;
+    case "customRoles":
+      return (space.customRoles ?? []).length > 0;
+    case "fsk":
+      return (space.fsk ?? 18) !== 18;
+    case "publicVisibility":
+      return (space.visibility ?? "private") === "public";
+    case "identityRule":
+      return space.identityRule !== "mixed";
+  }
+}
+
 // ── Official Aregoland Space (hardcoded, nicht löschbar) ──
 
 const AREGOLAND_OFFICIAL_SPACE: Space = {
@@ -2439,6 +2480,28 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     };
   }, [view, selectedSpace?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // Aufgabe 1170c: Wenn der Founder/Admin live ein Feature ausschaltet (oder die
+  // Änderung via Sync von einem anderen Gerät reinkommt), und der Nutzer hat
+  // genau den ausgeschalteten Tab gerade offen, fallen wir zurück auf die
+  // Übersicht. So sieht das Mitglied nach dem Sync-Tick die Kachel-Liste
+  // statt eines verwaisten Tab-Inhalts.
+  useEffect(() => {
+    if (!selectedSpace) return;
+    const features = selectedSpace.features ?? ALL_FEATURES_ON;
+    const tabFeature: Partial<Record<typeof activeTab, keyof SpaceFeatures>> = {
+      news: "news",
+      tasks: "tasks",
+      events: "events",
+      timetable: "timetable",
+      status: "absence",
+      myRooms: "subrooms",
+    };
+    const required = tabFeature[activeTab];
+    if (required && !features[required]) {
+      setActiveTab("overview");
+    }
+  }, [selectedSpace?.features, activeTab]);
+
   // Auto-scroll to bottom when new messages
   useEffect(() => {
     chatEndRef.current?.scrollIntoView({ behavior: "smooth" });
@@ -3418,11 +3481,6 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
 
   // ── FEATURES (Häkchen-Sicht, 1170b) ──
   if (view === "features" && selectedTemplate) {
-    const FEATURE_GROUPS: { titleKey: string; keys: (keyof SpaceFeatures)[] }[] = [
-      { titleKey: 'spaces.featuresStep_groupCommunication', keys: ['channels', 'subrooms'] },
-      { titleKey: 'spaces.featuresStep_groupContent', keys: ['tasks', 'events', 'news', 'timetable'] },
-      { titleKey: 'spaces.featuresStep_groupAdmin', keys: ['absence', 'customRoles', 'fsk', 'publicVisibility', 'identityRule'] },
-    ];
     return (
       <div className="flex flex-col h-screen w-full bg-gray-900 text-white font-sans">
         {renderHeader(t('spaces.featuresStep_title'), () => setView("templates"))}
@@ -4278,10 +4336,20 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
               const overviewCustomRole = (selectedSpace.customRoles ?? []).find(cr => cr.name === myRole);
               const canSeeAnySettings = isFounderOrAdmin || !!overviewCustomRole?.permissions.viewSettings;
               const canViewAbsence = isFounderOrAdmin || !!overviewCustomRole?.permissions.viewAbsenceDetails;
+              // Aufgabe 1170c: Feature-Flags blenden die zugehörigen Kacheln aus.
+              // `chats`/`members`/`profile`/`settings`/`world` sind Pflicht-Funktionen
+              // und kennen keinen Feature-Toggle.
+              const spaceFeatures = selectedSpace.features ?? ALL_FEATURES_ON;
               const tiles = allTiles.filter(t => {
                 if (t === "settings" && !canSeeAnySettings) return false;
                 if (t === "myRooms" && (selectedSpace.subrooms ?? []).filter(sr => sr.creatorId === identity?.aregolandId || sr.moderatorId === identity?.aregolandId).length === 0) return false;
                 if (t === "status" && !canViewAbsence) return false;
+                if (t === "news" && !spaceFeatures.news) return false;
+                if (t === "tasks" && !spaceFeatures.tasks) return false;
+                if (t === "events" && !spaceFeatures.events) return false;
+                if (t === "timetable" && !spaceFeatures.timetable) return false;
+                if (t === "status" && !spaceFeatures.absence) return false;
+                if (t === "myRooms" && !spaceFeatures.subrooms) return false;
                 return true;
               });
 
@@ -6155,6 +6223,67 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                   </SettingsSection>
                     </div>
                   </div>
+
+                  {/* ━━ Gruppe 1.5: Features (1170c) — nur Founder/Admin ━━
+                      Position: direkt nach „Allgemein", weil das Häkchen-Set die
+                      Wirkung aller anderen Sektionen mitprägt (Tabs ein/aus). */}
+                  {(() => {
+                    const myMember = selectedSpace.members.find(m => m.aregolandId === identity?.aregolandId);
+                    if (!myMember || !canToggleFeature(selectedSpace, myMember)) return null;
+                    const features = selectedSpace.features ?? ALL_FEATURES_ON;
+                    const handleToggle = (key: keyof SpaceFeatures) => {
+                      const next = !features[key];
+                      if (!next && featureHasContent(selectedSpace, key)) {
+                        if (!window.confirm(t('spaces.featuresSection_confirmBody'))) return;
+                      }
+                      saveSettings({ ...selectedSpace, features: { ...features, [key]: next } });
+                    };
+                    return (
+                      <div>
+                        <p className="text-[10px] font-bold text-gray-600 uppercase tracking-widest px-2 mb-2">{t('spaces.settingsGroupFeatures')}</p>
+                        <div className="rounded-2xl overflow-hidden border border-gray-700/40">
+                          <SettingsSection
+                            id="features"
+                            icon={<Sparkles size={16} />}
+                            title={t('spaces.featuresSection_title')}
+                            visible={true}
+                            isOpen={settingsOpen["features"] ?? false}
+                            onToggle={() => toggleSection("features")}
+                          >
+                            <p className="text-[11px] text-gray-500 leading-relaxed px-0.5">
+                              {t('spaces.featuresSection_subtitle')}
+                            </p>
+                            {FEATURE_GROUPS.map(group => (
+                              <div key={group.titleKey} className="space-y-1.5">
+                                <div className="text-[10px] uppercase tracking-wider text-gray-500 px-0.5 font-bold">{t(group.titleKey)}</div>
+                                <div className="bg-gray-900/50 border border-gray-700/40 rounded-xl divide-y divide-gray-700/40">
+                                  {group.keys.map(key => {
+                                    const on = features[key];
+                                    return (
+                                      <button
+                                        key={key}
+                                        type="button"
+                                        onClick={() => handleToggle(key)}
+                                        className="w-full flex items-center gap-3 p-3 hover:bg-gray-800/60 transition-colors text-left"
+                                      >
+                                        <div className="flex-1 min-w-0">
+                                          <div className="text-xs font-bold">{t(`spaces.feature_${key}_label`)}</div>
+                                          <div className="text-[10px] text-gray-500 mt-0.5 leading-snug">{t(`spaces.feature_${key}_desc`)}</div>
+                                        </div>
+                                        <div className={`w-9 h-5 rounded-full p-0.5 transition-colors shrink-0 ${on ? 'bg-blue-600' : 'bg-gray-700'}`}>
+                                          <div className={`w-4 h-4 rounded-full bg-white transition-transform ${on ? 'translate-x-4' : 'translate-x-0'}`} />
+                                        </div>
+                                      </button>
+                                    );
+                                  })}
+                                </div>
+                              </div>
+                            ))}
+                          </SettingsSection>
+                        </div>
+                      </div>
+                    );
+                  })()}
 
                   {/* ━━ Gruppe 2: Zugang & Sichtbarkeit ━━ */}
                   <div>
