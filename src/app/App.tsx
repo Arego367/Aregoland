@@ -134,6 +134,7 @@ import { firePushTrigger } from "@/app/lib/push-triggers";
 import { loadTasks, loadTaskLists } from "@/app/lib/tasks";
 import { Phone, PhoneOff, Video } from "lucide-react";
 import { motion, AnimatePresence } from "motion/react";
+import i18n from "@/i18n/i18n";
 
 function readNotifSettings() {
   try { return { push: true, messages: true, calls: true, sounds: true, ...JSON.parse(localStorage.getItem('aregoland_notifications') ?? '{}') }; }
@@ -3387,15 +3388,25 @@ export default function App() {
             className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-black/50"
           >
             <div className="bg-gray-800 border border-gray-700 rounded-2xl p-6 max-w-sm w-full shadow-xl">
-              <h3 className="text-base font-bold text-white mb-2">Willkommen bei Aregoland!</h3>
+              <h3 className="text-base font-bold text-white mb-3">{i18n.t('betaWelcome.title')}</h3>
+              <p className="text-sm text-gray-300 leading-relaxed mb-3">
+                {i18n.t('betaWelcome.paragraph1')}
+              </p>
               <p className="text-sm text-gray-300 leading-relaxed mb-4">
-                Die App ist noch in Entwicklung. Feedback kannst du direkt im <span className="text-amber-400 font-medium">Support-Chat</span> schreiben.
+                {i18n.t('betaWelcome.feedbackPrefix')}
+                <button
+                  type="button"
+                  onClick={() => { dismissBetaWelcome(); openSupport(); }}
+                  className="text-amber-400 font-medium hover:text-amber-300 underline-offset-2 hover:underline"
+                >
+                  {i18n.t('betaWelcome.supportLink')}
+                </button>
               </p>
               <button
                 onClick={dismissBetaWelcome}
                 className="w-full py-2.5 bg-amber-500 hover:bg-amber-400 text-black font-medium rounded-xl text-sm transition-colors"
               >
-                Verstanden
+                {i18n.t('betaWelcome.dismissButton')}
               </button>
             </div>
           </motion.div>

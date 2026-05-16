@@ -2350,5 +2350,12 @@
     "miniChatGroupPending": "Diese Sache hat mehrere Mitglieder. Gruppen-Chat-Sendung folgt.",
     "miniChatFallbackTitle": "Aufgabe",
     "taskDiscussionVerb": "kommentiert in {{title}}"
+  },
+  "betaWelcome": {
+    "title": "Willkommen bei Aregoland!",
+    "paragraph1": "Entwicklungsumgebung zur Begutachtung. P2P-Plattform mit FSK-Kinderschutz und EUDI-Identitätsverifizierung.",
+    "feedbackPrefix": "Feedback willkommen — ",
+    "supportLink": "Hilfe/Support-Chat",
+    "dismissButton": "Verstanden"
   }
 }
