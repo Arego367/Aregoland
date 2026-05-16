@@ -48,6 +48,13 @@ export default function SettingsScreen({ onBack, onResetAccount, onOpenBedienung
     return () => window.removeEventListener("aregoland-open-fsk", handler);
   }, []);
 
+  // 1168 Sub b: Karenz-Banner-Klick öffnet direkt das Abo-Submenü (ohne Lock).
+  useEffect(() => {
+    const handler = () => setActiveSubmenu("subscription");
+    window.addEventListener("aregoland-open-subscription", handler);
+    return () => window.removeEventListener("aregoland-open-subscription", handler);
+  }, []);
+
   const goMain = () => { setActiveSubmenu("main"); setModuleSubmenuId(null); };
 
   const openModuleSettings = (id: ModuleSettingsId) => { setModuleSubmenuId(id); setActiveSubmenu("module"); };

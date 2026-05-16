@@ -44,7 +44,8 @@ import { type CalendarEvent } from "@/app/types";
 import { loadIdentity, UserIdentity, setKindStatus, getSigningKey } from "@/app/auth/identity";
 import { wipeLocalAccount } from "@/app/auth/account-deletion";
 import { signData } from "@/app/auth/crypto";
-import { loadSubscription, hasAccess, initSubscription, getEffectiveStatus, toServerStatus } from "@/app/auth/subscription";
+import { loadSubscription, hasAccess, initSubscription, getEffectiveStatus, toServerStatus, isInGrace, graceDaysRemaining } from "@/app/auth/subscription";
+import PayGraceBanner from "@/app/components/PayGraceBanner";
 import { loadFsk, initFsk, saveFsk, type FskLevel, type FskStatus } from "@/app/auth/fsk";
 import { deriveRoomId, decodePayload, createSharePayload, encodePayload } from "@/app/auth/share";
 import { saveContact, isNonceUsed, markNonceUsed, loadContacts, removeContact, initContactSync, isBlocked } from "@/app/auth/contacts";
@@ -1122,6 +1123,21 @@ export default function App() {
     }
   }, [identity]);
 
+  // 1168 Sub b: Top-Up an Server pushen, damit eine laufende Session sofort
+  // wieder Chat/Call-Berechtigung bekommt (ohne WS-Reconnect).
+  useEffect(() => {
+    const handler = (e: Event) => {
+      const detail = (e as CustomEvent<{ paidUntil: string }>).detail;
+      const ws: WebSocket | undefined = (window as any).__aregolandWs;
+      if (!ws || ws.readyState !== 1 || !detail?.paidUntil) return;
+      try {
+        ws.send(JSON.stringify({ type: 'pay_update', abo_gueltig_bis: detail.paidUntil }));
+      } catch {}
+    };
+    window.addEventListener("aregoland-pay-topup", handler);
+    return () => window.removeEventListener("aregoland-pay-topup", handler);
+  }, []);
+
   // Persistenter Inbox-Listener + Online-Presence
   useEffect(() => {
     if (!identity) return;
@@ -1180,6 +1196,32 @@ export default function App() {
 
         // Auth-Handshake Antwort
         if (msg.type === 'auth_ok') {
+          // Pay-Status vom Server in das lokale Sub-Objekt zurückspielen (Sub b 1168).
+          // Server ist Wahrheit für grace/suspended/deleted_pending; Client zeigt
+          // Banner bzw. Vollbild-Sperre basierend auf diesem Stand.
+          try {
+            const sub = loadSubscription();
+            if (sub && typeof msg.abo_status === 'string') {
+              const validStatuses = ['trial', 'active', 'grace', 'suspended', 'deleted_pending'] as const;
+              const next = validStatuses.includes(msg.abo_status as typeof validStatuses[number])
+                ? (msg.abo_status as typeof validStatuses[number])
+                : sub.status;
+              const nextBis = typeof msg.abo_gueltig_bis === 'string' ? msg.abo_gueltig_bis : sub.paidUntil;
+              if (next !== sub.status || nextBis !== sub.paidUntil) {
+                sub.status = next;
+                if (typeof msg.abo_gueltig_bis === 'string') sub.paidUntil = msg.abo_gueltig_bis;
+                localStorage.setItem('aregoland_subscription', JSON.stringify(sub));
+                // Banner/Lock-Komponenten lesen lokal — sie bekommen ein Event,
+                // damit sie sofort re-rendern statt erst beim nächsten Mount.
+                window.dispatchEvent(new CustomEvent('aregoland-pay-status-changed'));
+                if (next === 'suspended' || next === 'deleted_pending') {
+                  setSubLocked(true);
+                  setCurrentScreen('settings');
+                }
+              }
+            }
+          } catch {}
+
           // Kind-Status vom Server synchronisieren (Server = Wahrheitsquelle)
           try {
             const idRaw = localStorage.getItem('aregoland_identity');
@@ -2831,6 +2873,12 @@ export default function App() {
           setTimeout(() => window.dispatchEvent(new CustomEvent("aregoland-open-emergency")), 100);
         }}
       />
+      {/* Sub b (1168): Karenz-Banner (7-Tage-Countdown vor Sperre). */}
+      <PayGraceBanner onOpenSubscription={() => {
+        navigateTo("settings");
+        // SettingsScreen lauscht auf dieses Event und öffnet das Abo-Submenu.
+        setTimeout(() => window.dispatchEvent(new CustomEvent("aregoland-open-subscription")), 50);
+      }} />
       {accountLocked && (
         <AccountLockedModal
           onUnlock={() => setAccountLocked(false)}

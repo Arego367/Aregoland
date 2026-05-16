@@ -638,8 +638,12 @@ async function purgeSingleAregolandId(aregolandId, { skipBillingCancel = false, 
 
   // Aufgabe 1138: Lifetime-Counter für Transparenz-Stats.
   // 'theft' wird unter 'manuell zurückgesetzt' subsummiert (User-initiierte Aktion).
+  // 'unpaid' (Aufgabe 1168 Sub b) bekommt einen eigenen Bucket, damit die 1138-Karte
+  // sauber zwischen Inaktivitäts- und Zahlungs-Lösch unterscheiden kann.
   if (reason === 'auto_cleanup') {
     bumpLifetimeCounter('aregoland_ids_deleted_auto', 1);
+  } else if (reason === 'unpaid') {
+    bumpLifetimeCounter('aregoland_ids_deleted_unpaid', 1);
   } else if (reason === 'manual' || reason === 'theft') {
     bumpLifetimeCounter('aregoland_ids_deleted_manual', 1);
   }
@@ -725,7 +729,8 @@ function computeStatsSnapshot() {
   const idsActive = singleScalar(`SELECT COUNT(*) FROM user_auth`);
   const idsDeletedAuto = readLifetimeCounter('aregoland_ids_deleted_auto');
   const idsDeletedManual = readLifetimeCounter('aregoland_ids_deleted_manual');
-  const idsTotalCreated = idsActive + idsDeletedAuto + idsDeletedManual;
+  const idsDeletedUnpaid = readLifetimeCounter('aregoland_ids_deleted_unpaid');
+  const idsTotalCreated = idsActive + idsDeletedAuto + idsDeletedManual + idsDeletedUnpaid;
 
   // EUDI-Hashes — Aktiv = COUNT(DISTINCT) in eudi_identity_link. Lifetime =
   // max(counter, aktiv), damit Backfill-Differenz nicht negativ wird.
@@ -747,6 +752,7 @@ function computeStatsSnapshot() {
   writeSnapshotValue('aregoland_ids_active', idsActive, now);
   writeSnapshotValue('aregoland_ids_deleted_auto', idsDeletedAuto, now);
   writeSnapshotValue('aregoland_ids_deleted_manual', idsDeletedManual, now);
+  writeSnapshotValue('aregoland_ids_deleted_unpaid', idsDeletedUnpaid, now);
 
   writeSnapshotValue('eudi_hashes_total_linked', eudiLifetime, now);
   writeSnapshotValue('eudi_hashes_active', eudiActive, now);
@@ -860,7 +866,9 @@ export async function runAutoCleanup1137c() {
   for (const id of toCancel) {
     try { cancelPlayBillingSubscription(id); } catch {}
     try {
-      db.run(`UPDATE user_auth SET abo_status = 'expired' WHERE aregoland_id = ?`, [id]);
+      // Sub b (1168) Migration: 'expired' wird im Pay-Tick zu 'grace' migriert.
+      // Wir schreiben 'grace' direkt — kein Zwischen-Zustand.
+      db.run(`UPDATE user_auth SET abo_status = 'grace' WHERE aregoland_id = ?`, [id]);
       cancelled += 1;
     } catch (err) {
       console.error('[Auto-Cleanup-1137c] Abo-Cancel fehlgeschlagen für', id, err.message);
@@ -868,6 +876,94 @@ export async function runAutoCleanup1137c() {
   }
 
   return { cancelled, deleted };
+}
+
+// ── Aufgabe 1168 Sub b: Pay-Status-Maschine (Karenz 7d → Sperre 30d → Lösch) ──
+// Der Client kennt fünf Status: trial | active | grace | suspended | deleted_pending.
+// Server ist die Wahrheit; abo_gueltig_bis (= paidUntil) treibt die Übergänge.
+const PAY_GRACE_DAYS = 7;
+const PAY_SUSPEND_DAYS = 30;
+const PAY_DELETE_DAY = PAY_GRACE_DAYS + PAY_SUSPEND_DAYS; // 37
+
+// Berechnet den Pay-Status aus abo_gueltig_bis + aktuellem Status. Bleibt monoton:
+// solange paidUntil in der Zukunft, ist der Status active/trial; danach läuft die
+// Karenz, dann die Sperre, dann der Lösch-Vormerk. Trial verhält sich nach
+// Trial-Ablauf identisch zu paid-Ablauf (UX-fair: 7d Banner, 30d Sperre, Hard-Delete).
+function computePayStatusFromExpiry(currentStatus, expiryIso, now = Date.now()) {
+  if (!expiryIso) return currentStatus || 'trial';
+  const validUntil = new Date(expiryIso).getTime();
+  if (Number.isNaN(validUntil)) return currentStatus || 'trial';
+  if (validUntil > now) {
+    return currentStatus === 'trial' ? 'trial' : 'active';
+  }
+  const deltaDays = (now - validUntil) / (24 * 60 * 60 * 1000);
+  if (deltaDays >= PAY_DELETE_DAY) return 'deleted_pending';
+  if (deltaDays >= PAY_GRACE_DAYS) return 'suspended';
+  return 'grace';
+}
+
+// Iteriert alle user_auth-Zeilen, transitioniert den Status und löscht Konten
+// am Tag 37. purgeSingleAregolandId() trägt den Lifetime-Counter (siehe unten)
+// und macht den Tombstone-Eintrag. Fire-and-forget aus dem Maintenance-Tick.
+async function runPayStatusTickSubB() {
+  if (!db) return { transitions: 0, deleted: 0 };
+  let rows;
+  try {
+    const res = db.exec(
+      `SELECT aregoland_id, abo_status, abo_gueltig_bis FROM user_auth`
+    );
+    rows = res.length ? res[0].values : [];
+  } catch (err) {
+    console.error('[Pay-Tick-1168b] user_auth-Read fehlgeschlagen:', err.message);
+    return { transitions: 0, deleted: 0 };
+  }
+  const now = Date.now();
+  let transitions = 0;
+  let deleted = 0;
+  const toDelete = [];
+
+  for (const [aregolandId, aboStatus, aboGueltigBis] of rows) {
+    if (!aregolandId) continue;
+
+    // Kind-Abo-Übernahme vor jeder Transition: Verwalter-Abo schützt das Kind
+    // vor Karenz/Sperre, solange der Verwalter zahlt.
+    let effectiveStatus = aboStatus;
+    let effectiveBis = aboGueltigBis;
+    const kindAbo = resolveKindAbo(aregolandId);
+    if (kindAbo) {
+      effectiveStatus = kindAbo.abo_status;
+      effectiveBis = kindAbo.abo_gueltig_bis;
+    }
+
+    // Altschema-Migration: 'expired' aus Sub-a-Zeit wird zu 'grace'.
+    if (effectiveStatus === 'expired') effectiveStatus = 'grace';
+
+    const target = computePayStatusFromExpiry(effectiveStatus, effectiveBis, now);
+    if (target === 'deleted_pending') {
+      toDelete.push(aregolandId);
+      continue;
+    }
+    if (target !== effectiveStatus) {
+      try {
+        db.run(`UPDATE user_auth SET abo_status = ? WHERE aregoland_id = ?`,
+          [target, aregolandId]);
+        transitions += 1;
+      } catch (err) {
+        console.error('[Pay-Tick-1168b] Status-Update fehlgeschlagen für', aregolandId, err.message);
+      }
+    }
+  }
+
+  for (const id of toDelete) {
+    try {
+      await purgeSingleAregolandId(id, { reason: 'unpaid' });
+      deleted += 1;
+    } catch (err) {
+      console.error('[Pay-Tick-1168b] Löschung fehlgeschlagen für', id, err.message);
+    }
+  }
+
+  return { transitions, deleted };
 }
 
 // Cronjob: täglich inaktive Spaces löschen (älter als 30 Tage) + abgelaufene Directory-Einträge (3 Tage)
@@ -896,6 +992,11 @@ function runMaintenanceTick() {
   // Fire-and-forget — Cron-Tick wartet nicht auf das Cleanup-Promise.
   runAutoCleanup1137c().catch((err) => {
     console.error('[Auto-Cleanup-1137c] unerwarteter Fehler:', err.message);
+  });
+  // Aufgabe 1168 Sub b: Pay-Status-Maschine (Karenz 7d → Sperre 30d → Lösch).
+  // Eigene Timer-Achse über abo_gueltig_bis, läuft parallel zum 14/90-Inaktivitäts-Cron.
+  runPayStatusTickSubB().catch((err) => {
+    console.error('[Pay-Tick-1168b] unerwarteter Fehler:', err.message);
   });
   // Audit-Log: Einträge älter als 90 Tage automatisch löschen
   const auditCutoff = new Date(Date.now() - 90 * 24 * 60 * 60 * 1000).toISOString();
@@ -957,6 +1058,14 @@ const hiddenPresenceUsers = new Set(); // aregolandIds die ihren Status verberge
 // Authentifizierte Sessions — WebSocket-basiert, kein HTTP-Header nötig
 const wsSessions       = new Map(); // WebSocket → { aregoland_id, abo_status, fsk_stufe }
 const sessionsByAregolandId = new Map(); // aregolandId → { aregoland_id, abo_status, fsk_stufe }
+
+// Aufgabe 1168 Sub b: Konten in Sperre dürfen weder Chats noch Anrufe initiieren.
+// 'grace' bleibt erlaubt (Karenz = volle Funktion mit Banner).
+function isPayRestricted(session) {
+  if (!session) return false;
+  const s = session.abo_status;
+  return s === 'suspended' || s === 'deleted_pending';
+}
 
 // Space-Calls — nur RAM, keine Persistenz, keine Logs (DSGVO)
 // spaceId → { participants: Map<aregolandId, WebSocket>, moderatorId, startTime }
@@ -2622,8 +2731,10 @@ const server = createServer(async (req, res) => {
       let [abo_status, abo_gueltig_bis, fsk_stufe, guardian_1, guardian_2, nickname_self_edit, guardian_settings_allowed, calls_enabled, max_call_participants] = rows[0].values[0];
       const is_child = !!(guardian_1 || guardian_2);
 
-      // Kind-Abo-Übernahme: wenn abgelaufen, Verwalter-Abo prüfen
-      const aboAbgelaufen = abo_status === 'expired' || (abo_gueltig_bis && new Date(abo_gueltig_bis) < new Date());
+      // Kind-Abo-Übernahme: wenn nicht-aktives Abo, Verwalter-Abo prüfen.
+      // Sub b (1168): die Status-Werte sind jetzt grace/suspended/deleted_pending,
+      // 'expired' bleibt als Legacy-Wert handhabbar.
+      const aboAbgelaufen = abo_status !== 'active' && abo_status !== 'trial';
       if (aboAbgelaufen) {
         const kindAbo = resolveKindAbo(aregolandId);
         if (kindAbo) {
@@ -4820,6 +4931,16 @@ wss.on('connection', (ws, req) => {
         const session = wsSessions.get(ws);
         if (!session) { ws.close(4001, 'Not authenticated'); return; }
 
+        // Aufgabe 1168 Sub b: Gesperrte Konten dürfen Calls nicht beitreten.
+        if (isPayRestricted(session)) {
+          ws.send(JSON.stringify({
+            type: 'space_call_error',
+            error: 'subscription_suspended',
+            message: 'Konto gesperrt – bitte 1 € einzahlen, um Anrufe wieder zu nutzen.',
+          }));
+          return;
+        }
+
         const spaceId = roomId.replace('space-call:', '');
         if (!spaceId) return;
 
@@ -4962,12 +5083,46 @@ wss.on('connection', (ws, req) => {
         return;
       }
 
-      // Abo + FSK vom Client übernehmen und in DB speichern (UPSERT)
-      const validStatuses = ['trial', 'active', 'expired'];
-      const aboStatus = validStatuses.includes(msg.abo_status) ? msg.abo_status : 'trial';
-      const aboGueltigBis = msg.abo_gueltig_bis ?? null;
+      // Abo + FSK vom Client übernehmen — Server bleibt aber Wahrheit für den Status
+      // (Aufgabe 1168 Sub b). Wir akzeptieren neue Status-Werte, mappen Alt-Wert
+      // 'expired' auf 'grace' (Sub-a-Migration) und mergen `abo_gueltig_bis`
+      // mit dem Server-Wert: der höhere gewinnt, damit ein Top-Up (Client weiß
+      // mehr) den Server vorzieht, aber ein Sperr-Tick (Server weiß mehr) erhalten bleibt.
+      const validStatuses = ['trial', 'active', 'grace', 'suspended', 'deleted_pending'];
+      const incomingStatus = validStatuses.includes(msg.abo_status)
+        ? msg.abo_status
+        : (msg.abo_status === 'expired' ? 'grace' : 'trial');
+      const incomingBis = msg.abo_gueltig_bis ?? null;
       const fskStufe = [6, 12, 16, 18].includes(msg.fsk_stufe) ? msg.fsk_stufe : 6;
       const now = new Date().toISOString();
+
+      // Server-seitigen Stand lesen (kann fehlen wenn neue ID).
+      let serverStatus = null;
+      let serverBis = null;
+      try {
+        const existing = db.exec(
+          `SELECT abo_status, abo_gueltig_bis FROM user_auth WHERE aregoland_id = ?`,
+          [aregolandId]
+        );
+        if (existing.length && existing[0].values.length) {
+          serverStatus = existing[0].values[0][0];
+          serverBis = existing[0].values[0][1];
+        }
+      } catch {}
+
+      // paidUntil: max(server, client). Client schickt z.B. nach Top-Up das neue
+      // Datum 30 Tage in der Zukunft; Server-Wert ist älter.
+      let mergedBis = serverBis ?? null;
+      if (incomingBis) {
+        const incomingMs = new Date(incomingBis).getTime();
+        const serverMs = mergedBis ? new Date(mergedBis).getTime() : 0;
+        if (!Number.isNaN(incomingMs) && incomingMs > serverMs) mergedBis = incomingBis;
+      }
+
+      // Basis-Status: existierender Server-Wert hat Vorrang (Sperr-Status nicht
+      // durch Client-„expired" überschreiben); sonst Client-Wert nehmen.
+      const baseStatus = serverStatus ?? incomingStatus;
+      const computedStatus = computePayStatusFromExpiry(baseStatus, mergedBis);
 
       db.run(`
         INSERT INTO user_auth (aregoland_id, abo_status, abo_gueltig_bis, fsk_stufe, letzter_heartbeat)
@@ -4977,7 +5132,9 @@ wss.on('connection', (ws, req) => {
           abo_gueltig_bis = excluded.abo_gueltig_bis,
           fsk_stufe = excluded.fsk_stufe,
           letzter_heartbeat = excluded.letzter_heartbeat
-      `, [aregolandId, aboStatus, aboGueltigBis, fskStufe, now]);
+      `, [aregolandId, computedStatus, mergedBis, fskStufe, now]);
+      const aboStatus = computedStatus;
+      const aboGueltigBis = mergedBis;
 
       // Public Key in user_directory speichern (für Familien-Kontaktaustausch)
       // Sub e Phase 1: Klon-Erkennung — sobald für eine Aregoland-ID ein public_key_jwk
@@ -5024,22 +5181,19 @@ wss.on('connection', (ws, req) => {
         );
       }
 
-      // Abo-Gültigkeit serverseitig prüfen
+      // Abo-Gültigkeit serverseitig prüfen. Sub b: Grace/Suspended schließen die
+      // WS-Verbindung NICHT mehr — der Client braucht die Verbindung, um Banner zu
+      // zeigen und Top-Up auszulösen. Chat-/Anruf-Ops werden separat gating
+      // (siehe isPayRestricted unten). Nur Tombstones (oben) führen noch zum Close.
       let effectiveAbo = aboStatus;
       let effectiveBis = aboGueltigBis;
-      const aboAbgelaufen = aboStatus === 'expired' || (aboGueltigBis && new Date(aboGueltigBis) < new Date());
+      const aboAbgelaufen = effectiveAbo !== 'active' && effectiveAbo !== 'trial';
 
       if (aboAbgelaufen) {
-        // Kind-Abo-Übernahme: Verwalter-Abo prüfen bevor expired
         const kindAbo = resolveKindAbo(aregolandId);
         if (kindAbo) {
           effectiveAbo = kindAbo.abo_status;
           effectiveBis = kindAbo.abo_gueltig_bis;
-        } else {
-          db.run(`UPDATE user_auth SET abo_status = 'expired' WHERE aregoland_id = ?`, [aregolandId]);
-          ws.send(JSON.stringify({ type: 'auth_error', error: 'subscription_expired', message: 'Abo abgelaufen' }));
-          ws.close(4002, 'Subscription expired');
-          return;
         }
       }
 
@@ -5168,6 +5322,45 @@ wss.on('connection', (ws, req) => {
           }
         }
       }
+      return;
+    }
+
+    // ── Pay-Update (Aufgabe 1168 Sub b): Top-Up sofort in laufende Session ──
+    // Der Client schickt nach topUpAccount() das neue abo_gueltig_bis. Server
+    // merged (max), berechnet Status neu und hebt damit die Sperre auf, ohne
+    // dass der Client die WS-Verbindung schließen muss.
+    if (msg.type === 'pay_update') {
+      const session = wsSessions.get(ws);
+      if (!session) return;
+      const aregolandId = session.aregoland_id;
+      const incomingBis = msg.abo_gueltig_bis ?? null;
+      if (!incomingBis) return;
+
+      let serverBis = null;
+      try {
+        const r = db.exec(`SELECT abo_gueltig_bis FROM user_auth WHERE aregoland_id = ?`, [aregolandId]);
+        if (r.length && r[0].values.length) serverBis = r[0].values[0][0];
+      } catch {}
+      const incomingMs = new Date(incomingBis).getTime();
+      const serverMs = serverBis ? new Date(serverBis).getTime() : 0;
+      if (Number.isNaN(incomingMs) || incomingMs <= serverMs) return;
+
+      const mergedBis = incomingBis;
+      const computedStatus = computePayStatusFromExpiry('active', mergedBis);
+      try {
+        db.run(
+          `UPDATE user_auth SET abo_status = ?, abo_gueltig_bis = ? WHERE aregoland_id = ?`,
+          [computedStatus, mergedBis, aregolandId]
+        );
+      } catch {}
+      session.abo_status = computedStatus;
+      try {
+        ws.send(JSON.stringify({
+          type: 'pay_update_ok',
+          abo_status: computedStatus,
+          abo_gueltig_bis: mergedBis,
+        }));
+      } catch {}
       return;
     }
 
@@ -5381,6 +5574,7 @@ wss.on('connection', (ws, req) => {
     if (msg.type === 'space_call_sdp') {
       const session = wsSessions.get(ws);
       if (!session) return;
+      if (isPayRestricted(session)) return; // 1168 Sub b: keine Call-Ops im Sperr-Status
       const spaceId = String(msg.spaceId ?? '');
       const targetId = String(msg.targetId ?? '');
       const call = spaceCalls.get(spaceId);
@@ -5401,6 +5595,7 @@ wss.on('connection', (ws, req) => {
     if (msg.type === 'space_call_ice') {
       const session = wsSessions.get(ws);
       if (!session) return;
+      if (isPayRestricted(session)) return; // 1168 Sub b
       const spaceId = String(msg.spaceId ?? '');
       const targetId = String(msg.targetId ?? '');
       const call = spaceCalls.get(spaceId);
@@ -5637,6 +5832,21 @@ wss.on('connection', (ws, req) => {
 
     // ── Relay (blindes Weiterleiten) ─────────────────────────────────────────
     if (!roomId) return;
+
+    // Aufgabe 1168 Sub b: Gesperrte Konten können keine Chats/Calls relayen.
+    // Inbox-Lieferung an gesperrte Konten bleibt erlaubt (Empfänger kann Nachrichten
+    // weiter empfangen) — geblockt wird nur das Senden.
+    const senderSession = wsSessions.get(ws);
+    if (isPayRestricted(senderSession)) {
+      try {
+        ws.send(JSON.stringify({
+          type: 'pay_status_blocked',
+          error: 'subscription_suspended',
+          message: 'Konto gesperrt – bitte 1 € einzahlen, um Chats und Anrufe wieder zu nutzen.',
+        }));
+      } catch {}
+      return;
+    }
 
     const text = raw.toString();
 

@@ -120,11 +120,40 @@ export function getEffectiveStatus(sub: Subscription): SubStatus {
   return computed;
 }
 
-/** Gibt true zurueck wenn der Nutzer Zugang zur App hat (Trial oder aktives Abo). */
+/**
+ * Gibt true zurueck wenn der Nutzer Zugang zur App hat. Trial, Aktiv und Karenz
+ * laufen voll (Karenz zeigt nur einen Banner — Aufgabe 1168 Sub b); Suspended
+ * und Deleted-Pending sperren die App auf den SubscriptionTab.
+ */
 export function hasAccess(sub: Subscription | null): boolean {
   if (!sub) return true; // Kein Abo-Objekt = Legacy-Account, Zugang erlauben
   const status = getEffectiveStatus(sub);
-  return status === "trial" || status === "active";
+  return status === "trial" || status === "active" || status === "grace";
+}
+
+/** True wenn das Konto in Karenz ist (Banner-Pfad, 7-Tage-Countdown). */
+export function isInGrace(sub: Subscription | null): boolean {
+  if (!sub) return false;
+  return getEffectiveStatus(sub) === "grace";
+}
+
+/** True wenn das Konto gesperrt oder vor Löschung ist (Vollbild-Sperre). */
+export function isPaySuspended(sub: Subscription | null): boolean {
+  if (!sub) return false;
+  const status = getEffectiveStatus(sub);
+  return status === "suspended" || status === "deleted_pending";
+}
+
+/**
+ * Anzahl Tage bis die Karenz endet und die Sperre beginnt. paidUntil + 7 Tage =
+ * Sperr-Start. Liefert 0 wenn paidUntil fehlt oder Karenz vorbei.
+ */
+export function graceDaysRemaining(sub: Subscription | null): number {
+  if (!sub) return 0;
+  const reference = sub.paidUntil ?? sub.trialEnd;
+  if (!reference) return 0;
+  const suspendStart = new Date(reference).getTime() + 7 * 24 * 60 * 60 * 1000;
+  return Math.max(0, Math.ceil((suspendStart - Date.now()) / (24 * 60 * 60 * 1000)));
 }
 
 /**
@@ -146,6 +175,14 @@ export function topUpAccount(): Subscription | null {
   sub.paidUntil = next.toISOString();
   sub.status = "active";
   saveSubscription(sub);
+  // Sub b (1168): Server-Session sofort aktualisieren. WS-Listener in App.tsx
+  // schickt ein pay_update, damit ein gesperrtes Konto auch ohne Reconnect direkt
+  // wieder Chats/Calls senden kann.
+  try {
+    window.dispatchEvent(new CustomEvent("aregoland-pay-topup", {
+      detail: { paidUntil: sub.paidUntil },
+    }));
+  } catch {}
   return sub;
 }
 
@@ -166,14 +203,13 @@ export function setStorageAutoRenew(renew: boolean): void {
 }
 
 /**
- * Map auf das alte Server-Schema (`'trial' | 'active' | 'expired'`).
- * Server akzeptiert (Stand vor Sub b) nur diese drei Werte; grace/suspended/
- * deleted_pending übersetzen wir in 'expired'. Sub b stellt den Server um und
- * kann diese Funktion dann fallen lassen.
+ * Map auf das Server-Schema. Sub b (1168): Server versteht alle fünf Status-Werte
+ * direkt; die Funktion existiert noch als Hinweis am Aufrufer („dies ist die
+ * Wire-Form"). Status-Hoheit liegt server-seitig — der Wert ist nur Initial-Hint
+ * für neue Konten und bei Top-Up.
  */
-export function toServerStatus(status: SubStatus): "trial" | "active" | "expired" {
-  if (status === "trial" || status === "active") return status;
-  return "expired";
+export function toServerStatus(status: SubStatus): SubStatus {
+  return status;
 }
 
 // ── ARE-308 Phase 4: Zusatz-Speicher für Fotos & Videos ─────────────────────
