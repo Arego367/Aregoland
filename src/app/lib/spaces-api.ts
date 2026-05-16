@@ -348,6 +348,17 @@ export interface SpaceSyncPayload {
   // (LWW über versionMeta). Lokaler „seen"-Status pro Empfänger bleibt im
   // localStorage — wird nicht mitgesendet.
   reports?: SpaceReport[];
+  // Aufgabe 1172a: Custom-Emojis pro Raum (Vereinslogo, Klassenmaskottchen).
+  // Werden über die normale Space-Sync-Payload an Mitglieder verteilt — die
+  // Bild-Daten sind Base64-DataURLs nach client-seitigem Resize auf 128px.
+  customEmojis?: {
+    id: string;
+    shortcode: string;
+    imageData: string;
+    mime: string;
+    createdAt: string;
+    createdBy?: string;
+  }[];
 }
 
 export async function sendSpaceSync(targetUserId: string, payload: SpaceSyncPayload): Promise<boolean> {

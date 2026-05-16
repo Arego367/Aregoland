@@ -9,7 +9,7 @@ import {
   Paperclip, Mic, Play, Pause, Download, AtSign, Image as ImageIcon, FileText, Square,
   Search, Tag, CheckCircle2, Hammer, Sparkles, Map, ArrowUpDown, SortAsc, EyeOff, Camera, RotateCcw, Copy, LogOut, Phone, Video,
   ClipboardList, Filter, Bell, BellOff, BarChart3, ListChecks, Rss, Euro,
-  Flag, AlertTriangle
+  Flag, AlertTriangle, Smile
 } from "lucide-react";
 import { useTranslation } from 'react-i18next';
 import i18n from '@/i18n/i18n';
@@ -55,6 +55,19 @@ import {
   saveSpaceChatMessage,
   subscribeSpaceChatsChanged,
 } from "@/app/lib/space-chats";
+import {
+  type SpaceCustomEmoji,
+  loadCustomEmojis,
+  addCustomEmoji,
+  deleteCustomEmoji,
+  replaceCustomEmojis,
+  subscribeCustomEmojisChanged,
+  resizeEmojiImage,
+  EMOJI_SHORTCODE_PATTERN,
+  EMOJI_RENDER_PATTERN,
+  EMOJI_MAX_BYTES,
+  EMOJI_ACCEPT,
+} from "@/app/lib/space-custom-emojis";
 
 const AREGOLAND_OFFICIAL_ID = "__aregoland_official__";
 
@@ -471,6 +484,14 @@ function markReportSeen(reportId: string) {
 
 function buildSyncPayload(space: Space): SpaceSyncPayload {
   const appearance = loadAppearance(space.id);
+  const customEmojis = loadCustomEmojis(space.id).map(e => ({
+    id: e.id,
+    shortcode: e.shortcode,
+    imageData: e.imageData,
+    mime: e.mime,
+    createdAt: e.createdAt,
+    createdBy: e.createdBy,
+  }));
   return {
     space_id: space.id,
     name: space.name,
@@ -498,6 +519,7 @@ function buildSyncPayload(space: Space): SpaceSyncPayload {
     // Aufgabe 1171b: Reports-Inbox des Raums. Lokaler „gesehen"-Status nicht
     // mitsenden — jeder Empfänger verwaltet seine eigene Sicht.
     reports: space.reports ?? [],
+    customEmojis: customEmojis.length > 0 ? customEmojis : undefined,
   };
 }
 
@@ -914,6 +936,18 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   // anschließend beim Render scharfgestellt + nach 1.8s wieder geleert.
   const [pendingChannelOpenId, setPendingChannelOpenId] = useState<string | null>(null);
   const [spaceChatHighlightId, setSpaceChatHighlightId] = useState<string | null>(null);
+
+  // Aufgabe 1172a: Custom-Emojis pro Raum. State enthält die Liste für den
+  // aktuell geöffneten Raum — wird beim Raum-Wechsel neu geladen und über
+  // subscribeCustomEmojisChanged synchron gehalten (Settings-Sektion,
+  // Picker und Chat-Render lesen aus demselben State).
+  const [customEmojis, setCustomEmojis] = useState<SpaceCustomEmoji[]>([]);
+  const [showEmojiPicker, setShowEmojiPicker] = useState(false);
+  const [newEmojiShortcode, setNewEmojiShortcode] = useState("");
+  const [newEmojiUploadError, setNewEmojiUploadError] = useState<string | null>(null);
+  const [newEmojiPreview, setNewEmojiPreview] = useState<{ dataUrl: string; mime: string } | null>(null);
+  const [deleteEmojiId, setDeleteEmojiId] = useState<string | null>(null);
+  const emojiFileRef = useRef<HTMLInputElement>(null);
 
   // Subrooms
   const [showCreateSubroom, setShowCreateSubroom] = useState(false);
@@ -2624,6 +2658,22 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
           if (p.appearance) {
             saveAppearance(spaceId, p.appearance);
           }
+          // Aufgabe 1172a: Custom-Emojis komplett ersetzen (LWW über
+          // versionMeta wie alle anderen Space-Felder). Wenn das Feld
+          // fehlt, hat der Sender keine Emojis konfiguriert — leer setzen.
+          if (Array.isArray(p.customEmojis)) {
+            replaceCustomEmojis(spaceId, p.customEmojis.map((e: any) => ({
+              id: String(e.id),
+              spaceId,
+              shortcode: String(e.shortcode),
+              imageData: String(e.imageData),
+              mime: String(e.mime),
+              createdAt: String(e.createdAt ?? new Date().toISOString()),
+              createdBy: e.createdBy ? String(e.createdBy) : undefined,
+            })));
+          } else {
+            replaceCustomEmojis(spaceId, []);
+          }
           return;
         }
       } catch { /* ignore */ }
@@ -2677,6 +2727,17 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   useEffect(() => {
     chatEndRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [chatMessages]);
+
+  // Aufgabe 1172a: Custom-Emojis für den aktuell geöffneten Raum laden und
+  // bei externen Änderungen (Sync von anderem Gerät, Upload in anderem Tab)
+  // neu einlesen.
+  useEffect(() => {
+    if (!selectedSpace) { setCustomEmojis([]); return; }
+    const refresh = () => setCustomEmojis(loadCustomEmojis(selectedSpace.id));
+    refresh();
+    const unsub = subscribeCustomEmojisChanged(refresh);
+    return () => unsub();
+  }, [selectedSpace?.id]);
 
   // 1160b: External space-chat-writes (z.B. Mini-Chat unter einer Container-
   // Bubble) feuern `aregoland:space-chats-changed`. Wir reloaden den offenen
@@ -5154,13 +5215,44 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                       {chatMessages.map(msg => {
                         const isMe = msg.authorId === identity?.aregolandId;
                         const msgType = msg.type ?? "text";
-                        // Render @mentions as bold blue
+                        // Render @mentions as bold blue + 1172a Custom-Emoji
+                        // Shortcodes `:logo:` → Inline-Bild aus customEmojis.
+                        // Unbekannte Shortcodes bleiben als Roh-Text stehen.
                         const renderText = (text: string) => {
                           if (!text) return null;
-                          const parts = text.split(/(@\S+)/g);
-                          return parts.map((part, i) =>
-                            part.startsWith("@") ? <span key={i} className="font-bold text-blue-300">{part}</span> : part
-                          );
+                          const out: React.ReactNode[] = [];
+                          const mentionParts = text.split(/(@\S+)/g);
+                          mentionParts.forEach((part, mIdx) => {
+                            if (part.startsWith("@")) {
+                              out.push(<span key={`m${mIdx}`} className="font-bold text-blue-300">{part}</span>);
+                              return;
+                            }
+                            let lastIdx = 0;
+                            const re = new RegExp(EMOJI_RENDER_PATTERN.source, "g");
+                            let match: RegExpExecArray | null;
+                            while ((match = re.exec(part)) !== null) {
+                              const sc = match[1];
+                              const emoji = customEmojis.find(e => e.shortcode === sc);
+                              if (!emoji) continue;
+                              if (match.index > lastIdx) {
+                                out.push(<span key={`t${mIdx}-${lastIdx}`}>{part.slice(lastIdx, match.index)}</span>);
+                              }
+                              out.push(
+                                <img
+                                  key={`e${mIdx}-${match.index}`}
+                                  src={emoji.imageData}
+                                  alt={`:${sc}:`}
+                                  title={`:${sc}:`}
+                                  className="inline-block h-5 w-5 align-text-bottom object-contain"
+                                />
+                              );
+                              lastIdx = match.index + match[0].length;
+                            }
+                            if (lastIdx < part.length) {
+                              out.push(<span key={`t${mIdx}-end`}>{part.slice(lastIdx)}</span>);
+                            }
+                          });
+                          return out;
                         };
                         const isHighlighted = spaceChatHighlightId === msg.id;
 
@@ -5347,6 +5439,41 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                             </button>
                           </div>
                         )}
+                        {/* Aufgabe 1172a: Emoji-Picker oberhalb der Eingabe.
+                            „Raum-Emojis"-Sektion mit Klick → Shortcode in
+                            Eingabefeld. Leerer Zustand zeigt Hinweis-Text. */}
+                        {showEmojiPicker && (
+                          <div className="px-4 py-2 border-b border-gray-800 max-h-40 overflow-y-auto">
+                            <div className="flex items-center justify-between mb-2">
+                              <span className="text-[10px] font-bold text-gray-500 uppercase tracking-wider">{t('spaces.customEmoji_pickerHeader')}</span>
+                              <button onClick={() => setShowEmojiPicker(false)} className="text-gray-600 hover:text-gray-300">
+                                <X size={12} />
+                              </button>
+                            </div>
+                            {customEmojis.length === 0 ? (
+                              <p className="text-[10px] text-gray-600 text-center py-2">{t('spaces.customEmoji_pickerEmpty')}</p>
+                            ) : (
+                              <div className="flex flex-wrap gap-1.5">
+                                {customEmojis.map(em => (
+                                  <button
+                                    key={em.id}
+                                    type="button"
+                                    onClick={() => {
+                                      const insert = `:${em.shortcode}:`;
+                                      const sep = chatInput && !chatInput.endsWith(" ") ? " " : "";
+                                      setChatInput(chatInput + sep + insert + " ");
+                                      setShowEmojiPicker(false);
+                                    }}
+                                    title={`:${em.shortcode}:`}
+                                    className="w-9 h-9 rounded-lg bg-gray-800 hover:bg-gray-700 flex items-center justify-center transition-colors p-1"
+                                  >
+                                    <img src={em.imageData} alt={em.shortcode} className="w-full h-full object-contain" />
+                                  </button>
+                                ))}
+                              </div>
+                            )}
+                          </div>
+                        )}
                         {/* Input bar */}
                         {!isRecording && (
                           <div className="px-4 py-3">
@@ -5355,11 +5482,19 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                               <button onClick={() => fileInputRef.current?.click()} className="p-2 text-gray-500 hover:text-gray-300 hover:bg-white/5 rounded-lg transition-all">
                                 <Paperclip size={18} />
                               </button>
+                              <button
+                                type="button"
+                                onClick={() => setShowEmojiPicker(p => !p)}
+                                className={`p-2 hover:bg-white/5 rounded-lg transition-all ${showEmojiPicker ? "text-blue-400" : "text-gray-500 hover:text-gray-300"}`}
+                                aria-label={t('spaces.customEmoji_pickerHeader')}
+                              >
+                                <Smile size={18} />
+                              </button>
                               <input
                                 type="text"
                                 value={chatInput}
                                 onChange={e => handleChatInputChange(e.target.value)}
-                                onKeyDown={e => { if (e.key === "Enter" && !showMentions) handleSendMessage(); if (e.key === "Escape") setShowMentions(false); }}
+                                onKeyDown={e => { if (e.key === "Enter" && !showMentions) handleSendMessage(); if (e.key === "Escape") { setShowMentions(false); setShowEmojiPicker(false); } }}
                                 placeholder={t('spaces.chatInputPlaceholder')}
                                 className="flex-1 bg-gray-800/50 border border-gray-700 rounded-xl px-3 py-2.5 text-sm text-white placeholder-gray-600 focus:outline-none focus:border-blue-500 transition-all"
                               />
@@ -6513,6 +6648,203 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                     </div>
                   </div>
 
+                  {/* ━━ Gruppe 1.25: Custom Emojis (1172a) ━━
+                      Pro Raum eigene Emojis (Vereinslogo, Klassenmaskottchen).
+                      Sichtbar wie Banner/Icon-Upload — Founder/Admin oder
+                      Custom-Rolle mit „emoji" in visibleSettingsSections. */}
+                  {canSeeSection("emoji") && (
+                    <div>
+                      <p className="text-[10px] font-bold text-gray-600 uppercase tracking-widest px-2 mb-2">{t('spaces.settingsGroupCustomEmoji')}</p>
+                      <div className="rounded-2xl overflow-hidden border border-gray-700/40">
+                        <SettingsSection
+                          id="emoji"
+                          icon={<Smile size={16} />}
+                          title={t('spaces.customEmoji_title')}
+                          visible={true}
+                          isOpen={settingsOpen["emoji"] ?? false}
+                          onToggle={() => toggleSection("emoji")}
+                        >
+                          <p className="text-[11px] text-gray-500 leading-relaxed px-0.5">
+                            {t('spaces.customEmoji_subtitle')}
+                          </p>
+                          <input
+                            type="file"
+                            ref={emojiFileRef}
+                            accept={EMOJI_ACCEPT}
+                            className="hidden"
+                            onChange={async e => {
+                              const file = e.target.files?.[0];
+                              e.target.value = "";
+                              if (!file) return;
+                              setNewEmojiUploadError(null);
+                              if (file.size > EMOJI_MAX_BYTES) {
+                                setNewEmojiUploadError(t('spaces.customEmoji_errorTooLarge'));
+                                return;
+                              }
+                              const resized = await resizeEmojiImage(file);
+                              if (!resized) {
+                                setNewEmojiUploadError(t('spaces.customEmoji_errorFormat'));
+                                return;
+                              }
+                              setNewEmojiPreview(resized);
+                            }}
+                          />
+                          {/* Vorhandene Emojis */}
+                          {customEmojis.length > 0 && (
+                            <div className="grid grid-cols-3 gap-2">
+                              {customEmojis.map(em => (
+                                <div key={em.id} className="bg-gray-800/50 border border-gray-700/40 rounded-xl p-2 flex flex-col items-center gap-1">
+                                  <img src={em.imageData} alt={em.shortcode} className="w-12 h-12 object-contain" />
+                                  <span className="text-[10px] text-gray-400 font-mono truncate w-full text-center">:{em.shortcode}:</span>
+                                  <button
+                                    type="button"
+                                    onClick={() => setDeleteEmojiId(em.id)}
+                                    className="text-[10px] text-red-400 hover:text-red-300 transition-colors"
+                                    aria-label={t('spaces.customEmoji_delete')}
+                                  >
+                                    <Trash2 size={12} />
+                                  </button>
+                                </div>
+                              ))}
+                            </div>
+                          )}
+                          {customEmojis.length === 0 && !newEmojiPreview && (
+                            <p className="text-[11px] text-gray-600 text-center py-2">{t('spaces.customEmoji_empty')}</p>
+                          )}
+                          {/* Upload-Formular */}
+                          {newEmojiPreview ? (
+                            <div className="bg-gray-800/50 border border-blue-500/30 rounded-xl p-3 space-y-2">
+                              <div className="flex items-center gap-3">
+                                <img src={newEmojiPreview.dataUrl} alt="preview" className="w-12 h-12 object-contain rounded-lg bg-gray-900/50" />
+                                <div className="flex-1">
+                                  <label className="text-[10px] text-gray-500 px-0.5">{t('spaces.customEmoji_shortcodeLabel')}</label>
+                                  <div className="flex items-center gap-1 bg-gray-900/50 border border-gray-700 rounded-lg px-2 py-1.5">
+                                    <span className="text-gray-500 text-sm">:</span>
+                                    <input
+                                      type="text"
+                                      value={newEmojiShortcode}
+                                      autoFocus
+                                      maxLength={32}
+                                      onChange={e => setNewEmojiShortcode(e.target.value.toLowerCase())}
+                                      placeholder="logo"
+                                      className="flex-1 bg-transparent text-sm text-white placeholder-gray-600 focus:outline-none"
+                                    />
+                                    <span className="text-gray-500 text-sm">:</span>
+                                  </div>
+                                </div>
+                              </div>
+                              {newEmojiUploadError && (
+                                <p className="text-[10px] text-red-400 px-0.5">{newEmojiUploadError}</p>
+                              )}
+                              <div className="flex gap-2">
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    const sc = newEmojiShortcode.trim();
+                                    if (!EMOJI_SHORTCODE_PATTERN.test(sc)) {
+                                      setNewEmojiUploadError(t('spaces.customEmoji_errorShortcode'));
+                                      return;
+                                    }
+                                    if (customEmojis.some(e => e.shortcode === sc)) {
+                                      setNewEmojiUploadError(t('spaces.customEmoji_errorDuplicate'));
+                                      return;
+                                    }
+                                    const emoji: SpaceCustomEmoji = {
+                                      id: `em-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
+                                      spaceId: selectedSpace.id,
+                                      shortcode: sc,
+                                      imageData: newEmojiPreview.dataUrl,
+                                      mime: newEmojiPreview.mime,
+                                      createdAt: new Date().toISOString(),
+                                      createdBy: identity?.aregolandId,
+                                    };
+                                    const ok = addCustomEmoji(emoji);
+                                    if (!ok) {
+                                      setNewEmojiUploadError(t('spaces.customEmoji_errorDuplicate'));
+                                      return;
+                                    }
+                                    setNewEmojiShortcode("");
+                                    setNewEmojiPreview(null);
+                                    setNewEmojiUploadError(null);
+                                    // Version bumpen → triggert Sync an Mitglieder
+                                    updateSpace(selectedSpace);
+                                    onShowToast?.(t('spaces.customEmoji_addedToast', { code: sc }), 'info');
+                                  }}
+                                  disabled={!newEmojiShortcode.trim()}
+                                  className="flex-1 py-2 bg-blue-600 hover:bg-blue-500 disabled:opacity-40 text-white text-xs font-semibold rounded-lg transition-all"
+                                >
+                                  {t('spaces.customEmoji_save')}
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => { setNewEmojiPreview(null); setNewEmojiShortcode(""); setNewEmojiUploadError(null); }}
+                                  className="px-3 py-2 bg-gray-800 hover:bg-gray-700 text-gray-300 text-xs font-medium rounded-lg transition-all"
+                                >
+                                  {t('common.cancel')}
+                                </button>
+                              </div>
+                            </div>
+                          ) : (
+                            <>
+                              <button
+                                type="button"
+                                onClick={() => emojiFileRef.current?.click()}
+                                className="w-full flex items-center justify-center gap-2 p-2.5 rounded-xl bg-gray-800/50 border border-gray-700/50 border-dashed hover:border-blue-500/50 hover:bg-blue-500/5 transition-all"
+                              >
+                                <Plus size={14} className="text-gray-500" />
+                                <span className="text-xs text-gray-400 font-medium">{t('spaces.customEmoji_addBtn')}</span>
+                              </button>
+                              {newEmojiUploadError && (
+                                <p className="text-[10px] text-red-400 px-0.5">{newEmojiUploadError}</p>
+                              )}
+                            </>
+                          )}
+                          <p className="text-[10px] text-gray-600 px-0.5 leading-relaxed">
+                            {t('spaces.customEmoji_hint')}
+                          </p>
+                        </SettingsSection>
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Lösch-Bestätigung als Inline-Bereich (oben sichtbar) */}
+                  {deleteEmojiId && canSeeSection("emoji") && (() => {
+                    const target = customEmojis.find(e => e.id === deleteEmojiId);
+                    if (!target) return null;
+                    return (
+                      <div className="bg-red-500/10 border border-red-500/30 rounded-2xl p-3 space-y-2">
+                        <div className="flex items-center gap-3">
+                          <img src={target.imageData} alt={target.shortcode} className="w-10 h-10 object-contain" />
+                          <div className="flex-1 text-xs">
+                            <p className="font-semibold text-red-300">{t('spaces.customEmoji_confirmTitle')}</p>
+                            <p className="text-red-200/80">:{target.shortcode}:</p>
+                          </div>
+                        </div>
+                        <div className="flex gap-2">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              deleteCustomEmoji(selectedSpace.id, target.id);
+                              setDeleteEmojiId(null);
+                              updateSpace(selectedSpace);
+                              onShowToast?.(t('spaces.customEmoji_deletedToast', { code: target.shortcode }), 'warning');
+                            }}
+                            className="flex-1 py-2 bg-red-600 hover:bg-red-500 text-white text-xs font-semibold rounded-lg transition-all"
+                          >
+                            {t('spaces.customEmoji_confirmDelete')}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setDeleteEmojiId(null)}
+                            className="px-3 py-2 bg-gray-800 hover:bg-gray-700 text-gray-300 text-xs font-medium rounded-lg transition-all"
+                          >
+                            {t('common.cancel')}
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })()}
+
                   {/* ━━ Gruppe 1.5: Features (1170c) — nur Founder/Admin ━━
                       Position: direkt nach „Allgemein", weil das Häkchen-Set die
                       Wirkung aller anderen Sektionen mitprägt (Tabs ein/aus). */}
@@ -7355,7 +7687,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
 
                       {/* ── Benutzerdefinierte Rollen ── */}
                       {(selectedSpace.customRoles ?? []).map(cr => {
-                        const SECTION_IDS = ["appearance", "tags", "visibility", "invite", "chats", "roles"] as const;
+                        const SECTION_IDS = ["appearance", "tags", "visibility", "invite", "chats", "roles", "emoji"] as const;
                         return (
                           <div key={cr.id} className="bg-gray-800/50 rounded-xl border border-gray-700/50 p-3">
                             <div className="flex items-center justify-between mb-2">
