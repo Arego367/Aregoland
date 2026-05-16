@@ -568,17 +568,21 @@ export default function App() {
       }
     });
 
-    // Kalender-Einladung vom Peer empfangen → in Invitations-Store ablegen
+    // Kalender-Einladung vom Peer empfangen → in Invitations-Store ablegen.
+    // Privacy-Shield Voll (1179): `blocked === true` markiert die Variante ohne
+    // Title/Ort/Note — wir kennen nur das Zeitfenster.
     manager.onCalendarInvite((_roomId, invite) => {
       addInvitation({
         eventId: invite.eventId,
-        title: invite.title,
+        title: invite.blocked ? '' : invite.title,
         date: invite.date,
         startTime: invite.startTime,
-        duration: invite.duration,
+        duration: invite.duration as CalendarEvent['duration'],
         organizerAregolandId: invite.organizerAregolandId,
         organizerName: invite.organizerName,
-        note: invite.note,
+        note: invite.blocked ? undefined : invite.note,
+        address: invite.blocked ? undefined : invite.address,
+        blocked: invite.blocked,
       });
       // CalendarScreen hört auf 'aregoland-calendar-invitations-changed' (in saveInvitations)
     });
@@ -2591,20 +2595,46 @@ export default function App() {
       const detail = (e as CustomEvent<{ event: CalendarEvent; inviteeAregolandIds: string[] }>).detail;
       if (!detail?.event || !detail?.inviteeAregolandIds) return;
       const ev = detail.event;
-      const invite = {
-        _t: 'calendar_invite' as const,
-        eventId: ev.id,
-        title: ev.title,
-        date: ev.date,
-        startTime: ev.startTime,
-        duration: ev.duration,
-        organizerAregolandId: ev.organizerAregolandId ?? myAregolandId,
-        organizerName: myName,
-        note: ev.note,
+      // Privacy-Shield Voll (1179): wenn shielded + shieldedRecipients gesetzt,
+      // entscheidet die Whitelist pro Empfänger über Voll-Invite vs blocked-only.
+      // shielded ohne shieldedRecipients fällt im aufrufenden Pfad (CalendarScreen)
+      // bereits auf Lite zurück (kein Dispatch). Voll-Invite ist identisch zur
+      // bisherigen Form, blocked-only droppt Title/Address/Note und setzt blocked=true.
+      const shieldedWhitelist = ev.shielded && ev.shieldedRecipients !== undefined
+        ? new Set(ev.shieldedRecipients)
+        : null;
+      const buildInvite = (recipientId: string): import('@/app/lib/p2p-manager').CalendarInviteMessage => {
+        const isBlocked = shieldedWhitelist !== null && !shieldedWhitelist.has(recipientId);
+        if (isBlocked) {
+          return {
+            _t: 'calendar_invite' as const,
+            eventId: ev.id,
+            title: '',
+            date: ev.date,
+            startTime: ev.startTime,
+            duration: ev.duration,
+            organizerAregolandId: ev.organizerAregolandId ?? myAregolandId,
+            organizerName: myName,
+            blocked: true,
+          };
+        }
+        return {
+          _t: 'calendar_invite' as const,
+          eventId: ev.id,
+          title: ev.title,
+          date: ev.date,
+          startTime: ev.startTime,
+          duration: ev.duration,
+          organizerAregolandId: ev.organizerAregolandId ?? myAregolandId,
+          organizerName: myName,
+          note: ev.note,
+          address: ev.address,
+        };
       };
       for (const inviteeId of detail.inviteeAregolandIds) {
         if (inviteeId === myAregolandId) continue;
         const roomId = deriveRoomId(myAregolandId, inviteeId);
+        const invite = buildInvite(inviteeId);
         const sent = await manager.sendCalendarInvite(roomId, invite);
         if (!sent) {
           // Offline → in Pending-Queue ablegen, bei Reconnect leeren

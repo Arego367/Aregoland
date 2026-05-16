@@ -153,6 +153,7 @@ type ReadReceiptCb = (roomId: string, msgIds: string[]) => void;
 export interface CalendarInviteMessage {
   _t: 'calendar_invite';
   eventId: string;
+  /** Bei `blocked === true` Platzhalter (Sender lässt leer / setzt lokalisierten Geblockt-Text). */
   title: string;
   date: string;         // YYYY-MM-DD
   startTime: string;    // HH:mm
@@ -160,6 +161,10 @@ export interface CalendarInviteMessage {
   organizerAregolandId: string;
   organizerName: string;
   note?: string;
+  /** Privacy-Shield Voll (1179) — Ort. Nur in Voll-Invite, bei blocked-only weggelassen. */
+  address?: string;
+  /** Privacy-Shield Voll (1179) — Markiert „Geblockt"-Variante (kein Title/Ort/Note, nur Zeitfenster). */
+  blocked?: boolean;
 }
 
 export interface CalendarRsvpMessage {

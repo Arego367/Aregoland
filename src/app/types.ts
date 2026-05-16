@@ -128,6 +128,14 @@ export interface CalendarEvent {
   invitees?: EventInvitee[];  // Invited contacts with RSVP status
   organizerAregolandId?: string;  // Who created/owns this event
   shielded?: boolean;   // Privacy-Shield (Lite): event stays local — never shared to spaces or invitees. Still syncs to own devices via device-sync.
+  // Privacy-Shield (Voll, 1179) — Whitelist berechtigter Empfänger.
+  // Greift nur wenn shielded === true.
+  //   undefined   → Lite-Verhalten: nichts an andere verteilen (Bestand).
+  //   []          → blocked-only an alle invitees: jeder sieht „Geblockt"-Marker, keiner Title/Ort.
+  //   [id, ...]   → vollständiger Invite (Title/Ort) an Whitelist; blocked-only an alle anderen invitees.
+  // Pro-Empfänger-Vertraulichkeit folgt aus der bestehenden 1:1-libsignal-Session
+  // (calendar_invite über P2P-Manager) — keine eigene Crypto-Schicht.
+  shieldedRecipients?: string[];
   // Welle D / 1080b — Konflikt-Management.
   // 'fixed': fest, nicht verschiebbar (z.B. Termin in fixed_meeting-Block, oder explizit so markiert).
   // 'flexible': verschiebbar bei Konflikt — Default. Bestand ohne Feld wird wie 'flexible' behandelt.

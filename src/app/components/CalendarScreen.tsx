@@ -1467,9 +1467,15 @@ export default function CalendarScreen({
     const myAregolandId = loadIdentity()?.aregolandId;
     const scope: RecurrenceScope = opts?.scope ?? 'all';
 
-    // Helper: dispatch invite events to new invitees (skip for shielded).
+    // Helper: dispatch invite events to new invitees.
+    // Privacy-Shield (1179):
+    //   shielded && shieldedRecipients === undefined → Lite: kein Dispatch.
+    //   shielded && shieldedRecipients defined        → Voll: Dispatch, App.tsx routet
+    //                                                   pro Empfänger Voll vs blocked-only.
+    //   !shielded                                     → Voll-Invite an alle.
     const notifyInvitees = (forEvent: CalendarEvent, prevInviteeIds: Set<string>) => {
-      if (forEvent.shielded || !myAregolandId) return;
+      if (!myAregolandId) return;
+      if (forEvent.shielded && forEvent.shieldedRecipients === undefined) return;
       const newIds = (forEvent.invitees ?? [])
         .map((i) => i.aregolandId)
         .filter((id) => !prevInviteeIds.has(id) && id !== myAregolandId);
@@ -1562,9 +1568,12 @@ export default function CalendarScreen({
     scheduleSWReminder(eventWithOrganizer);
     broadcastEventUpsert(eventWithOrganizer, wasUpdate ? 'update' : 'add');
 
-    // Neue Eingeladene benachrichtigen — App.tsx hört auf das CustomEvent
-    // Privacy-Shield (shielded): Termin lebt nur lokal — nichts an Eingeladene verteilen.
-    if (myAregolandId && newInviteeIds.length > 0 && !eventWithOrganizer.shielded) {
+    // Neue Eingeladene benachrichtigen — App.tsx hört auf das CustomEvent.
+    // Privacy-Shield Lite (shieldedRecipients === undefined bei shielded): kein Dispatch.
+    // Privacy-Shield Voll (shieldedRecipients defined): Dispatch, App.tsx routet pro
+    // Empfänger Voll-Invite vs blocked-only („Geblockt"-Marker).
+    const shieldedLite = eventWithOrganizer.shielded && eventWithOrganizer.shieldedRecipients === undefined;
+    if (myAregolandId && newInviteeIds.length > 0 && !shieldedLite) {
       const targets = newInviteeIds.filter((id) => id !== myAregolandId);
       if (targets.length > 0) {
         window.dispatchEvent(new CustomEvent('aregoland-send-calendar-invite', {
@@ -3389,6 +3398,11 @@ function EventFormModal({
   const [address, setAddress] = useState(initial?.address ?? "");
   const [note, setNote] = useState(initial?.note ?? "");
   const [shielded, setShielded] = useState<boolean>(initial?.shielded ?? false);
+  // Privacy-Shield Voll (1179) — Whitelist berechtigter Empfänger.
+  // `undefined` (Bestand) = Lite-Verhalten (lokal, kein Versand).
+  // `[]`           = blocked-only an alle Eingeladenen, keiner sieht Title/Ort.
+  // `[id, ...]`    = Voll-Invite an Whitelist, blocked-only an Rest.
+  const [shieldedRecipients, setShieldedRecipients] = useState<string[] | undefined>(initial?.shieldedRecipients);
   // Welle D / 1080b — priority. User darf 'fixed' / 'flexible' wählen;
   // 'proposal' kommt aus Sub a (slot_request) und ist im Form nicht selektierbar.
   const [priority, setPriority] = useState<'fixed' | 'flexible'>(() => {
@@ -3598,6 +3612,9 @@ function EventFormModal({
       exdates: effectiveScope === 'all' ? initial?.exdates : undefined,
       invitees,
       shielded,
+      // Privacy-Shield Voll (1179) — nur persistieren wenn shielded aktiv ist;
+      // sonst stale-Whitelists am ungeschützten Termin vermeiden.
+      shieldedRecipients: shielded ? shieldedRecipients : undefined,
       priority: finalPriority,
     }, isSeriesInstance ? {
       scope: effectiveScope,
@@ -4136,6 +4153,61 @@ function EventFormModal({
             </p>
           </div>
         </button>
+
+        {/* Privacy-Shield Voll (1179) — Whitelist berechtigter Empfänger.
+            Quelle ist die Eingeladenen-Liste (selectedInvitees). Auswahl undefined =
+            Lite-Verhalten (nichts versendet). Auswahl [] = alle bekommen
+            blocked-only („Geblockt"-Marker), niemand sieht Title/Ort. */}
+        {shielded && selectedInvitees.length > 0 && (
+          <div className="mb-3 p-3 rounded-xl border border-purple-500/30 bg-purple-600/5">
+            <div className="flex items-start justify-between gap-3 mb-2">
+              <div>
+                <p className="text-xs font-bold text-purple-200">{t('calendar.shieldedRecipientsTitle')}</p>
+                <p className="text-[11px] text-gray-400 mt-0.5">{t('calendar.shieldedRecipientsDesc')}</p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShieldedRecipients((cur) => (cur === undefined ? [] : undefined))}
+                className={`text-[11px] font-bold px-2 py-1 rounded-full shrink-0 ${
+                  shieldedRecipients === undefined
+                    ? 'bg-gray-700 text-gray-300'
+                    : 'bg-purple-600/25 text-purple-200'
+                }`}
+              >
+                {shieldedRecipients === undefined ? t('calendar.shieldedRecipientsActivate') : t('calendar.shieldedRecipientsActive')}
+              </button>
+            </div>
+            {shieldedRecipients !== undefined && (
+              <div className="space-y-1">
+                {selectedInvitees.map((id) => {
+                  const c = contacts.find((ct) => ct.aregolandId === id);
+                  const checked = shieldedRecipients.includes(id);
+                  return (
+                    <button
+                      key={id}
+                      type="button"
+                      onClick={() =>
+                        setShieldedRecipients((prev) => {
+                          const set = prev ?? [];
+                          return set.includes(id) ? set.filter((x) => x !== id) : [...set, id];
+                        })
+                      }
+                      className={`w-full flex items-center justify-between p-2 rounded-lg text-sm transition-all ${
+                        checked ? 'bg-purple-600/15 text-purple-200' : 'text-gray-300 hover:bg-gray-700/60'
+                      }`}
+                    >
+                      <span className="truncate">{c?.displayName ?? id.slice(0, 8)}</span>
+                      {checked && <Check size={14} className="text-purple-400 shrink-0" />}
+                    </button>
+                  );
+                })}
+                {shieldedRecipients.length === 0 && (
+                  <p className="text-[11px] text-amber-300 mt-1">{t('calendar.shieldedRecipientsAllBlocked')}</p>
+                )}
+              </div>
+            )}
+          </div>
+        )}
 
         {/* Save Event */}
         <button

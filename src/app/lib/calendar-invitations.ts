@@ -28,6 +28,14 @@ export interface ReceivedInvitation {
   organizerAregolandId: string;
   organizerName: string;
   note?: string;
+  /** Optionaler Ort. Bei `blocked === true` weggelassen (Privacy-Shield Voll, 1179). */
+  address?: string;
+  /**
+   * Privacy-Shield Voll (1179): Empfänger ist nicht in der `shieldedRecipients`-Whitelist
+   * des Organizers. Wir kennen Zeitfenster, aber kein Title/Ort/Note. Render zeigt
+   * „Geblockt HH:MM–HH:MM" statt Title.
+   */
+  blocked?: boolean;
   myStatus: InviteStatus;
   receivedAt: string;
   updatedAt?: string;     // ISO datetime — Last-Write-Wins-Anker für Multi-Device-Sync (1079).
@@ -91,17 +99,61 @@ export function removeInvitation(eventId: string) {
 export function invitationsToEvents(invitations: ReceivedInvitation[]): CalendarEvent[] {
   return invitations
     .filter((inv) => inv.myStatus !== "declined")
-    .map((inv) => ({
-      id: `invite-${inv.eventId}`,
-      title: `📩 ${inv.title}`,
-      date: inv.date,
-      startTime: inv.startTime,
-      duration: inv.duration,
-      reminder: "none" as const,
-      color: "purple",
-      note: `${inv.organizerName}${inv.note ? ` — ${inv.note}` : ""}`,
-      organizerAregolandId: inv.organizerAregolandId,
-    }));
+    .map((inv) => {
+      // Privacy-Shield Voll (1179) — blocked-only Variante: kein Title/Ort/Note,
+      // nur Zeitfenster sichtbar. Label „Geblockt HH:MM–HH:MM" wird hier zusammen-
+      // gebaut, damit MonthView/DaysView/Detail-View denselben Render-Pfad nutzen.
+      if (inv.blocked) {
+        return {
+          id: `invite-${inv.eventId}`,
+          title: buildBlockedLabel(inv.startTime, inv.duration),
+          date: inv.date,
+          startTime: inv.startTime,
+          duration: inv.duration,
+          reminder: "none" as const,
+          color: "gray",
+          organizerAregolandId: inv.organizerAregolandId,
+          shielded: true,
+        };
+      }
+      return {
+        id: `invite-${inv.eventId}`,
+        title: `📩 ${inv.title}`,
+        date: inv.date,
+        startTime: inv.startTime,
+        duration: inv.duration,
+        reminder: "none" as const,
+        color: "purple",
+        address: inv.address,
+        note: `${inv.organizerName}${inv.note ? ` — ${inv.note}` : ""}`,
+        organizerAregolandId: inv.organizerAregolandId,
+      };
+    });
+}
+
+/**
+ * Privacy-Shield Voll (1179) — Label „Geblockt HH:MM–HH:MM" für blocked-only
+ * Invitations. Bei `allday` ohne Zeitfenster, bei `custom` ohne erhaltene
+ * `customDurationMinutes` Fallback auf 60 min — die Vollvariante übermittelt
+ * `customDurationMinutes` nicht (würde den Block-Umfang preisgeben).
+ */
+function buildBlockedLabel(startTime: string, duration: CalendarEvent["duration"]): string {
+  if (duration === "allday") return "Geblockt";
+  const minutes =
+    duration === "15min" ? 15 :
+    duration === "30min" ? 30 :
+    duration === "1h" ? 60 :
+    duration === "2h" ? 120 :
+    60;
+  const [hStr, mStr] = startTime.split(":");
+  const h = parseInt(hStr, 10);
+  const m = parseInt(mStr, 10);
+  if (Number.isNaN(h) || Number.isNaN(m)) return "Geblockt";
+  const totalEnd = h * 60 + m + minutes;
+  const endH = Math.floor((totalEnd / 60) % 24);
+  const endM = totalEnd % 60;
+  const pad = (n: number) => n.toString().padStart(2, "0");
+  return `Geblockt ${pad(h)}:${pad(m)}–${pad(endH)}:${pad(endM)}`;
 }
 
 // ── Pending Outbox per Room (offline-tolerantes Senden) ──────────────────────
