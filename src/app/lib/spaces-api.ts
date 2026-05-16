@@ -344,6 +344,15 @@ export interface SpaceSyncPayload {
   payStatus?: 'trial' | 'active' | 'grace' | 'suspended' | 'deleted_pending';
   // Aufgabe 1170a: Feature-Häkchen, LWW über versionMeta wie andere Space-Felder.
   features?: SpaceFeatures;
+  // Aufgabe 1173a: Admin-/Erben-Modell mit manueller Succession.
+  // `founderLastSeen` wird vom aktuellen Gründer bei jedem Sync mitgeschickt
+  // und ist der Inaktivitäts-Counter für den Auto-Transfer.
+  // `heirOrder` ist die geordnete Liste der Admin-aregolandIds, in der Reihenfolge,
+  // in der sie nach Inaktivität die Gründerschaft erben (Pos 0 = erster Erbe).
+  // `inactivitySuccessionDays` ist die Schwelle in Tagen (Default 90).
+  founderLastSeen?: string;
+  heirOrder?: string[];
+  inactivitySuccessionDays?: number;
   // Aufgabe 1171b: Melde-Inbox des Raums. Sync wie andere Space-Felder
   // (LWW über versionMeta). Lokaler „seen"-Status pro Empfänger bleibt im
   // localStorage — wird nicht mitgesendet.

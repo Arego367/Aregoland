@@ -1807,6 +1807,10 @@ export default function App() {
                 // Aufgabe 1171b: Reports-Inbox mitschicken, damit neue
                 // Mitglieder mit Empfänger-Rolle alle offenen Meldungen sehen.
                 reports: space.reports ?? [],
+                // Aufgabe 1173a: Erbfolge-Felder mitschicken.
+                founderLastSeen: space.founderLastSeen,
+                heirOrder: space.heirOrder ?? [],
+                inactivitySuccessionDays: space.inactivitySuccessionDays ?? 90,
               };
               sendSpaceSync(msg.requester_id, payload).catch(() => {});
             }
@@ -1894,7 +1898,54 @@ export default function App() {
                 for (const r of remote) if (!byId.has(r.id)) byId.set(r.id, r);
                 return Array.from(byId.values());
               })(),
+              // Aufgabe 1173a: Erbfolge-Felder per LWW übernehmen.
+              founderLastSeen: msg.founderLastSeen ?? existing[idx]?.founderLastSeen,
+              heirOrder: msg.heirOrder ?? existing[idx]?.heirOrder ?? [],
+              inactivitySuccessionDays: msg.inactivitySuccessionDays ?? existing[idx]?.inactivitySuccessionDays ?? 90,
             };
+            // Aufgabe 1173a: Erbfolge-Detection. Wenn der eingehende Sync einen
+            // anderen Gründer trägt als bisher lokal bekannt, gibt's zwei
+            // relevante Fälle:
+            //   - Ich bin der neue Gründer → Toast/Notification „Du bist neuer Gründer".
+            //   - Ich war der alte Gründer und bin's nicht mehr → Hinweis „Während
+            //     deiner Abwesenheit wurde [Name] Gründer".
+            // Hinweise werden idempotent pro Space-id+founderId-Wechsel im
+            // localStorage gemerkt, damit sie nicht bei jedem Sync wieder feuern.
+            try {
+              const oldFounderId: string | undefined = existing[idx]?.founderId;
+              const newFounderId: string | undefined = msg.founderId;
+              if (oldFounderId && newFounderId && oldFounderId !== newFounderId && identity?.aregolandId) {
+                const SUCCESSION_NOTICE_KEY = 'aregoland_succession_notices';
+                const noticeRaw: Record<string, string> = (() => {
+                  try { return JSON.parse(localStorage.getItem(SUCCESSION_NOTICE_KEY) ?? '{}'); } catch { return {}; }
+                })();
+                const noticeKey = `${msg.space_id}:${newFounderId}`;
+                if (!noticeRaw[noticeKey]) {
+                  const newFounderMember = (msg.members ?? []).find((m: any) => m.aregolandId === newFounderId);
+                  const newFounderName = newFounderMember?.displayName ?? newFounderId;
+                  if (identity.aregolandId === newFounderId) {
+                    if (typeof Notification !== 'undefined' && Notification.permission === 'granted') {
+                      new Notification(mergedSpace.name || 'Aregoland', {
+                        body: `Du bist neuer Gründer von ${mergedSpace.name}.`,
+                        tag: `space-succession-${msg.space_id}`,
+                      });
+                    }
+                    noticeRaw[noticeKey] = new Date().toISOString();
+                    localStorage.setItem(SUCCESSION_NOTICE_KEY, JSON.stringify(noticeRaw));
+                  } else if (identity.aregolandId === oldFounderId) {
+                    if (typeof Notification !== 'undefined' && Notification.permission === 'granted') {
+                      new Notification(mergedSpace.name || 'Aregoland', {
+                        body: `Während deiner Abwesenheit wurde ${newFounderName} Gründer dieses Raums.`,
+                        tag: `space-succession-${msg.space_id}`,
+                      });
+                    }
+                    noticeRaw[noticeKey] = new Date().toISOString();
+                    localStorage.setItem(SUCCESSION_NOTICE_KEY, JSON.stringify(noticeRaw));
+                  }
+                }
+              }
+            } catch { /* ignore */ }
+
             // 1171b: Neue Meldungen erkennen, die an meine Rolle gerichtet sind,
             // und Browser-Notification feuern (gleiches Muster wie Event-Posts).
             try {

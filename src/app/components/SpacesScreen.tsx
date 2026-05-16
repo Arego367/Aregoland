@@ -4,7 +4,7 @@ import {
   ArrowLeft, Users, LayoutGrid, Calendar, MessageCircle, Settings,
   Shield, QrCode, Plus, ChevronRight, Hash, User, Trash2, Edit2, Share2,
   School, Briefcase, Heart, Home, FolderOpen, Clock, Landmark, Globe, Wrench,
-  Info, Check, X, GripVertical, UserPlus, Crown, Eye, ChevronDown,
+  Info, Check, X, GripVertical, UserPlus, Crown, Eye, ChevronDown, ChevronUp,
   Pin, ThumbsUp, MessageSquare, Megaphone, Newspaper, Send, Lock, Layers,
   Paperclip, Mic, Play, Pause, Download, AtSign, Image as ImageIcon, FileText, Square,
   Search, Tag, CheckCircle2, Hammer, Sparkles, Map, ArrowUpDown, SortAsc, EyeOff, Camera, RotateCcw, Copy, LogOut, Phone, Video,
@@ -246,7 +246,17 @@ interface Space {
   // Aufgabe 1171b: Melde-Inbox des Raums. Sync wie andere Space-Felder.
   // „Gesehen"-Status pro Empfänger ist lokal (siehe REPORT_SEEN_KEY).
   reports?: SpaceReport[];
+  // Aufgabe 1173a: Admin-/Erben-Modell mit manueller Succession.
+  // `founderLastSeen` ISO-Timestamp des letzten Gründer-Sync-Heartbeats.
+  // `heirOrder` Pos 0 = erster Erbe; nur Admins, alte/entfernte Einträge
+  // werden im Tick gefiltert. `inactivitySuccessionDays` Schwelle in Tagen.
+  founderLastSeen?: string;
+  heirOrder?: string[];
+  inactivitySuccessionDays?: number;
 }
+
+// Aufgabe 1173a: Default-Schwelle bis Auto-Succession greift (in Tagen).
+const DEFAULT_INACTIVITY_SUCCESSION_DAYS = 90;
 
 // ── Storage ──
 
@@ -529,6 +539,10 @@ function buildSyncPayload(space: Space): SpaceSyncPayload {
     // mitsenden — jeder Empfänger verwaltet seine eigene Sicht.
     reports: space.reports ?? [],
     customEmojis: customEmojis.length > 0 ? customEmojis : undefined,
+    // Aufgabe 1173a: Erbfolge-Felder mitschicken.
+    founderLastSeen: space.founderLastSeen,
+    heirOrder: space.heirOrder ?? [],
+    inactivitySuccessionDays: space.inactivitySuccessionDays ?? DEFAULT_INACTIVITY_SUCCESSION_DAYS,
   };
 }
 
@@ -831,6 +845,10 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   const [showTagPicker, setShowTagPicker] = useState(false);
   const [customTagInput, setCustomTagInput] = useState("");
   const [toast, setToast] = useState(false);
+  // Aufgabe 1173a: Hinweis-Banner nach Raum-Erstellung mit Erbfolge-Empfehlung.
+  // Wird einmalig direkt nach handleCreateSpace gesetzt und vom „Verstanden"-
+  // Knopf geschlossen. Default: bei jeder Erstellung anzeigen (kein Skip-Flag).
+  const [successionHint, setSuccessionHint] = useState<{ spaceId: string; spaceName: string } | null>(null);
   // Space appearance
   const [spaceIcon, setSpaceIcon] = useState<{ type: "emoji" | "image"; value: string } | null>(null);
   const [spaceBanner, setSpaceBanner] = useState<{ type: "color" | "image"; value: string } | null>(null);
@@ -1882,6 +1900,96 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     return () => { if (view === "scanInvite") stopInviteScanner(); };
   }, [view]);
 
+  // Aufgabe 1173a: Heartbeat des Gründers + Auto-Succession-Tick.
+  // — Heartbeat: für jeden Space, in dem ich Gründer bin, setze founderLastSeen
+  //   auf jetzt und broadcaste via Sync (updateSpace inkrementiert versionMeta).
+  // — Auto-Succession: für jeden Space, wo ich NICHT Gründer bin, prüfe ob der
+  //   Gründer-Heartbeat über `inactivitySuccessionDays` alt ist. Wenn ja und
+  //   ich bin der erste verbleibende Admin in `heirOrder`, übernehme die
+  //   Gründerschaft. Heuristik für „Position N ebenfalls inaktiv" ist: die
+  //   Person ist nicht mehr Admin im Members-Array → übersprungen.
+  // Läuft beim Mount + alle 5 Minuten. Beim Auto-Übernehmen wird ein Toast
+  // angezeigt; die Browser-Notification feuert auf der Empfänger-Seite über
+  // den Sync-Pfad in App.tsx (1173a).
+  useEffect(() => {
+    if (!identity) return;
+    const myId = identity.aregolandId;
+    const tick = () => {
+      const HEARTBEAT_REFRESH_MS = 6 * 60 * 60 * 1000; // Heartbeat-Refresh nur, wenn >6h alt — vermeidet Sync-Spam.
+      const now = Date.now();
+      const current = (() => { try { return JSON.parse(localStorage.getItem(SPACES_KEY) ?? "[]") as Space[]; } catch { return []; } })();
+      let mutated = false;
+      const next: Space[] = current.map(space => {
+        if (space.id === AREGOLAND_OFFICIAL_ID) return space;
+        if (space.founderId === myId) {
+          const lastTs = space.founderLastSeen ? new Date(space.founderLastSeen).getTime() : 0;
+          if (now - lastTs >= HEARTBEAT_REFRESH_MS) {
+            mutated = true;
+            return { ...space, founderLastSeen: new Date(now).toISOString() };
+          }
+          return space;
+        }
+        // Auto-Succession-Prüfung
+        const days = space.inactivitySuccessionDays ?? DEFAULT_INACTIVITY_SUCCESSION_DAYS;
+        const heirOrder = space.heirOrder ?? [];
+        if (!space.founderLastSeen || heirOrder.length === 0) return space;
+        const ageMs = now - new Date(space.founderLastSeen).getTime();
+        if (ageMs < days * 24 * 60 * 60 * 1000) return space;
+        const adminIds = new Set((space.members ?? []).filter(m => m.role === "admin").map(m => m.aregolandId));
+        let chosen: string | null = null;
+        for (const aid of heirOrder) {
+          if (!adminIds.has(aid)) continue;
+          chosen = aid;
+          break;
+        }
+        if (!chosen || chosen !== myId) return space;
+        // Ich übernehme.
+        const oldFounderId = space.founderId;
+        mutated = true;
+        onShowToast?.(t('spaces.successionAutoTakeover', { name: space.name }), 'info');
+        try {
+          if (typeof Notification !== 'undefined' && Notification.permission === 'granted') {
+            new Notification(space.name || 'Aregoland', {
+              body: i18n.t('spaces.successionAutoTakeover', { name: space.name }) as string,
+              tag: `space-succession-${space.id}`,
+            });
+          }
+        } catch { /* ignore */ }
+        return {
+          ...space,
+          founderId: myId,
+          founderLastSeen: new Date(now).toISOString(),
+          members: (space.members ?? []).map(m => {
+            if (m.aregolandId === myId) return { ...m, role: "founder" as SpaceRole };
+            if (m.aregolandId === oldFounderId) return { ...m, role: "admin" as SpaceRole };
+            return m;
+          }),
+        };
+      });
+      if (!mutated) return;
+      saveSpaces(next);
+      setSpaces(next);
+      // Sync-Broadcast für jeden mutierten Space anstoßen.
+      for (let i = 0; i < next.length; i++) {
+        if (next[i] !== current[i]) {
+          const sp = next[i];
+          const newMeta = SpaceVersionStore.increment(sp.id, myId, sp.members.find(m => m.aregolandId === myId)?.role ?? "guest");
+          if (metaWsRef.current?.readyState === WebSocket.OPEN) {
+            try { metaWsRef.current.send(JSON.stringify({ type: "space-version-probe", spaceId: sp.id, ...newMeta, responderId: myId })); } catch { /* ignore */ }
+          }
+          for (const m of sp.members) {
+            if (m.aregolandId !== myId) {
+              sendSpaceSync(m.aregolandId, buildSyncPayload(sp)).catch(() => {});
+            }
+          }
+        }
+      }
+    };
+    tick();
+    const handle = setInterval(tick, 5 * 60 * 1000);
+    return () => clearInterval(handle);
+  }, [identity, onShowToast, t]);
+
   // Aufgabe 1170b: Klick auf Vorlagen-Kachel → klappt die Aktions-Buttons aus
   // (statt direkt in die Create-Form). Custom-Vorlage springt direkt in die
   // Häkchen-Sicht, da dort sinnvollerweise immer angepasst wird.
@@ -2020,6 +2128,12 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
       // entweder direkt vom Vorlagen-Default (Schnellpfad „Sofort erstellen")
       // oder vom Gründer in der Häkchen-Sicht angepasst.
       features: { ...selectedFeatures },
+      // Aufgabe 1173a: Erbfolge-Initialwerte. founderLastSeen = jetzt (frischer
+      // Heartbeat), heirOrder leer (Gründer pflegt das in Settings, sobald er
+      // Admins ernannt hat), Default-Schwelle 90 Tage.
+      founderLastSeen: new Date().toISOString(),
+      heirOrder: [],
+      inactivitySuccessionDays: DEFAULT_INACTIVITY_SUCCESSION_DAYS,
     };
     const updated = [...spaces, space];
     setSpaces(updated);
@@ -2051,6 +2165,9 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     setExpandedTemplate(null);
     setToast(true);
     setTimeout(() => setToast(false), 2500);
+    // Aufgabe 1173a: Hinweis-Banner mit Erbfolge-Empfehlung. Default-immer-anzeigen
+    // (Spec). Wird via „Verstanden"-Knopf geschlossen.
+    setSuccessionHint({ spaceId: space.id, spaceName: space.name });
   };
 
   const updateSpace = (updated: Space) => {
@@ -4379,6 +4496,25 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
       && (spacePayStatusEff === "suspended" || spacePayStatusEff === "deleted_pending");
     return (
       <>
+      {/* Aufgabe 1173a: Hinweis-Banner direkt nach Raum-Erstellung mit Erbfolge-Empfehlung. */}
+      {successionHint && successionHint.spaceId === selectedSpace.id && (
+        <div className="fixed inset-0 z-[60] flex items-end sm:items-center justify-center bg-black/60 p-4">
+          <div className="w-full max-w-md bg-gray-900 border border-yellow-700/40 rounded-2xl p-5 space-y-3 shadow-2xl">
+            <div className="flex items-center gap-2 text-yellow-400">
+              <Crown size={18} />
+              <p className="text-sm font-bold">{t('spaces.successionHintTitle')}</p>
+            </div>
+            <p className="text-sm text-gray-300 leading-relaxed">{t('spaces.successionHintBody', { name: successionHint.spaceName })}</p>
+            <p className="text-xs text-gray-400 leading-relaxed">{t('spaces.successionHintAdvice')}</p>
+            <button
+              onClick={() => setSuccessionHint(null)}
+              className="w-full bg-yellow-600 hover:bg-yellow-500 text-white font-semibold py-2.5 rounded-xl transition-colors text-sm"
+            >
+              {t('spaces.successionHintAck')}
+            </button>
+          </div>
+        </div>
+      )}
       {spaceCallState !== "idle" && identity && (
         <SpaceCallOverlay
           callState={spaceCallState}
@@ -8071,6 +8207,91 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                   <div>
                     <p className="text-[10px] font-bold text-gray-600 uppercase tracking-widest px-2 mb-2">{t('spaces.settingsGroupSecurity')}</p>
                     <div className="rounded-2xl overflow-hidden border border-gray-700/40 divide-y divide-gray-700/40">
+                  {/* Aufgabe 1173a: Erbfolge-Section (nur Gründer). Pflegt
+                      sortierte Admin-Liste + Inaktivitäts-Tage. */}
+                  <div>
+                  <SettingsSection id="heirs" icon={<Users size={16} />} title={t('spaces.heirsTitle')} visible={myRole === "founder"} isOpen={settingsOpen["heirs"] ?? false} onToggle={() => toggleSection("heirs")}>
+                    {(() => {
+                      const adminIds = selectedSpace.members
+                        .filter(m => m.role === "admin")
+                        .map(m => m.aregolandId);
+                      const adminSet = new Set(adminIds);
+                      const currentOrder = (selectedSpace.heirOrder ?? []).filter(id => adminSet.has(id));
+                      const missing = adminIds.filter(id => !currentOrder.includes(id));
+                      const effective = [...currentOrder, ...missing];
+                      const days = selectedSpace.inactivitySuccessionDays ?? DEFAULT_INACTIVITY_SUCCESSION_DAYS;
+                      const updateHeirOrder = (next: string[]) => {
+                        updateSpace({ ...selectedSpace, heirOrder: next });
+                      };
+                      const moveUp = (idx: number) => {
+                        if (idx === 0) return;
+                        const next = [...effective];
+                        [next[idx - 1], next[idx]] = [next[idx], next[idx - 1]];
+                        updateHeirOrder(next);
+                      };
+                      const moveDown = (idx: number) => {
+                        if (idx >= effective.length - 1) return;
+                        const next = [...effective];
+                        [next[idx], next[idx + 1]] = [next[idx + 1], next[idx]];
+                        updateHeirOrder(next);
+                      };
+                      const setDays = (val: number) => {
+                        const clamped = Math.max(1, Math.min(3650, Math.round(val)));
+                        updateSpace({ ...selectedSpace, inactivitySuccessionDays: clamped });
+                      };
+                      return (
+                        <div className="bg-gray-800/50 rounded-xl border border-yellow-900/30 p-4 space-y-3">
+                          <p className="text-xs text-gray-400 leading-relaxed">{t('spaces.heirsDesc')}</p>
+                          {effective.length === 0 ? (
+                            <p className="text-xs text-gray-500 italic">{t('spaces.heirsEmpty')}</p>
+                          ) : (
+                            <ol className="space-y-2">
+                              {effective.map((aid, idx) => {
+                                const m = selectedSpace.members.find(mm => mm.aregolandId === aid);
+                                const name = m ? memberDisplayName(m, selectedSpace) : aid;
+                                return (
+                                  <li key={aid} className="flex items-center gap-2 bg-gray-900/50 border border-gray-700 rounded-xl px-3 py-2">
+                                    <span className="text-xs font-bold text-yellow-400 w-5 text-center">{idx + 1}</span>
+                                    <span className="flex-1 text-sm text-white truncate">{name}</span>
+                                    <button
+                                      onClick={() => moveUp(idx)}
+                                      disabled={idx === 0}
+                                      aria-label={t('spaces.heirsMoveUp')}
+                                      className="w-7 h-7 flex items-center justify-center rounded-lg bg-gray-800 text-gray-300 hover:bg-gray-700 disabled:opacity-30 disabled:cursor-not-allowed transition-colors"
+                                    >
+                                      <ChevronUp size={14} />
+                                    </button>
+                                    <button
+                                      onClick={() => moveDown(idx)}
+                                      disabled={idx >= effective.length - 1}
+                                      aria-label={t('spaces.heirsMoveDown')}
+                                      className="w-7 h-7 flex items-center justify-center rounded-lg bg-gray-800 text-gray-300 hover:bg-gray-700 disabled:opacity-30 disabled:cursor-not-allowed transition-colors"
+                                    >
+                                      <ChevronDown size={14} />
+                                    </button>
+                                  </li>
+                                );
+                              })}
+                            </ol>
+                          )}
+                          <div className="pt-2 border-t border-gray-700/50 space-y-2">
+                            <label className="block text-xs text-gray-400">{t('spaces.heirsDaysLabel')}</label>
+                            <input
+                              type="number"
+                              min={1}
+                              max={3650}
+                              value={days}
+                              onChange={e => setDays(parseInt(e.target.value, 10) || DEFAULT_INACTIVITY_SUCCESSION_DAYS)}
+                              className="w-full bg-gray-900/50 border border-gray-700 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-yellow-500"
+                            />
+                            <p className="text-[11px] text-gray-500 leading-relaxed">{t('spaces.heirsDaysHint', { days })}</p>
+                          </div>
+                        </div>
+                      );
+                    })()}
+                  </SettingsSection>
+                  </div>
+
                   <div>
                   <SettingsSection id="transfer" icon={<Crown size={16} />} title={t('spaces.transferFounder')} visible={myRole === "founder"} isOpen={settingsOpen["transfer"] ?? false} onToggle={() => toggleSection("transfer")}>
                     <div className="bg-gray-800/50 rounded-xl border border-yellow-900/30 p-4 space-y-3">
