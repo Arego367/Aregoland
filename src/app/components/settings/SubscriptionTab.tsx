@@ -1,6 +1,6 @@
 import { useState } from "react";
-import { ArrowLeft, Lock, Check, CreditCard, HardDrive } from "lucide-react";
-import { loadSubscription, getEffectiveStatus, setAutoRenew, setStorageAutoRenew, activatePlan, formatDateDE, daysUntil, PLANS, getActiveStorageTier, loadStorageQuota, activateStorageTier, hasAccess, STORAGE_TIERS, type StorageTier } from "@/app/auth/subscription";
+import { ArrowLeft, Lock, CreditCard, HardDrive, Euro } from "lucide-react";
+import { loadSubscription, getEffectiveStatus, setAutoRenew, setStorageAutoRenew, topUpAccount, formatDateDE, daysUntil, getActiveStorageTier, loadStorageQuota, activateStorageTier, hasAccess, STORAGE_TIERS, TOP_UP_PRICE, type StorageTier } from "@/app/auth/subscription";
 
 interface SubscriptionTabProps {
   onBack: () => void;
@@ -20,19 +20,13 @@ export default function SubscriptionTab({ onBack, t, subscriptionLocked, onSubsc
   const sub = loadSubscription();
   const status = sub ? getEffectiveStatus(sub) : null;
   const isLocked = subscriptionLocked;
-  const planLabels: Record<string, string> = {
-    monthly: t('settings.subPlan1m'),
-    quarterly: t('settings.subPlan3m'),
-    biannual: t('settings.subPlan6m'),
-    yearly: t('settings.subPlan12m'),
-  };
 
   const activeTier = getActiveStorageTier();
   const quota = loadStorageQuota();
   const hasAbo = sub ? hasAccess(sub) : false;
 
   // Storage breakdown
-  const baseGb = 1; // Every subscription includes 1 GB base storage
+  const baseGb = 1; // Jedes aktive Abo enthält 1 GB Basis-Speicher
   const extraGb = activeTier.gb;
   const totalGb = status === "active" ? baseGb + extraGb : extraGb;
   const usedBytes = quota?.usedBytes ?? 0;
@@ -56,10 +50,17 @@ export default function SubscriptionTab({ onBack, t, subscriptionLocked, onSubsc
     }
   };
 
-  // Compute next billing date: same as expiresAt if autoRenew is on
-  const nextBilling = sub?.autoRenew && sub?.expiresAt ? formatDateDE(sub.expiresAt) : null;
+  const handleTopUp = () => {
+    const updated = topUpAccount();
+    if (!updated) return;
+    setSubRefresh(v => v + 1);
+    if (isLocked && onSubscriptionUnlocked) onSubscriptionUnlocked();
+  };
 
-  // Compute storage renewal date (approximation: activatedAt + 30 days)
+  // Nächste Abbuchung = paidUntil, wenn Regler an
+  const nextBilling = sub?.autoRenew && sub?.paidUntil ? formatDateDE(sub.paidUntil) : null;
+
+  // Speicher-Verlängerungs-Datum (Approximation: activatedAt + 30 Tage)
   const storageRenewalDate = quota?.activatedAt
     ? (() => {
         const d = new Date(quota.activatedAt);
@@ -99,7 +100,7 @@ export default function SubscriptionTab({ onBack, t, subscriptionLocked, onSubsc
             </div>
           )}
 
-          {/* ── Aktueller Plan (erweitert) ── */}
+          {/* ── Status-Block ── */}
           <div className="bg-gray-800/50 rounded-2xl border border-gray-700/50 p-4 space-y-4">
             <p className="text-sm font-bold text-gray-500 uppercase tracking-wider">{t('settings.subCurrentPlan')}</p>
 
@@ -110,7 +111,7 @@ export default function SubscriptionTab({ onBack, t, subscriptionLocked, onSubsc
                   <p className="text-blue-400 font-medium">{t('settings.subStatusTrial')}</p>
                   <p className="text-xs text-gray-400">
                     {t('settings.subTrialRemaining', { days: daysUntil(sub.trialEnd) })}
-                    {' \u00b7 '}{t('settings.subUntil')} {formatDateDE(sub.trialEnd)}
+                    {' · '}{t('settings.subUntil')} {formatDateDE(sub.trialEnd)}
                   </p>
                 </div>
               </div>
@@ -121,19 +122,17 @@ export default function SubscriptionTab({ onBack, t, subscriptionLocked, onSubsc
                 <div className="flex items-center gap-3">
                   <div className="w-3 h-3 rounded-full bg-green-400" />
                   <div>
-                    <p className="text-green-400 font-medium">{t('settings.subPlanActive')}</p>
-                    <p className="text-xs text-gray-400">
-                      {sub.planType ? planLabels[sub.planType] : ''}
-                    </p>
+                    <p className="text-green-400 font-medium">{t('settings.subStatusActive')}</p>
+                    <p className="text-xs text-gray-400">{t('settings.subPayAsYouGoNote')}</p>
                   </div>
                 </div>
 
                 {/* Detail rows */}
                 <div className="space-y-2 text-sm">
-                  {sub.expiresAt && (
+                  {sub.paidUntil && (
                     <div className="flex justify-between">
-                      <span className="text-gray-400">{t('settings.subValidUntil')}</span>
-                      <span className="text-white font-medium">{formatDateDE(sub.expiresAt)}</span>
+                      <span className="text-gray-400">{t('settings.subPaidUntil')}</span>
+                      <span className="text-white font-medium">{formatDateDE(sub.paidUntil)}</span>
                     </div>
                   )}
                   {nextBilling && (
@@ -142,20 +141,6 @@ export default function SubscriptionTab({ onBack, t, subscriptionLocked, onSubsc
                       <span className="text-white font-medium">{nextBilling}</span>
                     </div>
                   )}
-
-                  {/* Auto-Verlängerung Abo */}
-                  <div className="flex items-center justify-between pt-1">
-                    <div>
-                      <p className="text-sm font-medium">{t('settings.subAutoRenewPlan')}</p>
-                      <p className="text-xs text-gray-500">{t('settings.subAutoRenewPlanDesc')}</p>
-                    </div>
-                    <div
-                      className={`relative w-12 h-6 rounded-full transition-colors cursor-pointer shrink-0 ${sub.autoRenew ? 'bg-amber-500' : 'bg-gray-600'}`}
-                      onClick={() => { setAutoRenew(!sub.autoRenew); setSubRefresh(v => v + 1); }}
-                    >
-                      <div className={`absolute top-0.5 w-5 h-5 bg-white rounded-full shadow transition-transform ${sub.autoRenew ? 'translate-x-6' : 'translate-x-0.5'}`} />
-                    </div>
-                  </div>
 
                   {/* Storage breakdown */}
                   <div className="h-px bg-gray-700/50 my-1" />
@@ -184,12 +169,14 @@ export default function SubscriptionTab({ onBack, t, subscriptionLocked, onSubsc
               </>
             )}
 
-            {status === "expired" && (
+            {(status === "grace" || status === "suspended" || status === "deleted_pending") && (
               <div className="flex items-center gap-3">
-                <div className="w-3 h-3 rounded-full bg-red-400" />
+                <div className={`w-3 h-3 rounded-full ${status === "grace" ? 'bg-amber-400' : 'bg-red-400'}`} />
                 <div>
-                  <p className="text-red-400 font-medium">{t('settings.subStatusExpired')}</p>
-                  <p className="text-xs text-gray-500">{t('settings.subExpiredDesc')}</p>
+                  <p className={status === "grace" ? "text-amber-400 font-medium" : "text-red-400 font-medium"}>
+                    {status === "grace" ? t('settings.subStatusGrace') : status === "suspended" ? t('settings.subStatusSuspended') : t('settings.subStatusDeletedPending')}
+                  </p>
+                  <p className="text-xs text-gray-500">{t('settings.subStatusUnpaidDesc')}</p>
                 </div>
               </div>
             )}
@@ -203,6 +190,33 @@ export default function SubscriptionTab({ onBack, t, subscriptionLocked, onSubsc
                 </div>
               </div>
             )}
+
+            {/* Auto-Renew-Regler (immer sichtbar, wenn Abo existiert) */}
+            {sub && (
+              <div className="flex items-center justify-between pt-2 border-t border-gray-700/50">
+                <div>
+                  <p className="text-sm font-medium">{t('settings.subAutoRenewPlan')}</p>
+                  <p className="text-xs text-gray-500">{t('settings.subAutoRenewPlanDesc')}</p>
+                </div>
+                <div
+                  className={`relative w-12 h-6 rounded-full transition-colors cursor-pointer shrink-0 ${sub.autoRenew ? 'bg-amber-500' : 'bg-gray-600'}`}
+                  onClick={() => { setAutoRenew(!sub.autoRenew); setSubRefresh(v => v + 1); }}
+                >
+                  <div className={`absolute top-0.5 w-5 h-5 bg-white rounded-full shadow transition-transform ${sub.autoRenew ? 'translate-x-6' : 'translate-x-0.5'}`} />
+                </div>
+              </div>
+            )}
+
+            {/* Top-Up-Button */}
+            {sub && (
+              <button
+                onClick={handleTopUp}
+                className="w-full bg-amber-600 hover:bg-amber-500 active:bg-amber-700 text-white font-semibold py-3 px-4 rounded-xl transition-colors flex items-center justify-center gap-2"
+              >
+                <Euro size={18} />
+                {t('settings.subTopUpNow', { price: TOP_UP_PRICE })}
+              </button>
+            )}
           </div>
 
           {/* Warum Abo */}
@@ -214,42 +228,6 @@ export default function SubscriptionTab({ onBack, t, subscriptionLocked, onSubsc
               <li className="flex gap-2"><span className="text-amber-400 shrink-0">3.</span>{t('settings.subWhy3')}</li>
             </ul>
           </div>
-
-          {/* Verfuegbare Plaene */}
-          {status !== "active" && (
-            <div className="bg-gray-800/50 rounded-2xl border border-gray-700/50 p-4 space-y-4">
-              <p className="text-sm font-bold text-gray-500 uppercase tracking-wider">{t('settings.subAvailablePlans')}</p>
-              <ul className="space-y-2 text-sm text-gray-300 mb-2">
-                <li className="flex items-center gap-2"><Check size={14} className="text-amber-400 shrink-0" />{t('settings.subPlanCloud1')}</li>
-                <li className="flex items-center gap-2"><Check size={14} className="text-amber-400 shrink-0" />{t('settings.subPlanCloud2')}</li>
-                <li className="flex items-center gap-2"><Check size={14} className="text-amber-400 shrink-0" />{t('settings.subPlanCloud3')}</li>
-              </ul>
-              <div className="space-y-2">
-                {PLANS.map((plan) => (
-                  <div key={plan.type} className="bg-gray-800 rounded-xl border border-gray-700/50 p-3 flex items-center justify-between">
-                    <div className="flex items-center gap-3">
-                      <div>
-                        <p className="text-white font-medium">{planLabels[plan.type!]}</p>
-                        {plan.discount && (
-                          <span className="text-xs text-green-400 font-medium">{plan.discount}% {t('settings.subDiscount')}</span>
-                        )}
-                      </div>
-                    </div>
-                    <div className="flex items-center gap-3">
-                      <p className="text-amber-400 font-bold">{plan.price},00 {"\u20AC"}</p>
-                      <button
-                        onClick={() => { activatePlan(plan.type); setSubRefresh(v => v + 1); if (isLocked && onSubscriptionUnlocked) onSubscriptionUnlocked(); }}
-                        className="bg-amber-600 hover:bg-amber-500 active:bg-amber-700 text-white text-xs font-medium px-3 py-1.5 rounded-lg transition-colors"
-                      >
-                        {t('settings.subSelectPlan')}
-                      </button>
-                    </div>
-                  </div>
-                ))}
-              </div>
-              <p className="text-xs text-gray-500 text-center">{t('settings.subPlanCloudHint')}</p>
-            </div>
-          )}
 
           {/* ── Zusätzlicher Speicher ── */}
           {status === "active" && sub && (
@@ -321,7 +299,7 @@ export default function SubscriptionTab({ onBack, t, subscriptionLocked, onSubsc
             </div>
           )}
 
-          {/* Gutscheincode */}
+          {/* Gutscheincode (9.3-Stub) */}
           <div className="bg-gray-800/50 rounded-2xl border border-gray-700/50 p-4 space-y-3">
             <p className="text-sm font-bold text-gray-500 uppercase tracking-wider">{t('settings.subVoucher')}</p>
             <p className="text-sm text-gray-500">{t('settings.subVoucherDesc')}</p>

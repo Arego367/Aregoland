@@ -44,7 +44,7 @@ import { type CalendarEvent } from "@/app/types";
 import { loadIdentity, UserIdentity, setKindStatus, getSigningKey } from "@/app/auth/identity";
 import { wipeLocalAccount } from "@/app/auth/account-deletion";
 import { signData } from "@/app/auth/crypto";
-import { loadSubscription, hasAccess, initSubscription, getEffectiveStatus } from "@/app/auth/subscription";
+import { loadSubscription, hasAccess, initSubscription, getEffectiveStatus, toServerStatus } from "@/app/auth/subscription";
 import { loadFsk, initFsk, saveFsk, type FskLevel, type FskStatus } from "@/app/auth/fsk";
 import { deriveRoomId, decodePayload, createSharePayload, encodePayload } from "@/app/auth/share";
 import { saveContact, isNonceUsed, markNonceUsed, loadContacts, removeContact, initContactSync, isBlocked } from "@/app/auth/contacts";
@@ -1141,8 +1141,8 @@ export default function App() {
         aregolandId: identity.aregolandId,
         displayName: identity.displayName,
         publicKeyJwk: identity.publicKeyJwk,
-        abo_status: sub ? getEffectiveStatus(sub) : 'trial',
-        abo_gueltig_bis: sub?.expiresAt ?? sub?.trialEnd ?? null,
+        abo_status: sub ? toServerStatus(getEffectiveStatus(sub)) : 'trial',
+        abo_gueltig_bis: sub?.paidUntil ?? sub?.trialEnd ?? null,
         fsk_stufe: fskData?.level ?? 6,
         watchIds: contacts.map((c) => c.aregolandId),
         hideOnlineStatus: hideOnline,

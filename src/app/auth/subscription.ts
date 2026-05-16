@@ -1,38 +1,34 @@
 /**
- * Arego Chat — Abo-System
+ * Aregoland — Abo-System (Pay-as-you-go)
  *
- * Verwaltet Trial, Abo-Status und Plan-Typen.
- * Alles lokal in localStorage — kein Server noetig.
+ * 1 € lädt das Konto für 30 Tage auf. Kein klassisches Abo mit Laufzeit,
+ * keine Staffel-Pläne. Ein einziger Regler `autoRenew` entscheidet, ob die
+ * nächste Aufladung am Stichtag automatisch gebucht wird.
+ *
+ * Status-Maschine (Client-Sicht):
+ *   trial          — 7-Tage-Erstnutzung nach Registrierung
+ *   active         — paidUntil liegt in der Zukunft
+ *   grace          — paidUntil abgelaufen, Karenz 7 Tage (Server-Hoheit, Sub b)
+ *   suspended      — nach Karenz, Funktionen gesperrt (Server-Hoheit, Sub b)
+ *   deleted_pending — vor Hard-Delete nach +30 Tagen (Server-Hoheit, Sub b)
  */
 
-export type SubStatus = "trial" | "active" | "expired";
-export type PlanType = "monthly" | "quarterly" | "biannual" | "yearly" | null;
+export type SubStatus = "trial" | "active" | "grace" | "suspended" | "deleted_pending";
 
 export interface Subscription {
   createdAt: string;
   trialEnd: string;
+  paidUntil: string | null;
   status: SubStatus;
-  planType: PlanType;
-  expiresAt: string | null;
   autoRenew: boolean;
 }
 
-export interface PlanOption {
-  type: PlanType;
-  months: number;
-  price: number;
-  discount: number | null;
-}
-
-export const PLANS: PlanOption[] = [
-  { type: "monthly",   months: 1,  price: 1, discount: null },
-  { type: "quarterly", months: 3,  price: 2, discount: 33 },
-  { type: "biannual",  months: 6,  price: 4, discount: 33 },
-  { type: "yearly",    months: 12, price: 8, discount: 33 },
-];
-
 const STORAGE_KEY = "aregoland_subscription";
 const TRIAL_DAYS = 7;
+const TOP_UP_DAYS = 30;
+const TOP_UP_PRICE = 1;
+
+export { TOP_UP_PRICE };
 
 /** Erstellt ein neues Trial-Abo (wird bei Registrierung aufgerufen). */
 export function initSubscription(): Subscription {
@@ -43,9 +39,8 @@ export function initSubscription(): Subscription {
   const sub: Subscription = {
     createdAt: now.toISOString(),
     trialEnd: trialEnd.toISOString(),
+    paidUntil: null,
     status: "trial",
-    planType: null,
-    expiresAt: null,
     autoRenew: true,
   };
 
@@ -53,12 +48,17 @@ export function initSubscription(): Subscription {
   return sub;
 }
 
-/** Laedt das Abo aus localStorage. */
+/** Laedt das Abo aus localStorage. Migriert Alt-Felder (planType/expiresAt) transparent. */
 export function loadSubscription(): Subscription | null {
   const raw = localStorage.getItem(STORAGE_KEY);
   if (!raw) return null;
   try {
-    return JSON.parse(raw) as Subscription;
+    const parsed = JSON.parse(raw) as Record<string, unknown>;
+    const migrated = migrateLegacy(parsed);
+    if (migrated && JSON.stringify(parsed) !== JSON.stringify(migrated)) {
+      saveSubscription(migrated);
+    }
+    return migrated;
   } catch {
     return null;
   }
@@ -69,34 +69,55 @@ export function saveSubscription(sub: Subscription): void {
   localStorage.setItem(STORAGE_KEY, JSON.stringify(sub));
 }
 
+/** Alt-Schema (planType/expiresAt) auf neues Schema (paidUntil) heben. */
+function migrateLegacy(raw: Record<string, unknown>): Subscription | null {
+  if (typeof raw.createdAt !== "string" || typeof raw.trialEnd !== "string") return null;
+
+  const paidUntil = typeof raw.paidUntil === "string"
+    ? raw.paidUntil
+    : (typeof raw.expiresAt === "string" ? raw.expiresAt : null);
+
+  // Alt-Status "expired" → "grace" (Server-Maintenance entscheidet später)
+  const rawStatus = raw.status;
+  const status: SubStatus = rawStatus === "trial" || rawStatus === "active"
+    || rawStatus === "grace" || rawStatus === "suspended" || rawStatus === "deleted_pending"
+    ? rawStatus
+    : (rawStatus === "expired" ? "grace" : "trial");
+
+  return {
+    createdAt: raw.createdAt,
+    trialEnd: raw.trialEnd,
+    paidUntil,
+    status,
+    autoRenew: raw.autoRenew !== false,
+  };
+}
+
 /**
- * Berechnet den aktuellen Status basierend auf Datumswerten.
- * Aktualisiert bei Bedarf den gespeicherten Status.
+ * Berechnet den aktuellen Status aus den Datumsfeldern.
+ * - paidUntil > now → active
+ * - sonst trialEnd > now → trial
+ * - sonst gespeicherter Sperr-Status (grace/suspended/deleted_pending), Default grace
+ * Persistiert den Übergang, wenn er sich vom gespeicherten Status unterscheidet.
  */
 export function getEffectiveStatus(sub: Subscription): SubStatus {
   const now = Date.now();
-
-  // Aktives Abo pruefen
-  if (sub.status === "active" && sub.expiresAt) {
-    if (now > new Date(sub.expiresAt).getTime()) {
-      sub.status = "expired";
-      saveSubscription(sub);
-      return "expired";
-    }
-    return "active";
+  let computed: SubStatus;
+  if (sub.paidUntil && new Date(sub.paidUntil).getTime() > now) {
+    computed = "active";
+  } else if (new Date(sub.trialEnd).getTime() > now) {
+    computed = "trial";
+  } else {
+    // Karenz/Sperre/Lösch-Vormerk bleibt erhalten — Sub b setzt diese Status.
+    computed = sub.status === "suspended" || sub.status === "deleted_pending"
+      ? sub.status
+      : "grace";
   }
-
-  // Trial pruefen
-  if (sub.status === "trial") {
-    if (now > new Date(sub.trialEnd).getTime()) {
-      sub.status = "expired";
-      saveSubscription(sub);
-      return "expired";
-    }
-    return "trial";
+  if (computed !== sub.status) {
+    sub.status = computed;
+    saveSubscription(sub);
   }
-
-  return sub.status;
+  return computed;
 }
 
 /** Gibt true zurueck wenn der Nutzer Zugang zur App hat (Trial oder aktives Abo). */
@@ -106,25 +127,24 @@ export function hasAccess(sub: Subscription | null): boolean {
   return status === "trial" || status === "active";
 }
 
-/** Aktiviert einen Plan (Platzhalter ohne echte Bezahlung). */
-export function activatePlan(planType: PlanType): Subscription | null {
+/**
+ * Bucht 1 € auf das Konto und schiebt paidUntil um 30 Tage weiter.
+ * Wenn paidUntil noch in der Zukunft liegt, wird ab dort verlängert (kein Verlust).
+ * Status wechselt nach `active`.
+ */
+export function topUpAccount(): Subscription | null {
   const sub = loadSubscription();
-  if (!sub || !planType) return null;
+  if (!sub) return null;
 
-  const plan = PLANS.find(p => p.type === planType);
-  if (!plan) return null;
+  const now = Date.now();
+  const base = sub.paidUntil && new Date(sub.paidUntil).getTime() > now
+    ? new Date(sub.paidUntil)
+    : new Date(now);
+  const next = new Date(base);
+  next.setDate(next.getDate() + TOP_UP_DAYS);
 
-  const now = new Date();
-  // Wenn aktuelles Abo noch aktiv ist, vom Ende verlaengern; sonst ab jetzt
-  const start = sub.expiresAt && new Date(sub.expiresAt).getTime() > now.getTime()
-    ? new Date(sub.expiresAt)
-    : now;
-  const expiresAt = new Date(start);
-  expiresAt.setMonth(expiresAt.getMonth() + plan.months);
-
+  sub.paidUntil = next.toISOString();
   sub.status = "active";
-  sub.planType = planType;
-  sub.expiresAt = expiresAt.toISOString();
   saveSubscription(sub);
   return sub;
 }
@@ -143,6 +163,17 @@ export function setStorageAutoRenew(renew: boolean): void {
   if (!quota) return;
   quota.autoRenew = renew;
   saveStorageQuota(quota);
+}
+
+/**
+ * Map auf das alte Server-Schema (`'trial' | 'active' | 'expired'`).
+ * Server akzeptiert (Stand vor Sub b) nur diese drei Werte; grace/suspended/
+ * deleted_pending übersetzen wir in 'expired'. Sub b stellt den Server um und
+ * kann diese Funktion dann fallen lassen.
+ */
+export function toServerStatus(status: SubStatus): "trial" | "active" | "expired" {
+  if (status === "trial" || status === "active") return status;
+  return "expired";
 }
 
 // ── ARE-308 Phase 4: Zusatz-Speicher für Fotos & Videos ─────────────────────
