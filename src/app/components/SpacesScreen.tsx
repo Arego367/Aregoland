@@ -82,6 +82,10 @@ import {
   EMOJI_MAX_BYTES,
   EMOJI_ACCEPT,
 } from "@/app/lib/space-custom-emojis";
+import {
+  loadTemplatesForSpace,
+  replaceTemplates,
+} from "@/app/lib/room-task-templates";
 
 const AREGOLAND_OFFICIAL_ID = "__aregoland_official__";
 
@@ -553,6 +557,9 @@ function buildSyncPayload(space: Space): SpaceSyncPayload {
     // mitsenden — jeder Empfänger verwaltet seine eigene Sicht.
     reports: space.reports ?? [],
     customEmojis: customEmojis.length > 0 ? customEmojis : undefined,
+    // Aufgabe 1177: Aufgaben-Vorlagen mitschicken. Voll-Ersetzung beim
+    // Empfänger über `versionMeta`-LWW (wie customEmojis).
+    taskTemplates: loadTemplatesForSpace(space.id),
     // Aufgabe 1173a: Erbfolge-Felder mitschicken.
     founderLastSeen: space.founderLastSeen,
     heirOrder: space.heirOrder ?? [],
@@ -3067,6 +3074,14 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
             })));
           } else {
             replaceCustomEmojis(spaceId, []);
+          }
+          // Aufgabe 1177: Aufgaben-Vorlagen komplett ersetzen (LWW über
+          // versionMeta). Fehlt das Feld, hat der Sender keine Vorlagen —
+          // leere Liste.
+          if (Array.isArray(p.taskTemplates)) {
+            replaceTemplates(spaceId, p.taskTemplates as any[]);
+          } else {
+            replaceTemplates(spaceId, []);
           }
           return;
         }
@@ -6313,10 +6328,15 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
             {activeTab === "tasks" && !spacePayMemberBlocked && (() => {
               if (!identity) return null;
               const canCreate = createAllowed(selectedSpace.id, identity.aregolandId);
+              // Aufgabe 1177: `members` trägt jetzt auch die Rolle, damit der
+              // Vorlagen-Editor (1177) Default-Assignee-Rolle anzeigen und
+              // beim Anwenden Mitglieder per Rolle vorauswählen kann.
               const taskMembers = selectedSpace.members.map(m => ({
                 aregolandId: m.aregolandId,
                 displayName: memberDisplayName(m, selectedSpace),
+                role: m.role,
               }));
+              const customRoleNames = (selectedSpace.customRoles ?? []).map(cr => cr.name);
               // 1171a: Vorraum-Sicht — Gäste sehen nur public Tasks.
               const myRoleForTasks = selectedSpace.members.find(m => m.aregolandId === identity.aregolandId)?.role ?? "guest";
               return (
@@ -6324,6 +6344,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                   spaceId={selectedSpace.id}
                   myAregolandId={identity.aregolandId}
                   members={taskMembers}
+                  customRoleNames={customRoleNames}
                   canCreate={canCreate}
                   viewerRole={myRoleForTasks}
                 />

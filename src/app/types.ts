@@ -626,3 +626,55 @@ export interface RoomTaskComment {
   attachmentId?: string;
   createdAt: string;
 }
+
+// ── Room Task Templates (1177) ──────────────────────────────────────────────
+
+/**
+ * Einzelnes Item einer Vorlage — beschreibt eine Aufgabe, die beim Anwenden
+ * der Vorlage erzeugt wird. Reine Schablone: noch keine `assignedTo`-Liste,
+ * kein konkretes `dueDate`. Beim Instanzieren werden `relativeDueDays` und
+ * `defaultAssigneeRole` zu echten Werten aufgelöst.
+ */
+export interface RoomTaskTemplateItem {
+  title: string;
+  description?: string;
+  /**
+   * Tage relativ zum Anker-Datum beim Anwenden (0 = am Anker-Tag,
+   * 7 = eine Woche später). Negative Werte stehen für „N Tage vor dem
+   * Anker" (z.B. „Geschenk besorgen, 5 Tage vor dem Geburtstag"). `undefined`
+   * = die instanzierte Aufgabe hat kein Fälligkeitsdatum.
+   */
+  relativeDueDays?: number;
+  /**
+   * Rolle, an die das Item beim Anwenden Default-Mass an alle Mitglieder mit
+   * dieser Rolle zugewiesen wird (z.B. „Schüler" beim Mathe-Wochenplan).
+   * Wird beim Anwenden vom User pro Item überschreibbar. `undefined` = keine
+   * Default-Zuweisung — der Anwender wählt selbst.
+   */
+  defaultAssigneeRole?: string;
+  /**
+   * Belohnungs-Punkte (1172c) für die instanzierten Aufgaben. Nur wirksam,
+   * wenn `isRewardActiveForSpace` true ist. Default beim Anlegen ist
+   * `undefined` (keine Belohnung).
+   */
+  defaultRewardPoints?: number;
+}
+
+/**
+ * Wiederverwendbarer Aufgaben-Satz pro Raum (1177). Wird vom Gründer/Admin
+ * angelegt und kann mit einem Klick angewendet werden — erzeugt N
+ * RoomTasks aus den Items. Persistenz pro Raum:
+ * `aregoland_room_task_templates_<spaceId>` als Array. Sync läuft über den
+ * normalen Raum-Sync-Pfad (Versions-LWW, wie `customEmojis` und `reports`).
+ */
+export interface RoomTaskTemplate {
+  id: string;
+  spaceId: string;
+  name: string;
+  description?: string;
+  items: RoomTaskTemplateItem[];
+  createdAt: string;
+  updatedAt: string;
+  /** AregolandId des Erstellers. */
+  createdBy: string;
+}

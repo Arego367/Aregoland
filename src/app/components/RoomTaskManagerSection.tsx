@@ -41,6 +41,7 @@ import {
   UnsupportedMimeTypeError,
 } from "@/app/lib/room-task-attachments";
 import { loadLinkedChildren } from "@/app/lib/guardian-children";
+import RoomTaskTemplatesSection from "./RoomTaskTemplatesSection";
 import type {
   RoomTask,
   RoomTaskAttachment,
@@ -60,8 +61,14 @@ import type {
 export interface RoomTaskManagerSectionProps {
   spaceId: string;
   myAregolandId: string;
-  /** Mitglieder mit Anzeigenamen (für Zuweisungs-Picker und Author-Labels). */
-  members: Array<{ aregolandId: string; displayName: string }>;
+  /**
+   * Mitglieder mit Anzeigenamen und Rolle. Rolle wird vom Aufgaben-Vorlagen-
+   * Editor (1177) gebraucht, um Default-Assignee-Rollen anzubieten und beim
+   * Anwenden die Vorauswahl zu treffen.
+   */
+  members: Array<{ aregolandId: string; displayName: string; role: string }>;
+  /** Aufgabe 1177: Custom-Rollen-Namen des Raums — fließen in den Default-Rollen-Picker der Vorlagen. */
+  customRoleNames: string[];
   /** Darf der aktuelle Nutzer Aufgaben anlegen? Aus `createAllowed` (Foundation). */
   canCreate: boolean;
   /**
@@ -190,6 +197,7 @@ export default function RoomTaskManagerSection({
   spaceId,
   myAregolandId,
   members,
+  customRoleNames,
   canCreate,
   viewerRole,
 }: RoomTaskManagerSectionProps) {
@@ -532,6 +540,15 @@ export default function RoomTaskManagerSection({
           </div>
         </div>
       )}
+
+      {/* Aufgabe 1177: Vorlagen-Sektion — wiederverwendbare Aufgaben-Sets. */}
+      <RoomTaskTemplatesSection
+        spaceId={spaceId}
+        myAregolandId={myAregolandId}
+        members={members}
+        customRoleNames={customRoleNames}
+        canManage={canCreate}
+      />
     </div>
   );
 }

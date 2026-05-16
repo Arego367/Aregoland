@@ -368,6 +368,10 @@ export interface SpaceSyncPayload {
     createdAt: string;
     createdBy?: string;
   }[];
+  // Aufgabe 1177: Aufgaben-Vorlagen pro Raum — wiederverwendbare Sets, die
+  // beim Anwenden N RoomTasks in einem Schwung erzeugen. Sync per Voll-
+  // Ersetzung über die `versionMeta`-LWW wie `customEmojis`.
+  taskTemplates?: import('@/app/types').RoomTaskTemplate[];
 }
 
 // 1176: Soft-Block kann ein Sync verweigern — diese Detail-Info bleibt erhalten,

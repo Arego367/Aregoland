@@ -73,6 +73,7 @@ import {
 } from "@/app/lib/chats";
 import { P2PManager, type P2PStatus, type CallSignal } from "@/app/lib/p2p-manager";
 import { removePendingRequest, sendSpaceSync, type SpaceSyncPayload } from "@/app/lib/spaces-api";
+import { loadTemplatesForSpace, replaceTemplates as replaceTaskTemplates } from "@/app/lib/room-task-templates";
 import {
   loadSubscriptions as loadCalendarSubscriptions,
   fetchSubscriptionFeed as fetchCalendarSubscriptionFeed,
@@ -1840,6 +1841,9 @@ export default function App() {
                 // Aufgabe 1171b: Reports-Inbox mitschicken, damit neue
                 // Mitglieder mit Empfänger-Rolle alle offenen Meldungen sehen.
                 reports: space.reports ?? [],
+                // Aufgabe 1177: Aufgaben-Vorlagen mitschicken (Voll-Ersetzung
+                // beim Empfänger über LWW).
+                taskTemplates: loadTemplatesForSpace(space.id),
                 // Aufgabe 1173a: Erbfolge-Felder mitschicken.
                 founderLastSeen: space.founderLastSeen,
                 heirOrder: space.heirOrder ?? [],
@@ -1936,6 +1940,14 @@ export default function App() {
               heirOrder: msg.heirOrder ?? existing[idx]?.heirOrder ?? [],
               inactivitySuccessionDays: msg.inactivitySuccessionDays ?? existing[idx]?.inactivitySuccessionDays ?? 90,
             };
+            // Aufgabe 1177: Aufgaben-Vorlagen komplett ersetzen (LWW über
+            // versionMeta — shouldAccept hat oben schon entschieden). Fehlt
+            // das Feld, hat der Sender keine Vorlagen — leere Liste.
+            if (Array.isArray(msg.taskTemplates)) {
+              replaceTaskTemplates(msg.space_id, msg.taskTemplates as any[]);
+            } else {
+              replaceTaskTemplates(msg.space_id, []);
+            }
             // Aufgabe 1173a: Erbfolge-Detection. Wenn der eingehende Sync einen
             // anderen Gründer trägt als bisher lokal bekannt, gibt's zwei
             // relevante Fälle:
