@@ -52,6 +52,14 @@ export interface UserIdentity {
   keyMaterial?: KeyMaterial;
   /** Default 'jwk' wenn nicht gesetzt — alle Bestands-Identitäten sind Software. */
   keyType?: IdentityKeyType;
+  /**
+   * Aufgabe 1175b: ist diese Identität auf diesem Gerät als Hauptgerät unter dem
+   * verknüpften EUDI-Hash markiert? Trägt die Sender-Keys-Erzeugung in 1175c.
+   * Genau ein Gerät pro EUDI-Hash hat true — Server ist autoritativ, das lokale
+   * Flag wird via `main_device_changed`-Broadcast oder `listLinkedDevices` synchron
+   * gehalten.
+   */
+  isMainDevice?: boolean;
 }
 
 /**
@@ -351,6 +359,8 @@ export interface LinkedDevice {
   attestationVerified?: boolean;
   /** Aufgabe 1074b: bei Android-Keystore — StrongBox / TEE / Software. */
   hardwareSecurityLevel?: HardwareSecurityLevelLower;
+  /** Aufgabe 1175b: Hauptgerät-Markierung — Träger der Sender-Keys (1175c). */
+  isMainDevice?: boolean;
 }
 
 interface ServerLinkedRow {
@@ -365,6 +375,7 @@ interface ServerLinkedRow {
   key_material?: string | null;
   attestation_verified?: boolean;
   hardware_security_level?: string | null;
+  is_main_device?: boolean;
 }
 
 function mapLinked(rows: ServerLinkedRow[] | undefined): LinkedDevice[] {
@@ -381,6 +392,7 @@ function mapLinked(rows: ServerLinkedRow[] | undefined): LinkedDevice[] {
     keyMaterial: (r.key_material as KeyMaterial | null | undefined) ?? undefined,
     attestationVerified: !!r.attestation_verified,
     hardwareSecurityLevel: normalizeServerSecurityLevel(r.hardware_security_level),
+    isMainDevice: !!r.is_main_device,
   }));
 }
 
@@ -738,4 +750,100 @@ export async function setLinkedDeviceName(targetAregolandId: string, name: strin
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ eudi_hash: eudi, aregoland_id: targetAregolandId, device_name: name }),
   });
+}
+
+// ── Hauptgerät-Markierung (Aufgabe 1175b) ───────────────────────────────────
+//
+// Genau ein verknüpftes Gerät pro EUDI-Hash trägt `isMainDevice = true` — das
+// wird in 1175c der Sender-Keys-Träger für Raum-Channel-E2E. Server speichert
+// den Marker in `aregoland_main_device` und broadcastet Wechsel an alle online
+// verknüpften Geräte. Default beim ersten Gerät = Hauptgerät; Wechsel über die
+// DevicesTab-UI.
+
+const MAIN_DEVICE_INIT_MARKER = 'aregoland_main_device_init_v1_done';
+
+/**
+ * Persistiert das `isMainDevice`-Flag auf der lokal gespeicherten Identität.
+ * Quelle ist immer der Server (entweder via `setMainDevice`-Antwort, via
+ * `listLinkedDevices`-Polling oder via `main_device_changed`-WS-Event).
+ */
+export function applyMainDeviceFlag(mainAregolandId: string | null): void {
+  const identity = loadIdentity();
+  if (!identity) return;
+  const next = identity.aregolandId === mainAregolandId;
+  if ((identity.isMainDevice ?? false) === next) return;
+  const updated: UserIdentity = { ...identity, isMainDevice: next };
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(updated));
+}
+
+/**
+ * Setzt das gewählte Gerät als Hauptgerät unter dem aktuellen EUDI-Hash.
+ * Server broadcastet die Änderung an alle verknüpften Geräte; das lokale
+ * `isMainDevice`-Flag wird aus der Server-Antwort gespiegelt.
+ */
+export async function setMainDevice(targetAregolandId: string): Promise<LinkedDevice[]> {
+  const eudi = getEudiHash();
+  const identity = loadIdentity();
+  if (!eudi || !identity) return [];
+  // device_pubkey nur mitschicken wenn wir selbst das neue Hauptgerät sind —
+  // sonst kennen wir den Public-Key des Ziels eh nicht. Server speichert es
+  // optional ab; 1175c kann darauf aufbauen, ohne es zwingend zu brauchen.
+  const devicePubkey =
+    identity.aregolandId === targetAregolandId && identity.publicKeyJwk
+      ? JSON.stringify(identity.publicKeyJwk)
+      : '';
+  const resp = await fetch('/identity/main-device', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      eudi_hash: eudi,
+      aregoland_id: identity.aregolandId,
+      target_aregoland_id: targetAregolandId,
+      device_pubkey: devicePubkey,
+    }),
+  });
+  if (!resp.ok) throw new Error('set_main_device_failed');
+  const data = await resp.json();
+  const linked = mapLinked(data.linked_identities);
+  applyMainDeviceFlag(targetAregolandId);
+  return linked;
+}
+
+/**
+ * Standalone-Helper für 1175c: liefert die lokale Identität wenn sie das
+ * Hauptgerät ist — sonst null. Triggert keinen Server-Roundtrip.
+ */
+export function getMyMainDevice(): UserIdentity | null {
+  const identity = loadIdentity();
+  if (!identity || !identity.isMainDevice) return null;
+  return identity;
+}
+
+/**
+ * Einmaliger Bestand-Init: alle Identitäten ohne Hauptgerät-Marker bekommen
+ * beim nächsten App-Start automatisch das aktuell aktive Gerät als Hauptgerät.
+ * Idempotent über `aregoland_main_device_init_v1_done`. Macht nur etwas, wenn
+ * der Server bereits weiß, dass kein Hauptgerät unter dem EUDI markiert ist —
+ * sonst wird der Marker nur gesetzt und kein Server-Call abgesetzt.
+ */
+export async function initMainDeviceIfMissing(): Promise<void> {
+  if (localStorage.getItem(MAIN_DEVICE_INIT_MARKER) === '1') return;
+  const identity = loadIdentity();
+  const eudi = getEudiHash();
+  if (!identity || !eudi) return; // ohne EUDI gibt es kein Multi-Device
+  try {
+    const linked = await listLinkedDevices();
+    if (!linked.length) return; // Server nicht erreichbar — beim nächsten Start nochmal
+    const existingMain = linked.find(d => d.isMainDevice);
+    if (existingMain) {
+      // Bereits markiert (von einem anderen Gerät) — lokales Flag spiegeln.
+      applyMainDeviceFlag(existingMain.aregolandId);
+    } else {
+      // Kein Hauptgerät unter dieser EUDI bekannt — dieses Gerät übernimmt.
+      await setMainDevice(identity.aregolandId);
+    }
+    localStorage.setItem(MAIN_DEVICE_INIT_MARKER, '1');
+  } catch {
+    // Server-Fehler — beim nächsten App-Start wird's nochmal probiert.
+  }
 }

@@ -378,6 +378,18 @@ async function initDb() {
     }
   } catch {}
 
+  // Aufgabe 1175b: Hauptgerät-Markierung pro EUDI-Hash. Eine Zeile pro Aregoland-ID,
+  // die aktuell als Hauptgerät markiert ist — die App-Logik garantiert max. eine
+  // pro EUDI-Hash (Wechsel = DELETE der alten + INSERT der neuen unter dem gleichen
+  // EUDI). Trägt die Sender-Keys-Erzeugung in 1175c.
+  db.run(`
+    CREATE TABLE IF NOT EXISTS aregoland_main_device (
+      aregoland_id  TEXT PRIMARY KEY,
+      device_pubkey TEXT NOT NULL,
+      updated_at    TEXT NOT NULL
+    )
+  `);
+
   // Aufgabe 1082: Community-Kalender-Abos (Privacy-Preserving)
   // Server speichert pro Raum eine Liste anonymer opaker Sub-Tokens.
   // Token → space_id, NIE Token → aregoland_id (sonst Privacy-Bruch).
@@ -611,6 +623,8 @@ async function purgeSingleAregolandId(aregolandId, { skipBillingCancel = false, 
   try { db.run(`DELETE FROM push_tokens WHERE aregoland_id = ?`, [aregolandId]); } catch {}
   try { db.run(`DELETE FROM pre_key_bundles WHERE aregoland_id = ?`, [aregolandId]); } catch {}
   try { db.run(`DELETE FROM eudi_identity_link WHERE aregoland_id = ?`, [aregolandId]); } catch {}
+  // Aufgabe 1175b: Hauptgerät-Marker mit weg, falls vorhanden.
+  try { db.run(`DELETE FROM aregoland_main_device WHERE aregoland_id = ?`, [aregolandId]); } catch {}
   try { db.run(`DELETE FROM guardian_audit_log WHERE child_id = ? OR guardian_id = ?`, [aregolandId, aregolandId]); } catch {}
   try { db.run(`DELETE FROM guardian_settings_sync WHERE child_id = ? OR guardian_id = ?`, [aregolandId, aregolandId]); } catch {}
   try { db.run(`DELETE FROM pending_child_sync WHERE target_id = ? OR child_id = ? OR from_id = ?`, [aregolandId, aregolandId, aregolandId]); } catch {}
@@ -1596,13 +1610,18 @@ function derToRawSignatureP256(der) {
 function listLinkedIdentities(eudiHash) {
   if (!db || !eudiHash) return [];
   const rows = db.exec(
-    `SELECT aregoland_id, is_primary, is_separated, device_name, created_at, last_seen_at, attestation, key_material, attestation_verified, hardware_security_level
-     FROM eudi_identity_link WHERE eudi_hash = ?
-     ORDER BY is_separated ASC, is_primary DESC, created_at ASC`,
+    `SELECT eil.aregoland_id, eil.is_primary, eil.is_separated, eil.device_name,
+            eil.created_at, eil.last_seen_at, eil.attestation, eil.key_material,
+            eil.attestation_verified, eil.hardware_security_level,
+            CASE WHEN amd.aregoland_id IS NULL THEN 0 ELSE 1 END AS is_main_device
+     FROM eudi_identity_link eil
+     LEFT JOIN aregoland_main_device amd ON amd.aregoland_id = eil.aregoland_id
+     WHERE eil.eudi_hash = ?
+     ORDER BY eil.is_separated ASC, eil.is_primary DESC, eil.created_at ASC`,
     [eudiHash]
   );
   if (!rows.length || !rows[0].values.length) return [];
-  return rows[0].values.map(([id, primary, separated, name, created, lastSeen, attestation, keyMaterial, attestationVerified, hardwareSecurityLevel]) => ({
+  return rows[0].values.map(([id, primary, separated, name, created, lastSeen, attestation, keyMaterial, attestationVerified, hardwareSecurityLevel, isMainDevice]) => ({
     aregoland_id: id,
     is_primary: !!primary,
     is_separated: !!separated,
@@ -1618,6 +1637,8 @@ function listLinkedIdentities(eudiHash) {
     // Aufgabe 1074b: bei hardware-android — StrongBox/TEE/Software (vom Native-Layer gemeldet).
     hardware_security_level: typeof hardwareSecurityLevel === 'string' && hardwareSecurityLevel.length > 0
       ? hardwareSecurityLevel : null,
+    // Aufgabe 1175b: Hauptgerät-Markierung — Träger der Sender-Keys (1175c).
+    is_main_device: !!isMainDevice,
   }));
 }
 
@@ -1712,6 +1733,76 @@ function pushIntrusionAlert(eudiHash, targetAregolandId, sourceInfo, reason) {
   for (const row of linked[0].values) {
     const id = row[0];
     if (id === targetAregolandId) continue; // den Versuch nicht an ihn selbst zurückspiegeln
+    const sockets = onlineUsers.get(id);
+    if (!sockets) continue;
+    for (const ws of sockets) {
+      if (ws.readyState === 1) {
+        try { ws.send(payload); } catch {}
+      }
+    }
+  }
+}
+
+/**
+ * Aufgabe 1175b: aktuelles Hauptgerät unter einem EUDI-Hash finden.
+ * Liefert die aregoland_id, oder null wenn kein Gerät markiert ist.
+ */
+function getMainDeviceForEudi(eudiHash) {
+  if (!db || !eudiHash) return null;
+  const rows = db.exec(
+    `SELECT amd.aregoland_id
+     FROM aregoland_main_device amd
+     JOIN eudi_identity_link eil ON eil.aregoland_id = amd.aregoland_id
+     WHERE eil.eudi_hash = ? AND eil.is_separated = 0
+     LIMIT 1`,
+    [eudiHash]
+  );
+  if (rows.length && rows[0].values.length) return rows[0].values[0][0];
+  return null;
+}
+
+/**
+ * Aufgabe 1175b: aregoland_id als Hauptgerät unter eudiHash setzen.
+ * Idempotent — entfernt automatisch jede frühere Hauptgerät-Zeile unter derselben EUDI.
+ */
+function setMainDeviceForEudi(eudiHash, mainAregolandId, devicePubkey) {
+  if (!db || !eudiHash || !mainAregolandId) return;
+  // Alle bisherigen Hauptgerät-Markierungen unter diesem EUDI löschen.
+  db.run(
+    `DELETE FROM aregoland_main_device
+     WHERE aregoland_id IN (
+       SELECT aregoland_id FROM eudi_identity_link WHERE eudi_hash = ?
+     )`,
+    [eudiHash]
+  );
+  db.run(
+    `INSERT OR REPLACE INTO aregoland_main_device (aregoland_id, device_pubkey, updated_at)
+     VALUES (?, ?, ?)`,
+    [mainAregolandId, devicePubkey ?? '', new Date().toISOString()]
+  );
+}
+
+/**
+ * Aufgabe 1175b: Live-Broadcast an alle gerade-online verknüpften (nicht-abgespaltenen)
+ * Geräte unter eudiHash, dass sich das Hauptgerät geändert hat. Empfänger aktualisieren
+ * lokal ihr `isMainDevice`-Flag und (in 1175c) entscheiden, ob sie Sender Keys neu
+ * erzeugen müssen.
+ */
+function pushMainDeviceChanged(eudiHash, mainAregolandId) {
+  if (!eudiHash || !mainAregolandId) return;
+  const linked = db.exec(
+    `SELECT aregoland_id FROM eudi_identity_link
+     WHERE eudi_hash = ? AND is_separated = 0`,
+    [eudiHash]
+  );
+  if (!linked.length || !linked[0].values.length) return;
+  const payload = JSON.stringify({
+    type: 'main_device_changed',
+    main_aregoland_id: mainAregolandId,
+    timestamp: new Date().toISOString(),
+  });
+  for (const row of linked[0].values) {
+    const id = row[0];
     const sockets = onlineUsers.get(id);
     if (!sockets) continue;
     for (const ws of sockets) {
@@ -4193,6 +4284,13 @@ const server = createServer(async (req, res) => {
         `DELETE FROM eudi_identity_link WHERE eudi_hash = ? AND aregoland_id = ?`,
         [normalized, target_aregoland_id]
       );
+      // Aufgabe 1175b: war das entfernte Gerät das Hauptgerät, Marker mitnehmen.
+      // Die Lücke füllen die verbleibenden Geräte beim nächsten Bestand-Init oder
+      // manuellen Wechsel — kein Auto-Promote nötig (ein „leeres" Hauptgerät ist
+      // ein gültiger Zustand, Sub c hält dann mit dem Sender-Key-Erzeugen ein).
+      try {
+        db.run(`DELETE FROM aregoland_main_device WHERE aregoland_id = ?`, [target_aregoland_id]);
+      } catch {}
       if (wasPrimary && !wasSeparated) {
         const candidates = db.exec(
           `SELECT aregoland_id FROM eudi_identity_link
@@ -4266,6 +4364,52 @@ const server = createServer(async (req, res) => {
          WHERE eudi_hash = ? AND aregoland_id = ?`,
         [new Date().toISOString(), normalized, target_aregoland_id]
       );
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ ok: true, linked_identities: listLinkedIdentities(normalized) }));
+    } catch {
+      res.writeHead(400); res.end();
+    }
+    return;
+  }
+
+  // ── POST /identity/main-device — Hauptgerät unter EUDI markieren (Aufgabe 1175b) ──
+  // Body: { eudi_hash, aregoland_id (Caller), target_aregoland_id, device_pubkey? }.
+  // Wird Träger der Sender-Keys-Erzeugung in 1175c. Server speichert die Markierung
+  // und broadcastet `main_device_changed` an alle online verknüpften Geräte unter
+  // demselben EUDI-Hash. Auth analog zu /identity/set-primary: EUDI-Mitgliedschaft
+  // des Callers reicht (keine ECDSA-Signatur — die Aktion ist nicht destruktiv).
+  if (req.method === 'POST' && req.url === '/identity/main-device') {
+    try {
+      const body = await readBody(req);
+      const { eudi_hash, aregoland_id, target_aregoland_id, device_pubkey } = JSON.parse(body);
+      if (!eudi_hash || !aregoland_id || !target_aregoland_id) {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'eudi_hash, aregoland_id und target_aregoland_id erforderlich' }));
+        return;
+      }
+      const normalized = eudi_hash.trim();
+      if (!isLinkedUnderEudi(normalized, aregoland_id)) {
+        res.writeHead(403, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'caller_not_linked_under_eudi' }));
+        return;
+      }
+      const targetRow = db.exec(
+        `SELECT is_separated FROM eudi_identity_link WHERE eudi_hash = ? AND aregoland_id = ?`,
+        [normalized, target_aregoland_id]
+      );
+      if (!targetRow.length || !targetRow[0].values.length) {
+        res.writeHead(404, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'target_not_linked' }));
+        return;
+      }
+      if (targetRow[0].values[0][0]) {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'cannot_set_separated_as_main_device' }));
+        return;
+      }
+      const pubkey = typeof device_pubkey === 'string' ? device_pubkey.slice(0, 4096) : '';
+      setMainDeviceForEudi(normalized, target_aregoland_id, pubkey);
+      pushMainDeviceChanged(normalized, target_aregoland_id);
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ ok: true, linked_identities: listLinkedIdentities(normalized) }));
     } catch {

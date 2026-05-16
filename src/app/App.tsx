@@ -41,7 +41,7 @@ import ChatScreen from "@/app/components/ChatScreen";
 import DocumentsScreen from "@/app/components/DocumentsScreen";
 import CalendarScreen from "@/app/components/CalendarScreen";
 import { type CalendarEvent } from "@/app/types";
-import { loadIdentity, UserIdentity, setKindStatus, getSigningKey } from "@/app/auth/identity";
+import { loadIdentity, UserIdentity, setKindStatus, getSigningKey, initMainDeviceIfMissing, applyMainDeviceFlag } from "@/app/auth/identity";
 import { wipeLocalAccount } from "@/app/auth/account-deletion";
 import { signData } from "@/app/auth/crypto";
 import { loadSubscription, hasAccess, initSubscription, getEffectiveStatus, toServerStatus, isInGrace, graceDaysRemaining } from "@/app/auth/subscription";
@@ -1000,6 +1000,12 @@ export default function App() {
   // Big-Bang-Menschen-Welle: Einmal-Migrations-Marker setzen (siehe 1021n)
   useEffect(() => { runMenschenMigrationOnce(); }, []);
 
+  // Aufgabe 1175b: Bestand-Migration für Hauptgerät-Markierung. Idempotent — alle
+  // EUDI-verknüpften Identitäten ohne Marker bekommen das aktuell aktive Gerät als
+  // Hauptgerät zugewiesen. Bei erfolgreichem Server-Sync wird die LocalStorage-Marke
+  // gesetzt und das Init überspringt sich beim nächsten App-Start.
+  useEffect(() => { initMainDeviceIfMissing(); }, []);
+
   // 1146b: Alt-Anfragen-Welt (`aregoland_pending_requests` + `aregoland_request_mode`)
   // einmalig in normale PersistedChats mit „Unbekannt"-Markierung migrieren.
   useEffect(() => { migratePendingRequestsOnce(); }, []);
@@ -1356,6 +1362,22 @@ export default function App() {
         // Roundtrip nötig.
         if (msg.type === 'account_deleted') {
           triggerAccountAutoReset();
+          return;
+        }
+
+        // Aufgabe 1175b: Hauptgerät-Markierung wurde gewechselt — Server pusht
+        // den neuen Träger an alle online verknüpften Geräte. Lokales Flag
+        // anpassen, damit `getMyMainDevice()` korrekt antwortet, und ein Event
+        // dispatchen, damit die DevicesTab-UI live reagieren kann.
+        if (msg.type === 'main_device_changed') {
+          const mainId = typeof msg.main_aregoland_id === 'string' ? msg.main_aregoland_id : null;
+          applyMainDeviceFlag(mainId);
+          window.dispatchEvent(new CustomEvent('aregoland-main-device-changed', {
+            detail: {
+              mainAregolandId: mainId,
+              timestamp: msg.timestamp ?? new Date().toISOString(),
+            },
+          }));
           return;
         }
 

@@ -13,6 +13,7 @@ import {
   Info,
   ShieldAlert,
   AlertOctagon,
+  Star,
 } from "lucide-react";
 import * as AlertDialog from "@radix-ui/react-alert-dialog";
 import {
@@ -20,11 +21,16 @@ import {
   setPrimaryDevice,
   unlinkDevice,
   setLinkedDeviceName,
+  setMainDevice,
   reportDeviceStolen,
   loadIdentity,
   getEudiHash,
   type LinkedDevice,
 } from "@/app/auth/identity";
+
+// Aufgabe 1175b: einmalig dismissbarer Hinweis-Banner „Always-Online-Empfehlung"
+// beim ersten Mal-Sehen der Geräte-Liste. Nach Schließen kommt er nicht wieder.
+const MAIN_DEVICE_BANNER_DISMISSED_KEY = 'aregoland_main_device_banner_dismissed_v1';
 
 interface DevicesTabProps {
   onBack: () => void;
@@ -43,6 +49,12 @@ export default function DevicesTab({ onBack, onNavigateFsk }: DevicesTabProps) {
   const [stolenTarget, setStolenTarget] = useState<string | null>(null);
   const [stolenStage, setStolenStage] = useState<1 | 2>(1);
   const [stolenError, setStolenError] = useState<string | null>(null);
+  // Aufgabe 1175b: Hauptgerät-Wechsel — Confirmation-Dialog speichert das Ziel.
+  const [mainDeviceTarget, setMainDeviceTarget] = useState<string | null>(null);
+  // Einmaliger Empfehlungs-Banner „Always-Online-Gerät als Hauptgerät".
+  const [mainDeviceBannerVisible, setMainDeviceBannerVisible] = useState<boolean>(
+    () => localStorage.getItem(MAIN_DEVICE_BANNER_DISMISSED_KEY) !== '1'
+  );
 
   const ownIdentity = loadIdentity();
   const ownAregolandId = ownIdentity?.aregolandId ?? null;
@@ -64,6 +76,14 @@ export default function DevicesTab({ onBack, onNavigateFsk }: DevicesTabProps) {
     refresh();
     const t = setInterval(refresh, 30_000);
     return () => clearInterval(t);
+  }, [refresh]);
+
+  // Aufgabe 1175b: Live-Reload bei serverseitigem `main_device_changed`-Broadcast,
+  // damit ein Wechsel von einem anderen Gerät hier sofort sichtbar wird.
+  useEffect(() => {
+    const handler = () => { refresh(); };
+    window.addEventListener('aregoland-main-device-changed', handler);
+    return () => window.removeEventListener('aregoland-main-device-changed', handler);
   }, [refresh]);
 
   const startRename = (device: LinkedDevice) => {
@@ -107,6 +127,32 @@ export default function DevicesTab({ onBack, onNavigateFsk }: DevicesTabProps) {
     } finally {
       setBusyId(null);
     }
+  };
+
+  // Aufgabe 1175b: Hauptgerät-Wechsel — Klick auf Radio öffnet Confirmation-Dialog.
+  // Wenn das Gerät schon Hauptgerät ist, ist der Radio nicht klickbar (siehe Render).
+  const requestMainDeviceChange = (device: LinkedDevice) => {
+    if (device.isMainDevice) return;
+    setMainDeviceTarget(device.aregolandId);
+  };
+
+  const confirmMainDeviceChange = async () => {
+    if (!mainDeviceTarget) return;
+    setBusyId(mainDeviceTarget);
+    try {
+      await setMainDevice(mainDeviceTarget);
+      setMainDeviceTarget(null);
+      await refresh();
+    } catch {
+      setError("Hauptgerät-Wechsel fehlgeschlagen.");
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const dismissMainDeviceBanner = () => {
+    localStorage.setItem(MAIN_DEVICE_BANNER_DISMISSED_KEY, '1');
+    setMainDeviceBannerVisible(false);
   };
 
   const openStolenFlow = (device: LinkedDevice) => {
@@ -218,6 +264,29 @@ export default function DevicesTab({ onBack, onNavigateFsk }: DevicesTabProps) {
             </div>
           </div>
 
+          {/* Aufgabe 1175b: Einmalige Empfehlung „Always-Online-Gerät als Hauptgerät".
+              Schließbar via X; nach Dismiss kommt der Banner nicht zurück. */}
+          {mainDeviceBannerVisible && (
+            <div className="bg-purple-500/10 border border-purple-500/30 rounded-2xl p-4">
+              <div className="flex items-start gap-3">
+                <Star size={18} className="text-purple-300 shrink-0 mt-0.5" />
+                <div className="flex-1 space-y-1">
+                  <p className="text-sm font-medium text-purple-100">Hauptgerät wählen</p>
+                  <p className="text-xs text-purple-100/80 leading-relaxed">
+                    Empfehlung: markiere das Gerät als Hauptgerät, das meistens online ist (z.B. PC zuhause). Das Hauptgerät trägt die Schlüssel für deine verschlüsselten Raum-Chats — wenn es selten online ist, müssen andere Mitglieder länger warten.
+                  </p>
+                </div>
+                <button
+                  onClick={dismissMainDeviceBanner}
+                  className="p-1 text-purple-300/70 hover:text-purple-100"
+                  aria-label="Hinweis schließen"
+                >
+                  <X size={14} />
+                </button>
+              </div>
+            </div>
+          )}
+
           {/* Software-Schlüssel-Banner: aktuelles Gerät hat keinen Hardware-Bound-Key.
               Auto-Hide ab Sub e Phase 2 (1074a), sobald keyMaterial nicht 'software'. */}
           {(!ownIdentity?.keyMaterial || ownIdentity.keyMaterial === 'software') && (
@@ -300,6 +369,12 @@ export default function DevicesTab({ onBack, onNavigateFsk }: DevicesTabProps) {
                                   <Crown size={11} /> Primär
                                 </span>
                               )}
+                              {/* Aufgabe 1175b: Hauptgerät-Chip — Träger der Sender-Keys (1175c). */}
+                              {device.isMainDevice && (
+                                <span className="inline-flex items-center gap-1 text-xs bg-purple-500/20 text-purple-300 px-2 py-0.5 rounded-full" title="Hauptgerät — trägt die Schlüssel für verschlüsselte Raum-Chats">
+                                  <Star size={11} /> Hauptgerät
+                                </span>
+                              )}
                               {isOwn && (
                                 <span className="text-xs bg-blue-500/20 text-blue-300 px-2 py-0.5 rounded-full">
                                   Dieses Gerät
@@ -360,6 +435,34 @@ export default function DevicesTab({ onBack, onNavigateFsk }: DevicesTabProps) {
 
                         {!isRenaming && (
                           <div className="mt-3 flex flex-wrap gap-2">
+                            {/* Aufgabe 1175b: Radio „Als Hauptgerät" pro Zeile.
+                                Bei Klick öffnet sich der Confirmation-Dialog
+                                (Wechsel triggert in 1175c eine Sender-Keys-Neuverteilung). */}
+                            <button
+                              type="button"
+                              onClick={() => requestMainDeviceChange(device)}
+                              disabled={busy || device.isMainDevice || device.isSeparated}
+                              className={`text-xs px-3 py-1.5 rounded-lg flex items-center gap-1.5 border transition-colors ${
+                                device.isMainDevice
+                                  ? 'bg-purple-500/20 border-purple-500/40 text-purple-200 cursor-default'
+                                  : 'bg-gray-700/40 border-gray-600/60 text-gray-200 hover:bg-purple-500/15 hover:border-purple-500/40 hover:text-purple-100 disabled:opacity-50 disabled:hover:bg-gray-700/40 disabled:hover:border-gray-600/60'
+                              }`}
+                              aria-pressed={device.isMainDevice}
+                              role="radio"
+                              aria-checked={device.isMainDevice}
+                              title={device.isMainDevice ? 'Hauptgerät — Träger der Schlüssel für verschlüsselte Raum-Chats' : 'Als Hauptgerät markieren'}
+                            >
+                              <span
+                                className={`inline-flex items-center justify-center w-3.5 h-3.5 rounded-full border ${
+                                  device.isMainDevice
+                                    ? 'border-purple-300 bg-purple-300/30'
+                                    : 'border-gray-400 bg-transparent'
+                                }`}
+                              >
+                                {device.isMainDevice && <span className="w-1.5 h-1.5 rounded-full bg-purple-200" />}
+                              </span>
+                              Als Hauptgerät
+                            </button>
                             {!device.isPrimary && (
                               <button
                                 onClick={() => promoteToPrimary(device)}
@@ -428,6 +531,61 @@ export default function DevicesTab({ onBack, onNavigateFsk }: DevicesTabProps) {
 
         </div>
       </div>
+
+      {/* Aufgabe 1175b: Confirmation-Dialog für Hauptgerät-Wechsel.
+          Triggert in 1175c eine Neu-Verteilung der Sender Keys an alle Raum-Mitglieder. */}
+      <AlertDialog.Root
+        open={mainDeviceTarget !== null}
+        onOpenChange={(next) => {
+          if (next) return;
+          if (busyId === mainDeviceTarget) return;
+          setMainDeviceTarget(null);
+        }}
+      >
+        <AlertDialog.Portal>
+          <AlertDialog.Overlay className="fixed inset-0 bg-black/70 backdrop-blur-sm z-50" />
+          <AlertDialog.Content className="fixed left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 z-50 w-[90vw] max-w-sm bg-gray-900 border border-gray-700 rounded-2xl p-6 shadow-2xl">
+            <div className="flex justify-center mb-4">
+              <div className="bg-purple-500/15 p-4 rounded-2xl">
+                <Star size={32} className="text-purple-300" />
+              </div>
+            </div>
+            {(() => {
+              const targetDevice = devices.find(d => d.aregolandId === mainDeviceTarget);
+              const label = targetDevice?.deviceName?.trim() || (mainDeviceTarget ? `Gerät …${idSuffix(mainDeviceTarget)}` : '');
+              const busy = busyId === mainDeviceTarget;
+              return (
+                <>
+                  <AlertDialog.Title className="text-lg font-bold text-white text-center mb-2">
+                    Hauptgerät wechseln?
+                  </AlertDialog.Title>
+                  <AlertDialog.Description className="text-sm text-gray-400 text-center leading-relaxed mb-6">
+                    „{label}" wird zum neuen Hauptgerät. Beim nächsten Sender-Keys-Refresh werden die Schlüssel für deine verschlüsselten Raum-Chats neu verteilt. Weiter?
+                  </AlertDialog.Description>
+                  <div className="flex flex-col gap-2">
+                    <button
+                      onClick={confirmMainDeviceChange}
+                      disabled={busy}
+                      className="w-full bg-purple-600 hover:bg-purple-500 disabled:opacity-50 text-white font-semibold py-3 px-4 rounded-xl transition-colors flex items-center justify-center gap-2"
+                    >
+                      {busy && <Loader2 size={16} className="animate-spin" />}
+                      Hauptgerät wechseln
+                    </button>
+                    <AlertDialog.Cancel asChild>
+                      <button
+                        disabled={busy}
+                        className="w-full bg-gray-800 hover:bg-gray-700 disabled:opacity-50 text-white font-medium py-3 px-4 rounded-xl transition-colors border border-gray-700"
+                      >
+                        Abbrechen
+                      </button>
+                    </AlertDialog.Cancel>
+                  </div>
+                </>
+              );
+            })()}
+          </AlertDialog.Content>
+        </AlertDialog.Portal>
+      </AlertDialog.Root>
 
       {/* Zweistufige „Als geklaut melden"-Bestätigung (Aufgabe 1137d). */}
       <AlertDialog.Root open={stolenTarget !== null} onOpenChange={(next) => { if (!next) closeStolenFlow(); }}>
