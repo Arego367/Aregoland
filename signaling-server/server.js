@@ -1038,23 +1038,45 @@ function foldIcsLine(line) {
   return out.join('\r\n');
 }
 
-// Wandelt YYYY-MM-DD + optional HH:mm in UTC-Stempel. Annahme: lokale Server-
-// Zeit gleich Europe/Berlin — gleicher Vereinfachungs-Pfad wie der bestehende
-// .ics-Export im Client (siehe 5.42). Wenn keine Uhrzeit vorhanden ist, wird
-// Ganztag-Format zurückgegeben.
+// Wandelt YYYY-MM-DD + optional HH:mm in iCalendar-Form: Floating-Time
+// („FORM #1: DATE WITH LOCAL TIME" laut RFC 5545 3.3.5) — kein Z-Suffix,
+// kein TZID. Empfänger interpretiert die Uhrzeit als Wand-Uhr in seiner
+// lokalen Zone. Gleiche Konvention wie der bestehende client-seitige
+// .ics-Export aus 5.42 (`dateTimeBasic`/`dateBasic`). Ganztägige Werte
+// kommen als reines Datum zurück und werden mit `VALUE=DATE` markiert.
 function toIcsDateTime(dateStr, timeStr) {
   const [y, m, d] = String(dateStr).split('-').map(n => Number(n));
   if (!y || !m || !d) return null;
+  const pad = n => n.toString().padStart(2, '0');
+  const dateValue = `${y.toString().padStart(4, '0')}${pad(m)}${pad(d)}`;
   if (!timeStr) {
-    return { value: `${y.toString().padStart(4, '0')}${m.toString().padStart(2, '0')}${d.toString().padStart(2, '0')}`, allDay: true };
+    return { value: dateValue, allDay: true };
   }
   const [hh, mm] = String(timeStr).split(':').map(n => Number(n));
-  // Datum + Uhrzeit als Europe/Berlin interpretieren und in UTC umrechnen.
-  // JS `new Date(y, m-1, d, hh, mm)` interpretiert in lokaler Zeit des Servers.
-  const local = new Date(y, m - 1, d, hh || 0, mm || 0, 0);
-  const pad = n => n.toString().padStart(2, '0');
-  const value = `${local.getUTCFullYear()}${pad(local.getUTCMonth() + 1)}${pad(local.getUTCDate())}T${pad(local.getUTCHours())}${pad(local.getUTCMinutes())}${pad(local.getUTCSeconds())}Z`;
+  const value = `${dateValue}T${pad(hh || 0)}${pad(mm || 0)}00`;
   return { value, allDay: false };
+}
+
+// Datum + N Tage als YYYYMMDD (UTC-Arithmetik, nur Tages-Granularität).
+function addDaysBasic(dateStr, days) {
+  const [y, m, d] = String(dateStr).split('-').map(n => Number(n));
+  const dt = new Date(Date.UTC(y, m - 1, d));
+  dt.setUTCDate(dt.getUTCDate() + days);
+  const pad = n => n.toString().padStart(2, '0');
+  return `${dt.getUTCFullYear()}${pad(dt.getUTCMonth() + 1)}${pad(dt.getUTCDate())}`;
+}
+
+// Endzeit aus Startzeit + N Minuten — gibt YYYYMMDDTHHMMSS zurück; Übergänge
+// über die Tagesgrenze rollen das Datum mit.
+function addMinutesBasic(dateStr, timeStr, minutes) {
+  const [y, m, d] = String(dateStr).split('-').map(n => Number(n));
+  const [hh, mm] = String(timeStr).split(':').map(n => Number(n));
+  // UTC-Arithmetik reicht, weil wir Floating-Time emittieren und nur
+  // die Wand-Uhr-Werte verschieben wollen.
+  const start = new Date(Date.UTC(y, m - 1, d, hh || 0, mm || 0, 0));
+  const end = new Date(start.getTime() + minutes * 60 * 1000);
+  const pad = n => n.toString().padStart(2, '0');
+  return `${end.getUTCFullYear()}${pad(end.getUTCMonth() + 1)}${pad(end.getUTCDate())}T${pad(end.getUTCHours())}${pad(end.getUTCMinutes())}${pad(end.getUTCSeconds())}`;
 }
 
 function buildIcs({ spaceId, spaceName, events }) {
@@ -1076,36 +1098,21 @@ function buildIcs({ spaceId, spaceName, events }) {
     push(`DTSTAMP:${dtstamp}`);
     if (dt.allDay) {
       push(`DTSTART;VALUE=DATE:${dt.value}`);
-      // Ganztags-DTEND: nächster Tag (RFC 5545 exklusiv).
-      const next = new Date(Date.UTC(
-        Number(String(ev.event_date).slice(0, 4)),
-        Number(String(ev.event_date).slice(5, 7)) - 1,
-        Number(String(ev.event_date).slice(8, 10)) + 1,
-      ));
-      const pad = n => n.toString().padStart(2, '0');
-      const endVal = `${next.getUTCFullYear()}${pad(next.getUTCMonth() + 1)}${pad(next.getUTCDate())}`;
-      push(`DTEND;VALUE=DATE:${endVal}`);
+      // Ganztags-DTEND: nächster Tag (RFC 5545 3.6.1: DTEND ist exklusiv).
+      push(`DTEND;VALUE=DATE:${addDaysBasic(ev.event_date, 1)}`);
     } else {
       push(`DTSTART:${dt.value}`);
-      let endDt = null;
+      let endValue = null;
       if (ev.event_end_time) {
-        endDt = toIcsDateTime(ev.event_date, ev.event_end_time);
+        const endDt = toIcsDateTime(ev.event_date, ev.event_end_time);
+        if (endDt && !endDt.allDay) endValue = endDt.value;
       }
-      if (!endDt) {
-        // Default-Dauer 1h, wenn kein Ende geliefert.
-        const startMs = Date.UTC(
-          Number(dt.value.slice(0, 4)),
-          Number(dt.value.slice(4, 6)) - 1,
-          Number(dt.value.slice(6, 8)),
-          Number(dt.value.slice(9, 11)),
-          Number(dt.value.slice(11, 13)),
-          Number(dt.value.slice(13, 15)),
-        );
-        const end = new Date(startMs + 60 * 60 * 1000);
-        const pad = n => n.toString().padStart(2, '0');
-        endDt = { value: `${end.getUTCFullYear()}${pad(end.getUTCMonth() + 1)}${pad(end.getUTCDate())}T${pad(end.getUTCHours())}${pad(end.getUTCMinutes())}${pad(end.getUTCSeconds())}Z`, allDay: false };
+      if (!endValue) {
+        // Default-Dauer 1h, wenn kein Ende geliefert (gleiche Konvention wie
+        // der client-seitige Space-Event-Export aus 5.42 / buildSpaceEventVevent).
+        endValue = addMinutesBasic(ev.event_date, ev.event_time, 60);
       }
-      push(`DTEND:${endDt.value}`);
+      push(`DTEND:${endValue}`);
     }
     push(`SUMMARY:${escapeIcsText(ev.title)}`);
     if (ev.description) push(`DESCRIPTION:${escapeIcsText(ev.description)}`);
