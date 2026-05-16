@@ -90,6 +90,18 @@
     "moreSpaces": "weitere Spaces",
     "continueToApp": "Weiter zu Aregoland"
   },
+  "onboarding": {
+    "stepLabel": "Schritt {{current}} / {{total}}",
+    "skip": "Überspringen",
+    "finish": "Fertig",
+    "eudiStepTitle": "Alter bestätigen",
+    "eudiHeading": "Alter mit der EU-Wallet bestätigen",
+    "eudiBody1": "Die EU Digital Identity Wallet ist die offizielle Identitäts-App der EU. Damit bestätigst du dein Alter — Aregoland schaltet je nach FSK-Stufe mehr Inhalte frei.",
+    "eudiBody2": "Du kannst Aregoland auch ohne EUDI nutzen. Dann bleibst du bei FSK 6 — passt für die meisten. Später kannst du EUDI jederzeit in den Einstellungen verbinden.",
+    "eudiLater": "Später erledigen",
+    "eudiConnectNow": "Jetzt verbinden",
+    "subStepTitle": "Abo aktivieren"
+  },
   "registration": {
     "createAccount": "Konto erstellen",
     "identityLocal": "Deine Identität wird <strong>lokal auf deinem Gerät</strong> mit einem kryptografischen Schlüsselpaar erstellt.",

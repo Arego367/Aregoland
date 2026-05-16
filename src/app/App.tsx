@@ -24,6 +24,7 @@ class AppErrorBoundary extends Component<{ children: ReactNode }, { error: Error
 }
 import WelcomeScreen from "@/app/components/WelcomeScreen";
 import RegistrationScreen from "@/app/components/RegistrationScreen";
+import OnboardingExtras from "@/app/components/OnboardingExtras";
 import ProfileScreen from "@/app/components/ProfileScreen";
 import QRCodeScreen from "@/app/components/QRCodeScreen";
 import SettingsScreen from "@/app/components/SettingsScreen";
@@ -199,7 +200,7 @@ function routeStrangerForChildLock(args: {
 }
 
 export default function App() {
-  const [currentScreen, setCurrentScreen] = useState<"welcome" | "registration" | "dashboard" | "profile" | "qrcode" | "settings" | "help" | "childProfile" | "menschen" | "spaces" | "discover" | "chatConversation" | "documents" | "calendar">(() => {
+  const [currentScreen, setCurrentScreen] = useState<"welcome" | "registration" | "onboardingExtras" | "dashboard" | "profile" | "qrcode" | "settings" | "help" | "childProfile" | "menschen" | "spaces" | "discover" | "chatConversation" | "documents" | "calendar">(() => {
     // Sofort prüfen ob Identity existiert — kein Flash zum WelcomeScreen
     const hasIdentity = !!localStorage.getItem("aregoland_identity");
     return hasIdentity ? "dashboard" : "welcome";
@@ -2070,13 +2071,33 @@ export default function App() {
   const handleRegistrationComplete = (newIdentity: UserIdentity) => {
     setIdentity(newIdentity);
     setFskStatus(loadFsk());
-    setCurrentScreen("dashboard");
+    // 1162: Statt direkt aufs Dashboard zeigen wir den Onboarding-Wizard
+    // (EUDI-Verifikation + Abo-Aktivierung als explizite Schritte).
+    setCurrentScreen("onboardingExtras");
     setReturnTo("dashboard");
     // Device-Sync für die frisch registrierte Identität ankurbeln.
     startDeviceSync().then(() => { initContactSync(); initCalendarSync(); initTasksSync(); }).catch(() => {});
-    // FSK-Toast nach Registrierung
-    setTimeout(() => showFskReminderToast(), 1500);
   };
+
+  // 1162: Wizard fertig oder übersprungen → landet im Dashboard. Wenn FSK noch
+  // nicht verifiziert ist, zeigt der bestehende Reminder-Toast die Verifikation
+  // als Folge-Hinweis an (gleiche Pre-EUDI-Logik wie vorher).
+  const handleOnboardingFinish = useCallback(() => {
+    setCurrentScreen("dashboard");
+    setReturnTo("dashboard");
+    if (!loadFsk()?.verified) {
+      setTimeout(() => showFskReminderToast(), 600);
+    }
+  }, [showFskReminderToast]);
+
+  // 1162: „Jetzt verbinden"-Stub im EUDI-Wizard-Schritt. Solange EUDI-Wallet
+  // nicht produktiv ist, navigieren wir nach Einstellungen → FSK, wo der
+  // manuelle Hash-Pfad bereits existiert.
+  const handleOnboardingConnectEudi = useCallback(() => {
+    setCurrentScreen("settings");
+    setReturnTo("dashboard");
+    setTimeout(() => window.dispatchEvent(new CustomEvent('aregoland-open-fsk')), 100);
+  }, []);
 
   const navigateTo = (screen: "profile" | "qrcode" | "settings" | "help") => {
     // returnTo setzen fuer alle Screens die ueber AppHeader-Dropdown navigieren
@@ -2867,6 +2888,13 @@ export default function App() {
 
       {currentScreen === "registration" && (
         <RegistrationScreen onComplete={handleRegistrationComplete} />
+      )}
+
+      {currentScreen === "onboardingExtras" && (
+        <OnboardingExtras
+          onFinish={handleOnboardingFinish}
+          onConnectEudi={handleOnboardingConnectEudi}
+        />
       )}
 
       {currentScreen === "dashboard" && (
