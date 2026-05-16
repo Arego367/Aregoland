@@ -299,6 +299,11 @@ export interface SpaceSyncPayload {
   subrooms?: { id: string; spaceId: string; name: string; creatorId?: string; moderatorId?: string; memberIds: string[]; channels: unknown[]; createdAt: string }[];
   appearance?: { icon?: { type: string; value: string }; banner?: { type: string; value: string } };
   versionMeta?: import('./gossip').SpaceVersionMeta;
+  // Aufgabe 1168 Sub c: Raum-Abo. Wire-Form spiegelt das Space-Datenmodell —
+  // damit auch Mitglieder beim Sync den aktuellen Status sehen (Sperr-Overlay).
+  paidUntil?: string | null;
+  autoRenew?: boolean;
+  payStatus?: 'trial' | 'active' | 'grace' | 'suspended' | 'deleted_pending';
 }
 
 export async function sendSpaceSync(targetUserId: string, payload: SpaceSyncPayload): Promise<boolean> {
@@ -328,6 +333,76 @@ export async function requestSpaceSync(founderId: string, requesterId: string, s
     return res.ok;
   } catch {
     return false;
+  }
+}
+
+// ── Raum-Abo (1168 Sub c) ──────────────────────────────────────────────────
+// Server hält pro Raum eine eigene Pay-Status-Zeile (`space_subscriptions`).
+// Der Gründer-Client ruft `initSpaceSubscription` einmal bei Raum-Erstellung
+// auf — Server legt 7-Tage-Trial an. Top-Up läuft über `paySpaceSubscription`,
+// Toggle über `setSpaceAutoRenew`. Lese-Endpoint ist `fetchSpaceSubscription`.
+
+export interface SpaceSubscriptionState {
+  space_id: string;
+  gruender_id: string;
+  paid_until: string | null;
+  auto_renew: boolean;
+  pay_status: 'trial' | 'active' | 'grace' | 'suspended' | 'deleted_pending';
+}
+
+/** Legt eine Subscription-Zeile an (idempotent — bestehender Stand wird gelesen). */
+export async function initSpaceSubscription(spaceId: string, gruenderId: string): Promise<SpaceSubscriptionState | null> {
+  try {
+    const res = await fetch(`${BASE}/spaces/${encodeURIComponent(spaceId)}/subscription`, {
+      method: 'POST',
+      headers: JSON_HEADERS,
+      body: JSON.stringify({ gruender_id: gruenderId }),
+    });
+    if (!res.ok) return null;
+    return await res.json();
+  } catch {
+    return null;
+  }
+}
+
+/** Aktuelle Pay-Daten eines Raums lesen (für Mitglieder + Gründer). */
+export async function fetchSpaceSubscription(spaceId: string): Promise<SpaceSubscriptionState | null> {
+  try {
+    const res = await fetch(`${BASE}/spaces/${encodeURIComponent(spaceId)}/subscription`);
+    if (!res.ok) return null;
+    return await res.json();
+  } catch {
+    return null;
+  }
+}
+
+/** Top-Up: 1 € auf das Raum-Abo. Gibt den neuen Stand zurück. */
+export async function paySpaceSubscription(spaceId: string, gruenderId: string): Promise<SpaceSubscriptionState | null> {
+  try {
+    const res = await fetch(`${BASE}/spaces/${encodeURIComponent(spaceId)}/pay`, {
+      method: 'POST',
+      headers: JSON_HEADERS,
+      body: JSON.stringify({ gruender_id: gruenderId }),
+    });
+    if (!res.ok) return null;
+    return await res.json();
+  } catch {
+    return null;
+  }
+}
+
+/** Regler an/aus für das Raum-Abo. */
+export async function setSpaceAutoRenew(spaceId: string, gruenderId: string, autoRenew: boolean): Promise<SpaceSubscriptionState | null> {
+  try {
+    const res = await fetch(`${BASE}/spaces/${encodeURIComponent(spaceId)}/auto-renew`, {
+      method: 'POST',
+      headers: JSON_HEADERS,
+      body: JSON.stringify({ gruender_id: gruenderId, auto_renew: autoRenew }),
+    });
+    if (!res.ok) return null;
+    return await res.json();
+  } catch {
+    return null;
   }
 }
 

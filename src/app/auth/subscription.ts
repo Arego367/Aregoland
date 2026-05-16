@@ -13,7 +13,16 @@
  *   deleted_pending — vor Hard-Delete nach +30 Tagen (Server-Hoheit, Sub b)
  */
 
-export type SubStatus = "trial" | "active" | "grace" | "suspended" | "deleted_pending";
+import {
+  PAY_TRIAL_DAYS,
+  PAY_TOP_UP_PRICE,
+  extendPaidUntil,
+  type PayStatus,
+} from "@/app/lib/pay-status";
+
+// SubStatus war historisch identisch zur generischen PayStatus — alias halten,
+// damit alle bisherigen Importer stabil bleiben.
+export type SubStatus = PayStatus;
 
 export interface Subscription {
   createdAt: string;
@@ -24,9 +33,8 @@ export interface Subscription {
 }
 
 const STORAGE_KEY = "aregoland_subscription";
-const TRIAL_DAYS = 7;
-const TOP_UP_DAYS = 30;
-const TOP_UP_PRICE = 1;
+const TRIAL_DAYS = PAY_TRIAL_DAYS;
+const TOP_UP_PRICE = PAY_TOP_UP_PRICE;
 
 export { TOP_UP_PRICE };
 
@@ -165,14 +173,7 @@ export function topUpAccount(): Subscription | null {
   const sub = loadSubscription();
   if (!sub) return null;
 
-  const now = Date.now();
-  const base = sub.paidUntil && new Date(sub.paidUntil).getTime() > now
-    ? new Date(sub.paidUntil)
-    : new Date(now);
-  const next = new Date(base);
-  next.setDate(next.getDate() + TOP_UP_DAYS);
-
-  sub.paidUntil = next.toISOString();
+  sub.paidUntil = extendPaidUntil(sub.paidUntil);
   sub.status = "active";
   saveSubscription(sub);
   // Sub b (1168): Server-Session sofort aktualisieren. WS-Listener in App.tsx

@@ -144,6 +144,22 @@ async function initDb() {
   // Aufgabe 1161: opaker Token für read-only iCalendar-Feed an Drittanbieter
   // (Apple Kalender / Google Calendar / Thunderbird). NULL = Toggle aus.
   try { db.run(`ALTER TABLE public_spaces ADD COLUMN caldav_token TEXT DEFAULT NULL`); } catch {}
+  // Aufgabe 1168 Sub c: Raum-Abo (Pay-as-you-go pro Raum). Eigene Tabelle —
+  // unabhängig von public_spaces, damit auch private Räume die 7+30-Mechanik
+  // durchlaufen. Server ist die Wahrheit; Client lädt den Stand via
+  // /spaces/:id/subscription. paid_until + pay_status werden vom Pay-Tick
+  // identisch zur User-Mechanik (computePayStatusFromExpiry) transitioniert.
+  db.run(`
+    CREATE TABLE IF NOT EXISTS space_subscriptions (
+      space_id        TEXT PRIMARY KEY,
+      gruender_id     TEXT NOT NULL,
+      paid_until      TEXT DEFAULT NULL,
+      auto_renew      INTEGER NOT NULL DEFAULT 1,
+      pay_status      TEXT NOT NULL DEFAULT 'trial',
+      created_at      TEXT NOT NULL,
+      updated_at      TEXT NOT NULL
+    )
+  `);
   db.run(`
     CREATE TABLE IF NOT EXISTS join_requests (
       id                 INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -612,6 +628,12 @@ async function purgeSingleAregolandId(aregolandId, { skipBillingCancel = false, 
         try { db.run(`DELETE FROM fsk_approved_spaces WHERE space_id = ?`, [spaceId]); } catch {}
       }
       db.run(`DELETE FROM public_spaces WHERE gruender_id = ?`, [aregolandId]);
+      // 1168 Sub c: Wenn das Gründer-Konto hart gelöscht wird, gehen seine
+      // Räume mit. Sub c-Akzeptanz: „Erst wenn das Konto ganz gelöscht wird
+      // (Tag 37), wird auch die Gründerschaft an einen Admin übertragen oder
+      // die Räume implizit gelöscht." Wir wählen den einfachen Pfad — die
+      // Räume gehen implizit weg (Erben-Modell 6.26 wäre ein eigener Cluster).
+      try { db.run(`DELETE FROM space_subscriptions WHERE gruender_id = ?`, [aregolandId]); } catch {}
       // Aufgabe 1138: gelöschte Räume in den Lifetime-Counter eintragen.
       bumpLifetimeCounter('spaces_deleted', spacesRemoved);
     }
@@ -966,6 +988,139 @@ async function runPayStatusTickSubB() {
   return { transitions, deleted };
 }
 
+// ── Aufgabe 1168 Sub c: Raum-Abo (Pay-as-you-go pro Raum) ────────────────────
+// Generischer Pay-Mechanismus von Sub b auf Räume angewandt — selbe
+// Karenz-/Sperr-/Lösch-Achse, eigene Daten-Tabelle. `computePayStatusFromExpiry`
+// und die PAY_*-Konstanten werden direkt wiederverwendet (Helper-Lib analog
+// zum Client-`src/app/lib/pay-status.ts`).
+
+const SPACE_TRIAL_DAYS = 7;
+const SPACE_TOP_UP_DAYS = 30;
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+function loadSpaceSubscription(spaceId) {
+  if (!db || !spaceId) return null;
+  try {
+    const rows = db.exec(
+      `SELECT space_id, gruender_id, paid_until, auto_renew, pay_status, created_at, updated_at
+       FROM space_subscriptions WHERE space_id = ?`,
+      [spaceId]
+    );
+    if (!rows.length || !rows[0].values.length) return null;
+    const [id, gruenderId, paidUntil, autoRenew, payStatus, createdAt, updatedAt] = rows[0].values[0];
+    return {
+      space_id: id,
+      gruender_id: gruenderId,
+      paid_until: paidUntil,
+      auto_renew: autoRenew === 1 || autoRenew === '1' || autoRenew === true,
+      pay_status: payStatus,
+      created_at: createdAt,
+      updated_at: updatedAt,
+    };
+  } catch (err) {
+    console.error('[Space-Pay-1168c] Read fehlgeschlagen:', err.message);
+    return null;
+  }
+}
+
+function upsertSpaceSubscription(spaceId, gruenderId, fields = {}) {
+  if (!db || !spaceId || !gruenderId) return null;
+  const now = new Date().toISOString();
+  const existing = loadSpaceSubscription(spaceId);
+  if (!existing) {
+    const paidUntil = fields.paid_until ?? new Date(Date.now() + SPACE_TRIAL_DAYS * DAY_MS).toISOString();
+    const payStatus = fields.pay_status ?? 'trial';
+    const autoRenew = fields.auto_renew === false ? 0 : 1;
+    try {
+      db.run(
+        `INSERT INTO space_subscriptions (space_id, gruender_id, paid_until, auto_renew, pay_status, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?)`,
+        [spaceId, gruenderId, paidUntil, autoRenew, payStatus, now, now]
+      );
+    } catch (err) {
+      console.error('[Space-Pay-1168c] Insert fehlgeschlagen:', err.message);
+      return null;
+    }
+    return loadSpaceSubscription(spaceId);
+  }
+  // Update — Gründer-Wechsel separat über Erben-Modell (6.26), hier behalten.
+  const paidUntil = fields.paid_until !== undefined ? fields.paid_until : existing.paid_until;
+  const payStatus = fields.pay_status ?? existing.pay_status;
+  const autoRenew = fields.auto_renew === undefined
+    ? (existing.auto_renew ? 1 : 0)
+    : (fields.auto_renew ? 1 : 0);
+  try {
+    db.run(
+      `UPDATE space_subscriptions
+       SET paid_until = ?, auto_renew = ?, pay_status = ?, updated_at = ?
+       WHERE space_id = ?`,
+      [paidUntil, autoRenew, payStatus, now, spaceId]
+    );
+  } catch (err) {
+    console.error('[Space-Pay-1168c] Update fehlgeschlagen:', err.message);
+    return null;
+  }
+  return loadSpaceSubscription(spaceId);
+}
+
+// Maintenance: pro Raum Pay-Status aus paid_until ableiten, deleted_pending → hartes Löschen.
+function deleteSpaceCompletely(spaceId, reason) {
+  try { db.run(`DELETE FROM space_subscriptions WHERE space_id = ?`, [spaceId]); } catch {}
+  try { db.run(`DELETE FROM public_spaces WHERE space_id = ?`, [spaceId]); } catch {}
+  try { db.run(`DELETE FROM calendar_subscriptions WHERE space_id = ?`, [spaceId]); } catch {}
+  try { db.run(`DELETE FROM calendar_feed WHERE space_id = ?`, [spaceId]); } catch {}
+  try { db.run(`DELETE FROM fsk_approved_spaces WHERE space_id = ?`, [spaceId]); } catch {}
+  try { db.run(`DELETE FROM join_requests WHERE space_id = ?`, [spaceId]); } catch {}
+  bumpLifetimeCounter(reason === 'unpaid' ? 'spaces_deleted_unpaid' : 'spaces_deleted', 1);
+}
+
+async function runSpacePayStatusTickSubC() {
+  if (!db) return { transitions: 0, deleted: 0 };
+  let rows;
+  try {
+    const res = db.exec(
+      `SELECT space_id, pay_status, paid_until FROM space_subscriptions`
+    );
+    rows = res.length ? res[0].values : [];
+  } catch (err) {
+    console.error('[Space-Pay-Tick-1168c] Read fehlgeschlagen:', err.message);
+    return { transitions: 0, deleted: 0 };
+  }
+  const now = Date.now();
+  let transitions = 0;
+  let deleted = 0;
+  const toDelete = [];
+
+  for (const [spaceId, payStatus, paidUntil] of rows) {
+    if (!spaceId) continue;
+    const target = computePayStatusFromExpiry(payStatus, paidUntil, now);
+    if (target === 'deleted_pending') {
+      toDelete.push(spaceId);
+      continue;
+    }
+    if (target !== payStatus) {
+      try {
+        db.run(`UPDATE space_subscriptions SET pay_status = ?, updated_at = ? WHERE space_id = ?`,
+          [target, new Date(now).toISOString(), spaceId]);
+        transitions += 1;
+      } catch (err) {
+        console.error('[Space-Pay-Tick-1168c] Status-Update fehlgeschlagen für', spaceId, err.message);
+      }
+    }
+  }
+
+  for (const id of toDelete) {
+    try {
+      deleteSpaceCompletely(id, 'unpaid');
+      deleted += 1;
+    } catch (err) {
+      console.error('[Space-Pay-Tick-1168c] Löschung fehlgeschlagen für', id, err.message);
+    }
+  }
+
+  return { transitions, deleted };
+}
+
 // Cronjob: täglich inaktive Spaces löschen (älter als 30 Tage) + abgelaufene Directory-Einträge (3 Tage)
 function runMaintenanceTick() {
   if (!db) return;
@@ -997,6 +1152,10 @@ function runMaintenanceTick() {
   // Eigene Timer-Achse über abo_gueltig_bis, läuft parallel zum 14/90-Inaktivitäts-Cron.
   runPayStatusTickSubB().catch((err) => {
     console.error('[Pay-Tick-1168b] unerwarteter Fehler:', err.message);
+  });
+  // Aufgabe 1168 Sub c: Raum-Pay-Status (analog Sub b, eigene Tabelle).
+  runSpacePayStatusTickSubC().catch((err) => {
+    console.error('[Space-Pay-Tick-1168c] unerwarteter Fehler:', err.message);
   });
   // Audit-Log: Einträge älter als 90 Tage automatisch löschen
   const auditCutoff = new Date(Date.now() - 90 * 24 * 60 * 60 * 1000).toISOString();
@@ -1813,6 +1972,16 @@ const server = createServer(async (req, res) => {
         res.end(JSON.stringify({ error: 'public space not found' }));
         return;
       }
+      // 1168 Sub c: gesperrter Raum darf keine Kalender-Updates pushen.
+      const calSub = loadSpaceSubscription(spaceId);
+      if (calSub) {
+        const effective = computePayStatusFromExpiry(calSub.pay_status, calSub.paid_until);
+        if (effective === 'suspended' || effective === 'deleted_pending') {
+          res.writeHead(403, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({ error: 'space_suspended' }));
+          return;
+        }
+      }
       const body = await readBody(req);
       const data = JSON.parse(body);
       const events = Array.isArray(data?.events) ? data.events.slice(0, 500) : [];
@@ -2066,6 +2235,154 @@ const server = createServer(async (req, res) => {
     return;
   }
 
+  // ── Aufgabe 1168 Sub c: Raum-Abo (Pay-as-you-go pro Raum) ─────────────────
+  // POST /spaces/:id/subscription → idempotente Init/Heartbeat. Anlegt Trial
+  //   wenn nicht vorhanden; gibt sonst den aktuellen Server-Stand zurück.
+  // GET  /spaces/:id/subscription → reine Lese-Sicht (für Mitglieder, damit
+  //   Sperr-Overlay live aktuell ist).
+  // POST /spaces/:id/pay → Top-Up um 1 €/30 Tage (Gründer-Auth über Body).
+  // POST /spaces/:id/auto-renew → Regler an/aus.
+
+  const subInitMatch = req.method === 'POST' && req.url?.match(/^\/spaces\/([^/]+)\/subscription$/);
+  if (subInitMatch) {
+    const spaceId = decodeURIComponent(subInitMatch[1]);
+    try {
+      const body = await readBody(req);
+      const { gruender_id } = JSON.parse(body || '{}');
+      if (!gruender_id) {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'gruender_id erforderlich' }));
+        return;
+      }
+      const existing = loadSpaceSubscription(spaceId);
+      if (existing && existing.gruender_id !== gruender_id) {
+        res.writeHead(403, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'nicht der Gründer' }));
+        return;
+      }
+      const state = upsertSpaceSubscription(spaceId, gruender_id);
+      if (!state) {
+        res.writeHead(500, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'init_failed' }));
+        return;
+      }
+      // Server kann zwischen Trial-Ablauf und letztem Tick gegen den Client
+      // laufen — wir transitionieren on-read, damit der Client nie eine
+      // veraltete Trial-Anzeige bekommt.
+      const target = computePayStatusFromExpiry(state.pay_status, state.paid_until);
+      if (target !== state.pay_status) {
+        const synced = upsertSpaceSubscription(spaceId, gruender_id, { pay_status: target });
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify(synced ?? state));
+        return;
+      }
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify(state));
+    } catch (err) {
+      console.error('[Space-Pay-1168c] subscription init error:', err.message);
+      res.writeHead(400); res.end();
+    }
+    return;
+  }
+
+  const subGetMatch = req.method === 'GET' && req.url?.match(/^\/spaces\/([^/]+)\/subscription$/);
+  if (subGetMatch) {
+    const spaceId = decodeURIComponent(subGetMatch[1]);
+    const state = loadSpaceSubscription(spaceId);
+    if (!state) {
+      res.writeHead(404, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ error: 'not_found' }));
+      return;
+    }
+    const target = computePayStatusFromExpiry(state.pay_status, state.paid_until);
+    if (target !== state.pay_status) {
+      const synced = upsertSpaceSubscription(spaceId, state.gruender_id, { pay_status: target });
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify(synced ?? state));
+      return;
+    }
+    res.writeHead(200, { 'Content-Type': 'application/json' });
+    res.end(JSON.stringify(state));
+    return;
+  }
+
+  const subPayMatch = req.method === 'POST' && req.url?.match(/^\/spaces\/([^/]+)\/pay$/);
+  if (subPayMatch) {
+    const spaceId = decodeURIComponent(subPayMatch[1]);
+    try {
+      const body = await readBody(req);
+      const { gruender_id } = JSON.parse(body || '{}');
+      if (!gruender_id) {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'gruender_id erforderlich' }));
+        return;
+      }
+      const existing = loadSpaceSubscription(spaceId);
+      if (!existing) {
+        // Wenn der Client für einen unbekannten Raum aufladen will, legen wir
+        // implizit eine Subscription an (= Erstbezahlung direkt aus dem Trial).
+        const seeded = upsertSpaceSubscription(spaceId, gruender_id);
+        if (!seeded) {
+          res.writeHead(500, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({ error: 'init_failed' }));
+          return;
+        }
+      } else if (existing.gruender_id !== gruender_id) {
+        res.writeHead(403, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'nicht der Gründer' }));
+        return;
+      }
+      const current = loadSpaceSubscription(spaceId);
+      const nowMs = Date.now();
+      const baseMs = current?.paid_until && new Date(current.paid_until).getTime() > nowMs
+        ? new Date(current.paid_until).getTime()
+        : nowMs;
+      const nextPaidUntil = new Date(baseMs + SPACE_TOP_UP_DAYS * DAY_MS).toISOString();
+      const updated = upsertSpaceSubscription(spaceId, gruender_id, {
+        paid_until: nextPaidUntil,
+        pay_status: 'active',
+      });
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify(updated));
+    } catch (err) {
+      console.error('[Space-Pay-1168c] pay error:', err.message);
+      res.writeHead(400); res.end();
+    }
+    return;
+  }
+
+  const subAutoRenewMatch = req.method === 'POST' && req.url?.match(/^\/spaces\/([^/]+)\/auto-renew$/);
+  if (subAutoRenewMatch) {
+    const spaceId = decodeURIComponent(subAutoRenewMatch[1]);
+    try {
+      const body = await readBody(req);
+      const { gruender_id, auto_renew } = JSON.parse(body || '{}');
+      if (!gruender_id) {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'gruender_id erforderlich' }));
+        return;
+      }
+      const existing = loadSpaceSubscription(spaceId);
+      if (!existing) {
+        res.writeHead(404, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'not_found' }));
+        return;
+      }
+      if (existing.gruender_id !== gruender_id) {
+        res.writeHead(403, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'nicht der Gründer' }));
+        return;
+      }
+      const updated = upsertSpaceSubscription(spaceId, gruender_id, { auto_renew: !!auto_renew });
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify(updated));
+    } catch (err) {
+      console.error('[Space-Pay-1168c] auto-renew error:', err.message);
+      res.writeHead(400); res.end();
+    }
+    return;
+  }
+
   // ── GET /api/public-stats — Transparenz-Stats (Aufgabe 1138) ───────────────
   // Liefert die jüngste Snapshot-Zeile aus stats_snapshot. Werte unter dem
   // Datenschutz-Threshold werden als "<N" maskiert (Identifizierung einzelner
@@ -2210,6 +2527,16 @@ const server = createServer(async (req, res) => {
         res.end(JSON.stringify({ error: 'user_id, space_id, gruender_id erforderlich' }));
         return;
       }
+      // 1168 Sub c: gesperrter Raum nimmt keine neuen Beitritte mehr an.
+      const joinSub = loadSpaceSubscription(space_id);
+      if (joinSub) {
+        const effective = computePayStatusFromExpiry(joinSub.pay_status, joinSub.paid_until);
+        if (effective === 'suspended' || effective === 'deleted_pending') {
+          res.writeHead(403, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({ error: 'space_suspended' }));
+          return;
+        }
+      }
       const now = new Date().toISOString();
       db.run(`
         INSERT OR IGNORE INTO join_requests (user_id, user_name, space_id, gruender_id, status, erstellt_am)
@@ -2304,6 +2631,21 @@ const server = createServer(async (req, res) => {
         return;
       }
 
+      // Aufgabe 1168 Sub c: gesperrte Räume dürfen keine Sync-Pushes mehr
+      // senden — der Empfänger soll den letzten Stand sehen, nicht laufende
+      // Updates. Karenz bleibt durch (Banner-Phase = volle Funktion).
+      if (payload.space_id) {
+        const sub = loadSpaceSubscription(payload.space_id);
+        if (sub) {
+          const effective = computePayStatusFromExpiry(sub.pay_status, sub.paid_until);
+          if (effective === 'suspended' || effective === 'deleted_pending') {
+            res.writeHead(403, { 'Content-Type': 'application/json' });
+            res.end(JSON.stringify({ error: 'space_suspended' }));
+            return;
+          }
+        }
+      }
+
       const msg = JSON.stringify({ type: 'space_sync', ...payload });
 
       // Online per WebSocket
@@ -2337,6 +2679,17 @@ const server = createServer(async (req, res) => {
         res.writeHead(400, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'founder_id, requester_id, space_id erforderlich' }));
         return;
+      }
+
+      // 1168 Sub c: gesperrter Raum darf keine Sync-Requests auslösen.
+      const subForReq = loadSpaceSubscription(space_id);
+      if (subForReq) {
+        const effective = computePayStatusFromExpiry(subForReq.pay_status, subForReq.paid_until);
+        if (effective === 'suspended' || effective === 'deleted_pending') {
+          res.writeHead(403, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({ error: 'space_suspended' }));
+          return;
+        }
       }
 
       const msg = JSON.stringify({ type: 'space_sync_request', requester_id, space_id });

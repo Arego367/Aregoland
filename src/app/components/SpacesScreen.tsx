@@ -8,7 +8,7 @@ import {
   Pin, ThumbsUp, MessageSquare, Megaphone, Newspaper, Send, Lock, Layers,
   Paperclip, Mic, Play, Pause, Download, AtSign, Image as ImageIcon, FileText, Square,
   Search, Tag, CheckCircle2, Hammer, Sparkles, Map, ArrowUpDown, SortAsc, EyeOff, Camera, RotateCcw, Copy, LogOut, Phone, Video,
-  ClipboardList, Filter, Bell, BellOff, BarChart3, ListChecks, Rss
+  ClipboardList, Filter, Bell, BellOff, BarChart3, ListChecks, Rss, Euro
 } from "lucide-react";
 import { useTranslation } from 'react-i18next';
 import i18n from '@/i18n/i18n';
@@ -31,7 +31,9 @@ import { Html5Qrcode } from "html5-qrcode";
 import { DndContext, closestCenter, PointerSensor, TouchSensor, useSensor, useSensors, type DragEndEvent } from "@dnd-kit/core";
 import { SortableContext, verticalListSortingStrategy, useSortable, arrayMove } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
-import { registerPublicSpace, unregisterPublicSpace, searchPublicSpaces, fetchPublicTags, maybeHeartbeat, sendJoinRequest, fetchJoinRequests, respondJoinRequest, loadPendingRequests, savePendingRequest, removePendingRequest, sendSpaceSync, redeemFskCode, maybeFskHeartbeat, enableCaldavToken, disableCaldavToken, buildCaldavFeedUrl, type PublicSpace, type JoinRequest, type PendingJoinRequest, type SpaceSyncPayload } from "@/app/lib/spaces-api";
+import { registerPublicSpace, unregisterPublicSpace, searchPublicSpaces, fetchPublicTags, maybeHeartbeat, sendJoinRequest, fetchJoinRequests, respondJoinRequest, loadPendingRequests, savePendingRequest, removePendingRequest, sendSpaceSync, redeemFskCode, maybeFskHeartbeat, enableCaldavToken, disableCaldavToken, buildCaldavFeedUrl, initSpaceSubscription, fetchSpaceSubscription, paySpaceSubscription, setSpaceAutoRenew, type PublicSpace, type JoinRequest, type PendingJoinRequest, type SpaceSyncPayload } from "@/app/lib/spaces-api";
+import { applyTopUpToSpacePayState, effectiveSpacePayStatus, ensureSpacePayState, makeInitialSpacePayState, spaceDeleteDaysRemaining, spaceGraceDaysRemaining, spaceShowsGraceBanner, spaceShowsSuspendedOverlay, spaceWritesAllowed, type SpacePayStatus } from "@/app/auth/space-subscription";
+import { PAY_TOP_UP_PRICE, formatDateDE as formatPayDateDE, daysUntilIso } from "@/app/lib/pay-status";
 import { loadSubscriptions, subscribeToSpaceCalendar, unsubscribeFromSpaceCalendar, broadcastSpaceCalendar, subscribeSubscriptionsChanged } from "@/app/lib/calendar-subscriptions";
 import { SeenSet, SpaceVersionStore, MAX_HOP_COUNT, buildDigest, computeBackfill, randomBackfillDelay, type SpaceVersionMeta } from "@/app/lib/gossip";
 import QRCodeSvg from "react-qr-code";
@@ -203,6 +205,12 @@ interface Space {
     publicJoin: boolean;
     idVerification: boolean;
   };
+  // Aufgabe 1168 Sub c: Raum-Abo (Pay-as-you-go pro Raum, 1 € / 30 Tage).
+  // Trial-Counter bei Erstellung 7 Tage, Karenz 7 Tage, Sperre 30 Tage, dann
+  // Hard-Delete. Server ist die Wahrheit — diese Felder spiegeln den Sync.
+  paidUntil?: string | null;
+  autoRenew?: boolean;
+  payStatus?: SpacePayStatus;
 }
 
 // ── Storage ──
@@ -213,7 +221,7 @@ function loadSpaces(): Space[] {
   try {
     const raw: Space[] = JSON.parse(localStorage.getItem(SPACES_KEY) ?? "[]");
     // Migration: ensure posts, channels, subrooms arrays exist
-    return raw.map(s => ({
+    return raw.map(s => ensureSpacePayState({
       ...s,
       fsk: s.fsk ?? 18,
       posts: s.posts ?? [],
@@ -309,6 +317,9 @@ function buildSyncPayload(space: Space): SpaceSyncPayload {
     guestPermissions: space.guestPermissions,
     settings: space.settings,
     appearance: (appearance.icon || appearance.banner) ? appearance : undefined,
+    paidUntil: space.paidUntil ?? null,
+    autoRenew: space.autoRenew ?? true,
+    payStatus: space.payStatus,
   };
 }
 
@@ -697,6 +708,8 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   const [fskAntragStufe, setFskAntragStufe] = useState<6 | 12 | 16>(6);
   const [fskAntragSent, setFskAntragSent] = useState(false);
   const [fskFreischaltcode, setFskFreischaltcode] = useState("");
+  // 1168 Sub c: Voucher-Stub im Raum-Abo (9.3-Pattern, ohne Funktion).
+  const [roomVoucherCode, setRoomVoucherCode] = useState("");
 
   // News/Posts
   const [showCreatePost, setShowCreatePost] = useState(false);
@@ -939,6 +952,64 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     const refresh = () => setSubscribedSpaceIds(new Set(loadSubscriptions().map(s => s.spaceId)));
     return subscribeSubscriptionsChanged(refresh);
   }, []);
+
+  // 1168 Sub c: Beim Mount für jeden Raum, in dem ich Gründer bin, den
+  // Server-Stand des Raum-Abos synchronisieren. Heartbeat-Pattern — Server
+  // erkennt fehlende Subscription-Zeilen und legt einen 7-Tage-Trial an.
+  useEffect(() => {
+    if (!identity) return;
+    let cancelled = false;
+    (async () => {
+      const owned = spaces.filter(s => s.id !== AREGOLAND_OFFICIAL_ID && s.founderId === identity.aregolandId);
+      for (const space of owned) {
+        const state = await initSpaceSubscription(space.id, identity.aregolandId);
+        if (cancelled || !state) continue;
+        setSpaces(prev => {
+          const next = prev.map(s => s.id === space.id ? {
+            ...s,
+            paidUntil: state.paid_until,
+            autoRenew: state.auto_renew,
+            payStatus: state.pay_status as SpacePayStatus,
+          } : s);
+          saveSpaces(next);
+          return next;
+        });
+      }
+    })();
+    return () => { cancelled = true; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [identity?.aregolandId]);
+
+  // 1168 Sub c: Beim Öffnen eines Raums den Server-Pay-Stand neu laden, damit
+  // Mitglieder den aktuellen Sperr-Status sehen (auch ohne erneute Sync via
+  // P2P). Für Räume in denen ich nicht Mitglied bin würde sich der Aufruf
+  // nicht lohnen — wir filtern in der Effekt-Closure.
+  useEffect(() => {
+    if (!selectedSpace || view !== "detail") return;
+    if (selectedSpace.id === AREGOLAND_OFFICIAL_ID) return;
+    let cancelled = false;
+    fetchSpaceSubscription(selectedSpace.id).then(state => {
+      if (cancelled || !state) return;
+      setSpaces(prev => {
+        const next = prev.map(s => s.id === selectedSpace.id ? {
+          ...s,
+          paidUntil: state.paid_until,
+          autoRenew: state.auto_renew,
+          payStatus: state.pay_status as SpacePayStatus,
+        } : s);
+        saveSpaces(next);
+        return next;
+      });
+      setSelectedSpace(s => s && s.id === selectedSpace.id ? {
+        ...s,
+        paidUntil: state.paid_until,
+        autoRenew: state.auto_renew,
+        payStatus: state.pay_status as SpacePayStatus,
+      } : s);
+    }).catch(() => {});
+    return () => { cancelled = true; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selectedSpace?.id, view]);
 
   // Aufgabe 1082: beim Mount Snapshot aller eigenen öffentlichen Räume an Subscriber pushen.
   // Damit wird der server-seitige Feed-Cache initial seeded — sonst sehen frisch
@@ -1581,6 +1652,10 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     const tmpl = getTemplate(selectedTemplate);
     const spaceId = `space-${Date.now().toString(36)}`;
     const globalChannel = createGlobalChannel(spaceId);
+    // 1168 Sub c: 7-Tage-Trial bei Erstellung. Server kriegt den Init-Aufruf
+    // unten — bei Offline fällt der Client auf den lokal initialen Trial-Stand
+    // zurück, der spätere Sync setzt das Server-Original drüber.
+    const initialPay = makeInitialSpacePayState();
     const space: Space = {
       id: spaceId,
       name: name.trim(),
@@ -1605,10 +1680,27 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
       visibility: "private",
       fsk: userFsk?.level ?? 6,
       settings: { ...tmpl.defaultSettings },
+      paidUntil: initialPay.paidUntil,
+      autoRenew: initialPay.autoRenew,
+      payStatus: initialPay.payStatus,
     };
     const updated = [...spaces, space];
     setSpaces(updated);
     saveSpaces(updated);
+    // Server-Registrierung des Raum-Abos (legt space_subscriptions-Zeile an).
+    initSpaceSubscription(spaceId, identity.aregolandId).then(state => {
+      if (!state) return;
+      setSpaces(prev => {
+        const next = prev.map(s => s.id === spaceId ? {
+          ...s,
+          paidUntil: state.paid_until,
+          autoRenew: state.auto_renew,
+          payStatus: state.pay_status as SpacePayStatus,
+        } : s);
+        saveSpaces(next);
+        return next;
+      });
+    }).catch(() => {});
     // Save appearance
     const app: SpaceAppearance = {};
     if (spaceIcon) app.icon = spaceIcon;
@@ -2758,8 +2850,30 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                         })()}
                         {/* Text-Block */}
                         <div className="flex-1 min-w-0 flex flex-col justify-center">
-                          <h3 className="text-base font-bold truncate">{space.name}</h3>
+                          <h3 className="text-base font-bold truncate flex items-center gap-1.5">
+                            {space.name}
+                            {!isOfficial && (() => {
+                              const ps = effectiveSpacePayStatus(ensureSpacePayState(space));
+                              if (ps === "suspended" || ps === "deleted_pending") {
+                                return <Lock size={12} className="text-red-400 shrink-0" />;
+                              }
+                              if (ps === "grace") {
+                                return <Euro size={12} className="text-amber-400 shrink-0" />;
+                              }
+                              return null;
+                            })()}
+                          </h3>
                           {space.description && <p className="text-xs text-gray-300/80 mt-0.5 line-clamp-1">{space.description}</p>}
+                          {!isOfficial && (() => {
+                            const ps = effectiveSpacePayStatus(ensureSpacePayState(space));
+                            if (ps === "suspended" || ps === "deleted_pending") {
+                              return <p className="text-[10px] text-red-300/90 mt-0.5">{t('spaces.roomSubListSuspended')}</p>;
+                            }
+                            if (ps === "grace") {
+                              return <p className="text-[10px] text-amber-300/90 mt-0.5">{t('spaces.roomSubListGrace')}</p>;
+                            }
+                            return null;
+                          })()}
                           {!isOfficial && (() => {
                             const unread = (space.channels ?? []).reduce((s, ch) => s + (ch.unreadCount ?? 0), 0);
                             return unread > 0 ? (
@@ -3240,6 +3354,14 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
               <div className="text-sm text-blue-200/80 leading-relaxed">{t('spaces.createSpaceInfo')}</div>
             </div>
 
+            {/* Premium-Hinweis (1168 Sub c): Raum-Abo = 1 €/Monat, 7 Tage Trial */}
+            <div className="bg-amber-500/10 border border-amber-500/20 rounded-xl p-4 flex gap-3">
+              <Sparkles size={20} className="text-amber-400 shrink-0 mt-0.5" />
+              <div className="text-sm text-amber-200/80 leading-relaxed">
+                {t('spaces.createSpacePremiumHint')}
+              </div>
+            </div>
+
             {/* Create Button */}
             <button onClick={handleCreateSpace} disabled={!name.trim()}
               className="w-full bg-blue-600 hover:bg-blue-500 disabled:opacity-40 disabled:cursor-not-allowed text-white font-bold py-4 rounded-xl transition-all flex items-center justify-center gap-2 shadow-lg shadow-blue-600/20">
@@ -3678,6 +3800,13 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   if (view === "detail" && selectedSpace) {
     const tmpl = getTemplate(selectedSpace.template);
     const appearance = loadAppearance(selectedSpace.id);
+    // 1168 Sub c: Mitglieder-Sperre — bei suspended/deleted_pending nicht-Gründer
+    // sehen statt des Tab-Inhalts nur das Sperr-Overlay.
+    const spacePayState = ensureSpacePayState(selectedSpace);
+    const spacePayStatusEff = effectiveSpacePayStatus(spacePayState);
+    const myDetailRole = selectedSpace.members.find(m => m.aregolandId === identity?.aregolandId)?.role ?? "guest";
+    const spacePayMemberBlocked = myDetailRole !== "founder"
+      && (spacePayStatusEff === "suspended" || spacePayStatusEff === "deleted_pending");
     return (
       <>
       {spaceCallState !== "idle" && identity && (
@@ -3794,7 +3923,85 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
         <div className="flex-1 overflow-y-auto p-4">
           <div className="space-y-4">
 
-            {activeTab === "overview" && (() => {
+            {(() => {
+              // 1168 Sub c: Raum-Abo Banner / Overlay
+              const payState = ensureSpacePayState(selectedSpace);
+              const payStatusEff = effectiveSpacePayStatus(payState);
+              const myRole = selectedSpace.members.find(m => m.aregolandId === identity?.aregolandId)?.role ?? "guest";
+              const isFounder = myRole === "founder";
+              if (payStatusEff === "grace") {
+                const days = spaceGraceDaysRemaining(payState);
+                return (
+                  <div className="bg-amber-500/10 border border-amber-500/30 rounded-xl p-3 flex gap-3 items-start">
+                    <Euro size={18} className="text-amber-400 shrink-0 mt-0.5" />
+                    <div className="flex-1 text-sm">
+                      <p className="font-medium text-amber-300">{t('spaces.roomSubBannerGraceTitle')}</p>
+                      <p className="text-xs text-amber-200/80 mt-0.5">{t('spaces.roomSubBannerGraceDesc', { days })}</p>
+                    </div>
+                    {isFounder && (
+                      <button
+                        onClick={() => setActiveTab("settings" as typeof activeTab)}
+                        className="bg-amber-600 hover:bg-amber-500 text-white text-xs font-medium px-3 py-1.5 rounded-lg shrink-0"
+                      >
+                        {t('spaces.roomSubBannerOpenSettings')}
+                      </button>
+                    )}
+                  </div>
+                );
+              }
+              if (payStatusEff === "suspended" || payStatusEff === "deleted_pending") {
+                const days = spaceDeleteDaysRemaining(payState);
+                // Gründer-Sicht: prominenter Hinweis + Direkt-CTA in Settings.
+                if (isFounder) {
+                  return (
+                    <div className="bg-red-500/10 border border-red-500/30 rounded-xl p-4 space-y-3">
+                      <div className="flex gap-3 items-start">
+                        <Lock size={20} className="text-red-400 shrink-0 mt-0.5" />
+                        <div className="flex-1 text-sm">
+                          <p className="font-semibold text-red-300">{t('spaces.roomSubBannerSuspendedTitle')}</p>
+                          <p className="text-xs text-red-200/80 mt-0.5">{t('spaces.roomSubBannerSuspendedFounder', { days })}</p>
+                        </div>
+                      </div>
+                      <button
+                        onClick={() => setActiveTab("settings" as typeof activeTab)}
+                        className="w-full bg-amber-600 hover:bg-amber-500 text-white font-medium py-2 rounded-lg flex items-center justify-center gap-2 text-sm"
+                      >
+                        <Euro size={16} />
+                        {t('spaces.roomSubTopUpNow', { price: PAY_TOP_UP_PRICE })}
+                      </button>
+                    </div>
+                  );
+                }
+                // Mitglieder-Sicht: Sperr-Overlay statt Tab-Inhalt.
+                return null;
+              }
+              return null;
+            })()}
+
+            {(() => {
+              // 1168 Sub c: Wenn der Raum gesperrt ist UND ich kein Gründer
+              // bin, ersetze den Tab-Inhalt durch ein Sperr-Overlay. Settings
+              // selbst soll der Mitglied trotzdem öffnen können — sonst gibt
+              // es kein Zurück; das ist via Back-Button im Header geregelt.
+              const payState = ensureSpacePayState(selectedSpace);
+              const payStatusEff = effectiveSpacePayStatus(payState);
+              const myRole = selectedSpace.members.find(m => m.aregolandId === identity?.aregolandId)?.role ?? "guest";
+              const isFounder = myRole === "founder";
+              if (!isFounder && (payStatusEff === "suspended" || payStatusEff === "deleted_pending")) {
+                const days = spaceDeleteDaysRemaining(payState);
+                return (
+                  <div className="bg-gray-800/60 border border-gray-700/40 rounded-2xl p-6 text-center space-y-3">
+                    <Lock size={40} className="mx-auto text-red-400" />
+                    <p className="text-base font-semibold text-red-300">{t('spaces.roomSubOverlayTitle')}</p>
+                    <p className="text-sm text-gray-300 leading-relaxed">{t('spaces.roomSubOverlayDesc', { days })}</p>
+                    <p className="text-xs text-gray-500">{t('spaces.roomSubOverlayHint')}</p>
+                  </div>
+                );
+              }
+              return null;
+            })()}
+
+            {activeTab === "overview" && !spacePayMemberBlocked && (() => {
               // Kachel-Grid Daten
               const allTiles = tileOrder.length ? tileOrder : loadTileOrder(selectedSpace.id);
               if (!tileOrder.length) setTileOrder(allTiles);
@@ -4065,7 +4272,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
             })()}
 
             {/* ── NEWS TAB ── */}
-            {activeTab === "news" && (() => {
+            {activeTab === "news" && !spacePayMemberBlocked && (() => {
               const myRole = selectedSpace.members.find(m => m.aregolandId === identity?.aregolandId)?.role ?? "guest";
               const myCustomRole = (selectedSpace.customRoles ?? []).find(cr => cr.name === myRole);
               const canPost = myRole === "founder" || myRole === "admin" || !!myCustomRole?.permissions.postNews;
@@ -4267,7 +4474,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
               );
             })()}
 
-            {activeTab === "chats" && (() => {
+            {activeTab === "chats" && !spacePayMemberBlocked && (() => {
               const myRole = selectedSpace.members.find(m => m.aregolandId === identity?.aregolandId)?.role ?? "guest";
               const canManage = myRole === "founder" || myRole === "admin";
               const channels = (selectedSpace.channels ?? []).filter(ch =>
@@ -4817,7 +5024,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
             })()}
 
             {/* ── TASKS TAB (1158b) ── */}
-            {activeTab === "tasks" && (() => {
+            {activeTab === "tasks" && !spacePayMemberBlocked && (() => {
               if (!identity) return null;
               const canCreate = createAllowed(selectedSpace.id, identity.aregolandId);
               const taskMembers = selectedSpace.members.map(m => ({
@@ -4835,7 +5042,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
             })()}
 
             {/* ── EVENTS TAB (1159b) ── */}
-            {activeTab === "events" && (() => {
+            {activeTab === "events" && !spacePayMemberBlocked && (() => {
               if (!identity) return null;
               const myRole = selectedSpace.members.find(m => m.aregolandId === identity.aregolandId)?.role ?? "guest";
               const myCustomRole = (selectedSpace.customRoles ?? []).find(cr => cr.name === myRole);
@@ -4852,7 +5059,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
               );
             })()}
 
-            {activeTab === "members" && (() => {
+            {activeTab === "members" && !spacePayMemberBlocked && (() => {
               const myRole = selectedSpace.members.find(m => m.aregolandId === identity?.aregolandId)?.role;
               const canManage = myRole === "founder" || myRole === "admin";
 
@@ -5174,7 +5381,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
             })()}
 
             {/* ── PROFIL TAB ── */}
-            {activeTab === "profile" && (() => {
+            {activeTab === "profile" && !spacePayMemberBlocked && (() => {
               const myMember = selectedSpace.members.find(m => m.aregolandId === identity?.aregolandId);
               const myRole = myMember?.role ?? "guest";
               // Founder and Admin can always be network helper
@@ -5403,7 +5610,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
               );
             })()}
 
-            {activeTab === "myRooms" && (() => {
+            {activeTab === "myRooms" && !spacePayMemberBlocked && (() => {
               const myAregolandId = identity?.aregolandId ?? '';
               const moderatedRooms = (selectedSpace.subrooms ?? []).filter(sr => sr.creatorId === myAregolandId || sr.moderatorId === myAregolandId);
 
@@ -6615,6 +6822,153 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                     </div>
                   </div>
 
+                  {/* ━━ Gruppe 4.5: Raum-Abo (1168 Sub c) — nur Gründer ━━ */}
+                  {myRole === "founder" && (() => {
+                    const payState = ensureSpacePayState(selectedSpace);
+                    const status = effectiveSpacePayStatus(payState);
+                    const graceDays = spaceGraceDaysRemaining(payState);
+                    const deleteDays = spaceDeleteDaysRemaining(payState);
+                    return (
+                      <div>
+                        <p className="text-[10px] font-bold text-gray-600 uppercase tracking-widest px-2 mb-2">{t('spaces.settingsGroupRoomSub')}</p>
+                        <div className="rounded-2xl overflow-hidden border border-gray-700/40">
+                          <SettingsSection id="roomsub" icon={<Euro size={16} />} title={t('spaces.roomSubTitle')} visible={true} isOpen={settingsOpen["roomsub"] ?? true} onToggle={() => toggleSection("roomsub")}>
+                            <div className="space-y-3">
+                              {/* Status-Block */}
+                              <div className="bg-gray-800/50 rounded-xl border border-gray-700/50 p-3 space-y-2">
+                                {status === "trial" && (
+                                  <div className="flex items-center gap-3">
+                                    <div className="w-2.5 h-2.5 rounded-full bg-blue-400" />
+                                    <div>
+                                      <p className="text-sm font-medium text-blue-400">{t('spaces.roomSubStatusTrial')}</p>
+                                      <p className="text-xs text-gray-400">
+                                        {payState.paidUntil
+                                          ? t('spaces.roomSubTrialRemaining', { days: daysUntilIso(payState.paidUntil), date: formatPayDateDE(payState.paidUntil) })
+                                          : t('spaces.roomSubTrialActive')}
+                                      </p>
+                                    </div>
+                                  </div>
+                                )}
+                                {status === "active" && (
+                                  <div className="flex items-center gap-3">
+                                    <div className="w-2.5 h-2.5 rounded-full bg-green-400" />
+                                    <div>
+                                      <p className="text-sm font-medium text-green-400">{t('spaces.roomSubStatusActive')}</p>
+                                      <p className="text-xs text-gray-400">
+                                        {payState.paidUntil
+                                          ? t('spaces.roomSubPaidUntil', { date: formatPayDateDE(payState.paidUntil) })
+                                          : t('spaces.roomSubStatusActive')}
+                                      </p>
+                                    </div>
+                                  </div>
+                                )}
+                                {status === "grace" && (
+                                  <div className="flex items-center gap-3">
+                                    <div className="w-2.5 h-2.5 rounded-full bg-amber-400" />
+                                    <div>
+                                      <p className="text-sm font-medium text-amber-400">{t('spaces.roomSubStatusGrace')}</p>
+                                      <p className="text-xs text-amber-200/80">{t('spaces.roomSubGraceWarn', { days: graceDays })}</p>
+                                    </div>
+                                  </div>
+                                )}
+                                {(status === "suspended" || status === "deleted_pending") && (
+                                  <div className="flex items-center gap-3">
+                                    <div className="w-2.5 h-2.5 rounded-full bg-red-400" />
+                                    <div>
+                                      <p className="text-sm font-medium text-red-400">{t('spaces.roomSubStatusSuspended')}</p>
+                                      <p className="text-xs text-red-200/80">{t('spaces.roomSubSuspendedWarn', { days: deleteDays })}</p>
+                                    </div>
+                                  </div>
+                                )}
+                              </div>
+
+                              {/* Auto-Renew-Regler */}
+                              <div className="flex items-center justify-between bg-gray-800/50 rounded-xl border border-gray-700/50 p-3">
+                                <div>
+                                  <p className="text-sm font-medium">{t('spaces.roomSubAutoRenew')}</p>
+                                  <p className="text-[10px] text-gray-500">{t('spaces.roomSubAutoRenewDesc')}</p>
+                                </div>
+                                <div
+                                  className={`relative w-12 h-6 rounded-full transition-colors cursor-pointer shrink-0 ${payState.autoRenew ? 'bg-amber-500' : 'bg-gray-600'}`}
+                                  onClick={async () => {
+                                    const next = !payState.autoRenew;
+                                    const updated = { ...selectedSpace, autoRenew: next };
+                                    updateSpace(updated);
+                                    if (identity) {
+                                      const state = await setSpaceAutoRenew(selectedSpace.id, identity.aregolandId, next);
+                                      if (state) {
+                                        updateSpace({
+                                          ...updated,
+                                          paidUntil: state.paid_until,
+                                          autoRenew: state.auto_renew,
+                                          payStatus: state.pay_status as SpacePayStatus,
+                                        });
+                                      }
+                                    }
+                                  }}
+                                >
+                                  <div className={`absolute top-0.5 w-5 h-5 bg-white rounded-full shadow transition-transform ${payState.autoRenew ? 'translate-x-6' : 'translate-x-0.5'}`} />
+                                </div>
+                              </div>
+
+                              {/* Top-Up-Button */}
+                              <button
+                                onClick={async () => {
+                                  if (!identity) return;
+                                  const local = applyTopUpToSpacePayState(payState);
+                                  const optimistic = {
+                                    ...selectedSpace,
+                                    paidUntil: local.paidUntil,
+                                    autoRenew: local.autoRenew,
+                                    payStatus: local.payStatus,
+                                  };
+                                  updateSpace(optimistic);
+                                  const state = await paySpaceSubscription(selectedSpace.id, identity.aregolandId);
+                                  if (state) {
+                                    updateSpace({
+                                      ...optimistic,
+                                      paidUntil: state.paid_until,
+                                      autoRenew: state.auto_renew,
+                                      payStatus: state.pay_status as SpacePayStatus,
+                                    });
+                                    onShowToast?.(t('spaces.roomSubTopUpDone'));
+                                  } else {
+                                    onShowToast?.(t('spaces.roomSubTopUpFailed'), 'warning');
+                                  }
+                                }}
+                                className="w-full bg-amber-600 hover:bg-amber-500 active:bg-amber-700 text-white font-semibold py-2.5 rounded-xl transition-colors flex items-center justify-center gap-2 text-sm"
+                              >
+                                <Euro size={16} />
+                                {t('spaces.roomSubTopUpNow', { price: PAY_TOP_UP_PRICE })}
+                              </button>
+
+                              {/* Voucher-Stub (9.3) */}
+                              <div className="bg-gray-800/50 rounded-xl border border-gray-700/50 p-3 space-y-2">
+                                <p className="text-[10px] font-bold text-gray-500 uppercase tracking-wider">{t('spaces.roomSubVoucher')}</p>
+                                <p className="text-[10px] text-gray-500">{t('spaces.roomSubVoucherDesc')}</p>
+                                <div className="flex gap-2">
+                                  <input
+                                    type="text"
+                                    value={roomVoucherCode}
+                                    onChange={e => setRoomVoucherCode(e.target.value.toUpperCase())}
+                                    placeholder={t('spaces.roomSubVoucherPlaceholder')}
+                                    className="flex-1 bg-gray-900 border border-gray-700 rounded-lg px-3 py-1.5 text-xs text-white placeholder-gray-500 focus:outline-none focus:border-amber-500 font-mono tracking-wider"
+                                  />
+                                  <button
+                                    disabled={!roomVoucherCode.trim()}
+                                    className="bg-amber-600 hover:bg-amber-500 disabled:bg-gray-600 disabled:text-gray-500 text-white text-xs font-medium px-3 py-1.5 rounded-lg transition-colors"
+                                  >
+                                    {t('spaces.roomSubRedeem')}
+                                  </button>
+                                </div>
+                              </div>
+                            </div>
+                          </SettingsSection>
+                        </div>
+                      </div>
+                    );
+                  })()}
+
                   {/* ━━ Gruppe 5: Sicherheit ━━ */}
                   <div>
                     <p className="text-[10px] font-bold text-gray-600 uppercase tracking-widest px-2 mb-2">{t('spaces.settingsGroupSecurity')}</p>
@@ -6706,7 +7060,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
             })()}
 
             {/* ── STATUS TAB ── */}
-            {activeTab === "status" && (() => {
+            {activeTab === "status" && !spacePayMemberBlocked && (() => {
               const myRole = selectedSpace.members.find(m => m.aregolandId === identity?.aregolandId)?.role ?? "guest";
               const isModRole = myRole === "founder" || myRole === "admin";
               const statusCustomRole = (selectedSpace.customRoles ?? []).find(cr => cr.name === myRole);
@@ -6862,7 +7216,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
             })()}
 
             {/* ── TIMETABLE TAB ── */}
-            {activeTab === "timetable" && (() => {
+            {activeTab === "timetable" && !spacePayMemberBlocked && (() => {
               const myRole = selectedSpace.members.find(m => m.aregolandId === identity?.aregolandId)?.role ?? "guest";
               const isModRole = myRole === "founder" || myRole === "admin";
               const ttCustomRole = (selectedSpace.customRoles ?? []).find(cr => cr.name === myRole);
@@ -7735,7 +8089,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
             })()}
 
             {/* ── WORLD TAB ── */}
-            {activeTab === "world" && (
+            {activeTab === "world" && !spacePayMemberBlocked && (
               <div className="flex flex-col items-center text-center py-10 space-y-5">
                 <div className="w-20 h-20 rounded-full bg-gradient-to-br from-emerald-600 to-teal-500 flex items-center justify-center text-3xl shadow-lg shadow-emerald-600/20">
                   <Globe size={36} className="text-white" />
