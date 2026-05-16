@@ -667,8 +667,16 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     const all = [AREGOLAND_OFFICIAL_SPACE, ...userSpaces];
     return applyOrder(all);
   });
-  const [view, setView] = useState<"list" | "newMenu" | "templates" | "create" | "detail" | "invite" | "discover" | "scanInvite">("list");
+  const [view, setView] = useState<"list" | "newMenu" | "templates" | "features" | "create" | "detail" | "invite" | "discover" | "scanInvite">("list");
   const [selectedTemplate, setSelectedTemplate] = useState<SpaceTemplate | null>(null);
+  // Aufgabe 1170b: in der Templates-View aufgeklappte Kachel (zeigt die zwei
+  // Aktions-Buttons „Sofort erstellen" + „Anpassen"). Nur eine Kachel zur Zeit
+  // offen.
+  const [expandedTemplate, setExpandedTemplate] = useState<SpaceTemplate | null>(null);
+  // Aufgabe 1170b: Features, die der neue Raum bekommen soll. Wird beim
+  // Vorlagen-Klick aus tmpl.defaultFeatures gesetzt; in der Häkchen-Sicht
+  // kann der Gründer einzelne Toggle umlegen.
+  const [selectedFeatures, setSelectedFeatures] = useState<SpaceFeatures>(() => ({ ...ALL_FEATURES_OFF }));
   const [selectedSpace, setSelectedSpace] = useState<Space | null>(null);
 
   // dnd-kit Sensoren für Kachel-Reorder (mit Aktivierungsdistanz damit Klick funktioniert)
@@ -1707,11 +1715,44 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     return () => { if (view === "scanInvite") stopInviteScanner(); };
   }, [view]);
 
+  // Aufgabe 1170b: Klick auf Vorlagen-Kachel → klappt die Aktions-Buttons aus
+  // (statt direkt in die Create-Form). Custom-Vorlage springt direkt in die
+  // Häkchen-Sicht, da dort sinnvollerweise immer angepasst wird.
   const handleSelectTemplate = (templateId: SpaceTemplate) => {
+    if (templateId === "custom") {
+      startCustomize(templateId);
+      return;
+    }
+    setExpandedTemplate(prev => (prev === templateId ? null : templateId));
+  };
+
+  // „Sofort erstellen": Default-Features der Vorlage übernehmen, direkt in die
+  // Create-Form. Schnellpfad ohne Häkchen-Sicht.
+  const startCreateNow = (templateId: SpaceTemplate) => {
+    const tmpl = getTemplate(templateId);
     setSelectedTemplate(templateId);
+    setSelectedFeatures({ ...tmpl.defaultFeatures });
     setName("");
     setDescription("");
     setView("create");
+  };
+
+  // „Anpassen": Default-Features als Startwert in die Häkchen-Sicht, Gründer
+  // kann ein-/ausschalten, dann weiter in die Create-Form.
+  const startCustomize = (templateId: SpaceTemplate) => {
+    const tmpl = getTemplate(templateId);
+    setSelectedTemplate(templateId);
+    setSelectedFeatures({ ...tmpl.defaultFeatures });
+    setName("");
+    setDescription("");
+    setView("features");
+  };
+
+  // Toggle in der Häkchen-Sicht. Pflicht-Features (chats, members) tauchen im
+  // UI gar nicht auf — wenn doch jemand sie über die Konsole umlegt, lassen
+  // wir die kein Effekt-Logik in handleCreateSpace.
+  const toggleFeature = (key: keyof SpaceFeatures) => {
+    setSelectedFeatures(prev => ({ ...prev, [key]: !prev[key] }));
   };
 
   const toggleTag = (tag: string) => {
@@ -1808,7 +1849,10 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
       paidUntil: initialPay.paidUntil,
       autoRenew: initialPay.autoRenew,
       payStatus: initialPay.payStatus,
-      features: { ...tmpl.defaultFeatures },
+      // Aufgabe 1170b: features kommen aus dem selectedFeatures-State —
+      // entweder direkt vom Vorlagen-Default (Schnellpfad „Sofort erstellen")
+      // oder vom Gründer in der Häkchen-Sicht angepasst.
+      features: { ...selectedFeatures },
     };
     const updated = [...spaces, space];
     setSpaces(updated);
@@ -1836,6 +1880,8 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     setView("detail");
     setActiveTab("overview");
     setSpaceIcon(null); setSpaceBanner(null); setSelectedTags(new Set());
+    setSelectedFeatures({ ...ALL_FEATURES_OFF });
+    setExpandedTemplate(null);
     setToast(true);
     setTimeout(() => setToast(false), 2500);
   };
@@ -3310,26 +3356,114 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   if (view === "templates") {
     return (
       <div className="flex flex-col h-screen w-full bg-gray-900 text-white font-sans">
-        {renderHeader(t('spaces.chooseTemplate'), () => setView("newMenu"))}
+        {renderHeader(t('spaces.chooseTemplate'), () => { setExpandedTemplate(null); setView("newMenu"); })}
         <div className="flex-1 overflow-y-auto p-4">
           <div className="space-y-3">
             {[...TEMPLATES].sort((a, b) => a.id === "custom" ? -1 : b.id === "custom" ? 1 : 0).map((tmpl) => {
+              const isExpanded = expandedTemplate === tmpl.id;
+              const isCustom = tmpl.id === "custom";
               return (
-                <button
+                <div
                   key={tmpl.id}
-                  onClick={() => handleSelectTemplate(tmpl.id)}
-                  className="w-full flex items-center gap-4 p-4 bg-gray-800/50 hover:bg-gray-800 border border-gray-700/50 rounded-2xl transition-all text-left"
+                  className="bg-gray-800/50 border border-gray-700/50 rounded-2xl overflow-hidden"
                 >
-                  <div className={`w-12 h-12 rounded-xl bg-gradient-to-br ${tmpl.gradient} shrink-0`} />
-                  <div className="flex-1 min-w-0">
-                    <div className="font-bold text-sm">{t(`spaces.tmpl_${tmpl.id}`)}</div>
-                    <div className="text-xs text-gray-500 mt-0.5">{t(`spaces.tmplDesc_${tmpl.id}`)}</div>
-                  </div>
-                  <ChevronRight size={18} className="text-gray-600 shrink-0" />
-                </button>
+                  <button
+                    onClick={() => handleSelectTemplate(tmpl.id)}
+                    className="w-full flex items-center gap-4 p-4 hover:bg-gray-800 transition-all text-left"
+                  >
+                    <div className={`w-12 h-12 rounded-xl bg-gradient-to-br ${tmpl.gradient} shrink-0`} />
+                    <div className="flex-1 min-w-0">
+                      <div className="font-bold text-sm">{isCustom ? t('spaces.templateAction_empty') : t(`spaces.tmpl_${tmpl.id}`)}</div>
+                      <div className="text-xs text-gray-500 mt-0.5">{t(`spaces.tmplDesc_${tmpl.id}`)}</div>
+                    </div>
+                    {isCustom ? (
+                      <ChevronRight size={18} className="text-gray-600 shrink-0" />
+                    ) : (
+                      <ChevronRight size={18} className={`text-gray-600 shrink-0 transition-transform ${isExpanded ? "rotate-90" : ""}`} />
+                    )}
+                  </button>
+                  <AnimatePresence>
+                    {isExpanded && !isCustom && (
+                      <motion.div
+                        initial={{ opacity: 0, height: 0 }}
+                        animate={{ opacity: 1, height: "auto" }}
+                        exit={{ opacity: 0, height: 0 }}
+                        className="overflow-hidden border-t border-gray-700/50"
+                      >
+                        <div className="p-3 grid grid-cols-2 gap-2">
+                          <button
+                            onClick={() => startCreateNow(tmpl.id)}
+                            className="py-2.5 px-3 bg-blue-600 hover:bg-blue-500 text-white text-xs font-bold rounded-xl transition-colors"
+                          >
+                            {t('spaces.templateAction_createNow')}
+                          </button>
+                          <button
+                            onClick={() => startCustomize(tmpl.id)}
+                            className="py-2.5 px-3 bg-gray-700 hover:bg-gray-600 text-white text-xs font-bold rounded-xl transition-colors"
+                          >
+                            {t('spaces.templateAction_customize')}
+                          </button>
+                        </div>
+                      </motion.div>
+                    )}
+                  </AnimatePresence>
+                </div>
               );
             })}
           </div>
+        </div>
+      </div>
+    );
+  }
+
+  // ── FEATURES (Häkchen-Sicht, 1170b) ──
+  if (view === "features" && selectedTemplate) {
+    const FEATURE_GROUPS: { titleKey: string; keys: (keyof SpaceFeatures)[] }[] = [
+      { titleKey: 'spaces.featuresStep_groupCommunication', keys: ['channels', 'subrooms'] },
+      { titleKey: 'spaces.featuresStep_groupContent', keys: ['tasks', 'events', 'news', 'timetable'] },
+      { titleKey: 'spaces.featuresStep_groupAdmin', keys: ['absence', 'customRoles', 'fsk', 'publicVisibility', 'identityRule'] },
+    ];
+    return (
+      <div className="flex flex-col h-screen w-full bg-gray-900 text-white font-sans">
+        {renderHeader(t('spaces.featuresStep_title'), () => setView("templates"))}
+        <div className="flex-1 overflow-y-auto p-4">
+          <div className="space-y-4 max-w-lg mx-auto pb-24">
+            <p className="text-xs text-gray-500 px-1">{t('spaces.featuresStep_subtitle')}</p>
+            {FEATURE_GROUPS.map(group => (
+              <div key={group.titleKey} className="space-y-2">
+                <div className="text-[11px] uppercase tracking-wider text-gray-500 px-1 font-bold">{t(group.titleKey)}</div>
+                <div className="bg-gray-800/50 border border-gray-700/50 rounded-2xl divide-y divide-gray-700/50">
+                  {group.keys.map(key => {
+                    const on = selectedFeatures[key];
+                    return (
+                      <button
+                        key={key}
+                        type="button"
+                        onClick={() => toggleFeature(key)}
+                        className="w-full flex items-center gap-3 p-3.5 hover:bg-gray-800/60 transition-colors text-left"
+                      >
+                        <div className="flex-1 min-w-0">
+                          <div className="text-sm font-bold">{t(`spaces.feature_${key}_label`)}</div>
+                          <div className="text-xs text-gray-500 mt-0.5">{t(`spaces.feature_${key}_desc`)}</div>
+                        </div>
+                        <div className={`w-10 h-6 rounded-full p-0.5 transition-colors shrink-0 ${on ? 'bg-blue-600' : 'bg-gray-700'}`}>
+                          <div className={`w-5 h-5 rounded-full bg-white transition-transform ${on ? 'translate-x-4' : 'translate-x-0'}`} />
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+        <div className="p-4 border-t border-gray-800 bg-gray-900">
+          <button
+            onClick={() => setView("create")}
+            className="w-full bg-blue-600 hover:bg-blue-500 text-white font-bold py-4 rounded-xl transition-all flex items-center justify-center gap-2 shadow-lg shadow-blue-600/20"
+          >
+            {t('spaces.featuresStep_continue')} <ChevronRight size={18} />
+          </button>
         </div>
       </div>
     );
@@ -3413,9 +3547,16 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                 className="w-full bg-gray-800/50 border border-gray-700 rounded-xl px-4 py-2.5 text-white text-sm placeholder-gray-600 focus:outline-none focus:border-blue-500 transition-all resize-none" />
             </div>
 
-            {/* Template info */}
-            <div className="flex items-center gap-2 text-xs text-gray-500 px-1">
+            {/* Template info + 1170b: Schnell-Link zurück in die Häkchen-Sicht. */}
+            <div className="flex items-center justify-between gap-2 text-xs text-gray-500 px-1">
               <span>{t(`spaces.tmpl_${selectedTemplate}`)}</span>
+              <button
+                type="button"
+                onClick={() => setView("features")}
+                className="text-blue-400 hover:text-blue-300 font-medium"
+              >
+                {t('spaces.featuresStep_title')}
+              </button>
             </div>
 
             {/* Tags */}
