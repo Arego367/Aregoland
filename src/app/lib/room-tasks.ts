@@ -23,6 +23,11 @@ import type {
 } from '@/app/types';
 import { isChildAccount } from '@/app/lib/child-lock';
 import { nextOccurrenceAfter } from '@/app/lib/rrule';
+import {
+  getKindEntriesInRoom,
+  isProtectedChildInRoom,
+} from '@/app/lib/menschen-kind-schutz';
+import { notifySpacesChanged } from '@/app/lib/spaces-events';
 
 // ── Storage-Keys ────────────────────────────────────────────────────────────
 
@@ -43,6 +48,11 @@ function commentKey(spaceId: string): string {
 interface SpaceMemberLite {
   aregolandId: string;
   role: string;
+  // 1172c: Belohnungs-Bilanz pro Kind. Werden in `awardRoomTaskCompletion`
+  // gepflegt — Nicht-Kind-Mitglieder lassen die Felder undefined.
+  points?: number;
+  streak?: number;
+  lastTaskDoneDay?: string;
 }
 
 interface SpaceLite {
@@ -94,6 +104,9 @@ export interface RoomTaskInput {
   public?: boolean;
   // 1172b: RFC-5545-RRULE-String (siehe rrule.ts). Nur sinnvoll mit `dueDate`.
   recurrence?: string;
+  // 1172c: Belohnungs-Punkte für Kind-Mitglieder beim Erledigen — siehe
+  // `awardRoomTaskCompletion`. Undefined heißt „keine Belohnung".
+  rewardPoints?: number;
 }
 
 export function addRoomTask(spaceId: string, input: RoomTaskInput): RoomTask {
@@ -115,6 +128,7 @@ export function addRoomTask(spaceId: string, input: RoomTaskInput): RoomTask {
     updatedAt: now,
     public: input.public ?? false,
     recurrence: input.recurrence,
+    rewardPoints: input.rewardPoints,
   };
   const all = loadRoomTasks(spaceId);
   all.push(task);
@@ -359,4 +373,205 @@ export function fanOutRoomTaskUpsert(spaceId: string, task: RoomTask): void {
       }),
     );
   }
+}
+
+// ── Belohnungssystem (1172c) ────────────────────────────────────────────────
+//
+// Kind-Mitglieder in Räumen mit Belohnungssystem (Familien-Räume oder Räume
+// mit mindestens einem markierten Kind) sammeln Punkte/Sterne/Streaks für
+// erledigte Aufgaben. Reine UX — keine Sucht-Mechaniken (keine globale
+// Rangliste, keine Popup-Effekte). Sichtbar im Profil-Tab des Kindes (6.41)
+// und für Verwalter in der DayView-Sektion „Aufgaben für [Kindname]" (6.34d).
+//
+// Storage: Direkt auf dem `SpaceMember`-Eintrag in `aregoland_spaces`
+// (Felder `points`, `streak`, `lastTaskDoneDay`) — fließt damit ohne
+// Sonder-Sync automatisch durch den bestehenden Räume-Sync mit.
+
+/** Sterne-Konvertierung: 10 Punkte = 1 Stern. */
+export const POINTS_PER_STAR = 10;
+
+export function pointsToStars(points: number | undefined): number {
+  if (!points || points <= 0) return 0;
+  return Math.floor(points / POINTS_PER_STAR);
+}
+
+/** YYYY-MM-DD aus Date in lokaler Zeit. */
+function todayDayString(): string {
+  const d = new Date();
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${y}-${m}-${day}`;
+}
+
+/** Differenz in ganzen Tagen zwischen zwei YYYY-MM-DD-Strings. */
+function dayDiff(fromDay: string, toDay: string): number {
+  const from = new Date(fromDay + 'T00:00:00').getTime();
+  const to = new Date(toDay + 'T00:00:00').getTime();
+  return Math.round((to - from) / 86_400_000);
+}
+
+/**
+ * Ist das Belohnungs-Feature in diesem Raum aktiv? Sichtbarkeits-Heuristik:
+ * Familien-Räume (`template === 'family'`) ODER Räume mit mindestens einem
+ * per {@link registerKindInRoom} markierten Kind. Andere Räume blenden die
+ * Belohnungs-UI komplett aus.
+ */
+export function isRewardActiveForSpace(spaceId: string): boolean {
+  const space = loadSpace(spaceId);
+  if (!space) return false;
+  if (space.template === 'family') return true;
+  return getKindEntriesInRoom(spaceId).length > 0;
+}
+
+export interface RewardBalance {
+  points: number;
+  stars: number;
+  streak: number;
+  lastTaskDoneDay?: string;
+}
+
+/**
+ * Tagesgenauer Streak-Wert beim Lesen: liegt der letzte Erledigungstag mehr
+ * als einen Tag zurück, ist die Serie effektiv gebrochen und die UI zeigt 0.
+ * Der Storage wird nicht angefasst — sobald das Kind die nächste Aufgabe
+ * erledigt, setzt `nextStreak` den Wert ohnehin neu (mit derselben Lücke-
+ * Regel). Damit erfüllt die Display-Schicht den Spec-Punkt „Counter wird
+ * täglich geprüft (bei Tageswechsel oder beim Erledigen)" ohne Cron.
+ */
+function effectiveStreak(rawStreak: number, lastDay: string | undefined, today: string): number {
+  if (!rawStreak || rawStreak <= 0) return 0;
+  if (!lastDay) return 0;
+  const diff = dayDiff(lastDay, today);
+  if (diff > 1) return 0;
+  return rawStreak;
+}
+
+/** Aktuelle Bilanz eines Mitglieds — null wenn das Mitglied nicht im Raum ist. */
+export function getRewardBalance(spaceId: string, memberId: string): RewardBalance | null {
+  const space = loadSpace(spaceId);
+  if (!space) return null;
+  const member = (space.members ?? []).find((m) => m.aregolandId === memberId);
+  if (!member) return null;
+  const points = member.points ?? 0;
+  return {
+    points,
+    stars: pointsToStars(points),
+    streak: effectiveStreak(member.streak ?? 0, member.lastTaskDoneDay, todayDayString()),
+    lastTaskDoneDay: member.lastTaskDoneDay,
+  };
+}
+
+/**
+ * Aggregierte Bilanz eines Kindes über mehrere Räume — für die Eltern-Sicht
+ * im Alltag-Tab (6.34d). Punkte werden summiert, Sterne aus der Gesamt-Summe
+ * neu berechnet, Streak ist das Maximum über alle Räume (typischer Fall: ein
+ * Kind in einem Familien-Raum — Max == Wert dieses Raums). Räume ohne
+ * Mitglieds-Eintrag oder ohne Bilanz tragen `0` bei.
+ */
+export function aggregateRewardBalanceForChild(
+  childId: string,
+  spaceIds: string[],
+): RewardBalance {
+  let totalPoints = 0;
+  let maxStreak = 0;
+  let latestDay: string | undefined;
+  for (const spaceId of spaceIds) {
+    const b = getRewardBalance(spaceId, childId);
+    if (!b) continue;
+    totalPoints += b.points;
+    if (b.streak > maxStreak) maxStreak = b.streak;
+    if (b.lastTaskDoneDay && (!latestDay || b.lastTaskDoneDay > latestDay)) {
+      latestDay = b.lastTaskDoneDay;
+    }
+  }
+  return {
+    points: totalPoints,
+    stars: pointsToStars(totalPoints),
+    streak: maxStreak,
+    lastTaskDoneDay: latestDay,
+  };
+}
+
+/**
+ * Streak-Update nach Tages-Regel:
+ * - Selbe Kalendertag wie `lastTaskDoneDay` → Streak bleibt (heute wurde
+ *   bereits gezählt).
+ * - Genau ein Tag Lücke → Streak +1.
+ * - Mehr als ein Tag Lücke ODER kein `lastTaskDoneDay` → Streak = 1 (neu).
+ */
+function nextStreak(prev: number | undefined, lastDay: string | undefined, today: string): number {
+  if (!lastDay) return 1;
+  const diff = dayDiff(lastDay, today);
+  if (diff <= 0) return prev && prev > 0 ? prev : 1;
+  if (diff === 1) return (prev ?? 0) + 1;
+  return 1;
+}
+
+/**
+ * Schreibt `points`/`streak`/`lastTaskDoneDay` auf den `SpaceMember`-Eintrag
+ * in `aregoland_spaces`. Nur Mitglieder, die per
+ * {@link isProtectedChildInRoom} im Raum als Kind markiert sind, kriegen
+ * Punkte — Nicht-Kind-Mitglieder werden übersprungen (keine Schatten-Bilanz).
+ *
+ * Liefert die Liste der tatsächlich beschenkten Aregoland-IDs (für Toast-
+ * Anzeige im Caller). Bei `rewardPoints <= 0` oder leerem `assigneeIds` ein
+ * No-Op (gibt `[]` zurück, schreibt nichts).
+ */
+export function awardRoomTaskCompletion(
+  spaceId: string,
+  assigneeIds: string[],
+  rewardPoints: number,
+): string[] {
+  if (!Number.isFinite(rewardPoints) || rewardPoints <= 0) return [];
+  if (!assigneeIds.length) return [];
+  if (!isRewardActiveForSpace(spaceId)) return [];
+
+  let raw: unknown;
+  try {
+    raw = JSON.parse(localStorage.getItem(SPACES_KEY) ?? '[]');
+  } catch {
+    return [];
+  }
+  if (!Array.isArray(raw)) return [];
+  const spaces = raw as Array<{
+    id: string;
+    members?: Array<SpaceMemberLite & Record<string, unknown>>;
+  } & Record<string, unknown>>;
+
+  const spaceIdx = spaces.findIndex((s) => s && s.id === spaceId);
+  if (spaceIdx < 0) return [];
+  const space = spaces[spaceIdx];
+  const members = Array.isArray(space.members) ? [...space.members] : [];
+
+  const today = todayDayString();
+  const awarded: string[] = [];
+
+  for (const assigneeId of assigneeIds) {
+    if (!isProtectedChildInRoom(spaceId, assigneeId)) continue;
+    const idx = members.findIndex((m) => m && m.aregolandId === assigneeId);
+    if (idx < 0) continue;
+    const current = members[idx];
+    const prevPoints = typeof current.points === 'number' ? current.points : 0;
+    const prevStreak = typeof current.streak === 'number' ? current.streak : 0;
+    const prevDay = typeof current.lastTaskDoneDay === 'string' ? current.lastTaskDoneDay : undefined;
+    members[idx] = {
+      ...current,
+      points: prevPoints + Math.floor(rewardPoints),
+      streak: nextStreak(prevStreak, prevDay, today),
+      lastTaskDoneDay: today,
+    };
+    awarded.push(assigneeId);
+  }
+
+  if (awarded.length === 0) return [];
+
+  spaces[spaceIdx] = { ...space, members };
+  try {
+    localStorage.setItem(SPACES_KEY, JSON.stringify(spaces));
+  } catch {
+    return [];
+  }
+  notifySpacesChanged();
+  return awarded;
 }

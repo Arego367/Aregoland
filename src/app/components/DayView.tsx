@@ -104,6 +104,9 @@ import {
   loadRoomMemberIds,
   fanOutRoomTaskUpsert,
   completeRoomTaskOccurrence,
+  aggregateRewardBalanceForChild,
+  awardRoomTaskCompletion,
+  getRoomTask,
 } from "@/app/lib/room-tasks";
 
 const EVENTS_KEY = "aregoland_calendar_events";
@@ -654,8 +657,17 @@ export default function DayView({
     ) => {
       let updated;
       if (next === "done") {
+        // 1172c: Vor dem Vorrücken die alte Task lesen, damit `rewardPoints`
+        // und `assignedTo` für die Punkte-Gutschrift verfügbar sind. Beim
+        // Recurrence-Advance bleiben beide Felder erhalten, beim einfachen
+        // `done` ebenfalls — wir lesen `prev` trotzdem, um den Pfad symmetrisch
+        // zum Raum-Tab (`RoomTaskManagerSection.handleStatusChange`) zu halten.
+        const prev = getRoomTask(spaceId, taskId);
         const result = completeRoomTaskOccurrence(spaceId, taskId);
         updated = result?.task;
+        if (prev?.rewardPoints && prev.rewardPoints > 0 && prev.assignedTo.length > 0) {
+          awardRoomTaskCompletion(spaceId, prev.assignedTo, prev.rewardPoints);
+        }
       } else {
         updated = updateRoomTask(spaceId, taskId, { status: next });
       }
@@ -1091,12 +1103,31 @@ function ChildFromSpacesSection({
 }) {
   const { t, i18n } = useTranslation();
   if (bundle.items.length === 0) return null;
+  // 1172c: Bilanz pro Kind über alle Räume, in denen das Kind Aufgaben hat.
+  const spaceIds = Array.from(new Set(bundle.items.map((it) => it.space.id)));
+  const childBalance = aggregateRewardBalanceForChild(bundle.child.childId, spaceIds);
+  const hasRewardActivity = childBalance.points > 0 || childBalance.streak > 0;
   return (
     <section>
       <SectionHeader
         icon={<Building2 size={18} className="text-purple-400" />}
         title={t("day.fromSpacesChildTitle", { name: bundle.child.displayName })}
       />
+      {hasRewardActivity && (
+        <div className="mt-2 flex items-center gap-3 px-4 py-2 bg-amber-500/10 border border-amber-500/30 rounded-2xl text-xs">
+          <span className="text-amber-300 font-semibold flex items-center gap-1" aria-hidden="true">
+            ⭐ {childBalance.stars}
+          </span>
+          <span className="text-amber-200">
+            {t("day.fromSpacesChildPoints", { points: childBalance.points })}
+          </span>
+          {childBalance.streak > 0 && (
+            <span className="text-orange-300 font-semibold flex items-center gap-1 ml-auto" aria-hidden="true">
+              🔥 {t("day.fromSpacesChildStreak", { count: childBalance.streak })}
+            </span>
+          )}
+        </div>
+      )}
       <div className="mt-3 space-y-2">
         {bundle.items.map((entry) => {
           const { task, space } = entry;

@@ -22,6 +22,8 @@ import {
   completeRoomTaskOccurrence,
   fanOutRoomTaskUpsert,
   loadRoomMemberIds,
+  isRewardActiveForSpace,
+  awardRoomTaskCompletion,
   type RoomTaskInput,
   type RoomTaskPatch,
 } from "@/app/lib/room-tasks";
@@ -86,6 +88,10 @@ interface FormState {
   recurFreq: RecurFreq;
   recurInterval: number;
   recurUnit: 'days' | 'weeks' | 'months' | 'years';
+  // 1172c: Belohnungs-Punkte. Nur relevant wenn das Feature im Raum aktiv
+  // ist (siehe `isRewardActiveForSpace`); sonst beim Speichern als undefined
+  // wegnormalisiert.
+  rewardPoints: number;
 }
 
 type RecurFreq = 'NONE' | 'DAILY' | 'WEEKLY' | 'MONTHLY' | 'YEARLY' | 'CUSTOM';
@@ -140,6 +146,7 @@ const EMPTY_FORM: FormState = {
   recurFreq: 'NONE',
   recurInterval: 1,
   recurUnit: 'days',
+  rewardPoints: 1,
 };
 
 function tagsFromString(input: string): string[] {
@@ -255,6 +262,22 @@ export default function RoomTaskManagerSection({
     [spaceId],
   );
 
+  // 1172c: Belohnungs-Feature im aktuellen Raum aktiv? Heuristik (Familien-
+  // Raum oder mindestens ein markiertes Kind) lebt in `room-tasks.ts`. Wir
+  // re-rechnen bei jedem Render — der Lookup ist localStorage-billig, und das
+  // Feature kann sich live ändern, wenn ein Verwalter ein Kind markiert.
+  const [rewardActiveBump, setRewardActiveBump] = useState(0);
+  const rewardActive = useMemo(() => {
+    void rewardActiveBump;
+    return isRewardActiveForSpace(spaceId);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [spaceId, rewardActiveBump]);
+  useEffect(() => {
+    const refreshRewardFlag = () => setRewardActiveBump((b) => b + 1);
+    window.addEventListener("aregoland:spaces-changed", refreshRewardFlag);
+    return () => window.removeEventListener("aregoland:spaces-changed", refreshRewardFlag);
+  }, []);
+
   const handleCreate = useCallback(
     (form: FormState) => {
       if (!form.title.trim()) return;
@@ -269,12 +292,15 @@ export default function RoomTaskManagerSection({
         createdBy: myAregolandId,
         public: form.public,
         recurrence: formStateToRecurrence(form),
+        rewardPoints: rewardActive && form.rewardPoints > 0
+          ? Math.max(1, Math.floor(form.rewardPoints))
+          : undefined,
       };
       const task = addRoomTask(spaceId, input);
       fanOutRoomTaskUpsert(spaceId, task);
       refresh();
     },
-    [spaceId, myAregolandId, refresh],
+    [spaceId, myAregolandId, refresh, rewardActive],
   );
 
   const handleUpdate = useCallback(
@@ -300,6 +326,12 @@ export default function RoomTaskManagerSection({
         const result = completeRoomTaskOccurrence(spaceId, taskId);
         if (!result) return;
         fanOutRoomTaskUpsert(spaceId, result.task);
+        // 1172c: Punkte gutschreiben — nur Kind-Bearbeiter kriegen etwas
+        // (siehe `awardRoomTaskCompletion`), Recurrence-Vorrücken zählt für
+        // diese Instanz wie ein normales `done`.
+        if (prev?.rewardPoints && prev.rewardPoints > 0 && prev.assignedTo.length > 0) {
+          awardRoomTaskCompletion(spaceId, prev.assignedTo, prev.rewardPoints);
+        }
         // Beim Vorrücken auf das nächste Vorkommen ist der alte Nachweis
         // hinfällig — S3-Blob best-effort entsorgen (Cleanup-Fehler werden
         // verschluckt, der Task-State ist bereits korrekt).
@@ -442,6 +474,7 @@ export default function RoomTaskManagerSection({
             myAregolandId={myAregolandId}
             myChildIdToName={myChildIdToName}
             locale={locale}
+            rewardActive={rewardActive}
             onUpdate={(patch) => handleUpdate(task.id, patch)}
             onDelete={() => handleDelete(task.id)}
             onAddComment={(text) => handleAddComment(task.id, text)}
@@ -473,6 +506,7 @@ export default function RoomTaskManagerSection({
             form={addForm}
             members={members}
             onChange={setAddForm}
+            rewardActive={rewardActive}
           />
           <div className="flex gap-2">
             <button
@@ -513,6 +547,8 @@ interface RoomTaskRowProps {
   /** 1158f: childId → Anzeigename meiner verknüpften Kinder, leer wenn ich kein Verwalter bin. */
   myChildIdToName: Map<string, string>;
   locale: string;
+  /** 1172c: Belohnungs-Feature im Raum aktiv (Familien-Raum oder markiertes Kind). */
+  rewardActive: boolean;
   onUpdate: (patch: RoomTaskPatch) => void;
   onDelete: () => void;
   onAddComment: (text: string) => void;
@@ -529,6 +565,7 @@ function RoomTaskRow({
   myAregolandId,
   myChildIdToName,
   locale,
+  rewardActive,
   onUpdate,
   onDelete,
   onAddComment,
@@ -559,6 +596,7 @@ function RoomTaskRow({
     proofVisibility: task.proofVisibility,
     public: task.public ?? false,
     ...recurrenceToFormState(task.recurrence),
+    rewardPoints: task.rewardPoints ?? 0,
   }));
 
   // Re-sync local form when the task changes from outside (P2P-Sync)
@@ -573,6 +611,7 @@ function RoomTaskRow({
       proofVisibility: task.proofVisibility,
       public: task.public ?? false,
       ...recurrenceToFormState(task.recurrence),
+      rewardPoints: task.rewardPoints ?? 0,
     });
   }, [task]);
 
@@ -589,7 +628,8 @@ function RoomTaskRow({
     form.proofRequired !== task.proofRequired ||
     form.proofVisibility !== task.proofVisibility ||
     form.public !== (task.public ?? false) ||
-    (formRecurrence ?? "") !== (task.recurrence ?? "");
+    (formRecurrence ?? "") !== (task.recurrence ?? "") ||
+    (form.rewardPoints || 0) !== (task.rewardPoints ?? 0);
 
   const saveEdits = () => {
     if (!form.title.trim()) return;
@@ -603,6 +643,7 @@ function RoomTaskRow({
       proofVisibility: form.proofVisibility,
       public: form.public,
       recurrence: formRecurrence,
+      rewardPoints: form.rewardPoints > 0 ? Math.max(1, Math.floor(form.rewardPoints)) : undefined,
     });
   };
 
@@ -687,6 +728,13 @@ function RoomTaskRow({
             {comments.length}
           </span>
         )}
+        {/* 1172c: Belohnungs-Pille in der Vorschau-Zeile. */}
+        {rewardActive && task.rewardPoints && task.rewardPoints > 0 && (
+          <span className="flex items-center gap-1 text-amber-300/90" aria-label={t("spaces.roomTasks.rewardLabel", { points: task.rewardPoints })}>
+            <span aria-hidden="true">⭐</span>
+            {t("spaces.roomTasks.rewardShort", { points: task.rewardPoints })}
+          </span>
+        )}
       </div>
     </div>
   );
@@ -695,9 +743,14 @@ function RoomTaskRow({
     <div className="space-y-3">
       {/* Edit-Felder (nur Aufgabensteller, sonst read-only Anzeige) */}
       {canEdit ? (
-        <RoomTaskFormFields form={form} members={members} onChange={setForm} />
+        <RoomTaskFormFields
+          form={form}
+          members={members}
+          onChange={setForm}
+          rewardActive={rewardActive}
+        />
       ) : (
-        <RoomTaskReadOnlyFields task={task} memberMap={memberMap} locale={locale} />
+        <RoomTaskReadOnlyFields task={task} memberMap={memberMap} locale={locale} rewardActive={rewardActive} />
       )}
 
       {/* Save für Editier-Pfad */}
@@ -1240,12 +1293,14 @@ interface RoomTaskReadOnlyFieldsProps {
   task: RoomTask;
   memberMap: Map<string, string>;
   locale: string;
+  rewardActive: boolean;
 }
 
 function RoomTaskReadOnlyFields({
   task,
   memberMap,
   locale,
+  rewardActive,
 }: RoomTaskReadOnlyFieldsProps) {
   const { t } = useTranslation();
   return (
@@ -1288,6 +1343,15 @@ function RoomTaskReadOnlyFields({
             {t("spaces.roomTasks.proofRequiredHint")}
           </div>
         )}
+        {rewardActive && task.rewardPoints && task.rewardPoints > 0 && (
+          <div className="col-span-2">
+            <div className="text-gray-500 mb-0.5">{t("spaces.roomTasks.fieldReward")}</div>
+            <div className="text-amber-300/90 flex items-center gap-1">
+              <span aria-hidden="true">⭐</span>
+              {t("spaces.roomTasks.rewardValue", { points: task.rewardPoints })}
+            </div>
+          </div>
+        )}
       </div>
     </div>
   );
@@ -1299,9 +1363,11 @@ interface RoomTaskFormFieldsProps {
   form: FormState;
   members: Array<{ aregolandId: string; displayName: string }>;
   onChange: (next: FormState) => void;
+  /** 1172c: Belohnungs-Feature im Raum aktiv (Familien-Raum oder markiertes Kind). */
+  rewardActive: boolean;
 }
 
-function RoomTaskFormFields({ form, members, onChange }: RoomTaskFormFieldsProps) {
+function RoomTaskFormFields({ form, members, onChange, rewardActive }: RoomTaskFormFieldsProps) {
   const { t } = useTranslation();
   const update = <K extends keyof FormState>(key: K, value: FormState[K]) => {
     onChange({ ...form, [key]: value });
@@ -1503,6 +1569,35 @@ function RoomTaskFormFields({ form, members, onChange }: RoomTaskFormFieldsProps
           <span className={`w-4 h-4 rounded-full bg-white absolute top-0.5 transition-transform ${form.public ? "translate-x-4" : "translate-x-0.5"}`} />
         </span>
       </button>
+
+      {/* 1172c: Belohnung — nur in Familien-Räumen oder Räumen mit markiertem Kind */}
+      {rewardActive && (
+        <div className="rounded-lg bg-amber-500/10 border border-amber-500/30 p-3 space-y-2">
+          <div className="flex items-center gap-1.5 text-amber-300">
+            <span aria-hidden="true">⭐</span>
+            <span className="text-xs font-semibold">{t("spaces.roomTasks.fieldReward")}</span>
+          </div>
+          <div className="flex items-center gap-2">
+            <input
+              type="number"
+              min={0}
+              step={1}
+              value={form.rewardPoints}
+              onChange={(e) =>
+                update(
+                  "rewardPoints",
+                  Math.max(0, Math.floor(parseInt(e.target.value, 10) || 0)),
+                )
+              }
+              className="w-20 px-2 py-1.5 rounded-lg bg-gray-900 border border-gray-700 text-sm text-white text-center"
+            />
+            <span className="text-[11px] text-gray-400">{t("spaces.roomTasks.fieldRewardSuffix")}</span>
+          </div>
+          <p className="text-[11px] text-gray-500 leading-relaxed">
+            {t("spaces.roomTasks.fieldRewardHint")}
+          </p>
+        </div>
+      )}
     </div>
   );
 }

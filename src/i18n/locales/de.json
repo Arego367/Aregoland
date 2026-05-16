@@ -1354,7 +1354,21 @@
       "recurUnitMonths": "Monate",
       "recurUnitYears": "Jahre",
       "recurNeedsDueDate": "Wiederholung braucht ein Fälligkeitsdatum als Anker.",
-      "recurringBadge": "Wiederkehrende Aufgabe"
+      "recurringBadge": "Wiederkehrende Aufgabe",
+      "fieldReward": "Belohnung",
+      "fieldRewardHint": "Punkte für das Kind, das diese Aufgabe erledigt. 0 schaltet die Belohnung für diese Aufgabe aus.",
+      "fieldRewardSuffix": "Punkte",
+      "rewardShort": "{{points}}",
+      "rewardLabel": "Belohnung: {{points}} Punkte",
+      "rewardValue": "{{points}} Punkte"
+    },
+    "rewards": {
+      "title": "Meine Belohnungen",
+      "parentTitle": "Belohnungen von {{name}}",
+      "points": "Punkte",
+      "stars": "Sterne",
+      "streak": "Tage",
+      "starsHint": "Je {{perStar}} Punkte gibt einen Stern."
     },
     "inviteMember": "Mitglied einladen",
     "inviteMemberDesc": "Per QR-Code oder Kurzcode",
@@ -2050,6 +2064,9 @@
     "fromSpacesOpenInSpace": "Im Raum {{space}} öffnen",
     "fromSpacesChildTitle": "Aufgaben für {{name}}",
     "fromSpacesForChild": "für {{name}}",
+    "fromSpacesChildPoints": "{{points}} Punkte",
+    "fromSpacesChildStreak_one": "{{count}} Tag in Folge",
+    "fromSpacesChildStreak_other": "{{count}} Tage in Folge",
     "allDay": "Ganztägig",
     "birthdayToday": "Geburtstag",
     "birthdayAge": "Wird heute {{age}}",

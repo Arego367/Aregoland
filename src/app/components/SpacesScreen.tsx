@@ -17,7 +17,7 @@ import { loadIdentity, isChildAccount, type LinkedChild } from "@/app/auth/ident
 import { loadFsk, type FskLevel } from "@/app/auth/fsk";
 import { addAbsenceStatus, queueAbsenceReport, getActiveAbsences, getAbsencesBySpace, resolveVisibility, filterByVisibility } from "@/app/lib/member-absence";
 import { getEntriesBySpace, addTimetableEntry, updateTimetableEntry, deleteTimetableEntry } from "@/app/lib/timetable";
-import { loadRoomTasks, createAllowed } from "@/app/lib/room-tasks";
+import { loadRoomTasks, createAllowed, getRewardBalance, pointsToStars, isRewardActiveForSpace, POINTS_PER_STAR } from "@/app/lib/room-tasks";
 import RoomTaskManagerSection from "./RoomTaskManagerSection";
 import SpaceEventManagerSection from "./SpaceEventManagerSection";
 import { getConfigByChild, addScheduleConfig, updateScheduleConfig, buildDayPlan, getHolidayForDate, getHolidaysBySpace, addHoliday, updateHoliday, deleteHoliday } from "@/app/lib/school-schedule";
@@ -118,6 +118,15 @@ interface SpaceMember {
   joinedAt?: string;
   spaceNickname?: string;
   useNickname?: boolean;
+  // 1172c: Belohnungs-Bilanz pro Kind in diesem Raum. Werden in der
+  // `room-tasks.ts`-Funktion `awardRoomTaskCompletion` aktualisiert, sobald
+  // eine RoomTask mit `rewardPoints` auf `done` geht und der Bearbeiter als
+  // Kind markiert ist (isProtectedChildInRoom). Nicht-Kind-Mitglieder lassen
+  // die Felder undefined.
+  points?: number;
+  streak?: number;
+  /** YYYY-MM-DD des Tages, an dem die letzte Aufgabe erledigt wurde — für die Streak-Berechnung. */
+  lastTaskDoneDay?: string;
 }
 
 interface SpaceComment {
@@ -5909,6 +5918,34 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                       </div>
                     )}
 
+                    {/* 1172c: Eltern-Sicht — Bilanz pro Kind in der Mitglieder-Ansicht. */}
+                    {canManage && isKidMarked && (() => {
+                      const balance = getRewardBalance(selectedSpace.id, member.aregolandId);
+                      if (!balance) return null;
+                      return (
+                        <div className="bg-amber-500/10 border border-amber-500/30 rounded-lg p-2.5">
+                          <div className="flex items-center gap-1.5 mb-2">
+                            <span aria-hidden="true">⭐</span>
+                            <span className="text-[11px] font-semibold text-amber-200">{t('spaces.rewards.parentTitle', { name })}</span>
+                          </div>
+                          <div className="grid grid-cols-3 gap-1.5 text-center">
+                            <div className="bg-gray-900/40 rounded px-1 py-1">
+                              <div className="text-sm font-bold text-amber-300" aria-hidden="true">⭐ {balance.stars}</div>
+                              <div className="text-[9px] text-gray-400 uppercase">{t('spaces.rewards.stars')}</div>
+                            </div>
+                            <div className="bg-gray-900/40 rounded px-1 py-1">
+                              <div className="text-sm font-bold text-amber-200">{balance.points}</div>
+                              <div className="text-[9px] text-gray-400 uppercase">{t('spaces.rewards.points')}</div>
+                            </div>
+                            <div className="bg-gray-900/40 rounded px-1 py-1">
+                              <div className="text-sm font-bold text-orange-300" aria-hidden="true">🔥 {balance.streak}</div>
+                              <div className="text-[9px] text-gray-400 uppercase">{t('spaces.rewards.streak')}</div>
+                            </div>
+                          </div>
+                        </div>
+                      );
+                    })()}
+
                     {!canManage && isKidMarked && (
                       <div className="space-y-2 bg-pink-500/5 border border-pink-500/20 rounded-lg p-3">
                         <p className="text-xs text-pink-200/90 leading-relaxed">
@@ -6160,6 +6197,12 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                 catch { /* ignore */ }
               };
               const notif = loadNotif();
+              // 1172c: Belohnungs-Bilanz für mein eigenes Profil — sichtbar wenn
+              // ich in diesem Raum als Kind markiert bin (Familien-/Schul-Räume).
+              const showMyRewards = identity && isProtectedChildInRoom(selectedSpace.id, identity.aregolandId);
+              const myRewardBalance = showMyRewards
+                ? getRewardBalance(selectedSpace.id, identity!.aregolandId)
+                : null;
               return (
                 <>
                   {/* Avatar + Name */}
@@ -6178,6 +6221,33 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                       {t(`spaces.role_${myRole}`)}
                     </div>
                   </div>
+
+                  {/* 1172c: Belohnungs-Karte für Kind-Mitglieder. */}
+                  {showMyRewards && myRewardBalance && (
+                    <div className="bg-amber-500/10 border border-amber-500/30 rounded-xl p-4">
+                      <div className="flex items-center gap-2 mb-3">
+                        <span className="text-amber-300 text-base" aria-hidden="true">⭐</span>
+                        <h3 className="text-sm font-bold text-amber-200">{t('spaces.rewards.title')}</h3>
+                      </div>
+                      <div className="grid grid-cols-3 gap-2 text-center">
+                        <div className="bg-gray-900/40 rounded-lg p-2">
+                          <div className="text-lg font-bold text-amber-300" aria-hidden="true">⭐ {myRewardBalance.stars}</div>
+                          <div className="text-[10px] text-gray-400 uppercase tracking-wider">{t('spaces.rewards.stars')}</div>
+                        </div>
+                        <div className="bg-gray-900/40 rounded-lg p-2">
+                          <div className="text-lg font-bold text-amber-200">{myRewardBalance.points}</div>
+                          <div className="text-[10px] text-gray-400 uppercase tracking-wider">{t('spaces.rewards.points')}</div>
+                        </div>
+                        <div className="bg-gray-900/40 rounded-lg p-2">
+                          <div className="text-lg font-bold text-orange-300" aria-hidden="true">🔥 {myRewardBalance.streak}</div>
+                          <div className="text-[10px] text-gray-400 uppercase tracking-wider">{t('spaces.rewards.streak')}</div>
+                        </div>
+                      </div>
+                      <p className="text-[10px] text-amber-200/70 mt-3 text-center">
+                        {t('spaces.rewards.starsHint', { perStar: POINTS_PER_STAR })}
+                      </p>
+                    </div>
+                  )}
 
                   {/* Spitzname im Space */}
                   <div className="bg-gray-800/50 rounded-xl border border-gray-700/50 p-4 space-y-2">
