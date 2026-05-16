@@ -1084,7 +1084,11 @@
     "dayCollapseDefaultOpen": "Standardmäßig aufgeklappt",
     "dayCollapseDefaultOpenHint": "Inhalte sofort sichtbar — gut, wenn du Tag-Items direkt abhaken willst.",
     "dayCollapseDefaultClosed": "Standardmäßig zugeklappt",
-    "dayCollapseDefaultClosedHint": "Ruhige Übersicht — Container öffnen sich erst per Klick."
+    "dayCollapseDefaultClosedHint": "Ruhige Übersicht — Container öffnen sich erst per Klick.",
+    "spaceLayersTitle": "Räume-Termine im Alltag",
+    "spaceLayersHint": "Welche Räume und Abos im Kalender erscheinen",
+    "spaceLayersDesc": "Termine aus Räumen und abonnierten Kalendern werden im Alltag-Kalender als farbige Layer angezeigt. Hier schaltest du jeden Layer einzeln ein oder aus, wählst eine eigene Farbe oder beendest ein Abo.",
+    "spaceLayersEmpty": "Keine Raum-Termine — sobald du einem Raum mit Terminen beitrittst oder einen Kalender abonnierst, erscheinen sie hier."
   },
   "call": {
     "micOn": "Mikrofon an",

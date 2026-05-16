@@ -191,6 +191,41 @@ export function internalRemoveLayer(spaceId: string): boolean {
   return true;
 }
 
+/**
+ * User-Action: Sichtbarkeit eines Raum-Layers togglen.
+ * Stempelt updatedAt, persistiert, dispatcht UI-Event, broadcastet an verknüpfte Geräte (1079).
+ * Aufrufer: CalendarSettingsTab (1174).
+ */
+export function toggleLayerVisibility(spaceId: string): void {
+  const all = safeRead<CalendarLayer>(LAYERS_KEY);
+  const idx = all.findIndex((l) => l.spaceId === spaceId);
+  if (idx < 0) return;
+  const updated = stampUpdatedAt({ ...all[idx], visible: !all[idx].visible });
+  all[idx] = updated;
+  safeWrite(LAYERS_KEY, all);
+  notifyLayers();
+  broadcastLayerUpsert(updated, 'update');
+}
+
+/**
+ * User-Action: Farb-Override eines Raum-Layers setzen oder zurücksetzen (override === undefined).
+ * Stempelt updatedAt, persistiert, dispatcht UI-Event, broadcastet an verknüpfte Geräte (1079).
+ * Aufrufer: CalendarSettingsTab (1174).
+ */
+export function setLayerColorOverride(spaceId: string, override: string | undefined): void {
+  const all = safeRead<CalendarLayer>(LAYERS_KEY);
+  const idx = all.findIndex((l) => l.spaceId === spaceId);
+  if (idx < 0) return;
+  const copy: CalendarLayer = { ...all[idx] };
+  if (override === undefined) delete copy.colorOverride;
+  else copy.colorOverride = override;
+  const updated = stampUpdatedAt(copy);
+  all[idx] = updated;
+  safeWrite(LAYERS_KEY, all);
+  notifyLayers();
+  broadcastLayerUpsert(updated, 'update');
+}
+
 export function internalSaveLabel(label: CalendarLabel): boolean {
   const all = safeRead<CalendarLabel>(LABELS_KEY);
   const idx = all.findIndex((l) => l.id === label.id);

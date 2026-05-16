@@ -1,6 +1,6 @@
 import { useState, useMemo, useEffect, useCallback, useRef, useLayoutEffect } from "react";
 import { useTranslation } from 'react-i18next';
-import { ArrowLeft, Plus, ChevronLeft, ChevronRight, X, Trash2, Edit2, Clock, CalendarPlus, Search, Repeat, Layers, UserPlus, Check, XCircle, HelpCircle, Timer, GripVertical, Settings, ChevronDown, ChevronUp, Tag, Save, BellOff, Bell, Users, Cake, Import, PenLine, EyeOff, ListFilter, Briefcase, Lock, Dumbbell, CheckCircle2, AlertTriangle, ClipboardCheck } from "lucide-react";
+import { ArrowLeft, Plus, ChevronLeft, ChevronRight, X, Trash2, Edit2, Clock, CalendarPlus, Search, Repeat, UserPlus, Check, XCircle, HelpCircle, Timer, GripVertical, Settings, ChevronDown, ChevronUp, Tag, Save, BellOff, Bell, Users, Cake, Import, PenLine, EyeOff, ListFilter, Briefcase, Lock, Dumbbell, CheckCircle2, AlertTriangle, ClipboardCheck } from "lucide-react";
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
 import ProfileAvatar from "./ProfileAvatar";
 import AppHeader from "./AppHeader";
@@ -15,7 +15,7 @@ import { loadInvitations, invitationsToEvents, updateRsvp, type ReceivedInvitati
 import { loadContacts, type StoredContact } from "@/app/auth/contacts";
 import { loadIdentity } from "@/app/auth/identity";
 import { subscribeSpacesChanged } from "@/app/lib/spaces-events";
-import { loadSubscriptions, loadSubscribedEvents, toggleSubscriptionVisibility, unsubscribeFromSpaceCalendar, subscribeSubscriptionsChanged, fetchSubscriptionFeed, type CalendarSubscription, type SubscribedEvent } from "@/app/lib/calendar-subscriptions";
+import { loadSubscriptions, loadSubscribedEvents, subscribeSubscriptionsChanged, fetchSubscriptionFeed, type CalendarSubscription, type SubscribedEvent } from "@/app/lib/calendar-subscriptions";
 import {
   stampUpdatedAt,
   broadcastEventUpsert,
@@ -24,7 +24,6 @@ import {
   broadcastBlockRemove,
   broadcastBirthdayUpsert,
   broadcastBirthdayRemove,
-  broadcastLayerUpsert,
   broadcastLabelUpsert,
   broadcastLabelRemove,
 } from "@/app/lib/calendar-sync";
@@ -1069,7 +1068,6 @@ export default function CalendarScreen({
   const [layers, setLayers] = useState<CalendarLayer[]>(loadLayers);
   const [subscriptions, setSubscriptions] = useState<CalendarSubscription[]>(loadSubscriptions);
   const [subscribedEvents, setSubscribedEvents] = useState<Record<string, SubscribedEvent[]>>(loadSubscribedEvents);
-  const [showLayers, setShowLayers] = useState(false);
   const [invitations, setInvitations] = useState<ReceivedInvitation[]>(loadInvitations);
   const [timeBlocks, setTimeBlocks] = useState<TimeBlock[]>(loadTimeBlocks);
   const [showBlockEditor, setShowBlockEditor] = useState(false);
@@ -1143,39 +1141,12 @@ export default function CalendarScreen({
     return unsubscribe;
   }, []);
 
-  const toggleLayer = useCallback((spaceId: string) => {
-    setLayers((prev) => {
-      let updated: CalendarLayer | null = null;
-      const next = prev.map((l) => {
-        if (l.spaceId !== spaceId) return l;
-        // 1079: Layer-Konfig ist persönlich → updatedAt stempeln + broadcasten.
-        updated = stampUpdatedAt({ ...l, visible: !l.visible });
-        return updated;
-      });
-      saveLayers(next);
-      if (updated) broadcastLayerUpsert(updated, 'update');
-      return next;
-    });
-  }, []);
-
-  const setLayerColorOverride = useCallback((spaceId: string, override: string | undefined) => {
-    setLayers((prev) => {
-      let updated: CalendarLayer | null = null;
-      const next = prev.map((l) => {
-        if (l.spaceId !== spaceId) return l;
-        const copy: CalendarLayer = { ...l };
-        if (override === undefined) delete copy.colorOverride;
-        else copy.colorOverride = override;
-        updated = stampUpdatedAt(copy);
-        return updated;
-      });
-      saveLayers(next);
-      if (updated) broadcastLayerUpsert(updated, 'update');
-      return next;
-    });
-  }, []);
-
-  const [layerColorPickerId, setLayerColorPickerId] = useState<string | null>(null);
+  // 1174: Layer-Picker-Panel (Stack-Icon im Header) ist mit dieser Aufgabe in
+  // `CalendarSettingsTab` umgezogen (Sektion „Räume-Termine im Alltag"). Die
+  // Toggle-/Color-Override-Logik lebt jetzt in `calendar-sync.ts`
+  // (`toggleLayerVisibility`, `setLayerColorOverride`). Hier wird der lokale
+  // `layers`-State über das `aregoland-calendar-layers-changed`-Event
+  // synchronisiert (siehe useEffect weiter unten).
 
   // Aufgabe 1082: abonnierte Community-Kalender (Layer ohne Mitgliedschaft).
   useEffect(() => {
@@ -1190,12 +1161,14 @@ export default function CalendarScreen({
     return unsubscribe;
   }, []);
 
-  const toggleSubscription = useCallback((spaceId: string) => {
-    toggleSubscriptionVisibility(spaceId);
-  }, []);
-
-  const removeSubscription = useCallback((spaceId: string) => {
-    unsubscribeFromSpaceCalendar(spaceId).catch(() => {});
+  // 1174: lokalen Layer-State auf externe Änderungen reagieren lassen — das
+  // Setting-UI (CalendarSettingsTab) schreibt direkt nach localStorage und
+  // feuert `aregoland-calendar-layers-changed`. Ohne diesen Listener würden
+  // Settings-Änderungen erst beim nächsten Modul-Wechsel sichtbar.
+  useEffect(() => {
+    const refresh = () => setLayers(loadLayers());
+    window.addEventListener('aregoland-calendar-layers-changed', refresh);
+    return () => window.removeEventListener('aregoland-calendar-layers-changed', refresh);
   }, []);
 
   // Schedule reminders via Service Worker on load (events + birthdays + time blocks)
@@ -1949,12 +1922,8 @@ export default function CalendarScreen({
               </span>
             </button>
           )}
-          {(layers.length > 0 || subscriptions.length > 0) && (
-            <button onClick={() => setShowLayers(!showLayers)}
-              className={`p-2 rounded-full transition-all ${showLayers ? "text-blue-400 bg-blue-500/10" : "text-gray-400 hover:text-white hover:bg-white/10"}`}>
-              <Layers size={20} />
-            </button>
-          )}
+          {/* 1174: Stack-/Layer-Icon entfernt — Layer-Picker lebt jetzt in
+              Mein Konto → Einstellungen → Alltag → „Räume-Termine im Alltag". */}
           <button onClick={goToday} className="px-3 py-1.5 text-xs font-bold rounded-full bg-gray-800 hover:bg-gray-700 text-gray-300 transition-colors">
             {t('calendar.today')}
           </button>
@@ -2160,118 +2129,9 @@ export default function CalendarScreen({
         )}
       </AnimatePresence>
 
-      {/* Layer toggle panel */}
-      <AnimatePresence>
-        {showLayers && (layers.length > 0 || subscriptions.length > 0) && (
-          <motion.div initial={{ height: 0, opacity: 0 }} animate={{ height: "auto", opacity: 1 }} exit={{ height: 0, opacity: 0 }} className="overflow-hidden border-b border-gray-800 bg-gray-900">
-            <div className="px-4 py-2.5 space-y-1.5">
-              <div className="flex items-center justify-between mb-1">
-                <span className="text-xs font-bold text-gray-500 uppercase tracking-wider">{t('calendar.spaceLayers')}</span>
-                <button onClick={() => setShowLayers(false)} className="text-gray-500 hover:text-white transition-colors">
-                  <X size={14} />
-                </button>
-              </div>
-              {layers.map((layer) => {
-                const effective = layer.colorOverride ?? layer.color;
-                const isHex = effective.startsWith("#");
-                const mapped = mapSpaceColor(effective);
-                const pickerOpen = layerColorPickerId === layer.spaceId;
-                return (
-                  <div key={layer.spaceId} className="space-y-1">
-                    <div className={`w-full flex items-center gap-3 p-2 rounded-xl transition-all ${
-                      layer.visible ? "bg-gray-800/70" : "bg-gray-800/30 opacity-50"
-                    }`}>
-                      <button
-                        type="button"
-                        onClick={() => setLayerColorPickerId(pickerOpen ? null : layer.spaceId)}
-                        title={t('calendar.layerColorPick')}
-                        className={`w-4 h-4 rounded-full hover:scale-125 transition-transform ${layer.visible ? "" : "opacity-30"} ${isHex ? "" : `bg-${mapped}-500`} ${layer.colorOverride !== undefined ? "ring-2 ring-white/40 ring-offset-1 ring-offset-gray-900" : ""}`}
-                        style={isHex ? { backgroundColor: mapped } : undefined}
-                      />
-                      <button
-                        type="button"
-                        onClick={() => toggleLayer(layer.spaceId)}
-                        className="flex-1 flex items-center gap-3 text-left"
-                      >
-                        <span className="text-sm font-medium flex-1 truncate">{layer.spaceName}</span>
-                        <div className={`w-5 h-5 rounded-md border-2 flex items-center justify-center transition-all ${
-                          layer.visible ? "bg-blue-600 border-blue-600" : "border-gray-600"
-                        }`}>
-                          {layer.visible && <span className="text-white text-xs font-bold">✓</span>}
-                        </div>
-                      </button>
-                    </div>
-                    {pickerOpen && (
-                      <div className="px-3 py-2 bg-gray-800/50 rounded-xl flex items-center gap-2 flex-wrap">
-                        {COLORS.map((c) => (
-                          <button
-                            key={c.id}
-                            type="button"
-                            onClick={() => setLayerColorOverride(layer.spaceId, c.id)}
-                            className={`w-7 h-7 rounded-full ${c.bg} transition-all ${
-                              effective === c.id ? `ring-2 ${c.ring} ring-offset-2 ring-offset-gray-900` : "opacity-60 hover:opacity-100"
-                            }`}
-                          />
-                        ))}
-                        <input
-                          type="color"
-                          value={isHex ? effective : "#3b82f6"}
-                          onChange={(e) => setLayerColorOverride(layer.spaceId, e.target.value)}
-                          className="w-7 h-7 rounded-full cursor-pointer border-0 p-0 bg-transparent [&::-webkit-color-swatch-wrapper]:p-0 [&::-webkit-color-swatch]:rounded-full [&::-webkit-color-swatch]:border-0"
-                          title="Colorpicker"
-                        />
-                        {layer.colorOverride !== undefined && (
-                          <button
-                            type="button"
-                            onClick={() => setLayerColorOverride(layer.spaceId, undefined)}
-                            className="ml-auto text-xs text-gray-300 hover:text-white px-2 py-1 rounded-md bg-gray-700/60 hover:bg-gray-700 transition-colors"
-                          >
-                            {t('calendar.layerColorReset')}
-                          </button>
-                        )}
-                      </div>
-                    )}
-                  </div>
-                );
-              })}
-              {/* Aufgabe 1082: zweite Sektion „Abonniert" — Community-Kalender ohne Mitgliedschaft */}
-              {subscriptions.length > 0 && (
-                <>
-                  <div className="flex items-center mt-3 mb-1">
-                    <span className="text-xs font-bold text-gray-500 uppercase tracking-wider">{t('calendar.subscribedLayers')}</span>
-                  </div>
-                  {subscriptions.map((sub) => (
-                    <div
-                      key={sub.spaceId}
-                      className={`w-full flex items-center gap-3 p-2 rounded-xl transition-all ${
-                        sub.visible ? "bg-gray-800/70" : "bg-gray-800/30 opacity-50"
-                      }`}
-                    >
-                      <button onClick={() => toggleSubscription(sub.spaceId)} className="flex items-center gap-3 flex-1 min-w-0">
-                        <div className={`w-3 h-3 rounded-full bg-${mapSpaceColor(sub.spaceColor)}-500 ${sub.visible ? "" : "opacity-30"}`} />
-                        <span className="text-sm font-medium flex-1 text-left truncate">{sub.spaceName}</span>
-                        <div className={`w-5 h-5 rounded-md border-2 flex items-center justify-center transition-all ${
-                          sub.visible ? "bg-blue-600 border-blue-600" : "border-gray-600"
-                        }`}>
-                          {sub.visible && <span className="text-white text-xs font-bold">✓</span>}
-                        </div>
-                      </button>
-                      <button
-                        onClick={(e) => { e.stopPropagation(); removeSubscription(sub.spaceId); }}
-                        className="text-gray-500 hover:text-red-400 transition-colors p-1"
-                        aria-label={t('calendar.unsubscribe')}
-                        title={t('calendar.unsubscribe')}
-                      >
-                        <Trash2 size={14} />
-                      </button>
-                    </div>
-                  ))}
-                </>
-              )}
-            </div>
-          </motion.div>
-        )}
-      </AnimatePresence>
+      {/* 1174: Layer-Picker-Panel ist nach `CalendarSettingsTab` umgezogen
+          (Sektion „Räume-Termine im Alltag"). Header-Toolbar bleibt aufgeräumt:
+          Plus, Heute, Suche, Avatar. */}
 
       {/* View Toggle + Navigation (combined row) */}
       <div className="px-4 pt-4 pb-2 flex items-center gap-1 bg-gray-900">
