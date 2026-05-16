@@ -2,7 +2,7 @@ import { useState, useMemo, useRef, useCallback, useEffect } from "react";
 import { motion, AnimatePresence, Reorder } from "motion/react";
 import {
   ArrowLeft, Users, LayoutGrid, Calendar, MessageCircle, Settings,
-  Shield, QrCode, Plus, ChevronRight, Hash, User, Trash2, Edit2, Share2,
+  Shield, ShieldOff, QrCode, Plus, ChevronRight, Hash, User, Trash2, Edit2, Share2,
   School, Briefcase, Heart, Home, FolderOpen, Clock, Landmark, Globe, Wrench,
   Info, Check, X, GripVertical, UserPlus, Crown, Eye, ChevronDown, ChevronUp,
   Pin, ThumbsUp, MessageSquare, Megaphone, Newspaper, Send, Lock, Layers,
@@ -54,7 +54,11 @@ import {
   loadSpaceChatMessages,
   saveSpaceChatMessage,
   subscribeSpaceChatsChanged,
+  signSpaceChatMessage,
+  verifySpaceChatMessage,
+  isUnsignedMessage,
 } from "@/app/lib/space-chats";
+import { getSigningKey } from "@/app/auth/identity";
 import {
   type SpaceCustomEmoji,
   loadCustomEmojis,
@@ -2627,8 +2631,21 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     const proto = location.protocol === "https:" ? "wss:" : "ws:";
     const ws = new WebSocket(`${proto}//${location.host}/ws-signal`);
 
-    const processIncomingMsg = (msg: SpaceChatMessage) => {
+    const processIncomingMsg = async (msg: SpaceChatMessage) => {
       if (seenSet.has(msg.id)) return;
+      // 1175a: Signatur prüfen — ungültige Nachrichten werden verworfen, nur
+      // Bestands- und WebAuthn-Nachrichten ohne `sig` kommen als `unsigned`
+      // durch (Backward-Compat).
+      const verdict = await verifySpaceChatMessage(msg);
+      if (verdict === "invalid") {
+        console.warn("[space-chat] dropping message with invalid signature", {
+          msgId: msg.id,
+          channelId: msg.channelId,
+          authorId: msg.authorId,
+        });
+        seenSet.add(msg.id); // verhindert wiederholtes Verifizieren bei Gossip-Re-Floods
+        return;
+      }
       seenSet.add(msg.id);
       saveSpaceChatMessage(channel.id, msg);
       setChatMessages(prev => [...prev, msg]);
@@ -2974,21 +2991,31 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     setShowMentions(false);
   };
 
-  const sendSpaceChatMsg = (msg: SpaceChatMessage) => {
+  const sendSpaceChatMsg = async (msg: SpaceChatMessage) => {
+    // 1175a: vor dem Senden signieren — WebAuthn-Identitäten und Identitäten
+    // ohne Public-Key passieren die Helper-Funktion unverändert (legacy-Pfad).
+    let signed = msg;
+    if (identity?.publicKeyJwk) {
+      try {
+        signed = await signSpaceChatMessage(msg, getSigningKey(identity), identity.publicKeyJwk);
+      } catch (err) {
+        console.warn("[space-chat] sign failed, sending unsigned", err);
+      }
+    }
     // Gossip: zum SeenSet hinzufügen bevor gesendet wird
-    const seenSet = seenSetsRef.current[msg.channelId];
-    if (seenSet) seenSet.add(msg.id);
-    saveSpaceChatMessage(msg.channelId, msg);
-    setChatMessages(prev => [...prev, msg]);
+    const seenSet = seenSetsRef.current[signed.channelId];
+    if (seenSet) seenSet.add(signed.id);
+    saveSpaceChatMessage(signed.channelId, signed);
+    setChatMessages(prev => [...prev, signed]);
     if (wsRef.current?.readyState === WebSocket.OPEN) {
-      wsRef.current.send(JSON.stringify({ type: "space-chat-msg", msg }));
+      wsRef.current.send(JSON.stringify({ type: "space-chat-msg", msg: signed }));
     }
     if (selectedSpace && openChannel) {
-      const preview = msg.type === "image" ? "[Bild]" : msg.type === "audio" ? "[Sprachnachricht]" : msg.type === "file" ? `[${msg.fileName}]` : msg.text;
+      const preview = signed.type === "image" ? "[Bild]" : signed.type === "audio" ? "[Sprachnachricht]" : signed.type === "file" ? `[${signed.fileName}]` : signed.text;
       updateSpace({
         ...selectedSpace,
         channels: selectedSpace.channels.map(ch =>
-          ch.id === openChannel.id ? { ...ch, lastMessage: preview, lastMessageTime: msg.timestamp } : ch
+          ch.id === openChannel.id ? { ...ch, lastMessage: preview, lastMessageTime: signed.timestamp } : ch
         ),
       });
     }
@@ -3035,8 +3062,8 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
 
     // Also read as dataURL for local display + storage
     const reader = new FileReader();
-    reader.onload = () => {
-      const msg: SpaceChatMessage = {
+    reader.onload = async () => {
+      const base: SpaceChatMessage = {
         id: msgId,
         channelId: openChannel.id,
         authorId: identity.aregolandId,
@@ -3048,6 +3075,17 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
         fileName: file.name,
         fileMime: file.type,
       };
+      // 1175a: lokale Sender-Kopie signieren — die Empfänger-Zustellung läuft
+      // heute noch über space-chat-chunk (unsigniert); wenn der Chunk-
+      // Reassembler nachkommt, kann er denselben Signatur-Helper nutzen.
+      let msg = base;
+      if (identity.publicKeyJwk) {
+        try {
+          msg = await signSpaceChatMessage(base, getSigningKey(identity), identity.publicKeyJwk);
+        } catch (err) {
+          console.warn("[space-chat] sign failed for file message", err);
+        }
+      }
       saveSpaceChatMessage(openChannel.id, msg);
       setChatMessages(prev => [...prev, msg]);
       const preview = type === "image" ? "[Bild]" : `[${file.name}]`;
@@ -5634,8 +5672,18 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                                   </a>
                                 )}
                               </div>
-                              <span className={`text-[10px] text-gray-600 mt-0.5 block ${isMe ? "text-right mr-1" : "ml-1"}`}>
-                                {new Date(msg.timestamp).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
+                              <span className={`text-[10px] text-gray-600 mt-0.5 flex items-center gap-1 ${isMe ? "justify-end mr-1" : "ml-1"}`}>
+                                <span>{new Date(msg.timestamp).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</span>
+                                {isUnsignedMessage(msg) && (
+                                  <span
+                                    title={t('spaces.unsignedMessageHint')}
+                                    aria-label={t('spaces.unsignedMessage')}
+                                    className="inline-flex items-center gap-0.5 text-gray-500"
+                                  >
+                                    <ShieldOff size={10} />
+                                    <span className="italic">{t('spaces.unsignedMessage')}</span>
+                                  </span>
+                                )}
                               </span>
                             </div>
                           </div>

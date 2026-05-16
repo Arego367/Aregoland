@@ -106,6 +106,36 @@ async function signWithJwk(privateKeyJwk: JsonWebKey, data: string): Promise<str
   return btoa(String.fromCharCode(...new Uint8Array(sig)));
 }
 
+/**
+ * Verifiziert eine ECDSA-P-256-Signatur (Base64, raw IEEE-P1363) gegen einen
+ * Public-Key-JWK. Pendant zu `signWithJwk` für Cluster 1175a (Sender-Authentizität
+ * von Raum-Channel-Nachrichten).
+ *
+ * WA1-präfixierte WebAuthn-Signaturen werden hier abgelehnt: WebAuthn-Identitäten
+ * können nicht ohne User-Verification-Touch pro Nachricht signieren — Chat-Pfad
+ * lässt diese deshalb unsigniert (legacy-Behandlung im Caller).
+ */
+export async function verifyData(
+  publicKeyJwk: JsonWebKey,
+  signature: string,
+  data: string,
+): Promise<boolean> {
+  if (!crypto?.subtle) return false;
+  if (signature.startsWith(SIGNATURE_PREFIX_WEBAUTHN)) return false;
+  try {
+    const publicKey = await crypto.subtle.importKey(
+      "jwk", publicKeyJwk, KEY_ALGO, false, ["verify"],
+    );
+    const sig = Uint8Array.from(atob(signature), (c) => c.charCodeAt(0));
+    const encoded = new TextEncoder().encode(data);
+    return crypto.subtle.verify(
+      { name: "ECDSA", hash: "SHA-256" }, publicKey, sig, encoded,
+    );
+  } catch {
+    return false;
+  }
+}
+
 // ── WebAuthn-Pfad (Sub e Phase 2 / 1074a) ────────────────────────────────────
 
 export function isWebAuthnAvailable(): boolean {

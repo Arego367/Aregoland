@@ -1384,6 +1384,8 @@
     "changeRole": "Rolle ändern",
     "removeMember": "Mitglied entfernen",
     "reportMessage": "Nachricht melden",
+    "unsignedMessage": "unsigniert",
+    "unsignedMessageHint": "Diese Nachricht trägt keine Signatur — Absender nicht kryptografisch verifizierbar.",
     "reportMember": "Mitglied melden",
     "reportTargetRole": "Wer soll die Meldung sehen?",
     "reportTargetRoleHint": "Alle Mitglieder mit dieser Rolle bekommen die Meldung in ihrem Meldungen-Tab.",
