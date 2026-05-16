@@ -31,7 +31,7 @@ import { Html5Qrcode } from "html5-qrcode";
 import { DndContext, closestCenter, PointerSensor, TouchSensor, useSensor, useSensors, type DragEndEvent } from "@dnd-kit/core";
 import { SortableContext, verticalListSortingStrategy, useSortable, arrayMove } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
-import { registerPublicSpace, unregisterPublicSpace, searchPublicSpaces, fetchPublicTags, maybeHeartbeat, sendJoinRequest, fetchJoinRequests, respondJoinRequest, loadPendingRequests, savePendingRequest, removePendingRequest, sendSpaceSync, redeemFskCode, maybeFskHeartbeat, enableCaldavToken, disableCaldavToken, buildCaldavFeedUrl, initSpaceSubscription, fetchSpaceSubscription, paySpaceSubscription, setSpaceAutoRenew, type PublicSpace, type JoinRequest, type PendingJoinRequest, type SpaceSyncPayload } from "@/app/lib/spaces-api";
+import { registerPublicSpace, unregisterPublicSpace, searchPublicSpaces, fetchPublicTags, maybeHeartbeat, sendJoinRequest, fetchJoinRequests, respondJoinRequest, loadPendingRequests, savePendingRequest, removePendingRequest, sendSpaceSync, redeemFskCode, maybeFskHeartbeat, enableCaldavToken, disableCaldavToken, buildCaldavFeedUrl, initSpaceSubscription, fetchSpaceSubscription, paySpaceSubscription, setSpaceAutoRenew, type PublicSpace, type JoinRequest, type PendingJoinRequest, type SpaceSyncPayload, type SpaceFeatures } from "@/app/lib/spaces-api";
 import { applyTopUpToSpacePayState, effectiveSpacePayStatus, ensureSpacePayState, makeInitialSpacePayState, spaceDeleteDaysRemaining, spaceGraceDaysRemaining, spaceShowsGraceBanner, spaceShowsSuspendedOverlay, spaceWritesAllowed, type SpacePayStatus } from "@/app/auth/space-subscription";
 import { PAY_TOP_UP_PRICE, formatDateDE as formatPayDateDE, daysUntilIso } from "@/app/lib/pay-status";
 import { loadSubscriptions, subscribeToSpaceCalendar, unsubscribeFromSpaceCalendar, broadcastSpaceCalendar, subscribeSubscriptionsChanged } from "@/app/lib/calendar-subscriptions";
@@ -211,11 +211,95 @@ interface Space {
   paidUntil?: string | null;
   autoRenew?: boolean;
   payStatus?: SpacePayStatus;
+  // Aufgabe 1170a: 11 togglebare Features pro Raum. Bei Neuerstellung kommt das
+  // Set aus der Vorlage (TEMPLATES.defaultFeatures), bei bestehenden Räumen
+  // wird per Migration alles aktiviert (Backward-Compat, keine Regression).
+  features?: SpaceFeatures;
 }
 
 // ── Storage ──
 
 const SPACES_KEY = "aregoland_spaces";
+
+// Aufgabe 1170a: Feature-Defaults.
+// "All on" — Backward-Compat für bestehende Räume. Wer schon Räume nutzt,
+// sieht keine Features verschwinden.
+const ALL_FEATURES_ON: SpaceFeatures = {
+  channels: true,
+  subrooms: true,
+  tasks: true,
+  events: true,
+  news: true,
+  timetable: true,
+  absence: true,
+  customRoles: true,
+  fsk: true,
+  publicVisibility: true,
+  identityRule: true,
+};
+
+// "All off" — Simple-View für die Vorlage „Benutzerdefiniert" (Gründer baut
+// alles selbst auf, indem er Features einzeln anhakt).
+const ALL_FEATURES_OFF: SpaceFeatures = {
+  channels: false,
+  subrooms: false,
+  tasks: false,
+  events: false,
+  news: false,
+  timetable: false,
+  absence: false,
+  customRoles: false,
+  fsk: false,
+  publicVisibility: false,
+  identityRule: false,
+};
+
+/** Normalisiert ein SpaceFeatures-Objekt: füllt fehlende Keys mit dem Fallback auf. */
+function normalizeFeatures(value: unknown, fallback: SpaceFeatures): SpaceFeatures {
+  const v = (value ?? {}) as Partial<SpaceFeatures>;
+  return {
+    channels: v.channels ?? fallback.channels,
+    subrooms: v.subrooms ?? fallback.subrooms,
+    tasks: v.tasks ?? fallback.tasks,
+    events: v.events ?? fallback.events,
+    news: v.news ?? fallback.news,
+    timetable: v.timetable ?? fallback.timetable,
+    absence: v.absence ?? fallback.absence,
+    customRoles: v.customRoles ?? fallback.customRoles,
+    fsk: v.fsk ?? fallback.fsk,
+    publicVisibility: v.publicVisibility ?? fallback.publicVisibility,
+    identityRule: v.identityRule ?? fallback.identityRule,
+  };
+}
+
+// Aufgabe 1170a: Idempotente Einmal-Migration. Räume, die vor 1170a angelegt
+// wurden, haben kein `features`-Feld — die füllen wir hier mit ALL_FEATURES_ON
+// auf, damit Bestandsnutzer keine Regression sehen. Marker verhindert
+// Wiederausführung.
+const SPACE_FEATURES_INIT_MARKER = "aregoland_space_features_init_v1_done";
+
+function migrateSpaceFeaturesV1(): void {
+  try {
+    if (localStorage.getItem(SPACE_FEATURES_INIT_MARKER) === "1") return;
+    const raw = localStorage.getItem(SPACES_KEY);
+    if (raw) {
+      const spaces: Array<Record<string, unknown>> = JSON.parse(raw);
+      let changed = false;
+      for (const s of spaces) {
+        if (!s.features) {
+          s.features = { ...ALL_FEATURES_ON };
+          changed = true;
+        }
+      }
+      if (changed) localStorage.setItem(SPACES_KEY, JSON.stringify(spaces));
+    }
+    localStorage.setItem(SPACE_FEATURES_INIT_MARKER, "1");
+  } catch { /* ignore */ }
+}
+
+// Migration läuft beim Modul-Load (einmalig pro Tab/Session, dann gesperrt
+// durch den Marker). Muss vor dem ersten loadSpaces() laufen.
+migrateSpaceFeaturesV1();
 
 function loadSpaces(): Space[] {
   try {
@@ -241,9 +325,24 @@ function loadSpaces(): Space[] {
           visibleSettingsSections: cr.permissions?.visibleSettingsSections ?? [],
         },
       })),
+      // Aufgabe 1170a: Backward-Compat-Default „alles an" für jeden Raum ohne
+      // features-Feld. Doppelte Sicherung neben der Einmal-Migration:
+      // Race-Conditions oder neu hereinkommende Sync-Räume ohne features
+      // werden hier ebenfalls aufgefangen.
+      features: normalizeFeatures(s.features, ALL_FEATURES_ON),
     }));
   }
   catch { return []; }
+}
+
+/**
+ * Aufgabe 1170a: Permission-Check für das Feature-Toggle-UI.
+ * Founder und Admin dürfen Features an/aus schalten, alle anderen nicht.
+ */
+export function canToggleFeature(space: Pick<Space, "founderId">, member: Pick<SpaceMember, "aregolandId" | "role">): boolean {
+  if (!member) return false;
+  if (space.founderId && member.aregolandId === space.founderId) return true;
+  return member.role === "founder" || member.role === "admin";
 }
 
 // ── Official Aregoland Space (hardcoded, nicht löschbar) ──
@@ -266,6 +365,7 @@ const AREGOLAND_OFFICIAL_SPACE: Space = {
   visibility: "public",
   fsk: 6,
   settings: { membersVisible: false, coHostingAllowed: false, publicJoin: false, idVerification: false },
+  features: { ...ALL_FEATURES_ON },
 };
 
 function createGlobalChannel(spaceId: string): SpaceChannel {
@@ -320,6 +420,10 @@ function buildSyncPayload(space: Space): SpaceSyncPayload {
     paidUntil: space.paidUntil ?? null,
     autoRenew: space.autoRenew ?? true,
     payStatus: space.payStatus,
+    // Aufgabe 1170a: Features ins Sync-Payload. Fallback all-on, falls das
+    // Space-Objekt im Speicher noch kein features-Feld hat (z.B. direkt nach
+    // Migration in einem anderen Tab).
+    features: space.features ?? { ...ALL_FEATURES_ON },
   };
 }
 
@@ -437,6 +541,14 @@ function isHighRole(r: SpaceRole) { return r === "admin"; }
 
 // ── Template Definitions ──
 
+// Aufgabe 1170a: Helper, der ALL_FEATURES_OFF nimmt und einzelne Keys auf
+// true schaltet. Hält die Vorlagen-Defaults kompakt und gut lesbar.
+function featuresFromKeys(...keys: (keyof SpaceFeatures)[]): SpaceFeatures {
+  const f: SpaceFeatures = { ...ALL_FEATURES_OFF };
+  for (const k of keys) f[k] = true;
+  return f;
+}
+
 const TEMPLATES: {
   id: SpaceTemplate;
   icon: typeof Home;
@@ -444,41 +556,49 @@ const TEMPLATES: {
   gradient: string;
   defaultIdentityRule: IdentityRule;
   defaultSettings: Space["settings"];
+  defaultFeatures: SpaceFeatures;
 }[] = [
   {
     id: "family", icon: Home, color: "text-pink-400", gradient: "from-pink-600 to-rose-500",
     defaultIdentityRule: "real_name",
     defaultSettings: { membersVisible: true, coHostingAllowed: false, publicJoin: false, idVerification: false },
+    defaultFeatures: featuresFromKeys("tasks", "events", "absence", "news"),
   },
   {
     id: "school", icon: School, color: "text-blue-400", gradient: "from-blue-600 to-cyan-500",
     defaultIdentityRule: "role_based",
     defaultSettings: { membersVisible: true, coHostingAllowed: true, publicJoin: false, idVerification: true },
+    defaultFeatures: featuresFromKeys("timetable", "tasks", "events", "news", "absence", "fsk"),
   },
   {
     id: "club", icon: Heart, color: "text-orange-400", gradient: "from-orange-600 to-amber-500",
     defaultIdentityRule: "real_name",
     defaultSettings: { membersVisible: true, coHostingAllowed: true, publicJoin: false, idVerification: false },
+    defaultFeatures: featuresFromKeys("events", "tasks", "channels", "news", "absence"),
   },
   {
     id: "work", icon: Briefcase, color: "text-indigo-400", gradient: "from-indigo-600 to-violet-500",
     defaultIdentityRule: "real_name",
     defaultSettings: { membersVisible: true, coHostingAllowed: true, publicJoin: false, idVerification: true },
+    defaultFeatures: featuresFromKeys("channels", "tasks", "customRoles", "news", "absence"),
   },
   {
     id: "government", icon: Landmark, color: "text-emerald-400", gradient: "from-emerald-600 to-teal-500",
     defaultIdentityRule: "real_name",
     defaultSettings: { membersVisible: false, coHostingAllowed: true, publicJoin: true, idVerification: true },
+    defaultFeatures: featuresFromKeys("channels", "news", "events", "publicVisibility"),
   },
   {
     id: "community", icon: Globe, color: "text-purple-400", gradient: "from-purple-600 to-fuchsia-500",
     defaultIdentityRule: "nickname",
     defaultSettings: { membersVisible: true, coHostingAllowed: true, publicJoin: true, idVerification: false },
+    defaultFeatures: featuresFromKeys("channels", "news", "events", "publicVisibility"),
   },
   {
     id: "custom", icon: Wrench, color: "text-gray-400", gradient: "from-gray-600 to-gray-500",
     defaultIdentityRule: "nickname",
     defaultSettings: { membersVisible: true, coHostingAllowed: false, publicJoin: false, idVerification: false },
+    defaultFeatures: { ...ALL_FEATURES_OFF },
   },
 ];
 
@@ -1438,6 +1558,9 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
         createdAt: new Date().toISOString(),
         visibility: "private",
         settings: { ...tmpl.defaultSettings },
+        // Aufgabe 1170a: Beitritt via Einladung — Features kommen via Sync vom
+        // Gründer. Bis dahin alles an (keine Regression beim Joiner).
+        features: { ...ALL_FEATURES_ON },
       };
       const updated = [...spaces, newSpace];
       setSpaces(updated);
@@ -1503,6 +1626,8 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
         members: initialMembers, posts: [], channels: [], subrooms: [], customRoles: [], tags: [],
         guestPermissions: { readChats: true }, createdAt: new Date().toISOString(), visibility: "private",
         settings: { ...tmpl.defaultSettings },
+        // Aufgabe 1170a: Wie beim QR-Beitritt — Features kommen via Sync.
+        features: { ...ALL_FEATURES_ON },
       };
       const updated = [...spaces, newSpace];
       setSpaces(updated); saveSpaces(updated);
@@ -1683,6 +1808,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
       paidUntil: initialPay.paidUntil,
       autoRenew: initialPay.autoRenew,
       payStatus: initialPay.payStatus,
+      features: { ...tmpl.defaultFeatures },
     };
     const updated = [...spaces, space];
     setSpaces(updated);

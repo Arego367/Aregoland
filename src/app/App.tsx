@@ -1730,6 +1730,14 @@ export default function App() {
                   createdAt: new Date().toISOString(),
                   visibility: 'public',
                   settings: { membersVisible: true, coHostingAllowed: true, publicJoin: true, idVerification: false },
+                  // Aufgabe 1170a: Beitrittsanfrage angenommen — bis der erste
+                  // Sync-Payload vom Gründer kommt, sieht der neue Joiner alle
+                  // Features (keine Regression). LWW-Sync überschreibt später.
+                  features: {
+                    channels: true, subrooms: true, tasks: true, events: true,
+                    news: true, timetable: true, absence: true, customRoles: true,
+                    fsk: true, publicVisibility: true, identityRule: true,
+                  },
                 };
                 existing.push(newSpace);
                 localStorage.setItem(SPACES_KEY, JSON.stringify(existing));
@@ -1788,6 +1796,14 @@ export default function App() {
                 guestPermissions: space.guestPermissions ?? { readChats: true },
                 settings: space.settings ?? {},
                 appearance,
+                // Aufgabe 1170a: Features mitschicken. Fallback all-on, falls
+                // das lokal gespeicherte Space-Objekt noch kein features-Feld
+                // hat (Migration nicht gelaufen / anderer Tab).
+                features: space.features ?? {
+                  channels: true, subrooms: true, tasks: true, events: true,
+                  news: true, timetable: true, absence: true, customRoles: true,
+                  fsk: true, publicVisibility: true, identityRule: true,
+                },
               };
               sendSpaceSync(msg.requester_id, payload).catch(() => {});
             }
@@ -1854,6 +1870,14 @@ export default function App() {
               visibility: msg.visibility ?? 'private',
               settings: msg.settings ?? existing[idx]?.settings ?? {},
               createdAt: existing[idx]?.createdAt ?? new Date().toISOString(),
+              // Aufgabe 1170a: Features per LWW übernehmen. shouldAccept (oben)
+              // hat schon entschieden, dass dieser Payload neuer ist — also
+              // gewinnt msg.features. Fehlt das Feld, bleibt der lokale Stand.
+              features: msg.features ?? existing[idx]?.features ?? {
+                channels: true, subrooms: true, tasks: true, events: true,
+                news: true, timetable: true, absence: true, customRoles: true,
+                fsk: true, publicVisibility: true, identityRule: true,
+              },
             };
             if (idx >= 0) {
               existing[idx] = mergedSpace;

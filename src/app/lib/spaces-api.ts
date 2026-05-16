@@ -281,6 +281,24 @@ export function removePendingRequest(spaceId: string) {
 
 export type { SpaceVersionMeta } from './gossip';
 
+// Aufgabe 1170a: Häkchen-Liste pro Raum. Der Gründer wählt bei Raum-Erstellung
+// welche Features sichtbar sind; nachträglich änderbar durch Founder/Admin.
+// 11 togglebare Features — Default für neue Räume kommt aus der Vorlage,
+// bestehende Räume bekommen via Migration alle Features an.
+export interface SpaceFeatures {
+  channels: boolean;
+  subrooms: boolean;
+  tasks: boolean;
+  events: boolean;
+  news: boolean;
+  timetable: boolean;
+  absence: boolean;
+  customRoles: boolean;
+  fsk: boolean;
+  publicVisibility: boolean;
+  identityRule: boolean;
+}
+
 export interface SpaceSyncPayload {
   space_id: string;
   name: string;
@@ -304,6 +322,8 @@ export interface SpaceSyncPayload {
   paidUntil?: string | null;
   autoRenew?: boolean;
   payStatus?: 'trial' | 'active' | 'grace' | 'suspended' | 'deleted_pending';
+  // Aufgabe 1170a: Feature-Häkchen, LWW über versionMeta wie andere Space-Felder.
+  features?: SpaceFeatures;
 }
 
 export async function sendSpaceSync(targetUserId: string, payload: SpaceSyncPayload): Promise<boolean> {
