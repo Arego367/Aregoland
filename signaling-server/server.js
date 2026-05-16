@@ -93,6 +93,11 @@ const FORGEJO_REPO = process.env.FORGEJO_REPO || 'Aregoland/aregoland';
 const FORGEJO_SUPPORT_BOT_TOKEN = process.env.FORGEJO_SUPPORT_BOT_TOKEN || '';
 const SUPPORT_LABEL_DEFAULTS = ['triage', 'support'];
 
+// Aufgabe 1178b: Admin-Token für Slug-Aktivierung/-Ablehnung. Wird per Bearer-
+// Header geprüft (Authorization: Bearer <token>). Ohne gesetzte Variable
+// werden die /admin/* Endpoints mit 503 ausgeliefert.
+const AREGOLAND_ADMIN_TOKEN = process.env.AREGOLAND_ADMIN_TOKEN || '';
+
 // Aufgabe 1178a: URL-Antrag-Flow
 const URL_REQUEST_LABEL_DEFAULTS = ['triage', 'url-request'];
 // Slug-Format: alphanumerisch + Unterstrich + Bindestrich, 3–40 Zeichen
@@ -436,6 +441,10 @@ async function initDb() {
   try { db.run(`ALTER TABLE calendar_feed ADD COLUMN event_end_time TEXT DEFAULT NULL`); } catch {}
   try { db.run(`ALTER TABLE calendar_feed ADD COLUMN description    TEXT DEFAULT NULL`); } catch {}
   try { db.run(`ALTER TABLE calendar_feed ADD COLUMN rrule          TEXT DEFAULT NULL`); } catch {}
+  // Aufgabe 1178b: per-Event public-Flag — nur Events mit is_public = 1 landen
+  // im /public-space/<slug>-Render. CalDAV-Subscriber und Alltag-Layer sehen
+  // weiterhin alle Events (Mitgliedschafts-Permission, gleiches Sicht-Modell).
+  try { db.run(`ALTER TABLE calendar_feed ADD COLUMN is_public INTEGER NOT NULL DEFAULT 0`); } catch {}
 
   // Aufgabe 1137a: Tombstone-Liste für endgültig gelöschte Aregoland-IDs.
   // Enthält ausschließlich den öffentlichen Identifier — keinen Konto-Zustand,
@@ -521,6 +530,29 @@ async function initDb() {
   try { db.run(`CREATE INDEX IF NOT EXISTS idx_space_url_requests_space ON space_url_requests(space_id)`); } catch {}
   try { db.run(`CREATE INDEX IF NOT EXISTS idx_space_url_requests_slug ON space_url_requests(slug_wish)`); } catch {}
   try { db.run(`CREATE INDEX IF NOT EXISTS idx_space_url_requests_gruender ON space_url_requests(gruender_id)`); } catch {}
+  // Aufgabe 1178b: Reject-Grund persistieren, damit der Settings-Tab nach Reload
+  // weiterhin „Antrag abgelehnt: <Grund>" anzeigen kann (Reason kommt vom
+  // /admin/space-url-reject-Body).
+  try { db.run(`ALTER TABLE space_url_requests ADD COLUMN rejection_reason TEXT DEFAULT NULL`); } catch {}
+
+  // Aufgabe 1178b: aktive Slugs — die Aras-bestätigten Aufschalt-Einträge zum
+  // Render-Pfad aregoland.eu/<slug>. Wird beim Admin-Activate angelegt; das
+  // Impressum wird zum Zeitpunkt der Aktivierung aus space_url_requests
+  // hierherkopiert (Snapshot, damit spätere Antrag-Edits den live-Stand nicht
+  // verändern können).
+  db.run(`
+    CREATE TABLE IF NOT EXISTS public_space_urls (
+      slug                TEXT PRIMARY KEY,
+      space_id            TEXT NOT NULL,
+      request_id          INTEGER DEFAULT NULL,
+      granted_at          TEXT NOT NULL,
+      granted_by          TEXT NOT NULL,
+      impressum_name      TEXT NOT NULL,
+      impressum_address   TEXT NOT NULL,
+      impressum_contact   TEXT NOT NULL
+    )
+  `);
+  try { db.run(`CREATE INDEX IF NOT EXISTS idx_public_space_urls_space ON public_space_urls(space_id)`); } catch {}
 }
 
 // ── Abo-Übernahme: Kind erbt Abo vom Verwalter wenn eigenes abgelaufen ──────
@@ -2261,9 +2293,14 @@ const server = createServer(async (req, res) => {
         const eventLocation = ev.event_location ? String(ev.event_location).slice(0, 200) : null;
         const description = ev.description ? String(ev.description).slice(0, 2000) : null;
         const rrule = ev.rrule ? String(ev.rrule).slice(0, 500) : null;
+        // Aufgabe 1178b: per-Event public-Flag (default 0). Client pusht
+        // `public: true` für Posts, die Gründer/Admin als öffentlich markiert
+        // hat (siehe 1171a — SpacePost.public). /public-space/<slug>-Render
+        // filtert anschließend WHERE is_public = 1.
+        const isPublic = ev.public === true || ev.is_public === 1 ? 1 : 0;
         if (!postId || !title || !eventDate) continue;
-        db.run(`INSERT OR REPLACE INTO calendar_feed (space_id, post_id, title, event_date, event_time, event_location, updated_at, event_end_time, description, rrule) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-          [spaceId, postId, title, eventDate, eventTime, eventLocation, now, eventEndTime, description, rrule]);
+        db.run(`INSERT OR REPLACE INTO calendar_feed (space_id, post_id, title, event_date, event_time, event_location, updated_at, event_end_time, description, rrule, is_public) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          [spaceId, postId, title, eventDate, eventTime, eventLocation, now, eventEndTime, description, rrule, isPublic]);
       }
       const subRows = db.exec(`SELECT sub_token FROM calendar_subscriptions WHERE space_id = ?`, [spaceId]);
       const subTokens = subRows.length ? subRows[0].values.map(r => r[0]) : [];
@@ -3572,11 +3609,16 @@ const server = createServer(async (req, res) => {
         res.end(JSON.stringify({ error: 'space_id required' }));
         return;
       }
+      // Aufgabe 1178b: nimmt jetzt auch 'rejected' zurück, damit der Client den
+      // „Antrag abgelehnt"-Hinweis dauerhaft zeigen kann. Wenn parallel zu einem
+      // rejected ein neuer pending/approved-Antrag existiert, gewinnt dieser
+      // (ORDER BY status-Priorität, dann id DESC).
       const rows = db.exec(
-        `SELECT id, slug_wish, forgejo_issue_number, status, created_at, updated_at
+        `SELECT id, slug_wish, forgejo_issue_number, status, created_at, updated_at, rejection_reason
          FROM space_url_requests
-         WHERE space_id = ? AND status IN ('pending','approved')
-         ORDER BY id DESC LIMIT 1`,
+         WHERE space_id = ?
+         ORDER BY CASE status WHEN 'approved' THEN 0 WHEN 'pending' THEN 1 ELSE 2 END, id DESC
+         LIMIT 1`,
         [spaceId]
       );
       if (!rows.length || !rows[0].values.length) {
@@ -3584,11 +3626,12 @@ const server = createServer(async (req, res) => {
         res.end(JSON.stringify({ request: null }));
         return;
       }
-      const [id, slug_wish, issue_number, status, created_at, updated_at] = rows[0].values[0];
+      const [id, slug_wish, issue_number, status, created_at, updated_at, rejection_reason] = rows[0].values[0];
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({
         request: {
           id, slug_wish, forgejo_issue_number: issue_number, status, created_at, updated_at,
+          rejection_reason: rejection_reason || null,
           html_url: issue_number
             ? `${FORGEJO_BASE}/${FORGEJO_REPO}/issues/${issue_number}`
             : null,
@@ -3780,6 +3823,327 @@ const server = createServer(async (req, res) => {
     } catch (e) {
       res.writeHead(500, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ error: 'internal', detail: String(e?.message || e).slice(0, 200) }));
+    }
+    return;
+  }
+
+  // ── Aufgabe 1178b: Slug-Aktivierung / Reject / Public-Render ─────────────────
+  //
+  // /admin/space-url-activate und /admin/space-url-reject sind Aras-only.
+  // Auth: Bearer-Token `AREGOLAND_ADMIN_TOKEN` (env). Ohne gesetzten Token
+  // antwortet der Server mit 503 — Aras setzt ihn manuell in der .env.
+  //
+  // /public-space/<slug> ist öffentlich (kein Auth). Slug-Lookup → Space-ID →
+  // public_spaces-Metadaten + calendar_feed-Events (nur is_public = 1) +
+  // Impressum aus public_space_urls. News-Posts & Channels kommen mit Sub c
+  // über eine eigene Publikations-Pipeline.
+  function checkAdminAuth(req) {
+    if (!AREGOLAND_ADMIN_TOKEN) return { ok: false, status: 503, error: 'admin_token_missing' };
+    const header = req.headers['authorization'] || '';
+    const match = /^Bearer\s+(.+)$/.exec(header.trim());
+    if (!match) return { ok: false, status: 401, error: 'unauthorized' };
+    if (match[1] !== AREGOLAND_ADMIN_TOKEN) return { ok: false, status: 403, error: 'forbidden' };
+    return { ok: true };
+  }
+
+  async function closeUrlRequestIssue(issueNumber, comment) {
+    if (!issueNumber || !FORGEJO_SUPPORT_BOT_TOKEN) return;
+    const authHeaders = {
+      'Authorization': `token ${FORGEJO_SUPPORT_BOT_TOKEN}`,
+      'Accept': 'application/json',
+    };
+    const repoUrl = `${FORGEJO_BASE}/api/v1/repos/${FORGEJO_REPO}`;
+    try {
+      await fetch(`${repoUrl}/issues/${issueNumber}/comments`, {
+        method: 'POST',
+        headers: { ...authHeaders, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ body: comment }),
+      });
+      await fetch(`${repoUrl}/issues/${issueNumber}`, {
+        method: 'PATCH',
+        headers: { ...authHeaders, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ state: 'closed' }),
+      });
+    } catch (e) {
+      console.error('[1178b] Forgejo close failed:', e?.message);
+    }
+  }
+
+  function notifyFounderSpaceUrlChanged(gruenderId, payload) {
+    if (!gruenderId) return;
+    const msg = JSON.stringify({ type: 'space_url_status', ...payload });
+    const sockets = onlineUsers.get(gruenderId);
+    let delivered = false;
+    if (sockets) {
+      for (const ws of sockets) {
+        if (ws.readyState === 1) { try { ws.send(msg); delivered = true; } catch {} }
+      }
+    }
+    if (!delivered) storePending(`inbox:${gruenderId}`, Buffer.from(msg));
+  }
+
+  // ── POST /admin/space-url-activate ─────────────────────────────────────────
+  if (req.method === 'POST' && req.url === '/admin/space-url-activate') {
+    const auth = checkAdminAuth(req);
+    if (!auth.ok) {
+      res.writeHead(auth.status, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ error: auth.error }));
+      return;
+    }
+    try {
+      const body = await readBody(req);
+      let payload;
+      try { payload = JSON.parse(body); } catch {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'invalid_json' }));
+        return;
+      }
+      const requestId = Number(payload.requestId);
+      const finalSlugRaw = typeof payload.finalSlug === 'string' ? payload.finalSlug.toLowerCase().trim() : null;
+      if (!Number.isInteger(requestId) || requestId <= 0) {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'invalid_request_id' }));
+        return;
+      }
+
+      const reqRows = db.exec(
+        `SELECT space_id, gruender_id, slug_wish, impressum_name, impressum_address,
+                impressum_contact, forgejo_issue_number, status
+         FROM space_url_requests WHERE id = ?`,
+        [requestId]
+      );
+      if (!reqRows.length || !reqRows[0].values.length) {
+        res.writeHead(404, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'request_not_found' }));
+        return;
+      }
+      const [spaceId, gruenderId, slugWish, impressumName, impressumAddress, impressumContact, issueNumber, currentStatus] = reqRows[0].values[0];
+      if (currentStatus === 'rejected') {
+        res.writeHead(409, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'already_rejected' }));
+        return;
+      }
+      // Bereits aktiv? Dann ist der Aufruf idempotent — Bestandsdaten zurückgeben.
+      if (currentStatus === 'approved') {
+        const existing = db.exec(`SELECT slug FROM public_space_urls WHERE space_id = ? LIMIT 1`, [spaceId]);
+        const existingSlug = existing.length && existing[0].values.length ? existing[0].values[0][0] : slugWish;
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ ok: true, already_active: true, slug: existingSlug, url: `https://aregoland.eu/${existingSlug}` }));
+        return;
+      }
+
+      const slug = finalSlugRaw || slugWish;
+      if (!SLUG_FORMAT_RE.test(slug)) {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'invalid_slug', reason: 'invalid_format' }));
+        return;
+      }
+      if (RESERVED_URL_SLUGS.has(slug)) {
+        res.writeHead(409, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'invalid_slug', reason: 'reserved' }));
+        return;
+      }
+      // Wenn Aras den Slug ändert, prüfen ob der neue noch frei ist (eigener
+      // Antrag zählt nicht als „belegt").
+      if (finalSlugRaw && finalSlugRaw !== slugWish) {
+        const conflict = db.exec(
+          `SELECT id FROM space_url_requests WHERE slug_wish = ? AND status IN ('pending','approved') AND id != ? LIMIT 1`,
+          [slug, requestId]
+        );
+        if (conflict.length && conflict[0].values.length) {
+          res.writeHead(409, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({ error: 'invalid_slug', reason: 'taken' }));
+          return;
+        }
+        const conflict2 = db.exec(`SELECT slug FROM public_space_urls WHERE slug = ? LIMIT 1`, [slug]);
+        if (conflict2.length && conflict2[0].values.length) {
+          res.writeHead(409, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({ error: 'invalid_slug', reason: 'taken' }));
+          return;
+        }
+      }
+
+      const nowIso = new Date().toISOString();
+      db.run(
+        `INSERT INTO public_space_urls
+         (slug, space_id, request_id, granted_at, granted_by, impressum_name, impressum_address, impressum_contact)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+        [slug, spaceId, requestId, nowIso, 'admin', impressumName, impressumAddress, impressumContact]
+      );
+      db.run(
+        `UPDATE space_url_requests SET status = 'approved', slug_wish = ?, updated_at = ? WHERE id = ?`,
+        [slug, nowIso, requestId]
+      );
+
+      const publicUrl = `https://aregoland.eu/${slug}`;
+      await closeUrlRequestIssue(issueNumber, `Aktiviert unter ${publicUrl}`);
+      notifyFounderSpaceUrlChanged(gruenderId, {
+        space_id: spaceId, status: 'approved', slug, html_url: publicUrl,
+      });
+
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ ok: true, slug, url: publicUrl }));
+    } catch (e) {
+      console.error('[1178b] activate error:', e?.message);
+      res.writeHead(500, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ error: 'internal' }));
+    }
+    return;
+  }
+
+  // ── POST /admin/space-url-reject ───────────────────────────────────────────
+  if (req.method === 'POST' && req.url === '/admin/space-url-reject') {
+    const auth = checkAdminAuth(req);
+    if (!auth.ok) {
+      res.writeHead(auth.status, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ error: auth.error }));
+      return;
+    }
+    try {
+      const body = await readBody(req);
+      let payload;
+      try { payload = JSON.parse(body); } catch {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'invalid_json' }));
+        return;
+      }
+      const requestId = Number(payload.requestId);
+      const reason = typeof payload.reason === 'string' ? payload.reason.trim().slice(0, 500) : '';
+      if (!Number.isInteger(requestId) || requestId <= 0) {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'invalid_request_id' }));
+        return;
+      }
+      const reqRows = db.exec(
+        `SELECT space_id, gruender_id, slug_wish, forgejo_issue_number, status
+         FROM space_url_requests WHERE id = ?`,
+        [requestId]
+      );
+      if (!reqRows.length || !reqRows[0].values.length) {
+        res.writeHead(404, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'request_not_found' }));
+        return;
+      }
+      const [spaceId, gruenderId, slugWish, issueNumber, currentStatus] = reqRows[0].values[0];
+      if (currentStatus === 'approved') {
+        res.writeHead(409, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'already_approved' }));
+        return;
+      }
+      const nowIso = new Date().toISOString();
+      db.run(
+        `UPDATE space_url_requests SET status = 'rejected', rejection_reason = ?, updated_at = ? WHERE id = ?`,
+        [reason || null, nowIso, requestId]
+      );
+      // Slug wird durch das Filter (status IN pending,approved) automatisch frei.
+
+      await closeUrlRequestIssue(issueNumber, `Abgelehnt${reason ? `: ${reason}` : ''} — Slug \`${slugWish}\` wieder freigegeben.`);
+      notifyFounderSpaceUrlChanged(gruenderId, {
+        space_id: spaceId, status: 'rejected', slug: slugWish, reason,
+      });
+
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ ok: true }));
+    } catch (e) {
+      console.error('[1178b] reject error:', e?.message);
+      res.writeHead(500, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ error: 'internal' }));
+    }
+    return;
+  }
+
+  // ── GET /public-space/<slug> ───────────────────────────────────────────────
+  // Öffentlicher Endpoint, kein Auth. Aggregiert public_space_urls (Impressum) +
+  // public_spaces (Metadaten) + calendar_feed (nur is_public = 1). News-Posts
+  // und Channels liefern in dieser Welle einen leeren Block — kommt mit Sub c.
+  const publicSpaceMatch = req.method === 'GET' && req.url?.match(/^\/public-space\/([A-Za-z0-9_-]+)(?:\?.*)?$/);
+  if (publicSpaceMatch) {
+    try {
+      const slug = decodeURIComponent(publicSpaceMatch[1]).toLowerCase();
+      const urlRows = db.exec(
+        `SELECT space_id, granted_at, impressum_name, impressum_address, impressum_contact
+         FROM public_space_urls WHERE slug = ? LIMIT 1`,
+        [slug]
+      );
+      if (!urlRows.length || !urlRows[0].values.length) {
+        res.writeHead(404, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'not_found' }));
+        return;
+      }
+      const [spaceId, grantedAt, impressumName, impressumAddress, impressumContact] = urlRows[0].values[0];
+
+      const spaceRows = db.exec(
+        `SELECT name, beschreibung, sprache, tags, mitgliederzahl, erstellt_am
+         FROM public_spaces WHERE space_id = ? AND oeffentlich = 1 LIMIT 1`,
+        [spaceId]
+      );
+      let space = null;
+      if (spaceRows.length && spaceRows[0].values.length) {
+        const [name, beschreibung, sprache, tags, mitgliederzahl, erstelltAm] = spaceRows[0].values[0];
+        let tagsList = [];
+        try { tagsList = JSON.parse(tags || '[]'); } catch {}
+        space = {
+          id: spaceId, name, description: beschreibung || '', language: sprache || 'de',
+          tags: Array.isArray(tagsList) ? tagsList : [], member_count: mitgliederzahl ?? 0,
+          created_at: erstelltAm,
+        };
+      }
+
+      const eventRows = db.exec(
+        `SELECT post_id, title, event_date, event_time, event_location, event_end_time, description, rrule, updated_at
+         FROM calendar_feed WHERE space_id = ? AND is_public = 1
+         ORDER BY event_date ASC, event_time ASC`,
+        [spaceId]
+      );
+      const events = eventRows.length ? eventRows[0].values.map(([post_id, title, event_date, event_time, event_location, event_end_time, description, rrule, updated_at]) => ({
+        post_id, title, event_date, event_time, event_location, event_end_time, description, rrule, updated_at,
+      })) : [];
+
+      res.writeHead(200, {
+        'Content-Type': 'application/json',
+        // Render-Seite cached 60s — schlanker Hit, aber lebendig genug für Edits.
+        'Cache-Control': 'public, max-age=60',
+      });
+      res.end(JSON.stringify({
+        slug,
+        space,
+        impressum: { name: impressumName, address: impressumAddress, contact: impressumContact },
+        granted_at: grantedAt,
+        events,
+        // Stub-Bereiche (Sub c liefert die Publikations-Pipeline).
+        news: { available: false, items: [] },
+        channels: { available: false, items: [] },
+      }));
+    } catch (e) {
+      console.error('[1178b] public-space error:', e?.message);
+      res.writeHead(500, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ error: 'internal' }));
+    }
+    return;
+  }
+
+  // ── GET /space-url-active/:space_id — Statuscheck (für den Gründer-Client) ─
+  // Wird vom Settings-Tab aufgerufen, um „Aktiv unter …" anzuzeigen UND um die
+  // Einbahnstraße in der Sichtbarkeits-Sektion zu erkennen (Slug aktiv →
+  // Privat-Schalter sperren).
+  const spaceUrlActiveMatch = req.method === 'GET' && req.url?.match(/^\/space-url-active\/([^/?]+)(?:\?.*)?$/);
+  if (spaceUrlActiveMatch) {
+    try {
+      const spaceId = decodeURIComponent(spaceUrlActiveMatch[1]);
+      const rows = db.exec(
+        `SELECT slug, granted_at FROM public_space_urls WHERE space_id = ? LIMIT 1`,
+        [spaceId]
+      );
+      if (!rows.length || !rows[0].values.length) {
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ active: false }));
+        return;
+      }
+      const [slug, grantedAt] = rows[0].values[0];
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ active: true, slug, granted_at: grantedAt, url: `https://aregoland.eu/${slug}` }));
+    } catch {
+      res.writeHead(500); res.end();
     }
     return;
   }

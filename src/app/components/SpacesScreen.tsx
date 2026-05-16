@@ -1437,6 +1437,18 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedSpace?.id, view, activeTab]);
 
+  // 1178b: WS-Push „space_url_status" triggert ein Re-Fetch — der Settings-Tab
+  // soll den neuen Stand ohne Reload zeigen, sobald Aras aktiviert/ablehnt.
+  useEffect(() => {
+    const handler = (ev: Event) => {
+      const detail = (ev as CustomEvent).detail;
+      if (!detail || !selectedSpace || detail.space_id !== selectedSpace.id) return;
+      fetchSpaceUrlRequest(selectedSpace.id).then(req => setUrlRequest(req));
+    };
+    window.addEventListener('aregoland-space-url-status', handler);
+    return () => window.removeEventListener('aregoland-space-url-status', handler);
+  }, [selectedSpace?.id]);
+
   // Aufgabe 1082: beim Mount Snapshot aller eigenen öffentlichen Räume an Subscriber pushen.
   // Damit wird der server-seitige Feed-Cache initial seeded — sonst sehen frisch
   // abonnierte Clients leere Listen, bis der nächste Event-Post passiert.
@@ -1455,6 +1467,10 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
               event_time: p.eventTime ?? null,
               event_location: p.eventLocation ?? null,
               description: p.text ?? null,
+              // Aufgabe 1178b: public-Flag im Seed mitsenden, damit der erste
+              // Server-Cache nach App-Start nicht alle Events als „öffentlich"
+              // im Public-Render zeigt.
+              public: !!p.public,
             }));
           if (events.length > 0) broadcastSpaceCalendar(s.id, events).catch(() => {});
         }
@@ -2665,6 +2681,9 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
         event_time: p.eventTime ?? null,
         event_location: p.eventLocation ?? null,
         description: p.text ?? null,
+        // Aufgabe 1178b: public-Flag zum Server tunneln (steuert Sichtbarkeit
+        // unter aregoland.eu/<slug>).
+        public: !!p.public,
       }));
     broadcastSpaceCalendar(space.id, events).catch(() => {});
   }, []);
@@ -7626,13 +7645,33 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                     <p className="text-[10px] font-bold text-gray-600 uppercase tracking-widest px-2 mb-2">{t('spaces.settingsGroupAccess')}</p>
                     <div className="rounded-2xl overflow-hidden border border-gray-700/40 divide-y divide-gray-700/40">
                   <SettingsSection id="visibility" icon={<Eye size={16} />} title="Sichtbarkeit" visible={canSeeSection("visibility")} isOpen={settingsOpen["visibility"] ?? false} onToggle={() => toggleSection("visibility")}>
+                      {/* 1178b: Einbahnstraße — sobald eine öffentliche URL aktiv ist, darf
+                          die Sichtbarkeit nicht mehr auf privat zurückgestellt werden.
+                          Was server-readable war, lässt sich nicht mehr „ungeheimen". */}
+                      {(() => {
+                        const urlActive = urlRequest?.status === 'approved';
+                        if (!urlActive) return null;
+                        return (
+                          <div className="bg-amber-500/10 border border-amber-500/20 rounded-xl p-3 mb-3">
+                            <p className="text-[11px] text-amber-300/90 leading-relaxed">
+                              {t('spaces.visibilityLockedByUrl', { defaultValue: 'Dieser Raum hat eine öffentliche URL — Sichtbarkeit kann nicht mehr reduziert werden. Wenn du das willst, lösche den Raum.' })}
+                            </p>
+                          </div>
+                        );
+                      })()}
                       <div className="flex gap-2">
                         {([
                           { id: "public" as const, label: "Öffentlich", icon: <Globe size={14} />, desc: "In der Suche sichtbar" },
                           { id: "private" as const, label: "Privat", icon: <EyeOff size={14} />, desc: "Nur per Einladung" },
-                        ]).map(opt => (
+                        ]).map(opt => {
+                          const urlActive = urlRequest?.status === 'approved';
+                          // Privat-Button bei aktivem Slug deaktiviert.
+                          const disabled = urlActive && opt.id === 'private';
+                          return (
                           <button key={opt.id}
+                            disabled={disabled}
                             onClick={async () => {
+                              if (disabled) return;
                               const updated = { ...selectedSpace, visibility: opt.id };
                               saveSettings(updated);
                               if (opt.id === "public" && identity) {
@@ -7650,7 +7689,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                                 await unregisterPublicSpace(selectedSpace.id, identity.aregolandId);
                               }
                             }}
-                            className={`flex-1 flex flex-col items-center gap-1.5 p-3 rounded-xl border transition-all ${
+                            className={`flex-1 flex flex-col items-center gap-1.5 p-3 rounded-xl border transition-all disabled:opacity-40 disabled:cursor-not-allowed ${
                               (selectedSpace.visibility ?? "private") === opt.id
                                 ? "border-blue-500/50 bg-blue-500/10 text-blue-400"
                                 : "border-gray-700/50 bg-gray-800/50 text-gray-500 hover:border-gray-600"
@@ -7659,7 +7698,8 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                             <span className="text-xs font-bold">{opt.label}</span>
                             <span className="text-[10px] opacity-70">{opt.desc}</span>
                           </button>
-                        ))}
+                          );
+                        })}
                       </div>
 
                       {/* Hinweis: welche Daten gemeldet werden */}
@@ -7782,14 +7822,34 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                               </div>
                             </div>
                           )}
+                          {/* 1178b: Antrag abgelehnt — Status + Grund, neuer Antrag möglich */}
+                          {urlRequest && status === "rejected" && (
+                            <div className="flex items-start gap-3 bg-red-500/10 border border-red-500/20 rounded-xl p-3">
+                              <div className="w-3 h-3 rounded-full bg-red-400 mt-1 shrink-0" />
+                              <div className="flex-1 min-w-0">
+                                <p className="text-sm font-medium text-red-300">
+                                  {t('spaces.publicUrlStatusRejected', { defaultValue: 'Antrag abgelehnt' })}
+                                </p>
+                                {urlRequest.rejection_reason ? (
+                                  <p className="text-[11px] text-red-300/80 leading-relaxed mt-0.5">{urlRequest.rejection_reason}</p>
+                                ) : (
+                                  <p className="text-[10px] text-red-300/60 leading-relaxed mt-0.5">
+                                    {t('spaces.publicUrlStatusRejectedHint', { defaultValue: 'Du kannst einen neuen Antrag stellen.' })}
+                                  </p>
+                                )}
+                              </div>
+                            </div>
+                          )}
 
                           {/* Erklärung */}
                           <div className="bg-blue-500/10 border border-blue-500/20 rounded-xl p-3">
                             <p className="text-xs text-blue-300/80 leading-relaxed">{t('spaces.publicUrlExplanation')}</p>
                           </div>
 
-                          {/* Antrag-Button-Bereich (nur wenn kein laufender Antrag) */}
-                          {!urlRequest && (
+                          {/* Antrag-Button-Bereich (kein laufender Antrag ODER vorheriger
+                              wurde abgelehnt — 1178b: Reject macht den Slug wieder frei,
+                              also darf der Gründer einen neuen Antrag stellen). */}
+                          {(!urlRequest || status === "rejected") && (
                             <>
                               {!isPublic && (
                                 <div className="bg-amber-500/10 border border-amber-500/20 rounded-xl p-3 space-y-2">

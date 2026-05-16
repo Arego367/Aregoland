@@ -577,6 +577,27 @@ export interface SpaceUrlRequest {
   created_at: string;
   updated_at: string;
   html_url: string | null;
+  // Aufgabe 1178b: Reject-Grund (vom Admin-Reject-Body) — wird im Settings-Tab
+  // als Sub-Hinweis unter „Antrag abgelehnt" angezeigt.
+  rejection_reason?: string | null;
+}
+
+/** Aufgabe 1178b: aktiver Slug für einen Raum, falls Admin schon freigeschaltet hat. */
+export interface SpaceUrlActive {
+  active: boolean;
+  slug?: string;
+  granted_at?: string;
+  url?: string;
+}
+
+export async function fetchSpaceUrlActive(spaceId: string): Promise<SpaceUrlActive> {
+  try {
+    const res = await fetch(`${BASE}/space-url-active/${encodeURIComponent(spaceId)}`);
+    if (!res.ok) return { active: false };
+    return await res.json();
+  } catch {
+    return { active: false };
+  }
 }
 
 /** Prüft, ob ein Slug für die öffentliche URL noch verfügbar ist. */

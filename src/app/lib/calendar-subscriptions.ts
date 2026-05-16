@@ -214,6 +214,11 @@ export async function broadcastSpaceCalendar(spaceId: string, events: Array<{
   event_end_time?: string | null;
   description?: string | null;
   rrule?: string | null;
+  // Aufgabe 1178b: per-Event public-Flag — landet als `is_public` in
+  // calendar_feed und steuert die Sichtbarkeit unter aregoland.eu/<slug>.
+  // Andere Konsumenten (CalDAV-Token-Subscribers, Alltag-Layer) ignorieren
+  // den Flag und sehen weiterhin alle Events.
+  public?: boolean;
 }>): Promise<boolean> {
   try {
     const res = await fetch(`${BASE}/spaces/${encodeURIComponent(spaceId)}/calendar-broadcast`, {

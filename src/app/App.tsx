@@ -1582,6 +1582,38 @@ export default function App() {
           return;
         }
 
+        // Aufgabe 1178b: Slug-Aktivierung/Ablehnung. SpacesScreen lauscht auf das
+        // CustomEvent und refetcht den URL-Antrag-Stand für den passenden Space.
+        // payload: { space_id, status: 'approved' | 'rejected', slug, html_url?, reason? }
+        if (msg.type === 'space_url_status' && msg.space_id) {
+          try {
+            window.dispatchEvent(new CustomEvent('aregoland-space-url-status', {
+              detail: {
+                space_id: msg.space_id,
+                status: msg.status,
+                slug: msg.slug,
+                html_url: msg.html_url ?? null,
+                reason: msg.reason ?? null,
+              },
+            }));
+          } catch {}
+          const toastEl = document.createElement('div');
+          if (msg.status === 'approved' && msg.slug) {
+            toastEl.className = 'fixed top-4 left-1/2 -translate-x-1/2 z-50 bg-green-600 text-white px-5 py-2.5 rounded-xl shadow-2xl text-sm font-medium max-w-sm text-center';
+            toastEl.textContent = `Deine öffentliche URL ist aktiv: aregoland.eu/${msg.slug}`;
+          } else if (msg.status === 'rejected') {
+            toastEl.className = 'fixed top-4 left-1/2 -translate-x-1/2 z-50 bg-red-600 text-white px-5 py-2.5 rounded-xl shadow-2xl text-sm font-medium max-w-sm text-center';
+            toastEl.textContent = msg.reason
+              ? `Dein URL-Antrag wurde abgelehnt: ${msg.reason}`
+              : 'Dein URL-Antrag wurde abgelehnt.';
+          } else {
+            return;
+          }
+          document.body.appendChild(toastEl);
+          setTimeout(() => toastEl.remove(), 6000);
+          return;
+        }
+
         // Verwalter: Kind hat eigene Felder bearbeitet (Nickname, Social Media ab FSK 16)
         if (msg.type === 'child_profile_self_edit' && msg.child_id && msg.profile) {
           try {
