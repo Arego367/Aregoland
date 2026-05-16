@@ -458,6 +458,29 @@ async function initDb() {
       computed_at TEXT NOT NULL
     )
   `);
+
+  // Aufgabe 1176: Soft-Block-Tabelle (Niu Niu Niu). Eskalations-Stufe vor dem
+  // permanenten EUDI-Hash-Bann — eine spezifische Aktion ist für 1–N Tage
+  // gesperrt, App selbst bleibt nutzbar. Status-Maschine: 'active' → 'expired'
+  // (durch Maintenance-Tick) oder 'revoked' (durch Admin). Counter pro
+  // aregoland_id liefert die 3-Stufen-Eskalation (30d/90d-Fenster).
+  db.run(`
+    CREATE TABLE IF NOT EXISTS aregoland_soft_blocks (
+      id            TEXT PRIMARY KEY,
+      aregoland_id  TEXT NOT NULL,
+      scope         TEXT NOT NULL,
+      scope_target  TEXT NOT NULL,
+      reason        TEXT NOT NULL DEFAULT '',
+      set_by        TEXT NOT NULL,
+      set_at        TEXT NOT NULL,
+      expires_at    TEXT NOT NULL,
+      status        TEXT NOT NULL DEFAULT 'active',
+      revoked_at    TEXT,
+      revoked_by    TEXT
+    )
+  `);
+  try { db.run(`CREATE INDEX IF NOT EXISTS idx_soft_blocks_aregoland ON aregoland_soft_blocks(aregoland_id, status)`); } catch {}
+  try { db.run(`CREATE INDEX IF NOT EXISTS idx_soft_blocks_scope ON aregoland_soft_blocks(aregoland_id, scope, scope_target, status)`); } catch {}
 }
 
 // ── Abo-Übernahme: Kind erbt Abo vom Verwalter wenn eigenes abgelaufen ──────
@@ -1135,6 +1158,109 @@ async function runSpacePayStatusTickSubC() {
   return { transitions, deleted };
 }
 
+// ── Aufgabe 1176: Soft-Block-Mechanik ────────────────────────────────────────
+// Status-Maschine: 'active' → 'expired' (Maintenance-Tick) oder 'revoked'
+// (Admin). Helper liefern Lese- und Enforcement-Pfade.
+
+function softBlockRowToObject(row) {
+  return {
+    id: row[0],
+    aregoland_id: row[1],
+    scope: row[2],
+    scope_target: row[3],
+    reason: row[4] ?? '',
+    set_by: row[5],
+    set_at: row[6],
+    expires_at: row[7],
+    status: row[8],
+    revoked_at: row[9] ?? null,
+    revoked_by: row[10] ?? null,
+  };
+}
+
+function listSoftBlocksForUser(aregolandId, { includeInactive = false } = {}) {
+  if (!db || !aregolandId) return [];
+  const sql = includeInactive
+    ? `SELECT id, aregoland_id, scope, scope_target, reason, set_by, set_at, expires_at, status, revoked_at, revoked_by
+       FROM aregoland_soft_blocks WHERE aregoland_id = ? ORDER BY set_at DESC`
+    : `SELECT id, aregoland_id, scope, scope_target, reason, set_by, set_at, expires_at, status, revoked_at, revoked_by
+       FROM aregoland_soft_blocks WHERE aregoland_id = ? AND status = 'active' ORDER BY set_at DESC`;
+  const res = db.exec(sql, [aregolandId]);
+  if (!res.length) return [];
+  return res[0].values.map(softBlockRowToObject);
+}
+
+// Liefert einen aktiven Block (nicht abgelaufen) für genau einen Scope + Target,
+// oder null. Wird bei jeder Schreib-Operation aufgerufen (siehe /space-sync).
+function findActiveSoftBlock(aregolandId, scope, scopeTarget) {
+  if (!db || !aregolandId || !scope) return null;
+  const nowIso = new Date().toISOString();
+  const res = db.exec(
+    `SELECT id, aregoland_id, scope, scope_target, reason, set_by, set_at, expires_at, status, revoked_at, revoked_by
+     FROM aregoland_soft_blocks
+     WHERE aregoland_id = ? AND scope = ? AND scope_target = ? AND status = 'active' AND expires_at > ?
+     ORDER BY expires_at DESC LIMIT 1`,
+    [aregolandId, scope, scopeTarget, nowIso]
+  );
+  if (!res.length || !res[0].values.length) return null;
+  return softBlockRowToObject(res[0].values[0]);
+}
+
+// Counter pro Aregoland-ID innerhalb eines Zeitfensters — für die 3-Stufen-
+// Eskalation. Zählt alle gesetzten (nicht widerrufenen) Blocks unabhängig vom
+// Status, da auch abgelaufene Blocks für die Eskalation zählen.
+function countSoftBlocksSince(aregolandId, sinceIso) {
+  if (!db || !aregolandId) return 0;
+  const res = db.exec(
+    `SELECT COUNT(*) FROM aregoland_soft_blocks
+     WHERE aregoland_id = ? AND status != 'revoked' AND set_at >= ?`,
+    [aregolandId, sinceIso]
+  );
+  if (!res.length || !res[0].values.length) return 0;
+  return res[0].values[0][0] | 0;
+}
+
+// Schlägt anhand der bestehenden Blocks die nächste Dauer vor (Tage).
+// Stufe 1: 1–2 Tage frei wählbar (Default 1).
+// Stufe 2: >=1 Soft-Block innerhalb 30 Tagen → 7 Tage.
+// Stufe 3: >=1 Soft-Block innerhalb 90 Tagen ZUSÄTZLICH zu Stufe-2-Treffer → 30 Tage.
+function suggestSoftBlockDurationDays(aregolandId) {
+  const now = Date.now();
+  const since30 = new Date(now - 30 * 24 * 60 * 60 * 1000).toISOString();
+  const since90 = new Date(now - 90 * 24 * 60 * 60 * 1000).toISOString();
+  const count30 = countSoftBlocksSince(aregolandId, since30);
+  const count90 = countSoftBlocksSince(aregolandId, since90);
+  if (count90 >= 2 && count30 >= 1) return { stage: 3, days: 30, count30, count90 };
+  if (count30 >= 1) return { stage: 2, days: 7, count30, count90 };
+  return { stage: 1, days: 1, count30, count90 };
+}
+
+function markExpiredSoftBlocks() {
+  if (!db) return 0;
+  const nowIso = new Date().toISOString();
+  try {
+    // SQLite (better-sqlite3) hat keinen direkten changes()-Return-Wert über
+    // die exec()-Schicht — wir zählen vorher die Treffer für das Log.
+    const res = db.exec(
+      `SELECT COUNT(*) FROM aregoland_soft_blocks WHERE status = 'active' AND expires_at <= ?`,
+      [nowIso]
+    );
+    const n = (res.length && res[0].values.length) ? (res[0].values[0][0] | 0) : 0;
+    if (n > 0) {
+      db.run(
+        `UPDATE aregoland_soft_blocks SET status = 'expired' WHERE status = 'active' AND expires_at <= ?`,
+        [nowIso]
+      );
+    }
+    return n;
+  } catch (err) {
+    console.error('[Soft-Block-1176] Expire-Tick fehlgeschlagen:', err.message);
+    return 0;
+  }
+}
+
+const VALID_SOFT_BLOCK_SCOPES = new Set(['space-post', 'space-call', 'world-post', 'message-send']);
+
 // Cronjob: täglich inaktive Spaces löschen (älter als 30 Tage) + abgelaufene Directory-Einträge (3 Tage)
 function runMaintenanceTick() {
   if (!db) return;
@@ -1171,6 +1297,10 @@ function runMaintenanceTick() {
   runSpacePayStatusTickSubC().catch((err) => {
     console.error('[Space-Pay-Tick-1168c] unerwarteter Fehler:', err.message);
   });
+  // Aufgabe 1176: Soft-Blocks mit abgelaufenem expires_at auf 'expired' setzen.
+  try { markExpiredSoftBlocks(); } catch (err) {
+    console.error('[Soft-Block-1176] Tick-Aufruf fehlgeschlagen:', err.message);
+  }
   // Audit-Log: Einträge älter als 90 Tage automatisch löschen
   const auditCutoff = new Date(Date.now() - 90 * 24 * 60 * 60 * 1000).toISOString();
   db.run(`DELETE FROM guardian_audit_log WHERE zeitstempel < ?`, [auditCutoff]);
@@ -2737,6 +2867,29 @@ const server = createServer(async (req, res) => {
         }
       }
 
+      // Aufgabe 1176: Soft-Block-Enforcement. Wenn ein Sender (x-aregoland-id)
+      // für diesen Raum mit scope='space-post' gesperrt ist, wird der Sync
+      // abgelehnt. Damit findet die gemeldete Nachricht nicht den Weg zu
+      // anderen Mitgliedern. Andere Felder (Settings/Members-Listen) reisen
+      // ebenfalls über diesen Endpoint — aber der Aufrufer hat dann ohnehin
+      // keine Berechtigung, sie zu setzen; Soft-Block bleibt der Standard-
+      // Filter für „darfst hier nichts mehr schreiben".
+      const callerId = req.headers['x-aregoland-id'];
+      if (callerId && typeof callerId === 'string' && payload.space_id) {
+        const block = findActiveSoftBlock(callerId, 'space-post', payload.space_id);
+        if (block) {
+          res.writeHead(403, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({
+            error: 'soft_blocked',
+            scope: block.scope,
+            scope_target: block.scope_target,
+            expires_at: block.expires_at,
+            reason: block.reason,
+          }));
+          return;
+        }
+      }
+
       const msg = JSON.stringify({ type: 'space_sync', ...payload });
 
       // Online per WebSocket
@@ -2757,6 +2910,145 @@ const server = createServer(async (req, res) => {
       res.end(JSON.stringify({ ok: true, delivered }));
     } catch {
       res.writeHead(400); res.end();
+    }
+    return;
+  }
+
+  // ── Aufgabe 1176: Soft-Block-Endpoints (Niu Niu Niu) ──────────────────────
+  //
+  // Setzen, Listen und Widerruf von Soft-Blocks. Auth-Modell wie der Rest des
+  // Servers: x-aregoland-id-Header für den Aufrufer (Setzer/Mitglied). Die
+  // eigentliche Berechtigung (Founder/Admin) prüft der Client — Server vertraut
+  // wie bei anderen Endpoints auf die ID-Konsistenz; Missbrauch ist im Profil-
+  // Audit sichtbar (set_by ist persistiert).
+
+  // POST /soft-block — neuen Block setzen.
+  if (req.method === 'POST' && req.url === '/soft-block') {
+    try {
+      const body = await readBody(req);
+      const parsed = JSON.parse(body || '{}');
+      const { aregoland_id, scope, scope_target, reason, duration_days, set_by } = parsed;
+      if (!aregoland_id || !scope || !scope_target || !set_by) {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'aregoland_id, scope, scope_target, set_by erforderlich' }));
+        return;
+      }
+      if (!VALID_SOFT_BLOCK_SCOPES.has(scope)) {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'unbekannter scope', allowed: [...VALID_SOFT_BLOCK_SCOPES] }));
+        return;
+      }
+      const days = Number(duration_days);
+      if (!Number.isFinite(days) || days <= 0 || days > 90) {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'duration_days muss zwischen 0 und 90 liegen' }));
+        return;
+      }
+      const id = `sb-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+      const now = new Date();
+      const expiresAt = new Date(now.getTime() + days * 24 * 60 * 60 * 1000);
+      db.run(
+        `INSERT INTO aregoland_soft_blocks (id, aregoland_id, scope, scope_target, reason, set_by, set_at, expires_at, status)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'active')`,
+        [id, String(aregoland_id), String(scope), String(scope_target), String(reason ?? ''), String(set_by), now.toISOString(), expiresAt.toISOString()]
+      );
+      // Online-Empfang: dem Betroffenen Bescheid geben, damit seine UI live
+      // den neuen Block anzeigt (und ggf. laufende Aktionen zurückzieht).
+      const userSockets = onlineUsers.get(String(aregoland_id));
+      if (userSockets) {
+        const msg = JSON.stringify({ type: 'soft_block_set', id, scope, scope_target, expires_at: expiresAt.toISOString(), reason: reason ?? '' });
+        for (const ws of userSockets) {
+          if (ws.readyState === 1) ws.send(msg);
+        }
+      }
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({
+        ok: true,
+        block: {
+          id, aregoland_id, scope, scope_target,
+          reason: String(reason ?? ''),
+          set_by, set_at: now.toISOString(), expires_at: expiresAt.toISOString(),
+          status: 'active',
+        },
+      }));
+    } catch (err) {
+      console.error('[Soft-Block-1176] POST /soft-block fehlgeschlagen:', err.message);
+      res.writeHead(400, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ error: 'invalid' }));
+    }
+    return;
+  }
+
+  // GET /soft-blocks?aregoland_id=... — Blocks für eine ID listen.
+  // include_inactive=1 fügt expired/revoked hinzu (für Audit/History-Sicht).
+  if (req.method === 'GET' && req.url.startsWith('/soft-blocks')) {
+    try {
+      const url = new URL(req.url, 'http://x');
+      const aregolandId = url.searchParams.get('aregoland_id');
+      if (!aregolandId) {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'aregoland_id erforderlich' }));
+        return;
+      }
+      const includeInactive = url.searchParams.get('include_inactive') === '1';
+      const blocks = listSoftBlocksForUser(aregolandId, { includeInactive });
+      const suggestion = suggestSoftBlockDurationDays(aregolandId);
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ blocks, suggestion }));
+    } catch (err) {
+      console.error('[Soft-Block-1176] GET /soft-blocks fehlgeschlagen:', err.message);
+      res.writeHead(500, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ error: 'internal' }));
+    }
+    return;
+  }
+
+  // POST /soft-block/<id>/revoke — Block widerrufen (Admin-Aktion).
+  if (req.method === 'POST' && /^\/soft-block\/[^/]+\/revoke$/.test(req.url)) {
+    try {
+      const id = req.url.split('/')[2];
+      const body = await readBody(req);
+      const parsed = JSON.parse(body || '{}');
+      const revokedBy = parsed.revoked_by;
+      if (!revokedBy) {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'revoked_by erforderlich' }));
+        return;
+      }
+      const rows = db.exec(
+        `SELECT aregoland_id, scope, scope_target, status FROM aregoland_soft_blocks WHERE id = ?`,
+        [id]
+      );
+      if (!rows.length || !rows[0].values.length) {
+        res.writeHead(404, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'not_found' }));
+        return;
+      }
+      const [aregolandId, scope, scopeTarget, status] = rows[0].values[0];
+      if (status !== 'active') {
+        res.writeHead(409, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'not_active', status }));
+        return;
+      }
+      const now = new Date().toISOString();
+      db.run(
+        `UPDATE aregoland_soft_blocks SET status = 'revoked', revoked_at = ?, revoked_by = ? WHERE id = ?`,
+        [now, String(revokedBy), id]
+      );
+      // Push: den Betroffenen über den Widerruf informieren.
+      const userSockets = onlineUsers.get(String(aregolandId));
+      if (userSockets) {
+        const msg = JSON.stringify({ type: 'soft_block_revoked', id, scope, scope_target: scopeTarget });
+        for (const ws of userSockets) {
+          if (ws.readyState === 1) ws.send(msg);
+        }
+      }
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ ok: true, id, status: 'revoked', revoked_at: now }));
+    } catch (err) {
+      console.error('[Soft-Block-1176] POST /soft-block/.../revoke fehlgeschlagen:', err.message);
+      res.writeHead(400, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ error: 'invalid' }));
     }
     return;
   }
@@ -5480,6 +5772,23 @@ wss.on('connection', (ws, req) => {
         const spaceId = roomId.replace('space-call:', '');
         if (!spaceId) return;
 
+        // Aufgabe 1176: Soft-Block — Mitglied darf in diesem Raum keine Anrufe
+        // beitreten. Konto/App selbst bleiben nutzbar, nur diese spezifische
+        // Aktion (space-call in genau diesem Raum) ist gesperrt.
+        const callBlock = findActiveSoftBlock(session.aregoland_id, 'space-call', spaceId);
+        if (callBlock) {
+          ws.send(JSON.stringify({
+            type: 'space_call_error',
+            error: 'soft_blocked',
+            scope: callBlock.scope,
+            scope_target: callBlock.scope_target,
+            expires_at: callBlock.expires_at,
+            reason: callBlock.reason,
+            message: 'Diese Aktion ist gesperrt bis ' + new Date(callBlock.expires_at).toLocaleString('de-DE'),
+          }));
+          return;
+        }
+
         // Kinderschutz: calls_enabled prüfen
         const authRows = db.exec(
           `SELECT calls_enabled, max_call_participants FROM user_auth WHERE aregoland_id = ?`,
@@ -6382,6 +6691,39 @@ wss.on('connection', (ws, req) => {
         }));
       } catch {}
       return;
+    }
+
+    // Aufgabe 1176: Soft-Block für space-chat:/space-call:-Räume. Der Sender
+    // bekommt einen klaren Fehler — der Relay-Pfad wird nicht ausgeführt.
+    if (senderSession && roomId) {
+      let blockScope = null;
+      let blockSpaceId = null;
+      if (roomId.startsWith('space-chat:')) {
+        blockScope = 'space-post';
+        // Räume: space-chat:<spaceId>:<channelId>
+        blockSpaceId = roomId.slice('space-chat:'.length).split(':')[0];
+      } else if (roomId.startsWith('space-meta:')) {
+        blockScope = 'space-post';
+        blockSpaceId = roomId.slice('space-meta:'.length).split(':')[0];
+      } else if (roomId.startsWith('space-call:')) {
+        blockScope = 'space-call';
+        blockSpaceId = roomId.slice('space-call:'.length).split(':')[0];
+      }
+      if (blockScope && blockSpaceId) {
+        const block = findActiveSoftBlock(senderSession.aregoland_id, blockScope, blockSpaceId);
+        if (block) {
+          try {
+            ws.send(JSON.stringify({
+              type: 'soft_block_blocked',
+              scope: block.scope,
+              scope_target: block.scope_target,
+              expires_at: block.expires_at,
+              reason: block.reason,
+            }));
+          } catch {}
+          return;
+        }
+      }
     }
 
     const text = raw.toString();

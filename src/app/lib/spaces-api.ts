@@ -370,16 +370,59 @@ export interface SpaceSyncPayload {
   }[];
 }
 
-export async function sendSpaceSync(targetUserId: string, payload: SpaceSyncPayload): Promise<boolean> {
+// 1176: Soft-Block kann ein Sync verweigern — diese Detail-Info bleibt erhalten,
+// damit Aufrufer dem Nutzer eine Inline-Meldung „gesperrt bis [Datum]" zeigen
+// können, statt eines technischen Fehlers. Ältere Aufrufer dürfen weiterhin
+// nur `ok` lesen.
+export interface SpaceSyncResult {
+  ok: boolean;
+  softBlock?: {
+    scope: string;
+    scope_target: string;
+    expires_at: string;
+    reason: string;
+  };
+}
+
+export async function sendSpaceSync(targetUserId: string, payload: SpaceSyncPayload): Promise<SpaceSyncResult> {
   try {
+    // Identität wird in den `x-aregoland-id`-Header übernommen, damit das
+    // Soft-Block-Enforcement auf der Server-Seite den Aufrufer erkennt.
+    let aregolandHeader: string | undefined;
+    try {
+      const raw = localStorage.getItem('aregoland_identity');
+      if (raw) {
+        const parsed = JSON.parse(raw) as { aregolandId?: string };
+        if (parsed?.aregolandId) aregolandHeader = parsed.aregolandId;
+      }
+    } catch { /* identity nicht lesbar → ohne Header senden */ }
+    const headers: Record<string, string> = { ...JSON_HEADERS };
+    if (aregolandHeader) headers['x-aregoland-id'] = aregolandHeader;
     const res = await fetch(`${BASE}/space-sync`, {
       method: 'POST',
-      headers: JSON_HEADERS,
+      headers,
       body: JSON.stringify({ target_user_id: targetUserId, payload }),
     });
-    return res.ok;
+    if (res.ok) return { ok: true };
+    if (res.status === 403) {
+      try {
+        const data = await res.json();
+        if (data?.error === 'soft_blocked') {
+          return {
+            ok: false,
+            softBlock: {
+              scope: String(data.scope ?? ''),
+              scope_target: String(data.scope_target ?? ''),
+              expires_at: String(data.expires_at ?? ''),
+              reason: String(data.reason ?? ''),
+            },
+          };
+        }
+      } catch { /* JSON-Parse fehlgeschlagen → generischer ok=false */ }
+    }
+    return { ok: false };
   } catch {
-    return false;
+    return { ok: false };
   }
 }
 

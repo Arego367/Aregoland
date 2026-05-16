@@ -8,6 +8,7 @@ import { deleteAccountOnServer, wipeLocalAccount, wipeLocalCacheKeepIdentity } f
 import { loadFsk } from "@/app/auth/fsk";
 import { downloadGdprExport, readGdprFile, importGdprExport } from "@/app/lib/gdpr-export";
 import { getBackupPreview, getBackupScenario, createEncryptedBackup, downloadBackup, readBackupFile, decryptBackup, restoreBackup, uploadCloudBackup, getCloudBackupStatus, getChatBackupOptIn, setChatBackupOptIn, type BackupFileInfo, type CloudBackupStatus } from "@/app/lib/backup";
+import { listSoftBlocks, formatBlockExpiry, type SoftBlock } from "@/app/lib/soft-blocks";
 
 import AppSettingsTab from "./settings/AppSettingsTab";
 import NotificationsTab from "./settings/NotificationsTab";
@@ -100,6 +101,9 @@ export default function SettingsScreen({ onBack, onResetAccount, onOpenBedienung
 
       <div className="flex-1 overflow-y-auto p-4">
         <div className="space-y-4 max-w-lg mx-auto">
+          {/* 1176: Aktive Soft-Blocks für den eigenen Account (nur anzeigen wenn vorhanden). */}
+          <SoftBlocksSection t={t} />
+
           {/* Gruppe 1: Konto */}
           <div>
             <h3 className="text-xs font-bold text-gray-500 uppercase tracking-wider px-2 mb-2">{t('settings.groupAccount')}</h3>
@@ -887,6 +891,55 @@ function GdprImportView({ onBack, t }: { onBack: () => void; t: (key: string, op
 // ── Profile-Chip im Settings-Header (1070 Sub c) ────────────────────────────
 // Zeigt das aktive Profil als kleinen Chip; Klick führt in den Profile-Tab.
 // Nur sichtbar wenn der Nutzer mehr als ein Profil hat — reduziert Lärm.
+// ── 1176: Soft-Blocks-Sektion — eigene aktive Sperren auflisten ──────────────
+// Lädt beim Öffnen der Settings die aktiven Blocks für den Account. Wenn keine
+// existieren, wird nichts gerendert (kein leerer Container, kein „alles ok"-
+// Banner — der Standardfall ist „keine Blocks").
+function SoftBlocksSection({ t }: { t: (key: string, opts?: Record<string, unknown>) => string }) {
+  const [blocks, setBlocks] = useState<SoftBlock[]>([]);
+  const [loaded, setLoaded] = useState(false);
+  const aregolandId = useMemo(() => loadIdentity()?.aregolandId ?? '', []);
+
+  useEffect(() => {
+    if (!aregolandId) { setLoaded(true); return; }
+    let cancelled = false;
+    listSoftBlocks(aregolandId).then(({ blocks }) => {
+      if (cancelled) return;
+      setBlocks(blocks);
+      setLoaded(true);
+    });
+    return () => { cancelled = true; };
+  }, [aregolandId]);
+
+  if (!loaded || blocks.length === 0) return null;
+
+  return (
+    <div>
+      <h3 className="text-xs font-bold text-red-300 uppercase tracking-wider px-2 mb-2">{t('settings.softBlocksTitle')}</h3>
+      <div className="bg-red-500/10 border border-red-500/30 rounded-2xl overflow-hidden">
+        <div className="px-4 py-3 border-b border-red-500/20">
+          <p className="text-[11px] text-gray-300 leading-relaxed">{t('settings.softBlocksHint')}</p>
+        </div>
+        {blocks.map(b => (
+          <div key={b.id} className="px-4 py-3 border-b border-red-500/10 last:border-0 space-y-1">
+            <div className="flex items-center gap-2">
+              <Lock size={14} className="text-red-300 shrink-0" />
+              <span className="text-sm font-semibold text-white">{t(`settings.softBlockScope_${b.scope}`)}</span>
+            </div>
+            <div className="text-[11px] text-gray-400">{t('settings.softBlockExpiresAt', { date: formatBlockExpiry(b.expires_at) })}</div>
+            {b.reason && (
+              <div className="text-[11px] text-gray-300 bg-gray-900/40 rounded-md px-2 py-1 mt-1">
+                <span className="text-gray-500">{t('settings.softBlockReason')}: </span>
+                {b.reason}
+              </div>
+            )}
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 function ProfileChip({ onClick }: { onClick: () => void }) {
   const profiles = listProfiles();
   if (profiles.length < 2) return null;

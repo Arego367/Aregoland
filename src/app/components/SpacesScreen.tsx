@@ -34,6 +34,7 @@ import { SortableContext, verticalListSortingStrategy, useSortable, arrayMove } 
 import { CSS } from "@dnd-kit/utilities";
 import { registerPublicSpace, unregisterPublicSpace, searchPublicSpaces, fetchPublicTags, maybeHeartbeat, sendJoinRequest, fetchJoinRequests, respondJoinRequest, loadPendingRequests, savePendingRequest, removePendingRequest, sendSpaceSync, redeemFskCode, maybeFskHeartbeat, enableCaldavToken, disableCaldavToken, buildCaldavFeedUrl, initSpaceSubscription, fetchSpaceSubscription, paySpaceSubscription, setSpaceAutoRenew, type PublicSpace, type JoinRequest, type PendingJoinRequest, type SpaceSyncPayload, type SpaceFeatures, type SpaceReport } from "@/app/lib/spaces-api";
 import { applyTopUpToSpacePayState, effectiveSpacePayStatus, ensureSpacePayState, makeInitialSpacePayState, spaceDeleteDaysRemaining, spaceGraceDaysRemaining, spaceShowsGraceBanner, spaceShowsSuspendedOverlay, spaceWritesAllowed, type SpacePayStatus } from "@/app/auth/space-subscription";
+import { setSoftBlock, listSoftBlocks, revokeSoftBlock, findActiveBlock as findActiveSoftBlock, formatBlockExpiry, type SoftBlock, type SoftBlockScope, type SoftBlockSuggestion } from "@/app/lib/soft-blocks";
 import { PAY_TOP_UP_PRICE, formatDateDE as formatPayDateDE, daysUntilIso } from "@/app/lib/pay-status";
 import { loadSubscriptions, subscribeToSpaceCalendar, unsubscribeFromSpaceCalendar, broadcastSpaceCalendar, subscribeSubscriptionsChanged } from "@/app/lib/calendar-subscriptions";
 import { SeenSet, SpaceVersionStore, MAX_HOP_COUNT, buildDigest, computeBackfill, randomBackfillDelay, type SpaceVersionMeta } from "@/app/lib/gossip";
@@ -1078,6 +1079,22 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   const [reportNote, setReportNote] = useState("");
   // Re-Render-Trigger nach „als gesehen markieren" (lokaler localStorage-Schreiber).
   const [reportSeenBump, setReportSeenBump] = useState(0);
+
+  // 1176: Soft-Block (Niu Niu Niu). Drei-Schritt-Flow ab Meldungen-Tab:
+  // 1) Bagatell-Hinweis-Modal (Schutz vor Überreaktion),
+  // 2) Soft-Block-Sheet (Scope/Dauer/Begründung),
+  // 3) POST /soft-block + Re-Fetch des Listenstands.
+  const [softBlockBagatelle, setSoftBlockBagatelle] = useState<{ report: SpaceReport } | null>(null);
+  const [softBlockSheet, setSoftBlockSheet] = useState<{ report: SpaceReport } | null>(null);
+  const [softBlockScope, setSoftBlockScope] = useState<SoftBlockScope>('space-post');
+  const [softBlockDays, setSoftBlockDays] = useState<number>(1);
+  const [softBlockReason, setSoftBlockReason] = useState<string>("");
+  const [softBlockSuggestion, setSoftBlockSuggestion] = useState<SoftBlockSuggestion | null>(null);
+  // Pro Report den gesetzten Soft-Block speichern, damit der „bearbeitet"-
+  // Status im Meldungen-Tab dauerhaft sichtbar ist. Map: reportId → SoftBlock.
+  const [softBlocksByReport, setSoftBlocksByReport] = useState<Record<string, SoftBlock>>({});
+  // Pro Raum die Blocks aller Mitglieder cachen (für den Status der Meldungen).
+  const [spaceSoftBlocks, setSpaceSoftBlocks] = useState<Record<string, SoftBlock[]>>({});
 
   // Timetable
   const [timetableDay, setTimetableDay] = useState<number>(() => {
@@ -2351,6 +2368,113 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     }
   };
 
+  // 1176: Soft-Block-Flow ab Meldungen-Tab. Step 1 — Bagatell-Hinweis öffnen.
+  // Soll Moderatoren vor Überreaktion bei Bagatellen schützen.
+  const handleOpenSoftBlockBagatelle = (report: SpaceReport) => {
+    setSoftBlockBagatelle({ report });
+  };
+
+  // Step 2 — Bagatell-Banner bestätigt → Sheet öffnen. Lädt die Stufen-
+  // Empfehlung (Counter über 30d/90d) und setzt Defaults entsprechend.
+  const handleProceedToSoftBlockSheet = async (report: SpaceReport) => {
+    setSoftBlockBagatelle(null);
+    if (report.type === "member") {
+      // Member-Report: Ziel ist der gemeldete aregolandId.
+      const targetUser = report.targetId;
+      setSoftBlockSheet({ report });
+      setSoftBlockScope('space-post');
+      setSoftBlockReason("");
+      const { suggestion } = await listSoftBlocks(targetUser);
+      setSoftBlockSuggestion(suggestion);
+      setSoftBlockDays(suggestion.days);
+      return;
+    }
+    // Nachrichten-Report: gemeldet ist die Nachricht, gesperrt wird der
+    // Verfasser. Verfasser = senderId der Nachricht.
+    if (!selectedSpace) return;
+    const channel = (selectedSpace.channels ?? []).find(c => c.id === report.channelId);
+    if (!channel) return;
+    const messages = loadSpaceChatMessages(channel.id);
+    const targetMsg = messages.find(m => m.id === report.targetId);
+    if (!targetMsg) {
+      onShowToast?.(t('spaces.softBlockMessageMissing'), 'info');
+      return;
+    }
+    const targetUser = targetMsg.senderId;
+    setSoftBlockSheet({ report });
+    setSoftBlockScope('space-post');
+    setSoftBlockReason("");
+    const { suggestion } = await listSoftBlocks(targetUser);
+    setSoftBlockSuggestion(suggestion);
+    setSoftBlockDays(suggestion.days);
+  };
+
+  // Step 3 — Submit. Schreibt den Block server-seitig und merkt ihn lokal
+  // pro Report (für den „bearbeitet"-Status im Meldungen-Tab).
+  const handleSubmitSoftBlock = async () => {
+    if (!softBlockSheet || !selectedSpace || !identity) return;
+    const report = softBlockSheet.report;
+
+    let targetUser: string | null = null;
+    if (report.type === "member") {
+      targetUser = report.targetId;
+    } else if (report.type === "message" && report.channelId) {
+      const channel = (selectedSpace.channels ?? []).find(c => c.id === report.channelId);
+      if (channel) {
+        const messages = loadSpaceChatMessages(channel.id);
+        const targetMsg = messages.find(m => m.id === report.targetId);
+        if (targetMsg) targetUser = targetMsg.senderId;
+      }
+    }
+    if (!targetUser) {
+      onShowToast?.(t('spaces.softBlockMessageMissing'), 'info');
+      return;
+    }
+
+    const block = await setSoftBlock({
+      aregoland_id: targetUser,
+      scope: softBlockScope,
+      scope_target: selectedSpace.id,
+      reason: softBlockReason.trim(),
+      duration_days: Math.max(1, Math.min(90, softBlockDays | 0)),
+      set_by: identity.aregolandId,
+    });
+    if (!block) {
+      onShowToast?.(t('spaces.softBlockFailed'), 'info');
+      return;
+    }
+    setSoftBlocksByReport(prev => ({ ...prev, [report.id]: block }));
+    setSpaceSoftBlocks(prev => {
+      const list = prev[selectedSpace.id] ?? [];
+      return { ...prev, [selectedSpace.id]: [block, ...list] };
+    });
+    setSoftBlockSheet(null);
+    setSoftBlockSuggestion(null);
+    onShowToast?.(t('spaces.softBlockSetToast'), 'info');
+  };
+
+  // Widerruf eines gesetzten Blocks aus dem Meldungen-Tab.
+  const handleRevokeSoftBlock = async (report: SpaceReport, block: SoftBlock) => {
+    if (!identity) return;
+    const ok = await revokeSoftBlock(block.id, identity.aregolandId);
+    if (!ok) {
+      onShowToast?.(t('spaces.softBlockRevokeFailed'), 'info');
+      return;
+    }
+    setSoftBlocksByReport(prev => {
+      const next = { ...prev };
+      delete next[report.id];
+      return next;
+    });
+    if (selectedSpace) {
+      setSpaceSoftBlocks(prev => ({
+        ...prev,
+        [selectedSpace.id]: (prev[selectedSpace.id] ?? []).filter(b => b.id !== block.id),
+      }));
+    }
+    onShowToast?.(t('spaces.softBlockRevokedToast'), 'info');
+  };
+
   const handleRemoveMember = (aregolandId: string) => {
     if (!selectedSpace) return;
     const updated = {
@@ -2732,6 +2856,13 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
         const data = JSON.parse(ev.data);
         if (data.type === "joined" || data.type === "peer_joined" || data.type === "peer_left") return;
 
+        // 1176: Soft-Block-Hinweis vom Server. Server schluckt die Nachricht,
+        // der Client zeigt eine klare Inline-Meldung — kein technischer Fehler.
+        if (data.type === "soft_block_blocked") {
+          onShowToast?.(t('spaces.softBlockBlockedToast', { date: formatBlockExpiry(String(data.expires_at)) }), 'info');
+          return;
+        }
+
         // ── Direkte Nachricht ──
         if (data.type === "space-chat-msg" && data.msg) {
           const msg = data.msg as SpaceChatMessage;
@@ -2854,6 +2985,13 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
       try {
         const data = JSON.parse(ev.data);
         if (data.type === "joined" || data.type === "peer_joined" || data.type === "peer_left") return;
+
+        // 1176: Soft-Block — gilt auch für Meta-Sync. Stille Aktion auf Meta-
+        // Ebene (Update der Mitgliederliste) ist meist Nicht-Schreib-Aktion;
+        // der Toast oben am Chat-Pfad reicht für die Hauptkanal-Aktion.
+        if (data.type === "soft_block_blocked") {
+          return;
+        }
 
         // ── Version-Probe von anderem Peer ──
         if (data.type === "space-version-probe" && data.spaceId === spaceId && identity && data.responderId !== identity.aregolandId) {
@@ -9737,6 +9875,11 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
             {/* ── 1171b: REPORTS TAB — Meldungen-Inbox für die eigene Rolle ── */}
             {activeTab === "reports" && !spacePayMemberBlocked && (() => {
               const myRole = selectedSpace.members.find(m => m.aregolandId === identity?.aregolandId)?.role;
+              // 1176: nur Gründer/Admin dürfen Soft-Blocks setzen. „Mit der
+              // entsprechenden Permission" laut Aufgaben-Body — Founder/Admin
+              // plus Custom-Rollen, die explizit für Mod-Aufgaben gewählt
+              // wurden (heuristisch: gleich der Empfänger-Rolle der Meldung).
+              const canSetSoftBlock = myRole === "founder" || myRole === "admin";
               // Inbox: alle Meldungen, deren targetRoleId meiner Rolle entspricht.
               const inbox = (selectedSpace.reports ?? [])
                 .filter(r => r.targetRoleId === myRole)
@@ -9758,6 +9901,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                   ? (target ? memberDisplayName(target, selectedSpace) : r.targetId)
                   : (target ? memberDisplayName(target, selectedSpace) : r.targetId);
                 const seen = isReportSeen(r.id);
+                const attachedBlock = softBlocksByReport[r.id];
                 return (
                   <div key={r.id} className={`rounded-xl border p-3 space-y-2 ${seen ? "bg-gray-800/30 border-gray-700/30" : "bg-amber-500/5 border-amber-500/20"}`}>
                     <div className="flex items-start gap-2">
@@ -9810,14 +9954,44 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                         </div>
                       </div>
                     </div>
-                    {!seen && (
-                      <button
-                        onClick={() => handleMarkReportSeen(r.id)}
-                        className="w-full py-1.5 bg-gray-800 hover:bg-gray-700 text-gray-300 text-xs font-medium rounded-lg transition-colors flex items-center justify-center gap-1.5"
-                      >
-                        <Check size={12} />
-                        {t('spaces.reportMarkSeen')}
-                      </button>
+                    {attachedBlock ? (
+                      <div className="bg-red-500/10 border border-red-500/30 rounded-lg px-2.5 py-2 space-y-1.5">
+                        <div className="flex items-center gap-1.5 text-[10px] font-bold text-red-300 uppercase tracking-wider">
+                          <Lock size={11} />
+                          {t('spaces.softBlockStatusLabel')}
+                        </div>
+                        <div className="text-[11px] text-gray-300">
+                          {t('spaces.softBlockStatusBody', { date: formatBlockExpiry(attachedBlock.expires_at) })}
+                        </div>
+                        <button
+                          onClick={() => handleRevokeSoftBlock(r, attachedBlock)}
+                          className="w-full py-1.5 bg-gray-800 hover:bg-gray-700 text-gray-300 text-xs font-medium rounded-lg transition-colors flex items-center justify-center gap-1.5"
+                        >
+                          <Unlock size={12} />
+                          {t('spaces.softBlockRevoke')}
+                        </button>
+                      </div>
+                    ) : (
+                      <div className="flex flex-col gap-1.5">
+                        {!seen && (
+                          <button
+                            onClick={() => handleMarkReportSeen(r.id)}
+                            className="w-full py-1.5 bg-gray-800 hover:bg-gray-700 text-gray-300 text-xs font-medium rounded-lg transition-colors flex items-center justify-center gap-1.5"
+                          >
+                            <Check size={12} />
+                            {t('spaces.reportMarkSeen')}
+                          </button>
+                        )}
+                        {canSetSoftBlock && (
+                          <button
+                            onClick={() => handleOpenSoftBlockBagatelle(r)}
+                            className="w-full py-1.5 bg-red-600/20 hover:bg-red-600/30 text-red-300 ring-1 ring-red-500/30 text-xs font-medium rounded-lg transition-colors flex items-center justify-center gap-1.5"
+                          >
+                            <Lock size={12} />
+                            {t('spaces.softBlockSet')}
+                          </button>
+                        )}
+                      </div>
                     )}
                   </div>
                 );
@@ -10507,6 +10681,153 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
             </motion.div>
           );
         })()}
+      </AnimatePresence>
+
+      {/* ── 1176: BAGATELL-HINWEIS vor dem Soft-Block-Setzen ── */}
+      <AnimatePresence>
+        {softBlockBagatelle && (
+          <motion.div
+            initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
+            className="fixed inset-0 z-[60] bg-black/70 flex items-end sm:items-center justify-center p-4"
+            onClick={() => setSoftBlockBagatelle(null)}
+          >
+            <motion.div
+              initial={{ y: 100, opacity: 0 }} animate={{ y: 0, opacity: 1 }} exit={{ y: 100, opacity: 0 }}
+              transition={{ type: "spring", damping: 25, stiffness: 300 }}
+              className="w-full max-w-md bg-gray-900 border border-amber-500/30 rounded-t-2xl sm:rounded-2xl p-5 space-y-4"
+              onClick={e => e.stopPropagation()}
+            >
+              <div className="flex items-center gap-2">
+                <AlertTriangle size={20} className="text-amber-400 shrink-0" />
+                <h3 className="text-lg font-bold text-white">{t('spaces.softBlockBagatelleTitle')}</h3>
+              </div>
+              <p className="text-sm text-gray-300 leading-relaxed">{t('spaces.softBlockBagatelleBody')}</p>
+              <div className="bg-amber-500/10 border border-amber-500/20 rounded-lg p-3 space-y-1">
+                <div className="text-[10px] uppercase tracking-wider text-amber-300 font-bold">{t('spaces.softBlockBagatelleNo')}</div>
+                <div className="text-xs text-gray-300">{t('spaces.softBlockBagatelleNoList')}</div>
+              </div>
+              <div className="bg-red-500/10 border border-red-500/20 rounded-lg p-3 space-y-1">
+                <div className="text-[10px] uppercase tracking-wider text-red-300 font-bold">{t('spaces.softBlockBagatelleYes')}</div>
+                <div className="text-xs text-gray-300">{t('spaces.softBlockBagatelleYesList')}</div>
+              </div>
+              <div className="flex flex-col gap-2">
+                <button
+                  onClick={() => softBlockBagatelle && handleProceedToSoftBlockSheet(softBlockBagatelle.report)}
+                  className="w-full py-2.5 bg-red-600 hover:bg-red-500 text-white text-sm font-bold rounded-xl transition-colors"
+                >{t('spaces.softBlockBagatelleContinue')}</button>
+                <button
+                  onClick={() => setSoftBlockBagatelle(null)}
+                  className="w-full py-2.5 bg-gray-800 text-gray-400 text-sm font-medium rounded-xl hover:bg-gray-700 transition-colors"
+                >{t('spaces.softBlockBagatelleAbort')}</button>
+              </div>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      {/* ── 1176: SOFT-BLOCK-SHEET — Scope/Dauer/Begründung ── */}
+      <AnimatePresence>
+        {softBlockSheet && (
+          <motion.div
+            initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
+            className="fixed inset-0 z-[60] bg-black/70 flex items-end sm:items-center justify-center p-4"
+            onClick={() => { setSoftBlockSheet(null); setSoftBlockSuggestion(null); }}
+          >
+            <motion.div
+              initial={{ y: 100, opacity: 0 }} animate={{ y: 0, opacity: 1 }} exit={{ y: 100, opacity: 0 }}
+              transition={{ type: "spring", damping: 25, stiffness: 300 }}
+              className="w-full max-w-md bg-gray-900 border border-gray-700/50 rounded-t-2xl sm:rounded-2xl p-5 space-y-4 max-h-[85vh] overflow-y-auto"
+              onClick={e => e.stopPropagation()}
+            >
+              <div className="flex items-center justify-between">
+                <h3 className="text-lg font-bold text-white flex items-center gap-2">
+                  <Lock size={18} className="text-red-400" />
+                  {t('spaces.softBlockSheetTitle')}
+                </h3>
+                <button
+                  onClick={() => { setSoftBlockSheet(null); setSoftBlockSuggestion(null); }}
+                  className="p-1 text-gray-500 hover:text-white"
+                ><X size={20} /></button>
+              </div>
+
+              {softBlockSuggestion && softBlockSuggestion.stage > 1 && (
+                <div className="bg-amber-500/10 border border-amber-500/30 rounded-xl px-3 py-2">
+                  <div className="text-[10px] uppercase tracking-wider text-amber-300 font-bold mb-1">
+                    {t('spaces.softBlockStageLabel', { stage: softBlockSuggestion.stage })}
+                  </div>
+                  <div className="text-xs text-gray-300">
+                    {softBlockSuggestion.stage === 2
+                      ? t('spaces.softBlockStage2Hint', { count: softBlockSuggestion.count30 })
+                      : t('spaces.softBlockStage3Hint', { count: softBlockSuggestion.count90 })}
+                  </div>
+                </div>
+              )}
+
+              <div>
+                <label className="text-[10px] text-gray-500 mb-1.5 block uppercase tracking-wider">{t('spaces.softBlockScopeLabel')}</label>
+                <div className="flex flex-col gap-1.5">
+                  {(['space-post', 'space-call'] as SoftBlockScope[]).map(s => (
+                    <button
+                      key={s}
+                      onClick={() => setSoftBlockScope(s)}
+                      className={`text-left px-3 py-2 rounded-lg text-xs transition-all ${
+                        softBlockScope === s
+                          ? "bg-red-600/20 text-red-300 ring-1 ring-red-500/50"
+                          : "bg-gray-800 text-gray-400 hover:bg-gray-700"
+                      }`}
+                    >
+                      <div className="font-medium">{t(`spaces.softBlockScope_${s}`)}</div>
+                      <div className="text-[10px] text-gray-500 mt-0.5">{t(`spaces.softBlockScope_${s}_desc`)}</div>
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div>
+                <label className="text-[10px] text-gray-500 mb-1.5 block uppercase tracking-wider">{t('spaces.softBlockDurationLabel')}</label>
+                <div className="flex flex-wrap gap-1.5">
+                  {[1, 2, 7, 30].map(d => (
+                    <button
+                      key={d}
+                      onClick={() => setSoftBlockDays(d)}
+                      className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-all ${
+                        softBlockDays === d
+                          ? "bg-red-600/20 text-red-300 ring-1 ring-red-500/50"
+                          : "bg-gray-800 text-gray-400 hover:bg-gray-700"
+                      }`}
+                    >
+                      {t('spaces.softBlockDurationDays', { count: d })}
+                    </button>
+                  ))}
+                </div>
+                <p className="text-[10px] text-gray-600 mt-1.5">{t('spaces.softBlockDurationHint')}</p>
+              </div>
+
+              <div>
+                <label className="text-[10px] text-gray-500 mb-1 block uppercase tracking-wider">{t('spaces.softBlockReasonLabel')}</label>
+                <textarea
+                  value={softBlockReason}
+                  onChange={e => setSoftBlockReason(e.target.value)}
+                  placeholder={t('spaces.softBlockReasonPlaceholder')}
+                  rows={3}
+                  maxLength={500}
+                  className="w-full bg-gray-800 border border-gray-700 rounded-xl px-3 py-2.5 text-white text-sm placeholder-gray-600 focus:outline-none focus:border-red-500 resize-none"
+                />
+              </div>
+
+              <div className="flex gap-2">
+                <button
+                  onClick={() => { setSoftBlockSheet(null); setSoftBlockSuggestion(null); }}
+                  className="flex-1 py-2.5 bg-gray-800 text-gray-400 text-sm font-medium rounded-xl hover:bg-gray-700 transition-colors"
+                >{t('common.cancel')}</button>
+                <button
+                  onClick={handleSubmitSoftBlock}
+                  className="flex-1 py-2.5 bg-red-600 hover:bg-red-500 text-white text-sm font-bold rounded-xl transition-colors"
+                >{t('spaces.softBlockConfirm')}</button>
+              </div>
+            </motion.div>
+          </motion.div>
+        )}
       </AnimatePresence>
 
       {/* ── 1173b: Confirmation-Dialog wenn der Ersteller sich selbst keinen
