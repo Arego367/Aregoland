@@ -3061,11 +3061,14 @@ export default function App() {
             setSpaceDeepLink({ spaceId, tab: "tasks" });
             setCurrentScreen("spaces");
           }}
-          onOpenContainerSpaceChat={(spaceId, channelId) => {
+          onOpenContainerSpaceChat={(spaceId, channelId, focusMessageId) => {
             // 1160b — „Im Chat öffnen" aus dem Mini-Chat eines Multi-Member-
             // Containers. SpacesScreen öffnet den chats-Tab und den passenden
-            // Channel.
-            setSpaceDeepLink({ spaceId, tab: "chats", channelId });
+            // Channel. 1165b: Mini-Chat reicht die ID der letzten Container-
+            // Diskussion hoch — der Raum-Chat scrollt anschließend dorthin
+            // und hebt sie hervor (existierender `spaceChatHighlightId`-Pfad
+            // in SpacesScreen.tsx:1271).
+            setSpaceDeepLink({ spaceId, tab: "chats", channelId, focusMessageId });
             setCurrentScreen("spaces");
           }}
         />

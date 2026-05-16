@@ -996,9 +996,10 @@ interface CalendarScreenProps {
   /**
    * 1160b: „Im Chat öffnen"-Sprung bei Multi-Member-Containern. Springt in
    * den Raum-Chat des recyclten Raums (siehe spaces-recycling). App.tsx setzt
-   * den `spaceDeepLink` mit channelId und Highlight-Message.
+   * den `spaceDeepLink` mit channelId und (1165b) `focusMessageId` aus der
+   * letzten Container-Diskussion.
    */
-  onOpenContainerSpaceChat?: (spaceId: string, channelId: string) => void;
+  onOpenContainerSpaceChat?: (spaceId: string, channelId: string, focusMessageId?: string) => void;
 }
 
 export default function CalendarScreen({

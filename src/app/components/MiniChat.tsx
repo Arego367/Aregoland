@@ -94,8 +94,13 @@ interface MiniChatProps {
   noSpaceFound?: boolean;
   /** Empty-State-Action: legt impliziten Raum an (1160a). */
   onCreateGroupChat?: () => void;
-  /** Öffnet den vollen Chat (1:1 oder Raum-Chat). */
-  onOpenChat?: () => void;
+  /**
+   * Öffnet den vollen Chat (1:1 oder Raum-Chat). Im Space-Modus reicht der
+   * Mini-Chat die ID des neuesten Container-Kommentars hoch (1165b), damit
+   * App.tsx den `spaceDeepLink.focusMessageId` setzen und SpacesScreen direkt
+   * auf die letzte Diskussion zu diesem Container scrollen kann.
+   */
+  onOpenChat?: (focusMessageId?: string) => void;
   /** Wenn gesetzt, scrollt der Mini-Chat auf den passenden Kommentar und
    *  hebt ihn kurz hervor (Deep-Link aus der Hauptchat-Pille). */
   highlightMessageId?: string | null;
@@ -316,6 +321,10 @@ export default function MiniChat({
   const recent = containerComments.slice(-3);
   const headerLabel = t("day.miniChatHeader", { count });
   const placeholderKey = isSpaceMode ? "day.miniChatPlaceholderSpace" : "day.miniChatPlaceholder";
+  // 1165b: ID des neuesten Container-Kommentars an `onOpenChat` mitgeben,
+  // damit der Sprung in den vollen Chat auf die letzte Diskussion scrollen
+  // kann (Space-Modus: SpacesScreen-Highlight, 1:1: noch nicht verkabelt).
+  const lastCommentId = count > 0 ? containerComments[count - 1].id : undefined;
 
   return (
     <div className="border-t border-gray-700/60 bg-gray-900/30 px-3 py-2 space-y-1">
@@ -325,7 +334,7 @@ export default function MiniChat({
         {count > 0 && onOpenChat && (
           <button
             type="button"
-            onClick={onOpenChat}
+            onClick={() => onOpenChat(lastCommentId)}
             className="flex items-center gap-1 text-[11px] text-blue-400 hover:text-blue-300"
           >
             <ExternalLink size={11} />

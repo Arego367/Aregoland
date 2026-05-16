@@ -221,10 +221,12 @@ interface DayViewProps {
   onOpenSpaceTasks?: (spaceId: string) => void;
   /**
    * 1160b: „Im Chat öffnen"-Sprung bei Multi-Member-Containern. Öffnet den
-   * Raum-Chat des recyclten Raums (Channel = globaler Channel) und scrollt
-   * idealerweise zur letzten Diskussion zu diesem Container.
+   * Raum-Chat des recyclten Raums (Channel = globaler Channel). 1165b: Mini-
+   * Chat reicht die ID des neuesten Container-Kommentars als `focusMessageId`
+   * mit, damit SpacesScreen auf diese Nachricht scrollen und sie hervorheben
+   * kann.
    */
-  onOpenContainerSpaceChat?: (spaceId: string, channelId: string) => void;
+  onOpenContainerSpaceChat?: (spaceId: string, channelId: string, focusMessageId?: string) => void;
 }
 
 export default function DayView({
@@ -1334,7 +1336,7 @@ function ContainerBubble({
   miniChatDeepLink?: { containerId: string; messageId: string } | null;
   onMiniChatDeepLinkConsumed?: () => void;
   onOpenContainerChat?: (peerAregolandId: string) => void;
-  onOpenContainerSpaceChat?: (spaceId: string, channelId: string) => void;
+  onOpenContainerSpaceChat?: (spaceId: string, channelId: string, focusMessageId?: string) => void;
 }) {
   const { t } = useTranslation();
   const containerId = kind === "list" ? list?.id ?? "" : "";
@@ -1643,7 +1645,12 @@ function ContainerBubble({
                   miniChatMode === "one_to_one" && onOpenContainerChat
                     ? () => onOpenContainerChat(otherMembers[0].aregolandId)
                     : miniChatMode === "multi_space" && matchedSpaceRoute && onOpenContainerSpaceChat
-                      ? () => onOpenContainerSpaceChat(matchedSpaceRoute.spaceId, matchedSpaceRoute.channelId)
+                      ? (focusMessageId) =>
+                          onOpenContainerSpaceChat(
+                            matchedSpaceRoute.spaceId,
+                            matchedSpaceRoute.channelId,
+                            focusMessageId,
+                          )
                       : undefined
                 }
                 highlightMessageId={deepLinkForThisBubble?.messageId ?? null}
