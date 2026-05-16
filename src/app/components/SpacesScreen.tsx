@@ -9,7 +9,7 @@ import {
   Paperclip, Mic, Play, Pause, Download, AtSign, Image as ImageIcon, FileText, Square,
   Search, Tag, CheckCircle2, Hammer, Sparkles, Map, ArrowUpDown, SortAsc, EyeOff, Camera, RotateCcw, Copy, LogOut, Phone, Video,
   ClipboardList, Filter, Bell, BellOff, BarChart3, ListChecks, Rss, Euro,
-  Flag, AlertTriangle, Smile
+  Flag, AlertTriangle, Smile, Unlock
 } from "lucide-react";
 import { useTranslation } from 'react-i18next';
 import i18n from '@/i18n/i18n';
@@ -57,8 +57,17 @@ import {
   signSpaceChatMessage,
   verifySpaceChatMessage,
   isUnsignedMessage,
+  encryptSpaceChatMessage,
+  decryptSpaceChatMessage,
 } from "@/app/lib/space-chats";
 import { getSigningKey } from "@/app/auth/identity";
+import {
+  isChannelEncryptedReady,
+  subscribeSenderKeysChanged,
+} from "@/app/lib/sender-keys";
+import {
+  reconcileSpaceSenderKeys,
+} from "@/app/lib/sender-key-distribution";
 import {
   type SpaceCustomEmoji,
   loadCustomEmojis,
@@ -983,6 +992,15 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   // anschließend beim Render scharfgestellt + nach 1.8s wieder geleert.
   const [pendingChannelOpenId, setPendingChannelOpenId] = useState<string | null>(null);
   const [spaceChatHighlightId, setSpaceChatHighlightId] = useState<string | null>(null);
+  // 1175c: Re-Render-Trigger fuer das Sender-Keys-Schloss im Channel-Header.
+  // `subscribeSenderKeysChanged` feuert bei jedem Save in `aregoland_sender_keys`
+  // oder `aregoland_received_sender_keys` — wir bumpen die Version, damit die
+  // `isChannelEncryptedReady`-Heuristik live aktualisiert wird.
+  const [senderKeysVersion, setSenderKeysVersion] = useState(0);
+  useEffect(() => {
+    const unsub = subscribeSenderKeysChanged(() => setSenderKeysVersion(v => v + 1));
+    return unsub;
+  }, []);
 
   // Aufgabe 1172a: Custom-Emojis pro Raum. State enthält die Liste für den
   // aktuell geöffneten Raum — wird beim Raum-Wechsel neu geladen und über
@@ -2340,6 +2358,20 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
       members: selectedSpace.members.filter(m => m.aregolandId !== aregolandId),
     };
     updateSpace(updated);
+    // 1175c: nach Austritt eines Mitglieds rotieren bestehende Mitglieder ihren
+    // eigenen Sender-Key und verteilen ihn neu — das ausgetretene Mitglied
+    // kann ab jetzt keine neuen Nachrichten mehr entschlüsseln (Forward Secrecy
+    // gegenüber dem ausgetretenen Teilnehmer).
+    if (identity?.isMainDevice) {
+      reconcileSpaceSenderKeys({
+        myAregolandId: identity.aregolandId,
+        spaceId: updated.id,
+        channels: updated.channels,
+        memberIds: updated.members.map(m => m.aregolandId),
+        isMainDevice: true,
+        rotate: true,
+      }).catch(err => console.warn("[sender-keys] rotate after remove failed", err));
+    }
     onShowToast?.("Änderung gespeichert", "info");
   };
 
@@ -2633,27 +2665,49 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
 
     const processIncomingMsg = async (msg: SpaceChatMessage) => {
       if (seenSet.has(msg.id)) return;
+      // 1175c: Falls die Nachricht E2E-verschluesselt ist, zuerst mit dem
+      // empfangenen Sender-Key des Absenders entschluesseln. Sub a (ECDSA)
+      // verifiziert hinterher gegen den Klartext-`contentHash`.
+      let workMsg = msg;
+      if (msg.enc) {
+        const { msg: decoded, result } = await decryptSpaceChatMessage(msg);
+        if (result === "missing_key") {
+          console.warn("[space-chat] dropping encrypted message — no sender key yet", {
+            msgId: msg.id, channelId: msg.channelId, authorId: msg.authorId,
+          });
+          seenSet.add(msg.id); // verhindert Gossip-Re-Flood; spaeter wird der Share kommen
+          return;
+        }
+        if (result === "failed") {
+          console.warn("[space-chat] dropping encrypted message — decrypt failed", {
+            msgId: msg.id, channelId: msg.channelId, authorId: msg.authorId,
+          });
+          seenSet.add(msg.id);
+          return;
+        }
+        workMsg = decoded;
+      }
       // 1175a: Signatur prüfen — ungültige Nachrichten werden verworfen, nur
       // Bestands- und WebAuthn-Nachrichten ohne `sig` kommen als `unsigned`
       // durch (Backward-Compat).
-      const verdict = await verifySpaceChatMessage(msg);
+      const verdict = await verifySpaceChatMessage(workMsg);
       if (verdict === "invalid") {
         console.warn("[space-chat] dropping message with invalid signature", {
-          msgId: msg.id,
-          channelId: msg.channelId,
-          authorId: msg.authorId,
+          msgId: workMsg.id,
+          channelId: workMsg.channelId,
+          authorId: workMsg.authorId,
         });
-        seenSet.add(msg.id); // verhindert wiederholtes Verifizieren bei Gossip-Re-Floods
+        seenSet.add(workMsg.id); // verhindert wiederholtes Verifizieren bei Gossip-Re-Floods
         return;
       }
-      seenSet.add(msg.id);
-      saveSpaceChatMessage(channel.id, msg);
-      setChatMessages(prev => [...prev, msg]);
+      seenSet.add(workMsg.id);
+      saveSpaceChatMessage(channel.id, workMsg);
+      setChatMessages(prev => [...prev, workMsg]);
       if (selectedSpace) {
         const updated = {
           ...selectedSpace,
           channels: selectedSpace.channels.map(ch =>
-            ch.id === channel.id ? { ...ch, lastMessage: msg.text, lastMessageTime: msg.timestamp } : ch
+            ch.id === channel.id ? { ...ch, lastMessage: workMsg.text, lastMessageTime: workMsg.timestamp } : ch
           ),
         };
         updateSpace(updated);
@@ -2733,7 +2787,46 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
 
     ws.onerror = () => ws.close();
     wsRef.current = ws;
+
+    // 1175c: Sender-Key reconcilen, sobald der Channel offen ist — eigenes
+    // Hauptgerät erzeugt den Key falls noch keiner existiert, und verteilt ihn
+    // an alle anderen Raum-Mitglieder über die 1:1-libsignal-Session. Wenn ich
+    // kein Hauptgerät bin, ist der Aufruf ein No-Op (Client-Geräte verteilen
+    // nicht selbst). Deckt Beitritt-Fall ab (idempotenter Share an alle
+    // aktuellen Mitglieder; doppelte Shares ueberschreiben die alten Eintraege).
+    if (identity?.isMainDevice && selectedSpace) {
+      reconcileSpaceSenderKeys({
+        myAregolandId: identity.aregolandId,
+        spaceId: selectedSpace.id,
+        channels: [{ id: channel.id }],
+        memberIds: selectedSpace.members.map(m => m.aregolandId),
+        isMainDevice: true,
+      }).catch(err => console.warn("[sender-keys] reconcile on channel open failed", err));
+    }
   }, [selectedSpace, identity]);
+
+  // 1175c: Wenn dieses Geraet auf Hauptgeraet gewechselt wird (oder neu als
+  // Hauptgeraet markiert wird), rotieren wir die Sender-Keys aller offenen
+  // Raum-Channels und verteilen sie neu — alte Empfaenger bekommen den neuen
+  // Key, der alte Key wird unbrauchbar fuer kuenftige Nachrichten.
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const handler = () => {
+      if (!identity?.isMainDevice) return;
+      for (const space of spaces) {
+        reconcileSpaceSenderKeys({
+          myAregolandId: identity.aregolandId,
+          spaceId: space.id,
+          channels: space.channels,
+          memberIds: space.members.map(m => m.aregolandId),
+          isMainDevice: true,
+          rotate: true,
+        }).catch(err => console.warn("[sender-keys] rotate after main-device-change failed", err));
+      }
+    };
+    window.addEventListener("aregoland-main-device-changed", handler);
+    return () => window.removeEventListener("aregoland-main-device-changed", handler);
+  }, [identity, spaces]);
 
   // ── Space-Meta WebSocket (Version-Sync, unabhängig vom Chat-Channel) ──
 
@@ -3005,10 +3098,25 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     // Gossip: zum SeenSet hinzufügen bevor gesendet wird
     const seenSet = seenSetsRef.current[signed.channelId];
     if (seenSet) seenSet.add(signed.id);
+    // Lokale Kopie immer Klartext speichern — UI rendert direkt, ohne
+    // Entschluesselung. Wire-Form wird ggf. verschluesselt (siehe unten).
     saveSpaceChatMessage(signed.channelId, signed);
     setChatMessages(prev => [...prev, signed]);
+    // 1175c: Wire-Form verschluesseln, wenn der Channel Sender-Keys-ready ist
+    // (eigener Key vorhanden UND von allen anderen Mitgliedern Keys empfangen).
+    // Bis dahin bleibt der Channel Plaintext (Backward-Compat zu Alt-Stand-
+    // Mitgliedern).
+    let wire = signed;
+    const memberIds = selectedSpace?.members.map(m => m.aregolandId) ?? [];
+    if (identity && isChannelEncryptedReady(signed.channelId, identity.aregolandId, memberIds)) {
+      try {
+        wire = await encryptSpaceChatMessage(signed);
+      } catch (err) {
+        console.warn("[space-chat] encrypt failed, sending plaintext", err);
+      }
+    }
     if (wsRef.current?.readyState === WebSocket.OPEN) {
-      wsRef.current.send(JSON.stringify({ type: "space-chat-msg", msg: signed }));
+      wsRef.current.send(JSON.stringify({ type: "space-chat-msg", msg: wire }));
     }
     if (selectedSpace && openChannel) {
       const preview = signed.type === "image" ? "[Bild]" : signed.type === "audio" ? "[Sprachnachricht]" : signed.type === "file" ? `[${signed.fileName}]` : signed.text;
@@ -5393,6 +5501,14 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
               // ── Open Channel View (Gruppen-Chat) ──
               if (openChannel) {
                 const canWrite = openChannel.writeRoles.includes(myRole);
+                // 1175c: Sender-Keys-Status fuer das Schloss/Plaintext-Symbol
+                // im Channel-Header. Reaktiv ueber `senderKeysVersion`.
+                const e2eReady = !!identity && isChannelEncryptedReady(
+                  openChannel.id,
+                  identity.aregolandId,
+                  selectedSpace.members.map(m => m.aregolandId),
+                );
+                void senderKeysVersion; // re-evaluiert bei Sender-Key-Aenderungen
                 return (
                   <div className="flex flex-col -m-4 h-[calc(100vh-12rem)]">
                     {/* Channel header */}
@@ -5402,9 +5518,23 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                       </button>
                       <Hash size={16} className="text-gray-500" />
                       <div className="flex-1 min-w-0">
-                        <h3 className="text-sm font-bold truncate">{openChannel.name}</h3>
+                        <h3 className="text-sm font-bold truncate flex items-center gap-1.5">
+                          {openChannel.name}
+                          {e2eReady ? (
+                            <span title={t('spaces.channelEncrypted')} className="shrink-0">
+                              <Lock size={12} className="text-emerald-400" aria-label={t('spaces.channelEncrypted')} />
+                            </span>
+                          ) : (
+                            <span title={t('spaces.channelPlaintext')} className="shrink-0">
+                              <Unlock size={12} className="text-amber-400" aria-label={t('spaces.channelPlaintext')} />
+                            </span>
+                          )}
+                        </h3>
                         {openChannel.isGlobal && (
                           <span className="text-[10px] text-yellow-400">{t('spaces.globalChatHint')}</span>
+                        )}
+                        {!e2eReady && (
+                          <span className="text-[10px] text-amber-400">{t('spaces.channelPlaintextWarning')}</span>
                         )}
                       </div>
                       {/* Space Call Buttons */}

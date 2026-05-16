@@ -13,8 +13,14 @@ import {
   deriveAregolandIdFromJwk,
   signData,
   verifyData,
+  encryptWithSenderKey,
+  decryptWithSenderKey,
   type SigningKey,
 } from "@/app/auth/crypto";
+import {
+  loadOwnSenderKey,
+  loadReceivedSenderKey,
+} from "./sender-keys";
 
 export interface SpaceChatMessage {
   id: string;
@@ -50,6 +56,20 @@ export interface SpaceChatMessage {
    * Spoofing damit auf Hash-Kollisions-Niveau beschränkt.
    */
   senderPublicKeyJwk?: JsonWebKey;
+  /**
+   * 1175c: E2E-Verschluesselung mit dem Sender-Key des Absenders. Wenn `enc`
+   * gesetzt ist, sind `text`, `type`, `fileData`, `fileName`, `fileMime`,
+   * `mentions` und related-task-Felder im Ciphertext gekapselt — alles, was
+   * den Channel-Inhalt ausmacht. Empfaenger entschluesselt mit dem zuvor
+   * empfangenen Sender-Key des Absenders, dann verifiziert er die Signatur
+   * gegen den Klartext-`contentHash` (selbe Logik wie Sub a).
+   */
+  enc?: {
+    /** Algo-Marker fuer Forward-Compat; aktuell ausschliesslich AES-GCM-256. */
+    algo: "aes-gcm-v1";
+    iv: string;
+    ct: string;
+  };
 }
 
 const SPACE_CHATS_KEY = "aregoland_space_chats";
@@ -215,4 +235,108 @@ export async function verifySpaceChatMessage(msg: SpaceChatMessage): Promise<Spa
 /** True wenn die Nachricht ohne `sig` ankam (Bestands- oder WebAuthn-Absender). */
 export function isUnsignedMessage(msg: SpaceChatMessage): boolean {
   return !msg.sig || !msg.senderPublicKeyJwk;
+}
+
+// ── 1175c: Sender-Keys-Verschluesselung ─────────────────────────────────────
+
+/**
+ * Klartext-Felder, die unter dem Sender-Key in `enc.ct` gekapselt werden. Wenn
+ * du hier ein Feld ergaenzt, ergaenze parallel `stripPlaintextContent` und
+ * `applyDecryptedContent`, damit Wire- und Plaintext-Form synchron bleiben.
+ */
+interface EncryptedPayload {
+  text: string;
+  type?: SpaceChatMessage["type"];
+  fileData?: string;
+  fileName?: string;
+  fileMime?: string;
+  mentions?: string[];
+  relatedTaskId?: string;
+  relatedTaskTitle?: string;
+}
+
+function extractPayload(msg: SpaceChatMessage): EncryptedPayload {
+  return {
+    text: msg.text ?? "",
+    type: msg.type,
+    fileData: msg.fileData,
+    fileName: msg.fileName,
+    fileMime: msg.fileMime,
+    mentions: msg.mentions,
+    relatedTaskId: msg.relatedTaskId,
+    relatedTaskTitle: msg.relatedTaskTitle,
+  };
+}
+
+function stripPlaintextContent(msg: SpaceChatMessage): SpaceChatMessage {
+  const stripped: SpaceChatMessage = {
+    ...msg,
+    text: "",
+  };
+  delete stripped.fileData;
+  delete stripped.fileName;
+  delete stripped.fileMime;
+  delete stripped.mentions;
+  delete stripped.relatedTaskId;
+  delete stripped.relatedTaskTitle;
+  // `type` bleibt absichtlich erhalten — UI kann ohne Entschluesselung schon
+  // entscheiden, ob ein Platzhalter-Render fuer Bild/Datei genuegt.
+  return stripped;
+}
+
+function applyDecryptedContent(msg: SpaceChatMessage, payload: EncryptedPayload): SpaceChatMessage {
+  return {
+    ...msg,
+    text: payload.text ?? "",
+    type: payload.type ?? msg.type,
+    fileData: payload.fileData,
+    fileName: payload.fileName,
+    fileMime: payload.fileMime,
+    mentions: payload.mentions,
+    relatedTaskId: payload.relatedTaskId,
+    relatedTaskTitle: payload.relatedTaskTitle,
+  };
+}
+
+/**
+ * Verschluesselt eine Channel-Nachricht mit dem eigenen Sender-Key fuer den
+ * Channel. Liefert eine Wire-Form: Plaintext-Inhalte sind in `enc.ct`
+ * gekapselt, `text` wird auf "" gesetzt. Wenn kein eigener Sender-Key
+ * existiert, wird die Nachricht unveraendert zurueckgegeben (Plaintext-
+ * Fallback fuer noch-nicht-ready Channels).
+ */
+export async function encryptSpaceChatMessage(
+  msg: SpaceChatMessage,
+): Promise<SpaceChatMessage> {
+  const own = loadOwnSenderKey(msg.channelId);
+  if (!own) return msg;
+  const payload = extractPayload(msg);
+  const { iv, ct } = await encryptWithSenderKey(own.keyBase64, JSON.stringify(payload));
+  const stripped = stripPlaintextContent(msg);
+  return { ...stripped, enc: { algo: "aes-gcm-v1", iv, ct } };
+}
+
+export type SpaceChatDecryptResult = "decrypted" | "not_encrypted" | "missing_key" | "failed";
+
+/**
+ * Entschluesselt eine empfangene Channel-Nachricht. Schlaegt nur dann fehl,
+ * wenn der Sender-Key des Absenders unbekannt ist (`missing_key` — Empfaenger
+ * hatte noch keinen Share von diesem Absender) oder das AES-GCM-Auth-Tag
+ * nicht passt (`failed` — Tampering oder Key-Mismatch).
+ */
+export async function decryptSpaceChatMessage(
+  msg: SpaceChatMessage,
+): Promise<{ msg: SpaceChatMessage; result: SpaceChatDecryptResult }> {
+  if (!msg.enc) return { msg, result: "not_encrypted" };
+  const received = loadReceivedSenderKey(msg.authorId, msg.channelId);
+  if (!received) return { msg, result: "missing_key" };
+  try {
+    const json = await decryptWithSenderKey(received.keyBase64, msg.enc.iv, msg.enc.ct);
+    const payload = JSON.parse(json) as EncryptedPayload;
+    const hydrated = applyDecryptedContent({ ...msg }, payload);
+    delete hydrated.enc;
+    return { msg: hydrated, result: "decrypted" };
+  } catch {
+    return { msg, result: "failed" };
+  }
 }

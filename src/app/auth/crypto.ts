@@ -136,6 +136,82 @@ export async function verifyData(
   }
 }
 
+// ── 1175c: AES-GCM-256 Sender Keys für Raum-Channel-E2E ──────────────────────
+//
+// Symmetrischer Group-Encryption-Layer. Jedes Raum-Mitglied erzeugt einen
+// 256-Bit-Sender-Key pro Channel (auf dem Hauptgerät), verteilt ihn über die
+// bestehende 1:1-libsignal-Session an alle anderen Mitglieder, und verschlüsselt
+// damit jede neue Channel-Nachricht mit AES-GCM-256. Empfänger entschlüsseln
+// mit dem zuvor erhaltenen Sender-Key des Absenders.
+//
+// Krypto-Primitive: nur Web Crypto API. Keine eigene AES-/ECDH-Implementierung.
+
+const SENDER_KEY_ALGO = { name: 'AES-GCM', length: 256 } as const;
+const SENDER_KEY_IV_BYTES = 12; // 96 Bit — NIST-empfohlen für AES-GCM
+const SENDER_KEY_BYTES = 32;    // 256 Bit Key-Material
+
+/** Generiert einen frischen AES-GCM-256-Sender-Key (32 zufällige Bytes, Base64). */
+export function generateSenderKeyBase64(): string {
+  const bytes = crypto.getRandomValues(new Uint8Array(SENDER_KEY_BYTES));
+  return bytesToBase64(bytes);
+}
+
+async function importSenderKey(keyBase64: string): Promise<CryptoKey> {
+  const raw = base64ToBytes(keyBase64);
+  if (raw.length !== SENDER_KEY_BYTES) throw new Error('sender_key_invalid_length');
+  return crypto.subtle.importKey('raw', raw, SENDER_KEY_ALGO, false, ['encrypt', 'decrypt']);
+}
+
+/**
+ * Verschlüsselt Klartext mit einem Sender-Key. Liefert `{iv, ct}` als
+ * Base64-Strings — beide gehen über den Gossip-Layer in den `enc`-Wrapper der
+ * SpaceChatMessage. Jede Verschlüsselung erzeugt einen frischen 96-Bit-IV
+ * (NIST-konformes Random-IV-Pattern; nie wiederverwenden).
+ */
+export async function encryptWithSenderKey(
+  keyBase64: string,
+  plaintext: string,
+): Promise<{ iv: string; ct: string }> {
+  const key = await importSenderKey(keyBase64);
+  const iv = crypto.getRandomValues(new Uint8Array(SENDER_KEY_IV_BYTES));
+  const encoded = new TextEncoder().encode(plaintext);
+  const ct = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, encoded);
+  return { iv: bytesToBase64(iv), ct: bytesToBase64(new Uint8Array(ct)) };
+}
+
+/**
+ * Entschlüsselt einen `{iv, ct}`-Wrapper mit dem passenden Sender-Key. Wirft
+ * bei falschem Key oder Tampering (AES-GCM-Auth-Tag-Check schlägt fehl).
+ */
+export async function decryptWithSenderKey(
+  keyBase64: string,
+  iv: string,
+  ct: string,
+): Promise<string> {
+  const key = await importSenderKey(keyBase64);
+  const ivBytes = base64ToBytes(iv);
+  const ctBytes = base64ToBytes(ct);
+  const buf = await crypto.subtle.decrypt(
+    { name: 'AES-GCM', iv: ivBytes },
+    key,
+    ctBytes,
+  );
+  return new TextDecoder().decode(buf);
+}
+
+function bytesToBase64(bytes: Uint8Array): string {
+  let binary = '';
+  for (let i = 0; i < bytes.length; i++) binary += String.fromCharCode(bytes[i]);
+  return btoa(binary);
+}
+
+function base64ToBytes(b64: string): Uint8Array {
+  const binary = atob(b64);
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+  return bytes;
+}
+
 // ── WebAuthn-Pfad (Sub e Phase 2 / 1074a) ────────────────────────────────────
 
 export function isWebAuthnAvailable(): boolean {

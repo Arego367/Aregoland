@@ -2761,6 +2761,45 @@ const server = createServer(async (req, res) => {
     return;
   }
 
+  // ── POST /space-sender-key-share — 1175c Sender-Key an einen Empfänger relayen ─
+  //
+  // Body: { target_user_id, payload }. Der Payload trägt den mit der 1:1-libsignal-
+  // Session des Empfängers verschlüsselten Sender-Key (channelId + AES-GCM-256-Key)
+  // sowie den Absender. Der Server ist Relay — er sieht nur Ciphertext. Online-
+  // Empfänger bekommen den Share sofort per WS, Offline-Empfänger über den
+  // inbox-Buffer (24h TTL, max 20 — analog zu /space-sync).
+  if (req.method === 'POST' && req.url === '/space-sender-key-share') {
+    try {
+      const body = await readBody(req);
+      const { target_user_id, payload } = JSON.parse(body);
+      if (!target_user_id || !payload) {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'target_user_id und payload erforderlich' }));
+        return;
+      }
+
+      const msg = JSON.stringify({ type: 'space_sender_key_share', payload });
+
+      const userSockets = onlineUsers.get(target_user_id);
+      let delivered = false;
+      if (userSockets) {
+        for (const ws of userSockets) {
+          if (ws.readyState === 1) { ws.send(msg); delivered = true; }
+        }
+      }
+      if (!delivered) {
+        const inboxRoom = `inbox:${target_user_id}`;
+        storePending(inboxRoom, msg);
+      }
+
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ ok: true, delivered }));
+    } catch {
+      res.writeHead(400); res.end();
+    }
+    return;
+  }
+
   // ── POST /space-sync-request — Sync-Anfrage an Founder weiterleiten ───────
   if (req.method === 'POST' && req.url === '/space-sync-request') {
     try {

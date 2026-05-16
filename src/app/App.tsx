@@ -42,6 +42,7 @@ import DocumentsScreen from "@/app/components/DocumentsScreen";
 import CalendarScreen from "@/app/components/CalendarScreen";
 import { type CalendarEvent } from "@/app/types";
 import { loadIdentity, UserIdentity, setKindStatus, getSigningKey, initMainDeviceIfMissing, applyMainDeviceFlag } from "@/app/auth/identity";
+import { handleIncomingSenderKeyShare } from "@/app/lib/sender-key-distribution";
 import { wipeLocalAccount } from "@/app/auth/account-deletion";
 import { signData } from "@/app/auth/crypto";
 import { loadSubscription, hasAccess, initSubscription, getEffectiveStatus, toServerStatus, isInGrace, graceDaysRemaining } from "@/app/auth/subscription";
@@ -1378,6 +1379,16 @@ export default function App() {
               timestamp: msg.timestamp ?? new Date().toISOString(),
             },
           }));
+          return;
+        }
+
+        // 1175c: Sender-Key-Share von einem anderen Raum-Mitglied empfangen.
+        // Server hat den Envelope unverändert relayt — wir entschlüsseln mit
+        // unserer 1:1-libsignal-Session und persistieren den AES-Sender-Key.
+        if (msg.type === 'space_sender_key_share' && msg.payload && identity) {
+          handleIncomingSenderKeyShare(msg.payload, identity.aregolandId).catch(err => {
+            console.warn('[sender-keys] incoming share handler failed', err);
+          });
           return;
         }
 
