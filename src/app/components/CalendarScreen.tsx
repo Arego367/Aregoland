@@ -2529,6 +2529,7 @@ export default function CalendarScreen({
           onMiniChatDeepLinkConsumed={onMiniChatDeepLinkConsumed}
           onOpenContainerChat={onOpenContainerChat}
           onOpenSpaceTasks={onOpenSpaceTasks}
+          onOpenTasksManager={() => setShowTaskManager(true)}
         />
       ) : view === "days" ? (
         <div className="flex-1 min-h-0 px-4 pb-4 flex flex-col">

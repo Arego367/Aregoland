@@ -214,6 +214,13 @@ interface DayViewProps {
    * den `spaceDeepLink` (`tab: 'tasks'`) und schaltet auf den Räume-Screen.
    */
   onOpenSpaceTasks?: (spaceId: string) => void;
+  /**
+   * 1169: Öffnet den Aufgaben-Manager (TaskManagerSheet, 5.45). Wird vom
+   * Stift-Button am Header des „Persönliche Aufgaben"-Containers gerufen —
+   * Listen-Container haben einen eigenen Editor, freistehende Aufgaben
+   * leben dagegen direkt im Aufgaben-Manager.
+   */
+  onOpenTasksManager?: () => void;
 }
 
 export default function DayView({
@@ -223,6 +230,7 @@ export default function DayView({
   onMiniChatDeepLinkConsumed,
   onOpenContainerChat,
   onOpenSpaceTasks,
+  onOpenTasksManager,
 }: DayViewProps) {
   const { t } = useTranslation();
 
@@ -727,6 +735,7 @@ export default function DayView({
           onDecrementCounter={handleDecrementCounter}
           onSnoozeItem={handleSnoozeItem}
           onOpenItem={handleOpenItemEditor}
+          onOpenEditContainer={onOpenTasksManager}
         />
 
         {taskLists.map((list) => (
