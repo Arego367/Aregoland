@@ -63,6 +63,8 @@ interface MinimalSpace {
   id: string;
   name: string;
   channels?: { id: string }[];
+  // TODO: Kompat-Pfad entfernen wenn a4 durch — alte Datensätze haben noch `subrooms`.
+  rooms?: { channels?: { id: string }[] }[];
   subrooms?: { channels?: { id: string }[] }[];
 }
 
@@ -149,7 +151,7 @@ export function searchMenschen(query: string, visibleEntries: MenschenEntry[]): 
   const channelToSpace = new Map<string, MinimalSpace>();
   for (const s of spaces) {
     for (const ch of s.channels ?? []) channelToSpace.set(ch.id, s);
-    for (const sr of s.subrooms ?? []) {
+    for (const sr of s.rooms ?? s.subrooms ?? []) {
       for (const ch of sr.channels ?? []) channelToSpace.set(ch.id, s);
     }
   }

@@ -38,6 +38,8 @@ interface MinimalSpace {
   name: string;
   color?: string;
   channels?: MinimalChannel[];
+  // TODO: Kompat-Pfad entfernen wenn a4 durch — alte Datensätze haben noch `subrooms`.
+  rooms?: { channels?: MinimalChannel[] }[];
   subrooms?: { channels?: MinimalChannel[] }[];
   members?: MinimalMember[];
 }
@@ -105,7 +107,7 @@ export function setRoomFloatingSettings(
 function collectChannelIds(space: MinimalSpace): string[] {
   const ids: string[] = [];
   for (const ch of space.channels ?? []) ids.push(ch.id);
-  for (const sr of space.subrooms ?? []) {
+  for (const sr of space.rooms ?? space.subrooms ?? []) {
     for (const ch of sr.channels ?? []) ids.push(ch.id);
   }
   return ids;
@@ -114,7 +116,7 @@ function collectChannelIds(space: MinimalSpace): string[] {
 function sumUnread(space: MinimalSpace): number {
   let n = 0;
   for (const ch of space.channels ?? []) n += ch.unreadCount ?? 0;
-  for (const sr of space.subrooms ?? []) {
+  for (const sr of space.rooms ?? space.subrooms ?? []) {
     for (const ch of sr.channels ?? []) n += ch.unreadCount ?? 0;
   }
   return n;

@@ -287,7 +287,7 @@ export type { SpaceVersionMeta } from './gossip';
 // bestehende Räume bekommen via Migration alle Features an.
 export interface SpaceFeatures {
   channels: boolean;
-  subrooms: boolean;
+  rooms: boolean;
   tasks: boolean;
   events: boolean;
   news: boolean;
@@ -337,7 +337,7 @@ export interface SpaceSyncPayload {
   visibility: string;
   guestPermissions: { readChats: boolean };
   settings: unknown;
-  subrooms?: { id: string; spaceId: string; name: string; creatorId?: string; moderatorId?: string; memberIds: string[]; channels: unknown[]; createdAt: string }[];
+  rooms?: { id: string; spaceId: string; name: string; creatorId?: string; moderatorId?: string; memberIds: string[]; channels: unknown[]; createdAt: string }[];
   appearance?: { icon?: { type: string; value: string }; banner?: { type: string; value: string } };
   versionMeta?: import('./gossip').SpaceVersionMeta;
   // Aufgabe 1168 Sub c: Raum-Abo. Wire-Form spiegelt das Space-Datenmodell —

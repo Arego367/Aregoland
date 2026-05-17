@@ -2061,7 +2061,7 @@ export default function App() {
                   identityRule: 'nickname',
                   founderId: msg.gruender_id ?? '',
                   members,
-                  posts: [], channels: [], subrooms: [], customRoles: [],
+                  posts: [], channels: [], rooms: [], customRoles: [],
                   tags: [],
                   guestPermissions: { readChats: true },
                   createdAt: new Date().toISOString(),
@@ -2071,7 +2071,7 @@ export default function App() {
                   // Sync-Payload vom Gründer kommt, sieht der neue Joiner alle
                   // Features (keine Regression). LWW-Sync überschreibt später.
                   features: {
-                    channels: true, subrooms: true, tasks: true, events: true,
+                    channels: true, rooms: true, tasks: true, events: true,
                     news: true, timetable: true, absence: true, customRoles: true,
                     fsk: true, publicVisibility: true, identityRule: true,
                   },
@@ -2127,7 +2127,8 @@ export default function App() {
                 members: (space.members ?? []).map((m: any) => ({ aregolandId: m.aregolandId, displayName: m.displayName, role: m.role, joinedAt: m.joinedAt })),
                 channels: (space.channels ?? []).map((ch: any) => ({ id: ch.id, spaceId: ch.spaceId, name: ch.name, isGlobal: ch.isGlobal, readRoles: ch.readRoles, writeRoles: ch.writeRoles, membersVisible: ch.membersVisible, createdAt: ch.createdAt })),
                 customRoles: space.customRoles ?? [],
-                subrooms: (space.subrooms ?? []).map((sr: any) => ({ id: sr.id, spaceId: sr.spaceId, name: sr.name, creatorId: sr.creatorId, memberIds: sr.memberIds, channels: sr.channels ?? [], createdAt: sr.createdAt })),
+                // TODO: Kompat-Pfad entfernen wenn a4 durch — alte Datensätze haben noch `subrooms`.
+                rooms: ((space.rooms ?? space.subrooms) ?? []).map((sr: any) => ({ id: sr.id, spaceId: sr.spaceId, name: sr.name, creatorId: sr.creatorId, memberIds: sr.memberIds, channels: sr.channels ?? [], createdAt: sr.createdAt })),
                 tags: space.tags ?? [],
                 visibility: space.visibility ?? 'private',
                 guestPermissions: space.guestPermissions ?? { readChats: true },
@@ -2137,7 +2138,7 @@ export default function App() {
                 // das lokal gespeicherte Space-Objekt noch kein features-Feld
                 // hat (Migration nicht gelaufen / anderer Tab).
                 features: space.features ?? {
-                  channels: true, subrooms: true, tasks: true, events: true,
+                  channels: true, rooms: true, tasks: true, events: true,
                   news: true, timetable: true, absence: true, customRoles: true,
                   fsk: true, publicVisibility: true, identityRule: true,
                 },
@@ -2192,9 +2193,10 @@ export default function App() {
               members: msg.members ?? existing[idx]?.members ?? [],
               posts: existing[idx]?.posts ?? [],
               channels: msg.channels ?? existing[idx]?.channels ?? [],
-              subrooms: (() => {
-                const local: any[] = existing[idx]?.subrooms ?? [];
-                const remote: any[] = msg.subrooms ?? [];
+              // TODO: Kompat-Pfad entfernen wenn a4 durch — alte Datensätze + alte Geräte schicken noch `subrooms`.
+              rooms: (() => {
+                const local: any[] = (existing[idx]?.rooms ?? existing[idx]?.subrooms) ?? [];
+                const remote: any[] = (msg.rooms ?? msg.subrooms) ?? [];
                 if (remote.length === 0) return local;
                 const merged = [...local];
                 for (const rSr of remote) {
@@ -2221,7 +2223,7 @@ export default function App() {
               // hat schon entschieden, dass dieser Payload neuer ist — also
               // gewinnt msg.features. Fehlt das Feld, bleibt der lokale Stand.
               features: msg.features ?? existing[idx]?.features ?? {
-                channels: true, subrooms: true, tasks: true, events: true,
+                channels: true, rooms: true, tasks: true, events: true,
                 news: true, timetable: true, absence: true, customRoles: true,
                 fsk: true, publicVisibility: true, identityRule: true,
               },

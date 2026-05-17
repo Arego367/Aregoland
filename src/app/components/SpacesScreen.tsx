@@ -222,11 +222,11 @@ interface CustomRole {
   };
 }
 
-interface SpaceSubroom {
+interface Room {
   id: string;
   spaceId: string;
   name: string;
-  creatorId?: string; // aregolandId des Subroom-Erstellers (Moderator)
+  creatorId?: string; // aregolandId des Raum-Erstellers (Moderator)
   moderatorId?: string; // expliziter Moderator (falls nicht der Ersteller)
   memberIds: string[]; // Teilmenge der Space-Mitglieder (aregolandIds)
   channels: SpaceChannel[];
@@ -244,7 +244,7 @@ interface Space {
   members: SpaceMember[];
   posts: SpacePost[];
   channels: SpaceChannel[];
-  subrooms: SpaceSubroom[];
+  rooms: Room[];
   customRoles: CustomRole[];
   tags?: string[];
   guestPermissions: { readChats: boolean };
@@ -292,7 +292,7 @@ const SPACES_KEY = "aregoland_spaces";
 // sieht keine Features verschwinden.
 const ALL_FEATURES_ON: SpaceFeatures = {
   channels: true,
-  subrooms: true,
+  rooms: true,
   tasks: true,
   events: true,
   news: true,
@@ -308,7 +308,7 @@ const ALL_FEATURES_ON: SpaceFeatures = {
 // alles selbst auf, indem er Features einzeln anhakt).
 const ALL_FEATURES_OFF: SpaceFeatures = {
   channels: false,
-  subrooms: false,
+  rooms: false,
   tasks: false,
   events: false,
   news: false,
@@ -325,7 +325,8 @@ function normalizeFeatures(value: unknown, fallback: SpaceFeatures): SpaceFeatur
   const v = (value ?? {}) as Partial<SpaceFeatures>;
   return {
     channels: v.channels ?? fallback.channels,
-    subrooms: v.subrooms ?? fallback.subrooms,
+    // TODO: Kompat-Pfad entfernen wenn a4 durch — alte Datensätze haben `subrooms` statt `rooms`.
+    rooms: v.rooms ?? (v as { subrooms?: boolean }).subrooms ?? fallback.rooms,
     tasks: v.tasks ?? fallback.tasks,
     events: v.events ?? fallback.events,
     news: v.news ?? fallback.news,
@@ -369,14 +370,15 @@ migrateSpaceFeaturesV1();
 
 function loadSpaces(): Space[] {
   try {
-    const raw: Space[] = JSON.parse(localStorage.getItem(SPACES_KEY) ?? "[]");
-    // Migration: ensure posts, channels, subrooms arrays exist
+    const raw: Array<Space & { subrooms?: Room[] }> = JSON.parse(localStorage.getItem(SPACES_KEY) ?? "[]");
+    // Migration: ensure posts, channels, rooms arrays exist.
+    // TODO: Kompat-Pfad entfernen wenn a4 durch — alte Persistenz nutzt noch `subrooms`.
     return raw.map(s => ensureSpacePayState({
       ...s,
       fsk: s.fsk ?? 18,
       posts: s.posts ?? [],
       channels: s.channels ?? [],
-      subrooms: s.subrooms ?? [],
+      rooms: s.rooms ?? s.subrooms ?? [],
       reports: s.reports ?? [],
       members: (s.members ?? []).map(m => ({ ...m, joinedAt: m.joinedAt ?? s.createdAt, role: m.role === "member" ? "guest" : m.role })),
       guestPermissions: { readChats: (s as any).guestPermissions?.readChats ?? true },
@@ -415,7 +417,7 @@ export function canToggleFeature(space: Pick<Space, "founderId">, member: Pick<S
 // Aufgabe 1170b/c: gemeinsame Anzeige-Gruppen der 11 togglebaren Features.
 // Wird im Erstellungs-Wizard und im Settings-Tab identisch gerendert.
 const FEATURE_GROUPS: { titleKey: string; keys: (keyof SpaceFeatures)[] }[] = [
-  { titleKey: 'spaces.featuresStep_groupCommunication', keys: ['channels', 'subrooms'] },
+  { titleKey: 'spaces.featuresStep_groupCommunication', keys: ['channels', 'rooms'] },
   { titleKey: 'spaces.featuresStep_groupContent', keys: ['tasks', 'events', 'news', 'timetable'] },
   { titleKey: 'spaces.featuresStep_groupAdmin', keys: ['absence', 'customRoles', 'fsk', 'publicVisibility', 'identityRule'] },
 ];
@@ -430,8 +432,8 @@ function featureHasContent(space: Space, key: keyof SpaceFeatures): boolean {
   switch (key) {
     case "channels":
       return (space.channels ?? []).filter(ch => !ch.isGlobal).length > 0;
-    case "subrooms":
-      return (space.subrooms ?? []).length > 0;
+    case "rooms":
+      return (space.rooms ?? []).length > 0;
     case "tasks":
       return loadRoomTasks(space.id).length > 0;
     case "events":
@@ -466,7 +468,7 @@ const AREGOLAND_OFFICIAL_SPACE: Space = {
   members: [],
   posts: [],
   channels: [],
-  subrooms: [],
+  rooms: [],
   customRoles: [],
   guestPermissions: { readChats: false },
   createdAt: "2026-04-02T00:00:00.000Z",
@@ -547,7 +549,7 @@ function buildSyncPayload(space: Space): SpaceSyncPayload {
     members: space.members.map(m => ({ aregolandId: m.aregolandId, displayName: m.displayName, role: m.role, joinedAt: m.joinedAt })),
     channels: space.channels.map(ch => ({ id: ch.id, spaceId: ch.spaceId, name: ch.name, isGlobal: ch.isGlobal, readRoles: ch.readRoles, writeRoles: ch.writeRoles, membersVisible: ch.membersVisible, public: ch.public, createdAt: ch.createdAt })),
     customRoles: space.customRoles,
-    subrooms: (space.subrooms ?? []).map(sr => ({ id: sr.id, spaceId: sr.spaceId, name: sr.name, creatorId: sr.creatorId, moderatorId: sr.moderatorId, memberIds: sr.memberIds, channels: sr.channels.map(ch => ({ id: ch.id, spaceId: ch.spaceId, name: ch.name, isGlobal: ch.isGlobal, readRoles: ch.readRoles, writeRoles: ch.writeRoles, membersVisible: ch.membersVisible, public: ch.public, excludedMemberIds: ch.excludedMemberIds, createdAt: ch.createdAt })), createdAt: sr.createdAt })),
+    rooms: (space.rooms ?? []).map(sr => ({ id: sr.id, spaceId: sr.spaceId, name: sr.name, creatorId: sr.creatorId, moderatorId: sr.moderatorId, memberIds: sr.memberIds, channels: sr.channels.map(ch => ({ id: ch.id, spaceId: ch.spaceId, name: ch.name, isGlobal: ch.isGlobal, readRoles: ch.readRoles, writeRoles: ch.writeRoles, membersVisible: ch.membersVisible, public: ch.public, excludedMemberIds: ch.excludedMemberIds, createdAt: ch.createdAt })), createdAt: sr.createdAt })),
     tags: space.tags ?? [],
     visibility: space.visibility,
     guestPermissions: space.guestPermissions,
@@ -1029,11 +1031,11 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   const [deleteEmojiId, setDeleteEmojiId] = useState<string | null>(null);
   const emojiFileRef = useRef<HTMLInputElement>(null);
 
-  // Subrooms
-  const [showCreateSubroom, setShowCreateSubroom] = useState(false);
-  const [subroomName, setSubroomName] = useState("");
-  const [subroomMemberIds, setSubroomMemberIds] = useState<Set<string>>(new Set());
-  const [openSubroom, setOpenSubroom] = useState<SpaceSubroom | null>(null);
+  // Rooms (innerhalb eines Space; bis 1195 hießen sie „Subrooms")
+  const [showCreateRoom, setShowCreateRoom] = useState(false);
+  const [roomName, setRoomName] = useState("");
+  const [roomMemberIds, setRoomMemberIds] = useState<Set<string>>(new Set());
+  const [openRoom, setOpenRoom] = useState<Room | null>(null);
 
   // (Overview Widgets entfernt — ersetzt durch Kachel-Grid)
 
@@ -1044,10 +1046,10 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   const [newRolePerms, setNewRolePerms] = useState<CustomRole["permissions"]>({ inviteMembers: false, removeMembers: false, manageChats: false, postNews: false, createEvents: false, viewSettings: false, visibleSettingsSections: [], manageCalendar: false, manageSchedule: false, reportAbsence: false, viewAbsenceDetails: false, manageBookingSlots: false, sendPushToAll: false });
   const [editingRoleId, setEditingRoleId] = useState<string | null>(null);
   const [editingChannelId, setEditingChannelId] = useState<string | null>(null);
-  // 1173b: Confirmation-Dialog beim Kanal-/Subroom-Erstellen ohne eigene
+  // 1173b: Confirmation-Dialog beim Kanal-/Raum-Erstellen ohne eigene
   // Sicht-Permission. `pendingCreateChannel === "create"` → neuer Kanal,
-  // `"edit"` → Bearbeiten, `"subroom"` → Subroom-Erstellen.
-  const [pendingCreateChannel, setPendingCreateChannel] = useState<null | "create" | "edit" | "subroom">(null);
+  // `"edit"` → Bearbeiten, `"room"` → Raum-Erstellen.
+  const [pendingCreateChannel, setPendingCreateChannel] = useState<null | "create" | "edit" | "room">(null);
   const [deleteStep, setDeleteStep] = useState(0); // 0=none, 1=confirm, 2=transfer, 3=final
   const [transferToMember, setTransferToMember] = useState<string | null>(null);
   // FSK Antrag
@@ -1882,7 +1884,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
         members: initialMembers,
         posts: [],
         channels: [],
-        subrooms: [],
+        rooms: [],
         customRoles: [],
         tags: [],
         guestPermissions: { readChats: true },
@@ -1956,7 +1958,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
       const newSpace: Space = {
         id: data.spaceId, name: data.spaceName ?? "Space", description: "", template: (data.template ?? "custom") as SpaceTemplate,
         color: tmpl.gradient, identityRule: tmpl.defaultIdentityRule, founderId: data.founderId ?? "",
-        members: initialMembers, posts: [], channels: [], subrooms: [], customRoles: [], tags: [],
+        members: initialMembers, posts: [], channels: [], rooms: [], customRoles: [], tags: [],
         guestPermissions: { readChats: true }, createdAt: new Date().toISOString(), visibility: "private",
         settings: { ...tmpl.defaultSettings },
         // Aufgabe 1170a: Wie beim QR-Beitritt — Features kommen via Sync.
@@ -2253,7 +2255,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
       }],
       posts: [],
       channels: [globalChannel],
-      subrooms: [],
+      rooms: [],
       customRoles: [],
       tags: Array.from(selectedTags),
       guestPermissions: { readChats: true },
@@ -3122,7 +3124,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
             members: p.members ?? existing?.members ?? [],
             posts: existing?.posts ?? [],
             channels: p.channels ?? existing?.channels ?? [],
-            subrooms: existing?.subrooms ?? [],
+            rooms: existing?.rooms ?? [],
             customRoles: p.customRoles ?? [],
             tags: p.tags ?? [],
             guestPermissions: p.guestPermissions ?? { readChats: true },
@@ -3201,7 +3203,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
       events: "events",
       timetable: "timetable",
       status: "absence",
-      myRooms: "subrooms",
+      myRooms: "rooms",
     };
     const required = tabFeature[activeTab];
     if (required && !features[required]) {
@@ -3718,17 +3720,17 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
 
   // ── Unterräume ──
 
-  // 1173b: Subroom-Default-Channel hat per default `readRoles = []` — niemand
-  // sieht ihn. `persistCreateSubroom` persistet entweder mit leeren Rollen
+  // 1173b: Raum-Default-Channel hat per default `readRoles = []` — niemand
+  // sieht ihn. `persistCreateRoom` persistet entweder mit leeren Rollen
   // (Creator sperrt sich aus) oder mit der Creator-Rolle in readRoles/writeRoles
   // (Self-Access-Pfad), je nach `grantSelfAccess`.
-  const persistCreateSubroom = (grantSelfAccess: boolean = false) => {
-    if (!subroomName.trim() || !selectedSpace) return;
+  const persistCreateRoom = (grantSelfAccess: boolean = false) => {
+    if (!roomName.trim() || !selectedSpace) return;
     const myRole = selectedSpace.members.find(m => m.aregolandId === identity?.aregolandId)?.role;
-    const subroomId = `sub-${Date.now().toString(36)}`;
+    const newRoomId = `sub-${Date.now().toString(36)}`;
     const grantRoles = grantSelfAccess && myRole ? [myRole as string] : [];
     const generalChannel: SpaceChannel = {
-      id: `ch-sub-${subroomId}`,
+      id: `ch-sub-${newRoomId}`,
       spaceId: selectedSpace.id,
       name: "Allgemein",
       isGlobal: false,
@@ -3737,42 +3739,42 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
       createdAt: new Date().toISOString(),
       unreadCount: 0,
     };
-    const subroom: SpaceSubroom = {
-      id: subroomId,
+    const room: Room = {
+      id: newRoomId,
       spaceId: selectedSpace.id,
-      name: subroomName.trim(),
+      name: roomName.trim(),
       creatorId: identity?.aregolandId,
-      memberIds: Array.from(subroomMemberIds),
+      memberIds: Array.from(roomMemberIds),
       channels: [generalChannel],
       createdAt: new Date().toISOString(),
     };
     const updated = {
       ...selectedSpace,
-      subrooms: [...(selectedSpace.subrooms ?? []), subroom],
+      rooms: [...(selectedSpace.rooms ?? []), room],
     };
     updateSpace(updated);
-    setSubroomName("");
-    setSubroomMemberIds(new Set());
-    setShowCreateSubroom(false);
+    setRoomName("");
+    setRoomMemberIds(new Set());
+    setShowCreateRoom(false);
     setPendingCreateChannel(null);
   };
 
-  const handleCreateSubroom = () => {
-    if (!subroomName.trim() || !selectedSpace) return;
+  const handleCreateRoom = () => {
+    if (!roomName.trim() || !selectedSpace) return;
     // 1173b: Privacy-by-Design — der Default-Channel hat leere readRoles,
     // niemand sieht ihn. Confirmation-Dialog warnt den Creator vor dem
     // Aussperren und bietet „Mir Zugriff geben"-Pfad an.
-    setPendingCreateChannel("subroom");
+    setPendingCreateChannel("room");
   };
 
-  const handleDeleteSubroom = (subroomId: string) => {
+  const handleDeleteRoom = (roomId: string) => {
     if (!selectedSpace) return;
     const updated = {
       ...selectedSpace,
-      subrooms: (selectedSpace.subrooms ?? []).filter(sr => sr.id !== subroomId),
+      rooms: (selectedSpace.rooms ?? []).filter(sr => sr.id !== roomId),
     };
     updateSpace(updated);
-    if (openSubroom?.id === subroomId) setOpenSubroom(null);
+    if (openRoom?.id === roomId) setOpenRoom(null);
   };
 
   const renderHeader = (title: string, backAction: () => void, action?: { icon: typeof Plus; label: string; onClick: () => void }) => (
@@ -5230,14 +5232,14 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
               const myReportInbox = (selectedSpace.reports ?? []).filter(r => r.targetRoleId === myRole);
               const tiles = allTiles.filter(tk => {
                 if (tk === "settings" && !canSeeAnySettings) return false;
-                if (tk === "myRooms" && (selectedSpace.subrooms ?? []).filter(sr => sr.creatorId === identity?.aregolandId || sr.moderatorId === identity?.aregolandId).length === 0) return false;
+                if (tk === "myRooms" && (selectedSpace.rooms ?? []).filter(sr => sr.creatorId === identity?.aregolandId || sr.moderatorId === identity?.aregolandId).length === 0) return false;
                 if (tk === "status" && !canViewAbsence) return false;
                 if (tk === "news" && !spaceFeatures.news) return false;
                 if (tk === "tasks" && !spaceFeatures.tasks) return false;
                 if (tk === "events" && !spaceFeatures.events) return false;
                 if (tk === "timetable" && !spaceFeatures.timetable) return false;
                 if (tk === "status" && !spaceFeatures.absence) return false;
-                if (tk === "myRooms" && !spaceFeatures.subrooms) return false;
+                if (tk === "myRooms" && !spaceFeatures.rooms) return false;
                 // Reports-Tab: nur wenn ich Empfänger mindestens einer Meldung bin.
                 if (tk === "reports" && myReportInbox.length === 0) return false;
                 return true;
@@ -5258,7 +5260,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                 return `Vor ${Math.floor(diff / 86_400_000)} T`;
               };
 
-              const myModeratorRooms = (selectedSpace.subrooms ?? []).filter(sr => sr.creatorId === identity?.aregolandId || sr.moderatorId === identity?.aregolandId);
+              const myModeratorRooms = (selectedSpace.rooms ?? []).filter(sr => sr.creatorId === identity?.aregolandId || sr.moderatorId === identity?.aregolandId);
               const todayStr = new Date().toISOString().slice(0, 10);
               const activeAbsenceCount = getActiveAbsences(selectedSpace.id, todayStr).length;
               const TILE_CONFIG: Record<TileId, { icon: typeof Newspaper; color: string; gradient: string; label: string; desc: string; activity?: string }> = {
@@ -6198,35 +6200,35 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                 );
               }
 
-              // ── Open Subroom View ──
-              if (openSubroom) {
-                // 1173b: `isSubroomCreator` steuert nur noch UI-Aktionen
+              // ── Open Room View ──
+              if (openRoom) {
+                // 1173b: `isRoomCreator` steuert nur noch UI-Aktionen
                 // (Self-Exclude, Re-Include). Der frühere Sicht-Bypass
-                // („Creator sieht alle Subroom-Kanäle automatisch") ist raus —
+                // („Creator sieht alle Raum-Kanäle automatisch") ist raus —
                 // jetzt strikt über `canSeeChannel` (readRoles + isGlobal/public).
-                const isSubroomCreator = openSubroom.creatorId === identity?.aregolandId || openSubroom.moderatorId === identity?.aregolandId;
+                const isRoomCreator = openRoom.creatorId === identity?.aregolandId || openRoom.moderatorId === identity?.aregolandId;
                 const myAregolandId = identity?.aregolandId ?? '';
-                const subroomChannels = (openSubroom.channels ?? []).filter(ch => {
+                const roomChannels = (openRoom.channels ?? []).filter(ch => {
                   if (ch.excludedMemberIds?.includes(myAregolandId)) return false;
                   return canSeeChannel(myRole, ch);
                 });
                 return (
                   <div className="space-y-3 -mt-1">
                     <div className="flex items-center gap-3 mb-2">
-                      <button onClick={() => setOpenSubroom(null)} className="p-1.5 text-gray-400 hover:text-white rounded-full hover:bg-white/10 transition-all">
+                      <button onClick={() => setOpenRoom(null)} className="p-1.5 text-gray-400 hover:text-white rounded-full hover:bg-white/10 transition-all">
                         <ArrowLeft size={18} />
                       </button>
                       <Layers size={16} className="text-purple-400" />
-                      <h3 className="text-sm font-bold">{openSubroom.name}</h3>
-                      <span className="text-xs text-gray-500 ml-auto">{openSubroom.memberIds.length} {t('spaces.members')}</span>
+                      <h3 className="text-sm font-bold">{openRoom.name}</h3>
+                      <span className="text-xs text-gray-500 ml-auto">{openRoom.memberIds.length} {t('spaces.members')}</span>
                     </div>
-                    {subroomChannels.length === 0 && !canManage && (
+                    {roomChannels.length === 0 && !canManage && (
                       <div className="text-center py-8 text-gray-600">
                         <Lock size={24} className="mx-auto mb-2 opacity-50" />
                         <p className="text-xs">{t('spaces.noSubroomAccess')}</p>
                       </div>
                     )}
-                    {subroomChannels.map(ch => (
+                    {roomChannels.map(ch => (
                       <div key={ch.id} className="flex items-center gap-2">
                         <button
                           onClick={() => handleOpenChannel(ch)}
@@ -6252,20 +6254,20 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                             )}
                           </div>
                         </button>
-                        {isSubroomCreator && (
+                        {isRoomCreator && (
                           <button
                             onClick={() => {
                               const excluded = ch.excludedMemberIds ?? [];
                               const isExcluded = excluded.includes(myAregolandId);
-                              const updatedChannels = (openSubroom.channels ?? []).map(c =>
+                              const updatedChannels = (openRoom.channels ?? []).map(c =>
                                 c.id !== ch.id ? c : { ...c, excludedMemberIds: isExcluded ? excluded.filter(id => id !== myAregolandId) : [...excluded, myAregolandId] }
                               );
-                              const updatedSubrooms = (selectedSpace.subrooms ?? []).map(sr =>
-                                sr.id !== openSubroom.id ? sr : { ...sr, channels: updatedChannels }
+                              const updatedRooms = (selectedSpace.rooms ?? []).map(sr =>
+                                sr.id !== openRoom.id ? sr : { ...sr, channels: updatedChannels }
                               );
-                              const updated = { ...selectedSpace, subrooms: updatedSubrooms };
+                              const updated = { ...selectedSpace, rooms: updatedRooms };
                               updateSpace(updated);
-                              setOpenSubroom({ ...openSubroom, channels: updatedChannels });
+                              setOpenRoom({ ...openRoom, channels: updatedChannels });
                             }} className="p-2 text-gray-500 hover:text-orange-400 rounded-lg hover:bg-orange-500/10 transition-all shrink-0"
                             title={t('spaces.selfExcludeChannel')}
                           >
@@ -6275,8 +6277,8 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                       </div>
                     ))}
                     {/* Excluded channels — moderator can re-include */}
-                    {isSubroomCreator && (() => {
-                      const excludedChannels = (openSubroom.channels ?? []).filter(ch => ch.excludedMemberIds?.includes(myAregolandId));
+                    {isRoomCreator && (() => {
+                      const excludedChannels = (openRoom.channels ?? []).filter(ch => ch.excludedMemberIds?.includes(myAregolandId));
                       return excludedChannels.length > 0 && (
                         <div className="mt-3 space-y-2">
                           <h4 className="text-[10px] font-bold text-gray-600 uppercase tracking-wider flex items-center gap-1.5 px-1">
@@ -6290,15 +6292,15 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                               </div>
                               <button
                                 onClick={() => {
-                                  const updatedChannels = (openSubroom.channels ?? []).map(c =>
+                                  const updatedChannels = (openRoom.channels ?? []).map(c =>
                                     c.id !== ch.id ? c : { ...c, excludedMemberIds: (c.excludedMemberIds ?? []).filter(id => id !== myAregolandId) }
                                   );
-                                  const updatedSubrooms = (selectedSpace.subrooms ?? []).map(sr =>
-                                    sr.id !== openSubroom.id ? sr : { ...sr, channels: updatedChannels }
+                                  const updatedRooms = (selectedSpace.rooms ?? []).map(sr =>
+                                    sr.id !== openRoom.id ? sr : { ...sr, channels: updatedChannels }
                                   );
-                                  const updated = { ...selectedSpace, subrooms: updatedSubrooms };
+                                  const updated = { ...selectedSpace, rooms: updatedRooms };
                                   updateSpace(updated);
-                                  setOpenSubroom({ ...openSubroom, channels: updatedChannels });
+                                  setOpenRoom({ ...openRoom, channels: updatedChannels });
                                 }}
                                 className="p-2 text-gray-500 hover:text-green-400 rounded-lg hover:bg-green-500/10 transition-all shrink-0"
                                 title={t('spaces.reIncludeChannel')}
@@ -6311,7 +6313,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                       );
                     })()}
                     {canManage && (
-                      <button onClick={() => handleDeleteSubroom(openSubroom.id)} className="w-full flex items-center justify-center gap-2 p-2 text-red-400 text-xs hover:bg-red-500/10 rounded-xl transition-colors mt-2">
+                      <button onClick={() => handleDeleteRoom(openRoom.id)} className="w-full flex items-center justify-center gap-2 p-2 text-red-400 text-xs hover:bg-red-500/10 rounded-xl transition-colors mt-2">
                         <Trash2 size={14} /> {t('spaces.deleteSubroom')}
                       </button>
                     )}
@@ -6374,15 +6376,15 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                   ))}
 
                   {/* Unterräume */}
-                  {(() => { const mySubrooms = (selectedSpace.subrooms ?? []).filter(sr => sr.memberIds.includes(identity?.aregolandId ?? '') || sr.creatorId === identity?.aregolandId || sr.moderatorId === identity?.aregolandId); return mySubrooms.length > 0 && (
+                  {(() => { const myJoinedRooms = (selectedSpace.rooms ?? []).filter(sr => sr.memberIds.includes(identity?.aregolandId ?? '') || sr.creatorId === identity?.aregolandId || sr.moderatorId === identity?.aregolandId); return myJoinedRooms.length > 0 && (
                     <div className="mt-4 space-y-2">
                       <h3 className="text-xs font-bold text-gray-500 uppercase tracking-wider flex items-center gap-1.5 px-1">
                         <Layers size={12} /> {t('spaces.subrooms')}
                       </h3>
-                      {mySubrooms.map(sr => (
+                      {myJoinedRooms.map(sr => (
                         <button
                           key={sr.id}
-                          onClick={() => setOpenSubroom(sr)}
+                          onClick={() => setOpenRoom(sr)}
                           className="w-full flex items-center gap-3 p-3 bg-gray-800/50 rounded-xl border border-purple-500/20 hover:border-purple-500/40 transition-all text-left"
                         >
                           <div className="w-10 h-10 rounded-xl bg-purple-500/15 text-purple-400 flex items-center justify-center shrink-0">
@@ -7114,7 +7116,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
 
             {activeTab === "myRooms" && !spacePayMemberBlocked && (() => {
               const myAregolandId = identity?.aregolandId ?? '';
-              const moderatedRooms = (selectedSpace.subrooms ?? []).filter(sr => sr.creatorId === myAregolandId || sr.moderatorId === myAregolandId);
+              const moderatedRooms = (selectedSpace.rooms ?? []).filter(sr => sr.creatorId === myAregolandId || sr.moderatorId === myAregolandId);
 
               if (moderatedRooms.length === 0) {
                 return (
@@ -7139,7 +7141,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                       <div key={sr.id} className="bg-gray-800/50 rounded-xl border border-orange-500/20 hover:border-orange-500/40 transition-all overflow-hidden">
                         {/* Room header */}
                         <button
-                          onClick={() => { setActiveTab("chats"); setOpenSubroom(sr); }}
+                          onClick={() => { setActiveTab("chats"); setOpenRoom(sr); }}
                           className="w-full flex items-center gap-3 p-3 text-left"
                         >
                           <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-orange-600 to-red-500 flex items-center justify-center shrink-0">
@@ -7157,7 +7159,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                         {/* Quick actions */}
                         <div className="border-t border-gray-700/30 px-3 py-2 flex items-center gap-2">
                           <button
-                            onClick={() => { setActiveTab("chats"); setOpenSubroom(sr); }}
+                            onClick={() => { setActiveTab("chats"); setOpenRoom(sr); }}
                             className="flex-1 flex items-center justify-center gap-1.5 py-1.5 text-[11px] text-blue-400 hover:bg-blue-500/10 rounded-lg transition-colors"
                           >
                             <Hash size={12} /> {t('spaces.myRoomsChannels')}
@@ -11098,18 +11100,19 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
       </AnimatePresence>
 
       {/* ── 1173b: Confirmation-Dialog wenn der Ersteller sich selbst keinen
-         Lese-Zugriff auf den Kanal/Subroom gibt (Privacy by Design). ── */}
+         Lese-Zugriff auf den Kanal/Raum gibt (Privacy by Design). ── */}
       <AnimatePresence>
         {pendingCreateChannel && selectedSpace && (() => {
           const myRole = selectedSpace.members.find(m => m.aregolandId === identity?.aregolandId)?.role;
           const myRoleIsRealRole = !!myRole; // Auch "founder"/"admin" sind valide Rollen.
-          const isSubroom = pendingCreateChannel === "subroom";
+          const isRoom = pendingCreateChannel === "room";
           const isEdit = pendingCreateChannel === "edit";
-          const titleKey = isSubroom ? "spaces.subroomNoSelfAccessTitle" : "spaces.channelNoSelfAccessTitle";
-          const bodyKey = isSubroom
+          // i18n-Keys bleiben bis a5 (1195e) auf `subroom*` — dort werden sie gemeinsam migriert.
+          const titleKey = isRoom ? "spaces.subroomNoSelfAccessTitle" : "spaces.channelNoSelfAccessTitle";
+          const bodyKey = isRoom
             ? "spaces.subroomNoSelfAccessBody"
             : isEdit ? "spaces.channelNoSelfAccessBodyEdit" : "spaces.channelNoSelfAccessBody";
-          const confirmKey = isSubroom
+          const confirmKey = isRoom
             ? "spaces.subroomCreateAnyway"
             : isEdit ? "spaces.channelSaveAnyway" : "spaces.channelCreateAnyway";
           return (
@@ -11136,8 +11139,8 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                   {myRoleIsRealRole && (
                     <button
                       onClick={() => {
-                        if (isSubroom) {
-                          persistCreateSubroom(true);
+                        if (isRoom) {
+                          persistCreateRoom(true);
                         } else {
                           handleGrantSelfAccessAndCreate();
                         }
@@ -11147,8 +11150,8 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                   )}
                   <button
                     onClick={() => {
-                      if (isSubroom) {
-                        persistCreateSubroom(false);
+                      if (isRoom) {
+                        persistCreateRoom(false);
                       } else {
                         persistCreateChannel();
                       }
