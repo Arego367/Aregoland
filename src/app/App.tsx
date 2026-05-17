@@ -49,6 +49,7 @@ import CalendarScreen from "@/app/components/CalendarScreen";
 import { type CalendarEvent } from "@/app/types";
 import { loadIdentity, UserIdentity, setKindStatus, getSigningKey, initMainDeviceIfMissing, applyMainDeviceFlag } from "@/app/auth/identity";
 import { handleIncomingSenderKeyShare } from "@/app/lib/sender-key-distribution";
+import { handleIncomingWelcome as handleIncomingMlsWelcome, joinFromWelcome, applyIncomingCommit, decryptApplicationMessage } from "@/app/lib/mls";
 import { wipeLocalAccount } from "@/app/auth/account-deletion";
 import { signData } from "@/app/auth/crypto";
 import { loadSubscription, hasAccess, initSubscription, getEffectiveStatus, toServerStatus, isInGrace, graceDaysRemaining } from "@/app/auth/subscription";

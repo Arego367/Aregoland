@@ -376,6 +376,21 @@ async function initDb() {
     )
   `);
 
+
+  // MLS-KeyPackages pro Gerät (Aufgabe 1216).
+  // Primärschlüssel (aregoland_id, device_id) — jedes Gerät desselben Users hat
+  // sein eigenes MLS-Leaf. Beim Fetch konsumiert der Server einen KP pro Gerät.
+  db.run(`
+    CREATE TABLE IF NOT EXISTS mls_key_packages (
+      aregoland_id  TEXT NOT NULL,
+      device_id     INTEGER NOT NULL,
+      identity_key  TEXT NOT NULL,
+      key_packages  TEXT DEFAULT '[]',
+      updated_at    INTEGER NOT NULL,
+      PRIMARY KEY (aregoland_id, device_id)
+    )
+  `);
+  try { db.run(`CREATE INDEX IF NOT EXISTS idx_mls_key_packages_aregoland ON mls_key_packages(aregoland_id)`); } catch {}
   // EUDI Identity Link Table (Aufgabe 1070, Sub a)
   // Mapping eudi_hash → aregoland_id mit Flags is_primary / is_separated.
   // Constraints werden in Application-Logik durchgesetzt:
@@ -1886,6 +1901,8 @@ function runMaintenanceTick() {
   // Pre-Key Bundles: älter als 30 Tage ohne Update löschen (ARE-341)
   const preKeyCutoff = Date.now() - 30 * 24 * 60 * 60 * 1000;
   db.run(`DELETE FROM pre_key_bundles WHERE updated_at < ?`, [preKeyCutoff]);
+  // MLS-KeyPackages: älter als 30 Tage ohne Update löschen (Aufgabe 1216)
+  db.run(`DELETE FROM mls_key_packages WHERE updated_at < ?`, [preKeyCutoff]);
   // Aufgabe 1082: Calendar-Subscriptions räumen, wenn Raum nicht mehr public_spaces ist.
   db.run(`DELETE FROM calendar_subscriptions WHERE space_id NOT IN (SELECT space_id FROM public_spaces)`);
   db.run(`DELETE FROM calendar_feed WHERE space_id NOT IN (SELECT space_id FROM public_spaces)`);
@@ -1922,6 +1939,9 @@ const guardianRateLimit = new Map(); // guardianId → { total: [ts], categories
 
 // Rate-Limiting für Pre-Key Uploads: max 10/min pro Arego-ID (ARE-341)
 const preKeyRateLimit = new Map(); // aregolandId → [timestamp, ...]
+
+// Rate-Limiting für MLS-KeyPackage-Uploads (Aufgabe 1216): max 10/min pro Arego-ID
+const mlsKeyPackageRateLimit = new Map(); // aregolandId → [timestamp, ...]
 
 // Rate-Limiting für Push-Wakeup: max 5/min pro Arego-ID (ARE-345)
 const pushWakeupRateLimit = new Map(); // aregolandId → [timestamp, ...]
@@ -7420,6 +7440,211 @@ const server = createServer(async (req, res) => {
       res.end(JSON.stringify({ ok: true }));
     } catch {
       res.writeHead(500); res.end();
+    }
+    return;
+  }
+  // ── POST /mls/keypackages — KeyPackage-Batch hochladen (ECDSA-signiert) (1216) ─
+  // Eine Zeile pro (aregoland_id, device_id). KeyPackages werden als JSON-
+  // Array gespeichert; beim Fetch konsumiert der Server pro Gerät einen
+  // (FIFO). Signaturschema analog /prekeys: aregoland_id + ':mls:' + device_id + ':' + timestamp.
+  if (req.method === 'POST' && req.url === '/mls/keypackages') {
+    try {
+      const body = await readBody(req);
+      const { aregoland_id, device_id, identity_key, key_packages, signature, timestamp } = JSON.parse(body);
+      if (!aregoland_id || typeof device_id !== 'number' || !identity_key || !Array.isArray(key_packages) || !signature || !timestamp) {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'missing_fields' }));
+        return;
+      }
+      const tsAge = Math.abs(Date.now() - new Date(timestamp).getTime());
+      if (tsAge > 5 * 60 * 1000) {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'timestamp_expired' }));
+        return;
+      }
+      const now = Date.now();
+      const minuteAgo = now - 60_000;
+      if (!mlsKeyPackageRateLimit.has(aregoland_id)) mlsKeyPackageRateLimit.set(aregoland_id, []);
+      const timestamps = mlsKeyPackageRateLimit.get(aregoland_id).filter(t => t > minuteAgo);
+      if (timestamps.length >= 10) {
+        res.writeHead(429, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'rate_limit' }));
+        return;
+      }
+      const dataToVerify = aregoland_id + ':mls:' + device_id + ':' + timestamp;
+      const valid = await verifyEcdsaSignature(aregoland_id, signature, dataToVerify);
+      if (!valid) {
+        res.writeHead(403, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'invalid_signature' }));
+        return;
+      }
+      // Bestehende KPs für (aregoland_id, device_id) laden und neue anhängen (max 50 Gesamt).
+      const existingRows = db.exec(
+        `SELECT key_packages FROM mls_key_packages WHERE aregoland_id = ? AND device_id = ?`,
+        [aregoland_id, device_id]
+      );
+      let existing = [];
+      if (existingRows.length && existingRows[0].values.length) {
+        try { existing = JSON.parse(existingRows[0].values[0][0] || '[]'); } catch { existing = []; }
+      }
+      const merged = existing.concat(key_packages.filter(k => typeof k === 'string')).slice(0, 50);
+      db.run(
+        `INSERT OR REPLACE INTO mls_key_packages (aregoland_id, device_id, identity_key, key_packages, updated_at)
+         VALUES (?, ?, ?, ?, ?)`,
+        [aregoland_id, device_id, identity_key, JSON.stringify(merged), now]
+      );
+      timestamps.push(now);
+      mlsKeyPackageRateLimit.set(aregoland_id, timestamps);
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ ok: true, remaining: merged.length }));
+    } catch (err) {
+      console.error('[mls/1216] POST /mls/keypackages fehlgeschlagen:', err.message);
+      res.writeHead(500, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ error: 'internal' }));
+    }
+    return;
+  }
+
+  // ── GET /mls/keypackages/:aregolandId/status — Restmenge pro Gerät (1216) ──
+  // Muss VOR /mls/keypackages/:id stehen, sonst matched die generische Route zuerst.
+  const mlsStatusMatch = req.method === 'GET' && req.url?.match(/^\/mls\/keypackages\/([A-Za-z0-9_-]+)\/status$/);
+  if (mlsStatusMatch) {
+    try {
+      const aregolandId = mlsStatusMatch[1];
+      const rows = db.exec(
+        `SELECT device_id, key_packages FROM mls_key_packages WHERE aregoland_id = ?`,
+        [aregolandId]
+      );
+      const devices = {};
+      if (rows.length && rows[0].values.length) {
+        for (const r of rows[0].values) {
+          const [deviceId, kpJson] = r;
+          try {
+            const arr = JSON.parse(kpJson || '[]');
+            devices[String(deviceId)] = Array.isArray(arr) ? arr.length : 0;
+          } catch { devices[String(deviceId)] = 0; }
+        }
+      }
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ devices }));
+    } catch (err) {
+      console.error('[mls/1216] GET /mls/keypackages/.../status fehlgeschlagen:', err.message);
+      res.writeHead(500, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ error: 'internal' }));
+    }
+    return;
+  }
+
+  // ── GET /mls/keypackages/:aregolandId — Pro Gerät einen KP konsumieren (1216) ──
+  // Bootstrap/Add-Pfad: Founder zieht ein KeyPackage pro Empfänger-Gerät.
+  const mlsGetMatch = req.method === 'GET' && req.url?.match(/^\/mls\/keypackages\/([A-Za-z0-9_-]+)$/);
+  if (mlsGetMatch) {
+    try {
+      const aregolandId = mlsGetMatch[1];
+      const rows = db.exec(
+        `SELECT device_id, key_packages FROM mls_key_packages WHERE aregoland_id = ?`,
+        [aregolandId]
+      );
+      if (!rows.length || !rows[0].values.length) {
+        res.writeHead(404, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'no_keypackages' }));
+        return;
+      }
+      const devices = [];
+      for (const r of rows[0].values) {
+        const [deviceId, kpJson] = r;
+        let arr = [];
+        try { arr = JSON.parse(kpJson || '[]'); } catch { arr = []; }
+        if (!Array.isArray(arr) || arr.length === 0) continue;
+        const consumed = arr.shift();
+        db.run(
+          `UPDATE mls_key_packages SET key_packages = ? WHERE aregoland_id = ? AND device_id = ?`,
+          [JSON.stringify(arr), aregolandId, deviceId]
+        );
+        devices.push({ device_id: deviceId, key_package: consumed });
+      }
+      if (devices.length === 0) {
+        res.writeHead(404, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'no_keypackages' }));
+        return;
+      }
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ aregoland_id: aregolandId, devices }));
+    } catch (err) {
+      console.error('[mls/1216] GET /mls/keypackages/... fehlgeschlagen:', err.message);
+      res.writeHead(500, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ error: 'internal' }));
+    }
+    return;
+  }
+
+  // ── DELETE /mls/keypackages/:aregolandId/:deviceId — Eigene KPs löschen (1216) ──
+  const mlsDeleteMatch = req.method === 'DELETE' && req.url?.match(/^\/mls\/keypackages\/([A-Za-z0-9_-]+)\/(\d+)$/);
+  if (mlsDeleteMatch) {
+    try {
+      const aregolandId = mlsDeleteMatch[1];
+      const deviceId = Number(mlsDeleteMatch[2]);
+      const body = await readBody(req);
+      const { signature, timestamp } = JSON.parse(body || '{}');
+      if (!signature || !timestamp) {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'missing_fields' }));
+        return;
+      }
+      const tsAge = Math.abs(Date.now() - new Date(timestamp).getTime());
+      if (tsAge > 5 * 60 * 1000) {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'timestamp_expired' }));
+        return;
+      }
+      const dataToVerify = aregolandId + ':mls-delete:' + deviceId + ':' + timestamp;
+      const valid = await verifyEcdsaSignature(aregolandId, signature, dataToVerify);
+      if (!valid) {
+        res.writeHead(403, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'invalid_signature' }));
+        return;
+      }
+      db.run(`DELETE FROM mls_key_packages WHERE aregoland_id = ? AND device_id = ?`, [aregolandId, deviceId]);
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ ok: true }));
+    } catch (err) {
+      console.error('[mls/1216] DELETE /mls/keypackages fehlgeschlagen:', err.message);
+      res.writeHead(500, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ error: 'internal' }));
+    }
+    return;
+  }
+
+  // ── POST /mls/welcome-relay — MLS-Welcome an einen Empfänger relayen (1216) ──
+  // Analog zu /space-sender-key-share: Server sieht Ciphertext, online per
+  // WS, offline gepuffert im inbox-Channel des Empfängers (24h TTL).
+  if (req.method === 'POST' && req.url === '/mls/welcome-relay') {
+    try {
+      const body = await readBody(req);
+      const { target_user_id, payload } = JSON.parse(body);
+      if (!target_user_id || !payload) {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'target_user_id und payload erforderlich' }));
+        return;
+      }
+      const msg = JSON.stringify({ type: 'space_mls_welcome', payload });
+      const userSockets = onlineUsers.get(target_user_id);
+      let delivered = false;
+      if (userSockets) {
+        for (const ws of userSockets) {
+          if (ws.readyState === 1) { ws.send(msg); delivered = true; }
+        }
+      }
+      if (!delivered) {
+        const inboxRoom = `inbox:${target_user_id}`;
+        storePending(inboxRoom, msg);
+      }
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ ok: true, delivered }));
+    } catch (err) {
+      console.error('[mls/1216] POST /mls/welcome-relay fehlgeschlagen:', err.message);
+      res.writeHead(400, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ error: 'invalid' }));
     }
     return;
   }

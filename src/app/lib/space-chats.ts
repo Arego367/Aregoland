@@ -365,3 +365,75 @@ export async function decryptSpaceChatMessage(
     return { msg, result: "failed" };
   }
 }
+
+// ── 1216: MLS-Verschluesselung fuer Raeume ueber der Schwelle ───────────────
+
+/**
+ * Verschluesselt eine Channel-Nachricht als MLS-Application-Message
+ * (RFC 9420 §6). Wird verwendet, wenn der Raum auf MLS gelockt ist
+ * (`encryptionProtocol === 'mls'`) und das eigene Geraet einen lokalen
+ * Group-State fuer den Raum hat. Wenn kein State da ist, faellt die Funktion
+ * auf die Originalnachricht zurueck — Sender-Keys-Pfad und Plaintext-
+ * Fallback bleiben erhalten.
+ *
+ * Liefert die Wire-Form mit gesetztem `mls`-Feld; `text` und sensible Felder
+ * werden wie bei der Sender-Keys-Verschluesselung entfernt (`type` bleibt
+ * fuer UI-Vorab-Rendering).
+ */
+export async function encryptSpaceChatMessageMls(args: {
+  msg: SpaceChatMessage;
+  spaceId: string;
+  deviceId: number;
+}): Promise<SpaceChatMessage> {
+  const mls = await import("./mls");
+  if (!(await mls.hasGroupForSpace(args.spaceId, args.deviceId))) return args.msg;
+  const payload = extractPayload(args.msg);
+  const { messageBytes, epoch } = await mls.encryptApplicationMessage({
+    spaceId: args.spaceId,
+    deviceId: args.deviceId,
+    plaintext: JSON.stringify(payload),
+  });
+  const stripped = stripPlaintextContent(args.msg);
+  return {
+    ...stripped,
+    mls: {
+      algo: "mls-rfc9420-v1",
+      msg: mls.bytesToBase64(messageBytes),
+      epoch,
+    },
+  };
+}
+
+export type SpaceChatMlsDecryptResult = "decrypted" | "not_mls" | "missing_state" | "failed";
+
+/**
+ * Entschluesselt eine empfangene MLS-Application-Message und stellt den
+ * Klartext-Payload wieder in die Wire-Form ein. Verhalten analog zu
+ * `decryptSpaceChatMessage`: `missing_state` heisst, dieses Geraet hat noch
+ * keinen Group-State fuer den Raum (Welcome noch nicht verarbeitet).
+ */
+export async function decryptSpaceChatMessageMls(args: {
+  msg: SpaceChatMessage;
+  spaceId: string;
+  deviceId: number;
+}): Promise<{ msg: SpaceChatMessage; result: SpaceChatMlsDecryptResult }> {
+  if (!args.msg.mls) return { msg: args.msg, result: "not_mls" };
+  const mls = await import("./mls");
+  if (!(await mls.hasGroupForSpace(args.spaceId, args.deviceId))) {
+    return { msg: args.msg, result: "missing_state" };
+  }
+  const result = await mls.decryptApplicationMessage({
+    spaceId: args.spaceId,
+    deviceId: args.deviceId,
+    encodedMessage: args.msg.mls.msg,
+  });
+  if (!result) return { msg: args.msg, result: "failed" };
+  try {
+    const payload = JSON.parse(result.plaintext) as EncryptedPayload;
+    const hydrated = applyDecryptedContent({ ...args.msg }, payload);
+    delete hydrated.mls;
+    return { msg: hydrated, result: "decrypted" };
+  } catch {
+    return { msg: args.msg, result: "failed" };
+  }
+}

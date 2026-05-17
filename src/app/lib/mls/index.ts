@@ -1,27 +1,114 @@
-// 1215: Lazy-Loader für ts-mls (RFC 9420 / MLS). Analog zu `app/lib/signal`:
-// der MLS-Code wird erst beim ersten Bedarf gebündelt, damit der Default-
-// Pfad (Sender Keys < Schwelle) keinen Bundle-Hit nimmt.
+// 1215/1216: Lazy-Loader für ts-mls (RFC 9420 / MLS).
 //
-// Voll-Implementierung der MLS-Group-Operations (Bootstrap, Welcome-Verteilung
-// über libsignal, Commit-Broadcast, Application-Messages, Group-State-
-// Persistenz, Multi-Device-Sync, UI-Lock-Indikator, automatischer Switch ab
-// Schwelle) ist Folgeaufgabe — wird ausgelöst, sobald ein realer Aregoland-
-// Raum sich der Schwelle nähert. Foundation 1215 reserviert nur den Einstieg.
+// Foundation 1215: Library eingebunden, Smoke-Test grün, Wire-Format-Slot
+// reserviert. Voll-Impl 1216: KeyPackage-Pool, Welcome-Verteilung über
+// libsignal-Sessions, Commit-Broadcast über WS-Relay, Group-State-Persistenz
+// pro Gerät, Multi-Device-Sync (jedes Gerät führt eigenen MLS-State), UI-
+// Lock-Indikator, automatischer Switch ab Schwelle.
 
 export type Mls = typeof import('ts-mls');
 
-/** Lädt die ts-mls-Library lazily und liefert das vollständige Modul zurück.
- *  Bei jedem späteren Aufruf bedient Vite den schon gebündelten Chunk. */
+/** Lädt die ts-mls-Library lazy. Vite liefert bei späteren Aufrufen den
+ *  schon gebündelten Chunk. */
 export async function loadMls(): Promise<Mls> {
   return import('ts-mls');
 }
 
 /** Default-Ciphersuite für Aregoland-MLS-Gruppen: X25519 + AES-128-GCM +
- *  SHA-256 + Ed25519 (Suite-ID 1). Vorteil: ts-mls liefert die nativ aus
- *  Web-Crypto und `@hpke/core` — keine zusätzlichen Krypto-Deps. Wenn wir
- *  später auf P-256 (passt zur heutigen ECDSA-Nachrichtensignatur 1175a) oder
- *  Post-Quantum (X-Wing / ML-KEM) schalten, sind diese Suiten in ts-mls auch
- *  da, kosten aber zusätzliche Deps. Voll-Impl-Entscheidung.
- */
+ *  SHA-256 + Ed25519 (Suite-ID 1). Wird durchgängig in Bootstrap, Join,
+ *  Commit und Application-Messages benutzt. */
 export const DEFAULT_MLS_CIPHERSUITE_NAME =
   'MLS_128_DHKEMX25519_AES128GCM_SHA256_Ed25519' as const;
+
+// ── Re-Exports der 1216-Module ───────────────────────────────────────────────
+
+export {
+  getMlsThreshold,
+  setLocalMlsThreshold,
+  MLS_THRESHOLD_STORAGE_KEY,
+  DEFAULT_MLS_THRESHOLD_MEMBERS,
+} from './threshold';
+export {
+  getDesiredEncryptionMode,
+  getActiveEncryptionMode,
+  isEncryptionSwitchPending,
+  type EncryptionMode,
+  type SpaceLike,
+} from './mode';
+
+export {
+  generateKeyPackageBatch,
+  storePrivatePackages,
+  takePrivatePackage,
+  peekPrivatePackage,
+  publishKeyPackages,
+  fetchKeyPackagesForUser,
+  getKeyPackageStatus,
+  deleteOwnKeyPackages,
+  KEY_PACKAGE_BATCH_SIZE,
+  KEY_PACKAGE_REPLENISH_THRESHOLD,
+  type GeneratedKeyPackage,
+  type FetchedDeviceKeyPackage,
+  type KeyPackageStatus,
+  type MlsKeyPackagePublishResult,
+} from './key-package';
+
+export {
+  deliverWelcomeToDevice,
+  handleIncomingWelcome,
+  type MlsWelcomeInner,
+  type MlsWelcomeEnvelope,
+} from './welcome';
+
+export {
+  subscribeMlsBroadcast,
+  publishMlsBroadcast,
+  encodeBroadcastMessage,
+  type MlsBroadcastMessage,
+  type MlsBroadcastKind,
+  type MlsBroadcastSubscription,
+} from './commit-broadcast';
+
+export {
+  bootstrapGroup,
+  joinFromWelcome,
+  commitAddMembers,
+  applyIncomingCommit,
+  encryptApplicationMessage,
+  decryptApplicationMessage,
+  hasGroupForSpace,
+  getLocalEpoch,
+  getLocalKeyPackage,
+  type BootstrapResult,
+} from './group-manager';
+
+export {
+  shouldRunSwitch,
+  runMlsBootstrap,
+  type MlsSwitchResult,
+  runMlsBootstrapForSpace,
+} from './auto-switch';
+
+export {
+  saveMlsGroupRecord,
+  loadMlsGroupRecord,
+  deleteMlsGroupRecord,
+  listMlsGroupRecords,
+  bytesToBase64,
+  base64ToBytes,
+  type MlsGroupRecord,
+} from './group-store';
+
+// ── 1216: Cached deviceId-Helper für UI-Pfad ────────────────────────────────
+
+let cachedDeviceId: number | null = null;
+
+/** Liefert die Aregoland-Geräte-Kennung (libsignal-`registrationId`).
+ *  Erstaufruf lädt das Signal-Modul, weitere Aufrufe sind synchron. */
+export async function getMlsDeviceId(): Promise<number> {
+  if (cachedDeviceId !== null) return cachedDeviceId;
+  const signal = await import("@/app/lib/signal");
+  const { registrationId } = await signal.initializeSignal();
+  cachedDeviceId = registrationId;
+  return cachedDeviceId;
+}

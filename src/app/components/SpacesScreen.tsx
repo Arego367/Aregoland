@@ -65,6 +65,8 @@ import {
   isUnsignedMessage,
   encryptSpaceChatMessage,
   decryptSpaceChatMessage,
+  encryptSpaceChatMessageMls,
+  decryptSpaceChatMessageMls,
 } from "@/app/lib/space-chats";
 import { getSigningKey } from "@/app/auth/identity";
 import {
@@ -74,6 +76,11 @@ import {
 import {
   reconcileSpaceSenderKeys,
 } from "@/app/lib/sender-key-distribution";
+import {
+  runMlsBootstrapForSpace,
+  getActiveEncryptionMode,
+  getMlsDeviceId,
+} from "@/app/lib/mls";
 import {
   type SpaceCustomEmoji,
   loadCustomEmojis,
@@ -3108,7 +3115,27 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
       // empfangenen Sender-Key des Absenders entschluesseln. Sub a (ECDSA)
       // verifiziert hinterher gegen den Klartext-`contentHash`.
       let workMsg = msg;
-      if (msg.enc) {
+      if (msg.mls && selectedSpace) {
+        try {
+          const deviceId = await getMlsDeviceId();
+          const { msg: decoded, result } = await decryptSpaceChatMessageMls({ msg, spaceId: selectedSpace.id, deviceId });
+          if (result === 'decrypted') {
+            workMsg = decoded;
+          } else if (result === 'missing_state') {
+            console.warn('[space-chat] dropping mls message — no local group state yet', { msgId: msg.id });
+            seenSet.add(msg.id);
+            return;
+          } else if (result === 'failed') {
+            console.warn('[space-chat] dropping mls message — decrypt failed', { msgId: msg.id });
+            seenSet.add(msg.id);
+            return;
+          }
+        } catch (err) {
+          console.warn('[space-chat] mls decrypt error', err);
+          seenSet.add(msg.id);
+          return;
+        }
+      } else if (msg.enc) {
         const { msg: decoded, result } = await decryptSpaceChatMessage(msg);
         if (result === "missing_key") {
           console.warn("[space-chat] dropping encrypted message — no sender key yet", {
@@ -3278,6 +3305,26 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     };
     window.addEventListener("aregoland-main-device-changed", handler);
     return () => window.removeEventListener("aregoland-main-device-changed", handler);
+  }, [identity, spaces]);
+
+  // 1216: Automatischer Switch auf MLS, sobald der Raum die konfigurierte
+  // Schwelle erreicht (Foundation 1215 hat die Decision; Voll-Impl 1216
+  // löst den Bootstrap aus). Läuft nur auf dem Gründer-Hauptgerät — andere
+  // Geräte/Mitglieder kommen über Welcome bzw. Commit nach.
+  useEffect(() => {
+    if (!identity?.isMainDevice) return;
+    for (const space of spaces) {
+      if (space.founderId !== identity.aregolandId) continue;
+      if (space.encryptionProtocol === 'mls') continue;
+      runMlsBootstrapForSpace({ space, identity }).then(result => {
+        if (!result.triggered) return;
+        const updated = { ...space, encryptionProtocol: 'mls' as const };
+        setSpaces(prev => prev.map(s => s.id === updated.id ? updated : s));
+        saveSpaces(spaces.map(s => s.id === updated.id ? updated : s));
+      }).catch(err => {
+        console.warn('[mls/1216] runMlsBootstrapForSpace fehlgeschlagen', err);
+      });
+    }
   }, [identity, spaces]);
 
   // ── Space-Meta WebSocket (Version-Sync, unabhängig vom Chat-Channel) ──
@@ -3579,7 +3626,15 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     // Mitgliedern).
     let wire = signed;
     const memberIds = selectedSpace?.members.map(m => m.aregolandId) ?? [];
-    if (identity && isChannelEncryptedReady(signed.channelId, identity.aregolandId, memberIds)) {
+    if (selectedSpace && getActiveEncryptionMode(selectedSpace) === 'mls') {
+      // 1216: Raum ist auf MLS gelockt — Application-Message statt Sender-Key.
+      try {
+        const deviceId = await getMlsDeviceId();
+        wire = await encryptSpaceChatMessageMls({ msg: signed, spaceId: selectedSpace.id, deviceId });
+      } catch (err) {
+        console.warn("[space-chat] mls encrypt failed, sending plaintext", err);
+      }
+    } else if (identity && isChannelEncryptedReady(signed.channelId, identity.aregolandId, memberIds)) {
       try {
         wire = await encryptSpaceChatMessage(signed);
       } catch (err) {
@@ -6129,6 +6184,15 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                           ) : (
                             <span title={t('spaces.channelPlaintext')} className="shrink-0">
                               <Unlock size={12} className="text-amber-400" aria-label={t('spaces.channelPlaintext')} />
+                            </span>
+                          )}
+                          {getActiveEncryptionMode(selectedSpace) === 'mls' && (
+                            <span
+                              title={t('spaces.channelMls', { defaultValue: 'Raum nutzt MLS-Verschlüsselung für sehr große Gruppen' })}
+                              aria-label={t('spaces.channelMls', { defaultValue: 'Raum nutzt MLS-Verschlüsselung für sehr große Gruppen' })}
+                              className="shrink-0 px-1.5 py-0.5 rounded-md bg-indigo-500/20 text-indigo-300 text-[9px] font-bold uppercase tracking-wider ring-1 ring-indigo-400/40"
+                            >
+                              MLS
                             </span>
                           )}
                         </h3>
