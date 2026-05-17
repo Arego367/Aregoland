@@ -1181,6 +1181,8 @@ function deleteSpaceCompletely(spaceId, reason) {
   try { db.run(`DELETE FROM calendar_feed WHERE space_id = ?`, [spaceId]); } catch {}
   try { db.run(`DELETE FROM fsk_approved_spaces WHERE space_id = ?`, [spaceId]); } catch {}
   try { db.run(`DELETE FROM join_requests WHERE space_id = ?`, [spaceId]); } catch {}
+  // Aufgabe 1207: aktiven Slug mit-entfernen, damit aregoland.eu/<slug> 404 gibt.
+  try { db.run(`DELETE FROM public_space_urls WHERE space_id = ?`, [spaceId]); } catch {}
   bumpLifetimeCounter(reason === 'unpaid' ? 'spaces_deleted_unpaid' : 'spaces_deleted', 1);
 }
 
@@ -6194,6 +6196,10 @@ const server = createServer(async (req, res) => {
       }
 
       db.run(`DELETE FROM public_spaces WHERE space_id = ?`, [spaceId]);
+      // Aufgabe 1207: Wenn der Gründer seinen öffentlichen Raum löscht, soll auch
+      // die aktive Slug-URL (aregoland.eu/<slug>) verschwinden — sonst bleibt eine
+      // tote URL stehen, die externe Besucher in den 404-Pfad rendert.
+      try { db.run(`DELETE FROM public_space_urls WHERE space_id = ?`, [spaceId]); } catch {}
 
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ ok: true }));
