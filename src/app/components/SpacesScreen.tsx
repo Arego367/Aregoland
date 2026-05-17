@@ -9361,7 +9361,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                       <div>
                         <p className="text-[10px] font-bold text-gray-600 uppercase tracking-widest px-2 mb-2">{t('spaces.settingsGroupRoomSub')}</p>
                         <div className="rounded-2xl overflow-hidden border border-gray-700/40">
-                          <SettingsSection id="roomsub" icon={<Euro size={16} />} title={t('spaces.roomSubTitle')} visible={true} isOpen={settingsOpen["roomsub"] ?? true} onToggle={() => toggleSection("roomsub")}>
+                          <SettingsSection id="roomsub" icon={<Euro size={16} />} title={t('spaces.roomSubTitle')} visible={true} isOpen={settingsOpen["roomsub"] ?? false} onToggle={() => toggleSection("roomsub")}>
                             <div className="space-y-3">
                               {/* Status-Block */}
                               <div className="bg-gray-800/50 rounded-xl border border-gray-700/50 p-3 space-y-2">
