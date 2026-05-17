@@ -1,7 +1,7 @@
 /** Menschen-Aktivitätsmodell — vereinte Liste aus Chats, Anruf-Log und Kontakten (siehe Aufgabe 1021a). */
 
 import { loadContacts } from "@/app/auth/contacts";
-import { loadCallLog, type CallLogEntry } from "@/app/lib/calls";
+import { loadCallLog, getCallsSeenAt, type CallLogEntry } from "@/app/lib/calls";
 import { loadPersistedChats, type PersistedChat } from "@/app/lib/chats";
 import { filterEntriesForChildLock } from "@/app/lib/child-lock";
 import { loadFloatingRoomEntries } from "@/app/lib/menschen-rooms";
@@ -60,8 +60,10 @@ function chatToEntry(chat: PersistedChat): MenschenEntry {
   };
 }
 
-function applyCallToEntry(entry: MenschenEntry, call: CallLogEntry): void {
-  if (call.direction === "missed") entry.missedCallCount += 1;
+function applyCallToEntry(entry: MenschenEntry, call: CallLogEntry, seenAt: number): void {
+  // 1201: Verpasste Anrufe nur zählen, wenn sie noch nicht gesehen wurden
+  // (Chat noch nicht seitdem geöffnet). seenAt = 0 wenn nie gesehen.
+  if (call.direction === "missed" && call.timestamp > seenAt) entry.missedCallCount += 1;
   if (call.timestamp > entry.lastCallAt) entry.lastCallAt = call.timestamp;
 
   const currentTs = entry.lastActivity?.timestamp ?? 0;
@@ -102,7 +104,7 @@ export function buildMenschenEntries(): MenschenEntry[] {
     } else if (!entry.avatar && call.contactAvatar) {
       entry.avatar = call.contactAvatar;
     }
-    applyCallToEntry(entry, call);
+    applyCallToEntry(entry, call, getCallsSeenAt(call.contactId));
   }
 
   for (const c of loadContacts()) {

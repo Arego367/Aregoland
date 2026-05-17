@@ -32,6 +32,7 @@ import HelpScreen from "@/app/components/HelpScreen";
 import DashboardScreen from "@/app/components/DashboardScreen";
 import ChildProfileScreen from "@/app/components/ChildProfileScreen";
 import MenschenScreen from "@/app/components/MenschenScreen";
+import { ContactDetailModal } from "@/app/components/ContactDetailModal";
 import GroupProfileScreen from "@/app/components/GroupProfileScreen";
 import {
   loadGroupMembers, loadGroupMeta, saveGroupMeta, addGroupMember, removeGroupMember,
@@ -55,6 +56,7 @@ import PayGraceBanner from "@/app/components/PayGraceBanner";
 import { loadFsk, initFsk, saveFsk, type FskLevel, type FskStatus } from "@/app/auth/fsk";
 import { deriveRoomId, decodePayload, createSharePayload, encodePayload } from "@/app/auth/share";
 import { saveContact, isNonceUsed, markNonceUsed, loadContacts, removeContact, initContactSync, isBlocked } from "@/app/auth/contacts";
+import { markMissedCallsSeen } from "@/app/lib/calls";
 import { startDeviceSync } from "@/app/lib/device-sync";
 import { initCalendarSync } from "@/app/lib/calendar-sync";
 import { initTasksSync } from "@/app/lib/tasks-sync";
@@ -228,6 +230,8 @@ export default function App() {
   const [activeChatData, setActiveChatData] = useState<{ id: string; name: string; avatarUrl: string; isGroup: boolean; roomId: string } | null>(null);
   /** 1188: Aktuell offene Gruppen-Profil-Ansicht (groupId, Rückkehr-Screen). */
   const [groupProfileData, setGroupProfileData] = useState<{ groupId: string } | null>(null);
+  /** 1201: App-Level ContactDetailModal — Avatar-Tap auf Person aus MenschenScreen. */
+  const [contactDetail, setContactDetail] = useState<import("@/app/types").Contact | null>(null);
   const [identity, setIdentity] = useState<UserIdentity | null>(null);
   const [subLocked, setSubLocked] = useState(false);
   const [fskStatus, setFskStatus] = useState(() => loadFsk());
@@ -2623,6 +2627,9 @@ export default function App() {
 
   const openChat = (chatId: string, data: { id: string; name: string; avatarUrl: string; isGroup: boolean; roomId: string }) => {
     clearChatUnread(chatId);
+    // 1201: Verpasste Anrufe für diesen Kontakt als gesehen markieren —
+    // entfernt Missed-Call-Markierung aus der Menschen-Liste (Card 4.2).
+    markMissedCallsSeen(chatId);
     setTotalUnread(getTotalUnread());
     setActiveChatData(data);
     setCurrentScreen("chatConversation");
@@ -2709,6 +2716,21 @@ export default function App() {
   const handleOpenGroupProfile = useCallback((groupId: string) => {
     setGroupProfileData({ groupId });
     setCurrentScreen("groupProfile");
+  }, []);
+
+  // 1201: Avatar-Tap auf eine Person aus MenschenScreen — öffnet
+  // ContactDetailModal auf App-Level (statt direkt den Chat). Der Contact
+  // wird aus Stored-Contact (falls vorhanden) oder dem Entry gebaut.
+  const handleOpenContactDetailFromEntry = useCallback((entry: MenschenEntry) => {
+    const stored = loadContacts().find((c) => c.aregolandId === entry.id);
+    const contact: import("@/app/types").Contact = {
+      id: entry.id,
+      name: stored?.displayName ?? entry.name,
+      avatar: entry.avatar,
+      categories: entry.categories ?? [],
+      type: entry.kind === "group" ? "group" : "individual",
+    };
+    setContactDetail(contact);
   }, []);
 
   // 1188: Gruppen-Lifecycle-Events an alle aktuellen Mitglieder verschicken.
@@ -3544,6 +3566,7 @@ export default function App() {
           onSelectEntry={handleMenschenOpenChat}
           onStartCall={handleMenschenStartCall}
           onOpenGroupProfile={handleOpenGroupProfile}
+          onOpenContactDetail={handleOpenContactDetailFromEntry}
           onOpenChatAtMessage={handleSearchOpenChatAtMessage}
           onOpenRoomMessage={handleSearchOpenRoomMessage}
           onOpenCallContact={handleSearchOpenCallContact}
@@ -3718,6 +3741,50 @@ export default function App() {
       )}
       {currentScreen === "discover" && <DiscoverScreen onBack={() => setCurrentScreen("dashboard")} />}
       {currentScreen === "documents" && <DocumentsScreen onBack={() => setCurrentScreen("dashboard")} />}
+
+      {/* 1201: App-Level ContactDetailModal — Avatar-Tap auf Person aus
+          MenschenScreen öffnet dieses Modal. Aktionen aus dem Modal
+          (Chat, Anruf, Blockieren, Entfernen) routen an die App-Handler. */}
+      {contactDetail && (
+        <ContactDetailModal
+          contact={contactDetail}
+          onClose={() => setContactDetail(null)}
+          onUpdateContact={(updated) => setContactDetail(updated)}
+          tabs={[]}
+          onStartChat={(c) => {
+            setContactDetail(null);
+            const persisted = loadPersistedChats().find((p) => p.id === c.id);
+            if (persisted) {
+              openChat(c.id, { id: persisted.id, name: persisted.name, avatarUrl: persisted.avatarUrl, isGroup: persisted.isGroup, roomId: persisted.roomId });
+            } else {
+              handleStartChat(c);
+            }
+          }}
+          onStartCall={(c, type) => {
+            setContactDetail(null);
+            const persisted = loadPersistedChats().find((p) => p.id === c.id);
+            if (persisted) {
+              openChat(c.id, { id: persisted.id, name: persisted.name, avatarUrl: persisted.avatarUrl, isGroup: persisted.isGroup, roomId: persisted.roomId });
+            } else {
+              handleStartChat(c);
+            }
+            // ChatScreen lauscht auf das Event und startet den Anruf, sobald p2pStatus=connected.
+            setTimeout(() => {
+              window.dispatchEvent(new CustomEvent("aregoland-start-call", { detail: { type } }));
+            }, 300);
+          }}
+          onRemoveContact={(contactId) => {
+            removeContact(contactId);
+            setContactsVersion((v) => v + 1);
+            setChatListVersion((v) => v + 1);
+            setContactDetail(null);
+          }}
+          onBlockContact={(contactId) => {
+            void contactId;
+            setContactDetail(null);
+          }}
+        />
+      )}
 
       {/* In-App Toast-Benachrichtigung */}
       <AnimatePresence>

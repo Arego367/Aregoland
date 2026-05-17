@@ -2283,7 +2283,8 @@
     "roomMuted": "Stumm geschaltet",
     "unknownLabel": "Unbekannt",
     "unknownLabelHint": "Diese Person steht nicht in deinen Kontakten. Tippe auf den Eintrag zum Chatten — oder blockiere sie.",
-    "blockBtn": "Blockieren"
+    "blockBtn": "Blockieren",
+    "unseenBadge": "{{n}} ungelesen oder verpasst"
   },
   "groupProfile": {
     "title": "Gruppe",

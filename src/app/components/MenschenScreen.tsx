@@ -52,6 +52,8 @@ interface MenschenScreenProps {
   onOpenCallContact?: (contactId: string, name: string, avatar: string) => void;
   /** 1188: Avatar-Tap auf einen Gruppen-Eintrag öffnet das Gruppen-Profil. */
   onOpenGroupProfile?: (groupId: string) => void;
+  /** 1201: Avatar-Tap auf einen Person-Eintrag öffnet das ContactDetailModal auf App-Level. */
+  onOpenContactDetail?: (entry: MenschenEntry) => void;
   /** 1188: Nach „Neue Gruppe anlegen" — App.tsx routet in den Gruppen-Chat. */
   onCreateGroup?: (groupId: string) => void;
   /** Inkrementiert bei externem Update (neue Nachricht, neuer Anruf) → Live-Refresh */
@@ -165,20 +167,26 @@ export default function MenschenScreen({
   onOpenRoomMessage,
   onOpenCallContact,
   onOpenGroupProfile,
+  onOpenContactDetail,
   onCreateGroup,
   entriesVersion,
   identity,
   onContactAdded,
 }: MenschenScreenProps) {
-  // 1188: Avatar-Tap-Verzweigung (Card 4.2) — bei Gruppe öffnet Avatar das
-  // Gruppen-Profil, bei Person/Raum bleibt es beim regulären Select-Pfad.
+  // 1188/1201: Avatar-Tap-Verzweigung (Card 4.2) — Person öffnet
+  // ContactDetailModal (1201), Gruppe öffnet Gruppen-Profil (1188), Raum
+  // fällt auf den regulären Select-Pfad (Raum-DeepLink) zurück.
   const onAvatarTap = useCallback((entry: MenschenEntry) => {
     if (entry.kind === "group" && onOpenGroupProfile) {
       onOpenGroupProfile(entry.id);
       return;
     }
+    if (entry.kind === "person" && onOpenContactDetail) {
+      onOpenContactDetail(entry);
+      return;
+    }
     onSelectEntry?.(entry);
-  }, [onOpenGroupProfile, onSelectEntry]);
+  }, [onOpenGroupProfile, onOpenContactDetail, onSelectEntry]);
   const { t } = useTranslation();
   const [entries, setEntries] = useState<MenschenEntry[]>([]);
   // 1021i: Mitglieder von Räumen mit hideCallButtons → Anruf-Knöpfe in der Liste verbergen.
@@ -469,16 +477,31 @@ export default function MenschenScreen({
                   // 1146b: Fremd-Markierung — Person-Einträge, deren Aregoland-ID
                   // nicht in den Kontakten steht. Gruppen/Räume sind nie „unbekannt".
                   const isUnknown = entry.kind === "person" && !contactIds.has(entry.id);
+                  // 1201: Ungelesen/Verpasst-Markierung (Card 4.2). Rote 4px-
+                  // Akzent-Linie + dezent roter Hintergrund + Counter-Badge.
+                  // Rot gewinnt gegenüber Orange (Fremd-Markierung) wenn beides
+                  // zutrifft — dringender Status.
+                  const unseenCount = entry.unreadCount + entry.missedCallCount;
+                  const hasUnseen = unseenCount > 0;
+                  const badgeLabel = unseenCount > 99 ? "99+" : String(unseenCount);
+                  const rowBg = hasUnseen
+                    ? "bg-red-500/5"
+                    : isUnknown
+                      ? "bg-orange-500/5"
+                      : "";
                   return (
                     <li
                       key={entry.id}
                       onClick={() => onSelectEntry?.(entry)}
-                      className={`relative flex items-center gap-3 px-4 py-3 hover:bg-gray-800/60 active:bg-gray-800 cursor-pointer transition-colors ${isUnknown ? "bg-orange-500/5" : ""}`}
+                      className={`relative flex items-center gap-3 px-4 py-3 hover:bg-gray-800/60 active:bg-gray-800 cursor-pointer transition-colors ${rowBg}`}
                     >
-                      {/* 1146b: 4px-Akzent-Streifen links für Fremd-Einträge (orange, analog zur roten Linie bei Ungelesenem in 4.2). */}
-                      {isUnknown && (
+                      {/* 1201: rote 4px-Akzent-Linie bei Ungelesen/Verpasst (Card 4.2). */}
+                      {/* 1146b: orange 4px-Linie bei Fremd-Einträgen — rot überschreibt orange. */}
+                      {hasUnseen ? (
+                        <span aria-hidden="true" className="absolute left-0 top-0 bottom-0 w-1 bg-red-500/80" />
+                      ) : isUnknown ? (
                         <span aria-hidden="true" className="absolute left-0 top-0 bottom-0 w-1 bg-orange-500/80" />
-                      )}
+                      ) : null}
                       {/* Avatar */}
                       <div className="relative shrink-0">
                         <div
@@ -507,6 +530,16 @@ export default function MenschenScreen({
                             aria-label={t("menschen.roomMuted")}
                           >
                             <BellOff size={8} className="text-gray-300" />
+                          </span>
+                        )}
+                        {/* 1201: Counter-Badge mit 99+-Cap — Ungelesen-Nachrichten + Verpasste-Anrufe summiert. */}
+                        {hasUnseen && (
+                          <span
+                            className="absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 rounded-full bg-red-500 border-2 border-gray-900 text-white text-[10px] font-bold leading-none flex items-center justify-center"
+                            aria-label={t("menschen.unseenBadge", { n: unseenCount })}
+                            title={t("menschen.unseenBadge", { n: unseenCount })}
+                          >
+                            {badgeLabel}
                           </span>
                         )}
                       </div>
