@@ -1498,7 +1498,7 @@
     "reportReporterLabel": "Gemeldet von",
     "softBlockSet": "Soft-Block setzen",
     "softBlockStatusLabel": "Soft-Block aktiv",
-    "softBlockStatusBody": "Posten in diesem Raum ist gesperrt bis {{date}}.",
+    "softBlockStatusBody": "Posten in diesem Haus ist gesperrt bis {{date}}.",
     "softBlockRevoke": "Soft-Block widerrufen",
     "softBlockRevokedToast": "Soft-Block widerrufen",
     "softBlockRevokeFailed": "Widerruf fehlgeschlagen — bitte später erneut probieren.",
