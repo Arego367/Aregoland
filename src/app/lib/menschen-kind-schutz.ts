@@ -36,7 +36,7 @@ function readMap(): KindInRoomMap {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (!raw) return {};
     const parsed = JSON.parse(raw) as KindInRoomMap;
-    return parsed && typeof parsed === object ? parsed : {};
+    return parsed && typeof parsed === 'object' ? parsed : {};
   } catch {
     return {};
   }
