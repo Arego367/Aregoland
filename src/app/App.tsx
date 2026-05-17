@@ -2918,58 +2918,6 @@ export default function App() {
     setIncomingCall(null);
   }, [incomingCall, manager]);
 
-  // ── 1:1-Call → Gruppen-Call (Quick-Space) ──────────────────────────────────
-  useEffect(() => {
-    const handler = (e: Event) => {
-      const { contactId, contactName, contactAvatar, mediaType, additionalContacts } = (e as CustomEvent).detail ?? {};
-      if (!contactId || !identity) return;
-      const spaceId = `space-call-${Date.now().toString(36)}`;
-      const globalChannel = {
-        id: `ch-global-${spaceId}`, spaceId, name: "Global", isGlobal: true,
-        readRoles: ["founder", "admin", "guest"], writeRoles: ["founder", "admin"],
-        membersVisible: true, createdAt: new Date().toISOString(), unreadCount: 0,
-      };
-      // Mitglieder: Gründer + Gesprächspartner + optional weitere Kontakte
-      const members: { aregolandId: string; displayName: string; role: "founder" | "guest"; joinedAt: string }[] = [
-        { aregolandId: identity.aregolandId, displayName: identity.displayName, role: "founder" as const, joinedAt: new Date().toISOString() },
-        { aregolandId: contactId, displayName: contactName, role: "guest" as const, joinedAt: new Date().toISOString() },
-      ];
-      if (Array.isArray(additionalContacts)) {
-        for (const ac of additionalContacts) {
-          if (ac.aregolandId && ac.aregolandId !== identity.aregolandId && ac.aregolandId !== contactId) {
-            members.push({ aregolandId: ac.aregolandId, displayName: ac.displayName ?? ac.aregolandId.slice(0, 8), role: "guest" as const, joinedAt: new Date().toISOString() });
-          }
-        }
-      }
-      const nameList = members.filter(m => m.aregolandId !== identity.aregolandId).map(m => m.displayName);
-      const spaceName = nameList.length <= 2
-        ? `${identity.displayName} & ${nameList.join(' & ')}`
-        : `${identity.displayName} + ${nameList.length}`;
-      const space = {
-        id: spaceId, name: spaceName,
-        description: "", template: "custom" as const, color: "from-violet-600 to-fuchsia-600",
-        identityRule: "real_only" as const, founderId: identity.aregolandId,
-        members,
-        posts: [], channels: [globalChannel], subrooms: [], customRoles: [], tags: [],
-        guestPermissions: { readChats: true }, createdAt: new Date().toISOString(),
-        visibility: "private" as const, fsk: (fskStatus?.level ?? 6) as any,
-        settings: { membersVisible: true, coHostingAllowed: false, publicJoin: false, idVerification: false },
-      };
-      // Space in localStorage speichern
-      try {
-        const existing = JSON.parse(localStorage.getItem("aregoland_spaces") ?? "[]");
-        existing.push(space);
-        localStorage.setItem("aregoland_spaces", JSON.stringify(existing));
-        notifySpacesChanged();
-      } catch { /* ignore */ }
-      // Zu SpacesScreen navigieren und Call automatisch starten
-      setSpaceDeepLink({ spaceId, tab: "overview", autoCall: mediaType ?? "video" });
-      setCurrentScreen("spaces");
-    };
-    window.addEventListener("aregoland-promote-to-space-call", handler);
-    return () => window.removeEventListener("aregoland-promote-to-space-call", handler);
-  }, [identity, fskStatus]);
-
   // ── Kalender-Einladungen senden (CalendarScreen → P2P) ──────────────────────
   useEffect(() => {
     if (!identity) return;
