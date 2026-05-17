@@ -50,7 +50,7 @@ import { TransparencyPanel } from "./TransparencyPanel";
 import { SpaceCallManager, type SpaceCallState, type SpaceCallMode, type SpaceCallParticipant, type CallMediaType } from "@/app/lib/space-call-manager";
 import { notifySpacesChanged } from "@/app/lib/spaces-events";
 import { getRoomFloatingSettings, setRoomFloatingSettings, type RoomNotificationsMode } from "@/app/lib/menschen-rooms";
-import { getRoomDescendants, validateRoomParent } from "@/app/lib/room-tree";
+import { getRoomChildren, getRoomAncestors, getRoomDescendants, findRoomById, validateRoomParent } from "@/app/lib/room-tree";
 import {
   type SpaceChatMessage,
   loadSpaceChatMessages,
@@ -1055,10 +1055,11 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   const [newRolePerms, setNewRolePerms] = useState<CustomRole["permissions"]>({ inviteMembers: false, removeMembers: false, manageChats: false, postNews: false, createEvents: false, viewSettings: false, visibleSettingsSections: [], manageCalendar: false, manageSchedule: false, reportAbsence: false, viewAbsenceDetails: false, manageBookingSlots: false, sendPushToAll: false });
   const [editingRoleId, setEditingRoleId] = useState<string | null>(null);
   const [editingChannelId, setEditingChannelId] = useState<string | null>(null);
-  // 1173b: Confirmation-Dialog beim Kanal-/Raum-Erstellen ohne eigene
+  // 1173b: Confirmation-Dialog beim Kanal-Erstellen ohne eigene
   // Sicht-Permission. `pendingCreateChannel === "create"` → neuer Kanal,
-  // `"edit"` → Bearbeiten, `"room"` → Raum-Erstellen.
-  const [pendingCreateChannel, setPendingCreateChannel] = useState<null | "create" | "edit" | "room">(null);
+  // `"edit"` → Bearbeiten. (Raum-Erstellung läuft seit 1195c inline im
+  // CreateRoomSheet — kein separater "room"-Branch mehr.)
+  const [pendingCreateChannel, setPendingCreateChannel] = useState<null | "create" | "edit">(null);
   const [deleteStep, setDeleteStep] = useState(0); // 0=none, 1=confirm, 2=transfer, 3=final
   const [transferToMember, setTransferToMember] = useState<string | null>(null);
   // FSK Antrag
@@ -3771,16 +3772,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     setRoomName("");
     setRoomMemberIds(new Set());
     setShowCreateRoom(false);
-    setPendingCreateChannel(null);
     setPendingParentRoomId(null);
-  };
-
-  const handleCreateRoom = () => {
-    if (!roomName.trim() || !selectedSpace) return;
-    // 1173b: Privacy-by-Design — der Default-Channel hat leere readRoles,
-    // niemand sieht ihn. Confirmation-Dialog warnt den Creator vor dem
-    // Aussperren und bietet „Mir Zugriff geben"-Pfad an.
-    setPendingCreateChannel("room");
   };
 
   const handleDeleteRoom = (roomId: string) => {
@@ -6234,10 +6226,40 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                   if (ch.excludedMemberIds?.includes(myAregolandId)) return false;
                   return canSeeChannel(myRole, ch);
                 });
+                // 1195c: Drill-down — direkte Kind-Räume des aktuellen Raums.
+                // Sichtbarkeits-Filter wie auf Wurzel-Ebene (Mitglied, Creator
+                // oder Moderator). Vererbungs-Semantik (Haus → Raum) kommt erst
+                // mit 1195d.
+                const allRooms = selectedSpace.rooms ?? [];
+                const visibleChildRooms = getRoomChildren(allRooms, openRoom.id).filter(sr =>
+                  sr.memberIds.includes(myAregolandId) || sr.creatorId === myAregolandId || sr.moderatorId === myAregolandId
+                );
+                // 1195c: Breadcrumb-Pfad vom Haus zum aktuellen Raum. `getRoomAncestors`
+                // liefert direkter-Elter-zuerst, also umdrehen für Haus-zuerst-Anzeige.
+                const ancestors = getRoomAncestors(allRooms, openRoom.id).slice().reverse();
                 return (
                   <div className="space-y-3 -mt-1">
+                    {/* 1195c: Breadcrumb-Navigation */}
+                    <div className="flex items-center gap-1.5 flex-wrap text-[11px] text-gray-500 px-1">
+                      <button onClick={() => setOpenRoom(null)} className="hover:text-purple-400 transition-colors font-medium">
+                        {selectedSpace.name}
+                      </button>
+                      {ancestors.map(a => (
+                        <span key={a.id} className="flex items-center gap-1.5">
+                          <ChevronRight size={11} className="text-gray-700 shrink-0" />
+                          <button onClick={() => setOpenRoom(a)} className="hover:text-purple-400 transition-colors">{a.name}</button>
+                        </span>
+                      ))}
+                      <ChevronRight size={11} className="text-gray-700 shrink-0" />
+                      <span className="text-gray-300 font-medium">{openRoom.name}</span>
+                    </div>
                     <div className="flex items-center gap-3 mb-2">
-                      <button onClick={() => setOpenRoom(null)} className="p-1.5 text-gray-400 hover:text-white rounded-full hover:bg-white/10 transition-all">
+                      <button onClick={() => {
+                        // 1195c: Zurück eine Ebene — falls Eltern-Raum existiert,
+                        // dorthin springen; sonst zurück zur Wurzel.
+                        const parent = openRoom.parentRoomId ? findRoomById(allRooms, openRoom.parentRoomId) : null;
+                        setOpenRoom(parent);
+                      }} className="p-1.5 text-gray-400 hover:text-white rounded-full hover:bg-white/10 transition-all">
                         <ArrowLeft size={18} />
                       </button>
                       <Layers size={16} className="text-purple-400" />
@@ -6334,6 +6356,43 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                         </div>
                       );
                     })()}
+                    {/* 1195c: Verschachtelte Kind-Räume + Add-Button */}
+                    {visibleChildRooms.length > 0 && (
+                      <div className="mt-4 space-y-2">
+                        <h4 className="text-[10px] font-bold text-gray-600 uppercase tracking-wider flex items-center gap-1.5 px-1">
+                          <Layers size={10} /> {t('spaces.subrooms')}
+                        </h4>
+                        {visibleChildRooms.map(sr => (
+                          <button
+                            key={sr.id}
+                            onClick={() => setOpenRoom(sr)}
+                            className="w-full flex items-center gap-3 p-3 bg-gray-800/50 rounded-xl border border-purple-500/20 hover:border-purple-500/40 transition-all text-left"
+                          >
+                            <div className="w-10 h-10 rounded-xl bg-purple-500/15 text-purple-400 flex items-center justify-center shrink-0">
+                              <Layers size={18} />
+                            </div>
+                            <div className="flex-1 min-w-0">
+                              <span className="text-sm font-medium truncate block">{sr.name}</span>
+                              <span className="text-xs text-gray-500">{sr.memberIds.length} {t('spaces.members')}</span>
+                            </div>
+                            <ChevronRight size={16} className="text-gray-600 shrink-0" />
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                    {canManage && (
+                      <button
+                        onClick={() => {
+                          setRoomName("");
+                          setRoomMemberIds(new Set());
+                          setPendingParentRoomId(openRoom.id);
+                          setShowCreateRoom(true);
+                        }}
+                        className="w-full py-3 mt-2 rounded-2xl border border-dashed border-gray-600 text-gray-400 hover:text-white hover:border-gray-400 text-sm font-bold transition-colors flex items-center justify-center gap-2"
+                      >
+                        <Plus size={14} /> {t('spaces.createRoomInParent', { parent: openRoom.name })}
+                      </button>
+                    )}
                     {canManage && (
                       <button onClick={() => handleDeleteRoom(openRoom.id)} className="w-full flex items-center justify-center gap-2 p-2 text-red-400 text-xs hover:bg-red-500/10 rounded-xl transition-colors mt-2">
                         <Trash2 size={14} /> {t('spaces.deleteSubroom')}
@@ -6397,30 +6456,54 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                     </button>
                   ))}
 
-                  {/* Unterräume */}
-                  {(() => { const myJoinedRooms = (selectedSpace.rooms ?? []).filter(sr => sr.memberIds.includes(identity?.aregolandId ?? '') || sr.creatorId === identity?.aregolandId || sr.moderatorId === identity?.aregolandId); return myJoinedRooms.length > 0 && (
-                    <div className="mt-4 space-y-2">
-                      <h3 className="text-xs font-bold text-gray-500 uppercase tracking-wider flex items-center gap-1.5 px-1">
-                        <Layers size={12} /> {t('spaces.subrooms')}
-                      </h3>
-                      {myJoinedRooms.map(sr => (
-                        <button
-                          key={sr.id}
-                          onClick={() => setOpenRoom(sr)}
-                          className="w-full flex items-center gap-3 p-3 bg-gray-800/50 rounded-xl border border-purple-500/20 hover:border-purple-500/40 transition-all text-left"
-                        >
-                          <div className="w-10 h-10 rounded-xl bg-purple-500/15 text-purple-400 flex items-center justify-center shrink-0">
-                            <Layers size={18} />
-                          </div>
-                          <div className="flex-1 min-w-0">
-                            <span className="text-sm font-medium truncate block">{sr.name}</span>
-                            <span className="text-xs text-gray-500">{sr.memberIds.length} {t('spaces.members')}</span>
-                          </div>
-                          <ChevronRight size={16} className="text-gray-600 shrink-0" />
-                        </button>
-                      ))}
-                    </div>
-                  ); })()}
+                  {/* Unterräume — 1195c: nur Wurzel-Räume (parentRoomId == null);
+                     verschachtelte Räume sind über Drill-down im openRoom-View
+                     erreichbar. „+ Raum"-Button ist der einzige Wurzel-Eintritt
+                     zur zentralen CreateRoomSheet. */}
+                  {(() => {
+                    const myAregolandId = identity?.aregolandId ?? '';
+                    const allRooms = selectedSpace.rooms ?? [];
+                    const visibleRootRooms = getRoomChildren(allRooms, null).filter(sr =>
+                      sr.memberIds.includes(myAregolandId) || sr.creatorId === myAregolandId || sr.moderatorId === myAregolandId
+                    );
+                    const showSection = visibleRootRooms.length > 0 || canManage;
+                    return showSection && (
+                      <div className="mt-4 space-y-2">
+                        <h3 className="text-xs font-bold text-gray-500 uppercase tracking-wider flex items-center gap-1.5 px-1">
+                          <Layers size={12} /> {t('spaces.subrooms')}
+                        </h3>
+                        {visibleRootRooms.map(sr => (
+                          <button
+                            key={sr.id}
+                            onClick={() => setOpenRoom(sr)}
+                            className="w-full flex items-center gap-3 p-3 bg-gray-800/50 rounded-xl border border-purple-500/20 hover:border-purple-500/40 transition-all text-left"
+                          >
+                            <div className="w-10 h-10 rounded-xl bg-purple-500/15 text-purple-400 flex items-center justify-center shrink-0">
+                              <Layers size={18} />
+                            </div>
+                            <div className="flex-1 min-w-0">
+                              <span className="text-sm font-medium truncate block">{sr.name}</span>
+                              <span className="text-xs text-gray-500">{sr.memberIds.length} {t('spaces.members')}</span>
+                            </div>
+                            <ChevronRight size={16} className="text-gray-600 shrink-0" />
+                          </button>
+                        ))}
+                        {canManage && (
+                          <button
+                            onClick={() => {
+                              setRoomName("");
+                              setRoomMemberIds(new Set());
+                              setPendingParentRoomId(null);
+                              setShowCreateRoom(true);
+                            }}
+                            className="w-full py-3 rounded-2xl border border-dashed border-gray-600 text-gray-400 hover:text-white hover:border-gray-400 text-sm font-bold transition-colors flex items-center justify-center gap-2"
+                          >
+                            <Plus size={14} /> {t('spaces.createRoomInHouse')}
+                          </button>
+                        )}
+                      </div>
+                    );
+                  })()}
                 </>
               );
             })()}
@@ -11122,21 +11205,16 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
       </AnimatePresence>
 
       {/* ── 1173b: Confirmation-Dialog wenn der Ersteller sich selbst keinen
-         Lese-Zugriff auf den Kanal/Raum gibt (Privacy by Design). ── */}
+         Lese-Zugriff auf den neuen/editierten Kanal gibt (Privacy by Design).
+         Raum-Erstellung läuft seit 1195c inline im CreateRoomSheet — siehe
+         dort die Self-Access-Buttons. ── */}
       <AnimatePresence>
         {pendingCreateChannel && selectedSpace && (() => {
           const myRole = selectedSpace.members.find(m => m.aregolandId === identity?.aregolandId)?.role;
           const myRoleIsRealRole = !!myRole; // Auch "founder"/"admin" sind valide Rollen.
-          const isRoom = pendingCreateChannel === "room";
           const isEdit = pendingCreateChannel === "edit";
-          // i18n-Keys bleiben bis a5 (1195e) auf `subroom*` — dort werden sie gemeinsam migriert.
-          const titleKey = isRoom ? "spaces.subroomNoSelfAccessTitle" : "spaces.channelNoSelfAccessTitle";
-          const bodyKey = isRoom
-            ? "spaces.subroomNoSelfAccessBody"
-            : isEdit ? "spaces.channelNoSelfAccessBodyEdit" : "spaces.channelNoSelfAccessBody";
-          const confirmKey = isRoom
-            ? "spaces.subroomCreateAnyway"
-            : isEdit ? "spaces.channelSaveAnyway" : "spaces.channelCreateAnyway";
+          const bodyKey = isEdit ? "spaces.channelNoSelfAccessBodyEdit" : "spaces.channelNoSelfAccessBody";
+          const confirmKey = isEdit ? "spaces.channelSaveAnyway" : "spaces.channelCreateAnyway";
           return (
             <motion.div
               initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
@@ -11151,7 +11229,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
               >
                 <div className="flex items-center gap-2">
                   <Lock size={18} className="text-amber-400 shrink-0" />
-                  <h3 className="text-lg font-bold text-white">{t(titleKey)}</h3>
+                  <h3 className="text-lg font-bold text-white">{t('spaces.channelNoSelfAccessTitle')}</h3>
                 </div>
                 <p className="text-sm text-gray-300 leading-relaxed">{t(bodyKey)}</p>
                 {!myRoleIsRealRole && (
@@ -11160,24 +11238,12 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                 <div className="flex flex-col gap-2">
                   {myRoleIsRealRole && (
                     <button
-                      onClick={() => {
-                        if (isRoom) {
-                          persistCreateRoom(true);
-                        } else {
-                          handleGrantSelfAccessAndCreate();
-                        }
-                      }}
+                      onClick={() => handleGrantSelfAccessAndCreate()}
                       className="w-full py-2.5 bg-blue-600 hover:bg-blue-500 text-white text-sm font-bold rounded-xl transition-colors"
                     >{t('spaces.channelGrantSelfAccess')}</button>
                   )}
                   <button
-                    onClick={() => {
-                      if (isRoom) {
-                        persistCreateRoom(false);
-                      } else {
-                        persistCreateChannel();
-                      }
-                    }}
+                    onClick={() => persistCreateChannel()}
                     className="w-full py-2.5 bg-gray-700 hover:bg-gray-600 text-white text-sm font-medium rounded-xl transition-colors"
                   >{t(confirmKey)}</button>
                   <button
@@ -11387,6 +11453,134 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
             </motion.div>
           </motion.div>
         )}
+      </AnimatePresence>
+
+      {/* ── 1195c: Zentrale Raum-Erstellungs-Maske ──
+         Eine Sheet für alle Tiefen. `pendingParentRoomId` steuert den
+         Kontext: null = Raum direkt unterm Haus, sonst Sub-Raum unter dem
+         Eltern-Raum. Self-Access-Hinweis ist inline (kein separater Dialog
+         wie früher). Eintrittspunkte: „+ Raum"-Button in der Unterräume-
+         Sektion (Wurzel) und im openRoom-Detail (eine Tiefe darunter). */}
+      <AnimatePresence>
+        {showCreateRoom && selectedSpace && (() => {
+          const rooms = selectedSpace.rooms ?? [];
+          const parentRoom = pendingParentRoomId ? findRoomById(rooms, pendingParentRoomId) : null;
+          const myRole = selectedSpace.members.find(m => m.aregolandId === identity?.aregolandId)?.role;
+          const myRoleIsRealRole = !!myRole;
+          const houseName = selectedSpace.name;
+          const sheetTitle = parentRoom
+            ? t('spaces.createRoomTitleParent', { parent: parentRoom.name })
+            : t('spaces.createRoomTitleHouse', { house: houseName });
+          const closeSheet = () => {
+            setShowCreateRoom(false);
+            setRoomName("");
+            setRoomMemberIds(new Set());
+            setPendingParentRoomId(null);
+          };
+          // Pool für Mitglieder-Auswahl: alle Haus-Members außer mir selbst
+          // (der Ersteller landet implizit über `creatorId`, nicht über
+          // `memberIds`).
+          const memberPool = selectedSpace.members.filter(m => m.aregolandId !== identity?.aregolandId);
+          return (
+            <motion.div
+              initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
+              className="fixed inset-0 z-[60] bg-black/70 flex items-end sm:items-center justify-center p-4"
+              onClick={closeSheet}
+            >
+              <motion.div
+                initial={{ y: 100, opacity: 0 }} animate={{ y: 0, opacity: 1 }} exit={{ y: 100, opacity: 0 }}
+                transition={{ type: "spring", damping: 25, stiffness: 300 }}
+                className="w-full max-w-md bg-gray-900 border border-gray-700/50 rounded-t-2xl sm:rounded-2xl p-5 space-y-4 max-h-[90vh] overflow-y-auto"
+                onClick={e => e.stopPropagation()}
+              >
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <Layers size={18} className="text-purple-400 shrink-0" />
+                    <h3 className="text-base font-bold text-white truncate">{sheetTitle}</h3>
+                  </div>
+                  <button onClick={closeSheet} className="p-1 text-gray-500 hover:text-white shrink-0">
+                    <X size={20} />
+                  </button>
+                </div>
+
+                <div className="space-y-1">
+                  <label className="text-[11px] text-gray-500">{t('spaces.createRoomName')}</label>
+                  <input
+                    type="text"
+                    value={roomName}
+                    onChange={e => setRoomName(e.target.value)}
+                    placeholder={t('spaces.createRoomNamePlaceholder')}
+                    autoFocus
+                    maxLength={60}
+                    className="w-full bg-gray-900/50 border border-gray-700 rounded-xl px-3 py-2 text-sm text-white placeholder-gray-600 focus:outline-none focus:border-purple-500 transition-all"
+                  />
+                </div>
+
+                <div className="space-y-1">
+                  <label className="text-[11px] text-gray-500">{t('spaces.createRoomMembers')}</label>
+                  {memberPool.length === 0 ? (
+                    <p className="text-[11px] text-gray-600 py-2">{t('spaces.createRoomNoMembers')}</p>
+                  ) : (
+                    <div className="max-h-48 overflow-y-auto space-y-1 bg-gray-900/30 border border-gray-700/50 rounded-xl p-2">
+                      {memberPool.map(m => {
+                        const checked = roomMemberIds.has(m.aregolandId);
+                        return (
+                          <label key={m.aregolandId} className="flex items-center gap-2 cursor-pointer p-1.5 rounded-lg hover:bg-gray-800/50 transition-colors">
+                            <input
+                              type="checkbox"
+                              checked={checked}
+                              onChange={() => {
+                                const next = new Set(roomMemberIds);
+                                if (checked) next.delete(m.aregolandId); else next.add(m.aregolandId);
+                                setRoomMemberIds(next);
+                              }}
+                              className="w-4 h-4 accent-purple-500 shrink-0"
+                            />
+                            <div className="w-6 h-6 rounded-full bg-gradient-to-br from-blue-600 to-blue-400 flex items-center justify-center text-[10px] font-bold text-white shrink-0">
+                              {(memberDisplayName(m, selectedSpace)[0] ?? "").toUpperCase()}
+                            </div>
+                            <span className="text-xs text-gray-200 truncate flex-1">{memberDisplayName(m, selectedSpace)}</span>
+                            <span className={`text-[9px] ${ROLE_COLORS[m.role]?.text ?? "text-gray-500"}`}>{t(`spaces.role_${m.role}`)}</span>
+                          </label>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+
+                <div className="bg-amber-500/10 border border-amber-500/20 rounded-xl p-3 space-y-1.5">
+                  <div className="flex items-center gap-1.5">
+                    <Lock size={12} className="text-amber-400 shrink-0" />
+                    <span className="text-[11px] font-bold text-amber-300 uppercase tracking-wider">{t('spaces.subroomNoSelfAccessTitle')}</span>
+                  </div>
+                  <p className="text-[11px] text-gray-300 leading-relaxed">{t('spaces.createRoomSelfAccessHint')}</p>
+                  {!myRoleIsRealRole && (
+                    <p className="text-[11px] text-amber-400 leading-relaxed">{t('spaces.createRoomNoRoleWarning')}</p>
+                  )}
+                </div>
+
+                <div className="flex flex-col gap-2 pt-2 border-t border-gray-700/50">
+                  {myRoleIsRealRole && (
+                    <button
+                      disabled={!roomName.trim()}
+                      onClick={() => persistCreateRoom(true)}
+                      className="w-full py-2.5 bg-purple-600 hover:bg-purple-500 disabled:opacity-40 disabled:cursor-not-allowed text-white text-sm font-bold rounded-xl transition-colors"
+                    >{t('spaces.createRoomGrantSelfAccess')}</button>
+                  )}
+                  <button
+                    disabled={!roomName.trim()}
+                    onClick={() => persistCreateRoom(false)}
+                    className="w-full py-2.5 bg-gray-700 hover:bg-gray-600 disabled:opacity-40 disabled:cursor-not-allowed text-white text-sm font-medium rounded-xl transition-colors"
+                  >{t('spaces.createRoomCreateAnyway')}</button>
+                  <button
+                    onClick={closeSheet}
+                    className="w-full py-2.5 bg-gray-800 text-gray-400 text-sm font-medium rounded-xl hover:bg-gray-700 transition-colors"
+                  >{t('common.cancel')}</button>
+                </div>
+              </motion.div>
+            </motion.div>
+          );
+        })()}
       </AnimatePresence>
       </>
     );
