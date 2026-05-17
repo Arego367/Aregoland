@@ -1,0 +1,266 @@
+// Smoke-Test für Aufgabe 1217 Sub b — Daemon-Sub-Prozess + Pairing + Empfang
+// eines Test-Pakets. Spinnt Signaling-Server und Daemon-Sub-Prozesse auf
+// freien Ports hoch, simuliert das UI-Claim, lässt den Daemon authentifizieren
+// + einem Raum beitreten, schickt ein Test-Paket vom Server an den Raum, und
+// prüft, dass der Daemon es in den Sqlite-Store geschrieben hat.
+
+import { spawn } from 'child_process';
+import { existsSync, unlinkSync, mkdirSync, rmSync } from 'fs';
+import { fileURLToPath } from 'url';
+import { dirname, resolve } from 'path';
+import { WebSocket } from 'ws';
+import Database from 'better-sqlite3';
+
+const __dirname = dirname(fileURLToPath(import.meta.url));
+const REPO_ROOT = resolve(__dirname, '..');
+const SIGNALING_DIR = resolve(REPO_ROOT, 'signaling-server');
+
+const SERVER_PORT = '33919';
+const SERVER_BASE = `http://127.0.0.1:${SERVER_PORT}`;
+const SERVER_WS = `ws://127.0.0.1:${SERVER_PORT}`;
+const SERVER_DB = '/tmp/aregoland-daemon-smoke-server.db';
+const DAEMON_DATA = '/tmp/aregoland-daemon-smoke-data';
+
+for (const p of [SERVER_DB, SERVER_DB + '-wal', SERVER_DB + '-shm']) {
+  try { if (existsSync(p)) unlinkSync(p); } catch {}
+}
+try { rmSync(DAEMON_DATA, { recursive: true, force: true }); } catch {}
+mkdirSync(DAEMON_DATA, { recursive: true });
+
+function assertEq(actual, expected, label) {
+  if (actual !== expected) {
+    throw new Error(`assertion failed: ${label} — expected ${JSON.stringify(expected)}, got ${JSON.stringify(actual)}`);
+  }
+}
+
+function assertTrue(cond, label) {
+  if (!cond) throw new Error(`assertion failed: ${label}`);
+}
+
+const subprocesses = [];
+const allOutput = [];
+
+function captureOutput(tag, child) {
+  child.stdout.on('data', (b) => allOutput.push([tag + ':out', b.toString()]));
+  child.stderr.on('data', (b) => allOutput.push([tag + ':err', b.toString()]));
+  child.on('exit', (code) => {
+    if (code !== null && code !== 0) allOutput.push([tag + ':exit', `code=${code}\n`]);
+  });
+}
+
+async function waitForServer(timeoutMs = 8000) {
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    try {
+      const res = await fetch(`${SERVER_BASE}/api/health`);
+      if (res.ok) return;
+    } catch {}
+    await new Promise((r) => setTimeout(r, 100));
+  }
+  throw new Error('signaling-server hat nicht rechtzeitig geantwortet');
+}
+
+async function waitForDaemonPaired(timeoutMs = 15000) {
+  const dbPath = resolve(DAEMON_DATA, 'daemon.db');
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    if (existsSync(dbPath)) {
+      try {
+        const db = new Database(dbPath, { readonly: true });
+        const row = db.prepare(`SELECT value FROM pairing WHERE key = ?`).get('node_id');
+        db.close();
+        if (row?.value) return row.value;
+      } catch {}
+    }
+    await new Promise((r) => setTimeout(r, 200));
+  }
+  throw new Error('daemon ist nicht rechtzeitig in den paired-Zustand übergegangen');
+}
+
+async function waitForDaemonMessage(daemonDbPath, type, timeoutMs = 8000) {
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    try {
+      const db = new Database(daemonDbPath, { readonly: true });
+      const row = db.prepare(`SELECT id, room, payload FROM messages WHERE type = ? ORDER BY id DESC LIMIT 1`).get(type);
+      db.close();
+      if (row) return row;
+    } catch {}
+    await new Promise((r) => setTimeout(r, 150));
+  }
+  throw new Error(`Daemon hat Paket ${type} nicht empfangen`);
+}
+
+async function run() {
+  // 1. Signaling-Server hochfahren
+  const server = spawn(process.execPath, [resolve(SIGNALING_DIR, 'server.js')], {
+    env: {
+      ...process.env,
+      DB_PATH: SERVER_DB,
+      PORT: SERVER_PORT,
+      NODE_ENV: 'test',
+      S3_BUCKET: '',
+    },
+    stdio: ['ignore', 'pipe', 'pipe'],
+  });
+  subprocesses.push(server);
+  captureOutput('server', server);
+
+  await waitForServer();
+
+  // 2. Daemon hochfahren — wird beim Erststart Pairing starten und auf Claim
+  //    warten (Token wird auf stdout gedruckt; wir parsen ihn aus dem Stream).
+  const daemon = spawn(process.execPath, [resolve(__dirname, 'index.js')], {
+    env: {
+      ...process.env,
+      AREGOLAND_SERVER_URL: SERVER_BASE,
+      AREGOLAND_WS_URL: SERVER_WS,
+      DAEMON_DATA_DIR: DAEMON_DATA,
+      DAEMON_LABEL: 'smoke-daemon',
+      DAEMON_PAIRING_POLL_MS: '300',
+      DAEMON_RECONNECT_DELAY_MS: '500',
+      S3_BUCKET: '',
+    },
+    stdio: ['ignore', 'pipe', 'pipe'],
+  });
+  subprocesses.push(daemon);
+
+  let pairingToken = null;
+  let daemonReady = false;
+  daemon.stdout.on('data', (b) => {
+    const s = b.toString();
+    allOutput.push(['daemon:out', s]);
+    // Token-Format: 43 Zeichen base64url, wir matchen die Block-Ausgabe
+    // (Zeile mit führenden Leerzeichen + Token-String).
+    if (!pairingToken) {
+      const m = s.match(/^\s{4,}([A-Za-z0-9_-]{40,64})\s*$/m);
+      if (m) pairingToken = m[1];
+    }
+    if (s.includes('node_auth_ok')) daemonReady = true;
+  });
+  daemon.stderr.on('data', (b) => allOutput.push(['daemon:err', b.toString()]));
+  daemon.on('exit', (code) => {
+    if (code !== null && code !== 0) allOutput.push(['daemon:exit', `code=${code}\n`]);
+  });
+
+  // Warten auf Token (max 5 s)
+  const tokenDeadline = Date.now() + 5000;
+  while (Date.now() < tokenDeadline && !pairingToken) {
+    await new Promise((r) => setTimeout(r, 100));
+  }
+  assertTrue(!!pairingToken, 'daemon hat Pairing-Token in Konsole gedruckt');
+
+  // 3. UI-Simulation ruft claim
+  const SPACE_ID = 'sp-daemon-smoke';
+  const FOUNDER = 'aid-founder-smoke';
+  const ROOMS = ['room-test-1'];
+  const claimRes = await fetch(`${SERVER_BASE}/space-node/claim`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      token: pairingToken,
+      space_id: SPACE_ID,
+      scoped_rooms: ROOMS,
+      label: 'smoke-daemon',
+      claimed_by: FOUNDER,
+    }),
+  });
+  assertEq(claimRes.status, 200, 'claim status');
+  const claimBody = await claimRes.json();
+  assertEq(claimBody.ok, true, 'claim ok');
+  const nodeId = claimBody.node.id;
+
+  // 4. Daemon übernimmt Pairing per Polling — wir warten, bis daemon.db den
+  //    node_id schreibt UND wir die node_auth_ok-Zeile im stdout sehen.
+  const pairedNodeId = await waitForDaemonPaired();
+  assertEq(pairedNodeId, nodeId, 'daemon hat Server-vergebene node_id übernommen');
+
+  // node_auth_ok abwarten (max 3 s)
+  const authDeadline = Date.now() + 3000;
+  while (Date.now() < authDeadline && !daemonReady) {
+    await new Promise((r) => setTimeout(r, 100));
+  }
+  assertTrue(daemonReady, 'daemon hat node_auth_ok empfangen und ist im Raum');
+
+  // 5. Test-Paket in den scoped_room senden — wir spielen einen anderen
+  //    Mitnutzer, der ebenfalls im Raum sitzt und eine Application-Message
+  //    schickt. Der Daemon muss das Paket im messages-Store sehen.
+  const peerWs = new WebSocket(SERVER_WS);
+  await new Promise((r, j) => {
+    peerWs.once('open', r);
+    peerWs.once('error', j);
+  });
+  peerWs.send(JSON.stringify({ type: 'join', roomId: ROOMS[0] }));
+  // 'joined'-Bestätigung abwarten
+  await new Promise((r) => peerWs.once('message', r));
+  peerWs.send(JSON.stringify({
+    type: 'mls_application',
+    room: ROOMS[0],
+    sender: 'aid-peer-smoke',
+    epoch: 1,
+    payload: { ciphertext: 'opaque-blob-AAA' },
+  }));
+
+  // 6. Daemon muss das Paket im Store haben
+  const stored = await waitForDaemonMessage(resolve(DAEMON_DATA, 'daemon.db'), 'mls_application');
+  assertEq(stored.room, ROOMS[0], 'daemon-store: room');
+  const parsed = JSON.parse(stored.payload);
+  assertEq(parsed.payload.ciphertext, 'opaque-blob-AAA', 'daemon-store: payload geschluckt');
+
+  // 7. Daemon-Restart — er muss aus identity.json + daemon.db hochfahren und
+  //    SOFORT WS authentifizieren (kein zweites Pairing).
+  daemon.kill('SIGTERM');
+  await new Promise((r) => daemon.once('exit', r));
+
+  const daemon2 = spawn(process.execPath, [resolve(__dirname, 'index.js')], {
+    env: {
+      ...process.env,
+      AREGOLAND_SERVER_URL: SERVER_BASE,
+      AREGOLAND_WS_URL: SERVER_WS,
+      DAEMON_DATA_DIR: DAEMON_DATA,
+      DAEMON_LABEL: 'smoke-daemon',
+      DAEMON_PAIRING_POLL_MS: '300',
+      DAEMON_RECONNECT_DELAY_MS: '500',
+      S3_BUCKET: '',
+    },
+    stdio: ['ignore', 'pipe', 'pipe'],
+  });
+  subprocesses.push(daemon2);
+  let daemon2Ready = false;
+  let daemon2RepairedPairing = false;
+  daemon2.stdout.on('data', (b) => {
+    const s = b.toString();
+    allOutput.push(['daemon2:out', s]);
+    if (s.includes('node_auth_ok')) daemon2Ready = true;
+    if (s.includes('Pairing-Flow startet')) daemon2RepairedPairing = true;
+  });
+  daemon2.stderr.on('data', (b) => allOutput.push(['daemon2:err', b.toString()]));
+  daemon2.on('exit', (code) => {
+    if (code !== null && code !== 0) allOutput.push(['daemon2:exit', `code=${code}\n`]);
+  });
+
+  const auth2Deadline = Date.now() + 5000;
+  while (Date.now() < auth2Deadline && !daemon2Ready) {
+    await new Promise((r) => setTimeout(r, 100));
+  }
+  assertTrue(daemon2Ready, 'daemon-restart authentifiziert sich ohne Re-Pairing');
+  assertTrue(!daemon2RepairedPairing, 'daemon-restart hat KEINEN Pairing-Flow gestartet');
+
+  peerWs.close();
+  console.log('OK — daemon.smoke 1217b (8 Checks)');
+}
+
+try {
+  await run();
+  for (const p of subprocesses) {
+    try { p.kill('SIGTERM'); } catch {}
+  }
+  process.exit(0);
+} catch (err) {
+  console.error('FAIL:', err.message);
+  for (const [k, v] of allOutput) process.stderr.write(`[${k}] ${v}`);
+  for (const p of subprocesses) {
+    try { p.kill('SIGTERM'); } catch {}
+  }
+  process.exit(1);
+}

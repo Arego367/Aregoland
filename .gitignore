@@ -7,6 +7,8 @@ test-results
 .env.*
 signaling-server/data/
 signaling-server/.env
+daemon/data/
+daemon/.env
 tests/accounts/data/
 .next
 dev-dist

@@ -1,0 +1,24 @@
+# Aregoland-Daemon (Card 6.73 — Haus-Knoten). Headless, ohne Frontend.
+# Stage 1: better-sqlite3 nativ kompilieren (Alpine/musl ohne Prebuilds).
+FROM node:22-alpine AS builder
+WORKDIR /build
+RUN apk add --no-cache python3 make g++
+COPY package.json package-lock.json* ./
+RUN npm install --omit=dev
+
+# Stage 2: schlankes Laufzeit-Image, libstdc++ für better-sqlite3.
+FROM node:22-alpine
+RUN apk add --no-cache libstdc++
+
+USER node
+WORKDIR /home/node/app
+
+COPY --from=builder --chown=node:node /build/node_modules ./node_modules
+COPY --chown=node:node package.json ./
+COPY --chown=node:node index.js config.js identity.js pairing.js store.js ws-client.js storage.js handlers.js ./
+
+# Persistentes Volume — identity.json, daemon.db (Pairing + Replikations-Log).
+VOLUME /home/node/app/data
+ENV DAEMON_DATA_DIR=/home/node/app/data
+
+CMD ["node", "index.js"]

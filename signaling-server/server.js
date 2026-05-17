@@ -660,27 +660,29 @@ async function initDb() {
   `);
   try { db.run(`CREATE INDEX IF NOT EXISTS idx_space_nodes_space ON space_nodes(space_id, status)`); } catch {}
 
-  // Kurzlebige Pairing-Tokens (~10 min, einmal-gültig). Hoch-entropisch (32
-  // Byte → 43 Zeichen base64url). `used_at IS NULL` markiert noch unverbrauchte
-  // Tokens; der Redeem-Pfad nutzt eine BEGIN-IMMEDIATE-Transaktion, damit zwei
-  // parallele Redemptions nicht beide gewinnen können. `scoped_rooms` wird
-  // beim Pairing-Token-Erzeugen vom Setzer mitgegeben und in die Node-Zeile
-  // übernommen, sodass der Daemon beim Pairing keine Räume aushandeln muss.
+  // SSH-Style-Pairing (Card 6.73, Sub b): der Daemon zeigt beim Erststart einen
+  // hoch-entropischen Token in der Konsole und meldet sich gleichzeitig hier als
+  // pending-Claim mit seinem öffentlichen Schlüssel an. Der Gründer klebt den
+  // Token in die UI ein, die ihn an /space-node/claim sendet — dabei wird der
+  // wartende Daemon an einen Space gebunden und bekommt seine `Node.id`.
+  // Sub a hatte die Richtung umgekehrt umgesetzt (UI generiert Token, Daemon
+  // löst ein); diese Tabelle ersetzt die alte `space_node_pairing_tokens`.
   db.run(`
-    CREATE TABLE IF NOT EXISTS space_node_pairing_tokens (
+    CREATE TABLE IF NOT EXISTS space_node_pending_claims (
       token              TEXT PRIMARY KEY,
-      space_id           TEXT NOT NULL,
-      scoped_rooms       TEXT NOT NULL DEFAULT '[]',
-      label              TEXT NOT NULL DEFAULT '',
-      created_by         TEXT NOT NULL,
-      created_at         TEXT NOT NULL,
+      public_key         TEXT NOT NULL,
+      proposed_label     TEXT NOT NULL DEFAULT '',
+      announced_at       TEXT NOT NULL,
       expires_at         TEXT NOT NULL,
-      used_at            TEXT,
-      used_by_node_id    TEXT
+      claimed_at         TEXT,
+      claimed_by         TEXT,
+      claimed_node_id    TEXT
     )
   `);
-  try { db.run(`CREATE INDEX IF NOT EXISTS idx_space_node_pairing_tokens_space ON space_node_pairing_tokens(space_id, used_at)`); } catch {}
-  try { db.run(`CREATE INDEX IF NOT EXISTS idx_space_node_pairing_tokens_expiry ON space_node_pairing_tokens(used_at, expires_at)`); } catch {}
+  try { db.run(`CREATE INDEX IF NOT EXISTS idx_space_node_pending_claims_expiry ON space_node_pending_claims(claimed_at, expires_at)`); } catch {}
+
+  // Sub a-Schema entsorgen, falls noch vorhanden — wir sind vor GA, kein Migrationspfad.
+  try { db.run(`DROP TABLE IF EXISTS space_node_pairing_tokens`); } catch {}
 }
 
 // ── Abo-Übernahme: Kind erbt Abo vom Verwalter wenn eigenes abgelaufen ──────
@@ -1803,12 +1805,6 @@ const VALID_SOFT_BLOCK_SCOPES = new Set(['space-post', 'space-call', 'world-post
 const NODE_PAIRING_TOKEN_TTL_MS = 10 * 60 * 1000;
 const NODE_PAIRING_TOKEN_CLEANUP_MS = 24 * 60 * 60 * 1000;
 
-function generatePairingToken() {
-  const bytes = new Uint8Array(32);
-  globalThis.crypto.getRandomValues(bytes);
-  return Buffer.from(bytes).toString('base64url');
-}
-
 function generateNodeId() {
   const bytes = new Uint8Array(16);
   globalThis.crypto.getRandomValues(bytes);
@@ -1871,19 +1867,44 @@ function cleanupExpiredPairingTokens() {
   try {
     const nowMs = Date.now();
     const expiryCutoff = new Date(nowMs).toISOString();
-    const usedCutoff = new Date(nowMs - NODE_PAIRING_TOKEN_CLEANUP_MS).toISOString();
+    const claimedCutoff = new Date(nowMs - NODE_PAIRING_TOKEN_CLEANUP_MS).toISOString();
     db.run(
-      `DELETE FROM space_node_pairing_tokens WHERE used_at IS NULL AND expires_at < ?`,
+      `DELETE FROM space_node_pending_claims WHERE claimed_at IS NULL AND expires_at < ?`,
       [expiryCutoff]
     );
     db.run(
-      `DELETE FROM space_node_pairing_tokens WHERE used_at IS NOT NULL AND used_at < ?`,
-      [usedCutoff]
+      `DELETE FROM space_node_pending_claims WHERE claimed_at IS NOT NULL AND claimed_at < ?`,
+      [claimedCutoff]
     );
     return 1;
   } catch (err) {
     console.error('[Node-1217a] Cleanup-Tick fehlgeschlagen:', err.message);
     return 0;
+  }
+}
+
+// Verifiziert eine ECDSA-P-256-Signatur des Daemons gegen den im space_nodes-
+// Eintrag gespeicherten public_key (JSON-encoded JWK). Spiegelbild von
+// verifyEcdsaSignature, das aus user_directory liest — Knoten haben eine eigene
+// Identitäts-Schicht ohne EUDI-Hash.
+async function verifyNodeSignature(nodeId, signature, dataToVerify) {
+  if (!db || !nodeId) return false;
+  const rows = db.exec(`SELECT public_key, status FROM space_nodes WHERE id = ?`, [String(nodeId)]);
+  if (!rows.length || !rows[0].values.length) return false;
+  const [publicKeyJson, status] = rows[0].values[0];
+  if (status !== 'active') return false;
+  try {
+    const jwk = JSON.parse(publicKeyJson);
+    const key = await globalThis.crypto.subtle.importKey(
+      'jwk', jwk, { name: 'ECDSA', namedCurve: 'P-256' }, false, ['verify']
+    );
+    const sig = Buffer.from(String(signature), 'base64');
+    const data = new TextEncoder().encode(String(dataToVerify));
+    return await globalThis.crypto.subtle.verify(
+      { name: 'ECDSA', hash: 'SHA-256' }, key, sig, data
+    );
+  } catch {
+    return false;
   }
 }
 
@@ -2096,6 +2117,13 @@ const hiddenPresenceUsers = new Set(); // aregolandIds die ihren Status verberge
 // Authentifizierte Sessions — WebSocket-basiert, kein HTTP-Header nötig
 const wsSessions       = new Map(); // WebSocket → { aregoland_id, abo_status, fsk_stufe }
 const sessionsByAregolandId = new Map(); // aregolandId → { aregoland_id, abo_status, fsk_stufe }
+
+// Aufgabe 1217 Sub b: Knoten-Sessions — eigene Identitäts-Schicht ohne
+// aregoland_id. Eine WS-Verbindung ist entweder eine User-Session ODER eine
+// Knoten-Session — beides parallel ist nicht vorgesehen (Knoten sind reine
+// Infrastruktur). Sub d nutzt diese Map zur Routing-Selektion.
+const wsNodeSessions   = new Map(); // WebSocket → { node_id, space_id, scoped_rooms: string[] }
+const nodeSocketsByNodeId = new Map(); // node_id → Set<WebSocket>
 
 // Aufgabe 1168 Sub b: Konten in Sperre dürfen weder Chats noch Anrufe initiieren.
 // 'grace' bleibt erlaubt (Karenz = volle Funktion mit Banner).
@@ -4170,68 +4198,24 @@ const server = createServer(async (req, res) => {
     return;
   }
 
-  // ── Aufgabe 1217a: Knoten-Endpoints (Card 6.73) ─────────────────────────────
+  // ── Aufgabe 1217 Sub b: Knoten-Endpoints (Card 6.73, SSH-Style-Pairing) ────
   //
-  // Pairing-Token erzeugen, einlösen, Knoten listen, Knoten widerrufen. Auth-
-  // Modell wie der Rest des Servers: `x-aregoland-id` (bzw. `created_by` /
-  // `revoked_by` im Body) identifiziert den Setzer. Berechtigung (Founder/
-  // Admin) prüft der Client — Audit-Spalten persistieren den Setzer, damit
-  // Missbrauch im Backlog sichtbar bleibt. Knoten sind reine Infrastruktur-
-  // Identitäten ohne EUDI-Hash; sie tauchen in keinem Geräte- oder
-  // Mitglieder-Pfad auf.
+  // Der Daemon generiert beim Erststart Token + ECDSA-Keypair, ruft
+  // /space-node/announce auf und zeigt den Token in der Konsole. Der Gründer
+  // klebt den Token in die UI ein — die ruft /space-node/claim mit
+  // space_id + scoped_rooms + label auf und bindet den pending-Claim an den
+  // Space. Der Daemon erfährt seine `Node.id` per /space-node/announce-status
+  // (Polling, weil er noch keine WS-Identität hat). Auth-Modell: der Setzer
+  // (Gründer/Admin) wird per `claimed_by` im Audit persistiert; Berechtigung
+  // prüft der Client. Knoten sind reine Infrastruktur-IDs ohne EUDI-Hash.
 
-  // POST /space-node/pairing-token — Token erzeugen (Gründer/Admin in der UI).
-  if (req.method === 'POST' && req.url === '/space-node/pairing-token') {
-    try {
-      const body = await readBody(req);
-      const parsed = JSON.parse(body || '{}');
-      const { space_id, created_by, scoped_rooms, label } = parsed;
-      if (!space_id || !created_by) {
-        res.writeHead(400, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'space_id und created_by erforderlich' }));
-        return;
-      }
-      const rooms = parseScopedRooms(scoped_rooms);
-      const token = generatePairingToken();
-      const now = new Date();
-      const expiresAt = new Date(now.getTime() + NODE_PAIRING_TOKEN_TTL_MS);
-      db.run(
-        `INSERT INTO space_node_pairing_tokens (token, space_id, scoped_rooms, label, created_by, created_at, expires_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?)`,
-        [
-          token,
-          String(space_id),
-          JSON.stringify(rooms),
-          String(label ?? ''),
-          String(created_by),
-          now.toISOString(),
-          expiresAt.toISOString(),
-        ]
-      );
-      res.writeHead(200, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({
-        ok: true,
-        token,
-        space_id: String(space_id),
-        scoped_rooms: rooms,
-        label: String(label ?? ''),
-        created_by: String(created_by),
-        created_at: now.toISOString(),
-        expires_at: expiresAt.toISOString(),
-        ttl_seconds: Math.round(NODE_PAIRING_TOKEN_TTL_MS / 1000),
-      }));
-    } catch (err) {
-      console.error('[Node-1217a] POST /space-node/pairing-token fehlgeschlagen:', err.message);
-      res.writeHead(400, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ error: 'invalid' }));
-    }
-    return;
-  }
-
-  // POST /space-node/redeem — Daemon löst Pairing-Token gegen Node-Eintrag ein.
-  // Atomar via BEGIN IMMEDIATE — zwei parallele Redeems mit demselben Token
-  // wären sonst beide erfolgreich.
-  if (req.method === 'POST' && req.url === '/space-node/redeem') {
+  // POST /space-node/announce — Daemon meldet sich mit Token + Public-Key
+  // (JWK-JSON) und Label-Vorschlag an. Server legt einen pending-Claim an. Der
+  // Token kommt vom Daemon (32 Byte Random → 43 Zeichen base64url), Server
+  // prüft auf Eindeutigkeit. Vor-GA-Vereinfachung: kein Rate-Limit, sondern
+  // Token-Format-Filter; ein Angreifer ohne Schlüssel kann ohnehin nichts
+  // claimen.
+  if (req.method === 'POST' && req.url === '/space-node/announce') {
     try {
       const body = await readBody(req);
       const parsed = JSON.parse(body || '{}');
@@ -4241,51 +4225,170 @@ const server = createServer(async (req, res) => {
         res.end(JSON.stringify({ error: 'token und public_key erforderlich' }));
         return;
       }
+      const tokenStr = String(token);
+      if (!/^[A-Za-z0-9_-]{32,64}$/.test(tokenStr)) {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'token_format' }));
+        return;
+      }
+      // JWK-Sanity — wir wollen nicht Beliebiges in die DB schreiben.
+      let publicKeyJson;
+      try {
+        const jwk = typeof public_key === 'string' ? JSON.parse(public_key) : public_key;
+        if (!jwk || jwk.kty !== 'EC' || jwk.crv !== 'P-256' || !jwk.x || !jwk.y) {
+          res.writeHead(400, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({ error: 'public_key_format' }));
+          return;
+        }
+        publicKeyJson = JSON.stringify({ kty: jwk.kty, crv: jwk.crv, x: jwk.x, y: jwk.y });
+      } catch {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'public_key_format' }));
+        return;
+      }
+      const now = new Date();
+      const expiresAt = new Date(now.getTime() + NODE_PAIRING_TOKEN_TTL_MS);
+      const labelStr = String(label ?? '').slice(0, 120);
+      try {
+        db.run(
+          `INSERT INTO space_node_pending_claims (token, public_key, proposed_label, announced_at, expires_at)
+           VALUES (?, ?, ?, ?, ?)`,
+          [tokenStr, publicKeyJson, labelStr, now.toISOString(), expiresAt.toISOString()]
+        );
+      } catch (insErr) {
+        // PK-Conflict — Token bereits vergeben (Kollision oder Replay).
+        if (String(insErr.message || '').includes('UNIQUE')) {
+          res.writeHead(409, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({ error: 'token_in_use' }));
+          return;
+        }
+        throw insErr;
+      }
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({
+        ok: true,
+        announced_at: now.toISOString(),
+        expires_at: expiresAt.toISOString(),
+        ttl_seconds: Math.round(NODE_PAIRING_TOKEN_TTL_MS / 1000),
+      }));
+    } catch (err) {
+      console.error('[Node-1217b] POST /space-node/announce fehlgeschlagen:', err.message);
+      res.writeHead(400, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ error: 'invalid' }));
+    }
+    return;
+  }
+
+  // GET /space-node/announce-status?token=... — Daemon pollt nach Claim.
+  // Antwort-Status: 'pending' (warten), 'claimed' (Daemon kennt jetzt seine
+  // Node.id), 'expired' (Daemon neu starten), 'unknown' (Token nie announced).
+  if (req.method === 'GET' && req.url.startsWith('/space-node/announce-status')) {
+    try {
+      const url = new URL(req.url, 'http://x');
+      const tokenStr = String(url.searchParams.get('token') ?? '');
+      if (!tokenStr) {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'token erforderlich' }));
+        return;
+      }
+      const rows = db.exec(
+        `SELECT expires_at, claimed_at, claimed_node_id FROM space_node_pending_claims WHERE token = ?`,
+        [tokenStr]
+      );
+      if (!rows.length || !rows[0].values.length) {
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ status: 'unknown' }));
+        return;
+      }
+      const [expiresAt, claimedAt, claimedNodeId] = rows[0].values[0];
+      if (claimedAt && claimedNodeId) {
+        const node = findNodeById(claimedNodeId);
+        if (!node) {
+          res.writeHead(200, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({ status: 'unknown' }));
+          return;
+        }
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ status: 'claimed', node }));
+        return;
+      }
+      const nowIso = new Date().toISOString();
+      if (expiresAt <= nowIso) {
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ status: 'expired' }));
+        return;
+      }
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ status: 'pending', expires_at: expiresAt }));
+    } catch (err) {
+      console.error('[Node-1217b] GET /space-node/announce-status fehlgeschlagen:', err.message);
+      res.writeHead(500, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ error: 'internal' }));
+    }
+    return;
+  }
+
+  // POST /space-node/claim — UI bindet einen wartenden pending-Claim an den
+  // Space. Atomar via BEGIN IMMEDIATE — zwei parallele Claims desselben Tokens
+  // können nicht beide gewinnen. Body: { token, space_id, scoped_rooms?, label?,
+  // claimed_by }. Antwort enthält das frisch angelegte Node-Objekt; die UI
+  // refresht ihre Knoten-Liste sofort.
+  if (req.method === 'POST' && req.url === '/space-node/claim') {
+    try {
+      const body = await readBody(req);
+      const parsed = JSON.parse(body || '{}');
+      const { token, space_id, scoped_rooms, label, claimed_by } = parsed;
+      if (!token || !space_id || !claimed_by) {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'token, space_id und claimed_by erforderlich' }));
+        return;
+      }
+      const rooms = parseScopedRooms(scoped_rooms);
       const nowIso = new Date().toISOString();
       let nodeRecord = null;
       let conflict = null;
-      let createdBy = null;
       db.run('BEGIN IMMEDIATE');
       try {
         const rows = db.exec(
-          `SELECT space_id, scoped_rooms, label, expires_at, used_at, created_by FROM space_node_pairing_tokens WHERE token = ?`,
+          `SELECT public_key, proposed_label, expires_at, claimed_at FROM space_node_pending_claims WHERE token = ?`,
           [String(token)]
         );
         if (!rows.length || !rows[0].values.length) {
           conflict = { status: 404, error: 'token_not_found' };
         } else {
-          const [spaceId, scopedRoomsJson, tokenLabel, expiresAt, usedAt, tokenCreatedBy] = rows[0].values[0];
-          createdBy = tokenCreatedBy;
-          if (usedAt) {
-            conflict = { status: 409, error: 'token_already_used' };
+          const [publicKeyJson, proposedLabel, expiresAt, claimedAt] = rows[0].values[0];
+          if (claimedAt) {
+            conflict = { status: 409, error: 'token_already_claimed' };
           } else if (expiresAt <= nowIso) {
             conflict = { status: 410, error: 'token_expired' };
           } else {
             const nodeId = generateNodeId();
-            const effectiveLabel = String(label ?? tokenLabel ?? '');
+            const effectiveLabel = String(label ?? proposedLabel ?? '');
             db.run(
               `INSERT INTO space_nodes (id, space_id, public_key, label, scoped_rooms, status, registered_at, last_seen_at)
                VALUES (?, ?, ?, ?, ?, 'active', ?, ?)`,
               [
                 nodeId,
-                String(spaceId),
-                String(public_key),
+                String(space_id),
+                String(publicKeyJson),
                 effectiveLabel,
-                String(scopedRoomsJson ?? '[]'),
+                JSON.stringify(rooms),
                 nowIso,
                 nowIso,
               ]
             );
             db.run(
-              `UPDATE space_node_pairing_tokens SET used_at = ?, used_by_node_id = ? WHERE token = ?`,
-              [nowIso, nodeId, String(token)]
+              `UPDATE space_node_pending_claims
+                 SET claimed_at = ?, claimed_by = ?, claimed_node_id = ?
+               WHERE token = ?`,
+              [nowIso, String(claimed_by), nodeId, String(token)]
             );
             nodeRecord = {
               id: nodeId,
-              space_id: String(spaceId),
-              public_key: String(public_key),
+              space_id: String(space_id),
+              public_key: String(publicKeyJson),
               label: effectiveLabel,
-              scoped_rooms: parseScopedRooms(scopedRoomsJson),
+              scoped_rooms: rooms,
               status: 'active',
               registered_at: nowIso,
               last_seen_at: nowIso,
@@ -4304,25 +4407,22 @@ const server = createServer(async (req, res) => {
         res.end(JSON.stringify({ error: conflict.error }));
         return;
       }
-      // Live-Update für den Setzer: UI in den Haus-Einstellungen zeigt den
-      // gerade angemeldeten Knoten sofort an. Anderen Admins reicht der
-      // nächste Tab-Open (Pattern wie /soft-block).
-      if (createdBy) {
-        const userSockets = onlineUsers.get(String(createdBy));
-        if (userSockets) {
-          const msg = JSON.stringify({
-            type: 'space_node_registered',
-            node: nodeRecord,
-          });
-          for (const ws of userSockets) {
-            if (ws.readyState === 1) ws.send(msg);
-          }
+      // Live-Update an alle Sockets des Setzers — andere Admins im Haus
+      // refreshen beim nächsten Settings-Open (Pattern wie /soft-block).
+      const userSockets = onlineUsers.get(String(claimed_by));
+      if (userSockets) {
+        const msg = JSON.stringify({
+          type: 'space_node_registered',
+          node: nodeRecord,
+        });
+        for (const ws of userSockets) {
+          if (ws.readyState === 1) ws.send(msg);
         }
       }
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ ok: true, node: nodeRecord }));
     } catch (err) {
-      console.error('[Node-1217a] POST /space-node/redeem fehlgeschlagen:', err.message);
+      console.error('[Node-1217b] POST /space-node/claim fehlgeschlagen:', err.message);
       res.writeHead(400, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ error: 'invalid' }));
     }
@@ -8507,6 +8607,75 @@ wss.on('connection', (ws, req) => {
       return;
     }
 
+    // ── Knoten-Auth (Aufgabe 1217 Sub b, Card 6.73) ──────────────────────────
+    //
+    // Daemon authentifiziert sich nach dem Pairing per ECDSA-P-256-Signatur.
+    // Zu signierende Daten: `node-auth|${node_id}|${timestamp}`. Timestamp
+    // muss innerhalb von ±60 s liegen (Replay-Schutz). Erfolgreiche Auth setzt
+    // wsNodeSessions + nodeSocketsByNodeId und sendet `node_auth_ok` mit den
+    // gespeicherten Stammdaten (space_id, scoped_rooms). Die Verbindung kann
+    // danach via `join`-Messages Raum-Verkehr empfangen (Sub d wiring später).
+    if (msg.type === 'node_auth') {
+      const nodeId = String(msg.node_id ?? '').slice(0, 64);
+      const tsRaw = msg.timestamp;
+      const sig = msg.signature;
+      if (!nodeId || !tsRaw || !sig) {
+        ws.send(JSON.stringify({ type: 'node_auth_error', error: 'missing_fields' }));
+        ws.close(4001, 'Node auth missing fields');
+        return;
+      }
+      const ts = Number(tsRaw);
+      if (!Number.isFinite(ts) || Math.abs(Date.now() - ts) > 60_000) {
+        ws.send(JSON.stringify({ type: 'node_auth_error', error: 'timestamp_skew' }));
+        ws.close(4002, 'Node auth timestamp skew');
+        return;
+      }
+      const dataToVerify = `node-auth|${nodeId}|${ts}`;
+      verifyNodeSignature(nodeId, sig, dataToVerify).then((valid) => {
+        if (!valid) {
+          ws.send(JSON.stringify({ type: 'node_auth_error', error: 'invalid_signature' }));
+          ws.close(4003, 'Node auth signature invalid');
+          return;
+        }
+        const node = findNodeById(nodeId);
+        if (!node || node.status !== 'active') {
+          ws.send(JSON.stringify({ type: 'node_auth_error', error: 'node_revoked' }));
+          ws.close(4004, 'Node revoked');
+          return;
+        }
+        // Session etablieren
+        const session = {
+          node_id: node.id,
+          space_id: node.space_id,
+          scoped_rooms: node.scoped_rooms,
+        };
+        wsNodeSessions.set(ws, session);
+        if (!nodeSocketsByNodeId.has(node.id)) nodeSocketsByNodeId.set(node.id, new Set());
+        nodeSocketsByNodeId.get(node.id).add(ws);
+        // last_seen_at touchen — sichtbar in Sub-c-Knoten-Liste als Online-Marker
+        try {
+          db.run(
+            `UPDATE space_nodes SET last_seen_at = ? WHERE id = ?`,
+            [new Date().toISOString(), node.id]
+          );
+        } catch {}
+        ws.send(JSON.stringify({
+          type: 'node_auth_ok',
+          node_id: node.id,
+          space_id: node.space_id,
+          scoped_rooms: node.scoped_rooms,
+          label: node.label,
+        }));
+      }).catch((err) => {
+        console.error('[Node-1217b] node_auth verify fehlgeschlagen:', err.message);
+        try {
+          ws.send(JSON.stringify({ type: 'node_auth_error', error: 'verify_failed' }));
+          ws.close(4005, 'Node auth verify failed');
+        } catch {}
+      });
+      return;
+    }
+
     // ── Pay-Update (Aufgabe 1168 Sub b): Top-Up sofort in laufende Session ──
     // Der Client schickt nach topUpAccount() das neue abo_gueltig_bis. Server
     // merged (max), berechnet Status neu und hebt damit die Sperre auf, ohne
@@ -9211,6 +9380,17 @@ wss.on('connection', (ws, req) => {
         sessionsByAregolandId.delete(session.aregoland_id);
       }
       wsSessions.delete(ws);
+    }
+
+    // Knoten-Session aufräumen (Aufgabe 1217 Sub b)
+    const nodeSession = wsNodeSessions.get(ws);
+    if (nodeSession) {
+      const set = nodeSocketsByNodeId.get(nodeSession.node_id);
+      if (set) {
+        set.delete(ws);
+        if (set.size === 0) nodeSocketsByNodeId.delete(nodeSession.node_id);
+      }
+      wsNodeSessions.delete(ws);
     }
   });
 

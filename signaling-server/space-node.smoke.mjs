@@ -1,9 +1,16 @@
-// Smoke-Test für Aufgabe 1217a — Knoten-Datenmodell + Server-Endpoints.
+// Smoke-Test für Aufgabe 1217 Sub b — SSH-Style-Pairing (Card 6.73).
 //
 // Bringt den Signaling-Server in einem Sub-Prozess auf einem freien Port hoch,
-// dann happy-path-Test: Pairing-Token erzeugen → Token einlösen (Daemon-Simulation)
-// → Knoten in der Liste sehen → Knoten widerrufen → leere Liste.
-// Plus Negativ-Pfad: zweites Einlösen desselben Tokens → 409.
+// dann happy-path-Test:
+//   Daemon-Simulation generiert ECDSA-Keypair + Token, ruft /space-node/announce
+//   → Status pending → UI-Simulation ruft /space-node/claim mit space_id +
+//   scoped_rooms + label → Daemon erfährt seine Node.id via
+//   /space-node/announce-status → Liste enthält den Knoten → Daemon
+//   authentifiziert seine WebSocket via `node_auth` → Knoten widerrufen →
+//   leere Liste → audit-Liste mit include_revoked.
+// Plus Negativ-Pfade: zweites Claimen 409, Claim auf unbekannten Token 404,
+// Announce ohne public_key 400, public_key-Format-Fehler 400, node_auth mit
+// falscher Signatur 4003.
 //
 // Lauf: `node signaling-server/space-node.smoke.mjs`.
 
@@ -11,11 +18,13 @@ import { spawn } from 'child_process';
 import { unlinkSync, existsSync } from 'fs';
 import { fileURLToPath } from 'url';
 import { dirname, resolve } from 'path';
+import { WebSocket } from 'ws';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const TEST_DB = '/tmp/aregoland-space-node-smoke.db';
 const TEST_PORT = '33717';
 const BASE = `http://127.0.0.1:${TEST_PORT}`;
+const WS_URL = `ws://127.0.0.1:${TEST_PORT}`;
 
 for (const p of [TEST_DB, TEST_DB + '-wal', TEST_DB + '-shm']) {
   try { if (existsSync(p)) unlinkSync(p); } catch {}
@@ -71,59 +80,106 @@ function assertJsonContentType(res, label) {
   }
 }
 
+function generateToken() {
+  const bytes = new Uint8Array(32);
+  globalThis.crypto.getRandomValues(bytes);
+  return Buffer.from(bytes).toString('base64url');
+}
+
+async function generateDaemonIdentity() {
+  const keyPair = await globalThis.crypto.subtle.generateKey(
+    { name: 'ECDSA', namedCurve: 'P-256' },
+    true,
+    ['sign', 'verify']
+  );
+  const publicJwk = await globalThis.crypto.subtle.exportKey('jwk', keyPair.publicKey);
+  return {
+    privateKey: keyPair.privateKey,
+    publicKeyJwk: { kty: publicJwk.kty, crv: publicJwk.crv, x: publicJwk.x, y: publicJwk.y },
+  };
+}
+
+async function signWithDaemonKey(privateKey, data) {
+  const sig = await globalThis.crypto.subtle.sign(
+    { name: 'ECDSA', hash: 'SHA-256' },
+    privateKey,
+    new TextEncoder().encode(data)
+  );
+  return Buffer.from(sig).toString('base64');
+}
+
 async function run() {
   await waitForReady();
 
-  const SPACE_ID = 'sp-smoke-1217a';
+  const SPACE_ID = 'sp-smoke-1217b';
   const FOUNDER = 'aid-founder-smoke';
   const ROOMS = ['room-public-stream', 'room-fans-only'];
 
-  // 1. Token erzeugen
-  let res = await fetch(`${BASE}/space-node/pairing-token`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ space_id: SPACE_ID, created_by: FOUNDER, scoped_rooms: ROOMS, label: 'Disney-NAS' }),
-  });
-  assertEq(res.status, 200, 'pairing-token status');
-  assertJsonContentType(res, 'pairing-token content-type');
-  const tokenResp = await res.json();
-  assertTrue(typeof tokenResp.token === 'string' && tokenResp.token.length >= 40, 'token must be hoch-entropisch');
-  assertEq(tokenResp.space_id, SPACE_ID, 'token space_id');
-  assertEq(JSON.stringify(tokenResp.scoped_rooms), JSON.stringify(ROOMS), 'token scoped_rooms');
-  assertEq(tokenResp.ttl_seconds, 600, 'token ttl 10 min');
-  const expiresAtMs = new Date(tokenResp.expires_at).getTime();
-  assertTrue(expiresAtMs > Date.now() + 9 * 60 * 1000, 'token expiry > 9 min in future');
+  // 1. Daemon generiert Token + Keypair
+  const identity = await generateDaemonIdentity();
+  const token = generateToken();
 
-  // 2. Daemon löst Token ein
-  res = await fetch(`${BASE}/space-node/redeem`, {
+  // 2. Daemon ruft /space-node/announce auf — pending-Claim wird angelegt
+  let res = await fetch(`${BASE}/space-node/announce`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ token: tokenResp.token, public_key: 'pubkey-base64-FAKE', label: 'Disney-NAS (daemon)' }),
+    body: JSON.stringify({ token, public_key: identity.publicKeyJwk, label: 'Disney-NAS (daemon)' }),
   });
-  assertEq(res.status, 200, 'redeem status');
-  assertJsonContentType(res, 'redeem content-type');
-  const redeemResp = await res.json();
-  assertEq(redeemResp.ok, true, 'redeem ok');
-  const node = redeemResp.node;
+  assertEq(res.status, 200, 'announce status');
+  assertJsonContentType(res, 'announce content-type');
+  const announceResp = await res.json();
+  assertEq(announceResp.ok, true, 'announce ok');
+  assertEq(announceResp.ttl_seconds, 600, 'announce ttl 10 min');
+
+  // 3. Daemon pollt — Status pending bis UI claimt
+  res = await fetch(`${BASE}/space-node/announce-status?token=${encodeURIComponent(token)}`);
+  assertEq(res.status, 200, 'announce-status pending HTTP');
+  assertJsonContentType(res, 'announce-status pending content-type');
+  let statusResp = await res.json();
+  assertEq(statusResp.status, 'pending', 'announce-status pending');
+
+  // 4. UI-Simulation ruft /space-node/claim — bindet pending-Claim an Space
+  res = await fetch(`${BASE}/space-node/claim`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      token,
+      space_id: SPACE_ID,
+      scoped_rooms: ROOMS,
+      label: 'Disney-NAS',
+      claimed_by: FOUNDER,
+    }),
+  });
+  assertEq(res.status, 200, 'claim status');
+  assertJsonContentType(res, 'claim content-type');
+  const claimResp = await res.json();
+  assertEq(claimResp.ok, true, 'claim ok');
+  const node = claimResp.node;
   assertTrue(typeof node.id === 'string' && node.id.startsWith('node-'), 'node.id format');
   assertEq(node.space_id, SPACE_ID, 'node.space_id');
-  assertEq(node.public_key, 'pubkey-base64-FAKE', 'node.public_key');
-  assertEq(node.label, 'Disney-NAS (daemon)', 'node.label override');
+  assertEq(node.label, 'Disney-NAS', 'node.label override');
   assertEq(JSON.stringify(node.scoped_rooms), JSON.stringify(ROOMS), 'node.scoped_rooms');
   assertEq(node.status, 'active', 'node.status');
 
-  // 3. Zweiter Redeem desselben Tokens → 409
-  res = await fetch(`${BASE}/space-node/redeem`, {
+  // 5. Daemon-Polling sieht jetzt 'claimed' mit Node-Daten
+  res = await fetch(`${BASE}/space-node/announce-status?token=${encodeURIComponent(token)}`);
+  statusResp = await res.json();
+  assertEq(statusResp.status, 'claimed', 'announce-status claimed');
+  assertEq(statusResp.node.id, node.id, 'announce-status node.id');
+  assertEq(statusResp.node.space_id, SPACE_ID, 'announce-status node.space_id');
+
+  // 6. Zweiter Claim desselben Tokens → 409
+  res = await fetch(`${BASE}/space-node/claim`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ token: tokenResp.token, public_key: 'attacker-pub' }),
+    body: JSON.stringify({ token, space_id: SPACE_ID, claimed_by: FOUNDER }),
   });
-  assertEq(res.status, 409, 'second redeem must be 409');
-  assertJsonContentType(res, 'second redeem content-type');
+  assertEq(res.status, 409, 'second claim must be 409');
+  assertJsonContentType(res, 'second claim content-type');
   const conflictResp = await res.json();
-  assertEq(conflictResp.error, 'token_already_used', 'second redeem error code');
+  assertEq(conflictResp.error, 'token_already_claimed', 'second claim error code');
 
-  // 4. Liste
+  // 7. Liste
   res = await fetch(`${BASE}/space-nodes?space_id=${encodeURIComponent(SPACE_ID)}`);
   assertEq(res.status, 200, 'list status');
   assertJsonContentType(res, 'list content-type');
@@ -131,7 +187,45 @@ async function run() {
   assertEq(listResp.nodes.length, 1, 'list length');
   assertEq(listResp.nodes[0].id, node.id, 'list contains our node');
 
-  // 5. Widerruf
+  // 8. Daemon authentifiziert seine WebSocket via node_auth
+  const ws = new WebSocket(WS_URL);
+  await new Promise((r) => ws.once('open', r));
+  const ts = Date.now();
+  const sig = await signWithDaemonKey(identity.privateKey, `node-auth|${node.id}|${ts}`);
+  ws.send(JSON.stringify({ type: 'node_auth', node_id: node.id, timestamp: ts, signature: sig }));
+  const authResp = await new Promise((r, j) => {
+    const timer = setTimeout(() => j(new Error('node_auth timeout')), 3000);
+    ws.once('message', (raw) => {
+      clearTimeout(timer);
+      r(JSON.parse(raw.toString()));
+    });
+  });
+  assertEq(authResp.type, 'node_auth_ok', 'node_auth_ok type');
+  assertEq(authResp.node_id, node.id, 'node_auth_ok node_id');
+  assertEq(authResp.space_id, SPACE_ID, 'node_auth_ok space_id');
+  ws.close();
+
+  // 9. Falsche Signatur → node_auth_error + close 4003
+  const ws2 = new WebSocket(WS_URL);
+  await new Promise((r) => ws2.once('open', r));
+  ws2.send(JSON.stringify({
+    type: 'node_auth',
+    node_id: node.id,
+    timestamp: Date.now(),
+    signature: Buffer.from('badbadbad').toString('base64'),
+  }));
+  const authErr = await new Promise((r, j) => {
+    const timer = setTimeout(() => j(new Error('node_auth error timeout')), 3000);
+    ws2.once('message', (raw) => {
+      clearTimeout(timer);
+      r(JSON.parse(raw.toString()));
+    });
+  });
+  assertEq(authErr.type, 'node_auth_error', 'node_auth_error on bad sig');
+  assertEq(authErr.error, 'invalid_signature', 'node_auth_error reason');
+  await new Promise((r) => ws2.once('close', r));
+
+  // 10. Widerruf
   res = await fetch(`${BASE}/space-node/${encodeURIComponent(node.id)}`, {
     method: 'DELETE',
     headers: { 'Content-Type': 'application/json' },
@@ -142,35 +236,71 @@ async function run() {
   const delResp = await res.json();
   assertEq(delResp.status, 'revoked', 'delete revoked');
 
-  // 6. Liste leer (ohne include_revoked)
+  // 11. Liste leer (ohne include_revoked)
   res = await fetch(`${BASE}/space-nodes?space_id=${encodeURIComponent(SPACE_ID)}`);
   const listAfter = await res.json();
   assertEq(listAfter.nodes.length, 0, 'list empty after revoke');
 
-  // 7. Liste mit include_revoked=1 zeigt den Eintrag mit Status revoked
+  // 12. include_revoked=1 zeigt den Eintrag mit Status revoked
   res = await fetch(`${BASE}/space-nodes?space_id=${encodeURIComponent(SPACE_ID)}&include_revoked=1`);
   const listAudit = await res.json();
   assertEq(listAudit.nodes.length, 1, 'audit list contains revoked node');
   assertEq(listAudit.nodes[0].status, 'revoked', 'audit list status revoked');
   assertEq(listAudit.nodes[0].revoked_by, FOUNDER, 'audit list revoked_by');
 
-  // 8. Negativ: ungültiger Token → 404
-  res = await fetch(`${BASE}/space-node/redeem`, {
+  // 13. Negativ: claim auf unbekannten Token → 404
+  res = await fetch(`${BASE}/space-node/claim`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ token: 'nope', public_key: 'p' }),
+    body: JSON.stringify({ token: 'nope-not-a-real-token-just-padding-xyz', space_id: SPACE_ID, claimed_by: FOUNDER }),
   });
   assertEq(res.status, 404, 'unknown token must be 404');
 
-  // 9. Negativ: pairing-token ohne space_id → 400
-  res = await fetch(`${BASE}/space-node/pairing-token`, {
+  // 14. Negativ: announce ohne public_key → 400
+  res = await fetch(`${BASE}/space-node/announce`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ created_by: FOUNDER }),
+    body: JSON.stringify({ token: generateToken() }),
   });
-  assertEq(res.status, 400, 'missing space_id must be 400');
+  assertEq(res.status, 400, 'announce missing pubkey must be 400');
 
-  console.log('OK — space-node.smoke 1217a (9 Checks)');
+  // 15. Negativ: announce mit kaputter JWK → 400
+  res = await fetch(`${BASE}/space-node/announce`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ token: generateToken(), public_key: { kty: 'oct', k: 'no' } }),
+  });
+  assertEq(res.status, 400, 'announce bad jwk must be 400');
+
+  // 16. Negativ: announce mit falschem Token-Format → 400
+  res = await fetch(`${BASE}/space-node/announce`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ token: 'short', public_key: identity.publicKeyJwk }),
+  });
+  assertEq(res.status, 400, 'announce bad token format must be 400');
+
+  // 17. node_auth gegen widerrufenen Knoten → 4004
+  const ws3 = new WebSocket(WS_URL);
+  await new Promise((r) => ws3.once('open', r));
+  const ts3 = Date.now();
+  const sig3 = await signWithDaemonKey(identity.privateKey, `node-auth|${node.id}|${ts3}`);
+  ws3.send(JSON.stringify({ type: 'node_auth', node_id: node.id, timestamp: ts3, signature: sig3 }));
+  const authErr3 = await new Promise((r, j) => {
+    const timer = setTimeout(() => j(new Error('node_auth revoked timeout')), 3000);
+    ws3.once('message', (raw) => {
+      clearTimeout(timer);
+      r(JSON.parse(raw.toString()));
+    });
+  });
+  // Eintrag ist revoked → verifyNodeSignature liefert false (status !== 'active'),
+  // also lehnt der Server mit invalid_signature ab.
+  assertEq(authErr3.type, 'node_auth_error', 'node_auth_error on revoked');
+  assertTrue(['invalid_signature', 'node_revoked'].includes(authErr3.error),
+    'node_auth_error on revoked has expected reason');
+  await new Promise((r) => ws3.once('close', r));
+
+  console.log('OK — space-node.smoke 1217b (17 Checks)');
 }
 
 try {

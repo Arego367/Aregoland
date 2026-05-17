@@ -1,0 +1,65 @@
+// Daemon-Identität: ECDSA-P-256-Keypair, gleiche Kurve wie der Aregoland-
+// Client (siehe verifyEcdsaSignature in signaling-server/server.js). Der
+// private Schlüssel landet als JWK in einer Datei mit Mode 0600 unter
+// `<dataDir>/identity.json` — Persistenz reicht aus, weil der Daemon
+// always-on läuft und nicht im Multi-Device-Pfad steht (Knoten sind nicht an
+// einen EUDI-Hash gebunden).
+
+import { readFileSync, writeFileSync, existsSync, mkdirSync, chmodSync } from 'fs';
+import { resolve, dirname } from 'path';
+
+async function generateKeyPair() {
+  const kp = await globalThis.crypto.subtle.generateKey(
+    { name: 'ECDSA', namedCurve: 'P-256' },
+    true,
+    ['sign', 'verify']
+  );
+  const publicJwk = await globalThis.crypto.subtle.exportKey('jwk', kp.publicKey);
+  const privateJwk = await globalThis.crypto.subtle.exportKey('jwk', kp.privateKey);
+  return {
+    publicKeyJwk: { kty: publicJwk.kty, crv: publicJwk.crv, x: publicJwk.x, y: publicJwk.y },
+    privateKeyJwk: privateJwk,
+  };
+}
+
+export async function loadOrCreateIdentity(dataDir) {
+  mkdirSync(dataDir, { recursive: true });
+  const path = resolve(dataDir, 'identity.json');
+  if (existsSync(path)) {
+    const raw = readFileSync(path, 'utf8');
+    const obj = JSON.parse(raw);
+    if (!obj.privateKeyJwk || !obj.publicKeyJwk) {
+      throw new Error(`identity.json existiert, ist aber kaputt — entfernen und neu pairen: ${path}`);
+    }
+    return { ...obj, path };
+  }
+  const fresh = await generateKeyPair();
+  writeFileSync(path, JSON.stringify(fresh, null, 2), { mode: 0o600 });
+  try { chmodSync(path, 0o600); } catch {}
+  return { ...fresh, path };
+}
+
+export async function importPrivateKey(privateKeyJwk) {
+  return globalThis.crypto.subtle.importKey(
+    'jwk',
+    privateKeyJwk,
+    { name: 'ECDSA', namedCurve: 'P-256' },
+    false,
+    ['sign']
+  );
+}
+
+export async function signWithKey(privateKey, data) {
+  const sig = await globalThis.crypto.subtle.sign(
+    { name: 'ECDSA', hash: 'SHA-256' },
+    privateKey,
+    new TextEncoder().encode(data)
+  );
+  return Buffer.from(sig).toString('base64');
+}
+
+export function generatePairingToken() {
+  const bytes = new Uint8Array(32);
+  globalThis.crypto.getRandomValues(bytes);
+  return Buffer.from(bytes).toString('base64url');
+}
