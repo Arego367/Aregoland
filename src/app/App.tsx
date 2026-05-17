@@ -1203,6 +1203,46 @@ export default function App() {
       } catch { /* ignore */ }
     };
 
+    // 1186e: Verwalter hat fremden Kontakt für dieses Konto genehmigt — sowohl WS-Push
+    // (`child_contact_approved`) als auch Offline-Queue-Eintrag (`kategorie === 'contact_approved'`)
+    // landen hier. Wir speichern den Kontakt lokal, markieren ihn als guardian-approved
+    // (sonst filtert der 4.9-Hardlock ihn raus), legen einen PersistedChat an und
+    // verbinden den P2P-Room.
+    const applyApprovedContact = (payload: { contact_aregoland_id?: unknown; contact_display_name?: unknown; contact_public_key_jwk?: unknown }) => {
+      if (!identity) return;
+      const contactId = typeof payload.contact_aregoland_id === 'string' ? payload.contact_aregoland_id : null;
+      if (!contactId || contactId === identity.aregolandId) return;
+      const displayName = typeof payload.contact_display_name === 'string' && payload.contact_display_name
+        ? payload.contact_display_name : contactId;
+      const publicKeyJwk = (payload.contact_public_key_jwk && typeof payload.contact_public_key_jwk === 'object')
+        ? payload.contact_public_key_jwk as JsonWebKey : null;
+      markVerwalterApproved(contactId);
+      const existingContacts = loadContacts();
+      const alreadyKnown = existingContacts.some(c => c.aregolandId === contactId);
+      if (!alreadyKnown && publicKeyJwk) {
+        saveContact({
+          aregolandId: contactId,
+          displayName,
+          publicKeyJwk,
+          addedAt: new Date().toISOString(),
+        });
+        updateContactStatus(contactId, 'mutual');
+      }
+      const rid = deriveRoomId(identity.aregolandId, contactId);
+      const existingChat = loadPersistedChats().find(c => c.id === contactId);
+      if (!existingChat) {
+        savePersistedChat({
+          id: contactId, name: displayName, avatarUrl: '',
+          isGroup: false, lastMessage: '', roomId: rid,
+          time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+          sortKey: Date.now(), unreadCount: 0,
+        });
+      }
+      manager.connect(rid);
+      setContactsVersion(v => v + 1);
+      setChatListVersion(v => v + 1);
+    };
+
     ws.onmessage = (e) => {
       try {
         const msg = JSON.parse(e.data as string);
@@ -1341,6 +1381,13 @@ export default function App() {
                           if (Array.isArray(parsed)) {
                             saveVisibleSpaceIds(parsed.filter((x: unknown): x is string => typeof x === 'string'));
                           }
+                        } catch { /* ignore */ }
+                      }
+                      // 1186e: Verwalter hat fremden Kontakt offline genehmigt — Kontakt + Approval anwenden.
+                      if (entry.kategorie === 'contact_approved' && typeof entry.payload_encrypted === 'string' && entry.payload_encrypted) {
+                        try {
+                          const parsed = JSON.parse(entry.payload_encrypted);
+                          applyApprovedContact(parsed);
                         } catch { /* ignore */ }
                       }
                       window.dispatchEvent(new CustomEvent('aregoland-child-settings-update', {
@@ -1674,6 +1721,17 @@ export default function App() {
             document.body.appendChild(toastEl);
             setTimeout(() => toastEl.remove(), 5000);
           }
+          return;
+        }
+
+        // Kind: Verwalter hat fremden Kontakt genehmigt (1186e — Verwalter-Inbox-Approve-Flow)
+        if (msg.type === 'child_contact_approved' && typeof msg.contact_aregoland_id === 'string') {
+          applyApprovedContact(msg);
+          const toastEl = document.createElement('div');
+          toastEl.className = 'fixed top-4 left-1/2 -translate-x-1/2 z-50 bg-green-600 text-white px-5 py-2.5 rounded-xl shadow-2xl text-sm font-medium max-w-xs text-center';
+          toastEl.textContent = `Dein Verwalter hat ${msg.contact_display_name || msg.contact_aregoland_id} als Kontakt freigegeben.`;
+          document.body.appendChild(toastEl);
+          setTimeout(() => toastEl.remove(), 4000);
           return;
         }
 

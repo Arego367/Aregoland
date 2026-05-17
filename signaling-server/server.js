@@ -48,6 +48,7 @@
  *  POST /prekeys/replenish     → One-Time-Pre-Keys nachliefern
  *
  *  POST /child-settings/update          → Verwalter ändert Kind-Einstellung (ECDSA-signiert)
+ *  POST /child-settings/approve-contact → Verwalter genehmigt fremden Kontakt für Kind (ECDSA-signiert)
  *  GET  /child-settings/audit/:child_id  → Audit-Log abrufen (Verwalter + Kind ab FSK 12)
  *  POST /child-settings/self-determination → Kind ab FSK 16 deaktiviert Verwalter-Zugriff
  *  GET  /child-settings/pending/:child_id → Ausstehende Sync-Einträge abholen + löschen
@@ -4450,6 +4451,109 @@ const server = createServer(async (req, res) => {
           [child_id, guardian_id, kategorie, payload_encrypted, now]
         );
         // FIFO: älteste löschen wenn > 50
+        db.run(
+          `DELETE FROM guardian_settings_sync WHERE child_id = ? AND id NOT IN (SELECT id FROM guardian_settings_sync WHERE child_id = ? ORDER BY id DESC LIMIT 50)`,
+          [child_id, child_id]
+        );
+      }
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ ok: true, audit_id: auditId, delivered }));
+    } catch {
+      res.writeHead(400); res.end();
+    }
+    return;
+  }
+
+  // ── POST /child-settings/approve-contact — Verwalter genehmigt fremden Kontakt (1186e/4.9) ──
+  // Verwalter-Inbox-Approve-Flow: Eltern sehen in FamilyTab eine fremde Anfrage an ihr
+  // Kind, drücken „Annehmen" → signierter POST hierher → Server pusht den genehmigten
+  // Kontakt ans Kind-Gerät (WS oder Offline-Queue). Kind speichert Kontakt + markiert
+  // ihn als guardian-approved (`aregoland_guardian_approved`), wodurch der 4.9-Hardlock
+  // ihn durchlässt. Ein "Reject" läuft rein lokal auf dem Eltern-Gerät (kein Endpoint
+  // nötig — die Anfrage wird nur aus der Eltern-Inbox entfernt, das Kind hatte sie nie).
+  if (req.method === 'POST' && req.url === '/child-settings/approve-contact') {
+    try {
+      const body = await readBody(req);
+      const { parent_id, child_id, contact_aregoland_id, contact_display_name, contact_public_key_jwk, signature, timestamp } = JSON.parse(body);
+      if (!parent_id || !child_id || !contact_aregoland_id || !signature || !timestamp) {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'parent_id, child_id, contact_aregoland_id, signature, timestamp erforderlich' }));
+        return;
+      }
+      // Timestamp-Validierung (max 5 Min alt)
+      const tsAge = Math.abs(Date.now() - new Date(timestamp).getTime());
+      if (tsAge > 5 * 60 * 1000) {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'timestamp_expired' }));
+        return;
+      }
+      // ECDSA-Signaturverifikation des Verwalters
+      const dataToVerify = child_id + 'approve_contact' + contact_aregoland_id + timestamp;
+      const valid = await verifyEcdsaSignature(parent_id, signature, dataToVerify);
+      if (!valid) {
+        res.writeHead(403, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'invalid_signature' }));
+        return;
+      }
+      // Verwalter-Berechtigung prüfen — parent_id muss guardian_1 oder guardian_2 des Kindes sein
+      const rows = db.exec(
+        `SELECT guardian_1, guardian_2 FROM user_auth WHERE aregoland_id = ?`,
+        [child_id]
+      );
+      if (!rows.length || !rows[0].values.length) {
+        res.writeHead(404, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'child_not_found' }));
+        return;
+      }
+      const [v1, v2] = rows[0].values[0];
+      if (v1 !== parent_id && v2 !== parent_id) {
+        res.writeHead(403, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'not_guardian' }));
+        return;
+      }
+      // Rate Limiting (gemeinsamer Topf mit anderen Verwalter-Aktionen)
+      const rateCheck = checkGuardianRateLimit(parent_id, 'contact_approval');
+      if (!rateCheck.allowed) {
+        res.writeHead(429, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: rateCheck.reason }));
+        return;
+      }
+      // Audit-Log
+      const now = new Date().toISOString();
+      db.run(
+        `INSERT INTO guardian_audit_log (guardian_id, child_id, aktion, kategorie, zeitstempel) VALUES (?, ?, ?, ?, ?)`,
+        [parent_id, child_id, ('approve_contact:' + contact_aregoland_id).slice(0, 100), 'contact_approval', now]
+      );
+      const auditId = db.exec(`SELECT last_insert_rowid()`)[0].values[0][0];
+      // Zustellung ans Kind: WS oder Offline-Queue
+      const contactPayload = JSON.stringify({
+        contact_aregoland_id,
+        contact_display_name: contact_display_name ?? '',
+        contact_public_key_jwk: contact_public_key_jwk ?? null,
+      });
+      const notify = JSON.stringify({
+        type: 'child_contact_approved',
+        parent_id,
+        child_id,
+        contact_aregoland_id,
+        contact_display_name: contact_display_name ?? '',
+        contact_public_key_jwk: contact_public_key_jwk ?? null,
+      });
+      let delivered = false;
+      const kindSockets = onlineUsers.get(child_id);
+      if (kindSockets) {
+        for (const ws of kindSockets) {
+          if (ws.readyState === 1) { ws.send(notify); delivered = true; }
+        }
+      }
+      if (!delivered) {
+        // Offline → Sync-Queue mit Kategorie 'contact_approved'; payload = JSON-Kontaktdaten.
+        // Kind holt beim nächsten auth_ok via GET /child-settings/pending/:child_id ab.
+        db.run(
+          `INSERT INTO guardian_settings_sync (child_id, guardian_id, settings_kategorie, payload_encrypted, erstellt_am) VALUES (?, ?, ?, ?, ?)`,
+          [child_id, parent_id, 'contact_approved', contactPayload, now]
+        );
+        // FIFO max 50 Einträge pro Kind
         db.run(
           `DELETE FROM guardian_settings_sync WHERE child_id = ? AND id NOT IN (SELECT id FROM guardian_settings_sync WHERE child_id = ? ORDER BY id DESC LIMIT 50)`,
           [child_id, child_id]

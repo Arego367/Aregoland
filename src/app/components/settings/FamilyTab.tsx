@@ -70,10 +70,13 @@ export default function FamilyTab({ onBack, t, onFskUpdated }: FamilyTabProps) {
     }
     return map;
   }, [linkedChildren]);
-  const handleAcceptRequest = (req: PendingChildRequest) => {
+  const handleAcceptRequest = async (req: PendingChildRequest) => {
     acceptPendingChildRequest(req.id);
-    if (identity) {
-      fetch("/child-settings/approve-contact", {
+    if (!identity) return;
+    try {
+      const ts = new Date().toISOString();
+      const sig = await signData(getSigningKey(identity), req.childId + 'approve_contact' + req.fromAregolandId + ts);
+      await fetch("/child-settings/approve-contact", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -82,9 +85,11 @@ export default function FamilyTab({ onBack, t, onFskUpdated }: FamilyTabProps) {
           contact_aregoland_id: req.fromAregolandId,
           contact_display_name: req.fromDisplayName,
           contact_public_key_jwk: req.fromPublicKeyJwk,
+          signature: sig,
+          timestamp: ts,
         }),
-      }).catch(() => { /* Server-Sync läuft asynchron, Inbox-Status ist bereits aktuell. */ });
-    }
+      });
+    } catch { /* Server-Sync läuft asynchron, Inbox-Status ist bereits lokal aktuell. */ }
   };
   const handleRejectRequest = (req: PendingChildRequest) => {
     rejectPendingChildRequest(req.id);
