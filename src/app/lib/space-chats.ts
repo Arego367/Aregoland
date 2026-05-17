@@ -70,6 +70,31 @@ export interface SpaceChatMessage {
     iv: string;
     ct: string;
   };
+  /**
+   * 1215 (Foundation): MLS-Verschluesselung (RFC 9420) fuer Raeume ueber der
+   * konfigurierten Mitglieder-Schwelle. Genau eine der beiden Verschluesselungs-
+   * Varianten ist gesetzt: `enc` (Sender Keys, < Schwelle) ODER `mls` (MLS,
+   * >= Schwelle). Der Empfaenger wertet `mls` aus, holt sich den Group-State
+   * des Raums und entschluesselt mit dem MLS-Epoch-Key.
+   *
+   * Foundation 1215 reserviert das Wire-Feld; produktiv geschrieben wird es
+   * erst von der Voll-Impl (KeyPackage-/Welcome-/Commit-Flow, Group-State-
+   * Persistenz) — Folgeaufgabe sobald ein realer Raum sich der Schwelle
+   * naehert. Wire-Format bewusst minimal: `msg` ist die per
+   * `encodeMlsMessage({ wireformat: 'mls_private_message', ... })` serialisierte
+   * Application Message (Base64), `epoch` der MLS-Group-Epoch zur Identifikation
+   * des passenden Schluessel-Materials.
+   */
+  mls?: {
+    /** Algo-Marker fuer Forward-Compat; aktuell RFC 9420 / MLS 1.0. */
+    algo: "mls-rfc9420-v1";
+    /** Base64 der `mls_private_message`-Wire-Form (ts-mls.encodeMlsMessage). */
+    msg: string;
+    /** MLS-Group-Epoch beim Versenden — Empfaenger erkennt damit, ob der
+     *  passende Epoch-Key noch bereitsteht oder ob er erst Commits nachholen
+     *  muss. */
+    epoch: number;
+  };
 }
 
 const SPACE_CHATS_KEY = "aregoland_space_chats";

@@ -342,6 +342,16 @@ interface Space {
     currentHeirWindowEndsAt: string;
     reason?: string;
   };
+  // Aufgabe 1215 (Foundation): Verschluesselungs-Protokoll des Raums.
+  //   'sender-keys' — libsignal + Sender Keys (heute live, Default fuer
+  //     Bestand und Neuanlage unter der MLS-Schwelle).
+  //   'mls'         — MLS (RFC 9420) per ts-mls, ab konfigurierter Schwelle
+  //     (Default 1000 Mitglieder, siehe lib/mls/threshold.ts). Lock-Feld:
+  //     wer einmal MLS hat, bleibt MLS.
+  //   undefined     — Bestandsraum / Neuanlage unter Schwelle, Decision per
+  //     `getDesiredEncryptionMode` aus Mitgliederzahl. Foundation 1215 schreibt
+  //     dieses Feld nicht — Voll-Impl setzt es nach erfolgreichem MLS-Bootstrap.
+  encryptionProtocol?: "sender-keys" | "mls";
 }
 
 // Aufgabe 1173a: Default-Schwelle bis Auto-Succession greift (in Tagen).
