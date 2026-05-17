@@ -2128,7 +2128,8 @@ export default function App() {
                 channels: (space.channels ?? []).map((ch: any) => ({ id: ch.id, spaceId: ch.spaceId, name: ch.name, isGlobal: ch.isGlobal, readRoles: ch.readRoles, writeRoles: ch.writeRoles, membersVisible: ch.membersVisible, createdAt: ch.createdAt })),
                 customRoles: space.customRoles ?? [],
                 // TODO: Kompat-Pfad entfernen wenn a4 durch — alte Datensätze haben noch `subrooms`.
-                rooms: ((space.rooms ?? space.subrooms) ?? []).map((sr: any) => ({ id: sr.id, spaceId: sr.spaceId, name: sr.name, creatorId: sr.creatorId, memberIds: sr.memberIds, channels: sr.channels ?? [], createdAt: sr.createdAt })),
+                // Aufgabe 1195b: parentRoomId für rekursive Verschachtelung mit übertragen.
+                rooms: ((space.rooms ?? space.subrooms) ?? []).map((sr: any) => ({ id: sr.id, spaceId: sr.spaceId, name: sr.name, creatorId: sr.creatorId, memberIds: sr.memberIds, channels: sr.channels ?? [], createdAt: sr.createdAt, ...(sr.parentRoomId ? { parentRoomId: sr.parentRoomId } : {}) })),
                 tags: space.tags ?? [],
                 visibility: space.visibility ?? 'private',
                 guestPermissions: space.guestPermissions ?? { readChats: true },

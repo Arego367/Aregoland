@@ -50,6 +50,7 @@ import { TransparencyPanel } from "./TransparencyPanel";
 import { SpaceCallManager, type SpaceCallState, type SpaceCallMode, type SpaceCallParticipant, type CallMediaType } from "@/app/lib/space-call-manager";
 import { notifySpacesChanged } from "@/app/lib/spaces-events";
 import { getRoomFloatingSettings, setRoomFloatingSettings, type RoomNotificationsMode } from "@/app/lib/menschen-rooms";
+import { getRoomDescendants, validateRoomParent } from "@/app/lib/room-tree";
 import {
   type SpaceChatMessage,
   loadSpaceChatMessages,
@@ -231,6 +232,10 @@ interface Room {
   memberIds: string[]; // Teilmenge der Space-Mitglieder (aregolandIds)
   channels: SpaceChannel[];
   createdAt: string;
+  // Aufgabe 1195b: optionale Eltern-Raum-ID für rekursive Verschachtelung.
+  // null/undef = direkt unterm Haus (Space). Sonst Geschwister-Raum im selben
+  // Space. Tree-Walker und Cascade-Delete leben in src/app/lib/room-tree.ts.
+  parentRoomId?: string;
 }
 
 interface Space {
@@ -1036,6 +1041,10 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   const [roomName, setRoomName] = useState("");
   const [roomMemberIds, setRoomMemberIds] = useState<Set<string>>(new Set());
   const [openRoom, setOpenRoom] = useState<Room | null>(null);
+  // Aufgabe 1195b: Eltern-Raum für rekursive Verschachtelung. null = direkt
+  // unterm Haus. UI-Setter folgt in 1195c (Sub a3). Bis dahin nur über
+  // programmatische API (createRoomInSpace).
+  const [pendingParentRoomId, setPendingParentRoomId] = useState<string | null>(null);
 
   // (Overview Widgets entfernt — ersetzt durch Kachel-Grid)
 
@@ -3739,6 +3748,11 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
       createdAt: new Date().toISOString(),
       unreadCount: 0,
     };
+    // Aufgabe 1195b: parentRoomId nur übernehmen, wenn er auf einen Raum im
+    // selben Space zeigt und keinen Zyklus erzeugt. Falls Validierung schief
+    // geht, fällt der neue Raum still auf die Wurzel zurück — kein Crash.
+    const parentValid = pendingParentRoomId
+      && !validateRoomParent(selectedSpace.rooms ?? [], selectedSpace.id, null, pendingParentRoomId);
     const room: Room = {
       id: newRoomId,
       spaceId: selectedSpace.id,
@@ -3747,6 +3761,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
       memberIds: Array.from(roomMemberIds),
       channels: [generalChannel],
       createdAt: new Date().toISOString(),
+      ...(parentValid ? { parentRoomId: pendingParentRoomId! } : {}),
     };
     const updated = {
       ...selectedSpace,
@@ -3757,6 +3772,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     setRoomMemberIds(new Set());
     setShowCreateRoom(false);
     setPendingCreateChannel(null);
+    setPendingParentRoomId(null);
   };
 
   const handleCreateRoom = () => {
@@ -3769,12 +3785,18 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
 
   const handleDeleteRoom = (roomId: string) => {
     if (!selectedSpace) return;
+    // Aufgabe 1195b: Cascade-Delete — alle Nachfahren (Räume mit
+    // parentRoomId-Pfad zu diesem Raum) müssen mit weg, sonst bleiben
+    // verwaiste Räume mit toter parentRoomId-Referenz hängen.
+    const rooms = selectedSpace.rooms ?? [];
+    const descendants = getRoomDescendants(rooms, roomId).map(r => r.id);
+    const toRemove = new Set<string>([roomId, ...descendants]);
     const updated = {
       ...selectedSpace,
-      rooms: (selectedSpace.rooms ?? []).filter(sr => sr.id !== roomId),
+      rooms: rooms.filter(sr => !toRemove.has(sr.id)),
     };
     updateSpace(updated);
-    if (openRoom?.id === roomId) setOpenRoom(null);
+    if (openRoom && toRemove.has(openRoom.id)) setOpenRoom(null);
   };
 
   const renderHeader = (title: string, backAction: () => void, action?: { icon: typeof Plus; label: string; onClick: () => void }) => (
