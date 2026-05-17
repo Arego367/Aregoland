@@ -83,7 +83,17 @@ import { createServer } from 'http';
 import { WebSocketServer } from 'ws';
 import { readFileSync, existsSync } from 'fs';
 import { openDb } from './db.js';
-import { testConnection as testStorage, uploadFile, getFileUrl, getUploadUrl, deleteFile } from './storage.js';
+import {
+  testConnection as testStorage,
+  uploadFile,
+  getFileUrl,
+  getUploadUrl,
+  deleteFile,
+  resolveSpaceAdapter,
+  ACCEPTED_STORAGE_PROVIDERS,
+  KNOWN_STORAGE_PROVIDERS,
+  DEFAULT_STORAGE_PROVIDER,
+} from './storage.js';
 
 const PORT = process.env.PORT || 3001;
 const CHARSET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
@@ -683,6 +693,26 @@ async function initDb() {
 
   // Sub a-Schema entsorgen, falls noch vorhanden — wir sind vor GA, kein Migrationspfad.
   try { db.run(`DROP TABLE IF EXISTS space_node_pairing_tokens`); } catch {}
+
+  // Aufgabe 1217e: Storage-Adapter-Foundation (Card 6.73 Sub e).
+  // Pro Haus (room_id = '') und optional pro Raum (room_id = '<roomId>')
+  // hinterlegbar. Aktuell vom UI gesetzt: nur 'aregoland-hetzner' — die
+  // Schicht selbst kann mehr (siehe storage.js → KNOWN_STORAGE_PROVIDERS).
+  // `config` ist JSON, für 'aregoland-hetzner' immer '{}' (S3-Creds kommen
+  // aus Server-Env). Folge-Wellen mit OneDrive/Google Drive/NextCloud/
+  // custom-s3 schalten weitere Werte für `provider` über die UI frei.
+  db.run(`
+    CREATE TABLE IF NOT EXISTS space_storage_providers (
+      space_id      TEXT NOT NULL,
+      room_id       TEXT NOT NULL DEFAULT '',
+      provider      TEXT NOT NULL DEFAULT 'aregoland-hetzner',
+      config        TEXT NOT NULL DEFAULT '{}',
+      updated_at    TEXT NOT NULL,
+      updated_by    TEXT NOT NULL,
+      PRIMARY KEY (space_id, room_id)
+    )
+  `);
+  try { db.run(`CREATE INDEX IF NOT EXISTS idx_space_storage_providers_space ON space_storage_providers(space_id)`); } catch {}
 }
 
 // ── Abo-Übernahme: Kind erbt Abo vom Verwalter wenn eigenes abgelaufen ──────
@@ -4634,6 +4664,158 @@ const server = createServer(async (req, res) => {
     return;
   }
 
+  // ── GET /space-storage-provider?space_id=...&room_id=... ───────────────
+  //
+  // Aufgabe 1217e (Card 6.73 Sub e). Liest die Provider-Bindung für ein Haus
+  // (room_id leer/nicht gesetzt) oder einen Raum-Override. Wenn nichts
+  // konfiguriert ist, gibt der Endpoint den globalen Default zurück, damit
+  // die UI eine konsistente Anzeige hat („Aregoland-Hetzner (Standard)").
+  if (req.method === 'GET' && req.url.startsWith('/space-storage-provider')) {
+    try {
+      const url = new URL(req.url, 'http://localhost');
+      const spaceId = url.searchParams.get('space_id') || '';
+      const roomId = url.searchParams.get('room_id') || '';
+      if (!spaceId) {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'space_id erforderlich' }));
+        return;
+      }
+      // Konkreter Eintrag (Raum-Override oder Haus-weit, je nach roomId)
+      const specific = db.exec(
+        `SELECT provider, config, updated_at, updated_by FROM space_storage_providers WHERE space_id = ? AND room_id = ?`,
+        [spaceId, roomId],
+      );
+      let row = null;
+      if (specific.length && specific[0].values.length) {
+        const [provider, config, updatedAt, updatedBy] = specific[0].values[0];
+        let cfg = {};
+        try { cfg = config ? JSON.parse(config) : {}; } catch { cfg = {}; }
+        row = { provider: String(provider), config: cfg, updated_at: updatedAt, updated_by: updatedBy, source: 'explicit' };
+      }
+      // Effektiver Provider (Fallback auf Haus-Eintrag bei Raum-Anfrage, dann Default)
+      let effective = row;
+      if (!effective && roomId) {
+        const houseRow = db.exec(
+          `SELECT provider, config, updated_at, updated_by FROM space_storage_providers WHERE space_id = ? AND room_id = ''`,
+          [spaceId],
+        );
+        if (houseRow.length && houseRow[0].values.length) {
+          const [provider, config, updatedAt, updatedBy] = houseRow[0].values[0];
+          let cfg = {};
+          try { cfg = config ? JSON.parse(config) : {}; } catch { cfg = {}; }
+          effective = { provider: String(provider), config: cfg, updated_at: updatedAt, updated_by: updatedBy, source: 'space' };
+        }
+      }
+      if (!effective) {
+        effective = { provider: DEFAULT_STORAGE_PROVIDER, config: {}, updated_at: null, updated_by: null, source: 'default' };
+      }
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({
+        space_id: spaceId,
+        room_id: roomId,
+        binding: row,
+        effective,
+        known_providers: KNOWN_STORAGE_PROVIDERS,
+        accepted_providers: ACCEPTED_STORAGE_PROVIDERS,
+        default_provider: DEFAULT_STORAGE_PROVIDER,
+      }));
+    } catch (err) {
+      console.error('[Storage-1217e] GET /space-storage-provider:', err.message);
+      res.writeHead(500, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ error: 'internal' }));
+    }
+    return;
+  }
+
+  // ── PUT /space-storage-provider ─────────────────────────────────────────
+  //
+  // Body: { space_id, room_id?, provider, config?, updated_by }. Sub e
+  // akzeptiert ausschließlich provider = 'aregoland-hetzner' (siehe
+  // ACCEPTED_STORAGE_PROVIDERS in storage.js). Folge-Wellen erweitern.
+  // `config` wird für 'aregoland-hetzner' ignoriert (S3-Creds aus Env).
+  if (req.method === 'PUT' && req.url === '/space-storage-provider') {
+    try {
+      const body = await readBody(req);
+      const parsed = body ? JSON.parse(body) : {};
+      const spaceId = String(parsed.space_id || '');
+      const roomId = String(parsed.room_id || '');
+      const provider = String(parsed.provider || '');
+      const updatedBy = String(parsed.updated_by || '');
+      if (!spaceId || !provider || !updatedBy) {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'space_id, provider, updated_by erforderlich' }));
+        return;
+      }
+      if (!ACCEPTED_STORAGE_PROVIDERS.includes(provider)) {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({
+          error: 'provider_not_accepted',
+          accepted: ACCEPTED_STORAGE_PROVIDERS,
+        }));
+        return;
+      }
+      // Config-Sanitisierung: für 'aregoland-hetzner' immer '{}' speichern.
+      const configJson = provider === 'aregoland-hetzner' ? '{}' : JSON.stringify(parsed.config || {});
+      const nowIso = new Date().toISOString();
+      // sql.js kennt kein ON CONFLICT REPLACE für TEXT-Composite-Keys ohne
+      // expliziten UNIQUE-Index — UPSERT via DELETE+INSERT bleibt portabel.
+      db.run(
+        `DELETE FROM space_storage_providers WHERE space_id = ? AND room_id = ?`,
+        [spaceId, roomId],
+      );
+      db.run(
+        `INSERT INTO space_storage_providers (space_id, room_id, provider, config, updated_at, updated_by)
+         VALUES (?, ?, ?, ?, ?, ?)`,
+        [spaceId, roomId, provider, configJson, nowIso, updatedBy],
+      );
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({
+        ok: true,
+        space_id: spaceId,
+        room_id: roomId,
+        provider,
+        updated_at: nowIso,
+        updated_by: updatedBy,
+      }));
+    } catch (err) {
+      console.error('[Storage-1217e] PUT /space-storage-provider:', err.message);
+      res.writeHead(400, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ error: 'invalid' }));
+    }
+    return;
+  }
+
+  // ── DELETE /space-storage-provider ──────────────────────────────────────
+  //
+  // Body: { space_id, room_id?, updated_by }. Entfernt eine Bindung — der
+  // betroffene Scope fällt zurück auf den nächsten Wert in der Auflösungs-
+  // Reihenfolge (Raum → Haus → Default).
+  if (req.method === 'DELETE' && req.url === '/space-storage-provider') {
+    try {
+      const body = await readBody(req);
+      const parsed = body ? JSON.parse(body) : {};
+      const spaceId = String(parsed.space_id || '');
+      const roomId = String(parsed.room_id || '');
+      const updatedBy = String(parsed.updated_by || '');
+      if (!spaceId || !updatedBy) {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'space_id, updated_by erforderlich' }));
+        return;
+      }
+      db.run(
+        `DELETE FROM space_storage_providers WHERE space_id = ? AND room_id = ?`,
+        [spaceId, roomId],
+      );
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ ok: true, space_id: spaceId, room_id: roomId }));
+    } catch (err) {
+      console.error('[Storage-1217e] DELETE /space-storage-provider:', err.message);
+      res.writeHead(400, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ error: 'invalid' }));
+    }
+    return;
+  }
+
   // ── POST /space-sender-key-share — 1175c Sender-Key an einen Empfänger relayen ─
   //
   // Body: { target_user_id, payload }. Der Payload trägt den mit der 1:1-libsignal-
@@ -7265,7 +7447,7 @@ const server = createServer(async (req, res) => {
       const safe = /^[A-Za-z0-9_-]+$/;
 
       if (action === 'upload-url') {
-        const { spaceId, attachmentId, mimeType } = parsed;
+        const { spaceId, attachmentId, mimeType, roomId } = parsed;
         if (!spaceId || !attachmentId || !mimeType) {
           res.writeHead(400, { 'Content-Type': 'application/json' });
           res.end(JSON.stringify({ error: 'spaceId, attachmentId, mimeType erforderlich' }));
@@ -7277,10 +7459,12 @@ const server = createServer(async (req, res) => {
           return;
         }
         const s3Key = `room-task-attachments/${spaceId}/${attachmentId}`;
+        // 1217e: Pro-Haus-Storage-Provider auflösen (Raum-Override optional).
+        const adapter = resolveSpaceAdapter(db, spaceId, roomId && safe.test(roomId) ? roomId : '');
         // Client lädt encrypted-ciphertext hoch → Content-Type ist immer octet-stream.
-        const url = await getUploadUrl(s3Key, 'application/octet-stream');
+        const url = await adapter.getUploadUrl(s3Key, 'application/octet-stream');
         res.writeHead(200, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ ok: true, url, s3Key }));
+        res.end(JSON.stringify({ ok: true, url, s3Key, provider: adapter.provider }));
         return;
       }
 
@@ -7291,9 +7475,13 @@ const server = createServer(async (req, res) => {
           res.end(JSON.stringify({ error: 'gültiger s3Key (room-task-attachments/...) erforderlich' }));
           return;
         }
-        const url = await getFileUrl(s3Key);
+        // spaceId aus dem Key ableiten — Format: room-task-attachments/<spaceId>/<attachmentId>
+        const keyParts = s3Key.split('/');
+        const spaceIdFromKey = keyParts[1] || '';
+        const adapter = resolveSpaceAdapter(db, spaceIdFromKey);
+        const url = await adapter.getFileUrl(s3Key);
         res.writeHead(200, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ ok: true, url }));
+        res.end(JSON.stringify({ ok: true, url, provider: adapter.provider }));
         return;
       }
 
@@ -7304,9 +7492,12 @@ const server = createServer(async (req, res) => {
           res.end(JSON.stringify({ error: 'gültiger s3Key (room-task-attachments/...) erforderlich' }));
           return;
         }
-        await deleteFile(s3Key);
+        const keyParts = s3Key.split('/');
+        const spaceIdFromKey = keyParts[1] || '';
+        const adapter = resolveSpaceAdapter(db, spaceIdFromKey);
+        await adapter.deleteFile(s3Key);
         res.writeHead(200, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ ok: true }));
+        res.end(JSON.stringify({ ok: true, provider: adapter.provider }));
         return;
       }
     } catch (err) {

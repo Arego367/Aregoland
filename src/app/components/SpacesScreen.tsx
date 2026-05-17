@@ -9,7 +9,7 @@ import {
   Paperclip, Mic, Play, Pause, Download, AtSign, Image as ImageIcon, FileText, Square,
   Search, Tag, CheckCircle2, Hammer, Sparkles, Map, ArrowUpDown, SortAsc, EyeOff, Camera, RotateCcw, Copy, LogOut, Phone, Video,
   ClipboardList, Filter, Bell, BellOff, BarChart3, ListChecks, Rss, Euro,
-  Flag, AlertTriangle, Smile, Unlock, Network, Ban
+  Flag, AlertTriangle, Smile, Unlock, Network, Ban, HardDrive
 } from "lucide-react";
 import { useTranslation } from 'react-i18next';
 import i18n from '@/i18n/i18n';
@@ -38,6 +38,7 @@ import { applyTopUpToSpacePayState, effectiveSpacePayStatus, ensureSpacePayState
 import { setSoftBlock, listSoftBlocks, revokeSoftBlock, findActiveBlock as findActiveSoftBlock, formatBlockExpiry, type SoftBlock, type SoftBlockScope, type SoftBlockSuggestion } from "@/app/lib/soft-blocks";
 import { setSpaceBan, listSpaceBansForSpace, revokeSpaceBan, type SpaceBan } from "@/app/lib/space-bans";
 import { listSpaceNodes, claimSpaceNode, revokeSpaceNode, isNodeOnline, type SpaceNode } from "@/app/lib/space-nodes";
+import { getSpaceStorageProvider, type SpaceStorageProviderResponse } from "@/app/lib/space-storage-provider";
 import { PAY_TOP_UP_PRICE, formatDateDE as formatPayDateDE, daysUntilIso } from "@/app/lib/pay-status";
 import { loadSubscriptions, subscribeToSpaceCalendar, unsubscribeFromSpaceCalendar, broadcastSpaceCalendar, subscribeSubscriptionsChanged } from "@/app/lib/calendar-subscriptions";
 import { SeenSet, SpaceVersionStore, MAX_HOP_COUNT, buildDigest, computeBackfill, randomBackfillDelay, type SpaceVersionMeta } from "@/app/lib/gossip";
@@ -1197,6 +1198,12 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   const [revokeNodeId, setRevokeNodeId] = useState<string | null>(null);
   const [revokeNodeBusy, setRevokeNodeBusy] = useState(false);
 
+  // 1217e: Speicher-Anbieter (Card 6.73 Sub e). Foundation-Schicht — UI bietet
+  // aktuell nur den Default (Aregoland-Hetzner). Weitere Anbieter (OneDrive,
+  // Google Drive, NextCloud, eigener S3) folgen mit der Dokumente-Welle.
+  const [storageProvider, setStorageProvider] = useState<SpaceStorageProviderResponse | null>(null);
+  const [storageLoading, setStorageLoading] = useState(false);
+
   // News/Posts
   const [showCreatePost, setShowCreatePost] = useState(false);
   const [postTitle, setPostTitle] = useState("");
@@ -1710,6 +1717,26 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
       window.removeEventListener("aregoland-space-node-revoked", onRevoked);
     };
   }, [selectedSpace?.id, settingsOpen["nodes"]]);
+
+  // 1217e: Speicher-Anbieter laden beim Öffnen der „storage"-Sektion.
+  useEffect(() => {
+    if (!selectedSpace || !settingsOpen["storage"]) {
+      setStorageProvider(null);
+      return;
+    }
+    const spaceId = selectedSpace.id;
+    let cancelled = false;
+    const load = async () => {
+      setStorageLoading(true);
+      const data = await getSpaceStorageProvider(spaceId);
+      if (!cancelled) {
+        setStorageProvider(data);
+        setStorageLoading(false);
+      }
+    };
+    void load();
+    return () => { cancelled = true; };
+  }, [selectedSpace?.id, settingsOpen["storage"]]);
 
   const handleJoinSpaceCall = useCallback((mediaType: CallMediaType) => {
     if (!selectedSpace || !identity || !callsAllowed) return;
@@ -9781,6 +9808,61 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                           )}
 
                           <p className="text-[10px] text-gray-500 leading-relaxed">{t('spaces.nodesPairingHint')}</p>
+                        </div>
+                      );
+                    })()}
+                  </SettingsSection>
+                  </div>
+
+                  {/* ── Speicher-Anbieter (1217e, Card 6.73 Sub e) ── */}
+                  <div>
+                  <SettingsSection
+                    id="storage"
+                    icon={<HardDrive size={16} />}
+                    title={t('spaces.storageProviderTitle')}
+                    visible={myRole === "founder" || myRole === "admin"}
+                    isOpen={settingsOpen["storage"] ?? false}
+                    onToggle={() => toggleSection("storage")}
+                  >
+                    {(() => {
+                      const effective = storageProvider?.effective;
+                      const isExplicit = effective?.source === 'explicit';
+                      const updatedAt = effective?.updated_at;
+                      const updatedAtFmt = updatedAt ? formatPayDateDE(updatedAt) : '';
+                      return (
+                        <div className="bg-gray-800/50 rounded-xl border border-gray-700/50 p-4 space-y-3">
+                          <p className="text-xs text-gray-400 leading-relaxed">{t('spaces.storageProviderDesc')}</p>
+
+                          {storageLoading && !storageProvider ? (
+                            <p className="text-xs text-gray-500 italic">{t('spaces.storageProviderLoading')}</p>
+                          ) : (
+                            <>
+                              <label className="block">
+                                <span className="sr-only">{t('spaces.storageProviderSelectAria')}</span>
+                                <select
+                                  value="aregoland-hetzner"
+                                  disabled
+                                  aria-label={t('spaces.storageProviderSelectAria')}
+                                  className="w-full bg-gray-900/50 border border-gray-700 rounded-xl px-3 py-2.5 text-sm text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 min-h-11 disabled:opacity-90"
+                                >
+                                  <option value="aregoland-hetzner">{t('spaces.storageProviderAregolandHetzner')}</option>
+                                  <option value="coming-soon" disabled>{t('spaces.storageProviderComingSoonLabel')}</option>
+                                </select>
+                              </label>
+
+                              <p className="text-[11px] text-gray-400 leading-relaxed">{t('spaces.storageProviderAregolandHetznerHint')}</p>
+
+                              <div className="flex items-center gap-2 text-[10px] text-gray-500">
+                                <span className={`inline-block w-2 h-2 rounded-full ${isExplicit ? 'bg-blue-400' : 'bg-gray-600'}`} aria-hidden="true" />
+                                <span>{isExplicit ? t('spaces.storageProviderSourceExplicit') : t('spaces.storageProviderSourceDefault')}</span>
+                                {isExplicit && updatedAtFmt && (
+                                  <span className="text-gray-600">· {t('spaces.storageProviderUpdated', { date: updatedAtFmt })}</span>
+                                )}
+                              </div>
+
+                              <p className="text-[10px] text-gray-500 leading-relaxed">{t('spaces.storageProviderComingSoonHint')}</p>
+                            </>
+                          )}
                         </div>
                       );
                     })()}
