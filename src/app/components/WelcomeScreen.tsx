@@ -303,7 +303,7 @@ export default function WelcomeScreen({ onGetStarted }: WelcomeScreenProps) {
           >
             <div className="flex items-center gap-4 mb-6">
               <button
-                onClick={() => { setView("welcome"); setEudiError(null); setEudiConflict(null); }}
+                onClick={() => { setView("welcome"); setEudiError(null); }}
                 className="p-2 -ml-2 text-gray-400 hover:text-white hover:bg-white/10 rounded-full transition-all"
               >
                 <ChevronLeft size={28} />
