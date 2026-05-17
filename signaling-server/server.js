@@ -2124,6 +2124,10 @@ const sessionsByAregolandId = new Map(); // aregolandId → { aregoland_id, abo_
 // Infrastruktur). Sub d nutzt diese Map zur Routing-Selektion.
 const wsNodeSessions   = new Map(); // WebSocket → { node_id, space_id, scoped_rooms: string[] }
 const nodeSocketsByNodeId = new Map(); // node_id → Set<WebSocket>
+// Aufgabe 1217 Sub d (Card 6.73): Routing-Index pro Space — wird beim
+// `node_auth_ok` befüllt und beim WS-close geleert. Erlaubt O(1)-Lookup
+// "alle online Knoten dieses Hauses" im Relay-Pfad.
+const nodeSocketsBySpaceId = new Map(); // space_id → Set<WebSocket>
 
 // Aufgabe 1168 Sub b: Konten in Sperre dürfen weder Chats noch Anrufe initiieren.
 // 'grace' bleibt erlaubt (Karenz = volle Funktion mit Banner).
@@ -2131,6 +2135,104 @@ function isPayRestricted(session) {
   if (!session) return false;
   const s = session.abo_status;
   return s === 'suspended' || s === 'deleted_pending';
+}
+
+// Aufgabe 1217 Sub d (Card 6.73): Routing-Helper für Knoten-Fan-Out.
+//
+// Liefert die WS-Sockets aller Knoten, die für eine gegebene WS-roomId
+// Verkehr empfangen sollen. Filterregeln:
+// * WS-roomId muss `space-chat:<spaceId>:<channelId>` oder
+//   `space-meta:<spaceId>` sein — andere Pfade (space-call, inbox, ...)
+//   gehen Knoten strukturell nichts an (Card 6.73).
+// * Knoten muss an genau diese `space_id` gebunden sein.
+// * Wenn `scoped_rooms` leer → Haus-weit, Knoten bekommt alles für dieses Haus.
+//   Sonst muss `scoped_rooms` entweder den `channelId` oder die volle
+//   WS-roomId enthalten (UI darf beides liefern, der Server matched
+//   defensiv gegen beide Formen).
+function getScopedNodeSocketsForWsRoom(roomId) {
+  let spaceId = null;
+  let channelId = null;
+  if (typeof roomId !== 'string') return [];
+  if (roomId.startsWith('space-chat:')) {
+    const parts = roomId.slice('space-chat:'.length).split(':');
+    spaceId = parts[0];
+    channelId = parts[1] || null;
+  } else if (roomId.startsWith('space-meta:')) {
+    spaceId = roomId.slice('space-meta:'.length);
+  } else {
+    return [];
+  }
+  if (!spaceId) return [];
+  const sockets = nodeSocketsBySpaceId.get(spaceId);
+  if (!sockets || sockets.size === 0) return [];
+  const result = [];
+  for (const ws of sockets) {
+    if (ws.readyState !== 1) continue;
+    const session = wsNodeSessions.get(ws);
+    if (!session) continue;
+    const rooms = session.scoped_rooms;
+    if (!Array.isArray(rooms) || rooms.length === 0) {
+      // Haus-weit
+      result.push(ws);
+      continue;
+    }
+    if (rooms.includes(roomId)) { result.push(ws); continue; }
+    if (channelId && rooms.includes(channelId)) { result.push(ws); continue; }
+  }
+  return result;
+}
+
+// Variante für REST-Endpoints wie `/space-sync`: nur Haus-weite Knoten
+// erhalten Space-State-Pushes, weil scoped Knoten den Voll-Sync ihrer
+// Räume aus dem Raum-Verkehr (`space-meta:` / `space-chat:`) selbst
+// rekonstruieren — Voll-Snapshots eines fremden Raums würden Privacy
+// brechen (Disney-Fall, Card 6.73).
+function getHausWeitNodeSocketsForSpace(spaceId) {
+  if (!spaceId) return [];
+  const sockets = nodeSocketsBySpaceId.get(spaceId);
+  if (!sockets || sockets.size === 0) return [];
+  const result = [];
+  for (const ws of sockets) {
+    if (ws.readyState !== 1) continue;
+    const session = wsNodeSessions.get(ws);
+    if (!session) continue;
+    const rooms = session.scoped_rooms;
+    if (!Array.isArray(rooms) || rooms.length === 0) result.push(ws);
+  }
+  return result;
+}
+
+// Beim Knoten-Connect: gepufferte `space-chat:<spaceId>:*` und
+// `space-meta:<spaceId>`-Einträge aus `inboxPending` nachreichen, gefiltert
+// nach scoped_rooms. NICHT löschen — andere offline Peers könnten die
+// Einträge ebenfalls brauchen; Idempotenz auf Daemon-Seite über `msg.id`
+// (Card 6.24/6.27).
+function replayPendingToNode(ws, spaceId, scopedRooms) {
+  const isHausWeit = !Array.isArray(scopedRooms) || scopedRooms.length === 0;
+  const now = Date.now();
+  for (const [pendingRoomId, items] of inboxPending) {
+    if (!pendingRoomId.startsWith('space-chat:') && !pendingRoomId.startsWith('space-meta:')) continue;
+    let pSpaceId = null;
+    let pChannelId = null;
+    if (pendingRoomId.startsWith('space-chat:')) {
+      const parts = pendingRoomId.slice('space-chat:'.length).split(':');
+      pSpaceId = parts[0];
+      pChannelId = parts[1] || null;
+    } else {
+      pSpaceId = pendingRoomId.slice('space-meta:'.length);
+    }
+    if (pSpaceId !== spaceId) continue;
+    if (!isHausWeit) {
+      const match = scopedRooms.includes(pendingRoomId)
+        || (pChannelId && scopedRooms.includes(pChannelId));
+      if (!match) continue;
+    }
+    for (const { text, expires } of items) {
+      if (expires > now && ws.readyState === 1) {
+        try { ws.send(text); } catch {}
+      }
+    }
+  }
 }
 
 // Space-Calls — nur RAM, keine Persistenz, keine Logs (DSGVO)
@@ -3840,6 +3942,17 @@ const server = createServer(async (req, res) => {
         storePending(inboxRoom, msg);
       }
 
+      // Aufgabe 1217 Sub d (Card 6.73): Haus-weite Knoten halten den Voll-
+      // Snapshot des Spaces für Replay an offline Mitglieder. Scoped Knoten
+      // bekommen den Voll-Sync NICHT — sie würden sonst Mitglieder/Aufgaben
+      // sehen, die ihren Räumen nicht zugewiesen sind (Disney-Privacy).
+      if (payload && payload.space_id) {
+        const hausNodes = getHausWeitNodeSocketsForSpace(payload.space_id);
+        for (const nodeWs of hausNodes) {
+          try { nodeWs.send(msg); } catch {}
+        }
+      }
+
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ ok: true, delivered }));
     } catch {
@@ -4431,6 +4544,14 @@ const server = createServer(async (req, res) => {
 
   // GET /space-nodes?space_id=... — Knoten-Liste pro Space.
   // include_revoked=1 fügt widerrufene Einträge für die Audit-Sicht hinzu.
+  //
+  // Sub d (Card 6.73): jedes Element bekommt `is_online` angereichert
+  // aus `nodeSocketsByNodeId`. `last_seen_at` allein reicht nicht — der
+  // Daemon sendet keinen periodischen Heartbeat (Sub b setzt das Feld nur
+  // beim `node_auth`), eine zeitbasierte Heuristik wäre also wertlos.
+  // Mitglieder eines Hauses rufen diesen Endpoint beim Raum-Beitritt auf,
+  // um zu erkennen, ob für diesen Raum ein scoped (oder Haus-weiter) Knoten
+  // online ist — Routing-Vorrang in der Reihenfolge Knoten/Helfer/Inbox.
   if (req.method === 'GET' && req.url.startsWith('/space-nodes')) {
     try {
       const url = new URL(req.url, 'http://x');
@@ -4441,11 +4562,11 @@ const server = createServer(async (req, res) => {
         return;
       }
       const includeRevoked = url.searchParams.get('include_revoked') === '1';
-      const nodes = listNodesForSpace(spaceId, { includeRevoked });
       // 1217c: is_online aus dem WS-Session-Set anreichern. Online = aktiver
       // node_auth-Socket. last_seen_at allein reicht nicht — der Daemon
       // sendet keinen Heartbeat, last_seen_at wird nur beim Auth gesetzt.
-      const enriched = nodes.map((n) => ({
+      // 1217d nutzt dasselbe Feld als Routing-Hinweis im Client.
+      const enriched = listNodesForSpace(spaceId, { includeRevoked }).map((n) => ({
         ...n,
         is_online: n.status === 'active' && nodeSocketsByNodeId.has(n.id),
       }));
@@ -8659,6 +8780,9 @@ wss.on('connection', (ws, req) => {
         wsNodeSessions.set(ws, session);
         if (!nodeSocketsByNodeId.has(node.id)) nodeSocketsByNodeId.set(node.id, new Set());
         nodeSocketsByNodeId.get(node.id).add(ws);
+        // Aufgabe 1217 Sub d (Card 6.73): Routing-Index pro Space füllen.
+        if (!nodeSocketsBySpaceId.has(node.space_id)) nodeSocketsBySpaceId.set(node.space_id, new Set());
+        nodeSocketsBySpaceId.get(node.space_id).add(ws);
         // last_seen_at touchen — sichtbar in Sub-c-Knoten-Liste als Online-Marker
         try {
           db.run(
@@ -8673,6 +8797,11 @@ wss.on('connection', (ws, req) => {
           scoped_rooms: node.scoped_rooms,
           label: node.label,
         }));
+        // Aufgabe 1217 Sub d: gepufferte Raum-Pakete (24h-Inbox-Relay) sofort
+        // an den frisch verbundenen Knoten nachreichen, gefiltert nach
+        // scoped_rooms. Damit übernimmt der Knoten den Replay-Verkehr für
+        // offline Mitglieder, ohne dass diese am Inbox-Puffer hängen.
+        try { replayPendingToNode(ws, node.space_id, node.scoped_rooms); } catch {}
       }).catch((err) => {
         console.error('[Node-1217b] node_auth verify fehlgeschlagen:', err.message);
         try {
@@ -9258,6 +9387,22 @@ wss.on('connection', (ws, req) => {
 
     const text = raw.toString();
 
+    // Aufgabe 1217 Sub d (Card 6.73): Knoten-Fan-Out. Knoten sind keine
+    // Raum-Peers — sie werden serverseitig zusätzlich beliefert. Reihenfolge
+    // im Spec: Knoten (Vorrang) → Helfer-Geräte → Inbox-Relay (24h-Puffer).
+    // Wenn mindestens ein Knoten geliefert wurde, entfällt das 24h-Puffern
+    // für space-chat:/space-meta: — der Knoten hält den Verkehr und kann
+    // ihn an offline Mitglieder ausspielen (Card 6.24/6.27).
+    let nodeDelivered = 0;
+    if (roomId.startsWith('space-chat:') || roomId.startsWith('space-meta:')) {
+      const nodeSockets = getScopedNodeSocketsForWsRoom(roomId);
+      for (const peer of nodeSockets) {
+        if (peer !== ws) {
+          try { peer.send(text); nodeDelivered++; } catch {}
+        }
+      }
+    }
+
     const room = rooms.get(roomId);
     if (!room) {
       if (roomId.startsWith('inbox:')) {
@@ -9272,6 +9417,12 @@ wss.on('connection', (ws, req) => {
         } else {
           storePending(roomId, raw);
         }
+        return;
+      }
+      // Sub d: kein Raum existiert, aber Knoten hat den Verkehr genommen →
+      // kein Puffern nötig. Ohne Knoten und ohne Raum: silent drop wie bisher.
+      if (nodeDelivered === 0 && (roomId.startsWith('space-chat:') || roomId.startsWith('space-meta:'))) {
+        storePending(roomId, raw);
       }
       return;
     }
@@ -9284,7 +9435,7 @@ wss.on('connection', (ws, req) => {
       }
     }
 
-    if (delivered === 0 && (roomId.startsWith('inbox:') || roomId.startsWith('space-chat:') || roomId.startsWith('space-meta:') || roomId.startsWith('device-sync:'))) {
+    if (delivered === 0 && nodeDelivered === 0 && (roomId.startsWith('inbox:') || roomId.startsWith('space-chat:') || roomId.startsWith('space-meta:') || roomId.startsWith('device-sync:'))) {
       if (roomId.startsWith('inbox:')) {
         const targetId = roomId.slice('inbox:'.length);
         const fallback = getOnlineLinkedFallbackSockets(targetId);
@@ -9389,13 +9540,19 @@ wss.on('connection', (ws, req) => {
       wsSessions.delete(ws);
     }
 
-    // Knoten-Session aufräumen (Aufgabe 1217 Sub b)
+    // Knoten-Session aufräumen (Aufgabe 1217 Sub b/d)
     const nodeSession = wsNodeSessions.get(ws);
     if (nodeSession) {
       const set = nodeSocketsByNodeId.get(nodeSession.node_id);
       if (set) {
         set.delete(ws);
         if (set.size === 0) nodeSocketsByNodeId.delete(nodeSession.node_id);
+      }
+      // Sub d: auch den Space-Routing-Index säubern.
+      const spSet = nodeSocketsBySpaceId.get(nodeSession.space_id);
+      if (spSet) {
+        spSet.delete(ws);
+        if (spSet.size === 0) nodeSocketsBySpaceId.delete(nodeSession.space_id);
       }
       wsNodeSessions.delete(ws);
     }

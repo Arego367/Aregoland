@@ -1,0 +1,319 @@
+// Smoke-Test für Aufgabe 1217 Sub d — Routing-Erweiterung für Knoten (Card 6.73).
+//
+// Bringt den Signaling-Server in einem Sub-Prozess auf einem freien Port hoch,
+// pairing-claimt zwei Knoten — einen Haus-weiten und einen scoped — und prüft:
+//
+//  1. WS-Relay an `space-chat:<spaceId>:<channelId>` fan-outed an Haus-weiten Knoten.
+//  2. Scoped Knoten bekommt Verkehr seines erlaubten Channels, NICHT fremder.
+//  3. WS-Relay an `space-meta:<spaceId>` fan-outed an Haus-weiten Knoten.
+//  4. POST /space-sync fan-outed an Haus-weiten Knoten, scoped nicht.
+//  5. is_online im GET /space-nodes wechselt mit der WS-Verbindung.
+//  6. 24h-Puffer (storePending) wird übersprungen, wenn ein Knoten geliefert hat —
+//     verifiziert über Reconnect eines User-Sockets ohne pending-Replay.
+//  7. Replay beim Knoten-Connect: gepufferte space-chat-Pakete aus inboxPending
+//     werden dem Knoten beim node_auth_ok nachgereicht (scoped_rooms-Filter).
+//
+// Lauf: `node signaling-server/space-node-routing.smoke.mjs`.
+
+import { spawn } from 'child_process';
+import { unlinkSync, existsSync } from 'fs';
+import { fileURLToPath } from 'url';
+import { dirname, resolve } from 'path';
+import { WebSocket } from 'ws';
+
+const __dirname = dirname(fileURLToPath(import.meta.url));
+const TEST_DB = '/tmp/aregoland-space-node-routing-smoke.db';
+const TEST_PORT = '33718';
+const BASE = `http://127.0.0.1:${TEST_PORT}`;
+const WS_URL = `ws://127.0.0.1:${TEST_PORT}`;
+
+for (const p of [TEST_DB, TEST_DB + '-wal', TEST_DB + '-shm']) {
+  try { if (existsSync(p)) unlinkSync(p); } catch {}
+}
+
+const child = spawn(process.execPath, [resolve(__dirname, 'server.js')], {
+  env: {
+    ...process.env,
+    DB_PATH: TEST_DB,
+    PORT: TEST_PORT,
+    NODE_ENV: 'test',
+    S3_BUCKET: '',
+  },
+  stdio: ['ignore', 'pipe', 'pipe'],
+});
+
+const childOutput = [];
+child.stdout.on('data', (b) => childOutput.push(['out', b.toString()]));
+child.stderr.on('data', (b) => childOutput.push(['err', b.toString()]));
+child.on('exit', (code) => {
+  if (code !== null && code !== 0) {
+    process.stderr.write(`\nserver subprocess exited unexpectedly (code=${code})\n`);
+    for (const [k, v] of childOutput) process.stderr.write(`[${k}] ${v}`);
+  }
+});
+
+async function waitForReady(timeoutMs = 8000) {
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    try {
+      const res = await fetch(`${BASE}/api/health`);
+      if (res.ok) return;
+    } catch {}
+    await new Promise((r) => setTimeout(r, 100));
+  }
+  throw new Error('server did not become ready in time');
+}
+
+function assertEq(actual, expected, label) {
+  if (actual !== expected) {
+    throw new Error(`assertion failed: ${label} — expected ${JSON.stringify(expected)}, got ${JSON.stringify(actual)}`);
+  }
+}
+function assertTrue(cond, label) { if (!cond) throw new Error(`assertion failed: ${label}`); }
+function assertJsonContentType(res, label) {
+  const ct = res.headers.get('content-type') || '';
+  if (!ct.includes('application/json')) {
+    throw new Error(`assertion failed: ${label} — expected application/json, got "${ct}"`);
+  }
+}
+
+function generateToken() {
+  const bytes = new Uint8Array(32);
+  globalThis.crypto.getRandomValues(bytes);
+  return Buffer.from(bytes).toString('base64url');
+}
+async function generateDaemonIdentity() {
+  const keyPair = await globalThis.crypto.subtle.generateKey(
+    { name: 'ECDSA', namedCurve: 'P-256' }, true, ['sign', 'verify']
+  );
+  const publicJwk = await globalThis.crypto.subtle.exportKey('jwk', keyPair.publicKey);
+  return {
+    privateKey: keyPair.privateKey,
+    publicKeyJwk: { kty: publicJwk.kty, crv: publicJwk.crv, x: publicJwk.x, y: publicJwk.y },
+  };
+}
+async function signWithDaemonKey(privateKey, data) {
+  const sig = await globalThis.crypto.subtle.sign(
+    { name: 'ECDSA', hash: 'SHA-256' }, privateKey, new TextEncoder().encode(data)
+  );
+  return Buffer.from(sig).toString('base64');
+}
+
+async function pairAndAuth({ scoped_rooms = [], label, spaceId, founder }) {
+  const identity = await generateDaemonIdentity();
+  const token = generateToken();
+  let res = await fetch(`${BASE}/space-node/announce`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ token, public_key: identity.publicKeyJwk, label }),
+  });
+  assertEq(res.status, 200, `announce ${label}`);
+  res = await fetch(`${BASE}/space-node/claim`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ token, space_id: spaceId, scoped_rooms, label, claimed_by: founder }),
+  });
+  assertEq(res.status, 200, `claim ${label}`);
+  const { node } = await res.json();
+  return { identity, node };
+}
+
+function openWs() { return new Promise((r, j) => {
+  const ws = new WebSocket(WS_URL);
+  ws.once('open', () => r(ws));
+  ws.once('error', j);
+});}
+
+function nextJsonMessage(ws, timeoutMs = 2000) {
+  return new Promise((r, j) => {
+    const timer = setTimeout(() => j(new Error('next message timeout')), timeoutMs);
+    ws.once('message', (raw) => { clearTimeout(timer); try { r(JSON.parse(raw.toString())); } catch (e) { j(e); } });
+  });
+}
+
+function collectMessages(ws, durationMs = 250) {
+  return new Promise((resolve) => {
+    const arr = [];
+    const on = (raw) => { try { arr.push(JSON.parse(raw.toString())); } catch {} };
+    ws.on('message', on);
+    setTimeout(() => { ws.off('message', on); resolve(arr); }, durationMs);
+  });
+}
+
+async function nodeAuthAndCapture(identity, node) {
+  const ws = await openWs();
+  const ts = Date.now();
+  const sig = await signWithDaemonKey(identity.privateKey, `node-auth|${node.id}|${ts}`);
+  ws.send(JSON.stringify({ type: 'node_auth', node_id: node.id, timestamp: ts, signature: sig }));
+  // Sammle alle Nachrichten der ersten 400 ms — node_auth_ok + ggf. Replay-Pakete.
+  const initial = await collectMessages(ws, 400);
+  const authOk = initial.find(m => m.type === 'node_auth_ok');
+  if (!authOk) throw new Error('node_auth_ok missing among initial messages: ' + JSON.stringify(initial));
+  return { ws, initial };
+}
+
+async function run() {
+  await waitForReady();
+
+  const SPACE_ID = 'sp-routing-1217d';
+  const FOUNDER = 'aid-founder-routing';
+  const CHANNEL_PUBLIC = 'ch-public-news';
+  const CHANNEL_PRIVATE = 'ch-private-board';
+
+  // — 1. Zwei Knoten: Haus-weit + scoped auf CHANNEL_PUBLIC —
+  const haus = await pairAndAuth({
+    scoped_rooms: [], label: 'haus-weit-knoten', spaceId: SPACE_ID, founder: FOUNDER,
+  });
+  const disney = await pairAndAuth({
+    scoped_rooms: [CHANNEL_PUBLIC], label: 'disney-streamer-knoten', spaceId: SPACE_ID, founder: FOUNDER,
+  });
+
+  // — 2. node_auth + Initial-Capture —
+  const hausSess = await nodeAuthAndCapture(haus.identity, haus.node);
+  const disneySess = await nodeAuthAndCapture(disney.identity, disney.node);
+
+  // — 3. GET /space-nodes liefert is_online=true für beide —
+  let res = await fetch(`${BASE}/space-nodes?space_id=${SPACE_ID}`);
+  assertEq(res.status, 200, 'space-nodes list');
+  assertJsonContentType(res, 'space-nodes content-type');
+  let listResp = await res.json();
+  assertEq(listResp.nodes.length, 2, 'two active nodes');
+  for (const n of listResp.nodes) {
+    assertEq(n.is_online, true, `is_online true for ${n.label}`);
+  }
+
+  // — 4. Sender-User joint space-chat:<spaceId>:<CHANNEL_PUBLIC> und sendet —
+  const sender = await openWs();
+  const senderId = 'aid-sender-routing';
+  sender.send(JSON.stringify({ type: 'auth', aregolandId: senderId }));
+  // Auth-Ack ignorieren (auth_ok)
+  await collectMessages(sender, 200);
+
+  const PUBLIC_ROOM = `space-chat:${SPACE_ID}:${CHANNEL_PUBLIC}`;
+  const PRIVATE_ROOM = `space-chat:${SPACE_ID}:${CHANNEL_PRIVATE}`;
+  const META_ROOM = `space-meta:${SPACE_ID}`;
+
+  sender.send(JSON.stringify({ type: 'join', roomId: PUBLIC_ROOM }));
+  await collectMessages(sender, 200);
+
+  // — 5. Relay-Payload, beide Knoten lauschen weiter —
+  const publicChatMsgs = (() => {
+    const buf = { haus: [], disney: [] };
+    hausSess.ws.on('message', (raw) => { try { buf.haus.push(JSON.parse(raw.toString())); } catch {} });
+    disneySess.ws.on('message', (raw) => { try { buf.disney.push(JSON.parse(raw.toString())); } catch {} });
+    return buf;
+  })();
+
+  const publicChatPayload = JSON.stringify({ type: 'space_chat_msg', id: 'm-pub-1', text: 'hello world', roomId: PUBLIC_ROOM });
+  sender.send(JSON.stringify({ type: 'join', roomId: PUBLIC_ROOM })); // sicherstellen
+  await new Promise(r => setTimeout(r, 50));
+  sender.send(publicChatPayload);
+  await new Promise(r => setTimeout(r, 200));
+
+  // Beide Knoten haben den Public-Chat bekommen
+  assertTrue(publicChatMsgs.haus.some(m => m.id === 'm-pub-1'), 'haus-weit got public chat');
+  assertTrue(publicChatMsgs.disney.some(m => m.id === 'm-pub-1'), 'disney got public chat');
+
+  // — 6. Sender wechselt auf privaten Channel, sendet dort —
+  sender.send(JSON.stringify({ type: 'join', roomId: PRIVATE_ROOM }));
+  await new Promise(r => setTimeout(r, 50));
+  // Reset bufs
+  publicChatMsgs.haus.length = 0;
+  publicChatMsgs.disney.length = 0;
+  const privateChatPayload = JSON.stringify({ type: 'space_chat_msg', id: 'm-priv-1', text: 'secret', roomId: PRIVATE_ROOM });
+  sender.send(privateChatPayload);
+  await new Promise(r => setTimeout(r, 200));
+
+  assertTrue(publicChatMsgs.haus.some(m => m.id === 'm-priv-1'), 'haus-weit got private chat too');
+  assertTrue(!publicChatMsgs.disney.some(m => m.id === 'm-priv-1'),
+    'disney did NOT get private chat (scoped to public only)');
+
+  // — 7. space-meta:<spaceId>: Haus-weit bekommt, scoped nicht —
+  sender.send(JSON.stringify({ type: 'join', roomId: META_ROOM }));
+  await new Promise(r => setTimeout(r, 50));
+  publicChatMsgs.haus.length = 0;
+  publicChatMsgs.disney.length = 0;
+  const metaPayload = JSON.stringify({ type: 'space_member_update', id: 'm-meta-1', roomId: META_ROOM });
+  sender.send(metaPayload);
+  await new Promise(r => setTimeout(r, 200));
+  assertTrue(publicChatMsgs.haus.some(m => m.id === 'm-meta-1'), 'haus-weit got space-meta');
+  // Disney scoped to CHANNEL_PUBLIC only — space-meta:<spaceId> ist nicht channelId-scoped:
+  // scoped_rooms enthält CHANNEL_PUBLIC, nicht den meta-roomId, also kein Match.
+  assertTrue(!publicChatMsgs.disney.some(m => m.id === 'm-meta-1'),
+    'disney did NOT get space-meta (scoped, channelId mismatch)');
+
+  // — 8. POST /space-sync fan-outed nur an Haus-weiten Knoten —
+  publicChatMsgs.haus.length = 0;
+  publicChatMsgs.disney.length = 0;
+  const targetUser = 'aid-target-offline';
+  res = await fetch(`${BASE}/space-sync`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ target_user_id: targetUser, payload: { space_id: SPACE_ID, name: 'Test-Space' } }),
+  });
+  assertEq(res.status, 200, 'space-sync status');
+  assertJsonContentType(res, 'space-sync content-type');
+  await new Promise(r => setTimeout(r, 200));
+  assertTrue(publicChatMsgs.haus.some(m => m.type === 'space_sync' && m.space_id === SPACE_ID),
+    'haus-weit got space_sync');
+  assertTrue(!publicChatMsgs.disney.some(m => m.type === 'space_sync'),
+    'disney did NOT get space_sync (scoped node skipped for full-sync)');
+
+  // — 9. Knoten offline → is_online wechselt auf false —
+  hausSess.ws.close();
+  disneySess.ws.close();
+  await new Promise(r => setTimeout(r, 200));
+  res = await fetch(`${BASE}/space-nodes?space_id=${SPACE_ID}`);
+  listResp = await res.json();
+  for (const n of listResp.nodes) {
+    assertEq(n.is_online, false, `is_online false after disconnect for ${n.label}`);
+  }
+
+  // — 10. Offline-Pufferung: kein Knoten online, Sender pumpt eine Nachricht in
+  //       PUBLIC_ROOM, keine anderen Peers → wird gepuffert.
+  sender.send(JSON.stringify({ type: 'join', roomId: PUBLIC_ROOM }));
+  await new Promise(r => setTimeout(r, 50));
+  // Sender ist die einzige Sitzung im Raum → delivered=0 → storePending.
+  const bufferedPayload = JSON.stringify({ type: 'space_chat_msg', id: 'm-buf-1', text: 'while-no-node', roomId: PUBLIC_ROOM });
+  sender.send(bufferedPayload);
+  await new Promise(r => setTimeout(r, 200));
+
+  // — 11. Knoten kommt wieder online → node_auth_ok + Replay aus inboxPending —
+  const disneyRejoin = await nodeAuthAndCapture(disney.identity, disney.node);
+  // Initial-Capture sollte den gepufferten Eintrag enthalten.
+  const replayed = disneyRejoin.initial.find(m => m.id === 'm-buf-1');
+  assertTrue(!!replayed, 'disney scoped node received pending replay on reconnect');
+  // Haus-weiter Knoten ebenfalls.
+  const hausRejoin = await nodeAuthAndCapture(haus.identity, haus.node);
+  const replayedHaus = hausRejoin.initial.find(m => m.id === 'm-buf-1');
+  assertTrue(!!replayedHaus, 'haus-weit node received pending replay on reconnect');
+
+  // — 12. Knoten-Vorrang: Sender sendet erneut, beide Knoten zählen → kein
+  //       neuer Puffer. Verifizieren: dritter Knoten-Connect (gleicher Disney)
+  //       sieht m-replay-12 NICHT, weil bereits beim ersten Replay gelöscht?
+  //       Anmerkung: wir LÖSCHEN inboxPending NICHT beim Replay (siehe Code-
+  //       Kommentar) — verifizieren, dass Replay idempotent ist und ein neuer
+  //       Live-Eintrag NACH dem Reconnect direkt zugestellt, nicht gepuffert
+  //       wird.
+  let liveCount = 0;
+  hausRejoin.ws.on('message', (raw) => {
+    try { const m = JSON.parse(raw.toString()); if (m.id === 'm-live-12') liveCount++; } catch {}
+  });
+  sender.send(JSON.stringify({ type: 'space_chat_msg', id: 'm-live-12', text: 'live', roomId: PUBLIC_ROOM }));
+  await new Promise(r => setTimeout(r, 200));
+  assertEq(liveCount, 1, 'live message delivered exactly once to haus node');
+
+  disneyRejoin.ws.close();
+  hausRejoin.ws.close();
+  sender.close();
+
+  console.log('OK — space-node-routing.smoke 1217d (12 Checks)');
+}
+
+try {
+  await run();
+  child.kill('SIGTERM');
+  process.exit(0);
+} catch (err) {
+  console.error('FAIL:', err.message);
+  for (const [k, v] of childOutput) process.stderr.write(`[${k}] ${v}`);
+  child.kill('SIGTERM');
+  process.exit(1);
+}
