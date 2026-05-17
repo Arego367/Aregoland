@@ -9,7 +9,7 @@ import {
   Paperclip, Mic, Play, Pause, Download, AtSign, Image as ImageIcon, FileText, Square,
   Search, Tag, CheckCircle2, Hammer, Sparkles, Map, ArrowUpDown, SortAsc, EyeOff, Camera, RotateCcw, Copy, LogOut, Phone, Video,
   ClipboardList, Filter, Bell, BellOff, BarChart3, ListChecks, Rss, Euro,
-  Flag, AlertTriangle, Smile, Unlock
+  Flag, AlertTriangle, Smile, Unlock, Network
 } from "lucide-react";
 import { useTranslation } from 'react-i18next';
 import i18n from '@/i18n/i18n';
@@ -52,7 +52,7 @@ import { notifySpacesChanged } from "@/app/lib/spaces-events";
 import { getRoomFloatingSettings, setRoomFloatingSettings, type RoomNotificationsMode } from "@/app/lib/menschen-rooms";
 import { getRoomChildren, getRoomAncestors, getRoomDescendants, findRoomById, validateRoomParent } from "@/app/lib/room-tree";
 import { canAccessRoom, getRoomEffectiveMembers } from "@/app/lib/room-membership";
-import { type OrgVisibility, DEFAULT_ORG_VISIBILITY } from "@/app/lib/org-tree";
+import { type OrgVisibility, DEFAULT_ORG_VISIBILITY, buildOrgTree, type OrgTreeNode } from "@/app/lib/org-tree";
 import {
   type SpaceChatMessage,
   loadSpaceChatMessages,
@@ -923,11 +923,15 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   const bannerFileRef = useRef<HTMLInputElement>(null);
 
   // Detail
-  const [activeTab, setActiveTab] = useState<"overview" | "news" | "chats" | "tasks" | "events" | "members" | "profile" | "settings" | "world" | "myRooms" | "status" | "timetable" | "privacy" | "reports">("overview");
+  const [activeTab, setActiveTab] = useState<"overview" | "news" | "chats" | "tasks" | "events" | "members" | "profile" | "settings" | "world" | "myRooms" | "status" | "timetable" | "privacy" | "reports" | "organigram">("overview");
+
+  // Aufgabe 1196c: ausgeklappte Organigramm-Knoten (Default: alles auf).
+  // Set hält die Raum-IDs, die der Nutzer eingeklappt hat — leer = alles offen.
+  const [organigramCollapsed, setOrganigramCollapsed] = useState<Set<string>>(new Set());
 
   // Kachel-Grid Reihenfolge
-  type TileId = "news" | "chats" | "tasks" | "events" | "members" | "profile" | "settings" | "world" | "myRooms" | "status" | "timetable" | "reports";
-  const TILE_DEFAULTS: TileId[] = ["news", "chats", "tasks", "events", "myRooms", "timetable", "status", "members", "reports", "profile", "settings", "world"];
+  type TileId = "news" | "chats" | "tasks" | "events" | "members" | "profile" | "settings" | "world" | "myRooms" | "status" | "timetable" | "reports" | "organigram";
+  const TILE_DEFAULTS: TileId[] = ["news", "chats", "tasks", "events", "myRooms", "timetable", "status", "members", "organigram", "reports", "profile", "settings", "world"];
   const loadTileOrder = (spaceId: string): TileId[] => {
     try {
       const raw: TileId[] = JSON.parse(localStorage.getItem(`aregoland_space_tiles_${spaceId}`) ?? "[]");
@@ -3228,6 +3232,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
       timetable: "timetable",
       status: "absence",
       myRooms: "rooms",
+      organigram: "rooms",
     };
     const required = tabFeature[activeTab];
     if (required && !features[required]) {
@@ -5271,6 +5276,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                 if (tk === "timetable" && !spaceFeatures.timetable) return false;
                 if (tk === "status" && !spaceFeatures.absence) return false;
                 if (tk === "myRooms" && !spaceFeatures.rooms) return false;
+                if (tk === "organigram" && !spaceFeatures.rooms) return false;
                 // Reports-Tab: nur wenn ich Empfänger mindestens einer Meldung bin.
                 if (tk === "reports" && myReportInbox.length === 0) return false;
                 return true;
@@ -5373,6 +5379,27 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                     icon: Flag, color: "text-amber-400", gradient: "from-amber-600 to-orange-500",
                     label: t('spaces.reportsTab'), desc: t('spaces.reportsTabDesc'),
                     activity: openInbox > 0 ? t('spaces.reportsOpenCount', { count: openInbox }) : undefined,
+                  };
+                })(),
+                organigram: (() => {
+                  // Aufgabe 1196c: Tile zeigt die Anzahl der für mich sichtbaren
+                  // Räume (inkl. Sub-Räume) — gefiltert über denselben buildOrgTree,
+                  // den auch der Tab rendert. So sieht der Nutzer schon auf der
+                  // Übersicht, ob die Struktur für ihn überhaupt etwas anzeigt.
+                  const visibleTree = buildOrgTree(selectedSpace.rooms ?? [], {
+                    viewerAregolandId: identity?.aregolandId ?? '',
+                    spaceMembers: selectedSpace.members,
+                    founderId: selectedSpace.founderId,
+                  });
+                  const countNodes = (nodes: OrgTreeNode<Room>[]): number =>
+                    nodes.reduce((sum, n) => sum + 1 + countNodes(n.children), 0);
+                  const visibleCount = countNodes(visibleTree);
+                  return {
+                    icon: Network, color: "text-indigo-400", gradient: "from-indigo-600 to-blue-500",
+                    label: t('spaces.tab_organigram'), desc: t('spaces.organigram.tileDesc'),
+                    activity: visibleCount > 0
+                      ? t('spaces.organigram.tileActivityRooms', { count: visibleCount })
+                      : undefined,
                   };
                 })(),
               };
@@ -7307,6 +7334,163 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                       </div>
                     );
                   })}
+                </div>
+              );
+            })()}
+
+            {/* ── 1196c: ORGANIGRAMM TAB — rekursive Tree-View der Haus-Hierarchie ── */}
+            {activeTab === "organigram" && !spacePayMemberBlocked && (() => {
+              const orgRooms = selectedSpace.rooms ?? [];
+              const viewerAregolandId = identity?.aregolandId ?? '';
+              const tree = buildOrgTree(orgRooms, {
+                viewerAregolandId,
+                spaceMembers: selectedSpace.members,
+                founderId: selectedSpace.founderId,
+              });
+
+              const toggleNode = (roomId: string) => {
+                setOrganigramCollapsed(prev => {
+                  const next = new Set(prev);
+                  if (next.has(roomId)) next.delete(roomId);
+                  else next.add(roomId);
+                  return next;
+                });
+              };
+
+              const visibilityBadgeClass = (v: OrgVisibility): string => {
+                switch (v) {
+                  case 'all': return 'bg-cyan-500/15 text-cyan-300';
+                  case 'house_members': return 'bg-blue-500/15 text-blue-300';
+                  case 'room_members': return 'bg-amber-500/15 text-amber-300';
+                  case 'none': return 'bg-rose-500/15 text-rose-300';
+                }
+              };
+
+              // Pro Raum-Knoten: rekursive Card mit Indent nach `depth`.
+              // Klick auf den Header klappt Kinder + Details auf/zu (gemeinsamer Schalter).
+              // Mitglieder-Liste + Rollen werden nur gerendert, wenn der Viewer
+              // den Raum betreten darf (`node.showMembers` aus buildOrgTree).
+              const renderNode = (node: OrgTreeNode<Room>): React.ReactNode => {
+                const isCollapsed = organigramCollapsed.has(node.room.id);
+                const hasChildren = node.children.length > 0;
+                const indentPx = Math.min(node.depth, 6) * 16;
+                const effectiveMembers = node.showMembers
+                  ? getRoomEffectiveMembers(orgRooms, node.room.id, selectedSpace.members)
+                  : [];
+                const memberCount = effectiveMembers.length;
+                const distinctRoles = Array.from(new Set(effectiveMembers.map(m => m.role)));
+
+                return (
+                  <div key={node.room.id} className="space-y-1">
+                    <div
+                      className="bg-gray-800/50 rounded-lg border border-gray-700/40 hover:border-indigo-500/30 transition-colors"
+                      style={{ marginLeft: indentPx }}
+                    >
+                      <button
+                        onClick={() => toggleNode(node.room.id)}
+                        className="w-full flex items-center gap-2 px-3 py-2 text-left"
+                        aria-expanded={!isCollapsed}
+                      >
+                        <span className="w-4 shrink-0 text-gray-500">
+                          {hasChildren ? (isCollapsed ? <ChevronRight size={14} /> : <ChevronDown size={14} />) : <span className="block w-3.5" />}
+                        </span>
+                        <div className="w-7 h-7 rounded-md bg-gradient-to-br from-indigo-600 to-blue-500 flex items-center justify-center shrink-0">
+                          <Layers size={14} className="text-white" />
+                        </div>
+                        <div className="flex-1 min-w-0">
+                          <div className="text-sm font-semibold truncate">{node.room.name}</div>
+                          <div className="flex items-center gap-2 mt-0.5">
+                            <span className={`text-[10px] font-bold px-1.5 py-0.5 rounded-md ${visibilityBadgeClass(node.visibility)}`}>
+                              {t(`spaces.organigram.visibility_${node.visibility}`)}
+                            </span>
+                            {node.showMembers && (
+                              <span className="flex items-center gap-1 text-[11px] text-gray-500">
+                                <Users size={11} /> {t('spaces.organigram.memberCount', { count: memberCount })}
+                              </span>
+                            )}
+                          </div>
+                        </div>
+                      </button>
+                      {!isCollapsed && (
+                        <div className="border-t border-gray-700/30 px-3 py-2 space-y-2">
+                          {!node.showMembers && (
+                            <p className="text-[11px] text-gray-500 italic">{t('spaces.organigram.membersHidden')}</p>
+                          )}
+                          {node.showMembers && memberCount > 0 && (
+                            <>
+                              <div>
+                                <p className="text-[10px] font-semibold text-gray-500 uppercase tracking-wider mb-1">{t('spaces.organigram.membersHeading')}</p>
+                                <div className="flex flex-wrap gap-1.5">
+                                  {effectiveMembers.map(m => {
+                                    const isMe = m.aregolandId === viewerAregolandId;
+                                    const name = memberDisplayName(m, selectedSpace);
+                                    return (
+                                      <span key={m.aregolandId} className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md bg-gray-900/60 text-[11px] text-gray-300 border border-gray-700/40">
+                                        <span className="w-4 h-4 rounded-full bg-gradient-to-br from-blue-600 to-blue-400 flex items-center justify-center text-[9px] font-bold text-white">
+                                          {(name[0] ?? '?').toUpperCase()}
+                                        </span>
+                                        <span className="truncate max-w-[120px]">{name}{isMe && <span className="text-gray-500 ml-1">({t('spaces.you')})</span>}</span>
+                                      </span>
+                                    );
+                                  })}
+                                </div>
+                              </div>
+                              {distinctRoles.length > 0 && (
+                                <div>
+                                  <p className="text-[10px] font-semibold text-gray-500 uppercase tracking-wider mb-1">{t('spaces.organigram.rolesHeading')}</p>
+                                  <div className="flex flex-wrap gap-1.5">
+                                    {distinctRoles.map(r => {
+                                      const colors = ROLE_COLORS[r as SpaceRole];
+                                      return (
+                                        <span key={r} className={`text-[10px] font-bold px-1.5 py-0.5 rounded-md ${colors?.bg ?? 'bg-gray-700'} ${colors?.text ?? 'text-gray-300'}`}>
+                                          {t(`spaces.role_${r}`, r)}
+                                        </span>
+                                      );
+                                    })}
+                                  </div>
+                                </div>
+                              )}
+                            </>
+                          )}
+                        </div>
+                      )}
+                    </div>
+                    {!isCollapsed && hasChildren && (
+                      <div className="space-y-1">
+                        {node.children.map(renderNode)}
+                      </div>
+                    )}
+                  </div>
+                );
+              };
+
+              if (tree.length === 0) {
+                return (
+                  <div className="text-center py-12 text-gray-600">
+                    <Network size={32} className="mx-auto mb-2 opacity-50" />
+                    <p className="text-sm">{t('spaces.organigram.empty')}</p>
+                  </div>
+                );
+              }
+
+              return (
+                <div className="space-y-2">
+                  {/* Wurzel-Knoten = Haus selbst. Sub-Knoten sind die für mich sichtbaren Top-Level-Räume. */}
+                  <div className="bg-gray-800/60 rounded-xl border border-indigo-500/30 px-3 py-3 flex items-center gap-3">
+                    <div className={`w-10 h-10 rounded-xl bg-gradient-to-br ${selectedSpace.color} flex items-center justify-center shrink-0`}>
+                      <Home size={18} className="text-white" />
+                    </div>
+                    <div className="flex-1 min-w-0">
+                      <div className="text-[10px] font-semibold text-gray-500 uppercase tracking-wider">{t('spaces.organigram.houseRoot')}</div>
+                      <div className="text-sm font-bold truncate">{selectedSpace.name}</div>
+                      <div className="flex items-center gap-1 text-[11px] text-gray-500 mt-0.5">
+                        <Users size={11} /> {t('spaces.organigram.memberCount', { count: selectedSpace.members.length })}
+                      </div>
+                    </div>
+                  </div>
+                  <div className="space-y-1">
+                    {tree.map(renderNode)}
+                  </div>
                 </div>
               );
             })()}
