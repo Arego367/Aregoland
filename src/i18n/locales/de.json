@@ -698,6 +698,39 @@
       "birthdays": "Geburtstage",
       "slotRequest": "Termin anfragen"
     },
+    "proposal": {
+      "suggest": "Vorschlagen",
+      "title": "Termin vorschlagen",
+      "fieldTitle": "Was?",
+      "placeholderTitle": "z.B. Pizza essen mit Mia",
+      "fieldDate": "Datum",
+      "fieldStartTime": "Uhrzeit",
+      "fieldDuration": "Wie lange?",
+      "duration": {
+        "30min": "30 Min",
+        "1h": "1 Std",
+        "2h": "2 Std",
+        "allday": "Ganztags"
+      },
+      "fieldNote": "Notiz (optional)",
+      "placeholderNote": "Was sollen die Eltern dazu wissen?",
+      "recentLabel": "Deine letzten Vorschläge",
+      "status": {
+        "pending": "Wartet auf Antwort",
+        "approved": "Angenommen",
+        "declined": "Abgelehnt"
+      },
+      "send": "Senden",
+      "bannerLabel_one": "{{count}} Termin-Vorschlag von deinem Kind",
+      "bannerLabel_other": "{{count}} Termin-Vorschläge von deinen Kindern",
+      "inboxTitle": "Termin-Vorschläge",
+      "inboxEmpty": "Keine offenen Vorschläge.",
+      "fromChild": "Von {{name}}",
+      "approve": "Annehmen",
+      "decline": "Ablehnen",
+      "declinePlaceholder": "Optionale Notiz an dein Kind",
+      "declineConfirm": "Ablehnen senden"
+    },
     "manager": {
       "eventsTitle": "Termine",
       "eventsAdd": "Termin hinzufügen",

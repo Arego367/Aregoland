@@ -13,7 +13,7 @@ import { expandRecurrence, buildRRule, rruleLabel, truncateRRuleBefore, type Rec
 import { scheduleReminder as scheduleSWReminder, cancelReminder, checkReminders, scheduleBirthdayReminder, cancelBirthdayReminder, scheduleBlockReminder, cancelBlockReminder } from "@/app/lib/reminder-scheduler";
 import { loadInvitations, invitationsToEvents, updateRsvp, type ReceivedInvitation } from "@/app/lib/calendar-invitations";
 import { loadContacts, type StoredContact } from "@/app/auth/contacts";
-import { loadIdentity } from "@/app/auth/identity";
+import { loadIdentity, isChildAccount, getVerwalter } from "@/app/auth/identity";
 import { subscribeSpacesChanged } from "@/app/lib/spaces-events";
 import { loadSubscriptions, loadSubscribedEvents, subscribeSubscriptionsChanged, fetchSubscriptionFeed, type CalendarSubscription, type SubscribedEvent } from "@/app/lib/calendar-subscriptions";
 import {
@@ -62,6 +62,17 @@ import {
   parseRoomTaskChildEventId,
 } from "@/app/lib/calendar-room-tasks-bridge";
 import { getChildDisplayName } from "@/app/lib/guardian-children";
+import {
+  loadOutbox as loadProposalOutbox,
+  loadInbox as loadProposalInbox,
+  addOutboxEntry as addProposalOutboxEntry,
+  setOutboxStatus as setProposalOutboxStatus,
+  removeInboxEntry as removeProposalInboxEntry,
+  loadVisibleSpaceIds,
+  type OutboxEntry as ProposalOutboxEntry,
+  type InboxEntry as ProposalInboxEntry,
+  type CalendarProposal,
+} from "@/app/lib/calendar-proposals";
 
 // ── Persistence ──────────────────────────────────────────────────────────────
 
@@ -1087,6 +1098,13 @@ export default function CalendarScreen({
   >(null);
   const [showSlotRequestManager, setShowSlotRequestManager] = useState(false);
   const [showCalendarPriorities, setShowCalendarPriorities] = useState(false);
+  const isChild = useMemo(() => isChildAccount(), []);
+  const [proposalOutbox, setProposalOutbox] = useState<ProposalOutboxEntry[]>(loadProposalOutbox);
+  const [proposalInbox, setProposalInbox] = useState<ProposalInboxEntry[]>(loadProposalInbox);
+  const [showProposalForm, setShowProposalForm] = useState(false);
+  const [proposalFormDefaults, setProposalFormDefaults] = useState<{ date?: string; startTime?: string }>({});
+  const [showProposalInbox, setShowProposalInbox] = useState(false);
+  const [visibleSpaceIds, setVisibleSpaceIdsState] = useState<string[] | null>(() => loadVisibleSpaceIds());
   // 1110: Tage-Tab Settings-Dropdown (Tagesanzahl + Wochentag-Auswahl) — wird
   // beim zweiten Klick auf den bereits aktiven Tage-Tab geöffnet.
   const [showDaysTabMenu, setShowDaysTabMenu] = useState(false);
@@ -1110,10 +1128,20 @@ export default function CalendarScreen({
   }, [showYearPicker]);
 
   // Sync layers with current spaces (reactive: re-runs on save in other screens)
-  const spaceEvents = useMemo(() => loadSpaceEvents(), [events]); // re-derive when events change (forces refresh)
+  // 1190 — Kind-Konten filtern Raum-Events/Layer durch die Verwalter-Whitelist (`visibleSpaceIds`).
+  // `null` = keine Whitelist gesetzt = alle Räume sichtbar; `[]` = nichts.
+  const spaceEvents = useMemo(() => {
+    const all = loadSpaceEvents();
+    if (!isChild || visibleSpaceIds === null) return all;
+    const allow = new Set(visibleSpaceIds);
+    return all.filter((se) => allow.has(se.spaceId));
+  }, [events, isChild, visibleSpaceIds]);
   useEffect(() => {
     const sync = () => {
-      const meta = loadSpacesMeta();
+      const allMeta = loadSpacesMeta();
+      const meta = (isChild && visibleSpaceIds !== null)
+        ? allMeta.filter((s) => visibleSpaceIds.includes(s.id))
+        : allMeta;
       setLayers((prev) => {
         const existing = new Map(prev.map((l) => [l.spaceId, l]));
         const next: CalendarLayer[] = meta.map((s) => {
@@ -1139,7 +1167,7 @@ export default function CalendarScreen({
     sync();
     const unsubscribe = subscribeSpacesChanged(sync);
     return unsubscribe;
-  }, []);
+  }, [isChild, visibleSpaceIds]);
 
   // 1174: Layer-Picker-Panel (Stack-Icon im Header) ist mit dieser Aufgabe in
   // `CalendarSettingsTab` umgezogen (Sektion „Räume-Termine im Alltag"). Die
@@ -1169,6 +1197,25 @@ export default function CalendarScreen({
     const refresh = () => setLayers(loadLayers());
     window.addEventListener('aregoland-calendar-layers-changed', refresh);
     return () => window.removeEventListener('aregoland-calendar-layers-changed', refresh);
+  }, []);
+
+  // 1190 — Proposal-Outbox/Inbox auf storage-events reagieren lassen.
+  useEffect(() => {
+    const refreshOutbox = () => setProposalOutbox(loadProposalOutbox());
+    const refreshInbox = () => setProposalInbox(loadProposalInbox());
+    window.addEventListener('aregoland-calendar-proposals-outbox-changed', refreshOutbox);
+    window.addEventListener('aregoland-calendar-proposals-inbox-changed', refreshInbox);
+    return () => {
+      window.removeEventListener('aregoland-calendar-proposals-outbox-changed', refreshOutbox);
+      window.removeEventListener('aregoland-calendar-proposals-inbox-changed', refreshInbox);
+    };
+  }, []);
+
+  // 1190 — visibleSpaceIds-Whitelist auf Kind-Seite reagiert auf Verwalter-Updates.
+  useEffect(() => {
+    const refresh = () => setVisibleSpaceIdsState(loadVisibleSpaceIds());
+    window.addEventListener('aregoland-child-settings-changed', refresh);
+    return () => window.removeEventListener('aregoland-child-settings-changed', refresh);
   }, []);
 
   // Schedule reminders via Service Worker on load (events + birthdays + time blocks)
@@ -1587,6 +1634,135 @@ export default function CalendarScreen({
     setEditingInstanceDate(null);
   }, [events]);
 
+  // 1190 — Kind sendet Termin-Vorschlag an alle Verwalter. Ein Outbox-Eintrag pro
+  // Empfänger; App.tsx routet via `aregoland-send-calendar-proposal` weiter.
+  const submitProposal = useCallback((draft: {
+    title: string;
+    date: string;
+    startTime: string;
+    duration: CalendarEvent["duration"];
+    customDurationMinutes?: number;
+    note?: string;
+  }) => {
+    const me = loadIdentity();
+    if (!me) return;
+    const guardians = getVerwalter();
+    if (guardians.length === 0) return;
+    for (const guardianId of guardians) {
+      const proposal: CalendarProposal = {
+        proposalId: generateId(),
+        childAregolandId: me.aregolandId,
+        childName: me.displayName,
+        parentAregolandId: guardianId,
+        title: draft.title,
+        date: draft.date,
+        startTime: draft.startTime,
+        duration: draft.duration,
+        customDurationMinutes: draft.customDurationMinutes,
+        note: draft.note,
+        createdAt: new Date().toISOString(),
+      };
+      addProposalOutboxEntry(proposal);
+      window.dispatchEvent(new CustomEvent('aregoland-send-calendar-proposal', {
+        detail: { proposal },
+      }));
+    }
+    setShowProposalForm(false);
+    setProposalFormDefaults({});
+  }, []);
+
+  // 1190 — Verwalter beantwortet Kind-Vorschlag.
+  // Bei Annahme: legt einen normalen `CalendarEvent` lokal an (mit Kind als
+  // `invitees[0].status='accepted'`) und schickt `proposal_response` zurück.
+  // Bei Ablehnung: nur Response mit optionaler Notiz.
+  const respondToProposal = useCallback((entry: ProposalInboxEntry, approved: boolean, declineNote?: string) => {
+    const me = loadIdentity();
+    if (!me) return;
+    if (approved) {
+      const newEvent: CalendarEvent = stampUpdatedAt({
+        id: generateId(),
+        title: entry.title,
+        date: entry.date,
+        startTime: entry.startTime,
+        duration: entry.duration,
+        customDurationMinutes: entry.customDurationMinutes,
+        reminder: "none",
+        reminders: [],
+        color: "pink",
+        note: entry.note,
+        organizerAregolandId: me.aregolandId,
+        invitees: [{
+          aregolandId: entry.childAregolandId,
+          displayName: entry.childName ?? entry.childAregolandId,
+          status: 'accepted',
+        }],
+      });
+      setEvents((prev) => [...prev, newEvent]);
+      scheduleSWReminder(newEvent);
+      broadcastEventUpsert(newEvent, 'add');
+    }
+    window.dispatchEvent(new CustomEvent('aregoland-send-calendar-proposal-response', {
+      detail: {
+        proposalId: entry.proposalId,
+        childAregolandId: entry.childAregolandId,
+        approved,
+        declineNote: approved ? undefined : declineNote,
+      },
+    }));
+    removeProposalInboxEntry(entry.proposalId);
+  }, []);
+
+  // 1190 — Kind empfängt Antwort des Verwalters. Bei `approved=true` legt
+  // das Kind seinen eigenen `CalendarEvent` (mit Verwalter als invitee
+  // `accepted`) an und markiert die Outbox als approved. Bei Ablehnung
+  // nur Outbox-Status setzen.
+  useEffect(() => {
+    const handler = (e: Event) => {
+      const detail = (e as CustomEvent<{
+        proposalId: string;
+        parentAregolandId: string;
+        parentName: string;
+        approved: boolean;
+        declineNote?: string;
+      }>).detail;
+      if (!detail) return;
+      const outbox = loadProposalOutbox();
+      const entry = outbox.find((o) => o.proposalId === detail.proposalId);
+      if (!entry) return;
+      if (detail.approved) {
+        const me = loadIdentity();
+        if (me) {
+          const newEvent: CalendarEvent = stampUpdatedAt({
+            id: generateId(),
+            title: entry.title,
+            date: entry.date,
+            startTime: entry.startTime,
+            duration: entry.duration,
+            customDurationMinutes: entry.customDurationMinutes,
+            reminder: "none",
+            reminders: [],
+            color: "pink",
+            note: entry.note,
+            organizerAregolandId: detail.parentAregolandId,
+            invitees: [{
+              aregolandId: detail.parentAregolandId,
+              displayName: detail.parentName || detail.parentAregolandId,
+              status: 'accepted',
+            }],
+          });
+          setEvents((prev) => [...prev, newEvent]);
+          scheduleSWReminder(newEvent);
+          broadcastEventUpsert(newEvent, 'add');
+        }
+        setProposalOutboxStatus(detail.proposalId, 'approved');
+      } else {
+        setProposalOutboxStatus(detail.proposalId, 'declined', detail.declineNote);
+      }
+    };
+    window.addEventListener('aregoland-receive-calendar-proposal-response', handler);
+    return () => window.removeEventListener('aregoland-receive-calendar-proposal-response', handler);
+  }, []);
+
   const deleteEvent = useCallback((id: string, opts?: { scope?: RecurrenceScope; instanceDate?: string }) => {
     const scope: RecurrenceScope = opts?.scope ?? 'all';
     if (scope !== 'all' && opts?.instanceDate) {
@@ -1857,6 +2033,15 @@ export default function CalendarScreen({
         onOpenSettings={onOpenSettings}
         onOpenHelp={onOpenHelp}
         centerExtra={
+          isChild ? (
+            <button
+              onClick={() => { setProposalFormDefaults({}); setShowProposalForm(true); }}
+              className="flex items-center gap-1.5 px-3 py-2 bg-pink-500 hover:bg-pink-400 text-white rounded-xl max-[480px]:rounded-full max-[480px]:p-2.5 transition-all text-sm font-medium min-w-[44px] min-h-[44px] justify-center shrink-0"
+            >
+              <Plus size={18} />
+              <span className="max-[480px]:hidden">{t('calendar.proposal.suggest')}</span>
+            </button>
+          ) : (
           <DropdownMenu.Root>
             <DropdownMenu.Trigger asChild>
               <button className="flex items-center gap-1.5 px-3 py-2 bg-blue-600 hover:bg-blue-500 text-white rounded-xl max-[480px]:rounded-full max-[480px]:p-2.5 transition-all text-sm font-medium min-w-[44px] min-h-[44px] justify-center shrink-0">
@@ -1917,6 +2102,7 @@ export default function CalendarScreen({
               </DropdownMenu.Content>
             </DropdownMenu.Portal>
           </DropdownMenu.Root>
+          )
         }
         rightExtra={<>
           {slotRequests.filter((r) => r.status === 'pending').length > 0 && (
@@ -1945,6 +2131,22 @@ export default function CalendarScreen({
           </button>
         </>}
       />
+
+      {/* 1190 — Eltern-Banner: pending Kind-Vorschläge */}
+      {!isChild && proposalInbox.filter((p) => !p.resolved).length > 0 && (
+        <button
+          onClick={() => setShowProposalInbox(true)}
+          className="w-full flex items-center justify-between px-4 py-2.5 bg-pink-500/15 hover:bg-pink-500/25 border-b border-pink-500/30 text-pink-200 transition-colors"
+        >
+          <span className="flex items-center gap-2 text-sm font-medium">
+            <Inbox size={16} />
+            {t('calendar.proposal.bannerLabel', { count: proposalInbox.filter((p) => !p.resolved).length })}
+          </span>
+          <span className="min-w-[20px] h-5 bg-pink-500 text-white text-[11px] font-bold rounded-full flex items-center justify-center px-1.5">
+            {proposalInbox.filter((p) => !p.resolved).length}
+          </span>
+        </button>
+      )}
 
       {/* Expandable search bar */}
       <AnimatePresence>
@@ -2423,9 +2625,14 @@ export default function CalendarScreen({
                 const hour = Math.floor(startMin / 60);
                 const roundedTime = `${String(hour).padStart(2, "0")}:00`;
                 setSelectedDate(new Date(dateStr + "T00:00:00"));
-                setFormDefaultStartTime(roundedTime);
-                setEditingEvent(null);
-                setShowForm(true);
+                if (isChild) {
+                  setProposalFormDefaults({ date: dateStr, startTime: roundedTime });
+                  setShowProposalForm(true);
+                } else {
+                  setFormDefaultStartTime(roundedTime);
+                  setEditingEvent(null);
+                  setShowForm(true);
+                }
               }}
               dragOverDate={dragOverDate}
               dragHoverSlot={dragHoverSlot}
@@ -2638,6 +2845,31 @@ export default function CalendarScreen({
           onClose={() => setShowSlotRequestManager(false)}
         />
       )}
+
+      {/* 1190 — Kind: Termin-Vorschlag-Form */}
+      <AnimatePresence>
+        {showProposalForm && (
+          <ProposalFormModal
+            defaultDate={proposalFormDefaults.date ?? toDateStr(selectedDate)}
+            defaultStartTime={proposalFormDefaults.startTime}
+            outbox={proposalOutbox}
+            onSubmit={submitProposal}
+            onClose={() => { setShowProposalForm(false); setProposalFormDefaults({}); }}
+          />
+        )}
+      </AnimatePresence>
+
+      {/* 1190 — Verwalter: Vorschlags-Inbox */}
+      <AnimatePresence>
+        {showProposalInbox && (
+          <ProposalsInboxModal
+            inbox={proposalInbox.filter((p) => !p.resolved)}
+            onApprove={(entry) => respondToProposal(entry, true)}
+            onDecline={(entry, note) => respondToProposal(entry, false, note)}
+            onClose={() => setShowProposalInbox(false)}
+          />
+        )}
+      </AnimatePresence>
 
       {/* 1080a — Kalender-Prioritäten */}
       {showCalendarPriorities && (
@@ -6355,6 +6587,258 @@ function ConflictModal({
                       </button>
                       <button
                         onClick={() => setProposeFor(null)}
+                        className="px-3 py-1.5 rounded-lg bg-gray-700 hover:bg-gray-600 text-gray-200 text-xs font-bold"
+                      >
+                        {t('common.cancel')}
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      </motion.div>
+    </motion.div>
+  );
+}
+
+// ── 1190 — Kind-Modus: ProposalFormModal + ProposalsInboxModal ───────────────
+
+interface ProposalFormModalProps {
+  defaultDate: string;
+  defaultStartTime?: string;
+  outbox: ProposalOutboxEntry[];
+  onSubmit: (draft: {
+    title: string;
+    date: string;
+    startTime: string;
+    duration: CalendarEvent["duration"];
+    customDurationMinutes?: number;
+    note?: string;
+  }) => void;
+  onClose: () => void;
+}
+
+function ProposalFormModal({ defaultDate, defaultStartTime, outbox, onSubmit, onClose }: ProposalFormModalProps) {
+  const { t } = useTranslation();
+  const [title, setTitle] = useState("");
+  const [date, setDate] = useState(defaultDate);
+  const [startTime, setStartTime] = useState(defaultStartTime ?? "09:00");
+  const [duration, setDuration] = useState<CalendarEvent["duration"]>("1h");
+  const [note, setNote] = useState("");
+  const canSubmit = title.trim().length > 0 && /^\d{4}-\d{2}-\d{2}$/.test(date) && /^\d{2}:\d{2}$/.test(startTime);
+  const recent = outbox.slice(-3).reverse();
+
+  const submit = () => {
+    if (!canSubmit) return;
+    onSubmit({
+      title: title.trim(),
+      date,
+      startTime,
+      duration,
+      note: note.trim() || undefined,
+    });
+  };
+
+  return (
+    <motion.div
+      initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
+      className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4"
+      onClick={onClose}
+    >
+      <motion.div
+        initial={{ y: 40, opacity: 0 }} animate={{ y: 0, opacity: 1 }} exit={{ y: 40, opacity: 0 }}
+        className="w-full sm:max-w-md bg-gray-900 border border-pink-500/30 rounded-t-2xl sm:rounded-2xl shadow-2xl overflow-hidden"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="px-5 py-4 flex items-center justify-between bg-pink-500/10 border-b border-pink-500/30">
+          <h2 className="text-base font-bold text-pink-200">{t('calendar.proposal.title')}</h2>
+          <button onClick={onClose} className="text-pink-200/70 hover:text-white p-1 rounded-full">
+            <X size={18} />
+          </button>
+        </div>
+        <div className="px-5 py-4 space-y-3">
+          <label className="block">
+            <span className="text-xs font-medium text-gray-300">{t('calendar.proposal.fieldTitle')}</span>
+            <input
+              type="text"
+              value={title}
+              onChange={(e) => setTitle(e.target.value)}
+              placeholder={t('calendar.proposal.placeholderTitle')}
+              className="mt-1 w-full px-3 py-2 rounded-lg bg-gray-800 border border-gray-700 text-white text-sm focus:border-pink-400 outline-none"
+            />
+          </label>
+          <div className="grid grid-cols-2 gap-3">
+            <label className="block">
+              <span className="text-xs font-medium text-gray-300">{t('calendar.proposal.fieldDate')}</span>
+              <input
+                type="date"
+                value={date}
+                onChange={(e) => setDate(e.target.value)}
+                className="mt-1 w-full px-3 py-2 rounded-lg bg-gray-800 border border-gray-700 text-white text-sm focus:border-pink-400 outline-none [color-scheme:dark]"
+              />
+            </label>
+            <label className="block">
+              <span className="text-xs font-medium text-gray-300">{t('calendar.proposal.fieldStartTime')}</span>
+              <input
+                type="time"
+                value={startTime}
+                onChange={(e) => setStartTime(e.target.value)}
+                className="mt-1 w-full px-3 py-2 rounded-lg bg-gray-800 border border-gray-700 text-white text-sm focus:border-pink-400 outline-none [color-scheme:dark]"
+              />
+            </label>
+          </div>
+          <div>
+            <span className="text-xs font-medium text-gray-300">{t('calendar.proposal.fieldDuration')}</span>
+            <div className="mt-1 grid grid-cols-4 gap-2">
+              {(["30min", "1h", "2h", "allday"] as const).map((d) => (
+                <button
+                  key={d}
+                  type="button"
+                  onClick={() => setDuration(d)}
+                  className={`px-2 py-2 rounded-lg text-xs font-medium transition-colors ${
+                    duration === d
+                      ? "bg-pink-500 text-white"
+                      : "bg-gray-800 text-gray-300 hover:bg-gray-700"
+                  }`}
+                >
+                  {t(`calendar.proposal.duration.${d}`)}
+                </button>
+              ))}
+            </div>
+          </div>
+          <label className="block">
+            <span className="text-xs font-medium text-gray-300">{t('calendar.proposal.fieldNote')}</span>
+            <textarea
+              value={note}
+              onChange={(e) => setNote(e.target.value)}
+              placeholder={t('calendar.proposal.placeholderNote')}
+              rows={2}
+              className="mt-1 w-full px-3 py-2 rounded-lg bg-gray-800 border border-gray-700 text-white text-sm focus:border-pink-400 outline-none resize-none"
+            />
+          </label>
+          {recent.length > 0 && (
+            <div className="pt-2 border-t border-gray-800">
+              <div className="text-[11px] font-medium text-gray-400 mb-1.5">{t('calendar.proposal.recentLabel')}</div>
+              <div className="space-y-1">
+                {recent.map((entry) => (
+                  <div key={entry.proposalId} className="flex items-center gap-2 text-xs text-gray-300">
+                    <span
+                      className={`w-2 h-2 rounded-full shrink-0 ${
+                        entry.status === 'pending' ? 'bg-yellow-400'
+                        : entry.status === 'approved' ? 'bg-green-400'
+                        : 'bg-red-400'
+                      }`}
+                      title={t(`calendar.proposal.status.${entry.status}`)}
+                    />
+                    <span className="truncate flex-1">
+                      {entry.date} {entry.startTime} — {entry.title}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+        </div>
+        <div className="px-5 py-3 bg-gray-950/50 border-t border-gray-800 flex gap-2 justify-end">
+          <button onClick={onClose} className="px-3 py-2 rounded-lg bg-gray-800 hover:bg-gray-700 text-gray-200 text-xs font-bold">
+            {t('common.cancel')}
+          </button>
+          <button
+            onClick={submit}
+            disabled={!canSubmit}
+            className="px-4 py-2 rounded-lg bg-pink-500 hover:bg-pink-400 disabled:bg-pink-500/40 disabled:cursor-not-allowed text-white text-xs font-bold"
+          >
+            {t('calendar.proposal.send')}
+          </button>
+        </div>
+      </motion.div>
+    </motion.div>
+  );
+}
+
+interface ProposalsInboxModalProps {
+  inbox: ProposalInboxEntry[];
+  onApprove: (entry: ProposalInboxEntry) => void;
+  onDecline: (entry: ProposalInboxEntry, note?: string) => void;
+  onClose: () => void;
+}
+
+function ProposalsInboxModal({ inbox, onApprove, onDecline, onClose }: ProposalsInboxModalProps) {
+  const { t } = useTranslation();
+  const [declineFor, setDeclineFor] = useState<string | null>(null);
+  const [declineNote, setDeclineNote] = useState("");
+
+  return (
+    <motion.div
+      initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
+      className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4"
+      onClick={onClose}
+    >
+      <motion.div
+        initial={{ y: 40, opacity: 0 }} animate={{ y: 0, opacity: 1 }} exit={{ y: 40, opacity: 0 }}
+        className="w-full sm:max-w-lg max-h-[90vh] flex flex-col bg-gray-900 border border-pink-500/30 rounded-t-2xl sm:rounded-2xl shadow-2xl overflow-hidden"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="px-5 py-4 flex items-center justify-between bg-pink-500/10 border-b border-pink-500/30">
+          <h2 className="text-base font-bold text-pink-200">{t('calendar.proposal.inboxTitle')}</h2>
+          <button onClick={onClose} className="text-pink-200/70 hover:text-white p-1 rounded-full">
+            <X size={18} />
+          </button>
+        </div>
+        <div className="px-5 py-4 space-y-3 overflow-y-auto">
+          {inbox.length === 0 ? (
+            <p className="text-sm text-gray-400 text-center py-6">{t('calendar.proposal.inboxEmpty')}</p>
+          ) : inbox.map((entry) => {
+            const isDeclining = declineFor === entry.proposalId;
+            return (
+              <div key={entry.proposalId} className="rounded-xl bg-gray-800 border border-gray-700 p-3 space-y-2">
+                <div className="flex items-baseline justify-between gap-3">
+                  <h3 className="text-sm font-bold text-white truncate">{entry.title}</h3>
+                  <span className="text-[11px] text-gray-400 shrink-0">{entry.date} {entry.startTime}</span>
+                </div>
+                <div className="text-xs text-gray-400">
+                  {t('calendar.proposal.fromChild', { name: entry.childName ?? entry.childAregolandId })}
+                </div>
+                {entry.note && (
+                  <p className="text-xs text-gray-300 bg-gray-900/50 rounded-lg p-2 border border-gray-700">{entry.note}</p>
+                )}
+                {!isDeclining ? (
+                  <div className="flex gap-2 pt-1">
+                    <button
+                      onClick={() => onApprove(entry)}
+                      className="flex-1 px-3 py-1.5 rounded-lg bg-green-600 hover:bg-green-500 text-white text-xs font-bold flex items-center justify-center gap-1.5"
+                    >
+                      <Check size={14} />
+                      {t('calendar.proposal.approve')}
+                    </button>
+                    <button
+                      onClick={() => { setDeclineFor(entry.proposalId); setDeclineNote(""); }}
+                      className="flex-1 px-3 py-1.5 rounded-lg bg-gray-700 hover:bg-gray-600 text-gray-200 text-xs font-bold flex items-center justify-center gap-1.5"
+                    >
+                      <XCircle size={14} />
+                      {t('calendar.proposal.decline')}
+                    </button>
+                  </div>
+                ) : (
+                  <div className="space-y-2 pt-1 border-t border-gray-700">
+                    <textarea
+                      value={declineNote}
+                      onChange={(e) => setDeclineNote(e.target.value)}
+                      placeholder={t('calendar.proposal.declinePlaceholder')}
+                      rows={2}
+                      className="w-full px-2 py-1.5 rounded-lg bg-gray-900 border border-gray-700 text-white text-xs resize-none focus:border-pink-400 outline-none"
+                    />
+                    <div className="flex gap-2">
+                      <button
+                        onClick={() => { onDecline(entry, declineNote.trim() || undefined); setDeclineFor(null); }}
+                        className="flex-1 px-3 py-1.5 rounded-lg bg-red-600 hover:bg-red-500 text-white text-xs font-bold"
+                      >
+                        {t('calendar.proposal.declineConfirm')}
+                      </button>
+                      <button
+                        onClick={() => setDeclineFor(null)}
                         className="px-3 py-1.5 rounded-lg bg-gray-700 hover:bg-gray-600 text-gray-200 text-xs font-bold"
                       >
                         {t('common.cancel')}
