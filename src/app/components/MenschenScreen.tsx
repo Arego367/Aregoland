@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import {
   Phone, Video, PhoneMissed, MessageSquare, Users, BellOff, X, ShieldCheck,
   Search, UserPlus, Ban, Plus, MoreVertical, Lock, ArrowDownAZ, Pencil, Check,
+  UsersRound,
 } from "lucide-react";
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
 import {
@@ -29,6 +30,10 @@ import {
   loadTabs, saveTabs, loadActiveTabId, saveActiveTabId,
   entryMatchesFilter, sortByMode,
 } from "@/app/lib/menschen-tabs";
+import {
+  createGroup, type GroupMember,
+} from "@/app/lib/menschen-group-members";
+import { savePersistedChat } from "@/app/lib/chats";
 import type { UserIdentity } from "@/app/auth/identity";
 
 interface MenschenScreenProps {
@@ -45,6 +50,10 @@ interface MenschenScreenProps {
   onOpenRoomMessage?: (spaceId: string, channelId: string, messageId: string) => void;
   /** Tap auf Anruf-Treffer — öffnet Profil/Chat des Kontakts. */
   onOpenCallContact?: (contactId: string, name: string, avatar: string) => void;
+  /** 1188: Avatar-Tap auf einen Gruppen-Eintrag öffnet das Gruppen-Profil. */
+  onOpenGroupProfile?: (groupId: string) => void;
+  /** 1188: Nach „Neue Gruppe anlegen" — App.tsx routet in den Gruppen-Chat. */
+  onCreateGroup?: (groupId: string) => void;
   /** Inkrementiert bei externem Update (neue Nachricht, neuer Anruf) → Live-Refresh */
   entriesVersion?: number;
   /** Identität für AddContactModal (QR/Shortcode-Generierung). */
@@ -155,10 +164,21 @@ export default function MenschenScreen({
   onOpenChatAtMessage,
   onOpenRoomMessage,
   onOpenCallContact,
+  onOpenGroupProfile,
+  onCreateGroup,
   entriesVersion,
   identity,
   onContactAdded,
 }: MenschenScreenProps) {
+  // 1188: Avatar-Tap-Verzweigung (Card 4.2) — bei Gruppe öffnet Avatar das
+  // Gruppen-Profil, bei Person/Raum bleibt es beim regulären Select-Pfad.
+  const onAvatarTap = useCallback((entry: MenschenEntry) => {
+    if (entry.kind === "group" && onOpenGroupProfile) {
+      onOpenGroupProfile(entry.id);
+      return;
+    }
+    onSelectEntry?.(entry);
+  }, [onOpenGroupProfile, onSelectEntry]);
   const { t } = useTranslation();
   const [entries, setEntries] = useState<MenschenEntry[]>([]);
   // 1021i: Mitglieder von Räumen mit hideCallButtons → Anruf-Knöpfe in der Liste verbergen.
@@ -178,6 +198,8 @@ export default function MenschenScreen({
   const [activeTabId, setActiveTabId] = useState<string>(() => loadActiveTabId());
   const [tabEditorOpen, setTabEditorOpen] = useState(false);
   const [tabEditorEditing, setTabEditorEditing] = useState<MenschenTab | null>(null);
+  // 1188: Neue-Gruppe-Modal.
+  const [newGroupOpen, setNewGroupOpen] = useState(false);
 
   useEffect(() => {
     setEntries(loadMenschenEntries());
@@ -326,6 +348,7 @@ export default function MenschenScreen({
             onEditActive={() => openTabEditor(activeTab)}
             onNewTab={() => openTabEditor(null)}
             onSortMode={handleSortMode}
+            onNewGroup={(identity && !childLocked) ? () => setNewGroupOpen(true) : undefined}
           />
         }
       />
@@ -408,7 +431,7 @@ export default function MenschenScreen({
             query={searchQuery}
             results={searchResults}
             t={t}
-            onSelectEntry={onSelectEntry}
+            onSelectEntry={onAvatarTap}
             onOpenChatAtMessage={onOpenChatAtMessage}
             onOpenRoomMessage={onOpenRoomMessage}
             onOpenCallContact={onOpenCallContact}
@@ -459,7 +482,7 @@ export default function MenschenScreen({
                       {/* Avatar */}
                       <div className="relative shrink-0">
                         <div
-                          onClick={(e) => { e.stopPropagation(); onSelectEntry?.(entry); }}
+                          onClick={(e) => { e.stopPropagation(); onAvatarTap(entry); }}
                           className={`w-12 h-12 rounded-full overflow-hidden bg-gradient-to-br ${avatarGradient} flex items-center justify-center border-2 border-transparent hover:border-blue-500 transition-colors`}
                         >
                           {entry.avatar ? (
@@ -570,6 +593,20 @@ export default function MenschenScreen({
         onSave={handleSaveTab}
         onDelete={handleDeleteTab}
       />
+
+      {/* 1188: Neue-Gruppe-Modal — Name eintragen + Mitglieder picken. */}
+      {identity && (
+        <NewGroupModal
+          open={newGroupOpen}
+          identity={identity}
+          onClose={() => setNewGroupOpen(false)}
+          onCreated={(groupId) => {
+            setNewGroupOpen(false);
+            setEntries(loadMenschenEntries());
+            onCreateGroup?.(groupId);
+          }}
+        />
+      )}
     </div>
   );
 }
@@ -653,7 +690,7 @@ function SortableTab({
 }
 
 function MenschenMenu({
-  t, activeTab, userTabCount, onEditActive, onNewTab, onSortMode,
+  t, activeTab, userTabCount, onEditActive, onNewTab, onSortMode, onNewGroup,
 }: {
   t: (k: string, p?: Record<string, unknown>) => string;
   activeTab: MenschenTab;
@@ -661,6 +698,7 @@ function MenschenMenu({
   onEditActive: () => void;
   onNewTab: () => void;
   onSortMode: (mode: MenschenSortMode) => void;
+  onNewGroup?: () => void;
 }) {
   const activeName = activeTab.id === DEFAULT_TAB_ID
     ? t("menschen.tabs.activity")
@@ -733,6 +771,16 @@ function MenschenMenu({
             <span className="font-medium">{t("menschen.menu.newTab")}</span>
             <span className="ml-auto text-xs text-gray-500">{userTabCount}/{MAX_USER_TABS}</span>
           </DropdownMenu.Item>
+
+          {onNewGroup && (
+            <DropdownMenu.Item
+              onClick={onNewGroup}
+              className="group flex items-center gap-3 px-3 py-2.5 text-sm text-gray-200 rounded-lg hover:bg-blue-600 hover:text-white outline-none cursor-pointer transition-colors"
+            >
+              <UsersRound size={16} />
+              <span className="font-medium">{t("menschen.menu.newGroup")}</span>
+            </DropdownMenu.Item>
+          )}
         </DropdownMenu.Content>
       </DropdownMenu.Portal>
     </DropdownMenu.Root>
@@ -948,5 +996,145 @@ function CallHitRow({ hit, query, t, onOpenCallContact }: {
         </div>
       </div>
     </li>
+  );
+}
+
+// ── 1188: Neue-Gruppe-Modal ─────────────────────────────────────────────────
+
+function NewGroupModal({
+  open, identity, onClose, onCreated,
+}: {
+  open: boolean;
+  identity: UserIdentity;
+  onClose: () => void;
+  onCreated: (groupId: string) => void;
+}) {
+  const { t } = useTranslation();
+  const [name, setName] = useState("");
+  const [picked, setPicked] = useState<Set<string>>(() => new Set());
+  const [contacts, setContacts] = useState(() => loadContacts());
+
+  useEffect(() => {
+    if (open) {
+      setName("");
+      setPicked(new Set());
+      setContacts(loadContacts());
+    }
+  }, [open]);
+
+  if (!open) return null;
+
+  const togglePick = (aregolandId: string) => {
+    setPicked((prev) => {
+      const next = new Set(prev);
+      if (next.has(aregolandId)) next.delete(aregolandId);
+      else next.add(aregolandId);
+      return next;
+    });
+  };
+
+  const handleCreate = () => {
+    const trimmedName = name.trim();
+    if (!trimmedName) return;
+    const memberContacts = contacts.filter((c) => picked.has(c.aregolandId));
+    const owner: GroupMember = {
+      aregolandId: identity.aregolandId,
+      displayName: identity.displayName,
+      role: "owner",
+    };
+    const members: GroupMember[] = memberContacts.map((c) => ({
+      aregolandId: c.aregolandId,
+      displayName: c.displayName,
+      role: "member",
+    }));
+    const meta = createGroup({ name: trimmedName, owner, members });
+    // PersistedChat-Eintrag anlegen.
+    savePersistedChat({
+      id: meta.id,
+      name: meta.name,
+      avatarUrl: meta.avatar ?? "",
+      isGroup: true,
+      lastMessage: "",
+      roomId: meta.id,
+      time: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
+      sortKey: Date.now(),
+      unreadCount: 0,
+    });
+    onCreated(meta.id);
+  };
+
+  return (
+    <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-end sm:items-center justify-center" onClick={onClose}>
+      <div
+        className="w-full sm:w-[480px] max-h-[80vh] bg-gray-900 border border-gray-800 rounded-t-2xl sm:rounded-2xl shadow-2xl flex flex-col"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <header className="px-4 py-3 flex items-center justify-between border-b border-gray-800">
+          <h3 className="text-base font-bold text-white">{t("menschen.newGroup.title")}</h3>
+          <button onClick={onClose} className="p-1.5 text-gray-400 hover:text-white hover:bg-white/10 rounded-full">
+            <X size={20} />
+          </button>
+        </header>
+        <div className="px-4 py-3 border-b border-gray-800">
+          <label className="text-xs font-semibold text-gray-400 uppercase tracking-wider">
+            {t("menschen.newGroup.nameLabel")}
+          </label>
+          <input
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            placeholder={t("menschen.newGroup.namePlaceholder")}
+            maxLength={40}
+            autoFocus
+            className="mt-1 w-full px-3 py-2 text-sm bg-gray-800 border border-gray-700 focus:border-blue-500 outline-none rounded-xl text-white"
+          />
+        </div>
+        <div className="px-4 py-2 border-b border-gray-800">
+          <p className="text-xs font-semibold text-gray-400 uppercase tracking-wider">
+            {t("menschen.newGroup.membersLabel", { n: picked.size })}
+          </p>
+        </div>
+        <ul className="flex-1 overflow-y-auto divide-y divide-gray-800/60">
+          {contacts.length === 0 && (
+            <li className="px-4 py-8 text-center text-sm text-gray-500">
+              {t("menschen.newGroup.noContacts")}
+            </li>
+          )}
+          {contacts.map((c) => {
+            const isPicked = picked.has(c.aregolandId);
+            return (
+              <li key={c.aregolandId}>
+                <button
+                  onClick={() => togglePick(c.aregolandId)}
+                  className="w-full px-4 py-3 flex items-center gap-3 hover:bg-gray-800/60 text-left transition-colors"
+                >
+                  <div className="shrink-0 w-10 h-10 rounded-full overflow-hidden bg-gradient-to-br from-blue-600 to-blue-400 flex items-center justify-center">
+                    <span className="text-xs font-bold text-white select-none">{getInitials(c.displayName)}</span>
+                  </div>
+                  <p className="text-sm font-medium text-white truncate flex-1">{c.displayName}</p>
+                  <span className={`shrink-0 w-5 h-5 rounded-md border-2 ${isPicked ? "bg-blue-600 border-blue-600" : "border-gray-600"} flex items-center justify-center transition-colors`}>
+                    {isPicked && <Check size={12} className="text-white" />}
+                  </span>
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+        <footer className="px-4 py-3 border-t border-gray-800 flex gap-2">
+          <button
+            onClick={onClose}
+            className="flex-1 py-2.5 bg-gray-800 hover:bg-gray-700 text-white rounded-xl font-medium text-sm"
+          >
+            {t("common.cancel")}
+          </button>
+          <button
+            onClick={handleCreate}
+            disabled={!name.trim()}
+            className="flex-1 py-2.5 bg-blue-600 hover:bg-blue-500 disabled:bg-gray-700 disabled:text-gray-500 text-white rounded-xl font-medium text-sm"
+          >
+            {t("menschen.newGroup.create")}
+          </button>
+        </footer>
+      </div>
+    </div>
   );
 }

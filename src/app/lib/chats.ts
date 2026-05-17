@@ -84,6 +84,15 @@ export function deletePersistedChats(): void {
 const HISTORY_PREFIX = 'aregoland_msg_';
 const MAX_MESSAGES = 500;
 
+/**
+ * Ein speicherbarer Room ist entweder eine 1:1-Pair-Room (`id1:id2`) oder
+ * eine Gruppen-Room (`group-…`). Mock-/Ein-Wort-IDs werden weiterhin nicht
+ * persistiert — das hält Demo-Daten aus dem lokalen History-Topf.
+ */
+function isStorableRoom(roomId: string): boolean {
+  return roomId.includes(':') || roomId.startsWith('group-');
+}
+
 /** Gespeicherte Nachricht — identisch mit dem Message-Interface in ChatScreen */
 export interface StoredMessage {
   id: string;
@@ -111,11 +120,19 @@ export interface StoredMessage {
    */
   relatedTaskId?: string;
   relatedTaskTitle?: string;
+  /**
+   * Anzeige-Label des Senders (1188 — Gruppen). In 1:1-Chats redundant
+   * (Name steht im Chat-Header), bei Gruppen-Nachrichten essenziell:
+   * der ChatScreen zeigt es über der Bubble von `them`-Nachrichten.
+   */
+  senderLabel?: string;
+  /** Optional: Aregoland-ID des Senders bei Gruppen-Nachrichten. */
+  senderAregolandId?: string;
 }
 
-/** Lädt den Nachrichtenverlauf für einen P2P-Room (nur echte "AC-:AC-" Rooms) */
+/** Lädt den Nachrichtenverlauf eines speicherbaren Rooms (1:1-Pair oder Gruppen-Room). */
 export function loadHistory(roomId: string): StoredMessage[] {
-  if (!roomId.includes(':')) return [];
+  if (!isStorableRoom(roomId)) return [];
   try {
     return JSON.parse(localStorage.getItem(HISTORY_PREFIX + roomId) ?? '[]');
   } catch {
@@ -125,7 +142,7 @@ export function loadHistory(roomId: string): StoredMessage[] {
 
 /** Speichert bis zu MAX_MESSAGES Nachrichten pro Room */
 export function saveHistory(roomId: string, messages: StoredMessage[]): void {
-  if (!roomId.includes(':') || messages.length === 0) return;
+  if (!isStorableRoom(roomId) || messages.length === 0) return;
   localStorage.setItem(
     HISTORY_PREFIX + roomId,
     JSON.stringify(messages.slice(-MAX_MESSAGES))
@@ -210,7 +227,7 @@ const PENDING_CLEAR_PREFIX = 'aregoland_pend_clear_';
 
 /** Markiert dass für diesen Room ein „Für beide löschen"-Befehl ans Peer aussteht */
 export function savePendingChatClear(roomId: string): void {
-  if (!roomId.includes(':')) return;
+  if (!roomId.includes(':')) return;  // nur 1:1; Gruppen-Clear läuft anders
   localStorage.setItem(PENDING_CLEAR_PREFIX + roomId, '1');
 }
 
@@ -237,6 +254,11 @@ export function deleteAllPendingChatClears(): void {
 export function clearChatLocal(roomId: string): void {
   clearHistory(roomId);
   clearPendingMessages(roomId);
+}
+
+/** Prüft, ob ein Room speicherbar ist (1:1 oder Gruppe). */
+export function isPersistableRoom(roomId: string): boolean {
+  return isStorableRoom(roomId);
 }
 
 // ── Contact-Status (Berechtigungssystem) ─────────────────────────────────────

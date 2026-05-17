@@ -7,6 +7,7 @@ import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
 import * as ContextMenu from "@radix-ui/react-context-menu";
 import * as AlertDialog from "@radix-ui/react-alert-dialog";
 import { loadHistory, saveHistory, clearChatLocal, type StoredMessage } from "@/app/lib/chats";
+import { loadGroupMembers } from "@/app/lib/menschen-group-members";
 import type { P2PStatus, CallSignal } from "@/app/lib/p2p-manager";
 import CallOverlay from './CallOverlay';
 import { CallManager, type CallState, type CallType } from '@/app/lib/call-manager';
@@ -73,6 +74,8 @@ interface ChatScreenProps {
    * navigiert zum Kalender-Screen.
    */
   onOpenTaskDiscussion?: (containerId: string, messageId: string) => void;
+  /** 1188: Bei Gruppen-Chat — Tap auf Header öffnet das Gruppen-Profil. */
+  onOpenGroupProfile?: (groupId: string) => void;
 }
 
 function P2PBadge({ status, error }: { status: P2PStatus; error: string | null }) {
@@ -254,6 +257,7 @@ export default function ChatScreen({
   deepLinkMessageId,
   onDeepLinkConsumed,
   onOpenTaskDiscussion,
+  onOpenGroupProfile,
 }: ChatScreenProps) {
   console.log('[ChatScreen] render', { chatId, chatName, roomId, p2pStatus });
   const { t } = useTranslation();
@@ -284,6 +288,15 @@ export default function ChatScreen({
   const [hideGroupCalls, setHideGroupCalls] = useState<boolean>(() => isGroup ? getGroupSettings(chatId).hideCallButtons : false);
   useEffect(() => {
     setHideGroupCalls(isGroup ? getGroupSettings(chatId).hideCallButtons : false);
+  }, [isGroup, chatId]);
+  // 1188: Mitglieder-Zähler für Gruppen-Header.
+  const [groupMemberCount, setGroupMemberCount] = useState<number>(() => isGroup ? loadGroupMembers(chatId).length : 0);
+  useEffect(() => {
+    if (!isGroup) return;
+    const refresh = () => setGroupMemberCount(loadGroupMembers(chatId).length);
+    refresh();
+    window.addEventListener('aregoland-group-members-changed', refresh);
+    return () => window.removeEventListener('aregoland-group-members-changed', refresh);
   }, [isGroup, chatId]);
 
   // ── Sprachnachricht ─────────────────────────────────────────────────────────
@@ -793,7 +806,10 @@ export default function ChatScreen({
 
           <div
             className="flex items-center gap-3 cursor-pointer hover:bg-white/5 p-1 rounded-lg transition-colors pr-2"
-            onClick={() => setShowContactDetail(true)}
+            onClick={() => {
+              if (isGroup && onOpenGroupProfile) onOpenGroupProfile(chatId);
+              else setShowContactDetail(true);
+            }}
           >
             <div className="relative">
               <div className="w-10 h-10 rounded-full overflow-hidden border border-gray-700">
@@ -809,7 +825,9 @@ export default function ChatScreen({
                 <P2PBadge status={p2pStatus} error={p2pError} />
               </div>
               <p className="text-xs text-gray-400">
-                {p2pStatus === 'connected'
+                {isGroup
+                  ? t('chat.groupMembers', { n: groupMemberCount, defaultValue: `${groupMemberCount} Mitglieder · tippen für Profil` })
+                  : p2pStatus === 'connected'
                   ? t('chat.p2pEncrypted')
                   : p2pStatus === 'waiting'
                   ? isContactOnline === undefined ? '' : isContactOnline ? t('common.online') : t('common.offline')
@@ -817,14 +835,16 @@ export default function ChatScreen({
                   ? t('chat.connectingP2P')
                   : p2pStatus === 'error'
                   ? (p2pError ?? t('chat.signalingUnreachable'))
-                  : isGroup ? t('chat.tapGroupInfo') : isContactOnline === undefined ? '' : isContactOnline ? t('common.online') : t('common.offline')}
+                  : isContactOnline === undefined ? '' : isContactOnline ? t('common.online') : t('common.offline')}
               </p>
             </div>
           </div>
         </div>
 
         <div className="flex items-center gap-1">
-          {!hideGroupCalls && (
+          {/* 1188: Gruppen-Chat hat (vorerst) keinen Anruf-Knopf — Multi-Party-Audio
+              folgt in einer eigenen Welle. 1:1-Chats wie gehabt mit hideCallButtons-Toggle. */}
+          {!isGroup && !hideGroupCalls && (
             <>
               <button onClick={() => startCall('video')} disabled={p2pStatus !== 'connected' || !!chatLockReason} className="p-2 text-gray-400 hover:text-white hover:bg-white/10 rounded-full transition-colors disabled:opacity-30"><Video size={22} /></button>
               <button onClick={() => startCall('audio')} disabled={p2pStatus !== 'connected' || !!chatLockReason} className="p-2 text-gray-400 hover:text-white hover:bg-white/10 rounded-full transition-colors disabled:opacity-30"><Phone size={20} /></button>
@@ -1049,6 +1069,12 @@ export default function ChatScreen({
             <ContextMenu.Root>
               <ContextMenu.Trigger asChild>
                 <div className={`max-w-[75%] min-w-0 rounded-2xl px-4 py-2 shadow-sm relative group cursor-pointer overflow-hidden ${msg.sender === "me" ? "bg-blue-600 text-white rounded-tr-none" : "bg-gray-800 text-gray-100 rounded-tl-none border border-gray-700"}`}>
+                  {/* 1188: Sender-Label über them-Bubbles im Gruppen-Chat. */}
+                  {isGroup && msg.sender === 'them' && msg.senderLabel && (
+                    <p className="text-[11px] font-semibold text-blue-300 mb-1 truncate">
+                      {msg.senderLabel}
+                    </p>
+                  )}
                   {msg.replyTo && (
                     <div className={`mb-2 rounded-lg p-2 text-xs border-l-4 ${msg.sender === "me" ? "bg-blue-700/50 border-blue-300" : "bg-gray-700/50 border-gray-500"}`}>
                       <p className="font-bold opacity-80 mb-0.5">{msg.replyTo.sender}</p>

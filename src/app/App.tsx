@@ -32,6 +32,11 @@ import HelpScreen from "@/app/components/HelpScreen";
 import DashboardScreen from "@/app/components/DashboardScreen";
 import ChildProfileScreen from "@/app/components/ChildProfileScreen";
 import MenschenScreen from "@/app/components/MenschenScreen";
+import GroupProfileScreen from "@/app/components/GroupProfileScreen";
+import {
+  loadGroupMembers, loadGroupMeta, saveGroupMeta, addGroupMember, removeGroupMember,
+  isGroupId, type GroupMember, type GroupMeta,
+} from "@/app/lib/menschen-group-members";
 import { type MenschenEntry } from "@/app/lib/menschen";
 import { runMenschenMigrationOnce } from "@/app/lib/menschen-migration";
 import { runGroupToSpaceRollbackOnce } from "@/app/lib/group-to-space-rollback";
@@ -173,6 +178,16 @@ function getPeerIdFromRoomId(roomId: string, myId: string | null | undefined): s
 }
 
 /**
+ * 1188: Liefert für eine Gruppen-Mitgliederliste die Pair-Room-Adressierung
+ * pro Empfänger (ohne den Sender selbst).
+ */
+function buildGroupRecipients(myAregolandId: string, members: GroupMember[]): Array<{ aregolandId: string; roomId: string }> {
+  return members
+    .filter((m) => m.aregolandId !== myAregolandId)
+    .map((m) => ({ aregolandId: m.aregolandId, roomId: deriveRoomId(myAregolandId, m.aregolandId) }));
+}
+
+/**
  * Empfangs-Hook für Fremde (1146b ersetzt 1021m + 1021k):
  * - Kind-Konto (4.9-Hardlock): Anfrage landet in der Verwalter-Inbox, NICHT auf
  *   der Kind-Seite. Caller bricht ab.
@@ -203,7 +218,7 @@ function routeStrangerForChildLock(args: {
 }
 
 export default function App() {
-  const [currentScreen, setCurrentScreen] = useState<"welcome" | "registration" | "onboardingExtras" | "dashboard" | "profile" | "qrcode" | "settings" | "help" | "childProfile" | "menschen" | "spaces" | "discover" | "chatConversation" | "documents" | "calendar">(() => {
+  const [currentScreen, setCurrentScreen] = useState<"welcome" | "registration" | "onboardingExtras" | "dashboard" | "profile" | "qrcode" | "settings" | "help" | "childProfile" | "menschen" | "spaces" | "discover" | "chatConversation" | "groupProfile" | "documents" | "calendar">(() => {
     // Sofort prüfen ob Identity existiert — kein Flash zum WelcomeScreen
     const hasIdentity = !!localStorage.getItem("aregoland_identity");
     return hasIdentity ? "dashboard" : "welcome";
@@ -211,6 +226,8 @@ export default function App() {
   const [returnTo, setReturnTo] = useState<"dashboard" | "menschen" | "spaces" | "calendar" | "discover" | "documents">("dashboard");
   const [qrCodeMode, setQrCodeMode] = useState<"display" | "scan">("display");
   const [activeChatData, setActiveChatData] = useState<{ id: string; name: string; avatarUrl: string; isGroup: boolean; roomId: string } | null>(null);
+  /** 1188: Aktuell offene Gruppen-Profil-Ansicht (groupId, Rückkehr-Screen). */
+  const [groupProfileData, setGroupProfileData] = useState<{ groupId: string } | null>(null);
   const [identity, setIdentity] = useState<UserIdentity | null>(null);
   const [subLocked, setSubLocked] = useState(false);
   const [fskStatus, setFskStatus] = useState(() => loadFsk());
@@ -753,6 +770,131 @@ export default function App() {
       }));
     });
 
+    // 1188: Gruppen-Nachricht empfangen — schreibt in den lokalen Gruppen-Verlauf
+    // statt in den 1:1-Verlauf. Beim ersten Empfang einer unbekannten Gruppe
+    // legen wir die Stammdaten (Meta + Mitglieder) anhand der mitgelieferten
+    // Felder lokal an, damit der Empfänger sofort einen Gruppen-Eintrag in
+    // der Menschen-Liste hat.
+    manager.onGroupMessage((_connRoomId, msg) => {
+      const me = loadIdentity();
+      if (!me) return;
+
+      // Stammdaten-Bootstrap beim ersten Empfang.
+      if (msg.groupMeta && !loadGroupMeta(msg.groupId)) {
+        saveGroupMeta({
+          id: msg.groupId,
+          name: msg.groupMeta.name,
+          avatar: msg.groupMeta.avatar,
+          createdAt: new Date().toISOString(),
+        });
+      }
+      if (Array.isArray(msg.members) && loadGroupMembers(msg.groupId).length === 0) {
+        // Wir hängen uns selbst auch in die Liste, sonst sehen wir uns nicht im Profil.
+        const mirror: GroupMember[] = msg.members.map((m) => ({
+          aregolandId: m.aregolandId,
+          displayName: m.displayName,
+          avatar: m.avatar,
+          role: m.role ?? 'member',
+        }));
+        if (!mirror.some((m) => m.aregolandId === me.aregolandId)) {
+          mirror.push({ aregolandId: me.aregolandId, displayName: me.displayName, role: 'member' });
+        }
+        for (const m of mirror) addGroupMember(msg.groupId, m);
+      }
+
+      const groupRoomId = msg.groupId;
+      const msgId = msg.senderMsgId ?? `g2p-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+      const senderLabel = msg.senderName || msg.senderAregolandId;
+      const stored: StoredMessage = {
+        id: msgId,
+        text: msg.text,
+        sender: 'them',
+        timestamp: msg.timestamp,
+        status: 'delivered',
+        type: (msg.type as StoredMessage['type']) ?? 'text',
+        fileData: msg.fileData,
+        fileName: msg.fileName,
+        fileMime: msg.fileMime,
+        senderLabel,
+        senderAregolandId: msg.senderAregolandId,
+      };
+
+      // PersistedChat-Eintrag sicherstellen.
+      const persisted = loadPersistedChats().find((c) => c.id === groupRoomId);
+      if (!persisted) {
+        const metaNow = loadGroupMeta(groupRoomId);
+        savePersistedChat({
+          id: groupRoomId,
+          name: metaNow?.name ?? msg.groupMeta?.name ?? 'Gruppe',
+          avatarUrl: metaNow?.avatar ?? msg.groupMeta?.avatar ?? '',
+          isGroup: true,
+          lastMessage: msg.text,
+          roomId: groupRoomId,
+          time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+          sortKey: Date.now(),
+          unreadCount: 0,
+        });
+      }
+
+      const isOpen =
+        currentScreenRef.current === 'chatConversation' &&
+        activeChatDataRef.current?.roomId === groupRoomId &&
+        activeChatHandlerRef.current;
+
+      if (isOpen) {
+        stored.status = 'read';
+        activeChatHandlerRef.current!(stored);
+      } else {
+        const history = loadHistory(groupRoomId);
+        history.push(stored);
+        saveHistory(groupRoomId, history);
+        incrementChatUnread(groupRoomId);
+        setTotalUnread(getTotalUnread());
+        // In-App-Toast — analog zum 1:1-Pfad
+        const metaNow = loadGroupMeta(groupRoomId);
+        const groupName = metaNow?.name ?? msg.groupMeta?.name ?? 'Gruppe';
+        const preview = msg.type === 'image' ? 'Bild'
+          : msg.type === 'file' ? (msg.fileName ?? 'Datei')
+          : msg.text.length > 60 ? msg.text.slice(0, 60) + '...' : msg.text;
+        setToast({ text: `${groupName} · ${senderLabel}: ${preview}`, type: 'info' });
+      }
+
+      updateChatLastMessage(groupRoomId, `${senderLabel}: ${msg.text}`);
+      setChatListVersion((v) => v + 1);
+    });
+
+    // 1188: Gruppen-Lifecycle-Event empfangen — Mitglieder-Liste und Meta-Daten
+    // werden im lokalen Spiegel nachgezogen. Idempotent.
+    manager.onGroupEvent((_connRoomId, evt) => {
+      if (evt.action === 'member_added' && evt.member) {
+        addGroupMember(evt.groupId, {
+          aregolandId: evt.member.aregolandId,
+          displayName: evt.member.displayName,
+          avatar: evt.member.avatar,
+          role: evt.member.role ?? 'member',
+        });
+      } else if ((evt.action === 'member_removed' || evt.action === 'left') && evt.memberAregolandId) {
+        removeGroupMember(evt.groupId, evt.memberAregolandId);
+      } else if (evt.action === 'meta_updated' && evt.groupMeta) {
+        const current = loadGroupMeta(evt.groupId);
+        saveGroupMeta({
+          id: evt.groupId,
+          name: evt.groupMeta.name,
+          avatar: evt.groupMeta.avatar ?? current?.avatar,
+          createdAt: current?.createdAt ?? new Date().toISOString(),
+        });
+        const persisted = loadPersistedChats().find((c) => c.id === evt.groupId);
+        if (persisted) {
+          savePersistedChat({
+            ...persisted,
+            name: evt.groupMeta.name,
+            avatarUrl: evt.groupMeta.avatar ?? persisted.avatarUrl,
+          });
+          setChatListVersion((v) => v + 1);
+        }
+      }
+    });
+
     // Kontakt-Entfernung vom Peer über DataChannel empfangen
     manager.onContactRemoved((connRoomId, aregolandId) => {
       // Name vor dem Löschen nachschlagen
@@ -937,9 +1079,17 @@ export default function App() {
 
     // Für jeden persistierten Chat eine Verbindung starten
     const chats = loadPersistedChats();
+    const me = identity ?? loadIdentity();
     for (const chat of chats) {
       if (chat.roomId.includes(':')) {
         manager.connect(chat.roomId);
+      } else if (chat.isGroup && me && isGroupId(chat.roomId)) {
+        // 1188: Gruppen-Chat — pro Mitglied (außer mir) die Pair-Room aufmachen,
+        // damit eingehende Gruppen-Nachrichten live ankommen.
+        for (const m of loadGroupMembers(chat.roomId)) {
+          if (m.aregolandId === me.aregolandId) continue;
+          manager.connect(deriveRoomId(me.aregolandId, m.aregolandId));
+        }
       }
     }
 
@@ -2414,7 +2564,18 @@ export default function App() {
     setActiveChatData(data);
     setCurrentScreen("chatConversation");
     // Verbindung sicherstellen
-    if (data.roomId.includes(':')) manager.connect(data.roomId);
+    if (data.roomId.includes(':')) {
+      manager.connect(data.roomId);
+    } else if (data.isGroup && isGroupId(data.roomId)) {
+      // 1188: Gruppen-Chat — pro Mitglied die 1:1-Pair-Room aufmachen.
+      const me = identity ?? loadIdentity();
+      if (me) {
+        for (const m of loadGroupMembers(data.roomId)) {
+          if (m.aregolandId === me.aregolandId) continue;
+          manager.connect(deriveRoomId(me.aregolandId, m.aregolandId));
+        }
+      }
+    }
 
     // Lesebestätigungen für alle ungelesenen Nachrichten von "them" senden
     if (data.roomId.includes(':')) {
@@ -2478,6 +2639,36 @@ export default function App() {
       window.dispatchEvent(evt);
     }, 300);
   };
+
+  // 1188: Avatar-Tap auf einen Gruppen-Eintrag öffnet das Gruppen-Profil
+  // (statt direkt den Chat). Bei Personen-/Raum-Einträgen läuft das weiter
+  // über `handleMenschenOpenChat` bzw. den Raum-DeepLink.
+  const handleOpenGroupProfile = useCallback((groupId: string) => {
+    setGroupProfileData({ groupId });
+    setCurrentScreen("groupProfile");
+  }, []);
+
+  // 1188: Gruppen-Lifecycle-Events an alle aktuellen Mitglieder verschicken.
+  const sendGroupEventToMembers = useCallback(async (groupId: string, partial: Omit<import("@/app/lib/p2p-manager").P2PGroupEvent, '_t' | 'senderAregolandId' | 'senderName' | 'ts' | 'groupId'>) => {
+    const me = identity ?? loadIdentity();
+    if (!me) return;
+    const members = loadGroupMembers(groupId);
+    const recipients = buildGroupRecipients(me.aregolandId, members);
+    if (recipients.length === 0) return;
+    // Sicherstellen, dass die Pair-Rooms verbunden sind.
+    for (const r of recipients) manager.connect(r.roomId);
+    await manager.sendGroupEvent({
+      evt: {
+        _t: 'group_event',
+        groupId,
+        senderAregolandId: me.aregolandId,
+        senderName: me.displayName,
+        ts: new Date().toISOString(),
+        ...partial,
+      },
+      perMemberRoomIds: recipients,
+    });
+  }, [identity, manager]);
 
   // 1021s: Tap-Handler für Such-Treffer aus der Menschen-Suche
   const handleSearchOpenChatAtMessage = (entryId: string, messageId: string) => {
@@ -2547,21 +2738,66 @@ export default function App() {
 
   /** Sendet P2P oder queued als pending. Gibt 'delivered' | 'pending' | false zurück. */
   const sendP2PMessage = useCallback(async (text: string, msgId: string): Promise<'delivered' | 'pending' | false> => {
-    const roomId = activeChatDataRef.current?.roomId;
-    if (!roomId || !roomId.includes(':')) return false;
+    const data = activeChatDataRef.current;
+    if (!data) return false;
+    const me = identity ?? loadIdentity();
+    if (!me) return false;
+    if (data.isGroup && isGroupId(data.roomId)) {
+      // 1188: Gruppen-Fanout über die jeweiligen 1:1-Pair-Rooms.
+      const members = loadGroupMembers(data.roomId);
+      const meta = loadGroupMeta(data.roomId);
+      const recipients = buildGroupRecipients(me.aregolandId, members);
+      if (recipients.length === 0) return 'delivered'; // niemand außer mir
+      const results = await manager.sendGroupText({
+        groupId: data.roomId,
+        msgId,
+        text,
+        senderAregolandId: me.aregolandId,
+        senderName: me.displayName,
+        perMemberRoomIds: recipients,
+        groupMeta: meta ? { name: meta.name, avatar: meta.avatar } : undefined,
+        members,
+      });
+      return results.some((r) => r.delivered) ? 'delivered' : 'pending';
+    }
+    const roomId = data.roomId;
+    if (!roomId.includes(':')) return false;
     const sent = await manager.send(roomId, text, msgId);
     if (sent) return 'delivered';
     // P2P nicht verbunden → in Pending-Queue speichern
     savePendingMessage(roomId, msgId, text);
     return 'pending';
-  }, [manager]);
+  }, [manager, identity]);
 
   /** Sendet Datei chunked über P2P DataChannel */
   const sendP2PFile = useCallback(async (fileData: string, fileName: string, fileMime: string, msgId: string): Promise<boolean> => {
-    const roomId = activeChatDataRef.current?.roomId;
-    if (!roomId || !roomId.includes(':')) return false;
+    const data = activeChatDataRef.current;
+    if (!data) return false;
+    const me = identity ?? loadIdentity();
+    if (!me) return false;
+    if (data.isGroup && isGroupId(data.roomId)) {
+      const members = loadGroupMembers(data.roomId);
+      const meta = loadGroupMeta(data.roomId);
+      const recipients = buildGroupRecipients(me.aregolandId, members);
+      if (recipients.length === 0) return true;
+      const results = await manager.sendGroupFile({
+        groupId: data.roomId,
+        msgId,
+        fileData,
+        fileName,
+        fileMime,
+        senderAregolandId: me.aregolandId,
+        senderName: me.displayName,
+        perMemberRoomIds: recipients,
+        groupMeta: meta ? { name: meta.name, avatar: meta.avatar } : undefined,
+        members,
+      });
+      return results.some((r) => r.delivered);
+    }
+    const roomId = data.roomId;
+    if (!roomId.includes(':')) return false;
     return manager.sendFile(roomId, fileData, fileName, fileMime, msgId);
-  }, [manager]);
+  }, [manager, identity]);
 
   /** Sendet ein Edit-Signal an den Peer */
   const sendP2PEdit = useCallback(async (msgId: string, newText: string): Promise<boolean> => {
@@ -3247,6 +3483,7 @@ export default function App() {
             setAlltagDeepLink({ containerId, messageId });
             setCurrentScreen("calendar");
           }}
+          onOpenGroupProfile={handleOpenGroupProfile}
         />
       )}
 
@@ -3295,12 +3532,117 @@ export default function App() {
           onOpenHelp={openHelp}
           onSelectEntry={handleMenschenOpenChat}
           onStartCall={handleMenschenStartCall}
+          onOpenGroupProfile={handleOpenGroupProfile}
           onOpenChatAtMessage={handleSearchOpenChatAtMessage}
           onOpenRoomMessage={handleSearchOpenRoomMessage}
           onOpenCallContact={handleSearchOpenCallContact}
           entriesVersion={chatListVersion + contactsVersion}
           identity={identity}
           onContactAdded={() => { setContactsVersion((v) => v + 1); setChatListVersion((v) => v + 1); }}
+          onCreateGroup={(groupId) => {
+            const persisted = loadPersistedChats().find((c) => c.id === groupId);
+            if (persisted) {
+              openChat(groupId, {
+                id: persisted.id,
+                name: persisted.name,
+                avatarUrl: persisted.avatarUrl,
+                isGroup: true,
+                roomId: persisted.roomId,
+              });
+            }
+          }}
+        />
+      )}
+      {currentScreen === "groupProfile" && groupProfileData && identity && (
+        <GroupProfileScreen
+          groupId={groupProfileData.groupId}
+          myAregolandId={identity.aregolandId}
+          onBack={() => setCurrentScreen("menschen")}
+          onStartChat={() => {
+            const persisted = loadPersistedChats().find((c) => c.id === groupProfileData.groupId);
+            const meta = loadGroupMeta(groupProfileData.groupId);
+            if (persisted) {
+              openChat(persisted.id, {
+                id: persisted.id, name: persisted.name, avatarUrl: persisted.avatarUrl,
+                isGroup: true, roomId: persisted.roomId,
+              });
+            } else if (meta) {
+              // Sollte selten passieren — PersistedChat anlegen.
+              savePersistedChat({
+                id: meta.id, name: meta.name, avatarUrl: meta.avatar ?? '',
+                isGroup: true, lastMessage: '', roomId: meta.id,
+                time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+                sortKey: Date.now(), unreadCount: 0,
+              });
+              openChat(meta.id, {
+                id: meta.id, name: meta.name, avatarUrl: meta.avatar ?? '',
+                isGroup: true, roomId: meta.id,
+              });
+            }
+          }}
+          onStartCall={() => {
+            setToast({ text: 'Gruppen-Anruf folgt — vorerst nur Direkt-Anrufe.', type: 'info' });
+          }}
+          onOpenMember={(member) => {
+            // 1:1-Chat dieses Mitglieds öffnen.
+            if (!identity) return;
+            const rid = deriveRoomId(identity.aregolandId, member.aregolandId);
+            const persisted = loadPersistedChats().find((c) => c.id === member.aregolandId);
+            if (persisted) {
+              openChat(member.aregolandId, {
+                id: persisted.id, name: persisted.name, avatarUrl: persisted.avatarUrl,
+                isGroup: false, roomId: persisted.roomId,
+              });
+            } else {
+              savePersistedChat({
+                id: member.aregolandId, name: member.displayName, avatarUrl: member.avatar ?? '',
+                isGroup: false, lastMessage: '', roomId: rid,
+                time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+                sortKey: Date.now(), unreadCount: 0,
+              });
+              openChat(member.aregolandId, {
+                id: member.aregolandId, name: member.displayName, avatarUrl: member.avatar ?? '',
+                isGroup: false, roomId: rid,
+              });
+            }
+          }}
+          onGroupLeft={() => {
+            // Aus PersistedChat-Liste raus, zurück zu Menschen.
+            const all = loadPersistedChats().filter((c) => c.id !== groupProfileData.groupId);
+            localStorage.setItem('aregoland_chats', JSON.stringify(all));
+            setChatListVersion((v) => v + 1);
+            setGroupProfileData(null);
+            setCurrentScreen("menschen");
+          }}
+          onMemberAdded={(member) => {
+            void sendGroupEventToMembers(groupProfileData.groupId, {
+              action: 'member_added',
+              member,
+            });
+          }}
+          onMemberRemoved={(aregolandId) => {
+            const me = identity;
+            const isSelf = !!me && aregolandId === me.aregolandId;
+            void sendGroupEventToMembers(groupProfileData.groupId, {
+              action: isSelf ? 'left' : 'member_removed',
+              memberAregolandId: aregolandId,
+            });
+          }}
+          onMetaUpdated={(meta) => {
+            const persisted = loadPersistedChats().find((c) => c.id === meta.id);
+            if (persisted) {
+              savePersistedChat({
+                ...persisted,
+                name: meta.name,
+                avatarUrl: meta.avatar ?? persisted.avatarUrl,
+              });
+              setChatListVersion((v) => v + 1);
+            }
+            void sendGroupEventToMembers(meta.id, {
+              action: 'meta_updated',
+              groupMeta: { name: meta.name, avatar: meta.avatar },
+            });
+          }}
         />
       )}
       {currentScreen === "childProfile" && <ChildProfileScreen onBack={() => setCurrentScreen("menschen")} />}

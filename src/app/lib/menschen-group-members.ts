@@ -1,0 +1,213 @@
+/**
+ * Lokale Mitglieder-Schicht für Chat-Gruppen (Aufgabe 1188).
+ *
+ * Eine Gruppe ist eine lokale Aggregations-Einheit: `groupId` (UUID),
+ * Name, Avatar, Mitglieder-Liste. Persistiert ausschließlich pro Gerät —
+ * Server-Sync für Gruppen folgt später. Beim Hinzufügen/Entfernen eines
+ * Mitglieds passiert nichts auf der Gegenseite (keine Gruppen-Bekanntmachung
+ * via P2P); ein Empfänger sieht eine Gruppe erst, sobald er die erste
+ * Nachricht darin bekommt — der Sender hängt im `_t: 'group_msg'`-Paket
+ * die Gruppen-Metadaten mit, und der Empfänger legt seinen lokalen Spiegel
+ * der Gruppe an (siehe `applyGroupContext` in der P2P-Empfangs-Schicht).
+ *
+ * `aregoland_group_settings` (`menschen-groups.ts`) bleibt für die Pro-Gruppe-
+ * Einstellungen aus 4.8 (hideCallButtons) zuständig; hier liegt nur die
+ * Mitglieder- und Metadaten-Schicht.
+ */
+export type GroupMemberRole = "owner" | "admin" | "member";
+
+export interface GroupMember {
+  aregolandId: string;
+  displayName: string;
+  avatar?: string;
+  role?: GroupMemberRole;
+}
+
+export interface GroupMeta {
+  id: string;
+  name: string;
+  avatar?: string;
+  createdAt: string;
+}
+
+const MEMBERS_KEY = "aregoland_group_members";
+const META_KEY = "aregoland_group_meta";
+const CHANGED_EVENT = "aregoland-group-members-changed";
+
+// ── Helpers ──────────────────────────────────────────────────────────────────
+
+function readJson<T>(key: string, fallback: T): T {
+  try {
+    const raw = localStorage.getItem(key);
+    if (!raw) return fallback;
+    return JSON.parse(raw) as T;
+  } catch {
+    return fallback;
+  }
+}
+
+function writeJson(key: string, value: unknown): void {
+  try { localStorage.setItem(key, JSON.stringify(value)); } catch { /* quota */ }
+}
+
+function dispatchChanged(groupId: string | null): void {
+  if (typeof window === "undefined") return;
+  window.dispatchEvent(new CustomEvent(CHANGED_EVENT, { detail: { groupId } }));
+}
+
+export function subscribeGroupMembersChanged(handler: (groupId: string | null) => void): () => void {
+  if (typeof window === "undefined") return () => {};
+  const listener = (e: Event) => {
+    const detail = (e as CustomEvent<{ groupId?: string }>).detail;
+    handler(detail?.groupId ?? null);
+  };
+  window.addEventListener(CHANGED_EVENT, listener);
+  return () => window.removeEventListener(CHANGED_EVENT, listener);
+}
+
+// ── Mitglieder ──────────────────────────────────────────────────────────────
+
+function readAllMembers(): Record<string, GroupMember[]> {
+  return readJson<Record<string, GroupMember[]>>(MEMBERS_KEY, {});
+}
+
+function writeAllMembers(map: Record<string, GroupMember[]>): void {
+  writeJson(MEMBERS_KEY, map);
+}
+
+export function loadGroupMembers(groupId: string): GroupMember[] {
+  return readAllMembers()[groupId] ?? [];
+}
+
+export function saveGroupMembers(groupId: string, members: GroupMember[]): void {
+  const all = readAllMembers();
+  all[groupId] = members;
+  writeAllMembers(all);
+  dispatchChanged(groupId);
+}
+
+export function addGroupMember(groupId: string, member: GroupMember): GroupMember[] {
+  const current = loadGroupMembers(groupId);
+  const idx = current.findIndex((m) => m.aregolandId === member.aregolandId);
+  const next = current.slice();
+  if (idx >= 0) {
+    next[idx] = { ...current[idx], ...member, role: current[idx].role ?? member.role ?? "member" };
+  } else {
+    next.push({ role: "member", ...member });
+  }
+  saveGroupMembers(groupId, next);
+  return next;
+}
+
+export function removeGroupMember(groupId: string, aregolandId: string): GroupMember[] {
+  const current = loadGroupMembers(groupId);
+  const next = current.filter((m) => m.aregolandId !== aregolandId);
+  if (next.length === current.length) return current;
+  saveGroupMembers(groupId, next);
+  return next;
+}
+
+export function setGroupMemberRole(groupId: string, aregolandId: string, role: GroupMemberRole): void {
+  const current = loadGroupMembers(groupId);
+  const idx = current.findIndex((m) => m.aregolandId === aregolandId);
+  if (idx < 0) return;
+  const next = current.slice();
+  next[idx] = { ...current[idx], role };
+  saveGroupMembers(groupId, next);
+}
+
+export function deleteGroupMembers(groupId: string): void {
+  const all = readAllMembers();
+  if (!(groupId in all)) return;
+  delete all[groupId];
+  writeAllMembers(all);
+  dispatchChanged(groupId);
+}
+
+export function isGroupOwner(groupId: string, aregolandId: string): boolean {
+  return loadGroupMembers(groupId).some((m) => m.aregolandId === aregolandId && m.role === "owner");
+}
+
+// ── Meta (Name, Avatar) ─────────────────────────────────────────────────────
+
+function readAllMeta(): Record<string, GroupMeta> {
+  return readJson<Record<string, GroupMeta>>(META_KEY, {});
+}
+
+function writeAllMeta(map: Record<string, GroupMeta>): void {
+  writeJson(META_KEY, map);
+}
+
+export function loadGroupMeta(groupId: string): GroupMeta | null {
+  return readAllMeta()[groupId] ?? null;
+}
+
+export function saveGroupMeta(meta: GroupMeta): void {
+  const all = readAllMeta();
+  all[meta.id] = meta;
+  writeAllMeta(all);
+  dispatchChanged(meta.id);
+}
+
+export function deleteGroupMeta(groupId: string): void {
+  const all = readAllMeta();
+  if (!(groupId in all)) return;
+  delete all[groupId];
+  writeAllMeta(all);
+  dispatchChanged(groupId);
+}
+
+// ── Group-ID-Format ─────────────────────────────────────────────────────────
+
+const GROUP_ID_PREFIX = "group-";
+
+export function generateGroupId(): string {
+  const random = crypto.getRandomValues(new Uint8Array(12));
+  const hex = Array.from(random, (b) => b.toString(16).padStart(2, "0")).join("");
+  return `${GROUP_ID_PREFIX}${hex}`;
+}
+
+export function isGroupId(id: string): boolean {
+  return id.startsWith(GROUP_ID_PREFIX);
+}
+
+// ── Erstellen / Verlassen / Löschen ─────────────────────────────────────────
+
+/**
+ * Legt eine neue Gruppe an. `myMember` ist der Owner; `initialMembers`
+ * (ohne `myMember`) werden als reguläre Mitglieder eingetragen.
+ */
+export function createGroup(args: {
+  name: string;
+  owner: GroupMember;
+  members: GroupMember[];
+  avatar?: string;
+}): GroupMeta {
+  const id = generateGroupId();
+  const meta: GroupMeta = {
+    id,
+    name: args.name,
+    avatar: args.avatar,
+    createdAt: new Date().toISOString(),
+  };
+  saveGroupMeta(meta);
+  const dedup = new Map<string, GroupMember>();
+  dedup.set(args.owner.aregolandId, { ...args.owner, role: "owner" });
+  for (const m of args.members) {
+    if (m.aregolandId === args.owner.aregolandId) continue;
+    if (!dedup.has(m.aregolandId)) dedup.set(m.aregolandId, { role: "member", ...m });
+  }
+  saveGroupMembers(id, Array.from(dedup.values()));
+  return meta;
+}
+
+/**
+ * „Gruppe verlassen": eigenes Mitglied entfernen, Meta + Member-Liste
+ * lokal löschen. Hat keine Server-Seite — die anderen Mitglieder bekommen
+ * den Austritt erst mit, wenn der Verlassen-Sender ein `_t: 'group_event'`-
+ * Paket schickt (siehe `sendGroupEvent` im p2p-manager).
+ */
+export function leaveGroup(groupId: string): void {
+  deleteGroupMembers(groupId);
+  deleteGroupMeta(groupId);
+}

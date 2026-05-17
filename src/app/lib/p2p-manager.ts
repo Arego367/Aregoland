@@ -67,6 +67,42 @@ export interface P2PIncomingMessage {
   relatedTaskTitle?: string;
 }
 
+/**
+ * Gruppen-Fanout-Nachricht (1188). Vom Sender pro Mitglied über die jeweilige
+ * 1:1-Pair-Room verschlüsselt verschickt; Empfänger erkennt die Gruppen-ID
+ * im Wrapper und schreibt die Nachricht in den lokalen Gruppen-Verlauf statt
+ * in den 1:1-Verlauf. `groupMeta` + `members` reichen der Empfänger-Seite, um
+ * fehlende Gruppen-Stammdaten beim ersten Empfang lokal nachzulegen.
+ */
+export interface P2PIncomingGroupMessage extends P2PIncomingMessage {
+  groupId: string;
+  groupMeta?: { name: string; avatar?: string };
+  members?: Array<{ aregolandId: string; displayName: string; avatar?: string; role?: 'owner' | 'admin' | 'member' }>;
+  senderAregolandId: string;
+  senderName: string;
+}
+
+/**
+ * Gruppen-Lifecycle-Event (1188) — angekündigte Änderungen an der
+ * Gruppen-Komposition. Wird vom Sender pro Mitglied über die jeweilige
+ * 1:1-Pair-Room verschickt. Empfänger merged in den lokalen Spiegel.
+ */
+export interface P2PGroupEvent {
+  _t: 'group_event';
+  groupId: string;
+  action: 'member_added' | 'member_removed' | 'left' | 'meta_updated';
+  /** Bei `meta_updated` */
+  groupMeta?: { name: string; avatar?: string };
+  /** Bei `member_added` */
+  member?: { aregolandId: string; displayName: string; avatar?: string; role?: 'owner' | 'admin' | 'member' };
+  /** Bei `member_removed` / `left` */
+  memberAregolandId?: string;
+  senderAregolandId: string;
+  senderName: string;
+  /** ISO-Timestamp — Empfänger nutzt für LWW. */
+  ts: string;
+}
+
 // ── TURN Credential-Generierung (HMAC-SHA1, time-limited) ────────────────────
 
 const TURN_SECRET = (import.meta as any).env?.VITE_TURN_SECRET as string | undefined;
@@ -147,6 +183,8 @@ type ContactCb = (info: P2PIdentityInfo) => void;
 type CallSignalCb = (roomId: string, signal: CallSignal) => void;
 type ContactRemovedCb = (roomId: string, aregolandId: string) => void;
 type ReadReceiptCb = (roomId: string, msgIds: string[]) => void;
+type GroupMessageCb = (roomId: string, msg: P2PIncomingGroupMessage) => void;
+type GroupEventCb = (roomId: string, evt: P2PGroupEvent) => void;
 
 // ── Calendar Invitation Messages ──────────────────────────────────────────────
 
@@ -381,6 +419,14 @@ export interface RoomTaskCommentMessage {
 export class P2PManager {
   private conns = new Map<string, Conn>();
   private fileBuffers: Map<string, { fileName: string; fileMime: string; totalChunks: number; chunks: (string | null)[]; received: number; roomId: string }> | null = null;
+  /** Gruppen-File-Transfer-Buffer (1188). Key = `${roomId}|${chunkId}`. */
+  private groupFileBuffers: Map<string, {
+    fileName: string; fileMime: string; totalChunks: number;
+    chunks: (string | null)[]; received: number; roomId: string;
+    groupId: string; senderAregolandId: string; senderName: string;
+    groupMeta?: { name: string; avatar?: string };
+    members?: P2PIncomingGroupMessage['members'];
+  }> | null = null;
   private messageCb: MessageCb | null = null;
   private statusCb: StatusCb | null = null;
   private contactCb: ContactCb | null = null;
@@ -404,6 +450,8 @@ export class P2PManager {
   private roomTaskUpsertCb: ((roomId: string, msg: RoomTaskUpsertMessage) => void) | null = null;
   private roomTaskRemoveCb: ((roomId: string, msg: RoomTaskRemoveMessage) => void) | null = null;
   private roomTaskCommentCb: ((roomId: string, msg: RoomTaskCommentMessage) => void) | null = null;
+  private groupMessageCb: GroupMessageCb | null = null;
+  private groupEventCb: GroupEventCb | null = null;
   private messageEditCb: ((roomId: string, msgId: string, newText: string) => void) | null = null;
   private messageDeleteCb: ((roomId: string, msgId: string) => void) | null = null;
   private chatClearCb: ((roomId: string) => void) | null = null;
@@ -438,6 +486,8 @@ export class P2PManager {
   onRoomTaskUpsert(cb: (roomId: string, msg: RoomTaskUpsertMessage) => void) { this.roomTaskUpsertCb = cb; }
   onRoomTaskRemove(cb: (roomId: string, msg: RoomTaskRemoveMessage) => void) { this.roomTaskRemoveCb = cb; }
   onRoomTaskComment(cb: (roomId: string, msg: RoomTaskCommentMessage) => void) { this.roomTaskCommentCb = cb; }
+  onGroupMessage(cb: GroupMessageCb) { this.groupMessageCb = cb; }
+  onGroupEvent(cb: GroupEventCb) { this.groupEventCb = cb; }
   onMessageEdit(cb: (roomId: string, msgId: string, newText: string) => void) { this.messageEditCb = cb; }
   onMessageDelete(cb: (roomId: string, msgId: string) => void) { this.messageDeleteCb = cb; }
   onChatClear(cb: (roomId: string) => void) { this.chatClearCb = cb; }
@@ -809,6 +859,149 @@ export class P2PManager {
       console.error('[P2P] sendCallSignal FEHLER:', err);
       return false;
     }
+  }
+
+  // ── Gruppen-Fanout (1188) ──────────────────────────────────────────────────
+
+  /**
+   * Sendet eine Text-Nachricht an alle Mitglieder einer Gruppe. Fanout pro
+   * Mitglied über die jeweilige 1:1-Pair-Room — jede Verbindung läuft mit
+   * eigenem libsignal-/ECDH-Schlüssel, also volles E2E pro Empfänger. Liefert
+   * pro Mitglied einen Status-Eintrag zurück (geliefert / pending).
+   */
+  async sendGroupText(args: {
+    groupId: string;
+    msgId: string;
+    text: string;
+    senderAregolandId: string;
+    senderName: string;
+    perMemberRoomIds: Array<{ aregolandId: string; roomId: string }>;
+    groupMeta?: { name: string; avatar?: string };
+    members?: Array<{ aregolandId: string; displayName: string; avatar?: string; role?: 'owner' | 'admin' | 'member' }>;
+  }): Promise<Array<{ aregolandId: string; delivered: boolean }>> {
+    const results: Array<{ aregolandId: string; delivered: boolean }> = [];
+    const payload = JSON.stringify({
+      _t: 'group_msg',
+      id: args.msgId,
+      groupId: args.groupId,
+      text: args.text,
+      kind: 'text',
+      senderAregolandId: args.senderAregolandId,
+      senderName: args.senderName,
+      groupMeta: args.groupMeta,
+      members: args.members,
+    });
+    for (const target of args.perMemberRoomIds) {
+      const c = this.conns.get(target.roomId);
+      if (!this.isEncryptionReady(c)) {
+        results.push({ aregolandId: target.aregolandId, delivered: false });
+        continue;
+      }
+      try {
+        const encrypted = await this.encryptForConn(c, payload);
+        c.channel.send(encrypted);
+        results.push({ aregolandId: target.aregolandId, delivered: true });
+      } catch {
+        results.push({ aregolandId: target.aregolandId, delivered: false });
+      }
+    }
+    return results;
+  }
+
+  /**
+   * Sendet eine Datei in Chunks an alle Mitglieder einer Gruppe (gleicher
+   * Chunk-Mechanismus wie `sendFile`, aber pro Chunk mit `groupId`-Tag).
+   */
+  async sendGroupFile(args: {
+    groupId: string;
+    msgId: string;
+    fileData: string;
+    fileName: string;
+    fileMime: string;
+    senderAregolandId: string;
+    senderName: string;
+    perMemberRoomIds: Array<{ aregolandId: string; roomId: string }>;
+    groupMeta?: { name: string; avatar?: string };
+    members?: Array<{ aregolandId: string; displayName: string; avatar?: string; role?: 'owner' | 'admin' | 'member' }>;
+  }): Promise<Array<{ aregolandId: string; delivered: boolean }>> {
+    const results: Array<{ aregolandId: string; delivered: boolean }> = [];
+    for (const target of args.perMemberRoomIds) {
+      const c = this.conns.get(target.roomId);
+      if (!this.isEncryptionReady(c)) {
+        results.push({ aregolandId: target.aregolandId, delivered: false });
+        continue;
+      }
+      try {
+        const CHUNK_SIZE = 14_000;
+        const totalChunks = Math.ceil(args.fileData.length / CHUNK_SIZE);
+        const meta = JSON.stringify({
+          _t: 'group_file_start',
+          chunkId: args.msgId,
+          groupId: args.groupId,
+          fileName: args.fileName,
+          fileMime: args.fileMime,
+          totalChunks,
+          senderAregolandId: args.senderAregolandId,
+          senderName: args.senderName,
+          groupMeta: args.groupMeta,
+          members: args.members,
+        });
+        const metaEncrypted = await this.encryptForConn(c, meta, 'file');
+        c.channel.send(metaEncrypted);
+        for (let i = 0; i < totalChunks; i++) {
+          const data = args.fileData.slice(i * CHUNK_SIZE, (i + 1) * CHUNK_SIZE);
+          const chunk = JSON.stringify({
+            _t: 'group_file_chunk',
+            chunkId: args.msgId,
+            groupId: args.groupId,
+            idx: i,
+            data,
+          });
+          const chunkEncrypted = await this.encryptForConn(c, chunk, 'file');
+          c.channel.send(chunkEncrypted);
+          if (c.channel.bufferedAmount > 64_000) {
+            await new Promise<void>((resolve) => {
+              const check = () => {
+                if (!c.channel || c.channel.bufferedAmount < 16_000) resolve();
+                else setTimeout(check, 10);
+              };
+              check();
+            });
+          }
+        }
+        results.push({ aregolandId: target.aregolandId, delivered: true });
+      } catch {
+        results.push({ aregolandId: target.aregolandId, delivered: false });
+      }
+    }
+    return results;
+  }
+
+  /**
+   * Sendet ein Gruppen-Lifecycle-Event (Mitglied-Hinzu/-Entf, Meta-Update,
+   * Austritt) an alle adressierten Mitglieder über die jeweilige Pair-Room.
+   */
+  async sendGroupEvent(args: {
+    evt: P2PGroupEvent;
+    perMemberRoomIds: Array<{ aregolandId: string; roomId: string }>;
+  }): Promise<Array<{ aregolandId: string; delivered: boolean }>> {
+    const results: Array<{ aregolandId: string; delivered: boolean }> = [];
+    const payload = JSON.stringify(args.evt);
+    for (const target of args.perMemberRoomIds) {
+      const c = this.conns.get(target.roomId);
+      if (!this.isEncryptionReady(c)) {
+        results.push({ aregolandId: target.aregolandId, delivered: false });
+        continue;
+      }
+      try {
+        const encrypted = await this.encryptForConn(c, payload, 'group_event');
+        c.channel.send(encrypted);
+        results.push({ aregolandId: target.aregolandId, delivered: true });
+      } catch {
+        results.push({ aregolandId: target.aregolandId, delivered: false });
+      }
+    }
+    return results;
   }
 
   // ── Signal/ECDH Verschlüsselungs-Adapter ───────────────────────────────────
@@ -1233,11 +1426,54 @@ export class P2PManager {
             const cmt = JSON.parse(text) as RoomTaskCommentMessage;
             if (cmt._t === 'room_task_comment') this.roomTaskCommentCb?.(c.roomId, cmt);
           } catch { /* ignorieren */ }
+        } else if (msg.t === 'group_event') {
+          try {
+            const evt = JSON.parse(text) as P2PGroupEvent;
+            if (evt._t === 'group_event' && evt.groupId) this.groupEventCb?.(c.roomId, evt);
+          } catch { /* ignorieren */ }
         } else if (msg.t === 'file') {
           // Chunked File-Transfer
           try {
             const parsed = JSON.parse(text);
-            if (parsed._t === 'file_start') {
+            if (parsed._t === 'group_file_start') {
+              if (!this.groupFileBuffers) this.groupFileBuffers = new Map();
+              this.groupFileBuffers.set(`${c.roomId}|${parsed.chunkId}`, {
+                fileName: parsed.fileName, fileMime: parsed.fileMime,
+                totalChunks: parsed.totalChunks, chunks: new Array(parsed.totalChunks).fill(null),
+                received: 0, roomId: c.roomId,
+                groupId: parsed.groupId,
+                senderAregolandId: parsed.senderAregolandId,
+                senderName: parsed.senderName,
+                groupMeta: parsed.groupMeta,
+                members: parsed.members,
+              });
+            } else if (parsed._t === 'group_file_chunk') {
+              const buf = this.groupFileBuffers?.get(`${c.roomId}|${parsed.chunkId}`);
+              if (buf && buf.chunks[parsed.idx] === null) {
+                buf.chunks[parsed.idx] = parsed.data;
+                buf.received++;
+                if (buf.received === buf.totalChunks) {
+                  const fileData = buf.chunks.join('');
+                  const ts = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+                  const isAudio = buf.fileMime?.startsWith('audio/') || /^voice\./i.test(buf.fileName ?? '');
+                  this.groupMessageCb?.(buf.roomId, {
+                    text: isAudio ? 'Sprachnachricht' : (buf.fileName ?? 'Datei'),
+                    timestamp: ts,
+                    type: buf.fileMime?.startsWith('image/') ? 'image' : isAudio ? 'audio' as any : 'file',
+                    fileData: `data:${buf.fileMime};base64,${fileData}`,
+                    fileName: buf.fileName,
+                    fileMime: buf.fileMime,
+                    senderMsgId: parsed.chunkId,
+                    groupId: buf.groupId,
+                    senderAregolandId: buf.senderAregolandId,
+                    senderName: buf.senderName,
+                    groupMeta: buf.groupMeta,
+                    members: buf.members,
+                  });
+                  this.groupFileBuffers!.delete(`${c.roomId}|${parsed.chunkId}`);
+                }
+              }
+            } else if (parsed._t === 'file_start') {
               // Neuen Transfer starten
               if (!this.fileBuffers) this.fileBuffers = new Map();
               this.fileBuffers.set(parsed.chunkId, {
@@ -1283,6 +1519,19 @@ export class P2PManager {
                 fileData: parsed.fileData,
                 fileName: parsed.fileName,
                 fileMime: parsed.fileMime,
+              });
+            } else if (parsed._t === 'group_msg' && parsed.id && parsed.groupId) {
+              // 1188: Gruppen-Fanout-Text-Nachricht. Empfänger schreibt in den
+              // Gruppen-Verlauf statt in den 1:1-Verlauf.
+              this.groupMessageCb?.(c.roomId, {
+                text: parsed.text,
+                timestamp: ts,
+                senderMsgId: parsed.id,
+                groupId: parsed.groupId,
+                senderAregolandId: parsed.senderAregolandId,
+                senderName: parsed.senderName,
+                groupMeta: parsed.groupMeta,
+                members: parsed.members,
               });
             } else if (parsed._t === 'msg' && parsed.id) {
               // Nachricht mit Sender-ID → für Lesebestätigungen.

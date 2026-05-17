@@ -150,6 +150,8 @@
     "connectingP2P": "Verbindung wird aufgebaut...",
     "signalingUnreachable": "Signaling nicht erreichbar",
     "tapGroupInfo": "Tippen für Gruppeninfo",
+    "groupMembers_one": "{{n}} Mitglied · tippen für Profil",
+    "groupMembers_other": "{{n}} Mitglieder · tippen für Profil",
     "blockedBanner": "Du hast diesen Nutzer blockiert"
   },
   "people": {
@@ -2144,7 +2146,16 @@
       "activeTab": "Reiter „{{name}}\"",
       "editActive": "Reiter bearbeiten",
       "sort": "Sortieren",
-      "newTab": "Neuer Reiter"
+      "newTab": "Neuer Reiter",
+      "newGroup": "Neue Gruppe"
+    },
+    "newGroup": {
+      "title": "Neue Gruppe",
+      "nameLabel": "Gruppenname",
+      "namePlaceholder": "z.B. Familie, Mannschaft, Projekt…",
+      "membersLabel": "Mitglieder hinzufügen ({{n}})",
+      "noContacts": "Du hast noch keine Kontakte. Füge zuerst Kontakte hinzu, dann kannst du Gruppen anlegen.",
+      "create": "Gruppe anlegen"
     },
     "kinds": {
       "person": "Personen",
@@ -2192,6 +2203,37 @@
     "unknownLabel": "Unbekannt",
     "unknownLabelHint": "Diese Person steht nicht in deinen Kontakten. Tippe auf den Eintrag zum Chatten — oder blockiere sie.",
     "blockBtn": "Blockieren"
+  },
+  "groupProfile": {
+    "title": "Gruppe",
+    "notFound": "Gruppe nicht gefunden",
+    "notFoundDesc": "Diese Gruppe existiert lokal nicht mehr.",
+    "memberCount_one": "{{n}} Mitglied",
+    "memberCount_other": "{{n}} Mitglieder",
+    "chat": "Chat",
+    "call": "Anruf",
+    "video": "Video",
+    "callSoonHint": "Gruppen-Anrufe sind in Arbeit — einzelne Mitglieder kannst du direkt anrufen.",
+    "members": "Mitglieder",
+    "noMembers": "Keine Mitglieder",
+    "addMember": "Mitglied hinzufügen",
+    "removeMember": "Entfernen",
+    "removeMemberTitle": "Mitglied entfernen?",
+    "removeMemberDesc": "{{name}} aus der Gruppe entfernen?",
+    "leaveGroup": "Gruppe verlassen",
+    "leaveGroupTitle": "Gruppe wirklich verlassen?",
+    "leaveGroupDesc": "Du kannst danach keine Nachrichten mehr in dieser Gruppe sehen oder schreiben. Die Gruppe bleibt für die anderen bestehen.",
+    "settings": "Einstellungen",
+    "you": "Du",
+    "avatarSoon": "Bild ändern — folgt bald.",
+    "searchContacts": "Kontakt suchen…",
+    "noContacts": "Du hast noch keine Kontakte.",
+    "noPickResults": "Keine passenden Kontakte gefunden.",
+    "role": {
+      "owner": "Gründerin",
+      "admin": "Admin",
+      "member": "Mitglied"
+    }
   },
   "childLock": {
     "addContactTitle": "Geschütztes Konto",
