@@ -2041,6 +2041,22 @@ export default function App() {
           return;
         }
 
+        // 1217c: Haus-Knoten — neue Registrierung / Widerruf. Server schickt
+        // den Event nur an den Setzer/Widerrufer. SpacesScreen hört auf die
+        // CustomEvents und refresht seine Knoten-Liste live.
+        if (msg.type === 'space_node_registered' && msg.node) {
+          window.dispatchEvent(new CustomEvent('aregoland-space-node-registered', {
+            detail: { node: msg.node },
+          }));
+          return;
+        }
+        if (msg.type === 'space_node_revoked' && msg.id && msg.space_id) {
+          window.dispatchEvent(new CustomEvent('aregoland-space-node-revoked', {
+            detail: { id: msg.id, space_id: msg.space_id, revoked_at: msg.revoked_at ?? null },
+          }));
+          return;
+        }
+
         // Verwalter: Kind hat eigene Felder bearbeitet (Nickname, Social Media ab FSK 16)
         if (msg.type === 'child_profile_self_edit' && msg.child_id && msg.profile) {
           try {

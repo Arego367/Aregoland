@@ -4442,8 +4442,15 @@ const server = createServer(async (req, res) => {
       }
       const includeRevoked = url.searchParams.get('include_revoked') === '1';
       const nodes = listNodesForSpace(spaceId, { includeRevoked });
+      // 1217c: is_online aus dem WS-Session-Set anreichern. Online = aktiver
+      // node_auth-Socket. last_seen_at allein reicht nicht — der Daemon
+      // sendet keinen Heartbeat, last_seen_at wird nur beim Auth gesetzt.
+      const enriched = nodes.map((n) => ({
+        ...n,
+        is_online: n.status === 'active' && nodeSocketsByNodeId.has(n.id),
+      }));
       res.writeHead(200, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ nodes }));
+      res.end(JSON.stringify({ nodes: enriched }));
     } catch (err) {
       console.error('[Node-1217a] GET /space-nodes fehlgeschlagen:', err.message);
       res.writeHead(500, { 'Content-Type': 'application/json' });

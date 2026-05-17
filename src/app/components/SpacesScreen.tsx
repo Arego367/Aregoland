@@ -37,6 +37,7 @@ import { isCurrentHeir, buildEffectiveHeirOrder } from "@/app/lib/space-heirs";
 import { applyTopUpToSpacePayState, effectiveSpacePayStatus, ensureSpacePayState, makeInitialSpacePayState, spaceDeleteDaysRemaining, spaceGraceDaysRemaining, spaceShowsGraceBanner, spaceShowsSuspendedOverlay, spaceWritesAllowed, type SpacePayStatus } from "@/app/auth/space-subscription";
 import { setSoftBlock, listSoftBlocks, revokeSoftBlock, findActiveBlock as findActiveSoftBlock, formatBlockExpiry, type SoftBlock, type SoftBlockScope, type SoftBlockSuggestion } from "@/app/lib/soft-blocks";
 import { setSpaceBan, listSpaceBansForSpace, revokeSpaceBan, type SpaceBan } from "@/app/lib/space-bans";
+import { listSpaceNodes, claimSpaceNode, revokeSpaceNode, isNodeOnline, type SpaceNode } from "@/app/lib/space-nodes";
 import { PAY_TOP_UP_PRICE, formatDateDE as formatPayDateDE, daysUntilIso } from "@/app/lib/pay-status";
 import { loadSubscriptions, subscribeToSpaceCalendar, unsubscribeFromSpaceCalendar, broadcastSpaceCalendar, subscribeSubscriptionsChanged } from "@/app/lib/calendar-subscriptions";
 import { SeenSet, SpaceVersionStore, MAX_HOP_COUNT, buildDigest, computeBackfill, randomBackfillDelay, type SpaceVersionMeta } from "@/app/lib/gossip";
@@ -1179,6 +1180,23 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   const [urlDisclaimer, setUrlDisclaimer] = useState(false);
   const [urlSubmitting, setUrlSubmitting] = useState(false);
 
+  // 1217c: Haus-Knoten-Verwaltung. spaceNodes wird beim Öffnen der Sektion
+  // geladen, refresht über WS-Events `space_node_registered`/`-revoked`, plus
+  // 30 s-Polling während die Sektion offen ist (Online-Indikator hängt am
+  // serverseitig angereicherten is_online aus aktiven WS-Sessions).
+  const [spaceNodes, setSpaceNodes] = useState<SpaceNode[]>([]);
+  const [nodesLoading, setNodesLoading] = useState(false);
+  const [nodesFilter, setNodesFilter] = useState("");
+  const [showAddNodeDialog, setShowAddNodeDialog] = useState(false);
+  const [addNodeToken, setAddNodeToken] = useState("");
+  const [addNodeLabel, setAddNodeLabel] = useState("");
+  const [addNodeScopeMode, setAddNodeScopeMode] = useState<"all" | "rooms">("all");
+  const [addNodeRoomIds, setAddNodeRoomIds] = useState<Set<string>>(new Set());
+  const [addNodeSubmitting, setAddNodeSubmitting] = useState(false);
+  const [addNodeError, setAddNodeError] = useState<string | null>(null);
+  const [revokeNodeId, setRevokeNodeId] = useState<string | null>(null);
+  const [revokeNodeBusy, setRevokeNodeBusy] = useState(false);
+
   // News/Posts
   const [showCreatePost, setShowCreatePost] = useState(false);
   const [postTitle, setPostTitle] = useState("");
@@ -1654,6 +1672,44 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     spaceCallManagerRef.current = mgr;
     return () => { mgr.destroy(); spaceCallManagerRef.current = null; };
   }, []);
+
+  // 1217c: Haus-Knoten — fetcht beim Öffnen der „nodes"-Sektion, refresht bei
+  // WS-Events vom Server, pollt alle 30 s während die Sektion offen ist
+  // (Online-Indikator). Wird beim Wechsel des selectedSpace neu aufgebaut.
+  useEffect(() => {
+    if (!selectedSpace || !settingsOpen["nodes"]) {
+      setSpaceNodes([]);
+      return;
+    }
+    const spaceId = selectedSpace.id;
+    let cancelled = false;
+    const load = async () => {
+      setNodesLoading(true);
+      const nodes = await listSpaceNodes(spaceId);
+      if (!cancelled) {
+        setSpaceNodes(nodes);
+        setNodesLoading(false);
+      }
+    };
+    void load();
+    const poll = window.setInterval(() => { void load(); }, 30_000);
+    const onRegistered = (ev: Event) => {
+      const detail = (ev as CustomEvent).detail as { node?: SpaceNode } | undefined;
+      if (detail?.node?.space_id === spaceId) void load();
+    };
+    const onRevoked = (ev: Event) => {
+      const detail = (ev as CustomEvent).detail as { space_id?: string } | undefined;
+      if (detail?.space_id === spaceId) void load();
+    };
+    window.addEventListener("aregoland-space-node-registered", onRegistered);
+    window.addEventListener("aregoland-space-node-revoked", onRevoked);
+    return () => {
+      cancelled = true;
+      window.clearInterval(poll);
+      window.removeEventListener("aregoland-space-node-registered", onRegistered);
+      window.removeEventListener("aregoland-space-node-revoked", onRevoked);
+    };
+  }, [selectedSpace?.id, settingsOpen["nodes"]]);
 
   const handleJoinSpaceCall = useCallback((mediaType: CallMediaType) => {
     if (!selectedSpace || !identity || !callsAllowed) return;
@@ -9623,6 +9679,113 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                       </div>
                   </SettingsSection>
                   </div>
+
+                  {/* ── Knoten (1217c, Card 6.73 Sub c) ── */}
+                  <div>
+                  <SettingsSection
+                    id="nodes"
+                    icon={<Network size={16} />}
+                    title={t('spaces.nodesTitle')}
+                    visible={myRole === "founder" || myRole === "admin"}
+                    isOpen={settingsOpen["nodes"] ?? false}
+                    onToggle={() => toggleSection("nodes")}
+                  >
+                    {(() => {
+                      const filter = nodesFilter.trim().toLowerCase();
+                      const filtered = filter.length === 0
+                        ? spaceNodes
+                        : spaceNodes.filter(n =>
+                            n.label.toLowerCase().includes(filter) ||
+                            n.id.toLowerCase().includes(filter)
+                          );
+                      const roomNameById = new Map((selectedSpace.rooms ?? []).map(r => [r.id, r.name]));
+                      return (
+                        <div className="bg-gray-800/50 rounded-xl border border-gray-700/50 p-4 space-y-3">
+                          <p className="text-xs text-gray-400 leading-relaxed">{t('spaces.nodesDesc')}</p>
+
+                          <div className="flex gap-2">
+                            <div className="flex-1 relative">
+                              <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-500 pointer-events-none" aria-hidden="true" />
+                              <input
+                                type="text"
+                                value={nodesFilter}
+                                onChange={e => setNodesFilter(e.target.value)}
+                                placeholder={t('spaces.nodesSearchPlaceholder')}
+                                aria-label={t('spaces.nodesSearchAria')}
+                                className="w-full bg-gray-900/50 border border-gray-700 rounded-xl pl-9 pr-3 py-2.5 text-sm text-white placeholder-gray-500 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus:border-blue-500 transition-all min-h-11"
+                              />
+                            </div>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setAddNodeToken("");
+                                setAddNodeLabel("");
+                                setAddNodeScopeMode("all");
+                                setAddNodeRoomIds(new Set());
+                                setAddNodeError(null);
+                                setShowAddNodeDialog(true);
+                              }}
+                              aria-label={t('spaces.nodesAddAria')}
+                              className="flex items-center gap-2 bg-blue-600 hover:bg-blue-500 text-white text-sm font-semibold px-4 rounded-xl transition-colors focus-visible:ring-2 focus-visible:ring-blue-300 min-h-11 min-w-11"
+                            >
+                              <Plus size={16} aria-hidden="true" />
+                              <span className="hidden sm:inline">{t('spaces.nodesAdd')}</span>
+                            </button>
+                          </div>
+
+                          {nodesLoading && spaceNodes.length === 0 ? (
+                            <p className="text-xs text-gray-500 italic">{t('spaces.nodesLoading')}</p>
+                          ) : filtered.length === 0 ? (
+                            <p className="text-xs text-gray-500 italic">
+                              {nodesFilter.trim() ? t('spaces.nodesNoMatch') : t('spaces.nodesEmpty')}
+                            </p>
+                          ) : (
+                            <ul className="space-y-2" role="list">
+                              {filtered.map(node => {
+                                const online = isNodeOnline(node);
+                                const scope = node.scoped_rooms.length === 0
+                                  ? t('spaces.nodesScopeAll')
+                                  : node.scoped_rooms
+                                      .map(rid => roomNameById.get(rid) ?? rid)
+                                      .join(", ");
+                                const labelText = node.label || t('spaces.nodesUnnamed');
+                                return (
+                                  <li
+                                    key={node.id}
+                                    className="bg-gray-900/50 rounded-xl border border-gray-700 p-3 flex items-start gap-3"
+                                  >
+                                    <span
+                                      role="img"
+                                      aria-label={online ? t('spaces.nodesStatusOnline') : t('spaces.nodesStatusOffline')}
+                                      className={`mt-1.5 block w-2.5 h-2.5 rounded-full shrink-0 ${online ? 'bg-green-400' : 'bg-gray-600'}`}
+                                    />
+                                    <div className="flex-1 min-w-0 space-y-0.5">
+                                      <p className="text-sm font-medium text-white truncate">{labelText}</p>
+                                      <p className="text-[10px] text-gray-500 truncate font-mono">{node.id}</p>
+                                      <p className="text-[11px] text-gray-400 truncate">
+                                        <span className="text-gray-500">{t('spaces.nodesScopeLabel')}:</span> {scope}
+                                      </p>
+                                    </div>
+                                    <button
+                                      type="button"
+                                      onClick={() => setRevokeNodeId(node.id)}
+                                      aria-label={t('spaces.nodesRevokeAria', { label: labelText })}
+                                      className="shrink-0 w-11 h-11 flex items-center justify-center rounded-xl bg-gray-800 text-red-400 hover:bg-red-500/20 hover:text-red-300 focus-visible:ring-2 focus-visible:ring-red-500 transition-colors"
+                                    >
+                                      <Trash2 size={16} aria-hidden="true" />
+                                    </button>
+                                  </li>
+                                );
+                              })}
+                            </ul>
+                          )}
+
+                          <p className="text-[10px] text-gray-500 leading-relaxed">{t('spaces.nodesPairingHint')}</p>
+                        </div>
+                      );
+                    })()}
+                  </SettingsSection>
+                  </div>
                     </div>
                   </div>
 
@@ -12466,6 +12629,248 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                     onClick={closeSheet}
                     className="w-full py-2.5 bg-gray-800 text-gray-400 text-sm font-medium rounded-xl hover:bg-gray-700 transition-colors"
                   >{t('common.cancel')}</button>
+                </div>
+              </motion.div>
+            </motion.div>
+          );
+        })()}
+      </AnimatePresence>
+
+      {/* 1217c: Hinzufügen-Dialog für Haus-Knoten */}
+      <AnimatePresence>
+        {selectedSpace && showAddNodeDialog && (
+          <motion.div
+            initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
+            className="fixed inset-0 z-50 bg-black/70 flex items-end sm:items-center justify-center p-4"
+            onClick={() => { if (!addNodeSubmitting) setShowAddNodeDialog(false); }}
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="add-node-dialog-title"
+          >
+            <motion.div
+              initial={{ y: 100, opacity: 0 }} animate={{ y: 0, opacity: 1 }} exit={{ y: 100, opacity: 0 }}
+              transition={{ type: "spring", damping: 25, stiffness: 300 }}
+              className="w-full max-w-md bg-gray-900 border border-gray-700/50 rounded-t-2xl sm:rounded-2xl p-5 space-y-4 max-h-[90vh] overflow-y-auto"
+              onClick={e => e.stopPropagation()}
+            >
+              <div className="flex items-center justify-between">
+                <h3 id="add-node-dialog-title" className="text-lg font-bold text-white">{t('spaces.nodesAddTitle')}</h3>
+                <button
+                  type="button"
+                  onClick={() => { if (!addNodeSubmitting) setShowAddNodeDialog(false); }}
+                  aria-label={t('common.cancel')}
+                  className="p-2 text-gray-500 hover:text-white focus-visible:ring-2 focus-visible:ring-blue-500 rounded-lg w-11 h-11 flex items-center justify-center"
+                >
+                  <X size={20} aria-hidden="true" />
+                </button>
+              </div>
+
+              <p className="text-xs text-gray-400 leading-relaxed">{t('spaces.nodesAddIntro')}</p>
+
+              <div className="space-y-1.5">
+                <label htmlFor="add-node-token" className="block text-xs text-gray-400">{t('spaces.nodesTokenLabel')}</label>
+                <textarea
+                  id="add-node-token"
+                  value={addNodeToken}
+                  onChange={e => { setAddNodeToken(e.target.value); setAddNodeError(null); }}
+                  placeholder={t('spaces.nodesTokenPlaceholder')}
+                  rows={3}
+                  className="w-full bg-gray-800 border border-gray-700 rounded-xl px-3 py-2.5 text-sm text-white font-mono placeholder-gray-500 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus:border-blue-500 break-all"
+                />
+                <p className="text-[10px] text-gray-500 leading-relaxed">{t('spaces.nodesTokenHint')}</p>
+              </div>
+
+              <div className="space-y-1.5">
+                <label htmlFor="add-node-label" className="block text-xs text-gray-400">{t('spaces.nodesLabelLabel')}</label>
+                <input
+                  id="add-node-label"
+                  type="text"
+                  value={addNodeLabel}
+                  onChange={e => setAddNodeLabel(e.target.value)}
+                  placeholder={t('spaces.nodesLabelPlaceholder')}
+                  maxLength={120}
+                  className="w-full bg-gray-800 border border-gray-700 rounded-xl px-3 py-2.5 text-sm text-white placeholder-gray-500 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus:border-blue-500 min-h-11"
+                />
+              </div>
+
+              <fieldset className="space-y-2">
+                <legend className="text-xs text-gray-400 mb-1">{t('spaces.nodesScopeQuestion')}</legend>
+                <label className="flex items-start gap-3 cursor-pointer bg-gray-800/70 border border-gray-700 rounded-xl p-3 hover:bg-gray-800 min-h-11">
+                  <input
+                    type="radio"
+                    name="add-node-scope"
+                    value="all"
+                    checked={addNodeScopeMode === "all"}
+                    onChange={() => setAddNodeScopeMode("all")}
+                    className="mt-1 w-4 h-4 accent-blue-500"
+                  />
+                  <div className="flex-1">
+                    <p className="text-sm text-white font-medium">{t('spaces.nodesScopeAllLabel')}</p>
+                    <p className="text-[11px] text-gray-400 leading-relaxed">{t('spaces.nodesScopeAllHint')}</p>
+                  </div>
+                </label>
+                <label className="flex items-start gap-3 cursor-pointer bg-gray-800/70 border border-gray-700 rounded-xl p-3 hover:bg-gray-800 min-h-11">
+                  <input
+                    type="radio"
+                    name="add-node-scope"
+                    value="rooms"
+                    checked={addNodeScopeMode === "rooms"}
+                    onChange={() => setAddNodeScopeMode("rooms")}
+                    className="mt-1 w-4 h-4 accent-blue-500"
+                  />
+                  <div className="flex-1">
+                    <p className="text-sm text-white font-medium">{t('spaces.nodesScopeRoomsLabel')}</p>
+                    <p className="text-[11px] text-gray-400 leading-relaxed">{t('spaces.nodesScopeRoomsHint')}</p>
+                  </div>
+                </label>
+              </fieldset>
+
+              {addNodeScopeMode === "rooms" && (
+                <div className="space-y-1.5">
+                  <p className="text-xs text-gray-400">{t('spaces.nodesPickRooms')}</p>
+                  {(selectedSpace.rooms ?? []).length === 0 ? (
+                    <p className="text-xs text-gray-500 italic">{t('spaces.nodesNoRooms')}</p>
+                  ) : (
+                    <div className="max-h-48 overflow-y-auto space-y-1 bg-gray-800/50 border border-gray-700 rounded-xl p-2">
+                      {(selectedSpace.rooms ?? []).map(room => {
+                        const checked = addNodeRoomIds.has(room.id);
+                        return (
+                          <label
+                            key={room.id}
+                            className="flex items-center gap-2 px-2 py-2 rounded-lg hover:bg-gray-700/50 cursor-pointer min-h-11"
+                          >
+                            <input
+                              type="checkbox"
+                              checked={checked}
+                              onChange={() => {
+                                setAddNodeRoomIds(prev => {
+                                  const next = new Set(prev);
+                                  if (next.has(room.id)) next.delete(room.id);
+                                  else next.add(room.id);
+                                  return next;
+                                });
+                              }}
+                              className="w-4 h-4 accent-blue-500"
+                            />
+                            <span className="text-sm text-white">{room.name}</span>
+                          </label>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {addNodeError && (
+                <div role="alert" className="bg-red-500/10 border border-red-500/30 rounded-xl p-3 text-xs text-red-300">
+                  {addNodeError}
+                </div>
+              )}
+
+              <div className="flex gap-2 pt-2 border-t border-gray-700/50">
+                <button
+                  type="button"
+                  onClick={() => { if (!addNodeSubmitting) setShowAddNodeDialog(false); }}
+                  disabled={addNodeSubmitting}
+                  className="flex-1 py-2.5 bg-gray-800 text-gray-300 text-sm font-medium rounded-xl hover:bg-gray-700 transition-colors focus-visible:ring-2 focus-visible:ring-blue-500 min-h-11 disabled:opacity-50"
+                >
+                  {t('common.cancel')}
+                </button>
+                <button
+                  type="button"
+                  disabled={addNodeSubmitting || !addNodeToken.trim() || !identity || (addNodeScopeMode === "rooms" && addNodeRoomIds.size === 0)}
+                  onClick={async () => {
+                    if (!identity) return;
+                    setAddNodeSubmitting(true);
+                    setAddNodeError(null);
+                    const scopedRooms = addNodeScopeMode === "rooms" ? Array.from(addNodeRoomIds) : [];
+                    const result = await claimSpaceNode({
+                      token: addNodeToken.trim(),
+                      space_id: selectedSpace.id,
+                      claimed_by: identity.aregolandId,
+                      scoped_rooms: scopedRooms,
+                      label: addNodeLabel.trim() || undefined,
+                    });
+                    setAddNodeSubmitting(false);
+                    if (result.ok) {
+                      setShowAddNodeDialog(false);
+                      setAddNodeToken("");
+                      setAddNodeLabel("");
+                      setAddNodeScopeMode("all");
+                      setAddNodeRoomIds(new Set());
+                      onShowToast?.(t('spaces.nodesAddedToast'));
+                    } else {
+                      const messages: Record<string, string> = {
+                        token_not_found: t('spaces.nodesErrorTokenNotFound'),
+                        token_already_claimed: t('spaces.nodesErrorTokenUsed'),
+                        token_expired: t('spaces.nodesErrorTokenExpired'),
+                        invalid: t('spaces.nodesErrorInvalid'),
+                        network: t('spaces.nodesErrorNetwork'),
+                      };
+                      setAddNodeError(messages[result.error ?? 'invalid'] ?? t('spaces.nodesErrorInvalid'));
+                    }
+                  }}
+                  className="flex-1 py-2.5 bg-blue-600 hover:bg-blue-500 disabled:opacity-40 disabled:cursor-not-allowed text-white text-sm font-semibold rounded-xl transition-colors focus-visible:ring-2 focus-visible:ring-blue-300 min-h-11"
+                >
+                  {addNodeSubmitting ? t('spaces.nodesAdding') : t('spaces.nodesAddConfirm')}
+                </button>
+              </div>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      {/* 1217c: Entfernen-Bestätigung für Haus-Knoten */}
+      <AnimatePresence>
+        {selectedSpace && revokeNodeId && (() => {
+          const node = spaceNodes.find(n => n.id === revokeNodeId);
+          const labelText = node?.label || t('spaces.nodesUnnamed');
+          return (
+            <motion.div
+              initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
+              className="fixed inset-0 z-50 bg-black/70 flex items-end sm:items-center justify-center p-4"
+              onClick={() => { if (!revokeNodeBusy) setRevokeNodeId(null); }}
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="revoke-node-dialog-title"
+            >
+              <motion.div
+                initial={{ y: 100, opacity: 0 }} animate={{ y: 0, opacity: 1 }} exit={{ y: 100, opacity: 0 }}
+                transition={{ type: "spring", damping: 25, stiffness: 300 }}
+                className="w-full max-w-md bg-gray-900 border border-gray-700/50 rounded-t-2xl sm:rounded-2xl p-5 space-y-4"
+                onClick={e => e.stopPropagation()}
+              >
+                <h3 id="revoke-node-dialog-title" className="text-lg font-bold text-white">{t('spaces.nodesRevokeTitle')}</h3>
+                <p className="text-sm text-gray-300">{t('spaces.nodesRevokeBody', { label: labelText })}</p>
+                <p className="text-xs text-gray-500 leading-relaxed">{t('spaces.nodesRevokeBodyDetails')}</p>
+                <div className="flex gap-2 pt-2 border-t border-gray-700/50">
+                  <button
+                    type="button"
+                    disabled={revokeNodeBusy}
+                    onClick={() => setRevokeNodeId(null)}
+                    className="flex-1 py-2.5 bg-gray-800 text-gray-300 text-sm font-medium rounded-xl hover:bg-gray-700 transition-colors focus-visible:ring-2 focus-visible:ring-blue-500 min-h-11 disabled:opacity-50"
+                  >
+                    {t('common.cancel')}
+                  </button>
+                  <button
+                    type="button"
+                    disabled={revokeNodeBusy || !identity}
+                    onClick={async () => {
+                      if (!identity || !revokeNodeId) return;
+                      setRevokeNodeBusy(true);
+                      const ok = await revokeSpaceNode(revokeNodeId, identity.aregolandId);
+                      setRevokeNodeBusy(false);
+                      if (ok) {
+                        setRevokeNodeId(null);
+                        onShowToast?.(t('spaces.nodesRevokedToast', { label: labelText }));
+                      } else {
+                        onShowToast?.(t('spaces.nodesErrorNetwork'), 'warning');
+                      }
+                    }}
+                    className="flex-1 py-2.5 bg-red-600 hover:bg-red-500 disabled:opacity-40 disabled:cursor-not-allowed text-white text-sm font-semibold rounded-xl transition-colors focus-visible:ring-2 focus-visible:ring-red-300 min-h-11"
+                  >
+                    {revokeNodeBusy ? t('spaces.nodesRevoking') : t('spaces.nodesRevokeConfirm')}
+                  </button>
                 </div>
               </motion.div>
             </motion.div>
