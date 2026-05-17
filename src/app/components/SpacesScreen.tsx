@@ -51,6 +51,7 @@ import { SpaceCallManager, type SpaceCallState, type SpaceCallMode, type SpaceCa
 import { notifySpacesChanged } from "@/app/lib/spaces-events";
 import { getRoomFloatingSettings, setRoomFloatingSettings, type RoomNotificationsMode } from "@/app/lib/menschen-rooms";
 import { getRoomChildren, getRoomAncestors, getRoomDescendants, findRoomById, validateRoomParent } from "@/app/lib/room-tree";
+import { canAccessRoom, getRoomEffectiveMembers } from "@/app/lib/room-membership";
 import {
   type SpaceChatMessage,
   loadSpaceChatMessages,
@@ -229,7 +230,12 @@ interface Room {
   name: string;
   creatorId?: string; // aregolandId des Raum-Erstellers (Moderator)
   moderatorId?: string; // expliziter Moderator (falls nicht der Ersteller)
-  memberIds: string[]; // Teilmenge der Space-Mitglieder (aregolandIds)
+  // Aufgabe 1195d: Privacy-Maske, KEINE eigene Mitglieder-Liste. Members,
+  // Rollen, FSK und Pay-Status erbt der Raum vom Haus (Space). `memberIds`
+  // ist die Teilmenge der Haus-Mitglieder, die in diesen Raum hineinsehen
+  // dürfen. Bei verschachtelten Räumen multipliziert sich die Maske
+  // (Schnittmenge mit allen Eltern-Räumen) — siehe lib/room-membership.ts.
+  memberIds: string[];
   channels: SpaceChannel[];
   createdAt: string;
   // Aufgabe 1195b: optionale Eltern-Raum-ID für rekursive Verschachtelung.
@@ -6227,12 +6233,12 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                   return canSeeChannel(myRole, ch);
                 });
                 // 1195c: Drill-down — direkte Kind-Räume des aktuellen Raums.
-                // Sichtbarkeits-Filter wie auf Wurzel-Ebene (Mitglied, Creator
-                // oder Moderator). Vererbungs-Semantik (Haus → Raum) kommt erst
-                // mit 1195d.
+                // 1195d: Privacy-Maske wird über alle Eltern-Räume geschnitten
+                // (canAccessRoom). Creator/Moderator des Raums sehen ihren
+                // Raum immer, unabhängig von der Maske.
                 const allRooms = selectedSpace.rooms ?? [];
                 const visibleChildRooms = getRoomChildren(allRooms, openRoom.id).filter(sr =>
-                  sr.memberIds.includes(myAregolandId) || sr.creatorId === myAregolandId || sr.moderatorId === myAregolandId
+                  canAccessRoom(allRooms, sr, myAregolandId)
                 );
                 // 1195c: Breadcrumb-Pfad vom Haus zum aktuellen Raum. `getRoomAncestors`
                 // liefert direkter-Elter-zuerst, also umdrehen für Haus-zuerst-Anzeige.
@@ -6264,7 +6270,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                       </button>
                       <Layers size={16} className="text-purple-400" />
                       <h3 className="text-sm font-bold">{openRoom.name}</h3>
-                      <span className="text-xs text-gray-500 ml-auto">{openRoom.memberIds.length} {t('spaces.members')}</span>
+                      <span className="text-xs text-gray-500 ml-auto">{getRoomEffectiveMembers(allRooms, openRoom.id, selectedSpace.members).length} {t('spaces.members')}</span>
                     </div>
                     {roomChannels.length === 0 && !canManage && (
                       <div className="text-center py-8 text-gray-600">
@@ -6373,7 +6379,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                             </div>
                             <div className="flex-1 min-w-0">
                               <span className="text-sm font-medium truncate block">{sr.name}</span>
-                              <span className="text-xs text-gray-500">{sr.memberIds.length} {t('spaces.members')}</span>
+                              <span className="text-xs text-gray-500">{getRoomEffectiveMembers(allRooms, sr.id, selectedSpace.members).length} {t('spaces.members')}</span>
                             </div>
                             <ChevronRight size={16} className="text-gray-600 shrink-0" />
                           </button>
@@ -6463,8 +6469,13 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                   {(() => {
                     const myAregolandId = identity?.aregolandId ?? '';
                     const allRooms = selectedSpace.rooms ?? [];
+                    // 1195d: Privacy-Maske + Creator/Moderator-Bypass über
+                    // canAccessRoom. Auf der Wurzel-Ebene gibt es keine
+                    // Eltern-Maske, deshalb ist die Schnittmenge identisch
+                    // mit `memberIds` selbst — der Helper hält den Aufrufer
+                    // aber konsistent mit der Drill-down-Sicht.
                     const visibleRootRooms = getRoomChildren(allRooms, null).filter(sr =>
-                      sr.memberIds.includes(myAregolandId) || sr.creatorId === myAregolandId || sr.moderatorId === myAregolandId
+                      canAccessRoom(allRooms, sr, myAregolandId)
                     );
                     const showSection = visibleRootRooms.length > 0 || canManage;
                     return showSection && (
@@ -6483,7 +6494,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                             </div>
                             <div className="flex-1 min-w-0">
                               <span className="text-sm font-medium truncate block">{sr.name}</span>
-                              <span className="text-xs text-gray-500">{sr.memberIds.length} {t('spaces.members')}</span>
+                              <span className="text-xs text-gray-500">{getRoomEffectiveMembers(allRooms, sr.id, selectedSpace.members).length} {t('spaces.members')}</span>
                             </div>
                             <ChevronRight size={16} className="text-gray-600 shrink-0" />
                           </button>
@@ -7221,7 +7232,8 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
 
             {activeTab === "myRooms" && !spacePayMemberBlocked && (() => {
               const myAregolandId = identity?.aregolandId ?? '';
-              const moderatedRooms = (selectedSpace.rooms ?? []).filter(sr => sr.creatorId === myAregolandId || sr.moderatorId === myAregolandId);
+              const myRoomsList = selectedSpace.rooms ?? [];
+              const moderatedRooms = myRoomsList.filter(sr => sr.creatorId === myAregolandId || sr.moderatorId === myAregolandId);
 
               if (moderatedRooms.length === 0) {
                 return (
@@ -7240,7 +7252,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                     <span className="text-[10px] text-gray-600 ml-auto">{moderatedRooms.length} {t('spaces.myRoomsCount')}</span>
                   </div>
                   {moderatedRooms.map(sr => {
-                    const memberCount = sr.memberIds.length;
+                    const memberCount = getRoomEffectiveMembers(myRoomsList, sr.id, selectedSpace.members).length;
                     const channelCount = (sr.channels ?? []).length;
                     return (
                       <div key={sr.id} className="bg-gray-800/50 rounded-xl border border-orange-500/20 hover:border-orange-500/40 transition-all overflow-hidden">
