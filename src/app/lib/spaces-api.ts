@@ -133,6 +133,75 @@ export async function searchPublicSpaces(params?: {
   }
 }
 
+// ── Aufgabe 1209: Erben-Übergabe nach Hard-Delete des Gründer-Kontos ────────
+// Server hält pro Raum eine Zeile in `space_founder_deleted`, wenn der
+// Gründer hart gelöscht wurde. 60-Tage-Frist, 14-Tage-Pro-Erbe-Fenster.
+// Welcher User der aktuelle Erbe ist, entscheiden die Clients lokal anhand
+// von heirOrder (6.26) + Admin-Fallback (siehe lib/space-heirs.ts).
+
+export interface FounderDeletionState {
+  space_id: string;
+  old_founder_id: string;
+  founder_deleted_at: string;
+  grace_ends_at: string;
+  current_heir_index: number;
+  current_heir_window_ends_at: string;
+  status: 'awaiting_heir' | 'heir_accepted' | 'expired';
+  reason?: string;
+}
+
+/**
+ * Status pro Space abfragen (Reconnect-Sync — fängt verpasste WS-Pushes ab).
+ * `spaceIds` leer → nur Server-Spaces in awaiting_heir.
+ */
+export async function fetchFounderDeletionStatus(spaceIds: string[]): Promise<Record<string, FounderDeletionState>> {
+  try {
+    const url = `${BASE}/spaces/founder-deletion-status${spaceIds.length
+      ? `?space_ids=${encodeURIComponent(spaceIds.join(','))}`
+      : ''}`;
+    const res = await fetch(url);
+    if (!res.ok) return {};
+    const data = await res.json();
+    return (data?.deletions ?? {}) as Record<string, FounderDeletionState>;
+  } catch {
+    return {};
+  }
+}
+
+/** Heir bestätigt die Übernahme — Server schwenkt gruender_id. */
+export async function acceptHeir(spaceId: string, aregolandId: string): Promise<boolean> {
+  try {
+    const res = await fetch(`${BASE}/spaces/${encodeURIComponent(spaceId)}/heir-accept`, {
+      method: 'POST',
+      headers: JSON_HEADERS,
+      body: JSON.stringify({ aregoland_id: aregolandId }),
+    });
+    return res.ok;
+  } catch {
+    return false;
+  }
+}
+
+/** Heir lehnt ab — Server stuft current_heir_index hoch. */
+export async function declineHeir(spaceId: string, aregolandId: string): Promise<{ ok: boolean; currentHeirIndex?: number; currentHeirWindowEndsAt?: string }> {
+  try {
+    const res = await fetch(`${BASE}/spaces/${encodeURIComponent(spaceId)}/heir-decline`, {
+      method: 'POST',
+      headers: JSON_HEADERS,
+      body: JSON.stringify({ aregoland_id: aregolandId }),
+    });
+    if (!res.ok) return { ok: false };
+    const data = await res.json();
+    return {
+      ok: true,
+      currentHeirIndex: data?.current_heir_index,
+      currentHeirWindowEndsAt: data?.current_heir_window_ends_at,
+    };
+  } catch {
+    return { ok: false };
+  }
+}
+
 /** Alle einzigartigen Tags aus öffentlichen Spaces abrufen */
 export async function fetchPublicTags(): Promise<string[]> {
   try {

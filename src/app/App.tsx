@@ -79,7 +79,7 @@ import {
   type ContactStatus,
 } from "@/app/lib/chats";
 import { P2PManager, type P2PStatus, type CallSignal } from "@/app/lib/p2p-manager";
-import { removePendingRequest, sendSpaceSync, lookupIsChild, type SpaceSyncPayload } from "@/app/lib/spaces-api";
+import { removePendingRequest, sendSpaceSync, lookupIsChild, fetchFounderDeletionStatus, type SpaceSyncPayload } from "@/app/lib/spaces-api";
 import { loadTemplatesForSpace, replaceTemplates as replaceTaskTemplates } from "@/app/lib/room-task-templates";
 import {
   loadSubscriptions as loadCalendarSubscriptions,
@@ -1611,6 +1611,48 @@ export default function App() {
             }).catch(() => {});
           }
 
+          // Aufgabe 1209: Beim Reconnect Erben-Übergabe-Status für alle bekannten
+          // Spaces synchronisieren — fängt Offline-verpasste Server-Pushes ab.
+          try {
+            const SPACES_KEY = 'aregoland_spaces';
+            const existingSpaces: any[] = JSON.parse(localStorage.getItem(SPACES_KEY) ?? '[]');
+            const spaceIds = existingSpaces.map((s: any) => s.id).filter(Boolean);
+            if (spaceIds.length) {
+              fetchFounderDeletionStatus(spaceIds).then(deletions => {
+                const fresh: any[] = JSON.parse(localStorage.getItem(SPACES_KEY) ?? '[]');
+                let dirty = false;
+                for (const s of fresh) {
+                  const fd = deletions[s.id];
+                  if (fd) {
+                    const nextFd = {
+                      oldFounderId: fd.old_founder_id,
+                      founderDeletedAt: fd.founder_deleted_at,
+                      graceEndsAt: fd.grace_ends_at,
+                      currentHeirIndex: fd.current_heir_index ?? 0,
+                      currentHeirWindowEndsAt: fd.current_heir_window_ends_at,
+                      reason: fd.reason ?? 'unpaid',
+                    };
+                    const cur = s.founderDeletion;
+                    if (!cur
+                      || cur.currentHeirIndex !== nextFd.currentHeirIndex
+                      || cur.currentHeirWindowEndsAt !== nextFd.currentHeirWindowEndsAt
+                      || cur.graceEndsAt !== nextFd.graceEndsAt) {
+                      s.founderDeletion = nextFd;
+                      dirty = true;
+                    }
+                  } else if (s.founderDeletion) {
+                    delete s.founderDeletion;
+                    dirty = true;
+                  }
+                }
+                if (dirty) {
+                  localStorage.setItem(SPACES_KEY, JSON.stringify(fresh));
+                  notifySpacesChanged();
+                }
+              }).catch(() => {});
+            }
+          } catch {}
+
           return;
         }
 
@@ -1839,6 +1881,130 @@ export default function App() {
               window.dispatchEvent(new Event('aregoland-child-profile-updated'));
             } catch {}
           }
+          return;
+        }
+
+        // Aufgabe 1209: Erben-Übergabe-Push vom Server. Broadcasts gehen an
+        // alle Online-User — wir filtern lokal anhand der eigenen Space-Liste.
+        // Vier Push-Typen, alle mit space_id:
+        //   - space_founder_deleted: 60-Tage-Frist beginnt
+        //   - space_heir_advanced:   nächster Erbe ist dran (Window verstrichen
+        //                             oder vorheriger hat abgelehnt)
+        //   - space_heir_accepted:   neuer Founder steht fest
+        //   - space_grace_expired:   60 Tage vorbei, Raum wird gelöscht
+        if (msg.type === 'space_founder_deleted' && msg.space_id) {
+          try {
+            const SPACES_KEY = 'aregoland_spaces';
+            const existing: any[] = JSON.parse(localStorage.getItem(SPACES_KEY) ?? '[]');
+            const idx = existing.findIndex((s: any) => s.id === msg.space_id);
+            if (idx >= 0) {
+              existing[idx] = {
+                ...existing[idx],
+                founderDeletion: {
+                  oldFounderId: msg.old_founder_id,
+                  founderDeletedAt: msg.founder_deleted_at,
+                  graceEndsAt: msg.grace_ends_at,
+                  currentHeirIndex: msg.current_heir_index ?? 0,
+                  currentHeirWindowEndsAt: msg.current_heir_window_ends_at,
+                  reason: msg.reason ?? 'unpaid',
+                },
+              };
+              localStorage.setItem(SPACES_KEY, JSON.stringify(existing));
+              notifySpacesChanged();
+              const spaceName = existing[idx]?.name || 'Aregoland';
+              try {
+                if (typeof Notification !== 'undefined' && Notification.permission === 'granted') {
+                  new Notification(spaceName, {
+                    body: `Der Gründer wurde gelöscht. 60-Tage-Übergabe-Frist gestartet.`,
+                    tag: `space-founder-deleted-${msg.space_id}`,
+                  });
+                }
+              } catch {}
+            }
+          } catch {}
+          return;
+        }
+        if (msg.type === 'space_heir_advanced' && msg.space_id) {
+          try {
+            const SPACES_KEY = 'aregoland_spaces';
+            const existing: any[] = JSON.parse(localStorage.getItem(SPACES_KEY) ?? '[]');
+            const idx = existing.findIndex((s: any) => s.id === msg.space_id);
+            if (idx >= 0 && existing[idx]?.founderDeletion) {
+              existing[idx] = {
+                ...existing[idx],
+                founderDeletion: {
+                  ...existing[idx].founderDeletion,
+                  currentHeirIndex: msg.current_heir_index,
+                  currentHeirWindowEndsAt: msg.current_heir_window_ends_at,
+                  graceEndsAt: msg.grace_ends_at ?? existing[idx].founderDeletion.graceEndsAt,
+                },
+              };
+              localStorage.setItem(SPACES_KEY, JSON.stringify(existing));
+              notifySpacesChanged();
+            }
+          } catch {}
+          return;
+        }
+        if (msg.type === 'space_heir_accepted' && msg.space_id) {
+          try {
+            const SPACES_KEY = 'aregoland_spaces';
+            const existing: any[] = JSON.parse(localStorage.getItem(SPACES_KEY) ?? '[]');
+            const idx = existing.findIndex((s: any) => s.id === msg.space_id);
+            if (idx >= 0) {
+              const newFounderId = msg.new_founder_id;
+              const oldFounderId = msg.old_founder_id ?? existing[idx]?.founderDeletion?.oldFounderId;
+              existing[idx] = {
+                ...existing[idx],
+                founderId: newFounderId,
+                members: (existing[idx].members ?? []).map((m: any) => {
+                  if (m.aregolandId === newFounderId) return { ...m, role: 'founder' };
+                  if (m.aregolandId === oldFounderId) return { ...m, role: 'admin' };
+                  return m;
+                }),
+                founderDeletion: undefined,
+              };
+              delete existing[idx].founderDeletion;
+              localStorage.setItem(SPACES_KEY, JSON.stringify(existing));
+              notifySpacesChanged();
+              const spaceName = existing[idx]?.name || 'Aregoland';
+              const isMe = identity?.aregolandId === newFounderId;
+              try {
+                if (typeof Notification !== 'undefined' && Notification.permission === 'granted') {
+                  new Notification(spaceName, {
+                    body: isMe
+                      ? `Du hast die Gründerschaft von ${spaceName} übernommen.`
+                      : `Die Gründerschaft von ${spaceName} wurde übergeben.`,
+                    tag: `space-heir-accepted-${msg.space_id}`,
+                  });
+                }
+              } catch {}
+            }
+          } catch {}
+          return;
+        }
+        if (msg.type === 'space_grace_expired' && msg.space_id) {
+          try {
+            const SPACES_KEY = 'aregoland_spaces';
+            const DELETED_KEY = 'aregoland_deleted_spaces';
+            const existing: any[] = JSON.parse(localStorage.getItem(SPACES_KEY) ?? '[]');
+            const filtered = existing.filter((s: any) => s.id !== msg.space_id);
+            if (filtered.length !== existing.length) {
+              const spaceName = existing.find((s: any) => s.id === msg.space_id)?.name || 'Aregoland';
+              localStorage.setItem(SPACES_KEY, JSON.stringify(filtered));
+              const deletedList: string[] = JSON.parse(localStorage.getItem(DELETED_KEY) ?? '[]');
+              if (!deletedList.includes(msg.space_id)) deletedList.push(msg.space_id);
+              localStorage.setItem(DELETED_KEY, JSON.stringify(deletedList));
+              notifySpacesChanged();
+              try {
+                if (typeof Notification !== 'undefined' && Notification.permission === 'granted') {
+                  new Notification(spaceName, {
+                    body: `Niemand hat die Gründerschaft übernommen. ${spaceName} wurde gelöscht.`,
+                    tag: `space-grace-expired-${msg.space_id}`,
+                  });
+                }
+              } catch {}
+            }
+          } catch {}
           return;
         }
 

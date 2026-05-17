@@ -182,6 +182,28 @@ async function initDb() {
       updated_at      TEXT NOT NULL
     )
   `);
+  // Aufgabe 1209: Erbe-Übergabe nach Hard-Delete des Gründer-Kontos.
+  // Wenn purgeSingleAregolandId(reason='unpaid') läuft, gehen die Räume des
+  // Gründers NICHT direkt weg. Stattdessen landet pro Raum eine Zeile hier mit
+  // 60-Tage-Frist und 14-Tage-Pro-Erbe-Fenster (Restzeit am letzten). Der
+  // Cron-Tick stuft den Heir-Index hoch oder löscht endgültig wenn die Frist
+  // abläuft. Server kennt heirOrder + Mitglieder nicht (P2P) — Clients
+  // entscheiden lokal anhand `current_heir_index`, ob sie selbst dran sind.
+  db.run(`
+    CREATE TABLE IF NOT EXISTS space_founder_deleted (
+      space_id                     TEXT PRIMARY KEY,
+      old_founder_id               TEXT NOT NULL,
+      founder_deleted_at           TEXT NOT NULL,
+      grace_ends_at                TEXT NOT NULL,
+      current_heir_index           INTEGER NOT NULL DEFAULT 0,
+      current_heir_window_ends_at  TEXT NOT NULL,
+      status                       TEXT NOT NULL DEFAULT 'awaiting_heir',
+      resolved_at                  TEXT DEFAULT NULL,
+      resolved_by                  TEXT DEFAULT NULL,
+      reason                       TEXT NOT NULL DEFAULT 'unpaid'
+    )
+  `);
+  try { db.run(`CREATE INDEX IF NOT EXISTS idx_space_founder_deleted_status ON space_founder_deleted(status)`); } catch {}
   db.run(`
     CREATE TABLE IF NOT EXISTS join_requests (
       id                 INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -751,28 +773,78 @@ async function purgeSingleAregolandId(aregolandId, { skipBillingCancel = false, 
   try { db.run(`DELETE FROM pending_child_sync WHERE target_id = ? OR child_id = ? OR from_id = ?`, [aregolandId, aregolandId, aregolandId]); } catch {}
   try { db.run(`DELETE FROM invite_registry WHERE founder_id = ?`, [aregolandId]); } catch {}
   try { db.run(`DELETE FROM join_requests WHERE user_id = ? OR gruender_id = ?`, [aregolandId, aregolandId]); } catch {}
-  try {
-    const spaceRows = db.exec(`SELECT space_id FROM public_spaces WHERE gruender_id = ?`, [aregolandId]);
-    if (spaceRows.length && spaceRows[0].values.length) {
-      const spacesRemoved = spaceRows[0].values.length;
-      for (const row of spaceRows[0].values) {
-        const spaceId = row[0];
-        if (!spaceId) continue;
-        try { db.run(`DELETE FROM calendar_subscriptions WHERE space_id = ?`, [spaceId]); } catch {}
-        try { db.run(`DELETE FROM calendar_feed WHERE space_id = ?`, [spaceId]); } catch {}
-        try { db.run(`DELETE FROM fsk_approved_spaces WHERE space_id = ?`, [spaceId]); } catch {}
+  // Aufgabe 1209: Bei reason='unpaid' (Hard-Delete am Tag 37 der Pay-Achse,
+  // siehe 9.12) bleiben die Räume des Gründers stehen und gehen in eine
+  // 60-Tage-Erben-Übergabe-Frist mit 14-Tage-Pro-Erbe-Fenster. Erster Erbe
+  // laut heirOrder (6.26) bzw. Admin-Fallback bekommt das Angebot. Cron-Tick
+  // stuft weiter oder löscht nach 60 Tagen. Pay-Tick überspringt diese Räume
+  // (paid_until eingefroren). Server kennt heirOrder + Mitglieder nicht (P2P)
+  // — die Clients entscheiden lokal anhand des current_heir_index.
+  // Bei anderen reasons (manual, theft, auto_cleanup) gehen die Räume wie
+  // bisher direkt mit weg — das ist die User-/System-bewusste Entscheidung,
+  // den Account vollständig loszuwerden, da soll auch nichts hängenbleiben.
+  if (reason === 'unpaid') {
+    try {
+      const spaceIds = new Set();
+      try {
+        const publicRows = db.exec(`SELECT space_id FROM public_spaces WHERE gruender_id = ?`, [aregolandId]);
+        if (publicRows.length) {
+          for (const row of publicRows[0].values) {
+            if (row[0]) spaceIds.add(row[0]);
+          }
+        }
+      } catch {}
+      try {
+        const subRows = db.exec(`SELECT space_id FROM space_subscriptions WHERE gruender_id = ?`, [aregolandId]);
+        if (subRows.length) {
+          for (const row of subRows[0].values) {
+            if (row[0]) spaceIds.add(row[0]);
+          }
+        }
+      } catch {}
+      for (const spaceId of spaceIds) {
+        insertFounderDeletion(spaceId, aregolandId, reason);
       }
-      db.run(`DELETE FROM public_spaces WHERE gruender_id = ?`, [aregolandId]);
-      // 1168 Sub c: Wenn das Gründer-Konto hart gelöscht wird, gehen seine
-      // Räume mit. Sub c-Akzeptanz: „Erst wenn das Konto ganz gelöscht wird
-      // (Tag 37), wird auch die Gründerschaft an einen Admin übertragen oder
-      // die Räume implizit gelöscht." Wir wählen den einfachen Pfad — die
-      // Räume gehen implizit weg (Erben-Modell 6.26 wäre ein eigener Cluster).
+      if (spaceIds.size > 0) {
+        const nowIso = new Date().toISOString();
+        for (const spaceId of spaceIds) {
+          const fd = loadFounderDeletion(spaceId);
+          if (!fd) continue;
+          broadcastToAllOnline({
+            type: 'space_founder_deleted',
+            space_id: spaceId,
+            old_founder_id: aregolandId,
+            founder_deleted_at: fd.founder_deleted_at ?? nowIso,
+            grace_ends_at: fd.grace_ends_at,
+            current_heir_index: fd.current_heir_index,
+            current_heir_window_ends_at: fd.current_heir_window_ends_at,
+            reason,
+          });
+        }
+      }
+    } catch {}
+  } else {
+    try {
+      const spaceRows = db.exec(`SELECT space_id FROM public_spaces WHERE gruender_id = ?`, [aregolandId]);
+      if (spaceRows.length && spaceRows[0].values.length) {
+        const spacesRemoved = spaceRows[0].values.length;
+        for (const row of spaceRows[0].values) {
+          const spaceId = row[0];
+          if (!spaceId) continue;
+          try { db.run(`DELETE FROM calendar_subscriptions WHERE space_id = ?`, [spaceId]); } catch {}
+          try { db.run(`DELETE FROM calendar_feed WHERE space_id = ?`, [spaceId]); } catch {}
+          try { db.run(`DELETE FROM fsk_approved_spaces WHERE space_id = ?`, [spaceId]); } catch {}
+          try { db.run(`DELETE FROM public_space_urls WHERE space_id = ?`, [spaceId]); } catch {}
+        }
+        db.run(`DELETE FROM public_spaces WHERE gruender_id = ?`, [aregolandId]);
+        try { db.run(`DELETE FROM space_subscriptions WHERE gruender_id = ?`, [aregolandId]); } catch {}
+        bumpLifetimeCounter('spaces_deleted', spacesRemoved);
+      }
+      // Falls space_subscriptions ohne public_spaces-Eintrag existieren (rein
+      // private Räume), separat aufräumen.
       try { db.run(`DELETE FROM space_subscriptions WHERE gruender_id = ?`, [aregolandId]); } catch {}
-      // Aufgabe 1138: gelöschte Räume in den Lifetime-Counter eintragen.
-      bumpLifetimeCounter('spaces_deleted', spacesRemoved);
-    }
-  } catch {}
+    } catch {}
+  }
   // Verwalter-Verknüpfung in fremden user_auth-Zeilen lösen (Kind verliert Eltern,
   // wenn Eltern-Konto gelöscht wird).
   try { db.run(`UPDATE user_auth SET guardian_1 = NULL WHERE guardian_1 = ?`, [aregolandId]); } catch {}
@@ -1223,6 +1295,21 @@ async function runSpacePayStatusTickSubC() {
     console.error('[Space-Pay-Tick-1168c] Read fehlgeschlagen:', err.message);
     return { transitions: 0, deleted: 0 };
   }
+  // Aufgabe 1209: Spaces in der Erben-Übergabe-Frist überspringen — paid_until
+  // bleibt eingefroren bis ein Erbe übernimmt oder die 60-Tage-Frist abläuft.
+  // Verhindert, dass der Raum durch die eigene Pay-Sperr-Achse gelöscht wird,
+  // während er auf einen Erben wartet.
+  const heirGraceSet = new Set();
+  try {
+    const heirRows = db.exec(
+      `SELECT space_id FROM space_founder_deleted WHERE status = 'awaiting_heir'`
+    );
+    if (heirRows.length) {
+      for (const row of heirRows[0].values) {
+        if (row[0]) heirGraceSet.add(row[0]);
+      }
+    }
+  } catch {}
   const now = Date.now();
   let transitions = 0;
   let deleted = 0;
@@ -1230,6 +1317,7 @@ async function runSpacePayStatusTickSubC() {
 
   for (const [spaceId, payStatus, paidUntil] of rows) {
     if (!spaceId) continue;
+    if (heirGraceSet.has(spaceId)) continue;
     const target = computePayStatusFromExpiry(payStatus, paidUntil, now);
     if (target === 'deleted_pending') {
       toDelete.push(spaceId);
@@ -1256,6 +1344,253 @@ async function runSpacePayStatusTickSubC() {
   }
 
   return { transitions, deleted };
+}
+
+// ── Aufgabe 1209: Erbe-Übergabe nach Hard-Delete des Gründer-Kontos ──────────
+// 60-Tage-Frist mit 14-Tage-Pro-Erbe-Fenstern. Server pflegt nur Zeitachse +
+// current_heir_index. Welcher User der aktuelle Erbe ist, entscheiden die
+// Clients lokal anhand ihrer heirOrder (6.26) + Admin-Fallback. Server fragt
+// keine Mitgliedschaft ab (Privacy / P2P-Architektur).
+
+const HEIR_GRACE_DAYS = 60;
+const HEIR_WINDOW_DAYS = 14;
+
+function founderDeletionRowToObject(row) {
+  return {
+    space_id: row[0],
+    old_founder_id: row[1],
+    founder_deleted_at: row[2],
+    grace_ends_at: row[3],
+    current_heir_index: row[4],
+    current_heir_window_ends_at: row[5],
+    status: row[6],
+    resolved_at: row[7] ?? null,
+    resolved_by: row[8] ?? null,
+    reason: row[9] ?? 'unpaid',
+  };
+}
+
+function loadFounderDeletion(spaceId) {
+  if (!db || !spaceId) return null;
+  try {
+    const rows = db.exec(
+      `SELECT space_id, old_founder_id, founder_deleted_at, grace_ends_at,
+              current_heir_index, current_heir_window_ends_at, status,
+              resolved_at, resolved_by, reason
+       FROM space_founder_deleted WHERE space_id = ?`,
+      [spaceId]
+    );
+    if (!rows.length || !rows[0].values.length) return null;
+    return founderDeletionRowToObject(rows[0].values[0]);
+  } catch (err) {
+    console.error('[Heir-1209] Read fehlgeschlagen:', err.message);
+    return null;
+  }
+}
+
+function listFounderDeletions({ statusFilter } = {}) {
+  if (!db) return [];
+  const sql = statusFilter
+    ? `SELECT space_id, old_founder_id, founder_deleted_at, grace_ends_at,
+              current_heir_index, current_heir_window_ends_at, status,
+              resolved_at, resolved_by, reason
+       FROM space_founder_deleted WHERE status = ?`
+    : `SELECT space_id, old_founder_id, founder_deleted_at, grace_ends_at,
+              current_heir_index, current_heir_window_ends_at, status,
+              resolved_at, resolved_by, reason
+       FROM space_founder_deleted`;
+  try {
+    const rows = statusFilter ? db.exec(sql, [statusFilter]) : db.exec(sql);
+    if (!rows.length) return [];
+    return rows[0].values.map(founderDeletionRowToObject);
+  } catch (err) {
+    console.error('[Heir-1209] List fehlgeschlagen:', err.message);
+    return [];
+  }
+}
+
+// Pro-Erbe-Fenster: 14 Tage, am letzten Erben Restzeit bis grace_ends_at.
+function computeNextHeirWindowEnd(nowMs, graceEndsAtIso) {
+  const graceMs = new Date(graceEndsAtIso).getTime();
+  const fourteenDaysOut = nowMs + HEIR_WINDOW_DAYS * DAY_MS;
+  return new Date(Math.min(fourteenDaysOut, graceMs)).toISOString();
+}
+
+// Trägt eine Zeile ein. Wird aus purgeSingleAregolandId aufgerufen, wenn der
+// gelöschte User Gründer eines Raums war (public_spaces oder space_subscriptions).
+function insertFounderDeletion(spaceId, oldFounderId, reason = 'unpaid') {
+  if (!db || !spaceId || !oldFounderId) return null;
+  const nowMs = Date.now();
+  const nowIso = new Date(nowMs).toISOString();
+  const graceEndsAt = new Date(nowMs + HEIR_GRACE_DAYS * DAY_MS).toISOString();
+  const windowEndsAt = computeNextHeirWindowEnd(nowMs, graceEndsAt);
+  try {
+    db.run(
+      `INSERT INTO space_founder_deleted
+         (space_id, old_founder_id, founder_deleted_at, grace_ends_at,
+          current_heir_index, current_heir_window_ends_at, status, reason)
+       VALUES (?, ?, ?, ?, 0, ?, 'awaiting_heir', ?)
+       ON CONFLICT(space_id) DO NOTHING`,
+      [spaceId, oldFounderId, nowIso, graceEndsAt, windowEndsAt, reason]
+    );
+    return loadFounderDeletion(spaceId);
+  } catch (err) {
+    console.error('[Heir-1209] Insert fehlgeschlagen für', spaceId, err.message);
+    return null;
+  }
+}
+
+// Räumt eine Zeile + alle Spuren des Raums weg. Wird aus dem Heir-Tick gerufen,
+// wenn die 60-Tage-Frist verstrichen ist und kein Erbe übernommen hat.
+function finalDeleteSpaceAfterGrace(spaceId) {
+  try { db.run(`DELETE FROM space_founder_deleted WHERE space_id = ?`, [spaceId]); } catch {}
+  try { deleteSpaceCompletely(spaceId, 'unpaid'); } catch (err) {
+    console.error('[Heir-1209] finalDelete fehlgeschlagen für', spaceId, err.message);
+  }
+  broadcastToAllOnline({
+    type: 'space_grace_expired',
+    space_id: spaceId,
+    timestamp: new Date().toISOString(),
+  });
+}
+
+// Cron-Tick: alle 5 Minuten. Stuft heir-Index hoch wenn das Fenster
+// verstrichen ist. Löscht den Raum endgültig wenn grace_ends_at < now.
+function runHeirTransitionTick() {
+  if (!db) return { advanced: 0, expired: 0 };
+  const rows = listFounderDeletions({ statusFilter: 'awaiting_heir' });
+  const nowMs = Date.now();
+  let advanced = 0;
+  let expired = 0;
+  for (const row of rows) {
+    const graceMs = new Date(row.grace_ends_at).getTime();
+    if (graceMs <= nowMs) {
+      try {
+        finalDeleteSpaceAfterGrace(row.space_id);
+        expired += 1;
+      } catch (err) {
+        console.error('[Heir-1209-Tick] finalDelete fehlgeschlagen:', err.message);
+      }
+      continue;
+    }
+    const windowMs = new Date(row.current_heir_window_ends_at).getTime();
+    if (windowMs <= nowMs) {
+      const nextIndex = row.current_heir_index + 1;
+      const nextWindowEnd = computeNextHeirWindowEnd(nowMs, row.grace_ends_at);
+      try {
+        db.run(
+          `UPDATE space_founder_deleted
+             SET current_heir_index = ?, current_heir_window_ends_at = ?
+           WHERE space_id = ?`,
+          [nextIndex, nextWindowEnd, row.space_id]
+        );
+        advanced += 1;
+        broadcastToAllOnline({
+          type: 'space_heir_advanced',
+          space_id: row.space_id,
+          current_heir_index: nextIndex,
+          current_heir_window_ends_at: nextWindowEnd,
+          grace_ends_at: row.grace_ends_at,
+          old_founder_id: row.old_founder_id,
+        });
+      } catch (err) {
+        console.error('[Heir-1209-Tick] advance fehlgeschlagen für', row.space_id, err.message);
+      }
+    }
+  }
+  return { advanced, expired };
+}
+
+// Heir akzeptiert die Übernahme: Server schwenkt gruender_id in public_spaces
+// + space_subscriptions auf den neuen Founder, markiert status='heir_accepted'.
+// Der Client triggert P2P-Sync an alle Mitglieder (Founder-Wechsel auf der
+// Space-Datenstruktur). Server vertraut der Selbst-Auswahl — er kennt die
+// Mitgliedschaft nicht und prüft sie auch nicht (Privacy / P2P).
+function acceptHeirOnServer(spaceId, newFounderId) {
+  if (!db || !spaceId || !newFounderId) return { ok: false, error: 'bad_input' };
+  const row = loadFounderDeletion(spaceId);
+  if (!row) return { ok: false, error: 'not_found' };
+  if (row.status !== 'awaiting_heir') return { ok: false, error: 'not_awaiting' };
+  const nowIso = new Date().toISOString();
+  try {
+    db.run(
+      `UPDATE space_founder_deleted
+         SET status = 'heir_accepted', resolved_at = ?, resolved_by = ?
+       WHERE space_id = ?`,
+      [nowIso, newFounderId, spaceId]
+    );
+  } catch (err) {
+    return { ok: false, error: 'update_failed', detail: err.message };
+  }
+  // gruender_id-Swap in public_spaces + space_subscriptions, damit die
+  // bestehenden Server-Pfade (Pay-Top-Up, FSK-Heartbeat, Calendar-Feed etc.)
+  // auf den neuen Founder zeigen.
+  try {
+    db.run(`UPDATE public_spaces SET gruender_id = ? WHERE space_id = ?`, [newFounderId, spaceId]);
+  } catch {}
+  try {
+    db.run(`UPDATE space_subscriptions SET gruender_id = ?, updated_at = ? WHERE space_id = ?`,
+      [newFounderId, nowIso, spaceId]);
+  } catch {}
+  try {
+    db.run(`UPDATE join_requests SET gruender_id = ? WHERE space_id = ? AND gruender_id = ?`,
+      [newFounderId, spaceId, row.old_founder_id]);
+  } catch {}
+  broadcastToAllOnline({
+    type: 'space_heir_accepted',
+    space_id: spaceId,
+    new_founder_id: newFounderId,
+    old_founder_id: row.old_founder_id,
+    resolved_at: nowIso,
+  });
+  return { ok: true };
+}
+
+// Heir lehnt ab: Server springt sofort auf den nächsten Index + frisches
+// 14-Tage-Fenster (Restzeit-Cap). Broadcast wie beim Cron-Tick.
+function declineHeirOnServer(spaceId, declinerId) {
+  if (!db || !spaceId || !declinerId) return { ok: false, error: 'bad_input' };
+  const row = loadFounderDeletion(spaceId);
+  if (!row) return { ok: false, error: 'not_found' };
+  if (row.status !== 'awaiting_heir') return { ok: false, error: 'not_awaiting' };
+  const nowMs = Date.now();
+  const nextIndex = row.current_heir_index + 1;
+  const nextWindowEnd = computeNextHeirWindowEnd(nowMs, row.grace_ends_at);
+  try {
+    db.run(
+      `UPDATE space_founder_deleted
+         SET current_heir_index = ?, current_heir_window_ends_at = ?
+       WHERE space_id = ?`,
+      [nextIndex, nextWindowEnd, spaceId]
+    );
+  } catch (err) {
+    return { ok: false, error: 'update_failed', detail: err.message };
+  }
+  broadcastToAllOnline({
+    type: 'space_heir_advanced',
+    space_id: spaceId,
+    current_heir_index: nextIndex,
+    current_heir_window_ends_at: nextWindowEnd,
+    grace_ends_at: row.grace_ends_at,
+    old_founder_id: row.old_founder_id,
+    declined_by: declinerId,
+  });
+  return { ok: true, current_heir_index: nextIndex, current_heir_window_ends_at: nextWindowEnd };
+}
+
+// Broadcast an alle Online-Sockets. Wird für die Heir-Signale benutzt: Server
+// weiß nicht, welche User Mitglied in welchem Raum sind (P2P), also breit
+// fluten — die Clients filtern lokal anhand ihrer eigenen Space-Liste.
+function broadcastToAllOnline(msg) {
+  const payload = JSON.stringify(msg);
+  for (const sockets of onlineUsers.values()) {
+    if (!sockets) continue;
+    for (const ws of sockets) {
+      try {
+        if (ws.readyState === 1) ws.send(payload);
+      } catch {}
+    }
+  }
 }
 
 // ── Aufgabe 1176: Soft-Block-Mechanik ────────────────────────────────────────
@@ -1489,6 +1824,11 @@ function runMaintenanceTick() {
   runSpacePayStatusTickSubC().catch((err) => {
     console.error('[Space-Pay-Tick-1168c] unerwarteter Fehler:', err.message);
   });
+  // Aufgabe 1209: Erben-Übergabe-Tick — 14-Tage-Fenster pro Erbe weitersteuern,
+  // 60-Tage-Frist final löschen.
+  try { runHeirTransitionTick(); } catch (err) {
+    console.error('[Heir-1209-Tick] unerwarteter Fehler:', err.message);
+  }
   // Aufgabe 1176: Soft-Blocks mit abgelaufenem expires_at auf 'expired' setzen.
   try { markExpiredSoftBlocks(); } catch (err) {
     console.error('[Soft-Block-1176] Tick-Aufruf fehlgeschlagen:', err.message);
@@ -2768,6 +3108,106 @@ const server = createServer(async (req, res) => {
     } catch (err) {
       console.error('[Space-Pay-1168c] pay error:', err.message);
       res.writeHead(400); res.end();
+    }
+    return;
+  }
+
+  // ── Aufgabe 1209: Erben-Übergabe-Endpoints ───────────────────────────────
+  // GET /spaces/founder-deletion-status?space_ids=A,B,C → liefert für jede
+  //   übergebene space_id den aktuellen Übergabe-Stand (awaiting_heir). Wird
+  //   vom Client beim Reconnect oder beim ersten Öffnen genutzt, um den WS-
+  //   Push nachzuholen, der ggf. verpasst wurde.
+  // POST /spaces/:id/heir-accept body { aregoland_id } → Heir akzeptiert.
+  //   Server schwenkt gruender_id in public_spaces + space_subscriptions auf
+  //   den neuen Founder, markiert status='heir_accepted', broadcastet.
+  // POST /spaces/:id/heir-decline body { aregoland_id } → Heir lehnt ab.
+  //   Server stuft current_heir_index hoch, frisches 14-Tage-Fenster
+  //   (Restzeit-Cap bei grace_ends_at), broadcastet.
+  if (req.method === 'GET' && req.url?.startsWith('/spaces/founder-deletion-status')) {
+    try {
+      const url = new URL(req.url, `http://localhost:${PORT}`);
+      const ids = (url.searchParams.get('space_ids') ?? '')
+        .split(',')
+        .map(s => s.trim())
+        .filter(Boolean);
+      const result = {};
+      if (ids.length) {
+        for (const id of ids) {
+          const fd = loadFounderDeletion(id);
+          if (fd && fd.status === 'awaiting_heir') {
+            result[id] = fd;
+          }
+        }
+      } else {
+        for (const fd of listFounderDeletions({ statusFilter: 'awaiting_heir' })) {
+          result[fd.space_id] = fd;
+        }
+      }
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ deletions: result }));
+    } catch (err) {
+      console.error('[Heir-1209] status-Endpoint Fehler:', err.message);
+      res.writeHead(500, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ error: 'status_failed' }));
+    }
+    return;
+  }
+
+  const heirAcceptMatch = req.method === 'POST' && req.url?.match(/^\/spaces\/([^/]+)\/heir-accept$/);
+  if (heirAcceptMatch) {
+    const spaceId = decodeURIComponent(heirAcceptMatch[1]);
+    try {
+      const body = await readBody(req);
+      const { aregoland_id } = JSON.parse(body || '{}');
+      if (!aregoland_id) {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'aregoland_id erforderlich' }));
+        return;
+      }
+      const result = acceptHeirOnServer(spaceId, aregoland_id);
+      if (!result.ok) {
+        res.writeHead(result.error === 'not_found' ? 404 : 409, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: result.error }));
+        return;
+      }
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ ok: true, space_id: spaceId, new_founder_id: aregoland_id }));
+    } catch (err) {
+      console.error('[Heir-1209] accept error:', err.message);
+      res.writeHead(400, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ error: 'bad_request' }));
+    }
+    return;
+  }
+
+  const heirDeclineMatch = req.method === 'POST' && req.url?.match(/^\/spaces\/([^/]+)\/heir-decline$/);
+  if (heirDeclineMatch) {
+    const spaceId = decodeURIComponent(heirDeclineMatch[1]);
+    try {
+      const body = await readBody(req);
+      const { aregoland_id } = JSON.parse(body || '{}');
+      if (!aregoland_id) {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'aregoland_id erforderlich' }));
+        return;
+      }
+      const result = declineHeirOnServer(spaceId, aregoland_id);
+      if (!result.ok) {
+        res.writeHead(result.error === 'not_found' ? 404 : 409, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: result.error }));
+        return;
+      }
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({
+        ok: true,
+        space_id: spaceId,
+        current_heir_index: result.current_heir_index,
+        current_heir_window_ends_at: result.current_heir_window_ends_at,
+      }));
+    } catch (err) {
+      console.error('[Heir-1209] decline error:', err.message);
+      res.writeHead(400, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ error: 'bad_request' }));
     }
     return;
   }

@@ -32,7 +32,8 @@ import { Html5Qrcode } from "html5-qrcode";
 import { DndContext, closestCenter, PointerSensor, TouchSensor, useSensor, useSensors, useDraggable, useDroppable, DragOverlay, type DragEndEvent, type DragStartEvent } from "@dnd-kit/core";
 import { SortableContext, verticalListSortingStrategy, useSortable, arrayMove } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
-import { registerPublicSpace, unregisterPublicSpace, searchPublicSpaces, fetchPublicTags, maybeHeartbeat, sendJoinRequest, fetchJoinRequests, respondJoinRequest, loadPendingRequests, savePendingRequest, removePendingRequest, sendSpaceSync, redeemFskCode, maybeFskHeartbeat, enableCaldavToken, disableCaldavToken, buildCaldavFeedUrl, initSpaceSubscription, fetchSpaceSubscription, paySpaceSubscription, setSpaceAutoRenew, checkUrlSlugAvailable, fetchSpaceUrlRequest, submitSpaceUrlRequest, type PublicSpace, type JoinRequest, type PendingJoinRequest, type SpaceSyncPayload, type SpaceFeatures, type SpaceReport, type SpaceUrlRequest, type UrlSlugReason } from "@/app/lib/spaces-api";
+import { registerPublicSpace, unregisterPublicSpace, searchPublicSpaces, fetchPublicTags, maybeHeartbeat, sendJoinRequest, fetchJoinRequests, respondJoinRequest, loadPendingRequests, savePendingRequest, removePendingRequest, sendSpaceSync, redeemFskCode, maybeFskHeartbeat, enableCaldavToken, disableCaldavToken, buildCaldavFeedUrl, initSpaceSubscription, fetchSpaceSubscription, paySpaceSubscription, setSpaceAutoRenew, checkUrlSlugAvailable, fetchSpaceUrlRequest, submitSpaceUrlRequest, acceptHeir, declineHeir, type PublicSpace, type JoinRequest, type PendingJoinRequest, type SpaceSyncPayload, type SpaceFeatures, type SpaceReport, type SpaceUrlRequest, type UrlSlugReason } from "@/app/lib/spaces-api";
+import { isCurrentHeir, buildEffectiveHeirOrder } from "@/app/lib/space-heirs";
 import { applyTopUpToSpacePayState, effectiveSpacePayStatus, ensureSpacePayState, makeInitialSpacePayState, spaceDeleteDaysRemaining, spaceGraceDaysRemaining, spaceShowsGraceBanner, spaceShowsSuspendedOverlay, spaceWritesAllowed, type SpacePayStatus } from "@/app/auth/space-subscription";
 import { setSoftBlock, listSoftBlocks, revokeSoftBlock, findActiveBlock as findActiveSoftBlock, formatBlockExpiry, type SoftBlock, type SoftBlockScope, type SoftBlockSuggestion } from "@/app/lib/soft-blocks";
 import { setSpaceBan, listSpaceBansForSpace, revokeSpaceBan, type SpaceBan } from "@/app/lib/space-bans";
@@ -329,6 +330,18 @@ interface Space {
   founderLastSeen?: string;
   heirOrder?: string[];
   inactivitySuccessionDays?: number;
+  // Aufgabe 1209: Erben-Übergabe-Stand nach Hard-Delete des Gründer-Kontos.
+  // Server-getrieben: setzt sich beim Empfang von `space_founder_deleted` /
+  // `space_heir_advanced`, geht weg beim `space_heir_accepted` /
+  // `space_grace_expired`. Banner-UI im Detail-View liest daraus.
+  founderDeletion?: {
+    oldFounderId: string;
+    founderDeletedAt: string;
+    graceEndsAt: string;
+    currentHeirIndex: number;
+    currentHeirWindowEndsAt: string;
+    reason?: string;
+  };
 }
 
 // Aufgabe 1173a: Default-Schwelle bis Auto-Succession greift (in Tagen).
@@ -5354,6 +5367,108 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                 <div className="bg-gray-800/70 border border-gray-700/50 rounded-xl px-3 py-2 flex items-start gap-2.5">
                   <UserPlus size={14} className="text-gray-400 shrink-0 mt-0.5" />
                   <p className="text-[11px] text-gray-300 leading-snug">{t('spaces.guestBanner')}</p>
+                </div>
+              );
+            })()}
+
+            {/* Aufgabe 1209: Erben-Übergabe-Banner. Sichtbar in allen Tabs des
+                Detail-Views, solange founderDeletion gesetzt ist. Zwei Varianten:
+                — Ich bin der aktuelle Heir (laut buildEffectiveHeirOrder +
+                  currentHeirIndex) → Bestätigen/Ablehnen-Buttons + Resttage.
+                — Sonst → reiner Info-Banner mit Restzeit der 60-Tage-Frist. */}
+            {selectedSpace.founderDeletion && identity && (() => {
+              const fd = selectedSpace.founderDeletion!;
+              const myId = identity.aregolandId;
+              const amHeir = isCurrentHeir(
+                myId,
+                selectedSpace.members,
+                selectedSpace.heirOrder,
+                fd.oldFounderId,
+                fd.currentHeirIndex,
+              );
+              const nowMs = Date.now();
+              const graceMs = new Date(fd.graceEndsAt).getTime();
+              const windowMs = new Date(fd.currentHeirWindowEndsAt).getTime();
+              const daysToGrace = Math.max(0, Math.ceil((graceMs - nowMs) / (24 * 60 * 60 * 1000)));
+              const daysToWindow = Math.max(0, Math.ceil((windowMs - nowMs) / (24 * 60 * 60 * 1000)));
+              const effectiveHeirs = buildEffectiveHeirOrder(selectedSpace.members, selectedSpace.heirOrder, fd.oldFounderId);
+              const noHeirsAtAll = effectiveHeirs.length === 0;
+              const handleAccept = async () => {
+                if (!confirm(t('spaces.heirAcceptConfirm', { name: selectedSpace.name }))) return;
+                const ok = await acceptHeir(selectedSpace.id, myId);
+                if (!ok) {
+                  onShowToast?.(t('spaces.heirAcceptFailed'), 'info');
+                  return;
+                }
+                const updated: Space = {
+                  ...selectedSpace,
+                  founderId: myId,
+                  founderLastSeen: new Date().toISOString(),
+                  members: selectedSpace.members.map(m => {
+                    if (m.aregolandId === myId) return { ...m, role: "founder" as SpaceRole };
+                    if (m.aregolandId === fd.oldFounderId) return { ...m, role: "admin" as SpaceRole };
+                    return m;
+                  }),
+                  founderDeletion: undefined,
+                };
+                delete (updated as any).founderDeletion;
+                updateSpace(updated);
+                for (const m of updated.members) {
+                  if (m.aregolandId !== myId) {
+                    sendSpaceSync(m.aregolandId, buildSyncPayload(updated)).catch(() => {});
+                  }
+                }
+                onShowToast?.(t('spaces.heirAcceptedToast', { name: selectedSpace.name }), 'info');
+              };
+              const handleDecline = async () => {
+                if (!confirm(t('spaces.heirDeclineConfirm', { name: selectedSpace.name }))) return;
+                const result = await declineHeir(selectedSpace.id, myId);
+                if (!result.ok) {
+                  onShowToast?.(t('spaces.heirDeclineFailed'), 'info');
+                  return;
+                }
+                onShowToast?.(t('spaces.heirDeclinedToast'), 'info');
+              };
+              if (amHeir) {
+                return (
+                  <div className="bg-yellow-500/10 border border-yellow-500/40 rounded-xl p-4 space-y-3">
+                    <div className="flex gap-3 items-start">
+                      <Crown size={20} className="text-yellow-400 shrink-0 mt-0.5" />
+                      <div className="flex-1 text-sm">
+                        <p className="font-semibold text-yellow-300">{t('spaces.heirBannerTitle')}</p>
+                        <p className="text-xs text-yellow-200/80 mt-0.5 leading-relaxed">
+                          {t('spaces.heirBannerHeirDesc', { name: selectedSpace.name, days: daysToWindow })}
+                        </p>
+                      </div>
+                    </div>
+                    <div className="flex gap-2">
+                      <button
+                        onClick={handleAccept}
+                        className="flex-1 bg-yellow-600 hover:bg-yellow-500 text-white font-semibold py-2 rounded-lg text-sm"
+                      >
+                        {t('spaces.heirAcceptButton')}
+                      </button>
+                      <button
+                        onClick={handleDecline}
+                        className="flex-1 bg-gray-700 hover:bg-gray-600 text-gray-200 font-medium py-2 rounded-lg text-sm"
+                      >
+                        {t('spaces.heirDeclineButton')}
+                      </button>
+                    </div>
+                  </div>
+                );
+              }
+              return (
+                <div className="bg-gray-800/70 border border-gray-700/50 rounded-xl p-3 flex gap-3 items-start">
+                  <Crown size={16} className="text-yellow-400 shrink-0 mt-0.5" />
+                  <div className="flex-1 text-xs text-gray-300 leading-relaxed">
+                    <p className="font-medium text-gray-200">{t('spaces.heirBannerObserverTitle')}</p>
+                    <p className="mt-0.5">
+                      {noHeirsAtAll
+                        ? t('spaces.heirBannerNoCandidates', { days: daysToGrace })
+                        : t('spaces.heirBannerObserverDesc', { days: daysToGrace })}
+                    </p>
+                  </div>
                 </div>
               );
             })()}
