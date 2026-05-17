@@ -493,6 +493,20 @@ async function initDb() {
   // (Counter sitzen in lifetime_counters), erleichtert aber forensische Checks.
   try { db.run(`ALTER TABLE deleted_aregoland_ids ADD COLUMN deletion_reason TEXT DEFAULT NULL`); } catch {}
 
+  // Aufgabe 1212: Hash-Spur für EUDI-Wiederbelebung. Wenn der Auto-Cleanup eine
+  // EUDI-verknüpfte Gruppe komplett löscht, bleibt nur der Hash hier als Marker
+  // — kein Klartext, keine alten Daten. `/eudi/recover` antwortet bei Treffer
+  // mit `previously_existed:true`, damit der Client einen Wiederbeleben-Dialog
+  // anzeigen kann (neue ID, alte ID wird nicht zurückgeholt). Kein TTL: die
+  // Spur soll Jahre überdauern, weil EUDI-Wiederbelebung jederzeit möglich
+  // sein muss. Wird beim erfolgreichen `/eudi/register` gelöscht (User ist da).
+  db.run(`
+    CREATE TABLE IF NOT EXISTS deleted_eudi_traces (
+      eudi_hash  TEXT PRIMARY KEY,
+      deleted_at TEXT NOT NULL
+    )
+  `);
+
   // Aufgabe 1138: Lifetime-Counter (KV) — kumulative Zähler, die aus den jetzigen
   // Tabellen nicht rekonstruiert werden können (gelöschte IDs/Räume/Hashes).
   // Wird beim Snapshot ausgewertet, niemals zurückgesetzt.
@@ -1002,22 +1016,28 @@ function computeStatsSnapshot() {
   writeSnapshotValue('monthly_costs_eur', STATS_MONTHLY_COSTS_EUR, now);
 }
 
-// Auto-Cleanup-Cron (Aufgabe 1137c, Variante C): durchsetzt 14/90-Tage-Inaktivität.
+// Auto-Cleanup-Cron (Aufgabe 1212, ersetzt 1137c Variante C): durchsetzt
+// Inaktivitäts-Fristen 14d-Cancel + 180d/365d-Löschung mit EUDI-Differenzierung.
 // Frist-Logik:
 //   * EUDI-Hash vorhanden → Gruppen-MAX(letzter_heartbeat) über alle verknüpften
 //     Aregoland-IDs entscheidet. Solange ein Gerät einen Heartbeat sendet, läuft
 //     kein Timer für die ganze Gruppe.
 //   * Kein EUDI-Hash → Frist pro Aregoland-ID.
 // Aktionen:
-//   * effective_hb < 14 d → abo_status='expired' + cancelPlayBillingSubscription-Stub
-//   * effective_hb < 90 d → deleteAccountForUser (gleicher Pfad wie Sub a 1137a),
-//     pro EUDI-Gruppe genau einmal (deleteAccountForUser räumt die ganze Gruppe).
+//   * effective_hb < 14 d → abo_status='grace' + cancelPlayBillingSubscription-Stub
+//     (Billing-Höflichkeit, EUDI-unabhängig — niemanden weiterbelasten, der nicht da ist)
+//   * effective_hb < 365 d (mit EUDI) → deleteAccountForUser + Hash-Spur in
+//     deleted_eudi_traces. 1 Jahr, weil EUDI-Wiederbelebung jederzeit möglich.
+//   * effective_hb < 180 d (ohne EUDI) → deleteAccountForUser. 6 Monate
+//     (Korridor-Maximum 3-6 Monate), kulanter weil ohne EUDI kein Recovery-Pfad.
+//   * Tag-Lösch-Treffer hat Vorrang vor Tag-14 (gelöschte ID braucht kein Cancel).
 // Idempotent: ein Folge-Lauf findet keine neuen Kandidaten.
 export async function runAutoCleanup1137c() {
   if (!db) return { cancelled: 0, deleted: 0 };
   const now = Date.now();
   const cutoff14Ms = now - 14 * 24 * 60 * 60 * 1000;
-  const cutoff90Ms = now - 90 * 24 * 60 * 60 * 1000;
+  const cutoffNoEudiMs = now - 180 * 24 * 60 * 60 * 1000;   // 6 Monate (Aufgabe 1212)
+  const cutoffWithEudiMs = now - 365 * 24 * 60 * 60 * 1000; // 1 Jahr (Aufgabe 1212)
 
   // user_auth einlesen — Heartbeat + Abo-Status + Legacy-EUDI-Hash pro ID.
   let authRows;
@@ -1053,8 +1073,8 @@ export async function runAutoCleanup1137c() {
   }
 
   const toCancel = new Set();           // Aregoland-IDs für Tag-14-Abo-Cancel
-  const groupsToDelete = new Set();     // EUDI-Gruppen für Tag-90-Löschung
-  const singlesToDelete = new Set();    // Aregoland-IDs ohne EUDI für Tag-90-Löschung
+  const groupsToDelete = new Set();     // EUDI-Gruppen für 365d-Löschung
+  const singlesToDelete = new Set();    // Aregoland-IDs ohne EUDI für 180d-Löschung
 
   for (const [aregolandId, aboStatus, hb, legacyHash] of authRows) {
     if (!aregolandId || !hb) continue;
@@ -1063,17 +1083,20 @@ export async function runAutoCleanup1137c() {
     const effectiveMs = Date.parse(effectiveHb);
     if (Number.isNaN(effectiveMs)) continue;
 
-    if (effectiveMs < cutoff90Ms) {
-      // Tag-90 hat Vorrang — Cancel-Schritt entfällt, weil die ID ohnehin weg ist.
+    const deleteCutoff = hash ? cutoffWithEudiMs : cutoffNoEudiMs;
+    if (effectiveMs < deleteCutoff) {
+      // Lösch-Frist hat Vorrang — Cancel-Schritt entfällt, weil die ID ohnehin weg ist.
       if (hash) groupsToDelete.add(hash);
       else singlesToDelete.add(aregolandId);
-    } else if (effectiveMs < cutoff14Ms && aboStatus !== 'expired') {
+    } else if (effectiveMs < cutoff14Ms && aboStatus !== 'expired' && aboStatus !== 'grace') {
       toCancel.add(aregolandId);
     }
   }
 
   let deleted = 0;
   // Pro EUDI-Gruppe genau einmal: ein beliebiger Member trägt die Löschung.
+  // Hash-Spur in deleted_eudi_traces VOR der Löschung schreiben — purgeSingleAregolandId
+  // räumt eudi_identity_link mit weg, danach wäre der Hash-Bezug nicht mehr da.
   for (const hash of groupsToDelete) {
     let initiator = null;
     for (const [id, , , legacyHash] of authRows) {
@@ -1081,6 +1104,15 @@ export async function runAutoCleanup1137c() {
       if (h === hash) { initiator = id; break; }
     }
     if (!initiator) continue;
+    try {
+      db.run(
+        `INSERT INTO deleted_eudi_traces (eudi_hash, deleted_at) VALUES (?, ?)
+         ON CONFLICT(eudi_hash) DO UPDATE SET deleted_at = excluded.deleted_at`,
+        [hash, new Date().toISOString()]
+      );
+    } catch (err) {
+      console.error('[Auto-Cleanup-1137c] Hash-Spur-Insert fehlgeschlagen für', hash, err.message);
+    }
     try {
       const res = await deleteAccountForUser(initiator, { reason: 'auto_cleanup' });
       deleted += res?.deleted_count || 0;
@@ -1815,14 +1847,14 @@ function runMaintenanceTick() {
   db.run(`DELETE FROM fsk_approved_spaces WHERE letzter_heartbeat < ?`, [fskCutoff]);
   // FSK: abgelaufene, nicht eingelöste Codes entfernen
   db.run(`DELETE FROM fsk_approved_spaces WHERE code_eingeloest = 0 AND code_gueltig_bis < ?`, [now]);
-  // Auto-Cleanup 14/90 (Aufgabe 1137c): Inaktivitäts-Fristen durchsetzen.
-  // EUDI-Gruppen-Ebene wenn EUDI-Hash vorhanden, sonst pro Aregoland-ID.
+  // Auto-Cleanup 14d/180d/365d (Aufgabe 1212, abgelöst 1137c): Inaktivitäts-Fristen
+  // durchsetzen. EUDI-Gruppen-Ebene wenn EUDI-Hash vorhanden, sonst pro Aregoland-ID.
   // Fire-and-forget — Cron-Tick wartet nicht auf das Cleanup-Promise.
   runAutoCleanup1137c().catch((err) => {
     console.error('[Auto-Cleanup-1137c] unerwarteter Fehler:', err.message);
   });
   // Aufgabe 1168 Sub b: Pay-Status-Maschine (Karenz 7d → Sperre 30d → Lösch).
-  // Eigene Timer-Achse über abo_gueltig_bis, läuft parallel zum 14/90-Inaktivitäts-Cron.
+  // Eigene Timer-Achse über abo_gueltig_bis, läuft parallel zum Inaktivitäts-Cron (1212).
   runPayStatusTickSubB().catch((err) => {
     console.error('[Pay-Tick-1168b] unerwarteter Fehler:', err.message);
   });
@@ -1871,7 +1903,7 @@ function runMaintenanceTick() {
 }
 setInterval(runMaintenanceTick, 60 * 60 * 1000).unref(); // stündlich (war: täglich; ARE-341 fordert 1h-Intervall)
 // Aufgabe 1137c: Beim Server-Start einmal nach 60 s — verhindert, dass
-// auf-restartete Server eine volle Stunde lang den 14/90-Cleanup-Cron verpassen.
+// auf-restartete Server eine volle Stunde lang den Inaktivitäts-Cleanup-Cron verpassen.
 setTimeout(runMaintenanceTick, 60_000).unref();
 
 // ── In-Memory Stores ──────────────────────────────────────────────────────────
@@ -5054,7 +5086,7 @@ const server = createServer(async (req, res) => {
       })) : [];
 
       // Aufgabe 1137c: `/whoami` ist der Polling-Endpoint der App. Heartbeat
-      // hier mit-aktualisieren, damit der 14/90-Cleanup-Cron eine ID nicht
+      // hier mit-aktualisieren, damit der Inaktivitäts-Cleanup-Cron eine ID nicht
       // als „inaktiv" wertet, wenn nur die WS-Verbindung gerade nicht offen ist.
       try {
         db.run(
@@ -5965,6 +5997,10 @@ const server = createServer(async (req, res) => {
         touchIdentityLastSeen(normalized, aregoland_id);
       }
 
+      // Aufgabe 1212: Hash-Spur löschen — User ist mit neuer ID zurück, der
+      // „du hattest hier mal eine ID"-Hinweis hat seinen Zweck erfüllt.
+      try { db.run(`DELETE FROM deleted_eudi_traces WHERE eudi_hash = ?`, [normalized]); } catch {}
+
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ ok: true }));
     } catch {
@@ -6008,8 +6044,21 @@ const server = createServer(async (req, res) => {
       }
 
       if (!aregolandId) {
+        // Aufgabe 1212: Hash-Spur prüfen — wenn unter diesem EUDI-Hash schon mal
+        // ein Konto existierte (vom Auto-Cleanup gelöscht), bekommt der Client
+        // `previously_existed:true` und kann „Wiederbeleben?"-Dialog zeigen.
+        // Wiederbeleben = neue Aregoland-ID unter diesem EUDI-Hash; alte ID
+        // bleibt gelöscht (Tombstone schützt für 30d gegen Resurrection).
+        let previouslyExisted = false;
+        try {
+          const trace = db.exec(
+            `SELECT 1 FROM deleted_eudi_traces WHERE eudi_hash = ? LIMIT 1`,
+            [normalized]
+          );
+          previouslyExisted = !!(trace.length && trace[0].values.length);
+        } catch {}
         res.writeHead(200, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ found: false }));
+        res.end(JSON.stringify({ found: false, previously_existed: previouslyExisted }));
         return;
       }
 
