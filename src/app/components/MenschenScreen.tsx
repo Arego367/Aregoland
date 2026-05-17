@@ -1,8 +1,21 @@
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Phone, Video, PhoneMissed, MessageSquare, Users, BellOff, X, ShieldCheck, Search, UserPlus, Ban } from "lucide-react";
+import {
+  Phone, Video, PhoneMissed, MessageSquare, Users, BellOff, X, ShieldCheck,
+  Search, UserPlus, Ban, Plus, MoreVertical, Lock, ArrowDownAZ, Pencil, Check,
+} from "lucide-react";
+import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
+import {
+  DndContext, closestCenter, PointerSensor, TouchSensor, useSensor, useSensors,
+  type DragEndEvent,
+} from "@dnd-kit/core";
+import {
+  SortableContext, useSortable, arrayMove, horizontalListSortingStrategy,
+} from "@dnd-kit/sortable";
+import { CSS } from "@dnd-kit/utilities";
 import AppHeader from "./AppHeader";
 import { AddContactModal } from "./AddContactModal";
+import { MenschenTabEditor } from "./MenschenTabEditor";
 import { ImageWithFallback } from "@/app/components/ImageWithFallback";
 import { isChildLocked } from "@/app/lib/child-lock";
 import { loadMenschenEntries, type MenschenEntry, type MenschenLastActivity } from "@/app/lib/menschen";
@@ -10,6 +23,12 @@ import { getRoomFloatingSettings, loadHiddenCallingMemberIds } from "@/app/lib/m
 import { loadHiddenCallingGroupIds } from "@/app/lib/menschen-groups";
 import { searchMenschen, totalHits, type MessageHit, type CallHit } from "@/app/lib/menschen-search";
 import { loadContacts, blockContact, type StoredContact } from "@/app/auth/contacts";
+import {
+  type MenschenTab, type MenschenSortMode,
+  DEFAULT_TAB_ID, MAX_USER_TABS,
+  loadTabs, saveTabs, loadActiveTabId, saveActiveTabId,
+  entryMatchesFilter, sortByMode,
+} from "@/app/lib/menschen-tabs";
 import type { UserIdentity } from "@/app/auth/identity";
 
 interface MenschenScreenProps {
@@ -118,6 +137,13 @@ function ActivityLine({ activity, t }: { activity: MenschenLastActivity; t: (k: 
   );
 }
 
+const SORT_LABEL_KEYS: Record<MenschenSortMode, string> = {
+  activity: "menschen.sort.activity",
+  calls: "menschen.sort.calls",
+  az: "menschen.sort.az",
+  za: "menschen.sort.za",
+};
+
 export default function MenschenScreen({
   onBack,
   onOpenProfile,
@@ -147,6 +173,11 @@ export default function MenschenScreen({
   // dieser Menge bekommen die „Unbekannt"-Markierung. Refresh bei Kontakt-
   // Änderungen via 'aregoland-contacts-changed'.
   const [contactIds, setContactIds] = useState<Set<string>>(() => new Set(loadContacts().map((c) => c.aregolandId)));
+  // 1187: Reiter-System (4.3/4.4) — Tabs mit eigenem Filter + Sortier-Modus.
+  const [tabs, setTabs] = useState<MenschenTab[]>(() => loadTabs());
+  const [activeTabId, setActiveTabId] = useState<string>(() => loadActiveTabId());
+  const [tabEditorOpen, setTabEditorOpen] = useState(false);
+  const [tabEditorEditing, setTabEditorEditing] = useState<MenschenTab | null>(null);
 
   useEffect(() => {
     setEntries(loadMenschenEntries());
@@ -168,13 +199,39 @@ export default function MenschenScreen({
     };
   }, []);
 
+  // 1187: Reiter persistieren, sobald sie sich ändern.
+  useEffect(() => { saveTabs(tabs); }, [tabs]);
+  useEffect(() => { saveActiveTabId(activeTabId); }, [activeTabId]);
+
+  // 1187: Falls der aktive Reiter weg ist (z.B. nach Löschen), auf Default zurück.
+  useEffect(() => {
+    if (!tabs.some((tab) => tab.id === activeTabId)) {
+      setActiveTabId(DEFAULT_TAB_ID);
+    }
+  }, [tabs, activeTabId]);
+
   // FSK-Hardlock (4.9): auf Kind-Konten weiterhin nur freigegebene Kontakte.
   const childLocked = useMemo(() => isChildLocked(), [entriesVersion]);
 
+  // 1187: Aktiver Reiter (Fallback Default), gefilterte + sortierte Liste.
+  const activeTab = useMemo<MenschenTab>(
+    () => tabs.find((tab) => tab.id === activeTabId) ?? tabs[0] ?? { id: DEFAULT_TAB_ID, label: "", isDefault: true, filter: { kinds: [], categories: [], groupIds: [], roomIds: [] }, sortMode: "activity" },
+    [tabs, activeTabId],
+  );
+  const visibleEntries = useMemo(
+    () => entries.filter((entry) => entryMatchesFilter(entry, activeTab.filter)),
+    [entries, activeTab],
+  );
+  const displayEntries = useMemo(
+    () => sortByMode(visibleEntries, activeTab.sortMode),
+    [visibleEntries, activeTab.sortMode],
+  );
+
   const searchActive = searchQuery.trim().length > 0;
+  // 1187: Reiter-Filter wirkt auch auf Suche — visibleEntries statt entries.
   const searchResults = useMemo(
-    () => (searchActive ? searchMenschen(searchQuery, entries) : null),
-    [searchQuery, entries, searchActive],
+    () => (searchActive ? searchMenschen(searchQuery, visibleEntries) : null),
+    [searchQuery, visibleEntries, searchActive],
   );
 
   // 1146b: Klick auf „Blockieren" — Sender wandert in die Blocklist, sein
@@ -184,6 +241,59 @@ export default function MenschenScreen({
     blockContact(entry.id);
     setEntries((prev) => prev.filter((e) => e.id !== entry.id));
   };
+
+  // 1187: Reiter-Mutationen.
+  const userTabs = useMemo(() => tabs.filter((tab) => tab.id !== DEFAULT_TAB_ID), [tabs]);
+  const userTabCount = userTabs.length;
+
+  const handleSaveTab = useCallback((tab: MenschenTab) => {
+    setTabs((prev) => {
+      const idx = prev.findIndex((t) => t.id === tab.id);
+      if (idx >= 0) {
+        const copy = prev.slice();
+        copy[idx] = tab;
+        return copy;
+      }
+      // Neu — Default bleibt Index 0, neuer Reiter ans Ende.
+      return [...prev, tab];
+    });
+    setActiveTabId(tab.id);
+  }, []);
+
+  const handleDeleteTab = useCallback((tabId: string) => {
+    if (tabId === DEFAULT_TAB_ID) return;
+    setTabs((prev) => prev.filter((t) => t.id !== tabId));
+    setActiveTabId((prev) => (prev === tabId ? DEFAULT_TAB_ID : prev));
+  }, []);
+
+  const handleSortMode = useCallback((mode: MenschenSortMode) => {
+    setTabs((prev) => prev.map((t) => (t.id === activeTabId ? { ...t, sortMode: mode } : t)));
+  }, [activeTabId]);
+
+  const openTabEditor = useCallback((tab: MenschenTab | null) => {
+    setTabEditorEditing(tab);
+    setTabEditorOpen(true);
+  }, []);
+
+  // 1187: dnd-kit für Drag-Sortierung der User-Reiter (Default bleibt fest links).
+  const sensors = useSensors(
+    useSensor(PointerSensor, { activationConstraint: { distance: 6 } }),
+    useSensor(TouchSensor, { activationConstraint: { delay: 200, tolerance: 8 } }),
+  );
+  const handleDragEnd = useCallback((event: DragEndEvent) => {
+    const { active, over } = event;
+    if (!over || active.id === over.id) return;
+    setTabs((prev) => {
+      const def = prev.find((t) => t.id === DEFAULT_TAB_ID);
+      const users = prev.filter((t) => t.id !== DEFAULT_TAB_ID);
+      const from = users.findIndex((t) => t.id === active.id);
+      const to = users.findIndex((t) => t.id === over.id);
+      if (from < 0 || to < 0) return prev;
+      const reordered = arrayMove(users, from, to);
+      return def ? [def, ...reordered] : reordered;
+    });
+  }, []);
+
   return (
     <div className="flex flex-col h-screen w-full bg-gray-900 text-white font-sans overflow-hidden">
       <AppHeader
@@ -208,6 +318,16 @@ export default function MenschenScreen({
             <span className="max-[480px]:hidden">{t("menschen.addContactBtn")}</span>
           </button>
         }
+        rightExtra={
+          <MenschenMenu
+            t={t}
+            activeTab={activeTab}
+            userTabCount={userTabCount}
+            onEditActive={() => openTabEditor(activeTab)}
+            onNewTab={() => openTabEditor(null)}
+            onSortMode={handleSortMode}
+          />
+        }
       />
 
       {childLocked && (
@@ -219,6 +339,44 @@ export default function MenschenScreen({
           </div>
         </div>
       )}
+
+      {/* 1187: Reiter-Bar — sticky zwischen Header und Suche. Default links, danach User-Reiter (drag-sortierbar), Plus rechts. */}
+      <div className="px-2 pt-1 bg-gray-900 border-b border-gray-800 sticky top-0 z-10">
+        <div className="flex items-stretch gap-1 overflow-x-auto">
+          <TabButton
+            tab={tabs.find((tb) => tb.id === DEFAULT_TAB_ID) ?? null}
+            active={activeTabId === DEFAULT_TAB_ID}
+            onClick={() => setActiveTabId(DEFAULT_TAB_ID)}
+            t={t}
+          />
+          <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleDragEnd}>
+            <SortableContext items={userTabs.map((tb) => tb.id)} strategy={horizontalListSortingStrategy}>
+              <div className="flex items-stretch gap-1">
+                {userTabs.map((tb) => (
+                  <SortableTab
+                    key={tb.id}
+                    tab={tb}
+                    active={activeTabId === tb.id}
+                    onClick={() => setActiveTabId(tb.id)}
+                    onEdit={() => openTabEditor(tb)}
+                    t={t}
+                  />
+                ))}
+              </div>
+            </SortableContext>
+          </DndContext>
+          {userTabCount < MAX_USER_TABS && (
+            <button
+              onClick={() => openTabEditor(null)}
+              title={t("menschen.menu.newTab")}
+              aria-label={t("menschen.menu.newTab")}
+              className="shrink-0 px-2.5 py-2 my-1 ml-1 rounded-lg text-gray-400 hover:text-white hover:bg-gray-800 transition-colors"
+            >
+              <Plus size={16} />
+            </button>
+          )}
+        </div>
+      </div>
 
       {/* 1021s: Suchleiste — sticky oberhalb der Liste */}
       <div className="px-3 py-2 bg-gray-900 border-b border-gray-800">
@@ -265,9 +423,18 @@ export default function MenschenScreen({
                 <p className="text-base font-medium text-gray-400 mb-1">{t("menschen.empty")}</p>
                 <p className="text-sm text-gray-600 max-w-xs">{t("menschen.emptyDesc")}</p>
               </div>
+            ) : displayEntries.length === 0 ? (
+              /* 1187: Reiter-Filter leert die Liste — eigener Leer-Zustand mit Hinweis. */
+              <div className="flex flex-col items-center justify-center py-20 text-center px-8">
+                <div className="bg-gray-800 p-5 rounded-full mb-4">
+                  <Search size={36} className="text-gray-600" />
+                </div>
+                <p className="text-base font-medium text-gray-400 mb-1">{t("menschen.tabEmpty")}</p>
+                <p className="text-sm text-gray-600 max-w-xs">{t("menschen.tabEmptyDesc")}</p>
+              </div>
             ) : (
               <ul className="divide-y divide-gray-800">
-                {entries.map((entry) => {
+                {displayEntries.map((entry) => {
                   const initials = getInitials(entry.name);
                   const isRoom = entry.kind === "room";
                   const roomMuted = isRoom && entry.roomId
@@ -393,7 +560,182 @@ export default function MenschenScreen({
           setEntries(loadMenschenEntries());
         }}
       />
+
+      {/* 1187: Reiter-Editor — Anlegen + Bearbeiten in einem Modal. */}
+      <MenschenTabEditor
+        open={tabEditorOpen}
+        editing={tabEditorEditing}
+        userTabCount={userTabCount}
+        onClose={() => setTabEditorOpen(false)}
+        onSave={handleSaveTab}
+        onDelete={handleDeleteTab}
+      />
     </div>
+  );
+}
+
+// ── 1187: Reiter-Bar-Bausteine ──────────────────────────────────────────────
+
+function TabButton({
+  tab, active, onClick, t,
+}: {
+  tab: MenschenTab | null;
+  active: boolean;
+  onClick: () => void;
+  t: (k: string, p?: Record<string, unknown>) => string;
+}) {
+  if (!tab) return null;
+  const label = tab.id === DEFAULT_TAB_ID
+    ? t("menschen.tabs.activity")
+    : tab.label.trim() || t("menschen.tabs.unnamed");
+  return (
+    <button
+      onClick={onClick}
+      className={`shrink-0 flex items-center gap-1.5 px-3 py-2 my-1 rounded-lg text-sm font-medium transition-colors border-b-2 ${
+        active
+          ? "text-white border-blue-500 bg-gray-800/50"
+          : "text-gray-400 border-transparent hover:text-white hover:bg-gray-800/40"
+      }`}
+    >
+      {tab.id === DEFAULT_TAB_ID && <Lock size={12} className="text-gray-500" aria-hidden="true" />}
+      <span className="truncate max-w-[140px]">{label}</span>
+    </button>
+  );
+}
+
+function SortableTab({
+  tab, active, onClick, onEdit, t,
+}: {
+  tab: MenschenTab;
+  active: boolean;
+  onClick: () => void;
+  onEdit: () => void;
+  t: (k: string, p?: Record<string, unknown>) => string;
+}) {
+  const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id: tab.id });
+  const style: React.CSSProperties = {
+    transform: CSS.Transform.toString(transform),
+    transition,
+    zIndex: isDragging ? 30 : undefined,
+    opacity: isDragging ? 0.85 : 1,
+  };
+  const label = tab.label.trim() || t("menschen.tabs.unnamed");
+  return (
+    <div
+      ref={setNodeRef}
+      style={style}
+      className={`shrink-0 flex items-stretch my-1 rounded-lg border-b-2 ${
+        active ? "border-blue-500 bg-gray-800/50" : "border-transparent"
+      }`}
+      {...attributes}
+    >
+      <button
+        onClick={onClick}
+        {...listeners}
+        className={`flex items-center gap-1.5 pl-3 pr-1 py-2 text-sm font-medium transition-colors rounded-l-lg ${
+          active ? "text-white" : "text-gray-400 hover:text-white hover:bg-gray-800/40"
+        }`}
+      >
+        <span className="truncate max-w-[140px]">{label}</span>
+      </button>
+      {active && (
+        <button
+          onClick={(e) => { e.stopPropagation(); onEdit(); }}
+          title={t("menschen.menu.editActive")}
+          aria-label={t("menschen.menu.editActive")}
+          className="px-1.5 text-gray-400 hover:text-white rounded-r-lg"
+        >
+          <Pencil size={12} />
+        </button>
+      )}
+    </div>
+  );
+}
+
+function MenschenMenu({
+  t, activeTab, userTabCount, onEditActive, onNewTab, onSortMode,
+}: {
+  t: (k: string, p?: Record<string, unknown>) => string;
+  activeTab: MenschenTab;
+  userTabCount: number;
+  onEditActive: () => void;
+  onNewTab: () => void;
+  onSortMode: (mode: MenschenSortMode) => void;
+}) {
+  const activeName = activeTab.id === DEFAULT_TAB_ID
+    ? t("menschen.tabs.activity")
+    : (activeTab.label.trim() || t("menschen.tabs.unnamed"));
+  const canAddMore = userTabCount < MAX_USER_TABS;
+  return (
+    <DropdownMenu.Root>
+      <DropdownMenu.Trigger asChild>
+        <button
+          title={t("menschen.menu.title")}
+          aria-label={t("menschen.menu.title")}
+          className="p-2 text-gray-300 hover:text-white hover:bg-white/10 rounded-full transition-colors"
+        >
+          <MoreVertical size={18} />
+        </button>
+      </DropdownMenu.Trigger>
+      <DropdownMenu.Portal>
+        <DropdownMenu.Content
+          className="min-w-[240px] bg-gray-800 rounded-xl shadow-2xl p-2 border border-gray-700 z-50"
+          sideOffset={8}
+          align="end"
+        >
+          <DropdownMenu.Label className="px-2 py-2 text-xs font-semibold text-gray-500 uppercase tracking-wider">
+            {t("menschen.menu.activeTab", { name: activeName })}
+          </DropdownMenu.Label>
+
+          <DropdownMenu.Item
+            onClick={onEditActive}
+            disabled={activeTab.id === DEFAULT_TAB_ID}
+            className="group flex items-center gap-3 px-3 py-2.5 text-sm text-gray-200 rounded-lg hover:bg-blue-600 hover:text-white outline-none cursor-pointer transition-colors data-[disabled]:opacity-40 data-[disabled]:cursor-not-allowed data-[disabled]:hover:bg-transparent data-[disabled]:hover:text-gray-200"
+          >
+            <Pencil size={16} />
+            <span className="font-medium">{t("menschen.menu.editActive")}</span>
+          </DropdownMenu.Item>
+
+          <DropdownMenu.Sub>
+            <DropdownMenu.SubTrigger className="group flex items-center gap-3 px-3 py-2.5 text-sm text-gray-200 rounded-lg hover:bg-blue-600 hover:text-white outline-none cursor-pointer transition-colors">
+              <ArrowDownAZ size={16} />
+              <span className="font-medium flex-1">{t("menschen.menu.sort")}</span>
+              <span className="text-xs text-gray-400 group-hover:text-blue-100">{t(SORT_LABEL_KEYS[activeTab.sortMode])}</span>
+            </DropdownMenu.SubTrigger>
+            <DropdownMenu.Portal>
+              <DropdownMenu.SubContent
+                className="min-w-[180px] bg-gray-800 rounded-xl shadow-2xl p-2 border border-gray-700 z-50"
+                sideOffset={4}
+                alignOffset={-4}
+              >
+                {(["activity", "calls", "az", "za"] as const).map((m) => (
+                  <DropdownMenu.Item
+                    key={m}
+                    onClick={() => onSortMode(m)}
+                    className="group flex items-center gap-2 px-3 py-2 text-sm text-gray-200 rounded-lg hover:bg-blue-600 hover:text-white outline-none cursor-pointer transition-colors"
+                  >
+                    {activeTab.sortMode === m ? <Check size={14} /> : <span className="w-[14px]" aria-hidden="true" />}
+                    <span className="font-medium">{t(SORT_LABEL_KEYS[m])}</span>
+                  </DropdownMenu.Item>
+                ))}
+              </DropdownMenu.SubContent>
+            </DropdownMenu.Portal>
+          </DropdownMenu.Sub>
+
+          <DropdownMenu.Separator className="my-1 h-px bg-gray-700" />
+
+          <DropdownMenu.Item
+            onClick={onNewTab}
+            disabled={!canAddMore}
+            className="group flex items-center gap-3 px-3 py-2.5 text-sm text-gray-200 rounded-lg hover:bg-blue-600 hover:text-white outline-none cursor-pointer transition-colors data-[disabled]:opacity-40 data-[disabled]:cursor-not-allowed data-[disabled]:hover:bg-transparent data-[disabled]:hover:text-gray-200"
+          >
+            <Plus size={16} />
+            <span className="font-medium">{t("menschen.menu.newTab")}</span>
+            <span className="ml-auto text-xs text-gray-500">{userTabCount}/{MAX_USER_TABS}</span>
+          </DropdownMenu.Item>
+        </DropdownMenu.Content>
+      </DropdownMenu.Portal>
+    </DropdownMenu.Root>
   );
 }
 
