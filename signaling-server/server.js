@@ -3229,6 +3229,16 @@ const server = createServer(async (req, res) => {
         res.end(JSON.stringify({ error: 'account_deleted' }));
         return;
       }
+      // 1186d: Kinder-Konten dürfen niemals im Verzeichnis erscheinen — server-seitiger Riegel.
+      const guardianRows = db.exec(`SELECT guardian_1, guardian_2 FROM user_auth WHERE aregoland_id = ?`, [aregolandId]);
+      if (guardianRows.length && guardianRows[0].values.length) {
+        const [g1, g2] = guardianRows[0].values[0];
+        if (g1 || g2) {
+          res.writeHead(403, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({ error: 'child_not_discoverable' }));
+          return;
+        }
+      }
       db.run(
         `INSERT INTO user_directory (aregoland_id, display_name, first_name, last_name, nickname, public_key_jwk, updated_at)
          VALUES (?, ?, ?, ?, ?, ?, ?)
