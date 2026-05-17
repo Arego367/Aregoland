@@ -1,22 +1,26 @@
 // Aufgabe 1196b — Smoke-Test für buildOrgTree gegen das Schul-Haus-Szenario
 // aus der Akzeptanz (Card 6.70). Läuft als `node tests/org-tree.smoke.mjs`.
 //
+// 1210: Der `'all'`-Modus ist entfernt. Der Lehrer-Raum trägt jetzt
+// `'house_members'`. Ein zusätzlicher Legacy-Raum mit `'all'` testet die
+// defensive Abbildung auf `'house_members'` in `effectiveOrgVisibility`.
+//
 // Aufbau:
 //   Schul-Haus mit Founder, Lehrer Frau Schmidt, Eltern E1 und E2, Kindern
 //   K1 (Klasse 1A) und K2 (Klasse 1B), und einem Außenstehenden X.
 //
 //   Räume:
-//     • Lehrer-Raum (orgVisibility: 'all', Privacy-Maske nur Lehrer + Founder)
+//     • Lehrer-Raum (orgVisibility: 'house_members', Privacy-Maske nur Lehrer + Founder)
 //     • Klasse 1A   (orgVisibility: 'room_members', Privacy-Maske K1 + Frau Schmidt)
 //     • Klasse 1B   (orgVisibility: 'room_members', Privacy-Maske K2 + Frau Schmidt)
 //     • Internes Beratungs-Stübchen (orgVisibility: 'none', Sub-Raum vom Lehrer-Raum)
 //
 // Erwartete Sichten:
 //   Eltern E1 (Haus-Mitglied, in keiner Privacy-Maske):
-//     → sieht Lehrer-Raum (all → fällt auf house_members zurück, E1 ist Mitglied)
+//     → sieht Lehrer-Raum (house_members, E1 ist Mitglied)
 //     → sieht NICHT Klasse 1A (room_members + nicht in Maske)
 //     → sieht NICHT Klasse 1B
-//     → sieht NICHT internes Stübchen (Eltern-Knoten unsichtbar zwar nicht, aber none)
+//     → sieht NICHT internes Stübchen (none)
 //   Kind K1 (Haus-Mitglied, in Privacy-Maske Klasse 1A):
 //     → sieht Lehrer-Raum
 //     → sieht Klasse 1A
@@ -52,7 +56,7 @@ const rooms = [
     spaceId: 'school',
     name: 'Lehrer-Raum',
     memberIds: [teacher, founderId],
-    orgVisibility: 'all',
+    orgVisibility: 'house_members',
   },
   {
     id: 'r-1a',
@@ -151,6 +155,22 @@ expect(
   'Legacy-Raum ohne Feld ist für Haus-Mitglied sichtbar',
   flatten(buildOrgTree(legacyRooms, opts(parentE1))),
   ['Alt-Raum'],
+);
+
+// 1210: Legacy-Raum mit altem 'all'-Wert wird defensiv auf 'house_members'
+// abgebildet — Haus-Mitglieder sehen ihn, Außenstehende nicht.
+const legacyAllRooms = [
+  { id: 'r-legacy-all', spaceId: 'school', name: 'Legacy-All-Raum', memberIds: [], orgVisibility: 'all' },
+];
+expect(
+  '1210: Legacy-Raum mit all-Wert ist für Haus-Mitglied sichtbar',
+  flatten(buildOrgTree(legacyAllRooms, opts(parentE1))),
+  ['Legacy-All-Raum'],
+);
+expect(
+  '1210: Legacy-Raum mit all-Wert bleibt für Außenstehende unsichtbar',
+  flatten(buildOrgTree(legacyAllRooms, opts(outsiderX))),
+  [],
 );
 
 // Subtree-Kaskade: Sub-Knoten eines unsichtbaren Knotens nicht aufgelistet.

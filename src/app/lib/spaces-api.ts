@@ -342,6 +342,9 @@ export interface SpaceSyncPayload {
   // selben Space (kein Cross-Space-Parent).
   // Aufgabe 1196b: `orgVisibility` optional — Sichtbarkeit im Organigramm-Tab
   // (6.70). Fehlend = 'house_members' (Default, Migration für Alt-Datensätze).
+  // 1210: `'all'` aus der frühen Welle ist entfernt; Alt-Datensätze mit diesem
+  // Wert werden beim Lesen (`effectiveOrgVisibility`) auf `'house_members'`
+  // abgebildet. Wire-Form akzeptiert den Legacy-String weiterhin defensiv.
   rooms?: { id: string; spaceId: string; name: string; creatorId?: string; moderatorId?: string; memberIds: string[]; channels: unknown[]; createdAt: string; parentRoomId?: string; orgVisibility?: 'all' | 'house_members' | 'room_members' | 'none' }[];
   appearance?: { icon?: { type: string; value: string }; banner?: { type: string; value: string } };
   versionMeta?: import('./gossip').SpaceVersionMeta;

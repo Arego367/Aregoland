@@ -8,8 +8,12 @@
 // CEO-Entscheidung zu 1196b: Tree-Build läuft client-seitig, weil Räume
 // ausschließlich in `Space.rooms` auf den Clients leben und über
 // `space_sync`-Payloads P2P synchronisiert werden — der Signaling-Server
-// kennt keinen Raum-State. Der `'all'`-Modus für echte Außenstehende ist
-// eine eigene Welle und verhält sich solange identisch zu `'house_members'`.
+// kennt keinen Raum-State.
+//
+// 1210: Der `'all'`-Modus ist entfernt — das Organigramm zeigt seinen Tree nur
+// Haus-Mitgliedern, nicht echten Außenstehenden. Legacy-Räume mit Altwert
+// `'all'` werden in `effectiveOrgVisibility` defensiv auf `'house_members'`
+// gemappt (Verhalten ist ohnehin identisch zu vor dem Wegfall).
 //
 // Subtree-Kaskade: Wenn ein Knoten für den Viewer unsichtbar ist, bleiben
 // auch alle Sub-Knoten unsichtbar — die Sichtbarkeit fließt strikt durch die
@@ -20,12 +24,17 @@
 import { canAccessRoom, type RoomWithPrivacy } from "./room-membership";
 import { getRoomChildren } from "./room-tree";
 
-export type OrgVisibility = 'all' | 'house_members' | 'room_members' | 'none';
+export type OrgVisibility = 'house_members' | 'room_members' | 'none';
 
 export const DEFAULT_ORG_VISIBILITY: OrgVisibility = 'house_members';
 
-/** Migrations-Helper: fehlendes Feld auf den Default mappen. */
-export function effectiveOrgVisibility(value: OrgVisibility | undefined | null): OrgVisibility {
+/**
+ * Migrations-Helper: fehlendes Feld auf den Default mappen. 1210: Legacy-Wert
+ * `'all'` aus 1196b/c/d/e wird defensiv auf `'house_members'` abgebildet,
+ * falls noch Raum-Objekte mit diesem Wert herumliegen.
+ */
+export function effectiveOrgVisibility(value: OrgVisibility | 'all' | undefined | null): OrgVisibility {
+  if (value === 'all') return 'house_members';
   return value ?? DEFAULT_ORG_VISIBILITY;
 }
 
@@ -125,13 +134,6 @@ function isNodeVisibleForViewer<T extends OrgRoomLike>(input: VisibilityCheckInp
   const { rooms, room, visibility, viewerAregolandId, isHouseMember, isFounderOrAdmin } = input;
   if (isFounderOrAdmin) return true;
   if (visibility === 'none') return false;
-  if (visibility === 'all') {
-    // Server-Pfad für echte Außenstehende kommt in einer späteren Welle;
-    // bis dahin verhält sich `'all'` für Mitglieder identisch zu
-    // `'house_members'`. Nicht-Mitglieder haben das Space-Objekt ohnehin
-    // nicht lokal — sie würden hier nicht durchlaufen.
-    return isHouseMember;
-  }
   if (visibility === 'house_members') return isHouseMember;
   // 'room_members' — Privacy-Maske entlang aller Eltern, mit Creator/Moderator-Bypass.
   return canAccessRoom(rooms, room, viewerAregolandId);

@@ -53,7 +53,7 @@ import { notifySpacesChanged } from "@/app/lib/spaces-events";
 import { getRoomFloatingSettings, setRoomFloatingSettings, type RoomNotificationsMode } from "@/app/lib/menschen-rooms";
 import { getRoomChildren, getRoomAncestors, getRoomDescendants, findRoomById, validateRoomParent } from "@/app/lib/room-tree";
 import { canAccessRoom, getRoomEffectiveMembers } from "@/app/lib/room-membership";
-import { type OrgVisibility, DEFAULT_ORG_VISIBILITY, buildOrgTree, type OrgTreeNode } from "@/app/lib/org-tree";
+import { type OrgVisibility, DEFAULT_ORG_VISIBILITY, effectiveOrgVisibility, buildOrgTree, type OrgTreeNode } from "@/app/lib/org-tree";
 import {
   type SpaceChatMessage,
   loadSpaceChatMessages,
@@ -277,11 +277,10 @@ interface Room {
   // Space. Tree-Walker und Cascade-Delete leben in src/app/lib/room-tree.ts.
   parentRoomId?: string;
   // Aufgabe 1196b: Sichtbarkeit des Knotens im Organigramm-Tab (6.70).
-  // 'all' — auch für Nicht-Mitglieder; 'house_members' (Default) — alle
-  // Haus-Mitglieder; 'room_members' — nur Mitglieder in der Privacy-Maske
-  // des Raums (bzw. eines Sub-Raums); 'none' — nur Founder/Admin.
-  // Subtree-Kaskade: unsichtbarer Knoten → alle Kinder unsichtbar.
-  // Filter-Helper: lib/org-tree.ts (buildOrgTree).
+  // 1210: 'house_members' (Default) — alle Haus-Mitglieder; 'room_members' —
+  // nur Mitglieder in der Privacy-Maske des Raums (bzw. eines Sub-Raums);
+  // 'none' — nur Founder/Admin. Subtree-Kaskade: unsichtbarer Knoten → alle
+  // Kinder unsichtbar. Filter-Helper: lib/org-tree.ts (buildOrgTree).
   orgVisibility?: OrgVisibility;
 }
 
@@ -6630,9 +6629,9 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                        Schreibt Room.orgVisibility — der Tree-Filter aus 1196b/1196c
                        (buildOrgTree) übernimmt die Auswertung live. */}
                     {(canManage || isRoomCreator) && (() => {
-                      const currentVisibility: OrgVisibility = openRoom.orgVisibility ?? DEFAULT_ORG_VISIBILITY;
+                      // 1210: Legacy-Wert 'all' defensiv auf 'house_members' mappen, damit der Picker auch bei Alt-Räumen einen gültigen Selected-State zeigt.
+                      const currentVisibility: OrgVisibility = effectiveOrgVisibility(openRoom.orgVisibility);
                       const options: { id: OrgVisibility; icon: React.ReactNode }[] = [
-                        { id: 'all', icon: <Globe size={14} /> },
                         { id: 'house_members', icon: <Home size={14} /> },
                         { id: 'room_members', icon: <Users size={14} /> },
                         { id: 'none', icon: <EyeOff size={14} /> },
@@ -7605,7 +7604,6 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
 
               const visibilityBadgeClass = (v: OrgVisibility): string => {
                 switch (v) {
-                  case 'all': return 'bg-cyan-500/15 text-cyan-300';
                   case 'house_members': return 'bg-blue-500/15 text-blue-300';
                   case 'room_members': return 'bg-amber-500/15 text-amber-300';
                   case 'none': return 'bg-rose-500/15 text-rose-300';
