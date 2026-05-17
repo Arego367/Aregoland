@@ -179,13 +179,14 @@ async function run() {
   const conflictResp = await res.json();
   assertEq(conflictResp.error, 'token_already_claimed', 'second claim error code');
 
-  // 7. Liste
+  // 7. Liste (frisch geclaimed, noch keine WS-Auth → is_online === false)
   res = await fetch(`${BASE}/space-nodes?space_id=${encodeURIComponent(SPACE_ID)}`);
   assertEq(res.status, 200, 'list status');
   assertJsonContentType(res, 'list content-type');
   const listResp = await res.json();
   assertEq(listResp.nodes.length, 1, 'list length');
   assertEq(listResp.nodes[0].id, node.id, 'list contains our node');
+  assertEq(listResp.nodes[0].is_online, false, 'is_online false before auth');
 
   // 8. Daemon authentifiziert seine WebSocket via node_auth
   const ws = new WebSocket(WS_URL);
@@ -203,7 +204,18 @@ async function run() {
   assertEq(authResp.type, 'node_auth_ok', 'node_auth_ok type');
   assertEq(authResp.node_id, node.id, 'node_auth_ok node_id');
   assertEq(authResp.space_id, SPACE_ID, 'node_auth_ok space_id');
+
+  // 8b. 1217c: Knoten ist jetzt online → is_online === true
+  res = await fetch(`${BASE}/space-nodes?space_id=${encodeURIComponent(SPACE_ID)}`);
+  const listAfterAuth = await res.json();
+  assertEq(listAfterAuth.nodes[0].is_online, true, 'is_online true after auth');
+
   ws.close();
+  // Warten bis Server den Disconnect verarbeitet hat
+  await new Promise((r) => setTimeout(r, 200));
+  res = await fetch(`${BASE}/space-nodes?space_id=${encodeURIComponent(SPACE_ID)}`);
+  const listAfterClose = await res.json();
+  assertEq(listAfterClose.nodes[0].is_online, false, 'is_online false after close');
 
   // 9. Falsche Signatur → node_auth_error + close 4003
   const ws2 = new WebSocket(WS_URL);
@@ -300,7 +312,7 @@ async function run() {
     'node_auth_error on revoked has expected reason');
   await new Promise((r) => ws3.once('close', r));
 
-  console.log('OK — space-node.smoke 1217b (17 Checks)');
+  console.log('OK — space-node.smoke 1217c (20 Checks)');
 }
 
 try {
