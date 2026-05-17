@@ -1,0 +1,138 @@
+// Aufgabe 1196b — Organigramm-Tree-Builder mit Sichtbarkeits-Filter.
+//
+// Liefert für einen bestimmten Anfrager (Viewer) den Teil der Haus-Hierarchie,
+// den er im Organigramm-Tab sehen darf. Filter-Eingabe: `Room.orgVisibility`
+// pro Knoten plus die Mitgliedschafts-Lage des Viewers (Haus-Mitglied? In der
+// Privacy-Maske des Raums? Founder/Admin?).
+//
+// CEO-Entscheidung zu 1196b: Tree-Build läuft client-seitig, weil Räume
+// ausschließlich in `Space.rooms` auf den Clients leben und über
+// `space_sync`-Payloads P2P synchronisiert werden — der Signaling-Server
+// kennt keinen Raum-State. Der `'all'`-Modus für echte Außenstehende ist
+// eine eigene Welle und verhält sich solange identisch zu `'house_members'`.
+//
+// Subtree-Kaskade: Wenn ein Knoten für den Viewer unsichtbar ist, bleiben
+// auch alle Sub-Knoten unsichtbar — die Sichtbarkeit fließt strikt durch die
+// Hierarchie nach unten. Das deckt das Schul-Haus-Szenario aus der Card 6.70:
+// interner Lehrer-Raum auf `'none'` → seine Untergliederung taucht für
+// reguläre Mitglieder nirgendwo auf.
+
+import { canAccessRoom, type RoomWithPrivacy } from "./room-membership";
+import { getRoomChildren } from "./room-tree";
+
+export type OrgVisibility = 'all' | 'house_members' | 'room_members' | 'none';
+
+export const DEFAULT_ORG_VISIBILITY: OrgVisibility = 'house_members';
+
+/** Migrations-Helper: fehlendes Feld auf den Default mappen. */
+export function effectiveOrgVisibility(value: OrgVisibility | undefined | null): OrgVisibility {
+  return value ?? DEFAULT_ORG_VISIBILITY;
+}
+
+export interface OrgRoomLike extends RoomWithPrivacy {
+  name: string;
+  orgVisibility?: OrgVisibility;
+}
+
+export interface OrgTreeNode<T extends OrgRoomLike> {
+  room: T;
+  depth: number;
+  /** Effektive Sichtbarkeit nach Migrations-Default. */
+  visibility: OrgVisibility;
+  /** Darf der Viewer die Mitglieder-Liste des Knotens sehen? */
+  showMembers: boolean;
+  children: OrgTreeNode<T>[];
+}
+
+export interface BuildOrgTreeOptions {
+  /** Aregoland-ID des Anfragers. Leer = anonymer Außenstehender. */
+  viewerAregolandId: string;
+  /** Mitglieder des Hauses (Quelle: Space.members). Für `house_members`-Check. */
+  spaceMembers: { aregolandId: string; role?: string }[];
+  /** Founder-ID des Hauses (Quelle: Space.founderId). Sieht alles. */
+  founderId: string;
+}
+
+/**
+ * Baut den für den Viewer sichtbaren Sub-Tree der Hierarchie. Wurzel-Räume
+ * (parentRoomId = null/undef) sind die Top-Level-Knoten unterm Haus selbst.
+ *
+ * Vorgehen: rekursiver DFS ab den Wurzel-Räumen. Pro Knoten wird die
+ * Sichtbarkeit gegen den Viewer geprüft (`isNodeVisibleForViewer`). Wenn
+ * unsichtbar → Knoten + gesamter Subtree fallen weg (Kaskade). Sichtbar →
+ * Knoten landet im Ergebnis, Kinder werden rekursiv eingebettet.
+ *
+ * Pro Knoten wird zusätzlich `showMembers` bestimmt: Mitglieder-Liste und
+ * Rollen sieht nur, wer auch in den Raum hineinsehen darf (`canAccessRoom`)
+ * oder Founder/Admin ist. Reine „ich sehe den Knoten" ist Strukturwissen,
+ * Privacy-Maske bleibt vor Außenstehenden geschützt.
+ */
+export function buildOrgTree<T extends OrgRoomLike>(
+  rooms: T[],
+  options: BuildOrgTreeOptions,
+): OrgTreeNode<T>[] {
+  const { viewerAregolandId, spaceMembers, founderId } = options;
+  const viewerRole = viewerAregolandId
+    ? spaceMembers.find(m => m.aregolandId === viewerAregolandId)?.role
+    : undefined;
+  const isFounderOrAdmin =
+    viewerAregolandId === founderId || viewerRole === 'admin';
+  const isHouseMember = Boolean(
+    viewerAregolandId && spaceMembers.some(m => m.aregolandId === viewerAregolandId),
+  );
+
+  const visited = new Set<string>();
+  const recurse = (parentId: string | null, depth: number): OrgTreeNode<T>[] => {
+    const out: OrgTreeNode<T>[] = [];
+    for (const room of getRoomChildren(rooms, parentId)) {
+      if (visited.has(room.id)) continue;
+      visited.add(room.id);
+      const visibility = effectiveOrgVisibility(room.orgVisibility);
+      const visible = isNodeVisibleForViewer({
+        rooms,
+        room,
+        visibility,
+        viewerAregolandId,
+        isHouseMember,
+        isFounderOrAdmin,
+      });
+      if (!visible) continue; // Subtree-Kaskade: Kinder erst gar nicht laufen.
+      const showMembers =
+        isFounderOrAdmin || canAccessRoom(rooms, room, viewerAregolandId);
+      out.push({
+        room,
+        depth,
+        visibility,
+        showMembers,
+        children: recurse(room.id, depth + 1),
+      });
+    }
+    return out;
+  };
+  return recurse(null, 0);
+}
+
+interface VisibilityCheckInput<T extends OrgRoomLike> {
+  rooms: T[];
+  room: T;
+  visibility: OrgVisibility;
+  viewerAregolandId: string;
+  isHouseMember: boolean;
+  isFounderOrAdmin: boolean;
+}
+
+function isNodeVisibleForViewer<T extends OrgRoomLike>(input: VisibilityCheckInput<T>): boolean {
+  const { rooms, room, visibility, viewerAregolandId, isHouseMember, isFounderOrAdmin } = input;
+  if (isFounderOrAdmin) return true;
+  if (visibility === 'none') return false;
+  if (visibility === 'all') {
+    // Server-Pfad für echte Außenstehende kommt in einer späteren Welle;
+    // bis dahin verhält sich `'all'` für Mitglieder identisch zu
+    // `'house_members'`. Nicht-Mitglieder haben das Space-Objekt ohnehin
+    // nicht lokal — sie würden hier nicht durchlaufen.
+    return isHouseMember;
+  }
+  if (visibility === 'house_members') return isHouseMember;
+  // 'room_members' — Privacy-Maske entlang aller Eltern, mit Creator/Moderator-Bypass.
+  return canAccessRoom(rooms, room, viewerAregolandId);
+}

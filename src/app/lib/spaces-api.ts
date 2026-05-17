@@ -340,7 +340,9 @@ export interface SpaceSyncPayload {
   // Aufgabe 1195b: `parentRoomId` optional — verschachtelte Raum-Hierarchie.
   // null/undef = direkt unterm Haus, sonst ID eines Geschwister-Raums im
   // selben Space (kein Cross-Space-Parent).
-  rooms?: { id: string; spaceId: string; name: string; creatorId?: string; moderatorId?: string; memberIds: string[]; channels: unknown[]; createdAt: string; parentRoomId?: string }[];
+  // Aufgabe 1196b: `orgVisibility` optional — Sichtbarkeit im Organigramm-Tab
+  // (6.70). Fehlend = 'house_members' (Default, Migration für Alt-Datensätze).
+  rooms?: { id: string; spaceId: string; name: string; creatorId?: string; moderatorId?: string; memberIds: string[]; channels: unknown[]; createdAt: string; parentRoomId?: string; orgVisibility?: 'all' | 'house_members' | 'room_members' | 'none' }[];
   appearance?: { icon?: { type: string; value: string }; banner?: { type: string; value: string } };
   versionMeta?: import('./gossip').SpaceVersionMeta;
   // Aufgabe 1168 Sub c: Raum-Abo. Wire-Form spiegelt das Space-Datenmodell —

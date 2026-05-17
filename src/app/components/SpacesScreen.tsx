@@ -52,6 +52,7 @@ import { notifySpacesChanged } from "@/app/lib/spaces-events";
 import { getRoomFloatingSettings, setRoomFloatingSettings, type RoomNotificationsMode } from "@/app/lib/menschen-rooms";
 import { getRoomChildren, getRoomAncestors, getRoomDescendants, findRoomById, validateRoomParent } from "@/app/lib/room-tree";
 import { canAccessRoom, getRoomEffectiveMembers } from "@/app/lib/room-membership";
+import { type OrgVisibility, DEFAULT_ORG_VISIBILITY } from "@/app/lib/org-tree";
 import {
   type SpaceChatMessage,
   loadSpaceChatMessages,
@@ -242,6 +243,13 @@ interface Room {
   // null/undef = direkt unterm Haus (Space). Sonst Geschwister-Raum im selben
   // Space. Tree-Walker und Cascade-Delete leben in src/app/lib/room-tree.ts.
   parentRoomId?: string;
+  // Aufgabe 1196b: Sichtbarkeit des Knotens im Organigramm-Tab (6.70).
+  // 'all' — auch für Nicht-Mitglieder; 'house_members' (Default) — alle
+  // Haus-Mitglieder; 'room_members' — nur Mitglieder in der Privacy-Maske
+  // des Raums (bzw. eines Sub-Raums); 'none' — nur Founder/Admin.
+  // Subtree-Kaskade: unsichtbarer Knoten → alle Kinder unsichtbar.
+  // Filter-Helper: lib/org-tree.ts (buildOrgTree).
+  orgVisibility?: OrgVisibility;
 }
 
 interface Space {
@@ -3769,6 +3777,9 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
       channels: [generalChannel],
       createdAt: new Date().toISOString(),
       ...(parentValid ? { parentRoomId: pendingParentRoomId! } : {}),
+      // Aufgabe 1196b: Default-Sichtbarkeit für Organigramm. b5 liefert den
+      // Picker in den Raum-Settings, neue Räume starten bei 'house_members'.
+      orgVisibility: DEFAULT_ORG_VISIBILITY,
     };
     const updated = {
       ...selectedSpace,

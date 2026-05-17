@@ -2129,7 +2129,9 @@ export default function App() {
                 customRoles: space.customRoles ?? [],
                 // TODO: Kompat-Pfad entfernen wenn a4 durch — alte Datensätze haben noch `subrooms`.
                 // Aufgabe 1195b: parentRoomId für rekursive Verschachtelung mit übertragen.
-                rooms: ((space.rooms ?? space.subrooms) ?? []).map((sr: any) => ({ id: sr.id, spaceId: sr.spaceId, name: sr.name, creatorId: sr.creatorId, memberIds: sr.memberIds, channels: sr.channels ?? [], createdAt: sr.createdAt, ...(sr.parentRoomId ? { parentRoomId: sr.parentRoomId } : {}) })),
+                // Aufgabe 1196b: orgVisibility mit-syncen, fehlend → Default
+                // 'house_members' beim Empfänger (Migration in lib/org-tree.ts).
+                rooms: ((space.rooms ?? space.subrooms) ?? []).map((sr: any) => ({ id: sr.id, spaceId: sr.spaceId, name: sr.name, creatorId: sr.creatorId, memberIds: sr.memberIds, channels: sr.channels ?? [], createdAt: sr.createdAt, ...(sr.parentRoomId ? { parentRoomId: sr.parentRoomId } : {}), ...(sr.orgVisibility ? { orgVisibility: sr.orgVisibility } : {}) })),
                 tags: space.tags ?? [],
                 visibility: space.visibility ?? 'private',
                 guestPermissions: space.guestPermissions ?? { readChats: true },
