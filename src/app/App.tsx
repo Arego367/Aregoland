@@ -77,7 +77,7 @@ import {
   type ContactStatus,
 } from "@/app/lib/chats";
 import { P2PManager, type P2PStatus, type CallSignal } from "@/app/lib/p2p-manager";
-import { removePendingRequest, sendSpaceSync, type SpaceSyncPayload } from "@/app/lib/spaces-api";
+import { removePendingRequest, sendSpaceSync, lookupIsChild, type SpaceSyncPayload } from "@/app/lib/spaces-api";
 import { loadTemplatesForSpace, replaceTemplates as replaceTaskTemplates } from "@/app/lib/room-task-templates";
 import {
   loadSubscriptions as loadCalendarSubscriptions,
@@ -1170,6 +1170,64 @@ export default function App() {
   // 1167a: Rollback der 1160c-Migration — implizite Stub-Räume (nur Gründer
   // als Mitglied) aus dem Bestand entfernen. Einmalig pro Browser-Profil.
   useEffect(() => { runGroupToSpaceRollbackOnce(); }, []);
+
+  // 4.11: is_child-Backfill für Bestandsdaten — einmalig pro Browser-Profil
+  // (Marker `aregoland_is_child_backfill_done`). Sammelt alle Member-IDs ohne
+  // is_child-Flag aus `aregoland_spaces` und fragt sie per /is-child/lookup
+  // ab. Treffer werden auf den Mitgliedern als `is_child = true` markiert,
+  // Nicht-Treffer als `false` (Stale-Schutz wenn ein Mitglied erwachsen
+  // geworden ist). Bestätigung erst, wenn der Lookup tatsächlich Antwort
+  // gegeben hat — bei Netzfehler bleibt der Marker leer und der Versuch
+  // wiederholt sich beim nächsten App-Start.
+  useEffect(() => {
+    const MARKER = 'aregoland_is_child_backfill_done';
+    if (localStorage.getItem(MARKER)) return;
+    let cancelled = false;
+    (async () => {
+      try {
+        const raw = localStorage.getItem('aregoland_spaces');
+        if (!raw) { localStorage.setItem(MARKER, '1'); return; }
+        const spaces: any[] = JSON.parse(raw);
+        if (!Array.isArray(spaces) || spaces.length === 0) {
+          localStorage.setItem(MARKER, '1');
+          return;
+        }
+        const missing = new Set<string>();
+        for (const s of spaces) {
+          if (!Array.isArray(s?.members)) continue;
+          for (const m of s.members) {
+            if (m && typeof m.aregolandId === 'string' && typeof m.is_child !== 'boolean') {
+              missing.add(m.aregolandId);
+            }
+          }
+        }
+        if (missing.size === 0) { localStorage.setItem(MARKER, '1'); return; }
+        const ids = Array.from(missing);
+        const result = await lookupIsChild(ids);
+        if (cancelled) return;
+        if (!result || Object.keys(result).length === 0) {
+          // Netzwerk-/Server-Fehler — Marker nicht setzen, beim nächsten Start erneut.
+          return;
+        }
+        let changed = false;
+        for (const s of spaces) {
+          if (!Array.isArray(s?.members)) continue;
+          for (const m of s.members) {
+            if (m && typeof m.aregolandId === 'string' && typeof m.is_child !== 'boolean' && Object.prototype.hasOwnProperty.call(result, m.aregolandId)) {
+              m.is_child = !!result[m.aregolandId];
+              changed = true;
+            }
+          }
+        }
+        if (changed) localStorage.setItem('aregoland_spaces', JSON.stringify(spaces));
+        localStorage.setItem(MARKER, '1');
+      } catch {
+        // Defekte Daten — Marker setzen, damit wir nicht endlos retryen.
+        localStorage.setItem(MARKER, '1');
+      }
+    })();
+    return () => { cancelled = true; };
+  }, []);
 
   // Beim Start prüfen ob bereits eine Identität existiert → direkt zum Startscreen
   // Server ist die einzige Wahrheitsquelle — /whoami überschreibt lokale Daten

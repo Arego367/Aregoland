@@ -2971,6 +2971,48 @@ const server = createServer(async (req, res) => {
         }
       }
 
+      // 4.11: is_child-Propagation. Für jedes Member im Payload den FSK-
+      // Status nachschlagen — Kinder sind FSK 6/12 (haben mindestens einen
+      // Verwalter eingetragen). Nicht-Kinder bekommen das Flag explizit
+      // entfernt, damit ein stale Wert aus älteren Senderdaten nicht
+      // durchrutscht. Bei Server-Fehlern bleibt das Flag bestehen — der
+      // Read-Side-ODER aus 4.10 schützt weiter über die Eltern-Markierung.
+      if (Array.isArray(payload.members) && payload.members.length > 0) {
+        const memberIds = payload.members
+          .map(m => m && typeof m.aregolandId === 'string' ? m.aregolandId : null)
+          .filter(Boolean);
+        if (memberIds.length > 0) {
+          try {
+            const placeholders = memberIds.map(() => '?').join(',');
+            const rows = db.exec(
+              `SELECT aregoland_id, fsk_stufe, guardian_1, guardian_2
+               FROM user_auth WHERE aregoland_id IN (${placeholders})`,
+              memberIds
+            );
+            const childSet = new Set();
+            if (rows.length && rows[0].values.length) {
+              for (const r of rows[0].values) {
+                const [aid, fsk, g1, g2] = r;
+                if (!!(g1 || g2) || (typeof fsk === 'number' && fsk <= 12)) {
+                  childSet.add(aid);
+                }
+              }
+            }
+            payload.members = payload.members.map(m => {
+              if (!m || typeof m.aregolandId !== 'string') return m;
+              if (childSet.has(m.aregolandId)) {
+                return { ...m, is_child: true };
+              }
+              const { is_child: _drop, ...rest } = m;
+              return rest;
+            });
+          } catch {
+            // Server-Lookup fehlgeschlagen — Payload unverändert weitergeben.
+            // Read-Side-ODER greift trotzdem über Eltern-Markierung.
+          }
+        }
+      }
+
       const msg = JSON.stringify({ type: 'space_sync', ...payload });
 
       // Online per WebSocket
@@ -2989,6 +3031,53 @@ const server = createServer(async (req, res) => {
 
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ ok: true, delivered }));
+    } catch {
+      res.writeHead(400); res.end();
+    }
+    return;
+  }
+
+  // ── POST /is-child/lookup — Bulk-Lookup is_child für Backfill (4.11) ──────
+  //
+  // Body: { aregolandIds: string[] }
+  // Antwort: { [aregolandId: string]: boolean }
+  //
+  // Wird vom Backfill-useEffect der App beim ersten Start nach Deployment
+  // aufgerufen, um bestehende SpaceMember-Einträge ohne is_child-Flag
+  // nachzuziehen. „Kind" = FSK 6/12 oder mindestens ein eingetragener
+  // Verwalter (guardian_1/_2). Unbekannte IDs antworten mit false.
+  if (req.method === 'POST' && req.url === '/is-child/lookup') {
+    try {
+      const body = await readBody(req);
+      const { aregolandIds } = JSON.parse(body);
+      if (!Array.isArray(aregolandIds)) {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'aregolandIds erforderlich' }));
+        return;
+      }
+      const cleanIds = aregolandIds
+        .filter(id => typeof id === 'string' && id.length > 0)
+        .slice(0, 1000); // Sicherheits-Cap gegen riesige Requests
+      const result = {};
+      for (const id of cleanIds) result[id] = false;
+      if (cleanIds.length > 0) {
+        const placeholders = cleanIds.map(() => '?').join(',');
+        const rows = db.exec(
+          `SELECT aregoland_id, fsk_stufe, guardian_1, guardian_2
+           FROM user_auth WHERE aregoland_id IN (${placeholders})`,
+          cleanIds
+        );
+        if (rows.length && rows[0].values.length) {
+          for (const r of rows[0].values) {
+            const [aid, fsk, g1, g2] = r;
+            if (!!(g1 || g2) || (typeof fsk === 'number' && fsk <= 12)) {
+              result[aid] = true;
+            }
+          }
+        }
+      }
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify(result));
     } catch {
       res.writeHead(400); res.end();
     }

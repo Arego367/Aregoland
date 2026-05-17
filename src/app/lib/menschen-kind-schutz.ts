@@ -77,8 +77,20 @@ export function unregisterKindInRoom(spaceId: string, childId: string): void {
   writeMap(map);
 }
 
-/** True, wenn der Mitglied-Eintrag im Raum als Kind geschützt ist. */
-export function isProtectedChildInRoom(spaceId: string, memberAregolandId: string): boolean {
+/**
+ * True, wenn der Mitglied-Eintrag im Raum als Kind geschützt ist.
+ *
+ * `memberIsChild` ist der Server-propagierte Flag aus 4.11
+ * (`SpaceMember.is_child`): bei `true` sofortiger Treffer ohne Storage-
+ * Lookup. Wenn `undefined` oder `false`, Fallback auf die Eltern-Markierung
+ * aus 4.10. Logik ist ODER — beide Quellen sind gleichberechtigt.
+ */
+export function isProtectedChildInRoom(
+  spaceId: string,
+  memberAregolandId: string,
+  memberIsChild?: boolean,
+): boolean {
+  if (memberIsChild === true) return true;
   const list = getKindEntriesInRoom(spaceId);
   return list.some(e => e.childId === memberAregolandId);
 }

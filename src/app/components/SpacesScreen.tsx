@@ -145,6 +145,13 @@ interface SpaceMember {
   streak?: number;
   /** YYYY-MM-DD des Tages, an dem die letzte Aufgabe erledigt wurde — für die Streak-Berechnung. */
   lastTaskDoneDay?: string;
+  /**
+   * 4.11: Server-propagierter Kind-Flag (`true` für FSK 6/12-Konten,
+   * `false`/`undefined` sonst). Vom `/space-sync`-Handler serverseitig
+   * angereichert; Sender muss nichts mitschicken. Bestandsdaten ohne Flag
+   * werden vom Backfill-useEffect bei App-Start nachgezogen.
+   */
+  is_child?: boolean;
 }
 
 interface SpaceComment {
@@ -6481,7 +6488,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
               const renderMember = (member: typeof membersWithDate[0]) => {
                 const isMe = member.aregolandId === identity?.aregolandId;
                 const name = memberDisplayName(member, selectedSpace);
-                const isKidMarked = !isMe && isProtectedChildInRoom(selectedSpace.id, member.aregolandId);
+                const isKidMarked = !isMe && isProtectedChildInRoom(selectedSpace.id, member.aregolandId, member.is_child);
                 const guardianEntry = isKidMarked ? getVerwalterForKindInRoom(selectedSpace.id, member.aregolandId) : null;
                 const guardianMember = guardianEntry
                   ? selectedSpace.members.find(m => m.aregolandId === guardianEntry.parentId)
@@ -6863,7 +6870,9 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
               const notif = loadNotif();
               // 1172c: Belohnungs-Bilanz für mein eigenes Profil — sichtbar wenn
               // ich in diesem Raum als Kind markiert bin (Familien-/Schul-Räume).
-              const showMyRewards = identity && isProtectedChildInRoom(selectedSpace.id, identity.aregolandId);
+              // `myMember.is_child` (4.11) kommt aus dem Server-Sync und wird per
+              // ODER mit der Eltern-Markierung kombiniert.
+              const showMyRewards = identity && isProtectedChildInRoom(selectedSpace.id, identity.aregolandId, myMember?.is_child);
               const myRewardBalance = showMyRewards
                 ? getRewardBalance(selectedSpace.id, identity!.aregolandId)
                 : null;

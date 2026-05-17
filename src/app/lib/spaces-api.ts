@@ -327,7 +327,10 @@ export interface SpaceSyncPayload {
   color: string;
   identityRule: string;
   founderId: string;
-  members: { aregolandId: string; displayName: string; role: string; joinedAt?: string }[];
+  // 4.11: `is_child` wird vom `/space-sync`-Server-Handler per FSK-Lookup
+  // angereichert, bevor der Payload an die anderen Mitglieder verteilt wird.
+  // Client-Aufrufer müssen das Feld nicht setzen.
+  members: { aregolandId: string; displayName: string; role: string; joinedAt?: string; is_child?: boolean }[];
   channels: unknown[];
   customRoles: unknown[];
   tags: string[];
@@ -648,5 +651,28 @@ export async function submitSpaceUrlRequest(data: {
     return { ok: true, request_id: json.request_id, issue_number: json.issue_number ?? null, html_url: json.html_url ?? null };
   } catch (e: any) {
     return { ok: false, error: 'network_error' };
+  }
+}
+
+/**
+ * 4.11: Bulk-Lookup für den is_child-Backfill. Liefert pro angefragter
+ * aregolandId ein `true` (FSK 6/12 oder Verwalter eingetragen) oder `false`.
+ * Bei Netzwerkfehlern leeres Map — Caller behandelt das wie „keine Treffer"
+ * und versucht es bei nächstem App-Start erneut (Marker noch nicht gesetzt).
+ */
+export async function lookupIsChild(aregolandIds: string[]): Promise<Record<string, boolean>> {
+  if (!Array.isArray(aregolandIds) || aregolandIds.length === 0) return {};
+  try {
+    const res = await fetch(`${BASE}/is-child/lookup`, {
+      method: 'POST',
+      headers: JSON_HEADERS,
+      body: JSON.stringify({ aregolandIds }),
+    });
+    if (!res.ok) return {};
+    const data = await res.json();
+    if (data && typeof data === 'object') return data as Record<string, boolean>;
+    return {};
+  } catch {
+    return {};
   }
 }
