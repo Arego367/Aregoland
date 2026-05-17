@@ -27,6 +27,14 @@ export async function deleteAccountOnServer(): Promise<DeleteAccountResult> {
   } catch (err) {
     return { ok: false, error: `sign_failed:${(err as Error).message}` };
   }
+  // Aufgabe 1213: Pre-Key-Bundle deterministisch vor /account/delete löschen.
+  // Best-Effort — Fehler hier kippen den Account-Reset nicht; der Server-
+  // /account/delete-Cascade räumt das Bundle ohnehin mit weg.
+  try {
+    const { deletePreKeyBundleFromServer } = await import('@/app/lib/signal/key-manager');
+    const baseUrl = (import.meta as any).env?.VITE_SIGNALING_URL_HTTP ?? '';
+    await deletePreKeyBundleFromServer(identity.aregolandId, getSigningKey(identity), baseUrl);
+  } catch {}
   try {
     const resp = await fetch('/account/delete', {
       method: 'POST',

@@ -25,7 +25,7 @@ import type {
 import { SignalStore } from './signal-store';
 
 export { SignalStore } from './signal-store';
-export { initializeKeyManager, replenishIfNeeded } from './key-manager';
+export { initializeKeyManager, replenishIfNeeded, checkAndReplenishIfNeeded, deletePreKeyBundleFromServer } from './key-manager';
 export type { KeyManagerResult } from './key-manager';
 export {
   establishSession,

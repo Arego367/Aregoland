@@ -148,6 +148,11 @@ async function initDb() {
   try { db.run(`ALTER TABLE user_directory RENAME COLUMN arego_id TO aregoland_id`); } catch {}
   try { db.run(`ALTER TABLE push_tokens RENAME COLUMN arego_id TO aregoland_id`); } catch {}
   try { db.run(`ALTER TABLE pre_key_bundles RENAME COLUMN arego_id TO aregoland_id`); } catch {}
+  // Aufgabe 1213: registration_id für libsignal X3DH (Multi-Device-Adressierung).
+  // Bestandszeilen bekommen Default 0 — kein Re-Upload nötig, das Feld ist
+  // für aktuellen Single-Device-Pfad unkritisch und wird beim nächsten
+  // Bundle-Refresh (Signed-Pre-Key-Rotation alle 7 Tage) korrekt befüllt.
+  try { db.run(`ALTER TABLE pre_key_bundles ADD COLUMN registration_id INTEGER NOT NULL DEFAULT 0`); } catch {}
   db.run(`
     CREATE TABLE IF NOT EXISTS public_spaces (
       space_id           TEXT PRIMARY KEY,
@@ -360,8 +365,9 @@ async function initDb() {
   // Pre-Key Bundles für Signal Protocol (ARE-341)
   db.run(`
     CREATE TABLE IF NOT EXISTS pre_key_bundles (
-      aregoland_id                  TEXT PRIMARY KEY,
+      aregoland_id              TEXT PRIMARY KEY,
       identity_key              TEXT NOT NULL,
+      registration_id           INTEGER NOT NULL DEFAULT 0,
       signed_pre_key_id         INTEGER NOT NULL,
       signed_pre_key            TEXT NOT NULL,
       signed_pre_key_signature  TEXT NOT NULL,
@@ -7158,7 +7164,7 @@ const server = createServer(async (req, res) => {
   if (req.method === 'POST' && req.url === '/prekeys') {
     try {
       const body = await readBody(req);
-      const { aregoland_id, identity_key, signed_pre_key_id, signed_pre_key,
+      const { aregoland_id, identity_key, registration_id, signed_pre_key_id, signed_pre_key,
               signed_pre_key_signature, one_time_pre_keys, signature, timestamp } = JSON.parse(body);
       if (!aregoland_id || !identity_key || signed_pre_key_id == null || !signed_pre_key ||
           !signed_pre_key_signature || !signature || !timestamp) {
@@ -7193,10 +7199,13 @@ const server = createServer(async (req, res) => {
       }
       // One-Time-Pre-Keys: max 50
       const otpks = Array.isArray(one_time_pre_keys) ? one_time_pre_keys.slice(0, 50) : [];
+      // Aufgabe 1213: registration_id optional vom Client — Default 0 für Altclients,
+      // libsignal generiert eine echte regId per KeyHelper.generateRegistrationId.
+      const regId = Number.isInteger(registration_id) ? registration_id : 0;
       db.run(
-        `INSERT OR REPLACE INTO pre_key_bundles (aregoland_id, identity_key, signed_pre_key_id, signed_pre_key, signed_pre_key_signature, one_time_pre_keys, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?)`,
-        [aregoland_id, identity_key, signed_pre_key_id, signed_pre_key, signed_pre_key_signature, JSON.stringify(otpks), now]
+        `INSERT OR REPLACE INTO pre_key_bundles (aregoland_id, identity_key, registration_id, signed_pre_key_id, signed_pre_key, signed_pre_key_signature, one_time_pre_keys, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+        [aregoland_id, identity_key, regId, signed_pre_key_id, signed_pre_key, signed_pre_key_signature, JSON.stringify(otpks), now]
       );
       timestamps.push(now);
       preKeyRateLimit.set(aregoland_id, timestamps);
@@ -7265,13 +7274,38 @@ const server = createServer(async (req, res) => {
     return;
   }
 
+  // ── GET /prekeys/:aregolandId/status — Restmenge ohne OTP-Konsum (Aufgabe 1213) ──
+  // Wird vom Client zum Replenish-Check genutzt: "wie viele OTPs liegen noch für mich?".
+  // Muss VOR /prekeys/:id stehen, sonst matched die generische Route zuerst und konsumiert.
+  const preKeyStatusMatch = req.method === 'GET' && req.url?.match(/^\/prekeys\/([A-Za-z0-9_-]+)\/status$/);
+  if (preKeyStatusMatch) {
+    try {
+      const aregolandId = preKeyStatusMatch[1];
+      const rows = db.exec(
+        `SELECT one_time_pre_keys FROM pre_key_bundles WHERE aregoland_id = ?`,
+        [aregolandId]
+      );
+      if (!rows.length || !rows[0].values.length) {
+        res.writeHead(404, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'no_bundle' }));
+        return;
+      }
+      const otpks = JSON.parse(rows[0].values[0][0] || '[]');
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ remaining_one_time_pre_keys: otpks.length }));
+    } catch {
+      res.writeHead(500); res.end();
+    }
+    return;
+  }
+
   // ── GET /prekeys/:aregolandId — Pre-Key-Bundle abrufen (konsumiert einen One-Time-Pre-Key) (ARE-341) ──
   const preKeyGetMatch = req.method === 'GET' && req.url?.match(/^\/prekeys\/([A-Za-z0-9_-]+)$/);
   if (preKeyGetMatch) {
     try {
       const aregolandId = preKeyGetMatch[1];
       const rows = db.exec(
-        `SELECT identity_key, signed_pre_key_id, signed_pre_key, signed_pre_key_signature, one_time_pre_keys
+        `SELECT identity_key, registration_id, signed_pre_key_id, signed_pre_key, signed_pre_key_signature, one_time_pre_keys
          FROM pre_key_bundles WHERE aregoland_id = ?`,
         [aregolandId]
       );
@@ -7280,7 +7314,7 @@ const server = createServer(async (req, res) => {
         res.end(JSON.stringify({ error: 'no_bundle' }));
         return;
       }
-      const [identityKey, signedPreKeyId, signedPreKey, signedPreKeySig, otpksJson] = rows[0].values[0];
+      const [identityKey, registrationId, signedPreKeyId, signedPreKey, signedPreKeySig, otpksJson] = rows[0].values[0];
       const otpks = JSON.parse(otpksJson || '[]');
       // Einen One-Time-Pre-Key konsumieren (FIFO)
       let consumedPreKey = null;
@@ -7294,6 +7328,7 @@ const server = createServer(async (req, res) => {
       const bundle = {
         aregoland_id: aregolandId,
         identity_key: identityKey,
+        registration_id: registrationId || 0,
         signed_pre_key: { keyId: signedPreKeyId, publicKey: signedPreKey, signature: signedPreKeySig },
         pre_key: consumedPreKey,
         remaining_one_time_pre_keys: otpks.length,

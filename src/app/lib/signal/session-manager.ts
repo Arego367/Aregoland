@@ -25,6 +25,7 @@ const SIGNALING_BASE_URL =
 interface ServerPreKeyBundle {
   aregoland_id: string;
   identity_key: string;         // Base64
+  registration_id?: number;     // Server: 0 für Bundles vor Aufgabe 1213
   signed_pre_key: {
     keyId: number;
     publicKey: string;           // Base64
@@ -76,7 +77,9 @@ export async function establishSession(
   // 2. DeviceType für libsignal bauen
   const device: DeviceType = {
     identityKey: base64ToArrayBuffer(bundle.identity_key),
-    registrationId: 0, // Server liefert keine regId — nicht kritisch für Session-Aufbau
+    // Aufgabe 1213: regId aus Server-Bundle (für Multi-Device-Adressierung).
+    // Fallback 0 wenn Peer noch ein Alt-Bundle ohne regId-Feld auf dem Server hat.
+    registrationId: bundle.registration_id ?? 0,
     signedPreKey: {
       keyId: bundle.signed_pre_key.keyId,
       publicKey: base64ToArrayBuffer(bundle.signed_pre_key.publicKey),

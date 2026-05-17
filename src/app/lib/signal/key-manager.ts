@@ -155,9 +155,22 @@ export async function initializeKeyManager(
         signingKey,
         serverBaseUrl,
         identityKeyPair,
+        registrationId,
         currentSignedPreKey,
         newPreKeys,
       );
+    }
+  }
+
+  // Aufgabe 1213: Beim App-Start die Server-Restmenge prüfen und ggf. nachfüllen,
+  // damit der Pool nicht stillschweigend auf 0 fällt (Erst-Kontakte verbrauchen OTPs
+  // beim Peer, ohne dass der Pool-Owner aktiv etwas tut). Bei frischem Upload
+  // (isNewIdentity / Rotation) überspringen — gerade ist 50/50 hochgeladen.
+  if (!isNewIdentity && !needsSignedPreKeyRotation) {
+    try {
+      await checkAndReplenishIfNeeded(aregolandId, signingKey, serverBaseUrl, store);
+    } catch {
+      // Best-Effort — App-Start nicht blockieren
     }
   }
 
@@ -183,6 +196,68 @@ export async function replenishIfNeeded(
 
   if (newPreKeys.length > 0) {
     await replenishPreKeys(aregolandId, signingKey, serverBaseUrl, newPreKeys);
+  }
+}
+
+/**
+ * Prüft die Server-Restmenge der eigenen One-Time-Pre-Keys via
+ * `GET /prekeys/:id/status` und füllt nach, wenn der Pool unter
+ * `ONE_TIME_PRE_KEY_THRESHOLD` fällt. Aufgabe 1213: schließt die Lücke
+ * "replenishIfNeeded wird nirgends aufgerufen" — der Status-Endpoint
+ * konsumiert keinen OTP, der Aufruf ist also folgenlos für Erst-Kontakte.
+ *
+ * 404 (kein Bundle auf dem Server) ist Soft-Failure: heißt nur, dass
+ * `initializeKeyManager` selbst noch nicht hochgeladen hat. Kein Replenish.
+ */
+export async function checkAndReplenishIfNeeded(
+  aregolandId: string,
+  signingKey: SigningKey,
+  serverBaseUrl: string,
+  store: SignalStore,
+): Promise<void> {
+  let remaining: number;
+  try {
+    const resp = await fetch(`${serverBaseUrl}/prekeys/${encodeURIComponent(aregolandId)}/status`);
+    if (!resp.ok) return;
+    const data = await resp.json();
+    remaining = typeof data?.remaining_one_time_pre_keys === 'number'
+      ? data.remaining_one_time_pre_keys
+      : ONE_TIME_PRE_KEY_BATCH;
+  } catch {
+    return;
+  }
+  await replenishIfNeeded(aregolandId, signingKey, serverBaseUrl, store, remaining);
+}
+
+/**
+ * Löscht das eigene Pre-Key-Bundle auf dem Server (Aufgabe 1213). Best-Effort —
+ * `false` Rückgabe heißt Netzwerkfehler oder Server-Ablehnung. Wird aus dem
+ * Account-Delete-Flow (`auth/account-deletion.ts`) aufgerufen, vor dem eigentlichen
+ * /account/delete (das das Bundle heute zwar auch mit cleanupt, aber das ist
+ * Server-Cascade-Detail — hier dokumentieren wir die Client-Verantwortung).
+ */
+export async function deletePreKeyBundleFromServer(
+  aregolandId: string,
+  signingKey: SigningKey,
+  serverBaseUrl: string,
+): Promise<boolean> {
+  const timestamp = new Date().toISOString();
+  const dataToSign = aregolandId + 'delete' + timestamp;
+  let signature: string;
+  try {
+    signature = await signData(signingKey, dataToSign);
+  } catch {
+    return false;
+  }
+  try {
+    const resp = await fetch(`${serverBaseUrl}/prekeys/${encodeURIComponent(aregolandId)}`, {
+      method: 'DELETE',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ signature, timestamp }),
+    });
+    return resp.ok;
+  } catch {
+    return false;
   }
 }
 
@@ -219,6 +294,7 @@ async function uploadPreKeyBundle(
   signingKey: SigningKey,
   serverBaseUrl: string,
   identityKeyPair: KeyPairType,
+  registrationId: number,
   signedPreKey: SignedPreKeyPairType,
   oneTimePreKeys: PreKeyPairType[],
 ): Promise<void> {
@@ -228,8 +304,9 @@ async function uploadPreKeyBundle(
   const signature = await signData(signingKey, dataToSign);
 
   const payload = {
-    arego_id: aregolandId,
+    aregoland_id: aregolandId,
     identity_key: identityKeyB64,
+    registration_id: registrationId,
     signed_pre_key_id: signedPreKey.keyId,
     signed_pre_key: arrayBufferToBase64(signedPreKey.keyPair.pubKey),
     signed_pre_key_signature: arrayBufferToBase64(signedPreKey.signature),
@@ -264,7 +341,7 @@ async function replenishPreKeys(
   const signature = await signData(signingKey, dataToSign);
 
   const payload = {
-    arego_id: aregolandId,
+    aregoland_id: aregolandId,
     one_time_pre_keys: newPreKeys.map(pk => ({
       id: pk.keyId,
       key: arrayBufferToBase64(pk.keyPair.pubKey),
