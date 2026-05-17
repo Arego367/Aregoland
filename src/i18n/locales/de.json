@@ -1336,7 +1336,16 @@
       "visibility_all": "Sichtbar für alle",
       "visibility_house_members": "Sichtbar für Haus-Mitglieder",
       "visibility_room_members": "Sichtbar für Raum-Mitglieder",
-      "visibility_none": "Verborgen (nur Gründer/Admin)"
+      "visibility_none": "Verborgen (nur Gründer/Admin)",
+      "editMode": {
+        "enable": "Bearbeiten",
+        "disable": "Fertig",
+        "hint": "Ziehe eine Rolle auf ein Mitglied, oder ein Mitglied auf einen Raum.",
+        "rolesPaletteHeading": "Rollen",
+        "membersPaletteHeading": "Mitglieder",
+        "memberAddedToast": "Mitglied im Raum hinzugefügt",
+        "alreadyMember": "Mitglied ist bereits im Raum"
+      }
     },
     "events": {
       "tileDesc": "Termine für dieses Haus",

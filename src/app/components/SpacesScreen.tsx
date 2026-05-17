@@ -29,7 +29,7 @@ import { loadContacts, removeContact } from "@/app/auth/contacts";
 import { isProtectedChildInRoom, getVerwalterForKindInRoom, registerKindInRoom, unregisterKindInRoom } from "@/app/lib/menschen-kind-schutz";
 import { EntityManagerRow } from "./EntityManagerSheet";
 import { Html5Qrcode } from "html5-qrcode";
-import { DndContext, closestCenter, PointerSensor, TouchSensor, useSensor, useSensors, type DragEndEvent } from "@dnd-kit/core";
+import { DndContext, closestCenter, PointerSensor, TouchSensor, useSensor, useSensors, useDraggable, useDroppable, DragOverlay, type DragEndEvent, type DragStartEvent } from "@dnd-kit/core";
 import { SortableContext, verticalListSortingStrategy, useSortable, arrayMove } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import { registerPublicSpace, unregisterPublicSpace, searchPublicSpaces, fetchPublicTags, maybeHeartbeat, sendJoinRequest, fetchJoinRequests, respondJoinRequest, loadPendingRequests, savePendingRequest, removePendingRequest, sendSpaceSync, redeemFskCode, maybeFskHeartbeat, enableCaldavToken, disableCaldavToken, buildCaldavFeedUrl, initSpaceSubscription, fetchSpaceSubscription, paySpaceSubscription, setSpaceAutoRenew, checkUrlSlugAvailable, fetchSpaceUrlRequest, submitSpaceUrlRequest, type PublicSpace, type JoinRequest, type PendingJoinRequest, type SpaceSyncPayload, type SpaceFeatures, type SpaceReport, type SpaceUrlRequest, type UrlSlugReason } from "@/app/lib/spaces-api";
@@ -122,6 +122,38 @@ function SettingsSection({ id, icon, title, children, visible = true, isOpen, on
           </motion.div>
         )}
       </AnimatePresence>
+    </div>
+  );
+}
+
+// ── 1196d: Organigramm-Drag-and-Drop ─────────────────────────────────────────
+// Kleine Wrapper über `@dnd-kit/core`-Hooks. Werden im Organigramm-Tab im
+// Edit-Mode benutzt: Rollen-Chips + Mitglieder-Karten sind draggable,
+// Raum-Knoten + Mitglieder-Chips innerhalb der Räume sind droppable.
+// Drop-Logik läuft in `handleOrgDragEnd` im SpacesScreen.
+
+function OrgDraggable({ id, children, className }: { id: string; children: React.ReactNode; className?: string }) {
+  const { attributes, listeners, setNodeRef, isDragging } = useDraggable({ id });
+  return (
+    <div
+      ref={setNodeRef}
+      {...listeners}
+      {...attributes}
+      className={`${className ?? ''} ${isDragging ? 'opacity-40' : ''} cursor-grab active:cursor-grabbing touch-none`}
+    >
+      {children}
+    </div>
+  );
+}
+
+function OrgDroppable({ id, children, className, activeClassName, disabled }: { id: string; children: React.ReactNode; className?: string; activeClassName?: string; disabled?: boolean }) {
+  const { setNodeRef, isOver } = useDroppable({ id, disabled });
+  return (
+    <div
+      ref={setNodeRef}
+      className={`${className ?? ''} ${isOver && !disabled ? (activeClassName ?? 'ring-2 ring-indigo-400') : ''} transition-all`}
+    >
+      {children}
     </div>
   );
 }
@@ -928,6 +960,18 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   // Aufgabe 1196c: ausgeklappte Organigramm-Knoten (Default: alles auf).
   // Set hält die Raum-IDs, die der Nutzer eingeklappt hat — leer = alles offen.
   const [organigramCollapsed, setOrganigramCollapsed] = useState<Set<string>>(new Set());
+
+  // Aufgabe 1196d: Edit-Mode im Organigramm. Nur Founder/Admin schaltet ihn ein,
+  // ermöglicht Drag-and-Drop: Rolle → Mitglied (setzt member.role), Mitglied → Raum
+  // (erweitert Privacy-Maske memberIds). `organigramActiveDragType` steuert das
+  // Highlighting der passenden Drop-Targets während eines Drag-Vorgangs.
+  const [organigramEditMode, setOrganigramEditMode] = useState(false);
+  const [organigramActiveDragType, setOrganigramActiveDragType] = useState<"role" | "member" | null>(null);
+  const [organigramActiveDragLabel, setOrganigramActiveDragLabel] = useState<string>("");
+  const organigramSensors = useSensors(
+    useSensor(PointerSensor, { activationConstraint: { distance: 6 } }),
+    useSensor(TouchSensor, { activationConstraint: { delay: 200, tolerance: 8 } }),
+  );
 
   // Kachel-Grid Reihenfolge
   type TileId = "news" | "chats" | "tasks" | "events" | "members" | "profile" | "settings" | "world" | "myRooms" | "status" | "timetable" | "reports" | "organigram";
@@ -2393,6 +2437,62 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
       sendSpaceSync(aregolandId, buildSyncPayload(updated)).catch(() => {});
     }
   };
+
+  // Aufgabe 1196d: Drag-and-Drop-Handler für den Organigramm-Edit-Mode.
+  // `addMemberToRoom` schreibt die Privacy-Maske eines Raums fort (memberIds);
+  // Rolle → Mitglied geht über das bestehende `handleChangeRole`, damit der
+  // automatische „Rolle geändert"-Post + Sync genauso wie im Mitglieder-Tab läuft.
+  const addMemberToRoom = useCallback((memberId: string, roomId: string) => {
+    if (!selectedSpace) return;
+    const room = (selectedSpace.rooms ?? []).find(r => r.id === roomId);
+    if (!room) return;
+    if (room.memberIds.includes(memberId)) {
+      onShowToast?.(t('spaces.organigram.editMode.alreadyMember'), 'info');
+      return;
+    }
+    const updatedRoom: Room = { ...room, memberIds: [...room.memberIds, memberId] };
+    const updated: Space = {
+      ...selectedSpace,
+      rooms: (selectedSpace.rooms ?? []).map(r => r.id === roomId ? updatedRoom : r),
+    };
+    updateSpace(updated);
+    onShowToast?.(t('spaces.organigram.editMode.memberAddedToast'), 'info');
+  }, [selectedSpace, t, onShowToast]);
+
+  const handleOrgDragStart = useCallback((event: DragStartEvent) => {
+    const id = String(event.active.id);
+    if (id.startsWith('palette-role:')) {
+      const roleName = id.slice('palette-role:'.length);
+      setOrganigramActiveDragType('role');
+      setOrganigramActiveDragLabel(roleName);
+    } else if (id.startsWith('palette-member:')) {
+      const memberId = id.slice('palette-member:'.length);
+      const member = selectedSpace?.members.find(m => m.aregolandId === memberId);
+      setOrganigramActiveDragType('member');
+      setOrganigramActiveDragLabel(member ? memberDisplayName(member, selectedSpace ?? { identityRule: 'real_name', customRoles: [] } as Space) : memberId);
+    }
+  }, [selectedSpace]);
+
+  const handleOrgDragEnd = useCallback((event: DragEndEvent) => {
+    setOrganigramActiveDragType(null);
+    setOrganigramActiveDragLabel("");
+    const { active, over } = event;
+    if (!over) return;
+    const activeId = String(active.id);
+    const overId = String(over.id);
+    if (activeId.startsWith('palette-member:') && overId.startsWith('room:')) {
+      const memberId = activeId.slice('palette-member:'.length);
+      const roomId = overId.slice('room:'.length);
+      addMemberToRoom(memberId, roomId);
+      return;
+    }
+    if (activeId.startsWith('palette-role:') && overId.startsWith('member:')) {
+      const roleName = activeId.slice('palette-role:'.length);
+      const memberId = overId.slice('member:'.length).split('@')[0];
+      handleChangeRole(memberId, roleName as SpaceRole);
+      return;
+    }
+  }, [addMemberToRoom, handleChangeRole]);
 
   // 1171b: Verfügbare Empfänger-Rollen für das Melden-Sheet. Built-in
   // („founder", „admin") + alle Custom-Rollen, die im Raum existieren.
@@ -7338,10 +7438,12 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
               );
             })()}
 
-            {/* ── 1196c: ORGANIGRAMM TAB — rekursive Tree-View der Haus-Hierarchie ── */}
+            {/* ── 1196c + 1196d: ORGANIGRAMM TAB — rekursive Tree-View + Drag-and-Drop ── */}
             {activeTab === "organigram" && !spacePayMemberBlocked && (() => {
               const orgRooms = selectedSpace.rooms ?? [];
               const viewerAregolandId = identity?.aregolandId ?? '';
+              const myRoleHere = selectedSpace.members.find(m => m.aregolandId === viewerAregolandId)?.role ?? "guest";
+              const canEditOrg = myRoleHere === "founder" || myRoleHere === "admin";
               const tree = buildOrgTree(orgRooms, {
                 viewerAregolandId,
                 spaceMembers: selectedSpace.members,
@@ -7366,6 +7468,13 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                 }
               };
 
+              // 1196d: Im Edit-Mode sind Räume Drop-Ziele für Mitglieder, Mitglieder-Chips
+              // sind Drop-Ziele für Rollen. `disabled` greift, wenn entweder Edit-Mode aus
+              // ist oder der aktuell gezogene Typ nicht zum Drop-Ziel passt.
+              const editActive = canEditOrg && organigramEditMode;
+              const roomDropDisabled = !editActive || organigramActiveDragType !== 'member';
+              const memberDropDisabled = !editActive || organigramActiveDragType !== 'role';
+
               // Pro Raum-Knoten: rekursive Card mit Indent nach `depth`.
               // Klick auf den Header klappt Kinder + Details auf/zu (gemeinsamer Schalter).
               // Mitglieder-Liste + Rollen werden nur gerendert, wenn der Viewer
@@ -7382,78 +7491,98 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
 
                 return (
                   <div key={node.room.id} className="space-y-1">
-                    <div
-                      className="bg-gray-800/50 rounded-lg border border-gray-700/40 hover:border-indigo-500/30 transition-colors"
-                      style={{ marginLeft: indentPx }}
-                    >
-                      <button
-                        onClick={() => toggleNode(node.room.id)}
-                        className="w-full flex items-center gap-2 px-3 py-2 text-left"
-                        aria-expanded={!isCollapsed}
+                    <div style={{ marginLeft: indentPx }}>
+                      <OrgDroppable
+                        id={`room:${node.room.id}`}
+                        disabled={roomDropDisabled}
+                        className="bg-gray-800/50 rounded-lg border border-gray-700/40 hover:border-indigo-500/30"
+                        activeClassName="ring-2 ring-emerald-400 border-emerald-400/60 bg-emerald-500/5"
                       >
-                        <span className="w-4 shrink-0 text-gray-500">
-                          {hasChildren ? (isCollapsed ? <ChevronRight size={14} /> : <ChevronDown size={14} />) : <span className="block w-3.5" />}
-                        </span>
-                        <div className="w-7 h-7 rounded-md bg-gradient-to-br from-indigo-600 to-blue-500 flex items-center justify-center shrink-0">
-                          <Layers size={14} className="text-white" />
-                        </div>
-                        <div className="flex-1 min-w-0">
-                          <div className="text-sm font-semibold truncate">{node.room.name}</div>
-                          <div className="flex items-center gap-2 mt-0.5">
-                            <span className={`text-[10px] font-bold px-1.5 py-0.5 rounded-md ${visibilityBadgeClass(node.visibility)}`}>
-                              {t(`spaces.organigram.visibility_${node.visibility}`)}
-                            </span>
-                            {node.showMembers && (
-                              <span className="flex items-center gap-1 text-[11px] text-gray-500">
-                                <Users size={11} /> {t('spaces.organigram.memberCount', { count: memberCount })}
-                              </span>
-                            )}
+                        <button
+                          onClick={() => toggleNode(node.room.id)}
+                          className="w-full flex items-center gap-2 px-3 py-2 text-left"
+                          aria-expanded={!isCollapsed}
+                        >
+                          <span className="w-4 shrink-0 text-gray-500">
+                            {hasChildren ? (isCollapsed ? <ChevronRight size={14} /> : <ChevronDown size={14} />) : <span className="block w-3.5" />}
+                          </span>
+                          <div className="w-7 h-7 rounded-md bg-gradient-to-br from-indigo-600 to-blue-500 flex items-center justify-center shrink-0">
+                            <Layers size={14} className="text-white" />
                           </div>
-                        </div>
-                      </button>
-                      {!isCollapsed && (
-                        <div className="border-t border-gray-700/30 px-3 py-2 space-y-2">
-                          {!node.showMembers && (
-                            <p className="text-[11px] text-gray-500 italic">{t('spaces.organigram.membersHidden')}</p>
-                          )}
-                          {node.showMembers && memberCount > 0 && (
-                            <>
-                              <div>
-                                <p className="text-[10px] font-semibold text-gray-500 uppercase tracking-wider mb-1">{t('spaces.organigram.membersHeading')}</p>
-                                <div className="flex flex-wrap gap-1.5">
-                                  {effectiveMembers.map(m => {
-                                    const isMe = m.aregolandId === viewerAregolandId;
-                                    const name = memberDisplayName(m, selectedSpace);
-                                    return (
-                                      <span key={m.aregolandId} className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md bg-gray-900/60 text-[11px] text-gray-300 border border-gray-700/40">
-                                        <span className="w-4 h-4 rounded-full bg-gradient-to-br from-blue-600 to-blue-400 flex items-center justify-center text-[9px] font-bold text-white">
-                                          {(name[0] ?? '?').toUpperCase()}
-                                        </span>
-                                        <span className="truncate max-w-[120px]">{name}{isMe && <span className="text-gray-500 ml-1">({t('spaces.you')})</span>}</span>
-                                      </span>
-                                    );
-                                  })}
-                                </div>
-                              </div>
-                              {distinctRoles.length > 0 && (
+                          <div className="flex-1 min-w-0">
+                            <div className="text-sm font-semibold truncate">{node.room.name}</div>
+                            <div className="flex items-center gap-2 mt-0.5">
+                              <span className={`text-[10px] font-bold px-1.5 py-0.5 rounded-md ${visibilityBadgeClass(node.visibility)}`}>
+                                {t(`spaces.organigram.visibility_${node.visibility}`)}
+                              </span>
+                              {node.showMembers && (
+                                <span className="flex items-center gap-1 text-[11px] text-gray-500">
+                                  <Users size={11} /> {t('spaces.organigram.memberCount', { count: memberCount })}
+                                </span>
+                              )}
+                            </div>
+                          </div>
+                        </button>
+                        {!isCollapsed && (
+                          <div className="border-t border-gray-700/30 px-3 py-2 space-y-2">
+                            {!node.showMembers && (
+                              <p className="text-[11px] text-gray-500 italic">{t('spaces.organigram.membersHidden')}</p>
+                            )}
+                            {node.showMembers && memberCount > 0 && (
+                              <>
                                 <div>
-                                  <p className="text-[10px] font-semibold text-gray-500 uppercase tracking-wider mb-1">{t('spaces.organigram.rolesHeading')}</p>
+                                  <p className="text-[10px] font-semibold text-gray-500 uppercase tracking-wider mb-1">{t('spaces.organigram.membersHeading')}</p>
                                   <div className="flex flex-wrap gap-1.5">
-                                    {distinctRoles.map(r => {
-                                      const colors = ROLE_COLORS[r as SpaceRole];
-                                      return (
-                                        <span key={r} className={`text-[10px] font-bold px-1.5 py-0.5 rounded-md ${colors?.bg ?? 'bg-gray-700'} ${colors?.text ?? 'text-gray-300'}`}>
-                                          {t(`spaces.role_${r}`, r)}
+                                    {effectiveMembers.map(m => {
+                                      const isMe = m.aregolandId === viewerAregolandId;
+                                      const name = memberDisplayName(m, selectedSpace);
+                                      const memberChip = (
+                                        <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md bg-gray-900/60 text-[11px] text-gray-300 border border-gray-700/40">
+                                          <span className="w-4 h-4 rounded-full bg-gradient-to-br from-blue-600 to-blue-400 flex items-center justify-center text-[9px] font-bold text-white">
+                                            {(name[0] ?? '?').toUpperCase()}
+                                          </span>
+                                          <span className="truncate max-w-[120px]">{name}{isMe && <span className="text-gray-500 ml-1">({t('spaces.you')})</span>}</span>
                                         </span>
+                                      );
+                                      return (
+                                        <OrgDroppable
+                                          key={m.aregolandId}
+                                          id={`member:${m.aregolandId}@${node.room.id}`}
+                                          disabled={memberDropDisabled}
+                                          className="rounded-md"
+                                          activeClassName="ring-2 ring-amber-400"
+                                        >
+                                          {memberChip}
+                                        </OrgDroppable>
                                       );
                                     })}
                                   </div>
                                 </div>
-                              )}
-                            </>
-                          )}
-                        </div>
-                      )}
+                                {distinctRoles.length > 0 && (
+                                  <div>
+                                    <p className="text-[10px] font-semibold text-gray-500 uppercase tracking-wider mb-1">{t('spaces.organigram.rolesHeading')}</p>
+                                    <div className="flex flex-wrap gap-1.5">
+                                      {distinctRoles.map(r => {
+                                        const colors = ROLE_COLORS[r as SpaceRole];
+                                        const customRole = (selectedSpace.customRoles ?? []).find(cr => cr.name === r);
+                                        return (
+                                          <span
+                                            key={r}
+                                            className={`text-[10px] font-bold px-1.5 py-0.5 rounded-md ${colors ? `${colors.bg} ${colors.text}` : ''}`}
+                                            style={!colors && customRole ? { backgroundColor: `${customRole.color}30`, color: customRole.color } : undefined}
+                                          >
+                                            {t(`spaces.role_${r}`, r)}
+                                          </span>
+                                        );
+                                      })}
+                                    </div>
+                                  </div>
+                                )}
+                              </>
+                            )}
+                          </div>
+                        )}
+                      </OrgDroppable>
                     </div>
                     {!isCollapsed && hasChildren && (
                       <div className="space-y-1">
@@ -7464,16 +7593,12 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                 );
               };
 
-              if (tree.length === 0) {
-                return (
-                  <div className="text-center py-12 text-gray-600">
-                    <Network size={32} className="mx-auto mb-2 opacity-50" />
-                    <p className="text-sm">{t('spaces.organigram.empty')}</p>
-                  </div>
-                );
-              }
-
-              return (
+              const treeBody = tree.length === 0 ? (
+                <div className="text-center py-12 text-gray-600">
+                  <Network size={32} className="mx-auto mb-2 opacity-50" />
+                  <p className="text-sm">{t('spaces.organigram.empty')}</p>
+                </div>
+              ) : (
                 <div className="space-y-2">
                   {/* Wurzel-Knoten = Haus selbst. Sub-Knoten sind die für mich sichtbaren Top-Level-Räume. */}
                   <div className="bg-gray-800/60 rounded-xl border border-indigo-500/30 px-3 py-3 flex items-center gap-3">
@@ -7491,6 +7616,99 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                   <div className="space-y-1">
                     {tree.map(renderNode)}
                   </div>
+                </div>
+              );
+
+              // 1196d: Edit-Mode-Toggle (Stift) + Rollen-/Mitglieder-Palette für Gründer/Admin.
+              // Reguläre Mitglieder sehen den Toggle nicht und das DndContext greift einfach nichts.
+              const editToggle = canEditOrg ? (
+                <div className="flex items-center justify-end mb-2">
+                  <button
+                    onClick={() => setOrganigramEditMode(prev => !prev)}
+                    className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium transition-colors ${
+                      organigramEditMode
+                        ? "bg-indigo-500/20 text-indigo-300 ring-1 ring-indigo-400/50"
+                        : "bg-gray-800 text-gray-400 hover:bg-gray-700"
+                    }`}
+                  >
+                    {organigramEditMode ? <Check size={12} /> : <Edit2 size={12} />}
+                    <span>{t(organigramEditMode ? 'spaces.organigram.editMode.disable' : 'spaces.organigram.editMode.enable')}</span>
+                  </button>
+                </div>
+              ) : null;
+
+              const palettes = editActive ? (() => {
+                // Rollen: Built-in (admin, guest) + Custom-Rollen. „founder" bleibt draußen —
+                // Founder-Rolle wird über expliziten Hand-Over geändert, nicht per Drag.
+                const draggableRoleNames: string[] = [
+                  "admin",
+                  "guest",
+                  ...((selectedSpace.customRoles ?? []).map(cr => cr.name)),
+                ];
+                return (
+                  <div className="mb-3 p-3 rounded-lg bg-indigo-500/5 border border-indigo-500/20 space-y-3">
+                    <p className="text-[11px] text-indigo-200/80 leading-snug">{t('spaces.organigram.editMode.hint')}</p>
+                    <div>
+                      <p className="text-[10px] font-semibold text-gray-400 uppercase tracking-wider mb-1.5">{t('spaces.organigram.editMode.rolesPaletteHeading')}</p>
+                      <div className="flex flex-wrap gap-1.5">
+                        {draggableRoleNames.map(r => {
+                          const colors = ROLE_COLORS[r as SpaceRole];
+                          const customRole = (selectedSpace.customRoles ?? []).find(cr => cr.name === r);
+                          return (
+                            <OrgDraggable key={r} id={`palette-role:${r}`}>
+                              <span
+                                className={`inline-block text-[11px] font-bold px-2 py-1 rounded-md select-none ${colors ? `${colors.bg} ${colors.text}` : ''}`}
+                                style={!colors && customRole ? { backgroundColor: `${customRole.color}30`, color: customRole.color } : undefined}
+                              >
+                                {t(`spaces.role_${r}`, r)}
+                              </span>
+                            </OrgDraggable>
+                          );
+                        })}
+                      </div>
+                    </div>
+                    <div>
+                      <p className="text-[10px] font-semibold text-gray-400 uppercase tracking-wider mb-1.5">{t('spaces.organigram.editMode.membersPaletteHeading')}</p>
+                      <div className="flex flex-wrap gap-1.5">
+                        {selectedSpace.members.map(m => {
+                          const name = memberDisplayName(m, selectedSpace);
+                          return (
+                            <OrgDraggable key={m.aregolandId} id={`palette-member:${m.aregolandId}`}>
+                              <span className="inline-flex items-center gap-1.5 px-2 py-1 rounded-md bg-gray-900/60 text-[11px] text-gray-200 border border-gray-700/60 select-none">
+                                <span className="w-4 h-4 rounded-full bg-gradient-to-br from-blue-600 to-blue-400 flex items-center justify-center text-[9px] font-bold text-white">
+                                  {(name[0] ?? '?').toUpperCase()}
+                                </span>
+                                <span className="truncate max-w-[100px]">{name}</span>
+                              </span>
+                            </OrgDraggable>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  </div>
+                );
+              })() : null;
+
+              return (
+                <div>
+                  {editToggle}
+                  <DndContext
+                    sensors={organigramSensors}
+                    collisionDetection={closestCenter}
+                    onDragStart={handleOrgDragStart}
+                    onDragEnd={handleOrgDragEnd}
+                    onDragCancel={() => { setOrganigramActiveDragType(null); setOrganigramActiveDragLabel(""); }}
+                  >
+                    {palettes}
+                    {treeBody}
+                    <DragOverlay>
+                      {organigramActiveDragType && (
+                        <span className="inline-block text-[11px] font-bold px-2 py-1 rounded-md bg-indigo-600 text-white shadow-lg">
+                          {organigramActiveDragLabel}
+                        </span>
+                      )}
+                    </DragOverlay>
+                  </DndContext>
                 </div>
               );
             })()}
