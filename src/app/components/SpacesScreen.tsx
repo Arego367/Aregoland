@@ -6537,6 +6537,62 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                         <Plus size={14} /> {t('spaces.createRoomInParent', { parent: openRoom.name })}
                       </button>
                     )}
+                    {/* 1196e: Sichtbarkeits-Picker für das Organigramm.
+                       Sichtbar für Raum-Manager (creator/moderator) oder Haus-Founder/Admin.
+                       Schreibt Room.orgVisibility — der Tree-Filter aus 1196b/1196c
+                       (buildOrgTree) übernimmt die Auswertung live. */}
+                    {(canManage || isRoomCreator) && (() => {
+                      const currentVisibility: OrgVisibility = openRoom.orgVisibility ?? DEFAULT_ORG_VISIBILITY;
+                      const options: { id: OrgVisibility; icon: React.ReactNode }[] = [
+                        { id: 'all', icon: <Globe size={14} /> },
+                        { id: 'house_members', icon: <Home size={14} /> },
+                        { id: 'room_members', icon: <Users size={14} /> },
+                        { id: 'none', icon: <EyeOff size={14} /> },
+                      ];
+                      const persistVisibility = (next: OrgVisibility) => {
+                        if (next === currentVisibility) return;
+                        const updatedRoom = { ...openRoom, orgVisibility: next };
+                        const updatedRooms = (selectedSpace.rooms ?? []).map(sr =>
+                          sr.id !== openRoom.id ? sr : updatedRoom
+                        );
+                        const updated = { ...selectedSpace, rooms: updatedRooms };
+                        updateSpace(updated);
+                        setOpenRoom(updatedRoom);
+                      };
+                      return (
+                        <div className="mt-4 p-3 rounded-2xl border border-gray-700/50 bg-gray-900/40 space-y-2.5">
+                          <div className="flex items-center gap-2">
+                            <Network size={14} className="text-indigo-400 shrink-0" />
+                            <span className="text-xs font-bold text-gray-200">{t('spaces.organigram.settingsTitle')}</span>
+                          </div>
+                          <p className="text-[11px] text-gray-500 leading-relaxed">{t('spaces.organigram.settingsHint')}</p>
+                          <div className="space-y-1.5">
+                            {options.map(opt => {
+                              const selected = currentVisibility === opt.id;
+                              return (
+                                <button
+                                  key={opt.id}
+                                  onClick={() => persistVisibility(opt.id)}
+                                  className={`w-full flex items-start gap-2.5 p-2.5 rounded-xl border transition-all text-left ${
+                                    selected
+                                      ? 'border-indigo-500/50 bg-indigo-500/10 text-indigo-300'
+                                      : 'border-gray-700/50 bg-gray-800/50 text-gray-300 hover:border-gray-600'
+                                  }`}
+                                  title={t(`spaces.organigram.visibilityDesc_${opt.id}`)}
+                                >
+                                  <span className={`mt-0.5 shrink-0 ${selected ? 'text-indigo-400' : 'text-gray-500'}`}>{opt.icon}</span>
+                                  <span className="flex-1 min-w-0">
+                                    <span className="block text-xs font-semibold">{t(`spaces.organigram.visibility_${opt.id}`)}</span>
+                                    <span className={`block text-[10px] mt-0.5 leading-snug ${selected ? 'text-indigo-300/80' : 'text-gray-500'}`}>{t(`spaces.organigram.visibilityDesc_${opt.id}`)}</span>
+                                  </span>
+                                  {selected && <Check size={14} className="text-indigo-400 shrink-0 mt-0.5" />}
+                                </button>
+                              );
+                            })}
+                          </div>
+                        </div>
+                      );
+                    })()}
                     {canManage && (
                       <button onClick={() => handleDeleteRoom(openRoom.id)} className="w-full flex items-center justify-center gap-2 p-2 text-red-400 text-xs hover:bg-red-500/10 rounded-xl transition-colors mt-2">
                         <Trash2 size={14} /> {t('spaces.deleteSubroom')}
