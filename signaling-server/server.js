@@ -508,6 +508,31 @@ async function initDb() {
   try { db.run(`CREATE INDEX IF NOT EXISTS idx_soft_blocks_aregoland ON aregoland_soft_blocks(aregoland_id, status)`); } catch {}
   try { db.run(`CREATE INDEX IF NOT EXISTS idx_soft_blocks_scope ON aregoland_soft_blocks(aregoland_id, scope, scope_target, status)`); } catch {}
 
+  // Aufgabe 1208: Permanenter Haus-Bann (Stufe darüber). Eine Aregoland-ID wird
+  // dauerhaft aus einem konkreten Space ausgesperrt. Server löst den EUDI-Hash
+  // (aus eudi_identity_link oder dem Legacy-Feld user_auth.eudi_hash) beim
+  // Setzen auf und persistiert ihn parallel — damit ein abgespaltenes Zweit-
+  // Profil derselben Person ebenfalls greift. Das Haus/UI sieht den eudi_hash
+  // niemals; alle GET-Responses filtern das Feld heraus. Statusmaschine:
+  // 'active' → 'revoked' (Admin-Aktion). Kein Ablauf (Permanent-Bann).
+  db.run(`
+    CREATE TABLE IF NOT EXISTS aregoland_space_bans (
+      id            TEXT PRIMARY KEY,
+      space_id      TEXT NOT NULL,
+      aregoland_id  TEXT NOT NULL,
+      eudi_hash     TEXT,
+      reason        TEXT NOT NULL DEFAULT '',
+      set_by        TEXT NOT NULL,
+      set_at        TEXT NOT NULL,
+      status        TEXT NOT NULL DEFAULT 'active',
+      revoked_at    TEXT,
+      revoked_by    TEXT
+    )
+  `);
+  try { db.run(`CREATE INDEX IF NOT EXISTS idx_space_bans_space ON aregoland_space_bans(space_id, status)`); } catch {}
+  try { db.run(`CREATE INDEX IF NOT EXISTS idx_space_bans_aid ON aregoland_space_bans(aregoland_id, status)`); } catch {}
+  try { db.run(`CREATE INDEX IF NOT EXISTS idx_space_bans_eudi ON aregoland_space_bans(eudi_hash, space_id, status)`); } catch {}
+
   // Aufgabe 1178a: Antrag auf öffentliche URL (aregoland.eu/<slug>) für einen
   // öffentlichen Raum. Antrag wird hier persistiert UND als Forgejo-Issue
   // angelegt; Aras prüft manuell und triggert die Aktivierung (Sub b).
@@ -1335,6 +1360,98 @@ function markExpiredSoftBlocks() {
 }
 
 const VALID_SOFT_BLOCK_SCOPES = new Set(['space-post', 'space-call', 'world-post', 'message-send']);
+
+// ── Aufgabe 1208: Permanenter Haus-Bann ─────────────────────────────────────
+//
+// EUDI-Hash-Auflösung über findEudiHashForCleanup (Zeile ~651) — die zieht
+// den Hash auch für abgespaltene Profile (is_separated=1), genau der Pfad
+// den dieser Bann gegen Zweit-Profile braucht. findEudiHashForAregolandId
+// filtert is_separated=0 und ist hier deshalb FALSCH.
+
+function spaceBanRowToPublic(row) {
+  // Bewusst OHNE eudi_hash — das Haus/UI sieht den Hash niemals. Server-interne
+  // Aufrufer können direkt auf row[3] zugreifen, wenn sie ihn brauchen.
+  return {
+    id: row[0],
+    space_id: row[1],
+    aregoland_id: row[2],
+    reason: row[4] ?? '',
+    set_by: row[5],
+    set_at: row[6],
+    status: row[7],
+    revoked_at: row[8] ?? null,
+    revoked_by: row[9] ?? null,
+  };
+}
+
+// Aktive Banns für ein Space — sortiert nach Setz-Zeit (jüngste zuerst).
+function listSpaceBansForSpace(spaceId, { includeRevoked = false } = {}) {
+  if (!db || !spaceId) return [];
+  const sql = includeRevoked
+    ? `SELECT id, space_id, aregoland_id, eudi_hash, reason, set_by, set_at, status, revoked_at, revoked_by
+       FROM aregoland_space_bans WHERE space_id = ? ORDER BY set_at DESC`
+    : `SELECT id, space_id, aregoland_id, eudi_hash, reason, set_by, set_at, status, revoked_at, revoked_by
+       FROM aregoland_space_bans WHERE space_id = ? AND status = 'active' ORDER BY set_at DESC`;
+  const res = db.exec(sql, [spaceId]);
+  if (!res.length) return [];
+  return res[0].values.map(spaceBanRowToPublic);
+}
+
+// Aktive Banns für eine Aregoland-ID — sowohl direkt als auch über EUDI-Hash
+// gespiegelt. Nutzt der Betroffene für seine „Aktive Sperren"-Sektion.
+function listSpaceBansForUser(aregolandId) {
+  if (!db || !aregolandId) return [];
+  const collected = new Map();
+  try {
+    const direct = db.exec(
+      `SELECT id, space_id, aregoland_id, eudi_hash, reason, set_by, set_at, status, revoked_at, revoked_by
+       FROM aregoland_space_bans WHERE aregoland_id = ? AND status = 'active'`,
+      [aregolandId]
+    );
+    if (direct.length) for (const r of direct[0].values) collected.set(r[0], r);
+  } catch {}
+  const eudiHash = findEudiHashForCleanup(aregolandId);
+  if (eudiHash) {
+    try {
+      const viaHash = db.exec(
+        `SELECT id, space_id, aregoland_id, eudi_hash, reason, set_by, set_at, status, revoked_at, revoked_by
+         FROM aregoland_space_bans WHERE eudi_hash = ? AND status = 'active'`,
+        [eudiHash]
+      );
+      if (viaHash.length) for (const r of viaHash[0].values) collected.set(r[0], r);
+    } catch {}
+  }
+  return Array.from(collected.values())
+    .sort((a, b) => String(b[6] ?? '').localeCompare(String(a[6] ?? '')))
+    .map(spaceBanRowToPublic);
+}
+
+// Prüft, ob für einen User in einem konkreten Space ein aktiver Bann existiert
+// — entweder direkt über die Aregoland-ID oder gespiegelt über den EUDI-Hash
+// (Zweit-Profil-Schutz). Liefert das Bann-Objekt oder null. Public-Variante
+// ohne eudi_hash im Return-Wert.
+function findActiveSpaceBan(spaceId, aregolandId) {
+  if (!db || !spaceId || !aregolandId) return null;
+  try {
+    const direct = db.exec(
+      `SELECT id, space_id, aregoland_id, eudi_hash, reason, set_by, set_at, status, revoked_at, revoked_by
+       FROM aregoland_space_bans WHERE space_id = ? AND aregoland_id = ? AND status = 'active' LIMIT 1`,
+      [spaceId, aregolandId]
+    );
+    if (direct.length && direct[0].values.length) return spaceBanRowToPublic(direct[0].values[0]);
+  } catch {}
+  const eudiHash = findEudiHashForCleanup(aregolandId);
+  if (!eudiHash) return null;
+  try {
+    const viaHash = db.exec(
+      `SELECT id, space_id, aregoland_id, eudi_hash, reason, set_by, set_at, status, revoked_at, revoked_by
+       FROM aregoland_space_bans WHERE space_id = ? AND eudi_hash = ? AND status = 'active' LIMIT 1`,
+      [spaceId, eudiHash]
+    );
+    if (viaHash.length && viaHash[0].values.length) return spaceBanRowToPublic(viaHash[0].values[0]);
+  } catch {}
+  return null;
+}
 
 // Cronjob: täglich inaktive Spaces löschen (älter als 30 Tage) + abgelaufene Directory-Einträge (3 Tage)
 function runMaintenanceTick() {
@@ -2841,6 +2958,14 @@ const server = createServer(async (req, res) => {
           return;
         }
       }
+      // Aufgabe 1208: Permanent-Bann verhindert Beitrittsanfragen für diesen
+      // Raum. EUDI-Hash-Match deckt auch ein abgespaltenes Zweit-Profil ab.
+      const joinBan = findActiveSpaceBan(space_id, user_id);
+      if (joinBan) {
+        res.writeHead(403, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'space_banned', space_id }));
+        return;
+      }
       const now = new Date().toISOString();
       db.run(`
         INSERT OR IGNORE INTO join_requests (user_id, user_name, space_id, gruender_id, status, erstellt_am)
@@ -2950,6 +3075,23 @@ const server = createServer(async (req, res) => {
         }
       }
 
+      // Aufgabe 1208: Permanent-Bann-Enforcement. Über die Aregoland-ID ODER
+      // den EUDI-Hash (Zweit-Profil-Schutz). Geht dem Soft-Block-Check voraus —
+      // wenn ein User dauerhaft gesperrt ist, ist Soft-Block irrelevant.
+      const callerId = req.headers['x-aregoland-id'];
+      if (callerId && typeof callerId === 'string' && payload.space_id) {
+        const ban = findActiveSpaceBan(payload.space_id, callerId);
+        if (ban) {
+          res.writeHead(403, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({
+            error: 'space_banned',
+            space_id: ban.space_id,
+            set_at: ban.set_at,
+          }));
+          return;
+        }
+      }
+
       // Aufgabe 1176: Soft-Block-Enforcement. Wenn ein Sender (x-aregoland-id)
       // für diesen Raum mit scope='space-post' gesperrt ist, wird der Sync
       // abgelehnt. Damit findet die gemeldete Nachricht nicht den Weg zu
@@ -2957,7 +3099,6 @@ const server = createServer(async (req, res) => {
       // ebenfalls über diesen Endpoint — aber der Aufrufer hat dann ohnehin
       // keine Berechtigung, sie zu setzen; Soft-Block bleibt der Standard-
       // Filter für „darfst hier nichts mehr schreiben".
-      const callerId = req.headers['x-aregoland-id'];
       if (callerId && typeof callerId === 'string' && payload.space_id) {
         const block = findActiveSoftBlock(callerId, 'space-post', payload.space_id);
         if (block) {
@@ -3219,6 +3360,170 @@ const server = createServer(async (req, res) => {
       res.end(JSON.stringify({ ok: true, id, status: 'revoked', revoked_at: now }));
     } catch (err) {
       console.error('[Soft-Block-1176] POST /soft-block/.../revoke fehlgeschlagen:', err.message);
+      res.writeHead(400, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ error: 'invalid' }));
+    }
+    return;
+  }
+
+  // ── Aufgabe 1208: Permanent-Bann-Endpoints (Haus-Hausrecht auf EUDI-Ebene) ─
+  //
+  // Der Server ist die EUDI-Wand davor — das Haus/UI sieht den eudi_hash
+  // niemals. Beim Setzen löst der Server den Hash über findEudiHashForAregolandId
+  // auf und persistiert ihn parallel zur Aregoland-ID. Beim Beitritts-Check
+  // schlägt findActiveSpaceBan sowohl direkt als auch über den Hash an, sodass
+  // ein abgespaltenes Zweit-Profil derselben Person ebenfalls aus dem Raum
+  // ausgesperrt bleibt. Authoritation Setter = Founder/Admin (Client-Check
+  // analog zum Soft-Block-Pfad — Missbrauch ist über set_by im Audit sichtbar).
+
+  if (req.method === 'POST' && req.url === '/space-ban') {
+    try {
+      const body = await readBody(req);
+      const parsed = JSON.parse(body || '{}');
+      const { space_id, aregoland_id, reason, set_by } = parsed;
+      if (!space_id || !aregoland_id || !set_by) {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'space_id, aregoland_id, set_by erforderlich' }));
+        return;
+      }
+      // Doppel-Bann verhindern — gibt es schon einen aktiven Bann für diese
+      // ID in diesem Space, einfach den vorhandenen zurückgeben.
+      const existing = findActiveSpaceBan(String(space_id), String(aregoland_id));
+      if (existing) {
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ ok: true, ban: existing, already_active: true }));
+        return;
+      }
+      // findEudiHashForCleanup statt findEudiHashForAregolandId, damit auch
+      // abgespaltene Profile (is_separated=1) ihren Hash mitgeben — sonst
+      // würde der Bann ein abgespaltenes Zweit-Profil nicht erfassen, was
+      // genau der Zweck der Aufgabe verfehlen würde.
+      const eudiHash = findEudiHashForCleanup(String(aregoland_id));
+      const id = `sban-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+      const now = new Date().toISOString();
+      db.run(
+        `INSERT INTO aregoland_space_bans (id, space_id, aregoland_id, eudi_hash, reason, set_by, set_at, status)
+         VALUES (?, ?, ?, ?, ?, ?, ?, 'active')`,
+        [id, String(space_id), String(aregoland_id), eudiHash ?? null, String(reason ?? ''), String(set_by), now]
+      );
+      // Push an den Betroffenen — UI kann die „Aktive Sperren"-Sektion
+      // live aktualisieren und laufende Aktionen zurückziehen.
+      const userSockets = onlineUsers.get(String(aregoland_id));
+      if (userSockets) {
+        const msg = JSON.stringify({ type: 'space_ban_set', id, space_id: String(space_id), reason: String(reason ?? '') });
+        for (const ws of userSockets) {
+          if (ws.readyState === 1) ws.send(msg);
+        }
+      }
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({
+        ok: true,
+        ban: {
+          id,
+          space_id: String(space_id),
+          aregoland_id: String(aregoland_id),
+          reason: String(reason ?? ''),
+          set_by: String(set_by),
+          set_at: now,
+          status: 'active',
+          revoked_at: null,
+          revoked_by: null,
+        },
+      }));
+    } catch (err) {
+      console.error('[Space-Ban-1208] POST /space-ban fehlgeschlagen:', err.message);
+      res.writeHead(400, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ error: 'invalid' }));
+    }
+    return;
+  }
+
+  // GET /space-bans?space_id=... — aktive Banns für ein Space (für den
+  // Meldungen-Tab und die Settings-Audit-Sicht des Founders). Antwort enthält
+  // keinen eudi_hash. include_revoked=1 schließt widerrufene Einträge mit ein.
+  if (req.method === 'GET' && req.url.startsWith('/space-bans-for-user')) {
+    try {
+      const url = new URL(req.url, 'http://x');
+      const aregolandId = url.searchParams.get('aregoland_id');
+      if (!aregolandId) {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'aregoland_id erforderlich' }));
+        return;
+      }
+      const bans = listSpaceBansForUser(aregolandId);
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ bans }));
+    } catch (err) {
+      console.error('[Space-Ban-1208] GET /space-bans-for-user fehlgeschlagen:', err.message);
+      res.writeHead(500, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ error: 'internal' }));
+    }
+    return;
+  }
+  if (req.method === 'GET' && req.url.startsWith('/space-bans')) {
+    try {
+      const url = new URL(req.url, 'http://x');
+      const spaceId = url.searchParams.get('space_id');
+      if (!spaceId) {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'space_id erforderlich' }));
+        return;
+      }
+      const includeRevoked = url.searchParams.get('include_revoked') === '1';
+      const bans = listSpaceBansForSpace(spaceId, { includeRevoked });
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ bans }));
+    } catch (err) {
+      console.error('[Space-Ban-1208] GET /space-bans fehlgeschlagen:', err.message);
+      res.writeHead(500, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ error: 'internal' }));
+    }
+    return;
+  }
+
+  // POST /space-ban/<id>/revoke — Widerruf eines Permanent-Banns.
+  if (req.method === 'POST' && /^\/space-ban\/[^/]+\/revoke$/.test(req.url)) {
+    try {
+      const id = req.url.split('/')[2];
+      const body = await readBody(req);
+      const parsed = JSON.parse(body || '{}');
+      const revokedBy = parsed.revoked_by;
+      if (!revokedBy) {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'revoked_by erforderlich' }));
+        return;
+      }
+      const rows = db.exec(
+        `SELECT space_id, aregoland_id, status FROM aregoland_space_bans WHERE id = ?`,
+        [id]
+      );
+      if (!rows.length || !rows[0].values.length) {
+        res.writeHead(404, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'not_found' }));
+        return;
+      }
+      const [spaceId, aregolandId, status] = rows[0].values[0];
+      if (status !== 'active') {
+        res.writeHead(409, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'not_active', status }));
+        return;
+      }
+      const now = new Date().toISOString();
+      db.run(
+        `UPDATE aregoland_space_bans SET status = 'revoked', revoked_at = ?, revoked_by = ? WHERE id = ?`,
+        [now, String(revokedBy), id]
+      );
+      const userSockets = onlineUsers.get(String(aregolandId));
+      if (userSockets) {
+        const msg = JSON.stringify({ type: 'space_ban_revoked', id, space_id: String(spaceId) });
+        for (const ws of userSockets) {
+          if (ws.readyState === 1) ws.send(msg);
+        }
+      }
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ ok: true, id, status: 'revoked', revoked_at: now }));
+    } catch (err) {
+      console.error('[Space-Ban-1208] POST /space-ban/.../revoke fehlgeschlagen:', err.message);
       res.writeHead(400, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ error: 'invalid' }));
     }
@@ -6644,6 +6949,19 @@ wss.on('connection', (ws, req) => {
         const spaceId = roomId.replace('space-call:', '');
         if (!spaceId) return;
 
+        // Aufgabe 1208: Permanent-Bann — gebannte ID (oder EUDI-Hash-Match)
+        // darf gar nicht erst in den Call-Raum.
+        const callBan = findActiveSpaceBan(spaceId, session.aregoland_id);
+        if (callBan) {
+          ws.send(JSON.stringify({
+            type: 'space_call_error',
+            error: 'space_banned',
+            space_id: spaceId,
+            message: 'Du bist aus diesem Haus dauerhaft ausgesperrt.',
+          }));
+          return;
+        }
+
         // Aufgabe 1176: Soft-Block — Mitglied darf in diesem Raum keine Anrufe
         // beitreten. Konto/App selbst bleiben nutzbar, nur diese spezifische
         // Aktion (space-call in genau diesem Raum) ist gesperrt.
@@ -6746,6 +7064,26 @@ wss.on('connection', (ws, req) => {
 
       const limit   = isInbox || isDeviceSync ? 50 : (isSpaceChat || isSpaceMeta) ? 500 : 2;
       if (room.size >= limit) { ws.close(1008, 'Room full'); return; }
+
+      // Aufgabe 1208: Permanent-Bann blockt den Beitritt zu space-chat:/
+      // space-meta:-Räumen — gebannte ID/EUDI-Hash bekommen weder gepufferte
+      // Nachrichten noch Live-Relay. space-call: ist oben im eigenen Pfad
+      // bereits gesperrt.
+      if ((isSpaceChat || isSpaceMeta) && wsSessions.get(ws)) {
+        const joinSession = wsSessions.get(ws);
+        const bannedSpaceId = isSpaceChat
+          ? roomId.slice('space-chat:'.length).split(':')[0]
+          : roomId.slice('space-meta:'.length).split(':')[0];
+        if (bannedSpaceId) {
+          const joinBan = findActiveSpaceBan(bannedSpaceId, joinSession.aregoland_id);
+          if (joinBan) {
+            try {
+              ws.send(JSON.stringify({ type: 'space_ban_blocked', space_id: joinBan.space_id, set_at: joinBan.set_at }));
+            } catch {}
+            return;
+          }
+        }
+      }
 
       room.add(ws);
       ws.send(JSON.stringify({ type: 'joined', peers: room.size }));
@@ -7565,8 +7903,12 @@ wss.on('connection', (ws, req) => {
       return;
     }
 
-    // Aufgabe 1176: Soft-Block für space-chat:/space-call:-Räume. Der Sender
-    // bekommt einen klaren Fehler — der Relay-Pfad wird nicht ausgeführt.
+    // Aufgabe 1176/1208: Block-Wand für space-chat:/space-meta:/space-call:-
+    // Räume. Permanent-Bann hat Vorrang vor Soft-Block; bei Treffer wird der
+    // Relay-Pfad nicht ausgeführt, der Sender bekommt einen strukturierten
+    // Fehler. Bei space-call ist der Permanent-Bann-Hook bereits oben beim
+    // Join scharf — Doppel-Check schadet nicht, falls die WS-Verbindung
+    // schon stand bevor der Bann gesetzt wurde.
     if (senderSession && roomId) {
       let blockScope = null;
       let blockSpaceId = null;
@@ -7580,6 +7922,19 @@ wss.on('connection', (ws, req) => {
       } else if (roomId.startsWith('space-call:')) {
         blockScope = 'space-call';
         blockSpaceId = roomId.slice('space-call:'.length).split(':')[0];
+      }
+      if (blockSpaceId) {
+        const ban = findActiveSpaceBan(blockSpaceId, senderSession.aregoland_id);
+        if (ban) {
+          try {
+            ws.send(JSON.stringify({
+              type: 'space_ban_blocked',
+              space_id: ban.space_id,
+              set_at: ban.set_at,
+            }));
+          } catch {}
+          return;
+        }
       }
       if (blockScope && blockSpaceId) {
         const block = findActiveSoftBlock(senderSession.aregoland_id, blockScope, blockSpaceId);

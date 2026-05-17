@@ -9,7 +9,7 @@ import {
   Paperclip, Mic, Play, Pause, Download, AtSign, Image as ImageIcon, FileText, Square,
   Search, Tag, CheckCircle2, Hammer, Sparkles, Map, ArrowUpDown, SortAsc, EyeOff, Camera, RotateCcw, Copy, LogOut, Phone, Video,
   ClipboardList, Filter, Bell, BellOff, BarChart3, ListChecks, Rss, Euro,
-  Flag, AlertTriangle, Smile, Unlock, Network
+  Flag, AlertTriangle, Smile, Unlock, Network, Ban
 } from "lucide-react";
 import { useTranslation } from 'react-i18next';
 import i18n from '@/i18n/i18n';
@@ -35,6 +35,7 @@ import { CSS } from "@dnd-kit/utilities";
 import { registerPublicSpace, unregisterPublicSpace, searchPublicSpaces, fetchPublicTags, maybeHeartbeat, sendJoinRequest, fetchJoinRequests, respondJoinRequest, loadPendingRequests, savePendingRequest, removePendingRequest, sendSpaceSync, redeemFskCode, maybeFskHeartbeat, enableCaldavToken, disableCaldavToken, buildCaldavFeedUrl, initSpaceSubscription, fetchSpaceSubscription, paySpaceSubscription, setSpaceAutoRenew, checkUrlSlugAvailable, fetchSpaceUrlRequest, submitSpaceUrlRequest, type PublicSpace, type JoinRequest, type PendingJoinRequest, type SpaceSyncPayload, type SpaceFeatures, type SpaceReport, type SpaceUrlRequest, type UrlSlugReason } from "@/app/lib/spaces-api";
 import { applyTopUpToSpacePayState, effectiveSpacePayStatus, ensureSpacePayState, makeInitialSpacePayState, spaceDeleteDaysRemaining, spaceGraceDaysRemaining, spaceShowsGraceBanner, spaceShowsSuspendedOverlay, spaceWritesAllowed, type SpacePayStatus } from "@/app/auth/space-subscription";
 import { setSoftBlock, listSoftBlocks, revokeSoftBlock, findActiveBlock as findActiveSoftBlock, formatBlockExpiry, type SoftBlock, type SoftBlockScope, type SoftBlockSuggestion } from "@/app/lib/soft-blocks";
+import { setSpaceBan, listSpaceBansForSpace, revokeSpaceBan, type SpaceBan } from "@/app/lib/space-bans";
 import { PAY_TOP_UP_PRICE, formatDateDE as formatPayDateDE, daysUntilIso } from "@/app/lib/pay-status";
 import { loadSubscriptions, subscribeToSpaceCalendar, unsubscribeFromSpaceCalendar, broadcastSpaceCalendar, subscribeSubscriptionsChanged } from "@/app/lib/calendar-subscriptions";
 import { SeenSet, SpaceVersionStore, MAX_HOP_COUNT, buildDigest, computeBackfill, randomBackfillDelay, type SpaceVersionMeta } from "@/app/lib/gossip";
@@ -1196,6 +1197,12 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   // Pro Report den gesetzten Soft-Block speichern, damit der „bearbeitet"-
   // Status im Meldungen-Tab dauerhaft sichtbar ist. Map: reportId → SoftBlock.
   const [softBlocksByReport, setSoftBlocksByReport] = useState<Record<string, SoftBlock>>({});
+  // 1208: Permanent-Bann — parallel zum Soft-Block-Flow.
+  const [permanentBanBagatelle, setPermanentBanBagatelle] = useState<{ report: SpaceReport } | null>(null);
+  const [permanentBanSheet, setPermanentBanSheet] = useState<{ report: SpaceReport; targetId: string } | null>(null);
+  const [permanentBanReason, setPermanentBanReason] = useState<string>("");
+  const [permanentBansByReport, setPermanentBansByReport] = useState<Record<string, SpaceBan>>({});
+  const [spacePermanentBans, setSpacePermanentBans] = useState<Record<string, SpaceBan[]>>({});
   // Pro Raum die Blocks aller Mitglieder cachen (für den Status der Meldungen).
   const [spaceSoftBlocks, setSpaceSoftBlocks] = useState<Record<string, SoftBlock[]>>({});
 
@@ -2686,6 +2693,78 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     onShowToast?.(t('spaces.softBlockRevokedToast'), 'info');
   };
 
+  // 1208: Permanent-Bann — Step 1: Bagatell-Hinweis öffnen.
+  const handleOpenPermanentBanBagatelle = (report: SpaceReport) => {
+    setPermanentBanBagatelle({ report });
+  };
+
+  // Step 2: Bagatell-Banner bestätigt → Target-User ermitteln und Sheet öffnen.
+  const handleProceedToPermanentBanSheet = (report: SpaceReport) => {
+    setPermanentBanBagatelle(null);
+    let targetUser: string | null = null;
+    if (report.type === "member") {
+      targetUser = report.targetId;
+    } else if (report.type === "message" && report.channelId && selectedSpace) {
+      const channel = (selectedSpace.channels ?? []).find(c => c.id === report.channelId);
+      if (channel) {
+        const messages = loadSpaceChatMessages(channel.id);
+        const targetMsg = messages.find(m => m.id === report.targetId);
+        if (targetMsg) targetUser = targetMsg.senderId;
+      }
+    }
+    if (!targetUser) {
+      onShowToast?.(t('spaces.permanentBanMessageMissing'), 'info');
+      return;
+    }
+    setPermanentBanReason("");
+    setPermanentBanSheet({ report, targetId: targetUser });
+  };
+
+  // Step 3: Submit. Schreibt den Bann server-seitig (mit EUDI-Hash-Spiegelung)
+  // und merkt ihn lokal pro Report für den „bearbeitet"-Status im Tab.
+  const handleSubmitPermanentBan = async () => {
+    if (!permanentBanSheet || !selectedSpace || !identity) return;
+    const { report, targetId } = permanentBanSheet;
+    const ban = await setSpaceBan({
+      space_id: selectedSpace.id,
+      aregoland_id: targetId,
+      reason: permanentBanReason.trim(),
+      set_by: identity.aregolandId,
+    });
+    if (!ban) {
+      onShowToast?.(t('spaces.permanentBanFailed'), 'info');
+      return;
+    }
+    setPermanentBansByReport(prev => ({ ...prev, [report.id]: ban }));
+    setSpacePermanentBans(prev => {
+      const list = prev[selectedSpace.id] ?? [];
+      return { ...prev, [selectedSpace.id]: [ban, ...list.filter(b => b.id !== ban.id)] };
+    });
+    setPermanentBanSheet(null);
+    onShowToast?.(t('spaces.permanentBanSetToast'), 'info');
+  };
+
+  const handleRevokePermanentBan = async (report: SpaceReport, ban: SpaceBan) => {
+    if (!identity) return;
+    const ok = await revokeSpaceBan(ban.id, identity.aregolandId);
+    if (!ok) {
+      onShowToast?.(t('spaces.permanentBanRevokeFailed'), 'info');
+      return;
+    }
+    setPermanentBansByReport(prev => {
+      const next = { ...prev };
+      delete next[report.id];
+      return next;
+    });
+    if (selectedSpace) {
+      setSpacePermanentBans(prev => ({
+        ...prev,
+        [selectedSpace.id]: (prev[selectedSpace.id] ?? []).filter(b => b.id !== ban.id),
+      }));
+    }
+    onShowToast?.(t('spaces.permanentBanRevokedToast'), 'info');
+  };
+
   const handleRemoveMember = (aregolandId: string) => {
     if (!selectedSpace) return;
     const updated = {
@@ -3076,6 +3155,12 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
           onShowToast?.(t('spaces.softBlockBlockedToast', { date: formatBlockExpiry(String(data.expires_at)) }), 'info');
           return;
         }
+        // 1208: Permanent-Bann — der Betroffene sieht eine kurze deutsche
+        // Meldung ohne Begründungsdetail (Haus-internes Audit nicht offen).
+        if (data.type === "space_ban_blocked") {
+          onShowToast?.(t('spaces.permanentBanBlockedToast'), 'info');
+          return;
+        }
 
         // ── Direkte Nachricht ──
         if (data.type === "space-chat-msg" && data.msg) {
@@ -3204,6 +3289,9 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
         // Ebene (Update der Mitgliederliste) ist meist Nicht-Schreib-Aktion;
         // der Toast oben am Chat-Pfad reicht für die Hauptkanal-Aktion.
         if (data.type === "soft_block_blocked") {
+          return;
+        }
+        if (data.type === "space_ban_blocked") {
           return;
         }
 
@@ -10757,6 +10845,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                   : (target ? memberDisplayName(target, selectedSpace) : r.targetId);
                 const seen = isReportSeen(r.id);
                 const attachedBlock = softBlocksByReport[r.id];
+                const attachedBan = permanentBansByReport[r.id];
                 return (
                   <div key={r.id} className={`rounded-xl border p-3 space-y-2 ${seen ? "bg-gray-800/30 border-gray-700/30" : "bg-amber-500/5 border-amber-500/20"}`}>
                     <div className="flex items-start gap-2">
@@ -10809,7 +10898,24 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                         </div>
                       </div>
                     </div>
-                    {attachedBlock ? (
+                    {attachedBan ? (
+                      <div className="bg-red-600/15 border border-red-500/40 rounded-lg px-2.5 py-2 space-y-1.5">
+                        <div className="flex items-center gap-1.5 text-[10px] font-bold text-red-200 uppercase tracking-wider">
+                          <Ban size={11} />
+                          {t('spaces.permanentBanStatusLabel')}
+                        </div>
+                        <div className="text-[11px] text-gray-300">
+                          {t('spaces.permanentBanStatusBody')}
+                        </div>
+                        <button
+                          onClick={() => handleRevokePermanentBan(r, attachedBan)}
+                          className="w-full py-1.5 bg-gray-800 hover:bg-gray-700 text-gray-300 text-xs font-medium rounded-lg transition-colors flex items-center justify-center gap-1.5"
+                        >
+                          <Unlock size={12} />
+                          {t('spaces.permanentBanRevoke')}
+                        </button>
+                      </div>
+                    ) : attachedBlock ? (
                       <div className="bg-red-500/10 border border-red-500/30 rounded-lg px-2.5 py-2 space-y-1.5">
                         <div className="flex items-center gap-1.5 text-[10px] font-bold text-red-300 uppercase tracking-wider">
                           <Lock size={11} />
@@ -10825,6 +10931,15 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                           <Unlock size={12} />
                           {t('spaces.softBlockRevoke')}
                         </button>
+                        {canSetSoftBlock && (
+                          <button
+                            onClick={() => handleOpenPermanentBanBagatelle(r)}
+                            className="w-full py-1.5 bg-red-700/30 hover:bg-red-700/40 text-red-200 ring-1 ring-red-500/40 text-xs font-medium rounded-lg transition-colors flex items-center justify-center gap-1.5"
+                          >
+                            <Ban size={12} />
+                            {t('spaces.permanentBanSet')}
+                          </button>
+                        )}
                       </div>
                     ) : (
                       <div className="flex flex-col gap-1.5">
@@ -10844,6 +10959,15 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                           >
                             <Lock size={12} />
                             {t('spaces.softBlockSet')}
+                          </button>
+                        )}
+                        {canSetSoftBlock && (
+                          <button
+                            onClick={() => handleOpenPermanentBanBagatelle(r)}
+                            className="w-full py-1.5 bg-red-700/30 hover:bg-red-700/40 text-red-200 ring-1 ring-red-500/40 text-xs font-medium rounded-lg transition-colors flex items-center justify-center gap-1.5"
+                          >
+                            <Ban size={12} />
+                            {t('spaces.permanentBanSet')}
                           </button>
                         )}
                       </div>
@@ -11679,6 +11803,104 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                   onClick={handleSubmitSoftBlock}
                   className="flex-1 py-2.5 bg-red-600 hover:bg-red-500 text-white text-sm font-bold rounded-xl transition-colors"
                 >{t('spaces.softBlockConfirm')}</button>
+              </div>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      {/* ── 1208: PERMANENT-BANN BAGATELL-HINWEIS ── */}
+      <AnimatePresence>
+        {permanentBanBagatelle && (
+          <motion.div
+            initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
+            className="fixed inset-0 z-[60] bg-black/70 flex items-end sm:items-center justify-center p-4"
+            onClick={() => setPermanentBanBagatelle(null)}
+          >
+            <motion.div
+              initial={{ y: 100, opacity: 0 }} animate={{ y: 0, opacity: 1 }} exit={{ y: 100, opacity: 0 }}
+              transition={{ type: "spring", damping: 25, stiffness: 300 }}
+              className="w-full max-w-md bg-gray-900 border border-red-500/40 rounded-t-2xl sm:rounded-2xl p-5 space-y-4"
+              onClick={e => e.stopPropagation()}
+            >
+              <div className="flex items-center gap-2">
+                <Ban size={20} className="text-red-300 shrink-0" />
+                <h3 className="text-lg font-bold text-white">{t('spaces.permanentBanBagatelleTitle')}</h3>
+              </div>
+              <p className="text-sm text-gray-300 leading-relaxed">{t('spaces.permanentBanBagatelleBody')}</p>
+              <div className="bg-amber-500/10 border border-amber-500/20 rounded-lg p-3 space-y-1">
+                <div className="text-[10px] uppercase tracking-wider text-amber-300 font-bold">{t('spaces.softBlockBagatelleNo')}</div>
+                <div className="text-xs text-gray-300">{t('spaces.softBlockBagatelleNoList')}</div>
+              </div>
+              <div className="bg-red-500/10 border border-red-500/20 rounded-lg p-3 space-y-1">
+                <div className="text-[10px] uppercase tracking-wider text-red-300 font-bold">{t('spaces.softBlockBagatelleYes')}</div>
+                <div className="text-xs text-gray-300">{t('spaces.softBlockBagatelleYesList')}</div>
+              </div>
+              <div className="flex flex-col gap-2">
+                <button
+                  onClick={() => permanentBanBagatelle && handleProceedToPermanentBanSheet(permanentBanBagatelle.report)}
+                  className="w-full py-2.5 bg-red-700 hover:bg-red-600 text-white text-sm font-bold rounded-xl transition-colors"
+                >{t('spaces.permanentBanBagatelleContinue')}</button>
+                <button
+                  onClick={() => setPermanentBanBagatelle(null)}
+                  className="w-full py-2.5 bg-gray-800 text-gray-400 text-sm font-medium rounded-xl hover:bg-gray-700 transition-colors"
+                >{t('spaces.softBlockBagatelleAbort')}</button>
+              </div>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      {/* ── 1208: PERMANENT-BANN SHEET — nur Begründungs-Eingabe ── */}
+      <AnimatePresence>
+        {permanentBanSheet && (
+          <motion.div
+            initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
+            className="fixed inset-0 z-[60] bg-black/70 flex items-end sm:items-center justify-center p-4"
+            onClick={() => setPermanentBanSheet(null)}
+          >
+            <motion.div
+              initial={{ y: 100, opacity: 0 }} animate={{ y: 0, opacity: 1 }} exit={{ y: 100, opacity: 0 }}
+              transition={{ type: "spring", damping: 25, stiffness: 300 }}
+              className="w-full max-w-md bg-gray-900 border border-red-500/40 rounded-t-2xl sm:rounded-2xl p-5 space-y-4 max-h-[85vh] overflow-y-auto"
+              onClick={e => e.stopPropagation()}
+            >
+              <div className="flex items-center justify-between">
+                <h3 className="text-lg font-bold text-white flex items-center gap-2">
+                  <Ban size={18} className="text-red-300" />
+                  {t('spaces.permanentBanSheetTitle')}
+                </h3>
+                <button
+                  onClick={() => setPermanentBanSheet(null)}
+                  className="p-1 text-gray-500 hover:text-white"
+                ><X size={20} /></button>
+              </div>
+
+              <div className="bg-red-500/10 border border-red-500/30 rounded-xl px-3 py-2">
+                <div className="text-xs text-gray-300 leading-relaxed">{t('spaces.permanentBanSheetHint')}</div>
+              </div>
+
+              <div>
+                <label className="text-[10px] text-gray-500 mb-1 block uppercase tracking-wider">{t('spaces.permanentBanReasonLabel')}</label>
+                <textarea
+                  value={permanentBanReason}
+                  onChange={e => setPermanentBanReason(e.target.value)}
+                  placeholder={t('spaces.permanentBanReasonPlaceholder')}
+                  rows={3}
+                  maxLength={500}
+                  className="w-full bg-gray-800 border border-gray-700 rounded-xl px-3 py-2.5 text-white text-sm placeholder-gray-600 focus:outline-none focus:border-red-500 resize-none"
+                />
+              </div>
+
+              <div className="flex gap-2">
+                <button
+                  onClick={() => setPermanentBanSheet(null)}
+                  className="flex-1 py-2.5 bg-gray-800 text-gray-400 text-sm font-medium rounded-xl hover:bg-gray-700 transition-colors"
+                >{t('common.cancel')}</button>
+                <button
+                  onClick={handleSubmitPermanentBan}
+                  className="flex-1 py-2.5 bg-red-700 hover:bg-red-600 text-white text-sm font-bold rounded-xl transition-colors"
+                >{t('spaces.permanentBanConfirm')}</button>
               </div>
             </motion.div>
           </motion.div>

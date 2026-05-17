@@ -1,6 +1,6 @@
 import { useState, useEffect, useMemo, useRef, useCallback } from "react";
 import { useTranslation } from 'react-i18next';
-import { ArrowLeft, Bell, Shield, ChevronRight, Smartphone, Trash2, Baby, Lock, X, HardDrive, CreditCard, Download, Upload, Check, Cloud, Loader2, RefreshCw, AlertTriangle, FileText, Users, ArrowLeft as ArrowLeftIcon, Calendar, LayoutGrid, Globe, HeartHandshake, Euro, Info } from "lucide-react";
+import { ArrowLeft, Bell, Shield, ChevronRight, Smartphone, Trash2, Baby, Lock, X, HardDrive, CreditCard, Download, Upload, Check, Cloud, Loader2, RefreshCw, AlertTriangle, FileText, Users, ArrowLeft as ArrowLeftIcon, Calendar, LayoutGrid, Globe, HeartHandshake, Euro, Info, Ban } from "lucide-react";
 import * as AlertDialog from "@radix-ui/react-alert-dialog";
 import { loadIdentity } from "@/app/auth/identity";
 import { listProfiles, getActiveProfileId } from "@/app/lib/profiles";
@@ -9,6 +9,7 @@ import { loadFsk } from "@/app/auth/fsk";
 import { downloadGdprExport, readGdprFile, importGdprExport } from "@/app/lib/gdpr-export";
 import { getBackupPreview, getBackupScenario, createEncryptedBackup, downloadBackup, readBackupFile, decryptBackup, restoreBackup, uploadCloudBackup, getCloudBackupStatus, getChatBackupOptIn, setChatBackupOptIn, type BackupFileInfo, type CloudBackupStatus } from "@/app/lib/backup";
 import { listSoftBlocks, formatBlockExpiry, type SoftBlock } from "@/app/lib/soft-blocks";
+import { listSpaceBansForUser, type SpaceBan } from "@/app/lib/space-bans";
 
 import AppSettingsTab from "./settings/AppSettingsTab";
 import NotificationsTab from "./settings/NotificationsTab";
@@ -891,27 +892,53 @@ function GdprImportView({ onBack, t }: { onBack: () => void; t: (key: string, op
 // ── Profile-Chip im Settings-Header (1070 Sub c) ────────────────────────────
 // Zeigt das aktive Profil als kleinen Chip; Klick führt in den Profile-Tab.
 // Nur sichtbar wenn der Nutzer mehr als ein Profil hat — reduziert Lärm.
-// ── 1176: Soft-Blocks-Sektion — eigene aktive Sperren auflisten ──────────────
-// Lädt beim Öffnen der Settings die aktiven Blocks für den Account. Wenn keine
-// existieren, wird nichts gerendert (kein leerer Container, kein „alles ok"-
-// Banner — der Standardfall ist „keine Blocks").
+// ── 1176/1208: Aktive Sperren — Soft-Blocks + Haus-Permanent-Banns ──────────
+//
+// Lädt beim Öffnen der Settings die aktiven Sperren für den Account. Wenn
+// nichts existiert, wird die Sektion gar nicht gerendert (kein „alles ok"-
+// Banner; Standardfall ist Abwesenheit). Permanent-Banns kommen aus 1208 und
+// sind über EUDI-Hash gespiegelt — d.h. ein abgespaltenes Zweit-Profil sieht
+// hier ebenfalls den Bann der Haupt-ID.
+const SPACES_STORAGE_KEY = 'aregoland_spaces';
+
+function loadSpaceNamesFromStorage(): Record<string, string> {
+  try {
+    const raw = JSON.parse(localStorage.getItem(SPACES_STORAGE_KEY) ?? '[]');
+    const map: Record<string, string> = {};
+    if (Array.isArray(raw)) {
+      for (const s of raw) {
+        if (s && typeof s.id === 'string' && typeof s.name === 'string') {
+          map[s.id] = s.name;
+        }
+      }
+    }
+    return map;
+  } catch { return {}; }
+}
+
 function SoftBlocksSection({ t }: { t: (key: string, opts?: Record<string, unknown>) => string }) {
   const [blocks, setBlocks] = useState<SoftBlock[]>([]);
+  const [bans, setBans] = useState<SpaceBan[]>([]);
   const [loaded, setLoaded] = useState(false);
   const aregolandId = useMemo(() => loadIdentity()?.aregolandId ?? '', []);
+  const spaceNames = useMemo(() => loadSpaceNamesFromStorage(), []);
 
   useEffect(() => {
     if (!aregolandId) { setLoaded(true); return; }
     let cancelled = false;
-    listSoftBlocks(aregolandId).then(({ blocks }) => {
+    Promise.all([
+      listSoftBlocks(aregolandId),
+      listSpaceBansForUser(aregolandId),
+    ]).then(([softRes, banList]) => {
       if (cancelled) return;
-      setBlocks(blocks);
+      setBlocks(softRes.blocks);
+      setBans(banList);
       setLoaded(true);
     });
     return () => { cancelled = true; };
   }, [aregolandId]);
 
-  if (!loaded || blocks.length === 0) return null;
+  if (!loaded || (blocks.length === 0 && bans.length === 0)) return null;
 
   return (
     <div>
@@ -920,6 +947,18 @@ function SoftBlocksSection({ t }: { t: (key: string, opts?: Record<string, unkno
         <div className="px-4 py-3 border-b border-red-500/20">
           <p className="text-[11px] text-gray-300 leading-relaxed">{t('settings.softBlocksHint')}</p>
         </div>
+        {bans.map(b => (
+          <div key={b.id} className="px-4 py-3 border-b border-red-500/10 last:border-0 space-y-1">
+            <div className="flex items-center gap-2">
+              <Ban size={14} className="text-red-200 shrink-0" />
+              <span className="text-sm font-semibold text-white">
+                {t('settings.spaceBanLabel', { space: spaceNames[b.space_id] ?? b.space_id })}
+              </span>
+            </div>
+            <div className="text-[11px] text-gray-400">{t('settings.spaceBanSetAt', { date: formatBlockExpiry(b.set_at) })}</div>
+            <div className="text-[11px] text-gray-300">{t('settings.spaceBanHint')}</div>
+          </div>
+        ))}
         {blocks.map(b => (
           <div key={b.id} className="px-4 py-3 border-b border-red-500/10 last:border-0 space-y-1">
             <div className="flex items-center gap-2">
