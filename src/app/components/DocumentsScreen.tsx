@@ -1,4 +1,4 @@
-import { ArrowLeft, FileText, Folder, Search, Filter, MoreVertical, Plus } from "lucide-react";
+import { ArrowLeft, FileText, Search, MoreVertical, Plus } from "lucide-react";
 import { useTranslation } from 'react-i18next';
 import { motion } from "motion/react";
 

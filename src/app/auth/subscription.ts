@@ -17,8 +17,11 @@ import {
   PAY_TRIAL_DAYS,
   PAY_TOP_UP_PRICE,
   extendPaidUntil,
+  formatDateDE,
   type PayStatus,
 } from "@/app/lib/pay-status";
+
+export { formatDateDE };
 
 // SubStatus war historisch identisch zur generischen PayStatus — alias halten,
 // damit alle bisherigen Importer stabil bleiben.
@@ -292,12 +295,6 @@ export function updateStorageUsed(usedBytes: number): void {
   if (!quota) return;
   quota.usedBytes = usedBytes;
   saveStorageQuota(quota);
-}
-
-/** Formatiert ein ISO-Datum als deutsches Datum (TT.MM.JJJJ). */
-export function formatDateDE(iso: string): string {
-  const d = new Date(iso);
-  return `${d.getDate().toString().padStart(2, '0')}.${(d.getMonth() + 1).toString().padStart(2, '0')}.${d.getFullYear()}`;
 }
 
 /** Verbleibende Tage bis zu einem Datum. */
