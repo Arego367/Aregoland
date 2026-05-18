@@ -1,0 +1,453 @@
+// Smoke-Test für Aufgabe 1222b — Nutzer-Wolke (Card 10.x, Phase 1).
+//
+// Bringt den Signaling-Server in einem Sub-Prozess auf einem freien Port hoch
+// und prüft die /user-cloud-folder- und /user-cloud-file-Endpoints inklusive
+// ECDSA-Signatur-Auth (Pattern wie /space-node/* aus 1220b):
+//
+//   1) Top-Ordner anlegen, listen, umbenennen
+//   2) Unterordner anlegen — erbt Storage-Provider vom Top-Ordner
+//   3) Datei-Upload-URL holen → mock-upload → /commit → Datei in Liste
+//   4) /download-url liefert presigned URL
+//   5) Datei löschen → Liste leer
+//   6) Ordner-Subtree löschen (kaskadierend)
+//   7) Auth-Negativ-Pfade: kein Header (401), falsche Signatur (401),
+//      Skew (401), Owner-Mismatch (401)
+//   8) Content-Type-Check auf jeder Antwort → application/json
+//
+// Storage-Adapter ist hier der Null-Adapter (S3_BUCKET leer), darum testen
+// wir bei upload-url/download-url nur den Auth-Pfad und die Endpoint-Form;
+// echte S3-Roundtrips deckt der Live-Smoke gegen dev ab.
+//
+// Lauf: `node signaling-server/user-cloud.smoke.mjs`.
+
+import { spawn } from 'child_process';
+import { unlinkSync, existsSync } from 'fs';
+import { fileURLToPath } from 'url';
+import { dirname, resolve } from 'path';
+import { WebSocket } from 'ws';
+
+const __dirname = dirname(fileURLToPath(import.meta.url));
+const TEST_DB = '/tmp/aregoland-user-cloud-smoke.db';
+const TEST_PORT = '33742';
+const BASE = `http://127.0.0.1:${TEST_PORT}`;
+const WS_URL = `ws://127.0.0.1:${TEST_PORT}`;
+
+for (const p of [TEST_DB, TEST_DB + '-wal', TEST_DB + '-shm']) {
+  try { if (existsSync(p)) unlinkSync(p); } catch {}
+}
+
+const child = spawn(process.execPath, [resolve(__dirname, 'server.js')], {
+  env: {
+    ...process.env,
+    DB_PATH: TEST_DB,
+    PORT: TEST_PORT,
+    NODE_ENV: 'test',
+    S3_BUCKET: '',
+  },
+  stdio: ['ignore', 'pipe', 'pipe'],
+});
+
+const childOutput = [];
+child.stdout.on('data', (b) => childOutput.push(['out', b.toString()]));
+child.stderr.on('data', (b) => childOutput.push(['err', b.toString()]));
+child.on('exit', (code) => {
+  if (code !== null && code !== 0) {
+    process.stderr.write(`\nserver subprocess exited unexpectedly (code=${code})\n`);
+    for (const [k, v] of childOutput) process.stderr.write(`[${k}] ${v}`);
+  }
+});
+
+async function waitForReady(timeoutMs = 8000) {
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    try {
+      const res = await fetch(`${BASE}/api/health`);
+      if (res.ok) return;
+    } catch {}
+    await new Promise((r) => setTimeout(r, 100));
+  }
+  throw new Error('server did not become ready in time');
+}
+
+function assertEq(actual, expected, label) {
+  if (actual !== expected) {
+    throw new Error(`assertion failed: ${label} — expected ${JSON.stringify(expected)}, got ${JSON.stringify(actual)}`);
+  }
+}
+function assertTrue(cond, label) {
+  if (!cond) throw new Error(`assertion failed: ${label}`);
+}
+function assertJsonContentType(res, label) {
+  const ct = res.headers.get('content-type') || '';
+  if (!ct.includes('application/json')) {
+    throw new Error(`assertion failed: ${label} — expected application/json, got "${ct}"`);
+  }
+}
+
+async function generateIdentity() {
+  const keyPair = await globalThis.crypto.subtle.generateKey(
+    { name: 'ECDSA', namedCurve: 'P-256' },
+    true,
+    ['sign', 'verify'],
+  );
+  const publicJwk = await globalThis.crypto.subtle.exportKey('jwk', keyPair.publicKey);
+  return {
+    privateKey: keyPair.privateKey,
+    publicKeyJwk: { kty: publicJwk.kty, crv: publicJwk.crv, x: publicJwk.x, y: publicJwk.y },
+  };
+}
+
+async function signCanonical(privateKey, data) {
+  const sig = await globalThis.crypto.subtle.sign(
+    { name: 'ECDSA', hash: 'SHA-256' },
+    privateKey,
+    new TextEncoder().encode(data),
+  );
+  return Buffer.from(sig).toString('base64');
+}
+
+// Server-Side `verifyEcdsaSignature` liest aus `user_directory`. Wir tragen
+// den Pubkey via WS-Auth ein (Pattern wie space-node smoke 1217b/1220b).
+async function registerUserPubkey(aregolandId, publicKeyJwk) {
+  const ws = new WebSocket(WS_URL);
+  await new Promise((r) => ws.once('open', r));
+  ws.send(JSON.stringify({ type: 'auth', aregolandId, publicKeyJwk }));
+  await new Promise((r) => setTimeout(r, 300));
+  ws.close();
+  await new Promise((r) => setTimeout(r, 100));
+}
+
+async function run() {
+  await waitForReady();
+
+  const OWNER = 'aid-cloud-smoke-owner';
+  const STRANGER = 'aid-cloud-smoke-stranger';
+  const ownerIdentity = await generateIdentity();
+  const strangerIdentity = await generateIdentity();
+  await registerUserPubkey(OWNER, ownerIdentity.publicKeyJwk);
+  await registerUserPubkey(STRANGER, strangerIdentity.publicKeyJwk);
+
+  // ── 1) Top-Ordner anlegen ───────────────────────────────────────────────
+  let ts = Date.now();
+  let canonical = `cloud-folder-create|${OWNER}|Fotos||${ts}`;
+  let sig = await signCanonical(ownerIdentity.privateKey, canonical);
+  let res = await fetch(`${BASE}/user-cloud-folder`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'x-aregoland-id': OWNER },
+    body: JSON.stringify({ owner: OWNER, name: 'Fotos', signature: sig, timestamp: ts }),
+  });
+  assertJsonContentType(res, 'POST folder');
+  assertEq(res.status, 200, 'POST folder status');
+  const top = (await res.json()).folder;
+  assertTrue(top && top.id.startsWith('cf-'), 'folder.id format');
+  assertEq(top.parent_folder_id, null, 'top folder parent null');
+  assertEq(top.storage_provider, 'aregoland-hetzner', 'top folder default provider');
+  console.log('  ✓ Top-Ordner anlegen');
+
+  // ── 1b) GET listet Top-Ebene ────────────────────────────────────────────
+  res = await fetch(`${BASE}/user-cloud-folder`, {
+    headers: { 'x-aregoland-id': OWNER },
+  });
+  assertJsonContentType(res, 'GET top folders');
+  assertEq(res.status, 200, 'GET top folders status');
+  let data = await res.json();
+  assertEq(data.folders.length, 1, 'one top folder');
+  assertEq(data.folders[0].name, 'Fotos', 'top folder name');
+  console.log('  ✓ Top-Ebene listen');
+
+  // ── 1c) Umbenennen via PATCH ────────────────────────────────────────────
+  ts = Date.now();
+  canonical = `cloud-folder-update|${top.id}|${OWNER}|Bilder||${ts}`;
+  sig = await signCanonical(ownerIdentity.privateKey, canonical);
+  res = await fetch(`${BASE}/user-cloud-folder/${top.id}`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json', 'x-aregoland-id': OWNER },
+    body: JSON.stringify({ owner: OWNER, name: 'Bilder', signature: sig, timestamp: ts }),
+  });
+  assertJsonContentType(res, 'PATCH folder');
+  assertEq(res.status, 200, 'PATCH folder status');
+  assertEq((await res.json()).folder.name, 'Bilder', 'folder renamed');
+  console.log('  ✓ Umbenennen');
+
+  // ── 2) Unterordner ──────────────────────────────────────────────────────
+  ts = Date.now();
+  canonical = `cloud-folder-create|${OWNER}|2026|${top.id}|${ts}`;
+  sig = await signCanonical(ownerIdentity.privateKey, canonical);
+  res = await fetch(`${BASE}/user-cloud-folder`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'x-aregoland-id': OWNER },
+    body: JSON.stringify({
+      owner: OWNER, name: '2026', parent_folder_id: top.id,
+      signature: sig, timestamp: ts,
+    }),
+  });
+  assertEq(res.status, 200, 'POST subfolder status');
+  const sub = (await res.json()).folder;
+  assertEq(sub.parent_folder_id, top.id, 'subfolder parent');
+  assertEq(sub.storage_provider, 'aregoland-hetzner', 'subfolder inherits provider');
+  console.log('  ✓ Unterordner anlegen (Provider geerbt)');
+
+  // GET pro Eltern-Ordner
+  res = await fetch(`${BASE}/user-cloud-folder?parent=${encodeURIComponent(top.id)}`, {
+    headers: { 'x-aregoland-id': OWNER },
+  });
+  data = await res.json();
+  assertEq(data.folders.length, 1, 'one child');
+  assertEq(data.folders[0].id, sub.id, 'child id');
+  console.log('  ✓ Liste pro Eltern-Ordner');
+
+  // ── 3) Datei: upload-url + commit ───────────────────────────────────────
+  ts = Date.now();
+  canonical = `cloud-file-upload-url|${OWNER}|${sub.id}|${ts}`;
+  sig = await signCanonical(ownerIdentity.privateKey, canonical);
+  res = await fetch(`${BASE}/user-cloud-file/upload-url`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'x-aregoland-id': OWNER },
+    body: JSON.stringify({
+      owner: OWNER, folder_id: sub.id, mime_type: 'image/jpeg',
+      signature: sig, timestamp: ts,
+    }),
+  });
+  assertJsonContentType(res, 'POST upload-url');
+  // Null-Adapter (S3_BUCKET leer) → 500 mit `upload_url_failed`. Wir prüfen
+  // den Pfad bis zum Adapter — Auth war erfolgreich.
+  const uploadResp = await res.json();
+  if (res.status === 500) {
+    assertEq(uploadResp.error, 'upload_url_failed', 'upload-url null-adapter path');
+    console.log('  ✓ Upload-URL (Null-Adapter — Auth-Pfad ok)');
+    // Wir können dann nicht weiter testen mit echtem Upload. Wir simulieren
+    // den Pfad mit einem direkten DB-Eintrag via einem 2. Endpoint? Nein —
+    // wir testen commit + download-url separat mit einem manuellen storage_key.
+  } else {
+    assertEq(res.status, 200, 'upload-url status');
+    assertTrue(typeof uploadResp.upload_url === 'string', 'upload_url string');
+  }
+
+  // commit: wir simulieren einen erfolgreichen Upload (Storage-Inhalt egal).
+  const fileId = uploadResp.file_id || `cfile-manual-${Date.now()}`;
+  const storageKey = uploadResp.storage_key || `user-cloud/${OWNER}/${fileId}`;
+  ts = Date.now();
+  canonical = `cloud-file-commit|${OWNER}|${fileId}|${sub.id}|${storageKey}|${ts}`;
+  sig = await signCanonical(ownerIdentity.privateKey, canonical);
+  res = await fetch(`${BASE}/user-cloud-file/commit`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'x-aregoland-id': OWNER },
+    body: JSON.stringify({
+      owner: OWNER, file_id: fileId, folder_id: sub.id,
+      name: 'urlaub.jpg', mime_type: 'image/jpeg', size_bytes: 2048,
+      storage_key: storageKey,
+      signature: sig, timestamp: ts,
+    }),
+  });
+  assertJsonContentType(res, 'POST commit');
+  assertEq(res.status, 200, 'commit status');
+  const committed = (await res.json()).file;
+  assertEq(committed.id, fileId, 'commit file_id');
+  assertEq(committed.size_bytes, 2048, 'commit size');
+  console.log('  ✓ Datei-Commit');
+
+  // GET Datei-Liste
+  res = await fetch(`${BASE}/user-cloud-file?folder_id=${encodeURIComponent(sub.id)}`, {
+    headers: { 'x-aregoland-id': OWNER },
+  });
+  assertJsonContentType(res, 'GET files');
+  assertEq(res.status, 200, 'GET files status');
+  data = await res.json();
+  assertEq(data.files.length, 1, 'one file');
+  assertEq(data.files[0].name, 'urlaub.jpg', 'file name');
+  console.log('  ✓ Datei-Liste');
+
+  // ── 4) download-url (Null-Adapter → 500, aber Auth-Pfad ok) ─────────────
+  res = await fetch(`${BASE}/user-cloud-file/download-url?file_id=${encodeURIComponent(fileId)}`, {
+    headers: { 'x-aregoland-id': OWNER },
+  });
+  assertJsonContentType(res, 'GET download-url');
+  const dlResp = await res.json();
+  if (res.status === 200) {
+    assertTrue(typeof dlResp.download_url === 'string', 'download_url string');
+  } else {
+    assertEq(res.status, 500, 'download-url null-adapter status');
+    assertEq(dlResp.error, 'download_url_failed', 'download-url null-adapter error');
+  }
+  console.log('  ✓ Download-URL (Auth-Pfad ok)');
+
+  // ── 5) Datei löschen ────────────────────────────────────────────────────
+  ts = Date.now();
+  canonical = `cloud-file-delete|${fileId}|${OWNER}|${ts}`;
+  sig = await signCanonical(ownerIdentity.privateKey, canonical);
+  res = await fetch(`${BASE}/user-cloud-file/${fileId}`, {
+    method: 'DELETE',
+    headers: { 'Content-Type': 'application/json', 'x-aregoland-id': OWNER },
+    body: JSON.stringify({ owner: OWNER, signature: sig, timestamp: ts }),
+  });
+  assertJsonContentType(res, 'DELETE file');
+  assertEq(res.status, 200, 'DELETE file status');
+  console.log('  ✓ Datei löschen');
+
+  res = await fetch(`${BASE}/user-cloud-file?folder_id=${encodeURIComponent(sub.id)}`, {
+    headers: { 'x-aregoland-id': OWNER },
+  });
+  data = await res.json();
+  assertEq(data.files.length, 0, 'file list empty after delete');
+  console.log('  ✓ Liste leer nach Löschen');
+
+  // ── 6) Subtree-Löschung — Datei + zwei Ordner-Ebenen ────────────────────
+  // Wir legen Datei in Unterordner wieder an (commit-only, kein Adapter-Roundtrip)
+  ts = Date.now();
+  const fileId2 = `cfile-tree-${Date.now()}`;
+  const storageKey2 = `user-cloud/${OWNER}/${fileId2}`;
+  canonical = `cloud-file-commit|${OWNER}|${fileId2}|${sub.id}|${storageKey2}|${ts}`;
+  sig = await signCanonical(ownerIdentity.privateKey, canonical);
+  res = await fetch(`${BASE}/user-cloud-file/commit`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'x-aregoland-id': OWNER },
+    body: JSON.stringify({
+      owner: OWNER, file_id: fileId2, folder_id: sub.id,
+      name: 'tree.bin', mime_type: 'application/octet-stream', size_bytes: 1,
+      storage_key: storageKey2, signature: sig, timestamp: ts,
+    }),
+  });
+  assertEq(res.status, 200, 'second commit status');
+
+  // Subtree löschen: Top-Ordner mit 1 Unterordner + 1 Datei.
+  ts = Date.now();
+  canonical = `cloud-folder-delete|${top.id}|${OWNER}|${ts}`;
+  sig = await signCanonical(ownerIdentity.privateKey, canonical);
+  res = await fetch(`${BASE}/user-cloud-folder/${top.id}`, {
+    method: 'DELETE',
+    headers: { 'Content-Type': 'application/json', 'x-aregoland-id': OWNER },
+    body: JSON.stringify({ owner: OWNER, signature: sig, timestamp: ts }),
+  });
+  assertJsonContentType(res, 'DELETE folder cascade');
+  assertEq(res.status, 200, 'DELETE folder cascade status');
+  data = await res.json();
+  assertEq(data.deleted_folders, 2, 'cascade deletes 2 folders');
+  assertEq(data.deleted_files, 1, 'cascade deletes 1 file');
+  console.log('  ✓ Kaskadierende Löschung (2 Ordner + 1 Datei)');
+
+  res = await fetch(`${BASE}/user-cloud-folder`, {
+    headers: { 'x-aregoland-id': OWNER },
+  });
+  data = await res.json();
+  assertEq(data.folders.length, 0, 'all top folders gone');
+  console.log('  ✓ Wolke leer nach Subtree-Löschung');
+
+  // ── 7) Auth-Negativ-Pfade ───────────────────────────────────────────────
+
+  // 7a) kein Header → 401
+  res = await fetch(`${BASE}/user-cloud-folder`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ owner: OWNER, name: 'x', signature: 'AA==', timestamp: Date.now() }),
+  });
+  assertJsonContentType(res, 'POST no header');
+  assertEq(res.status, 401, 'POST no header status');
+  assertEq((await res.json()).error, 'aregoland_id_header_required', 'no header error');
+  console.log('  ✓ Negativ: kein Header → 401');
+
+  // 7b) Owner ≠ Header → 401
+  ts = Date.now();
+  canonical = `cloud-folder-create|${OWNER}|x||${ts}`;
+  sig = await signCanonical(ownerIdentity.privateKey, canonical);
+  res = await fetch(`${BASE}/user-cloud-folder`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'x-aregoland-id': STRANGER },
+    body: JSON.stringify({ owner: OWNER, name: 'x', signature: sig, timestamp: ts }),
+  });
+  assertJsonContentType(res, 'POST mismatched');
+  assertEq(res.status, 401, 'POST owner mismatch status');
+  assertEq((await res.json()).error, 'owner_mismatch', 'owner_mismatch error');
+  console.log('  ✓ Negativ: Owner-Mismatch → 401');
+
+  // 7c) falsche Signatur → 401
+  ts = Date.now();
+  res = await fetch(`${BASE}/user-cloud-folder`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'x-aregoland-id': OWNER },
+    body: JSON.stringify({
+      owner: OWNER, name: 'x',
+      // Signatur über einen anderen String → invalid
+      signature: await signCanonical(ownerIdentity.privateKey, 'wrong-data'),
+      timestamp: ts,
+    }),
+  });
+  assertJsonContentType(res, 'POST bad sig');
+  assertEq(res.status, 401, 'bad sig status');
+  assertEq((await res.json()).error, 'invalid_signature', 'invalid_signature error');
+  console.log('  ✓ Negativ: falsche Signatur → 401');
+
+  // 7d) Skew (timestamp zu alt) → 401
+  ts = Date.now() - 120_000;
+  canonical = `cloud-folder-create|${OWNER}|skew||${ts}`;
+  sig = await signCanonical(ownerIdentity.privateKey, canonical);
+  res = await fetch(`${BASE}/user-cloud-folder`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'x-aregoland-id': OWNER },
+    body: JSON.stringify({ owner: OWNER, name: 'skew', signature: sig, timestamp: ts }),
+  });
+  assertJsonContentType(res, 'POST skew');
+  assertEq(res.status, 401, 'skew status');
+  assertEq((await res.json()).error, 'timestamp_skew', 'timestamp_skew error');
+  console.log('  ✓ Negativ: Timestamp-Skew → 401');
+
+  // 7e) Foreign-Header — Fremder lesen die Liste eines Owners (gefiltert,
+  //     nicht 401 — aber Liste enthält nichts vom Owner).
+  res = await fetch(`${BASE}/user-cloud-folder`, {
+    headers: { 'x-aregoland-id': STRANGER },
+  });
+  assertEq(res.status, 200, 'stranger GET status');
+  data = await res.json();
+  assertEq(data.folders.length, 0, 'stranger sees no foreign data');
+  console.log('  ✓ Negativ: Fremder sieht nichts vom Owner');
+
+  // 7f) Storage-Key-Owner-Mismatch im Commit → 400
+  ts = Date.now();
+  // Wir brauchen erst einen Ordner für den Commit-Versuch.
+  let tsX = Date.now();
+  let canonX = `cloud-folder-create|${OWNER}|tmp||${tsX}`;
+  let sigX = await signCanonical(ownerIdentity.privateKey, canonX);
+  res = await fetch(`${BASE}/user-cloud-folder`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'x-aregoland-id': OWNER },
+    body: JSON.stringify({ owner: OWNER, name: 'tmp', signature: sigX, timestamp: tsX }),
+  });
+  const tmp = (await res.json()).folder;
+
+  ts = Date.now();
+  const badKey = `user-cloud/${STRANGER}/cfile-evil`; // Owner != Caller
+  canonical = `cloud-file-commit|${OWNER}|cfile-evil|${tmp.id}|${badKey}|${ts}`;
+  sig = await signCanonical(ownerIdentity.privateKey, canonical);
+  res = await fetch(`${BASE}/user-cloud-file/commit`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'x-aregoland-id': OWNER },
+    body: JSON.stringify({
+      owner: OWNER, file_id: 'cfile-evil', folder_id: tmp.id,
+      name: 'evil.bin', mime_type: 'application/octet-stream', size_bytes: 1,
+      storage_key: badKey, signature: sig, timestamp: ts,
+    }),
+  });
+  assertJsonContentType(res, 'commit bad key');
+  assertEq(res.status, 400, 'commit bad key status');
+  assertEq((await res.json()).error, 'storage_key_owner_mismatch', 'storage_key_owner_mismatch error');
+  console.log('  ✓ Negativ: Storage-Key-Owner-Mismatch → 400');
+}
+
+let failed = false;
+try {
+  await run();
+  console.log('\nAlle Checks erfolgreich.');
+} catch (err) {
+  failed = true;
+  console.error('\nFAIL:', err.message);
+  if (childOutput.length) {
+    process.stderr.write('--- server output ---\n');
+    for (const [k, v] of childOutput) process.stderr.write(`[${k}] ${v}`);
+  }
+} finally {
+  try { child.kill('SIGTERM'); } catch {}
+  await new Promise((r) => setTimeout(r, 200));
+  for (const p of [TEST_DB, TEST_DB + '-wal', TEST_DB + '-shm']) {
+    try { if (existsSync(p)) unlinkSync(p); } catch {}
+  }
+  process.exit(failed ? 1 : 0);
+}

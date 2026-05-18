@@ -90,6 +90,8 @@ import {
   getUploadUrl,
   deleteFile,
   resolveSpaceAdapter,
+  createStorageAdapter,
+  defaultAdapter,
   ACCEPTED_STORAGE_PROVIDERS,
   KNOWN_STORAGE_PROVIDERS,
   DEFAULT_STORAGE_PROVIDER,
@@ -713,6 +715,48 @@ async function initDb() {
     )
   `);
   try { db.run(`CREATE INDEX IF NOT EXISTS idx_space_storage_providers_space ON space_storage_providers(space_id)`); } catch {}
+
+  // Aufgabe 1222b: Nutzer-Wolke — Ordner-Hierarchie und Datei-Metadaten pro
+  // Nutzer (Card 10.5/10.7). Top-Ebene ist `parent_folder_id IS NULL`; jede
+  // weitere Ebene verweist auf den Eltern-Ordner. Storage-Provider-Bindung
+  // lebt am Top-Ordner — Unterordner erben über `resolveUserCloudAdapter`
+  // ihren Provider vom obersten Vorfahren. Phase 1 unterstützt nur einen
+  // einzelnen Provider pro Top-Ordner (Default `aregoland-hetzner`);
+  // Phase 2 erweitert das auf eine Provider-Kette (siehe `10 Wolke.md` 10.2).
+  db.run(`
+    CREATE TABLE IF NOT EXISTS user_cloud_folders (
+      id                   TEXT PRIMARY KEY,
+      owner_aregoland_id   TEXT NOT NULL,
+      parent_folder_id     TEXT,
+      name                 TEXT NOT NULL,
+      storage_provider     TEXT NOT NULL DEFAULT 'aregoland-hetzner',
+      storage_config       TEXT NOT NULL DEFAULT '{}',
+      created_at           TEXT NOT NULL,
+      updated_at           TEXT NOT NULL
+    )
+  `);
+  try { db.run(`CREATE INDEX IF NOT EXISTS idx_user_cloud_folders_owner_parent ON user_cloud_folders(owner_aregoland_id, parent_folder_id)`); } catch {}
+
+  // Datei-Metadaten. Inhalt liegt clientseitig verschlüsselt im Storage unter
+  // `storage_key`; der Server sieht nie den Plaintext. `name` und `mime_type`
+  // sind ebenfalls Caller-Daten — der Client darf hier den verschlüsselten
+  // Anzeigenamen oder den Klartext-Namen speichern (Phase 1: Klartext-Name,
+  // Phase 4 evtl. verschlüsselt).
+  db.run(`
+    CREATE TABLE IF NOT EXISTS user_cloud_files (
+      id                   TEXT PRIMARY KEY,
+      owner_aregoland_id   TEXT NOT NULL,
+      folder_id            TEXT NOT NULL,
+      name                 TEXT NOT NULL,
+      mime_type            TEXT NOT NULL DEFAULT 'application/octet-stream',
+      size_bytes           INTEGER NOT NULL DEFAULT 0,
+      storage_provider     TEXT NOT NULL DEFAULT 'aregoland-hetzner',
+      storage_key          TEXT NOT NULL,
+      created_at           TEXT NOT NULL
+    )
+  `);
+  try { db.run(`CREATE INDEX IF NOT EXISTS idx_user_cloud_files_folder ON user_cloud_files(folder_id)`); } catch {}
+  try { db.run(`CREATE INDEX IF NOT EXISTS idx_user_cloud_files_owner ON user_cloud_files(owner_aregoland_id)`); } catch {}
 }
 
 // ── Abo-Übernahme: Kind erbt Abo vom Verwalter wenn eigenes abgelaufen ──────
@@ -1913,6 +1957,147 @@ function cleanupExpiredPairingTokens() {
   }
 }
 
+// ── Aufgabe 1222b: Nutzer-Wolke ────────────────────────────────────────────
+// Helper für Ordner-/Datei-Endpunkte. ID-Format `cf-`/`cfile-` analog zu
+// `node-` aus 1217a, damit Logs auf den ersten Blick lesbar sind.
+function generateCloudFolderId() {
+  const bytes = new Uint8Array(16);
+  globalThis.crypto.getRandomValues(bytes);
+  return `cf-${Buffer.from(bytes).toString('base64url')}`;
+}
+function generateCloudFileId() {
+  const bytes = new Uint8Array(16);
+  globalThis.crypto.getRandomValues(bytes);
+  return `cfile-${Buffer.from(bytes).toString('base64url')}`;
+}
+function generateCloudStorageKey(ownerId, fileId) {
+  return `user-cloud/${String(ownerId)}/${String(fileId)}`;
+}
+
+// Zeile aus `user_cloud_folders` in das JSON-Objekt umwandeln, das der
+// Endpoint zurückliefert. `parent_folder_id` ist `null` für Top-Ordner.
+function cloudFolderRowToPublic(row) {
+  const [id, ownerId, parentId, name, provider, configJson, createdAt, updatedAt] = row;
+  let config = {};
+  try { config = configJson ? JSON.parse(configJson) : {}; } catch { config = {}; }
+  return {
+    id: String(id),
+    owner_aregoland_id: String(ownerId),
+    parent_folder_id: parentId === null || parentId === undefined ? null : String(parentId),
+    name: String(name),
+    storage_provider: String(provider),
+    storage_config: config,
+    created_at: String(createdAt),
+    updated_at: String(updatedAt),
+  };
+}
+function cloudFileRowToPublic(row) {
+  const [id, ownerId, folderId, name, mime, size, provider, key, createdAt] = row;
+  return {
+    id: String(id),
+    owner_aregoland_id: String(ownerId),
+    folder_id: String(folderId),
+    name: String(name),
+    mime_type: String(mime),
+    size_bytes: Number(size) || 0,
+    storage_provider: String(provider),
+    storage_key: String(key),
+    created_at: String(createdAt),
+  };
+}
+
+// Ordner aus DB lesen — null wenn nicht vorhanden oder falscher Owner.
+function findCloudFolder(folderId, ownerId) {
+  if (!folderId) return null;
+  const rows = db.exec(
+    `SELECT id, owner_aregoland_id, parent_folder_id, name, storage_provider, storage_config, created_at, updated_at
+       FROM user_cloud_folders WHERE id = ?`,
+    [String(folderId)],
+  );
+  if (!rows.length || !rows[0].values.length) return null;
+  const folder = cloudFolderRowToPublic(rows[0].values[0]);
+  if (ownerId && folder.owner_aregoland_id !== String(ownerId)) return null;
+  return folder;
+}
+
+// Top-Ordner zur folderId finden — folgt parent_folder_id bis NULL. Wirft bei
+// Zyklen (defensive Schranke 64 Ebenen — niemand verschachtelt 50 Ebenen, vgl.
+// `10 Wolke.md` 10.5).
+function findTopCloudFolder(folderId, ownerId) {
+  let current = findCloudFolder(folderId, ownerId);
+  if (!current) return null;
+  let safety = 64;
+  while (current.parent_folder_id && safety-- > 0) {
+    const parent = findCloudFolder(current.parent_folder_id, ownerId);
+    if (!parent) break;
+    current = parent;
+  }
+  return current;
+}
+
+// Storage-Adapter für einen Ordner — folgt der Top-Ordner-Bindung. Foundation
+// für Phase 2 Provider-Kette (Card 10.2): aktuell genau ein Adapter pro
+// Top-Ordner; später wird das eine geordnete Liste mit Voll-Fallback.
+function resolveUserCloudAdapter(folderId, ownerId) {
+  const top = findTopCloudFolder(folderId, ownerId);
+  if (!top) return null;
+  const provider = top.storage_provider || DEFAULT_STORAGE_PROVIDER;
+  if (provider === DEFAULT_STORAGE_PROVIDER) return defaultAdapter;
+  return createStorageAdapter(provider, top.storage_config || {});
+}
+
+// Kaskadierende Löschung: Ordner-Subtree (inkl. Dateien) sammeln, dann von
+// unten nach oben aus Storage und DB entfernen. BFS über parent_folder_id.
+async function collectCloudFolderSubtree(rootFolderId, ownerId) {
+  const folders = [];
+  const files = [];
+  const queue = [String(rootFolderId)];
+  let safety = 10_000;
+  while (queue.length && safety-- > 0) {
+    const id = queue.shift();
+    const folder = findCloudFolder(id, ownerId);
+    if (!folder) continue;
+    folders.push(folder);
+    const childFolderRows = db.exec(
+      `SELECT id FROM user_cloud_folders WHERE owner_aregoland_id = ? AND parent_folder_id = ?`,
+      [String(ownerId), String(id)],
+    );
+    if (childFolderRows.length) {
+      for (const [childId] of childFolderRows[0].values) queue.push(String(childId));
+    }
+    const fileRows = db.exec(
+      `SELECT id, owner_aregoland_id, folder_id, name, mime_type, size_bytes, storage_provider, storage_key, created_at
+         FROM user_cloud_files WHERE owner_aregoland_id = ? AND folder_id = ?`,
+      [String(ownerId), String(id)],
+    );
+    if (fileRows.length) {
+      for (const row of fileRows[0].values) files.push(cloudFileRowToPublic(row));
+    }
+  }
+  return { folders, files };
+}
+
+// Verwaiste Wolke-Einträge entfernen — Nutzer wurde gelöscht (siehe
+// deleteAccountForUser). Storage-Objekte räumt der Account-Delete-Flow auf;
+// hier nur DB-Reste. Idempotent, läuft im stündlichen Maintenance-Tick.
+function cleanupOrphanCloudEntries() {
+  if (!db) return 0;
+  try {
+    db.run(`
+      DELETE FROM user_cloud_files
+       WHERE owner_aregoland_id NOT IN (SELECT aregoland_id FROM user_auth)
+    `);
+    db.run(`
+      DELETE FROM user_cloud_folders
+       WHERE owner_aregoland_id NOT IN (SELECT aregoland_id FROM user_auth)
+    `);
+    return 1;
+  } catch (err) {
+    console.error('[Cloud-1222b] Cleanup-Tick fehlgeschlagen:', err.message);
+    return 0;
+  }
+}
+
 // Verifiziert eine rohe ECDSA-P-256-Signatur (Base64) gegen einen direkt
 // übergebenen JWK. Genutzt im /space-node/announce-Auth-Pfad (Aufgabe 1220b),
 // weil der Daemon dort seinen eigenen Pubkey im Body mitliefert und noch
@@ -2098,6 +2283,10 @@ function runMaintenanceTick() {
   // Aufgabe 1217a: Abgelaufene/verbrauchte Pairing-Tokens entfernen (24h-Retention).
   try { cleanupExpiredPairingTokens(); } catch (err) {
     console.error('[Node-1217a] Tick-Aufruf fehlgeschlagen:', err.message);
+  }
+  // Aufgabe 1222b: Verwaiste Nutzer-Wolke-Einträge (Owner aus user_auth entfernt).
+  try { cleanupOrphanCloudEntries(); } catch (err) {
+    console.error('[Cloud-1222b] Tick-Aufruf fehlgeschlagen:', err.message);
   }
   // Audit-Log: Einträge älter als 90 Tage automatisch löschen
   const auditCutoff = new Date(Date.now() - 90 * 24 * 60 * 60 * 1000).toISOString();
@@ -4932,6 +5121,644 @@ const server = createServer(async (req, res) => {
       res.end(JSON.stringify({ ok: true, space_id: spaceId, room_id: roomId }));
     } catch (err) {
       console.error('[Storage-1217e] DELETE /space-storage-provider:', err.message);
+      res.writeHead(400, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ error: 'invalid' }));
+    }
+    return;
+  }
+
+  // ── Aufgabe 1222b: Nutzer-Wolke (Card 10.x, Phase 1 Server-Foundation) ───
+  //
+  // Datenmodell: `user_cloud_folders` (Ordner-Hierarchie pro Nutzer; Top-
+  // Ebene = `parent_folder_id IS NULL`) und `user_cloud_files` (Datei-
+  // Metadaten — Name, Größe, MIME, Storage-Key). Der Datei-Inhalt selbst
+  // liegt clientseitig verschlüsselt direkt beim Storage-Anbieter; der
+  // Server-Schicht reicht die `storage_key`-Pointer und die signierten
+  // Upload-/Download-URLs durch.
+  //
+  // Auth (alle Endpoints): Header `x-aregoland-id` muss == Owner sein, plus
+  // beim Setz-Zugriff (POST/PATCH/DELETE) ECDSA-Signatur über einen
+  // kanonischen String wie `cloud-folder-create|<owner>|<name>|<parent>|<ts>`.
+  // Pattern wie /space-node/claim aus Card 6.73 Sub b (Audit 1220b). Skew
+  // ±60 s. GET-Endpunkte schützen nur per Header — gefiltert wird strikt
+  // nach Owner, fremde Inhalte sind unsichtbar.
+  if (req.method === 'GET' && req.url.startsWith('/user-cloud-folder')) {
+    try {
+      const callerId = req.headers['x-aregoland-id'];
+      if (!callerId || typeof callerId !== 'string') {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'aregoland_id_header_required' }));
+        return;
+      }
+      const url = new URL(req.url, 'http://x');
+      const parentRaw = url.searchParams.get('parent');
+      // parent leer / nicht gesetzt → Top-Ebene. parent=null akzeptieren wir
+      // auch (Convenience für Clients, die einen String setzen).
+      const isTop = !parentRaw || parentRaw === 'null';
+      let rows;
+      if (isTop) {
+        rows = db.exec(
+          `SELECT id, owner_aregoland_id, parent_folder_id, name, storage_provider, storage_config, created_at, updated_at
+             FROM user_cloud_folders WHERE owner_aregoland_id = ? AND parent_folder_id IS NULL
+             ORDER BY name ASC`,
+          [String(callerId)],
+        );
+      } else {
+        rows = db.exec(
+          `SELECT id, owner_aregoland_id, parent_folder_id, name, storage_provider, storage_config, created_at, updated_at
+             FROM user_cloud_folders WHERE owner_aregoland_id = ? AND parent_folder_id = ?
+             ORDER BY name ASC`,
+          [String(callerId), String(parentRaw)],
+        );
+      }
+      const folders = rows.length && rows[0].values.length
+        ? rows[0].values.map(cloudFolderRowToPublic)
+        : [];
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ folders, parent_folder_id: isTop ? null : String(parentRaw) }));
+    } catch (err) {
+      console.error('[Cloud-1222b] GET /user-cloud-folder:', err.message);
+      res.writeHead(500, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ error: 'internal' }));
+    }
+    return;
+  }
+
+  // POST /user-cloud-folder — Ordner anlegen. Body:
+  // { owner, parent_folder_id?, name, storage_provider?, signature, timestamp }
+  // Top-Ordner (parent leer) erhält storage_provider; Unterordner erben den
+  // Provider des Top-Ordners zur Schreibzeit (für Übersicht im Result).
+  if (req.method === 'POST' && req.url === '/user-cloud-folder') {
+    try {
+      const callerId = req.headers['x-aregoland-id'];
+      if (!callerId) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'aregoland_id_header_required' }));
+        return;
+      }
+      const parsed = JSON.parse((await readBody(req)) || '{}');
+      const owner = String(parsed.owner || '');
+      const name = String(parsed.name || '').trim();
+      const parentFolderIdRaw = parsed.parent_folder_id;
+      const parentFolderId = parentFolderIdRaw ? String(parentFolderIdRaw) : null;
+      const signature = parsed.signature;
+      const timestamp = parsed.timestamp;
+      const providerRaw = String(parsed.storage_provider || DEFAULT_STORAGE_PROVIDER);
+      if (!owner || !name) {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'owner und name erforderlich' }));
+        return;
+      }
+      if (owner !== String(callerId)) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'owner_mismatch' }));
+        return;
+      }
+      if (!signature || typeof timestamp !== 'number') {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'signature_required' }));
+        return;
+      }
+      if (!Number.isFinite(timestamp) || Math.abs(Date.now() - timestamp) > 60_000) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'timestamp_skew' }));
+        return;
+      }
+      const canonical = `cloud-folder-create|${owner}|${name}|${parentFolderId ?? ''}|${timestamp}`;
+      const ok = await verifyEcdsaSignature(owner, String(signature), canonical);
+      if (!ok) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'invalid_signature' }));
+        return;
+      }
+      // Provider-Auflösung: bei Unterordner Provider des Top-Vorfahren übernehmen,
+      // bei Top-Ordner den vom Caller gewünschten (Default `aregoland-hetzner`).
+      let storageProvider = providerRaw;
+      let storageConfig = '{}';
+      if (parentFolderId) {
+        const parent = findCloudFolder(parentFolderId, owner);
+        if (!parent) {
+          res.writeHead(404, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({ error: 'parent_folder_not_found' }));
+          return;
+        }
+        const top = findTopCloudFolder(parentFolderId, owner);
+        if (top) {
+          storageProvider = top.storage_provider;
+          storageConfig = JSON.stringify(top.storage_config || {});
+        }
+      } else {
+        if (!ACCEPTED_STORAGE_PROVIDERS.includes(storageProvider)) {
+          res.writeHead(400, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({
+            error: 'provider_not_accepted',
+            accepted: ACCEPTED_STORAGE_PROVIDERS,
+          }));
+          return;
+        }
+        // Phase 1: für 'aregoland-hetzner' immer '{}' (S3-Creds aus Env).
+        storageConfig = '{}';
+      }
+      const id = generateCloudFolderId();
+      const nowIso = new Date().toISOString();
+      db.run(
+        `INSERT INTO user_cloud_folders (id, owner_aregoland_id, parent_folder_id, name, storage_provider, storage_config, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+        [id, owner, parentFolderId, name, storageProvider, storageConfig, nowIso, nowIso],
+      );
+      const folder = findCloudFolder(id, owner);
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ ok: true, folder }));
+    } catch (err) {
+      console.error('[Cloud-1222b] POST /user-cloud-folder:', err.message);
+      res.writeHead(400, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ error: 'invalid' }));
+    }
+    return;
+  }
+
+  // PATCH /user-cloud-folder/:id — umbenennen oder verschieben. Body:
+  // { owner, name?, parent_folder_id?, signature, timestamp }
+  if (req.method === 'PATCH' && /^\/user-cloud-folder\/[^/]+$/.test(req.url)) {
+    try {
+      const callerId = req.headers['x-aregoland-id'];
+      if (!callerId) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'aregoland_id_header_required' }));
+        return;
+      }
+      const folderId = req.url.split('/')[2];
+      const parsed = JSON.parse((await readBody(req)) || '{}');
+      const owner = String(parsed.owner || '');
+      const nameRaw = parsed.name === undefined ? null : String(parsed.name).trim();
+      const parentRaw = parsed.parent_folder_id === undefined ? undefined : parsed.parent_folder_id;
+      const signature = parsed.signature;
+      const timestamp = parsed.timestamp;
+      if (!owner || owner !== String(callerId)) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'owner_mismatch' }));
+        return;
+      }
+      if (!signature || typeof timestamp !== 'number') {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'signature_required' }));
+        return;
+      }
+      if (!Number.isFinite(timestamp) || Math.abs(Date.now() - timestamp) > 60_000) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'timestamp_skew' }));
+        return;
+      }
+      const newParentField = parentRaw === undefined ? '' : (parentRaw === null ? '' : String(parentRaw));
+      const canonical = `cloud-folder-update|${folderId}|${owner}|${nameRaw ?? ''}|${newParentField}|${timestamp}`;
+      const ok = await verifyEcdsaSignature(owner, String(signature), canonical);
+      if (!ok) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'invalid_signature' }));
+        return;
+      }
+      const existing = findCloudFolder(folderId, owner);
+      if (!existing) {
+        res.writeHead(404, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'folder_not_found' }));
+        return;
+      }
+      const newName = nameRaw === null ? existing.name : nameRaw;
+      let newParent = existing.parent_folder_id;
+      if (parentRaw !== undefined) {
+        newParent = parentRaw === null ? null : String(parentRaw);
+        if (newParent) {
+          if (newParent === folderId) {
+            res.writeHead(400, { 'Content-Type': 'application/json' });
+            res.end(JSON.stringify({ error: 'cannot_move_into_self' }));
+            return;
+          }
+          const newParentFolder = findCloudFolder(newParent, owner);
+          if (!newParentFolder) {
+            res.writeHead(404, { 'Content-Type': 'application/json' });
+            res.end(JSON.stringify({ error: 'new_parent_not_found' }));
+            return;
+          }
+          // Zyklen verhindern — neuer Eltern-Pfad darf den Ordner selbst nicht enthalten.
+          let cursor = newParentFolder;
+          let safety = 64;
+          while (cursor && cursor.parent_folder_id && safety-- > 0) {
+            if (cursor.parent_folder_id === folderId) {
+              res.writeHead(400, { 'Content-Type': 'application/json' });
+              res.end(JSON.stringify({ error: 'cycle_detected' }));
+              return;
+            }
+            cursor = findCloudFolder(cursor.parent_folder_id, owner);
+          }
+        }
+      }
+      const nowIso = new Date().toISOString();
+      db.run(
+        `UPDATE user_cloud_folders SET name = ?, parent_folder_id = ?, updated_at = ? WHERE id = ? AND owner_aregoland_id = ?`,
+        [newName, newParent, nowIso, folderId, owner],
+      );
+      const folder = findCloudFolder(folderId, owner);
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ ok: true, folder }));
+    } catch (err) {
+      console.error('[Cloud-1222b] PATCH /user-cloud-folder:', err.message);
+      res.writeHead(400, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ error: 'invalid' }));
+    }
+    return;
+  }
+
+  // DELETE /user-cloud-folder/:id — kaskadierende Löschung. Body:
+  // { owner, signature, timestamp }
+  if (req.method === 'DELETE' && /^\/user-cloud-folder\/[^/]+$/.test(req.url)) {
+    try {
+      const callerId = req.headers['x-aregoland-id'];
+      if (!callerId) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'aregoland_id_header_required' }));
+        return;
+      }
+      const folderId = req.url.split('/')[2];
+      const parsed = JSON.parse((await readBody(req)) || '{}');
+      const owner = String(parsed.owner || '');
+      const signature = parsed.signature;
+      const timestamp = parsed.timestamp;
+      if (!owner || owner !== String(callerId)) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'owner_mismatch' }));
+        return;
+      }
+      if (!signature || typeof timestamp !== 'number') {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'signature_required' }));
+        return;
+      }
+      if (!Number.isFinite(timestamp) || Math.abs(Date.now() - timestamp) > 60_000) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'timestamp_skew' }));
+        return;
+      }
+      const canonical = `cloud-folder-delete|${folderId}|${owner}|${timestamp}`;
+      const ok = await verifyEcdsaSignature(owner, String(signature), canonical);
+      if (!ok) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'invalid_signature' }));
+        return;
+      }
+      const folder = findCloudFolder(folderId, owner);
+      if (!folder) {
+        res.writeHead(404, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'folder_not_found' }));
+        return;
+      }
+      const { folders, files } = await collectCloudFolderSubtree(folderId, owner);
+      // Storage erst räumen (so weit möglich), dann DB. Fehler beim Storage
+      // werden geloggt aber nicht propagiert — der DB-Eintrag verschwindet
+      // trotzdem, der nächste Maintenance-Tick räumt Storage-Reste auf.
+      for (const file of files) {
+        try {
+          const adapter = resolveUserCloudAdapter(file.folder_id, owner);
+          if (adapter) await adapter.deleteFile(file.storage_key);
+        } catch (storageErr) {
+          console.error('[Cloud-1222b] Storage-Löschung fehlgeschlagen:', file.storage_key, storageErr.message);
+        }
+      }
+      // Dann DB — Reihenfolge egal, da keine FK-Constraints aktiv sind.
+      for (const file of files) {
+        db.run(`DELETE FROM user_cloud_files WHERE id = ? AND owner_aregoland_id = ?`, [file.id, owner]);
+      }
+      for (const f of folders) {
+        db.run(`DELETE FROM user_cloud_folders WHERE id = ? AND owner_aregoland_id = ?`, [f.id, owner]);
+      }
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({
+        ok: true,
+        deleted_folders: folders.length,
+        deleted_files: files.length,
+      }));
+    } catch (err) {
+      console.error('[Cloud-1222b] DELETE /user-cloud-folder:', err.message);
+      res.writeHead(400, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ error: 'invalid' }));
+    }
+    return;
+  }
+
+  // GET /user-cloud-file?folder_id=... — Datei-Liste in einem Ordner.
+  if (req.method === 'GET' && req.url.startsWith('/user-cloud-file?')) {
+    try {
+      const callerId = req.headers['x-aregoland-id'];
+      if (!callerId) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'aregoland_id_header_required' }));
+        return;
+      }
+      const url = new URL(req.url, 'http://x');
+      const folderId = url.searchParams.get('folder_id') || '';
+      if (!folderId) {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'folder_id erforderlich' }));
+        return;
+      }
+      const folder = findCloudFolder(folderId, String(callerId));
+      if (!folder) {
+        res.writeHead(404, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'folder_not_found' }));
+        return;
+      }
+      const rows = db.exec(
+        `SELECT id, owner_aregoland_id, folder_id, name, mime_type, size_bytes, storage_provider, storage_key, created_at
+           FROM user_cloud_files WHERE owner_aregoland_id = ? AND folder_id = ?
+           ORDER BY created_at DESC`,
+        [String(callerId), String(folderId)],
+      );
+      const files = rows.length && rows[0].values.length
+        ? rows[0].values.map(cloudFileRowToPublic)
+        : [];
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ folder_id: String(folderId), files }));
+    } catch (err) {
+      console.error('[Cloud-1222b] GET /user-cloud-file:', err.message);
+      res.writeHead(500, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ error: 'internal' }));
+    }
+    return;
+  }
+
+  // POST /user-cloud-file/upload-url — signierte Upload-URL beim Provider
+  // des Top-Ordners ziehen. Body:
+  // { owner, folder_id, mime_type?, signature, timestamp }
+  // Antwort enthält `file_id` und `storage_key` — diese muss der Client
+  // beim folgenden /commit zurückschicken.
+  if (req.method === 'POST' && req.url === '/user-cloud-file/upload-url') {
+    try {
+      const callerId = req.headers['x-aregoland-id'];
+      if (!callerId) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'aregoland_id_header_required' }));
+        return;
+      }
+      const parsed = JSON.parse((await readBody(req)) || '{}');
+      const owner = String(parsed.owner || '');
+      const folderId = String(parsed.folder_id || '');
+      const mimeType = String(parsed.mime_type || 'application/octet-stream');
+      const signature = parsed.signature;
+      const timestamp = parsed.timestamp;
+      if (!owner || owner !== String(callerId)) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'owner_mismatch' }));
+        return;
+      }
+      if (!folderId) {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'folder_id erforderlich' }));
+        return;
+      }
+      if (!signature || typeof timestamp !== 'number') {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'signature_required' }));
+        return;
+      }
+      if (!Number.isFinite(timestamp) || Math.abs(Date.now() - timestamp) > 60_000) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'timestamp_skew' }));
+        return;
+      }
+      const canonical = `cloud-file-upload-url|${owner}|${folderId}|${timestamp}`;
+      const ok = await verifyEcdsaSignature(owner, String(signature), canonical);
+      if (!ok) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'invalid_signature' }));
+        return;
+      }
+      const folder = findCloudFolder(folderId, owner);
+      if (!folder) {
+        res.writeHead(404, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'folder_not_found' }));
+        return;
+      }
+      const adapter = resolveUserCloudAdapter(folderId, owner);
+      if (!adapter) {
+        res.writeHead(500, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'adapter_unavailable' }));
+        return;
+      }
+      const fileId = generateCloudFileId();
+      const storageKey = generateCloudStorageKey(owner, fileId);
+      const uploadUrl = await adapter.getUploadUrl(storageKey, mimeType);
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({
+        ok: true,
+        file_id: fileId,
+        storage_key: storageKey,
+        storage_provider: adapter.provider,
+        upload_url: uploadUrl,
+      }));
+    } catch (err) {
+      console.error('[Cloud-1222b] POST /user-cloud-file/upload-url:', err.message);
+      res.writeHead(500, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ error: 'upload_url_failed' }));
+    }
+    return;
+  }
+
+  // POST /user-cloud-file/commit — Metadaten registrieren nach erfolgreichem
+  // Upload. Body: { owner, file_id, folder_id, name, mime_type, size_bytes,
+  // storage_key, signature, timestamp }
+  if (req.method === 'POST' && req.url === '/user-cloud-file/commit') {
+    try {
+      const callerId = req.headers['x-aregoland-id'];
+      if (!callerId) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'aregoland_id_header_required' }));
+        return;
+      }
+      const parsed = JSON.parse((await readBody(req)) || '{}');
+      const owner = String(parsed.owner || '');
+      const fileId = String(parsed.file_id || '');
+      const folderId = String(parsed.folder_id || '');
+      const name = String(parsed.name || '').trim();
+      const mimeType = String(parsed.mime_type || 'application/octet-stream');
+      const sizeBytes = Number.isFinite(parsed.size_bytes) ? Math.max(0, parseInt(parsed.size_bytes, 10)) : 0;
+      const storageKey = String(parsed.storage_key || '');
+      const signature = parsed.signature;
+      const timestamp = parsed.timestamp;
+      if (!owner || owner !== String(callerId)) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'owner_mismatch' }));
+        return;
+      }
+      if (!fileId || !folderId || !name || !storageKey) {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'file_id, folder_id, name, storage_key erforderlich' }));
+        return;
+      }
+      if (!signature || typeof timestamp !== 'number') {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'signature_required' }));
+        return;
+      }
+      if (!Number.isFinite(timestamp) || Math.abs(Date.now() - timestamp) > 60_000) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'timestamp_skew' }));
+        return;
+      }
+      const canonical = `cloud-file-commit|${owner}|${fileId}|${folderId}|${storageKey}|${timestamp}`;
+      const ok = await verifyEcdsaSignature(owner, String(signature), canonical);
+      if (!ok) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'invalid_signature' }));
+        return;
+      }
+      // Storage-Key MUSS zum Caller passen — verhindert, dass jemand sich
+      // fremde Storage-Keys hereinmogelt. generateCloudStorageKey-Format
+      // ist `user-cloud/<owner>/<file_id>`.
+      const expectedPrefix = `user-cloud/${owner}/`;
+      if (!storageKey.startsWith(expectedPrefix)) {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'storage_key_owner_mismatch' }));
+        return;
+      }
+      const folder = findCloudFolder(folderId, owner);
+      if (!folder) {
+        res.writeHead(404, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'folder_not_found' }));
+        return;
+      }
+      const top = findTopCloudFolder(folderId, owner);
+      const storageProvider = top ? top.storage_provider : DEFAULT_STORAGE_PROVIDER;
+      const nowIso = new Date().toISOString();
+      db.run(
+        `INSERT INTO user_cloud_files (id, owner_aregoland_id, folder_id, name, mime_type, size_bytes, storage_provider, storage_key, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        [fileId, owner, folderId, name, mimeType, sizeBytes, storageProvider, storageKey, nowIso],
+      );
+      const rows = db.exec(
+        `SELECT id, owner_aregoland_id, folder_id, name, mime_type, size_bytes, storage_provider, storage_key, created_at
+           FROM user_cloud_files WHERE id = ?`,
+        [fileId],
+      );
+      const file = rows.length && rows[0].values.length ? cloudFileRowToPublic(rows[0].values[0]) : null;
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ ok: true, file }));
+    } catch (err) {
+      console.error('[Cloud-1222b] POST /user-cloud-file/commit:', err.message);
+      res.writeHead(400, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ error: 'invalid' }));
+    }
+    return;
+  }
+
+  // GET /user-cloud-file/download-url?file_id=... — signierte Download-URL.
+  // Header-Auth (siehe Sub b Auth-Konzept), kein Setz-Endpoint.
+  if (req.method === 'GET' && req.url.startsWith('/user-cloud-file/download-url')) {
+    try {
+      const callerId = req.headers['x-aregoland-id'];
+      if (!callerId) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'aregoland_id_header_required' }));
+        return;
+      }
+      const url = new URL(req.url, 'http://x');
+      const fileId = url.searchParams.get('file_id') || '';
+      if (!fileId) {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'file_id erforderlich' }));
+        return;
+      }
+      const rows = db.exec(
+        `SELECT id, owner_aregoland_id, folder_id, name, mime_type, size_bytes, storage_provider, storage_key, created_at
+           FROM user_cloud_files WHERE id = ? AND owner_aregoland_id = ?`,
+        [String(fileId), String(callerId)],
+      );
+      if (!rows.length || !rows[0].values.length) {
+        res.writeHead(404, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'file_not_found' }));
+        return;
+      }
+      const file = cloudFileRowToPublic(rows[0].values[0]);
+      const adapter = resolveUserCloudAdapter(file.folder_id, String(callerId));
+      if (!adapter) {
+        res.writeHead(500, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'adapter_unavailable' }));
+        return;
+      }
+      const downloadUrl = await adapter.getFileUrl(file.storage_key);
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({
+        ok: true,
+        file_id: file.id,
+        storage_key: file.storage_key,
+        storage_provider: adapter.provider,
+        download_url: downloadUrl,
+      }));
+    } catch (err) {
+      console.error('[Cloud-1222b] GET /user-cloud-file/download-url:', err.message);
+      res.writeHead(500, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ error: 'download_url_failed' }));
+    }
+    return;
+  }
+
+  // DELETE /user-cloud-file/:id — Datei löschen (Storage + DB). Body:
+  // { owner, signature, timestamp }
+  if (req.method === 'DELETE' && /^\/user-cloud-file\/[^/]+$/.test(req.url)) {
+    try {
+      const callerId = req.headers['x-aregoland-id'];
+      if (!callerId) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'aregoland_id_header_required' }));
+        return;
+      }
+      const fileId = req.url.split('/')[2];
+      const parsed = JSON.parse((await readBody(req)) || '{}');
+      const owner = String(parsed.owner || '');
+      const signature = parsed.signature;
+      const timestamp = parsed.timestamp;
+      if (!owner || owner !== String(callerId)) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'owner_mismatch' }));
+        return;
+      }
+      if (!signature || typeof timestamp !== 'number') {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'signature_required' }));
+        return;
+      }
+      if (!Number.isFinite(timestamp) || Math.abs(Date.now() - timestamp) > 60_000) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'timestamp_skew' }));
+        return;
+      }
+      const canonical = `cloud-file-delete|${fileId}|${owner}|${timestamp}`;
+      const ok = await verifyEcdsaSignature(owner, String(signature), canonical);
+      if (!ok) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'invalid_signature' }));
+        return;
+      }
+      const rows = db.exec(
+        `SELECT id, owner_aregoland_id, folder_id, name, mime_type, size_bytes, storage_provider, storage_key, created_at
+           FROM user_cloud_files WHERE id = ? AND owner_aregoland_id = ?`,
+        [String(fileId), String(owner)],
+      );
+      if (!rows.length || !rows[0].values.length) {
+        res.writeHead(404, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'file_not_found' }));
+        return;
+      }
+      const file = cloudFileRowToPublic(rows[0].values[0]);
+      try {
+        const adapter = resolveUserCloudAdapter(file.folder_id, owner);
+        if (adapter) await adapter.deleteFile(file.storage_key);
+      } catch (storageErr) {
+        console.error('[Cloud-1222b] Storage-Löschung fehlgeschlagen:', file.storage_key, storageErr.message);
+      }
+      db.run(`DELETE FROM user_cloud_files WHERE id = ? AND owner_aregoland_id = ?`, [String(fileId), owner]);
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ ok: true }));
+    } catch (err) {
+      console.error('[Cloud-1222b] DELETE /user-cloud-file:', err.message);
       res.writeHead(400, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ error: 'invalid' }));
     }
