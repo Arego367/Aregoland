@@ -950,7 +950,24 @@
     "download": "Download",
     "create": "Create",
     "confirmDeleteFolder": "Delete folder \"{{name}}\" with all its contents?",
-    "confirmDeleteFile": "Delete file \"{{name}}\"?"
+    "confirmDeleteFile": "Delete file \"{{name}}\"?",
+    "gallery": {
+      "modePickerAria": "Display mode for this folder",
+      "modeList": "List",
+      "modeGallery": "Gallery",
+      "modeVideoGallery": "Video gallery",
+      "clusterToday": "Today",
+      "clusterYesterday": "Yesterday",
+      "clusterLastWeek": "Last week",
+      "clusterLastMonth": "Last month",
+      "clusterOlder": "Older",
+      "gridAria": "Pictures/videos — {{cluster}}",
+      "subfoldersAria": "Subfolders",
+      "openImage": "View image {{name}}",
+      "openVideo": "Play video {{name}}",
+      "previewAria": "Preview of {{name}}",
+      "loadingPreview": "Loading preview …"
+    }
   },
   "spaces": {
     "title": "Spaces",

@@ -1,0 +1,446 @@
+/**
+ * Aregoland — Galerie-/Video-Galerie-View pro Wolke-Ordner (Card 10.6, Aufgabe 1228a).
+ *
+ * Wird sowohl von `CloudScreen.tsx` (Nutzer-Wolke) als auch `SpaceCloudTab.tsx`
+ * (Haus-Wolke) gerendert. Eltern-Screen reicht eine bereits-normalisierte
+ * Datei-Liste plus einen `loadBlob(item)`-Callback, der den entschlüsselten
+ * Klartext-Blob liefert (Cache-/Cross-Owner-/MLS-Pfad lebt im Eltern-Screen).
+ *
+ * Lazy-Decrypt: Thumbnails werden erst geladen, wenn die Kachel sichtbar wird
+ * (IntersectionObserver). Maximal 3 parallele Decrypt-Roundtrips, damit eine
+ * frische Liste nicht alle 100 Dateien gleichzeitig durch Web-Crypto schiebt.
+ *
+ * Datums-Cluster: heute / gestern / letzte Woche / letzter Monat / älter.
+ * Reihenfolge innerhalb eines Clusters: neueste zuerst.
+ *
+ * Klick auf Bild: Lightbox-Overlay (klein, schließbar). Klick auf Video:
+ * Video-Modal mit nativen Controls. Eltern-Mehr-Menü pro Tile öffnet das
+ * gewohnte Datei-Menü (Download, Lösch-Kennzeichen, etc.).
+ *
+ * EAA: aria-Labels pro Tile + Modal, Fokus-Ring, Tastatur-Pfad (Tab durch
+ * Tiles, Enter öffnet, Esc schließt Modal), Touch-Ziele ≥ 44 px.
+ */
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
+import { FileText, Image as ImageIcon, Loader2, Play, X } from 'lucide-react';
+
+export interface GalleryFileItem {
+  id: string;
+  name: string;
+  mime: string;
+  /** ISO-String oder Unix-Millisekunden. */
+  createdAt?: string | number | null;
+}
+
+export type GalleryMode = 'gallery' | 'video-gallery';
+
+export interface CloudFolderGalleryViewProps {
+  files: GalleryFileItem[];
+  mode: GalleryMode;
+  /** Lädt den entschlüsselten Blob — Eltern verantwortet Cache, Krypto, Provider-Chain. */
+  loadBlob: (item: GalleryFileItem) => Promise<Blob>;
+  /** Rechts-oben in jeder Tile — typisch das Mehr-Menü des Eltern-Screens. */
+  renderTileMenu?: (item: GalleryFileItem) => React.ReactNode;
+  /** Optional: vom Eltern bereitgestellte Aktion, ersetzt das interne Lightbox-Verhalten. */
+  onTileActivate?: (item: GalleryFileItem) => void;
+}
+
+type ClusterKey = 'today' | 'yesterday' | 'last7' | 'last30' | 'older';
+
+interface Cluster {
+  key: ClusterKey;
+  labelKey: string;
+  files: GalleryFileItem[];
+}
+
+function asTimestamp(value: string | number | null | undefined): number {
+  if (value == null) return 0;
+  if (typeof value === 'number') return Number.isFinite(value) ? value : 0;
+  const t = Date.parse(value);
+  return Number.isFinite(t) ? t : 0;
+}
+
+function startOfDay(t: number): number {
+  const d = new Date(t);
+  d.setHours(0, 0, 0, 0);
+  return d.getTime();
+}
+
+function clusterFiles(files: GalleryFileItem[]): Cluster[] {
+  const now = Date.now();
+  const today0 = startOfDay(now);
+  const yesterday0 = today0 - 24 * 60 * 60 * 1000;
+  const week0 = today0 - 7 * 24 * 60 * 60 * 1000;
+  const month0 = today0 - 30 * 24 * 60 * 60 * 1000;
+  const buckets: Record<ClusterKey, GalleryFileItem[]> = {
+    today: [], yesterday: [], last7: [], last30: [], older: [],
+  };
+  for (const f of files) {
+    const t = asTimestamp(f.createdAt);
+    if (t >= today0) buckets.today.push(f);
+    else if (t >= yesterday0) buckets.yesterday.push(f);
+    else if (t >= week0) buckets.last7.push(f);
+    else if (t >= month0) buckets.last30.push(f);
+    else buckets.older.push(f);
+  }
+  for (const k of Object.keys(buckets) as ClusterKey[]) {
+    buckets[k].sort((a, b) => asTimestamp(b.createdAt) - asTimestamp(a.createdAt));
+  }
+  const order: Array<{ key: ClusterKey; labelKey: string }> = [
+    { key: 'today',     labelKey: 'cloud.gallery.clusterToday' },
+    { key: 'yesterday', labelKey: 'cloud.gallery.clusterYesterday' },
+    { key: 'last7',     labelKey: 'cloud.gallery.clusterLastWeek' },
+    { key: 'last30',    labelKey: 'cloud.gallery.clusterLastMonth' },
+    { key: 'older',     labelKey: 'cloud.gallery.clusterOlder' },
+  ];
+  return order
+    .map(({ key, labelKey }) => ({ key, labelKey, files: buckets[key] }))
+    .filter((c) => c.files.length > 0);
+}
+
+function formatDurationSec(seconds: number): string {
+  if (!Number.isFinite(seconds) || seconds <= 0) return '';
+  const total = Math.floor(seconds);
+  const m = Math.floor(total / 60);
+  const s = total % 60;
+  if (m >= 60) {
+    const h = Math.floor(m / 60);
+    const rm = m % 60;
+    return `${h}:${String(rm).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+  }
+  return `${m}:${String(s).padStart(2, '0')}`;
+}
+
+/** Globaler Semaphor: max. 3 parallele Decrypt-Roundtrips. */
+class ConcurrencyGate {
+  private active = 0;
+  private queue: Array<() => void> = [];
+  constructor(private readonly max: number) {}
+  async run<T>(fn: () => Promise<T>): Promise<T> {
+    if (this.active >= this.max) {
+      await new Promise<void>((resolve) => { this.queue.push(resolve); });
+    }
+    this.active += 1;
+    try {
+      return await fn();
+    } finally {
+      this.active -= 1;
+      const next = this.queue.shift();
+      if (next) next();
+    }
+  }
+}
+const decryptGate = new ConcurrencyGate(3);
+
+interface TileState {
+  url: string | null;
+  duration: number | null;
+  loading: boolean;
+  error: string | null;
+}
+
+const EMPTY_TILE: TileState = { url: null, duration: null, loading: false, error: null };
+
+export function CloudFolderGalleryView({
+  files,
+  mode,
+  loadBlob,
+  renderTileMenu,
+  onTileActivate,
+}: CloudFolderGalleryViewProps) {
+  const { t } = useTranslation();
+  const clusters = useMemo(() => clusterFiles(files), [files]);
+  const isVideoMode = mode === 'video-gallery';
+
+  const [tileStates, setTileStates] = useState<Record<string, TileState>>({});
+  const [lightbox, setLightbox] = useState<GalleryFileItem | null>(null);
+
+  // Object-URLs am Leben halten und beim Verlassen sauber freigeben.
+  const urlsRef = useRef<Map<string, string>>(new Map());
+  useEffect(() => () => {
+    for (const url of urlsRef.current.values()) URL.revokeObjectURL(url);
+    urlsRef.current.clear();
+  }, []);
+
+  // Beim Ordner-Wechsel: gestreute Object-URLs aus alten Listen abräumen.
+  useEffect(() => {
+    const liveIds = new Set(files.map((f) => f.id));
+    const map = urlsRef.current;
+    for (const [id, url] of Array.from(map.entries())) {
+      if (!liveIds.has(id)) {
+        URL.revokeObjectURL(url);
+        map.delete(id);
+      }
+    }
+    setTileStates((prev) => {
+      const next: Record<string, TileState> = {};
+      for (const f of files) if (prev[f.id]) next[f.id] = prev[f.id];
+      return next;
+    });
+  }, [files]);
+
+  const triggerLoad = useCallback(async (item: GalleryFileItem) => {
+    if (urlsRef.current.has(item.id)) return;
+    setTileStates((prev) => ({ ...prev, [item.id]: { ...EMPTY_TILE, loading: true } }));
+    try {
+      const blob = await decryptGate.run(() => loadBlob(item));
+      const url = URL.createObjectURL(blob);
+      urlsRef.current.set(item.id, url);
+      let duration: number | null = null;
+      if (item.mime.startsWith('video/')) {
+        duration = await readVideoDuration(url).catch(() => null);
+      }
+      setTileStates((prev) => ({ ...prev, [item.id]: { url, duration, loading: false, error: null } }));
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'thumbnail_failed';
+      setTileStates((prev) => ({ ...prev, [item.id]: { url: null, duration: null, loading: false, error: msg } }));
+    }
+  }, [loadBlob]);
+
+  const handleTileActivate = useCallback((item: GalleryFileItem) => {
+    if (onTileActivate) {
+      onTileActivate(item);
+      return;
+    }
+    setLightbox(item);
+    // Wenn die Tile noch keinen Blob hat: Modal-Aufruf erzwingt Laden.
+    if (!urlsRef.current.has(item.id)) void triggerLoad(item);
+  }, [onTileActivate, triggerLoad]);
+
+  return (
+    <div className="space-y-4">
+      {clusters.map((cluster) => (
+        <section key={cluster.key} aria-label={t(cluster.labelKey)}>
+          <h4 className="text-xs uppercase tracking-wider text-gray-400 mb-2 px-1">
+            {t(cluster.labelKey)}
+          </h4>
+          <ul
+            role="list"
+            aria-label={t('cloud.gallery.gridAria', { cluster: t(cluster.labelKey) })}
+            className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-2"
+          >
+            {cluster.files.map((file) => (
+              <GalleryTile
+                key={file.id}
+                file={file}
+                state={tileStates[file.id] ?? EMPTY_TILE}
+                isVideoMode={isVideoMode}
+                onIntersect={() => void triggerLoad(file)}
+                onActivate={() => handleTileActivate(file)}
+                renderMenu={renderTileMenu}
+              />
+            ))}
+          </ul>
+        </section>
+      ))}
+
+      {lightbox && (
+        <Lightbox
+          file={lightbox}
+          state={tileStates[lightbox.id] ?? EMPTY_TILE}
+          onClose={() => setLightbox(null)}
+        />
+      )}
+    </div>
+  );
+}
+
+interface GalleryTileProps {
+  file: GalleryFileItem;
+  state: TileState;
+  isVideoMode: boolean;
+  onIntersect: () => void;
+  onActivate: () => void;
+  renderMenu?: (item: GalleryFileItem) => React.ReactNode;
+}
+
+function GalleryTile({ file, state, isVideoMode, onIntersect, onActivate, renderMenu }: GalleryTileProps) {
+  const { t } = useTranslation();
+  const tileRef = useRef<HTMLLIElement | null>(null);
+
+  // Lazy-Trigger: sobald die Tile in den Viewport rutscht, einmal laden.
+  useEffect(() => {
+    const el = tileRef.current;
+    if (!el || state.url || state.loading) return;
+    if (typeof IntersectionObserver === 'undefined') {
+      onIntersect();
+      return;
+    }
+    const obs = new IntersectionObserver((entries) => {
+      for (const entry of entries) {
+        if (entry.isIntersecting) {
+          obs.disconnect();
+          onIntersect();
+          return;
+        }
+      }
+    }, { rootMargin: '120px' });
+    obs.observe(el);
+    return () => obs.disconnect();
+  }, [onIntersect, state.url, state.loading]);
+
+  const isImage = file.mime.startsWith('image/');
+  const isVideo = file.mime.startsWith('video/');
+  const labelType = isVideo
+    ? t('cloud.gallery.openVideo', { name: file.name })
+    : t('cloud.gallery.openImage', { name: file.name });
+
+  return (
+    <li ref={tileRef} className="relative group">
+      <button
+        type="button"
+        onClick={onActivate}
+        aria-label={labelType}
+        className="w-full aspect-square bg-gray-800 rounded-lg overflow-hidden flex items-center justify-center text-gray-500 hover:ring-2 hover:ring-teal-500 focus-visible:ring-2 focus-visible:ring-blue-500 focus:outline-none transition-shadow"
+      >
+        {state.url && isImage && (
+          <img
+            src={state.url}
+            alt={file.name}
+            loading="lazy"
+            className="w-full h-full object-cover"
+          />
+        )}
+        {state.url && isVideo && (
+          <video
+            src={state.url}
+            preload="metadata"
+            muted
+            playsInline
+            className="w-full h-full object-cover pointer-events-none"
+          />
+        )}
+        {!state.url && state.loading && (
+          <Loader2 size={28} className="animate-spin text-gray-500" aria-hidden="true" />
+        )}
+        {!state.url && !state.loading && (
+          isVideo ? (
+            <Play size={28} aria-hidden="true" />
+          ) : isImage ? (
+            <ImageIcon size={28} aria-hidden="true" />
+          ) : (
+            <FileText size={28} aria-hidden="true" />
+          )
+        )}
+        {/* Video-Längen-Overlay (auch im Galerie-Modus, falls Video-Datei im
+            Bilder-Ordner liegt). */}
+        {isVideo && state.duration != null && state.duration > 0 && (
+          <span className="absolute bottom-1 right-1 bg-black/70 text-white text-[10px] font-medium px-1.5 py-0.5 rounded">
+            {formatDurationSec(state.duration)}
+          </span>
+        )}
+        {/* Im Video-Galerie-Modus: Play-Icon-Overlay über jedes Tile, auch
+            mit geladenem Poster. Macht „Klick = Abspielen" sichtbar. */}
+        {isVideoMode && isVideo && state.url && (
+          <span aria-hidden="true" className="absolute inset-0 flex items-center justify-center bg-black/20 opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity">
+            <Play size={36} className="text-white drop-shadow-lg" />
+          </span>
+        )}
+      </button>
+      <div className="mt-1 px-1 flex items-start justify-between gap-1">
+        <p className="text-xs text-gray-300 truncate min-w-0 flex-1" title={file.name}>
+          {file.name}
+        </p>
+        {renderMenu && (
+          <div className="shrink-0 -mt-0.5">
+            {renderMenu(file)}
+          </div>
+        )}
+      </div>
+      {state.error && (
+        <p className="text-[10px] text-red-400 px-1 truncate" title={state.error}>
+          {state.error}
+        </p>
+      )}
+    </li>
+  );
+}
+
+interface LightboxProps {
+  file: GalleryFileItem;
+  state: TileState;
+  onClose: () => void;
+}
+
+function Lightbox({ file, state, onClose }: LightboxProps) {
+  const { t } = useTranslation();
+  useEffect(() => {
+    const handler = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
+    window.addEventListener('keydown', handler);
+    return () => window.removeEventListener('keydown', handler);
+  }, [onClose]);
+
+  const isImage = file.mime.startsWith('image/');
+  const isVideo = file.mime.startsWith('video/');
+
+  return (
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-label={t('cloud.gallery.previewAria', { name: file.name })}
+      className="fixed inset-0 z-50 bg-black/90 flex flex-col items-center justify-center p-4"
+      onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}
+    >
+      <button
+        type="button"
+        onClick={onClose}
+        aria-label={t('common.close')}
+        className="absolute top-4 right-4 text-white bg-black/50 hover:bg-black/70 rounded-full p-2 focus-visible:ring-2 focus-visible:ring-blue-500 focus:outline-none min-w-[44px] min-h-[44px] flex items-center justify-center"
+      >
+        <X size={20} aria-hidden="true" />
+      </button>
+      <div className="max-w-[95vw] max-h-[90vh] flex items-center justify-center">
+        {state.loading && (
+          <div className="flex items-center gap-2 text-gray-300 text-sm">
+            <Loader2 size={20} className="animate-spin" aria-hidden="true" />
+            <span>{t('cloud.gallery.loadingPreview')}</span>
+          </div>
+        )}
+        {!state.loading && state.error && (
+          <p className="text-red-300 text-sm">{state.error}</p>
+        )}
+        {!state.loading && state.url && isImage && (
+          <img
+            src={state.url}
+            alt={file.name}
+            className="max-w-full max-h-[90vh] object-contain"
+          />
+        )}
+        {!state.loading && state.url && isVideo && (
+          <video
+            src={state.url}
+            controls
+            autoPlay
+            className="max-w-full max-h-[90vh]"
+          />
+        )}
+      </div>
+      <p className="mt-3 text-white text-sm font-medium truncate max-w-full" title={file.name}>
+        {file.name}
+      </p>
+    </div>
+  );
+}
+
+function readVideoDuration(url: string): Promise<number> {
+  return new Promise<number>((resolve, reject) => {
+    const v = document.createElement('video');
+    v.preload = 'metadata';
+    v.muted = true;
+    const cleanup = () => {
+      v.removeAttribute('src');
+      v.load();
+    };
+    v.onloadedmetadata = () => {
+      const d = v.duration;
+      cleanup();
+      if (Number.isFinite(d) && d > 0) resolve(d);
+      else reject(new Error('unknown_duration'));
+    };
+    v.onerror = () => {
+      cleanup();
+      reject(new Error('video_load_failed'));
+    };
+    v.src = url;
+  });
+}

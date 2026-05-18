@@ -32,6 +32,7 @@ import {
   Cloud, Folder, FileText, Plus, MoreVertical, FolderPlus,
   Upload, Pencil, Trash2, Download, FolderInput, ChevronRight, Loader2, X,
   Clock, Send, Filter, AlertTriangle, Check,
+  LayoutGrid, List as ListIcon, Video as VideoIcon,
 } from 'lucide-react';
 import type { SigningKey } from '@/app/auth/crypto';
 import {
@@ -53,6 +54,12 @@ import {
   hasSpaceCloudKey, plaintextSizeFromEncrypted,
 } from '@/app/lib/space-cloud-crypto';
 import { encryptForRecipient } from '@/app/lib/cross-owner-crypto';
+import {
+  CloudFolderGalleryView, type GalleryFileItem,
+} from '@/app/components/CloudFolderGalleryView';
+import {
+  type CloudFolderMode, resolveFolderMode, saveFolderModeOverride,
+} from '@/app/lib/cloud-folder-mode';
 
 interface SpaceCloudTabProps {
   spaceId: string;
@@ -159,6 +166,21 @@ export default function SpaceCloudTab({
 
   // 1226b: Aufräum-Filter (Praxis-Use für Aufbewahrungsfristen).
   const [filterDeletableReady, setFilterDeletableReady] = useState(false);
+
+  // 1228a (Card 10.6): Anzeige-Modus pro Ordner — gespiegelt aus CloudScreen.
+  // Auto-Erkennung beim ersten Öffnen anhand des MIME-Mix, manuelle Wahl pro
+  // Ordner in localStorage. Modus-Picker zeigt sich nur in Unterordnern.
+  const [folderMode, setFolderMode] = useState<CloudFolderMode>('list');
+  useEffect(() => {
+    if (!currentParentId) { setFolderMode('list'); return; }
+    const mimes = files.map((f) => f.mime_type || '');
+    setFolderMode(resolveFolderMode(currentParentId, mimes));
+  }, [currentParentId, files]);
+  const handlePickMode = useCallback((mode: CloudFolderMode) => {
+    if (!currentParentId) return;
+    saveFolderModeOverride(currentParentId, mode);
+    setFolderMode(mode);
+  }, [currentParentId]);
 
   // 1226b: Offene Lösch-Anfragen für den ganzen Raum — wird beim Reload
   // mitgeladen, Marker erscheint pro Datei.
@@ -445,21 +467,24 @@ export default function SpaceCloudTab({
     if (req) { setDecideTarget(req); setDecideReason(''); }
   }, [pendingDeleteRequests]);
 
+  // 1228a (Card 10.6): liefert den Klartext-Blob einer Haus-Wolke-Datei.
+  // Eltern verwendet ihn fürs Download UND fürs Galerie-Thumbnail.
+  const loadSpaceFileBlob = useCallback(async (file: SpaceCloudFile): Promise<Blob> => {
+    const url = await getSpaceDownloadUrl(actorAregolandId, spaceId, file.id);
+    const raw = await fetchSpaceCloudBlob(url, 'application/octet-stream');
+    if (file.mls_epoch != null) {
+      const plain = await decryptSpaceFileDownload(spaceId, raw, file.mls_epoch);
+      return new Blob([plain], { type: file.mime_type || 'application/octet-stream' });
+    }
+    // Klartext-Pfad (Pre-MLS oder Sub-MLS-Schwelle-Raum) — Body ist schon Klartext.
+    return new Blob([await raw.arrayBuffer()], { type: file.mime_type || 'application/octet-stream' });
+  }, [actorAregolandId, spaceId]);
+
   const handleDownload = useCallback(async (file: SpaceCloudFile) => {
     setBusy(`download-${file.id}`);
     setError(null);
     try {
-      const url = await getSpaceDownloadUrl(actorAregolandId, spaceId, file.id);
-      // 1227a: löst `tauri-bridge:`-Marker für aregoland-desktop-Chains auf
-      // den lokalen Ordner auf; reguläre HTTP-URLs gehen weiter über fetch.
-      const raw = await fetchSpaceCloudBlob(url, 'application/octet-stream');
-      // 1224a: `mls_epoch` in den Metadaten signalisiert, dass der Body mit
-      // dem MLS-Epoch-Schlüssel verschlüsselt ist. Sonst Klartext.
-      let outBlob: Blob = raw;
-      if (file.mls_epoch != null) {
-        const plain = await decryptSpaceFileDownload(spaceId, raw, file.mls_epoch);
-        outBlob = new Blob([plain], { type: file.mime_type || 'application/octet-stream' });
-      }
+      const outBlob = await loadSpaceFileBlob(file);
       const objectUrl = URL.createObjectURL(outBlob);
       const a = document.createElement('a');
       a.href = objectUrl;
@@ -473,7 +498,7 @@ export default function SpaceCloudTab({
     } finally {
       setBusy(null);
     }
-  }, [actorAregolandId, spaceId]);
+  }, [loadSpaceFileBlob]);
 
   const handleRename = useCallback(async () => {
     if (!renameTarget || !signingKey) return;
@@ -618,6 +643,29 @@ export default function SpaceCloudTab({
           >
             <Filter size={18} aria-hidden="true" />
           </button>
+          {/* 1228a (Card 10.6): Anzeige-Modus pro Ordner. */}
+          {currentParentId !== null && (
+            <div role="group" aria-label={t('cloud.gallery.modePickerAria')} className="flex items-center bg-gray-800 rounded-full p-0.5">
+              <SpaceModeButton
+                active={folderMode === 'list'}
+                onClick={() => handlePickMode('list')}
+                label={t('cloud.gallery.modeList')}
+                icon={<ListIcon size={14} aria-hidden="true" />}
+              />
+              <SpaceModeButton
+                active={folderMode === 'gallery'}
+                onClick={() => handlePickMode('gallery')}
+                label={t('cloud.gallery.modeGallery')}
+                icon={<LayoutGrid size={14} aria-hidden="true" />}
+              />
+              <SpaceModeButton
+                active={folderMode === 'video-gallery'}
+                onClick={() => handlePickMode('video-gallery')}
+                label={t('cloud.gallery.modeVideoGallery')}
+                icon={<VideoIcon size={14} aria-hidden="true" />}
+              />
+            </div>
+          )}
           {canWrite && (
             <DropdownMenu.Root>
               <DropdownMenu.Trigger asChild>
@@ -716,7 +764,49 @@ export default function SpaceCloudTab({
         <p className="text-xs text-gray-400 px-1 py-2">{t('spaceCloud.filterDeletableReadyEmpty')}</p>
       )}
 
-      {entries.length > 0 && (
+      {/* 1228a (Card 10.6): Galerie- oder Video-Galerie-Modus für die Haus-
+          Wolke. Klartext-Pfad (Sub-MLS-Schwelle-Räume) und MLS-Pfad sind
+          beide abgedeckt — `loadSpaceFileBlob` entscheidet pro Datei anhand
+          von `mls_epoch`. */}
+      {entries.length > 0 && folderMode !== 'list' && (
+        <>
+          {folders.length > 0 && (
+            <ul aria-label={t('cloud.gallery.subfoldersAria')} className="flex flex-wrap gap-2 mb-3">
+              {folders.map((f) => (
+                <li key={`gallery-folder-${f.id}`}>
+                  <button
+                    type="button"
+                    onClick={() => openFolder(f)}
+                    aria-label={t('spaceCloud.openFolder', { name: f.name })}
+                    className="flex items-center gap-2 px-3 py-2 bg-gray-800 hover:bg-gray-700 rounded-lg text-xs text-white min-h-[44px] focus-visible:ring-2 focus-visible:ring-blue-500 focus:outline-none"
+                  >
+                    <Folder size={14} className="text-teal-400" aria-hidden="true" />
+                    <span className="truncate max-w-[140px]">{f.name}</span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+          <CloudFolderGalleryView
+            mode={folderMode === 'video-gallery' ? 'video-gallery' : 'gallery'}
+            files={files
+              .filter((f) => !filterDeletableReady || isDeletableNow(f.deletable_after))
+              .map<GalleryFileItem>((f) => ({
+                id: f.id,
+                name: f.name,
+                mime: f.mime_type || 'application/octet-stream',
+                createdAt: f.created_at,
+              }))}
+            loadBlob={(item) => {
+              const file = files.find((f) => f.id === item.id);
+              if (!file) return Promise.reject(new Error('file_missing'));
+              return loadSpaceFileBlob(file);
+            }}
+          />
+        </>
+      )}
+
+      {entries.length > 0 && folderMode === 'list' && (
         <ul
           ref={listRef}
           tabIndex={0}
@@ -1132,6 +1222,24 @@ export default function SpaceCloudTab({
         </Dialog.Portal>
       </Dialog.Root>
     </div>
+  );
+}
+
+// 1228a (Card 10.6): Toolbar-Pill für den Modus-Picker im Haus-Wolke-Tab.
+function SpaceModeButton({ active, onClick, label, icon }: {
+  active: boolean; onClick: () => void; label: string; icon: React.ReactNode;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-label={label}
+      aria-pressed={active}
+      title={label}
+      className={`min-w-[44px] min-h-[44px] flex items-center justify-center px-2 rounded-full transition-colors focus-visible:ring-2 focus-visible:ring-blue-500 focus:outline-none ${active ? 'bg-teal-600 text-white' : 'text-gray-300 hover:text-white hover:bg-white/10'}`}
+    >
+      {icon}
+    </button>
   );
 }
 

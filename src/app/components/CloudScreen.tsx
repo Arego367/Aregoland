@@ -21,6 +21,7 @@ import {
   ArrowLeft, Bookmark, Cloud, ExternalLink, Folder, FileText, Link2, Plus,
   MoreVertical, FolderPlus, Settings, Upload, Pencil, Trash2, Download,
   FolderInput, ChevronRight, Loader2, X, Clock, Send, Filter,
+  LayoutGrid, List as ListIcon, Video as VideoIcon,
 } from 'lucide-react';
 import { loadIdentity, getSigningKey, getOwnCloudDeviceMode } from '@/app/auth/identity';
 import {
@@ -48,6 +49,12 @@ import {
   ProviderChainSheet, type ProviderChainEntry, type WalletAccountSummary,
 } from '@/app/components/ProviderChainSheet';
 import { CloudProviderSettingsSheet } from '@/app/components/CloudProviderSettingsSheet';
+import {
+  CloudFolderGalleryView, type GalleryFileItem,
+} from '@/app/components/CloudFolderGalleryView';
+import {
+  type CloudFolderMode, resolveFolderMode, saveFolderModeOverride,
+} from '@/app/lib/cloud-folder-mode';
 
 interface CloudScreenProps {
   onBack: () => void;
@@ -163,6 +170,22 @@ export default function CloudScreen({ onBack }: CloudScreenProps) {
   // Hilfe für 10-Jahres-Aufbewahrungs-Sachen. Kein Auto-Delete, nur
   // Sichtbarkeits-Filter.
   const [filterDeletableReady, setFilterDeletableReady] = useState(false);
+
+  // 1228a (Card 10.6): Anzeige-Modus pro Ordner — Auto-Erkennung beim ersten
+  // Öffnen, manuelle Wahl in localStorage. `null` = Wahl noch nicht aufgelöst
+  // (Ordner-Wechsel passiert noch). Wir setzen den effektiven Modus per
+  // `useEffect` sobald Dateien geladen sind.
+  const [folderMode, setFolderMode] = useState<CloudFolderMode>('list');
+  useEffect(() => {
+    if (!currentParentId) { setFolderMode('list'); return; }
+    const mimes = files.map((f) => f.mime_type || '');
+    setFolderMode(resolveFolderMode(currentParentId, mimes));
+  }, [currentParentId, files]);
+  const handlePickMode = useCallback((mode: CloudFolderMode) => {
+    if (!currentParentId) return;
+    saveFolderModeOverride(currentParentId, mode);
+    setFolderMode(mode);
+  }, [currentParentId]);
 
   const entries: ListEntry[] = useMemo(() => {
     const allFiles = files.map<ListEntry>((f) => ({
@@ -399,6 +422,57 @@ export default function CloudScreen({ onBack }: CloudScreenProps) {
     }
   }, [signingKey, owner, currentParentId, reload]);
 
+  // 1228a (Card 10.6): Liefert den entschlüsselten Klartext-Blob einer Datei.
+  // Kapselt Cache-Hit, Cloud-Roundtrip (tauri-bridge-aware) und sowohl den
+  // normalen als auch den Cross-Owner-Decrypt-Pfad. Wird vom Download-Hook
+  // und vom Galerie-Thumbnail-Pfad geteilt — beim Galerie-Pfad bleibt der
+  // Blob im Object-URL und wird nicht heruntergeladen.
+  const loadFileBlob = useCallback(async (file: CloudFile): Promise<Blob> => {
+    if (!owner) throw new Error('no_owner');
+    if (file.external_url) throw new Error('cloud_bookmark_no_blob');
+    let encrypted: Blob | null = await getCachedFile(file.id);
+    const cacheHit = encrypted !== null;
+    if (!encrypted) {
+      const url = await getDownloadUrl(owner, file.id);
+      try {
+        encrypted = await fetchCloudBlob(url, 'application/octet-stream');
+      } catch (downloadErr) {
+        let detail = downloadErr instanceof Error ? downloadErr.message : 'download_failed';
+        try {
+          const replicas = await listFileReplicas(owner, file.id);
+          const onlineCacheHosts = replicas.filter(r => r.status === 'cached' && r.online);
+          const offlineCacheHosts = replicas.filter(r => r.status === 'cached' && !r.online);
+          if (onlineCacheHosts.length === 0 && offlineCacheHosts.length > 0) {
+            const names = offlineCacheHosts.map(r => r.device_name || r.aregoland_id.slice(-8)).join(', ');
+            detail = t('cloud.replicasOffline', { devices: names });
+          } else if (onlineCacheHosts.length === 0 && offlineCacheHosts.length === 0) {
+            detail = t('cloud.noReachableSource');
+          }
+        } catch {}
+        throw new Error(detail);
+      }
+    }
+    let plaintext: ArrayBuffer;
+    if (file.source_space_id) {
+      if (!identity?.privateKeyJwk) {
+        throw new Error('cross_owner_no_private_key_available');
+      }
+      plaintext = await decryptFromSender(identity.privateKeyJwk, owner, encrypted);
+    } else {
+      plaintext = await decryptDownload(owner, encrypted);
+    }
+    if (!cacheHit && encrypted) {
+      try {
+        const mode = await getOwnCloudDeviceMode();
+        if (mode === 'storage') {
+          await putCachedFile(file.id, encrypted, 'application/octet-stream');
+          try { await reportFileReplica(owner, file.id, 'cached'); } catch {}
+        }
+      } catch {}
+    }
+    return new Blob([plaintext], { type: file.mime_type || 'application/octet-stream' });
+  }, [owner, identity, t]);
+
   const handleDownload = useCallback(async (file: CloudFile) => {
     if (!owner) return;
     // 1224c: Lesezeichen-Datei (Modell b) → externer URL direkt im neuen
@@ -410,49 +484,7 @@ export default function CloudScreen({ onBack }: CloudScreenProps) {
     setBusy(`download-${file.id}`);
     setError(null);
     try {
-      // Aufgabe 1226a: erst Cache, dann Cloud. Cache-Treffer = sofort öffnen,
-      // kein Cloud-Roundtrip. Cache-Miss = via existierender Provider-Kette.
-      let encrypted: Blob | null = await getCachedFile(file.id);
-      const cacheHit = encrypted !== null;
-      if (!encrypted) {
-        const url = await getDownloadUrl(owner, file.id);
-        try {
-          // 1227a: `fetchCloudBlob` löst `tauri-bridge:`-Marker auf den
-          // lokalen Aregoland-Desktop-Ordner auf; HTTP-URLs gehen weiter
-          // über `fetch`.
-          encrypted = await fetchCloudBlob(url, 'application/octet-stream');
-        } catch (downloadErr) {
-          // „Ehrliche Meldung" — gibt es überhaupt jemanden, der die Datei
-          // gerade halten könnte? Replicas-Liste fragen, damit wir dem
-          // Nutzer sagen können, *wo* die Datei nur noch liegt.
-          let detail = downloadErr instanceof Error ? downloadErr.message : 'download_failed';
-          try {
-            const replicas = await listFileReplicas(owner, file.id);
-            const onlineCacheHosts = replicas.filter(r => r.status === 'cached' && r.online);
-            const offlineCacheHosts = replicas.filter(r => r.status === 'cached' && !r.online);
-            if (onlineCacheHosts.length === 0 && offlineCacheHosts.length > 0) {
-              const names = offlineCacheHosts.map(r => r.device_name || r.aregoland_id.slice(-8)).join(', ');
-              detail = t('cloud.replicasOffline', { devices: names });
-            } else if (onlineCacheHosts.length === 0 && offlineCacheHosts.length === 0) {
-              detail = t('cloud.noReachableSource');
-            }
-          } catch {}
-          throw new Error(detail);
-        }
-      }
-      // 1226b: Cross-Owner-Kopie nutzt PWCv1 (ECIES-Wrap auf den eigenen
-      // Public-Key des Patienten). Entschlüsseln läuft über den eigenen
-      // ECDH-fähigen Private-Key, nicht über den Cloud-Master-Key.
-      let plaintext: ArrayBuffer;
-      if (file.source_space_id) {
-        if (!identity?.privateKeyJwk) {
-          throw new Error('cross_owner_no_private_key_available');
-        }
-        plaintext = await decryptFromSender(identity.privateKeyJwk, owner, encrypted);
-      } else {
-        plaintext = await decryptDownload(owner, encrypted);
-      }
-      const blob = new Blob([plaintext], { type: file.mime_type || 'application/octet-stream' });
+      const blob = await loadFileBlob(file);
       const objectUrl = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = objectUrl;
@@ -461,24 +493,12 @@ export default function CloudScreen({ onBack }: CloudScreenProps) {
       a.click();
       document.body.removeChild(a);
       setTimeout(() => URL.revokeObjectURL(objectUrl), 30_000);
-      // Aufgabe 1226a: bei Cache-Miss + Speicher-Modus → Write-Through in den
-      // Cache. Beim nächsten Lesen ist der Treffer dann lokal. Mirror-Modus
-      // greift den Cache nicht an — die Datei ist explizit „nur Abbild".
-      if (!cacheHit && encrypted) {
-        try {
-          const mode = await getOwnCloudDeviceMode();
-          if (mode === 'storage') {
-            await putCachedFile(file.id, encrypted, 'application/octet-stream');
-            try { await reportFileReplica(owner, file.id, 'cached'); } catch {}
-          }
-        } catch {}
-      }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'download_failed');
     } finally {
       setBusy(null);
     }
-  }, [owner, identity, t]);
+  }, [owner, loadFileBlob]);
 
   // 1226b: Lösch-Kennzeichen setzen oder zurücknehmen — wird vom Dialog
   // unten getriggert.
@@ -661,6 +681,31 @@ export default function CloudScreen({ onBack }: CloudScreenProps) {
           >
             <Filter size={20} aria-hidden="true" />
           </button>
+          {/* 1228a (Card 10.6): Anzeige-Modus pro Ordner. Sichtbar nur in
+              Unterordnern — auf der Top-Ebene gibt es keine Dateien zum
+              Galerie-Rendern, dort wäre der Knopf eine Falle. */}
+          {currentParentId !== null && (
+            <div role="group" aria-label={t('cloud.gallery.modePickerAria')} className="flex items-center bg-gray-800 rounded-full p-0.5">
+              <ModeButton
+                active={folderMode === 'list'}
+                onClick={() => handlePickMode('list')}
+                label={t('cloud.gallery.modeList')}
+                icon={<ListIcon size={16} aria-hidden="true" />}
+              />
+              <ModeButton
+                active={folderMode === 'gallery'}
+                onClick={() => handlePickMode('gallery')}
+                label={t('cloud.gallery.modeGallery')}
+                icon={<LayoutGrid size={16} aria-hidden="true" />}
+              />
+              <ModeButton
+                active={folderMode === 'video-gallery'}
+                onClick={() => handlePickMode('video-gallery')}
+                label={t('cloud.gallery.modeVideoGallery')}
+                icon={<VideoIcon size={16} aria-hidden="true" />}
+              />
+            </div>
+          )}
           <button
             type="button"
             onClick={() => setWalletOpen(true)}
@@ -774,7 +819,51 @@ export default function CloudScreen({ onBack }: CloudScreenProps) {
           <p className="text-sm text-gray-400 px-1 py-2">{t('cloud.filterDeletableReadyEmpty')}</p>
         )}
 
-        {owner && entries.length > 0 && (
+        {/* 1228a (Card 10.6): Galerie- oder Video-Galerie-Modus. Ordner-Liste
+            rendert dann oben als kompakter Streifen (Navigation muss bleiben),
+            danach das Bild-/Video-Raster mit Datums-Cluster. Lesezeichen-
+            Dateien (`external_url`) bleiben außen vor — sie haben keinen
+            Aregoland-Blob zum Decryptieren. */}
+        {owner && folderMode !== 'list' && entries.length > 0 && (
+          <>
+            {folders.length > 0 && (
+              <ul aria-label={t('cloud.gallery.subfoldersAria')} className="flex flex-wrap gap-2 mb-4">
+                {folders.map((f) => (
+                  <li key={`gallery-folder-${f.id}`}>
+                    <button
+                      type="button"
+                      onClick={() => openFolder(f)}
+                      aria-label={t('cloud.openFolder', { name: f.name })}
+                      className="flex items-center gap-2 px-3 py-2 bg-gray-800 hover:bg-gray-700 rounded-lg text-sm text-white min-h-[44px] focus-visible:ring-2 focus-visible:ring-blue-500 focus:outline-none"
+                    >
+                      <Folder size={16} className="text-teal-400" aria-hidden="true" />
+                      <span className="truncate max-w-[160px]">{f.name}</span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+            <CloudFolderGalleryView
+              mode={folderMode === 'video-gallery' ? 'video-gallery' : 'gallery'}
+              files={files
+                .filter((f) => !f.external_url)
+                .filter((f) => !filterDeletableReady || isDeletableNow(f.deletable_after))
+                .map<GalleryFileItem>((f) => ({
+                  id: f.id,
+                  name: f.name,
+                  mime: f.mime_type || 'application/octet-stream',
+                  createdAt: f.created_at,
+                }))}
+              loadBlob={(item) => {
+                const file = files.find((f) => f.id === item.id);
+                if (!file) return Promise.reject(new Error('file_missing'));
+                return loadFileBlob(file);
+              }}
+            />
+          </>
+        )}
+
+        {owner && folderMode === 'list' && entries.length > 0 && (
           <ul
             ref={listRef}
             tabIndex={0}
@@ -1213,6 +1302,24 @@ export default function CloudScreen({ onBack }: CloudScreenProps) {
         </Dialog.Portal>
       </Dialog.Root>
     </div>
+  );
+}
+
+// 1228a (Card 10.6): kleiner Toolbar-Pill-Button für den Modus-Picker.
+function ModeButton({ active, onClick, label, icon }: {
+  active: boolean; onClick: () => void; label: string; icon: React.ReactNode;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-label={label}
+      aria-pressed={active}
+      title={label}
+      className={`min-w-[44px] min-h-[44px] flex items-center justify-center px-3 rounded-full transition-colors focus-visible:ring-2 focus-visible:ring-blue-500 focus:outline-none ${active ? 'bg-teal-600 text-white' : 'text-gray-300 hover:text-white hover:bg-white/10'}`}
+    >
+      {icon}
+    </button>
   );
 }
 

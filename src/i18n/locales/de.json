@@ -1304,6 +1304,23 @@
     "deleteRequestSubmit": "Anfrage senden",
     "deleteRequestSent": "Anfrage ans Haus gesendet.",
     "crossOwnerInboxName": "Eingang",
+    "gallery": {
+      "modePickerAria": "Anzeige-Modus für diesen Ordner",
+      "modeList": "Liste",
+      "modeGallery": "Galerie",
+      "modeVideoGallery": "Video-Galerie",
+      "clusterToday": "Heute",
+      "clusterYesterday": "Gestern",
+      "clusterLastWeek": "Letzte Woche",
+      "clusterLastMonth": "Letzter Monat",
+      "clusterOlder": "Älter",
+      "gridAria": "Bilder/Videos — {{cluster}}",
+      "subfoldersAria": "Unterordner",
+      "openImage": "Bild {{name}} ansehen",
+      "openVideo": "Video {{name}} abspielen",
+      "previewAria": "Vorschau von {{name}}",
+      "loadingPreview": "Lade Vorschau …"
+    },
     "providers": {
       "title": "Anbieter verwalten",
       "menuLabel": "Anbieter verwalten",
