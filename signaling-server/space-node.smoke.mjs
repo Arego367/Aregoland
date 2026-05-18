@@ -3,14 +3,17 @@
 // Bringt den Signaling-Server in einem Sub-Prozess auf einem freien Port hoch,
 // dann happy-path-Test:
 //   Daemon-Simulation generiert ECDSA-Keypair + Token, ruft /space-node/announce
-//   → Status pending → UI-Simulation ruft /space-node/claim mit space_id +
-//   scoped_rooms + label → Daemon erfährt seine Node.id via
-//   /space-node/announce-status → Liste enthält den Knoten → Daemon
-//   authentifiziert seine WebSocket via `node_auth` → Knoten widerrufen →
-//   leere Liste → audit-Liste mit include_revoked.
+//   (signiert) → Status pending → UI-Simulation registriert User-Pubkey per
+//   WS-Auth und ruft /space-node/claim (signiert, mit x-aregoland-id) → Daemon
+//   erfährt seine Node.id via /space-node/announce-status → Liste enthält den
+//   Knoten → Daemon authentifiziert seine WebSocket via `node_auth` → Knoten
+//   widerrufen (signiert) → leere Liste → audit-Liste mit include_revoked.
 // Plus Negativ-Pfade: zweites Claimen 409, Claim auf unbekannten Token 404,
 // Announce ohne public_key 400, public_key-Format-Fehler 400, node_auth mit
 // falscher Signatur 4003.
+//
+// Aufgabe 1220b (Audit 1218 Befund B): Auth-Negativ-Pfade für announce/claim/
+// DELETE — fehlender Header, fehlende Signatur, falsche Signatur, Skew → 401.
 //
 // Lauf: `node signaling-server/space-node.smoke.mjs`.
 
@@ -108,6 +111,19 @@ async function signWithDaemonKey(privateKey, data) {
   return Buffer.from(sig).toString('base64');
 }
 
+// 1220b: User-Identity-Simulation für claim/revoke. Server prüft via
+// verifyEcdsaSignature → liest pubkey aus user_directory. Eintrag legen wir
+// per WS-Auth mit publicKeyJwk an (Live-Pfad).
+async function registerUserPubkey(aregolandId, publicKeyJwk) {
+  const ws = new WebSocket(WS_URL);
+  await new Promise((r) => ws.once('open', r));
+  ws.send(JSON.stringify({ type: 'auth', aregolandId, publicKeyJwk }));
+  // Auf irgendeine Antwort warten (auth_ok / presence_initial), max 1 s.
+  await new Promise((r) => setTimeout(r, 300));
+  ws.close();
+  await new Promise((r) => setTimeout(r, 100));
+}
+
 async function run() {
   await waitForReady();
 
@@ -115,15 +131,26 @@ async function run() {
   const FOUNDER = 'aid-founder-smoke';
   const ROOMS = ['room-public-stream', 'room-fans-only'];
 
-  // 1. Daemon generiert Token + Keypair
+  // 1. Daemon generiert Token + Keypair, Gründer eine eigene Identity (1220b)
   const identity = await generateDaemonIdentity();
+  const founderIdentity = await generateDaemonIdentity();
+  await registerUserPubkey(FOUNDER, founderIdentity.publicKeyJwk);
   const token = generateToken();
 
-  // 2. Daemon ruft /space-node/announce auf — pending-Claim wird angelegt
+  // 2. Daemon ruft /space-node/announce auf — pending-Claim wird angelegt.
+  //    Signatur über `announce|<token>|<ts>` mit dem Daemon-Identity-Key (1220b).
+  let announceTs = Date.now();
+  let announceSig = await signWithDaemonKey(identity.privateKey, `announce|${token}|${announceTs}`);
   let res = await fetch(`${BASE}/space-node/announce`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ token, public_key: identity.publicKeyJwk, label: 'Disney-NAS (daemon)' }),
+    body: JSON.stringify({
+      token,
+      public_key: identity.publicKeyJwk,
+      label: 'Disney-NAS (daemon)',
+      signature: announceSig,
+      timestamp: announceTs,
+    }),
   });
   assertEq(res.status, 200, 'announce status');
   assertJsonContentType(res, 'announce content-type');
@@ -138,16 +165,25 @@ async function run() {
   let statusResp = await res.json();
   assertEq(statusResp.status, 'pending', 'announce-status pending');
 
-  // 4. UI-Simulation ruft /space-node/claim — bindet pending-Claim an Space
+  // 4. UI-Simulation ruft /space-node/claim — bindet pending-Claim an Space.
+  //    x-aregoland-id-Header + Signatur über
+  //    `claim|<token>|<space_id>|<aregoland_id>|<ts>` (1220b).
+  let claimTs = Date.now();
+  let claimSig = await signWithDaemonKey(
+    founderIdentity.privateKey,
+    `claim|${token}|${SPACE_ID}|${FOUNDER}|${claimTs}`,
+  );
   res = await fetch(`${BASE}/space-node/claim`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: { 'Content-Type': 'application/json', 'x-aregoland-id': FOUNDER },
     body: JSON.stringify({
       token,
       space_id: SPACE_ID,
       scoped_rooms: ROOMS,
       label: 'Disney-NAS',
       claimed_by: FOUNDER,
+      signature: claimSig,
+      timestamp: claimTs,
     }),
   });
   assertEq(res.status, 200, 'claim status');
@@ -168,11 +204,19 @@ async function run() {
   assertEq(statusResp.node.id, node.id, 'announce-status node.id');
   assertEq(statusResp.node.space_id, SPACE_ID, 'announce-status node.space_id');
 
-  // 6. Zweiter Claim desselben Tokens → 409
+  // 6. Zweiter Claim desselben Tokens → 409. Signiert wie der erste.
+  let claimTs2 = Date.now();
+  let claimSig2 = await signWithDaemonKey(
+    founderIdentity.privateKey,
+    `claim|${token}|${SPACE_ID}|${FOUNDER}|${claimTs2}`,
+  );
   res = await fetch(`${BASE}/space-node/claim`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ token, space_id: SPACE_ID, claimed_by: FOUNDER }),
+    headers: { 'Content-Type': 'application/json', 'x-aregoland-id': FOUNDER },
+    body: JSON.stringify({
+      token, space_id: SPACE_ID, claimed_by: FOUNDER,
+      signature: claimSig2, timestamp: claimTs2,
+    }),
   });
   assertEq(res.status, 409, 'second claim must be 409');
   assertJsonContentType(res, 'second claim content-type');
@@ -237,11 +281,17 @@ async function run() {
   assertEq(authErr.error, 'invalid_signature', 'node_auth_error reason');
   await new Promise((r) => ws2.once('close', r));
 
-  // 10. Widerruf
+  // 10. Widerruf — x-aregoland-id-Header + Signatur über
+  //     `revoke|<node_id>|<aregoland_id>|<ts>` (1220b).
+  let revokeTs = Date.now();
+  let revokeSig = await signWithDaemonKey(
+    founderIdentity.privateKey,
+    `revoke|${node.id}|${FOUNDER}|${revokeTs}`,
+  );
   res = await fetch(`${BASE}/space-node/${encodeURIComponent(node.id)}`, {
     method: 'DELETE',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ revoked_by: FOUNDER }),
+    headers: { 'Content-Type': 'application/json', 'x-aregoland-id': FOUNDER },
+    body: JSON.stringify({ revoked_by: FOUNDER, signature: revokeSig, timestamp: revokeTs }),
   });
   assertEq(res.status, 200, 'delete status');
   assertJsonContentType(res, 'delete content-type');
@@ -260,15 +310,25 @@ async function run() {
   assertEq(listAudit.nodes[0].status, 'revoked', 'audit list status revoked');
   assertEq(listAudit.nodes[0].revoked_by, FOUNDER, 'audit list revoked_by');
 
-  // 13. Negativ: claim auf unbekannten Token → 404
+  // 13. Negativ: claim auf unbekannten Token → 404. Signiert (Auth muss
+  //     vorher passieren, sonst landet er bei 401, nicht 404).
+  const unknownToken = 'nope-not-a-real-token-just-padding-xyz';
+  let unkTs = Date.now();
+  let unkSig = await signWithDaemonKey(
+    founderIdentity.privateKey,
+    `claim|${unknownToken}|${SPACE_ID}|${FOUNDER}|${unkTs}`,
+  );
   res = await fetch(`${BASE}/space-node/claim`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ token: 'nope-not-a-real-token-just-padding-xyz', space_id: SPACE_ID, claimed_by: FOUNDER }),
+    headers: { 'Content-Type': 'application/json', 'x-aregoland-id': FOUNDER },
+    body: JSON.stringify({
+      token: unknownToken, space_id: SPACE_ID, claimed_by: FOUNDER,
+      signature: unkSig, timestamp: unkTs,
+    }),
   });
   assertEq(res.status, 404, 'unknown token must be 404');
 
-  // 14. Negativ: announce ohne public_key → 400
+  // 14. Negativ: announce ohne public_key → 400 (Pflichtfeld vor Auth-Check)
   res = await fetch(`${BASE}/space-node/announce`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -276,7 +336,7 @@ async function run() {
   });
   assertEq(res.status, 400, 'announce missing pubkey must be 400');
 
-  // 15. Negativ: announce mit kaputter JWK → 400
+  // 15. Negativ: announce mit kaputter JWK → 400 (Format-Check vor Auth)
   res = await fetch(`${BASE}/space-node/announce`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -284,13 +344,105 @@ async function run() {
   });
   assertEq(res.status, 400, 'announce bad jwk must be 400');
 
-  // 16. Negativ: announce mit falschem Token-Format → 400
+  // 16. Negativ: announce mit falschem Token-Format → 400 (Format-Check vor Auth)
   res = await fetch(`${BASE}/space-node/announce`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ token: 'short', public_key: identity.publicKeyJwk }),
   });
   assertEq(res.status, 400, 'announce bad token format must be 400');
+
+  // 16a. 1220b: announce ohne Signatur → 401
+  const tokenA = generateToken();
+  res = await fetch(`${BASE}/space-node/announce`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ token: tokenA, public_key: identity.publicKeyJwk }),
+  });
+  assertEq(res.status, 401, 'announce without signature must be 401');
+  assertJsonContentType(res, 'announce 401 content-type');
+
+  // 16b. 1220b: announce mit falscher Signatur → 401
+  res = await fetch(`${BASE}/space-node/announce`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      token: tokenA,
+      public_key: identity.publicKeyJwk,
+      signature: Buffer.from('definitely-not-a-real-sig').toString('base64'),
+      timestamp: Date.now(),
+    }),
+  });
+  assertEq(res.status, 401, 'announce bad signature must be 401');
+
+  // 16c. 1220b: announce mit Timestamp-Skew → 401
+  const skewTs = Date.now() - 5 * 60_000;
+  const skewSig = await signWithDaemonKey(identity.privateKey, `announce|${tokenA}|${skewTs}`);
+  res = await fetch(`${BASE}/space-node/announce`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      token: tokenA, public_key: identity.publicKeyJwk,
+      signature: skewSig, timestamp: skewTs,
+    }),
+  });
+  assertEq(res.status, 401, 'announce timestamp skew must be 401');
+
+  // 16d. 1220b: claim ohne x-aregoland-id-Header → 401
+  // (Wir reuse SPACE_ID; Token egal, da Auth vor Token-Lookup greift.)
+  res = await fetch(`${BASE}/space-node/claim`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      token: generateToken(), space_id: SPACE_ID, claimed_by: FOUNDER,
+      signature: 'x', timestamp: Date.now(),
+    }),
+  });
+  assertEq(res.status, 401, 'claim without x-aregoland-id must be 401');
+
+  // 16e. 1220b: claim mit claimed_by != Header → 401
+  res = await fetch(`${BASE}/space-node/claim`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'x-aregoland-id': FOUNDER },
+    body: JSON.stringify({
+      token: generateToken(), space_id: SPACE_ID, claimed_by: 'aid-someone-else',
+      signature: 'x', timestamp: Date.now(),
+    }),
+  });
+  assertEq(res.status, 401, 'claim with mismatched claimed_by must be 401');
+
+  // 16f. 1220b: claim mit falscher Signatur → 401
+  const tokenC = generateToken();
+  res = await fetch(`${BASE}/space-node/claim`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'x-aregoland-id': FOUNDER },
+    body: JSON.stringify({
+      token: tokenC, space_id: SPACE_ID, claimed_by: FOUNDER,
+      signature: Buffer.from('not-a-real-sig').toString('base64'),
+      timestamp: Date.now(),
+    }),
+  });
+  assertEq(res.status, 401, 'claim bad signature must be 401');
+
+  // 16g. 1220b: DELETE ohne x-aregoland-id-Header → 401
+  res = await fetch(`${BASE}/space-node/${encodeURIComponent(node.id)}`, {
+    method: 'DELETE',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ revoked_by: FOUNDER, signature: 'x', timestamp: Date.now() }),
+  });
+  assertEq(res.status, 401, 'delete without x-aregoland-id must be 401');
+
+  // 16h. 1220b: DELETE mit falscher Signatur → 401
+  res = await fetch(`${BASE}/space-node/${encodeURIComponent(node.id)}`, {
+    method: 'DELETE',
+    headers: { 'Content-Type': 'application/json', 'x-aregoland-id': FOUNDER },
+    body: JSON.stringify({
+      revoked_by: FOUNDER,
+      signature: Buffer.from('still-not-a-sig').toString('base64'),
+      timestamp: Date.now(),
+    }),
+  });
+  assertEq(res.status, 401, 'delete bad signature must be 401');
 
   // 17. node_auth gegen widerrufenen Knoten → 4004
   const ws3 = new WebSocket(WS_URL);
@@ -312,7 +464,7 @@ async function run() {
     'node_auth_error on revoked has expected reason');
   await new Promise((r) => ws3.once('close', r));
 
-  console.log('OK — space-node.smoke 1217c (20 Checks)');
+  console.log('OK — space-node.smoke 1220b (30 Checks)');
 }
 
 try {

@@ -40,6 +40,7 @@ async function main() {
     const node = await runPairing({
       serverUrl: cfg.serverUrl,
       publicKeyJwk: identity.publicKeyJwk,
+      privateKeyJwk: identity.privateKeyJwk,
       proposedLabel: cfg.proposedLabel,
       pollMs: cfg.pairingPollMs,
       log,

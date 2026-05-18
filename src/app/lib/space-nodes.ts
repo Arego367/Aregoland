@@ -8,7 +8,13 @@
  * Daemon per WS.
  *
  * Knoten haben kein EUDI-Hash und tauchen nicht in der Geräte-Liste auf.
+ *
+ * Auth (Aufgabe 1220b, Audit 1218 Befund B): claim + revoke laufen mit
+ * `x-aregoland-id`-Header + ECDSA-Signatur des Setzers, damit niemand mit
+ * Sicht auf den Pairing-Token den Daemon an einen fremden Space binden kann.
  */
+import { signData, type SigningKey } from '@/app/auth/crypto';
+
 const BASE = (import.meta as unknown as { env?: { VITE_SIGNALING_HTTP_URL?: string } }).env?.VITE_SIGNALING_HTTP_URL ?? '';
 const JSON_HEADERS = { 'Content-Type': 'application/json' } as const;
 
@@ -33,6 +39,7 @@ export interface ClaimSpaceNodeInput {
   token: string;
   space_id: string;
   claimed_by: string;
+  signingKey: SigningKey;
   scoped_rooms?: string[];
   label?: string;
 }
@@ -41,6 +48,11 @@ export type ClaimError =
   | 'token_not_found'
   | 'token_already_claimed'
   | 'token_expired'
+  | 'aregoland_id_header_required'
+  | 'claimed_by_mismatch'
+  | 'signature_required'
+  | 'timestamp_skew'
+  | 'invalid_signature'
   | 'invalid'
   | 'network';
 
@@ -52,10 +64,23 @@ export interface ClaimResult {
 
 export async function claimSpaceNode(input: ClaimSpaceNodeInput): Promise<ClaimResult> {
   try {
+    const timestamp = Date.now();
+    const signature = await signData(
+      input.signingKey,
+      `claim|${input.token}|${input.space_id}|${input.claimed_by}|${timestamp}`,
+    );
     const res = await fetch(`${BASE}/space-node/claim`, {
       method: 'POST',
-      headers: JSON_HEADERS,
-      body: JSON.stringify(input),
+      headers: { ...JSON_HEADERS, 'x-aregoland-id': input.claimed_by },
+      body: JSON.stringify({
+        token: input.token,
+        space_id: input.space_id,
+        claimed_by: input.claimed_by,
+        scoped_rooms: input.scoped_rooms,
+        label: input.label,
+        signature,
+        timestamp,
+      }),
     });
     const data = await res.json().catch(() => ({}));
     if (res.ok && data?.ok && data.node) {
@@ -85,12 +110,21 @@ export async function listSpaceNodes(
   }
 }
 
-export async function revokeSpaceNode(nodeId: string, revokedBy: string): Promise<boolean> {
+export async function revokeSpaceNode(
+  nodeId: string,
+  revokedBy: string,
+  signingKey: SigningKey,
+): Promise<boolean> {
   try {
+    const timestamp = Date.now();
+    const signature = await signData(
+      signingKey,
+      `revoke|${nodeId}|${revokedBy}|${timestamp}`,
+    );
     const res = await fetch(`${BASE}/space-node/${encodeURIComponent(nodeId)}`, {
       method: 'DELETE',
-      headers: JSON_HEADERS,
-      body: JSON.stringify({ revoked_by: revokedBy }),
+      headers: { ...JSON_HEADERS, 'x-aregoland-id': revokedBy },
+      body: JSON.stringify({ revoked_by: revokedBy, signature, timestamp }),
     });
     return res.ok;
   } catch {

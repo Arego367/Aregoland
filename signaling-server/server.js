@@ -1913,6 +1913,26 @@ function cleanupExpiredPairingTokens() {
   }
 }
 
+// Verifiziert eine rohe ECDSA-P-256-Signatur (Base64) gegen einen direkt
+// übergebenen JWK. Genutzt im /space-node/announce-Auth-Pfad (Aufgabe 1220b),
+// weil der Daemon dort seinen eigenen Pubkey im Body mitliefert und noch
+// keinen DB-Eintrag hat — also kein Lookup über space_nodes oder
+// user_directory.
+async function verifySignatureWithJwk(jwk, signature, dataToVerify) {
+  try {
+    const key = await globalThis.crypto.subtle.importKey(
+      'jwk', jwk, { name: 'ECDSA', namedCurve: 'P-256' }, false, ['verify']
+    );
+    const sig = Buffer.from(String(signature), 'base64');
+    const data = new TextEncoder().encode(String(dataToVerify));
+    return await globalThis.crypto.subtle.verify(
+      { name: 'ECDSA', hash: 'SHA-256' }, key, sig, data
+    );
+  } catch {
+    return false;
+  }
+}
+
 // Verifiziert eine ECDSA-P-256-Signatur des Daemons gegen den im space_nodes-
 // Eintrag gespeicherten public_key (JSON-encoded JWK). Spiegelbild von
 // verifyEcdsaSignature, das aus user_directory liest — Knoten haben eine eigene
@@ -4348,21 +4368,33 @@ const server = createServer(async (req, res) => {
   // klebt den Token in die UI ein — die ruft /space-node/claim mit
   // space_id + scoped_rooms + label auf und bindet den pending-Claim an den
   // Space. Der Daemon erfährt seine `Node.id` per /space-node/announce-status
-  // (Polling, weil er noch keine WS-Identität hat). Auth-Modell: der Setzer
-  // (Gründer/Admin) wird per `claimed_by` im Audit persistiert; Berechtigung
-  // prüft der Client. Knoten sind reine Infrastruktur-IDs ohne EUDI-Hash.
+  // (Polling, weil er noch keine WS-Identität hat). Knoten sind reine
+  // Infrastruktur-IDs ohne EUDI-Hash.
+  //
+  // Auth-Modell (Aufgabe 1220b, Audit 1218 Befund B):
+  //   * /space-node/announce: Signatur vom Daemon über `announce|<token>|<ts>`
+  //     gegen den im Body mitgelieferten public_key (Daemon ist noch nicht in
+  //     der DB).
+  //   * /space-node/claim: x-aregoland-id-Header + Signatur vom Setzer über
+  //     `claim|<token>|<space_id>|<aregoland_id>|<ts>`. `claimed_by` muss ==
+  //     x-aregoland-id sein. Verhindert, dass jemand mit dem Pairing-Token den
+  //     Daemon an einen fremden Space bindet.
+  //   * DELETE /space-node/:id: x-aregoland-id-Header + Signatur über
+  //     `revoke|<node_id>|<aregoland_id>|<ts>`. `revoked_by` muss == Header.
+  // Skew-Check für alle drei Pfade: ±60 s (analog node_auth-WS).
 
   // POST /space-node/announce — Daemon meldet sich mit Token + Public-Key
   // (JWK-JSON) und Label-Vorschlag an. Server legt einen pending-Claim an. Der
   // Token kommt vom Daemon (32 Byte Random → 43 Zeichen base64url), Server
-  // prüft auf Eindeutigkeit. Vor-GA-Vereinfachung: kein Rate-Limit, sondern
-  // Token-Format-Filter; ein Angreifer ohne Schlüssel kann ohnehin nichts
-  // claimen.
+  // prüft auf Eindeutigkeit. Authentifizierung: Daemon signiert
+  // `announce|<token>|<ts>` mit seinem privaten Identity-Key — verhindert,
+  // dass jemand fremde Tokens beim Server „blockieren" oder mit fremdem Pubkey
+  // einreichen kann.
   if (req.method === 'POST' && req.url === '/space-node/announce') {
     try {
       const body = await readBody(req);
       const parsed = JSON.parse(body || '{}');
-      const { token, public_key, label } = parsed;
+      const { token, public_key, label, signature, timestamp } = parsed;
       if (!token || !public_key) {
         res.writeHead(400, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'token und public_key erforderlich' }));
@@ -4376,6 +4408,7 @@ const server = createServer(async (req, res) => {
       }
       // JWK-Sanity — wir wollen nicht Beliebiges in die DB schreiben.
       let publicKeyJson;
+      let publicKeyJwk;
       try {
         const jwk = typeof public_key === 'string' ? JSON.parse(public_key) : public_key;
         if (!jwk || jwk.kty !== 'EC' || jwk.crv !== 'P-256' || !jwk.x || !jwk.y) {
@@ -4383,10 +4416,31 @@ const server = createServer(async (req, res) => {
           res.end(JSON.stringify({ error: 'public_key_format' }));
           return;
         }
-        publicKeyJson = JSON.stringify({ kty: jwk.kty, crv: jwk.crv, x: jwk.x, y: jwk.y });
+        publicKeyJwk = { kty: jwk.kty, crv: jwk.crv, x: jwk.x, y: jwk.y };
+        publicKeyJson = JSON.stringify(publicKeyJwk);
       } catch {
         res.writeHead(400, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'public_key_format' }));
+        return;
+      }
+      // Auth: Signatur über `announce|<token>|<timestamp>` mit dem Daemon-
+      // Identity-Key. Verifikation direkt gegen den eingereichten Pubkey
+      // (Daemon ist noch nicht in der DB).
+      if (!signature || typeof timestamp !== 'number') {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'signature_required' }));
+        return;
+      }
+      if (!Number.isFinite(timestamp) || Math.abs(Date.now() - timestamp) > 60_000) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'timestamp_skew' }));
+        return;
+      }
+      const announceData = `announce|${tokenStr}|${timestamp}`;
+      const announceValid = await verifySignatureWithJwk(publicKeyJwk, String(signature), announceData);
+      if (!announceValid) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'invalid_signature' }));
         return;
       }
       const now = new Date();
@@ -4474,16 +4528,50 @@ const server = createServer(async (req, res) => {
   // POST /space-node/claim — UI bindet einen wartenden pending-Claim an den
   // Space. Atomar via BEGIN IMMEDIATE — zwei parallele Claims desselben Tokens
   // können nicht beide gewinnen. Body: { token, space_id, scoped_rooms?, label?,
-  // claimed_by }. Antwort enthält das frisch angelegte Node-Objekt; die UI
-  // refresht ihre Knoten-Liste sofort.
+  // claimed_by, signature, timestamp }. Antwort enthält das frisch angelegte
+  // Node-Objekt; die UI refresht ihre Knoten-Liste sofort.
+  //
+  // Auth (1220b): Header `x-aregoland-id` muss == `claimed_by` sein, plus
+  // ECDSA-Signatur über `claim|<token>|<space_id>|<aregoland_id>|<timestamp>`
+  // mit dem User-Identity-Key. Skew ±60 s. Verhindert, dass ein Hausmitglied
+  // mit Sicht auf die `space_id` und den Pairing-Token den Daemon an einen
+  // fremden Space oder unter fremder Identität bindet (Audit 1218 Befund B).
   if (req.method === 'POST' && req.url === '/space-node/claim') {
     try {
+      const callerId = req.headers['x-aregoland-id'];
+      if (!callerId) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'aregoland_id_header_required' }));
+        return;
+      }
       const body = await readBody(req);
       const parsed = JSON.parse(body || '{}');
-      const { token, space_id, scoped_rooms, label, claimed_by } = parsed;
+      const { token, space_id, scoped_rooms, label, claimed_by, signature, timestamp } = parsed;
       if (!token || !space_id || !claimed_by) {
         res.writeHead(400, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'token, space_id und claimed_by erforderlich' }));
+        return;
+      }
+      if (String(claimed_by) !== String(callerId)) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'claimed_by_mismatch' }));
+        return;
+      }
+      if (!signature || typeof timestamp !== 'number') {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'signature_required' }));
+        return;
+      }
+      if (!Number.isFinite(timestamp) || Math.abs(Date.now() - timestamp) > 60_000) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'timestamp_skew' }));
+        return;
+      }
+      const claimData = `claim|${String(token)}|${String(space_id)}|${String(callerId)}|${timestamp}`;
+      const claimValid = await verifyEcdsaSignature(String(callerId), String(signature), claimData);
+      if (!claimValid) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'invalid_signature' }));
         return;
       }
       const rooms = parseScopedRooms(scoped_rooms);
@@ -4610,16 +4698,50 @@ const server = createServer(async (req, res) => {
     return;
   }
 
-  // DELETE /space-node/:nodeId — Schlüssel-Widerruf. Body: { revoked_by }.
+  // DELETE /space-node/:nodeId — Schlüssel-Widerruf. Body:
+  // { revoked_by, signature, timestamp }.
+  //
+  // Auth (1220b): Header `x-aregoland-id` muss == `revoked_by` sein, plus
+  // ECDSA-Signatur über `revoke|<node_id>|<aregoland_id>|<timestamp>` mit dem
+  // User-Identity-Key. Skew ±60 s. Verhindert, dass jemand fremde Knoten in
+  // einem fremden Haus widerrufen kann (Audit 1218 Befund B).
   if (req.method === 'DELETE' && /^\/space-node\/[^/]+$/.test(req.url)) {
     try {
+      const callerId = req.headers['x-aregoland-id'];
+      if (!callerId) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'aregoland_id_header_required' }));
+        return;
+      }
       const nodeId = req.url.split('/')[2];
       const body = await readBody(req);
       const parsed = body ? JSON.parse(body) : {};
-      const revokedBy = parsed.revoked_by;
+      const { revoked_by: revokedBy, signature, timestamp } = parsed;
       if (!revokedBy) {
         res.writeHead(400, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'revoked_by erforderlich' }));
+        return;
+      }
+      if (String(revokedBy) !== String(callerId)) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'revoked_by_mismatch' }));
+        return;
+      }
+      if (!signature || typeof timestamp !== 'number') {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'signature_required' }));
+        return;
+      }
+      if (!Number.isFinite(timestamp) || Math.abs(Date.now() - timestamp) > 60_000) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'timestamp_skew' }));
+        return;
+      }
+      const revokeData = `revoke|${String(nodeId)}|${String(callerId)}|${timestamp}`;
+      const revokeValid = await verifyEcdsaSignature(String(callerId), String(signature), revokeData);
+      if (!revokeValid) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'invalid_signature' }));
         return;
       }
       const node = findNodeById(nodeId);

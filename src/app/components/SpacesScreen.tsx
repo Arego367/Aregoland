@@ -12870,6 +12870,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                       token: addNodeToken.trim(),
                       space_id: selectedSpace.id,
                       claimed_by: identity.aregolandId,
+                      signingKey: getSigningKey(identity),
                       scoped_rooms: scopedRooms,
                       label: addNodeLabel.trim() || undefined,
                     });
@@ -12940,7 +12941,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                     onClick={async () => {
                       if (!identity || !revokeNodeId) return;
                       setRevokeNodeBusy(true);
-                      const ok = await revokeSpaceNode(revokeNodeId, identity.aregolandId);
+                      const ok = await revokeSpaceNode(revokeNodeId, identity.aregolandId, getSigningKey(identity));
                       setRevokeNodeBusy(false);
                       if (ok) {
                         setRevokeNodeId(null);

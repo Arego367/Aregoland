@@ -150,19 +150,40 @@ async function run() {
   }
   assertTrue(!!pairingToken, 'daemon hat Pairing-Token in Konsole gedruckt');
 
-  // 3. UI-Simulation ruft claim
+  // 3. UI-Simulation ruft claim — 1220b: Founder-Pubkey registrieren + signieren
   const SPACE_ID = 'sp-daemon-smoke';
   const FOUNDER = 'aid-founder-smoke';
   const ROOMS = ['room-test-1'];
+
+  const founderKp = await globalThis.crypto.subtle.generateKey(
+    { name: 'ECDSA', namedCurve: 'P-256' }, true, ['sign', 'verify']
+  );
+  const founderPubJwk = await globalThis.crypto.subtle.exportKey('jwk', founderKp.publicKey);
+  const founderPub = { kty: founderPubJwk.kty, crv: founderPubJwk.crv, x: founderPubJwk.x, y: founderPubJwk.y };
+  const wsAuth = new WebSocket(SERVER_WS);
+  await new Promise((r) => wsAuth.once('open', r));
+  wsAuth.send(JSON.stringify({ type: 'auth', aregolandId: FOUNDER, publicKeyJwk: founderPub }));
+  await new Promise((r) => setTimeout(r, 300));
+  wsAuth.close();
+  await new Promise((r) => setTimeout(r, 100));
+
+  const claimTs = Date.now();
+  const claimSigBuf = await globalThis.crypto.subtle.sign(
+    { name: 'ECDSA', hash: 'SHA-256' }, founderKp.privateKey,
+    new TextEncoder().encode(`claim|${pairingToken}|${SPACE_ID}|${FOUNDER}|${claimTs}`),
+  );
+  const claimSig = Buffer.from(claimSigBuf).toString('base64');
   const claimRes = await fetch(`${SERVER_BASE}/space-node/claim`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: { 'Content-Type': 'application/json', 'x-aregoland-id': FOUNDER },
     body: JSON.stringify({
       token: pairingToken,
       space_id: SPACE_ID,
       scoped_rooms: ROOMS,
       label: 'smoke-daemon',
       claimed_by: FOUNDER,
+      signature: claimSig,
+      timestamp: claimTs,
     }),
   });
   assertEq(claimRes.status, 200, 'claim status');

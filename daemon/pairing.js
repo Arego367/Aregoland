@@ -12,16 +12,29 @@
 //    sie. Polling läuft maximal die Token-TTL (10 min) lang, danach
 //    Neu-Pairing.
 
-import { generatePairingToken } from './identity.js';
+import { generatePairingToken, importPrivateKey, signWithKey } from './identity.js';
 
 const TOKEN_TTL_MS = 10 * 60 * 1000;
 
-export async function runPairing({ serverUrl, publicKeyJwk, proposedLabel, pollMs, log }) {
+export async function runPairing({ serverUrl, publicKeyJwk, privateKeyJwk, proposedLabel, pollMs, log }) {
   const token = generatePairingToken();
+  // Auth (Aufgabe 1220b, Audit 1218 Befund B): Signatur über
+  // `announce|<token>|<timestamp>` mit dem Daemon-Identity-Key, damit der
+  // Server bestätigen kann, dass der Pubkey im Body wirklich zum Antragsteller
+  // gehört. Skew muss serverseitig ±60 s sein.
+  const privateKey = await importPrivateKey(privateKeyJwk);
+  const timestamp = Date.now();
+  const signature = await signWithKey(privateKey, `announce|${token}|${timestamp}`);
   const announceRes = await fetch(`${serverUrl}/space-node/announce`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ token, public_key: publicKeyJwk, label: proposedLabel }),
+    body: JSON.stringify({
+      token,
+      public_key: publicKeyJwk,
+      label: proposedLabel,
+      signature,
+      timestamp,
+    }),
   });
   if (!announceRes.ok) {
     const txt = await announceRes.text();

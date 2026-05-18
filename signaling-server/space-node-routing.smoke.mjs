@@ -99,21 +99,45 @@ async function signWithDaemonKey(privateKey, data) {
   return Buffer.from(sig).toString('base64');
 }
 
-async function pairAndAuth({ scoped_rooms = [], label, spaceId, founder }) {
+async function pairAndAuth({ scoped_rooms = [], label, spaceId, founder, founderIdentity }) {
   const identity = await generateDaemonIdentity();
   const token = generateToken();
+  // 1220b: Daemon signiert announce, Founder signiert claim.
+  const announceTs = Date.now();
+  const announceSig = await signWithDaemonKey(identity.privateKey, `announce|${token}|${announceTs}`);
   let res = await fetch(`${BASE}/space-node/announce`, {
     method: 'POST', headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ token, public_key: identity.publicKeyJwk, label }),
+    body: JSON.stringify({
+      token, public_key: identity.publicKeyJwk, label,
+      signature: announceSig, timestamp: announceTs,
+    }),
   });
   assertEq(res.status, 200, `announce ${label}`);
+  const claimTs = Date.now();
+  const claimSig = await signWithDaemonKey(
+    founderIdentity.privateKey,
+    `claim|${token}|${spaceId}|${founder}|${claimTs}`,
+  );
   res = await fetch(`${BASE}/space-node/claim`, {
-    method: 'POST', headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ token, space_id: spaceId, scoped_rooms, label, claimed_by: founder }),
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'x-aregoland-id': founder },
+    body: JSON.stringify({
+      token, space_id: spaceId, scoped_rooms, label, claimed_by: founder,
+      signature: claimSig, timestamp: claimTs,
+    }),
   });
   assertEq(res.status, 200, `claim ${label}`);
   const { node } = await res.json();
   return { identity, node };
+}
+
+async function registerUserPubkey(aregolandId, publicKeyJwk) {
+  const ws = new WebSocket(WS_URL);
+  await new Promise((r) => ws.once('open', r));
+  ws.send(JSON.stringify({ type: 'auth', aregolandId, publicKeyJwk }));
+  await new Promise((r) => setTimeout(r, 300));
+  ws.close();
+  await new Promise((r) => setTimeout(r, 100));
 }
 
 function openWs() { return new Promise((r, j) => {
@@ -159,11 +183,17 @@ async function run() {
   const CHANNEL_PRIVATE = 'ch-private-board';
 
   // — 1. Zwei Knoten: Haus-weit + scoped auf CHANNEL_PUBLIC —
+  // 1220b: Founder-Identity registrieren, sodass der Server verifyEcdsaSignature
+  // gegen einen bekannten Pubkey laufen lässt.
+  const founderIdentity = await generateDaemonIdentity();
+  await registerUserPubkey(FOUNDER, founderIdentity.publicKeyJwk);
   const haus = await pairAndAuth({
-    scoped_rooms: [], label: 'haus-weit-knoten', spaceId: SPACE_ID, founder: FOUNDER,
+    scoped_rooms: [], label: 'haus-weit-knoten',
+    spaceId: SPACE_ID, founder: FOUNDER, founderIdentity,
   });
   const disney = await pairAndAuth({
-    scoped_rooms: [CHANNEL_PUBLIC], label: 'disney-streamer-knoten', spaceId: SPACE_ID, founder: FOUNDER,
+    scoped_rooms: [CHANNEL_PUBLIC], label: 'disney-streamer-knoten',
+    spaceId: SPACE_ID, founder: FOUNDER, founderIdentity,
   });
 
   // — 2. node_auth + Initial-Capture —
