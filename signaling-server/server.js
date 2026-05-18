@@ -757,6 +757,45 @@ async function initDb() {
   `);
   try { db.run(`CREATE INDEX IF NOT EXISTS idx_user_cloud_files_folder ON user_cloud_files(folder_id)`); } catch {}
   try { db.run(`CREATE INDEX IF NOT EXISTS idx_user_cloud_files_owner ON user_cloud_files(owner_aregoland_id)`); } catch {}
+
+  // Aufgabe 1222d: Haus-Wolke — Ordner-Hierarchie und Datei-Metadaten pro
+  // Haus (Card 6.74 / 10.7). Parallele Tabellen zur Nutzer-Wolke statt
+  // owner_type-Spalte: das Permission-Modell unterscheidet sich fundamental
+  // (Owner==Caller bei user-cloud vs. Rolle-basiert bei space-cloud), die
+  // gemeinsame Schicht hätte fast keinen Code-Wiederverwendungs-Vorteil
+  // gebracht. Storage-Adapter-Auflösung läuft über `resolveSpaceAdapter`
+  // aus Card 6.73 Sub e (Haus-Binding, optional Raum-Override).
+  // `created_by_aregoland_id` ist Audit-Spur — wer hat den Ordner / die
+  // Datei angelegt. Für Filter-Zwecke ist `owner_space_id` der Schlüssel.
+  db.run(`
+    CREATE TABLE IF NOT EXISTS space_cloud_folders (
+      id                       TEXT PRIMARY KEY,
+      owner_space_id           TEXT NOT NULL,
+      parent_folder_id         TEXT,
+      name                     TEXT NOT NULL,
+      created_by_aregoland_id  TEXT NOT NULL,
+      created_at               TEXT NOT NULL,
+      updated_at               TEXT NOT NULL
+    )
+  `);
+  try { db.run(`CREATE INDEX IF NOT EXISTS idx_space_cloud_folders_space_parent ON space_cloud_folders(owner_space_id, parent_folder_id)`); } catch {}
+
+  db.run(`
+    CREATE TABLE IF NOT EXISTS space_cloud_files (
+      id                       TEXT PRIMARY KEY,
+      owner_space_id           TEXT NOT NULL,
+      folder_id                TEXT NOT NULL,
+      name                     TEXT NOT NULL,
+      mime_type                TEXT NOT NULL DEFAULT 'application/octet-stream',
+      size_bytes               INTEGER NOT NULL DEFAULT 0,
+      storage_provider         TEXT NOT NULL DEFAULT 'aregoland-hetzner',
+      storage_key              TEXT NOT NULL,
+      created_by_aregoland_id  TEXT NOT NULL,
+      created_at               TEXT NOT NULL
+    )
+  `);
+  try { db.run(`CREATE INDEX IF NOT EXISTS idx_space_cloud_files_folder ON space_cloud_files(folder_id)`); } catch {}
+  try { db.run(`CREATE INDEX IF NOT EXISTS idx_space_cloud_files_space ON space_cloud_files(owner_space_id)`); } catch {}
 }
 
 // ── Abo-Übernahme: Kind erbt Abo vom Verwalter wenn eigenes abgelaufen ──────
@@ -2072,6 +2111,113 @@ async function collectCloudFolderSubtree(rootFolderId, ownerId) {
     );
     if (fileRows.length) {
       for (const row of fileRows[0].values) files.push(cloudFileRowToPublic(row));
+    }
+  }
+  return { folders, files };
+}
+
+// ── Aufgabe 1222d: Haus-Wolke Helpers ────────────────────────────────────────
+// Parallel zu den user_cloud-Helfern weiter oben. Filter geht hier strikt
+// nach `owner_space_id` statt `owner_aregoland_id`. Die Identitäts-Auth des
+// Aufrufers (`x-aregoland-id`-Header + Signatur) bleibt gleich; die
+// Rollen-/Mitgliederprüfung läuft client-seitig in `SpacesScreen.tsx`,
+// weil der Server kein space-membership-Roster führt (Card 6.73/6.74).
+function generateSpaceCloudFolderId() {
+  const bytes = new Uint8Array(12);
+  globalThis.crypto.getRandomValues(bytes);
+  return `scfolder-${Buffer.from(bytes).toString('base64url')}`;
+}
+function generateSpaceCloudFileId() {
+  const bytes = new Uint8Array(12);
+  globalThis.crypto.getRandomValues(bytes);
+  return `scfile-${Buffer.from(bytes).toString('base64url')}`;
+}
+function generateSpaceCloudStorageKey(spaceId, fileId) {
+  return `space-cloud/${String(spaceId)}/${String(fileId)}`;
+}
+
+function spaceCloudFolderRowToPublic(row) {
+  const [id, spaceId, parentId, name, createdBy, createdAt, updatedAt] = row;
+  return {
+    id: String(id),
+    owner_space_id: String(spaceId),
+    parent_folder_id: parentId === null || parentId === undefined ? null : String(parentId),
+    name: String(name),
+    created_by_aregoland_id: String(createdBy),
+    created_at: String(createdAt),
+    updated_at: String(updatedAt),
+  };
+}
+function spaceCloudFileRowToPublic(row) {
+  const [id, spaceId, folderId, name, mime, size, provider, key, createdBy, createdAt] = row;
+  return {
+    id: String(id),
+    owner_space_id: String(spaceId),
+    folder_id: String(folderId),
+    name: String(name),
+    mime_type: String(mime),
+    size_bytes: Number(size) || 0,
+    storage_provider: String(provider),
+    storage_key: String(key),
+    created_by_aregoland_id: String(createdBy),
+    created_at: String(createdAt),
+  };
+}
+
+// Ordner zu (folderId, spaceId) — null bei Mismatch.
+function findSpaceCloudFolder(folderId, spaceId) {
+  if (!folderId) return null;
+  const rows = db.exec(
+    `SELECT id, owner_space_id, parent_folder_id, name, created_by_aregoland_id, created_at, updated_at
+       FROM space_cloud_folders WHERE id = ?`,
+    [String(folderId)],
+  );
+  if (!rows.length || !rows[0].values.length) return null;
+  const folder = spaceCloudFolderRowToPublic(rows[0].values[0]);
+  if (spaceId && folder.owner_space_id !== String(spaceId)) return null;
+  return folder;
+}
+
+// Storage-Adapter für die Haus-Wolke. Im Unterschied zur Nutzer-Wolke gibt
+// es kein Top-Ordner-Override in Phase 1 — die Haus-Binding aus Card 6.73
+// Sub e (`space_storage_providers`) ist die kanonische Quelle.
+// `resolveSpaceAdapter` aus Sub e fällt automatisch auf den Server-Default
+// zurück, wenn das Haus keinen eigenen Provider gesetzt hat.
+function resolveSpaceCloudAdapter(spaceId) {
+  if (!spaceId) return null;
+  try {
+    return resolveSpaceAdapter(db, String(spaceId), '');
+  } catch {
+    return defaultAdapter;
+  }
+}
+
+// Subtree sammeln für kaskadierende Löschung. BFS, gleiches Pattern wie
+// user-cloud.
+async function collectSpaceCloudFolderSubtree(rootFolderId, spaceId) {
+  const folders = [];
+  const files = [];
+  const queue = [String(rootFolderId)];
+  let safety = 10_000;
+  while (queue.length && safety-- > 0) {
+    const id = queue.shift();
+    const folder = findSpaceCloudFolder(id, spaceId);
+    if (!folder) continue;
+    folders.push(folder);
+    const childFolderRows = db.exec(
+      `SELECT id FROM space_cloud_folders WHERE owner_space_id = ? AND parent_folder_id = ?`,
+      [String(spaceId), String(id)],
+    );
+    if (childFolderRows.length) {
+      for (const [childId] of childFolderRows[0].values) queue.push(String(childId));
+    }
+    const fileRows = db.exec(
+      `SELECT id, owner_space_id, folder_id, name, mime_type, size_bytes, storage_provider, storage_key, created_by_aregoland_id, created_at
+         FROM space_cloud_files WHERE owner_space_id = ? AND folder_id = ?`,
+      [String(spaceId), String(id)],
+    );
+    if (fileRows.length) {
+      for (const row of fileRows[0].values) files.push(spaceCloudFileRowToPublic(row));
     }
   }
   return { folders, files };
@@ -5759,6 +5905,637 @@ const server = createServer(async (req, res) => {
       res.end(JSON.stringify({ ok: true }));
     } catch (err) {
       console.error('[Cloud-1222b] DELETE /user-cloud-file:', err.message);
+      res.writeHead(400, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ error: 'invalid' }));
+    }
+    return;
+  }
+
+  // ── Aufgabe 1222d: Haus-Wolke (Card 6.74 / 10.7, Phase 1) ────────────────
+  //
+  // Parallele Endpoints zur Nutzer-Wolke. Owner ist hier der Space, nicht ein
+  // Nutzer. Auth-Modell:
+  // - `x-aregoland-id`-Header identifiziert den Aufrufer.
+  // - Setz-Endpoints (POST/PATCH/DELETE) tragen eine ECDSA-Signatur über
+  //   einen kanonischen String wie `space-cloud-folder-create|<space_id>|
+  //   <actor>|<name>|<parent>|<ts>`. Skew ±60 s.
+  // - Rollen-/Mitglieder-Filter (wer darf lesen / schreiben / löschen) läuft
+  //   client-seitig in `SpacesScreen.tsx`. Der Server speichert keine
+  //   Space-Membership (Mitglieder leben in MLS-Group-State / WS-Sync).
+  //   Schutz gegen fremde-Space-Einschleusen: `storage_key` muss Präfix
+  //   `space-cloud/<space_id>/` haben — identisch zum user-cloud-Pattern.
+  //
+  if (req.method === 'GET' && req.url.startsWith('/space-cloud-folder')) {
+    try {
+      const callerId = req.headers['x-aregoland-id'];
+      if (!callerId || typeof callerId !== 'string') {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'aregoland_id_header_required' }));
+        return;
+      }
+      const url = new URL(req.url, 'http://x');
+      const spaceId = url.searchParams.get('space_id') || '';
+      const parentRaw = url.searchParams.get('parent');
+      if (!spaceId) {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'space_id erforderlich' }));
+        return;
+      }
+      const isTop = !parentRaw || parentRaw === 'null';
+      let rows;
+      if (isTop) {
+        rows = db.exec(
+          `SELECT id, owner_space_id, parent_folder_id, name, created_by_aregoland_id, created_at, updated_at
+             FROM space_cloud_folders WHERE owner_space_id = ? AND parent_folder_id IS NULL
+             ORDER BY name ASC`,
+          [String(spaceId)],
+        );
+      } else {
+        rows = db.exec(
+          `SELECT id, owner_space_id, parent_folder_id, name, created_by_aregoland_id, created_at, updated_at
+             FROM space_cloud_folders WHERE owner_space_id = ? AND parent_folder_id = ?
+             ORDER BY name ASC`,
+          [String(spaceId), String(parentRaw)],
+        );
+      }
+      const folders = rows.length && rows[0].values.length
+        ? rows[0].values.map(spaceCloudFolderRowToPublic)
+        : [];
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ folders, space_id: String(spaceId), parent_folder_id: isTop ? null : String(parentRaw) }));
+    } catch (err) {
+      console.error('[SpaceCloud-1222d] GET /space-cloud-folder:', err.message);
+      res.writeHead(500, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ error: 'internal' }));
+    }
+    return;
+  }
+
+  // POST /space-cloud-folder — Ordner anlegen. Body:
+  // { space_id, name, parent_folder_id?, created_by, signature, timestamp }
+  if (req.method === 'POST' && req.url === '/space-cloud-folder') {
+    try {
+      const callerId = req.headers['x-aregoland-id'];
+      if (!callerId) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'aregoland_id_header_required' }));
+        return;
+      }
+      const parsed = JSON.parse((await readBody(req)) || '{}');
+      const spaceId = String(parsed.space_id || '');
+      const name = String(parsed.name || '').trim();
+      const parentFolderIdRaw = parsed.parent_folder_id;
+      const parentFolderId = parentFolderIdRaw ? String(parentFolderIdRaw) : null;
+      const createdBy = String(parsed.created_by || '');
+      const signature = parsed.signature;
+      const timestamp = parsed.timestamp;
+      if (!spaceId || !name) {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'space_id und name erforderlich' }));
+        return;
+      }
+      if (!createdBy || createdBy !== String(callerId)) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'created_by_mismatch' }));
+        return;
+      }
+      if (!signature || typeof timestamp !== 'number') {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'signature_required' }));
+        return;
+      }
+      if (!Number.isFinite(timestamp) || Math.abs(Date.now() - timestamp) > 60_000) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'timestamp_skew' }));
+        return;
+      }
+      const canonical = `space-cloud-folder-create|${spaceId}|${createdBy}|${name}|${parentFolderId ?? ''}|${timestamp}`;
+      const ok = await verifyEcdsaSignature(createdBy, String(signature), canonical);
+      if (!ok) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'invalid_signature' }));
+        return;
+      }
+      if (parentFolderId) {
+        const parent = findSpaceCloudFolder(parentFolderId, spaceId);
+        if (!parent) {
+          res.writeHead(404, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({ error: 'parent_folder_not_found' }));
+          return;
+        }
+      }
+      const id = generateSpaceCloudFolderId();
+      const nowIso = new Date().toISOString();
+      db.run(
+        `INSERT INTO space_cloud_folders (id, owner_space_id, parent_folder_id, name, created_by_aregoland_id, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?)`,
+        [id, spaceId, parentFolderId, name, createdBy, nowIso, nowIso],
+      );
+      const folder = findSpaceCloudFolder(id, spaceId);
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ ok: true, folder }));
+    } catch (err) {
+      console.error('[SpaceCloud-1222d] POST /space-cloud-folder:', err.message);
+      res.writeHead(400, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ error: 'invalid' }));
+    }
+    return;
+  }
+
+  // PATCH /space-cloud-folder/:id — umbenennen oder verschieben. Body:
+  // { space_id, name?, parent_folder_id?, updated_by, signature, timestamp }
+  if (req.method === 'PATCH' && /^\/space-cloud-folder\/[^/]+$/.test(req.url)) {
+    try {
+      const callerId = req.headers['x-aregoland-id'];
+      if (!callerId) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'aregoland_id_header_required' }));
+        return;
+      }
+      const folderId = req.url.split('/')[2];
+      const parsed = JSON.parse((await readBody(req)) || '{}');
+      const spaceId = String(parsed.space_id || '');
+      const nameRaw = parsed.name === undefined ? null : String(parsed.name).trim();
+      const parentRaw = parsed.parent_folder_id === undefined ? undefined : parsed.parent_folder_id;
+      const updatedBy = String(parsed.updated_by || '');
+      const signature = parsed.signature;
+      const timestamp = parsed.timestamp;
+      if (!spaceId) {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'space_id erforderlich' }));
+        return;
+      }
+      if (!updatedBy || updatedBy !== String(callerId)) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'updated_by_mismatch' }));
+        return;
+      }
+      if (!signature || typeof timestamp !== 'number') {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'signature_required' }));
+        return;
+      }
+      if (!Number.isFinite(timestamp) || Math.abs(Date.now() - timestamp) > 60_000) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'timestamp_skew' }));
+        return;
+      }
+      const newParentField = parentRaw === undefined ? '' : (parentRaw === null ? '' : String(parentRaw));
+      const canonical = `space-cloud-folder-update|${spaceId}|${folderId}|${updatedBy}|${nameRaw ?? ''}|${newParentField}|${timestamp}`;
+      const ok = await verifyEcdsaSignature(updatedBy, String(signature), canonical);
+      if (!ok) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'invalid_signature' }));
+        return;
+      }
+      const existing = findSpaceCloudFolder(folderId, spaceId);
+      if (!existing) {
+        res.writeHead(404, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'folder_not_found' }));
+        return;
+      }
+      const newName = nameRaw === null ? existing.name : nameRaw;
+      let newParent = existing.parent_folder_id;
+      if (parentRaw !== undefined) {
+        newParent = parentRaw === null ? null : String(parentRaw);
+        if (newParent) {
+          if (newParent === folderId) {
+            res.writeHead(400, { 'Content-Type': 'application/json' });
+            res.end(JSON.stringify({ error: 'cannot_move_into_self' }));
+            return;
+          }
+          const newParentFolder = findSpaceCloudFolder(newParent, spaceId);
+          if (!newParentFolder) {
+            res.writeHead(404, { 'Content-Type': 'application/json' });
+            res.end(JSON.stringify({ error: 'new_parent_not_found' }));
+            return;
+          }
+          let cursor = newParentFolder;
+          let safety = 64;
+          while (cursor && cursor.parent_folder_id && safety-- > 0) {
+            if (cursor.parent_folder_id === folderId) {
+              res.writeHead(400, { 'Content-Type': 'application/json' });
+              res.end(JSON.stringify({ error: 'cycle_detected' }));
+              return;
+            }
+            cursor = findSpaceCloudFolder(cursor.parent_folder_id, spaceId);
+          }
+        }
+      }
+      const nowIso = new Date().toISOString();
+      db.run(
+        `UPDATE space_cloud_folders SET name = ?, parent_folder_id = ?, updated_at = ? WHERE id = ? AND owner_space_id = ?`,
+        [newName, newParent, nowIso, folderId, spaceId],
+      );
+      const folder = findSpaceCloudFolder(folderId, spaceId);
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ ok: true, folder }));
+    } catch (err) {
+      console.error('[SpaceCloud-1222d] PATCH /space-cloud-folder:', err.message);
+      res.writeHead(400, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ error: 'invalid' }));
+    }
+    return;
+  }
+
+  // DELETE /space-cloud-folder/:id — kaskadierende Löschung. Body:
+  // { space_id, deleted_by, signature, timestamp }
+  if (req.method === 'DELETE' && /^\/space-cloud-folder\/[^/]+$/.test(req.url)) {
+    try {
+      const callerId = req.headers['x-aregoland-id'];
+      if (!callerId) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'aregoland_id_header_required' }));
+        return;
+      }
+      const folderId = req.url.split('/')[2];
+      const parsed = JSON.parse((await readBody(req)) || '{}');
+      const spaceId = String(parsed.space_id || '');
+      const deletedBy = String(parsed.deleted_by || '');
+      const signature = parsed.signature;
+      const timestamp = parsed.timestamp;
+      if (!spaceId) {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'space_id erforderlich' }));
+        return;
+      }
+      if (!deletedBy || deletedBy !== String(callerId)) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'deleted_by_mismatch' }));
+        return;
+      }
+      if (!signature || typeof timestamp !== 'number') {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'signature_required' }));
+        return;
+      }
+      if (!Number.isFinite(timestamp) || Math.abs(Date.now() - timestamp) > 60_000) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'timestamp_skew' }));
+        return;
+      }
+      const canonical = `space-cloud-folder-delete|${spaceId}|${folderId}|${deletedBy}|${timestamp}`;
+      const ok = await verifyEcdsaSignature(deletedBy, String(signature), canonical);
+      if (!ok) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'invalid_signature' }));
+        return;
+      }
+      const folder = findSpaceCloudFolder(folderId, spaceId);
+      if (!folder) {
+        res.writeHead(404, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'folder_not_found' }));
+        return;
+      }
+      const { folders, files } = await collectSpaceCloudFolderSubtree(folderId, spaceId);
+      const adapter = resolveSpaceCloudAdapter(spaceId);
+      for (const file of files) {
+        try {
+          if (adapter) await adapter.deleteFile(file.storage_key);
+        } catch (storageErr) {
+          console.error('[SpaceCloud-1222d] Storage-Löschung fehlgeschlagen:', file.storage_key, storageErr.message);
+        }
+      }
+      for (const file of files) {
+        db.run(`DELETE FROM space_cloud_files WHERE id = ? AND owner_space_id = ?`, [file.id, spaceId]);
+      }
+      for (const f of folders) {
+        db.run(`DELETE FROM space_cloud_folders WHERE id = ? AND owner_space_id = ?`, [f.id, spaceId]);
+      }
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({
+        ok: true,
+        deleted_folders: folders.length,
+        deleted_files: files.length,
+      }));
+    } catch (err) {
+      console.error('[SpaceCloud-1222d] DELETE /space-cloud-folder:', err.message);
+      res.writeHead(400, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ error: 'invalid' }));
+    }
+    return;
+  }
+
+  // GET /space-cloud-file?space_id=...&folder_id=... — Datei-Liste in Ordner.
+  if (req.method === 'GET' && req.url.startsWith('/space-cloud-file?')) {
+    try {
+      const callerId = req.headers['x-aregoland-id'];
+      if (!callerId) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'aregoland_id_header_required' }));
+        return;
+      }
+      const url = new URL(req.url, 'http://x');
+      const spaceId = url.searchParams.get('space_id') || '';
+      const folderId = url.searchParams.get('folder_id') || '';
+      if (!spaceId || !folderId) {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'space_id und folder_id erforderlich' }));
+        return;
+      }
+      const folder = findSpaceCloudFolder(folderId, spaceId);
+      if (!folder) {
+        res.writeHead(404, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'folder_not_found' }));
+        return;
+      }
+      const rows = db.exec(
+        `SELECT id, owner_space_id, folder_id, name, mime_type, size_bytes, storage_provider, storage_key, created_by_aregoland_id, created_at
+           FROM space_cloud_files WHERE owner_space_id = ? AND folder_id = ?
+           ORDER BY created_at DESC`,
+        [String(spaceId), String(folderId)],
+      );
+      const files = rows.length && rows[0].values.length
+        ? rows[0].values.map(spaceCloudFileRowToPublic)
+        : [];
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ space_id: String(spaceId), folder_id: String(folderId), files }));
+    } catch (err) {
+      console.error('[SpaceCloud-1222d] GET /space-cloud-file:', err.message);
+      res.writeHead(500, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ error: 'internal' }));
+    }
+    return;
+  }
+
+  // POST /space-cloud-file/upload-url — signierte Upload-URL beim
+  // Haus-Storage-Provider. Body:
+  // { space_id, folder_id, mime_type?, requested_by, signature, timestamp }
+  if (req.method === 'POST' && req.url === '/space-cloud-file/upload-url') {
+    try {
+      const callerId = req.headers['x-aregoland-id'];
+      if (!callerId) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'aregoland_id_header_required' }));
+        return;
+      }
+      const parsed = JSON.parse((await readBody(req)) || '{}');
+      const spaceId = String(parsed.space_id || '');
+      const folderId = String(parsed.folder_id || '');
+      const mimeType = String(parsed.mime_type || 'application/octet-stream');
+      const requestedBy = String(parsed.requested_by || '');
+      const signature = parsed.signature;
+      const timestamp = parsed.timestamp;
+      if (!spaceId || !folderId) {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'space_id und folder_id erforderlich' }));
+        return;
+      }
+      if (!requestedBy || requestedBy !== String(callerId)) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'requested_by_mismatch' }));
+        return;
+      }
+      if (!signature || typeof timestamp !== 'number') {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'signature_required' }));
+        return;
+      }
+      if (!Number.isFinite(timestamp) || Math.abs(Date.now() - timestamp) > 60_000) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'timestamp_skew' }));
+        return;
+      }
+      const canonical = `space-cloud-file-upload-url|${spaceId}|${folderId}|${requestedBy}|${timestamp}`;
+      const ok = await verifyEcdsaSignature(requestedBy, String(signature), canonical);
+      if (!ok) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'invalid_signature' }));
+        return;
+      }
+      const folder = findSpaceCloudFolder(folderId, spaceId);
+      if (!folder) {
+        res.writeHead(404, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'folder_not_found' }));
+        return;
+      }
+      const adapter = resolveSpaceCloudAdapter(spaceId);
+      if (!adapter) {
+        res.writeHead(500, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'adapter_unavailable' }));
+        return;
+      }
+      const fileId = generateSpaceCloudFileId();
+      const storageKey = generateSpaceCloudStorageKey(spaceId, fileId);
+      const uploadUrl = await adapter.getUploadUrl(storageKey, mimeType);
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({
+        ok: true,
+        file_id: fileId,
+        storage_key: storageKey,
+        storage_provider: adapter.provider,
+        upload_url: uploadUrl,
+      }));
+    } catch (err) {
+      console.error('[SpaceCloud-1222d] POST /space-cloud-file/upload-url:', err.message);
+      res.writeHead(500, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ error: 'upload_url_failed' }));
+    }
+    return;
+  }
+
+  // POST /space-cloud-file/commit — Datei-Metadaten registrieren nach
+  // erfolgreichem Upload. Body: { space_id, file_id, folder_id, name,
+  // mime_type, size_bytes, storage_key, committed_by, signature, timestamp }
+  if (req.method === 'POST' && req.url === '/space-cloud-file/commit') {
+    try {
+      const callerId = req.headers['x-aregoland-id'];
+      if (!callerId) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'aregoland_id_header_required' }));
+        return;
+      }
+      const parsed = JSON.parse((await readBody(req)) || '{}');
+      const spaceId = String(parsed.space_id || '');
+      const fileId = String(parsed.file_id || '');
+      const folderId = String(parsed.folder_id || '');
+      const name = String(parsed.name || '').trim();
+      const mimeType = String(parsed.mime_type || 'application/octet-stream');
+      const sizeBytes = Number.isFinite(parsed.size_bytes) ? Math.max(0, parseInt(parsed.size_bytes, 10)) : 0;
+      const storageKey = String(parsed.storage_key || '');
+      const committedBy = String(parsed.committed_by || '');
+      const signature = parsed.signature;
+      const timestamp = parsed.timestamp;
+      if (!spaceId || !fileId || !folderId || !name || !storageKey) {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'space_id, file_id, folder_id, name, storage_key erforderlich' }));
+        return;
+      }
+      if (!committedBy || committedBy !== String(callerId)) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'committed_by_mismatch' }));
+        return;
+      }
+      if (!signature || typeof timestamp !== 'number') {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'signature_required' }));
+        return;
+      }
+      if (!Number.isFinite(timestamp) || Math.abs(Date.now() - timestamp) > 60_000) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'timestamp_skew' }));
+        return;
+      }
+      const canonical = `space-cloud-file-commit|${spaceId}|${committedBy}|${fileId}|${folderId}|${storageKey}|${timestamp}`;
+      const ok = await verifyEcdsaSignature(committedBy, String(signature), canonical);
+      if (!ok) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'invalid_signature' }));
+        return;
+      }
+      const expectedPrefix = `space-cloud/${spaceId}/`;
+      if (!storageKey.startsWith(expectedPrefix)) {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'storage_key_space_mismatch' }));
+        return;
+      }
+      const folder = findSpaceCloudFolder(folderId, spaceId);
+      if (!folder) {
+        res.writeHead(404, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'folder_not_found' }));
+        return;
+      }
+      const adapter = resolveSpaceCloudAdapter(spaceId);
+      const storageProvider = adapter ? adapter.provider : DEFAULT_STORAGE_PROVIDER;
+      const nowIso = new Date().toISOString();
+      db.run(
+        `INSERT INTO space_cloud_files (id, owner_space_id, folder_id, name, mime_type, size_bytes, storage_provider, storage_key, created_by_aregoland_id, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        [fileId, spaceId, folderId, name, mimeType, sizeBytes, storageProvider, storageKey, committedBy, nowIso],
+      );
+      const rows = db.exec(
+        `SELECT id, owner_space_id, folder_id, name, mime_type, size_bytes, storage_provider, storage_key, created_by_aregoland_id, created_at
+           FROM space_cloud_files WHERE id = ?`,
+        [fileId],
+      );
+      const file = rows.length && rows[0].values.length ? spaceCloudFileRowToPublic(rows[0].values[0]) : null;
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ ok: true, file }));
+    } catch (err) {
+      console.error('[SpaceCloud-1222d] POST /space-cloud-file/commit:', err.message);
+      res.writeHead(400, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ error: 'invalid' }));
+    }
+    return;
+  }
+
+  // GET /space-cloud-file/download-url?space_id=...&file_id=... — signierte
+  // Download-URL. Header-Auth (kein Setz-Endpoint, kein Setz-Signatur-Pfad).
+  if (req.method === 'GET' && req.url.startsWith('/space-cloud-file/download-url')) {
+    try {
+      const callerId = req.headers['x-aregoland-id'];
+      if (!callerId) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'aregoland_id_header_required' }));
+        return;
+      }
+      const url = new URL(req.url, 'http://x');
+      const spaceId = url.searchParams.get('space_id') || '';
+      const fileId = url.searchParams.get('file_id') || '';
+      if (!spaceId || !fileId) {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'space_id und file_id erforderlich' }));
+        return;
+      }
+      const rows = db.exec(
+        `SELECT id, owner_space_id, folder_id, name, mime_type, size_bytes, storage_provider, storage_key, created_by_aregoland_id, created_at
+           FROM space_cloud_files WHERE id = ? AND owner_space_id = ?`,
+        [String(fileId), String(spaceId)],
+      );
+      if (!rows.length || !rows[0].values.length) {
+        res.writeHead(404, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'file_not_found' }));
+        return;
+      }
+      const file = spaceCloudFileRowToPublic(rows[0].values[0]);
+      const adapter = resolveSpaceCloudAdapter(spaceId);
+      if (!adapter) {
+        res.writeHead(500, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'adapter_unavailable' }));
+        return;
+      }
+      const downloadUrl = await adapter.getFileUrl(file.storage_key);
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({
+        ok: true,
+        file_id: file.id,
+        storage_key: file.storage_key,
+        storage_provider: adapter.provider,
+        download_url: downloadUrl,
+      }));
+    } catch (err) {
+      console.error('[SpaceCloud-1222d] GET /space-cloud-file/download-url:', err.message);
+      res.writeHead(500, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ error: 'download_url_failed' }));
+    }
+    return;
+  }
+
+  // DELETE /space-cloud-file/:id — Datei aus Storage + DB entfernen. Body:
+  // { space_id, deleted_by, signature, timestamp }
+  if (req.method === 'DELETE' && /^\/space-cloud-file\/[^/]+$/.test(req.url)) {
+    try {
+      const callerId = req.headers['x-aregoland-id'];
+      if (!callerId) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'aregoland_id_header_required' }));
+        return;
+      }
+      const fileId = req.url.split('/')[2];
+      const parsed = JSON.parse((await readBody(req)) || '{}');
+      const spaceId = String(parsed.space_id || '');
+      const deletedBy = String(parsed.deleted_by || '');
+      const signature = parsed.signature;
+      const timestamp = parsed.timestamp;
+      if (!spaceId) {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'space_id erforderlich' }));
+        return;
+      }
+      if (!deletedBy || deletedBy !== String(callerId)) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'deleted_by_mismatch' }));
+        return;
+      }
+      if (!signature || typeof timestamp !== 'number') {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'signature_required' }));
+        return;
+      }
+      if (!Number.isFinite(timestamp) || Math.abs(Date.now() - timestamp) > 60_000) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'timestamp_skew' }));
+        return;
+      }
+      const canonical = `space-cloud-file-delete|${spaceId}|${fileId}|${deletedBy}|${timestamp}`;
+      const ok = await verifyEcdsaSignature(deletedBy, String(signature), canonical);
+      if (!ok) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'invalid_signature' }));
+        return;
+      }
+      const rows = db.exec(
+        `SELECT id, owner_space_id, folder_id, name, mime_type, size_bytes, storage_provider, storage_key, created_by_aregoland_id, created_at
+           FROM space_cloud_files WHERE id = ? AND owner_space_id = ?`,
+        [String(fileId), String(spaceId)],
+      );
+      if (!rows.length || !rows[0].values.length) {
+        res.writeHead(404, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'file_not_found' }));
+        return;
+      }
+      const file = spaceCloudFileRowToPublic(rows[0].values[0]);
+      try {
+        const adapter = resolveSpaceCloudAdapter(spaceId);
+        if (adapter) await adapter.deleteFile(file.storage_key);
+      } catch (storageErr) {
+        console.error('[SpaceCloud-1222d] Storage-Löschung fehlgeschlagen:', file.storage_key, storageErr.message);
+      }
+      db.run(`DELETE FROM space_cloud_files WHERE id = ? AND owner_space_id = ?`, [String(fileId), spaceId]);
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ ok: true }));
+    } catch (err) {
+      console.error('[SpaceCloud-1222d] DELETE /space-cloud-file:', err.message);
       res.writeHead(400, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ error: 'invalid' }));
     }

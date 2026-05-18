@@ -71,6 +71,7 @@ import {
   decryptSpaceChatMessageMls,
 } from "@/app/lib/space-chats";
 import { getSigningKey } from "@/app/auth/identity";
+import SpaceCloudTab from "./SpaceCloudTab";
 import {
   isChannelEncryptedReady,
   subscribeSenderKeysChanged,
@@ -988,6 +989,10 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
 
   // Detail
   const [activeTab, setActiveTab] = useState<"overview" | "news" | "chats" | "tasks" | "events" | "members" | "profile" | "settings" | "world" | "myRooms" | "status" | "timetable" | "privacy" | "reports" | "organigram">("overview");
+
+  // 1222d: Sub-Tab im geöffneten Raum — Kanäle oder Haus-Wolke. Wir merken
+  // uns die Wahl pro Session, damit Raum-Wechsel sie nicht zurücksetzen.
+  const [roomSubTab, setRoomSubTab] = useState<"chats" | "files">("chats");
 
   // Aufgabe 1196c: ausgeklappte Organigramm-Knoten (Default: alles auf).
   // Set hält die Raum-IDs, die der Nutzer eingeklappt hat — leer = alles offen.
@@ -6769,13 +6774,56 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                       <h3 className="text-sm font-bold">{openRoom.name}</h3>
                       <span className="text-xs text-gray-500 ml-auto">{getRoomEffectiveMembers(allRooms, openRoom.id, selectedSpace.members).length} {t('spaces.members')}</span>
                     </div>
-                    {roomChannels.length === 0 && !canManage && (
+                    {/* 1222d: Sub-Tab-Umschalter „Chats" / „Dateien" — die
+                       Haus-Wolke lebt parallel zu den Kanälen, beides im
+                       Kontext des geöffneten Raums. */}
+                    <div role="tablist" aria-label={t('spaces.roomSubTabAria')} className="flex items-center gap-1 mb-1 -mt-1">
+                      <button
+                        role="tab"
+                        aria-selected={roomSubTab === "chats"}
+                        onClick={() => setRoomSubTab("chats")}
+                        className={`px-3 py-1.5 text-xs rounded-lg transition-colors focus-visible:ring-2 focus-visible:ring-blue-500 focus:outline-none min-h-[36px] ${roomSubTab === "chats" ? 'bg-purple-500/15 text-purple-300 border border-purple-500/30' : 'text-gray-400 hover:text-white border border-transparent'}`}
+                      >
+                        {t('spaces.roomSubTabChats')}
+                      </button>
+                      <button
+                        role="tab"
+                        aria-selected={roomSubTab === "files"}
+                        onClick={() => setRoomSubTab("files")}
+                        className={`px-3 py-1.5 text-xs rounded-lg transition-colors focus-visible:ring-2 focus-visible:ring-blue-500 focus:outline-none min-h-[36px] ${roomSubTab === "files" ? 'bg-teal-500/15 text-teal-300 border border-teal-500/30' : 'text-gray-400 hover:text-white border border-transparent'}`}
+                      >
+                        {t('spaces.roomSubTabFiles')}
+                      </button>
+                    </div>
+                    {roomSubTab === "files" && identity && (() => {
+                      // 1222d: Haus-Wolke. Berechtigungen aus der Rollen-Matrix
+                      // (Card 6.3). Phase-1-Mapping:
+                      //   * founder/admin → lesen + schreiben + alle löschen
+                      //   * andere Rollen (member, custom)  → lesen + schreiben
+                      //     (eigene Datei löschen via canDeleteEntry)
+                      //   * guest → nur lesen
+                      const cloudCanRead = myRole !== "guest";
+                      const cloudCanWrite = myRole !== "guest";
+                      const cloudCanDelete = myRole === "founder" || myRole === "admin";
+                      return (
+                        <SpaceCloudTab
+                          spaceId={selectedSpace.id}
+                          spaceName={selectedSpace.name}
+                          actorAregolandId={identity.aregolandId}
+                          signingKey={getSigningKey(identity)}
+                          canRead={cloudCanRead}
+                          canWrite={cloudCanWrite}
+                          canDelete={cloudCanDelete}
+                        />
+                      );
+                    })()}
+                    {roomSubTab === "chats" && roomChannels.length === 0 && !canManage && (
                       <div className="text-center py-8 text-gray-600">
                         <Lock size={24} className="mx-auto mb-2 opacity-50" />
                         <p className="text-xs">{t('spaces.noSubroomAccess')}</p>
                       </div>
                     )}
-                    {roomChannels.map(ch => (
+                    {roomSubTab === "chats" && roomChannels.map(ch => (
                       <div key={ch.id} className="flex items-center gap-2">
                         <button
                           onClick={() => handleOpenChannel(ch)}
@@ -6824,7 +6872,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                       </div>
                     ))}
                     {/* Excluded channels — moderator can re-include */}
-                    {isRoomCreator && (() => {
+                    {roomSubTab === "chats" && isRoomCreator && (() => {
                       const excludedChannels = (openRoom.channels ?? []).filter(ch => ch.excludedMemberIds?.includes(myAregolandId));
                       return excludedChannels.length > 0 && (
                         <div className="mt-3 space-y-2">

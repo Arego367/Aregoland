@@ -1,0 +1,471 @@
+// Smoke-Test für Aufgabe 1222d — Haus-Wolke (Card 6.74 / 10.7, Phase 1).
+//
+// Bringt den Signaling-Server in einem Sub-Prozess auf einem freien Port hoch
+// und prüft die /space-cloud-folder- und /space-cloud-file-Endpoints
+// inklusive ECDSA-Signatur-Auth (Pattern wie /user-cloud-* aus 1222b).
+//
+//   1) Top-Ordner anlegen, listen, umbenennen
+//   2) Unterordner anlegen, geerbter Haus-Storage-Provider
+//   3) Datei-Upload-URL holen → mock-upload → /commit → Datei in Liste
+//   4) /download-url-Auth-Pfad
+//   5) Datei löschen → Liste leer
+//   6) Subtree-Löschung (kaskadierend)
+//   7) Andere Aregoland-ID liest die Datei-Liste (alle Member sehen sie —
+//      Server-Auth ist Identitäts-Check, nicht Rollen-Check; das macht der
+//      Client)
+//   8) Auth-Negativ-Pfade: kein Header, Actor-Mismatch, falsche Signatur,
+//      Skew, Space-Key-Mismatch im Commit
+//   9) Content-Type-Check auf jeder Antwort
+//
+// Lauf: `node signaling-server/space-cloud.smoke.mjs`.
+
+import { spawn } from 'child_process';
+import { unlinkSync, existsSync } from 'fs';
+import { fileURLToPath } from 'url';
+import { dirname, resolve } from 'path';
+import { WebSocket } from 'ws';
+
+const __dirname = dirname(fileURLToPath(import.meta.url));
+const TEST_DB = '/tmp/aregoland-space-cloud-smoke.db';
+const TEST_PORT = '33743';
+const BASE = `http://127.0.0.1:${TEST_PORT}`;
+const WS_URL = `ws://127.0.0.1:${TEST_PORT}`;
+
+for (const p of [TEST_DB, TEST_DB + '-wal', TEST_DB + '-shm']) {
+  try { if (existsSync(p)) unlinkSync(p); } catch {}
+}
+
+const child = spawn(process.execPath, [resolve(__dirname, 'server.js')], {
+  env: {
+    ...process.env,
+    DB_PATH: TEST_DB,
+    PORT: TEST_PORT,
+    NODE_ENV: 'test',
+    S3_BUCKET: '',
+  },
+  stdio: ['ignore', 'pipe', 'pipe'],
+});
+
+const childOutput = [];
+child.stdout.on('data', (b) => childOutput.push(['out', b.toString()]));
+child.stderr.on('data', (b) => childOutput.push(['err', b.toString()]));
+child.on('exit', (code) => {
+  if (code !== null && code !== 0) {
+    process.stderr.write(`\nserver subprocess exited unexpectedly (code=${code})\n`);
+    for (const [k, v] of childOutput) process.stderr.write(`[${k}] ${v}`);
+  }
+});
+
+async function waitForReady(timeoutMs = 8000) {
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    try {
+      const res = await fetch(`${BASE}/api/health`);
+      if (res.ok) return;
+    } catch {}
+    await new Promise((r) => setTimeout(r, 100));
+  }
+  throw new Error('server did not become ready in time');
+}
+
+function assertEq(actual, expected, label) {
+  if (actual !== expected) {
+    throw new Error(`assertion failed: ${label} — expected ${JSON.stringify(expected)}, got ${JSON.stringify(actual)}`);
+  }
+}
+function assertTrue(cond, label) {
+  if (!cond) throw new Error(`assertion failed: ${label}`);
+}
+function assertJsonContentType(res, label) {
+  const ct = res.headers.get('content-type') || '';
+  if (!ct.includes('application/json')) {
+    throw new Error(`assertion failed: ${label} — expected application/json, got "${ct}"`);
+  }
+}
+
+async function generateIdentity() {
+  const keyPair = await globalThis.crypto.subtle.generateKey(
+    { name: 'ECDSA', namedCurve: 'P-256' },
+    true,
+    ['sign', 'verify'],
+  );
+  const publicJwk = await globalThis.crypto.subtle.exportKey('jwk', keyPair.publicKey);
+  return {
+    privateKey: keyPair.privateKey,
+    publicKeyJwk: { kty: publicJwk.kty, crv: publicJwk.crv, x: publicJwk.x, y: publicJwk.y },
+  };
+}
+
+async function signCanonical(privateKey, data) {
+  const sig = await globalThis.crypto.subtle.sign(
+    { name: 'ECDSA', hash: 'SHA-256' },
+    privateKey,
+    new TextEncoder().encode(data),
+  );
+  return Buffer.from(sig).toString('base64');
+}
+
+// Pubkey via WS-Auth in `user_directory` eintragen (Pattern wie 1222b).
+async function registerUserPubkey(aregolandId, publicKeyJwk) {
+  const ws = new WebSocket(WS_URL);
+  await new Promise((r) => ws.once('open', r));
+  ws.send(JSON.stringify({ type: 'auth', aregolandId, publicKeyJwk }));
+  await new Promise((r) => setTimeout(r, 300));
+  ws.close();
+  await new Promise((r) => setTimeout(r, 100));
+}
+
+async function run() {
+  await waitForReady();
+
+  const FOUNDER = 'aid-space-cloud-founder';
+  const MEMBER = 'aid-space-cloud-member';
+  const SPACE_ID = 'space-cloud-smoke-1';
+  const founderIdent = await generateIdentity();
+  const memberIdent = await generateIdentity();
+  await registerUserPubkey(FOUNDER, founderIdent.publicKeyJwk);
+  await registerUserPubkey(MEMBER, memberIdent.publicKeyJwk);
+
+  // ── 1) Top-Ordner anlegen ───────────────────────────────────────────────
+  let ts = Date.now();
+  let canonical = `space-cloud-folder-create|${SPACE_ID}|${FOUNDER}|Stundenplan||${ts}`;
+  let sig = await signCanonical(founderIdent.privateKey, canonical);
+  let res = await fetch(`${BASE}/space-cloud-folder`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'x-aregoland-id': FOUNDER },
+    body: JSON.stringify({
+      space_id: SPACE_ID, created_by: FOUNDER, name: 'Stundenplan',
+      signature: sig, timestamp: ts,
+    }),
+  });
+  assertJsonContentType(res, 'POST folder');
+  assertEq(res.status, 200, 'POST folder status');
+  const top = (await res.json()).folder;
+  assertTrue(top && top.id.startsWith('scfolder-'), 'folder.id format');
+  assertEq(top.owner_space_id, SPACE_ID, 'folder owner_space_id');
+  assertEq(top.parent_folder_id, null, 'top folder parent null');
+  assertEq(top.created_by_aregoland_id, FOUNDER, 'folder created_by');
+  console.log('  ✓ Top-Ordner anlegen');
+
+  // ── 1b) GET listet Top-Ebene ────────────────────────────────────────────
+  res = await fetch(`${BASE}/space-cloud-folder?space_id=${encodeURIComponent(SPACE_ID)}`, {
+    headers: { 'x-aregoland-id': FOUNDER },
+  });
+  assertJsonContentType(res, 'GET top folders');
+  assertEq(res.status, 200, 'GET top folders status');
+  let data = await res.json();
+  assertEq(data.folders.length, 1, 'one top folder');
+  assertEq(data.folders[0].name, 'Stundenplan', 'top folder name');
+  console.log('  ✓ Top-Ebene listen');
+
+  // ── 1c) Umbenennen via PATCH ────────────────────────────────────────────
+  ts = Date.now();
+  canonical = `space-cloud-folder-update|${SPACE_ID}|${top.id}|${FOUNDER}|Schul-Pläne||${ts}`;
+  sig = await signCanonical(founderIdent.privateKey, canonical);
+  res = await fetch(`${BASE}/space-cloud-folder/${top.id}`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json', 'x-aregoland-id': FOUNDER },
+    body: JSON.stringify({
+      space_id: SPACE_ID, updated_by: FOUNDER, name: 'Schul-Pläne',
+      signature: sig, timestamp: ts,
+    }),
+  });
+  assertJsonContentType(res, 'PATCH folder');
+  assertEq(res.status, 200, 'PATCH folder status');
+  assertEq((await res.json()).folder.name, 'Schul-Pläne', 'folder renamed');
+  console.log('  ✓ Umbenennen');
+
+  // ── 2) Unterordner ──────────────────────────────────────────────────────
+  ts = Date.now();
+  canonical = `space-cloud-folder-create|${SPACE_ID}|${FOUNDER}|2026|${top.id}|${ts}`;
+  sig = await signCanonical(founderIdent.privateKey, canonical);
+  res = await fetch(`${BASE}/space-cloud-folder`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'x-aregoland-id': FOUNDER },
+    body: JSON.stringify({
+      space_id: SPACE_ID, created_by: FOUNDER, name: '2026',
+      parent_folder_id: top.id, signature: sig, timestamp: ts,
+    }),
+  });
+  assertEq(res.status, 200, 'POST subfolder status');
+  const sub = (await res.json()).folder;
+  assertEq(sub.parent_folder_id, top.id, 'subfolder parent');
+  console.log('  ✓ Unterordner anlegen');
+
+  // GET pro Eltern-Ordner
+  res = await fetch(
+    `${BASE}/space-cloud-folder?space_id=${encodeURIComponent(SPACE_ID)}&parent=${encodeURIComponent(top.id)}`,
+    { headers: { 'x-aregoland-id': FOUNDER } },
+  );
+  data = await res.json();
+  assertEq(data.folders.length, 1, 'one child');
+  assertEq(data.folders[0].id, sub.id, 'child id');
+  console.log('  ✓ Liste pro Eltern-Ordner');
+
+  // ── 3) Datei: upload-url + commit ───────────────────────────────────────
+  ts = Date.now();
+  canonical = `space-cloud-file-upload-url|${SPACE_ID}|${sub.id}|${FOUNDER}|${ts}`;
+  sig = await signCanonical(founderIdent.privateKey, canonical);
+  res = await fetch(`${BASE}/space-cloud-file/upload-url`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'x-aregoland-id': FOUNDER },
+    body: JSON.stringify({
+      space_id: SPACE_ID, folder_id: sub.id, requested_by: FOUNDER,
+      mime_type: 'application/pdf',
+      signature: sig, timestamp: ts,
+    }),
+  });
+  assertJsonContentType(res, 'POST upload-url');
+  // Null-Adapter (S3_BUCKET leer) → 500 upload_url_failed. Auth-Pfad ok.
+  const uploadResp = await res.json();
+  if (res.status === 500) {
+    assertEq(uploadResp.error, 'upload_url_failed', 'upload-url null-adapter path');
+    console.log('  ✓ Upload-URL (Null-Adapter — Auth-Pfad ok)');
+  } else {
+    assertEq(res.status, 200, 'upload-url status');
+    assertTrue(typeof uploadResp.upload_url === 'string', 'upload_url string');
+  }
+
+  // commit: simulieren erfolgreichen Upload.
+  const fileId = uploadResp.file_id || `scfile-manual-${Date.now()}`;
+  const storageKey = uploadResp.storage_key || `space-cloud/${SPACE_ID}/${fileId}`;
+  ts = Date.now();
+  canonical = `space-cloud-file-commit|${SPACE_ID}|${FOUNDER}|${fileId}|${sub.id}|${storageKey}|${ts}`;
+  sig = await signCanonical(founderIdent.privateKey, canonical);
+  res = await fetch(`${BASE}/space-cloud-file/commit`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'x-aregoland-id': FOUNDER },
+    body: JSON.stringify({
+      space_id: SPACE_ID, committed_by: FOUNDER, file_id: fileId,
+      folder_id: sub.id, name: 'stundenplan.pdf',
+      mime_type: 'application/pdf', size_bytes: 4096, storage_key: storageKey,
+      signature: sig, timestamp: ts,
+    }),
+  });
+  assertJsonContentType(res, 'POST commit');
+  assertEq(res.status, 200, 'commit status');
+  const committed = (await res.json()).file;
+  assertEq(committed.id, fileId, 'commit file_id');
+  assertEq(committed.size_bytes, 4096, 'commit size');
+  assertEq(committed.created_by_aregoland_id, FOUNDER, 'commit created_by');
+  console.log('  ✓ Datei-Commit');
+
+  // GET Datei-Liste (Founder)
+  res = await fetch(
+    `${BASE}/space-cloud-file?space_id=${encodeURIComponent(SPACE_ID)}&folder_id=${encodeURIComponent(sub.id)}`,
+    { headers: { 'x-aregoland-id': FOUNDER } },
+  );
+  assertJsonContentType(res, 'GET files');
+  assertEq(res.status, 200, 'GET files status');
+  data = await res.json();
+  assertEq(data.files.length, 1, 'one file');
+  assertEq(data.files[0].name, 'stundenplan.pdf', 'file name');
+  console.log('  ✓ Datei-Liste (Founder)');
+
+  // ── 4) download-url-Auth-Pfad ───────────────────────────────────────────
+  res = await fetch(
+    `${BASE}/space-cloud-file/download-url?space_id=${encodeURIComponent(SPACE_ID)}&file_id=${encodeURIComponent(fileId)}`,
+    { headers: { 'x-aregoland-id': FOUNDER } },
+  );
+  assertJsonContentType(res, 'GET download-url');
+  const dlResp = await res.json();
+  if (res.status === 200) {
+    assertTrue(typeof dlResp.download_url === 'string', 'download_url string');
+  } else {
+    assertEq(res.status, 500, 'download-url null-adapter status');
+    assertEq(dlResp.error, 'download_url_failed', 'download-url null-adapter error');
+  }
+  console.log('  ✓ Download-URL (Auth-Pfad ok)');
+
+  // ── 5) Anderes Haus-Mitglied liest die Liste ────────────────────────────
+  // Server-Auth ist identitätsbasiert — ein Mitglied mit eigener Aregoland-ID
+  // sieht die Haus-Wolke, weil sie zum Haus gehört. Die Rollen-/Mitglieder-
+  // Filter laufen client-seitig (`SpacesScreen.tsx`).
+  res = await fetch(
+    `${BASE}/space-cloud-file?space_id=${encodeURIComponent(SPACE_ID)}&folder_id=${encodeURIComponent(sub.id)}`,
+    { headers: { 'x-aregoland-id': MEMBER } },
+  );
+  assertJsonContentType(res, 'GET files (member)');
+  assertEq(res.status, 200, 'GET files (member) status');
+  data = await res.json();
+  assertEq(data.files.length, 1, 'member sees the file');
+  console.log('  ✓ Anderes Mitglied liest die Datei-Liste');
+
+  // ── 6) Datei löschen + Subtree ──────────────────────────────────────────
+  ts = Date.now();
+  canonical = `space-cloud-file-delete|${SPACE_ID}|${fileId}|${FOUNDER}|${ts}`;
+  sig = await signCanonical(founderIdent.privateKey, canonical);
+  res = await fetch(`${BASE}/space-cloud-file/${fileId}`, {
+    method: 'DELETE',
+    headers: { 'Content-Type': 'application/json', 'x-aregoland-id': FOUNDER },
+    body: JSON.stringify({
+      space_id: SPACE_ID, deleted_by: FOUNDER,
+      signature: sig, timestamp: ts,
+    }),
+  });
+  assertJsonContentType(res, 'DELETE file');
+  assertEq(res.status, 200, 'DELETE file status');
+  console.log('  ✓ Datei löschen');
+
+  // Subtree: weitere Datei + zwei Ordner-Ebenen löschen
+  ts = Date.now();
+  const fileId2 = `scfile-tree-${Date.now()}`;
+  const storageKey2 = `space-cloud/${SPACE_ID}/${fileId2}`;
+  canonical = `space-cloud-file-commit|${SPACE_ID}|${FOUNDER}|${fileId2}|${sub.id}|${storageKey2}|${ts}`;
+  sig = await signCanonical(founderIdent.privateKey, canonical);
+  res = await fetch(`${BASE}/space-cloud-file/commit`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'x-aregoland-id': FOUNDER },
+    body: JSON.stringify({
+      space_id: SPACE_ID, committed_by: FOUNDER, file_id: fileId2,
+      folder_id: sub.id, name: 'tree.bin',
+      mime_type: 'application/octet-stream', size_bytes: 1,
+      storage_key: storageKey2, signature: sig, timestamp: ts,
+    }),
+  });
+  assertEq(res.status, 200, 'second commit status');
+
+  ts = Date.now();
+  canonical = `space-cloud-folder-delete|${SPACE_ID}|${top.id}|${FOUNDER}|${ts}`;
+  sig = await signCanonical(founderIdent.privateKey, canonical);
+  res = await fetch(`${BASE}/space-cloud-folder/${top.id}`, {
+    method: 'DELETE',
+    headers: { 'Content-Type': 'application/json', 'x-aregoland-id': FOUNDER },
+    body: JSON.stringify({
+      space_id: SPACE_ID, deleted_by: FOUNDER,
+      signature: sig, timestamp: ts,
+    }),
+  });
+  assertJsonContentType(res, 'DELETE folder cascade');
+  assertEq(res.status, 200, 'DELETE folder cascade status');
+  data = await res.json();
+  assertEq(data.deleted_folders, 2, 'cascade deletes 2 folders');
+  assertEq(data.deleted_files, 1, 'cascade deletes 1 file');
+  console.log('  ✓ Kaskadierende Löschung (2 Ordner + 1 Datei)');
+
+  res = await fetch(`${BASE}/space-cloud-folder?space_id=${encodeURIComponent(SPACE_ID)}`, {
+    headers: { 'x-aregoland-id': FOUNDER },
+  });
+  data = await res.json();
+  assertEq(data.folders.length, 0, 'all top folders gone');
+  console.log('  ✓ Wolke leer nach Subtree-Löschung');
+
+  // ── 7) Auth-Negativ-Pfade ───────────────────────────────────────────────
+
+  // 7a) kein Header → 401
+  res = await fetch(`${BASE}/space-cloud-folder`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      space_id: SPACE_ID, created_by: FOUNDER, name: 'x',
+      signature: 'AA==', timestamp: Date.now(),
+    }),
+  });
+  assertJsonContentType(res, 'POST no header');
+  assertEq(res.status, 401, 'POST no header status');
+  assertEq((await res.json()).error, 'aregoland_id_header_required', 'no header error');
+  console.log('  ✓ Negativ: kein Header → 401');
+
+  // 7b) created_by ≠ Header → 401
+  ts = Date.now();
+  canonical = `space-cloud-folder-create|${SPACE_ID}|${FOUNDER}|x||${ts}`;
+  sig = await signCanonical(founderIdent.privateKey, canonical);
+  res = await fetch(`${BASE}/space-cloud-folder`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'x-aregoland-id': MEMBER },
+    body: JSON.stringify({
+      space_id: SPACE_ID, created_by: FOUNDER, name: 'x',
+      signature: sig, timestamp: ts,
+    }),
+  });
+  assertJsonContentType(res, 'POST mismatched');
+  assertEq(res.status, 401, 'POST actor mismatch status');
+  assertEq((await res.json()).error, 'created_by_mismatch', 'created_by_mismatch error');
+  console.log('  ✓ Negativ: created_by-Mismatch → 401');
+
+  // 7c) falsche Signatur → 401
+  ts = Date.now();
+  res = await fetch(`${BASE}/space-cloud-folder`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'x-aregoland-id': FOUNDER },
+    body: JSON.stringify({
+      space_id: SPACE_ID, created_by: FOUNDER, name: 'x',
+      signature: await signCanonical(founderIdent.privateKey, 'wrong-data'),
+      timestamp: ts,
+    }),
+  });
+  assertJsonContentType(res, 'POST bad sig');
+  assertEq(res.status, 401, 'bad sig status');
+  assertEq((await res.json()).error, 'invalid_signature', 'invalid_signature error');
+  console.log('  ✓ Negativ: falsche Signatur → 401');
+
+  // 7d) Skew → 401
+  ts = Date.now() - 120_000;
+  canonical = `space-cloud-folder-create|${SPACE_ID}|${FOUNDER}|skew||${ts}`;
+  sig = await signCanonical(founderIdent.privateKey, canonical);
+  res = await fetch(`${BASE}/space-cloud-folder`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'x-aregoland-id': FOUNDER },
+    body: JSON.stringify({
+      space_id: SPACE_ID, created_by: FOUNDER, name: 'skew',
+      signature: sig, timestamp: ts,
+    }),
+  });
+  assertJsonContentType(res, 'POST skew');
+  assertEq(res.status, 401, 'skew status');
+  assertEq((await res.json()).error, 'timestamp_skew', 'timestamp_skew error');
+  console.log('  ✓ Negativ: Timestamp-Skew → 401');
+
+  // 7e) Storage-Key-Space-Mismatch im Commit → 400
+  let tsX = Date.now();
+  let canonX = `space-cloud-folder-create|${SPACE_ID}|${FOUNDER}|tmp||${tsX}`;
+  let sigX = await signCanonical(founderIdent.privateKey, canonX);
+  res = await fetch(`${BASE}/space-cloud-folder`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'x-aregoland-id': FOUNDER },
+    body: JSON.stringify({
+      space_id: SPACE_ID, created_by: FOUNDER, name: 'tmp',
+      signature: sigX, timestamp: tsX,
+    }),
+  });
+  const tmp = (await res.json()).folder;
+
+  ts = Date.now();
+  const badKey = `space-cloud/evil-space/scfile-evil`;
+  canonical = `space-cloud-file-commit|${SPACE_ID}|${FOUNDER}|scfile-evil|${tmp.id}|${badKey}|${ts}`;
+  sig = await signCanonical(founderIdent.privateKey, canonical);
+  res = await fetch(`${BASE}/space-cloud-file/commit`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'x-aregoland-id': FOUNDER },
+    body: JSON.stringify({
+      space_id: SPACE_ID, committed_by: FOUNDER, file_id: 'scfile-evil',
+      folder_id: tmp.id, name: 'evil.bin',
+      mime_type: 'application/octet-stream', size_bytes: 1,
+      storage_key: badKey, signature: sig, timestamp: ts,
+    }),
+  });
+  assertJsonContentType(res, 'commit bad key');
+  assertEq(res.status, 400, 'commit bad key status');
+  assertEq((await res.json()).error, 'storage_key_space_mismatch', 'storage_key_space_mismatch error');
+  console.log('  ✓ Negativ: Storage-Key-Space-Mismatch → 400');
+}
+
+let failed = false;
+try {
+  await run();
+  console.log('\nAlle Checks erfolgreich.');
+} catch (err) {
+  failed = true;
+  console.error('\nFAIL:', err.message);
+  if (childOutput.length) {
+    process.stderr.write('--- server output ---\n');
+    for (const [k, v] of childOutput) process.stderr.write(`[${k}] ${v}`);
+  }
+} finally {
+  try { child.kill('SIGTERM'); } catch {}
+  await new Promise((r) => setTimeout(r, 200));
+  for (const p of [TEST_DB, TEST_DB + '-wal', TEST_DB + '-shm']) {
+    try { if (existsSync(p)) unlinkSync(p); } catch {}
+  }
+  process.exit(failed ? 1 : 0);
+}
