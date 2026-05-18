@@ -3,8 +3,11 @@
 // Bringt den Signaling-Server in einem Sub-Prozess auf einem freien Port hoch
 // und prüft die /space-storage-provider-Endpoints + die Provider-Auflösung:
 //   1) GET ohne Eintrag → effective.source === 'default' und provider === 'aregoland-hetzner'
+//      (server-interner Default, seit 1227b nicht mehr in accepted_providers gelistet)
 //   2) PUT mit unbekanntem Provider → 400 / provider_not_accepted
-//   3) PUT mit 'aregoland-hetzner' → ok, GET zeigt binding und effective.source === 'explicit'
+//   3) PUT mit 'aregoland-hetzner' → seit 1227b 400 / provider_not_accepted
+//      (Endkunden-Auswahl abgelehnt; Adapter bleibt server-intern aktiv).
+//      Test setzt danach 'custom-s3' als Haus-Binding für die Folge-Schritte.
 //   4) GET mit Raum-ID ohne Override → effective.source === 'space' (fällt auf Haus zurück)
 //   5) PUT mit Raum-Override → GET mit Raum-ID liefert effective.source === 'explicit'
 //   6) DELETE Raum-Override → GET fällt wieder auf Haus zurück
@@ -92,9 +95,12 @@ async function run() {
     assertEq(data.effective.source, 'default', 'GET 1 effective.source');
     assertEq(data.effective.provider, 'aregoland-hetzner', 'GET 1 effective.provider');
     assertTrue(Array.isArray(data.accepted_providers), 'GET 1 accepted_providers list');
-    assertTrue(data.accepted_providers.includes('aregoland-hetzner'), 'GET 1 default in accepted');
+    // 1227b: aregoland-hetzner bleibt server-interner Default (effective),
+    // ist aber nicht mehr in accepted_providers (Endkunden-Sicht).
+    assertTrue(!data.accepted_providers.includes('aregoland-hetzner'), 'GET 1 hetzner NOT in accepted');
+    assertTrue(data.accepted_providers.includes('custom-s3'), 'GET 1 custom-s3 in accepted');
   }
-  console.log('  ✓ Default-Fallback ohne Eintrag');
+  console.log('  ✓ Default-Fallback ohne Eintrag (1227b: hetzner internal-only)');
 
   // 2) PUT mit unbekanntem Provider → 400
   {
@@ -110,27 +116,41 @@ async function run() {
   }
   console.log('  ✓ Unbekannter Provider wird abgewiesen');
 
-  // 3) PUT aregoland-hetzner für Haus
+  // 3a) PUT 'aregoland-hetzner' → seit 1227b 400 (Endkunden-Auswahl gesperrt)
   {
     const res = await fetch(`${BASE}/space-storage-provider`, {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ space_id: SPACE, provider: 'aregoland-hetzner', updated_by: ADMIN }),
     });
+    assertJsonContentType(res, 'PUT haus hetzner-rejected');
+    assertEq(res.status, 400, 'PUT haus hetzner-rejected status');
+    const data = await res.json();
+    assertEq(data.error, 'provider_not_accepted', 'PUT haus hetzner-rejected error');
+  }
+  console.log('  ✓ 1227b: aregoland-hetzner aus Endkunden-Auswahl abgewiesen');
+
+  // 3b) PUT 'custom-s3' (mit leerer Config = Null-Adapter, reicht für Auth-Pfad-Test)
+  {
+    const res = await fetch(`${BASE}/space-storage-provider`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ space_id: SPACE, provider: 'custom-s3', config: {}, updated_by: ADMIN }),
+    });
     assertJsonContentType(res, 'PUT haus');
     assertEq(res.status, 200, 'PUT haus status');
     const data = await res.json();
     assertEq(data.ok, true, 'PUT haus ok');
-    assertEq(data.provider, 'aregoland-hetzner', 'PUT haus provider');
+    assertEq(data.provider, 'custom-s3', 'PUT haus provider');
   }
   {
     const res = await fetch(`${BASE}/space-storage-provider?space_id=${SPACE}`);
     const data = await res.json();
-    assertEq(data.binding?.provider, 'aregoland-hetzner', 'GET 3 binding.provider');
+    assertEq(data.binding?.provider, 'custom-s3', 'GET 3 binding.provider');
     assertEq(data.effective.source, 'explicit', 'GET 3 effective.source');
     assertEq(data.binding?.updated_by, ADMIN, 'GET 3 updated_by');
   }
-  console.log('  ✓ Haus-Binding gesetzt und abrufbar');
+  console.log('  ✓ Haus-Binding (custom-s3) gesetzt und abrufbar');
 
   // 4) GET mit Raum-ID ohne Override → fällt auf Haus zurück
   {
@@ -138,7 +158,7 @@ async function run() {
     const data = await res.json();
     assertEq(data.binding, null, 'GET 4 binding null (kein Raum-Override)');
     assertEq(data.effective.source, 'space', 'GET 4 effective.source = space');
-    assertEq(data.effective.provider, 'aregoland-hetzner', 'GET 4 effective.provider');
+    assertEq(data.effective.provider, 'custom-s3', 'GET 4 effective.provider');
   }
   console.log('  ✓ Raum-Anfrage fällt auf Haus-Eintrag zurück');
 
@@ -147,14 +167,14 @@ async function run() {
     const res = await fetch(`${BASE}/space-storage-provider`, {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ space_id: SPACE, room_id: ROOM, provider: 'aregoland-hetzner', updated_by: ADMIN }),
+      body: JSON.stringify({ space_id: SPACE, room_id: ROOM, provider: 'custom-s3', config: {}, updated_by: ADMIN }),
     });
     assertEq(res.status, 200, 'PUT raum status');
   }
   {
     const res = await fetch(`${BASE}/space-storage-provider?space_id=${SPACE}&room_id=${ROOM}`);
     const data = await res.json();
-    assertEq(data.binding?.provider, 'aregoland-hetzner', 'GET 5 raum binding');
+    assertEq(data.binding?.provider, 'custom-s3', 'GET 5 raum binding');
     assertEq(data.effective.source, 'explicit', 'GET 5 effective.source = explicit');
   }
   console.log('  ✓ Raum-Override gesetzt');
@@ -199,7 +219,7 @@ async function run() {
     const res = await fetch(`${BASE}/space-storage-provider`, {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ provider: 'aregoland-hetzner', updated_by: ADMIN }),
+      body: JSON.stringify({ provider: 'custom-s3', config: {}, updated_by: ADMIN }),
     });
     assertJsonContentType(res, 'PUT no space');
     assertEq(res.status, 400, 'PUT no space status');

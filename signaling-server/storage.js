@@ -42,9 +42,11 @@ import SftpClient from 'ssh2-sftp-client';
 import { Buffer } from 'buffer';
 import { createCipheriv, createDecipheriv, createHash, randomBytes } from 'crypto';
 
-// Liste der Provider-Identifier, die heute bekannt sind. Die UI bietet aktuell
-// nur 'aregoland-hetzner' an — die übrigen Einträge sind Platzhalter für die
-// Dokumente-Welle. Endpoint-Validation lehnt unbekannte Provider ab.
+// Liste der Provider-Identifier, die der Server kennt (Adapter-Factory + Resolver
+// können sie aufbauen). Endpoint-Validation lehnt unbekannte Provider ab.
+// `aregoland-hetzner` bleibt hier registriert für server-interne Pfade
+// (Raum-Anhänge-Default in Card 6.73 Sub e, Backup-Pfade, Aras' Test-Account)
+// — der Endkunden-Auswahl-Pfad nutzt seit 1227b nur noch die ACCEPTED-Liste.
 export const KNOWN_STORAGE_PROVIDERS = Object.freeze([
   'aregoland-hetzner',
   'custom-s3',
@@ -56,15 +58,24 @@ export const KNOWN_STORAGE_PROVIDERS = Object.freeze([
   'aregoland-desktop',
 ]);
 
-// Aktuell vom Server akzeptierte Provider (PUT /space-storage-provider /
-// /user-cloud-folder/:id/providers). 1224d hat die drei generischen Protokoll-
-// Adapter freigeschaltet; 1224c schaltet die drei großen Anbieter dazu —
-// OneDrive und Google Drive über OAuth 2.0, NextCloud als vor-konfigurierter
-// WebDAV-Pfad mit App-Password. Credentials liegen im neuen
-// `user_cloud_provider_accounts`-Wallet (Verwaltung über /user-cloud-provider),
-// die Chain-Konfig verweist nur noch via `account_id` darauf.
+// Provider, die Endkunden in der Chain-Auswahl angeboten bekommen
+// (PUT /space-storage-provider, /user-cloud-folder/:id/providers,
+// /space-cloud-folder/:id/providers). 1224d schaltet die drei generischen
+// Protokoll-Adapter frei; 1224c die drei großen Anbieter — OneDrive und
+// Google Drive über OAuth 2.0, NextCloud als vor-konfigurierter WebDAV-Pfad
+// mit App-Password. Credentials liegen im `user_cloud_provider_accounts`-
+// Wallet (Verwaltung über /user-cloud-provider), die Chain-Konfig verweist
+// nur noch via `account_id` darauf.
+//
+// **1227b (Mai 2026):** `aregoland-hetzner` wurde aus der Endkunden-Auswahl
+// entfernt. Aras-Strategie-Entscheidung im Cluster 1227: Aregoland verkauft
+// keinen Speicher mehr — der Bucket bleibt server-intern (Raum-Anhänge,
+// Backups, Test-Account, ~1 TB hart begrenzt). Der Adapter ist weiterhin in
+// `KNOWN_STORAGE_PROVIDERS` und voll funktional; nur die Endkunden-Chain-
+// Validierung lehnt ihn jetzt ab. Bestehende Top-Ordner mit `aregoland-
+// hetzner` in der Chain laufen unverändert weiter — die Validierung greift
+// erst beim nächsten PUT.
 export const ACCEPTED_STORAGE_PROVIDERS = Object.freeze([
-  'aregoland-hetzner',
   'custom-s3',
   'webdav',
   'sftp',
@@ -83,6 +94,15 @@ export const ACCEPTED_STORAGE_PROVIDERS = Object.freeze([
 // kann, ohne URL+App-Password mehrfach einzutippen.
 export const ACCOUNT_BASED_PROVIDERS = Object.freeze(['onedrive', 'google-drive', 'nextcloud']);
 
+// Server-interner Fallback-Provider. Wird genutzt von Code-Pfaden ohne Nutzer-
+// Kontext: Raum-Anhänge-Default (`resolveSpaceAdapter`-Fallback in
+// `signaling-server/server.js`, Card 6.73 Sub e), Backup-Schreiber,
+// Migration-Pfade. **Endkunden bekommen diesen Wert nicht angezeigt** — der
+// Erst-Setup-Wizard (1227e, Folge-Aufgabe) führt durch eine explizite Wahl
+// zwischen PC-Wolke (1227a), OneDrive/Google Drive (1224c) und Eigener Server
+// (1224d). Übergangsfenster bis der Wizard live ist: neue Setups ohne Wahl
+// fallen auf diesen Wert zurück — temporär OK, weil keine Strategie-Lücke
+// entsteht (siehe 1227-Cluster-Eltern und 1227b-Verlauf).
 export const DEFAULT_STORAGE_PROVIDER = 'aregoland-hetzner';
 
 // Aufgabe 1227a: client-seitiger Adapter für die Aregoland-Desktop-App

@@ -577,9 +577,30 @@ async function run() {
   assertEq(chainBody.providers[0].provider, 'aregoland-hetzner', 'initial chain provider');
   console.log('  ✓ Space-Chain: Default sichtbar');
 
-  // 8b) PUT setzt 2-Eintrag-Chain.
+  // 8a2) PUT mit aregoland-hetzner → seit 1227b 400 (Endkunden-Auswahl gesperrt).
   cts = Date.now();
-  const providerCsv = 'aregoland-hetzner,aregoland-hetzner';
+  {
+    const badCsv = 'aregoland-hetzner';
+    const badCanon = `space-cloud-folder-providers|${SPACE_ID}|${chainTop.id}|${FOUNDER}|${badCsv}|${cts}`;
+    const badSig = await signCanonical(founderIdent.privateKey, badCanon);
+    res = await fetch(`${BASE}/space-cloud-folder/${chainTop.id}/providers`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json', 'x-aregoland-id': FOUNDER },
+      body: JSON.stringify({
+        space_id: SPACE_ID,
+        updated_by: FOUNDER,
+        providers: [{ provider: 'aregoland-hetzner', config: {} }],
+        signature: badSig, timestamp: cts,
+      }),
+    });
+    assertEq(res.status, 400, 'PUT space chain hetzner-rejected status');
+    assertEq((await res.json()).error, 'provider_not_accepted', 'PUT space chain hetzner-rejected error');
+  }
+  console.log('  ✓ 1227b: Space-PUT mit aregoland-hetzner → 400');
+
+  // 8b) PUT setzt 2-Eintrag-Chain (custom-s3 mit leerer Config = Null-Adapter).
+  cts = Date.now();
+  const providerCsv = 'custom-s3,custom-s3';
   ccanon = `space-cloud-folder-providers|${SPACE_ID}|${chainTop.id}|${FOUNDER}|${providerCsv}|${cts}`;
   csig = await signCanonical(founderIdent.privateKey, ccanon);
   res = await fetch(`${BASE}/space-cloud-folder/${chainTop.id}/providers`, {
@@ -589,8 +610,8 @@ async function run() {
       space_id: SPACE_ID,
       updated_by: FOUNDER,
       providers: [
-        { provider: 'aregoland-hetzner', config: {} },
-        { provider: 'aregoland-hetzner', config: {} },
+        { provider: 'custom-s3', config: {} },
+        { provider: 'custom-s3', config: {} },
       ],
       signature: csig, timestamp: cts,
     }),
@@ -599,7 +620,7 @@ async function run() {
   assertEq(res.status, 200, 'PUT space chain status');
   chainBody = await res.json();
   assertEq(chainBody.providers.length, 2, 'space chain has 2 entries after PUT');
-  console.log('  ✓ Space-Chain: PUT setzt 2-Eintrag-Chain');
+  console.log('  ✓ Space-Chain: PUT setzt 2-Eintrag-Chain (custom-s3)');
 
   // 8c) upload-url liefert `candidates`.
   cts = Date.now();
@@ -628,7 +649,7 @@ async function run() {
   const fileChainId = `scfile-chain-${Date.now()}`;
   const storageKeyChain = `space-cloud/${SPACE_ID}/${fileChainId}`;
   cts = Date.now();
-  ccanon = `space-cloud-file-commit|${SPACE_ID}|${FOUNDER}|${fileChainId}|${chainTop.id}|${storageKeyChain}||aregoland-hetzner||${cts}`;
+  ccanon = `space-cloud-file-commit|${SPACE_ID}|${FOUNDER}|${fileChainId}|${chainTop.id}|${storageKeyChain}||custom-s3||${cts}`;
   csig = await signCanonical(founderIdent.privateKey, ccanon);
   res = await fetch(`${BASE}/space-cloud-file/commit`, {
     method: 'POST',
@@ -637,13 +658,13 @@ async function run() {
       space_id: SPACE_ID, committed_by: FOUNDER, file_id: fileChainId,
       folder_id: chainTop.id, name: 'chain.bin',
       mime_type: 'application/octet-stream', size_bytes: 8,
-      storage_key: storageKeyChain, storage_provider: 'aregoland-hetzner',
+      storage_key: storageKeyChain, storage_provider: 'custom-s3',
       signature: csig, timestamp: cts,
     }),
   });
   assertEq(res.status, 200, 'space chain commit status');
   const committedChain = (await res.json()).file;
-  assertEq(committedChain.storage_provider, 'aregoland-hetzner', 'space chain stored provider');
+  assertEq(committedChain.storage_provider, 'custom-s3', 'space chain stored provider');
   console.log('  ✓ Space-Chain: Commit mit explizitem storage_provider');
 
   // 8e) Provider-Spoof: signiert mit leerem Slot, sendet aber konkreten Wert
@@ -660,7 +681,7 @@ async function run() {
       space_id: SPACE_ID, committed_by: FOUNDER, file_id: fileSpoofId,
       folder_id: chainTop.id, name: 'spoof2.bin',
       mime_type: 'application/octet-stream', size_bytes: 1,
-      storage_key: storageKeySpoof2, storage_provider: 'aregoland-hetzner',
+      storage_key: storageKeySpoof2, storage_provider: 'custom-s3',
       signature: csig, timestamp: cts,
     }),
   });

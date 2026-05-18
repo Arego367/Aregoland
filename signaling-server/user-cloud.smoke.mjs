@@ -436,11 +436,16 @@ async function run() {
 
   // ── 8) Provider-Chain pro Top-Ordner (1224b) ────────────────────────────
   //
-  // Migrierter Top-Ordner hat genau einen Eintrag (`aregoland-hetzner`, Position 0).
-  // Wir setzen die Chain um, der Server-Resolver liefert die neue Reihenfolge.
-  // Da Sub c/d noch nicht draußen sind, ist `aregoland-hetzner` der einzig
-  // akzeptierte Provider — die Chain mit zwei aregoland-hetzner-Einträgen ist
-  // semantisch redundant, prüft aber das Chain-Verhalten am Server.
+  // Migrierter Top-Ordner hat genau einen Eintrag (`aregoland-hetzner`,
+  // Position 0) — der Server-interne Default-Provider aus 1217e bleibt
+  // Migration-Default. Wir setzen die Chain dann auf zwei `custom-s3`-
+  // Einträge (1224d-Protokoll-Adapter; mit leerer Config = Null-Adapter)
+  // und prüfen das Chain-Verhalten.
+  //
+  // 1227b: `aregoland-hetzner` ist nicht mehr in `ACCEPTED_STORAGE_PROVIDERS`,
+  // bleibt aber als Migration-Default und in `KNOWN_STORAGE_PROVIDERS`
+  // (server-interner Adapter). PUT mit `aregoland-hetzner` muss 400
+  // `provider_not_accepted` zurückliefern.
 
   // Top-Ordner neu anlegen (alles vorher wurde gelöscht).
   let cts = Date.now();
@@ -462,14 +467,36 @@ async function run() {
   assertEq(res.status, 200, 'GET chain initial status');
   let chainBody = await res.json();
   assertEq(chainBody.providers.length, 1, 'initial chain has one entry');
-  assertEq(chainBody.providers[0].provider, 'aregoland-hetzner', 'initial chain provider');
+  assertEq(chainBody.providers[0].provider, 'aregoland-hetzner', 'initial chain provider (migration default)');
   assertEq(chainBody.providers[0].position, 0, 'initial chain position');
-  assertTrue(chainBody.accepted_providers.includes('aregoland-hetzner'), 'accepted includes default');
-  console.log('  ✓ Chain: Migration-Default sichtbar');
+  // 1227b: aregoland-hetzner NICHT in accepted (Endkunden-Sicht), aber Bestand bleibt.
+  assertTrue(!chainBody.accepted_providers.includes('aregoland-hetzner'), 'accepted excludes hetzner (1227b)');
+  assertTrue(chainBody.accepted_providers.includes('custom-s3'), 'accepted includes custom-s3');
+  console.log('  ✓ Chain: Migration-Default sichtbar (1227b: hetzner internal-only)');
 
-  // 8b) PUT setzt eine 2-Eintrag-Chain.
+  // 8a2) PUT mit aregoland-hetzner → seit 1227b 400 (Endkunden-Auswahl gesperrt).
   cts = Date.now();
-  const providerCsv = 'aregoland-hetzner,aregoland-hetzner';
+  {
+    const badCsv = 'aregoland-hetzner';
+    const badCanon = `cloud-folder-providers|${chainTop.id}|${OWNER}|${badCsv}|${cts}`;
+    const badSig = await signCanonical(ownerIdentity.privateKey, badCanon);
+    res = await fetch(`${BASE}/user-cloud-folder/${chainTop.id}/providers`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json', 'x-aregoland-id': OWNER },
+      body: JSON.stringify({
+        owner: OWNER,
+        providers: [{ provider: 'aregoland-hetzner', config: {} }],
+        signature: badSig, timestamp: cts,
+      }),
+    });
+    assertEq(res.status, 400, 'PUT chain hetzner-rejected status');
+    assertEq((await res.json()).error, 'provider_not_accepted', 'PUT chain hetzner-rejected error');
+  }
+  console.log('  ✓ 1227b: PUT mit aregoland-hetzner → 400 provider_not_accepted');
+
+  // 8b) PUT setzt eine 2-Eintrag-Chain (custom-s3,custom-s3 mit leerer Config).
+  cts = Date.now();
+  const providerCsv = 'custom-s3,custom-s3';
   ccanon = `cloud-folder-providers|${chainTop.id}|${OWNER}|${providerCsv}|${cts}`;
   csig = await signCanonical(ownerIdentity.privateKey, ccanon);
   res = await fetch(`${BASE}/user-cloud-folder/${chainTop.id}/providers`, {
@@ -478,8 +505,8 @@ async function run() {
     body: JSON.stringify({
       owner: OWNER,
       providers: [
-        { provider: 'aregoland-hetzner', config: {} },
-        { provider: 'aregoland-hetzner', config: {} },
+        { provider: 'custom-s3', config: {} },
+        { provider: 'custom-s3', config: {} },
       ],
       signature: csig, timestamp: cts,
     }),
@@ -488,7 +515,7 @@ async function run() {
   assertEq(res.status, 200, 'PUT chain status');
   chainBody = await res.json();
   assertEq(chainBody.providers.length, 2, 'chain has 2 entries after PUT');
-  console.log('  ✓ Chain: PUT setzt 2-Eintrag-Chain');
+  console.log('  ✓ Chain: PUT setzt 2-Eintrag-Chain (custom-s3)');
 
   // 8c) upload-url liefert `candidates`.
   cts = Date.now();
@@ -508,10 +535,10 @@ async function run() {
   if (res.status === 200) {
     assertTrue(Array.isArray(chainUpload.candidates), 'candidates is array');
     assertEq(chainUpload.candidates.length, 2, 'candidates count matches chain');
-    assertEq(chainUpload.candidates[0].provider, 'aregoland-hetzner', 'candidate 0 provider');
+    assertEq(chainUpload.candidates[0].provider, 'custom-s3', 'candidate 0 provider');
     console.log('  ✓ Chain: upload-url liefert 2 Kandidaten');
   } else {
-    // Null-Adapter (S3_BUCKET leer) → 500. Auth-Pfad ok.
+    // Null-Adapter (custom-s3 ohne Config) → 500. Auth-Pfad ok.
     assertEq(res.status, 500, 'chain upload-url null-adapter status');
     console.log('  ✓ Chain: upload-url Null-Adapter (Auth-Pfad ok)');
   }
@@ -520,7 +547,7 @@ async function run() {
   const fileChainId = `cfile-chain-${Date.now()}`;
   const storageKeyChain = `user-cloud/${OWNER}/${fileChainId}`;
   cts = Date.now();
-  ccanon = `cloud-file-commit|${OWNER}|${fileChainId}|${chainTop.id}|${storageKeyChain}|aregoland-hetzner||${cts}`;
+  ccanon = `cloud-file-commit|${OWNER}|${fileChainId}|${chainTop.id}|${storageKeyChain}|custom-s3||${cts}`;
   csig = await signCanonical(ownerIdentity.privateKey, ccanon);
   res = await fetch(`${BASE}/user-cloud-file/commit`, {
     method: 'POST',
@@ -528,14 +555,14 @@ async function run() {
     body: JSON.stringify({
       owner: OWNER, file_id: fileChainId, folder_id: chainTop.id,
       name: 'chain.bin', mime_type: 'application/octet-stream', size_bytes: 4,
-      storage_key: storageKeyChain, storage_provider: 'aregoland-hetzner',
+      storage_key: storageKeyChain, storage_provider: 'custom-s3',
       signature: csig, timestamp: cts,
     }),
   });
   assertJsonContentType(res, 'commit with provider');
   assertEq(res.status, 200, 'commit with provider status');
   const committedChain = (await res.json()).file;
-  assertEq(committedChain.storage_provider, 'aregoland-hetzner', 'commit stored provider');
+  assertEq(committedChain.storage_provider, 'custom-s3', 'commit stored provider');
   console.log('  ✓ Chain: Commit mit explizitem storage_provider');
 
   // 8e) Provider-Spoof: signiert mit leerem Slot, sendet aber konkreten Wert
@@ -551,7 +578,7 @@ async function run() {
     body: JSON.stringify({
       owner: OWNER, file_id: fileSpoofId, folder_id: chainTop.id,
       name: 'spoof.bin', mime_type: 'application/octet-stream', size_bytes: 1,
-      storage_key: storageKeySpoof, storage_provider: 'aregoland-hetzner',
+      storage_key: storageKeySpoof, storage_provider: 'custom-s3',
       signature: csig, timestamp: cts,
     }),
   });
@@ -636,7 +663,7 @@ async function run() {
   // Encryption). Adapter ist Null (Cred ist erfunden, kein Live-Server),
   // aber Provider-Resolution muss funktionieren.
   cts = Date.now();
-  const mixedCsv = 'webdav,aregoland-hetzner';
+  const mixedCsv = 'webdav,custom-s3';
   ccanon = `cloud-folder-providers|${chainTop.id}|${OWNER}|${mixedCsv}|${cts}`;
   csig = await signCanonical(ownerIdentity.privateKey, ccanon);
   res = await fetch(`${BASE}/user-cloud-folder/${chainTop.id}/providers`, {
@@ -646,7 +673,7 @@ async function run() {
       owner: OWNER,
       providers: [
         { provider: 'webdav', config: { url: 'https://dav.example.com', username: 'alice', password: 'pw' } },
-        { provider: 'aregoland-hetzner', config: {} },
+        { provider: 'custom-s3', config: {} },
       ],
       signature: csig, timestamp: cts,
     }),
