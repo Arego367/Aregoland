@@ -36,6 +36,14 @@ export interface CloudFile {
   created_at: number;
   /** 1224c: bei Lesezeichen-Datei gesetzt — externe Share-URL. */
   external_url?: string | null;
+  /** 1226b: ISO-Datum „darf ab dann gelöscht werden" — optional. */
+  deletable_after?: string | null;
+  /** 1226b: Wenn gesetzt, ist dieser Eintrag eine Cross-Owner-Patient-Kopie
+   *  aus einer Haus-Wolke. Download geht über den cross-owner-crypto-Pfad. */
+  source_space_id?: string | null;
+  source_space_file_id?: string | null;
+  source_space_name?: string | null;
+  received_at?: string | null;
 }
 
 async function jsonOrThrow(res: Response, op: string): Promise<unknown> {
@@ -200,19 +208,88 @@ export async function commitFile(
     storage_key: string;
     // 1224b: tatsächlich verwendeter Provider aus der Chain (leer = Server-Fallback).
     storage_provider?: string;
+    // 1226b: optionales Lösch-Kennzeichen (ISO-Datum), leer/null = nicht gesetzt.
+    deletable_after?: string | null;
   },
 ): Promise<CloudFile> {
   const timestamp = Date.now();
   const storageProvider = args.storage_provider ?? '';
-  const canonical = `cloud-file-commit|${owner}|${args.file_id}|${args.folder_id}|${args.storage_key}|${storageProvider}|${timestamp}`;
+  const deletableAfter = args.deletable_after ?? '';
+  const canonical = `cloud-file-commit|${owner}|${args.file_id}|${args.folder_id}|${args.storage_key}|${storageProvider}|${deletableAfter}|${timestamp}`;
   const signature = await signData(signingKey, canonical);
   const res = await fetch(`${BASE}/user-cloud-file/commit`, {
     method: 'POST',
     headers: { ...JSON_HEADERS, 'x-aregoland-id': owner },
-    body: JSON.stringify({ owner, ...args, storage_provider: storageProvider, signature, timestamp }),
+    body: JSON.stringify({
+      owner, ...args,
+      storage_provider: storageProvider,
+      deletable_after: deletableAfter || undefined,
+      signature, timestamp,
+    }),
   });
   const data = await jsonOrThrow(res, 'commitFile') as { file: CloudFile };
   return data.file;
+}
+
+// ── 1226b: Lösch-Kennzeichen pro Datei nachträglich setzen ────────────────
+export async function setUserFileDeletableAfter(
+  signingKey: SigningKey,
+  owner: string,
+  fileId: string,
+  deletableAfter: string | null,
+): Promise<CloudFile> {
+  const timestamp = Date.now();
+  const value = deletableAfter ?? '';
+  const canonical = `cloud-file-deletable-after|${fileId}|${owner}|${value}|${timestamp}`;
+  const signature = await signData(signingKey, canonical);
+  const res = await fetch(
+    `${BASE}/user-cloud-file/${encodeURIComponent(fileId)}/deletable-after`,
+    {
+      method: 'PATCH',
+      headers: { ...JSON_HEADERS, 'x-aregoland-id': owner },
+      body: JSON.stringify({ owner, deletable_after: value || null, signature, timestamp }),
+    },
+  );
+  const data = await jsonOrThrow(res, 'setUserFileDeletableAfter') as { file: CloudFile };
+  return data.file;
+}
+
+// ── 1226b: Cross-Owner-Lösch-Anfrage (Patient → Haus) ─────────────────────
+export async function requestCrossOwnerDeletion(
+  signingKey: SigningKey,
+  owner: string,
+  fileId: string,
+  reason: string,
+): Promise<{ request_id: string }> {
+  const timestamp = Date.now();
+  const cleanReason = (reason || '').slice(0, 500);
+  const canonical = `cloud-file-delete-request|${fileId}|${owner}|${cleanReason}|${timestamp}`;
+  const signature = await signData(signingKey, canonical);
+  const res = await fetch(
+    `${BASE}/user-cloud-file/${encodeURIComponent(fileId)}/delete-request`,
+    {
+      method: 'POST',
+      headers: { ...JSON_HEADERS, 'x-aregoland-id': owner },
+      body: JSON.stringify({ owner, reason: cleanReason, signature, timestamp }),
+    },
+  );
+  const data = await jsonOrThrow(res, 'requestCrossOwnerDeletion') as { request_id: string };
+  return data;
+}
+
+// ── 1226b: Patient holt seinen eigenen Private-Key für Decrypt — Helper liegt
+// bei der Identity-Schicht. Hier nur ein dünner Lookup-Helper für den Sender
+// (Haus-Admin), der den Public-Key des Adressaten braucht.
+export async function lookupRecipientPublicKey(
+  aregolandId: string,
+): Promise<{ public_key_jwk: JsonWebKey; display_name: string }> {
+  const res = await fetch(
+    `${BASE}/directory/public-key?aregoland_id=${encodeURIComponent(aregolandId)}`,
+  );
+  const data = await jsonOrThrow(res, 'lookupRecipientPublicKey') as {
+    public_key_jwk: JsonWebKey; display_name?: string;
+  };
+  return { public_key_jwk: data.public_key_jwk, display_name: data.display_name || '' };
 }
 
 // ── 1224b: Provider-Chain pro Top-Ordner ───────────────────────────────────

@@ -228,7 +228,7 @@ async function run() {
   const fileId = uploadResp.file_id || `cfile-manual-${Date.now()}`;
   const storageKey = uploadResp.storage_key || `user-cloud/${OWNER}/${fileId}`;
   ts = Date.now();
-  canonical = `cloud-file-commit|${OWNER}|${fileId}|${sub.id}|${storageKey}||${ts}`;
+  canonical = `cloud-file-commit|${OWNER}|${fileId}|${sub.id}|${storageKey}|||${ts}`;
   sig = await signCanonical(ownerIdentity.privateKey, canonical);
   res = await fetch(`${BASE}/user-cloud-file/commit`, {
     method: 'POST',
@@ -297,7 +297,7 @@ async function run() {
   ts = Date.now();
   const fileId2 = `cfile-tree-${Date.now()}`;
   const storageKey2 = `user-cloud/${OWNER}/${fileId2}`;
-  canonical = `cloud-file-commit|${OWNER}|${fileId2}|${sub.id}|${storageKey2}||${ts}`;
+  canonical = `cloud-file-commit|${OWNER}|${fileId2}|${sub.id}|${storageKey2}|||${ts}`;
   sig = await signCanonical(ownerIdentity.privateKey, canonical);
   res = await fetch(`${BASE}/user-cloud-file/commit`, {
     method: 'POST',
@@ -417,7 +417,7 @@ async function run() {
 
   ts = Date.now();
   const badKey = `user-cloud/${STRANGER}/cfile-evil`; // Owner != Caller
-  canonical = `cloud-file-commit|${OWNER}|cfile-evil|${tmp.id}|${badKey}||${ts}`;
+  canonical = `cloud-file-commit|${OWNER}|cfile-evil|${tmp.id}|${badKey}|||${ts}`;
   sig = await signCanonical(ownerIdentity.privateKey, canonical);
   res = await fetch(`${BASE}/user-cloud-file/commit`, {
     method: 'POST',
@@ -520,7 +520,7 @@ async function run() {
   const fileChainId = `cfile-chain-${Date.now()}`;
   const storageKeyChain = `user-cloud/${OWNER}/${fileChainId}`;
   cts = Date.now();
-  ccanon = `cloud-file-commit|${OWNER}|${fileChainId}|${chainTop.id}|${storageKeyChain}|aregoland-hetzner|${cts}`;
+  ccanon = `cloud-file-commit|${OWNER}|${fileChainId}|${chainTop.id}|${storageKeyChain}|aregoland-hetzner||${cts}`;
   csig = await signCanonical(ownerIdentity.privateKey, ccanon);
   res = await fetch(`${BASE}/user-cloud-file/commit`, {
     method: 'POST',
@@ -543,7 +543,7 @@ async function run() {
   const fileSpoofId = `cfile-spoof-${Date.now()}`;
   const storageKeySpoof = `user-cloud/${OWNER}/${fileSpoofId}`;
   cts = Date.now();
-  ccanon = `cloud-file-commit|${OWNER}|${fileSpoofId}|${chainTop.id}|${storageKeySpoof}||${cts}`;
+  ccanon = `cloud-file-commit|${OWNER}|${fileSpoofId}|${chainTop.id}|${storageKeySpoof}|||${cts}`;
   csig = await signCanonical(ownerIdentity.privateKey, ccanon);
   res = await fetch(`${BASE}/user-cloud-file/commit`, {
     method: 'POST',

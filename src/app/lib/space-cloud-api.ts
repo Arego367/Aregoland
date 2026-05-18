@@ -39,6 +39,27 @@ export interface SpaceCloudFile {
    *  Sub-MLS-Schwelle-Raum); Zahl = mit MLS-Exporter-Schlüssel dieser Epoche
    *  verschlüsselt — siehe `space-cloud-crypto.decryptSpaceFileDownload`. */
   mls_epoch: number | null;
+  /** 1226b: ISO-Datum „darf ab dann gelöscht werden" — optional. */
+  deletable_after?: string | null;
+  /** 1226b: Wenn gesetzt, ist dieser Eintrag eine Cross-Owner-Audit-Spur:
+   *  Datei wurde an dieses Mitglied als Patient-Kopie ausgeliefert. */
+  recipient_aregoland_id?: string | null;
+  recipient_user_file_id?: string | null;
+  recipient_received_at?: string | null;
+}
+
+/** 1226b: Lösch-Anfrage eines Adressaten an die Haus-Admins (Card 6.74). */
+export interface SpaceCloudFileDeleteRequest {
+  id: string;
+  space_file_id: string;
+  owner_space_id: string;
+  requested_by_aregoland_id: string;
+  reason: string;
+  status: 'pending' | 'accepted' | 'rejected' | string;
+  decided_by_aregoland_id: string;
+  decided_at: string;
+  decided_reason: string;
+  created_at: string;
 }
 
 async function jsonOrThrow(res: Response, op: string): Promise<unknown> {
@@ -219,12 +240,15 @@ export async function commitSpaceFile(
     mls_epoch?: number | null;
     /** 1224b: tatsächlich verwendeter Provider aus der Chain (leer = Server-Fallback). */
     storage_provider?: string;
+    /** 1226b: optionales Lösch-Kennzeichen — ISO-Datum oder leer. */
+    deletable_after?: string | null;
   },
 ): Promise<SpaceCloudFile> {
   const timestamp = Date.now();
   const epochCanon = args.mls_epoch == null ? '' : String(args.mls_epoch);
   const providerCanon = args.storage_provider ?? '';
-  const canonical = `space-cloud-file-commit|${spaceId}|${actor}|${args.file_id}|${args.folder_id}|${args.storage_key}|${epochCanon}|${providerCanon}|${timestamp}`;
+  const deletableAfter = args.deletable_after ?? '';
+  const canonical = `space-cloud-file-commit|${spaceId}|${actor}|${args.file_id}|${args.folder_id}|${args.storage_key}|${epochCanon}|${providerCanon}|${deletableAfter}|${timestamp}`;
   const signature = await signData(signingKey, canonical);
   const res = await fetch(`${BASE}/space-cloud-file/commit`, {
     method: 'POST',
@@ -235,11 +259,168 @@ export async function commitSpaceFile(
       ...args,
       mls_epoch: args.mls_epoch ?? null,
       storage_provider: providerCanon,
+      deletable_after: deletableAfter || undefined,
       signature, timestamp,
     }),
   });
   const data = await jsonOrThrow(res, 'commitSpaceFile') as { file: SpaceCloudFile };
   return data.file;
+}
+
+// ── 1226b: Lösch-Kennzeichen pro Haus-Wolke-Datei nachträglich setzen ────
+export async function setSpaceFileDeletableAfter(
+  signingKey: SigningKey,
+  actor: string,
+  spaceId: string,
+  fileId: string,
+  deletableAfter: string | null,
+): Promise<SpaceCloudFile> {
+  const timestamp = Date.now();
+  const value = deletableAfter ?? '';
+  const canonical = `space-cloud-file-deletable-after|${spaceId}|${fileId}|${actor}|${value}|${timestamp}`;
+  const signature = await signData(signingKey, canonical);
+  const res = await fetch(
+    `${BASE}/space-cloud-file/${encodeURIComponent(fileId)}/deletable-after`,
+    {
+      method: 'PATCH',
+      headers: { ...JSON_HEADERS, 'x-aregoland-id': actor },
+      body: JSON.stringify({
+        space_id: spaceId,
+        updated_by: actor,
+        deletable_after: value || null,
+        signature, timestamp,
+      }),
+    },
+  );
+  const data = await jsonOrThrow(res, 'setSpaceFileDeletableAfter') as { file: SpaceCloudFile };
+  return data.file;
+}
+
+// ── 1226b: Cross-Owner-Kopie Haus → Nutzer ─────────────────────────────────
+
+export interface CrossOwnerUploadUrlsResponse {
+  space_file_id: string;
+  space_storage_key: string;
+  space_storage_provider: string;
+  space_upload_url: string;
+  patient_file_id: string;
+  patient_storage_key: string;
+  patient_storage_provider: string;
+  patient_upload_url: string;
+}
+
+export async function getCrossOwnerUploadUrls(
+  signingKey: SigningKey,
+  actor: string,
+  spaceId: string,
+  folderId: string,
+  recipientAregolandId: string,
+  mimeType: string,
+): Promise<CrossOwnerUploadUrlsResponse> {
+  const timestamp = Date.now();
+  const canonical = `space-cloud-file-cross-owner-upload-urls|${spaceId}|${folderId}|${actor}|${recipientAregolandId}|${timestamp}`;
+  const signature = await signData(signingKey, canonical);
+  const res = await fetch(`${BASE}/space-cloud-file/cross-owner/upload-urls`, {
+    method: 'POST',
+    headers: { ...JSON_HEADERS, 'x-aregoland-id': actor },
+    body: JSON.stringify({
+      space_id: spaceId,
+      folder_id: folderId,
+      requested_by: actor,
+      recipient_aregoland_id: recipientAregolandId,
+      mime_type: mimeType,
+      signature, timestamp,
+    }),
+  });
+  return await jsonOrThrow(res, 'getCrossOwnerUploadUrls') as CrossOwnerUploadUrlsResponse;
+}
+
+export async function commitCrossOwnerFile(
+  signingKey: SigningKey,
+  actor: string,
+  args: {
+    space_id: string;
+    space_name: string;
+    recipient_aregoland_id: string;
+    space_file_id: string;
+    space_storage_key: string;
+    patient_file_id: string;
+    patient_storage_key: string;
+    name: string;
+    mime_type: string;
+    size_bytes: number;
+    folder_id: string;
+    mls_epoch?: number | null;
+    deletable_after?: string | null;
+  },
+): Promise<{ space_file: SpaceCloudFile; patient_file: unknown }> {
+  const timestamp = Date.now();
+  const epochCanon = args.mls_epoch == null ? '' : String(args.mls_epoch);
+  const deletableAfter = args.deletable_after ?? '';
+  const canonical = `space-cloud-file-cross-owner-commit|${args.space_id}|${actor}|${args.recipient_aregoland_id}|${args.space_file_id}|${args.space_storage_key}|${args.patient_file_id}|${args.patient_storage_key}|${args.folder_id}|${epochCanon}|${deletableAfter}|${timestamp}`;
+  const signature = await signData(signingKey, canonical);
+  const res = await fetch(`${BASE}/space-cloud-file/cross-owner/commit`, {
+    method: 'POST',
+    headers: { ...JSON_HEADERS, 'x-aregoland-id': actor },
+    body: JSON.stringify({
+      ...args,
+      committed_by: actor,
+      mls_epoch: args.mls_epoch ?? null,
+      deletable_after: deletableAfter || undefined,
+      signature, timestamp,
+    }),
+  });
+  return await jsonOrThrow(res, 'commitCrossOwnerFile') as {
+    space_file: SpaceCloudFile; patient_file: unknown;
+  };
+}
+
+// ── 1226b: Lösch-Anfrage-Flow (Admin-Sicht) ───────────────────────────────
+export async function listSpaceCloudFileDeleteRequests(
+  actor: string,
+  spaceId: string,
+  status: 'pending' | 'all' = 'pending',
+): Promise<SpaceCloudFileDeleteRequest[]> {
+  const params = new URLSearchParams({ space_id: spaceId, status });
+  const res = await fetch(
+    `${BASE}/space-cloud-file/delete-requests?${params.toString()}`,
+    { headers: { 'x-aregoland-id': actor } },
+  );
+  const data = await jsonOrThrow(res, 'listSpaceCloudFileDeleteRequests') as {
+    requests?: SpaceCloudFileDeleteRequest[];
+  };
+  return Array.isArray(data.requests) ? data.requests : [];
+}
+
+export async function decideSpaceCloudFileDeleteRequest(
+  signingKey: SigningKey,
+  actor: string,
+  spaceId: string,
+  requestId: string,
+  decision: 'accept' | 'reject',
+  reason: string,
+): Promise<{ decision: string; status: string }> {
+  const timestamp = Date.now();
+  const cleanReason = (reason || '').slice(0, 500);
+  const canonical = `space-cloud-file-delete-request-decide|${requestId}|${actor}|${decision}|${cleanReason}|${timestamp}`;
+  const signature = await signData(signingKey, canonical);
+  const res = await fetch(
+    `${BASE}/space-cloud-file/delete-request/${encodeURIComponent(requestId)}/decide`,
+    {
+      method: 'POST',
+      headers: { ...JSON_HEADERS, 'x-aregoland-id': actor },
+      body: JSON.stringify({
+        space_id: spaceId,
+        decided_by: actor,
+        decision,
+        reason: cleanReason,
+        signature, timestamp,
+      }),
+    },
+  );
+  return await jsonOrThrow(res, 'decideSpaceCloudFileDeleteRequest') as {
+    decision: string; status: string;
+  };
 }
 
 // ── 1224b: Provider-Chain pro Haus-Top-Ordner ──────────────────────────────

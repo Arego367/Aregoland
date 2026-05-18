@@ -232,7 +232,7 @@ async function run() {
   const fileId = uploadResp.file_id || `scfile-manual-${Date.now()}`;
   const storageKey = uploadResp.storage_key || `space-cloud/${SPACE_ID}/${fileId}`;
   ts = Date.now();
-  canonical = `space-cloud-file-commit|${SPACE_ID}|${FOUNDER}|${fileId}|${sub.id}|${storageKey}|||${ts}`;
+  canonical = `space-cloud-file-commit|${SPACE_ID}|${FOUNDER}|${fileId}|${sub.id}|${storageKey}||||${ts}`;
   sig = await signCanonical(founderIdent.privateKey, canonical);
   res = await fetch(`${BASE}/space-cloud-file/commit`, {
     method: 'POST',
@@ -331,7 +331,7 @@ async function run() {
   const epochValue = 7;
   ts = Date.now();
   // 1224b: zusätzlicher leerer Provider-Slot zwischen epoch und ts.
-  canonical = `space-cloud-file-commit|${SPACE_ID}|${FOUNDER}|${fileIdMls}|${mlsTop.id}|${storageKeyMls}|${epochValue}||${ts}`;
+  canonical = `space-cloud-file-commit|${SPACE_ID}|${FOUNDER}|${fileIdMls}|${mlsTop.id}|${storageKeyMls}|${epochValue}|||${ts}`;
   sig = await signCanonical(founderIdent.privateKey, canonical);
   res = await fetch(`${BASE}/space-cloud-file/commit`, {
     method: 'POST',
@@ -367,7 +367,7 @@ async function run() {
   const fileIdSpoof = `scfile-spoof-${Date.now()}`;
   const storageKeySpoof = `space-cloud/${SPACE_ID}/${fileIdSpoof}`;
   ts = Date.now();
-  canonical = `space-cloud-file-commit|${SPACE_ID}|${FOUNDER}|${fileIdSpoof}|${mlsTop.id}|${storageKeySpoof}|5||${ts}`;
+  canonical = `space-cloud-file-commit|${SPACE_ID}|${FOUNDER}|${fileIdSpoof}|${mlsTop.id}|${storageKeySpoof}|5|||${ts}`;
   sig = await signCanonical(founderIdent.privateKey, canonical);
   res = await fetch(`${BASE}/space-cloud-file/commit`, {
     method: 'POST',
@@ -390,7 +390,7 @@ async function run() {
   ts = Date.now();
   const fileId2 = `scfile-tree-${Date.now()}`;
   const storageKey2 = `space-cloud/${SPACE_ID}/${fileId2}`;
-  canonical = `space-cloud-file-commit|${SPACE_ID}|${FOUNDER}|${fileId2}|${sub.id}|${storageKey2}|||${ts}`;
+  canonical = `space-cloud-file-commit|${SPACE_ID}|${FOUNDER}|${fileId2}|${sub.id}|${storageKey2}||||${ts}`;
   sig = await signCanonical(founderIdent.privateKey, canonical);
   res = await fetch(`${BASE}/space-cloud-file/commit`, {
     method: 'POST',
@@ -528,7 +528,7 @@ async function run() {
 
   ts = Date.now();
   const badKey = `space-cloud/evil-space/scfile-evil`;
-  canonical = `space-cloud-file-commit|${SPACE_ID}|${FOUNDER}|scfile-evil|${tmp.id}|${badKey}|||${ts}`;
+  canonical = `space-cloud-file-commit|${SPACE_ID}|${FOUNDER}|scfile-evil|${tmp.id}|${badKey}||||${ts}`;
   sig = await signCanonical(founderIdent.privateKey, canonical);
   res = await fetch(`${BASE}/space-cloud-file/commit`, {
     method: 'POST',
@@ -628,7 +628,7 @@ async function run() {
   const fileChainId = `scfile-chain-${Date.now()}`;
   const storageKeyChain = `space-cloud/${SPACE_ID}/${fileChainId}`;
   cts = Date.now();
-  ccanon = `space-cloud-file-commit|${SPACE_ID}|${FOUNDER}|${fileChainId}|${chainTop.id}|${storageKeyChain}||aregoland-hetzner|${cts}`;
+  ccanon = `space-cloud-file-commit|${SPACE_ID}|${FOUNDER}|${fileChainId}|${chainTop.id}|${storageKeyChain}||aregoland-hetzner||${cts}`;
   csig = await signCanonical(founderIdent.privateKey, ccanon);
   res = await fetch(`${BASE}/space-cloud-file/commit`, {
     method: 'POST',
@@ -651,7 +651,7 @@ async function run() {
   const fileSpoofId = `scfile-spoof-prov-${Date.now()}`;
   const storageKeySpoof2 = `space-cloud/${SPACE_ID}/${fileSpoofId}`;
   cts = Date.now();
-  ccanon = `space-cloud-file-commit|${SPACE_ID}|${FOUNDER}|${fileSpoofId}|${chainTop.id}|${storageKeySpoof2}|||${cts}`;
+  ccanon = `space-cloud-file-commit|${SPACE_ID}|${FOUNDER}|${fileSpoofId}|${chainTop.id}|${storageKeySpoof2}||||${cts}`;
   csig = await signCanonical(founderIdent.privateKey, ccanon);
   res = await fetch(`${BASE}/space-cloud-file/commit`, {
     method: 'POST',

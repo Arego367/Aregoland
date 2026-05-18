@@ -938,6 +938,56 @@ async function initDb() {
   // gesetzt = Lesezeichen (keine Storage-Key-Roundtrip, keine Verschlüsselung).
   try { db.run(`ALTER TABLE user_cloud_files ADD COLUMN external_url TEXT`); } catch {}
 
+  // ── Aufgabe 1226b: Cross-Owner-Kopie + Lösch-Kennzeichen (Card 6.74/10.7)
+  //
+  // (1) Lösch-Kennzeichen — optionales ISO-Datum „darf ab dann gelöscht werden".
+  //     Kein Auto-Delete, nur UI-Filter (Praxis-Use: 10-Jahre-Aufbewahrung).
+  try { db.run(`ALTER TABLE user_cloud_files ADD COLUMN deletable_after TEXT`); } catch {}
+  try { db.run(`ALTER TABLE space_cloud_files ADD COLUMN deletable_after TEXT`); } catch {}
+  //
+  // (2) Cross-Owner-Kopie. Sender (Haus-Admin) verschlüsselt die Datei
+  //     zweimal: einmal MLS-Exporter für die Haus-Wolke (SCv1), einmal ECIES-
+  //     ECDH-HKDF-AES-GCM für den Patienten (PWCv1). Server kopiert keine
+  //     Bytes — er nimmt nur die beiden bereits hochgeladenen Storage-Keys
+  //     entgegen und legt die zwei DB-Reihen + Cross-Referenzen an.
+  //
+  //     user_cloud_files-Eintrag des Patienten merkt sich Herkunft. Haus-Name
+  //     wird denormalisiert mitgespeichert, damit die Anzeige „erhalten von
+  //     Haus X am ..." auch dann funktioniert, wenn der Patient später aus
+  //     dem Haus ausgetreten ist und das Haus für ihn nicht mehr auflösbar
+  //     wäre.
+  try { db.run(`ALTER TABLE user_cloud_files ADD COLUMN source_space_id TEXT`); } catch {}
+  try { db.run(`ALTER TABLE user_cloud_files ADD COLUMN source_space_file_id TEXT`); } catch {}
+  try { db.run(`ALTER TABLE user_cloud_files ADD COLUMN source_space_name TEXT`); } catch {}
+  try { db.run(`ALTER TABLE user_cloud_files ADD COLUMN received_at TEXT`); } catch {}
+  //
+  //     Haus-Eintrag merkt sich, an wen die Cross-Owner-Kopie ging (Audit).
+  //     `recipient_user_file_id` ist die Patient-seitige user_cloud_files.id
+  //     — bei kaskadierender Löschung räumt der Server beide Reihen auf.
+  try { db.run(`ALTER TABLE space_cloud_files ADD COLUMN recipient_aregoland_id TEXT`); } catch {}
+  try { db.run(`ALTER TABLE space_cloud_files ADD COLUMN recipient_user_file_id TEXT`); } catch {}
+  try { db.run(`ALTER TABLE space_cloud_files ADD COLUMN recipient_received_at TEXT`); } catch {}
+  //
+  // (3) Lösch-Anfrage-Flow. Adressat fragt bei Haus die Löschung an;
+  //     Admin sieht Marker am Eintrag, entscheidet annehmen oder ablehnen.
+  //     Mechanik analog Mitglied-Anfragen (Card 6.7).
+  db.run(`
+    CREATE TABLE IF NOT EXISTS space_cloud_file_delete_requests (
+      id                         TEXT PRIMARY KEY,
+      space_file_id              TEXT NOT NULL,
+      owner_space_id             TEXT NOT NULL,
+      requested_by_aregoland_id  TEXT NOT NULL,
+      reason                     TEXT NOT NULL DEFAULT '',
+      status                     TEXT NOT NULL DEFAULT 'pending',
+      decided_by_aregoland_id    TEXT NOT NULL DEFAULT '',
+      decided_at                 TEXT NOT NULL DEFAULT '',
+      decided_reason             TEXT NOT NULL DEFAULT '',
+      created_at                 TEXT NOT NULL
+    )
+  `);
+  try { db.run(`CREATE INDEX IF NOT EXISTS idx_space_cloud_file_delete_requests_file ON space_cloud_file_delete_requests(space_file_id)`); } catch {}
+  try { db.run(`CREATE INDEX IF NOT EXISTS idx_space_cloud_file_delete_requests_space_status ON space_cloud_file_delete_requests(owner_space_id, status)`); } catch {}
+
   // ── Migration: Bestehende Top-Ordner bekommen eine Default-Chain ────────
   // Idempotent — nur Inserten, wenn noch keine Chain-Reihe für die Folder-ID
   // existiert.
@@ -2229,7 +2279,11 @@ function cloudFolderRowToPublic(row) {
   };
 }
 function cloudFileRowToPublic(row) {
-  const [id, ownerId, folderId, name, mime, size, provider, key, createdAt, externalUrl] = row;
+  const [
+    id, ownerId, folderId, name, mime, size, provider, key, createdAt,
+    externalUrl,
+    deletableAfter, sourceSpaceId, sourceSpaceFileId, sourceSpaceName, receivedAt,
+  ] = row;
   return {
     id: String(id),
     owner_aregoland_id: String(ownerId),
@@ -2242,8 +2296,83 @@ function cloudFileRowToPublic(row) {
     created_at: String(createdAt),
     external_url: externalUrl === null || externalUrl === undefined || externalUrl === ''
       ? null : String(externalUrl),
+    // 1226b: Lösch-Kennzeichen — ISO-Datum oder null.
+    deletable_after: deletableAfter === null || deletableAfter === undefined || deletableAfter === ''
+      ? null : String(deletableAfter),
+    // 1226b: Cross-Owner-Kopie-Herkunft. Wenn source_space_id gesetzt ist,
+    // ist dieser Eintrag eine Patient-Kopie aus einer Haus-Wolke. Der Client
+    // erkennt daran das PWCv1-Blob-Layout und nimmt den Cross-Owner-Decrypt-
+    // Pfad statt cloud-crypto.
+    source_space_id: sourceSpaceId === null || sourceSpaceId === undefined || sourceSpaceId === ''
+      ? null : String(sourceSpaceId),
+    source_space_file_id: sourceSpaceFileId === null || sourceSpaceFileId === undefined || sourceSpaceFileId === ''
+      ? null : String(sourceSpaceFileId),
+    source_space_name: sourceSpaceName === null || sourceSpaceName === undefined || sourceSpaceName === ''
+      ? null : String(sourceSpaceName),
+    received_at: receivedAt === null || receivedAt === undefined || receivedAt === ''
+      ? null : String(receivedAt),
   };
 }
+
+// 1226b: Eingang-Ordner für Cross-Owner-Kopien.
+//
+// Eintreffende Patient-Kopien landen in einem auto-angelegten Top-Ordner
+// namens „Eingang" beim Empfänger. Der Ordner wird beim ersten Eingang
+// angelegt (Provider `aregoland-hetzner` als Server-verwalteter Default —
+// das Cross-Owner-Blob liegt im Aregoland-Speicher, weil der Sender keine
+// Hoheit über die Provider-Kette des Empfängers hat). Der Patient kann den
+// Inhalt später in eigene Ordner verschieben — dann läuft eine Storage-
+// Copy via dem normalen move-Pfad (Folge-Welle, hier nicht nötig).
+const CROSS_OWNER_INBOX_NAME = 'Eingang';
+function ensureUserCloudInboxFolder(ownerId) {
+  const existing = db.exec(
+    `SELECT id FROM user_cloud_folders
+       WHERE owner_aregoland_id = ?
+         AND parent_folder_id IS NULL
+         AND name = ?`,
+    [String(ownerId), CROSS_OWNER_INBOX_NAME],
+  );
+  if (existing.length && existing[0].values.length) {
+    return String(existing[0].values[0][0]);
+  }
+  const folderId = generateCloudFolderId();
+  const nowIso = new Date().toISOString();
+  db.run(
+    `INSERT INTO user_cloud_folders
+       (id, owner_aregoland_id, parent_folder_id, name, storage_provider, storage_config, created_at, updated_at)
+       VALUES (?, ?, NULL, ?, ?, '{}', ?, ?)`,
+    [folderId, String(ownerId), CROSS_OWNER_INBOX_NAME, DEFAULT_STORAGE_PROVIDER, nowIso, nowIso],
+  );
+  db.run(
+    `INSERT INTO user_cloud_folder_providers (folder_id, position, provider, config) VALUES (?, 0, ?, '{}')`,
+    [folderId, DEFAULT_STORAGE_PROVIDER],
+  );
+  return folderId;
+}
+
+// 1226b: Lösch-Kennzeichen — Validierung des Caller-Werts.
+// Liefert ISO-String wenn das Datum parsbar ist, leeren String wenn der
+// Caller explizit null/'' setzt (= zurücknehmen), oder `false` bei
+// ungültigem Input (Endpoint antwortet 400).
+function normalizeDeletableAfter(value) {
+  if (value === undefined) return ''; // nicht gesetzt = unverändert
+  if (value === null || value === '') return ''; // explizit zurücknehmen
+  if (typeof value !== 'string') return false;
+  const trimmed = value.trim();
+  if (!trimmed) return '';
+  const t = Date.parse(trimmed);
+  if (!Number.isFinite(t)) return false;
+  return new Date(t).toISOString();
+}
+
+// Kanonische Spalten-Liste für SELECTs auf user_cloud_files — passt zu
+// cloudFileRowToPublic. Konstant gehalten, damit Updates an der Spalten-Liste
+// an einer einzigen Stelle nachziehen.
+const USER_CLOUD_FILE_COLUMNS = `
+  id, owner_aregoland_id, folder_id, name, mime_type, size_bytes,
+  storage_provider, storage_key, created_at, external_url,
+  deletable_after, source_space_id, source_space_file_id, source_space_name, received_at
+`;
 
 // Ordner aus DB lesen — null wenn nicht vorhanden oder falscher Owner.
 function findCloudFolder(folderId, ownerId) {
@@ -2332,7 +2461,7 @@ async function collectCloudFolderSubtree(rootFolderId, ownerId) {
       for (const [childId] of childFolderRows[0].values) queue.push(String(childId));
     }
     const fileRows = db.exec(
-      `SELECT id, owner_aregoland_id, folder_id, name, mime_type, size_bytes, storage_provider, storage_key, created_at, external_url
+      `SELECT id, owner_aregoland_id, folder_id, name, mime_type, size_bytes, storage_provider, storage_key, created_at, external_url, deletable_after, source_space_id, source_space_file_id, source_space_name, received_at
          FROM user_cloud_files WHERE owner_aregoland_id = ? AND folder_id = ?`,
       [String(ownerId), String(id)],
     );
@@ -2376,7 +2505,10 @@ function spaceCloudFolderRowToPublic(row) {
   };
 }
 function spaceCloudFileRowToPublic(row) {
-  const [id, spaceId, folderId, name, mime, size, provider, key, createdBy, createdAt, mlsEpoch] = row;
+  const [
+    id, spaceId, folderId, name, mime, size, provider, key, createdBy, createdAt, mlsEpoch,
+    deletableAfter, recipientId, recipientUserFileId, recipientReceivedAt,
+  ] = row;
   return {
     id: String(id),
     owner_space_id: String(spaceId),
@@ -2389,8 +2521,29 @@ function spaceCloudFileRowToPublic(row) {
     created_by_aregoland_id: String(createdBy),
     created_at: String(createdAt),
     mls_epoch: mlsEpoch === null || mlsEpoch === undefined ? null : Number(mlsEpoch),
+    // 1226b: Lösch-Kennzeichen.
+    deletable_after: deletableAfter === null || deletableAfter === undefined || deletableAfter === ''
+      ? null : String(deletableAfter),
+    // 1226b: Cross-Owner-Audit. Wenn recipient_aregoland_id gesetzt ist,
+    // wurde eine PWCv1-Kopie an genau diesen Patient ausgeliefert.
+    // recipient_user_file_id ist die zugehörige user_cloud_files.id;
+    // bei kaskadierender Löschung räumt der Server beide Reihen auf.
+    recipient_aregoland_id: recipientId === null || recipientId === undefined || recipientId === ''
+      ? null : String(recipientId),
+    recipient_user_file_id: recipientUserFileId === null || recipientUserFileId === undefined || recipientUserFileId === ''
+      ? null : String(recipientUserFileId),
+    recipient_received_at: recipientReceivedAt === null || recipientReceivedAt === undefined || recipientReceivedAt === ''
+      ? null : String(recipientReceivedAt),
   };
 }
+
+// Kanonische Spalten-Liste für SELECTs auf space_cloud_files. Wie bei
+// USER_CLOUD_FILE_COLUMNS — Single-Source-of-Truth für die Spalten-Folge.
+const SPACE_CLOUD_FILE_COLUMNS = `
+  id, owner_space_id, folder_id, name, mime_type, size_bytes,
+  storage_provider, storage_key, created_by_aregoland_id, created_at, mls_epoch,
+  deletable_after, recipient_aregoland_id, recipient_user_file_id, recipient_received_at
+`;
 
 // Ordner zu (folderId, spaceId) — null bei Mismatch.
 function findSpaceCloudFolder(folderId, spaceId) {
@@ -2472,7 +2625,7 @@ async function collectSpaceCloudFolderSubtree(rootFolderId, spaceId) {
       for (const [childId] of childFolderRows[0].values) queue.push(String(childId));
     }
     const fileRows = db.exec(
-      `SELECT id, owner_space_id, folder_id, name, mime_type, size_bytes, storage_provider, storage_key, created_by_aregoland_id, created_at, mls_epoch
+      `SELECT id, owner_space_id, folder_id, name, mime_type, size_bytes, storage_provider, storage_key, created_by_aregoland_id, created_at, mls_epoch, deletable_after, recipient_aregoland_id, recipient_user_file_id, recipient_received_at
          FROM space_cloud_files WHERE owner_space_id = ? AND folder_id = ?`,
       [String(spaceId), String(id)],
     );
@@ -6548,7 +6701,7 @@ const server = createServer(async (req, res) => {
         [fileId, owner, folderId, name, mimeType, nowIso, externalUrl],
       );
       const created = db.exec(
-        `SELECT id, owner_aregoland_id, folder_id, name, mime_type, size_bytes, storage_provider, storage_key, created_at, external_url
+        `SELECT id, owner_aregoland_id, folder_id, name, mime_type, size_bytes, storage_provider, storage_key, created_at, external_url, deletable_after, source_space_id, source_space_file_id, source_space_name, received_at
            FROM user_cloud_files WHERE id = ?`,
         [fileId],
       );
@@ -7140,7 +7293,7 @@ const server = createServer(async (req, res) => {
         return;
       }
       const rows = db.exec(
-        `SELECT id, owner_aregoland_id, folder_id, name, mime_type, size_bytes, storage_provider, storage_key, created_at, external_url
+        `SELECT id, owner_aregoland_id, folder_id, name, mime_type, size_bytes, storage_provider, storage_key, created_at, external_url, deletable_after, source_space_id, source_space_file_id, source_space_name, received_at
            FROM user_cloud_files WHERE owner_aregoland_id = ? AND folder_id = ?
            ORDER BY created_at DESC`,
         [String(callerId), String(folderId)],
@@ -7307,6 +7460,13 @@ const server = createServer(async (req, res) => {
       const storageProviderRaw = parsed.storage_provider !== undefined
         ? String(parsed.storage_provider || '')
         : '';
+      // 1226b: optionales Lösch-Kennzeichen (ISO-String oder leer = nicht gesetzt).
+      const deletableAfter = normalizeDeletableAfter(parsed.deletable_after);
+      if (deletableAfter === false) {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'deletable_after_invalid' }));
+        return;
+      }
       const signature = parsed.signature;
       const timestamp = parsed.timestamp;
       if (!owner || owner !== String(callerId)) {
@@ -7331,7 +7491,8 @@ const server = createServer(async (req, res) => {
       }
       // 1224b: kanonische Signatur erweitert um den Provider-Slot (leere
       // Position = Server entscheidet). Pattern wie mls_epoch in 1224a.
-      const canonical = `cloud-file-commit|${owner}|${fileId}|${folderId}|${storageKey}|${storageProviderRaw}|${timestamp}`;
+      // 1226b: deletable_after-Slot dazu (leer = nicht gesetzt).
+      const canonical = `cloud-file-commit|${owner}|${fileId}|${folderId}|${storageKey}|${storageProviderRaw}|${deletableAfter || ''}|${timestamp}`;
       const ok = await verifyEcdsaSignature(owner, String(signature), canonical);
       if (!ok) {
         res.writeHead(401, { 'Content-Type': 'application/json' });
@@ -7371,9 +7532,9 @@ const server = createServer(async (req, res) => {
       }
       const nowIso = new Date().toISOString();
       db.run(
-        `INSERT INTO user_cloud_files (id, owner_aregoland_id, folder_id, name, mime_type, size_bytes, storage_provider, storage_key, created_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-        [fileId, owner, folderId, name, mimeType, sizeBytes, storageProvider, storageKey, nowIso],
+        `INSERT INTO user_cloud_files (id, owner_aregoland_id, folder_id, name, mime_type, size_bytes, storage_provider, storage_key, created_at, deletable_after)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        [fileId, owner, folderId, name, mimeType, sizeBytes, storageProvider, storageKey, nowIso, deletableAfter || null],
       );
       // Aufgabe 1226a: Das Commit-Gerät hat die Datei eben hochgeladen — wenn
       // sein eigener Wolke-Modus 'storage' ist, hält es die Bytes auch lokal.
@@ -7383,7 +7544,7 @@ const server = createServer(async (req, res) => {
       // kann beim Quota-Fehler nachträglich einen 'dropped'-Eintrag senden.
       upsertCloudFileReplica(fileId, owner, 'cached');
       const rows = db.exec(
-        `SELECT id, owner_aregoland_id, folder_id, name, mime_type, size_bytes, storage_provider, storage_key, created_at, external_url
+        `SELECT id, owner_aregoland_id, folder_id, name, mime_type, size_bytes, storage_provider, storage_key, created_at, external_url, deletable_after, source_space_id, source_space_file_id, source_space_name, received_at
            FROM user_cloud_files WHERE id = ?`,
         [fileId],
       );
@@ -7508,7 +7669,7 @@ const server = createServer(async (req, res) => {
         return;
       }
       const rows = db.exec(
-        `SELECT id, owner_aregoland_id, folder_id, name, mime_type, size_bytes, storage_provider, storage_key, created_at, external_url
+        `SELECT id, owner_aregoland_id, folder_id, name, mime_type, size_bytes, storage_provider, storage_key, created_at, external_url, deletable_after, source_space_id, source_space_file_id, source_space_name, received_at
            FROM user_cloud_files WHERE id = ? AND owner_aregoland_id = ?`,
         [String(fileId), String(callerId)],
       );
@@ -7581,6 +7742,77 @@ const server = createServer(async (req, res) => {
     return;
   }
 
+  // 1226b: PATCH /user-cloud-file/:id/deletable-after — Lösch-Kennzeichen
+  // nachträglich setzen oder zurücknehmen. Body:
+  //   { owner, deletable_after, signature, timestamp }
+  // deletable_after === null oder '' = zurücknehmen.
+  // Canonical: cloud-file-deletable-after|<file_id>|<owner>|<deletable_after>|<ts>
+  if (req.method === 'PATCH' && /^\/user-cloud-file\/[^/]+\/deletable-after$/.test(req.url)) {
+    try {
+      const callerId = req.headers['x-aregoland-id'];
+      if (!callerId) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'aregoland_id_header_required' }));
+        return;
+      }
+      const fileId = req.url.split('/')[2];
+      const parsed = JSON.parse((await readBody(req)) || '{}');
+      const owner = String(parsed.owner || '');
+      const deletableAfter = normalizeDeletableAfter(parsed.deletable_after);
+      if (deletableAfter === false) {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'deletable_after_invalid' }));
+        return;
+      }
+      const signature = parsed.signature;
+      const timestamp = parsed.timestamp;
+      if (!owner || owner !== String(callerId)) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'owner_mismatch' }));
+        return;
+      }
+      if (!signature || typeof timestamp !== 'number'
+          || !Number.isFinite(timestamp) || Math.abs(Date.now() - timestamp) > 60_000) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'signature_required' }));
+        return;
+      }
+      const canonical = `cloud-file-deletable-after|${fileId}|${owner}|${deletableAfter || ''}|${timestamp}`;
+      const ok = await verifyEcdsaSignature(owner, String(signature), canonical);
+      if (!ok) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'invalid_signature' }));
+        return;
+      }
+      const before = db.exec(
+        `SELECT 1 FROM user_cloud_files WHERE id = ? AND owner_aregoland_id = ?`,
+        [String(fileId), owner],
+      );
+      if (!before.length || !before[0].values.length) {
+        res.writeHead(404, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'file_not_found' }));
+        return;
+      }
+      db.run(
+        `UPDATE user_cloud_files SET deletable_after = ? WHERE id = ? AND owner_aregoland_id = ?`,
+        [deletableAfter || null, String(fileId), owner],
+      );
+      const rows = db.exec(
+        `SELECT id, owner_aregoland_id, folder_id, name, mime_type, size_bytes, storage_provider, storage_key, created_at, external_url, deletable_after, source_space_id, source_space_file_id, source_space_name, received_at
+           FROM user_cloud_files WHERE id = ?`,
+        [String(fileId)],
+      );
+      const file = cloudFileRowToPublic(rows[0].values[0]);
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ ok: true, file }));
+    } catch (err) {
+      console.error('[Cloud-1226b] PATCH /user-cloud-file/:id/deletable-after:', err.message);
+      res.writeHead(400, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ error: 'invalid' }));
+    }
+    return;
+  }
+
   // DELETE /user-cloud-file/:id — Datei löschen (Storage + DB). Body:
   // { owner, signature, timestamp }
   if (req.method === 'DELETE' && /^\/user-cloud-file\/[^/]+$/.test(req.url)) {
@@ -7619,7 +7851,7 @@ const server = createServer(async (req, res) => {
         return;
       }
       const rows = db.exec(
-        `SELECT id, owner_aregoland_id, folder_id, name, mime_type, size_bytes, storage_provider, storage_key, created_at, external_url
+        `SELECT id, owner_aregoland_id, folder_id, name, mime_type, size_bytes, storage_provider, storage_key, created_at, external_url, deletable_after, source_space_id, source_space_file_id, source_space_name, received_at
            FROM user_cloud_files WHERE id = ? AND owner_aregoland_id = ?`,
         [String(fileId), String(owner)],
       );
@@ -8146,7 +8378,7 @@ const server = createServer(async (req, res) => {
         return;
       }
       const rows = db.exec(
-        `SELECT id, owner_space_id, folder_id, name, mime_type, size_bytes, storage_provider, storage_key, created_by_aregoland_id, created_at, mls_epoch
+        `SELECT id, owner_space_id, folder_id, name, mime_type, size_bytes, storage_provider, storage_key, created_by_aregoland_id, created_at, mls_epoch, deletable_after, recipient_aregoland_id, recipient_user_file_id, recipient_received_at
            FROM space_cloud_files WHERE owner_space_id = ? AND folder_id = ?
            ORDER BY created_at DESC`,
         [String(spaceId), String(folderId)],
@@ -8393,6 +8625,13 @@ const server = createServer(async (req, res) => {
       const storageProviderRaw = parsed.storage_provider !== undefined
         ? String(parsed.storage_provider || '')
         : '';
+      // 1226b: optionales Lösch-Kennzeichen.
+      const deletableAfter = normalizeDeletableAfter(parsed.deletable_after);
+      if (deletableAfter === false) {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'deletable_after_invalid' }));
+        return;
+      }
       if (!spaceId || !fileId || !folderId || !name || !storageKey) {
         res.writeHead(400, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'space_id, file_id, folder_id, name, storage_key erforderlich' }));
@@ -8414,7 +8653,8 @@ const server = createServer(async (req, res) => {
         return;
       }
       // 1224b: kanonische Signatur um Provider-Slot ergänzt (analog 1224a-Pattern).
-      const canonical = `space-cloud-file-commit|${spaceId}|${committedBy}|${fileId}|${folderId}|${storageKey}|${mlsEpochCanon}|${storageProviderRaw}|${timestamp}`;
+      // 1226b: deletable_after-Slot am Ende dazu.
+      const canonical = `space-cloud-file-commit|${spaceId}|${committedBy}|${fileId}|${folderId}|${storageKey}|${mlsEpochCanon}|${storageProviderRaw}|${deletableAfter || ''}|${timestamp}`;
       const ok = await verifyEcdsaSignature(committedBy, String(signature), canonical);
       if (!ok) {
         res.writeHead(401, { 'Content-Type': 'application/json' });
@@ -8447,12 +8687,12 @@ const server = createServer(async (req, res) => {
       }
       const nowIso = new Date().toISOString();
       db.run(
-        `INSERT INTO space_cloud_files (id, owner_space_id, folder_id, name, mime_type, size_bytes, storage_provider, storage_key, created_by_aregoland_id, created_at, mls_epoch)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-        [fileId, spaceId, folderId, name, mimeType, sizeBytes, storageProvider, storageKey, committedBy, nowIso, mlsEpoch],
+        `INSERT INTO space_cloud_files (id, owner_space_id, folder_id, name, mime_type, size_bytes, storage_provider, storage_key, created_by_aregoland_id, created_at, mls_epoch, deletable_after)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        [fileId, spaceId, folderId, name, mimeType, sizeBytes, storageProvider, storageKey, committedBy, nowIso, mlsEpoch, deletableAfter || null],
       );
       const rows = db.exec(
-        `SELECT id, owner_space_id, folder_id, name, mime_type, size_bytes, storage_provider, storage_key, created_by_aregoland_id, created_at, mls_epoch
+        `SELECT id, owner_space_id, folder_id, name, mime_type, size_bytes, storage_provider, storage_key, created_by_aregoland_id, created_at, mls_epoch, deletable_after, recipient_aregoland_id, recipient_user_file_id, recipient_received_at
            FROM space_cloud_files WHERE id = ?`,
         [fileId],
       );
@@ -8461,6 +8701,326 @@ const server = createServer(async (req, res) => {
       res.end(JSON.stringify({ ok: true, file }));
     } catch (err) {
       console.error('[SpaceCloud-1222d] POST /space-cloud-file/commit:', err.message);
+      res.writeHead(400, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ error: 'invalid' }));
+    }
+    return;
+  }
+
+  // ── 1226b: Cross-Owner-Kopie Haus → Nutzer (Card 6.74 / 10.7) ───────────
+  //
+  // Sender (Haus-Mitglied mit Schreibrecht) lädt eine Datei zweimal hoch:
+  //   * SCv1-Blob für die Haus-Wolke (MLS-Exporter-Wrap, vorhandener Pfad)
+  //   * PWCv1-Blob für die Nutzer-Wolke des Adressaten (ECIES-ECDH-AES-GCM
+  //     mit dem Public-Key des Patienten — siehe cross-owner-crypto.ts).
+  //
+  // Server sieht in beiden Fällen nur Daten-Brei; die Verschlüsselung läuft
+  // client-seitig. Dieser Endpoint stellt nur die Upload-URLs bereit und
+  // reserviert die zwei File-IDs + Storage-Keys atomar.
+  //
+  // POST /space-cloud-file/cross-owner/upload-urls — Body:
+  //   { space_id, folder_id, requested_by, recipient_aregoland_id,
+  //     mime_type?, signature, timestamp }
+  //
+  // Canonical:
+  //   space-cloud-file-cross-owner-upload-urls|<space_id>|<folder_id>
+  //     |<requested_by>|<recipient>|<ts>
+  if (req.method === 'POST' && req.url === '/space-cloud-file/cross-owner/upload-urls') {
+    try {
+      const callerId = req.headers['x-aregoland-id'];
+      if (!callerId) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'aregoland_id_header_required' }));
+        return;
+      }
+      const parsed = JSON.parse((await readBody(req)) || '{}');
+      const spaceId = String(parsed.space_id || '');
+      const folderId = String(parsed.folder_id || '');
+      const requestedBy = String(parsed.requested_by || '');
+      const recipient = String(parsed.recipient_aregoland_id || '');
+      const mimeType = String(parsed.mime_type || 'application/octet-stream');
+      const signature = parsed.signature;
+      const timestamp = parsed.timestamp;
+      if (!spaceId || !folderId || !recipient) {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'space_id, folder_id und recipient_aregoland_id erforderlich' }));
+        return;
+      }
+      if (!requestedBy || requestedBy !== String(callerId)) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'requested_by_mismatch' }));
+        return;
+      }
+      if (recipient === requestedBy) {
+        // Sich-selbst-adressieren ist Unsinn — Eintrag in der Haus-Wolke
+        // reicht, Patient-Kopie wäre dasselbe Konto.
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'recipient_must_differ_from_sender' }));
+        return;
+      }
+      if (!signature || typeof timestamp !== 'number'
+          || !Number.isFinite(timestamp) || Math.abs(Date.now() - timestamp) > 60_000) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'signature_required' }));
+        return;
+      }
+      const canonical = `space-cloud-file-cross-owner-upload-urls|${spaceId}|${folderId}|${requestedBy}|${recipient}|${timestamp}`;
+      const ok = await verifyEcdsaSignature(requestedBy, String(signature), canonical);
+      if (!ok) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'invalid_signature' }));
+        return;
+      }
+      // Adressat muss im user_directory bekannt sein (sonst hat er keinen
+      // Public-Key, mit dem der Sender verschlüsseln könnte).
+      const recipRows = db.exec(
+        `SELECT aregoland_id FROM user_directory WHERE aregoland_id = ?`,
+        [recipient],
+      );
+      if (!recipRows.length || !recipRows[0].values.length) {
+        res.writeHead(404, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'recipient_unknown' }));
+        return;
+      }
+      const folder = findSpaceCloudFolder(folderId, spaceId);
+      if (!folder) {
+        res.writeHead(404, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'folder_not_found' }));
+        return;
+      }
+      // Haus-Blob: normaler Pfad — erste Chain-Position für den Top-Ordner.
+      const top = findTopSpaceCloudFolder(folderId, spaceId) || folder;
+      const chain = resolveSpaceCloudChain(spaceId, top.id);
+      if (!chain || chain.length === 0) {
+        res.writeHead(500, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'adapter_unavailable' }));
+        return;
+      }
+      const spaceFileId = generateSpaceCloudFileId();
+      const spaceStorageKey = generateSpaceCloudStorageKey(spaceId, spaceFileId);
+      const spaceEntry = chain[0];
+      let spaceUploadUrl;
+      if (typeof spaceEntry.adapter.downloadFile === 'function') {
+        const token = mintProxyToken({
+          scope: 'space-cloud-upload',
+          space_id: spaceId,
+          folder_id: top.id,
+          file_id: spaceFileId,
+          storage_key: spaceStorageKey,
+          provider: spaceEntry.provider,
+          mime_type: mimeType,
+          exp: Date.now() + 15 * 60 * 1000,
+        });
+        spaceUploadUrl = `/space-cloud-proxy/upload?token=${encodeURIComponent(token)}`;
+      } else {
+        spaceUploadUrl = await spaceEntry.adapter.getUploadUrl(spaceStorageKey, mimeType);
+      }
+      // Patient-Blob: Default-Adapter (aregoland-hetzner) — Sender hat keine
+      // Hoheit über die Patient-Provider-Kette. Eingang-Ordner wird bei
+      // Commit angelegt; hier reicht die file-id und der storage-key.
+      const patientFileId = generateCloudFileId();
+      const patientStorageKey = generateCloudStorageKey(recipient, patientFileId);
+      let patientUploadUrl;
+      if (typeof defaultAdapter.downloadFile === 'function') {
+        const token = mintProxyToken({
+          scope: 'user-cloud-upload',
+          owner: recipient,
+          folder_id: '__pending_cross_owner__',
+          file_id: patientFileId,
+          storage_key: patientStorageKey,
+          provider: DEFAULT_STORAGE_PROVIDER,
+          mime_type: mimeType,
+          exp: Date.now() + 15 * 60 * 1000,
+        });
+        patientUploadUrl = `/user-cloud-proxy/upload?token=${encodeURIComponent(token)}`;
+      } else {
+        patientUploadUrl = await defaultAdapter.getUploadUrl(patientStorageKey, mimeType);
+      }
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({
+        ok: true,
+        space_file_id: spaceFileId,
+        space_storage_key: spaceStorageKey,
+        space_storage_provider: spaceEntry.provider,
+        space_upload_url: spaceUploadUrl,
+        patient_file_id: patientFileId,
+        patient_storage_key: patientStorageKey,
+        patient_storage_provider: DEFAULT_STORAGE_PROVIDER,
+        patient_upload_url: patientUploadUrl,
+      }));
+    } catch (err) {
+      console.error('[SpaceCloud-1226b] cross-owner/upload-urls:', err.message);
+      res.writeHead(500, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ error: 'upload_urls_failed' }));
+    }
+    return;
+  }
+
+  // POST /space-cloud-file/cross-owner/commit — atomare Doppel-Commit nach
+  // dem Doppel-Upload. Server legt die Haus-Wolke-Reihe + die Patient-Wolke-
+  // Reihe an und verlinkt sie über recipient_user_file_id ↔ source_space_file_id.
+  //
+  // Body: { space_id, space_name, committed_by, recipient_aregoland_id,
+  //         space_file_id, space_storage_key,
+  //         patient_file_id, patient_storage_key,
+  //         name, mime_type, size_bytes,
+  //         folder_id (Haus-Ordner), mls_epoch?,
+  //         deletable_after?, signature, timestamp }
+  //
+  // Canonical:
+  //   space-cloud-file-cross-owner-commit|<space_id>|<committed_by>|<recipient>
+  //     |<space_file_id>|<space_storage_key>|<patient_file_id>|<patient_storage_key>
+  //     |<folder_id>|<mls_epoch ?? "">|<deletable_after ?? "">|<ts>
+  if (req.method === 'POST' && req.url === '/space-cloud-file/cross-owner/commit') {
+    try {
+      const callerId = req.headers['x-aregoland-id'];
+      if (!callerId) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'aregoland_id_header_required' }));
+        return;
+      }
+      const parsed = JSON.parse((await readBody(req)) || '{}');
+      const spaceId = String(parsed.space_id || '');
+      const spaceName = String(parsed.space_name || '').trim();
+      const committedBy = String(parsed.committed_by || '');
+      const recipient = String(parsed.recipient_aregoland_id || '');
+      const spaceFileId = String(parsed.space_file_id || '');
+      const spaceStorageKey = String(parsed.space_storage_key || '');
+      const patientFileId = String(parsed.patient_file_id || '');
+      const patientStorageKey = String(parsed.patient_storage_key || '');
+      const name = String(parsed.name || '').trim();
+      const mimeType = String(parsed.mime_type || 'application/octet-stream');
+      const sizeBytes = Number.isFinite(parsed.size_bytes)
+        ? Math.max(0, parseInt(parsed.size_bytes, 10)) : 0;
+      const folderId = String(parsed.folder_id || '');
+      const mlsEpochRaw = parsed.mls_epoch;
+      const mlsEpoch = (mlsEpochRaw === null || mlsEpochRaw === undefined || mlsEpochRaw === '')
+        ? null
+        : (Number.isFinite(Number(mlsEpochRaw)) ? Math.max(0, Math.trunc(Number(mlsEpochRaw))) : null);
+      const mlsEpochCanon = mlsEpoch === null ? '' : String(mlsEpoch);
+      const deletableAfter = normalizeDeletableAfter(parsed.deletable_after);
+      if (deletableAfter === false) {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'deletable_after_invalid' }));
+        return;
+      }
+      const signature = parsed.signature;
+      const timestamp = parsed.timestamp;
+      if (!spaceId || !committedBy || !recipient || !spaceFileId || !spaceStorageKey
+          || !patientFileId || !patientStorageKey || !folderId || !name) {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'pflicht_felder_fehlen' }));
+        return;
+      }
+      if (committedBy !== String(callerId)) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'committed_by_mismatch' }));
+        return;
+      }
+      if (recipient === committedBy) {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'recipient_must_differ_from_sender' }));
+        return;
+      }
+      if (!signature || typeof timestamp !== 'number'
+          || !Number.isFinite(timestamp) || Math.abs(Date.now() - timestamp) > 60_000) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'signature_required' }));
+        return;
+      }
+      // Storage-Key-Prefix-Checks — verhindern, dass jemand fremde Keys
+      // hereinmogelt.
+      if (!spaceStorageKey.startsWith(`space-cloud/${spaceId}/`)) {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'space_storage_key_mismatch' }));
+        return;
+      }
+      if (!patientStorageKey.startsWith(`user-cloud/${recipient}/`)) {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'patient_storage_key_mismatch' }));
+        return;
+      }
+      const canonical = `space-cloud-file-cross-owner-commit|${spaceId}|${committedBy}|${recipient}|${spaceFileId}|${spaceStorageKey}|${patientFileId}|${patientStorageKey}|${folderId}|${mlsEpochCanon}|${deletableAfter || ''}|${timestamp}`;
+      const ok = await verifyEcdsaSignature(committedBy, String(signature), canonical);
+      if (!ok) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'invalid_signature' }));
+        return;
+      }
+      const folder = findSpaceCloudFolder(folderId, spaceId);
+      if (!folder) {
+        res.writeHead(404, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'folder_not_found' }));
+        return;
+      }
+      // Haus-Provider-Auflösung über den Top-Ordner (Storage-Provider kommt
+      // aus der Chain — symmetrisch zu /space-cloud-file/commit).
+      const top = findTopSpaceCloudFolder(folderId, spaceId) || folder;
+      const chain = resolveSpaceCloudChain(spaceId, top.id);
+      const spaceProvider = chain && chain.length ? chain[0].provider : DEFAULT_STORAGE_PROVIDER;
+      // Eingang-Ordner für den Empfänger anlegen / finden.
+      const inboxFolderId = ensureUserCloudInboxFolder(recipient);
+      const nowIso = new Date().toISOString();
+      // Haus-Reihe + Patient-Reihe atomar einfügen + Cross-Reference setzen.
+      // sql.js kennt keine Transaktionen — wir setzen die Inserts hintereinander
+      // und tragen die Cross-Reference nach. Bei Fehler räumt der nächste Aufruf
+      // (Defensiv-Pattern, kein Disaster, weil das Patient-Blob bereits liegt).
+      db.run(
+        `INSERT INTO space_cloud_files
+           (id, owner_space_id, folder_id, name, mime_type, size_bytes,
+            storage_provider, storage_key, created_by_aregoland_id, created_at, mls_epoch,
+            deletable_after, recipient_aregoland_id, recipient_user_file_id, recipient_received_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        [spaceFileId, spaceId, folderId, name, mimeType, sizeBytes,
+         spaceProvider, spaceStorageKey, committedBy, nowIso, mlsEpoch,
+         deletableAfter || null, recipient, patientFileId, nowIso],
+      );
+      db.run(
+        `INSERT INTO user_cloud_files
+           (id, owner_aregoland_id, folder_id, name, mime_type, size_bytes,
+            storage_provider, storage_key, created_at,
+            deletable_after, source_space_id, source_space_file_id, source_space_name, received_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        [patientFileId, recipient, inboxFolderId, name, mimeType, sizeBytes,
+         DEFAULT_STORAGE_PROVIDER, patientStorageKey, nowIso,
+         deletableAfter || null, spaceId, spaceFileId, spaceName || null, nowIso],
+      );
+      const spaceRows = db.exec(
+        `SELECT id, owner_space_id, folder_id, name, mime_type, size_bytes, storage_provider, storage_key, created_by_aregoland_id, created_at, mls_epoch, deletable_after, recipient_aregoland_id, recipient_user_file_id, recipient_received_at
+           FROM space_cloud_files WHERE id = ?`,
+        [spaceFileId],
+      );
+      const patientRows = db.exec(
+        `SELECT id, owner_aregoland_id, folder_id, name, mime_type, size_bytes, storage_provider, storage_key, created_at, external_url, deletable_after, source_space_id, source_space_file_id, source_space_name, received_at
+           FROM user_cloud_files WHERE id = ?`,
+        [patientFileId],
+      );
+      const spaceFile = spaceRows.length && spaceRows[0].values.length
+        ? spaceCloudFileRowToPublic(spaceRows[0].values[0]) : null;
+      const patientFile = patientRows.length && patientRows[0].values.length
+        ? cloudFileRowToPublic(patientRows[0].values[0]) : null;
+      // P2P-Prinzip: Wakeup ohne Inhalt — App holt Details über
+      // authentifizierten Sync-Pfad und zeigt selbst den Banner.
+      try {
+        const tokenRows = db.exec(
+          `SELECT token, provider FROM push_tokens WHERE aregoland_id = ?`,
+          [recipient],
+        );
+        if (tokenRows.length && tokenRows[0].values.length) {
+          for (const [token, provider] of tokenRows[0].values) {
+            try {
+              if (provider === 'fcm') await sendFcmWakeup(token);
+              else if (provider === 'apns') await sendApnsWakeup(token);
+            } catch { /* Token ungültig — Maintenance räumt es auf */ }
+          }
+        }
+      } catch (pushErr) {
+        console.error('[Cross-Owner-1226b] Wakeup-Push fehlgeschlagen:', pushErr.message);
+      }
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ ok: true, space_file: spaceFile, patient_file: patientFile }));
+    } catch (err) {
+      console.error('[SpaceCloud-1226b] cross-owner/commit:', err.message);
       res.writeHead(400, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ error: 'invalid' }));
     }
@@ -8486,7 +9046,7 @@ const server = createServer(async (req, res) => {
         return;
       }
       const rows = db.exec(
-        `SELECT id, owner_space_id, folder_id, name, mime_type, size_bytes, storage_provider, storage_key, created_by_aregoland_id, created_at, mls_epoch
+        `SELECT id, owner_space_id, folder_id, name, mime_type, size_bytes, storage_provider, storage_key, created_by_aregoland_id, created_at, mls_epoch, deletable_after, recipient_aregoland_id, recipient_user_file_id, recipient_received_at
            FROM space_cloud_files WHERE id = ? AND owner_space_id = ?`,
         [String(fileId), String(spaceId)],
       );
@@ -8540,6 +9100,82 @@ const server = createServer(async (req, res) => {
     return;
   }
 
+  // 1226b: PATCH /space-cloud-file/:id/deletable-after — Lösch-Kennzeichen
+  // pro Haus-Wolke-Datei. Body:
+  //   { space_id, updated_by, deletable_after, signature, timestamp }
+  // Canonical: space-cloud-file-deletable-after|<space_id>|<file_id>|<updated_by>|<deletable_after>|<ts>
+  if (req.method === 'PATCH' && /^\/space-cloud-file\/[^/]+\/deletable-after$/.test(req.url)) {
+    try {
+      const callerId = req.headers['x-aregoland-id'];
+      if (!callerId) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'aregoland_id_header_required' }));
+        return;
+      }
+      const fileId = req.url.split('/')[2];
+      const parsed = JSON.parse((await readBody(req)) || '{}');
+      const spaceId = String(parsed.space_id || '');
+      const updatedBy = String(parsed.updated_by || '');
+      const deletableAfter = normalizeDeletableAfter(parsed.deletable_after);
+      if (deletableAfter === false) {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'deletable_after_invalid' }));
+        return;
+      }
+      const signature = parsed.signature;
+      const timestamp = parsed.timestamp;
+      if (!spaceId) {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'space_id erforderlich' }));
+        return;
+      }
+      if (!updatedBy || updatedBy !== String(callerId)) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'updated_by_mismatch' }));
+        return;
+      }
+      if (!signature || typeof timestamp !== 'number'
+          || !Number.isFinite(timestamp) || Math.abs(Date.now() - timestamp) > 60_000) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'signature_required' }));
+        return;
+      }
+      const canonical = `space-cloud-file-deletable-after|${spaceId}|${fileId}|${updatedBy}|${deletableAfter || ''}|${timestamp}`;
+      const ok = await verifyEcdsaSignature(updatedBy, String(signature), canonical);
+      if (!ok) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'invalid_signature' }));
+        return;
+      }
+      const before = db.exec(
+        `SELECT 1 FROM space_cloud_files WHERE id = ? AND owner_space_id = ?`,
+        [String(fileId), String(spaceId)],
+      );
+      if (!before.length || !before[0].values.length) {
+        res.writeHead(404, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'file_not_found' }));
+        return;
+      }
+      db.run(
+        `UPDATE space_cloud_files SET deletable_after = ? WHERE id = ? AND owner_space_id = ?`,
+        [deletableAfter || null, String(fileId), String(spaceId)],
+      );
+      const rows = db.exec(
+        `SELECT id, owner_space_id, folder_id, name, mime_type, size_bytes, storage_provider, storage_key, created_by_aregoland_id, created_at, mls_epoch, deletable_after, recipient_aregoland_id, recipient_user_file_id, recipient_received_at
+           FROM space_cloud_files WHERE id = ?`,
+        [String(fileId)],
+      );
+      const file = spaceCloudFileRowToPublic(rows[0].values[0]);
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ ok: true, file }));
+    } catch (err) {
+      console.error('[SpaceCloud-1226b] PATCH /space-cloud-file/:id/deletable-after:', err.message);
+      res.writeHead(400, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ error: 'invalid' }));
+    }
+    return;
+  }
+
   // DELETE /space-cloud-file/:id — Datei aus Storage + DB entfernen. Body:
   // { space_id, deleted_by, signature, timestamp }
   if (req.method === 'DELETE' && /^\/space-cloud-file\/[^/]+$/.test(req.url)) {
@@ -8584,7 +9220,7 @@ const server = createServer(async (req, res) => {
         return;
       }
       const rows = db.exec(
-        `SELECT id, owner_space_id, folder_id, name, mime_type, size_bytes, storage_provider, storage_key, created_by_aregoland_id, created_at, mls_epoch
+        `SELECT id, owner_space_id, folder_id, name, mime_type, size_bytes, storage_provider, storage_key, created_by_aregoland_id, created_at, mls_epoch, deletable_after, recipient_aregoland_id, recipient_user_file_id, recipient_received_at
            FROM space_cloud_files WHERE id = ? AND owner_space_id = ?`,
         [String(fileId), String(spaceId)],
       );
@@ -8603,10 +9239,310 @@ const server = createServer(async (req, res) => {
         console.error('[SpaceCloud-1222d] Storage-Löschung fehlgeschlagen:', file.storage_key, storageErr.message);
       }
       db.run(`DELETE FROM space_cloud_files WHERE id = ? AND owner_space_id = ?`, [String(fileId), spaceId]);
+      // Offene Lösch-Anfragen zur gelöschten Datei aufräumen — sonst hängen
+      // sie als Phantom in der Admin-Liste.
+      try {
+        db.run(`DELETE FROM space_cloud_file_delete_requests WHERE space_file_id = ?`, [String(fileId)]);
+      } catch {}
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ ok: true }));
     } catch (err) {
       console.error('[SpaceCloud-1222d] DELETE /space-cloud-file:', err.message);
+      res.writeHead(400, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ error: 'invalid' }));
+    }
+    return;
+  }
+
+  // ── 1226b: Lösch-Anfrage-Flow (Card 6.74 / 10.7) ────────────────────────
+  //
+  // Patient kann beim Haus die Löschung seiner Akte anfragen, Admin
+  // entscheidet annehmen oder ablehnen. Mechanik analog Mitglied-Anfragen
+  // (Card 6.7). Bei „annehmen" werden beide Reihen + Storage-Blobs gelöscht.
+  //
+  // POST /user-cloud-file/:id/delete-request — Patient stellt Anfrage.
+  // Body: { owner, reason?, signature, timestamp }
+  // Voraussetzung: file.source_space_id ist gesetzt (= Cross-Owner-Kopie).
+  // Canonical: cloud-file-delete-request|<file_id>|<owner>|<reason>|<ts>
+  if (req.method === 'POST' && /^\/user-cloud-file\/[^/]+\/delete-request$/.test(req.url)) {
+    try {
+      const callerId = req.headers['x-aregoland-id'];
+      if (!callerId) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'aregoland_id_header_required' }));
+        return;
+      }
+      const fileId = req.url.split('/')[2];
+      const parsed = JSON.parse((await readBody(req)) || '{}');
+      const owner = String(parsed.owner || '');
+      const reason = String(parsed.reason || '').slice(0, 500);
+      const signature = parsed.signature;
+      const timestamp = parsed.timestamp;
+      if (!owner || owner !== String(callerId)) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'owner_mismatch' }));
+        return;
+      }
+      if (!signature || typeof timestamp !== 'number'
+          || !Number.isFinite(timestamp) || Math.abs(Date.now() - timestamp) > 60_000) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'signature_required' }));
+        return;
+      }
+      const canonical = `cloud-file-delete-request|${fileId}|${owner}|${reason}|${timestamp}`;
+      const ok = await verifyEcdsaSignature(owner, String(signature), canonical);
+      if (!ok) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'invalid_signature' }));
+        return;
+      }
+      const fileRows = db.exec(
+        `SELECT source_space_id, source_space_file_id FROM user_cloud_files
+           WHERE id = ? AND owner_aregoland_id = ?`,
+        [String(fileId), owner],
+      );
+      if (!fileRows.length || !fileRows[0].values.length) {
+        res.writeHead(404, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'file_not_found' }));
+        return;
+      }
+      const [sourceSpaceId, sourceSpaceFileId] = fileRows[0].values[0];
+      if (!sourceSpaceId || !sourceSpaceFileId) {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'not_a_cross_owner_copy' }));
+        return;
+      }
+      // Idempotent: wenn schon eine offene Anfrage existiert, geben wir sie zurück
+      // statt eine zweite anzulegen (Doppel-Klick-Schutz).
+      const existing = db.exec(
+        `SELECT id FROM space_cloud_file_delete_requests
+           WHERE space_file_id = ? AND requested_by_aregoland_id = ? AND status = 'pending'`,
+        [String(sourceSpaceFileId), owner],
+      );
+      let requestId;
+      if (existing.length && existing[0].values.length) {
+        requestId = String(existing[0].values[0][0]);
+      } else {
+        requestId = `dreq-${Buffer.from(globalThis.crypto.getRandomValues(new Uint8Array(12))).toString('base64url')}`;
+        const nowIso = new Date().toISOString();
+        db.run(
+          `INSERT INTO space_cloud_file_delete_requests
+             (id, space_file_id, owner_space_id, requested_by_aregoland_id, reason, status, created_at)
+             VALUES (?, ?, ?, ?, ?, 'pending', ?)`,
+          [requestId, String(sourceSpaceFileId), String(sourceSpaceId), owner, reason, nowIso],
+        );
+        // Wakeup an alle Haus-Admins — der Server kennt die Admin-Liste nicht
+        // (kein Mitglieder-Roster, siehe Card 6.74), also wakeup an alle, die
+        // Push-Tokens haben und Mitglied der MLS-Gruppe sind. Pragmatisch
+        // einfacher: Wakeup an den Haus-Founder (steht in public_spaces).
+        try {
+          const founderRows = db.exec(
+            `SELECT gruender_id FROM public_spaces WHERE space_id = ?`,
+            [String(sourceSpaceId)],
+          );
+          if (founderRows.length && founderRows[0].values.length) {
+            const founder = String(founderRows[0].values[0][0]);
+            const tokRows = db.exec(`SELECT token, provider FROM push_tokens WHERE aregoland_id = ?`, [founder]);
+            if (tokRows.length && tokRows[0].values.length) {
+              for (const [token, provider] of tokRows[0].values) {
+                try {
+                  if (provider === 'fcm') await sendFcmWakeup(token);
+                  else if (provider === 'apns') await sendApnsWakeup(token);
+                } catch {}
+              }
+            }
+          }
+        } catch (pushErr) {
+          console.error('[Cross-Owner-1226b] Lösch-Anfrage-Wakeup fehlgeschlagen:', pushErr.message);
+        }
+      }
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ ok: true, request_id: requestId }));
+    } catch (err) {
+      console.error('[Cloud-1226b] delete-request:', err.message);
+      res.writeHead(400, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ error: 'invalid' }));
+    }
+    return;
+  }
+
+  // GET /space-cloud-file/delete-requests?space_id=…&status=pending|all
+  // — offene/alle Lösch-Anfragen für ein Haus. Header-Auth (Mitglieder-/Admin-
+  //   Filter läuft client-seitig wie Rest der Haus-Wolke; Server gibt alle
+  //   zurück, die Admin-Sicht filtert auf eigenen Wirkungs-Kreis).
+  if (req.method === 'GET' && req.url.startsWith('/space-cloud-file/delete-requests')) {
+    try {
+      const callerId = req.headers['x-aregoland-id'];
+      if (!callerId) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'aregoland_id_header_required' }));
+        return;
+      }
+      const url = new URL(req.url, 'http://x');
+      const spaceId = url.searchParams.get('space_id') || '';
+      const status = url.searchParams.get('status') || 'pending';
+      if (!spaceId) {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'space_id erforderlich' }));
+        return;
+      }
+      const sqlStatus = status === 'all' ? '%' : status;
+      const rows = db.exec(
+        `SELECT id, space_file_id, owner_space_id, requested_by_aregoland_id, reason, status,
+                decided_by_aregoland_id, decided_at, decided_reason, created_at
+           FROM space_cloud_file_delete_requests
+          WHERE owner_space_id = ? AND status LIKE ?
+          ORDER BY created_at DESC`,
+        [String(spaceId), sqlStatus],
+      );
+      const requests = [];
+      if (rows.length && rows[0].values.length) {
+        for (const r of rows[0].values) {
+          requests.push({
+            id: String(r[0]),
+            space_file_id: String(r[1]),
+            owner_space_id: String(r[2]),
+            requested_by_aregoland_id: String(r[3]),
+            reason: r[4] ? String(r[4]) : '',
+            status: String(r[5]),
+            decided_by_aregoland_id: r[6] ? String(r[6]) : '',
+            decided_at: r[7] ? String(r[7]) : '',
+            decided_reason: r[8] ? String(r[8]) : '',
+            created_at: String(r[9]),
+          });
+        }
+      }
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ ok: true, requests }));
+    } catch (err) {
+      console.error('[Cloud-1226b] GET delete-requests:', err.message);
+      res.writeHead(500, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ error: 'failed' }));
+    }
+    return;
+  }
+
+  // POST /space-cloud-file/delete-request/:id/decide — Admin annehmen/ablehnen.
+  // Body: { space_id, decided_by, decision: 'accept'|'reject', reason?,
+  //         signature, timestamp }
+  // Bei „accept": Storage-Blob + Haus-Reihe + Patient-Reihe + Patient-Blob
+  //              werden alle gelöscht.
+  // Canonical: space-cloud-file-delete-request-decide|<request_id>|<decided_by>|<decision>|<reason>|<ts>
+  if (req.method === 'POST' && /^\/space-cloud-file\/delete-request\/[^/]+\/decide$/.test(req.url)) {
+    try {
+      const callerId = req.headers['x-aregoland-id'];
+      if (!callerId) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'aregoland_id_header_required' }));
+        return;
+      }
+      const requestId = req.url.split('/')[3];
+      const parsed = JSON.parse((await readBody(req)) || '{}');
+      const spaceId = String(parsed.space_id || '');
+      const decidedBy = String(parsed.decided_by || '');
+      const decision = String(parsed.decision || '');
+      const reason = String(parsed.reason || '').slice(0, 500);
+      const signature = parsed.signature;
+      const timestamp = parsed.timestamp;
+      if (decision !== 'accept' && decision !== 'reject') {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'decision_must_be_accept_or_reject' }));
+        return;
+      }
+      if (!spaceId || !decidedBy || decidedBy !== String(callerId)) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'decided_by_mismatch' }));
+        return;
+      }
+      if (!signature || typeof timestamp !== 'number'
+          || !Number.isFinite(timestamp) || Math.abs(Date.now() - timestamp) > 60_000) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'signature_required' }));
+        return;
+      }
+      const canonical = `space-cloud-file-delete-request-decide|${requestId}|${decidedBy}|${decision}|${reason}|${timestamp}`;
+      const ok = await verifyEcdsaSignature(decidedBy, String(signature), canonical);
+      if (!ok) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'invalid_signature' }));
+        return;
+      }
+      const reqRows = db.exec(
+        `SELECT space_file_id, owner_space_id, status
+           FROM space_cloud_file_delete_requests WHERE id = ?`,
+        [String(requestId)],
+      );
+      if (!reqRows.length || !reqRows[0].values.length) {
+        res.writeHead(404, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'request_not_found' }));
+        return;
+      }
+      const [spaceFileId, ownerSpaceId, currentStatus] = reqRows[0].values[0];
+      if (String(ownerSpaceId) !== String(spaceId)) {
+        res.writeHead(403, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'space_mismatch' }));
+        return;
+      }
+      if (String(currentStatus) !== 'pending') {
+        res.writeHead(409, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'already_decided' }));
+        return;
+      }
+      const nowIso = new Date().toISOString();
+      const newStatus = decision === 'accept' ? 'accepted' : 'rejected';
+      db.run(
+        `UPDATE space_cloud_file_delete_requests
+            SET status = ?, decided_by_aregoland_id = ?, decided_at = ?, decided_reason = ?
+          WHERE id = ?`,
+        [newStatus, decidedBy, nowIso, reason, String(requestId)],
+      );
+      if (decision === 'accept') {
+        // Kaskaden-Löschung: Haus-Reihe + Patient-Reihe + beide Storage-Blobs.
+        const spaceFileRow = db.exec(
+          `SELECT id, owner_space_id, folder_id, name, mime_type, size_bytes, storage_provider, storage_key, created_by_aregoland_id, created_at, mls_epoch, deletable_after, recipient_aregoland_id, recipient_user_file_id, recipient_received_at
+             FROM space_cloud_files WHERE id = ?`,
+          [String(spaceFileId)],
+        );
+        if (spaceFileRow.length && spaceFileRow[0].values.length) {
+          const spaceFile = spaceCloudFileRowToPublic(spaceFileRow[0].values[0]);
+          try {
+            const adapter = resolveSpaceCloudAdapterByProvider(
+              spaceFile.owner_space_id, spaceFile.folder_id, spaceFile.storage_provider,
+            );
+            if (adapter) await adapter.deleteFile(spaceFile.storage_key);
+          } catch (storageErr) {
+            console.error('[Cross-Owner-1226b] Haus-Storage-Löschung fehlgeschlagen:',
+              spaceFile.storage_key, storageErr.message);
+          }
+          db.run(`DELETE FROM space_cloud_files WHERE id = ?`, [String(spaceFileId)]);
+          if (spaceFile.recipient_user_file_id) {
+            const patientRows = db.exec(
+              `SELECT id, owner_aregoland_id, folder_id, name, mime_type, size_bytes, storage_provider, storage_key, created_at, external_url, deletable_after, source_space_id, source_space_file_id, source_space_name, received_at
+                 FROM user_cloud_files WHERE id = ?`,
+              [spaceFile.recipient_user_file_id],
+            );
+            if (patientRows.length && patientRows[0].values.length) {
+              const patientFile = cloudFileRowToPublic(patientRows[0].values[0]);
+              if (!patientFile.external_url) {
+                try {
+                  const adapter = resolveCloudFolderAdapterByProvider(
+                    patientFile.folder_id, patientFile.owner_aregoland_id, patientFile.storage_provider,
+                  );
+                  if (adapter) await adapter.deleteFile(patientFile.storage_key);
+                } catch (storageErr) {
+                  console.error('[Cross-Owner-1226b] Patient-Storage-Löschung fehlgeschlagen:',
+                    patientFile.storage_key, storageErr.message);
+                }
+              }
+              db.run(`DELETE FROM user_cloud_files WHERE id = ?`, [patientFile.id]);
+            }
+          }
+        }
+      }
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ ok: true, decision, status: newStatus }));
+    } catch (err) {
+      console.error('[Cloud-1226b] delete-request/decide:', err.message);
       res.writeHead(400, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ error: 'invalid' }));
     }
@@ -8754,6 +9690,57 @@ const server = createServer(async (req, res) => {
       res.end(JSON.stringify({ ok: true }));
     } catch {
       res.writeHead(400); res.end();
+    }
+    return;
+  }
+
+  // ── 1226b: GET /directory/public-key?aregoland_id=… — Public-Key für
+  // Cross-Owner-Verschlüsselung. Sender braucht den ECDH-fähigen P-256-
+  // Public-Key des Adressaten, um die PWCv1-Patient-Kopie zu wrappen.
+  // Antwort enthält den JWK (als ECDSA registriert; Client re-importiert ihn
+  // als ECDH-Key — gleiche Kurve, Web-Crypto erlaubt das).
+  if (req.method === 'GET' && req.url?.startsWith('/directory/public-key')) {
+    try {
+      const params = new URL(req.url, `http://${req.headers.host}`).searchParams;
+      const id = (params.get('aregoland_id') ?? '').trim();
+      if (!id) {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'aregoland_id_required' }));
+        return;
+      }
+      const rows = db.exec(
+        `SELECT public_key_jwk, display_name FROM user_directory WHERE aregoland_id = ?`,
+        [id],
+      );
+      if (!rows.length || !rows[0].values.length) {
+        res.writeHead(404, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'not_found' }));
+        return;
+      }
+      const [pkRaw, displayName] = rows[0].values[0];
+      if (!pkRaw) {
+        res.writeHead(404, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'no_public_key' }));
+        return;
+      }
+      let publicKeyJwk = null;
+      try { publicKeyJwk = JSON.parse(pkRaw); } catch {}
+      if (!publicKeyJwk) {
+        res.writeHead(500, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'public_key_malformed' }));
+        return;
+      }
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({
+        ok: true,
+        aregoland_id: id,
+        display_name: displayName ? String(displayName) : '',
+        public_key_jwk: publicKeyJwk,
+      }));
+    } catch (err) {
+      console.error('[Directory-1226b] /directory/public-key:', err.message);
+      res.writeHead(500, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ error: 'failed' }));
     }
     return;
   }

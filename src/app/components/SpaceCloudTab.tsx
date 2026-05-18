@@ -31,6 +31,7 @@ import * as DropdownMenu from '@radix-ui/react-dropdown-menu';
 import {
   Cloud, Folder, FileText, Plus, MoreVertical, FolderPlus,
   Upload, Pencil, Trash2, Download, FolderInput, ChevronRight, Loader2, X,
+  Clock, Send, Filter, AlertTriangle, Check,
 } from 'lucide-react';
 import type { SigningKey } from '@/app/auth/crypto';
 import {
@@ -39,14 +40,19 @@ import {
   uploadBlobToSpaceChain,
   getSpaceDownloadUrl, deleteSpaceFile,
   getSpaceFolderProviderChain, setSpaceFolderProviderChain,
+  setSpaceFileDeletableAfter,
+  getCrossOwnerUploadUrls, commitCrossOwnerFile,
+  listSpaceCloudFileDeleteRequests, decideSpaceCloudFileDeleteRequest,
   type SpaceCloudFolder, type SpaceCloudFile,
+  type SpaceCloudFileDeleteRequest,
 } from '@/app/lib/space-cloud-api';
-import { testCloudProviderConnection } from '@/app/lib/cloud-api';
+import { testCloudProviderConnection, lookupRecipientPublicKey } from '@/app/lib/cloud-api';
 import { ProviderChainSheet, type ProviderChainEntry } from '@/app/components/ProviderChainSheet';
 import {
   encryptSpaceFileForUpload, decryptSpaceFileDownload,
   hasSpaceCloudKey, plaintextSizeFromEncrypted,
 } from '@/app/lib/space-cloud-crypto';
+import { encryptForRecipient } from '@/app/lib/cross-owner-crypto';
 
 interface SpaceCloudTabProps {
   spaceId: string;
@@ -56,6 +62,8 @@ interface SpaceCloudTabProps {
   canRead: boolean;
   canWrite: boolean;
   canDelete: boolean;
+  /** 1226b: Mitglieder-Liste — für den Cross-Owner-Adressat-Picker. */
+  spaceMembers?: Array<{ aregolandId: string; displayName: string; role?: string }>;
 }
 
 interface BreadcrumbEntry {
@@ -72,6 +80,16 @@ interface ListEntry {
   size?: number;
   mime?: string;
   createdBy?: string;
+  /** 1226b: Erstell-Zeitstempel (ISO). */
+  createdAt?: string;
+  /** 1226b: Lösch-Kennzeichen. */
+  deletableAfter?: string | null;
+  /** 1226b: Cross-Owner-Audit — wenn gesetzt, wurde diese Datei an einen
+   *  Adressaten ausgeliefert. */
+  recipientAregolandId?: string | null;
+  recipientReceivedAt?: string | null;
+  /** 1226b: Pending Lösch-Anfrage zu dieser Datei (id für die Decide-Aktion). */
+  pendingDeleteRequestId?: string;
 }
 
 function formatBytes(n: number): string {
@@ -79,6 +97,24 @@ function formatBytes(n: number): string {
   if (n < 1024 * 1024) return `${(n / 1024).toFixed(1)} KB`;
   if (n < 1024 * 1024 * 1024) return `${(n / (1024 * 1024)).toFixed(1)} MB`;
   return `${(n / (1024 * 1024 * 1024)).toFixed(2)} GB`;
+}
+
+// 1226b: Datum aus ISO-String alltagsdeutsch — „erstellt am 18.05.2026".
+function formatDateDe(iso: string | null | undefined): string {
+  if (!iso) return '';
+  const t = Date.parse(iso);
+  if (!Number.isFinite(t)) return '';
+  const d = new Date(t);
+  const day = String(d.getDate()).padStart(2, '0');
+  const month = String(d.getMonth() + 1).padStart(2, '0');
+  const year = d.getFullYear();
+  return `${day}.${month}.${year}`;
+}
+
+function isDeletableNow(iso: string | null | undefined): boolean {
+  if (!iso) return false;
+  const t = Date.parse(iso);
+  return Number.isFinite(t) && t <= Date.now();
 }
 
 export default function SpaceCloudTab({
@@ -89,6 +125,7 @@ export default function SpaceCloudTab({
   canRead,
   canWrite,
   canDelete,
+  spaceMembers = [],
 }: SpaceCloudTabProps) {
   const { t } = useTranslation();
 
@@ -120,18 +157,51 @@ export default function SpaceCloudTab({
 
   const currentParentId = crumbs[crumbs.length - 1].id;
 
-  const entries: ListEntry[] = useMemo(() => [
-    ...folders.map<ListEntry>((f) => ({
-      kind: 'folder', id: f.id, name: f.name, createdBy: f.created_by_aregoland_id,
-    })),
-    ...files.map<ListEntry>((f) => ({
+  // 1226b: Aufräum-Filter (Praxis-Use für Aufbewahrungsfristen).
+  const [filterDeletableReady, setFilterDeletableReady] = useState(false);
+
+  // 1226b: Offene Lösch-Anfragen für den ganzen Raum — wird beim Reload
+  // mitgeladen, Marker erscheint pro Datei.
+  const [pendingDeleteRequests, setPendingDeleteRequests] = useState<SpaceCloudFileDeleteRequest[]>([]);
+  const pendingByFileId = useMemo(() => {
+    const map = new Map<string, SpaceCloudFileDeleteRequest>();
+    for (const req of pendingDeleteRequests) {
+      if (!map.has(req.space_file_id)) map.set(req.space_file_id, req);
+    }
+    return map;
+  }, [pendingDeleteRequests]);
+
+  const entries: ListEntry[] = useMemo(() => {
+    const allFiles = files.map<ListEntry>((f) => ({
       kind: 'file', id: f.id, name: f.name,
       // Server kennt nur die verschlüsselte Größe — bei MLS-Files den
       // Crypto-Header abziehen, sonst Roh-Größe (Klartext-Fallback).
       size: f.mls_epoch != null ? plaintextSizeFromEncrypted(f.size_bytes) : f.size_bytes,
       mime: f.mime_type, createdBy: f.created_by_aregoland_id,
-    })),
-  ], [folders, files]);
+      createdAt: typeof f.created_at === 'string' ? f.created_at : undefined,
+      deletableAfter: f.deletable_after ?? null,
+      recipientAregolandId: f.recipient_aregoland_id ?? null,
+      recipientReceivedAt: f.recipient_received_at ?? null,
+      pendingDeleteRequestId: pendingByFileId.get(f.id)?.id,
+    }));
+    const filteredFiles = filterDeletableReady
+      ? allFiles.filter((entry) => isDeletableNow(entry.deletableAfter))
+      : allFiles;
+    return [
+      ...folders.map<ListEntry>((f) => ({
+        kind: 'folder', id: f.id, name: f.name, createdBy: f.created_by_aregoland_id,
+      })),
+      ...filteredFiles,
+    ];
+  }, [folders, files, filterDeletableReady, pendingByFileId]);
+
+  const hasFilesInFolder = files.length > 0;
+
+  // 1226b: Mitglieder-Liste für den Adressat-Picker — Sender wird ausgenommen.
+  const recipientOptions = useMemo(
+    () => spaceMembers.filter((m) => m.aregolandId && m.aregolandId !== actorAregolandId),
+    [spaceMembers, actorAregolandId],
+  );
 
   const reload = useCallback(async () => {
     if (!actorAregolandId || !spaceId) return;
@@ -145,12 +215,23 @@ export default function SpaceCloudTab({
       setFolders(folderList);
       setFiles(fileList);
       setFocusIndex(0);
+      // 1226b: Pending Lösch-Anfragen laden — nur für Admin-Sicht sinnvoll,
+      // aber der Server liefert sie für alle (Filter client-seitig). Wir
+      // tolerieren Fehler stumm, damit der Haupt-Ladevorgang nicht hängt.
+      if (canDelete) {
+        try {
+          const reqs = await listSpaceCloudFileDeleteRequests(actorAregolandId, spaceId, 'pending');
+          setPendingDeleteRequests(reqs);
+        } catch { setPendingDeleteRequests([]); }
+      } else {
+        setPendingDeleteRequests([]);
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'load_failed');
     } finally {
       setLoading(false);
     }
-  }, [actorAregolandId, spaceId, currentParentId]);
+  }, [actorAregolandId, spaceId, currentParentId, canDelete]);
 
   useEffect(() => { void reload(); }, [reload]);
 
@@ -178,61 +259,134 @@ export default function SpaceCloudTab({
     }
   }, [createName, signingKey, actorAregolandId, spaceId, currentParentId, reload]);
 
+  // 1226b: Pending Cross-Owner-Adressat — wird gesetzt, BEVOR der File-Input
+  // klickt, damit die Datei-Auswahl direkt im Cross-Owner-Pfad landet.
+  const [pendingRecipient, setPendingRecipient] = useState<{ aregolandId: string; displayName: string } | null>(null);
+
   const handleUploadClick = useCallback(() => {
     if (!currentParentId) {
       setError(t('spaceCloud.uploadNeedsFolder'));
       return;
     }
+    setPendingRecipient(null);
     fileInputRef.current?.click();
   }, [currentParentId, t]);
+
+  // 1226b: Cross-Owner-Upload starten — erst Empfänger wählen, dann Datei.
+  const [pickRecipientOpen, setPickRecipientOpen] = useState(false);
+  const handleSendToMemberClick = useCallback(() => {
+    if (!currentParentId) {
+      setError(t('spaceCloud.uploadNeedsFolder'));
+      return;
+    }
+    setPickRecipientOpen(true);
+  }, [currentParentId, t]);
+  const handleRecipientPicked = useCallback((member: { aregolandId: string; displayName: string }) => {
+    setPickRecipientOpen(false);
+    setPendingRecipient(member);
+    fileInputRef.current?.click();
+  }, []);
 
   const handleFileSelected = useCallback(async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     e.target.value = '';
     if (!file || !signingKey || !currentParentId) return;
+    const recipient = pendingRecipient; // Snapshot — Reset gleich nach Abgreifen.
+    setPendingRecipient(null);
     setBusy('upload');
     setError(null);
     try {
-      const upload = await getSpaceUploadUrl(signingKey, actorAregolandId, spaceId, currentParentId);
-      // 1224a: Wenn der Raum eine MLS-Gruppe hat, verschlüsseln wir vor dem
-      // PUT mit dem aktuellen Epoch-Schlüssel. Sonst Klartext-Fallback
-      // (Räume unter der MLS-Schwelle). Server sieht in beiden Pfaden nur
-      // den jeweiligen Body — den Klartext-Fall ersetzt die nächste Welle.
-      let putBody: Blob | File = file;
-      let putMime = file.type || 'application/octet-stream';
+      // ── Standard-Pfad: nur Haus-Wolke-Upload (kein Cross-Owner) ──────
+      if (!recipient) {
+        const upload = await getSpaceUploadUrl(signingKey, actorAregolandId, spaceId, currentParentId);
+        let putBody: Blob | File = file;
+        let putMime = file.type || 'application/octet-stream';
+        let storedSize = file.size;
+        let mlsEpoch: number | null = null;
+        if (await hasSpaceCloudKey(spaceId)) {
+          const plaintext = await file.arrayBuffer();
+          const { blob, epoch } = await encryptSpaceFileForUpload(spaceId, plaintext);
+          putBody = blob;
+          putMime = 'application/octet-stream';
+          storedSize = blob.size;
+          mlsEpoch = epoch;
+        }
+        const candidates = upload.candidates && upload.candidates.length
+          ? upload.candidates
+          : [{
+              position: 0,
+              provider: upload.storage_provider,
+              storage_key: upload.storage_key,
+              upload_url: upload.upload_url,
+            }];
+        const body = putBody instanceof Blob ? putBody : new Blob([await putBody.arrayBuffer()], { type: putMime });
+        const result = await uploadBlobToSpaceChain(candidates, body, putMime);
+        await commitSpaceFile(signingKey, actorAregolandId, spaceId, {
+          file_id: upload.file_id,
+          folder_id: currentParentId,
+          name: file.name,
+          mime_type: file.type || 'application/octet-stream',
+          size_bytes: storedSize,
+          storage_key: result.storage_key,
+          mls_epoch: mlsEpoch,
+          storage_provider: result.provider,
+        });
+        await reload();
+        return;
+      }
+      // ── Cross-Owner-Pfad: zwei Blobs, atomarer Doppel-Commit ─────────
+      // Haus-Blob: SCv1 wie Standard. Patient-Blob: PWCv1 mit Empfänger-
+      // Public-Key. Server reicht zwei Upload-URLs (Haus + Patient-Storage),
+      // sender lädt beide hoch und commit-tet atomar.
+      const recipientInfo = await lookupRecipientPublicKey(recipient.aregolandId);
+      const plaintext = await file.arrayBuffer();
+      // Haus-Blob.
+      let spaceBody: Blob = file;
       let storedSize = file.size;
       let mlsEpoch: number | null = null;
+      const mimeType = file.type || 'application/octet-stream';
       if (await hasSpaceCloudKey(spaceId)) {
-        const plaintext = await file.arrayBuffer();
         const { blob, epoch } = await encryptSpaceFileForUpload(spaceId, plaintext);
-        putBody = blob;
-        putMime = 'application/octet-stream';
+        spaceBody = blob;
         storedSize = blob.size;
         mlsEpoch = epoch;
+      } else {
+        spaceBody = new Blob([plaintext], { type: mimeType });
       }
-      // 1224b: über die Chain hochladen — bei Voll-Fehler springt der Client
-      // zum nächsten Kandidaten. `result.provider` wandert in das Commit.
-      const candidates = upload.candidates && upload.candidates.length
-        ? upload.candidates
-        : [{
-            position: 0,
-            provider: upload.storage_provider,
-            storage_key: upload.storage_key,
-            upload_url: upload.upload_url,
-          }];
-      const body = putBody instanceof Blob ? putBody : new Blob([await putBody.arrayBuffer()], { type: putMime });
-      const result = await uploadBlobToSpaceChain(candidates, body, putMime);
-      await commitSpaceFile(signingKey, actorAregolandId, spaceId, {
-        file_id: upload.file_id,
-        folder_id: currentParentId,
+      // Patient-Blob.
+      const patientBlob = await encryptForRecipient(
+        recipient.aregolandId, recipientInfo.public_key_jwk, plaintext,
+      );
+      // URLs holen + beide Bodys hochladen.
+      const urls = await getCrossOwnerUploadUrls(
+        signingKey, actorAregolandId, spaceId, currentParentId,
+        recipient.aregolandId, mimeType,
+      );
+      const spacePut = await fetch(urls.space_upload_url, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/octet-stream' },
+        body: spaceBody,
+      });
+      if (!spacePut.ok) throw new Error(`cross_owner_space_put_${spacePut.status}`);
+      const patientPut = await fetch(urls.patient_upload_url, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/octet-stream' },
+        body: patientBlob,
+      });
+      if (!patientPut.ok) throw new Error(`cross_owner_patient_put_${patientPut.status}`);
+      await commitCrossOwnerFile(signingKey, actorAregolandId, {
+        space_id: spaceId,
+        space_name: spaceName,
+        recipient_aregoland_id: recipient.aregolandId,
+        space_file_id: urls.space_file_id,
+        space_storage_key: urls.space_storage_key,
+        patient_file_id: urls.patient_file_id,
+        patient_storage_key: urls.patient_storage_key,
         name: file.name,
-        // MIME bleibt der Klartext-MIME — auch wenn der Body verschlüsselt
-        // ist, beschreibt das Feld die Datei aus Nutzer-Sicht.
-        mime_type: file.type || 'application/octet-stream',
+        mime_type: mimeType,
         size_bytes: storedSize,
-        storage_key: result.storage_key,
+        folder_id: currentParentId,
         mls_epoch: mlsEpoch,
-        storage_provider: result.provider,
       });
       await reload();
     } catch (err) {
@@ -240,7 +394,56 @@ export default function SpaceCloudTab({
     } finally {
       setBusy(null);
     }
-  }, [signingKey, actorAregolandId, spaceId, currentParentId, reload]);
+  }, [signingKey, actorAregolandId, spaceId, spaceName, currentParentId, reload, pendingRecipient]);
+
+  // 1226b: Lösch-Kennzeichen-Setzen pro Haus-Wolke-Datei.
+  const [deletableAfterTarget, setDeletableAfterTarget] = useState<SpaceCloudFile | null>(null);
+  const [deletableAfterValue, setDeletableAfterValue] = useState('');
+  const handleSubmitDeletableAfter = useCallback(async () => {
+    if (!deletableAfterTarget || !signingKey) return;
+    setBusy('deletable-after');
+    setError(null);
+    try {
+      const value = deletableAfterValue.trim();
+      await setSpaceFileDeletableAfter(
+        signingKey, actorAregolandId, spaceId, deletableAfterTarget.id, value || null,
+      );
+      setDeletableAfterTarget(null);
+      setDeletableAfterValue('');
+      await reload();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'set_deletable_after_failed');
+    } finally {
+      setBusy(null);
+    }
+  }, [deletableAfterTarget, deletableAfterValue, signingKey, actorAregolandId, spaceId, reload]);
+
+  // 1226b: Lösch-Anfrage-Decide (Admin).
+  const [decideTarget, setDecideTarget] = useState<SpaceCloudFileDeleteRequest | null>(null);
+  const [decideReason, setDecideReason] = useState('');
+  const handleDecide = useCallback(async (decision: 'accept' | 'reject') => {
+    if (!decideTarget || !signingKey) return;
+    setBusy('decide');
+    setError(null);
+    try {
+      await decideSpaceCloudFileDeleteRequest(
+        signingKey, actorAregolandId, spaceId, decideTarget.id, decision, decideReason.trim(),
+      );
+      setDecideTarget(null);
+      setDecideReason('');
+      await reload();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'decide_failed');
+    } finally {
+      setBusy(null);
+    }
+  }, [decideTarget, decideReason, signingKey, actorAregolandId, spaceId, reload]);
+
+  // 1226b: Open-Decide-Dialog für die Datei via ihrer pending-request-ID.
+  const openDecideForFile = useCallback((requestId: string) => {
+    const req = pendingDeleteRequests.find((r) => r.id === requestId);
+    if (req) { setDecideTarget(req); setDecideReason(''); }
+  }, [pendingDeleteRequests]);
 
   const handleDownload = useCallback(async (file: SpaceCloudFile) => {
     setBusy(`download-${file.id}`);
@@ -404,41 +607,64 @@ export default function SpaceCloudTab({
             </div>
           ))}
         </nav>
-        {canWrite && (
-          <DropdownMenu.Root>
-            <DropdownMenu.Trigger asChild>
-              <button
-                aria-label={t('spaceCloud.newEntry')}
-                className="p-2 text-white bg-teal-600 hover:bg-teal-500 disabled:opacity-40 rounded-full transition-colors focus-visible:ring-2 focus-visible:ring-blue-500 focus:outline-none min-w-[44px] min-h-[44px] flex items-center justify-center shrink-0"
-              >
-                <Plus size={18} aria-hidden="true" />
-              </button>
-            </DropdownMenu.Trigger>
-            <DropdownMenu.Portal>
-              <DropdownMenu.Content
-                align="end"
-                sideOffset={8}
-                className="z-50 min-w-[200px] bg-gray-800 border border-gray-700 rounded-xl shadow-xl py-1 text-sm"
-              >
-                <DropdownMenu.Item
-                  onSelect={() => { setCreateName(''); setCreateDialogOpen(true); }}
-                  className="flex items-center gap-3 px-4 py-3 cursor-pointer outline-none data-[highlighted]:bg-gray-700"
+        <div className="flex items-center gap-2 shrink-0">
+          {/* 1226b: Aufräum-Filter. */}
+          <button
+            type="button"
+            onClick={() => setFilterDeletableReady((v) => !v)}
+            aria-pressed={filterDeletableReady}
+            aria-label={filterDeletableReady ? t('spaceCloud.filterDeletableReadyOff') : t('spaceCloud.filterDeletableReady')}
+            className={`p-2 rounded-full transition-all focus-visible:ring-2 focus-visible:ring-blue-500 focus:outline-none min-w-[44px] min-h-[44px] flex items-center justify-center ${filterDeletableReady ? 'text-amber-300 bg-amber-900/40' : 'text-gray-300 hover:text-white hover:bg-white/10'}`}
+          >
+            <Filter size={18} aria-hidden="true" />
+          </button>
+          {canWrite && (
+            <DropdownMenu.Root>
+              <DropdownMenu.Trigger asChild>
+                <button
+                  aria-label={t('spaceCloud.newEntry')}
+                  className="p-2 text-white bg-teal-600 hover:bg-teal-500 disabled:opacity-40 rounded-full transition-colors focus-visible:ring-2 focus-visible:ring-blue-500 focus:outline-none min-w-[44px] min-h-[44px] flex items-center justify-center"
                 >
-                  <FolderPlus size={18} aria-hidden="true" className="text-teal-400" />
-                  <span>{t('spaceCloud.newFolder')}</span>
-                </DropdownMenu.Item>
-                <DropdownMenu.Item
-                  onSelect={handleUploadClick}
-                  disabled={!currentParentId}
-                  className="flex items-center gap-3 px-4 py-3 cursor-pointer outline-none data-[highlighted]:bg-gray-700 data-[disabled]:opacity-40 data-[disabled]:cursor-not-allowed"
+                  <Plus size={18} aria-hidden="true" />
+                </button>
+              </DropdownMenu.Trigger>
+              <DropdownMenu.Portal>
+                <DropdownMenu.Content
+                  align="end"
+                  sideOffset={8}
+                  className="z-50 min-w-[220px] bg-gray-800 border border-gray-700 rounded-xl shadow-xl py-1 text-sm"
                 >
-                  <Upload size={18} aria-hidden="true" className="text-teal-400" />
-                  <span>{t('spaceCloud.uploadFile')}</span>
-                </DropdownMenu.Item>
-              </DropdownMenu.Content>
-            </DropdownMenu.Portal>
-          </DropdownMenu.Root>
-        )}
+                  <DropdownMenu.Item
+                    onSelect={() => { setCreateName(''); setCreateDialogOpen(true); }}
+                    className="flex items-center gap-3 px-4 py-3 cursor-pointer outline-none data-[highlighted]:bg-gray-700"
+                  >
+                    <FolderPlus size={18} aria-hidden="true" className="text-teal-400" />
+                    <span>{t('spaceCloud.newFolder')}</span>
+                  </DropdownMenu.Item>
+                  <DropdownMenu.Item
+                    onSelect={handleUploadClick}
+                    disabled={!currentParentId}
+                    className="flex items-center gap-3 px-4 py-3 cursor-pointer outline-none data-[highlighted]:bg-gray-700 data-[disabled]:opacity-40 data-[disabled]:cursor-not-allowed"
+                  >
+                    <Upload size={18} aria-hidden="true" className="text-teal-400" />
+                    <span>{t('spaceCloud.uploadFile')}</span>
+                  </DropdownMenu.Item>
+                  {/* 1226b: Cross-Owner-Upload (Adressat-Picker → Datei-Auswahl). */}
+                  {recipientOptions.length > 0 && (
+                    <DropdownMenu.Item
+                      onSelect={handleSendToMemberClick}
+                      disabled={!currentParentId}
+                      className="flex items-center gap-3 px-4 py-3 cursor-pointer outline-none data-[highlighted]:bg-gray-700 data-[disabled]:opacity-40 data-[disabled]:cursor-not-allowed"
+                    >
+                      <Send size={18} aria-hidden="true" className="text-teal-400" />
+                      <span>{t('spaceCloud.sendToMember')}</span>
+                    </DropdownMenu.Item>
+                  )}
+                </DropdownMenu.Content>
+              </DropdownMenu.Portal>
+            </DropdownMenu.Root>
+          )}
+        </div>
       </div>
 
       <input
@@ -476,7 +702,7 @@ export default function SpaceCloudTab({
         </div>
       )}
 
-      {!loading && entries.length === 0 && (
+      {!loading && entries.length === 0 && !filterDeletableReady && (
         <div className="flex flex-col items-center justify-center py-10 text-center space-y-3">
           <div className="w-16 h-16 bg-gray-800 rounded-full flex items-center justify-center text-teal-500">
             <Cloud size={32} aria-hidden="true" />
@@ -484,6 +710,10 @@ export default function SpaceCloudTab({
           <h3 className="text-sm font-semibold text-white">{t('spaceCloud.emptyTitle')}</h3>
           <p className="text-gray-400 max-w-xs text-xs leading-relaxed">{t(canWrite ? 'spaceCloud.emptyHintWrite' : 'spaceCloud.emptyHintRead')}</p>
         </div>
+      )}
+      {/* 1226b: Filter aktiv aber keine Treffer — eigene Erklärung. */}
+      {!loading && filterDeletableReady && entries.length === 0 && hasFilesInFolder && (
+        <p className="text-xs text-gray-400 px-1 py-2">{t('spaceCloud.filterDeletableReadyEmpty')}</p>
       )}
 
       {entries.length > 0 && (
@@ -526,8 +756,41 @@ export default function SpaceCloudTab({
                   <div className="min-w-0 flex-1">
                     <div className="truncate text-white text-sm">{entry.name}</div>
                     {entry.kind === 'file' && (
-                      <div className="text-[11px] text-gray-500">
-                        {formatBytes(entry.size ?? 0)} · {entry.mime || 'application/octet-stream'}
+                      <div className="text-[11px] text-gray-500 space-y-0.5">
+                        <div>{formatBytes(entry.size ?? 0)} · {entry.mime || 'application/octet-stream'}</div>
+                        {/* 1226b: Erstellungs-Datum als Standard-Info-Zeile. */}
+                        {entry.createdAt && (
+                          <div>{t('spaceCloud.createdAt', { date: formatDateDe(entry.createdAt) })}</div>
+                        )}
+                        {/* Cross-Owner-Audit — an wen ausgeliefert. */}
+                        {entry.recipientAregolandId && (
+                          <div className="text-teal-400">
+                            {t('spaceCloud.deliveredTo', {
+                              name: spaceMembers.find((m) => m.aregolandId === entry.recipientAregolandId)?.displayName
+                                || entry.recipientAregolandId,
+                              date: formatDateDe(entry.recipientReceivedAt || entry.createdAt),
+                            })}
+                          </div>
+                        )}
+                        {/* Lösch-Kennzeichen. */}
+                        {entry.deletableAfter && (
+                          <div className={isDeletableNow(entry.deletableAfter) ? 'text-amber-400' : 'text-gray-400'}>
+                            {isDeletableNow(entry.deletableAfter)
+                              ? t('spaceCloud.deletableAfterReady')
+                              : t('spaceCloud.deletableAfter', { date: formatDateDe(entry.deletableAfter) })}
+                          </div>
+                        )}
+                        {/* Pending Lösch-Anfrage-Marker — nur Admin sieht das. */}
+                        {entry.pendingDeleteRequestId && (
+                          <button
+                            type="button"
+                            onClick={(e) => { e.stopPropagation(); openDecideForFile(entry.pendingDeleteRequestId!); }}
+                            className="inline-flex items-center gap-1 text-amber-300 hover:text-amber-200 focus-visible:ring-2 focus-visible:ring-blue-500 focus:outline-none rounded"
+                          >
+                            <AlertTriangle size={12} aria-hidden="true" />
+                            <span>{t('spaceCloud.deleteRequestMarker')}</span>
+                          </button>
+                        )}
                       </div>
                     )}
                   </div>
@@ -587,6 +850,37 @@ export default function SpaceCloudTab({
                           >
                             <Download size={16} aria-hidden="true" className="text-gray-400" />
                             <span>{t('spaceCloud.download')}</span>
+                          </DropdownMenu.Item>
+                        )}
+                        {/* 1226b: Lösch-Kennzeichen pro Datei setzen — nur mit
+                            Schreibrecht (typischer Praxis-Workflow: Praxis-
+                            Mitarbeiter setzen Aufbewahrungs-Datum, Patient
+                            sieht's nur). */}
+                        {entry.kind === 'file' && canWrite && (
+                          <DropdownMenu.Item
+                            onSelect={() => {
+                              const file = files.find((f) => f.id === entry.id);
+                              if (file) {
+                                setDeletableAfterTarget(file);
+                                setDeletableAfterValue(file.deletable_after ?? '');
+                              }
+                            }}
+                            className="flex items-center gap-3 px-4 py-3 cursor-pointer outline-none data-[highlighted]:bg-gray-700"
+                          >
+                            <Clock size={16} aria-hidden="true" className="text-gray-400" />
+                            <span>{t('spaceCloud.setDeletableAfter')}</span>
+                          </DropdownMenu.Item>
+                        )}
+                        {/* 1226b: Lösch-Anfrage-Entscheidung — nur Admin sieht
+                            den Eintrag, und nur wenn eine offene Anfrage
+                            vorliegt. */}
+                        {entry.kind === 'file' && canDelete && entry.pendingDeleteRequestId && (
+                          <DropdownMenu.Item
+                            onSelect={() => openDecideForFile(entry.pendingDeleteRequestId!)}
+                            className="flex items-center gap-3 px-4 py-3 cursor-pointer outline-none data-[highlighted]:bg-amber-900/60 text-amber-200"
+                          >
+                            <AlertTriangle size={16} aria-hidden="true" />
+                            <span>{t('spaceCloud.deleteRequestDecideTitle')}</span>
                           </DropdownMenu.Item>
                         )}
                         {allowedDelete && (
@@ -708,6 +1002,135 @@ export default function SpaceCloudTab({
           ? (provider, config) => testCloudProviderConnection(signingKey, actorAregolandId, provider, config)
           : undefined}
       />
+
+      {/* 1226b: Adressat-Picker für Cross-Owner-Upload. */}
+      <Dialog.Root open={pickRecipientOpen} onOpenChange={(o) => { if (!o) setPickRecipientOpen(false); }}>
+        <Dialog.Portal>
+          <Dialog.Overlay className="fixed inset-0 bg-black/70 z-40" />
+          <Dialog.Content className="fixed top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 z-50 w-[90vw] max-w-md bg-gray-800 border border-gray-700 rounded-2xl p-6 shadow-2xl">
+            <Dialog.Title className="text-lg font-bold text-white mb-2">{t('spaceCloud.sendToMember')}</Dialog.Title>
+            <Dialog.Description className="text-sm text-gray-400 mb-3">{t('spaceCloud.sendToMemberDesc')}</Dialog.Description>
+            <p className="text-xs text-gray-500 mb-2">{t('spaceCloud.sendToMemberRecipientLabel')}</p>
+            <ul className="space-y-1 max-h-72 overflow-y-auto" role="listbox" aria-label={t('spaceCloud.sendToMemberRecipientLabel')}>
+              {recipientOptions.map((m) => (
+                <li key={m.aregolandId}>
+                  <button
+                    type="button"
+                    onClick={() => handleRecipientPicked(m)}
+                    className="w-full flex items-center justify-between gap-2 px-3 py-3 rounded-lg bg-gray-900 hover:bg-gray-700 text-white text-sm focus-visible:ring-2 focus-visible:ring-blue-500 focus:outline-none min-h-[44px]"
+                  >
+                    <span className="truncate">{m.displayName || m.aregolandId}</span>
+                    <Send size={14} aria-hidden="true" className="text-teal-400 shrink-0" />
+                  </button>
+                </li>
+              ))}
+            </ul>
+            <div className="flex justify-end gap-2 mt-4">
+              <Dialog.Close asChild>
+                <button className="px-4 py-2 text-gray-300 hover:text-white hover:bg-white/10 rounded-lg focus-visible:ring-2 focus-visible:ring-blue-500 focus:outline-none min-h-[44px]">
+                  {t('spaceCloud.sendToMemberCancel')}
+                </button>
+              </Dialog.Close>
+            </div>
+          </Dialog.Content>
+        </Dialog.Portal>
+      </Dialog.Root>
+
+      {/* 1226b: Lösch-Kennzeichen-Setzen-Dialog. */}
+      <Dialog.Root
+        open={deletableAfterTarget != null}
+        onOpenChange={(o) => { if (!o) { setDeletableAfterTarget(null); setDeletableAfterValue(''); } }}
+      >
+        <Dialog.Portal>
+          <Dialog.Overlay className="fixed inset-0 bg-black/70 z-40" />
+          <Dialog.Content className="fixed top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 z-50 w-[90vw] max-w-md bg-gray-800 border border-gray-700 rounded-2xl p-6 shadow-2xl">
+            <Dialog.Title className="text-lg font-bold text-white mb-2">{t('spaceCloud.setDeletableAfter')}</Dialog.Title>
+            <Dialog.Description className="text-sm text-gray-400 mb-3">{t('spaceCloud.setDeletableAfterDesc')}</Dialog.Description>
+            <input
+              type="date"
+              value={deletableAfterValue ? deletableAfterValue.slice(0, 10) : ''}
+              onChange={(e) => setDeletableAfterValue(e.target.value)}
+              aria-label={t('spaceCloud.setDeletableAfter')}
+              placeholder={t('spaceCloud.deletableAfterPlaceholder')}
+              className="w-full px-4 py-3 bg-gray-900 border border-gray-700 rounded-lg text-white focus-visible:ring-2 focus-visible:ring-blue-500 focus:outline-none min-h-[44px]"
+            />
+            <div className="flex justify-between gap-2 mt-4 flex-wrap">
+              <button
+                onClick={() => { setDeletableAfterValue(''); void handleSubmitDeletableAfter(); }}
+                disabled={busy === 'deletable-after'}
+                className="px-4 py-2 text-amber-300 hover:bg-amber-900/30 rounded-lg focus-visible:ring-2 focus-visible:ring-blue-500 focus:outline-none min-h-[44px]"
+              >
+                {t('spaceCloud.setDeletableAfterClear')}
+              </button>
+              <div className="flex gap-2">
+                <Dialog.Close asChild>
+                  <button className="px-4 py-2 text-gray-300 hover:text-white hover:bg-white/10 rounded-lg focus-visible:ring-2 focus-visible:ring-blue-500 focus:outline-none min-h-[44px]">
+                    {t('common.cancel')}
+                  </button>
+                </Dialog.Close>
+                <button
+                  onClick={() => void handleSubmitDeletableAfter()}
+                  disabled={busy === 'deletable-after'}
+                  className="px-4 py-2 bg-teal-600 hover:bg-teal-500 disabled:opacity-40 text-white rounded-lg font-medium focus-visible:ring-2 focus-visible:ring-blue-500 focus:outline-none min-h-[44px]"
+                >
+                  {t('common.save')}
+                </button>
+              </div>
+            </div>
+          </Dialog.Content>
+        </Dialog.Portal>
+      </Dialog.Root>
+
+      {/* 1226b: Lösch-Anfrage-Entscheidung (Admin). */}
+      <Dialog.Root
+        open={decideTarget != null}
+        onOpenChange={(o) => { if (!o) { setDecideTarget(null); setDecideReason(''); } }}
+      >
+        <Dialog.Portal>
+          <Dialog.Overlay className="fixed inset-0 bg-black/70 z-40" />
+          <Dialog.Content className="fixed top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 z-50 w-[90vw] max-w-md bg-gray-800 border border-gray-700 rounded-2xl p-6 shadow-2xl">
+            <Dialog.Title className="text-lg font-bold text-white mb-2">{t('spaceCloud.deleteRequestDecideTitle')}</Dialog.Title>
+            {decideTarget && (
+              <Dialog.Description className="text-sm text-gray-300 mb-3 space-y-2">
+                <div>{t('spaceCloud.deleteRequestFromHint', {
+                  name: spaceMembers.find((m) => m.aregolandId === decideTarget.requested_by_aregoland_id)?.displayName
+                    || decideTarget.requested_by_aregoland_id,
+                })}</div>
+                <div className="text-xs text-gray-400">
+                  {decideTarget.reason
+                    ? t('spaceCloud.deleteRequestReason', { reason: decideTarget.reason })
+                    : t('spaceCloud.deleteRequestNoReason')}
+                </div>
+              </Dialog.Description>
+            )}
+            <textarea
+              value={decideReason}
+              onChange={(e) => setDecideReason(e.target.value)}
+              placeholder={t('spaceCloud.deleteRequestDecisionPlaceholder')}
+              maxLength={500}
+              rows={3}
+              className="w-full px-4 py-3 bg-gray-900 border border-gray-700 rounded-lg text-white focus-visible:ring-2 focus-visible:ring-blue-500 focus:outline-none"
+            />
+            <div className="flex justify-between gap-2 mt-4 flex-wrap">
+              <button
+                onClick={() => void handleDecide('reject')}
+                disabled={busy === 'decide'}
+                className="px-4 py-2 bg-gray-700 hover:bg-gray-600 disabled:opacity-40 text-gray-100 rounded-lg font-medium focus-visible:ring-2 focus-visible:ring-blue-500 focus:outline-none min-h-[44px]"
+              >
+                {t('spaceCloud.deleteRequestReject')}
+              </button>
+              <button
+                onClick={() => void handleDecide('accept')}
+                disabled={busy === 'decide'}
+                className="px-4 py-2 bg-red-600 hover:bg-red-500 disabled:opacity-40 text-white rounded-lg font-medium focus-visible:ring-2 focus-visible:ring-blue-500 focus:outline-none min-h-[44px] inline-flex items-center gap-2"
+              >
+                <Check size={14} aria-hidden="true" />
+                {t('spaceCloud.deleteRequestAccept')}
+              </button>
+            </div>
+          </Dialog.Content>
+        </Dialog.Portal>
+      </Dialog.Root>
     </div>
   );
 }

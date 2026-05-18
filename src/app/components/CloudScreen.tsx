@@ -20,7 +20,7 @@ import * as DropdownMenu from '@radix-ui/react-dropdown-menu';
 import {
   ArrowLeft, Bookmark, Cloud, ExternalLink, Folder, FileText, Link2, Plus,
   MoreVertical, FolderPlus, Settings, Upload, Pencil, Trash2, Download,
-  FolderInput, ChevronRight, Loader2, X,
+  FolderInput, ChevronRight, Loader2, X, Clock, Send, Filter,
 } from 'lucide-react';
 import { loadIdentity, getSigningKey, getOwnCloudDeviceMode } from '@/app/auth/identity';
 import {
@@ -29,12 +29,14 @@ import {
   getFolderProviderChain, setFolderProviderChain, testCloudProviderConnection,
   setFolderBookmarkMode, createFileBookmark,
   listFileReplicas, reportFileReplica,
+  setUserFileDeletableAfter, requestCrossOwnerDeletion,
   type CloudFolder, type CloudFile,
 } from '@/app/lib/cloud-api';
 import {
   listProviderAccounts, type CloudProviderAccount,
 } from '@/app/lib/cloud-provider-api';
 import { encryptForUpload, decryptDownload, plaintextSizeFromEncrypted } from '@/app/lib/cloud-crypto';
+import { decryptFromSender, plaintextSizeFromPwcv1 } from '@/app/lib/cross-owner-crypto';
 import {
   getCachedFile, putCachedFile, dropCachedFile,
 } from '@/app/lib/cloud-file-cache';
@@ -68,6 +70,14 @@ interface ListEntry {
   bookmarkMode?: boolean;
   /** 1224c: bei File-Eintrag — externe Share-URL (Lesezeichen-Modus). */
   externalUrl?: string | null;
+  /** 1226b: Erstell-Zeitstempel (ISO). */
+  createdAt?: string;
+  /** 1226b: Lösch-Kennzeichen — Datei darf ab Datum X gelöscht werden. */
+  deletableAfter?: string | null;
+  /** 1226b: Cross-Owner-Kopie — Herkunft (Haus-ID + Anzeigename + Empfangs-Zeit). */
+  sourceSpaceId?: string | null;
+  sourceSpaceName?: string | null;
+  receivedAt?: string | null;
 }
 
 function formatBytes(n: number): string {
@@ -75,6 +85,26 @@ function formatBytes(n: number): string {
   if (n < 1024 * 1024) return `${(n / 1024).toFixed(1)} KB`;
   if (n < 1024 * 1024 * 1024) return `${(n / (1024 * 1024)).toFixed(1)} MB`;
   return `${(n / (1024 * 1024 * 1024)).toFixed(2)} GB`;
+}
+
+// 1226b: Datum aus ISO-String in alltagsdeutsch — „erstellt am 18.05.2026".
+// Bei ungültigem Input gibt's leeren String, der Caller blendet die Zeile aus.
+function formatDateDe(iso: string | null | undefined): string {
+  if (!iso) return '';
+  const t = Date.parse(iso);
+  if (!Number.isFinite(t)) return '';
+  const d = new Date(t);
+  const day = String(d.getDate()).padStart(2, '0');
+  const month = String(d.getMonth() + 1).padStart(2, '0');
+  const year = d.getFullYear();
+  return `${day}.${month}.${year}`;
+}
+
+// Tag-genauer Vergleich, ob der Lösch-Termin schon erreicht ist.
+function isDeletableNow(iso: string | null | undefined): boolean {
+  if (!iso) return false;
+  const t = Date.parse(iso);
+  return Number.isFinite(t) && t <= Date.now();
 }
 
 export default function CloudScreen({ onBack }: CloudScreenProps) {
@@ -129,13 +159,37 @@ export default function CloudScreen({ onBack }: CloudScreenProps) {
   // beibehalten (gepflegt im `openFolder`-Pfad weiter unten).
   const [topBookmarkMode, setTopBookmarkMode] = useState(false);
 
-  const entries: ListEntry[] = useMemo(() => [
-    ...folders.map<ListEntry>((f) => ({ kind: 'folder', id: f.id, name: f.name, bookmarkMode: f.bookmark_mode === true })),
-    ...files.map<ListEntry>((f) => ({
+  // 1226b: Filter „nur Dateien, die jetzt gelöscht werden dürfen" — Aufräum-
+  // Hilfe für 10-Jahres-Aufbewahrungs-Sachen. Kein Auto-Delete, nur
+  // Sichtbarkeits-Filter.
+  const [filterDeletableReady, setFilterDeletableReady] = useState(false);
+
+  const entries: ListEntry[] = useMemo(() => {
+    const allFiles = files.map<ListEntry>((f) => ({
       kind: 'file', id: f.id, name: f.name, size: f.size_bytes, mime: f.mime_type,
       externalUrl: f.external_url ?? null,
-    })),
-  ], [folders, files]);
+      createdAt: typeof f.created_at === 'string' ? f.created_at : undefined,
+      deletableAfter: f.deletable_after ?? null,
+      sourceSpaceId: f.source_space_id ?? null,
+      sourceSpaceName: f.source_space_name ?? null,
+      receivedAt: f.received_at ?? null,
+    }));
+    const filteredFiles = filterDeletableReady
+      ? allFiles.filter((entry) => {
+          if (!entry.deletableAfter) return false;
+          const t = Date.parse(entry.deletableAfter);
+          return Number.isFinite(t) && t <= Date.now();
+        })
+      : allFiles;
+    return [
+      ...folders.map<ListEntry>((f) => ({ kind: 'folder', id: f.id, name: f.name, bookmarkMode: f.bookmark_mode === true })),
+      ...filteredFiles,
+    ];
+  }, [folders, files, filterDeletableReady]);
+
+  // 1226b: Anzahl Dateien insgesamt im aktuellen Ordner — für den Filter-
+  // „leer"-Hinweis-Text.
+  const hasFilesInFolder = files.length > 0;
 
   const reload = useCallback(async () => {
     if (!owner) return;
@@ -383,7 +437,18 @@ export default function CloudScreen({ onBack }: CloudScreenProps) {
         }
         encrypted = await res.blob();
       }
-      const plaintext = await decryptDownload(owner, encrypted);
+      // 1226b: Cross-Owner-Kopie nutzt PWCv1 (ECIES-Wrap auf den eigenen
+      // Public-Key des Patienten). Entschlüsseln läuft über den eigenen
+      // ECDH-fähigen Private-Key, nicht über den Cloud-Master-Key.
+      let plaintext: ArrayBuffer;
+      if (file.source_space_id) {
+        if (!identity?.privateKeyJwk) {
+          throw new Error('cross_owner_no_private_key_available');
+        }
+        plaintext = await decryptFromSender(identity.privateKeyJwk, owner, encrypted);
+      } else {
+        plaintext = await decryptDownload(owner, encrypted);
+      }
       const blob = new Blob([plaintext], { type: file.mime_type || 'application/octet-stream' });
       const objectUrl = URL.createObjectURL(blob);
       const a = document.createElement('a');
@@ -410,7 +475,50 @@ export default function CloudScreen({ onBack }: CloudScreenProps) {
     } finally {
       setBusy(null);
     }
-  }, [owner, t]);
+  }, [owner, identity, t]);
+
+  // 1226b: Lösch-Kennzeichen setzen oder zurücknehmen — wird vom Dialog
+  // unten getriggert.
+  const [deletableAfterTarget, setDeletableAfterTarget] = useState<CloudFile | null>(null);
+  const [deletableAfterValue, setDeletableAfterValue] = useState('');
+  const handleSubmitDeletableAfter = useCallback(async () => {
+    if (!deletableAfterTarget || !signingKey || !owner) return;
+    setBusy('deletable-after');
+    setError(null);
+    try {
+      const value = deletableAfterValue.trim();
+      await setUserFileDeletableAfter(signingKey, owner, deletableAfterTarget.id, value || null);
+      setDeletableAfterTarget(null);
+      setDeletableAfterValue('');
+      await reload();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'set_deletable_after_failed');
+    } finally {
+      setBusy(null);
+    }
+  }, [deletableAfterTarget, deletableAfterValue, signingKey, owner, reload]);
+
+  // 1226b: Lösch-Anfrage an das Haus stellen (für Cross-Owner-Kopie). Patient
+  // sieht das Ergebnis erst nach Admin-Entscheidung — der eigene Eintrag
+  // verschwindet erst dann (Haus bleibt Daten-Hoheit für die Annahme/Ablehnung).
+  const [deleteRequestTarget, setDeleteRequestTarget] = useState<CloudFile | null>(null);
+  const [deleteRequestReason, setDeleteRequestReason] = useState('');
+  const handleSubmitDeleteRequest = useCallback(async () => {
+    if (!deleteRequestTarget || !signingKey || !owner) return;
+    setBusy('delete-request');
+    setError(null);
+    try {
+      await requestCrossOwnerDeletion(
+        signingKey, owner, deleteRequestTarget.id, deleteRequestReason.trim(),
+      );
+      setDeleteRequestTarget(null);
+      setDeleteRequestReason('');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'delete_request_failed');
+    } finally {
+      setBusy(null);
+    }
+  }, [deleteRequestTarget, deleteRequestReason, signingKey, owner]);
 
   const handleRename = useCallback(async () => {
     if (!renameTarget || !signingKey || !owner) return;
@@ -539,6 +647,17 @@ export default function CloudScreen({ onBack }: CloudScreenProps) {
           </nav>
         </div>
         <div className="flex items-center gap-2 shrink-0">
+          {/* 1226b: Aufräum-Filter — nur Dateien anzeigen, die jetzt gelöscht
+              werden dürfen (Praxis-Use für 10-Jahres-Aufbewahrungs-Sachten). */}
+          <button
+            type="button"
+            onClick={() => setFilterDeletableReady((v) => !v)}
+            aria-pressed={filterDeletableReady}
+            aria-label={filterDeletableReady ? t('cloud.filterDeletableReadyOff') : t('cloud.filterDeletableReady')}
+            className={`p-2 rounded-full transition-all focus-visible:ring-2 focus-visible:ring-blue-500 focus:outline-none min-w-[44px] min-h-[44px] flex items-center justify-center ${filterDeletableReady ? 'text-amber-300 bg-amber-900/40' : 'text-gray-300 hover:text-white hover:bg-white/10'}`}
+          >
+            <Filter size={20} aria-hidden="true" />
+          </button>
           <button
             type="button"
             onClick={() => setWalletOpen(true)}
@@ -646,6 +765,12 @@ export default function CloudScreen({ onBack }: CloudScreenProps) {
           </div>
         )}
 
+        {/* 1226b: Filter-aktiv, aber nichts gefunden — eigene Erklärungs-Zeile,
+            damit der Nutzer nicht denkt, der Ordner sei leer. */}
+        {owner && filterDeletableReady && entries.length === 0 && hasFilesInFolder && (
+          <p className="text-sm text-gray-400 px-1 py-2">{t('cloud.filterDeletableReadyEmpty')}</p>
+        )}
+
         {owner && entries.length > 0 && (
           <ul
             ref={listRef}
@@ -684,8 +809,35 @@ export default function CloudScreen({ onBack }: CloudScreenProps) {
                   <div className="min-w-0 flex-1">
                     <div className="truncate text-white">{entry.name}</div>
                     {entry.kind === 'file' && (
-                      <div className="text-xs text-gray-500">
-                        {formatBytes(plaintextSizeFromEncrypted(entry.size ?? 0))} · {entry.mime || 'application/octet-stream'}
+                      <div className="text-xs text-gray-500 space-y-0.5">
+                        <div>
+                          {formatBytes(
+                            entry.sourceSpaceId
+                              ? plaintextSizeFromPwcv1(entry.size ?? 0)
+                              : plaintextSizeFromEncrypted(entry.size ?? 0),
+                          )} · {entry.mime || 'application/octet-stream'}
+                        </div>
+                        {/* 1226b: Erstellungs-Datum als Standard-Info-Zeile. */}
+                        {entry.createdAt && (
+                          <div>{t('cloud.createdAt', { date: formatDateDe(entry.createdAt) })}</div>
+                        )}
+                        {/* Cross-Owner-Herkunft. */}
+                        {entry.sourceSpaceId && (
+                          <div className="text-teal-400">
+                            {t('cloud.receivedFromSpace', {
+                              spaceName: entry.sourceSpaceName || entry.sourceSpaceId,
+                              date: formatDateDe(entry.receivedAt || entry.createdAt),
+                            })}
+                          </div>
+                        )}
+                        {/* Lösch-Kennzeichen — reif vs. künftig farbig differenzieren. */}
+                        {entry.deletableAfter && (
+                          <div className={isDeletableNow(entry.deletableAfter) ? 'text-amber-400' : 'text-gray-400'}>
+                            {isDeletableNow(entry.deletableAfter)
+                              ? t('cloud.deletableAfterReady')
+                              : t('cloud.deletableAfter', { date: formatDateDe(entry.deletableAfter) })}
+                          </div>
+                        )}
                       </div>
                     )}
                   </div>
@@ -758,6 +910,39 @@ export default function CloudScreen({ onBack }: CloudScreenProps) {
                         >
                           <Download size={16} aria-hidden="true" className="text-gray-400" />
                           <span>{t('cloud.download')}</span>
+                        </DropdownMenu.Item>
+                      )}
+                      {/* 1226b: Lösch-Kennzeichen pro Datei setzen. */}
+                      {entry.kind === 'file' && (
+                        <DropdownMenu.Item
+                          onSelect={() => {
+                            const file = files.find((f) => f.id === entry.id);
+                            if (file) {
+                              setDeletableAfterTarget(file);
+                              setDeletableAfterValue(file.deletable_after ?? '');
+                            }
+                          }}
+                          className="flex items-center gap-3 px-4 py-3 cursor-pointer outline-none data-[highlighted]:bg-gray-700"
+                        >
+                          <Clock size={16} aria-hidden="true" className="text-gray-400" />
+                          <span>{t('cloud.setDeletableAfter')}</span>
+                        </DropdownMenu.Item>
+                      )}
+                      {/* 1226b: Lösch-Anfrage beim Haus stellen — nur bei
+                          Cross-Owner-Kopien sinnvoll. */}
+                      {entry.kind === 'file' && entry.sourceSpaceId && (
+                        <DropdownMenu.Item
+                          onSelect={() => {
+                            const file = files.find((f) => f.id === entry.id);
+                            if (file) {
+                              setDeleteRequestTarget(file);
+                              setDeleteRequestReason('');
+                            }
+                          }}
+                          className="flex items-center gap-3 px-4 py-3 cursor-pointer outline-none data-[highlighted]:bg-amber-900/60 text-amber-200"
+                        >
+                          <Send size={16} aria-hidden="true" />
+                          <span>{t('cloud.deleteRequest')}</span>
                         </DropdownMenu.Item>
                       )}
                       <DropdownMenu.Separator className="my-1 h-px bg-gray-700" />
@@ -930,6 +1115,95 @@ export default function CloudScreen({ onBack }: CloudScreenProps) {
                 className="px-4 py-2 bg-teal-600 hover:bg-teal-500 disabled:opacity-40 text-white rounded-lg font-medium focus-visible:ring-2 focus-visible:ring-blue-500 focus:outline-none min-h-[44px]"
               >
                 {t('common.save')}
+              </button>
+            </div>
+          </Dialog.Content>
+        </Dialog.Portal>
+      </Dialog.Root>
+
+      {/* 1226b: Lösch-Kennzeichen-Setzen-Dialog. */}
+      <Dialog.Root
+        open={deletableAfterTarget != null}
+        onOpenChange={(open) => { if (!open) { setDeletableAfterTarget(null); setDeletableAfterValue(''); } }}
+      >
+        <Dialog.Portal>
+          <Dialog.Overlay className="fixed inset-0 bg-black/70 z-40" />
+          <Dialog.Content className="fixed top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 z-50 w-[90vw] max-w-md bg-gray-800 border border-gray-700 rounded-2xl p-6 shadow-2xl">
+            <Dialog.Title className="text-lg font-bold text-white mb-2">
+              {t('cloud.setDeletableAfter')}
+            </Dialog.Title>
+            <Dialog.Description className="text-sm text-gray-400 mb-3">
+              {t('cloud.setDeletableAfterDesc')}
+            </Dialog.Description>
+            <input
+              type="date"
+              value={deletableAfterValue ? deletableAfterValue.slice(0, 10) : ''}
+              onChange={(e) => setDeletableAfterValue(e.target.value)}
+              aria-label={t('cloud.setDeletableAfter')}
+              placeholder={t('cloud.deletableAfterPlaceholder')}
+              className="w-full px-4 py-3 bg-gray-900 border border-gray-700 rounded-lg text-white focus-visible:ring-2 focus-visible:ring-blue-500 focus:outline-none min-h-[44px]"
+            />
+            <div className="flex justify-between gap-2 mt-4 flex-wrap">
+              <button
+                onClick={() => { setDeletableAfterValue(''); void handleSubmitDeletableAfter(); }}
+                disabled={busy === 'deletable-after'}
+                className="px-4 py-2 text-amber-300 hover:bg-amber-900/30 rounded-lg focus-visible:ring-2 focus-visible:ring-blue-500 focus:outline-none min-h-[44px]"
+              >
+                {t('cloud.setDeletableAfterClear')}
+              </button>
+              <div className="flex gap-2">
+                <Dialog.Close asChild>
+                  <button className="px-4 py-2 text-gray-300 hover:text-white hover:bg-white/10 rounded-lg focus-visible:ring-2 focus-visible:ring-blue-500 focus:outline-none min-h-[44px]">
+                    {t('common.cancel')}
+                  </button>
+                </Dialog.Close>
+                <button
+                  onClick={() => void handleSubmitDeletableAfter()}
+                  disabled={busy === 'deletable-after'}
+                  className="px-4 py-2 bg-teal-600 hover:bg-teal-500 disabled:opacity-40 text-white rounded-lg font-medium focus-visible:ring-2 focus-visible:ring-blue-500 focus:outline-none min-h-[44px]"
+                >
+                  {t('common.save')}
+                </button>
+              </div>
+            </div>
+          </Dialog.Content>
+        </Dialog.Portal>
+      </Dialog.Root>
+
+      {/* 1226b: Lösch-Anfrage-Dialog (Cross-Owner-Patient → Haus). */}
+      <Dialog.Root
+        open={deleteRequestTarget != null}
+        onOpenChange={(open) => { if (!open) { setDeleteRequestTarget(null); setDeleteRequestReason(''); } }}
+      >
+        <Dialog.Portal>
+          <Dialog.Overlay className="fixed inset-0 bg-black/70 z-40" />
+          <Dialog.Content className="fixed top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 z-50 w-[90vw] max-w-md bg-gray-800 border border-gray-700 rounded-2xl p-6 shadow-2xl">
+            <Dialog.Title className="text-lg font-bold text-white mb-2">
+              {t('cloud.deleteRequest')}
+            </Dialog.Title>
+            <Dialog.Description className="text-sm text-gray-400 mb-3">
+              {t('cloud.deleteRequestDesc')}
+            </Dialog.Description>
+            <textarea
+              value={deleteRequestReason}
+              onChange={(e) => setDeleteRequestReason(e.target.value)}
+              placeholder={t('cloud.deleteRequestReasonPlaceholder')}
+              maxLength={500}
+              rows={3}
+              className="w-full px-4 py-3 bg-gray-900 border border-gray-700 rounded-lg text-white focus-visible:ring-2 focus-visible:ring-blue-500 focus:outline-none"
+            />
+            <div className="flex justify-end gap-2 mt-4">
+              <Dialog.Close asChild>
+                <button className="px-4 py-2 text-gray-300 hover:text-white hover:bg-white/10 rounded-lg focus-visible:ring-2 focus-visible:ring-blue-500 focus:outline-none min-h-[44px]">
+                  {t('common.cancel')}
+                </button>
+              </Dialog.Close>
+              <button
+                onClick={() => void handleSubmitDeleteRequest()}
+                disabled={busy === 'delete-request'}
+                className="px-4 py-2 bg-amber-600 hover:bg-amber-500 disabled:opacity-40 text-white rounded-lg font-medium focus-visible:ring-2 focus-visible:ring-blue-500 focus:outline-none min-h-[44px]"
+              >
+                {t('cloud.deleteRequestSubmit')}
               </button>
             </div>
           </Dialog.Content>

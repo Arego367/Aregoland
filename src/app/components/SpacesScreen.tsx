@@ -6814,6 +6814,11 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                           canRead={cloudCanRead}
                           canWrite={cloudCanWrite}
                           canDelete={cloudCanDelete}
+                          spaceMembers={(selectedSpace.members ?? []).map((m) => ({
+                            aregolandId: m.aregolandId,
+                            displayName: m.displayName,
+                            role: m.role,
+                          }))}
                         />
                       );
                     })()}
