@@ -1,116 +1,682 @@
-import { ArrowLeft, Cloud, Search, MoreVertical, Plus } from "lucide-react";
+/**
+ * Aregoland — Wolke-Hauptscreen (Aufgabe 1222c, Card 10.x Phase 1)
+ *
+ * Funktionaler Listen-Modus für die Nutzer-Wolke. Navigation wie klassisches
+ * Dateisystem: Breadcrumb oben, Ordner-/Datei-Liste in der Mitte, Plus-Knopf
+ * für Neu-Anlegen (Ordner / Datei-Upload), Mehr-Menü pro Eintrag (umbenennen,
+ * verschieben, herunterladen, löschen).
+ *
+ * E2E: Datei-Upload und -Download laufen durch `cloud-crypto.ts` — der Server
+ * sieht nur verschlüsselten Daten-Brei. Schlüssel-Architektur siehe Modul.
+ *
+ * EAA-Konformität: aria-Labels auf allen interaktiven Elementen, Focus-Ringe,
+ * 44 px Touch-Ziele, Tastatur-Navigation (Pfeil hoch/runter in der Liste,
+ * Enter öffnet, Esc schließt Dialoge), Kontrast WCAG-AA gegen den Bestand.
+ */
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import * as Dialog from '@radix-ui/react-dialog';
+import * as DropdownMenu from '@radix-ui/react-dropdown-menu';
+import {
+  ArrowLeft, Cloud, Folder, FileText, Plus, MoreVertical, FolderPlus,
+  Upload, Pencil, Trash2, Download, FolderInput, ChevronRight, Loader2, X,
+} from 'lucide-react';
+import { loadIdentity, getSigningKey } from '@/app/auth/identity';
+import {
+  listFolders, listFiles, createFolder, renameFolder, moveFolder, deleteFolder,
+  getUploadUrl, commitFile, getDownloadUrl, deleteFile,
+  type CloudFolder, type CloudFile,
+} from '@/app/lib/cloud-api';
+import { encryptForUpload, decryptDownload, plaintextSizeFromEncrypted } from '@/app/lib/cloud-crypto';
 
 interface CloudScreenProps {
   onBack: () => void;
 }
 
+interface BreadcrumbEntry {
+  id: string | null;
+  name: string;
+}
+
+type EntryKind = 'folder' | 'file';
+
+interface ListEntry {
+  kind: EntryKind;
+  id: string;
+  name: string;
+  size?: number;
+  mime?: string;
+}
+
+function formatBytes(n: number): string {
+  if (n < 1024) return `${n} B`;
+  if (n < 1024 * 1024) return `${(n / 1024).toFixed(1)} KB`;
+  if (n < 1024 * 1024 * 1024) return `${(n / (1024 * 1024)).toFixed(1)} MB`;
+  return `${(n / (1024 * 1024 * 1024)).toFixed(2)} GB`;
+}
+
 export default function CloudScreen({ onBack }: CloudScreenProps) {
   const { t } = useTranslation();
+
+  const identity = useMemo(() => loadIdentity(), []);
+  const signingKey = useMemo(() => (identity ? getSigningKey(identity) : null), [identity]);
+  const owner = identity?.aregolandId ?? '';
+
+  const [crumbs, setCrumbs] = useState<BreadcrumbEntry[]>([{ id: null, name: t('cloud.title') }]);
+  const [folders, setFolders] = useState<CloudFolder[]>([]);
+  const [files, setFiles] = useState<CloudFile[]>([]);
+  const [loading, setLoading] = useState(false);
+  const [busy, setBusy] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [focusIndex, setFocusIndex] = useState(0);
+
+  const [createDialogOpen, setCreateDialogOpen] = useState(false);
+  const [createName, setCreateName] = useState('');
+
+  const [renameTarget, setRenameTarget] = useState<{ kind: EntryKind; id: string; name: string } | null>(null);
+  const [renameName, setRenameName] = useState('');
+
+  const [moveTarget, setMoveTarget] = useState<{ kind: EntryKind; id: string; name: string } | null>(null);
+
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const listRef = useRef<HTMLUListElement | null>(null);
+
+  const currentParentId = crumbs[crumbs.length - 1].id;
+
+  const entries: ListEntry[] = useMemo(() => [
+    ...folders.map<ListEntry>((f) => ({ kind: 'folder', id: f.id, name: f.name })),
+    ...files.map<ListEntry>((f) => ({ kind: 'file', id: f.id, name: f.name, size: f.size_bytes, mime: f.mime_type })),
+  ], [folders, files]);
+
+  const reload = useCallback(async () => {
+    if (!owner) return;
+    setLoading(true);
+    setError(null);
+    try {
+      const [folderList, fileList] = await Promise.all([
+        listFolders(owner, currentParentId),
+        currentParentId ? listFiles(owner, currentParentId) : Promise.resolve<CloudFile[]>([]),
+      ]);
+      setFolders(folderList);
+      setFiles(fileList);
+      setFocusIndex(0);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'load_failed');
+    } finally {
+      setLoading(false);
+    }
+  }, [owner, currentParentId]);
+
+  useEffect(() => { void reload(); }, [reload]);
+
+  const openFolder = useCallback((folder: CloudFolder) => {
+    setCrumbs((prev) => [...prev, { id: folder.id, name: folder.name }]);
+  }, []);
+
+  const navigateToCrumb = useCallback((index: number) => {
+    setCrumbs((prev) => prev.slice(0, index + 1));
+  }, []);
+
+  const handleCreateFolder = useCallback(async () => {
+    const name = createName.trim();
+    if (!name || !signingKey || !owner) return;
+    setBusy('create');
+    try {
+      await createFolder(signingKey, owner, name, currentParentId);
+      setCreateDialogOpen(false);
+      setCreateName('');
+      await reload();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'create_failed');
+    } finally {
+      setBusy(null);
+    }
+  }, [createName, signingKey, owner, currentParentId, reload]);
+
+  const handleUploadClick = useCallback(() => {
+    if (!currentParentId) {
+      setError(t('cloud.uploadNeedsFolder'));
+      return;
+    }
+    fileInputRef.current?.click();
+  }, [currentParentId, t]);
+
+  const handleFileSelected = useCallback(async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file || !signingKey || !owner || !currentParentId) return;
+    setBusy('upload');
+    setError(null);
+    try {
+      const upload = await getUploadUrl(signingKey, owner, currentParentId);
+      const plaintext = await file.arrayBuffer();
+      const encrypted = await encryptForUpload(owner, plaintext);
+      const putRes = await fetch(upload.upload_url, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/octet-stream' },
+        body: encrypted,
+      });
+      if (!putRes.ok) throw new Error(`upload_put_${putRes.status}`);
+      await commitFile(signingKey, owner, {
+        file_id: upload.file_id,
+        folder_id: currentParentId,
+        name: file.name,
+        mime_type: file.type || 'application/octet-stream',
+        size_bytes: encrypted.size,
+        storage_key: upload.storage_key,
+      });
+      await reload();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'upload_failed');
+    } finally {
+      setBusy(null);
+    }
+  }, [signingKey, owner, currentParentId, reload]);
+
+  const handleDownload = useCallback(async (file: CloudFile) => {
+    if (!owner) return;
+    setBusy(`download-${file.id}`);
+    setError(null);
+    try {
+      const url = await getDownloadUrl(owner, file.id);
+      const res = await fetch(url);
+      if (!res.ok) throw new Error(`download_get_${res.status}`);
+      const encrypted = await res.blob();
+      const plaintext = await decryptDownload(owner, encrypted);
+      const blob = new Blob([plaintext], { type: file.mime_type || 'application/octet-stream' });
+      const objectUrl = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = objectUrl;
+      a.download = file.name;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      setTimeout(() => URL.revokeObjectURL(objectUrl), 30_000);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'download_failed');
+    } finally {
+      setBusy(null);
+    }
+  }, [owner]);
+
+  const handleRename = useCallback(async () => {
+    if (!renameTarget || !signingKey || !owner) return;
+    const newName = renameName.trim();
+    if (!newName) return;
+    setBusy('rename');
+    try {
+      if (renameTarget.kind === 'folder') {
+        await renameFolder(signingKey, owner, renameTarget.id, newName);
+      }
+      setRenameTarget(null);
+      setRenameName('');
+      await reload();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'rename_failed');
+    } finally {
+      setBusy(null);
+    }
+  }, [renameTarget, renameName, signingKey, owner, reload]);
+
+  const handleDelete = useCallback(async (entry: ListEntry) => {
+    if (!signingKey || !owner) return;
+    const label = entry.kind === 'folder'
+      ? t('cloud.confirmDeleteFolder', { name: entry.name })
+      : t('cloud.confirmDeleteFile', { name: entry.name });
+    if (!window.confirm(label)) return;
+    setBusy(`delete-${entry.id}`);
+    try {
+      if (entry.kind === 'folder') {
+        await deleteFolder(signingKey, owner, entry.id);
+      } else {
+        await deleteFile(signingKey, owner, entry.id);
+      }
+      await reload();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'delete_failed');
+    } finally {
+      setBusy(null);
+    }
+  }, [signingKey, owner, reload, t]);
+
+  const handleListKeyDown = useCallback((e: React.KeyboardEvent<HTMLUListElement>) => {
+    if (entries.length === 0) return;
+    if (e.key === 'ArrowDown') {
+      e.preventDefault();
+      setFocusIndex((i) => Math.min(entries.length - 1, i + 1));
+    } else if (e.key === 'ArrowUp') {
+      e.preventDefault();
+      setFocusIndex((i) => Math.max(0, i - 1));
+    } else if (e.key === 'Enter') {
+      const entry = entries[focusIndex];
+      if (entry?.kind === 'folder') {
+        const folder = folders.find((f) => f.id === entry.id);
+        if (folder) openFolder(folder);
+      } else if (entry?.kind === 'file') {
+        const file = files.find((f) => f.id === entry.id);
+        if (file) void handleDownload(file);
+      }
+    }
+  }, [entries, focusIndex, folders, files, openFolder, handleDownload]);
+
   return (
     <div className="flex flex-col h-screen w-full bg-gray-900 text-white font-sans overflow-hidden">
-      {/* Header */}
       <header className="px-4 py-3 flex items-center justify-between bg-gray-900/95 backdrop-blur-md sticky top-0 z-20 border-b border-gray-800">
-        <div className="flex items-center gap-3">
+        <div className="flex items-center gap-3 min-w-0">
           <button
             onClick={onBack}
-            aria-label="Zurück"
-            className="p-2 -ml-2 text-gray-400 hover:text-white hover:bg-white/10 rounded-full transition-all focus-visible:ring-2 focus-visible:ring-blue-500 focus:outline-none"
+            aria-label={t('common.back')}
+            className="p-2 -ml-2 text-gray-400 hover:text-white hover:bg-white/10 rounded-full transition-all focus-visible:ring-2 focus-visible:ring-blue-500 focus:outline-none min-w-[44px] min-h-[44px] flex items-center justify-center"
           >
             <ArrowLeft size={24} aria-hidden="true" />
           </button>
-          <h2 className="text-xl font-bold text-white">{t('cloud.title')}</h2>
+          <nav aria-label={t('cloud.breadcrumbAria')} className="flex items-center gap-1 min-w-0 overflow-x-auto">
+            {crumbs.map((c, i) => (
+              <div key={`${c.id ?? 'root'}-${i}`} className="flex items-center gap-1 shrink-0">
+                {i > 0 && <ChevronRight size={16} className="text-gray-500" aria-hidden="true" />}
+                <button
+                  onClick={() => navigateToCrumb(i)}
+                  className={`px-2 py-1 rounded transition-colors focus-visible:ring-2 focus-visible:ring-blue-500 focus:outline-none ${i === crumbs.length - 1 ? 'text-white font-semibold' : 'text-gray-400 hover:text-white hover:bg-white/10'}`}
+                  aria-current={i === crumbs.length - 1 ? 'page' : undefined}
+                >
+                  {c.name}
+                </button>
+              </div>
+            ))}
+          </nav>
         </div>
-        <div className="flex items-center gap-2">
-            <button
-              aria-label="Suchen"
-              className="p-2 text-gray-400 hover:text-white hover:bg-white/10 rounded-full transition-colors focus-visible:ring-2 focus-visible:ring-blue-500 focus:outline-none"
-            >
-                <Search size={22} aria-hidden="true" />
-            </button>
-            <button
-              aria-label="Mehr"
-              className="p-2 text-gray-400 hover:text-white hover:bg-white/10 rounded-full transition-colors focus-visible:ring-2 focus-visible:ring-blue-500 focus:outline-none"
-            >
-                <MoreVertical size={22} aria-hidden="true" />
-            </button>
+        <div className="flex items-center gap-2 shrink-0">
+          <DropdownMenu.Root>
+            <DropdownMenu.Trigger asChild>
+              <button
+                aria-label={t('cloud.newEntry')}
+                disabled={!owner}
+                className="p-2 text-white bg-teal-600 hover:bg-teal-500 disabled:opacity-40 rounded-full transition-colors focus-visible:ring-2 focus-visible:ring-blue-500 focus:outline-none min-w-[44px] min-h-[44px] flex items-center justify-center"
+              >
+                <Plus size={20} aria-hidden="true" />
+              </button>
+            </DropdownMenu.Trigger>
+            <DropdownMenu.Portal>
+              <DropdownMenu.Content
+                align="end"
+                sideOffset={8}
+                className="z-50 min-w-[200px] bg-gray-800 border border-gray-700 rounded-xl shadow-xl py-1 text-sm"
+              >
+                <DropdownMenu.Item
+                  onSelect={() => { setCreateName(''); setCreateDialogOpen(true); }}
+                  className="flex items-center gap-3 px-4 py-3 cursor-pointer outline-none data-[highlighted]:bg-gray-700"
+                >
+                  <FolderPlus size={18} aria-hidden="true" className="text-teal-400" />
+                  <span>{t('cloud.newFolder')}</span>
+                </DropdownMenu.Item>
+                <DropdownMenu.Item
+                  onSelect={handleUploadClick}
+                  disabled={!currentParentId}
+                  className="flex items-center gap-3 px-4 py-3 cursor-pointer outline-none data-[highlighted]:bg-gray-700 data-[disabled]:opacity-40 data-[disabled]:cursor-not-allowed"
+                >
+                  <Upload size={18} aria-hidden="true" className="text-teal-400" />
+                  <span>{t('cloud.uploadFile')}</span>
+                </DropdownMenu.Item>
+              </DropdownMenu.Content>
+            </DropdownMenu.Portal>
+          </DropdownMenu.Root>
         </div>
       </header>
 
-      {/* Content */}
-      <div className="flex-1 overflow-y-auto p-4">
+      <input
+        ref={fileInputRef}
+        type="file"
+        className="hidden"
+        onChange={handleFileSelected}
+        aria-hidden="true"
+      />
 
-        {/* Empty State */}
-        <div className="flex flex-col items-center justify-center py-12 text-center space-y-4">
+      <div className="flex-1 overflow-y-auto p-4">
+        {!owner && (
+          <p className="text-center text-gray-400 py-8">{t('cloud.notLoggedIn')}</p>
+        )}
+
+        {owner && loading && (
+          <div className="flex items-center justify-center py-8 gap-2 text-gray-400">
+            <Loader2 size={20} className="animate-spin" aria-hidden="true" />
+            <span>{t('cloud.loading')}</span>
+          </div>
+        )}
+
+        {owner && busy && (
+          <div className="flex items-center justify-center py-3 gap-2 text-teal-300 text-sm">
+            <Loader2 size={16} className="animate-spin" aria-hidden="true" />
+            <span>{busy === 'upload' ? t('cloud.uploadingEncrypted') : busy.startsWith('download-') ? t('cloud.downloadingDecrypted') : t('cloud.working')}</span>
+          </div>
+        )}
+
+        {error && (
+          <div role="alert" className="mb-4 p-3 bg-red-900/40 border border-red-700 rounded-lg text-red-200 text-sm flex items-start justify-between gap-2">
+            <span>{error}</span>
+            <button
+              onClick={() => setError(null)}
+              aria-label={t('common.close')}
+              className="p-1 -m-1 hover:bg-white/10 rounded focus-visible:ring-2 focus-visible:ring-blue-500 focus:outline-none"
+            >
+              <X size={16} aria-hidden="true" />
+            </button>
+          </div>
+        )}
+
+        {owner && !loading && entries.length === 0 && (
+          <div className="flex flex-col items-center justify-center py-12 text-center space-y-4">
             <div className="w-20 h-20 bg-gray-800 rounded-full flex items-center justify-center text-teal-500 mb-2">
-                <Cloud size={40} aria-hidden="true" />
+              <Cloud size={40} aria-hidden="true" />
             </div>
             <h3 className="text-xl font-semibold text-white">{t('cloud.yourCloud')}</h3>
-            <p className="text-gray-400 max-w-xs text-sm leading-relaxed">
-                {t('cloud.emptyHint')}
-            </p>
-            <button className="mt-4 px-6 py-2.5 bg-teal-600 hover:bg-teal-500 text-white rounded-xl font-medium flex items-center gap-2 transition-colors focus-visible:ring-2 focus-visible:ring-blue-500 focus:outline-none min-h-[44px]">
-                <Plus size={18} aria-hidden="true" />
-                <span>{t('cloud.upload')}</span>
-            </button>
-        </div>
+            <p className="text-gray-400 max-w-xs text-sm leading-relaxed">{t('cloud.emptyHint')}</p>
+          </div>
+        )}
 
-        {/* Roadmap Functional Block */}
-        <div className="mt-8 pt-6 border-t border-gray-800 text-gray-500 text-xs">
-            <h3 className="font-semibold text-gray-400 mb-4 uppercase tracking-wider">{t('cloud.roadmap')}</h3>
-            <div className="grid grid-cols-1 gap-6">
+        {owner && entries.length > 0 && (
+          <ul
+            ref={listRef}
+            tabIndex={0}
+            role="listbox"
+            aria-label={t('cloud.entriesAria')}
+            onKeyDown={handleListKeyDown}
+            className="space-y-1 focus-visible:ring-2 focus-visible:ring-blue-500 focus:outline-none rounded"
+          >
+            {entries.map((entry, i) => (
+              <li
+                key={`${entry.kind}-${entry.id}`}
+                role="option"
+                aria-selected={i === focusIndex}
+                className={`flex items-center gap-3 p-3 rounded-lg transition-colors min-h-[56px] ${i === focusIndex ? 'bg-gray-800' : 'hover:bg-gray-800/60'}`}
+              >
+                <button
+                  onClick={() => {
+                    setFocusIndex(i);
+                    if (entry.kind === 'folder') {
+                      const folder = folders.find((f) => f.id === entry.id);
+                      if (folder) openFolder(folder);
+                    } else {
+                      const file = files.find((f) => f.id === entry.id);
+                      if (file) void handleDownload(file);
+                    }
+                  }}
+                  className="flex items-center gap-3 flex-1 min-w-0 text-left focus-visible:ring-2 focus-visible:ring-blue-500 focus:outline-none rounded -m-1 p-1"
+                  aria-label={entry.kind === 'folder' ? t('cloud.openFolder', { name: entry.name }) : t('cloud.downloadFile', { name: entry.name })}
+                >
+                  {entry.kind === 'folder' ? (
+                    <Folder size={22} className="text-teal-400 shrink-0" aria-hidden="true" />
+                  ) : (
+                    <FileText size={22} className="text-gray-400 shrink-0" aria-hidden="true" />
+                  )}
+                  <div className="min-w-0 flex-1">
+                    <div className="truncate text-white">{entry.name}</div>
+                    {entry.kind === 'file' && (
+                      <div className="text-xs text-gray-500">
+                        {formatBytes(plaintextSizeFromEncrypted(entry.size ?? 0))} · {entry.mime || 'application/octet-stream'}
+                      </div>
+                    )}
+                  </div>
+                </button>
+                <DropdownMenu.Root>
+                  <DropdownMenu.Trigger asChild>
+                    <button
+                      aria-label={t('cloud.entryMenu', { name: entry.name })}
+                      className="p-2 text-gray-400 hover:text-white hover:bg-white/10 rounded-full focus-visible:ring-2 focus-visible:ring-blue-500 focus:outline-none min-w-[44px] min-h-[44px] flex items-center justify-center"
+                    >
+                      <MoreVertical size={18} aria-hidden="true" />
+                    </button>
+                  </DropdownMenu.Trigger>
+                  <DropdownMenu.Portal>
+                    <DropdownMenu.Content
+                      align="end"
+                      sideOffset={4}
+                      className="z-50 min-w-[200px] bg-gray-800 border border-gray-700 rounded-xl shadow-xl py-1 text-sm"
+                    >
+                      {entry.kind === 'folder' && (
+                        <DropdownMenu.Item
+                          onSelect={() => { setRenameTarget({ kind: 'folder', id: entry.id, name: entry.name }); setRenameName(entry.name); }}
+                          className="flex items-center gap-3 px-4 py-3 cursor-pointer outline-none data-[highlighted]:bg-gray-700"
+                        >
+                          <Pencil size={16} aria-hidden="true" className="text-gray-400" />
+                          <span>{t('cloud.rename')}</span>
+                        </DropdownMenu.Item>
+                      )}
+                      {entry.kind === 'folder' && (
+                        <DropdownMenu.Item
+                          onSelect={() => setMoveTarget({ kind: 'folder', id: entry.id, name: entry.name })}
+                          className="flex items-center gap-3 px-4 py-3 cursor-pointer outline-none data-[highlighted]:bg-gray-700"
+                        >
+                          <FolderInput size={16} aria-hidden="true" className="text-gray-400" />
+                          <span>{t('cloud.move')}</span>
+                        </DropdownMenu.Item>
+                      )}
+                      {entry.kind === 'file' && (
+                        <DropdownMenu.Item
+                          onSelect={() => {
+                            const file = files.find((f) => f.id === entry.id);
+                            if (file) void handleDownload(file);
+                          }}
+                          className="flex items-center gap-3 px-4 py-3 cursor-pointer outline-none data-[highlighted]:bg-gray-700"
+                        >
+                          <Download size={16} aria-hidden="true" className="text-gray-400" />
+                          <span>{t('cloud.download')}</span>
+                        </DropdownMenu.Item>
+                      )}
+                      <DropdownMenu.Separator className="my-1 h-px bg-gray-700" />
+                      <DropdownMenu.Item
+                        onSelect={() => void handleDelete(entry)}
+                        className="flex items-center gap-3 px-4 py-3 cursor-pointer outline-none data-[highlighted]:bg-red-900/60 text-red-300"
+                      >
+                        <Trash2 size={16} aria-hidden="true" />
+                        <span>{t('cloud.delete')}</span>
+                      </DropdownMenu.Item>
+                    </DropdownMenu.Content>
+                  </DropdownMenu.Portal>
+                </DropdownMenu.Root>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
 
-              {/* Phase 1 — Basis */}
-              <div>
-                <strong className="block text-gray-300 mb-1">{t('cloud.phase1')}</strong>
-                <ul className="list-disc pl-4 space-y-0.5 opacity-80">
-                  <li>Aregoland-Hetzner-Default-Adapter</li>
-                  <li>Datei-Upload und -Download</li>
-                  <li>Listen-Modus</li>
-                  <li>Ordner-Verschachtelung</li>
-                  <li>Berechtigungen pro Ordner</li>
-                </ul>
-              </div>
-
-              {/* Phase 2 — Mehr-Provider */}
-              <div>
-                <strong className="block text-gray-300 mb-1">{t('cloud.phase2')}</strong>
-                <ul className="list-disc pl-4 space-y-0.5 opacity-80">
-                  <li>Provider-Kette pro Ordner</li>
-                  <li>OneDrive-Adapter</li>
-                  <li>Google-Drive-Adapter</li>
-                  <li>Lesezeichen-Modus</li>
-                </ul>
-              </div>
-
-              {/* Phase 3 — Eigene Infrastruktur */}
-              <div>
-                <strong className="block text-gray-300 mb-1">{t('cloud.phase3')}</strong>
-                <ul className="list-disc pl-4 space-y-0.5 opacity-80">
-                  <li>PC-Adapter (Aregoland-Desktop)</li>
-                  <li>Self-Hosted-Server-App (NAS, Raspberry Pi)</li>
-                  <li>WebDAV-, S3- und SFTP-Adapter</li>
-                </ul>
-              </div>
-
-              {/* Phase 4 — Erweitert */}
-              <div>
-                <strong className="block text-gray-300 mb-1">{t('cloud.phase4')}</strong>
-                <ul className="list-disc pl-4 space-y-0.5 opacity-80">
-                  <li>Galerie-Modus</li>
-                  <li>EUDI-Signatur (QES)</li>
-                  <li>Versionierung</li>
-                  <li>Office-Vorschau</li>
-                  <li>OCR</li>
-                  <li>Freigabe-Links</li>
-                  <li>Offline-Modus</li>
-                </ul>
-              </div>
-
+      {/* Ordner-Anlegen-Dialog */}
+      <Dialog.Root open={createDialogOpen} onOpenChange={setCreateDialogOpen}>
+        <Dialog.Portal>
+          <Dialog.Overlay className="fixed inset-0 bg-black/70 z-40" />
+          <Dialog.Content className="fixed top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 z-50 w-[90vw] max-w-md bg-gray-800 border border-gray-700 rounded-2xl p-6 shadow-2xl">
+            <Dialog.Title className="text-lg font-bold text-white mb-3">{t('cloud.newFolder')}</Dialog.Title>
+            <Dialog.Description className="sr-only">{t('cloud.newFolderDesc')}</Dialog.Description>
+            <input
+              type="text"
+              value={createName}
+              onChange={(e) => setCreateName(e.target.value)}
+              onKeyDown={(e) => { if (e.key === 'Enter' && createName.trim()) void handleCreateFolder(); }}
+              placeholder={t('cloud.folderNamePlaceholder')}
+              autoFocus
+              aria-label={t('cloud.folderNameAria')}
+              className="w-full px-4 py-3 bg-gray-900 border border-gray-700 rounded-lg text-white focus-visible:ring-2 focus-visible:ring-blue-500 focus:outline-none min-h-[44px]"
+            />
+            <div className="flex justify-end gap-2 mt-4">
+              <Dialog.Close asChild>
+                <button className="px-4 py-2 text-gray-300 hover:text-white hover:bg-white/10 rounded-lg focus-visible:ring-2 focus-visible:ring-blue-500 focus:outline-none min-h-[44px]">
+                  {t('common.cancel')}
+                </button>
+              </Dialog.Close>
+              <button
+                onClick={() => void handleCreateFolder()}
+                disabled={!createName.trim() || busy === 'create'}
+                className="px-4 py-2 bg-teal-600 hover:bg-teal-500 disabled:opacity-40 text-white rounded-lg font-medium focus-visible:ring-2 focus-visible:ring-blue-500 focus:outline-none min-h-[44px]"
+              >
+                {t('cloud.create')}
+              </button>
             </div>
+          </Dialog.Content>
+        </Dialog.Portal>
+      </Dialog.Root>
+
+      {/* Umbenennen-Dialog */}
+      <Dialog.Root open={renameTarget != null} onOpenChange={(open) => { if (!open) setRenameTarget(null); }}>
+        <Dialog.Portal>
+          <Dialog.Overlay className="fixed inset-0 bg-black/70 z-40" />
+          <Dialog.Content className="fixed top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 z-50 w-[90vw] max-w-md bg-gray-800 border border-gray-700 rounded-2xl p-6 shadow-2xl">
+            <Dialog.Title className="text-lg font-bold text-white mb-3">{t('cloud.rename')}</Dialog.Title>
+            <Dialog.Description className="sr-only">{t('cloud.renameDesc')}</Dialog.Description>
+            <input
+              type="text"
+              value={renameName}
+              onChange={(e) => setRenameName(e.target.value)}
+              onKeyDown={(e) => { if (e.key === 'Enter' && renameName.trim()) void handleRename(); }}
+              autoFocus
+              aria-label={t('cloud.folderNameAria')}
+              className="w-full px-4 py-3 bg-gray-900 border border-gray-700 rounded-lg text-white focus-visible:ring-2 focus-visible:ring-blue-500 focus:outline-none min-h-[44px]"
+            />
+            <div className="flex justify-end gap-2 mt-4">
+              <Dialog.Close asChild>
+                <button className="px-4 py-2 text-gray-300 hover:text-white hover:bg-white/10 rounded-lg focus-visible:ring-2 focus-visible:ring-blue-500 focus:outline-none min-h-[44px]">
+                  {t('common.cancel')}
+                </button>
+              </Dialog.Close>
+              <button
+                onClick={() => void handleRename()}
+                disabled={!renameName.trim() || busy === 'rename'}
+                className="px-4 py-2 bg-teal-600 hover:bg-teal-500 disabled:opacity-40 text-white rounded-lg font-medium focus-visible:ring-2 focus-visible:ring-blue-500 focus:outline-none min-h-[44px]"
+              >
+                {t('common.save')}
+              </button>
+            </div>
+          </Dialog.Content>
+        </Dialog.Portal>
+      </Dialog.Root>
+
+      {/* Verschieben-Dialog */}
+      {moveTarget && signingKey && (
+        <MoveDialog
+          owner={owner}
+          signingKey={signingKey}
+          target={moveTarget}
+          onClose={() => setMoveTarget(null)}
+          onDone={async () => { setMoveTarget(null); await reload(); }}
+          onError={(msg) => setError(msg)}
+        />
+      )}
+    </div>
+  );
+}
+
+interface MoveDialogProps {
+  owner: string;
+  signingKey: ReturnType<typeof getSigningKey>;
+  target: { kind: EntryKind; id: string; name: string };
+  onClose: () => void;
+  onDone: () => Promise<void>;
+  onError: (msg: string) => void;
+}
+
+/**
+ * Ordner-Picker für die Verschieben-Aktion. Navigiert wie der Haupt-Screen
+ * mit Breadcrumb + Liste — der Nutzer drückt unten „Hierher verschieben".
+ * Eigener Ordner und seine Nachkommen werden als Ziel ausgeschlossen
+ * (Server verhindert Zyklen zusätzlich).
+ */
+function MoveDialog({ owner, signingKey, target, onClose, onDone, onError }: MoveDialogProps) {
+  const { t } = useTranslation();
+  const [crumbs, setCrumbs] = useState<BreadcrumbEntry[]>([{ id: null, name: t('cloud.title') }]);
+  const [folders, setFolders] = useState<CloudFolder[]>([]);
+  const [loading, setLoading] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const currentParentId = crumbs[crumbs.length - 1].id;
+
+  useEffect(() => {
+    let cancelled = false;
+    setLoading(true);
+    listFolders(owner, currentParentId)
+      .then((list) => { if (!cancelled) setFolders(list.filter((f) => f.id !== target.id)); })
+      .catch(() => { if (!cancelled) setFolders([]); })
+      .finally(() => { if (!cancelled) setLoading(false); });
+    return () => { cancelled = true; };
+  }, [owner, currentParentId, target.id]);
+
+  const handleMoveHere = useCallback(async () => {
+    setBusy(true);
+    try {
+      if (target.kind === 'folder') {
+        await moveFolder(signingKey, owner, target.id, currentParentId);
+      }
+      await onDone();
+    } catch (err) {
+      onError(err instanceof Error ? err.message : 'move_failed');
+      onClose();
+    } finally {
+      setBusy(false);
+    }
+  }, [target, signingKey, owner, currentParentId, onDone, onError, onClose]);
+
+  return (
+    <Dialog.Root open onOpenChange={(o) => { if (!o) onClose(); }}>
+      <Dialog.Portal>
+        <Dialog.Overlay className="fixed inset-0 bg-black/70 z-40" />
+        <Dialog.Content className="fixed top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 z-50 w-[90vw] max-w-md bg-gray-800 border border-gray-700 rounded-2xl p-4 shadow-2xl max-h-[80vh] flex flex-col">
+          <Dialog.Title className="text-lg font-bold text-white mb-2">{t('cloud.moveTitle', { name: target.name })}</Dialog.Title>
+          <Dialog.Description className="sr-only">{t('cloud.moveDesc')}</Dialog.Description>
+
+          <nav aria-label={t('cloud.breadcrumbAria')} className="flex items-center gap-1 overflow-x-auto pb-2 border-b border-gray-700">
+            {crumbs.map((c, i) => (
+              <div key={`${c.id ?? 'root'}-${i}`} className="flex items-center gap-1 shrink-0">
+                {i > 0 && <ChevronRight size={14} className="text-gray-500" aria-hidden="true" />}
+                <button
+                  onClick={() => setCrumbs((prev) => prev.slice(0, i + 1))}
+                  className={`px-2 py-1 rounded text-sm focus-visible:ring-2 focus-visible:ring-blue-500 focus:outline-none ${i === crumbs.length - 1 ? 'text-white font-semibold' : 'text-gray-400 hover:text-white'}`}
+                  aria-current={i === crumbs.length - 1 ? 'page' : undefined}
+                >
+                  {c.name}
+                </button>
+              </div>
+            ))}
+          </nav>
+
+          <div className="flex-1 overflow-y-auto py-2">
+            {loading ? (
+              <div className="flex items-center justify-center py-6 gap-2 text-gray-400">
+                <Loader2 size={18} className="animate-spin" aria-hidden="true" />
+                <span>{t('cloud.loading')}</span>
+              </div>
+            ) : folders.length === 0 ? (
+              <p className="text-center text-gray-500 py-6 text-sm">{t('cloud.noSubfolders')}</p>
+            ) : (
+              <ul className="space-y-1">
+                {folders.map((f) => (
+                  <li key={f.id}>
+                    <button
+                      onClick={() => setCrumbs((prev) => [...prev, { id: f.id, name: f.name }])}
+                      className="w-full flex items-center gap-3 p-3 rounded-lg hover:bg-gray-700 min-h-[44px] focus-visible:ring-2 focus-visible:ring-blue-500 focus:outline-none"
+                      aria-label={t('cloud.openFolder', { name: f.name })}
+                    >
+                      <Folder size={20} className="text-teal-400" aria-hidden="true" />
+                      <span className="flex-1 text-left truncate">{f.name}</span>
+                      <ChevronRight size={16} className="text-gray-500" aria-hidden="true" />
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
           </div>
 
-      </div>
-    </div>
+          <div className="flex justify-end gap-2 pt-3 border-t border-gray-700">
+            <Dialog.Close asChild>
+              <button className="px-4 py-2 text-gray-300 hover:text-white hover:bg-white/10 rounded-lg focus-visible:ring-2 focus-visible:ring-blue-500 focus:outline-none min-h-[44px]">
+                {t('common.cancel')}
+              </button>
+            </Dialog.Close>
+            <button
+              onClick={() => void handleMoveHere()}
+              disabled={busy}
+              className="px-4 py-2 bg-teal-600 hover:bg-teal-500 disabled:opacity-40 text-white rounded-lg font-medium focus-visible:ring-2 focus-visible:ring-blue-500 focus:outline-none min-h-[44px]"
+            >
+              {t('cloud.moveHere')}
+            </button>
+          </div>
+        </Dialog.Content>
+      </Dialog.Portal>
+    </Dialog.Root>
   );
 }
