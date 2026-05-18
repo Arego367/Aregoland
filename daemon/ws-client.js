@@ -2,10 +2,9 @@
 // 1. Verbinden zum Signaling-Server (wsUrl).
 // 2. `node_auth` mit ECDSA-Signatur senden (siehe Server-Pattern für
 //    verifyNodeSignature in server.js).
-// 3. Bei Erfolg in alle scoped_rooms beitreten (oder Haus-weit, falls leer —
-//    konkrete Raumliste muss aber existieren; bei Haus-weit liefert Sub d
-//    später die Liste, hier bleibt sie leer und der Daemon hört nur auf
-//    Direkt-Pakete).
+// 3. Bei Erfolg den scoped_rooms beitreten (nur falls gesetzt — Haus-weite
+//    Knoten lassen die Liste leer, der Server fan-outet den Verkehr
+//    serverseitig über `nodeSocketsBySpaceId`, kein Join nötig).
 // 4. Eingehende Nachrichten an den Handler-Stack delegieren.
 // 5. Reconnect mit linearem Backoff.
 
@@ -36,10 +35,10 @@ export function createWsClient({ wsUrl, identity, pairing, handlers, reconnectDe
   }
 
   function joinScopedRooms() {
-    // Haus-weite Knoten ohne scoped_rooms beitreten erst, wenn Sub d die
-    // Raumliste über `space-meta:<space_id>` oder analog mitschickt.
-    // Solange wir keine Liste haben, hört der Daemon stumm zu — Pakete
-    // landen via Direkt-Push (z.B. Sender-Key-Share an node_id).
+    // Haus-weite Knoten (leere scoped_rooms) brauchen keinen Join — der Server
+    // verteilt ihren Verkehr direkt über `nodeSocketsBySpaceId`. Nur scoped
+    // Knoten joinen ihre konkreten Räume, damit der Daemon-Log die Bindung
+    // sichtbar macht.
     if (!pairing.scoped_rooms?.length) return;
     for (const room of pairing.scoped_rooms) {
       try {
