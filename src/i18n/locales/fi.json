@@ -102,8 +102,8 @@
     "payDesc": "",
     "discover": "Tutustu",
     "discoverDesc": "",
-    "documents": "Asiakirjat",
-    "documentsDesc": "",
+    "cloud": "Asiakirjat",
+    "cloudDesc": "",
     "world": "Maailma",
     "worldDesc": "",
     "comingSoon": "Pian",
@@ -773,9 +773,9 @@
     "premiumFeature": "Premium-ominaisuus",
     "createBtn": "Luo Space"
   },
-  "documents": {
+  "cloud": {
     "title": "Asiakirjat",
-    "yourDocuments": "Asiakirjasi",
+    "yourCloud": "Asiakirjasi",
     "emptyHint": "Täältä löydät pian kaikki tärkeät tiedostosi, sopimuksesi ja asiakirjasi yhdestä paikasta.",
     "upload": "Lataa asiakirja",
     "roadmap": "Asiakirjojen tiekartta",

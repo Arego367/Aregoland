@@ -122,8 +122,8 @@
     "payDesc": "",
     "discover": "Discover",
     "discoverDesc": "",
-    "documents": "Documents",
-    "documentsDesc": "",
+    "cloud": "Documents",
+    "cloudDesc": "",
     "world": "World",
     "worldDesc": "",
     "comingSoon": "Soon",
@@ -912,9 +912,9 @@
     "premiumFeature": "Premium Feature",
     "createBtn": "Create Space"
   },
-  "documents": {
+  "cloud": {
     "title": "Documents",
-    "yourDocuments": "Your Documents",
+    "yourCloud": "Your Documents",
     "emptyHint": "Soon you will find all your important files, contracts and documents in one place.",
     "upload": "Upload Document",
     "roadmap": "Documents Roadmap",

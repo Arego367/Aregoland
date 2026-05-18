@@ -102,8 +102,8 @@
     "payDesc": "",
     "discover": "Felfedez",
     "discoverDesc": "",
-    "documents": "Dokumentumok",
-    "documentsDesc": "",
+    "cloud": "Dokumentumok",
+    "cloudDesc": "",
     "world": "Világ",
     "worldDesc": "",
     "comingSoon": "Hamarosan",
@@ -773,9 +773,9 @@
     "premiumFeature": "Premium funkció",
     "createBtn": "Space létrehozása"
   },
-  "documents": {
+  "cloud": {
     "title": "Dokumentumok",
-    "yourDocuments": "Dokumentumaid",
+    "yourCloud": "Dokumentumaid",
     "emptyHint": "Itt hamarosan megtalálod az összes fontos fájlodat, szerződésedet és iratodat egy helyen.",
     "upload": "Dokumentum feltöltése",
     "roadmap": "Dokumentum-ütemterv",

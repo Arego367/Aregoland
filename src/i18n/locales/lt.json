@@ -103,8 +103,8 @@
     "payDesc": "",
     "discover": "Atrask",
     "discoverDesc": "",
-    "documents": "Dokumentai",
-    "documentsDesc": "",
+    "cloud": "Dokumentai",
+    "cloudDesc": "",
     "world": "Pasaulis",
     "worldDesc": "",
     "comingSoon": "Netrukus",
@@ -774,9 +774,9 @@
     "premiumFeature": "Premium funkcija",
     "createBtn": "Sukurti erdvę"
   },
-  "documents": {
+  "cloud": {
     "title": "Dokumentai",
-    "yourDocuments": "Jūsų dokumentai",
+    "yourCloud": "Jūsų dokumentai",
     "emptyHint": "Netrukus čia rasite visus svarbius failus, sutartis ir dokumentus vienoje vietoje.",
     "upload": "Įkelti dokumentą",
     "roadmap": "Dokumentų planas",

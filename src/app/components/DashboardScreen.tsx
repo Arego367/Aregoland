@@ -1,11 +1,11 @@
 import { useState, useEffect } from "react";
 import { motion, AnimatePresence } from "motion/react";
-import { Calendar, Euro, Users, LayoutGrid, User, Settings, QrCode, HeartHandshake, FileText, Globe, HelpCircle } from "lucide-react";
+import { Calendar, Euro, Users, LayoutGrid, User, Settings, QrCode, HeartHandshake, Cloud, Globe, HelpCircle } from "lucide-react";
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
 import { useTranslation } from 'react-i18next';
 
 interface DashboardScreenProps {
-  onNavigate: (screen: "menschen" | "calendar" | "community" | "discover" | "pay" | "documents") => void;
+  onNavigate: (screen: "menschen" | "calendar" | "community" | "discover" | "pay" | "cloud") => void;
   onOpenProfile: () => void;
   onOpenQRCode: () => void;
   onOpenSettings: () => void;
@@ -75,9 +75,9 @@ export default function DashboardScreen({ onNavigate, onOpenProfile, onOpenQRCod
       color: "bg-green-600",
     },
     {
-      id: "documents",
-      label: t('dashboard.documents'),
-      icon: FileText,
+      id: "cloud",
+      label: t('dashboard.cloud'),
+      icon: Cloud,
       color: "bg-teal-600",
       disabled: false,
     },

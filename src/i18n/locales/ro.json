@@ -102,8 +102,8 @@
     "payDesc": "",
     "discover": "Descoperă",
     "discoverDesc": "",
-    "documents": "Documente",
-    "documentsDesc": "",
+    "cloud": "Documente",
+    "cloudDesc": "",
     "world": "Lume",
     "worldDesc": "",
     "comingSoon": "În curând",
@@ -773,9 +773,9 @@
     "premiumFeature": "Funcție Premium",
     "createBtn": "Creează spațiu"
   },
-  "documents": {
+  "cloud": {
     "title": "Documente",
-    "yourDocuments": "Documentele tale",
+    "yourCloud": "Documentele tale",
     "emptyHint": "În curând vei găsi aici toate fișierele, contractele și documentele tale importante într-un singur loc.",
     "upload": "Încarcă document",
     "roadmap": "Foaia de parcurs documente",

@@ -102,8 +102,8 @@
     "payDesc": "",
     "discover": "Odkrijte",
     "discoverDesc": "",
-    "documents": "Dokumenti",
-    "documentsDesc": "",
+    "cloud": "Dokumenti",
+    "cloudDesc": "",
     "world": "Svet",
     "worldDesc": "",
     "comingSoon": "Kmalu",
@@ -773,9 +773,9 @@
     "premiumFeature": "Premium funkcija",
     "createBtn": "Ustvari prostor"
   },
-  "documents": {
+  "cloud": {
     "title": "Dokumenti",
-    "yourDocuments": "Tvoji dokumenti",
+    "yourCloud": "Tvoji dokumenti",
     "emptyHint": "Tukaj boš kmalu našel vse svoje pomembne datoteke, pogodbe in dokumente na enem mestu.",
     "upload": "Naloži dokument",
     "roadmap": "Načrt dokumentov",

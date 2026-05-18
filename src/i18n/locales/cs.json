@@ -102,8 +102,8 @@
     "payDesc": "",
     "discover": "Objevit",
     "discoverDesc": "",
-    "documents": "Dokumenty",
-    "documentsDesc": "",
+    "cloud": "Dokumenty",
+    "cloudDesc": "",
     "world": "Svět",
     "worldDesc": "",
     "comingSoon": "Brzy",
@@ -773,9 +773,9 @@
     "premiumFeature": "Premium funkce",
     "createBtn": "Vytvořit Space"
   },
-  "documents": {
+  "cloud": {
     "title": "Dokumenty",
-    "yourDocuments": "Tvé dokumenty",
+    "yourCloud": "Tvé dokumenty",
     "emptyHint": "Zde brzy najdeš všechny své důležité soubory, smlouvy a podklady na jednom místě.",
     "upload": "Nahrát dokument",
     "roadmap": "Plán dokumentů",

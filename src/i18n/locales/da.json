@@ -102,8 +102,8 @@
     "payDesc": "",
     "discover": "Opdag",
     "discoverDesc": "",
-    "documents": "Dokumenter",
-    "documentsDesc": "",
+    "cloud": "Dokumenter",
+    "cloudDesc": "",
     "world": "Verden",
     "worldDesc": "",
     "comingSoon": "Snart",
@@ -773,9 +773,9 @@
     "premiumFeature": "Premium Feature",
     "createBtn": "Opret Space"
   },
-  "documents": {
+  "cloud": {
     "title": "Dokumenter",
-    "yourDocuments": "Dine dokumenter",
+    "yourCloud": "Dine dokumenter",
     "emptyHint": "Her finder du snart alle dine vigtige filer, kontrakter og dokumenter samlet ét sted.",
     "upload": "Upload dokument",
     "roadmap": "Dokument-roadmap",

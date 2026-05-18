@@ -323,14 +323,14 @@ export default function SettingsScreen({ onBack, onResetAccount, onOpenBedienung
               </button>
 
               <button
-                onClick={() => openModuleSettings("documents")}
+                onClick={() => openModuleSettings("cloud")}
                 className="w-full flex items-center justify-between p-4 hover:bg-gray-800 transition-colors border-b border-gray-700/50 last:border-0"
               >
                 <div className="flex items-center gap-3">
                   <div className="bg-teal-500/20 p-2 rounded-lg text-teal-400">
                     <FileText size={20} />
                   </div>
-                  <span className="font-medium">{t('dashboard.documents')}</span>
+                  <span className="font-medium">{t('dashboard.cloud')}</span>
                 </div>
                 <ChevronRight size={20} className="text-gray-500" />
               </button>

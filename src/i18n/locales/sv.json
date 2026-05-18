@@ -102,8 +102,8 @@
     "payDesc": "",
     "discover": "Upptäck",
     "discoverDesc": "",
-    "documents": "Dokument",
-    "documentsDesc": "",
+    "cloud": "Dokument",
+    "cloudDesc": "",
     "world": "Värld",
     "worldDesc": "",
     "comingSoon": "Snart",
@@ -773,9 +773,9 @@
     "premiumFeature": "Premium-funktion",
     "createBtn": "Skapa Space"
   },
-  "documents": {
+  "cloud": {
     "title": "Dokument",
-    "yourDocuments": "Dina dokument",
+    "yourCloud": "Dina dokument",
     "emptyHint": "Snart hittar du alla dina viktiga filer, kontrakt och dokument på ett ställe.",
     "upload": "Ladda upp dokument",
     "roadmap": "Dokument-roadmap",

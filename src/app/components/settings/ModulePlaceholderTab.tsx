@@ -1,6 +1,6 @@
-import { ArrowLeft, Users, Calendar, LayoutGrid, Globe, HeartHandshake, Euro, FileText, type LucideIcon } from "lucide-react";
+import { ArrowLeft, Users, Calendar, LayoutGrid, Globe, HeartHandshake, Euro, Cloud, type LucideIcon } from "lucide-react";
 
-export type ModuleSettingsId = "menschen" | "calendar" | "spaces" | "world" | "discover" | "money" | "documents";
+export type ModuleSettingsId = "menschen" | "calendar" | "spaces" | "world" | "discover" | "money" | "cloud";
 
 interface ModuleConfig {
   labelKey: string;
@@ -16,7 +16,7 @@ const MODULE_CONFIG: Record<ModuleSettingsId, ModuleConfig> = {
   world:     { labelKey: "dashboard.world",     icon: Globe,         iconBg: "bg-emerald-500/20", iconColor: "text-emerald-400" },
   discover:  { labelKey: "dashboard.discover",  icon: HeartHandshake,iconBg: "bg-indigo-500/20",  iconColor: "text-indigo-400" },
   money:     { labelKey: "dashboard.pay",       icon: Euro,          iconBg: "bg-green-500/20",   iconColor: "text-green-400" },
-  documents: { labelKey: "dashboard.documents", icon: FileText,      iconBg: "bg-teal-500/20",    iconColor: "text-teal-400" },
+  cloud:     { labelKey: "dashboard.cloud",     icon: Cloud,         iconBg: "bg-teal-500/20",    iconColor: "text-teal-400" },
 };
 
 interface ModulePlaceholderTabProps {

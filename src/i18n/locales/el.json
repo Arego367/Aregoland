@@ -102,8 +102,8 @@
     "payDesc": "",
     "discover": "Ανακάλυψε",
     "discoverDesc": "",
-    "documents": "Έγγραφα",
-    "documentsDesc": "",
+    "cloud": "Έγγραφα",
+    "cloudDesc": "",
     "world": "Κόσμος",
     "worldDesc": "",
     "comingSoon": "Σύντομα",
@@ -773,9 +773,9 @@
     "premiumFeature": "Λειτουργία Premium",
     "createBtn": "Δημιουργία Space"
   },
-  "documents": {
+  "cloud": {
     "title": "Έγγραφα",
-    "yourDocuments": "Τα έγγραφά σου",
+    "yourCloud": "Τα έγγραφά σου",
     "emptyHint": "Εδώ θα βρεις σύντομα όλα τα σημαντικά αρχεία, συμβόλαια και έγγραφά σου σε ένα μέρος.",
     "upload": "Μεταφόρτωση εγγράφου",
     "roadmap": "Χάρτης πορείας εγγράφων",

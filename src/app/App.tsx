@@ -44,7 +44,7 @@ import { runGroupToSpaceRollbackOnce } from "@/app/lib/group-to-space-rollback";
 import SpacesScreen from "@/app/components/SpacesScreen";
 import DiscoverScreen from "@/app/components/DiscoverScreen";
 import ChatScreen from "@/app/components/ChatScreen";
-import DocumentsScreen from "@/app/components/DocumentsScreen";
+import CloudScreen from "@/app/components/CloudScreen";
 import CalendarScreen from "@/app/components/CalendarScreen";
 import { type CalendarEvent } from "@/app/types";
 import { loadIdentity, UserIdentity, setKindStatus, getSigningKey, initMainDeviceIfMissing, applyMainDeviceFlag } from "@/app/auth/identity";
@@ -221,12 +221,12 @@ function routeStrangerForChildLock(args: {
 }
 
 export default function App() {
-  const [currentScreen, setCurrentScreen] = useState<"welcome" | "registration" | "onboardingExtras" | "dashboard" | "profile" | "qrcode" | "settings" | "help" | "childProfile" | "menschen" | "spaces" | "discover" | "chatConversation" | "groupProfile" | "documents" | "calendar">(() => {
+  const [currentScreen, setCurrentScreen] = useState<"welcome" | "registration" | "onboardingExtras" | "dashboard" | "profile" | "qrcode" | "settings" | "help" | "childProfile" | "menschen" | "spaces" | "discover" | "chatConversation" | "groupProfile" | "cloud" | "calendar">(() => {
     // Sofort prüfen ob Identity existiert — kein Flash zum WelcomeScreen
     const hasIdentity = !!localStorage.getItem("aregoland_identity");
     return hasIdentity ? "dashboard" : "welcome";
   });
-  const [returnTo, setReturnTo] = useState<"dashboard" | "menschen" | "spaces" | "calendar" | "discover" | "documents">("dashboard");
+  const [returnTo, setReturnTo] = useState<"dashboard" | "menschen" | "spaces" | "calendar" | "discover" | "cloud">("dashboard");
   const [qrCodeMode, setQrCodeMode] = useState<"display" | "scan">("display");
   const [activeChatData, setActiveChatData] = useState<{ id: string; name: string; avatarUrl: string; isGroup: boolean; roomId: string } | null>(null);
   /** 1188: Aktuell offene Gruppen-Profil-Ansicht (groupId, Rückkehr-Screen). */
@@ -1303,7 +1303,7 @@ export default function App() {
       };
       const mapped = screenMap[saved ?? ""] ?? saved;
       if (mapped && mapped !== saved) localStorage.setItem("aregoland_start_screen", mapped);
-      const validScreens = ["dashboard", "menschen", "calendar", "spaces", "discover", "documents", "pay"];
+      const validScreens = ["dashboard", "menschen", "calendar", "spaces", "discover", "cloud", "pay"];
       if (mapped && validScreens.includes(mapped)) {
         setCurrentScreen(mapped as any);
         setReturnTo("dashboard");
@@ -2712,7 +2712,7 @@ export default function App() {
     };
     const mapped = screenMap[saved ?? ""] ?? saved;
     if (mapped && mapped !== saved) localStorage.setItem("aregoland_start_screen", mapped);
-    const validScreens = ["dashboard", "menschen", "calendar", "spaces", "discover", "documents", "pay"];
+    const validScreens = ["dashboard", "menschen", "calendar", "spaces", "discover", "cloud", "pay"];
     if (mapped && validScreens.includes(mapped)) {
       setCurrentScreen(mapped as any);
       setReturnTo("dashboard");
@@ -3638,7 +3638,7 @@ export default function App() {
             else if (target === "calendar") setCurrentScreen("calendar");
             else if (target === "community") setCurrentScreen("spaces");
             else if (target === "discover") setCurrentScreen("discover");
-            else if (target === "documents") setCurrentScreen("documents");
+            else if (target === "cloud") setCurrentScreen("cloud");
             else alert(`Funktion "${target}" ist noch nicht verfügbar.`);
           }}
           onOpenProfile={() => navigateTo("profile")}
@@ -3923,7 +3923,7 @@ export default function App() {
         />
       )}
       {currentScreen === "discover" && <DiscoverScreen onBack={() => setCurrentScreen("dashboard")} />}
-      {currentScreen === "documents" && <DocumentsScreen onBack={() => setCurrentScreen("dashboard")} />}
+      {currentScreen === "cloud" && <CloudScreen onBack={() => setCurrentScreen("dashboard")} />}
 
       {/* 1201: App-Level ContactDetailModal — Avatar-Tap auf Person aus
           MenschenScreen öffnet dieses Modal. Aktionen aus dem Modal

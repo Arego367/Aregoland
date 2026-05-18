@@ -102,8 +102,8 @@
     "payDesc": "",
     "discover": "Открий",
     "discoverDesc": "",
-    "documents": "Документи",
-    "documentsDesc": "",
+    "cloud": "Документи",
+    "cloudDesc": "",
     "world": "Свят",
     "worldDesc": "",
     "comingSoon": "Скоро",
@@ -773,9 +773,9 @@
     "premiumFeature": "Premium функция",
     "createBtn": "Създаване на Space"
   },
-  "documents": {
+  "cloud": {
     "title": "Документи",
-    "yourDocuments": "Твоите документи",
+    "yourCloud": "Твоите документи",
     "emptyHint": "Тук скоро ще намериш всичките си важни файлове, договори и документи на едно място.",
     "upload": "Качване на документ",
     "roadmap": "Пътна карта за документи",

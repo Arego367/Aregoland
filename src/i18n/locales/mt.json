@@ -102,8 +102,8 @@
     "payDesc": "",
     "discover": "Skopri",
     "discoverDesc": "",
-    "documents": "Dokumenti",
-    "documentsDesc": "",
+    "cloud": "Dokumenti",
+    "cloudDesc": "",
     "world": "Dinja",
     "worldDesc": "",
     "comingSoon": "Dalwaqt",
@@ -773,9 +773,9 @@
     "premiumFeature": "Karatteristika Premium",
     "createBtn": "Oħloq Space"
   },
-  "documents": {
+  "cloud": {
     "title": "Dokumenti",
-    "yourDocuments": "Id-Dokumenti Tiegħek",
+    "yourCloud": "Id-Dokumenti Tiegħek",
     "emptyHint": "Hawn dalwaqt issib il-fajls, kuntratti u dokumenti importanti kollha tiegħek f'post wieħed.",
     "upload": "Ittella' dokument",
     "roadmap": "Roadmap tad-Dokumenti",

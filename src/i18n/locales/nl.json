@@ -102,8 +102,8 @@
     "payDesc": "",
     "discover": "Ontdekken",
     "discoverDesc": "",
-    "documents": "Documenten",
-    "documentsDesc": "",
+    "cloud": "Documenten",
+    "cloudDesc": "",
     "world": "Wereld",
     "worldDesc": "",
     "comingSoon": "Binnenkort",
@@ -773,9 +773,9 @@
     "premiumFeature": "Premium-functie",
     "createBtn": "Space aanmaken"
   },
-  "documents": {
+  "cloud": {
     "title": "Documenten",
-    "yourDocuments": "Je documenten",
+    "yourCloud": "Je documenten",
     "emptyHint": "Binnenkort vind je hier al je belangrijke bestanden, contracten en documenten op één plek.",
     "upload": "Document uploaden",
     "roadmap": "Documenten-roadmap",

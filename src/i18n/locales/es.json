@@ -102,8 +102,8 @@
     "payDesc": "",
     "discover": "Descubrir",
     "discoverDesc": "",
-    "documents": "Documentos",
-    "documentsDesc": "",
+    "cloud": "Documentos",
+    "cloudDesc": "",
     "world": "Mundo",
     "worldDesc": "",
     "comingSoon": "Pronto",
@@ -773,9 +773,9 @@
     "premiumFeature": "Función Premium",
     "createBtn": "Crear espacio"
   },
-  "documents": {
+  "cloud": {
     "title": "Documentos",
-    "yourDocuments": "Tus documentos",
+    "yourCloud": "Tus documentos",
     "emptyHint": "Pronto encontrarás aquí todos tus archivos, contratos y documentos importantes en un solo lugar.",
     "upload": "Subir documento",
     "roadmap": "Hoja de ruta de documentos",

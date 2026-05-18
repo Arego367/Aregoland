@@ -102,8 +102,8 @@
     "payDesc": "",
     "discover": "اكتشف",
     "discoverDesc": "",
-    "documents": "المستندات",
-    "documentsDesc": "",
+    "cloud": "المستندات",
+    "cloudDesc": "",
     "world": "العالم",
     "worldDesc": "",
     "comingSoon": "قريباً",
@@ -773,9 +773,9 @@
     "premiumFeature": "ميزة Premium",
     "createBtn": "إنشاء Space"
   },
-  "documents": {
+  "cloud": {
     "title": "المستندات",
-    "yourDocuments": "مستنداتك",
+    "yourCloud": "مستنداتك",
     "emptyHint": "ستجد هنا قريباً جميع ملفاتك وعقودك ووثائقك المهمة في مكان واحد.",
     "upload": "رفع مستند",
     "roadmap": "خارطة طريق المستندات",

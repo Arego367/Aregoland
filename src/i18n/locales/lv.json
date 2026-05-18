@@ -102,8 +102,8 @@
     "payDesc": "",
     "discover": "Atklāj",
     "discoverDesc": "",
-    "documents": "Dokumenti",
-    "documentsDesc": "",
+    "cloud": "Dokumenti",
+    "cloudDesc": "",
     "world": "Pasaule",
     "worldDesc": "",
     "comingSoon": "Drīzumā",
@@ -773,9 +773,9 @@
     "premiumFeature": "Premium funkcija",
     "createBtn": "Izveidot Space"
   },
-  "documents": {
+  "cloud": {
     "title": "Dokumenti",
-    "yourDocuments": "Tavi dokumenti",
+    "yourCloud": "Tavi dokumenti",
     "emptyHint": "Šeit drīzumā atradīsi visus savus svarīgos failus, līgumus un dokumentus vienuviet.",
     "upload": "Augšupielādēt dokumentu",
     "roadmap": "Dokumentu ceļvedis",

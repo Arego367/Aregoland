@@ -102,8 +102,8 @@
     "payDesc": "",
     "discover": "Avasta",
     "discoverDesc": "",
-    "documents": "Dokumendid",
-    "documentsDesc": "",
+    "cloud": "Dokumendid",
+    "cloudDesc": "",
     "world": "Maailm",
     "worldDesc": "",
     "comingSoon": "Peagi",
@@ -773,9 +773,9 @@
     "premiumFeature": "Premium funktsioon",
     "createBtn": "Loo Space"
   },
-  "documents": {
+  "cloud": {
     "title": "Dokumendid",
-    "yourDocuments": "Sinu dokumendid",
+    "yourCloud": "Sinu dokumendid",
     "emptyHint": "Siit leiad peagi kõik oma olulised failid, lepingud ja dokumendid ühest kohast.",
     "upload": "Laadi dokument üles",
     "roadmap": "Dokumentide teekaart",
