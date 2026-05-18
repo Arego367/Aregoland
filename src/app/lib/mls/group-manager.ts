@@ -20,14 +20,17 @@ import {
   base64ToBytes,
 } from './group-store';
 import { takePrivatePackage, peekPrivatePackage } from './key-package';
-import { loadMls } from './index';
+import { loadMls, DEFAULT_MLS_CIPHERSUITE_NAME } from './index';
+import { cacheEpochSecret } from './cloud-exporter-cache';
+
+const CIPHERSUITE_NAME = DEFAULT_MLS_CIPHERSUITE_NAME;
 
 async function ciphersuite() {
   const mls = await loadMls();
   return {
     mls,
     impl: await mls.getCiphersuiteImpl(
-      mls.getCiphersuiteFromName('MLS_128_DHKEMX25519_AES128GCM_SHA256_Ed25519'),
+      mls.getCiphersuiteFromName(CIPHERSUITE_NAME),
     ),
   };
 }
@@ -55,6 +58,25 @@ async function persistState(args: {
     epoch: Number(args.state.groupContext.epoch),
     memberCount: countGroupLeaves(args.state),
   });
+  // 1224a: aktuelles Exporter-Secret in den Haus-Wolke-Schlüssel-Cache. So
+  // bleibt jedes Epoch-Geheimnis im IDB, das dieses Gerät selbst miterlebt
+  // hat — alte Dateien aus Epoch K bleiben für Members lesbar, die zu K
+  // Mitglied waren (Forward Secrecy vom MLS-Pattern).
+  try {
+    const exporterSecret = args.state.keySchedule?.exporterSecret;
+    if (exporterSecret && exporterSecret.length > 0) {
+      await cacheEpochSecret({
+        spaceId: args.spaceId,
+        epoch: Number(args.state.groupContext.epoch),
+        exporterSecret,
+        ciphersuiteName: CIPHERSUITE_NAME,
+      });
+    }
+  } catch {
+    // Cache ist best-effort; ein Fehlschlag darf den Group-State-Persist
+    // nicht abbrechen. Folge: später nicht entschlüsselbar, wird beim
+    // Decrypt-Versuch sichtbar.
+  }
 }
 
 async function loadState(args: {

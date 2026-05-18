@@ -1,0 +1,185 @@
+/**
+ * Aregoland — Haus-Wolke-E2E-Krypto (Aufgabe 1224a, Card 6.74 / 10.7 Phase 2)
+ *
+ * Anders als die Nutzer-Wolke (Sub c, `cloud-crypto.ts`) gibt es bei der
+ * Haus-Wolke keinen nutzer-eigenen Master-Key — der Schlüssel muss zwischen
+ * allen Mitgliedern des Hauses geteilt sein. Lösung: der Schlüssel wird via
+ * `mlsExporter` aus dem MLS-Exporter-Secret der Haus-Gruppe (Card 6.27)
+ * abgeleitet. Jedes Mitglied bekommt das Secret automatisch über `Welcome`
+ * beim Beitritt, neue Schlüssel kommen mit jedem MLS-Commit (Forward
+ * Secrecy: nach `Remove` kann der entfernte Account neue Files nicht mehr
+ * lesen).
+ *
+ * Per-Epoch-Schlüssel: `mlsExporter(exporterSecret_E, 'aregoland/space-cloud/
+ * file-key/v1', context, 32, ciphersuite)` mit `context =
+ * "space=<id>|epoch=<n>"`. Ergebnis ist ein deterministisches AES-GCM-256-
+ * Schlüsselmaterial — jedes Mitglied im selben Raum, das die Epoch E
+ * miterlebt hat, leitet denselben Schlüssel ab.
+ *
+ * Damit alte Dateien dauerhaft lesbar bleiben (für die Members, die zum
+ * Zeitpunkt der Verschlüsselung in der Gruppe waren), schreibt
+ * `group-manager.persistState` bei jedem Epoch-Übergang das Exporter-Secret
+ * in den `cloud-exporter-cache` (IndexedDB). Der Decrypt-Pfad sucht nach
+ * der Datei-Epoch (Server-seitig in `space_cloud_files.mls_epoch`
+ * persistiert).
+ *
+ * Blob-Layout `SCv1` (Space-Cloud v1):
+ *   0..3     "SCv1"                  Magic
+ *   4..15    IV     (12 Byte)         IV für AES-GCM
+ *   16..     ciphertext + 16 Byte GCM-Tag
+ *
+ * Gesamt-Overhead 32 Byte pro Datei. Kein gewrappter File-Key wie bei
+ * `WCv1`/Nutzer-Wolke — der Schlüssel selbst wird per Epoch deterministisch
+ * abgeleitet, jeder berechtigte Reader leitet ihn lokal ab.
+ *
+ * Klartext-Fallback (Phase-1-Kompromiss): Räume unter der MLS-Schwelle
+ * (Card 6.27) haben keinen MLS-Group-State und damit kein Exporter-Secret;
+ * für die bleibt die Haus-Wolke unverschlüsselt (`mls_epoch = null`).
+ * Aufgabe 1224a deckt die MLS-Räume; eine eigene Welle wird den
+ * Sender-Keys-Pfad nachziehen oder die Schwelle für Cloud-tragende Räume
+ * auf 1 absenken.
+ */
+import { loadMls, DEFAULT_MLS_CIPHERSUITE_NAME, getMlsDeviceId } from '@/app/lib/mls';
+import { loadMlsGroupRecord, base64ToBytes } from '@/app/lib/mls/group-store';
+import {
+  cacheEpochSecret,
+  loadEpochSecret,
+} from '@/app/lib/mls/cloud-exporter-cache';
+
+const MAGIC = new Uint8Array([0x53, 0x43, 0x76, 0x31]); // "SCv1"
+const IV_BYTES = 12;
+const GCM_TAG_BYTES = 16;
+const HEADER_LEN = MAGIC.length + IV_BYTES;
+
+const KEY_LABEL = 'aregoland/space-cloud/file-key/v1';
+
+function exporterContext(spaceId: string, epoch: number): Uint8Array {
+  return new TextEncoder().encode(`space=${spaceId}|epoch=${epoch}`);
+}
+
+async function deriveAesKey(
+  exporterSecret: Uint8Array,
+  spaceId: string,
+  epoch: number,
+  ciphersuiteName: string,
+): Promise<CryptoKey> {
+  const mls = await loadMls();
+  const cs = await mls.getCiphersuiteImpl(mls.getCiphersuiteFromName(ciphersuiteName));
+  const raw = await mls.mlsExporter(exporterSecret, KEY_LABEL, exporterContext(spaceId, epoch), 32, cs);
+  return crypto.subtle.importKey('raw', raw, { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
+}
+
+/** True, wenn dieses Gerät einen MLS-Group-State für den Haus-Raum hat —
+ *  damit ist der E2E-Pfad nutzbar. False bei Pre-MLS- oder
+ *  Sub-MLS-Schwelle-Räumen (Phase-1-Klartext-Fallback). */
+export async function hasSpaceCloudKey(spaceId: string): Promise<boolean> {
+  try {
+    const deviceId = await getMlsDeviceId();
+    const rec = await loadMlsGroupRecord(spaceId, deviceId);
+    return rec != null;
+  } catch {
+    return false;
+  }
+}
+
+/** Verschlüsselt einen Klartext-Buffer mit dem aktuell gültigen
+ *  MLS-Epoch-Schlüssel des Haus-Raums. Wirft `space_cloud_crypto_no_mls_group`,
+ *  wenn kein lokaler MLS-State da ist — der UI-Pfad sollte vorher
+ *  `hasSpaceCloudKey` prüfen und ggf. Klartext hochladen. */
+export async function encryptSpaceFileForUpload(
+  spaceId: string,
+  plaintext: ArrayBuffer,
+): Promise<{ blob: Blob; epoch: number }> {
+  const deviceId = await getMlsDeviceId();
+  const rec = await loadMlsGroupRecord(spaceId, deviceId);
+  if (!rec) throw new Error('space_cloud_crypto_no_mls_group');
+  const epoch = rec.epoch;
+  // Cache-Hit ist Pflicht: `persistState` legt bei jedem Group-Save das
+  // Exporter-Secret hier ab, also muss es für die eigene aktuelle Epoche
+  // immer da sein. Wenn nicht, ist der Cache aus dem Tritt (z. B. IDB
+  // wurde manuell geleert) — wir signalisieren das ehrlich.
+  let cached = await loadEpochSecret(spaceId, epoch);
+  if (!cached) {
+    // Selbstheilungs-Pfad: Exporter-Secret aus dem aktuellen Group-State
+    // re-importieren und cachen.
+    const refreshed = await reCacheCurrentExporterFromState(spaceId, deviceId);
+    if (!refreshed) throw new Error('space_cloud_crypto_no_exporter_cached');
+    cached = refreshed;
+  }
+  const key = await deriveAesKey(
+    base64ToBytes(cached.exporterSecretBase64),
+    spaceId,
+    epoch,
+    cached.ciphersuiteName,
+  );
+  const iv = crypto.getRandomValues(new Uint8Array(IV_BYTES));
+  const ctBuf = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, plaintext);
+  const ct = new Uint8Array(ctBuf);
+  const out = new Uint8Array(HEADER_LEN + ct.length);
+  let off = 0;
+  out.set(MAGIC, off); off += MAGIC.length;
+  out.set(iv, off); off += IV_BYTES;
+  out.set(ct, off);
+  return { blob: new Blob([out], { type: 'application/octet-stream' }), epoch };
+}
+
+/** Entschlüsselt einen heruntergeladenen Blob — die Server-Datei-Metadaten
+ *  bringen `mls_epoch` mit, das hier hineingereicht wird. Wirft
+ *  `space_cloud_crypto_no_exporter_for_epoch`, wenn dieses Gerät den
+ *  Schlüssel für die Epoch nie gesehen hat (z. B. Beitritt erfolgte später
+ *  — dann ist die Datei bewusst nicht lesbar, MLS-FS-Garantie). */
+export async function decryptSpaceFileDownload(
+  spaceId: string,
+  blob: Blob,
+  epoch: number,
+): Promise<ArrayBuffer> {
+  const cached = await loadEpochSecret(spaceId, epoch);
+  if (!cached) throw new Error('space_cloud_crypto_no_exporter_for_epoch');
+  const buf = new Uint8Array(await blob.arrayBuffer());
+  if (buf.length < HEADER_LEN + GCM_TAG_BYTES) throw new Error('space_cloud_crypto_blob_too_small');
+  for (let i = 0; i < MAGIC.length; i++) {
+    if (buf[i] !== MAGIC[i]) throw new Error('space_cloud_crypto_bad_magic');
+  }
+  const iv = buf.slice(MAGIC.length, MAGIC.length + IV_BYTES);
+  const ct = buf.slice(HEADER_LEN);
+  const key = await deriveAesKey(
+    base64ToBytes(cached.exporterSecretBase64),
+    spaceId,
+    epoch,
+    cached.ciphersuiteName,
+  );
+  return crypto.subtle.decrypt({ name: 'AES-GCM', iv }, key, ct);
+}
+
+/** Schätzt die Klartext-Größe aus der verschlüsselten Größe (UI-Anzeige). */
+export function plaintextSizeFromEncrypted(encryptedSize: number): number {
+  return Math.max(0, encryptedSize - HEADER_LEN - GCM_TAG_BYTES);
+}
+
+// Selbstheilung: Wenn der Exporter-Cache leer ist (IDB-Reset o. ä.) versucht
+// dieser Pfad, das Secret aus dem aktuellen Group-State zu rekonstruieren.
+// Hilft nur für die *aktuelle* Epoch — alte Epochen können nicht zurückgeholt
+// werden, weil ts-mls den `keySchedule` nur für die aktuelle Epoch hält.
+async function reCacheCurrentExporterFromState(
+  spaceId: string,
+  deviceId: number,
+): Promise<{ exporterSecretBase64: string; ciphersuiteName: string } | null> {
+  const rec = await loadMlsGroupRecord(spaceId, deviceId);
+  if (!rec) return null;
+  try {
+    const mls = await loadMls();
+    const decoded = mls.decodeGroupState(base64ToBytes(rec.encodedState), 0);
+    const state = Array.isArray(decoded) ? decoded[0] : decoded;
+    const exporterSecret = state?.keySchedule?.exporterSecret;
+    if (!exporterSecret || exporterSecret.length === 0) return null;
+    await cacheEpochSecret({
+      spaceId,
+      epoch: rec.epoch,
+      exporterSecret,
+      ciphersuiteName: DEFAULT_MLS_CIPHERSUITE_NAME,
+    });
+    return await loadEpochSecret(spaceId, rec.epoch);
+  } catch {
+    return null;
+  }
+}

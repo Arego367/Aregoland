@@ -226,11 +226,12 @@ async function run() {
     assertTrue(typeof uploadResp.upload_url === 'string', 'upload_url string');
   }
 
-  // commit: simulieren erfolgreichen Upload.
+  // commit (Klartext-Pfad, mls_epoch = null): kanonischer String trägt
+  // den leeren Epoch-Slot. Simuliert den Pre-MLS- / Sub-Schwelle-Pfad.
   const fileId = uploadResp.file_id || `scfile-manual-${Date.now()}`;
   const storageKey = uploadResp.storage_key || `space-cloud/${SPACE_ID}/${fileId}`;
   ts = Date.now();
-  canonical = `space-cloud-file-commit|${SPACE_ID}|${FOUNDER}|${fileId}|${sub.id}|${storageKey}|${ts}`;
+  canonical = `space-cloud-file-commit|${SPACE_ID}|${FOUNDER}|${fileId}|${sub.id}|${storageKey}||${ts}`;
   sig = await signCanonical(founderIdent.privateKey, canonical);
   res = await fetch(`${BASE}/space-cloud-file/commit`, {
     method: 'POST',
@@ -248,7 +249,8 @@ async function run() {
   assertEq(committed.id, fileId, 'commit file_id');
   assertEq(committed.size_bytes, 4096, 'commit size');
   assertEq(committed.created_by_aregoland_id, FOUNDER, 'commit created_by');
-  console.log('  ✓ Datei-Commit');
+  assertEq(committed.mls_epoch, null, 'commit mls_epoch null (Klartext-Pfad)');
+  console.log('  ✓ Datei-Commit (Klartext-Pfad, mls_epoch=null)');
 
   // GET Datei-Liste (Founder)
   res = await fetch(
@@ -307,11 +309,83 @@ async function run() {
   assertEq(res.status, 200, 'DELETE file status');
   console.log('  ✓ Datei löschen');
 
+  // ── 5b) Commit mit mls_epoch — E2E-Pfad (1224a) ─────────────────────────
+  // Top-Ordner anlegen für den Crypto-Pfad (Top-Ebene erlaubt kein Upload).
+  ts = Date.now();
+  canonical = `space-cloud-folder-create|${SPACE_ID}|${FOUNDER}|MLS-Akten||${ts}`;
+  sig = await signCanonical(founderIdent.privateKey, canonical);
+  res = await fetch(`${BASE}/space-cloud-folder`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'x-aregoland-id': FOUNDER },
+    body: JSON.stringify({
+      space_id: SPACE_ID, created_by: FOUNDER, name: 'MLS-Akten',
+      signature: sig, timestamp: ts,
+    }),
+  });
+  const mlsTop = (await res.json()).folder;
+
+  const fileIdMls = `scfile-mls-${Date.now()}`;
+  const storageKeyMls = `space-cloud/${SPACE_ID}/${fileIdMls}`;
+  const epochValue = 7;
+  ts = Date.now();
+  canonical = `space-cloud-file-commit|${SPACE_ID}|${FOUNDER}|${fileIdMls}|${mlsTop.id}|${storageKeyMls}|${epochValue}|${ts}`;
+  sig = await signCanonical(founderIdent.privateKey, canonical);
+  res = await fetch(`${BASE}/space-cloud-file/commit`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'x-aregoland-id': FOUNDER },
+    body: JSON.stringify({
+      space_id: SPACE_ID, committed_by: FOUNDER, file_id: fileIdMls,
+      folder_id: mlsTop.id, name: 'akten.enc',
+      mime_type: 'application/pdf', size_bytes: 1234,
+      storage_key: storageKeyMls, mls_epoch: epochValue,
+      signature: sig, timestamp: ts,
+    }),
+  });
+  assertJsonContentType(res, 'POST commit with mls_epoch');
+  assertEq(res.status, 200, 'commit mls_epoch status');
+  const committedMls = (await res.json()).file;
+  assertEq(committedMls.mls_epoch, epochValue, 'commit mls_epoch round-trip');
+  console.log('  ✓ Datei-Commit (E2E-Pfad, mls_epoch=7)');
+
+  // GET liefert mls_epoch zurück
+  res = await fetch(
+    `${BASE}/space-cloud-file?space_id=${encodeURIComponent(SPACE_ID)}&folder_id=${encodeURIComponent(mlsTop.id)}`,
+    { headers: { 'x-aregoland-id': FOUNDER } },
+  );
+  const mlsList = await res.json();
+  assertEq(mlsList.files.length, 1, 'one mls file');
+  assertEq(mlsList.files[0].mls_epoch, epochValue, 'GET mls_epoch persisted');
+  console.log('  ✓ GET Datei-Liste liefert mls_epoch');
+
+  // ── 5c) Commit mit ungültigem mls_epoch im Canonical → 401 ──────────────
+  // Wenn der Client epoch=5 signiert, aber im Body epoch=7 schickt, lehnt
+  // der Server die Signatur ab — Manipulations-Schutz.
+  const fileIdSpoof = `scfile-spoof-${Date.now()}`;
+  const storageKeySpoof = `space-cloud/${SPACE_ID}/${fileIdSpoof}`;
+  ts = Date.now();
+  canonical = `space-cloud-file-commit|${SPACE_ID}|${FOUNDER}|${fileIdSpoof}|${mlsTop.id}|${storageKeySpoof}|5|${ts}`;
+  sig = await signCanonical(founderIdent.privateKey, canonical);
+  res = await fetch(`${BASE}/space-cloud-file/commit`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'x-aregoland-id': FOUNDER },
+    body: JSON.stringify({
+      space_id: SPACE_ID, committed_by: FOUNDER, file_id: fileIdSpoof,
+      folder_id: mlsTop.id, name: 'spoof.enc',
+      mime_type: 'application/octet-stream', size_bytes: 100,
+      storage_key: storageKeySpoof, mls_epoch: 7, // anderer Wert im Body
+      signature: sig, timestamp: ts,
+    }),
+  });
+  assertJsonContentType(res, 'POST commit epoch-spoof');
+  assertEq(res.status, 401, 'epoch-spoof commit status');
+  assertEq((await res.json()).error, 'invalid_signature', 'epoch-spoof invalid_signature');
+  console.log('  ✓ Negativ: mls_epoch-Spoof im Canonical → 401');
+
   // Subtree: weitere Datei + zwei Ordner-Ebenen löschen
   ts = Date.now();
   const fileId2 = `scfile-tree-${Date.now()}`;
   const storageKey2 = `space-cloud/${SPACE_ID}/${fileId2}`;
-  canonical = `space-cloud-file-commit|${SPACE_ID}|${FOUNDER}|${fileId2}|${sub.id}|${storageKey2}|${ts}`;
+  canonical = `space-cloud-file-commit|${SPACE_ID}|${FOUNDER}|${fileId2}|${sub.id}|${storageKey2}||${ts}`;
   sig = await signCanonical(founderIdent.privateKey, canonical);
   res = await fetch(`${BASE}/space-cloud-file/commit`, {
     method: 'POST',
@@ -342,6 +416,22 @@ async function run() {
   assertEq(data.deleted_folders, 2, 'cascade deletes 2 folders');
   assertEq(data.deleted_files, 1, 'cascade deletes 1 file');
   console.log('  ✓ Kaskadierende Löschung (2 Ordner + 1 Datei)');
+
+  // MLS-Top-Ordner mit 1 Datei (mls_epoch=7) ebenfalls cascadieren.
+  ts = Date.now();
+  canonical = `space-cloud-folder-delete|${SPACE_ID}|${mlsTop.id}|${FOUNDER}|${ts}`;
+  sig = await signCanonical(founderIdent.privateKey, canonical);
+  res = await fetch(`${BASE}/space-cloud-folder/${mlsTop.id}`, {
+    method: 'DELETE',
+    headers: { 'Content-Type': 'application/json', 'x-aregoland-id': FOUNDER },
+    body: JSON.stringify({
+      space_id: SPACE_ID, deleted_by: FOUNDER,
+      signature: sig, timestamp: ts,
+    }),
+  });
+  assertEq(res.status, 200, 'DELETE mls-top cascade status');
+  const mlsCasc = await res.json();
+  assertEq(mlsCasc.deleted_files, 1, 'mls-top cascade deletes 1 file');
 
   res = await fetch(`${BASE}/space-cloud-folder?space_id=${encodeURIComponent(SPACE_ID)}`, {
     headers: { 'x-aregoland-id': FOUNDER },
@@ -432,7 +522,7 @@ async function run() {
 
   ts = Date.now();
   const badKey = `space-cloud/evil-space/scfile-evil`;
-  canonical = `space-cloud-file-commit|${SPACE_ID}|${FOUNDER}|scfile-evil|${tmp.id}|${badKey}|${ts}`;
+  canonical = `space-cloud-file-commit|${SPACE_ID}|${FOUNDER}|scfile-evil|${tmp.id}|${badKey}||${ts}`;
   sig = await signCanonical(founderIdent.privateKey, canonical);
   res = await fetch(`${BASE}/space-cloud-file/commit`, {
     method: 'POST',

@@ -35,6 +35,10 @@ export interface SpaceCloudFile {
   storage_key: string;
   created_by_aregoland_id: string;
   created_at: string;
+  /** 1224a: MLS-Epoch der Verschlüsselung. `null` = Klartext (Pre-MLS oder
+   *  Sub-MLS-Schwelle-Raum); Zahl = mit MLS-Exporter-Schlüssel dieser Epoche
+   *  verschlüsselt — siehe `space-cloud-crypto.decryptSpaceFileDownload`. */
+  mls_epoch: number | null;
 }
 
 async function jsonOrThrow(res: Response, op: string): Promise<unknown> {
@@ -202,10 +206,13 @@ export async function commitSpaceFile(
     mime_type: string;
     size_bytes: number;
     storage_key: string;
+    /** 1224a: MLS-Epoch der Verschlüsselung — `null`/`undefined` = Klartext-Upload. */
+    mls_epoch?: number | null;
   },
 ): Promise<SpaceCloudFile> {
   const timestamp = Date.now();
-  const canonical = `space-cloud-file-commit|${spaceId}|${actor}|${args.file_id}|${args.folder_id}|${args.storage_key}|${timestamp}`;
+  const epochCanon = args.mls_epoch == null ? '' : String(args.mls_epoch);
+  const canonical = `space-cloud-file-commit|${spaceId}|${actor}|${args.file_id}|${args.folder_id}|${args.storage_key}|${epochCanon}|${timestamp}`;
   const signature = await signData(signingKey, canonical);
   const res = await fetch(`${BASE}/space-cloud-file/commit`, {
     method: 'POST',
@@ -214,6 +221,7 @@ export async function commitSpaceFile(
       space_id: spaceId,
       committed_by: actor,
       ...args,
+      mls_epoch: args.mls_epoch ?? null,
       signature, timestamp,
     }),
   });

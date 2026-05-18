@@ -791,11 +791,16 @@ async function initDb() {
       storage_provider         TEXT NOT NULL DEFAULT 'aregoland-hetzner',
       storage_key              TEXT NOT NULL,
       created_by_aregoland_id  TEXT NOT NULL,
-      created_at               TEXT NOT NULL
+      created_at               TEXT NOT NULL,
+      mls_epoch                INTEGER DEFAULT NULL
     )
   `);
   try { db.run(`CREATE INDEX IF NOT EXISTS idx_space_cloud_files_folder ON space_cloud_files(folder_id)`); } catch {}
   try { db.run(`CREATE INDEX IF NOT EXISTS idx_space_cloud_files_space ON space_cloud_files(owner_space_id)`); } catch {}
+  // 1224a: nullable MLS-Epoch der Verschlüsselung. NULL = Klartext (Phase-1-
+  // Kompromiss, Pre-MLS oder Sub-MLS-Schwelle-Raum). Zahl = der Client kann
+  // anhand der Epoche den cached MLS-Exporter-Schlüssel für Decrypt auflösen.
+  try { db.run(`ALTER TABLE space_cloud_files ADD COLUMN mls_epoch INTEGER DEFAULT NULL`); } catch {}
 }
 
 // ── Abo-Übernahme: Kind erbt Abo vom Verwalter wenn eigenes abgelaufen ──────
@@ -2149,7 +2154,7 @@ function spaceCloudFolderRowToPublic(row) {
   };
 }
 function spaceCloudFileRowToPublic(row) {
-  const [id, spaceId, folderId, name, mime, size, provider, key, createdBy, createdAt] = row;
+  const [id, spaceId, folderId, name, mime, size, provider, key, createdBy, createdAt, mlsEpoch] = row;
   return {
     id: String(id),
     owner_space_id: String(spaceId),
@@ -2161,6 +2166,7 @@ function spaceCloudFileRowToPublic(row) {
     storage_key: String(key),
     created_by_aregoland_id: String(createdBy),
     created_at: String(createdAt),
+    mls_epoch: mlsEpoch === null || mlsEpoch === undefined ? null : Number(mlsEpoch),
   };
 }
 
@@ -2212,7 +2218,7 @@ async function collectSpaceCloudFolderSubtree(rootFolderId, spaceId) {
       for (const [childId] of childFolderRows[0].values) queue.push(String(childId));
     }
     const fileRows = db.exec(
-      `SELECT id, owner_space_id, folder_id, name, mime_type, size_bytes, storage_provider, storage_key, created_by_aregoland_id, created_at
+      `SELECT id, owner_space_id, folder_id, name, mime_type, size_bytes, storage_provider, storage_key, created_by_aregoland_id, created_at, mls_epoch
          FROM space_cloud_files WHERE owner_space_id = ? AND folder_id = ?`,
       [String(spaceId), String(id)],
     );
@@ -6240,7 +6246,7 @@ const server = createServer(async (req, res) => {
         return;
       }
       const rows = db.exec(
-        `SELECT id, owner_space_id, folder_id, name, mime_type, size_bytes, storage_provider, storage_key, created_by_aregoland_id, created_at
+        `SELECT id, owner_space_id, folder_id, name, mime_type, size_bytes, storage_provider, storage_key, created_by_aregoland_id, created_at, mls_epoch
            FROM space_cloud_files WHERE owner_space_id = ? AND folder_id = ?
            ORDER BY created_at DESC`,
         [String(spaceId), String(folderId)],
@@ -6356,6 +6362,13 @@ const server = createServer(async (req, res) => {
       const committedBy = String(parsed.committed_by || '');
       const signature = parsed.signature;
       const timestamp = parsed.timestamp;
+      // 1224a: optionale MLS-Epoch — wenn gesetzt, ist der Datei-Inhalt mit
+      // dem MLS-Exporter-Schlüssel dieser Epoche verschlüsselt.
+      const mlsEpochRaw = parsed.mls_epoch;
+      const mlsEpoch = (mlsEpochRaw === null || mlsEpochRaw === undefined || mlsEpochRaw === '')
+        ? null
+        : (Number.isFinite(Number(mlsEpochRaw)) ? Math.max(0, Math.trunc(Number(mlsEpochRaw))) : null);
+      const mlsEpochCanon = mlsEpoch === null ? '' : String(mlsEpoch);
       if (!spaceId || !fileId || !folderId || !name || !storageKey) {
         res.writeHead(400, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'space_id, file_id, folder_id, name, storage_key erforderlich' }));
@@ -6376,7 +6389,7 @@ const server = createServer(async (req, res) => {
         res.end(JSON.stringify({ error: 'timestamp_skew' }));
         return;
       }
-      const canonical = `space-cloud-file-commit|${spaceId}|${committedBy}|${fileId}|${folderId}|${storageKey}|${timestamp}`;
+      const canonical = `space-cloud-file-commit|${spaceId}|${committedBy}|${fileId}|${folderId}|${storageKey}|${mlsEpochCanon}|${timestamp}`;
       const ok = await verifyEcdsaSignature(committedBy, String(signature), canonical);
       if (!ok) {
         res.writeHead(401, { 'Content-Type': 'application/json' });
@@ -6399,12 +6412,12 @@ const server = createServer(async (req, res) => {
       const storageProvider = adapter ? adapter.provider : DEFAULT_STORAGE_PROVIDER;
       const nowIso = new Date().toISOString();
       db.run(
-        `INSERT INTO space_cloud_files (id, owner_space_id, folder_id, name, mime_type, size_bytes, storage_provider, storage_key, created_by_aregoland_id, created_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-        [fileId, spaceId, folderId, name, mimeType, sizeBytes, storageProvider, storageKey, committedBy, nowIso],
+        `INSERT INTO space_cloud_files (id, owner_space_id, folder_id, name, mime_type, size_bytes, storage_provider, storage_key, created_by_aregoland_id, created_at, mls_epoch)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        [fileId, spaceId, folderId, name, mimeType, sizeBytes, storageProvider, storageKey, committedBy, nowIso, mlsEpoch],
       );
       const rows = db.exec(
-        `SELECT id, owner_space_id, folder_id, name, mime_type, size_bytes, storage_provider, storage_key, created_by_aregoland_id, created_at
+        `SELECT id, owner_space_id, folder_id, name, mime_type, size_bytes, storage_provider, storage_key, created_by_aregoland_id, created_at, mls_epoch
            FROM space_cloud_files WHERE id = ?`,
         [fileId],
       );
@@ -6438,7 +6451,7 @@ const server = createServer(async (req, res) => {
         return;
       }
       const rows = db.exec(
-        `SELECT id, owner_space_id, folder_id, name, mime_type, size_bytes, storage_provider, storage_key, created_by_aregoland_id, created_at
+        `SELECT id, owner_space_id, folder_id, name, mime_type, size_bytes, storage_provider, storage_key, created_by_aregoland_id, created_at, mls_epoch
            FROM space_cloud_files WHERE id = ? AND owner_space_id = ?`,
         [String(fileId), String(spaceId)],
       );
@@ -6515,7 +6528,7 @@ const server = createServer(async (req, res) => {
         return;
       }
       const rows = db.exec(
-        `SELECT id, owner_space_id, folder_id, name, mime_type, size_bytes, storage_provider, storage_key, created_by_aregoland_id, created_at
+        `SELECT id, owner_space_id, folder_id, name, mime_type, size_bytes, storage_provider, storage_key, created_by_aregoland_id, created_at, mls_epoch
            FROM space_cloud_files WHERE id = ? AND owner_space_id = ?`,
         [String(fileId), String(spaceId)],
       );

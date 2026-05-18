@@ -1,5 +1,5 @@
 /**
- * Aregoland — Haus-Wolke-Tab (Aufgabe 1222d, Card 6.74 / 10.7 Phase 1)
+ * Aregoland — Haus-Wolke-Tab (Aufgabe 1222d + 1224a, Card 6.74 / 10.7)
  *
  * Rendert die Haus-Wolke innerhalb eines Raum-Views. Owner ist hier der
  * Space — die Datei-Liste ist über alle Mitglieder geteilt. UI spiegelt
@@ -12,12 +12,14 @@
  *   löschen.
  * - Gast (`guest`): nur lesen. Plus- und Mehr-Menü sind dann ausgeblendet.
  *
- * Phase-1-Limitierung: keine clientseitige E2E-Verschlüsselung wie bei
- * der Nutzer-Wolke (Sub c). Multi-Mitglieder-Zugriff bräuchte einen
- * geteilten Schlüssel über MLS-Gruppen-State (Card 1216) — das hängen
- * wir in eine eigene Folge-Welle. Dateien landen im Klartext im Storage-
- * Adapter des Hauses; für Institutionen mit eigenem Server bleibt das
- * im Haus (Card 10.10 DSGVO-Modell).
+ * E2E-Verschlüsselung (1224a, Card 6.74):
+ * - Hat der Raum eine MLS-Gruppe (Card 6.27, ab Schwelle ~1000 Mitglieder),
+ *   wird jede hochgeladene Datei mit einem AES-GCM-Schlüssel verschlüsselt,
+ *   der per `mlsExporter` aus dem MLS-Epoch-Secret abgeleitet ist
+ *   (`space-cloud-crypto.ts`). Server sieht nur Daten-Brei.
+ * - Räume unter der MLS-Schwelle haben keinen Group-State — dort bleibt der
+ *   Phase-1-Klartext-Pfad bestehen (`mls_epoch = null`). Eigene Folge-Welle
+ *   wird das schließen.
  *
  * EAA-Konformität: aria-Labels, Tastatur-Navigation, 44 px Touch-Ziele,
  * Fokus-Ringe — wie `CloudScreen.tsx`.
@@ -37,6 +39,10 @@ import {
   getSpaceDownloadUrl, deleteSpaceFile,
   type SpaceCloudFolder, type SpaceCloudFile,
 } from '@/app/lib/space-cloud-api';
+import {
+  encryptSpaceFileForUpload, decryptSpaceFileDownload,
+  hasSpaceCloudKey, plaintextSizeFromEncrypted,
+} from '@/app/lib/space-cloud-crypto';
 
 interface SpaceCloudTabProps {
   spaceId: string;
@@ -108,7 +114,10 @@ export default function SpaceCloudTab({
       kind: 'folder', id: f.id, name: f.name, createdBy: f.created_by_aregoland_id,
     })),
     ...files.map<ListEntry>((f) => ({
-      kind: 'file', id: f.id, name: f.name, size: f.size_bytes,
+      kind: 'file', id: f.id, name: f.name,
+      // Server kennt nur die verschlüsselte Größe — bei MLS-Files den
+      // Crypto-Header abziehen, sonst Roh-Größe (Klartext-Fallback).
+      size: f.mls_epoch != null ? plaintextSizeFromEncrypted(f.size_bytes) : f.size_bytes,
       mime: f.mime_type, createdBy: f.created_by_aregoland_id,
     })),
   ], [folders, files]);
@@ -174,21 +183,38 @@ export default function SpaceCloudTab({
     setError(null);
     try {
       const upload = await getSpaceUploadUrl(signingKey, actorAregolandId, spaceId, currentParentId);
-      // Phase 1: kein E2E-Layer — Plain-Bytes hochladen. Begründung siehe
-      // Modul-Kommentar oben + Card-Eintrag.
+      // 1224a: Wenn der Raum eine MLS-Gruppe hat, verschlüsseln wir vor dem
+      // PUT mit dem aktuellen Epoch-Schlüssel. Sonst Klartext-Fallback
+      // (Räume unter der MLS-Schwelle). Server sieht in beiden Pfaden nur
+      // den jeweiligen Body — den Klartext-Fall ersetzt die nächste Welle.
+      let putBody: Blob | File = file;
+      let putMime = file.type || 'application/octet-stream';
+      let storedSize = file.size;
+      let mlsEpoch: number | null = null;
+      if (await hasSpaceCloudKey(spaceId)) {
+        const plaintext = await file.arrayBuffer();
+        const { blob, epoch } = await encryptSpaceFileForUpload(spaceId, plaintext);
+        putBody = blob;
+        putMime = 'application/octet-stream';
+        storedSize = blob.size;
+        mlsEpoch = epoch;
+      }
       const putRes = await fetch(upload.upload_url, {
         method: 'PUT',
-        headers: { 'Content-Type': file.type || 'application/octet-stream' },
-        body: file,
+        headers: { 'Content-Type': putMime },
+        body: putBody,
       });
       if (!putRes.ok) throw new Error(`upload_put_${putRes.status}`);
       await commitSpaceFile(signingKey, actorAregolandId, spaceId, {
         file_id: upload.file_id,
         folder_id: currentParentId,
         name: file.name,
+        // MIME bleibt der Klartext-MIME — auch wenn der Body verschlüsselt
+        // ist, beschreibt das Feld die Datei aus Nutzer-Sicht.
         mime_type: file.type || 'application/octet-stream',
-        size_bytes: file.size,
+        size_bytes: storedSize,
         storage_key: upload.storage_key,
+        mls_epoch: mlsEpoch,
       });
       await reload();
     } catch (err) {
@@ -205,8 +231,15 @@ export default function SpaceCloudTab({
       const url = await getSpaceDownloadUrl(actorAregolandId, spaceId, file.id);
       const res = await fetch(url);
       if (!res.ok) throw new Error(`download_get_${res.status}`);
-      const blob = await res.blob();
-      const objectUrl = URL.createObjectURL(blob);
+      const raw = await res.blob();
+      // 1224a: `mls_epoch` in den Metadaten signalisiert, dass der Body mit
+      // dem MLS-Epoch-Schlüssel verschlüsselt ist. Sonst Klartext.
+      let outBlob: Blob = raw;
+      if (file.mls_epoch != null) {
+        const plain = await decryptSpaceFileDownload(spaceId, raw, file.mls_epoch);
+        outBlob = new Blob([plain], { type: file.mime_type || 'application/octet-stream' });
+      }
+      const objectUrl = URL.createObjectURL(outBlob);
       const a = document.createElement('a');
       a.href = objectUrl;
       a.download = file.name;
