@@ -1,0 +1,11 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "default",
+  "description": "Default capabilities — Web-App-Webview darf core-IPC sowie den Dateiauswahl-Dialog nutzen. Die eigenen `desktop_*`-Commands der Aregoland-Bridge laufen über den core-Invoke-Pfad.",
+  "windows": ["main"],
+  "permissions": [
+    "core:default",
+    "dialog:default",
+    "dialog:allow-open"
+  ]
+}

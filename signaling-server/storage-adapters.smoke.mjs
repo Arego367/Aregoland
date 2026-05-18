@@ -511,5 +511,66 @@ if (process.env.SFTP_TEST_HOST && process.env.SFTP_TEST_USER && process.env.SFTP
   console.log('  · sftp public-key (live): skipped (SFTP_TEST_PRIVATE_KEY_PATH nicht gesetzt)');
 }
 
+// ── Block 6: Aregoland-Desktop-Adapter (Aufgabe 1227a, Card 10.4 PC-Wolke) ──
+console.log('\nBlock 6: Aregoland-Desktop-Adapter');
+
+assertTrue(
+  KNOWN_STORAGE_PROVIDERS.includes('aregoland-desktop'),
+  'aregoland-desktop in KNOWN_STORAGE_PROVIDERS',
+);
+assertTrue(
+  ACCEPTED_STORAGE_PROVIDERS.includes('aregoland-desktop'),
+  'aregoland-desktop in ACCEPTED_STORAGE_PROVIDERS',
+);
+assertEq(adapterKindFor('aregoland-desktop'), 'desktop', 'adapterKindFor(aregoland-desktop)');
+assertTrue(
+  !providerNeedsCredentialEncryption('aregoland-desktop'),
+  'aregoland-desktop braucht keine Cred-Encryption (Config ist immer leer)',
+);
+
+const desktopAdapter = createStorageAdapter('aregoland-desktop', {});
+assertEq(desktopAdapter.kind, 'desktop', 'desktop-Adapter → kind=desktop');
+assertEq(desktopAdapter.provider, 'aregoland-desktop', 'desktop-Adapter → provider=aregoland-desktop');
+assertTrue(
+  typeof desktopAdapter.uploadFile === 'function' &&
+    typeof desktopAdapter.getUploadUrl === 'function' &&
+    typeof desktopAdapter.getFileUrl === 'function' &&
+    typeof desktopAdapter.deleteFile === 'function' &&
+    typeof desktopAdapter.testConnection === 'function',
+  'desktop-Adapter: Interface vollständig',
+);
+
+const desktopKey = 'user-cloud/alice-123/file-xyz';
+assertEq(
+  await desktopAdapter.getUploadUrl(desktopKey, 'application/octet-stream'),
+  `tauri-bridge:${desktopKey}`,
+  'desktop.getUploadUrl → tauri-bridge:<key>',
+);
+assertEq(
+  await desktopAdapter.getFileUrl(desktopKey),
+  `tauri-bridge:${desktopKey}`,
+  'desktop.getFileUrl → tauri-bridge:<key>',
+);
+assertEq(await desktopAdapter.testConnection(), true, 'desktop.testConnection ok');
+
+// uploadFile wirft — der Server hat keinen Pfad zum Bytes-Schreiben, die
+// Tauri-Frontend-Bridge übernimmt das.
+let desktopUploadThrew = false;
+try {
+  await desktopAdapter.uploadFile(desktopKey, Buffer.from('x'), 'application/octet-stream');
+} catch {
+  desktopUploadThrew = true;
+}
+assertTrue(desktopUploadThrew, 'desktop.uploadFile wirft (Server-Pfad existiert nicht)');
+
+// deleteFile ist idempotent No-Op (Tauri-App räumt selbst).
+let desktopDeleteThrew = false;
+try {
+  await desktopAdapter.deleteFile(desktopKey);
+} catch {
+  desktopDeleteThrew = true;
+}
+assertTrue(!desktopDeleteThrew, 'desktop.deleteFile ist No-Op (kein Throw)');
+
 console.log(`\nErgebnis: ${passed} ok, ${failed} fehlgeschlagen.`);
 process.exit(failed > 0 ? 1 : 0);

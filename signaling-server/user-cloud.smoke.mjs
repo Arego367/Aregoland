@@ -788,7 +788,7 @@ async function run() {
   const repFileId = `cfile-replica-${Date.now()}`;
   const repKey = `user-cloud/${OWNER}/${repFileId}`;
   cts = Date.now();
-  ccanon = `cloud-file-commit|${OWNER}|${repFileId}|${chainTop.id}|${repKey}||${cts}`;
+  ccanon = `cloud-file-commit|${OWNER}|${repFileId}|${chainTop.id}|${repKey}|||${cts}`;
   csig = await signCanonical(ownerIdentity.privateKey, ccanon);
   res = await fetch(`${BASE}/user-cloud-file/commit`, {
     method: 'POST',
@@ -863,6 +863,104 @@ async function run() {
   });
   assertEq(res.status, 404, 'replicas GET after delete → 404 (file_not_found)');
   console.log('  ✓ 1226a: DELETE der Datei räumt Replicas mit weg (404 auf GET)');
+
+  // ── 12) Aufgabe 1227a: Aregoland-Desktop-Adapter (PC-Wolke) ──────────────
+  //
+  // Chain mit `aregoland-desktop` an Position 0 — upload-url-Endpoint muss
+  // einen `tauri-bridge:<storage_key>`-Marker liefern (keine presigned URL,
+  // kein Proxy-Token). Test-Connection liefert ok=true (Adapter ist immer
+  // verfügbar, ob ein Tauri-Webview offen ist, ist client-seitig).
+
+  // Eigener Top-Ordner für den Desktop-Pfad (anders als chainTop, der mit
+  // webdav an Position 0 endet).
+  cts = Date.now();
+  ccanon = `cloud-folder-create|${OWNER}|DesktopTop||${cts}`;
+  csig = await signCanonical(ownerIdentity.privateKey, ccanon);
+  res = await fetch(`${BASE}/user-cloud-folder`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'x-aregoland-id': OWNER },
+    body: JSON.stringify({ owner: OWNER, name: 'DesktopTop', signature: csig, timestamp: cts }),
+  });
+  assertEq(res.status, 200, '1227a: DesktopTop create');
+  const desktopTop = (await res.json()).folder;
+
+  // 12a) PUT Chain mit aregoland-desktop an Position 0
+  cts = Date.now();
+  const desktopCsv = 'aregoland-desktop';
+  ccanon = `cloud-folder-providers|${desktopTop.id}|${OWNER}|${desktopCsv}|${cts}`;
+  csig = await signCanonical(ownerIdentity.privateKey, ccanon);
+  res = await fetch(`${BASE}/user-cloud-folder/${desktopTop.id}/providers`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', 'x-aregoland-id': OWNER },
+    body: JSON.stringify({
+      owner: OWNER,
+      providers: [{ provider: 'aregoland-desktop', config: {} }],
+      signature: csig, timestamp: cts,
+    }),
+  });
+  assertEq(res.status, 200, '1227a: PUT aregoland-desktop chain status');
+  const desktopChainBody = await res.json();
+  assertEq(desktopChainBody.providers.length, 1, '1227a: Chain hat 1 Eintrag');
+  assertEq(desktopChainBody.providers[0].provider, 'aregoland-desktop', '1227a: Chain Provider');
+  console.log('  ✓ 1227a: PUT mit aregoland-desktop akzeptiert');
+
+  // 12a') GET zeigt aregoland-desktop in accepted_providers
+  res = await fetch(`${BASE}/user-cloud-folder/${desktopTop.id}/providers`, {
+    headers: { 'x-aregoland-id': OWNER },
+  });
+  assertEq(res.status, 200, '1227a: GET desktop chain status');
+  const desktopChainGet = await res.json();
+  assertTrue(
+    Array.isArray(desktopChainGet.accepted_providers) &&
+      desktopChainGet.accepted_providers.includes('aregoland-desktop'),
+    '1227a: GET → accepted_providers enthält aregoland-desktop',
+  );
+  console.log('  ✓ 1227a: GET listet aregoland-desktop in accepted_providers');
+
+  // 12b) upload-url → tauri-bridge:<storage_key>
+  cts = Date.now();
+  ccanon = `cloud-file-upload-url|${OWNER}|${desktopTop.id}|${cts}`;
+  csig = await signCanonical(ownerIdentity.privateKey, ccanon);
+  res = await fetch(`${BASE}/user-cloud-file/upload-url`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'x-aregoland-id': OWNER },
+    body: JSON.stringify({
+      owner: OWNER, folder_id: desktopTop.id,
+      mime_type: 'application/octet-stream',
+      signature: csig, timestamp: cts,
+    }),
+  });
+  assertEq(res.status, 200, '1227a: upload-url für desktop-chain status');
+  const desktopUpload = await res.json();
+  assertEq(desktopUpload.candidates.length, 1, '1227a: 1 Kandidat (Desktop)');
+  const desktopCand = desktopUpload.candidates[0];
+  assertEq(desktopCand.provider, 'aregoland-desktop', '1227a: Kandidat Provider');
+  assertTrue(
+    String(desktopCand.upload_url).startsWith('tauri-bridge:'),
+    '1227a: Kandidat upload_url = tauri-bridge:-Marker',
+  );
+  assertEq(
+    String(desktopCand.upload_url),
+    `tauri-bridge:${desktopCand.storage_key}`,
+    '1227a: tauri-bridge enthält Storage-Key',
+  );
+  console.log('  ✓ 1227a: upload-url für desktop-Chain liefert tauri-bridge:-Marker');
+
+  // 12c) Test-Connection → ok=true
+  cts = Date.now();
+  ccanon = `cloud-test-connection|${OWNER}|aregoland-desktop|${cts}`;
+  csig = await signCanonical(ownerIdentity.privateKey, ccanon);
+  res = await fetch(`${BASE}/user-cloud-test-connection`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'x-aregoland-id': OWNER },
+    body: JSON.stringify({
+      owner: OWNER, provider: 'aregoland-desktop', config: {}, signature: csig, timestamp: cts,
+    }),
+  });
+  assertEq(res.status, 200, '1227a: test-connection aregoland-desktop status');
+  const desktopTestBody = await res.json();
+  assertEq(desktopTestBody.ok, true, '1227a: aregoland-desktop test-connection ok=true');
+  console.log('  ✓ 1227a: test-connection aregoland-desktop → ok=true');
 }
 
 let failed = false;

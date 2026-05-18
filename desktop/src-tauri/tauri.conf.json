@@ -1,0 +1,36 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "Aregoland Desktop",
+  "version": "0.1.0",
+  "identifier": "eu.aregoland.desktop",
+  "build": {
+    "frontendDist": "../../dist-app",
+    "devUrl": "http://localhost:5173"
+  },
+  "app": {
+    "windows": [
+      {
+        "title": "Aregoland Desktop",
+        "width": 1280,
+        "height": 800,
+        "minWidth": 800,
+        "minHeight": 600,
+        "resizable": true,
+        "fullscreen": false
+      }
+    ],
+    "security": {
+      "csp": null
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": ["deb", "appimage", "rpm", "msi", "nsis"],
+    "icon": [
+      "icons/icon.png"
+    ],
+    "category": "Network",
+    "shortDescription": "Aregoland Desktop — deine Wolke auf dem eigenen PC",
+    "longDescription": "Aregoland Desktop wandelt deinen PC in deine eigene Cloud um. Beim ersten Start wählst du einen Ordner als Wolke-Wurzel; die Aregoland-App schreibt verschlüsselte Datei-Pakete direkt dorthin, ohne Umweg über einen externen Speicher-Anbieter."
+  }
+}

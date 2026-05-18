@@ -38,7 +38,7 @@ import {
   listSpaceFolders, listSpaceFiles, createSpaceFolder, renameSpaceFolder,
   moveSpaceFolder, deleteSpaceFolder, getSpaceUploadUrl, commitSpaceFile,
   uploadBlobToSpaceChain,
-  getSpaceDownloadUrl, deleteSpaceFile,
+  getSpaceDownloadUrl, deleteSpaceFile, fetchSpaceCloudBlob,
   getSpaceFolderProviderChain, setSpaceFolderProviderChain,
   setSpaceFileDeletableAfter,
   getCrossOwnerUploadUrls, commitCrossOwnerFile,
@@ -450,9 +450,9 @@ export default function SpaceCloudTab({
     setError(null);
     try {
       const url = await getSpaceDownloadUrl(actorAregolandId, spaceId, file.id);
-      const res = await fetch(url);
-      if (!res.ok) throw new Error(`download_get_${res.status}`);
-      const raw = await res.blob();
+      // 1227a: löst `tauri-bridge:`-Marker für aregoland-desktop-Chains auf
+      // den lokalen Ordner auf; reguläre HTTP-URLs gehen weiter über fetch.
+      const raw = await fetchSpaceCloudBlob(url, 'application/octet-stream');
       // 1224a: `mls_epoch` in den Metadaten signalisiert, dass der Body mit
       // dem MLS-Epoch-Schlüssel verschlüsselt ist. Sonst Klartext.
       let outBlob: Blob = raw;

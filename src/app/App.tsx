@@ -62,6 +62,7 @@ import { startDeviceSync } from "@/app/lib/device-sync";
 import { initCalendarSync } from "@/app/lib/calendar-sync";
 import { initTasksSync } from "@/app/lib/tasks-sync";
 import { initCloudFileSync } from "@/app/lib/cloud-file-sync";
+import { ensureRootFolderOnStart as ensureDesktopRootFolderOnStart, isTauri as isAregolandDesktop } from "@/app/lib/tauri-bridge";
 import { ensureProfilesInitialized, listProfiles, getActiveProfileId, switchProfile, type ProfileMeta } from "@/app/lib/profiles";
 import ProfilePickerModal from "@/app/components/ProfilePickerModal";
 import IntrusionAlertBanner from "@/app/components/IntrusionAlertBanner";
@@ -1168,6 +1169,17 @@ export default function App() {
   // Hauptgerät zugewiesen. Bei erfolgreichem Server-Sync wird die LocalStorage-Marke
   // gesetzt und das Init überspringt sich beim nächsten App-Start.
   useEffect(() => { initMainDeviceIfMissing(); }, []);
+
+  // 1227a: Aregoland-Desktop-Erststart — wenn die App in Tauri läuft und noch
+  // kein Wolke-Wurzelordner gewählt ist, einmalig den System-Dialog öffnen.
+  // Im normalen Web-Browser ist `isAregolandDesktop()` false und der Hook
+  // tut nichts.
+  useEffect(() => {
+    if (!isAregolandDesktop()) return;
+    ensureDesktopRootFolderOnStart().catch((err) => {
+      console.warn('[Desktop-1227a] Wurzel-Ordner-Setup fehlgeschlagen:', err);
+    });
+  }, []);
 
   // 1146b: Alt-Anfragen-Welt (`aregoland_pending_requests` + `aregoland_request_mode`)
   // einmalig in normale PersistedChats mit „Unbekannt"-Markierung migrieren.

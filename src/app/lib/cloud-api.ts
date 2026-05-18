@@ -7,6 +7,13 @@
  * Header.
  */
 import { signData, type SigningKey } from '@/app/auth/crypto';
+import {
+  TAURI_BRIDGE_URL_PREFIX,
+  isTauri,
+  parseBridgeUrl,
+  readBlob as tauriReadBlob,
+  writeBlob as tauriWriteBlob,
+} from '@/app/lib/tauri-bridge';
 
 const BASE = (import.meta as unknown as { env?: { VITE_SIGNALING_HTTP_URL?: string } }).env?.VITE_SIGNALING_HTTP_URL ?? '';
 const JSON_HEADERS = { 'Content-Type': 'application/json' } as const;
@@ -387,6 +394,19 @@ export async function uploadBlobWithChain(
   let lastErr: unknown = null;
   for (const candidate of candidates) {
     try {
+      // 1227a: Aregoland-Desktop-Adapter — Server liefert `tauri-bridge:<key>`
+      // als upload_url. In Tauri-Kontext schreiben wir lokal über die Bridge,
+      // außerhalb von Tauri springen wir zum nächsten Kandidaten.
+      const bridgeKey = parseBridgeUrl(candidate.upload_url);
+      if (bridgeKey !== null) {
+        if (!isTauri()) {
+          console.warn(`[Cloud-1227a] Provider ${candidate.provider} braucht Aregoland-Desktop — überspringen`);
+          lastErr = new Error(`provider_unreachable:${candidate.provider}:tauri_required`);
+          continue;
+        }
+        await tauriWriteBlob(bridgeKey, blob);
+        return { provider: candidate.provider, storage_key: candidate.storage_key };
+      }
       const res = await fetch(candidate.upload_url, {
         method: 'PUT',
         headers: { 'Content-Type': contentType },
@@ -413,6 +433,29 @@ export async function uploadBlobWithChain(
   throw lastErr instanceof Error
     ? lastErr
     : new Error('upload failed across all chain candidates');
+}
+
+/**
+ * 1227a: Datei-Roundtrip-Helfer, der `tauri-bridge:<key>`-Marker erkennt und
+ * den Blob direkt über die Tauri-Bridge holt. Für reguläre HTTP-Download-URLs
+ * (S3-Presigned, Proxy-Token-Pfade) fällt er auf `fetch` zurück.
+ *
+ * `mimeType` ist nur für den Tauri-Pfad nötig (Bridge-Antwort hat keinen
+ * Content-Type); fetch-Antworten setzen den Content-Type selbst.
+ */
+export async function fetchCloudBlob(url: string, mimeType: string): Promise<Blob> {
+  if (url.startsWith(TAURI_BRIDGE_URL_PREFIX)) {
+    if (!isTauri()) {
+      throw new Error('cloud.desktopRequiresTauri');
+    }
+    const key = url.slice(TAURI_BRIDGE_URL_PREFIX.length);
+    return await tauriReadBlob(key, mimeType);
+  }
+  const res = await fetch(url);
+  if (!res.ok) {
+    throw new Error(`download_get_${res.status}`);
+  }
+  return await res.blob();
 }
 
 export async function getDownloadUrl(owner: string, fileId: string): Promise<string> {

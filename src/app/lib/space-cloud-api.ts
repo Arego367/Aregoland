@@ -10,6 +10,13 @@
  * Server speichert keine Space-Membership.
  */
 import { signData, type SigningKey } from '@/app/auth/crypto';
+import {
+  TAURI_BRIDGE_URL_PREFIX,
+  isTauri,
+  parseBridgeUrl,
+  readBlob as tauriReadBlob,
+  writeBlob as tauriWriteBlob,
+} from '@/app/lib/tauri-bridge';
 
 const BASE = (import.meta as unknown as { env?: { VITE_SIGNALING_HTTP_URL?: string } }).env?.VITE_SIGNALING_HTTP_URL ?? '';
 const JSON_HEADERS = { 'Content-Type': 'application/json' } as const;
@@ -495,6 +502,18 @@ export async function uploadBlobToSpaceChain(
   let lastErr: unknown = null;
   for (const candidate of candidates) {
     try {
+      // 1227a: aregoland-desktop-Marker (`tauri-bridge:<key>`) — in Tauri
+      // schreiben wir lokal, sonst nächster Kandidat.
+      const bridgeKey = parseBridgeUrl(candidate.upload_url);
+      if (bridgeKey !== null) {
+        if (!isTauri()) {
+          console.warn(`[SpaceCloud-1227a] Provider ${candidate.provider} braucht Aregoland-Desktop — überspringen`);
+          lastErr = new Error(`provider_unreachable:${candidate.provider}:tauri_required`);
+          continue;
+        }
+        await tauriWriteBlob(bridgeKey, blob);
+        return { provider: candidate.provider, storage_key: candidate.storage_key };
+      }
       const res = await fetch(candidate.upload_url, {
         method: 'PUT',
         headers: { 'Content-Type': contentType },
@@ -518,6 +537,24 @@ export async function uploadBlobToSpaceChain(
   throw lastErr instanceof Error
     ? lastErr
     : new Error('space upload failed across all chain candidates');
+}
+
+/**
+ * 1227a: Roundtrip-Helfer für Haus-Wolke-Downloads, der `tauri-bridge:<key>`-
+ * Marker auf den lokalen Aregoland-Desktop-Ordner auflöst. HTTP-URLs gehen
+ * unverändert über `fetch`.
+ */
+export async function fetchSpaceCloudBlob(url: string, mimeType: string): Promise<Blob> {
+  if (url.startsWith(TAURI_BRIDGE_URL_PREFIX)) {
+    if (!isTauri()) {
+      throw new Error('cloud.desktopRequiresTauri');
+    }
+    const key = url.slice(TAURI_BRIDGE_URL_PREFIX.length);
+    return await tauriReadBlob(key, mimeType);
+  }
+  const res = await fetch(url);
+  if (!res.ok) throw new Error(`download_get_${res.status}`);
+  return await res.blob();
 }
 
 export async function getSpaceDownloadUrl(actor: string, spaceId: string, fileId: string): Promise<string> {

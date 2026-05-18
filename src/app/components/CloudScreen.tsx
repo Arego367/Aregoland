@@ -25,7 +25,7 @@ import {
 import { loadIdentity, getSigningKey, getOwnCloudDeviceMode } from '@/app/auth/identity';
 import {
   listFolders, listFiles, createFolder, renameFolder, moveFolder, deleteFolder,
-  getUploadUrl, commitFile, getDownloadUrl, deleteFile, uploadBlobWithChain,
+  getUploadUrl, commitFile, getDownloadUrl, deleteFile, uploadBlobWithChain, fetchCloudBlob,
   getFolderProviderChain, setFolderProviderChain, testCloudProviderConnection,
   setFolderBookmarkMode, createFileBookmark,
   listFileReplicas, reportFileReplica,
@@ -416,12 +416,16 @@ export default function CloudScreen({ onBack }: CloudScreenProps) {
       const cacheHit = encrypted !== null;
       if (!encrypted) {
         const url = await getDownloadUrl(owner, file.id);
-        const res = await fetch(url);
-        if (!res.ok) {
+        try {
+          // 1227a: `fetchCloudBlob` löst `tauri-bridge:`-Marker auf den
+          // lokalen Aregoland-Desktop-Ordner auf; HTTP-URLs gehen weiter
+          // über `fetch`.
+          encrypted = await fetchCloudBlob(url, 'application/octet-stream');
+        } catch (downloadErr) {
           // „Ehrliche Meldung" — gibt es überhaupt jemanden, der die Datei
           // gerade halten könnte? Replicas-Liste fragen, damit wir dem
           // Nutzer sagen können, *wo* die Datei nur noch liegt.
-          let detail = `download_get_${res.status}`;
+          let detail = downloadErr instanceof Error ? downloadErr.message : 'download_failed';
           try {
             const replicas = await listFileReplicas(owner, file.id);
             const onlineCacheHosts = replicas.filter(r => r.status === 'cached' && r.online);
@@ -435,7 +439,6 @@ export default function CloudScreen({ onBack }: CloudScreenProps) {
           } catch {}
           throw new Error(detail);
         }
-        encrypted = await res.blob();
       }
       // 1226b: Cross-Owner-Kopie nutzt PWCv1 (ECIES-Wrap auf den eigenen
       // Public-Key des Patienten). Entschlüsseln läuft über den eigenen

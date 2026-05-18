@@ -53,6 +53,7 @@ export const KNOWN_STORAGE_PROVIDERS = Object.freeze([
   'nextcloud',
   'webdav',
   'sftp',
+  'aregoland-desktop',
 ]);
 
 // Aktuell vom Server akzeptierte Provider (PUT /space-storage-provider /
@@ -70,6 +71,7 @@ export const ACCEPTED_STORAGE_PROVIDERS = Object.freeze([
   'onedrive',
   'google-drive',
   'nextcloud',
+  'aregoland-desktop',
 ]);
 
 // Provider, deren Account-Auflösung über `user_cloud_provider_accounts` läuft
@@ -82,6 +84,45 @@ export const ACCEPTED_STORAGE_PROVIDERS = Object.freeze([
 export const ACCOUNT_BASED_PROVIDERS = Object.freeze(['onedrive', 'google-drive', 'nextcloud']);
 
 export const DEFAULT_STORAGE_PROVIDER = 'aregoland-hetzner';
+
+// Aufgabe 1227a: client-seitiger Adapter für die Aregoland-Desktop-App
+// (Tauri-PC-Wolke). Die eigentlichen Bytes liegen auf dem PC des Nutzers, im
+// Ordner, den er beim Tauri-Erststart ausgewählt hat — der Aregoland-Server
+// fasst sie nie an. Upload-/Download-URL-Endpoints geben hier einen
+// `tauri-bridge:<storage_key>`-Marker zurück; die Tauri-Frontend-Bridge
+// (window.__TAURI__ vorhanden) fängt diese URL-Form ab und routet die
+// Operation auf die native `@tauri-apps/api/fs`-Schicht.
+//
+// Web-Browser-Clients ohne Tauri sehen den Marker und liefern eine ehrliche
+// "Datei liegt auf deinem PC — öffne Aregoland-Desktop, um sie zu erreichen"
+// -Meldung. Cross-Device-Zugriff (anderes Aregoland-Gerät → Tauri-PC) folgt
+// in 1227c über einen WebSocket-Proxy plus Inbox-Anfrage-Pufferung.
+function createDesktopBridgeAdapter() {
+  return {
+    kind: 'desktop',
+    provider: 'aregoland-desktop',
+    async uploadFile() {
+      throw new Error('aregoland-desktop: Bytes liegen auf dem Endgerät, kein Server-Upload-Pfad');
+    },
+    async getUploadUrl(key /* , contentType */) {
+      return `tauri-bridge:${key}`;
+    },
+    async getFileUrl(key) {
+      return `tauri-bridge:${key}`;
+    },
+    async deleteFile(/* key */) {
+      // Server-seitig kein Bytes-Löschen — die Tauri-App räumt den lokalen
+      // Ordner selbst, beim nächsten Öffnen (oder in 1227c über den WS-Pfad).
+      // Idempotent ohne Throw, damit kaskadierende Ordner-Löschungen nicht
+      // an einem nicht-erreichbaren Endgerät scheitern.
+    },
+    async testConnection() {
+      // Der Adapter selbst ist immer verfügbar — ob eine Tauri-App offen ist,
+      // entscheidet sich erst clientseitig. Test-Pfad meldet "ok".
+      return true;
+    },
+  };
+}
 
 function createNullAdapter(reason) {
   return {
@@ -809,6 +850,11 @@ export function createStorageAdapter(provider, config = {}) {
       persistTokens: config.persist_tokens,
     }, 'google-drive');
   }
+  if (provider === 'aregoland-desktop') {
+    // 1227a: kein server-seitiger Storage — der Adapter mintet `tauri-bridge:`-
+    // Marker, die Tauri-App löst sie auf den lokalen Wolke-Ordner auf.
+    return createDesktopBridgeAdapter();
+  }
   return createNullAdapter(`unbekannter Provider "${provider}"`);
 }
 
@@ -877,6 +923,7 @@ export function adapterKindFor(provider) {
   if (provider === 'nextcloud') return 'nextcloud';
   if (provider === 'webdav') return 'webdav';
   if (provider === 'sftp') return 'sftp';
+  if (provider === 'aregoland-desktop') return 'desktop';
   return 'unknown';
 }
 

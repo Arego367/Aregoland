@@ -1,0 +1,48 @@
+name: Build Aregoland Desktop (Linux + Windows)
+
+# Tauri-Wrapper-Release (Aufgabe 1227a, Card 10.4 PC-Wolke). Erzeugt
+# AppImage/.deb (Linux nativ) und .msi/.exe-Installer (Windows via
+# cargo-xwin-Cross-Compile aus Linux). macOS folgt mit Aufgabe 1227d.
+#
+# Trigger:
+#   - workflow_dispatch  (manuell aus der Forgejo-UI)
+#   - push auf tags desktop-v*
+#
+# Pattern wie android-release.yml: Action-Runner ist nur SSH-Proxy, der
+# eigentliche Build läuft auf dem Aregoland-Server (Rust-Toolchain, Tauri-
+# CLI, cargo-xwin sind dort vor-installiert — siehe desktop/release.sh).
+# Das Skript lädt die Artefakte direkt zum Forgejo-Release via API hoch
+# (analog android/release-aab.sh).
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - 'desktop-v*'
+
+jobs:
+  build-release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Setup SSH
+        run: |
+          mkdir -p ~/.ssh
+          echo "${{ secrets.SERVER_SSH_KEY }}" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          ssh-keyscan -p 1612 ${{ secrets.SERVER_HOST }} >> ~/.ssh/known_hosts 2>/dev/null
+
+      - name: Pull latest code on server
+        run: |
+          ssh -i ~/.ssh/deploy_key -p 1612 -o StrictHostKeyChecking=yes \
+            ${{ secrets.SERVER_USER }}@${{ secrets.SERVER_HOST }} '
+              cd /root/Aregoland
+              git fetch origin --tags
+              git reset --hard ${{ github.sha }}
+            '
+
+      - name: Build desktop bundles + upload to release
+        run: |
+          ssh -i ~/.ssh/deploy_key -p 1612 -o StrictHostKeyChecking=yes \
+            ${{ secrets.SERVER_USER }}@${{ secrets.SERVER_HOST }} '
+              cd /root/Aregoland
+              ./desktop/release.sh "${{ github.ref_name }}"
+            '
