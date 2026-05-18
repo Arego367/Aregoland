@@ -41,6 +41,7 @@ import {
   getSpaceFolderProviderChain, setSpaceFolderProviderChain,
   type SpaceCloudFolder, type SpaceCloudFile,
 } from '@/app/lib/space-cloud-api';
+import { testCloudProviderConnection } from '@/app/lib/cloud-api';
 import { ProviderChainSheet, type ProviderChainEntry } from '@/app/components/ProviderChainSheet';
 import {
   encryptSpaceFileForUpload, decryptSpaceFileDownload,
@@ -703,6 +704,9 @@ export default function SpaceCloudTab({
         errorMessage={chainError}
         onClose={() => setChainTarget(null)}
         onSave={(next) => void handleChainSave(next)}
+        onTestConnection={signingKey && actorAregolandId
+          ? (provider, config) => testCloudProviderConnection(signingKey, actorAregolandId, provider, config)
+          : undefined}
       />
     </div>
   );

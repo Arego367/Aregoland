@@ -1288,10 +1288,64 @@
       "moveDown": "Anbieter Nr. {{position}} nach unten",
       "listAria": "Anbieter-Reihenfolge",
       "pickProvider": "Anbieter wählen",
-      "comingSoonHint": "Weitere Anbieter (OneDrive, Google Drive, NextCloud, eigener S3 …) folgen in den nächsten Wellen.",
+      "comingSoonHint": "Weitere Anbieter (OneDrive, Google Drive, NextCloud …) folgen in den nächsten Wellen.",
       "saving": "Speichere …",
       "loadFailed": "Konnte die Anbieter-Liste nicht laden.",
-      "saveFailed": "Speichern fehlgeschlagen."
+      "saveFailed": "Speichern fehlgeschlagen.",
+      "setup": {
+        "title": "{{provider}}-Zugang einrichten",
+        "save": "Übernehmen",
+        "test": "Verbindung prüfen",
+        "testing": "Prüfe Verbindung …",
+        "testOk": "Verbindung steht.",
+        "testFailed": "Verbindung fehlgeschlagen.",
+        "testFailedWithDetail": "Verbindung fehlgeschlagen: {{detail}}",
+        "edit": "Zugang ändern",
+        "encryptedHint": "Zugangsdaten werden auf dem Aregoland-Server verschlüsselt abgelegt. Datei-Inhalte sind zusätzlich durch die Aregoland-Verschlüsselung geschützt — der Anbieter sieht nur Daten-Brei.",
+        "s3": {
+          "endpoint": "Endpoint-URL",
+          "endpointPlaceholder": "https://s3.beispiel.de",
+          "endpointHelp": "Vom Anbieter — z.B. https://s3.nl-ams.scw.cloud oder die URL deiner MinIO-Instanz.",
+          "region": "Region",
+          "regionPlaceholder": "eu-central",
+          "bucket": "Bucket-Name",
+          "bucketPlaceholder": "mein-bucket",
+          "accessKey": "Zugriffsschlüssel",
+          "accessKeyPlaceholder": "AKIA…",
+          "secretKey": "Geheimer Schlüssel",
+          "secretKeyPlaceholder": "••••••••"
+        },
+        "webdav": {
+          "url": "Server-Adresse",
+          "urlPlaceholder": "https://dav.beispiel.de",
+          "urlHelp": "Die WebDAV-URL deines Servers (z.B. NextCloud: https://wolke.beispiel.de/remote.php/dav/files/<dein-name>/).",
+          "username": "Benutzername",
+          "usernamePlaceholder": "alice",
+          "password": "Passwort oder App-Passwort",
+          "passwordPlaceholder": "••••••••"
+        },
+        "sftp": {
+          "host": "Server-Adresse",
+          "hostPlaceholder": "sftp.beispiel.de",
+          "port": "Port",
+          "portPlaceholder": "22",
+          "username": "Benutzername",
+          "usernamePlaceholder": "alice",
+          "authMode": "Anmeldung mit",
+          "authModePassword": "Passwort",
+          "authModeKey": "SSH-Schlüssel",
+          "password": "Passwort",
+          "passwordPlaceholder": "••••••••",
+          "privateKey": "Privater SSH-Schlüssel (PEM)",
+          "privateKeyPlaceholder": "-----BEGIN OPENSSH PRIVATE KEY-----\n…\n-----END OPENSSH PRIVATE KEY-----",
+          "privateKeyHelp": "Den Inhalt deiner privaten SSH-Schlüsseldatei einfügen. Wird verschlüsselt gespeichert, verlässt den Server nie im Klartext.",
+          "passphrase": "Passphrase (optional)",
+          "passphrasePlaceholder": "••••••••",
+          "basePath": "Verzeichnis auf dem Server",
+          "basePathPlaceholder": "/home/alice/aregoland-cloud",
+          "basePathHelp": "Aregoland legt seine Dateien unter diesem Pfad ab. Wird angelegt, wenn er noch nicht existiert."
+        }
+      }
     }
   },
   "spaceCloud": {

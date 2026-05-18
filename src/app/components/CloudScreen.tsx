@@ -25,7 +25,7 @@ import { loadIdentity, getSigningKey } from '@/app/auth/identity';
 import {
   listFolders, listFiles, createFolder, renameFolder, moveFolder, deleteFolder,
   getUploadUrl, commitFile, getDownloadUrl, deleteFile, uploadBlobWithChain,
-  getFolderProviderChain, setFolderProviderChain,
+  getFolderProviderChain, setFolderProviderChain, testCloudProviderConnection,
   type CloudFolder, type CloudFile,
 } from '@/app/lib/cloud-api';
 import { encryptForUpload, decryptDownload, plaintextSizeFromEncrypted } from '@/app/lib/cloud-crypto';
@@ -637,6 +637,9 @@ export default function CloudScreen({ onBack }: CloudScreenProps) {
         errorMessage={chainError}
         onClose={() => setChainTarget(null)}
         onSave={(next) => void handleChainSave(next)}
+        onTestConnection={signingKey && owner
+          ? (provider, config) => testCloudProviderConnection(signingKey, owner, provider, config)
+          : undefined}
       />
     </div>
   );

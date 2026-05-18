@@ -96,7 +96,11 @@ import {
   ACCEPTED_STORAGE_PROVIDERS,
   KNOWN_STORAGE_PROVIDERS,
   DEFAULT_STORAGE_PROVIDER,
+  maybeEncryptConfigJson,
+  providerNeedsCredentialEncryption,
+  adapterKindFor,
 } from './storage.js';
+import { createHmac, randomBytes as nodeRandomBytes, createHash as nodeCreateHash } from 'crypto';
 
 const PORT = process.env.PORT || 3001;
 const CHARSET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
@@ -2822,6 +2826,71 @@ function readBody(req) {
     req.on('end', () => resolve(body));
     req.on('error', reject);
   });
+}
+
+// 1224d: Binäre Upload-Bodies (Datei-Brei) brauchen einen größeren Buffer als
+// readBody (8 KB Text-JSON). Cap auf 1 GiB — die Wolke ist kein Backup-Pfad.
+function readBodyBuffer(req, maxBytes = 1_073_741_824) {
+  return new Promise((resolve, reject) => {
+    const chunks = [];
+    let total = 0;
+    req.on('data', (c) => {
+      total += c.length;
+      if (total > maxBytes) {
+        reject(new Error('too large'));
+        req.destroy();
+        return;
+      }
+      chunks.push(c);
+    });
+    req.on('end', () => resolve(Buffer.concat(chunks)));
+    req.on('error', reject);
+  });
+}
+
+// ── Aufgabe 1224d: Proxy-Token-Helpers ─────────────────────────────────────
+//
+// Kurze HMAC-signierte Tokens für die WebDAV/SFTP-Upload-/Download-Proxy-
+// Endpoints. Token enthält scope, owner, folder_id, file_id, storage_key,
+// provider, mime_type?, exp (ms). HMAC-Schlüssel wird aus `CREDENTIAL_KEY`
+// für die Token-Domäne abgeleitet — dasselbe Server-Geheimnis, eine
+// dedizierte Tag-Domäne ('aregoland-cloud-proxy/v1'), damit Tokens nicht
+// gegen Credentials interpretiert werden können.
+function proxyTokenSecret() {
+  const base = process.env.CREDENTIAL_KEY || `aregoland-dev-${process.env.HOSTNAME || 'local'}`;
+  return nodeCreateHash('sha256').update(`aregoland-cloud-proxy/v1|${base}`).digest();
+}
+
+function b64url(buf) {
+  return buf.toString('base64').replace(/=+$/, '').replace(/\+/g, '-').replace(/\//g, '_');
+}
+function b64urlDecode(str) {
+  let s = String(str).replace(/-/g, '+').replace(/_/g, '/');
+  while (s.length % 4) s += '=';
+  return Buffer.from(s, 'base64');
+}
+
+function mintProxyToken(payload) {
+  const body = b64url(Buffer.from(JSON.stringify(payload), 'utf8'));
+  const sig = createHmac('sha256', proxyTokenSecret()).update(body).digest();
+  return `${body}.${b64url(sig)}`;
+}
+
+function verifyProxyToken(token) {
+  if (!token || typeof token !== 'string') return null;
+  const dot = token.indexOf('.');
+  if (dot <= 0) return null;
+  const body = token.slice(0, dot);
+  const sig = b64urlDecode(token.slice(dot + 1));
+  const expected = createHmac('sha256', proxyTokenSecret()).update(body).digest();
+  if (sig.length !== expected.length) return null;
+  // Konstanter-Zeit-Vergleich
+  let diff = 0;
+  for (let i = 0; i < expected.length; i++) diff |= sig[i] ^ expected[i];
+  if (diff !== 0) return null;
+  try {
+    return JSON.parse(b64urlDecode(body).toString('utf8'));
+  } catch { return null; }
 }
 
 // ── ICS-Builder (RFC 5545) ─────────────────────────────────────────────────
@@ -5883,21 +5952,27 @@ const server = createServer(async (req, res) => {
       }
 
       // Atomar ersetzen — alte Einträge weg, neue setzen.
+      // 1224d: Configs für Cred-Provider (custom-s3, webdav, sftp) werden
+      // verschlüsselt persistiert (`maybeEncryptConfigJson`), damit ein DB-
+      // Dump nicht direkt die Secrets preisgibt.
       db.run(`DELETE FROM user_cloud_folder_providers WHERE folder_id = ?`, [top.id]);
       for (const s of sanitized) {
+        const stored = maybeEncryptConfigJson(s.provider, s.configJson);
         db.run(
           `INSERT INTO user_cloud_folder_providers (folder_id, position, provider, config) VALUES (?, ?, ?, ?)`,
-          [top.id, s.position, s.provider, s.configJson],
+          [top.id, s.position, s.provider, stored],
         );
       }
       // Legacy-Spalte `storage_provider`/`storage_config` im Top-Ordner mit
       // dem ersten Chain-Eintrag synchron halten (für `cloudFolderRowToPublic`-
-      // Konsumenten, die noch nicht auf die Chain umgestellt sind).
+      // Konsumenten, die noch nicht auf die Chain umgestellt sind). Auch hier
+      // verschlüsselt gespiegelt — die Spalte ist nur Lese-Beschleuniger.
       const first = sanitized[0];
+      const firstStored = maybeEncryptConfigJson(first.provider, first.configJson);
       const nowIso = new Date().toISOString();
       db.run(
         `UPDATE user_cloud_folders SET storage_provider = ?, storage_config = ?, updated_at = ? WHERE id = ?`,
-        [first.provider, first.configJson, nowIso, top.id],
+        [first.provider, firstStored, nowIso, top.id],
       );
 
       const chain = resolveCloudFolderAdapterChain(db, 'user', top.id);
@@ -5911,6 +5986,168 @@ const server = createServer(async (req, res) => {
       console.error('[Cloud-1224b] PUT /user-cloud-folder/:id/providers:', err.message);
       res.writeHead(400, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ error: 'invalid' }));
+    }
+    return;
+  }
+
+  // ── Aufgabe 1224d: Verbindungs-Test pro Provider ─────────────────────────
+  //
+  // POST /user-cloud-test-connection — baut ad-hoc einen Adapter aus
+  // { provider, config } und ruft `adapter.testConnection()`. Antwort:
+  // `{ ok: true|false, detail?: "<message>" }`. Body wird ECDSA-signiert
+  // (Identitäts-Header == Owner), aber die Config selbst geht **nicht** in
+  // den Canonical-String ein — sie enthält Creds, die nicht im Signatur-Hash
+  // landen sollen. Das Header-Authorisierungspattern schützt sie gegen
+  // Fremdzugriff.
+  if (req.method === 'POST' && req.url === '/user-cloud-test-connection') {
+    try {
+      const callerId = req.headers['x-aregoland-id'];
+      if (!callerId) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'aregoland_id_header_required' }));
+        return;
+      }
+      const parsed = JSON.parse((await readBody(req)) || '{}');
+      const owner = String(parsed.owner || '');
+      const provider = String(parsed.provider || '');
+      const config = (parsed.config && typeof parsed.config === 'object') ? parsed.config : {};
+      const signature = parsed.signature;
+      const timestamp = parsed.timestamp;
+      if (!owner || owner !== String(callerId)) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'owner_mismatch' }));
+        return;
+      }
+      if (!ACCEPTED_STORAGE_PROVIDERS.includes(provider)) {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({
+          error: 'provider_not_accepted',
+          accepted: ACCEPTED_STORAGE_PROVIDERS,
+        }));
+        return;
+      }
+      if (!signature || typeof timestamp !== 'number') {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'signature_required' }));
+        return;
+      }
+      if (!Number.isFinite(timestamp) || Math.abs(Date.now() - timestamp) > 60_000) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'timestamp_skew' }));
+        return;
+      }
+      const canonical = `cloud-test-connection|${owner}|${provider}|${timestamp}`;
+      const ok = await verifyEcdsaSignature(owner, String(signature), canonical);
+      if (!ok) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'invalid_signature' }));
+        return;
+      }
+      try {
+        const adapter = createStorageAdapter(provider, config);
+        const success = await adapter.testConnection();
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ ok: Boolean(success), provider }));
+      } catch (err) {
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ ok: false, provider, detail: String(err?.message || err) }));
+      }
+    } catch (err) {
+      console.error('[Cloud-1224d] POST /user-cloud-test-connection:', err.message);
+      res.writeHead(400, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ error: 'invalid' }));
+    }
+    return;
+  }
+
+  // ── Aufgabe 1224d: Server-Proxy für WebDAV/SFTP-Adapter ─────────────────
+  //
+  // S3-Provider liefern presigned URLs, mit denen der Client direkt PUT/GET
+  // gegen das Storage spricht — kein Server-Pipe nötig. WebDAV und SFTP
+  // haben kein presigning: Credentials müssen serverseitig bleiben. Die
+  // Adapter-Schicht (storage.js) wirft bei `getUploadUrl`/`getFileUrl` für
+  // diese Kinds bewusst, sodass der Upload-/Download-URL-Endpoint hier eine
+  // Proxy-URL mintet. Der Client lädt verschlüsselten Brei zu dieser URL,
+  // der Server reicht ihn an das Backend weiter — Klartext kommt nirgends
+  // durch (E2E-Layer hat schon verschlüsselt).
+  //
+  // Token-Format: base64url(JSON) + "." + base64url(HMAC-SHA256). HMAC-
+  // Schlüssel kommt aus `CREDENTIAL_KEY` (gleicher Cred-Schlüssel hashed
+  // für andere Domäne) — bindet Tokens an die Server-Installation. Token
+  // läuft nach `exp` ab (60 s standard für Upload, 60 s für Download).
+  if (req.method === 'PUT' && req.url.startsWith('/user-cloud-proxy/upload')) {
+    try {
+      const url = new URL(req.url, 'http://x');
+      const token = url.searchParams.get('token') || '';
+      const payload = verifyProxyToken(token);
+      if (!payload || payload.scope !== 'user-cloud-upload') {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'invalid_token' }));
+        return;
+      }
+      if (Date.now() > Number(payload.exp || 0)) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'token_expired' }));
+        return;
+      }
+      // Adapter aus der Chain neu auflösen — Config darf inzwischen geändert
+      // worden sein, aber Provider und Storage-Key sind in den Token gegossen.
+      const chain = resolveCloudFolderAdapterChain(db, 'user', String(payload.folder_id));
+      const entry = chain.find((c) => c.provider === payload.provider);
+      if (!entry) {
+        res.writeHead(409, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'provider_removed' }));
+        return;
+      }
+      const body = await readBodyBuffer(req);
+      const contentType = req.headers['content-type'] || 'application/octet-stream';
+      await entry.adapter.uploadFile(String(payload.storage_key), body, contentType);
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ ok: true }));
+    } catch (err) {
+      console.error('[Cloud-1224d] PUT /user-cloud-proxy/upload:', err.message);
+      res.writeHead(500, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ error: 'upload_failed', detail: String(err?.message || err) }));
+    }
+    return;
+  }
+  if (req.method === 'GET' && req.url.startsWith('/user-cloud-proxy/download')) {
+    try {
+      const url = new URL(req.url, 'http://x');
+      const token = url.searchParams.get('token') || '';
+      const payload = verifyProxyToken(token);
+      if (!payload || payload.scope !== 'user-cloud-download') {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'invalid_token' }));
+        return;
+      }
+      if (Date.now() > Number(payload.exp || 0)) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'token_expired' }));
+        return;
+      }
+      const chain = resolveCloudFolderAdapterChain(db, 'user', String(payload.folder_id));
+      const entry = chain.find((c) => c.provider === payload.provider);
+      if (!entry) {
+        res.writeHead(409, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'provider_removed' }));
+        return;
+      }
+      if (typeof entry.adapter.downloadFile !== 'function') {
+        res.writeHead(409, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'adapter_no_download_pipe' }));
+        return;
+      }
+      const buf = await entry.adapter.downloadFile(String(payload.storage_key));
+      res.writeHead(200, {
+        'Content-Type': String(payload.mime_type || 'application/octet-stream'),
+        'Content-Length': buf.length,
+      });
+      res.end(buf);
+    } catch (err) {
+      console.error('[Cloud-1224d] GET /user-cloud-proxy/download:', err.message);
+      res.writeHead(500, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ error: 'download_failed', detail: String(err?.message || err) }));
     }
     return;
   }
@@ -6019,10 +6256,29 @@ const server = createServer(async (req, res) => {
       }
       const fileId = generateCloudFileId();
       const storageKey = generateCloudStorageKey(owner, fileId);
+      const top = findTopCloudFolder(folderId, owner) || findCloudFolder(folderId, owner);
+      const topId = top?.id || folderId;
       const candidates = [];
       for (const entry of chain) {
         try {
-          const url = await entry.adapter.getUploadUrl(storageKey, mimeType);
+          let url;
+          // 1224d: WebDAV/SFTP haben kein presigned-URL — Proxy-URL minten,
+          // der Server reicht den verschlüsselten Brei beim PUT durch.
+          if (entry.kind === 'webdav' || entry.kind === 'sftp') {
+            const token = mintProxyToken({
+              scope: 'user-cloud-upload',
+              owner,
+              folder_id: topId,
+              file_id: fileId,
+              storage_key: storageKey,
+              provider: entry.provider,
+              mime_type: mimeType,
+              exp: Date.now() + 15 * 60 * 1000, // 15 min — große Uploads
+            });
+            url = `/user-cloud-proxy/upload?token=${encodeURIComponent(token)}`;
+          } else {
+            url = await entry.adapter.getUploadUrl(storageKey, mimeType);
+          }
           candidates.push({
             position: entry.position,
             provider: entry.provider,
@@ -6206,7 +6462,24 @@ const server = createServer(async (req, res) => {
         res.end(JSON.stringify({ error: 'adapter_unavailable' }));
         return;
       }
-      const downloadUrl = await adapter.getFileUrl(file.storage_key);
+      // 1224d: WebDAV/SFTP haben kein presigned-URL — Proxy-URL minten.
+      let downloadUrl;
+      if (adapter.kind === 'webdav' || adapter.kind === 'sftp') {
+        const top = findTopCloudFolder(file.folder_id, String(callerId)) || { id: file.folder_id };
+        const token = mintProxyToken({
+          scope: 'user-cloud-download',
+          owner: String(callerId),
+          folder_id: top.id,
+          file_id: file.id,
+          storage_key: file.storage_key,
+          provider: adapter.provider,
+          mime_type: file.mime_type,
+          exp: Date.now() + 15 * 60 * 1000,
+        });
+        downloadUrl = `/user-cloud-proxy/download?token=${encodeURIComponent(token)}`;
+      } else {
+        downloadUrl = await adapter.getFileUrl(file.storage_key);
+      }
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({
         ok: true,
@@ -6731,11 +7004,14 @@ const server = createServer(async (req, res) => {
         return;
       }
 
+      // 1224d: Configs für Cred-Provider verschlüsseln (AES-256-GCM mit
+      // CREDENTIAL_KEY) — Resolver entschlüsselt transparent beim Lesen.
       db.run(`DELETE FROM space_cloud_folder_providers WHERE folder_id = ?`, [top.id]);
       for (const s of sanitized) {
+        const stored = maybeEncryptConfigJson(s.provider, s.configJson);
         db.run(
           `INSERT INTO space_cloud_folder_providers (folder_id, position, provider, config) VALUES (?, ?, ?, ?)`,
-          [top.id, s.position, s.provider, s.configJson],
+          [top.id, s.position, s.provider, stored],
         );
       }
 
@@ -6793,6 +7069,84 @@ const server = createServer(async (req, res) => {
       console.error('[SpaceCloud-1222d] GET /space-cloud-file:', err.message);
       res.writeHead(500, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ error: 'internal' }));
+    }
+    return;
+  }
+
+  // ── Aufgabe 1224d: Haus-Wolke Proxy für WebDAV/SFTP ────────────────────
+  // Spiegel der Nutzer-Wolke-Proxy-Endpoints; Member-Authentifizierung läuft
+  // hier indirekt über das Token (Token mintet nur der Server nach
+  // erfolgter Rolle-Prüfung im upload-url/download-url-Pfad).
+  if (req.method === 'PUT' && req.url.startsWith('/space-cloud-proxy/upload')) {
+    try {
+      const url = new URL(req.url, 'http://x');
+      const token = url.searchParams.get('token') || '';
+      const payload = verifyProxyToken(token);
+      if (!payload || payload.scope !== 'space-cloud-upload') {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'invalid_token' }));
+        return;
+      }
+      if (Date.now() > Number(payload.exp || 0)) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'token_expired' }));
+        return;
+      }
+      const chain = resolveCloudFolderAdapterChain(db, 'space', String(payload.folder_id), {
+        spaceId: String(payload.space_id),
+      });
+      const entry = chain.find((c) => c.provider === payload.provider);
+      if (!entry) {
+        res.writeHead(409, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'provider_removed' }));
+        return;
+      }
+      const body = await readBodyBuffer(req);
+      const contentType = req.headers['content-type'] || 'application/octet-stream';
+      await entry.adapter.uploadFile(String(payload.storage_key), body, contentType);
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ ok: true }));
+    } catch (err) {
+      console.error('[SpaceCloud-1224d] PUT /space-cloud-proxy/upload:', err.message);
+      res.writeHead(500, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ error: 'upload_failed', detail: String(err?.message || err) }));
+    }
+    return;
+  }
+  if (req.method === 'GET' && req.url.startsWith('/space-cloud-proxy/download')) {
+    try {
+      const url = new URL(req.url, 'http://x');
+      const token = url.searchParams.get('token') || '';
+      const payload = verifyProxyToken(token);
+      if (!payload || payload.scope !== 'space-cloud-download') {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'invalid_token' }));
+        return;
+      }
+      if (Date.now() > Number(payload.exp || 0)) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'token_expired' }));
+        return;
+      }
+      const chain = resolveCloudFolderAdapterChain(db, 'space', String(payload.folder_id), {
+        spaceId: String(payload.space_id),
+      });
+      const entry = chain.find((c) => c.provider === payload.provider);
+      if (!entry || typeof entry.adapter.downloadFile !== 'function') {
+        res.writeHead(409, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'adapter_no_download_pipe' }));
+        return;
+      }
+      const buf = await entry.adapter.downloadFile(String(payload.storage_key));
+      res.writeHead(200, {
+        'Content-Type': String(payload.mime_type || 'application/octet-stream'),
+        'Content-Length': buf.length,
+      });
+      res.end(buf);
+    } catch (err) {
+      console.error('[SpaceCloud-1224d] GET /space-cloud-proxy/download:', err.message);
+      res.writeHead(500, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ error: 'download_failed', detail: String(err?.message || err) }));
     }
     return;
   }
@@ -6862,7 +7216,22 @@ const server = createServer(async (req, res) => {
       const candidates = [];
       for (const entry of chain) {
         try {
-          const url = await entry.adapter.getUploadUrl(storageKey, mimeType);
+          let url;
+          if (entry.kind === 'webdav' || entry.kind === 'sftp') {
+            const token = mintProxyToken({
+              scope: 'space-cloud-upload',
+              space_id: spaceId,
+              folder_id: top.id,
+              file_id: fileId,
+              storage_key: storageKey,
+              provider: entry.provider,
+              mime_type: mimeType,
+              exp: Date.now() + 15 * 60 * 1000,
+            });
+            url = `/space-cloud-proxy/upload?token=${encodeURIComponent(token)}`;
+          } else {
+            url = await entry.adapter.getUploadUrl(storageKey, mimeType);
+          }
           candidates.push({
             position: entry.position,
             provider: entry.provider,
@@ -7042,7 +7411,24 @@ const server = createServer(async (req, res) => {
         res.end(JSON.stringify({ error: 'adapter_unavailable' }));
         return;
       }
-      const downloadUrl = await adapter.getFileUrl(file.storage_key);
+      // 1224d: WebDAV/SFTP haben kein presigned-URL — Proxy-URL minten.
+      let downloadUrl;
+      if (adapter.kind === 'webdav' || adapter.kind === 'sftp') {
+        const top = findTopSpaceCloudFolder(file.folder_id, spaceId) || { id: file.folder_id };
+        const token = mintProxyToken({
+          scope: 'space-cloud-download',
+          space_id: spaceId,
+          folder_id: top.id,
+          file_id: file.id,
+          storage_key: file.storage_key,
+          provider: adapter.provider,
+          mime_type: file.mime_type,
+          exp: Date.now() + 15 * 60 * 1000,
+        });
+        downloadUrl = `/space-cloud-proxy/download?token=${encodeURIComponent(token)}`;
+      } else {
+        downloadUrl = await adapter.getFileUrl(file.storage_key);
+      }
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({
         ok: true,

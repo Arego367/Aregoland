@@ -576,6 +576,124 @@ async function run() {
   assertEq(res.status, 400, 'PUT chain bad provider status');
   assertEq((await res.json()).error, 'provider_not_accepted', 'PUT chain bad provider error');
   console.log('  ✓ Chain: unbekannter Provider → 400');
+
+  // ── 9) Test-Connection-Endpoint (Aufgabe 1224d) ─────────────────────────
+  // Endpoint nimmt { owner, provider, config, signature, timestamp } und
+  // baut ad-hoc einen Adapter. Mit leerer Config (alle drei Provider) muss
+  // das Ergebnis `{ ok: false }` sein (Null-Adapter testConnection→false),
+  // und mit unbekanntem Provider 400.
+  for (const prov of ['custom-s3', 'webdav', 'sftp']) {
+    const tts = Date.now();
+    const tcanon = `cloud-test-connection|${OWNER}|${prov}|${tts}`;
+    const tsig = await signCanonical(ownerIdentity.privateKey, tcanon);
+    res = await fetch(`${BASE}/user-cloud-test-connection`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-aregoland-id': OWNER },
+      body: JSON.stringify({
+        owner: OWNER, provider: prov, config: {}, signature: tsig, timestamp: tts,
+      }),
+    });
+    assertJsonContentType(res, `test-connection ${prov} content-type`);
+    assertEq(res.status, 200, `test-connection ${prov} status`);
+    const body = await res.json();
+    assertEq(body.ok, false, `test-connection ${prov} ok=false (Null-Adapter)`);
+    assertEq(body.provider, prov, `test-connection ${prov} echo provider`);
+    console.log(`  ✓ Test-Connection ${prov}: Null-Adapter → ok=false`);
+  }
+
+  // Provider-Not-Accepted
+  const tts2 = Date.now();
+  const tcanon2 = `cloud-test-connection|${OWNER}|frei-erfunden|${tts2}`;
+  const tsig2 = await signCanonical(ownerIdentity.privateKey, tcanon2);
+  res = await fetch(`${BASE}/user-cloud-test-connection`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'x-aregoland-id': OWNER },
+    body: JSON.stringify({
+      owner: OWNER, provider: 'frei-erfunden', config: {}, signature: tsig2, timestamp: tts2,
+    }),
+  });
+  assertEq(res.status, 400, 'Test-Connection unbekannter Provider status');
+  assertEq((await res.json()).error, 'provider_not_accepted', 'Test-Connection unbekannter Provider error');
+  console.log('  ✓ Test-Connection: unbekannter Provider → 400');
+
+  // Skew
+  const tts3 = Date.now() - 120_000;
+  const tcanon3 = `cloud-test-connection|${OWNER}|custom-s3|${tts3}`;
+  const tsig3 = await signCanonical(ownerIdentity.privateKey, tcanon3);
+  res = await fetch(`${BASE}/user-cloud-test-connection`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'x-aregoland-id': OWNER },
+    body: JSON.stringify({
+      owner: OWNER, provider: 'custom-s3', config: {}, signature: tsig3, timestamp: tts3,
+    }),
+  });
+  assertEq(res.status, 401, 'Test-Connection Skew → 401');
+  console.log('  ✓ Test-Connection: Skew → 401');
+
+  // ── 10) Chain mit webdav + Cred-Encryption (Aufgabe 1224d) ──────────────
+  // PUT mit einem webdav-Eintrag (mit Credentials) — danach prüfen, dass
+  // der Resolver die Config zurückbekommt (Roundtrip durch die at-rest-
+  // Encryption). Adapter ist Null (Cred ist erfunden, kein Live-Server),
+  // aber Provider-Resolution muss funktionieren.
+  cts = Date.now();
+  const mixedCsv = 'webdav,aregoland-hetzner';
+  ccanon = `cloud-folder-providers|${chainTop.id}|${OWNER}|${mixedCsv}|${cts}`;
+  csig = await signCanonical(ownerIdentity.privateKey, ccanon);
+  res = await fetch(`${BASE}/user-cloud-folder/${chainTop.id}/providers`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', 'x-aregoland-id': OWNER },
+    body: JSON.stringify({
+      owner: OWNER,
+      providers: [
+        { provider: 'webdav', config: { url: 'https://dav.example.com', username: 'alice', password: 'pw' } },
+        { provider: 'aregoland-hetzner', config: {} },
+      ],
+      signature: csig, timestamp: cts,
+    }),
+  });
+  assertEq(res.status, 200, 'Chain mit webdav status');
+  const mixedBody = await res.json();
+  assertEq(mixedBody.providers.length, 2, 'Chain mit webdav: 2 Einträge');
+  assertEq(mixedBody.providers[0].provider, 'webdav', 'webdav an Position 0');
+  // Resolver liefert Klartext-Config zurück (Decrypt-Roundtrip)
+  assertEq(mixedBody.providers[0].config.username, 'alice', 'webdav config username roundtrip');
+  assertEq(mixedBody.providers[0].config.password, 'pw', 'webdav config password roundtrip');
+  console.log('  ✓ Chain: webdav-Cred verschlüsselt at-rest, decrypt-Roundtrip ok');
+
+  // 10b) Upload-URL für die neue Chain → der webdav-Kandidat muss eine
+  // Proxy-URL bekommen (`/user-cloud-proxy/upload?token=...`), nicht eine
+  // direkte presigned URL.
+  cts = Date.now();
+  ccanon = `cloud-file-upload-url|${OWNER}|${chainTop.id}|${cts}`;
+  csig = await signCanonical(ownerIdentity.privateKey, ccanon);
+  res = await fetch(`${BASE}/user-cloud-file/upload-url`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'x-aregoland-id': OWNER },
+    body: JSON.stringify({
+      owner: OWNER,
+      folder_id: chainTop.id,
+      mime_type: 'application/octet-stream',
+      signature: csig, timestamp: cts,
+    }),
+  });
+  const upBody = await res.json();
+  assertEq(res.status, 200, 'Upload-URL mit webdav-Chain status');
+  const webdavCand = upBody.candidates.find((c) => c.provider === 'webdav');
+  assertTrue(webdavCand, 'webdav-Kandidat vorhanden');
+  assertTrue(
+    String(webdavCand.upload_url).startsWith('/user-cloud-proxy/upload?token='),
+    'webdav-Kandidat = Proxy-URL',
+  );
+  console.log('  ✓ Upload-URL: webdav-Kandidat mintet Proxy-URL');
+
+  // 10c) Proxy-Token-Verifikation: invalide Token → 401.
+  res = await fetch(`${BASE}/user-cloud-proxy/upload?token=bad.token`, {
+    method: 'PUT',
+    body: 'hello',
+  });
+  assertEq(res.status, 401, 'Proxy-Upload invalid token → 401');
+  assertEq((await res.json()).error, 'invalid_token', 'Proxy-Upload invalid token error');
+  console.log('  ✓ Proxy: invalider Token → 401');
 }
 
 let failed = false;

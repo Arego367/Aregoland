@@ -255,6 +255,33 @@ export async function setFolderProviderChain(
   return await jsonOrThrow(res, 'setFolderProviderChain') as FolderProviderChainResponse;
 }
 
+// ── 1224d: Verbindungs-Test pro Provider ──────────────────────────────────
+//
+// Aufrufer schickt provider + config; Server baut ad-hoc einen Adapter und
+// versucht `testConnection`. Antwort: `{ ok, detail? }`. Bei akzeptierten
+// Provider-Tests gibt der Endpoint immer 200 zurück (auch wenn die
+// Verbindung nicht klappt — der eigentliche Fehler steht in `detail`).
+export async function testCloudProviderConnection(
+  signingKey: SigningKey,
+  owner: string,
+  provider: string,
+  config: Record<string, unknown>,
+): Promise<{ ok: boolean; detail?: string }> {
+  const timestamp = Date.now();
+  const canonical = `cloud-test-connection|${owner}|${provider}|${timestamp}`;
+  const signature = await signData(signingKey, canonical);
+  const res = await fetch(`${BASE}/user-cloud-test-connection`, {
+    method: 'POST',
+    headers: { ...JSON_HEADERS, 'x-aregoland-id': owner },
+    body: JSON.stringify({ owner, provider, config, signature, timestamp }),
+  });
+  if (!res.ok) {
+    const text = await res.text().catch(() => '');
+    return { ok: false, detail: `HTTP ${res.status}: ${text.slice(0, 200)}` };
+  }
+  return await res.json() as { ok: boolean; detail?: string };
+}
+
 // ── 1224b: Upload mit Provider-Chain-Fallback ──────────────────────────────
 //
 // Iteriert über die Kandidaten in Reihenfolge. Bei HTTP 507 (Insufficient
