@@ -11,6 +11,12 @@
  * Adapter-Interface: uploadFile / getFileUrl / getUploadUrl / deleteFile /
  * testConnection — identisch zur daemon/storage.js, sodass beide Verbraucher
  * gegen dieselbe API arbeiten.
+ *
+ * Aufgabe 1224b (Phase 2): pro Top-Ordner-Chain. `resolveCloudFolderAdapter
+ * Chain` löst die geordnete Provider-Liste auf; der Upload-Endpoint reicht
+ * alle Kandidaten an den Client durch, der bei Voll-Fehler des Storage-PUT
+ * (S3 InsufficientStorage / HTTP 507, OneDrive quotaLimitReached, …) den
+ * nächsten Kandidaten nimmt. Klassifizierung pro Adapter-Kind via `isFullError`.
  */
 
 import {
@@ -137,6 +143,70 @@ export function createStorageAdapter(provider, config = {}) {
 // Space anders konfiguriert ist (Backups, alte Aufrufer ohne Space-Bezug).
 export const defaultAdapter = createStorageAdapter(DEFAULT_STORAGE_PROVIDER);
 
+// ── Aufgabe 1224b: Voll-Fehler-Klassifikation (pro Adapter-Kind) ─────────────
+//
+// Beim Schreiben durchläuft die Upload-Logik die Provider-Chain in Reihenfolge.
+// Wenn ein Provider „voll" signalisiert, springt der Client auf den nächsten.
+// Die Klassifizierung ist Adapter-spezifisch, weil jedes Backend „voll" anders
+// nennt:
+//   - S3 (inkl. Hetzner, MinIO, Wasabi, Backblaze): HTTP 507 InsufficientStorage,
+//     413 PayloadTooLarge, oder per Error-Name `InsufficientStorage` /
+//     `EntityTooLarge` / `QuotaExceeded`.
+//   - OneDrive (Microsoft Graph): HTTP 507 oder Code `quotaLimitReached`.
+//   - Google Drive: HTTP 403 mit Reason `storageQuotaExceeded`.
+//   - WebDAV/NextCloud: HTTP 507 oder `insufficient-storage`-Body.
+//   - SFTP: SSH-Error-Code 13 (quota exceeded) je nach Server.
+// Sub c/d füllen die OneDrive/GDrive/NextCloud/SFTP-Pfade. Hier in Sub b sind
+// die Branches schon angelegt, damit die Adapter sie übernehmen können.
+export function isFullError(err, providerKind) {
+  if (!err) return false;
+  const name = String(err.name || err.Code || err.code || '');
+  const status = err.$metadata?.httpStatusCode ?? err.statusCode ?? err.status;
+  const message = String(err.message || '').toLowerCase();
+
+  if (providerKind === 's3') {
+    if (name === 'InsufficientStorage' || name === 'EntityTooLarge' || name === 'QuotaExceeded') return true;
+    if (status === 507 || status === 413) return true;
+    if (message.includes('insufficient storage') || message.includes('quota')) return true;
+    return false;
+  }
+  if (providerKind === 'onedrive') {
+    if (name === 'quotaLimitReached' || name === 'insufficientStorage') return true;
+    if (status === 507) return true;
+    return false;
+  }
+  if (providerKind === 'google-drive') {
+    if (name === 'storageQuotaExceeded') return true;
+    if (status === 403 && message.includes('quota')) return true;
+    return false;
+  }
+  if (providerKind === 'webdav' || providerKind === 'nextcloud') {
+    if (status === 507) return true;
+    if (message.includes('insufficient-storage') || message.includes('quota')) return true;
+    return false;
+  }
+  if (providerKind === 'sftp') {
+    // ssh2-sftp-client Fehler: code 4 = failure, code 13 = quota exceeded
+    if (err.code === 13 || name === 'QuotaExceeded') return true;
+    if (message.includes('disk full') || message.includes('quota')) return true;
+    return false;
+  }
+  // Null-Adapter / unbekannt: konservativ false — nicht versehentlich
+  // weiterspringen, sondern den Fehler dem Caller geben.
+  return false;
+}
+
+// Pro Provider-Identifier das passende Adapter-Kind (für isFullError).
+export function adapterKindFor(provider) {
+  if (provider === 'aregoland-hetzner' || provider === 'custom-s3') return 's3';
+  if (provider === 'onedrive') return 'onedrive';
+  if (provider === 'google-drive') return 'google-drive';
+  if (provider === 'nextcloud') return 'nextcloud';
+  if (provider === 'webdav') return 'webdav';
+  if (provider === 'sftp') return 'sftp';
+  return 'unknown';
+}
+
 // Pro-Space-Adapter werden gecacht, um S3Client-Instanzen nicht bei jedem
 // Request neu zu bauen. Cache-Key ist provider + Config-Hash. Bei 'aregoland-
 // hetzner' (Default) wird stets der gemeinsame `defaultAdapter` zurückgeliefert.
@@ -196,6 +266,66 @@ export function resolveSpaceAdapter(db, spaceId, roomId = '') {
     console.error('[Storage] resolveSpaceAdapter:', err.message);
   }
   return defaultAdapter;
+}
+
+// ── Aufgabe 1224b: Chain-Resolver (`*_cloud_folder_providers`) ─────────────
+//
+// Geordnete Provider-Liste pro Top-Ordner. Schreib-Pfad probiert die Liste in
+// Reihenfolge: Erfolg ist „erste Adapter, die nicht voll meldet". Fallback-
+// Reihenfolge wenn kein Chain-Eintrag vorhanden:
+//   1) Bei Haus-Wolke: Haus-Binding aus `space_storage_providers` (Sub e)
+//   2) Sonst: Server-Default (`aregoland-hetzner`)
+//
+// Rückgabe: `[{ position, provider, config, adapter }, …]`.
+//
+// @param {object} db sql.js-Instanz
+// @param {'user'|'space'} kind
+// @param {string} folderId — Top-Ordner-ID
+// @param {{spaceId?: string}} [fallbackContext] — bei kind='space' nötig für
+//   das Legacy-Space-Binding-Fallback
+export function resolveCloudFolderAdapterChain(db, kind, folderId, fallbackContext = {}) {
+  const table = kind === 'space' ? 'space_cloud_folder_providers' : 'user_cloud_folder_providers';
+  let rows = [];
+  if (db && folderId) {
+    try {
+      const r = db.exec(
+        `SELECT position, provider, config FROM ${table} WHERE folder_id = ? ORDER BY position ASC`,
+        [String(folderId)],
+      );
+      rows = r.length && r[0].values.length ? r[0].values : [];
+    } catch (err) {
+      console.error('[Storage] resolveCloudFolderAdapterChain:', err.message);
+    }
+  }
+  // Fallback: Legacy-Binding aus Sub e (Haus-Wolke) oder Server-Default
+  if (!rows.length) {
+    if (kind === 'space' && fallbackContext.spaceId) {
+      try {
+        const sr = db.exec(
+          `SELECT provider, config FROM space_storage_providers WHERE space_id = ? AND room_id = ''`,
+          [String(fallbackContext.spaceId)],
+        );
+        if (sr.length && sr[0].values.length) {
+          rows = [[0, sr[0].values[0][0], sr[0].values[0][1]]];
+        }
+      } catch {}
+    }
+    if (!rows.length) {
+      rows = [[0, DEFAULT_STORAGE_PROVIDER, '{}']];
+    }
+  }
+  return rows.map(([position, provider, configJson]) => {
+    let cfg = {};
+    try { cfg = configJson ? JSON.parse(configJson) : {}; } catch { cfg = {}; }
+    const adapter = getOrBuildAdapter(String(provider), cfg);
+    return {
+      position: Number(position) || 0,
+      provider: String(provider),
+      config: cfg,
+      adapter,
+      kind: adapterKindFor(String(provider)),
+    };
+  });
 }
 
 // ── Backward-kompatible Top-Level-Funktionen ───────────────────────────────

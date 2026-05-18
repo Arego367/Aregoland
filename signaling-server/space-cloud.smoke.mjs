@@ -228,10 +228,11 @@ async function run() {
 
   // commit (Klartext-Pfad, mls_epoch = null): kanonischer String trägt
   // den leeren Epoch-Slot. Simuliert den Pre-MLS- / Sub-Schwelle-Pfad.
+  // 1224b: zusätzlicher leerer Provider-Slot — Server fällt auf Chain-Default.
   const fileId = uploadResp.file_id || `scfile-manual-${Date.now()}`;
   const storageKey = uploadResp.storage_key || `space-cloud/${SPACE_ID}/${fileId}`;
   ts = Date.now();
-  canonical = `space-cloud-file-commit|${SPACE_ID}|${FOUNDER}|${fileId}|${sub.id}|${storageKey}||${ts}`;
+  canonical = `space-cloud-file-commit|${SPACE_ID}|${FOUNDER}|${fileId}|${sub.id}|${storageKey}|||${ts}`;
   sig = await signCanonical(founderIdent.privateKey, canonical);
   res = await fetch(`${BASE}/space-cloud-file/commit`, {
     method: 'POST',
@@ -240,6 +241,7 @@ async function run() {
       space_id: SPACE_ID, committed_by: FOUNDER, file_id: fileId,
       folder_id: sub.id, name: 'stundenplan.pdf',
       mime_type: 'application/pdf', size_bytes: 4096, storage_key: storageKey,
+      storage_provider: '',
       signature: sig, timestamp: ts,
     }),
   });
@@ -328,7 +330,8 @@ async function run() {
   const storageKeyMls = `space-cloud/${SPACE_ID}/${fileIdMls}`;
   const epochValue = 7;
   ts = Date.now();
-  canonical = `space-cloud-file-commit|${SPACE_ID}|${FOUNDER}|${fileIdMls}|${mlsTop.id}|${storageKeyMls}|${epochValue}|${ts}`;
+  // 1224b: zusätzlicher leerer Provider-Slot zwischen epoch und ts.
+  canonical = `space-cloud-file-commit|${SPACE_ID}|${FOUNDER}|${fileIdMls}|${mlsTop.id}|${storageKeyMls}|${epochValue}||${ts}`;
   sig = await signCanonical(founderIdent.privateKey, canonical);
   res = await fetch(`${BASE}/space-cloud-file/commit`, {
     method: 'POST',
@@ -338,6 +341,7 @@ async function run() {
       folder_id: mlsTop.id, name: 'akten.enc',
       mime_type: 'application/pdf', size_bytes: 1234,
       storage_key: storageKeyMls, mls_epoch: epochValue,
+      storage_provider: '',
       signature: sig, timestamp: ts,
     }),
   });
@@ -363,7 +367,7 @@ async function run() {
   const fileIdSpoof = `scfile-spoof-${Date.now()}`;
   const storageKeySpoof = `space-cloud/${SPACE_ID}/${fileIdSpoof}`;
   ts = Date.now();
-  canonical = `space-cloud-file-commit|${SPACE_ID}|${FOUNDER}|${fileIdSpoof}|${mlsTop.id}|${storageKeySpoof}|5|${ts}`;
+  canonical = `space-cloud-file-commit|${SPACE_ID}|${FOUNDER}|${fileIdSpoof}|${mlsTop.id}|${storageKeySpoof}|5||${ts}`;
   sig = await signCanonical(founderIdent.privateKey, canonical);
   res = await fetch(`${BASE}/space-cloud-file/commit`, {
     method: 'POST',
@@ -373,6 +377,7 @@ async function run() {
       folder_id: mlsTop.id, name: 'spoof.enc',
       mime_type: 'application/octet-stream', size_bytes: 100,
       storage_key: storageKeySpoof, mls_epoch: 7, // anderer Wert im Body
+      storage_provider: '',
       signature: sig, timestamp: ts,
     }),
   });
@@ -385,7 +390,7 @@ async function run() {
   ts = Date.now();
   const fileId2 = `scfile-tree-${Date.now()}`;
   const storageKey2 = `space-cloud/${SPACE_ID}/${fileId2}`;
-  canonical = `space-cloud-file-commit|${SPACE_ID}|${FOUNDER}|${fileId2}|${sub.id}|${storageKey2}||${ts}`;
+  canonical = `space-cloud-file-commit|${SPACE_ID}|${FOUNDER}|${fileId2}|${sub.id}|${storageKey2}|||${ts}`;
   sig = await signCanonical(founderIdent.privateKey, canonical);
   res = await fetch(`${BASE}/space-cloud-file/commit`, {
     method: 'POST',
@@ -394,7 +399,8 @@ async function run() {
       space_id: SPACE_ID, committed_by: FOUNDER, file_id: fileId2,
       folder_id: sub.id, name: 'tree.bin',
       mime_type: 'application/octet-stream', size_bytes: 1,
-      storage_key: storageKey2, signature: sig, timestamp: ts,
+      storage_key: storageKey2, storage_provider: '',
+      signature: sig, timestamp: ts,
     }),
   });
   assertEq(res.status, 200, 'second commit status');
@@ -522,7 +528,7 @@ async function run() {
 
   ts = Date.now();
   const badKey = `space-cloud/evil-space/scfile-evil`;
-  canonical = `space-cloud-file-commit|${SPACE_ID}|${FOUNDER}|scfile-evil|${tmp.id}|${badKey}||${ts}`;
+  canonical = `space-cloud-file-commit|${SPACE_ID}|${FOUNDER}|scfile-evil|${tmp.id}|${badKey}|||${ts}`;
   sig = await signCanonical(founderIdent.privateKey, canonical);
   res = await fetch(`${BASE}/space-cloud-file/commit`, {
     method: 'POST',
@@ -531,13 +537,136 @@ async function run() {
       space_id: SPACE_ID, committed_by: FOUNDER, file_id: 'scfile-evil',
       folder_id: tmp.id, name: 'evil.bin',
       mime_type: 'application/octet-stream', size_bytes: 1,
-      storage_key: badKey, signature: sig, timestamp: ts,
+      storage_key: badKey, storage_provider: '',
+      signature: sig, timestamp: ts,
     }),
   });
   assertJsonContentType(res, 'commit bad key');
   assertEq(res.status, 400, 'commit bad key status');
   assertEq((await res.json()).error, 'storage_key_space_mismatch', 'storage_key_space_mismatch error');
   console.log('  ✓ Negativ: Storage-Key-Space-Mismatch → 400');
+
+  // ── 8) Provider-Chain pro Haus-Top-Ordner (1224b) ───────────────────────
+  //
+  // Top-Ordner anlegen → Chain-GET liefert Migration-Default (1 Eintrag).
+  // PUT setzt 2-Eintrag-Chain → upload-url liefert 2 Kandidaten.
+
+  let cts = Date.now();
+  let ccanon = `space-cloud-folder-create|${SPACE_ID}|${FOUNDER}|ChainTop||${cts}`;
+  let csig = await signCanonical(founderIdent.privateKey, ccanon);
+  res = await fetch(`${BASE}/space-cloud-folder`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'x-aregoland-id': FOUNDER },
+    body: JSON.stringify({
+      space_id: SPACE_ID, created_by: FOUNDER, name: 'ChainTop',
+      signature: csig, timestamp: cts,
+    }),
+  });
+  assertEq(res.status, 200, 'chain top folder create');
+  const chainTop = (await res.json()).folder;
+
+  // 8a) GET liefert Default-Chain (Server-Default, da kein space_storage_providers-Eintrag).
+  res = await fetch(
+    `${BASE}/space-cloud-folder/${chainTop.id}/providers?space_id=${encodeURIComponent(SPACE_ID)}`,
+    { headers: { 'x-aregoland-id': FOUNDER } },
+  );
+  assertJsonContentType(res, 'GET chain initial');
+  assertEq(res.status, 200, 'GET chain initial status');
+  let chainBody = await res.json();
+  assertEq(chainBody.providers.length, 1, 'initial chain has one entry');
+  assertEq(chainBody.providers[0].provider, 'aregoland-hetzner', 'initial chain provider');
+  console.log('  ✓ Space-Chain: Default sichtbar');
+
+  // 8b) PUT setzt 2-Eintrag-Chain.
+  cts = Date.now();
+  const providerCsv = 'aregoland-hetzner,aregoland-hetzner';
+  ccanon = `space-cloud-folder-providers|${SPACE_ID}|${chainTop.id}|${FOUNDER}|${providerCsv}|${cts}`;
+  csig = await signCanonical(founderIdent.privateKey, ccanon);
+  res = await fetch(`${BASE}/space-cloud-folder/${chainTop.id}/providers`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', 'x-aregoland-id': FOUNDER },
+    body: JSON.stringify({
+      space_id: SPACE_ID,
+      updated_by: FOUNDER,
+      providers: [
+        { provider: 'aregoland-hetzner', config: {} },
+        { provider: 'aregoland-hetzner', config: {} },
+      ],
+      signature: csig, timestamp: cts,
+    }),
+  });
+  assertJsonContentType(res, 'PUT space chain');
+  assertEq(res.status, 200, 'PUT space chain status');
+  chainBody = await res.json();
+  assertEq(chainBody.providers.length, 2, 'space chain has 2 entries after PUT');
+  console.log('  ✓ Space-Chain: PUT setzt 2-Eintrag-Chain');
+
+  // 8c) upload-url liefert `candidates`.
+  cts = Date.now();
+  ccanon = `space-cloud-file-upload-url|${SPACE_ID}|${chainTop.id}|${FOUNDER}|${cts}`;
+  csig = await signCanonical(founderIdent.privateKey, ccanon);
+  res = await fetch(`${BASE}/space-cloud-file/upload-url`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'x-aregoland-id': FOUNDER },
+    body: JSON.stringify({
+      space_id: SPACE_ID, folder_id: chainTop.id, requested_by: FOUNDER,
+      mime_type: 'application/octet-stream',
+      signature: csig, timestamp: cts,
+    }),
+  });
+  const chainUpload = await res.json();
+  if (res.status === 200) {
+    assertTrue(Array.isArray(chainUpload.candidates), 'space candidates is array');
+    assertEq(chainUpload.candidates.length, 2, 'space candidates count matches chain');
+    console.log('  ✓ Space-Chain: upload-url liefert 2 Kandidaten');
+  } else {
+    assertEq(res.status, 500, 'space chain upload-url null-adapter status');
+    console.log('  ✓ Space-Chain: upload-url Null-Adapter (Auth-Pfad ok)');
+  }
+
+  // 8d) Commit mit storage_provider akzeptiert + persistiert ihn.
+  const fileChainId = `scfile-chain-${Date.now()}`;
+  const storageKeyChain = `space-cloud/${SPACE_ID}/${fileChainId}`;
+  cts = Date.now();
+  ccanon = `space-cloud-file-commit|${SPACE_ID}|${FOUNDER}|${fileChainId}|${chainTop.id}|${storageKeyChain}||aregoland-hetzner|${cts}`;
+  csig = await signCanonical(founderIdent.privateKey, ccanon);
+  res = await fetch(`${BASE}/space-cloud-file/commit`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'x-aregoland-id': FOUNDER },
+    body: JSON.stringify({
+      space_id: SPACE_ID, committed_by: FOUNDER, file_id: fileChainId,
+      folder_id: chainTop.id, name: 'chain.bin',
+      mime_type: 'application/octet-stream', size_bytes: 8,
+      storage_key: storageKeyChain, storage_provider: 'aregoland-hetzner',
+      signature: csig, timestamp: cts,
+    }),
+  });
+  assertEq(res.status, 200, 'space chain commit status');
+  const committedChain = (await res.json()).file;
+  assertEq(committedChain.storage_provider, 'aregoland-hetzner', 'space chain stored provider');
+  console.log('  ✓ Space-Chain: Commit mit explizitem storage_provider');
+
+  // 8e) Provider-Spoof: signiert mit leerem Slot, sendet aber konkreten Wert
+  // → invalid_signature.
+  const fileSpoofId = `scfile-spoof-prov-${Date.now()}`;
+  const storageKeySpoof2 = `space-cloud/${SPACE_ID}/${fileSpoofId}`;
+  cts = Date.now();
+  ccanon = `space-cloud-file-commit|${SPACE_ID}|${FOUNDER}|${fileSpoofId}|${chainTop.id}|${storageKeySpoof2}|||${cts}`;
+  csig = await signCanonical(founderIdent.privateKey, ccanon);
+  res = await fetch(`${BASE}/space-cloud-file/commit`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'x-aregoland-id': FOUNDER },
+    body: JSON.stringify({
+      space_id: SPACE_ID, committed_by: FOUNDER, file_id: fileSpoofId,
+      folder_id: chainTop.id, name: 'spoof2.bin',
+      mime_type: 'application/octet-stream', size_bytes: 1,
+      storage_key: storageKeySpoof2, storage_provider: 'aregoland-hetzner',
+      signature: csig, timestamp: cts,
+    }),
+  });
+  assertEq(res.status, 401, 'space commit provider-spoof status');
+  assertEq((await res.json()).error, 'invalid_signature', 'space commit provider-spoof error');
+  console.log('  ✓ Space-Chain: Provider-Spoof bei alter Signatur scheitert');
 }
 
 let failed = false;

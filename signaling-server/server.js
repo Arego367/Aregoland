@@ -90,6 +90,7 @@ import {
   getUploadUrl,
   deleteFile,
   resolveSpaceAdapter,
+  resolveCloudFolderAdapterChain,
   createStorageAdapter,
   defaultAdapter,
   ACCEPTED_STORAGE_PROVIDERS,
@@ -801,6 +802,97 @@ async function initDb() {
   // Kompromiss, Pre-MLS oder Sub-MLS-Schwelle-Raum). Zahl = der Client kann
   // anhand der Epoche den cached MLS-Exporter-Schlüssel für Decrypt auflösen.
   try { db.run(`ALTER TABLE space_cloud_files ADD COLUMN mls_epoch INTEGER DEFAULT NULL`); } catch {}
+
+  // ── Aufgabe 1224b: Provider-Chain pro Top-Ordner (Card 10.2) ────────────
+  //
+  // Geordnete Provider-Liste pro Top-Ebene-Ordner (`parent_folder_id IS NULL`).
+  // Phase-1-Schema hatte genau einen Provider pro Top-Ordner
+  // (`user_cloud_folders.storage_provider`). Phase 2 ersetzt das durch eine
+  // n-Eintrag-Liste mit Voll-Fallback. Pattern wie Disk-Pooling.
+  //
+  // Die alte `storage_provider`/`storage_config`-Spalte in `user_cloud_folders`
+  // bleibt als Erst-Eintrag-Cache erhalten (Lese-Beschleuniger und Source-of-
+  // Truth für die Migration); die Chain-Tabelle ist die Wahrheit beim Auflösen.
+  //
+  // Bei Haus-Wolke (`space_cloud_folders`) gab es bislang keinen Per-Top-Ordner-
+  // Provider — die Bindung lebte am Haus (`space_storage_providers` aus 1217e).
+  // Phase 2 schaltet den Per-Ordner-Modus auch dort frei; ohne Eintrag fällt
+  // der Resolver auf das Haus-Binding zurück (siehe storage.js).
+  db.run(`
+    CREATE TABLE IF NOT EXISTS user_cloud_folder_providers (
+      folder_id TEXT NOT NULL,
+      position  INTEGER NOT NULL,
+      provider  TEXT NOT NULL DEFAULT 'aregoland-hetzner',
+      config    TEXT NOT NULL DEFAULT '{}',
+      PRIMARY KEY (folder_id, position)
+    )
+  `);
+  try { db.run(`CREATE INDEX IF NOT EXISTS idx_user_cloud_folder_providers_folder ON user_cloud_folder_providers(folder_id)`); } catch {}
+
+  db.run(`
+    CREATE TABLE IF NOT EXISTS space_cloud_folder_providers (
+      folder_id TEXT NOT NULL,
+      position  INTEGER NOT NULL,
+      provider  TEXT NOT NULL DEFAULT 'aregoland-hetzner',
+      config    TEXT NOT NULL DEFAULT '{}',
+      PRIMARY KEY (folder_id, position)
+    )
+  `);
+  try { db.run(`CREATE INDEX IF NOT EXISTS idx_space_cloud_folder_providers_folder ON space_cloud_folder_providers(folder_id)`); } catch {}
+
+  // ── Migration: Bestehende Top-Ordner bekommen eine Default-Chain ────────
+  // Idempotent — nur Inserten, wenn noch keine Chain-Reihe für die Folder-ID
+  // existiert.
+  try {
+    const orphanUserTops = db.exec(`
+      SELECT id, storage_provider, storage_config FROM user_cloud_folders
+       WHERE parent_folder_id IS NULL
+         AND id NOT IN (SELECT folder_id FROM user_cloud_folder_providers)
+    `);
+    if (orphanUserTops.length && orphanUserTops[0].values.length) {
+      for (const [folderId, provider, configJson] of orphanUserTops[0].values) {
+        db.run(
+          `INSERT INTO user_cloud_folder_providers (folder_id, position, provider, config) VALUES (?, 0, ?, ?)`,
+          [folderId, provider || 'aregoland-hetzner', configJson || '{}'],
+        );
+      }
+    }
+  } catch (err) {
+    console.error('[Cloud-1224b] User-Chain-Migration:', err.message);
+  }
+  try {
+    // Bestehende Haus-Top-Ordner: Chain aus Haus-Binding seeden.
+    // Mehrere Top-Ordner pro Haus bekommen je dieselbe Default-Chain — der
+    // Verwalter kann das pro Top-Ordner danach abweichen.
+    const orphanSpaceTops = db.exec(`
+      SELECT scf.id, scf.owner_space_id
+        FROM space_cloud_folders scf
+       WHERE scf.parent_folder_id IS NULL
+         AND scf.id NOT IN (SELECT folder_id FROM space_cloud_folder_providers)
+    `);
+    if (orphanSpaceTops.length && orphanSpaceTops[0].values.length) {
+      for (const [folderId, spaceId] of orphanSpaceTops[0].values) {
+        let provider = 'aregoland-hetzner';
+        let configJson = '{}';
+        try {
+          const sr = db.exec(
+            `SELECT provider, config FROM space_storage_providers WHERE space_id = ? AND room_id = ''`,
+            [String(spaceId)],
+          );
+          if (sr.length && sr[0].values.length) {
+            provider = String(sr[0].values[0][0]) || provider;
+            configJson = String(sr[0].values[0][1] || '{}');
+          }
+        } catch {}
+        db.run(
+          `INSERT INTO space_cloud_folder_providers (folder_id, position, provider, config) VALUES (?, 0, ?, ?)`,
+          [folderId, provider, configJson],
+        );
+      }
+    }
+  } catch (err) {
+    console.error('[Cloud-1224b] Space-Chain-Migration:', err.message);
+  }
 }
 
 // ── Abo-Übernahme: Kind erbt Abo vom Verwalter wenn eigenes abgelaufen ──────
@@ -2079,15 +2171,42 @@ function findTopCloudFolder(folderId, ownerId) {
   return current;
 }
 
-// Storage-Adapter für einen Ordner — folgt der Top-Ordner-Bindung. Foundation
-// für Phase 2 Provider-Kette (Card 10.2): aktuell genau ein Adapter pro
-// Top-Ordner; später wird das eine geordnete Liste mit Voll-Fallback.
+// Storage-Adapter für einen Ordner — folgt der Top-Ordner-Bindung. Seit Sub b
+// (Aufgabe 1224b) gibt es eine geordnete Provider-Chain pro Top-Ordner — diese
+// Funktion liefert den **ersten** Adapter zurück (für Lese-Pfade von Dateien
+// mit unbekanntem Provider oder Lösch-Pfade ohne Datei-Bezug). Für Uploads
+// und Down-Loads mit bekanntem Provider nutzt der Caller direkt
+// `resolveCloudFolderAdapterByProvider`.
 function resolveUserCloudAdapter(folderId, ownerId) {
   const top = findTopCloudFolder(folderId, ownerId);
   if (!top) return null;
-  const provider = top.storage_provider || DEFAULT_STORAGE_PROVIDER;
-  if (provider === DEFAULT_STORAGE_PROVIDER) return defaultAdapter;
-  return createStorageAdapter(provider, top.storage_config || {});
+  const chain = resolveCloudFolderAdapterChain(db, 'user', top.id);
+  return chain[0]?.adapter || defaultAdapter;
+}
+
+// Vollständige Chain für einen Top-Ordner (Schreib-Pfad probiert in Reihenfolge).
+function resolveUserCloudChain(folderId, ownerId) {
+  const top = findTopCloudFolder(folderId, ownerId);
+  if (!top) return null;
+  return resolveCloudFolderAdapterChain(db, 'user', top.id);
+}
+
+// Adapter für einen konkreten Provider in der Chain eines Top-Ordners. Wird
+// von Download-Pfaden benutzt — die Datei kennt ihren Provider aus den
+// Metadaten, der Adapter wird direkt aufgelöst, kein Suchen über die ganze
+// Chain. Wenn der Provider nicht (mehr) in der Chain ist, liefert die
+// Funktion trotzdem einen passenden Adapter zurück (Falls jemand die Chain
+// nach dem Upload ändert) — der Storage-Pfad existiert ja unabhängig davon
+// solange die Datei dort liegt.
+function resolveCloudFolderAdapterByProvider(folderId, ownerId, provider) {
+  const top = findTopCloudFolder(folderId, ownerId);
+  if (!top) return null;
+  const chain = resolveCloudFolderAdapterChain(db, 'user', top.id);
+  const hit = chain.find((c) => c.provider === provider);
+  if (hit) return hit.adapter;
+  // Provider war einmal in der Chain, ist es nicht mehr — Adapter trotzdem
+  // bauen, damit der Download funktioniert. Config aus der Chain oder leer.
+  return createStorageAdapter(provider, {});
 }
 
 // Kaskadierende Löschung: Ordner-Subtree (inkl. Dateien) sammeln, dann von
@@ -2184,18 +2303,50 @@ function findSpaceCloudFolder(folderId, spaceId) {
   return folder;
 }
 
-// Storage-Adapter für die Haus-Wolke. Im Unterschied zur Nutzer-Wolke gibt
-// es kein Top-Ordner-Override in Phase 1 — die Haus-Binding aus Card 6.73
-// Sub e (`space_storage_providers`) ist die kanonische Quelle.
-// `resolveSpaceAdapter` aus Sub e fällt automatisch auf den Server-Default
-// zurück, wenn das Haus keinen eigenen Provider gesetzt hat.
-function resolveSpaceCloudAdapter(spaceId) {
+// Storage-Adapter für die Haus-Wolke. Phase 1 nutzte ausschließlich die
+// Haus-Binding aus Card 6.73 Sub e (`space_storage_providers`). Seit Sub b
+// (Aufgabe 1224b) gibt es zusätzlich eine geordnete Provider-Chain pro Top-
+// Ordner (`space_cloud_folder_providers`); diese Funktion liefert den ersten
+// Adapter der Chain bzw. fällt auf das Haus-Binding bzw. den Default zurück.
+// Erwartet eine optionale `folderId` für Per-Top-Ordner-Auflösung; ohne fällt
+// die Funktion direkt auf das Haus-Binding.
+function resolveSpaceCloudAdapter(spaceId, folderId = null) {
   if (!spaceId) return null;
   try {
+    if (folderId) {
+      const chain = resolveCloudFolderAdapterChain(db, 'space', String(folderId), { spaceId: String(spaceId) });
+      return chain[0]?.adapter || defaultAdapter;
+    }
     return resolveSpaceAdapter(db, String(spaceId), '');
   } catch {
     return defaultAdapter;
   }
+}
+
+function resolveSpaceCloudChain(spaceId, folderId) {
+  if (!spaceId || !folderId) return null;
+  return resolveCloudFolderAdapterChain(db, 'space', String(folderId), { spaceId: String(spaceId) });
+}
+
+function resolveSpaceCloudAdapterByProvider(spaceId, folderId, provider) {
+  if (!spaceId || !provider) return null;
+  const chain = resolveCloudFolderAdapterChain(db, 'space', String(folderId || ''), { spaceId: String(spaceId) });
+  const hit = chain.find((c) => c.provider === provider);
+  if (hit) return hit.adapter;
+  return createStorageAdapter(provider, {});
+}
+
+// Top-Ordner-Auflösung für die Haus-Wolke (parent_folder_id null = Top).
+function findTopSpaceCloudFolder(folderId, spaceId) {
+  let current = findSpaceCloudFolder(folderId, spaceId);
+  if (!current) return null;
+  let safety = 64;
+  while (current.parent_folder_id && safety-- > 0) {
+    const parent = findSpaceCloudFolder(current.parent_folder_id, spaceId);
+    if (!parent) break;
+    current = parent;
+  }
+  return current;
 }
 
 // Subtree sammeln für kaskadierende Löschung. BFS, gleiches Pattern wie
@@ -5294,7 +5445,7 @@ const server = createServer(async (req, res) => {
   // Pattern wie /space-node/claim aus Card 6.73 Sub b (Audit 1220b). Skew
   // ±60 s. GET-Endpunkte schützen nur per Header — gefiltert wird strikt
   // nach Owner, fremde Inhalte sind unsichtbar.
-  if (req.method === 'GET' && req.url.startsWith('/user-cloud-folder')) {
+  if (req.method === 'GET' && (req.url === '/user-cloud-folder' || req.url.startsWith('/user-cloud-folder?'))) {
     try {
       const callerId = req.headers['x-aregoland-id'];
       if (!callerId || typeof callerId !== 'string') {
@@ -5567,9 +5718,15 @@ const server = createServer(async (req, res) => {
       // Storage erst räumen (so weit möglich), dann DB. Fehler beim Storage
       // werden geloggt aber nicht propagiert — der DB-Eintrag verschwindet
       // trotzdem, der nächste Maintenance-Tick räumt Storage-Reste auf.
+      // 1224b: Lösch-Adapter über den in den Datei-Metadaten hinterlegten
+      // Provider auflösen, nicht über die aktuelle Chain — sonst landet die
+      // Lösch-Op beim falschen Bucket wenn die Chain seit dem Upload neu
+      // sortiert wurde.
       for (const file of files) {
         try {
-          const adapter = resolveUserCloudAdapter(file.folder_id, owner);
+          const adapter = resolveCloudFolderAdapterByProvider(
+            file.folder_id, owner, file.storage_provider,
+          );
           if (adapter) await adapter.deleteFile(file.storage_key);
         } catch (storageErr) {
           console.error('[Cloud-1222b] Storage-Löschung fehlgeschlagen:', file.storage_key, storageErr.message);
@@ -5590,6 +5747,168 @@ const server = createServer(async (req, res) => {
       }));
     } catch (err) {
       console.error('[Cloud-1222b] DELETE /user-cloud-folder:', err.message);
+      res.writeHead(400, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ error: 'invalid' }));
+    }
+    return;
+  }
+
+  // ── Aufgabe 1224b: Provider-Chain pro Top-Ordner (Card 10.2) ─────────────
+  //
+  // GET /user-cloud-folder/:id/providers — Chain für den (Top-)Ordner. Wenn
+  // :id ein Unterordner ist, antwortet der Endpoint mit der Chain des Top-
+  // Ordners (folgt parent_folder_id). Antwort enthält `accepted_providers`
+  // und `known_providers` als UI-Hinweis, welche Werte gesetzt werden dürfen.
+  if (req.method === 'GET' && /^\/user-cloud-folder\/[^/]+\/providers$/.test(req.url)) {
+    try {
+      const callerId = req.headers['x-aregoland-id'];
+      if (!callerId || typeof callerId !== 'string') {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'aregoland_id_header_required' }));
+        return;
+      }
+      const folderId = req.url.split('/')[2];
+      const folder = findCloudFolder(folderId, String(callerId));
+      if (!folder) {
+        res.writeHead(404, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'folder_not_found' }));
+        return;
+      }
+      const top = findTopCloudFolder(folderId, String(callerId)) || folder;
+      const chain = resolveCloudFolderAdapterChain(db, 'user', top.id);
+      const providers = chain.map((c) => ({
+        position: c.position,
+        provider: c.provider,
+        config: c.config,
+      }));
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({
+        ok: true,
+        folder_id: top.id,
+        providers,
+        accepted_providers: ACCEPTED_STORAGE_PROVIDERS,
+        known_providers: KNOWN_STORAGE_PROVIDERS,
+        default_provider: DEFAULT_STORAGE_PROVIDER,
+      }));
+    } catch (err) {
+      console.error('[Cloud-1224b] GET /user-cloud-folder/:id/providers:', err.message);
+      res.writeHead(500, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ error: 'internal' }));
+    }
+    return;
+  }
+
+  // PUT /user-cloud-folder/:id/providers — komplette Chain ersetzen. Body:
+  // { owner, providers: [{ provider, config? }, …], signature, timestamp }
+  // Kanonische Signatur: `cloud-folder-providers|<top_id>|<owner>|<provider_csv>|<ts>`
+  // wobei provider_csv die geordnete Liste der provider-Identifier ist
+  // (z.B. „aregoland-hetzner,custom-s3"). Configs sind nicht signiert — sie
+  // enthalten Creds, die nicht im Signatur-Hash auftauchen sollen; der
+  // Identitäts-Header schützt sie gegen Fremdzugriff.
+  if (req.method === 'PUT' && /^\/user-cloud-folder\/[^/]+\/providers$/.test(req.url)) {
+    try {
+      const callerId = req.headers['x-aregoland-id'];
+      if (!callerId) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'aregoland_id_header_required' }));
+        return;
+      }
+      const folderId = req.url.split('/')[2];
+      const parsed = JSON.parse((await readBody(req)) || '{}');
+      const owner = String(parsed.owner || '');
+      const providers = Array.isArray(parsed.providers) ? parsed.providers : null;
+      const signature = parsed.signature;
+      const timestamp = parsed.timestamp;
+      if (!owner || owner !== String(callerId)) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'owner_mismatch' }));
+        return;
+      }
+      if (!Array.isArray(providers) || providers.length === 0) {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'providers_required' }));
+        return;
+      }
+      if (!signature || typeof timestamp !== 'number') {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'signature_required' }));
+        return;
+      }
+      if (!Number.isFinite(timestamp) || Math.abs(Date.now() - timestamp) > 60_000) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'timestamp_skew' }));
+        return;
+      }
+      const folder = findCloudFolder(folderId, owner);
+      if (!folder) {
+        res.writeHead(404, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'folder_not_found' }));
+        return;
+      }
+      // Chain hängt am Top-Ordner. Wenn :id ein Unterordner ist, wirkt die
+      // Operation auf den Top-Vorfahren (UI ruft mit Top-ID, aber wir sichern
+      // den Pfad auch für falsche Aufrufer ab).
+      const top = findTopCloudFolder(folderId, owner) || folder;
+
+      // Validierung: jeder Provider muss bekannt + akzeptiert sein, Configs
+      // sind Object-Form. Doppelte Provider werden zugelassen (z.B. zwei S3-
+      // Buckets unter custom-s3 mit unterschiedlicher Config).
+      const sanitized = [];
+      for (let i = 0; i < providers.length; i++) {
+        const entry = providers[i];
+        const prov = String(entry?.provider || '');
+        if (!ACCEPTED_STORAGE_PROVIDERS.includes(prov)) {
+          res.writeHead(400, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({
+            error: 'provider_not_accepted',
+            position: i,
+            provider: prov,
+            accepted: ACCEPTED_STORAGE_PROVIDERS,
+          }));
+          return;
+        }
+        const cfg = (entry?.config && typeof entry.config === 'object') ? entry.config : {};
+        // Für 'aregoland-hetzner' Config immer leer (Creds aus Env).
+        const cfgJson = prov === 'aregoland-hetzner' ? '{}' : JSON.stringify(cfg);
+        sanitized.push({ position: i, provider: prov, configJson: cfgJson });
+      }
+
+      const providerCsv = sanitized.map((s) => s.provider).join(',');
+      const canonical = `cloud-folder-providers|${top.id}|${owner}|${providerCsv}|${timestamp}`;
+      const ok = await verifyEcdsaSignature(owner, String(signature), canonical);
+      if (!ok) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'invalid_signature' }));
+        return;
+      }
+
+      // Atomar ersetzen — alte Einträge weg, neue setzen.
+      db.run(`DELETE FROM user_cloud_folder_providers WHERE folder_id = ?`, [top.id]);
+      for (const s of sanitized) {
+        db.run(
+          `INSERT INTO user_cloud_folder_providers (folder_id, position, provider, config) VALUES (?, ?, ?, ?)`,
+          [top.id, s.position, s.provider, s.configJson],
+        );
+      }
+      // Legacy-Spalte `storage_provider`/`storage_config` im Top-Ordner mit
+      // dem ersten Chain-Eintrag synchron halten (für `cloudFolderRowToPublic`-
+      // Konsumenten, die noch nicht auf die Chain umgestellt sind).
+      const first = sanitized[0];
+      const nowIso = new Date().toISOString();
+      db.run(
+        `UPDATE user_cloud_folders SET storage_provider = ?, storage_config = ?, updated_at = ? WHERE id = ?`,
+        [first.provider, first.configJson, nowIso, top.id],
+      );
+
+      const chain = resolveCloudFolderAdapterChain(db, 'user', top.id);
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({
+        ok: true,
+        folder_id: top.id,
+        providers: chain.map((c) => ({ position: c.position, provider: c.provider, config: c.config })),
+      }));
+    } catch (err) {
+      console.error('[Cloud-1224b] PUT /user-cloud-folder/:id/providers:', err.message);
       res.writeHead(400, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ error: 'invalid' }));
     }
@@ -5689,22 +6008,46 @@ const server = createServer(async (req, res) => {
         res.end(JSON.stringify({ error: 'folder_not_found' }));
         return;
       }
-      const adapter = resolveUserCloudAdapter(folderId, owner);
-      if (!adapter) {
+      // 1224b: Chain — alle Kandidaten zurückgeben, der Client iteriert.
+      // Backwards-Compat: erste Chain-Position spiegeln wir in `storage_*`/
+      // `upload_url` für alte Clients (die nur den ersten Kandidaten kennen).
+      const chain = resolveUserCloudChain(folderId, owner);
+      if (!chain || chain.length === 0) {
         res.writeHead(500, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'adapter_unavailable' }));
         return;
       }
       const fileId = generateCloudFileId();
       const storageKey = generateCloudStorageKey(owner, fileId);
-      const uploadUrl = await adapter.getUploadUrl(storageKey, mimeType);
+      const candidates = [];
+      for (const entry of chain) {
+        try {
+          const url = await entry.adapter.getUploadUrl(storageKey, mimeType);
+          candidates.push({
+            position: entry.position,
+            provider: entry.provider,
+            storage_key: storageKey,
+            upload_url: url,
+          });
+        } catch (urlErr) {
+          console.error('[Cloud-1224b] upload-url chain-entry failed:',
+            entry.provider, urlErr.message);
+          // Eintrag weg lassen — Client iteriert über die restlichen.
+        }
+      }
+      if (candidates.length === 0) {
+        res.writeHead(500, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'upload_url_failed' }));
+        return;
+      }
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({
         ok: true,
         file_id: fileId,
         storage_key: storageKey,
-        storage_provider: adapter.provider,
-        upload_url: uploadUrl,
+        storage_provider: candidates[0].provider,
+        upload_url: candidates[0].upload_url,
+        candidates,
       }));
     } catch (err) {
       console.error('[Cloud-1222b] POST /user-cloud-file/upload-url:', err.message);
@@ -5733,6 +6076,12 @@ const server = createServer(async (req, res) => {
       const mimeType = String(parsed.mime_type || 'application/octet-stream');
       const sizeBytes = Number.isFinite(parsed.size_bytes) ? Math.max(0, parseInt(parsed.size_bytes, 10)) : 0;
       const storageKey = String(parsed.storage_key || '');
+      // 1224b: Provider aus der Chain, in den die Datei tatsächlich geschrieben
+      // wurde. Optional — wenn leer, fällt der Server auf die erste Position
+      // der Chain zurück (Backwards-Compat für alte Phase-1-Clients).
+      const storageProviderRaw = parsed.storage_provider !== undefined
+        ? String(parsed.storage_provider || '')
+        : '';
       const signature = parsed.signature;
       const timestamp = parsed.timestamp;
       if (!owner || owner !== String(callerId)) {
@@ -5755,7 +6104,9 @@ const server = createServer(async (req, res) => {
         res.end(JSON.stringify({ error: 'timestamp_skew' }));
         return;
       }
-      const canonical = `cloud-file-commit|${owner}|${fileId}|${folderId}|${storageKey}|${timestamp}`;
+      // 1224b: kanonische Signatur erweitert um den Provider-Slot (leere
+      // Position = Server entscheidet). Pattern wie mls_epoch in 1224a.
+      const canonical = `cloud-file-commit|${owner}|${fileId}|${folderId}|${storageKey}|${storageProviderRaw}|${timestamp}`;
       const ok = await verifyEcdsaSignature(owner, String(signature), canonical);
       if (!ok) {
         res.writeHead(401, { 'Content-Type': 'application/json' });
@@ -5778,7 +6129,21 @@ const server = createServer(async (req, res) => {
         return;
       }
       const top = findTopCloudFolder(folderId, owner);
-      const storageProvider = top ? top.storage_provider : DEFAULT_STORAGE_PROVIDER;
+      // 1224b: tatsächlich verwendeter Provider gewinnt; wenn nicht in der
+      // Chain enthalten ist (z.B. Chain zwischen upload-url und commit
+      // geändert), trotzdem akzeptieren — wir vertrauen dem signierten
+      // Caller. Wenn der Caller keinen Provider nennt, fällt der Server auf
+      // die erste Chain-Position zurück.
+      let storageProvider = storageProviderRaw;
+      if (!storageProvider) {
+        const chain = top ? resolveCloudFolderAdapterChain(db, 'user', top.id) : null;
+        storageProvider = chain && chain.length ? chain[0].provider : DEFAULT_STORAGE_PROVIDER;
+      }
+      if (!KNOWN_STORAGE_PROVIDERS.includes(storageProvider)) {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'storage_provider_unknown' }));
+        return;
+      }
       const nowIso = new Date().toISOString();
       db.run(
         `INSERT INTO user_cloud_files (id, owner_aregoland_id, folder_id, name, mime_type, size_bytes, storage_provider, storage_key, created_at)
@@ -5829,7 +6194,13 @@ const server = createServer(async (req, res) => {
         return;
       }
       const file = cloudFileRowToPublic(rows[0].values[0]);
-      const adapter = resolveUserCloudAdapter(file.folder_id, String(callerId));
+      // 1224b: Adapter direkt über den in den Metadaten gespeicherten Provider
+      // auflösen — kein Suchen über die ganze Chain. Die Chain darf sich
+      // nach dem Upload ändern, ohne dass bestehende Dateien dadurch
+      // unauffindbar werden.
+      const adapter = resolveCloudFolderAdapterByProvider(
+        file.folder_id, String(callerId), file.storage_provider,
+      );
       if (!adapter) {
         res.writeHead(500, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'adapter_unavailable' }));
@@ -5901,7 +6272,10 @@ const server = createServer(async (req, res) => {
       }
       const file = cloudFileRowToPublic(rows[0].values[0]);
       try {
-        const adapter = resolveUserCloudAdapter(file.folder_id, owner);
+        // 1224b: Adapter aus dem in den Metadaten gespeicherten Provider.
+        const adapter = resolveCloudFolderAdapterByProvider(
+          file.folder_id, owner, file.storage_provider,
+        );
         if (adapter) await adapter.deleteFile(file.storage_key);
       } catch (storageErr) {
         console.error('[Cloud-1222b] Storage-Löschung fehlgeschlagen:', file.storage_key, storageErr.message);
@@ -5931,7 +6305,7 @@ const server = createServer(async (req, res) => {
   //   Schutz gegen fremde-Space-Einschleusen: `storage_key` muss Präfix
   //   `space-cloud/<space_id>/` haben — identisch zum user-cloud-Pattern.
   //
-  if (req.method === 'GET' && req.url.startsWith('/space-cloud-folder')) {
+  if (req.method === 'GET' && (req.url === '/space-cloud-folder' || req.url.startsWith('/space-cloud-folder?'))) {
     try {
       const callerId = req.headers['x-aregoland-id'];
       if (!callerId || typeof callerId !== 'string') {
@@ -6194,9 +6568,13 @@ const server = createServer(async (req, res) => {
         return;
       }
       const { folders, files } = await collectSpaceCloudFolderSubtree(folderId, spaceId);
-      const adapter = resolveSpaceCloudAdapter(spaceId);
+      // 1224b: Lösch-Adapter pro Datei aus dem in den Metadaten hinterlegten
+      // Provider — Chain-Reorder darf den Lösch-Pfad nicht ins Leere zeigen.
       for (const file of files) {
         try {
+          const adapter = resolveSpaceCloudAdapterByProvider(
+            spaceId, file.folder_id, file.storage_provider,
+          );
           if (adapter) await adapter.deleteFile(file.storage_key);
         } catch (storageErr) {
           console.error('[SpaceCloud-1222d] Storage-Löschung fehlgeschlagen:', file.storage_key, storageErr.message);
@@ -6216,6 +6594,161 @@ const server = createServer(async (req, res) => {
       }));
     } catch (err) {
       console.error('[SpaceCloud-1222d] DELETE /space-cloud-folder:', err.message);
+      res.writeHead(400, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ error: 'invalid' }));
+    }
+    return;
+  }
+
+  // ── Aufgabe 1224b: Provider-Chain pro Haus-Top-Ordner (Card 10.2) ────────
+  //
+  // GET /space-cloud-folder/:id/providers?space_id=... — Chain für den Top-
+  // Ordner (Unterordner werden auf den Top-Vorfahren aufgelöst). Ohne Chain-
+  // Eintrag fällt der Resolver auf das Haus-Binding aus Sub e zurück.
+  if (req.method === 'GET' && /^\/space-cloud-folder\/[^/]+\/providers\b/.test(req.url)) {
+    try {
+      const callerId = req.headers['x-aregoland-id'];
+      if (!callerId || typeof callerId !== 'string') {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'aregoland_id_header_required' }));
+        return;
+      }
+      const url = new URL(req.url, 'http://x');
+      const folderId = url.pathname.split('/')[2];
+      const spaceId = url.searchParams.get('space_id') || '';
+      if (!spaceId) {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'space_id erforderlich' }));
+        return;
+      }
+      const folder = findSpaceCloudFolder(folderId, spaceId);
+      if (!folder) {
+        res.writeHead(404, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'folder_not_found' }));
+        return;
+      }
+      const top = findTopSpaceCloudFolder(folderId, spaceId) || folder;
+      const chain = resolveCloudFolderAdapterChain(db, 'space', top.id, { spaceId });
+      const providers = chain.map((c) => ({
+        position: c.position,
+        provider: c.provider,
+        config: c.config,
+      }));
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({
+        ok: true,
+        folder_id: top.id,
+        space_id: spaceId,
+        providers,
+        accepted_providers: ACCEPTED_STORAGE_PROVIDERS,
+        known_providers: KNOWN_STORAGE_PROVIDERS,
+        default_provider: DEFAULT_STORAGE_PROVIDER,
+      }));
+    } catch (err) {
+      console.error('[SpaceCloud-1224b] GET /space-cloud-folder/:id/providers:', err.message);
+      res.writeHead(500, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ error: 'internal' }));
+    }
+    return;
+  }
+
+  // PUT /space-cloud-folder/:id/providers — komplette Chain ersetzen. Body:
+  // { space_id, providers, updated_by, signature, timestamp }
+  // Kanonische Signatur: `space-cloud-folder-providers|<space_id>|<top_id>|<updated_by>|<provider_csv>|<ts>`
+  if (req.method === 'PUT' && /^\/space-cloud-folder\/[^/]+\/providers$/.test(req.url)) {
+    try {
+      const callerId = req.headers['x-aregoland-id'];
+      if (!callerId) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'aregoland_id_header_required' }));
+        return;
+      }
+      const folderId = req.url.split('/')[2];
+      const parsed = JSON.parse((await readBody(req)) || '{}');
+      const spaceId = String(parsed.space_id || '');
+      const providers = Array.isArray(parsed.providers) ? parsed.providers : null;
+      const updatedBy = String(parsed.updated_by || '');
+      const signature = parsed.signature;
+      const timestamp = parsed.timestamp;
+      if (!spaceId) {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'space_id erforderlich' }));
+        return;
+      }
+      if (!updatedBy || updatedBy !== String(callerId)) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'updated_by_mismatch' }));
+        return;
+      }
+      if (!Array.isArray(providers) || providers.length === 0) {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'providers_required' }));
+        return;
+      }
+      if (!signature || typeof timestamp !== 'number') {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'signature_required' }));
+        return;
+      }
+      if (!Number.isFinite(timestamp) || Math.abs(Date.now() - timestamp) > 60_000) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'timestamp_skew' }));
+        return;
+      }
+      const folder = findSpaceCloudFolder(folderId, spaceId);
+      if (!folder) {
+        res.writeHead(404, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'folder_not_found' }));
+        return;
+      }
+      const top = findTopSpaceCloudFolder(folderId, spaceId) || folder;
+
+      const sanitized = [];
+      for (let i = 0; i < providers.length; i++) {
+        const entry = providers[i];
+        const prov = String(entry?.provider || '');
+        if (!ACCEPTED_STORAGE_PROVIDERS.includes(prov)) {
+          res.writeHead(400, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({
+            error: 'provider_not_accepted',
+            position: i,
+            provider: prov,
+            accepted: ACCEPTED_STORAGE_PROVIDERS,
+          }));
+          return;
+        }
+        const cfg = (entry?.config && typeof entry.config === 'object') ? entry.config : {};
+        const cfgJson = prov === 'aregoland-hetzner' ? '{}' : JSON.stringify(cfg);
+        sanitized.push({ position: i, provider: prov, configJson: cfgJson });
+      }
+
+      const providerCsv = sanitized.map((s) => s.provider).join(',');
+      const canonical = `space-cloud-folder-providers|${spaceId}|${top.id}|${updatedBy}|${providerCsv}|${timestamp}`;
+      const ok = await verifyEcdsaSignature(updatedBy, String(signature), canonical);
+      if (!ok) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'invalid_signature' }));
+        return;
+      }
+
+      db.run(`DELETE FROM space_cloud_folder_providers WHERE folder_id = ?`, [top.id]);
+      for (const s of sanitized) {
+        db.run(
+          `INSERT INTO space_cloud_folder_providers (folder_id, position, provider, config) VALUES (?, ?, ?, ?)`,
+          [top.id, s.position, s.provider, s.configJson],
+        );
+      }
+
+      const chain = resolveCloudFolderAdapterChain(db, 'space', top.id, { spaceId });
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({
+        ok: true,
+        folder_id: top.id,
+        space_id: spaceId,
+        providers: chain.map((c) => ({ position: c.position, provider: c.provider, config: c.config })),
+      }));
+    } catch (err) {
+      console.error('[SpaceCloud-1224b] PUT /space-cloud-folder/:id/providers:', err.message);
       res.writeHead(400, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ error: 'invalid' }));
     }
@@ -6315,22 +6848,45 @@ const server = createServer(async (req, res) => {
         res.end(JSON.stringify({ error: 'folder_not_found' }));
         return;
       }
-      const adapter = resolveSpaceCloudAdapter(spaceId);
-      if (!adapter) {
+      // 1224b: Chain pro Top-Ordner. Ohne Per-Ordner-Eintrag fällt der
+      // Resolver auf das Haus-Binding aus Sub e zurück.
+      const top = findTopSpaceCloudFolder(folderId, spaceId) || folder;
+      const chain = resolveSpaceCloudChain(spaceId, top.id);
+      if (!chain || chain.length === 0) {
         res.writeHead(500, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'adapter_unavailable' }));
         return;
       }
       const fileId = generateSpaceCloudFileId();
       const storageKey = generateSpaceCloudStorageKey(spaceId, fileId);
-      const uploadUrl = await adapter.getUploadUrl(storageKey, mimeType);
+      const candidates = [];
+      for (const entry of chain) {
+        try {
+          const url = await entry.adapter.getUploadUrl(storageKey, mimeType);
+          candidates.push({
+            position: entry.position,
+            provider: entry.provider,
+            storage_key: storageKey,
+            upload_url: url,
+          });
+        } catch (urlErr) {
+          console.error('[SpaceCloud-1224b] upload-url chain-entry failed:',
+            entry.provider, urlErr.message);
+        }
+      }
+      if (candidates.length === 0) {
+        res.writeHead(500, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'upload_url_failed' }));
+        return;
+      }
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({
         ok: true,
         file_id: fileId,
         storage_key: storageKey,
-        storage_provider: adapter.provider,
-        upload_url: uploadUrl,
+        storage_provider: candidates[0].provider,
+        upload_url: candidates[0].upload_url,
+        candidates,
       }));
     } catch (err) {
       console.error('[SpaceCloud-1222d] POST /space-cloud-file/upload-url:', err.message);
@@ -6369,6 +6925,10 @@ const server = createServer(async (req, res) => {
         ? null
         : (Number.isFinite(Number(mlsEpochRaw)) ? Math.max(0, Math.trunc(Number(mlsEpochRaw))) : null);
       const mlsEpochCanon = mlsEpoch === null ? '' : String(mlsEpoch);
+      // 1224b: tatsächlich verwendeter Provider aus der Chain.
+      const storageProviderRaw = parsed.storage_provider !== undefined
+        ? String(parsed.storage_provider || '')
+        : '';
       if (!spaceId || !fileId || !folderId || !name || !storageKey) {
         res.writeHead(400, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'space_id, file_id, folder_id, name, storage_key erforderlich' }));
@@ -6389,7 +6949,8 @@ const server = createServer(async (req, res) => {
         res.end(JSON.stringify({ error: 'timestamp_skew' }));
         return;
       }
-      const canonical = `space-cloud-file-commit|${spaceId}|${committedBy}|${fileId}|${folderId}|${storageKey}|${mlsEpochCanon}|${timestamp}`;
+      // 1224b: kanonische Signatur um Provider-Slot ergänzt (analog 1224a-Pattern).
+      const canonical = `space-cloud-file-commit|${spaceId}|${committedBy}|${fileId}|${folderId}|${storageKey}|${mlsEpochCanon}|${storageProviderRaw}|${timestamp}`;
       const ok = await verifyEcdsaSignature(committedBy, String(signature), canonical);
       if (!ok) {
         res.writeHead(401, { 'Content-Type': 'application/json' });
@@ -6408,8 +6969,18 @@ const server = createServer(async (req, res) => {
         res.end(JSON.stringify({ error: 'folder_not_found' }));
         return;
       }
-      const adapter = resolveSpaceCloudAdapter(spaceId);
-      const storageProvider = adapter ? adapter.provider : DEFAULT_STORAGE_PROVIDER;
+      // 1224b: Provider aus Body gewinnt; Fallback auf erste Chain-Position.
+      let storageProvider = storageProviderRaw;
+      if (!storageProvider) {
+        const topFolder = findTopSpaceCloudFolder(folderId, spaceId) || folder;
+        const chain = resolveSpaceCloudChain(spaceId, topFolder.id);
+        storageProvider = chain && chain.length ? chain[0].provider : DEFAULT_STORAGE_PROVIDER;
+      }
+      if (!KNOWN_STORAGE_PROVIDERS.includes(storageProvider)) {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'storage_provider_unknown' }));
+        return;
+      }
       const nowIso = new Date().toISOString();
       db.run(
         `INSERT INTO space_cloud_files (id, owner_space_id, folder_id, name, mime_type, size_bytes, storage_provider, storage_key, created_by_aregoland_id, created_at, mls_epoch)
@@ -6461,7 +7032,11 @@ const server = createServer(async (req, res) => {
         return;
       }
       const file = spaceCloudFileRowToPublic(rows[0].values[0]);
-      const adapter = resolveSpaceCloudAdapter(spaceId);
+      // 1224b: Adapter über den in den Metadaten gespeicherten Provider —
+      // Chain darf sich nach dem Upload ändern, ohne Bestand zu verlieren.
+      const adapter = resolveSpaceCloudAdapterByProvider(
+        spaceId, file.folder_id, file.storage_provider,
+      );
       if (!adapter) {
         res.writeHead(500, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'adapter_unavailable' }));
@@ -6539,7 +7114,9 @@ const server = createServer(async (req, res) => {
       }
       const file = spaceCloudFileRowToPublic(rows[0].values[0]);
       try {
-        const adapter = resolveSpaceCloudAdapter(spaceId);
+        const adapter = resolveSpaceCloudAdapterByProvider(
+          spaceId, file.folder_id, file.storage_provider,
+        );
         if (adapter) await adapter.deleteFile(file.storage_key);
       } catch (storageErr) {
         console.error('[SpaceCloud-1222d] Storage-Löschung fehlgeschlagen:', file.storage_key, storageErr.message);

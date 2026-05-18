@@ -36,9 +36,12 @@ import type { SigningKey } from '@/app/auth/crypto';
 import {
   listSpaceFolders, listSpaceFiles, createSpaceFolder, renameSpaceFolder,
   moveSpaceFolder, deleteSpaceFolder, getSpaceUploadUrl, commitSpaceFile,
+  uploadBlobToSpaceChain,
   getSpaceDownloadUrl, deleteSpaceFile,
+  getSpaceFolderProviderChain, setSpaceFolderProviderChain,
   type SpaceCloudFolder, type SpaceCloudFile,
 } from '@/app/lib/space-cloud-api';
+import { ProviderChainSheet, type ProviderChainEntry } from '@/app/components/ProviderChainSheet';
 import {
   encryptSpaceFileForUpload, decryptSpaceFileDownload,
   hasSpaceCloudKey, plaintextSizeFromEncrypted,
@@ -103,6 +106,13 @@ export default function SpaceCloudTab({
   const [renameName, setRenameName] = useState('');
 
   const [moveTarget, setMoveTarget] = useState<{ kind: EntryKind; id: string; name: string } | null>(null);
+
+  // 1224b: Provider-Chain-Sheet pro Top-Ordner (nur Verwaltungs-Rolle).
+  const [chainTarget, setChainTarget] = useState<{ id: string; name: string } | null>(null);
+  const [chain, setChain] = useState<ProviderChainEntry[] | null>(null);
+  const [chainAccepted, setChainAccepted] = useState<string[]>([]);
+  const [chainBusy, setChainBusy] = useState(false);
+  const [chainError, setChainError] = useState<string | null>(null);
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const listRef = useRef<HTMLUListElement | null>(null);
@@ -199,12 +209,18 @@ export default function SpaceCloudTab({
         storedSize = blob.size;
         mlsEpoch = epoch;
       }
-      const putRes = await fetch(upload.upload_url, {
-        method: 'PUT',
-        headers: { 'Content-Type': putMime },
-        body: putBody,
-      });
-      if (!putRes.ok) throw new Error(`upload_put_${putRes.status}`);
+      // 1224b: über die Chain hochladen — bei Voll-Fehler springt der Client
+      // zum nächsten Kandidaten. `result.provider` wandert in das Commit.
+      const candidates = upload.candidates && upload.candidates.length
+        ? upload.candidates
+        : [{
+            position: 0,
+            provider: upload.storage_provider,
+            storage_key: upload.storage_key,
+            upload_url: upload.upload_url,
+          }];
+      const body = putBody instanceof Blob ? putBody : new Blob([await putBody.arrayBuffer()], { type: putMime });
+      const result = await uploadBlobToSpaceChain(candidates, body, putMime);
       await commitSpaceFile(signingKey, actorAregolandId, spaceId, {
         file_id: upload.file_id,
         folder_id: currentParentId,
@@ -213,8 +229,9 @@ export default function SpaceCloudTab({
         // ist, beschreibt das Feld die Datei aus Nutzer-Sicht.
         mime_type: file.type || 'application/octet-stream',
         size_bytes: storedSize,
-        storage_key: upload.storage_key,
+        storage_key: result.storage_key,
         mls_epoch: mlsEpoch,
+        storage_provider: result.provider,
       });
       await reload();
     } catch (err) {
@@ -281,6 +298,42 @@ export default function SpaceCloudTab({
     if (!canWrite) return false;
     return entry.createdBy === actorAregolandId;
   }, [canDelete, canWrite, actorAregolandId]);
+
+  // 1224b: Provider-Chain laden + speichern. Schreibrecht ist die Voraussetzung.
+  const openChainSheet = useCallback(async (folderId: string, name: string) => {
+    if (!canWrite) return;
+    setChainTarget({ id: folderId, name });
+    setChain(null);
+    setChainError(null);
+    setChainBusy(true);
+    try {
+      const resp = await getSpaceFolderProviderChain(actorAregolandId, spaceId, folderId);
+      setChain(resp.providers.map((p) => ({ ...p })));
+      setChainAccepted(resp.accepted_providers);
+    } catch (err) {
+      setChainError(err instanceof Error ? err.message : t('cloud.providers.loadFailed'));
+    } finally {
+      setChainBusy(false);
+    }
+  }, [canWrite, actorAregolandId, spaceId, t]);
+
+  const handleChainSave = useCallback(async (next: ProviderChainEntry[]) => {
+    if (!chainTarget || !signingKey) return;
+    setChainBusy(true);
+    setChainError(null);
+    try {
+      const resp = await setSpaceFolderProviderChain(
+        signingKey, actorAregolandId, spaceId, chainTarget.id,
+        next.map((e) => ({ provider: e.provider, config: e.config })),
+      );
+      setChain(resp.providers.map((p) => ({ ...p })));
+      setChainTarget(null);
+    } catch (err) {
+      setChainError(err instanceof Error ? err.message : t('cloud.providers.saveFailed'));
+    } finally {
+      setChainBusy(false);
+    }
+  }, [chainTarget, signingKey, actorAregolandId, spaceId, t]);
 
   const handleDelete = useCallback(async (entry: ListEntry) => {
     if (!signingKey) return;
@@ -512,6 +565,17 @@ export default function SpaceCloudTab({
                             <span>{t('spaceCloud.move')}</span>
                           </DropdownMenu.Item>
                         )}
+                        {/* 1224b: Provider-Chain nur an Top-Ordnern (parent_folder_id NULL),
+                            und nur mit Schreibrecht. Chain lebt am Top-Vorfahren. */}
+                        {entry.kind === 'folder' && canWrite && currentParentId === null && (
+                          <DropdownMenu.Item
+                            onSelect={() => void openChainSheet(entry.id, entry.name)}
+                            className="flex items-center gap-3 px-4 py-3 cursor-pointer outline-none data-[highlighted]:bg-gray-700"
+                          >
+                            <Cloud size={16} aria-hidden="true" className="text-gray-400" />
+                            <span>{t('cloud.providers.menuLabel')}</span>
+                          </DropdownMenu.Item>
+                        )}
                         {entry.kind === 'file' && (
                           <DropdownMenu.Item
                             onSelect={() => {
@@ -628,6 +692,18 @@ export default function SpaceCloudTab({
           onError={(msg) => setError(msg)}
         />
       )}
+
+      {/* 1224b: Provider-Chain-Sheet (nur sichtbar mit Schreibrecht auf Top-Ebene). */}
+      <ProviderChainSheet
+        open={chainTarget != null}
+        folderName={chainTarget?.name ?? ''}
+        chain={chain}
+        acceptedProviders={chainAccepted}
+        busy={chainBusy}
+        errorMessage={chainError}
+        onClose={() => setChainTarget(null)}
+        onSave={(next) => void handleChainSave(next)}
+      />
     </div>
   );
 }

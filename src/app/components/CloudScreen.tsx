@@ -24,10 +24,12 @@ import {
 import { loadIdentity, getSigningKey } from '@/app/auth/identity';
 import {
   listFolders, listFiles, createFolder, renameFolder, moveFolder, deleteFolder,
-  getUploadUrl, commitFile, getDownloadUrl, deleteFile,
+  getUploadUrl, commitFile, getDownloadUrl, deleteFile, uploadBlobWithChain,
+  getFolderProviderChain, setFolderProviderChain,
   type CloudFolder, type CloudFile,
 } from '@/app/lib/cloud-api';
 import { encryptForUpload, decryptDownload, plaintextSizeFromEncrypted } from '@/app/lib/cloud-crypto';
+import { ProviderChainSheet, type ProviderChainEntry } from '@/app/components/ProviderChainSheet';
 
 interface CloudScreenProps {
   onBack: () => void;
@@ -77,6 +79,13 @@ export default function CloudScreen({ onBack }: CloudScreenProps) {
   const [renameName, setRenameName] = useState('');
 
   const [moveTarget, setMoveTarget] = useState<{ kind: EntryKind; id: string; name: string } | null>(null);
+
+  // 1224b: Provider-Chain-Sheet pro Top-Ordner.
+  const [chainTarget, setChainTarget] = useState<{ id: string; name: string } | null>(null);
+  const [chain, setChain] = useState<ProviderChainEntry[] | null>(null);
+  const [chainAccepted, setChainAccepted] = useState<string[]>([]);
+  const [chainBusy, setChainBusy] = useState(false);
+  const [chainError, setChainError] = useState<string | null>(null);
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const listRef = useRef<HTMLUListElement | null>(null);
@@ -151,19 +160,30 @@ export default function CloudScreen({ onBack }: CloudScreenProps) {
       const upload = await getUploadUrl(signingKey, owner, currentParentId);
       const plaintext = await file.arrayBuffer();
       const encrypted = await encryptForUpload(owner, plaintext);
-      const putRes = await fetch(upload.upload_url, {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/octet-stream' },
-        body: encrypted,
-      });
-      if (!putRes.ok) throw new Error(`upload_put_${putRes.status}`);
+      // 1224b: über die Chain hochladen — bei Voll-Fehler eines Providers
+      // springt der Client zum nächsten Kandidaten. `result.provider`
+      // dokumentiert den Provider, der die Datei tatsächlich aufgenommen hat.
+      const candidates = upload.candidates && upload.candidates.length
+        ? upload.candidates
+        : [{
+            position: 0,
+            provider: upload.storage_provider,
+            storage_key: upload.storage_key,
+            upload_url: upload.upload_url,
+          }];
+      const result = await uploadBlobWithChain(
+        candidates,
+        encrypted,
+        'application/octet-stream',
+      );
       await commitFile(signingKey, owner, {
         file_id: upload.file_id,
         folder_id: currentParentId,
         name: file.name,
         mime_type: file.type || 'application/octet-stream',
         size_bytes: encrypted.size,
-        storage_key: upload.storage_key,
+        storage_key: result.storage_key,
+        storage_provider: result.provider,
       });
       await reload();
     } catch (err) {
@@ -217,6 +237,42 @@ export default function CloudScreen({ onBack }: CloudScreenProps) {
       setBusy(null);
     }
   }, [renameTarget, renameName, signingKey, owner, reload]);
+
+  // 1224b: Provider-Chain laden & speichern.
+  const openChainSheet = useCallback(async (folderId: string, name: string) => {
+    if (!owner) return;
+    setChainTarget({ id: folderId, name });
+    setChain(null);
+    setChainError(null);
+    setChainBusy(true);
+    try {
+      const resp = await getFolderProviderChain(owner, folderId);
+      setChain(resp.providers.map((p) => ({ ...p })));
+      setChainAccepted(resp.accepted_providers);
+    } catch (err) {
+      setChainError(err instanceof Error ? err.message : t('cloud.providers.loadFailed'));
+    } finally {
+      setChainBusy(false);
+    }
+  }, [owner, t]);
+
+  const handleChainSave = useCallback(async (next: ProviderChainEntry[]) => {
+    if (!chainTarget || !signingKey || !owner) return;
+    setChainBusy(true);
+    setChainError(null);
+    try {
+      const resp = await setFolderProviderChain(
+        signingKey, owner, chainTarget.id,
+        next.map((e) => ({ provider: e.provider, config: e.config })),
+      );
+      setChain(resp.providers.map((p) => ({ ...p })));
+      setChainTarget(null);
+    } catch (err) {
+      setChainError(err instanceof Error ? err.message : t('cloud.providers.saveFailed'));
+    } finally {
+      setChainBusy(false);
+    }
+  }, [chainTarget, signingKey, owner, t]);
 
   const handleDelete = useCallback(async (entry: ListEntry) => {
     if (!signingKey || !owner) return;
@@ -450,6 +506,17 @@ export default function CloudScreen({ onBack }: CloudScreenProps) {
                           <span>{t('cloud.move')}</span>
                         </DropdownMenu.Item>
                       )}
+                      {/* 1224b: Provider-Chain nur an Top-Ordnern — die Chain lebt am
+                          Top-Vorfahren, Unterordner erben sie. */}
+                      {entry.kind === 'folder' && currentParentId === null && (
+                        <DropdownMenu.Item
+                          onSelect={() => void openChainSheet(entry.id, entry.name)}
+                          className="flex items-center gap-3 px-4 py-3 cursor-pointer outline-none data-[highlighted]:bg-gray-700"
+                        >
+                          <Cloud size={16} aria-hidden="true" className="text-gray-400" />
+                          <span>{t('cloud.providers.menuLabel')}</span>
+                        </DropdownMenu.Item>
+                      )}
                       {entry.kind === 'file' && (
                         <DropdownMenu.Item
                           onSelect={() => {
@@ -559,6 +626,18 @@ export default function CloudScreen({ onBack }: CloudScreenProps) {
           onError={(msg) => setError(msg)}
         />
       )}
+
+      {/* 1224b: Provider-Chain-Sheet (Mehr-Menü auf Top-Ebene). */}
+      <ProviderChainSheet
+        open={chainTarget != null}
+        folderName={chainTarget?.name ?? ''}
+        chain={chain}
+        acceptedProviders={chainAccepted}
+        busy={chainBusy}
+        errorMessage={chainError}
+        onClose={() => setChainTarget(null)}
+        onSave={(next) => void handleChainSave(next)}
+      />
     </div>
   );
 }

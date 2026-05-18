@@ -145,11 +145,22 @@ export async function deleteFolder(signingKey: SigningKey, owner: string, folder
   await jsonOrThrow(res, 'deleteFolder');
 }
 
+export interface UploadCandidate {
+  position: number;
+  provider: string;
+  storage_key: string;
+  upload_url: string;
+}
+
 export interface UploadUrlResponse {
   file_id: string;
+  // Erste Chain-Position — Backwards-Compat mit Phase-1-Clients.
   storage_key: string;
   storage_provider: string;
   upload_url: string;
+  // 1224b: alle Chain-Positionen in Reihenfolge. Bei Voll-Fehler des ersten
+  // PUTs nimmt der Client den nächsten Kandidaten.
+  candidates: UploadCandidate[];
 }
 
 export async function getUploadUrl(
@@ -183,18 +194,117 @@ export async function commitFile(
     mime_type: string;
     size_bytes: number;
     storage_key: string;
+    // 1224b: tatsächlich verwendeter Provider aus der Chain (leer = Server-Fallback).
+    storage_provider?: string;
   },
 ): Promise<CloudFile> {
   const timestamp = Date.now();
-  const canonical = `cloud-file-commit|${owner}|${args.file_id}|${args.folder_id}|${args.storage_key}|${timestamp}`;
+  const storageProvider = args.storage_provider ?? '';
+  const canonical = `cloud-file-commit|${owner}|${args.file_id}|${args.folder_id}|${args.storage_key}|${storageProvider}|${timestamp}`;
   const signature = await signData(signingKey, canonical);
   const res = await fetch(`${BASE}/user-cloud-file/commit`, {
     method: 'POST',
     headers: { ...JSON_HEADERS, 'x-aregoland-id': owner },
-    body: JSON.stringify({ owner, ...args, signature, timestamp }),
+    body: JSON.stringify({ owner, ...args, storage_provider: storageProvider, signature, timestamp }),
   });
   const data = await jsonOrThrow(res, 'commitFile') as { file: CloudFile };
   return data.file;
+}
+
+// ── 1224b: Provider-Chain pro Top-Ordner ───────────────────────────────────
+
+export interface FolderProviderEntry {
+  position: number;
+  provider: string;
+  config: Record<string, unknown>;
+}
+
+export interface FolderProviderChainResponse {
+  folder_id: string;
+  providers: FolderProviderEntry[];
+  accepted_providers: string[];
+  known_providers: string[];
+  default_provider: string;
+}
+
+export async function getFolderProviderChain(
+  owner: string,
+  folderId: string,
+): Promise<FolderProviderChainResponse> {
+  const res = await fetch(`${BASE}/user-cloud-folder/${encodeURIComponent(folderId)}/providers`, {
+    headers: { 'x-aregoland-id': owner },
+  });
+  return await jsonOrThrow(res, 'getFolderProviderChain') as FolderProviderChainResponse;
+}
+
+export async function setFolderProviderChain(
+  signingKey: SigningKey,
+  owner: string,
+  folderId: string,
+  providers: Array<{ provider: string; config?: Record<string, unknown> }>,
+): Promise<FolderProviderChainResponse> {
+  const timestamp = Date.now();
+  const providerCsv = providers.map((p) => p.provider).join(',');
+  const canonical = `cloud-folder-providers|${folderId}|${owner}|${providerCsv}|${timestamp}`;
+  const signature = await signData(signingKey, canonical);
+  const res = await fetch(`${BASE}/user-cloud-folder/${encodeURIComponent(folderId)}/providers`, {
+    method: 'PUT',
+    headers: { ...JSON_HEADERS, 'x-aregoland-id': owner },
+    body: JSON.stringify({ owner, providers, signature, timestamp }),
+  });
+  return await jsonOrThrow(res, 'setFolderProviderChain') as FolderProviderChainResponse;
+}
+
+// ── 1224b: Upload mit Provider-Chain-Fallback ──────────────────────────────
+//
+// Iteriert über die Kandidaten in Reihenfolge. Bei HTTP 507 (Insufficient
+// Storage), 413 (Payload Too Large) oder bestimmten Provider-spezifischen
+// Quota-Fehlern springt der Client auf den nächsten Kandidaten. Andere
+// Fehler werden direkt weitergereicht (Netzwerk-/Auth-Probleme heilen sich
+// nicht durch Provider-Wechsel).
+//
+// Rückgabe: der Provider, in den die Datei tatsächlich geschrieben wurde.
+function isProviderFullStatus(status: number): boolean {
+  // 507 Insufficient Storage (WebDAV/S3-Provider).
+  // 413 Payload Too Large kann ein Quota-Hinweis sein, je nach Provider.
+  return status === 507 || status === 413;
+}
+
+export async function uploadBlobWithChain(
+  candidates: UploadCandidate[],
+  blob: Blob,
+  contentType: string,
+): Promise<{ provider: string; storage_key: string }> {
+  if (!candidates.length) throw new Error('upload chain leer');
+  let lastErr: unknown = null;
+  for (const candidate of candidates) {
+    try {
+      const res = await fetch(candidate.upload_url, {
+        method: 'PUT',
+        headers: { 'Content-Type': contentType },
+        body: blob,
+      });
+      if (res.ok) {
+        return { provider: candidate.provider, storage_key: candidate.storage_key };
+      }
+      if (isProviderFullStatus(res.status)) {
+        console.warn(`[Cloud-1224b] Provider ${candidate.provider} voll (HTTP ${res.status}) — nächster Kandidat`);
+        lastErr = new Error(`provider_full:${candidate.provider}:${res.status}`);
+        continue;
+      }
+      // Anderes Problem — abbrechen, nicht weiterprobieren.
+      const text = await res.text().catch(() => '');
+      throw new Error(`upload PUT failed (${candidate.provider}): status ${res.status} ${text.slice(0, 200)}`);
+    } catch (err) {
+      // Netzwerk-Fehler / sonstige Throws: erste Position fail → nächster Versuch
+      // wäre potentiell ein anderer Endpoint, also vorsichtig fortsetzen.
+      lastErr = err;
+      console.warn(`[Cloud-1224b] Provider ${candidate.provider} Fehler:`, err);
+    }
+  }
+  throw lastErr instanceof Error
+    ? lastErr
+    : new Error('upload failed across all chain candidates');
 }
 
 export async function getDownloadUrl(owner: string, fileId: string): Promise<string> {

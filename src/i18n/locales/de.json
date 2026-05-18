@@ -1276,7 +1276,23 @@
     "download": "Herunterladen",
     "create": "Anlegen",
     "confirmDeleteFolder": "Soll der Ordner \"{{name}}\" mit allem Inhalt gelöscht werden?",
-    "confirmDeleteFile": "Soll die Datei \"{{name}}\" gelöscht werden?"
+    "confirmDeleteFile": "Soll die Datei \"{{name}}\" gelöscht werden?",
+    "providers": {
+      "title": "Anbieter verwalten",
+      "menuLabel": "Anbieter verwalten",
+      "descriptionFor": "Reihenfolge der Speicher-Anbieter für „{{folder}}\". Beim Hochladen probiert Aregoland Anbieter 1, bei voll Anbieter 2, …",
+      "empty": "Noch kein Anbieter — füg einen hinzu.",
+      "add": "Anbieter hinzufügen",
+      "remove": "{{provider}} entfernen",
+      "moveUp": "Anbieter Nr. {{position}} nach oben",
+      "moveDown": "Anbieter Nr. {{position}} nach unten",
+      "listAria": "Anbieter-Reihenfolge",
+      "pickProvider": "Anbieter wählen",
+      "comingSoonHint": "Weitere Anbieter (OneDrive, Google Drive, NextCloud, eigener S3 …) folgen in den nächsten Wellen.",
+      "saving": "Speichere …",
+      "loadFailed": "Konnte die Anbieter-Liste nicht laden.",
+      "saveFailed": "Speichern fehlgeschlagen."
+    }
   },
   "spaceCloud": {
     "noAccess": "Du brauchst eine Rolle im Haus, um die Dateien zu sehen. Frag den Gründer.",

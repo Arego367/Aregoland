@@ -224,10 +224,11 @@ async function run() {
   }
 
   // commit: wir simulieren einen erfolgreichen Upload (Storage-Inhalt egal).
+  // 1224b: kanonische Signatur enthält jetzt einen Provider-Slot (leer = Server-Default).
   const fileId = uploadResp.file_id || `cfile-manual-${Date.now()}`;
   const storageKey = uploadResp.storage_key || `user-cloud/${OWNER}/${fileId}`;
   ts = Date.now();
-  canonical = `cloud-file-commit|${OWNER}|${fileId}|${sub.id}|${storageKey}|${ts}`;
+  canonical = `cloud-file-commit|${OWNER}|${fileId}|${sub.id}|${storageKey}||${ts}`;
   sig = await signCanonical(ownerIdentity.privateKey, canonical);
   res = await fetch(`${BASE}/user-cloud-file/commit`, {
     method: 'POST',
@@ -235,7 +236,7 @@ async function run() {
     body: JSON.stringify({
       owner: OWNER, file_id: fileId, folder_id: sub.id,
       name: 'urlaub.jpg', mime_type: 'image/jpeg', size_bytes: 2048,
-      storage_key: storageKey,
+      storage_key: storageKey, storage_provider: '',
       signature: sig, timestamp: ts,
     }),
   });
@@ -244,7 +245,7 @@ async function run() {
   const committed = (await res.json()).file;
   assertEq(committed.id, fileId, 'commit file_id');
   assertEq(committed.size_bytes, 2048, 'commit size');
-  console.log('  ✓ Datei-Commit');
+  console.log('  ✓ Datei-Commit (mit leerem Provider-Slot — Server-Default)');
 
   // GET Datei-Liste
   res = await fetch(`${BASE}/user-cloud-file?folder_id=${encodeURIComponent(sub.id)}`, {
@@ -296,7 +297,7 @@ async function run() {
   ts = Date.now();
   const fileId2 = `cfile-tree-${Date.now()}`;
   const storageKey2 = `user-cloud/${OWNER}/${fileId2}`;
-  canonical = `cloud-file-commit|${OWNER}|${fileId2}|${sub.id}|${storageKey2}|${ts}`;
+  canonical = `cloud-file-commit|${OWNER}|${fileId2}|${sub.id}|${storageKey2}||${ts}`;
   sig = await signCanonical(ownerIdentity.privateKey, canonical);
   res = await fetch(`${BASE}/user-cloud-file/commit`, {
     method: 'POST',
@@ -304,7 +305,8 @@ async function run() {
     body: JSON.stringify({
       owner: OWNER, file_id: fileId2, folder_id: sub.id,
       name: 'tree.bin', mime_type: 'application/octet-stream', size_bytes: 1,
-      storage_key: storageKey2, signature: sig, timestamp: ts,
+      storage_key: storageKey2, storage_provider: '',
+      signature: sig, timestamp: ts,
     }),
   });
   assertEq(res.status, 200, 'second commit status');
@@ -415,7 +417,7 @@ async function run() {
 
   ts = Date.now();
   const badKey = `user-cloud/${STRANGER}/cfile-evil`; // Owner != Caller
-  canonical = `cloud-file-commit|${OWNER}|cfile-evil|${tmp.id}|${badKey}|${ts}`;
+  canonical = `cloud-file-commit|${OWNER}|cfile-evil|${tmp.id}|${badKey}||${ts}`;
   sig = await signCanonical(ownerIdentity.privateKey, canonical);
   res = await fetch(`${BASE}/user-cloud-file/commit`, {
     method: 'POST',
@@ -423,13 +425,157 @@ async function run() {
     body: JSON.stringify({
       owner: OWNER, file_id: 'cfile-evil', folder_id: tmp.id,
       name: 'evil.bin', mime_type: 'application/octet-stream', size_bytes: 1,
-      storage_key: badKey, signature: sig, timestamp: ts,
+      storage_key: badKey, storage_provider: '',
+      signature: sig, timestamp: ts,
     }),
   });
   assertJsonContentType(res, 'commit bad key');
   assertEq(res.status, 400, 'commit bad key status');
   assertEq((await res.json()).error, 'storage_key_owner_mismatch', 'storage_key_owner_mismatch error');
   console.log('  ✓ Negativ: Storage-Key-Owner-Mismatch → 400');
+
+  // ── 8) Provider-Chain pro Top-Ordner (1224b) ────────────────────────────
+  //
+  // Migrierter Top-Ordner hat genau einen Eintrag (`aregoland-hetzner`, Position 0).
+  // Wir setzen die Chain um, der Server-Resolver liefert die neue Reihenfolge.
+  // Da Sub c/d noch nicht draußen sind, ist `aregoland-hetzner` der einzig
+  // akzeptierte Provider — die Chain mit zwei aregoland-hetzner-Einträgen ist
+  // semantisch redundant, prüft aber das Chain-Verhalten am Server.
+
+  // Top-Ordner neu anlegen (alles vorher wurde gelöscht).
+  let cts = Date.now();
+  let ccanon = `cloud-folder-create|${OWNER}|ChainTop||${cts}`;
+  let csig = await signCanonical(ownerIdentity.privateKey, ccanon);
+  res = await fetch(`${BASE}/user-cloud-folder`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'x-aregoland-id': OWNER },
+    body: JSON.stringify({ owner: OWNER, name: 'ChainTop', signature: csig, timestamp: cts }),
+  });
+  assertEq(res.status, 200, 'chain top folder create');
+  const chainTop = (await res.json()).folder;
+
+  // 8a) GET liefert Migration-Default-Chain (1 Eintrag, aregoland-hetzner).
+  res = await fetch(`${BASE}/user-cloud-folder/${chainTop.id}/providers`, {
+    headers: { 'x-aregoland-id': OWNER },
+  });
+  assertJsonContentType(res, 'GET chain initial');
+  assertEq(res.status, 200, 'GET chain initial status');
+  let chainBody = await res.json();
+  assertEq(chainBody.providers.length, 1, 'initial chain has one entry');
+  assertEq(chainBody.providers[0].provider, 'aregoland-hetzner', 'initial chain provider');
+  assertEq(chainBody.providers[0].position, 0, 'initial chain position');
+  assertTrue(chainBody.accepted_providers.includes('aregoland-hetzner'), 'accepted includes default');
+  console.log('  ✓ Chain: Migration-Default sichtbar');
+
+  // 8b) PUT setzt eine 2-Eintrag-Chain.
+  cts = Date.now();
+  const providerCsv = 'aregoland-hetzner,aregoland-hetzner';
+  ccanon = `cloud-folder-providers|${chainTop.id}|${OWNER}|${providerCsv}|${cts}`;
+  csig = await signCanonical(ownerIdentity.privateKey, ccanon);
+  res = await fetch(`${BASE}/user-cloud-folder/${chainTop.id}/providers`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', 'x-aregoland-id': OWNER },
+    body: JSON.stringify({
+      owner: OWNER,
+      providers: [
+        { provider: 'aregoland-hetzner', config: {} },
+        { provider: 'aregoland-hetzner', config: {} },
+      ],
+      signature: csig, timestamp: cts,
+    }),
+  });
+  assertJsonContentType(res, 'PUT chain');
+  assertEq(res.status, 200, 'PUT chain status');
+  chainBody = await res.json();
+  assertEq(chainBody.providers.length, 2, 'chain has 2 entries after PUT');
+  console.log('  ✓ Chain: PUT setzt 2-Eintrag-Chain');
+
+  // 8c) upload-url liefert `candidates`.
+  cts = Date.now();
+  ccanon = `cloud-file-upload-url|${OWNER}|${chainTop.id}|${cts}`;
+  csig = await signCanonical(ownerIdentity.privateKey, ccanon);
+  res = await fetch(`${BASE}/user-cloud-file/upload-url`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'x-aregoland-id': OWNER },
+    body: JSON.stringify({
+      owner: OWNER, folder_id: chainTop.id,
+      mime_type: 'application/octet-stream',
+      signature: csig, timestamp: cts,
+    }),
+  });
+  assertJsonContentType(res, 'POST upload-url chain');
+  const chainUpload = await res.json();
+  if (res.status === 200) {
+    assertTrue(Array.isArray(chainUpload.candidates), 'candidates is array');
+    assertEq(chainUpload.candidates.length, 2, 'candidates count matches chain');
+    assertEq(chainUpload.candidates[0].provider, 'aregoland-hetzner', 'candidate 0 provider');
+    console.log('  ✓ Chain: upload-url liefert 2 Kandidaten');
+  } else {
+    // Null-Adapter (S3_BUCKET leer) → 500. Auth-Pfad ok.
+    assertEq(res.status, 500, 'chain upload-url null-adapter status');
+    console.log('  ✓ Chain: upload-url Null-Adapter (Auth-Pfad ok)');
+  }
+
+  // 8d) Commit mit storage_provider akzeptiert + persistiert ihn.
+  const fileChainId = `cfile-chain-${Date.now()}`;
+  const storageKeyChain = `user-cloud/${OWNER}/${fileChainId}`;
+  cts = Date.now();
+  ccanon = `cloud-file-commit|${OWNER}|${fileChainId}|${chainTop.id}|${storageKeyChain}|aregoland-hetzner|${cts}`;
+  csig = await signCanonical(ownerIdentity.privateKey, ccanon);
+  res = await fetch(`${BASE}/user-cloud-file/commit`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'x-aregoland-id': OWNER },
+    body: JSON.stringify({
+      owner: OWNER, file_id: fileChainId, folder_id: chainTop.id,
+      name: 'chain.bin', mime_type: 'application/octet-stream', size_bytes: 4,
+      storage_key: storageKeyChain, storage_provider: 'aregoland-hetzner',
+      signature: csig, timestamp: cts,
+    }),
+  });
+  assertJsonContentType(res, 'commit with provider');
+  assertEq(res.status, 200, 'commit with provider status');
+  const committedChain = (await res.json()).file;
+  assertEq(committedChain.storage_provider, 'aregoland-hetzner', 'commit stored provider');
+  console.log('  ✓ Chain: Commit mit explizitem storage_provider');
+
+  // 8e) Provider-Spoof: signiert mit leerem Slot, sendet aber konkreten Wert
+  // → invalid_signature.
+  const fileSpoofId = `cfile-spoof-${Date.now()}`;
+  const storageKeySpoof = `user-cloud/${OWNER}/${fileSpoofId}`;
+  cts = Date.now();
+  ccanon = `cloud-file-commit|${OWNER}|${fileSpoofId}|${chainTop.id}|${storageKeySpoof}||${cts}`;
+  csig = await signCanonical(ownerIdentity.privateKey, ccanon);
+  res = await fetch(`${BASE}/user-cloud-file/commit`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'x-aregoland-id': OWNER },
+    body: JSON.stringify({
+      owner: OWNER, file_id: fileSpoofId, folder_id: chainTop.id,
+      name: 'spoof.bin', mime_type: 'application/octet-stream', size_bytes: 1,
+      storage_key: storageKeySpoof, storage_provider: 'aregoland-hetzner',
+      signature: csig, timestamp: cts,
+    }),
+  });
+  assertEq(res.status, 401, 'commit provider-spoof status');
+  assertEq((await res.json()).error, 'invalid_signature', 'commit provider-spoof error');
+  console.log('  ✓ Chain: Provider-Spoof bei alter Signatur scheitert');
+
+  // 8f) PUT mit unbekanntem Provider → 400.
+  cts = Date.now();
+  const badCsv = 'frei-erfunden';
+  ccanon = `cloud-folder-providers|${chainTop.id}|${OWNER}|${badCsv}|${cts}`;
+  csig = await signCanonical(ownerIdentity.privateKey, ccanon);
+  res = await fetch(`${BASE}/user-cloud-folder/${chainTop.id}/providers`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', 'x-aregoland-id': OWNER },
+    body: JSON.stringify({
+      owner: OWNER,
+      providers: [{ provider: 'frei-erfunden', config: {} }],
+      signature: csig, timestamp: cts,
+    }),
+  });
+  assertEq(res.status, 400, 'PUT chain bad provider status');
+  assertEq((await res.json()).error, 'provider_not_accepted', 'PUT chain bad provider error');
+  console.log('  ✓ Chain: unbekannter Provider → 400');
 }
 
 let failed = false;

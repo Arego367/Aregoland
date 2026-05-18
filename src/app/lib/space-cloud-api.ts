@@ -164,11 +164,20 @@ export async function deleteSpaceFolder(
   await jsonOrThrow(res, 'deleteSpaceFolder');
 }
 
+export interface SpaceUploadCandidate {
+  position: number;
+  provider: string;
+  storage_key: string;
+  upload_url: string;
+}
+
 export interface SpaceUploadUrlResponse {
   file_id: string;
   storage_key: string;
   storage_provider: string;
   upload_url: string;
+  /** 1224b: alle Chain-Positionen in Reihenfolge. */
+  candidates: SpaceUploadCandidate[];
 }
 
 export async function getSpaceUploadUrl(
@@ -208,11 +217,14 @@ export async function commitSpaceFile(
     storage_key: string;
     /** 1224a: MLS-Epoch der Verschlüsselung — `null`/`undefined` = Klartext-Upload. */
     mls_epoch?: number | null;
+    /** 1224b: tatsächlich verwendeter Provider aus der Chain (leer = Server-Fallback). */
+    storage_provider?: string;
   },
 ): Promise<SpaceCloudFile> {
   const timestamp = Date.now();
   const epochCanon = args.mls_epoch == null ? '' : String(args.mls_epoch);
-  const canonical = `space-cloud-file-commit|${spaceId}|${actor}|${args.file_id}|${args.folder_id}|${args.storage_key}|${epochCanon}|${timestamp}`;
+  const providerCanon = args.storage_provider ?? '';
+  const canonical = `space-cloud-file-commit|${spaceId}|${actor}|${args.file_id}|${args.folder_id}|${args.storage_key}|${epochCanon}|${providerCanon}|${timestamp}`;
   const signature = await signData(signingKey, canonical);
   const res = await fetch(`${BASE}/space-cloud-file/commit`, {
     method: 'POST',
@@ -222,11 +234,109 @@ export async function commitSpaceFile(
       committed_by: actor,
       ...args,
       mls_epoch: args.mls_epoch ?? null,
+      storage_provider: providerCanon,
       signature, timestamp,
     }),
   });
   const data = await jsonOrThrow(res, 'commitSpaceFile') as { file: SpaceCloudFile };
   return data.file;
+}
+
+// ── 1224b: Provider-Chain pro Haus-Top-Ordner ──────────────────────────────
+
+export interface SpaceFolderProviderEntry {
+  position: number;
+  provider: string;
+  config: Record<string, unknown>;
+}
+
+export interface SpaceFolderProviderChainResponse {
+  folder_id: string;
+  space_id: string;
+  providers: SpaceFolderProviderEntry[];
+  accepted_providers: string[];
+  known_providers: string[];
+  default_provider: string;
+}
+
+export async function getSpaceFolderProviderChain(
+  actor: string,
+  spaceId: string,
+  folderId: string,
+): Promise<SpaceFolderProviderChainResponse> {
+  const params = new URLSearchParams({ space_id: spaceId });
+  const res = await fetch(
+    `${BASE}/space-cloud-folder/${encodeURIComponent(folderId)}/providers?${params.toString()}`,
+    { headers: { 'x-aregoland-id': actor } },
+  );
+  return await jsonOrThrow(res, 'getSpaceFolderProviderChain') as SpaceFolderProviderChainResponse;
+}
+
+export async function setSpaceFolderProviderChain(
+  signingKey: SigningKey,
+  actor: string,
+  spaceId: string,
+  folderId: string,
+  providers: Array<{ provider: string; config?: Record<string, unknown> }>,
+): Promise<SpaceFolderProviderChainResponse> {
+  const timestamp = Date.now();
+  const providerCsv = providers.map((p) => p.provider).join(',');
+  const canonical = `space-cloud-folder-providers|${spaceId}|${folderId}|${actor}|${providerCsv}|${timestamp}`;
+  const signature = await signData(signingKey, canonical);
+  const res = await fetch(
+    `${BASE}/space-cloud-folder/${encodeURIComponent(folderId)}/providers`,
+    {
+      method: 'PUT',
+      headers: { ...JSON_HEADERS, 'x-aregoland-id': actor },
+      body: JSON.stringify({
+        space_id: spaceId,
+        updated_by: actor,
+        providers,
+        signature, timestamp,
+      }),
+    },
+  );
+  return await jsonOrThrow(res, 'setSpaceFolderProviderChain') as SpaceFolderProviderChainResponse;
+}
+
+// ── 1224b: Upload mit Chain-Fallback (Haus-Wolke) ──────────────────────────
+
+function isProviderFullStatusSpace(status: number): boolean {
+  return status === 507 || status === 413;
+}
+
+export async function uploadBlobToSpaceChain(
+  candidates: SpaceUploadCandidate[],
+  blob: Blob,
+  contentType: string,
+): Promise<{ provider: string; storage_key: string }> {
+  if (!candidates.length) throw new Error('space upload chain leer');
+  let lastErr: unknown = null;
+  for (const candidate of candidates) {
+    try {
+      const res = await fetch(candidate.upload_url, {
+        method: 'PUT',
+        headers: { 'Content-Type': contentType },
+        body: blob,
+      });
+      if (res.ok) {
+        return { provider: candidate.provider, storage_key: candidate.storage_key };
+      }
+      if (isProviderFullStatusSpace(res.status)) {
+        console.warn(`[SpaceCloud-1224b] Provider ${candidate.provider} voll (HTTP ${res.status}) — nächster Kandidat`);
+        lastErr = new Error(`provider_full:${candidate.provider}:${res.status}`);
+        continue;
+      }
+      const text = await res.text().catch(() => '');
+      throw new Error(`space upload PUT failed (${candidate.provider}): status ${res.status} ${text.slice(0, 200)}`);
+    } catch (err) {
+      lastErr = err;
+      console.warn(`[SpaceCloud-1224b] Provider ${candidate.provider} Fehler:`, err);
+    }
+  }
+  throw lastErr instanceof Error
+    ? lastErr
+    : new Error('space upload failed across all chain candidates');
 }
 
 export async function getSpaceDownloadUrl(actor: string, spaceId: string, fileId: string): Promise<string> {
