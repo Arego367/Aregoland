@@ -14,6 +14,8 @@ import {
   ShieldAlert,
   AlertOctagon,
   Star,
+  Cloud,
+  CloudOff,
 } from "lucide-react";
 import * as AlertDialog from "@radix-ui/react-alert-dialog";
 import {
@@ -22,11 +24,15 @@ import {
   unlinkDevice,
   setLinkedDeviceName,
   setMainDevice,
+  setCloudDeviceMode,
+  resolveCloudDeviceMode,
   reportDeviceStolen,
   loadIdentity,
   getEudiHash,
   type LinkedDevice,
+  type CloudDeviceMode,
 } from "@/app/auth/identity";
+import { clearOwnCache } from "@/app/lib/cloud-file-cache";
 
 // Aufgabe 1175b: einmalig dismissbarer Hinweis-Banner „Always-Online-Empfehlung"
 // beim ersten Mal-Sehen der Geräte-Liste. Nach Schließen kommt er nicht wieder.
@@ -55,6 +61,10 @@ export default function DevicesTab({ onBack, onNavigateFsk }: DevicesTabProps) {
   const [mainDeviceBannerVisible, setMainDeviceBannerVisible] = useState<boolean>(
     () => localStorage.getItem(MAIN_DEVICE_BANNER_DISMISSED_KEY) !== '1'
   );
+  // Aufgabe 1226a: Wolke-Modus-Wechsel — Bestätigungsdialog speichert das Ziel
+  // + den geplanten neuen Modus. Beim Speicher → Abbild räumt der Client den
+  // lokalen Cache, deshalb braucht es eine bewusste Bestätigung.
+  const [cloudModeTarget, setCloudModeTarget] = useState<{ id: string; nextMode: CloudDeviceMode } | null>(null);
 
   const ownIdentity = loadIdentity();
   const ownAregolandId = ownIdentity?.aregolandId ?? null;
@@ -84,6 +94,13 @@ export default function DevicesTab({ onBack, onNavigateFsk }: DevicesTabProps) {
     const handler = () => { refresh(); };
     window.addEventListener('aregoland-main-device-changed', handler);
     return () => window.removeEventListener('aregoland-main-device-changed', handler);
+  }, [refresh]);
+
+  // Aufgabe 1226a: Live-Reload bei `cloud_device_mode_changed`-Broadcast.
+  useEffect(() => {
+    const handler = () => { refresh(); };
+    window.addEventListener('aregoland-cloud-device-mode-changed', handler);
+    return () => window.removeEventListener('aregoland-cloud-device-mode-changed', handler);
   }, [refresh]);
 
   const startRename = (device: LinkedDevice) => {
@@ -153,6 +170,33 @@ export default function DevicesTab({ onBack, onNavigateFsk }: DevicesTabProps) {
   const dismissMainDeviceBanner = () => {
     localStorage.setItem(MAIN_DEVICE_BANNER_DISMISSED_KEY, '1');
     setMainDeviceBannerVisible(false);
+  };
+
+  // Aufgabe 1226a: Wolke-Modus pro Gerät umstellen. Bei Wechsel auf 'mirror'
+  // auf dem eigenen Gerät: lokalen Cache räumen — passt zum Modus, und der
+  // Nutzer hat erwartet, dass die Wolke-Bytes weg sind.
+  const requestCloudModeChange = (device: LinkedDevice, nextMode: CloudDeviceMode) => {
+    const current = resolveCloudDeviceMode(device);
+    if (current === nextMode) return;
+    setCloudModeTarget({ id: device.aregolandId, nextMode });
+  };
+  const confirmCloudModeChange = async () => {
+    if (!cloudModeTarget) return;
+    setBusyId(cloudModeTarget.id);
+    try {
+      await setCloudDeviceMode(cloudModeTarget.id, cloudModeTarget.nextMode);
+      // Wechsel auf 'mirror' für das eigene Gerät: Cache räumen (sonst hängen
+      // die Bytes weiterhin auf der Disk, obwohl der Modus „nur Abbild" sagt).
+      if (cloudModeTarget.id === ownAregolandId && cloudModeTarget.nextMode === 'mirror') {
+        try { await clearOwnCache(); } catch {}
+      }
+      setCloudModeTarget(null);
+      await refresh();
+    } catch {
+      setError("Wolke-Modus-Wechsel fehlgeschlagen.");
+    } finally {
+      setBusyId(null);
+    }
   };
 
   const openStolenFlow = (device: LinkedDevice) => {
@@ -435,6 +479,37 @@ export default function DevicesTab({ onBack, onNavigateFsk }: DevicesTabProps) {
 
                         {!isRenaming && (
                           <div className="mt-3 flex flex-wrap gap-2">
+                            {/* Aufgabe 1226a: Wolke-Modus-Toggle pro Gerät.
+                                Default Hauptgerät='Speicher', Rest='Abbild';
+                                jedes verknüpfte Gerät darf es für jedes andere
+                                umstellen, weil EUDI-Trust-Domain. */}
+                            {(() => {
+                              const mode = resolveCloudDeviceMode(device);
+                              const isStorage = mode === 'storage';
+                              const nextMode: CloudDeviceMode = isStorage ? 'mirror' : 'storage';
+                              return (
+                                <button
+                                  type="button"
+                                  onClick={() => requestCloudModeChange(device, nextMode)}
+                                  disabled={busy || device.isSeparated}
+                                  className={`text-xs px-3 py-1.5 rounded-lg flex items-center gap-1.5 border transition-colors min-h-[44px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-400 ${
+                                    isStorage
+                                      ? 'bg-teal-500/20 border-teal-500/40 text-teal-100 hover:bg-teal-500/30'
+                                      : 'bg-gray-700/40 border-gray-600/60 text-gray-200 hover:bg-teal-500/15 hover:border-teal-500/40 hover:text-teal-100'
+                                  }`}
+                                  aria-pressed={isStorage}
+                                  aria-label={isStorage
+                                    ? `Wolke-Inhalte auf „${device.deviceName?.trim() || idSuffix(device.aregolandId)}" speichern — jetzt aktiv. Klick: auf nur Abbild umstellen.`
+                                    : `Wolke-Inhalte auf „${device.deviceName?.trim() || idSuffix(device.aregolandId)}" speichern — gerade nur Abbild. Klick: aktivieren.`}
+                                  title={isStorage
+                                    ? "Volle Datei lokal — Wolke-Inhalte werden auf diesem Gerät gespeichert."
+                                    : "Nur Vorschau + Metadaten — die Datei liegt anderswo."}
+                                >
+                                  {isStorage ? <Cloud size={12} /> : <CloudOff size={12} />}
+                                  {isStorage ? 'Wolke speichern' : 'Nur Abbild'}
+                                </button>
+                              );
+                            })()}
                             {/* Aufgabe 1175b: Radio „Als Hauptgerät" pro Zeile.
                                 Bei Klick öffnet sich der Confirmation-Dialog
                                 (Wechsel triggert in 1175c eine Sender-Keys-Neuverteilung). */}
@@ -575,6 +650,69 @@ export default function DevicesTab({ onBack, onNavigateFsk }: DevicesTabProps) {
                       <button
                         disabled={busy}
                         className="w-full bg-gray-800 hover:bg-gray-700 disabled:opacity-50 text-white font-medium py-3 px-4 rounded-xl transition-colors border border-gray-700"
+                      >
+                        Abbrechen
+                      </button>
+                    </AlertDialog.Cancel>
+                  </div>
+                </>
+              );
+            })()}
+          </AlertDialog.Content>
+        </AlertDialog.Portal>
+      </AlertDialog.Root>
+
+      {/* Aufgabe 1226a: Wolke-Modus-Wechsel — Bestätigungsdialog. Beim Wechsel
+          auf 'mirror' für das eigene Gerät: lokaler Cache wird geräumt; das
+          ist nicht-destruktiv (die Datei liegt weiter in der Cloud), aber der
+          Nutzer soll wissen, dass der schnelle Offline-Zugriff dann weg ist. */}
+      <AlertDialog.Root
+        open={cloudModeTarget !== null}
+        onOpenChange={(next) => {
+          if (next) return;
+          if (busyId === cloudModeTarget?.id) return;
+          setCloudModeTarget(null);
+        }}
+      >
+        <AlertDialog.Portal>
+          <AlertDialog.Overlay className="fixed inset-0 bg-black/70 backdrop-blur-sm z-50" />
+          <AlertDialog.Content className="fixed left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 z-50 w-[90vw] max-w-sm bg-gray-900 border border-gray-700 rounded-2xl p-6 shadow-2xl">
+            <div className="flex justify-center mb-4">
+              <div className="bg-teal-500/15 p-4 rounded-2xl">
+                {cloudModeTarget?.nextMode === 'storage'
+                  ? <Cloud size={32} className="text-teal-300" />
+                  : <CloudOff size={32} className="text-teal-300" />}
+              </div>
+            </div>
+            {(() => {
+              const target = cloudModeTarget;
+              const targetDevice = devices.find(d => d.aregolandId === target?.id);
+              const label = targetDevice?.deviceName?.trim() || (target ? `Gerät …${idSuffix(target.id)}` : '');
+              const busy = busyId === target?.id;
+              const toStorage = target?.nextMode === 'storage';
+              return (
+                <>
+                  <AlertDialog.Title className="text-lg font-bold text-white text-center mb-2">
+                    {toStorage ? 'Wolke speichern?' : 'Auf „nur Abbild" umstellen?'}
+                  </AlertDialog.Title>
+                  <AlertDialog.Description className="text-sm text-gray-400 text-center leading-relaxed mb-6">
+                    {toStorage
+                      ? `„${label}" hält ab jetzt die Wolke-Dateien lokal — beim nächsten Lesen sind sie sofort da, auch ohne Internet.`
+                      : `„${label}" zeigt nur noch Vorschau und Metadaten. Die Dateien liegen weiter in der Wolke; sie werden vom Gerät runtergeräumt. Beim nächsten Lesen wird wieder aus der Wolke geholt.`}
+                  </AlertDialog.Description>
+                  <div className="flex flex-col gap-2">
+                    <button
+                      onClick={confirmCloudModeChange}
+                      disabled={busy}
+                      className="w-full bg-teal-600 hover:bg-teal-500 disabled:opacity-50 text-white font-semibold py-3 px-4 rounded-xl transition-colors flex items-center justify-center gap-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-400"
+                    >
+                      {busy && <Loader2 size={16} className="animate-spin" />}
+                      {toStorage ? 'Speichern aktivieren' : 'Auf Abbild umstellen'}
+                    </button>
+                    <AlertDialog.Cancel asChild>
+                      <button
+                        disabled={busy}
+                        className="w-full bg-gray-800 hover:bg-gray-700 disabled:opacity-50 text-white font-medium py-3 px-4 rounded-xl transition-colors border border-gray-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gray-400"
                       >
                         Abbrechen
                       </button>

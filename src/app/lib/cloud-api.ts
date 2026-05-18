@@ -402,3 +402,39 @@ export async function createFileBookmark(
   const data = await jsonOrThrow(res, 'createFileBookmark') as { file: CloudFile };
   return data.file;
 }
+
+// ── 1226a: Replica-Bookkeeping (Card 10.12) ────────────────────────────────
+
+export interface CloudFileReplica {
+  aregoland_id: string;
+  status: 'cached' | 'dropped';
+  updated_at: string;
+  device_name: string | null;
+  online: boolean;
+}
+
+/** Liste der Geräte mit lokalem Cache der Datei, inkl. Online-Status. */
+export async function listFileReplicas(owner: string, fileId: string): Promise<CloudFileReplica[]> {
+  const url = `${BASE}/user-cloud-file/replicas?file_id=${encodeURIComponent(fileId)}`;
+  const res = await fetch(url, { headers: { 'x-aregoland-id': owner } });
+  const data = await jsonOrThrow(res, 'listFileReplicas') as { replicas?: CloudFileReplica[] };
+  return Array.isArray(data.replicas) ? data.replicas : [];
+}
+
+/**
+ * Meldet eigenen Cache-Status für eine Datei. 'cached' = Datei liegt jetzt
+ * lokal im IndexedDB, 'dropped' = wurde wieder rausgeworfen (Quota / Modus-
+ * Wechsel / manuelles Löschen).
+ */
+export async function reportFileReplica(
+  owner: string,
+  fileId: string,
+  status: 'cached' | 'dropped',
+): Promise<void> {
+  const res = await fetch(`${BASE}/user-cloud-file/replica`, {
+    method: 'POST',
+    headers: { ...JSON_HEADERS, 'x-aregoland-id': owner },
+    body: JSON.stringify({ owner, file_id: fileId, status }),
+  });
+  await jsonOrThrow(res, 'reportFileReplica');
+}

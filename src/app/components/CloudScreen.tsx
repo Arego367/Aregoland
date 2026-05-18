@@ -22,18 +22,26 @@ import {
   MoreVertical, FolderPlus, Settings, Upload, Pencil, Trash2, Download,
   FolderInput, ChevronRight, Loader2, X,
 } from 'lucide-react';
-import { loadIdentity, getSigningKey } from '@/app/auth/identity';
+import { loadIdentity, getSigningKey, getOwnCloudDeviceMode } from '@/app/auth/identity';
 import {
   listFolders, listFiles, createFolder, renameFolder, moveFolder, deleteFolder,
   getUploadUrl, commitFile, getDownloadUrl, deleteFile, uploadBlobWithChain,
   getFolderProviderChain, setFolderProviderChain, testCloudProviderConnection,
   setFolderBookmarkMode, createFileBookmark,
+  listFileReplicas, reportFileReplica,
   type CloudFolder, type CloudFile,
 } from '@/app/lib/cloud-api';
 import {
   listProviderAccounts, type CloudProviderAccount,
 } from '@/app/lib/cloud-provider-api';
 import { encryptForUpload, decryptDownload, plaintextSizeFromEncrypted } from '@/app/lib/cloud-crypto';
+import {
+  getCachedFile, putCachedFile, dropCachedFile,
+} from '@/app/lib/cloud-file-cache';
+import {
+  broadcastCloudFileAdded, broadcastCloudFileRemoved,
+  CLOUD_FILE_ADDED_EVENT, CLOUD_FILE_REMOVED_EVENT,
+} from '@/app/lib/cloud-file-sync';
 import {
   ProviderChainSheet, type ProviderChainEntry, type WalletAccountSummary,
 } from '@/app/components/ProviderChainSheet';
@@ -167,6 +175,19 @@ export default function CloudScreen({ onBack }: CloudScreenProps) {
 
   useEffect(() => { void reload(); }, [reload]);
 
+  // Aufgabe 1226a: Multi-Device-Sync — wenn ein verknüpftes Gerät eine Datei
+  // hinzufügt oder löscht, refresht die Liste hier automatisch. Der Listener
+  // wird einmal pro CloudScreen-Mount registriert.
+  useEffect(() => {
+    const handler = () => { void reload(); };
+    window.addEventListener(CLOUD_FILE_ADDED_EVENT, handler);
+    window.addEventListener(CLOUD_FILE_REMOVED_EVENT, handler);
+    return () => {
+      window.removeEventListener(CLOUD_FILE_ADDED_EVENT, handler);
+      window.removeEventListener(CLOUD_FILE_REMOVED_EVENT, handler);
+    };
+  }, [reload]);
+
   // 1224c: Wallet-Accounts initial laden, damit der Provider-Chain-Sheet bei
   // Account-basierten Providern direkt den Picker zeigen kann.
   const reloadWalletAccounts = useCallback(async () => {
@@ -295,6 +316,27 @@ export default function CloudScreen({ onBack }: CloudScreenProps) {
         storage_key: result.storage_key,
         storage_provider: result.provider,
       });
+      // Aufgabe 1226a: Den verschlüsselten Blob lokal cachen — beim Lesen
+      // wird er direkt aus IndexedDB geholt, ohne Cloud-Roundtrip. Server
+      // hat den Replica-Eintrag schon (siehe upsertCloudFileReplica im
+      // /commit-Endpoint). Bei Quota-Fehler: 'dropped' nachmelden, damit
+      // andere Geräte wissen, dass diese Datei nicht von hier abgeholt
+      // werden kann.
+      try {
+        await putCachedFile(upload.file_id, encrypted, 'application/octet-stream');
+      } catch (cacheErr) {
+        console.warn('[Cloud-1226a] Cache-Write fehlgeschlagen, Bookkeeping korrigieren:', cacheErr);
+        try { await reportFileReplica(owner, upload.file_id, 'dropped'); } catch {}
+      }
+      // Multi-Device-Broadcast — andere verknüpfte Geräte bekommen den
+      // Eintrag in der File-Liste sofort zu sehen (Reload-Trigger).
+      broadcastCloudFileAdded({
+        fileId: upload.file_id,
+        folderId: currentParentId,
+        name: file.name,
+        mimeType: file.type || 'application/octet-stream',
+        sizeBytes: encrypted.size,
+      });
       await reload();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'upload_failed');
@@ -314,10 +356,33 @@ export default function CloudScreen({ onBack }: CloudScreenProps) {
     setBusy(`download-${file.id}`);
     setError(null);
     try {
-      const url = await getDownloadUrl(owner, file.id);
-      const res = await fetch(url);
-      if (!res.ok) throw new Error(`download_get_${res.status}`);
-      const encrypted = await res.blob();
+      // Aufgabe 1226a: erst Cache, dann Cloud. Cache-Treffer = sofort öffnen,
+      // kein Cloud-Roundtrip. Cache-Miss = via existierender Provider-Kette.
+      let encrypted: Blob | null = await getCachedFile(file.id);
+      const cacheHit = encrypted !== null;
+      if (!encrypted) {
+        const url = await getDownloadUrl(owner, file.id);
+        const res = await fetch(url);
+        if (!res.ok) {
+          // „Ehrliche Meldung" — gibt es überhaupt jemanden, der die Datei
+          // gerade halten könnte? Replicas-Liste fragen, damit wir dem
+          // Nutzer sagen können, *wo* die Datei nur noch liegt.
+          let detail = `download_get_${res.status}`;
+          try {
+            const replicas = await listFileReplicas(owner, file.id);
+            const onlineCacheHosts = replicas.filter(r => r.status === 'cached' && r.online);
+            const offlineCacheHosts = replicas.filter(r => r.status === 'cached' && !r.online);
+            if (onlineCacheHosts.length === 0 && offlineCacheHosts.length > 0) {
+              const names = offlineCacheHosts.map(r => r.device_name || r.aregoland_id.slice(-8)).join(', ');
+              detail = t('cloud.replicasOffline', { devices: names });
+            } else if (onlineCacheHosts.length === 0 && offlineCacheHosts.length === 0) {
+              detail = t('cloud.noReachableSource');
+            }
+          } catch {}
+          throw new Error(detail);
+        }
+        encrypted = await res.blob();
+      }
       const plaintext = await decryptDownload(owner, encrypted);
       const blob = new Blob([plaintext], { type: file.mime_type || 'application/octet-stream' });
       const objectUrl = URL.createObjectURL(blob);
@@ -328,12 +393,24 @@ export default function CloudScreen({ onBack }: CloudScreenProps) {
       a.click();
       document.body.removeChild(a);
       setTimeout(() => URL.revokeObjectURL(objectUrl), 30_000);
+      // Aufgabe 1226a: bei Cache-Miss + Speicher-Modus → Write-Through in den
+      // Cache. Beim nächsten Lesen ist der Treffer dann lokal. Mirror-Modus
+      // greift den Cache nicht an — die Datei ist explizit „nur Abbild".
+      if (!cacheHit && encrypted) {
+        try {
+          const mode = await getOwnCloudDeviceMode();
+          if (mode === 'storage') {
+            await putCachedFile(file.id, encrypted, 'application/octet-stream');
+            try { await reportFileReplica(owner, file.id, 'cached'); } catch {}
+          }
+        } catch {}
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'download_failed');
     } finally {
       setBusy(null);
     }
-  }, [owner]);
+  }, [owner, t]);
 
   const handleRename = useCallback(async () => {
     if (!renameTarget || !signingKey || !owner) return;
@@ -402,6 +479,10 @@ export default function CloudScreen({ onBack }: CloudScreenProps) {
         await deleteFolder(signingKey, owner, entry.id);
       } else {
         await deleteFile(signingKey, owner, entry.id);
+        // Aufgabe 1226a: lokalen Cache mit weg + andere Geräte informieren,
+        // damit deren Cache auch leerläuft (sonst hängen ewig tote Bytes).
+        try { await dropCachedFile(entry.id); } catch {}
+        broadcastCloudFileRemoved(entry.id);
       }
       await reload();
     } catch (err) {

@@ -694,6 +694,175 @@ async function run() {
   assertEq(res.status, 401, 'Proxy-Upload invalid token → 401');
   assertEq((await res.json()).error, 'invalid_token', 'Proxy-Upload invalid token error');
   console.log('  ✓ Proxy: invalider Token → 401');
+
+  // ── 11) Aufgabe 1226a: Gerät-Speicher-Modus + Replica-Bookkeeping ─────────
+  //
+  // Owner und Stranger sind als EUDI-Gruppe verknüpft, damit /identity/cloud-
+  // device-mode greift. Wir testen:
+  //  - Default-Modus pro Gerät (Hauptgerät='storage', Rest='mirror')
+  //  - POST /identity/cloud-device-mode setzt Wert + listLinkedIdentities spiegelt
+  //  - Validierung: ungültiger Modus → 400, Caller nicht verknüpft → 403
+  //  - /user-cloud-file/commit erzeugt Replica-Eintrag für Commit-Caller
+  //  - GET /user-cloud-file/replicas listet die Geräte mit Online-Status
+  //  - POST /user-cloud-file/replica setzt 'dropped'-Status
+  //  - DELETE der Datei räumt Replicas mit weg
+
+  const EUDI = '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef';
+  // Eigene kurze IDs für den 1226a-Block — der /identity/link-Pfad ruft
+  // intern sanitizeId() auf, das auf 20 Zeichen kürzt; isLinkedUnderEudi
+  // matched dann nicht mehr mit OWNER/STRANGER (die ihrerseits zu lang sind).
+  const DEV_A = 'aid-1226a-dev-a';
+  const DEV_B = 'aid-1226a-dev-b';
+  // Owner + Stranger zur EUDI-Gruppe verknüpfen, damit der Cloud-Mode-Endpoint
+  // beide als „verknüpft" erkennt. /identity/link ist offen (kein Signatur-Zwang),
+  // genau wie auch im Bestand-Init benutzt.
+  res = await fetch(`${BASE}/identity/link`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ eudi_hash: EUDI, aregoland_id: DEV_A, device_name: 'DevA' }),
+  });
+  assertEq(res.status, 200, 'EUDI link DEV_A');
+  res = await fetch(`${BASE}/identity/link`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ eudi_hash: EUDI, aregoland_id: DEV_B, device_name: 'DevB' }),
+  });
+  assertEq(res.status, 200, 'EUDI link DEV_B');
+
+  // DEV_A zum Hauptgerät machen — damit ist der Default-Resolver für DEV_A
+  // 'storage', für DEV_B 'mirror'.
+  res = await fetch(`${BASE}/identity/main-device`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      eudi_hash: EUDI, aregoland_id: DEV_A, target_aregoland_id: DEV_A, device_pubkey: '',
+    }),
+  });
+  assertEq(res.status, 200, 'set DEV_A as main device');
+  let linked = (await res.json()).linked_identities;
+  const devARow = linked.find((d) => d.aregoland_id === DEV_A);
+  const devBRow = linked.find((d) => d.aregoland_id === DEV_B);
+  assertEq(devARow.cloud_device_mode, 'storage', 'DEV_A default mode storage (main)');
+  assertEq(devBRow.cloud_device_mode, 'mirror', 'DEV_B default mode mirror (non-main)');
+  console.log('  ✓ 1226a: Default-Modus pro Gerät (Hauptgerät=storage, Rest=mirror)');
+
+  // 11a) Modus explizit setzen
+  res = await fetch(`${BASE}/identity/cloud-device-mode`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      eudi_hash: EUDI, aregoland_id: DEV_A, target_aregoland_id: DEV_B, mode: 'storage',
+    }),
+  });
+  assertJsonContentType(res, 'cloud-device-mode set');
+  assertEq(res.status, 200, 'set cloud-device-mode status');
+  linked = (await res.json()).linked_identities;
+  const devBNow = linked.find((d) => d.aregoland_id === DEV_B);
+  assertEq(devBNow.cloud_device_mode, 'storage', 'DEV_B now storage');
+  console.log('  ✓ 1226a: Modus-Wechsel via POST persistiert + Antwort spiegelt');
+
+  // 11b) Ungültiger Modus → 400
+  res = await fetch(`${BASE}/identity/cloud-device-mode`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      eudi_hash: EUDI, aregoland_id: DEV_A, target_aregoland_id: DEV_B, mode: 'beides',
+    }),
+  });
+  assertEq(res.status, 400, 'invalid mode → 400');
+  assertEq((await res.json()).error, 'mode_must_be_storage_or_mirror', 'invalid mode error');
+  console.log('  ✓ 1226a: Negativ — ungültiger Modus → 400');
+
+  // 11c) Caller nicht verknüpft → 403
+  res = await fetch(`${BASE}/identity/cloud-device-mode`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      eudi_hash: EUDI, aregoland_id: 'aid-foreign', target_aregoland_id: DEV_B, mode: 'mirror',
+    }),
+  });
+  assertEq(res.status, 403, 'caller not linked → 403');
+  console.log('  ✓ 1226a: Negativ — Caller nicht verknüpft → 403');
+
+  // 11d) Commit erzeugt Replica-Eintrag für Caller (Datei in chainTop anlegen)
+  const repFileId = `cfile-replica-${Date.now()}`;
+  const repKey = `user-cloud/${OWNER}/${repFileId}`;
+  cts = Date.now();
+  ccanon = `cloud-file-commit|${OWNER}|${repFileId}|${chainTop.id}|${repKey}||${cts}`;
+  csig = await signCanonical(ownerIdentity.privateKey, ccanon);
+  res = await fetch(`${BASE}/user-cloud-file/commit`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'x-aregoland-id': OWNER },
+    body: JSON.stringify({
+      owner: OWNER, file_id: repFileId, folder_id: chainTop.id,
+      name: 'replica.bin', mime_type: 'application/octet-stream', size_bytes: 64,
+      storage_key: repKey, storage_provider: '',
+      signature: csig, timestamp: cts,
+    }),
+  });
+  assertEq(res.status, 200, 'replica-commit status');
+
+  res = await fetch(`${BASE}/user-cloud-file/replicas?file_id=${encodeURIComponent(repFileId)}`, {
+    headers: { 'x-aregoland-id': OWNER },
+  });
+  assertJsonContentType(res, 'GET replicas');
+  assertEq(res.status, 200, 'GET replicas status');
+  let repBody = await res.json();
+  assertEq(repBody.replicas.length, 1, 'one replica after commit');
+  assertEq(repBody.replicas[0].aregoland_id, OWNER, 'replica is commit-caller');
+  assertEq(repBody.replicas[0].status, 'cached', 'replica status cached');
+  console.log('  ✓ 1226a: Commit erzeugt Replica-Eintrag für Caller');
+
+  // 11e) POST /user-cloud-file/replica setzt 'dropped'
+  res = await fetch(`${BASE}/user-cloud-file/replica`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'x-aregoland-id': OWNER },
+    body: JSON.stringify({ owner: OWNER, file_id: repFileId, status: 'dropped' }),
+  });
+  assertJsonContentType(res, 'POST replica drop');
+  assertEq(res.status, 200, 'POST replica drop status');
+  res = await fetch(`${BASE}/user-cloud-file/replicas?file_id=${encodeURIComponent(repFileId)}`, {
+    headers: { 'x-aregoland-id': OWNER },
+  });
+  repBody = await res.json();
+  assertEq(repBody.replicas[0].status, 'dropped', 'replica now dropped');
+  console.log('  ✓ 1226a: POST /replica setzt dropped-Status');
+
+  // 11f) Negativ: ungültiger Status → 400
+  res = await fetch(`${BASE}/user-cloud-file/replica`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'x-aregoland-id': OWNER },
+    body: JSON.stringify({ owner: OWNER, file_id: repFileId, status: 'maybe' }),
+  });
+  assertEq(res.status, 400, 'invalid replica status → 400');
+  assertEq((await res.json()).error, 'status_must_be_cached_or_dropped', 'invalid status error');
+  console.log('  ✓ 1226a: Negativ — invalider Replica-Status → 400');
+
+  // 11g) Fremd-Replica-Versuch → 401 (owner_mismatch)
+  res = await fetch(`${BASE}/user-cloud-file/replica`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'x-aregoland-id': STRANGER },
+    body: JSON.stringify({ owner: OWNER, file_id: repFileId, status: 'cached' }),
+  });
+  assertEq(res.status, 401, 'foreign replica → 401');
+  assertEq((await res.json()).error, 'owner_mismatch', 'owner_mismatch error');
+  console.log('  ✓ 1226a: Negativ — Fremd-Replica-Versuch → 401');
+
+  // 11h) DELETE der Datei räumt Replicas mit weg
+  cts = Date.now();
+  ccanon = `cloud-file-delete|${repFileId}|${OWNER}|${cts}`;
+  csig = await signCanonical(ownerIdentity.privateKey, ccanon);
+  res = await fetch(`${BASE}/user-cloud-file/${repFileId}`, {
+    method: 'DELETE',
+    headers: { 'Content-Type': 'application/json', 'x-aregoland-id': OWNER },
+    body: JSON.stringify({ owner: OWNER, signature: csig, timestamp: cts }),
+  });
+  assertEq(res.status, 200, 'DELETE replica-file status');
+  res = await fetch(`${BASE}/user-cloud-file/replicas?file_id=${encodeURIComponent(repFileId)}`, {
+    headers: { 'x-aregoland-id': OWNER },
+  });
+  assertEq(res.status, 404, 'replicas GET after delete → 404 (file_not_found)');
+  console.log('  ✓ 1226a: DELETE der Datei räumt Replicas mit weg (404 auf GET)');
 }
 
 let failed = false;

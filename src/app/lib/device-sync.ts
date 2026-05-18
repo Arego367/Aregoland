@@ -97,7 +97,23 @@ export type DeviceSyncEvent =
   | { type: 'task_list_add'; list: TaskListSync; ts: string }
   | { type: 'task_list_update'; list: TaskListSync; ts: string }
   | { type: 'task_list_remove'; listId: string; ts: string }
-  | { type: 'tasks_snapshot'; tasks: Task[]; lists: TaskListSync[]; ts: string };
+  | { type: 'tasks_snapshot'; tasks: Task[]; lists: TaskListSync[]; ts: string }
+  // Wolke (Aufgabe 1226a) — Speicher-Modus-Geräte ziehen die Datei nach Upload-
+  // Event nach und cachen sie lokal. Mirror-Geräte ignorieren das Event.
+  // Der Sender hat den Upload bereits via /user-cloud-file/commit registriert
+  // (inkl. eigenem Replica-Eintrag); andere Geräte müssen nur runterladen.
+  | {
+      type: 'cloud_file_added';
+      fileId: string;
+      folderId: string;
+      name: string;
+      mimeType: string;
+      sizeBytes: number;
+      ts: string;
+    }
+  // Wolke (Aufgabe 1226a) — Datei wurde gelöscht; andere Geräte räumen ihren
+  // lokalen Cache mit weg (sonst halten sie ewig tote Bytes).
+  | { type: 'cloud_file_removed'; fileId: string; ts: string };
 
 export interface ContactSyncRecord {
   aregolandId: string;

@@ -438,6 +438,12 @@ async function initDb() {
   try { db.run(`ALTER TABLE eudi_identity_link ADD COLUMN attestation_verified INTEGER DEFAULT 0`); } catch {}
   // Aufgabe 1074b: bei hardware-android — vom Native-Layer gemeldetes Sicherheitslevel ('strongbox' | 'tee' | 'software' | 'unknown').
   try { db.run(`ALTER TABLE eudi_identity_link ADD COLUMN hardware_security_level TEXT DEFAULT NULL`); } catch {}
+  // Aufgabe 1226a: Wolke-Speicher-Modus pro Gerät. 'storage' = Gerät hält volle
+  // Datei lokal im IndexedDB-Cache, 'mirror' = nur Vorschau + Metadaten. Default
+  // wird beim ersten Lesen je Gerät gesetzt (Hauptgerät='storage', Rest='mirror').
+  // NULL = ungesetzt — Client-Resolver behandelt das wie 'mirror' für Nicht-
+  // Hauptgeräte und 'storage' für das Hauptgerät.
+  try { db.run(`ALTER TABLE eudi_identity_link ADD COLUMN cloud_device_mode TEXT DEFAULT NULL`); } catch {}
   db.run(`CREATE INDEX IF NOT EXISTS idx_eudi_identity_link_aregoland ON eudi_identity_link(aregoland_id)`);
 
   // Backfill: bestehende user_auth.eudi_hash-Einträge in eudi_identity_link überführen
@@ -766,6 +772,27 @@ async function initDb() {
   `);
   try { db.run(`CREATE INDEX IF NOT EXISTS idx_user_cloud_files_folder ON user_cloud_files(folder_id)`); } catch {}
   try { db.run(`CREATE INDEX IF NOT EXISTS idx_user_cloud_files_owner ON user_cloud_files(owner_aregoland_id)`); } catch {}
+
+  // ── Aufgabe 1226a: Replika-Bookkeeping pro Datei (Card 10.12) ──────────────
+  //
+  // Jede Datei kennt die Liste der Geräte, die sie lokal real halten. Wird vom
+  // Commit-Endpoint (Upload-Gerät) und vom POST /user-cloud-file/:id/replica
+  // (andere Geräte, die nachladen) gepflegt. Lese-Logik fragt die Liste ab und
+  // zeigt online vs. offline an.
+  //
+  //  status: 'cached'  — Datei real im IndexedDB-Cache des Geräts
+  //          'dropped' — Gerät hatte sie mal, ist aber raus (Quota/Manuell)
+  db.run(`
+    CREATE TABLE IF NOT EXISTS user_cloud_file_replicas (
+      file_id      TEXT NOT NULL,
+      aregoland_id TEXT NOT NULL,
+      status       TEXT NOT NULL DEFAULT 'cached',
+      updated_at   TEXT NOT NULL,
+      PRIMARY KEY (file_id, aregoland_id)
+    )
+  `);
+  try { db.run(`CREATE INDEX IF NOT EXISTS idx_user_cloud_file_replicas_file ON user_cloud_file_replicas(file_id)`); } catch {}
+  try { db.run(`CREATE INDEX IF NOT EXISTS idx_user_cloud_file_replicas_device ON user_cloud_file_replicas(aregoland_id)`); } catch {}
 
   // Aufgabe 1222d: Haus-Wolke — Ordner-Hierarchie und Datei-Metadaten pro
   // Haus (Card 6.74 / 10.7). Parallele Tabellen zur Nutzer-Wolke statt
@@ -1131,6 +1158,8 @@ async function purgeSingleAregolandId(aregolandId, { skipBillingCancel = false, 
   try { db.run(`DELETE FROM eudi_identity_link WHERE aregoland_id = ?`, [aregolandId]); } catch {}
   // Aufgabe 1175b: Hauptgerät-Marker mit weg, falls vorhanden.
   try { db.run(`DELETE FROM aregoland_main_device WHERE aregoland_id = ?`, [aregolandId]); } catch {}
+  // Aufgabe 1226a: Replica-Bookkeeping des Geräts mit weg.
+  try { db.run(`DELETE FROM user_cloud_file_replicas WHERE aregoland_id = ?`, [aregolandId]); } catch {}
   try { db.run(`DELETE FROM guardian_audit_log WHERE child_id = ? OR guardian_id = ?`, [aregolandId, aregolandId]); } catch {}
   try { db.run(`DELETE FROM guardian_settings_sync WHERE child_id = ? OR guardian_id = ?`, [aregolandId, aregolandId]); } catch {}
   try { db.run(`DELETE FROM pending_child_sync WHERE target_id = ? OR child_id = ? OR from_id = ?`, [aregolandId, aregolandId, aregolandId]); } catch {}
@@ -2468,6 +2497,11 @@ function cleanupOrphanCloudEntries() {
       DELETE FROM user_cloud_folders
        WHERE owner_aregoland_id NOT IN (SELECT aregoland_id FROM user_auth)
     `);
+    // Aufgabe 1226a: Replica-Reste die zu nicht mehr existierenden Dateien gehören.
+    db.run(`
+      DELETE FROM user_cloud_file_replicas
+       WHERE file_id NOT IN (SELECT id FROM user_cloud_files)
+    `);
     return 1;
   } catch (err) {
     console.error('[Cloud-1222b] Cleanup-Tick fehlgeschlagen:', err.message);
@@ -3289,6 +3323,7 @@ function listLinkedIdentities(eudiHash) {
     `SELECT eil.aregoland_id, eil.is_primary, eil.is_separated, eil.device_name,
             eil.created_at, eil.last_seen_at, eil.attestation, eil.key_material,
             eil.attestation_verified, eil.hardware_security_level,
+            eil.cloud_device_mode,
             CASE WHEN amd.aregoland_id IS NULL THEN 0 ELSE 1 END AS is_main_device
      FROM eudi_identity_link eil
      LEFT JOIN aregoland_main_device amd ON amd.aregoland_id = eil.aregoland_id
@@ -3297,25 +3332,35 @@ function listLinkedIdentities(eudiHash) {
     [eudiHash]
   );
   if (!rows.length || !rows[0].values.length) return [];
-  return rows[0].values.map(([id, primary, separated, name, created, lastSeen, attestation, keyMaterial, attestationVerified, hardwareSecurityLevel, isMainDevice]) => ({
-    aregoland_id: id,
-    is_primary: !!primary,
-    is_separated: !!separated,
-    device_name: name,
-    created_at: created,
-    last_seen_at: lastSeen,
-    // Sub e Phase 1: Hardware-Attestation. NULL = software-key, sonst = hardware-bound.
-    has_attestation: !!attestation,
-    // Sub e Phase 2 (1074a): vom Client gemeldetes Schlüssel-Backend.
-    key_material: typeof keyMaterial === 'string' && keyMaterial.length > 0 ? keyMaterial : null,
-    // Sub e Phase 2 (1074a): Format-only-Validierung der Attestation erfolgreich.
-    attestation_verified: !!attestationVerified,
-    // Aufgabe 1074b: bei hardware-android — StrongBox/TEE/Software (vom Native-Layer gemeldet).
-    hardware_security_level: typeof hardwareSecurityLevel === 'string' && hardwareSecurityLevel.length > 0
-      ? hardwareSecurityLevel : null,
-    // Aufgabe 1175b: Hauptgerät-Markierung — Träger der Sender-Keys (1175c).
-    is_main_device: !!isMainDevice,
-  }));
+  return rows[0].values.map(([id, primary, separated, name, created, lastSeen, attestation, keyMaterial, attestationVerified, hardwareSecurityLevel, cloudDeviceMode, isMainDevice]) => {
+    const isMain = !!isMainDevice;
+    // Aufgabe 1226a: Default-Resolver — Hauptgerät='storage', Rest='mirror', explizit
+    // gesetzter Wert hat Vorrang. Kein NULL nach außen, der Client hat es einfacher.
+    const mode = cloudDeviceMode === 'storage' || cloudDeviceMode === 'mirror'
+      ? cloudDeviceMode
+      : (isMain ? 'storage' : 'mirror');
+    return {
+      aregoland_id: id,
+      is_primary: !!primary,
+      is_separated: !!separated,
+      device_name: name,
+      created_at: created,
+      last_seen_at: lastSeen,
+      // Sub e Phase 1: Hardware-Attestation. NULL = software-key, sonst = hardware-bound.
+      has_attestation: !!attestation,
+      // Sub e Phase 2 (1074a): vom Client gemeldetes Schlüssel-Backend.
+      key_material: typeof keyMaterial === 'string' && keyMaterial.length > 0 ? keyMaterial : null,
+      // Sub e Phase 2 (1074a): Format-only-Validierung der Attestation erfolgreich.
+      attestation_verified: !!attestationVerified,
+      // Aufgabe 1074b: bei hardware-android — StrongBox/TEE/Software (vom Native-Layer gemeldet).
+      hardware_security_level: typeof hardwareSecurityLevel === 'string' && hardwareSecurityLevel.length > 0
+        ? hardwareSecurityLevel : null,
+      // Aufgabe 1175b: Hauptgerät-Markierung — Träger der Sender-Keys (1175c).
+      is_main_device: isMain,
+      // Aufgabe 1226a: Wolke-Speicher-Modus pro Gerät (Card 10.12).
+      cloud_device_mode: mode,
+    };
+  });
 }
 
 function findEudiHashForAregolandId(aregolandId) {
@@ -3487,6 +3532,80 @@ function pushMainDeviceChanged(eudiHash, mainAregolandId) {
       }
     }
   }
+}
+
+/**
+ * Aufgabe 1226a: Live-Broadcast an alle verknüpften Geräte unter eudiHash, dass
+ * sich der Wolke-Speicher-Modus eines Geräts geändert hat. Empfänger spiegeln
+ * lokal und entscheiden, ob sie ihren IndexedDB-Cache angreifen müssen
+ * (Speicher → Abbild = Cache räumen + Replica-Drop ans Server).
+ */
+function pushCloudDeviceModeChanged(eudiHash, targetAregolandId, mode) {
+  if (!eudiHash || !targetAregolandId) return;
+  const linked = db.exec(
+    `SELECT aregoland_id FROM eudi_identity_link
+     WHERE eudi_hash = ? AND is_separated = 0`,
+    [eudiHash]
+  );
+  if (!linked.length || !linked[0].values.length) return;
+  const payload = JSON.stringify({
+    type: 'cloud_device_mode_changed',
+    target_aregoland_id: targetAregolandId,
+    mode,
+    timestamp: new Date().toISOString(),
+  });
+  for (const row of linked[0].values) {
+    const id = row[0];
+    const sockets = onlineUsers.get(id);
+    if (!sockets) continue;
+    for (const ws of sockets) {
+      if (ws.readyState === 1) {
+        try { ws.send(payload); } catch {}
+      }
+    }
+  }
+}
+
+/**
+ * Aufgabe 1226a: Replica-Bookkeeping pro Datei. Schreibt einen Eintrag
+ * `cached` oder `dropped` für (file_id, aregoland_id). UPSERT.
+ */
+function upsertCloudFileReplica(fileId, aregolandId, status) {
+  if (!db || !fileId || !aregolandId) return;
+  if (status !== 'cached' && status !== 'dropped') return;
+  db.run(
+    `INSERT INTO user_cloud_file_replicas (file_id, aregoland_id, status, updated_at)
+     VALUES (?, ?, ?, ?)
+     ON CONFLICT(file_id, aregoland_id) DO UPDATE SET status = excluded.status, updated_at = excluded.updated_at`,
+    [fileId, aregolandId, status, new Date().toISOString()]
+  );
+}
+
+/**
+ * Aufgabe 1226a: Replica-Liste pro Datei mit Online-Status pro Gerät.
+ * Caller muss schon geprüft haben, dass er Owner der Datei ist.
+ */
+function listCloudFileReplicas(fileId) {
+  if (!db || !fileId) return [];
+  const rows = db.exec(
+    `SELECT r.aregoland_id, r.status, r.updated_at, eil.device_name
+       FROM user_cloud_file_replicas r
+  LEFT JOIN eudi_identity_link eil ON eil.aregoland_id = r.aregoland_id
+      WHERE r.file_id = ?
+   ORDER BY r.updated_at DESC`,
+    [fileId]
+  );
+  if (!rows.length || !rows[0].values.length) return [];
+  return rows[0].values.map(([id, status, updatedAt, deviceName]) => {
+    const sockets = onlineUsers.get(id);
+    return {
+      aregoland_id: id,
+      status,
+      updated_at: updatedAt,
+      device_name: deviceName || null,
+      online: !!(sockets && sockets.size > 0),
+    };
+  });
 }
 
 // ── Push Wakeup Sender (ARE-345) ────────────────────────────────────────────
@@ -6601,6 +6720,8 @@ const server = createServer(async (req, res) => {
       // Dann DB — Reihenfolge egal, da keine FK-Constraints aktiv sind.
       for (const file of files) {
         db.run(`DELETE FROM user_cloud_files WHERE id = ? AND owner_aregoland_id = ?`, [file.id, owner]);
+        // Aufgabe 1226a: Replica-Bookkeeping mit weg.
+        try { db.run(`DELETE FROM user_cloud_file_replicas WHERE file_id = ?`, [file.id]); } catch {}
       }
       for (const f of folders) {
         db.run(`DELETE FROM user_cloud_folders WHERE id = ? AND owner_aregoland_id = ?`, [f.id, owner]);
@@ -7254,6 +7375,13 @@ const server = createServer(async (req, res) => {
          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         [fileId, owner, folderId, name, mimeType, sizeBytes, storageProvider, storageKey, nowIso],
       );
+      // Aufgabe 1226a: Das Commit-Gerät hat die Datei eben hochgeladen — wenn
+      // sein eigener Wolke-Modus 'storage' ist, hält es die Bytes auch lokal.
+      // Im 'mirror'-Pfad weiß das Gerät zwar von der Datei, hat aber nichts
+      // gecached. Standard-Annahme: Upload = lokaler Cache (das ist die echte
+      // Welt; selbst Mirror-Geräte haben den Plaintext frisch). Der Client
+      // kann beim Quota-Fehler nachträglich einen 'dropped'-Eintrag senden.
+      upsertCloudFileReplica(fileId, owner, 'cached');
       const rows = db.exec(
         `SELECT id, owner_aregoland_id, folder_id, name, mime_type, size_bytes, storage_provider, storage_key, created_at, external_url
            FROM user_cloud_files WHERE id = ?`,
@@ -7264,6 +7392,98 @@ const server = createServer(async (req, res) => {
       res.end(JSON.stringify({ ok: true, file }));
     } catch (err) {
       console.error('[Cloud-1222b] POST /user-cloud-file/commit:', err.message);
+      res.writeHead(400, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ error: 'invalid' }));
+    }
+    return;
+  }
+
+  // ── Aufgabe 1226a: GET /user-cloud-file/replicas?file_id=… ────────────────
+  // Liste der Geräte, die die Datei aktuell real halten (Cache), inkl. Online-
+  // Status. Caller muss Owner der Datei sein (Header-Auth).
+  if (req.method === 'GET' && req.url.startsWith('/user-cloud-file/replicas')) {
+    try {
+      const callerId = req.headers['x-aregoland-id'];
+      if (!callerId) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'aregoland_id_header_required' }));
+        return;
+      }
+      const url = new URL(req.url, 'http://x');
+      const fileId = url.searchParams.get('file_id') || '';
+      if (!fileId) {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'file_id erforderlich' }));
+        return;
+      }
+      const ownerCheck = db.exec(
+        `SELECT 1 FROM user_cloud_files WHERE id = ? AND owner_aregoland_id = ? LIMIT 1`,
+        [String(fileId), String(callerId)],
+      );
+      if (!ownerCheck.length || !ownerCheck[0].values.length) {
+        res.writeHead(404, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'file_not_found' }));
+        return;
+      }
+      const replicas = listCloudFileReplicas(String(fileId));
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ ok: true, file_id: fileId, replicas }));
+    } catch (err) {
+      console.error('[Cloud-1226a] GET /user-cloud-file/replicas:', err.message);
+      res.writeHead(400, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ error: 'invalid' }));
+    }
+    return;
+  }
+
+  // ── Aufgabe 1226a: POST /user-cloud-file/replica ──────────────────────────
+  // Gerät meldet, dass es die Datei jetzt lokal cached hat ('cached') oder
+  // sie wieder rausgeworfen hat ('dropped' — z.B. Quota voll, Nutzer hat
+  // Modus auf Mirror umgestellt). Body: { owner (= caller), file_id, status }.
+  // Header-Auth reicht — der Eintrag ist nicht-destruktiv und nur ein Hinweis
+  // an andere Geräte, von wo sie die Datei holen könnten.
+  if (req.method === 'POST' && req.url === '/user-cloud-file/replica') {
+    try {
+      const callerId = req.headers['x-aregoland-id'];
+      if (!callerId) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'aregoland_id_header_required' }));
+        return;
+      }
+      const parsed = JSON.parse((await readBody(req)) || '{}');
+      const owner = String(parsed.owner || '');
+      const fileId = String(parsed.file_id || '');
+      const status = String(parsed.status || '');
+      if (!owner || owner !== String(callerId)) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'owner_mismatch' }));
+        return;
+      }
+      if (!fileId) {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'file_id erforderlich' }));
+        return;
+      }
+      if (status !== 'cached' && status !== 'dropped') {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'status_must_be_cached_or_dropped' }));
+        return;
+      }
+      // Datei muss dem Caller gehören — kein Bookkeeping für fremde Dateien.
+      const ownerCheck = db.exec(
+        `SELECT 1 FROM user_cloud_files WHERE id = ? AND owner_aregoland_id = ? LIMIT 1`,
+        [fileId, owner],
+      );
+      if (!ownerCheck.length || !ownerCheck[0].values.length) {
+        res.writeHead(404, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'file_not_found' }));
+        return;
+      }
+      upsertCloudFileReplica(fileId, owner, status);
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ ok: true }));
+    } catch (err) {
+      console.error('[Cloud-1226a] POST /user-cloud-file/replica:', err.message);
       res.writeHead(400, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ error: 'invalid' }));
     }
@@ -7423,6 +7643,8 @@ const server = createServer(async (req, res) => {
         }
       }
       db.run(`DELETE FROM user_cloud_files WHERE id = ? AND owner_aregoland_id = ?`, [String(fileId), owner]);
+      // Aufgabe 1226a: Replica-Bookkeeping mit weg.
+      try { db.run(`DELETE FROM user_cloud_file_replicas WHERE file_id = ?`, [String(fileId)]); } catch {}
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ ok: true }));
     } catch (err) {
@@ -10673,6 +10895,11 @@ const server = createServer(async (req, res) => {
       try {
         db.run(`DELETE FROM aregoland_main_device WHERE aregoland_id = ?`, [target_aregoland_id]);
       } catch {}
+      // Aufgabe 1226a: Replica-Einträge des entfernten Geräts mit weg — die Datei
+      // wandert auf dem Gerät weg, der Bookkeeping-Eintrag wäre tot.
+      try {
+        db.run(`DELETE FROM user_cloud_file_replicas WHERE aregoland_id = ?`, [target_aregoland_id]);
+      } catch {}
       if (wasPrimary && !wasSeparated) {
         const candidates = db.exec(
           `SELECT aregoland_id FROM eudi_identity_link
@@ -10792,6 +11019,61 @@ const server = createServer(async (req, res) => {
       const pubkey = typeof device_pubkey === 'string' ? device_pubkey.slice(0, 4096) : '';
       setMainDeviceForEudi(normalized, target_aregoland_id, pubkey);
       pushMainDeviceChanged(normalized, target_aregoland_id);
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ ok: true, linked_identities: listLinkedIdentities(normalized) }));
+    } catch {
+      res.writeHead(400); res.end();
+    }
+    return;
+  }
+
+  // ── POST /identity/cloud-device-mode — Wolke-Modus pro Gerät (Aufgabe 1226a) ──
+  // Body: { eudi_hash, aregoland_id (Caller), target_aregoland_id, mode: 'storage'|'mirror' }
+  // Auth wie /identity/main-device: EUDI-Mitgliedschaft des Callers reicht (nicht
+  // destruktiv; jedes verknüpfte Gerät darf den Modus für jedes andere setzen,
+  // weil unter einem EUDI-Hash sowieso alle dieselbe Trust-Domain sind).
+  if (req.method === 'POST' && req.url === '/identity/cloud-device-mode') {
+    try {
+      const body = await readBody(req);
+      const { eudi_hash, aregoland_id, target_aregoland_id, mode } = JSON.parse(body);
+      if (!eudi_hash || !aregoland_id || !target_aregoland_id || !mode) {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'eudi_hash, aregoland_id, target_aregoland_id und mode erforderlich' }));
+        return;
+      }
+      if (mode !== 'storage' && mode !== 'mirror') {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'mode_must_be_storage_or_mirror' }));
+        return;
+      }
+      const normalized = eudi_hash.trim();
+      if (!isLinkedUnderEudi(normalized, aregoland_id)) {
+        res.writeHead(403, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'caller_not_linked_under_eudi' }));
+        return;
+      }
+      const targetRow = db.exec(
+        `SELECT is_separated FROM eudi_identity_link WHERE eudi_hash = ? AND aregoland_id = ?`,
+        [normalized, target_aregoland_id]
+      );
+      if (!targetRow.length || !targetRow[0].values.length) {
+        res.writeHead(404, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'target_not_linked' }));
+        return;
+      }
+      if (targetRow[0].values[0][0]) {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'cannot_set_separated_device_cloud_mode' }));
+        return;
+      }
+      db.run(
+        `UPDATE eudi_identity_link SET cloud_device_mode = ?
+         WHERE eudi_hash = ? AND aregoland_id = ?`,
+        [mode, normalized, target_aregoland_id]
+      );
+      // Live-Broadcast an alle online verknüpften Geräte, damit lokales UI
+      // sich sofort spiegelt (analog zu main_device_changed).
+      pushCloudDeviceModeChanged(normalized, target_aregoland_id, mode);
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ ok: true, linked_identities: listLinkedIdentities(normalized) }));
     } catch {

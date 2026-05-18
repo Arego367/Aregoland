@@ -61,6 +61,7 @@ import { markMissedCallsSeen } from "@/app/lib/calls";
 import { startDeviceSync } from "@/app/lib/device-sync";
 import { initCalendarSync } from "@/app/lib/calendar-sync";
 import { initTasksSync } from "@/app/lib/tasks-sync";
+import { initCloudFileSync } from "@/app/lib/cloud-file-sync";
 import { ensureProfilesInitialized, listProfiles, getActiveProfileId, switchProfile, type ProfileMeta } from "@/app/lib/profiles";
 import ProfilePickerModal from "@/app/components/ProfilePickerModal";
 import IntrusionAlertBanner from "@/app/components/IntrusionAlertBanner";
@@ -1288,7 +1289,7 @@ export default function App() {
       }
       // Multi-Device-Sync starten (1070 Sub b) — verteilt Kontakte/Blocklist P2P
       // an alle anderen verknüpften Geräte unter demselben EUDI-Hash.
-      startDeviceSync().then(() => { initContactSync(); initCalendarSync(); initTasksSync(); }).catch(() => {});
+      startDeviceSync().then(() => { initContactSync(); initCalendarSync(); initTasksSync(); initCloudFileSync(); }).catch(() => {});
 
       // Auth passiert jetzt per WebSocket-Handshake, nicht per HTTP
       const saved = localStorage.getItem("aregoland_start_screen");
@@ -1684,6 +1685,19 @@ export default function App() {
           window.dispatchEvent(new CustomEvent('aregoland-main-device-changed', {
             detail: {
               mainAregolandId: mainId,
+              timestamp: msg.timestamp ?? new Date().toISOString(),
+            },
+          }));
+          return;
+        }
+
+        // Aufgabe 1226a: Wolke-Speicher-Modus eines verknüpften Geräts wurde
+        // umgestellt. Lokale UI (DevicesTab) refresht über den CustomEvent.
+        if (msg.type === 'cloud_device_mode_changed') {
+          window.dispatchEvent(new CustomEvent('aregoland-cloud-device-mode-changed', {
+            detail: {
+              targetAregolandId: msg.target_aregoland_id,
+              mode: msg.mode,
               timestamp: msg.timestamp ?? new Date().toISOString(),
             },
           }));
@@ -2700,7 +2714,7 @@ export default function App() {
     setIdentity(existing);
     // Device-Sync starten — neue Identität (z.B. via Welcome-Add-Device) hat sich
     // gerade etabliert und muss jetzt mit anderen verknüpften Geräten gossipen.
-    startDeviceSync().then(() => { initContactSync(); initCalendarSync(); initTasksSync(); }).catch(() => {});
+    startDeviceSync().then(() => { initContactSync(); initCalendarSync(); initTasksSync(); initCloudFileSync(); }).catch(() => {});
     const saved = localStorage.getItem("aregoland_start_screen");
     const screenMap: Record<string, string> = {
       community: "spaces",
@@ -2762,7 +2776,7 @@ export default function App() {
     setCurrentScreen("onboardingExtras");
     setReturnTo("dashboard");
     // Device-Sync für die frisch registrierte Identität ankurbeln.
-    startDeviceSync().then(() => { initContactSync(); initCalendarSync(); initTasksSync(); }).catch(() => {});
+    startDeviceSync().then(() => { initContactSync(); initCalendarSync(); initTasksSync(); initCloudFileSync(); }).catch(() => {});
   };
 
   // 1162: Wizard fertig oder übersprungen → landet im Dashboard. Wenn FSK noch

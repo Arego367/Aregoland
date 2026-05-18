@@ -344,6 +344,16 @@ export function getEudiHash(): string | null {
 
 // ── Multi-Device-Mapping (Aufgabe 1070, Sub b) ──────────────────────────────
 
+/**
+ * Aufgabe 1226a: Wolke-Speicher-Modus pro Gerät (Card 10.12).
+ *  - 'storage': Gerät hält Wolke-Datei-Bytes lokal im IndexedDB-Cache
+ *  - 'mirror' : Gerät zeigt nur Vorschau + Metadaten
+ * Default-Resolver: Hauptgerät='storage', andere='mirror' (auch wenn der Server
+ * NULL liefert — passiert vor dem ersten Toggle). Server liefert immer einen
+ * konkreten Wert raus.
+ */
+export type CloudDeviceMode = 'storage' | 'mirror';
+
 export interface LinkedDevice {
   aregolandId: string;
   isPrimary: boolean;
@@ -361,6 +371,8 @@ export interface LinkedDevice {
   hardwareSecurityLevel?: HardwareSecurityLevelLower;
   /** Aufgabe 1175b: Hauptgerät-Markierung — Träger der Sender-Keys (1175c). */
   isMainDevice?: boolean;
+  /** Aufgabe 1226a: Wolke-Speicher-Modus pro Gerät (Card 10.12). */
+  cloudDeviceMode?: CloudDeviceMode;
 }
 
 interface ServerLinkedRow {
@@ -376,6 +388,7 @@ interface ServerLinkedRow {
   attestation_verified?: boolean;
   hardware_security_level?: string | null;
   is_main_device?: boolean;
+  cloud_device_mode?: string | null;
 }
 
 function mapLinked(rows: ServerLinkedRow[] | undefined): LinkedDevice[] {
@@ -393,6 +406,9 @@ function mapLinked(rows: ServerLinkedRow[] | undefined): LinkedDevice[] {
     attestationVerified: !!r.attestation_verified,
     hardwareSecurityLevel: normalizeServerSecurityLevel(r.hardware_security_level),
     isMainDevice: !!r.is_main_device,
+    cloudDeviceMode: r.cloud_device_mode === 'storage' || r.cloud_device_mode === 'mirror'
+      ? r.cloud_device_mode
+      : undefined,
   }));
 }
 
@@ -817,6 +833,68 @@ export function getMyMainDevice(): UserIdentity | null {
   const identity = loadIdentity();
   if (!identity || !identity.isMainDevice) return null;
   return identity;
+}
+
+// ── Wolke-Speicher-Modus pro Gerät (Aufgabe 1226a) ─────────────────────────
+//
+// Pro verknüpftem Gerät: 'storage' = volle Datei lokal cachen, 'mirror' = nur
+// Metadaten + Vorschau. Default-Resolver siehe `resolveCloudDeviceMode`.
+// Server speichert den Modus an `eudi_identity_link.cloud_device_mode` und
+// broadcastet Änderungen via `cloud_device_mode_changed`-WS-Event.
+
+/**
+ * Setzt den Wolke-Modus eines verknüpften Geräts. Broadcast vom Server an
+ * alle online verknüpften Geräte. Caller muss auch selbst verknüpft sein.
+ */
+export async function setCloudDeviceMode(
+  targetAregolandId: string,
+  mode: CloudDeviceMode,
+): Promise<LinkedDevice[]> {
+  const eudi = getEudiHash();
+  const identity = loadIdentity();
+  if (!eudi || !identity) return [];
+  const resp = await fetch('/identity/cloud-device-mode', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      eudi_hash: eudi,
+      aregoland_id: identity.aregolandId,
+      target_aregoland_id: targetAregolandId,
+      mode,
+    }),
+  });
+  if (!resp.ok) {
+    let error = `http_${resp.status}`;
+    try { const data = await resp.json(); if (data?.error) error = data.error; } catch {}
+    throw new Error(error);
+  }
+  const data = await resp.json();
+  return mapLinked(data.linked_identities);
+}
+
+/**
+ * Default-Resolver: wenn explizit gesetzt → der Wert. Sonst 'storage' wenn
+ * das Gerät Hauptgerät ist, sonst 'mirror'. Spiegelt die Server-Logik —
+ * der Server liefert eh bereits aufgelöste Werte; das ist die Lokal-
+ * Fallback-Variante wenn wir mal ohne Server-Roundtrip entscheiden müssen.
+ */
+export function resolveCloudDeviceMode(device: LinkedDevice): CloudDeviceMode {
+  if (device.cloudDeviceMode) return device.cloudDeviceMode;
+  return device.isMainDevice ? 'storage' : 'mirror';
+}
+
+/**
+ * Eigene Wolke-Modus-Sicht — liefert den Wert aus der Linked-Device-Liste
+ * für die eigene Identität, oder 'mirror' wenn unklar (Server unreachable
+ * o.ä.). Wer den exakten Wert braucht, ruft listLinkedDevices() ab.
+ */
+export async function getOwnCloudDeviceMode(): Promise<CloudDeviceMode> {
+  const identity = loadIdentity();
+  if (!identity) return 'mirror';
+  const linked = await listLinkedDevices();
+  const own = linked.find(d => d.aregolandId === identity.aregolandId);
+  if (!own) return 'mirror';
+  return resolveCloudDeviceMode(own);
 }
 
 /**
