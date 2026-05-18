@@ -56,15 +56,30 @@ export const KNOWN_STORAGE_PROVIDERS = Object.freeze([
 ]);
 
 // Aktuell vom Server akzeptierte Provider (PUT /space-storage-provider /
-// /user-cloud-folder/:id/providers). 1224d schaltet die drei generischen
-// Protokoll-Adapter zusätzlich zum Default frei. OneDrive/Google Drive folgen
-// in Sub c (OAuth-Pfad), NextCloud nutzt den webdav-Adapter.
+// /user-cloud-folder/:id/providers). 1224d hat die drei generischen Protokoll-
+// Adapter freigeschaltet; 1224c schaltet die drei großen Anbieter dazu —
+// OneDrive und Google Drive über OAuth 2.0, NextCloud als vor-konfigurierter
+// WebDAV-Pfad mit App-Password. Credentials liegen im neuen
+// `user_cloud_provider_accounts`-Wallet (Verwaltung über /user-cloud-provider),
+// die Chain-Konfig verweist nur noch via `account_id` darauf.
 export const ACCEPTED_STORAGE_PROVIDERS = Object.freeze([
   'aregoland-hetzner',
   'custom-s3',
   'webdav',
   'sftp',
+  'onedrive',
+  'google-drive',
+  'nextcloud',
 ]);
+
+// Provider, deren Account-Auflösung über `user_cloud_provider_accounts` läuft
+// (statt Klartext-Config in der Chain). Chain-Config-Format für diese Provider
+// ist `{ "account_id": "<uuid>" }`. Sub d-Adapter (custom-s3, webdav, sftp)
+// bleiben bei Klartext-Config in der Chain — der Setup-Dialog dort gibt direkt
+// Endpoint/Credentials ein, ohne Wallet-Indirection. NextCloud nutzt das Wallet
+// damit der Nutzer denselben NextCloud-Account in mehreren Ordnern wiederverwenden
+// kann, ohne URL+App-Password mehrfach einzutippen.
+export const ACCOUNT_BASED_PROVIDERS = Object.freeze(['onedrive', 'google-drive', 'nextcloud']);
 
 export const DEFAULT_STORAGE_PROVIDER = 'aregoland-hetzner';
 
@@ -326,6 +341,399 @@ function createSFTPAdapter({ host, port, username, password, privateKey, passphr
   };
 }
 
+// ── NextCloud-Adapter (Aufgabe 1224c) ──────────────────────────────────────
+//
+// NextCloud spricht WebDAV unter `<server>/remote.php/dav/files/<username>/`.
+// Setup ist denkbar einfach: Nutzer kopiert seine NextCloud-URL, gibt Username
+// und ein App-Password an (Settings → Sicherheit → Geräte & Sitzungen → App-
+// Password generieren). Das ist der „klein-und-einfach"-Pfad für DSGVO-konformen
+// Selbst-Host und kostet null Klick-Arbeit bei Microsoft/Google.
+//
+// Konstruktion: der NextCloud-Adapter delegiert intern an `createWebDAVAdapter`
+// mit der voll aufgelösten URL. Identisches Adapter-Interface, identische
+// Proxy-Anbindung (kein presigned URL, weil Credentials nie an den Client gehen).
+// Der einzige Unterschied zum generischen `webdav`-Adapter ist die URL-Komposition
+// und der `kind` für `isFullError` (`nextcloud` statt `webdav` — Server-Quirks
+// können später unterschieden werden).
+function createNextcloudAdapter({ url, username, password }, label) {
+  if (!url || !username) {
+    return createNullAdapter(`${label}: url/username unvollständig`);
+  }
+  const baseUrl = String(url).replace(/\/$/, '');
+  const davUrl = `${baseUrl}/remote.php/dav/files/${encodeURIComponent(String(username))}`;
+  const inner = createWebDAVAdapter({ url: davUrl, username, password }, 'nextcloud');
+  // Falls die WebDAV-Konstruktion zum Null-Adapter zurückgefallen ist (z.B.
+  // weil das Password fehlt), durchreichen — sonst die kind/provider-Felder
+  // auf NextCloud-Werte schärfen.
+  if (inner.kind === 'null') return inner;
+  return {
+    ...inner,
+    kind: 'nextcloud',
+    provider: label,
+    url: baseUrl,
+  };
+}
+
+// ── OneDrive-Adapter (Aufgabe 1224c) ──────────────────────────────────────
+//
+// Microsoft Graph API, OAuth 2.0 mit Refresh-Token-Rotation. Endpoints:
+//   - Upload kleiner Dateien (<= 4 MiB):  PUT /me/drive/root:<path>:/content
+//   - Upload große Dateien:               POST .../createUploadSession (chunked)
+//   - Download:                           GET  /me/drive/root:<path>:/content
+//   - Delete:                             DELETE /me/drive/root:<path>
+//   - Test (whoami):                      GET /me
+//
+// Phase-1 nimmt nur den einfachen PUT-Pfad — passt für Aregoland-übliche
+// Datei-Größen (Fotos, Dokumente, Akten). Chunked-Upload kommt in einer Folge-
+// Welle wenn echte Bedarfsfälle (>4 MiB) auftauchen.
+//
+// Refresh-Token-Handling: Access-Tokens werden im RAM gehalten (5-Min-Skew vor
+// Ablauf neu geholt). Bei 401 wird einmalig refresht und der Call wiederholt.
+// `persistTokens(updated)` ist eine Callback, die der Server in
+// `user_cloud_provider_accounts` schreibt — bei Microsoft rotiert auch das
+// Refresh-Token, daher mitschreiben. Wenn `persistTokens` fehlt, läuft der
+// Adapter trotzdem (RAM-only) und der nächste Server-Restart refresht erneut.
+//
+// `kind: 'onedrive'` → kein presigned URL. Upload/Download laufen wie bei
+// WebDAV über `/user-cloud-proxy/{upload,download}` mit Token-Auth.
+function createOneDriveAdapter({ refreshToken, clientId, clientSecret, accessToken, expiresAt, persistTokens }, label) {
+  if (!refreshToken || !clientId || !clientSecret) {
+    return createNullAdapter(`${label}: refreshToken/clientId/clientSecret unvollständig`);
+  }
+  let currentAccess = accessToken || null;
+  let currentRefresh = String(refreshToken);
+  let currentExpiresAt = Number(expiresAt) || 0;
+  const graphBase = process.env.MS_GRAPH_BASE || 'https://graph.microsoft.com/v1.0';
+  const oauthBase = process.env.MS_OAUTH_BASE || 'https://login.microsoftonline.com/common/oauth2/v2.0';
+  const normPath = (key) => '/' + String(key).replace(/^\/+/, '');
+
+  async function refreshAccessToken() {
+    const params = new URLSearchParams({
+      client_id: clientId,
+      client_secret: clientSecret,
+      refresh_token: currentRefresh,
+      grant_type: 'refresh_token',
+      scope: 'Files.ReadWrite offline_access',
+    });
+    const res = await fetch(`${oauthBase}/token`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: params.toString(),
+    });
+    if (!res.ok) {
+      const text = await res.text().catch(() => '');
+      const err = new Error(`onedrive-token-refresh ${res.status}: ${text.slice(0, 200)}`);
+      err.statusCode = res.status;
+      throw err;
+    }
+    const json = await res.json();
+    currentAccess = String(json.access_token || '');
+    currentExpiresAt = Date.now() + Math.max(60, Number(json.expires_in || 3600)) * 1000;
+    if (json.refresh_token) currentRefresh = String(json.refresh_token);
+    if (typeof persistTokens === 'function') {
+      try {
+        await persistTokens({
+          refresh_token: currentRefresh,
+          access_token: currentAccess,
+          expires_at: currentExpiresAt,
+        });
+      } catch (err) {
+        console.warn(`[Storage] onedrive persistTokens: ${err.message}`);
+      }
+    }
+    return currentAccess;
+  }
+
+  async function ensureAccessToken() {
+    if (!currentAccess || Date.now() >= currentExpiresAt - 60_000) {
+      await refreshAccessToken();
+    }
+    return currentAccess;
+  }
+
+  async function graphFetch(pathOrUrl, init = {}, { retryOn401 = true } = {}) {
+    const token = await ensureAccessToken();
+    const url = pathOrUrl.startsWith('http') ? pathOrUrl : `${graphBase}${pathOrUrl}`;
+    const headers = { ...(init.headers || {}), Authorization: `Bearer ${token}` };
+    const res = await fetch(url, { ...init, headers });
+    if (res.status === 401 && retryOn401) {
+      await refreshAccessToken();
+      return graphFetch(pathOrUrl, init, { retryOn401: false });
+    }
+    return res;
+  }
+
+  return {
+    kind: 'onedrive',
+    provider: label,
+    async uploadFile(key, buffer, contentType) {
+      const path = normPath(key);
+      // Pfad-Encoding für Graph: Pfade hinter `/me/drive/root:` werden URL-
+      // encoded, Slashes bleiben Slashes.
+      const encoded = path.split('/').map((s) => encodeURIComponent(s)).join('/');
+      const res = await graphFetch(`/me/drive/root:${encoded}:/content`, {
+        method: 'PUT',
+        headers: { 'Content-Type': contentType || 'application/octet-stream' },
+        body: buffer,
+      });
+      if (!res.ok) {
+        const text = await res.text().catch(() => '');
+        let parsed; try { parsed = JSON.parse(text); } catch {}
+        const err = new Error(`onedrive-upload ${res.status}: ${text.slice(0, 200)}`);
+        err.statusCode = res.status;
+        err.code = parsed?.error?.code || '';
+        err.name = err.code || err.name;
+        throw err;
+      }
+    },
+    async downloadFile(key) {
+      const path = normPath(key);
+      const encoded = path.split('/').map((s) => encodeURIComponent(s)).join('/');
+      const res = await graphFetch(`/me/drive/root:${encoded}:/content`);
+      if (!res.ok) {
+        const text = await res.text().catch(() => '');
+        const err = new Error(`onedrive-download ${res.status}: ${text.slice(0, 200)}`);
+        err.statusCode = res.status;
+        throw err;
+      }
+      const ab = await res.arrayBuffer();
+      return Buffer.from(ab);
+    },
+    async getFileUrl(/* key */) {
+      throw new Error('onedrive: kein presigned URL — Server-Proxy nutzen (downloadFile)');
+    },
+    async getUploadUrl(/* key, contentType */) {
+      throw new Error('onedrive: kein presigned URL — Server-Proxy nutzen (uploadFile)');
+    },
+    async deleteFile(key) {
+      const path = normPath(key);
+      const encoded = path.split('/').map((s) => encodeURIComponent(s)).join('/');
+      const res = await graphFetch(`/me/drive/root:${encoded}`, { method: 'DELETE' });
+      // 404 ist idempotent — schon weg.
+      if (!res.ok && res.status !== 404) {
+        const text = await res.text().catch(() => '');
+        throw new Error(`onedrive-delete ${res.status}: ${text.slice(0, 200)}`);
+      }
+    },
+    async testConnection() {
+      try {
+        const res = await graphFetch('/me');
+        if (!res.ok) {
+          const text = await res.text().catch(() => '');
+          console.error(`[Storage] OneDrive-Verbindung fehlgeschlagen (${label}): ${res.status} ${text.slice(0, 100)}`);
+          return false;
+        }
+        return true;
+      } catch (err) {
+        console.error(`[Storage] OneDrive-Verbindung fehlgeschlagen (${label}): ${err.message}`);
+        return false;
+      }
+    },
+  };
+}
+
+// ── Google-Drive-Adapter (Aufgabe 1224c) ───────────────────────────────────
+//
+// Google Drive API v3, OAuth 2.0. Google rotiert Refresh-Tokens nicht (anders
+// als Microsoft) — `persistTokens` schreibt nur den Access-Token-Update.
+//
+// Drive operiert nicht auf Pfaden, sondern auf File-IDs. Aregoland-`storage_key`
+// ist daher hier ein Drive-File-ID, kein Pfad. Beim Upload erzeugt der Adapter
+// eine neue Drive-Datei (multipart-Upload mit `name = key`) und gibt **die
+// File-ID als neuen storage_key** zurück. Damit das mit der bestehenden
+// upload-url-Schicht zusammenpasst (die einen Storage-Key vor dem Upload
+// erwartet), funktioniert der Drive-Upload nur über den Server-Proxy: der
+// Server-Proxy ruft `uploadFile(storage_key, ...)` auf und benutzt
+// `storage_key` einfach als Drive-Datei-Name. Beim Commit-Endpoint speichert
+// der Server zusätzlich die zurückgegebene File-ID in `storage_key`, sodass
+// Download/Delete daran arbeiten können.
+//
+// Phase-1-Vereinfachung: alle Drive-Dateien landen im Anbieter-Root (kein
+// Aregoland-spezifischer Ordner). Folge-Welle kann pro Aregoland-Top-Ordner
+// einen Drive-Ordner spiegeln. Funktioniert solange der Nutzer Aregoland-
+// Dateien nicht selbst im Drive umsortiert.
+//
+// `kind: 'google-drive'` → kein presigned URL.
+function createGoogleDriveAdapter({ refreshToken, clientId, clientSecret, accessToken, expiresAt, folderId, persistTokens }, label) {
+  if (!refreshToken || !clientId || !clientSecret) {
+    return createNullAdapter(`${label}: refreshToken/clientId/clientSecret unvollständig`);
+  }
+  let currentAccess = accessToken || null;
+  let currentExpiresAt = Number(expiresAt) || 0;
+  const driveBase = process.env.GDRIVE_BASE || 'https://www.googleapis.com';
+  const oauthBase = process.env.GDRIVE_OAUTH_BASE || 'https://oauth2.googleapis.com';
+  const parentFolderId = folderId || 'root';
+
+  async function refreshAccessToken() {
+    const params = new URLSearchParams({
+      client_id: clientId,
+      client_secret: clientSecret,
+      refresh_token: refreshToken,
+      grant_type: 'refresh_token',
+    });
+    const res = await fetch(`${oauthBase}/token`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: params.toString(),
+    });
+    if (!res.ok) {
+      const text = await res.text().catch(() => '');
+      const err = new Error(`google-drive-token-refresh ${res.status}: ${text.slice(0, 200)}`);
+      err.statusCode = res.status;
+      throw err;
+    }
+    const json = await res.json();
+    currentAccess = String(json.access_token || '');
+    currentExpiresAt = Date.now() + Math.max(60, Number(json.expires_in || 3600)) * 1000;
+    if (typeof persistTokens === 'function') {
+      try {
+        await persistTokens({
+          access_token: currentAccess,
+          expires_at: currentExpiresAt,
+        });
+      } catch (err) {
+        console.warn(`[Storage] google-drive persistTokens: ${err.message}`);
+      }
+    }
+    return currentAccess;
+  }
+
+  async function ensureAccessToken() {
+    if (!currentAccess || Date.now() >= currentExpiresAt - 60_000) {
+      await refreshAccessToken();
+    }
+    return currentAccess;
+  }
+
+  async function driveFetch(path, init = {}, { retryOn401 = true } = {}) {
+    const token = await ensureAccessToken();
+    const url = path.startsWith('http') ? path : `${driveBase}${path}`;
+    const headers = { ...(init.headers || {}), Authorization: `Bearer ${token}` };
+    const res = await fetch(url, { ...init, headers });
+    if (res.status === 401 && retryOn401) {
+      await refreshAccessToken();
+      return driveFetch(path, init, { retryOn401: false });
+    }
+    return res;
+  }
+
+  // Drive-File suchen anhand des `appProperties.aregolandStorageKey`-Tags.
+  // Wir taggen jede Aregoland-Datei beim Upload, sodass Download/Delete sie
+  // wiederfindet — wenn der Nutzer in Drive umbenennt oder verschiebt, bleibt
+  // die App-Property erhalten.
+  async function findByStorageKey(key) {
+    const q = encodeURIComponent(`appProperties has { key='aregolandStorageKey' and value='${String(key).replace(/'/g, "\\'")}' } and trashed=false`);
+    const res = await driveFetch(`/drive/v3/files?q=${q}&fields=files(id,name,size)&spaces=drive`);
+    if (!res.ok) {
+      const text = await res.text().catch(() => '');
+      throw new Error(`google-drive-find ${res.status}: ${text.slice(0, 200)}`);
+    }
+    const json = await res.json();
+    return Array.isArray(json.files) && json.files.length ? json.files[0] : null;
+  }
+
+  return {
+    kind: 'google-drive',
+    provider: label,
+    async uploadFile(key, buffer, contentType) {
+      // Multipart-Upload: ein JSON-Metadaten-Teil + Binär-Inhalt-Teil.
+      // `appProperties.aregolandStorageKey` ist der Aregoland-eigene Schlüssel
+      // (Drive eigene file-IDs sind opak).
+      const metadata = {
+        name: String(key).split('/').pop() || String(key),
+        parents: [parentFolderId],
+        appProperties: { aregolandStorageKey: String(key) },
+      };
+      const boundary = `aregoland-${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
+      const parts = [
+        `--${boundary}\r\n`,
+        'Content-Type: application/json; charset=UTF-8\r\n\r\n',
+        JSON.stringify(metadata),
+        `\r\n--${boundary}\r\n`,
+        `Content-Type: ${contentType || 'application/octet-stream'}\r\n\r\n`,
+      ];
+      const body = Buffer.concat([
+        Buffer.from(parts.join(''), 'utf8'),
+        Buffer.isBuffer(buffer) ? buffer : Buffer.from(buffer),
+        Buffer.from(`\r\n--${boundary}--\r\n`, 'utf8'),
+      ]);
+      const existing = await findByStorageKey(key).catch(() => null);
+      if (existing) {
+        // Update statt Create — überschreibt den Inhalt, Metadata bleibt.
+        const res = await driveFetch(`/upload/drive/v3/files/${existing.id}?uploadType=media`, {
+          method: 'PATCH',
+          headers: { 'Content-Type': contentType || 'application/octet-stream' },
+          body: Buffer.isBuffer(buffer) ? buffer : Buffer.from(buffer),
+        });
+        if (!res.ok) {
+          const text = await res.text().catch(() => '');
+          const err = new Error(`google-drive-update ${res.status}: ${text.slice(0, 200)}`);
+          err.statusCode = res.status;
+          try { err.name = JSON.parse(text)?.error?.errors?.[0]?.reason || err.name; } catch {}
+          throw err;
+        }
+        return;
+      }
+      const res = await driveFetch(`/upload/drive/v3/files?uploadType=multipart`, {
+        method: 'POST',
+        headers: { 'Content-Type': `multipart/related; boundary=${boundary}` },
+        body,
+      });
+      if (!res.ok) {
+        const text = await res.text().catch(() => '');
+        const err = new Error(`google-drive-upload ${res.status}: ${text.slice(0, 200)}`);
+        err.statusCode = res.status;
+        try { err.name = JSON.parse(text)?.error?.errors?.[0]?.reason || err.name; } catch {}
+        throw err;
+      }
+    },
+    async downloadFile(key) {
+      const file = await findByStorageKey(key);
+      if (!file) {
+        const err = new Error(`google-drive-download: storage_key "${key}" nicht gefunden`);
+        err.statusCode = 404;
+        throw err;
+      }
+      const res = await driveFetch(`/drive/v3/files/${file.id}?alt=media`);
+      if (!res.ok) {
+        const text = await res.text().catch(() => '');
+        throw new Error(`google-drive-download ${res.status}: ${text.slice(0, 200)}`);
+      }
+      const ab = await res.arrayBuffer();
+      return Buffer.from(ab);
+    },
+    async getFileUrl(/* key */) {
+      throw new Error('google-drive: kein presigned URL — Server-Proxy nutzen (downloadFile)');
+    },
+    async getUploadUrl(/* key, contentType */) {
+      throw new Error('google-drive: kein presigned URL — Server-Proxy nutzen (uploadFile)');
+    },
+    async deleteFile(key) {
+      const file = await findByStorageKey(key).catch(() => null);
+      if (!file) return; // 404 idempotent
+      const res = await driveFetch(`/drive/v3/files/${file.id}`, { method: 'DELETE' });
+      if (!res.ok && res.status !== 404) {
+        const text = await res.text().catch(() => '');
+        throw new Error(`google-drive-delete ${res.status}: ${text.slice(0, 200)}`);
+      }
+    },
+    async testConnection() {
+      try {
+        const res = await driveFetch('/drive/v3/about?fields=user(emailAddress)');
+        if (!res.ok) {
+          const text = await res.text().catch(() => '');
+          console.error(`[Storage] Google-Drive-Verbindung fehlgeschlagen (${label}): ${res.status} ${text.slice(0, 100)}`);
+          return false;
+        }
+        return true;
+      } catch (err) {
+        console.error(`[Storage] Google-Drive-Verbindung fehlgeschlagen (${label}): ${err.message}`);
+        return false;
+      }
+    },
+  };
+}
+
 /**
  * Adapter aus Provider-Identifier + Config-Objekt bauen. Unbekannte Provider
  * fallen auf einen Null-Adapter zurück (Aufrufer-Fehler — die Endpoint-Schicht
@@ -372,6 +780,34 @@ export function createStorageAdapter(provider, config = {}) {
       passphrase: config.passphrase,
       basePath: config.basePath,
     }, 'sftp');
+  }
+  if (provider === 'nextcloud') {
+    return createNextcloudAdapter({
+      url: config.url,
+      username: config.username,
+      password: config.password,
+    }, 'nextcloud');
+  }
+  if (provider === 'onedrive') {
+    return createOneDriveAdapter({
+      refreshToken: config.refresh_token,
+      clientId: config.client_id || process.env.ONEDRIVE_CLIENT_ID,
+      clientSecret: config.client_secret || process.env.ONEDRIVE_CLIENT_SECRET,
+      accessToken: config.access_token,
+      expiresAt: config.expires_at,
+      persistTokens: config.persist_tokens,
+    }, 'onedrive');
+  }
+  if (provider === 'google-drive') {
+    return createGoogleDriveAdapter({
+      refreshToken: config.refresh_token,
+      clientId: config.client_id || process.env.GDRIVE_CLIENT_ID,
+      clientSecret: config.client_secret || process.env.GDRIVE_CLIENT_SECRET,
+      accessToken: config.access_token,
+      expiresAt: config.expires_at,
+      folderId: config.folder_id,
+      persistTokens: config.persist_tokens,
+    }, 'google-drive');
   }
   return createNullAdapter(`unbekannter Provider "${provider}"`);
 }
@@ -445,9 +881,15 @@ export function adapterKindFor(provider) {
 }
 
 // Provider, deren `config` Credentials enthält (S3-Secret, WebDAV-Password,
-// SSH-Key-Material). Diese Configs werden auf der DB-Seite verschlüsselt
-// (siehe `encryptConfig`/`decryptConfig` unten). Der Default-Provider und
-// noch nicht angebundene Provider stehen hier explizit nicht drin.
+// SSH-Key-Material, OAuth-Refresh-Token). Diese Configs werden auf der DB-Seite
+// verschlüsselt (siehe `encryptConfig`/`decryptConfig` unten). Der Default-
+// Provider steht hier explizit nicht drin (Config ist immer leer).
+//
+// 1224c: NextCloud, OneDrive und Google Drive haben Credentials im
+// `user_cloud_provider_accounts`-Wallet — der Wallet-Eintrag wird mit
+// derselben `encryptConfigJson`-Schicht verschlüsselt (siehe server.js).
+// In `*_cloud_folder_providers.config` steht für diese Provider nur ein
+// `{ "account_id": "<uuid>" }` (kein Geheimnis), drum hier nicht erwähnt.
 export function providerNeedsCredentialEncryption(provider) {
   return provider === 'custom-s3' || provider === 'webdav' || provider === 'sftp';
 }
@@ -592,6 +1034,81 @@ export function resolveSpaceAdapter(db, spaceId, roomId = '') {
   return defaultAdapter;
 }
 
+// ── Aufgabe 1224c: Account-Hydration aus dem Wallet ────────────────────────
+//
+// `*_cloud_folder_providers.config` enthält bei Account-basierten Providern
+// nur `{ "account_id": "<uuid>" }`. Beim Adapter-Aufbau müssen die Klartext-
+// Credentials aus `user_cloud_provider_accounts` nachgezogen werden. Hier die
+// gemeinsame Helper-Funktion, die der Chain-Resolver vor `getOrBuildAdapter`
+// aufruft.
+//
+// `walletOwner` ist die Aregoland-ID, deren Wallet der Account zugeordnet ist
+// (bei Nutzer-Wolke: der Folder-Owner; bei Haus-Wolke: der Verwalter, der den
+// Eintrag in die Chain geschoben hat — siehe `inserted_by` in der Tabelle).
+//
+// Rückgabe: hydratisierte Config-Kopie. Bei Fehlschlag (Account gelöscht,
+// Owner-Mismatch) gibt's ein leeres Objekt, der Adapter fällt in den Null-
+// Pfad und der Caller bekommt einen klaren Fehler.
+//
+// `persistTokens` ist eine Callback, die der Adapter beim Token-Refresh
+// aufruft — sie schreibt die rotierten Tokens zurück in den Wallet-Eintrag.
+export function hydrateAccountConfig(db, provider, accountId, walletOwner) {
+  if (!db || !accountId) return null;
+  try {
+    const r = db.exec(
+      `SELECT owner_aregoland_id, config FROM user_cloud_provider_accounts
+        WHERE id = ? AND provider = ?`,
+      [String(accountId), String(provider)],
+    );
+    if (!r.length || !r[0].values.length) return null;
+    const [ownerId, encConfig] = r[0].values[0];
+    if (walletOwner && String(ownerId) !== String(walletOwner)) return null;
+    let cfg = {};
+    try {
+      const plain = decryptConfigJson(String(encConfig || ''));
+      cfg = plain ? JSON.parse(plain) : {};
+    } catch { cfg = {}; }
+    // Token-Refresh-Callback an den Adapter durchreichen, damit
+    // OneDrive/Google-Drive ihre rotierten Tokens persistieren können.
+    cfg.persist_tokens = (updated) => persistAccountTokens(db, accountId, updated);
+    return cfg;
+  } catch (err) {
+    console.error('[Storage] hydrateAccountConfig:', err.message);
+    return null;
+  }
+}
+
+// Schreibt rotierte Tokens (access_token, refresh_token, expires_at) zurück
+// in `user_cloud_provider_accounts.config` — mergt die neuen Felder in die
+// bestehende Config und verschlüsselt neu.
+export function persistAccountTokens(db, accountId, updates) {
+  if (!db || !accountId || !updates || typeof updates !== 'object') return;
+  try {
+    const r = db.exec(
+      `SELECT config FROM user_cloud_provider_accounts WHERE id = ?`,
+      [String(accountId)],
+    );
+    if (!r.length || !r[0].values.length) return;
+    const encConfig = String(r[0].values[0][0] || '');
+    let cfg = {};
+    try {
+      const plain = decryptConfigJson(encConfig);
+      cfg = plain ? JSON.parse(plain) : {};
+    } catch { cfg = {}; }
+    // Nur erlaubte Felder durchreichen — kein blindes Merge.
+    if (typeof updates.access_token === 'string') cfg.access_token = updates.access_token;
+    if (typeof updates.refresh_token === 'string') cfg.refresh_token = updates.refresh_token;
+    if (typeof updates.expires_at === 'number') cfg.expires_at = updates.expires_at;
+    const reencrypted = encryptConfigJson(JSON.stringify(cfg));
+    db.run(
+      `UPDATE user_cloud_provider_accounts SET config = ?, updated_at = ? WHERE id = ?`,
+      [reencrypted, new Date().toISOString(), String(accountId)],
+    );
+  } catch (err) {
+    console.error('[Storage] persistAccountTokens:', err.message);
+  }
+}
+
 // ── Aufgabe 1224b: Chain-Resolver (`*_cloud_folder_providers`) ─────────────
 //
 // Geordnete Provider-Liste pro Top-Ordner. Schreib-Pfad probiert die Liste in
@@ -605,8 +1122,10 @@ export function resolveSpaceAdapter(db, spaceId, roomId = '') {
 // @param {object} db sql.js-Instanz
 // @param {'user'|'space'} kind
 // @param {string} folderId — Top-Ordner-ID
-// @param {{spaceId?: string}} [fallbackContext] — bei kind='space' nötig für
-//   das Legacy-Space-Binding-Fallback
+// @param {{spaceId?: string, walletOwner?: string}} [fallbackContext] —
+//   bei kind='space' nötig für das Legacy-Space-Binding-Fallback;
+//   `walletOwner` (Aregoland-ID) wird für Account-Hydration verwendet —
+//   bei Nutzer-Wolke der Folder-Owner, bei Haus-Wolke der Verwalter.
 export function resolveCloudFolderAdapterChain(db, kind, folderId, fallbackContext = {}) {
   const table = kind === 'space' ? 'space_cloud_folder_providers' : 'user_cloud_folder_providers';
   let rows = [];
@@ -620,6 +1139,22 @@ export function resolveCloudFolderAdapterChain(db, kind, folderId, fallbackConte
     } catch (err) {
       console.error('[Storage] resolveCloudFolderAdapterChain:', err.message);
     }
+  }
+  // 1224c: walletOwner für Account-Hydration — bei Nutzer-Wolke ist der
+  // Account-Owner der Folder-Owner; bei Haus-Wolke muss der Aufrufer ihn
+  // explizit mitgeben (Wallet-Inhaber == Verwalter, der den Chain-Eintrag
+  // gemacht hat). Wenn nicht mitgegeben und kind=user, schlagen wir den
+  // Owner aus `user_cloud_folders` nach — bestehende Aufrufer bleiben
+  // kompatibel.
+  let walletOwner = fallbackContext.walletOwner;
+  if (!walletOwner && kind === 'user' && db && folderId) {
+    try {
+      const r = db.exec(
+        `SELECT owner_aregoland_id FROM user_cloud_folders WHERE id = ?`,
+        [String(folderId)],
+      );
+      if (r.length && r[0].values.length) walletOwner = String(r[0].values[0][0]);
+    } catch {}
   }
   // Fallback: Legacy-Binding aus Sub e (Haus-Wolke) oder Server-Default
   if (!rows.length) {
@@ -648,13 +1183,27 @@ export function resolveCloudFolderAdapterChain(db, kind, folderId, fallbackConte
       const json = configJson ? decryptConfigJson(String(configJson)) : '';
       cfg = json ? JSON.parse(json) : {};
     } catch { cfg = {}; }
-    const adapter = getOrBuildAdapter(String(provider), cfg);
+    // 1224c: Account-basierte Provider — `account_id` aus Chain → Wallet-
+    // Credentials nachziehen. Sub d-Provider (custom-s3/webdav/sftp) bleiben
+    // mit Klartext-Config direkt aus der Chain unberührt. `publicConfig` ist
+    // die Frontend-sichere Form — bei Account-Based nur `{ account_id }`,
+    // sodass der hydratisierte Refresh-Token nie ausserhalb des Adapters
+    // sichtbar wird.
+    const providerStr = String(provider);
+    let publicConfig = cfg;
+    if (ACCOUNT_BASED_PROVIDERS.includes(providerStr) && cfg && cfg.account_id) {
+      publicConfig = { account_id: String(cfg.account_id) };
+      const hydrated = hydrateAccountConfig(db, providerStr, cfg.account_id, walletOwner);
+      cfg = hydrated || {};
+    }
+    const adapter = getOrBuildAdapter(providerStr, cfg);
     return {
       position: Number(position) || 0,
-      provider: String(provider),
+      provider: providerStr,
       config: cfg,
+      publicConfig,
       adapter,
-      kind: adapterKindFor(String(provider)),
+      kind: adapterKindFor(providerStr),
     };
   });
 }

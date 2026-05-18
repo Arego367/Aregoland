@@ -1,0 +1,446 @@
+/**
+ * Aregoland — Cloud-Provider-Wallet-Sheet (Aufgabe 1224c, Card 10.4)
+ *
+ * Verbundene Anbieter-Accounts pro Nutzer: OneDrive, Google Drive, NextCloud.
+ * Liste mit Test-Knopf und Löschen, plus „Anbieter hinzufügen"-Pfad mit drei
+ * Optionen — NextCloud inline (URL + Username + App-Password), OneDrive und
+ * Google Drive per OAuth-Redirect.
+ *
+ * Refresh-Token bleibt server-seitig. Hier laufen nur Metadaten + die
+ * Redirect-URLs durch.
+ *
+ * EAA: aria-Labels, focus-visible-Ringe, 44 px Touch-Ziele, Live-Region für
+ * Status-Updates.
+ */
+import { useCallback, useEffect, useId, useMemo, useState } from 'react';
+import { useTranslation } from 'react-i18next';
+import * as Dialog from '@radix-ui/react-dialog';
+import { Check, Cloud, ExternalLink, Loader2, Plus, RefreshCw, Trash2, X } from 'lucide-react';
+import type { SigningKey } from '@/app/auth/crypto';
+import {
+  consumePendingOAuth, createNextcloudAccount, deleteProviderAccount,
+  listProviderAccounts, rememberPendingOAuth, startOAuthFlow, testProviderAccount,
+  completeOAuthFlow,
+  type CloudProviderAccount, type CloudProviderId,
+} from '@/app/lib/cloud-provider-api';
+
+interface CloudProviderSettingsSheetProps {
+  open: boolean;
+  owner: string;
+  signingKey: SigningKey | null;
+  onClose: () => void;
+  /** Wird gerufen, wenn sich die Account-Liste geändert hat — der Eltern-
+   *  Komponent kann z.B. das Provider-Chain-Sheet neu laden. */
+  onAccountsChanged?: () => void;
+}
+
+function providerDisplayName(p: CloudProviderId): string {
+  if (p === 'onedrive') return 'OneDrive';
+  if (p === 'google-drive') return 'Google Drive';
+  return 'NextCloud';
+}
+
+export function CloudProviderSettingsSheet({
+  open, owner, signingKey, onClose, onAccountsChanged,
+}: CloudProviderSettingsSheetProps) {
+  const { t } = useTranslation();
+  const labelId = useId();
+
+  const [accounts, setAccounts] = useState<CloudProviderAccount[]>([]);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [statusNote, setStatusNote] = useState<string | null>(null);
+
+  type AddState =
+    | { kind: 'idle' }
+    | { kind: 'picking' }
+    | { kind: 'nextcloud-form' }
+    | { kind: 'oauth-busy'; provider: 'onedrive' | 'google-drive' };
+  const [addState, setAddState] = useState<AddState>({ kind: 'idle' });
+
+  const reload = useCallback(async () => {
+    if (!owner) return;
+    setLoading(true);
+    setError(null);
+    try {
+      const data = await listProviderAccounts(owner);
+      setAccounts(data.accounts);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'load_failed');
+    } finally {
+      setLoading(false);
+    }
+  }, [owner]);
+
+  useEffect(() => {
+    if (open) {
+      void reload();
+      setAddState({ kind: 'idle' });
+      setStatusNote(null);
+    }
+  }, [open, reload]);
+
+  // OAuth-Callback-Behandlung: prüft die aktuelle URL auf
+  // `?cloud_oauth=<provider>&code=...&state=...`. Wenn vorhanden, tauscht der
+  // Code gegen einen Account und entfernt die Query-Params wieder. Läuft auch
+  // bei geschlossenem Sheet (das Component-Mounting in den Settings reicht).
+  useEffect(() => {
+    if (!owner || !signingKey) return;
+    const params = new URLSearchParams(window.location.search);
+    const tag = params.get('cloud_oauth');
+    const code = params.get('code');
+    const state = params.get('state');
+    const err = params.get('error');
+    if (!tag) return;
+    // Query-Params aus der URL putzen, damit ein Reload nicht doppelt verarbeitet.
+    const cleanedUrl = window.location.pathname + window.location.hash;
+    window.history.replaceState({}, '', cleanedUrl);
+    if (err) {
+      setError(`oauth-error: ${err}`);
+      return;
+    }
+    if (!code || !state) {
+      setError('oauth_missing_code_state');
+      return;
+    }
+    const pending = consumePendingOAuth(state);
+    if (!pending) {
+      setError('oauth_state_not_pending');
+      return;
+    }
+    if (pending.owner !== owner) {
+      setError('oauth_owner_mismatch');
+      return;
+    }
+    (async () => {
+      try {
+        const account = await completeOAuthFlow(signingKey, owner, {
+          state, code, redirectUri: pending.redirectUri,
+        });
+        setAccounts((prev) => prev.concat([account]));
+        setStatusNote(t('cloud.providers.accountAddedStatus', { provider: providerDisplayName(account.provider) }));
+        onAccountsChanged?.();
+      } catch (errExchange) {
+        setError(errExchange instanceof Error ? errExchange.message : 'oauth_exchange_failed');
+      }
+    })();
+  }, [owner, signingKey, onAccountsChanged, t]);
+
+  const handleTest = useCallback(async (accountId: string) => {
+    if (!signingKey) return;
+    setStatusNote(null);
+    setError(null);
+    try {
+      const res = await testProviderAccount(signingKey, owner, accountId);
+      setAccounts((prev) => prev.map((a) => a.id === accountId
+        ? { ...a, last_test_at: res.last_test_at, last_test_ok: res.ok }
+        : a,
+      ));
+      if (!res.ok) setError(res.detail || 'test_failed');
+      else setStatusNote(t('cloud.providers.testOkStatus'));
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'test_failed');
+    }
+  }, [signingKey, owner, t]);
+
+  const handleDelete = useCallback(async (accountId: string) => {
+    if (!signingKey) return;
+    if (!window.confirm(t('cloud.providers.confirmDeleteAccount'))) return;
+    setStatusNote(null);
+    setError(null);
+    try {
+      await deleteProviderAccount(signingKey, owner, accountId);
+      setAccounts((prev) => prev.filter((a) => a.id !== accountId));
+      onAccountsChanged?.();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'delete_failed');
+    }
+  }, [signingKey, owner, t, onAccountsChanged]);
+
+  const handleStartOAuth = useCallback(async (provider: 'onedrive' | 'google-drive', label: string) => {
+    if (!signingKey) return;
+    setAddState({ kind: 'oauth-busy', provider });
+    setError(null);
+    try {
+      const redirectUri = window.location.origin + window.location.pathname + '?cloud_oauth=' + encodeURIComponent(provider);
+      const data = await startOAuthFlow(signingKey, owner, { provider, label, redirectUri });
+      rememberPendingOAuth({
+        state: data.state, provider, label, owner, redirectUri, createdAt: Date.now(),
+      });
+      // Browser zum Anbieter schicken. Wenn der Anbieter zurück-redirected,
+      // erkennt der useEffect oben den Code und vervollständigt den Account.
+      window.location.href = data.authorize_url;
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'oauth_start_failed');
+      setAddState({ kind: 'picking' });
+    }
+  }, [signingKey, owner]);
+
+  // NextCloud-Inline-Form-State (lokal, weil leichtgewichtig)
+  const [ncLabel, setNcLabel] = useState('');
+  const [ncUrl, setNcUrl] = useState('');
+  const [ncUser, setNcUser] = useState('');
+  const [ncPw, setNcPw] = useState('');
+  const [ncBusy, setNcBusy] = useState(false);
+
+  useEffect(() => {
+    if (addState.kind !== 'nextcloud-form') {
+      setNcLabel(''); setNcUrl(''); setNcUser(''); setNcPw(''); setNcBusy(false);
+    }
+  }, [addState]);
+
+  const handleSubmitNextcloud = useCallback(async () => {
+    if (!signingKey) return;
+    if (!ncUrl.trim() || !ncUser.trim() || !ncPw) return;
+    setNcBusy(true);
+    setError(null);
+    try {
+      const account = await createNextcloudAccount(signingKey, owner, {
+        label: ncLabel.trim() || 'NextCloud',
+        url: ncUrl.trim(),
+        username: ncUser.trim(),
+        password: ncPw,
+      });
+      setAccounts((prev) => prev.concat([account]));
+      setAddState({ kind: 'idle' });
+      setStatusNote(t('cloud.providers.accountAddedStatus', { provider: 'NextCloud' }));
+      onAccountsChanged?.();
+      // Direkt einen Verbindungstest anschieben — das ist hilfreicher als
+      // den Nutzer raten zu lassen, ob die Credentials stimmen.
+      void handleTest(account.id);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'nextcloud_create_failed');
+    } finally {
+      setNcBusy(false);
+    }
+  }, [signingKey, owner, ncLabel, ncUrl, ncUser, ncPw, t, onAccountsChanged, handleTest]);
+
+  const accountsByProvider = useMemo(() => {
+    const map: Record<string, CloudProviderAccount[]> = {};
+    for (const a of accounts) {
+      (map[a.provider] = map[a.provider] || []).push(a);
+    }
+    return map;
+  }, [accounts]);
+
+  return (
+    <Dialog.Root open={open} onOpenChange={(o) => { if (!o) onClose(); }}>
+      <Dialog.Portal>
+        <Dialog.Overlay className="fixed inset-0 bg-black/70 z-40" />
+        <Dialog.Content
+          aria-labelledby={labelId}
+          className="fixed top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 z-50 w-[92vw] max-w-md max-h-[90vh] overflow-y-auto bg-gray-800 border border-gray-700 rounded-2xl p-6 shadow-2xl"
+        >
+          <div className="flex items-start justify-between gap-3 mb-2">
+            <Dialog.Title id={labelId} className="text-lg font-bold text-white">
+              {t('cloud.providers.walletTitle')}
+            </Dialog.Title>
+            <Dialog.Close asChild>
+              <button
+                aria-label={t('common.close')}
+                className="p-2 text-gray-400 hover:text-white hover:bg-white/10 rounded-full focus-visible:ring-2 focus-visible:ring-blue-500 focus:outline-none min-w-[44px] min-h-[44px] flex items-center justify-center"
+              >
+                <X size={18} aria-hidden="true" />
+              </button>
+            </Dialog.Close>
+          </div>
+          <Dialog.Description className="text-sm text-gray-400 mb-4">
+            {t('cloud.providers.walletDescription')}
+          </Dialog.Description>
+
+          <div role="status" aria-live="polite" className="sr-only">
+            {statusNote ?? (loading ? t('cloud.loading') : '')}
+          </div>
+
+          {error ? (
+            <div role="alert" className="text-sm text-red-400 bg-red-950/40 border border-red-900 rounded-lg px-3 py-2 mb-3">
+              {error}
+            </div>
+          ) : null}
+
+          {loading ? (
+            <div className="flex items-center gap-2 text-sm text-gray-400 mb-3">
+              <Loader2 size={16} className="animate-spin" aria-hidden="true" />
+              <span>{t('cloud.loading')}</span>
+            </div>
+          ) : null}
+
+          <ul aria-label={t('cloud.providers.walletListAria')} className="space-y-2 mb-4">
+            {accounts.length === 0 ? (
+              <li className="text-sm text-gray-500 text-center py-4">
+                {t('cloud.providers.walletEmpty')}
+              </li>
+            ) : null}
+            {accounts.map((a) => (
+              <li key={a.id} className="bg-gray-900 border border-gray-700 rounded-lg p-3">
+                <div className="flex items-center gap-2">
+                  <Cloud size={16} className="text-teal-400" aria-hidden="true" />
+                  <div className="flex-1 min-w-0">
+                    <div className="text-white text-sm font-medium truncate">
+                      {a.label || providerDisplayName(a.provider)}
+                    </div>
+                    <div className="text-xs text-gray-400 truncate">
+                      {providerDisplayName(a.provider)}
+                      {a.last_test_at ? (
+                        <>
+                          {' · '}
+                          {a.last_test_ok
+                            ? t('cloud.providers.statusOk')
+                            : t('cloud.providers.statusFailed')}
+                        </>
+                      ) : null}
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    aria-label={t('cloud.providers.testAccount', { label: a.label || providerDisplayName(a.provider) })}
+                    onClick={() => handleTest(a.id)}
+                    className="p-2 text-gray-300 hover:text-white hover:bg-white/10 rounded focus-visible:ring-2 focus-visible:ring-blue-500 focus:outline-none min-w-[44px] min-h-[44px] flex items-center justify-center"
+                  >
+                    <RefreshCw size={16} aria-hidden="true" />
+                  </button>
+                  <button
+                    type="button"
+                    aria-label={t('cloud.providers.deleteAccount', { label: a.label || providerDisplayName(a.provider) })}
+                    onClick={() => handleDelete(a.id)}
+                    className="p-2 text-red-400 hover:text-red-200 hover:bg-red-900/50 rounded focus-visible:ring-2 focus-visible:ring-blue-500 focus:outline-none min-w-[44px] min-h-[44px] flex items-center justify-center"
+                  >
+                    <Trash2 size={16} aria-hidden="true" />
+                  </button>
+                </div>
+              </li>
+            ))}
+          </ul>
+
+          {addState.kind === 'idle' ? (
+            <button
+              type="button"
+              onClick={() => setAddState({ kind: 'picking' })}
+              className="w-full mb-4 flex items-center justify-center gap-2 px-4 py-3 bg-gray-900 hover:bg-gray-700 border border-dashed border-gray-600 text-gray-300 rounded-lg focus-visible:ring-2 focus-visible:ring-blue-500 focus:outline-none min-h-[44px]"
+            >
+              <Plus size={16} aria-hidden="true" />
+              <span>{t('cloud.providers.addProvider')}</span>
+            </button>
+          ) : null}
+
+          {addState.kind === 'picking' ? (
+            <div className="bg-gray-900 border border-gray-700 rounded-lg p-3 mb-4">
+              <div className="text-sm text-gray-400 mb-2">{t('cloud.providers.pickProvider')}</div>
+              <div className="flex flex-col gap-2">
+                <button
+                  type="button"
+                  onClick={() => handleStartOAuth('onedrive', 'OneDrive')}
+                  disabled={!signingKey}
+                  className="text-left px-3 py-3 bg-gray-800 hover:bg-gray-700 text-white rounded focus-visible:ring-2 focus-visible:ring-blue-500 focus:outline-none min-h-[44px] flex items-center gap-2 disabled:opacity-50"
+                >
+                  <ExternalLink size={16} aria-hidden="true" />
+                  <span>OneDrive {accountsByProvider.onedrive?.length ? `(${accountsByProvider.onedrive.length})` : ''}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleStartOAuth('google-drive', 'Google Drive')}
+                  disabled={!signingKey}
+                  className="text-left px-3 py-3 bg-gray-800 hover:bg-gray-700 text-white rounded focus-visible:ring-2 focus-visible:ring-blue-500 focus:outline-none min-h-[44px] flex items-center gap-2 disabled:opacity-50"
+                >
+                  <ExternalLink size={16} aria-hidden="true" />
+                  <span>Google Drive {accountsByProvider['google-drive']?.length ? `(${accountsByProvider['google-drive'].length})` : ''}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setAddState({ kind: 'nextcloud-form' })}
+                  className="text-left px-3 py-3 bg-gray-800 hover:bg-gray-700 text-white rounded focus-visible:ring-2 focus-visible:ring-blue-500 focus:outline-none min-h-[44px] flex items-center gap-2"
+                >
+                  <Cloud size={16} aria-hidden="true" />
+                  <span>NextCloud {accountsByProvider.nextcloud?.length ? `(${accountsByProvider.nextcloud.length})` : ''}</span>
+                </button>
+              </div>
+              <button
+                type="button"
+                onClick={() => setAddState({ kind: 'idle' })}
+                className="mt-3 text-sm text-gray-400 hover:text-white focus-visible:ring-2 focus-visible:ring-blue-500 focus:outline-none rounded px-2 py-1"
+              >
+                {t('common.cancel')}
+              </button>
+            </div>
+          ) : null}
+
+          {addState.kind === 'oauth-busy' ? (
+            <div className="bg-gray-900 border border-gray-700 rounded-lg p-3 mb-4 text-sm text-gray-300">
+              <Loader2 size={16} className="inline animate-spin mr-2" aria-hidden="true" />
+              {t('cloud.providers.oauthRedirecting', { provider: providerDisplayName(addState.provider) })}
+            </div>
+          ) : null}
+
+          {addState.kind === 'nextcloud-form' ? (
+            <div className="bg-gray-900 border border-gray-700 rounded-lg p-3 mb-4 space-y-2">
+              <div className="text-sm text-gray-300 mb-1">{t('cloud.providers.nextcloud.title')}</div>
+              <p className="text-xs text-gray-500 mb-2">{t('cloud.providers.nextcloud.hint')}</p>
+              <label className="block text-xs text-gray-400">
+                {t('cloud.providers.nextcloud.labelField')}
+                <input
+                  type="text"
+                  value={ncLabel}
+                  onChange={(e) => setNcLabel(e.target.value)}
+                  placeholder="Privat"
+                  className="mt-1 w-full px-3 py-2 bg-gray-800 border border-gray-700 text-white rounded focus-visible:ring-2 focus-visible:ring-blue-500 focus:outline-none"
+                />
+              </label>
+              <label className="block text-xs text-gray-400">
+                {t('cloud.providers.nextcloud.url')}
+                <input
+                  type="url"
+                  required
+                  value={ncUrl}
+                  onChange={(e) => setNcUrl(e.target.value)}
+                  placeholder="https://meine-nextcloud.de"
+                  className="mt-1 w-full px-3 py-2 bg-gray-800 border border-gray-700 text-white rounded focus-visible:ring-2 focus-visible:ring-blue-500 focus:outline-none"
+                />
+              </label>
+              <label className="block text-xs text-gray-400">
+                {t('cloud.providers.nextcloud.username')}
+                <input
+                  type="text"
+                  required
+                  value={ncUser}
+                  onChange={(e) => setNcUser(e.target.value)}
+                  placeholder="ich"
+                  className="mt-1 w-full px-3 py-2 bg-gray-800 border border-gray-700 text-white rounded focus-visible:ring-2 focus-visible:ring-blue-500 focus:outline-none"
+                />
+              </label>
+              <label className="block text-xs text-gray-400">
+                {t('cloud.providers.nextcloud.appPassword')}
+                <input
+                  type="password"
+                  required
+                  value={ncPw}
+                  onChange={(e) => setNcPw(e.target.value)}
+                  className="mt-1 w-full px-3 py-2 bg-gray-800 border border-gray-700 text-white rounded focus-visible:ring-2 focus-visible:ring-blue-500 focus:outline-none"
+                />
+              </label>
+              <div className="flex gap-2 justify-end mt-2">
+                <button
+                  type="button"
+                  onClick={() => setAddState({ kind: 'idle' })}
+                  className="px-3 py-2 text-gray-300 hover:text-white hover:bg-white/10 rounded focus-visible:ring-2 focus-visible:ring-blue-500 focus:outline-none min-h-[44px]"
+                >
+                  {t('common.cancel')}
+                </button>
+                <button
+                  type="button"
+                  onClick={handleSubmitNextcloud}
+                  disabled={!ncUrl.trim() || !ncUser.trim() || !ncPw || ncBusy}
+                  className="px-3 py-2 bg-teal-600 hover:bg-teal-500 disabled:opacity-40 text-white rounded font-medium focus-visible:ring-2 focus-visible:ring-blue-500 focus:outline-none min-h-[44px] flex items-center gap-2"
+                >
+                  {ncBusy ? <Loader2 size={14} className="animate-spin" aria-hidden="true" /> : <Check size={14} aria-hidden="true" />}
+                  <span>{ncBusy ? t('cloud.providers.saving') : t('cloud.providers.nextcloud.connect')}</span>
+                </button>
+              </div>
+            </div>
+          ) : null}
+
+          <p className="text-xs text-gray-500">{t('cloud.providers.walletFooter')}</p>
+        </Dialog.Content>
+      </Dialog.Portal>
+    </Dialog.Root>
+  );
+}

@@ -20,6 +20,8 @@ export interface CloudFolder {
   storage_config: Record<string, unknown> | null;
   created_at: number;
   updated_at: number;
+  /** 1224c: Lesezeichen-Modus (Card 10.1 Modell b). */
+  bookmark_mode?: boolean;
 }
 
 export interface CloudFile {
@@ -32,6 +34,8 @@ export interface CloudFile {
   storage_provider: string;
   storage_key: string;
   created_at: number;
+  /** 1224c: bei Lesezeichen-Datei gesetzt — externe Share-URL. */
+  external_url?: string | null;
 }
 
 async function jsonOrThrow(res: Response, op: string): Promise<unknown> {
@@ -351,4 +355,50 @@ export async function deleteFile(signingKey: SigningKey, owner: string, fileId: 
     body: JSON.stringify({ owner, signature, timestamp }),
   });
   await jsonOrThrow(res, 'deleteFile');
+}
+
+// ── 1224c: Lesezeichen-Modus (Card 10.1 Modell b) ──────────────────────────
+
+export async function setFolderBookmarkMode(
+  signingKey: SigningKey,
+  owner: string,
+  folderId: string,
+  enabled: boolean,
+): Promise<CloudFolder> {
+  const timestamp = Date.now();
+  const canonical = `cloud-folder-bookmark|${folderId}|${owner}|${enabled ? 1 : 0}|${timestamp}`;
+  const signature = await signData(signingKey, canonical);
+  const res = await fetch(`${BASE}/user-cloud-folder/${encodeURIComponent(folderId)}/bookmark-mode`, {
+    method: 'POST',
+    headers: { ...JSON_HEADERS, 'x-aregoland-id': owner },
+    body: JSON.stringify({ owner, enabled, signature, timestamp }),
+  });
+  const data = await jsonOrThrow(res, 'setFolderBookmarkMode') as { folder: CloudFolder };
+  return data.folder;
+}
+
+export async function createFileBookmark(
+  signingKey: SigningKey,
+  owner: string,
+  args: { folder_id: string; name: string; mime_type?: string; external_url: string },
+): Promise<CloudFile> {
+  const timestamp = Date.now();
+  const mimeType = args.mime_type ?? 'application/octet-stream';
+  const canonical = `cloud-file-bookmark|${owner}|${args.folder_id}|${args.name}|${args.external_url}|${timestamp}`;
+  const signature = await signData(signingKey, canonical);
+  const res = await fetch(`${BASE}/user-cloud-file/bookmark`, {
+    method: 'POST',
+    headers: { ...JSON_HEADERS, 'x-aregoland-id': owner },
+    body: JSON.stringify({
+      owner,
+      folder_id: args.folder_id,
+      name: args.name,
+      mime_type: mimeType,
+      external_url: args.external_url,
+      signature,
+      timestamp,
+    }),
+  });
+  const data = await jsonOrThrow(res, 'createFileBookmark') as { file: CloudFile };
+  return data.file;
 }

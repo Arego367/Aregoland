@@ -95,12 +95,16 @@ import {
   defaultAdapter,
   ACCEPTED_STORAGE_PROVIDERS,
   KNOWN_STORAGE_PROVIDERS,
+  ACCOUNT_BASED_PROVIDERS,
   DEFAULT_STORAGE_PROVIDER,
   maybeEncryptConfigJson,
   providerNeedsCredentialEncryption,
   adapterKindFor,
+  encryptConfigJson,
+  decryptConfigJson,
+  hydrateAccountConfig,
 } from './storage.js';
-import { createHmac, randomBytes as nodeRandomBytes, createHash as nodeCreateHash } from 'crypto';
+import { createHmac, randomBytes as nodeRandomBytes, createHash as nodeCreateHash, randomUUID } from 'crypto';
 
 const PORT = process.env.PORT || 3001;
 const CHARSET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
@@ -843,6 +847,69 @@ async function initDb() {
     )
   `);
   try { db.run(`CREATE INDEX IF NOT EXISTS idx_space_cloud_folder_providers_folder ON space_cloud_folder_providers(folder_id)`); } catch {}
+
+  // ── Aufgabe 1224c: Provider-Wallet (Nutzer-Accounts pro Anbieter) ────────
+  //
+  // Pro Nutzer eine Liste verbundener Anbieter-Accounts (OneDrive, Google
+  // Drive, NextCloud). Credentials (Refresh-Token bei OAuth-Anbietern,
+  // App-Password bei NextCloud) werden mit AES-256-GCM verschlüsselt
+  // (`enc:v1:…`-Format wie bei Sub-d-Chain-Configs). Account-ID wird in der
+  // Provider-Chain (`*_cloud_folder_providers.config`) als `{ "account_id":
+  // "<uuid>" }` referenziert — siehe `hydrateAccountConfig` in storage.js.
+  //
+  // `label` ist der vom Nutzer wählbare Anzeigename (z.B. „Privat",
+  // „Familie"); mehrere Accounts pro Anbieter sind erlaubt (z.B. zwei
+  // Google-Drive-Accounts mit unterschiedlichen Konten).
+  //
+  // `last_test_ok` ist 1, wenn der letzte Verbindungstest erfolgreich war.
+  // `last_test_at` ist der Zeitstempel des letzten Tests (ISO-String). Nutzer
+  // sehen das in der UI, damit kaputte Verbindungen sichtbar sind.
+  db.run(`
+    CREATE TABLE IF NOT EXISTS user_cloud_provider_accounts (
+      id                  TEXT PRIMARY KEY,
+      owner_aregoland_id  TEXT NOT NULL,
+      provider            TEXT NOT NULL,
+      label               TEXT NOT NULL DEFAULT '',
+      config              TEXT NOT NULL DEFAULT '{}',
+      created_at          TEXT NOT NULL,
+      updated_at          TEXT NOT NULL,
+      last_test_at        TEXT NOT NULL DEFAULT '',
+      last_test_ok        INTEGER NOT NULL DEFAULT 0
+    )
+  `);
+  try { db.run(`CREATE INDEX IF NOT EXISTS idx_user_cloud_provider_accounts_owner ON user_cloud_provider_accounts(owner_aregoland_id)`); } catch {}
+  try { db.run(`CREATE INDEX IF NOT EXISTS idx_user_cloud_provider_accounts_owner_provider ON user_cloud_provider_accounts(owner_aregoland_id, provider)`); } catch {}
+
+  // ── Aufgabe 1224c: OAuth-State-Cache (Cross-Site-Schutz) ─────────────────
+  //
+  // OAuth-Flow geht über Redirect: Frontend → Microsoft/Google → Callback an
+  // Aregoland. Damit der Callback nicht hijacked werden kann (CSRF auf den
+  // Code-Exchange), gibt der Server beim Start-Aufruf ein einmal-verwendbares
+  // `state`-Token aus, das im Callback mitkommen muss. Tabelle hält den State
+  // mit Zuordnung zu Aregoland-ID und Provider, plus Ablauf-Zeit (10 Min).
+  // Verwendete Einträge werden sofort gelöscht (`consume`-Pattern).
+  db.run(`
+    CREATE TABLE IF NOT EXISTS user_cloud_oauth_states (
+      state               TEXT PRIMARY KEY,
+      owner_aregoland_id  TEXT NOT NULL,
+      provider            TEXT NOT NULL,
+      label               TEXT NOT NULL DEFAULT '',
+      expires_at          INTEGER NOT NULL
+    )
+  `);
+  try { db.run(`CREATE INDEX IF NOT EXISTS idx_user_cloud_oauth_states_owner ON user_cloud_oauth_states(owner_aregoland_id)`); } catch {}
+
+  // ── Aufgabe 1224c: Lesezeichen-Modus pro Top-Ordner (Card 10.1 Modell b) ─
+  //
+  // Statt E2E-Tresor-Upload speichert der Nutzer im Lesezeichen-Modus nur
+  // einen externen Share-Link beim Anbieter (OneDrive/Drive/NextCloud).
+  // Aregoland zeigt die Datei an, hält aber keine eigene Kopie. UI macht den
+  // Trade-off klar: keine Aregoland-Verschlüsselung — die Datei liegt unter
+  // Hoheit des Anbieters. Setting hängt am Top-Ordner; Unterordner erben.
+  try { db.run(`ALTER TABLE user_cloud_folders ADD COLUMN bookmark_mode INTEGER NOT NULL DEFAULT 0`); } catch {}
+  // Datei-Spalte für den externen Share-Link. NULL = klassische Tresor-Datei,
+  // gesetzt = Lesezeichen (keine Storage-Key-Roundtrip, keine Verschlüsselung).
+  try { db.run(`ALTER TABLE user_cloud_files ADD COLUMN external_url TEXT`); } catch {}
 
   // ── Migration: Bestehende Top-Ordner bekommen eine Default-Chain ────────
   // Idempotent — nur Inserten, wenn noch keine Chain-Reihe für die Folder-ID
@@ -2117,7 +2184,7 @@ function generateCloudStorageKey(ownerId, fileId) {
 // Zeile aus `user_cloud_folders` in das JSON-Objekt umwandeln, das der
 // Endpoint zurückliefert. `parent_folder_id` ist `null` für Top-Ordner.
 function cloudFolderRowToPublic(row) {
-  const [id, ownerId, parentId, name, provider, configJson, createdAt, updatedAt] = row;
+  const [id, ownerId, parentId, name, provider, configJson, createdAt, updatedAt, bookmarkMode] = row;
   let config = {};
   try { config = configJson ? JSON.parse(configJson) : {}; } catch { config = {}; }
   return {
@@ -2129,10 +2196,11 @@ function cloudFolderRowToPublic(row) {
     storage_config: config,
     created_at: String(createdAt),
     updated_at: String(updatedAt),
+    bookmark_mode: bookmarkMode === undefined ? false : Number(bookmarkMode) === 1,
   };
 }
 function cloudFileRowToPublic(row) {
-  const [id, ownerId, folderId, name, mime, size, provider, key, createdAt] = row;
+  const [id, ownerId, folderId, name, mime, size, provider, key, createdAt, externalUrl] = row;
   return {
     id: String(id),
     owner_aregoland_id: String(ownerId),
@@ -2143,6 +2211,8 @@ function cloudFileRowToPublic(row) {
     storage_provider: String(provider),
     storage_key: String(key),
     created_at: String(createdAt),
+    external_url: externalUrl === null || externalUrl === undefined || externalUrl === ''
+      ? null : String(externalUrl),
   };
 }
 
@@ -2150,7 +2220,7 @@ function cloudFileRowToPublic(row) {
 function findCloudFolder(folderId, ownerId) {
   if (!folderId) return null;
   const rows = db.exec(
-    `SELECT id, owner_aregoland_id, parent_folder_id, name, storage_provider, storage_config, created_at, updated_at
+    `SELECT id, owner_aregoland_id, parent_folder_id, name, storage_provider, storage_config, created_at, updated_at, bookmark_mode
        FROM user_cloud_folders WHERE id = ?`,
     [String(folderId)],
   );
@@ -2233,7 +2303,7 @@ async function collectCloudFolderSubtree(rootFolderId, ownerId) {
       for (const [childId] of childFolderRows[0].values) queue.push(String(childId));
     }
     const fileRows = db.exec(
-      `SELECT id, owner_aregoland_id, folder_id, name, mime_type, size_bytes, storage_provider, storage_key, created_at
+      `SELECT id, owner_aregoland_id, folder_id, name, mime_type, size_bytes, storage_provider, storage_key, created_at, external_url
          FROM user_cloud_files WHERE owner_aregoland_id = ? AND folder_id = ?`,
       [String(ownerId), String(id)],
     );
@@ -5499,6 +5569,571 @@ const server = createServer(async (req, res) => {
     return;
   }
 
+  // ── Aufgabe 1224c: Provider-Wallet (Nutzer-Accounts pro Anbieter) ───────
+  //
+  // CRUD + OAuth-Init + Verbindungs-Test für `/user-cloud-provider/*`. Provider-
+  // Identifier sind `onedrive`, `google-drive`, `nextcloud`. Credentials liegen
+  // verschlüsselt in `user_cloud_provider_accounts.config` (AES-256-GCM mit
+  // `CREDENTIAL_KEY` aus env, gleicher Schlüssel wie Sub-d-Chain-Configs).
+  // Account-ID wird in der Chain-Config (`{ "account_id": "<uuid>" }`) als
+  // Verweis genutzt — der Klartext-Refresh-Token verlässt den Server nie.
+  //
+  // Auth (alle Setz-Endpoints): `x-aregoland-id`-Header == Owner-Feld, ECDSA-
+  // P-256-Signatur über kanonischen String, Skew ±60 s.
+
+  // GET /user-cloud-provider — Liste eigener Accounts. Klartext-Credentials
+  // werden nicht zurückgegeben (nur Metadaten + ein boolean `has_credentials`).
+  if (req.method === 'GET' && (req.url === '/user-cloud-provider' || req.url.startsWith('/user-cloud-provider?'))) {
+    try {
+      const callerId = req.headers['x-aregoland-id'];
+      if (!callerId || typeof callerId !== 'string') {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'aregoland_id_header_required' }));
+        return;
+      }
+      const rows = db.exec(
+        `SELECT id, provider, label, created_at, updated_at, last_test_at, last_test_ok
+           FROM user_cloud_provider_accounts
+          WHERE owner_aregoland_id = ?
+          ORDER BY created_at ASC`,
+        [String(callerId)],
+      );
+      const accounts = rows.length && rows[0].values.length
+        ? rows[0].values.map(([id, provider, label, createdAt, updatedAt, lastTestAt, lastTestOk]) => ({
+            id: String(id),
+            provider: String(provider),
+            label: String(label || ''),
+            created_at: String(createdAt),
+            updated_at: String(updatedAt),
+            last_test_at: String(lastTestAt || ''),
+            last_test_ok: Number(lastTestOk) === 1,
+          }))
+        : [];
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({
+        owner: String(callerId),
+        accounts,
+        known_providers: KNOWN_STORAGE_PROVIDERS,
+        accepted_providers: ACCEPTED_STORAGE_PROVIDERS,
+        account_based_providers: ACCOUNT_BASED_PROVIDERS,
+      }));
+    } catch (err) {
+      console.error('[Cloud-1224c] GET /user-cloud-provider:', err.message);
+      res.writeHead(500, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ error: 'internal' }));
+    }
+    return;
+  }
+
+  // POST /user-cloud-provider — Account anlegen ohne OAuth (NextCloud-Pfad).
+  // Body: { owner, provider, label, config: { url, username, password },
+  //         signature, timestamp }
+  // Canonical: `cloud-provider-create|<owner>|<provider>|<label>|<ts>`
+  // (config geht NICHT in den Canonical — sie enthält Creds, die nicht im
+  // Signatur-Hash landen sollen; Header-Auth schützt sie).
+  if (req.method === 'POST' && req.url === '/user-cloud-provider') {
+    try {
+      const callerId = req.headers['x-aregoland-id'];
+      if (!callerId) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'aregoland_id_header_required' }));
+        return;
+      }
+      const parsed = JSON.parse((await readBody(req)) || '{}');
+      const owner = String(parsed.owner || '');
+      const provider = String(parsed.provider || '');
+      const label = String(parsed.label || '').slice(0, 60);
+      const config = (parsed.config && typeof parsed.config === 'object') ? parsed.config : {};
+      const signature = parsed.signature;
+      const timestamp = parsed.timestamp;
+      if (!owner || owner !== String(callerId)) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'owner_mismatch' }));
+        return;
+      }
+      if (!ACCOUNT_BASED_PROVIDERS.includes(provider)) {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({
+          error: 'provider_not_account_based',
+          accepted: ACCOUNT_BASED_PROVIDERS,
+        }));
+        return;
+      }
+      // OAuth-Pfad (onedrive/google-drive) gibt es einen eigenen Endpoint —
+      // direkter POST hier ist nur für NextCloud erlaubt. Sonst wäre der
+      // Refresh-Token vom Client lieferbar, was wir nicht wollen.
+      if (provider !== 'nextcloud') {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({
+          error: 'oauth_provider_use_callback_endpoint',
+          provider,
+        }));
+        return;
+      }
+      if (!signature || typeof timestamp !== 'number') {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'signature_required' }));
+        return;
+      }
+      if (!Number.isFinite(timestamp) || Math.abs(Date.now() - timestamp) > 60_000) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'timestamp_skew' }));
+        return;
+      }
+      const canonical = `cloud-provider-create|${owner}|${provider}|${label}|${timestamp}`;
+      const ok = await verifyEcdsaSignature(owner, String(signature), canonical);
+      if (!ok) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'invalid_signature' }));
+        return;
+      }
+      // NextCloud-Felder validieren
+      if (!config.url || !config.username || !config.password) {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'url_username_password_required' }));
+        return;
+      }
+      const accountId = randomUUID();
+      const nowIso = new Date().toISOString();
+      const cleanCfg = {
+        url: String(config.url),
+        username: String(config.username),
+        password: String(config.password),
+      };
+      const encrypted = encryptConfigJson(JSON.stringify(cleanCfg));
+      db.run(
+        `INSERT INTO user_cloud_provider_accounts
+           (id, owner_aregoland_id, provider, label, config, created_at, updated_at, last_test_at, last_test_ok)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0)`,
+        [accountId, owner, provider, label, encrypted, nowIso, nowIso, ''],
+      );
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({
+        ok: true,
+        account: {
+          id: accountId,
+          provider,
+          label,
+          created_at: nowIso,
+          updated_at: nowIso,
+          last_test_at: '',
+          last_test_ok: false,
+        },
+      }));
+    } catch (err) {
+      console.error('[Cloud-1224c] POST /user-cloud-provider:', err.message);
+      res.writeHead(400, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ error: 'invalid' }));
+    }
+    return;
+  }
+
+  // POST /user-cloud-provider/oauth/start — OAuth-Init für OneDrive/Google
+  // Drive. Antwort: { state, authorize_url } — Frontend redirected den User
+  // dorthin. Provider-OAuth-Server schickt nach Login zu `redirect_uri` mit
+  // `?code=...&state=...`. State wird mit 10-Min-TTL in
+  // `user_cloud_oauth_states` abgelegt.
+  if (req.method === 'POST' && req.url === '/user-cloud-provider/oauth/start') {
+    try {
+      const callerId = req.headers['x-aregoland-id'];
+      if (!callerId) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'aregoland_id_header_required' }));
+        return;
+      }
+      const parsed = JSON.parse((await readBody(req)) || '{}');
+      const owner = String(parsed.owner || '');
+      const provider = String(parsed.provider || '');
+      const label = String(parsed.label || '').slice(0, 60);
+      const redirectUri = String(parsed.redirect_uri || '');
+      const signature = parsed.signature;
+      const timestamp = parsed.timestamp;
+      if (!owner || owner !== String(callerId)) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'owner_mismatch' }));
+        return;
+      }
+      if (provider !== 'onedrive' && provider !== 'google-drive') {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'oauth_provider_required' }));
+        return;
+      }
+      if (!redirectUri) {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'redirect_uri_required' }));
+        return;
+      }
+      if (!signature || typeof timestamp !== 'number') {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'signature_required' }));
+        return;
+      }
+      if (!Number.isFinite(timestamp) || Math.abs(Date.now() - timestamp) > 60_000) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'timestamp_skew' }));
+        return;
+      }
+      const canonical = `cloud-provider-oauth-start|${owner}|${provider}|${label}|${redirectUri}|${timestamp}`;
+      const ok = await verifyEcdsaSignature(owner, String(signature), canonical);
+      if (!ok) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'invalid_signature' }));
+        return;
+      }
+      // OAuth-Credentials prüfen — ohne env-Variablen kann der Server keinen
+      // Code-Exchange machen und liefert daher 503 zurück.
+      const clientId = provider === 'onedrive' ? process.env.ONEDRIVE_CLIENT_ID : process.env.GDRIVE_CLIENT_ID;
+      const clientSecret = provider === 'onedrive' ? process.env.ONEDRIVE_CLIENT_SECRET : process.env.GDRIVE_CLIENT_SECRET;
+      if (!clientId || !clientSecret) {
+        res.writeHead(503, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({
+          error: 'oauth_not_configured',
+          provider,
+          hint: provider === 'onedrive'
+            ? 'ONEDRIVE_CLIENT_ID/ONEDRIVE_CLIENT_SECRET im Server-env setzen'
+            : 'GDRIVE_CLIENT_ID/GDRIVE_CLIENT_SECRET im Server-env setzen',
+        }));
+        return;
+      }
+      // State-Token generieren + speichern (10 Min TTL).
+      const state = randomUUID().replace(/-/g, '') + randomUUID().replace(/-/g, '');
+      const expiresAt = Date.now() + 10 * 60 * 1000;
+      db.run(
+        `INSERT INTO user_cloud_oauth_states (state, owner_aregoland_id, provider, label, expires_at)
+         VALUES (?, ?, ?, ?, ?)`,
+        [state, owner, provider, label, expiresAt],
+      );
+      // Authorize-URL pro Provider
+      let authorizeUrl = '';
+      if (provider === 'onedrive') {
+        const base = process.env.MS_OAUTH_BASE || 'https://login.microsoftonline.com/common/oauth2/v2.0';
+        const params = new URLSearchParams({
+          client_id: clientId,
+          response_type: 'code',
+          redirect_uri: redirectUri,
+          response_mode: 'query',
+          scope: 'Files.ReadWrite offline_access',
+          state,
+        });
+        authorizeUrl = `${base}/authorize?${params.toString()}`;
+      } else {
+        const base = process.env.GDRIVE_AUTHORIZE_BASE || 'https://accounts.google.com/o/oauth2/v2/auth';
+        const params = new URLSearchParams({
+          client_id: clientId,
+          response_type: 'code',
+          redirect_uri: redirectUri,
+          scope: 'https://www.googleapis.com/auth/drive.file',
+          access_type: 'offline',
+          prompt: 'consent',
+          state,
+        });
+        authorizeUrl = `${base}?${params.toString()}`;
+      }
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ ok: true, state, authorize_url: authorizeUrl }));
+    } catch (err) {
+      console.error('[Cloud-1224c] POST /user-cloud-provider/oauth/start:', err.message);
+      res.writeHead(400, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ error: 'invalid' }));
+    }
+    return;
+  }
+
+  // POST /user-cloud-provider/oauth/callback — Code-Exchange + Account anlegen.
+  // Body: { owner, state, code, redirect_uri, signature, timestamp }
+  // Canonical: `cloud-provider-oauth-callback|<owner>|<state>|<ts>`
+  // (code/redirect_uri sind nicht im Canonical — der Browser hat sie aus dem
+  // OAuth-Redirect, die State-Konsumtion authentisiert den Vorgang.)
+  if (req.method === 'POST' && req.url === '/user-cloud-provider/oauth/callback') {
+    try {
+      const callerId = req.headers['x-aregoland-id'];
+      if (!callerId) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'aregoland_id_header_required' }));
+        return;
+      }
+      const parsed = JSON.parse((await readBody(req)) || '{}');
+      const owner = String(parsed.owner || '');
+      const state = String(parsed.state || '');
+      const code = String(parsed.code || '');
+      const redirectUri = String(parsed.redirect_uri || '');
+      const signature = parsed.signature;
+      const timestamp = parsed.timestamp;
+      if (!owner || owner !== String(callerId)) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'owner_mismatch' }));
+        return;
+      }
+      if (!state || !code || !redirectUri) {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'state_code_redirect_uri_required' }));
+        return;
+      }
+      if (!signature || typeof timestamp !== 'number') {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'signature_required' }));
+        return;
+      }
+      if (!Number.isFinite(timestamp) || Math.abs(Date.now() - timestamp) > 60_000) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'timestamp_skew' }));
+        return;
+      }
+      const canonical = `cloud-provider-oauth-callback|${owner}|${state}|${timestamp}`;
+      const ok = await verifyEcdsaSignature(owner, String(signature), canonical);
+      if (!ok) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'invalid_signature' }));
+        return;
+      }
+      // State konsumieren (Single-Use, TTL-Check)
+      const stRows = db.exec(
+        `SELECT owner_aregoland_id, provider, label, expires_at
+           FROM user_cloud_oauth_states WHERE state = ?`,
+        [state],
+      );
+      if (!stRows.length || !stRows[0].values.length) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'oauth_state_unknown' }));
+        return;
+      }
+      const [stOwner, stProvider, stLabel, stExpiresAt] = stRows[0].values[0];
+      db.run(`DELETE FROM user_cloud_oauth_states WHERE state = ?`, [state]);
+      if (String(stOwner) !== owner) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'oauth_state_owner_mismatch' }));
+        return;
+      }
+      if (Date.now() > Number(stExpiresAt)) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'oauth_state_expired' }));
+        return;
+      }
+      const provider = String(stProvider);
+      const label = String(stLabel || '');
+      const clientId = provider === 'onedrive' ? process.env.ONEDRIVE_CLIENT_ID : process.env.GDRIVE_CLIENT_ID;
+      const clientSecret = provider === 'onedrive' ? process.env.ONEDRIVE_CLIENT_SECRET : process.env.GDRIVE_CLIENT_SECRET;
+      if (!clientId || !clientSecret) {
+        res.writeHead(503, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'oauth_not_configured', provider }));
+        return;
+      }
+      // Code-Exchange
+      const tokenUrl = provider === 'onedrive'
+        ? `${process.env.MS_OAUTH_BASE || 'https://login.microsoftonline.com/common/oauth2/v2.0'}/token`
+        : `${process.env.GDRIVE_OAUTH_BASE || 'https://oauth2.googleapis.com'}/token`;
+      const params = new URLSearchParams({
+        client_id: clientId,
+        client_secret: clientSecret,
+        code,
+        redirect_uri: redirectUri,
+        grant_type: 'authorization_code',
+      });
+      if (provider === 'onedrive') {
+        params.set('scope', 'Files.ReadWrite offline_access');
+      }
+      let tokenJson;
+      try {
+        const tokRes = await fetch(tokenUrl, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+          body: params.toString(),
+        });
+        const text = await tokRes.text();
+        if (!tokRes.ok) {
+          res.writeHead(401, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({ error: 'oauth_code_exchange_failed', detail: text.slice(0, 300) }));
+          return;
+        }
+        tokenJson = JSON.parse(text);
+      } catch (err) {
+        res.writeHead(502, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'oauth_provider_unreachable', detail: err.message }));
+        return;
+      }
+      const refreshToken = String(tokenJson.refresh_token || '');
+      const accessToken = String(tokenJson.access_token || '');
+      const expiresIn = Number(tokenJson.expires_in || 3600);
+      if (!refreshToken) {
+        res.writeHead(502, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'oauth_no_refresh_token', hint: 'Anbieter hat keinen refresh_token mitgegeben (offline_access fehlt?)' }));
+        return;
+      }
+      const accountId = randomUUID();
+      const nowIso = new Date().toISOString();
+      const cleanCfg = {
+        refresh_token: refreshToken,
+        access_token: accessToken,
+        expires_at: Date.now() + expiresIn * 1000,
+      };
+      const encrypted = encryptConfigJson(JSON.stringify(cleanCfg));
+      db.run(
+        `INSERT INTO user_cloud_provider_accounts
+           (id, owner_aregoland_id, provider, label, config, created_at, updated_at, last_test_at, last_test_ok)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1)`,
+        [accountId, owner, provider, label, encrypted, nowIso, nowIso, nowIso],
+      );
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({
+        ok: true,
+        account: {
+          id: accountId,
+          provider,
+          label,
+          created_at: nowIso,
+          updated_at: nowIso,
+          last_test_at: nowIso,
+          last_test_ok: true,
+        },
+      }));
+    } catch (err) {
+      console.error('[Cloud-1224c] POST /user-cloud-provider/oauth/callback:', err.message);
+      res.writeHead(400, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ error: 'invalid' }));
+    }
+    return;
+  }
+
+  // POST /user-cloud-provider/:id/test — Verbindungs-Test gegen den Anbieter.
+  // Body: { owner, signature, timestamp }
+  // Canonical: `cloud-provider-test|<id>|<owner>|<ts>`
+  if (req.method === 'POST' && /^\/user-cloud-provider\/[^/]+\/test$/.test(req.url)) {
+    try {
+      const callerId = req.headers['x-aregoland-id'];
+      if (!callerId) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'aregoland_id_header_required' }));
+        return;
+      }
+      const accountId = req.url.split('/')[2];
+      const parsed = JSON.parse((await readBody(req)) || '{}');
+      const owner = String(parsed.owner || '');
+      const signature = parsed.signature;
+      const timestamp = parsed.timestamp;
+      if (!owner || owner !== String(callerId)) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'owner_mismatch' }));
+        return;
+      }
+      if (!signature || typeof timestamp !== 'number') {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'signature_required' }));
+        return;
+      }
+      if (!Number.isFinite(timestamp) || Math.abs(Date.now() - timestamp) > 60_000) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'timestamp_skew' }));
+        return;
+      }
+      const canonical = `cloud-provider-test|${accountId}|${owner}|${timestamp}`;
+      const ok = await verifyEcdsaSignature(owner, String(signature), canonical);
+      if (!ok) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'invalid_signature' }));
+        return;
+      }
+      const accRows = db.exec(
+        `SELECT provider FROM user_cloud_provider_accounts WHERE id = ? AND owner_aregoland_id = ?`,
+        [String(accountId), owner],
+      );
+      if (!accRows.length || !accRows[0].values.length) {
+        res.writeHead(404, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'account_not_found' }));
+        return;
+      }
+      const provider = String(accRows[0].values[0][0]);
+      const cfg = hydrateAccountConfig(db, provider, String(accountId), owner);
+      if (!cfg) {
+        res.writeHead(500, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'account_config_corrupt' }));
+        return;
+      }
+      const adapter = createStorageAdapter(provider, cfg);
+      let okTest = false;
+      let detail = '';
+      try {
+        okTest = await adapter.testConnection();
+      } catch (err) {
+        detail = err.message || String(err);
+      }
+      const nowIso = new Date().toISOString();
+      db.run(
+        `UPDATE user_cloud_provider_accounts SET last_test_at = ?, last_test_ok = ?, updated_at = ? WHERE id = ?`,
+        [nowIso, okTest ? 1 : 0, nowIso, String(accountId)],
+      );
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ ok: okTest, detail, last_test_at: nowIso }));
+    } catch (err) {
+      console.error('[Cloud-1224c] POST /user-cloud-provider/:id/test:', err.message);
+      res.writeHead(400, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ error: 'invalid' }));
+    }
+    return;
+  }
+
+  // DELETE /user-cloud-provider/:id — Account entfernen. Body: { owner,
+  // signature, timestamp }. Canonical: `cloud-provider-delete|<id>|<owner>|<ts>`.
+  // Achtung: bestehende Chain-Einträge mit `account_id = <id>` bleiben in der
+  // DB, fallen aber beim Resolve auf einen Null-Adapter zurück (Account weg
+  // → klare Fehlermeldung beim nächsten Upload). UI muss vor Delete warnen.
+  if (req.method === 'DELETE' && /^\/user-cloud-provider\/[^/]+$/.test(req.url)) {
+    try {
+      const callerId = req.headers['x-aregoland-id'];
+      if (!callerId) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'aregoland_id_header_required' }));
+        return;
+      }
+      const accountId = req.url.split('/')[2];
+      const parsed = JSON.parse((await readBody(req)) || '{}');
+      const owner = String(parsed.owner || '');
+      const signature = parsed.signature;
+      const timestamp = parsed.timestamp;
+      if (!owner || owner !== String(callerId)) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'owner_mismatch' }));
+        return;
+      }
+      if (!signature || typeof timestamp !== 'number') {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'signature_required' }));
+        return;
+      }
+      if (!Number.isFinite(timestamp) || Math.abs(Date.now() - timestamp) > 60_000) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'timestamp_skew' }));
+        return;
+      }
+      const canonical = `cloud-provider-delete|${accountId}|${owner}|${timestamp}`;
+      const ok = await verifyEcdsaSignature(owner, String(signature), canonical);
+      if (!ok) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'invalid_signature' }));
+        return;
+      }
+      const accRows = db.exec(
+        `SELECT id FROM user_cloud_provider_accounts WHERE id = ? AND owner_aregoland_id = ?`,
+        [String(accountId), owner],
+      );
+      if (!accRows.length || !accRows[0].values.length) {
+        res.writeHead(404, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'account_not_found' }));
+        return;
+      }
+      db.run(
+        `DELETE FROM user_cloud_provider_accounts WHERE id = ? AND owner_aregoland_id = ?`,
+        [String(accountId), owner],
+      );
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ ok: true, account_id: String(accountId) }));
+    } catch (err) {
+      console.error('[Cloud-1224c] DELETE /user-cloud-provider/:id:', err.message);
+      res.writeHead(400, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ error: 'invalid' }));
+    }
+    return;
+  }
+
   // ── Aufgabe 1222b: Nutzer-Wolke (Card 10.x, Phase 1 Server-Foundation) ───
   //
   // Datenmodell: `user_cloud_folders` (Ordner-Hierarchie pro Nutzer; Top-
@@ -5530,14 +6165,14 @@ const server = createServer(async (req, res) => {
       let rows;
       if (isTop) {
         rows = db.exec(
-          `SELECT id, owner_aregoland_id, parent_folder_id, name, storage_provider, storage_config, created_at, updated_at
+          `SELECT id, owner_aregoland_id, parent_folder_id, name, storage_provider, storage_config, created_at, updated_at, bookmark_mode
              FROM user_cloud_folders WHERE owner_aregoland_id = ? AND parent_folder_id IS NULL
              ORDER BY name ASC`,
           [String(callerId)],
         );
       } else {
         rows = db.exec(
-          `SELECT id, owner_aregoland_id, parent_folder_id, name, storage_provider, storage_config, created_at, updated_at
+          `SELECT id, owner_aregoland_id, parent_folder_id, name, storage_provider, storage_config, created_at, updated_at, bookmark_mode
              FROM user_cloud_folders WHERE owner_aregoland_id = ? AND parent_folder_id = ?
              ORDER BY name ASC`,
           [String(callerId), String(parentRaw)],
@@ -5643,6 +6278,168 @@ const server = createServer(async (req, res) => {
       res.end(JSON.stringify({ ok: true, folder }));
     } catch (err) {
       console.error('[Cloud-1222b] POST /user-cloud-folder:', err.message);
+      res.writeHead(400, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ error: 'invalid' }));
+    }
+    return;
+  }
+
+  // POST /user-cloud-folder/:id/bookmark-mode — Lesezeichen-Modus pro Top-
+  // Ordner an-/abschalten (Card 10.1 Modell b). Body:
+  // { owner, enabled, signature, timestamp }
+  // Canonical: `cloud-folder-bookmark|<top_id>|<owner>|<0|1>|<ts>`.
+  // Wirkung: im Bookmark-Modus ersetzt der Plus-Knopf den Upload durch eine
+  // URL-Eingabe. Bestehende Tresor-Dateien bleiben unverändert — der Modus
+  // wirkt nur auf neue Einträge, sodass ein versehentlicher Toggle nicht
+  // alte Dateien lesbar macht.
+  if (req.method === 'POST' && /^\/user-cloud-folder\/[^/]+\/bookmark-mode$/.test(req.url)) {
+    try {
+      const callerId = req.headers['x-aregoland-id'];
+      if (!callerId) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'aregoland_id_header_required' }));
+        return;
+      }
+      const folderId = req.url.split('/')[2];
+      const parsed = JSON.parse((await readBody(req)) || '{}');
+      const owner = String(parsed.owner || '');
+      const enabled = parsed.enabled === true || parsed.enabled === 1;
+      const signature = parsed.signature;
+      const timestamp = parsed.timestamp;
+      if (!owner || owner !== String(callerId)) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'owner_mismatch' }));
+        return;
+      }
+      if (!signature || typeof timestamp !== 'number') {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'signature_required' }));
+        return;
+      }
+      if (!Number.isFinite(timestamp) || Math.abs(Date.now() - timestamp) > 60_000) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'timestamp_skew' }));
+        return;
+      }
+      const folder = findCloudFolder(folderId, owner);
+      if (!folder) {
+        res.writeHead(404, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'folder_not_found' }));
+        return;
+      }
+      const top = findTopCloudFolder(folderId, owner) || folder;
+      const canonical = `cloud-folder-bookmark|${top.id}|${owner}|${enabled ? 1 : 0}|${timestamp}`;
+      const ok = await verifyEcdsaSignature(owner, String(signature), canonical);
+      if (!ok) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'invalid_signature' }));
+        return;
+      }
+      const nowIso = new Date().toISOString();
+      db.run(
+        `UPDATE user_cloud_folders SET bookmark_mode = ?, updated_at = ? WHERE id = ? AND owner_aregoland_id = ?`,
+        [enabled ? 1 : 0, nowIso, top.id, owner],
+      );
+      const refreshed = findCloudFolder(top.id, owner);
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ ok: true, folder: refreshed }));
+    } catch (err) {
+      console.error('[Cloud-1224c] POST /user-cloud-folder/:id/bookmark-mode:', err.message);
+      res.writeHead(400, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ error: 'invalid' }));
+    }
+    return;
+  }
+
+  // POST /user-cloud-file/bookmark — Lesezeichen-Eintrag (Card 10.1 Modell b).
+  // Statt Upload-URL/Commit-Pärchen: ein einziger Endpoint, der einen Datei-
+  // Eintrag mit `external_url` anlegt. Body:
+  // { owner, folder_id, name, mime_type?, external_url, signature, timestamp }
+  // Canonical: `cloud-file-bookmark|<owner>|<folder_id>|<name>|<external_url>|<ts>`.
+  // Ordner muss `bookmark_mode = 1` haben — sonst 409, damit Tresor-Ordner
+  // nicht versehentlich gemischte Inhalte bekommen.
+  if (req.method === 'POST' && req.url === '/user-cloud-file/bookmark') {
+    try {
+      const callerId = req.headers['x-aregoland-id'];
+      if (!callerId) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'aregoland_id_header_required' }));
+        return;
+      }
+      const parsed = JSON.parse((await readBody(req)) || '{}');
+      const owner = String(parsed.owner || '');
+      const folderId = String(parsed.folder_id || '');
+      const name = String(parsed.name || '').trim();
+      const mimeType = String(parsed.mime_type || 'application/octet-stream');
+      const externalUrl = String(parsed.external_url || '').trim();
+      const signature = parsed.signature;
+      const timestamp = parsed.timestamp;
+      if (!owner || owner !== String(callerId)) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'owner_mismatch' }));
+        return;
+      }
+      if (!folderId || !name || !externalUrl) {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'folder_id_name_external_url_required' }));
+        return;
+      }
+      // URL-Schema-Whitelist: http/https. file://, javascript: usw. raus.
+      if (!/^https?:\/\//i.test(externalUrl)) {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'external_url_scheme_invalid' }));
+        return;
+      }
+      if (!signature || typeof timestamp !== 'number') {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'signature_required' }));
+        return;
+      }
+      if (!Number.isFinite(timestamp) || Math.abs(Date.now() - timestamp) > 60_000) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'timestamp_skew' }));
+        return;
+      }
+      const canonical = `cloud-file-bookmark|${owner}|${folderId}|${name}|${externalUrl}|${timestamp}`;
+      const ok = await verifyEcdsaSignature(owner, String(signature), canonical);
+      if (!ok) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'invalid_signature' }));
+        return;
+      }
+      const folder = findCloudFolder(folderId, owner);
+      if (!folder) {
+        res.writeHead(404, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'folder_not_found' }));
+        return;
+      }
+      const top = findTopCloudFolder(folderId, owner) || folder;
+      if (!top.bookmark_mode) {
+        res.writeHead(409, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'folder_not_in_bookmark_mode' }));
+        return;
+      }
+      const fileId = generateCloudFileId();
+      const nowIso = new Date().toISOString();
+      db.run(
+        `INSERT INTO user_cloud_files
+           (id, owner_aregoland_id, folder_id, name, mime_type, size_bytes,
+            storage_provider, storage_key, created_at, external_url)
+         VALUES (?, ?, ?, ?, ?, 0, 'bookmark', '', ?, ?)`,
+        [fileId, owner, folderId, name, mimeType, nowIso, externalUrl],
+      );
+      const created = db.exec(
+        `SELECT id, owner_aregoland_id, folder_id, name, mime_type, size_bytes, storage_provider, storage_key, created_at, external_url
+           FROM user_cloud_files WHERE id = ?`,
+        [fileId],
+      );
+      const file = created.length && created[0].values.length
+        ? cloudFileRowToPublic(created[0].values[0])
+        : null;
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ ok: true, file }));
+    } catch (err) {
+      console.error('[Cloud-1224c] POST /user-cloud-file/bookmark:', err.message);
       res.writeHead(400, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ error: 'invalid' }));
     }
@@ -5848,7 +6645,7 @@ const server = createServer(async (req, res) => {
       const providers = chain.map((c) => ({
         position: c.position,
         provider: c.provider,
-        config: c.config,
+        config: c.publicConfig ?? c.config,
       }));
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({
@@ -5922,6 +6719,12 @@ const server = createServer(async (req, res) => {
       // Validierung: jeder Provider muss bekannt + akzeptiert sein, Configs
       // sind Object-Form. Doppelte Provider werden zugelassen (z.B. zwei S3-
       // Buckets unter custom-s3 mit unterschiedlicher Config).
+      // 1224c: Account-basierte Provider (`onedrive`/`google-drive`/`nextcloud`)
+      // dürfen in der Chain nur `{ account_id: "<uuid>" }` als Config tragen;
+      // die echten Credentials liegen im Wallet (`user_cloud_provider_accounts`).
+      // Das Wallet wird hier auch auf Ownership geprüft — Fremd-Account-IDs
+      // werden mit 403 abgelehnt, sonst könnte ein Nutzer einen fremden
+      // Refresh-Token in seine Chain einsetzen.
       const sanitized = [];
       for (let i = 0; i < providers.length; i++) {
         const entry = providers[i];
@@ -5937,8 +6740,49 @@ const server = createServer(async (req, res) => {
           return;
         }
         const cfg = (entry?.config && typeof entry.config === 'object') ? entry.config : {};
-        // Für 'aregoland-hetzner' Config immer leer (Creds aus Env).
-        const cfgJson = prov === 'aregoland-hetzner' ? '{}' : JSON.stringify(cfg);
+        let cfgJson;
+        if (prov === 'aregoland-hetzner') {
+          cfgJson = '{}';
+        } else if (ACCOUNT_BASED_PROVIDERS.includes(prov)) {
+          const accountId = String(cfg.account_id || '');
+          if (!accountId) {
+            res.writeHead(400, { 'Content-Type': 'application/json' });
+            res.end(JSON.stringify({
+              error: 'account_id_required',
+              position: i,
+              provider: prov,
+            }));
+            return;
+          }
+          const accRows = db.exec(
+            `SELECT provider FROM user_cloud_provider_accounts WHERE id = ? AND owner_aregoland_id = ?`,
+            [accountId, owner],
+          );
+          if (!accRows.length || !accRows[0].values.length) {
+            res.writeHead(403, { 'Content-Type': 'application/json' });
+            res.end(JSON.stringify({
+              error: 'account_not_owned',
+              position: i,
+              provider: prov,
+              account_id: accountId,
+            }));
+            return;
+          }
+          if (String(accRows[0].values[0][0]) !== prov) {
+            res.writeHead(400, { 'Content-Type': 'application/json' });
+            res.end(JSON.stringify({
+              error: 'account_provider_mismatch',
+              position: i,
+              provider: prov,
+              account_id: accountId,
+              actual_provider: String(accRows[0].values[0][0]),
+            }));
+            return;
+          }
+          cfgJson = JSON.stringify({ account_id: accountId });
+        } else {
+          cfgJson = JSON.stringify(cfg);
+        }
         sanitized.push({ position: i, provider: prov, configJson: cfgJson });
       }
 
@@ -5980,7 +6824,7 @@ const server = createServer(async (req, res) => {
       res.end(JSON.stringify({
         ok: true,
         folder_id: top.id,
-        providers: chain.map((c) => ({ position: c.position, provider: c.provider, config: c.config })),
+        providers: chain.map((c) => ({ position: c.position, provider: c.provider, config: c.publicConfig ?? c.config })),
       }));
     } catch (err) {
       console.error('[Cloud-1224b] PUT /user-cloud-folder/:id/providers:', err.message);
@@ -6175,7 +7019,7 @@ const server = createServer(async (req, res) => {
         return;
       }
       const rows = db.exec(
-        `SELECT id, owner_aregoland_id, folder_id, name, mime_type, size_bytes, storage_provider, storage_key, created_at
+        `SELECT id, owner_aregoland_id, folder_id, name, mime_type, size_bytes, storage_provider, storage_key, created_at, external_url
            FROM user_cloud_files WHERE owner_aregoland_id = ? AND folder_id = ?
            ORDER BY created_at DESC`,
         [String(callerId), String(folderId)],
@@ -6262,9 +7106,13 @@ const server = createServer(async (req, res) => {
       for (const entry of chain) {
         try {
           let url;
-          // 1224d: WebDAV/SFTP haben kein presigned-URL — Proxy-URL minten,
-          // der Server reicht den verschlüsselten Brei beim PUT durch.
-          if (entry.kind === 'webdav' || entry.kind === 'sftp') {
+          // Proxy-Pfad: jeder Adapter, der `downloadFile` als Helper anbietet,
+          // läuft über den Server-Proxy — Klartext (für den Adapter, nicht für
+          // den Server: der bekommt nur das verschlüsselte Blob aus dem Crypto-
+          // Layer) fließt nie an den Browser, weil sonst Credentials (OAuth-
+          // Refresh, App-Password, SSH-Key) preisgegeben würden. S3-Pfade
+          // (aregoland-hetzner/custom-s3) liefern weiter presigned URLs.
+          if (typeof entry.adapter.downloadFile === 'function') {
             const token = mintProxyToken({
               scope: 'user-cloud-upload',
               owner,
@@ -6407,7 +7255,7 @@ const server = createServer(async (req, res) => {
         [fileId, owner, folderId, name, mimeType, sizeBytes, storageProvider, storageKey, nowIso],
       );
       const rows = db.exec(
-        `SELECT id, owner_aregoland_id, folder_id, name, mime_type, size_bytes, storage_provider, storage_key, created_at
+        `SELECT id, owner_aregoland_id, folder_id, name, mime_type, size_bytes, storage_provider, storage_key, created_at, external_url
            FROM user_cloud_files WHERE id = ?`,
         [fileId],
       );
@@ -6440,7 +7288,7 @@ const server = createServer(async (req, res) => {
         return;
       }
       const rows = db.exec(
-        `SELECT id, owner_aregoland_id, folder_id, name, mime_type, size_bytes, storage_provider, storage_key, created_at
+        `SELECT id, owner_aregoland_id, folder_id, name, mime_type, size_bytes, storage_provider, storage_key, created_at, external_url
            FROM user_cloud_files WHERE id = ? AND owner_aregoland_id = ?`,
         [String(fileId), String(callerId)],
       );
@@ -6450,6 +7298,20 @@ const server = createServer(async (req, res) => {
         return;
       }
       const file = cloudFileRowToPublic(rows[0].values[0]);
+      // 1224c: Lesezeichen-Modus — wenn die Datei einen externen URL hat,
+      // gib diese direkt zurück. Der Client öffnet sie im Browser-Tab.
+      // Kein Aregoland-Decrypt, keine Storage-Hoheit.
+      if (file.external_url) {
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({
+          ok: true,
+          file_id: file.id,
+          storage_provider: 'bookmark',
+          download_url: file.external_url,
+          external_url: file.external_url,
+        }));
+        return;
+      }
       // 1224b: Adapter direkt über den in den Metadaten gespeicherten Provider
       // auflösen — kein Suchen über die ganze Chain. Die Chain darf sich
       // nach dem Upload ändern, ohne dass bestehende Dateien dadurch
@@ -6462,9 +7324,12 @@ const server = createServer(async (req, res) => {
         res.end(JSON.stringify({ error: 'adapter_unavailable' }));
         return;
       }
-      // 1224d: WebDAV/SFTP haben kein presigned-URL — Proxy-URL minten.
+      // Proxy-Pfad: jeder Adapter mit `downloadFile`-Helper läuft über den
+      // Server-Proxy (kein presigned URL), damit Credentials (OAuth-Refresh,
+      // App-Password, SSH-Key) nicht an den Browser gehen. Sub-d-Pattern,
+      // 1224c hängt OneDrive/Drive/NextCloud auf demselben Pfad ein.
       let downloadUrl;
-      if (adapter.kind === 'webdav' || adapter.kind === 'sftp') {
+      if (typeof adapter.downloadFile === 'function') {
         const top = findTopCloudFolder(file.folder_id, String(callerId)) || { id: file.folder_id };
         const token = mintProxyToken({
           scope: 'user-cloud-download',
@@ -6534,7 +7399,7 @@ const server = createServer(async (req, res) => {
         return;
       }
       const rows = db.exec(
-        `SELECT id, owner_aregoland_id, folder_id, name, mime_type, size_bytes, storage_provider, storage_key, created_at
+        `SELECT id, owner_aregoland_id, folder_id, name, mime_type, size_bytes, storage_provider, storage_key, created_at, external_url
            FROM user_cloud_files WHERE id = ? AND owner_aregoland_id = ?`,
         [String(fileId), String(owner)],
       );
@@ -6544,14 +7409,18 @@ const server = createServer(async (req, res) => {
         return;
       }
       const file = cloudFileRowToPublic(rows[0].values[0]);
-      try {
-        // 1224b: Adapter aus dem in den Metadaten gespeicherten Provider.
-        const adapter = resolveCloudFolderAdapterByProvider(
-          file.folder_id, owner, file.storage_provider,
-        );
-        if (adapter) await adapter.deleteFile(file.storage_key);
-      } catch (storageErr) {
-        console.error('[Cloud-1222b] Storage-Löschung fehlgeschlagen:', file.storage_key, storageErr.message);
+      // 1224c: Lesezeichen-Datei hat keinen Storage-Inhalt — nur DB-Eintrag
+      // weg, kein Storage-Roundtrip.
+      if (!file.external_url) {
+        try {
+          // 1224b: Adapter aus dem in den Metadaten gespeicherten Provider.
+          const adapter = resolveCloudFolderAdapterByProvider(
+            file.folder_id, owner, file.storage_provider,
+          );
+          if (adapter) await adapter.deleteFile(file.storage_key);
+        } catch (storageErr) {
+          console.error('[Cloud-1222b] Storage-Löschung fehlgeschlagen:', file.storage_key, storageErr.message);
+        }
       }
       db.run(`DELETE FROM user_cloud_files WHERE id = ? AND owner_aregoland_id = ?`, [String(fileId), owner]);
       res.writeHead(200, { 'Content-Type': 'application/json' });
@@ -6905,7 +7774,7 @@ const server = createServer(async (req, res) => {
       const providers = chain.map((c) => ({
         position: c.position,
         provider: c.provider,
-        config: c.config,
+        config: c.publicConfig ?? c.config,
       }));
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({
@@ -7021,7 +7890,7 @@ const server = createServer(async (req, res) => {
         ok: true,
         folder_id: top.id,
         space_id: spaceId,
-        providers: chain.map((c) => ({ position: c.position, provider: c.provider, config: c.config })),
+        providers: chain.map((c) => ({ position: c.position, provider: c.provider, config: c.publicConfig ?? c.config })),
       }));
     } catch (err) {
       console.error('[SpaceCloud-1224b] PUT /space-cloud-folder/:id/providers:', err.message);
@@ -7217,7 +8086,11 @@ const server = createServer(async (req, res) => {
       for (const entry of chain) {
         try {
           let url;
-          if (entry.kind === 'webdav' || entry.kind === 'sftp') {
+          // 1224c: Proxy-Pfad — alle Adapter mit `downloadFile`-Helper laufen
+          // über den Server-Proxy (kein presigned URL). Symmetrisch zur
+          // Nutzer-Wolke; deckt webdav/sftp und künftige OneDrive/Drive-
+          // Anbindung an die Haus-Wolke ab, ohne separate Branches.
+          if (typeof entry.adapter.downloadFile === 'function') {
             const token = mintProxyToken({
               scope: 'space-cloud-upload',
               space_id: spaceId,
@@ -7411,9 +8284,9 @@ const server = createServer(async (req, res) => {
         res.end(JSON.stringify({ error: 'adapter_unavailable' }));
         return;
       }
-      // 1224d: WebDAV/SFTP haben kein presigned-URL — Proxy-URL minten.
+      // 1224c: Proxy-Pfad für alle Adapter mit `downloadFile`-Helper.
       let downloadUrl;
-      if (adapter.kind === 'webdav' || adapter.kind === 'sftp') {
+      if (typeof adapter.downloadFile === 'function') {
         const top = findTopSpaceCloudFolder(file.folder_id, spaceId) || { id: file.folder_id };
         const token = mintProxyToken({
           scope: 'space-cloud-download',

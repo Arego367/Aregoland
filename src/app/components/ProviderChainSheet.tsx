@@ -31,6 +31,13 @@ export interface TestConnectionResult {
   detail?: string;
 }
 
+export interface WalletAccountSummary {
+  id: string;
+  provider: string;
+  label: string;
+  last_test_ok?: boolean;
+}
+
 interface ProviderChainSheetProps {
   open: boolean;
   /** Top-Ordner-Name (für die Sheet-Überschrift). */
@@ -49,9 +56,21 @@ interface ProviderChainSheetProps {
    * zurück. Wenn nicht gesetzt, ist der Test-Knopf ausgeblendet.
    */
   onTestConnection?: (provider: string, config: Record<string, unknown>) => Promise<TestConnectionResult>;
+  /**
+   * 1224c: Liste der eigenen Wallet-Accounts. Wird bei Account-basierten
+   * Providern (onedrive/google-drive/nextcloud) als Picker eingeblendet.
+   */
+  walletAccounts?: WalletAccountSummary[];
+  /**
+   * 1224c: Callback wenn der Nutzer „Anbieter verwalten" anklickt — öffnet
+   * den Wallet-Sheet (CloudProviderSettingsSheet). Wenn nicht gesetzt, wird
+   * der Knopf ausgeblendet.
+   */
+  onManageWallet?: () => void;
 }
 
 const CRED_PROVIDERS = new Set(['custom-s3', 'webdav', 'sftp']);
+const ACCOUNT_PROVIDERS = new Set(['onedrive', 'google-drive', 'nextcloud']);
 
 // Übersetzung Provider-Identifier → Anzeigename. Sub c/d ergänzen die Liste.
 function providerDisplayName(provider: string): string {
@@ -78,6 +97,9 @@ function providerDisplayName(provider: string): string {
 // Hat ein Entry genug Config für die Adapter-Factory? Wird genutzt, um den
 // Test-Knopf zu aktivieren bzw. die Pille „nicht konfiguriert" zu zeigen.
 function isEntryConfigured(entry: ProviderChainEntry): boolean {
+  if (ACCOUNT_PROVIDERS.has(entry.provider)) {
+    return Boolean(entry.config && (entry.config as { account_id?: string }).account_id);
+  }
   if (!CRED_PROVIDERS.has(entry.provider)) return true;
   const cfg = entry.config || {};
   if (entry.provider === 'custom-s3') {
@@ -102,6 +124,8 @@ export function ProviderChainSheet({
   onClose,
   onSave,
   onTestConnection,
+  walletAccounts,
+  onManageWallet,
 }: ProviderChainSheetProps) {
   const { t } = useTranslation();
   const [entries, setEntries] = useState<ProviderChainEntry[]>([]);
@@ -138,8 +162,9 @@ export function ProviderChainSheet({
   const addEntry = useCallback((provider: string) => {
     setEntries((prev) => prev.concat([{ position: prev.length, provider, config: {} }]));
     setAddOpen(false);
-    // Wenn der neue Provider Credentials braucht, direkt den Editor aufmachen.
-    if (CRED_PROVIDERS.has(provider)) {
+    // Wenn der neue Provider Credentials oder einen Account-Picker braucht,
+    // direkt den Editor aufmachen.
+    if (CRED_PROVIDERS.has(provider) || ACCOUNT_PROVIDERS.has(provider)) {
       setEditingIdx(entries.length);
     }
   }, [entries.length]);
@@ -211,6 +236,8 @@ export function ProviderChainSheet({
             ) : null}
             {entries.map((entry, idx) => {
               const needsCreds = CRED_PROVIDERS.has(entry.provider);
+              const needsAccount = ACCOUNT_PROVIDERS.has(entry.provider);
+              const needsEditor = needsCreds || needsAccount;
               const configured = isEntryConfigured(entry);
               const isEditing = editingIdx === idx;
               return (
@@ -228,13 +255,24 @@ export function ProviderChainSheet({
                     <span aria-hidden="true" className="text-gray-500 text-sm tabular-nums px-1">{idx + 1}.</span>
                     <span className="flex-1 text-white truncate">
                       {providerDisplayName(entry.provider)}
-                      {needsCreds && !configured ? (
+                      {needsEditor && !configured ? (
                         <span className="ml-2 text-xs text-amber-400 align-middle">
-                          {t('cloud.providers.setup.edit')}
+                          {needsAccount
+                            ? t('cloud.providers.account.pickHint')
+                            : t('cloud.providers.setup.edit')}
                         </span>
                       ) : null}
+                      {needsAccount && configured ? (() => {
+                        const accId = (entry.config as { account_id?: string }).account_id;
+                        const acc = walletAccounts?.find((a) => a.id === accId);
+                        return acc ? (
+                          <span className="ml-2 text-xs text-teal-400 align-middle">
+                            {acc.label || ''}
+                          </span>
+                        ) : null;
+                      })() : null}
                     </span>
-                    {needsCreds ? (
+                    {needsEditor ? (
                       <button
                         type="button"
                         aria-label={t('cloud.providers.setup.title', { provider: providerDisplayName(entry.provider) })}
@@ -280,6 +318,19 @@ export function ProviderChainSheet({
                       onChange={(cfg) => updateEntryConfig(idx, cfg)}
                       onClose={() => setEditingIdx(null)}
                       onTestConnection={onTestConnection}
+                    />
+                  ) : null}
+                  {isEditing && needsAccount ? (
+                    <AccountPicker
+                      provider={entry.provider}
+                      currentAccountId={(entry.config as { account_id?: string }).account_id ?? null}
+                      accounts={(walletAccounts || []).filter((a) => a.provider === entry.provider)}
+                      onPick={(accountId) => {
+                        updateEntryConfig(idx, { account_id: accountId });
+                        setEditingIdx(null);
+                      }}
+                      onClose={() => setEditingIdx(null)}
+                      onManageWallet={onManageWallet}
                     />
                   ) : null}
                 </li>
@@ -520,6 +571,80 @@ function ProviderConfigEditor({ provider, config, onChange, onClose, onTestConne
         <button type="button" onClick={handleApply}
           className="px-3 py-2 bg-teal-600 hover:bg-teal-500 text-white rounded-lg font-medium focus-visible:ring-2 focus-visible:ring-blue-500 focus:outline-none min-h-[44px]">
           {t('cloud.providers.setup.save')}
+        </button>
+      </div>
+    </div>
+  );
+}
+
+// ── Account-Picker für OAuth-/NextCloud-Provider (Aufgabe 1224c) ────────────
+//
+// Inline-Picker, der die eigenen Wallet-Accounts pro Provider zeigt. Wenn der
+// Nutzer keinen passenden Account hat, gibt's einen Knopf „Anbieter
+// verwalten" der das Wallet-Sheet öffnet — kein nahtloser Setup-Flow innerhalb
+// der Chain-Bearbeitung (NextCloud-Setup würde die Chain-Bearbeitung
+// unterbrechen, OAuth würde die ganze Seite reloaden).
+interface AccountPickerProps {
+  provider: string;
+  currentAccountId: string | null;
+  accounts: WalletAccountSummary[];
+  onPick: (accountId: string) => void;
+  onClose: () => void;
+  onManageWallet?: () => void;
+}
+
+function AccountPicker({ provider, currentAccountId, accounts, onPick, onClose, onManageWallet }: AccountPickerProps) {
+  const { t } = useTranslation();
+  return (
+    <div className="bg-gray-950/60 border-t border-gray-700 px-3 py-3 space-y-2">
+      <div className="text-sm text-gray-300">
+        {t('cloud.providers.account.pick', { provider: providerDisplayName(provider) })}
+      </div>
+      {accounts.length === 0 ? (
+        <p className="text-xs text-gray-500">
+          {t('cloud.providers.account.empty', { provider: providerDisplayName(provider) })}
+        </p>
+      ) : null}
+      <div className="flex flex-col gap-1">
+        {accounts.map((a) => (
+          <button
+            key={a.id}
+            type="button"
+            onClick={() => onPick(a.id)}
+            aria-pressed={a.id === currentAccountId}
+            className={`text-left px-3 py-2 rounded focus-visible:ring-2 focus-visible:ring-blue-500 focus:outline-none min-h-[44px] ${
+              a.id === currentAccountId
+                ? 'bg-teal-700/40 border border-teal-600 text-white'
+                : 'bg-gray-800 hover:bg-gray-700 text-gray-100 border border-gray-700'
+            }`}
+          >
+            <div className="text-sm font-medium">{a.label || providerDisplayName(provider)}</div>
+            <div className="text-xs text-gray-400">
+              {a.last_test_ok === undefined
+                ? t('cloud.providers.statusUnknown')
+                : a.last_test_ok
+                  ? t('cloud.providers.statusOk')
+                  : t('cloud.providers.statusFailed')}
+            </div>
+          </button>
+        ))}
+      </div>
+      <div className="flex flex-wrap gap-2 justify-end pt-1">
+        {onManageWallet ? (
+          <button
+            type="button"
+            onClick={onManageWallet}
+            className="px-3 py-2 text-sm text-teal-300 hover:text-teal-100 hover:bg-teal-900/30 rounded focus-visible:ring-2 focus-visible:ring-blue-500 focus:outline-none min-h-[44px]"
+          >
+            {t('cloud.providers.account.manage')}
+          </button>
+        ) : null}
+        <button
+          type="button"
+          onClick={onClose}
+          className="px-3 py-2 text-sm text-gray-300 hover:text-white hover:bg-white/10 rounded focus-visible:ring-2 focus-visible:ring-blue-500 focus:outline-none min-h-[44px]"
+        >
+          {t('common.close')}
         </button>
       </div>
     </div>

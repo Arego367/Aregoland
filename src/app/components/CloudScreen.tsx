@@ -18,18 +18,26 @@ import { useTranslation } from 'react-i18next';
 import * as Dialog from '@radix-ui/react-dialog';
 import * as DropdownMenu from '@radix-ui/react-dropdown-menu';
 import {
-  ArrowLeft, Cloud, Folder, FileText, Plus, MoreVertical, FolderPlus,
-  Upload, Pencil, Trash2, Download, FolderInput, ChevronRight, Loader2, X,
+  ArrowLeft, Bookmark, Cloud, ExternalLink, Folder, FileText, Link2, Plus,
+  MoreVertical, FolderPlus, Settings, Upload, Pencil, Trash2, Download,
+  FolderInput, ChevronRight, Loader2, X,
 } from 'lucide-react';
 import { loadIdentity, getSigningKey } from '@/app/auth/identity';
 import {
   listFolders, listFiles, createFolder, renameFolder, moveFolder, deleteFolder,
   getUploadUrl, commitFile, getDownloadUrl, deleteFile, uploadBlobWithChain,
   getFolderProviderChain, setFolderProviderChain, testCloudProviderConnection,
+  setFolderBookmarkMode, createFileBookmark,
   type CloudFolder, type CloudFile,
 } from '@/app/lib/cloud-api';
+import {
+  listProviderAccounts, type CloudProviderAccount,
+} from '@/app/lib/cloud-provider-api';
 import { encryptForUpload, decryptDownload, plaintextSizeFromEncrypted } from '@/app/lib/cloud-crypto';
-import { ProviderChainSheet, type ProviderChainEntry } from '@/app/components/ProviderChainSheet';
+import {
+  ProviderChainSheet, type ProviderChainEntry, type WalletAccountSummary,
+} from '@/app/components/ProviderChainSheet';
+import { CloudProviderSettingsSheet } from '@/app/components/CloudProviderSettingsSheet';
 
 interface CloudScreenProps {
   onBack: () => void;
@@ -48,6 +56,10 @@ interface ListEntry {
   name: string;
   size?: number;
   mime?: string;
+  /** 1224c: bei Folder-Eintrag — Lesezeichen-Modus an? */
+  bookmarkMode?: boolean;
+  /** 1224c: bei File-Eintrag — externe Share-URL (Lesezeichen-Modus). */
+  externalUrl?: string | null;
 }
 
 function formatBytes(n: number): string {
@@ -87,14 +99,34 @@ export default function CloudScreen({ onBack }: CloudScreenProps) {
   const [chainBusy, setChainBusy] = useState(false);
   const [chainError, setChainError] = useState<string | null>(null);
 
+  // 1224c: Provider-Wallet (Accounts pro Anbieter) und Lesezeichen-Modus.
+  const [walletOpen, setWalletOpen] = useState(false);
+  const [walletAccounts, setWalletAccounts] = useState<CloudProviderAccount[]>([]);
+  const [bookmarkTarget, setBookmarkTarget] = useState<string | null>(null);
+  const [bookmarkName, setBookmarkName] = useState('');
+  const [bookmarkUrl, setBookmarkUrl] = useState('');
+
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const listRef = useRef<HTMLUListElement | null>(null);
 
   const currentParentId = crumbs[crumbs.length - 1].id;
+  // Top-Ordner = das zweite Breadcrumb-Element (das erste ist die virtuelle
+  // Wolke-Root mit id=null). Wenn wir auf der Root-Ebene sind, gibt's keinen
+  // Top-Ordner.
+  const currentTopId = crumbs.length > 1 ? crumbs[1].id : null;
+
+  // 1224c: Bookmark-Status des aktuellen Top-Ordners — Client-side aus dem
+  // letzten geladenen Folder-State. Top-Ebene lädt alle Top-Ordner; in
+  // Unterordnern wird `topBookmarkMode` aus dem zuletzt gesehenen Top-Eintrag
+  // beibehalten (gepflegt im `openFolder`-Pfad weiter unten).
+  const [topBookmarkMode, setTopBookmarkMode] = useState(false);
 
   const entries: ListEntry[] = useMemo(() => [
-    ...folders.map<ListEntry>((f) => ({ kind: 'folder', id: f.id, name: f.name })),
-    ...files.map<ListEntry>((f) => ({ kind: 'file', id: f.id, name: f.name, size: f.size_bytes, mime: f.mime_type })),
+    ...folders.map<ListEntry>((f) => ({ kind: 'folder', id: f.id, name: f.name, bookmarkMode: f.bookmark_mode === true })),
+    ...files.map<ListEntry>((f) => ({
+      kind: 'file', id: f.id, name: f.name, size: f.size_bytes, mime: f.mime_type,
+      externalUrl: f.external_url ?? null,
+    })),
   ], [folders, files]);
 
   const reload = useCallback(async () => {
@@ -109,14 +141,45 @@ export default function CloudScreen({ onBack }: CloudScreenProps) {
       setFolders(folderList);
       setFiles(fileList);
       setFocusIndex(0);
+      // Bookmark-Status pflegen: bei Top-Ebene den passenden Eintrag aus der
+      // gerade geladenen Liste, bei Unterordnern aus der Top-Liste nachziehen.
+      if (currentTopId === null) {
+        setTopBookmarkMode(false);
+      } else if (currentParentId === null) {
+        // Sollte nicht passieren (Top != null aber Parent == null), aber sicher ist sicher.
+      } else if (currentParentId === currentTopId) {
+        const top = folderList.find((f) => f.id === currentTopId);
+        if (top) setTopBookmarkMode(top.bookmark_mode === true);
+      } else {
+        // Wir sind in einem Unterordner — Top-Eintrag separat nachladen.
+        try {
+          const tops = await listFolders(owner, null);
+          const top = tops.find((f) => f.id === currentTopId);
+          setTopBookmarkMode(top?.bookmark_mode === true);
+        } catch { /* ignore */ }
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'load_failed');
     } finally {
       setLoading(false);
     }
-  }, [owner, currentParentId]);
+  }, [owner, currentParentId, currentTopId]);
 
   useEffect(() => { void reload(); }, [reload]);
+
+  // 1224c: Wallet-Accounts initial laden, damit der Provider-Chain-Sheet bei
+  // Account-basierten Providern direkt den Picker zeigen kann.
+  const reloadWalletAccounts = useCallback(async () => {
+    if (!owner) return;
+    try {
+      const data = await listProviderAccounts(owner);
+      setWalletAccounts(data.accounts);
+    } catch {
+      // Stumm — der Picker zeigt dann „kein Account" und der Nutzer kann
+      // direkt das Wallet-Sheet öffnen.
+    }
+  }, [owner]);
+  useEffect(() => { void reloadWalletAccounts(); }, [reloadWalletAccounts]);
 
   const openFolder = useCallback((folder: CloudFolder) => {
     setCrumbs((prev) => [...prev, { id: folder.id, name: folder.name }]);
@@ -149,6 +212,53 @@ export default function CloudScreen({ onBack }: CloudScreenProps) {
     }
     fileInputRef.current?.click();
   }, [currentParentId, t]);
+
+  // 1224c: Lesezeichen-Modus pro Top-Ordner umschalten + Lesezeichen-Datei anlegen.
+  const handleToggleBookmarkMode = useCallback(async (folderId: string, enabled: boolean) => {
+    if (!signingKey || !owner) return;
+    setBusy('bookmark-toggle');
+    setError(null);
+    try {
+      await setFolderBookmarkMode(signingKey, owner, folderId, enabled);
+      await reload();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'bookmark_toggle_failed');
+    } finally {
+      setBusy(null);
+    }
+  }, [signingKey, owner, reload]);
+
+  const handleOpenBookmarkDialog = useCallback(() => {
+    if (!currentParentId) {
+      setError(t('cloud.uploadNeedsFolder'));
+      return;
+    }
+    setBookmarkTarget(currentParentId);
+    setBookmarkName('');
+    setBookmarkUrl('');
+  }, [currentParentId, t]);
+
+  const handleCreateBookmark = useCallback(async () => {
+    if (!bookmarkTarget || !signingKey || !owner) return;
+    const name = bookmarkName.trim();
+    const url = bookmarkUrl.trim();
+    if (!name || !url) return;
+    setBusy('bookmark-create');
+    setError(null);
+    try {
+      await createFileBookmark(signingKey, owner, {
+        folder_id: bookmarkTarget, name, external_url: url,
+      });
+      setBookmarkTarget(null);
+      setBookmarkName('');
+      setBookmarkUrl('');
+      await reload();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'bookmark_create_failed');
+    } finally {
+      setBusy(null);
+    }
+  }, [bookmarkTarget, bookmarkName, bookmarkUrl, signingKey, owner, reload]);
 
   const handleFileSelected = useCallback(async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -195,6 +305,12 @@ export default function CloudScreen({ onBack }: CloudScreenProps) {
 
   const handleDownload = useCallback(async (file: CloudFile) => {
     if (!owner) return;
+    // 1224c: Lesezeichen-Datei (Modell b) → externer URL direkt im neuen
+    // Tab öffnen. Keine Decryption, keine Aregoland-Hoheit über die Datei.
+    if (file.external_url) {
+      window.open(file.external_url, '_blank', 'noopener,noreferrer');
+      return;
+    }
     setBusy(`download-${file.id}`);
     setError(null);
     try {
@@ -342,6 +458,15 @@ export default function CloudScreen({ onBack }: CloudScreenProps) {
           </nav>
         </div>
         <div className="flex items-center gap-2 shrink-0">
+          <button
+            type="button"
+            onClick={() => setWalletOpen(true)}
+            aria-label={t('cloud.providers.walletOpenAria')}
+            disabled={!owner}
+            className="p-2 text-gray-300 hover:text-white hover:bg-white/10 rounded-full transition-all focus-visible:ring-2 focus-visible:ring-blue-500 focus:outline-none min-w-[44px] min-h-[44px] flex items-center justify-center disabled:opacity-40"
+          >
+            <Settings size={20} aria-hidden="true" />
+          </button>
           <DropdownMenu.Root>
             <DropdownMenu.Trigger asChild>
               <button
@@ -365,14 +490,25 @@ export default function CloudScreen({ onBack }: CloudScreenProps) {
                   <FolderPlus size={18} aria-hidden="true" className="text-teal-400" />
                   <span>{t('cloud.newFolder')}</span>
                 </DropdownMenu.Item>
-                <DropdownMenu.Item
-                  onSelect={handleUploadClick}
-                  disabled={!currentParentId}
-                  className="flex items-center gap-3 px-4 py-3 cursor-pointer outline-none data-[highlighted]:bg-gray-700 data-[disabled]:opacity-40 data-[disabled]:cursor-not-allowed"
-                >
-                  <Upload size={18} aria-hidden="true" className="text-teal-400" />
-                  <span>{t('cloud.uploadFile')}</span>
-                </DropdownMenu.Item>
+                {topBookmarkMode ? (
+                  <DropdownMenu.Item
+                    onSelect={handleOpenBookmarkDialog}
+                    disabled={!currentParentId}
+                    className="flex items-center gap-3 px-4 py-3 cursor-pointer outline-none data-[highlighted]:bg-gray-700 data-[disabled]:opacity-40 data-[disabled]:cursor-not-allowed"
+                  >
+                    <Link2 size={18} aria-hidden="true" className="text-teal-400" />
+                    <span>{t('cloud.addBookmark')}</span>
+                  </DropdownMenu.Item>
+                ) : (
+                  <DropdownMenu.Item
+                    onSelect={handleUploadClick}
+                    disabled={!currentParentId}
+                    className="flex items-center gap-3 px-4 py-3 cursor-pointer outline-none data-[highlighted]:bg-gray-700 data-[disabled]:opacity-40 data-[disabled]:cursor-not-allowed"
+                  >
+                    <Upload size={18} aria-hidden="true" className="text-teal-400" />
+                    <span>{t('cloud.uploadFile')}</span>
+                  </DropdownMenu.Item>
+                )}
               </DropdownMenu.Content>
             </DropdownMenu.Portal>
           </DropdownMenu.Root>
@@ -517,6 +653,20 @@ export default function CloudScreen({ onBack }: CloudScreenProps) {
                           <span>{t('cloud.providers.menuLabel')}</span>
                         </DropdownMenu.Item>
                       )}
+                      {/* 1224c: Lesezeichen-Modus nur an Top-Ordnern — Unterordner erben. */}
+                      {entry.kind === 'folder' && currentParentId === null && (
+                        <DropdownMenu.Item
+                          onSelect={() => void handleToggleBookmarkMode(entry.id, !(entry.bookmarkMode))}
+                          className="flex items-center gap-3 px-4 py-3 cursor-pointer outline-none data-[highlighted]:bg-gray-700"
+                        >
+                          <Bookmark size={16} aria-hidden="true" className={entry.bookmarkMode ? 'text-teal-400' : 'text-gray-400'} />
+                          <span>
+                            {entry.bookmarkMode
+                              ? t('cloud.bookmarkModeDisable')
+                              : t('cloud.bookmarkModeEnable')}
+                          </span>
+                        </DropdownMenu.Item>
+                      )}
                       {entry.kind === 'file' && (
                         <DropdownMenu.Item
                           onSelect={() => {
@@ -640,7 +790,70 @@ export default function CloudScreen({ onBack }: CloudScreenProps) {
         onTestConnection={signingKey && owner
           ? (provider, config) => testCloudProviderConnection(signingKey, owner, provider, config)
           : undefined}
+        walletAccounts={walletAccounts.map<WalletAccountSummary>((a) => ({
+          id: a.id, provider: a.provider, label: a.label, last_test_ok: a.last_test_ok,
+        }))}
+        onManageWallet={() => setWalletOpen(true)}
       />
+
+      {/* 1224c: Provider-Wallet-Sheet — Anbieter-Accounts pro Nutzer verwalten. */}
+      <CloudProviderSettingsSheet
+        open={walletOpen}
+        owner={owner}
+        signingKey={signingKey}
+        onClose={() => setWalletOpen(false)}
+        onAccountsChanged={() => void reloadWalletAccounts()}
+      />
+
+      {/* 1224c: Lesezeichen-Datei anlegen (Modell b). */}
+      <Dialog.Root open={bookmarkTarget != null} onOpenChange={(open) => { if (!open) setBookmarkTarget(null); }}>
+        <Dialog.Portal>
+          <Dialog.Overlay className="fixed inset-0 bg-black/70 z-40" />
+          <Dialog.Content className="fixed top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 z-50 w-[90vw] max-w-md bg-gray-800 border border-gray-700 rounded-2xl p-6 shadow-2xl">
+            <Dialog.Title className="text-lg font-bold text-white mb-3">{t('cloud.addBookmark')}</Dialog.Title>
+            <Dialog.Description className="text-sm text-gray-400 mb-3">{t('cloud.bookmarkDesc')}</Dialog.Description>
+            <label className="block text-xs text-gray-400 mb-3">
+              {t('cloud.bookmarkNameLabel')}
+              <input
+                type="text"
+                value={bookmarkName}
+                onChange={(e) => setBookmarkName(e.target.value)}
+                placeholder={t('cloud.bookmarkNamePlaceholder')}
+                autoFocus
+                className="mt-1 w-full px-3 py-2 bg-gray-900 border border-gray-700 rounded text-white focus-visible:ring-2 focus-visible:ring-blue-500 focus:outline-none min-h-[44px]"
+              />
+            </label>
+            <label className="block text-xs text-gray-400 mb-2">
+              {t('cloud.bookmarkUrlLabel')}
+              <input
+                type="url"
+                value={bookmarkUrl}
+                onChange={(e) => setBookmarkUrl(e.target.value)}
+                placeholder="https://…"
+                className="mt-1 w-full px-3 py-2 bg-gray-900 border border-gray-700 rounded text-white focus-visible:ring-2 focus-visible:ring-blue-500 focus:outline-none min-h-[44px]"
+              />
+            </label>
+            <p className="text-xs text-amber-400 mb-3 flex items-center gap-1">
+              <ExternalLink size={12} aria-hidden="true" />
+              <span>{t('cloud.bookmarkWeakerCrypto')}</span>
+            </p>
+            <div className="flex justify-end gap-2">
+              <Dialog.Close asChild>
+                <button className="px-4 py-2 text-gray-300 hover:text-white hover:bg-white/10 rounded-lg focus-visible:ring-2 focus-visible:ring-blue-500 focus:outline-none min-h-[44px]">
+                  {t('common.cancel')}
+                </button>
+              </Dialog.Close>
+              <button
+                onClick={() => void handleCreateBookmark()}
+                disabled={!bookmarkName.trim() || !bookmarkUrl.trim() || busy === 'bookmark-create'}
+                className="px-4 py-2 bg-teal-600 hover:bg-teal-500 disabled:opacity-40 text-white rounded-lg font-medium focus-visible:ring-2 focus-visible:ring-blue-500 focus:outline-none min-h-[44px]"
+              >
+                {t('common.save')}
+              </button>
+            </div>
+          </Dialog.Content>
+        </Dialog.Portal>
+      </Dialog.Root>
     </div>
   );
 }
