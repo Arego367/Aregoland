@@ -17,6 +17,12 @@ import {
   readBlob as tauriReadBlob,
   writeBlob as tauriWriteBlob,
 } from '@/app/lib/tauri-bridge';
+import {
+  DesktopOfflineQueuedError,
+  downloadViaDesktopBridge,
+  uploadViaDesktopBridge,
+  type CrossDeviceBridgeContext,
+} from '@/app/lib/desktop-cross-device';
 
 const BASE = (import.meta as unknown as { env?: { VITE_SIGNALING_HTTP_URL?: string } }).env?.VITE_SIGNALING_HTTP_URL ?? '';
 const JSON_HEADERS = { 'Content-Type': 'application/json' } as const;
@@ -197,6 +203,8 @@ export interface SpaceUploadCandidate {
   provider: string;
   storage_key: string;
   upload_url: string;
+  /** 1227c: Cross-Device-Bridge-Token (nur bei `provider==='aregoland-desktop'`). */
+  desktop_bridge_token?: string;
 }
 
 export interface SpaceUploadUrlResponse {
@@ -497,22 +505,38 @@ export async function uploadBlobToSpaceChain(
   candidates: SpaceUploadCandidate[],
   blob: Blob,
   contentType: string,
+  crossDevice?: CrossDeviceBridgeContext,
 ): Promise<{ provider: string; storage_key: string }> {
   if (!candidates.length) throw new Error('space upload chain leer');
   let lastErr: unknown = null;
   for (const candidate of candidates) {
     try {
-      // 1227a: aregoland-desktop-Marker (`tauri-bridge:<key>`) — in Tauri
-      // schreiben wir lokal, sonst nächster Kandidat.
+      // 1227a: aregoland-desktop-Marker — in Tauri lokal schreiben.
+      // 1227c: außerhalb von Tauri + Bridge-Token + Cross-Device-Kontext →
+      // Cross-Device-Relay zum Verwalter-PC (Haus-Storage-Eigentümer).
       const bridgeKey = parseBridgeUrl(candidate.upload_url);
       if (bridgeKey !== null) {
-        if (!isTauri()) {
-          console.warn(`[SpaceCloud-1227a] Provider ${candidate.provider} braucht Aregoland-Desktop — überspringen`);
-          lastErr = new Error(`provider_unreachable:${candidate.provider}:tauri_required`);
-          continue;
+        if (isTauri()) {
+          await tauriWriteBlob(bridgeKey, blob);
+          return { provider: candidate.provider, storage_key: candidate.storage_key };
         }
-        await tauriWriteBlob(bridgeKey, blob);
-        return { provider: candidate.provider, storage_key: candidate.storage_key };
+        if (candidate.desktop_bridge_token && crossDevice) {
+          try {
+            await uploadViaDesktopBridge(candidate.desktop_bridge_token, blob, contentType, crossDevice);
+            return { provider: candidate.provider, storage_key: candidate.storage_key };
+          } catch (bridgeErr) {
+            if (bridgeErr instanceof DesktopOfflineQueuedError) {
+              lastErr = bridgeErr;
+              continue;
+            }
+            lastErr = bridgeErr;
+            console.warn(`[SpaceCloud-1227c] Cross-Device-Upload ${candidate.provider}:`, bridgeErr);
+            continue;
+          }
+        }
+        console.warn(`[SpaceCloud-1227a] Provider ${candidate.provider} braucht Aregoland-Desktop — überspringen`);
+        lastErr = new Error(`provider_unreachable:${candidate.provider}:tauri_required`);
+        continue;
       }
       const res = await fetch(candidate.upload_url, {
         method: 'PUT',
@@ -540,30 +564,50 @@ export async function uploadBlobToSpaceChain(
 }
 
 /**
- * 1227a: Roundtrip-Helfer für Haus-Wolke-Downloads, der `tauri-bridge:<key>`-
- * Marker auf den lokalen Aregoland-Desktop-Ordner auflöst. HTTP-URLs gehen
- * unverändert über `fetch`.
+ * 1227a/1227c: Roundtrip-Helfer für Haus-Wolke-Downloads. Erkennt
+ * `tauri-bridge:<key>`-Marker und liest entweder lokal (Tauri-Webview)
+ * oder über das Cross-Device-Relay (Browser mit `crossDevice`-Kontext).
  */
-export async function fetchSpaceCloudBlob(url: string, mimeType: string): Promise<Blob> {
+export async function fetchSpaceCloudBlob(
+  url: string,
+  mimeType: string,
+  bridgeOptions?: { desktopBridgeToken?: string; crossDevice?: CrossDeviceBridgeContext },
+): Promise<Blob> {
   if (url.startsWith(TAURI_BRIDGE_URL_PREFIX)) {
-    if (!isTauri()) {
-      throw new Error('cloud.desktopRequiresTauri');
+    if (isTauri()) {
+      const key = url.slice(TAURI_BRIDGE_URL_PREFIX.length);
+      return await tauriReadBlob(key, mimeType);
     }
-    const key = url.slice(TAURI_BRIDGE_URL_PREFIX.length);
-    return await tauriReadBlob(key, mimeType);
+    if (bridgeOptions?.desktopBridgeToken && bridgeOptions.crossDevice) {
+      return await downloadViaDesktopBridge(bridgeOptions.desktopBridgeToken, mimeType, bridgeOptions.crossDevice);
+    }
+    throw new Error('cloud.desktopRequiresTauri');
   }
   const res = await fetch(url);
   if (!res.ok) throw new Error(`download_get_${res.status}`);
   return await res.blob();
 }
 
-export async function getSpaceDownloadUrl(actor: string, spaceId: string, fileId: string): Promise<string> {
+export interface SpaceDownloadDescriptor {
+  url: string;
+  /** 1227c: Bridge-Token bei `tauri-bridge:`-Downloads aus einer Haus-Wolke. */
+  desktopBridgeToken?: string;
+}
+
+export async function getSpaceDownloadDescriptor(
+  actor: string, spaceId: string, fileId: string,
+): Promise<SpaceDownloadDescriptor> {
   const params = new URLSearchParams({ space_id: spaceId, file_id: fileId });
   const res = await fetch(`${BASE}/space-cloud-file/download-url?${params.toString()}`, {
     headers: { 'x-aregoland-id': actor },
   });
-  const data = await jsonOrThrow(res, 'getSpaceDownloadUrl') as { download_url: string };
-  return data.download_url;
+  const data = await jsonOrThrow(res, 'getSpaceDownloadUrl') as { download_url: string; desktop_bridge_token?: string };
+  return { url: data.download_url, desktopBridgeToken: data.desktop_bridge_token };
+}
+
+export async function getSpaceDownloadUrl(actor: string, spaceId: string, fileId: string): Promise<string> {
+  const descr = await getSpaceDownloadDescriptor(actor, spaceId, fileId);
+  return descr.url;
 }
 
 export async function deleteSpaceFile(

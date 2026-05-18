@@ -39,7 +39,7 @@ import {
   listSpaceFolders, listSpaceFiles, createSpaceFolder, renameSpaceFolder,
   moveSpaceFolder, deleteSpaceFolder, getSpaceUploadUrl, commitSpaceFile,
   uploadBlobToSpaceChain,
-  getSpaceDownloadUrl, deleteSpaceFile, fetchSpaceCloudBlob,
+  getSpaceDownloadDescriptor, deleteSpaceFile, fetchSpaceCloudBlob,
   getSpaceFolderProviderChain, setSpaceFolderProviderChain,
   setSpaceFileDeletableAfter,
   getCrossOwnerUploadUrls, commitCrossOwnerFile,
@@ -47,7 +47,7 @@ import {
   type SpaceCloudFolder, type SpaceCloudFile,
   type SpaceCloudFileDeleteRequest,
 } from '@/app/lib/space-cloud-api';
-import { testCloudProviderConnection, lookupRecipientPublicKey } from '@/app/lib/cloud-api';
+import { testCloudProviderConnection, lookupRecipientPublicKey, DesktopOfflineQueuedError } from '@/app/lib/cloud-api';
 import { ProviderChainSheet, type ProviderChainEntry } from '@/app/components/ProviderChainSheet';
 import {
   encryptSpaceFileForUpload, decryptSpaceFileDownload,
@@ -342,7 +342,11 @@ export default function SpaceCloudTab({
               upload_url: upload.upload_url,
             }];
         const body = putBody instanceof Blob ? putBody : new Blob([await putBody.arrayBuffer()], { type: putMime });
-        const result = await uploadBlobToSpaceChain(candidates, body, putMime);
+        const result = await uploadBlobToSpaceChain(
+          candidates, body, putMime,
+          // 1227c: Cross-Device-Kontext für aregoland-desktop in der Haus-Chain.
+          signingKey ? { signingKey, requester: actorAregolandId } : undefined,
+        );
         await commitSpaceFile(signingKey, actorAregolandId, spaceId, {
           file_id: upload.file_id,
           folder_id: currentParentId,
@@ -470,15 +474,20 @@ export default function SpaceCloudTab({
   // 1228a (Card 10.6): liefert den Klartext-Blob einer Haus-Wolke-Datei.
   // Eltern verwendet ihn fürs Download UND fürs Galerie-Thumbnail.
   const loadSpaceFileBlob = useCallback(async (file: SpaceCloudFile): Promise<Blob> => {
-    const url = await getSpaceDownloadUrl(actorAregolandId, spaceId, file.id);
-    const raw = await fetchSpaceCloudBlob(url, 'application/octet-stream');
+    // 1227c: Bridge-Token für Cross-Device-Downloads aus einer Haus-Wolke,
+    // deren Storage-Provider `aregoland-desktop` ist (Verwalter-PC).
+    const descr = await getSpaceDownloadDescriptor(actorAregolandId, spaceId, file.id);
+    const raw = await fetchSpaceCloudBlob(descr.url, 'application/octet-stream', {
+      desktopBridgeToken: descr.desktopBridgeToken,
+      crossDevice: signingKey ? { signingKey, requester: actorAregolandId } : undefined,
+    });
     if (file.mls_epoch != null) {
       const plain = await decryptSpaceFileDownload(spaceId, raw, file.mls_epoch);
       return new Blob([plain], { type: file.mime_type || 'application/octet-stream' });
     }
     // Klartext-Pfad (Pre-MLS oder Sub-MLS-Schwelle-Raum) — Body ist schon Klartext.
     return new Blob([await raw.arrayBuffer()], { type: file.mime_type || 'application/octet-stream' });
-  }, [actorAregolandId, spaceId]);
+  }, [actorAregolandId, spaceId, signingKey]);
 
   const handleDownload = useCallback(async (file: SpaceCloudFile) => {
     setBusy(`download-${file.id}`);

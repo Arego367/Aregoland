@@ -26,11 +26,12 @@ import {
 import { loadIdentity, getSigningKey, getOwnCloudDeviceMode } from '@/app/auth/identity';
 import {
   listFolders, listFiles, createFolder, renameFolder, moveFolder, deleteFolder,
-  getUploadUrl, commitFile, getDownloadUrl, deleteFile, uploadBlobWithChain, fetchCloudBlob,
+  getUploadUrl, commitFile, getDownloadDescriptor, deleteFile, uploadBlobWithChain, fetchCloudBlob,
   getFolderProviderChain, setFolderProviderChain, testCloudProviderConnection,
   setFolderBookmarkMode, createFileBookmark,
   listFileReplicas, reportFileReplica,
   setUserFileDeletableAfter, requestCrossOwnerDeletion,
+  DesktopOfflineQueuedError,
   type CloudFolder, type CloudFile,
 } from '@/app/lib/cloud-api';
 import {
@@ -383,6 +384,8 @@ export default function CloudScreen({ onBack }: CloudScreenProps) {
         candidates,
         encrypted,
         'application/octet-stream',
+        // 1227c: Cross-Device-Kontext für aregoland-desktop-Chain-Einträge.
+        signingKey ? { signingKey, requester: owner } : undefined,
       );
       await commitFile(signingKey, owner, {
         file_id: upload.file_id,
@@ -416,7 +419,14 @@ export default function CloudScreen({ onBack }: CloudScreenProps) {
       });
       await reload();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'upload_failed');
+      // 1227c: PC-Wolke offline → ehrliche Meldung; Server hat die Anfrage
+      // gepuffert, wir hören auf `aregoland-desktop-back-online` und der
+      // Nutzer kann den Upload neu starten.
+      if (err instanceof DesktopOfflineQueuedError) {
+        setError(t('cloud.desktopOffline'));
+      } else {
+        setError(err instanceof Error ? err.message : 'upload_failed');
+      }
     } finally {
       setBusy(null);
     }
@@ -433,9 +443,15 @@ export default function CloudScreen({ onBack }: CloudScreenProps) {
     let encrypted: Blob | null = await getCachedFile(file.id);
     const cacheHit = encrypted !== null;
     if (!encrypted) {
-      const url = await getDownloadUrl(owner, file.id);
+      // 1227c: Download-Descriptor liefert Bridge-Token für Cross-Device-Pfad
+      // zum Aregoland-Desktop. `fetchCloudBlob` nutzt es, wenn der Marker
+      // `tauri-bridge:` ist und wir nicht in Tauri laufen.
+      const descr = await getDownloadDescriptor(owner, file.id);
       try {
-        encrypted = await fetchCloudBlob(url, 'application/octet-stream');
+        encrypted = await fetchCloudBlob(descr.url, 'application/octet-stream', {
+          desktopBridgeToken: descr.desktopBridgeToken,
+          crossDevice: signingKey ? { signingKey, requester: owner } : undefined,
+        });
       } catch (downloadErr) {
         let detail = downloadErr instanceof Error ? downloadErr.message : 'download_failed';
         try {
@@ -471,7 +487,7 @@ export default function CloudScreen({ onBack }: CloudScreenProps) {
       } catch {}
     }
     return new Blob([plaintext], { type: file.mime_type || 'application/octet-stream' });
-  }, [owner, identity, t]);
+  }, [owner, identity, signingKey, t]);
 
   const handleDownload = useCallback(async (file: CloudFile) => {
     if (!owner) return;

@@ -62,7 +62,7 @@ import { startDeviceSync } from "@/app/lib/device-sync";
 import { initCalendarSync } from "@/app/lib/calendar-sync";
 import { initTasksSync } from "@/app/lib/tasks-sync";
 import { initCloudFileSync } from "@/app/lib/cloud-file-sync";
-import { ensureRootFolderOnStart as ensureDesktopRootFolderOnStart, isTauri as isAregolandDesktop } from "@/app/lib/tauri-bridge";
+import { ensureRootFolderOnStart as ensureDesktopRootFolderOnStart, installDesktopRelayHandler, isTauri as isAregolandDesktop } from "@/app/lib/tauri-bridge";
 import { ensureProfilesInitialized, listProfiles, getActiveProfileId, switchProfile, type ProfileMeta } from "@/app/lib/profiles";
 import ProfilePickerModal from "@/app/components/ProfilePickerModal";
 import IntrusionAlertBanner from "@/app/components/IntrusionAlertBanner";
@@ -1401,7 +1401,15 @@ export default function App() {
         fsk_stufe: fskData?.level ?? 6,
         watchIds: contacts.map((c) => c.aregolandId),
         hideOnlineStatus: hideOnline,
+        // 1227c: in Tauri-Webview → Session als Aregoland-Desktop registrieren,
+        // damit Cross-Device-Bridge-Anfragen anderer Geräte hier landen.
+        ...(isAregolandDesktop() ? { client_type: 'aregoland-desktop' } : {}),
       }));
+
+      // 1227c: Cross-Device-Relay-Handler installieren — verarbeitet
+      // eingehende `desktop_relay_*`-Nachrichten und antwortet über dieselbe
+      // WS. No-Op außerhalb von Tauri.
+      installDesktopRelayHandler(ws);
 
       // Inbox-Room joinen nach Auth
       ws.send(JSON.stringify({ type: 'join', roomId: `inbox:${identity.aregolandId}` }));
@@ -1711,6 +1719,23 @@ export default function App() {
               targetAregolandId: msg.target_aregoland_id,
               mode: msg.mode,
               timestamp: msg.timestamp ?? new Date().toISOString(),
+            },
+          }));
+          return;
+        }
+
+        // 1227c: PC-Wolke ist wieder online. Server hat unsere bei
+        // Cross-Device-Upload/-Download gepufferte Anfrage abgespult; das
+        // UI (CloudScreen / SpaceCloudTab) hört auf das Event und kann
+        // gespeicherte Anfragen erneut auslösen.
+        if (msg.type === 'desktop_back_online') {
+          window.dispatchEvent(new CustomEvent('aregoland-desktop-back-online', {
+            detail: {
+              owner: msg.owner,
+              requestId: msg.request_id,
+              op: msg.op,
+              storageKey: msg.storage_key,
+              queuedAt: msg.queued_at,
             },
           }));
           return;

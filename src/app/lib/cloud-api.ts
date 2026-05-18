@@ -14,6 +14,14 @@ import {
   readBlob as tauriReadBlob,
   writeBlob as tauriWriteBlob,
 } from '@/app/lib/tauri-bridge';
+import {
+  DesktopOfflineQueuedError,
+  downloadViaDesktopBridge,
+  uploadViaDesktopBridge,
+  type CrossDeviceBridgeContext,
+} from '@/app/lib/desktop-cross-device';
+
+export { DesktopOfflineQueuedError } from '@/app/lib/desktop-cross-device';
 
 const BASE = (import.meta as unknown as { env?: { VITE_SIGNALING_HTTP_URL?: string } }).env?.VITE_SIGNALING_HTTP_URL ?? '';
 const JSON_HEADERS = { 'Content-Type': 'application/json' } as const;
@@ -169,6 +177,9 @@ export interface UploadCandidate {
   provider: string;
   storage_key: string;
   upload_url: string;
+  /** 1227c: Bridge-Token für Cross-Device-Upload an einen Aregoland-Desktop
+   *  (Tauri-PC-Wolke). Vorhanden genau für `provider === 'aregoland-desktop'`. */
+  desktop_bridge_token?: string;
 }
 
 export interface UploadUrlResponse {
@@ -389,23 +400,42 @@ export async function uploadBlobWithChain(
   candidates: UploadCandidate[],
   blob: Blob,
   contentType: string,
+  crossDevice?: CrossDeviceBridgeContext,
 ): Promise<{ provider: string; storage_key: string }> {
   if (!candidates.length) throw new Error('upload chain leer');
   let lastErr: unknown = null;
   for (const candidate of candidates) {
     try {
       // 1227a: Aregoland-Desktop-Adapter — Server liefert `tauri-bridge:<key>`
-      // als upload_url. In Tauri-Kontext schreiben wir lokal über die Bridge,
-      // außerhalb von Tauri springen wir zum nächsten Kandidaten.
+      // als upload_url. In Tauri-Kontext schreiben wir lokal über die Bridge.
+      // 1227c: außerhalb von Tauri + mit `desktop_bridge_token` versuchen wir
+      // Cross-Device-Relay zur PC-Wolke des Eigentümers. Ohne Token oder ohne
+      // Cross-Device-Kontext überspringen wir den Kandidaten.
       const bridgeKey = parseBridgeUrl(candidate.upload_url);
       if (bridgeKey !== null) {
-        if (!isTauri()) {
-          console.warn(`[Cloud-1227a] Provider ${candidate.provider} braucht Aregoland-Desktop — überspringen`);
-          lastErr = new Error(`provider_unreachable:${candidate.provider}:tauri_required`);
-          continue;
+        if (isTauri()) {
+          await tauriWriteBlob(bridgeKey, blob);
+          return { provider: candidate.provider, storage_key: candidate.storage_key };
         }
-        await tauriWriteBlob(bridgeKey, blob);
-        return { provider: candidate.provider, storage_key: candidate.storage_key };
+        if (candidate.desktop_bridge_token && crossDevice) {
+          try {
+            await uploadViaDesktopBridge(candidate.desktop_bridge_token, blob, contentType, crossDevice);
+            return { provider: candidate.provider, storage_key: candidate.storage_key };
+          } catch (bridgeErr) {
+            if (bridgeErr instanceof DesktopOfflineQueuedError) {
+              // PC-Wolke offline → letzter Versuch hier, Aufrufer entscheidet
+              // ob er den Folge-`desktop_back_online`-Inbox-Push abwartet.
+              lastErr = bridgeErr;
+              continue;
+            }
+            lastErr = bridgeErr;
+            console.warn(`[Cloud-1227c] Cross-Device-Upload ${candidate.provider}:`, bridgeErr);
+            continue;
+          }
+        }
+        console.warn(`[Cloud-1227a] Provider ${candidate.provider} braucht Aregoland-Desktop — überspringen`);
+        lastErr = new Error(`provider_unreachable:${candidate.provider}:tauri_required`);
+        continue;
       }
       const res = await fetch(candidate.upload_url, {
         method: 'PUT',
@@ -436,20 +466,31 @@ export async function uploadBlobWithChain(
 }
 
 /**
- * 1227a: Datei-Roundtrip-Helfer, der `tauri-bridge:<key>`-Marker erkennt und
- * den Blob direkt über die Tauri-Bridge holt. Für reguläre HTTP-Download-URLs
- * (S3-Presigned, Proxy-Token-Pfade) fällt er auf `fetch` zurück.
+ * 1227a/1227c: Datei-Roundtrip-Helfer. Erkennt `tauri-bridge:<key>`-Marker
+ * und liest entweder lokal (Tauri-Webview) oder über das Cross-Device-
+ * Relay (`crossDevice`-Kontext, Browser-Fall). HTTP-URLs gehen über fetch.
  *
- * `mimeType` ist nur für den Tauri-Pfad nötig (Bridge-Antwort hat keinen
- * Content-Type); fetch-Antworten setzen den Content-Type selbst.
+ * `mimeType` ist nur für die Bridge-Pfade nötig (Antwort hat keinen
+ * Content-Type-Header); fetch-Antworten setzen ihn selbst.
  */
-export async function fetchCloudBlob(url: string, mimeType: string): Promise<Blob> {
+export async function fetchCloudBlob(
+  url: string,
+  mimeType: string,
+  bridgeOptions?: { desktopBridgeToken?: string; crossDevice?: CrossDeviceBridgeContext },
+): Promise<Blob> {
   if (url.startsWith(TAURI_BRIDGE_URL_PREFIX)) {
-    if (!isTauri()) {
-      throw new Error('cloud.desktopRequiresTauri');
+    if (isTauri()) {
+      const key = url.slice(TAURI_BRIDGE_URL_PREFIX.length);
+      return await tauriReadBlob(key, mimeType);
     }
-    const key = url.slice(TAURI_BRIDGE_URL_PREFIX.length);
-    return await tauriReadBlob(key, mimeType);
+    if (bridgeOptions?.desktopBridgeToken && bridgeOptions.crossDevice) {
+      return await downloadViaDesktopBridge(
+        bridgeOptions.desktopBridgeToken,
+        mimeType,
+        bridgeOptions.crossDevice,
+      );
+    }
+    throw new Error('cloud.desktopRequiresTauri');
   }
   const res = await fetch(url);
   if (!res.ok) {
@@ -458,11 +499,25 @@ export async function fetchCloudBlob(url: string, mimeType: string): Promise<Blo
   return await res.blob();
 }
 
-export async function getDownloadUrl(owner: string, fileId: string): Promise<string> {
+export interface DownloadDescriptor {
+  url: string;
+  /** 1227c: Bei `tauri-bridge:`-Downloads das Cross-Device-Bridge-Token. */
+  desktopBridgeToken?: string;
+}
+
+export async function getDownloadDescriptor(owner: string, fileId: string): Promise<DownloadDescriptor> {
   const url = `${BASE}/user-cloud-file/download-url?file_id=${encodeURIComponent(fileId)}`;
   const res = await fetch(url, { headers: { 'x-aregoland-id': owner } });
-  const data = await jsonOrThrow(res, 'getDownloadUrl') as { download_url: string };
-  return data.download_url;
+  const data = await jsonOrThrow(res, 'getDownloadUrl') as { download_url: string; desktop_bridge_token?: string };
+  return { url: data.download_url, desktopBridgeToken: data.desktop_bridge_token };
+}
+
+/** Backwards-Compat-Wrapper für Aufrufer, die nur den nackten URL brauchen
+ *  (Lesezeichen-Pfad, ältere Tests). Neue Cross-Device-Aufrufer verwenden
+ *  `getDownloadDescriptor` und reichen den Bridge-Token weiter. */
+export async function getDownloadUrl(owner: string, fileId: string): Promise<string> {
+  const descr = await getDownloadDescriptor(owner, fileId);
+  return descr.url;
 }
 
 export async function deleteFile(signingKey: SigningKey, owner: string, fileId: string): Promise<void> {

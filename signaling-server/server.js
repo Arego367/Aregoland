@@ -3051,7 +3051,131 @@ setInterval(() => {
     if (fresh.length === 0) inboxPending.delete(k);
     else                    inboxPending.set(k, fresh);
   }
+  // 1227c: abgelaufene Desktop-Queue-Einträge + steckengebliebene Relays
+  for (const [owner, items] of desktopRequestQueue) {
+    const fresh = items.filter(i => i.expires > now);
+    if (fresh.length === 0) desktopRequestQueue.delete(owner);
+    else                    desktopRequestQueue.set(owner, fresh);
+  }
+  for (const [requestId, relay] of desktopRelays) {
+    if (relay.expires && relay.expires < now) {
+      try { relay.cleanup?.(new Error('relay_timeout')); } catch {}
+      desktopRelays.delete(requestId);
+    }
+  }
 }, 60_000).unref();
+
+// ── Aufgabe 1227c: Aregoland-Desktop WS-Proxy ─────────────────────────────────
+// Cross-Device-Pfad zwischen einem anderen Aregoland-Gerät (z. B. Browser auf
+// dem Handy) und der Tauri-PC-Wolke (1227a). Andere Geräte fragen via REST
+// nach einer Bridge-URL für einen `aregoland-desktop`-Chain-Kandidaten — der
+// Server findet die zugehörige Tauri-WS-Session des Eigentümers (über das
+// `client_type: 'aregoland-desktop'`-Flag im WS-Auth-Handshake) und mintet
+// einen kurzlebigen Relay-Token. Hinter dem Relay-URL pipet der Server die
+// Bytes live zwischen HTTP-Request und WS-Frames — Strikte Aregoland-Linie:
+// niemals Datei-Bytes in einem persistenten Cache. Wenn beide Endpunkte
+// online sind, fließen die Bytes; wenn die Tauri-App offline ist, wird die
+// Anfrage (nur Metadaten, keine Bytes) in `desktopRequestQueue` mit 24h-TTL
+// gepuffert und bei der nächsten Tauri-Reconnect an die Anfrager-Inbox
+// (Card 6.73 Inbox-Relay-Pfad) als `desktop_back_online`-Push zurückgemeldet.
+const desktopSessions = new Map(); // aregolandId → Set<WebSocket>
+const desktopRequestQueue = new Map(); // aregolandId → Array<{request_id,op,storage_key,mime_type,size_bytes,requester_id,queued_at,expires}>
+const desktopRelays = new Map(); // request_id → live relay-state
+const DESKTOP_QUEUE_TTL_MS = 24 * 60 * 60 * 1000;
+const DESKTOP_RELAY_TTL_MS = 15 * 60 * 1000;
+const DESKTOP_CHUNK_SIZE = 64 * 1024; // 64 KiB raw → ~88 KiB base64 pro WS-Frame
+const DESKTOP_MAX_QUEUE_PER_OWNER = 50;
+
+function registerDesktopSession(aregolandId, ws) {
+  if (!aregolandId) return;
+  if (!desktopSessions.has(aregolandId)) desktopSessions.set(aregolandId, new Set());
+  desktopSessions.get(aregolandId).add(ws);
+  // Beim Reconnect: gepufferte Anfragen an die jeweiligen Anfrager-Inboxen
+  // zurückspielen. Tauri selbst muss nichts tun — der Anfrager triggert den
+  // Retry, sobald er den `desktop_back_online`-Inbox-Push sieht.
+  replayDesktopQueue(aregolandId);
+}
+
+function unregisterDesktopSession(aregolandId, ws) {
+  if (!aregolandId) return;
+  const set = desktopSessions.get(aregolandId);
+  if (!set) return;
+  set.delete(ws);
+  if (set.size === 0) desktopSessions.delete(aregolandId);
+  for (const [requestId, relay] of desktopRelays) {
+    if (relay.ws === ws) {
+      try { relay.cleanup?.(new Error('tauri_disconnected')); } catch {}
+      desktopRelays.delete(requestId);
+    }
+  }
+}
+
+function findDesktopSession(aregolandId) {
+  const set = desktopSessions.get(aregolandId);
+  if (!set || set.size === 0) return null;
+  for (const ws of set) {
+    if (ws.readyState === 1) return ws;
+  }
+  return null;
+}
+
+function queueDesktopRequest(owner, entry) {
+  const items = desktopRequestQueue.get(owner) ?? [];
+  items.push(entry);
+  // Cap pro Eigentümer — alte Einträge fallen raus, falls Tauri sehr lange
+  // offline ist und der Anfrager hartnäckig retryt.
+  desktopRequestQueue.set(owner, items.slice(-DESKTOP_MAX_QUEUE_PER_OWNER));
+}
+
+function replayDesktopQueue(owner) {
+  const items = desktopRequestQueue.get(owner);
+  if (!items || items.length === 0) return;
+  const now = Date.now();
+  for (const item of items) {
+    if (item.expires <= now) continue;
+    const notify = JSON.stringify({
+      type: 'desktop_back_online',
+      owner,
+      request_id: item.request_id,
+      op: item.op,
+      storage_key: item.storage_key,
+      mime_type: item.mime_type,
+      queued_at: item.queued_at,
+    });
+    const inboxRoom = `inbox:${item.requester_id}`;
+    const requesterRoom = rooms.get(inboxRoom);
+    let delivered = false;
+    if (requesterRoom) {
+      for (const ws of requesterRoom) {
+        if (ws.readyState === 1) {
+          try { ws.send(notify); delivered = true; } catch {}
+        }
+      }
+    }
+    if (!delivered) storePending(inboxRoom, Buffer.from(notify));
+  }
+  desktopRequestQueue.delete(owner);
+}
+
+// 1227c: Bridge-Token aus dem upload-/download-url-Endpoint wieder einlesen.
+// Token-Body trägt scope='aregoland-desktop-bridge', op, owner_id, storage_key,
+// mime_type, requester_id, exp. HMAC + Ablauf prüfen.
+function verifyDesktopBridgeToken(token) {
+  const payload = verifyProxyToken(token);
+  if (!payload || payload.scope !== 'aregoland-desktop-bridge') return null;
+  if (!payload.exp || Date.now() > Number(payload.exp)) return null;
+  return payload;
+}
+
+// 1227c: Relay-Token (durch /aregoland-desktop/bridge-request gemintet) für
+// die Live-Pipe-Endpoints. Eigenes scope, damit ein Bridge-Token nicht direkt
+// als Relay-Token wiederverwendbar ist.
+function verifyDesktopRelayToken(token) {
+  const payload = verifyProxyToken(token);
+  if (!payload || payload.scope !== 'aregoland-desktop-relay') return null;
+  if (!payload.exp || Date.now() > Number(payload.exp)) return null;
+  return payload;
+}
 
 // ── Hilfsfunktionen ───────────────────────────────────────────────────────────
 function generateCode() {
@@ -7285,6 +7409,430 @@ const server = createServer(async (req, res) => {
     return;
   }
 
+  // ── Aufgabe 1227c: Aregoland-Desktop Cross-Device-Pfad ──────────────────────
+  //
+  // POST /aregoland-desktop/bridge-request — Anfrager (z. B. Browser auf dem
+  // Handy) löst einen `tauri-bridge:`-Marker auf. Body:
+  //   { token, requester, signature, timestamp }
+  // `token` ist das in der upload-/download-url-Antwort eingebettete
+  // `desktop_bridge_token` (HMAC-signiert vom Server). `signature` ist die
+  // Anfrager-Signatur über `desktop-bridge|<requester>|<token>|<timestamp>`,
+  // damit gestohlene Tokens nicht ohne Anfrager-Privatschlüssel laufen.
+  // Server findet die Tauri-WS-Session des `owner_id` aus dem Token-Body:
+  //   - online  → mintet einen Relay-Token (5-15 min) und liefert die
+  //               passende `relay_url` zurück. Anfrager piped die Bytes
+  //               dort hin (oder zieht sie dort runter).
+  //   - offline → puffert die Anfrage in `desktopRequestQueue` (24h TTL,
+  //               nur Metadaten) und meldet `desktop_offline` zurück.
+  //               Beim nächsten Tauri-Reconnect bekommt der Anfrager über
+  //               seine Inbox einen `desktop_back_online`-Push, kann den
+  //               Retry auslösen.
+  if (req.method === 'POST' && req.url === '/aregoland-desktop/bridge-request') {
+    try {
+      const parsed = JSON.parse((await readBody(req)) || '{}');
+      const rawToken = String(parsed.token || '');
+      const requester = String(parsed.requester || '');
+      const signature = parsed.signature;
+      const timestamp = parsed.timestamp;
+      if (!rawToken || !requester) {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'token_and_requester_required' }));
+        return;
+      }
+      if (!signature || typeof timestamp !== 'number' || !Number.isFinite(timestamp)
+          || Math.abs(Date.now() - timestamp) > 60_000) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'timestamp_skew_or_signature_missing' }));
+        return;
+      }
+      const bridge = verifyDesktopBridgeToken(rawToken);
+      if (!bridge) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'invalid_bridge_token' }));
+        return;
+      }
+      if (bridge.requester_id !== requester) {
+        res.writeHead(403, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'requester_mismatch' }));
+        return;
+      }
+      const canonical = `desktop-bridge|${requester}|${rawToken}|${timestamp}`;
+      const sigOk = await verifyEcdsaSignature(requester, String(signature), canonical);
+      if (!sigOk) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'invalid_signature' }));
+        return;
+      }
+      const owner = String(bridge.owner_id);
+      const op = String(bridge.op);
+      const storageKey = String(bridge.storage_key);
+      const mimeType = String(bridge.mime_type || 'application/octet-stream');
+      const tauri = findDesktopSession(owner);
+      if (tauri) {
+        const requestId = randomUUID();
+        const relayExp = Date.now() + DESKTOP_RELAY_TTL_MS;
+        const relayToken = mintProxyToken({
+          scope: 'aregoland-desktop-relay',
+          op,
+          owner_id: owner,
+          requester_id: requester,
+          storage_key: storageKey,
+          mime_type: mimeType,
+          request_id: requestId,
+          exp: relayExp,
+        });
+        const segment = op === 'download' ? 'download' : (op === 'delete' ? 'delete' : 'upload');
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({
+          ok: true,
+          mode: 'live',
+          request_id: requestId,
+          relay_url: `/aregoland-desktop/relay/${segment}?token=${encodeURIComponent(relayToken)}`,
+        }));
+        return;
+      }
+      const requestId = randomUUID();
+      const now = Date.now();
+      queueDesktopRequest(owner, {
+        request_id: requestId,
+        op,
+        storage_key: storageKey,
+        mime_type: mimeType,
+        size_bytes: Number(parsed.size_bytes || 0),
+        requester_id: requester,
+        queued_at: now,
+        expires: now + DESKTOP_QUEUE_TTL_MS,
+      });
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({
+        ok: false,
+        mode: 'queued',
+        error: 'desktop_offline',
+        request_id: requestId,
+        message: 'Die PC-Wolke ist gerade offline. Wir versuchen es automatisch nochmal, sobald sie online ist.',
+      }));
+    } catch (err) {
+      console.error('[Cloud-1227c] POST /aregoland-desktop/bridge-request:', err.message);
+      res.writeHead(500, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ error: 'bridge_request_failed', detail: String(err?.message || err) }));
+    }
+    return;
+  }
+
+  // PUT /aregoland-desktop/relay/upload?token=<relay-token> — Anfrager piped
+  // die (bereits clientseitig verschlüsselten) Bytes an den Server, der sie
+  // live als base64-Chunks (`desktop_relay_upload_chunk`) über die Tauri-WS
+  // weiterreicht. Keine Server-Persistenz: Chunks gehen direkt aus dem
+  // req-Stream raus, der Server hält nur den aktuellen Chunk-Puffer im
+  // Arbeitsspeicher. Tauri-Seite akkumuliert im Webview-RAM, schreibt am
+  // Ende mit `desktop_write_file` an den lokalen Pfad.
+  if (req.method === 'PUT' && req.url.startsWith('/aregoland-desktop/relay/upload')) {
+    try {
+      const url = new URL(req.url, 'http://x');
+      const payload = verifyDesktopRelayToken(url.searchParams.get('token') || '');
+      if (!payload) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'invalid_relay_token' }));
+        return;
+      }
+      if (payload.op !== 'upload') {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'op_mismatch' }));
+        return;
+      }
+      const tauri = findDesktopSession(String(payload.owner_id));
+      if (!tauri) {
+        res.writeHead(503, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'desktop_offline' }));
+        return;
+      }
+      const requestId = String(payload.request_id);
+      const totalHeader = Number(req.headers['content-length'] || 0);
+
+      let ackResolve, ackReject, doneResolve, doneReject;
+      const ackPromise = new Promise((r, j) => { ackResolve = r; ackReject = j; });
+      const donePromise = new Promise((r, j) => { doneResolve = r; doneReject = j; });
+      const ackTimer = setTimeout(() => ackReject(new Error('tauri_ack_timeout')), 30_000);
+
+      const cleanup = (err) => {
+        clearTimeout(ackTimer);
+        if (err) { try { doneReject(err); } catch {} try { ackReject(err); } catch {} }
+        desktopRelays.delete(requestId);
+      };
+
+      desktopRelays.set(requestId, {
+        ws: tauri,
+        op: 'upload',
+        expires: Date.now() + DESKTOP_RELAY_TTL_MS,
+        cleanup,
+        onMessage(m) {
+          if (m.type === 'desktop_relay_ack') {
+            clearTimeout(ackTimer);
+            if (m.ok) ackResolve(); else ackReject(new Error(String(m.error || 'tauri_ack_failed')));
+          } else if (m.type === 'desktop_relay_done') {
+            if (m.ok) doneResolve(Number(m.bytes_written || 0));
+            else      doneReject(new Error(String(m.error || 'tauri_write_failed')));
+          }
+        },
+      });
+
+      try {
+        tauri.send(JSON.stringify({
+          type: 'desktop_relay_upload_open',
+          request_id: requestId,
+          storage_key: String(payload.storage_key),
+          mime_type: String(payload.mime_type),
+          total_bytes: totalHeader || null,
+        }));
+      } catch (sendErr) {
+        cleanup(sendErr);
+        res.writeHead(502, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'tauri_send_failed' }));
+        return;
+      }
+
+      await ackPromise;
+
+      let seq = 0;
+      let bytesPiped = 0;
+      let pumpError = null;
+      req.on('data', (chunk) => {
+        if (pumpError) return;
+        let offset = 0;
+        while (offset < chunk.length) {
+          const slice = chunk.subarray(offset, offset + DESKTOP_CHUNK_SIZE);
+          offset += slice.length;
+          if (tauri.readyState !== 1) {
+            pumpError = new Error('tauri_disconnected_mid_upload');
+            doneReject(pumpError);
+            req.destroy();
+            return;
+          }
+          try {
+            tauri.send(JSON.stringify({
+              type: 'desktop_relay_upload_chunk',
+              request_id: requestId,
+              seq: seq++,
+              data: Buffer.from(slice).toString('base64'),
+            }));
+          } catch (sendErr) {
+            pumpError = sendErr;
+            doneReject(sendErr);
+            req.destroy();
+            return;
+          }
+          bytesPiped += slice.length;
+        }
+      });
+      req.on('end', () => {
+        if (pumpError) return;
+        try {
+          tauri.send(JSON.stringify({
+            type: 'desktop_relay_upload_chunk',
+            request_id: requestId,
+            seq: seq++,
+            last: true,
+          }));
+        } catch (sendErr) {
+          doneReject(sendErr);
+        }
+      });
+      req.on('error', (err) => {
+        pumpError = err;
+        doneReject(err);
+      });
+
+      const bytesWritten = await donePromise;
+      cleanup();
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ ok: true, bytes: bytesPiped, bytes_written: bytesWritten }));
+    } catch (err) {
+      console.error('[Cloud-1227c] PUT /aregoland-desktop/relay/upload:', err.message);
+      res.writeHead(502, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ error: 'relay_failed', detail: String(err?.message || err) }));
+    }
+    return;
+  }
+
+  // GET /aregoland-desktop/relay/download?token=<relay-token> — Anfrager
+  // möchte Bytes aus der PC-Wolke ziehen. Server fragt die Tauri-WS, Tauri
+  // liest die Datei lokal und schickt sie in base64-Chunks zurück, der
+  // Server pipet sie in den HTTP-Response-Body. Auch hier kein Server-Cache.
+  if (req.method === 'GET' && req.url.startsWith('/aregoland-desktop/relay/download')) {
+    try {
+      const url = new URL(req.url, 'http://x');
+      const payload = verifyDesktopRelayToken(url.searchParams.get('token') || '');
+      if (!payload) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'invalid_relay_token' }));
+        return;
+      }
+      if (payload.op !== 'download') {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'op_mismatch' }));
+        return;
+      }
+      const tauri = findDesktopSession(String(payload.owner_id));
+      if (!tauri) {
+        res.writeHead(503, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'desktop_offline' }));
+        return;
+      }
+      const requestId = String(payload.request_id);
+
+      let headersSent = false;
+      let resolveDone, rejectDone;
+      const donePromise = new Promise((r, j) => { resolveDone = r; rejectDone = j; });
+      const ackTimer = setTimeout(() => rejectDone(new Error('tauri_open_timeout')), 30_000);
+
+      const cleanup = (err) => {
+        clearTimeout(ackTimer);
+        if (err) try { rejectDone(err); } catch {}
+        desktopRelays.delete(requestId);
+      };
+
+      desktopRelays.set(requestId, {
+        ws: tauri,
+        op: 'download',
+        expires: Date.now() + DESKTOP_RELAY_TTL_MS,
+        cleanup,
+        onMessage(m) {
+          if (m.type === 'desktop_relay_ack') {
+            clearTimeout(ackTimer);
+            if (!m.ok) { rejectDone(new Error(String(m.error || 'tauri_open_failed'))); return; }
+            if (!headersSent) {
+              headersSent = true;
+              const total = Number(m.total_bytes || 0);
+              const headers = { 'Content-Type': String(payload.mime_type || 'application/octet-stream') };
+              if (total > 0) headers['Content-Length'] = String(total);
+              res.writeHead(200, headers);
+            }
+          } else if (m.type === 'desktop_relay_chunk') {
+            if (!headersSent) {
+              headersSent = true;
+              res.writeHead(200, { 'Content-Type': String(payload.mime_type || 'application/octet-stream') });
+            }
+            if (m.data) {
+              try { res.write(Buffer.from(String(m.data), 'base64')); } catch (writeErr) { rejectDone(writeErr); }
+            }
+            if (m.last) {
+              try { res.end(); } catch {}
+              resolveDone();
+            }
+          } else if (m.type === 'desktop_relay_done') {
+            if (m.ok) {
+              if (!headersSent) {
+                headersSent = true;
+                res.writeHead(200, { 'Content-Type': String(payload.mime_type || 'application/octet-stream') });
+              }
+              try { res.end(); } catch {}
+              resolveDone();
+            } else {
+              rejectDone(new Error(String(m.error || 'tauri_read_failed')));
+            }
+          }
+        },
+      });
+
+      try {
+        tauri.send(JSON.stringify({
+          type: 'desktop_relay_download_open',
+          request_id: requestId,
+          storage_key: String(payload.storage_key),
+        }));
+      } catch (sendErr) {
+        cleanup(sendErr);
+        res.writeHead(502, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'tauri_send_failed' }));
+        return;
+      }
+
+      try {
+        await donePromise;
+        cleanup();
+      } catch (err) {
+        cleanup(err);
+        if (!headersSent) {
+          res.writeHead(502, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({ error: 'relay_failed', detail: String(err?.message || err) }));
+        } else {
+          try { res.end(); } catch {}
+        }
+      }
+    } catch (err) {
+      console.error('[Cloud-1227c] GET /aregoland-desktop/relay/download:', err.message);
+      if (!res.headersSent) {
+        res.writeHead(502, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'relay_failed', detail: String(err?.message || err) }));
+      }
+    }
+    return;
+  }
+
+  // DELETE /aregoland-desktop/relay/delete?token=<relay-token> — Löschanfrage
+  // an Tauri. Antwortet idempotent (404 = ok). Server cached nichts.
+  if (req.method === 'DELETE' && req.url.startsWith('/aregoland-desktop/relay/delete')) {
+    try {
+      const url = new URL(req.url, 'http://x');
+      const payload = verifyDesktopRelayToken(url.searchParams.get('token') || '');
+      if (!payload) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'invalid_relay_token' }));
+        return;
+      }
+      if (payload.op !== 'delete') {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'op_mismatch' }));
+        return;
+      }
+      const tauri = findDesktopSession(String(payload.owner_id));
+      if (!tauri) {
+        res.writeHead(503, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'desktop_offline' }));
+        return;
+      }
+      const requestId = String(payload.request_id);
+      let resolveDone, rejectDone;
+      const donePromise = new Promise((r, j) => { resolveDone = r; rejectDone = j; });
+      const tmo = setTimeout(() => rejectDone(new Error('tauri_delete_timeout')), 30_000);
+      desktopRelays.set(requestId, {
+        ws: tauri,
+        op: 'delete',
+        expires: Date.now() + DESKTOP_RELAY_TTL_MS,
+        cleanup(err) { clearTimeout(tmo); if (err) try { rejectDone(err); } catch {} desktopRelays.delete(requestId); },
+        onMessage(m) {
+          if (m.type === 'desktop_relay_done') {
+            clearTimeout(tmo);
+            if (m.ok) resolveDone();
+            else      rejectDone(new Error(String(m.error || 'tauri_delete_failed')));
+          }
+        },
+      });
+      try {
+        tauri.send(JSON.stringify({
+          type: 'desktop_relay_delete',
+          request_id: requestId,
+          storage_key: String(payload.storage_key),
+        }));
+      } catch (sendErr) {
+        clearTimeout(tmo);
+        desktopRelays.delete(requestId);
+        res.writeHead(502, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'tauri_send_failed' }));
+        return;
+      }
+      await donePromise;
+      desktopRelays.delete(requestId);
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ ok: true }));
+    } catch (err) {
+      console.error('[Cloud-1227c] DELETE /aregoland-desktop/relay/delete:', err.message);
+      res.writeHead(502, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ error: 'relay_failed', detail: String(err?.message || err) }));
+    }
+    return;
+  }
+
   // GET /user-cloud-file?folder_id=... — Datei-Liste in einem Ordner.
   if (req.method === 'GET' && req.url.startsWith('/user-cloud-file?')) {
     try {
@@ -7395,6 +7943,7 @@ const server = createServer(async (req, res) => {
       for (const entry of chain) {
         try {
           let url;
+          let bridgeToken = null;
           // Proxy-Pfad: jeder Adapter, der `downloadFile` als Helper anbietet,
           // läuft über den Server-Proxy — Klartext (für den Adapter, nicht für
           // den Server: der bekommt nur das verschlüsselte Blob aus dem Crypto-
@@ -7415,12 +7964,31 @@ const server = createServer(async (req, res) => {
             url = `/user-cloud-proxy/upload?token=${encodeURIComponent(token)}`;
           } else {
             url = await entry.adapter.getUploadUrl(storageKey, mimeType);
+            // 1227c: Cross-Device-Pfad. Tauri-Bridge-URL ohne weitere
+            // Authentifizierung kann ein Anderes-Gerät nicht hochladen — wir
+            // hängen einen kurzlebigen Bridge-Token an, der die Identität
+            // des Anfragers (callerId) und das Token-Ziel an die spätere
+            // /aregoland-desktop/bridge-request bindet. Der Tauri-Single-
+            // Device-Pfad ignoriert das Token, der Cross-Device-Pfad
+            // braucht es.
+            if (entry.provider === 'aregoland-desktop') {
+              bridgeToken = mintProxyToken({
+                scope: 'aregoland-desktop-bridge',
+                op: 'upload',
+                owner_id: owner,
+                storage_key: storageKey,
+                mime_type: mimeType,
+                requester_id: String(callerId),
+                exp: Date.now() + 15 * 60 * 1000,
+              });
+            }
           }
           candidates.push({
             position: entry.position,
             provider: entry.provider,
             storage_key: storageKey,
             upload_url: url,
+            ...(bridgeToken ? { desktop_bridge_token: bridgeToken } : {}),
           });
         } catch (urlErr) {
           console.error('[Cloud-1224b] upload-url chain-entry failed:',
@@ -7725,6 +8293,7 @@ const server = createServer(async (req, res) => {
       // App-Password, SSH-Key) nicht an den Browser gehen. Sub-d-Pattern,
       // 1224c hängt OneDrive/Drive/NextCloud auf demselben Pfad ein.
       let downloadUrl;
+      let downloadBridgeToken = null;
       if (typeof adapter.downloadFile === 'function') {
         const top = findTopCloudFolder(file.folder_id, String(callerId)) || { id: file.folder_id };
         const token = mintProxyToken({
@@ -7740,10 +8309,24 @@ const server = createServer(async (req, res) => {
         downloadUrl = `/user-cloud-proxy/download?token=${encodeURIComponent(token)}`;
       } else {
         downloadUrl = await adapter.getFileUrl(file.storage_key);
+        // 1227c: Bridge-Token für aregoland-desktop-Downloads aus einer
+        // Browser-Session des selben Nutzers (Single-Account-Cross-Device).
+        if (adapter.provider === 'aregoland-desktop') {
+          downloadBridgeToken = mintProxyToken({
+            scope: 'aregoland-desktop-bridge',
+            op: 'download',
+            owner_id: String(callerId),
+            storage_key: file.storage_key,
+            mime_type: file.mime_type,
+            requester_id: String(callerId),
+            exp: Date.now() + 15 * 60 * 1000,
+          });
+        }
       }
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({
         ok: true,
+        ...(downloadBridgeToken ? { desktop_bridge_token: downloadBridgeToken } : {}),
         file_id: file.id,
         storage_key: file.storage_key,
         storage_provider: adapter.provider,
@@ -8555,6 +9138,7 @@ const server = createServer(async (req, res) => {
       for (const entry of chain) {
         try {
           let url;
+          let bridgeToken = null;
           // 1224c: Proxy-Pfad — alle Adapter mit `downloadFile`-Helper laufen
           // über den Server-Proxy (kein presigned URL). Symmetrisch zur
           // Nutzer-Wolke; deckt webdav/sftp und künftige OneDrive/Drive-
@@ -8573,12 +9157,32 @@ const server = createServer(async (req, res) => {
             url = `/space-cloud-proxy/upload?token=${encodeURIComponent(token)}`;
           } else {
             url = await entry.adapter.getUploadUrl(storageKey, mimeType);
+            // 1227c: Cross-Device-Bridge-Token für die Haus-Wolke.
+            // `config.owner_aregoland_id` zeigt auf den Storage-Eigentümer
+            // (typisch der Verwalter, der die Chain gesetzt hat). Wenn er
+            // im Eintrag fehlt, fallen wir auf den Aufrufer zurück — sodass
+            // der Self-Hosting-Fall (Verwalter ruft selbst auf) ohne extra
+            // Setup funktioniert.
+            if (entry.provider === 'aregoland-desktop') {
+              const cfg = entry.config || {};
+              const ownerId = String(cfg.owner_aregoland_id || callerId);
+              bridgeToken = mintProxyToken({
+                scope: 'aregoland-desktop-bridge',
+                op: 'upload',
+                owner_id: ownerId,
+                storage_key: storageKey,
+                mime_type: mimeType,
+                requester_id: String(callerId),
+                exp: Date.now() + 15 * 60 * 1000,
+              });
+            }
           }
           candidates.push({
             position: entry.position,
             provider: entry.provider,
             storage_key: storageKey,
             upload_url: url,
+            ...(bridgeToken ? { desktop_bridge_token: bridgeToken } : {}),
           });
         } catch (urlErr) {
           console.error('[SpaceCloud-1224b] upload-url chain-entry failed:',
@@ -9083,6 +9687,7 @@ const server = createServer(async (req, res) => {
       }
       // 1224c: Proxy-Pfad für alle Adapter mit `downloadFile`-Helper.
       let downloadUrl;
+      let downloadBridgeToken = null;
       if (typeof adapter.downloadFile === 'function') {
         const top = findTopSpaceCloudFolder(file.folder_id, spaceId) || { id: file.folder_id };
         const token = mintProxyToken({
@@ -9098,10 +9703,27 @@ const server = createServer(async (req, res) => {
         downloadUrl = `/space-cloud-proxy/download?token=${encodeURIComponent(token)}`;
       } else {
         downloadUrl = await adapter.getFileUrl(file.storage_key);
+        // 1227c: Bridge-Token für Haus-Wolke-Downloads aus einem anderen
+        // Mitglied-Gerät. Owner = Verwalter, der den Eintrag gesetzt hat
+        // (`config.owner_aregoland_id`), Fallback: Aufrufer (Self-Hosting).
+        if (adapter.provider === 'aregoland-desktop') {
+          const chainEntry = resolveSpaceCloudChain(spaceId, file.folder_id)?.find(c => c.provider === 'aregoland-desktop');
+          const ownerId = String(chainEntry?.config?.owner_aregoland_id || callerId);
+          downloadBridgeToken = mintProxyToken({
+            scope: 'aregoland-desktop-bridge',
+            op: 'download',
+            owner_id: ownerId,
+            storage_key: file.storage_key,
+            mime_type: file.mime_type,
+            requester_id: String(callerId),
+            exp: Date.now() + 15 * 60 * 1000,
+          });
+        }
       }
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({
         ok: true,
+        ...(downloadBridgeToken ? { desktop_bridge_token: downloadBridgeToken } : {}),
         file_id: file.id,
         storage_key: file.storage_key,
         storage_provider: adapter.provider,
@@ -13320,6 +13942,22 @@ wss.on('connection', (ws, req) => {
     let msg;
     try { msg = JSON.parse(raw); } catch { return; }
 
+    // ── Aufgabe 1227c: Aregoland-Desktop Relay-Antworten ────────────────────
+    // Tauri-Seite sendet diese Typen während eines Live-Relays. Wir routen
+    // sie nach `request_id` direkt an die wartende HTTP-Response-Logik. Jede
+    // anderweitige Nachrichten-Verarbeitung wird übersprungen — Relay-
+    // Antworten sind nicht Room-bound.
+    if (msg.type === 'desktop_relay_ack' || msg.type === 'desktop_relay_chunk'
+        || msg.type === 'desktop_relay_done') {
+      const relay = desktopRelays.get(String(msg.request_id || ''));
+      if (relay && typeof relay.onMessage === 'function') {
+        try { relay.onMessage(msg); } catch (err) {
+          console.error('[Cloud-1227c] relay-onMessage:', err.message);
+        }
+      }
+      return;
+    }
+
     // ── Join Room ────────────────────────────────────────────────────────────
     if (msg.type === 'join') {
       roomId = String(msg.roomId ?? msg.room ?? '')
@@ -13659,6 +14297,14 @@ wss.on('connection', (ws, req) => {
 
       // Session speichern
       const session = { aregoland_id: aregolandId, abo_status: effectiveAbo, fsk_stufe: fskStufe };
+      // 1227c: Aregoland-Desktop-Sessions zusätzlich in desktopSessions
+      // registrieren, damit Cross-Device-Bridge-Anfragen die richtige WS
+      // finden. Anfragen-Backlog wird im selben Schritt an die Anfrager-Inboxen
+      // zurückgespielt.
+      if (msg.client_type === 'aregoland-desktop') {
+        session.client_type = 'aregoland-desktop';
+        registerDesktopSession(aregolandId, ws);
+      }
       wsSessions.set(ws, session);
       sessionsByAregolandId.set(aregolandId, session);
       presenceId = aregolandId;
@@ -14501,6 +15147,14 @@ wss.on('connection', (ws, req) => {
   });
 
   ws.on('close', () => {
+    // 1227c: Desktop-Session-Registry säubern + laufende Relays abreißen.
+    // Wenn diese WS zur Tauri-PC-Wolke gehörte, sind alle gerade laufenden
+    // HTTP-Pipes (Upload-Empfänger / Download-Sender) tot.
+    const closingSession = wsSessions.get(ws);
+    if (closingSession?.client_type === 'aregoland-desktop' && closingSession.aregoland_id) {
+      unregisterDesktopSession(closingSession.aregoland_id, ws);
+    }
+
     // ── Room Cleanup ─────────────────────────────────────────────────────────
     if (roomId) {
       const room = rooms.get(roomId);
