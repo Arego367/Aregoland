@@ -814,6 +814,32 @@ async function initDb() {
   try { db.run(`CREATE INDEX IF NOT EXISTS idx_user_cloud_file_tags_file ON user_cloud_file_tags(file_id)`); } catch {}
   try { db.run(`CREATE INDEX IF NOT EXISTS idx_user_cloud_file_tags_tag ON user_cloud_file_tags(tag)`); } catch {}
 
+  // ── Aufgabe 1254a: Direkt-Download-Link-Tokens (Card 10.x) ───────────────
+  //
+  // Pro Nutzer-Wolke-Datei kann der Owner einen oder mehrere "share tokens"
+  // erzeugen. Token allein reicht für den Empfänger, um den WebRTC-Signal-
+  // Endpoint zu öffnen — der eigentliche Inhalts-Schlüssel wandert getrennt
+  // über den URL-Hash und sieht der Server nie. Bytes laufen P2P, der Server
+  // ist nur Bridge.
+  //
+  // `sender_pubkey_fingerprint` ist ein optionaler Trust-Anker für die
+  // Empfänger-Seite (Anzeige "von <Sender>"), pro Token gespeichert wie er
+  // beim Anlegen war. `revoked_at` setzt der DELETE-Endpoint; aktive
+  // Auflistung filtert auf `revoked_at IS NULL AND expires_at > now`.
+  db.run(`
+    CREATE TABLE IF NOT EXISTS user_cloud_share_tokens (
+      token                       TEXT PRIMARY KEY,
+      file_id                     TEXT NOT NULL,
+      sender_aregoland_id         TEXT NOT NULL,
+      sender_pubkey_fingerprint   TEXT,
+      created_at                  TEXT NOT NULL,
+      expires_at                  TEXT NOT NULL,
+      revoked_at                  TEXT
+    )
+  `);
+  try { db.run(`CREATE INDEX IF NOT EXISTS idx_user_cloud_share_tokens_file ON user_cloud_share_tokens(file_id)`); } catch {}
+  try { db.run(`CREATE INDEX IF NOT EXISTS idx_user_cloud_share_tokens_sender ON user_cloud_share_tokens(sender_aregoland_id)`); } catch {}
+
   // Aufgabe 1222d: Haus-Wolke — Ordner-Hierarchie und Datei-Metadaten pro
   // Haus (Card 6.74 / 10.7). Parallele Tabellen zur Nutzer-Wolke statt
   // owner_type-Spalte: das Permission-Modell unterscheidet sich fundamental
@@ -8845,6 +8871,213 @@ const server = createServer(async (req, res) => {
       res.end(JSON.stringify({ ok: true, file_id: String(fileId), tags }));
     } catch (err) {
       console.error('[Cloud-1253a] DELETE /user-cloud-file/:id/tag/:tag:', err.message);
+      res.writeHead(400, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ error: 'invalid' }));
+    }
+    return;
+  }
+
+  // ── Aufgabe 1254a: POST /user-cloud-file/:id/share-token ──────────────────
+  // Body: { owner, ttl_ms, sender_pubkey_fingerprint?, signature, timestamp }
+  // ttl_ms: erlaubte Werte 86_400_000 (1d), 604_800_000 (7d), 2_592_000_000 (30d)
+  //         oder eigener Wert in [60_000, 31_536_000_000] (1 min … 365 d).
+  // Canonical: cloud-share-token-create|<file_id>|<owner>|<ttl_ms>|<ts>
+  // Antwort: { token, file_id, expires_at, created_at, revoked_at }
+  if (req.method === 'POST' && /^\/user-cloud-file\/[^/]+\/share-token$/.test(req.url)) {
+    try {
+      const callerId = req.headers['x-aregoland-id'];
+      if (!callerId) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'aregoland_id_header_required' }));
+        return;
+      }
+      const fileId = req.url.split('/')[2];
+      const parsed = JSON.parse((await readBody(req)) || '{}');
+      const owner = String(parsed.owner || '');
+      const ttlMs = Number(parsed.ttl_ms);
+      const fingerprint = parsed.sender_pubkey_fingerprint == null
+        ? null
+        : String(parsed.sender_pubkey_fingerprint).slice(0, 256);
+      const signature = parsed.signature;
+      const timestamp = parsed.timestamp;
+      if (!owner || owner !== String(callerId)) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'owner_mismatch' }));
+        return;
+      }
+      if (!Number.isFinite(ttlMs) || ttlMs < 60_000 || ttlMs > 31_536_000_000) {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'ttl_invalid' }));
+        return;
+      }
+      if (!signature || typeof timestamp !== 'number'
+          || !Number.isFinite(timestamp) || Math.abs(Date.now() - timestamp) > 60_000) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'signature_required' }));
+        return;
+      }
+      const canonical = `cloud-share-token-create|${fileId}|${owner}|${ttlMs}|${timestamp}`;
+      const ok = await verifyEcdsaSignature(owner, String(signature), canonical);
+      if (!ok) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'invalid_signature' }));
+        return;
+      }
+      const ownerCheck = db.exec(
+        `SELECT 1 FROM user_cloud_files WHERE id = ? AND owner_aregoland_id = ? LIMIT 1`,
+        [String(fileId), owner],
+      );
+      if (!ownerCheck.length || !ownerCheck[0].values.length) {
+        res.writeHead(404, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'file_not_found' }));
+        return;
+      }
+      // 32 Bytes → 43 Base64URL-Zeichen ohne Padding (192 Bit Entropie, gut
+      // gegen Token-Raten auch bei mehreren Mio. parallel aktiven Links).
+      const token = b64url(nodeRandomBytes(32));
+      const nowMs = Date.now();
+      const createdAt = new Date(nowMs).toISOString();
+      const expiresAt = new Date(nowMs + ttlMs).toISOString();
+      db.run(
+        `INSERT INTO user_cloud_share_tokens
+           (token, file_id, sender_aregoland_id, sender_pubkey_fingerprint, created_at, expires_at, revoked_at)
+         VALUES (?, ?, ?, ?, ?, ?, NULL)`,
+        [token, String(fileId), owner, fingerprint, createdAt, expiresAt],
+      );
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({
+        token,
+        file_id: String(fileId),
+        sender_aregoland_id: owner,
+        sender_pubkey_fingerprint: fingerprint,
+        created_at: createdAt,
+        expires_at: expiresAt,
+        revoked_at: null,
+      }));
+    } catch (err) {
+      console.error('[Cloud-1254a] POST /user-cloud-file/:id/share-token:', err.message);
+      res.writeHead(400, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ error: 'invalid' }));
+    }
+    return;
+  }
+
+  // ── Aufgabe 1254a: GET /user-cloud-file/:id/share-tokens ──────────────────
+  // Liste pro Datei. Header-Auth (`x-aregoland-id`) + Owner-Check; abgelaufene
+  // bleiben in der Antwort, damit das UI ausgelaufene Links als grau anzeigen
+  // kann (oder der Caller die Liste lokal filtert).
+  if (req.method === 'GET' && /^\/user-cloud-file\/[^/]+\/share-tokens$/.test(req.url)) {
+    try {
+      const callerId = req.headers['x-aregoland-id'];
+      if (!callerId) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'aregoland_id_header_required' }));
+        return;
+      }
+      const fileId = req.url.split('/')[2];
+      const ownerCheck = db.exec(
+        `SELECT 1 FROM user_cloud_files WHERE id = ? AND owner_aregoland_id = ? LIMIT 1`,
+        [String(fileId), String(callerId)],
+      );
+      if (!ownerCheck.length || !ownerCheck[0].values.length) {
+        res.writeHead(404, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'file_not_found' }));
+        return;
+      }
+      const rows = db.exec(
+        `SELECT token, file_id, sender_aregoland_id, sender_pubkey_fingerprint,
+                created_at, expires_at, revoked_at
+           FROM user_cloud_share_tokens
+          WHERE file_id = ?
+          ORDER BY created_at DESC`,
+        [String(fileId)],
+      );
+      const tokens = [];
+      if (rows.length) {
+        for (const v of rows[0].values) {
+          tokens.push({
+            token: v[0],
+            file_id: v[1],
+            sender_aregoland_id: v[2],
+            sender_pubkey_fingerprint: v[3],
+            created_at: v[4],
+            expires_at: v[5],
+            revoked_at: v[6],
+          });
+        }
+      }
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ file_id: String(fileId), tokens }));
+    } catch (err) {
+      console.error('[Cloud-1254a] GET /user-cloud-file/:id/share-tokens:', err.message);
+      res.writeHead(400, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ error: 'invalid' }));
+    }
+    return;
+  }
+
+  // ── Aufgabe 1254a: DELETE /share-token/:token — widerrufen ────────────────
+  // Body: { owner, signature, timestamp }
+  // Canonical: cloud-share-token-revoke|<token>|<owner>|<ts>
+  // Idempotent: erneutes Widerrufen liefert 200 mit dem bereits gesetzten
+  // revoked_at-Zeitstempel zurück (kein 404 für „schon widerrufen").
+  if (req.method === 'DELETE' && /^\/share-token\/[^/]+$/.test(req.url)) {
+    try {
+      const callerId = req.headers['x-aregoland-id'];
+      if (!callerId) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'aregoland_id_header_required' }));
+        return;
+      }
+      const tokenStr = decodeURIComponent(req.url.split('/')[2] || '');
+      const parsed = JSON.parse((await readBody(req)) || '{}');
+      const owner = String(parsed.owner || '');
+      const signature = parsed.signature;
+      const timestamp = parsed.timestamp;
+      if (!owner || owner !== String(callerId)) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'owner_mismatch' }));
+        return;
+      }
+      if (!signature || typeof timestamp !== 'number'
+          || !Number.isFinite(timestamp) || Math.abs(Date.now() - timestamp) > 60_000) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'signature_required' }));
+        return;
+      }
+      const canonical = `cloud-share-token-revoke|${tokenStr}|${owner}|${timestamp}`;
+      const ok = await verifyEcdsaSignature(owner, String(signature), canonical);
+      if (!ok) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'invalid_signature' }));
+        return;
+      }
+      const rows = db.exec(
+        `SELECT file_id, sender_aregoland_id, revoked_at FROM user_cloud_share_tokens WHERE token = ? LIMIT 1`,
+        [tokenStr],
+      );
+      if (!rows.length || !rows[0].values.length) {
+        res.writeHead(404, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'token_not_found' }));
+        return;
+      }
+      const [fileId, senderId, existingRevoked] = rows[0].values[0];
+      if (String(senderId) !== owner) {
+        res.writeHead(403, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'not_owner' }));
+        return;
+      }
+      const revokedAt = existingRevoked || new Date().toISOString();
+      if (!existingRevoked) {
+        db.run(
+          `UPDATE user_cloud_share_tokens SET revoked_at = ? WHERE token = ?`,
+          [revokedAt, tokenStr],
+        );
+      }
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ ok: true, token: tokenStr, file_id: fileId, revoked_at: revokedAt }));
+    } catch (err) {
+      console.error('[Cloud-1254a] DELETE /share-token/:token:', err.message);
       res.writeHead(400, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ error: 'invalid' }));
     }
@@ -17228,7 +17461,124 @@ const server = createServer(async (req, res) => {
 // ── WebSocket Signaling + Presence ──────────────────────────────────────────
 const wss = new WebSocketServer({ server });
 
+// ── Aufgabe 1254a: P2P-Signal-Bridge für Direkt-Download-Links (Card 10.x) ──
+// Eine kleine, vom Hauptraum-Modell unabhängige Bridge: Sender-Aregoland-Gerät
+// und Empfänger-Browser verbinden sich an `/p2p-signal/<token>`, alle
+// Nachrichten (Offer/Answer/ICE) werden an alle *anderen* Peers im selben
+// Token-Raum weitergeleitet. Der Server inspiziert oder speichert nichts —
+// einzige Begrenzung: Frame-Größe (64 KiB) gegen Daten-Tunnelung. Bytes der
+// eigentlichen Datei laufen ausschließlich über den vom Browser
+// aufgebauten WebRTC-DataChannel.
+const p2pSignalRooms = new Map(); // token → Set<ws>
+const P2P_SIGNAL_MAX_FRAME = 65_536;
+
+function p2pSignalLookupToken(tokenStr) {
+  const rows = db.exec(
+    `SELECT file_id, sender_aregoland_id, sender_pubkey_fingerprint,
+            expires_at, revoked_at
+       FROM user_cloud_share_tokens
+      WHERE token = ?
+      LIMIT 1`,
+    [tokenStr],
+  );
+  if (!rows.length || !rows[0].values.length) return null;
+  const [fileId, senderId, fingerprint, expiresAt, revokedAt] = rows[0].values[0];
+  return { fileId, senderId, fingerprint, expiresAt, revokedAt };
+}
+
+function handleP2pSignalConnection(ws, req) {
+  // URL kann einen Query-String haben (für späteres `?role=sender|receiver`);
+  // wir nehmen nur das Pfad-Segment.
+  const url = req.url || '';
+  const pathOnly = url.split('?')[0];
+  const match = pathOnly.match(/^\/p2p-signal\/([A-Za-z0-9_-]{8,128})$/);
+  if (!match) {
+    ws.close(4400, 'invalid_token_format');
+    return;
+  }
+  const tokenStr = match[1];
+  const meta = p2pSignalLookupToken(tokenStr);
+  if (!meta) {
+    ws.close(4404, 'token_not_found');
+    return;
+  }
+  if (meta.revokedAt) {
+    ws.close(4410, 'token_revoked');
+    return;
+  }
+  if (typeof meta.expiresAt === 'string' && Date.parse(meta.expiresAt) < Date.now()) {
+    ws.close(4410, 'token_expired');
+    return;
+  }
+
+  let room = p2pSignalRooms.get(tokenStr);
+  if (!room) {
+    room = new Set();
+    p2pSignalRooms.set(tokenStr, room);
+  }
+  room.add(ws);
+
+  // Begrüßung mit Datei-/Sender-Metadaten — Empfänger zeigt das in der UI an,
+  // bevor er sein Offer schickt. Server-Bytes bleiben außen vor.
+  try {
+    ws.send(JSON.stringify({
+      type: 'p2p_signal_ready',
+      file_id: meta.fileId,
+      sender_aregoland_id: meta.senderId,
+      sender_pubkey_fingerprint: meta.fingerprint,
+      expires_at: meta.expiresAt,
+      peer_count: room.size,
+    }));
+  } catch { /* ignore */ }
+
+  // Allen anderen Peers mitteilen, dass ein neuer Peer da ist — Sender-Gerät
+  // wartet auf dieses Ereignis, um sein Offer zu erzeugen.
+  for (const peer of room) {
+    if (peer === ws || peer.readyState !== 1) continue;
+    try {
+      peer.send(JSON.stringify({ type: 'p2p_signal_peer_joined', peer_count: room.size }));
+    } catch { /* ignore */ }
+  }
+
+  ws.on('message', (raw, isBinary) => {
+    // Größen-Cap gegen Daten-Tunnelung durch den Signal-Kanal.
+    const size = raw && typeof raw.length === 'number' ? raw.length : 0;
+    if (size > P2P_SIGNAL_MAX_FRAME) {
+      try { ws.close(4413, 'frame_too_large'); } catch {}
+      return;
+    }
+    const current = p2pSignalRooms.get(tokenStr);
+    if (!current) return;
+    for (const peer of current) {
+      if (peer === ws || peer.readyState !== 1) continue;
+      try { peer.send(raw, { binary: isBinary }); } catch { /* ignore */ }
+    }
+  });
+
+  const cleanup = () => {
+    const current = p2pSignalRooms.get(tokenStr);
+    if (!current) return;
+    current.delete(ws);
+    if (current.size === 0) {
+      p2pSignalRooms.delete(tokenStr);
+    } else {
+      for (const peer of current) {
+        if (peer.readyState !== 1) continue;
+        try { peer.send(JSON.stringify({ type: 'p2p_signal_peer_left', peer_count: current.size })); } catch {}
+      }
+    }
+  };
+  ws.on('close', cleanup);
+  ws.on('error', cleanup);
+}
+
 wss.on('connection', (ws, req) => {
+  // ── Aufgabe 1254a: P2P-Signal-Bridge — eigener Handler ohne Aregoland-Auth ─
+  if ((req.url || '').split('?')[0].startsWith('/p2p-signal/')) {
+    handleP2pSignalConnection(ws, req);
+    return;
+  }
+
   let roomId = null;
   let presenceId = null;      // eigene aregolandId für Presence
   let watchIds = [];           // aregolandIds die beobachtet werden
