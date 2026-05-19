@@ -198,6 +198,9 @@ export default defineConfig({
       input: {
         main: path.resolve(__dirname, 'index.html'),
         public: path.resolve(__dirname, 'public.html'),
+        // 1254c: Minimaler Empfänger-Bundle für aregoland.eu/get/<token>.
+        // Eigener Entry → kein App-Code, kein Signal-Chunk, kein i18n-Pack.
+        get: path.resolve(__dirname, 'get.html'),
       },
       output: {
         manualChunks: {
