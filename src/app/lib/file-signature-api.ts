@@ -135,3 +135,20 @@ export async function downloadSignatureBlobUrl(
   });
   return (await jsonOrThrow(res, 'downloadSignatureBlob')) as FileSignature & { format: string };
 }
+
+/** 1248a: Anzeigenamen-Lookup für die Validator-Dialoge. Nutzt den bestehenden
+ *  `/directory/public-key`-Endpoint (gibt Public-Key + display_name zurück) —
+ *  fail-soft: leerer String bei unbekannter ID oder Netzfehler, damit der
+ *  Dialog bei einem fehlenden Eintrag nicht ganz blank wird. */
+export async function lookupSignerDisplayName(aregolandId: string): Promise<string> {
+  try {
+    const res = await fetch(
+      `${BASE}/directory/public-key?aregoland_id=${encodeURIComponent(aregolandId)}`,
+    );
+    if (!res.ok) return '';
+    const data = (await res.json()) as { display_name?: string };
+    return (data.display_name || '').trim();
+  } catch {
+    return '';
+  }
+}

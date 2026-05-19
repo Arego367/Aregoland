@@ -35,8 +35,10 @@ import {
   LayoutGrid, List as ListIcon, Video as VideoIcon,
   ShieldCheck, Signature,
   ArrowLeft, Undo2, History,
+  Tag as TagIcon, Search,
 } from 'lucide-react';
 import FileVersionsSheet, { type VersionEntry } from '@/app/components/FileVersionsSheet';
+import FileTagsSheet from '@/app/components/FileTagsSheet';
 import type { SigningKey } from '@/app/auth/crypto';
 import {
   listSpaceFolders, listSpaceFiles, createSpaceFolder, renameSpaceFolder,
@@ -50,6 +52,7 @@ import {
   listSpaceTrashFiles, restoreSpaceFile, purgeSpaceFile, emptySpaceTrash,
   getSpaceFileVersions, getSpaceFileVersionUploadUrl, commitSpaceFileVersion,
   restoreSpaceFileVersion, deleteSpaceFileVersion, setSpaceFileRetention,
+  setSpaceFileTags,
   type SpaceCloudFolder, type SpaceCloudFile,
   type SpaceCloudFileDeleteRequest,
   type SpaceFileVersionsResponse, type SpaceRetentionMode,
@@ -68,7 +71,7 @@ import {
   type CloudFolderMode, resolveFolderMode, saveFolderModeOverride,
 } from '@/app/lib/cloud-folder-mode';
 import {
-  signFile, listFileSignatures, type FileSignature,
+  signFile, listFileSignatures, lookupSignerDisplayName, type FileSignature,
 } from '@/app/lib/file-signature-api';
 
 interface SpaceCloudTabProps {
@@ -107,6 +110,8 @@ interface ListEntry {
   recipientReceivedAt?: string | null;
   /** 1226b: Pending Lösch-Anfrage zu dieser Datei (id für die Decide-Aktion). */
   pendingDeleteRequestId?: string;
+  /** 1244: Freie Schlagwörter pro Datei (Card 10.18). */
+  tags?: string[];
 }
 
 function formatBytes(n: number): string {
@@ -185,6 +190,10 @@ export default function SpaceCloudTab({
   const [verifySignatures, setVerifySignatures] = useState<FileSignature[] | null>(null);
   const [verifyBusy, setVerifyBusy] = useState(false);
   const [verifyError, setVerifyError] = useState<string | null>(null);
+  // 1248a: Fallback-Anzeigenamen für Ex-Mitglieder, die nicht mehr in
+  // `spaceMembers` stehen — Lookup über /directory/public-key. Cache-Pro-ID
+  // im State, leerer String heißt „nicht hinterlegt".
+  const [verifySignerNames, setVerifySignerNames] = useState<Record<string, string>>({});
 
   // 1228a (Card 10.6): Anzeige-Modus pro Ordner — gespiegelt aus CloudScreen.
   // Auto-Erkennung beim ersten Öffnen anhand des MIME-Mix, manuelle Wahl pro
@@ -216,6 +225,12 @@ export default function SpaceCloudTab({
   const [versionsError, setVersionsError] = useState<string | null>(null);
   const newVersionInputRef = useRef<HTMLInputElement | null>(null);
 
+  // 1244 (Card 10.18): Tags pro Datei.
+  const [tagsTarget, setTagsTarget] = useState<SpaceCloudFile | null>(null);
+  const [tagsBusy, setTagsBusy] = useState(false);
+  const [tagsError, setTagsError] = useState<string | null>(null);
+  const [tagFilter, setTagFilter] = useState<string>('');
+
   // 1226b: Offene Lösch-Anfragen für den ganzen Raum — wird beim Reload
   // mitgeladen, Marker erscheint pro Datei.
   const [pendingDeleteRequests, setPendingDeleteRequests] = useState<SpaceCloudFileDeleteRequest[]>([]);
@@ -239,17 +254,31 @@ export default function SpaceCloudTab({
       recipientAregolandId: f.recipient_aregoland_id ?? null,
       recipientReceivedAt: f.recipient_received_at ?? null,
       pendingDeleteRequestId: pendingByFileId.get(f.id)?.id,
+      tags: Array.isArray(f.tags) ? f.tags : [],
     }));
     const filteredFiles = filterDeletableReady
       ? allFiles.filter((entry) => isDeletableNow(entry.deletableAfter))
       : allFiles;
+    // 1244: Tag-Filter (AND, case-insensitive).
+    const tagTerms = tagFilter
+      .split(',')
+      .map((s) => s.trim().toLowerCase())
+      .filter((s) => s.length > 0);
+    const tagFiltered = tagTerms.length === 0
+      ? filteredFiles
+      : filteredFiles.filter((entry) => {
+          const fileTags = (entry.tags ?? []).map((t) => t.toLowerCase());
+          return tagTerms.every((term) => fileTags.includes(term));
+        });
     return [
-      ...folders.map<ListEntry>((f) => ({
-        kind: 'folder', id: f.id, name: f.name, createdBy: f.created_by_aregoland_id,
-      })),
-      ...filteredFiles,
+      ...(tagTerms.length === 0
+        ? folders.map<ListEntry>((f) => ({
+            kind: 'folder', id: f.id, name: f.name, createdBy: f.created_by_aregoland_id,
+          }))
+        : []),
+      ...tagFiltered,
     ];
-  }, [folders, files, filterDeletableReady, pendingByFileId]);
+  }, [folders, files, filterDeletableReady, pendingByFileId, tagFilter]);
 
   const hasFilesInFolder = files.length > 0;
 
@@ -499,6 +528,22 @@ export default function SpaceCloudTab({
     }
   }, [deletableAfterTarget, deletableAfterValue, signingKey, actorAregolandId, spaceId, reload]);
 
+  // 1244 (Card 10.18): Tag-Liste atomar ersetzen.
+  const handleSaveSpaceTags = useCallback(async (newTags: string[]) => {
+    if (!signingKey || !tagsTarget || !canWrite) return;
+    setTagsBusy(true);
+    setTagsError(null);
+    try {
+      await setSpaceFileTags(signingKey, actorAregolandId, spaceId, tagsTarget.id, newTags);
+      setTagsTarget(null);
+      await reload();
+    } catch (err) {
+      setTagsError(err instanceof Error ? err.message : 'set_tags_failed');
+    } finally {
+      setTagsBusy(false);
+    }
+  }, [signingKey, tagsTarget, canWrite, actorAregolandId, spaceId, reload]);
+
   // 1243: Versions-Aktionen (Card 10.17).
   const openVersionsSheet = useCallback(async (file: SpaceCloudFile) => {
     setVersionsTarget(file);
@@ -706,12 +751,28 @@ export default function SpaceCloudTab({
     try {
       const sigs = await listFileSignatures(actorAregolandId, 'space', spaceId, file.id);
       setVerifySignatures(sigs);
+      // 1248a: Anzeigenamen für Signierer, die nicht (mehr) im
+      // `spaceMembers`-Lookup auftauchen, fallback-weise aus dem öffentlichen
+      // Directory nachladen. Mitglieder mit Treffer brauchen keinen Round-Trip.
+      const memberIds = new Set(spaceMembers.map((m) => m.aregolandId));
+      const unique = Array.from(new Set(sigs.map((s) => s.signer_aregoland_id)));
+      const missing = unique.filter((id) =>
+        !memberIds.has(id) && verifySignerNames[id] === undefined,
+      );
+      if (missing.length > 0) {
+        const pairs = await Promise.all(missing.map(async (id) => [id, await lookupSignerDisplayName(id)] as const));
+        setVerifySignerNames((prev) => {
+          const next = { ...prev };
+          for (const [id, name] of pairs) next[id] = name;
+          return next;
+        });
+      }
     } catch (err) {
       setVerifyError(err instanceof Error ? err.message : 'verify_failed');
     } finally {
       setVerifyBusy(false);
     }
-  }, [actorAregolandId, spaceId]);
+  }, [actorAregolandId, spaceId, spaceMembers, verifySignerNames]);
 
   const handleDownload = useCallback(async (file: SpaceCloudFile) => {
     setBusy(`download-${file.id}`);
@@ -1020,6 +1081,31 @@ export default function SpaceCloudTab({
         aria-hidden="true"
       />
 
+      {/* 1244 (Card 10.18): Tag-Filter — nur in Unter-Ordnern sichtbar. */}
+      {currentParentId !== null && !showTrash && (
+        <div className="px-3 py-2 border-b border-gray-800 flex items-center gap-2">
+          <Search size={14} aria-hidden="true" className="text-gray-400 shrink-0" />
+          <input
+            type="search"
+            value={tagFilter}
+            onChange={(e) => setTagFilter(e.target.value)}
+            placeholder={t('cloud.tags.filterPlaceholder')}
+            aria-label={t('cloud.tags.filterAria') as string}
+            className="flex-1 bg-transparent text-sm text-white placeholder:text-gray-500 outline-none min-h-[32px]"
+          />
+          {tagFilter && (
+            <button
+              type="button"
+              onClick={() => setTagFilter('')}
+              aria-label={t('cloud.tags.filterClear') as string}
+              className="text-gray-400 hover:text-white p-1 rounded focus-visible:ring-2 focus-visible:ring-blue-500 focus:outline-none min-w-[32px] min-h-[32px] flex items-center justify-center"
+            >
+              <X size={14} aria-hidden="true" />
+            </button>
+          )}
+        </div>
+      )}
+
       {/* 1242: Papierkorb-Ansicht. Ersetzt den normalen Listen-Render
           komplett — Zurück-Knopf + „Alles endgültig löschen" + Trash-Liste. */}
       {showTrash && (
@@ -1210,6 +1296,16 @@ export default function SpaceCloudTab({
             mode={folderMode === 'video-gallery' ? 'video-gallery' : 'gallery'}
             files={files
               .filter((f) => !filterDeletableReady || isDeletableNow(f.deletable_after))
+              .filter((f) => {
+                // 1244: Tag-Filter (AND).
+                const terms = tagFilter
+                  .split(',')
+                  .map((s) => s.trim().toLowerCase())
+                  .filter((s) => s.length > 0);
+                if (terms.length === 0) return true;
+                const fileTags = (f.tags ?? []).map((t) => t.toLowerCase());
+                return terms.every((term) => fileTags.includes(term));
+              })
               .map<GalleryFileItem>((f) => ({
                 id: f.id,
                 name: f.name,
@@ -1325,6 +1421,23 @@ export default function SpaceCloudTab({
                             <AlertTriangle size={12} aria-hidden="true" />
                             <span>{t('spaceCloud.deleteRequestMarker')}</span>
                           </button>
+                        )}
+                        {/* 1244: Tag-Chips. */}
+                        {entry.tags && entry.tags.length > 0 && (
+                          <div
+                            className="flex flex-wrap gap-1 pt-1"
+                            aria-label={t('cloud.tags.listAria') as string}
+                          >
+                            {entry.tags.map((tag) => (
+                              <span
+                                key={tag}
+                                className="inline-flex items-center gap-1 rounded-full bg-teal-500/10 px-2 py-0.5 text-[11px] text-teal-200 border border-teal-500/20"
+                              >
+                                <TagIcon size={10} aria-hidden="true" />
+                                {tag}
+                              </span>
+                            ))}
+                          </div>
                         )}
                       </div>
                     )}
@@ -1445,6 +1558,22 @@ export default function SpaceCloudTab({
                           >
                             <History size={16} aria-hidden="true" className="text-gray-400" />
                             <span>{t('cloud.versions.menu')}</span>
+                          </DropdownMenu.Item>
+                        )}
+                        {/* 1244: Tags — nur für Mitglieder mit Schreibrecht. */}
+                        {entry.kind === 'file' && canWrite && (
+                          <DropdownMenu.Item
+                            onSelect={() => {
+                              const file = files.find((f) => f.id === entry.id);
+                              if (file) {
+                                setTagsTarget(file);
+                                setTagsError(null);
+                              }
+                            }}
+                            className="flex items-center gap-3 px-4 py-3 cursor-pointer outline-none data-[highlighted]:bg-gray-700"
+                          >
+                            <TagIcon size={16} aria-hidden="true" className="text-gray-400" />
+                            <span>{t('cloud.tags.menu')}</span>
                           </DropdownMenu.Item>
                         )}
                         {/* 1226b: Lösch-Anfrage-Entscheidung — nur Admin sieht
@@ -1661,6 +1790,19 @@ export default function SpaceCloudTab({
         />
       )}
 
+      {/* 1244 (Card 10.18): Tags-Sheet pro Haus-Wolke-Datei. */}
+      {tagsTarget && (
+        <FileTagsSheet
+          open={tagsTarget != null}
+          fileName={tagsTarget.name}
+          initialTags={tagsTarget.tags ?? []}
+          busy={tagsBusy}
+          errorMessage={tagsError}
+          onClose={() => { setTagsTarget(null); setTagsError(null); }}
+          onSave={(newTags) => void handleSaveSpaceTags(newTags)}
+        />
+      )}
+
       {/* 1226b: Lösch-Kennzeichen-Setzen-Dialog. */}
       <Dialog.Root
         open={deletableAfterTarget != null}
@@ -1795,11 +1937,22 @@ export default function SpaceCloudTab({
             )}
             {!verifyBusy && verifySignatures && verifySignatures.length > 0 && (
               <ul className="space-y-3 max-h-[50vh] overflow-y-auto">
-                {verifySignatures.map((sig) => (
+                {verifySignatures.map((sig) => {
+                  // 1248a: Anzeigename = Mitglied (primär aus spaceMembers,
+                  // damit aktuelle Haus-Namen Vorrang haben) → sonst aus dem
+                  // /directory/public-key-Cache (Ex-Mitglieder, Fremd-Signierer).
+                  const signerName = spaceMembers.find((m) => m.aregolandId === sig.signer_aregoland_id)?.displayName
+                    || verifySignerNames[sig.signer_aregoland_id]
+                    || '';
+                  return (
                   <li key={sig.id} className="border border-gray-700 rounded-lg p-3 bg-gray-900/60">
-                    <div className="text-white text-sm font-medium">
-                      {spaceMembers.find((m) => m.aregolandId === sig.signer_aregoland_id)?.displayName
-                        || sig.signer_aregoland_id}
+                    {signerName ? (
+                      <div className="text-white text-sm font-medium">{signerName}</div>
+                    ) : (
+                      <div className="text-gray-500 text-xs italic">{t('cloud.sign.displayNameUnknown')}</div>
+                    )}
+                    <div className="text-gray-400 text-xs mt-1 break-all">
+                      {t('cloud.sign.aregolandIdLabel', { id: sig.signer_aregoland_id })}
                     </div>
                     <div className="text-gray-400 text-xs mt-1">
                       {t('cloud.sign.signedAt', { date: formatDateDe(sig.signed_at) })}
@@ -1817,7 +1970,8 @@ export default function SpaceCloudTab({
                       })}
                     </div>
                   </li>
-                ))}
+                  );
+                })}
               </ul>
             )}
             <div className="flex justify-end gap-2 mt-4">

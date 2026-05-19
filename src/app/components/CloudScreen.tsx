@@ -24,8 +24,10 @@ import {
   LayoutGrid, List as ListIcon, Video as VideoIcon,
   ShieldCheck, Signature,
   Undo2, History,
+  Tag as TagIcon, Search,
 } from 'lucide-react';
 import FileVersionsSheet, { type VersionEntry } from '@/app/components/FileVersionsSheet';
+import FileTagsSheet from '@/app/components/FileTagsSheet';
 import { loadIdentity, getSigningKey, getOwnCloudDeviceMode } from '@/app/auth/identity';
 import {
   listFolders, listFiles, createFolder, renameFolder, moveFolder, deleteFolder,
@@ -37,6 +39,7 @@ import {
   listTrashFiles, restoreFile, purgeFile, emptyTrash,
   getFileVersions, getFileVersionUploadUrl, commitFileVersion,
   restoreFileVersion, deleteFileVersion, setFileRetention,
+  setFileTags,
   DesktopOfflineQueuedError,
   type CloudFolder, type CloudFile, type FileVersionsResponse, type RetentionMode,
 } from '@/app/lib/cloud-api';
@@ -66,7 +69,7 @@ import {
   CloudFirstSetupWizard, isFirstSetupDone, markFirstSetupDone,
 } from '@/app/components/CloudFirstSetupWizard';
 import {
-  signFile, listFileSignatures, type FileSignature,
+  signFile, listFileSignatures, lookupSignerDisplayName, type FileSignature,
 } from '@/app/lib/file-signature-api';
 
 interface CloudScreenProps {
@@ -98,6 +101,8 @@ interface ListEntry {
   sourceSpaceId?: string | null;
   sourceSpaceName?: string | null;
   receivedAt?: string | null;
+  /** 1244: Freie Schlagwörter pro Datei (Card 10.18). */
+  tags?: string[];
 }
 
 function formatBytes(n: number): string {
@@ -201,6 +206,10 @@ export default function CloudScreen({ onBack }: CloudScreenProps) {
   const [verifySignatures, setVerifySignatures] = useState<FileSignature[] | null>(null);
   const [verifyBusy, setVerifyBusy] = useState(false);
   const [verifyError, setVerifyError] = useState<string | null>(null);
+  // 1248a: Anzeigenamen pro Signierer-Aregoland-ID. Wird beim Öffnen des
+  // Validator-Dialogs nach `listFileSignatures` lazily über das
+  // /directory/public-key-API gefüllt; leerer String heißt „nicht hinterlegt".
+  const [verifySignerNames, setVerifySignerNames] = useState<Record<string, string>>({});
 
   // 1242: Papierkorb-Ansicht. `showTrash` ersetzt den Listen-Render durch die
   // Trash-Liste; Wechsel zurück über den Zurück-Knopf in der Trash-Toolbar.
@@ -216,6 +225,14 @@ export default function CloudScreen({ onBack }: CloudScreenProps) {
   const [versionsBusy, setVersionsBusy] = useState(false);
   const [versionsError, setVersionsError] = useState<string | null>(null);
   const newVersionInputRef = useRef<HTMLInputElement | null>(null);
+
+  // 1244 (Card 10.18): Tags pro Datei.
+  const [tagsTarget, setTagsTarget] = useState<CloudFile | null>(null);
+  const [tagsBusy, setTagsBusy] = useState(false);
+  const [tagsError, setTagsError] = useState<string | null>(null);
+  // Tag-Filter im aktuellen Ordner — leer = nicht gefiltert. Kommagetrennte
+  // Eingabe wirkt als AND-Filter (alle eingegebenen Tags müssen am File hängen).
+  const [tagFilter, setTagFilter] = useState<string>('');
 
   const reloadTrash = useCallback(async () => {
     if (!owner) return;
@@ -314,6 +331,7 @@ export default function CloudScreen({ onBack }: CloudScreenProps) {
       sourceSpaceId: f.source_space_id ?? null,
       sourceSpaceName: f.source_space_name ?? null,
       receivedAt: f.received_at ?? null,
+      tags: Array.isArray(f.tags) ? f.tags : [],
     }));
     const filteredFiles = filterDeletableReady
       ? allFiles.filter((entry) => {
@@ -322,11 +340,25 @@ export default function CloudScreen({ onBack }: CloudScreenProps) {
           return Number.isFinite(t) && t <= Date.now();
         })
       : allFiles;
+    // 1244: Tag-Filter (AND über alle eingegebenen Tags, case-insensitive).
+    const tagTerms = tagFilter
+      .split(',')
+      .map((s) => s.trim().toLowerCase())
+      .filter((s) => s.length > 0);
+    const tagFiltered = tagTerms.length === 0
+      ? filteredFiles
+      : filteredFiles.filter((entry) => {
+          const fileTags = (entry.tags ?? []).map((t) => t.toLowerCase());
+          return tagTerms.every((term) => fileTags.includes(term));
+        });
     return [
-      ...folders.map<ListEntry>((f) => ({ kind: 'folder', id: f.id, name: f.name, bookmarkMode: f.bookmark_mode === true })),
-      ...filteredFiles,
+      // Bei aktivem Tag-Filter Ordner ausblenden (Ordner tragen keine Tags).
+      ...(tagTerms.length === 0
+        ? folders.map<ListEntry>((f) => ({ kind: 'folder', id: f.id, name: f.name, bookmarkMode: f.bookmark_mode === true }))
+        : []),
+      ...tagFiltered,
     ];
-  }, [folders, files, filterDeletableReady]);
+  }, [folders, files, filterDeletableReady, tagFilter]);
 
   // 1226b: Anzahl Dateien insgesamt im aktuellen Ordner — für den Filter-
   // „leer"-Hinweis-Text.
@@ -687,12 +719,25 @@ export default function CloudScreen({ onBack }: CloudScreenProps) {
     try {
       const sigs = await listFileSignatures(owner, 'user', owner, file.id);
       setVerifySignatures(sigs);
+      // 1248a: Anzeigenamen für noch nicht gecachte Signierer parallel
+      // nachladen. Eigene ID wird übersprungen — die kennt die Nutzer-Wolke
+      // immer und braucht keinen Round-Trip.
+      const unique = Array.from(new Set(sigs.map((s) => s.signer_aregoland_id)));
+      const missing = unique.filter((id) => verifySignerNames[id] === undefined && id !== owner);
+      if (missing.length > 0) {
+        const pairs = await Promise.all(missing.map(async (id) => [id, await lookupSignerDisplayName(id)] as const));
+        setVerifySignerNames((prev) => {
+          const next = { ...prev };
+          for (const [id, name] of pairs) next[id] = name;
+          return next;
+        });
+      }
     } catch (err) {
       setVerifyError(err instanceof Error ? err.message : 'verify_failed');
     } finally {
       setVerifyBusy(false);
     }
-  }, [owner]);
+  }, [owner, verifySignerNames]);
 
   const handleDownload = useCallback(async (file: CloudFile) => {
     if (!owner) return;
@@ -741,6 +786,22 @@ export default function CloudScreen({ onBack }: CloudScreenProps) {
       setBusy(null);
     }
   }, [deletableAfterTarget, deletableAfterValue, signingKey, owner, reload]);
+
+  // 1244 (Card 10.18): Tag-Liste atomar ersetzen.
+  const handleSaveTags = useCallback(async (newTags: string[]) => {
+    if (!signingKey || !owner || !tagsTarget) return;
+    setTagsBusy(true);
+    setTagsError(null);
+    try {
+      await setFileTags(signingKey, owner, tagsTarget.id, newTags);
+      setTagsTarget(null);
+      await reload();
+    } catch (err) {
+      setTagsError(err instanceof Error ? err.message : 'set_tags_failed');
+    } finally {
+      setTagsBusy(false);
+    }
+  }, [signingKey, owner, tagsTarget, reload]);
 
   // 1226b: Lösch-Anfrage an das Haus stellen (für Cross-Owner-Kopie). Patient
   // sieht das Ergebnis erst nach Admin-Entscheidung — der eigene Eintrag
@@ -1138,6 +1199,32 @@ export default function CloudScreen({ onBack }: CloudScreenProps) {
         </div>
       </header>
 
+      {/* 1244 (Card 10.18): Tag-Filter — nur in Unter-Ordnern sichtbar
+          (Top-Ebene hat keine Dateien). Kommagetrennte Eingabe = AND-Filter. */}
+      {currentParentId !== null && !showTrash && (
+        <div className="px-4 py-2 border-b border-gray-800 flex items-center gap-2">
+          <Search size={16} aria-hidden="true" className="text-gray-400 shrink-0" />
+          <input
+            type="search"
+            value={tagFilter}
+            onChange={(e) => setTagFilter(e.target.value)}
+            placeholder={t('cloud.tags.filterPlaceholder')}
+            aria-label={t('cloud.tags.filterAria') as string}
+            className="flex-1 bg-transparent text-sm text-white placeholder:text-gray-500 outline-none min-h-[36px]"
+          />
+          {tagFilter && (
+            <button
+              type="button"
+              onClick={() => setTagFilter('')}
+              aria-label={t('cloud.tags.filterClear') as string}
+              className="text-gray-400 hover:text-white p-1 rounded focus-visible:ring-2 focus-visible:ring-blue-500 focus:outline-none min-w-[36px] min-h-[36px] flex items-center justify-center"
+            >
+              <X size={16} aria-hidden="true" />
+            </button>
+          )}
+        </div>
+      )}
+
       <input
         ref={fileInputRef}
         type="file"
@@ -1337,6 +1424,16 @@ export default function CloudScreen({ onBack }: CloudScreenProps) {
               files={files
                 .filter((f) => !f.external_url)
                 .filter((f) => !filterDeletableReady || isDeletableNow(f.deletable_after))
+                .filter((f) => {
+                  // 1244: Tag-Filter (AND).
+                  const terms = tagFilter
+                    .split(',')
+                    .map((s) => s.trim().toLowerCase())
+                    .filter((s) => s.length > 0);
+                  if (terms.length === 0) return true;
+                  const fileTags = (f.tags ?? []).map((t) => t.toLowerCase());
+                  return terms.every((term) => fileTags.includes(term));
+                })
                 .map<GalleryFileItem>((f) => ({
                   id: f.id,
                   name: f.name,
@@ -1446,6 +1543,23 @@ export default function CloudScreen({ onBack }: CloudScreenProps) {
                             {isDeletableNow(entry.deletableAfter)
                               ? t('cloud.deletableAfterReady')
                               : t('cloud.deletableAfter', { date: formatDateDe(entry.deletableAfter) })}
+                          </div>
+                        )}
+                        {/* 1244: Tag-Chips. */}
+                        {entry.tags && entry.tags.length > 0 && (
+                          <div
+                            className="flex flex-wrap gap-1 pt-1"
+                            aria-label={t('cloud.tags.listAria') as string}
+                          >
+                            {entry.tags.map((tag) => (
+                              <span
+                                key={tag}
+                                className="inline-flex items-center gap-1 rounded-full bg-teal-500/10 px-2 py-0.5 text-[11px] text-teal-200 border border-teal-500/20"
+                              >
+                                <TagIcon size={10} aria-hidden="true" />
+                                {tag}
+                              </span>
+                            ))}
                           </div>
                         )}
                       </div>
@@ -1579,6 +1693,24 @@ export default function CloudScreen({ onBack }: CloudScreenProps) {
                         >
                           <History size={16} aria-hidden="true" className="text-gray-400" />
                           <span>{t('cloud.versions.menu')}</span>
+                        </DropdownMenu.Item>
+                      )}
+                      {/* 1244: Tags — alle Dateien (Lesezeichen + Cross-Owner-
+                          Patient-Kopie inklusive, da Tags Aregoland-Metadaten sind
+                          und nicht beim externen Provider landen). */}
+                      {entry.kind === 'file' && (
+                        <DropdownMenu.Item
+                          onSelect={() => {
+                            const file = files.find((f) => f.id === entry.id);
+                            if (file) {
+                              setTagsTarget(file);
+                              setTagsError(null);
+                            }
+                          }}
+                          className="flex items-center gap-3 px-4 py-3 cursor-pointer outline-none data-[highlighted]:bg-gray-700"
+                        >
+                          <TagIcon size={16} aria-hidden="true" className="text-gray-400" />
+                          <span>{t('cloud.tags.menu')}</span>
                         </DropdownMenu.Item>
                       )}
                       {/* 1226b: Lösch-Anfrage beim Haus stellen — nur bei
@@ -1929,6 +2061,19 @@ export default function CloudScreen({ onBack }: CloudScreenProps) {
         />
       )}
 
+      {/* 1244 (Card 10.18): Tags-Sheet pro Datei. */}
+      {tagsTarget && (
+        <FileTagsSheet
+          open={tagsTarget != null}
+          fileName={tagsTarget.name}
+          initialTags={tagsTarget.tags ?? []}
+          busy={tagsBusy}
+          errorMessage={tagsError}
+          onClose={() => { setTagsTarget(null); setTagsError(null); }}
+          onSave={(newTags) => void handleSaveTags(newTags)}
+        />
+      )}
+
       {/* 1229a (Card 10.8): Signatur-prüfen-Dialog. Stub-Validator — Voll-
           Validator-UI (mit Hash-Re-Berechnung gegen Klartext-Inhalt und
           Anzeigenamen-Lookup) kommt mit Sub b. */}
@@ -1966,9 +2111,23 @@ export default function CloudScreen({ onBack }: CloudScreenProps) {
             )}
             {!verifyBusy && verifySignatures && verifySignatures.length > 0 && (
               <ul className="space-y-3 max-h-[50vh] overflow-y-auto">
-                {verifySignatures.map((sig) => (
+                {verifySignatures.map((sig) => {
+                  // 1248a: Anzeigename = bei eigener Signatur aus der Identity,
+                  // sonst aus dem /directory/public-key-Lookup. Leer wenn keine
+                  // Quelle einen Namen kennt — dann erscheint die Hinweis-Zeile.
+                  const signerName = sig.signer_aregoland_id === owner
+                    ? (identity?.displayName ?? '')
+                    : (verifySignerNames[sig.signer_aregoland_id] ?? '');
+                  return (
                   <li key={sig.id} className="border border-gray-700 rounded-lg p-3 bg-gray-900/60">
-                    <div className="text-white text-sm font-medium">{sig.signer_aregoland_id}</div>
+                    {signerName ? (
+                      <div className="text-white text-sm font-medium">{signerName}</div>
+                    ) : (
+                      <div className="text-gray-500 text-xs italic">{t('cloud.sign.displayNameUnknown')}</div>
+                    )}
+                    <div className="text-gray-400 text-xs mt-1 break-all">
+                      {t('cloud.sign.aregolandIdLabel', { id: sig.signer_aregoland_id })}
+                    </div>
                     <div className="text-gray-400 text-xs mt-1">
                       {t('cloud.sign.signedAt', { date: formatDateDe(sig.signed_at) })}
                     </div>
@@ -1985,7 +2144,8 @@ export default function CloudScreen({ onBack }: CloudScreenProps) {
                       })}
                     </div>
                   </li>
-                ))}
+                  );
+                })}
               </ul>
             )}
             <div className="flex justify-end gap-2 mt-4">
