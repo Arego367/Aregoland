@@ -198,14 +198,6 @@ export function setAutoRenew(renew: boolean): void {
   saveSubscription(sub);
 }
 
-/** Setzt Auto-Verlaengerung fuer den Zusatz-Speicher. */
-export function setStorageAutoRenew(renew: boolean): void {
-  const quota = loadStorageQuota();
-  if (!quota) return;
-  quota.autoRenew = renew;
-  saveStorageQuota(quota);
-}
-
 /**
  * Map auf das Server-Schema. Sub b (1168): Server versteht alle fünf Status-Werte
  * direkt; die Funktion existiert noch als Hinweis am Aufrufer („dies ist die
@@ -216,88 +208,15 @@ export function toServerStatus(status: SubStatus): SubStatus {
   return status;
 }
 
-// ── ARE-308 Phase 4: Zusatz-Speicher für Fotos & Videos ─────────────────────
-
-export interface StorageTier {
-  id: string;
-  gb: number;
-  priceMonthly: number; // EUR pro Monat
-  label: string;        // z.B. "5 GB", "20 GB"
-}
-
-export const STORAGE_TIERS: StorageTier[] = [
-  { id: 'free',   gb: 0,   priceMonthly: 0,   label: '0 GB (Standard)' },
-  { id: '5gb',    gb: 5,   priceMonthly: 1,   label: '5 GB' },
-  { id: '20gb',   gb: 20,  priceMonthly: 3,   label: '20 GB' },
-  { id: '50gb',   gb: 50,  priceMonthly: 5,   label: '50 GB' },
-  { id: '100gb',  gb: 100, priceMonthly: 8,   label: '100 GB' },
-];
-
-export interface StorageQuota {
-  tierId: string;
-  usedBytes: number;
-  activatedAt: string;
-  autoRenew: boolean;
-}
-
-const STORAGE_KEY_QUOTA = 'aregoland_storage_quota';
-
-/** Lädt die Speicher-Quota aus localStorage. */
-export function loadStorageQuota(): StorageQuota | null {
-  const raw = localStorage.getItem(STORAGE_KEY_QUOTA);
-  if (!raw) return null;
-  try { return JSON.parse(raw) as StorageQuota; } catch { return null; }
-}
-
-/** Speichert die Speicher-Quota. */
-export function saveStorageQuota(quota: StorageQuota): void {
-  localStorage.setItem(STORAGE_KEY_QUOTA, JSON.stringify(quota));
-}
-
-/** Aktiviert einen Speicher-Tier (setzt Abo voraus). */
-export function activateStorageTier(tierId: string): StorageQuota | null {
-  const tier = STORAGE_TIERS.find(t => t.id === tierId);
-  if (!tier) return null;
-
-  // Abo prüfen — Zusatz-Speicher nur mit aktivem Abo
-  const sub = loadSubscription();
-  if (!sub || !hasAccess(sub)) return null;
-
-  const quota: StorageQuota = {
-    tierId,
-    usedBytes: loadStorageQuota()?.usedBytes ?? 0,
-    activatedAt: new Date().toISOString(),
-    autoRenew: loadStorageQuota()?.autoRenew ?? true,
-  };
-  saveStorageQuota(quota);
-  return quota;
-}
-
-/** Gibt den aktiven Tier zurück (oder den Free-Tier). */
-export function getActiveStorageTier(): StorageTier {
-  const quota = loadStorageQuota();
-  if (!quota) return STORAGE_TIERS[0];
-  return STORAGE_TIERS.find(t => t.id === quota.tierId) ?? STORAGE_TIERS[0];
-}
-
-/** Prüft ob noch Speicherplatz verfügbar ist. */
-export function hasStorageAvailable(additionalBytes: number = 0): boolean {
-  const quota = loadStorageQuota();
-  if (!quota) return false;
-  const tier = STORAGE_TIERS.find(t => t.id === quota.tierId);
-  if (!tier || tier.gb === 0) return false;
-  return (quota.usedBytes + additionalBytes) <= tier.gb * 1024 * 1024 * 1024;
-}
-
-/** Aktualisiert den belegten Speicher (z.B. nach Upload). */
-export function updateStorageUsed(usedBytes: number): void {
-  const quota = loadStorageQuota();
-  if (!quota) return;
-  quota.usedBytes = usedBytes;
-  saveStorageQuota(quota);
-}
-
 /** Verbleibende Tage bis zu einem Datum. */
 export function daysUntil(iso: string): number {
   return Math.max(0, Math.ceil((new Date(iso).getTime() - Date.now()) / (1000 * 60 * 60 * 24)));
 }
+
+// 1227e (Card 9.6 / 1227-Strategie): Pay-as-you-go-Speicher-Tier-System
+// (`STORAGE_TIERS`, `StorageQuota`, `setStorageAutoRenew`, `activateStorageTier`,
+// `getActiveStorageTier`, `hasStorageAvailable`, `updateStorageUsed`) ist
+// entfernt — Aregoland verkauft keinen Speicher mehr (1227b). Endkunden
+// bringen ihren eigenen Speicher mit (PC-Wolke 1227a, OneDrive/Google Drive
+// 1224c, eigener Server 1224d), pro Top-Ordner über die Provider-Kette
+// (Card 10.2).

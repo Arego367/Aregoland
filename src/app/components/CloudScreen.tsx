@@ -56,6 +56,9 @@ import {
 import {
   type CloudFolderMode, resolveFolderMode, saveFolderModeOverride,
 } from '@/app/lib/cloud-folder-mode';
+import {
+  CloudFirstSetupWizard, isFirstSetupDone, markFirstSetupDone,
+} from '@/app/components/CloudFirstSetupWizard';
 
 interface CloudScreenProps {
   onBack: () => void;
@@ -151,6 +154,14 @@ export default function CloudScreen({ onBack }: CloudScreenProps) {
   const [bookmarkTarget, setBookmarkTarget] = useState<string | null>(null);
   const [bookmarkName, setBookmarkName] = useState('');
   const [bookmarkUrl, setBookmarkUrl] = useState('');
+
+  // 1227e: Erst-Setup-Wizard — beim ersten Öffnen der Wolke wählt der Nutzer
+  // einen Pfad (PC/Mac, OneDrive, Google Drive, Eigener Server). Wizard läuft
+  // genau einmal pro Aregoland-Account, Flag in localStorage.
+  const [wizardOpen, setWizardOpen] = useState(false);
+  // Stellt sicher, dass die Wizard-Auto-Öffnung nur einmal pro Mount läuft —
+  // sonst flackert der Dialog beim Folder-Reload.
+  const wizardAutoOpenChecked = useRef(false);
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const listRef = useRef<HTMLUListElement | null>(null);
@@ -265,6 +276,20 @@ export default function CloudScreen({ onBack }: CloudScreenProps) {
       window.removeEventListener(CLOUD_FILE_REMOVED_EVENT, handler);
     };
   }, [reload]);
+
+  // 1227e: Wizard-Auto-Öffnung bei erstem Öffnen der Wolke. Läuft genau einmal
+  // pro Mount; Flag in localStorage verhindert Dauer-Trigger. Wenn der Nutzer
+  // gerade aus einem OAuth-Callback zurück-redirected ist (`?cloud_oauth=…` in
+  // der URL), läuft der Wizard nicht — der Callback-Handler im Wallet-Sheet
+  // legt das Konto an und der Flag wurde schon vor dem Redirect gesetzt.
+  useEffect(() => {
+    if (!owner) return;
+    if (wizardAutoOpenChecked.current) return;
+    wizardAutoOpenChecked.current = true;
+    const hasOAuthCallback = new URLSearchParams(window.location.search).has('cloud_oauth');
+    if (hasOAuthCallback) return;
+    if (!isFirstSetupDone(owner)) setWizardOpen(true);
+  }, [owner]);
 
   // 1224c: Wallet-Accounts initial laden, damit der Provider-Chain-Sheet bei
   // Account-basierten Providern direkt den Picker zeigen kann.
@@ -595,6 +620,24 @@ export default function CloudScreen({ onBack }: CloudScreenProps) {
       setChainBusy(false);
     }
   }, [owner, t]);
+
+  // 1227e: „Eigener Server"-Pfad aus dem Wizard. Legt einen ersten Top-Ordner
+  // an und öffnet die Anbieter-Liste darauf — der Nutzer wählt dort S3,
+  // WebDAV oder SFTP (Card 10.4 Protokoll-Adapter aus 1224d).
+  const handleWizardOwnServer = useCallback(async () => {
+    if (!signingKey || !owner) return;
+    setBusy('first-setup-own-server');
+    setError(null);
+    try {
+      const folder = await createFolder(signingKey, owner, t('cloud.firstSetup.ownServerFolderName'), null);
+      await reload();
+      void openChainSheet(folder.id, folder.name);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'first_setup_own_server_failed');
+    } finally {
+      setBusy(null);
+    }
+  }, [signingKey, owner, t, reload, openChainSheet]);
 
   const handleChainSave = useCallback(async (next: ProviderChainEntry[]) => {
     if (!chainTarget || !signingKey || !owner) return;
@@ -1177,6 +1220,23 @@ export default function CloudScreen({ onBack }: CloudScreenProps) {
         signingKey={signingKey}
         onClose={() => setWalletOpen(false)}
         onAccountsChanged={() => void reloadWalletAccounts()}
+      />
+
+      {/* 1227e: Erst-Setup-Wizard — beim ersten Öffnen der Wolke. Setzt sich
+          selbst auf „done", wenn der Nutzer einen Pfad gewählt oder den
+          Dialog mit X geschlossen hat. */}
+      <CloudFirstSetupWizard
+        open={wizardOpen}
+        owner={owner}
+        signingKey={signingKey}
+        onClose={() => {
+          if (owner) markFirstSetupDone(owner);
+          setWizardOpen(false);
+        }}
+        onOpenOwnServer={() => {
+          setWizardOpen(false);
+          void handleWizardOwnServer();
+        }}
       />
 
       {/* 1224c: Lesezeichen-Datei anlegen (Modell b). */}

@@ -1,0 +1,306 @@
+/**
+ * Aregoland — Wolke-Erst-Setup-Wizard (Aufgabe 1227e, Card 10.x Phase 1)
+ *
+ * Beim allerersten Öffnen der Wolke fragt dieser Modal-Dialog:
+ * „Wo soll deine Wolke leben?" mit vier Pfaden — PC/Mac (Tauri),
+ * OneDrive (OAuth aus 1224c), Google Drive (OAuth aus 1224c), Eigener
+ * Server (Provider-Chain-Sheet mit S3/WebDAV/SFTP aus 1224d).
+ *
+ * Aregoland verkauft seit 1227b keinen Speicher mehr — der Wizard führt
+ * den Nutzer einmalig durch die Wahl seiner eigenen Infrastruktur.
+ *
+ * Abschluss-Flag: `aregoland.cloud.firstSetup.done.v1.<aregolandId>` in
+ * localStorage. Wird gesetzt, sobald ein Pfad gewählt ist oder der
+ * Nutzer den Dialog schließt. Beim nächsten Wolke-Öffnen läuft er nicht
+ * mehr — der Nutzer landet direkt im CloudScreen.
+ *
+ * EAA: aria-Labels, Focus-Ringe, 44 px Touch-Ziele, klare Sprache.
+ */
+import { useCallback, useId, useState } from 'react';
+import { useTranslation } from 'react-i18next';
+import * as Dialog from '@radix-ui/react-dialog';
+import {
+  ChevronLeft, Cloud, ExternalLink, HardDrive, Loader2, Monitor, Server, X,
+} from 'lucide-react';
+import type { SigningKey } from '@/app/auth/crypto';
+import { rememberPendingOAuth, startOAuthFlow } from '@/app/lib/cloud-provider-api';
+
+const FIRST_SETUP_KEY_PREFIX = 'aregoland.cloud.firstSetup.done.v1.';
+
+export function getFirstSetupKey(aregolandId: string): string {
+  return `${FIRST_SETUP_KEY_PREFIX}${aregolandId}`;
+}
+
+export function isFirstSetupDone(aregolandId: string): boolean {
+  if (!aregolandId) return true;
+  try {
+    return localStorage.getItem(getFirstSetupKey(aregolandId)) === '1';
+  } catch {
+    return true;
+  }
+}
+
+export function markFirstSetupDone(aregolandId: string): void {
+  if (!aregolandId) return;
+  try {
+    localStorage.setItem(getFirstSetupKey(aregolandId), '1');
+  } catch {
+    // localStorage voll oder Privacy-Mode — kein harter Fehler.
+  }
+}
+
+// Plattform-Download-Pfade gemäß Card 10.13 (Aregoland-Apps-Ordner).
+// Hinter den `aregoland.eu/release/<plattform>/latest`-URLs steht ein
+// nginx-Rewrite, der auf das jeweils neueste Forgejo-Release-Artefakt
+// umleitet. Solange der Rewrite noch nicht live ist, fällt der Aufruf
+// in den SPA-Fallback — die Wizard-Strings erklären, dass die Builds
+// im Aregoland-Apps-Ordner liegen.
+const DESKTOP_DOWNLOAD_URLS = {
+  windows: 'https://aregoland.eu/release/desktop-windows/latest',
+  macos: 'https://aregoland.eu/release/desktop-macos/latest',
+  linux: 'https://aregoland.eu/release/desktop-linux/latest',
+} as const;
+
+const OWN_SERVER_GUIDE_URL = 'https://aregoland.eu/anleitung/eigener-server';
+
+interface CloudFirstSetupWizardProps {
+  open: boolean;
+  owner: string;
+  signingKey: SigningKey | null;
+  onClose: () => void;
+  /** Wird gerufen, wenn der Nutzer „Eigener Server" wählt. Der Eltern-
+   *  Screen legt einen ersten Top-Ordner an und öffnet das
+   *  Provider-Chain-Sheet mit S3/WebDAV/SFTP-Auswahl. */
+  onOpenOwnServer: () => void;
+}
+
+type WizardStep = 'pick' | 'pc' | 'busy';
+
+export function CloudFirstSetupWizard({
+  open, owner, signingKey, onClose, onOpenOwnServer,
+}: CloudFirstSetupWizardProps) {
+  const { t } = useTranslation();
+  const labelId = useId();
+  const [step, setStep] = useState<WizardStep>('pick');
+  const [error, setError] = useState<string | null>(null);
+
+  // Schließen = Flag setzen. Der Nutzer hat den Wizard gesehen, egal ob er
+  // einen Pfad gewählt oder mit X abgebrochen hat — beim nächsten Öffnen
+  // läuft er nicht nochmal an.
+  const finishAndClose = useCallback(() => {
+    markFirstSetupDone(owner);
+    setStep('pick');
+    setError(null);
+    onClose();
+  }, [owner, onClose]);
+
+  const handlePc = useCallback(() => {
+    setError(null);
+    setStep('pc');
+  }, []);
+
+  const handlePcPlatform = useCallback((url: string) => {
+    markFirstSetupDone(owner);
+    try {
+      window.open(url, '_blank', 'noopener,noreferrer');
+    } catch {
+      // Pop-up-Blocker — der Flag-Setzschritt zählt trotzdem, der Nutzer kann den
+      // Link manuell aus dem Apps-Ordner ziehen.
+    }
+    setStep('pick');
+    onClose();
+  }, [owner, onClose]);
+
+  const handleOAuth = useCallback(async (provider: 'onedrive' | 'google-drive') => {
+    if (!signingKey || !owner) return;
+    setError(null);
+    setStep('busy');
+    try {
+      const label = provider === 'onedrive' ? 'OneDrive' : 'Google Drive';
+      const redirectUri = window.location.origin + window.location.pathname
+        + '?cloud_oauth=' + encodeURIComponent(provider);
+      const data = await startOAuthFlow(signingKey, owner, { provider, label, redirectUri });
+      rememberPendingOAuth({
+        state: data.state, provider, label, owner, redirectUri, createdAt: Date.now(),
+      });
+      // Flag setzen, bevor wir die SPA verlassen. Beim Zurück-Redirect vom
+      // Anbieter (siehe CloudProviderSettingsSheet useEffect) ist der Wizard
+      // dann nicht mehr im Weg.
+      markFirstSetupDone(owner);
+      window.location.href = data.authorize_url;
+    } catch (err) {
+      setError(err instanceof Error ? err.message : t('cloud.firstSetup.oauthStartFailed'));
+      setStep('pick');
+    }
+  }, [signingKey, owner, t]);
+
+  const handleOwnServer = useCallback(() => {
+    setError(null);
+    markFirstSetupDone(owner);
+    onOpenOwnServer();
+    setStep('pick');
+    onClose();
+  }, [owner, onOpenOwnServer, onClose]);
+
+  return (
+    <Dialog.Root open={open} onOpenChange={(o) => { if (!o) finishAndClose(); }}>
+      <Dialog.Portal>
+        <Dialog.Overlay className="fixed inset-0 bg-black/70 z-40" />
+        <Dialog.Content
+          aria-labelledby={labelId}
+          className="fixed top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 z-50 w-[92vw] max-w-lg max-h-[90vh] overflow-y-auto bg-gray-800 border border-gray-700 rounded-2xl p-6 shadow-2xl"
+        >
+          <div className="flex items-start justify-between gap-3 mb-2">
+            <Dialog.Title id={labelId} className="text-lg font-bold text-white">
+              {step === 'pc'
+                ? t('cloud.firstSetup.pcTitle')
+                : t('cloud.firstSetup.title')}
+            </Dialog.Title>
+            <button
+              type="button"
+              aria-label={t('common.close')}
+              onClick={finishAndClose}
+              className="p-2 text-gray-400 hover:text-white hover:bg-white/10 rounded-full focus-visible:ring-2 focus-visible:ring-blue-500 focus:outline-none min-w-[44px] min-h-[44px] flex items-center justify-center"
+            >
+              <X size={18} aria-hidden="true" />
+            </button>
+          </div>
+
+          {error && (
+            <div role="alert" className="text-sm text-red-400 bg-red-950/40 border border-red-900 rounded-lg px-3 py-2 mb-3">
+              {error}
+            </div>
+          )}
+
+          {step === 'pick' && (
+            <>
+              <Dialog.Description className="text-sm text-gray-300 mb-5 leading-relaxed">
+                {t('cloud.firstSetup.intro')}
+              </Dialog.Description>
+
+              <div className="flex flex-col gap-3" role="group" aria-label={t('cloud.firstSetup.optionsAria')}>
+                <PathButton
+                  icon={<HardDrive size={24} aria-hidden="true" className="text-teal-400" />}
+                  title={t('cloud.firstSetup.pcChoice')}
+                  hint={t('cloud.firstSetup.pcHint')}
+                  onClick={handlePc}
+                />
+                <PathButton
+                  icon={<Cloud size={24} aria-hidden="true" className="text-blue-400" />}
+                  title={t('cloud.firstSetup.onedriveChoice')}
+                  hint={t('cloud.firstSetup.onedriveHint')}
+                  onClick={() => void handleOAuth('onedrive')}
+                  disabled={!signingKey}
+                />
+                <PathButton
+                  icon={<Cloud size={24} aria-hidden="true" className="text-amber-400" />}
+                  title={t('cloud.firstSetup.gdriveChoice')}
+                  hint={t('cloud.firstSetup.gdriveHint')}
+                  onClick={() => void handleOAuth('google-drive')}
+                  disabled={!signingKey}
+                />
+                <PathButton
+                  icon={<Server size={24} aria-hidden="true" className="text-purple-400" />}
+                  title={t('cloud.firstSetup.ownServerChoice')}
+                  hint={t('cloud.firstSetup.ownServerHint')}
+                  onClick={handleOwnServer}
+                  disabled={!signingKey}
+                />
+              </div>
+
+              <p className="text-xs text-gray-500 mt-5 leading-relaxed">
+                {t('cloud.firstSetup.footer')}
+              </p>
+            </>
+          )}
+
+          {step === 'pc' && (
+            <>
+              <button
+                type="button"
+                onClick={() => setStep('pick')}
+                aria-label={t('common.back')}
+                className="flex items-center gap-1 text-sm text-gray-400 hover:text-white mb-3 focus-visible:ring-2 focus-visible:ring-blue-500 focus:outline-none rounded px-2 py-1 min-h-[44px]"
+              >
+                <ChevronLeft size={16} aria-hidden="true" />
+                <span>{t('common.back')}</span>
+              </button>
+
+              <p className="text-sm text-gray-300 mb-4 leading-relaxed">
+                {t('cloud.firstSetup.pcIntro')}
+              </p>
+
+              <div className="flex flex-col gap-2" role="group" aria-label={t('cloud.firstSetup.pcPlatformAria')}>
+                <PlatformButton
+                  title={t('cloud.firstSetup.pcWindows')}
+                  onClick={() => handlePcPlatform(DESKTOP_DOWNLOAD_URLS.windows)}
+                />
+                <PlatformButton
+                  title={t('cloud.firstSetup.pcMac')}
+                  onClick={() => handlePcPlatform(DESKTOP_DOWNLOAD_URLS.macos)}
+                />
+                <PlatformButton
+                  title={t('cloud.firstSetup.pcLinux')}
+                  onClick={() => handlePcPlatform(DESKTOP_DOWNLOAD_URLS.linux)}
+                />
+              </div>
+
+              <p className="text-xs text-gray-500 mt-4 leading-relaxed">
+                {t('cloud.firstSetup.pcFooter')}
+              </p>
+            </>
+          )}
+
+          {step === 'busy' && (
+            <div className="flex items-center gap-2 text-sm text-gray-300 py-6">
+              <Loader2 size={16} className="animate-spin" aria-hidden="true" />
+              <span>{t('cloud.firstSetup.redirecting')}</span>
+            </div>
+          )}
+        </Dialog.Content>
+      </Dialog.Portal>
+    </Dialog.Root>
+  );
+}
+
+function PathButton({ icon, title, hint, onClick, disabled }: {
+  icon: React.ReactNode;
+  title: string;
+  hint: string;
+  onClick: () => void;
+  disabled?: boolean;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      disabled={disabled}
+      className="flex items-start gap-3 px-4 py-4 bg-gray-900 hover:bg-gray-700 border border-gray-700 hover:border-gray-600 text-left rounded-xl focus-visible:ring-2 focus-visible:ring-blue-500 focus:outline-none disabled:opacity-40 disabled:cursor-not-allowed min-h-[44px]"
+    >
+      <span className="shrink-0 mt-0.5">{icon}</span>
+      <span className="flex-1 min-w-0">
+        <span className="block text-white font-medium">{title}</span>
+        <span className="block text-xs text-gray-400 leading-relaxed mt-1">{hint}</span>
+      </span>
+    </button>
+  );
+}
+
+function PlatformButton({ title, onClick }: {
+  title: string;
+  onClick: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className="flex items-center gap-3 px-4 py-3 bg-gray-900 hover:bg-gray-700 border border-gray-700 text-white rounded-lg focus-visible:ring-2 focus-visible:ring-blue-500 focus:outline-none min-h-[44px]"
+    >
+      <Monitor size={18} aria-hidden="true" className="text-teal-400" />
+      <span className="flex-1 text-left">{title}</span>
+      <ExternalLink size={16} aria-hidden="true" className="text-gray-500" />
+    </button>
+  );
+}
+
+export { OWN_SERVER_GUIDE_URL };

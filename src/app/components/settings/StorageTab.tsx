@@ -1,6 +1,11 @@
-import { useState, useMemo } from "react";
-import { ArrowLeft, HardDrive, ChevronRight } from "lucide-react";
-import { loadSubscription, getActiveStorageTier, loadStorageQuota, hasAccess } from "@/app/auth/subscription";
+import { useMemo } from "react";
+import { ArrowLeft, HardDrive } from "lucide-react";
+
+// 1227e (Card 9.6, 1227-Strategie): Der frühere „Extra-Speicher"-Abschnitt
+// (Pay-as-you-go-Speicher-Tier mit Quota-Progress-Bar) ist raus — Aregoland
+// verkauft keinen Speicher mehr. Endkunden bringen ihren eigenen Speicher
+// mit (PC-Wolke / OneDrive / Google Drive / eigener Server, siehe Wolke-
+// Modul). Dieser Tab zeigt jetzt nur noch den lokalen Datenspeicher-Stand.
 
 function estimateStorageBytes(key: string): number {
   const v = localStorage.getItem(key);
@@ -10,75 +15,9 @@ function estimateStorageBytes(key: string): number {
 interface StorageTabProps {
   onBack: () => void;
   t: (key: string, opts?: Record<string, unknown>) => string;
+  /** 1227e: Parameter bleibt aus Kompatibilität zum Aufrufer (SettingsScreen);
+   *  der frühere „Extra-Speicher verwalten"-Knopf nutzt ihn nicht mehr. */
   onNavigateSubscription?: () => void;
-}
-
-function ExtraStorageSection({ t, onNavigateSubscription }: { t: (key: string, opts?: Record<string, unknown>) => string; onNavigateSubscription?: () => void }) {
-  const activeTier = getActiveStorageTier();
-  const quota = loadStorageQuota();
-  const sub = loadSubscription();
-  const hasAbo = sub ? hasAccess(sub) : false;
-
-  const baseGb = hasAbo ? 1 : 0;
-  const extraGb = activeTier.gb;
-  const totalGb = baseGb + extraGb;
-  const usedBytes = quota?.usedBytes ?? 0;
-  const totalBytes = totalGb * 1024 * 1024 * 1024;
-  const usagePercent = totalBytes > 0 ? Math.min((usedBytes / totalBytes) * 100, 100) : 0;
-
-  const formatBytes = (bytes: number) => {
-    if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
-    if (bytes < 1024 * 1024 * 1024) return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
-    return `${(bytes / (1024 * 1024 * 1024)).toFixed(2)} GB`;
-  };
-
-  return (
-    <div className="bg-gray-800/50 rounded-2xl border border-gray-700/50 p-4 space-y-3">
-      <div className="flex items-center gap-3">
-        <HardDrive size={18} className="text-purple-400" />
-        <div className="flex-1">
-          <span className="text-sm font-medium block">{t('settings.extraStorage')}</span>
-          <span className="text-xs text-gray-500">{t('settings.extraStorageDesc')}</span>
-        </div>
-      </div>
-
-      {totalGb === 0 ? (
-        <div className="flex items-center gap-2 text-xs text-gray-400">
-          <span>{t('settings.extraStorageNone')}</span>
-        </div>
-      ) : (
-        <div className="space-y-2">
-          <div className="flex justify-between text-sm">
-            <span className="text-gray-400">{t('settings.extraStorageTier')}</span>
-            <span className="text-purple-300 font-medium">{totalGb} GB</span>
-          </div>
-          <div className="w-full h-2 bg-gray-700 rounded-full overflow-hidden">
-            <div
-              className={`h-full rounded-full transition-all ${usagePercent > 90 ? 'bg-red-500' : usagePercent > 70 ? 'bg-amber-500' : 'bg-purple-500'}`}
-              style={{ width: `${usagePercent}%` }}
-            />
-          </div>
-          <p className="text-xs text-gray-500">
-            {t('settings.extraStorageUsed', { used: formatBytes(usedBytes), total: `${totalGb} GB` })}
-          </p>
-        </div>
-      )}
-
-      {/* Link to Abo & Zahlung for management */}
-      {onNavigateSubscription && (
-        <button
-          onClick={onNavigateSubscription}
-          className="w-full bg-gray-700/50 hover:bg-gray-700 text-white font-medium py-2.5 px-4 rounded-xl transition-colors text-sm flex items-center justify-between"
-        >
-          <div className="text-left">
-            <span className="block">{t('settings.storageManageLink')}</span>
-            <span className="text-xs text-gray-500">{t('settings.storageManageLinkDesc')}</span>
-          </div>
-          <ChevronRight size={16} className="text-gray-500 shrink-0" />
-        </button>
-      )}
-    </div>
-  );
 }
 
 function LocalStorageSection({ t }: { t: (key: string, opts?: Record<string, unknown>) => string }) {
@@ -118,7 +57,7 @@ function LocalStorageSection({ t }: { t: (key: string, opts?: Record<string, unk
   );
 }
 
-export default function StorageTab({ onBack, t, onNavigateSubscription }: StorageTabProps) {
+export default function StorageTab({ onBack, t, onNavigateSubscription: _onNavigateSubscription }: StorageTabProps) {
   return (
     <div className="flex flex-col h-screen w-full bg-gray-900 text-white font-sans">
       <header className="px-4 py-4 flex items-center gap-4 bg-gray-900 sticky top-0 z-20 border-b border-gray-800">
@@ -147,9 +86,6 @@ export default function StorageTab({ onBack, t, onNavigateSubscription }: Storag
 
           {/* Lokaler Datenspeicher */}
           <LocalStorageSection t={t} />
-
-          {/* Speicher-Nutzung + Link zu Abo & Zahlung */}
-          <ExtraStorageSection t={t} onNavigateSubscription={onNavigateSubscription} />
 
         </div>
       </div>

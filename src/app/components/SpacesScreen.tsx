@@ -9867,7 +9867,13 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                   </SettingsSection>
                   </div>
 
-                  {/* ── Speicher-Anbieter (1217e, Card 6.73 Sub e) ── */}
+                  {/* ── Speicher-Anbieter (1227e, Card 6.73 Sub e → Per-Ordner-Chain) ──
+                      1227e: Der frühere Disabled-Stub mit hartkodiertem
+                      `aregoland-hetzner` ist raus. Speicher wird nicht mehr
+                      pro Haus zentral gesetzt, sondern pro Top-Ordner in der
+                      Haus-Wolke (Card 10.2 Provider-Chain, 1224b/c/d). Diese
+                      Section zeigt nur einen Hinweis-Block; die Anbieter-
+                      Liste pro Ordner lebt im „Dateien"-Tab. */}
                   <div>
                   <SettingsSection
                     id="storage"
@@ -9884,38 +9890,21 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                       const updatedAtFmt = updatedAt ? formatPayDateDE(updatedAt) : '';
                       return (
                         <div className="bg-gray-800/50 rounded-xl border border-gray-700/50 p-4 space-y-3">
-                          <p className="text-xs text-gray-400 leading-relaxed">{t('spaces.storageProviderDesc')}</p>
+                          <p className="text-xs text-gray-400 leading-relaxed">{t('spaces.storageProviderPerFolderHint')}</p>
 
                           {storageLoading && !storageProvider ? (
                             <p className="text-xs text-gray-500 italic">{t('spaces.storageProviderLoading')}</p>
                           ) : (
-                            <>
-                              <label className="block">
-                                <span className="sr-only">{t('spaces.storageProviderSelectAria')}</span>
-                                <select
-                                  value="aregoland-hetzner"
-                                  disabled
-                                  aria-label={t('spaces.storageProviderSelectAria')}
-                                  className="w-full bg-gray-900/50 border border-gray-700 rounded-xl px-3 py-2.5 text-sm text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 min-h-11 disabled:opacity-90"
-                                >
-                                  <option value="aregoland-hetzner">{t('spaces.storageProviderAregolandHetzner')}</option>
-                                  <option value="coming-soon" disabled>{t('spaces.storageProviderComingSoonLabel')}</option>
-                                </select>
-                              </label>
-
-                              <p className="text-[11px] text-gray-400 leading-relaxed">{t('spaces.storageProviderAregolandHetznerHint')}</p>
-
-                              <div className="flex items-center gap-2 text-[10px] text-gray-500">
-                                <span className={`inline-block w-2 h-2 rounded-full ${isExplicit ? 'bg-blue-400' : 'bg-gray-600'}`} aria-hidden="true" />
-                                <span>{isExplicit ? t('spaces.storageProviderSourceExplicit') : t('spaces.storageProviderSourceDefault')}</span>
-                                {isExplicit && updatedAtFmt && (
-                                  <span className="text-gray-600">· {t('spaces.storageProviderUpdated', { date: updatedAtFmt })}</span>
-                                )}
-                              </div>
-
-                              <p className="text-[10px] text-gray-500 leading-relaxed">{t('spaces.storageProviderComingSoonHint')}</p>
-                            </>
+                            <div className="flex items-center gap-2 text-[10px] text-gray-500">
+                              <span className={`inline-block w-2 h-2 rounded-full ${isExplicit ? 'bg-blue-400' : 'bg-gray-600'}`} aria-hidden="true" />
+                              <span>{isExplicit ? t('spaces.storageProviderSourceExplicit') : t('spaces.storageProviderSourceDefault')}</span>
+                              {isExplicit && updatedAtFmt && (
+                                <span className="text-gray-600">· {t('spaces.storageProviderUpdated', { date: updatedAtFmt })}</span>
+                              )}
+                            </div>
                           )}
+
+                          <p className="text-[10px] text-gray-500 leading-relaxed">{t('spaces.storageProviderManageHint')}</p>
                         </div>
                       );
                     })()}
