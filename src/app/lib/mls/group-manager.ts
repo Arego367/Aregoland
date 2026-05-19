@@ -23,14 +23,14 @@ import { takePrivatePackage, peekPrivatePackage } from './key-package';
 import { loadMls, DEFAULT_MLS_CIPHERSUITE_NAME } from './index';
 import { cacheEpochSecret } from './cloud-exporter-cache';
 
-const CIPHERSUITE_NAME = DEFAULT_MLS_CIPHERSUITE_NAME;
+// 1224a/1240-fix: Top-Level-Alias entfernt — Cycle (mls/index ↔ group-manager) ergab TDZ im Vite-Bundle (weißer Screen). DEFAULT_MLS_CIPHERSUITE_NAME wird lazy in den Funktionen ausgewertet.
 
 async function ciphersuite() {
   const mls = await loadMls();
   return {
     mls,
     impl: await mls.getCiphersuiteImpl(
-      mls.getCiphersuiteFromName(CIPHERSUITE_NAME),
+      mls.getCiphersuiteFromName(DEFAULT_MLS_CIPHERSUITE_NAME),
     ),
   };
 }
@@ -69,7 +69,7 @@ async function persistState(args: {
         spaceId: args.spaceId,
         epoch: Number(args.state.groupContext.epoch),
         exporterSecret,
-        ciphersuiteName: CIPHERSUITE_NAME,
+        ciphersuiteName: DEFAULT_MLS_CIPHERSUITE_NAME,
       });
     }
   } catch {
