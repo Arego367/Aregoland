@@ -989,3 +989,81 @@ export async function setFileRetention(
   const data = await jsonOrThrow(res, 'setFileRetention') as { file: CloudFile };
   return data.file;
 }
+
+// ── 1254a/1254b: Direkt-Download-Share-Tokens (Card 10.x) ─────────────────
+// Server-Schicht (1254a) hält `user_cloud_share_tokens`; das Frontend (1254b)
+// erzeugt + listet + widerruft pro Datei. Der eigentliche Datei-Stream geht
+// nicht über die Server, sondern P2P via WebRTC (siehe `cloud-share-host.ts`).
+
+export interface CloudShareToken {
+  token: string;
+  file_id: string;
+  sender_aregoland_id: string;
+  sender_pubkey_fingerprint: string | null;
+  created_at: string;
+  expires_at: string;
+  revoked_at: string | null;
+}
+
+export interface CreateShareTokenResult {
+  token: CloudShareToken;
+  /** Volle URL mit URL-Hash-Schlüssel — wird vom Frontend zusammengesetzt. */
+  url: string;
+}
+
+export async function createShareToken(
+  signingKey: SigningKey,
+  owner: string,
+  fileId: string,
+  ttlMs: number,
+  senderPubkeyFingerprint?: string,
+): Promise<CloudShareToken> {
+  const timestamp = Date.now();
+  const canonical = `cloud-share-token-create|${fileId}|${owner}|${ttlMs}|${timestamp}`;
+  const signature = await signData(signingKey, canonical);
+  const body: Record<string, unknown> = { owner, ttl_ms: ttlMs, signature, timestamp };
+  if (senderPubkeyFingerprint) body.sender_pubkey_fingerprint = senderPubkeyFingerprint;
+  const res = await fetch(
+    `${BASE}/user-cloud-file/${encodeURIComponent(fileId)}/share-token`,
+    {
+      method: 'POST',
+      headers: { ...JSON_HEADERS, 'x-aregoland-id': owner },
+      body: JSON.stringify(body),
+    },
+  );
+  const data = await jsonOrThrow(res, 'createShareToken') as CloudShareToken;
+  return data;
+}
+
+export async function listShareTokens(owner: string, fileId: string): Promise<CloudShareToken[]> {
+  const res = await fetch(
+    `${BASE}/user-cloud-file/${encodeURIComponent(fileId)}/share-tokens`,
+    { headers: { 'x-aregoland-id': owner } },
+  );
+  const data = await jsonOrThrow(res, 'listShareTokens') as { tokens?: CloudShareToken[] };
+  return Array.isArray(data.tokens) ? data.tokens : [];
+}
+
+export interface RevokeShareTokenResult {
+  ok: boolean;
+  token: string;
+  file_id: string;
+  revoked_at: string;
+}
+
+export async function revokeShareToken(
+  signingKey: SigningKey,
+  owner: string,
+  token: string,
+): Promise<RevokeShareTokenResult> {
+  const timestamp = Date.now();
+  const canonical = `cloud-share-token-revoke|${token}|${owner}|${timestamp}`;
+  const signature = await signData(signingKey, canonical);
+  const res = await fetch(`${BASE}/share-token/${encodeURIComponent(token)}`, {
+    method: 'DELETE',
+    headers: { ...JSON_HEADERS, 'x-aregoland-id': owner },
+    body: JSON.stringify({ owner, signature, timestamp }),
+  });
+  const data = await jsonOrThrow(res, 'revokeShareToken') as RevokeShareTokenResult;
+  return data;
+}

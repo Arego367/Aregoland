@@ -28,6 +28,7 @@ import {
 } from 'lucide-react';
 import FileVersionsSheet, { type VersionEntry } from '@/app/components/FileVersionsSheet';
 import FileTagsSheet from '@/app/components/FileTagsSheet';
+import FileShareLinksSheet from '@/app/components/FileShareLinksSheet';
 import { loadIdentity, getSigningKey, getOwnCloudDeviceMode } from '@/app/auth/identity';
 import {
   listFolders, listFiles, createFolder, renameFolder, moveFolder, deleteFolder,
@@ -228,6 +229,8 @@ export default function CloudScreen({ onBack }: CloudScreenProps) {
 
   // 1253b (Card 10.18): Tags pro Datei.
   const [tagsTarget, setTagsTarget] = useState<CloudFile | null>(null);
+  // 1254b (Card 10.x): Direkt-Download-Link-Sheet pro Datei.
+  const [shareTarget, setShareTarget] = useState<CloudFile | null>(null);
   const [tagsBusy, setTagsBusy] = useState(false);
   const [tagsError, setTagsError] = useState<string | null>(null);
   // Tag-Filter im aktuellen Ordner — leer = nicht gefiltert. Kommagetrennte
@@ -1715,6 +1718,22 @@ export default function CloudScreen({ onBack }: CloudScreenProps) {
                           <span>{t('cloud.tags.menu')}</span>
                         </DropdownMenu.Item>
                       )}
+                      {/* 1254b (Card 10.x): Direkt-Download-Link erzeugen +
+                          verwalten. Nur für eigene Aregoland-Storage-Dateien —
+                          Lesezeichen (externe URL) und Cross-Owner-Patient-Kopien
+                          haben keinen eigenen verschlüsselten Blob zum Streamen. */}
+                      {entry.kind === 'file' && !entry.externalUrl && !entry.sourceSpaceId && (
+                        <DropdownMenu.Item
+                          onSelect={() => {
+                            const file = files.find((f) => f.id === entry.id);
+                            if (file) setShareTarget(file);
+                          }}
+                          className="flex items-center gap-3 px-4 py-3 cursor-pointer outline-none data-[highlighted]:bg-gray-700"
+                        >
+                          <Link2 size={16} aria-hidden="true" className="text-gray-400" />
+                          <span>{t('cloud.share.menu')}</span>
+                        </DropdownMenu.Item>
+                      )}
                       {/* 1226b: Lösch-Anfrage beim Haus stellen — nur bei
                           Cross-Owner-Kopien sinnvoll. */}
                       {entry.kind === 'file' && entry.sourceSpaceId && (
@@ -2073,6 +2092,17 @@ export default function CloudScreen({ onBack }: CloudScreenProps) {
           errorMessage={tagsError}
           onClose={() => { setTagsTarget(null); setTagsError(null); }}
           onSave={(newTags) => void handleSaveTags(newTags)}
+        />
+      )}
+
+      {/* 1254b (Card 10.x): Direkt-Download-Link-Sheet pro Datei. */}
+      {shareTarget && signingKey && owner && (
+        <FileShareLinksSheet
+          open={shareTarget != null}
+          file={shareTarget}
+          owner={owner}
+          signingKey={signingKey}
+          onClose={() => setShareTarget(null)}
         />
       )}
 

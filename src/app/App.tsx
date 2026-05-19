@@ -63,6 +63,7 @@ import { startDeviceSync } from "@/app/lib/device-sync";
 import { initCalendarSync } from "@/app/lib/calendar-sync";
 import { initTasksSync } from "@/app/lib/tasks-sync";
 import { initCloudFileSync } from "@/app/lib/cloud-file-sync";
+import { mountCloudShareHost, unmountCloudShareHost } from "@/app/lib/cloud-share-host";
 import { initPhotoBackupManager } from "@/app/lib/photo-backup-manager";
 import { ensureRootFolderOnStart as ensureDesktopRootFolderOnStart, installDesktopRelayHandler, isTauri as isAregolandDesktop } from "@/app/lib/tauri-bridge";
 import { ensureProfilesInitialized, listProfiles, getActiveProfileId, switchProfile, type ProfileMeta } from "@/app/lib/profiles";
@@ -1182,6 +1183,23 @@ export default function App() {
       console.warn('[Desktop-1227a] Wurzel-Ordner-Setup fehlgeschlagen:', err);
     });
   }, []);
+
+  // 1254b (Card 10.x): Wolke-Direkt-Download-Sender-Host starten, sobald die
+  // Aregoland-Identität geladen ist. Hält pro aktivem eigenem Share-Token eine
+  // WS-Verbindung zur Signal-Bridge und bedient Empfänger-Anfragen, solange
+  // dieser Tab offen ist. Beim Identitäts-Wechsel (Logout/Re-Login) räumt der
+  // Hook auf.
+  useEffect(() => {
+    const id = identity?.aregolandId;
+    if (!id) {
+      unmountCloudShareHost();
+      return;
+    }
+    mountCloudShareHost(id).catch((err) => {
+      console.warn('[Cloud-1254b] Share-Host konnte nicht starten:', err);
+    });
+    return () => { unmountCloudShareHost(); };
+  }, [identity?.aregolandId]);
 
   // 1146b: Alt-Anfragen-Welt (`aregoland_pending_requests` + `aregoland_request_mode`)
   // einmalig in normale PersistedChats mit „Unbekannt"-Markierung migrieren.
