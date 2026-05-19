@@ -25,6 +25,7 @@ class AppErrorBoundary extends Component<{ children: ReactNode }, { error: Error
 import WelcomeScreen from "@/app/components/WelcomeScreen";
 import RegistrationScreen from "@/app/components/RegistrationScreen";
 import OnboardingExtras from "@/app/components/OnboardingExtras";
+import PhotoBackupOnboardingPrompt from "@/app/components/PhotoBackupOnboardingPrompt";
 import ProfileScreen from "@/app/components/ProfileScreen";
 import QRCodeScreen from "@/app/components/QRCodeScreen";
 import SettingsScreen from "@/app/components/SettingsScreen";
@@ -62,6 +63,7 @@ import { startDeviceSync } from "@/app/lib/device-sync";
 import { initCalendarSync } from "@/app/lib/calendar-sync";
 import { initTasksSync } from "@/app/lib/tasks-sync";
 import { initCloudFileSync } from "@/app/lib/cloud-file-sync";
+import { initPhotoBackupManager } from "@/app/lib/photo-backup-manager";
 import { ensureRootFolderOnStart as ensureDesktopRootFolderOnStart, installDesktopRelayHandler, isTauri as isAregolandDesktop } from "@/app/lib/tauri-bridge";
 import { ensureProfilesInitialized, listProfiles, getActiveProfileId, switchProfile, type ProfileMeta } from "@/app/lib/profiles";
 import ProfilePickerModal from "@/app/components/ProfilePickerModal";
@@ -1353,6 +1355,15 @@ export default function App() {
       cleanup = setupNativePushRegistration(identity);
     });
     return () => { cleanup?.(); };
+  }, [identity?.aregolandId]);
+
+  // 1228b: Foto-Backup-Manager binden (No-Op im Browser). Hört auf den
+  // MediaStore-Observer der nativen Hülle und schiebt neue Aufnahmen durch
+  // den bestehenden E2E-Upload-Pfad in den „Aufnahmen"-Top-Ordner.
+  useEffect(() => {
+    if (!identity) return;
+    const cleanup = initPhotoBackupManager(identity);
+    return () => cleanup();
   }, [identity?.aregolandId]);
 
   // Beta-Willkommens-Toast nach Login anzeigen (einmalig)
@@ -4124,6 +4135,11 @@ export default function App() {
           </motion.div>
         )}
       </AnimatePresence>
+
+      {/* 1228b: Foto-Backup-Onboarding-Prompt — einmalig pro Identity, nur
+          in der nativen Hülle. Im Browser ist die Bridge nicht da und der
+          Prompt rendert nichts. */}
+      <PhotoBackupOnboardingPrompt identity={identity} />
       </div>
     </div>
     </AppErrorBoundary>

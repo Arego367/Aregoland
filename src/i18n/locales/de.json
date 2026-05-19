@@ -1446,6 +1446,26 @@
           "basePathHelp": "Aregoland legt seine Dateien unter diesem Pfad ab. Wird angelegt, wenn er noch nicht existiert."
         }
       }
+    },
+    "photoBackup": {
+      "settingsTitle": "Foto-Backup",
+      "settingsHeading": "Fotos und Videos automatisch sichern",
+      "settingsDescription": "Jede neue Aufnahme von deinem Handy landet automatisch verschlüsselt im Ordner „Aufnahmen“ in deiner Wolke. Du bestimmst über die Anbieter-Kette des Ordners, wo die Bytes liegen — dein PC zuhause, OneDrive, Google Drive oder dein eigener Server. Aregoland sieht den Inhalt nie.",
+      "toggleOn": "An",
+      "toggleOff": "Aus",
+      "toggleAria": "Foto- und Video-Backup aktivieren",
+      "unavailableTitle": "Auf diesem Gerät noch nicht verfügbar",
+      "unavailableBody": "Das Foto-Backup vom Handy funktioniert in der nativen Aregoland-App. Lade dir die Android-App aus dem Play Store oder als APK, sobald du sie auf deinem Handy hast, erscheint hier der Schalter.",
+      "iosComingSoon": "Auf iPhone und iPad folgt das Foto-Backup mit der nächsten Welle, sobald die iOS-Hülle live ist.",
+      "permissionNeeded": "Aregoland braucht deine Erlaubnis, Fotos und Videos zu lesen.",
+      "permissionGrant": "Erlaubnis geben",
+      "permissionDeniedHint": "Du hast die Erlaubnis abgelehnt. Du kannst sie in den Android-Einstellungen unter „Apps → Aregoland → Berechtigungen“ nachträglich geben.",
+      "folderHint": "Aufnahmen landen im Top-Ordner „Aufnahmen“ in deiner Wolke. Du kannst die Anbieter-Kette dort wie bei jedem anderen Ordner einrichten.",
+      "promptTitle": "Fotos und Videos automatisch sichern?",
+      "promptBody": "Jede neue Aufnahme landet verschlüsselt im Ordner „Aufnahmen“ in deiner Wolke. Du kannst die Anbieter-Kette frei wählen — dein PC zuhause, OneDrive, Google Drive oder dein eigener Server. Aregoland sieht den Inhalt nie.",
+      "promptEnable": "Ja, automatisch sichern",
+      "promptDecline": "Nein, später entscheiden",
+      "promptLaterHint": "Du findest den Schalter jederzeit unter Mein Konto → Wolke."
     }
   },
   "spaceCloud": {

@@ -14,6 +14,11 @@
       Galerie-Vorschauen aus MediaStore lesen.
     -->
     <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />
+    <!--
+      Foto-Backup-Observer (Aufgabe 1228b) — beobachtet zusaetzlich Videos.
+      Auf Android 13+ ist READ_MEDIA_VIDEO eine eigene Permission-Familie.
+    -->
+    <uses-permission android:name="android.permission.READ_MEDIA_VIDEO" />
     <uses-permission
         android:name="android.permission.READ_EXTERNAL_STORAGE"
         android:maxSdkVersion="32" />

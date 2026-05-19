@@ -66,6 +66,19 @@ class MainActivity : ComponentActivity() {
         ActivityResultContracts.RequestPermission()
     ) { /* Ergebnis ist optional — Picker funktioniert auch ohne. */ }
 
+    // 1228b: Foto-Backup-Observer braucht READ_MEDIA_IMAGES + READ_MEDIA_VIDEO
+    // (Android 13+) bzw. READ_EXTERNAL_STORAGE (<= 12). Eigener Launcher mit
+    // RequestMultiplePermissions, weil PhotoBackupObserver beide Familien
+    // beobachtet. Ausgang als Event ans WebView, damit der JS-Toggle den Status
+    // sehen kann.
+    private val photoBackupPermissionLauncher = registerForActivityResult(
+        ActivityResultContracts.RequestMultiplePermissions()
+    ) { result ->
+        val granted = result.values.all { it }
+        val payload = JSONObject().put("granted", granted)
+        dispatchEvent("aregolandnative:photo-backup-permission-result", payload)
+    }
+
     private val fcmReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
             when (intent.action) {
@@ -78,9 +91,18 @@ class MainActivity : ComponentActivity() {
                     val payload = parseJson(raw)
                     dispatchEvent("aregolandnative:push-wakeup", payload)
                 }
+                PhotoBackupObserver.ACTION_REQUEST_MEDIA_PERMISSIONS -> {
+                    launchPhotoBackupPermissionRequest()
+                }
             }
         }
     }
+
+    // 1228b: PhotoBackupObserver-Instanz fuer die Lebensdauer der Activity. Wird
+    // im onCreate gebaut, in onDestroy nicht aktiv abgemeldet — der
+    // ContentObserver klemmt sich an den Application-Context, somit auch wenn
+    // die Activity neu erstellt wird; Disable-Pfad ist explizit per JS-Toggle.
+    private lateinit var photoBackupObserver: PhotoBackupObserver
 
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -115,6 +137,13 @@ class MainActivity : ComponentActivity() {
             settings.domStorageEnabled = true
             settings.mediaPlaybackRequiresUserGesture = false
             addJavascriptInterface(NativeBridge(applicationContext), NativeBridge.NAME)
+            // 1228b: Foto-Backup-Bruecke — separate JS-Interface-Klasse, damit
+            // die Verantwortlichkeiten klar bleiben (AregoNative = Shell/Push/
+            // Keystore; AregoPhotoBackup = MediaStore-Observer + Bytes-Lesen).
+            photoBackupObserver = PhotoBackupObserver(applicationContext) { name, detail ->
+                dispatchEvent(name, detail)
+            }
+            addJavascriptInterface(photoBackupObserver, NAME_PHOTO_BACKUP)
             webViewClient = client
             webChromeClient = AregolandWebChromeClient()
         }
@@ -163,6 +192,7 @@ class MainActivity : ComponentActivity() {
         val filter = IntentFilter().apply {
             addAction(AregolandFirebaseMessagingService.ACTION_NEW_TOKEN)
             addAction(AregolandFirebaseMessagingService.ACTION_WAKEUP)
+            addAction(PhotoBackupObserver.ACTION_REQUEST_MEDIA_PERMISSIONS)
         }
         LocalBroadcastManager.getInstance(this).registerReceiver(fcmReceiver, filter)
     }
@@ -227,6 +257,29 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    // 1228b: Vom PhotoBackupObserver via LocalBroadcast getriggert — die
+    // Berechtigungen muessen ueber den Activity-Result-Launcher angefordert
+    // werden (Android verbietet checkSelfPermission-Bypass in JS-Interface).
+    private fun launchPhotoBackupPermissionRequest() {
+        val perms = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            arrayOf(
+                android.Manifest.permission.READ_MEDIA_IMAGES,
+                android.Manifest.permission.READ_MEDIA_VIDEO,
+            )
+        } else {
+            arrayOf(android.Manifest.permission.READ_EXTERNAL_STORAGE)
+        }
+        try {
+            photoBackupPermissionLauncher.launch(perms)
+        } catch (t: Throwable) {
+            Log.w(TAG, "photo-backup permission request failed", t)
+            dispatchEvent(
+                "aregolandnative:photo-backup-permission-result",
+                JSONObject().put("granted", false).put("error", t.javaClass.simpleName)
+            )
+        }
+    }
+
     private fun dispatchEvent(name: String, detail: JSONObject) {
         val script = "window.dispatchEvent(new CustomEvent(${jsString(name)}, {detail: ${detail}}));"
         if (pageReady) {
@@ -252,6 +305,8 @@ class MainActivity : ComponentActivity() {
 
     companion object {
         private const val TAG = "MainActivity"
+        /** Name des JS-Interfaces des Foto-Backup-Observers (Aufgabe 1228b). */
+        const val NAME_PHOTO_BACKUP = "AregoPhotoBackup"
     }
 
     /**
