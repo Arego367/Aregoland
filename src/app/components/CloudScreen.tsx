@@ -66,7 +66,7 @@ import {
   CloudFirstSetupWizard, isFirstSetupDone, markFirstSetupDone,
 } from '@/app/components/CloudFirstSetupWizard';
 import {
-  signFile, listFileSignatures, type FileSignature,
+  signFile, listFileSignatures, lookupSignerDisplayName, type FileSignature,
 } from '@/app/lib/file-signature-api';
 
 interface CloudScreenProps {
@@ -201,6 +201,10 @@ export default function CloudScreen({ onBack }: CloudScreenProps) {
   const [verifySignatures, setVerifySignatures] = useState<FileSignature[] | null>(null);
   const [verifyBusy, setVerifyBusy] = useState(false);
   const [verifyError, setVerifyError] = useState<string | null>(null);
+  // 1248a: Anzeigenamen pro Signierer-Aregoland-ID. Wird beim Öffnen des
+  // Validator-Dialogs nach `listFileSignatures` lazily über das
+  // /directory/public-key-API gefüllt; leerer String heißt „nicht hinterlegt".
+  const [verifySignerNames, setVerifySignerNames] = useState<Record<string, string>>({});
 
   // 1242: Papierkorb-Ansicht. `showTrash` ersetzt den Listen-Render durch die
   // Trash-Liste; Wechsel zurück über den Zurück-Knopf in der Trash-Toolbar.
@@ -687,12 +691,25 @@ export default function CloudScreen({ onBack }: CloudScreenProps) {
     try {
       const sigs = await listFileSignatures(owner, 'user', owner, file.id);
       setVerifySignatures(sigs);
+      // 1248a: Anzeigenamen für noch nicht gecachte Signierer parallel
+      // nachladen. Eigene ID wird übersprungen — die kennt die Nutzer-Wolke
+      // immer und braucht keinen Round-Trip.
+      const unique = Array.from(new Set(sigs.map((s) => s.signer_aregoland_id)));
+      const missing = unique.filter((id) => verifySignerNames[id] === undefined && id !== owner);
+      if (missing.length > 0) {
+        const pairs = await Promise.all(missing.map(async (id) => [id, await lookupSignerDisplayName(id)] as const));
+        setVerifySignerNames((prev) => {
+          const next = { ...prev };
+          for (const [id, name] of pairs) next[id] = name;
+          return next;
+        });
+      }
     } catch (err) {
       setVerifyError(err instanceof Error ? err.message : 'verify_failed');
     } finally {
       setVerifyBusy(false);
     }
-  }, [owner]);
+  }, [owner, verifySignerNames]);
 
   const handleDownload = useCallback(async (file: CloudFile) => {
     if (!owner) return;
@@ -1966,9 +1983,23 @@ export default function CloudScreen({ onBack }: CloudScreenProps) {
             )}
             {!verifyBusy && verifySignatures && verifySignatures.length > 0 && (
               <ul className="space-y-3 max-h-[50vh] overflow-y-auto">
-                {verifySignatures.map((sig) => (
+                {verifySignatures.map((sig) => {
+                  // 1248a: Anzeigename = bei eigener Signatur aus der Identity,
+                  // sonst aus dem /directory/public-key-Lookup. Leer wenn keine
+                  // Quelle einen Namen kennt — dann erscheint die Hinweis-Zeile.
+                  const signerName = sig.signer_aregoland_id === owner
+                    ? (identity?.displayName ?? '')
+                    : (verifySignerNames[sig.signer_aregoland_id] ?? '');
+                  return (
                   <li key={sig.id} className="border border-gray-700 rounded-lg p-3 bg-gray-900/60">
-                    <div className="text-white text-sm font-medium">{sig.signer_aregoland_id}</div>
+                    {signerName ? (
+                      <div className="text-white text-sm font-medium">{signerName}</div>
+                    ) : (
+                      <div className="text-gray-500 text-xs italic">{t('cloud.sign.displayNameUnknown')}</div>
+                    )}
+                    <div className="text-gray-400 text-xs mt-1 break-all">
+                      {t('cloud.sign.aregolandIdLabel', { id: sig.signer_aregoland_id })}
+                    </div>
                     <div className="text-gray-400 text-xs mt-1">
                       {t('cloud.sign.signedAt', { date: formatDateDe(sig.signed_at) })}
                     </div>
@@ -1985,7 +2016,8 @@ export default function CloudScreen({ onBack }: CloudScreenProps) {
                       })}
                     </div>
                   </li>
-                ))}
+                  );
+                })}
               </ul>
             )}
             <div className="flex justify-end gap-2 mt-4">

@@ -68,7 +68,7 @@ import {
   type CloudFolderMode, resolveFolderMode, saveFolderModeOverride,
 } from '@/app/lib/cloud-folder-mode';
 import {
-  signFile, listFileSignatures, type FileSignature,
+  signFile, listFileSignatures, lookupSignerDisplayName, type FileSignature,
 } from '@/app/lib/file-signature-api';
 
 interface SpaceCloudTabProps {
@@ -185,6 +185,10 @@ export default function SpaceCloudTab({
   const [verifySignatures, setVerifySignatures] = useState<FileSignature[] | null>(null);
   const [verifyBusy, setVerifyBusy] = useState(false);
   const [verifyError, setVerifyError] = useState<string | null>(null);
+  // 1248a: Fallback-Anzeigenamen für Ex-Mitglieder, die nicht mehr in
+  // `spaceMembers` stehen — Lookup über /directory/public-key. Cache-Pro-ID
+  // im State, leerer String heißt „nicht hinterlegt".
+  const [verifySignerNames, setVerifySignerNames] = useState<Record<string, string>>({});
 
   // 1228a (Card 10.6): Anzeige-Modus pro Ordner — gespiegelt aus CloudScreen.
   // Auto-Erkennung beim ersten Öffnen anhand des MIME-Mix, manuelle Wahl pro
@@ -706,12 +710,28 @@ export default function SpaceCloudTab({
     try {
       const sigs = await listFileSignatures(actorAregolandId, 'space', spaceId, file.id);
       setVerifySignatures(sigs);
+      // 1248a: Anzeigenamen für Signierer, die nicht (mehr) im
+      // `spaceMembers`-Lookup auftauchen, fallback-weise aus dem öffentlichen
+      // Directory nachladen. Mitglieder mit Treffer brauchen keinen Round-Trip.
+      const memberIds = new Set(spaceMembers.map((m) => m.aregolandId));
+      const unique = Array.from(new Set(sigs.map((s) => s.signer_aregoland_id)));
+      const missing = unique.filter((id) =>
+        !memberIds.has(id) && verifySignerNames[id] === undefined,
+      );
+      if (missing.length > 0) {
+        const pairs = await Promise.all(missing.map(async (id) => [id, await lookupSignerDisplayName(id)] as const));
+        setVerifySignerNames((prev) => {
+          const next = { ...prev };
+          for (const [id, name] of pairs) next[id] = name;
+          return next;
+        });
+      }
     } catch (err) {
       setVerifyError(err instanceof Error ? err.message : 'verify_failed');
     } finally {
       setVerifyBusy(false);
     }
-  }, [actorAregolandId, spaceId]);
+  }, [actorAregolandId, spaceId, spaceMembers, verifySignerNames]);
 
   const handleDownload = useCallback(async (file: SpaceCloudFile) => {
     setBusy(`download-${file.id}`);
@@ -1795,11 +1815,22 @@ export default function SpaceCloudTab({
             )}
             {!verifyBusy && verifySignatures && verifySignatures.length > 0 && (
               <ul className="space-y-3 max-h-[50vh] overflow-y-auto">
-                {verifySignatures.map((sig) => (
+                {verifySignatures.map((sig) => {
+                  // 1248a: Anzeigename = Mitglied (primär aus spaceMembers,
+                  // damit aktuelle Haus-Namen Vorrang haben) → sonst aus dem
+                  // /directory/public-key-Cache (Ex-Mitglieder, Fremd-Signierer).
+                  const signerName = spaceMembers.find((m) => m.aregolandId === sig.signer_aregoland_id)?.displayName
+                    || verifySignerNames[sig.signer_aregoland_id]
+                    || '';
+                  return (
                   <li key={sig.id} className="border border-gray-700 rounded-lg p-3 bg-gray-900/60">
-                    <div className="text-white text-sm font-medium">
-                      {spaceMembers.find((m) => m.aregolandId === sig.signer_aregoland_id)?.displayName
-                        || sig.signer_aregoland_id}
+                    {signerName ? (
+                      <div className="text-white text-sm font-medium">{signerName}</div>
+                    ) : (
+                      <div className="text-gray-500 text-xs italic">{t('cloud.sign.displayNameUnknown')}</div>
+                    )}
+                    <div className="text-gray-400 text-xs mt-1 break-all">
+                      {t('cloud.sign.aregolandIdLabel', { id: sig.signer_aregoland_id })}
                     </div>
                     <div className="text-gray-400 text-xs mt-1">
                       {t('cloud.sign.signedAt', { date: formatDateDe(sig.signed_at) })}
@@ -1817,7 +1848,8 @@ export default function SpaceCloudTab({
                       })}
                     </div>
                   </li>
-                ))}
+                  );
+                })}
               </ul>
             )}
             <div className="flex justify-end gap-2 mt-4">
