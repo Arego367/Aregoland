@@ -382,7 +382,12 @@ async function run() {
     assertEq(blob.format, 'aregoland-detached-sig/v1', 'detached blob format marker');
     assertEq(blob.signature_id, sigId, 'blob signature_id matches');
     assertEq(blob.file_hash, fileHash, 'blob hash matches');
-    console.log('  ✓ Detached-.sig-Blob holen');
+    // 1248b: Public-Key muss im Blob sein, damit die öffentliche Verifier-Seite
+    // (aregoland.eu/signatur-pruefen) komplett ohne Aregoland-API-Zugriff prüfen kann.
+    assertEq(typeof blob.signer_public_key_jwk, 'object', 'blob has signer_public_key_jwk object');
+    assertEq(blob.signer_public_key_jwk?.kty, 'EC', 'signer_public_key_jwk is EC key');
+    assertEq(blob.signer_public_key_jwk?.crv, 'P-256', 'signer_public_key_jwk is P-256');
+    console.log('  ✓ Detached-.sig-Blob holen (inkl. Public-Key 1248b)');
 
     // DELETE /file-signature — Signierer entfernt seine Signatur.
     let delTs = Date.now();
