@@ -1419,6 +1419,244 @@ async function run() {
   });
   assertEq(res.status, 401, '1242: restore wrong-signature → 401');
   console.log('  ✓ 1242: Restore wrong-signature → 401');
+
+  // ── Block 14 — Aufgabe 1243: Versionierung pro Datei (Card 10.17) ────────
+  console.log('\n[Block 14] 1243: Versionierung');
+
+  // Settings: Default-Retention abrufen — initial 'all'.
+  res = await fetch(`${BASE}/user-cloud-settings`, {
+    headers: { 'x-aregoland-id': OWNER },
+  });
+  assertJsonContentType(res, '1243: settings GET');
+  assertEq(res.status, 200, '1243: settings GET status');
+  let settingsBody = await res.json();
+  assertEq(settingsBody.default_retention_mode, 'all', '1243: default mode = all');
+  console.log('  ✓ 1243: Default-Retention = all');
+
+  // Settings: PUT mit invalid mode → 400.
+  let vts = Date.now();
+  let vcanon = `cloud-settings|${OWNER}|nonsense||${vts}`;
+  let vsig = await signCanonical(ownerIdentity.privateKey, vcanon);
+  res = await fetch(`${BASE}/user-cloud-settings`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', 'x-aregoland-id': OWNER },
+    body: JSON.stringify({
+      owner: OWNER, default_retention_mode: 'nonsense', default_retention_value: null,
+      signature: vsig, timestamp: vts,
+    }),
+  });
+  assertEq(res.status, 400, '1243: settings PUT bad mode → 400');
+  console.log('  ✓ 1243: Settings PUT mit unbekanntem Mode → 400');
+
+  // Settings: PUT count=3.
+  vts = Date.now();
+  vcanon = `cloud-settings|${OWNER}|count|3|${vts}`;
+  vsig = await signCanonical(ownerIdentity.privateKey, vcanon);
+  res = await fetch(`${BASE}/user-cloud-settings`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', 'x-aregoland-id': OWNER },
+    body: JSON.stringify({
+      owner: OWNER, default_retention_mode: 'count', default_retention_value: 3,
+      signature: vsig, timestamp: vts,
+    }),
+  });
+  assertEq(res.status, 200, '1243: settings PUT count=3 status');
+  settingsBody = await res.json();
+  assertEq(settingsBody.default_retention_mode, 'count', '1243: mode = count');
+  assertEq(settingsBody.default_retention_value, 3, '1243: value = 3');
+  console.log('  ✓ 1243: Default-Retention auf count=3 gesetzt');
+
+  // Datei anlegen — commit-only, Null-Adapter-Pfad.
+  vts = Date.now();
+  const verTopName = `Ver-Top-${vts}`;
+  vcanon = `cloud-folder-create|${OWNER}|${verTopName}||${vts}`;
+  vsig = await signCanonical(ownerIdentity.privateKey, vcanon);
+  res = await fetch(`${BASE}/user-cloud-folder`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'x-aregoland-id': OWNER },
+    body: JSON.stringify({
+      owner: OWNER, name: verTopName, parent_folder_id: null,
+      signature: vsig, timestamp: vts,
+    }),
+  });
+  const verTop = (await res.json()).folder;
+
+  vts = Date.now();
+  const verFileId = `cfile-ver-${vts}`;
+  const verKeyV1 = `user-cloud/${OWNER}/${verFileId}`;
+  vcanon = `cloud-file-commit|${OWNER}|${verFileId}|${verTop.id}|${verKeyV1}|||${vts}`;
+  vsig = await signCanonical(ownerIdentity.privateKey, vcanon);
+  res = await fetch(`${BASE}/user-cloud-file/commit`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'x-aregoland-id': OWNER },
+    body: JSON.stringify({
+      owner: OWNER, file_id: verFileId, folder_id: verTop.id,
+      name: 'doku.txt', mime_type: 'text/plain', size_bytes: 100,
+      storage_key: verKeyV1, storage_provider: '',
+      signature: vsig, timestamp: vts,
+    }),
+  });
+  assertEq(res.status, 200, '1243: initial commit status');
+
+  // Versions-Liste — zeigt aktuelle Datei, keine alten Versionen.
+  res = await fetch(`${BASE}/user-cloud-file/${verFileId}/versions`, {
+    headers: { 'x-aregoland-id': OWNER },
+  });
+  assertJsonContentType(res, '1243: GET versions');
+  assertEq(res.status, 200, '1243: GET versions status');
+  let verBody = await res.json();
+  assertEq(verBody.versions.length, 0, '1243: keine alten Versionen initial');
+  assertEq(verBody.current.id, verFileId, '1243: current.id matches');
+  assertEq(verBody.retention.source, 'default', '1243: retention source = default');
+  assertEq(verBody.retention.mode, 'count', '1243: retention mode = count (vom Default)');
+  console.log('  ✓ 1243: Versions-Liste leer + Retention aus Default');
+
+  // Neue Version committen — version-commit direkt (Null-Adapter im Smoke
+   // wirft beim upload-url-Pfad; commit-only-Pfad wie im 1242-Block).
+  let verCounter = 0;
+  async function commitNewVersion(label) {
+    verCounter += 1;
+    const versionId = `cfilever-smoke-${Date.now()}-${verCounter}`;
+    const storageKey = `user-cloud/${OWNER}/${verFileId}/v-${versionId}`;
+    const ts = Date.now();
+    const canon = `cloud-file-version-commit|${OWNER}|${verFileId}|${versionId}|${storageKey}||${ts}`;
+    const sig = await signCanonical(ownerIdentity.privateKey, canon);
+    const r = await fetch(`${BASE}/user-cloud-file/${verFileId}/versions/commit`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-aregoland-id': OWNER },
+      body: JSON.stringify({
+        owner: OWNER, version_id: versionId, storage_key: storageKey,
+        mime_type: 'text/plain', size_bytes: 200, storage_provider: '',
+        signature: sig, timestamp: ts,
+      }),
+    });
+    assertEq(r.status, 200, `1243: ${label} version-commit status`);
+    return { versionId, storageKey };
+  }
+
+  await commitNewVersion('v2');
+  // kleine Pause, damit archived_at-Timestamps reihenfolgestabil sind.
+  await new Promise((r) => setTimeout(r, 25));
+  await commitNewVersion('v3');
+  await new Promise((r) => setTimeout(r, 25));
+  await commitNewVersion('v4');
+  console.log('  ✓ 1243: 3 neue Versionen committed');
+
+  // Liste sollte 3 archivierte Versionen haben (Default count=3 lässt alle).
+  res = await fetch(`${BASE}/user-cloud-file/${verFileId}/versions`, {
+    headers: { 'x-aregoland-id': OWNER },
+  });
+  verBody = await res.json();
+  assertEq(verBody.versions.length, 3, '1243: 3 archivierte Versionen vorhanden');
+  console.log('  ✓ 1243: Versions-Liste enthält 3 alte Versionen');
+
+  // Eine weitere Version → count=3 sollte die älteste rauswerfen.
+  await new Promise((r) => setTimeout(r, 25));
+  await commitNewVersion('v5');
+  res = await fetch(`${BASE}/user-cloud-file/${verFileId}/versions`, {
+    headers: { 'x-aregoland-id': OWNER },
+  });
+  verBody = await res.json();
+  assertEq(verBody.versions.length, 3, '1243: Retention-Cleanup hält 3 alte');
+  console.log('  ✓ 1243: count=3 räumt älteste Version weg');
+
+  // Restore der ältesten verbleibenden Version.
+  const oldestVid = verBody.versions[verBody.versions.length - 1].id;
+  vts = Date.now();
+  vcanon = `cloud-file-version-restore|${OWNER}|${verFileId}|${oldestVid}|${vts}`;
+  vsig = await signCanonical(ownerIdentity.privateKey, vcanon);
+  res = await fetch(`${BASE}/user-cloud-file/${verFileId}/versions/${oldestVid}/restore`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'x-aregoland-id': OWNER },
+    body: JSON.stringify({ owner: OWNER, signature: vsig, timestamp: vts }),
+  });
+  assertEq(res.status, 200, '1243: restore status');
+  res = await fetch(`${BASE}/user-cloud-file/${verFileId}/versions`, {
+    headers: { 'x-aregoland-id': OWNER },
+  });
+  verBody = await res.json();
+  // restored ist jetzt current; die verdrängte v5-current wurde archiviert.
+  // count=3 räumt — die Versions-Liste sollte weiter 3 Reihen haben.
+  assertEq(verBody.versions.length, 3, '1243: nach restore wieder 3 alte');
+  // Die restored-id darf NICHT mehr in der Versions-Liste auftauchen.
+  assertTrue(!verBody.versions.some((v) => v.id === oldestVid), '1243: restored vid weg aus versions');
+  console.log('  ✓ 1243: Restore + Cleanup einer Version');
+
+  // Per-Datei-Retention setzen: 'all' (Override).
+  vts = Date.now();
+  vcanon = `cloud-file-retention|${OWNER}|${verFileId}|all||${vts}`;
+  vsig = await signCanonical(ownerIdentity.privateKey, vcanon);
+  res = await fetch(`${BASE}/user-cloud-file/${verFileId}/retention`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', 'x-aregoland-id': OWNER },
+    body: JSON.stringify({
+      owner: OWNER, retention_mode: 'all', retention_value: null,
+      signature: vsig, timestamp: vts,
+    }),
+  });
+  assertEq(res.status, 200, '1243: retention=all status');
+  res = await fetch(`${BASE}/user-cloud-file/${verFileId}/versions`, {
+    headers: { 'x-aregoland-id': OWNER },
+  });
+  verBody = await res.json();
+  assertEq(verBody.retention.source, 'file', '1243: retention source = file');
+  assertEq(verBody.retention.mode, 'all', '1243: retention mode = all');
+  console.log('  ✓ 1243: Per-Datei-Retention = all');
+
+  // Eine weitere Version — bei 'all' sollte nichts entfernt werden.
+  await new Promise((r) => setTimeout(r, 25));
+  await commitNewVersion('v6 (all-mode)');
+  res = await fetch(`${BASE}/user-cloud-file/${verFileId}/versions`, {
+    headers: { 'x-aregoland-id': OWNER },
+  });
+  verBody = await res.json();
+  assertEq(verBody.versions.length, 4, '1243: bei all wachsen Versionen');
+  console.log('  ✓ 1243: all-Modus behält alle Versionen');
+
+  // Einzelne Version DELETE.
+  const someVid = verBody.versions[0].id;
+  vts = Date.now();
+  vcanon = `cloud-file-version-delete|${OWNER}|${verFileId}|${someVid}|${vts}`;
+  vsig = await signCanonical(ownerIdentity.privateKey, vcanon);
+  res = await fetch(`${BASE}/user-cloud-file/${verFileId}/versions/${someVid}`, {
+    method: 'DELETE',
+    headers: { 'Content-Type': 'application/json', 'x-aregoland-id': OWNER },
+    body: JSON.stringify({ owner: OWNER, signature: vsig, timestamp: vts }),
+  });
+  assertEq(res.status, 200, '1243: version-delete status');
+  res = await fetch(`${BASE}/user-cloud-file/${verFileId}/versions`, {
+    headers: { 'x-aregoland-id': OWNER },
+  });
+  verBody = await res.json();
+  assertEq(verBody.versions.length, 3, '1243: nach delete 3 Versionen');
+  console.log('  ✓ 1243: Einzelne Version endgültig gelöscht');
+
+  // Negativ — falsche Signatur auf upload-url.
+  vts = Date.now();
+  vcanon = `cloud-file-version-upload-url|${OWNER}|nope|${vts}`;
+  vsig = await signCanonical(ownerIdentity.privateKey, vcanon);
+  res = await fetch(`${BASE}/user-cloud-file/${verFileId}/versions/upload-url`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'x-aregoland-id': OWNER },
+    body: JSON.stringify({ owner: OWNER, signature: vsig, timestamp: vts }),
+  });
+  assertEq(res.status, 401, '1243: version-upload-url wrong-signature → 401');
+  console.log('  ✓ 1243: Negativ-Pfad invalid_signature');
+
+  // Negativ — settings PUT mit count ohne value → 400.
+  vts = Date.now();
+  vcanon = `cloud-settings|${OWNER}|count||${vts}`;
+  vsig = await signCanonical(ownerIdentity.privateKey, vcanon);
+  res = await fetch(`${BASE}/user-cloud-settings`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', 'x-aregoland-id': OWNER },
+    body: JSON.stringify({
+      owner: OWNER, default_retention_mode: 'count', default_retention_value: null,
+      signature: vsig, timestamp: vts,
+    }),
+  });
+  assertEq(res.status, 400, '1243: settings count ohne value → 400');
+  console.log('  ✓ 1243: count ohne value → 400');
 }
 
 let failed = false;

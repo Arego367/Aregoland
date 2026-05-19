@@ -61,6 +61,47 @@ export interface CloudFile {
   received_at?: string | null;
   /** 1242: ISO-Timestamp wenn die Datei im Papierkorb liegt, sonst null. */
   deleted_at?: string | null;
+  /** 1243: Per-Datei-Retention-Override. null = Default aus den Settings. */
+  retention_mode?: 'all' | 'count' | 'days' | null;
+  retention_value?: number | null;
+}
+
+// ── 1243: Versionierung (Card 10.17) ────────────────────────────────────────
+
+export type RetentionMode = 'all' | 'count' | 'days';
+
+export interface CloudFileVersion {
+  id: string;
+  file_id: string;
+  storage_provider: string;
+  storage_key: string;
+  mime_type: string;
+  size_bytes: number;
+  /** Datum, an dem diese Version ursprünglich hochgeladen wurde. */
+  created_at: string;
+  /** Datum, an dem sie als „alte Version" archiviert wurde. */
+  archived_at: string;
+}
+
+export interface FileVersionsResponse {
+  file_id: string;
+  current: CloudFile;
+  versions: CloudFileVersion[];
+  retention: { mode: RetentionMode; value: number | null; source: 'file' | 'default' };
+}
+
+export interface CloudSettings {
+  default_retention_mode: RetentionMode;
+  default_retention_value: number | null;
+}
+
+export interface VersionUploadUrlResponse {
+  file_id: string;
+  version_id: string;
+  storage_key: string;
+  storage_provider: string;
+  upload_url: string;
+  candidates: UploadCandidate[];
 }
 
 async function jsonOrThrow(res: Response, op: string): Promise<unknown> {
@@ -672,4 +713,181 @@ export async function reportFileReplica(
     body: JSON.stringify({ owner, file_id: fileId, status }),
   });
   await jsonOrThrow(res, 'reportFileReplica');
+}
+
+// ── 1243: Versionierung (Card 10.17) ────────────────────────────────────────
+
+export async function getCloudSettings(owner: string): Promise<CloudSettings> {
+  const res = await fetch(`${BASE}/user-cloud-settings`, {
+    headers: { 'x-aregoland-id': owner },
+  });
+  const data = await jsonOrThrow(res, 'getCloudSettings') as Partial<CloudSettings>;
+  return {
+    default_retention_mode: (data.default_retention_mode as RetentionMode) || 'all',
+    default_retention_value: data.default_retention_value ?? null,
+  };
+}
+
+export async function setCloudSettings(
+  signingKey: SigningKey,
+  owner: string,
+  mode: RetentionMode,
+  value: number | null,
+): Promise<CloudSettings> {
+  const timestamp = Date.now();
+  const canonical = `cloud-settings|${owner}|${mode}|${value ?? ''}|${timestamp}`;
+  const signature = await signData(signingKey, canonical);
+  const res = await fetch(`${BASE}/user-cloud-settings`, {
+    method: 'PUT',
+    headers: { ...JSON_HEADERS, 'x-aregoland-id': owner },
+    body: JSON.stringify({
+      owner,
+      default_retention_mode: mode,
+      default_retention_value: value,
+      signature,
+      timestamp,
+    }),
+  });
+  const data = await jsonOrThrow(res, 'setCloudSettings') as CloudSettings;
+  return {
+    default_retention_mode: data.default_retention_mode,
+    default_retention_value: data.default_retention_value ?? null,
+  };
+}
+
+export async function getFileVersions(
+  owner: string,
+  fileId: string,
+): Promise<FileVersionsResponse> {
+  const res = await fetch(
+    `${BASE}/user-cloud-file/${encodeURIComponent(fileId)}/versions`,
+    { headers: { 'x-aregoland-id': owner } },
+  );
+  return await jsonOrThrow(res, 'getFileVersions') as FileVersionsResponse;
+}
+
+export async function getFileVersionUploadUrl(
+  signingKey: SigningKey,
+  owner: string,
+  fileId: string,
+  mimeType: string,
+): Promise<VersionUploadUrlResponse> {
+  const timestamp = Date.now();
+  const canonical = `cloud-file-version-upload-url|${owner}|${fileId}|${timestamp}`;
+  const signature = await signData(signingKey, canonical);
+  const res = await fetch(
+    `${BASE}/user-cloud-file/${encodeURIComponent(fileId)}/versions/upload-url`,
+    {
+      method: 'POST',
+      headers: { ...JSON_HEADERS, 'x-aregoland-id': owner },
+      body: JSON.stringify({ owner, mime_type: mimeType, signature, timestamp }),
+    },
+  );
+  return await jsonOrThrow(res, 'getFileVersionUploadUrl') as VersionUploadUrlResponse;
+}
+
+export async function commitFileVersion(
+  signingKey: SigningKey,
+  owner: string,
+  args: {
+    file_id: string;
+    version_id: string;
+    storage_key: string;
+    mime_type: string;
+    size_bytes: number;
+    storage_provider?: string;
+  },
+): Promise<CloudFile> {
+  const timestamp = Date.now();
+  const storageProvider = args.storage_provider ?? '';
+  const canonical = `cloud-file-version-commit|${owner}|${args.file_id}|${args.version_id}|${args.storage_key}|${storageProvider}|${timestamp}`;
+  const signature = await signData(signingKey, canonical);
+  const res = await fetch(
+    `${BASE}/user-cloud-file/${encodeURIComponent(args.file_id)}/versions/commit`,
+    {
+      method: 'POST',
+      headers: { ...JSON_HEADERS, 'x-aregoland-id': owner },
+      body: JSON.stringify({
+        owner,
+        version_id: args.version_id,
+        storage_key: args.storage_key,
+        mime_type: args.mime_type,
+        size_bytes: args.size_bytes,
+        storage_provider: storageProvider,
+        signature,
+        timestamp,
+      }),
+    },
+  );
+  const data = await jsonOrThrow(res, 'commitFileVersion') as { file: CloudFile };
+  return data.file;
+}
+
+export async function restoreFileVersion(
+  signingKey: SigningKey,
+  owner: string,
+  fileId: string,
+  versionId: string,
+): Promise<CloudFile> {
+  const timestamp = Date.now();
+  const canonical = `cloud-file-version-restore|${owner}|${fileId}|${versionId}|${timestamp}`;
+  const signature = await signData(signingKey, canonical);
+  const res = await fetch(
+    `${BASE}/user-cloud-file/${encodeURIComponent(fileId)}/versions/${encodeURIComponent(versionId)}/restore`,
+    {
+      method: 'POST',
+      headers: { ...JSON_HEADERS, 'x-aregoland-id': owner },
+      body: JSON.stringify({ owner, signature, timestamp }),
+    },
+  );
+  const data = await jsonOrThrow(res, 'restoreFileVersion') as { file: CloudFile };
+  return data.file;
+}
+
+export async function deleteFileVersion(
+  signingKey: SigningKey,
+  owner: string,
+  fileId: string,
+  versionId: string,
+): Promise<void> {
+  const timestamp = Date.now();
+  const canonical = `cloud-file-version-delete|${owner}|${fileId}|${versionId}|${timestamp}`;
+  const signature = await signData(signingKey, canonical);
+  const res = await fetch(
+    `${BASE}/user-cloud-file/${encodeURIComponent(fileId)}/versions/${encodeURIComponent(versionId)}`,
+    {
+      method: 'DELETE',
+      headers: { ...JSON_HEADERS, 'x-aregoland-id': owner },
+      body: JSON.stringify({ owner, signature, timestamp }),
+    },
+  );
+  await jsonOrThrow(res, 'deleteFileVersion');
+}
+
+export async function setFileRetention(
+  signingKey: SigningKey,
+  owner: string,
+  fileId: string,
+  mode: RetentionMode | null,
+  value: number | null,
+): Promise<CloudFile> {
+  const timestamp = Date.now();
+  const canonical = `cloud-file-retention|${owner}|${fileId}|${mode ?? ''}|${value ?? ''}|${timestamp}`;
+  const signature = await signData(signingKey, canonical);
+  const res = await fetch(
+    `${BASE}/user-cloud-file/${encodeURIComponent(fileId)}/retention`,
+    {
+      method: 'PUT',
+      headers: { ...JSON_HEADERS, 'x-aregoland-id': owner },
+      body: JSON.stringify({
+        owner,
+        retention_mode: mode,
+        retention_value: value,
+        signature,
+        timestamp,
+      }),
+    },
+  );
+  const data = await jsonOrThrow(res, 'setFileRetention') as { file: CloudFile };
+  return data.file;
 }

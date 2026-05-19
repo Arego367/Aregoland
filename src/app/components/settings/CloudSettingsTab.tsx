@@ -13,8 +13,8 @@
 
 import { useState, useEffect, useCallback } from "react";
 import { useTranslation } from "react-i18next";
-import { ArrowLeft, Cloud, Camera, Smartphone, AlertTriangle, Check } from "lucide-react";
-import { loadIdentity, type UserIdentity } from "@/app/auth/identity";
+import { ArrowLeft, Cloud, Camera, Smartphone, AlertTriangle, Check, History } from "lucide-react";
+import { loadIdentity, getSigningKey, type UserIdentity } from "@/app/auth/identity";
 import { getShellInfo } from "@/app/lib/native/bridge";
 import {
   isPhotoBackupAvailable,
@@ -27,6 +27,9 @@ import {
   setPhotoBackupEnabled,
   markAsPrompted,
 } from "@/app/lib/photo-backup-manager";
+import {
+  getCloudSettings, setCloudSettings, type CloudSettings, type RetentionMode,
+} from "@/app/lib/cloud-api";
 
 interface Props {
   onBack: () => void;
@@ -41,6 +44,57 @@ export default function CloudSettingsTab({ onBack }: Props) {
   const [permissionDeniedSeen, setPermissionDeniedSeen] = useState<boolean>(false);
   const [busy, setBusy] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
+
+  // 1243: Versions-Default-Retention.
+  const [retentionMode, setRetentionMode] = useState<RetentionMode>('all');
+  const [retentionValue, setRetentionValue] = useState<string>('10');
+  const [retentionBusy, setRetentionBusy] = useState(false);
+  const [retentionError, setRetentionError] = useState<string | null>(null);
+  const [retentionSaved, setRetentionSaved] = useState(false);
+
+  useEffect(() => {
+    const id = loadIdentity();
+    if (!id) return;
+    let cancelled = false;
+    (async () => {
+      try {
+        const s: CloudSettings = await getCloudSettings(id.aregolandId);
+        if (cancelled) return;
+        setRetentionMode(s.default_retention_mode);
+        setRetentionValue(String(s.default_retention_value ?? (s.default_retention_mode === 'days' ? 30 : 10)));
+      } catch (err) {
+        if (!cancelled) setRetentionError(err instanceof Error ? err.message : 'load_failed');
+      }
+    })();
+    return () => { cancelled = true; };
+  }, []);
+
+  const handleSaveRetention = useCallback(async () => {
+    const id = loadIdentity();
+    const signingKey = await getSigningKey();
+    if (!id || !signingKey) return;
+    setRetentionBusy(true);
+    setRetentionError(null);
+    setRetentionSaved(false);
+    try {
+      let value: number | null = null;
+      if (retentionMode !== 'all') {
+        const v = Number.parseInt(retentionValue, 10);
+        if (!Number.isFinite(v) || v < 1) {
+          setRetentionError(t('cloud.versions.settings.invalidValue'));
+          setRetentionBusy(false);
+          return;
+        }
+        value = v;
+      }
+      await setCloudSettings(signingKey, id.aregolandId, retentionMode, value);
+      setRetentionSaved(true);
+    } catch (err) {
+      setRetentionError(err instanceof Error ? err.message : 'save_failed');
+    } finally {
+      setRetentionBusy(false);
+    }
+  }, [retentionMode, retentionValue, t]);
 
   const refreshState = useCallback(() => {
     const id = loadIdentity();
@@ -225,6 +279,68 @@ export default function CloudSettingsTab({ onBack }: Props) {
               </div>
             </div>
           )}
+
+          {/* 1243: Default-Aufbewahrung der Versionen */}
+          <div className="bg-gray-800/60 border border-gray-700 rounded-2xl p-5">
+            <div className="flex items-start gap-3 mb-3">
+              <div className="bg-blue-500/15 text-blue-300 p-2 rounded-xl shrink-0">
+                <History size={20} aria-hidden="true" />
+              </div>
+              <div className="flex-1">
+                <h2 className="font-semibold text-base">{t("cloud.versions.settings.heading")}</h2>
+                <p className="text-gray-400 text-sm mt-1 leading-relaxed">
+                  {t("cloud.versions.settings.description")}
+                </p>
+              </div>
+            </div>
+            <label className="block text-sm mb-3">
+              <span className="block mb-1 text-gray-300">{t("cloud.versions.modeLabel")}</span>
+              <select
+                value={retentionMode}
+                onChange={(e) => setRetentionMode(e.target.value as RetentionMode)}
+                className="w-full px-3 py-2 bg-gray-900 border border-gray-700 rounded-lg text-white focus-visible:ring-2 focus-visible:ring-blue-500 focus:outline-none min-h-[44px]"
+              >
+                <option value="all">{t("cloud.versions.modeAll")}</option>
+                <option value="count">{t("cloud.versions.modeCount")}</option>
+                <option value="days">{t("cloud.versions.modeDays")}</option>
+              </select>
+            </label>
+            {(retentionMode === 'count' || retentionMode === 'days') && (
+              <label className="block text-sm mb-3">
+                <span className="block mb-1 text-gray-300">
+                  {retentionMode === 'count'
+                    ? t("cloud.versions.valueLabelCount")
+                    : t("cloud.versions.valueLabelDays")}
+                </span>
+                <input
+                  type="number"
+                  min={1}
+                  value={retentionValue}
+                  onChange={(e) => setRetentionValue(e.target.value)}
+                  className="w-full px-3 py-2 bg-gray-900 border border-gray-700 rounded-lg text-white focus-visible:ring-2 focus-visible:ring-blue-500 focus:outline-none min-h-[44px]"
+                />
+              </label>
+            )}
+            <div className="flex items-center justify-between gap-3">
+              <button
+                type="button"
+                onClick={() => void handleSaveRetention()}
+                disabled={retentionBusy}
+                className="px-4 py-2 bg-blue-600 hover:bg-blue-500 disabled:opacity-50 text-white rounded-lg font-medium text-sm min-h-[44px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+              >
+                {t("cloud.versions.settings.save")}
+              </button>
+              {retentionSaved && (
+                <span className="text-xs text-teal-300 flex items-center gap-1">
+                  <Check size={14} aria-hidden="true" />
+                  {t("cloud.versions.settings.saved")}
+                </span>
+              )}
+            </div>
+            {retentionError && (
+              <p className="text-xs text-red-300 mt-3" role="alert">{retentionError}</p>
+            )}
+          </div>
         </div>
       </div>
     </div>

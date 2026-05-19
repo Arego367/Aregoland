@@ -34,8 +34,9 @@ import {
   Clock, Send, Filter, AlertTriangle, Check,
   LayoutGrid, List as ListIcon, Video as VideoIcon,
   ShieldCheck, Signature,
-  ArrowLeft, Undo2,
+  ArrowLeft, Undo2, History,
 } from 'lucide-react';
+import FileVersionsSheet, { type VersionEntry } from '@/app/components/FileVersionsSheet';
 import type { SigningKey } from '@/app/auth/crypto';
 import {
   listSpaceFolders, listSpaceFiles, createSpaceFolder, renameSpaceFolder,
@@ -47,8 +48,11 @@ import {
   getCrossOwnerUploadUrls, commitCrossOwnerFile,
   listSpaceCloudFileDeleteRequests, decideSpaceCloudFileDeleteRequest,
   listSpaceTrashFiles, restoreSpaceFile, purgeSpaceFile, emptySpaceTrash,
+  getSpaceFileVersions, getSpaceFileVersionUploadUrl, commitSpaceFileVersion,
+  restoreSpaceFileVersion, deleteSpaceFileVersion, setSpaceFileRetention,
   type SpaceCloudFolder, type SpaceCloudFile,
   type SpaceCloudFileDeleteRequest,
+  type SpaceFileVersionsResponse, type SpaceRetentionMode,
 } from '@/app/lib/space-cloud-api';
 import { testCloudProviderConnection, lookupRecipientPublicKey, DesktopOfflineQueuedError } from '@/app/lib/cloud-api';
 import { ProviderChainSheet, type ProviderChainEntry } from '@/app/components/ProviderChainSheet';
@@ -204,6 +208,13 @@ export default function SpaceCloudTab({
   const [trashFiles, setTrashFiles] = useState<SpaceCloudFile[]>([]);
   const [trashLoading, setTrashLoading] = useState(false);
   const [trashError, setTrashError] = useState<string | null>(null);
+
+  // 1243: Versionen-Sheet pro Datei.
+  const [versionsTarget, setVersionsTarget] = useState<SpaceCloudFile | null>(null);
+  const [versionsData, setVersionsData] = useState<SpaceFileVersionsResponse | null>(null);
+  const [versionsBusy, setVersionsBusy] = useState(false);
+  const [versionsError, setVersionsError] = useState<string | null>(null);
+  const newVersionInputRef = useRef<HTMLInputElement | null>(null);
 
   // 1226b: Offene Lösch-Anfragen für den ganzen Raum — wird beim Reload
   // mitgeladen, Marker erscheint pro Datei.
@@ -487,6 +498,134 @@ export default function SpaceCloudTab({
       setBusy(null);
     }
   }, [deletableAfterTarget, deletableAfterValue, signingKey, actorAregolandId, spaceId, reload]);
+
+  // 1243: Versions-Aktionen (Card 10.17).
+  const openVersionsSheet = useCallback(async (file: SpaceCloudFile) => {
+    setVersionsTarget(file);
+    setVersionsData(null);
+    setVersionsError(null);
+    setVersionsBusy(true);
+    try {
+      const data = await getSpaceFileVersions(actorAregolandId, spaceId, file.id);
+      setVersionsData(data);
+    } catch (err) {
+      setVersionsError(err instanceof Error ? err.message : 'versions_load_failed');
+    } finally {
+      setVersionsBusy(false);
+    }
+  }, [actorAregolandId, spaceId]);
+
+  const refreshSpaceVersions = useCallback(async () => {
+    if (!versionsTarget) return;
+    try {
+      const data = await getSpaceFileVersions(actorAregolandId, spaceId, versionsTarget.id);
+      setVersionsData(data);
+    } catch (err) {
+      setVersionsError(err instanceof Error ? err.message : 'versions_load_failed');
+    }
+  }, [actorAregolandId, spaceId, versionsTarget]);
+
+  const handleSpaceNewVersionSelected = useCallback(async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file || !signingKey || !versionsTarget || !canWrite) return;
+    setVersionsBusy(true);
+    setVersionsError(null);
+    try {
+      const upload = await getSpaceFileVersionUploadUrl(
+        signingKey, actorAregolandId, spaceId, versionsTarget.id, 'application/octet-stream',
+      );
+      const plaintext = await file.arrayBuffer();
+      let body: Blob;
+      let epoch: number | null = null;
+      if (hasSpaceCloudKey(spaceId)) {
+        const enc = await encryptSpaceFileForUpload(spaceId, plaintext);
+        body = enc.blob;
+        epoch = enc.epoch;
+      } else {
+        body = new Blob([plaintext], { type: 'application/octet-stream' });
+      }
+      const candidates = upload.candidates && upload.candidates.length
+        ? upload.candidates
+        : [{
+            position: 0,
+            provider: upload.storage_provider,
+            storage_key: upload.storage_key,
+            upload_url: upload.upload_url,
+          }];
+      const result = await uploadBlobToSpaceChain(
+        candidates, body, 'application/octet-stream',
+        signingKey ? { signingKey, requester: actorAregolandId } : undefined,
+      );
+      const updated = await commitSpaceFileVersion(signingKey, actorAregolandId, spaceId, {
+        file_id: versionsTarget.id,
+        version_id: upload.version_id,
+        storage_key: result.storage_key,
+        mime_type: file.type || 'application/octet-stream',
+        size_bytes: body.size,
+        storage_provider: result.provider,
+        mls_epoch: epoch,
+      });
+      setVersionsTarget(updated);
+      await refreshSpaceVersions();
+      await reload();
+    } catch (err) {
+      if (err instanceof DesktopOfflineQueuedError) {
+        setVersionsError(t('cloud.desktopOffline'));
+      } else {
+        setVersionsError(err instanceof Error ? err.message : 'version_upload_failed');
+      }
+    } finally {
+      setVersionsBusy(false);
+    }
+  }, [signingKey, actorAregolandId, spaceId, versionsTarget, canWrite, t, refreshSpaceVersions, reload]);
+
+  const handleRestoreSpaceVersion = useCallback(async (versionId: string) => {
+    if (!signingKey || !versionsTarget || !canWrite) return;
+    if (!window.confirm(t('cloud.versions.confirmRestore'))) return;
+    setVersionsBusy(true);
+    setVersionsError(null);
+    try {
+      const updated = await restoreSpaceFileVersion(signingKey, actorAregolandId, spaceId, versionsTarget.id, versionId);
+      setVersionsTarget(updated);
+      await refreshSpaceVersions();
+      await reload();
+    } catch (err) {
+      setVersionsError(err instanceof Error ? err.message : 'version_restore_failed');
+    } finally {
+      setVersionsBusy(false);
+    }
+  }, [signingKey, actorAregolandId, spaceId, versionsTarget, canWrite, t, refreshSpaceVersions, reload]);
+
+  const handleDeleteSpaceVersion = useCallback(async (versionId: string) => {
+    if (!signingKey || !versionsTarget || !canWrite) return;
+    if (!window.confirm(t('cloud.versions.confirmDelete'))) return;
+    setVersionsBusy(true);
+    setVersionsError(null);
+    try {
+      await deleteSpaceFileVersion(signingKey, actorAregolandId, spaceId, versionsTarget.id, versionId);
+      await refreshSpaceVersions();
+    } catch (err) {
+      setVersionsError(err instanceof Error ? err.message : 'version_delete_failed');
+    } finally {
+      setVersionsBusy(false);
+    }
+  }, [signingKey, actorAregolandId, spaceId, versionsTarget, canWrite, t, refreshSpaceVersions]);
+
+  const handleChangeSpaceRetention = useCallback(async (mode: SpaceRetentionMode | null, value: number | null) => {
+    if (!signingKey || !versionsTarget || !canWrite) return;
+    setVersionsBusy(true);
+    setVersionsError(null);
+    try {
+      const updated = await setSpaceFileRetention(signingKey, actorAregolandId, spaceId, versionsTarget.id, mode, value);
+      setVersionsTarget(updated);
+      await refreshSpaceVersions();
+    } catch (err) {
+      setVersionsError(err instanceof Error ? err.message : 'retention_save_failed');
+    } finally {
+      setVersionsBusy(false);
+    }
+  }, [signingKey, actorAregolandId, spaceId, versionsTarget, canWrite, refreshSpaceVersions]);
 
   // 1226b: Lösch-Anfrage-Decide (Admin).
   const [decideTarget, setDecideTarget] = useState<SpaceCloudFileDeleteRequest | null>(null);
@@ -1295,6 +1434,19 @@ export default function SpaceCloudTab({
                             <span>{t('spaceCloud.setDeletableAfter')}</span>
                           </DropdownMenu.Item>
                         )}
+                        {/* 1243: Versionen — nur für Mitglieder mit Schreibrecht. */}
+                        {entry.kind === 'file' && canWrite && (
+                          <DropdownMenu.Item
+                            onSelect={() => {
+                              const file = files.find((f) => f.id === entry.id);
+                              if (file) void openVersionsSheet(file);
+                            }}
+                            className="flex items-center gap-3 px-4 py-3 cursor-pointer outline-none data-[highlighted]:bg-gray-700"
+                          >
+                            <History size={16} aria-hidden="true" className="text-gray-400" />
+                            <span>{t('cloud.versions.menu')}</span>
+                          </DropdownMenu.Item>
+                        )}
                         {/* 1226b: Lösch-Anfrage-Entscheidung — nur Admin sieht
                             den Eintrag, und nur wenn eine offene Anfrage
                             vorliegt. */}
@@ -1459,6 +1611,55 @@ export default function SpaceCloudTab({
           </Dialog.Content>
         </Dialog.Portal>
       </Dialog.Root>
+
+      {/* 1243 (Card 10.17): Versionen-Sheet pro Datei. */}
+      <input
+        ref={newVersionInputRef}
+        type="file"
+        className="hidden"
+        onChange={handleSpaceNewVersionSelected}
+        aria-label={t('cloud.versions.uploadNewVersion')}
+      />
+      {versionsTarget && (
+        <FileVersionsSheet
+          open={versionsTarget != null}
+          fileName={versionsTarget.name}
+          versions={(() => {
+            if (!versionsData) return [];
+            const list: VersionEntry[] = [{
+              id: '__current__',
+              size_bytes: versionsData.current.size_bytes,
+              created_at: versionsData.current.created_at,
+              archived_at: versionsData.current.created_at,
+              is_current: true,
+            }];
+            for (const v of versionsData.versions) {
+              list.push({
+                id: v.id,
+                size_bytes: v.size_bytes,
+                created_at: v.created_at,
+                archived_at: v.archived_at,
+                is_current: false,
+              });
+            }
+            return list;
+          })()}
+          retention={versionsData?.retention ?? { mode: 'all', value: null, source: 'default' }}
+          fileRetentionMode={versionsTarget.retention_mode ?? null}
+          fileRetentionValue={versionsTarget.retention_value ?? null}
+          busy={versionsBusy}
+          errorMessage={versionsError}
+          onClose={() => {
+            setVersionsTarget(null);
+            setVersionsData(null);
+            setVersionsError(null);
+          }}
+          onRestore={(vid) => void handleRestoreSpaceVersion(vid)}
+          onDelete={(vid) => void handleDeleteSpaceVersion(vid)}
+          onChangeRetention={(mode, value) => void handleChangeSpaceRetention(mode, value)}
+          onUploadNewVersion={() => newVersionInputRef.current?.click()}
+        />
+      )}
 
       {/* 1226b: Lösch-Kennzeichen-Setzen-Dialog. */}
       <Dialog.Root

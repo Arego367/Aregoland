@@ -61,6 +61,49 @@ export interface SpaceCloudFile {
   recipient_received_at?: string | null;
   /** 1242: ISO-Timestamp wenn die Datei im Papierkorb liegt, sonst null. */
   deleted_at?: string | null;
+  /** 1243: Per-Datei-Retention-Override. null = Default aus den Haus-Settings. */
+  retention_mode?: 'all' | 'count' | 'days' | null;
+  retention_value?: number | null;
+}
+
+// ── 1243: Versionierung (Card 10.17) ────────────────────────────────────────
+
+export type SpaceRetentionMode = 'all' | 'count' | 'days';
+
+export interface SpaceCloudFileVersion {
+  id: string;
+  file_id: string;
+  storage_provider: string;
+  storage_key: string;
+  mime_type: string;
+  size_bytes: number;
+  mls_epoch: number | null;
+  created_by_aregoland_id: string;
+  created_at: string;
+  archived_at: string;
+}
+
+export interface SpaceFileVersionsResponse {
+  space_id: string;
+  file_id: string;
+  current: SpaceCloudFile;
+  versions: SpaceCloudFileVersion[];
+  retention: { mode: SpaceRetentionMode; value: number | null; source: 'file' | 'default' };
+}
+
+export interface SpaceCloudSettings {
+  default_retention_mode: SpaceRetentionMode;
+  default_retention_value: number | null;
+}
+
+export interface SpaceVersionUploadUrlResponse {
+  space_id: string;
+  file_id: string;
+  version_id: string;
+  storage_key: string;
+  storage_provider: string;
+  upload_url: string;
+  candidates: SpaceUploadCandidate[];
 }
 
 /** 1226b: Lösch-Anfrage eines Adressaten an die Haus-Admins (Card 6.74). */
@@ -705,4 +748,209 @@ export async function emptySpaceTrash(
   });
   const data = await jsonOrThrow(res, 'emptySpaceTrash') as { purged?: number };
   return { purged: Number(data.purged) || 0 };
+}
+
+// ── 1243: Versionierung Haus-Wolke (Card 10.17) ─────────────────────────────
+
+export async function getSpaceCloudSettings(
+  actor: string,
+  spaceId: string,
+): Promise<SpaceCloudSettings> {
+  const res = await fetch(
+    `${BASE}/space-cloud-settings?space_id=${encodeURIComponent(spaceId)}`,
+    { headers: { 'x-aregoland-id': actor } },
+  );
+  const data = await jsonOrThrow(res, 'getSpaceCloudSettings') as Partial<SpaceCloudSettings>;
+  return {
+    default_retention_mode: (data.default_retention_mode as SpaceRetentionMode) || 'all',
+    default_retention_value: data.default_retention_value ?? null,
+  };
+}
+
+export async function setSpaceCloudSettings(
+  signingKey: SigningKey,
+  actor: string,
+  spaceId: string,
+  mode: SpaceRetentionMode,
+  value: number | null,
+): Promise<SpaceCloudSettings> {
+  const timestamp = Date.now();
+  const canonical = `space-cloud-settings|${spaceId}|${actor}|${mode}|${value ?? ''}|${timestamp}`;
+  const signature = await signData(signingKey, canonical);
+  const res = await fetch(`${BASE}/space-cloud-settings`, {
+    method: 'PUT',
+    headers: { ...JSON_HEADERS, 'x-aregoland-id': actor },
+    body: JSON.stringify({
+      space_id: spaceId,
+      updated_by: actor,
+      default_retention_mode: mode,
+      default_retention_value: value,
+      signature,
+      timestamp,
+    }),
+  });
+  const data = await jsonOrThrow(res, 'setSpaceCloudSettings') as SpaceCloudSettings;
+  return {
+    default_retention_mode: data.default_retention_mode,
+    default_retention_value: data.default_retention_value ?? null,
+  };
+}
+
+export async function getSpaceFileVersions(
+  actor: string,
+  spaceId: string,
+  fileId: string,
+): Promise<SpaceFileVersionsResponse> {
+  const res = await fetch(
+    `${BASE}/space-cloud-file/${encodeURIComponent(fileId)}/versions?space_id=${encodeURIComponent(spaceId)}`,
+    { headers: { 'x-aregoland-id': actor } },
+  );
+  return await jsonOrThrow(res, 'getSpaceFileVersions') as SpaceFileVersionsResponse;
+}
+
+export async function getSpaceFileVersionUploadUrl(
+  signingKey: SigningKey,
+  actor: string,
+  spaceId: string,
+  fileId: string,
+  mimeType: string,
+): Promise<SpaceVersionUploadUrlResponse> {
+  const timestamp = Date.now();
+  const canonical = `space-cloud-file-version-upload-url|${spaceId}|${fileId}|${actor}|${timestamp}`;
+  const signature = await signData(signingKey, canonical);
+  const res = await fetch(
+    `${BASE}/space-cloud-file/${encodeURIComponent(fileId)}/versions/upload-url`,
+    {
+      method: 'POST',
+      headers: { ...JSON_HEADERS, 'x-aregoland-id': actor },
+      body: JSON.stringify({
+        space_id: spaceId,
+        requested_by: actor,
+        mime_type: mimeType,
+        signature, timestamp,
+      }),
+    },
+  );
+  return await jsonOrThrow(res, 'getSpaceFileVersionUploadUrl') as SpaceVersionUploadUrlResponse;
+}
+
+export async function commitSpaceFileVersion(
+  signingKey: SigningKey,
+  actor: string,
+  spaceId: string,
+  args: {
+    file_id: string;
+    version_id: string;
+    storage_key: string;
+    mime_type: string;
+    size_bytes: number;
+    storage_provider?: string;
+    mls_epoch?: number | null;
+  },
+): Promise<SpaceCloudFile> {
+  const timestamp = Date.now();
+  const epochCanon = args.mls_epoch == null ? '' : String(args.mls_epoch);
+  const providerCanon = args.storage_provider ?? '';
+  const canonical = `space-cloud-file-version-commit|${spaceId}|${actor}|${args.file_id}|${args.version_id}|${args.storage_key}|${epochCanon}|${providerCanon}|${timestamp}`;
+  const signature = await signData(signingKey, canonical);
+  const res = await fetch(
+    `${BASE}/space-cloud-file/${encodeURIComponent(args.file_id)}/versions/commit`,
+    {
+      method: 'POST',
+      headers: { ...JSON_HEADERS, 'x-aregoland-id': actor },
+      body: JSON.stringify({
+        space_id: spaceId,
+        committed_by: actor,
+        version_id: args.version_id,
+        storage_key: args.storage_key,
+        mime_type: args.mime_type,
+        size_bytes: args.size_bytes,
+        storage_provider: providerCanon,
+        mls_epoch: args.mls_epoch ?? null,
+        signature, timestamp,
+      }),
+    },
+  );
+  const data = await jsonOrThrow(res, 'commitSpaceFileVersion') as { file: SpaceCloudFile };
+  return data.file;
+}
+
+export async function restoreSpaceFileVersion(
+  signingKey: SigningKey,
+  actor: string,
+  spaceId: string,
+  fileId: string,
+  versionId: string,
+): Promise<SpaceCloudFile> {
+  const timestamp = Date.now();
+  const canonical = `space-cloud-file-version-restore|${spaceId}|${fileId}|${versionId}|${actor}|${timestamp}`;
+  const signature = await signData(signingKey, canonical);
+  const res = await fetch(
+    `${BASE}/space-cloud-file/${encodeURIComponent(fileId)}/versions/${encodeURIComponent(versionId)}/restore`,
+    {
+      method: 'POST',
+      headers: { ...JSON_HEADERS, 'x-aregoland-id': actor },
+      body: JSON.stringify({
+        space_id: spaceId,
+        restored_by: actor,
+        signature, timestamp,
+      }),
+    },
+  );
+  const data = await jsonOrThrow(res, 'restoreSpaceFileVersion') as { file: SpaceCloudFile };
+  return data.file;
+}
+
+export async function deleteSpaceFileVersion(
+  signingKey: SigningKey,
+  actor: string,
+  spaceId: string,
+  fileId: string,
+  versionId: string,
+): Promise<void> {
+  const timestamp = Date.now();
+  const canonical = `space-cloud-file-version-delete|${spaceId}|${fileId}|${versionId}|${actor}|${timestamp}`;
+  const signature = await signData(signingKey, canonical);
+  const res = await fetch(
+    `${BASE}/space-cloud-file/${encodeURIComponent(fileId)}/versions/${encodeURIComponent(versionId)}`,
+    {
+      method: 'DELETE',
+      headers: { ...JSON_HEADERS, 'x-aregoland-id': actor },
+      body: JSON.stringify({
+        space_id: spaceId,
+        deleted_by: actor,
+        signature, timestamp,
+      }),
+    },
+  );
+  await jsonOrThrow(res, 'deleteSpaceFileVersion');
+}
+
+export async function setSpaceFileRetention(
+  signingKey: SigningKey,
+  actor: string,
+  spaceId: string,
+  fileId: string,
+  mode: SpaceRetentionMode | null,
+  value: number | null,
+): Promise<SpaceCloudFile> {
+  const timestamp = Date.now();
+  const canonical = `space-cloud-file-retention|${spaceId}|${fileId}|${actor}|${mode ?? ''}|${value ?? ''}|${timestamp}`;
+  const signature = await signData(signingKey, canonical);
+  const res = await fetch(
+    `${BASE}/space-cloud-file/${encodeURIComponent(fileId)}/retention`,
+    {
+      method: 'PUT',
+      headers: { ...JSON_HEADERS, 'x-aregoland-id': actor },
+      body: JSON.stringify({
+        space_id: spaceId,
+        updated_by: actor,
+        retention_mode: mode,
+        retention_value: value,
+        signature, timestamp,
+      }),
+    },
+  );
+  const data = await jsonOrThrow(res, 'setSpaceFileRetention') as { file: SpaceCloudFile };
+  return data.file;
 }

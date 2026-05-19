@@ -878,6 +878,209 @@ async function run() {
   const sEmpty = await res.json();
   assertTrue(typeof sEmpty.purged === 'number' && sEmpty.purged >= 1, '1242 space: purged count');
   console.log('  ✓ 1242 space: trash/empty');
+
+  // ── Block 10 — Aufgabe 1243: Versionierung Haus-Wolke (Card 10.17) ───────
+  console.log('\n[Block 10] 1243: Haus-Wolke Versionierung');
+
+  // Settings: GET initial 'all'.
+  res = await fetch(`${BASE}/space-cloud-settings?space_id=${encodeURIComponent(SPACE_ID)}`, {
+    headers: { 'x-aregoland-id': FOUNDER },
+  });
+  assertJsonContentType(res, '1243 space: settings GET');
+  assertEq(res.status, 200, '1243 space: settings GET status');
+  let sBody = await res.json();
+  assertEq(sBody.default_retention_mode, 'all', '1243 space: default mode = all');
+  console.log('  ✓ 1243 space: Default-Retention = all');
+
+  // PUT count=2.
+  let vts = Date.now();
+  let vcanon = `space-cloud-settings|${SPACE_ID}|${FOUNDER}|count|2|${vts}`;
+  let vsig = await signCanonical(founderIdent.privateKey, vcanon);
+  res = await fetch(`${BASE}/space-cloud-settings`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', 'x-aregoland-id': FOUNDER },
+    body: JSON.stringify({
+      space_id: SPACE_ID, updated_by: FOUNDER,
+      default_retention_mode: 'count', default_retention_value: 2,
+      signature: vsig, timestamp: vts,
+    }),
+  });
+  assertEq(res.status, 200, '1243 space: settings PUT count=2');
+  console.log('  ✓ 1243 space: Default-Retention auf count=2');
+
+  // Top-Ordner + Datei für Versions-Tests anlegen.
+  vts = Date.now();
+  vcanon = `space-cloud-folder-create|${SPACE_ID}|${FOUNDER}|Ver-Top||${vts}`;
+  vsig = await signCanonical(founderIdent.privateKey, vcanon);
+  res = await fetch(`${BASE}/space-cloud-folder`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'x-aregoland-id': FOUNDER },
+    body: JSON.stringify({
+      space_id: SPACE_ID, created_by: FOUNDER, name: 'Ver-Top',
+      parent_folder_id: null, signature: vsig, timestamp: vts,
+    }),
+  });
+  const verTop = (await res.json()).folder;
+
+  vts = Date.now();
+  const verFileId = `cfile-ver-space-${vts}`;
+  const verKey = `space-cloud/${SPACE_ID}/${verFileId}`;
+  vcanon = `space-cloud-file-commit|${SPACE_ID}|${FOUNDER}|${verFileId}|${verTop.id}|${verKey}||||${vts}`;
+  vsig = await signCanonical(founderIdent.privateKey, vcanon);
+  res = await fetch(`${BASE}/space-cloud-file/commit`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'x-aregoland-id': FOUNDER },
+    body: JSON.stringify({
+      space_id: SPACE_ID, committed_by: FOUNDER, file_id: verFileId,
+      folder_id: verTop.id, name: 'plan.txt', mime_type: 'text/plain',
+      size_bytes: 100, storage_key: verKey, storage_provider: '',
+      mls_epoch: null, signature: vsig, timestamp: vts,
+    }),
+  });
+  assertEq(res.status, 200, '1243 space: initial commit');
+
+  // GET versions — leer.
+  res = await fetch(
+    `${BASE}/space-cloud-file/${verFileId}/versions?space_id=${encodeURIComponent(SPACE_ID)}`,
+    { headers: { 'x-aregoland-id': FOUNDER } },
+  );
+  assertJsonContentType(res, '1243 space: GET versions');
+  assertEq(res.status, 200, '1243 space: GET versions status');
+  let verBody = await res.json();
+  assertEq(verBody.versions.length, 0, '1243 space: keine Versionen initial');
+  assertEq(verBody.retention.source, 'default', '1243 space: retention default');
+  assertEq(verBody.retention.mode, 'count', '1243 space: retention mode count');
+  assertEq(verBody.retention.value, 2, '1243 space: retention value 2');
+  console.log('  ✓ 1243 space: Versions-Liste leer + Default count=2');
+
+  // 3 neue Versionen committen (count=2 lässt 2 alte stehen).
+  let spaceVerCounter = 0;
+  async function commitSpaceVersion(label) {
+    spaceVerCounter += 1;
+    const versionId = `cfilever-spc-smoke-${Date.now()}-${spaceVerCounter}`;
+    const storageKey = `space-cloud/${SPACE_ID}/${verFileId}/v-${versionId}`;
+    const ts = Date.now();
+    const canon = `space-cloud-file-version-commit|${SPACE_ID}|${FOUNDER}|${verFileId}|${versionId}|${storageKey}|||${ts}`;
+    const sig = await signCanonical(founderIdent.privateKey, canon);
+    const r = await fetch(`${BASE}/space-cloud-file/${verFileId}/versions/commit`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-aregoland-id': FOUNDER },
+      body: JSON.stringify({
+        space_id: SPACE_ID, committed_by: FOUNDER, version_id: versionId,
+        storage_key: storageKey, mime_type: 'text/plain', size_bytes: 200,
+        storage_provider: '', mls_epoch: null,
+        signature: sig, timestamp: ts,
+      }),
+    });
+    assertEq(r.status, 200, `1243 space: ${label} version-commit`);
+    return { versionId, storageKey };
+  }
+
+  await commitSpaceVersion('v2');
+  await new Promise((r) => setTimeout(r, 25));
+  await commitSpaceVersion('v3');
+  await new Promise((r) => setTimeout(r, 25));
+  await commitSpaceVersion('v4');
+
+  res = await fetch(
+    `${BASE}/space-cloud-file/${verFileId}/versions?space_id=${encodeURIComponent(SPACE_ID)}`,
+    { headers: { 'x-aregoland-id': FOUNDER } },
+  );
+  verBody = await res.json();
+  assertEq(verBody.versions.length, 2, '1243 space: count=2 hält 2 alte');
+  console.log('  ✓ 1243 space: Retention-Cleanup auf 2 Versionen');
+
+  // Restore der letzten (ältesten verbleibenden) Version.
+  const oldestVid = verBody.versions[verBody.versions.length - 1].id;
+  vts = Date.now();
+  vcanon = `space-cloud-file-version-restore|${SPACE_ID}|${verFileId}|${oldestVid}|${FOUNDER}|${vts}`;
+  vsig = await signCanonical(founderIdent.privateKey, vcanon);
+  res = await fetch(
+    `${BASE}/space-cloud-file/${verFileId}/versions/${oldestVid}/restore`,
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-aregoland-id': FOUNDER },
+      body: JSON.stringify({
+        space_id: SPACE_ID, restored_by: FOUNDER,
+        signature: vsig, timestamp: vts,
+      }),
+    },
+  );
+  assertEq(res.status, 200, '1243 space: restore status');
+  console.log('  ✓ 1243 space: Version-Restore');
+
+  // Versions-Liste nach Restore: 2 Versionen (count-Retention räumt).
+  res = await fetch(
+    `${BASE}/space-cloud-file/${verFileId}/versions?space_id=${encodeURIComponent(SPACE_ID)}`,
+    { headers: { 'x-aregoland-id': FOUNDER } },
+  );
+  verBody = await res.json();
+  assertEq(verBody.versions.length, 2, '1243 space: nach restore 2 alte');
+  assertTrue(!verBody.versions.some((v) => v.id === oldestVid), '1243 space: restored weg aus Versions');
+
+  // Einzelne Version DELETE.
+  const someVid = verBody.versions[0].id;
+  vts = Date.now();
+  vcanon = `space-cloud-file-version-delete|${SPACE_ID}|${verFileId}|${someVid}|${FOUNDER}|${vts}`;
+  vsig = await signCanonical(founderIdent.privateKey, vcanon);
+  res = await fetch(
+    `${BASE}/space-cloud-file/${verFileId}/versions/${someVid}`,
+    {
+      method: 'DELETE',
+      headers: { 'Content-Type': 'application/json', 'x-aregoland-id': FOUNDER },
+      body: JSON.stringify({
+        space_id: SPACE_ID, deleted_by: FOUNDER,
+        signature: vsig, timestamp: vts,
+      }),
+    },
+  );
+  assertEq(res.status, 200, '1243 space: version-delete');
+  console.log('  ✓ 1243 space: Einzelne Version gelöscht');
+
+  // Per-Datei-Retention setzen.
+  vts = Date.now();
+  vcanon = `space-cloud-file-retention|${SPACE_ID}|${verFileId}|${FOUNDER}|days|7|${vts}`;
+  vsig = await signCanonical(founderIdent.privateKey, vcanon);
+  res = await fetch(
+    `${BASE}/space-cloud-file/${verFileId}/retention`,
+    {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json', 'x-aregoland-id': FOUNDER },
+      body: JSON.stringify({
+        space_id: SPACE_ID, updated_by: FOUNDER,
+        retention_mode: 'days', retention_value: 7,
+        signature: vsig, timestamp: vts,
+      }),
+    },
+  );
+  assertEq(res.status, 200, '1243 space: retention days=7 status');
+  res = await fetch(
+    `${BASE}/space-cloud-file/${verFileId}/versions?space_id=${encodeURIComponent(SPACE_ID)}`,
+    { headers: { 'x-aregoland-id': FOUNDER } },
+  );
+  verBody = await res.json();
+  assertEq(verBody.retention.source, 'file', '1243 space: retention source = file');
+  assertEq(verBody.retention.mode, 'days', '1243 space: retention mode = days');
+  assertEq(verBody.retention.value, 7, '1243 space: retention value = 7');
+  console.log('  ✓ 1243 space: Per-Datei-Retention');
+
+  // Negativ — restore mit falscher Signatur.
+  vts = Date.now();
+  vcanon = `space-cloud-file-version-restore|${SPACE_ID}|nope|${oldestVid}|${FOUNDER}|${vts}`;
+  vsig = await signCanonical(founderIdent.privateKey, vcanon);
+  res = await fetch(
+    `${BASE}/space-cloud-file/${verFileId}/versions/${oldestVid}/restore`,
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-aregoland-id': FOUNDER },
+      body: JSON.stringify({
+        space_id: SPACE_ID, restored_by: FOUNDER,
+        signature: vsig, timestamp: vts,
+      }),
+    },
+  );
+  assertEq(res.status, 401, '1243 space: restore wrong-signature → 401');
+  console.log('  ✓ 1243 space: Negativ-Pfad invalid_signature');
 }
 
 let failed = false;

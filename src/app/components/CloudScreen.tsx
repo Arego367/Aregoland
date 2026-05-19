@@ -23,8 +23,9 @@ import {
   FolderInput, ChevronRight, Loader2, X, Clock, Send, Filter,
   LayoutGrid, List as ListIcon, Video as VideoIcon,
   ShieldCheck, Signature,
-  Undo2,
+  Undo2, History,
 } from 'lucide-react';
+import FileVersionsSheet, { type VersionEntry } from '@/app/components/FileVersionsSheet';
 import { loadIdentity, getSigningKey, getOwnCloudDeviceMode } from '@/app/auth/identity';
 import {
   listFolders, listFiles, createFolder, renameFolder, moveFolder, deleteFolder,
@@ -34,8 +35,10 @@ import {
   listFileReplicas, reportFileReplica,
   setUserFileDeletableAfter, requestCrossOwnerDeletion,
   listTrashFiles, restoreFile, purgeFile, emptyTrash,
+  getFileVersions, getFileVersionUploadUrl, commitFileVersion,
+  restoreFileVersion, deleteFileVersion, setFileRetention,
   DesktopOfflineQueuedError,
-  type CloudFolder, type CloudFile,
+  type CloudFolder, type CloudFile, type FileVersionsResponse, type RetentionMode,
 } from '@/app/lib/cloud-api';
 import {
   listProviderAccounts, type CloudProviderAccount,
@@ -206,6 +209,13 @@ export default function CloudScreen({ onBack }: CloudScreenProps) {
   const [trashFiles, setTrashFiles] = useState<CloudFile[]>([]);
   const [trashLoading, setTrashLoading] = useState(false);
   const [trashError, setTrashError] = useState<string | null>(null);
+
+  // 1243: Versionen-Sheet pro Datei.
+  const [versionsTarget, setVersionsTarget] = useState<CloudFile | null>(null);
+  const [versionsData, setVersionsData] = useState<FileVersionsResponse | null>(null);
+  const [versionsBusy, setVersionsBusy] = useState(false);
+  const [versionsError, setVersionsError] = useState<string | null>(null);
+  const newVersionInputRef = useRef<HTMLInputElement | null>(null);
 
   const reloadTrash = useCallback(async () => {
     if (!owner) return;
@@ -735,6 +745,142 @@ export default function CloudScreen({ onBack }: CloudScreenProps) {
   // 1226b: Lösch-Anfrage an das Haus stellen (für Cross-Owner-Kopie). Patient
   // sieht das Ergebnis erst nach Admin-Entscheidung — der eigene Eintrag
   // verschwindet erst dann (Haus bleibt Daten-Hoheit für die Annahme/Ablehnung).
+  // 1243: Versions-Aktionen (Card 10.17).
+  const openVersionsSheet = useCallback(async (file: CloudFile) => {
+    if (!owner) return;
+    setVersionsTarget(file);
+    setVersionsData(null);
+    setVersionsError(null);
+    setVersionsBusy(true);
+    try {
+      const data = await getFileVersions(owner, file.id);
+      setVersionsData(data);
+    } catch (err) {
+      setVersionsError(err instanceof Error ? err.message : 'versions_load_failed');
+    } finally {
+      setVersionsBusy(false);
+    }
+  }, [owner]);
+
+  const refreshVersions = useCallback(async () => {
+    if (!owner || !versionsTarget) return;
+    try {
+      const data = await getFileVersions(owner, versionsTarget.id);
+      setVersionsData(data);
+    } catch (err) {
+      setVersionsError(err instanceof Error ? err.message : 'versions_load_failed');
+    }
+  }, [owner, versionsTarget]);
+
+  const handleNewVersionSelected = useCallback(async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file || !signingKey || !owner || !versionsTarget) return;
+    setVersionsBusy(true);
+    setVersionsError(null);
+    try {
+      const upload = await getFileVersionUploadUrl(
+        signingKey, owner, versionsTarget.id, 'application/octet-stream',
+      );
+      const plaintext = await file.arrayBuffer();
+      const encrypted = await encryptForUpload(owner, plaintext);
+      const candidates = upload.candidates && upload.candidates.length
+        ? upload.candidates
+        : [{
+            position: 0,
+            provider: upload.storage_provider,
+            storage_key: upload.storage_key,
+            upload_url: upload.upload_url,
+          }];
+      const result = await uploadBlobWithChain(
+        candidates, encrypted, 'application/octet-stream',
+        signingKey ? { signingKey, requester: owner } : undefined,
+      );
+      const updated = await commitFileVersion(signingKey, owner, {
+        file_id: versionsTarget.id,
+        version_id: upload.version_id,
+        storage_key: result.storage_key,
+        mime_type: file.type || 'application/octet-stream',
+        size_bytes: encrypted.size,
+        storage_provider: result.provider,
+      });
+      // Cache-Eintrag der File-ID aktualisieren (Bytes der aktuellen Version).
+      try {
+        await putCachedFile(versionsTarget.id, encrypted, 'application/octet-stream');
+      } catch (cacheErr) {
+        console.warn('[Cloud-1243] Cache-Write für neue Version fehlgeschlagen:', cacheErr);
+        try { await reportFileReplica(owner, versionsTarget.id, 'dropped'); } catch {}
+      }
+      broadcastCloudFileAdded({
+        fileId: versionsTarget.id,
+        folderId: versionsTarget.folder_id,
+        name: versionsTarget.name,
+        mimeType: file.type || 'application/octet-stream',
+        sizeBytes: encrypted.size,
+      });
+      setVersionsTarget(updated);
+      await refreshVersions();
+      await reload();
+    } catch (err) {
+      if (err instanceof DesktopOfflineQueuedError) {
+        setVersionsError(t('cloud.desktopOffline'));
+      } else {
+        setVersionsError(err instanceof Error ? err.message : 'version_upload_failed');
+      }
+    } finally {
+      setVersionsBusy(false);
+    }
+  }, [signingKey, owner, versionsTarget, t, refreshVersions]);
+
+  const handleRestoreVersion = useCallback(async (versionId: string) => {
+    if (!signingKey || !owner || !versionsTarget) return;
+    if (!window.confirm(t('cloud.versions.confirmRestore'))) return;
+    setVersionsBusy(true);
+    setVersionsError(null);
+    try {
+      const updated = await restoreFileVersion(signingKey, owner, versionsTarget.id, versionId);
+      // Cache der File-ID wegwerfen — die Bytes haben sich geändert.
+      try { await dropCachedFile(versionsTarget.id); } catch {}
+      setVersionsTarget(updated);
+      await refreshVersions();
+      await reload();
+    } catch (err) {
+      setVersionsError(err instanceof Error ? err.message : 'version_restore_failed');
+    } finally {
+      setVersionsBusy(false);
+    }
+  }, [signingKey, owner, versionsTarget, t, refreshVersions]);
+
+  const handleDeleteVersion = useCallback(async (versionId: string) => {
+    if (!signingKey || !owner || !versionsTarget) return;
+    if (!window.confirm(t('cloud.versions.confirmDelete'))) return;
+    setVersionsBusy(true);
+    setVersionsError(null);
+    try {
+      await deleteFileVersion(signingKey, owner, versionsTarget.id, versionId);
+      await refreshVersions();
+    } catch (err) {
+      setVersionsError(err instanceof Error ? err.message : 'version_delete_failed');
+    } finally {
+      setVersionsBusy(false);
+    }
+  }, [signingKey, owner, versionsTarget, t, refreshVersions]);
+
+  const handleChangeRetention = useCallback(async (mode: RetentionMode | null, value: number | null) => {
+    if (!signingKey || !owner || !versionsTarget) return;
+    setVersionsBusy(true);
+    setVersionsError(null);
+    try {
+      const updated = await setFileRetention(signingKey, owner, versionsTarget.id, mode, value);
+      setVersionsTarget(updated);
+      await refreshVersions();
+    } catch (err) {
+      setVersionsError(err instanceof Error ? err.message : 'retention_save_failed');
+    } finally {
+      setVersionsBusy(false);
+    }
+  }, [signingKey, owner, versionsTarget, refreshVersions]);
+
   const [deleteRequestTarget, setDeleteRequestTarget] = useState<CloudFile | null>(null);
   const [deleteRequestReason, setDeleteRequestReason] = useState('');
   const handleSubmitDeleteRequest = useCallback(async () => {
@@ -1420,6 +1566,21 @@ export default function CloudScreen({ onBack }: CloudScreenProps) {
                           <span>{t('cloud.setDeletableAfter')}</span>
                         </DropdownMenu.Item>
                       )}
+                      {/* 1243: Versionen — nur für eigene Aregoland-Storage-Dateien
+                          (Cross-Owner-Patient-Kopien und Lesezeichen haben keine
+                          Versions-Historie). */}
+                      {entry.kind === 'file' && !entry.externalUrl && !entry.sourceSpaceId && (
+                        <DropdownMenu.Item
+                          onSelect={() => {
+                            const file = files.find((f) => f.id === entry.id);
+                            if (file) void openVersionsSheet(file);
+                          }}
+                          className="flex items-center gap-3 px-4 py-3 cursor-pointer outline-none data-[highlighted]:bg-gray-700"
+                        >
+                          <History size={16} aria-hidden="true" className="text-gray-400" />
+                          <span>{t('cloud.versions.menu')}</span>
+                        </DropdownMenu.Item>
+                      )}
                       {/* 1226b: Lösch-Anfrage beim Haus stellen — nur bei
                           Cross-Owner-Kopien sinnvoll. */}
                       {entry.kind === 'file' && entry.sourceSpaceId && (
@@ -1718,6 +1879,55 @@ export default function CloudScreen({ onBack }: CloudScreenProps) {
           </Dialog.Content>
         </Dialog.Portal>
       </Dialog.Root>
+
+      {/* 1243 (Card 10.17): Versionen-Sheet pro Datei. */}
+      <input
+        ref={newVersionInputRef}
+        type="file"
+        className="hidden"
+        onChange={handleNewVersionSelected}
+        aria-label={t('cloud.versions.uploadNewVersion')}
+      />
+      {versionsTarget && (
+        <FileVersionsSheet
+          open={versionsTarget != null}
+          fileName={versionsTarget.name}
+          versions={(() => {
+            if (!versionsData) return [];
+            const list: VersionEntry[] = [{
+              id: '__current__',
+              size_bytes: versionsData.current.size_bytes,
+              created_at: versionsData.current.created_at,
+              archived_at: versionsData.current.created_at,
+              is_current: true,
+            }];
+            for (const v of versionsData.versions) {
+              list.push({
+                id: v.id,
+                size_bytes: v.size_bytes,
+                created_at: v.created_at,
+                archived_at: v.archived_at,
+                is_current: false,
+              });
+            }
+            return list;
+          })()}
+          retention={versionsData?.retention ?? { mode: 'all', value: null, source: 'default' }}
+          fileRetentionMode={versionsTarget.retention_mode ?? null}
+          fileRetentionValue={versionsTarget.retention_value ?? null}
+          busy={versionsBusy}
+          errorMessage={versionsError}
+          onClose={() => {
+            setVersionsTarget(null);
+            setVersionsData(null);
+            setVersionsError(null);
+          }}
+          onRestore={(vid) => void handleRestoreVersion(vid)}
+          onDelete={(vid) => void handleDeleteVersion(vid)}
+          onChangeRetention={(mode, value) => void handleChangeRetention(mode, value)}
+          onUploadNewVersion={() => newVersionInputRef.current?.click()}
+        />
+      )}
 
       {/* 1229a (Card 10.8): Signatur-prüfen-Dialog. Stub-Validator — Voll-
           Validator-UI (mit Hash-Re-Berechnung gegen Klartext-Inhalt und
