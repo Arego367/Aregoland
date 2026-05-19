@@ -23,6 +23,7 @@ import {
   FolderInput, ChevronRight, Loader2, X, Clock, Send, Filter,
   LayoutGrid, List as ListIcon, Video as VideoIcon,
   ShieldCheck, Signature,
+  Undo2,
 } from 'lucide-react';
 import { loadIdentity, getSigningKey, getOwnCloudDeviceMode } from '@/app/auth/identity';
 import {
@@ -32,6 +33,7 @@ import {
   setFolderBookmarkMode, createFileBookmark,
   listFileReplicas, reportFileReplica,
   setUserFileDeletableAfter, requestCrossOwnerDeletion,
+  listTrashFiles, restoreFile, purgeFile, emptyTrash,
   DesktopOfflineQueuedError,
   type CloudFolder, type CloudFile,
 } from '@/app/lib/cloud-api';
@@ -196,6 +198,86 @@ export default function CloudScreen({ onBack }: CloudScreenProps) {
   const [verifySignatures, setVerifySignatures] = useState<FileSignature[] | null>(null);
   const [verifyBusy, setVerifyBusy] = useState(false);
   const [verifyError, setVerifyError] = useState<string | null>(null);
+
+  // 1242: Papierkorb-Ansicht. `showTrash` ersetzt den Listen-Render durch die
+  // Trash-Liste; Wechsel zurück über den Zurück-Knopf in der Trash-Toolbar.
+  // Soft-Delete-Datei-Bytes liegen weiter beim Provider — erst Purge räumt.
+  const [showTrash, setShowTrash] = useState(false);
+  const [trashFiles, setTrashFiles] = useState<CloudFile[]>([]);
+  const [trashLoading, setTrashLoading] = useState(false);
+  const [trashError, setTrashError] = useState<string | null>(null);
+
+  const reloadTrash = useCallback(async () => {
+    if (!owner) return;
+    setTrashLoading(true);
+    setTrashError(null);
+    try {
+      const list = await listTrashFiles(owner);
+      setTrashFiles(list);
+    } catch (err) {
+      setTrashError(err instanceof Error ? err.message : 'load_failed');
+    } finally {
+      setTrashLoading(false);
+    }
+  }, [owner]);
+
+  useEffect(() => {
+    if (showTrash) void reloadTrash();
+  }, [showTrash, reloadTrash]);
+
+  const handleRestore = useCallback(async (file: CloudFile) => {
+    if (!signingKey || !owner) return;
+    setBusy(`restore-${file.id}`);
+    try {
+      await restoreFile(signingKey, owner, file.id);
+      await reloadTrash();
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'restore_failed';
+      // Server-Code 409 `folder_gone` ist klar zu unterscheiden — Nutzer-
+      // freundliche Meldung statt rohem Error-String.
+      setTrashError(msg.includes('folder_gone')
+        ? t('cloud.trash.restoreFolderGone')
+        : t('cloud.trash.restoreFailed'));
+    } finally {
+      setBusy(null);
+    }
+  }, [signingKey, owner, reloadTrash, t]);
+
+  const handlePurge = useCallback(async (file: CloudFile) => {
+    if (!signingKey || !owner) return;
+    if (!window.confirm(t('cloud.trash.confirmPurge', { name: file.name }))) return;
+    setBusy(`purge-${file.id}`);
+    try {
+      await purgeFile(signingKey, owner, file.id);
+      try { await dropCachedFile(file.id); } catch {}
+      broadcastCloudFileRemoved(file.id);
+      await reloadTrash();
+    } catch {
+      setTrashError(t('cloud.trash.purgeFailed'));
+    } finally {
+      setBusy(null);
+    }
+  }, [signingKey, owner, reloadTrash, t]);
+
+  const handleEmptyTrash = useCallback(async () => {
+    if (!signingKey || !owner) return;
+    if (!window.confirm(t('cloud.trash.confirmEmptyAll'))) return;
+    setBusy('empty-trash');
+    try {
+      const result = await emptyTrash(signingKey, owner);
+      // Lokale Caches für alle gerade gepurgten Dateien räumen.
+      for (const file of trashFiles) {
+        try { await dropCachedFile(file.id); } catch {}
+        broadcastCloudFileRemoved(file.id);
+      }
+      await reloadTrash();
+      setTrashError(t('cloud.trash.emptyAllResult', { count: result.purged }));
+    } catch {
+      setTrashError(t('cloud.trash.emptyAllFailed'));
+    } finally {
+      setBusy(null);
+    }
+  }, [signingKey, owner, trashFiles, reloadTrash, t]);
 
   // 1228a (Card 10.6): Anzeige-Modus pro Ordner — Auto-Erkennung beim ersten
   // Öffnen, manuelle Wahl in localStorage. `null` = Wahl noch nicht aufgelöst
@@ -923,7 +1005,110 @@ export default function CloudScreen({ onBack }: CloudScreenProps) {
           <p className="text-center text-gray-400 py-8">{t('cloud.notLoggedIn')}</p>
         )}
 
-        {owner && loading && (
+        {/* 1242: Papierkorb-Ansicht. Ersetzt den normalen Listen-Render
+            komplett — eigener Zurück-Knopf, eigene Toolbar mit
+            „Alles endgültig löschen". */}
+        {owner && showTrash && (
+          <>
+            <div className="flex items-center justify-between gap-3 mb-3">
+              <button
+                type="button"
+                onClick={() => setShowTrash(false)}
+                aria-label={t('common.back')}
+                className="flex items-center gap-2 px-3 py-2 text-sm text-gray-200 hover:bg-white/10 rounded-lg focus-visible:ring-2 focus-visible:ring-blue-500 focus:outline-none min-h-[44px]"
+              >
+                <ArrowLeft size={18} aria-hidden="true" />
+                <span>{t('cloud.title')}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => void handleEmptyTrash()}
+                disabled={busy === 'empty-trash' || trashFiles.length === 0}
+                className="flex items-center gap-2 px-3 py-2 text-sm text-red-200 bg-red-900/40 hover:bg-red-900/60 disabled:opacity-40 rounded-lg focus-visible:ring-2 focus-visible:ring-red-500 focus:outline-none min-h-[44px]"
+              >
+                <Trash2 size={16} aria-hidden="true" />
+                <span>{t('cloud.trash.emptyAll')}</span>
+              </button>
+            </div>
+            <div className="mb-3 px-1">
+              <h2 className="text-xl font-semibold text-white flex items-center gap-2">
+                <Trash2 size={20} className="text-gray-300" aria-hidden="true" />
+                {t('cloud.trash.title')}
+              </h2>
+              <p className="text-sm text-gray-400 mt-1">{t('cloud.trash.intro')}</p>
+            </div>
+            {trashError && (
+              <div role="alert" className="mb-3 p-3 bg-amber-900/40 border border-amber-700 rounded-lg text-amber-100 text-sm flex items-start justify-between gap-2">
+                <span>{trashError}</span>
+                <button
+                  onClick={() => setTrashError(null)}
+                  aria-label={t('common.close')}
+                  className="p-1 -m-1 hover:bg-white/10 rounded focus-visible:ring-2 focus-visible:ring-blue-500 focus:outline-none"
+                >
+                  <X size={16} aria-hidden="true" />
+                </button>
+              </div>
+            )}
+            {trashLoading && (
+              <div className="flex items-center justify-center py-8 gap-2 text-gray-400">
+                <Loader2 size={20} className="animate-spin" aria-hidden="true" />
+                <span>{t('cloud.trash.loading')}</span>
+              </div>
+            )}
+            {!trashLoading && trashFiles.length === 0 && (
+              <p className="text-center text-gray-400 py-8">{t('cloud.trash.empty')}</p>
+            )}
+            {!trashLoading && trashFiles.length > 0 && (
+              <ul aria-label={t('cloud.trash.listAria')} className="space-y-1">
+                {trashFiles.map((file) => (
+                  <li
+                    key={`trash-${file.id}`}
+                    className="flex items-center gap-3 p-3 rounded-lg bg-gray-800/60 hover:bg-gray-800 min-h-[56px]"
+                  >
+                    <FileText size={22} className="text-gray-400 shrink-0" aria-hidden="true" />
+                    <div className="min-w-0 flex-1">
+                      <div className="truncate text-white">{file.name}</div>
+                      <div className="text-xs text-gray-500 space-y-0.5">
+                        <div>
+                          {formatBytes(
+                            file.source_space_id
+                              ? plaintextSizeFromPwcv1(file.size_bytes ?? 0)
+                              : plaintextSizeFromEncrypted(file.size_bytes ?? 0),
+                          )} · {file.mime_type || 'application/octet-stream'}
+                        </div>
+                        {file.deleted_at && (
+                          <div>{t('cloud.trash.deletedAt', { date: formatDateDe(file.deleted_at) })}</div>
+                        )}
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => void handleRestore(file)}
+                      disabled={busy === `restore-${file.id}`}
+                      aria-label={t('cloud.trash.restoreAria', { name: file.name })}
+                      className="flex items-center gap-2 px-3 py-2 text-sm text-teal-200 bg-teal-900/40 hover:bg-teal-900/60 disabled:opacity-40 rounded-lg focus-visible:ring-2 focus-visible:ring-blue-500 focus:outline-none min-h-[44px] min-w-[44px]"
+                    >
+                      <Undo2 size={16} aria-hidden="true" />
+                      <span className="hidden sm:inline">{t('cloud.trash.restore')}</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => void handlePurge(file)}
+                      disabled={busy === `purge-${file.id}`}
+                      aria-label={t('cloud.trash.purgeAria', { name: file.name })}
+                      className="flex items-center gap-2 px-3 py-2 text-sm text-red-200 bg-red-900/40 hover:bg-red-900/60 disabled:opacity-40 rounded-lg focus-visible:ring-2 focus-visible:ring-red-500 focus:outline-none min-h-[44px] min-w-[44px]"
+                    >
+                      <Trash2 size={16} aria-hidden="true" />
+                      <span className="hidden sm:inline">{t('cloud.trash.purge')}</span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </>
+        )}
+
+        {owner && !showTrash && loading && (
           <div className="flex items-center justify-center py-8 gap-2 text-gray-400">
             <Loader2 size={20} className="animate-spin" aria-hidden="true" />
             <span>{t('cloud.loading')}</span>
@@ -950,19 +1135,30 @@ export default function CloudScreen({ onBack }: CloudScreenProps) {
           </div>
         )}
 
-        {owner && !loading && entries.length === 0 && (
+        {owner && !showTrash && !loading && entries.length === 0 && (
           <div className="flex flex-col items-center justify-center py-12 text-center space-y-4">
             <div className="w-20 h-20 bg-gray-800 rounded-full flex items-center justify-center text-teal-500 mb-2">
               <Cloud size={40} aria-hidden="true" />
             </div>
             <h3 className="text-xl font-semibold text-white">{t('cloud.yourCloud')}</h3>
             <p className="text-gray-400 max-w-xs text-sm leading-relaxed">{t('cloud.emptyHint')}</p>
+            {currentParentId === null && (
+              <button
+                type="button"
+                onClick={() => setShowTrash(true)}
+                aria-label={t('cloud.trash.openAria')}
+                className="flex items-center gap-2 px-3 py-2 text-sm text-gray-200 bg-gray-800 hover:bg-gray-700 rounded-lg focus-visible:ring-2 focus-visible:ring-blue-500 focus:outline-none min-h-[44px]"
+              >
+                <Trash2 size={16} aria-hidden="true" />
+                <span>{t('cloud.trash.title')}</span>
+              </button>
+            )}
           </div>
         )}
 
         {/* 1226b: Filter-aktiv, aber nichts gefunden — eigene Erklärungs-Zeile,
             damit der Nutzer nicht denkt, der Ordner sei leer. */}
-        {owner && filterDeletableReady && entries.length === 0 && hasFilesInFolder && (
+        {owner && !showTrash && filterDeletableReady && entries.length === 0 && hasFilesInFolder && (
           <p className="text-sm text-gray-400 px-1 py-2">{t('cloud.filterDeletableReadyEmpty')}</p>
         )}
 
@@ -971,7 +1167,7 @@ export default function CloudScreen({ onBack }: CloudScreenProps) {
             danach das Bild-/Video-Raster mit Datums-Cluster. Lesezeichen-
             Dateien (`external_url`) bleiben außen vor — sie haben keinen
             Aregoland-Blob zum Decryptieren. */}
-        {owner && folderMode !== 'list' && entries.length > 0 && (
+        {owner && !showTrash && folderMode !== 'list' && entries.length > 0 && (
           <>
             {folders.length > 0 && (
               <ul aria-label={t('cloud.gallery.subfoldersAria')} className="flex flex-wrap gap-2 mb-4">
@@ -1010,7 +1206,7 @@ export default function CloudScreen({ onBack }: CloudScreenProps) {
           </>
         )}
 
-        {owner && folderMode === 'list' && entries.length > 0 && (
+        {owner && !showTrash && folderMode === 'list' && entries.length > 0 && (
           <ul
             ref={listRef}
             tabIndex={0}
@@ -1019,6 +1215,24 @@ export default function CloudScreen({ onBack }: CloudScreenProps) {
             onKeyDown={handleListKeyDown}
             className="space-y-1 focus-visible:ring-2 focus-visible:ring-blue-500 focus:outline-none rounded"
           >
+            {/* 1242: Top-Level Papierkorb-Eintrag. Nur auf der Wolke-Wurzel
+                sichtbar; öffnet den Trash-View statt eines Ordners. */}
+            {currentParentId === null && (
+              <li className="flex items-center gap-3 p-3 rounded-lg transition-colors min-h-[56px] hover:bg-gray-800/60">
+                <button
+                  type="button"
+                  onClick={() => setShowTrash(true)}
+                  aria-label={t('cloud.trash.openAria')}
+                  className="flex items-center gap-3 flex-1 min-w-0 text-left focus-visible:ring-2 focus-visible:ring-blue-500 focus:outline-none rounded -m-1 p-1"
+                >
+                  <Trash2 size={22} className="text-gray-300 shrink-0" aria-hidden="true" />
+                  <div className="min-w-0 flex-1">
+                    <div className="truncate text-white">{t('cloud.trash.title')}</div>
+                  </div>
+                  <ChevronRight size={18} className="text-gray-500 shrink-0" aria-hidden="true" />
+                </button>
+              </li>
+            )}
             {entries.map((entry, i) => (
               <li
                 key={`${entry.kind}-${entry.id}`}

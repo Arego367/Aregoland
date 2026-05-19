@@ -59,6 +59,8 @@ export interface CloudFile {
   source_space_file_id?: string | null;
   source_space_name?: string | null;
   received_at?: string | null;
+  /** 1242: ISO-Timestamp wenn die Datei im Papierkorb liegt, sonst null. */
+  deleted_at?: string | null;
 }
 
 async function jsonOrThrow(res: Response, op: string): Promise<unknown> {
@@ -530,6 +532,64 @@ export async function deleteFile(signingKey: SigningKey, owner: string, fileId: 
     body: JSON.stringify({ owner, signature, timestamp }),
   });
   await jsonOrThrow(res, 'deleteFile');
+}
+
+// ── 1242: Papierkorb (Card 10.16) ──────────────────────────────────────────
+
+export async function listTrashFiles(owner: string): Promise<CloudFile[]> {
+  const res = await fetch(`${BASE}/user-cloud-file/trash`, {
+    headers: { 'x-aregoland-id': owner },
+  });
+  const data = await jsonOrThrow(res, 'listTrashFiles') as { files?: CloudFile[] };
+  return data.files ?? [];
+}
+
+export async function restoreFile(
+  signingKey: SigningKey,
+  owner: string,
+  fileId: string,
+): Promise<void> {
+  const timestamp = Date.now();
+  const canonical = `cloud-file-restore|${fileId}|${owner}|${timestamp}`;
+  const signature = await signData(signingKey, canonical);
+  const res = await fetch(`${BASE}/user-cloud-file/${encodeURIComponent(fileId)}/restore`, {
+    method: 'POST',
+    headers: { ...JSON_HEADERS, 'x-aregoland-id': owner },
+    body: JSON.stringify({ owner, signature, timestamp }),
+  });
+  await jsonOrThrow(res, 'restoreFile');
+}
+
+export async function purgeFile(
+  signingKey: SigningKey,
+  owner: string,
+  fileId: string,
+): Promise<void> {
+  const timestamp = Date.now();
+  const canonical = `cloud-file-purge|${fileId}|${owner}|${timestamp}`;
+  const signature = await signData(signingKey, canonical);
+  const res = await fetch(`${BASE}/user-cloud-file/${encodeURIComponent(fileId)}/purge`, {
+    method: 'POST',
+    headers: { ...JSON_HEADERS, 'x-aregoland-id': owner },
+    body: JSON.stringify({ owner, signature, timestamp }),
+  });
+  await jsonOrThrow(res, 'purgeFile');
+}
+
+export async function emptyTrash(
+  signingKey: SigningKey,
+  owner: string,
+): Promise<{ purged: number }> {
+  const timestamp = Date.now();
+  const canonical = `cloud-file-trash-empty|${owner}|${timestamp}`;
+  const signature = await signData(signingKey, canonical);
+  const res = await fetch(`${BASE}/user-cloud-file/trash/empty`, {
+    method: 'POST',
+    headers: { ...JSON_HEADERS, 'x-aregoland-id': owner },
+    body: JSON.stringify({ owner, signature, timestamp }),
+  });
+  const data = await jsonOrThrow(res, 'emptyTrash') as { purged?: number };
+  return { purged: Number(data.purged) || 0 };
 }
 
 // ── 1224c: Lesezeichen-Modus (Card 10.1 Modell b) ──────────────────────────

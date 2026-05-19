@@ -1028,6 +1028,20 @@ async function initDb() {
   try { db.run(`CREATE INDEX IF NOT EXISTS idx_file_signatures_owner ON file_signatures(owner_type, owner_id)`); } catch {}
   try { db.run(`CREATE INDEX IF NOT EXISTS idx_file_signatures_signer ON file_signatures(signer_aregoland_id)`); } catch {}
 
+  // ── Aufgabe 1242: Papierkorb pro Wolke (Card 10.16) ──────────────────────
+  //
+  // Soft-Delete pro Datei. Ein Wert in `deleted_at` (ISO-Timestamp) bedeutet:
+  // Datei liegt im Papierkorb. Reguläre Listen-Endpoints filtern auf
+  // `deleted_at IS NULL`; der Papierkorb-View liest nur Reihen mit gesetztem
+  // `deleted_at`. Erst der Purge-Endpoint löscht den Provider-Eintrag und die
+  // DB-Reihe endgültig — bei E2E-Tresor (Card 10.1 a) und Eigene-Infrastruktur
+  // (c) erst hier der Storage-Roundtrip, bei Lesezeichen-Modus (b) reicht der
+  // DB-Eintrag-Wegfall (Aregoland hat ohnehin nur den Link gespeichert).
+  try { db.run(`ALTER TABLE user_cloud_files ADD COLUMN deleted_at TEXT`); } catch {}
+  try { db.run(`ALTER TABLE space_cloud_files ADD COLUMN deleted_at TEXT`); } catch {}
+  try { db.run(`CREATE INDEX IF NOT EXISTS idx_user_cloud_files_deleted ON user_cloud_files(owner_aregoland_id, deleted_at)`); } catch {}
+  try { db.run(`CREATE INDEX IF NOT EXISTS idx_space_cloud_files_deleted ON space_cloud_files(owner_space_id, deleted_at)`); } catch {}
+
   // ── Migration: Bestehende Top-Ordner bekommen eine Default-Chain ────────
   // Idempotent — nur Inserten, wenn noch keine Chain-Reihe für die Folder-ID
   // existiert.
@@ -2323,6 +2337,7 @@ function cloudFileRowToPublic(row) {
     id, ownerId, folderId, name, mime, size, provider, key, createdAt,
     externalUrl,
     deletableAfter, sourceSpaceId, sourceSpaceFileId, sourceSpaceName, receivedAt,
+    deletedAt,
   ] = row;
   return {
     id: String(id),
@@ -2351,6 +2366,9 @@ function cloudFileRowToPublic(row) {
       ? null : String(sourceSpaceName),
     received_at: receivedAt === null || receivedAt === undefined || receivedAt === ''
       ? null : String(receivedAt),
+    // 1242: Soft-Delete-Marker. NULL = aktive Datei, ISO-Timestamp = im Papierkorb.
+    deleted_at: deletedAt === null || deletedAt === undefined || deletedAt === ''
+      ? null : String(deletedAt),
   };
 }
 
@@ -2411,7 +2429,8 @@ function normalizeDeletableAfter(value) {
 const USER_CLOUD_FILE_COLUMNS = `
   id, owner_aregoland_id, folder_id, name, mime_type, size_bytes,
   storage_provider, storage_key, created_at, external_url,
-  deletable_after, source_space_id, source_space_file_id, source_space_name, received_at
+  deletable_after, source_space_id, source_space_file_id, source_space_name, received_at,
+  deleted_at
 `;
 
 // Ordner aus DB lesen — null wenn nicht vorhanden oder falscher Owner.
@@ -2501,7 +2520,7 @@ async function collectCloudFolderSubtree(rootFolderId, ownerId) {
       for (const [childId] of childFolderRows[0].values) queue.push(String(childId));
     }
     const fileRows = db.exec(
-      `SELECT id, owner_aregoland_id, folder_id, name, mime_type, size_bytes, storage_provider, storage_key, created_at, external_url, deletable_after, source_space_id, source_space_file_id, source_space_name, received_at
+      `SELECT id, owner_aregoland_id, folder_id, name, mime_type, size_bytes, storage_provider, storage_key, created_at, external_url, deletable_after, source_space_id, source_space_file_id, source_space_name, received_at, deleted_at
          FROM user_cloud_files WHERE owner_aregoland_id = ? AND folder_id = ?`,
       [String(ownerId), String(id)],
     );
@@ -2548,6 +2567,7 @@ function spaceCloudFileRowToPublic(row) {
   const [
     id, spaceId, folderId, name, mime, size, provider, key, createdBy, createdAt, mlsEpoch,
     deletableAfter, recipientId, recipientUserFileId, recipientReceivedAt,
+    deletedAt,
   ] = row;
   return {
     id: String(id),
@@ -2574,6 +2594,9 @@ function spaceCloudFileRowToPublic(row) {
       ? null : String(recipientUserFileId),
     recipient_received_at: recipientReceivedAt === null || recipientReceivedAt === undefined || recipientReceivedAt === ''
       ? null : String(recipientReceivedAt),
+    // 1242: Soft-Delete-Marker. NULL = aktive Datei, ISO-Timestamp = im Papierkorb.
+    deleted_at: deletedAt === null || deletedAt === undefined || deletedAt === ''
+      ? null : String(deletedAt),
   };
 }
 
@@ -2582,7 +2605,8 @@ function spaceCloudFileRowToPublic(row) {
 const SPACE_CLOUD_FILE_COLUMNS = `
   id, owner_space_id, folder_id, name, mime_type, size_bytes,
   storage_provider, storage_key, created_by_aregoland_id, created_at, mls_epoch,
-  deletable_after, recipient_aregoland_id, recipient_user_file_id, recipient_received_at
+  deletable_after, recipient_aregoland_id, recipient_user_file_id, recipient_received_at,
+  deleted_at
 `;
 
 // Ordner zu (folderId, spaceId) — null bei Mismatch.
@@ -2665,7 +2689,7 @@ async function collectSpaceCloudFolderSubtree(rootFolderId, spaceId) {
       for (const [childId] of childFolderRows[0].values) queue.push(String(childId));
     }
     const fileRows = db.exec(
-      `SELECT id, owner_space_id, folder_id, name, mime_type, size_bytes, storage_provider, storage_key, created_by_aregoland_id, created_at, mls_epoch, deletable_after, recipient_aregoland_id, recipient_user_file_id, recipient_received_at
+      `SELECT id, owner_space_id, folder_id, name, mime_type, size_bytes, storage_provider, storage_key, created_by_aregoland_id, created_at, mls_epoch, deletable_after, recipient_aregoland_id, recipient_user_file_id, recipient_received_at, deleted_at
          FROM space_cloud_files WHERE owner_space_id = ? AND folder_id = ?`,
       [String(spaceId), String(id)],
     );
@@ -6880,7 +6904,7 @@ const server = createServer(async (req, res) => {
         [fileId, owner, folderId, name, mimeType, nowIso, externalUrl],
       );
       const created = db.exec(
-        `SELECT id, owner_aregoland_id, folder_id, name, mime_type, size_bytes, storage_provider, storage_key, created_at, external_url, deletable_after, source_space_id, source_space_file_id, source_space_name, received_at
+        `SELECT id, owner_aregoland_id, folder_id, name, mime_type, size_bytes, storage_provider, storage_key, created_at, external_url, deletable_after, source_space_id, source_space_file_id, source_space_name, received_at, deleted_at
            FROM user_cloud_files WHERE id = ?`,
         [fileId],
       );
@@ -7896,8 +7920,9 @@ const server = createServer(async (req, res) => {
         return;
       }
       const rows = db.exec(
-        `SELECT id, owner_aregoland_id, folder_id, name, mime_type, size_bytes, storage_provider, storage_key, created_at, external_url, deletable_after, source_space_id, source_space_file_id, source_space_name, received_at
+        `SELECT id, owner_aregoland_id, folder_id, name, mime_type, size_bytes, storage_provider, storage_key, created_at, external_url, deletable_after, source_space_id, source_space_file_id, source_space_name, received_at, deleted_at
            FROM user_cloud_files WHERE owner_aregoland_id = ? AND folder_id = ?
+             AND deleted_at IS NULL
            ORDER BY created_at DESC`,
         [String(callerId), String(folderId)],
       );
@@ -8167,7 +8192,7 @@ const server = createServer(async (req, res) => {
       // kann beim Quota-Fehler nachträglich einen 'dropped'-Eintrag senden.
       upsertCloudFileReplica(fileId, owner, 'cached');
       const rows = db.exec(
-        `SELECT id, owner_aregoland_id, folder_id, name, mime_type, size_bytes, storage_provider, storage_key, created_at, external_url, deletable_after, source_space_id, source_space_file_id, source_space_name, received_at
+        `SELECT id, owner_aregoland_id, folder_id, name, mime_type, size_bytes, storage_provider, storage_key, created_at, external_url, deletable_after, source_space_id, source_space_file_id, source_space_name, received_at, deleted_at
            FROM user_cloud_files WHERE id = ?`,
         [fileId],
       );
@@ -8292,7 +8317,7 @@ const server = createServer(async (req, res) => {
         return;
       }
       const rows = db.exec(
-        `SELECT id, owner_aregoland_id, folder_id, name, mime_type, size_bytes, storage_provider, storage_key, created_at, external_url, deletable_after, source_space_id, source_space_file_id, source_space_name, received_at
+        `SELECT id, owner_aregoland_id, folder_id, name, mime_type, size_bytes, storage_provider, storage_key, created_at, external_url, deletable_after, source_space_id, source_space_file_id, source_space_name, received_at, deleted_at
            FROM user_cloud_files WHERE id = ? AND owner_aregoland_id = ?`,
         [String(fileId), String(callerId)],
       );
@@ -8436,7 +8461,7 @@ const server = createServer(async (req, res) => {
         [deletableAfter || null, String(fileId), owner],
       );
       const rows = db.exec(
-        `SELECT id, owner_aregoland_id, folder_id, name, mime_type, size_bytes, storage_provider, storage_key, created_at, external_url, deletable_after, source_space_id, source_space_file_id, source_space_name, received_at
+        `SELECT id, owner_aregoland_id, folder_id, name, mime_type, size_bytes, storage_provider, storage_key, created_at, external_url, deletable_after, source_space_id, source_space_file_id, source_space_name, received_at, deleted_at
            FROM user_cloud_files WHERE id = ?`,
         [String(fileId)],
       );
@@ -8489,7 +8514,7 @@ const server = createServer(async (req, res) => {
         return;
       }
       const rows = db.exec(
-        `SELECT id, owner_aregoland_id, folder_id, name, mime_type, size_bytes, storage_provider, storage_key, created_at, external_url, deletable_after, source_space_id, source_space_file_id, source_space_name, received_at
+        `SELECT id, owner_aregoland_id, folder_id, name, mime_type, size_bytes, storage_provider, storage_key, created_at, external_url, deletable_after, source_space_id, source_space_file_id, source_space_name, received_at, deleted_at
            FROM user_cloud_files WHERE id = ? AND owner_aregoland_id = ?`,
         [String(fileId), String(owner)],
       );
@@ -8499,28 +8524,291 @@ const server = createServer(async (req, res) => {
         return;
       }
       const file = cloudFileRowToPublic(rows[0].values[0]);
-      // 1224c: Lesezeichen-Datei hat keinen Storage-Inhalt — nur DB-Eintrag
-      // weg, kein Storage-Roundtrip.
+      // 1242: Soft-Delete in den Papierkorb. Bytes bleiben beim Provider —
+      // Aregoland markiert nur als gelöscht. Storage-Roundtrip läuft erst beim
+      // Purge (POST /user-cloud-file/:id/purge bzw. trash/empty).
+      if (file.deleted_at) {
+        res.writeHead(409, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'already_in_trash' }));
+        return;
+      }
+      const nowIso = new Date().toISOString();
+      db.run(
+        `UPDATE user_cloud_files SET deleted_at = ? WHERE id = ? AND owner_aregoland_id = ?`,
+        [nowIso, String(fileId), owner],
+      );
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ ok: true, deleted_at: nowIso }));
+    } catch (err) {
+      console.error('[Cloud-1222b] DELETE /user-cloud-file:', err.message);
+      res.writeHead(400, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ error: 'invalid' }));
+    }
+    return;
+  }
+
+  // ── Aufgabe 1242: Papierkorb (Card 10.16) ───────────────────────────────
+  //
+  // Soft-Delete-Pfad für die Nutzer-Wolke. DELETE-Endpoint oben verschiebt in
+  // den Papierkorb (`deleted_at` gesetzt). Hier:
+  // - GET /user-cloud-file/trash — Liste der im Papierkorb liegenden Dateien
+  // - POST /user-cloud-file/:id/restore — zurückholen (`deleted_at = NULL`)
+  // - POST /user-cloud-file/:id/purge — endgültig löschen (Storage + DB)
+  // - POST /user-cloud-file/trash/empty — alle Trash-Einträge endgültig löschen
+  //
+  // Bei E2E-Tresor (Card 10.1 a) und Eigene-Infrastruktur (c) räumt erst der
+  // Purge den Provider-Eintrag — Bytes bleiben bis dahin beim Provider. Bei
+  // Lesezeichen-Modus (b) gibt es ohnehin keine Aregoland-Storage-Bytes; der
+  // Purge entfernt nur den DB-Eintrag mit dem Link.
+
+  // GET /user-cloud-file/trash — Liste aller Soft-Delete-Einträge des Callers.
+  if (req.method === 'GET' && (req.url === '/user-cloud-file/trash' || req.url.startsWith('/user-cloud-file/trash?'))) {
+    try {
+      const callerId = req.headers['x-aregoland-id'];
+      if (!callerId) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'aregoland_id_header_required' }));
+        return;
+      }
+      const rows = db.exec(
+        `SELECT id, owner_aregoland_id, folder_id, name, mime_type, size_bytes, storage_provider, storage_key, created_at, external_url, deletable_after, source_space_id, source_space_file_id, source_space_name, received_at, deleted_at
+           FROM user_cloud_files WHERE owner_aregoland_id = ? AND deleted_at IS NOT NULL
+           ORDER BY deleted_at DESC`,
+        [String(callerId)],
+      );
+      const files = rows.length && rows[0].values.length
+        ? rows[0].values.map(cloudFileRowToPublic)
+        : [];
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ owner: String(callerId), files }));
+    } catch (err) {
+      console.error('[Cloud-1242] GET /user-cloud-file/trash:', err.message);
+      res.writeHead(500, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ error: 'internal' }));
+    }
+    return;
+  }
+
+  // POST /user-cloud-file/:id/restore — Soft-Delete zurücknehmen.
+  // Body: { owner, signature, timestamp }.
+  // Canonical: cloud-file-restore|<file_id>|<owner>|<ts>.
+  if (req.method === 'POST' && /^\/user-cloud-file\/[^/]+\/restore$/.test(req.url)) {
+    try {
+      const callerId = req.headers['x-aregoland-id'];
+      if (!callerId) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'aregoland_id_header_required' }));
+        return;
+      }
+      const fileId = req.url.split('/')[2];
+      const parsed = JSON.parse((await readBody(req)) || '{}');
+      const owner = String(parsed.owner || '');
+      const signature = parsed.signature;
+      const timestamp = parsed.timestamp;
+      if (!owner || owner !== String(callerId)) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'owner_mismatch' }));
+        return;
+      }
+      if (!signature || typeof timestamp !== 'number') {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'signature_required' }));
+        return;
+      }
+      if (!Number.isFinite(timestamp) || Math.abs(Date.now() - timestamp) > 60_000) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'timestamp_skew' }));
+        return;
+      }
+      const canonical = `cloud-file-restore|${fileId}|${owner}|${timestamp}`;
+      const ok = await verifyEcdsaSignature(owner, String(signature), canonical);
+      if (!ok) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'invalid_signature' }));
+        return;
+      }
+      const rows = db.exec(
+        `SELECT id, owner_aregoland_id, folder_id, name, mime_type, size_bytes, storage_provider, storage_key, created_at, external_url, deletable_after, source_space_id, source_space_file_id, source_space_name, received_at, deleted_at
+           FROM user_cloud_files WHERE id = ? AND owner_aregoland_id = ?`,
+        [String(fileId), String(owner)],
+      );
+      if (!rows.length || !rows[0].values.length) {
+        res.writeHead(404, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'file_not_found' }));
+        return;
+      }
+      const file = cloudFileRowToPublic(rows[0].values[0]);
+      if (!file.deleted_at) {
+        res.writeHead(409, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'not_in_trash' }));
+        return;
+      }
+      // Eltern-Ordner muss noch existieren — sonst hängt die Datei in der Luft.
+      const folder = findCloudFolder(file.folder_id, owner);
+      if (!folder) {
+        res.writeHead(409, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'folder_gone' }));
+        return;
+      }
+      db.run(
+        `UPDATE user_cloud_files SET deleted_at = NULL WHERE id = ? AND owner_aregoland_id = ?`,
+        [String(fileId), owner],
+      );
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ ok: true }));
+    } catch (err) {
+      console.error('[Cloud-1242] POST /user-cloud-file/:id/restore:', err.message);
+      res.writeHead(400, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ error: 'invalid' }));
+    }
+    return;
+  }
+
+  // POST /user-cloud-file/:id/purge — endgültig löschen.
+  // Body: { owner, signature, timestamp }.
+  // Canonical: cloud-file-purge|<file_id>|<owner>|<ts>.
+  if (req.method === 'POST' && /^\/user-cloud-file\/[^/]+\/purge$/.test(req.url)) {
+    try {
+      const callerId = req.headers['x-aregoland-id'];
+      if (!callerId) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'aregoland_id_header_required' }));
+        return;
+      }
+      const fileId = req.url.split('/')[2];
+      const parsed = JSON.parse((await readBody(req)) || '{}');
+      const owner = String(parsed.owner || '');
+      const signature = parsed.signature;
+      const timestamp = parsed.timestamp;
+      if (!owner || owner !== String(callerId)) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'owner_mismatch' }));
+        return;
+      }
+      if (!signature || typeof timestamp !== 'number') {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'signature_required' }));
+        return;
+      }
+      if (!Number.isFinite(timestamp) || Math.abs(Date.now() - timestamp) > 60_000) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'timestamp_skew' }));
+        return;
+      }
+      const canonical = `cloud-file-purge|${fileId}|${owner}|${timestamp}`;
+      const ok = await verifyEcdsaSignature(owner, String(signature), canonical);
+      if (!ok) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'invalid_signature' }));
+        return;
+      }
+      const rows = db.exec(
+        `SELECT id, owner_aregoland_id, folder_id, name, mime_type, size_bytes, storage_provider, storage_key, created_at, external_url, deletable_after, source_space_id, source_space_file_id, source_space_name, received_at, deleted_at
+           FROM user_cloud_files WHERE id = ? AND owner_aregoland_id = ?`,
+        [String(fileId), String(owner)],
+      );
+      if (!rows.length || !rows[0].values.length) {
+        res.writeHead(404, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'file_not_found' }));
+        return;
+      }
+      const file = cloudFileRowToPublic(rows[0].values[0]);
+      if (!file.deleted_at) {
+        res.writeHead(409, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'not_in_trash' }));
+        return;
+      }
+      // Lesezeichen-Modus (Card 10.1 b): nur DB-Eintrag weg, kein Provider-
+      // Roundtrip — Aregoland hatte ohnehin nur den Link gespeichert.
       if (!file.external_url) {
         try {
-          // 1224b: Adapter aus dem in den Metadaten gespeicherten Provider.
           const adapter = resolveCloudFolderAdapterByProvider(
             file.folder_id, owner, file.storage_provider,
           );
           if (adapter) await adapter.deleteFile(file.storage_key);
         } catch (storageErr) {
-          console.error('[Cloud-1222b] Storage-Löschung fehlgeschlagen:', file.storage_key, storageErr.message);
+          console.error('[Cloud-1242] Purge-Storage-Löschung fehlgeschlagen:', file.storage_key, storageErr.message);
         }
       }
       db.run(`DELETE FROM user_cloud_files WHERE id = ? AND owner_aregoland_id = ?`, [String(fileId), owner]);
-      // Aufgabe 1226a: Replica-Bookkeeping mit weg.
       try { db.run(`DELETE FROM user_cloud_file_replicas WHERE file_id = ?`, [String(fileId)]); } catch {}
       // Aufgabe 1229a: Signaturen zu dieser Datei mit weg.
       try { db.run(`DELETE FROM file_signatures WHERE owner_type = 'user' AND file_id = ? AND owner_id = ?`, [String(fileId), owner]); } catch {}
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ ok: true }));
     } catch (err) {
-      console.error('[Cloud-1222b] DELETE /user-cloud-file:', err.message);
+      console.error('[Cloud-1242] POST /user-cloud-file/:id/purge:', err.message);
+      res.writeHead(400, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ error: 'invalid' }));
+    }
+    return;
+  }
+
+  // POST /user-cloud-file/trash/empty — alle Trash-Einträge endgültig löschen.
+  // Body: { owner, signature, timestamp }.
+  // Canonical: cloud-file-trash-empty|<owner>|<ts>.
+  if (req.method === 'POST' && req.url === '/user-cloud-file/trash/empty') {
+    try {
+      const callerId = req.headers['x-aregoland-id'];
+      if (!callerId) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'aregoland_id_header_required' }));
+        return;
+      }
+      const parsed = JSON.parse((await readBody(req)) || '{}');
+      const owner = String(parsed.owner || '');
+      const signature = parsed.signature;
+      const timestamp = parsed.timestamp;
+      if (!owner || owner !== String(callerId)) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'owner_mismatch' }));
+        return;
+      }
+      if (!signature || typeof timestamp !== 'number') {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'signature_required' }));
+        return;
+      }
+      if (!Number.isFinite(timestamp) || Math.abs(Date.now() - timestamp) > 60_000) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'timestamp_skew' }));
+        return;
+      }
+      const canonical = `cloud-file-trash-empty|${owner}|${timestamp}`;
+      const ok = await verifyEcdsaSignature(owner, String(signature), canonical);
+      if (!ok) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'invalid_signature' }));
+        return;
+      }
+      const rows = db.exec(
+        `SELECT id, owner_aregoland_id, folder_id, name, mime_type, size_bytes, storage_provider, storage_key, created_at, external_url, deletable_after, source_space_id, source_space_file_id, source_space_name, received_at, deleted_at
+           FROM user_cloud_files WHERE owner_aregoland_id = ? AND deleted_at IS NOT NULL`,
+        [String(owner)],
+      );
+      const files = rows.length && rows[0].values.length
+        ? rows[0].values.map(cloudFileRowToPublic)
+        : [];
+      let purged = 0;
+      for (const file of files) {
+        if (!file.external_url) {
+          try {
+            const adapter = resolveCloudFolderAdapterByProvider(
+              file.folder_id, owner, file.storage_provider,
+            );
+            if (adapter) await adapter.deleteFile(file.storage_key);
+          } catch (storageErr) {
+            console.error('[Cloud-1242] Empty-Trash-Storage-Löschung fehlgeschlagen:', file.storage_key, storageErr.message);
+          }
+        }
+        db.run(`DELETE FROM user_cloud_files WHERE id = ? AND owner_aregoland_id = ?`, [file.id, owner]);
+        try { db.run(`DELETE FROM user_cloud_file_replicas WHERE file_id = ?`, [file.id]); } catch {}
+        purged += 1;
+      }
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ ok: true, purged }));
+    } catch (err) {
+      console.error('[Cloud-1242] POST /user-cloud-file/trash/empty:', err.message);
       res.writeHead(400, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ error: 'invalid' }));
     }
@@ -9359,8 +9647,9 @@ const server = createServer(async (req, res) => {
         return;
       }
       const rows = db.exec(
-        `SELECT id, owner_space_id, folder_id, name, mime_type, size_bytes, storage_provider, storage_key, created_by_aregoland_id, created_at, mls_epoch, deletable_after, recipient_aregoland_id, recipient_user_file_id, recipient_received_at
+        `SELECT id, owner_space_id, folder_id, name, mime_type, size_bytes, storage_provider, storage_key, created_by_aregoland_id, created_at, mls_epoch, deletable_after, recipient_aregoland_id, recipient_user_file_id, recipient_received_at, deleted_at
            FROM space_cloud_files WHERE owner_space_id = ? AND folder_id = ?
+             AND deleted_at IS NULL
            ORDER BY created_at DESC`,
         [String(spaceId), String(folderId)],
       );
@@ -9694,7 +9983,7 @@ const server = createServer(async (req, res) => {
         [fileId, spaceId, folderId, name, mimeType, sizeBytes, storageProvider, storageKey, committedBy, nowIso, mlsEpoch, deletableAfter || null],
       );
       const rows = db.exec(
-        `SELECT id, owner_space_id, folder_id, name, mime_type, size_bytes, storage_provider, storage_key, created_by_aregoland_id, created_at, mls_epoch, deletable_after, recipient_aregoland_id, recipient_user_file_id, recipient_received_at
+        `SELECT id, owner_space_id, folder_id, name, mime_type, size_bytes, storage_provider, storage_key, created_by_aregoland_id, created_at, mls_epoch, deletable_after, recipient_aregoland_id, recipient_user_file_id, recipient_received_at, deleted_at
            FROM space_cloud_files WHERE id = ?`,
         [fileId],
       );
@@ -9988,12 +10277,12 @@ const server = createServer(async (req, res) => {
          deletableAfter || null, spaceId, spaceFileId, spaceName || null, nowIso],
       );
       const spaceRows = db.exec(
-        `SELECT id, owner_space_id, folder_id, name, mime_type, size_bytes, storage_provider, storage_key, created_by_aregoland_id, created_at, mls_epoch, deletable_after, recipient_aregoland_id, recipient_user_file_id, recipient_received_at
+        `SELECT id, owner_space_id, folder_id, name, mime_type, size_bytes, storage_provider, storage_key, created_by_aregoland_id, created_at, mls_epoch, deletable_after, recipient_aregoland_id, recipient_user_file_id, recipient_received_at, deleted_at
            FROM space_cloud_files WHERE id = ?`,
         [spaceFileId],
       );
       const patientRows = db.exec(
-        `SELECT id, owner_aregoland_id, folder_id, name, mime_type, size_bytes, storage_provider, storage_key, created_at, external_url, deletable_after, source_space_id, source_space_file_id, source_space_name, received_at
+        `SELECT id, owner_aregoland_id, folder_id, name, mime_type, size_bytes, storage_provider, storage_key, created_at, external_url, deletable_after, source_space_id, source_space_file_id, source_space_name, received_at, deleted_at
            FROM user_cloud_files WHERE id = ?`,
         [patientFileId],
       );
@@ -10048,7 +10337,7 @@ const server = createServer(async (req, res) => {
         return;
       }
       const rows = db.exec(
-        `SELECT id, owner_space_id, folder_id, name, mime_type, size_bytes, storage_provider, storage_key, created_by_aregoland_id, created_at, mls_epoch, deletable_after, recipient_aregoland_id, recipient_user_file_id, recipient_received_at
+        `SELECT id, owner_space_id, folder_id, name, mime_type, size_bytes, storage_provider, storage_key, created_by_aregoland_id, created_at, mls_epoch, deletable_after, recipient_aregoland_id, recipient_user_file_id, recipient_received_at, deleted_at
            FROM space_cloud_files WHERE id = ? AND owner_space_id = ?`,
         [String(fileId), String(spaceId)],
       );
@@ -10181,7 +10470,7 @@ const server = createServer(async (req, res) => {
         [deletableAfter || null, String(fileId), String(spaceId)],
       );
       const rows = db.exec(
-        `SELECT id, owner_space_id, folder_id, name, mime_type, size_bytes, storage_provider, storage_key, created_by_aregoland_id, created_at, mls_epoch, deletable_after, recipient_aregoland_id, recipient_user_file_id, recipient_received_at
+        `SELECT id, owner_space_id, folder_id, name, mime_type, size_bytes, storage_provider, storage_key, created_by_aregoland_id, created_at, mls_epoch, deletable_after, recipient_aregoland_id, recipient_user_file_id, recipient_received_at, deleted_at
            FROM space_cloud_files WHERE id = ?`,
         [String(fileId)],
       );
@@ -10240,7 +10529,7 @@ const server = createServer(async (req, res) => {
         return;
       }
       const rows = db.exec(
-        `SELECT id, owner_space_id, folder_id, name, mime_type, size_bytes, storage_provider, storage_key, created_by_aregoland_id, created_at, mls_epoch, deletable_after, recipient_aregoland_id, recipient_user_file_id, recipient_received_at
+        `SELECT id, owner_space_id, folder_id, name, mime_type, size_bytes, storage_provider, storage_key, created_by_aregoland_id, created_at, mls_epoch, deletable_after, recipient_aregoland_id, recipient_user_file_id, recipient_received_at, deleted_at
            FROM space_cloud_files WHERE id = ? AND owner_space_id = ?`,
         [String(fileId), String(spaceId)],
       );
@@ -10250,17 +10539,218 @@ const server = createServer(async (req, res) => {
         return;
       }
       const file = spaceCloudFileRowToPublic(rows[0].values[0]);
+      // 1242: Soft-Delete in den Papierkorb. Bytes bleiben beim Provider —
+      // Aregoland markiert nur als gelöscht. Storage-Roundtrip läuft erst beim
+      // Purge (POST /space-cloud-file/:id/purge bzw. trash/empty).
+      if (file.deleted_at) {
+        res.writeHead(409, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'already_in_trash' }));
+        return;
+      }
+      const nowIso = new Date().toISOString();
+      db.run(
+        `UPDATE space_cloud_files SET deleted_at = ? WHERE id = ? AND owner_space_id = ?`,
+        [nowIso, String(fileId), spaceId],
+      );
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ ok: true, deleted_at: nowIso }));
+    } catch (err) {
+      console.error('[SpaceCloud-1222d] DELETE /space-cloud-file:', err.message);
+      res.writeHead(400, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ error: 'invalid' }));
+    }
+    return;
+  }
+
+  // ── Aufgabe 1242: Papierkorb für die Haus-Wolke (Card 10.16) ────────────
+  //
+  // Spiegel der Nutzer-Wolke-Endpoints. Auth-Modell wie üblich: Header-ID +
+  // ECDSA-Signatur des Aktors. Mitglieder-/Rollen-Check läuft client-seitig.
+
+  // GET /space-cloud-file/trash?space_id=… — Liste aller Soft-Delete-Einträge.
+  if (req.method === 'GET' && req.url.startsWith('/space-cloud-file/trash')) {
+    try {
+      const callerId = req.headers['x-aregoland-id'];
+      if (!callerId) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'aregoland_id_header_required' }));
+        return;
+      }
+      const url = new URL(req.url, 'http://x');
+      const spaceId = url.searchParams.get('space_id') || '';
+      if (!spaceId) {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'space_id erforderlich' }));
+        return;
+      }
+      const rows = db.exec(
+        `SELECT id, owner_space_id, folder_id, name, mime_type, size_bytes, storage_provider, storage_key, created_by_aregoland_id, created_at, mls_epoch, deletable_after, recipient_aregoland_id, recipient_user_file_id, recipient_received_at, deleted_at
+           FROM space_cloud_files WHERE owner_space_id = ? AND deleted_at IS NOT NULL
+           ORDER BY deleted_at DESC`,
+        [String(spaceId)],
+      );
+      const files = rows.length && rows[0].values.length
+        ? rows[0].values.map(spaceCloudFileRowToPublic)
+        : [];
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ space_id: String(spaceId), files }));
+    } catch (err) {
+      console.error('[SpaceCloud-1242] GET /space-cloud-file/trash:', err.message);
+      res.writeHead(500, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ error: 'internal' }));
+    }
+    return;
+  }
+
+  // POST /space-cloud-file/:id/restore — Soft-Delete zurücknehmen.
+  // Body: { space_id, restored_by, signature, timestamp }.
+  // Canonical: space-cloud-file-restore|<space_id>|<file_id>|<restored_by>|<ts>.
+  if (req.method === 'POST' && /^\/space-cloud-file\/[^/]+\/restore$/.test(req.url)) {
+    try {
+      const callerId = req.headers['x-aregoland-id'];
+      if (!callerId) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'aregoland_id_header_required' }));
+        return;
+      }
+      const fileId = req.url.split('/')[2];
+      const parsed = JSON.parse((await readBody(req)) || '{}');
+      const spaceId = String(parsed.space_id || '');
+      const restoredBy = String(parsed.restored_by || '');
+      const signature = parsed.signature;
+      const timestamp = parsed.timestamp;
+      if (!spaceId) {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'space_id erforderlich' }));
+        return;
+      }
+      if (!restoredBy || restoredBy !== String(callerId)) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'actor_mismatch' }));
+        return;
+      }
+      if (!signature || typeof timestamp !== 'number') {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'signature_required' }));
+        return;
+      }
+      if (!Number.isFinite(timestamp) || Math.abs(Date.now() - timestamp) > 60_000) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'timestamp_skew' }));
+        return;
+      }
+      const canonical = `space-cloud-file-restore|${spaceId}|${fileId}|${restoredBy}|${timestamp}`;
+      const ok = await verifyEcdsaSignature(restoredBy, String(signature), canonical);
+      if (!ok) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'invalid_signature' }));
+        return;
+      }
+      const rows = db.exec(
+        `SELECT id, owner_space_id, folder_id, name, mime_type, size_bytes, storage_provider, storage_key, created_by_aregoland_id, created_at, mls_epoch, deletable_after, recipient_aregoland_id, recipient_user_file_id, recipient_received_at, deleted_at
+           FROM space_cloud_files WHERE id = ? AND owner_space_id = ?`,
+        [String(fileId), String(spaceId)],
+      );
+      if (!rows.length || !rows[0].values.length) {
+        res.writeHead(404, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'file_not_found' }));
+        return;
+      }
+      const file = spaceCloudFileRowToPublic(rows[0].values[0]);
+      if (!file.deleted_at) {
+        res.writeHead(409, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'not_in_trash' }));
+        return;
+      }
+      const folder = findSpaceCloudFolder(file.folder_id, spaceId);
+      if (!folder) {
+        res.writeHead(409, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'folder_gone' }));
+        return;
+      }
+      db.run(
+        `UPDATE space_cloud_files SET deleted_at = NULL WHERE id = ? AND owner_space_id = ?`,
+        [String(fileId), spaceId],
+      );
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ ok: true }));
+    } catch (err) {
+      console.error('[SpaceCloud-1242] POST /space-cloud-file/:id/restore:', err.message);
+      res.writeHead(400, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ error: 'invalid' }));
+    }
+    return;
+  }
+
+  // POST /space-cloud-file/:id/purge — endgültig löschen.
+  // Body: { space_id, purged_by, signature, timestamp }.
+  // Canonical: space-cloud-file-purge|<space_id>|<file_id>|<purged_by>|<ts>.
+  if (req.method === 'POST' && /^\/space-cloud-file\/[^/]+\/purge$/.test(req.url)) {
+    try {
+      const callerId = req.headers['x-aregoland-id'];
+      if (!callerId) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'aregoland_id_header_required' }));
+        return;
+      }
+      const fileId = req.url.split('/')[2];
+      const parsed = JSON.parse((await readBody(req)) || '{}');
+      const spaceId = String(parsed.space_id || '');
+      const purgedBy = String(parsed.purged_by || '');
+      const signature = parsed.signature;
+      const timestamp = parsed.timestamp;
+      if (!spaceId) {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'space_id erforderlich' }));
+        return;
+      }
+      if (!purgedBy || purgedBy !== String(callerId)) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'actor_mismatch' }));
+        return;
+      }
+      if (!signature || typeof timestamp !== 'number') {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'signature_required' }));
+        return;
+      }
+      if (!Number.isFinite(timestamp) || Math.abs(Date.now() - timestamp) > 60_000) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'timestamp_skew' }));
+        return;
+      }
+      const canonical = `space-cloud-file-purge|${spaceId}|${fileId}|${purgedBy}|${timestamp}`;
+      const ok = await verifyEcdsaSignature(purgedBy, String(signature), canonical);
+      if (!ok) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'invalid_signature' }));
+        return;
+      }
+      const rows = db.exec(
+        `SELECT id, owner_space_id, folder_id, name, mime_type, size_bytes, storage_provider, storage_key, created_by_aregoland_id, created_at, mls_epoch, deletable_after, recipient_aregoland_id, recipient_user_file_id, recipient_received_at, deleted_at
+           FROM space_cloud_files WHERE id = ? AND owner_space_id = ?`,
+        [String(fileId), String(spaceId)],
+      );
+      if (!rows.length || !rows[0].values.length) {
+        res.writeHead(404, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'file_not_found' }));
+        return;
+      }
+      const file = spaceCloudFileRowToPublic(rows[0].values[0]);
+      if (!file.deleted_at) {
+        res.writeHead(409, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'not_in_trash' }));
+        return;
+      }
       try {
         const adapter = resolveSpaceCloudAdapterByProvider(
           spaceId, file.folder_id, file.storage_provider,
         );
         if (adapter) await adapter.deleteFile(file.storage_key);
       } catch (storageErr) {
-        console.error('[SpaceCloud-1222d] Storage-Löschung fehlgeschlagen:', file.storage_key, storageErr.message);
+        console.error('[SpaceCloud-1242] Purge-Storage-Löschung fehlgeschlagen:', file.storage_key, storageErr.message);
       }
       db.run(`DELETE FROM space_cloud_files WHERE id = ? AND owner_space_id = ?`, [String(fileId), spaceId]);
-      // Offene Lösch-Anfragen zur gelöschten Datei aufräumen — sonst hängen
-      // sie als Phantom in der Admin-Liste.
       try {
         db.run(`DELETE FROM space_cloud_file_delete_requests WHERE space_file_id = ?`, [String(fileId)]);
       } catch {}
@@ -10271,7 +10761,84 @@ const server = createServer(async (req, res) => {
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ ok: true }));
     } catch (err) {
-      console.error('[SpaceCloud-1222d] DELETE /space-cloud-file:', err.message);
+      console.error('[SpaceCloud-1242] POST /space-cloud-file/:id/purge:', err.message);
+      res.writeHead(400, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ error: 'invalid' }));
+    }
+    return;
+  }
+
+  // POST /space-cloud-file/trash/empty — alle Trash-Einträge endgültig löschen.
+  // Body: { space_id, purged_by, signature, timestamp }.
+  // Canonical: space-cloud-file-trash-empty|<space_id>|<purged_by>|<ts>.
+  if (req.method === 'POST' && req.url === '/space-cloud-file/trash/empty') {
+    try {
+      const callerId = req.headers['x-aregoland-id'];
+      if (!callerId) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'aregoland_id_header_required' }));
+        return;
+      }
+      const parsed = JSON.parse((await readBody(req)) || '{}');
+      const spaceId = String(parsed.space_id || '');
+      const purgedBy = String(parsed.purged_by || '');
+      const signature = parsed.signature;
+      const timestamp = parsed.timestamp;
+      if (!spaceId) {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'space_id erforderlich' }));
+        return;
+      }
+      if (!purgedBy || purgedBy !== String(callerId)) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'actor_mismatch' }));
+        return;
+      }
+      if (!signature || typeof timestamp !== 'number') {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'signature_required' }));
+        return;
+      }
+      if (!Number.isFinite(timestamp) || Math.abs(Date.now() - timestamp) > 60_000) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'timestamp_skew' }));
+        return;
+      }
+      const canonical = `space-cloud-file-trash-empty|${spaceId}|${purgedBy}|${timestamp}`;
+      const ok = await verifyEcdsaSignature(purgedBy, String(signature), canonical);
+      if (!ok) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'invalid_signature' }));
+        return;
+      }
+      const rows = db.exec(
+        `SELECT id, owner_space_id, folder_id, name, mime_type, size_bytes, storage_provider, storage_key, created_by_aregoland_id, created_at, mls_epoch, deletable_after, recipient_aregoland_id, recipient_user_file_id, recipient_received_at, deleted_at
+           FROM space_cloud_files WHERE owner_space_id = ? AND deleted_at IS NOT NULL`,
+        [String(spaceId)],
+      );
+      const files = rows.length && rows[0].values.length
+        ? rows[0].values.map(spaceCloudFileRowToPublic)
+        : [];
+      let purged = 0;
+      for (const file of files) {
+        try {
+          const adapter = resolveSpaceCloudAdapterByProvider(
+            spaceId, file.folder_id, file.storage_provider,
+          );
+          if (adapter) await adapter.deleteFile(file.storage_key);
+        } catch (storageErr) {
+          console.error('[SpaceCloud-1242] Empty-Trash-Storage-Löschung fehlgeschlagen:', file.storage_key, storageErr.message);
+        }
+        db.run(`DELETE FROM space_cloud_files WHERE id = ? AND owner_space_id = ?`, [file.id, spaceId]);
+        try {
+          db.run(`DELETE FROM space_cloud_file_delete_requests WHERE space_file_id = ?`, [file.id]);
+        } catch {}
+        purged += 1;
+      }
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ ok: true, purged }));
+    } catch (err) {
+      console.error('[SpaceCloud-1242] POST /space-cloud-file/trash/empty:', err.message);
       res.writeHead(400, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ error: 'invalid' }));
     }
@@ -10523,7 +11090,7 @@ const server = createServer(async (req, res) => {
       if (decision === 'accept') {
         // Kaskaden-Löschung: Haus-Reihe + Patient-Reihe + beide Storage-Blobs.
         const spaceFileRow = db.exec(
-          `SELECT id, owner_space_id, folder_id, name, mime_type, size_bytes, storage_provider, storage_key, created_by_aregoland_id, created_at, mls_epoch, deletable_after, recipient_aregoland_id, recipient_user_file_id, recipient_received_at
+          `SELECT id, owner_space_id, folder_id, name, mime_type, size_bytes, storage_provider, storage_key, created_by_aregoland_id, created_at, mls_epoch, deletable_after, recipient_aregoland_id, recipient_user_file_id, recipient_received_at, deleted_at
              FROM space_cloud_files WHERE id = ?`,
           [String(spaceFileId)],
         );
@@ -10546,7 +11113,7 @@ const server = createServer(async (req, res) => {
           } catch {}
           if (spaceFile.recipient_user_file_id) {
             const patientRows = db.exec(
-              `SELECT id, owner_aregoland_id, folder_id, name, mime_type, size_bytes, storage_provider, storage_key, created_at, external_url, deletable_after, source_space_id, source_space_file_id, source_space_name, received_at
+              `SELECT id, owner_aregoland_id, folder_id, name, mime_type, size_bytes, storage_provider, storage_key, created_at, external_url, deletable_after, source_space_id, source_space_file_id, source_space_name, received_at, deleted_at
                  FROM user_cloud_files WHERE id = ?`,
               [spaceFile.recipient_user_file_id],
             );

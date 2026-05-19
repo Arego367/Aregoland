@@ -59,6 +59,8 @@ export interface SpaceCloudFile {
   recipient_aregoland_id?: string | null;
   recipient_user_file_id?: string | null;
   recipient_received_at?: string | null;
+  /** 1242: ISO-Timestamp wenn die Datei im Papierkorb liegt, sonst null. */
+  deleted_at?: string | null;
 }
 
 /** 1226b: Lösch-Anfrage eines Adressaten an die Haus-Admins (Card 6.74). */
@@ -629,4 +631,78 @@ export async function deleteSpaceFile(
     }),
   });
   await jsonOrThrow(res, 'deleteSpaceFile');
+}
+
+// ── 1242: Papierkorb (Card 10.16) ──────────────────────────────────────────
+
+export async function listSpaceTrashFiles(actor: string, spaceId: string): Promise<SpaceCloudFile[]> {
+  const res = await fetch(
+    `${BASE}/space-cloud-file/trash?space_id=${encodeURIComponent(spaceId)}`,
+    { headers: { 'x-aregoland-id': actor } },
+  );
+  const data = await jsonOrThrow(res, 'listSpaceTrashFiles') as { files?: SpaceCloudFile[] };
+  return data.files ?? [];
+}
+
+export async function restoreSpaceFile(
+  signingKey: SigningKey,
+  actor: string,
+  spaceId: string,
+  fileId: string,
+): Promise<void> {
+  const timestamp = Date.now();
+  const canonical = `space-cloud-file-restore|${spaceId}|${fileId}|${actor}|${timestamp}`;
+  const signature = await signData(signingKey, canonical);
+  const res = await fetch(`${BASE}/space-cloud-file/${encodeURIComponent(fileId)}/restore`, {
+    method: 'POST',
+    headers: { ...JSON_HEADERS, 'x-aregoland-id': actor },
+    body: JSON.stringify({
+      space_id: spaceId,
+      restored_by: actor,
+      signature, timestamp,
+    }),
+  });
+  await jsonOrThrow(res, 'restoreSpaceFile');
+}
+
+export async function purgeSpaceFile(
+  signingKey: SigningKey,
+  actor: string,
+  spaceId: string,
+  fileId: string,
+): Promise<void> {
+  const timestamp = Date.now();
+  const canonical = `space-cloud-file-purge|${spaceId}|${fileId}|${actor}|${timestamp}`;
+  const signature = await signData(signingKey, canonical);
+  const res = await fetch(`${BASE}/space-cloud-file/${encodeURIComponent(fileId)}/purge`, {
+    method: 'POST',
+    headers: { ...JSON_HEADERS, 'x-aregoland-id': actor },
+    body: JSON.stringify({
+      space_id: spaceId,
+      purged_by: actor,
+      signature, timestamp,
+    }),
+  });
+  await jsonOrThrow(res, 'purgeSpaceFile');
+}
+
+export async function emptySpaceTrash(
+  signingKey: SigningKey,
+  actor: string,
+  spaceId: string,
+): Promise<{ purged: number }> {
+  const timestamp = Date.now();
+  const canonical = `space-cloud-file-trash-empty|${spaceId}|${actor}|${timestamp}`;
+  const signature = await signData(signingKey, canonical);
+  const res = await fetch(`${BASE}/space-cloud-file/trash/empty`, {
+    method: 'POST',
+    headers: { ...JSON_HEADERS, 'x-aregoland-id': actor },
+    body: JSON.stringify({
+      space_id: spaceId,
+      purged_by: actor,
+      signature, timestamp,
+    }),
+  });
+  const data = await jsonOrThrow(res, 'emptySpaceTrash') as { purged?: number };
+  return { purged: Number(data.purged) || 0 };
 }

@@ -34,6 +34,7 @@ import {
   Clock, Send, Filter, AlertTriangle, Check,
   LayoutGrid, List as ListIcon, Video as VideoIcon,
   ShieldCheck, Signature,
+  ArrowLeft, Undo2,
 } from 'lucide-react';
 import type { SigningKey } from '@/app/auth/crypto';
 import {
@@ -45,6 +46,7 @@ import {
   setSpaceFileDeletableAfter,
   getCrossOwnerUploadUrls, commitCrossOwnerFile,
   listSpaceCloudFileDeleteRequests, decideSpaceCloudFileDeleteRequest,
+  listSpaceTrashFiles, restoreSpaceFile, purgeSpaceFile, emptySpaceTrash,
   type SpaceCloudFolder, type SpaceCloudFile,
   type SpaceCloudFileDeleteRequest,
 } from '@/app/lib/space-cloud-api';
@@ -194,6 +196,14 @@ export default function SpaceCloudTab({
     saveFolderModeOverride(currentParentId, mode);
     setFolderMode(mode);
   }, [currentParentId]);
+
+  // 1242: Papierkorb-Ansicht. Spiegel des Nutzer-Wolke-Pfads — Soft-Delete-
+  // Dateien des Hauses, Restore + Purge + Alles-Leeren. Nur sichtbar für
+  // Mitglieder mit Lösch-Rolle (`canDelete`).
+  const [showTrash, setShowTrash] = useState(false);
+  const [trashFiles, setTrashFiles] = useState<SpaceCloudFile[]>([]);
+  const [trashLoading, setTrashLoading] = useState(false);
+  const [trashError, setTrashError] = useState<string | null>(null);
 
   // 1226b: Offene Lösch-Anfragen für den ganzen Raum — wird beim Reload
   // mitgeladen, Marker erscheint pro Datei.
@@ -670,6 +680,70 @@ export default function SpaceCloudTab({
     }
   }, [signingKey, actorAregolandId, spaceId, reload, t, canDeleteEntry]);
 
+  // ── 1242: Papierkorb-Aktionen ───────────────────────────────────────────
+  const reloadTrash = useCallback(async () => {
+    if (!actorAregolandId) return;
+    setTrashLoading(true);
+    setTrashError(null);
+    try {
+      const list = await listSpaceTrashFiles(actorAregolandId, spaceId);
+      setTrashFiles(list);
+    } catch (err) {
+      setTrashError(err instanceof Error ? err.message : 'load_failed');
+    } finally {
+      setTrashLoading(false);
+    }
+  }, [actorAregolandId, spaceId]);
+
+  useEffect(() => {
+    if (showTrash) void reloadTrash();
+  }, [showTrash, reloadTrash]);
+
+  const handleSpaceRestore = useCallback(async (file: SpaceCloudFile) => {
+    if (!signingKey) return;
+    setBusy(`restore-${file.id}`);
+    try {
+      await restoreSpaceFile(signingKey, actorAregolandId, spaceId, file.id);
+      await reloadTrash();
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'restore_failed';
+      setTrashError(msg.includes('folder_gone')
+        ? t('spaceCloud.trash.restoreFolderGone')
+        : t('spaceCloud.trash.restoreFailed'));
+    } finally {
+      setBusy(null);
+    }
+  }, [signingKey, actorAregolandId, spaceId, reloadTrash, t]);
+
+  const handleSpacePurge = useCallback(async (file: SpaceCloudFile) => {
+    if (!signingKey) return;
+    if (!window.confirm(t('spaceCloud.trash.confirmPurge', { name: file.name }))) return;
+    setBusy(`purge-${file.id}`);
+    try {
+      await purgeSpaceFile(signingKey, actorAregolandId, spaceId, file.id);
+      await reloadTrash();
+    } catch {
+      setTrashError(t('spaceCloud.trash.purgeFailed'));
+    } finally {
+      setBusy(null);
+    }
+  }, [signingKey, actorAregolandId, spaceId, reloadTrash, t]);
+
+  const handleSpaceEmptyTrash = useCallback(async () => {
+    if (!signingKey) return;
+    if (!window.confirm(t('spaceCloud.trash.confirmEmptyAll'))) return;
+    setBusy('empty-trash');
+    try {
+      const result = await emptySpaceTrash(signingKey, actorAregolandId, spaceId);
+      await reloadTrash();
+      setTrashError(t('spaceCloud.trash.emptyAllResult', { count: result.purged }));
+    } catch {
+      setTrashError(t('spaceCloud.trash.emptyAllFailed'));
+    } finally {
+      setBusy(null);
+    }
+  }, [signingKey, actorAregolandId, spaceId, reloadTrash, t]);
+
   const handleListKeyDown = useCallback((e: React.KeyboardEvent<HTMLUListElement>) => {
     if (entries.length === 0) return;
     if (e.key === 'ArrowDown') {
@@ -807,21 +881,132 @@ export default function SpaceCloudTab({
         aria-hidden="true"
       />
 
-      {loading && (
+      {/* 1242: Papierkorb-Ansicht. Ersetzt den normalen Listen-Render
+          komplett — Zurück-Knopf + „Alles endgültig löschen" + Trash-Liste. */}
+      {showTrash && (
+        <>
+          <div className="flex items-center justify-between gap-3 mb-2">
+            <button
+              type="button"
+              onClick={() => setShowTrash(false)}
+              aria-label={t('common.back')}
+              className="flex items-center gap-2 px-3 py-2 text-sm text-gray-200 hover:bg-white/10 rounded-lg focus-visible:ring-2 focus-visible:ring-blue-500 focus:outline-none min-h-[44px]"
+            >
+              <ArrowLeft size={16} aria-hidden="true" />
+              <span>{spaceName}</span>
+            </button>
+            {canDelete && (
+              <button
+                type="button"
+                onClick={() => void handleSpaceEmptyTrash()}
+                disabled={busy === 'empty-trash' || trashFiles.length === 0}
+                className="flex items-center gap-2 px-3 py-2 text-sm text-red-200 bg-red-900/40 hover:bg-red-900/60 disabled:opacity-40 rounded-lg focus-visible:ring-2 focus-visible:ring-red-500 focus:outline-none min-h-[44px]"
+              >
+                <Trash2 size={14} aria-hidden="true" />
+                <span>{t('spaceCloud.trash.emptyAll')}</span>
+              </button>
+            )}
+          </div>
+          <div className="mb-3 px-1">
+            <h2 className="text-base font-semibold text-white flex items-center gap-2">
+              <Trash2 size={16} className="text-gray-300" aria-hidden="true" />
+              {t('spaceCloud.trash.title')}
+            </h2>
+            <p className="text-xs text-gray-400 mt-1">{t('spaceCloud.trash.intro')}</p>
+          </div>
+          {!canDelete && (
+            <p className="text-xs text-gray-400 px-1 py-2">{t('spaceCloud.trash.noAccess')}</p>
+          )}
+          {trashError && (
+            <div role="alert" className="mb-3 p-3 bg-amber-900/40 border border-amber-700 rounded-lg text-amber-100 text-xs flex items-start justify-between gap-2">
+              <span>{trashError}</span>
+              <button
+                onClick={() => setTrashError(null)}
+                aria-label={t('common.close')}
+                className="p-1 -m-1 hover:bg-white/10 rounded focus-visible:ring-2 focus-visible:ring-blue-500 focus:outline-none"
+              >
+                <X size={14} aria-hidden="true" />
+              </button>
+            </div>
+          )}
+          {trashLoading && (
+            <div className="flex items-center justify-center py-6 gap-2 text-gray-400 text-sm">
+              <Loader2 size={16} className="animate-spin" aria-hidden="true" />
+              <span>{t('spaceCloud.trash.loading')}</span>
+            </div>
+          )}
+          {!trashLoading && trashFiles.length === 0 && (
+            <p className="text-center text-gray-400 py-6 text-sm">{t('spaceCloud.trash.empty')}</p>
+          )}
+          {!trashLoading && trashFiles.length > 0 && (
+            <ul aria-label={t('spaceCloud.trash.listAria')} className="space-y-1">
+              {trashFiles.map((file) => (
+                <li
+                  key={`trash-${file.id}`}
+                  className="flex items-center gap-3 p-3 rounded-lg bg-gray-800/60 hover:bg-gray-800 min-h-[56px]"
+                >
+                  <FileText size={20} className="text-gray-400 shrink-0" aria-hidden="true" />
+                  <div className="min-w-0 flex-1">
+                    <div className="truncate text-white text-sm">{file.name}</div>
+                    <div className="text-xs text-gray-500 space-y-0.5">
+                      <div>
+                        {formatBytes(
+                          file.mls_epoch != null
+                            ? plaintextSizeFromEncrypted(file.size_bytes ?? 0)
+                            : (file.size_bytes ?? 0),
+                        )} · {file.mime_type || 'application/octet-stream'}
+                      </div>
+                      {file.deleted_at && (
+                        <div>{t('spaceCloud.trash.deletedAt', { date: formatDateDe(file.deleted_at) })}</div>
+                      )}
+                    </div>
+                  </div>
+                  {canDelete && (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => void handleSpaceRestore(file)}
+                        disabled={busy === `restore-${file.id}`}
+                        aria-label={t('spaceCloud.trash.restoreAria', { name: file.name })}
+                        className="flex items-center gap-2 px-3 py-2 text-xs text-teal-200 bg-teal-900/40 hover:bg-teal-900/60 disabled:opacity-40 rounded-lg focus-visible:ring-2 focus-visible:ring-blue-500 focus:outline-none min-h-[44px] min-w-[44px]"
+                      >
+                        <Undo2 size={14} aria-hidden="true" />
+                        <span className="hidden sm:inline">{t('spaceCloud.trash.restore')}</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => void handleSpacePurge(file)}
+                        disabled={busy === `purge-${file.id}`}
+                        aria-label={t('spaceCloud.trash.purgeAria', { name: file.name })}
+                        className="flex items-center gap-2 px-3 py-2 text-xs text-red-200 bg-red-900/40 hover:bg-red-900/60 disabled:opacity-40 rounded-lg focus-visible:ring-2 focus-visible:ring-red-500 focus:outline-none min-h-[44px] min-w-[44px]"
+                      >
+                        <Trash2 size={14} aria-hidden="true" />
+                        <span className="hidden sm:inline">{t('spaceCloud.trash.purge')}</span>
+                      </button>
+                    </>
+                  )}
+                </li>
+              ))}
+            </ul>
+          )}
+        </>
+      )}
+
+      {!showTrash && loading && (
         <div className="flex items-center justify-center py-6 gap-2 text-gray-400 text-sm">
           <Loader2 size={16} className="animate-spin" aria-hidden="true" />
           <span>{t('spaceCloud.loading')}</span>
         </div>
       )}
 
-      {busy && (
+      {!showTrash && busy && (
         <div className="flex items-center justify-center py-2 gap-2 text-teal-300 text-xs">
           <Loader2 size={14} className="animate-spin" aria-hidden="true" />
           <span>{busy === 'upload' ? t('spaceCloud.uploading') : busy.startsWith('download-') ? t('spaceCloud.downloading') : t('spaceCloud.working')}</span>
         </div>
       )}
 
-      {error && (
+      {!showTrash && error && (
         <div role="alert" className="p-3 bg-red-900/40 border border-red-700 rounded-lg text-red-200 text-xs flex items-start justify-between gap-2">
           <span>{error}</span>
           <button
@@ -834,17 +1019,28 @@ export default function SpaceCloudTab({
         </div>
       )}
 
-      {!loading && entries.length === 0 && !filterDeletableReady && (
+      {!showTrash && !loading && entries.length === 0 && !filterDeletableReady && (
         <div className="flex flex-col items-center justify-center py-10 text-center space-y-3">
           <div className="w-16 h-16 bg-gray-800 rounded-full flex items-center justify-center text-teal-500">
             <Cloud size={32} aria-hidden="true" />
           </div>
           <h3 className="text-sm font-semibold text-white">{t('spaceCloud.emptyTitle')}</h3>
           <p className="text-gray-400 max-w-xs text-xs leading-relaxed">{t(canWrite ? 'spaceCloud.emptyHintWrite' : 'spaceCloud.emptyHintRead')}</p>
+          {currentParentId === null && canDelete && (
+            <button
+              type="button"
+              onClick={() => setShowTrash(true)}
+              aria-label={t('spaceCloud.trash.openAria')}
+              className="flex items-center gap-2 px-3 py-2 text-xs text-gray-200 bg-gray-800 hover:bg-gray-700 rounded-lg focus-visible:ring-2 focus-visible:ring-blue-500 focus:outline-none min-h-[44px]"
+            >
+              <Trash2 size={14} aria-hidden="true" />
+              <span>{t('spaceCloud.trash.title')}</span>
+            </button>
+          )}
         </div>
       )}
       {/* 1226b: Filter aktiv aber keine Treffer — eigene Erklärung. */}
-      {!loading && filterDeletableReady && entries.length === 0 && hasFilesInFolder && (
+      {!showTrash && !loading && filterDeletableReady && entries.length === 0 && hasFilesInFolder && (
         <p className="text-xs text-gray-400 px-1 py-2">{t('spaceCloud.filterDeletableReadyEmpty')}</p>
       )}
 
@@ -852,7 +1048,7 @@ export default function SpaceCloudTab({
           Wolke. Klartext-Pfad (Sub-MLS-Schwelle-Räume) und MLS-Pfad sind
           beide abgedeckt — `loadSpaceFileBlob` entscheidet pro Datei anhand
           von `mls_epoch`. */}
-      {entries.length > 0 && folderMode !== 'list' && (
+      {!showTrash && entries.length > 0 && folderMode !== 'list' && (
         <>
           {folders.length > 0 && (
             <ul aria-label={t('cloud.gallery.subfoldersAria')} className="flex flex-wrap gap-2 mb-3">
@@ -890,7 +1086,7 @@ export default function SpaceCloudTab({
         </>
       )}
 
-      {entries.length > 0 && folderMode === 'list' && (
+      {!showTrash && entries.length > 0 && folderMode === 'list' && (
         <ul
           ref={listRef}
           tabIndex={0}
@@ -899,6 +1095,22 @@ export default function SpaceCloudTab({
           onKeyDown={handleListKeyDown}
           className="space-y-1 focus-visible:ring-2 focus-visible:ring-blue-500 focus:outline-none rounded"
         >
+          {currentParentId === null && canDelete && (
+            <li className="flex items-center gap-3 p-3 rounded-lg transition-colors min-h-[56px] hover:bg-gray-800/60">
+              <button
+                type="button"
+                onClick={() => setShowTrash(true)}
+                aria-label={t('spaceCloud.trash.openAria')}
+                className="flex items-center gap-3 flex-1 min-w-0 text-left focus-visible:ring-2 focus-visible:ring-blue-500 focus:outline-none rounded -m-1 p-1"
+              >
+                <Trash2 size={20} className="text-gray-300 shrink-0" aria-hidden="true" />
+                <div className="min-w-0 flex-1">
+                  <div className="truncate text-white text-sm">{t('spaceCloud.trash.title')}</div>
+                </div>
+                <ChevronRight size={16} className="text-gray-500 shrink-0" aria-hidden="true" />
+              </button>
+            </li>
+          )}
           {entries.map((entry, i) => {
             const allowedDelete = canDeleteEntry(entry);
             return (

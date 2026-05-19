@@ -443,16 +443,35 @@ async function run() {
   assertEq(data.files.length, 0, 'file list empty after delete');
   console.log('  ✓ Liste leer nach Löschen');
 
-  // 1229a: Signaturen zur gelöschten Datei wurden vom Cleanup-Hook im
-  // DELETE /user-cloud-file mit entfernt.
+  // 1229a + 1242: Soft-Delete behält Signaturen — sie sollen beim Restore
+  // wieder gelten. Erst Purge räumt sie weg.
   {
     const sigListRes = await fetch(
       `${BASE}/file-signature?owner_type=user&owner_id=${encodeURIComponent(OWNER)}&file_id=${encodeURIComponent(fileId)}`,
       { headers: { 'x-aregoland-id': OWNER } },
     );
     const sigList = await sigListRes.json();
-    assertEq(sigList.signatures.length, 0, 'signatures cleaned up with file delete');
-    console.log('  ✓ Signatur-Cleanup beim Datei-Löschen');
+    assertEq(sigList.signatures.length, 1, 'signatures kept across soft-delete (1242)');
+    console.log('  ✓ Signaturen bleiben beim Soft-Delete erhalten');
+  }
+  // Purge → Signaturen sollten jetzt weg sein.
+  {
+    ts = Date.now();
+    canonical = `cloud-file-purge|${fileId}|${OWNER}|${ts}`;
+    sig = await signCanonical(ownerIdentity.privateKey, canonical);
+    const purgeRes = await fetch(`${BASE}/user-cloud-file/${fileId}/purge`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-aregoland-id': OWNER },
+      body: JSON.stringify({ owner: OWNER, signature: sig, timestamp: ts }),
+    });
+    assertEq(purgeRes.status, 200, 'purge after soft-delete status');
+    const sigListRes = await fetch(
+      `${BASE}/file-signature?owner_type=user&owner_id=${encodeURIComponent(OWNER)}&file_id=${encodeURIComponent(fileId)}`,
+      { headers: { 'x-aregoland-id': OWNER } },
+    );
+    const sigList = await sigListRes.json();
+    assertEq(sigList.signatures.length, 0, 'signatures cleaned up with file purge');
+    console.log('  ✓ Signatur-Cleanup beim Purge');
   }
 
   // ── 6) Subtree-Löschung — Datei + zwei Ordner-Ebenen ────────────────────
@@ -487,6 +506,8 @@ async function run() {
   assertEq(res.status, 200, 'DELETE folder cascade status');
   data = await res.json();
   assertEq(data.deleted_folders, 2, 'cascade deletes 2 folders');
+  // 1242: urlaub.jpg wurde im Block 5 endgültig gepurged — nur tree.bin
+  // bleibt für den Cascade-Test.
   assertEq(data.deleted_files, 1, 'cascade deletes 1 file');
   console.log('  ✓ Kaskadierende Löschung (2 Ordner + 1 Datei)');
 
@@ -1038,7 +1059,9 @@ async function run() {
   assertEq((await res.json()).error, 'owner_mismatch', 'owner_mismatch error');
   console.log('  ✓ 1226a: Negativ — Fremd-Replica-Versuch → 401');
 
-  // 11h) DELETE der Datei räumt Replicas mit weg
+  // 11h) DELETE = Soft-Delete (1242): Datei landet im Papierkorb, Replicas
+  // bleiben bewusst stehen — sonst wären sie nach Restore weg. Erst Purge
+  // räumt die Replica-Reihen mit aus.
   cts = Date.now();
   ccanon = `cloud-file-delete|${repFileId}|${OWNER}|${cts}`;
   csig = await signCanonical(ownerIdentity.privateKey, ccanon);
@@ -1047,12 +1070,29 @@ async function run() {
     headers: { 'Content-Type': 'application/json', 'x-aregoland-id': OWNER },
     body: JSON.stringify({ owner: OWNER, signature: csig, timestamp: cts }),
   });
-  assertEq(res.status, 200, 'DELETE replica-file status');
+  assertEq(res.status, 200, 'DELETE replica-file status (soft-delete)');
+  // Nach Soft-Delete: GET /replicas antwortet weiter — die Datei existiert
+  // weiter in der DB, nur `deleted_at` ist gesetzt.
   res = await fetch(`${BASE}/user-cloud-file/replicas?file_id=${encodeURIComponent(repFileId)}`, {
     headers: { 'x-aregoland-id': OWNER },
   });
-  assertEq(res.status, 404, 'replicas GET after delete → 404 (file_not_found)');
-  console.log('  ✓ 1226a: DELETE der Datei räumt Replicas mit weg (404 auf GET)');
+  assertEq(res.status, 200, 'replicas GET after soft-delete → 200 (file still in trash)');
+
+  // 11i) Purge räumt jetzt Replicas + DB-Eintrag.
+  cts = Date.now();
+  ccanon = `cloud-file-purge|${repFileId}|${OWNER}|${cts}`;
+  csig = await signCanonical(ownerIdentity.privateKey, ccanon);
+  res = await fetch(`${BASE}/user-cloud-file/${repFileId}/purge`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'x-aregoland-id': OWNER },
+    body: JSON.stringify({ owner: OWNER, signature: csig, timestamp: cts }),
+  });
+  assertEq(res.status, 200, 'purge replica-file status');
+  res = await fetch(`${BASE}/user-cloud-file/replicas?file_id=${encodeURIComponent(repFileId)}`, {
+    headers: { 'x-aregoland-id': OWNER },
+  });
+  assertEq(res.status, 404, 'replicas GET after purge → 404 (file_not_found)');
+  console.log('  ✓ 1226a/1242: Purge räumt Replicas mit weg (404 auf GET)');
 
   // ── 12) Aufgabe 1227a: Aregoland-Desktop-Adapter (PC-Wolke) ──────────────
   //
@@ -1151,6 +1191,234 @@ async function run() {
   const desktopTestBody = await res.json();
   assertEq(desktopTestBody.ok, true, '1227a: aregoland-desktop test-connection ok=true');
   console.log('  ✓ 1227a: test-connection aregoland-desktop → ok=true');
+
+  // ── Block 13 — Aufgabe 1242: Papierkorb (Soft-Delete + Restore + Purge) ──
+  console.log('\n[Block 13] 1242: Papierkorb-Pfad');
+
+  // Neuen Top-Ordner + Unterordner für isolierten Trash-Test.
+  let tts = Date.now();
+  const trashTopName = `Trash-Top-${tts}`;
+  let tcanon = `cloud-folder-create|${OWNER}|${trashTopName}||${tts}`;
+  let tsig = await signCanonical(ownerIdentity.privateKey, tcanon);
+  res = await fetch(`${BASE}/user-cloud-folder`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'x-aregoland-id': OWNER },
+    body: JSON.stringify({
+      owner: OWNER, name: trashTopName, parent_folder_id: null,
+      signature: tsig, timestamp: tts,
+    }),
+  });
+  assertEq(res.status, 200, '1242: top folder create status');
+  const trashTop = (await res.json()).folder;
+
+  // Datei in den Top-Ordner committen (commit-only — Null-Adapter).
+  tts = Date.now();
+  const trashFileId = `cfile-trash-${tts}`;
+  const trashStorageKey = `user-cloud/${OWNER}/${trashFileId}`;
+  tcanon = `cloud-file-commit|${OWNER}|${trashFileId}|${trashTop.id}|${trashStorageKey}|||${tts}`;
+  tsig = await signCanonical(ownerIdentity.privateKey, tcanon);
+  res = await fetch(`${BASE}/user-cloud-file/commit`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'x-aregoland-id': OWNER },
+    body: JSON.stringify({
+      owner: OWNER, file_id: trashFileId, folder_id: trashTop.id,
+      name: 'trash-mich.txt', mime_type: 'text/plain', size_bytes: 42,
+      storage_key: trashStorageKey, storage_provider: '',
+      signature: tsig, timestamp: tts,
+    }),
+  });
+  assertEq(res.status, 200, '1242: commit status');
+  console.log('  ✓ 1242: Test-Datei committed');
+
+  // Trash-Liste sollte leer sein.
+  res = await fetch(`${BASE}/user-cloud-file/trash`, {
+    headers: { 'x-aregoland-id': OWNER },
+  });
+  assertJsonContentType(res, '1242: trash empty');
+  assertEq(res.status, 200, '1242: trash empty status');
+  let trashData = await res.json();
+  assertEq(trashData.files.length, 0, '1242: trash empty before delete');
+  console.log('  ✓ 1242: Papierkorb leer vor Soft-Delete');
+
+  // DELETE = Soft-Delete in den Papierkorb.
+  tts = Date.now();
+  tcanon = `cloud-file-delete|${trashFileId}|${OWNER}|${tts}`;
+  tsig = await signCanonical(ownerIdentity.privateKey, tcanon);
+  res = await fetch(`${BASE}/user-cloud-file/${trashFileId}`, {
+    method: 'DELETE',
+    headers: { 'Content-Type': 'application/json', 'x-aregoland-id': OWNER },
+    body: JSON.stringify({ owner: OWNER, signature: tsig, timestamp: tts }),
+  });
+  assertEq(res.status, 200, '1242: soft-delete status');
+  const softDeleteBody = await res.json();
+  assertTrue(typeof softDeleteBody.deleted_at === 'string', '1242: deleted_at in response');
+  console.log('  ✓ 1242: Soft-Delete via DELETE-Endpoint');
+
+  // Normale Listen-Endpoint sollte die Datei jetzt NICHT mehr zeigen.
+  res = await fetch(`${BASE}/user-cloud-file?folder_id=${encodeURIComponent(trashTop.id)}`, {
+    headers: { 'x-aregoland-id': OWNER },
+  });
+  trashData = await res.json();
+  assertEq(trashData.files.length, 0, '1242: file gone from normal list');
+  console.log('  ✓ 1242: Normale Liste filtert Soft-Delete-Eintrag');
+
+  // Trash-Liste sollte die Datei zeigen.
+  res = await fetch(`${BASE}/user-cloud-file/trash`, {
+    headers: { 'x-aregoland-id': OWNER },
+  });
+  trashData = await res.json();
+  assertEq(trashData.files.length, 1, '1242: file in trash');
+  assertEq(trashData.files[0].id, trashFileId, '1242: trash file id matches');
+  assertTrue(typeof trashData.files[0].deleted_at === 'string', '1242: trash row has deleted_at');
+  console.log('  ✓ 1242: Papierkorb-Liste zeigt Eintrag');
+
+  // Erneutes DELETE auf den Trash-Eintrag → 409 already_in_trash.
+  tts = Date.now();
+  tcanon = `cloud-file-delete|${trashFileId}|${OWNER}|${tts}`;
+  tsig = await signCanonical(ownerIdentity.privateKey, tcanon);
+  res = await fetch(`${BASE}/user-cloud-file/${trashFileId}`, {
+    method: 'DELETE',
+    headers: { 'Content-Type': 'application/json', 'x-aregoland-id': OWNER },
+    body: JSON.stringify({ owner: OWNER, signature: tsig, timestamp: tts }),
+  });
+  assertEq(res.status, 409, '1242: re-delete in trash → 409');
+  console.log('  ✓ 1242: Doppel-Delete von Trash-Eintrag → 409');
+
+  // Restore — Datei zurück.
+  tts = Date.now();
+  tcanon = `cloud-file-restore|${trashFileId}|${OWNER}|${tts}`;
+  tsig = await signCanonical(ownerIdentity.privateKey, tcanon);
+  res = await fetch(`${BASE}/user-cloud-file/${trashFileId}/restore`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'x-aregoland-id': OWNER },
+    body: JSON.stringify({ owner: OWNER, signature: tsig, timestamp: tts }),
+  });
+  assertJsonContentType(res, '1242: restore');
+  assertEq(res.status, 200, '1242: restore status');
+  console.log('  ✓ 1242: Restore-Endpoint');
+
+  // Trash leer, normale Liste hat die Datei wieder.
+  res = await fetch(`${BASE}/user-cloud-file/trash`, {
+    headers: { 'x-aregoland-id': OWNER },
+  });
+  trashData = await res.json();
+  assertEq(trashData.files.length, 0, '1242: trash empty after restore');
+  res = await fetch(`${BASE}/user-cloud-file?folder_id=${encodeURIComponent(trashTop.id)}`, {
+    headers: { 'x-aregoland-id': OWNER },
+  });
+  trashData = await res.json();
+  assertEq(trashData.files.length, 1, '1242: normal list has file after restore');
+  console.log('  ✓ 1242: Restore stellt Datei in normaler Liste wieder her');
+
+  // Restore auf nicht-im-Trash-Datei → 409 not_in_trash.
+  tts = Date.now();
+  tcanon = `cloud-file-restore|${trashFileId}|${OWNER}|${tts}`;
+  tsig = await signCanonical(ownerIdentity.privateKey, tcanon);
+  res = await fetch(`${BASE}/user-cloud-file/${trashFileId}/restore`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'x-aregoland-id': OWNER },
+    body: JSON.stringify({ owner: OWNER, signature: tsig, timestamp: tts }),
+  });
+  assertEq(res.status, 409, '1242: restore active file → 409');
+  console.log('  ✓ 1242: Restore auf aktive Datei → 409');
+
+  // Erneut Soft-Delete + jetzt endgültig per Purge.
+  tts = Date.now();
+  tcanon = `cloud-file-delete|${trashFileId}|${OWNER}|${tts}`;
+  tsig = await signCanonical(ownerIdentity.privateKey, tcanon);
+  res = await fetch(`${BASE}/user-cloud-file/${trashFileId}`, {
+    method: 'DELETE',
+    headers: { 'Content-Type': 'application/json', 'x-aregoland-id': OWNER },
+    body: JSON.stringify({ owner: OWNER, signature: tsig, timestamp: tts }),
+  });
+  assertEq(res.status, 200, '1242: re-soft-delete status');
+
+  // Purge auf aktive Datei → wir testen erst Purge-Fail-Pfad mit anderer ID.
+  tts = Date.now();
+  tcanon = `cloud-file-purge|nope-fake-id|${OWNER}|${tts}`;
+  tsig = await signCanonical(ownerIdentity.privateKey, tcanon);
+  res = await fetch(`${BASE}/user-cloud-file/nope-fake-id/purge`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'x-aregoland-id': OWNER },
+    body: JSON.stringify({ owner: OWNER, signature: tsig, timestamp: tts }),
+  });
+  assertEq(res.status, 404, '1242: purge unknown file → 404');
+  console.log('  ✓ 1242: Purge auf unbekannte file_id → 404');
+
+  // Echter Purge.
+  tts = Date.now();
+  tcanon = `cloud-file-purge|${trashFileId}|${OWNER}|${tts}`;
+  tsig = await signCanonical(ownerIdentity.privateKey, tcanon);
+  res = await fetch(`${BASE}/user-cloud-file/${trashFileId}/purge`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'x-aregoland-id': OWNER },
+    body: JSON.stringify({ owner: OWNER, signature: tsig, timestamp: tts }),
+  });
+  assertJsonContentType(res, '1242: purge');
+  assertEq(res.status, 200, '1242: purge status');
+  console.log('  ✓ 1242: Purge endgültig');
+
+  // Trash sollte leer sein, GET file_not_found.
+  res = await fetch(`${BASE}/user-cloud-file/trash`, {
+    headers: { 'x-aregoland-id': OWNER },
+  });
+  trashData = await res.json();
+  assertEq(trashData.files.length, 0, '1242: trash empty after purge');
+  console.log('  ✓ 1242: Papierkorb leer nach Purge');
+
+  // empty-trash: weitere Datei reinwerfen, dann mit /trash/empty wegmachen.
+  tts = Date.now();
+  const trashFileId2 = `cfile-trash-${tts}-b`;
+  const trashStorageKey2 = `user-cloud/${OWNER}/${trashFileId2}`;
+  tcanon = `cloud-file-commit|${OWNER}|${trashFileId2}|${trashTop.id}|${trashStorageKey2}|||${tts}`;
+  tsig = await signCanonical(ownerIdentity.privateKey, tcanon);
+  res = await fetch(`${BASE}/user-cloud-file/commit`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'x-aregoland-id': OWNER },
+    body: JSON.stringify({
+      owner: OWNER, file_id: trashFileId2, folder_id: trashTop.id,
+      name: 'mass-trash.txt', mime_type: 'text/plain', size_bytes: 7,
+      storage_key: trashStorageKey2, storage_provider: '',
+      signature: tsig, timestamp: tts,
+    }),
+  });
+  assertEq(res.status, 200, '1242: second commit status');
+  tts = Date.now();
+  tcanon = `cloud-file-delete|${trashFileId2}|${OWNER}|${tts}`;
+  tsig = await signCanonical(ownerIdentity.privateKey, tcanon);
+  res = await fetch(`${BASE}/user-cloud-file/${trashFileId2}`, {
+    method: 'DELETE',
+    headers: { 'Content-Type': 'application/json', 'x-aregoland-id': OWNER },
+    body: JSON.stringify({ owner: OWNER, signature: tsig, timestamp: tts }),
+  });
+  assertEq(res.status, 200, '1242: second soft-delete status');
+
+  // empty-trash.
+  tts = Date.now();
+  tcanon = `cloud-file-trash-empty|${OWNER}|${tts}`;
+  tsig = await signCanonical(ownerIdentity.privateKey, tcanon);
+  res = await fetch(`${BASE}/user-cloud-file/trash/empty`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'x-aregoland-id': OWNER },
+    body: JSON.stringify({ owner: OWNER, signature: tsig, timestamp: tts }),
+  });
+  assertJsonContentType(res, '1242: trash/empty');
+  assertEq(res.status, 200, '1242: trash/empty status');
+  const emptyBody = await res.json();
+  assertTrue(typeof emptyBody.purged === 'number' && emptyBody.purged >= 1, '1242: purged count');
+  console.log('  ✓ 1242: trash/empty');
+
+  // Negativ — falsche Signatur auf restore.
+  tts = Date.now();
+  tcanon = `cloud-file-restore|nope|${OWNER}|${tts}`;
+  tsig = await signCanonical(ownerIdentity.privateKey, tcanon);
+  res = await fetch(`${BASE}/user-cloud-file/${trashFileId}/restore`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'x-aregoland-id': OWNER },
+    body: JSON.stringify({ owner: OWNER, signature: tsig, timestamp: tts }),
+  });
+  assertEq(res.status, 401, '1242: restore wrong-signature → 401');
+  console.log('  ✓ 1242: Restore wrong-signature → 401');
 }
 
 let failed = false;

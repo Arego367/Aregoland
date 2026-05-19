@@ -420,8 +420,11 @@ async function run() {
   assertEq(res.status, 200, 'DELETE folder cascade status');
   data = await res.json();
   assertEq(data.deleted_folders, 2, 'cascade deletes 2 folders');
-  assertEq(data.deleted_files, 1, 'cascade deletes 1 file');
-  console.log('  ✓ Kaskadierende Löschung (2 Ordner + 1 Datei)');
+  // 1242: Folder-Delete kaskadiert über alle Files (aktiv + im Trash).
+  // Der vorige Block hat zuerst eine Datei via Soft-Delete in den Papierkorb
+  // gelegt und dann eine zweite reincommitted — also 2 Files im Subtree.
+  assertEq(data.deleted_files, 2, 'cascade deletes 2 files');
+  console.log('  ✓ Kaskadierende Löschung (2 Ordner + 2 Dateien inkl. Trash-Reste)');
 
   // MLS-Top-Ordner mit 1 Datei (mls_epoch=7) ebenfalls cascadieren.
   ts = Date.now();
@@ -688,6 +691,193 @@ async function run() {
   assertEq(res.status, 401, 'space commit provider-spoof status');
   assertEq((await res.json()).error, 'invalid_signature', 'space commit provider-spoof error');
   console.log('  ✓ Space-Chain: Provider-Spoof bei alter Signatur scheitert');
+
+  // ── Block 9 — Aufgabe 1242: Papierkorb für Haus-Wolke ───────────────────
+  console.log('\n[Block 9] 1242: Haus-Wolke Papierkorb');
+
+  let tts = Date.now();
+  let tcanon = `space-cloud-folder-create|${SPACE_ID}|${FOUNDER}|Trash-Test||${tts}`;
+  let tsig = await signCanonical(founderIdent.privateKey, tcanon);
+  res = await fetch(`${BASE}/space-cloud-folder`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'x-aregoland-id': FOUNDER },
+    body: JSON.stringify({
+      space_id: SPACE_ID, created_by: FOUNDER, name: 'Trash-Test',
+      parent_folder_id: null, signature: tsig, timestamp: tts,
+    }),
+  });
+  assertEq(res.status, 200, '1242 space: top folder create status');
+  const tTop = (await res.json()).folder;
+
+  // Datei committen (Klartext-Pfad, mls_epoch = null).
+  tts = Date.now();
+  const tFileId = `scfile-trash-${tts}`;
+  const tStorageKey = `space-cloud/${SPACE_ID}/${tFileId}`;
+  tcanon = `space-cloud-file-commit|${SPACE_ID}|${FOUNDER}|${tFileId}|${tTop.id}|${tStorageKey}||||${tts}`;
+  tsig = await signCanonical(founderIdent.privateKey, tcanon);
+  res = await fetch(`${BASE}/space-cloud-file/commit`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'x-aregoland-id': FOUNDER },
+    body: JSON.stringify({
+      space_id: SPACE_ID, committed_by: FOUNDER, file_id: tFileId,
+      folder_id: tTop.id, name: 'haus-trash.txt',
+      mime_type: 'text/plain', size_bytes: 9,
+      storage_key: tStorageKey, storage_provider: '',
+      signature: tsig, timestamp: tts,
+    }),
+  });
+  assertEq(res.status, 200, '1242 space: commit status');
+
+  // Trash leer.
+  res = await fetch(`${BASE}/space-cloud-file/trash?space_id=${encodeURIComponent(SPACE_ID)}`, {
+    headers: { 'x-aregoland-id': FOUNDER },
+  });
+  assertJsonContentType(res, '1242 space: trash empty');
+  assertEq(res.status, 200, '1242 space: trash empty status');
+  let tData = await res.json();
+  assertEq(tData.files.length, 0, '1242 space: trash empty before delete');
+  console.log('  ✓ 1242 space: Papierkorb leer vor Soft-Delete');
+
+  // DELETE = Soft-Delete.
+  tts = Date.now();
+  tcanon = `space-cloud-file-delete|${SPACE_ID}|${tFileId}|${FOUNDER}|${tts}`;
+  tsig = await signCanonical(founderIdent.privateKey, tcanon);
+  res = await fetch(`${BASE}/space-cloud-file/${tFileId}`, {
+    method: 'DELETE',
+    headers: { 'Content-Type': 'application/json', 'x-aregoland-id': FOUNDER },
+    body: JSON.stringify({
+      space_id: SPACE_ID, deleted_by: FOUNDER,
+      signature: tsig, timestamp: tts,
+    }),
+  });
+  assertEq(res.status, 200, '1242 space: soft-delete status');
+  const softBody = await res.json();
+  assertTrue(typeof softBody.deleted_at === 'string', '1242 space: deleted_at in response');
+  console.log('  ✓ 1242 space: Soft-Delete via DELETE');
+
+  // Normale Liste leer.
+  res = await fetch(`${BASE}/space-cloud-file?space_id=${encodeURIComponent(SPACE_ID)}&folder_id=${encodeURIComponent(tTop.id)}`, {
+    headers: { 'x-aregoland-id': FOUNDER },
+  });
+  tData = await res.json();
+  assertEq(tData.files.length, 0, '1242 space: file gone from normal list');
+  console.log('  ✓ 1242 space: Normale Liste filtert');
+
+  // Trash hat den Eintrag.
+  res = await fetch(`${BASE}/space-cloud-file/trash?space_id=${encodeURIComponent(SPACE_ID)}`, {
+    headers: { 'x-aregoland-id': FOUNDER },
+  });
+  tData = await res.json();
+  assertEq(tData.files.length, 1, '1242 space: file in trash');
+  assertEq(tData.files[0].id, tFileId, '1242 space: trash file id matches');
+  console.log('  ✓ 1242 space: Papierkorb zeigt Eintrag');
+
+  // Restore.
+  tts = Date.now();
+  tcanon = `space-cloud-file-restore|${SPACE_ID}|${tFileId}|${FOUNDER}|${tts}`;
+  tsig = await signCanonical(founderIdent.privateKey, tcanon);
+  res = await fetch(`${BASE}/space-cloud-file/${tFileId}/restore`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'x-aregoland-id': FOUNDER },
+    body: JSON.stringify({
+      space_id: SPACE_ID, restored_by: FOUNDER,
+      signature: tsig, timestamp: tts,
+    }),
+  });
+  assertJsonContentType(res, '1242 space: restore');
+  assertEq(res.status, 200, '1242 space: restore status');
+  console.log('  ✓ 1242 space: Restore');
+
+  res = await fetch(`${BASE}/space-cloud-file?space_id=${encodeURIComponent(SPACE_ID)}&folder_id=${encodeURIComponent(tTop.id)}`, {
+    headers: { 'x-aregoland-id': FOUNDER },
+  });
+  tData = await res.json();
+  assertEq(tData.files.length, 1, '1242 space: file back in normal list after restore');
+  console.log('  ✓ 1242 space: Restore stellt in normaler Liste wieder her');
+
+  // Wieder soft-deleten, dann Purge.
+  tts = Date.now();
+  tcanon = `space-cloud-file-delete|${SPACE_ID}|${tFileId}|${FOUNDER}|${tts}`;
+  tsig = await signCanonical(founderIdent.privateKey, tcanon);
+  res = await fetch(`${BASE}/space-cloud-file/${tFileId}`, {
+    method: 'DELETE',
+    headers: { 'Content-Type': 'application/json', 'x-aregoland-id': FOUNDER },
+    body: JSON.stringify({
+      space_id: SPACE_ID, deleted_by: FOUNDER,
+      signature: tsig, timestamp: tts,
+    }),
+  });
+  assertEq(res.status, 200, '1242 space: re-soft-delete');
+
+  tts = Date.now();
+  tcanon = `space-cloud-file-purge|${SPACE_ID}|${tFileId}|${FOUNDER}|${tts}`;
+  tsig = await signCanonical(founderIdent.privateKey, tcanon);
+  res = await fetch(`${BASE}/space-cloud-file/${tFileId}/purge`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'x-aregoland-id': FOUNDER },
+    body: JSON.stringify({
+      space_id: SPACE_ID, purged_by: FOUNDER,
+      signature: tsig, timestamp: tts,
+    }),
+  });
+  assertJsonContentType(res, '1242 space: purge');
+  assertEq(res.status, 200, '1242 space: purge status');
+  console.log('  ✓ 1242 space: Purge');
+
+  res = await fetch(`${BASE}/space-cloud-file/trash?space_id=${encodeURIComponent(SPACE_ID)}`, {
+    headers: { 'x-aregoland-id': FOUNDER },
+  });
+  tData = await res.json();
+  assertEq(tData.files.length, 0, '1242 space: trash empty after purge');
+  console.log('  ✓ 1242 space: Papierkorb leer nach Purge');
+
+  // empty-trash mit weiterem Eintrag.
+  tts = Date.now();
+  const tFileId2 = `scfile-trash-${tts}-b`;
+  const tStorageKey2 = `space-cloud/${SPACE_ID}/${tFileId2}`;
+  tcanon = `space-cloud-file-commit|${SPACE_ID}|${FOUNDER}|${tFileId2}|${tTop.id}|${tStorageKey2}||||${tts}`;
+  tsig = await signCanonical(founderIdent.privateKey, tcanon);
+  res = await fetch(`${BASE}/space-cloud-file/commit`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'x-aregoland-id': FOUNDER },
+    body: JSON.stringify({
+      space_id: SPACE_ID, committed_by: FOUNDER, file_id: tFileId2,
+      folder_id: tTop.id, name: 'haus-mass.txt',
+      mime_type: 'text/plain', size_bytes: 3,
+      storage_key: tStorageKey2, storage_provider: '',
+      signature: tsig, timestamp: tts,
+    }),
+  });
+  assertEq(res.status, 200, '1242 space: second commit');
+  tts = Date.now();
+  tcanon = `space-cloud-file-delete|${SPACE_ID}|${tFileId2}|${FOUNDER}|${tts}`;
+  tsig = await signCanonical(founderIdent.privateKey, tcanon);
+  res = await fetch(`${BASE}/space-cloud-file/${tFileId2}`, {
+    method: 'DELETE',
+    headers: { 'Content-Type': 'application/json', 'x-aregoland-id': FOUNDER },
+    body: JSON.stringify({
+      space_id: SPACE_ID, deleted_by: FOUNDER,
+      signature: tsig, timestamp: tts,
+    }),
+  });
+  assertEq(res.status, 200, '1242 space: second soft-delete');
+
+  tts = Date.now();
+  tcanon = `space-cloud-file-trash-empty|${SPACE_ID}|${FOUNDER}|${tts}`;
+  tsig = await signCanonical(founderIdent.privateKey, tcanon);
+  res = await fetch(`${BASE}/space-cloud-file/trash/empty`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'x-aregoland-id': FOUNDER },
+    body: JSON.stringify({
+      space_id: SPACE_ID, purged_by: FOUNDER,
+      signature: tsig, timestamp: tts,
+    }),
+  });
+  assertJsonContentType(res, '1242 space: trash/empty');
+  assertEq(res.status, 200, '1242 space: trash/empty status');
+  const sEmpty = await res.json();
+  assertTrue(typeof sEmpty.purged === 'number' && sEmpty.purged >= 1, '1242 space: purged count');
+  console.log('  ✓ 1242 space: trash/empty');
 }
 
 let failed = false;
