@@ -22,7 +22,7 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { FileText, Image as ImageIcon, Loader2, Play, X } from 'lucide-react';
+import { FileText, Image as ImageIcon, Loader2, Play, Tag as TagIcon, X } from 'lucide-react';
 
 export interface GalleryFileItem {
   id: string;
@@ -30,6 +30,8 @@ export interface GalleryFileItem {
   mime: string;
   /** ISO-String oder Unix-Millisekunden. */
   createdAt?: string | number | null;
+  /** 1253b: Schlagwörter pro Datei (Card 10.18). */
+  tags?: string[];
 }
 
 export type GalleryMode = 'gallery' | 'video-gallery';
@@ -347,6 +349,23 @@ function GalleryTile({ file, state, isVideoMode, onIntersect, onActivate, render
           </div>
         )}
       </div>
+      {/* 1253b: Tag-Chips unter dem Datei-Namen, gleiches Pattern wie List-View. */}
+      {file.tags && file.tags.length > 0 && (
+        <div
+          className="mt-1 px-1 flex flex-wrap gap-1"
+          aria-label={t('cloud.tags.listAria') as string}
+        >
+          {file.tags.map((tag) => (
+            <span
+              key={tag}
+              className="inline-flex items-center gap-1 rounded-full bg-teal-500/10 px-1.5 py-0.5 text-[10px] text-teal-200 border border-teal-500/20"
+            >
+              <TagIcon size={9} aria-hidden="true" />
+              {tag}
+            </span>
+          ))}
+        </div>
+      )}
       {state.error && (
         <p className="text-[10px] text-red-400 px-1 truncate" title={state.error}>
           {state.error}

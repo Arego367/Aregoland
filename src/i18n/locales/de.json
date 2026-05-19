@@ -1407,6 +1407,29 @@
         "invalidValue": "Bitte eine ganze Zahl größer als 0 eingeben."
       }
     },
+    "tags": {
+      "menu": "Schlagwörter",
+      "title": "Schlagwörter — „{{name}}\"",
+      "close": "Schließen",
+      "intro": "Schlagwörter helfen dir, Dateien wiederzufinden. Beispiele: Reise 2025, Akte Müller, Urkunden. Jede Datei kann beliebig viele Schlagwörter haben.",
+      "addLabel": "Neues Schlagwort",
+      "placeholder": "z.B. Reise 2025",
+      "add": "Hinzufügen",
+      "currentLabel": "Aktuell ({{count}})",
+      "empty": "Noch keine Schlagwörter.",
+      "listAria": "Schlagwörter-Liste",
+      "removeAria": "Schlagwort „{{tag}}\" entfernen",
+      "save": "Speichern",
+      "saving": "Speichere …",
+      "cancel": "Abbrechen",
+      "errorTooLong": "Schlagwort zu lang (max. {{max}} Zeichen).",
+      "errorInvalidChar": "Schlagwort darf kein „,\" oder „|\" enthalten.",
+      "errorDuplicate": "Schlagwort gibt's schon.",
+      "errorTooMany": "Höchstens {{max}} Schlagwörter pro Datei.",
+      "filterPlaceholder": "Schlagwort suchen (mehrere mit Komma trennen)",
+      "filterAria": "Schlagwort-Filter",
+      "filterClear": "Filter löschen"
+    },
     "gallery": {
       "modePickerAria": "Anzeige-Modus für diesen Ordner",
       "modeList": "Liste",

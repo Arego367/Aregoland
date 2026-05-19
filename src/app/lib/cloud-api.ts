@@ -64,6 +64,8 @@ export interface CloudFile {
   /** 1243: Per-Datei-Retention-Override. null = Default aus den Settings. */
   retention_mode?: 'all' | 'count' | 'days' | null;
   retention_value?: number | null;
+  /** 1253: Freie Schlagwörter pro Datei (Card 10.18). */
+  tags?: string[];
 }
 
 // ── 1243: Versionierung (Card 10.17) ────────────────────────────────────────
@@ -123,9 +125,17 @@ export async function listFolders(owner: string, parentFolderId: string | null):
   return Array.isArray(data.folders) ? data.folders : [];
 }
 
-export async function listFiles(owner: string, folderId: string): Promise<CloudFile[]> {
-  const url = `${BASE}/user-cloud-file?folder_id=${encodeURIComponent(folderId)}`;
-  const res = await fetch(url, { headers: { 'x-aregoland-id': owner } });
+export async function listFiles(
+  owner: string,
+  folderId: string,
+  tagFilter?: string,
+): Promise<CloudFile[]> {
+  const params = new URLSearchParams({ folder_id: folderId });
+  const trimmedTag = (tagFilter ?? '').trim();
+  if (trimmedTag) params.set('tag', trimmedTag);
+  const res = await fetch(`${BASE}/user-cloud-file?${params.toString()}`, {
+    headers: { 'x-aregoland-id': owner },
+  });
   const data = await jsonOrThrow(res, 'listFiles') as { files?: CloudFile[] };
   return Array.isArray(data.files) ? data.files : [];
 }
@@ -313,6 +323,94 @@ export async function setUserFileDeletableAfter(
   );
   const data = await jsonOrThrow(res, 'setUserFileDeletableAfter') as { file: CloudFile };
   return data.file;
+}
+
+// ── 1253: Tags pro Datei (Card 10.18) ──────────────────────────────────
+// Server-Schicht aus 1253a kennt nur Add/Remove pro Tag — siehe
+// `POST /user-cloud-file/:id/tag` und `DELETE /user-cloud-file/:id/tag/:tag`.
+// Die UI macht eine kurze Sequenz von Aufrufen (siehe `setFileTags` unten).
+
+export async function addFileTag(
+  signingKey: SigningKey,
+  owner: string,
+  fileId: string,
+  tag: string,
+): Promise<string[]> {
+  const trimmed = tag.trim();
+  if (!trimmed) throw new Error('addFileTag: empty tag');
+  const timestamp = Date.now();
+  const canonical = `cloud-file-tag-add|${fileId}|${owner}|${trimmed}|${timestamp}`;
+  const signature = await signData(signingKey, canonical);
+  const res = await fetch(
+    `${BASE}/user-cloud-file/${encodeURIComponent(fileId)}/tag`,
+    {
+      method: 'POST',
+      headers: { ...JSON_HEADERS, 'x-aregoland-id': owner },
+      body: JSON.stringify({ owner, tag: trimmed, signature, timestamp }),
+    },
+  );
+  const data = await jsonOrThrow(res, 'addFileTag') as { tags?: string[] };
+  return Array.isArray(data.tags) ? data.tags : [];
+}
+
+export async function removeFileTag(
+  signingKey: SigningKey,
+  owner: string,
+  fileId: string,
+  tag: string,
+): Promise<string[]> {
+  const trimmed = tag.trim();
+  if (!trimmed) throw new Error('removeFileTag: empty tag');
+  const timestamp = Date.now();
+  const canonical = `cloud-file-tag-remove|${fileId}|${owner}|${trimmed}|${timestamp}`;
+  const signature = await signData(signingKey, canonical);
+  const res = await fetch(
+    `${BASE}/user-cloud-file/${encodeURIComponent(fileId)}/tag/${encodeURIComponent(trimmed)}`,
+    {
+      method: 'DELETE',
+      headers: { ...JSON_HEADERS, 'x-aregoland-id': owner },
+      body: JSON.stringify({ owner, signature, timestamp }),
+    },
+  );
+  const data = await jsonOrThrow(res, 'removeFileTag') as { tags?: string[] };
+  return Array.isArray(data.tags) ? data.tags : [];
+}
+
+// Diff-basierter Wrapper für das Bearbeiten-Sheet. Vergleicht Alt- und
+// Neu-Liste (Trim + case-insensitiver Vergleich), löscht entfernte Tags
+// zuerst und legt neue dann an. Liefert die Server-Liste vom letzten
+// erfolgreichen Aufruf zurück, oder die neue Soll-Liste wenn es nichts
+// zu tun gab.
+export async function setFileTags(
+  signingKey: SigningKey,
+  owner: string,
+  fileId: string,
+  oldTags: ReadonlyArray<string>,
+  newTags: ReadonlyArray<string>,
+): Promise<string[]> {
+  const norm = (s: string) => s.trim().toLowerCase();
+  const oldLower = new Map<string, string>();
+  for (const t of oldTags) oldLower.set(norm(t), t.trim());
+  const newLower = new Map<string, string>();
+  for (const t of newTags) newLower.set(norm(t), t.trim());
+
+  const toRemove: string[] = [];
+  for (const [key, original] of oldLower) {
+    if (!newLower.has(key)) toRemove.push(original);
+  }
+  const toAdd: string[] = [];
+  for (const [key, original] of newLower) {
+    if (!oldLower.has(key)) toAdd.push(original);
+  }
+
+  let latest: string[] = [...oldTags];
+  for (const tag of toRemove) {
+    latest = await removeFileTag(signingKey, owner, fileId, tag);
+  }
+  for (const tag of toAdd) {
+    latest = await addFileTag(signingKey, owner, fileId, tag);
+  }
+  return latest;
 }
 
 // ── 1226b: Cross-Owner-Lösch-Anfrage (Patient → Haus) ─────────────────────

@@ -64,6 +64,8 @@ export interface SpaceCloudFile {
   /** 1243: Per-Datei-Retention-Override. null = Default aus den Haus-Settings. */
   retention_mode?: 'all' | 'count' | 'days' | null;
   retention_value?: number | null;
+  /** 1253: Freie Schlagwörter pro Datei (Card 10.18). */
+  tags?: string[];
 }
 
 // ── 1243: Versionierung (Card 10.17) ────────────────────────────────────────
@@ -140,8 +142,15 @@ export async function listSpaceFolders(actor: string, spaceId: string, parentFol
   return Array.isArray(data.folders) ? data.folders : [];
 }
 
-export async function listSpaceFiles(actor: string, spaceId: string, folderId: string): Promise<SpaceCloudFile[]> {
+export async function listSpaceFiles(
+  actor: string,
+  spaceId: string,
+  folderId: string,
+  tagFilter?: string,
+): Promise<SpaceCloudFile[]> {
   const params = new URLSearchParams({ space_id: spaceId, folder_id: folderId });
+  const trimmedTag = (tagFilter ?? '').trim();
+  if (trimmedTag) params.set('tag', trimmedTag);
   const res = await fetch(`${BASE}/space-cloud-file?${params.toString()}`, {
     headers: { 'x-aregoland-id': actor },
   });
@@ -354,6 +363,103 @@ export async function setSpaceFileDeletableAfter(
   );
   const data = await jsonOrThrow(res, 'setSpaceFileDeletableAfter') as { file: SpaceCloudFile };
   return data.file;
+}
+
+// ── 1253: Tags pro Haus-Wolke-Datei (Card 10.18) ──────────────────────
+// Server-Schicht aus 1253a kennt nur Add/Remove pro Tag — siehe
+// `POST /space-cloud-file/:id/tag` und `DELETE /space-cloud-file/:id/tag/:tag`.
+// `tagged_by` muss dem `x-aregoland-id`-Header entsprechen (Audit-Spur).
+
+export async function addSpaceFileTag(
+  signingKey: SigningKey,
+  actor: string,
+  spaceId: string,
+  fileId: string,
+  tag: string,
+): Promise<string[]> {
+  const trimmed = tag.trim();
+  if (!trimmed) throw new Error('addSpaceFileTag: empty tag');
+  const timestamp = Date.now();
+  const canonical = `space-cloud-file-tag-add|${spaceId}|${fileId}|${actor}|${trimmed}|${timestamp}`;
+  const signature = await signData(signingKey, canonical);
+  const res = await fetch(
+    `${BASE}/space-cloud-file/${encodeURIComponent(fileId)}/tag`,
+    {
+      method: 'POST',
+      headers: { ...JSON_HEADERS, 'x-aregoland-id': actor },
+      body: JSON.stringify({
+        space_id: spaceId,
+        tagged_by: actor,
+        tag: trimmed,
+        signature, timestamp,
+      }),
+    },
+  );
+  const data = await jsonOrThrow(res, 'addSpaceFileTag') as { tags?: string[] };
+  return Array.isArray(data.tags) ? data.tags : [];
+}
+
+export async function removeSpaceFileTag(
+  signingKey: SigningKey,
+  actor: string,
+  spaceId: string,
+  fileId: string,
+  tag: string,
+): Promise<string[]> {
+  const trimmed = tag.trim();
+  if (!trimmed) throw new Error('removeSpaceFileTag: empty tag');
+  const timestamp = Date.now();
+  const canonical = `space-cloud-file-tag-remove|${spaceId}|${fileId}|${actor}|${trimmed}|${timestamp}`;
+  const signature = await signData(signingKey, canonical);
+  const res = await fetch(
+    `${BASE}/space-cloud-file/${encodeURIComponent(fileId)}/tag/${encodeURIComponent(trimmed)}`,
+    {
+      method: 'DELETE',
+      headers: { ...JSON_HEADERS, 'x-aregoland-id': actor },
+      body: JSON.stringify({
+        space_id: spaceId,
+        tagged_by: actor,
+        signature, timestamp,
+      }),
+    },
+  );
+  const data = await jsonOrThrow(res, 'removeSpaceFileTag') as { tags?: string[] };
+  return Array.isArray(data.tags) ? data.tags : [];
+}
+
+// Diff-basierter Wrapper für das Bearbeiten-Sheet — entfernt erst die
+// abgewählten Tags, legt dann die neuen an.
+export async function setSpaceFileTags(
+  signingKey: SigningKey,
+  actor: string,
+  spaceId: string,
+  fileId: string,
+  oldTags: ReadonlyArray<string>,
+  newTags: ReadonlyArray<string>,
+): Promise<string[]> {
+  const norm = (s: string) => s.trim().toLowerCase();
+  const oldLower = new Map<string, string>();
+  for (const t of oldTags) oldLower.set(norm(t), t.trim());
+  const newLower = new Map<string, string>();
+  for (const t of newTags) newLower.set(norm(t), t.trim());
+
+  const toRemove: string[] = [];
+  for (const [key, original] of oldLower) {
+    if (!newLower.has(key)) toRemove.push(original);
+  }
+  const toAdd: string[] = [];
+  for (const [key, original] of newLower) {
+    if (!oldLower.has(key)) toAdd.push(original);
+  }
+
+  let latest: string[] = [...oldTags];
+  for (const tag of toRemove) {
+    latest = await removeSpaceFileTag(signingKey, actor, spaceId, fileId, tag);
+  }
+  for (const tag of toAdd) {
+    latest = await addSpaceFileTag(signingKey, actor, spaceId, fileId, tag);
+  }
+  return latest;
 }
 
 // ── 1226b: Cross-Owner-Kopie Haus → Nutzer ─────────────────────────────────
