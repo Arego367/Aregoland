@@ -20,10 +20,9 @@ import {
   base64ToBytes,
 } from './group-store';
 import { takePrivatePackage, peekPrivatePackage } from './key-package';
-import { loadMls, DEFAULT_MLS_CIPHERSUITE_NAME } from './index';
+import { loadMls } from './index';
+import { DEFAULT_MLS_CIPHERSUITE_NAME } from './ciphersuite';
 import { cacheEpochSecret } from './cloud-exporter-cache';
-
-// 1224a/1240-fix: Top-Level-Alias entfernt — Cycle (mls/index ↔ group-manager) ergab TDZ im Vite-Bundle (weißer Screen). DEFAULT_MLS_CIPHERSUITE_NAME wird lazy in den Funktionen ausgewertet.
 
 async function ciphersuite() {
   const mls = await loadMls();

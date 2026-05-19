@@ -14,11 +14,12 @@ export async function loadMls(): Promise<Mls> {
   return import('ts-mls');
 }
 
-/** Default-Ciphersuite für Aregoland-MLS-Gruppen: X25519 + AES-128-GCM +
- *  SHA-256 + Ed25519 (Suite-ID 1). Wird durchgängig in Bootstrap, Join,
- *  Commit und Application-Messages benutzt. */
-export const DEFAULT_MLS_CIPHERSUITE_NAME =
-  'MLS_128_DHKEMX25519_AES128GCM_SHA256_Ed25519' as const;
+// 1241: DEFAULT_MLS_CIPHERSUITE_NAME lebt in `./ciphersuite` (eigene Datei
+// ohne Re-Exports), damit der zirkuläre Import index ↔ group-manager
+// strukturell aufgelöst ist. group-manager.ts und space-cloud-crypto.ts
+// importieren direkt aus `./ciphersuite`, dieser Re-Export bleibt für
+// bestehende externe Aufrufer erhalten.
+export { DEFAULT_MLS_CIPHERSUITE_NAME } from './ciphersuite';
 
 // ── Re-Exports der 1216-Module ───────────────────────────────────────────────
 

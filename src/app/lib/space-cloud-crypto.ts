@@ -39,7 +39,8 @@
  * Sender-Keys-Pfad nachziehen oder die Schwelle für Cloud-tragende Räume
  * auf 1 absenken.
  */
-import { loadMls, DEFAULT_MLS_CIPHERSUITE_NAME, getMlsDeviceId } from '@/app/lib/mls';
+import { loadMls, getMlsDeviceId } from '@/app/lib/mls';
+import { DEFAULT_MLS_CIPHERSUITE_NAME } from '@/app/lib/mls/ciphersuite';
 import { loadMlsGroupRecord, base64ToBytes } from '@/app/lib/mls/group-store';
 import {
   cacheEpochSecret,
