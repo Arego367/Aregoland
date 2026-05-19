@@ -10456,6 +10456,23 @@ const server = createServer(async (req, res) => {
         return;
       }
       const sig = fileSignatureRowToPublic(rows[0].values[0]);
+      // 1248b: Signierer-Public-Key (JWK) wird mit eingebettet, damit die
+      // öffentliche Verifier-Seite (aregoland.eu/signatur-pruefen) komplett
+      // ohne Aregoland-API-Zugriff prüfen kann. JOIN auf user_directory —
+      // fehlt der Eintrag, ist das Feld `null` und der Verifier weist die
+      // Datei zurück mit „Public Key fehlt".
+      let signerPublicKeyJwk = null;
+      try {
+        const keyRows = db.exec(
+          `SELECT public_key_jwk FROM user_directory WHERE aregoland_id = ?`,
+          [String(sig.signer_aregoland_id)],
+        );
+        if (keyRows.length && keyRows[0].values.length && keyRows[0].values[0][0]) {
+          signerPublicKeyJwk = JSON.parse(keyRows[0].values[0][0]);
+        }
+      } catch {
+        signerPublicKeyJwk = null;
+      }
       // Detached-.sig-Format (JSON, selbstbeschreibend). Format-Marker
       // `aregoland-detached-sig/v1` macht das Format für Validator und für
       // Empfänger ohne Aregoland-Account (Sub b, Verifier-Seite) erkennbar.
@@ -10466,6 +10483,7 @@ const server = createServer(async (req, res) => {
         owner_type: sig.owner_type,
         owner_id: sig.owner_id,
         signer_aregoland_id: sig.signer_aregoland_id,
+        signer_public_key_jwk: signerPublicKeyJwk,
         signature_format: sig.signature_format,
         file_hash: sig.file_hash,
         signature_blob: sig.signature_blob,

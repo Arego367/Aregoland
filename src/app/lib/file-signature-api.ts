@@ -125,15 +125,21 @@ export async function deleteFileSignature(
   await jsonOrThrow(res, 'deleteFileSignature');
 }
 
-/** Detached-Signatur-Datei (`.sig`-JSON) für den Empfänger. */
+/** Detached-Signatur-Datei (`.sig`-JSON) für den Empfänger.
+ *  1248b: Blob enthält zusätzlich `signer_public_key_jwk`, damit die
+ *  öffentliche Verifier-Seite (aregoland.eu/signatur-pruefen) komplett ohne
+ *  Aregoland-API-Zugriff prüfen kann. */
 export async function downloadSignatureBlobUrl(
   callerAregolandId: string,
   signatureId: string,
-): Promise<FileSignature & { format: string }> {
+): Promise<FileSignature & { format: string; signer_public_key_jwk: JsonWebKey | null }> {
   const res = await fetch(`${BASE}/file-signature/${encodeURIComponent(signatureId)}/blob`, {
     headers: { 'x-aregoland-id': callerAregolandId },
   });
-  return (await jsonOrThrow(res, 'downloadSignatureBlob')) as FileSignature & { format: string };
+  return (await jsonOrThrow(res, 'downloadSignatureBlob')) as FileSignature & {
+    format: string;
+    signer_public_key_jwk: JsonWebKey | null;
+  };
 }
 
 /** 1248a: Anzeigenamen-Lookup für die Validator-Dialoge. Nutzt den bestehenden
