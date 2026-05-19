@@ -33,6 +33,7 @@ import {
   Upload, Pencil, Trash2, Download, FolderInput, ChevronRight, Loader2, X,
   Clock, Send, Filter, AlertTriangle, Check,
   LayoutGrid, List as ListIcon, Video as VideoIcon,
+  ShieldCheck, Signature,
 } from 'lucide-react';
 import type { SigningKey } from '@/app/auth/crypto';
 import {
@@ -60,6 +61,9 @@ import {
 import {
   type CloudFolderMode, resolveFolderMode, saveFolderModeOverride,
 } from '@/app/lib/cloud-folder-mode';
+import {
+  signFile, listFileSignatures, type FileSignature,
+} from '@/app/lib/file-signature-api';
 
 interface SpaceCloudTabProps {
   spaceId: string;
@@ -167,6 +171,15 @@ export default function SpaceCloudTab({
   // 1226b: Aufräum-Filter (Praxis-Use für Aufbewahrungsfristen).
   const [filterDeletableReady, setFilterDeletableReady] = useState(false);
 
+  // 1229a (Card 10.8): Signatur-Schicht. Pro Datei wird der Zähler geladen,
+  // damit der Marker in der Liste sichtbar ist. Detail-Daten lädt der
+  // „Signatur prüfen"-Dialog separat.
+  const [signatureCounts, setSignatureCounts] = useState<Record<string, number>>({});
+  const [verifyTarget, setVerifyTarget] = useState<SpaceCloudFile | null>(null);
+  const [verifySignatures, setVerifySignatures] = useState<FileSignature[] | null>(null);
+  const [verifyBusy, setVerifyBusy] = useState(false);
+  const [verifyError, setVerifyError] = useState<string | null>(null);
+
   // 1228a (Card 10.6): Anzeige-Modus pro Ordner — gespiegelt aus CloudScreen.
   // Auto-Erkennung beim ersten Öffnen anhand des MIME-Mix, manuelle Wahl pro
   // Ordner in localStorage. Modus-Picker zeigt sich nur in Unterordnern.
@@ -256,6 +269,27 @@ export default function SpaceCloudTab({
   }, [actorAregolandId, spaceId, currentParentId, canDelete]);
 
   useEffect(() => { void reload(); }, [reload]);
+
+  // 1229a: Signatur-Zähler pro Datei laden (eine Anfrage pro Datei in der
+  // aktuell sichtbaren Liste).
+  useEffect(() => {
+    if (!actorAregolandId || !spaceId || files.length === 0) {
+      setSignatureCounts({});
+      return;
+    }
+    let cancelled = false;
+    (async () => {
+      const counts: Record<string, number> = {};
+      await Promise.all(files.map(async (f) => {
+        try {
+          const sigs = await listFileSignatures(actorAregolandId, 'space', spaceId, f.id);
+          counts[f.id] = sigs.length;
+        } catch { counts[f.id] = 0; }
+      }));
+      if (!cancelled) setSignatureCounts(counts);
+    })();
+    return () => { cancelled = true; };
+  }, [actorAregolandId, spaceId, files]);
 
   const openFolder = useCallback((folder: SpaceCloudFolder) => {
     setCrumbs((prev) => [...prev, { id: folder.id, name: folder.name }]);
@@ -488,6 +522,47 @@ export default function SpaceCloudTab({
     // Klartext-Pfad (Pre-MLS oder Sub-MLS-Schwelle-Raum) — Body ist schon Klartext.
     return new Blob([await raw.arrayBuffer()], { type: file.mime_type || 'application/octet-stream' });
   }, [actorAregolandId, spaceId, signingKey]);
+
+  // 1229a (Card 10.8): Haus-Wolke-Signieren — Schreibrecht ist Voraussetzung
+  // (Rollen-Gating spiegelt die anderen Haus-Aktionen). PAdES/Detached-Wahl
+  // anhand des MIME-Typs, identisch zur Nutzer-Wolke.
+  const handleSignFile = useCallback(async (file: SpaceCloudFile) => {
+    if (!signingKey || !canWrite) return;
+    setBusy(`sign-${file.id}`);
+    setError(null);
+    try {
+      const blob = await loadSpaceFileBlob(file);
+      const bytes = await blob.arrayBuffer();
+      await signFile(signingKey, {
+        ownerType: 'space',
+        ownerId: spaceId,
+        fileId: file.id,
+        signerAregolandId: actorAregolandId,
+        fileBytes: bytes,
+        mimeType: file.mime_type,
+      });
+      setSignatureCounts((prev) => ({ ...prev, [file.id]: (prev[file.id] ?? 0) + 1 }));
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'sign_failed');
+    } finally {
+      setBusy(null);
+    }
+  }, [signingKey, canWrite, loadSpaceFileBlob, spaceId, actorAregolandId]);
+
+  const handleVerifyFile = useCallback(async (file: SpaceCloudFile) => {
+    setVerifyTarget(file);
+    setVerifySignatures(null);
+    setVerifyError(null);
+    setVerifyBusy(true);
+    try {
+      const sigs = await listFileSignatures(actorAregolandId, 'space', spaceId, file.id);
+      setVerifySignatures(sigs);
+    } catch (err) {
+      setVerifyError(err instanceof Error ? err.message : 'verify_failed');
+    } finally {
+      setVerifyBusy(false);
+    }
+  }, [actorAregolandId, spaceId]);
 
   const handleDownload = useCallback(async (file: SpaceCloudFile) => {
     setBusy(`download-${file.id}`);
@@ -853,7 +928,17 @@ export default function SpaceCloudTab({
                     <FileText size={20} className="text-gray-400 shrink-0" aria-hidden="true" />
                   )}
                   <div className="min-w-0 flex-1">
-                    <div className="truncate text-white text-sm">{entry.name}</div>
+                    <div className="truncate text-white text-sm flex items-center gap-2">
+                      <span className="truncate">{entry.name}</span>
+                      {/* 1229a: Signatur-Marker bei Dateien mit ≥ 1 Signatur. */}
+                      {entry.kind === 'file' && (signatureCounts[entry.id] ?? 0) > 0 && (
+                        <ShieldCheck
+                          size={14}
+                          className="text-teal-400 shrink-0"
+                          aria-label={t('cloud.sign.markerAria', { count: signatureCounts[entry.id] })}
+                        />
+                      )}
+                    </div>
                     {entry.kind === 'file' && (
                       <div className="text-[11px] text-gray-500 space-y-0.5">
                         <div>{formatBytes(entry.size ?? 0)} · {entry.mime || 'application/octet-stream'}</div>
@@ -949,6 +1034,34 @@ export default function SpaceCloudTab({
                           >
                             <Download size={16} aria-hidden="true" className="text-gray-400" />
                             <span>{t('spaceCloud.download')}</span>
+                          </DropdownMenu.Item>
+                        )}
+                        {/* 1229a (Card 10.8): Signieren — braucht Schreibrecht
+                            (analog zum Hochladen, Card 6.74 Rollen-Gating). */}
+                        {entry.kind === 'file' && canWrite && (
+                          <DropdownMenu.Item
+                            onSelect={() => {
+                              const file = files.find((f) => f.id === entry.id);
+                              if (file) void handleSignFile(file);
+                            }}
+                            className="flex items-center gap-3 px-4 py-3 cursor-pointer outline-none data-[highlighted]:bg-gray-700"
+                          >
+                            <Signature size={16} aria-hidden="true" className="text-gray-400" />
+                            <span>{t('cloud.sign.menu')}</span>
+                          </DropdownMenu.Item>
+                        )}
+                        {/* 1229a: Signatur prüfen — auch für Leser sichtbar
+                            (Schreibrecht ist nicht nötig, um zu prüfen). */}
+                        {entry.kind === 'file' && (
+                          <DropdownMenu.Item
+                            onSelect={() => {
+                              const file = files.find((f) => f.id === entry.id);
+                              if (file) void handleVerifyFile(file);
+                            }}
+                            className="flex items-center gap-3 px-4 py-3 cursor-pointer outline-none data-[highlighted]:bg-gray-700"
+                          >
+                            <ShieldCheck size={16} aria-hidden="true" className="text-gray-400" />
+                            <span>{t('cloud.sign.verifyMenu')}</span>
                           </DropdownMenu.Item>
                         )}
                         {/* 1226b: Lösch-Kennzeichen pro Datei setzen — nur mit
@@ -1226,6 +1339,80 @@ export default function SpaceCloudTab({
                 <Check size={14} aria-hidden="true" />
                 {t('spaceCloud.deleteRequestAccept')}
               </button>
+            </div>
+          </Dialog.Content>
+        </Dialog.Portal>
+      </Dialog.Root>
+
+      {/* 1229a (Card 10.8): Signatur-prüfen-Dialog. Voll-Validator-UI inkl.
+          Anzeigenamen-Lookup und Hash-Re-Bindung gegen Klartext kommt mit
+          Sub b — hier zeigt der Dialog die Roh-Signaturen mit Signierer +
+          Zeit + Hash-Status. */}
+      <Dialog.Root
+        open={verifyTarget != null}
+        onOpenChange={(open) => {
+          if (!open) {
+            setVerifyTarget(null);
+            setVerifySignatures(null);
+            setVerifyError(null);
+          }
+        }}
+      >
+        <Dialog.Portal>
+          <Dialog.Overlay className="fixed inset-0 bg-black/70 z-40" />
+          <Dialog.Content className="fixed top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 z-50 w-[90vw] max-w-md bg-gray-800 border border-gray-700 rounded-2xl p-6 shadow-2xl">
+            <Dialog.Title className="text-lg font-bold text-white mb-2 flex items-center gap-2">
+              <ShieldCheck size={20} aria-hidden="true" className="text-teal-400" />
+              {t('cloud.sign.verifyTitle')}
+            </Dialog.Title>
+            <Dialog.Description className="text-sm text-gray-400 mb-3">
+              {verifyTarget?.name}
+            </Dialog.Description>
+            {verifyBusy && (
+              <div className="flex items-center gap-2 text-gray-400 text-sm py-4">
+                <Loader2 size={16} className="animate-spin" aria-hidden="true" />
+                <span>{t('cloud.sign.loading')}</span>
+              </div>
+            )}
+            {verifyError && (
+              <div className="text-red-400 text-sm py-2">{verifyError}</div>
+            )}
+            {!verifyBusy && verifySignatures && verifySignatures.length === 0 && (
+              <div className="text-gray-400 text-sm py-4">{t('cloud.sign.noneFound')}</div>
+            )}
+            {!verifyBusy && verifySignatures && verifySignatures.length > 0 && (
+              <ul className="space-y-3 max-h-[50vh] overflow-y-auto">
+                {verifySignatures.map((sig) => (
+                  <li key={sig.id} className="border border-gray-700 rounded-lg p-3 bg-gray-900/60">
+                    <div className="text-white text-sm font-medium">
+                      {spaceMembers.find((m) => m.aregolandId === sig.signer_aregoland_id)?.displayName
+                        || sig.signer_aregoland_id}
+                    </div>
+                    <div className="text-gray-400 text-xs mt-1">
+                      {t('cloud.sign.signedAt', { date: formatDateDe(sig.signed_at) })}
+                    </div>
+                    <div className={`text-xs mt-1 ${sig.eudi_hash_status === 'qes' ? 'text-teal-400' : 'text-amber-300'}`}>
+                      {sig.eudi_hash_status === 'qes'
+                        ? t('cloud.sign.statusQes')
+                        : t('cloud.sign.statusStub')}
+                    </div>
+                    <div className="text-gray-500 text-xs mt-1">
+                      {t('cloud.sign.format', {
+                        format: sig.signature_format === 'pades'
+                          ? t('cloud.sign.formatPades')
+                          : t('cloud.sign.formatDetached'),
+                      })}
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            )}
+            <div className="flex justify-end gap-2 mt-4">
+              <Dialog.Close asChild>
+                <button className="px-4 py-2 text-gray-300 hover:text-white hover:bg-white/10 rounded-lg focus-visible:ring-2 focus-visible:ring-blue-500 focus:outline-none min-h-[44px]">
+                  {t('common.close')}
+                </button>
+              </Dialog.Close>
             </div>
           </Dialog.Content>
         </Dialog.Portal>

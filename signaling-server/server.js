@@ -988,6 +988,46 @@ async function initDb() {
   try { db.run(`CREATE INDEX IF NOT EXISTS idx_space_cloud_file_delete_requests_file ON space_cloud_file_delete_requests(space_file_id)`); } catch {}
   try { db.run(`CREATE INDEX IF NOT EXISTS idx_space_cloud_file_delete_requests_space_status ON space_cloud_file_delete_requests(owner_space_id, status)`); } catch {}
 
+  // ── Aufgabe 1229a: Datei-Signaturen (Card 10.8) ─────────────────────────
+  //
+  // Pro Datei (Nutzer-Wolke oder Haus-Wolke) eine oder mehrere ECDSA-
+  // Signaturen. Foundation der EUDI-QES-Schicht — solange die echte EUDI-
+  // Wallet noch nicht angebunden ist, signiert die Aregoland-Identität
+  // selbst und der Server berechnet einen deterministischen Pseudo-Hash
+  // im `eudi_hash`-Feld. Status `aregoland_stub` markiert: vorläufige
+  // Aregoland-Signatur, kein QES nach eIDAS. Sobald die EUDI-Wallet-Welle
+  // kommt, ersetzt der Wallet-Hash den Stub und der Status schaltet auf
+  // `qes`; der Rest des Schemas und der Endpoints bleibt unverändert.
+  //
+  //   signature_format: 'pades' für PDFs (Embedding kommt mit echter
+  //                     Wallet-Welle, Daten-Modell steht schon),
+  //                     'detached' für alles andere (eigene .sig-JSON-
+  //                     Hülle, kann über /file-signature/:id/blob
+  //                     heruntergeladen werden).
+  //   owner_type:       'user' (user_cloud_files) | 'space' (space_cloud_files)
+  //   signature_blob:   Base64 der ECDSA-Signatur über den kanonischen
+  //                     Sign-String (siehe POST /file-signature).
+  //   file_hash:        Base64 der SHA-256 des Klartext-Inhalts (vom Client
+  //                     erzeugt, da der Server die Bytes nie sieht).
+  db.run(`
+    CREATE TABLE IF NOT EXISTS file_signatures (
+      id                   TEXT PRIMARY KEY,
+      file_id              TEXT NOT NULL,
+      owner_type           TEXT NOT NULL,
+      owner_id             TEXT NOT NULL,
+      signer_aregoland_id  TEXT NOT NULL,
+      signature_format     TEXT NOT NULL DEFAULT 'detached',
+      file_hash            TEXT NOT NULL,
+      signature_blob       TEXT NOT NULL,
+      eudi_hash            TEXT NOT NULL,
+      eudi_hash_status     TEXT NOT NULL DEFAULT 'aregoland_stub',
+      signed_at            TEXT NOT NULL
+    )
+  `);
+  try { db.run(`CREATE INDEX IF NOT EXISTS idx_file_signatures_file ON file_signatures(file_id)`); } catch {}
+  try { db.run(`CREATE INDEX IF NOT EXISTS idx_file_signatures_owner ON file_signatures(owner_type, owner_id)`); } catch {}
+  try { db.run(`CREATE INDEX IF NOT EXISTS idx_file_signatures_signer ON file_signatures(signer_aregoland_id)`); } catch {}
+
   // ── Migration: Bestehende Top-Ordner bekommen eine Default-Chain ────────
   // Idempotent — nur Inserten, wenn noch keine Chain-Reihe für die Folder-ID
   // existiert.
@@ -8475,10 +8515,351 @@ const server = createServer(async (req, res) => {
       db.run(`DELETE FROM user_cloud_files WHERE id = ? AND owner_aregoland_id = ?`, [String(fileId), owner]);
       // Aufgabe 1226a: Replica-Bookkeeping mit weg.
       try { db.run(`DELETE FROM user_cloud_file_replicas WHERE file_id = ?`, [String(fileId)]); } catch {}
+      // Aufgabe 1229a: Signaturen zu dieser Datei mit weg.
+      try { db.run(`DELETE FROM file_signatures WHERE owner_type = 'user' AND file_id = ? AND owner_id = ?`, [String(fileId), owner]); } catch {}
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ ok: true }));
     } catch (err) {
       console.error('[Cloud-1222b] DELETE /user-cloud-file:', err.message);
+      res.writeHead(400, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ error: 'invalid' }));
+    }
+    return;
+  }
+
+  // ── Aufgabe 1229a: Datei-Signaturen mit EUDI-Hash-Stub (Card 10.8) ───────
+  //
+  // Foundation der QES-Schicht. Nutzer kann jede Datei in seiner Wolke (oder
+  // in einer Haus-Wolke, sofern Schreibrecht — client-seitige Membership-
+  // Prüfung) signieren. Solange die echte EUDI-Wallet noch nicht angebunden
+  // ist, signiert die Aregoland-ECDSA-Identität selbst und der Server
+  // berechnet einen deterministischen Pseudo-Hash im `eudi_hash`-Feld.
+  // Validator-Code (Sub b) erkennt am Status `aregoland_stub` den Wert
+  // „Vorläufige Aregoland-Signatur, nicht rechtsgültig wie handschriftlich"
+  // und unterscheidet ihn von „Qualifizierte Signatur (QES)" (Status `qes`,
+  // kommt mit echter EUDI-Wallet-Welle).
+  //
+  // Canonical-Sign-String (Inhalts-Bindung):
+  //   `file-sign|<owner_type>|<owner_id>|<file_id>|<signer>|<file_hash>|<signature_format>|<signed_at>`
+  //
+  // Sowohl die Endpoint-Auth als auch das Signatur-Blob selbst sind diese
+  // eine ECDSA-Signatur — der Hash der Datei (vom Client erzeugt) ist im
+  // kanonischen String enthalten und damit ans Signatur-Blob gebunden.
+  // Ein Empfänger kann später Datei + Signatur unabhängig prüfen, indem er
+  // den Hash neu bildet und den kanonischen String reproduziert.
+
+  function computeFileSignatureId() {
+    const bytes = new Uint8Array(12);
+    globalThis.crypto.getRandomValues(bytes);
+    return `fsig-${Buffer.from(bytes).toString('base64url')}`;
+  }
+
+  async function computeEudiHashStub(signerAregolandId, signedAtIso, fileHashB64) {
+    // Deterministisch, kollisionsarm, an die drei Identitäts-Komponenten
+    // gebunden. Format-Marker `aregoland-stub-v1` macht den Stub für Sub-b-
+    // Validator eindeutig erkennbar — wenn die EUDI-Wallet später echte
+    // Hashes liefert, ist der Marker `eudi-wallet-v1` (oder Wallet-eigene
+    // Cert-Chain), und der Validator zeigt den Status „QES".
+    const input = `aregoland-stub-v1|${signerAregolandId}|${signedAtIso}|${fileHashB64}`;
+    const buf = await globalThis.crypto.subtle.digest('SHA-256', new TextEncoder().encode(input));
+    return Buffer.from(buf).toString('base64');
+  }
+
+  function fileSignatureRowToPublic(row) {
+    return {
+      id: row[0],
+      file_id: row[1],
+      owner_type: row[2],
+      owner_id: row[3],
+      signer_aregoland_id: row[4],
+      signature_format: row[5],
+      file_hash: row[6],
+      signature_blob: row[7],
+      eudi_hash: row[8],
+      eudi_hash_status: row[9],
+      signed_at: row[10],
+    };
+  }
+
+  function findOwnedFileForSignature(ownerType, ownerId, fileId) {
+    if (ownerType === 'user') {
+      const rows = db.exec(
+        `SELECT id FROM user_cloud_files WHERE id = ? AND owner_aregoland_id = ?`,
+        [String(fileId), String(ownerId)],
+      );
+      return rows.length && rows[0].values.length ? { id: rows[0].values[0][0] } : null;
+    }
+    if (ownerType === 'space') {
+      const rows = db.exec(
+        `SELECT id FROM space_cloud_files WHERE id = ? AND owner_space_id = ?`,
+        [String(fileId), String(ownerId)],
+      );
+      return rows.length && rows[0].values.length ? { id: rows[0].values[0][0] } : null;
+    }
+    return null;
+  }
+
+  // POST /file-signature — neue Signatur registrieren.
+  // Body: { owner_type, owner_id, file_id, signer_aregoland_id,
+  //         signature_format ('pades'|'detached'), file_hash, signature, timestamp }
+  // Auth: Header `x-aregoland-id` == signer_aregoland_id. ECDSA-Signatur über
+  //       `file-sign|<owner_type>|<owner_id>|<file_id>|<signer>|<file_hash>|<signature_format>|<timestamp>`.
+  if (req.method === 'POST' && req.url === '/file-signature') {
+    try {
+      const callerId = req.headers['x-aregoland-id'];
+      if (!callerId) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'aregoland_id_header_required' }));
+        return;
+      }
+      const parsed = JSON.parse((await readBody(req)) || '{}');
+      const ownerType = String(parsed.owner_type || '');
+      const ownerId = String(parsed.owner_id || '');
+      const fileId = String(parsed.file_id || '');
+      const signerId = String(parsed.signer_aregoland_id || '');
+      const signatureFormat = String(parsed.signature_format || 'detached');
+      const fileHash = String(parsed.file_hash || '');
+      const signature = parsed.signature;
+      const timestamp = parsed.timestamp;
+      if (ownerType !== 'user' && ownerType !== 'space') {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'owner_type_invalid' }));
+        return;
+      }
+      if (signatureFormat !== 'pades' && signatureFormat !== 'detached') {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'signature_format_invalid' }));
+        return;
+      }
+      if (!ownerId || !fileId || !signerId || !fileHash) {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'fields_required' }));
+        return;
+      }
+      if (signerId !== String(callerId)) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'signer_mismatch' }));
+        return;
+      }
+      // Für Nutzer-Wolke: signer muss Eigentümer sein. Für Haus-Wolke: die
+      // Membership/Schreibberechtigung wird client-seitig erzwungen (siehe
+      // Haus-Wolke-Helpers, Card 6.74) — der Server prüft hier nur, dass
+      // die Datei zur angegebenen Haus-Wolke gehört.
+      if (ownerType === 'user' && signerId !== ownerId) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'user_owner_must_sign' }));
+        return;
+      }
+      if (!signature || typeof timestamp !== 'number') {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'signature_required' }));
+        return;
+      }
+      if (!Number.isFinite(timestamp) || Math.abs(Date.now() - timestamp) > 60_000) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'timestamp_skew' }));
+        return;
+      }
+      const target = findOwnedFileForSignature(ownerType, ownerId, fileId);
+      if (!target) {
+        res.writeHead(404, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'file_not_found' }));
+        return;
+      }
+      const canonical = `file-sign|${ownerType}|${ownerId}|${fileId}|${signerId}|${fileHash}|${signatureFormat}|${timestamp}`;
+      const ok = await verifyEcdsaSignature(signerId, String(signature), canonical);
+      if (!ok) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'invalid_signature' }));
+        return;
+      }
+      const id = computeFileSignatureId();
+      const signedAtIso = new Date(timestamp).toISOString();
+      const eudiHash = await computeEudiHashStub(signerId, signedAtIso, fileHash);
+      const eudiHashStatus = 'aregoland_stub';
+      db.run(
+        `INSERT INTO file_signatures
+          (id, file_id, owner_type, owner_id, signer_aregoland_id,
+           signature_format, file_hash, signature_blob, eudi_hash,
+           eudi_hash_status, signed_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        [id, fileId, ownerType, ownerId, signerId,
+         signatureFormat, fileHash, String(signature), eudiHash,
+         eudiHashStatus, signedAtIso],
+      );
+      const rows = db.exec(
+        `SELECT id, file_id, owner_type, owner_id, signer_aregoland_id,
+                signature_format, file_hash, signature_blob, eudi_hash,
+                eudi_hash_status, signed_at
+           FROM file_signatures WHERE id = ?`,
+        [id],
+      );
+      const sig = fileSignatureRowToPublic(rows[0].values[0]);
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ ok: true, signature: sig }));
+    } catch (err) {
+      console.error('[Cloud-1229a] POST /file-signature:', err.message);
+      res.writeHead(400, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ error: 'invalid' }));
+    }
+    return;
+  }
+
+  // GET /file-signature?owner_type=...&owner_id=...&file_id=...
+  // Auth: nur `x-aregoland-id`-Header (nicht-destruktiv, Signaturen sind
+  // bewusst öffentlich pro Datei sichtbar — wer die Datei lesen darf, sieht
+  // ihre Signaturen).
+  if (req.method === 'GET' && req.url.startsWith('/file-signature?')) {
+    try {
+      const callerId = req.headers['x-aregoland-id'];
+      if (!callerId) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'aregoland_id_header_required' }));
+        return;
+      }
+      const url = new URL(req.url, 'http://x');
+      const ownerType = String(url.searchParams.get('owner_type') || '');
+      const ownerId = String(url.searchParams.get('owner_id') || '');
+      const fileId = String(url.searchParams.get('file_id') || '');
+      if ((ownerType !== 'user' && ownerType !== 'space') || !ownerId || !fileId) {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'fields_required' }));
+        return;
+      }
+      const rows = db.exec(
+        `SELECT id, file_id, owner_type, owner_id, signer_aregoland_id,
+                signature_format, file_hash, signature_blob, eudi_hash,
+                eudi_hash_status, signed_at
+           FROM file_signatures
+          WHERE owner_type = ? AND owner_id = ? AND file_id = ?
+          ORDER BY signed_at DESC`,
+        [ownerType, ownerId, fileId],
+      );
+      const signatures = rows.length && rows[0].values.length
+        ? rows[0].values.map(fileSignatureRowToPublic)
+        : [];
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ ok: true, signatures }));
+    } catch (err) {
+      console.error('[Cloud-1229a] GET /file-signature:', err.message);
+      res.writeHead(400, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ error: 'invalid' }));
+    }
+    return;
+  }
+
+  // DELETE /file-signature/:id — Signatur entfernen.
+  // Nur der ursprüngliche Signierer darf löschen — Eigentümer einer Datei
+  // kann nicht stillschweigend fremde Signaturen tilgen.
+  // Body: { signer_aregoland_id, signature, timestamp }
+  // Canonical: `file-signature-delete|<id>|<signer>|<ts>`
+  if (req.method === 'DELETE' && req.url.startsWith('/file-signature/')) {
+    try {
+      const callerId = req.headers['x-aregoland-id'];
+      if (!callerId) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'aregoland_id_header_required' }));
+        return;
+      }
+      const id = req.url.split('/')[2];
+      const parsed = JSON.parse((await readBody(req)) || '{}');
+      const signerId = String(parsed.signer_aregoland_id || '');
+      const signature = parsed.signature;
+      const timestamp = parsed.timestamp;
+      if (!signerId || signerId !== String(callerId)) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'signer_mismatch' }));
+        return;
+      }
+      if (!signature || typeof timestamp !== 'number') {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'signature_required' }));
+        return;
+      }
+      if (!Number.isFinite(timestamp) || Math.abs(Date.now() - timestamp) > 60_000) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'timestamp_skew' }));
+        return;
+      }
+      const canonical = `file-signature-delete|${id}|${signerId}|${timestamp}`;
+      const ok = await verifyEcdsaSignature(signerId, String(signature), canonical);
+      if (!ok) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'invalid_signature' }));
+        return;
+      }
+      const rows = db.exec(
+        `SELECT signer_aregoland_id FROM file_signatures WHERE id = ?`,
+        [String(id)],
+      );
+      if (!rows.length || !rows[0].values.length) {
+        res.writeHead(404, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'signature_not_found' }));
+        return;
+      }
+      if (String(rows[0].values[0][0]) !== signerId) {
+        res.writeHead(403, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'only_signer_may_delete' }));
+        return;
+      }
+      db.run(`DELETE FROM file_signatures WHERE id = ?`, [String(id)]);
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ ok: true }));
+    } catch (err) {
+      console.error('[Cloud-1229a] DELETE /file-signature:', err.message);
+      res.writeHead(400, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ error: 'invalid' }));
+    }
+    return;
+  }
+
+  // GET /file-signature/:id/blob — Detached-Signatur als .sig-JSON-Datei.
+  // Empfänger einer Datei kann sie zusammen mit dem Original lokal ablegen
+  // und unabhängig vom Aregoland-Server prüfen (Validator-Sub b).
+  // Auth: `x-aregoland-id`-Header — wie GET-Liste, Signaturen sind sichtbar.
+  if (req.method === 'GET' && req.url.startsWith('/file-signature/') && req.url.endsWith('/blob')) {
+    try {
+      const callerId = req.headers['x-aregoland-id'];
+      if (!callerId) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'aregoland_id_header_required' }));
+        return;
+      }
+      const id = req.url.split('/')[2];
+      const rows = db.exec(
+        `SELECT id, file_id, owner_type, owner_id, signer_aregoland_id,
+                signature_format, file_hash, signature_blob, eudi_hash,
+                eudi_hash_status, signed_at
+           FROM file_signatures WHERE id = ?`,
+        [String(id)],
+      );
+      if (!rows.length || !rows[0].values.length) {
+        res.writeHead(404, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'signature_not_found' }));
+        return;
+      }
+      const sig = fileSignatureRowToPublic(rows[0].values[0]);
+      // Detached-.sig-Format (JSON, selbstbeschreibend). Format-Marker
+      // `aregoland-detached-sig/v1` macht das Format für Validator und für
+      // Empfänger ohne Aregoland-Account (Sub b, Verifier-Seite) erkennbar.
+      const blob = {
+        format: 'aregoland-detached-sig/v1',
+        signature_id: sig.id,
+        file_id: sig.file_id,
+        owner_type: sig.owner_type,
+        owner_id: sig.owner_id,
+        signer_aregoland_id: sig.signer_aregoland_id,
+        signature_format: sig.signature_format,
+        file_hash: sig.file_hash,
+        signature_blob: sig.signature_blob,
+        eudi_hash: sig.eudi_hash,
+        eudi_hash_status: sig.eudi_hash_status,
+        signed_at: sig.signed_at,
+      };
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify(blob, null, 2));
+    } catch (err) {
+      console.error('[Cloud-1229a] GET /file-signature/:id/blob:', err.message);
       res.writeHead(400, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ error: 'invalid' }));
     }
@@ -8776,6 +9157,8 @@ const server = createServer(async (req, res) => {
       }
       for (const file of files) {
         db.run(`DELETE FROM space_cloud_files WHERE id = ? AND owner_space_id = ?`, [file.id, spaceId]);
+        // Aufgabe 1229a: Signaturen zu dieser Datei mit weg.
+        try { db.run(`DELETE FROM file_signatures WHERE owner_type = 'space' AND file_id = ? AND owner_id = ?`, [file.id, spaceId]); } catch {}
       }
       for (const f of folders) {
         db.run(`DELETE FROM space_cloud_folders WHERE id = ? AND owner_space_id = ?`, [f.id, spaceId]);
@@ -9881,6 +10264,10 @@ const server = createServer(async (req, res) => {
       try {
         db.run(`DELETE FROM space_cloud_file_delete_requests WHERE space_file_id = ?`, [String(fileId)]);
       } catch {}
+      // Aufgabe 1229a: Signaturen zu dieser Datei mit weg.
+      try {
+        db.run(`DELETE FROM file_signatures WHERE owner_type = 'space' AND file_id = ? AND owner_id = ?`, [String(fileId), spaceId]);
+      } catch {}
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ ok: true }));
     } catch (err) {
@@ -10152,6 +10539,11 @@ const server = createServer(async (req, res) => {
               spaceFile.storage_key, storageErr.message);
           }
           db.run(`DELETE FROM space_cloud_files WHERE id = ?`, [String(spaceFileId)]);
+          // Aufgabe 1229a: Signaturen zur Haus-Datei mit weg.
+          try {
+            db.run(`DELETE FROM file_signatures WHERE owner_type = 'space' AND file_id = ? AND owner_id = ?`,
+                   [String(spaceFileId), spaceFile.owner_space_id]);
+          } catch {}
           if (spaceFile.recipient_user_file_id) {
             const patientRows = db.exec(
               `SELECT id, owner_aregoland_id, folder_id, name, mime_type, size_bytes, storage_provider, storage_key, created_at, external_url, deletable_after, source_space_id, source_space_file_id, source_space_name, received_at
@@ -10172,6 +10564,11 @@ const server = createServer(async (req, res) => {
                 }
               }
               db.run(`DELETE FROM user_cloud_files WHERE id = ?`, [patientFile.id]);
+              // Aufgabe 1229a: Signaturen zur Patient-Datei mit weg.
+              try {
+                db.run(`DELETE FROM file_signatures WHERE owner_type = 'user' AND file_id = ? AND owner_id = ?`,
+                       [patientFile.id, patientFile.owner_aregoland_id]);
+              } catch {}
             }
           }
         }

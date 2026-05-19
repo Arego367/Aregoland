@@ -272,6 +272,157 @@ async function run() {
   }
   console.log('  ✓ Download-URL (Auth-Pfad ok)');
 
+  // ── 4b) Aufgabe 1229a — Datei-Signaturen (Card 10.8) ────────────────────
+  // Foundation der EUDI-QES-Schicht: Aregoland-ECDSA signiert über Datei-
+  // Hash, Server berechnet Pseudo-EUDI-Hash und legt Eintrag ab.
+  {
+    // Liste vor dem Signieren — leer.
+    let listRes = await fetch(
+      `${BASE}/file-signature?owner_type=user&owner_id=${encodeURIComponent(OWNER)}&file_id=${encodeURIComponent(fileId)}`,
+      { headers: { 'x-aregoland-id': OWNER } },
+    );
+    assertJsonContentType(listRes, 'GET file-signature (empty)');
+    assertEq(listRes.status, 200, 'GET file-signature status');
+    assertEq((await listRes.json()).signatures.length, 0, 'no signatures yet');
+
+    // Datei-Hash (Klartext-Bytes, Client-seitig erzeugt).
+    const fileBytes = new TextEncoder().encode('hallo signatur');
+    const hashBuf = await globalThis.crypto.subtle.digest('SHA-256', fileBytes);
+    const fileHash = Buffer.from(hashBuf).toString('base64');
+    const signatureFormat = 'detached';
+
+    // POST /file-signature.
+    let signTs = Date.now();
+    let signCanon = `file-sign|user|${OWNER}|${fileId}|${OWNER}|${fileHash}|${signatureFormat}|${signTs}`;
+    let signSig = await signCanonical(ownerIdentity.privateKey, signCanon);
+    let signRes = await fetch(`${BASE}/file-signature`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-aregoland-id': OWNER },
+      body: JSON.stringify({
+        owner_type: 'user', owner_id: OWNER, file_id: fileId,
+        signer_aregoland_id: OWNER, signature_format: signatureFormat,
+        file_hash: fileHash, signature: signSig, timestamp: signTs,
+      }),
+    });
+    assertJsonContentType(signRes, 'POST file-signature');
+    assertEq(signRes.status, 200, 'POST file-signature status');
+    const signedBody = await signRes.json();
+    assertTrue(signedBody.signature && signedBody.signature.id.startsWith('fsig-'),
+      'signature.id format');
+    assertEq(signedBody.signature.eudi_hash_status, 'aregoland_stub',
+      'eudi_hash_status stub');
+    assertTrue(typeof signedBody.signature.eudi_hash === 'string'
+      && signedBody.signature.eudi_hash.length > 0, 'eudi_hash present');
+    assertEq(signedBody.signature.signature_format, 'detached', 'format stored');
+    console.log('  ✓ Datei signieren (EUDI-Hash-Stub)');
+
+    // Auth-Negativ: falsche Signatur → 401.
+    let badRes = await fetch(`${BASE}/file-signature`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-aregoland-id': OWNER },
+      body: JSON.stringify({
+        owner_type: 'user', owner_id: OWNER, file_id: fileId,
+        signer_aregoland_id: OWNER, signature_format: signatureFormat,
+        file_hash: fileHash, signature: 'AAAA', timestamp: Date.now(),
+      }),
+    });
+    assertEq(badRes.status, 401, 'invalid sig → 401');
+    console.log('  ✓ Auth-Negativ: falsche Signatur → 401');
+
+    // Auth-Negativ: signer != caller → 401.
+    let signerMismatchTs = Date.now();
+    let signerMismatchCanon = `file-sign|user|${OWNER}|${fileId}|${OWNER}|${fileHash}|${signatureFormat}|${signerMismatchTs}`;
+    let signerMismatchSig = await signCanonical(ownerIdentity.privateKey, signerMismatchCanon);
+    let mmRes = await fetch(`${BASE}/file-signature`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-aregoland-id': STRANGER },
+      body: JSON.stringify({
+        owner_type: 'user', owner_id: OWNER, file_id: fileId,
+        signer_aregoland_id: OWNER, signature_format: signatureFormat,
+        file_hash: fileHash, signature: signerMismatchSig, timestamp: signerMismatchTs,
+      }),
+    });
+    assertEq(mmRes.status, 401, 'signer_mismatch → 401');
+    console.log('  ✓ Auth-Negativ: signer != caller → 401');
+
+    // Auth-Negativ: User-Owner-Pfad muss vom Eigentümer signiert sein.
+    let strangerSignTs = Date.now();
+    let strangerSignCanon = `file-sign|user|${OWNER}|${fileId}|${STRANGER}|${fileHash}|${signatureFormat}|${strangerSignTs}`;
+    let strangerSignSig = await signCanonical(strangerIdentity.privateKey, strangerSignCanon);
+    let strangerRes = await fetch(`${BASE}/file-signature`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-aregoland-id': STRANGER },
+      body: JSON.stringify({
+        owner_type: 'user', owner_id: OWNER, file_id: fileId,
+        signer_aregoland_id: STRANGER, signature_format: signatureFormat,
+        file_hash: fileHash, signature: strangerSignSig, timestamp: strangerSignTs,
+      }),
+    });
+    assertEq(strangerRes.status, 401, 'user_owner_must_sign → 401');
+    console.log('  ✓ Auth-Negativ: Fremder darf Nutzer-Wolke-Datei nicht signieren');
+
+    // GET-Liste — jetzt ein Eintrag.
+    listRes = await fetch(
+      `${BASE}/file-signature?owner_type=user&owner_id=${encodeURIComponent(OWNER)}&file_id=${encodeURIComponent(fileId)}`,
+      { headers: { 'x-aregoland-id': OWNER } },
+    );
+    assertJsonContentType(listRes, 'GET file-signature (after sign)');
+    const listAfter = await listRes.json();
+    assertEq(listAfter.signatures.length, 1, 'one signature listed');
+    assertEq(listAfter.signatures[0].signer_aregoland_id, OWNER, 'signer in list');
+    console.log('  ✓ Signaturen listen');
+
+    // GET .sig-Blob.
+    const sigId = signedBody.signature.id;
+    let blobRes = await fetch(`${BASE}/file-signature/${encodeURIComponent(sigId)}/blob`, {
+      headers: { 'x-aregoland-id': OWNER },
+    });
+    assertJsonContentType(blobRes, 'GET /file-signature/:id/blob');
+    const blob = await blobRes.json();
+    assertEq(blob.format, 'aregoland-detached-sig/v1', 'detached blob format marker');
+    assertEq(blob.signature_id, sigId, 'blob signature_id matches');
+    assertEq(blob.file_hash, fileHash, 'blob hash matches');
+    console.log('  ✓ Detached-.sig-Blob holen');
+
+    // DELETE /file-signature — Signierer entfernt seine Signatur.
+    let delTs = Date.now();
+    let delCanon = `file-signature-delete|${sigId}|${OWNER}|${delTs}`;
+    let delSig = await signCanonical(ownerIdentity.privateKey, delCanon);
+    let delRes = await fetch(`${BASE}/file-signature/${encodeURIComponent(sigId)}`, {
+      method: 'DELETE',
+      headers: { 'Content-Type': 'application/json', 'x-aregoland-id': OWNER },
+      body: JSON.stringify({
+        signer_aregoland_id: OWNER, signature: delSig, timestamp: delTs,
+      }),
+    });
+    assertJsonContentType(delRes, 'DELETE file-signature');
+    assertEq(delRes.status, 200, 'DELETE file-signature status');
+    console.log('  ✓ Signatur löschen');
+
+    // GET-Liste — wieder leer.
+    listRes = await fetch(
+      `${BASE}/file-signature?owner_type=user&owner_id=${encodeURIComponent(OWNER)}&file_id=${encodeURIComponent(fileId)}`,
+      { headers: { 'x-aregoland-id': OWNER } },
+    );
+    assertEq((await listRes.json()).signatures.length, 0, 'list empty after delete');
+    console.log('  ✓ Liste leer nach Löschen');
+
+    // Cleanup-Hook: nochmal signieren, dann Datei löschen → Signatur muss
+    // automatisch mit weg. Hängt am DELETE /user-cloud-file unten (Step 5).
+    let cleanupTs = Date.now();
+    let cleanupCanon = `file-sign|user|${OWNER}|${fileId}|${OWNER}|${fileHash}|${signatureFormat}|${cleanupTs}`;
+    let cleanupSig = await signCanonical(ownerIdentity.privateKey, cleanupCanon);
+    await fetch(`${BASE}/file-signature`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-aregoland-id': OWNER },
+      body: JSON.stringify({
+        owner_type: 'user', owner_id: OWNER, file_id: fileId,
+        signer_aregoland_id: OWNER, signature_format: signatureFormat,
+        file_hash: fileHash, signature: cleanupSig, timestamp: cleanupTs,
+      }),
+    });
+  }
+
   // ── 5) Datei löschen ────────────────────────────────────────────────────
   ts = Date.now();
   canonical = `cloud-file-delete|${fileId}|${OWNER}|${ts}`;
@@ -291,6 +442,18 @@ async function run() {
   data = await res.json();
   assertEq(data.files.length, 0, 'file list empty after delete');
   console.log('  ✓ Liste leer nach Löschen');
+
+  // 1229a: Signaturen zur gelöschten Datei wurden vom Cleanup-Hook im
+  // DELETE /user-cloud-file mit entfernt.
+  {
+    const sigListRes = await fetch(
+      `${BASE}/file-signature?owner_type=user&owner_id=${encodeURIComponent(OWNER)}&file_id=${encodeURIComponent(fileId)}`,
+      { headers: { 'x-aregoland-id': OWNER } },
+    );
+    const sigList = await sigListRes.json();
+    assertEq(sigList.signatures.length, 0, 'signatures cleaned up with file delete');
+    console.log('  ✓ Signatur-Cleanup beim Datei-Löschen');
+  }
 
   // ── 6) Subtree-Löschung — Datei + zwei Ordner-Ebenen ────────────────────
   // Wir legen Datei in Unterordner wieder an (commit-only, kein Adapter-Roundtrip)

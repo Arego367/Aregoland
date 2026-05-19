@@ -22,6 +22,7 @@ import {
   MoreVertical, FolderPlus, Settings, Upload, Pencil, Trash2, Download,
   FolderInput, ChevronRight, Loader2, X, Clock, Send, Filter,
   LayoutGrid, List as ListIcon, Video as VideoIcon,
+  ShieldCheck, Signature,
 } from 'lucide-react';
 import { loadIdentity, getSigningKey, getOwnCloudDeviceMode } from '@/app/auth/identity';
 import {
@@ -59,6 +60,9 @@ import {
 import {
   CloudFirstSetupWizard, isFirstSetupDone, markFirstSetupDone,
 } from '@/app/components/CloudFirstSetupWizard';
+import {
+  signFile, listFileSignatures, type FileSignature,
+} from '@/app/lib/file-signature-api';
 
 interface CloudScreenProps {
   onBack: () => void;
@@ -183,6 +187,16 @@ export default function CloudScreen({ onBack }: CloudScreenProps) {
   // Sichtbarkeits-Filter.
   const [filterDeletableReady, setFilterDeletableReady] = useState(false);
 
+  // 1229a (Card 10.8): Signatur-Schicht mit EUDI-Hash-Stub. Pro angezeigter
+  // Datei merken wir uns, ob mindestens eine Signatur dranhängt — der Marker
+  // in der Liste hängt nur an `signatureCounts[fileId] > 0`. Detail-Daten
+  // (Signierer-Liste, Status) lädt der „Signatur prüfen"-Dialog separat.
+  const [signatureCounts, setSignatureCounts] = useState<Record<string, number>>({});
+  const [verifyTarget, setVerifyTarget] = useState<CloudFile | null>(null);
+  const [verifySignatures, setVerifySignatures] = useState<FileSignature[] | null>(null);
+  const [verifyBusy, setVerifyBusy] = useState(false);
+  const [verifyError, setVerifyError] = useState<string | null>(null);
+
   // 1228a (Card 10.6): Anzeige-Modus pro Ordner — Auto-Erkennung beim ersten
   // Öffnen, manuelle Wahl in localStorage. `null` = Wahl noch nicht aufgelöst
   // (Ordner-Wechsel passiert noch). Wir setzen den effektiven Modus per
@@ -263,6 +277,29 @@ export default function CloudScreen({ onBack }: CloudScreenProps) {
   }, [owner, currentParentId, currentTopId]);
 
   useEffect(() => { void reload(); }, [reload]);
+
+  // 1229a: nach jedem File-List-Refresh die Signatur-Zähler pro Datei laden.
+  // Eine Anfrage pro Datei — Anzahl bleibt klein (Datei-Liste pro Ordner),
+  // deshalb kein Batch-Endpoint nötig. Marker in der Liste hängt nur am
+  // Vorhandensein, nicht an den Detail-Daten.
+  useEffect(() => {
+    if (!owner || files.length === 0) {
+      setSignatureCounts({});
+      return;
+    }
+    let cancelled = false;
+    (async () => {
+      const counts: Record<string, number> = {};
+      await Promise.all(files.map(async (f) => {
+        try {
+          const sigs = await listFileSignatures(owner, 'user', owner, f.id);
+          counts[f.id] = sigs.length;
+        } catch { counts[f.id] = 0; }
+      }));
+      if (!cancelled) setSignatureCounts(counts);
+    })();
+    return () => { cancelled = true; };
+  }, [owner, files]);
 
   // Aufgabe 1226a: Multi-Device-Sync — wenn ein verknüpftes Gerät eine Datei
   // hinzufügt oder löscht, refresht die Liste hier automatisch. Der Listener
@@ -513,6 +550,57 @@ export default function CloudScreen({ onBack }: CloudScreenProps) {
     }
     return new Blob([plaintext], { type: file.mime_type || 'application/octet-stream' });
   }, [owner, identity, signingKey, t]);
+
+  // 1229a (Card 10.8): Signieren — Klartext-Inhalt laden, SHA-256 binden,
+  // ECDSA-Signatur an /file-signature posten. PAdES für PDFs, Detached für
+  // alles andere — Format-Wahl trifft `file-signature-api` anhand des
+  // MIME-Typs. Bei Lesezeichen-Dateien (kein Aregoland-Storage) gibt's nichts
+  // zum Signieren — Hinweis statt Krach.
+  const handleSignFile = useCallback(async (file: CloudFile) => {
+    if (!owner || !signingKey) return;
+    if (file.external_url) {
+      setError(t('cloud.sign.notForBookmark'));
+      return;
+    }
+    setBusy(`sign-${file.id}`);
+    setError(null);
+    try {
+      const blob = await loadFileBlob(file);
+      const bytes = await blob.arrayBuffer();
+      await signFile(signingKey, {
+        ownerType: 'user',
+        ownerId: owner,
+        fileId: file.id,
+        signerAregolandId: owner,
+        fileBytes: bytes,
+        mimeType: file.mime_type,
+      });
+      setSignatureCounts((prev) => ({ ...prev, [file.id]: (prev[file.id] ?? 0) + 1 }));
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'sign_failed');
+    } finally {
+      setBusy(null);
+    }
+  }, [owner, signingKey, loadFileBlob, t]);
+
+  // 1229a: „Signatur prüfen"-Dialog öffnen. Voll-Validator-UI inkl. Hash-
+  // Status-Verbalisierung kommt in Sub b — hier zeigt der Dialog die Roh-
+  // Signaturen mit Signierer + Zeit + Hash-Status.
+  const handleVerifyFile = useCallback(async (file: CloudFile) => {
+    if (!owner) return;
+    setVerifyTarget(file);
+    setVerifySignatures(null);
+    setVerifyError(null);
+    setVerifyBusy(true);
+    try {
+      const sigs = await listFileSignatures(owner, 'user', owner, file.id);
+      setVerifySignatures(sigs);
+    } catch (err) {
+      setVerifyError(err instanceof Error ? err.message : 'verify_failed');
+    } finally {
+      setVerifyBusy(false);
+    }
+  }, [owner]);
 
   const handleDownload = useCallback(async (file: CloudFile) => {
     if (!owner) return;
@@ -958,7 +1046,18 @@ export default function CloudScreen({ onBack }: CloudScreenProps) {
                     <FileText size={22} className="text-gray-400 shrink-0" aria-hidden="true" />
                   )}
                   <div className="min-w-0 flex-1">
-                    <div className="truncate text-white">{entry.name}</div>
+                    <div className="truncate text-white flex items-center gap-2">
+                      <span className="truncate">{entry.name}</span>
+                      {/* 1229a: Signatur-Marker. Erscheint bei Dateien mit ≥ 1 Signatur.
+                          aria-label macht ihn screenreader-sichtbar. */}
+                      {entry.kind === 'file' && (signatureCounts[entry.id] ?? 0) > 0 && (
+                        <ShieldCheck
+                          size={16}
+                          className="text-teal-400 shrink-0"
+                          aria-label={t('cloud.sign.markerAria', { count: signatureCounts[entry.id] })}
+                        />
+                      )}
+                    </div>
                     {entry.kind === 'file' && (
                       <div className="text-xs text-gray-500 space-y-0.5">
                         <div>
@@ -1061,6 +1160,34 @@ export default function CloudScreen({ onBack }: CloudScreenProps) {
                         >
                           <Download size={16} aria-hidden="true" className="text-gray-400" />
                           <span>{t('cloud.download')}</span>
+                        </DropdownMenu.Item>
+                      )}
+                      {/* 1229a (Card 10.8): Signieren — nur bei Aregoland-Dateien
+                          (Lesezeichen-Modus hat keine Hoheit über den Inhalt). */}
+                      {entry.kind === 'file' && !entry.externalUrl && (
+                        <DropdownMenu.Item
+                          onSelect={() => {
+                            const file = files.find((f) => f.id === entry.id);
+                            if (file) void handleSignFile(file);
+                          }}
+                          className="flex items-center gap-3 px-4 py-3 cursor-pointer outline-none data-[highlighted]:bg-gray-700"
+                        >
+                          <Signature size={16} aria-hidden="true" className="text-gray-400" />
+                          <span>{t('cloud.sign.menu')}</span>
+                        </DropdownMenu.Item>
+                      )}
+                      {/* 1229a: Signatur prüfen — bei allen Dateien sichtbar,
+                          auch ohne bestehende Signatur (Dialog zeigt dann „keine"). */}
+                      {entry.kind === 'file' && !entry.externalUrl && (
+                        <DropdownMenu.Item
+                          onSelect={() => {
+                            const file = files.find((f) => f.id === entry.id);
+                            if (file) void handleVerifyFile(file);
+                          }}
+                          className="flex items-center gap-3 px-4 py-3 cursor-pointer outline-none data-[highlighted]:bg-gray-700"
+                        >
+                          <ShieldCheck size={16} aria-hidden="true" className="text-gray-400" />
+                          <span>{t('cloud.sign.verifyMenu')}</span>
                         </DropdownMenu.Item>
                       )}
                       {/* 1226b: Lösch-Kennzeichen pro Datei setzen. */}
@@ -1373,6 +1500,76 @@ export default function CloudScreen({ onBack }: CloudScreenProps) {
               >
                 {t('cloud.deleteRequestSubmit')}
               </button>
+            </div>
+          </Dialog.Content>
+        </Dialog.Portal>
+      </Dialog.Root>
+
+      {/* 1229a (Card 10.8): Signatur-prüfen-Dialog. Stub-Validator — Voll-
+          Validator-UI (mit Hash-Re-Berechnung gegen Klartext-Inhalt und
+          Anzeigenamen-Lookup) kommt mit Sub b. */}
+      <Dialog.Root
+        open={verifyTarget != null}
+        onOpenChange={(open) => {
+          if (!open) {
+            setVerifyTarget(null);
+            setVerifySignatures(null);
+            setVerifyError(null);
+          }
+        }}
+      >
+        <Dialog.Portal>
+          <Dialog.Overlay className="fixed inset-0 bg-black/70 z-40" />
+          <Dialog.Content className="fixed top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 z-50 w-[90vw] max-w-md bg-gray-800 border border-gray-700 rounded-2xl p-6 shadow-2xl">
+            <Dialog.Title className="text-lg font-bold text-white mb-2 flex items-center gap-2">
+              <ShieldCheck size={20} aria-hidden="true" className="text-teal-400" />
+              {t('cloud.sign.verifyTitle')}
+            </Dialog.Title>
+            <Dialog.Description className="text-sm text-gray-400 mb-3">
+              {verifyTarget?.name}
+            </Dialog.Description>
+            {verifyBusy && (
+              <div className="flex items-center gap-2 text-gray-400 text-sm py-4">
+                <Loader2 size={16} className="animate-spin" aria-hidden="true" />
+                <span>{t('cloud.sign.loading')}</span>
+              </div>
+            )}
+            {verifyError && (
+              <div className="text-red-400 text-sm py-2">{verifyError}</div>
+            )}
+            {!verifyBusy && verifySignatures && verifySignatures.length === 0 && (
+              <div className="text-gray-400 text-sm py-4">{t('cloud.sign.noneFound')}</div>
+            )}
+            {!verifyBusy && verifySignatures && verifySignatures.length > 0 && (
+              <ul className="space-y-3 max-h-[50vh] overflow-y-auto">
+                {verifySignatures.map((sig) => (
+                  <li key={sig.id} className="border border-gray-700 rounded-lg p-3 bg-gray-900/60">
+                    <div className="text-white text-sm font-medium">{sig.signer_aregoland_id}</div>
+                    <div className="text-gray-400 text-xs mt-1">
+                      {t('cloud.sign.signedAt', { date: formatDateDe(sig.signed_at) })}
+                    </div>
+                    <div className={`text-xs mt-1 ${sig.eudi_hash_status === 'qes' ? 'text-teal-400' : 'text-amber-300'}`}>
+                      {sig.eudi_hash_status === 'qes'
+                        ? t('cloud.sign.statusQes')
+                        : t('cloud.sign.statusStub')}
+                    </div>
+                    <div className="text-gray-500 text-xs mt-1">
+                      {t('cloud.sign.format', {
+                        format: sig.signature_format === 'pades'
+                          ? t('cloud.sign.formatPades')
+                          : t('cloud.sign.formatDetached'),
+                      })}
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            )}
+            <div className="flex justify-end gap-2 mt-4">
+              <Dialog.Close asChild>
+                <button className="px-4 py-2 text-gray-300 hover:text-white hover:bg-white/10 rounded-lg focus-visible:ring-2 focus-visible:ring-blue-500 focus:outline-none min-h-[44px]">
+                  {t('common.close')}
+                </button>
+              </Dialog.Close>
             </div>
           </Dialog.Content>
         </Dialog.Portal>
