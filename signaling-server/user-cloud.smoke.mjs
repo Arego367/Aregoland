@@ -1657,6 +1657,210 @@ async function run() {
   });
   assertEq(res.status, 400, '1243: settings count ohne value → 400');
   console.log('  ✓ 1243: count ohne value → 400');
+
+  // ── Block 15 — Aufgabe 1253a: Tags pro Datei ───────────────────────────────
+  console.log('\n[Block 15] 1253a: Tags pro Datei');
+
+  // Top-Ordner anlegen, dann zwei Dateien committen.
+  let ttts = Date.now();
+  let ttcanon = `cloud-folder-create|${OWNER}|Tag-Test||${ttts}`;
+  let ttsig = await signCanonical(ownerIdentity.privateKey, ttcanon);
+  res = await fetch(`${BASE}/user-cloud-folder`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'x-aregoland-id': OWNER },
+    body: JSON.stringify({
+      owner: OWNER, name: 'Tag-Test',
+      signature: ttsig, timestamp: ttts,
+    }),
+  });
+  assertEq(res.status, 200, '1253a: tag-folder create status');
+  const tagFolder = (await res.json()).folder;
+
+  // Datei A
+  const fileA = `tagfile-a-${Date.now()}`;
+  const keyA = `user-cloud/${OWNER}/${fileA}`;
+  ttts = Date.now();
+  ttcanon = `cloud-file-commit|${OWNER}|${fileA}|${tagFolder.id}|${keyA}|||${ttts}`;
+  ttsig = await signCanonical(ownerIdentity.privateKey, ttcanon);
+  res = await fetch(`${BASE}/user-cloud-file/commit`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'x-aregoland-id': OWNER },
+    body: JSON.stringify({
+      owner: OWNER, file_id: fileA, folder_id: tagFolder.id,
+      name: 'foto-strand.jpg', mime_type: 'image/jpeg', size_bytes: 1024,
+      storage_key: keyA, storage_provider: '',
+      signature: ttsig, timestamp: ttts,
+    }),
+  });
+  assertEq(res.status, 200, '1253a: file A commit');
+
+  // Datei B
+  const fileB = `tagfile-b-${Date.now()}`;
+  const keyB = `user-cloud/${OWNER}/${fileB}`;
+  ttts = Date.now();
+  ttcanon = `cloud-file-commit|${OWNER}|${fileB}|${tagFolder.id}|${keyB}|||${ttts}`;
+  ttsig = await signCanonical(ownerIdentity.privateKey, ttcanon);
+  res = await fetch(`${BASE}/user-cloud-file/commit`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'x-aregoland-id': OWNER },
+    body: JSON.stringify({
+      owner: OWNER, file_id: fileB, folder_id: tagFolder.id,
+      name: 'akte-2025.pdf', mime_type: 'application/pdf', size_bytes: 2048,
+      storage_key: keyB, storage_provider: '',
+      signature: ttsig, timestamp: ttts,
+    }),
+  });
+  assertEq(res.status, 200, '1253a: file B commit');
+  console.log('  ✓ Zwei Dateien zum Taggen vorbereitet');
+
+  // Tag „urlaub" an Datei A setzen.
+  ttts = Date.now();
+  ttcanon = `cloud-file-tag-add|${fileA}|${OWNER}|urlaub|${ttts}`;
+  ttsig = await signCanonical(ownerIdentity.privateKey, ttcanon);
+  res = await fetch(`${BASE}/user-cloud-file/${fileA}/tag`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'x-aregoland-id': OWNER },
+    body: JSON.stringify({ owner: OWNER, tag: 'urlaub', signature: ttsig, timestamp: ttts }),
+  });
+  assertJsonContentType(res, '1253a: POST tag');
+  assertEq(res.status, 200, '1253a: tag-add status');
+  let tagBody = await res.json();
+  assertEq(tagBody.tags.length, 1, '1253a: ein Tag nach add');
+  assertEq(tagBody.tags[0], 'urlaub', '1253a: tag-Wert');
+  console.log('  ✓ Tag „urlaub" gesetzt');
+
+  // Zweiten Tag setzen.
+  ttts = Date.now();
+  ttcanon = `cloud-file-tag-add|${fileA}|${OWNER}|2025|${ttts}`;
+  ttsig = await signCanonical(ownerIdentity.privateKey, ttcanon);
+  res = await fetch(`${BASE}/user-cloud-file/${fileA}/tag`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'x-aregoland-id': OWNER },
+    body: JSON.stringify({ owner: OWNER, tag: '2025', signature: ttsig, timestamp: ttts }),
+  });
+  assertEq(res.status, 200, '1253a: zweiter Tag status');
+  tagBody = await res.json();
+  assertEq(tagBody.tags.length, 2, '1253a: zwei Tags');
+  console.log('  ✓ Zweiter Tag gesetzt');
+
+  // Doppelt setzen → idempotent (kein 409, bleibt 1 tag-mehr-nicht).
+  ttts = Date.now();
+  ttcanon = `cloud-file-tag-add|${fileA}|${OWNER}|urlaub|${ttts}`;
+  ttsig = await signCanonical(ownerIdentity.privateKey, ttcanon);
+  res = await fetch(`${BASE}/user-cloud-file/${fileA}/tag`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'x-aregoland-id': OWNER },
+    body: JSON.stringify({ owner: OWNER, tag: 'urlaub', signature: ttsig, timestamp: ttts }),
+  });
+  assertEq(res.status, 200, '1253a: doppelt-tag idempotent');
+  tagBody = await res.json();
+  assertEq(tagBody.tags.length, 2, '1253a: kein Duplikat');
+  console.log('  ✓ Doppelt-Tag bleibt idempotent');
+
+  // GET zeigt Tag in der Liste.
+  res = await fetch(`${BASE}/user-cloud-file?folder_id=${encodeURIComponent(tagFolder.id)}`, {
+    headers: { 'x-aregoland-id': OWNER },
+  });
+  assertEq(res.status, 200, '1253a: GET list status');
+  let listBody = await res.json();
+  assertEq(listBody.files.length, 2, '1253a: GET zwei Dateien');
+  const listA = listBody.files.find((f) => f.id === fileA);
+  const listB = listBody.files.find((f) => f.id === fileB);
+  assertTrue(Array.isArray(listA.tags) && listA.tags.includes('urlaub') && listA.tags.includes('2025'),
+    '1253a: Datei A hat beide Tags');
+  assertEq(listB.tags.length, 0, '1253a: Datei B ohne Tags');
+  console.log('  ✓ GET listet Tags pro Datei');
+
+  // Filter ?tag=urlaub liefert nur Datei A.
+  res = await fetch(
+    `${BASE}/user-cloud-file?folder_id=${encodeURIComponent(tagFolder.id)}&tag=urlaub`,
+    { headers: { 'x-aregoland-id': OWNER } },
+  );
+  assertEq(res.status, 200, '1253a: GET tag-filter status');
+  listBody = await res.json();
+  assertEq(listBody.files.length, 1, '1253a: Filter liefert nur eine Datei');
+  assertEq(listBody.files[0].id, fileA, '1253a: Filter-Datei ist A');
+  console.log('  ✓ Filter ?tag=… liefert nur getaggte Dateien');
+
+  // Filter mit unbekanntem Tag → leer.
+  res = await fetch(
+    `${BASE}/user-cloud-file?folder_id=${encodeURIComponent(tagFolder.id)}&tag=nichtvorhanden`,
+    { headers: { 'x-aregoland-id': OWNER } },
+  );
+  assertEq(res.status, 200, '1253a: Filter unbekannter Tag status');
+  listBody = await res.json();
+  assertEq(listBody.files.length, 0, '1253a: Filter unbekannter Tag → leer');
+  console.log('  ✓ Filter mit unbekanntem Tag → leer');
+
+  // DELETE Tag.
+  ttts = Date.now();
+  ttcanon = `cloud-file-tag-remove|${fileA}|${OWNER}|urlaub|${ttts}`;
+  ttsig = await signCanonical(ownerIdentity.privateKey, ttcanon);
+  res = await fetch(`${BASE}/user-cloud-file/${fileA}/tag/${encodeURIComponent('urlaub')}`, {
+    method: 'DELETE',
+    headers: { 'Content-Type': 'application/json', 'x-aregoland-id': OWNER },
+    body: JSON.stringify({ owner: OWNER, signature: ttsig, timestamp: ttts }),
+  });
+  assertJsonContentType(res, '1253a: DELETE tag');
+  assertEq(res.status, 200, '1253a: DELETE tag status');
+  tagBody = await res.json();
+  assertEq(tagBody.tags.length, 1, '1253a: ein Tag nach delete');
+  assertEq(tagBody.tags[0], '2025', '1253a: Rest-Tag = 2025');
+  console.log('  ✓ DELETE Tag entfernt nur den genannten');
+
+  // GET ohne Tag-Filter nach Delete — Datei A hat nur noch „2025".
+  res = await fetch(`${BASE}/user-cloud-file?folder_id=${encodeURIComponent(tagFolder.id)}`, {
+    headers: { 'x-aregoland-id': OWNER },
+  });
+  listBody = await res.json();
+  const aAfter = listBody.files.find((f) => f.id === fileA);
+  assertEq(aAfter.tags.length, 1, '1253a: Datei A nur noch 1 Tag');
+  console.log('  ✓ Tag-Liste nach DELETE konsistent');
+
+  // Negativ — ungültiger Tag (leer) → 400.
+  ttts = Date.now();
+  ttcanon = `cloud-file-tag-add|${fileA}|${OWNER}||${ttts}`;
+  ttsig = await signCanonical(ownerIdentity.privateKey, ttcanon);
+  res = await fetch(`${BASE}/user-cloud-file/${fileA}/tag`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'x-aregoland-id': OWNER },
+    body: JSON.stringify({ owner: OWNER, tag: '   ', signature: ttsig, timestamp: ttts }),
+  });
+  assertEq(res.status, 400, '1253a: leerer Tag → 400');
+  console.log('  ✓ Leerer Tag → 400');
+
+  // Negativ — Filter mit ungültigem Tag → 400.
+  res = await fetch(
+    `${BASE}/user-cloud-file?folder_id=${encodeURIComponent(tagFolder.id)}&tag=${encodeURIComponent('   ')}`,
+    { headers: { 'x-aregoland-id': OWNER } },
+  );
+  assertEq(res.status, 400, '1253a: Filter mit leerem Tag → 400');
+  console.log('  ✓ Filter mit leerem Tag → 400');
+
+  // Negativ — Tag-Add für fremde Datei → 404 (Owner-Check).
+  ttts = Date.now();
+  ttcanon = `cloud-file-tag-add|nope-stranger-file|${STRANGER}|x|${ttts}`;
+  ttsig = await signCanonical(strangerIdentity.privateKey, ttcanon);
+  res = await fetch(`${BASE}/user-cloud-file/${fileA}/tag`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'x-aregoland-id': STRANGER },
+    body: JSON.stringify({ owner: STRANGER, tag: 'x', signature: ttsig, timestamp: ttts }),
+  });
+  // Owner != caller bzw. file_id passt nicht zu Owner → 404 file_not_found (kommt erst nach sig-check).
+  assertTrue(res.status === 404 || res.status === 401, '1253a: fremde Datei → 401/404');
+  console.log('  ✓ Fremde Datei → kein Tag-Zugriff');
+
+  // Negativ — falsche Signatur → 401.
+  ttts = Date.now();
+  ttcanon = `cloud-file-tag-add|${fileA}|${OWNER}|wrong|${ttts}`;
+  ttsig = await signCanonical(ownerIdentity.privateKey, ttcanon);
+  res = await fetch(`${BASE}/user-cloud-file/${fileA}/tag`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'x-aregoland-id': OWNER },
+    body: JSON.stringify({ owner: OWNER, tag: 'andererwert', signature: ttsig, timestamp: ttts }),
+  });
+  assertEq(res.status, 401, '1253a: falsche Signatur → 401');
+  console.log('  ✓ Falsche Signatur → 401');
 }
 
 let failed = false;

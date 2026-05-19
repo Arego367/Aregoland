@@ -794,6 +794,26 @@ async function initDb() {
   try { db.run(`CREATE INDEX IF NOT EXISTS idx_user_cloud_file_replicas_file ON user_cloud_file_replicas(file_id)`); } catch {}
   try { db.run(`CREATE INDEX IF NOT EXISTS idx_user_cloud_file_replicas_device ON user_cloud_file_replicas(aregoland_id)`); } catch {}
 
+  // ── Aufgabe 1253a: freie Schlagwort-Markierungen pro Nutzer-Wolke-Datei ───
+  //
+  // Tags sind Aregoland-Metadaten — beim E2E-Tresor verschlüsselt mit dem
+  // nutzer-eigenen Cloud-Master-Key wäre nur dann sinnvoll, wenn der Server
+  // sie nie sehen müsste. Da Filter (`?tag=…`) Server-seitige Selektion
+  // braucht, bleiben Tags in Klartext in der Aregoland-DB (Trade-off wie
+  // bei Datei-Namen — Card 10 E2E-Krypto-Sektion). Verschlüsselt liegen
+  // weiterhin nur die Datei-Inhalte beim externen Provider.
+  db.run(`
+    CREATE TABLE IF NOT EXISTS user_cloud_file_tags (
+      file_id    TEXT NOT NULL,
+      tag        TEXT NOT NULL,
+      created_at TEXT NOT NULL,
+      created_by TEXT NOT NULL,
+      PRIMARY KEY (file_id, tag)
+    )
+  `);
+  try { db.run(`CREATE INDEX IF NOT EXISTS idx_user_cloud_file_tags_file ON user_cloud_file_tags(file_id)`); } catch {}
+  try { db.run(`CREATE INDEX IF NOT EXISTS idx_user_cloud_file_tags_tag ON user_cloud_file_tags(tag)`); } catch {}
+
   // Aufgabe 1222d: Haus-Wolke — Ordner-Hierarchie und Datei-Metadaten pro
   // Haus (Card 6.74 / 10.7). Parallele Tabellen zur Nutzer-Wolke statt
   // owner_type-Spalte: das Permission-Modell unterscheidet sich fundamental
@@ -837,6 +857,24 @@ async function initDb() {
   // Kompromiss, Pre-MLS oder Sub-MLS-Schwelle-Raum). Zahl = der Client kann
   // anhand der Epoche den cached MLS-Exporter-Schlüssel für Decrypt auflösen.
   try { db.run(`ALTER TABLE space_cloud_files ADD COLUMN mls_epoch INTEGER DEFAULT NULL`); } catch {}
+
+  // ── Aufgabe 1253a: freie Schlagwort-Markierungen pro Haus-Wolke-Datei ─────
+  //
+  // Spiegel zur Nutzer-Wolke-Tag-Tabelle. `created_by` ist die Aregoland-ID
+  // des Mitglieds, das den Tag gesetzt hat (Audit-Spur — jedes schreibfähige
+  // Mitglied darf tags an einer Haus-Wolke-Datei pflegen, unabhängig davon
+  // wer sie hochgeladen hat).
+  db.run(`
+    CREATE TABLE IF NOT EXISTS space_cloud_file_tags (
+      file_id    TEXT NOT NULL,
+      tag        TEXT NOT NULL,
+      created_at TEXT NOT NULL,
+      created_by TEXT NOT NULL,
+      PRIMARY KEY (file_id, tag)
+    )
+  `);
+  try { db.run(`CREATE INDEX IF NOT EXISTS idx_space_cloud_file_tags_file ON space_cloud_file_tags(file_id)`); } catch {}
+  try { db.run(`CREATE INDEX IF NOT EXISTS idx_space_cloud_file_tags_tag ON space_cloud_file_tags(tag)`); } catch {}
 
   // ── Aufgabe 1224b: Provider-Chain pro Top-Ordner (Card 10.2) ────────────
   //
@@ -2981,6 +3019,15 @@ function cleanupOrphanCloudEntries() {
       DELETE FROM space_cloud_file_versions
        WHERE file_id NOT IN (SELECT id FROM space_cloud_files)
     `);
+    // 1253a: Tag-Reste zu nicht mehr existierenden Dateien.
+    db.run(`
+      DELETE FROM user_cloud_file_tags
+       WHERE file_id NOT IN (SELECT id FROM user_cloud_files)
+    `);
+    db.run(`
+      DELETE FROM space_cloud_file_tags
+       WHERE file_id NOT IN (SELECT id FROM space_cloud_files)
+    `);
     // 1243: Settings-Reste zu gelöschten Accounts/Spaces.
     db.run(`
       DELETE FROM user_cloud_settings
@@ -4214,6 +4261,80 @@ function listCloudFileReplicas(fileId) {
       online: !!(sockets && sockets.size > 0),
     };
   });
+}
+
+/**
+ * Aufgabe 1253a: Tag-Hilfsfunktionen für Nutzer- und Haus-Wolke.
+ *
+ * Tags sind freie, vom Nutzer wählbare Schlagwörter pro Datei. Trim,
+ * Max-Länge 64, Unicode erlaubt; leere oder zu lange Strings → null.
+ * Tabelle pro Scope: `user_cloud_file_tags` bzw. `space_cloud_file_tags`,
+ * Primary-Key (file_id, tag) — Doppelt-Tag ist no-op.
+ */
+const CLOUD_FILE_TAG_MAX_LENGTH = 64;
+function normalizeCloudFileTag(value) {
+  if (typeof value !== 'string') return null;
+  const trimmed = value.trim();
+  if (!trimmed) return null;
+  if (trimmed.length > CLOUD_FILE_TAG_MAX_LENGTH) return null;
+  return trimmed;
+}
+
+function cloudFileTagTableFor(scope) {
+  return scope === 'space' ? 'space_cloud_file_tags' : 'user_cloud_file_tags';
+}
+
+function addCloudFileTagRow(scope, fileId, tag, createdBy) {
+  if (!db || !fileId || !tag) return;
+  const table = cloudFileTagTableFor(scope);
+  db.run(
+    `INSERT OR IGNORE INTO ${table} (file_id, tag, created_at, created_by) VALUES (?, ?, ?, ?)`,
+    [String(fileId), String(tag), new Date().toISOString(), String(createdBy)],
+  );
+}
+
+function removeCloudFileTagRow(scope, fileId, tag) {
+  if (!db || !fileId || !tag) return;
+  const table = cloudFileTagTableFor(scope);
+  db.run(`DELETE FROM ${table} WHERE file_id = ? AND tag = ?`, [String(fileId), String(tag)]);
+}
+
+function listCloudFileTagsForFile(scope, fileId) {
+  if (!db || !fileId) return [];
+  const table = cloudFileTagTableFor(scope);
+  const rows = db.exec(
+    `SELECT tag FROM ${table} WHERE file_id = ? ORDER BY tag`,
+    [String(fileId)],
+  );
+  if (!rows.length || !rows[0].values.length) return [];
+  return rows[0].values.map((r) => String(r[0]));
+}
+
+function listCloudFileTagsForFiles(scope, fileIds) {
+  const map = new Map();
+  if (!db || !Array.isArray(fileIds) || !fileIds.length) return map;
+  const table = cloudFileTagTableFor(scope);
+  const placeholders = fileIds.map(() => '?').join(',');
+  const rows = db.exec(
+    `SELECT file_id, tag FROM ${table} WHERE file_id IN (${placeholders}) ORDER BY tag`,
+    fileIds.map(String),
+  );
+  if (!rows.length || !rows[0].values.length) return map;
+  for (const [fid, tag] of rows[0].values) {
+    const id = String(fid);
+    if (!map.has(id)) map.set(id, []);
+    map.get(id).push(String(tag));
+  }
+  return map;
+}
+
+function attachTagsToCloudFiles(scope, files) {
+  if (!Array.isArray(files) || !files.length) return files;
+  const tagMap = listCloudFileTagsForFiles(scope, files.map((f) => f.id));
+  for (const f of files) {
+    f.tags = tagMap.get(f.id) || [];
+  }
+  return files;
 }
 
 // ── Push Wakeup Sender (ARE-345) ────────────────────────────────────────────
@@ -7366,6 +7487,8 @@ const server = createServer(async (req, res) => {
         try { db.run(`DELETE FROM user_cloud_file_replicas WHERE file_id = ?`, [file.id]); } catch {}
         // 1243: Versions-Reihen mit weg.
         try { db.run(`DELETE FROM user_cloud_file_versions WHERE file_id = ?`, [file.id]); } catch {}
+        // 1253a: Tag-Reihen mit weg.
+        try { db.run(`DELETE FROM user_cloud_file_tags WHERE file_id = ?`, [file.id]); } catch {}
       }
       for (const f of folders) {
         db.run(`DELETE FROM user_cloud_folders WHERE id = ? AND owner_aregoland_id = ?`, [f.id, owner]);
@@ -8185,7 +8308,8 @@ const server = createServer(async (req, res) => {
     return;
   }
 
-  // GET /user-cloud-file?folder_id=... — Datei-Liste in einem Ordner.
+  // GET /user-cloud-file?folder_id=...[&tag=...] — Datei-Liste in einem Ordner.
+  // 1253a: optionaler `tag`-Filter — nur Dateien mit gesetztem Tag.
   if (req.method === 'GET' && req.url.startsWith('/user-cloud-file?')) {
     try {
       const callerId = req.headers['x-aregoland-id'];
@@ -8196,9 +8320,16 @@ const server = createServer(async (req, res) => {
       }
       const url = new URL(req.url, 'http://x');
       const folderId = url.searchParams.get('folder_id') || '';
+      const tagFilterRaw = url.searchParams.get('tag');
+      const tagFilter = tagFilterRaw == null ? null : normalizeCloudFileTag(tagFilterRaw);
       if (!folderId) {
         res.writeHead(400, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'folder_id erforderlich' }));
+        return;
+      }
+      if (tagFilterRaw != null && !tagFilter) {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'tag_invalid' }));
         return;
       }
       const folder = findCloudFolder(folderId, String(callerId));
@@ -8207,16 +8338,25 @@ const server = createServer(async (req, res) => {
         res.end(JSON.stringify({ error: 'folder_not_found' }));
         return;
       }
-      const rows = db.exec(
-        `SELECT id, owner_aregoland_id, folder_id, name, mime_type, size_bytes, storage_provider, storage_key, created_at, external_url, deletable_after, source_space_id, source_space_file_id, source_space_name, received_at, deleted_at, retention_mode, retention_value
+      const sqlBase = `SELECT id, owner_aregoland_id, folder_id, name, mime_type, size_bytes, storage_provider, storage_key, created_at, external_url, deletable_after, source_space_id, source_space_file_id, source_space_name, received_at, deleted_at, retention_mode, retention_value
            FROM user_cloud_files WHERE owner_aregoland_id = ? AND folder_id = ?
-             AND deleted_at IS NULL
-           ORDER BY created_at DESC`,
-        [String(callerId), String(folderId)],
-      );
+             AND deleted_at IS NULL`;
+      const rows = tagFilter
+        ? db.exec(
+            `${sqlBase}
+               AND id IN (SELECT file_id FROM user_cloud_file_tags WHERE tag = ?)
+             ORDER BY created_at DESC`,
+            [String(callerId), String(folderId), tagFilter],
+          )
+        : db.exec(
+            `${sqlBase}
+             ORDER BY created_at DESC`,
+            [String(callerId), String(folderId)],
+          );
       const files = rows.length && rows[0].values.length
         ? rows[0].values.map(cloudFileRowToPublic)
         : [];
+      attachTagsToCloudFiles('user', files);
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ folder_id: String(folderId), files }));
     } catch (err) {
@@ -8581,6 +8721,130 @@ const server = createServer(async (req, res) => {
       res.end(JSON.stringify({ ok: true }));
     } catch (err) {
       console.error('[Cloud-1226a] POST /user-cloud-file/replica:', err.message);
+      res.writeHead(400, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ error: 'invalid' }));
+    }
+    return;
+  }
+
+  // ── Aufgabe 1253a: POST /user-cloud-file/:id/tag — Tag setzen ─────────────
+  // Body: { owner, tag, signature, timestamp }
+  // Canonical: cloud-file-tag-add|<file_id>|<owner>|<tag>|<ts>
+  if (req.method === 'POST' && /^\/user-cloud-file\/[^/]+\/tag$/.test(req.url)) {
+    try {
+      const callerId = req.headers['x-aregoland-id'];
+      if (!callerId) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'aregoland_id_header_required' }));
+        return;
+      }
+      const fileId = req.url.split('/')[2];
+      const parsed = JSON.parse((await readBody(req)) || '{}');
+      const owner = String(parsed.owner || '');
+      const tag = normalizeCloudFileTag(parsed.tag);
+      const signature = parsed.signature;
+      const timestamp = parsed.timestamp;
+      if (!owner || owner !== String(callerId)) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'owner_mismatch' }));
+        return;
+      }
+      if (!tag) {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'tag_invalid' }));
+        return;
+      }
+      if (!signature || typeof timestamp !== 'number'
+          || !Number.isFinite(timestamp) || Math.abs(Date.now() - timestamp) > 60_000) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'signature_required' }));
+        return;
+      }
+      const canonical = `cloud-file-tag-add|${fileId}|${owner}|${tag}|${timestamp}`;
+      const ok = await verifyEcdsaSignature(owner, String(signature), canonical);
+      if (!ok) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'invalid_signature' }));
+        return;
+      }
+      const ownerCheck = db.exec(
+        `SELECT 1 FROM user_cloud_files WHERE id = ? AND owner_aregoland_id = ? LIMIT 1`,
+        [String(fileId), owner],
+      );
+      if (!ownerCheck.length || !ownerCheck[0].values.length) {
+        res.writeHead(404, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'file_not_found' }));
+        return;
+      }
+      addCloudFileTagRow('user', String(fileId), tag, owner);
+      const tags = listCloudFileTagsForFile('user', String(fileId));
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ ok: true, file_id: String(fileId), tags }));
+    } catch (err) {
+      console.error('[Cloud-1253a] POST /user-cloud-file/:id/tag:', err.message);
+      res.writeHead(400, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ error: 'invalid' }));
+    }
+    return;
+  }
+
+  // ── Aufgabe 1253a: DELETE /user-cloud-file/:id/tag/:tag — Tag entfernen ──
+  // Body: { owner, signature, timestamp }
+  // Canonical: cloud-file-tag-remove|<file_id>|<owner>|<tag>|<ts>
+  if (req.method === 'DELETE' && /^\/user-cloud-file\/[^/]+\/tag\/.+$/.test(req.url)) {
+    try {
+      const callerId = req.headers['x-aregoland-id'];
+      if (!callerId) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'aregoland_id_header_required' }));
+        return;
+      }
+      const segments = req.url.split('/');
+      const fileId = segments[2];
+      const tagRaw = decodeURIComponent(segments.slice(4).join('/'));
+      const tag = normalizeCloudFileTag(tagRaw);
+      const parsed = JSON.parse((await readBody(req)) || '{}');
+      const owner = String(parsed.owner || '');
+      const signature = parsed.signature;
+      const timestamp = parsed.timestamp;
+      if (!owner || owner !== String(callerId)) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'owner_mismatch' }));
+        return;
+      }
+      if (!tag) {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'tag_invalid' }));
+        return;
+      }
+      if (!signature || typeof timestamp !== 'number'
+          || !Number.isFinite(timestamp) || Math.abs(Date.now() - timestamp) > 60_000) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'signature_required' }));
+        return;
+      }
+      const canonical = `cloud-file-tag-remove|${fileId}|${owner}|${tag}|${timestamp}`;
+      const ok = await verifyEcdsaSignature(owner, String(signature), canonical);
+      if (!ok) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'invalid_signature' }));
+        return;
+      }
+      const ownerCheck = db.exec(
+        `SELECT 1 FROM user_cloud_files WHERE id = ? AND owner_aregoland_id = ? LIMIT 1`,
+        [String(fileId), owner],
+      );
+      if (!ownerCheck.length || !ownerCheck[0].values.length) {
+        res.writeHead(404, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'file_not_found' }));
+        return;
+      }
+      removeCloudFileTagRow('user', String(fileId), tag);
+      const tags = listCloudFileTagsForFile('user', String(fileId));
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ ok: true, file_id: String(fileId), tags }));
+    } catch (err) {
+      console.error('[Cloud-1253a] DELETE /user-cloud-file/:id/tag/:tag:', err.message);
       res.writeHead(400, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ error: 'invalid' }));
     }
@@ -9043,6 +9307,8 @@ const server = createServer(async (req, res) => {
       try { db.run(`DELETE FROM user_cloud_file_versions WHERE file_id = ?`, [String(fileId)]); } catch {}
       // Aufgabe 1229a: Signaturen zu dieser Datei mit weg.
       try { db.run(`DELETE FROM file_signatures WHERE owner_type = 'user' AND file_id = ? AND owner_id = ?`, [String(fileId), owner]); } catch {}
+      // Aufgabe 1253a: Tag-Reihen mit weg.
+      try { db.run(`DELETE FROM user_cloud_file_tags WHERE file_id = ?`, [String(fileId)]); } catch {}
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ ok: true }));
     } catch (err) {
@@ -9132,6 +9398,8 @@ const server = createServer(async (req, res) => {
         db.run(`DELETE FROM user_cloud_files WHERE id = ? AND owner_aregoland_id = ?`, [file.id, owner]);
         try { db.run(`DELETE FROM user_cloud_file_replicas WHERE file_id = ?`, [file.id]); } catch {}
         try { db.run(`DELETE FROM user_cloud_file_versions WHERE file_id = ?`, [file.id]); } catch {}
+        // Aufgabe 1253a: Tag-Reihen mit weg.
+        try { db.run(`DELETE FROM user_cloud_file_tags WHERE file_id = ?`, [file.id]); } catch {}
         purged += 1;
       }
       res.writeHead(200, { 'Content-Type': 'application/json' });
@@ -10529,6 +10797,8 @@ const server = createServer(async (req, res) => {
         try { db.run(`DELETE FROM file_signatures WHERE owner_type = 'space' AND file_id = ? AND owner_id = ?`, [file.id, spaceId]); } catch {}
         // 1243: Versions-Reihen mit weg.
         try { db.run(`DELETE FROM space_cloud_file_versions WHERE file_id = ?`, [file.id]); } catch {}
+        // 1253a: Tag-Reihen mit weg.
+        try { db.run(`DELETE FROM space_cloud_file_tags WHERE file_id = ?`, [file.id]); } catch {}
       }
       for (const f of folders) {
         db.run(`DELETE FROM space_cloud_folders WHERE id = ? AND owner_space_id = ?`, [f.id, spaceId]);
@@ -10705,7 +10975,8 @@ const server = createServer(async (req, res) => {
     return;
   }
 
-  // GET /space-cloud-file?space_id=...&folder_id=... — Datei-Liste in Ordner.
+  // GET /space-cloud-file?space_id=...&folder_id=...[&tag=...] — Datei-Liste in Ordner.
+  // 1253a: optionaler `tag`-Filter — nur Dateien mit gesetztem Tag.
   if (req.method === 'GET' && req.url.startsWith('/space-cloud-file?')) {
     try {
       const callerId = req.headers['x-aregoland-id'];
@@ -10717,9 +10988,16 @@ const server = createServer(async (req, res) => {
       const url = new URL(req.url, 'http://x');
       const spaceId = url.searchParams.get('space_id') || '';
       const folderId = url.searchParams.get('folder_id') || '';
+      const tagFilterRaw = url.searchParams.get('tag');
+      const tagFilter = tagFilterRaw == null ? null : normalizeCloudFileTag(tagFilterRaw);
       if (!spaceId || !folderId) {
         res.writeHead(400, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'space_id und folder_id erforderlich' }));
+        return;
+      }
+      if (tagFilterRaw != null && !tagFilter) {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'tag_invalid' }));
         return;
       }
       const folder = findSpaceCloudFolder(folderId, spaceId);
@@ -10728,16 +11006,25 @@ const server = createServer(async (req, res) => {
         res.end(JSON.stringify({ error: 'folder_not_found' }));
         return;
       }
-      const rows = db.exec(
-        `SELECT id, owner_space_id, folder_id, name, mime_type, size_bytes, storage_provider, storage_key, created_by_aregoland_id, created_at, mls_epoch, deletable_after, recipient_aregoland_id, recipient_user_file_id, recipient_received_at, deleted_at, retention_mode, retention_value
+      const sqlBase = `SELECT id, owner_space_id, folder_id, name, mime_type, size_bytes, storage_provider, storage_key, created_by_aregoland_id, created_at, mls_epoch, deletable_after, recipient_aregoland_id, recipient_user_file_id, recipient_received_at, deleted_at, retention_mode, retention_value
            FROM space_cloud_files WHERE owner_space_id = ? AND folder_id = ?
-             AND deleted_at IS NULL
-           ORDER BY created_at DESC`,
-        [String(spaceId), String(folderId)],
-      );
+             AND deleted_at IS NULL`;
+      const rows = tagFilter
+        ? db.exec(
+            `${sqlBase}
+               AND id IN (SELECT file_id FROM space_cloud_file_tags WHERE tag = ?)
+             ORDER BY created_at DESC`,
+            [String(spaceId), String(folderId), tagFilter],
+          )
+        : db.exec(
+            `${sqlBase}
+             ORDER BY created_at DESC`,
+            [String(spaceId), String(folderId)],
+          );
       const files = rows.length && rows[0].values.length
         ? rows[0].values.map(spaceCloudFileRowToPublic)
         : [];
+      attachTagsToCloudFiles('space', files);
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ space_id: String(spaceId), folder_id: String(folderId), files }));
     } catch (err) {
@@ -11074,6 +11361,142 @@ const server = createServer(async (req, res) => {
       res.end(JSON.stringify({ ok: true, file }));
     } catch (err) {
       console.error('[SpaceCloud-1222d] POST /space-cloud-file/commit:', err.message);
+      res.writeHead(400, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ error: 'invalid' }));
+    }
+    return;
+  }
+
+  // ── Aufgabe 1253a: POST /space-cloud-file/:id/tag — Tag setzen ────────────
+  // Body: { space_id, tagged_by, tag, signature, timestamp }
+  // Canonical: space-cloud-file-tag-add|<space_id>|<file_id>|<tagged_by>|<tag>|<ts>
+  if (req.method === 'POST' && /^\/space-cloud-file\/[^/]+\/tag$/.test(req.url)) {
+    try {
+      const callerId = req.headers['x-aregoland-id'];
+      if (!callerId) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'aregoland_id_header_required' }));
+        return;
+      }
+      const fileId = req.url.split('/')[2];
+      const parsed = JSON.parse((await readBody(req)) || '{}');
+      const spaceId = String(parsed.space_id || '');
+      const taggedBy = String(parsed.tagged_by || '');
+      const tag = normalizeCloudFileTag(parsed.tag);
+      const signature = parsed.signature;
+      const timestamp = parsed.timestamp;
+      if (!spaceId) {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'space_id erforderlich' }));
+        return;
+      }
+      if (!taggedBy || taggedBy !== String(callerId)) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'tagged_by_mismatch' }));
+        return;
+      }
+      if (!tag) {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'tag_invalid' }));
+        return;
+      }
+      if (!signature || typeof timestamp !== 'number'
+          || !Number.isFinite(timestamp) || Math.abs(Date.now() - timestamp) > 60_000) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'signature_required' }));
+        return;
+      }
+      const canonical = `space-cloud-file-tag-add|${spaceId}|${fileId}|${taggedBy}|${tag}|${timestamp}`;
+      const ok = await verifyEcdsaSignature(taggedBy, String(signature), canonical);
+      if (!ok) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'invalid_signature' }));
+        return;
+      }
+      const fileCheck = db.exec(
+        `SELECT 1 FROM space_cloud_files WHERE id = ? AND owner_space_id = ? LIMIT 1`,
+        [String(fileId), spaceId],
+      );
+      if (!fileCheck.length || !fileCheck[0].values.length) {
+        res.writeHead(404, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'file_not_found' }));
+        return;
+      }
+      addCloudFileTagRow('space', String(fileId), tag, taggedBy);
+      const tags = listCloudFileTagsForFile('space', String(fileId));
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ ok: true, file_id: String(fileId), tags }));
+    } catch (err) {
+      console.error('[SpaceCloud-1253a] POST /space-cloud-file/:id/tag:', err.message);
+      res.writeHead(400, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ error: 'invalid' }));
+    }
+    return;
+  }
+
+  // ── Aufgabe 1253a: DELETE /space-cloud-file/:id/tag/:tag — Tag entfernen ─
+  // Body: { space_id, tagged_by, signature, timestamp }
+  // Canonical: space-cloud-file-tag-remove|<space_id>|<file_id>|<tagged_by>|<tag>|<ts>
+  if (req.method === 'DELETE' && /^\/space-cloud-file\/[^/]+\/tag\/.+$/.test(req.url)) {
+    try {
+      const callerId = req.headers['x-aregoland-id'];
+      if (!callerId) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'aregoland_id_header_required' }));
+        return;
+      }
+      const segments = req.url.split('/');
+      const fileId = segments[2];
+      const tagRaw = decodeURIComponent(segments.slice(4).join('/'));
+      const tag = normalizeCloudFileTag(tagRaw);
+      const parsed = JSON.parse((await readBody(req)) || '{}');
+      const spaceId = String(parsed.space_id || '');
+      const taggedBy = String(parsed.tagged_by || '');
+      const signature = parsed.signature;
+      const timestamp = parsed.timestamp;
+      if (!spaceId) {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'space_id erforderlich' }));
+        return;
+      }
+      if (!taggedBy || taggedBy !== String(callerId)) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'tagged_by_mismatch' }));
+        return;
+      }
+      if (!tag) {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'tag_invalid' }));
+        return;
+      }
+      if (!signature || typeof timestamp !== 'number'
+          || !Number.isFinite(timestamp) || Math.abs(Date.now() - timestamp) > 60_000) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'signature_required' }));
+        return;
+      }
+      const canonical = `space-cloud-file-tag-remove|${spaceId}|${fileId}|${taggedBy}|${tag}|${timestamp}`;
+      const ok = await verifyEcdsaSignature(taggedBy, String(signature), canonical);
+      if (!ok) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'invalid_signature' }));
+        return;
+      }
+      const fileCheck = db.exec(
+        `SELECT 1 FROM space_cloud_files WHERE id = ? AND owner_space_id = ? LIMIT 1`,
+        [String(fileId), spaceId],
+      );
+      if (!fileCheck.length || !fileCheck[0].values.length) {
+        res.writeHead(404, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'file_not_found' }));
+        return;
+      }
+      removeCloudFileTagRow('space', String(fileId), tag);
+      const tags = listCloudFileTagsForFile('space', String(fileId));
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ ok: true, file_id: String(fileId), tags }));
+    } catch (err) {
+      console.error('[SpaceCloud-1253a] DELETE /space-cloud-file/:id/tag/:tag:', err.message);
       res.writeHead(400, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ error: 'invalid' }));
     }
@@ -11860,6 +12283,8 @@ const server = createServer(async (req, res) => {
       try {
         db.run(`DELETE FROM file_signatures WHERE owner_type = 'space' AND file_id = ? AND owner_id = ?`, [String(fileId), spaceId]);
       } catch {}
+      // Aufgabe 1253a: Tag-Reihen mit weg.
+      try { db.run(`DELETE FROM space_cloud_file_tags WHERE file_id = ?`, [String(fileId)]); } catch {}
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ ok: true }));
     } catch (err) {
@@ -11955,6 +12380,8 @@ const server = createServer(async (req, res) => {
           db.run(`DELETE FROM space_cloud_file_delete_requests WHERE space_file_id = ?`, [file.id]);
         } catch {}
         try { db.run(`DELETE FROM space_cloud_file_versions WHERE file_id = ?`, [file.id]); } catch {}
+        // Aufgabe 1253a: Tag-Reihen mit weg.
+        try { db.run(`DELETE FROM space_cloud_file_tags WHERE file_id = ?`, [file.id]); } catch {}
         purged += 1;
       }
       res.writeHead(200, { 'Content-Type': 'application/json' });

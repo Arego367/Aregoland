@@ -1081,6 +1081,186 @@ async function run() {
   );
   assertEq(res.status, 401, '1243 space: restore wrong-signature → 401');
   console.log('  ✓ 1243 space: Negativ-Pfad invalid_signature');
+
+  // ── Block 11 — Aufgabe 1253a: Tags pro Haus-Wolke-Datei ─────────────────────
+  console.log('\n[Block 11] 1253a: Tags pro Haus-Wolke-Datei');
+
+  // Top-Ordner anlegen.
+  let ttts = Date.now();
+  let ttcanon = `space-cloud-folder-create|${SPACE_ID}|${FOUNDER}|Tags-Haus||${ttts}`;
+  let ttsig = await signCanonical(founderIdent.privateKey, ttcanon);
+  res = await fetch(`${BASE}/space-cloud-folder`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'x-aregoland-id': FOUNDER },
+    body: JSON.stringify({
+      space_id: SPACE_ID, created_by: FOUNDER, name: 'Tags-Haus',
+      signature: ttsig, timestamp: ttts,
+    }),
+  });
+  assertEq(res.status, 200, '1253a space: folder create');
+  const stagFolder = (await res.json()).folder;
+
+  // Datei A
+  const sfileA = `sctag-a-${Date.now()}`;
+  const skeyA = `space-cloud/${SPACE_ID}/${sfileA}`;
+  ttts = Date.now();
+  ttcanon = `space-cloud-file-commit|${SPACE_ID}|${FOUNDER}|${sfileA}|${stagFolder.id}|${skeyA}|||${''}|${ttts}`;
+  ttsig = await signCanonical(founderIdent.privateKey, ttcanon);
+  res = await fetch(`${BASE}/space-cloud-file/commit`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'x-aregoland-id': FOUNDER },
+    body: JSON.stringify({
+      space_id: SPACE_ID, file_id: sfileA, folder_id: stagFolder.id,
+      name: 'mathe-aufgabe.pdf', mime_type: 'application/pdf', size_bytes: 4096,
+      storage_key: skeyA, storage_provider: '', committed_by: FOUNDER,
+      signature: ttsig, timestamp: ttts,
+    }),
+  });
+  assertEq(res.status, 200, '1253a space: file A commit');
+
+  // Datei B
+  const sfileB = `sctag-b-${Date.now()}`;
+  const skeyB = `space-cloud/${SPACE_ID}/${sfileB}`;
+  ttts = Date.now();
+  ttcanon = `space-cloud-file-commit|${SPACE_ID}|${FOUNDER}|${sfileB}|${stagFolder.id}|${skeyB}|||${''}|${ttts}`;
+  ttsig = await signCanonical(founderIdent.privateKey, ttcanon);
+  res = await fetch(`${BASE}/space-cloud-file/commit`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'x-aregoland-id': FOUNDER },
+    body: JSON.stringify({
+      space_id: SPACE_ID, file_id: sfileB, folder_id: stagFolder.id,
+      name: 'projekt.zip', mime_type: 'application/zip', size_bytes: 8192,
+      storage_key: skeyB, storage_provider: '', committed_by: FOUNDER,
+      signature: ttsig, timestamp: ttts,
+    }),
+  });
+  assertEq(res.status, 200, '1253a space: file B commit');
+  console.log('  ✓ Zwei Haus-Wolke-Dateien zum Taggen vorbereitet');
+
+  // Tag setzen (vom Mitglied, nicht nur vom Gründer — beide schreibfähig).
+  ttts = Date.now();
+  ttcanon = `space-cloud-file-tag-add|${SPACE_ID}|${sfileA}|${MEMBER}|schule|${ttts}`;
+  ttsig = await signCanonical(memberIdent.privateKey, ttcanon);
+  res = await fetch(`${BASE}/space-cloud-file/${sfileA}/tag`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'x-aregoland-id': MEMBER },
+    body: JSON.stringify({
+      space_id: SPACE_ID, tagged_by: MEMBER, tag: 'schule',
+      signature: ttsig, timestamp: ttts,
+    }),
+  });
+  assertJsonContentType(res, '1253a space: POST tag');
+  assertEq(res.status, 200, '1253a space: tag-add status');
+  let tagBody = await res.json();
+  assertEq(tagBody.tags.length, 1, '1253a space: ein Tag');
+  console.log('  ✓ Tag durch Mitglied gesetzt');
+
+  // Zweiter Tag von Gründer.
+  ttts = Date.now();
+  ttcanon = `space-cloud-file-tag-add|${SPACE_ID}|${sfileA}|${FOUNDER}|wichtig|${ttts}`;
+  ttsig = await signCanonical(founderIdent.privateKey, ttcanon);
+  res = await fetch(`${BASE}/space-cloud-file/${sfileA}/tag`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'x-aregoland-id': FOUNDER },
+    body: JSON.stringify({
+      space_id: SPACE_ID, tagged_by: FOUNDER, tag: 'wichtig',
+      signature: ttsig, timestamp: ttts,
+    }),
+  });
+  assertEq(res.status, 200, '1253a space: zweiter Tag');
+  tagBody = await res.json();
+  assertEq(tagBody.tags.length, 2, '1253a space: zwei Tags');
+  console.log('  ✓ Zweiter Tag durch Gründer gesetzt');
+
+  // GET listet beide Dateien mit Tag-Array.
+  res = await fetch(
+    `${BASE}/space-cloud-file?space_id=${encodeURIComponent(SPACE_ID)}&folder_id=${encodeURIComponent(stagFolder.id)}`,
+    { headers: { 'x-aregoland-id': MEMBER } },
+  );
+  assertEq(res.status, 200, '1253a space: GET list status');
+  let listBody = await res.json();
+  assertEq(listBody.files.length, 2, '1253a space: zwei Dateien');
+  const slistA = listBody.files.find((f) => f.id === sfileA);
+  const slistB = listBody.files.find((f) => f.id === sfileB);
+  assertTrue(Array.isArray(slistA.tags) && slistA.tags.includes('schule') && slistA.tags.includes('wichtig'),
+    '1253a space: Datei A hat beide Tags');
+  assertEq(slistB.tags.length, 0, '1253a space: Datei B ohne Tags');
+  console.log('  ✓ GET listet Tags pro Haus-Datei');
+
+  // Filter ?tag=schule liefert nur Datei A.
+  res = await fetch(
+    `${BASE}/space-cloud-file?space_id=${encodeURIComponent(SPACE_ID)}&folder_id=${encodeURIComponent(stagFolder.id)}&tag=schule`,
+    { headers: { 'x-aregoland-id': MEMBER } },
+  );
+  assertEq(res.status, 200, '1253a space: tag-filter status');
+  listBody = await res.json();
+  assertEq(listBody.files.length, 1, '1253a space: Filter liefert nur eine Datei');
+  assertEq(listBody.files[0].id, sfileA, '1253a space: Filter-Datei ist A');
+  console.log('  ✓ Filter ?tag=… in Haus-Wolke');
+
+  // DELETE Tag (vom Mitglied — gleiche Trust-Domain).
+  ttts = Date.now();
+  ttcanon = `space-cloud-file-tag-remove|${SPACE_ID}|${sfileA}|${MEMBER}|schule|${ttts}`;
+  ttsig = await signCanonical(memberIdent.privateKey, ttcanon);
+  res = await fetch(`${BASE}/space-cloud-file/${sfileA}/tag/${encodeURIComponent('schule')}`, {
+    method: 'DELETE',
+    headers: { 'Content-Type': 'application/json', 'x-aregoland-id': MEMBER },
+    body: JSON.stringify({
+      space_id: SPACE_ID, tagged_by: MEMBER,
+      signature: ttsig, timestamp: ttts,
+    }),
+  });
+  assertJsonContentType(res, '1253a space: DELETE tag');
+  assertEq(res.status, 200, '1253a space: DELETE tag status');
+  tagBody = await res.json();
+  assertEq(tagBody.tags.length, 1, '1253a space: ein Tag nach DELETE');
+  assertEq(tagBody.tags[0], 'wichtig', '1253a space: Rest-Tag');
+  console.log('  ✓ DELETE Tag in Haus-Wolke');
+
+  // Negativ — leerer Tag → 400.
+  ttts = Date.now();
+  ttcanon = `space-cloud-file-tag-add|${SPACE_ID}|${sfileA}|${FOUNDER}||${ttts}`;
+  ttsig = await signCanonical(founderIdent.privateKey, ttcanon);
+  res = await fetch(`${BASE}/space-cloud-file/${sfileA}/tag`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'x-aregoland-id': FOUNDER },
+    body: JSON.stringify({
+      space_id: SPACE_ID, tagged_by: FOUNDER, tag: '   ',
+      signature: ttsig, timestamp: ttts,
+    }),
+  });
+  assertEq(res.status, 400, '1253a space: leerer Tag → 400');
+  console.log('  ✓ Leerer Tag → 400');
+
+  // Negativ — falsche Signatur → 401.
+  ttts = Date.now();
+  ttcanon = `space-cloud-file-tag-add|${SPACE_ID}|${sfileA}|${FOUNDER}|abc|${ttts}`;
+  ttsig = await signCanonical(founderIdent.privateKey, ttcanon);
+  res = await fetch(`${BASE}/space-cloud-file/${sfileA}/tag`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'x-aregoland-id': FOUNDER },
+    body: JSON.stringify({
+      space_id: SPACE_ID, tagged_by: FOUNDER, tag: 'andererwert',
+      signature: ttsig, timestamp: ttts,
+    }),
+  });
+  assertEq(res.status, 401, '1253a space: falsche Signatur → 401');
+  console.log('  ✓ Falsche Signatur → 401');
+
+  // Negativ — Caller ungleich tagged_by → 401.
+  ttts = Date.now();
+  ttcanon = `space-cloud-file-tag-add|${SPACE_ID}|${sfileA}|${FOUNDER}|abc|${ttts}`;
+  ttsig = await signCanonical(founderIdent.privateKey, ttcanon);
+  res = await fetch(`${BASE}/space-cloud-file/${sfileA}/tag`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'x-aregoland-id': MEMBER },
+    body: JSON.stringify({
+      space_id: SPACE_ID, tagged_by: FOUNDER, tag: 'abc',
+      signature: ttsig, timestamp: ttts,
+    }),
+  });
+  assertEq(res.status, 401, '1253a space: Caller-Mismatch → 401');
+  console.log('  ✓ Caller-Mismatch → 401');
 }
 
 let failed = false;
