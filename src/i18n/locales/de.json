@@ -1364,9 +1364,7 @@
       "notForBookmark": "Lesezeichen-Dateien können nicht signiert werden — der Inhalt liegt außerhalb von Aregoland.",
       "signedAt": "Signiert am {{date}}",
       "statusStub": "Vorläufige Aregoland-Signatur — nicht rechtsgültig wie handschriftlich",
-      "statusQes": "Qualifizierte Signatur per EUDI-Wallet — rechtsgültig nach eIDAS",
-      "aregolandIdLabel": "Aregoland-ID: {{id}}",
-      "displayNameUnknown": "(Anzeigename nicht hinterlegt)",
+      "statusQes": "Qualifizierte Signatur (QES) — rechtsgültig nach eIDAS",
       "format": "Format: {{format}}",
       "formatPades": "PAdES (in PDF eingebettet)",
       "formatDetached": "Detached (.sig-Datei neben dem Original)"
