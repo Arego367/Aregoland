@@ -1291,11 +1291,11 @@ export default function App() {
         .then(data => {
           if (data) {
             // FSK-Level vom Server übernehmen, verified/method lokal beibehalten
-            const serverFsk: FskLevel = [6, 12, 16, 18].includes(data.fsk_stufe) ? data.fsk_stufe : 6;
+            const serverFsk: FskLevel = [0, 6, 12, 16, 18].includes(data.fsk_stufe) ? data.fsk_stufe : 0;
             const localVerified = fsk?.verified ?? false;
             const updatedFsk: FskStatus = {
               level: serverFsk,
-              verified: localVerified || (serverFsk > 6 && !!fsk?.method),
+              verified: localVerified || (serverFsk > 0 && !!fsk?.method),
               verifiedAt: fsk?.verifiedAt ?? null,
               method: fsk?.method ?? null,
             };
@@ -1425,7 +1425,7 @@ export default function App() {
         publicKeyJwk: identity.publicKeyJwk,
         abo_status: sub ? toServerStatus(getEffectiveStatus(sub)) : 'trial',
         abo_gueltig_bis: sub?.paidUntil ?? sub?.trialEnd ?? null,
-        fsk_stufe: fskData?.level ?? 6,
+        fsk_stufe: fskData?.level ?? 0,
         watchIds: contacts.map((c) => c.aregolandId),
         hideOnlineStatus: hideOnline,
         // 1227c: in Tauri-Webview → Session als Aregoland-Desktop registrieren,

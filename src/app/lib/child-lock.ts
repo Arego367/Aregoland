@@ -2,7 +2,7 @@
  * FSK-Hardlock auf App-Ebene für Kinder-Konten (siehe Aufgabe 1021k).
  *
  * Regeln:
- * - FSK 6 oder FSK 12 + is_child=true → Hard-Lock: nur guardians-genehmigte Kontakte sichtbar,
+ * - FSK 0, 6 oder FSK 12 + is_child=true → Hard-Lock: nur guardians-genehmigte Kontakte sichtbar,
  *   kein Anfragen-Bereich, kein Add-Contact-Pfad, kein Anfragen-Modus-Toggle.
  * - FSK 16+ und Erwachsene: kein Hard-Lock auf App-Ebene.
  *
@@ -36,21 +36,21 @@ export function isChildAccount(): boolean {
   }
 }
 
-/** Aktuelles FSK-Level (Default 6 wenn nicht gesetzt). */
+/** Aktuelles FSK-Level (Default 0 wenn nicht gesetzt). */
 export function loadFskLevel(): number {
   try {
     const f: FskShape = JSON.parse(localStorage.getItem(FSK_KEY) ?? "{}");
-    return typeof f.level === "number" ? f.level : 6;
+    return typeof f.level === "number" ? f.level : 0;
   } catch {
-    return 6;
+    return 0;
   }
 }
 
-/** True wenn das Konto FSK-hardgelockt ist (Kind-Konto auf FSK 6 oder 12). */
+/** True wenn das Konto FSK-hardgelockt ist (Kind-Konto auf FSK 0, 6 oder 12). */
 export function isChildLocked(): boolean {
   if (!isChildAccount()) return false;
   const lvl = loadFskLevel();
-  return lvl === 6 || lvl === 12;
+  return lvl === 0 || lvl === 6 || lvl === 12;
 }
 
 /** Liste der vom Verwalter genehmigten Kontakt-IDs. */

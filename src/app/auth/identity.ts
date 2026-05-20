@@ -270,7 +270,7 @@ export function decodeChildLinkPayload(scanned: string): string | null {
 export async function createChildIdentity(
   displayName: string,
   parentId: string,
-  fsk: 6 | 12 | 16 | 18 = 6
+  fsk: 0 | 6 | 12 | 16 | 18 = 0
 ): Promise<UserIdentity & { accountType: 'child'; parentId: string; fsk: number }> {
   const keyPair = await generateIdentityKeyPair();
   const aregolandId = await deriveAregolandId(keyPair.publicKey);
@@ -454,7 +454,7 @@ export async function recoverByEudiHash(hash: string): Promise<RecoverResult> {
       found: true,
       existing: {
         aregolandId: data.aregoland_id,
-        fskLevel: data.fsk_level ?? 6,
+        fskLevel: data.fsk_level ?? 0,
         subscription: data.subscription ?? null,
         profile: data.profile ?? null,
         isChild: !!data.is_child,
@@ -474,7 +474,7 @@ export async function recoverByEudiHash(hash: string): Promise<RecoverResult> {
         found: true,
         existing: {
           aregolandId: identity.aregolandId,
-          fskLevel: fsk?.level ?? 6,
+          fskLevel: fsk?.level ?? 0,
           subscription: null,
           profile: { displayName: identity.displayName },
           isChild: false,
@@ -519,11 +519,12 @@ function applyRecoverState(hash: string, existing: RecoverFoundResult, identity:
     stored.guardians = existing.guardianIds;
     localStorage.setItem(STORAGE_KEY, JSON.stringify(stored));
   }
+  const recoveredVerified = existing.fskLevel > 0;
   const fskStatus: FskStatus = {
-    level: existing.fskLevel,
-    verified: true,
-    verifiedAt: new Date().toISOString(),
-    method: 'eudi',
+    level: existing.fskLevel as FskStatus['level'],
+    verified: recoveredVerified,
+    verifiedAt: recoveredVerified ? new Date().toISOString() : null,
+    method: recoveredVerified ? 'eudi' : null,
     eudiHash: hash,
   };
   saveFsk(fskStatus);

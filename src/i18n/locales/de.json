@@ -477,6 +477,8 @@
     "fskParentCameraError": "Kamera konnte nicht gestartet werden.",
     "fskParentInvalidQR": "Ungültiger oder abgelaufener QR-Code. Bitte deinen Elternteil, einen neuen zu erstellen.",
     "fskOverviewTitle": "FSK-Stufen im Überblick",
+    "fskOverview0": "FSK 0 — Nicht verifiziert",
+    "fskOverview0Desc": "Default für neue Konten. Soziale Funktionen gesperrt, bis EUDI-Verifizierung (Erwachsene) oder Verwalter (Kinder) eine höhere Stufe freigeben.",
     "fskOverview6": "FSK 6 — Maximaler Schutz",
     "fskOverview6Desc": "Nur freigegebene Kontakte. Keine externen Links. Kein öffentlicher Feed. Ideal für Kinder unter 12.",
     "fskOverview12": "FSK 12 — Eingeschränkt",

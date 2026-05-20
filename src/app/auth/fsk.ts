@@ -1,12 +1,13 @@
 /**
  * Arego Chat — FSK-Schutzsystem
  *
- * Jedes Konto startet mit FSK 6. Ohne Verifizierung sind
+ * Jedes Konto startet mit FSK 0, nicht verifiziert. Ohne Verifizierung sind
  * soziale Features (Chats, Spaces, Kontakte, World) gesperrt.
- * Verifizierung per EUDI Wallet oder Eltern-Verknuepfung (beides kommt spaeter).
+ * Hochstufung läuft später über EUDI Wallet (Erwachsene) bzw. Verwalter
+ * (Kinder, im FamilyTab).
  */
 
-export type FskLevel = 6 | 12 | 16 | 18;
+export type FskLevel = 0 | 6 | 12 | 16 | 18;
 
 export interface FskStatus {
   level: FskLevel;
@@ -21,10 +22,10 @@ const STORAGE_KEY = "aregoland_fsk";
 /** Gesperrte Features bei unverifiziertem FSK-Status. */
 export const FSK_LOCKED_FEATURES = ["menschen", "community", "world"] as const;
 
-/** Erstellt den initialen FSK-Status (FSK 6, nicht verifiziert). */
+/** Erstellt den initialen FSK-Status (FSK 0, nicht verifiziert). */
 export function initFsk(): FskStatus {
   const fsk: FskStatus = {
-    level: 6,
+    level: 0,
     verified: false,
     verifiedAt: null,
     method: null,

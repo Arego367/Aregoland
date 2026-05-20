@@ -168,7 +168,7 @@ export default function ProfileScreen({ onBack }: ProfileScreenProps) {
 
   const [profile, setProfile] = useState<ProfileData>(() => loadProfile(identity));
   const isChild = useMemo(() => isChildAccount(), []);
-  const fskLevel = useMemo(() => loadFsk()?.level ?? 6, []);
+  const fskLevel = useMemo(() => loadFsk()?.level ?? 0, []);
   const [nickSelfEdit, setNickSelfEdit] = useState(false);
   // Kind: nickname_self_edit vom Server laden
   useEffect(() => {

@@ -140,7 +140,7 @@ export default function FamilyTab({ onBack, t, onFskUpdated }: FamilyTabProps) {
           const childId = identity?.aregolandId ?? '';
           if (!childId || !parentId) { setParentScanActive(false); return; }
           setKindStatus(parentId);
-          const fskUpdate: FskStatus = { level: 6, verified: true, verifiedAt: new Date().toISOString(), method: "parent" };
+          const fskUpdate: FskStatus = { level: 0, verified: false, verifiedAt: null, method: null };
           saveFsk(fskUpdate);
           onFskUpdated?.();
           try {
@@ -245,7 +245,7 @@ export default function FamilyTab({ onBack, t, onFskUpdated }: FamilyTabProps) {
   if (activeChild) {
     const childDisplayName = [activeChild.firstName, activeChild.lastName].filter(Boolean).join(' ') || activeChild.displayName || activeChild.child_id;
     const childInitial = (activeChild.firstName?.[0] || activeChild.child_id[0] || '?').toUpperCase();
-    const childFsk = activeChild.fsk_stufe ?? 6;
+    const childFsk = activeChild.fsk_stufe ?? 0;
     const isFsk16Plus = childFsk >= 16;
 
     const handleVerwalterSettingUpdate = async (kategorie: string, aktion: string, payloadEncrypted?: string) => {
@@ -692,7 +692,7 @@ export default function FamilyTab({ onBack, t, onFskUpdated }: FamilyTabProps) {
   }
 
   // ── Family Main View ──
-  const fskLevel = loadFsk()?.level ?? 6;
+  const fskLevel = loadFsk()?.level ?? 0;
   const isFsk18 = fskLevel >= 18;
 
   return (

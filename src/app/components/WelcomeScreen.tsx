@@ -96,9 +96,9 @@ export default function WelcomeScreen({ onGetStarted }: WelcomeScreenProps) {
           setChildScanActive(false);
           setChildCreating(true);
           try {
-            await createChildIdentity("", parentId, 6);
-            // FSK 6 verifiziert setzen — Kind ist durch Verwalter geschützt
-            const fskUpdate: FskStatus = { level: 6, verified: true, verifiedAt: new Date().toISOString(), method: "parent" };
+            await createChildIdentity("", parentId, 0);
+            // FSK 0 unverifiziert — Verwalter hebt im FamilyTab auf passende Stufe
+            const fskUpdate: FskStatus = { level: 0, verified: false, verifiedAt: null, method: null };
             saveFsk(fskUpdate);
             // Server benachrichtigen
             const childIdentity = JSON.parse(localStorage.getItem('aregoland_identity') ?? '{}');

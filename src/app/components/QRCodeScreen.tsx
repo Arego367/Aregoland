@@ -246,10 +246,10 @@ export default function QRCodeScreen({ onBack, initialMode = "display" }: QRCode
     try {
       setKindStatus(scanResult.parentId);
       const fskUpdate: FskStatus = {
-        level: 6,
-        verified: true,
-        verifiedAt: new Date().toISOString(),
-        method: "parent",
+        level: 0,
+        verified: false,
+        verifiedAt: null,
+        method: null,
       };
       saveFsk(fskUpdate);
       try {

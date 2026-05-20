@@ -11,7 +11,7 @@ interface FskTabProps {
 }
 
 export default function FskTab({ onBack, t, onFskUpdated }: FskTabProps) {
-  const [fskSelectedLevel, setFskSelectedLevel] = useState<6 | 12 | 16 | 18 | null>(null);
+  const [fskSelectedLevel, setFskSelectedLevel] = useState<0 | 6 | 12 | 16 | 18 | null>(null);
   const [fskDropdownOpen, setFskDropdownOpen] = useState(false);
 
   const identity = useMemo(() => loadIdentity(), []);
@@ -23,6 +23,7 @@ export default function FskTab({ onBack, t, onFskUpdated }: FskTabProps) {
   const fsk = loadFsk();
   const currentEudiHash = getEudiHash();
   const fskLevels = [
+    { level: 0 as const, dot: "bg-gray-400", key: "fskOverview0", descKey: "fskOverview0Desc" },
     { level: 6 as const, dot: "bg-green-400", key: "fskOverview6", descKey: "fskOverview6Desc" },
     { level: 12 as const, dot: "bg-yellow-400", key: "fskOverview12", descKey: "fskOverview12Desc" },
     { level: 16 as const, dot: "bg-orange-400", key: "fskOverview16", descKey: "fskOverview16Desc" },
@@ -56,7 +57,7 @@ export default function FskTab({ onBack, t, onFskUpdated }: FskTabProps) {
               <div className="flex items-center gap-3">
                 <div className={`w-3 h-3 rounded-full ${fsk?.verified ? 'bg-green-400' : 'bg-orange-400'}`} />
                 <p className={`font-medium ${fsk?.verified ? 'text-green-400' : 'text-orange-400'}`}>
-                  FSK {fsk?.level ?? 6} — {fsk?.verified ? t('settings.fskVerified') : t('settings.fskNotVerified')}
+                  FSK {fsk?.level ?? 0} — {fsk?.verified ? t('settings.fskVerified') : t('settings.fskNotVerified')}
                 </p>
               </div>
               <ChevronDown size={18} className={`text-gray-400 transition-transform ${fskDropdownOpen ? 'rotate-180' : ''}`} />

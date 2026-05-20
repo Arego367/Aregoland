@@ -286,7 +286,7 @@ async function initDb() {
       aregoland_id          TEXT PRIMARY KEY,
       abo_status        TEXT NOT NULL DEFAULT 'trial',
       abo_gueltig_bis   TEXT DEFAULT NULL,
-      fsk_stufe         INTEGER NOT NULL DEFAULT 6,
+      fsk_stufe         INTEGER NOT NULL DEFAULT 0,
       guardian_1       TEXT DEFAULT NULL,
       guardian_2       TEXT DEFAULT NULL,
       nickname_self_edit INTEGER NOT NULL DEFAULT 0,
@@ -14875,7 +14875,7 @@ const server = createServer(async (req, res) => {
       if (!existing.length || !existing[0].values.length) {
         // Kind hat noch keinen user_auth Eintrag — anlegen
         const now = new Date().toISOString();
-        db.run(`INSERT INTO user_auth (aregoland_id, guardian_1, fsk_stufe, letzter_heartbeat) VALUES (?, ?, 6, ?)`, [child_id, parent_id, now]);
+        db.run(`INSERT INTO user_auth (aregoland_id, guardian_1, fsk_stufe, letzter_heartbeat) VALUES (?, ?, 0, ?)`, [child_id, parent_id, now]);
       } else {
         const [v1, v2] = existing[0].values[0];
         if (v1 === parent_id || v2 === parent_id) {
@@ -14890,9 +14890,9 @@ const server = createServer(async (req, res) => {
           return;
         }
         if (!v1) {
-          db.run(`UPDATE user_auth SET guardian_1 = ?, fsk_stufe = 6 WHERE aregoland_id = ?`, [parent_id, child_id]);
+          db.run(`UPDATE user_auth SET guardian_1 = ?, fsk_stufe = 0 WHERE aregoland_id = ?`, [parent_id, child_id]);
         } else {
-          db.run(`UPDATE user_auth SET guardian_2 = ?, fsk_stufe = 6 WHERE aregoland_id = ?`, [parent_id, child_id]);
+          db.run(`UPDATE user_auth SET guardian_2 = ?, fsk_stufe = 0 WHERE aregoland_id = ?`, [parent_id, child_id]);
         }
       }
 
@@ -17836,7 +17836,7 @@ wss.on('connection', (ws, req) => {
         ? msg.abo_status
         : (msg.abo_status === 'expired' ? 'grace' : 'trial');
       const incomingBis = msg.abo_gueltig_bis ?? null;
-      const fskStufe = [6, 12, 16, 18].includes(msg.fsk_stufe) ? msg.fsk_stufe : 6;
+      const fskStufe = [0, 6, 12, 16, 18].includes(msg.fsk_stufe) ? msg.fsk_stufe : 0;
       const now = new Date().toISOString();
 
       // Server-seitigen Stand lesen (kann fehlen wenn neue ID).
