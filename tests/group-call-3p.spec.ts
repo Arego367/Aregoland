@@ -80,14 +80,7 @@ function buildSpaceData(accounts: TestAccount[]) {
     ],
     subrooms: [],
     customRoles: [],
-    guestPermissions: { readChats: true },
     tags: [],
-    settings: {
-      membersVisible: true,
-      coHostingAllowed: true,
-      publicJoin: false,
-      idVerification: false,
-    },
   };
 }
 

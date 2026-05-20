@@ -310,17 +310,10 @@ interface Space {
   rooms: Room[];
   customRoles: CustomRole[];
   tags?: string[];
-  guestPermissions: { readChats: boolean };
   createdAt: string;
   visibility: "public" | "private";
   inactivity_policy?: "delete" | "transfer";
   fsk: FskLevel;
-  settings: {
-    membersVisible: boolean;
-    coHostingAllowed: boolean;
-    publicJoin: boolean;
-    idVerification: boolean;
-  };
   // Aufgabe 1168 Sub c: Raum-Abo (Pay-as-you-go pro Raum, 1 € / 30 Tage).
   // Trial-Counter bei Erstellung 7 Tage, Karenz 7 Tage, Sperre 30 Tage, dann
   // Hard-Delete. Server ist die Wahrheit — diese Felder spiegeln den Sync.
@@ -466,7 +459,6 @@ function loadSpaces(): Space[] {
       rooms: s.rooms ?? s.subrooms ?? [],
       reports: s.reports ?? [],
       members: (s.members ?? []).map(m => ({ ...m, joinedAt: m.joinedAt ?? s.createdAt, role: m.role === "member" ? "guest" : m.role })),
-      guestPermissions: { readChats: (s as any).guestPermissions?.readChats ?? true },
       customRoles: (s.customRoles ?? []).map((cr: any) => ({
         ...cr,
         permissions: {
@@ -499,12 +491,15 @@ export function canToggleFeature(space: Pick<Space, "founderId">, member: Pick<S
   return member.role === "founder" || member.role === "admin";
 }
 
-// Aufgabe 1170b/c: gemeinsame Anzeige-Gruppen der 11 togglebaren Features.
-// Wird im Erstellungs-Wizard und im Settings-Tab identisch gerendert.
+// Aufgabe 1170b/c: gemeinsame Anzeige-Gruppen der togglebaren Features.
+// 1266: `fsk` und `identityRule` sind Pflicht-Features (Schutz-Schalter) und
+// werden hier NICHT mehr aufgeführt — sie sind in jedem neuen Raum immer an
+// (siehe `featuresWithProtection()` in den Vorlagen-Defaults). Wer sie
+// dennoch ausschalten will, geht über den Schutz-Antrags-Pfad (Card 6.49).
 const FEATURE_GROUPS: { titleKey: string; keys: (keyof SpaceFeatures)[] }[] = [
   { titleKey: 'spaces.featuresStep_groupCommunication', keys: ['channels', 'rooms'] },
   { titleKey: 'spaces.featuresStep_groupContent', keys: ['tasks', 'events', 'news', 'timetable'] },
-  { titleKey: 'spaces.featuresStep_groupAdmin', keys: ['absence', 'customRoles', 'fsk', 'publicVisibility', 'identityRule'] },
+  { titleKey: 'spaces.featuresStep_groupAdmin', keys: ['absence', 'customRoles', 'publicVisibility'] },
 ];
 
 /**
@@ -555,11 +550,9 @@ const AREGOLAND_OFFICIAL_SPACE: Space = {
   channels: [],
   rooms: [],
   customRoles: [],
-  guestPermissions: { readChats: false },
   createdAt: "2026-04-02T00:00:00.000Z",
   visibility: "public",
   fsk: 6,
-  settings: { membersVisible: false, coHostingAllowed: false, publicJoin: false, idVerification: false },
   features: { ...ALL_FEATURES_ON },
 };
 
@@ -637,8 +630,6 @@ function buildSyncPayload(space: Space): SpaceSyncPayload {
     rooms: (space.rooms ?? []).map(sr => ({ id: sr.id, spaceId: sr.spaceId, name: sr.name, creatorId: sr.creatorId, moderatorId: sr.moderatorId, memberIds: sr.memberIds, channels: sr.channels.map(ch => ({ id: ch.id, spaceId: ch.spaceId, name: ch.name, isGlobal: ch.isGlobal, readRoles: ch.readRoles, writeRoles: ch.writeRoles, membersVisible: ch.membersVisible, public: ch.public, excludedMemberIds: ch.excludedMemberIds, createdAt: ch.createdAt })), createdAt: sr.createdAt })),
     tags: space.tags ?? [],
     visibility: space.visibility,
-    guestPermissions: space.guestPermissions,
-    settings: space.settings,
     appearance: (appearance.icon || appearance.banner) ? appearance : undefined,
     paidUntil: space.paidUntil ?? null,
     autoRenew: space.autoRenew ?? true,
@@ -821,56 +812,58 @@ function featuresFromKeys(...keys: (keyof SpaceFeatures)[]): SpaceFeatures {
   return f;
 }
 
+// 1266: Vorlagen-Defaults sind die strengsten verfügbaren Werte (Linie C aus
+// Aras' Schutz-Pfad). `defaultIdentityRule` ist überall `nickname_only` —
+// Klarnamen sind über den Antrags-Pfad freischaltbar (siehe Card 6.49 in
+// `6 Haus.md`). `fsk` und `identityRule` sind Pflicht-Features (jedes Template
+// trägt sie immer mit, der Häkchen-Schritt zeigt sie nicht als Toggle).
+// Die Vorlagen-spezifischen Features bleiben sonst wie 1170a.
+function featuresWithProtection(...keys: (keyof SpaceFeatures)[]): SpaceFeatures {
+  return featuresFromKeys("fsk", "identityRule", ...keys);
+}
+
 const TEMPLATES: {
   id: SpaceTemplate;
   icon: typeof Home;
   color: string;
   gradient: string;
   defaultIdentityRule: IdentityRule;
-  defaultSettings: Space["settings"];
   defaultFeatures: SpaceFeatures;
 }[] = [
   {
     id: "family", icon: Home, color: "text-pink-400", gradient: "from-pink-600 to-rose-500",
-    defaultIdentityRule: "real_name",
-    defaultSettings: { membersVisible: true, coHostingAllowed: false, publicJoin: false, idVerification: false },
-    defaultFeatures: featuresFromKeys("tasks", "events", "absence", "news"),
+    defaultIdentityRule: "nickname_only",
+    defaultFeatures: featuresWithProtection("tasks", "events", "absence", "news"),
   },
   {
     id: "school", icon: School, color: "text-blue-400", gradient: "from-blue-600 to-cyan-500",
-    defaultIdentityRule: "role_based",
-    defaultSettings: { membersVisible: true, coHostingAllowed: true, publicJoin: false, idVerification: true },
-    defaultFeatures: featuresFromKeys("timetable", "tasks", "events", "news", "absence", "fsk"),
+    defaultIdentityRule: "nickname_only",
+    defaultFeatures: featuresWithProtection("timetable", "tasks", "events", "news", "absence"),
   },
   {
     id: "club", icon: Heart, color: "text-orange-400", gradient: "from-orange-600 to-amber-500",
-    defaultIdentityRule: "real_name",
-    defaultSettings: { membersVisible: true, coHostingAllowed: true, publicJoin: false, idVerification: false },
-    defaultFeatures: featuresFromKeys("events", "tasks", "channels", "news", "absence"),
+    defaultIdentityRule: "nickname_only",
+    defaultFeatures: featuresWithProtection("events", "tasks", "channels", "news", "absence"),
   },
   {
     id: "work", icon: Briefcase, color: "text-indigo-400", gradient: "from-indigo-600 to-violet-500",
-    defaultIdentityRule: "real_name",
-    defaultSettings: { membersVisible: true, coHostingAllowed: true, publicJoin: false, idVerification: true },
-    defaultFeatures: featuresFromKeys("channels", "tasks", "customRoles", "news", "absence"),
+    defaultIdentityRule: "nickname_only",
+    defaultFeatures: featuresWithProtection("channels", "tasks", "customRoles", "news", "absence"),
   },
   {
     id: "government", icon: Landmark, color: "text-emerald-400", gradient: "from-emerald-600 to-teal-500",
-    defaultIdentityRule: "real_name",
-    defaultSettings: { membersVisible: false, coHostingAllowed: true, publicJoin: true, idVerification: true },
-    defaultFeatures: featuresFromKeys("channels", "news", "events", "publicVisibility"),
+    defaultIdentityRule: "nickname_only",
+    defaultFeatures: featuresWithProtection("channels", "news", "events", "publicVisibility"),
   },
   {
     id: "community", icon: Globe, color: "text-purple-400", gradient: "from-purple-600 to-fuchsia-500",
-    defaultIdentityRule: "nickname",
-    defaultSettings: { membersVisible: true, coHostingAllowed: true, publicJoin: true, idVerification: false },
-    defaultFeatures: featuresFromKeys("channels", "news", "events", "publicVisibility"),
+    defaultIdentityRule: "nickname_only",
+    defaultFeatures: featuresWithProtection("channels", "news", "events", "publicVisibility"),
   },
   {
     id: "custom", icon: Wrench, color: "text-gray-400", gradient: "from-gray-600 to-gray-500",
-    defaultIdentityRule: "nickname",
-    defaultSettings: { membersVisible: true, coHostingAllowed: false, publicJoin: false, idVerification: false },
-    defaultFeatures: { ...ALL_FEATURES_OFF },
+    defaultIdentityRule: "nickname_only",
+    defaultFeatures: featuresWithProtection(),
   },
 ];
 
@@ -1165,13 +1158,22 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   const [pendingCreateChannel, setPendingCreateChannel] = useState<null | "create" | "edit">(null);
   const [deleteStep, setDeleteStep] = useState(0); // 0=none, 1=confirm, 2=transfer, 3=final
   const [transferToMember, setTransferToMember] = useState<string | null>(null);
-  // FSK Antrag
+  // 1266: Schutz-Schalter-Antrag (generisches Schema). Ersetzt den reinen FSK-
+  // Antrag aus 1258d — selber Forgejo-Pfad, nur erweitert um andere Schalter
+  // (Anzeigename-Regel, FSK-Modul-Toggle, Identitäts-Regel-Modul-Toggle).
+  // States `fskAntragInstitution`/`fskAntragWebsite`/`fskAntragEmail`/
+  // `fskAntragSent`/`fskFreischaltcode` bleiben — sie sind unabhängig vom
+  // konkreten Schalter und werden in jedem Antrag gebraucht.
   const [fskAntragInstitution, setFskAntragInstitution] = useState("");
   const [fskAntragWebsite, setFskAntragWebsite] = useState("");
   const [fskAntragEmail, setFskAntragEmail] = useState("");
   const [fskAntragStufe, setFskAntragStufe] = useState<6 | 12 | 16>(6);
   const [fskAntragSent, setFskAntragSent] = useState(false);
   const [fskFreischaltcode, setFskFreischaltcode] = useState("");
+  type ProtectionField = "fsk" | "identityRule" | "featureFsk" | "featureIdentityRule";
+  const [protectionField, setProtectionField] = useState<ProtectionField>("fsk");
+  const [protectionTargetIdentityRule, setProtectionTargetIdentityRule] = useState<IdentityRule>("mixed");
+  const [protectionJustification, setProtectionJustification] = useState("");
   // 1168 Sub c: Voucher-Stub im Raum-Abo (9.3-Pattern, ohne Funktion).
   const [roomVoucherCode, setRoomVoucherCode] = useState("");
   // 1178a: Öffentliche URL — Antrag-Flow
@@ -2087,13 +2089,11 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
         rooms: [],
         customRoles: [],
         tags: [],
-        guestPermissions: { readChats: true },
         createdAt: new Date().toISOString(),
         visibility: "private",
         // 1258d: Beitritt via Einladung — FSK auf 18 (safe default), bis der
         // Sync vom Gründer den tatsächlichen Wert nachreicht.
         fsk: 18,
-        settings: { ...tmpl.defaultSettings },
         // Aufgabe 1170a: Beitritt via Einladung — Features kommen via Sync vom
         // Gründer. Bis dahin alles an (keine Regression beim Joiner).
         features: { ...ALL_FEATURES_ON },
@@ -2162,11 +2162,10 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
         id: data.spaceId, name: data.spaceName ?? "Space", description: "", template: (data.template ?? "custom") as SpaceTemplate,
         color: tmpl.gradient, identityRule: tmpl.defaultIdentityRule, founderId: data.founderId ?? "",
         members: initialMembers, posts: [], channels: [], rooms: [], customRoles: [], tags: [],
-        guestPermissions: { readChats: true }, createdAt: new Date().toISOString(), visibility: "private",
+        createdAt: new Date().toISOString(), visibility: "private",
         // 1258d: Kurzcode-Beitritt — FSK auf 18 (safe default) bis Sync den
         // tatsächlichen Wert nachreicht.
         fsk: 18,
-        settings: { ...tmpl.defaultSettings },
         // Aufgabe 1170a: Wie beim QR-Beitritt — Features kommen via Sync.
         features: { ...ALL_FEATURES_ON },
       };
@@ -2374,7 +2373,13 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   // Toggle in der Häkchen-Sicht. Pflicht-Features (chats, members) tauchen im
   // UI gar nicht auf — wenn doch jemand sie über die Konsole umlegt, lassen
   // wir die kein Effekt-Logik in handleCreateSpace.
+  // 1266: `fsk` und `identityRule` sind Pflicht-Features (Schutz-Schalter).
+  // Sie sind im UI nicht togglebar und der Toggle-Handler weist sie ab —
+  // Ausschalten läuft ausschließlich über den Schutz-Antrags-Pfad (Card 6.49
+  // in `6 Haus.md`). Doppel-Sicherung neben dem Feature-Group-Filter.
+  const PROTECTED_FEATURES: Readonly<Set<keyof SpaceFeatures>> = new Set(["fsk", "identityRule"]);
   const toggleFeature = (key: keyof SpaceFeatures) => {
+    if (PROTECTED_FEATURES.has(key)) return;
     setSelectedFeatures(prev => ({ ...prev, [key]: !prev[key] }));
   };
 
@@ -2470,13 +2475,11 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
       rooms: [],
       customRoles: [],
       tags: Array.from(selectedTags),
-      guestPermissions: { readChats: true },
       createdAt: new Date().toISOString(),
       visibility: "private",
       // 1258d: jeder neue Raum entsteht als FSK 18 (Festwert). Senkung läuft
       // ausschließlich über den Antrags-/Reviewer-Pfad in den Settings (6.49).
       fsk: 18,
-      settings: { ...tmpl.defaultSettings },
       paidUntil: initialPay.paidUntil,
       autoRenew: initialPay.autoRenew,
       payStatus: initialPay.payStatus,
@@ -3518,11 +3521,9 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
             rooms: existing?.rooms ?? [],
             customRoles: p.customRoles ?? [],
             tags: p.tags ?? [],
-            guestPermissions: p.guestPermissions ?? { readChats: true },
             visibility: p.visibility ?? "private",
             // 1258d: FSK-Stufe aus dem Sync übernehmen, Fallback Bestand → 18.
             fsk: (p.fsk as FskLevel | undefined) ?? existing?.fsk ?? 18,
-            settings: p.settings ?? existing?.settings ?? {},
             createdAt: existing?.createdAt ?? new Date().toISOString(),
           } as Space;
           updateSpace(merged);
@@ -4767,6 +4768,12 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
         <div className="flex-1 overflow-y-auto p-4">
           <div className="space-y-4 max-w-lg mx-auto pb-24">
             <p className="text-xs text-gray-500 px-1">{t('spaces.featuresStep_subtitle')}</p>
+            {/* 1266: Pflicht-Features-Hinweis. FSK-Schutz und Anzeigename-Schutz
+                sind in jedem Haus aktiv und über den Antrags-Pfad lockerbar. */}
+            <div className="bg-orange-500/10 border border-orange-500/20 rounded-2xl p-3 flex items-start gap-2">
+              <Shield size={14} className="text-orange-400 shrink-0 mt-0.5" />
+              <p className="text-xs text-orange-300/90 leading-relaxed">{t('spaces.featuresStep_protectionHint')}</p>
+            </div>
             {FEATURE_GROUPS.map(group => (
               <div key={group.titleKey} className="space-y-2">
                 <div className="text-[11px] uppercase tracking-wider text-gray-500 px-1 font-bold">{t(group.titleKey)}</div>
@@ -8332,24 +8339,46 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                   {/* ── Anzeigename ── */}
                   <div>
                   <SettingsSection id="displayname" icon={<User size={16} />} title={t('spaces.displayNameRule')} visible={canSeeSection("visibility")} isOpen={settingsOpen["displayname"] ?? false} onToggle={() => toggleSection("displayname")}>
-                    <div className="space-y-1.5">
-                      {([
-                        { id: "mixed" as IdentityRule, label: t('spaces.displayMixed'), desc: t('spaces.displayMixedDesc') },
-                        { id: "real_name" as IdentityRule, label: t('spaces.displayRealName'), desc: t('spaces.displayRealNameDesc') },
-                        { id: "nickname_only" as IdentityRule, label: t('spaces.displayNicknameOnly'), desc: t('spaces.displayNicknameOnlyDesc') },
-                        { id: "role_based" as IdentityRule, label: t('spaces.displayRoleBased'), desc: t('spaces.displayRoleBasedDesc') },
-                      ]).map(opt => (
-                        <button key={opt.id}
-                          onClick={() => saveSettings({ ...selectedSpace, identityRule: opt.id })}
-                          className={`w-full flex flex-col px-3 py-2.5 rounded-xl text-left transition-all border ${
-                            (selectedSpace.identityRule === opt.id || (opt.id === "mixed" && !["real_name", "nickname_only", "role_based"].includes(selectedSpace.identityRule)))
-                              ? "bg-blue-600/20 text-blue-400 border-blue-500/50"
-                              : "bg-gray-800/50 text-gray-500 border-gray-700/50 hover:bg-gray-800"
-                          }`}>
-                          <span className="text-xs font-medium">{opt.label}</span>
-                          <span className="text-[10px] opacity-70 mt-0.5">{opt.desc}</span>
+                    {/* 1266: Anzeigename-Regel ist Schutz-Schalter und nur über
+                        Antrags-Pfad änderbar (Linie C). UI zeigt den aktuellen
+                        Wert read-only mit Lock-Hinweis und Sprung-Link zur
+                        Schutz-Antrags-Sektion. */}
+                    <div className="space-y-3">
+                      <div className="bg-orange-500/10 border border-orange-500/20 rounded-xl p-3 space-y-2">
+                        <div className="flex items-start gap-2">
+                          <Shield size={14} className="text-orange-400 shrink-0 mt-0.5" />
+                          <p className="text-xs text-orange-300/90 leading-relaxed">{t('spaces.displayNameLockExplanation')}</p>
+                        </div>
+                        <button
+                          onClick={() => { if (!settingsOpen["spaceFsk"]) toggleSection("spaceFsk"); }}
+                          className="text-[11px] font-medium text-orange-300 hover:text-orange-200 underline"
+                          aria-label={t('spaces.displayNameLockGoToRequest')}
+                        >
+                          {t('spaces.displayNameLockGoToRequest')} →
                         </button>
-                      ))}
+                      </div>
+                      <div className="space-y-1.5">
+                        {([
+                          { id: "mixed" as IdentityRule, label: t('spaces.displayMixed'), desc: t('spaces.displayMixedDesc') },
+                          { id: "real_name" as IdentityRule, label: t('spaces.displayRealName'), desc: t('spaces.displayRealNameDesc') },
+                          { id: "nickname_only" as IdentityRule, label: t('spaces.displayNicknameOnly'), desc: t('spaces.displayNicknameOnlyDesc') },
+                          { id: "role_based" as IdentityRule, label: t('spaces.displayRoleBased'), desc: t('spaces.displayRoleBasedDesc') },
+                        ]).map(opt => {
+                          const active = selectedSpace.identityRule === opt.id || (opt.id === "mixed" && !["real_name", "nickname_only", "role_based"].includes(selectedSpace.identityRule));
+                          return (
+                            <div key={opt.id}
+                              aria-disabled="true"
+                              className={`w-full flex flex-col px-3 py-2.5 rounded-xl text-left border ${
+                                active
+                                  ? "bg-blue-600/20 text-blue-400 border-blue-500/50"
+                                  : "bg-gray-800/30 text-gray-600 border-gray-700/40 opacity-50"
+                              }`}>
+                              <span className="text-xs font-medium">{opt.label}</span>
+                              <span className="text-[10px] opacity-70 mt-0.5">{opt.desc}</span>
+                            </div>
+                          );
+                        })}
+                      </div>
                     </div>
                   </SettingsSection>
                   </div>
@@ -9333,27 +9362,88 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                     <div>
                       <p className="text-[10px] font-bold text-gray-600 uppercase tracking-widest px-2 mb-2">{t('spaces.settingsGroupFsk')}</p>
                       <div className="rounded-2xl overflow-hidden border border-gray-700/40 divide-y divide-gray-700/40">
-                        <SettingsSection id="spaceFsk" icon={<Shield size={16} />} title={t('spaces.fskVerification')} visible={myRole === "founder"} isOpen={settingsOpen["spaceFsk"] ?? false} onToggle={() => toggleSection("spaceFsk")}>
+                        <SettingsSection id="spaceFsk" icon={<Shield size={16} />} title={t('spaces.protectionRequestTitle')} visible={myRole === "founder"} isOpen={settingsOpen["spaceFsk"] ?? false} onToggle={() => toggleSection("spaceFsk")}>
                           <div className="space-y-4">
-                            {/* Aktueller Status */}
-                            <div className="flex items-center gap-3 bg-gray-900/50 rounded-xl p-3">
-                              <div className={`w-3 h-3 rounded-full ${selectedSpace.fsk === 18 ? 'bg-red-400' : selectedSpace.fsk === 16 ? 'bg-orange-400' : selectedSpace.fsk === 12 ? 'bg-yellow-400' : 'bg-green-400'}`} />
-                              <div>
-                                <p className="text-sm font-medium">FSK {selectedSpace.fsk}</p>
-                                <p className="text-[10px] text-gray-500">{selectedSpace.fsk === 18 ? t('spaces.fskDefaultHint') : t('spaces.fskApprovedHint')}</p>
+                            {/* 1266: Aktueller Status aller Schutz-Schalter — kompakte Übersicht */}
+                            <div className="bg-gray-900/50 rounded-xl p-3 space-y-1.5">
+                              <div className="flex items-center justify-between text-xs">
+                                <span className="text-gray-500">FSK-Stufe</span>
+                                <span className="font-medium text-white">FSK {selectedSpace.fsk}</span>
+                              </div>
+                              <div className="flex items-center justify-between text-xs">
+                                <span className="text-gray-500">{t('spaces.displayNameRule')}</span>
+                                <span className="font-medium text-white">{selectedSpace.identityRule === "nickname_only" ? t('spaces.displayNicknameOnly') : selectedSpace.identityRule === "real_name" ? t('spaces.displayRealName') : selectedSpace.identityRule === "role_based" ? t('spaces.displayRoleBased') : t('spaces.displayMixed')}</span>
+                              </div>
+                              <div className="flex items-center justify-between text-xs">
+                                <span className="text-gray-500">FSK-Modul</span>
+                                <span className="font-medium text-white">{(selectedSpace.features?.fsk ?? true) ? '✓ an' : '✕ aus'}</span>
+                              </div>
+                              <div className="flex items-center justify-between text-xs">
+                                <span className="text-gray-500">Identitäts-Regel-Modul</span>
+                                <span className="font-medium text-white">{(selectedSpace.features?.identityRule ?? true) ? '✓ an' : '✕ aus'}</span>
                               </div>
                             </div>
 
                             {/* Erklaerung */}
                             <div className="bg-orange-500/10 border border-orange-500/20 rounded-xl p-3">
-                              <p className="text-xs text-orange-300/80 leading-relaxed">{t('spaces.fskExplanation')}</p>
+                              <p className="text-xs text-orange-300/80 leading-relaxed">{t('spaces.protectionExplanation')}</p>
                             </div>
 
                             {/* Antrag-Formular */}
-                            {selectedSpace.fsk === 18 && !fskAntragSent && (
+                            {!fskAntragSent && (
                               <div className="space-y-3">
-                                <p className="text-xs font-medium text-gray-400 uppercase tracking-wider">{t('spaces.fskApplicationTitle')}</p>
+                                <p className="text-xs font-medium text-gray-400 uppercase tracking-wider">{t('spaces.protectionApplicationTitle')}</p>
 
+                                {/* Schalter-Picker */}
+                                <div className="space-y-1">
+                                  <label className="text-[11px] text-gray-500">{t('spaces.protectionFieldLabel')}</label>
+                                  <div className="grid grid-cols-2 gap-2">
+                                    {([
+                                      { id: "fsk" as ProtectionField, label: t('spaces.protectionFieldFsk') },
+                                      { id: "identityRule" as ProtectionField, label: t('spaces.protectionFieldIdentityRule') },
+                                      { id: "featureFsk" as ProtectionField, label: t('spaces.protectionFieldFeatureFsk') },
+                                      { id: "featureIdentityRule" as ProtectionField, label: t('spaces.protectionFieldFeatureIdentityRule') },
+                                    ]).map(opt => (
+                                      <button key={opt.id} onClick={() => setProtectionField(opt.id)}
+                                        className={`py-2 px-3 rounded-xl text-[11px] font-medium transition-all text-left ${protectionField === opt.id ? 'bg-blue-500/20 text-blue-300 ring-2 ring-blue-500' : 'bg-gray-800 text-gray-400 hover:bg-gray-700'}`}>
+                                        {opt.label}
+                                      </button>
+                                    ))}
+                                  </div>
+                                </div>
+
+                                {/* Zielwert je nach Schalter */}
+                                <div className="space-y-1">
+                                  <label className="text-[11px] text-gray-500">{t('spaces.protectionTargetLabel')}</label>
+                                  {protectionField === "fsk" && (
+                                    <div className="grid grid-cols-3 gap-2">
+                                      {([6, 12, 16] as const).map(level => (
+                                        <button key={level} onClick={() => setFskAntragStufe(level)} className={`py-2 rounded-xl text-sm font-bold transition-all ${fskAntragStufe === level ? (level === 6 ? 'bg-green-500/20 text-green-400 ring-2 ring-green-500' : level === 12 ? 'bg-yellow-500/20 text-yellow-400 ring-2 ring-yellow-500' : 'bg-orange-500/20 text-orange-400 ring-2 ring-orange-500') : 'bg-gray-800 text-gray-400 hover:bg-gray-700'}`}>
+                                          FSK {level}
+                                        </button>
+                                      ))}
+                                    </div>
+                                  )}
+                                  {protectionField === "identityRule" && (
+                                    <div className="grid grid-cols-1 gap-1.5">
+                                      {([
+                                        { id: "mixed" as IdentityRule, label: t('spaces.displayMixed') },
+                                        { id: "real_name" as IdentityRule, label: t('spaces.displayRealName') },
+                                        { id: "role_based" as IdentityRule, label: t('spaces.displayRoleBased') },
+                                      ]).map(opt => (
+                                        <button key={opt.id} onClick={() => setProtectionTargetIdentityRule(opt.id)}
+                                          className={`py-2 px-3 rounded-xl text-xs font-medium transition-all text-left ${protectionTargetIdentityRule === opt.id ? 'bg-blue-500/20 text-blue-300 ring-2 ring-blue-500' : 'bg-gray-800 text-gray-400 hover:bg-gray-700'}`}>
+                                          {opt.label}
+                                        </button>
+                                      ))}
+                                    </div>
+                                  )}
+                                  {(protectionField === "featureFsk" || protectionField === "featureIdentityRule") && (
+                                    <div className="bg-gray-800 rounded-xl px-3 py-2 text-xs text-gray-300">{t('spaces.protectionTargetFeatureOff')}</div>
+                                  )}
+                                </div>
+
+                                {/* Institutions-Felder */}
                                 <div className="space-y-1">
                                   <label className="text-[11px] text-gray-500">{t('spaces.fskInstitution')}</label>
                                   <input type="text" value={fskAntragInstitution} onChange={e => setFskAntragInstitution(e.target.value)} placeholder={t('spaces.fskInstitutionPlaceholder')} className="w-full bg-gray-900/50 border border-gray-700 rounded-xl px-3 py-2 text-sm text-white placeholder-gray-600 focus:outline-none focus:border-blue-500 transition-all" />
@@ -9370,42 +9460,50 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                                 </div>
 
                                 <div className="space-y-1">
-                                  <label className="text-[11px] text-gray-500">{t('spaces.fskDesiredLevel')}</label>
-                                  <div className="grid grid-cols-3 gap-2">
-                                    {([6, 12, 16] as const).map(level => (
-                                      <button key={level} onClick={() => setFskAntragStufe(level)} className={`py-2 rounded-xl text-sm font-bold transition-all ${fskAntragStufe === level ? (level === 6 ? 'bg-green-500/20 text-green-400 ring-2 ring-green-500' : level === 12 ? 'bg-yellow-500/20 text-yellow-400 ring-2 ring-yellow-500' : 'bg-orange-500/20 text-orange-400 ring-2 ring-orange-500') : 'bg-gray-800 text-gray-400 hover:bg-gray-700'}`}>
-                                        FSK {level}
-                                      </button>
-                                    ))}
-                                  </div>
+                                  <label className="text-[11px] text-gray-500">{t('spaces.protectionJustification')}</label>
+                                  <textarea value={protectionJustification} onChange={e => setProtectionJustification(e.target.value)} placeholder={t('spaces.protectionJustificationPlaceholder')} rows={3} className="w-full bg-gray-900/50 border border-gray-700 rounded-xl px-3 py-2 text-sm text-white placeholder-gray-600 focus:outline-none focus:border-blue-500 transition-all resize-none" />
                                 </div>
 
                                 <button
-                                  disabled={!fskAntragInstitution.trim() || !fskAntragEmail.trim()}
+                                  disabled={!fskAntragInstitution.trim() || !fskAntragEmail.trim() || !protectionJustification.trim()}
                                   onClick={async () => {
-                                    const title = `FSK-Antrag: ${selectedSpace.name} → FSK ${fskAntragStufe}`;
+                                    // 1266: Generisches Issue-Schema. `field` ist der Schutz-Schalter,
+                                    // `target_value` der Wunsch-Wert (FSK-Stufe / IdentityRule / "off").
+                                    // Label `schutz-antrag` löst den bisherigen `fsk-antrag`-Pfad ab —
+                                    // FSK-Senkung ist nur einer der Schalter, alle laufen denselben Weg.
+                                    const targetValue =
+                                      protectionField === "fsk" ? `FSK ${fskAntragStufe}` :
+                                      protectionField === "identityRule" ? (protectionTargetIdentityRule === "real_name" ? t('spaces.displayRealName') : protectionTargetIdentityRule === "role_based" ? t('spaces.displayRoleBased') : t('spaces.displayMixed')) :
+                                      t('spaces.protectionTargetFeatureOff');
+                                    const fieldLabel =
+                                      protectionField === "fsk" ? t('spaces.protectionFieldFsk') :
+                                      protectionField === "identityRule" ? t('spaces.protectionFieldIdentityRule') :
+                                      protectionField === "featureFsk" ? t('spaces.protectionFieldFeatureFsk') :
+                                      t('spaces.protectionFieldFeatureIdentityRule');
+                                    const title = `Schutz-Antrag: ${selectedSpace.name} → ${fieldLabel} (${targetValue})`;
                                     const body = [
                                       `| Feld | Wert |`,
                                       `|------|------|`,
                                       `| **Space** | ${selectedSpace.name} |`,
                                       `| **Space-ID** | \`${selectedSpace.id}\` |`,
                                       `| **Gründer-ID** | \`${selectedSpace.founderId}\` |`,
+                                      `| **Schalter** | \`${protectionField}\` (${fieldLabel}) |`,
+                                      `| **Zielwert** | ${targetValue} |`,
                                       `| **Institution** | ${fskAntragInstitution} |`,
                                       `| **Webseite** | ${fskAntragWebsite || '—'} |`,
                                       `| **E-Mail** | ${fskAntragEmail} |`,
-                                      `| **Gewünschte Stufe** | FSK ${fskAntragStufe} |`,
+                                      `| **Begründung** | ${protectionJustification} |`,
                                       `| **Datum** | ${new Date().toISOString()} |`,
                                     ].join('\n');
                                     try {
                                       const res = await fetch('https://forgejo.aregoland.de/api/v1/repos/aregoland/aregoland/issues', {
                                         method: 'POST',
                                         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${(window as any).__AREGO_FORGEJO_TOKEN ?? ''}` },
-                                        body: JSON.stringify({ title, body, labels: ['fsk-antrag'] }),
+                                        body: JSON.stringify({ title, body, labels: ['schutz-antrag'] }),
                                       });
                                       if (!res.ok) throw new Error();
                                     } catch {
-                                      // Fallback: Issue via URL oeffnen
-                                      const params = new URLSearchParams({ title, body, labels: 'fsk-antrag' });
+                                      const params = new URLSearchParams({ title, body, labels: 'schutz-antrag' });
                                       window.open(`https://forgejo.aregoland.de/aregoland/aregoland/issues/new?${params.toString()}`, '_blank');
                                     }
                                     setFskAntragSent(true);
@@ -9419,7 +9517,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                               </div>
                             )}
 
-                            {fskAntragSent && selectedSpace.fsk === 18 && (
+                            {fskAntragSent && (
                               <div className="bg-green-500/10 border border-green-500/20 rounded-xl p-3 flex gap-2">
                                 <Check size={16} className="text-green-400 shrink-0 mt-0.5" />
                                 <p className="text-xs text-green-300/80">{t('spaces.fskApplicationSent')}</p>
@@ -9445,7 +9543,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                                       const updated = { ...selectedSpace, fsk: result.fsk_stufe as FskLevel };
                                       updateSpace(updated);
                                       setFskFreischaltcode("");
-                                      onShowToast?.(t('spaces.fskActivated', { level: result.fsk_stufe }));
+                                      onShowToast?.(t('spaces.fskActivated'));
                                     } else {
                                       onShowToast?.(t('spaces.fskInvalidCode'), 'warning');
                                     }

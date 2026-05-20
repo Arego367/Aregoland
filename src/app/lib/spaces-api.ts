@@ -404,8 +404,6 @@ export interface SpaceSyncPayload {
   customRoles: unknown[];
   tags: string[];
   visibility: string;
-  guestPermissions: { readChats: boolean };
-  settings: unknown;
   // Aufgabe 1195b: `parentRoomId` optional — verschachtelte Raum-Hierarchie.
   // null/undef = direkt unterm Haus, sonst ID eines Geschwister-Raums im
   // selben Space (kein Cross-Space-Parent).

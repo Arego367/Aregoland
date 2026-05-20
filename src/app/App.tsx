@@ -2347,10 +2347,8 @@ export default function App() {
                   members,
                   posts: [], channels: [], rooms: [], customRoles: [],
                   tags: [],
-                  guestPermissions: { readChats: true },
                   createdAt: new Date().toISOString(),
                   visibility: 'public',
-                  settings: { membersVisible: true, coHostingAllowed: true, publicJoin: true, idVerification: false },
                   // Aufgabe 1170a: Beitrittsanfrage angenommen — bis der erste
                   // Sync-Payload vom Gründer kommt, sieht der neue Joiner alle
                   // Features (keine Regression). LWW-Sync überschreibt später.
@@ -2418,8 +2416,6 @@ export default function App() {
                 rooms: ((space.rooms ?? space.subrooms) ?? []).map((sr: any) => ({ id: sr.id, spaceId: sr.spaceId, name: sr.name, creatorId: sr.creatorId, memberIds: sr.memberIds, channels: sr.channels ?? [], createdAt: sr.createdAt, ...(sr.parentRoomId ? { parentRoomId: sr.parentRoomId } : {}), ...(sr.orgVisibility ? { orgVisibility: sr.orgVisibility } : {}) })),
                 tags: space.tags ?? [],
                 visibility: space.visibility ?? 'private',
-                guestPermissions: space.guestPermissions ?? { readChats: true },
-                settings: space.settings ?? {},
                 appearance,
                 // Aufgabe 1170a: Features mitschicken. Fallback all-on, falls
                 // das lokal gespeicherte Space-Objekt noch kein features-Feld
@@ -2502,9 +2498,7 @@ export default function App() {
               })(),
               customRoles: msg.customRoles ?? [],
               tags: msg.tags ?? [],
-              guestPermissions: msg.guestPermissions ?? { readChats: true },
               visibility: msg.visibility ?? 'private',
-              settings: msg.settings ?? existing[idx]?.settings ?? {},
               createdAt: existing[idx]?.createdAt ?? new Date().toISOString(),
               // Aufgabe 1170a: Features per LWW übernehmen. shouldAccept (oben)
               // hat schon entschieden, dass dieser Payload neuer ist — also
