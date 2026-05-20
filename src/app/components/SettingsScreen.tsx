@@ -12,6 +12,7 @@ import { listSoftBlocks, formatBlockExpiry, type SoftBlock } from "@/app/lib/sof
 import { listSpaceBansForUser, type SpaceBan } from "@/app/lib/space-bans";
 
 import AppSettingsTab from "./settings/AppSettingsTab";
+import AppLockTab from "./settings/AppLockTab";
 import NotificationsTab from "./settings/NotificationsTab";
 import PrivacyTab from "./settings/PrivacyTab";
 import SubscriptionTab from "./settings/SubscriptionTab";
@@ -38,7 +39,7 @@ interface SettingsScreenProps {
 }
 
 export default function SettingsScreen({ onBack, onResetAccount, onOpenBedienung, subscriptionLocked, onSubscriptionUnlocked, onFskUpdated, onExitFskDeepLink }: SettingsScreenProps) {
-  const [activeSubmenu, setActiveSubmenu] = useState<"main" | "app" | "privacy" | "storage" | "subscription" | "family" | "notifications" | "fsk" | "backup" | "devices" | "profiles" | "module">(subscriptionLocked ? "subscription" : "main");
+  const [activeSubmenu, setActiveSubmenu] = useState<"main" | "app" | "privacy" | "appLock" | "storage" | "subscription" | "family" | "notifications" | "fsk" | "backup" | "devices" | "profiles" | "module">(subscriptionLocked ? "subscription" : "main");
   const [moduleSubmenuId, setModuleSubmenuId] = useState<ModuleSettingsId | null>(null);
   const { t } = useTranslation();
   // Markiert wenn FskTab via Deep-Link (Dashboard-Toast) geoeffnet wurde — Zurueck verlaesst dann Settings komplett.
@@ -77,6 +78,7 @@ export default function SettingsScreen({ onBack, onResetAccount, onOpenBedienung
   if (activeSubmenu === "app") return <AppSettingsTab onBack={goMain} />;
   if (activeSubmenu === "notifications") return <NotificationsTab onBack={goMain} t={t} />;
   if (activeSubmenu === "privacy") return <PrivacyTab onBack={goMain} t={t} />;
+  if (activeSubmenu === "appLock") return <AppLockTab onBack={goMain} />;
   if (activeSubmenu === "backup") return <BackupSubmenu onBack={goMain} t={t} />;
   if (activeSubmenu === "subscription") return <SubscriptionTab onBack={goMain} t={t} subscriptionLocked={subscriptionLocked} onSubscriptionUnlocked={onSubscriptionUnlocked} />;
   if (activeSubmenu === "fsk") return <FskTab onBack={exitFsk} t={t} onFskUpdated={onFskUpdated} />;
@@ -183,6 +185,20 @@ export default function SettingsScreen({ onBack, onResetAccount, onOpenBedienung
                     <Shield size={20} />
                   </div>
                   <span className="font-medium">{t('settings.privacy')}</span>
+                </div>
+                <ChevronRight size={20} className="text-gray-500" />
+              </button>
+
+              <button
+                onClick={() => setActiveSubmenu("appLock")}
+                className="w-full flex items-center justify-between p-4 hover:bg-gray-800 transition-colors border-b border-gray-700/50 last:border-0"
+                aria-label="App-Sperre öffnen"
+              >
+                <div className="flex items-center gap-3">
+                  <div className="bg-blue-500/20 p-2 rounded-lg text-blue-400">
+                    <Lock size={20} />
+                  </div>
+                  <span className="font-medium">App-Sperre</span>
                 </div>
                 <ChevronRight size={20} className="text-gray-500" />
               </button>

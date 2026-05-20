@@ -68,6 +68,8 @@ import { ensureProfilesInitialized, listProfiles, getActiveProfileId, switchProf
 import ProfilePickerModal from "@/app/components/ProfilePickerModal";
 import IntrusionAlertBanner from "@/app/components/IntrusionAlertBanner";
 import AccountLockedModal, { SELF_LOCK_KEY, isSelfLocked, setSelfLock } from "@/app/components/AccountLockedModal";
+import LockScreen from "@/app/components/LockScreen";
+import { isAppLockActive } from "@/app/auth/app-lock";
 import { markVerwalterApproved, isChildLocked } from "@/app/lib/child-lock";
 import { saveLinkedChildrenFromServer } from "@/app/lib/guardian-children";
 import { addPendingChildRequest } from "@/app/lib/parent-inbox";
@@ -237,6 +239,9 @@ export default function App() {
   /** 1201: App-Level ContactDetailModal — Avatar-Tap auf Person aus MenschenScreen. */
   const [contactDetail, setContactDetail] = useState<import("@/app/types").Contact | null>(null);
   const [identity, setIdentity] = useState<UserIdentity | null>(null);
+  // 1258 Sub c: App-Sperre (Biometrie/PIN). Beim Cold-Start blockiert, bis
+  // entsperrt — wenn keine Sperre aktiv ist, direkt offen.
+  const [appLocked, setAppLocked] = useState<boolean>(() => isAppLockActive());
   const [subLocked, setSubLocked] = useState(false);
   const [fskStatus, setFskStatus] = useState(() => loadFsk());
   // Multi-Profile (1070 Sub c): Profil-Picker beim App-Start wenn mehrere Profile existieren.
@@ -3626,6 +3631,7 @@ export default function App() {
 
   return (
     <AppErrorBoundary>
+    {appLocked && <LockScreen onUnlock={() => setAppLocked(false)} />}
     <div className="size-full flex flex-col">
       <div className="flex-1 min-h-0 relative">
       {profilePicker && (

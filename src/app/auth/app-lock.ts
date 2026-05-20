@@ -1,0 +1,267 @@
+/**
+ * App-Sperre (Aufgabe 1258 Sub c).
+ *
+ * Rein lokaler Opt-in. Wer einschaltet, muss beim Cold-Start (und nach langer
+ * Hintergrund-Zeit) bestätigen. Zwei Faktoren stehen einzeln zur Verfügung:
+ *
+ *  • PIN — vom Nutzer gewählt (mindestens 4 Ziffern). Wird mit PBKDF2-SHA-256
+ *    (200 000 Iterationen) gegen ein 16-Byte-Zufalls-Salt gehasht. Klartext
+ *    verlässt nie die Funktion.
+ *  • Biometrie — `navigator.credentials.create({ userVerification: "required" })`
+ *    auf einem Platform-Authenticator (Touch ID / Face ID / Windows Hello /
+ *    Android-Biometrics). Die Credential-Id wird lokal abgelegt; jede
+ *    spätere Entsperrung läuft über `navigator.credentials.get()` mit
+ *    `userVerification: "required"`.
+ *
+ * Speicher-Layout (localStorage):
+ *   aregoland_app_lock = {
+ *     pin?: { saltB64, hashB64, iters },
+ *     biometric?: { credentialIdB64 },
+ *     lastUnlockMs: number,
+ *   }
+ *
+ * Server-Beteiligung gibt es nicht — die Sperre ist eine reine Geräte-Hürde
+ * und kein Identitäts-Faktor.
+ */
+
+import { isWebAuthnAvailable } from "./crypto";
+
+const STORAGE_KEY = "aregoland_app_lock";
+const PIN_ITERATIONS = 200_000;
+const PIN_MIN_LENGTH = 4;
+
+export interface AppLockState {
+  pin?: { saltB64: string; hashB64: string; iters: number };
+  biometric?: { credentialIdB64: string };
+  lastUnlockMs: number;
+}
+
+function readState(): AppLockState | null {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as AppLockState;
+    if (typeof parsed !== "object" || parsed === null) return null;
+    return parsed;
+  } catch {
+    return null;
+  }
+}
+
+function writeState(state: AppLockState): void {
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+}
+
+function clearState(): void {
+  localStorage.removeItem(STORAGE_KEY);
+}
+
+function bytesToBase64(bytes: Uint8Array): string {
+  let s = "";
+  for (let i = 0; i < bytes.length; i++) s += String.fromCharCode(bytes[i]);
+  return btoa(s);
+}
+
+function base64ToBytes(b64: string): Uint8Array {
+  const s = atob(b64);
+  const out = new Uint8Array(s.length);
+  for (let i = 0; i < s.length; i++) out[i] = s.charCodeAt(i);
+  return out;
+}
+
+function bufferToBase64Url(buf: ArrayBuffer): string {
+  return bytesToBase64(new Uint8Array(buf))
+    .replace(/\+/g, "-")
+    .replace(/\//g, "_")
+    .replace(/=+$/g, "");
+}
+
+function base64UrlToBuffer(b64url: string): ArrayBuffer {
+  let s = b64url.replace(/-/g, "+").replace(/_/g, "/");
+  while (s.length % 4) s += "=";
+  return base64ToBytes(s).buffer;
+}
+
+async function derivePinHash(pin: string, salt: Uint8Array, iters: number): Promise<Uint8Array> {
+  const key = await crypto.subtle.importKey(
+    "raw",
+    new TextEncoder().encode(pin),
+    { name: "PBKDF2" },
+    false,
+    ["deriveBits"],
+  );
+  const bits = await crypto.subtle.deriveBits(
+    { name: "PBKDF2", salt, iterations: iters, hash: "SHA-256" },
+    key,
+    256,
+  );
+  return new Uint8Array(bits);
+}
+
+function timingSafeEqual(a: Uint8Array, b: Uint8Array): boolean {
+  if (a.length !== b.length) return false;
+  let diff = 0;
+  for (let i = 0; i < a.length; i++) diff |= a[i] ^ b[i];
+  return diff === 0;
+}
+
+// ── Status-Abfragen ─────────────────────────────────────────────────────────
+
+export function isAppLockActive(): boolean {
+  const s = readState();
+  if (!s) return false;
+  return !!s.pin || !!s.biometric;
+}
+
+export function isPinEnabled(): boolean {
+  return !!readState()?.pin;
+}
+
+export function isBiometricEnabled(): boolean {
+  return !!readState()?.biometric;
+}
+
+export function canUseBiometric(): boolean {
+  return isWebAuthnAvailable();
+}
+
+export async function isPlatformAuthenticatorAvailable(): Promise<boolean> {
+  if (!isWebAuthnAvailable()) return false;
+  try {
+    return await (window.PublicKeyCredential as any).isUserVerifyingPlatformAuthenticatorAvailable();
+  } catch {
+    return false;
+  }
+}
+
+// ── PIN-Setup / -Prüfung ────────────────────────────────────────────────────
+
+export function isValidPinFormat(pin: string): boolean {
+  return /^\d{4,}$/.test(pin);
+}
+
+export async function enablePin(pin: string): Promise<void> {
+  if (!isValidPinFormat(pin)) {
+    throw new Error("pin_format");
+  }
+  const salt = crypto.getRandomValues(new Uint8Array(16));
+  const hash = await derivePinHash(pin, salt, PIN_ITERATIONS);
+  const current = readState() ?? { lastUnlockMs: Date.now() };
+  current.pin = {
+    saltB64: bytesToBase64(salt),
+    hashB64: bytesToBase64(hash),
+    iters: PIN_ITERATIONS,
+  };
+  current.lastUnlockMs = Date.now();
+  writeState(current);
+}
+
+export function disablePin(): void {
+  const s = readState();
+  if (!s) return;
+  delete s.pin;
+  if (!s.pin && !s.biometric) {
+    clearState();
+  } else {
+    writeState(s);
+  }
+}
+
+export async function verifyPin(pin: string): Promise<boolean> {
+  const s = readState();
+  if (!s?.pin) return false;
+  const salt = base64ToBytes(s.pin.saltB64);
+  const expected = base64ToBytes(s.pin.hashB64);
+  const candidate = await derivePinHash(pin, salt, s.pin.iters);
+  return timingSafeEqual(candidate, expected);
+}
+
+// ── Biometrie-Setup / -Prüfung ──────────────────────────────────────────────
+
+function getRpId(): string {
+  if (typeof window === "undefined") return "localhost";
+  return window.location.hostname || "localhost";
+}
+
+export async function enableBiometric(opts: {
+  userName: string;
+  displayName: string;
+}): Promise<void> {
+  if (!isWebAuthnAvailable()) throw new Error("biometric_unavailable");
+  const available = await isPlatformAuthenticatorAvailable();
+  if (!available) throw new Error("biometric_unavailable");
+
+  const challenge = crypto.getRandomValues(new Uint8Array(32));
+  const userId = crypto.getRandomValues(new Uint8Array(16));
+  const publicKey: PublicKeyCredentialCreationOptions = {
+    challenge,
+    rp: { name: "Aregoland", id: getRpId() },
+    user: {
+      id: userId,
+      name: opts.userName || "aregoland-user",
+      displayName: opts.displayName || "Aregoland",
+    },
+    pubKeyCredParams: [{ type: "public-key", alg: -7 }],
+    authenticatorSelection: {
+      authenticatorAttachment: "platform",
+      userVerification: "required",
+      residentKey: "preferred",
+    },
+    attestation: "none",
+    timeout: 60_000,
+  };
+
+  const cred = (await navigator.credentials.create({ publicKey })) as PublicKeyCredential | null;
+  if (!cred) throw new Error("biometric_cancelled");
+
+  const current = readState() ?? { lastUnlockMs: Date.now() };
+  current.biometric = { credentialIdB64: bufferToBase64Url(cred.rawId) };
+  current.lastUnlockMs = Date.now();
+  writeState(current);
+}
+
+export function disableBiometric(): void {
+  const s = readState();
+  if (!s) return;
+  delete s.biometric;
+  if (!s.pin && !s.biometric) {
+    clearState();
+  } else {
+    writeState(s);
+  }
+}
+
+export async function verifyBiometric(): Promise<boolean> {
+  const s = readState();
+  if (!s?.biometric) return false;
+  if (!isWebAuthnAvailable()) return false;
+  try {
+    const challenge = crypto.getRandomValues(new Uint8Array(32));
+    const publicKey: PublicKeyCredentialRequestOptions = {
+      challenge,
+      rpId: getRpId(),
+      allowCredentials: [
+        { type: "public-key", id: base64UrlToBuffer(s.biometric.credentialIdB64) },
+      ],
+      userVerification: "required",
+      timeout: 60_000,
+    };
+    const assertion = (await navigator.credentials.get({ publicKey })) as PublicKeyCredential | null;
+    if (!assertion) return false;
+    markUnlocked();
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+// ── Lock-Ablauf ────────────────────────────────────────────────────────────
+
+export function markUnlocked(): void {
+  const s = readState();
+  if (!s) return;
+  s.lastUnlockMs = Date.now();
+  writeState(s);
+}
+
+export const PIN_MIN_DIGITS = PIN_MIN_LENGTH;

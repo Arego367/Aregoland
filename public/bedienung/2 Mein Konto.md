@@ -12,7 +12,7 @@
 * **Einstellungen anpassen** — Dark Mode, Sprache, Benachrichtigungen, Datenschutz, Privatsphäre
 * **Familien-Funktionen verwalten** — wenn du ein Kind-Konto eingerichtet hast
 * **Ein Backup erstellen** — deine Daten verschlüsselt sichern und im Notfall wiederherstellen
-* **Hilfe bekommen** — siehe `Bedienung/2.3 Hilfe.md`
+* **Hilfe bekommen** — Sicherheits-FAQ lesen, ans Aregoland-Team schreiben, KI-Assistent fragen (geplant), externe Notfall-Anlaufstellen erreichen
 
 ## Wie funktioniert's?
 
@@ -82,6 +82,65 @@ Wenn du ein Kind-Konto eingerichtet hast, siehst du im Tab **„Familie"** eine 
 * **Spitznamen-Änderung erlauben** — wenn aus, kann das Kind seinen Spitznamen nicht selbst ändern, du musst es übernehmen
 
 Mehr zu Kinderschutz und der Notfall-Anlaufstelle siehe `Bedienung/Kinderschutz.md`.
+
+### Hilfe
+
+Der Hilfe-Bereich ist deine zentrale Anlaufstelle für alles wo du Unterstützung brauchst — Funktionen nicht verstehen, Frage haben, Bug melden, mit dem Aregoland-Team sprechen oder externe Hilfe brauchen.
+
+Du erreichst ihn über zwei Wege: im Header der App tippe auf das Drei-Punkte-Menü oben rechts → „Support", oder auf dem Startbildschirm die Support-Kachel. Beide führen ins selbe Hilfe-Center.
+
+**Sicherheits-FAQ lesen** *(live)*
+
+Im Hilfe-Bereich findest du den Abschnitt „Sicherheits-FAQ" mit ehrlichen Antworten — geschrieben ohne Marketing-Sprache, inklusive der Grenzen die Aregoland nicht überwinden kann. Themen:
+
+* **Verschlüsselung & Mitlesen** — Kann Aregoland meine Chats mitlesen? Was passiert mit gelöschten Nachrichten? Wie sicher ist die Verschlüsselung? Werden offline-Nachrichten zwischengespeichert?
+* **Geräteschutz & Spyware** — Was ist, wenn mein Handy geklaut wird? Schützt Aregoland vor Pegasus oder staatlicher Überwachung?
+* **Konto-Löschen (Privacy)** — Was passiert mit meinen Daten? Was bleibt erhalten? Wie lange werden Server-Daten aufbewahrt? Was passiert bei Geräteverlust ohne EUDI? Wie funktioniert die automatische Löschung bei Inaktivität?
+
+Tippe auf eine Frage → Antwort klappt auf. Schritt-für-Schritt-Anleitungen zum Löschen findest du in der Sektion „Konto zurücksetzen oder lokal löschen" weiter unten — die FAQ erklärt das **Warum** und **Was bleibt**, die Bedienungs-Sektion das **Wie**.
+
+**Eine Nachricht ans Aregoland-Team schreiben** *(live)*
+
+Im Aregoland Official Raum gibt's den Tab „Support". Tippe rein, schreib deine Nachricht, sende ab. Das Aregoland-Team bekommt deine Nachricht als **Forgejo-Issue** im öffentlichen Repo `Aregoland/aregoland` reingestellt und antwortet zurück. Der Forgejo-Server steht in unserem Rechenzentrum — keine GitHub-Abhängigkeit, kein Microsoft-Konto, alles auf eigener Infrastruktur.
+
+**Anonym:** dein Konto-Bezug (Aregoland-ID) wird nie ins Issue geschrieben. Im Footer steht nur die App-Version, deine Plattform (Mobile/Android, Desktop/macOS, …) und deine Sprache — damit das Team weiß auf welcher Stelle du steckst, aber nicht wer du bist.
+
+**Screenshot anhängen:** tippe auf 📎 neben dem Eingabefeld → Foto-/Galerie-Auswahl öffnet sich (auf dem Handy direkt die Kamera). Bis zu 5 Bilder pro Nachricht, max. 5 MB pro Bild. Die Bilder erscheinen als Vorschau über dem Eingabefeld; mit dem × löschst du eine Auswahl wieder bevor du sendest.
+
+**15-Minuten-Aggregation:** wenn du innerhalb von 15 Minuten eine zweite (oder dritte) Nachricht schickst, hängt sie als Kommentar an dein vorheriges Issue an statt ein neues zu öffnen — so bleibt der Faden zusammen. Nach 15 Minuten beginnt ein neues Issue.
+
+Du siehst eine Bestätigung mit der Issue-Nummer (klickbar — öffnet das Issue auf Forgejo). Wenn du zu schnell hintereinander schreibst, kommt eine Hinweismeldung („Bitte warte kurz") — das schützt vor Spam-Schleifen.
+
+**Hinweis-Banner:** beim ersten Aufruf des Support-Chats erscheint oben ein gelber Hinweis: „Issues sind öffentlich auf Forgejo sichtbar — keine sensiblen Daten in Text oder Screenshots." Mit dem × schließt du den Banner dauerhaft.
+
+**KI-Assistent fragen** *(geplant)*
+
+Der KI-Assistent ist eine kleine intelligente Sekretärin, die direkt auf deinem Gerät läuft — kein Cloud-Transfer, deine Fragen verlassen dein Handy nie. Wenn er kommt, kann er dir helfen mit:
+
+* **Funktionen erklären** — „Wie blockiere ich jemanden?", „Was passiert wenn ich das Konto zurücksetze?"
+* **Termine per Sprache anlegen** — du sagst „Morgen 15 Uhr Zahnarzt" und der Termin steht im Kalender mit dem richtigen Datum
+* **Slot-Empfehlungen für Termin-Anfragen** — bekommst du eine Terminanfrage, schaut der KI-Assistent in deinen Kalender und sagt z.B.: *„Elternsprechtag Frau Müller: ich empfehle Dienstag 14:20, dein Homeoffice ist da unterbrechbar. Zusagen?"* — du tippst Ja, fertig.
+* **Gegenvorschläge senden** — wenn keiner der angebotenen Slots passt, schlägt der KI-Assistent einen Gegen-Termin vor und schickt ihn auf Tippen
+* **Familien-Aufgabenverteilung vorschlagen** — der KI-Assistent schaut wer in der Familie wann frei ist und schlägt eine faire Verteilung von Terminen/Aufgaben vor (Endentscheidung bleibt bei den Eltern)
+
+Wann das kommt: später. Aregoland baut die Architektur heute schon so dass der KI-Assistent dann sauber ergänzt werden kann.
+
+**Bedienungsanleitung nachschlagen** *(geplant)*
+
+Wenn du in einer Kachel bist und den Hilfe-Button tippst, öffnet sich die passende Bedienungs-Sektion direkt — bist du in Anrufe, kriegst du Anrufe-Hilfe, bist du in Räume, Räume-Hilfe. Datenquelle: alle Texte die im `Bedienung/`-Ordner der Wissensbasis stehen, in 27 Sprachen verfügbar.
+
+**Externe Notfall-Hilfe erreichen** *(geplant, vor allem Kind-Konten)*
+
+Der Hilfe-Bereich enthält eine Liste vertrauenswürdiger externer Anlaufstellen:
+
+* Nummer gegen Kummer (116 111)
+* Telefonseelsorge (0800 111 0 111 / 0800 111 0 222)
+* Hilfe-Telefon Sexueller Missbrauch (0800 22 55 530)
+* Hilfe-Telefon Gewalt gegen Frauen (08000 116 016)
+* Kinderschutzbund, bke Online-Beratung, [U25] Suizidprävention, Weisser Ring
+* … pro EU-Land lokalisiert
+
+**Bei Kind-Konten gilt:** Eltern können diesen Bereich **nicht** blockieren, **nicht** einsehen, **nicht** einschränken. Bewusste Architektur — siehe Bedienung → Kinderschutz.
 
 ### Backup erstellen
 
@@ -154,6 +213,26 @@ Bei abgespaltenen Profilen kannst du auf „Verstecken" tippen — das Profil is
 * Aregoland-Server sieht nur, dass es eine abgespaltene Aregoland-ID gibt (nötig fürs Routing) — er weiß aber nicht, dass sie versteckt ist, wer sie sieht und wem sie gehört.
 
 Klassischer Anwendungsfall: Whistleblower-Konto auf einem Zweitgerät in einem anderen Land, Hauptkonto auf dem Handy. Auf dem Handy gibt es keinen Hinweis auf das Whistleblower-Konto. Bei Beschlagnahme des Handys läuft die forensische Auswertung ins Leere.
+
+### App-Sperre einschalten (Biometrie oder PIN)
+
+Standardmäßig fragt Aregoland niemanden, wenn du die App öffnest — du landest direkt drin. Wenn du eine zusätzliche Hürde haben willst (zum Beispiel, falls jemand dein entsperrtes Handy in die Hand bekommt), kannst du in den Einstellungen eine App-Sperre einschalten. Sie ist freiwillig — wer sie nicht will, lässt es einfach.
+
+So funktioniert's:
+
+1. Einstellungen → „Privatsphäre & Sicherheit" → „App-Sperre".
+2. Wähle, was du nutzen willst:
+   * **Biometrie** — Touch ID, Face ID, Windows Hello oder Android-Biometrie. Funktioniert nur, wenn dein Gerät das anbietet. Beim Einschalten musst du dich einmal bestätigen, damit Aregoland weiß, dass es klappt.
+   * **PIN** — du vergibst eine eigene PIN, mindestens 4 Ziffern. Aregoland speichert sie verschlüsselt auf deinem Gerät (kein Klartext, nirgends).
+3. Du kannst auch beides gleichzeitig einschalten — dann hast du beim Start sowohl die Biometrie-Bestätigung als auch die PIN als Alternative.
+
+Beim nächsten App-Start blockiert Aregoland die Oberfläche, bis du dich bestätigt hast. Hast du Biometrie an, versucht die App das automatisch. Geht das schief oder hast du es ausgeschaltet, kannst du die PIN über das Ziffern-Pad eingeben.
+
+Wichtig:
+
+* **Nur dieses Gerät.** Die App-Sperre wirkt lokal — andere Geräte unter deinem Konto sind davon unberührt. Wenn du auch dort eine Sperre willst, schalte sie dort separat ein.
+* **Kein Reset über den Server.** Wenn du deine PIN vergisst und keine Biometrie eingerichtet hast, hilft nur der lokale Cache-Reset (Gefahrenzone → „Lokal löschen") und anschließende Wiederherstellung über EUDI-Hash oder Backup. Aregoland kann dir die PIN nicht zurücksetzen.
+* **Kein Identitäts-Faktor.** Die App-Sperre ist eine Geräte-Hürde, kein Identitäts-Schutz. Wer den EUDI-Hash hat, kommt über ein anderes Gerät trotzdem an dein Konto. Für den Identitäts-Schutz gibt es den Hardware-Schlüssel (siehe „Mehrere Geräte verwenden") und EUDI.
 
 ### Konto zurücksetzen oder lokal löschen
 
@@ -254,6 +333,11 @@ In den Einstellungen → Gefahrenzone steht unter den beiden Knöpfen ein „Meh
 * **Profil-Sichtbarkeit:** Auch wenn du jemanden als Kontakt hast — wenn du z.B. „Adresse: Niemand" gesetzt hast, sieht selbst dein Kontakt deine Adresse nicht. Du entscheidest pro Kategorie.
 * **Backup-Passwort:** Wenn du keinen EUDI-Hash hast, ist das Backup-Passwort der einzige Schlüssel. Verlierst du es, sind deine Daten weg. Aregoland kann es nicht zurücksetzen — by Design.
 * **Cloud-Backup nur mit Abo:** ohne Abo kannst du jederzeit ein Backup erstellen und selber abspeichern (Datei runterladen). Cloud-Speicher kostet Strom und Festplatte, das deckt das Abo ab.
+* **Support-Chat ist öffentlich:** deine Nachricht ans Team wird als Forgejo-Issue im öffentlichen Open-Source-Repo gespeichert — anonym (kein Aregoland-ID-Bezug). Trotzdem: schreibe keine Passwörter, keine echten Personendaten, keine sensiblen Screenshots — alle Inhalte sind weltweit lesbar.
+* **KI-Assistent läuft lokal:** Aregoland sieht nie, was du den KI-Assistenten fragst. Das ist anders als bei Siri/Alexa/Google Assistant — die schicken alles in die Cloud.
+* **Notfall-Anlaufstelle nicht von Eltern kontrollierbar:** der Verwalter eines Kind-Kontos hat absichtlich keinen Einblick in diese Funktion — das ist die einzige Stelle wo das Kind echte Privatsphäre gegenüber Eltern hat. Begründung: Missbrauch kommt überwiegend aus dem nahen Familien-/Bekanntenkreis, deshalb braucht das Kind einen Kanal der nicht von Eltern kontrolliert wird.
+* **Lokal löschen ≠ Konto zurücksetzen:** Verwechselt die Buttons nicht. Lokal löschen ist harmlos (Konto bleibt). Konto zurücksetzen ist endgültig.
+* **30 Tage Sperre nach Konto-Reset:** Verhindert, dass jemand Anderes versehentlich (oder absichtlich) deine alte Identität übernimmt. Nach 30 Tagen ist die ID „offiziell vergessen".
 
 ## Häufige Fragen
 
@@ -292,3 +376,42 @@ Lokale Daten bleiben unangetastet. Cloud-Backup wird nach Ablauf nach Karenzzeit
 
 Mein Spitzname im Familien-Raum ist anders als mein Profil-Name — geht das?
 Ja. Pro Raum kannst du einen eigenen „Raum-Spitznamen" setzen — siehe `Bedienung/8 Räume.md`. Z.B. heißt du in der App „Maria Müller", im Familien-Raum aber „Mama".
+
+Kommt jemand vom Aregoland-Team gleich wenn ich Support anschreibe?
+Aregoland ist ein kleines Team. Antworten kommen so schnell wie möglich, aber nicht garantiert in Minuten. Bei akuten Notfällen (Selbstverletzung, Gewalt, Missbrauch) nutze die Notfall-Anlaufstellen — die sind 24/7 erreichbar mit ausgebildeten Beratern.
+
+Werden meine Support-Nachrichten von anderen gesehen?
+Ja, sie landen als Issue im öffentlichen Forgejo-Repo `Aregoland/aregoland` und sind weltweit lesbar — Aregoland ist Open Source, der Issue-Tracker auch. Anonym ist das Issue trotzdem: deine Aregoland-ID wird nicht eingetragen, nur App-Version + Plattform + Sprache stehen im Footer. Wenn du sensibles schreiben willst (echte Personendaten, Bug mit privatem Inhalt, Screenshot mit Familienfotos), schicke das lieber per E-Mail an `support@aregoland.de`.
+
+Wann kommt der KI-Assistent?
+Sehr spät. Aktuell wird die App-Architektur so gebaut dass der KI-Assistent später sauber dran kann ohne alles umzubauen. Konkrete Zeitschiene gibts nicht — Aregoland hat keine Deadlines.
+
+Funktioniert der KI-Assistent offline?
+Ja, das ist die ganze Idee. Lokales Modell auf deinem Gerät, kein Cloud-Transfer, Privacy by Design.
+
+Mein Kind ist in einer schwierigen Situation — kann ich die Notfall-Anlaufstelle für es einrichten/anpassen?
+Bewusst nein. Du als Eltern kannst nichts an diesem Bereich ändern, blockieren oder anpassen — auch nichts sehen. Klingt erstmal hart, ist aber notwendig: in vielen Missbrauchs-Fällen sind die Eltern oder nahe Personen Teil des Problems. Die Anlaufstelle muss für das Kind unabhängig erreichbar sein, sonst funktioniert sie nicht.
+
+Werden meine Hilfe-Aufrufe protokolliert?
+Nein. Aregoland speichert nicht wer wann was im Hilfe-Bereich anschaut. Bei Kind-Konten wird besonders streng nichts geloggt was Verwalter sehen könnten.
+
+Wie lange werden Server-Daten aufbewahrt?
+Aregoland-Filter ist „so wenig wie möglich, so kurz wie möglich". Pro Datenkategorie eigene Frist — die Tabelle steht in `Aregoland.md` Stack-Sektion und ist auch unter `aregoland.eu/konto-loeschen` als Übersicht öffentlich einsehbar.
+
+Ich habe versehentlich auf „Konto zurücksetzen" getippt und den ersten Bestätigungs-Schritt schon angeklickt — was tun?
+Nicht den zweiten Schritt klicken. Tippe auf „Abbrechen" oder schließe den Dialog mit dem X. Erst der zweite Klick auf den roten Final-Bestätigungs-Button löst die Löschung aus.
+
+Ich habe „Konto zurücksetzen" gedrückt und sehe eine Fehlermeldung — sind meine Daten jetzt weg?
+Nein. Bei Server-Fehler bleibt der Dialog im Fehler-Zustand und lokal wird **nichts** angefasst. Du siehst „Erneut versuchen" — entweder gleich nochmal probieren, oder Abbrechen und später nochmal. Erst wenn der Server-Cleanup erfolgreich durchging, werden die lokalen Daten gelöscht.
+
+Wenn ich „Konto zurücksetzen" mache — was sehen meine Kontakte?
+Aus der Sicht deiner Kontakte ist deine Aregoland-ID nicht mehr erreichbar. Versuche, dir zu schreiben, scheitern mit „User nicht gefunden". Deine alten Chats bleiben aber auf den Geräten deiner Kontakte — Aregoland kann dort nichts löschen.
+
+Wenn mein Konto durch Inaktivität automatisch gelöscht wurde, bekomme ich darüber keine Nachricht?
+Stimmt — bewusst nicht. Sobald du wieder eine deiner Aregoland-Apps öffnest, erkennt sie die Löschung und zeigt dir die kurze Meldung „Dieses Konto wurde gelöscht — App wird zurückgesetzt." Vorher gibt es keine Email, keinen Push.
+
+Kann jemand anderes mein gelöschtes Konto übernehmen?
+Nein. Aregoland-IDs sind kryptographisch — eine ID ohne den privaten Schlüssel ist tot. Eine alte ID wieder zu besetzen ist technisch unmöglich. Nach 30 Tagen Karenzzeit ist die alte ID „offiziell vergessen".
+
+Was passiert mit Räumen, in denen ich Gründer war, beim Konto-Reset?
+Werden mit aufgelöst. Wenn der Raum dir wichtig ist, übertrage vorher die Gründerrolle an jemand anderen (Raum-Einstellungen → „Gründerrolle übertragen"). Nicht-Gründer-Mitgliedschaften: du verschwindest aus dem Raum, andere bleiben.

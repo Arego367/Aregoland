@@ -103,13 +103,50 @@ Bewusst **nicht** gespeichert:
 
 | Angriff | Aregoland-Schutz |
 |---|---|
-| **Server-Hack** | Server hat keine Klartexte. Hacker bekommt nur AregoIDs und öffentliche Schlüssel. |
+| **Server-Hack** | Server hat keine Klartexte. Hacker bekommt nur Aregoland-IDs und öffentliche Schlüssel. |
 | **Mitlesen im WLAN** | Verbindung zum Server ist TLS-verschlüsselt, Inhalte sind zusätzlich Ende-zu-Ende verschlüsselt. |
 | **Behörden-Anfrage** | Aregoland kann nur Metadaten und EUDI-Hash herausgeben — keine Klartextinhalte. Behörden müssten die EUDI-Authority selbst anfragen, um die Person zu kennen. |
 | **Phishing** | Aregoland nutzt kein Passwort — es gibt nichts zum Phishen. Anmeldung läuft über kryptografische Signatur, nicht über Eingabe. |
 | **Geräteverlust** | Mit Backup (lokal oder Cloud): wiederherstellbar. Ohne: Daten weg, aber niemand außer dir kann sie öffnen. |
 | **Man-in-the-Middle** | Pre-Keys sind ECDSA-signiert. Ein Angreifer könnte keine gefälschten Schlüssel einschleusen, ohne dass die Signatur kaputt geht. |
 | **Replay (alte Nachricht erneut senden)** | Sitzungs-Schlüssel rotieren pro Nachricht (Double Ratchet). Eine alte Nachricht wäre mit dem aktuellen Schlüssel nicht mehr gültig. |
+| **Beschlagnahme eines Nicht-Home-Geräts** | Geheim-Profile existieren ausschließlich auf dem Gerät, das sie erstellt hat. Auf jedem anderen Gerät — auch auf deinen eigenen verknüpften Geräten — gibt es weder Profil-Eintrag noch Daten. Forensische Auswertung findet schlicht nichts. |
+
+## Schlüssel im Gerät — Software vs. Hardware
+
+Aregoland kennt drei Schlüssel-Backends. Welches verwendet wird, hängt davon ab, **womit** du Aregoland nutzt:
+
+* **Aregoland-Android-App (Hardware automatisch)** — der private Schlüssel wird im **Android-Keystore** angelegt, bevorzugt im **StrongBox-Sicherheitschip** (eigenes hardware-isoliertes Element auf modernen Geräten), sonst im **TEE** (Trusted Execution Environment, separater CPU-Bereich, in jedem Android-Gerät seit Jahren Pflicht). Die App nutzt den Schlüssel, kann ihn aber **nicht auslesen** — auch nicht bei Root-Zugriff. In den Geräte-Einstellungen erscheint pro Gerät ein grüner Chip „Android-Keystore" mit Sub-Badge „STRONGBOX" oder „TEE".
+* **Browser/PWA mit Hardware-Schlüssel (WebAuthn, opt-in)** — beim Erst-Anlegen oder Geräte-Hinzufügen kannst du „Mit Hardware-Schlüssel sichern" anhaken. Der Schlüssel landet dann auf einem **Authenticator** (Touch&nbsp;ID, Windows Hello, YubiKey, etc.). Zum Signieren bestätigst du jedes Mal kurz am Gerät — etwas mehr Klick-Aufwand, aber bestmöglicher Browser-Schutz.
+* **Browser/PWA als Software (Default)** — wer den Hardware-Toggle nicht aktiviert, läuft mit einem **Software-Schlüssel** im Browser-Storage. Sicher gegen alles, was nicht das Gerät selbst auslesen kann; bei Root-/Forensik-Zugriff aber extrahierbar. Die App zeigt das mit einem amber Warnbanner („Dieses Gerät nutzt einen Software-Schlüssel — Diebstahl-Schutz reduziert").
+
+iOS-App (Secure Enclave) kommt mit der iOS-Hülle.
+
+**Für dich heißt das:** Wer die Aregoland-Android-App installiert, ist **automatisch auf dem Hardware-Pfad** — du musst nichts dafür tun, kein Toggle, kein Bestätigen pro Aktion. Im Browser bleibt es bei dir, ob du den WebAuthn-Toggle nutzt.
+
+**Verlust eines Hardware-Geräts** funktioniert anders als bei Software: weil der private Schlüssel das Sicherheitselement nie verlässt, gibt es **keinen Schlüssel-Export, keine Recovery-Datei vom Hardware-Schlüssel selbst**. Der Weg ist: Gerät via „Geräte" auf einem anderen verknüpften Gerät entfernen, neues Gerät via „Konto wiederherstellen" + EUDI-Hash anlegen. Das ist gewollt — genau das macht Hardware-Schlüssel diebstahl-sicher. Wer das Handy klaut, kann den Schlüssel **nicht** aus dem Speicher kratzen.
+
+Bestehende Software-Konten **bleiben gültig**. Wer auf Hardware umsteigen will, fügt ein neues Gerät hinzu — der neue Schlüssel ist dann hardware-gebunden, das alte Software-Gerät kann ggf. entfernt werden. Solange du auf Software-Schlüssel läufst, schützt dich der bestehende Klon-Schutz: sobald deine Aregoland-ID einmal mit einem öffentlichen Schlüssel beim Server bekannt ist, wird jeder Anmelde-Versuch mit einem anderen Schlüssel automatisch abgelehnt — und löst den Übernahme-Versuch-Banner unten aus.
+
+## Übernahme-Versuch erkannt — was passiert?
+
+Sobald jemand versucht, sich mit deiner Aregoland-ID anzumelden aber nicht den richtigen privaten Schlüssel besitzt, lehnt der Server den Versuch automatisch ab und schickt parallel an alle deine eingeloggten Geräte einen Live-Hinweis: ein rotes Banner oben am Bildschirm mit Zeit und IP des Versuchsgeräts. Der Versuch wird **nicht** in einem Log gespeichert — keine Persistenz, kein Cache. Sobald deine Geräte den Hinweis empfangen oder du den Banner schließt, ist er weg.
+
+Drei Reaktions-Buttons im Banner:
+
+* **Ignorieren** — Banner schließen, weiter machen. Sinnvoll wenn du selbst den Versuch verursacht hast (z.B. Tipp-Fehler beim EUDI-Hash auf dem neuen Gerät).
+* **Selbst-Lock** — sperrt sofort dein Konto auf diesem Gerät. Die App zeigt ein Modal „Konto gesperrt", das alles blockiert bis du deinen EUDI-Hash bestätigst. Sinnvoll als Sicherheitsreflex, wenn du nicht weißt was los ist. Reaktivierung passiert lokal auf dem Gerät — kein Server-Roundtrip, deine Daten gehen nicht verloren.
+* **Notfall-Kontakte** — öffnet direkt die Liste der Notfall-Anlaufstellen (Polizei, Hotlines aus dem Hilfe-Bereich). Der Server-Eintrag des Versuchsgeräts inklusive der IP-Adresse hilft der Polizei bei einer Anzeige.
+
+Was deine Sicherheit dabei stützt: der Public-Key-Check ist heute schon scharf. Aregoland erinnert sich an deinen öffentlichen Schlüssel, sobald du das erste Mal verbindest. Jeder Anmelde-Versuch mit derselben Aregoland-ID, aber einem anderen Schlüssel, fliegt automatisch raus — und löst den Banner auf deinen anderen Geräten aus. Hardware-Schlüssel (siehe oben) verschärfen das nochmal: dann kann ein Angreifer ohne den Hardware-Chip den Schlüssel nicht mal probieren.
+
+## Geheim-Profile — was sie schützen
+
+Wenn du ein abgespaltenes Profil als „versteckt" markierst, behandelt Aregoland es als eigenständige Identität, deren Existenz nur das Gerät kennt, auf dem sie angelegt wurde. Andere Geräte deiner Person bekommen kein Profil-Update, kein localStorage-Eintrag, keine UI-Spur. Die Profile-Liste wird bewusst nicht zwischen deinen Geräten synchronisiert.
+
+Reaktivierung („Sichtbar machen") des versteckten Profils erfordert die Eingabe deines EUDI-Hashes — der Vergleich passiert lokal auf dem Gerät, der Hash wird nicht ans Backend gesendet.
+
+Use Case Whistleblower / Journalist: Du legst auf einem Laptop in einem anderen Land ein Geheim-Profil an. Auf deinem Handy taucht es nie auf. Wird das Handy beschlagnahmt, finden Forensiker nichts; das Geheim-Profil ist auf dem Laptop, geschützt durch die Geräte-Hardware und deinen EUDI-Hash. Kommt eine Nachricht ans Geheim-Profil während der Laptop offline ist, hält der Aregoland-Server sie als Ciphertext kurz vor — er kann den Inhalt nicht lesen und kann auch nicht erkennen, ob es ein Geheim-Profil ist, weil er nur die Aregoland-ID sieht, nicht den `is_hidden`-Status.
 
 ## Was Aregoland NICHT schützen kann
 
@@ -118,7 +155,24 @@ Sei dir dieser Grenzen bewusst:
 * **Wenn dein Gerät selbst kompromittiert ist** (z.B. durch Pegasus-Spyware oder ein böses Browser-Plugin), kann der Angreifer alle Inhalte sehen, die auf deinem Gerät entstehen — Verschlüsselung passiert ja auf deinem Gerät, also auch dort lesbar.
 * **Wenn du auf einen Phishing-Link** klickst oder eine bösartige Datei ausführst, kann das Gerät kompromittiert werden — gilt für jede App.
 * **Wenn dein Gegenüber Inhalte abfotografiert** (Screenshot oder zweites Handy), kann Aregoland das nicht verhindern — Inhalt ist auf seinem Gerät, er macht damit was er will.
-* **Wenn du dein Gerät verlierst**, ist die Person, die es findet, nur durch deine Geräte-PIN/Biometrie geschützt — Aregoland selbst hat keine zweite App-PIN (kommt vielleicht später als optionale Schicht).
+* **Wenn du dein Gerät verlierst**, ist die Person, die es findet, durch deine Geräte-PIN/Biometrie geschützt — und optional zusätzlich durch die Aregoland-App-Sperre (siehe unten).
+
+## App-Sperre (Biometrie oder PIN, freiwillig)
+
+Aregoland startet standardmäßig **ohne** zusätzliche Sperre — wenn du die App öffnest, bist du sofort drin. Das ist Absicht: die meisten Geräte haben schon eine eigene Sperre (PIN, Fingerabdruck, Gesicht), und eine zweite Sperre nervt, wenn man sie nicht ausdrücklich will.
+
+Wenn du **doch** eine zweite Hürde haben willst, kannst du sie selbst einschalten: Einstellungen → „Privatsphäre & Sicherheit" → „App-Sperre". Es gibt zwei Faktoren, beide unabhängig:
+
+* **Biometrie** — Touch ID, Face ID, Windows Hello oder Android-Biometrie. Aregoland fragt einmal beim Einschalten zur Bestätigung. Beim nächsten App-Start versucht die App die Biometrie automatisch. Funktioniert nur, wenn dein Gerät das anbietet — sonst bleibt der Schalter grau.
+* **PIN** — du vergibst eine eigene PIN (mindestens 4 Ziffern). Sie wird **nicht** im Klartext gespeichert, sondern als PBKDF2-Hash mit zufälligem Salt auf deinem Gerät abgelegt. Selbst wer den Browser-Speicher liest, kann sie nicht auslesen.
+
+Ist eine Sperre aktiv, blockiert Aregoland beim Start die App, bis du dich bestätigt hast. Ohne Sperre bleibt alles wie bisher.
+
+Was die App-Sperre **nicht** ist:
+
+* **Kein Schutz deines Kontos** — wer deinen EUDI-Hash hat, kommt über ein anderes Gerät trotzdem rein. Für den Identitäts-Schutz gibt es den Hardware-Schlüssel und EUDI.
+* **Kein Server-Reset** — wenn du die PIN vergisst und keine Biometrie eingerichtet hast, hilft nur „Lokal löschen" in der Gefahrenzone und anschließend Wiederherstellung. Aregoland kann dir die PIN nicht zurücksetzen.
+* **Wirkt nur auf diesem Gerät** — andere verknüpfte Geräte sind unberührt. Für jedes Gerät separat einschalten.
 
 ## Häufige Fragen
 
@@ -158,7 +212,7 @@ Ist Aregoland Open Source?
 Ja, AGPL-3.0. Du kannst den Code auf forgejo.aregoland.de einsehen, prüfen, fork-en. Damit kann jeder unabhängig nachschauen, ob die Verschlüsselung tatsächlich so funktioniert wie beschrieben.
 
 Werden Telefonnummern verarbeitet?
-Nein — Aregoland nutzt AregoIDs als Adresse, keine Telefonnummern. Du wirst nicht gezwungen, deine Nummer anzugeben.
+Nein — Aregoland nutzt Aregoland-IDs als Adresse, keine Telefonnummern. Du wirst nicht gezwungen, deine Nummer anzugeben.
 
 Mein Anruf zeigt „TURN" als Verbindungsmodus — was heißt das?
 Heißt: der direkte Weg zwischen euren Geräten ging nicht (z.B. wegen Firewall), und die Pakete laufen über einen Hilfs-Server. Auch dort ist alles verschlüsselt, niemand kann mithören. Im Anruf-Overlay erscheint dann eine gelbe Anzeige (statt grün/blau).
