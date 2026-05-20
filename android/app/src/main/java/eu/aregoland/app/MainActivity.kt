@@ -5,10 +5,15 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.graphics.Color
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.text.method.LinkMovementMethod
+import android.text.util.Linkify
 import android.util.Log
+import android.util.TypedValue
+import android.view.Gravity
 import android.view.ViewGroup
 import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
@@ -17,6 +22,8 @@ import android.webkit.WebResourceResponse
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.FrameLayout
+import android.widget.LinearLayout
+import android.widget.TextView
 import androidx.activity.ComponentActivity
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContracts
@@ -107,6 +114,18 @@ class MainActivity : ComponentActivity() {
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+
+        // 1261d: Root-/Jailbreak-Detection vor allem anderen. Bei Befund
+        // zeigen wir einen Hard-Block-Screen statt der WebView — der
+        // Banking-Standard-Schutz wäre auf einem manipulierten System
+        // nutzlos, weil der Angreifer Native-Code modifizieren kann.
+        // Web-/Browser-Pfad (app.aregoland.eu im Browser) bleibt davon
+        // unberührt — wer rootet, hat die Wahl.
+        if (RootDetector.isDeviceRooted()) {
+            showRootedDeviceBlock()
+            Log.w(TAG, "Hard-Block: gerootetes Gerät erkannt")
+            return
+        }
 
         ota = OtaManager(this, BuildConfig.WEBVIEW_URL)
         val launchSource = ota.prepareLaunchSource()
@@ -302,6 +321,54 @@ class MainActivity : ComponentActivity() {
 
     private fun jsString(s: String): String =
         '"' + s.replace("\\", "\\\\").replace("\"", "\\\"") + '"'
+
+    /**
+     * Hard-Block-Screen bei gerootetem Gerät (Aufgabe 1261d). Reine
+     * View-Hierarchie, kein XML-Layout — wir wollen keinen Resource-
+     * Lookup riskieren falls das System komisch reagiert. Klare
+     * alltagsdeutsche Sprache, Hinweis auf den Browser-Pfad.
+     */
+    private fun showRootedDeviceBlock() {
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            setBackgroundColor(ContextCompat.getColor(this@MainActivity, R.color.aregoland_blue))
+            setPadding(dp(24), dp(24), dp(24), dp(24))
+        }
+        val title = TextView(this).apply {
+            text = "Dieses Gerät ist gerootet"
+            setTextColor(Color.WHITE)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 24f)
+            gravity = Gravity.CENTER
+            setPadding(0, 0, 0, dp(16))
+        }
+        val body = TextView(this).apply {
+            text = """
+                Aregoland startet auf gerooteten Geräten nicht. Auf so einem System können andere Apps die
+                Aregoland-App heimlich manipulieren — die Schutzmaßnahmen, die Aregoland selbst einbaut, wären dort
+                wirkungslos.
+
+                Wenn du Aregoland trotzdem nutzen willst: öffne app.aregoland.eu in einem Browser. Die Browser-
+                Variante kommt mit einer anderen Sicherheits-Stufe und blockt nicht auf Root.
+
+                Wenn dein Gerät ohne dein Wissen gerootet wurde, ist das ein ernster Hinweis. Setz das Gerät am
+                besten neu auf.
+            """.trimIndent()
+            setTextColor(Color.WHITE)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
+            gravity = Gravity.START
+            autoLinkMask = Linkify.WEB_URLS
+            movementMethod = LinkMovementMethod.getInstance()
+        }
+        root.addView(title)
+        root.addView(body)
+        setContentView(root)
+    }
+
+    private fun dp(value: Int): Int {
+        val density = resources.displayMetrics.density
+        return (value * density).toInt()
+    }
 
     companion object {
         private const val TAG = "MainActivity"

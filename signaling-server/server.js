@@ -81,7 +81,7 @@
 
 import { createServer } from 'http';
 import { WebSocketServer } from 'ws';
-import { readFileSync, existsSync } from 'fs';
+import { readFileSync, existsSync, statSync } from 'fs';
 import { openDb } from './db.js';
 import {
   testConnection as testStorage,
@@ -118,6 +118,12 @@ const VERSION_CHANNEL = INSTANCE_ID === 'dev' ? 'test' : 'live';
 const VERSION_DATA_DIR = process.env.VERSION_DATA_DIR || '/home/node/app/data';
 const VERSION_MANIFEST_PATH = `${VERSION_DATA_DIR}/version-${INSTANCE_ID}.json`;
 const NATIVE_VERSION_PATH = `${VERSION_DATA_DIR}/native-version-${INSTANCE_ID}.json`;
+// 1261d: Known-Commits-Window pro Channel (eine sha pro Zeile, juengster oben).
+// restart-frontend.sh schreibt den jeweils neuen Bundle-Commit hier rein,
+// alte Eintraege werden auf KNOWN_COMMITS_LIMIT getrimmt. Server liest pro
+// Request frisch (zwischengespeichert via mtime-Check, siehe readKnownCommits).
+const KNOWN_COMMITS_PATH = `${VERSION_DATA_DIR}/known-commits-${INSTANCE_ID}.log`;
+const KNOWN_COMMITS_LIMIT = 20;
 const INACTIVITY_DAYS = 30;
 const FORGEJO_BASE = process.env.FORGEJO_BASE || 'https://forgejo.aregoland.de';
 const FORGEJO_REPO = process.env.FORGEJO_REPO || 'Aregoland/aregoland';
@@ -3615,6 +3621,72 @@ function readJsonOrNull(path) {
   }
 }
 
+// 1261d: Known-Commits-Cache. Datei wird pro Request gelesen (gecacht per mtime).
+// Ein Cache-Eintrag ist klein (max KNOWN_COMMITS_LIMIT shas), File-I/O ist
+// SSD-gecacht — kein Performance-Risiko.
+let knownCommitsCache = { mtimeMs: 0, set: new Set(), list: [] };
+
+function readKnownCommits() {
+  try {
+    if (!existsSync(KNOWN_COMMITS_PATH)) {
+      knownCommitsCache = { mtimeMs: 0, set: new Set(), list: [] };
+      return knownCommitsCache;
+    }
+    const stat = statSync(KNOWN_COMMITS_PATH);
+    if (stat.mtimeMs === knownCommitsCache.mtimeMs) return knownCommitsCache;
+    const raw = readFileSync(KNOWN_COMMITS_PATH, 'utf-8');
+    const lines = raw.split(/\r?\n/).map(s => s.trim()).filter(s => /^[0-9a-f]{40}$/i.test(s));
+    const unique = [];
+    const seen = new Set();
+    for (const l of lines) {
+      if (seen.has(l)) continue;
+      seen.add(l); unique.push(l);
+      if (unique.length >= KNOWN_COMMITS_LIMIT) break;
+    }
+    knownCommitsCache = { mtimeMs: stat.mtimeMs, set: new Set(unique), list: unique };
+    return knownCommitsCache;
+  } catch {
+    return knownCommitsCache;
+  }
+}
+
+// 1261d: Pro-IP-Pro-Commit-Dedup fuer Unknown-Bundle-Logging. In-memory,
+// reset per Minute. Vermeidet Log-Spam wenn ein Bot dauerhaft mit
+// gefaelschtem Commit anklopft.
+const unknownBundleLogged = new Map(); // key=`${ip}:${commit}` → expiresAt
+function shouldLogUnknownBundle(ip, commit) {
+  const key = `${ip}:${commit}`;
+  const now = Date.now();
+  const exp = unknownBundleLogged.get(key);
+  if (exp && exp > now) return false;
+  unknownBundleLogged.set(key, now + 60_000);
+  if (unknownBundleLogged.size > 5000) {
+    // Aufraeumen — alte Eintraege wegschmeissen.
+    for (const [k, v] of unknownBundleLogged) {
+      if (v < now) unknownBundleLogged.delete(k);
+    }
+  }
+  return true;
+}
+
+function inspectBundleCommitHeader(req) {
+  try {
+    const raw = req.headers['x-aregoland-bundle-commit'];
+    const commit = Array.isArray(raw) ? raw[0] : raw;
+    if (!commit || typeof commit !== 'string') return;
+    if (!/^[0-9a-f]{40}$/i.test(commit)) return;
+    const { set } = readKnownCommits();
+    const manifest = readJsonOrNull(VERSION_MANIFEST_PATH);
+    if (set.has(commit.toLowerCase())) return;
+    if (manifest?.buildCommit && commit.toLowerCase() === String(manifest.buildCommit).toLowerCase()) return;
+    const ip = req.socket?.remoteAddress || 'unknown';
+    if (!shouldLogUnknownBundle(ip, commit)) return;
+    const ua = (req.headers['user-agent'] || '').slice(0, 200);
+    console.warn('[bundle-integrity] unknown-commit',
+      JSON.stringify({ commit, channel: VERSION_CHANNEL, ip, ua, path: (req.url || '').slice(0, 120) }));
+  } catch { /* never break the request */ }
+}
+
 function sanitizeId(s) {
   return String(s ?? '').slice(0, 20).replace(/[^a-zA-Z0-9\-]/g, '');
 }
@@ -4538,6 +4610,12 @@ const server = createServer(async (req, res) => {
 
   if (req.method === 'OPTIONS') { res.writeHead(204); res.end(); return; }
 
+  // 1261d: Bundle-Integritaets-Pruefung (best-effort, blockt nie). Loggt
+  // wenn ein Client einen unbekannten Bundle-Commit schickt — die UI zeigt
+  // im Ueber-Screen einen weichen Hinweis. Vor allen anderen Routen, damit
+  // jeder Request gepruegelt wird, auch /api/health und /version.
+  inspectBundleCommitHeader(req);
+
   // GET /api/health
   if (req.method === 'GET' && req.url === '/api/health') {
     const body = JSON.stringify({ status: 'ok', timestamp: new Date().toISOString() });
@@ -4554,6 +4632,9 @@ const server = createServer(async (req, res) => {
   if (req.method === 'GET' && req.url === '/version') {
     const manifest = readJsonOrNull(VERSION_MANIFEST_PATH);
     const native = readJsonOrNull(NATIVE_VERSION_PATH);
+    // 1261d: known-commits-Liste mitliefern, damit der Client lokal
+    // entscheiden kann, ob sein Bundle als "signiert von Aregoland" gilt.
+    const knownCommits = readKnownCommits().list;
     const body = JSON.stringify({
       channel: VERSION_CHANNEL,
       bundleHash: manifest?.hash ?? null,
@@ -4563,6 +4644,7 @@ const server = createServer(async (req, res) => {
       bundleSize: manifest?.bundleSize ?? null,
       nativeLatest: native?.nativeLatest ?? null,
       nativeHardRequiredAfter: native?.nativeHardRequiredAfter ?? null,
+      knownCommits,
     });
     res.writeHead(200, {
       'Content-Type': 'application/json',

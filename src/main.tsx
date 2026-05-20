@@ -3,6 +3,12 @@
   import App from "./app/App.tsx";
   import "./styles/index.css";
   import "./i18n/i18n";
+  import { installBundleIntegrityHeader } from "./app/lib/bundle-integrity";
+
+  // 1261d: Vor dem ersten fetch — wickelt window.fetch ein, sodass jedes
+  // Same-Origin-Request den lokalen Bundle-Commit mitschickt. Der Signaling-
+  // Server vergleicht gegen seine known-commits-Liste und loggt Unbekannte.
+  installBundleIntegrityHeader();
 
   createRoot(document.getElementById("root")!).render(<App />);
 

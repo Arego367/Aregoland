@@ -20,6 +20,7 @@ import { getEntriesBySpace, addTimetableEntry, updateTimetableEntry, deleteTimet
 import { loadRoomTasks, createAllowed, getRewardBalance, pointsToStars, isRewardActiveForSpace, POINTS_PER_STAR } from "@/app/lib/room-tasks";
 import RoomTaskManagerSection from "./RoomTaskManagerSection";
 import SpaceEventManagerSection from "./SpaceEventManagerSection";
+import { AppSecurityStatusBlock } from "./AppSecurityStatusBlock";
 import { getConfigByChild, addScheduleConfig, updateScheduleConfig, buildDayPlan, getHolidayForDate, getHolidaysBySpace, addHoliday, updateHoliday, deleteHoliday } from "@/app/lib/school-schedule";
 import { notifyCancellation } from "@/app/lib/reminder-scheduler";
 import type { TimetableEntry, TimetableEntryStatus, ChildScheduleConfig, DayPlanEntry, DayPlanEntryType } from "@/app/types";
@@ -5243,14 +5244,8 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                 </div>
               </div>
 
-              {/* App-Version */}
-              <div className="bg-gray-800/50 border border-gray-700/50 rounded-xl p-4 flex items-center gap-3">
-                <Info size={16} className="text-blue-400 shrink-0" />
-                <div>
-                  <p className="text-xs text-gray-400">App-Version</p>
-                  <p className="text-sm font-bold">Aregoland Beta &bull; {__GIT_HASH__}</p><p className="text-[10px] text-gray-500">{__BUILD_DATE__}</p>
-                </div>
-              </div>
+              {/* App-Status — Aufgabe 1261d (ersetzt die alte App-Version-Box) */}
+              <AppSecurityStatusBlock />
             </div>
           )}
 

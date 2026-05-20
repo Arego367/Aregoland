@@ -18,6 +18,15 @@ export interface ShellInfo {
   fcmAvailable: boolean;
   /** Aufgabe 1074b: native Hardware-Keystore-API verfügbar (Android-Shell). */
   hardwareKeystore?: boolean;
+  /**
+   * Aufgabe 1261d: Native-Sicherheits-Stack-Status. Werte werden direkt
+   * von der nativen Hülle gemeldet — die App läuft nur, wenn die App-
+   * Hülle die Root-Detection passiert hat (sonst wäre WebView gar nicht
+   * geladen). Cert-Pinning ist via NetworkSecurityConfig hartverdrahtet.
+   */
+  rootDetected?: boolean;
+  certPinning?: boolean;
+  playIntegrityAvailable?: boolean;
 }
 
 interface NativeBridgeApi {
@@ -30,6 +39,8 @@ interface NativeBridgeApi {
   signWithHardwareKey?(alias: string, dataB64: string): string;
   // Aufgabe 1261c: Play-Store-Deep-Link auf den eigenen App-Eintrag.
   openPlayStore?(): boolean;
+  // Aufgabe 1261d: Play-Integrity-Token-Anforderung (asynchron, Result-JSON).
+  requestPlayIntegrityToken?(nonceB64: string): string;
 }
 
 export type HardwareSecurityLevel = 'STRONGBOX' | 'TEE' | 'SOFTWARE' | 'UNKNOWN';
@@ -218,5 +229,53 @@ export function openPlayStore(): boolean {
     }
   }
   return false;
+}
+
+// ── Play-Integrity-API (Aufgabe 1261d) ────────────────────────────────────
+
+export interface PlayIntegrityTokenResult {
+  /** Token nicht (mehr) gecacht — Native loest einen Refresh aus. Spaeter erneut anfragen. */
+  refreshing: boolean;
+  /** Google-signiertes Token (JWE-Form), null wenn refreshing oder Fehler. */
+  token: string | null;
+  /** Alter des gecachten Tokens in ms, null wenn refreshing/fresh. */
+  ageMs: number | null;
+  /** Fehlercode wenn Native die Anforderung abgelehnt hat. */
+  error: string | null;
+}
+
+export function isPlayIntegrityAvailable(): boolean {
+  const api = typeof window !== 'undefined' ? window.AregoNative : undefined;
+  return !!api?.requestPlayIntegrityToken;
+}
+
+/**
+ * Holt ein Play-Integrity-Token fuer die uebergebene Nonce (Server-issued,
+ * Replay-Schutz). Das Ergebnis kann „refreshing" sein — dann hat die
+ * native Huelle einen Refresh angestossen und das Token kommt mit dem
+ * naechsten Aufruf (paar Sekunden spaeter).
+ */
+export function requestNativePlayIntegrityToken(nonce: Uint8Array): PlayIntegrityTokenResult {
+  const api = typeof window !== 'undefined' ? window.AregoNative : undefined;
+  if (!api?.requestPlayIntegrityToken) {
+    return { refreshing: false, token: null, ageMs: null, error: 'unavailable' };
+  }
+  const nonceB64 = bufferToBase64Url(nonce);
+  const raw = api.requestPlayIntegrityToken(nonceB64);
+  const parsed = safeParseJson(raw);
+  if (!parsed || !parsed.ok) {
+    return {
+      refreshing: false,
+      token: null,
+      ageMs: null,
+      error: typeof parsed?.error === 'string' ? parsed.error : 'request_failed',
+    };
+  }
+  return {
+    refreshing: parsed.refreshing === true,
+    token: typeof parsed.token === 'string' ? parsed.token : null,
+    ageMs: typeof parsed.ageMs === 'number' ? parsed.ageMs : null,
+    error: null,
+  };
 }
 

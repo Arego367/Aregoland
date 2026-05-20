@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Aufgabe 1261d — Certificate-Pinning fuer die native Aregoland-Huelle.
+
+  Pin-Strategie (Banking-Standard mit Let's-Encrypt-Realitaet):
+
+  Die Aregoland-Native-Huelle laedt ausschliesslich app.aregoland.eu
+  (in build.gradle hartkodiert, Build-Guard). Wir pinnen daher nur
+  diesen Host. dev.aregoland.eu hat keinen Native-Build und braucht
+  kein Pin — wer Test-/Dev-Stand testen will, nimmt den Browser.
+
+  TLS-Cert wird via certbot (Let's Encrypt) ausgestellt, ECDSA-Schluessel,
+  Renewal alle ~60 Tage ohne reuse-key. Heisst: Leaf-Cert SPKI rotiert
+  monatlich — pinnen waere selbst-zerstoererisch. Wir pinnen stattdessen
+  die LE-ECDSA-Intermediates (E5/E6/E7) plus ISRG Root X1/X2 als
+  Rotations-Reserve. Damit ist garantiert:
+
+  * MITM mit fremder Root-CA (Unternehmens-Proxy, gefaelschte Root)
+    bricht ab — die Pins matchen die Kette nicht.
+  * LE-Intermediate-Rotation (E7 → E8 → …) deckt der ISRG-Root-Backup
+    ab; die App sperrt sich nicht selbst aus.
+
+  Die SPKI-Hashes wurden mit OpenSSL ueber das jeweilige Cert-PEM
+  berechnet (sha256 ueber DER-encoded SubjectPublicKeyInfo, Base64).
+
+  Bezug zur Doku: 2 Mein Konto.md → 2.9.4 Manipulations-Pruefung.
+-->
+<network-security-config>
+    <domain-config>
+        <domain includeSubdomains="false">app.aregoland.eu</domain>
+        <pin-set>
+            <!-- LE Intermediate E5 (ECDSA, ISRG Root X2) -->
+            <pin digest="SHA-256">NYbU7PBwV4y9J67c4guWTki8FJ+uudrXL0a4V4aRcrg=</pin>
+            <!-- LE Intermediate E6 (ECDSA, ISRG Root X2) -->
+            <pin digest="SHA-256">0Bbh/jEZSKymTy3kTOhsmlHKBB32EDu1KojrP3YfV9c=</pin>
+            <!-- LE Intermediate E7 (ECDSA, ISRG Root X1) — derzeit aktiv -->
+            <pin digest="SHA-256">y7xVm0TVJNahMr2sZydE2jQH8SquXV9yLF9seROHHHU=</pin>
+            <!-- ISRG Root X1 (LE Root, RSA, langlebig) — Reserve fuer Rotation -->
+            <pin digest="SHA-256">C5+lpZ7tcVwmwQIMcRtPbsQtWLABXhQzejna0wHFr8M=</pin>
+            <!-- ISRG Root X2 (LE Root, ECDSA, langlebig) — Reserve fuer Rotation -->
+            <pin digest="SHA-256">diGVwiVYbubAI3RW4hB9xU8e/CH2GnkuvVFZE8zmgzI=</pin>
+        </pin-set>
+    </domain-config>
+</network-security-config>

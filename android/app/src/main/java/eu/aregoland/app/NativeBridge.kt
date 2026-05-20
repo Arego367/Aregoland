@@ -46,7 +46,33 @@ class NativeBridge(private val ctx: Context) {
         info.put("versionCode", BuildConfig.VERSION_CODE)
         info.put("fcmAvailable", BuildConfig.FCM_AVAILABLE)
         info.put("hardwareKeystore", true)
+        // Aufgabe 1261d: Native-Sicherheits-Stack-Indikatoren für den UeberScreen.
+        // Wenn die App hier läuft, hat RootDetector grünes Licht gegeben (sonst
+        // wäre der WebView gar nicht geladen). Cert-Pinning ist via
+        // NetworkSecurityConfig im Manifest aktiv. Play-Integrity ist verfügbar,
+        // ob ein Token erfolgreich kommt entscheidet sich pro Aufruf.
+        info.put("rootDetected", false)
+        info.put("certPinning", true)
+        info.put("playIntegrityAvailable", true)
         return info.toString()
+    }
+
+    // ── Play-Integrity-API (Aufgabe 1261d) ────────────────────────────────────
+    //
+    // Holt ein Google-signiertes Token für die übergebene Nonce. Asynchron —
+    // beim ersten Aufruf wird ein Refresh angestoßen; sobald das Token da ist,
+    // landet es im Cache und der nächste Aufruf liefert es synchron. Der
+    // Signaling-Server verifiziert das Token bei kritischen Aktionen.
+    //
+    // Result-JSON (siehe PlayIntegrityRequester):
+    //   { ok:true, token:"…", ageMs: 12345 }       ← gecacht
+    //   { ok:true, token:null, refreshing:true }   ← Refresh läuft, später
+    //                                                 nochmal anfragen
+    //   { ok:false, error:"<code>" }               ← Fehler
+
+    @JavascriptInterface
+    fun requestPlayIntegrityToken(nonceB64: String): String {
+        return PlayIntegrityRequester.requestToken(ctx, nonceB64)
     }
 
     /**

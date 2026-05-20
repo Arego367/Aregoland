@@ -24,6 +24,7 @@
 
 import { useEffect, useState, useCallback } from "react";
 import { getShellInfo } from "@/app/lib/native/bridge";
+import { applyKnownCommits } from "./bundle-integrity";
 
 declare const __BUILD_COMMIT__: string;
 
@@ -74,6 +75,8 @@ interface VersionEndpointResponse {
   buildCommit?: string | null;
   nativeLatest?: number | null;
   nativeHardRequiredAfter?: string | null;
+  /** 1261d: known-commits-Window (aktueller + letzte N Releases). */
+  knownCommits?: string[] | null;
 }
 
 function readHardAfterMs(): number {
@@ -186,6 +189,12 @@ export async function fetchVersionInfo(): Promise<VersionInfo> {
   const nativeLatestCode = serverData?.nativeLatest ?? null;
   const nativeHardRequiredAfter = serverData?.nativeHardRequiredAfter ?? null;
   const native = computeNativeState(nativeLatestCode, nativeHardRequiredAfter);
+
+  // 1261d: knownCommits-Liste an das Bundle-Integrity-Modul durchreichen,
+  // sobald der Server geantwortet hat. Auch bei "unknown"-Server reichen
+  // wir einen serverCommit-Wert weiter, damit der UeberScreen das Banner
+  // korrekt anzeigt (Drift-State entscheidet daneben).
+  applyKnownCommits(serverData?.knownCommits ?? null, serverCommit);
 
   // Kein Server-Commit ⇒ kein verlässlicher Vergleich.
   if (!serverCommit || localCommit === "unknown") {

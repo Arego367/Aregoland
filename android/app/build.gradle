@@ -131,6 +131,14 @@ dependencies {
     // Firebase Cloud Messaging — BOM hält die Versionen synchron
     implementation platform('com.google.firebase:firebase-bom:33.7.0')
     implementation 'com.google.firebase:firebase-messaging-ktx'
+
+    // Aufgabe 1261d: Play Integrity API — Geräte- und App-Authentizitäts-
+    // Attestation. Liefert ein Google-signiertes Token, das der Signaling-
+    // Server bei kritischen Aktionen verifiziert (Folge-Sub: Voll-Chain-
+    // Verifikation gegen Google's Play-Integrity-Decoder; aktuell macht
+    // der Server eine Format-Plausibilitäts-Prüfung des Tokens, analog
+    // zum WebAuthn/Keystore-Attestation-Pfad aus 1074a/1074b).
+    implementation 'com.google.android.play:integrity:1.4.0'
 }
 
 /**
