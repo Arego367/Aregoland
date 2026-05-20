@@ -1417,11 +1417,21 @@ export default function App() {
   useEffect(() => {
     if (!identity) return;
 
-    const proto = window.location.protocol === 'https:' ? 'wss' : 'ws';
-    const ws = new WebSocket(`${proto}://${window.location.host}/ws-signal`);
-    (window as any).__aregolandWs = ws;
+    // 1263b: Auto-Reconnect mit Exponential-Backoff. Wenn die Verbindung kappt
+    // (Mobile-Background, Netz-Blip, Service-Worker-Interferenz), versucht der
+    // Client 1s/2s/5s/15s/60s erneut (cap bei 60 s). Bei erfolgreichem Connect
+    // joint `onopen` automatisch `inbox:<me>` neu — der Server-Inbox-Join holt
+    // anschließend den 24-h-Puffer ab. Ein visibilitychange-Listener triggert
+    // beim Foreground sofort einen Re-Check, ohne auf den nächsten Backoff-Tick
+    // zu warten.
+    const RECONNECT_DELAYS_MS = [1000, 2000, 5000, 15000, 60000] as const;
+    let unmounted = false;
+    let currentWs: WebSocket | null = null;
+    let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
+    let reconnectAttempt = 0;
 
-    ws.onopen = () => {
+    const handleOpen = (ws: WebSocket) => {
+      reconnectAttempt = 0;
       // Auth-Handshake: Arego-ID + Abo + FSK + Kontakte in einer Nachricht
       const sub = loadSubscription();
       const fskData = loadFsk();
@@ -1513,7 +1523,7 @@ export default function App() {
       setChatListVersion(v => v + 1);
     };
 
-    ws.onmessage = (e) => {
+    const handleMessage = (ws: WebSocket, e: MessageEvent) => {
       try {
         const msg = JSON.parse(e.data as string);
 
@@ -2775,8 +2785,74 @@ export default function App() {
       } catch { /* ignorieren */ }
     };
 
-    ws.onerror = () => {};
-    return () => { ws.close(); (window as any).__aregolandWs = null; };
+    const scheduleReconnect = () => {
+      if (unmounted) return;
+      const delay = RECONNECT_DELAYS_MS[Math.min(reconnectAttempt, RECONNECT_DELAYS_MS.length - 1)];
+      reconnectAttempt++;
+      reconnectTimer = setTimeout(connect, delay);
+    };
+
+    const connect = () => {
+      if (unmounted) return;
+      if (reconnectTimer !== null) {
+        clearTimeout(reconnectTimer);
+        reconnectTimer = null;
+      }
+
+      const proto = window.location.protocol === 'https:' ? 'wss' : 'ws';
+      const ws = new WebSocket(`${proto}://${window.location.host}/ws-signal`);
+      currentWs = ws;
+      (window as any).__aregolandWs = ws;
+
+      ws.onopen = () => handleOpen(ws);
+      ws.onmessage = (e) => handleMessage(ws, e);
+      ws.onerror = () => {};
+      ws.onclose = () => {
+        if (currentWs === ws) {
+          currentWs = null;
+          (window as any).__aregolandWs = null;
+        }
+        scheduleReconnect();
+      };
+    };
+
+    // Beim App-Foreground sofort prüfen — wartet nicht auf den nächsten
+    // Backoff-Tick. Mobile-Browsers schließen die WS oft direkt beim Backgrounding;
+    // der Tab kommt nach Sekunden bis Minuten wieder, aber Backoff wäre schon
+    // hochgelaufen.
+    const onVisibilityChange = () => {
+      if (typeof document === 'undefined') return;
+      if (document.visibilityState !== 'visible') return;
+      if (currentWs && currentWs.readyState === WebSocket.OPEN) return;
+      if (reconnectTimer !== null) {
+        clearTimeout(reconnectTimer);
+        reconnectTimer = null;
+      }
+      reconnectAttempt = 0;
+      connect();
+    };
+    if (typeof document !== 'undefined') {
+      document.addEventListener('visibilitychange', onVisibilityChange);
+    }
+
+    connect();
+
+    return () => {
+      unmounted = true;
+      if (typeof document !== 'undefined') {
+        document.removeEventListener('visibilitychange', onVisibilityChange);
+      }
+      if (reconnectTimer !== null) {
+        clearTimeout(reconnectTimer);
+        reconnectTimer = null;
+      }
+      if (currentWs) {
+        try { currentWs.onclose = null; } catch { /* ignore */ }
+        try { currentWs.close(); } catch { /* ignore */ }
+        currentWs = null;
+      }
+      (window as any).__aregolandWs = null;
+    };
   }, [identity?.aregolandId]);
 
   // ── Navigation ─────────────────────────────────────────────────────────────
