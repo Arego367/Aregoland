@@ -7,9 +7,6 @@ interface SubscriptionTabProps {
   t: (key: string, opts?: Record<string, unknown>) => string;
   subscriptionLocked?: boolean;
   onSubscriptionUnlocked?: () => void;
-  // 1162: Wenn true, rendert ohne eigenen Header und ohne h-screen — Eltern-Container
-  // (Onboarding-Wizard) bringt Chrome und Layout.
-  embed?: boolean;
 }
 
 // 1227e (Card 9.6, 1227-Strategie): Pay-as-you-go-Speicher-Tier und
@@ -17,7 +14,7 @@ interface SubscriptionTabProps {
 // Speicher mehr. Endkunden bringen ihren eigenen Speicher mit
 // (PC-Wolke / OneDrive / Google Drive / eigener Server, siehe Wolke-Modul).
 
-export default function SubscriptionTab({ onBack, t, subscriptionLocked, onSubscriptionUnlocked, embed }: SubscriptionTabProps) {
+export default function SubscriptionTab({ onBack, t, subscriptionLocked, onSubscriptionUnlocked }: SubscriptionTabProps) {
   const [voucherCode, setVoucherCode] = useState("");
   const [subRefresh, setSubRefresh] = useState(0);
 
@@ -39,20 +36,18 @@ export default function SubscriptionTab({ onBack, t, subscriptionLocked, onSubsc
   const nextBilling = sub?.autoRenew && sub?.paidUntil ? formatDateDE(sub.paidUntil) : null;
 
   return (
-    <div className={`flex flex-col ${embed ? 'h-full' : 'h-screen'} w-full bg-gray-900 text-white font-sans`}>
-      {!embed && (
-        <header className="px-4 py-4 flex items-center gap-4 bg-gray-900 sticky top-0 z-20 border-b border-gray-800">
-          {!isLocked && (
-            <button
-              onClick={onBack}
-              className="p-2 -ml-2 text-gray-400 hover:text-white hover:bg-white/10 rounded-full transition-all"
-            >
-              <ArrowLeft size={24} />
-            </button>
-          )}
-          <h1 className="text-xl font-bold">{t('settings.subscriptionSection')}</h1>
-        </header>
-      )}
+    <div className="flex flex-col h-screen w-full bg-gray-900 text-white font-sans">
+      <header className="px-4 py-4 flex items-center gap-4 bg-gray-900 sticky top-0 z-20 border-b border-gray-800">
+        {!isLocked && (
+          <button
+            onClick={onBack}
+            className="p-2 -ml-2 text-gray-400 hover:text-white hover:bg-white/10 rounded-full transition-all"
+          >
+            <ArrowLeft size={24} />
+          </button>
+        )}
+        <h1 className="text-xl font-bold">{t('settings.subscriptionSection')}</h1>
+      </header>
       <div className="flex-1 overflow-y-auto p-4">
         <div className="space-y-6 max-w-lg mx-auto">
 

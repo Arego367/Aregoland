@@ -23,8 +23,6 @@ class AppErrorBoundary extends Component<{ children: ReactNode }, { error: Error
   }
 }
 import WelcomeScreen from "@/app/components/WelcomeScreen";
-import RegistrationScreen from "@/app/components/RegistrationScreen";
-import OnboardingExtras from "@/app/components/OnboardingExtras";
 import PhotoBackupOnboardingPrompt from "@/app/components/PhotoBackupOnboardingPrompt";
 import ProfileScreen from "@/app/components/ProfileScreen";
 import QRCodeScreen from "@/app/components/QRCodeScreen";
@@ -48,7 +46,7 @@ import ChatScreen from "@/app/components/ChatScreen";
 import CloudScreen from "@/app/components/CloudScreen";
 import CalendarScreen from "@/app/components/CalendarScreen";
 import { type CalendarEvent } from "@/app/types";
-import { loadIdentity, UserIdentity, setKindStatus, getSigningKey, initMainDeviceIfMissing, applyMainDeviceFlag } from "@/app/auth/identity";
+import { loadIdentity, createIdentity, UserIdentity, setKindStatus, getSigningKey, initMainDeviceIfMissing, applyMainDeviceFlag } from "@/app/auth/identity";
 import { handleIncomingSenderKeyShare } from "@/app/lib/sender-key-distribution";
 import { handleIncomingWelcome as handleIncomingMlsWelcome, joinFromWelcome, applyIncomingCommit, decryptApplicationMessage } from "@/app/lib/mls";
 import { wipeLocalAccount } from "@/app/auth/account-deletion";
@@ -226,7 +224,7 @@ function routeStrangerForChildLock(args: {
 }
 
 export default function App() {
-  const [currentScreen, setCurrentScreen] = useState<"welcome" | "registration" | "onboardingExtras" | "dashboard" | "profile" | "qrcode" | "settings" | "help" | "childProfile" | "menschen" | "spaces" | "discover" | "chatConversation" | "groupProfile" | "cloud" | "calendar">(() => {
+  const [currentScreen, setCurrentScreen] = useState<"welcome" | "dashboard" | "profile" | "qrcode" | "settings" | "help" | "childProfile" | "menschen" | "spaces" | "discover" | "chatConversation" | "groupProfile" | "cloud" | "calendar">(() => {
     // Sofort prüfen ob Identity existiert — kein Flash zum WelcomeScreen
     const hasIdentity = !!localStorage.getItem("aregoland_identity");
     return hasIdentity ? "dashboard" : "welcome";
@@ -1346,10 +1344,10 @@ export default function App() {
     }
   }, []);
 
-  // Identitaets-Guard: WelcomeScreen / RegistrationScreen duerfen NIE sichtbar sein wenn lokal eine Identitaet existiert.
+  // Identitaets-Guard: WelcomeScreen darf NIE sichtbar sein wenn lokal eine Identitaet existiert.
   // Schuetzt vor Identitaetsverlust durch fehlerhafte Navigation (z.B. Zurueck aus FSK-Verifizierung).
   useEffect(() => {
-    if (currentScreen !== "welcome" && currentScreen !== "registration") return;
+    if (currentScreen !== "welcome") return;
     const stored = loadIdentity();
     if (!stored) return;
     if (!identity) setIdentity(stored);
@@ -2774,10 +2772,21 @@ export default function App() {
 
   // ── Navigation ─────────────────────────────────────────────────────────────
 
-  const handleGetStarted = () => {
-    const existing = loadIdentity();
-    if (!existing) { setCurrentScreen("registration"); return; }
+  const handleGetStarted = async () => {
+    let existing = loadIdentity();
+    if (!existing) {
+      // 1258a: Identität wird im Hintergrund mit Software-Schlüssel und leerem
+      // Anzeigename erstellt — den Namen setzt der Nutzer später unter
+      // Einstellungen → Profil. Kein Multi-Step, kein Hardware-Opt-in.
+      try {
+        existing = await createIdentity("");
+      } catch (err) {
+        console.error('Identitäts-Erstellung fehlgeschlagen:', err);
+        return;
+      }
+    }
     setIdentity(existing);
+    setFskStatus(loadFsk());
     // Device-Sync starten — neue Identität (z.B. via Welcome-Add-Device) hat sich
     // gerade etabliert und muss jetzt mit anderen verknüpften Geräten gossipen.
     startDeviceSync().then(() => { initContactSync(); initCalendarSync(); initTasksSync(); initCloudFileSync(); }).catch(() => {});
@@ -2802,14 +2811,6 @@ export default function App() {
     }
   };
 
-  const showFskReminderToast = useCallback(() => {
-    setToast({
-      text: 'Verifiziere dein Alter um alle Funktionen freizuschalten.',
-      type: 'warning',
-      onClick: () => { navigateTo("settings"); setTimeout(() => window.dispatchEvent(new CustomEvent('aregoland-open-fsk')), 100); },
-    });
-  }, []);
-
   // Aufgabe 1137a: Auto-Reset bei „ID nicht (mehr) bekannt". Wird vom
   // WS-`account_deleted`-Event, vom WS-`auth_error: account_deleted` und vom
   // HTTP 410 auf /whoami getriggert. Idempotent — mehrfaches Auslösen schadet
@@ -2832,37 +2833,6 @@ export default function App() {
     setTotalUnread(0);
     setIdentity(null);
     setCurrentScreen("welcome");
-  }, []);
-
-  const handleRegistrationComplete = (newIdentity: UserIdentity) => {
-    setIdentity(newIdentity);
-    setFskStatus(loadFsk());
-    // 1162: Statt direkt aufs Dashboard zeigen wir den Onboarding-Wizard
-    // (EUDI-Verifikation + Abo-Aktivierung als explizite Schritte).
-    setCurrentScreen("onboardingExtras");
-    setReturnTo("dashboard");
-    // Device-Sync für die frisch registrierte Identität ankurbeln.
-    startDeviceSync().then(() => { initContactSync(); initCalendarSync(); initTasksSync(); initCloudFileSync(); }).catch(() => {});
-  };
-
-  // 1162: Wizard fertig oder übersprungen → landet im Dashboard. Wenn FSK noch
-  // nicht verifiziert ist, zeigt der bestehende Reminder-Toast die Verifikation
-  // als Folge-Hinweis an (gleiche Pre-EUDI-Logik wie vorher).
-  const handleOnboardingFinish = useCallback(() => {
-    setCurrentScreen("dashboard");
-    setReturnTo("dashboard");
-    if (!loadFsk()?.verified) {
-      setTimeout(() => showFskReminderToast(), 600);
-    }
-  }, [showFskReminderToast]);
-
-  // 1162: „Jetzt verbinden"-Stub im EUDI-Wizard-Schritt. Solange EUDI-Wallet
-  // nicht produktiv ist, navigieren wir nach Einstellungen → FSK, wo der
-  // manuelle Hash-Pfad bereits existiert.
-  const handleOnboardingConnectEudi = useCallback(() => {
-    setCurrentScreen("settings");
-    setReturnTo("dashboard");
-    setTimeout(() => window.dispatchEvent(new CustomEvent('aregoland-open-fsk')), 100);
   }, []);
 
   const navigateTo = (screen: "profile" | "qrcode" | "settings" | "help") => {
@@ -3699,17 +3669,6 @@ export default function App() {
         />
       )}
 
-      {currentScreen === "registration" && (
-        <RegistrationScreen onComplete={handleRegistrationComplete} />
-      )}
-
-      {currentScreen === "onboardingExtras" && (
-        <OnboardingExtras
-          onFinish={handleOnboardingFinish}
-          onConnectEudi={handleOnboardingConnectEudi}
-        />
-      )}
-
       {currentScreen === "dashboard" && (
         <DashboardScreen
           chatUnreadCount={totalUnread}
@@ -3791,10 +3750,6 @@ export default function App() {
           subscriptionLocked={subLocked}
           onSubscriptionUnlocked={() => { setSubLocked(false); setCurrentScreen("dashboard"); }}
           onFskUpdated={() => setFskStatus(loadFsk())}
-          onExitFskDeepLink={() => {
-            // Nach Zurueck aus FSK-Verifizierung: Toast wieder anzeigen wenn FSK noch nicht verifiziert
-            if (!loadFsk()?.verified) setTimeout(() => showFskReminderToast(), 400);
-          }}
           onOpenBedienung={openHelpBedienung}
           onResetAccount={() => {
             manager.disconnectAll();
