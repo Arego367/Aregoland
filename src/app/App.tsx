@@ -67,6 +67,8 @@ import { ensureRootFolderOnStart as ensureDesktopRootFolderOnStart, installDeskt
 import { ensureProfilesInitialized, listProfiles, getActiveProfileId, switchProfile, type ProfileMeta } from "@/app/lib/profiles";
 import ProfilePickerModal from "@/app/components/ProfilePickerModal";
 import IntrusionAlertBanner from "@/app/components/IntrusionAlertBanner";
+import UpdateBanner from "@/app/components/UpdateBanner";
+import UpdateRequiredScreen from "@/app/components/UpdateRequiredScreen";
 import AccountLockedModal, { SELF_LOCK_KEY, isSelfLocked, setSelfLock } from "@/app/components/AccountLockedModal";
 import LockScreen from "@/app/components/LockScreen";
 import { isAppLockActive } from "@/app/auth/app-lock";
@@ -3660,6 +3662,9 @@ export default function App() {
         // SettingsScreen lauscht auf dieses Event und öffnet das Abo-Submenu.
         setTimeout(() => window.dispatchEvent(new CustomEvent("aregoland-open-subscription")), 50);
       }} />
+      {/* 1261b: Versions-Drift — Soft-Banner als Hinweis, Hard-Block nach Frist. */}
+      <UpdateBanner />
+      <UpdateRequiredScreen />
       {accountLocked && (
         <AccountLockedModal
           onUnlock={() => setAccountLocked(false)}

@@ -154,6 +154,14 @@ self.addEventListener("message", (event) => {
   if (data.type === "CHECK_REMINDERS") {
     event.waitUntil(fireDueReminders().then(() => scheduleNextCheck()));
   }
+
+  // 1261b: expliziter Trigger aus dem Client (applyVersionUpdate), falls eine
+  // `waiting`-Instanz schon vorhanden ist. Der Install-Handler ruft skipWaiting
+  // bereits automatisch — diese Nachricht ist die Belt-and-Suspenders-Variante
+  // für den Fall, dass eine SW zwischen install und claim hängt.
+  if (data.type === "SKIP_WAITING") {
+    self.skipWaiting();
+  }
 });
 
 // ── Lifecycle Events ────────────────────────────────────────────────────────

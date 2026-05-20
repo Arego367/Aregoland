@@ -178,6 +178,17 @@ const gitHash = (() => {
   }
 })();
 
+// 1261b: voller Commit-Hash als Vergleichsgrundlage gegen /version (buildCommit).
+// __GIT_HASH__ (7 Zeichen) bleibt für den Über-Screen — der Versions-Sync
+// braucht aber die volle Form, weil der Signaling-/version-Endpoint sie liefert.
+const gitHashFull = (() => {
+  try {
+    return execSync('git rev-parse HEAD', { encoding: 'utf-8' }).trim();
+  } catch {
+    return 'unknown';
+  }
+})();
+
 const buildDate = new Date().toLocaleString('de-DE', {
   day: '2-digit',
   month: '2-digit',
@@ -191,6 +202,7 @@ export default defineConfig({
   define: {
     __APP_VERSION__: JSON.stringify(pkg.version),
     __GIT_HASH__: JSON.stringify(gitHash),
+    __BUILD_COMMIT__: JSON.stringify(gitHashFull),
     __BUILD_DATE__: JSON.stringify(buildDate),
   },
   build: {

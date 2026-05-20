@@ -3004,5 +3004,17 @@
     "feedbackPrefix": "Feedback willkommen — ",
     "supportLink": "Hilfe/Support-Chat",
     "dismissButton": "Verstanden"
+  },
+  "version": {
+    "updateAvailableTitle": "Neue Version verfügbar",
+    "updateAvailableDesc": "Aregoland hat eine neue Version. Bitte aktualisieren.",
+    "updateApply": "Aktualisieren",
+    "updateApplying": "Wird aktualisiert …",
+    "updateApplyAria": "App jetzt auf neue Version aktualisieren",
+    "updateDismissAria": "Hinweis schließen",
+    "updateRequiredTitle": "Aktualisieren erforderlich",
+    "updateRequiredDesc": "Diese Version ist zu alt. Bitte jetzt aktualisieren, um Aregoland weiter zu nutzen.",
+    "updateRequiredCta": "Jetzt aktualisieren",
+    "updateRequiredServerInfo": "Aktuelle Server-Version: {{channel}} · {{buildTime}}"
   }
 }
