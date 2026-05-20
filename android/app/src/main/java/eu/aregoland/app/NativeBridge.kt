@@ -1,7 +1,9 @@
 package eu.aregoland.app
 
+import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
+import android.net.Uri
 import android.os.Build
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyInfo
@@ -45,6 +47,41 @@ class NativeBridge(private val ctx: Context) {
         info.put("fcmAvailable", BuildConfig.FCM_AVAILABLE)
         info.put("hardwareKeystore", true)
         return info.toString()
+    }
+
+    /**
+     * Play-Store-Deep-Link auf den eigenen App-Eintrag (Aufgabe 1261c).
+     *
+     * Bevorzugt `market://details?id=...` — oeffnet die Play-Store-App direkt.
+     * Faellt auf die Web-URL zurueck, wenn die Play-Store-App nicht installiert
+     * ist (z. B. Geraete ohne Google-Services, Custom-ROM). Debug-Builds tragen
+     * den Suffix `.debug` im applicationId; fuer den Store-Link wird er
+     * abgeschnitten, damit auch lokale Test-Installationen den Live-Eintrag
+     * oeffnen koennen.
+     *
+     * Rueckgabe: true wenn ein Intent gestartet wurde.
+     */
+    @JavascriptInterface
+    fun openPlayStore(): Boolean {
+        val packageId = BuildConfig.APPLICATION_ID.removeSuffix(".debug")
+        val marketUri = Uri.parse("market://details?id=$packageId")
+        val webUri = Uri.parse("https://play.google.com/store/apps/details?id=$packageId")
+        return try {
+            val market = Intent(Intent.ACTION_VIEW, marketUri)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            try {
+                ctx.startActivity(market)
+                true
+            } catch (_: ActivityNotFoundException) {
+                val web = Intent(Intent.ACTION_VIEW, webUri)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                ctx.startActivity(web)
+                true
+            }
+        } catch (t: Throwable) {
+            Log.w(TAG, "openPlayStore failed", t)
+            false
+        }
     }
 
     /**

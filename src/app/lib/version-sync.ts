@@ -23,6 +23,7 @@
  */
 
 import { useEffect, useState, useCallback } from "react";
+import { getShellInfo } from "@/app/lib/native/bridge";
 
 declare const __BUILD_COMMIT__: string;
 
@@ -49,6 +50,21 @@ export interface VersionInfo {
   hardAfterMs: number;
   /** Verbleibende Zeit bis Hard-Block (ms), null wenn nicht in Drift. */
   hardRemainingMs: number | null;
+  /**
+   * Native-Hülle (Android-APK aus dem Play Store) — Drift gegen den vom Server
+   * gemeldeten Play-Store-Version-Code (Aufgabe 1261c). Im Browser/PWA immer
+   * `"ok"` — die Felder sind dann `null`.
+   *
+   * Übergang von `"soft"` zu `"hard"` steuert der Server via
+   * `nativeHardRequiredAfter` (Tag-Zeitpunkt + 3 Tage, lässt Google-Review Zeit).
+   */
+  nativeState: VersionDriftState;
+  /** Aktueller Version-Code der laufenden APK (aus `getShellInfo()`), oder null. */
+  nativeLocalCode: number | null;
+  /** Höchster im Play Store freigegebener Version-Code laut Server, oder null. */
+  nativeLatestCode: number | null;
+  /** ISO-Zeitstempel ab dem die alte Native-Version hart geblockt wird. */
+  nativeHardRequiredAfter: string | null;
 }
 
 interface VersionEndpointResponse {
@@ -112,6 +128,41 @@ function clearAllDriftKeys(keep?: string): void {
 }
 
 /**
+ * Native-Version-State (Aufgabe 1261c) — nur auf der Android-Hülle relevant.
+ *
+ * Vergleicht den vom Server gemeldeten `nativeLatest` (Play-Store-Version-Code)
+ * gegen den von der Native-Bruecke gelieferten `versionCode`. Drei Zustaende:
+ *
+ *  - `"ok"`   : Native-Code ≥ Soll-Code, oder kein Native-Shell, oder Server
+ *               liefert keinen `nativeLatest`.
+ *  - `"soft"` : Update verfuegbar, aber innerhalb der Grace-Period
+ *               (`nativeHardRequiredAfter` in der Zukunft oder null).
+ *  - `"hard"` : Update verfuegbar UND `nativeHardRequiredAfter` ist abgelaufen.
+ *
+ * Im Gegensatz zum Web-Bundle-Sync braucht der Native-Pfad keinen localStorage-
+ * Drift-Marker: die Grace-Period haengt allein am Server-Zeitstempel — Aras
+ * setzt ihn beim Tag-Deploy auf „Tag-Zeitpunkt + 3 Tage".
+ */
+function computeNativeState(
+  nativeLatest: number | null,
+  nativeHardRequiredAfter: string | null,
+): { state: VersionDriftState; localCode: number | null } {
+  const shell = getShellInfo();
+  if (!shell || typeof shell.versionCode !== "number") {
+    return { state: "ok", localCode: null };
+  }
+  const localCode = shell.versionCode;
+  if (typeof nativeLatest !== "number" || nativeLatest <= localCode) {
+    return { state: "ok", localCode };
+  }
+  // Drift erkannt — Grace-Period entscheidet zwischen soft und hard.
+  if (!nativeHardRequiredAfter) return { state: "soft", localCode };
+  const hardAt = Date.parse(nativeHardRequiredAfter);
+  if (!Number.isFinite(hardAt)) return { state: "soft", localCode };
+  return { state: Date.now() >= hardAt ? "hard" : "soft", localCode };
+}
+
+/**
  * Einmal `/version` abrufen und gegen `__BUILD_COMMIT__` vergleichen.
  * Reine Funktion ohne React-State — nutzbar in main.tsx, Tests, Diagnose.
  */
@@ -132,6 +183,9 @@ export async function fetchVersionInfo(): Promise<VersionInfo> {
   const serverCommit = serverData?.buildCommit ?? null;
   const channel = serverData?.channel ?? null;
   const buildTime = serverData?.buildTime ?? null;
+  const nativeLatestCode = serverData?.nativeLatest ?? null;
+  const nativeHardRequiredAfter = serverData?.nativeHardRequiredAfter ?? null;
+  const native = computeNativeState(nativeLatestCode, nativeHardRequiredAfter);
 
   // Kein Server-Commit ⇒ kein verlässlicher Vergleich.
   if (!serverCommit || localCommit === "unknown") {
@@ -144,6 +198,10 @@ export async function fetchVersionInfo(): Promise<VersionInfo> {
       driftSince: null,
       hardAfterMs,
       hardRemainingMs: null,
+      nativeState: native.state,
+      nativeLocalCode: native.localCode,
+      nativeLatestCode,
+      nativeHardRequiredAfter,
     };
   }
 
@@ -161,6 +219,10 @@ export async function fetchVersionInfo(): Promise<VersionInfo> {
       driftSince: null,
       hardAfterMs,
       hardRemainingMs: null,
+      nativeState: native.state,
+      nativeLocalCode: native.localCode,
+      nativeLatestCode,
+      nativeHardRequiredAfter,
     };
   }
 
@@ -186,6 +248,10 @@ export async function fetchVersionInfo(): Promise<VersionInfo> {
     driftSince,
     hardAfterMs,
     hardRemainingMs,
+    nativeState: native.state,
+    nativeLocalCode: native.localCode,
+    nativeLatestCode,
+    nativeHardRequiredAfter,
   };
 }
 
@@ -226,6 +292,10 @@ const INITIAL_STATE: VersionInfo = {
   driftSince: null,
   hardAfterMs: DEFAULT_HARD_AFTER_MS,
   hardRemainingMs: null,
+  nativeState: "ok",
+  nativeLocalCode: null,
+  nativeLatestCode: null,
+  nativeHardRequiredAfter: null,
 };
 
 /**

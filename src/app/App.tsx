@@ -69,6 +69,8 @@ import ProfilePickerModal from "@/app/components/ProfilePickerModal";
 import IntrusionAlertBanner from "@/app/components/IntrusionAlertBanner";
 import UpdateBanner from "@/app/components/UpdateBanner";
 import UpdateRequiredScreen from "@/app/components/UpdateRequiredScreen";
+import NativeUpdateBanner from "@/app/components/NativeUpdateBanner";
+import NativeUpdateRequiredScreen from "@/app/components/NativeUpdateRequiredScreen";
 import AccountLockedModal, { SELF_LOCK_KEY, isSelfLocked, setSelfLock } from "@/app/components/AccountLockedModal";
 import LockScreen from "@/app/components/LockScreen";
 import { isAppLockActive } from "@/app/auth/app-lock";
@@ -3664,7 +3666,10 @@ export default function App() {
       }} />
       {/* 1261b: Versions-Drift — Soft-Banner als Hinweis, Hard-Block nach Frist. */}
       <UpdateBanner />
+      {/* 1261c: Native-APK-Update via Play Store + Grace-Period (nur Android-Shell). */}
+      <NativeUpdateBanner />
       <UpdateRequiredScreen />
+      <NativeUpdateRequiredScreen />
       {accountLocked && (
         <AccountLockedModal
           onUnlock={() => setAccountLocked(false)}

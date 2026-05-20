@@ -3015,6 +3015,15 @@
     "updateRequiredTitle": "Aktualisieren erforderlich",
     "updateRequiredDesc": "Diese Version ist zu alt. Bitte jetzt aktualisieren, um Aregoland weiter zu nutzen.",
     "updateRequiredCta": "Jetzt aktualisieren",
-    "updateRequiredServerInfo": "Aktuelle Server-Version: {{channel}} · {{buildTime}}"
+    "updateRequiredServerInfo": "Aktuelle Server-Version: {{channel}} · {{buildTime}}",
+    "nativeUpdateAvailableTitle": "Neue App-Version im Play Store",
+    "nativeUpdateAvailableDesc": "Bitte die Aregoland-App im Play Store aktualisieren.",
+    "nativeUpdateOpen": "Im Play Store öffnen",
+    "nativeUpdateOpening": "Wird geöffnet …",
+    "nativeUpdateOpenAria": "Play-Store-Eintrag der Aregoland-App öffnen",
+    "nativeUpdateDismissAria": "Hinweis schließen",
+    "nativeUpdateRequiredTitle": "App-Update erforderlich",
+    "nativeUpdateRequiredDesc": "Diese App-Version wird nicht mehr unterstützt. Bitte jetzt im Play Store aktualisieren, um Aregoland weiter zu nutzen.",
+    "nativeUpdateVersionInfo": "Installiert: Version {{local}} · Verfügbar: Version {{latest}}"
   }
 }

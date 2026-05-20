@@ -1,0 +1,88 @@
+import { useState } from "react";
+import { Download, ExternalLink } from "lucide-react";
+import { useTranslation } from "react-i18next";
+import { useVersionSync } from "@/app/lib/version-sync";
+import { openPlayStore } from "@/app/lib/native/bridge";
+
+/**
+ * Hard-Block bei abgelaufener Native-Grace-Period (Aufgabe 1261c).
+ *
+ * Wird ausgespielt, sobald `useVersionSync().nativeState === "hard"`. Das ist
+ * der Fall, wenn:
+ *   1. Native-Shell läuft (Browser ist davon unberührt).
+ *   2. Server meldet `nativeLatest > versionCode`.
+ *   3. Server-Stichtag `nativeHardRequiredAfter` liegt in der Vergangenheit
+ *      (Aras setzt ihn beim Tag-Deploy auf Tag-Zeitpunkt + 3 Tage).
+ *
+ * Kein Schließen, kein Reload-Knopf — nur „Im Play Store öffnen". Ein Reload
+ * würde nichts ändern: die installierte APK ist das Problem, nicht das Bundle.
+ *
+ * z-Index liegt eine Stufe über dem Web-Hard-Block-Modal (z-[81] vs. z-[80]),
+ * damit der Native-Block bei beidseitig harter Drift sichtbar bleibt — ein
+ * Reload würde ohne neue APK den Web-Bundle-Stand sowieso nicht reparieren.
+ *
+ * EAA: role=alertdialog, fokussierter Aktions-Knopf, Kontrast WCAG-AA, Touch-
+ * Ziel ≥ 44 px, Tastatur-bedienbar (Enter/Space lösen die Bridge aus).
+ */
+export default function NativeUpdateRequiredScreen() {
+  const { t } = useTranslation();
+  const { nativeState, nativeLocalCode, nativeLatestCode } = useVersionSync();
+  const [opening, setOpening] = useState(false);
+
+  if (nativeState !== "hard") return null;
+
+  const handleOpen = () => {
+    if (opening) return;
+    setOpening(true);
+    openPlayStore();
+    setTimeout(() => setOpening(false), 3000);
+  };
+
+  const versionInfo =
+    nativeLocalCode != null && nativeLatestCode != null
+      ? t("version.nativeUpdateVersionInfo", {
+          local: nativeLocalCode,
+          latest: nativeLatestCode,
+        })
+      : null;
+
+  return (
+    <div
+      role="alertdialog"
+      aria-modal="true"
+      aria-labelledby="native-update-required-title"
+      aria-describedby="native-update-required-desc"
+      className="fixed inset-0 z-[81] bg-gray-950 flex items-center justify-center p-4"
+    >
+      <div className="bg-gray-900 border border-emerald-500/40 rounded-2xl p-6 w-full max-w-md shadow-2xl">
+        <div className="flex items-center gap-3 mb-4">
+          <div className="bg-emerald-500/20 p-2 rounded-lg text-emerald-300" aria-hidden="true">
+            <Download size={22} />
+          </div>
+          <h2 id="native-update-required-title" className="text-lg font-bold text-white">
+            {t("version.nativeUpdateRequiredTitle")}
+          </h2>
+        </div>
+        <p
+          id="native-update-required-desc"
+          className="text-sm text-gray-300 mb-2 leading-relaxed"
+        >
+          {t("version.nativeUpdateRequiredDesc")}
+        </p>
+        {versionInfo && (
+          <p className="text-xs text-gray-500 mb-4 leading-relaxed">{versionInfo}</p>
+        )}
+        <button
+          onClick={handleOpen}
+          disabled={opening}
+          autoFocus
+          aria-label={t("version.nativeUpdateOpenAria")}
+          className="w-full min-h-[44px] bg-emerald-600 hover:bg-emerald-500 focus-visible:ring-2 focus-visible:ring-emerald-300 focus-visible:outline-none disabled:opacity-60 text-white font-medium py-3 rounded-xl flex items-center justify-center gap-2"
+        >
+          <ExternalLink size={16} aria-hidden="true" />
+          {opening ? t("version.nativeUpdateOpening") : t("version.nativeUpdateOpen")}
+        </button>
+      </div>
+    </div>
+  );
+}

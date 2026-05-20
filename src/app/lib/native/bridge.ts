@@ -28,6 +28,8 @@ interface NativeBridgeApi {
   deleteHardwareKey?(alias: string): boolean;
   generateHardwareKey?(alias: string, attestationChallengeB64: string): string;
   signWithHardwareKey?(alias: string, dataB64: string): string;
+  // Aufgabe 1261c: Play-Store-Deep-Link auf den eigenen App-Eintrag.
+  openPlayStore?(): boolean;
 }
 
 export type HardwareSecurityLevel = 'STRONGBOX' | 'TEE' | 'SOFTWARE' | 'UNKNOWN';
@@ -187,5 +189,34 @@ function bufferToBase64Url(bytes: Uint8Array): string {
   let bin = '';
   for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
   return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/g, '');
+}
+
+// ── Play-Store-Deep-Link (Aufgabe 1261c) ─────────────────────────────────────
+
+/**
+ * Oeffnet den eigenen Play-Store-Eintrag — bevorzugt ueber die native Bruecke
+ * (`market://`-Intent), Fallback auf die Web-URL im aktuellen Tab.
+ *
+ * Im Browser kein nativer Pfad: die Web-URL wird in einem neuen Tab geoeffnet.
+ * Aufrufer sehen nur „opened" / „failed" ueber den Boolean-Rueckgabewert.
+ */
+export function openPlayStore(): boolean {
+  const api = typeof window !== 'undefined' ? window.AregoNative : undefined;
+  if (api?.openPlayStore) {
+    try { return !!api.openPlayStore(); } catch { return false; }
+  }
+  if (typeof window !== 'undefined') {
+    try {
+      window.open(
+        'https://play.google.com/store/apps/details?id=eu.aregoland.app',
+        '_blank',
+        'noopener,noreferrer',
+      );
+      return true;
+    } catch {
+      return false;
+    }
+  }
+  return false;
 }
 
