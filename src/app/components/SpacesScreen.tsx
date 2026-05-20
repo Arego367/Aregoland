@@ -646,6 +646,9 @@ function buildSyncPayload(space: Space): SpaceSyncPayload {
     // Space-Objekt im Speicher noch kein features-Feld hat (z.B. direkt nach
     // Migration in einem anderen Tab).
     features: space.features ?? { ...ALL_FEATURES_ON },
+    // 1258d: FSK-Stufe des Raums mit-synchronisieren, damit Mitglieder den
+    // tatsächlichen Wert sehen statt dem Bestands-Default 18.
+    fsk: space.fsk ?? 18,
     // Aufgabe 1171b: Reports-Inbox des Raums. Lokaler „gesehen"-Status nicht
     // mitsenden — jeder Empfänger verwaltet seine eigene Sicht.
     reports: space.reports ?? [],
@@ -2086,6 +2089,9 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
         guestPermissions: { readChats: true },
         createdAt: new Date().toISOString(),
         visibility: "private",
+        // 1258d: Beitritt via Einladung — FSK auf 18 (safe default), bis der
+        // Sync vom Gründer den tatsächlichen Wert nachreicht.
+        fsk: 18,
         settings: { ...tmpl.defaultSettings },
         // Aufgabe 1170a: Beitritt via Einladung — Features kommen via Sync vom
         // Gründer. Bis dahin alles an (keine Regression beim Joiner).
@@ -2156,6 +2162,9 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
         color: tmpl.gradient, identityRule: tmpl.defaultIdentityRule, founderId: data.founderId ?? "",
         members: initialMembers, posts: [], channels: [], rooms: [], customRoles: [], tags: [],
         guestPermissions: { readChats: true }, createdAt: new Date().toISOString(), visibility: "private",
+        // 1258d: Kurzcode-Beitritt — FSK auf 18 (safe default) bis Sync den
+        // tatsächlichen Wert nachreicht.
+        fsk: 18,
         settings: { ...tmpl.defaultSettings },
         // Aufgabe 1170a: Wie beim QR-Beitritt — Features kommen via Sync.
         features: { ...ALL_FEATURES_ON },
@@ -2379,17 +2388,23 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   // Filtered spaces for list view
   const filteredSpaces = useMemo(() => {
     let result = [...spaces];
-    const myLevel = userFsk?.level ?? 18;
+    const myLevel = userFsk?.level ?? 0;
+    const myId = identity?.aregolandId;
 
-    // FSK-Filter: nur Spaces anzeigen deren FSK <= eigene Stufe
-    result = result.filter(s => (s.fsk ?? 18) <= myLevel);
+    // 1258d: eigene Räume (Founder) sind immer sichtbar, unabhängig vom Raum-FSK.
+    // Sonst: nur Räume anzeigen, deren FSK <= eigene Stufe.
+    const passesFsk = (s: Space) => (myId && s.founderId === myId) || (s.fsk ?? 18) <= myLevel;
 
-    // When searching, also include public spaces from localStorage (simulated discovery)
+    result = result.filter(passesFsk);
+
+    // When searching, also include public spaces from localStorage (simulated discovery).
+    // Public-Discovery-Pfad: eigene Räume sind sowieso schon in `spaces`, daher gilt hier
+    // ausschließlich der FSK-Filter.
     if (searchQuery.trim()) {
       try {
         const allStored: Space[] = JSON.parse(localStorage.getItem(SPACES_KEY) ?? "[]");
         const myIds = new Set(spaces.map(s => s.id));
-        const publicExtras = allStored.filter(s => !myIds.has(s.id) && (s.visibility ?? "private") === "public" && (s.fsk ?? 18) <= myLevel);
+        const publicExtras = allStored.filter(s => !myIds.has(s.id) && (s.visibility ?? "private") === "public" && passesFsk(s));
         result = [...result, ...publicExtras];
       } catch { /* ignore */ }
     }
@@ -2424,7 +2439,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
         break;
     }
     return [...official, ...rest];
-  }, [spaces, searchQuery, filterTag, sortMode]);
+  }, [spaces, searchQuery, filterTag, sortMode, userFsk, identity]);
 
   const handleCreateSpace = () => {
     if (!name.trim() || !selectedTemplate || !identity) return;
@@ -2457,7 +2472,9 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
       guestPermissions: { readChats: true },
       createdAt: new Date().toISOString(),
       visibility: "private",
-      fsk: userFsk?.level ?? 6,
+      // 1258d: jeder neue Raum entsteht als FSK 18 (Festwert). Senkung läuft
+      // ausschließlich über den Antrags-/Reviewer-Pfad in den Settings (6.49).
+      fsk: 18,
       settings: { ...tmpl.defaultSettings },
       paidUntil: initialPay.paidUntil,
       autoRenew: initialPay.autoRenew,
@@ -3502,6 +3519,8 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
             tags: p.tags ?? [],
             guestPermissions: p.guestPermissions ?? { readChats: true },
             visibility: p.visibility ?? "private",
+            // 1258d: FSK-Stufe aus dem Sync übernehmen, Fallback Bestand → 18.
+            fsk: (p.fsk as FskLevel | undefined) ?? existing?.fsk ?? 18,
             settings: p.settings ?? existing?.settings ?? {},
             createdAt: existing?.createdAt ?? new Date().toISOString(),
           } as Space;
@@ -4379,6 +4398,10 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
 
   // ── NEW SPACE MENU (3 Optionen) ──
   if (view === "newMenu") {
+    // 1258d: Erstellen ist an User-FSK 18 (verifiziert) gebunden. Ohne EUDI-
+    // Verifikation bleibt der Knopf sichtbar, aber inaktiv — mit Erklär-Text
+    // statt Klickfalle.
+    const canCreateSpace = userFsk?.level === 18 && userFsk.verified;
     return (
       <div className="flex flex-col h-screen w-full bg-gray-900 text-white font-sans">
         {renderHeader(t('spaces.newSpace'), () => setView("list"))}
@@ -4386,18 +4409,29 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
           <div className="space-y-3 max-w-lg mx-auto">
             {/* Space erstellen */}
             <button
-              onClick={() => setView("templates")}
-              className="w-full flex items-center gap-4 p-5 bg-gray-800/50 hover:bg-gray-800 border border-gray-700/50 rounded-2xl transition-all text-left"
+              onClick={() => { if (canCreateSpace) setView("templates"); }}
+              disabled={!canCreateSpace}
+              aria-disabled={!canCreateSpace}
+              className={`w-full flex items-center gap-4 p-5 bg-gray-800/50 border border-gray-700/50 rounded-2xl transition-all text-left ${canCreateSpace ? "hover:bg-gray-800 focus-visible:ring-2 focus-visible:ring-blue-500" : "opacity-50 cursor-not-allowed"}`}
             >
               <div className="w-12 h-12 rounded-xl bg-gradient-to-br from-blue-600 to-cyan-500 flex items-center justify-center shrink-0">
-                <Plus size={22} className="text-white" />
+                <Plus size={22} className="text-white" aria-hidden="true" />
               </div>
               <div className="flex-1 min-w-0">
-                <div className="font-bold text-sm">Space erstellen</div>
-                <div className="text-xs text-gray-500 mt-0.5">Wähle eine Vorlage oder erstelle einen benutzerdefinierten Space</div>
+                <div className="font-bold text-sm">{t('spaces.createSpace')}</div>
+                <div className="text-xs text-gray-500 mt-0.5">{canCreateSpace ? t('spaces.createSpaceMenuHint') : t('spaces.createSpaceFskGateShort')}</div>
               </div>
-              <ChevronRight size={18} className="text-gray-600 shrink-0" />
+              <ChevronRight size={18} className="text-gray-600 shrink-0" aria-hidden="true" />
             </button>
+
+            {!canCreateSpace && (
+              <div className="bg-amber-500/10 border border-amber-500/20 rounded-2xl p-4 flex gap-3" role="note">
+                <Shield size={20} className="text-amber-400 shrink-0 mt-0.5" aria-hidden="true" />
+                <div className="text-sm text-amber-200/90 leading-relaxed">
+                  {t('spaces.createSpaceFskGateBody')}
+                </div>
+              </div>
+            )}
 
             {/* Spaces entdecken */}
             <button
@@ -4920,13 +4954,21 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
 
             {/* Privacy Info */}
             <div className="bg-blue-500/10 border border-blue-500/20 rounded-xl p-4 flex gap-3">
-              <Info size={20} className="text-blue-400 shrink-0 mt-0.5" />
+              <Info size={20} className="text-blue-400 shrink-0 mt-0.5" aria-hidden="true" />
               <div className="text-sm text-blue-200/80 leading-relaxed">{t('spaces.createSpaceInfo')}</div>
+            </div>
+
+            {/* 1258d: FSK-18-Hinweis. Festwert beim Erstellen, Senkung nur per Antrag. */}
+            <div className="bg-emerald-500/10 border border-emerald-500/20 rounded-xl p-4 flex gap-3" role="note">
+              <Shield size={20} className="text-emerald-400 shrink-0 mt-0.5" aria-hidden="true" />
+              <div className="text-sm text-emerald-200/90 leading-relaxed">
+                {t('spaces.createSpaceFskHint')}
+              </div>
             </div>
 
             {/* Premium-Hinweis (1168 Sub c): Raum-Abo = 1 €/Monat, 7 Tage Trial */}
             <div className="bg-amber-500/10 border border-amber-500/20 rounded-xl p-4 flex gap-3">
-              <Sparkles size={20} className="text-amber-400 shrink-0 mt-0.5" />
+              <Sparkles size={20} className="text-amber-400 shrink-0 mt-0.5" aria-hidden="true" />
               <div className="text-sm text-amber-200/80 leading-relaxed">
                 {t('spaces.createSpacePremiumHint')}
               </div>

@@ -424,6 +424,10 @@ export interface SpaceSyncPayload {
   payStatus?: 'trial' | 'active' | 'grace' | 'suspended' | 'deleted_pending';
   // Aufgabe 1170a: Feature-Häkchen, LWW über versionMeta wie andere Space-Felder.
   features?: SpaceFeatures;
+  // 1258d: FSK-Stufe des Raums wird mit-synchronisiert, damit Mitglieder den
+  // tatsächlichen Wert sehen — sonst greift bei ihnen der Bestands-Default 18.
+  // Senkung über den Antrags-/Reviewer-Pfad propagiert so an alle Mitglieder.
+  fsk?: 0 | 6 | 12 | 16 | 18;
   // Aufgabe 1173a: Admin-/Erben-Modell mit manueller Succession.
   // `founderLastSeen` wird vom aktuellen Gründer bei jedem Sync mitgeschickt
   // und ist der Inaktivitäts-Counter für den Auto-Transfer.
