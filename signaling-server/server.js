@@ -109,6 +109,15 @@ import { createHmac, randomBytes as nodeRandomBytes, createHash as nodeCreateHas
 const PORT = process.env.PORT || 3001;
 const CHARSET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const DB_PATH = process.env.DB_PATH || './spaces.db';
+
+// 1261a: Versions-Manifest-Endpoint. INSTANCE_ID kommt aus der systemd-Unit
+// (prod=Live-Container Port 3001, dev=Test-Container Port 3002). Wenn nicht
+// gesetzt, fällt der Channel auf "live" zurück.
+const INSTANCE_ID = (process.env.INSTANCE_ID || 'prod').toLowerCase();
+const VERSION_CHANNEL = INSTANCE_ID === 'dev' ? 'test' : 'live';
+const VERSION_DATA_DIR = process.env.VERSION_DATA_DIR || '/home/node/app/data';
+const VERSION_MANIFEST_PATH = `${VERSION_DATA_DIR}/version-${INSTANCE_ID}.json`;
+const NATIVE_VERSION_PATH = `${VERSION_DATA_DIR}/native-version-${INSTANCE_ID}.json`;
 const INACTIVITY_DAYS = 30;
 const FORGEJO_BASE = process.env.FORGEJO_BASE || 'https://forgejo.aregoland.de';
 const FORGEJO_REPO = process.env.FORGEJO_REPO || 'Aregoland/aregoland';
@@ -3594,6 +3603,18 @@ function cors(res) {
   res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
 }
 
+// 1261a: Lese-Helfer für die beiden Versions-Manifest-Dateien. Wird pro Request
+// aufgerufen, damit Tag-Deploys ohne Container-Restart sichtbar werden. Fehler
+// (Datei fehlt, JSON kaputt) → null, der Handler liefert dann null-Felder.
+function readJsonOrNull(path) {
+  try {
+    if (!existsSync(path)) return null;
+    return JSON.parse(readFileSync(path, 'utf-8'));
+  } catch {
+    return null;
+  }
+}
+
 function sanitizeId(s) {
   return String(s ?? '').slice(0, 20).replace(/[^a-zA-Z0-9\-]/g, '');
 }
@@ -4521,6 +4542,32 @@ const server = createServer(async (req, res) => {
   if (req.method === 'GET' && req.url === '/api/health') {
     const body = JSON.stringify({ status: 'ok', timestamp: new Date().toISOString() });
     res.writeHead(200, { 'Content-Type': 'application/json' });
+    res.end(body);
+    return;
+  }
+
+  // 1261a: GET /version — statisches Versions-Manifest pro Channel.
+  // Liest zwei Dateien aus dem Daten-Volume, gemerged zu einer Antwort:
+  //   * version-<INSTANCE_ID>.json   ← vom Frontend-Build geschrieben
+  //   * native-version-<INSTANCE_ID>.json ← Hand-gepflegt (Play-Store-Tag-Deploy)
+  // Beide Dateien sind optional; fehlende Felder werden `null`.
+  if (req.method === 'GET' && req.url === '/version') {
+    const manifest = readJsonOrNull(VERSION_MANIFEST_PATH);
+    const native = readJsonOrNull(NATIVE_VERSION_PATH);
+    const body = JSON.stringify({
+      channel: VERSION_CHANNEL,
+      bundleHash: manifest?.hash ?? null,
+      buildTime: manifest?.buildTimestamp ?? null,
+      buildCommit: manifest?.buildCommit ?? null,
+      bundleUrl: manifest?.bundleUrl ?? null,
+      bundleSize: manifest?.bundleSize ?? null,
+      nativeLatest: native?.nativeLatest ?? null,
+      nativeHardRequiredAfter: native?.nativeHardRequiredAfter ?? null,
+    });
+    res.writeHead(200, {
+      'Content-Type': 'application/json',
+      'Cache-Control': 'no-store',
+    });
     res.end(body);
     return;
   }

@@ -37,6 +37,16 @@ build_target() {
   local include_ota="$2"      # "yes" für app (Native-Distribution), sonst "no"
   local out_dir="$SCRIPT_DIR/dist-$suffix"
   local tmp_dir="$SCRIPT_DIR/dist-build-tmp-$suffix"
+  # 1261a: Signaling-Container liest version-<INSTANCE_ID>.json aus seinem Daten-
+  # Volume — dist-app → INSTANCE_ID=prod, dist-dev → INSTANCE_ID=dev.
+  local signaling_id
+  case "$suffix" in
+    app) signaling_id="prod" ;;
+    dev) signaling_id="dev"  ;;
+    *)   signaling_id="$suffix" ;;
+  esac
+  local signaling_data="$SCRIPT_DIR/signaling-server/data"
+  local signaling_manifest="$signaling_data/version-$signaling_id.json"
 
   echo "→ Build $suffix → $out_dir ..."
   # Vite-Default-OutDir ist `dist`. Wir bauen erst in einen temp-Pfad, damit
@@ -50,6 +60,24 @@ build_target() {
   git rev-parse HEAD > "$out_dir/build-commit.txt"
   echo "  ✓ build-commit.txt = $(cat "$out_dir/build-commit.txt")"
 
+  # 1261a: version.json wird für BEIDE Channels erzeugt — der Signaling-/version-
+  # Endpoint braucht für Test wie Live denselben Manifest-Shape. Für `app` kommt
+  # zusätzlich das OTA-Bundle dazu (Aufgabe 1047, nur Native-Pfad). Der Bundle-
+  # Hash ist die sha256 des reproduzierbaren tar.gz; auf dev verwerfen wir das
+  # Archiv nach der Hash-Berechnung wieder, weil dev. keine OTA-Distribution hat.
+  local build_timestamp build_commit
+  build_timestamp="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+  build_commit="$(cat "$out_dir/build-commit.txt")"
+
+  local tmp_tar bundle_hash
+  tmp_tar="$(mktemp)"
+  # Reproduzierbares tar.gz: sortierte Reihenfolge, fester mtime, kein gzip-Timestamp.
+  tar --sort=name --mtime='UTC 2020-01-01' \
+      --owner=0 --group=0 --numeric-owner \
+      --exclude='./bundles' --exclude='./version.json' \
+      -C "$out_dir" -cf - . | gzip -n > "$tmp_tar"
+  bundle_hash="$(sha256sum "$tmp_tar" | awk '{print $1}')"
+
   if [[ "$include_ota" == "yes" ]]; then
     # OTA-Bundle: Archiv + version.json (Aufgabe 1047). Nur für app — Native-Hülle
     # hängt an app.aregoland.eu, dev. wird im Browser benutzt (kein OTA-Pfad).
@@ -58,22 +86,11 @@ build_target() {
     rm -rf "$bundles_dir"
     mkdir -p "$bundles_dir"
 
-    local tmp_tar
-    tmp_tar="$(mktemp)"
-    # Reproduzierbares tar.gz: sortierte Reihenfolge, fester mtime, kein gzip-Timestamp.
-    tar --sort=name --mtime='UTC 2020-01-01' \
-        --owner=0 --group=0 --numeric-owner \
-        --exclude='./bundles' --exclude='./version.json' \
-        -C "$out_dir" -cf - . | gzip -n > "$tmp_tar"
-
-    local bundle_hash bundle_name bundle_size build_timestamp build_commit
-    bundle_hash="$(sha256sum "$tmp_tar" | awk '{print $1}')"
+    local bundle_name bundle_size
     bundle_name="bundle-${bundle_hash}.tar.gz"
     mv "$tmp_tar" "$bundles_dir/$bundle_name"
     chmod 644 "$bundles_dir/$bundle_name"
     bundle_size="$(stat -c%s "$bundles_dir/$bundle_name")"
-    build_timestamp="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
-    build_commit="$(cat "$out_dir/build-commit.txt")"
 
     cat > "$out_dir/version.json" <<JSON
 {
@@ -85,6 +102,27 @@ build_target() {
 }
 JSON
     echo "    ✓ Bundle: $bundle_name ($bundle_size Bytes)"
+  else
+    # Kein OTA-Bundle für dev — tar verwerfen, aber den Hash trotzdem als
+    # Bundle-Identität in die version.json schreiben.
+    rm -f "$tmp_tar"
+    cat > "$out_dir/version.json" <<JSON
+{
+  "hash": "${bundle_hash}",
+  "buildTimestamp": "${build_timestamp}",
+  "buildCommit": "${build_commit}"
+}
+JSON
+  fi
+
+  # 1261a: stabile Kopie ins Signaling-Daten-Volume — Container liest sie pro
+  # /version-Request. Direkt-Bind auf dist-* würde nach `mv` (neuer Inode) im
+  # Container ins Leere zeigen, daher der Umweg.
+  if [[ -d "$signaling_data" ]]; then
+    cp "$out_dir/version.json" "$signaling_manifest"
+    echo "  ✓ Signaling-Manifest: $signaling_manifest"
+  else
+    echo "  ⚠ $signaling_data fehlt — Signaling-Manifest übersprungen" >&2
   fi
 
   echo "  ✓ Build $suffix abgeschlossen"
