@@ -324,12 +324,7 @@ class PhotoBackupObserver(
     private fun errorJson(code: String): String =
         JSONObject().apply { put("ok", false); put("error", code) }.toString()
 
-    private data class Quadruple<A, B, C, D>(val a: A, val b: B, val c: C, val d: D) {
-        operator fun component1() = a
-        operator fun component2() = b
-        operator fun component3() = c
-        operator fun component4() = d
-    }
+    private data class Quadruple<A, B, C, D>(val a: A, val b: B, val c: C, val d: D)
 
     companion object {
         private const val TAG = "AregoPhotoBackup"
