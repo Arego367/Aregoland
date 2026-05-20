@@ -144,7 +144,7 @@ function clearAllDriftKeys(keep?: string): void {
  *
  * Im Gegensatz zum Web-Bundle-Sync braucht der Native-Pfad keinen localStorage-
  * Drift-Marker: die Grace-Period haengt allein am Server-Zeitstempel — Aras
- * setzt ihn beim Tag-Deploy auf „Tag-Zeitpunkt + 3 Tage".
+ * setzt ihn beim Play-Store-Native-Release auf „Live-Commit-Zeitpunkt + 3 Tage".
  */
 function computeNativeState(
   nativeLatest: number | null,

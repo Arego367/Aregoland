@@ -6,7 +6,8 @@
 # Hintergrund: Seit 1131a sind dev. und app. Frontends getrennt:
 #   * dist-dev/ → dev.aregoland.eu (Test-App) + aregoland.eu (Hauptseite, public.html)
 #   * dist-app/ → app.aregoland.eu (Live-App, Native-WebView-Quelle)
-# dev wird bei jedem Push auf main automatisch deployt; app nur bei Tag prod-YYYY-MM-DD.
+# dev UND app werden bei jedem Push auf main automatisch deployt (Aufgabe 1262 — vorher
+# lief app. nur per Tag prod-YYYY-MM-DD und Aras-Hand-Trigger).
 set -euo pipefail
 
 TARGET="${1:-dev}"

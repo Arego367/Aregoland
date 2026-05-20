@@ -3610,7 +3610,7 @@ function cors(res) {
 }
 
 // 1261a: Lese-Helfer für die beiden Versions-Manifest-Dateien. Wird pro Request
-// aufgerufen, damit Tag-Deploys ohne Container-Restart sichtbar werden. Fehler
+// aufgerufen, damit neue Deploys ohne Container-Restart sichtbar werden. Fehler
 // (Datei fehlt, JSON kaputt) → null, der Handler liefert dann null-Felder.
 function readJsonOrNull(path) {
   try {
@@ -4627,7 +4627,7 @@ const server = createServer(async (req, res) => {
   // 1261a: GET /version — statisches Versions-Manifest pro Channel.
   // Liest zwei Dateien aus dem Daten-Volume, gemerged zu einer Antwort:
   //   * version-<INSTANCE_ID>.json   ← vom Frontend-Build geschrieben
-  //   * native-version-<INSTANCE_ID>.json ← Hand-gepflegt (Play-Store-Tag-Deploy)
+  //   * native-version-<INSTANCE_ID>.json ← Hand-gepflegt beim Play-Store-Native-Release
   // Beide Dateien sind optional; fehlende Felder werden `null`.
   if (req.method === 'GET' && req.url === '/version') {
     const manifest = readJsonOrNull(VERSION_MANIFEST_PATH);

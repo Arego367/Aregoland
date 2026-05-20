@@ -12,7 +12,7 @@ import { openPlayStore } from "@/app/lib/native/bridge";
  *   1. Native-Shell läuft (Browser ist davon unberührt).
  *   2. Server meldet `nativeLatest > versionCode`.
  *   3. Server-Stichtag `nativeHardRequiredAfter` liegt in der Vergangenheit
- *      (Aras setzt ihn beim Tag-Deploy auf Tag-Zeitpunkt + 3 Tage).
+ *      (Aras setzt ihn beim Play-Store-Native-Release auf Live-Commit-Zeitpunkt + 3 Tage).
  *
  * Kein Schließen, kein Reload-Knopf — nur „Im Play Store öffnen". Ein Reload
  * würde nichts ändern: die installierte APK ist das Problem, nicht das Bundle.
