@@ -8,7 +8,6 @@ import {
   type MenschenSortMode,
   emptyFilter,
   newUserTab,
-  MAX_USER_TABS,
   DEFAULT_TAB_ID,
 } from "@/app/lib/menschen-tabs";
 import { loadContacts } from "@/app/auth/contacts";
@@ -18,8 +17,6 @@ interface MenschenTabEditorProps {
   open: boolean;
   /** Existierender Reiter zum Bearbeiten oder null für „neu". */
   editing: MenschenTab | null;
-  /** Anzahl bereits existierender User-Reiter (für „neu"-Schranke). */
-  userTabCount: number;
   onClose: () => void;
   onSave: (tab: MenschenTab) => void;
   onDelete?: (tabId: string) => void;
@@ -60,14 +57,13 @@ function loadRoomOptions(): { id: string; name: string }[] {
   } catch { return []; }
 }
 
-export function MenschenTabEditor({ open, editing, userTabCount, onClose, onSave, onDelete }: MenschenTabEditorProps) {
+export function MenschenTabEditor({ open, editing, onClose, onSave, onDelete }: MenschenTabEditorProps) {
   const { t } = useTranslation();
   const [label, setLabel] = useState("");
   const [filter, setFilter] = useState<MenschenTabFilter>(emptyFilter());
   const [sortMode, setSortMode] = useState<MenschenSortMode>("activity");
 
   const isNew = editing === null;
-  const isFull = isNew && userTabCount >= MAX_USER_TABS;
   const isDefault = editing?.id === DEFAULT_TAB_ID;
 
   const categoryOptions = useMemo(loadKnownCategories, [open]);
@@ -122,10 +118,7 @@ export function MenschenTabEditor({ open, editing, userTabCount, onClose, onSave
             </button>
           </div>
 
-          {isFull ? (
-            <p className="text-sm text-red-400">{t("menschen.tabEditor.maxReached", { n: MAX_USER_TABS })}</p>
-          ) : (
-            <div className="space-y-5">
+          <div className="space-y-5">
               {/* Name */}
               <div>
                 <label className="text-xs uppercase tracking-wide text-gray-500 mb-1.5 block">
@@ -265,7 +258,6 @@ export function MenschenTabEditor({ open, editing, userTabCount, onClose, onSave
                 </button>
               </div>
             </div>
-          )}
         </Dialog.Content>
       </Dialog.Portal>
     </Dialog.Root>

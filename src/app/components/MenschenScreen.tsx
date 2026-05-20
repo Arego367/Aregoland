@@ -3,17 +3,9 @@ import { useTranslation } from "react-i18next";
 import {
   Phone, Video, PhoneMissed, MessageSquare, Users, BellOff, X, ShieldCheck,
   Search, UserPlus, Ban, Plus, MoreVertical, Lock, ArrowDownAZ, Pencil, Check,
-  UsersRound,
+  UsersRound, List,
 } from "lucide-react";
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
-import {
-  DndContext, closestCenter, PointerSensor, TouchSensor, useSensor, useSensors,
-  type DragEndEvent,
-} from "@dnd-kit/core";
-import {
-  SortableContext, useSortable, arrayMove, horizontalListSortingStrategy,
-} from "@dnd-kit/sortable";
-import { CSS } from "@dnd-kit/utilities";
 import AppHeader from "./AppHeader";
 import { AddContactModal } from "./AddContactModal";
 import { MenschenTabEditor } from "./MenschenTabEditor";
@@ -26,7 +18,7 @@ import { searchMenschen, totalHits, type MessageHit, type CallHit } from "@/app/
 import { loadContacts, blockContact, type StoredContact } from "@/app/auth/contacts";
 import {
   type MenschenTab, type MenschenSortMode,
-  DEFAULT_TAB_ID, MAX_USER_TABS,
+  DEFAULT_TAB_ID,
   loadTabs, saveTabs, loadActiveTabId, saveActiveTabId,
   entryMatchesFilter, sortByMode,
 } from "@/app/lib/menschen-tabs";
@@ -155,6 +147,12 @@ const SORT_LABEL_KEYS: Record<MenschenSortMode, string> = {
   za: "menschen.sort.za",
 };
 
+function tabLabel(tab: MenschenTab, t: (k: string, p?: Record<string, unknown>) => string): string {
+  return tab.id === DEFAULT_TAB_ID
+    ? t("menschen.tabs.activity")
+    : (tab.label.trim() || t("menschen.tabs.unnamed"));
+}
+
 export default function MenschenScreen({
   onBack,
   onOpenProfile,
@@ -195,6 +193,8 @@ export default function MenschenScreen({
   const [hiddenGroupIds, setHiddenGroupIds] = useState<Set<string>>(() => new Set());
   // 1021s: Suche
   const [searchQuery, setSearchQuery] = useState("");
+  // 1259: Lupe-Toggle im Header — Suchleiste nur sichtbar wenn aufgeklappt oder Query befüllt.
+  const [searchOpen, setSearchOpen] = useState(false);
   // 1143b: Plus-Button öffnet AddContactModal (Kontakt hinzufügen).
   const [addContactOpen, setAddContactOpen] = useState(false);
   // 1146b: aregolandIds der bekannten Kontakte — Listen-Einträge ausserhalb
@@ -258,6 +258,7 @@ export default function MenschenScreen({
   );
 
   const searchActive = searchQuery.trim().length > 0;
+  const searchBarVisible = searchOpen || searchActive;
   // 1187: Reiter-Filter wirkt auch auf Suche — visibleEntries statt entries.
   const searchResults = useMemo(
     () => (searchActive ? searchMenschen(searchQuery, visibleEntries) : null),
@@ -274,7 +275,6 @@ export default function MenschenScreen({
 
   // 1187: Reiter-Mutationen.
   const userTabs = useMemo(() => tabs.filter((tab) => tab.id !== DEFAULT_TAB_ID), [tabs]);
-  const userTabCount = userTabs.length;
 
   const handleSaveTab = useCallback((tab: MenschenTab) => {
     setTabs((prev) => {
@@ -305,25 +305,6 @@ export default function MenschenScreen({
     setTabEditorOpen(true);
   }, []);
 
-  // 1187: dnd-kit für Drag-Sortierung der User-Reiter (Default bleibt fest links).
-  const sensors = useSensors(
-    useSensor(PointerSensor, { activationConstraint: { distance: 6 } }),
-    useSensor(TouchSensor, { activationConstraint: { delay: 200, tolerance: 8 } }),
-  );
-  const handleDragEnd = useCallback((event: DragEndEvent) => {
-    const { active, over } = event;
-    if (!over || active.id === over.id) return;
-    setTabs((prev) => {
-      const def = prev.find((t) => t.id === DEFAULT_TAB_ID);
-      const users = prev.filter((t) => t.id !== DEFAULT_TAB_ID);
-      const from = users.findIndex((t) => t.id === active.id);
-      const to = users.findIndex((t) => t.id === over.id);
-      if (from < 0 || to < 0) return prev;
-      const reordered = arrayMove(users, from, to);
-      return def ? [def, ...reordered] : reordered;
-    });
-  }, []);
-
   return (
     <div className="flex flex-col h-screen w-full bg-gray-900 text-white font-sans overflow-hidden">
       <AppHeader
@@ -349,15 +330,38 @@ export default function MenschenScreen({
           </button>
         }
         rightExtra={
-          <MenschenMenu
-            t={t}
-            activeTab={activeTab}
-            userTabCount={userTabCount}
-            onEditActive={() => openTabEditor(activeTab)}
-            onNewTab={() => openTabEditor(null)}
-            onSortMode={handleSortMode}
-            onNewGroup={(identity && !childLocked) ? () => setNewGroupOpen(true) : undefined}
-          />
+          <>
+            {/* 1259: Lupe-Toggle — blendet die Suchleiste unter dem Header ein/aus. */}
+            <button
+              onClick={() => {
+                setSearchOpen((prev) => {
+                  const next = !prev;
+                  if (!next) setSearchQuery("");
+                  return next;
+                });
+              }}
+              title={searchBarVisible ? t("menschen.search.collapse") : t("menschen.search.expand")}
+              aria-label={searchBarVisible ? t("menschen.search.collapse") : t("menschen.search.expand")}
+              aria-pressed={searchBarVisible}
+              className={`p-2 rounded-full transition-colors min-w-[44px] min-h-[44px] flex items-center justify-center focus-visible:ring-2 focus-visible:ring-blue-500 ${
+                searchBarVisible
+                  ? "text-blue-300 bg-blue-500/15 hover:bg-blue-500/25"
+                  : "text-gray-300 hover:text-white hover:bg-white/10"
+              }`}
+            >
+              <Search size={18} />
+            </button>
+            <MenschenMenu
+              t={t}
+              tabs={tabs}
+              activeTab={activeTab}
+              onSelectTab={setActiveTabId}
+              onEditTab={(tab) => openTabEditor(tab)}
+              onNewTab={() => openTabEditor(null)}
+              onSortMode={handleSortMode}
+              onNewGroup={(identity && !childLocked) ? () => setNewGroupOpen(true) : undefined}
+            />
+          </>
         }
       />
 
@@ -371,67 +375,32 @@ export default function MenschenScreen({
         </div>
       )}
 
-      {/* 1187: Reiter-Bar — sticky zwischen Header und Suche. Default links, danach User-Reiter (drag-sortierbar), Plus rechts. */}
-      <div className="px-2 pt-1 bg-gray-900 border-b border-gray-800 sticky top-0 z-10">
-        <div className="flex items-stretch gap-1 overflow-x-auto">
-          <TabButton
-            tab={tabs.find((tb) => tb.id === DEFAULT_TAB_ID) ?? null}
-            active={activeTabId === DEFAULT_TAB_ID}
-            onClick={() => setActiveTabId(DEFAULT_TAB_ID)}
-            t={t}
-          />
-          <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleDragEnd}>
-            <SortableContext items={userTabs.map((tb) => tb.id)} strategy={horizontalListSortingStrategy}>
-              <div className="flex items-stretch gap-1">
-                {userTabs.map((tb) => (
-                  <SortableTab
-                    key={tb.id}
-                    tab={tb}
-                    active={activeTabId === tb.id}
-                    onClick={() => setActiveTabId(tb.id)}
-                    onEdit={() => openTabEditor(tb)}
-                    t={t}
-                  />
-                ))}
-              </div>
-            </SortableContext>
-          </DndContext>
-          {userTabCount < MAX_USER_TABS && (
-            <button
-              onClick={() => openTabEditor(null)}
-              title={t("menschen.menu.newTab")}
-              aria-label={t("menschen.menu.newTab")}
-              className="shrink-0 px-2.5 py-2 my-1 ml-1 rounded-lg text-gray-400 hover:text-white hover:bg-gray-800 transition-colors"
-            >
-              <Plus size={16} />
-            </button>
-          )}
+      {/* 1259: Suchleiste — nur sichtbar wenn Lupe aktiv oder Query befüllt. */}
+      {searchBarVisible && (
+        <div className="px-3 py-2 bg-gray-900 border-b border-gray-800">
+          <div className="relative">
+            <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-500 pointer-events-none" />
+            <input
+              type="search"
+              autoFocus
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder={t("menschen.search.placeholder")}
+              aria-label={t("menschen.search.ariaLabel")}
+              className="w-full pl-9 pr-9 py-2 text-sm bg-gray-800 text-white placeholder-gray-500 border border-gray-700 focus:border-blue-500 focus:outline-none rounded-xl transition-colors"
+            />
+            {searchActive && (
+              <button
+                onClick={() => setSearchQuery("")}
+                aria-label={t("menschen.search.clear")}
+                className="absolute right-2 top-1/2 -translate-y-1/2 p-1 text-gray-400 hover:text-white hover:bg-white/10 rounded-full transition-colors"
+              >
+                <X size={14} />
+              </button>
+            )}
+          </div>
         </div>
-      </div>
-
-      {/* 1021s: Suchleiste — sticky oberhalb der Liste */}
-      <div className="px-3 py-2 bg-gray-900 border-b border-gray-800">
-        <div className="relative">
-          <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-500 pointer-events-none" />
-          <input
-            type="search"
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder={t("menschen.search.placeholder")}
-            aria-label={t("menschen.search.ariaLabel")}
-            className="w-full pl-9 pr-9 py-2 text-sm bg-gray-800 text-white placeholder-gray-500 border border-gray-700 focus:border-blue-500 focus:outline-none rounded-xl transition-colors"
-          />
-          {searchActive && (
-            <button
-              onClick={() => setSearchQuery("")}
-              aria-label={t("menschen.search.clear")}
-              className="absolute right-2 top-1/2 -translate-y-1/2 p-1 text-gray-400 hover:text-white hover:bg-white/10 rounded-full transition-colors"
-            >
-              <X size={14} />
-            </button>
-          )}
-        </div>
-      </div>
+      )}
 
       <div className="flex-1 overflow-y-auto">
         {searchActive && searchResults ? (
@@ -621,7 +590,6 @@ export default function MenschenScreen({
       <MenschenTabEditor
         open={tabEditorOpen}
         editing={tabEditorEditing}
-        userTabCount={userTabCount}
         onClose={() => setTabEditorOpen(false)}
         onSave={handleSaveTab}
         onDelete={handleDeleteTab}
@@ -644,175 +612,119 @@ export default function MenschenScreen({
   );
 }
 
-// ── 1187: Reiter-Bar-Bausteine ──────────────────────────────────────────────
-
-function TabButton({
-  tab, active, onClick, t,
-}: {
-  tab: MenschenTab | null;
-  active: boolean;
-  onClick: () => void;
-  t: (k: string, p?: Record<string, unknown>) => string;
-}) {
-  if (!tab) return null;
-  const label = tab.id === DEFAULT_TAB_ID
-    ? t("menschen.tabs.activity")
-    : tab.label.trim() || t("menschen.tabs.unnamed");
-  return (
-    <button
-      onClick={onClick}
-      className={`shrink-0 flex items-center gap-1.5 px-3 py-2 my-1 rounded-lg text-sm font-medium transition-colors border-b-2 ${
-        active
-          ? "text-white border-blue-500 bg-gray-800/50"
-          : "text-gray-400 border-transparent hover:text-white hover:bg-gray-800/40"
-      }`}
-    >
-      {tab.id === DEFAULT_TAB_ID && <Lock size={12} className="text-gray-500" aria-hidden="true" />}
-      <span className="truncate max-w-[140px]">{label}</span>
-    </button>
-  );
-}
-
-function SortableTab({
-  tab, active, onClick, onEdit, t,
-}: {
-  tab: MenschenTab;
-  active: boolean;
-  onClick: () => void;
-  onEdit: () => void;
-  t: (k: string, p?: Record<string, unknown>) => string;
-}) {
-  const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id: tab.id });
-  const style: React.CSSProperties = {
-    transform: CSS.Transform.toString(transform),
-    transition,
-    zIndex: isDragging ? 30 : undefined,
-    opacity: isDragging ? 0.85 : 1,
-  };
-  const label = tab.label.trim() || t("menschen.tabs.unnamed");
-  return (
-    <div
-      ref={setNodeRef}
-      style={style}
-      className={`shrink-0 flex items-stretch my-1 rounded-lg border-b-2 ${
-        active ? "border-blue-500 bg-gray-800/50" : "border-transparent"
-      }`}
-      {...attributes}
-    >
-      <button
-        onClick={onClick}
-        {...listeners}
-        className={`flex items-center gap-1.5 pl-3 pr-1 py-2 text-sm font-medium transition-colors rounded-l-lg ${
-          active ? "text-white" : "text-gray-400 hover:text-white hover:bg-gray-800/40"
-        }`}
-      >
-        <span className="truncate max-w-[140px]">{label}</span>
-      </button>
-      {active && (
-        <button
-          onClick={(e) => { e.stopPropagation(); onEdit(); }}
-          title={t("menschen.menu.editActive")}
-          aria-label={t("menschen.menu.editActive")}
-          className="px-1.5 text-gray-400 hover:text-white rounded-r-lg"
-        >
-          <Pencil size={12} />
-        </button>
-      )}
-    </div>
-  );
-}
+// ── 1259: Drei-Punkte-Menü ──────────────────────────────────────────────────
+// Reiter-Auswahl + Sortierung + Anlegen, alles in einem flachen, scrollbaren
+// Menü. Kein SubMenu mehr (war auf Mobile rechts abgeschnitten); aktiver Reiter
+// und aktiver Sortier-Modus sind als Single-Select via Check-Icon ablesbar.
 
 function MenschenMenu({
-  t, activeTab, userTabCount, onEditActive, onNewTab, onSortMode, onNewGroup,
+  t, tabs, activeTab, onSelectTab, onEditTab, onNewTab, onSortMode, onNewGroup,
 }: {
   t: (k: string, p?: Record<string, unknown>) => string;
+  tabs: MenschenTab[];
   activeTab: MenschenTab;
-  userTabCount: number;
-  onEditActive: () => void;
+  onSelectTab: (tabId: string) => void;
+  onEditTab: (tab: MenschenTab) => void;
   onNewTab: () => void;
   onSortMode: (mode: MenschenSortMode) => void;
   onNewGroup?: () => void;
 }) {
-  const activeName = activeTab.id === DEFAULT_TAB_ID
-    ? t("menschen.tabs.activity")
-    : (activeTab.label.trim() || t("menschen.tabs.unnamed"));
-  const canAddMore = userTabCount < MAX_USER_TABS;
+  const activeName = tabLabel(activeTab, t);
   return (
     <DropdownMenu.Root>
       <DropdownMenu.Trigger asChild>
         <button
           title={t("menschen.menu.title")}
           aria-label={t("menschen.menu.title")}
-          className="p-2 text-gray-300 hover:text-white hover:bg-white/10 rounded-full transition-colors"
+          className="p-2 text-gray-300 hover:text-white hover:bg-white/10 rounded-full transition-colors min-w-[44px] min-h-[44px] flex items-center justify-center focus-visible:ring-2 focus-visible:ring-blue-500"
         >
           <MoreVertical size={18} />
         </button>
       </DropdownMenu.Trigger>
       <DropdownMenu.Portal>
         <DropdownMenu.Content
-          className="min-w-[240px] bg-gray-800 rounded-xl shadow-2xl p-2 border border-gray-700 z-50"
+          className="min-w-[260px] max-w-[calc(100vw-24px)] max-h-[calc(100vh-96px)] overflow-y-auto bg-gray-800 rounded-xl shadow-2xl p-2 border border-gray-700 z-50"
           sideOffset={8}
+          collisionPadding={12}
           align="end"
         >
           <DropdownMenu.Label className="px-2 py-2 text-xs font-semibold text-gray-500 uppercase tracking-wider">
             {t("menschen.menu.activeTab", { name: activeName })}
           </DropdownMenu.Label>
 
-          <DropdownMenu.Item
-            onClick={onEditActive}
-            disabled={activeTab.id === DEFAULT_TAB_ID}
-            className="group flex items-center gap-3 px-3 py-2.5 text-sm text-gray-200 rounded-lg hover:bg-blue-600 hover:text-white outline-none cursor-pointer transition-colors data-[disabled]:opacity-40 data-[disabled]:cursor-not-allowed data-[disabled]:hover:bg-transparent data-[disabled]:hover:text-gray-200"
-          >
-            <Pencil size={16} />
-            <span className="font-medium">{t("menschen.menu.editActive")}</span>
-          </DropdownMenu.Item>
-
-          <DropdownMenu.Sub>
-            <DropdownMenu.SubTrigger className="group flex items-center gap-3 px-3 py-2.5 text-sm text-gray-200 rounded-lg hover:bg-blue-600 hover:text-white outline-none cursor-pointer transition-colors">
-              <ArrowDownAZ size={16} />
-              <span className="font-medium flex-1">{t("menschen.menu.sort")}</span>
-              <span className="text-xs text-gray-400 group-hover:text-blue-100">{t(SORT_LABEL_KEYS[activeTab.sortMode])}</span>
-            </DropdownMenu.SubTrigger>
-            <DropdownMenu.Portal>
-              <DropdownMenu.SubContent
-                className="min-w-[180px] bg-gray-800 rounded-xl shadow-2xl p-2 border border-gray-700 z-50"
-                sideOffset={4}
-                alignOffset={-4}
+          {/* Reiter-Section — Single-Select über alle Reiter inklusive Default. */}
+          <DropdownMenu.Label className="px-2 pt-2 pb-1 text-[10px] font-semibold text-gray-500 uppercase tracking-wider flex items-center gap-1.5">
+            <List size={12} aria-hidden="true" />
+            {t("menschen.menu.tabsSection")}
+          </DropdownMenu.Label>
+          {tabs.map((tab) => {
+            const isActive = tab.id === activeTab.id;
+            const isDefault = tab.id === DEFAULT_TAB_ID;
+            return (
+              <DropdownMenu.Item
+                key={tab.id}
+                onSelect={() => onSelectTab(tab.id)}
+                className="group flex items-center gap-2 px-3 py-2.5 text-sm text-gray-200 rounded-lg hover:bg-blue-600 hover:text-white outline-none cursor-pointer transition-colors focus-visible:ring-2 focus-visible:ring-blue-500"
               >
-                {(["activity", "calls", "az", "za"] as const).map((m) => (
-                  <DropdownMenu.Item
-                    key={m}
-                    onClick={() => onSortMode(m)}
-                    className="group flex items-center gap-2 px-3 py-2 text-sm text-gray-200 rounded-lg hover:bg-blue-600 hover:text-white outline-none cursor-pointer transition-colors"
+                {isActive
+                  ? <Check size={14} className="shrink-0" />
+                  : <span className="w-[14px] shrink-0" aria-hidden="true" />}
+                {isDefault && <Lock size={12} className="shrink-0 text-gray-500 group-hover:text-blue-100" aria-hidden="true" />}
+                <span className="font-medium truncate flex-1">{tabLabel(tab, t)}</span>
+                {!isDefault && (
+                  <button
+                    onClick={(e) => { e.stopPropagation(); e.preventDefault(); onEditTab(tab); }}
+                    title={t("menschen.menu.editTab", { name: tabLabel(tab, t) })}
+                    aria-label={t("menschen.menu.editTab", { name: tabLabel(tab, t) })}
+                    className="p-1 -m-1 text-gray-400 group-hover:text-blue-100 hover:text-white hover:bg-white/10 rounded-full transition-colors min-w-[28px] min-h-[28px] flex items-center justify-center"
                   >
-                    {activeTab.sortMode === m ? <Check size={14} /> : <span className="w-[14px]" aria-hidden="true" />}
-                    <span className="font-medium">{t(SORT_LABEL_KEYS[m])}</span>
-                  </DropdownMenu.Item>
-                ))}
-              </DropdownMenu.SubContent>
-            </DropdownMenu.Portal>
-          </DropdownMenu.Sub>
+                    <Pencil size={12} />
+                  </button>
+                )}
+              </DropdownMenu.Item>
+            );
+          })}
+
+          <DropdownMenu.Item
+            onSelect={onNewTab}
+            className="group flex items-center gap-2 px-3 py-2.5 text-sm text-blue-300 rounded-lg hover:bg-blue-600 hover:text-white outline-none cursor-pointer transition-colors focus-visible:ring-2 focus-visible:ring-blue-500"
+          >
+            <span className="w-[14px] shrink-0" aria-hidden="true" />
+            <Plus size={14} className="shrink-0" />
+            <span className="font-medium">{t("menschen.menu.newTab")}</span>
+          </DropdownMenu.Item>
 
           <DropdownMenu.Separator className="my-1 h-px bg-gray-700" />
 
-          <DropdownMenu.Item
-            onClick={onNewTab}
-            disabled={!canAddMore}
-            className="group flex items-center gap-3 px-3 py-2.5 text-sm text-gray-200 rounded-lg hover:bg-blue-600 hover:text-white outline-none cursor-pointer transition-colors data-[disabled]:opacity-40 data-[disabled]:cursor-not-allowed data-[disabled]:hover:bg-transparent data-[disabled]:hover:text-gray-200"
-          >
-            <Plus size={16} />
-            <span className="font-medium">{t("menschen.menu.newTab")}</span>
-            <span className="ml-auto text-xs text-gray-500">{userTabCount}/{MAX_USER_TABS}</span>
-          </DropdownMenu.Item>
+          {/* Sortier-Section — Single-Select inline (kein SubMenu mehr; war auf Mobile abgeschnitten). */}
+          <DropdownMenu.Label className="px-2 pt-2 pb-1 text-[10px] font-semibold text-gray-500 uppercase tracking-wider flex items-center gap-1.5">
+            <ArrowDownAZ size={12} aria-hidden="true" />
+            {t("menschen.menu.sort")}
+          </DropdownMenu.Label>
+          {(["activity", "calls", "az", "za"] as const).map((m) => (
+            <DropdownMenu.Item
+              key={m}
+              onSelect={() => onSortMode(m)}
+              className="group flex items-center gap-2 px-3 py-2 text-sm text-gray-200 rounded-lg hover:bg-blue-600 hover:text-white outline-none cursor-pointer transition-colors focus-visible:ring-2 focus-visible:ring-blue-500"
+            >
+              {activeTab.sortMode === m
+                ? <Check size={14} className="shrink-0" />
+                : <span className="w-[14px] shrink-0" aria-hidden="true" />}
+              <span className="font-medium">{t(SORT_LABEL_KEYS[m])}</span>
+            </DropdownMenu.Item>
+          ))}
 
           {onNewGroup && (
-            <DropdownMenu.Item
-              onClick={onNewGroup}
-              className="group flex items-center gap-3 px-3 py-2.5 text-sm text-gray-200 rounded-lg hover:bg-blue-600 hover:text-white outline-none cursor-pointer transition-colors"
-            >
-              <UsersRound size={16} />
-              <span className="font-medium">{t("menschen.menu.newGroup")}</span>
-            </DropdownMenu.Item>
+            <>
+              <DropdownMenu.Separator className="my-1 h-px bg-gray-700" />
+              <DropdownMenu.Item
+                onSelect={onNewGroup}
+                className="group flex items-center gap-3 px-3 py-2.5 text-sm text-gray-200 rounded-lg hover:bg-blue-600 hover:text-white outline-none cursor-pointer transition-colors focus-visible:ring-2 focus-visible:ring-blue-500"
+              >
+                <UsersRound size={16} />
+                <span className="font-medium">{t("menschen.menu.newGroup")}</span>
+              </DropdownMenu.Item>
+            </>
           )}
         </DropdownMenu.Content>
       </DropdownMenu.Portal>

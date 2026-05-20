@@ -2744,7 +2744,9 @@
       "editActive": "Reiter bearbeiten",
       "sort": "Sortieren",
       "newTab": "Neuer Reiter",
-      "newGroup": "Neue Gruppe"
+      "newGroup": "Neue Gruppe",
+      "tabsSection": "Reiter wählen",
+      "editTab": "Reiter „{{name}}\" bearbeiten"
     },
     "newGroup": {
       "title": "Neue Gruppe",
@@ -2772,7 +2774,9 @@
       "callsHeader": "Anrufe",
       "senderMe": "Du",
       "callOutgoing": "Ausgehend",
-      "callIncoming": "Eingehend"
+      "callIncoming": "Eingehend",
+      "expand": "Suchen",
+      "collapse": "Suche schließen"
     },
     "categories": {
       "friends": "Freunde",
@@ -2783,7 +2787,6 @@
     "tabEditor": {
       "titleNew": "Neuer Reiter",
       "titleEdit": "Reiter bearbeiten",
-      "maxReached": "Du hast bereits {{n}} eigene Reiter angelegt — das ist die Obergrenze.",
       "name": "Name",
       "namePlaceholder": "z.B. Familie, Arbeit, Verein…",
       "sortMode": "Sortierung",

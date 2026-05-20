@@ -26,7 +26,6 @@ export interface MenschenTab {
 }
 
 export const DEFAULT_TAB_ID = "default-activity";
-export const MAX_USER_TABS = 4;
 
 const TABS_KEY = "aregoland_menschen_tabs";
 const ACTIVE_TAB_KEY = "aregoland_menschen_active_tab";
@@ -59,7 +58,7 @@ export function loadTabs(): MenschenTab[] {
     }
     // Default zuerst, danach User-Reiter in gespeicherter Reihenfolge
     const def = tabs.find((t) => t.id === DEFAULT_TAB_ID)!;
-    const user = tabs.filter((t) => t.id !== DEFAULT_TAB_ID).slice(0, MAX_USER_TABS);
+    const user = tabs.filter((t) => t.id !== DEFAULT_TAB_ID);
     return [def, ...user];
   } catch {
     return [defaultTab()];
