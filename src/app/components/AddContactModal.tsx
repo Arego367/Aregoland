@@ -281,6 +281,7 @@ function AddView({ identity, onContactAdded }: { identity: UserIdentity | null; 
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [success, setSuccess] = useState<StoredContact | null>(null);
+  const [pairingWarning, setPairingWarning] = useState('');
   const [scanning, setScanning] = useState(false);
   const scannerRef = useRef<Html5Qrcode | null>(null);
   const scanRegionId = 'add-contact-qr-scan';
@@ -291,20 +292,34 @@ function AddView({ identity, onContactAdded }: { identity: UserIdentity | null; 
    * mutual-Kontakt — keine Bestätigung nötig, weil der eingelesene Code von B
    * die wechselseitige Einwilligung beweist.
    *
-   * Offline-Pfad: Server puffert (inboxPending) bis B sich verbindet — siehe
-   * signaling-server/server.js `storePending` für `inbox:<id>`.
+   * 1263a: Lieferung über `POST /sym-pairing/:targetId` statt Temp-WS. Vorher
+   * war der Pfad fire-and-forget — schlug die WS auf, kam keine Bestätigung,
+   * der Sender erfuhr nichts und das Paket war still verloren. Jetzt: 3×
+   * Retry mit exponentiellem Backoff, klare 202 vom Server (delivered live,
+   * buffered offline, oder via Multi-Device-Fallback). Server-Logik im
+   * `deliverToInbox`-Helper.
    */
-  const sendSymPairingHandshake = (targetAregolandId: string) => {
-    if (!identity) return;
+  const sendSymPairingHandshake = async (targetAregolandId: string): Promise<boolean> => {
+    if (!identity) return false;
     const myPayload = createSharePayload(identity, 24 * 60 * 60 * 1000);
-    const proto = location.protocol === 'https:' ? 'wss' : 'ws';
-    const ws = new WebSocket(`${proto}://${location.host}/ws-signal`);
-    ws.onopen = () => {
-      ws.send(JSON.stringify({ type: 'join', roomId: `inbox:${targetAregolandId}` }));
-      ws.send(JSON.stringify({ type: 'sym_pairing', payload: encodePayload(myPayload) }));
-      setTimeout(() => ws.close(), 3000);
-    };
-    ws.onerror = () => ws.close();
+    const body = JSON.stringify({ payload: encodePayload(myPayload) });
+    const url = `${location.protocol}//${location.host}/sym-pairing/${encodeURIComponent(targetAregolandId)}`;
+    const backoffMs = [500, 1500, 4500];
+    for (let attempt = 0; attempt < backoffMs.length; attempt++) {
+      try {
+        const res = await fetch(url, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body,
+        });
+        if (res.ok) return true;
+        if (res.status >= 400 && res.status < 500) return false; // Eigener Fehler, Retry zwecklos.
+      } catch { /* Netz-Fehler — retry */ }
+      if (attempt < backoffMs.length - 1) {
+        await new Promise((r) => setTimeout(r, backoffMs[attempt]));
+      }
+    }
+    return false;
   };
 
   const processPayload = (payload: ContactSharePayload) => {
@@ -329,7 +344,12 @@ function AddView({ identity, onContactAdded }: { identity: UserIdentity | null; 
     };
     saveContact(contact);
     setContactStatus(payload.aregolandId, "mutual");
-    sendSymPairingHandshake(payload.aregolandId);
+    setPairingWarning('');
+    // Lokaler Kontakt ist schon gespeichert — der Handshake darf parallel
+    // laufen. Schlägt er endgültig fehl, sehen wir das in der Success-View.
+    sendSymPairingHandshake(payload.aregolandId).then((ok) => {
+      if (!ok) setPairingWarning(t('addContact.pairingDeliveryFailed'));
+    });
     setSuccess(contact);
     onContactAdded(contact);
   };
@@ -415,6 +435,16 @@ function AddView({ identity, onContactAdded }: { identity: UserIdentity | null; 
           <ShieldCheck size={14} className="text-green-400" />
           <span className="text-xs text-green-300">{t('addContact.p2pReady')}</span>
         </div>
+        {pairingWarning && (
+          <div
+            role="status"
+            aria-live="polite"
+            className="flex items-start gap-2 bg-amber-500/10 border border-amber-500/30 rounded-xl px-4 py-3 text-left"
+          >
+            <AlertCircle size={16} className="text-amber-400 mt-0.5 shrink-0" aria-hidden="true" />
+            <span className="text-xs text-amber-200">{pairingWarning}</span>
+          </div>
+        )}
       </motion.div>
     );
   }

@@ -194,7 +194,8 @@
     "cameraError": "Kamera konnte nicht geöffnet werden. Bitte erlaube den Zugriff.",
     "shortCodeHint": "per Telefon durchsagen",
     "privacyInfo": "Der Code enthält nur deinen Namen und öffentlichen Schlüssel. Kein Server speichert deine Kontakte.",
-    "generateNewCodes": "Neue Codes generieren"
+    "generateNewCodes": "Neue Codes generieren",
+    "pairingDeliveryFailed": "Konnte Gegenstelle nicht erreichen, versuche es gleich nochmal."
   },
   "contactDetail": {
     "groupDetails": "Gruppen Details",

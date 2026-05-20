@@ -5,6 +5,8 @@
  *  POST /code          → Kurzcode registrieren (in-memory, TTL 1h)
  *  GET  /code/:c       → Kurzcode einlösen (single-use, sofort gelöscht)
  *
+ *  POST /sym-pairing/:targetId → Sym-Pairing-Envelope an inbox:<targetId> (1263a)
+ *
  *  POST /spaces        → Öffentlichen Space registrieren / aktualisieren (Heartbeat)
  *  GET  /spaces        → Alle öffentlichen Spaces abrufen (sortierbar)
  *  GET  /api/public-stats → Transparenz-Stats (1138, anonym, Snapshot stündlich)
@@ -3697,6 +3699,40 @@ function storePending(roomId, raw) {
   inboxPending.set(roomId, items.slice(-20));
 }
 
+// 1263a: Einheitlicher Inbox-Liefer-Pfad. Live an alle Sockets der Ziel-ID →
+// sonst Multi-Device-Fallback (verknüpfte Geräte) → sonst 24-h-Puffer
+// (inboxPending). Gibt zurück, ob mindestens ein lebendiger Socket beliefert
+// wurde — der HTTP-Endpoint nutzt das für die Antwort, Calendar-/Task-Invite-
+// und contact_reverse-Pfade in Sub b/c teilen sich dieselbe Funktion.
+function deliverToInbox(targetAregolandId, raw) {
+  const text = typeof raw === 'string' ? raw : raw.toString();
+  let delivered = 0;
+  const direct = onlineUsers.get(targetAregolandId);
+  if (direct && direct.size > 0) {
+    for (const s of direct) {
+      if (s.readyState === 1) {
+        try { s.send(text); delivered++; } catch { /* ignore */ }
+      }
+    }
+  }
+  if (delivered > 0) {
+    return { delivered: true, buffered: false, viaFallback: false };
+  }
+  const fallback = getOnlineLinkedFallbackSockets(targetAregolandId);
+  if (fallback) {
+    for (const s of fallback.sockets) {
+      if (s.readyState === 1) {
+        try { s.send(text); delivered++; } catch { /* ignore */ }
+      }
+    }
+    if (delivered > 0) {
+      return { delivered: true, buffered: false, viaFallback: true };
+    }
+  }
+  storePending(`inbox:${targetAregolandId}`, text);
+  return { delivered: false, buffered: true, viaFallback: false };
+}
+
 function readBody(req) {
   return new Promise((resolve, reject) => {
     let body = '';
@@ -4682,6 +4718,44 @@ const server = createServer(async (req, res) => {
     codes.delete(code);
     res.writeHead(200, { 'Content-Type': 'application/json' });
     res.end(JSON.stringify({ payload: entry.payload }));
+    return;
+  }
+
+  // 1263a: POST /sym-pairing/:targetId
+  // Sym-Pairing-Handshake-Lieferung über HTTP statt Temp-WS (vorher: fire-and-
+  // forget, kein Erfolgssignal). Body: { payload: <ContactSharePayload-Base64> }.
+  // Antwort: 202 mit { delivered, buffered, viaFallback } — Sender sieht damit
+  // klar, ob die Gegenseite live war, gepuffert wurde oder über ein Multi-
+  // Device-Fallback-Gerät beliefert wurde. 400 bei kaputtem Body.
+  const symPairingMatch = req.method === 'POST' && req.url?.match(/^\/sym-pairing\/([^/]+)$/);
+  if (symPairingMatch) {
+    const targetId = sanitizeId(decodeURIComponent(symPairingMatch[1]));
+    if (!targetId) {
+      res.writeHead(400, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ error: 'invalid_target' }));
+      return;
+    }
+    try {
+      const body = await readBody(req);
+      const parsed = JSON.parse(body || '{}');
+      const payload = typeof parsed.payload === 'string' ? parsed.payload : null;
+      if (!payload || payload.length > 4096) {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'invalid_payload' }));
+        return;
+      }
+      const envelope = JSON.stringify({ type: 'sym_pairing', payload });
+      const result = deliverToInbox(targetId, envelope);
+      res.writeHead(202, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({
+        delivered: result.delivered,
+        buffered: result.buffered,
+        viaFallback: result.viaFallback,
+      }));
+    } catch {
+      res.writeHead(400, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ error: 'invalid_body' }));
+    }
     return;
   }
 
