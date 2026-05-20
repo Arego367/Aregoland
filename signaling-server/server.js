@@ -17664,6 +17664,36 @@ const server = createServer(async (req, res) => {
 // ── WebSocket Signaling + Presence ──────────────────────────────────────────
 const wss = new WebSocketServer({ server });
 
+// ── Aufgabe 1263c: WS-Heartbeat (30 s Ping/Pong + Stale-Cleanup) ────────────
+// Halb-offene TCP-Sockets (Mobile-Background, Netz-Abriss ohne RST, NAT-Timeout
+// in Hotel-/Mobilfunk-Netzen) hinterlassen ein WebSocket-Objekt mit
+// `readyState === 1`, das in `rooms` / `onlineUsers` / `wsSessions` weiterhin
+// referenziert wird. `deliverToInbox` (≈ Z. 3702) feuert dann ins Leere,
+// ohne den 24-h-Puffer (`storePending`) als Fallback zu nutzen — Punkt (3)
+// der 1257-Diagnose und eine direkte Ursache für Aras' „Nachricht nie
+// angekommen"-Symptom.
+//
+// Pattern aus der `ws`-Doc: pro Tick `ws.ping()`; vor dem nächsten Tick
+// prüfen, ob ein Pong angekommen ist (`isAlive`-Flag). Wenn nicht,
+// `terminate()` — das emittiert lokal sofort `close`, und der bestehende
+// `ws.on('close', ...)`-Handler weiter unten räumt in genau der vom Task
+// geforderten Reihenfolge auf: erst `rooms`-Einträge (sonst feuert
+// `deliverToInbox` und andere Multi-Cast-Loops weiter in tote Sockets),
+// dann `onlineUsers` (deliverToInbox-Eintritts-Punkt), dann `wsSessions`.
+const WS_HEARTBEAT_INTERVAL_MS = 30_000;
+const wsHeartbeatTimer = setInterval(() => {
+  for (const ws of wss.clients) {
+    if (ws.isAlive === false) {
+      try { ws.terminate(); } catch { /* ignore */ }
+      continue;
+    }
+    ws.isAlive = false;
+    try { ws.ping(); } catch { /* ignore */ }
+  }
+}, WS_HEARTBEAT_INTERVAL_MS);
+wsHeartbeatTimer.unref();
+wss.on('close', () => clearInterval(wsHeartbeatTimer));
+
 // ── Aufgabe 1254a: P2P-Signal-Bridge für Direkt-Download-Links (Card 10.x) ──
 // Eine kleine, vom Hauptraum-Modell unabhängige Bridge: Sender-Aregoland-Gerät
 // und Empfänger-Browser verbinden sich an `/p2p-signal/<token>`, alle
@@ -17776,6 +17806,16 @@ function handleP2pSignalConnection(ws, req) {
 }
 
 wss.on('connection', (ws, req) => {
+  // ── Aufgabe 1263c: Heartbeat-State — gilt für alle WS-Pfade ────────────────
+  // `isAlive` wird im 30-s-Tick (siehe oben bei `WebSocketServer`-Init) auf
+  // `false` gesetzt und ein `ping()` versendet. Der Client antwortet
+  // protokoll-intern mit `pong` (ohne dass App-Code etwas tun muss), wir
+  // setzen das Flag hier zurück auf `true`. Bleibt es bis zum nächsten Tick
+  // `false`, terminiert der Heartbeat-Loop die Verbindung. P2P-Signal-Bridge
+  // bekommt das mit (halb-offene Token-Räume würden sonst auch hängen).
+  ws.isAlive = true;
+  ws.on('pong', () => { ws.isAlive = true; });
+
   // ── Aufgabe 1254a: P2P-Signal-Bridge — eigener Handler ohne Aregoland-Auth ─
   if ((req.url || '').split('?')[0].startsWith('/p2p-signal/')) {
     handleP2pSignalConnection(ws, req);
