@@ -66,8 +66,14 @@ android {
         // monoton fuer jeden Commit auf main). Lokale Builds ohne ENV nehmen
         // den hartkodierten Default. Play Store akzeptiert keinen niedrigeren
         // Code als der zuletzt hochgeladene — Auto-Inkrement vermeidet Konflikte.
-        versionCode (System.getenv('AREGOLAND_VERSION_CODE')?.toInteger() ?: 5)
-        versionName '0.1.4'
+        //
+        // Sprung von 5 -> 400 in Aufgabe 1276: der Play Store hat in einem
+        // alten Track schon versionCode 302 gesehen (lange vor unserem
+        // aktuellen Build-Pfad). Jeder neue Upload muss strikt > 302 sein,
+        // sonst 403 PERMISSION_DENIED. 400 laesst Luft fuer weitere
+        // historische Track-Eintraege, die wir aus dem CI nicht sehen.
+        versionCode (System.getenv('AREGOLAND_VERSION_CODE')?.toInteger() ?: 400)
+        versionName '0.2.0'
         buildConfigField 'boolean', 'FCM_AVAILABLE', hasGoogleServices.toString()
         buildConfigField 'String', 'WEBVIEW_URL', '"' + WEBVIEW_URL_PRODUCTION + '"'
     }
