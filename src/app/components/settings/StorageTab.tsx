@@ -15,9 +15,6 @@ function estimateStorageBytes(key: string): number {
 interface StorageTabProps {
   onBack: () => void;
   t: (key: string, opts?: Record<string, unknown>) => string;
-  /** 1227e: Parameter bleibt aus Kompatibilität zum Aufrufer (SettingsScreen);
-   *  der frühere „Extra-Speicher verwalten"-Knopf nutzt ihn nicht mehr. */
-  onNavigateSubscription?: () => void;
 }
 
 function LocalStorageSection({ t }: { t: (key: string, opts?: Record<string, unknown>) => string }) {
@@ -57,7 +54,7 @@ function LocalStorageSection({ t }: { t: (key: string, opts?: Record<string, unk
   );
 }
 
-export default function StorageTab({ onBack, t, onNavigateSubscription: _onNavigateSubscription }: StorageTabProps) {
+export default function StorageTab({ onBack, t }: StorageTabProps) {
   return (
     <div className="flex flex-col h-screen w-full bg-gray-900 text-white font-sans">
       <header className="px-4 py-4 flex items-center gap-4 bg-gray-900 sticky top-0 z-20 border-b border-gray-800">

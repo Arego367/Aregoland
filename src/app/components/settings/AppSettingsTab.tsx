@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef, useCallback, type ComponentType } from "react";
 import { useTranslation } from 'react-i18next';
-import { ArrowLeft, Moon, Sun, ChevronDown, Check, Eye, EyeOff, Globe, LayoutGrid, Calendar, Users, HeartHandshake, Cloud, CreditCard } from "lucide-react";
+import { ArrowLeft, Moon, Sun, ChevronDown, Check, Eye, EyeOff, Globe, LayoutGrid, Calendar, Users, HeartHandshake, Cloud } from "lucide-react";
 import { motion, AnimatePresence } from "motion/react";
 import { loadContacts } from "@/app/auth/contacts";
 import { getLiveKitNodeUrl, setLiveKitNodeUrl } from "@/app/lib/call-manager";
@@ -261,7 +261,6 @@ export default function AppSettingsTab({ onBack }: AppSettingsTabProps) {
     { id: "spaces", label: t('dashboard.spacesLabel'), leading: iconBadgeBlue(LayoutGrid) },
     { id: "connect", label: t('dashboard.connect'), leading: iconBadgeBlue(HeartHandshake) },
     { id: "cloud", label: t('dashboard.cloud'), leading: iconBadgeBlue(Cloud) },
-    { id: "pay", label: t('dashboard.pay'), leading: iconBadgeBlue(CreditCard), disabled: true, disabledHint: "(bald)" },
     { id: "world", label: t('dashboard.world'), leading: iconBadgeBlue(Globe), disabled: true, disabledHint: "(bald)" },
   ];
 

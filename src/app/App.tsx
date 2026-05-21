@@ -51,8 +51,6 @@ import { handleIncomingSenderKeyShare } from "@/app/lib/sender-key-distribution"
 import { handleIncomingWelcome as handleIncomingMlsWelcome, joinFromWelcome, applyIncomingCommit, decryptApplicationMessage } from "@/app/lib/mls";
 import { wipeLocalAccount } from "@/app/auth/account-deletion";
 import { signData } from "@/app/auth/crypto";
-import { loadSubscription, hasAccess, initSubscription, getEffectiveStatus, toServerStatus, isInGrace, graceDaysRemaining } from "@/app/auth/subscription";
-import PayGraceBanner from "@/app/components/PayGraceBanner";
 import { loadFsk, initFsk, saveFsk, type FskLevel, type FskStatus } from "@/app/auth/fsk";
 import { deriveRoomId, decodePayload, createSharePayload, encodePayload } from "@/app/auth/share";
 import { saveContact, isNonceUsed, markNonceUsed, loadContacts, removeContact, initContactSync, isBlocked } from "@/app/auth/contacts";
@@ -246,7 +244,6 @@ export default function App() {
   // 1258 Sub c: App-Sperre (Biometrie/PIN). Beim Cold-Start blockiert, bis
   // entsperrt — wenn keine Sperre aktiv ist, direkt offen.
   const [appLocked, setAppLocked] = useState<boolean>(() => isAppLockActive());
-  const [subLocked, setSubLocked] = useState(false);
   const [fskStatus, setFskStatus] = useState(() => loadFsk());
   // Multi-Profile (1070 Sub c): Profil-Picker beim App-Start wenn mehrere Profile existieren.
   const [profilePicker, setProfilePicker] = useState<{ profiles: ProfileMeta[]; activeId: string | null } | null>(null);
@@ -1318,14 +1315,6 @@ export default function App() {
         })
         .catch(() => {}); // Offline: lokale Daten als Fallback
 
-      // Abo pruefen — Legacy-Accounts ohne Subscription erhalten ein Trial
-      let sub = loadSubscription();
-      if (!sub) sub = initSubscription();
-      if (!hasAccess(sub)) {
-        setSubLocked(true);
-        setCurrentScreen("settings");
-        return;
-      }
       // Multi-Device-Sync starten (1070 Sub b) — verteilt Kontakte/Blocklist P2P
       // an alle anderen verknüpften Geräte unter demselben EUDI-Hash.
       startDeviceSync().then(() => { initContactSync(); initCalendarSync(); initTasksSync(); initCloudFileSync(); }).catch(() => {});
@@ -1343,7 +1332,7 @@ export default function App() {
       };
       const mapped = screenMap[saved ?? ""] ?? saved;
       if (mapped && mapped !== saved) localStorage.setItem("aregoland_start_screen", mapped);
-      const validScreens = ["dashboard", "menschen", "calendar", "spaces", "discover", "cloud", "pay"];
+      const validScreens = ["dashboard", "menschen", "calendar", "spaces", "discover", "cloud"];
       if (mapped && validScreens.includes(mapped)) {
         setCurrentScreen(mapped as any);
         setReturnTo("dashboard");
@@ -1363,14 +1352,6 @@ export default function App() {
     setCurrentScreen("dashboard");
     setReturnTo("dashboard");
   }, [currentScreen, identity]);
-
-  // Cloud Auto-Backup beim Start (ARE-307)
-  useEffect(() => {
-    if (!identity) return;
-    import("@/app/lib/backup").then(({ autoBackupIfNeeded }) => {
-      autoBackupIfNeeded().catch(() => {});
-    });
-  }, [identity?.aregolandId]);
 
   // Nativer Shell: FCM-Token registrieren (ARE-1052) — No-Op im Browser
   useEffect(() => {
@@ -1398,21 +1379,6 @@ export default function App() {
     }
   }, [identity]);
 
-  // 1168 Sub b: Top-Up an Server pushen, damit eine laufende Session sofort
-  // wieder Chat/Call-Berechtigung bekommt (ohne WS-Reconnect).
-  useEffect(() => {
-    const handler = (e: Event) => {
-      const detail = (e as CustomEvent<{ paidUntil: string }>).detail;
-      const ws: WebSocket | undefined = (window as any).__aregolandWs;
-      if (!ws || ws.readyState !== 1 || !detail?.paidUntil) return;
-      try {
-        ws.send(JSON.stringify({ type: 'pay_update', abo_gueltig_bis: detail.paidUntil }));
-      } catch {}
-    };
-    window.addEventListener("aregoland-pay-topup", handler);
-    return () => window.removeEventListener("aregoland-pay-topup", handler);
-  }, []);
-
   // Persistenter Inbox-Listener + Online-Presence
   useEffect(() => {
     if (!identity) return;
@@ -1432,8 +1398,7 @@ export default function App() {
 
     const handleOpen = (ws: WebSocket) => {
       reconnectAttempt = 0;
-      // Auth-Handshake: Arego-ID + Abo + FSK + Kontakte in einer Nachricht
-      const sub = loadSubscription();
+      // Auth-Handshake: Arego-ID + FSK + Kontakte in einer Nachricht
       const fskData = loadFsk();
       const contacts = loadContacts();
       const hideOnline = localStorage.getItem("aregoland_hide_online") !== "false";
@@ -1442,8 +1407,6 @@ export default function App() {
         aregolandId: identity.aregolandId,
         displayName: identity.displayName,
         publicKeyJwk: identity.publicKeyJwk,
-        abo_status: sub ? toServerStatus(getEffectiveStatus(sub)) : 'trial',
-        abo_gueltig_bis: sub?.paidUntil ?? sub?.trialEnd ?? null,
         fsk_stufe: fskData?.level ?? 0,
         watchIds: contacts.map((c) => c.aregolandId),
         hideOnlineStatus: hideOnline,
@@ -1529,32 +1492,6 @@ export default function App() {
 
         // Auth-Handshake Antwort
         if (msg.type === 'auth_ok') {
-          // Pay-Status vom Server in das lokale Sub-Objekt zurückspielen (Sub b 1168).
-          // Server ist Wahrheit für grace/suspended/deleted_pending; Client zeigt
-          // Banner bzw. Vollbild-Sperre basierend auf diesem Stand.
-          try {
-            const sub = loadSubscription();
-            if (sub && typeof msg.abo_status === 'string') {
-              const validStatuses = ['trial', 'active', 'grace', 'suspended', 'deleted_pending'] as const;
-              const next = validStatuses.includes(msg.abo_status as typeof validStatuses[number])
-                ? (msg.abo_status as typeof validStatuses[number])
-                : sub.status;
-              const nextBis = typeof msg.abo_gueltig_bis === 'string' ? msg.abo_gueltig_bis : sub.paidUntil;
-              if (next !== sub.status || nextBis !== sub.paidUntil) {
-                sub.status = next;
-                if (typeof msg.abo_gueltig_bis === 'string') sub.paidUntil = msg.abo_gueltig_bis;
-                localStorage.setItem('aregoland_subscription', JSON.stringify(sub));
-                // Banner/Lock-Komponenten lesen lokal — sie bekommen ein Event,
-                // damit sie sofort re-rendern statt erst beim nächsten Mount.
-                window.dispatchEvent(new CustomEvent('aregoland-pay-status-changed'));
-                if (next === 'suspended' || next === 'deleted_pending') {
-                  setSubLocked(true);
-                  setCurrentScreen('settings');
-                }
-              }
-            }
-          } catch {}
-
           // Kind-Status vom Server synchronisieren (Server = Wahrheitsquelle)
           try {
             const idRaw = localStorage.getItem('aregoland_identity');
@@ -2179,7 +2116,7 @@ export default function App() {
         if (msg.type === 'child_detached') {
           const isMe = identity && msg.child_id === identity.aregolandId;
           if (isMe) {
-            // Eigenes Konto: Verwalter-Daten entfernen, Abo auf trial setzen
+            // Eigenes Konto: Verwalter-Daten entfernen
             try {
               const idRaw = localStorage.getItem('aregoland_identity');
               if (idRaw) {
@@ -2189,9 +2126,6 @@ export default function App() {
                 id.accountType = 'adult';
                 localStorage.setItem('aregoland_identity', JSON.stringify(id));
               }
-              // Abo auf trial setzen
-              const abo = { status: 'trial', gueltigBis: msg.abo_gueltig_bis };
-              localStorage.setItem('aregoland_abo', JSON.stringify(abo));
               window.dispatchEvent(new Event('aregoland-profile-updated'));
             } catch {}
             const toastEl = document.createElement('div');
@@ -2880,7 +2814,7 @@ export default function App() {
     };
     const mapped = screenMap[saved ?? ""] ?? saved;
     if (mapped && mapped !== saved) localStorage.setItem("aregoland_start_screen", mapped);
-    const validScreens = ["dashboard", "menschen", "calendar", "spaces", "discover", "cloud", "pay"];
+    const validScreens = ["dashboard", "menschen", "calendar", "spaces", "discover", "cloud"];
     if (mapped && validScreens.includes(mapped)) {
       setCurrentScreen(mapped as any);
       setReturnTo("dashboard");
@@ -3728,12 +3662,6 @@ export default function App() {
           setTimeout(() => window.dispatchEvent(new CustomEvent("aregoland-open-emergency")), 100);
         }}
       />
-      {/* Sub b (1168): Karenz-Banner (7-Tage-Countdown vor Sperre). */}
-      <PayGraceBanner onOpenSubscription={() => {
-        navigateTo("settings");
-        // SettingsScreen lauscht auf dieses Event und öffnet das Abo-Submenu.
-        setTimeout(() => window.dispatchEvent(new CustomEvent("aregoland-open-subscription")), 50);
-      }} />
       {/* 1261b: Versions-Drift — Soft-Banner als Hinweis, Hard-Block nach Frist. */}
       <UpdateBanner />
       {/* 1261c: Native-APK-Update via Play Store + Grace-Period (nur Android-Shell). */}
@@ -3833,8 +3761,6 @@ export default function App() {
       {currentScreen === "settings" && (
         <SettingsScreen
           onBack={() => setCurrentScreen(returnTo)}
-          subscriptionLocked={subLocked}
-          onSubscriptionUnlocked={() => { setSubLocked(false); setCurrentScreen("dashboard"); }}
           onFskUpdated={() => setFskStatus(loadFsk())}
           onOpenBedienung={openHelpBedienung}
           onResetAccount={() => {

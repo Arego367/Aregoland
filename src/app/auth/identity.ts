@@ -10,7 +10,6 @@ import {
   signData,
   type SigningKey,
 } from "./crypto";
-import { initSubscription, loadSubscription } from "./subscription";
 import { initFsk, loadFsk, saveFsk, type FskStatus } from "./fsk";
 import { getShellInfo } from "@/app/lib/native/bridge";
 
@@ -147,7 +146,6 @@ export async function createIdentity(
   };
 
   localStorage.setItem(STORAGE_KEY, JSON.stringify(identity));
-  initSubscription();
   initFsk();
   return identity;
 }
@@ -168,7 +166,6 @@ async function createIdentityAndroidKeystore(displayName: string): Promise<UserI
   };
   localStorage.setItem(STORAGE_KEY, JSON.stringify(identity));
   if (cred.attestation) localStorage.setItem(PENDING_ATTESTATION_KEY, cred.attestation);
-  initSubscription();
   initFsk();
   return identity;
 }
@@ -193,7 +190,6 @@ async function createIdentityWebAuthn(displayName: string): Promise<UserIdentity
   // attestationObject puffern — wird vom EUDI-Register-Flow oder dem ersten
   // /identity/link nachgereicht.
   localStorage.setItem(PENDING_ATTESTATION_KEY, cred.attestationObject);
-  initSubscription();
   initFsk();
   return identity;
 }
@@ -422,7 +418,6 @@ function normalizeServerSecurityLevel(v: string | null | undefined): HardwareSec
 export interface RecoverFoundResult {
   aregolandId: string;
   fskLevel: number;
-  subscription: { status: string; gueltig_bis?: string | null } | null;
   profile: { displayName?: string; firstName?: string; lastName?: string; nickname?: string; publicKeyJwk?: JsonWebKey } | null;
   isChild: boolean;
   guardianIds: string[];
@@ -455,7 +450,6 @@ export async function recoverByEudiHash(hash: string): Promise<RecoverResult> {
       existing: {
         aregolandId: data.aregoland_id,
         fskLevel: data.fsk_level ?? 0,
-        subscription: data.subscription ?? null,
         profile: data.profile ?? null,
         isChild: !!data.is_child,
         guardianIds: [data.guardian_1, data.guardian_2].filter(Boolean),
@@ -475,7 +469,6 @@ export async function recoverByEudiHash(hash: string): Promise<RecoverResult> {
         existing: {
           aregolandId: identity.aregolandId,
           fskLevel: fsk?.level ?? 0,
-          subscription: null,
           profile: { displayName: identity.displayName },
           isChild: false,
           guardianIds: [],
@@ -510,7 +503,7 @@ export function defaultDeviceName(): string {
   return 'Gerät';
 }
 
-/** Persistiert FSK + Abo + Kind-Status aus dem Recover-Result lokal. */
+/** Persistiert FSK + Kind-Status aus dem Recover-Result lokal. */
 function applyRecoverState(hash: string, existing: RecoverFoundResult, identity: UserIdentity): void {
   localStorage.setItem(EUDI_HASH_KEY, hash);
   if (existing.isChild && existing.guardianIds.length) {
@@ -528,16 +521,6 @@ function applyRecoverState(hash: string, existing: RecoverFoundResult, identity:
     eudiHash: hash,
   };
   saveFsk(fskStatus);
-  if (existing.subscription) {
-    const sub = {
-      status: existing.subscription.status === 'active' ? 'active' : existing.subscription.status,
-      gueltigBis: existing.subscription.gueltig_bis,
-      plan: 'basic',
-    };
-    localStorage.setItem('aregoland_subscription', JSON.stringify(sub));
-  } else if (!loadSubscription()) {
-    initSubscription();
-  }
   // Display name vom Server-Profil übernehmen wenn lokal noch leer
   if (existing.profile?.displayName && (!identity.displayName || identity.displayName === identity.aregolandId)) {
     const stored = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? '{}');

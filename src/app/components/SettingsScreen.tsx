@@ -1,13 +1,13 @@
 import { useState, useEffect, useMemo, useRef, useCallback } from "react";
 import { useTranslation } from 'react-i18next';
-import { ArrowLeft, Bell, Shield, ChevronRight, Smartphone, Trash2, Baby, Lock, X, HardDrive, CreditCard, Download, Upload, Check, Cloud, Loader2, RefreshCw, AlertTriangle, FileText, Users, ArrowLeft as ArrowLeftIcon, Calendar, LayoutGrid, Globe, HeartHandshake, Euro, Info, Ban } from "lucide-react";
+import { ArrowLeft, Bell, Shield, ChevronRight, Smartphone, Trash2, Baby, Lock, X, HardDrive, Download, Upload, Check, Loader2, RefreshCw, AlertTriangle, FileText, Users, ArrowLeft as ArrowLeftIcon, Calendar, LayoutGrid, Globe, HeartHandshake, Euro, Info, Ban } from "lucide-react";
 import * as AlertDialog from "@radix-ui/react-alert-dialog";
 import { loadIdentity } from "@/app/auth/identity";
 import { listProfiles, getActiveProfileId } from "@/app/lib/profiles";
 import { deleteAccountOnServer, wipeLocalAccount, wipeLocalCacheKeepIdentity } from "@/app/auth/account-deletion";
 import { loadFsk } from "@/app/auth/fsk";
 import { downloadGdprExport, readGdprFile, importGdprExport } from "@/app/lib/gdpr-export";
-import { getBackupPreview, getBackupScenario, createEncryptedBackup, downloadBackup, readBackupFile, decryptBackup, restoreBackup, uploadCloudBackup, getCloudBackupStatus, getChatBackupOptIn, setChatBackupOptIn, type BackupFileInfo, type CloudBackupStatus } from "@/app/lib/backup";
+import { getBackupPreview, getBackupScenario, createEncryptedBackup, downloadBackup, readBackupFile, decryptBackup, restoreBackup, getChatBackupOptIn, setChatBackupOptIn, type BackupFileInfo } from "@/app/lib/backup";
 import { listSoftBlocks, formatBlockExpiry, type SoftBlock } from "@/app/lib/soft-blocks";
 import { listSpaceBansForUser, type SpaceBan } from "@/app/lib/space-bans";
 
@@ -15,7 +15,6 @@ import AppSettingsTab from "./settings/AppSettingsTab";
 import AppLockTab from "./settings/AppLockTab";
 import NotificationsTab from "./settings/NotificationsTab";
 import PrivacyTab from "./settings/PrivacyTab";
-import SubscriptionTab from "./settings/SubscriptionTab";
 import FskTab from "./settings/FskTab";
 import StorageTab from "./settings/StorageTab";
 import FamilyTab from "./settings/FamilyTab";
@@ -32,14 +31,12 @@ interface SettingsScreenProps {
   onBack: () => void;
   onResetAccount?: () => void;
   onOpenBedienung?: (file: string) => void;
-  subscriptionLocked?: boolean;
-  onSubscriptionUnlocked?: () => void;
   onFskUpdated?: () => void;
   onExitFskDeepLink?: () => void;
 }
 
-export default function SettingsScreen({ onBack, onResetAccount, onOpenBedienung, subscriptionLocked, onSubscriptionUnlocked, onFskUpdated, onExitFskDeepLink }: SettingsScreenProps) {
-  const [activeSubmenu, setActiveSubmenu] = useState<"main" | "app" | "privacy" | "appLock" | "storage" | "subscription" | "family" | "notifications" | "fsk" | "backup" | "devices" | "profiles" | "module">(subscriptionLocked ? "subscription" : "main");
+export default function SettingsScreen({ onBack, onResetAccount, onOpenBedienung, onFskUpdated, onExitFskDeepLink }: SettingsScreenProps) {
+  const [activeSubmenu, setActiveSubmenu] = useState<"main" | "app" | "privacy" | "appLock" | "storage" | "family" | "notifications" | "fsk" | "backup" | "devices" | "profiles" | "module">("main");
   const [moduleSubmenuId, setModuleSubmenuId] = useState<ModuleSettingsId | null>(null);
   const { t } = useTranslation();
   // Markiert wenn FskTab via Deep-Link (Dashboard-Toast) geoeffnet wurde — Zurueck verlaesst dann Settings komplett.
@@ -50,13 +47,6 @@ export default function SettingsScreen({ onBack, onResetAccount, onOpenBedienung
     const handler = () => { fskOpenedViaDeepLink.current = true; setActiveSubmenu("fsk"); };
     window.addEventListener("aregoland-open-fsk", handler);
     return () => window.removeEventListener("aregoland-open-fsk", handler);
-  }, []);
-
-  // 1168 Sub b: Karenz-Banner-Klick öffnet direkt das Abo-Submenü (ohne Lock).
-  useEffect(() => {
-    const handler = () => setActiveSubmenu("subscription");
-    window.addEventListener("aregoland-open-subscription", handler);
-    return () => window.removeEventListener("aregoland-open-subscription", handler);
   }, []);
 
   const goMain = () => { setActiveSubmenu("main"); setModuleSubmenuId(null); };
@@ -80,9 +70,8 @@ export default function SettingsScreen({ onBack, onResetAccount, onOpenBedienung
   if (activeSubmenu === "privacy") return <PrivacyTab onBack={goMain} t={t} />;
   if (activeSubmenu === "appLock") return <AppLockTab onBack={goMain} />;
   if (activeSubmenu === "backup") return <BackupSubmenu onBack={goMain} t={t} />;
-  if (activeSubmenu === "subscription") return <SubscriptionTab onBack={goMain} t={t} subscriptionLocked={subscriptionLocked} onSubscriptionUnlocked={onSubscriptionUnlocked} />;
   if (activeSubmenu === "fsk") return <FskTab onBack={exitFsk} t={t} onFskUpdated={onFskUpdated} />;
-  if (activeSubmenu === "storage") return <StorageTab onBack={goMain} t={t} onNavigateSubscription={() => setActiveSubmenu("subscription")} />;
+  if (activeSubmenu === "storage") return <StorageTab onBack={goMain} t={t} />;
   if (activeSubmenu === "family") return <FamilyTab onBack={goMain} t={t} onFskUpdated={onFskUpdated} />;
   if (activeSubmenu === "devices") return <DevicesTab onBack={goMain} onNavigateFsk={() => setActiveSubmenu("fsk")} />;
   if (activeSubmenu === "profiles") return <ProfilesTab onBack={goMain} onNavigateFsk={() => setActiveSubmenu("fsk")} />;
@@ -113,19 +102,6 @@ export default function SettingsScreen({ onBack, onResetAccount, onOpenBedienung
           <div>
             <h3 className="text-xs font-bold text-gray-500 uppercase tracking-wider px-2 mb-2">{t('settings.groupAccount')}</h3>
             <div className="bg-gray-800/50 rounded-2xl overflow-hidden border border-gray-700/50">
-              <button
-                onClick={() => setActiveSubmenu("subscription")}
-                className="w-full flex items-center justify-between p-4 hover:bg-gray-800 transition-colors border-b border-gray-700/50 last:border-0"
-              >
-                <div className="flex items-center gap-3">
-                  <div className="bg-amber-500/20 p-2 rounded-lg text-amber-400">
-                    <CreditCard size={20} />
-                  </div>
-                  <span className="font-medium">{t('settings.subscriptionSection')}</span>
-                </div>
-                <ChevronRight size={20} className="text-gray-500" />
-              </button>
-
               <button
                 onClick={() => setActiveSubmenu("fsk")}
                 className="w-full flex items-center justify-between p-4 hover:bg-gray-800 transition-colors border-b border-gray-700/50 last:border-0"
@@ -416,21 +392,9 @@ function BackupSubmenu({ onBack, t }: { onBack: () => void; t: (key: string, opt
   const [importSuccess, setImportSuccess] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
-  // Cloud-Backup State (ARE-307)
-  const [cloudStatus, setCloudStatus] = useState<CloudBackupStatus | null>(null);
-  const [cloudUploading, setCloudUploading] = useState(false);
-  const [cloudSuccess, setCloudSuccess] = useState(false);
-  const [cloudError, setCloudError] = useState('');
-
   const preview = useMemo(() => getBackupPreview(), []);
   const scenario = useMemo(() => getBackupScenario(), []);
   const aregolandId = useMemo(() => loadIdentity()?.aregolandId ?? '', []);
-
-  // Cloud-Status laden
-  useEffect(() => {
-    if (!aregolandId) return;
-    getCloudBackupStatus(aregolandId).then(setCloudStatus).catch(() => {});
-  }, [aregolandId]);
 
   const handleCreate = async () => {
     setPasswordError('');
@@ -446,24 +410,6 @@ function BackupSubmenu({ onBack, t }: { onBack: () => void; t: (key: string, opt
       setPasswordError(t('settings.backupCreateFailed'));
     } finally {
       setCreating(false);
-    }
-  };
-
-  const handleCloudUpload = async () => {
-    setCloudUploading(true);
-    setCloudError('');
-    try {
-      const result = await uploadCloudBackup(includeChats);
-      if (result.ok) {
-        setCloudSuccess(true);
-        if (aregolandId) getCloudBackupStatus(aregolandId).then(setCloudStatus).catch(() => {});
-      } else {
-        setCloudError(result.error ?? t('settings.backupCloudUploadFailed'));
-      }
-    } catch {
-      setCloudError(t('settings.backupCloudUploadFailed'));
-    } finally {
-      setCloudUploading(false);
     }
   };
 
@@ -612,25 +558,6 @@ function BackupSubmenu({ onBack, t }: { onBack: () => void; t: (key: string, opt
                 )}
               </button>
 
-              {/* Cloud-Upload (ARE-307) */}
-              <button
-                onClick={handleCloudUpload}
-                disabled={cloudUploading || !password}
-                className="w-full bg-purple-600 hover:bg-purple-500 disabled:bg-gray-700 disabled:text-gray-500 text-white font-medium py-3 px-4 rounded-xl transition-colors flex items-center justify-center gap-2"
-              >
-                {cloudUploading ? (
-                  <><Loader2 size={18} className="animate-spin" /> {t('settings.backupCloudUploading')}</>
-                ) : (
-                  <><Cloud size={18} /> {t('settings.backupCloudUpload')}</>
-                )}
-              </button>
-
-              {cloudSuccess && (
-                <div className="bg-green-500/10 border border-green-500/30 rounded-xl p-3 text-center">
-                  <p className="text-xs text-green-400">{t('settings.backupCloudUploadSuccess')}</p>
-                </div>
-              )}
-              {cloudError && <p className="text-xs text-red-400 text-center">{cloudError}</p>}
             </div>
           )}
           </div>
@@ -807,18 +734,6 @@ function BackupSubmenu({ onBack, t }: { onBack: () => void; t: (key: string, opt
           </button>
         </div>
 
-        {/* Cloud-Status (ARE-307) */}
-        {cloudStatus && (
-          <div className="bg-gray-800/50 rounded-2xl border border-gray-700/50 p-4 space-y-2">
-            <div className="flex items-center gap-2">
-              <Cloud size={16} className="text-purple-400" />
-              <span className="text-sm font-medium">{t('settings.backupCloudStatus')}</span>
-            </div>
-            <div className="text-xs text-gray-400 space-y-1">
-              <p>{t('settings.backupCloudLastBackup')}: {cloudStatus.has_backup && cloudStatus.backup_updated_at ? new Date(cloudStatus.backup_updated_at).toLocaleString('de-DE') : t('settings.backupCloudNever')}</p>
-            </div>
-          </div>
-        )}
         </div>
       </div>
     </div>
