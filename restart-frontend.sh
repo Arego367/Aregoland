@@ -50,12 +50,19 @@ build_target() {
   local signaling_manifest="$signaling_data/version-$signaling_id.json"
 
   echo "→ Build $suffix → $out_dir ..."
-  # Vite-Default-OutDir ist `dist`. Wir bauen erst in einen temp-Pfad, damit
-  # ein evtl. noch existierendes `dist/` (Übergangsphase vor 1131a-Bootstrap)
-  # während des Builds nicht weggewischt wird.
-  rm -rf "$out_dir" "$tmp_dir"
+  # 1283: Atomarer Build-Swap. Vorher hat dieser Block `$out_dir` ganz am Anfang
+  # gelöscht und ~10 Minuten später `$tmp_dir` umbenannt — während der Build-
+  # Phase lieferte nginx 404 zurück (Aras-Beschwerde 1283). Jetzt: erst nur
+  # `$tmp_dir` aufräumen + bauen, dann am Ende mit zwei rename-Operationen
+  # umschalten. Lücke <50 ms statt 10 Minuten.
+  local prev_dir="$out_dir.previous"
+  rm -rf "$tmp_dir" "$prev_dir"
   pnpm exec vite build --outDir "$tmp_dir" --emptyOutDir
+  if [ -d "$out_dir" ]; then
+    mv "$out_dir" "$prev_dir"
+  fi
   mv "$tmp_dir" "$out_dir"
+  rm -rf "$prev_dir"
 
   # Commit-Hash für KZ-Sync-Status-Badges
   git rev-parse HEAD > "$out_dir/build-commit.txt"
