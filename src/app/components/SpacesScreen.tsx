@@ -7653,7 +7653,6 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                     <div>
                       <div className="text-lg font-bold">{memberDisplayName(myMember!, selectedSpace)}</div>
                       {myMember?.spaceNickname && <div className="text-xs text-gray-400">@{myMember.spaceNickname}</div>}
-                      <div className="text-xs text-gray-500 font-mono">{identity?.aregolandId}</div>
                     </div>
                     {/* Role badge */}
                     <div className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-lg text-xs font-bold ${ROLE_COLORS[myRole as SpaceRole]?.bg ?? "bg-gray-700/50"} ${ROLE_COLORS[myRole as SpaceRole]?.text ?? "text-gray-400"}`}>
