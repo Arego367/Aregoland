@@ -1,22 +1,27 @@
-name: Android Internal Testing (Play Store)
+name: Android Build Smoke-Test
 
 # Jeder Push auf main, der Native-Code unter android/ aendert, baut automatisch
-# ein signiertes AAB und laedt es in den Play-Store-Internal-Testing-Track.
-# Aras + Dev sehen das Update in Play Store auf dem Handy in ~5-10 Min — kein
-# Google-Review fuer Internal, nur Static-Scan.
+# ein signiertes AAB als Smoke-Test. Wir wollen schnell merken, wenn die
+# Native-Huelle nicht mehr durchcompiliert — nicht erst beim naechsten SemVer-
+# Release.
 #
 # Trigger:
 #   - push auf main mit Aenderung an android/** oder am Workflow selbst
 #   - workflow_dispatch (manuelles Re-Build aus Forgejo-UI)
 #
-# Build laeuft auf dem Aregoland-Server via SSH — dort sind Android-SDK + JDK 17
-# installiert, Release-Keystore + Play-Service-Account-JSON liegen sicher auf
-# der Platte (siehe /root/Aregoland/secrets/). Der Action-Job selbst braucht
-# nur SSH-Zugang, keine Keystore- oder Play-Secrets im CI-Vault.
+# Path-Filter (Aufgabe 1273): nur Native-relevante Pfade. Reine Frontend-
+# Pushes (src/app/**) deployen ueber den deploy.yml-Workflow ihren Web-Bundle,
+# das WebView aktualisiert sich ueber den Auto-Refresh aus 1261b — kein Bedarf
+# fuer einen Native-Re-Build. Aras-Wortlaut: "Wir wollen nicht alles bei Google
+# rein-comminten, was sowieso nicht bei Google laeuft."
 #
-# Schema: kein neuer Forgejo-Release-Tag pro CI-Build (das uebernimmt
-# release-aab.sh manuell). Hier nur Play-Internal-Upload — versionCode wird
-# automatisch aus `git rev-list --count HEAD` gesetzt, garantiert monoton.
+# Build laeuft auf dem Aregoland-Server via SSH — dort sind Android-SDK + JDK 17
+# installiert, Release-Keystore liegt sicher auf der Platte (siehe
+# /root/Aregoland/secrets/). Der Action-Job selbst braucht nur SSH-Zugang.
+#
+# Schema: kein Play-Console-Upload mehr (Aufgabe 1273). Bis das 403-Problem
+# in der Tester-Liste geklaert ist, laedt Aras manuell aus dem letzten
+# Forgejo-Release in die Play-Console hoch. Hier nur Build-Smoke-Test.
 
 on:
   push:
@@ -24,17 +29,17 @@ on:
     paths:
       - 'android/**'
       - '.forgejo/workflows/android-internal.yml'
+      - '.forgejo/workflows/android-release.yml'
   workflow_dispatch:
 
-# Mehrere parallele Internal-Builds wuerden Play-Edit-Konflikte ausloesen
-# (jeder Build legt ein eigenes Edit an, aber Track-Update auf demselben
-# versionCode-Slot ist nicht race-frei). Wir serialisieren strikt.
+# Mehrere parallele Native-Builds wuerden Gradle-Cache-Konflikte ausloesen.
+# Wir serialisieren strikt.
 concurrency:
   group: android-internal
   cancel-in-progress: false
 
 jobs:
-  build-and-upload:
+  build:
     runs-on: ubuntu-latest
     steps:
       - name: Setup SSH
@@ -54,7 +59,7 @@ jobs:
               git reset --hard ${{ github.sha }}
             '
 
-      - name: Build signed AAB + upload to Play Internal Testing
+      - name: Build signed AAB (smoke-test, no auto-upload)
         run: |
           ssh -i ~/.ssh/deploy_key -p 1612 -o StrictHostKeyChecking=yes \
             ${{ secrets.SERVER_USER }}@${{ secrets.SERVER_HOST }} '

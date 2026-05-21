@@ -2,17 +2,25 @@
 # Aregoland Android — Build & Release (AAB + APK).
 #
 # Workflow:
-#   1. (optional) ./gradlew bundleRelease assembleRelease ausfuehren
-#   2. Signierten AAB mit jarsigner verifizieren, APK mit apksigner (wenn verfuegbar)
-#   3. versionName/versionCode aus app/build.gradle lesen
-#   4. Forgejo-Release anlegen (SemVer-Tag v<versionName>)
-#   5. AAB + APK als Assets hochladen, sha256 + Groesse in den Release-Notes
-#   6. (optional) AAB zur Play Console hochladen (Track via PLAY_TRACK)
+#   1. Working-Tree-Check unter android/ — uncommitete Aenderungen brechen den
+#      Lauf hart ab. Verhindert die 1273-Falle, bei der die Action ein
+#      git reset --hard <tag-commit> macht und einen lokal-modifizierten
+#      build.gradle-Stand wieder ueberschreibt.
+#   2. (optional) ./gradlew bundleRelease assembleRelease ausfuehren
+#   3. Signierten AAB mit jarsigner verifizieren, APK mit apksigner (wenn verfuegbar)
+#   4. versionName/versionCode aus output-metadata.json lesen (Source of Truth
+#      ist das was Gradle gebaut hat, nicht der awk-Parse von build.gradle)
+#   5. Forgejo-Release anlegen (SemVer-Tag v<versionName>)
+#   6. AAB + APK als Assets hochladen, sha256 + Groesse in den Release-Notes
+#
+# Kein automatischer Play-Console-Upload mehr (Aufgabe 1273). Solange wir in
+# Internal-Testing sind, ist das Auto-Hochladen wegen 403 PERMISSION_DENIED
+# tot — der konkrete Grund ist ein User in der Tester-Liste, der noch nicht
+# auf das neueste Build umgestiegen ist. Aras laedt manuell aus dem
+# Forgejo-Release in die Play-Console, sobald wir wieder rollen koennen.
 #
 # Ein Release-Tag, beide Artifacts: Play-Upload nimmt den AAB, Sideload-Tester
-# nehmen das APK aus demselben Release. Loest die alte Aufspaltung von
-# release-apk.sh ab (`v<ver>-apk` Tag-Schema entfaellt). Bestehende
-# `v<ver>-apk`-Tags bleiben als Historie unveraendert.
+# nehmen das APK aus demselben Release.
 #
 # Tag-Schema: SemVer `v<MAJOR>.<MINOR>.<PATCH>` (z.B. v0.1.0, v1.0.0).
 # versionCode bleibt internes Build-Detail und steht nur in den Release-Notes.
@@ -21,9 +29,7 @@
 #         ./release-aab.sh --skip-build   # nur Release der bestehenden AAB/APK
 #
 # Voraussetzungen: secrets/keystore.env (fuer Build) + secrets/forgejo.env
-# (FORGEJO_BASE, FORGEJO_REPO, FORGEJO_TOKEN). Fuer Play-Console-Upload
-# zusaetzlich /root/Aregoland/secrets/play-console-service-account.json
-# (oder ueber PLAY_SERVICE_ACCOUNT). Siehe docs/native-app/build-pipeline.md.
+# (FORGEJO_BASE, FORGEJO_REPO, FORGEJO_TOKEN). Siehe docs/native-app/build-pipeline.md.
 
 set -euo pipefail
 
@@ -34,21 +40,22 @@ KEYSTORE_ENV="$SECRETS/keystore.env"
 FORGEJO_ENV="$SECRETS/forgejo.env"
 AAB="$ANDROID_DIR/app/build/outputs/bundle/release/app-release.aab"
 APK="$ANDROID_DIR/app/build/outputs/apk/release/app-release.apk"
-GRADLE_BUILD="$ANDROID_DIR/app/build.gradle"
-
-export PLAY_SERVICE_ACCOUNT="${PLAY_SERVICE_ACCOUNT:-/root/Aregoland/secrets/play-console-service-account.json}"
-export PLAY_TRACK="${PLAY_TRACK:-internal}"
-export PLAY_PACKAGE="${PLAY_PACKAGE:-eu.aregoland.app}"
-
-# Play-Upload-Funktion + b64url-Helper sourcen (geteilte Logik mit
-# release-internal.sh — siehe lib-play-upload.sh fuer Implementierungs-Details).
-. "$ANDROID_DIR/lib-play-upload.sh"
+APK_METADATA="$ANDROID_DIR/app/build/outputs/apk/release/output-metadata.json"
 
 SKIP_BUILD=0
 [[ "${1:-}" == "--skip-build" ]] && SKIP_BUILD=1
 
 log() { printf "[release-aab] %s\n" "$*"; }
 fail() { printf "[release-aab] FEHLER: %s\n" "$*" >&2; exit 1; }
+
+# Working-Tree-Check (Aufgabe 1273): Wenn android/ uncommitete Aenderungen
+# enthaelt, wuerden Forgejo-Actions diese beim `git reset --hard <tag-commit>`
+# ueberschreiben. Wir verlangen committed-und-pushed Stand vor dem Tag-Anker.
+cd "$REPO_DIR"
+if ! git diff --quiet HEAD -- android/ || ! git diff --cached --quiet HEAD -- android/; then
+  git status -- android/ >&2
+  fail "android/ hat uncommitete Aenderungen. Erst committen + pushen, dann release-aab.sh starten — sonst rauscht die Forgejo-Action via git reset --hard ueber den lokalen Stand."
+fi
 
 # Build (optional) — beide Artifacts in einem Gradle-Lauf (inkremental).
 if [[ "$SKIP_BUILD" -eq 0 ]]; then
@@ -61,6 +68,7 @@ fi
 
 [[ -f "$AAB" ]] || fail "AAB nicht gefunden: $AAB"
 [[ -f "$APK" ]] || fail "APK nicht gefunden: $APK"
+[[ -f "$APK_METADATA" ]] || fail "output-metadata.json nicht gefunden: $APK_METADATA"
 
 # AAB-Signatur verifizieren (jarsigner: ZIP-Signatur des Bundle-Containers).
 log "Verifiziere AAB-Signatur via jarsigner ..."
@@ -84,10 +92,13 @@ else
   log "Weder apksigner noch jarsigner verfuegbar — APK-Signatur-Check uebersprungen."
 fi
 
-# Version aus build.gradle
-VERSION_NAME=$(awk -F"[\x27\"]" "/^[[:space:]]*versionName /{print \$2; exit}" "$GRADLE_BUILD")
-VERSION_CODE=$(awk "/^[[:space:]]*versionCode /{print \$2; exit}" "$GRADLE_BUILD")
-[[ -n "$VERSION_NAME" && -n "$VERSION_CODE" ]] || fail "versionName/versionCode nicht aus $GRADLE_BUILD ableitbar"
+# Version aus output-metadata.json (Source of Truth: das was Gradle tatsaechlich
+# gebaut hat). Vermeidet den awk-Parse-Bug, bei dem `versionCode (System.getenv(...)
+# ?: 5)` als roher Expression-String im Release-Body landete (Aufgabe 1273).
+VERSION_NAME=$(jq -r '.elements[0].versionName' "$APK_METADATA")
+VERSION_CODE=$(jq -r '.elements[0].versionCode' "$APK_METADATA")
+[[ -n "$VERSION_NAME" && -n "$VERSION_CODE" && "$VERSION_CODE" != "null" ]] \
+  || fail "versionName/versionCode nicht aus $APK_METADATA ableitbar"
 log "versionName=$VERSION_NAME versionCode=$VERSION_CODE"
 
 # Hashes + Groessen
@@ -140,6 +151,9 @@ Native Huelle Kotlin, OTA-Bundle-Konsument, FCM-Bruecke.
 
 AAB ist fuer den Play Store. APK ist fuer Direkt-Installation auf Testgeraeten
 (Sideload — "Installation aus unbekannten Quellen" erlauben, dann anklicken).
+
+Auto-Upload zur Play-Console ist deaktiviert, solange wir in Internal-Testing
+sind (Aufgabe 1273). Aras laedt diese AAB manuell hoch.
 NOTE
 )
 
@@ -180,18 +194,6 @@ log "Forgejo-Release fertig."
 log "Release: $RELEASE_URL"
 log "AAB:     $AAB_URL"
 log "APK:     $APK_URL"
-
-# Play-Console-Upload (gleiche Release-Notes wie im Forgejo-Release).
-# Fehler hier darf den manuellen Forgejo-Release nicht ruinieren — der ist
-# schon angelegt. Daher Return-Code abfangen und nur loggen.
-set +e
-play_console_upload "$AAB" "$NOTES" "$VERSION_NAME"
-PLAY_RC=$?
-set -e
-case $PLAY_RC in
-  0) log "Play-Console-Upload OK." ;;
-  2) log "Play-Console-Upload uebersprungen (Service-Account fehlt)." ;;
-  *) log "Play-Console-Upload fehlgeschlagen (rc=$PLAY_RC) — Forgejo-Release bleibt erhalten." ;;
-esac
-
+log ""
+log "Aras laedt die AAB manuell in die Play-Console hoch — siehe Forgejo-Release-Body."
 log "Fertig."

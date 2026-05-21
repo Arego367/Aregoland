@@ -1,20 +1,25 @@
 #!/usr/bin/env bash
-# Aregoland Android — CI-Build fuer Play-Store Internal-Testing.
+# Aregoland Android — CI-Build-Smoke-Test.
 #
-# Unterschied zu release-aab.sh: kein Forgejo-Release, kein Tag.
 # Wird vom Forgejo-Workflow `android-internal.yml` aufgerufen, wenn auf main
 # Native-Code unter `android/` geaendert wurde. Auch lokal aufrufbar, wenn
-# Aras schnell ein neues Internal-Testing-Build braucht ohne SemVer-Bump.
+# jemand schnell pruefen will, ob der aktuelle Stand baut.
 #
 # Schritte:
 #   1. versionCode aus `git rev-list --count HEAD` setzen (monoton steigend)
 #   2. ./gradlew bundleRelease (mit Keystore-Env)
 #   3. jarsigner -verify
-#   4. Play-Console-Upload (Track internal) via lib-play-upload.sh
+#
+# Frueher hat das Skript zusaetzlich einen Play-Console-Upload zum Internal-
+# Testing-Track gemacht. Solange wir in Internal Testing sind, ist das Auto-
+# Hochladen deaktiviert (Aufgabe 1273): bei Internal-Testing-Releases scheitert
+# der Edit-Commit mit 403 PERMISSION_DENIED, weil ein User in der Tester-Liste
+# noch nicht auf das neueste Build umgestiegen ist — solange diese Lage
+# besteht, laedt Aras manuell aus dem Forgejo-Release. Hier nur noch
+# Build-Smoke-Test, kein Spam an die Play-API.
 #
 # Voraussetzungen:
 #   - secrets/keystore.env (Keystore-Pfad + Passwoerter)
-#   - secrets/play-console-service-account.json (von 1131d)
 #   - Aufruf vom Repo-Root oder aus android/ — egal.
 
 set -euo pipefail
@@ -26,15 +31,10 @@ KEYSTORE_ENV="$SECRETS/keystore.env"
 AAB="$ANDROID_DIR/app/build/outputs/bundle/release/app-release.aab"
 GRADLE_BUILD="$ANDROID_DIR/app/build.gradle"
 
-export PLAY_SERVICE_ACCOUNT="${PLAY_SERVICE_ACCOUNT:-$SECRETS/play-console-service-account.json}"
-export PLAY_TRACK="${PLAY_TRACK:-internal}"
-export PLAY_PACKAGE="${PLAY_PACKAGE:-eu.aregoland.app}"
-
 log() { printf "[release-internal] %s\n" "$*"; }
 fail() { printf "[release-internal] FEHLER: %s\n" "$*" >&2; exit 1; }
 
 [[ -f "$KEYSTORE_ENV" ]] || fail "Keystore-Env fehlt: $KEYSTORE_ENV"
-[[ -f "$PLAY_SERVICE_ACCOUNT" ]] || fail "Play-Service-Account fehlt: $PLAY_SERVICE_ACCOUNT"
 
 # versionCode aus Commit-Count auf HEAD. Monoton, klein, idempotent fuer denselben
 # Commit. Per ENV bereits gesetzt? Dann respektieren (z.B. Notfall-Override).
@@ -69,14 +69,10 @@ SIZE_HUMAN=$(numfmt --to=iec --suffix=B "$SIZE_BYTES")
 log "sha256=$SHA256 size=$SIZE_HUMAN"
 
 cd "$REPO_DIR"
-COMMIT=$(git rev-parse HEAD)
 COMMIT_SHORT=$(git rev-parse --short HEAD)
 
-# Knappe Release-Notes (Play-API trimmt eh auf 500 Zeichen).
-NOTES="Internal CI-Build versionCode=${AREGOLAND_VERSION_CODE} commit=${COMMIT_SHORT}. Native-Aenderung aus push auf main."
-
-# Play-Upload via Lib
-. "$ANDROID_DIR/lib-play-upload.sh"
-play_console_upload "$AAB" "$NOTES" "$VERSION_NAME"
-
-log "Fertig. Internal-Testing-Build veroeffentlicht (versionCode=$AREGOLAND_VERSION_CODE, commit=$COMMIT_SHORT)."
+log ""
+log "Build-Smoke-Test OK (versionCode=$AREGOLAND_VERSION_CODE, versionName=$VERSION_NAME, commit=$COMMIT_SHORT)."
+log "AAB liegt unter $AAB."
+log "Auto-Upload zur Play-Console ist deaktiviert (siehe Developer.md / Aufgabe 1273)."
+log "Fuer einen versionierten Release: android/release-aab.sh — der legt einen Forgejo-Release an, Aras laedt von dort manuell hoch."
