@@ -7273,7 +7273,6 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                     </div>
                     <div className="min-w-0 flex-1">
                       <div className="text-sm font-medium truncate">{name}{isMe && <span className="text-[10px] text-gray-500 ml-1">({t('spaces.you')})</span>}</div>
-                      <div className="text-[10px] text-gray-500 font-mono truncate">{member.aregolandId}</div>
                     </div>
                     <div className="flex items-center gap-1 shrink-0">
                       {isKidMarked && (
