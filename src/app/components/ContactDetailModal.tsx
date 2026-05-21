@@ -3,7 +3,7 @@ import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
 import * as AlertDialog from "@radix-ui/react-alert-dialog";
 import {
   X, MessageCircle, Phone, Video, Calendar, Mail, MapPin,
-  Users, User, Shield, Crown, Briefcase, ListPlus, Check, Trash2, Ban
+  Users, User, Shield, Crown, Briefcase, ListPlus, Check, Trash2, Ban, Copy
 } from "lucide-react";
 import { useState, useEffect, useRef } from "react";
 import { useTranslation } from 'react-i18next';
@@ -28,9 +28,11 @@ export function ContactDetailModal({ contact, onClose, onUpdateContact, tabs, on
   const [showListSelector, setShowListSelector] = useState(false);
   const [comingSoon, setComingSoon] = useState<string | null>(null);
   const [showRemoveConfirm, setShowRemoveConfirm] = useState(false);
+  const [idCopied, setIdCopied] = useState(false);
   // 1021t: Pro-Gruppe Toggle Anruf-Knöpfe verstecken in Listen-Ansichten.
   const [groupHideCalls, setGroupHideCalls] = useState(false);
   const comingSoonTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const copyTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   // Kategorien = alle Tabs außer "Alle"
   const categoryTabs = tabs.filter(t => t.id !== 'all');
@@ -46,12 +48,21 @@ export function ContactDetailModal({ contact, onClose, onUpdateContact, tabs, on
       setShowListSelector(false);
       setComingSoon(null);
       setShowRemoveConfirm(false);
+      setIdCopied(false);
       return;
     }
     if (contact.type === "group") {
       setGroupHideCalls(getGroupSettings(contact.id).hideCallButtons);
     }
   }, [contact]);
+
+  const handleCopyId = () => {
+    if (!contact) return;
+    navigator.clipboard?.writeText(contact.id);
+    setIdCopied(true);
+    if (copyTimer.current) clearTimeout(copyTimer.current);
+    copyTimer.current = setTimeout(() => setIdCopied(false), 2000);
+  };
 
   if (!contact) return null;
 
@@ -137,6 +148,26 @@ export function ContactDetailModal({ contact, onClose, onUpdateContact, tabs, on
                 })}
               </div>
             </div>
+
+            {/* 1271c: Aregoland-ID — nur bei Einzel-Kontakten, in Listen unterdrückt, hier sichtbar. */}
+            {!isGroup && (
+              <div className="w-full bg-blue-900/10 border border-blue-500/20 rounded-xl p-3 mb-6 flex flex-col items-center text-center">
+                <span className="text-blue-400 text-[10px] font-bold uppercase tracking-wider mb-1">
+                  {t('contactDetail.aregolandId')}
+                </span>
+                <div className="flex items-center gap-2">
+                  <span className="text-sm font-mono font-semibold tracking-wider text-white break-all">{contact.id}</span>
+                  <button
+                    onClick={handleCopyId}
+                    className="p-1.5 text-blue-400 hover:text-white hover:bg-blue-500/20 rounded-lg transition-colors focus-visible:ring-2 focus-visible:ring-blue-500 outline-none"
+                    title={t('profile.copyId')}
+                    aria-label={t('profile.copyId')}
+                  >
+                    {idCopied ? <Check size={16} /> : <Copy size={16} />}
+                  </button>
+                </div>
+              </div>
+            )}
 
             {/* Actions */}
             <div className="flex flex-col items-center mb-8 gap-3">

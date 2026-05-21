@@ -220,7 +220,8 @@
     "addBirthday": "Geburtstag hinzufügen",
     "addManager": "Verwalter hinzufügen",
     "groupHideCalls": "Anruf-Knöpfe in Listen verbergen",
-    "groupHideCallsDesc": "Anruf und Video erscheinen dann nur im Detail-Bildschirm der Gruppe — zwei Klicks statt einer."
+    "groupHideCallsDesc": "Anruf und Video erscheinen dann nur im Detail-Bildschirm der Gruppe — zwei Klicks statt einer.",
+    "aregolandId": "Aregoland ID"
   },
   "tabModal": {
     "title": "Reiter bearbeiten",
@@ -2850,7 +2851,10 @@
       "owner": "Gründerin",
       "admin": "Admin",
       "member": "Mitglied"
-    }
+    },
+    "memberTitle": "Mitglied",
+    "aregolandId": "Aregoland ID",
+    "openChatBtn": "Chat öffnen"
   },
   "childLock": {
     "addContactTitle": "Geschütztes Konto",

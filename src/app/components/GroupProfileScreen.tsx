@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
   ArrowLeft, MessageCircle, Phone, Video, Pencil, Check, X, UserPlus,
-  Users as UsersIcon, Crown, Shield, LogOut, Search, Trash2,
+  Users as UsersIcon, Crown, Shield, LogOut, Search, Trash2, Copy,
 } from "lucide-react";
 import * as AlertDialog from "@radix-ui/react-alert-dialog";
 import { ImageWithFallback } from "@/app/components/ImageWithFallback";
@@ -59,6 +59,8 @@ export default function GroupProfileScreen({
   const [removeConfirm, setRemoveConfirm] = useState<GroupMember | null>(null);
   const [leaveConfirm, setLeaveConfirm] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
+  // 1271c: Member-Detail-Sheet — Tap auf Mitglied öffnet erst Detail (ID + Rolle), Chat folgt aus dem Sheet.
+  const [detailMember, setDetailMember] = useState<GroupMember | null>(null);
 
   useEffect(() => {
     const off = subscribeGroupMembersChanged((id) => {
@@ -267,7 +269,7 @@ export default function GroupProfileScreen({
                   className="flex items-center gap-3 px-3 py-2.5 hover:bg-gray-800/60 transition-colors"
                 >
                   <button
-                    onClick={() => { if (!isMe) onOpenMember(m); }}
+                    onClick={() => { if (!isMe) setDetailMember(m); }}
                     disabled={isMe}
                     className="flex items-center gap-3 flex-1 min-w-0 text-left disabled:cursor-default"
                   >
@@ -358,6 +360,13 @@ export default function GroupProfileScreen({
         onPick={handleAddMember}
       />
 
+      {/* 1271c: Member-Detail-Sheet — zeigt Aregoland-ID + Aktionen. */}
+      <MemberDetailSheet
+        member={detailMember}
+        onClose={() => setDetailMember(null)}
+        onOpenChat={(m) => { setDetailMember(null); onOpenMember(m); }}
+      />
+
       {/* Mitglied entfernen — Confirm */}
       <AlertDialog.Root open={!!removeConfirm} onOpenChange={(open) => !open && setRemoveConfirm(null)}>
         <AlertDialog.Portal>
@@ -407,6 +416,101 @@ export default function GroupProfileScreen({
           </AlertDialog.Content>
         </AlertDialog.Portal>
       </AlertDialog.Root>
+    </div>
+  );
+}
+
+// ── Member-Detail-Sheet ───────────────────────────────────────────────────
+
+interface MemberDetailSheetProps {
+  member: GroupMember | null;
+  onClose: () => void;
+  onOpenChat: (member: GroupMember) => void;
+}
+
+function MemberDetailSheet({ member, onClose, onOpenChat }: MemberDetailSheetProps) {
+  const { t } = useTranslation();
+  const [copied, setCopied] = useState(false);
+
+  useEffect(() => {
+    if (!member) setCopied(false);
+  }, [member]);
+
+  if (!member) return null;
+
+  const RoleIcon = member.role === "owner" ? Crown : member.role === "admin" ? Shield : null;
+  const roleLabel = t(`groupProfile.role.${member.role ?? "member"}`);
+
+  const handleCopy = () => {
+    navigator.clipboard?.writeText(member.aregolandId);
+    setCopied(true);
+    setTimeout(() => setCopied(false), 2000);
+  };
+
+  return (
+    <div
+      className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-end sm:items-center justify-center"
+      onClick={onClose}
+      role="dialog"
+      aria-modal="true"
+      aria-label={t("groupProfile.memberTitle")}
+    >
+      <div
+        className="w-full sm:w-[420px] bg-gray-900 border border-gray-800 rounded-t-2xl sm:rounded-2xl shadow-2xl"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <header className="px-4 py-3 flex items-center justify-between border-b border-gray-800">
+          <h3 className="text-base font-bold">{t("groupProfile.memberTitle")}</h3>
+          <button
+            onClick={onClose}
+            className="p-1.5 text-gray-400 hover:text-white hover:bg-white/10 rounded-full focus-visible:ring-2 focus-visible:ring-blue-500 outline-none"
+            aria-label={t("common.cancel")}
+          >
+            <X size={20} />
+          </button>
+        </header>
+
+        <div className="px-6 py-6 flex flex-col items-center text-center">
+          <div className="w-20 h-20 rounded-full overflow-hidden bg-gradient-to-br from-blue-600 to-blue-400 flex items-center justify-center shadow-lg mb-3">
+            {member.avatar ? (
+              <ImageWithFallback src={member.avatar} alt={member.displayName} className="w-full h-full object-cover" />
+            ) : (
+              <span className="text-2xl font-bold select-none">{getInitials(member.displayName)}</span>
+            )}
+          </div>
+          <h4 className="text-lg font-bold text-white flex items-center gap-2">
+            {member.displayName}
+            {RoleIcon && <RoleIcon size={16} className={member.role === "owner" ? "text-yellow-400" : "text-blue-300"} />}
+          </h4>
+          <p className="text-xs text-gray-500 mt-0.5">{roleLabel}</p>
+
+          {/* Aregoland-ID */}
+          <div className="w-full mt-5 bg-blue-900/10 border border-blue-500/20 rounded-xl p-3 flex flex-col items-center">
+            <span className="text-blue-400 text-[10px] font-bold uppercase tracking-wider mb-1">
+              {t("groupProfile.aregolandId")}
+            </span>
+            <div className="flex items-center gap-2">
+              <span className="text-sm font-mono font-semibold tracking-wider text-white break-all">{member.aregolandId}</span>
+              <button
+                onClick={handleCopy}
+                className="p-1.5 text-blue-400 hover:text-white hover:bg-blue-500/20 rounded-lg transition-colors focus-visible:ring-2 focus-visible:ring-blue-500 outline-none"
+                title={t("profile.copyId")}
+                aria-label={t("profile.copyId")}
+              >
+                {copied ? <Check size={16} /> : <Copy size={16} />}
+              </button>
+            </div>
+          </div>
+
+          <button
+            onClick={() => onOpenChat(member)}
+            className="w-full mt-5 py-3 px-4 bg-blue-600 hover:bg-blue-500 text-white rounded-xl font-medium flex items-center justify-center gap-2 transition-colors focus-visible:ring-2 focus-visible:ring-blue-300 outline-none"
+          >
+            <MessageCircle size={18} />
+            {t("groupProfile.openChatBtn")}
+          </button>
+        </div>
+      </div>
     </div>
   );
 }
