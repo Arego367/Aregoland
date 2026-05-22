@@ -11,7 +11,6 @@ import {
   RefreshCw,
   Circle,
   Info,
-  ShieldAlert,
   AlertOctagon,
   Star,
   Cloud,
@@ -295,58 +294,6 @@ export default function DevicesTab({ onBack, onNavigateFsk }: DevicesTabProps) {
       <div className="flex-1 overflow-y-auto p-4">
         <div className="max-w-lg mx-auto space-y-4">
 
-          {/* Hinweis-Text für „Neues Gerät hinzufügen" */}
-          <div className="bg-blue-500/10 border border-blue-500/30 rounded-2xl p-5 space-y-2">
-            <div className="flex items-start gap-3">
-              <Smartphone size={20} className="text-blue-400 shrink-0 mt-0.5" />
-              <div className="space-y-1">
-                <p className="text-sm font-medium text-blue-100">Neues Gerät hinzufügen</p>
-                <p className="text-xs text-blue-100/80 leading-relaxed">
-                  Auf dem neuen Gerät die Aregoland-App öffnen, „Konto wiederherstellen" wählen und denselben EUDI-Hash eingeben. Die Wahl „Dieses Gerät hinzufügen" verknüpft es hier in der Liste.
-                </p>
-              </div>
-            </div>
-          </div>
-
-          {/* Aufgabe 1175b: Einmalige Empfehlung „Always-Online-Gerät als Hauptgerät".
-              Schließbar via X; nach Dismiss kommt der Banner nicht zurück. */}
-          {mainDeviceBannerVisible && (
-            <div className="bg-purple-500/10 border border-purple-500/30 rounded-2xl p-4">
-              <div className="flex items-start gap-3">
-                <Star size={18} className="text-purple-300 shrink-0 mt-0.5" />
-                <div className="flex-1 space-y-1">
-                  <p className="text-sm font-medium text-purple-100">Hauptgerät wählen</p>
-                  <p className="text-xs text-purple-100/80 leading-relaxed">
-                    Empfehlung: markiere das Gerät als Hauptgerät, das meistens online ist (z.B. PC zuhause). Das Hauptgerät trägt die Schlüssel für deine verschlüsselten Raum-Chats — wenn es selten online ist, müssen andere Mitglieder länger warten.
-                  </p>
-                </div>
-                <button
-                  onClick={dismissMainDeviceBanner}
-                  className="p-1 text-purple-300/70 hover:text-purple-100"
-                  aria-label="Hinweis schließen"
-                >
-                  <X size={14} />
-                </button>
-              </div>
-            </div>
-          )}
-
-          {/* Software-Schlüssel-Banner: aktuelles Gerät hat keinen Hardware-Bound-Key.
-              Auto-Hide ab Sub e Phase 2 (1074a), sobald keyMaterial nicht 'software'. */}
-          {(!ownIdentity?.keyMaterial || ownIdentity.keyMaterial === 'software') && (
-            <div className="bg-amber-500/10 border border-amber-500/30 rounded-2xl p-4">
-              <div className="flex items-start gap-3">
-                <ShieldAlert size={18} className="text-amber-400 shrink-0 mt-0.5" />
-                <div className="space-y-1">
-                  <p className="text-sm font-medium text-amber-100">Dieses Gerät nutzt einen Software-Schlüssel</p>
-                  <p className="text-xs text-amber-100/80 leading-relaxed">
-                    Diebstahl-Schutz ist reduziert — der private Schlüssel liegt im Browser-Storage und kann beim Geräte-Auslesen extrahiert werden. Auf der Aregoland-Android-App entsteht der Hardware-Schlüssel automatisch (StrongBox/TEE); im Browser kannst du beim nächsten Geräte-Hinzufügen-Flow „Mit Hardware-Schlüssel sichern" anhaken (WebAuthn / Touch ID / Windows Hello).
-                  </p>
-                </div>
-              </div>
-            </div>
-          )}
-
           {error && (
             <div className="bg-red-500/10 border border-red-500/30 rounded-2xl p-3 text-sm text-red-300">
               {error}
@@ -601,6 +548,44 @@ export default function DevicesTab({ onBack, onNavigateFsk }: DevicesTabProps) {
                   </div>
                 );
               })}
+            </div>
+          )}
+
+          {/* Hinweis-Text für „Neues Gerät hinzufügen". Aras-Linie 1290:
+              Geräte oben, Hinweise unter der Liste. */}
+          <div className="bg-blue-500/10 border border-blue-500/30 rounded-2xl p-5 space-y-2">
+            <div className="flex items-start gap-3">
+              <Smartphone size={20} className="text-blue-400 shrink-0 mt-0.5" />
+              <div className="space-y-1">
+                <p className="text-sm font-medium text-blue-100">Neues Gerät hinzufügen</p>
+                <p className="text-xs text-blue-100/80 leading-relaxed">
+                  Auf dem neuen Gerät die Aregoland-App öffnen, „Konto wiederherstellen" wählen und denselben EUDI-Hash eingeben. Die Wahl „Dieses Gerät hinzufügen" verknüpft es hier in der Liste.
+                </p>
+              </div>
+            </div>
+          </div>
+
+          {/* Aufgabe 1175b: Einmalige Empfehlung „Always-Online-Gerät als Hauptgerät".
+              Schließbar via X; nach Dismiss kommt der Banner nicht zurück.
+              Aufgabe 1290: unter die Geräte-Liste verschoben. */}
+          {mainDeviceBannerVisible && (
+            <div className="bg-purple-500/10 border border-purple-500/30 rounded-2xl p-4">
+              <div className="flex items-start gap-3">
+                <Star size={18} className="text-purple-300 shrink-0 mt-0.5" />
+                <div className="flex-1 space-y-1">
+                  <p className="text-sm font-medium text-purple-100">Hauptgerät wählen</p>
+                  <p className="text-xs text-purple-100/80 leading-relaxed">
+                    Empfehlung: markiere das Gerät als Hauptgerät, das meistens online ist (z.B. PC zuhause). Das Hauptgerät trägt die Schlüssel für deine verschlüsselten Raum-Chats — wenn es selten online ist, müssen andere Mitglieder länger warten.
+                  </p>
+                </div>
+                <button
+                  onClick={dismissMainDeviceBanner}
+                  className="p-1 text-purple-300/70 hover:text-purple-100"
+                  aria-label="Hinweis schließen"
+                >
+                  <X size={14} />
+                </button>
+              </div>
             </div>
           )}
 
