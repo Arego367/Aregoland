@@ -7,7 +7,7 @@ import {
   Info, Check, X, GripVertical, UserPlus, Crown, Eye, ChevronDown, ChevronUp,
   Pin, ThumbsUp, MessageSquare, Megaphone, Newspaper, Send, Lock, Layers,
   Paperclip, Mic, Play, Pause, Download, AtSign, Image as ImageIcon, FileText, Square,
-  Search, Tag, CheckCircle2, Hammer, Sparkles, Map, ArrowUpDown, SortAsc, EyeOff, Camera, RotateCcw, Copy, LogOut, Phone, Video,
+  Search, Tag, CheckCircle2, Hammer, Sparkles, Map as MapIcon, ArrowUpDown, SortAsc, EyeOff, Camera, RotateCcw, Copy, LogOut, Phone, Video,
   ClipboardList, Filter, Bell, BellOff, BarChart3, ListChecks, Rss, Euro,
   Flag, AlertTriangle, Smile, Unlock, Network, Ban, HardDrive
 } from "lucide-react";
@@ -5180,7 +5180,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                 return (
                   <div className="bg-gray-800/50 border border-gray-700/50 rounded-xl p-5">
                     <h3 className="text-sm font-bold mb-4 flex items-center gap-2">
-                      <Map size={14} className="text-purple-400" /> Roadmap
+                      <MapIcon size={14} className="text-purple-400" /> Roadmap
                     </h3>
 
                     <div className="relative space-y-4 pl-6 before:absolute before:left-[7px] before:top-2 before:bottom-2 before:w-[2px] before:bg-gradient-to-b before:from-emerald-500 before:via-amber-500 before:to-purple-500">
