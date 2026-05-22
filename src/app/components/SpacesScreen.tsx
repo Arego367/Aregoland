@@ -5430,77 +5430,81 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
         }}
       />
       <div className="flex flex-col h-screen w-full bg-gray-900 text-white font-sans">
-        {/* Header with gradient banner + centered icon */}
-        <div className={`relative ${activeTab === "overview" ? "h-36" : "h-20"} shrink-0 bg-gradient-to-br ${selectedSpace.color} transition-all`}>
-          <div className="absolute inset-0 bg-gradient-to-b from-gray-900/30 to-gray-900 pointer-events-none" />
-          <button
-            onClick={() => activeTab === "overview" ? setView("list") : setActiveTab("overview")}
-            className="absolute top-4 left-4 p-2 bg-black/40 backdrop-blur-md rounded-full text-white z-20"
-            aria-label={t('common.back')}
-          >
-            <ArrowLeft size={20} />
-          </button>
-          {/* Aufgabe 1301: Zentrierter Plus-Knopf im Haus-Detail-Header — öffnet
-              den Raum-Erstellungs-Flow für das aktuell offene Haus. Gleiches
-              visuelles Pattern wie der Plus-Knopf in der Haus-Liste-View (dort
-              öffnet er den „neues Haus erstellen"-Flow). Nur sichtbar für
-              Gründer/Admins; bei fehlender Berechtigung disabled mit Tooltip. */}
-          {activeTab === "overview" && (() => {
-            const canCreateRoom = myDetailRole === "founder" || myDetailRole === "admin";
-            return (
-              <button
-                onClick={() => {
+        {/* Aufgabe 1304: Haus-Detail-Header über AppHeader — gleiche Linie wie
+            Haus-Liste, Menschen, Settings. Pfeil-zurück links, Plus-Knopf in
+            der Mitte (Raum erstellen, kontext-abhängig zur Stufe — 1301),
+            Suche-Lupe + Mein-Konto-Avatar rechts. Haus-Avatar klein vor dem
+            Titel, Gradient als Header-Hintergrund. Kein freistehender Banner
+            mehr. */}
+        {(() => {
+          const canCreateRoom = myDetailRole === "founder" || myDetailRole === "admin";
+          const onBackDetail = () => activeTab === "overview" ? setView("list") : setActiveTab("overview");
+          const headerTitle = activeTab === "overview"
+            ? selectedSpace.name
+            : activeTab === "members"
+              ? `${selectedSpace.members.length} ${t('spaces.members')}`
+              : activeTab === "status"
+                ? t('spaces.absenceStatusBoard')
+                : t(`spaces.tab_${activeTab}`);
+          const titleIconNode = appearance.icon?.type === "image"
+            ? <img src={appearance.icon.value} className="w-8 h-8 rounded-lg object-cover" alt="" aria-hidden="true" />
+            : appearance.icon?.type === "emoji"
+              ? <div className="w-8 h-8 rounded-lg bg-white/20 backdrop-blur-sm flex items-center justify-center text-lg" aria-hidden="true">{appearance.icon.value}</div>
+              : <div className="w-8 h-8 rounded-lg bg-white/20 backdrop-blur-sm flex items-center justify-center text-sm font-bold text-white" aria-hidden="true">{(selectedSpace.name[0] ?? "").toUpperCase()}</div>;
+          return (
+            <AppHeader
+              title={headerTitle}
+              onBack={onBackDetail}
+              onOpenProfile={onOpenProfile}
+              onOpenQRCode={onOpenQRCode}
+              onOpenSettings={onOpenSettings}
+              onOpenHelp={onOpenHelp}
+              titleIcon={titleIconNode}
+              bgClassName={`bg-gradient-to-br ${selectedSpace.color}`}
+              action={activeTab === "overview" ? {
+                icon: Plus,
+                label: t('spaces.createRoomInHouse'),
+                onClick: () => {
                   if (!canCreateRoom) return;
                   setRoomName("");
                   setRoomMemberIds(new Set());
                   setPendingParentRoomId(null);
                   setShowCreateRoom(true);
-                }}
-                disabled={!canCreateRoom}
-                aria-disabled={!canCreateRoom}
-                title={canCreateRoom ? t('spaces.createRoomInHouse') : t('spaces.createRoomNoPermission')}
-                aria-label={canCreateRoom ? t('spaces.createRoomInHouse') : t('spaces.createRoomNoPermission')}
-                className={`absolute top-4 left-1/2 -translate-x-1/2 z-20 flex items-center justify-center min-w-[44px] min-h-[44px] rounded-full text-white transition-all focus-visible:ring-2 focus-visible:ring-blue-500 ${
-                  canCreateRoom
-                    ? "bg-blue-600 hover:bg-blue-500"
-                    : "bg-gray-700/60 backdrop-blur-md text-gray-400 cursor-not-allowed"
-                }`}
-              >
-                <Plus size={20} aria-hidden="true" />
-              </button>
-            );
-          })()}
-          {/* Aufgabe 1293: Anruf-Einstieg im Haus-Header entfernt — Anrufe gehören in Raum-Kontext (Channel-Header) oder Mitglieder-Liste.
-              Der Aktive-Anruf-Hinweis bleibt, damit Mitglieder den Call auch aus der Übersicht heraus verlassen können, wenn er bereits läuft. */}
-          {activeTab === "overview" && spaceCallState === "active" && (
-            <div className="absolute top-4 right-4 z-20">
-              <button
-                onClick={handleLeaveSpaceCall}
-                className="flex items-center gap-1.5 px-3 py-1.5 bg-green-600 text-white text-xs font-medium rounded-full animate-pulse"
-              >
-                <Phone size={14} />
-                <span>{t("spaceCall.activeParticipants", { count: spaceCallParticipants.length + 1 })}</span>
-              </button>
-            </div>
-          )}
-          {/* Centered Icon — nur auf Übersicht */}
-          {activeTab === "overview" && (
-            <div className="absolute inset-0 flex items-center justify-center z-0 -mt-4">
-              {appearance.icon?.type === "image" ? (
-                <img src={appearance.icon.value} className="w-20 h-20 rounded-xl object-cover" />
-              ) : appearance.icon?.type === "emoji" ? (
-                <div className="w-20 h-20 rounded-xl bg-white/15 backdrop-blur-sm flex items-center justify-center text-4xl">{appearance.icon.value}</div>
-              ) : (
-                <div className="w-20 h-20 rounded-xl bg-white/15 backdrop-blur-sm flex items-center justify-center text-3xl font-bold text-white">{(selectedSpace.name[0] ?? "").toUpperCase()}</div>
-              )}
-            </div>
-          )}
-          <div className="absolute bottom-0 left-0 p-4 w-full z-10">
-            <h1 className={`font-bold ${activeTab === "overview" ? "text-2xl" : "text-lg ml-10"}`}>
-              {activeTab === "overview" ? selectedSpace.name : activeTab === "members" ? `${selectedSpace.members.length} ${t('spaces.members')}` : activeTab === "status" ? t('spaces.absenceStatusBoard') : t(`spaces.tab_${activeTab}`)}
-            </h1>
-          </div>
-        </div>
+                },
+                disabled: !canCreateRoom,
+                disabledLabel: t('spaces.createRoomNoPermission'),
+              } : undefined}
+              rightExtra={
+                <>
+                  {/* 1293: Aktiver-Call-Hinweis nur in overview — Mitglieder können den laufenden Call verlassen. */}
+                  {activeTab === "overview" && spaceCallState === "active" && (
+                    <button
+                      onClick={handleLeaveSpaceCall}
+                      aria-label={t("spaceCall.activeParticipants", { count: spaceCallParticipants.length + 1 })}
+                      className="flex items-center gap-1.5 px-3 py-1.5 bg-green-600 text-white text-xs font-medium rounded-full animate-pulse focus-visible:ring-2 focus-visible:ring-blue-500"
+                    >
+                      <Phone size={14} aria-hidden="true" />
+                      <span>{t("spaceCall.activeParticipants", { count: spaceCallParticipants.length + 1 })}</span>
+                    </button>
+                  )}
+                  {/* 1304: Lupe — springt zurück zur Haus-Liste mit aktiver Suche. Analog zum Settings-Pattern (`onOpenSearch`), weil der Detail-View kein eigener Such-Korpus ist (Kachel-Grid, kein durchsuchbares Verzeichnis). */}
+                  <button
+                    onClick={() => {
+                      setView("list");
+                      setSearchOpen(true);
+                      setTimeout(() => searchInputRef.current?.focus(), 100);
+                    }}
+                    aria-label={t('spaces.searchHouseList')}
+                    title={t('spaces.searchHouseList')}
+                    className="p-2 rounded-full min-w-[44px] min-h-[44px] flex items-center justify-center text-gray-200 hover:text-white hover:bg-white/10 transition-colors focus-visible:ring-2 focus-visible:ring-blue-500"
+                  >
+                    <Search size={18} aria-hidden="true" />
+                  </button>
+                </>
+              }
+            />
+          );
+        })()}
 
         {/* Tab Content */}
         <div className="flex-1 overflow-y-auto p-4">

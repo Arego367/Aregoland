@@ -2090,6 +2090,7 @@
     "createRoomInHouse": "Raum im Haus erstellen",
     "createRoomInParent": "Raum in „{{parent}}\" erstellen",
     "createRoomNoPermission": "Nur Gründer und Admins können Räume anlegen",
+    "searchHouseList": "Häuser durchsuchen",
     "createRoomTitleHouse": "Raum erstellen in {{house}}",
     "createRoomTitleParent": "Raum erstellen in {{parent}}",
     "createRoomName": "Name des Raums",
