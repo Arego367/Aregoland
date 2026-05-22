@@ -984,7 +984,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   const bannerFileRef = useRef<HTMLInputElement>(null);
 
   // Detail
-  const [activeTab, setActiveTab] = useState<"overview" | "news" | "chats" | "tasks" | "events" | "members" | "profile" | "settings" | "world" | "myRooms" | "status" | "timetable" | "privacy" | "reports" | "organigram">("overview");
+  const [activeTab, setActiveTab] = useState<"overview" | "news" | "chats" | "tasks" | "events" | "members" | "settings" | "world" | "myRooms" | "status" | "timetable" | "privacy" | "reports" | "organigram">("overview");
 
   // 1222d: Sub-Tab im geöffneten Raum — Kanäle oder Haus-Wolke. Wir merken
   // uns die Wahl pro Session, damit Raum-Wechsel sie nicht zurücksetzen.
@@ -1007,8 +1007,8 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   );
 
   // Kachel-Grid Reihenfolge
-  type TileId = "news" | "chats" | "tasks" | "events" | "members" | "profile" | "settings" | "world" | "myRooms" | "status" | "timetable" | "reports" | "organigram" | "reportAbsence" | "createBookingSlots";
-  const TILE_DEFAULTS: TileId[] = ["reportAbsence", "createBookingSlots", "news", "chats", "tasks", "events", "myRooms", "timetable", "status", "members", "organigram", "reports", "profile", "settings", "world"];
+  type TileId = "news" | "chats" | "tasks" | "events" | "members" | "settings" | "world" | "myRooms" | "status" | "timetable" | "reports" | "organigram" | "reportAbsence" | "createBookingSlots";
+  const TILE_DEFAULTS: TileId[] = ["reportAbsence", "createBookingSlots", "news", "chats", "tasks", "events", "myRooms", "timetable", "status", "members", "organigram", "reports", "settings", "world"];
   const loadTileOrder = (spaceId: string): TileId[] => {
     try {
       const raw: TileId[] = JSON.parse(localStorage.getItem(`aregoland_space_tiles_${spaceId}`) ?? "[]");
@@ -5529,7 +5529,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
           )}
           <div className="absolute bottom-0 left-0 p-4 w-full z-10">
             <h1 className={`font-bold ${activeTab === "overview" ? "text-2xl" : "text-lg ml-10"}`}>
-              {activeTab === "overview" || activeTab === "profile" ? selectedSpace.name : activeTab === "members" ? `${selectedSpace.members.length} ${t('spaces.members')}` : activeTab === "status" ? t('spaces.absenceStatusBoard') : t(`spaces.tab_${activeTab}`)}
+              {activeTab === "overview" ? selectedSpace.name : activeTab === "members" ? `${selectedSpace.members.length} ${t('spaces.members')}` : activeTab === "status" ? t('spaces.absenceStatusBoard') : t(`spaces.tab_${activeTab}`)}
             </h1>
           </div>
         </div>
@@ -5741,7 +5741,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
               const canSeeAnySettings = isFounderOrAdmin || !!overviewCustomRole?.permissions.viewSettings;
               const canViewAbsence = isFounderOrAdmin || !!overviewCustomRole?.permissions.viewAbsenceDetails;
               // Aufgabe 1170c: Feature-Flags blenden die zugehörigen Kacheln aus.
-              // `chats`/`members`/`profile`/`settings`/`world` sind Pflicht-Funktionen
+              // `chats`/`members`/`settings`/`world` sind Pflicht-Funktionen
               // und kennen keinen Feature-Toggle.
               const spaceFeatures = selectedSpace.features ?? ALL_FEATURES_ON;
               // 1171b: Reports-Tab — sichtbar wenn das aktuelle Mitglied
@@ -5828,10 +5828,6 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                 members: {
                   icon: Users, color: "text-green-400", gradient: "from-green-600 to-emerald-500",
                   label: t('spaces.tab_members'), desc: `${selectedSpace.members.length} Mitglieder`,
-                },
-                profile: {
-                  icon: User, color: "text-purple-400", gradient: "from-purple-600 to-fuchsia-500",
-                  label: selectedSpace.name, desc: t('spaces.tab_profile_desc'),
                 },
                 settings: {
                   icon: Settings, color: "text-gray-400", gradient: "from-gray-600 to-gray-500",
@@ -7579,270 +7575,6 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                     </button>
                   )}
                 </div>
-              );
-            })()}
-
-            {/* ── PROFIL TAB ── */}
-            {activeTab === "profile" && !spacePayMemberBlocked && (() => {
-              const myMember = selectedSpace.members.find(m => m.aregolandId === identity?.aregolandId);
-              const myRole = myMember?.role ?? "guest";
-              // Founder and Admin can always be network helper
-              const canBeNetworkHelper = myRole === "founder" || myRole === "admin";
-              const relayKey = `aregoland_relay_${selectedSpace.id}`;
-              const mobileDataKey = `aregoland_relay_mobile_${selectedSpace.id}`;
-              const NOTIF_STORAGE = "aregoland_space_notifications";
-              type NotifMode = "all" | "mute" | "none";
-              type NotifConfig = { mode: NotifMode; messages: boolean; events: boolean; news: boolean; calls: boolean; mentions: boolean; newMembers: boolean };
-              const defaultNotif: NotifConfig = { mode: "all", messages: true, events: true, news: true, calls: true, mentions: true, newMembers: true };
-              const loadNotif = (): NotifConfig => {
-                try { const all = JSON.parse(localStorage.getItem(NOTIF_STORAGE) ?? "{}"); return { ...defaultNotif, ...(all[selectedSpace.id] ?? {}) }; }
-                catch { return defaultNotif; }
-              };
-              const saveNotif = (cfg: NotifConfig) => {
-                try { const all = JSON.parse(localStorage.getItem(NOTIF_STORAGE) ?? "{}"); all[selectedSpace.id] = cfg; localStorage.setItem(NOTIF_STORAGE, JSON.stringify(all)); }
-                catch { /* ignore */ }
-              };
-              const notif = loadNotif();
-              // 1172c: Belohnungs-Bilanz für mein eigenes Profil — sichtbar wenn
-              // ich in diesem Raum als Kind markiert bin (Familien-/Schul-Räume).
-              // `myMember.is_child` (4.11) kommt aus dem Server-Sync und wird per
-              // ODER mit der Eltern-Markierung kombiniert.
-              const showMyRewards = identity && isProtectedChildInRoom(selectedSpace.id, identity.aregolandId, myMember?.is_child);
-              const myRewardBalance = showMyRewards
-                ? getRewardBalance(selectedSpace.id, identity!.aregolandId)
-                : null;
-              return (
-                <>
-                  {/* Avatar + Name */}
-                  <div className="flex flex-col items-center text-center space-y-3">
-                    <div className="w-20 h-20 rounded-full bg-gradient-to-br from-blue-600 to-blue-400 flex items-center justify-center text-2xl font-bold text-white">
-                      {(memberDisplayName(myMember!, selectedSpace)[0] ?? "?").toUpperCase()}
-                    </div>
-                    <div>
-                      <div className="text-lg font-bold">{memberDisplayName(myMember!, selectedSpace)}</div>
-                      {myMember?.spaceNickname && <div className="text-xs text-gray-400">@{myMember.spaceNickname}</div>}
-                    </div>
-                    {/* Role badge */}
-                    <div className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-lg text-xs font-bold ${ROLE_COLORS[myRole as SpaceRole]?.bg ?? "bg-gray-700/50"} ${ROLE_COLORS[myRole as SpaceRole]?.text ?? "text-gray-400"}`}>
-                      <Shield size={12} />
-                      {t(`spaces.role_${myRole}`)}
-                    </div>
-                  </div>
-
-                  {/* 1172c: Belohnungs-Karte für Kind-Mitglieder. */}
-                  {showMyRewards && myRewardBalance && (
-                    <div className="bg-amber-500/10 border border-amber-500/30 rounded-xl p-4">
-                      <div className="flex items-center gap-2 mb-3">
-                        <span className="text-amber-300 text-base" aria-hidden="true">⭐</span>
-                        <h3 className="text-sm font-bold text-amber-200">{t('spaces.rewards.title')}</h3>
-                      </div>
-                      <div className="grid grid-cols-3 gap-2 text-center">
-                        <div className="bg-gray-900/40 rounded-lg p-2">
-                          <div className="text-lg font-bold text-amber-300" aria-hidden="true">⭐ {myRewardBalance.stars}</div>
-                          <div className="text-[10px] text-gray-400 uppercase tracking-wider">{t('spaces.rewards.stars')}</div>
-                        </div>
-                        <div className="bg-gray-900/40 rounded-lg p-2">
-                          <div className="text-lg font-bold text-amber-200">{myRewardBalance.points}</div>
-                          <div className="text-[10px] text-gray-400 uppercase tracking-wider">{t('spaces.rewards.points')}</div>
-                        </div>
-                        <div className="bg-gray-900/40 rounded-lg p-2">
-                          <div className="text-lg font-bold text-orange-300" aria-hidden="true">🔥 {myRewardBalance.streak}</div>
-                          <div className="text-[10px] text-gray-400 uppercase tracking-wider">{t('spaces.rewards.streak')}</div>
-                        </div>
-                      </div>
-                      <p className="text-[10px] text-amber-200/70 mt-3 text-center">
-                        {t('spaces.rewards.starsHint', { perStar: POINTS_PER_STAR })}
-                      </p>
-                    </div>
-                  )}
-
-                  {/* Spitzname im Space */}
-                  <div className="bg-gray-800/50 rounded-xl border border-gray-700/50 p-4 space-y-2">
-                    <label className="text-xs font-medium text-gray-400">{t('spaces.spaceNickname')}</label>
-                    <input
-                      type="text"
-                      defaultValue={myMember?.spaceNickname ?? ""}
-                      placeholder={t('spaces.spaceNicknamePlaceholder')}
-                      onBlur={e => {
-                        const val = e.target.value.trim();
-                        if (val !== (myMember?.spaceNickname ?? "")) {
-                          updateSpace({
-                            ...selectedSpace,
-                            members: selectedSpace.members.map(m =>
-                              m.aregolandId === identity?.aregolandId ? { ...m, spaceNickname: val || undefined } : m
-                            ),
-                          });
-                          onShowToast?.(t('spaces.nicknameSaved'), "info");
-                        }
-                      }}
-                      onKeyDown={e => { if (e.key === "Enter") (e.target as HTMLInputElement).blur(); }}
-                      className="w-full bg-gray-900/50 border border-gray-700 rounded-xl px-3 py-2.5 text-sm text-white placeholder-gray-600 focus:outline-none focus:border-blue-500 transition-all"
-                    />
-                    {selectedSpace.identityRule === "nickname_only" && !myMember?.spaceNickname && (
-                      <p className="text-[10px] text-amber-400">{t('spaces.nicknameRequired')}</p>
-                    )}
-                    {/* Toggle: Spitzname anzeigen — nur bei "mixed" und wenn Spitzname vorhanden */}
-                    {selectedSpace.identityRule === "mixed" && myMember?.spaceNickname && (
-                      <div className="flex items-center justify-between mt-2 pt-2 border-t border-gray-700/30">
-                        <span className="text-xs text-gray-400">{t('spaces.showNickname')}</span>
-                        <button
-                          onClick={() => {
-                            updateSpace({
-                              ...selectedSpace,
-                              members: selectedSpace.members.map(m =>
-                                m.aregolandId === identity?.aregolandId ? { ...m, useNickname: !m.useNickname } : m
-                              ),
-                            });
-                            onShowToast?.(t('spaces.nicknameSaved'), "info");
-                          }}
-                          className={`relative w-10 h-5 rounded-full transition-colors ${myMember.useNickname ? "bg-blue-600" : "bg-gray-700"}`}>
-                          <div className={`absolute top-0.5 left-0.5 w-4 h-4 rounded-full bg-white transition-transform ${myMember.useNickname ? "translate-x-5" : "translate-x-0"}`} />
-                        </button>
-                      </div>
-                    )}
-                    {selectedSpace.identityRule === "real_name" && myMember?.spaceNickname && (
-                      <p className="text-[10px] text-gray-600">{t('spaces.realNameEnforced')}</p>
-                    )}
-                  </div>
-
-                  {/* Netzwerk-Helfer — nur wenn Rolle es erlaubt */}
-                  {canBeNetworkHelper && (
-                    <div className="bg-blue-500/10 border border-blue-500/20 rounded-xl p-3">
-                      <p className="text-[11px] text-blue-200/80 leading-relaxed">{t('spaces.networkHelperProfileHint')}</p>
-                    </div>
-                  )}
-                  {canBeNetworkHelper && (() => {
-                    const isOnMobile = 'connection' in navigator && (navigator as any).connection?.type === 'cellular';
-                    const helperActive = localStorage.getItem(relayKey) !== "off" && !isOnMobile;
-                    const mobileDataAllowed = localStorage.getItem(mobileDataKey) === "on";
-                    const effectiveActive = localStorage.getItem(relayKey) !== "off" && (!isOnMobile || mobileDataAllowed);
-                    return (
-                      <div className="bg-gray-800/50 rounded-xl border border-gray-700/50 p-4 space-y-3">
-                        <div className="flex items-center justify-between">
-                          <div>
-                            <div className="text-sm font-medium">{t('spaces.networkHelperActive')}</div>
-                            <div className="text-xs text-gray-500 mt-0.5">{t('spaces.networkHelperDesc')}</div>
-                          </div>
-                          <button
-                            onClick={() => {
-                              const current = localStorage.getItem(relayKey) !== "off";
-                              localStorage.setItem(relayKey, current ? "off" : "on");
-                              updateSpace({ ...selectedSpace });
-                            }}
-                            className={`w-11 h-6 rounded-full transition-colors relative ${localStorage.getItem(relayKey) !== "off" ? "bg-blue-600" : "bg-gray-700"}`}
-                          >
-                            <div className={`w-5 h-5 rounded-full bg-white absolute top-0.5 transition-transform ${localStorage.getItem(relayKey) !== "off" ? "translate-x-5" : "translate-x-0.5"}`} />
-                          </button>
-                        </div>
-
-                        {/* Mobile Daten Toggle */}
-                        {localStorage.getItem(relayKey) !== "off" && (
-                          <div className="flex items-center justify-between pt-1 border-t border-gray-700/30">
-                            <div>
-                              <div className="text-xs font-medium text-gray-300">{t('spaces.useMobileData')}</div>
-                              <div className="text-[10px] text-gray-600 mt-0.5">{t('spaces.useMobileDataDesc')}</div>
-                            </div>
-                            <button
-                              onClick={() => {
-                                const current = localStorage.getItem(mobileDataKey) === "on";
-                                // Warnung bei manuellem Aktivieren auf Mobilfunk
-                                if (!current && isOnMobile) {
-                                  if (!confirm(t('spaces.mobileDataManualWarning'))) return;
-                                }
-                                localStorage.setItem(mobileDataKey, current ? "off" : "on");
-                                updateSpace({ ...selectedSpace });
-                              }}
-                              className={`w-9 h-5 rounded-full transition-colors relative ${mobileDataAllowed ? "bg-blue-600" : "bg-gray-700"}`}
-                            >
-                              <div className={`w-4 h-4 rounded-full bg-white absolute top-0.5 transition-transform ${mobileDataAllowed ? "translate-x-4" : "translate-x-0.5"}`} />
-                            </button>
-                          </div>
-                        )}
-
-                        {/* Mobile Daten erkannt Warnung */}
-                        {isOnMobile && !mobileDataAllowed && localStorage.getItem(relayKey) !== "off" && (
-                          <div className="bg-yellow-500/10 border border-yellow-500/20 rounded-lg p-2.5">
-                            <p className="text-[11px] text-yellow-300/80 leading-relaxed">{t('spaces.mobileDataDetected')}</p>
-                          </div>
-                        )}
-
-                        {/* Deaktiviert Warnung */}
-                        {localStorage.getItem(relayKey) === "off" && (
-                          <div className="bg-yellow-500/10 border border-yellow-500/20 rounded-lg p-2.5">
-                            <p className="text-[11px] text-yellow-300/80 leading-relaxed">{t('spaces.networkHelperOffWarning')}</p>
-                          </div>
-                        )}
-                      </div>
-                    );
-                  })()}
-
-                  {/* Space-Benachrichtigungen */}
-                  <div className="bg-gray-800/50 rounded-xl border border-gray-700/50 overflow-hidden">
-                    <div className="p-4 pb-3">
-                      <div className="text-sm font-bold mb-3">{t('spaces.spaceNotifications')}</div>
-                      {/* Modus */}
-                      <div className="flex gap-1.5">
-                        {(["all", "mute", "none"] as NotifMode[]).map(mode => (
-                          <button key={mode}
-                            onClick={() => { const n = { ...notif, mode }; saveNotif(n); updateSpace({ ...selectedSpace }); }}
-                            className={`flex-1 py-2 rounded-lg text-xs font-medium transition-all ${
-                              notif.mode === mode ? "bg-blue-600/20 text-blue-400 ring-1 ring-blue-500/50" : "bg-gray-800 text-gray-500 hover:bg-gray-700"
-                            }`}>
-                            {t(`spaces.notifMode_${mode}`)}
-                          </button>
-                        ))}
-                      </div>
-                    </div>
-
-                    {/* Einzelne Toggles — nur wenn nicht "Keine" */}
-                    {notif.mode !== "none" && (
-                      <div className="border-t border-gray-700/50">
-                        {(["messages", "events", "news", "calls", "mentions", "newMembers"] as const).map(key => (
-                          <div key={key} className="flex items-center justify-between px-4 py-2.5 border-b border-gray-700/30 last:border-0">
-                            <div className="flex items-center gap-2">
-                              <span className="text-xs text-gray-300">{t(`spaces.notif_${key}`)}</span>
-                              {key === "mentions" && (
-                                <span className="text-[9px] px-1.5 py-0.5 rounded bg-green-500/15 text-green-400 font-medium">{t('spaces.notifRecommended')}</span>
-                              )}
-                            </div>
-                            <button
-                              onClick={() => { const n = { ...notif, [key]: !notif[key] }; saveNotif(n); updateSpace({ ...selectedSpace }); }}
-                              className={`w-9 h-5 rounded-full transition-colors relative ${notif[key] ? "bg-blue-600" : "bg-gray-700"}`}
-                            >
-                              <div className={`w-4 h-4 rounded-full bg-white absolute top-0.5 transition-transform ${notif[key] ? "translate-x-4" : "translate-x-0.5"}`} />
-                            </button>
-                          </div>
-                        ))}
-                      </div>
-                    )}
-                  </div>
-
-                  {/* Space austreten — nur für Nicht-Gründer */}
-                  {myRole !== "founder" && (
-                    <button
-                      onClick={() => {
-                        if (!confirm(t('spaces.leaveConfirm'))) return;
-                        if (!selectedSpace || !identity) return;
-                        // Mitglied entfernen
-                        const updated = {
-                          ...selectedSpace,
-                          members: selectedSpace.members.filter(m => m.aregolandId !== identity.aregolandId),
-                        };
-                        // Space lokal löschen (nicht nur Mitglied entfernen)
-                        const list = spaces.filter(s => s.id !== selectedSpace.id);
-                        setSpaces(list);
-                        saveSpaces(list);
-                        setSelectedSpace(null);
-                        setView("list");
-                        onShowToast?.(t('spaces.leftSpace'), "info");
-                      }}
-                      className="w-full flex items-center justify-center gap-2 py-3 mt-4 text-red-400 text-sm font-medium hover:bg-red-500/10 rounded-xl transition-colors border border-red-500/20"
-                    >
-                      <LogOut size={16} />
-                      {t('spaces.leaveSpace')}
-                    </button>
-                  )}
-                </>
               );
             })()}
 

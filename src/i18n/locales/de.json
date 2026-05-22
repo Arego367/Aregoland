@@ -2118,8 +2118,6 @@
     "subroomNoSelfAccessTitle": "Du siehst diesen Raum nicht",
     "subroomNoSelfAccessBody": "Der Standard-Kanal des Raums hat keine Lese-Rollen — also auch nicht für dich. Du legst ihn an, kannst die Inhalte aber erst sehen, wenn du dir in den Kanal-Einstellungen Zugriff zuweist.",
     "subroomCreateAnyway": "Trotzdem erstellen",
-    "tab_profile": "Profil",
-    "tab_profile_desc": "Deine Einstellungen für dieses Haus",
     "spaceNotifications": "Benachrichtigungen",
     "spaceNotificationsDesc": "Benachrichtigungen für dieses Haus ein/aus",
     "rolesAndPermissions": "Rollen & Rechte",
