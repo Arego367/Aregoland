@@ -259,7 +259,7 @@ export default function AppSettingsTab({ onBack }: AppSettingsTabProps) {
     { id: "menschen", label: t('dashboard.menschen'), leading: iconBadgeBlue(Users) },
     { id: "calendar", label: t('dashboard.calendar'), leading: iconBadgeBlue(Calendar) },
     { id: "spaces", label: t('dashboard.spacesLabel'), leading: iconBadgeBlue(LayoutGrid) },
-    { id: "connect", label: t('dashboard.connect'), leading: iconBadgeBlue(HeartHandshake) },
+    { id: "connect", label: t('dashboard.discover'), leading: iconBadgeBlue(HeartHandshake) },
     { id: "cloud", label: t('dashboard.cloud'), leading: iconBadgeBlue(Cloud) },
     { id: "world", label: t('dashboard.world'), leading: iconBadgeBlue(Globe), disabled: true, disabledHint: "(bald)" },
   ];

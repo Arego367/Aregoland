@@ -570,15 +570,6 @@
     "backupImportReloadNeeded": "The app will reload to apply changes.",
     "backupItems": "{{count}} entries",
     "backupSize": "{{size}}",
-    "cloudBackup": "Cloud Backup",
-    "cloudBackupDesc": "Automatic encrypted backup in the cloud (Hetzner, DE).",
-    "cloudBackupNow": "Backup now",
-    "cloudBackupUploading": "Uploading...",
-    "cloudBackupSuccess": "Cloud backup successfully created!",
-    "cloudBackupFailed": "Cloud backup failed. Please try again later.",
-    "cloudBackupAboRequired": "Cloud backup is only available with an active subscription.",
-    "cloudBackupLastAt": "Last backup: {{date}}",
-    "cloudBackupAutoHint": "Your backup is automatically updated every 24 hours.",
     "chatOptIn": "Include chats in backup",
     "chatOptInDesc": "If enabled, chat history will be automatically saved with every cloud backup and manual export.",
     "chatOptInEnabled": "Chat history will be saved",
@@ -601,7 +592,8 @@
     "extraStorageActivate": "Activate",
     "extraStorageChange": "Change plan",
     "extraStoragePerMonth": "{{price}} EUR/month",
-    "extraStorageFree": "Free"
+    "extraStorageFree": "Free",
+    "softBlockScope_world-post": "Innlegg i verden"
   },
   "calendar": {
     "title": "Dag",
@@ -1290,5 +1282,12 @@
       "bodyOld1": "Hei, sugen på «{{title}}» i dag? Det er ukevis siden.",
       "bodyOld2": "Lyst til å ta fatt på «{{title}}»? Har ligget en stund."
     }
+  },
+  "betaWelcome": {
+    "title": "Velkommen til Aregoland!",
+    "paragraph1": "Utviklingsversjon for vurdering. P2P-plattform med aldersbasert barnebeskyttelse og EUDI-identitetsverifisering.",
+    "feedbackPrefix": "Tilbakemelding velkommen — ",
+    "supportLink": "Hjelp-/støttechat",
+    "dismissButton": "Forstått"
   }
 }

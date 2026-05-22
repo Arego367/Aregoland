@@ -570,15 +570,6 @@
     "backupImportReloadNeeded": "The app will reload to apply changes.",
     "backupItems": "{{count}} entries",
     "backupSize": "{{size}}",
-    "cloudBackup": "Cloud Backup",
-    "cloudBackupDesc": "Automatic encrypted backup in the cloud (Hetzner, DE).",
-    "cloudBackupNow": "Backup now",
-    "cloudBackupUploading": "Uploading...",
-    "cloudBackupSuccess": "Cloud backup successfully created!",
-    "cloudBackupFailed": "Cloud backup failed. Please try again later.",
-    "cloudBackupAboRequired": "Cloud backup is only available with an active subscription.",
-    "cloudBackupLastAt": "Last backup: {{date}}",
-    "cloudBackupAutoHint": "Your backup is automatically updated every 24 hours.",
     "chatOptIn": "Include chats in backup",
     "chatOptInDesc": "If enabled, chat history will be automatically saved with every cloud backup and manual export.",
     "chatOptInEnabled": "Chat history will be saved",
@@ -601,7 +592,8 @@
     "extraStorageActivate": "Activate",
     "extraStorageChange": "Change plan",
     "extraStoragePerMonth": "{{price}} EUR/month",
-    "extraStorageFree": "Free"
+    "extraStorageFree": "Free",
+    "softBlockScope_world-post": "Publier dans le monde"
   },
   "calendar": {
     "title": "Jour",
@@ -1290,5 +1282,12 @@
       "bodyOld1": "Hé, envie de « {{title}} » aujourd’hui ? Ça fait des semaines.",
       "bodyOld2": "Tu veux tenter « {{title}} » ? Ça traîne depuis un moment."
     }
+  },
+  "betaWelcome": {
+    "title": "Bienvenue sur Aregoland !",
+    "paragraph1": "Aperçu de développement. Plateforme P2P avec protection des enfants par classification d'âge et vérification d'identité EUDI.",
+    "feedbackPrefix": "Vos retours sont bienvenus — ",
+    "supportLink": "Chat d'aide/de support",
+    "dismissButton": "Compris"
   }
 }

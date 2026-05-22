@@ -570,15 +570,6 @@
     "backupImportReloadNeeded": "The app will reload to apply changes.",
     "backupItems": "{{count}} entries",
     "backupSize": "{{size}}",
-    "cloudBackup": "Cloud Backup",
-    "cloudBackupDesc": "Automatic encrypted backup in the cloud (Hetzner, DE).",
-    "cloudBackupNow": "Backup now",
-    "cloudBackupUploading": "Uploading...",
-    "cloudBackupSuccess": "Cloud backup successfully created!",
-    "cloudBackupFailed": "Cloud backup failed. Please try again later.",
-    "cloudBackupAboRequired": "Cloud backup is only available with an active subscription.",
-    "cloudBackupLastAt": "Last backup: {{date}}",
-    "cloudBackupAutoHint": "Your backup is automatically updated every 24 hours.",
     "chatOptIn": "Include chats in backup",
     "chatOptInDesc": "If enabled, chat history will be automatically saved with every cloud backup and manual export.",
     "chatOptInEnabled": "Chat history will be saved",
@@ -601,7 +592,8 @@
     "extraStorageActivate": "Activate",
     "extraStorageChange": "Change plan",
     "extraStoragePerMonth": "{{price}} EUR/month",
-    "extraStorageFree": "Free"
+    "extraStorageFree": "Free",
+    "softBlockScope_world-post": "Pubblikar fid-dinja"
   },
   "calendar": {
     "title": "Jum",
@@ -1290,5 +1282,12 @@
       "bodyOld1": "Hi, illum “{{title}}”? Ilu ġimġat.",
       "bodyOld2": "Tixtieq tagħfas fuq “{{title}}”? Ilu xi żmien hemm."
     }
+  },
+  "betaWelcome": {
+    "title": "Merħba f'Aregoland!",
+    "paragraph1": "Verżjoni ta' żvilupp għar-reviżjoni. Pjattaforma P2P bi protezzjoni tat-tfal ibbażata fuq l-età u verifika tal-identità EUDI.",
+    "feedbackPrefix": "Feedback merħba — ",
+    "supportLink": "Chat tal-għajnuna/appoġġ",
+    "dismissButton": "Fhimt"
   }
 }

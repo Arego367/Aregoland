@@ -75,12 +75,6 @@
     "invalidParentKey": "Invalid or expired code.",
     "childCreateError": "Error creating child account.",
     "createChildAccount": "Create child account",
-    "cloudBackupRestore": "Restore from cloud backup",
-    "cloudBackupRestoreDesc": "Load all data from your last cloud backup.",
-    "cloudBackupNotFound": "No account found with this EUDI hash.",
-    "cloudBackupNone": "No cloud backup available. Use file restore instead.",
-    "cloudBackupError": "Error loading cloud backup.",
-    "cloudBackupRestored": "Data successfully restored from cloud!",
     "onlineContactsTitle": "{{count}} contacts online",
     "onlineContactsHint": "These contacts are currently active in Aregoland and can reach you directly.",
     "restoredSpacesTitle": "{{count}} spaces restored",
@@ -431,15 +425,6 @@
     "backupImportReloadNeeded": "The app will reload to apply the changes.",
     "backupItems": "{{count}} items",
     "backupSize": "{{size}}",
-    "cloudBackup": "Cloud Backup",
-    "cloudBackupDesc": "Automatic encrypted backup in the cloud (Hetzner, DE).",
-    "cloudBackupNow": "Back up now",
-    "cloudBackupUploading": "Uploading...",
-    "cloudBackupSuccess": "Cloud backup created successfully!",
-    "cloudBackupFailed": "Cloud backup failed. Please try again later.",
-    "cloudBackupAboRequired": "Cloud backup is only available with an active subscription.",
-    "cloudBackupLastAt": "Last backup: {{date}}",
-    "cloudBackupAutoHint": "Your backup is automatically updated every 24 hours.",
     "chatOptIn": "Include chats in backup",
     "chatOptInDesc": "When enabled, chat histories are automatically included in every cloud backup and manual export.",
     "chatOptInEnabled": "Chat histories will be backed up",
@@ -668,7 +653,8 @@
     "subExtraStorageNone": "No extra storage active.",
     "subExtraStorageManage": "Manage storage",
     "storageManageLink": "Manage storage & subscription",
-    "storageManageLinkDesc": "Book or change extra storage under Subscription & Payment."
+    "storageManageLinkDesc": "Book or change extra storage under Subscription & Payment.",
+    "softBlockScope_world-post": "Posting in the world"
   },
   "calendar": {
     "title": "Day",
@@ -1453,5 +1439,12 @@
       "bodyOld1": "Hey, up for \"{{title}}\" today? It’s been weeks.",
       "bodyOld2": "Want to take a swing at \"{{title}}\"? It’s been a while."
     }
+  },
+  "betaWelcome": {
+    "title": "Welcome to Aregoland!",
+    "paragraph1": "Development preview. P2P platform with age-rated child protection and EUDI identity verification.",
+    "feedbackPrefix": "Feedback welcome — ",
+    "supportLink": "Help/Support Chat",
+    "dismissButton": "Got it"
   }
 }

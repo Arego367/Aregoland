@@ -49,12 +49,12 @@ export function markFirstSetupDone(aregolandId: string): void {
   }
 }
 
-// Plattform-Download-Pfade gemäß Card 10.13 (Aregoland-Apps-Ordner).
-// Hinter den `aregoland.eu/release/<plattform>/latest`-URLs steht ein
-// nginx-Rewrite, der auf das jeweils neueste Forgejo-Release-Artefakt
-// umleitet. Solange der Rewrite noch nicht live ist, fällt der Aufruf
-// in den SPA-Fallback — die Wizard-Strings erklären, dass die Builds
-// im Aregoland-Apps-Ordner liegen.
+// Plattform-Download-Pfade. Hinter den `aregoland.eu/release/<plattform>/latest`-URLs
+// steht ein nginx-Rewrite, der auf das jeweils neueste Forgejo-Release-Artefakt
+// umleitet. Solange der Rewrite noch nicht live ist, fällt der Aufruf in den
+// SPA-Fallback — der pcFooter verweist deshalb auf den Hilfe-Chat als Fallback.
+// Sobald der Apps-Ordner (Card 10.13 / 6.10) existiert, kann der pcFooter wieder
+// dorthin zeigen.
 const DESKTOP_DOWNLOAD_URLS = {
   windows: 'https://aregoland.eu/release/desktop-windows/latest',
   macos: 'https://aregoland.eu/release/desktop-macos/latest',
@@ -104,8 +104,7 @@ export function CloudFirstSetupWizard({
     try {
       window.open(url, '_blank', 'noopener,noreferrer');
     } catch {
-      // Pop-up-Blocker — der Flag-Setzschritt zählt trotzdem, der Nutzer kann den
-      // Link manuell aus dem Apps-Ordner ziehen.
+      // Pop-up-Blocker — der Flag-Setzschritt zählt trotzdem.
     }
     setStep('pick');
     onClose();

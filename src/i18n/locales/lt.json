@@ -571,15 +571,6 @@
     "backupImportReloadNeeded": "The app will reload to apply changes.",
     "backupItems": "{{count}} entries",
     "backupSize": "{{size}}",
-    "cloudBackup": "Cloud Backup",
-    "cloudBackupDesc": "Automatic encrypted backup in the cloud (Hetzner, DE).",
-    "cloudBackupNow": "Backup now",
-    "cloudBackupUploading": "Uploading...",
-    "cloudBackupSuccess": "Cloud backup successfully created!",
-    "cloudBackupFailed": "Cloud backup failed. Please try again later.",
-    "cloudBackupAboRequired": "Cloud backup is only available with an active subscription.",
-    "cloudBackupLastAt": "Last backup: {{date}}",
-    "cloudBackupAutoHint": "Your backup is automatically updated every 24 hours.",
     "chatOptIn": "Include chats in backup",
     "chatOptInDesc": "If enabled, chat history will be automatically saved with every cloud backup and manual export.",
     "chatOptInEnabled": "Chat history will be saved",
@@ -602,7 +593,8 @@
     "extraStorageActivate": "Activate",
     "extraStorageChange": "Change plan",
     "extraStoragePerMonth": "{{price}} EUR/month",
-    "extraStorageFree": "Free"
+    "extraStorageFree": "Free",
+    "softBlockScope_world-post": "Skelbimas pasaulyje"
   },
   "calendar": {
     "title": "Diena",
@@ -1291,5 +1283,12 @@
       "bodyOld1": "Sveikas, šiandien „{{title}}“? Jau savaites laukia.",
       "bodyOld2": "Gal imkis „{{title}}“? Jau kuris laikas."
     }
+  },
+  "betaWelcome": {
+    "title": "Sveiki atvykę į Aregolandą!",
+    "paragraph1": "Kūrimo peržiūra. P2P platforma su amžiumi paremta vaikų apsauga ir EUDI tapatybės patikra.",
+    "feedbackPrefix": "Atsiliepimai laukiami — ",
+    "supportLink": "Pagalbos / palaikymo pokalbis",
+    "dismissButton": "Supratau"
   }
 }
