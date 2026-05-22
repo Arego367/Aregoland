@@ -5348,8 +5348,6 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
 
   // ── DETAIL VIEW ──
   if (view === "detail" && selectedSpace) {
-    const tmpl = getTemplate(selectedSpace.template);
-    const appearance = loadAppearance(selectedSpace.id);
     // 1168 Sub c: Mitglieder-Sperre — bei suspended/deleted_pending nicht-Gründer
     // sehen statt des Tab-Inhalts nur das Sperr-Overlay.
     const spacePayState = ensureSpacePayState(selectedSpace);
@@ -5430,36 +5428,22 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
         }}
       />
       <div className="flex flex-col h-screen w-full bg-gray-900 text-white font-sans">
-        {/* Aufgabe 1304: Haus-Detail-Header über AppHeader — gleiche Linie wie
+        {/* Aufgabe 1304/1307: Haus-Detail-Header über AppHeader — gleiche Linie wie
             Haus-Liste, Menschen, Settings. Pfeil-zurück links, Plus-Knopf in
             der Mitte (Raum erstellen, kontext-abhängig zur Stufe — 1301),
-            Suche-Lupe + Mein-Konto-Avatar rechts. Haus-Avatar klein vor dem
-            Titel, Gradient als Header-Hintergrund. Kein freistehender Banner
-            mehr. */}
+            Suche-Lupe + Mein-Konto-Avatar rechts. 1307: Mini-Haus-Icon und
+            Title-Text raus — der haus-spezifische Gradient signalisiert
+            schon, in welchem Haus man ist. */}
         {(() => {
           const canCreateRoom = myDetailRole === "founder" || myDetailRole === "admin";
           const onBackDetail = () => activeTab === "overview" ? setView("list") : setActiveTab("overview");
-          const headerTitle = activeTab === "overview"
-            ? selectedSpace.name
-            : activeTab === "members"
-              ? `${selectedSpace.members.length} ${t('spaces.members')}`
-              : activeTab === "status"
-                ? t('spaces.absenceStatusBoard')
-                : t(`spaces.tab_${activeTab}`);
-          const titleIconNode = appearance.icon?.type === "image"
-            ? <img src={appearance.icon.value} className="w-8 h-8 rounded-lg object-cover" alt="" aria-hidden="true" />
-            : appearance.icon?.type === "emoji"
-              ? <div className="w-8 h-8 rounded-lg bg-white/20 backdrop-blur-sm flex items-center justify-center text-lg" aria-hidden="true">{appearance.icon.value}</div>
-              : <div className="w-8 h-8 rounded-lg bg-white/20 backdrop-blur-sm flex items-center justify-center text-sm font-bold text-white" aria-hidden="true">{(selectedSpace.name[0] ?? "").toUpperCase()}</div>;
           return (
             <AppHeader
-              title={headerTitle}
               onBack={onBackDetail}
               onOpenProfile={onOpenProfile}
               onOpenQRCode={onOpenQRCode}
               onOpenSettings={onOpenSettings}
               onOpenHelp={onOpenHelp}
-              titleIcon={titleIconNode}
               bgClassName={`bg-gradient-to-br ${selectedSpace.color}`}
               action={activeTab === "overview" ? {
                 icon: Plus,

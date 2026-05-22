@@ -4,7 +4,8 @@ import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
 import ProfileAvatar from "./ProfileAvatar";
 
 interface AppHeaderProps {
-  title: string;
+  /** Optional — when omitted, no title text is rendered (e.g. space-detail header where the gradient itself signals the house). */
+  title?: string;
   onBack: () => void;
   onOpenProfile: () => void;
   onOpenQRCode: () => void;
@@ -39,7 +40,7 @@ export default function AppHeader({ title, onBack, onOpenProfile, onOpenQRCode, 
           <ArrowLeft size={22} aria-hidden="true" />
         </button>
         {titleIcon && <div className="shrink-0">{titleIcon}</div>}
-        <h1 className="text-lg font-bold text-white truncate">{title}</h1>
+        {title && <h1 className="text-lg font-bold text-white truncate">{title}</h1>}
       </div>
 
       {/* Center: Primary action or custom center content */}
