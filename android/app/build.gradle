@@ -72,8 +72,8 @@ android {
         // aktuellen Build-Pfad). Jeder neue Upload muss strikt > 302 sein,
         // sonst 403 PERMISSION_DENIED. 400 laesst Luft fuer weitere
         // historische Track-Eintraege, die wir aus dem CI nicht sehen.
-        versionCode (System.getenv('AREGOLAND_VERSION_CODE')?.toInteger() ?: 500)
-        versionName '0.2.1'
+        versionCode (System.getenv('AREGOLAND_VERSION_CODE')?.toInteger() ?: 600)
+        versionName '0.2.2'
         buildConfigField 'boolean', 'FCM_AVAILABLE', hasGoogleServices.toString()
         buildConfigField 'String', 'WEBVIEW_URL', '"' + WEBVIEW_URL_PRODUCTION + '"'
     }
