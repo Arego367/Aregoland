@@ -1,8 +1,9 @@
 import { useState, useEffect } from "react";
 import { motion, AnimatePresence } from "motion/react";
-import { Calendar, Users, LayoutGrid, User, Settings, QrCode, HeartHandshake, Cloud, Globe, HelpCircle } from "lucide-react";
+import { Calendar, Users, LayoutGrid, User, Settings, QrCode, HeartHandshake, Cloud, Globe, HelpCircle, ShieldCheck } from "lucide-react";
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
 import { useTranslation } from 'react-i18next';
+import { loadFsk } from "@/app/auth/fsk";
 
 interface DashboardScreenProps {
   onNavigate: (screen: "menschen" | "calendar" | "community" | "discover" | "cloud") => void;
@@ -28,13 +29,30 @@ function loadAvatar(): { avatarBase64: string | null; initials: string } {
 export default function DashboardScreen({ onNavigate, onOpenProfile, onOpenQRCode, onOpenSettings, onOpenHelp, chatUnreadCount = 0 }: DashboardScreenProps) {
   const [avatar, setAvatar] = useState(loadAvatar);
   const [worldToast, setWorldToast] = useState(false);
+  const [fskUnverified, setFskUnverified] = useState(() => {
+    const fsk = loadFsk();
+    return !fsk?.verified;
+  });
 
   useEffect(() => {
     const refresh = () => setAvatar(loadAvatar());
+    const refreshFsk = () => { const fsk = loadFsk(); setFskUnverified(!fsk?.verified); };
     window.addEventListener("storage", refresh);
     window.addEventListener("aregoland-profile-updated", refresh);
-    return () => { window.removeEventListener("storage", refresh); window.removeEventListener("aregoland-profile-updated", refresh); };
+    window.addEventListener("storage", refreshFsk);
+    window.addEventListener("aregoland-fsk-updated", refreshFsk);
+    return () => {
+      window.removeEventListener("storage", refresh);
+      window.removeEventListener("aregoland-profile-updated", refresh);
+      window.removeEventListener("storage", refreshFsk);
+      window.removeEventListener("aregoland-fsk-updated", refreshFsk);
+    };
   }, []);
+
+  const openFskVerify = () => {
+    onOpenSettings();
+    setTimeout(() => window.dispatchEvent(new CustomEvent("aregoland-open-fsk")), 0);
+  };
   const { t } = useTranslation();
   const TILES = [
     {
@@ -158,6 +176,23 @@ export default function DashboardScreen({ onNavigate, onOpenProfile, onOpenQRCod
           </motion.div>
         )}
       </AnimatePresence>
+
+      {/* FSK-0-Banner — Aufgabe 1289: Kind/Erwachsener bestätigt sein Alter selbst über die EUDI-Verifizierungs-Karte (heute Mock-Hash). */}
+      {fskUnverified && (
+        <button
+          onClick={openFskVerify}
+          aria-label={t('dashboard.fskUnverifiedBannerAria')}
+          className="mx-4 mb-2 mt-1 rounded-2xl border border-orange-500/30 bg-orange-500/10 px-4 py-3 flex items-center gap-3 text-left hover:bg-orange-500/15 focus-visible:ring-2 focus-visible:ring-orange-400 transition-colors"
+        >
+          <div className="bg-orange-500/20 p-2 rounded-lg text-orange-400 shrink-0">
+            <ShieldCheck size={18} />
+          </div>
+          <div className="flex-1 min-w-0">
+            <p className="text-sm font-medium text-orange-200">{t('dashboard.fskUnverifiedBannerTitle')}</p>
+            <p className="text-xs text-orange-200/70 leading-snug">{t('dashboard.fskUnverifiedBannerHint')}</p>
+          </div>
+        </button>
+      )}
 
       {/* Grid Content */}
       <div className="flex-1 px-4 py-2 overflow-y-auto">

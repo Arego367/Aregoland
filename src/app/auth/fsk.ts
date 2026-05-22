@@ -48,6 +48,7 @@ export function loadFsk(): FskStatus | null {
 /** Speichert den FSK-Status. */
 export function saveFsk(fsk: FskStatus): void {
   localStorage.setItem(STORAGE_KEY, JSON.stringify(fsk));
+  try { window.dispatchEvent(new CustomEvent("aregoland-fsk-updated", { detail: fsk })); } catch { /* SSR / no DOM */ }
 }
 
 /** Gibt true zurueck wenn der Nutzer verifiziert ist. */

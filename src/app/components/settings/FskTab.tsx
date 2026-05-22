@@ -1,5 +1,5 @@
 import { useState, useMemo } from "react";
-import { ArrowLeft, ChevronDown, Shield, ShieldCheck, Check, Lock } from "lucide-react";
+import { ArrowLeft, ChevronDown, Shield, ShieldCheck, Check } from "lucide-react";
 import { loadIdentity } from "@/app/auth/identity";
 import { loadFsk, saveFsk, type FskStatus } from "@/app/auth/fsk";
 import { registerEudiHash, getEudiHash } from "@/app/auth/identity";
@@ -13,12 +13,9 @@ interface FskTabProps {
 export default function FskTab({ onBack, t, onFskUpdated }: FskTabProps) {
   const [fskSelectedLevel, setFskSelectedLevel] = useState<0 | 6 | 12 | 16 | 18 | null>(null);
   const [fskDropdownOpen, setFskDropdownOpen] = useState(false);
+  const [verifying, setVerifying] = useState(false);
 
   const identity = useMemo(() => loadIdentity(), []);
-  const isChildAccount = useMemo(() => {
-    try { const id = JSON.parse(localStorage.getItem("aregoland_identity") ?? "{}"); return id.is_child === true || id.accountType === "child"; }
-    catch { return false; }
-  }, []);
 
   const fsk = loadFsk();
   const currentEudiHash = getEudiHash();
@@ -29,9 +26,6 @@ export default function FskTab({ onBack, t, onFskUpdated }: FskTabProps) {
     { level: 16 as const, dot: "bg-orange-400", key: "fskOverview16", descKey: "fskOverview16Desc" },
     { level: 18 as const, dot: "bg-red-400", key: "fskOverview18", descKey: "fskOverview18Desc" },
   ];
-
-  // Force re-render after EUDI verification
-  const [, setRenderKey] = useState(0);
 
   return (
     <div className="flex flex-col h-screen w-full bg-gray-900 text-white font-sans">
@@ -147,12 +141,28 @@ export default function FskTab({ onBack, t, onFskUpdated }: FskTabProps) {
               </div>
 
               <button
-                onClick={() => {
+                onClick={async () => {
+                  if (verifying) return;
                   const hashInput = document.getElementById('eudi-hash-input') as HTMLInputElement;
                   const hash = hashInput?.value?.trim();
                   if (!hash) return;
                   const level = (fskSelectedLevel ?? fsk?.level ?? 6) as 6 | 12 | 16 | 18;
+                  setVerifying(true);
                   registerEudiHash(hash);
+                  let serverOk = false;
+                  // Server-Hochstufung: /fsk/eudi-upgrade akzeptiert verified_age,
+                  // berechnet daraus die FSK-Stufe (>=18→18, >=16→16, >=12→12, sonst 6).
+                  // Wir senden die gewählte Stufe direkt als verified_age — passt 1:1.
+                  if (identity) {
+                    try {
+                      const resp = await fetch('/fsk/eudi-upgrade', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ aregoland_id: identity.aregolandId, verified_age: level }),
+                      });
+                      serverOk = resp.ok;
+                    } catch { serverOk = false; }
+                  }
                   const updated: FskStatus = {
                     level,
                     verified: true,
@@ -163,16 +173,19 @@ export default function FskTab({ onBack, t, onFskUpdated }: FskTabProps) {
                   saveFsk(updated);
                   onFskUpdated?.();
                   const el = document.createElement('div');
-                  el.className = 'fixed top-4 left-1/2 -translate-x-1/2 z-50 bg-green-600 text-white px-5 py-2.5 rounded-xl shadow-2xl text-sm font-medium';
-                  el.textContent = t('settings.fskEudiVerifySuccess', { level });
+                  el.className = 'fixed top-4 left-1/2 -translate-x-1/2 z-50 px-5 py-2.5 rounded-xl shadow-2xl text-sm font-medium text-white ' + (serverOk ? 'bg-green-600' : 'bg-orange-600');
+                  el.textContent = serverOk
+                    ? t('settings.fskEudiVerifySuccess', { level })
+                    : t('settings.fskEudiVerifyOfflineNote', { level });
                   document.body.appendChild(el);
                   setTimeout(() => el.remove(), 3000);
-                  setRenderKey(k => k + 1);
+                  setVerifying(false);
                 }}
-                className="w-full bg-blue-600 hover:bg-blue-500 text-white font-medium py-3 px-4 rounded-xl transition-colors flex items-center justify-center gap-2"
+                disabled={verifying}
+                className="w-full bg-blue-600 hover:bg-blue-500 disabled:bg-gray-700 disabled:text-gray-400 text-white font-medium py-3 px-4 rounded-xl transition-colors flex items-center justify-center gap-2"
               >
                 <ShieldCheck size={18} />
-                {t('settings.fskEudiVerifyBtn')}
+                {verifying ? t('common.loading') : t('settings.fskEudiVerifyBtn')}
               </button>
             </div>
 
@@ -180,17 +193,6 @@ export default function FskTab({ onBack, t, onFskUpdated }: FskTabProps) {
               {t('settings.fskEudiVerifyHint')}
             </p>
           </div>
-
-          {/* Kind-Konto Hinweis */}
-          {isChildAccount && (
-            <div className="bg-orange-500/10 border border-orange-500/20 rounded-2xl p-4 flex gap-3">
-              <Lock size={18} className="text-orange-400 shrink-0 mt-0.5" />
-              <div className="text-sm text-orange-300/80">
-                <p className="font-medium">{t('settings.fskChildLocked')}</p>
-                <p className="text-xs text-gray-500 mt-1">{t('settings.fskChildLockedHint')}</p>
-              </div>
-            </div>
-          )}
 
         </div>
       </div>

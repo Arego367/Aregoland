@@ -439,11 +439,17 @@ export default function FamilyTab({ onBack, t, onFskUpdated }: FamilyTabProps) {
 
         <div className="flex-1 overflow-y-auto p-4">
           <div className="space-y-6 max-w-lg mx-auto">
-            <div className="bg-green-500/10 border border-green-500/20 rounded-2xl p-4 flex items-center gap-3">
-              <Shield size={20} className="text-green-400 shrink-0" />
-              <div>
-                <p className="text-sm font-medium text-green-400">FSK {childFsk} — {t('settings.childFskProtected')}</p>
-                <p className="text-xs text-gray-500">{t('settings.childFskUpgradeHint')}</p>
+            <div className="bg-green-500/10 border border-green-500/20 rounded-2xl p-4 space-y-2">
+              <div className="flex items-center gap-3">
+                <Shield size={20} className="text-green-400 shrink-0" />
+                <div>
+                  <p className="text-sm font-medium text-green-400">FSK {childFsk} — {t('settings.childFskProtected')}</p>
+                  <p className="text-xs text-gray-500">{t('settings.childFskUpgradeHint')}</p>
+                </div>
+              </div>
+              <div className="text-xs text-gray-400 leading-relaxed pl-8">
+                <p className="font-medium text-gray-300 mb-1">{t('settings.childFskSelfVerifyHelper')}</p>
+                <p>{t('settings.childFskSelfVerifyStep')}</p>
               </div>
             </div>
 

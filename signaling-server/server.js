@@ -15057,27 +15057,20 @@ const server = createServer(async (req, res) => {
         res.end(JSON.stringify({ error: 'guardian_settings_disabled', message: 'Kind hat Verwalter-Einstellungen deaktiviert' }));
         return;
       }
-      // FSK-Validierung bei Kategorie 'fsk'
+      // FSK-Kategorie: Aregoland-Linie (Aufgabe 1289) — der Verwalter hebt
+      // FSK nicht für das Kind hoch. Das Kind bestätigt seine Stufe selbst
+      // über /fsk/eudi-upgrade (heute Mock, später EUDI-Wallet). Der alte
+      // Verwalter-Pfad war auch vorher schon tot (validierte, schrieb nie
+      // fsk_stufe). Wir lehnen den Aufruf jetzt klar ab.
       if (kategorie === 'fsk') {
-        // Verwalter-FSK prüfen
-        const vRows = db.exec(`SELECT fsk_stufe FROM user_auth WHERE aregoland_id = ?`, [guardian_id]);
-        const guardianFsk = vRows.length && vRows[0].values.length ? vRows[0].values[0][0] : 6;
-        // payload_encrypted enthält bei FSK die gewünschte Stufe nicht im Klartext,
-        // aber aktion enthält die Stufe als 'fsk_upgrade_XX'
-        const targetFskMatch = aktion.match(/fsk_upgrade_(\d+)/);
-        if (targetFskMatch) {
-          const targetFsk = parseInt(targetFskMatch[1], 10);
-          if (targetFsk <= kindFsk) {
-            res.writeHead(400, { 'Content-Type': 'application/json' });
-            res.end(JSON.stringify({ error: 'fsk_no_downgrade', message: 'FSK kann nicht gesenkt werden' }));
-            return;
-          }
-          if (targetFsk > guardianFsk) {
-            res.writeHead(403, { 'Content-Type': 'application/json' });
-            res.end(JSON.stringify({ error: 'fsk_exceeds_guardian', message: 'FSK darf Verwalter-Stufe nicht überschreiten' }));
-            return;
-          }
-        }
+        // Referenz auf kindFsk: bewusst unbenutzt, weil keine Hochstufung erlaubt.
+        void kindFsk;
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({
+          error: 'fsk_not_supported_via_guardian',
+          message: 'FSK-Hochstufung läuft über /fsk/eudi-upgrade durch das Kind selbst.',
+        }));
+        return;
       }
       // Rate Limiting
       const rateCheck = checkGuardianRateLimit(guardian_id, kategorie);
