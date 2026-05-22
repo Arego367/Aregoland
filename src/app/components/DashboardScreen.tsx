@@ -4,6 +4,15 @@ import { Calendar, Users, LayoutGrid, User, Settings, QrCode, HeartHandshake, Cl
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
 import { useTranslation } from 'react-i18next';
 import { loadFsk } from "@/app/auth/fsk";
+import {
+  getActiveLocation,
+  loadCachedSnapshot,
+  refreshLocation,
+  startPolling,
+  weatherCodeEmoji,
+  type WeatherLocation,
+  type WeatherSnapshot,
+} from "@/app/lib/weather";
 
 interface DashboardScreenProps {
   onNavigate: (screen: "menschen" | "calendar" | "community" | "discover" | "cloud") => void;
@@ -11,6 +20,7 @@ interface DashboardScreenProps {
   onOpenQRCode: () => void;
   onOpenSettings: () => void;
   onOpenHelp?: () => void;
+  onOpenWeather?: () => void;
   chatUnreadCount?: number;
 }
 
@@ -26,12 +36,17 @@ function loadAvatar(): { avatarBase64: string | null; initials: string } {
   } catch { return { avatarBase64: null, initials: "" }; }
 }
 
-export default function DashboardScreen({ onNavigate, onOpenProfile, onOpenQRCode, onOpenSettings, onOpenHelp, chatUnreadCount = 0 }: DashboardScreenProps) {
+export default function DashboardScreen({ onNavigate, onOpenProfile, onOpenQRCode, onOpenSettings, onOpenHelp, onOpenWeather, chatUnreadCount = 0 }: DashboardScreenProps) {
   const [avatar, setAvatar] = useState(loadAvatar);
   const [worldToast, setWorldToast] = useState(false);
   const [fskUnverified, setFskUnverified] = useState(() => {
     const fsk = loadFsk();
     return !fsk?.verified;
+  });
+  const [weatherLoc, setWeatherLoc] = useState<WeatherLocation | null>(() => getActiveLocation());
+  const [weatherSnap, setWeatherSnap] = useState<WeatherSnapshot | null>(() => {
+    const loc = getActiveLocation();
+    return loc ? loadCachedSnapshot(loc.id) : null;
   });
 
   useEffect(() => {
@@ -48,6 +63,42 @@ export default function DashboardScreen({ onNavigate, onOpenProfile, onOpenQRCod
       window.removeEventListener("aregoland-fsk-updated", refreshFsk);
     };
   }, []);
+
+  // 1306: Wetter-Mini-Anzeige im Header. Aktiven Standort beobachten,
+  // Snapshot aus Cache zeigen, im Hintergrund refresh + Polling starten.
+  useEffect(() => {
+    const apply = () => {
+      const loc = getActiveLocation();
+      setWeatherLoc(loc);
+      setWeatherSnap(loc ? loadCachedSnapshot(loc.id) : null);
+    };
+    apply();
+    const onSnap = (e: Event) => {
+      const ev = e as CustomEvent<{ locationId: string }>;
+      const loc = getActiveLocation();
+      if (loc && ev.detail?.locationId === loc.id) {
+        setWeatherSnap(loadCachedSnapshot(loc.id));
+      }
+    };
+    window.addEventListener("aregoland-weather-locations-changed", apply);
+    window.addEventListener("aregoland-weather-active-changed", apply);
+    window.addEventListener("aregoland-weather-snapshot-changed", onSnap);
+    window.addEventListener("storage", apply);
+    return () => {
+      window.removeEventListener("aregoland-weather-locations-changed", apply);
+      window.removeEventListener("aregoland-weather-active-changed", apply);
+      window.removeEventListener("aregoland-weather-snapshot-changed", onSnap);
+      window.removeEventListener("storage", apply);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!weatherLoc) return;
+    // Cache zeigen, im Hintergrund frischen Forecast holen; Polling kümmert
+    // sich um den 15-Minuten-Takt.
+    refreshLocation(weatherLoc).then((snap) => setWeatherSnap(snap)).catch(() => {});
+    startPolling(weatherLoc.id);
+  }, [weatherLoc?.id]);
 
   const openFskVerify = () => {
     onOpenSettings();
@@ -98,14 +149,48 @@ export default function DashboardScreen({ onNavigate, onOpenProfile, onOpenQRCod
   return (
     <div className="flex flex-col h-screen w-full bg-gray-900 text-white font-sans overflow-hidden">
       {/* Header */}
-      <header className="px-6 py-6 flex items-center justify-between bg-gray-900 z-20">
-        <div>
-          <h1 className="text-2xl font-extrabold bg-clip-text text-transparent bg-gradient-to-r from-blue-400 to-blue-600">
-            {t('dashboard.welcome')}
-          </h1>
-          <p className="text-gray-400 text-sm">{t('dashboard.whatToDo')}</p>
-        </div>
-        
+      <header className="px-6 py-6 flex items-center justify-between bg-gray-900 z-20 gap-3">
+        {/* 1306: Wetter-Mini-Anzeige links — Klick öffnet WeatherScreen.
+            Fällt zurück auf Aufruf-Hinweis, wenn noch kein Standort gewählt ist. */}
+        <button
+          onClick={() => onOpenWeather?.()}
+          aria-label={
+            weatherLoc && weatherSnap
+              ? t('dashboard.weatherAriaWithData', {
+                  city: weatherLoc.name,
+                  temp: Math.round(weatherSnap.current.temperature),
+                })
+              : t('dashboard.weatherAriaSetup')
+          }
+          className="flex items-center gap-3 px-3 py-2 -ml-3 rounded-2xl text-left hover:bg-white/5 transition-colors min-h-[44px] focus-visible:ring-2 focus-visible:ring-blue-500 max-w-[70%]"
+        >
+          {weatherLoc && weatherSnap ? (
+            <>
+              <span className="text-3xl shrink-0" aria-hidden="true">
+                {weatherCodeEmoji(weatherSnap.current.weatherCode, weatherSnap.current.isDay)}
+              </span>
+              <div className="min-w-0">
+                <p className="text-xl font-bold text-white leading-tight">
+                  {Math.round(weatherSnap.current.temperature)}°
+                </p>
+                <p className="text-xs text-gray-400 truncate">{weatherLoc.name}</p>
+              </div>
+            </>
+          ) : (
+            <>
+              <span className="text-3xl shrink-0" aria-hidden="true">🌤️</span>
+              <div className="min-w-0">
+                <p className="text-sm font-bold text-white leading-tight">
+                  {t('dashboard.weatherTeaserTitle')}
+                </p>
+                <p className="text-xs text-gray-400 truncate">
+                  {t('dashboard.weatherTeaserHint')}
+                </p>
+              </div>
+            </>
+          )}
+        </button>
+
         <DropdownMenu.Root>
           <DropdownMenu.Trigger asChild>
             <button className="relative w-11 h-11 rounded-full overflow-hidden border-2 border-gray-700 hover:border-blue-500 transition-all focus:outline-none focus:ring-2 focus:ring-blue-500/50 cursor-pointer bg-gradient-to-br from-blue-600 to-blue-400 flex items-center justify-center">

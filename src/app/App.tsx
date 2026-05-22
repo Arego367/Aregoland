@@ -29,6 +29,7 @@ import QRCodeScreen from "@/app/components/QRCodeScreen";
 import SettingsScreen from "@/app/components/SettingsScreen";
 import HelpScreen from "@/app/components/HelpScreen";
 import DashboardScreen from "@/app/components/DashboardScreen";
+import WeatherScreen from "@/app/components/WeatherScreen";
 import ChildProfileScreen from "@/app/components/ChildProfileScreen";
 import MenschenScreen from "@/app/components/MenschenScreen";
 import { ContactDetailModal } from "@/app/components/ContactDetailModal";
@@ -228,12 +229,12 @@ function routeStrangerForChildLock(args: {
 }
 
 export default function App() {
-  const [currentScreen, setCurrentScreen] = useState<"welcome" | "dashboard" | "profile" | "qrcode" | "settings" | "help" | "childProfile" | "menschen" | "spaces" | "discover" | "chatConversation" | "groupProfile" | "cloud" | "calendar">(() => {
+  const [currentScreen, setCurrentScreen] = useState<"welcome" | "dashboard" | "profile" | "qrcode" | "settings" | "help" | "childProfile" | "menschen" | "spaces" | "discover" | "chatConversation" | "groupProfile" | "cloud" | "calendar" | "weather">(() => {
     // Sofort prüfen ob Identity existiert — kein Flash zum WelcomeScreen
     const hasIdentity = !!localStorage.getItem("aregoland_identity");
     return hasIdentity ? "dashboard" : "welcome";
   });
-  const [returnTo, setReturnTo] = useState<"dashboard" | "menschen" | "spaces" | "calendar" | "discover" | "cloud">("dashboard");
+  const [returnTo, setReturnTo] = useState<"dashboard" | "menschen" | "spaces" | "calendar" | "discover" | "cloud" | "weather">("dashboard");
   const [qrCodeMode, setQrCodeMode] = useState<"display" | "scan">("display");
   const [activeChatData, setActiveChatData] = useState<{ id: string; name: string; avatarUrl: string; isGroup: boolean; roomId: string } | null>(null);
   /** 1188: Aktuell offene Gruppen-Profil-Ansicht (groupId, Rückkehr-Screen). */
@@ -3698,6 +3699,7 @@ export default function App() {
           onOpenQRCode={() => navigateTo("qrcode")}
           onOpenSettings={() => navigateTo("settings")}
           onOpenHelp={openHelp}
+          onOpenWeather={() => setCurrentScreen("weather")}
         />
       )}
 
@@ -3972,6 +3974,15 @@ export default function App() {
       )}
       {currentScreen === "discover" && <DiscoverScreen onBack={() => setCurrentScreen("dashboard")} />}
       {currentScreen === "cloud" && <CloudScreen onBack={() => setCurrentScreen("dashboard")} />}
+      {currentScreen === "weather" && (
+        <WeatherScreen
+          onBack={() => setCurrentScreen("dashboard")}
+          onOpenProfile={() => navigateTo("profile")}
+          onOpenQRCode={() => navigateTo("qrcode")}
+          onOpenSettings={() => navigateTo("settings")}
+          onOpenHelp={openHelp}
+        />
+      )}
 
       {/* 1201: App-Level ContactDetailModal — Avatar-Tap auf Person aus
           MenschenScreen öffnet dieses Modal. Aktionen aus dem Modal

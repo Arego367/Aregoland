@@ -1,0 +1,563 @@
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
+import * as DropdownMenu from '@radix-ui/react-dropdown-menu';
+import { Plus, Home, MapPin, Locate, Search, Trash2, X } from 'lucide-react';
+import AppHeader from './AppHeader';
+import {
+  type WeatherLocation,
+  type WeatherSnapshot,
+  type GeocodingHit,
+  loadLocations,
+  saveLocations,
+  getActiveLocationId,
+  setActiveLocationId,
+  addLocation,
+  removeLocation,
+  loadCachedSnapshot,
+  refreshLocation,
+  geocode,
+  getCurrentPosition,
+  startPolling,
+  stopAllPolling,
+  weatherCodeLabel,
+  weatherCodeEmoji,
+} from '@/app/lib/weather';
+
+interface WeatherScreenProps {
+  onBack: () => void;
+  onOpenProfile: () => void;
+  onOpenQRCode: () => void;
+  onOpenSettings: () => void;
+  onOpenHelp?: () => void;
+}
+
+function formatHour(iso: string): string {
+  try {
+    const d = new Date(iso);
+    return d.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
+  } catch {
+    return iso;
+  }
+}
+
+function formatWeekday(iso: string): string {
+  try {
+    const d = new Date(iso);
+    return d.toLocaleDateString('de-DE', { weekday: 'short' });
+  } catch {
+    return iso;
+  }
+}
+
+function isToday(iso: string): boolean {
+  try {
+    const d = new Date(iso);
+    const now = new Date();
+    return (
+      d.getFullYear() === now.getFullYear() &&
+      d.getMonth() === now.getMonth() &&
+      d.getDate() === now.getDate()
+    );
+  } catch {
+    return false;
+  }
+}
+
+export default function WeatherScreen({
+  onBack,
+  onOpenProfile,
+  onOpenQRCode,
+  onOpenSettings,
+  onOpenHelp,
+}: WeatherScreenProps) {
+  const { t } = useTranslation();
+  const [locations, setLocations] = useState<WeatherLocation[]>(() => loadLocations());
+  const [activeId, setActiveIdState] = useState<string | null>(() => getActiveLocationId());
+  const [snapshot, setSnapshot] = useState<WeatherSnapshot | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [searchResults, setSearchResults] = useState<GeocodingHit[]>([]);
+  const [searching, setSearching] = useState(false);
+  const [searchKind, setSearchKind] = useState<'home' | 'manual'>('manual');
+  const searchAbortRef = useRef<AbortController | null>(null);
+
+  const active = useMemo(
+    () => locations.find((l) => l.id === activeId) ?? locations[0] ?? null,
+    [locations, activeId],
+  );
+
+  // Lokalen State mit Storage-Events synchron halten.
+  useEffect(() => {
+    const refresh = () => {
+      setLocations(loadLocations());
+      setActiveIdState(getActiveLocationId());
+    };
+    window.addEventListener('aregoland-weather-locations-changed', refresh);
+    window.addEventListener('aregoland-weather-active-changed', refresh);
+    window.addEventListener('storage', refresh);
+    return () => {
+      window.removeEventListener('aregoland-weather-locations-changed', refresh);
+      window.removeEventListener('aregoland-weather-active-changed', refresh);
+      window.removeEventListener('storage', refresh);
+    };
+  }, []);
+
+  // Snapshot für aktiven Standort laden — aus Cache und frisch.
+  useEffect(() => {
+    if (!active) {
+      setSnapshot(null);
+      return;
+    }
+    const cached = loadCachedSnapshot(active.id);
+    setSnapshot(cached);
+    setError(null);
+    setLoading(true);
+    refreshLocation(active)
+      .then((snap) => setSnapshot(snap))
+      .catch((err) => setError(err instanceof Error ? err.message : String(err)))
+      .finally(() => setLoading(false));
+    startPolling(active.id);
+    const onSnapshotChange = (e: Event) => {
+      const ev = e as CustomEvent<{ locationId: string }>;
+      if (ev.detail?.locationId === active.id) {
+        const fresh = loadCachedSnapshot(active.id);
+        if (fresh) setSnapshot(fresh);
+      }
+    };
+    window.addEventListener('aregoland-weather-snapshot-changed', onSnapshotChange);
+    return () => {
+      window.removeEventListener('aregoland-weather-snapshot-changed', onSnapshotChange);
+    };
+  }, [active]);
+
+  useEffect(() => () => stopAllPolling(), []);
+
+  // Such-Eingabe mit Debounce.
+  useEffect(() => {
+    if (!searchOpen || !searchQuery.trim()) {
+      setSearchResults([]);
+      return;
+    }
+    const handle = window.setTimeout(async () => {
+      searchAbortRef.current?.abort();
+      const ctrl = new AbortController();
+      searchAbortRef.current = ctrl;
+      setSearching(true);
+      try {
+        const results = await geocode(searchQuery.trim(), ctrl.signal);
+        setSearchResults(results);
+      } catch (err) {
+        if ((err as { name?: string }).name !== 'AbortError') {
+          console.warn('[weather] geocode failed', err);
+        }
+      } finally {
+        setSearching(false);
+      }
+    }, 300);
+    return () => window.clearTimeout(handle);
+  }, [searchQuery, searchOpen]);
+
+  const openSearch = (kind: 'home' | 'manual') => {
+    setSearchKind(kind);
+    setSearchQuery('');
+    setSearchResults([]);
+    setSearchOpen(true);
+  };
+
+  const pickHit = (hit: GeocodingHit) => {
+    const shortLabel = [hit.admin1, hit.country].filter(Boolean).join(', ') || undefined;
+    const entry = addLocation({
+      kind: searchKind,
+      name: hit.name,
+      shortLabel,
+      latitude: hit.latitude,
+      longitude: hit.longitude,
+      timezone: hit.timezone,
+    });
+    setActiveLocationId(entry.id);
+    setSearchOpen(false);
+  };
+
+  const useGps = async () => {
+    try {
+      const pos = await getCurrentPosition();
+      const entry = addLocation({
+        kind: 'gps',
+        name: t('weather.gpsLocationName'),
+        shortLabel: undefined,
+        latitude: pos.coords.latitude,
+        longitude: pos.coords.longitude,
+      });
+      setActiveLocationId(entry.id);
+    } catch (err) {
+      setError(t('weather.gpsError'));
+      console.warn('[weather] gps failed', err);
+    }
+  };
+
+  const handleRemove = (id: string) => {
+    removeLocation(id);
+    const remaining = loadLocations();
+    setLocations(remaining);
+    if (activeId === id) {
+      setActiveIdState(remaining[0]?.id ?? null);
+    }
+  };
+
+  return (
+    <div className="flex flex-col h-screen w-full bg-gray-900 text-white font-sans overflow-hidden">
+      <AppHeader
+        title={t('weather.title')}
+        onBack={onBack}
+        onOpenProfile={onOpenProfile}
+        onOpenQRCode={onOpenQRCode}
+        onOpenSettings={onOpenSettings}
+        onOpenHelp={onOpenHelp}
+        centerExtra={
+          <DropdownMenu.Root>
+            <DropdownMenu.Trigger asChild>
+              <button
+                aria-label={t('weather.addLocation')}
+                title={t('weather.addLocation')}
+                className="flex items-center gap-1.5 px-3 py-2 bg-blue-600 hover:bg-blue-500 text-white rounded-xl max-[480px]:rounded-full max-[480px]:p-2.5 transition-all text-sm font-medium min-w-[44px] min-h-[44px] justify-center shrink-0 focus-visible:ring-2 focus-visible:ring-blue-500"
+              >
+                <Plus size={18} aria-hidden="true" />
+                <span className="max-[480px]:hidden">{t('weather.addLocation')}</span>
+              </button>
+            </DropdownMenu.Trigger>
+            <DropdownMenu.Portal>
+              <DropdownMenu.Content
+                className="min-w-[220px] bg-gray-800 rounded-xl shadow-2xl p-2 border border-gray-700 z-50"
+                sideOffset={8}
+                align="center"
+              >
+                <DropdownMenu.Item
+                  onClick={() => openSearch('home')}
+                  className="group flex items-center gap-3 px-3 py-2.5 text-sm text-gray-200 rounded-lg hover:bg-blue-600 hover:text-white outline-none cursor-pointer transition-colors"
+                >
+                  <Home size={18} />
+                  <span className="font-medium">{t('weather.chooseHome')}</span>
+                </DropdownMenu.Item>
+                <DropdownMenu.Item
+                  onClick={() => openSearch('manual')}
+                  className="group flex items-center gap-3 px-3 py-2.5 text-sm text-gray-200 rounded-lg hover:bg-blue-600 hover:text-white outline-none cursor-pointer transition-colors"
+                >
+                  <MapPin size={18} />
+                  <span className="font-medium">{t('weather.addByPostalOrCity')}</span>
+                </DropdownMenu.Item>
+                <DropdownMenu.Item
+                  onClick={() => void useGps()}
+                  className="group flex items-center gap-3 px-3 py-2.5 text-sm text-gray-200 rounded-lg hover:bg-blue-600 hover:text-white outline-none cursor-pointer transition-colors"
+                >
+                  <Locate size={18} />
+                  <span className="font-medium">{t('weather.useGps')}</span>
+                </DropdownMenu.Item>
+              </DropdownMenu.Content>
+            </DropdownMenu.Portal>
+          </DropdownMenu.Root>
+        }
+        rightExtra={
+          <button
+            onClick={() => openSearch('manual')}
+            aria-label={t('weather.search')}
+            title={t('weather.search')}
+            className="p-2 rounded-full text-gray-300 hover:text-white hover:bg-white/10 transition-colors min-w-[44px] min-h-[44px] flex items-center justify-center focus-visible:ring-2 focus-visible:ring-blue-500"
+          >
+            <Search size={18} aria-hidden="true" />
+          </button>
+        }
+      />
+
+      {/* Standort-Reiter */}
+      {locations.length > 0 && (
+        <div className="flex gap-2 overflow-x-auto px-4 py-3 border-b border-gray-800 shrink-0">
+          {locations.map((loc) => {
+            const isActive = active?.id === loc.id;
+            const Icon = loc.kind === 'home' ? Home : loc.kind === 'gps' ? Locate : MapPin;
+            return (
+              <button
+                key={loc.id}
+                onClick={() => {
+                  setActiveLocationId(loc.id);
+                  setActiveIdState(loc.id);
+                }}
+                aria-pressed={isActive}
+                className={`flex items-center gap-2 px-3 py-2 rounded-xl text-sm font-medium whitespace-nowrap min-h-[44px] focus-visible:ring-2 focus-visible:ring-blue-500 ${
+                  isActive
+                    ? 'bg-blue-600 text-white'
+                    : 'bg-gray-800 text-gray-200 hover:bg-gray-700'
+                }`}
+              >
+                <Icon size={16} aria-hidden="true" />
+                <span>{loc.name}</span>
+                <span
+                  role="button"
+                  tabIndex={0}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    handleRemove(loc.id);
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.stopPropagation();
+                      e.preventDefault();
+                      handleRemove(loc.id);
+                    }
+                  }}
+                  aria-label={t('weather.removeLocation')}
+                  className="opacity-60 hover:opacity-100 cursor-pointer p-0.5 rounded focus-visible:ring-2 focus-visible:ring-blue-300"
+                >
+                  <Trash2 size={14} aria-hidden="true" />
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      )}
+
+      {/* Detail-Anzeige */}
+      <div className="flex-1 overflow-y-auto px-4 py-6">
+        {!active && (
+          <div className="max-w-md mx-auto text-center pt-12">
+            <p className="text-6xl mb-4" aria-hidden="true">🌤️</p>
+            <h2 className="text-xl font-bold text-gray-100 mb-2">{t('weather.empty.title')}</h2>
+            <p className="text-sm text-gray-400 mb-6 leading-relaxed">{t('weather.empty.body')}</p>
+            <div className="space-y-2">
+              <button
+                onClick={() => openSearch('home')}
+                className="w-full flex items-center justify-center gap-2 px-4 py-3 bg-blue-600 hover:bg-blue-500 text-white rounded-xl min-h-[44px] focus-visible:ring-2 focus-visible:ring-blue-500"
+              >
+                <Home size={18} aria-hidden="true" />
+                {t('weather.chooseHome')}
+              </button>
+              <button
+                onClick={() => openSearch('manual')}
+                className="w-full flex items-center justify-center gap-2 px-4 py-3 bg-gray-800 hover:bg-gray-700 text-gray-100 rounded-xl min-h-[44px] focus-visible:ring-2 focus-visible:ring-blue-500"
+              >
+                <MapPin size={18} aria-hidden="true" />
+                {t('weather.addByPostalOrCity')}
+              </button>
+              <button
+                onClick={() => void useGps()}
+                className="w-full flex items-center justify-center gap-2 px-4 py-3 bg-gray-800 hover:bg-gray-700 text-gray-100 rounded-xl min-h-[44px] focus-visible:ring-2 focus-visible:ring-blue-500"
+              >
+                <Locate size={18} aria-hidden="true" />
+                {t('weather.useGps')}
+              </button>
+            </div>
+            <p className="text-xs text-gray-500 mt-6 leading-relaxed">{t('weather.privacyNote')}</p>
+          </div>
+        )}
+
+        {active && (
+          <div className="max-w-md mx-auto">
+            {error && (
+              <div className="mb-4 rounded-xl border border-red-500/30 bg-red-500/10 px-4 py-3 text-sm text-red-200">
+                {error}
+              </div>
+            )}
+
+            {/* Aktuelle Anzeige */}
+            <section
+              aria-label={t('weather.currentLabel', { name: active.name })}
+              className="rounded-2xl bg-gradient-to-br from-blue-700/40 to-gray-800 border border-gray-700 p-6 mb-5"
+            >
+              <div className="flex items-start justify-between gap-4">
+                <div className="min-w-0">
+                  <h2 className="text-lg font-bold text-white truncate">{active.name}</h2>
+                  {active.shortLabel && (
+                    <p className="text-xs text-gray-400 truncate">{active.shortLabel}</p>
+                  )}
+                </div>
+                <div
+                  className="text-5xl shrink-0"
+                  aria-hidden="true"
+                >
+                  {snapshot
+                    ? weatherCodeEmoji(snapshot.current.weatherCode, snapshot.current.isDay)
+                    : '…'}
+                </div>
+              </div>
+              {snapshot ? (
+                <>
+                  <p className="text-5xl font-extrabold text-white mt-3">
+                    {Math.round(snapshot.current.temperature)}°
+                  </p>
+                  <p className="text-sm text-gray-300 mt-1">
+                    {weatherCodeLabel(snapshot.current.weatherCode)} ·{' '}
+                    {t('weather.wind', { speed: Math.round(snapshot.current.windSpeed) })}
+                  </p>
+                  <p className="text-[10px] text-gray-500 mt-3">
+                    {t('weather.lastUpdate', {
+                      time: new Date(snapshot.fetchedAt).toLocaleTimeString('de-DE', {
+                        hour: '2-digit',
+                        minute: '2-digit',
+                      }),
+                    })}
+                  </p>
+                </>
+              ) : (
+                <p className="text-sm text-gray-400 mt-4">
+                  {loading ? t('weather.loading') : t('weather.noData')}
+                </p>
+              )}
+            </section>
+
+            {/* Heute Stunden-Verlauf */}
+            {snapshot && snapshot.hourly.time.length > 0 && (
+              <section aria-label={t('weather.hourly')} className="mb-5">
+                <h3 className="text-sm font-semibold text-gray-300 mb-2 px-1">
+                  {t('weather.hourly')}
+                </h3>
+                <div className="flex gap-2 overflow-x-auto pb-2">
+                  {(() => {
+                    const now = Date.now();
+                    const items: { idx: number; iso: string }[] = [];
+                    for (let i = 0; i < snapshot.hourly.time.length; i++) {
+                      const iso = snapshot.hourly.time[i];
+                      const t = new Date(iso).getTime();
+                      if (t < now - 60 * 60 * 1000) continue;
+                      items.push({ idx: i, iso });
+                      if (items.length >= 24) break;
+                    }
+                    return items.map(({ idx, iso }) => (
+                      <div
+                        key={iso}
+                        className="flex flex-col items-center gap-1 px-3 py-2 rounded-xl bg-gray-800/60 min-w-[60px] shrink-0"
+                      >
+                        <span className="text-[11px] text-gray-400">{formatHour(iso)}</span>
+                        <span className="text-xl" aria-hidden="true">
+                          {weatherCodeEmoji(snapshot.hourly.weatherCode[idx] ?? 0)}
+                        </span>
+                        <span className="text-sm font-semibold text-white">
+                          {Math.round(snapshot.hourly.temperature[idx] ?? 0)}°
+                        </span>
+                        {(snapshot.hourly.precipitationProbability[idx] ?? 0) >= 10 && (
+                          <span className="text-[10px] text-blue-300">
+                            {snapshot.hourly.precipitationProbability[idx]}%
+                          </span>
+                        )}
+                      </div>
+                    ));
+                  })()}
+                </div>
+              </section>
+            )}
+
+            {/* Wochenvorschau */}
+            {snapshot && snapshot.daily.time.length > 0 && (
+              <section aria-label={t('weather.weekly')}>
+                <h3 className="text-sm font-semibold text-gray-300 mb-2 px-1">
+                  {t('weather.weekly')}
+                </h3>
+                <div className="rounded-2xl bg-gray-800/60 border border-gray-700 divide-y divide-gray-700/70">
+                  {snapshot.daily.time.map((iso, idx) => (
+                    <div key={iso} className="flex items-center gap-3 px-4 py-3">
+                      <span className="text-sm font-medium text-gray-200 w-16 shrink-0">
+                        {isToday(iso) ? t('weather.today') : formatWeekday(iso)}
+                      </span>
+                      <span className="text-xl shrink-0" aria-hidden="true">
+                        {weatherCodeEmoji(snapshot.daily.weatherCode[idx] ?? 0)}
+                      </span>
+                      <span className="flex-1 text-xs text-gray-400 truncate">
+                        {weatherCodeLabel(snapshot.daily.weatherCode[idx] ?? 0)}
+                      </span>
+                      {(snapshot.daily.precipitationProbabilityMax[idx] ?? 0) >= 10 && (
+                        <span className="text-xs text-blue-300 shrink-0">
+                          {snapshot.daily.precipitationProbabilityMax[idx]}%
+                        </span>
+                      )}
+                      <span className="text-sm font-semibold text-gray-300 shrink-0 w-12 text-right">
+                        {Math.round(snapshot.daily.temperatureMin[idx] ?? 0)}°
+                      </span>
+                      <span className="text-sm font-semibold text-white shrink-0 w-12 text-right">
+                        {Math.round(snapshot.daily.temperatureMax[idx] ?? 0)}°
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              </section>
+            )}
+
+            <p className="text-[11px] text-gray-500 mt-6 leading-relaxed text-center">
+              {t('weather.attribution')}
+            </p>
+          </div>
+        )}
+      </div>
+
+      {/* Such-Modal */}
+      {searchOpen && (
+        <div
+          className="fixed inset-0 bg-black/70 z-50 flex items-start justify-center p-4 pt-16"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="weather-search-title"
+          onClick={() => setSearchOpen(false)}
+        >
+          <div
+            className="bg-gray-900 rounded-2xl shadow-2xl border border-gray-700 max-w-md w-full max-h-[80vh] flex flex-col overflow-hidden"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center gap-3 px-4 py-3 border-b border-gray-800">
+              <Search size={18} className="text-gray-400 shrink-0" aria-hidden="true" />
+              <input
+                autoFocus
+                type="text"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder={t('weather.searchPlaceholder')}
+                aria-label={t('weather.searchPlaceholder')}
+                className="flex-1 bg-transparent text-white placeholder-gray-500 outline-none text-sm"
+              />
+              <button
+                onClick={() => setSearchOpen(false)}
+                aria-label={t('common.close')}
+                className="p-1 rounded-full text-gray-400 hover:text-white hover:bg-white/10 focus-visible:ring-2 focus-visible:ring-blue-500"
+              >
+                <X size={18} aria-hidden="true" />
+              </button>
+            </div>
+            <h2 id="weather-search-title" className="sr-only">
+              {t('weather.searchTitle')}
+            </h2>
+            <div className="flex-1 overflow-y-auto">
+              {searching && (
+                <p className="px-4 py-6 text-sm text-gray-400">{t('weather.searching')}</p>
+              )}
+              {!searching && searchQuery.trim() && searchResults.length === 0 && (
+                <p className="px-4 py-6 text-sm text-gray-400">{t('weather.noMatches')}</p>
+              )}
+              {searchResults.map((hit, idx) => {
+                const sub = [hit.admin1, hit.country].filter(Boolean).join(', ');
+                return (
+                  <button
+                    key={`${hit.latitude}-${hit.longitude}-${idx}`}
+                    onClick={() => pickHit(hit)}
+                    className="w-full flex items-center gap-3 px-4 py-3 hover:bg-gray-800 text-left transition-colors focus-visible:ring-2 focus-visible:ring-blue-500"
+                  >
+                    <MapPin size={16} className="text-gray-500 shrink-0" aria-hidden="true" />
+                    <div className="min-w-0">
+                      <p className="text-sm font-medium text-gray-100 truncate">{hit.name}</p>
+                      {sub && <p className="text-xs text-gray-400 truncate">{sub}</p>}
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+            <p className="px-4 py-2 text-[10px] text-gray-500 border-t border-gray-800">
+              {t('weather.searchSourceNote')}
+            </p>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+// Hilfs-API für andere Module (z.B. Dashboard-Mini-Anzeige): die Liste ist
+// hier nicht relevant; wir re-exportieren nichts, damit der Bundle-Pfad klein
+// bleibt. Konsumenten ziehen die Lib-Helfer direkt aus '@/app/lib/weather'.
+export { saveLocations };

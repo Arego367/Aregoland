@@ -1,0 +1,372 @@
+// Wetter-Lib (Aufgabe 1306)
+// ─────────────────────────────────────────────────────────────────────────────
+// Direkter Client-Aufruf an Open-Meteo (api.open-meteo.com + geocoding-api).
+// Kein API-Key, keine Anmeldung, EU/Schweiz-gehostet, Open Source.
+//
+// Privacy-Linie:
+//   - Standorte leben nur in localStorage, kein Server-Sync.
+//   - Wetter-Anfragen gehen direkt vom Client an Open-Meteo, NICHT über den
+//     Aregoland-Server. Unsere Server-Logs sehen Standort/Anfrage nicht.
+//   - GPS-Koordinaten werden NICHT gespeichert; nur die letzte Wetter-Antwort
+//     wird gecached (für Offline-Anzeige). Trail-Bildung ausgeschlossen.
+
+const GEOCODING_URL = 'https://geocoding-api.open-meteo.com/v1/search';
+const FORECAST_URL = 'https://api.open-meteo.com/v1/forecast';
+
+const STORAGE_LOCATIONS = 'aregoland_weather_locations';
+const STORAGE_ACTIVE = 'aregoland_weather_active_id';
+const STORAGE_CACHE_PREFIX = 'aregoland_weather_cache_';
+
+/** Standort-Eintrag im lokalen Speicher. */
+export interface WeatherLocation {
+  id: string;
+  /** Anzeige-Name (z.B. Stadt). Bei GPS: 'Mein Standort'. */
+  name: string;
+  /** Kurzer Code für die Dashboard-Mini-Anzeige (z.B. Land/Region). */
+  shortLabel?: string;
+  kind: 'home' | 'manual' | 'gps';
+  latitude: number;
+  longitude: number;
+  /** Zeitzone als IANA-String (z.B. 'Europe/Berlin'). Open-Meteo liefert das mit. */
+  timezone?: string;
+}
+
+export interface GeocodingHit {
+  name: string;
+  country?: string;
+  admin1?: string;
+  latitude: number;
+  longitude: number;
+  timezone?: string;
+  postcodes?: string[];
+}
+
+export interface WeatherCurrent {
+  temperature: number;
+  windSpeed: number;
+  weatherCode: number;
+  time: string;
+  isDay: boolean;
+}
+
+export interface WeatherHourly {
+  time: string[];
+  temperature: number[];
+  weatherCode: number[];
+  precipitationProbability: number[];
+}
+
+export interface WeatherDaily {
+  time: string[];
+  weatherCode: number[];
+  temperatureMax: number[];
+  temperatureMin: number[];
+  precipitationProbabilityMax: number[];
+}
+
+export interface WeatherSnapshot {
+  fetchedAt: number;
+  current: WeatherCurrent;
+  hourly: WeatherHourly;
+  daily: WeatherDaily;
+  timezone: string;
+}
+
+// ── Storage ────────────────────────────────────────────────────────────────
+
+export function loadLocations(): WeatherLocation[] {
+  try {
+    const raw = localStorage.getItem(STORAGE_LOCATIONS);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+export function saveLocations(list: WeatherLocation[]): void {
+  localStorage.setItem(STORAGE_LOCATIONS, JSON.stringify(list));
+  window.dispatchEvent(new CustomEvent('aregoland-weather-locations-changed'));
+}
+
+export function getActiveLocationId(): string | null {
+  return localStorage.getItem(STORAGE_ACTIVE);
+}
+
+export function setActiveLocationId(id: string | null): void {
+  if (id) localStorage.setItem(STORAGE_ACTIVE, id);
+  else localStorage.removeItem(STORAGE_ACTIVE);
+  window.dispatchEvent(new CustomEvent('aregoland-weather-active-changed'));
+}
+
+export function getActiveLocation(): WeatherLocation | null {
+  const id = getActiveLocationId();
+  const list = loadLocations();
+  if (id) {
+    const hit = list.find((l) => l.id === id);
+    if (hit) return hit;
+  }
+  return list[0] ?? null;
+}
+
+export function addLocation(loc: Omit<WeatherLocation, 'id'>): WeatherLocation {
+  const list = loadLocations();
+  // GPS-Eintrag immer nur einmal — neue Position überschreibt vorhandene.
+  if (loc.kind === 'gps') {
+    const filtered = list.filter((l) => l.kind !== 'gps');
+    const entry: WeatherLocation = { id: `gps`, ...loc };
+    filtered.unshift(entry);
+    saveLocations(filtered);
+    return entry;
+  }
+  // Home-Eintrag ebenfalls nur einmal.
+  if (loc.kind === 'home') {
+    const filtered = list.filter((l) => l.kind !== 'home');
+    const entry: WeatherLocation = { id: `home`, ...loc };
+    filtered.unshift(entry);
+    saveLocations(filtered);
+    return entry;
+  }
+  const entry: WeatherLocation = {
+    id: `loc-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+    ...loc,
+  };
+  list.push(entry);
+  saveLocations(list);
+  return entry;
+}
+
+export function removeLocation(id: string): void {
+  const list = loadLocations().filter((l) => l.id !== id);
+  saveLocations(list);
+  localStorage.removeItem(STORAGE_CACHE_PREFIX + id);
+  if (getActiveLocationId() === id) setActiveLocationId(list[0]?.id ?? null);
+}
+
+// ── Cache ──────────────────────────────────────────────────────────────────
+
+export function loadCachedSnapshot(locationId: string): WeatherSnapshot | null {
+  try {
+    const raw = localStorage.getItem(STORAGE_CACHE_PREFIX + locationId);
+    if (!raw) return null;
+    return JSON.parse(raw) as WeatherSnapshot;
+  } catch {
+    return null;
+  }
+}
+
+function saveCachedSnapshot(locationId: string, snap: WeatherSnapshot): void {
+  localStorage.setItem(STORAGE_CACHE_PREFIX + locationId, JSON.stringify(snap));
+  window.dispatchEvent(
+    new CustomEvent('aregoland-weather-snapshot-changed', { detail: { locationId } }),
+  );
+}
+
+// ── Open-Meteo API ─────────────────────────────────────────────────────────
+
+/** PLZ oder Stadt suchen. Liefert bis zu 10 Treffer. */
+export async function geocode(query: string, signal?: AbortSignal): Promise<GeocodingHit[]> {
+  const url = new URL(GEOCODING_URL);
+  url.searchParams.set('name', query);
+  url.searchParams.set('count', '10');
+  url.searchParams.set('language', 'de');
+  url.searchParams.set('format', 'json');
+  const res = await fetch(url.toString(), { signal });
+  if (!res.ok) throw new Error(`Geocoding HTTP ${res.status}`);
+  const data = await res.json();
+  if (!Array.isArray(data.results)) return [];
+  return data.results.map((r: any) => ({
+    name: r.name,
+    country: r.country,
+    admin1: r.admin1,
+    latitude: r.latitude,
+    longitude: r.longitude,
+    timezone: r.timezone,
+    postcodes: r.postcodes,
+  }));
+}
+
+/** Aktuelles Wetter + Stunden- und Tages-Vorschau für einen Standort holen. */
+export async function fetchForecast(
+  latitude: number,
+  longitude: number,
+  signal?: AbortSignal,
+): Promise<WeatherSnapshot> {
+  const url = new URL(FORECAST_URL);
+  url.searchParams.set('latitude', latitude.toString());
+  url.searchParams.set('longitude', longitude.toString());
+  url.searchParams.set('current', 'temperature_2m,weather_code,wind_speed_10m,is_day');
+  url.searchParams.set('hourly', 'temperature_2m,weather_code,precipitation_probability');
+  url.searchParams.set(
+    'daily',
+    'weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max',
+  );
+  url.searchParams.set('forecast_days', '7');
+  url.searchParams.set('timezone', 'auto');
+  const res = await fetch(url.toString(), { signal });
+  if (!res.ok) throw new Error(`Forecast HTTP ${res.status}`);
+  const data = await res.json();
+  return {
+    fetchedAt: Date.now(),
+    timezone: data.timezone ?? 'UTC',
+    current: {
+      temperature: data.current?.temperature_2m ?? 0,
+      windSpeed: data.current?.wind_speed_10m ?? 0,
+      weatherCode: data.current?.weather_code ?? 0,
+      time: data.current?.time ?? '',
+      isDay: data.current?.is_day === 1,
+    },
+    hourly: {
+      time: data.hourly?.time ?? [],
+      temperature: data.hourly?.temperature_2m ?? [],
+      weatherCode: data.hourly?.weather_code ?? [],
+      precipitationProbability: data.hourly?.precipitation_probability ?? [],
+    },
+    daily: {
+      time: data.daily?.time ?? [],
+      weatherCode: data.daily?.weather_code ?? [],
+      temperatureMax: data.daily?.temperature_2m_max ?? [],
+      temperatureMin: data.daily?.temperature_2m_min ?? [],
+      precipitationProbabilityMax: data.daily?.precipitation_probability_max ?? [],
+    },
+  };
+}
+
+/** Standort aktualisieren — Forecast holen und cachen. */
+export async function refreshLocation(loc: WeatherLocation): Promise<WeatherSnapshot> {
+  const snap = await fetchForecast(loc.latitude, loc.longitude);
+  saveCachedSnapshot(loc.id, snap);
+  return snap;
+}
+
+// ── GPS ────────────────────────────────────────────────────────────────────
+
+/** Browser-Geolocation einmalig abfragen. Wirft, wenn nicht erlaubt/verfügbar. */
+export function getCurrentPosition(): Promise<GeolocationPosition> {
+  return new Promise((resolve, reject) => {
+    if (!('geolocation' in navigator)) {
+      reject(new Error('Geolocation nicht verfügbar'));
+      return;
+    }
+    navigator.geolocation.getCurrentPosition(resolve, reject, {
+      enableHighAccuracy: false,
+      timeout: 15_000,
+      maximumAge: 5 * 60 * 1000,
+    });
+  });
+}
+
+// ── Polling-Manager ────────────────────────────────────────────────────────
+// 15-Minuten-Takt + sofort beim Aktivieren. Pausiert wenn Tab nicht sichtbar.
+
+const POLL_INTERVAL_MS = 15 * 60 * 1000;
+
+interface PollerState {
+  timer: number | null;
+  visibilityHandler: (() => void) | null;
+  active: boolean;
+}
+
+const pollers = new Map<string, PollerState>();
+
+/**
+ * Polling für einen Standort starten. Sofort + alle 15 Minuten.
+ * Idempotent: zweiter Start am selben Standort tut nichts.
+ * Pausiert automatisch wenn die Seite nicht sichtbar ist.
+ */
+export function startPolling(locationId: string): void {
+  if (pollers.has(locationId)) return;
+  const state: PollerState = { timer: null, visibilityHandler: null, active: true };
+
+  const tick = async () => {
+    if (document.hidden) return;
+    const loc = loadLocations().find((l) => l.id === locationId);
+    if (!loc) return;
+    try {
+      await refreshLocation(loc);
+    } catch (err) {
+      console.warn('[weather] refresh failed', locationId, err);
+    }
+  };
+
+  const startTimer = () => {
+    if (state.timer != null) return;
+    state.timer = window.setInterval(tick, POLL_INTERVAL_MS);
+  };
+  const stopTimer = () => {
+    if (state.timer != null) {
+      window.clearInterval(state.timer);
+      state.timer = null;
+    }
+  };
+
+  const onVisibility = () => {
+    if (!state.active) return;
+    if (document.hidden) {
+      stopTimer();
+    } else {
+      void tick();
+      startTimer();
+    }
+  };
+  state.visibilityHandler = onVisibility;
+  document.addEventListener('visibilitychange', onVisibility);
+
+  pollers.set(locationId, state);
+  void tick();
+  startTimer();
+}
+
+export function stopPolling(locationId: string): void {
+  const state = pollers.get(locationId);
+  if (!state) return;
+  state.active = false;
+  if (state.timer != null) window.clearInterval(state.timer);
+  if (state.visibilityHandler) document.removeEventListener('visibilitychange', state.visibilityHandler);
+  pollers.delete(locationId);
+}
+
+export function stopAllPolling(): void {
+  for (const id of Array.from(pollers.keys())) stopPolling(id);
+}
+
+// ── WMO-Wetter-Codes ───────────────────────────────────────────────────────
+// https://open-meteo.com/en/docs — WMO Weather interpretation codes (WW)
+
+export function weatherCodeLabel(code: number): string {
+  if (code === 0) return 'Klar';
+  if (code === 1) return 'Heiter';
+  if (code === 2) return 'Wolkig';
+  if (code === 3) return 'Bedeckt';
+  if (code === 45 || code === 48) return 'Nebel';
+  if (code >= 51 && code <= 57) return 'Nieselregen';
+  if (code >= 61 && code <= 67) return 'Regen';
+  if (code >= 71 && code <= 77) return 'Schnee';
+  if (code >= 80 && code <= 82) return 'Regenschauer';
+  if (code === 85 || code === 86) return 'Schneeschauer';
+  if (code === 95) return 'Gewitter';
+  if (code === 96 || code === 99) return 'Gewitter mit Hagel';
+  return 'Wetter';
+}
+
+/**
+ * Liefert einen Emoji als visuelle Wetter-Repräsentation.
+ * Verwendung im UI als kleines Icon, das ohne zusätzliche Asset-Datei auskommt.
+ * `isDay` schaltet zwischen Sonne/Mond für Klar/Heiter.
+ */
+export function weatherCodeEmoji(code: number, isDay = true): string {
+  if (code === 0) return isDay ? '☀️' : '🌙';
+  if (code === 1) return isDay ? '🌤️' : '🌙';
+  if (code === 2) return '⛅';
+  if (code === 3) return '☁️';
+  if (code === 45 || code === 48) return '🌫️';
+  if (code >= 51 && code <= 57) return '🌦️';
+  if (code >= 61 && code <= 67) return '🌧️';
+  if (code >= 71 && code <= 77) return '🌨️';
+  if (code >= 80 && code <= 82) return '🌧️';
+  if (code === 85 || code === 86) return '🌨️';
+  if (code === 95) return '⛈️';
+  if (code === 96 || code === 99) return '⛈️';
+  return '🌡️';
+}
