@@ -4,6 +4,7 @@ import { ArrowLeft, Moon, Sun, ChevronDown, Check, Eye, EyeOff, Globe, LayoutGri
 import { motion, AnimatePresence } from "motion/react";
 import { loadContacts } from "@/app/auth/contacts";
 import { getLiveKitNodeUrl, setLiveKitNodeUrl } from "@/app/lib/call-manager";
+import SettingsHeaderActions from "./SettingsHeaderActions";
 
 const LANGUAGES = [
   { code: "ar", name: "العربية", flag: "🇸🇦" },
@@ -187,9 +188,11 @@ function iconBadgeGray(Icon: IconType) {
 
 interface AppSettingsTabProps {
   onBack: () => void;
+  onOpenProfile?: () => void;
+  onOpenSearch?: () => void;
 }
 
-export default function AppSettingsTab({ onBack }: AppSettingsTabProps) {
+export default function AppSettingsTab({ onBack, onOpenProfile, onOpenSearch }: AppSettingsTabProps) {
   const { t, i18n } = useTranslation();
   const [openSection, setOpenSection] = useState<SectionKey>(null);
   const toggleSection = (key: Exclude<SectionKey, null>) =>
@@ -289,7 +292,8 @@ export default function AppSettingsTab({ onBack }: AppSettingsTabProps) {
         >
           <ArrowLeft size={24} />
         </button>
-        <h1 className="text-xl font-bold">{t('settings.appSettings')}</h1>
+        <h1 className="text-xl font-bold flex-1 truncate">{t('settings.appSettings')}</h1>
+        <SettingsHeaderActions onOpenProfile={onOpenProfile} onOpenSearch={onOpenSearch} />
       </header>
 
       <div className="flex-1 overflow-y-auto p-4">

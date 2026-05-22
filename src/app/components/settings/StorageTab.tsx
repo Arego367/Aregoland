@@ -1,5 +1,6 @@
 import { useMemo } from "react";
 import { ArrowLeft, HardDrive } from "lucide-react";
+import SettingsHeaderActions from "./SettingsHeaderActions";
 
 // 1227e (Card 9.6, 1227-Strategie): Der frühere „Extra-Speicher"-Abschnitt
 // (Pay-as-you-go-Speicher-Tier mit Quota-Progress-Bar) ist raus — Aregoland
@@ -15,6 +16,8 @@ function estimateStorageBytes(key: string): number {
 interface StorageTabProps {
   onBack: () => void;
   t: (key: string, opts?: Record<string, unknown>) => string;
+  onOpenProfile?: () => void;
+  onOpenSearch?: () => void;
 }
 
 function LocalStorageSection({ t }: { t: (key: string, opts?: Record<string, unknown>) => string }) {
@@ -54,7 +57,7 @@ function LocalStorageSection({ t }: { t: (key: string, opts?: Record<string, unk
   );
 }
 
-export default function StorageTab({ onBack, t }: StorageTabProps) {
+export default function StorageTab({ onBack, t, onOpenProfile, onOpenSearch }: StorageTabProps) {
   return (
     <div className="flex flex-col h-screen w-full bg-gray-900 text-white font-sans">
       <header className="px-4 py-4 flex items-center gap-4 bg-gray-900 sticky top-0 z-20 border-b border-gray-800">
@@ -64,7 +67,8 @@ export default function StorageTab({ onBack, t }: StorageTabProps) {
         >
           <ArrowLeft size={24} />
         </button>
-        <h1 className="text-xl font-bold">{t('settings.storageSection')}</h1>
+        <h1 className="text-xl font-bold flex-1 truncate">{t('settings.storageSection')}</h1>
+        <SettingsHeaderActions onOpenProfile={onOpenProfile} onOpenSearch={onOpenSearch} />
       </header>
       <div className="flex-1 overflow-y-auto p-4">
         <div className="space-y-6 max-w-lg mx-auto">

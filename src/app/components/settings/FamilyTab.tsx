@@ -12,14 +12,17 @@ import {
 } from "@/app/lib/parent-inbox";
 import QRCode from "qrcode";
 import { Html5Qrcode } from "html5-qrcode";
+import SettingsHeaderActions from "./SettingsHeaderActions";
 
 interface FamilyTabProps {
   onBack: () => void;
   t: (key: string, opts?: Record<string, unknown>) => string;
   onFskUpdated?: () => void;
+  onOpenProfile?: () => void;
+  onOpenSearch?: () => void;
 }
 
-export default function FamilyTab({ onBack, t, onFskUpdated }: FamilyTabProps) {
+export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOpenSearch }: FamilyTabProps) {
   const identity = useMemo(() => loadIdentity(), []);
   const isChildAccount = useMemo(() => {
     try { const id = JSON.parse(localStorage.getItem("aregoland_identity") ?? "{}"); return id.is_child === true || id.accountType === "child"; }
@@ -707,7 +710,8 @@ export default function FamilyTab({ onBack, t, onFskUpdated }: FamilyTabProps) {
         <button onClick={() => { onBack(); setShowAddChild(false); setQrDataUrl(null); }} className="p-2 -ml-2 text-gray-400 hover:text-white hover:bg-white/10 rounded-full transition-all">
           <ArrowLeft size={24} />
         </button>
-        <h1 className="text-xl font-bold">{t('settings.familyChildren')}</h1>
+        <h1 className="text-xl font-bold flex-1 truncate">{t('settings.familyChildren')}</h1>
+        <SettingsHeaderActions onOpenProfile={onOpenProfile} onOpenSearch={onOpenSearch} />
       </header>
       <div className="flex-1 overflow-y-auto p-4">
         <div className="space-y-6 max-w-lg mx-auto">

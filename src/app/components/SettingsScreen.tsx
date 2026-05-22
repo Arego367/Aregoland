@@ -1,7 +1,8 @@
 import { useState, useEffect, useMemo, useRef, useCallback } from "react";
 import { useTranslation } from 'react-i18next';
-import { ArrowLeft, Bell, Shield, ChevronRight, Smartphone, Trash2, Baby, Lock, X, HardDrive, Download, Upload, Check, Loader2, RefreshCw, AlertTriangle, FileText, Users, ArrowLeft as ArrowLeftIcon, Calendar, LayoutGrid, Globe, HeartHandshake, Euro, Info, Ban } from "lucide-react";
+import { ArrowLeft, Bell, Shield, ChevronRight, Smartphone, Trash2, Baby, Lock, X, HardDrive, Download, Upload, Check, Loader2, RefreshCw, AlertTriangle, FileText, Users, ArrowLeft as ArrowLeftIcon, Calendar, LayoutGrid, Globe, HeartHandshake, Euro, Info, Ban, Search } from "lucide-react";
 import * as AlertDialog from "@radix-ui/react-alert-dialog";
+import ProfileAvatar from "./ProfileAvatar";
 import { loadIdentity } from "@/app/auth/identity";
 import { listProfiles, getActiveProfileId } from "@/app/lib/profiles";
 import { deleteAccountOnServer, wipeLocalAccount, wipeLocalCacheKeepIdentity } from "@/app/auth/account-deletion";
@@ -23,6 +24,8 @@ import ProfilesTab from "./settings/ProfilesTab";
 import ModulePlaceholderTab, { type ModuleSettingsId } from "./settings/ModulePlaceholderTab";
 import CalendarSettingsTab from "./settings/CalendarSettingsTab";
 import CloudSettingsTab from "./settings/CloudSettingsTab";
+import HausSettingsTab from "./settings/HausSettingsTab";
+import SettingsHeaderActions from "./settings/SettingsHeaderActions";
 
 declare const __GIT_HASH__: string;
 declare const __BUILD_DATE__: string;
@@ -33,11 +36,14 @@ interface SettingsScreenProps {
   onOpenBedienung?: (file: string) => void;
   onFskUpdated?: () => void;
   onExitFskDeepLink?: () => void;
+  onOpenProfile?: () => void;
 }
 
-export default function SettingsScreen({ onBack, onResetAccount, onOpenBedienung, onFskUpdated, onExitFskDeepLink }: SettingsScreenProps) {
+export default function SettingsScreen({ onBack, onResetAccount, onOpenBedienung, onFskUpdated, onExitFskDeepLink, onOpenProfile }: SettingsScreenProps) {
   const [activeSubmenu, setActiveSubmenu] = useState<"main" | "app" | "privacy" | "appLock" | "storage" | "family" | "notifications" | "fsk" | "backup" | "devices" | "profiles" | "module">("main");
   const [moduleSubmenuId, setModuleSubmenuId] = useState<ModuleSettingsId | null>(null);
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [searchQuery, setSearchQuery] = useState("");
   const { t } = useTranslation();
   // Markiert wenn FskTab via Deep-Link (Dashboard-Toast) geoeffnet wurde — Zurueck verlaesst dann Settings komplett.
   const fskOpenedViaDeepLink = useRef(false);
@@ -53,6 +59,17 @@ export default function SettingsScreen({ onBack, onResetAccount, onOpenBedienung
 
   const openModuleSettings = (id: ModuleSettingsId) => { setModuleSubmenuId(id); setActiveSubmenu("module"); };
 
+  // Sub-Tabs koennen die Settings-Suche oeffnen — sie navigieren zurueck zum
+  // Hauptmenue und aktivieren dort den Suche-Toggle.
+  const openSearchFromSub = () => { goMain(); setSearchOpen(true); };
+
+  // Einfache Substring-Suche durch die Top-Level-Sektionen des Hauptmenues.
+  // Ueber Group-Header und Buttons wird beim Render mit `rowVisible`/`groupVisible`
+  // gefiltert (siehe unten).
+  const q = searchOpen ? searchQuery.trim().toLowerCase() : "";
+  const rowVisible = (label: string) => !q || label.toLowerCase().includes(q);
+  const groupVisible = (labels: string[]) => !q || labels.some(l => l.toLowerCase().includes(q));
+
   // Zurueck aus FskTab: bei Deep-Link direkt aus Settings raus, sonst zurueck ins Settings-Hauptmenue.
   const exitFsk = () => {
     if (fskOpenedViaDeepLink.current) {
@@ -65,19 +82,24 @@ export default function SettingsScreen({ onBack, onResetAccount, onOpenBedienung
   };
 
   // ── Extracted tab components ──
-  if (activeSubmenu === "app") return <AppSettingsTab onBack={goMain} />;
-  if (activeSubmenu === "notifications") return <NotificationsTab onBack={goMain} t={t} />;
-  if (activeSubmenu === "privacy") return <PrivacyTab onBack={goMain} t={t} />;
-  if (activeSubmenu === "appLock") return <AppLockTab onBack={goMain} />;
-  if (activeSubmenu === "backup") return <BackupSubmenu onBack={goMain} t={t} />;
-  if (activeSubmenu === "fsk") return <FskTab onBack={exitFsk} t={t} onFskUpdated={onFskUpdated} />;
-  if (activeSubmenu === "storage") return <StorageTab onBack={goMain} t={t} />;
-  if (activeSubmenu === "family") return <FamilyTab onBack={goMain} t={t} onFskUpdated={onFskUpdated} />;
-  if (activeSubmenu === "devices") return <DevicesTab onBack={goMain} onNavigateFsk={() => setActiveSubmenu("fsk")} />;
-  if (activeSubmenu === "profiles") return <ProfilesTab onBack={goMain} onNavigateFsk={() => setActiveSubmenu("fsk")} />;
-  if (activeSubmenu === "module" && moduleSubmenuId === "calendar") return <CalendarSettingsTab onBack={goMain} />;
-  if (activeSubmenu === "module" && moduleSubmenuId === "cloud") return <CloudSettingsTab onBack={goMain} />;
-  if (activeSubmenu === "module" && moduleSubmenuId) return <ModulePlaceholderTab moduleId={moduleSubmenuId} onBack={goMain} t={t} />;
+  // Sub-Tabs tragen alle den gleichen Right-Slot (Suche + Avatar). Lupe in einem
+  // Sub-Tab navigiert via `openSearchFromSub` zurueck zum Hauptmenue und
+  // aktiviert dort die Suche — der Index lebt nur am Top-Level.
+  const subHeaderProps = { onOpenProfile, onOpenSearch: openSearchFromSub };
+  if (activeSubmenu === "app") return <AppSettingsTab onBack={goMain} {...subHeaderProps} />;
+  if (activeSubmenu === "notifications") return <NotificationsTab onBack={goMain} t={t} {...subHeaderProps} />;
+  if (activeSubmenu === "privacy") return <PrivacyTab onBack={goMain} t={t} {...subHeaderProps} />;
+  if (activeSubmenu === "appLock") return <AppLockTab onBack={goMain} {...subHeaderProps} />;
+  if (activeSubmenu === "backup") return <BackupSubmenu onBack={goMain} t={t} {...subHeaderProps} />;
+  if (activeSubmenu === "fsk") return <FskTab onBack={exitFsk} t={t} onFskUpdated={onFskUpdated} {...subHeaderProps} />;
+  if (activeSubmenu === "storage") return <StorageTab onBack={goMain} t={t} {...subHeaderProps} />;
+  if (activeSubmenu === "family") return <FamilyTab onBack={goMain} t={t} onFskUpdated={onFskUpdated} {...subHeaderProps} />;
+  if (activeSubmenu === "devices") return <DevicesTab onBack={goMain} onNavigateFsk={() => setActiveSubmenu("fsk")} {...subHeaderProps} />;
+  if (activeSubmenu === "profiles") return <ProfilesTab onBack={goMain} onNavigateFsk={() => setActiveSubmenu("fsk")} {...subHeaderProps} />;
+  if (activeSubmenu === "module" && moduleSubmenuId === "calendar") return <CalendarSettingsTab onBack={goMain} {...subHeaderProps} />;
+  if (activeSubmenu === "module" && moduleSubmenuId === "cloud") return <CloudSettingsTab onBack={goMain} {...subHeaderProps} />;
+  if (activeSubmenu === "module" && moduleSubmenuId === "spaces") return <HausSettingsTab onBack={goMain} {...subHeaderProps} />;
+  if (activeSubmenu === "module" && moduleSubmenuId) return <ModulePlaceholderTab moduleId={moduleSubmenuId} onBack={goMain} t={t} {...subHeaderProps} />;
 
   // ── Main Settings Menu ──
   return (
@@ -85,13 +107,51 @@ export default function SettingsScreen({ onBack, onResetAccount, onOpenBedienung
       <header className="px-4 py-4 flex items-center gap-4 bg-gray-900 sticky top-0 z-20 border-b border-gray-800">
         <button
           onClick={onBack}
-          className="p-2 -ml-2 text-gray-400 hover:text-white hover:bg-white/10 rounded-full transition-all"
+          aria-label={t('common.back')}
+          className="p-2 -ml-2 text-gray-400 hover:text-white hover:bg-white/10 rounded-full transition-all min-w-[44px] min-h-[44px] flex items-center justify-center"
         >
           <ArrowLeft size={24} />
         </button>
-        <h1 className="text-xl font-bold flex-1">{t('settings.title')}</h1>
+        <h1 className="text-xl font-bold flex-1 truncate">{t('settings.title')}</h1>
         <ProfileChip onClick={() => setActiveSubmenu("profiles")} />
+        <SettingsHeaderActions
+          onOpenProfile={onOpenProfile}
+          onOpenSearch={() => {
+            setSearchOpen(prev => {
+              const next = !prev;
+              if (!next) setSearchQuery("");
+              return next;
+            });
+          }}
+          searchActive={searchOpen}
+        />
       </header>
+
+      {searchOpen && (
+        <div className="px-3 py-2 bg-gray-900 border-b border-gray-800">
+          <div className="relative max-w-lg mx-auto">
+            <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-500 pointer-events-none" />
+            <input
+              type="search"
+              autoFocus
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder={t('settings.searchPlaceholder')}
+              aria-label={t('settings.searchPlaceholder')}
+              className="w-full bg-gray-800/80 border border-gray-700 rounded-xl pl-9 pr-9 py-2 text-sm text-white placeholder-gray-500 focus:outline-none focus:border-blue-500 focus-visible:ring-2 focus-visible:ring-blue-500 transition-all"
+            />
+            {searchQuery && (
+              <button
+                onClick={() => setSearchQuery("")}
+                aria-label={t('common.clear') || 'Leeren'}
+                className="absolute right-2 top-1/2 -translate-y-1/2 p-1 text-gray-500 hover:text-white hover:bg-white/10 rounded-full transition-colors"
+              >
+                <X size={14} />
+              </button>
+            )}
+          </div>
+        </div>
+      )}
 
       <div className="flex-1 overflow-y-auto p-4">
         <div className="space-y-4 max-w-lg mx-auto">
@@ -99,9 +159,11 @@ export default function SettingsScreen({ onBack, onResetAccount, onOpenBedienung
           <SoftBlocksSection t={t} />
 
           {/* Gruppe 1: Konto */}
+          {groupVisible([t('settings.fskSection'), 'Geräte', 'Profile']) && (
           <div>
             <h3 className="text-xs font-bold text-gray-500 uppercase tracking-wider px-2 mb-2">{t('settings.groupAccount')}</h3>
             <div className="bg-gray-800/50 rounded-2xl overflow-hidden border border-gray-700/50">
+              {rowVisible(t('settings.fskSection')) && (
               <button
                 onClick={() => setActiveSubmenu("fsk")}
                 className="w-full flex items-center justify-between p-4 hover:bg-gray-800 transition-colors border-b border-gray-700/50 last:border-0"
@@ -119,7 +181,9 @@ export default function SettingsScreen({ onBack, onResetAccount, onOpenBedienung
                 </div>
                 <ChevronRight size={20} className="text-gray-500" />
               </button>
+              )}
 
+              {rowVisible('Geräte') && (
               <button
                 onClick={() => setActiveSubmenu("devices")}
                 className="w-full flex items-center justify-between p-4 hover:bg-gray-800 transition-colors border-b border-gray-700/50 last:border-0"
@@ -132,7 +196,9 @@ export default function SettingsScreen({ onBack, onResetAccount, onOpenBedienung
                 </div>
                 <ChevronRight size={20} className="text-gray-500" />
               </button>
+              )}
 
+              {rowVisible('Profile') && (
               <button
                 onClick={() => setActiveSubmenu("profiles")}
                 className="w-full flex items-center justify-between p-4 hover:bg-gray-800 transition-colors border-b border-gray-700/50 last:border-0"
@@ -145,13 +211,17 @@ export default function SettingsScreen({ onBack, onResetAccount, onOpenBedienung
                 </div>
                 <ChevronRight size={20} className="text-gray-500" />
               </button>
+              )}
             </div>
           </div>
+          )}
 
           {/* Gruppe 2: Privatsphaere & Sicherheit */}
+          {groupVisible([t('settings.privacy'), 'App-Sperre', t('settings.backup'), t('settings.storageSection')]) && (
           <div>
             <h3 className="text-xs font-bold text-gray-500 uppercase tracking-wider px-2 mb-2">{t('settings.groupPrivacy')}</h3>
             <div className="bg-gray-800/50 rounded-2xl overflow-hidden border border-gray-700/50">
+              {rowVisible(t('settings.privacy')) && (
               <button
                 onClick={() => setActiveSubmenu("privacy")}
                 className="w-full flex items-center justify-between p-4 hover:bg-gray-800 transition-colors border-b border-gray-700/50 last:border-0"
@@ -164,7 +234,9 @@ export default function SettingsScreen({ onBack, onResetAccount, onOpenBedienung
                 </div>
                 <ChevronRight size={20} className="text-gray-500" />
               </button>
+              )}
 
+              {rowVisible('App-Sperre') && (
               <button
                 onClick={() => setActiveSubmenu("appLock")}
                 className="w-full flex items-center justify-between p-4 hover:bg-gray-800 transition-colors border-b border-gray-700/50 last:border-0"
@@ -178,7 +250,9 @@ export default function SettingsScreen({ onBack, onResetAccount, onOpenBedienung
                 </div>
                 <ChevronRight size={20} className="text-gray-500" />
               </button>
+              )}
 
+              {rowVisible(t('settings.backup')) && (
               <button
                 onClick={() => setActiveSubmenu("backup")}
                 className="w-full flex items-center justify-between p-4 hover:bg-gray-800 transition-colors border-b border-gray-700/50 last:border-0"
@@ -191,7 +265,9 @@ export default function SettingsScreen({ onBack, onResetAccount, onOpenBedienung
                 </div>
                 <ChevronRight size={20} className="text-gray-500" />
               </button>
+              )}
 
+              {rowVisible(t('settings.storageSection')) && (
               <button
                 onClick={() => setActiveSubmenu("storage")}
                 className="w-full flex items-center justify-between p-4 hover:bg-gray-800 transition-colors border-b border-gray-700/50 last:border-0"
@@ -204,13 +280,17 @@ export default function SettingsScreen({ onBack, onResetAccount, onOpenBedienung
                 </div>
                 <ChevronRight size={20} className="text-gray-500" />
               </button>
+              )}
             </div>
           </div>
+          )}
 
           {/* Gruppe 3: App */}
+          {groupVisible([t('settings.appSettings'), t('settings.notifications'), t('dashboard.menschen'), t('dashboard.calendar'), t('dashboard.spacesLabel'), t('dashboard.world'), t('dashboard.discover'), t('dashboard.pay'), t('dashboard.cloud')]) && (
           <div>
             <h3 className="text-xs font-bold text-gray-500 uppercase tracking-wider px-2 mb-2">{t('settings.groupApp')}</h3>
             <div className="bg-gray-800/50 rounded-2xl overflow-hidden border border-gray-700/50">
+              {rowVisible(t('settings.appSettings')) && (
               <button
                 onClick={() => setActiveSubmenu("app")}
                 className="w-full flex items-center justify-between p-4 hover:bg-gray-800 transition-colors border-b border-gray-700/50 last:border-0"
@@ -223,7 +303,9 @@ export default function SettingsScreen({ onBack, onResetAccount, onOpenBedienung
                 </div>
                 <ChevronRight size={20} className="text-gray-500" />
               </button>
+              )}
 
+              {rowVisible(t('settings.notifications')) && (
               <button
                 onClick={() => setActiveSubmenu("notifications")}
                 className="w-full flex items-center justify-between p-4 hover:bg-gray-800 transition-colors border-b border-gray-700/50 last:border-0"
@@ -236,8 +318,10 @@ export default function SettingsScreen({ onBack, onResetAccount, onOpenBedienung
                 </div>
                 <ChevronRight size={20} className="text-gray-500" />
               </button>
+              )}
 
               {/* Modul-Platzhalter: pro Kachel ein Eintrag, Reihenfolge wie Dashboard. Inhalt der Sub-Seiten wird nach und nach gefuellt. */}
+              {rowVisible(t('dashboard.menschen')) && (
               <button
                 onClick={() => openModuleSettings("menschen")}
                 className="w-full flex items-center justify-between p-4 hover:bg-gray-800 transition-colors border-b border-gray-700/50 last:border-0"
@@ -250,7 +334,9 @@ export default function SettingsScreen({ onBack, onResetAccount, onOpenBedienung
                 </div>
                 <ChevronRight size={20} className="text-gray-500" />
               </button>
+              )}
 
+              {rowVisible(t('dashboard.calendar')) && (
               <button
                 onClick={() => openModuleSettings("calendar")}
                 className="w-full flex items-center justify-between p-4 hover:bg-gray-800 transition-colors border-b border-gray-700/50 last:border-0"
@@ -263,7 +349,9 @@ export default function SettingsScreen({ onBack, onResetAccount, onOpenBedienung
                 </div>
                 <ChevronRight size={20} className="text-gray-500" />
               </button>
+              )}
 
+              {rowVisible(t('dashboard.spacesLabel')) && (
               <button
                 onClick={() => openModuleSettings("spaces")}
                 className="w-full flex items-center justify-between p-4 hover:bg-gray-800 transition-colors border-b border-gray-700/50 last:border-0"
@@ -276,7 +364,9 @@ export default function SettingsScreen({ onBack, onResetAccount, onOpenBedienung
                 </div>
                 <ChevronRight size={20} className="text-gray-500" />
               </button>
+              )}
 
+              {rowVisible(t('dashboard.world')) && (
               <button
                 onClick={() => openModuleSettings("world")}
                 className="w-full flex items-center justify-between p-4 hover:bg-gray-800 transition-colors border-b border-gray-700/50 last:border-0"
@@ -289,7 +379,9 @@ export default function SettingsScreen({ onBack, onResetAccount, onOpenBedienung
                 </div>
                 <ChevronRight size={20} className="text-gray-500" />
               </button>
+              )}
 
+              {rowVisible(t('dashboard.discover')) && (
               <button
                 onClick={() => openModuleSettings("discover")}
                 className="w-full flex items-center justify-between p-4 hover:bg-gray-800 transition-colors border-b border-gray-700/50 last:border-0"
@@ -302,7 +394,9 @@ export default function SettingsScreen({ onBack, onResetAccount, onOpenBedienung
                 </div>
                 <ChevronRight size={20} className="text-gray-500" />
               </button>
+              )}
 
+              {rowVisible(t('dashboard.pay')) && (
               <button
                 onClick={() => openModuleSettings("money")}
                 className="w-full flex items-center justify-between p-4 hover:bg-gray-800 transition-colors border-b border-gray-700/50 last:border-0"
@@ -315,7 +409,9 @@ export default function SettingsScreen({ onBack, onResetAccount, onOpenBedienung
                 </div>
                 <ChevronRight size={20} className="text-gray-500" />
               </button>
+              )}
 
+              {rowVisible(t('dashboard.cloud')) && (
               <button
                 onClick={() => openModuleSettings("cloud")}
                 className="w-full flex items-center justify-between p-4 hover:bg-gray-800 transition-colors border-b border-gray-700/50 last:border-0"
@@ -328,10 +424,13 @@ export default function SettingsScreen({ onBack, onResetAccount, onOpenBedienung
                 </div>
                 <ChevronRight size={20} className="text-gray-500" />
               </button>
+              )}
             </div>
           </div>
+          )}
 
           {/* Gruppe 4: Familie */}
+          {rowVisible(t('settings.familyChildren')) && (
           <div>
             <h3 className="text-xs font-bold text-gray-500 uppercase tracking-wider px-2 mb-2">{t('settings.groupFamily')}</h3>
             <div className="bg-gray-800/50 rounded-2xl overflow-hidden border border-gray-700/50">
@@ -349,8 +448,10 @@ export default function SettingsScreen({ onBack, onResetAccount, onOpenBedienung
               </button>
             </div>
           </div>
+          )}
 
           {/* Gefahrenzone */}
+          {!q && (
           <div>
             <h3 className="text-xs font-bold text-red-500/70 uppercase tracking-wider px-2 mb-2">{t('settings.groupDangerZone')}</h3>
             <DangerZoneResetAccount onResetAccount={onResetAccount} />
@@ -366,8 +467,11 @@ export default function SettingsScreen({ onBack, onResetAccount, onOpenBedienung
               </button>
             )}
           </div>
+          )}
 
+          {!q && (
           <p className="text-center text-xs text-gray-600 mt-4">Version: {__GIT_HASH__} — {__BUILD_DATE__}</p>
+          )}
         </div>
       </div>
     </div>
@@ -376,7 +480,7 @@ export default function SettingsScreen({ onBack, onResetAccount, onOpenBedienung
 
 // ── Backup Submenu ────────────────────────────────────────────────────────────
 
-function BackupSubmenu({ onBack, t }: { onBack: () => void; t: (key: string, opts?: Record<string, unknown>) => string }) {
+function BackupSubmenu({ onBack, t, onOpenProfile, onOpenSearch }: { onBack: () => void; t: (key: string, opts?: Record<string, unknown>) => string; onOpenProfile?: () => void; onOpenSearch?: () => void }) {
   const [mode, setMode] = useState<'menu' | 'export' | 'import' | 'gdpr-import'>('menu');
   const [includeChats, setIncludeChats] = useState(() => getChatBackupOptIn());
   const [password, setPassword] = useState('');
@@ -463,7 +567,8 @@ function BackupSubmenu({ onBack, t }: { onBack: () => void; t: (key: string, opt
       <div className="flex flex-col h-screen w-full bg-gray-900 text-white font-sans">
         <header className="px-4 py-4 flex items-center gap-4 bg-gray-900 sticky top-0 z-20 border-b border-gray-800">
           <button onClick={() => { setMode('menu'); setCreated(false); }} className="p-2 -ml-2 text-gray-400 hover:text-white hover:bg-white/10 rounded-full transition-all"><ArrowLeft size={24} /></button>
-          <h1 className="text-xl font-bold">{t('settings.backupExport')}</h1>
+          <h1 className="text-xl font-bold flex-1 truncate">{t('settings.backupExport')}</h1>
+          <SettingsHeaderActions onOpenProfile={onOpenProfile} onOpenSearch={onOpenSearch} />
         </header>
         <div className="flex-1 overflow-y-auto p-4">
           <div className="space-y-6 max-w-lg mx-auto">
@@ -572,7 +677,8 @@ function BackupSubmenu({ onBack, t }: { onBack: () => void; t: (key: string, opt
       <div className="flex flex-col h-screen w-full bg-gray-900 text-white font-sans">
         <header className="px-4 py-4 flex items-center gap-4 bg-gray-900 sticky top-0 z-20 border-b border-gray-800">
           <button onClick={() => { setMode('menu'); setImportFile(null); setImportError(''); setImportSuccess(false); }} className="p-2 -ml-2 text-gray-400 hover:text-white hover:bg-white/10 rounded-full transition-all"><ArrowLeft size={24} /></button>
-          <h1 className="text-xl font-bold">{t('settings.backupImportTitle')}</h1>
+          <h1 className="text-xl font-bold flex-1 truncate">{t('settings.backupImportTitle')}</h1>
+          <SettingsHeaderActions onOpenProfile={onOpenProfile} onOpenSearch={onOpenSearch} />
         </header>
         <div className="flex-1 overflow-y-auto p-4">
           <div className="space-y-6 max-w-lg mx-auto">
@@ -658,7 +764,7 @@ function BackupSubmenu({ onBack, t }: { onBack: () => void; t: (key: string, opt
 
   // ── GDPR-Import-Ansicht (ARE-308) ──
   if (mode === 'gdpr-import') {
-    return <GdprImportView onBack={() => setMode('menu')} t={t} />;
+    return <GdprImportView onBack={() => setMode('menu')} t={t} onOpenProfile={onOpenProfile} onOpenSearch={onOpenSearch} />;
   }
 
   // ── Menu-Ansicht ──
@@ -666,7 +772,8 @@ function BackupSubmenu({ onBack, t }: { onBack: () => void; t: (key: string, opt
     <div className="flex flex-col h-screen w-full bg-gray-900 text-white font-sans">
       <header className="px-4 py-4 flex items-center gap-4 bg-gray-900 sticky top-0 z-20 border-b border-gray-800">
         <button onClick={onBack} className="p-2 -ml-2 text-gray-400 hover:text-white hover:bg-white/10 rounded-full transition-all"><ArrowLeft size={24} /></button>
-        <h1 className="text-xl font-bold">{t('settings.backup')}</h1>
+        <h1 className="text-xl font-bold flex-1 truncate">{t('settings.backup')}</h1>
+        <SettingsHeaderActions onOpenProfile={onOpenProfile} onOpenSearch={onOpenSearch} />
       </header>
       <div className="flex-1 overflow-y-auto p-4">
         <div className="space-y-6 max-w-lg mx-auto">
@@ -742,7 +849,7 @@ function BackupSubmenu({ onBack, t }: { onBack: () => void; t: (key: string, opt
 
 // ── GDPR Import View ─────────────────────────────────────────────────────────
 
-function GdprImportView({ onBack, t }: { onBack: () => void; t: (key: string, opts?: Record<string, unknown>) => string }) {
+function GdprImportView({ onBack, t, onOpenProfile, onOpenSearch }: { onBack: () => void; t: (key: string, opts?: Record<string, unknown>) => string; onOpenProfile?: () => void; onOpenSearch?: () => void }) {
   const [importing, setImporting] = useState(false);
   const [importResult, setImportResult] = useState<{ success: boolean; restored: string[] } | null>(null);
   const [error, setError] = useState('');
@@ -775,7 +882,8 @@ function GdprImportView({ onBack, t }: { onBack: () => void; t: (key: string, op
     <div className="flex flex-col h-screen w-full bg-gray-900 text-white font-sans">
       <header className="px-4 py-4 flex items-center gap-4 bg-gray-900 sticky top-0 z-20 border-b border-gray-800">
         <button onClick={onBack} className="p-2 -ml-2 text-gray-400 hover:text-white hover:bg-white/10 rounded-full transition-all"><ArrowLeft size={24} /></button>
-        <h1 className="text-xl font-bold">{t('settings.gdprReImport')}</h1>
+        <h1 className="text-xl font-bold flex-1 truncate">{t('settings.gdprReImport')}</h1>
+        <SettingsHeaderActions onOpenProfile={onOpenProfile} onOpenSearch={onOpenSearch} />
       </header>
       <div className="flex-1 overflow-y-auto p-4">
         <div className="space-y-6 max-w-lg mx-auto">

@@ -5530,7 +5530,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
           )}
           <div className="absolute bottom-0 left-0 p-4 w-full z-10">
             <h1 className={`font-bold ${activeTab === "overview" ? "text-2xl" : "text-lg ml-10"}`}>
-              {activeTab === "overview" ? selectedSpace.name : activeTab === "members" ? `${selectedSpace.members.length} ${t('spaces.members')}` : activeTab === "status" ? t('spaces.absenceStatusBoard') : t(`spaces.tab_${activeTab}`)}
+              {activeTab === "overview" || activeTab === "profile" ? selectedSpace.name : activeTab === "members" ? `${selectedSpace.members.length} ${t('spaces.members')}` : activeTab === "status" ? t('spaces.absenceStatusBoard') : t(`spaces.tab_${activeTab}`)}
             </h1>
           </div>
         </div>
@@ -5832,7 +5832,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                 },
                 profile: {
                   icon: User, color: "text-purple-400", gradient: "from-purple-600 to-fuchsia-500",
-                  label: t('spaces.tab_profile'), desc: "Dein Space-Profil",
+                  label: selectedSpace.name, desc: t('spaces.tab_profile_desc'),
                 },
                 settings: {
                   icon: Settings, color: "text-gray-400", gradient: "from-gray-600 to-gray-500",

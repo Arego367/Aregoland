@@ -1,4 +1,5 @@
 import { ArrowLeft, Users, Calendar, LayoutGrid, Globe, HeartHandshake, Euro, Cloud, type LucideIcon } from "lucide-react";
+import SettingsHeaderActions from "./SettingsHeaderActions";
 
 export type ModuleSettingsId = "menschen" | "calendar" | "spaces" | "world" | "discover" | "money" | "cloud";
 
@@ -23,9 +24,11 @@ interface ModulePlaceholderTabProps {
   moduleId: ModuleSettingsId;
   onBack: () => void;
   t: (key: string, opts?: Record<string, unknown>) => string;
+  onOpenProfile?: () => void;
+  onOpenSearch?: () => void;
 }
 
-export default function ModulePlaceholderTab({ moduleId, onBack, t }: ModulePlaceholderTabProps) {
+export default function ModulePlaceholderTab({ moduleId, onBack, t, onOpenProfile, onOpenSearch }: ModulePlaceholderTabProps) {
   const config = MODULE_CONFIG[moduleId];
   const title = t(config.labelKey);
   const Icon = config.icon;
@@ -36,7 +39,8 @@ export default function ModulePlaceholderTab({ moduleId, onBack, t }: ModulePlac
         <button onClick={onBack} className="p-2 -ml-2 text-gray-400 hover:text-white hover:bg-white/10 rounded-full transition-all">
           <ArrowLeft size={24} />
         </button>
-        <h1 className="text-xl font-bold">{title}</h1>
+        <h1 className="text-xl font-bold flex-1 truncate">{title}</h1>
+        <SettingsHeaderActions onOpenProfile={onOpenProfile} onOpenSearch={onOpenSearch} />
       </header>
       <div className="flex-1 overflow-y-auto p-4">
         <div className="max-w-lg mx-auto flex flex-col items-center justify-center text-center py-16 px-6">

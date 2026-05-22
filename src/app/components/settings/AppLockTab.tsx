@@ -14,6 +14,7 @@ import {
   isValidPinFormat,
   PIN_MIN_DIGITS,
 } from "@/app/auth/app-lock";
+import SettingsHeaderActions from "./SettingsHeaderActions";
 
 /**
  * App-Sperre-Einstellungen (Aufgabe 1258 Sub c).
@@ -24,9 +25,11 @@ import {
  */
 interface Props {
   onBack: () => void;
+  onOpenProfile?: () => void;
+  onOpenSearch?: () => void;
 }
 
-export default function AppLockTab({ onBack }: Props) {
+export default function AppLockTab({ onBack, onOpenProfile, onOpenSearch }: Props) {
   const [bioOn, setBioOn] = useState(() => isBiometricEnabled());
   const [pinOn, setPinOn] = useState(() => isPinEnabled());
   const [platformAvail, setPlatformAvail] = useState(false);
@@ -144,7 +147,8 @@ export default function AppLockTab({ onBack }: Props) {
           >
             <ArrowLeft size={20} aria-hidden="true" />
           </button>
-          <h1 className="text-lg font-bold">App-Sperre</h1>
+          <h1 className="text-lg font-bold flex-1 truncate">App-Sperre</h1>
+          <SettingsHeaderActions onOpenProfile={onOpenProfile} onOpenSearch={onOpenSearch} />
         </div>
       </div>
 

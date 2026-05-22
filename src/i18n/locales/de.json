@@ -269,6 +269,8 @@
   },
   "settings": {
     "title": "Einstellungen",
+    "searchToggle": "Einstellungen durchsuchen",
+    "searchPlaceholder": "Suchen …",
     "appSettings": "App Einstellungen",
     "notifications": "Benachrichtigungen",
     "privacy": "Datenschutz & Sicherheit",
@@ -1106,6 +1108,13 @@
     "icsExportDoneTitle": "Fertig",
     "icsExportDoneShared": "Die Datei wurde über das Teilen-Menü weitergegeben.",
     "icsExportDoneDownloaded": "Die Datei wurde heruntergeladen — du findest sie in deinem Downloads-Ordner."
+  },
+  "hausSettings": {
+    "intro": "Pro Haus, in dem du Mitglied bist, kannst du hier deinen Spitznamen pflegen und – wo es das Haus erlaubt – steuern, ob er statt deines echten Namens angezeigt wird.",
+    "empty": "Du bist noch in keinem Haus Mitglied.",
+    "subtitleWithNick": "Spitzname: {{nick}}",
+    "subtitleNoNick": "Kein Spitzname gesetzt",
+    "tabHint": "Tipp: Dieselben Einstellungen findest du auch innerhalb des Hauses unter dem Tab mit dem Hausnamen."
   },
   "calendarSettings": {
     "bdEmpty": "Noch keine Geburtstage",
@@ -2110,6 +2119,7 @@
     "subroomNoSelfAccessBody": "Der Standard-Kanal des Raums hat keine Lese-Rollen — also auch nicht für dich. Du legst ihn an, kannst die Inhalte aber erst sehen, wenn du dir in den Kanal-Einstellungen Zugriff zuweist.",
     "subroomCreateAnyway": "Trotzdem erstellen",
     "tab_profile": "Profil",
+    "tab_profile_desc": "Deine Einstellungen für dieses Haus",
     "spaceNotifications": "Benachrichtigungen",
     "spaceNotificationsDesc": "Benachrichtigungen für dieses Haus ein/aus",
     "rolesAndPermissions": "Rollen & Rechte",

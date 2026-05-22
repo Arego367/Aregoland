@@ -30,12 +30,15 @@ import {
 import {
   getCloudSettings, setCloudSettings, type CloudSettings, type RetentionMode,
 } from "@/app/lib/cloud-api";
+import SettingsHeaderActions from "./SettingsHeaderActions";
 
 interface Props {
   onBack: () => void;
+  onOpenProfile?: () => void;
+  onOpenSearch?: () => void;
 }
 
-export default function CloudSettingsTab({ onBack }: Props) {
+export default function CloudSettingsTab({ onBack, onOpenProfile, onOpenSearch }: Props) {
   const { t } = useTranslation();
   const [identity, setIdentity] = useState<UserIdentity | null>(null);
   const [enabled, setEnabled] = useState<boolean>(false);
@@ -176,10 +179,11 @@ export default function CloudSettingsTab({ onBack }: Props) {
         >
           <ArrowLeft size={24} />
         </button>
-        <h1 className="text-xl font-bold flex items-center gap-2">
-          <Cloud size={20} className="text-teal-400" aria-hidden="true" />
+        <h1 className="text-xl font-bold flex-1 flex items-center gap-2 truncate">
+          <Cloud size={20} className="text-teal-400 shrink-0" aria-hidden="true" />
           {t("dashboard.cloud")}
         </h1>
+        <SettingsHeaderActions onOpenProfile={onOpenProfile} onOpenSearch={onOpenSearch} />
       </header>
 
       <div className="flex-1 overflow-y-auto p-4">

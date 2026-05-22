@@ -3,14 +3,17 @@ import { ArrowLeft, ChevronDown, Shield, ShieldCheck, Check } from "lucide-react
 import { loadIdentity } from "@/app/auth/identity";
 import { loadFsk, saveFsk, type FskStatus } from "@/app/auth/fsk";
 import { registerEudiHash, getEudiHash } from "@/app/auth/identity";
+import SettingsHeaderActions from "./SettingsHeaderActions";
 
 interface FskTabProps {
   onBack: () => void;
   t: (key: string, opts?: Record<string, unknown>) => string;
   onFskUpdated?: () => void;
+  onOpenProfile?: () => void;
+  onOpenSearch?: () => void;
 }
 
-export default function FskTab({ onBack, t, onFskUpdated }: FskTabProps) {
+export default function FskTab({ onBack, t, onFskUpdated, onOpenProfile, onOpenSearch }: FskTabProps) {
   const [fskSelectedLevel, setFskSelectedLevel] = useState<0 | 6 | 12 | 16 | 18 | null>(null);
   const [fskDropdownOpen, setFskDropdownOpen] = useState(false);
   const [verifying, setVerifying] = useState(false);
@@ -36,7 +39,8 @@ export default function FskTab({ onBack, t, onFskUpdated }: FskTabProps) {
         >
           <ArrowLeft size={24} />
         </button>
-        <h1 className="text-xl font-bold">{t('settings.fskSection')}</h1>
+        <h1 className="text-xl font-bold flex-1 truncate">{t('settings.fskSection')}</h1>
+        <SettingsHeaderActions onOpenProfile={onOpenProfile} onOpenSearch={onOpenSearch} />
       </header>
       <div className="flex-1 overflow-y-auto p-4">
         <div className="space-y-6 max-w-lg mx-auto">

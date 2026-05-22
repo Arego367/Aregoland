@@ -22,6 +22,7 @@ import { useState, useEffect, useCallback } from "react";
 import { useTranslation } from "react-i18next";
 import { AnimatePresence, motion } from "motion/react";
 import { ArrowLeft, ChevronDown, ListOrdered, Upload, Download, ChevronsUpDown, Layers, Trash2 } from "lucide-react";
+import SettingsHeaderActions from "./SettingsHeaderActions";
 import {
   DAY_COLLAPSE_DEFAULT_KEY,
   DAY_COLLAPSE_DEFAULT_EVENT,
@@ -76,9 +77,13 @@ function mapLayerColor(spaceColor: string): string {
 
 type SectionKey = "priorities" | "spaceLayers" | "ics" | "icsExport" | "dayDefault" | null;
 
-interface Props { onBack: () => void }
+interface Props {
+  onBack: () => void;
+  onOpenProfile?: () => void;
+  onOpenSearch?: () => void;
+}
 
-export default function CalendarSettingsTab({ onBack }: Props) {
+export default function CalendarSettingsTab({ onBack, onOpenProfile, onOpenSearch }: Props) {
   const { t } = useTranslation();
   const [openSection, setOpenSection] = useState<SectionKey>(null);
   const toggleSection = (key: Exclude<SectionKey, null>) =>
@@ -151,7 +156,8 @@ export default function CalendarSettingsTab({ onBack }: Props) {
         <button onClick={onBack} className="p-2 -ml-2 text-gray-400 hover:text-white hover:bg-white/10 rounded-full transition-all">
           <ArrowLeft size={24} />
         </button>
-        <h1 className="text-xl font-bold">{t('dashboard.calendar')}</h1>
+        <h1 className="text-xl font-bold flex-1 truncate">{t('dashboard.calendar')}</h1>
+        <SettingsHeaderActions onOpenProfile={onOpenProfile} onOpenSearch={onOpenSearch} />
       </header>
 
       <div className="flex-1 overflow-y-auto p-4">

@@ -3763,6 +3763,7 @@ export default function App() {
           onBack={() => setCurrentScreen(returnTo)}
           onFskUpdated={() => setFskStatus(loadFsk())}
           onOpenBedienung={openHelpBedienung}
+          onOpenProfile={() => navigateTo("profile")}
           onResetAccount={() => {
             manager.disconnectAll();
             // Alles komplett leeren — kein einziger Wert darf übrig bleiben

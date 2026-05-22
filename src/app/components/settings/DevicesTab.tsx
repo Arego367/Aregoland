@@ -32,6 +32,7 @@ import {
   type CloudDeviceMode,
 } from "@/app/auth/identity";
 import { clearOwnCache } from "@/app/lib/cloud-file-cache";
+import SettingsHeaderActions from "./SettingsHeaderActions";
 
 // Aufgabe 1175b: einmalig dismissbarer Hinweis-Banner „Always-Online-Empfehlung"
 // beim ersten Mal-Sehen der Geräte-Liste. Nach Schließen kommt er nicht wieder.
@@ -40,9 +41,11 @@ const MAIN_DEVICE_BANNER_DISMISSED_KEY = 'aregoland_main_device_banner_dismissed
 interface DevicesTabProps {
   onBack: () => void;
   onNavigateFsk: () => void;
+  onOpenProfile?: () => void;
+  onOpenSearch?: () => void;
 }
 
-export default function DevicesTab({ onBack, onNavigateFsk }: DevicesTabProps) {
+export default function DevicesTab({ onBack, onNavigateFsk, onOpenProfile, onOpenSearch }: DevicesTabProps) {
   const [devices, setDevices] = useState<LinkedDevice[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -251,7 +254,8 @@ export default function DevicesTab({ onBack, onNavigateFsk }: DevicesTabProps) {
           <button onClick={onBack} className="p-2 -ml-2 text-gray-400 hover:text-white hover:bg-white/10 rounded-full transition-all">
             <ArrowLeft size={24} />
           </button>
-          <h1 className="text-xl font-bold">Geräte</h1>
+          <h1 className="text-xl font-bold flex-1 truncate">Geräte</h1>
+          <SettingsHeaderActions onOpenProfile={onOpenProfile} onOpenSearch={onOpenSearch} />
         </header>
         <div className="flex-1 overflow-y-auto p-4">
           <div className="max-w-lg mx-auto space-y-4">
@@ -281,7 +285,7 @@ export default function DevicesTab({ onBack, onNavigateFsk }: DevicesTabProps) {
         <button onClick={onBack} className="p-2 -ml-2 text-gray-400 hover:text-white hover:bg-white/10 rounded-full transition-all">
           <ArrowLeft size={24} />
         </button>
-        <h1 className="text-xl font-bold flex-1">Geräte</h1>
+        <h1 className="text-xl font-bold flex-1 truncate">Geräte</h1>
         <button
           onClick={refresh}
           className="p-2 text-gray-400 hover:text-white hover:bg-white/10 rounded-full transition-all"
@@ -289,6 +293,7 @@ export default function DevicesTab({ onBack, onNavigateFsk }: DevicesTabProps) {
         >
           <RefreshCw size={20} />
         </button>
+        <SettingsHeaderActions onOpenProfile={onOpenProfile} onOpenSearch={onOpenSearch} />
       </header>
 
       <div className="flex-1 overflow-y-auto p-4">

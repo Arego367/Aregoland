@@ -27,13 +27,16 @@ import {
   type ProfileMeta,
 } from "@/app/lib/profiles";
 import { loadIdentity, getEudiHash } from "@/app/auth/identity";
+import SettingsHeaderActions from "./SettingsHeaderActions";
 
 interface ProfilesTabProps {
   onBack: () => void;
   onNavigateFsk: () => void;
+  onOpenProfile?: () => void;
+  onOpenSearch?: () => void;
 }
 
-export default function ProfilesTab({ onBack, onNavigateFsk }: ProfilesTabProps) {
+export default function ProfilesTab({ onBack, onNavigateFsk, onOpenProfile, onOpenSearch }: ProfilesTabProps) {
   const [profiles, setProfiles] = useState<ProfileMeta[]>([]);
   const [activeId, setActiveId] = useState<string | null>(null);
   const [renamingId, setRenamingId] = useState<string | null>(null);
@@ -150,7 +153,8 @@ export default function ProfilesTab({ onBack, onNavigateFsk }: ProfilesTabProps)
           <button onClick={onBack} className="p-2 -ml-2 text-gray-400 hover:text-white hover:bg-white/10 rounded-full transition-all">
             <ArrowLeft size={24} />
           </button>
-          <h1 className="text-xl font-bold">Profile</h1>
+          <h1 className="text-xl font-bold flex-1 truncate">Profile</h1>
+          <SettingsHeaderActions onOpenProfile={onOpenProfile} onOpenSearch={onOpenSearch} />
         </header>
         <div className="flex-1 overflow-y-auto p-4">
           <div className="max-w-lg mx-auto space-y-4">
@@ -180,7 +184,8 @@ export default function ProfilesTab({ onBack, onNavigateFsk }: ProfilesTabProps)
         <button onClick={onBack} className="p-2 -ml-2 text-gray-400 hover:text-white hover:bg-white/10 rounded-full transition-all">
           <ArrowLeft size={24} />
         </button>
-        <h1 className="text-xl font-bold flex-1">Profile</h1>
+        <h1 className="text-xl font-bold flex-1 truncate">Profile</h1>
+        <SettingsHeaderActions onOpenProfile={onOpenProfile} onOpenSearch={onOpenSearch} />
       </header>
 
       {/* EUDI-Confirm-Dialog für Reaktivierung versteckter Profile (Sub d) */}
