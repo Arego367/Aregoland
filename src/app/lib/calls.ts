@@ -35,6 +35,14 @@ export function clearCallLog(): void {
   localStorage.removeItem(CALL_LOG_KEY);
 }
 
+/** Entfernt alle Anruf-Einträge eines Kontakts (Aufgabe 1299: Cleanup beim Kontakt-Entfernen). */
+export function removeCallLogEntriesFor(contactId: string): void {
+  const log = loadCallLog();
+  const filtered = log.filter((e) => e.contactId !== contactId);
+  if (filtered.length === log.length) return;
+  localStorage.setItem(CALL_LOG_KEY, JSON.stringify(filtered));
+}
+
 // ── Missed-Call-Seen-Tracking (1201) ─────────────────────────────────────────
 // Pro Kontakt-Id den Zeitstempel speichern, ab dem verpasste Anrufe als
 // gesehen gelten. Wird beim Öffnen des Chats gesetzt, damit Missed-Call-
@@ -62,4 +70,12 @@ export function markMissedCallsSeen(contactId: string): void {
 
 export function clearAllCallsSeen(): void {
   localStorage.removeItem(CALLS_SEEN_KEY);
+}
+
+/** Entfernt den Seen-Timestamp eines Kontakts (Aufgabe 1299: Cleanup beim Kontakt-Entfernen). */
+export function clearCallsSeenFor(contactId: string): void {
+  const all = loadCallsSeen();
+  if (!(contactId in all)) return;
+  delete all[contactId];
+  localStorage.setItem(CALLS_SEEN_KEY, JSON.stringify(all));
 }

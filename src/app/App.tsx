@@ -54,7 +54,7 @@ import { signData } from "@/app/auth/crypto";
 import { loadFsk, initFsk, saveFsk, type FskLevel, type FskStatus } from "@/app/auth/fsk";
 import { deriveRoomId, decodePayload, createSharePayload, encodePayload } from "@/app/auth/share";
 import { saveContact, isNonceUsed, markNonceUsed, loadContacts, removeContact, initContactSync, isBlocked } from "@/app/auth/contacts";
-import { markMissedCallsSeen } from "@/app/lib/calls";
+import { markMissedCallsSeen, removeCallLogEntriesFor, clearCallsSeenFor } from "@/app/lib/calls";
 import { startDeviceSync } from "@/app/lib/device-sync";
 import { initCalendarSync } from "@/app/lib/calendar-sync";
 import { initTasksSync } from "@/app/lib/tasks-sync";
@@ -77,7 +77,7 @@ import { saveLinkedChildrenFromServer } from "@/app/lib/guardian-children";
 import { addPendingChildRequest } from "@/app/lib/parent-inbox";
 import { migratePendingRequestsOnce, loadUnknownPolicy } from "@/app/lib/menschen-unknown";
 import {
-  savePersistedChat, loadPersistedChats, updateChatLastMessage, deletePersistedChats,
+  savePersistedChat, loadPersistedChats, updateChatLastMessage, deletePersistedChats, removePersistedChat,
   clearChatUnread, incrementChatUnread, getTotalUnread, deleteAllHistory,
   loadHistory, saveHistory, type StoredMessage,
   savePendingMessage, loadPendingMessages, removePendingMessages, updateMessagesStatus,
@@ -4005,7 +4005,29 @@ export default function App() {
             }, 300);
           }}
           onRemoveContact={(contactId) => {
+            // 1299: Vollständige lokale Tilgung — sonst tauchen Reste aus
+            // CallLog oder PersistedChat als Geister-Einträge in der
+            // Menschen-Liste auf (siehe buildMenschenEntries-Aggregation).
+            const me = identity ?? loadIdentity();
             removeContact(contactId);
+            deleteContactStatus(contactId);
+            removePersistedChat(contactId);
+            removeCallLogEntriesFor(contactId);
+            clearCallsSeenFor(contactId);
+            if (me) {
+              const roomId = deriveRoomId(me.aregolandId, contactId);
+              clearChatLocal(roomId);
+              manager.disconnect(roomId);
+            }
+            try {
+              const cats = JSON.parse(localStorage.getItem('aregoland_contact_categories') ?? '{}');
+              if (contactId in cats) {
+                delete cats[contactId];
+                localStorage.setItem('aregoland_contact_categories', JSON.stringify(cats));
+              }
+            } catch { /* localStorage-Parse-Fehler ignorieren */ }
+            setContactStatusMap((prev) => { const next = { ...prev }; delete next[contactId]; return next; });
+            setOnlineContacts((prev) => { const next = new Set(prev); next.delete(contactId); return next; });
             setContactsVersion((v) => v + 1);
             setChatListVersion((v) => v + 1);
             setContactDetail(null);
