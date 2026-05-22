@@ -189,7 +189,7 @@ export default function DashboardScreen({ onNavigate, onOpenProfile, onOpenQRCod
           </div>
           <div className="flex-1 min-w-0">
             <p className="text-sm font-medium text-orange-200">{t('dashboard.fskUnverifiedBannerTitle')}</p>
-            <p className="text-xs text-orange-200/70 leading-snug">{t('dashboard.fskUnverifiedBannerHint')}</p>
+            <p className="text-xs text-orange-100/90 leading-snug">{t('dashboard.fskUnverifiedBannerHint')}</p>
           </div>
         </button>
       )}
