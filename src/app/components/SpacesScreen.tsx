@@ -1008,8 +1008,8 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   );
 
   // Kachel-Grid Reihenfolge
-  type TileId = "news" | "chats" | "tasks" | "events" | "members" | "profile" | "settings" | "world" | "myRooms" | "status" | "timetable" | "reports" | "organigram";
-  const TILE_DEFAULTS: TileId[] = ["news", "chats", "tasks", "events", "myRooms", "timetable", "status", "members", "organigram", "reports", "profile", "settings", "world"];
+  type TileId = "news" | "chats" | "tasks" | "events" | "members" | "profile" | "settings" | "world" | "myRooms" | "status" | "timetable" | "reports" | "organigram" | "reportAbsence" | "createBookingSlots";
+  const TILE_DEFAULTS: TileId[] = ["reportAbsence", "createBookingSlots", "news", "chats", "tasks", "events", "myRooms", "timetable", "status", "members", "organigram", "reports", "profile", "settings", "world"];
   const loadTileOrder = (spaceId: string): TileId[] => {
     try {
       const raw: TileId[] = JSON.parse(localStorage.getItem(`aregoland_space_tiles_${spaceId}`) ?? "[]");
@@ -5503,25 +5503,8 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
           >
             <ArrowLeft size={20} />
           </button>
-          {/* Space Call Buttons — Übersicht Header */}
-          {activeTab === "overview" && callsAllowed && spaceCallState === "idle" && (
-            <div className="absolute top-4 right-4 flex items-center gap-1.5 z-20">
-              <button
-                onClick={() => handleJoinSpaceCall("audio")}
-                className="p-2 bg-black/40 backdrop-blur-md rounded-full text-gray-300 hover:text-green-400 hover:bg-green-500/20 transition-all"
-                title={t("spaceCall.startCall")}
-              >
-                <Phone size={18} />
-              </button>
-              <button
-                onClick={() => handleJoinSpaceCall("video")}
-                className="p-2 bg-black/40 backdrop-blur-md rounded-full text-gray-300 hover:text-blue-400 hover:bg-blue-500/20 transition-all"
-                title={t("spaceCall.startCall")}
-              >
-                <Video size={18} />
-              </button>
-            </div>
-          )}
+          {/* Aufgabe 1293: Anruf-Einstieg im Haus-Header entfernt — Anrufe gehören in Raum-Kontext (Channel-Header) oder Mitglieder-Liste.
+              Der Aktive-Anruf-Hinweis bleibt, damit Mitglieder den Call auch aus der Übersicht heraus verlassen können, wenn er bereits läuft. */}
           {activeTab === "overview" && spaceCallState === "active" && (
             <div className="absolute top-4 right-4 z-20">
               <button
@@ -5765,6 +5748,8 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
               // 1171b: Reports-Tab — sichtbar wenn das aktuelle Mitglied
               // Empfänger mindestens einer offenen Meldung ist (über Rolle).
               const myReportInbox = (selectedSpace.reports ?? []).filter(r => r.targetRoleId === myRole);
+              const canReportAbsence = isFounderOrAdmin || !!overviewCustomRole?.permissions.reportAbsence;
+              const canManageBookings = isFounderOrAdmin || !!overviewCustomRole?.permissions.manageBookingSlots;
               const tiles = allTiles.filter(tk => {
                 if (tk === "settings" && !canSeeAnySettings) return false;
                 if (tk === "myRooms" && (selectedSpace.rooms ?? []).filter(sr => sr.creatorId === identity?.aregolandId || sr.moderatorId === identity?.aregolandId).length === 0) return false;
@@ -5778,6 +5763,10 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                 if (tk === "organigram" && !spaceFeatures.rooms) return false;
                 // Reports-Tab: nur wenn ich Empfänger mindestens einer Meldung bin.
                 if (tk === "reports" && myReportInbox.length === 0) return false;
+                // Aufgabe 1293: Abwesenheit/Buchungen werden als Tiles statt Aktionsbuttons gerendert —
+                // gleiche Permission- und Feature-Gates wie die ehemaligen Buttons.
+                if (tk === "reportAbsence" && (!canReportAbsence || !spaceFeatures.absence)) return false;
+                if (tk === "createBookingSlots" && (!canManageBookings || !spaceFeatures.events)) return false;
                 return true;
               });
 
@@ -5799,7 +5788,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
               const myModeratorRooms = (selectedSpace.rooms ?? []).filter(sr => sr.creatorId === identity?.aregolandId || sr.moderatorId === identity?.aregolandId);
               const todayStr = new Date().toISOString().slice(0, 10);
               const activeAbsenceCount = getActiveAbsences(selectedSpace.id, todayStr).length;
-              const TILE_CONFIG: Record<TileId, { icon: typeof Newspaper; color: string; gradient: string; label: string; desc: string; activity?: string }> = {
+              const TILE_CONFIG: Record<TileId, { icon: typeof Newspaper; color: string; gradient: string; label: string; desc: string; activity?: string; onClick?: () => void }> = {
                 news: {
                   icon: Newspaper, color: "text-amber-400", gradient: "from-amber-600 to-orange-500",
                   label: t('spaces.tab_news'), desc: "Beiträge, Ankündigungen, Events",
@@ -5901,6 +5890,28 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                       : undefined,
                   };
                 })(),
+                // Aufgabe 1293: Aktions-Tiles statt eigener Karten-Sektion — einheitliches Tile-Pattern.
+                // `onClick` überschreibt den Standard `setActiveTab(tileId)` und öffnet stattdessen das Modal.
+                reportAbsence: (() => {
+                  const myAbsenceCount = identity
+                    ? getActiveAbsences(selectedSpace.id, todayStr).filter(a => a.aregolandId === identity.aregolandId).length
+                    : 0;
+                  return {
+                    icon: Phone, color: "text-orange-400", gradient: "from-orange-600 to-amber-500",
+                    label: t("spaces.reportAbsence"), desc: t("spaces.reportAbsenceDesc"),
+                    activity: myAbsenceCount > 0 ? t("spaces.absenceAbsentCount", { count: myAbsenceCount }) : undefined,
+                    onClick: openAbsenceModal,
+                  };
+                })(),
+                createBookingSlots: (() => {
+                  const tmplCount = spaceBookingTemplates.length;
+                  return {
+                    icon: Calendar, color: "text-blue-400", gradient: "from-blue-600 to-cyan-500",
+                    label: t("spaces.bookingCreateSlots"), desc: t("spaces.bookingCreateSlotsDesc"),
+                    activity: tmplCount > 0 ? t("spaces.bookingTemplateCount", { count: tmplCount }) : undefined,
+                    onClick: openBookingWizard,
+                  };
+                })(),
               };
               // Re-Render-Trigger nach „als gesehen markieren" referenzieren.
               void reportSeenBump;
@@ -5916,48 +5927,6 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                       {(selectedSpace.tags ?? []).length > 0 && <span className="flex items-center gap-1"><Tag size={12} /> {selectedSpace.tags!.slice(0, 2).join(", ")}</span>}
                     </div>
                   </div>
-
-                  {/* Abwesenheit melden Button */}
-                  {(() => {
-                    const canReport = isFounderOrAdmin || !!overviewCustomRole?.permissions.reportAbsence;
-                    if (!canReport) return null;
-                    return (
-                      <button
-                        onClick={openAbsenceModal}
-                        className="w-full flex items-center gap-3 p-3 rounded-xl bg-orange-500/10 border border-orange-500/30 hover:bg-orange-500/20 transition-all"
-                      >
-                        <div className="w-10 h-10 rounded-lg bg-orange-500/20 flex items-center justify-center shrink-0">
-                          <Phone size={18} className="text-orange-400" />
-                        </div>
-                        <div className="flex-1 text-left">
-                          <div className="text-sm font-semibold text-orange-300">{t("spaces.reportAbsence")}</div>
-                          <div className="text-[11px] text-gray-500">{t("spaces.reportAbsenceDesc")}</div>
-                        </div>
-                        <ChevronRight size={16} className="text-orange-400/50 shrink-0" />
-                      </button>
-                    );
-                  })()}
-
-                  {/* Termine anlegen Button */}
-                  {(() => {
-                    const canManageBookings = isFounderOrAdmin || !!overviewCustomRole?.permissions.manageBookingSlots;
-                    if (!canManageBookings) return null;
-                    return (
-                      <button
-                        onClick={openBookingWizard}
-                        className="w-full flex items-center gap-3 p-3 rounded-xl bg-blue-500/10 border border-blue-500/30 hover:bg-blue-500/20 transition-all"
-                      >
-                        <div className="w-10 h-10 rounded-lg bg-blue-500/20 flex items-center justify-center shrink-0">
-                          <Calendar size={18} className="text-blue-400" />
-                        </div>
-                        <div className="flex-1 text-left">
-                          <div className="text-sm font-semibold text-blue-300">{t("spaces.bookingCreateSlots")}</div>
-                          <div className="text-[11px] text-gray-500">{t("spaces.bookingCreateSlotsDesc")}</div>
-                        </div>
-                        <ChevronRight size={16} className="text-blue-400/50 shrink-0" />
-                      </button>
-                    );
-                  })()}
 
                   {/* ── Buchbare Termine (Member-View) ── */}
                   {spaceBookingTemplates.length > 0 && (
@@ -6032,7 +6001,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                           return (
                             <SortableTile key={tileId} id={tileId}>
                               <button
-                                onClick={() => setActiveTab(tileId)}
+                                onClick={() => cfg.onClick ? cfg.onClick() : setActiveTab(tileId)}
                                 className="w-full relative bg-gray-800/50 hover:bg-gray-800 border border-gray-700/50 rounded-2xl p-4 text-left transition-all group flex items-center gap-4"
                               >
                                 <div className={`w-12 h-12 rounded-xl bg-gradient-to-br ${cfg.gradient} flex items-center justify-center shrink-0`}>

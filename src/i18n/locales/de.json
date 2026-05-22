@@ -2559,6 +2559,7 @@
     "bookingBreakBetween": "Pause zwischen Terminen",
     "bookingPreview": "Vorschau",
     "bookingNoTemplates": "Keine Vorlagen vorhanden",
+    "bookingTemplateCount": "{{count}} Vorlagen",
     "bookingRequestSent": "Anfrage gesendet",
     "bookingCounterProposal": "Gegenvorschlag",
     "bookingCreateSlots": "Termine anlegen",
