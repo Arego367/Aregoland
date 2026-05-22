@@ -16,9 +16,15 @@
 import { useState, useEffect, useCallback } from "react";
 import { useTranslation } from "react-i18next";
 import { AnimatePresence, motion } from "motion/react";
-import { ArrowLeft, ChevronDown, Home } from "lucide-react";
+import { ArrowLeft, ChevronDown, Home, Bell, AtSign, BellOff } from "lucide-react";
 import { loadIdentity } from "@/app/auth/identity";
 import { notifySpacesChanged, subscribeSpacesChanged } from "@/app/lib/spaces-events";
+import {
+  getRoomFloatingSettings,
+  setRoomFloatingSettings,
+  type RoomFloatingSettings,
+  type RoomNotificationsMode,
+} from "@/app/lib/menschen-rooms";
 import SettingsHeaderActions from "./SettingsHeaderActions";
 
 const SPACES_KEY = "aregoland_spaces";
@@ -149,6 +155,16 @@ function HouseEditor({
   const { t } = useTranslation();
   const rule = space.identityRule ?? "real_name";
 
+  // 1294-Erweiterung (CEO 2026-05-22): die vier Pro-Nutzer-pro-Haus-Toggles
+  // aus dem heutigen Block „In Menschen-Liste" im Haus-Settings-Tab leben
+  // jetzt zentral pro Haus. Storage `aregoland_room_floating` bleibt gleich
+  // — nur die UI-Heimat wechselt.
+  const [floating, setFloating] = useState<RoomFloatingSettings>(() => getRoomFloatingSettings(space.id));
+  const patchFloating = (patch: Partial<RoomFloatingSettings>) => {
+    const next = setRoomFloatingSettings(space.id, patch);
+    setFloating(next);
+  };
+
   return (
     <div className="p-4 space-y-4">
       {/* Spitzname */}
@@ -193,6 +209,91 @@ function HouseEditor({
           </button>
         </div>
       )}
+
+      <div className="h-px bg-gray-700/40 my-1" />
+
+      {/* Pro-Nutzer-Anzeige-Optionen (umgezogen aus Haus-Settings → Menschen) */}
+
+      {/* 1. In Hauptliste zeigen */}
+      <div className="flex items-start gap-3 bg-gray-800/50 border border-gray-700/50 rounded-xl px-3 py-2.5">
+        <div className="flex-1 min-w-0">
+          <p className="text-sm font-semibold text-white">{t('spaces.menschenShowInList')}</p>
+          <p className="text-[11px] text-gray-500 mt-0.5">{t('spaces.menschenShowInListDesc')}</p>
+        </div>
+        <button
+          type="button"
+          role="switch"
+          aria-checked={floating.showInMenschen}
+          aria-label={t('spaces.menschenShowInList')}
+          onClick={() => patchFloating({ showInMenschen: !floating.showInMenschen })}
+          className={`relative w-11 h-6 rounded-full transition-colors shrink-0 focus-visible:ring-2 focus-visible:ring-blue-500 ${floating.showInMenschen ? "bg-blue-500" : "bg-gray-700"}`}
+        >
+          <span className={`absolute top-0.5 left-0.5 w-5 h-5 rounded-full bg-white transition-transform ${floating.showInMenschen ? "translate-x-5" : ""}`} />
+        </button>
+      </div>
+
+      {/* 2. Benachrichtigungen-Modus */}
+      <div className="space-y-1.5">
+        <p className="text-[11px] font-semibold text-gray-400 uppercase tracking-wider px-1">{t('spaces.menschenNotifications')}</p>
+        {([
+          { id: "all" as RoomNotificationsMode, label: t('spaces.menschenNotifAll'), desc: t('spaces.menschenNotifAllDesc'), icon: <Bell size={14} /> },
+          { id: "mentions" as RoomNotificationsMode, label: t('spaces.menschenNotifMentions'), desc: t('spaces.menschenNotifMentionsDesc'), icon: <AtSign size={14} /> },
+          { id: "muted" as RoomNotificationsMode, label: t('spaces.menschenNotifMuted'), desc: t('spaces.menschenNotifMutedDesc'), icon: <BellOff size={14} /> },
+        ]).map(opt => {
+          const active = floating.notifications === opt.id;
+          return (
+            <button
+              key={opt.id}
+              type="button"
+              onClick={() => patchFloating({ notifications: opt.id })}
+              aria-pressed={active}
+              className={`w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-left transition-all border focus-visible:ring-2 focus-visible:ring-blue-500 ${active ? "bg-blue-600/20 text-blue-400 border-blue-500/50" : "bg-gray-800/50 text-gray-400 border-gray-700/50 hover:bg-gray-800"}`}
+            >
+              <div className={active ? "text-blue-400" : "text-gray-500"}>{opt.icon}</div>
+              <div className="flex-1 min-w-0">
+                <span className="text-xs font-medium block">{opt.label}</span>
+                <span className="text-[10px] opacity-70 block mt-0.5">{opt.desc}</span>
+              </div>
+            </button>
+          );
+        })}
+      </div>
+
+      {/* 3. Anruf-Knoepfe verbergen */}
+      <div className="flex items-start gap-3 bg-gray-800/50 border border-gray-700/50 rounded-xl px-3 py-2.5">
+        <div className="flex-1 min-w-0">
+          <p className="text-sm font-semibold text-white">{t('spaces.menschenHideCalls')}</p>
+          <p className="text-[11px] text-gray-500 mt-0.5">{t('spaces.menschenHideCallsDesc')}</p>
+        </div>
+        <button
+          type="button"
+          role="switch"
+          aria-checked={floating.hideCallButtons}
+          aria-label={t('spaces.menschenHideCalls')}
+          onClick={() => patchFloating({ hideCallButtons: !floating.hideCallButtons })}
+          className={`relative w-11 h-6 rounded-full transition-colors shrink-0 focus-visible:ring-2 focus-visible:ring-blue-500 ${floating.hideCallButtons ? "bg-blue-500" : "bg-gray-700"}`}
+        >
+          <span className={`absolute top-0.5 left-0.5 w-5 h-5 rounded-full bg-white transition-transform ${floating.hideCallButtons ? "translate-x-5" : ""}`} />
+        </button>
+      </div>
+
+      {/* 4. Mein Kind hier mit drin */}
+      <div className="flex items-start gap-3 bg-gray-800/50 border border-gray-700/50 rounded-xl px-3 py-2.5">
+        <div className="flex-1 min-w-0">
+          <p className="text-sm font-semibold text-white">{t('spaces.menschenChildMode')}</p>
+          <p className="text-[11px] text-gray-500 mt-0.5">{t('spaces.menschenChildModeDesc')}</p>
+        </div>
+        <button
+          type="button"
+          role="switch"
+          aria-checked={floating.childMode}
+          aria-label={t('spaces.menschenChildMode')}
+          onClick={() => patchFloating({ childMode: !floating.childMode })}
+          className={`relative w-11 h-6 rounded-full transition-colors shrink-0 focus-visible:ring-2 focus-visible:ring-pink-500 ${floating.childMode ? "bg-pink-500" : "bg-gray-700"}`}
+        >
+          <span className={`absolute top-0.5 left-0.5 w-5 h-5 rounded-full bg-white transition-transform ${floating.childMode ? "translate-x-5" : ""}`} />
+        </button>
+      </div>
 
       <p className="text-[11px] text-gray-500 leading-relaxed">
         {t('hausSettings.tabHint')}
