@@ -5499,9 +5499,40 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
           <button
             onClick={() => activeTab === "overview" ? setView("list") : setActiveTab("overview")}
             className="absolute top-4 left-4 p-2 bg-black/40 backdrop-blur-md rounded-full text-white z-20"
+            aria-label={t('common.back')}
           >
             <ArrowLeft size={20} />
           </button>
+          {/* Aufgabe 1301: Zentrierter Plus-Knopf im Haus-Detail-Header — öffnet
+              den Raum-Erstellungs-Flow für das aktuell offene Haus. Gleiches
+              visuelles Pattern wie der Plus-Knopf in der Haus-Liste-View (dort
+              öffnet er den „neues Haus erstellen"-Flow). Nur sichtbar für
+              Gründer/Admins; bei fehlender Berechtigung disabled mit Tooltip. */}
+          {activeTab === "overview" && (() => {
+            const canCreateRoom = myDetailRole === "founder" || myDetailRole === "admin";
+            return (
+              <button
+                onClick={() => {
+                  if (!canCreateRoom) return;
+                  setRoomName("");
+                  setRoomMemberIds(new Set());
+                  setPendingParentRoomId(null);
+                  setShowCreateRoom(true);
+                }}
+                disabled={!canCreateRoom}
+                aria-disabled={!canCreateRoom}
+                title={canCreateRoom ? t('spaces.createRoomInHouse') : t('spaces.createRoomNoPermission')}
+                aria-label={canCreateRoom ? t('spaces.createRoomInHouse') : t('spaces.createRoomNoPermission')}
+                className={`absolute top-4 left-1/2 -translate-x-1/2 z-20 flex items-center justify-center min-w-[44px] min-h-[44px] rounded-full text-white transition-all focus-visible:ring-2 focus-visible:ring-blue-500 ${
+                  canCreateRoom
+                    ? "bg-blue-600 hover:bg-blue-500"
+                    : "bg-gray-700/60 backdrop-blur-md text-gray-400 cursor-not-allowed"
+                }`}
+              >
+                <Plus size={20} aria-hidden="true" />
+              </button>
+            );
+          })()}
           {/* Aufgabe 1293: Anruf-Einstieg im Haus-Header entfernt — Anrufe gehören in Raum-Kontext (Channel-Header) oder Mitglieder-Liste.
               Der Aktive-Anruf-Hinweis bleibt, damit Mitglieder den Call auch aus der Übersicht heraus verlassen können, wenn er bereits läuft. */}
           {activeTab === "overview" && spaceCallState === "active" && (
