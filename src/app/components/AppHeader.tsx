@@ -27,9 +27,11 @@ interface AppHeaderProps {
   titleIcon?: React.ReactNode;
   /** Optional gradient background classes (e.g. for space-detail header). Replaces default bg. */
   bgClassName?: string;
+  /** Screen-reader-only title for variants that render no visible title (e.g. space-detail header where the gradient signals the house). Falls back to `title` when omitted. */
+  srTitle?: string;
 }
 
-export default function AppHeader({ title, onBack, onOpenProfile, onOpenQRCode, onOpenSettings, onOpenHelp, action, centerExtra, rightExtra, titleIcon, bgClassName }: AppHeaderProps) {
+export default function AppHeader({ title, onBack, onOpenProfile, onOpenQRCode, onOpenSettings, onOpenHelp, action, centerExtra, rightExtra, titleIcon, bgClassName, srTitle }: AppHeaderProps) {
   const { t } = useTranslation();
 
   return (
@@ -40,7 +42,9 @@ export default function AppHeader({ title, onBack, onOpenProfile, onOpenQRCode, 
           <ArrowLeft size={22} aria-hidden="true" />
         </button>
         {titleIcon && <div className="shrink-0">{titleIcon}</div>}
-        {title && <h1 className="text-lg font-bold text-white truncate">{title}</h1>}
+        {title
+          ? <h1 className="text-lg font-bold text-white truncate">{title}</h1>
+          : srTitle && <h1 className="sr-only">{srTitle}</h1>}
       </div>
 
       {/* Center: Primary action or custom center content */}

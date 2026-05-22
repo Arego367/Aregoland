@@ -5437,8 +5437,18 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
         {(() => {
           const canCreateRoom = myDetailRole === "founder" || myDetailRole === "admin";
           const onBackDetail = () => activeTab === "overview" ? setView("list") : setActiveTab("overview");
+          // 1307: visueller Title weg, aber Screenreader brauchen weiter den
+          // „in welchem Haus / welcher Tab"-Anker — der Gradient ist rein visuell.
+          const srTitle = activeTab === "overview"
+            ? selectedSpace.name
+            : activeTab === "members"
+              ? `${selectedSpace.name} — ${selectedSpace.members.length} ${t('spaces.members')}`
+              : activeTab === "status"
+                ? `${selectedSpace.name} — ${t('spaces.absenceStatusBoard')}`
+                : `${selectedSpace.name} — ${t(`spaces.tab_${activeTab}`)}`;
           return (
             <AppHeader
+              srTitle={srTitle}
               onBack={onBackDetail}
               onOpenProfile={onOpenProfile}
               onOpenQRCode={onOpenQRCode}
