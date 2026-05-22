@@ -8323,12 +8323,17 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                     );
                   })()}
 
-                  {/* ━━ Gruppe 1.5: Features (1170c) — nur Founder/Admin ━━
+                  {/* ━━ Gruppe 1.5: Raum erstellen — Features + Chats + Rollen (1305) ━━
+                      Sammel-Ort für alles, was ein Haus/Raum bei der Erstellung
+                      mitbringt: Features-Häkchen, Kanäle, Rollen & Rechte.
                       Position: direkt nach „Allgemein", weil das Häkchen-Set die
                       Wirkung aller anderen Sektionen mitprägt (Tabs ein/aus). */}
                   {(() => {
                     const myMember = selectedSpace.members.find(m => m.aregolandId === identity?.aregolandId);
-                    if (!myMember || !canToggleFeature(selectedSpace, myMember)) return null;
+                    const canToggleFeatures = !!(myMember && canToggleFeature(selectedSpace, myMember));
+                    const showChats = canSeeSection("chats");
+                    const showRoles = canSeeSection("roles");
+                    if (!canToggleFeatures && !showChats && !showRoles) return null;
                     const features = selectedSpace.features ?? ALL_FEATURES_ON;
                     const handleToggle = (key: keyof SpaceFeatures) => {
                       const next = !features[key];
@@ -8340,12 +8345,13 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                     return (
                       <div>
                         <p className="text-[10px] font-bold text-gray-600 uppercase tracking-widest px-2 mb-2">{t('spaces.settingsGroupFeatures')}</p>
-                        <div className="rounded-2xl overflow-hidden border border-gray-700/40">
+                        <div className="rounded-2xl overflow-hidden border border-gray-700/40 divide-y divide-gray-700/40">
+                          <div>
                           <SettingsSection
                             id="features"
                             icon={<Sparkles size={16} />}
                             title={t('spaces.featuresSection_title')}
-                            visible={true}
+                            visible={canToggleFeatures}
                             isOpen={settingsOpen["features"] ?? false}
                             onToggle={() => toggleSection("features")}
                           >
@@ -8379,6 +8385,335 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                               </div>
                             ))}
                           </SettingsSection>
+                          </div>
+
+                  {/* ── Chats verwalten ── */}
+                  <div>
+                  <SettingsSection id="chats" icon={<MessageCircle size={16} />} title={t('spaces.manageChats')} visible={canSeeSection("chats")} isOpen={settingsOpen["chats"] ?? false} onToggle={() => toggleSection("chats")}>
+                    {/* Create Channel button */}
+                      {!showCreateChannel && (
+                        <button onClick={() => setShowCreateChannel(true)}
+                          className="w-full flex items-center gap-2 p-2.5 rounded-xl bg-gray-800/50 border border-gray-700/50 border-dashed hover:border-blue-500/50 hover:bg-blue-500/5 transition-all">
+                          <Plus size={16} className="text-gray-500" />
+                          <span className="text-xs text-gray-400 font-medium">{t('spaces.createChat')}</span>
+                        </button>
+                      )}
+
+                      {/* Create Channel form */}
+                      <AnimatePresence>
+                        {showCreateChannel && (
+                          <motion.div initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: "auto" }} exit={{ opacity: 0, height: 0 }} className="overflow-hidden">
+                            <div className="bg-gray-800/50 border border-blue-500/30 rounded-xl p-4 space-y-3">
+                              <div className="flex items-center justify-between">
+                                <h4 className="text-sm font-bold">{editingChannelId ? t('spaces.editChat') : t('spaces.createChat')}</h4>
+                                <button onClick={() => { setShowCreateChannel(false); setEditingChannelId(null); setChannelName(""); }} className="p-1 text-gray-500 hover:text-white"><X size={18} /></button>
+                              </div>
+                              <input type="text" value={channelName} onChange={e => setChannelName(e.target.value)} placeholder={t('spaces.chatNamePlaceholder')} autoFocus
+                                className="w-full bg-gray-900/50 border border-gray-700 rounded-xl px-3 py-2.5 text-white text-sm placeholder-gray-600 focus:outline-none focus:border-blue-500 transition-all" />
+                              {(() => {
+                                // 1173b: founder/admin sind jetzt normale Picker-Optionen
+                                // (kein Auto-Insert mehr). Wer Sicht-Zugriff will, muss seine
+                                // Rolle hier explizit auswählen — Privacy by Design.
+                                const allRoles: { id: string; label: string; color: string }[] = [
+                                  { id: "founder", label: t('spaces.role_founder'), color: ROLE_COLORS.founder.text },
+                                  { id: "admin", label: t('spaces.role_admin'), color: ROLE_COLORS.admin.text },
+                                  { id: "guest", label: t('spaces.role_guest'), color: ROLE_COLORS.guest.text },
+                                  ...(selectedSpace.customRoles ?? []).map(cr => ({ id: cr.name, label: cr.name, color: cr.color })),
+                                ];
+                                const hasAnyRead = channelReadRoles.size > 0;
+                                return (
+                                  <>
+                                    {/* Lesezugriff oben */}
+                                    <div className="space-y-1.5">
+                                      <label className="text-xs font-medium text-gray-400">{t('spaces.readAccess')}</label>
+                                      <div className="flex flex-wrap gap-1.5">
+                                        {allRoles.map(r => (
+                                          <button key={r.id}
+                                            onClick={() => {
+                                              setChannelReadRoles(prev => {
+                                                const n = new Set(prev);
+                                                if (n.has(r.id)) {
+                                                  n.delete(r.id);
+                                                  // Aus Schreibzugriff entfernen wenn Lesen entfernt
+                                                  setChannelWriteRoles(wp => { const w = new Set(wp); w.delete(r.id); return w; });
+                                                } else { n.add(r.id); }
+                                                return n;
+                                              });
+                                            }}
+                                            className={`px-2.5 py-1 rounded-lg text-[11px] font-medium transition-all ${channelReadRoles.has(r.id) ? "bg-blue-500/20 text-blue-400 ring-1 ring-blue-500/50" : "bg-gray-800 text-gray-600"}`}>
+                                            {r.label}
+                                          </button>
+                                        ))}
+                                      </div>
+                                      <p className="text-[10px] text-gray-600 px-0.5">{t('spaces.channelSelfAccessHint')}</p>
+                                      <p className="text-[10px] text-gray-500 px-0.5">{t('spaces.guestHint')}</p>
+                                    </div>
+                                    {/* Schreibzugriff — nur wenn mindestens eine Rolle Lesen hat */}
+                                    {hasAnyRead && (
+                                      <div className="space-y-1.5">
+                                        <label className="text-xs font-medium text-gray-400">{t('spaces.writeAccess')}</label>
+                                        <div className="flex flex-wrap gap-1.5">
+                                          {allRoles.filter(r => channelReadRoles.has(r.id)).map(r => (
+                                            <button key={r.id}
+                                              onClick={() => setChannelWriteRoles(prev => { const n = new Set(prev); n.has(r.id) ? n.delete(r.id) : n.add(r.id); return n; })}
+                                              className={`px-2.5 py-1 rounded-lg text-[11px] font-medium transition-all ${channelWriteRoles.has(r.id) ? "bg-blue-500/20 text-blue-400 ring-1 ring-blue-500/50" : "bg-gray-800 text-gray-600"}`}>
+                                              {r.label}
+                                            </button>
+                                          ))}
+                                        </div>
+                                        <p className="text-[10px] text-gray-500 px-0.5">{t('spaces.writeRequiresRead')}</p>
+                                      </div>
+                                    )}
+                                    {/* Mitglieder sichtbar Toggle */}
+                                    <div className="flex items-center justify-between p-2.5 bg-gray-900/30 rounded-lg">
+                                      <span className="text-xs text-gray-300">{t('spaces.chatMembersVisible')}</span>
+                                      <button onClick={() => setChannelMembersVisible(!channelMembersVisible)}
+                                        className={`w-9 h-5 rounded-full transition-colors relative ${channelMembersVisible ? "bg-blue-600" : "bg-gray-700"}`}>
+                                        <div className={`w-4 h-4 rounded-full bg-white absolute top-0.5 transition-transform ${channelMembersVisible ? "translate-x-4" : "translate-x-0.5"}`} />
+                                      </button>
+                                    </div>
+                                    {/* 1171a: Vorraum-Sicht für Gäste */}
+                                    <div className="flex items-center justify-between p-2.5 bg-gray-900/30 rounded-lg">
+                                      <div className="min-w-0">
+                                        <div className="text-xs text-gray-300">{t('spaces.publicToggle')}</div>
+                                        <div className="text-[10px] text-gray-500">{t('spaces.publicToggleHint')}</div>
+                                      </div>
+                                      <button onClick={() => setChannelPublic(!channelPublic)}
+                                        className={`w-9 h-5 rounded-full transition-colors relative shrink-0 ${channelPublic ? "bg-emerald-500" : "bg-gray-700"}`}>
+                                        <div className={`w-4 h-4 rounded-full bg-white absolute top-0.5 transition-transform ${channelPublic ? "translate-x-4" : "translate-x-0.5"}`} />
+                                      </button>
+                                    </div>
+                                  </>
+                                );
+                              })()}
+                              <button onClick={handleCreateChannel} disabled={!channelName.trim()}
+                                className="w-full bg-blue-600 hover:bg-blue-500 disabled:opacity-40 text-white font-semibold py-2.5 rounded-xl transition-all text-sm">
+                                {t('spaces.createChat')}
+                              </button>
+                            </div>
+                          </motion.div>
+                        )}
+                      </AnimatePresence>
+
+                      {/* Existing channels list for management */}
+                      {(selectedSpace.channels ?? []).filter(ch => !ch.isGlobal).length > 0 && (
+                        <div className="space-y-1.5">
+                          {(selectedSpace.channels ?? []).filter(ch => !ch.isGlobal).map(ch => (
+                            <div key={ch.id} className="bg-gray-800/30 rounded-xl border border-gray-700/30 p-2.5">
+                              <div className="flex items-center gap-2">
+                                <Hash size={14} className="text-blue-400 shrink-0" />
+                                <span className="text-xs font-medium flex-1">{ch.name}</span>
+                                <button onClick={() => startEditChannel(ch)} className="p-1 text-gray-600 hover:text-blue-400 transition-colors">
+                                  <Edit2 size={13} />
+                                </button>
+                                <button onClick={() => handleDeleteChannel(ch.id)} className="p-1 text-gray-600 hover:text-red-400 transition-colors">
+                                  <Trash2 size={13} />
+                                </button>
+                              </div>
+                              <div className="flex flex-wrap gap-1 mt-1.5">
+                                {ch.readRoles.filter(r => r !== "founder" && r !== "admin").map(r => {
+                                  const canWrite = ch.writeRoles.includes(r);
+                                  return (
+                                    <span key={String(r)} className={`px-2 py-0.5 rounded-md text-[10px] font-medium ${canWrite ? "bg-green-500/15 text-green-400" : "bg-blue-500/15 text-blue-400"}`}>
+                                      {String(r)} · {canWrite ? "schreiben" : "lesen"}
+                                    </span>
+                                  );
+                                })}
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                  </SettingsSection>
+                  </div>
+
+                  {/* ── Rollen & Rechte ── */}
+                  <div>
+                  <SettingsSection id="roles" icon={<Shield size={16} />} title={t('spaces.rolesAndPermissions')} visible={canSeeSection("roles")} isOpen={settingsOpen["roles"] ?? false} onToggle={() => toggleSection("roles")}>
+                    {/* ── Gründer (fest) ── */}
+                      <div className="bg-gray-800/50 rounded-xl border border-gray-700/50 p-3 opacity-60 cursor-not-allowed">
+                        <div className="flex items-center gap-2 mb-1">
+                          <Crown size={14} className="text-yellow-400" />
+                          <span className="text-sm font-medium text-yellow-400">{t('spaces.role_founder')}</span>
+                          <span className="text-[9px] px-1.5 py-0.5 rounded bg-yellow-500/20 text-yellow-400 font-bold ml-auto">{t('spaces.fullAccess')}</span>
+                        </div>
+                        <p className="text-[10px] text-gray-500 leading-relaxed">{t('spaces.founderHint')}</p>
+                      </div>
+
+                      {/* ── Admin (fest) ── */}
+                      <div className="bg-gray-800/50 rounded-xl border border-gray-700/50 p-3 opacity-60 cursor-not-allowed">
+                        <div className="flex items-center gap-2 mb-1">
+                          <Shield size={14} className="text-red-400" />
+                          <span className="text-sm font-medium text-red-400">{t('spaces.role_admin')}</span>
+                          <span className="text-[9px] px-1.5 py-0.5 rounded bg-red-500/20 text-red-400 font-bold ml-auto">{t('spaces.fullAccess')}</span>
+                        </div>
+                        <p className="text-[10px] text-gray-500 leading-relaxed">{t('spaces.adminHint')}</p>
+                      </div>
+
+                      <p className="text-[10px] text-gray-600 px-1">{t('spaces.fullAccessHint')}</p>
+
+                      {/* ── Benutzerdefinierte Rollen ── */}
+                      {(selectedSpace.customRoles ?? []).map(cr => {
+                        const SECTION_IDS = ["appearance", "tags", "visibility", "invite", "chats", "roles", "emoji"] as const;
+                        return (
+                          <div key={cr.id} className="bg-gray-800/50 rounded-xl border border-gray-700/50 p-3">
+                            <div className="flex items-center justify-between mb-2">
+                              <div className="flex items-center gap-2">
+                                <div className="w-3 h-3 rounded-full" style={{ backgroundColor: cr.color }} />
+                                <span className="text-sm font-medium">{cr.name}</span>
+                              </div>
+                              <div className="flex items-center gap-1">
+                                <button onClick={() => startEditRole(cr)} className="p-1 text-gray-600 hover:text-blue-400 transition-colors">
+                                  <Edit2 size={13} />
+                                </button>
+                                <button onClick={() => {
+                                  // Rolle löschen + betroffene Mitglieder auf "guest" zurücksetzen
+                                  const updated = {
+                                    ...selectedSpace,
+                                    customRoles: (selectedSpace.customRoles ?? []).filter(r => r.id !== cr.id),
+                                    members: selectedSpace.members.map(m =>
+                                      m.role === (cr.name as SpaceRole) ? { ...m, role: "guest" as SpaceRole } : m
+                                    ),
+                                  };
+                                  saveSettings(updated);
+                                }} className="p-1 text-gray-600 hover:text-red-400 transition-colors">
+                                  <Trash2 size={13} />
+                                </button>
+                              </div>
+                            </div>
+                            <div className="flex flex-wrap gap-1">
+                              {(["inviteMembers", "removeMembers", "manageChats", "postNews", "createEvents", "viewSettings"] as const).map(key => (
+                                <span key={key} className={`px-2 py-0.5 rounded-md text-[10px] font-medium ${cr.permissions[key] ? "bg-green-500/15 text-green-400" : "bg-gray-800 text-gray-600"}`}>
+                                  {t(`spaces.perm_${key}`)}
+                                </span>
+                              ))}
+                            </div>
+                            {cr.permissions.viewSettings && (cr.permissions.visibleSettingsSections ?? []).length > 0 && (
+                              <div className="mt-1.5 flex flex-wrap gap-1">
+                                {(cr.permissions.visibleSettingsSections ?? []).map(sec => (
+                                  <span key={sec} className="px-1.5 py-0.5 rounded text-[9px] font-medium bg-blue-500/15 text-blue-400">
+                                    {t(`spaces.section_${sec}`)}
+                                  </span>
+                                ))}
+                              </div>
+                            )}
+                          </div>
+                        );
+                      })}
+
+                      {/* Rolle erstellen / bearbeiten */}
+                      {!showCreateRole ? (
+                        <button onClick={() => setShowCreateRole(true)}
+                          className="w-full flex items-center gap-2 p-2.5 rounded-xl bg-gray-800/50 border border-gray-700/50 border-dashed hover:border-blue-500/50 hover:bg-blue-500/5 transition-all">
+                          <Plus size={16} className="text-gray-500" />
+                          <span className="text-xs text-gray-400 font-medium">{t('spaces.createRole')}</span>
+                        </button>
+                      ) : (
+                        <div className="bg-gray-800/50 border border-blue-500/30 rounded-xl p-4 space-y-3">
+                          <div className="flex items-center justify-between">
+                            <h4 className="text-sm font-bold">{editingRoleId ? t('spaces.editRole') : t('spaces.createRole')}</h4>
+                            <button onClick={() => { setShowCreateRole(false); setEditingRoleId(null); setNewRoleName(""); setNewRoleColor("#3b82f6"); }} className="p-1 text-gray-500 hover:text-white"><X size={18} /></button>
+                          </div>
+                          <div className="flex items-center gap-2">
+                            <input type="color" value={newRoleColor} onChange={e => setNewRoleColor(e.target.value)}
+                              className="w-8 h-8 rounded-lg border border-gray-700 cursor-pointer bg-transparent" />
+                            <input type="text" value={newRoleName} onChange={e => setNewRoleName(e.target.value)} placeholder={t('spaces.roleNamePlaceholder')} autoFocus
+                              className="flex-1 bg-gray-900/50 border border-gray-700 rounded-xl px-3 py-2.5 text-white text-sm placeholder-gray-600 focus:outline-none focus:border-blue-500 transition-all" />
+                          </div>
+                          {/* Berechtigungen */}
+                          <div className="space-y-1">
+                            {(["inviteMembers", "removeMembers", "manageChats", "postNews", "createEvents", "viewSettings", "manageCalendar", "manageSchedule", "reportAbsence", "viewAbsenceDetails", "manageBookingSlots", "sendPushToAll"] as const).map(perm => (
+                              <button key={perm}
+                                onClick={() => {
+                                  setNewRolePerms(prev => {
+                                    const next = { ...prev, [perm]: !prev[perm] };
+                                    if (perm === "viewSettings" && !next.viewSettings) next.visibleSettingsSections = [];
+                                    return next;
+                                  });
+                                }}
+                                className="w-full flex items-center justify-between p-2.5 rounded-lg transition-colors hover:bg-gray-800/50 bg-gray-900/30">
+                                <span className="text-xs text-gray-300">{t(`spaces.perm_${perm}`)}</span>
+                                <div className={`w-8 h-5 rounded-full transition-colors relative ${newRolePerms[perm] ? "bg-blue-600" : "bg-gray-700"}`}>
+                                  <div className={`w-4 h-4 rounded-full bg-white absolute top-0.5 transition-transform ${newRolePerms[perm] ? "translate-x-3.5" : "translate-x-0.5"}`} />
+                                </div>
+                              </button>
+                            ))}
+                          </div>
+                          {/* Einstellungen-Sektionen Dropdown (nur wenn viewSettings aktiv) */}
+                          {newRolePerms.viewSettings && (
+                            <div className="space-y-1.5">
+                              <label className="text-xs font-medium text-gray-400">{t('spaces.settingsSections')}</label>
+                              <p className="text-[10px] text-gray-600">{t('spaces.settingsSectionsHint')}</p>
+                              <div className="space-y-1">
+                                {(["appearance", "tags", "visibility", "invite", "chats", "roles"] as const).map(sec => {
+                                  const active = (newRolePerms.visibleSettingsSections ?? []).includes(sec);
+                                  return (
+                                    <button key={sec}
+                                      onClick={() => {
+                                        setNewRolePerms(prev => {
+                                          const sections = [...(prev.visibleSettingsSections ?? [])];
+                                          if (active) {
+                                            return { ...prev, visibleSettingsSections: sections.filter(s => s !== sec) };
+                                          } else {
+                                            return { ...prev, visibleSettingsSections: [...sections, sec] };
+                                          }
+                                        });
+                                      }}
+                                      className="w-full flex items-center justify-between p-2 rounded-lg transition-colors hover:bg-gray-800/50 bg-gray-900/30">
+                                      <span className="text-[11px] text-gray-300">{t(`spaces.section_${sec}`)}</span>
+                                      <div className={`w-4 h-4 rounded flex items-center justify-center transition-colors ${active ? "bg-blue-600" : "bg-gray-700"}`}>
+                                        {active && <Check size={10} className="text-white" />}
+                                      </div>
+                                    </button>
+                                  );
+                                })}
+                              </div>
+                            </div>
+                          )}
+                          <button
+                            onClick={() => {
+                              if (!newRoleName.trim() || !selectedSpace) return;
+                              const perms = { ...newRolePerms, visibleSettingsSections: [...(newRolePerms.visibleSettingsSections ?? [])] };
+                              if (!perms.viewSettings) perms.visibleSettingsSections = [];
+                              if (editingRoleId) {
+                                saveSettings({
+                                  ...selectedSpace,
+                                  customRoles: (selectedSpace.customRoles ?? []).map(r =>
+                                    r.id === editingRoleId ? { ...r, name: newRoleName.trim(), color: newRoleColor, permissions: perms } : r
+                                  ),
+                                });
+                              } else {
+                                const role: CustomRole = {
+                                  id: `role-${Date.now().toString(36)}`,
+                                  name: newRoleName.trim(),
+                                  color: newRoleColor,
+                                  permissions: perms,
+                                };
+                                saveSettings({ ...selectedSpace, customRoles: [...(selectedSpace.customRoles ?? []), role] });
+                              }
+                              setNewRoleName(""); setNewRoleColor("#3b82f6");
+                              setNewRolePerms({ inviteMembers: false, removeMembers: false, manageChats: false, postNews: false, createEvents: false, viewSettings: false, visibleSettingsSections: [], manageCalendar: false, manageSchedule: false, reportAbsence: false, viewAbsenceDetails: false, manageBookingSlots: false, sendPushToAll: false });
+                              setShowCreateRole(false);
+                              setEditingRoleId(null);
+                            }}
+                            disabled={!newRoleName.trim()}
+                            className="w-full bg-blue-600 hover:bg-blue-500 disabled:opacity-40 text-white font-semibold py-2.5 rounded-xl transition-all text-sm">
+                            {editingRoleId ? t('spaces.editRole') : t('spaces.createRole')}
+                          </button>
+                        </div>
+                      )}
+
+                      {/* ── Gast (fest, nur lesen) ── */}
+                      <div className="bg-gray-800/50 rounded-xl border border-gray-700/50 p-3 opacity-60 cursor-not-allowed">
+                        <div className="flex items-center gap-2 mb-1">
+                          <div className="w-3 h-3 rounded-full bg-gray-600" />
+                          <span className="text-sm font-medium text-gray-400">{t('spaces.role_guest')}</span>
+                          <span className="text-[9px] px-1.5 py-0.5 rounded bg-gray-700 text-gray-500 ml-auto">{t('spaces.guestReadOnly')}</span>
+                        </div>
+                        <p className="text-[10px] text-gray-500 leading-relaxed">{t('spaces.guestRoleHint')}</p>
+                      </div>
+                  </SettingsSection>
+                  </div>
                         </div>
                       </div>
                     );
@@ -9134,334 +9469,6 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                     <p className="text-[10px] font-bold text-gray-600 uppercase tracking-widest px-2 mb-2">{t('spaces.settingsGroupManagement')}</p>
                     <div className="rounded-2xl overflow-hidden border border-gray-700/40 divide-y divide-gray-700/40">
                   {/* Mitglieder-Verwaltung lebt seit 1159a im Mitglieder-Tab (Manager-Pattern). */}
-
-                  {/* ── Chats verwalten ── */}
-                  <div>
-                  <SettingsSection id="chats" icon={<MessageCircle size={16} />} title={t('spaces.manageChats')} visible={canSeeSection("chats")} isOpen={settingsOpen["chats"] ?? false} onToggle={() => toggleSection("chats")}>
-                    {/* Create Channel button */}
-                      {!showCreateChannel && (
-                        <button onClick={() => setShowCreateChannel(true)}
-                          className="w-full flex items-center gap-2 p-2.5 rounded-xl bg-gray-800/50 border border-gray-700/50 border-dashed hover:border-blue-500/50 hover:bg-blue-500/5 transition-all">
-                          <Plus size={16} className="text-gray-500" />
-                          <span className="text-xs text-gray-400 font-medium">{t('spaces.createChat')}</span>
-                        </button>
-                      )}
-
-                      {/* Create Channel form */}
-                      <AnimatePresence>
-                        {showCreateChannel && (
-                          <motion.div initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: "auto" }} exit={{ opacity: 0, height: 0 }} className="overflow-hidden">
-                            <div className="bg-gray-800/50 border border-blue-500/30 rounded-xl p-4 space-y-3">
-                              <div className="flex items-center justify-between">
-                                <h4 className="text-sm font-bold">{editingChannelId ? t('spaces.editChat') : t('spaces.createChat')}</h4>
-                                <button onClick={() => { setShowCreateChannel(false); setEditingChannelId(null); setChannelName(""); }} className="p-1 text-gray-500 hover:text-white"><X size={18} /></button>
-                              </div>
-                              <input type="text" value={channelName} onChange={e => setChannelName(e.target.value)} placeholder={t('spaces.chatNamePlaceholder')} autoFocus
-                                className="w-full bg-gray-900/50 border border-gray-700 rounded-xl px-3 py-2.5 text-white text-sm placeholder-gray-600 focus:outline-none focus:border-blue-500 transition-all" />
-                              {(() => {
-                                // 1173b: founder/admin sind jetzt normale Picker-Optionen
-                                // (kein Auto-Insert mehr). Wer Sicht-Zugriff will, muss seine
-                                // Rolle hier explizit auswählen — Privacy by Design.
-                                const allRoles: { id: string; label: string; color: string }[] = [
-                                  { id: "founder", label: t('spaces.role_founder'), color: ROLE_COLORS.founder.text },
-                                  { id: "admin", label: t('spaces.role_admin'), color: ROLE_COLORS.admin.text },
-                                  { id: "guest", label: t('spaces.role_guest'), color: ROLE_COLORS.guest.text },
-                                  ...(selectedSpace.customRoles ?? []).map(cr => ({ id: cr.name, label: cr.name, color: cr.color })),
-                                ];
-                                const hasAnyRead = channelReadRoles.size > 0;
-                                return (
-                                  <>
-                                    {/* Lesezugriff oben */}
-                                    <div className="space-y-1.5">
-                                      <label className="text-xs font-medium text-gray-400">{t('spaces.readAccess')}</label>
-                                      <div className="flex flex-wrap gap-1.5">
-                                        {allRoles.map(r => (
-                                          <button key={r.id}
-                                            onClick={() => {
-                                              setChannelReadRoles(prev => {
-                                                const n = new Set(prev);
-                                                if (n.has(r.id)) {
-                                                  n.delete(r.id);
-                                                  // Aus Schreibzugriff entfernen wenn Lesen entfernt
-                                                  setChannelWriteRoles(wp => { const w = new Set(wp); w.delete(r.id); return w; });
-                                                } else { n.add(r.id); }
-                                                return n;
-                                              });
-                                            }}
-                                            className={`px-2.5 py-1 rounded-lg text-[11px] font-medium transition-all ${channelReadRoles.has(r.id) ? "bg-blue-500/20 text-blue-400 ring-1 ring-blue-500/50" : "bg-gray-800 text-gray-600"}`}>
-                                            {r.label}
-                                          </button>
-                                        ))}
-                                      </div>
-                                      <p className="text-[10px] text-gray-600 px-0.5">{t('spaces.channelSelfAccessHint')}</p>
-                                      <p className="text-[10px] text-gray-500 px-0.5">{t('spaces.guestHint')}</p>
-                                    </div>
-                                    {/* Schreibzugriff — nur wenn mindestens eine Rolle Lesen hat */}
-                                    {hasAnyRead && (
-                                      <div className="space-y-1.5">
-                                        <label className="text-xs font-medium text-gray-400">{t('spaces.writeAccess')}</label>
-                                        <div className="flex flex-wrap gap-1.5">
-                                          {allRoles.filter(r => channelReadRoles.has(r.id)).map(r => (
-                                            <button key={r.id}
-                                              onClick={() => setChannelWriteRoles(prev => { const n = new Set(prev); n.has(r.id) ? n.delete(r.id) : n.add(r.id); return n; })}
-                                              className={`px-2.5 py-1 rounded-lg text-[11px] font-medium transition-all ${channelWriteRoles.has(r.id) ? "bg-blue-500/20 text-blue-400 ring-1 ring-blue-500/50" : "bg-gray-800 text-gray-600"}`}>
-                                              {r.label}
-                                            </button>
-                                          ))}
-                                        </div>
-                                        <p className="text-[10px] text-gray-500 px-0.5">{t('spaces.writeRequiresRead')}</p>
-                                      </div>
-                                    )}
-                                    {/* Mitglieder sichtbar Toggle */}
-                                    <div className="flex items-center justify-between p-2.5 bg-gray-900/30 rounded-lg">
-                                      <span className="text-xs text-gray-300">{t('spaces.chatMembersVisible')}</span>
-                                      <button onClick={() => setChannelMembersVisible(!channelMembersVisible)}
-                                        className={`w-9 h-5 rounded-full transition-colors relative ${channelMembersVisible ? "bg-blue-600" : "bg-gray-700"}`}>
-                                        <div className={`w-4 h-4 rounded-full bg-white absolute top-0.5 transition-transform ${channelMembersVisible ? "translate-x-4" : "translate-x-0.5"}`} />
-                                      </button>
-                                    </div>
-                                    {/* 1171a: Vorraum-Sicht für Gäste */}
-                                    <div className="flex items-center justify-between p-2.5 bg-gray-900/30 rounded-lg">
-                                      <div className="min-w-0">
-                                        <div className="text-xs text-gray-300">{t('spaces.publicToggle')}</div>
-                                        <div className="text-[10px] text-gray-500">{t('spaces.publicToggleHint')}</div>
-                                      </div>
-                                      <button onClick={() => setChannelPublic(!channelPublic)}
-                                        className={`w-9 h-5 rounded-full transition-colors relative shrink-0 ${channelPublic ? "bg-emerald-500" : "bg-gray-700"}`}>
-                                        <div className={`w-4 h-4 rounded-full bg-white absolute top-0.5 transition-transform ${channelPublic ? "translate-x-4" : "translate-x-0.5"}`} />
-                                      </button>
-                                    </div>
-                                  </>
-                                );
-                              })()}
-                              <button onClick={handleCreateChannel} disabled={!channelName.trim()}
-                                className="w-full bg-blue-600 hover:bg-blue-500 disabled:opacity-40 text-white font-semibold py-2.5 rounded-xl transition-all text-sm">
-                                {t('spaces.createChat')}
-                              </button>
-                            </div>
-                          </motion.div>
-                        )}
-                      </AnimatePresence>
-
-                      {/* Existing channels list for management */}
-                      {(selectedSpace.channels ?? []).filter(ch => !ch.isGlobal).length > 0 && (
-                        <div className="space-y-1.5">
-                          {(selectedSpace.channels ?? []).filter(ch => !ch.isGlobal).map(ch => (
-                            <div key={ch.id} className="bg-gray-800/30 rounded-xl border border-gray-700/30 p-2.5">
-                              <div className="flex items-center gap-2">
-                                <Hash size={14} className="text-blue-400 shrink-0" />
-                                <span className="text-xs font-medium flex-1">{ch.name}</span>
-                                <button onClick={() => startEditChannel(ch)} className="p-1 text-gray-600 hover:text-blue-400 transition-colors">
-                                  <Edit2 size={13} />
-                                </button>
-                                <button onClick={() => handleDeleteChannel(ch.id)} className="p-1 text-gray-600 hover:text-red-400 transition-colors">
-                                  <Trash2 size={13} />
-                                </button>
-                              </div>
-                              <div className="flex flex-wrap gap-1 mt-1.5">
-                                {ch.readRoles.filter(r => r !== "founder" && r !== "admin").map(r => {
-                                  const canWrite = ch.writeRoles.includes(r);
-                                  return (
-                                    <span key={String(r)} className={`px-2 py-0.5 rounded-md text-[10px] font-medium ${canWrite ? "bg-green-500/15 text-green-400" : "bg-blue-500/15 text-blue-400"}`}>
-                                      {String(r)} · {canWrite ? "schreiben" : "lesen"}
-                                    </span>
-                                  );
-                                })}
-                              </div>
-                            </div>
-                          ))}
-                        </div>
-                      )}
-                  </SettingsSection>
-                  </div>
-
-                  {/* ── Rollen & Rechte ── */}
-                  <div>
-                  <SettingsSection id="roles" icon={<Shield size={16} />} title={t('spaces.rolesAndPermissions')} visible={canSeeSection("roles")} isOpen={settingsOpen["roles"] ?? false} onToggle={() => toggleSection("roles")}>
-                    {/* ── Gründer (fest) ── */}
-                      <div className="bg-gray-800/50 rounded-xl border border-gray-700/50 p-3 opacity-60 cursor-not-allowed">
-                        <div className="flex items-center gap-2 mb-1">
-                          <Crown size={14} className="text-yellow-400" />
-                          <span className="text-sm font-medium text-yellow-400">{t('spaces.role_founder')}</span>
-                          <span className="text-[9px] px-1.5 py-0.5 rounded bg-yellow-500/20 text-yellow-400 font-bold ml-auto">{t('spaces.fullAccess')}</span>
-                        </div>
-                        <p className="text-[10px] text-gray-500 leading-relaxed">{t('spaces.founderHint')}</p>
-                      </div>
-
-                      {/* ── Admin (fest) ── */}
-                      <div className="bg-gray-800/50 rounded-xl border border-gray-700/50 p-3 opacity-60 cursor-not-allowed">
-                        <div className="flex items-center gap-2 mb-1">
-                          <Shield size={14} className="text-red-400" />
-                          <span className="text-sm font-medium text-red-400">{t('spaces.role_admin')}</span>
-                          <span className="text-[9px] px-1.5 py-0.5 rounded bg-red-500/20 text-red-400 font-bold ml-auto">{t('spaces.fullAccess')}</span>
-                        </div>
-                        <p className="text-[10px] text-gray-500 leading-relaxed">{t('spaces.adminHint')}</p>
-                      </div>
-
-                      <p className="text-[10px] text-gray-600 px-1">{t('spaces.fullAccessHint')}</p>
-
-                      {/* ── Benutzerdefinierte Rollen ── */}
-                      {(selectedSpace.customRoles ?? []).map(cr => {
-                        const SECTION_IDS = ["appearance", "tags", "visibility", "invite", "chats", "roles", "emoji"] as const;
-                        return (
-                          <div key={cr.id} className="bg-gray-800/50 rounded-xl border border-gray-700/50 p-3">
-                            <div className="flex items-center justify-between mb-2">
-                              <div className="flex items-center gap-2">
-                                <div className="w-3 h-3 rounded-full" style={{ backgroundColor: cr.color }} />
-                                <span className="text-sm font-medium">{cr.name}</span>
-                              </div>
-                              <div className="flex items-center gap-1">
-                                <button onClick={() => startEditRole(cr)} className="p-1 text-gray-600 hover:text-blue-400 transition-colors">
-                                  <Edit2 size={13} />
-                                </button>
-                                <button onClick={() => {
-                                  // Rolle löschen + betroffene Mitglieder auf "guest" zurücksetzen
-                                  const updated = {
-                                    ...selectedSpace,
-                                    customRoles: (selectedSpace.customRoles ?? []).filter(r => r.id !== cr.id),
-                                    members: selectedSpace.members.map(m =>
-                                      m.role === (cr.name as SpaceRole) ? { ...m, role: "guest" as SpaceRole } : m
-                                    ),
-                                  };
-                                  saveSettings(updated);
-                                }} className="p-1 text-gray-600 hover:text-red-400 transition-colors">
-                                  <Trash2 size={13} />
-                                </button>
-                              </div>
-                            </div>
-                            <div className="flex flex-wrap gap-1">
-                              {(["inviteMembers", "removeMembers", "manageChats", "postNews", "createEvents", "viewSettings"] as const).map(key => (
-                                <span key={key} className={`px-2 py-0.5 rounded-md text-[10px] font-medium ${cr.permissions[key] ? "bg-green-500/15 text-green-400" : "bg-gray-800 text-gray-600"}`}>
-                                  {t(`spaces.perm_${key}`)}
-                                </span>
-                              ))}
-                            </div>
-                            {cr.permissions.viewSettings && (cr.permissions.visibleSettingsSections ?? []).length > 0 && (
-                              <div className="mt-1.5 flex flex-wrap gap-1">
-                                {(cr.permissions.visibleSettingsSections ?? []).map(sec => (
-                                  <span key={sec} className="px-1.5 py-0.5 rounded text-[9px] font-medium bg-blue-500/15 text-blue-400">
-                                    {t(`spaces.section_${sec}`)}
-                                  </span>
-                                ))}
-                              </div>
-                            )}
-                          </div>
-                        );
-                      })}
-
-                      {/* Rolle erstellen / bearbeiten */}
-                      {!showCreateRole ? (
-                        <button onClick={() => setShowCreateRole(true)}
-                          className="w-full flex items-center gap-2 p-2.5 rounded-xl bg-gray-800/50 border border-gray-700/50 border-dashed hover:border-blue-500/50 hover:bg-blue-500/5 transition-all">
-                          <Plus size={16} className="text-gray-500" />
-                          <span className="text-xs text-gray-400 font-medium">{t('spaces.createRole')}</span>
-                        </button>
-                      ) : (
-                        <div className="bg-gray-800/50 border border-blue-500/30 rounded-xl p-4 space-y-3">
-                          <div className="flex items-center justify-between">
-                            <h4 className="text-sm font-bold">{editingRoleId ? t('spaces.editRole') : t('spaces.createRole')}</h4>
-                            <button onClick={() => { setShowCreateRole(false); setEditingRoleId(null); setNewRoleName(""); setNewRoleColor("#3b82f6"); }} className="p-1 text-gray-500 hover:text-white"><X size={18} /></button>
-                          </div>
-                          <div className="flex items-center gap-2">
-                            <input type="color" value={newRoleColor} onChange={e => setNewRoleColor(e.target.value)}
-                              className="w-8 h-8 rounded-lg border border-gray-700 cursor-pointer bg-transparent" />
-                            <input type="text" value={newRoleName} onChange={e => setNewRoleName(e.target.value)} placeholder={t('spaces.roleNamePlaceholder')} autoFocus
-                              className="flex-1 bg-gray-900/50 border border-gray-700 rounded-xl px-3 py-2.5 text-white text-sm placeholder-gray-600 focus:outline-none focus:border-blue-500 transition-all" />
-                          </div>
-                          {/* Berechtigungen */}
-                          <div className="space-y-1">
-                            {(["inviteMembers", "removeMembers", "manageChats", "postNews", "createEvents", "viewSettings", "manageCalendar", "manageSchedule", "reportAbsence", "viewAbsenceDetails", "manageBookingSlots", "sendPushToAll"] as const).map(perm => (
-                              <button key={perm}
-                                onClick={() => {
-                                  setNewRolePerms(prev => {
-                                    const next = { ...prev, [perm]: !prev[perm] };
-                                    if (perm === "viewSettings" && !next.viewSettings) next.visibleSettingsSections = [];
-                                    return next;
-                                  });
-                                }}
-                                className="w-full flex items-center justify-between p-2.5 rounded-lg transition-colors hover:bg-gray-800/50 bg-gray-900/30">
-                                <span className="text-xs text-gray-300">{t(`spaces.perm_${perm}`)}</span>
-                                <div className={`w-8 h-5 rounded-full transition-colors relative ${newRolePerms[perm] ? "bg-blue-600" : "bg-gray-700"}`}>
-                                  <div className={`w-4 h-4 rounded-full bg-white absolute top-0.5 transition-transform ${newRolePerms[perm] ? "translate-x-3.5" : "translate-x-0.5"}`} />
-                                </div>
-                              </button>
-                            ))}
-                          </div>
-                          {/* Einstellungen-Sektionen Dropdown (nur wenn viewSettings aktiv) */}
-                          {newRolePerms.viewSettings && (
-                            <div className="space-y-1.5">
-                              <label className="text-xs font-medium text-gray-400">{t('spaces.settingsSections')}</label>
-                              <p className="text-[10px] text-gray-600">{t('spaces.settingsSectionsHint')}</p>
-                              <div className="space-y-1">
-                                {(["appearance", "tags", "visibility", "invite", "chats", "roles"] as const).map(sec => {
-                                  const active = (newRolePerms.visibleSettingsSections ?? []).includes(sec);
-                                  return (
-                                    <button key={sec}
-                                      onClick={() => {
-                                        setNewRolePerms(prev => {
-                                          const sections = [...(prev.visibleSettingsSections ?? [])];
-                                          if (active) {
-                                            return { ...prev, visibleSettingsSections: sections.filter(s => s !== sec) };
-                                          } else {
-                                            return { ...prev, visibleSettingsSections: [...sections, sec] };
-                                          }
-                                        });
-                                      }}
-                                      className="w-full flex items-center justify-between p-2 rounded-lg transition-colors hover:bg-gray-800/50 bg-gray-900/30">
-                                      <span className="text-[11px] text-gray-300">{t(`spaces.section_${sec}`)}</span>
-                                      <div className={`w-4 h-4 rounded flex items-center justify-center transition-colors ${active ? "bg-blue-600" : "bg-gray-700"}`}>
-                                        {active && <Check size={10} className="text-white" />}
-                                      </div>
-                                    </button>
-                                  );
-                                })}
-                              </div>
-                            </div>
-                          )}
-                          <button
-                            onClick={() => {
-                              if (!newRoleName.trim() || !selectedSpace) return;
-                              const perms = { ...newRolePerms, visibleSettingsSections: [...(newRolePerms.visibleSettingsSections ?? [])] };
-                              if (!perms.viewSettings) perms.visibleSettingsSections = [];
-                              if (editingRoleId) {
-                                saveSettings({
-                                  ...selectedSpace,
-                                  customRoles: (selectedSpace.customRoles ?? []).map(r =>
-                                    r.id === editingRoleId ? { ...r, name: newRoleName.trim(), color: newRoleColor, permissions: perms } : r
-                                  ),
-                                });
-                              } else {
-                                const role: CustomRole = {
-                                  id: `role-${Date.now().toString(36)}`,
-                                  name: newRoleName.trim(),
-                                  color: newRoleColor,
-                                  permissions: perms,
-                                };
-                                saveSettings({ ...selectedSpace, customRoles: [...(selectedSpace.customRoles ?? []), role] });
-                              }
-                              setNewRoleName(""); setNewRoleColor("#3b82f6");
-                              setNewRolePerms({ inviteMembers: false, removeMembers: false, manageChats: false, postNews: false, createEvents: false, viewSettings: false, visibleSettingsSections: [], manageCalendar: false, manageSchedule: false, reportAbsence: false, viewAbsenceDetails: false, manageBookingSlots: false, sendPushToAll: false });
-                              setShowCreateRole(false);
-                              setEditingRoleId(null);
-                            }}
-                            disabled={!newRoleName.trim()}
-                            className="w-full bg-blue-600 hover:bg-blue-500 disabled:opacity-40 text-white font-semibold py-2.5 rounded-xl transition-all text-sm">
-                            {editingRoleId ? t('spaces.editRole') : t('spaces.createRole')}
-                          </button>
-                        </div>
-                      )}
-
-                      {/* ── Gast (fest, nur lesen) ── */}
-                      <div className="bg-gray-800/50 rounded-xl border border-gray-700/50 p-3 opacity-60 cursor-not-allowed">
-                        <div className="flex items-center gap-2 mb-1">
-                          <div className="w-3 h-3 rounded-full bg-gray-600" />
-                          <span className="text-sm font-medium text-gray-400">{t('spaces.role_guest')}</span>
-                          <span className="text-[9px] px-1.5 py-0.5 rounded bg-gray-700 text-gray-500 ml-auto">{t('spaces.guestReadOnly')}</span>
-                        </div>
-                        <p className="text-[10px] text-gray-500 leading-relaxed">{t('spaces.guestRoleHint')}</p>
-                      </div>
-                  </SettingsSection>
-                  </div>
 
                   {/* ── Knoten (1217c, Card 6.73 Sub c) ── */}
                   <div>
