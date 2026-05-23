@@ -9,6 +9,8 @@ import {
   type GeocodingHit,
   type AirQualitySnapshot,
   type MarineSnapshot,
+  type ClimateSnapshot,
+  type ClimateScenario,
   loadLocations,
   saveLocations,
   getActiveLocationId,
@@ -21,6 +23,11 @@ import {
   refreshAirQuality,
   loadCachedMarine,
   refreshMarine,
+  loadCachedClimate,
+  refreshClimate,
+  isClimateFresh,
+  climateDecadeAverages,
+  CLIMATE_MODELS,
   hasMarineData,
   compassDirection,
   geocode,
@@ -120,6 +127,11 @@ export default function WeatherScreen({
   const [airDetailOpen, setAirDetailOpen] = useState(false);
   const [marineSnapshot, setMarineSnapshot] = useState<MarineSnapshot | null>(null);
   const [marineDetailOpen, setMarineDetailOpen] = useState(false);
+  const [climateSnapshot, setClimateSnapshot] = useState<ClimateSnapshot | null>(null);
+  const [climateOpen, setClimateOpen] = useState(false);
+  const [climateLoading, setClimateLoading] = useState(false);
+  const [climateError, setClimateError] = useState<string | null>(null);
+  const [climateScenario, setClimateScenario] = useState<ClimateScenario>('medium');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [searchOpen, setSearchOpen] = useState(false);
@@ -156,6 +168,8 @@ export default function WeatherScreen({
       setSnapshot(null);
       setAirSnapshot(null);
       setMarineSnapshot(null);
+      setClimateSnapshot(null);
+      setClimateError(null);
       return;
     }
     const cached = loadCachedSnapshot(active.id);
@@ -164,6 +178,9 @@ export default function WeatherScreen({
     setAirSnapshot(cachedAir);
     const cachedMarine = loadCachedMarine(active.id);
     setMarineSnapshot(cachedMarine);
+    const cachedClimate = loadCachedClimate(active.id);
+    setClimateSnapshot(cachedClimate);
+    setClimateError(null);
     setError(null);
     setLoading(true);
     refreshLocation(active)
@@ -198,15 +215,40 @@ export default function WeatherScreen({
         if (fresh) setMarineSnapshot(fresh);
       }
     };
+    const onClimateChange = (e: Event) => {
+      const ev = e as CustomEvent<{ locationId: string }>;
+      if (ev.detail?.locationId === active.id) {
+        const fresh = loadCachedClimate(active.id);
+        if (fresh) setClimateSnapshot(fresh);
+      }
+    };
     window.addEventListener('aregoland-weather-snapshot-changed', onSnapshotChange);
     window.addEventListener('aregoland-air-snapshot-changed', onAirChange);
     window.addEventListener('aregoland-marine-snapshot-changed', onMarineChange);
+    window.addEventListener('aregoland-climate-snapshot-changed', onClimateChange);
     return () => {
       window.removeEventListener('aregoland-weather-snapshot-changed', onSnapshotChange);
       window.removeEventListener('aregoland-air-snapshot-changed', onAirChange);
       window.removeEventListener('aregoland-marine-snapshot-changed', onMarineChange);
+      window.removeEventListener('aregoland-climate-snapshot-changed', onClimateChange);
     };
   }, [active]);
+
+  // Klima-Daten holen wenn die Sektion erstmals geöffnet wird und der Cache
+  // leer/abgelaufen ist. Antwort ist groß (~5 MB), daher kein Polling, keine
+  // Hintergrund-Vorab-Anfrage — explizit nutzergetriggert.
+  useEffect(() => {
+    if (!active || !climateOpen) return;
+    if (climateLoading) return;
+    if (isClimateFresh(climateSnapshot)) return;
+    setClimateLoading(true);
+    setClimateError(null);
+    refreshClimate(active)
+      .then((snap) => setClimateSnapshot(snap))
+      .catch((err) => setClimateError(err instanceof Error ? err.message : String(err)))
+      .finally(() => setClimateLoading(false));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [active, climateOpen]);
 
   useEffect(() => () => stopAllPolling(), []);
 
@@ -898,6 +940,53 @@ export default function WeatherScreen({
               </section>
             )}
 
+            {/* Klima — Vergangenheit + Zukunft (Aufgabe 1317) */}
+            <section
+              aria-label={t('weather.climateSection')}
+              className="mt-6 rounded-2xl bg-gray-800/60 border border-gray-700 p-4"
+            >
+              <button
+                type="button"
+                onClick={() => setClimateOpen((v) => !v)}
+                aria-expanded={climateOpen}
+                aria-controls="weather-climate-detail"
+                className="w-full flex items-center justify-between gap-3 text-left min-h-[44px] focus-visible:ring-2 focus-visible:ring-blue-500 rounded"
+              >
+                <div>
+                  <h3 className="text-xs font-semibold text-gray-300 uppercase tracking-wide flex items-center gap-2">
+                    <span aria-hidden="true">🌍</span>
+                    {t('weather.climateSection')}
+                  </h3>
+                  <p className="text-[11px] text-gray-400 mt-0.5">{t('weather.climateIntro')}</p>
+                </div>
+                <ChevronDown
+                  size={18}
+                  aria-hidden="true"
+                  className={`shrink-0 text-gray-400 transition-transform ${climateOpen ? 'rotate-180' : ''}`}
+                />
+              </button>
+
+              {climateOpen && (
+                <div id="weather-climate-detail" className="mt-4 space-y-5">
+                  {climateLoading && !climateSnapshot && (
+                    <p className="text-sm text-gray-400">{t('weather.climateLoading')}</p>
+                  )}
+                  {climateError && !climateSnapshot && (
+                    <p className="text-sm text-red-300">
+                      {t('weather.climateError')}: {climateError}
+                    </p>
+                  )}
+                  {climateSnapshot && (
+                    <ClimateBody
+                      snapshot={climateSnapshot}
+                      scenario={climateScenario}
+                      onScenarioChange={setClimateScenario}
+                    />
+                  )}
+                </div>
+              )}
+            </section>
+
             <footer className="mt-6 pt-4 border-t border-gray-800 text-center">
               <p className="text-[11px] text-gray-500 leading-relaxed">
                 <a
@@ -988,3 +1077,228 @@ export default function WeatherScreen({
 // hier nicht relevant; wir re-exportieren nichts, damit der Bundle-Pfad klein
 // bleibt. Konsumenten ziehen die Lib-Helfer direkt aus '@/app/lib/weather'.
 export { saveLocations };
+
+// ── Klima-Sub-Komponente ───────────────────────────────────────────────────
+// Drei Mini-Diagramme: historische Dekaden-Temperatur, Niederschlags-Trend,
+// Zukunfts-Szenarien. SVG-Eigenbau — keine Recharts/Chart.js-Dependency, damit
+// das Bundle klein bleibt. Skala und Achsen werden pro Diagramm berechnet.
+
+const CLIMATE_SCENARIOS: ClimateScenario[] = ['optimistic', 'medium', 'pessimistic'];
+
+interface ClimateBodyProps {
+  snapshot: ClimateSnapshot;
+  scenario: ClimateScenario;
+  onScenarioChange: (s: ClimateScenario) => void;
+}
+
+function ClimateBody({ snapshot, scenario, onScenarioChange }: ClimateBodyProps) {
+  const { t } = useTranslation();
+  const series = snapshot.series[scenario];
+  const decades = useMemo(() => climateDecadeAverages(series), [series]);
+  const past = useMemo(() => decades.filter((d) => d.startYear < 2020), [decades]);
+  const future = useMemo(() => decades.filter((d) => d.startYear >= 2010), [decades]);
+  const dec1980 = past.find((d) => d.startYear === 1980);
+  const dec2010 = past.find((d) => d.startYear === 2010);
+
+  return (
+    <>
+      {/* Vergangenheit — Dekaden-Vergleich Temperatur */}
+      <div>
+        <h4 className="text-xs font-semibold text-gray-200 mb-1">
+          {t('weather.climateHistoryTitle')}
+        </h4>
+        {dec1980 && dec2010 && (
+          <p className="text-xs text-gray-300 mb-2">
+            {t('weather.climateHistoryNote', {
+              from: dec1980.temperatureMean.toFixed(1),
+              to: dec2010.temperatureMean.toFixed(1),
+              delta: (dec2010.temperatureMean - dec1980.temperatureMean).toFixed(1),
+            })}
+          </p>
+        )}
+        <ClimateLineChart
+          points={past.map((d) => ({ x: d.startYear, y: d.temperatureMean }))}
+          unit="°C"
+          color="#fb923c"
+          ariaLabel={t('weather.climateHistoryTitle')}
+        />
+      </div>
+
+      {/* Niederschlag */}
+      <div>
+        <h4 className="text-xs font-semibold text-gray-200 mb-1">
+          {t('weather.climatePrecipTitle')}
+        </h4>
+        <ClimateLineChart
+          points={past.map((d) => ({ x: d.startYear, y: d.precipitationSum / 10 }))}
+          unit="mm"
+          color="#60a5fa"
+          ariaLabel={t('weather.climatePrecipTitle')}
+        />
+      </div>
+
+      {/* Zukunft — Szenario-Picker + Linie */}
+      <div>
+        <div className="flex items-center justify-between gap-2 flex-wrap mb-2">
+          <h4 className="text-xs font-semibold text-gray-200">{t('weather.climateFutureTitle')}</h4>
+          <div role="radiogroup" aria-label={t('weather.climateScenarioGroup')} className="flex gap-1">
+            {CLIMATE_SCENARIOS.map((s) => {
+              const active = scenario === s;
+              return (
+                <button
+                  key={s}
+                  type="button"
+                  role="radio"
+                  aria-checked={active}
+                  onClick={() => onScenarioChange(s)}
+                  className={`px-2 py-1 rounded text-[11px] font-medium min-h-[28px] focus-visible:ring-2 focus-visible:ring-blue-500 ${
+                    active ? 'bg-blue-600 text-white' : 'bg-gray-700 text-gray-200 hover:bg-gray-600'
+                  }`}
+                >
+                  {t(`weather.climateScenarios.${s}`)}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+        <ClimateLineChart
+          points={future.map((d) => ({ x: d.startYear, y: d.temperatureMean }))}
+          unit="°C"
+          color="#f87171"
+          ariaLabel={t('weather.climateFutureTitle')}
+          highlightFrom={2020}
+        />
+        <p className="text-[10px] text-gray-500 mt-2 leading-relaxed">
+          {t('weather.climateScenarioModelsNote', {
+            model: CLIMATE_MODELS[scenario],
+          })}
+        </p>
+      </div>
+    </>
+  );
+}
+
+interface ChartPoint {
+  x: number;
+  y: number;
+}
+
+interface ChartProps {
+  points: ChartPoint[];
+  unit: string;
+  color: string;
+  ariaLabel: string;
+  highlightFrom?: number;
+}
+
+function ClimateLineChart({ points, unit, color, ariaLabel, highlightFrom }: ChartProps) {
+  const valid = points.filter((p) => Number.isFinite(p.y));
+  if (valid.length < 2) {
+    return (
+      <p className="text-xs text-gray-500 italic">
+        — keine Daten —
+      </p>
+    );
+  }
+  const w = 320;
+  const h = 110;
+  const padL = 32;
+  const padR = 8;
+  const padT = 8;
+  const padB = 22;
+  const xs = valid.map((p) => p.x);
+  const ys = valid.map((p) => p.y);
+  const xMin = Math.min(...xs);
+  const xMax = Math.max(...xs);
+  const yMin = Math.min(...ys);
+  const yMax = Math.max(...ys);
+  const yRange = yMax - yMin || 1;
+  const yPad = yRange * 0.1;
+  const yLo = yMin - yPad;
+  const yHi = yMax + yPad;
+
+  const toX = (x: number) =>
+    padL + ((x - xMin) / Math.max(1, xMax - xMin)) * (w - padL - padR);
+  const toY = (y: number) =>
+    padT + (1 - (y - yLo) / (yHi - yLo)) * (h - padT - padB);
+
+  const d = valid.map((p, i) => `${i === 0 ? 'M' : 'L'}${toX(p.x).toFixed(1)},${toY(p.y).toFixed(1)}`).join(' ');
+
+  const yTicks = [yLo, (yLo + yHi) / 2, yHi];
+  const xTicks: number[] = [];
+  for (const x of xs) {
+    if (xTicks.length === 0 || x - xTicks[xTicks.length - 1] >= 20) xTicks.push(x);
+  }
+  if (xTicks[xTicks.length - 1] !== xMax) xTicks.push(xMax);
+
+  return (
+    <svg
+      viewBox={`0 0 ${w} ${h}`}
+      className="w-full h-auto"
+      role="img"
+      aria-label={ariaLabel}
+    >
+      {/* Y-Achsen-Linien */}
+      {yTicks.map((v, i) => (
+        <g key={i}>
+          <line
+            x1={padL}
+            x2={w - padR}
+            y1={toY(v)}
+            y2={toY(v)}
+            stroke="#374151"
+            strokeWidth={1}
+            strokeDasharray={i === 1 ? '2 3' : ''}
+          />
+          <text
+            x={padL - 4}
+            y={toY(v) + 3}
+            textAnchor="end"
+            fontSize={9}
+            fill="#9ca3af"
+          >
+            {v.toFixed(1)}
+          </text>
+        </g>
+      ))}
+
+      {/* Highlight-Bereich (z.B. Zukunft ab 2020) */}
+      {highlightFrom !== undefined && highlightFrom > xMin && (
+        <rect
+          x={toX(highlightFrom)}
+          y={padT}
+          width={Math.max(0, w - padR - toX(highlightFrom))}
+          height={h - padT - padB}
+          fill="#f87171"
+          opacity={0.06}
+        />
+      )}
+
+      {/* X-Achsen-Beschriftung */}
+      {xTicks.map((x, i) => (
+        <text
+          key={i}
+          x={toX(x)}
+          y={h - 6}
+          textAnchor="middle"
+          fontSize={9}
+          fill="#9ca3af"
+        >
+          {x}
+        </text>
+      ))}
+
+      {/* Linie */}
+      <path d={d} fill="none" stroke={color} strokeWidth={2} strokeLinejoin="round" />
+
+      {/* Punkte */}
+      {valid.map((p, i) => (
+        <circle key={i} cx={toX(p.x)} cy={toY(p.y)} r={2.5} fill={color} />
+      ))}
+
+      <text x={w - padR} y={padT + 8} textAnchor="end" fontSize={9} fill="#6b7280">
+        {unit}
+      </text>
+    </svg>
+  );
+}

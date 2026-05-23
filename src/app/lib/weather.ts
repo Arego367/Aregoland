@@ -14,12 +14,14 @@ const GEOCODING_URL = 'https://geocoding-api.open-meteo.com/v1/search';
 const FORECAST_URL = 'https://api.open-meteo.com/v1/forecast';
 const AIR_QUALITY_URL = 'https://air-quality-api.open-meteo.com/v1/air-quality';
 const MARINE_URL = 'https://marine-api.open-meteo.com/v1/marine';
+const CLIMATE_URL = 'https://climate-api.open-meteo.com/v1/climate';
 
 const STORAGE_LOCATIONS = 'aregoland_weather_locations';
 const STORAGE_ACTIVE = 'aregoland_weather_active_id';
 const STORAGE_CACHE_PREFIX = 'aregoland_weather_cache_';
 const STORAGE_AIR_CACHE_PREFIX = 'aregoland_air_cache_';
 const STORAGE_MARINE_CACHE_PREFIX = 'aregoland_marine_cache_';
+const STORAGE_CLIMATE_CACHE_PREFIX = 'aregoland_climate_cache_';
 
 // ── Native-Widget-Brücke (Aufgabe 1311) ────────────────────────────────────
 // Wenn die App in der nativen Hülle läuft, pflegt sie ein Homescreen-Widget.
@@ -196,6 +198,43 @@ export interface MarineSnapshot {
   tides: TideEvent[];
 }
 
+// ── Klima-Trends (Aufgabe 1317) ────────────────────────────────────────────
+// Vierter Open-Meteo-Endpoint (climate-api.open-meteo.com). Liefert auf 10 km
+// downscaled CMIP6-HighResMIP-Projektionen — historische Läufe (1950–2014) und
+// Zukunftsläufe unter SSP5-8.5 (2015–2050). Open-Meteo's freier Klima-Endpunkt
+// bietet nur das SSP5-8.5-Szenario; die Bandbreite „optimistisch / mittel /
+// pessimistisch" entsteht über drei Modelle unterschiedlicher Klimasensitivität
+// (MPI_ESM1_2_XR low, EC_Earth3P_HR medium, MRI_AGCM3_2_S high).
+//
+// Datenmenge: ~100 Jahre × Tag × 3 Modelle × 2 Variablen → wir aggregieren
+// clientseitig zu Jahresmitteln (Temperatur) und Jahressummen (Niederschlag)
+// und cachen nur diese kompakte Form (≈ 5 KB pro Standort). TTL: 30 Tage.
+
+/** Klima-Szenario — Mapping auf Modell-Sensitivität, da Open-Meteo nur SSP5-8.5 bietet. */
+export type ClimateScenario = 'optimistic' | 'medium' | 'pessimistic';
+
+/** Modelle nach Klimasensitivität geordnet. Quelle: CMIP6-HighResMIP-Doku. */
+export const CLIMATE_MODELS: Record<ClimateScenario, string> = {
+  optimistic: 'MPI_ESM1_2_XR',
+  medium: 'EC_Earth3P_HR',
+  pessimistic: 'MRI_AGCM3_2_S',
+};
+
+/** Jahresaggregat pro Szenario: Durchschnittstemperatur und Niederschlagssumme. */
+export interface ClimateYearPoint {
+  year: number;
+  /** °C, Jahresmittel aus daily.temperature_2m_mean. NaN wenn keine Tage abgedeckt. */
+  temperatureMean: number;
+  /** mm, Jahressumme aus daily.precipitation_sum. */
+  precipitationSum: number;
+}
+
+export interface ClimateSnapshot {
+  fetchedAt: number;
+  /** Pro Szenario sortierte Jahreszeitreihe (1950–2050). */
+  series: Record<ClimateScenario, ClimateYearPoint[]>;
+}
+
 // ── Storage ────────────────────────────────────────────────────────────────
 
 export function loadLocations(): WeatherLocation[] {
@@ -269,6 +308,7 @@ export function removeLocation(id: string): void {
   localStorage.removeItem(STORAGE_CACHE_PREFIX + id);
   localStorage.removeItem(STORAGE_AIR_CACHE_PREFIX + id);
   localStorage.removeItem(STORAGE_MARINE_CACHE_PREFIX + id);
+  localStorage.removeItem(STORAGE_CLIMATE_CACHE_PREFIX + id);
   if (getActiveLocationId() === id) setActiveLocationId(list[0]?.id ?? null);
 }
 
@@ -603,6 +643,165 @@ export function compassDirection(degrees: number): CompassDirection {
 export function hasMarineData(snap: MarineSnapshot | null): boolean {
   if (!snap) return false;
   return snap.current.waveHeight !== null || snap.current.seaSurfaceTemperature !== null;
+}
+
+// ── Klima-Cache (TTL 30 Tage) ──────────────────────────────────────────────
+// Klima-Aggregate ändern sich praktisch nicht — wir holen einmal pro Standort
+// und Monat. TTL stoppt unnötige Open-Meteo-Last und unnötige Wartezeit beim
+// App-Start, wenn der Nutzer den Klima-Tab gar nicht öffnet.
+
+const CLIMATE_CACHE_TTL_MS = 30 * 24 * 60 * 60 * 1000;
+const CLIMATE_START_YEAR = 1950;
+const CLIMATE_END_YEAR = 2050;
+
+export function loadCachedClimate(locationId: string): ClimateSnapshot | null {
+  try {
+    const raw = localStorage.getItem(STORAGE_CLIMATE_CACHE_PREFIX + locationId);
+    if (!raw) return null;
+    return JSON.parse(raw) as ClimateSnapshot;
+  } catch {
+    return null;
+  }
+}
+
+function saveCachedClimate(locationId: string, snap: ClimateSnapshot): void {
+  localStorage.setItem(STORAGE_CLIMATE_CACHE_PREFIX + locationId, JSON.stringify(snap));
+  window.dispatchEvent(
+    new CustomEvent('aregoland-climate-snapshot-changed', { detail: { locationId } }),
+  );
+}
+
+/** True, wenn der gecachte Snapshot noch innerhalb der 30-Tage-TTL liegt. */
+export function isClimateFresh(snap: ClimateSnapshot | null): boolean {
+  if (!snap) return false;
+  return Date.now() - snap.fetchedAt < CLIMATE_CACHE_TTL_MS;
+}
+
+/**
+ * Klimadaten für einen Standort holen — 1950–2050, drei Modelle, Tagesreihen
+ * Temperatur-Mittel und Niederschlagssumme. Wird clientseitig zu Jahresmitteln
+ * und -summen aggregiert, damit der Cache klein bleibt und das UI ohne
+ * weitere Verarbeitung rendern kann.
+ *
+ * Antwortgröße: ~5–8 MB JSON, daher kein Polling — einmal pro Standort, Cache
+ * 30 Tage. Aufrufer triggern dies nur wenn der Klima-Bereich erstmals geöffnet
+ * wird oder der Cache abgelaufen ist.
+ */
+export async function fetchClimate(
+  latitude: number,
+  longitude: number,
+  signal?: AbortSignal,
+): Promise<ClimateSnapshot> {
+  const url = new URL(CLIMATE_URL);
+  url.searchParams.set('latitude', latitude.toString());
+  url.searchParams.set('longitude', longitude.toString());
+  url.searchParams.set('start_date', `${CLIMATE_START_YEAR}-01-01`);
+  url.searchParams.set('end_date', `${CLIMATE_END_YEAR}-12-31`);
+  url.searchParams.set(
+    'models',
+    Object.values(CLIMATE_MODELS).join(','),
+  );
+  url.searchParams.set('daily', 'temperature_2m_mean,precipitation_sum');
+  url.searchParams.set('timezone', 'auto');
+  const res = await fetch(url.toString(), { signal });
+  if (!res.ok) throw new Error('Climate HTTP ' + res.status);
+  const data = await res.json();
+  const times: string[] = data.daily?.time ?? [];
+
+  const series: Record<ClimateScenario, ClimateYearPoint[]> = {
+    optimistic: [],
+    medium: [],
+    pessimistic: [],
+  };
+  for (const scenario of Object.keys(CLIMATE_MODELS) as ClimateScenario[]) {
+    const model = CLIMATE_MODELS[scenario];
+    const tempKey = `temperature_2m_mean_${model}`;
+    const precipKey = `precipitation_sum_${model}`;
+    const temps: (number | null)[] = data.daily?.[tempKey] ?? [];
+    const precips: (number | null)[] = data.daily?.[precipKey] ?? [];
+    series[scenario] = aggregateClimateYearly(times, temps, precips);
+  }
+
+  return { fetchedAt: Date.now(), series };
+}
+
+/**
+ * Tagesreihen zu Jahresaggregaten zusammenrechnen. Temperatur als Jahresmittel
+ * (nur Tage mit Wert), Niederschlag als Jahressumme.
+ */
+function aggregateClimateYearly(
+  times: string[],
+  temps: (number | null)[],
+  precips: (number | null)[],
+): ClimateYearPoint[] {
+  const byYear = new Map<number, { tSum: number; tCount: number; pSum: number }>();
+  for (let i = 0; i < times.length; i++) {
+    const iso = times[i];
+    if (typeof iso !== 'string' || iso.length < 4) continue;
+    const year = Number(iso.slice(0, 4));
+    if (!Number.isFinite(year)) continue;
+    let bucket = byYear.get(year);
+    if (!bucket) {
+      bucket = { tSum: 0, tCount: 0, pSum: 0 };
+      byYear.set(year, bucket);
+    }
+    const t = temps[i];
+    if (typeof t === 'number' && Number.isFinite(t)) {
+      bucket.tSum += t;
+      bucket.tCount += 1;
+    }
+    const p = precips[i];
+    if (typeof p === 'number' && Number.isFinite(p)) {
+      bucket.pSum += p;
+    }
+  }
+  const out: ClimateYearPoint[] = [];
+  for (const [year, bucket] of Array.from(byYear.entries()).sort(([a], [b]) => a - b)) {
+    out.push({
+      year,
+      temperatureMean: bucket.tCount > 0 ? bucket.tSum / bucket.tCount : NaN,
+      precipitationSum: bucket.pSum,
+    });
+  }
+  return out;
+}
+
+/** Klima-Snapshot für einen Standort holen + cachen. */
+export async function refreshClimate(loc: WeatherLocation): Promise<ClimateSnapshot> {
+  const snap = await fetchClimate(loc.latitude, loc.longitude);
+  saveCachedClimate(loc.id, snap);
+  return snap;
+}
+
+/** Decade-Statistik: Durchschnittstemperatur über 10-Jahre-Fenster. */
+export function climateDecadeAverages(
+  series: ClimateYearPoint[],
+): { startYear: number; temperatureMean: number; precipitationSum: number }[] {
+  const out: { startYear: number; temperatureMean: number; precipitationSum: number }[] = [];
+  for (let start = CLIMATE_START_YEAR; start <= CLIMATE_END_YEAR - 9; start += 10) {
+    let tSum = 0;
+    let tCount = 0;
+    let pSum = 0;
+    let pCount = 0;
+    for (const p of series) {
+      if (p.year < start || p.year >= start + 10) continue;
+      if (Number.isFinite(p.temperatureMean)) {
+        tSum += p.temperatureMean;
+        tCount += 1;
+      }
+      if (Number.isFinite(p.precipitationSum)) {
+        pSum += p.precipitationSum;
+        pCount += 1;
+      }
+    }
+    if (tCount === 0 && pCount === 0) continue;
+    out.push({
+      startYear: start,
+      temperatureMean: tCount > 0 ? tSum / tCount : NaN,
+      precipitationSum: pCount > 0 ? pSum : NaN,
+    });
+  }
+  return out;
 }
 
 

@@ -248,7 +248,22 @@
       "SW": "Südwest",
       "W": "West",
       "NW": "Nordwest"
-    }
+    },
+    "climateSection": "Klima — so verändert es sich hier",
+    "climateIntro": "Langfristige Daten von 1950 bis 2050. Tippen zum Aufklappen.",
+    "climateLoading": "Klima-Daten werden geholt — das kann einen Moment dauern.",
+    "climateError": "Klima-Daten konnten nicht geladen werden",
+    "climateHistoryTitle": "Durchschnitts-Temperatur pro Jahrzehnt",
+    "climateHistoryNote": "Hier im Ort: 1980 lag der Schnitt bei {{from}} °C, 2010 schon bei {{to}} °C — das sind {{delta}} °C mehr.",
+    "climatePrecipTitle": "Jahres-Niederschlag (Schnitt pro Jahrzehnt, mm)",
+    "climateFutureTitle": "So warm könnte es hier in der Zukunft werden",
+    "climateScenarioGroup": "Szenario wählen",
+    "climateScenarios": {
+      "optimistic": "optimistisch",
+      "medium": "mittel",
+      "pessimistic": "pessimistisch"
+    },
+    "climateScenarioModelsNote": "Modell {{model}} aus dem CMIP6-Klima-Ensemble (Open-Meteo). Alle Szenarien laufen unter SSP5-8.5; die Bandbreite kommt aus der Klima-Empfindlichkeit der Modelle."
   },
   "chatList": {
     "title": "Post"
