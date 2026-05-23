@@ -21,6 +21,9 @@ import {
   stopAllPolling,
   weatherCodeLabel,
   weatherCodeEmoji,
+  uvIndexLevel,
+  moonPhaseForDate,
+  moonPhaseEmoji,
 } from '@/app/lib/weather';
 
 interface WeatherScreenProps {
@@ -32,6 +35,16 @@ interface WeatherScreenProps {
 }
 
 function formatHour(iso: string): string {
+  try {
+    const d = new Date(iso);
+    return d.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
+  } catch {
+    return iso;
+  }
+}
+
+function formatClock(iso: string): string {
+  if (!iso) return '—';
   try {
     const d = new Date(iso);
     return d.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
@@ -389,6 +402,86 @@ export default function WeatherScreen({
               )}
             </section>
 
+            {/* UV-Index + Sonne + Mondphase */}
+            {snapshot && (() => {
+              const uvCurrent = snapshot.current.uvIndex;
+              const uvToday = snapshot.daily.uvIndexMax[0];
+              const uvShown = uvCurrent > 0 ? uvCurrent : (uvToday ?? 0);
+              const uvLevel = uvIndexLevel(uvShown);
+              const sunriseIso = snapshot.daily.sunrise[0];
+              const sunsetIso = snapshot.daily.sunset[0];
+              const moon = moonPhaseForDate(new Date());
+              const uvBarPct = Math.min(100, Math.round((uvShown / 11) * 100));
+              const uvBarColor =
+                uvLevel === 'low'
+                  ? 'bg-green-500'
+                  : uvLevel === 'moderate'
+                    ? 'bg-yellow-400'
+                    : uvLevel === 'high'
+                      ? 'bg-orange-500'
+                      : uvLevel === 'veryHigh'
+                        ? 'bg-red-500'
+                        : 'bg-purple-500';
+              return (
+                <section
+                  aria-label={t('weather.sunAndUv')}
+                  className="rounded-2xl bg-gray-800/60 border border-gray-700 p-4 mb-5 grid grid-cols-2 gap-4"
+                >
+                  <div className="col-span-2">
+                    <div className="flex items-baseline justify-between gap-2">
+                      <span className="text-xs font-semibold text-gray-300 uppercase tracking-wide">
+                        {t('weather.uvIndex')}
+                      </span>
+                      <span className="text-sm text-gray-200">
+                        <span className="font-bold text-white">{uvShown.toFixed(1)}</span>{' '}
+                        <span className="text-gray-300">· {t(`weather.uvLevel.${uvLevel}`)}</span>
+                      </span>
+                    </div>
+                    <div
+                      className="mt-2 h-1.5 w-full rounded-full bg-gray-700 overflow-hidden"
+                      role="meter"
+                      aria-valuenow={Math.round(uvShown)}
+                      aria-valuemin={0}
+                      aria-valuemax={11}
+                      aria-label={t('weather.uvIndex')}
+                    >
+                      <div className={`h-full ${uvBarColor}`} style={{ width: `${uvBarPct}%` }} />
+                    </div>
+                  </div>
+
+                  <div className="flex items-center gap-2">
+                    <span className="text-2xl" aria-hidden="true">🌅</span>
+                    <div className="min-w-0">
+                      <p className="text-[11px] text-gray-400 leading-tight">{t('weather.sunrise')}</p>
+                      <p className="text-sm font-semibold text-white leading-tight">
+                        {formatClock(sunriseIso)}
+                      </p>
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <span className="text-2xl" aria-hidden="true">🌇</span>
+                    <div className="min-w-0">
+                      <p className="text-[11px] text-gray-400 leading-tight">{t('weather.sunset')}</p>
+                      <p className="text-sm font-semibold text-white leading-tight">
+                        {formatClock(sunsetIso)}
+                      </p>
+                    </div>
+                  </div>
+
+                  <div
+                    className="col-span-2 flex items-center gap-2 pt-2 mt-1 border-t border-gray-700/60"
+                    aria-label={t('weather.moonPhase')}
+                  >
+                    <span className="text-xl" aria-hidden="true">{moonPhaseEmoji(moon.phase)}</span>
+                    <span className="text-xs text-gray-300">
+                      {t('weather.moonPhase')} ·{' '}
+                      <span className="text-gray-200">{t(`weather.moon.${moon.phase}`)}</span>
+                    </span>
+                  </div>
+                </section>
+              );
+            })()}
+
             {/* Heute Stunden-Verlauf */}
             {snapshot && snapshot.hourly.time.length > 0 && (
               <section aria-label={t('weather.hourly')} className="mb-5">
@@ -465,9 +558,19 @@ export default function WeatherScreen({
               </section>
             )}
 
-            <p className="text-[11px] text-gray-500 mt-6 leading-relaxed text-center">
-              {t('weather.attribution')}
-            </p>
+            <footer className="mt-6 pt-4 border-t border-gray-800 text-center">
+              <p className="text-[11px] text-gray-500 leading-relaxed">
+                <a
+                  href="https://open-meteo.com"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="text-gray-300 underline underline-offset-2 hover:text-white focus-visible:ring-2 focus-visible:ring-blue-500 rounded"
+                >
+                  {t('weather.sourceLink')}
+                </a>{' '}
+                · {t('weather.sourceNote')}
+              </p>
+            </footer>
           </div>
         )}
       </div>

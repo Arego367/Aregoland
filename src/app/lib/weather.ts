@@ -47,6 +47,7 @@ export interface WeatherCurrent {
   weatherCode: number;
   time: string;
   isDay: boolean;
+  uvIndex: number;
 }
 
 export interface WeatherHourly {
@@ -62,6 +63,9 @@ export interface WeatherDaily {
   temperatureMax: number[];
   temperatureMin: number[];
   precipitationProbabilityMax: number[];
+  uvIndexMax: number[];
+  sunrise: string[];
+  sunset: string[];
 }
 
 export interface WeatherSnapshot {
@@ -196,11 +200,11 @@ export async function fetchForecast(
   const url = new URL(FORECAST_URL);
   url.searchParams.set('latitude', latitude.toString());
   url.searchParams.set('longitude', longitude.toString());
-  url.searchParams.set('current', 'temperature_2m,weather_code,wind_speed_10m,is_day');
+  url.searchParams.set('current', 'temperature_2m,weather_code,wind_speed_10m,is_day,uv_index');
   url.searchParams.set('hourly', 'temperature_2m,weather_code,precipitation_probability');
   url.searchParams.set(
     'daily',
-    'weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max',
+    'weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,uv_index_max,sunrise,sunset',
   );
   url.searchParams.set('forecast_days', '7');
   url.searchParams.set('timezone', 'auto');
@@ -216,6 +220,7 @@ export async function fetchForecast(
       weatherCode: data.current?.weather_code ?? 0,
       time: data.current?.time ?? '',
       isDay: data.current?.is_day === 1,
+      uvIndex: data.current?.uv_index ?? 0,
     },
     hourly: {
       time: data.hourly?.time ?? [],
@@ -229,6 +234,9 @@ export async function fetchForecast(
       temperatureMax: data.daily?.temperature_2m_max ?? [],
       temperatureMin: data.daily?.temperature_2m_min ?? [],
       precipitationProbabilityMax: data.daily?.precipitation_probability_max ?? [],
+      uvIndexMax: data.daily?.uv_index_max ?? [],
+      sunrise: data.daily?.sunrise ?? [],
+      sunset: data.daily?.sunset ?? [],
     },
   };
 }
@@ -355,6 +363,73 @@ export function weatherCodeLabel(code: number): string {
  * Verwendung im UI als kleines Icon, das ohne zusätzliche Asset-Datei auskommt.
  * `isDay` schaltet zwischen Sonne/Mond für Klar/Heiter.
  */
+// ── UV-Index ──────────────────────────────────────────────────────────────
+// WHO/WMO-Skala: 0–2 niedrig, 3–5 mäßig, 6–7 hoch, 8–10 sehr hoch, 11+ extrem.
+
+export type UvLevel = 'low' | 'moderate' | 'high' | 'veryHigh' | 'extreme';
+
+export function uvIndexLevel(uv: number): UvLevel {
+  if (uv < 3) return 'low';
+  if (uv < 6) return 'moderate';
+  if (uv < 8) return 'high';
+  if (uv < 11) return 'veryHigh';
+  return 'extreme';
+}
+
+// ── Mondphase ─────────────────────────────────────────────────────────────
+// Open-Meteo liefert keine Mondphase mit; lokal aus dem Datum berechnet.
+// Synodischer Monat 29.530588853 Tage, Referenz-Neumond 2000-01-06 18:14 UTC.
+
+export type MoonPhase =
+  | 'new'
+  | 'waxingCrescent'
+  | 'firstQuarter'
+  | 'waxingGibbous'
+  | 'full'
+  | 'waningGibbous'
+  | 'lastQuarter'
+  | 'waningCrescent';
+
+export function moonPhaseForDate(date: Date): { phase: MoonPhase; fraction: number } {
+  const SYNODIC = 29.530588853;
+  const REFERENCE = Date.UTC(2000, 0, 6, 18, 14, 0);
+  const days = (date.getTime() - REFERENCE) / (24 * 60 * 60 * 1000);
+  let fraction = (days % SYNODIC) / SYNODIC;
+  if (fraction < 0) fraction += 1;
+  let phase: MoonPhase;
+  if (fraction < 0.0625) phase = 'new';
+  else if (fraction < 0.1875) phase = 'waxingCrescent';
+  else if (fraction < 0.3125) phase = 'firstQuarter';
+  else if (fraction < 0.4375) phase = 'waxingGibbous';
+  else if (fraction < 0.5625) phase = 'full';
+  else if (fraction < 0.6875) phase = 'waningGibbous';
+  else if (fraction < 0.8125) phase = 'lastQuarter';
+  else if (fraction < 0.9375) phase = 'waningCrescent';
+  else phase = 'new';
+  return { phase, fraction };
+}
+
+export function moonPhaseEmoji(phase: MoonPhase): string {
+  switch (phase) {
+    case 'new':
+      return '🌑';
+    case 'waxingCrescent':
+      return '🌒';
+    case 'firstQuarter':
+      return '🌓';
+    case 'waxingGibbous':
+      return '🌔';
+    case 'full':
+      return '🌕';
+    case 'waningGibbous':
+      return '🌖';
+    case 'lastQuarter':
+      return '🌗';
+    case 'waningCrescent':
+      return '🌘';
+  }
+}
+
 export function weatherCodeEmoji(code: number, isDay = true): string {
   if (code === 0) return isDay ? '☀️' : '🌙';
   if (code === 1) return isDay ? '🌤️' : '🌙';

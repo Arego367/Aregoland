@@ -164,7 +164,30 @@
     "lastUpdate": "Aktualisiert um {{time}}",
     "wind": "Wind {{speed}} km/h",
     "currentLabel": "Aktuelles Wetter in {{name}}",
-    "attribution": "Wetterdaten: Open-Meteo · EU-gehostet · kein Tracking",
+    "sunAndUv": "Sonne und UV-Index",
+    "uvIndex": "UV-Index",
+    "uvLevel": {
+      "low": "niedrig",
+      "moderate": "mäßig",
+      "high": "hoch",
+      "veryHigh": "sehr hoch",
+      "extreme": "extrem"
+    },
+    "sunrise": "Sonnenaufgang",
+    "sunset": "Sonnenuntergang",
+    "moonPhase": "Mondphase",
+    "moon": {
+      "new": "Neumond",
+      "waxingCrescent": "zunehmende Sichel",
+      "firstQuarter": "erstes Viertel",
+      "waxingGibbous": "zunehmender Mond",
+      "full": "Vollmond",
+      "waningGibbous": "abnehmender Mond",
+      "lastQuarter": "letztes Viertel",
+      "waningCrescent": "abnehmende Sichel"
+    },
+    "sourceLink": "Wetter-Daten von Open-Meteo (CC-BY 4.0)",
+    "sourceNote": "EU-gehostet, kein Tracking",
     "empty": {
       "title": "Noch kein Standort",
       "body": "Wähle deine Heimat, gib eine Stadt ein oder hole dein aktuelles Wetter per GPS. Aregoland speichert keine Standort-Daten auf dem Server."
