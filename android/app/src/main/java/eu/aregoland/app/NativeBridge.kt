@@ -14,6 +14,7 @@ import android.util.Log
 import android.webkit.JavascriptInterface
 import androidx.localbroadcastmanager.content.LocalBroadcastManager
 import com.google.firebase.messaging.FirebaseMessaging
+import eu.aregoland.app.weather.WeatherWidgetProvider
 import org.json.JSONObject
 import java.math.BigInteger
 import java.security.KeyFactory
@@ -73,6 +74,36 @@ class NativeBridge(private val ctx: Context) {
     @JavascriptInterface
     fun requestPlayIntegrityToken(nonceB64: String): String {
         return PlayIntegrityRequester.requestToken(ctx, nonceB64)
+    }
+
+    // ── Wetter-Widget (Aufgabe 1311) ─────────────────────────────────────────
+    //
+    // Die WebView speichert den aktiven Standort in localStorage — das Widget
+    // (AppWidgetProvider) hat darauf keinen Zugriff. Diese Bruecke uebernimmt
+    // den Hand-over in app-private SharedPreferences und triggert ein Update
+    // aller installierten Widgets.
+    //
+    // JSON-Schema: { "name": "...", "latitude": 52.5, "longitude": 13.4,
+    //                "timezone": "Europe/Berlin" }
+    // Leerer/null-String entfernt den gespeicherten Standort.
+
+    @JavascriptInterface
+    fun setWeatherWidgetLocation(locationJson: String?) {
+        try {
+            WeatherWidgetProvider.saveLocation(ctx, locationJson)
+        } catch (t: Throwable) {
+            Log.w(TAG, "setWeatherWidgetLocation failed", t)
+        }
+    }
+
+    /** Sofortiges Refresh aller installierten Wetter-Widgets (z. B. nach Pull-to-refresh im Web). */
+    @JavascriptInterface
+    fun refreshWeatherWidget() {
+        try {
+            WeatherWidgetProvider.requestUpdate(ctx)
+        } catch (t: Throwable) {
+            Log.w(TAG, "refreshWeatherWidget failed", t)
+        }
     }
 
     /**

@@ -1,4 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Aregoland</string>
+
+    <!-- Wetter-Widget (Aufgabe 1311) -->
+    <string name="weather_widget_label">Aregoland-Wetter</string>
+    <string name="weather_widget_description">Wetter am Heimat-Standort — Privacy-First, keine Werbung.</string>
+    <string name="weather_widget_setup">Standort wählen</string>
+    <string name="weather_widget_icon_desc">Wetter-Symbol</string>
+    <string name="weather_widget_loading">Lädt …</string>
+    <string name="weather_widget_offline">Keine Verbindung</string>
 </resources>

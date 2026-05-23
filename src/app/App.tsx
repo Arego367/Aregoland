@@ -30,6 +30,7 @@ import SettingsScreen from "@/app/components/SettingsScreen";
 import HelpScreen from "@/app/components/HelpScreen";
 import DashboardScreen from "@/app/components/DashboardScreen";
 import WeatherScreen from "@/app/components/WeatherScreen";
+import { syncWeatherWidgetOnce } from "@/app/lib/weather";
 import ChildProfileScreen from "@/app/components/ChildProfileScreen";
 import MenschenScreen from "@/app/components/MenschenScreen";
 import { ContactDetailModal } from "@/app/components/ContactDetailModal";
@@ -1171,6 +1172,18 @@ export default function App() {
 
   // Big-Bang-Menschen-Welle: Einmal-Migrations-Marker setzen (siehe 1021n)
   useEffect(() => { runMenschenMigrationOnce(); }, []);
+
+  // Aufgabe 1311: Wetter-Widget (Android-Hülle).
+  //  - Beim Start einmal den aktiven Standort an die native Bruecke pushen,
+  //    damit das Widget nach Tab-Schließung/OTA-Update den aktuellen Stand kennt.
+  //  - Wenn der User auf das Homescreen-Widget tippt, dispatched die native
+  //    Schicht 'aregolandnative:open-weather' — App wechselt auf den Wetter-Screen.
+  useEffect(() => {
+    syncWeatherWidgetOnce();
+    const onOpenWeather = () => setCurrentScreen("weather");
+    window.addEventListener("aregolandnative:open-weather", onOpenWeather);
+    return () => window.removeEventListener("aregolandnative:open-weather", onOpenWeather);
+  }, []);
 
   // Aufgabe 1175b: Bestand-Migration für Hauptgerät-Markierung. Idempotent — alle
   // EUDI-verknüpften Identitäten ohne Marker bekommen das aktuell aktive Gerät als

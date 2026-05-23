@@ -17,6 +17,45 @@ const STORAGE_LOCATIONS = 'aregoland_weather_locations';
 const STORAGE_ACTIVE = 'aregoland_weather_active_id';
 const STORAGE_CACHE_PREFIX = 'aregoland_weather_cache_';
 
+// ── Native-Widget-Brücke (Aufgabe 1311) ────────────────────────────────────
+// Wenn die App in der nativen Hülle läuft, pflegt sie ein Homescreen-Widget.
+// Das Widget hat keinen Zugriff auf localStorage — wir schicken den aktiven
+// Standort als JSON an die NativeBridge, dort landet er in SharedPreferences,
+// und der WeatherWidgetProvider rendert von dort.
+
+interface AregoNativeWeatherWidget {
+  setWeatherWidgetLocation?: (json: string) => void;
+  refreshWeatherWidget?: () => void;
+}
+
+function nativeWidget(): AregoNativeWeatherWidget | null {
+  if (typeof window === 'undefined') return null;
+  const api = (window as unknown as { AregoNative?: AregoNativeWeatherWidget }).AregoNative;
+  return api ?? null;
+}
+
+function pushWidgetActiveLocation(): void {
+  const api = nativeWidget();
+  if (!api?.setWeatherWidgetLocation) return;
+  const loc = getActiveLocation();
+  try {
+    if (!loc) {
+      api.setWeatherWidgetLocation('');
+      return;
+    }
+    api.setWeatherWidgetLocation(
+      JSON.stringify({
+        name: loc.name,
+        latitude: loc.latitude,
+        longitude: loc.longitude,
+        timezone: loc.timezone,
+      }),
+    );
+  } catch (err) {
+    console.warn('[weather] setWeatherWidgetLocation failed', err);
+  }
+}
+
 /** Standort-Eintrag im lokalen Speicher. */
 export interface WeatherLocation {
   id: string;
@@ -92,6 +131,7 @@ export function loadLocations(): WeatherLocation[] {
 export function saveLocations(list: WeatherLocation[]): void {
   localStorage.setItem(STORAGE_LOCATIONS, JSON.stringify(list));
   window.dispatchEvent(new CustomEvent('aregoland-weather-locations-changed'));
+  pushWidgetActiveLocation();
 }
 
 export function getActiveLocationId(): string | null {
@@ -102,6 +142,7 @@ export function setActiveLocationId(id: string | null): void {
   if (id) localStorage.setItem(STORAGE_ACTIVE, id);
   else localStorage.removeItem(STORAGE_ACTIVE);
   window.dispatchEvent(new CustomEvent('aregoland-weather-active-changed'));
+  pushWidgetActiveLocation();
 }
 
 export function getActiveLocation(): WeatherLocation | null {
@@ -165,6 +206,12 @@ function saveCachedSnapshot(locationId: string, snap: WeatherSnapshot): void {
   window.dispatchEvent(
     new CustomEvent('aregoland-weather-snapshot-changed', { detail: { locationId } }),
   );
+  // Wenn das gerade aktualisierte Standort der aktive ist, das native Widget
+  // ebenfalls refreshen — es macht seinen eigenen Open-Meteo-Aufruf, wir
+  // teilen ihm nur „neuer Datenstand verfuegbar" mit.
+  if (locationId === getActiveLocationId()) {
+    nativeWidget()?.refreshWeatherWidget?.();
+  }
 }
 
 // ── Open-Meteo API ─────────────────────────────────────────────────────────
@@ -337,6 +384,15 @@ export function stopPolling(locationId: string): void {
 
 export function stopAllPolling(): void {
   for (const id of Array.from(pollers.keys())) stopPolling(id);
+}
+
+/**
+ * Beim App-Start einmal den aktuellen aktiven Standort an das native Widget
+ * pushen (Aufgabe 1311). No-Op im Browser. Idempotent — kann mehrfach
+ * gerufen werden.
+ */
+export function syncWeatherWidgetOnce(): void {
+  pushWidgetActiveLocation();
 }
 
 // ── WMO-Wetter-Codes ───────────────────────────────────────────────────────

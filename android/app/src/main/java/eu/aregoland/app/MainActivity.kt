@@ -34,6 +34,7 @@ import androidx.localbroadcastmanager.content.LocalBroadcastManager
 import androidx.webkit.WebViewAssetLoader
 import eu.aregoland.app.ota.BundlePathHandler
 import eu.aregoland.app.ota.OtaManager
+import eu.aregoland.app.weather.WeatherWidgetProvider
 import org.json.JSONObject
 import java.net.URL
 
@@ -201,6 +202,7 @@ class MainActivity : ComponentActivity() {
         }
 
         consumeNotificationPayload(intent)
+        consumeWidgetIntent(intent)
 
         // Hintergrund-Update gegen den konfigurierten Endpoint.
         ota.triggerBackgroundUpdate()
@@ -225,6 +227,7 @@ class MainActivity : ComponentActivity() {
         super.onNewIntent(intent)
         setIntent(intent)
         consumeNotificationPayload(intent)
+        consumeWidgetIntent(intent)
     }
 
     private fun onFirstPageHealthy() {
@@ -251,6 +254,20 @@ class MainActivity : ComponentActivity() {
             ?: return
         val payload = parseJson(raw)
         dispatchEvent("aregolandnative:notification-clicked", payload)
+    }
+
+    /**
+     * Wetter-Widget (Aufgabe 1311): Tap aufs Widget startet uns mit
+     * Extra `aregoland_action=open-weather`. Wir leiten das als
+     * CustomEvent in die WebView, dort schaltet App.tsx auf den Wetter-Screen.
+     * Intent-Extra wird konsumiert (auf null gesetzt), damit ein erneutes
+     * onResume nicht wieder navigiert.
+     */
+    private fun consumeWidgetIntent(intent: Intent?) {
+        val action = intent?.getStringExtra(WeatherWidgetProvider.EXTRA_OPEN_WEATHER)
+        if (action != WeatherWidgetProvider.OPEN_WEATHER_VALUE) return
+        intent.removeExtra(WeatherWidgetProvider.EXTRA_OPEN_WEATHER)
+        dispatchEvent("aregolandnative:open-weather", JSONObject())
     }
 
     private fun maybeRequestNotificationPermission() {
