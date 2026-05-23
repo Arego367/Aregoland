@@ -188,6 +188,38 @@
     },
     "sourceLink": "Wetter-Daten von Open-Meteo (CC-BY 4.0)",
     "sourceNote": "EU-gehostet, kein Tracking",
+    "airSection": "Luft",
+    "airQuality": "Luftqualität",
+    "aqiLevel": {
+      "good": "gut",
+      "fair": "mäßig",
+      "moderate": "belastet",
+      "poor": "schlecht",
+      "veryPoor": "sehr schlecht",
+      "extremelyPoor": "extrem schlecht"
+    },
+    "airDetailShow": "Details anzeigen",
+    "airDetailHide": "Details ausblenden",
+    "pm25": "Feinstaub PM2,5",
+    "pm10": "Feinstaub PM10",
+    "no2": "Stickstoffdioxid",
+    "o3": "Ozon",
+    "pollenTitle": "Pollen heute",
+    "pollen": {
+      "alder": "Erle",
+      "birch": "Birke",
+      "grass": "Gräser",
+      "mugwort": "Beifuß",
+      "olive": "Olive",
+      "ragweed": "Ambrosia"
+    },
+    "pollenLevel": {
+      "none": "keine",
+      "low": "schwach",
+      "moderate": "mäßig",
+      "high": "stark",
+      "veryHigh": "sehr stark"
+    },
     "empty": {
       "title": "Noch kein Standort",
       "body": "Wähle deine Heimat, gib eine Stadt ein oder hole dein aktuelles Wetter per GPS. Aregoland speichert keine Standort-Daten auf dem Server."

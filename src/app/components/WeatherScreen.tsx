@@ -1,12 +1,13 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import * as DropdownMenu from '@radix-ui/react-dropdown-menu';
-import { Home, MapPin, Locate, Search, Trash2, X } from 'lucide-react';
+import { ChevronDown, Home, MapPin, Locate, Search, Trash2, X } from 'lucide-react';
 import AppHeader from './AppHeader';
 import {
   type WeatherLocation,
   type WeatherSnapshot,
   type GeocodingHit,
+  type AirQualitySnapshot,
   loadLocations,
   saveLocations,
   getActiveLocationId,
@@ -15,6 +16,8 @@ import {
   removeLocation,
   loadCachedSnapshot,
   refreshLocation,
+  loadCachedAirQuality,
+  refreshAirQuality,
   geocode,
   getCurrentPosition,
   startPolling,
@@ -24,6 +27,9 @@ import {
   uvIndexLevel,
   moonPhaseForDate,
   moonPhaseEmoji,
+  aqiLevel,
+  pollenLevel,
+  activePollen,
 } from '@/app/lib/weather';
 
 interface WeatherScreenProps {
@@ -87,6 +93,8 @@ export default function WeatherScreen({
   const [locations, setLocations] = useState<WeatherLocation[]>(() => loadLocations());
   const [activeId, setActiveIdState] = useState<string | null>(() => getActiveLocationId());
   const [snapshot, setSnapshot] = useState<WeatherSnapshot | null>(null);
+  const [airSnapshot, setAirSnapshot] = useState<AirQualitySnapshot | null>(null);
+  const [airDetailOpen, setAirDetailOpen] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [searchOpen, setSearchOpen] = useState(false);
@@ -121,16 +129,22 @@ export default function WeatherScreen({
   useEffect(() => {
     if (!active) {
       setSnapshot(null);
+      setAirSnapshot(null);
       return;
     }
     const cached = loadCachedSnapshot(active.id);
     setSnapshot(cached);
+    const cachedAir = loadCachedAirQuality(active.id);
+    setAirSnapshot(cachedAir);
     setError(null);
     setLoading(true);
     refreshLocation(active)
       .then((snap) => setSnapshot(snap))
       .catch((err) => setError(err instanceof Error ? err.message : String(err)))
       .finally(() => setLoading(false));
+    refreshAirQuality(active)
+      .then((snap) => setAirSnapshot(snap))
+      .catch((err) => console.warn('[weather] air-quality load failed', err));
     startPolling(active.id);
     const onSnapshotChange = (e: Event) => {
       const ev = e as CustomEvent<{ locationId: string }>;
@@ -139,9 +153,18 @@ export default function WeatherScreen({
         if (fresh) setSnapshot(fresh);
       }
     };
+    const onAirChange = (e: Event) => {
+      const ev = e as CustomEvent<{ locationId: string }>;
+      if (ev.detail?.locationId === active.id) {
+        const fresh = loadCachedAirQuality(active.id);
+        if (fresh) setAirSnapshot(fresh);
+      }
+    };
     window.addEventListener('aregoland-weather-snapshot-changed', onSnapshotChange);
+    window.addEventListener('aregoland-air-snapshot-changed', onAirChange);
     return () => {
       window.removeEventListener('aregoland-weather-snapshot-changed', onSnapshotChange);
+      window.removeEventListener('aregoland-air-snapshot-changed', onAirChange);
     };
   }, [active]);
 
@@ -478,6 +501,128 @@ export default function WeatherScreen({
                       <span className="text-gray-200">{t(`weather.moon.${moon.phase}`)}</span>
                     </span>
                   </div>
+                </section>
+              );
+            })()}
+
+            {/* Luft — Luftqualität + Pollen (Aufgabe 1314) */}
+            {airSnapshot && (() => {
+              const aqi = airSnapshot.current.europeanAqi;
+              const level = aqiLevel(aqi);
+              const aqiBarPct = Math.min(100, Math.round((aqi / 100) * 100));
+              const aqiBarColor =
+                level === 'good'
+                  ? 'bg-green-500'
+                  : level === 'fair'
+                    ? 'bg-lime-500'
+                    : level === 'moderate'
+                      ? 'bg-yellow-400'
+                      : level === 'poor'
+                        ? 'bg-orange-500'
+                        : level === 'veryPoor'
+                          ? 'bg-red-500'
+                          : 'bg-purple-500';
+              const pollen = activePollen(airSnapshot);
+              return (
+                <section
+                  aria-label={t('weather.airSection')}
+                  className="rounded-2xl bg-gray-800/60 border border-gray-700 p-4 mb-5"
+                >
+                  <h3 className="text-xs font-semibold text-gray-300 uppercase tracking-wide mb-2">
+                    {t('weather.airSection')}
+                  </h3>
+                  <div className="flex items-baseline justify-between gap-2">
+                    <span className="text-xs text-gray-400">{t('weather.airQuality')}</span>
+                    <span className="text-sm text-gray-200">
+                      <span className="font-bold text-white">{Math.round(aqi)}</span>{' '}
+                      <span className="text-gray-300">· {t(`weather.aqiLevel.${level}`)}</span>
+                    </span>
+                  </div>
+                  <div
+                    className="mt-2 h-1.5 w-full rounded-full bg-gray-700 overflow-hidden"
+                    role="meter"
+                    aria-valuenow={Math.round(aqi)}
+                    aria-valuemin={0}
+                    aria-valuemax={100}
+                    aria-label={t('weather.airQuality')}
+                  >
+                    <div className={`h-full ${aqiBarColor}`} style={{ width: `${aqiBarPct}%` }} />
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={() => setAirDetailOpen((v) => !v)}
+                    aria-expanded={airDetailOpen}
+                    aria-controls="weather-air-detail"
+                    className="mt-3 flex items-center gap-1 text-xs text-blue-300 hover:text-blue-200 focus-visible:ring-2 focus-visible:ring-blue-500 rounded min-h-[44px]"
+                  >
+                    <ChevronDown
+                      size={14}
+                      aria-hidden="true"
+                      className={`transition-transform ${airDetailOpen ? 'rotate-180' : ''}`}
+                    />
+                    {airDetailOpen ? t('weather.airDetailHide') : t('weather.airDetailShow')}
+                  </button>
+
+                  {airDetailOpen && (
+                    <dl
+                      id="weather-air-detail"
+                      className="mt-2 grid grid-cols-2 gap-x-3 gap-y-1 text-xs"
+                    >
+                      <dt className="text-gray-400">{t('weather.pm25')}</dt>
+                      <dd className="text-white text-right tabular-nums">
+                        {airSnapshot.current.pm2_5.toFixed(1)} µg/m³
+                      </dd>
+                      <dt className="text-gray-400">{t('weather.pm10')}</dt>
+                      <dd className="text-white text-right tabular-nums">
+                        {airSnapshot.current.pm10.toFixed(1)} µg/m³
+                      </dd>
+                      <dt className="text-gray-400">{t('weather.no2')}</dt>
+                      <dd className="text-white text-right tabular-nums">
+                        {airSnapshot.current.nitrogenDioxide.toFixed(1)} µg/m³
+                      </dd>
+                      <dt className="text-gray-400">{t('weather.o3')}</dt>
+                      <dd className="text-white text-right tabular-nums">
+                        {airSnapshot.current.ozone.toFixed(1)} µg/m³
+                      </dd>
+                    </dl>
+                  )}
+
+                  {pollen.length > 0 && (
+                    <div className="mt-4 pt-3 border-t border-gray-700/60">
+                      <p className="text-xs text-gray-400 mb-2">{t('weather.pollenTitle')}</p>
+                      <ul className="space-y-1.5">
+                        {pollen.map(({ kind, current, dayMax }) => {
+                          const ref = Math.max(current, dayMax);
+                          const lvl = pollenLevel(ref);
+                          const lvlColor =
+                            lvl === 'none'
+                              ? 'bg-gray-500'
+                              : lvl === 'low'
+                                ? 'bg-green-500'
+                                : lvl === 'moderate'
+                                  ? 'bg-yellow-400'
+                                  : lvl === 'high'
+                                    ? 'bg-orange-500'
+                                    : 'bg-red-500';
+                          return (
+                            <li key={kind} className="flex items-center gap-3 text-xs">
+                              <span className="text-gray-200 w-20 shrink-0">
+                                {t(`weather.pollen.${kind}`)}
+                              </span>
+                              <span className={`inline-block h-2 w-2 rounded-full ${lvlColor}`} aria-hidden="true" />
+                              <span className="text-gray-300 flex-1">
+                                {t(`weather.pollenLevel.${lvl}`)}
+                              </span>
+                              <span className="text-gray-400 tabular-nums shrink-0">
+                                {Math.round(ref)} <span className="text-gray-500">g/m³</span>
+                              </span>
+                            </li>
+                          );
+                        })}
+                      </ul>
+                    </div>
+                  )}
                 </section>
               );
             })()}

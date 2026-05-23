@@ -12,10 +12,12 @@
 
 const GEOCODING_URL = 'https://geocoding-api.open-meteo.com/v1/search';
 const FORECAST_URL = 'https://api.open-meteo.com/v1/forecast';
+const AIR_QUALITY_URL = 'https://air-quality-api.open-meteo.com/v1/air-quality';
 
 const STORAGE_LOCATIONS = 'aregoland_weather_locations';
 const STORAGE_ACTIVE = 'aregoland_weather_active_id';
 const STORAGE_CACHE_PREFIX = 'aregoland_weather_cache_';
+const STORAGE_AIR_CACHE_PREFIX = 'aregoland_air_cache_';
 
 // ── Native-Widget-Brücke (Aufgabe 1311) ────────────────────────────────────
 // Wenn die App in der nativen Hülle läuft, pflegt sie ein Homescreen-Widget.
@@ -113,6 +115,36 @@ export interface WeatherSnapshot {
   hourly: WeatherHourly;
   daily: WeatherDaily;
   timezone: string;
+}
+
+// ── Air-Quality + Pollen (Aufgabe 1314) ────────────────────────────────────
+// Zweiter Open-Meteo-Endpoint (air-quality-api.open-meteo.com). Eigener Cache,
+// eigener Snapshot, gleicher Polling-Tick — wird parallel zum Wetter geholt.
+
+export type PollenKind =
+  | 'alder'
+  | 'birch'
+  | 'grass'
+  | 'mugwort'
+  | 'olive'
+  | 'ragweed';
+
+export interface AirQualityCurrent {
+  europeanAqi: number;
+  pm2_5: number;
+  pm10: number;
+  nitrogenDioxide: number;
+  ozone: number;
+  time: string;
+}
+
+/** Pollen-Wert pro Sorte: aktueller Stunden-Wert (grains/m³) und Tages-Maximum. */
+export type PollenCurrent = Record<PollenKind, { current: number; dayMax: number }>;
+
+export interface AirQualitySnapshot {
+  fetchedAt: number;
+  current: AirQualityCurrent;
+  pollen: PollenCurrent;
 }
 
 // ── Storage ────────────────────────────────────────────────────────────────
@@ -295,6 +327,140 @@ export async function refreshLocation(loc: WeatherLocation): Promise<WeatherSnap
   return snap;
 }
 
+// ── Air-Quality-Cache ──────────────────────────────────────────────────────
+
+export function loadCachedAirQuality(locationId: string): AirQualitySnapshot | null {
+  try {
+    const raw = localStorage.getItem(STORAGE_AIR_CACHE_PREFIX + locationId);
+    if (!raw) return null;
+    return JSON.parse(raw) as AirQualitySnapshot;
+  } catch {
+    return null;
+  }
+}
+
+function saveCachedAirQuality(locationId: string, snap: AirQualitySnapshot): void {
+  localStorage.setItem(STORAGE_AIR_CACHE_PREFIX + locationId, JSON.stringify(snap));
+  window.dispatchEvent(
+    new CustomEvent('aregoland-air-snapshot-changed', { detail: { locationId } }),
+  );
+}
+
+const POLLEN_KINDS: PollenKind[] = ['alder', 'birch', 'grass', 'mugwort', 'olive', 'ragweed'];
+
+function pollenFieldName(kind: PollenKind): string {
+  // Open-Meteo nutzt das Schema "<sort>_pollen", lowercase.
+  return `${kind}_pollen`;
+}
+
+/**
+ * Aktuelle Luftqualität + Pollen für einen Standort holen.
+ * Endpoint: air-quality-api.open-meteo.com — gleicher Anbieter, gleiche
+ * Privacy-Linie wie der Forecast-Aufruf (direkt vom Client, kein Proxy).
+ */
+export async function fetchAirQuality(
+  latitude: number,
+  longitude: number,
+  signal?: AbortSignal,
+): Promise<AirQualitySnapshot> {
+  const url = new URL(AIR_QUALITY_URL);
+  url.searchParams.set('latitude', latitude.toString());
+  url.searchParams.set('longitude', longitude.toString());
+  url.searchParams.set('current', 'european_aqi,pm2_5,pm10,nitrogen_dioxide,ozone');
+  url.searchParams.set(
+    'hourly',
+    POLLEN_KINDS.map(pollenFieldName).join(','),
+  );
+  url.searchParams.set('timezone', 'auto');
+  url.searchParams.set('forecast_days', '1');
+  const res = await fetch(url.toString(), { signal });
+  if (!res.ok) throw new Error(`Air-Quality HTTP ${res.status}`);
+  const data = await res.json();
+
+  // Aus der Stunden-Reihe den aktuellen Wert (nächste Stunde ≤ now) und das
+  // Tages-Maximum ableiten — die Saison-Logik unten wertet das Tages-Maximum aus.
+  const hourly = data.hourly ?? {};
+  const times: string[] = hourly.time ?? [];
+  const now = Date.now();
+  let currentIdx = 0;
+  for (let i = 0; i < times.length; i++) {
+    const t = new Date(times[i]).getTime();
+    if (t <= now) currentIdx = i;
+    else break;
+  }
+  const pollen = {} as PollenCurrent;
+  for (const kind of POLLEN_KINDS) {
+    const series: (number | null)[] = hourly[pollenFieldName(kind)] ?? [];
+    const current = typeof series[currentIdx] === 'number' ? (series[currentIdx] as number) : 0;
+    let dayMax = 0;
+    for (const v of series) {
+      if (typeof v === 'number' && v > dayMax) dayMax = v;
+    }
+    pollen[kind] = { current, dayMax };
+  }
+
+  return {
+    fetchedAt: Date.now(),
+    current: {
+      europeanAqi: data.current?.european_aqi ?? 0,
+      pm2_5: data.current?.pm2_5 ?? 0,
+      pm10: data.current?.pm10 ?? 0,
+      nitrogenDioxide: data.current?.nitrogen_dioxide ?? 0,
+      ozone: data.current?.ozone ?? 0,
+      time: data.current?.time ?? '',
+    },
+    pollen,
+  };
+}
+
+/** Air-Quality für einen Standort holen + cachen. */
+export async function refreshAirQuality(loc: WeatherLocation): Promise<AirQualitySnapshot> {
+  const snap = await fetchAirQuality(loc.latitude, loc.longitude);
+  saveCachedAirQuality(loc.id, snap);
+  return snap;
+}
+
+// ── European AQI Stufen ───────────────────────────────────────────────────
+// Skala der European Environment Agency:
+//   0–20  gut, 20–40 mäßig, 40–60 belastet, 60–80 schlecht, 80–100 sehr schlecht,
+//   100+  extrem schlecht. Open-Meteo liefert genau diese Skala.
+
+export type AqiLevel = 'good' | 'fair' | 'moderate' | 'poor' | 'veryPoor' | 'extremelyPoor';
+
+export function aqiLevel(aqi: number): AqiLevel {
+  if (aqi < 20) return 'good';
+  if (aqi < 40) return 'fair';
+  if (aqi < 60) return 'moderate';
+  if (aqi < 80) return 'poor';
+  if (aqi < 100) return 'veryPoor';
+  return 'extremelyPoor';
+}
+
+// ── Pollen-Stufen ─────────────────────────────────────────────────────────
+// EAACI-Schwellen für Gräser-/Baum-Pollen (grains/m³), pragmatisch auf alle
+// Sorten angewandt: < 1 keine, < 10 niedrig, < 50 mäßig, < 100 hoch, ≥ 100 sehr hoch.
+// Saison-Anzeige: nur Sorten mit dayMax ≥ 1 werden gezeigt — im Winter fallen
+// Gras-Pollen so automatisch raus, Erle/Birke erscheinen sobald die Saison läuft.
+
+export type PollenLevel = 'none' | 'low' | 'moderate' | 'high' | 'veryHigh';
+
+export function pollenLevel(value: number): PollenLevel {
+  if (value < 1) return 'none';
+  if (value < 10) return 'low';
+  if (value < 50) return 'moderate';
+  if (value < 100) return 'high';
+  return 'veryHigh';
+}
+
+/** Filter: nur Pollen-Sorten mit Saison (dayMax ≥ 1) in stabiler Reihenfolge. */
+export function activePollen(snap: AirQualitySnapshot): { kind: PollenKind; current: number; dayMax: number }[] {
+  return POLLEN_KINDS.flatMap((kind) => {
+    const entry = snap.pollen[kind];
+    if (!entry || entry.dayMax < 1) return [];
+    return [{ kind, current: entry.current, dayMax: entry.dayMax }];
+  });
+}
+
 // ── GPS ────────────────────────────────────────────────────────────────────
 
 /** Browser-Geolocation einmalig abfragen. Wirft, wenn nicht erlaubt/verfügbar. */
@@ -342,6 +508,13 @@ export function startPolling(locationId: string): void {
       await refreshLocation(loc);
     } catch (err) {
       console.warn('[weather] refresh failed', locationId, err);
+    }
+    try {
+      await refreshAirQuality(loc);
+    } catch (err) {
+      // Air-Quality-Endpoint deckt nicht jede Region (entlegene See-/Polregionen) —
+      // Fehler still mitloggen, aber nicht eskalieren.
+      console.warn('[weather] air-quality refresh failed', locationId, err);
     }
   };
 
