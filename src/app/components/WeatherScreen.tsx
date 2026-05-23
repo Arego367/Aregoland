@@ -29,6 +29,7 @@ import {
 } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
 import AppHeader from './AppHeader';
+import Toggle from './Toggle';
 import { loadIdentity } from '@/app/auth/identity';
 import {
   type WeatherLocation,
@@ -1618,23 +1619,14 @@ function ViewConfigRow({ item, onToggle }: ViewConfigRowProps) {
         <GripVertical size={18} aria-hidden="true" />
       </button>
       <span className="flex-1 text-sm font-medium text-gray-100 truncate">{label}</span>
-      <button
-        type="button"
-        onClick={onToggle}
-        aria-pressed={item.visible}
+      <Toggle
+        tone="green"
+        checked={item.visible}
+        onChange={onToggle}
         aria-label={t(item.visible ? 'weather.viewSheetHideValue' : 'weather.viewSheetShowValue', {
           name: label,
         })}
-        className={`relative w-11 h-6 rounded-full transition-colors shrink-0 focus-visible:ring-2 focus-visible:ring-blue-500 ${
-          item.visible ? 'bg-green-600' : 'bg-gray-600'
-        }`}
-      >
-        <div
-          className={`absolute top-1 left-1 bg-white w-4 h-4 rounded-full transition-transform ${
-            item.visible ? 'translate-x-5' : 'translate-x-0'
-          }`}
-        />
-      </button>
+      />
     </li>
   );
 }

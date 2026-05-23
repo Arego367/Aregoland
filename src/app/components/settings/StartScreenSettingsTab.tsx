@@ -29,6 +29,7 @@ import {
 } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import AppHeader from "../AppHeader";
+import Toggle from "../Toggle";
 import {
   DASHBOARD_TILE_DEFAULT_ORDER,
   loadDashboardTilePrefs,
@@ -309,21 +310,12 @@ function TileRow({ pref, onToggle }: TileRowProps) {
         <Icon size={18} />
       </div>
       <span className="flex-1 text-sm font-medium text-gray-100 truncate">{label}</span>
-      <button
-        type="button"
-        onClick={onToggle}
-        aria-pressed={pref.visible}
+      <Toggle
+        tone="green"
+        checked={pref.visible}
+        onChange={onToggle}
         aria-label={t(pref.visible ? "startScreen.hideTile" : "startScreen.showTile", { name: label })}
-        className={`relative w-11 h-6 rounded-full transition-colors shrink-0 focus-visible:ring-2 focus-visible:ring-blue-500 min-h-[44px] min-w-[44px] flex items-center justify-center ${
-          pref.visible ? "bg-green-600" : "bg-gray-600"
-        }`}
-      >
-        <div
-          className={`absolute top-1 left-1 bg-white w-4 h-4 rounded-full transition-transform ${
-            pref.visible ? "translate-x-5" : "translate-x-0"
-          }`}
-        />
-      </button>
+      />
     </li>
   );
 }

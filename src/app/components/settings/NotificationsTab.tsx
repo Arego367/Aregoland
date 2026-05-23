@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Bell, MessageCircle, Phone, Volume2, BellRing, ListChecks, UserCheck, Moon, MessageSquare, ListPlus, Sparkles, ArrowUpCircle } from "lucide-react";
 import { isChildAccount } from "@/app/lib/child-lock";
 import AppHeader from "../AppHeader";
+import Toggle from "../Toggle";
 import {
   CHILD_ALLOWED_TRIGGERS,
   loadPushTriggerSettings,
@@ -104,12 +105,12 @@ export default function NotificationsTab({ onBack, t, onOpenProfile, onOpenQRCod
                     <div className="text-xs text-gray-500">{desc}</div>
                   </div>
                 </div>
-                <button
-                  onClick={() => toggleNotif(key)}
-                  className={`relative w-12 h-6 rounded-full transition-colors ${notif[key] ? "bg-blue-600" : "bg-gray-600"}`}
-                >
-                  <div className={`absolute top-1 left-1 bg-white w-4 h-4 rounded-full transition-transform ${notif[key] ? "translate-x-6" : "translate-x-0"}`} />
-                </button>
+                <Toggle
+                  tone="blue"
+                  checked={notif[key]}
+                  onChange={() => toggleNotif(key)}
+                  aria-label={label}
+                />
               </div>
             ))}
           </div>
@@ -129,13 +130,13 @@ export default function NotificationsTab({ onBack, t, onOpenProfile, onOpenQRCod
                       <div className="text-xs text-gray-500">{desc}</div>
                     </div>
                   </div>
-                  <button
+                  <Toggle
+                    tone="blue"
+                    checked={triggers[key]}
+                    onChange={() => toggleTrigger(key)}
                     disabled={!masterOn}
-                    onClick={() => toggleTrigger(key)}
-                    className={`relative w-12 h-6 rounded-full transition-colors ${triggers[key] ? "bg-blue-600" : "bg-gray-600"} ${masterOn ? "" : "cursor-not-allowed"}`}
-                  >
-                    <div className={`absolute top-1 left-1 bg-white w-4 h-4 rounded-full transition-transform ${triggers[key] ? "translate-x-6" : "translate-x-0"}`} />
-                  </button>
+                    aria-label={label}
+                  />
                 </div>
               ))}
             </div>

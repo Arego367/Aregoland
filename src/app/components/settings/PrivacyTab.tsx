@@ -5,6 +5,7 @@ import { loadIdentity } from "@/app/auth/identity";
 import { loadBlocked, unblockContact, loadContacts } from "@/app/auth/contacts";
 import { loadUnknownPolicy, setUnknownPolicy, type UnknownPolicy } from "@/app/lib/menschen-unknown";
 import AppHeader from "../AppHeader";
+import Toggle from "../Toggle";
 
 
 const PRIVACY_KEY = "aregoland_privacy_visibility";
@@ -201,13 +202,13 @@ export default function PrivacyTab({ onBack, t, onOpenProfile, onOpenQRCode, onO
                     <div className="text-[11px] text-gray-500 mt-0.5">{t('settings.discoverableShort')}</div>
                   </div>
                 </div>
-                <button
-                  onClick={handleDiscoverableToggle}
+                <Toggle
+                  tone="green"
+                  checked={discoverable && !isChildAccount}
+                  onChange={handleDiscoverableToggle}
                   disabled={isChildAccount || directoryStatus === "loading"}
-                  className={`relative w-11 h-6 rounded-full transition-colors shrink-0 ${isChildAccount ? "bg-gray-700 cursor-not-allowed" : discoverable ? "bg-green-600" : "bg-gray-600"}`}
-                >
-                  <div className={`absolute top-1 left-1 bg-white w-4 h-4 rounded-full transition-transform ${discoverable && !isChildAccount ? "translate-x-5" : "translate-x-0"}`} />
-                </button>
+                  aria-label={t('settings.publiclyDiscoverable')}
+                />
               </div>
 
               <div className="space-y-1.5">

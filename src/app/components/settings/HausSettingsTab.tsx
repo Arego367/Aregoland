@@ -26,6 +26,7 @@ import {
   type RoomNotificationsMode,
 } from "@/app/lib/menschen-rooms";
 import AppHeader from "../AppHeader";
+import Toggle from "../Toggle";
 
 const SPACES_KEY = "aregoland_spaces";
 
@@ -203,15 +204,12 @@ function HouseEditor({
       {rule === "mixed" && me?.spaceNickname && (
         <div className="flex items-center justify-between bg-gray-800/50 border border-gray-700/50 rounded-xl px-3 py-2.5">
           <span className="text-sm text-gray-200">{t('spaces.showNickname')}</span>
-          <button
-            type="button"
-            onClick={() => onChange({ useNickname: !me.useNickname })}
-            aria-pressed={!!me.useNickname}
+          <Toggle
+            tone="blue"
+            checked={!!me.useNickname}
+            onChange={(next) => onChange({ useNickname: next })}
             aria-label={t('spaces.showNickname')}
-            className={`relative w-11 h-6 rounded-full transition-colors focus-visible:ring-2 focus-visible:ring-blue-500 ${me.useNickname ? "bg-blue-600" : "bg-gray-700"}`}
-          >
-            <div className={`absolute top-0.5 left-0.5 w-5 h-5 rounded-full bg-white transition-transform ${me.useNickname ? "translate-x-5" : "translate-x-0"}`} />
-          </button>
+          />
         </div>
       )}
 
@@ -225,16 +223,12 @@ function HouseEditor({
           <p className="text-sm font-semibold text-white">{t('spaces.menschenShowInList')}</p>
           <p className="text-[11px] text-gray-500 mt-0.5">{t('spaces.menschenShowInListDesc')}</p>
         </div>
-        <button
-          type="button"
-          role="switch"
-          aria-checked={floating.showInMenschen}
+        <Toggle
+          tone="blue"
+          checked={floating.showInMenschen}
+          onChange={(next) => patchFloating({ showInMenschen: next })}
           aria-label={t('spaces.menschenShowInList')}
-          onClick={() => patchFloating({ showInMenschen: !floating.showInMenschen })}
-          className={`relative w-11 h-6 rounded-full transition-colors shrink-0 focus-visible:ring-2 focus-visible:ring-blue-500 ${floating.showInMenschen ? "bg-blue-500" : "bg-gray-700"}`}
-        >
-          <span className={`absolute top-0.5 left-0.5 w-5 h-5 rounded-full bg-white transition-transform ${floating.showInMenschen ? "translate-x-5" : ""}`} />
-        </button>
+        />
       </div>
 
       {/* 2. Benachrichtigungen-Modus */}
@@ -270,16 +264,12 @@ function HouseEditor({
           <p className="text-sm font-semibold text-white">{t('spaces.menschenHideCalls')}</p>
           <p className="text-[11px] text-gray-500 mt-0.5">{t('spaces.menschenHideCallsDesc')}</p>
         </div>
-        <button
-          type="button"
-          role="switch"
-          aria-checked={floating.hideCallButtons}
+        <Toggle
+          tone="blue"
+          checked={floating.hideCallButtons}
+          onChange={(next) => patchFloating({ hideCallButtons: next })}
           aria-label={t('spaces.menschenHideCalls')}
-          onClick={() => patchFloating({ hideCallButtons: !floating.hideCallButtons })}
-          className={`relative w-11 h-6 rounded-full transition-colors shrink-0 focus-visible:ring-2 focus-visible:ring-blue-500 ${floating.hideCallButtons ? "bg-blue-500" : "bg-gray-700"}`}
-        >
-          <span className={`absolute top-0.5 left-0.5 w-5 h-5 rounded-full bg-white transition-transform ${floating.hideCallButtons ? "translate-x-5" : ""}`} />
-        </button>
+        />
       </div>
 
       {/* 4. Mein Kind hier mit drin */}
@@ -288,16 +278,12 @@ function HouseEditor({
           <p className="text-sm font-semibold text-white">{t('spaces.menschenChildMode')}</p>
           <p className="text-[11px] text-gray-500 mt-0.5">{t('spaces.menschenChildModeDesc')}</p>
         </div>
-        <button
-          type="button"
-          role="switch"
-          aria-checked={floating.childMode}
+        <Toggle
+          tone="pink"
+          checked={floating.childMode}
+          onChange={(next) => patchFloating({ childMode: next })}
           aria-label={t('spaces.menschenChildMode')}
-          onClick={() => patchFloating({ childMode: !floating.childMode })}
-          className={`relative w-11 h-6 rounded-full transition-colors shrink-0 focus-visible:ring-2 focus-visible:ring-pink-500 ${floating.childMode ? "bg-pink-500" : "bg-gray-700"}`}
-        >
-          <span className={`absolute top-0.5 left-0.5 w-5 h-5 rounded-full bg-white transition-transform ${floating.childMode ? "translate-x-5" : ""}`} />
-        </button>
+        />
       </div>
 
       <p className="text-[11px] text-gray-500 leading-relaxed">
