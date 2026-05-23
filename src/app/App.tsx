@@ -3054,17 +3054,39 @@ export default function App() {
     const roomId = deriveRoomId(currentIdentity.aregolandId, contactId);
     const myName = currentIdentity.displayName;
 
-    // 1. Signal über Inbox-WS senden (funktioniert auch offline — Server puffert 24h)
-    const proto = window.location.protocol === 'https:' ? 'wss' : 'ws';
-    const tempWs = new WebSocket(`${proto}://${window.location.host}/ws-signal`);
-    tempWs.onopen = () => {
-      tempWs.send(JSON.stringify({ type: 'join', roomId: `inbox:${contactId}` }));
-      tempWs.send(JSON.stringify({ type: 'contact_removed', aregolandId: currentIdentity.aregolandId, displayName: myName }));
-      setTimeout(() => tempWs.close(), 2000);
+    // 1. Sym-Removal-Push an Gegenseite über HTTP-Endpoint (1332). Vorher
+    // (Pre-1332) lief das über einen temp-WS, der `inbox:<contactId>` jointe
+    // und `contact_removed` als Relay-Frame sendete — fire-and-forget ohne
+    // Erfolgssignal und mit dem unerwünschten Seiteneffekt, beim Join die
+    // 24-h-Pending des Empfängers in das eigene temp-WS zu spülen und sie
+    // dadurch zu löschen. Der neue Pfad ruft serverseitig deliverToInbox,
+    // dasselbe Backend wie /sym-pairing. Bei Online-Empfänger kommt der
+    // Hinweis live durch, sonst landet er im 24-h-Puffer und wird beim
+    // nächsten Inbox-Rejoin des Empfängers abgeholt.
+    const sendSymRemoval = async (): Promise<void> => {
+      const url = `${location.protocol}//${location.host}/sym-removal/${encodeURIComponent(contactId)}`;
+      const body = JSON.stringify({ aregolandId: currentIdentity.aregolandId, displayName: myName });
+      const backoffMs = [500, 1500, 4500];
+      for (let attempt = 0; attempt < backoffMs.length; attempt++) {
+        try {
+          const res = await fetch(url, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body,
+          });
+          if (res.ok) return;
+          if (res.status >= 400 && res.status < 500) return; // Eigener Fehler, Retry zwecklos
+        } catch { /* Netz-Fehler — retry */ }
+        if (attempt < backoffMs.length - 1) {
+          await new Promise((r) => setTimeout(r, backoffMs[attempt]));
+        }
+      }
     };
-    tempWs.onerror = () => tempWs.close();
+    sendSymRemoval().catch(() => { /* best-effort, lokales Remove läuft so oder so */ });
 
-    // 2. Zusätzlich über P2P DataChannel
+    // 2. Zusätzlich über P2P DataChannel — wenn die Pair-Connection gerade
+    // steht, kommt der Hinweis hier eine Sekunde früher an als über das
+    // Inbox-Backend. Schadlos parallel, weil der Empfangshandler idempotent ist.
     manager.sendContactRemove(roomId, currentIdentity.aregolandId);
 
     // 3. Lokal: Kontakt entfernen, Status löschen (PersistedChat bleibt NICHT — Sender will es weg)

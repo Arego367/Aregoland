@@ -4602,6 +4602,52 @@ const server = createServer(async (req, res) => {
     return;
   }
 
+  // 1332: POST /sym-removal/:targetId
+  // Sym-Removal-Spiegelbild zu /sym-pairing — A entfernt B aus den Kontakten,
+  // B's Liste verliert A symmetrisch. Vorher (temp-WS-Pattern in App.tsx) war
+  // der Pfad fire-and-forget über eine kurzlebige WS, mit denselben Schwächen
+  // wie der alte Sym-Pairing-Pfad vor 1263a (kein Erfolgssignal, abhängig vom
+  // Join-Race). Body: { aregolandId: <senderArego>, displayName?: <anzeige> }.
+  // Antwort 202 mit { delivered, buffered, viaFallback }, 400 bei kaputtem Body.
+  const symRemovalMatch = req.method === 'POST' && req.url?.match(/^\/sym-removal\/([^/]+)$/);
+  if (symRemovalMatch) {
+    const targetId = sanitizeId(decodeURIComponent(symRemovalMatch[1]));
+    if (!targetId) {
+      res.writeHead(400, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ error: 'invalid_target' }));
+      return;
+    }
+    try {
+      const body = await readBody(req);
+      const parsed = JSON.parse(body || '{}');
+      const senderId = sanitizeId(String(parsed.aregolandId ?? ''));
+      const displayName = typeof parsed.displayName === 'string'
+        ? parsed.displayName.slice(0, 200)
+        : null;
+      if (!senderId) {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'invalid_sender' }));
+        return;
+      }
+      const envelope = JSON.stringify({
+        type: 'contact_removed',
+        aregolandId: senderId,
+        ...(displayName ? { displayName } : {}),
+      });
+      const result = deliverToInbox(targetId, envelope);
+      res.writeHead(202, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({
+        delivered: result.delivered,
+        buffered: result.buffered,
+        viaFallback: result.viaFallback,
+      }));
+    } catch {
+      res.writeHead(400, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ error: 'invalid_body' }));
+    }
+    return;
+  }
+
   // ── POST /spaces/:id/subscribe — Anonymer Calendar-Abo (Aufgabe 1082) ──────
   // Server vergibt opaken Token. Speichert nur (token, space_id) — nie token → aregolandId.
   // Nur für öffentliche Räume.
@@ -17772,11 +17818,17 @@ wss.on('connection', (ws, req) => {
         hiddenPresenceUsers.delete(presenceId);
       }
 
-      // Presence: als online markieren (nur wenn nicht versteckt)
-      if (!hideOnline) {
-        if (!onlineUsers.has(presenceId)) onlineUsers.set(presenceId, new Set());
-        onlineUsers.get(presenceId).add(ws);
-      }
+      // 1332: `onlineUsers` ist die Routing-Tabelle für Inbox-Delivery
+      // (deliverToInbox, Familien-Pushes, etc.) — nicht die Sichtbarkeits-
+      // Tabelle für andere Nutzer. Diese Trennung ist neu: vorher hat
+      // hideOnline auch das Eintragen in onlineUsers verhindert, mit dem
+      // Effekt dass deliverToInbox für jeden hidden-online-Empfänger auf den
+      // storePending-Puffer fiel — und der Empfänger den Sym-Pairing-Push
+      // erst beim nächsten Inbox-Rejoin (Reconnect, Foreground-Trigger) bekam.
+      // Sichtbarkeit für andere wird ausschließlich über hiddenPresenceUsers
+      // gegated; Watcher-Pushes und die Status-Antworten respektieren das.
+      if (!onlineUsers.has(presenceId)) onlineUsers.set(presenceId, new Set());
+      onlineUsers.get(presenceId).add(ws);
 
       // Kontakt-Präsenz abonnieren (nur wenn eigener Status sichtbar — Gegenseitigkeit)
       watchIds = [];
@@ -17963,13 +18015,11 @@ wss.on('connection', (ws, req) => {
       const hide = !!msg.hideOnlineStatus;
 
       if (hide) {
-        // Verstecken: aus onlineUsers entfernen, Watcher-Abos auflösen, als hidden markieren
+        // Verstecken: nur als hidden markieren + Watcher-Abos auflösen.
+        // 1332: onlineUsers bleibt unverändert, damit deliverToInbox den
+        // Nutzer weiter live erreicht. Die Sichtbarkeit nach außen läuft
+        // gesondert über hiddenPresenceUsers (siehe Auth-Branch oben).
         hiddenPresenceUsers.add(presenceId);
-        const sockets = onlineUsers.get(presenceId);
-        if (sockets) {
-          sockets.delete(ws);
-          if (sockets.size === 0) onlineUsers.delete(presenceId);
-        }
         // Watchers benachrichtigen: null = versteckt
         const myWatchers = presenceWatchers.get(presenceId);
         if (myWatchers) {
@@ -17988,10 +18038,10 @@ wss.on('connection', (ws, req) => {
         }
         watchIds = [];
       } else {
-        // Sichtbar machen: wieder online markieren + Watchers abonnieren
+        // Sichtbar machen: Hidden-Marker löschen + Watchers abonnieren.
+        // 1332: onlineUsers war ohnehin gefüllt (Auth-Branch trägt unabhängig
+        // vom Hide-State ein), deshalb hier kein add nötig.
         hiddenPresenceUsers.delete(presenceId);
-        if (!onlineUsers.has(presenceId)) onlineUsers.set(presenceId, new Set());
-        onlineUsers.get(presenceId).add(ws);
         // watchIds aus msg wiederherstellen
         watchIds = Array.isArray(msg.watchIds)
           ? msg.watchIds.map(id => String(id ?? '').slice(0, 64)).filter(Boolean).slice(0, 200)
