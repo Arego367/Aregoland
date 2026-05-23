@@ -114,6 +114,42 @@ jobs:
               echo "dev + app health check passed"
             '
 
+      - name: Failure-Issue auf Forgejo anlegen (an Developer via KZ-Poller)
+        if: failure()
+        env:
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          RUN_ID: ${{ github.run_id }}
+          COMMIT: ${{ github.sha }}
+          REF: ${{ github.ref_name }}
+          REPO_API: ${{ github.server_url }}/api/v1/repos/${{ github.repository }}/issues
+          FORGEJO_TOKEN: ${{ secrets.FORGEJO_SUPPORT_BOT_TOKEN }}
+        run: |
+          if [ -z "$FORGEJO_TOKEN" ]; then
+            echo "FORGEJO_SUPPORT_BOT_TOKEN nicht gesetzt — Failure-Issue kann nicht erstellt werden."
+            exit 0
+          fi
+          python3 - > /tmp/issue.json <<'PYEOF'
+          import json, os
+          payload = {
+            "title": f"[Deploy-Failure] Aregoland-Deploy fehlgeschlagen — Run #{os.environ['RUN_ID']}",
+            "body": (
+              f"**Forgejo-Run:** {os.environ['RUN_URL']}\n"
+              f"**Commit:** `{os.environ['COMMIT']}`\n"
+              f"**Branch:** `{os.environ['REF']}`\n"
+              f"**Trigger:** push (auto-deploy)\n\n"
+              f"Der Deploy ist gescheitert. Welcher Step rot geworden ist und die Fehlermeldung "
+              f"stehen im Forgejo-Run-Log (Setup SSH / Pull main + build / Restart signaling / "
+              f"Reload nginx / Health check).\n"
+            ),
+          }
+          print(json.dumps(payload))
+          PYEOF
+          curl -sk -X POST "$REPO_API" \
+            -H "Authorization: token $FORGEJO_TOKEN" \
+            -H "Content-Type: application/json" \
+            -d @/tmp/issue.json \
+            || true
+
   deploy-manual:
     if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
@@ -136,3 +172,38 @@ jobs:
               ./restart-signaling.sh all
               nginx -t && nginx -s reload
             '
+
+      - name: Failure-Issue auf Forgejo anlegen (an Developer via KZ-Poller)
+        if: failure()
+        env:
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          RUN_ID: ${{ github.run_id }}
+          COMMIT: ${{ github.sha }}
+          REF: ${{ github.ref_name }}
+          REPO_API: ${{ github.server_url }}/api/v1/repos/${{ github.repository }}/issues
+          FORGEJO_TOKEN: ${{ secrets.FORGEJO_SUPPORT_BOT_TOKEN }}
+        run: |
+          if [ -z "$FORGEJO_TOKEN" ]; then
+            echo "FORGEJO_SUPPORT_BOT_TOKEN nicht gesetzt — Failure-Issue kann nicht erstellt werden."
+            exit 0
+          fi
+          python3 - > /tmp/issue.json <<'PYEOF'
+          import json, os
+          payload = {
+            "title": f"[Deploy-Failure] Aregoland-Deploy fehlgeschlagen — Run #{os.environ['RUN_ID']}",
+            "body": (
+              f"**Forgejo-Run:** {os.environ['RUN_URL']}\n"
+              f"**Commit:** `{os.environ['COMMIT']}`\n"
+              f"**Branch:** `{os.environ['REF']}`\n"
+              f"**Trigger:** workflow_dispatch (manuell)\n\n"
+              f"Der manuell ausgelöste Deploy ist gescheitert. Details (welcher Step rot, "
+              f"Fehlermeldung) stehen im Forgejo-Run-Log.\n"
+            ),
+          }
+          print(json.dumps(payload))
+          PYEOF
+          curl -sk -X POST "$REPO_API" \
+            -H "Authorization: token $FORGEJO_TOKEN" \
+            -H "Content-Type: application/json" \
+            -d @/tmp/issue.json \
+            || true
