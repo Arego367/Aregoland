@@ -1,8 +1,35 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import * as DropdownMenu from '@radix-ui/react-dropdown-menu';
-import { ChevronDown, Home, MapPin, Locate, Search, Trash2, X } from 'lucide-react';
+import {
+  ChevronDown,
+  GripVertical,
+  Home,
+  Locate,
+  MapPin,
+  Search,
+  SlidersHorizontal,
+  Trash2,
+  X,
+} from 'lucide-react';
+import {
+  DndContext,
+  PointerSensor,
+  TouchSensor,
+  closestCenter,
+  useSensor,
+  useSensors,
+  type DragEndEvent,
+} from '@dnd-kit/core';
+import {
+  SortableContext,
+  arrayMove,
+  useSortable,
+  verticalListSortingStrategy,
+} from '@dnd-kit/sortable';
+import { CSS } from '@dnd-kit/utilities';
 import AppHeader from './AppHeader';
+import { loadIdentity } from '@/app/auth/identity';
 import {
   type WeatherLocation,
   type WeatherSnapshot,
@@ -11,6 +38,11 @@ import {
   type MarineSnapshot,
   type ClimateSnapshot,
   type ClimateScenario,
+  type WeatherValueId,
+  type WeatherViewItem,
+  loadWeatherView,
+  saveWeatherView,
+  resetWeatherView,
   loadLocations,
   saveLocations,
   getActiveLocationId,
@@ -141,6 +173,11 @@ export default function WeatherScreen({
   const [searchKind, setSearchKind] = useState<'home' | 'manual'>('manual');
   const searchAbortRef = useRef<AbortController | null>(null);
 
+  // Aufgabe 1321 — welche Werte der Nutzer sehen will und in welcher Reihenfolge.
+  const aregolandId = useMemo(() => loadIdentity()?.aregolandId ?? null, []);
+  const [view, setView] = useState<WeatherViewItem[]>(() => loadWeatherView(aregolandId));
+  const [viewSheetOpen, setViewSheetOpen] = useState(false);
+
   const active = useMemo(
     () => locations.find((l) => l.id === activeId) ?? locations[0] ?? null,
     [locations, activeId],
@@ -152,15 +189,20 @@ export default function WeatherScreen({
       setLocations(loadLocations());
       setActiveIdState(getActiveLocationId());
     };
+    const refreshView = () => setView(loadWeatherView(aregolandId));
     window.addEventListener('aregoland-weather-locations-changed', refresh);
     window.addEventListener('aregoland-weather-active-changed', refresh);
+    window.addEventListener('aregoland-weather-view-changed', refreshView);
     window.addEventListener('storage', refresh);
+    window.addEventListener('storage', refreshView);
     return () => {
       window.removeEventListener('aregoland-weather-locations-changed', refresh);
       window.removeEventListener('aregoland-weather-active-changed', refresh);
+      window.removeEventListener('aregoland-weather-view-changed', refreshView);
       window.removeEventListener('storage', refresh);
+      window.removeEventListener('storage', refreshView);
     };
-  }, []);
+  }, [aregolandId]);
 
   // Snapshot für aktiven Standort laden — aus Cache und frisch.
   useEffect(() => {
@@ -362,6 +404,14 @@ export default function WeatherScreen({
                 <Locate size={18} />
                 <span className="font-medium">{t('weather.useGps')}</span>
               </DropdownMenu.Item>
+              <DropdownMenu.Separator className="h-px bg-gray-700 my-1" />
+              <DropdownMenu.Item
+                onClick={() => setViewSheetOpen(true)}
+                className="group flex items-center gap-3 px-3 py-2.5 text-sm text-gray-200 rounded-lg hover:bg-blue-600 hover:text-white outline-none cursor-pointer transition-colors"
+              >
+                <SlidersHorizontal size={18} />
+                <span className="font-medium">{t('weather.customizeView')}</span>
+              </DropdownMenu.Item>
             </DropdownMenu.Content>
           ),
         }}
@@ -453,7 +503,151 @@ export default function WeatherScreen({
           </div>
         )}
 
-        {active && (
+        {active && (() => {
+          // Aufgabe 1321: jede Karte wird über `renderValue(id)` gebaut. Die
+          // Reihenfolge und Sichtbarkeit kommen aus der View-Konfiguration.
+          const renderValue = (id: WeatherValueId): ReactNode => {
+            switch (id) {
+              case 'current':
+                return renderCurrent({ active, snapshot, loading, t });
+              case 'uv':
+                return snapshot ? renderUv({ snapshot, t }) : null;
+              case 'sun':
+                return snapshot ? renderSun({ snapshot, t }) : null;
+              case 'moon':
+                return renderMoon({ t });
+              case 'cloud_cover':
+                return snapshot ? renderCloudCover({ snapshot, t }) : null;
+              case 'apparent_temperature':
+                return snapshot
+                  ? renderSimple({
+                      icon: '🌡️',
+                      label: t('weather.apparentTemperature'),
+                      value: t('weather.apparentTemperatureValue', {
+                        c: Math.round(snapshot.current.apparentTemperature),
+                      }),
+                    })
+                  : null;
+              case 'pressure':
+                return snapshot
+                  ? renderSimple({
+                      icon: '🌬️',
+                      label: t('weather.pressure'),
+                      value: t('weather.pressureValue', {
+                        hpa: Math.round(snapshot.current.surfacePressure),
+                      }),
+                    })
+                  : null;
+              case 'visibility': {
+                if (!snapshot) return null;
+                const visibilityKm = snapshot.current.visibility / 1000;
+                return renderSimple({
+                  icon: '👁️',
+                  label: t('weather.visibility'),
+                  value:
+                    visibilityKm >= 1
+                      ? t('weather.visibilityValueKm', {
+                          km: visibilityKm.toFixed(visibilityKm >= 10 ? 0 : 1),
+                        })
+                      : t('weather.visibilityValueM', {
+                          m: Math.round(snapshot.current.visibility),
+                        }),
+                });
+              }
+              case 'wind_direction': {
+                if (!snapshot) return null;
+                const compass = compassDirection(snapshot.current.windDirection);
+                return renderSimple({
+                  icon: '🧭',
+                  label: t('weather.windDirection'),
+                  value: t('weather.windDirectionValue', {
+                    deg: Math.round(snapshot.current.windDirection),
+                    compass: t(`weather.compassShort.${compass}`),
+                  }),
+                });
+              }
+              case 'wind_gusts':
+                return snapshot
+                  ? renderSimple({
+                      icon: '💨',
+                      label: t('weather.windGusts'),
+                      value: t('weather.windGustsValue', {
+                        kmh: Math.round(snapshot.current.windGusts),
+                      }),
+                    })
+                  : null;
+              case 'dew_point':
+                return snapshot
+                  ? renderSimple({
+                      icon: '💧',
+                      label: t('weather.dewPoint'),
+                      value: t('weather.dewPointValue', {
+                        c: Math.round(snapshot.current.dewPoint),
+                      }),
+                    })
+                  : null;
+              case 'sunshine_duration': {
+                if (!snapshot) return null;
+                const seconds = snapshot.daily.sunshineDuration[0] ?? 0;
+                const total = Math.round(seconds / 60);
+                const hours = Math.floor(total / 60);
+                const minutes = total % 60;
+                return renderSimple({
+                  icon: '☀️',
+                  label: t('weather.sunshineToday'),
+                  value:
+                    hours > 0
+                      ? t('weather.sunshineDurationHours', { h: hours, min: minutes })
+                      : t('weather.sunshineDurationMinutes', { min: total }),
+                });
+              }
+              case 'cloud_layers':
+                return snapshot ? renderCloudLayers({ snapshot, t }) : null;
+              case 'air_quality':
+                return airSnapshot
+                  ? renderAirQuality({
+                      airSnapshot,
+                      airDetailOpen,
+                      setAirDetailOpen,
+                      t,
+                    })
+                  : null;
+              case 'pollen':
+                return airSnapshot ? renderPollen({ airSnapshot, t }) : null;
+              case 'marine':
+                return hasMarineData(marineSnapshot) && marineSnapshot
+                  ? renderMarine({
+                      marineSnapshot,
+                      marineDetailOpen,
+                      setMarineDetailOpen,
+                      t,
+                    })
+                  : null;
+              case 'hourly':
+                return snapshot && snapshot.hourly.time.length > 0
+                  ? renderHourly({ snapshot, t })
+                  : null;
+              case 'weekly':
+                return snapshot && snapshot.daily.time.length > 0
+                  ? renderWeekly({ snapshot, t })
+                  : null;
+              case 'climate':
+                return renderClimate({
+                  climateSnapshot,
+                  climateOpen,
+                  setClimateOpen,
+                  climateLoading,
+                  climateError,
+                  climateScenario,
+                  setClimateScenario,
+                  t,
+                });
+              default:
+                return null;
+            }
+          };
+
+          return (
           <div className="max-w-md mx-auto">
             {error && (
               <div className="mb-4 rounded-xl border border-red-500/30 bg-red-500/10 px-4 py-3 text-sm text-red-200">
@@ -461,694 +655,13 @@ export default function WeatherScreen({
               </div>
             )}
 
-            {/* Aktuelle Anzeige */}
-            <section
-              aria-label={t('weather.currentLabel', { name: active.name })}
-              className="rounded-2xl bg-gradient-to-br from-blue-700/40 to-gray-800 border border-gray-700 p-6 mb-5"
-            >
-              <div className="flex items-start justify-between gap-4">
-                <div className="min-w-0">
-                  <h2 className="text-lg font-bold text-white truncate">{active.name}</h2>
-                  {active.shortLabel && (
-                    <p className="text-xs text-gray-400 truncate">{active.shortLabel}</p>
-                  )}
-                </div>
-                <div
-                  className="text-5xl shrink-0"
-                  aria-hidden="true"
-                >
-                  {snapshot
-                    ? weatherCodeEmoji(snapshot.current.weatherCode, snapshot.current.isDay)
-                    : '…'}
-                </div>
-              </div>
-              {snapshot ? (
-                <>
-                  <p className="text-5xl font-extrabold text-white mt-3">
-                    {Math.round(snapshot.current.temperature)}°
-                  </p>
-                  <p className="text-sm text-gray-300 mt-1">
-                    {weatherCodeLabel(snapshot.current.weatherCode)} ·{' '}
-                    {t('weather.wind', { speed: Math.round(snapshot.current.windSpeed) })} ·{' '}
-                    {t('weather.humidityValue', { percent: Math.round(snapshot.current.humidity) })}
-                  </p>
-                  {(() => {
-                    const rainToday = snapshot.daily.precipitationSum[0] ?? 0;
-                    const snowToday = snapshot.daily.snowfallSum[0] ?? 0;
-                    if (rainToday < 0.1 && snowToday < 0.1) return null;
-                    return (
-                      <p className="text-sm text-blue-200 mt-1 flex items-center gap-3 flex-wrap">
-                        {rainToday >= 0.1 && (
-                          <span aria-label={t('weather.rainTodayAria')}>
-                            <span aria-hidden="true">💧</span>{' '}
-                            {t('weather.rainTodayValue', { mm: rainToday.toFixed(1) })}
-                          </span>
-                        )}
-                        {snowToday >= 0.1 && (
-                          <span aria-label={t('weather.snowTodayAria')}>
-                            <span aria-hidden="true">❄️</span>{' '}
-                            {t('weather.snowTodayValue', { cm: snowToday.toFixed(1) })}
-                          </span>
-                        )}
-                      </p>
-                    );
-                  })()}
-                  <p className="text-[10px] text-gray-500 mt-3">
-                    {t('weather.lastUpdate', {
-                      time: new Date(snapshot.fetchedAt).toLocaleTimeString('de-DE', {
-                        hour: '2-digit',
-                        minute: '2-digit',
-                      }),
-                    })}
-                  </p>
-                </>
-              ) : (
-                <p className="text-sm text-gray-400 mt-4">
-                  {loading ? t('weather.loading') : t('weather.noData')}
-                </p>
-              )}
-            </section>
-
-            {/* UV-Index + Sonne + Mondphase */}
-            {snapshot && (() => {
-              const uvCurrent = snapshot.current.uvIndex;
-              const uvToday = snapshot.daily.uvIndexMax[0];
-              const uvShown = uvCurrent > 0 ? uvCurrent : (uvToday ?? 0);
-              const uvLevel = uvIndexLevel(uvShown);
-              const sunriseIso = snapshot.daily.sunrise[0];
-              const sunsetIso = snapshot.daily.sunset[0];
-              const moon = moonPhaseForDate(new Date());
-              const uvBarPct = Math.min(100, Math.round((uvShown / 11) * 100));
-              const uvBarColor =
-                uvLevel === 'low'
-                  ? 'bg-green-500'
-                  : uvLevel === 'moderate'
-                    ? 'bg-yellow-400'
-                    : uvLevel === 'high'
-                      ? 'bg-orange-500'
-                      : uvLevel === 'veryHigh'
-                        ? 'bg-red-500'
-                        : 'bg-purple-500';
-              return (
-                <section
-                  aria-label={t('weather.sunAndUv')}
-                  className="rounded-2xl bg-gray-800/60 border border-gray-700 p-4 mb-5 grid grid-cols-2 gap-4"
-                >
-                  <div className="col-span-2">
-                    <div className="flex items-baseline justify-between gap-2">
-                      <span className="text-xs font-semibold text-gray-300 uppercase tracking-wide">
-                        {t('weather.uvIndex')}
-                      </span>
-                      <span className="text-sm text-gray-200">
-                        <span className="font-bold text-white">{uvShown.toFixed(1)}</span>{' '}
-                        <span className="text-gray-300">· {t(`weather.uvLevel.${uvLevel}`)}</span>
-                      </span>
-                    </div>
-                    <div
-                      className="mt-2 h-1.5 w-full rounded-full bg-gray-700 overflow-hidden"
-                      role="meter"
-                      aria-valuenow={Math.round(uvShown)}
-                      aria-valuemin={0}
-                      aria-valuemax={11}
-                      aria-label={t('weather.uvIndex')}
-                    >
-                      <div className={`h-full ${uvBarColor}`} style={{ width: `${uvBarPct}%` }} />
-                    </div>
-                  </div>
-
-                  <div className="flex items-center gap-2">
-                    <span className="text-2xl" aria-hidden="true">🌅</span>
-                    <div className="min-w-0">
-                      <p className="text-[11px] text-gray-400 leading-tight">{t('weather.sunrise')}</p>
-                      <p className="text-sm font-semibold text-white leading-tight">
-                        {formatClock(sunriseIso)}
-                      </p>
-                    </div>
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <span className="text-2xl" aria-hidden="true">🌇</span>
-                    <div className="min-w-0">
-                      <p className="text-[11px] text-gray-400 leading-tight">{t('weather.sunset')}</p>
-                      <p className="text-sm font-semibold text-white leading-tight">
-                        {formatClock(sunsetIso)}
-                      </p>
-                    </div>
-                  </div>
-
-                  <div
-                    className="col-span-2 flex items-center gap-2 pt-2 mt-1 border-t border-gray-700/60"
-                    aria-label={t('weather.moonPhase')}
-                  >
-                    <span className="text-xl" aria-hidden="true">{moonPhaseEmoji(moon.phase)}</span>
-                    <span className="text-xs text-gray-300">
-                      {t('weather.moonPhase')} ·{' '}
-                      <span className="text-gray-200">{t(`weather.moon.${moon.phase}`)}</span>
-                    </span>
-                  </div>
-
-                  <div
-                    className="col-span-2 flex items-center gap-2 pt-2 mt-1 border-t border-gray-700/60"
-                    aria-label={t('weather.cloudCover')}
-                  >
-                    <span className="text-xl" aria-hidden="true">☁️</span>
-                    <span className="text-xs text-gray-300">
-                      {t('weather.cloudCover')} ·{' '}
-                      <span className="text-gray-200 font-semibold">
-                        {Math.round(snapshot.current.cloudCover)} %
-                      </span>
-                    </span>
-                  </div>
-                </section>
-              );
-            })()}
-
-            {/* Weitere Werte — Open-Meteo-Detail-Felder (Aufgabe 1320) */}
-            {snapshot && (() => {
-              const cur = snapshot.current;
-              const compass = compassDirection(cur.windDirection);
-              const compassShort = t(`weather.compassShort.${compass}`);
-              const visibilityKm = cur.visibility / 1000;
-              const sunshineSeconds = snapshot.daily.sunshineDuration[0] ?? 0;
-              const sunshineMinutesTotal = Math.round(sunshineSeconds / 60);
-              const sunshineHours = Math.floor(sunshineMinutesTotal / 60);
-              const sunshineMinutes = sunshineMinutesTotal % 60;
-              const sunshineText =
-                sunshineHours > 0
-                  ? t('weather.sunshineDurationHours', { h: sunshineHours, min: sunshineMinutes })
-                  : t('weather.sunshineDurationMinutes', { min: sunshineMinutesTotal });
-              const cells: { icon: string; label: string; value: string }[] = [
-                {
-                  icon: '🌡️',
-                  label: t('weather.apparentTemperature'),
-                  value: t('weather.apparentTemperatureValue', { c: Math.round(cur.apparentTemperature) }),
-                },
-                {
-                  icon: '🌬️',
-                  label: t('weather.pressure'),
-                  value: t('weather.pressureValue', { hpa: Math.round(cur.surfacePressure) }),
-                },
-                {
-                  icon: '👁️',
-                  label: t('weather.visibility'),
-                  value:
-                    visibilityKm >= 1
-                      ? t('weather.visibilityValueKm', { km: visibilityKm.toFixed(visibilityKm >= 10 ? 0 : 1) })
-                      : t('weather.visibilityValueM', { m: Math.round(cur.visibility) }),
-                },
-                {
-                  icon: '🧭',
-                  label: t('weather.windDirection'),
-                  value: t('weather.windDirectionValue', {
-                    deg: Math.round(cur.windDirection),
-                    compass: compassShort,
-                  }),
-                },
-                {
-                  icon: '💨',
-                  label: t('weather.windGusts'),
-                  value: t('weather.windGustsValue', { kmh: Math.round(cur.windGusts) }),
-                },
-                {
-                  icon: '💧',
-                  label: t('weather.dewPoint'),
-                  value: t('weather.dewPointValue', { c: Math.round(cur.dewPoint) }),
-                },
-                {
-                  icon: '☀️',
-                  label: t('weather.sunshineToday'),
-                  value: sunshineText,
-                },
-                {
-                  icon: '🌥️',
-                  label: t('weather.cloudLayerLow'),
-                  value: t('weather.cloudLayerValue', { percent: Math.round(cur.cloudCoverLow) }),
-                },
-                {
-                  icon: '⛅',
-                  label: t('weather.cloudLayerMid'),
-                  value: t('weather.cloudLayerValue', { percent: Math.round(cur.cloudCoverMid) }),
-                },
-                {
-                  icon: '☁️',
-                  label: t('weather.cloudLayerHigh'),
-                  value: t('weather.cloudLayerValue', { percent: Math.round(cur.cloudCoverHigh) }),
-                },
-              ];
-              return (
-                <section
-                  aria-label={t('weather.detailsSection')}
-                  className="rounded-2xl bg-gray-800/60 border border-gray-700 p-4 mb-5"
-                >
-                  <h3 className="text-xs font-semibold text-gray-300 uppercase tracking-wide mb-3">
-                    {t('weather.detailsSection')}
-                  </h3>
-                  <div className="grid grid-cols-2 gap-2">
-                    {cells.map((cell) => (
-                      <div
-                        key={cell.label}
-                        className="flex items-center gap-2 rounded-xl bg-gray-900/50 border border-gray-700/60 px-3 py-2 min-h-[56px]"
-                      >
-                        <span className="text-xl shrink-0" aria-hidden="true">{cell.icon}</span>
-                        <div className="min-w-0">
-                          <p className="text-[10px] text-gray-400 leading-tight uppercase tracking-wide">
-                            {cell.label}
-                          </p>
-                          <p className="text-sm font-semibold text-white leading-tight truncate">
-                            {cell.value}
-                          </p>
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                </section>
-              );
-            })()}
-
-            {/* Luft — Luftqualität + Pollen (Aufgabe 1314) */}
-            {airSnapshot && (() => {
-              const aqi = airSnapshot.current.europeanAqi;
-              const level = aqiLevel(aqi);
-              const aqiBarPct = Math.min(100, Math.round((aqi / 100) * 100));
-              const aqiBarColor =
-                level === 'good'
-                  ? 'bg-green-500'
-                  : level === 'fair'
-                    ? 'bg-lime-500'
-                    : level === 'moderate'
-                      ? 'bg-yellow-400'
-                      : level === 'poor'
-                        ? 'bg-orange-500'
-                        : level === 'veryPoor'
-                          ? 'bg-red-500'
-                          : 'bg-purple-500';
-              const pollen = activePollen(airSnapshot);
-              return (
-                <section
-                  aria-label={t('weather.airSection')}
-                  className="rounded-2xl bg-gray-800/60 border border-gray-700 p-4 mb-5"
-                >
-                  <h3 className="text-xs font-semibold text-gray-300 uppercase tracking-wide mb-2">
-                    {t('weather.airSection')}
-                  </h3>
-                  <div className="flex items-baseline justify-between gap-2">
-                    <span className="text-xs text-gray-400">{t('weather.airQuality')}</span>
-                    <span className="text-sm text-gray-200">
-                      <span className="font-bold text-white">{Math.round(aqi)}</span>{' '}
-                      <span className="text-gray-300">· {t(`weather.aqiLevel.${level}`)}</span>
-                    </span>
-                  </div>
-                  <div
-                    className="mt-2 h-1.5 w-full rounded-full bg-gray-700 overflow-hidden"
-                    role="meter"
-                    aria-valuenow={Math.round(aqi)}
-                    aria-valuemin={0}
-                    aria-valuemax={100}
-                    aria-label={t('weather.airQuality')}
-                  >
-                    <div className={`h-full ${aqiBarColor}`} style={{ width: `${aqiBarPct}%` }} />
-                  </div>
-
-                  <button
-                    type="button"
-                    onClick={() => setAirDetailOpen((v) => !v)}
-                    aria-expanded={airDetailOpen}
-                    aria-controls="weather-air-detail"
-                    className="mt-3 flex items-center gap-1 text-xs text-blue-300 hover:text-blue-200 focus-visible:ring-2 focus-visible:ring-blue-500 rounded min-h-[44px]"
-                  >
-                    <ChevronDown
-                      size={14}
-                      aria-hidden="true"
-                      className={`transition-transform ${airDetailOpen ? 'rotate-180' : ''}`}
-                    />
-                    {airDetailOpen ? t('weather.airDetailHide') : t('weather.airDetailShow')}
-                  </button>
-
-                  {airDetailOpen && (
-                    <dl
-                      id="weather-air-detail"
-                      className="mt-2 grid grid-cols-2 gap-x-3 gap-y-1 text-xs"
-                    >
-                      <dt className="text-gray-400">{t('weather.pm25')}</dt>
-                      <dd className="text-white text-right tabular-nums">
-                        {airSnapshot.current.pm2_5.toFixed(1)} µg/m³
-                      </dd>
-                      <dt className="text-gray-400">{t('weather.pm10')}</dt>
-                      <dd className="text-white text-right tabular-nums">
-                        {airSnapshot.current.pm10.toFixed(1)} µg/m³
-                      </dd>
-                      <dt className="text-gray-400">{t('weather.no2')}</dt>
-                      <dd className="text-white text-right tabular-nums">
-                        {airSnapshot.current.nitrogenDioxide.toFixed(1)} µg/m³
-                      </dd>
-                      <dt className="text-gray-400">{t('weather.o3')}</dt>
-                      <dd className="text-white text-right tabular-nums">
-                        {airSnapshot.current.ozone.toFixed(1)} µg/m³
-                      </dd>
-                    </dl>
-                  )}
-
-                  {pollen.length > 0 && (
-                    <div className="mt-4 pt-3 border-t border-gray-700/60">
-                      <p className="text-xs text-gray-400 mb-2">{t('weather.pollenTitle')}</p>
-                      <ul className="space-y-1.5">
-                        {pollen.map(({ kind, current, dayMax }) => {
-                          const ref = Math.max(current, dayMax);
-                          const lvl = pollenLevel(ref);
-                          const lvlColor =
-                            lvl === 'none'
-                              ? 'bg-gray-500'
-                              : lvl === 'low'
-                                ? 'bg-green-500'
-                                : lvl === 'moderate'
-                                  ? 'bg-yellow-400'
-                                  : lvl === 'high'
-                                    ? 'bg-orange-500'
-                                    : 'bg-red-500';
-                          return (
-                            <li key={kind} className="flex items-center gap-3 text-xs">
-                              <span className="text-gray-200 w-20 shrink-0">
-                                {t(`weather.pollen.${kind}`)}
-                              </span>
-                              <span className={`inline-block h-2 w-2 rounded-full ${lvlColor}`} aria-hidden="true" />
-                              <span className="text-gray-300 flex-1">
-                                {t(`weather.pollenLevel.${lvl}`)}
-                              </span>
-                              <span className="text-gray-400 tabular-nums shrink-0">
-                                {Math.round(ref)} <span className="text-gray-500">g/m³</span>
-                              </span>
-                            </li>
-                          );
-                        })}
-                      </ul>
-                    </div>
-                  )}
-                </section>
-              );
-            })()}
-
-            {/* Wasser — Wellengang + Wassertemperatur + Gezeiten (Aufgabe 1316) */}
-            {hasMarineData(marineSnapshot) && marineSnapshot && (() => {
-              const m = marineSnapshot.current;
-              const sst = m.seaSurfaceTemperature;
-              const wave = m.waveHeight;
-              const dir = m.waveDirection;
-              const nextTides = marineSnapshot.tides.slice(0, 4);
-              const hasWindWave = m.windWaveHeight !== null;
-              const hasSwell = m.swellWaveHeight !== null;
-              const hasDetail = hasWindWave || hasSwell;
-              return (
-                <section
-                  aria-label={t('weather.waterSection')}
-                  className="rounded-2xl bg-gray-800/60 border border-gray-700 p-4 mb-5"
-                >
-                  <h3 className="text-xs font-semibold text-gray-300 uppercase tracking-wide mb-3 flex items-center gap-2">
-                    <span aria-hidden="true">🌊</span>
-                    {t('weather.waterSection')}
-                  </h3>
-
-                  <dl className="grid grid-cols-2 gap-x-3 gap-y-2 text-xs">
-                    {wave !== null && (
-                      <>
-                        <dt className="text-gray-400">{t('weather.waveHeight')}</dt>
-                        <dd className="text-white text-right tabular-nums">
-                          {wave.toFixed(2)} m
-                          {dir !== null && (
-                            <span className="text-gray-400 ml-2">
-                              {t(`weather.compass.${compassDirection(dir)}`)} ({Math.round(dir)}°)
-                            </span>
-                          )}
-                        </dd>
-                      </>
-                    )}
-                    {sst !== null && (
-                      <>
-                        <dt className="text-gray-400">{t('weather.seaSurfaceTemperature')}</dt>
-                        <dd className="text-white text-right tabular-nums">{sst.toFixed(1)} °C</dd>
-                      </>
-                    )}
-                  </dl>
-
-                  {nextTides.length > 0 && (
-                    <div className="mt-4 pt-3 border-t border-gray-700/60">
-                      <p className="text-xs text-gray-400 mb-2">{t('weather.tideTitle')}</p>
-                      <ul className="space-y-1.5">
-                        {nextTides.map((tide) => (
-                          <li
-                            key={tide.time + tide.kind}
-                            className="flex items-center gap-3 text-xs"
-                          >
-                            <span aria-hidden="true">
-                              {tide.kind === 'high' ? '🔼' : '🔽'}
-                            </span>
-                            <span className="text-gray-200 w-28 shrink-0">
-                              {t(`weather.tide.${tide.kind}`)}
-                            </span>
-                            <span className="text-gray-300 tabular-nums flex-1">
-                              {formatTideTime(tide.time)}
-                            </span>
-                            <span className="text-gray-400 tabular-nums shrink-0">
-                              {tide.height >= 0 ? '+' : ''}
-                              {tide.height.toFixed(2)} m
-                            </span>
-                          </li>
-                        ))}
-                      </ul>
-                    </div>
-                  )}
-
-                  {hasDetail && (
-                    <>
-                      <button
-                        type="button"
-                        onClick={() => setMarineDetailOpen((v) => !v)}
-                        aria-expanded={marineDetailOpen}
-                        aria-controls="weather-marine-detail"
-                        className="mt-3 flex items-center gap-1 text-xs text-blue-300 hover:text-blue-200 focus-visible:ring-2 focus-visible:ring-blue-500 rounded min-h-[44px]"
-                      >
-                        <ChevronDown
-                          size={14}
-                          aria-hidden="true"
-                          className={`transition-transform ${marineDetailOpen ? 'rotate-180' : ''}`}
-                        />
-                        {marineDetailOpen ? t('weather.waterDetailHide') : t('weather.waterDetailShow')}
-                      </button>
-                      {marineDetailOpen && (
-                        <div
-                          id="weather-marine-detail"
-                          className="mt-2 grid grid-cols-2 gap-x-3 gap-y-1 text-xs"
-                        >
-                          {hasWindWave && (
-                            <>
-                              <span className="col-span-2 text-gray-400 mt-1">
-                                {t('weather.windWaves')}
-                              </span>
-                              <span className="text-gray-400 pl-3">{t('weather.waveHeight')}</span>
-                              <span className="text-white text-right tabular-nums">
-                                {(m.windWaveHeight ?? 0).toFixed(2)} m
-                              </span>
-                              {m.windWaveDirection !== null && (
-                                <>
-                                  <span className="text-gray-400 pl-3">{t('weather.waveDirection')}</span>
-                                  <span className="text-white text-right tabular-nums">
-                                    {t(`weather.compass.${compassDirection(m.windWaveDirection)}`)}{' '}
-                                    ({Math.round(m.windWaveDirection)}°)
-                                  </span>
-                                </>
-                              )}
-                              {m.windWavePeriod !== null && (
-                                <>
-                                  <span className="text-gray-400 pl-3">{t('weather.wavePeriod')}</span>
-                                  <span className="text-white text-right tabular-nums">
-                                    {m.windWavePeriod.toFixed(1)} s
-                                  </span>
-                                </>
-                              )}
-                            </>
-                          )}
-                          {hasSwell && (
-                            <>
-                              <span className="col-span-2 text-gray-400 mt-2">
-                                {t('weather.swellWaves')}
-                              </span>
-                              <span className="text-gray-400 pl-3">{t('weather.waveHeight')}</span>
-                              <span className="text-white text-right tabular-nums">
-                                {(m.swellWaveHeight ?? 0).toFixed(2)} m
-                              </span>
-                              {m.swellWaveDirection !== null && (
-                                <>
-                                  <span className="text-gray-400 pl-3">{t('weather.waveDirection')}</span>
-                                  <span className="text-white text-right tabular-nums">
-                                    {t(`weather.compass.${compassDirection(m.swellWaveDirection)}`)}{' '}
-                                    ({Math.round(m.swellWaveDirection)}°)
-                                  </span>
-                                </>
-                              )}
-                              {m.swellWavePeriod !== null && (
-                                <>
-                                  <span className="text-gray-400 pl-3">{t('weather.wavePeriod')}</span>
-                                  <span className="text-white text-right tabular-nums">
-                                    {m.swellWavePeriod.toFixed(1)} s
-                                  </span>
-                                </>
-                              )}
-                            </>
-                          )}
-                        </div>
-                      )}
-                    </>
-                  )}
-                </section>
-              );
-            })()}
-
-            {/* Heute Stunden-Verlauf */}
-            {snapshot && snapshot.hourly.time.length > 0 && (
-              <section aria-label={t('weather.hourly')} className="mb-5">
-                <h3 className="text-sm font-semibold text-gray-300 mb-2 px-1">
-                  {t('weather.hourly')}
-                </h3>
-                <div className="flex gap-2 overflow-x-auto pb-2">
-                  {(() => {
-                    const now = Date.now();
-                    const items: { idx: number; iso: string }[] = [];
-                    for (let i = 0; i < snapshot.hourly.time.length; i++) {
-                      const iso = snapshot.hourly.time[i];
-                      const t = new Date(iso).getTime();
-                      if (t < now - 60 * 60 * 1000) continue;
-                      items.push({ idx: i, iso });
-                      if (items.length >= 24) break;
-                    }
-                    return items.map(({ idx, iso }) => {
-                      const prob = snapshot.hourly.precipitationProbability[idx] ?? 0;
-                      const rainMm = snapshot.hourly.precipitation[idx] ?? 0;
-                      const snowCm = snapshot.hourly.snowfall[idx] ?? 0;
-                      return (
-                        <div
-                          key={iso}
-                          className="flex flex-col items-center gap-1 px-3 py-2 rounded-xl bg-gray-800/60 min-w-[64px] shrink-0"
-                        >
-                          <span className="text-[11px] text-gray-400">{formatHour(iso)}</span>
-                          <span className="text-xl" aria-hidden="true">
-                            {weatherCodeEmoji(snapshot.hourly.weatherCode[idx] ?? 0)}
-                          </span>
-                          <span className="text-sm font-semibold text-white">
-                            {Math.round(snapshot.hourly.temperature[idx] ?? 0)}°
-                          </span>
-                          {prob >= 10 && (
-                            <span
-                              className="text-[10px] text-blue-300 flex items-center gap-0.5"
-                              aria-label={t('weather.rainProbAria', { percent: prob })}
-                            >
-                              <span aria-hidden="true">💧</span>
-                              {prob}%
-                            </span>
-                          )}
-                          {rainMm >= 0.1 && (
-                            <span
-                              className="text-[10px] text-blue-200 tabular-nums"
-                              aria-label={t('weather.rainAmountAria', { mm: rainMm.toFixed(1) })}
-                            >
-                              {rainMm.toFixed(1)} mm
-                            </span>
-                          )}
-                          {snowCm >= 0.1 && (
-                            <span
-                              className="text-[10px] text-sky-200 tabular-nums flex items-center gap-0.5"
-                              aria-label={t('weather.snowAmountAria', { cm: snowCm.toFixed(1) })}
-                            >
-                              <span aria-hidden="true">❄️</span>
-                              {snowCm.toFixed(1)} cm
-                            </span>
-                          )}
-                        </div>
-                      );
-                    });
-                  })()}
-                </div>
-              </section>
-            )}
-
-            {/* Wochenvorschau */}
-            {snapshot && snapshot.daily.time.length > 0 && (
-              <section aria-label={t('weather.weekly')}>
-                <h3 className="text-sm font-semibold text-gray-300 mb-2 px-1">
-                  {t('weather.weekly')}
-                </h3>
-                <div className="rounded-2xl bg-gray-800/60 border border-gray-700 divide-y divide-gray-700/70">
-                  {snapshot.daily.time.map((iso, idx) => (
-                    <div key={iso} className="flex items-center gap-3 px-4 py-3">
-                      <span className="text-sm font-medium text-gray-200 w-16 shrink-0">
-                        {isToday(iso) ? t('weather.today') : formatWeekday(iso)}
-                      </span>
-                      <span className="text-xl shrink-0" aria-hidden="true">
-                        {weatherCodeEmoji(snapshot.daily.weatherCode[idx] ?? 0)}
-                      </span>
-                      <span className="flex-1 text-xs text-gray-400 truncate">
-                        {weatherCodeLabel(snapshot.daily.weatherCode[idx] ?? 0)}
-                      </span>
-                      {(snapshot.daily.precipitationProbabilityMax[idx] ?? 0) >= 10 && (
-                        <span className="text-xs text-blue-300 shrink-0">
-                          {snapshot.daily.precipitationProbabilityMax[idx]}%
-                        </span>
-                      )}
-                      <span className="text-sm font-semibold text-gray-300 shrink-0 w-12 text-right">
-                        {Math.round(snapshot.daily.temperatureMin[idx] ?? 0)}°
-                      </span>
-                      <span className="text-sm font-semibold text-white shrink-0 w-12 text-right">
-                        {Math.round(snapshot.daily.temperatureMax[idx] ?? 0)}°
-                      </span>
-                    </div>
-                  ))}
-                </div>
-              </section>
-            )}
-
-            {/* Klima — Vergangenheit + Zukunft (Aufgabe 1317) */}
-            <section
-              aria-label={t('weather.climateSection')}
-              className="mt-6 rounded-2xl bg-gray-800/60 border border-gray-700 p-4"
-            >
-              <button
-                type="button"
-                onClick={() => setClimateOpen((v) => !v)}
-                aria-expanded={climateOpen}
-                aria-controls="weather-climate-detail"
-                className="w-full flex items-center justify-between gap-3 text-left min-h-[44px] focus-visible:ring-2 focus-visible:ring-blue-500 rounded"
-              >
-                <div>
-                  <h3 className="text-xs font-semibold text-gray-300 uppercase tracking-wide flex items-center gap-2">
-                    <span aria-hidden="true">🌍</span>
-                    {t('weather.climateSection')}
-                  </h3>
-                  <p className="text-[11px] text-gray-400 mt-0.5">{t('weather.climateIntro')}</p>
-                </div>
-                <ChevronDown
-                  size={18}
-                  aria-hidden="true"
-                  className={`shrink-0 text-gray-400 transition-transform ${climateOpen ? 'rotate-180' : ''}`}
-                />
-              </button>
-
-              {climateOpen && (
-                <div id="weather-climate-detail" className="mt-4 space-y-5">
-                  {climateLoading && !climateSnapshot && (
-                    <p className="text-sm text-gray-400">{t('weather.climateLoading')}</p>
-                  )}
-                  {climateError && !climateSnapshot && (
-                    <p className="text-sm text-red-300">
-                      {t('weather.climateError')}: {climateError}
-                    </p>
-                  )}
-                  {climateSnapshot && (
-                    <ClimateBody
-                      snapshot={climateSnapshot}
-                      scenario={climateScenario}
-                      onScenarioChange={setClimateScenario}
-                    />
-                  )}
-                </div>
-              )}
-            </section>
+            {view
+              .filter((v) => v.visible)
+              .map(({ id }) => {
+                const node = renderValue(id);
+                if (node === null) return null;
+                return <div key={id}>{node}</div>;
+              })}
 
             <footer className="mt-6 pt-4 border-t border-gray-800 text-center">
               <p className="text-[11px] text-gray-500 leading-relaxed">
@@ -1164,8 +677,22 @@ export default function WeatherScreen({
               </p>
             </footer>
           </div>
-        )}
+          );
+        })()}
       </div>
+
+      {/* Ansicht-anpassen-Sheet (Aufgabe 1321) */}
+      {viewSheetOpen && (
+        <ViewConfigSheet
+          view={view}
+          onChange={(next) => {
+            setView(next);
+            saveWeatherView(aregolandId, next);
+          }}
+          onReset={() => setView(resetWeatherView(aregolandId))}
+          onClose={() => setViewSheetOpen(false)}
+        />
+      )}
 
       {/* Such-Modal */}
       {searchOpen && (
@@ -1240,6 +767,877 @@ export default function WeatherScreen({
 // hier nicht relevant; wir re-exportieren nichts, damit der Bundle-Pfad klein
 // bleibt. Konsumenten ziehen die Lib-Helfer direkt aus '@/app/lib/weather'.
 export { saveLocations };
+
+// ── Wert-Renderer (Aufgabe 1321) ───────────────────────────────────────────
+// Jeder Wetter-Wert ist eine eigene Karte. Der Wetter-Screen iteriert über die
+// Nutzer-konfigurierte Reihenfolge und ruft pro Eintrag die passende Render-
+// Funktion. Liefert die Funktion null, fällt die Karte aus (z.B. wenn Daten
+// noch nicht da sind oder ein Wert für den Standort nicht relevant ist).
+
+type T = ReturnType<typeof useTranslation>['t'];
+
+interface SimpleCellProps {
+  icon: string;
+  label: string;
+  value: string;
+}
+
+function renderSimple({ icon, label, value }: SimpleCellProps): ReactNode {
+  return (
+    <section
+      aria-label={label}
+      className="flex items-center gap-3 rounded-2xl bg-gray-800/60 border border-gray-700 px-4 py-3 mb-3 min-h-[56px]"
+    >
+      <span className="text-2xl shrink-0" aria-hidden="true">{icon}</span>
+      <div className="min-w-0 flex-1">
+        <p className="text-[11px] text-gray-400 leading-tight uppercase tracking-wide truncate">
+          {label}
+        </p>
+        <p className="text-base font-semibold text-white leading-tight truncate">{value}</p>
+      </div>
+    </section>
+  );
+}
+
+function renderCurrent({
+  active,
+  snapshot,
+  loading,
+  t,
+}: {
+  active: WeatherLocation;
+  snapshot: WeatherSnapshot | null;
+  loading: boolean;
+  t: T;
+}): ReactNode {
+  return (
+    <section
+      aria-label={t('weather.currentLabel', { name: active.name })}
+      className="rounded-2xl bg-gradient-to-br from-blue-700/40 to-gray-800 border border-gray-700 p-6 mb-3"
+    >
+      <div className="flex items-start justify-between gap-4">
+        <div className="min-w-0">
+          <h2 className="text-lg font-bold text-white truncate">{active.name}</h2>
+          {active.shortLabel && (
+            <p className="text-xs text-gray-400 truncate">{active.shortLabel}</p>
+          )}
+        </div>
+        <div className="text-5xl shrink-0" aria-hidden="true">
+          {snapshot
+            ? weatherCodeEmoji(snapshot.current.weatherCode, snapshot.current.isDay)
+            : '…'}
+        </div>
+      </div>
+      {snapshot ? (
+        <>
+          <p className="text-5xl font-extrabold text-white mt-3">
+            {Math.round(snapshot.current.temperature)}°
+          </p>
+          <p className="text-sm text-gray-300 mt-1">
+            {weatherCodeLabel(snapshot.current.weatherCode)} ·{' '}
+            {t('weather.wind', { speed: Math.round(snapshot.current.windSpeed) })} ·{' '}
+            {t('weather.humidityValue', { percent: Math.round(snapshot.current.humidity) })}
+          </p>
+          {(() => {
+            const rainToday = snapshot.daily.precipitationSum[0] ?? 0;
+            const snowToday = snapshot.daily.snowfallSum[0] ?? 0;
+            if (rainToday < 0.1 && snowToday < 0.1) return null;
+            return (
+              <p className="text-sm text-blue-200 mt-1 flex items-center gap-3 flex-wrap">
+                {rainToday >= 0.1 && (
+                  <span aria-label={t('weather.rainTodayAria')}>
+                    <span aria-hidden="true">💧</span>{' '}
+                    {t('weather.rainTodayValue', { mm: rainToday.toFixed(1) })}
+                  </span>
+                )}
+                {snowToday >= 0.1 && (
+                  <span aria-label={t('weather.snowTodayAria')}>
+                    <span aria-hidden="true">❄️</span>{' '}
+                    {t('weather.snowTodayValue', { cm: snowToday.toFixed(1) })}
+                  </span>
+                )}
+              </p>
+            );
+          })()}
+          <p className="text-[10px] text-gray-500 mt-3">
+            {t('weather.lastUpdate', {
+              time: new Date(snapshot.fetchedAt).toLocaleTimeString('de-DE', {
+                hour: '2-digit',
+                minute: '2-digit',
+              }),
+            })}
+          </p>
+        </>
+      ) : (
+        <p className="text-sm text-gray-400 mt-4">
+          {loading ? t('weather.loading') : t('weather.noData')}
+        </p>
+      )}
+    </section>
+  );
+}
+
+function renderUv({ snapshot, t }: { snapshot: WeatherSnapshot; t: T }): ReactNode {
+  const uvCurrent = snapshot.current.uvIndex;
+  const uvToday = snapshot.daily.uvIndexMax[0];
+  const uvShown = uvCurrent > 0 ? uvCurrent : (uvToday ?? 0);
+  const level = uvIndexLevel(uvShown);
+  const barPct = Math.min(100, Math.round((uvShown / 11) * 100));
+  const barColor =
+    level === 'low'
+      ? 'bg-green-500'
+      : level === 'moderate'
+        ? 'bg-yellow-400'
+        : level === 'high'
+          ? 'bg-orange-500'
+          : level === 'veryHigh'
+            ? 'bg-red-500'
+            : 'bg-purple-500';
+  return (
+    <section
+      aria-label={t('weather.uvIndex')}
+      className="rounded-2xl bg-gray-800/60 border border-gray-700 p-4 mb-3"
+    >
+      <div className="flex items-baseline justify-between gap-2">
+        <span className="text-xs font-semibold text-gray-300 uppercase tracking-wide">
+          {t('weather.uvIndex')}
+        </span>
+        <span className="text-sm text-gray-200">
+          <span className="font-bold text-white">{uvShown.toFixed(1)}</span>{' '}
+          <span className="text-gray-300">· {t(`weather.uvLevel.${level}`)}</span>
+        </span>
+      </div>
+      <div
+        className="mt-2 h-1.5 w-full rounded-full bg-gray-700 overflow-hidden"
+        role="meter"
+        aria-valuenow={Math.round(uvShown)}
+        aria-valuemin={0}
+        aria-valuemax={11}
+        aria-label={t('weather.uvIndex')}
+      >
+        <div className={`h-full ${barColor}`} style={{ width: `${barPct}%` }} />
+      </div>
+    </section>
+  );
+}
+
+function renderSun({ snapshot, t }: { snapshot: WeatherSnapshot; t: T }): ReactNode {
+  const sunrise = snapshot.daily.sunrise[0];
+  const sunset = snapshot.daily.sunset[0];
+  return (
+    <section
+      aria-label={`${t('weather.sunrise')} / ${t('weather.sunset')}`}
+      className="rounded-2xl bg-gray-800/60 border border-gray-700 p-4 mb-3 grid grid-cols-2 gap-4"
+    >
+      <div className="flex items-center gap-2">
+        <span className="text-2xl" aria-hidden="true">🌅</span>
+        <div className="min-w-0">
+          <p className="text-[11px] text-gray-400 leading-tight">{t('weather.sunrise')}</p>
+          <p className="text-sm font-semibold text-white leading-tight">{formatClock(sunrise)}</p>
+        </div>
+      </div>
+      <div className="flex items-center gap-2">
+        <span className="text-2xl" aria-hidden="true">🌇</span>
+        <div className="min-w-0">
+          <p className="text-[11px] text-gray-400 leading-tight">{t('weather.sunset')}</p>
+          <p className="text-sm font-semibold text-white leading-tight">{formatClock(sunset)}</p>
+        </div>
+      </div>
+    </section>
+  );
+}
+
+function renderMoon({ t }: { t: T }): ReactNode {
+  const moon = moonPhaseForDate(new Date());
+  return renderSimple({
+    icon: moonPhaseEmoji(moon.phase),
+    label: t('weather.moonPhase'),
+    value: t(`weather.moon.${moon.phase}`),
+  });
+}
+
+function renderCloudCover({
+  snapshot,
+  t,
+}: {
+  snapshot: WeatherSnapshot;
+  t: T;
+}): ReactNode {
+  return renderSimple({
+    icon: '☁️',
+    label: t('weather.cloudCover'),
+    value: t('weather.cloudLayerValue', {
+      percent: Math.round(snapshot.current.cloudCover),
+    }),
+  });
+}
+
+function renderCloudLayers({
+  snapshot,
+  t,
+}: {
+  snapshot: WeatherSnapshot;
+  t: T;
+}): ReactNode {
+  const c = snapshot.current;
+  return (
+    <section
+      aria-label={t('weather.cloudLayersTitle')}
+      className="rounded-2xl bg-gray-800/60 border border-gray-700 p-4 mb-3"
+    >
+      <h3 className="text-xs font-semibold text-gray-300 uppercase tracking-wide mb-3">
+        {t('weather.cloudLayersTitle')}
+      </h3>
+      <dl className="grid grid-cols-3 gap-2 text-xs">
+        <div className="flex flex-col items-center gap-1 rounded-xl bg-gray-900/50 border border-gray-700/60 px-2 py-3">
+          <span className="text-2xl" aria-hidden="true">🌥️</span>
+          <dt className="text-[10px] text-gray-400 uppercase tracking-wide">
+            {t('weather.cloudLayerLow')}
+          </dt>
+          <dd className="text-sm font-semibold text-white tabular-nums">
+            {t('weather.cloudLayerValue', { percent: Math.round(c.cloudCoverLow) })}
+          </dd>
+        </div>
+        <div className="flex flex-col items-center gap-1 rounded-xl bg-gray-900/50 border border-gray-700/60 px-2 py-3">
+          <span className="text-2xl" aria-hidden="true">⛅</span>
+          <dt className="text-[10px] text-gray-400 uppercase tracking-wide">
+            {t('weather.cloudLayerMid')}
+          </dt>
+          <dd className="text-sm font-semibold text-white tabular-nums">
+            {t('weather.cloudLayerValue', { percent: Math.round(c.cloudCoverMid) })}
+          </dd>
+        </div>
+        <div className="flex flex-col items-center gap-1 rounded-xl bg-gray-900/50 border border-gray-700/60 px-2 py-3">
+          <span className="text-2xl" aria-hidden="true">☁️</span>
+          <dt className="text-[10px] text-gray-400 uppercase tracking-wide">
+            {t('weather.cloudLayerHigh')}
+          </dt>
+          <dd className="text-sm font-semibold text-white tabular-nums">
+            {t('weather.cloudLayerValue', { percent: Math.round(c.cloudCoverHigh) })}
+          </dd>
+        </div>
+      </dl>
+    </section>
+  );
+}
+
+function renderAirQuality({
+  airSnapshot,
+  airDetailOpen,
+  setAirDetailOpen,
+  t,
+}: {
+  airSnapshot: AirQualitySnapshot;
+  airDetailOpen: boolean;
+  setAirDetailOpen: (fn: (v: boolean) => boolean) => void;
+  t: T;
+}): ReactNode {
+  const aqi = airSnapshot.current.europeanAqi;
+  const level = aqiLevel(aqi);
+  const barPct = Math.min(100, Math.round((aqi / 100) * 100));
+  const barColor =
+    level === 'good'
+      ? 'bg-green-500'
+      : level === 'fair'
+        ? 'bg-lime-500'
+        : level === 'moderate'
+          ? 'bg-yellow-400'
+          : level === 'poor'
+            ? 'bg-orange-500'
+            : level === 'veryPoor'
+              ? 'bg-red-500'
+              : 'bg-purple-500';
+  return (
+    <section
+      aria-label={t('weather.airQuality')}
+      className="rounded-2xl bg-gray-800/60 border border-gray-700 p-4 mb-3"
+    >
+      <h3 className="text-xs font-semibold text-gray-300 uppercase tracking-wide mb-2">
+        {t('weather.airQuality')}
+      </h3>
+      <div className="flex items-baseline justify-between gap-2">
+        <span className="text-xs text-gray-400">{t('weather.airQuality')}</span>
+        <span className="text-sm text-gray-200">
+          <span className="font-bold text-white">{Math.round(aqi)}</span>{' '}
+          <span className="text-gray-300">· {t(`weather.aqiLevel.${level}`)}</span>
+        </span>
+      </div>
+      <div
+        className="mt-2 h-1.5 w-full rounded-full bg-gray-700 overflow-hidden"
+        role="meter"
+        aria-valuenow={Math.round(aqi)}
+        aria-valuemin={0}
+        aria-valuemax={100}
+        aria-label={t('weather.airQuality')}
+      >
+        <div className={`h-full ${barColor}`} style={{ width: `${barPct}%` }} />
+      </div>
+      <button
+        type="button"
+        onClick={() => setAirDetailOpen((v) => !v)}
+        aria-expanded={airDetailOpen}
+        aria-controls="weather-air-detail"
+        className="mt-3 flex items-center gap-1 text-xs text-blue-300 hover:text-blue-200 focus-visible:ring-2 focus-visible:ring-blue-500 rounded min-h-[44px]"
+      >
+        <ChevronDown
+          size={14}
+          aria-hidden="true"
+          className={`transition-transform ${airDetailOpen ? 'rotate-180' : ''}`}
+        />
+        {airDetailOpen ? t('weather.airDetailHide') : t('weather.airDetailShow')}
+      </button>
+      {airDetailOpen && (
+        <dl
+          id="weather-air-detail"
+          className="mt-2 grid grid-cols-2 gap-x-3 gap-y-1 text-xs"
+        >
+          <dt className="text-gray-400">{t('weather.pm25')}</dt>
+          <dd className="text-white text-right tabular-nums">
+            {airSnapshot.current.pm2_5.toFixed(1)} µg/m³
+          </dd>
+          <dt className="text-gray-400">{t('weather.pm10')}</dt>
+          <dd className="text-white text-right tabular-nums">
+            {airSnapshot.current.pm10.toFixed(1)} µg/m³
+          </dd>
+          <dt className="text-gray-400">{t('weather.no2')}</dt>
+          <dd className="text-white text-right tabular-nums">
+            {airSnapshot.current.nitrogenDioxide.toFixed(1)} µg/m³
+          </dd>
+          <dt className="text-gray-400">{t('weather.o3')}</dt>
+          <dd className="text-white text-right tabular-nums">
+            {airSnapshot.current.ozone.toFixed(1)} µg/m³
+          </dd>
+        </dl>
+      )}
+    </section>
+  );
+}
+
+function renderPollen({
+  airSnapshot,
+  t,
+}: {
+  airSnapshot: AirQualitySnapshot;
+  t: T;
+}): ReactNode {
+  const pollen = activePollen(airSnapshot);
+  if (pollen.length === 0) return null;
+  return (
+    <section
+      aria-label={t('weather.pollenTitle')}
+      className="rounded-2xl bg-gray-800/60 border border-gray-700 p-4 mb-3"
+    >
+      <h3 className="text-xs font-semibold text-gray-300 uppercase tracking-wide mb-2">
+        {t('weather.pollenTitle')}
+      </h3>
+      <ul className="space-y-1.5">
+        {pollen.map(({ kind, current, dayMax }) => {
+          const ref = Math.max(current, dayMax);
+          const lvl = pollenLevel(ref);
+          const lvlColor =
+            lvl === 'none'
+              ? 'bg-gray-500'
+              : lvl === 'low'
+                ? 'bg-green-500'
+                : lvl === 'moderate'
+                  ? 'bg-yellow-400'
+                  : lvl === 'high'
+                    ? 'bg-orange-500'
+                    : 'bg-red-500';
+          return (
+            <li key={kind} className="flex items-center gap-3 text-xs">
+              <span className="text-gray-200 w-20 shrink-0">
+                {t(`weather.pollen.${kind}`)}
+              </span>
+              <span
+                className={`inline-block h-2 w-2 rounded-full ${lvlColor}`}
+                aria-hidden="true"
+              />
+              <span className="text-gray-300 flex-1">{t(`weather.pollenLevel.${lvl}`)}</span>
+              <span className="text-gray-400 tabular-nums shrink-0">
+                {Math.round(ref)} <span className="text-gray-500">g/m³</span>
+              </span>
+            </li>
+          );
+        })}
+      </ul>
+    </section>
+  );
+}
+
+function renderMarine({
+  marineSnapshot,
+  marineDetailOpen,
+  setMarineDetailOpen,
+  t,
+}: {
+  marineSnapshot: MarineSnapshot;
+  marineDetailOpen: boolean;
+  setMarineDetailOpen: (fn: (v: boolean) => boolean) => void;
+  t: T;
+}): ReactNode {
+  const m = marineSnapshot.current;
+  const sst = m.seaSurfaceTemperature;
+  const wave = m.waveHeight;
+  const dir = m.waveDirection;
+  const nextTides = marineSnapshot.tides.slice(0, 4);
+  const hasWindWave = m.windWaveHeight !== null;
+  const hasSwell = m.swellWaveHeight !== null;
+  const hasDetail = hasWindWave || hasSwell;
+  return (
+    <section
+      aria-label={t('weather.waterSection')}
+      className="rounded-2xl bg-gray-800/60 border border-gray-700 p-4 mb-3"
+    >
+      <h3 className="text-xs font-semibold text-gray-300 uppercase tracking-wide mb-3 flex items-center gap-2">
+        <span aria-hidden="true">🌊</span>
+        {t('weather.waterSection')}
+      </h3>
+      <dl className="grid grid-cols-2 gap-x-3 gap-y-2 text-xs">
+        {wave !== null && (
+          <>
+            <dt className="text-gray-400">{t('weather.waveHeight')}</dt>
+            <dd className="text-white text-right tabular-nums">
+              {wave.toFixed(2)} m
+              {dir !== null && (
+                <span className="text-gray-400 ml-2">
+                  {t(`weather.compass.${compassDirection(dir)}`)} ({Math.round(dir)}°)
+                </span>
+              )}
+            </dd>
+          </>
+        )}
+        {sst !== null && (
+          <>
+            <dt className="text-gray-400">{t('weather.seaSurfaceTemperature')}</dt>
+            <dd className="text-white text-right tabular-nums">{sst.toFixed(1)} °C</dd>
+          </>
+        )}
+      </dl>
+      {nextTides.length > 0 && (
+        <div className="mt-4 pt-3 border-t border-gray-700/60">
+          <p className="text-xs text-gray-400 mb-2">{t('weather.tideTitle')}</p>
+          <ul className="space-y-1.5">
+            {nextTides.map((tide) => (
+              <li key={tide.time + tide.kind} className="flex items-center gap-3 text-xs">
+                <span aria-hidden="true">{tide.kind === 'high' ? '🔼' : '🔽'}</span>
+                <span className="text-gray-200 w-28 shrink-0">{t(`weather.tide.${tide.kind}`)}</span>
+                <span className="text-gray-300 tabular-nums flex-1">{formatTideTime(tide.time)}</span>
+                <span className="text-gray-400 tabular-nums shrink-0">
+                  {tide.height >= 0 ? '+' : ''}
+                  {tide.height.toFixed(2)} m
+                </span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+      {hasDetail && (
+        <>
+          <button
+            type="button"
+            onClick={() => setMarineDetailOpen((v) => !v)}
+            aria-expanded={marineDetailOpen}
+            aria-controls="weather-marine-detail"
+            className="mt-3 flex items-center gap-1 text-xs text-blue-300 hover:text-blue-200 focus-visible:ring-2 focus-visible:ring-blue-500 rounded min-h-[44px]"
+          >
+            <ChevronDown
+              size={14}
+              aria-hidden="true"
+              className={`transition-transform ${marineDetailOpen ? 'rotate-180' : ''}`}
+            />
+            {marineDetailOpen ? t('weather.waterDetailHide') : t('weather.waterDetailShow')}
+          </button>
+          {marineDetailOpen && (
+            <div
+              id="weather-marine-detail"
+              className="mt-2 grid grid-cols-2 gap-x-3 gap-y-1 text-xs"
+            >
+              {hasWindWave && (
+                <>
+                  <span className="col-span-2 text-gray-400 mt-1">{t('weather.windWaves')}</span>
+                  <span className="text-gray-400 pl-3">{t('weather.waveHeight')}</span>
+                  <span className="text-white text-right tabular-nums">
+                    {(m.windWaveHeight ?? 0).toFixed(2)} m
+                  </span>
+                  {m.windWaveDirection !== null && (
+                    <>
+                      <span className="text-gray-400 pl-3">{t('weather.waveDirection')}</span>
+                      <span className="text-white text-right tabular-nums">
+                        {t(`weather.compass.${compassDirection(m.windWaveDirection)}`)}{' '}
+                        ({Math.round(m.windWaveDirection)}°)
+                      </span>
+                    </>
+                  )}
+                  {m.windWavePeriod !== null && (
+                    <>
+                      <span className="text-gray-400 pl-3">{t('weather.wavePeriod')}</span>
+                      <span className="text-white text-right tabular-nums">
+                        {m.windWavePeriod.toFixed(1)} s
+                      </span>
+                    </>
+                  )}
+                </>
+              )}
+              {hasSwell && (
+                <>
+                  <span className="col-span-2 text-gray-400 mt-2">{t('weather.swellWaves')}</span>
+                  <span className="text-gray-400 pl-3">{t('weather.waveHeight')}</span>
+                  <span className="text-white text-right tabular-nums">
+                    {(m.swellWaveHeight ?? 0).toFixed(2)} m
+                  </span>
+                  {m.swellWaveDirection !== null && (
+                    <>
+                      <span className="text-gray-400 pl-3">{t('weather.waveDirection')}</span>
+                      <span className="text-white text-right tabular-nums">
+                        {t(`weather.compass.${compassDirection(m.swellWaveDirection)}`)}{' '}
+                        ({Math.round(m.swellWaveDirection)}°)
+                      </span>
+                    </>
+                  )}
+                  {m.swellWavePeriod !== null && (
+                    <>
+                      <span className="text-gray-400 pl-3">{t('weather.wavePeriod')}</span>
+                      <span className="text-white text-right tabular-nums">
+                        {m.swellWavePeriod.toFixed(1)} s
+                      </span>
+                    </>
+                  )}
+                </>
+              )}
+            </div>
+          )}
+        </>
+      )}
+    </section>
+  );
+}
+
+function renderHourly({
+  snapshot,
+  t,
+}: {
+  snapshot: WeatherSnapshot;
+  t: T;
+}): ReactNode {
+  const now = Date.now();
+  const items: { idx: number; iso: string }[] = [];
+  for (let i = 0; i < snapshot.hourly.time.length; i++) {
+    const iso = snapshot.hourly.time[i];
+    const tMs = new Date(iso).getTime();
+    if (tMs < now - 60 * 60 * 1000) continue;
+    items.push({ idx: i, iso });
+    if (items.length >= 24) break;
+  }
+  return (
+    <section aria-label={t('weather.hourly')} className="mb-3">
+      <h3 className="text-sm font-semibold text-gray-300 mb-2 px-1">{t('weather.hourly')}</h3>
+      <div className="flex gap-2 overflow-x-auto pb-2">
+        {items.map(({ idx, iso }) => {
+          const prob = snapshot.hourly.precipitationProbability[idx] ?? 0;
+          const rainMm = snapshot.hourly.precipitation[idx] ?? 0;
+          const snowCm = snapshot.hourly.snowfall[idx] ?? 0;
+          return (
+            <div
+              key={iso}
+              className="flex flex-col items-center gap-1 px-3 py-2 rounded-xl bg-gray-800/60 min-w-[64px] shrink-0"
+            >
+              <span className="text-[11px] text-gray-400">{formatHour(iso)}</span>
+              <span className="text-xl" aria-hidden="true">
+                {weatherCodeEmoji(snapshot.hourly.weatherCode[idx] ?? 0)}
+              </span>
+              <span className="text-sm font-semibold text-white">
+                {Math.round(snapshot.hourly.temperature[idx] ?? 0)}°
+              </span>
+              {prob >= 10 && (
+                <span
+                  className="text-[10px] text-blue-300 flex items-center gap-0.5"
+                  aria-label={t('weather.rainProbAria', { percent: prob })}
+                >
+                  <span aria-hidden="true">💧</span>
+                  {prob}%
+                </span>
+              )}
+              {rainMm >= 0.1 && (
+                <span
+                  className="text-[10px] text-blue-200 tabular-nums"
+                  aria-label={t('weather.rainAmountAria', { mm: rainMm.toFixed(1) })}
+                >
+                  {rainMm.toFixed(1)} mm
+                </span>
+              )}
+              {snowCm >= 0.1 && (
+                <span
+                  className="text-[10px] text-sky-200 tabular-nums flex items-center gap-0.5"
+                  aria-label={t('weather.snowAmountAria', { cm: snowCm.toFixed(1) })}
+                >
+                  <span aria-hidden="true">❄️</span>
+                  {snowCm.toFixed(1)} cm
+                </span>
+              )}
+            </div>
+          );
+        })}
+      </div>
+    </section>
+  );
+}
+
+function renderWeekly({
+  snapshot,
+  t,
+}: {
+  snapshot: WeatherSnapshot;
+  t: T;
+}): ReactNode {
+  return (
+    <section aria-label={t('weather.weekly')} className="mb-3">
+      <h3 className="text-sm font-semibold text-gray-300 mb-2 px-1">{t('weather.weekly')}</h3>
+      <div className="rounded-2xl bg-gray-800/60 border border-gray-700 divide-y divide-gray-700/70">
+        {snapshot.daily.time.map((iso, idx) => (
+          <div key={iso} className="flex items-center gap-3 px-4 py-3">
+            <span className="text-sm font-medium text-gray-200 w-16 shrink-0">
+              {isToday(iso) ? t('weather.today') : formatWeekday(iso)}
+            </span>
+            <span className="text-xl shrink-0" aria-hidden="true">
+              {weatherCodeEmoji(snapshot.daily.weatherCode[idx] ?? 0)}
+            </span>
+            <span className="flex-1 text-xs text-gray-400 truncate">
+              {weatherCodeLabel(snapshot.daily.weatherCode[idx] ?? 0)}
+            </span>
+            {(snapshot.daily.precipitationProbabilityMax[idx] ?? 0) >= 10 && (
+              <span className="text-xs text-blue-300 shrink-0">
+                {snapshot.daily.precipitationProbabilityMax[idx]}%
+              </span>
+            )}
+            <span className="text-sm font-semibold text-gray-300 shrink-0 w-12 text-right">
+              {Math.round(snapshot.daily.temperatureMin[idx] ?? 0)}°
+            </span>
+            <span className="text-sm font-semibold text-white shrink-0 w-12 text-right">
+              {Math.round(snapshot.daily.temperatureMax[idx] ?? 0)}°
+            </span>
+          </div>
+        ))}
+      </div>
+    </section>
+  );
+}
+
+function renderClimate({
+  climateSnapshot,
+  climateOpen,
+  setClimateOpen,
+  climateLoading,
+  climateError,
+  climateScenario,
+  setClimateScenario,
+  t,
+}: {
+  climateSnapshot: ClimateSnapshot | null;
+  climateOpen: boolean;
+  setClimateOpen: (fn: (v: boolean) => boolean) => void;
+  climateLoading: boolean;
+  climateError: string | null;
+  climateScenario: ClimateScenario;
+  setClimateScenario: (s: ClimateScenario) => void;
+  t: T;
+}): ReactNode {
+  return (
+    <section
+      aria-label={t('weather.climateSection')}
+      className="mt-3 rounded-2xl bg-gray-800/60 border border-gray-700 p-4 mb-3"
+    >
+      <button
+        type="button"
+        onClick={() => setClimateOpen((v) => !v)}
+        aria-expanded={climateOpen}
+        aria-controls="weather-climate-detail"
+        className="w-full flex items-center justify-between gap-3 text-left min-h-[44px] focus-visible:ring-2 focus-visible:ring-blue-500 rounded"
+      >
+        <div>
+          <h3 className="text-xs font-semibold text-gray-300 uppercase tracking-wide flex items-center gap-2">
+            <span aria-hidden="true">🌍</span>
+            {t('weather.climateSection')}
+          </h3>
+          <p className="text-[11px] text-gray-400 mt-0.5">{t('weather.climateIntro')}</p>
+        </div>
+        <ChevronDown
+          size={18}
+          aria-hidden="true"
+          className={`shrink-0 text-gray-400 transition-transform ${climateOpen ? 'rotate-180' : ''}`}
+        />
+      </button>
+      {climateOpen && (
+        <div id="weather-climate-detail" className="mt-4 space-y-5">
+          {climateLoading && !climateSnapshot && (
+            <p className="text-sm text-gray-400">{t('weather.climateLoading')}</p>
+          )}
+          {climateError && !climateSnapshot && (
+            <p className="text-sm text-red-300">
+              {t('weather.climateError')}: {climateError}
+            </p>
+          )}
+          {climateSnapshot && (
+            <ClimateBody
+              snapshot={climateSnapshot}
+              scenario={climateScenario}
+              onScenarioChange={setClimateScenario}
+            />
+          )}
+        </div>
+      )}
+    </section>
+  );
+}
+
+// ── Ansicht-anpassen-Sheet (Aufgabe 1321) ─────────────────────────────────
+// Bottom-Sheet auf Mobile / zentriertes Modal auf Desktop. Nutzer aktiviert
+// pro Wert einen Schalter und sortiert die Reihenfolge per Drag-Handle (dnd-kit
+// Pointer/Touch-Sensoren, identisch zum Pattern in SpacesScreen).
+
+interface ViewConfigSheetProps {
+  view: WeatherViewItem[];
+  onChange: (next: WeatherViewItem[]) => void;
+  onReset: () => void;
+  onClose: () => void;
+}
+
+function ViewConfigSheet({ view, onChange, onReset, onClose }: ViewConfigSheetProps) {
+  const { t } = useTranslation();
+  const sensors = useSensors(
+    useSensor(PointerSensor, { activationConstraint: { distance: 6 } }),
+    useSensor(TouchSensor, { activationConstraint: { delay: 200, tolerance: 5 } }),
+  );
+
+  const handleDragEnd = (event: DragEndEvent) => {
+    const { active, over } = event;
+    if (!over || active.id === over.id) return;
+    const oldIndex = view.findIndex((v) => v.id === active.id);
+    const newIndex = view.findIndex((v) => v.id === over.id);
+    if (oldIndex < 0 || newIndex < 0) return;
+    onChange(arrayMove(view, oldIndex, newIndex));
+  };
+
+  const toggle = (id: WeatherValueId) => {
+    onChange(view.map((v) => (v.id === id ? { ...v, visible: !v.visible } : v)));
+  };
+
+  return (
+    <div
+      className="fixed inset-0 bg-black/70 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="weather-view-sheet-title"
+      onClick={onClose}
+    >
+      <div
+        className="bg-gray-900 rounded-t-2xl sm:rounded-2xl shadow-2xl border-t sm:border border-gray-700 max-w-md w-full max-h-[85vh] flex flex-col overflow-hidden"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="flex items-center justify-between px-4 py-3 border-b border-gray-800">
+          <h2 id="weather-view-sheet-title" className="text-base font-bold text-white">
+            {t('weather.viewSheetTitle')}
+          </h2>
+          <button
+            onClick={onClose}
+            aria-label={t('common.close')}
+            className="p-2 -mr-2 rounded-full text-gray-400 hover:text-white hover:bg-white/10 focus-visible:ring-2 focus-visible:ring-blue-500 min-h-[44px] min-w-[44px] flex items-center justify-center"
+          >
+            <X size={18} aria-hidden="true" />
+          </button>
+        </div>
+        <p className="px-4 py-2 text-xs text-gray-400 leading-relaxed">
+          {t('weather.viewSheetHint')}
+        </p>
+        <DndContext
+          sensors={sensors}
+          collisionDetection={closestCenter}
+          onDragEnd={handleDragEnd}
+        >
+          <SortableContext items={view.map((v) => v.id)} strategy={verticalListSortingStrategy}>
+            <ul className="flex-1 overflow-y-auto px-2 py-2 space-y-1">
+              {view.map((item) => (
+                <ViewConfigRow key={item.id} item={item} onToggle={() => toggle(item.id)} />
+              ))}
+            </ul>
+          </SortableContext>
+        </DndContext>
+        <div className="border-t border-gray-800 p-3 flex items-center justify-between gap-3">
+          <button
+            type="button"
+            onClick={onReset}
+            className="px-3 py-2 text-xs text-gray-300 hover:text-white rounded-lg hover:bg-white/5 focus-visible:ring-2 focus-visible:ring-blue-500 min-h-[44px]"
+          >
+            {t('weather.viewSheetReset')}
+          </button>
+          <button
+            type="button"
+            onClick={onClose}
+            className="px-4 py-2 bg-blue-600 hover:bg-blue-500 text-white rounded-xl text-sm font-medium focus-visible:ring-2 focus-visible:ring-blue-500 min-h-[44px]"
+          >
+            {t('weather.viewSheetDone')}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+interface ViewConfigRowProps {
+  item: WeatherViewItem;
+  onToggle: () => void;
+}
+
+function ViewConfigRow({ item, onToggle }: ViewConfigRowProps) {
+  const { t } = useTranslation();
+  const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
+    id: item.id,
+  });
+  const style = {
+    transform: CSS.Transform.toString(transform),
+    transition,
+    zIndex: isDragging ? 50 : undefined,
+    opacity: isDragging ? 0.95 : 1,
+  };
+  const label = t(`weather.valueLabel.${item.id}`);
+  return (
+    <li
+      ref={setNodeRef}
+      style={style}
+      className={`flex items-center gap-2 px-2 py-2 rounded-xl ${
+        isDragging ? 'bg-gray-700' : 'bg-gray-800/50'
+      } border border-gray-700/60 min-h-[56px]`}
+    >
+      <button
+        type="button"
+        {...attributes}
+        {...listeners}
+        aria-label={t('weather.viewSheetDragHandle')}
+        className="p-2 -ml-2 text-gray-400 hover:text-gray-200 cursor-grab active:cursor-grabbing touch-none focus-visible:ring-2 focus-visible:ring-blue-500 rounded min-h-[44px] min-w-[44px] flex items-center justify-center"
+      >
+        <GripVertical size={18} aria-hidden="true" />
+      </button>
+      <span className="flex-1 text-sm font-medium text-gray-100 truncate">{label}</span>
+      <button
+        type="button"
+        onClick={onToggle}
+        aria-pressed={item.visible}
+        aria-label={t(item.visible ? 'weather.viewSheetHideValue' : 'weather.viewSheetShowValue', {
+          name: label,
+        })}
+        className={`relative w-11 h-6 rounded-full transition-colors shrink-0 focus-visible:ring-2 focus-visible:ring-blue-500 ${
+          item.visible ? 'bg-green-600' : 'bg-gray-600'
+        }`}
+      >
+        <div
+          className={`absolute top-1 left-1 bg-white w-4 h-4 rounded-full transition-transform ${
+            item.visible ? 'translate-x-5' : 'translate-x-0'
+          }`}
+        />
+      </button>
+    </li>
+  );
+}
 
 // ── Klima-Sub-Komponente ───────────────────────────────────────────────────
 // Drei Mini-Diagramme: historische Dekaden-Temperatur, Niederschlags-Trend,

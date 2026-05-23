@@ -271,6 +271,117 @@ export interface ClimateSnapshot {
   series: Record<ClimateScenario, ClimateYearPoint[]>;
 }
 
+// ── View-Konfiguration (Aufgabe 1321) ──────────────────────────────────────
+// Welche Wetter-Werte der Nutzer im Wetter-Screen sehen will und in welcher
+// Reihenfolge. Pro Aregoland-Identität in localStorage, kein Server-Sync.
+
+/** Ein konfigurierbarer Wetter-Wert (Karte/Sektion im Wetter-Screen). */
+export type WeatherValueId =
+  | 'current'
+  | 'uv'
+  | 'sun'
+  | 'moon'
+  | 'cloud_cover'
+  | 'apparent_temperature'
+  | 'pressure'
+  | 'visibility'
+  | 'wind_direction'
+  | 'wind_gusts'
+  | 'dew_point'
+  | 'sunshine_duration'
+  | 'cloud_layers'
+  | 'air_quality'
+  | 'pollen'
+  | 'marine'
+  | 'hourly'
+  | 'weekly'
+  | 'climate';
+
+export interface WeatherViewItem {
+  id: WeatherValueId;
+  visible: boolean;
+}
+
+/** Default-Reihenfolge — entspricht dem heutigen Layout im Wetter-Screen. */
+export const WEATHER_VALUE_DEFAULTS: WeatherValueId[] = [
+  'current',
+  'uv',
+  'sun',
+  'moon',
+  'cloud_cover',
+  'apparent_temperature',
+  'pressure',
+  'visibility',
+  'wind_direction',
+  'wind_gusts',
+  'dew_point',
+  'sunshine_duration',
+  'cloud_layers',
+  'air_quality',
+  'pollen',
+  'marine',
+  'hourly',
+  'weekly',
+  'climate',
+];
+
+const STORAGE_VIEW_PREFIX = 'aregoland.weather.view.v1.';
+
+function weatherViewStorageKey(aregolandId: string | null | undefined): string {
+  return STORAGE_VIEW_PREFIX + (aregolandId && aregolandId.length > 0 ? aregolandId : 'default');
+}
+
+/**
+ * Wetter-View-Konfiguration laden. Neue Werte (die nach dem letzten Speichern
+ * dazugekommen sind) hängen wir hinten an mit `visible: true`, damit Nutzer
+ * sie nicht „verlieren" wenn die App neue Datenfelder bekommt.
+ */
+export function loadWeatherView(aregolandId: string | null | undefined): WeatherViewItem[] {
+  let stored: WeatherViewItem[] = [];
+  try {
+    const raw = localStorage.getItem(weatherViewStorageKey(aregolandId));
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed)) {
+        stored = parsed.filter(
+          (x): x is WeatherViewItem =>
+            x && typeof x.id === 'string' && typeof x.visible === 'boolean',
+        );
+      }
+    }
+  } catch {
+    /* ignore */
+  }
+  const known = new Set<WeatherValueId>(WEATHER_VALUE_DEFAULTS);
+  const result: WeatherViewItem[] = [];
+  const seen = new Set<WeatherValueId>();
+  for (const item of stored) {
+    const id = item.id as WeatherValueId;
+    if (known.has(id) && !seen.has(id)) {
+      result.push({ id, visible: item.visible });
+      seen.add(id);
+    }
+  }
+  for (const id of WEATHER_VALUE_DEFAULTS) {
+    if (!seen.has(id)) result.push({ id, visible: true });
+  }
+  return result;
+}
+
+export function saveWeatherView(
+  aregolandId: string | null | undefined,
+  items: WeatherViewItem[],
+): void {
+  localStorage.setItem(weatherViewStorageKey(aregolandId), JSON.stringify(items));
+  window.dispatchEvent(new CustomEvent('aregoland-weather-view-changed'));
+}
+
+export function resetWeatherView(aregolandId: string | null | undefined): WeatherViewItem[] {
+  localStorage.removeItem(weatherViewStorageKey(aregolandId));
+  window.dispatchEvent(new CustomEvent('aregoland-weather-view-changed'));
+  return loadWeatherView(aregolandId);
+}
+
 // ── Storage ────────────────────────────────────────────────────────────────
 
 export function loadLocations(): WeatherLocation[] {

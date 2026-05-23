@@ -303,7 +303,37 @@
       "medium": "mittel",
       "pessimistic": "pessimistisch"
     },
-    "climateScenarioModelsNote": "Modell {{model}} aus dem CMIP6-Klima-Ensemble (Open-Meteo). Alle Szenarien laufen unter SSP5-8.5; die Bandbreite kommt aus der Klima-Empfindlichkeit der Modelle."
+    "climateScenarioModelsNote": "Modell {{model}} aus dem CMIP6-Klima-Ensemble (Open-Meteo). Alle Szenarien laufen unter SSP5-8.5; die Bandbreite kommt aus der Klima-Empfindlichkeit der Modelle.",
+    "cloudLayersTitle": "Wolken-Schichten",
+    "customizeView": "Ansicht anpassen",
+    "viewSheetTitle": "Ansicht anpassen",
+    "viewSheetHint": "Wähle aus, welche Werte du sehen willst, und sortiere sie mit den Griffen.",
+    "viewSheetReset": "Auf Standard zurücksetzen",
+    "viewSheetDone": "Fertig",
+    "viewSheetDragHandle": "Eintrag verschieben",
+    "viewSheetShowValue": "„{{name}}\" einblenden",
+    "viewSheetHideValue": "„{{name}}\" ausblenden",
+    "valueLabel": {
+      "current": "Aktuelles Wetter",
+      "uv": "UV-Index",
+      "sun": "Sonnenauf- und -untergang",
+      "moon": "Mondphase",
+      "cloud_cover": "Bewölkung (gesamt)",
+      "apparent_temperature": "Gefühlte Temperatur",
+      "pressure": "Luftdruck",
+      "visibility": "Sichtweite",
+      "wind_direction": "Windrichtung",
+      "wind_gusts": "Windböen",
+      "dew_point": "Taupunkt",
+      "sunshine_duration": "Sonnenscheindauer heute",
+      "cloud_layers": "Wolken-Schichten (niedrig/mittel/hoch)",
+      "air_quality": "Luftqualität",
+      "pollen": "Pollen",
+      "marine": "Wasser (Wellen + Gezeiten)",
+      "hourly": "Stunden-Verlauf",
+      "weekly": "Wochenvorschau",
+      "climate": "Klima-Trends"
+    }
   },
   "chatList": {
     "title": "Post"
