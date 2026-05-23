@@ -622,6 +622,108 @@ export default function WeatherScreen({
               );
             })()}
 
+            {/* Weitere Werte — Open-Meteo-Detail-Felder (Aufgabe 1320) */}
+            {snapshot && (() => {
+              const cur = snapshot.current;
+              const compass = compassDirection(cur.windDirection);
+              const compassShort = t(`weather.compassShort.${compass}`);
+              const visibilityKm = cur.visibility / 1000;
+              const sunshineSeconds = snapshot.daily.sunshineDuration[0] ?? 0;
+              const sunshineMinutesTotal = Math.round(sunshineSeconds / 60);
+              const sunshineHours = Math.floor(sunshineMinutesTotal / 60);
+              const sunshineMinutes = sunshineMinutesTotal % 60;
+              const sunshineText =
+                sunshineHours > 0
+                  ? t('weather.sunshineDurationHours', { h: sunshineHours, min: sunshineMinutes })
+                  : t('weather.sunshineDurationMinutes', { min: sunshineMinutesTotal });
+              const cells: { icon: string; label: string; value: string }[] = [
+                {
+                  icon: '🌡️',
+                  label: t('weather.apparentTemperature'),
+                  value: t('weather.apparentTemperatureValue', { c: Math.round(cur.apparentTemperature) }),
+                },
+                {
+                  icon: '🌬️',
+                  label: t('weather.pressure'),
+                  value: t('weather.pressureValue', { hpa: Math.round(cur.surfacePressure) }),
+                },
+                {
+                  icon: '👁️',
+                  label: t('weather.visibility'),
+                  value:
+                    visibilityKm >= 1
+                      ? t('weather.visibilityValueKm', { km: visibilityKm.toFixed(visibilityKm >= 10 ? 0 : 1) })
+                      : t('weather.visibilityValueM', { m: Math.round(cur.visibility) }),
+                },
+                {
+                  icon: '🧭',
+                  label: t('weather.windDirection'),
+                  value: t('weather.windDirectionValue', {
+                    deg: Math.round(cur.windDirection),
+                    compass: compassShort,
+                  }),
+                },
+                {
+                  icon: '💨',
+                  label: t('weather.windGusts'),
+                  value: t('weather.windGustsValue', { kmh: Math.round(cur.windGusts) }),
+                },
+                {
+                  icon: '💧',
+                  label: t('weather.dewPoint'),
+                  value: t('weather.dewPointValue', { c: Math.round(cur.dewPoint) }),
+                },
+                {
+                  icon: '☀️',
+                  label: t('weather.sunshineToday'),
+                  value: sunshineText,
+                },
+                {
+                  icon: '🌥️',
+                  label: t('weather.cloudLayerLow'),
+                  value: t('weather.cloudLayerValue', { percent: Math.round(cur.cloudCoverLow) }),
+                },
+                {
+                  icon: '⛅',
+                  label: t('weather.cloudLayerMid'),
+                  value: t('weather.cloudLayerValue', { percent: Math.round(cur.cloudCoverMid) }),
+                },
+                {
+                  icon: '☁️',
+                  label: t('weather.cloudLayerHigh'),
+                  value: t('weather.cloudLayerValue', { percent: Math.round(cur.cloudCoverHigh) }),
+                },
+              ];
+              return (
+                <section
+                  aria-label={t('weather.detailsSection')}
+                  className="rounded-2xl bg-gray-800/60 border border-gray-700 p-4 mb-5"
+                >
+                  <h3 className="text-xs font-semibold text-gray-300 uppercase tracking-wide mb-3">
+                    {t('weather.detailsSection')}
+                  </h3>
+                  <div className="grid grid-cols-2 gap-2">
+                    {cells.map((cell) => (
+                      <div
+                        key={cell.label}
+                        className="flex items-center gap-2 rounded-xl bg-gray-900/50 border border-gray-700/60 px-3 py-2 min-h-[56px]"
+                      >
+                        <span className="text-xl shrink-0" aria-hidden="true">{cell.icon}</span>
+                        <div className="min-w-0">
+                          <p className="text-[10px] text-gray-400 leading-tight uppercase tracking-wide">
+                            {cell.label}
+                          </p>
+                          <p className="text-sm font-semibold text-white leading-tight truncate">
+                            {cell.value}
+                          </p>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </section>
+              );
+            })()}
+
             {/* Luft — Luftqualität + Pollen (Aufgabe 1314) */}
             {airSnapshot && (() => {
               const aqi = airSnapshot.current.europeanAqi;

@@ -99,6 +99,24 @@ export interface WeatherCurrent {
   precipitation: number;
   /** Bewölkungsgrad in % (0–100). */
   cloudCover: number;
+  /** Gefühlte Temperatur in °C (Open-Meteo apparent_temperature). */
+  apparentTemperature: number;
+  /** Luftdruck an der Erdoberfläche in hPa. */
+  surfacePressure: number;
+  /** Horizontale Sichtweite in Metern (Open-Meteo liefert m). */
+  visibility: number;
+  /** Windrichtung in Grad (0=N, 90=O, 180=S, 270=W) — Wind kommt aus dieser Richtung. */
+  windDirection: number;
+  /** Windböen in km/h. */
+  windGusts: number;
+  /** Taupunkt in °C. */
+  dewPoint: number;
+  /** Bewölkung niedrige Schicht (< 3 km) in %. */
+  cloudCoverLow: number;
+  /** Bewölkung mittlere Schicht (3–8 km) in %. */
+  cloudCoverMid: number;
+  /** Bewölkung hohe Schicht (> 8 km) in %. */
+  cloudCoverHigh: number;
 }
 
 export interface WeatherHourly {
@@ -127,6 +145,8 @@ export interface WeatherDaily {
   precipitationSum: number[];
   /** Tages-Schneefallsumme in cm. */
   snowfallSum: number[];
+  /** Sonnenscheindauer in Sekunden pro Tag (Open-Meteo: Sekunden mit direkter Sonneneinstrahlung > 120 W/m²). */
+  sunshineDuration: number[];
 }
 
 export interface WeatherSnapshot {
@@ -388,7 +408,25 @@ export async function fetchForecast(
   url.searchParams.set('longitude', longitude.toString());
   url.searchParams.set(
     'current',
-    'temperature_2m,weather_code,wind_speed_10m,is_day,uv_index,relative_humidity_2m,precipitation,cloud_cover',
+    [
+      'temperature_2m',
+      'weather_code',
+      'wind_speed_10m',
+      'is_day',
+      'uv_index',
+      'relative_humidity_2m',
+      'precipitation',
+      'cloud_cover',
+      'apparent_temperature',
+      'surface_pressure',
+      'visibility',
+      'wind_direction_10m',
+      'wind_gusts_10m',
+      'dew_point_2m',
+      'cloud_cover_low',
+      'cloud_cover_mid',
+      'cloud_cover_high',
+    ].join(','),
   );
   url.searchParams.set(
     'hourly',
@@ -396,7 +434,7 @@ export async function fetchForecast(
   );
   url.searchParams.set(
     'daily',
-    'weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,uv_index_max,sunrise,sunset,precipitation_sum,snowfall_sum',
+    'weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,uv_index_max,sunrise,sunset,precipitation_sum,snowfall_sum,sunshine_duration',
   );
   url.searchParams.set('forecast_days', '7');
   url.searchParams.set('timezone', 'auto');
@@ -416,6 +454,15 @@ export async function fetchForecast(
       humidity: data.current?.relative_humidity_2m ?? 0,
       precipitation: data.current?.precipitation ?? 0,
       cloudCover: data.current?.cloud_cover ?? 0,
+      apparentTemperature: data.current?.apparent_temperature ?? 0,
+      surfacePressure: data.current?.surface_pressure ?? 0,
+      visibility: data.current?.visibility ?? 0,
+      windDirection: data.current?.wind_direction_10m ?? 0,
+      windGusts: data.current?.wind_gusts_10m ?? 0,
+      dewPoint: data.current?.dew_point_2m ?? 0,
+      cloudCoverLow: data.current?.cloud_cover_low ?? 0,
+      cloudCoverMid: data.current?.cloud_cover_mid ?? 0,
+      cloudCoverHigh: data.current?.cloud_cover_high ?? 0,
     },
     hourly: {
       time: data.hourly?.time ?? [],
@@ -437,6 +484,7 @@ export async function fetchForecast(
       sunset: data.daily?.sunset ?? [],
       precipitationSum: data.daily?.precipitation_sum ?? [],
       snowfallSum: data.daily?.snowfall_sum ?? [],
+      sunshineDuration: data.daily?.sunshine_duration ?? [],
     },
   };
 }
