@@ -489,8 +489,30 @@ export default function WeatherScreen({
                   </p>
                   <p className="text-sm text-gray-300 mt-1">
                     {weatherCodeLabel(snapshot.current.weatherCode)} ·{' '}
-                    {t('weather.wind', { speed: Math.round(snapshot.current.windSpeed) })}
+                    {t('weather.wind', { speed: Math.round(snapshot.current.windSpeed) })} ·{' '}
+                    {t('weather.humidityValue', { percent: Math.round(snapshot.current.humidity) })}
                   </p>
+                  {(() => {
+                    const rainToday = snapshot.daily.precipitationSum[0] ?? 0;
+                    const snowToday = snapshot.daily.snowfallSum[0] ?? 0;
+                    if (rainToday < 0.1 && snowToday < 0.1) return null;
+                    return (
+                      <p className="text-sm text-blue-200 mt-1 flex items-center gap-3 flex-wrap">
+                        {rainToday >= 0.1 && (
+                          <span aria-label={t('weather.rainTodayAria')}>
+                            <span aria-hidden="true">💧</span>{' '}
+                            {t('weather.rainTodayValue', { mm: rainToday.toFixed(1) })}
+                          </span>
+                        )}
+                        {snowToday >= 0.1 && (
+                          <span aria-label={t('weather.snowTodayAria')}>
+                            <span aria-hidden="true">❄️</span>{' '}
+                            {t('weather.snowTodayValue', { cm: snowToday.toFixed(1) })}
+                          </span>
+                        )}
+                      </p>
+                    );
+                  })()}
                   <p className="text-[10px] text-gray-500 mt-3">
                     {t('weather.lastUpdate', {
                       time: new Date(snapshot.fetchedAt).toLocaleTimeString('de-DE', {
@@ -581,6 +603,19 @@ export default function WeatherScreen({
                     <span className="text-xs text-gray-300">
                       {t('weather.moonPhase')} ·{' '}
                       <span className="text-gray-200">{t(`weather.moon.${moon.phase}`)}</span>
+                    </span>
+                  </div>
+
+                  <div
+                    className="col-span-2 flex items-center gap-2 pt-2 mt-1 border-t border-gray-700/60"
+                    aria-label={t('weather.cloudCover')}
+                  >
+                    <span className="text-xl" aria-hidden="true">☁️</span>
+                    <span className="text-xs text-gray-300">
+                      {t('weather.cloudCover')} ·{' '}
+                      <span className="text-gray-200 font-semibold">
+                        {Math.round(snapshot.current.cloudCover)} %
+                      </span>
                     </span>
                   </div>
                 </section>
@@ -881,25 +916,51 @@ export default function WeatherScreen({
                       items.push({ idx: i, iso });
                       if (items.length >= 24) break;
                     }
-                    return items.map(({ idx, iso }) => (
-                      <div
-                        key={iso}
-                        className="flex flex-col items-center gap-1 px-3 py-2 rounded-xl bg-gray-800/60 min-w-[60px] shrink-0"
-                      >
-                        <span className="text-[11px] text-gray-400">{formatHour(iso)}</span>
-                        <span className="text-xl" aria-hidden="true">
-                          {weatherCodeEmoji(snapshot.hourly.weatherCode[idx] ?? 0)}
-                        </span>
-                        <span className="text-sm font-semibold text-white">
-                          {Math.round(snapshot.hourly.temperature[idx] ?? 0)}°
-                        </span>
-                        {(snapshot.hourly.precipitationProbability[idx] ?? 0) >= 10 && (
-                          <span className="text-[10px] text-blue-300">
-                            {snapshot.hourly.precipitationProbability[idx]}%
+                    return items.map(({ idx, iso }) => {
+                      const prob = snapshot.hourly.precipitationProbability[idx] ?? 0;
+                      const rainMm = snapshot.hourly.precipitation[idx] ?? 0;
+                      const snowCm = snapshot.hourly.snowfall[idx] ?? 0;
+                      return (
+                        <div
+                          key={iso}
+                          className="flex flex-col items-center gap-1 px-3 py-2 rounded-xl bg-gray-800/60 min-w-[64px] shrink-0"
+                        >
+                          <span className="text-[11px] text-gray-400">{formatHour(iso)}</span>
+                          <span className="text-xl" aria-hidden="true">
+                            {weatherCodeEmoji(snapshot.hourly.weatherCode[idx] ?? 0)}
                           </span>
-                        )}
-                      </div>
-                    ));
+                          <span className="text-sm font-semibold text-white">
+                            {Math.round(snapshot.hourly.temperature[idx] ?? 0)}°
+                          </span>
+                          {prob >= 10 && (
+                            <span
+                              className="text-[10px] text-blue-300 flex items-center gap-0.5"
+                              aria-label={t('weather.rainProbAria', { percent: prob })}
+                            >
+                              <span aria-hidden="true">💧</span>
+                              {prob}%
+                            </span>
+                          )}
+                          {rainMm >= 0.1 && (
+                            <span
+                              className="text-[10px] text-blue-200 tabular-nums"
+                              aria-label={t('weather.rainAmountAria', { mm: rainMm.toFixed(1) })}
+                            >
+                              {rainMm.toFixed(1)} mm
+                            </span>
+                          )}
+                          {snowCm >= 0.1 && (
+                            <span
+                              className="text-[10px] text-sky-200 tabular-nums flex items-center gap-0.5"
+                              aria-label={t('weather.snowAmountAria', { cm: snowCm.toFixed(1) })}
+                            >
+                              <span aria-hidden="true">❄️</span>
+                              {snowCm.toFixed(1)} cm
+                            </span>
+                          )}
+                        </div>
+                      );
+                    });
                   })()}
                 </div>
               </section>
