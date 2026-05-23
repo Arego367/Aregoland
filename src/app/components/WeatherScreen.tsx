@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import * as DropdownMenu from '@radix-ui/react-dropdown-menu';
-import { Plus, Home, MapPin, Locate, Search, Trash2, X } from 'lucide-react';
+import { Home, MapPin, Locate, Search, Trash2, X } from 'lucide-react';
 import AppHeader from './AppHeader';
 import {
   type WeatherLocation,
@@ -215,59 +215,43 @@ export default function WeatherScreen({
         onOpenQRCode={onOpenQRCode}
         onOpenSettings={onOpenSettings}
         onOpenHelp={onOpenHelp}
-        centerExtra={
-          <DropdownMenu.Root>
-            <DropdownMenu.Trigger asChild>
-              <button
-                aria-label={t('weather.addLocation')}
-                title={t('weather.addLocation')}
-                className="flex items-center gap-1.5 px-3 py-2 bg-blue-600 hover:bg-blue-500 text-white rounded-xl max-[480px]:rounded-full max-[480px]:p-2.5 transition-all text-sm font-medium min-w-[44px] min-h-[44px] justify-center shrink-0 focus-visible:ring-2 focus-visible:ring-blue-500"
+        plus={{
+          label: t('weather.addLocation'),
+          menuContent: (
+            <DropdownMenu.Content
+              className="min-w-[220px] bg-gray-800 rounded-xl shadow-2xl p-2 border border-gray-700 z-50"
+              sideOffset={8}
+              align="center"
+            >
+              <DropdownMenu.Item
+                onClick={() => openSearch('home')}
+                className="group flex items-center gap-3 px-3 py-2.5 text-sm text-gray-200 rounded-lg hover:bg-blue-600 hover:text-white outline-none cursor-pointer transition-colors"
               >
-                <Plus size={18} aria-hidden="true" />
-                <span className="max-[480px]:hidden">{t('weather.addLocation')}</span>
-              </button>
-            </DropdownMenu.Trigger>
-            <DropdownMenu.Portal>
-              <DropdownMenu.Content
-                className="min-w-[220px] bg-gray-800 rounded-xl shadow-2xl p-2 border border-gray-700 z-50"
-                sideOffset={8}
-                align="center"
+                <Home size={18} />
+                <span className="font-medium">{t('weather.chooseHome')}</span>
+              </DropdownMenu.Item>
+              <DropdownMenu.Item
+                onClick={() => openSearch('manual')}
+                className="group flex items-center gap-3 px-3 py-2.5 text-sm text-gray-200 rounded-lg hover:bg-blue-600 hover:text-white outline-none cursor-pointer transition-colors"
               >
-                <DropdownMenu.Item
-                  onClick={() => openSearch('home')}
-                  className="group flex items-center gap-3 px-3 py-2.5 text-sm text-gray-200 rounded-lg hover:bg-blue-600 hover:text-white outline-none cursor-pointer transition-colors"
-                >
-                  <Home size={18} />
-                  <span className="font-medium">{t('weather.chooseHome')}</span>
-                </DropdownMenu.Item>
-                <DropdownMenu.Item
-                  onClick={() => openSearch('manual')}
-                  className="group flex items-center gap-3 px-3 py-2.5 text-sm text-gray-200 rounded-lg hover:bg-blue-600 hover:text-white outline-none cursor-pointer transition-colors"
-                >
-                  <MapPin size={18} />
-                  <span className="font-medium">{t('weather.addByCity')}</span>
-                </DropdownMenu.Item>
-                <DropdownMenu.Item
-                  onClick={() => void useGps()}
-                  className="group flex items-center gap-3 px-3 py-2.5 text-sm text-gray-200 rounded-lg hover:bg-blue-600 hover:text-white outline-none cursor-pointer transition-colors"
-                >
-                  <Locate size={18} />
-                  <span className="font-medium">{t('weather.useGps')}</span>
-                </DropdownMenu.Item>
-              </DropdownMenu.Content>
-            </DropdownMenu.Portal>
-          </DropdownMenu.Root>
-        }
-        rightExtra={
-          <button
-            onClick={() => openSearch('manual')}
-            aria-label={t('weather.search')}
-            title={t('weather.search')}
-            className="p-2 rounded-full text-gray-300 hover:text-white hover:bg-white/10 transition-colors min-w-[44px] min-h-[44px] flex items-center justify-center focus-visible:ring-2 focus-visible:ring-blue-500"
-          >
-            <Search size={18} aria-hidden="true" />
-          </button>
-        }
+                <MapPin size={18} />
+                <span className="font-medium">{t('weather.addByCity')}</span>
+              </DropdownMenu.Item>
+              <DropdownMenu.Item
+                onClick={() => void useGps()}
+                className="group flex items-center gap-3 px-3 py-2.5 text-sm text-gray-200 rounded-lg hover:bg-blue-600 hover:text-white outline-none cursor-pointer transition-colors"
+              >
+                <Locate size={18} />
+                <span className="font-medium">{t('weather.useGps')}</span>
+              </DropdownMenu.Item>
+            </DropdownMenu.Content>
+          ),
+        }}
+        search={{
+          onToggle: () => openSearch('manual'),
+          active: false,
+          label: t('weather.search'),
+        }}
       />
 
       {/* Standort-Reiter */}

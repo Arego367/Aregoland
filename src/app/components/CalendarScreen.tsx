@@ -1,6 +1,6 @@
 import { useState, useMemo, useEffect, useCallback, useRef, useLayoutEffect } from "react";
 import { useTranslation } from 'react-i18next';
-import { ArrowLeft, Plus, ChevronLeft, ChevronRight, X, Trash2, Edit2, Clock, CalendarPlus, Search, Repeat, UserPlus, Check, XCircle, HelpCircle, Timer, GripVertical, Settings, ChevronDown, ChevronUp, Tag, Save, BellOff, Bell, Users, Cake, Import, PenLine, EyeOff, ListFilter, Briefcase, Lock, Dumbbell, CheckCircle2, AlertTriangle, ClipboardCheck } from "lucide-react";
+import { ArrowLeft, ChevronLeft, ChevronRight, X, Trash2, Edit2, Clock, CalendarPlus, Search, Repeat, UserPlus, Check, XCircle, HelpCircle, Timer, GripVertical, Settings, ChevronDown, ChevronUp, Tag, Save, BellOff, Bell, Users, Cake, Import, PenLine, EyeOff, ListFilter, Briefcase, Lock, Dumbbell, CheckCircle2, AlertTriangle, ClipboardCheck } from "lucide-react";
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
 import ProfileAvatar from "./ProfileAvatar";
 import AppHeader from "./AppHeader";
@@ -2032,24 +2032,13 @@ export default function CalendarScreen({
         onOpenQRCode={onOpenQRCode}
         onOpenSettings={onOpenSettings}
         onOpenHelp={onOpenHelp}
-        centerExtra={
-          isChild ? (
-            <button
-              onClick={() => { setProposalFormDefaults({}); setShowProposalForm(true); }}
-              className="flex items-center gap-1.5 px-3 py-2 bg-pink-500 hover:bg-pink-400 text-white rounded-xl max-[480px]:rounded-full max-[480px]:p-2.5 transition-all text-sm font-medium min-w-[44px] min-h-[44px] justify-center shrink-0"
-            >
-              <Plus size={18} />
-              <span className="max-[480px]:hidden">{t('calendar.proposal.suggest')}</span>
-            </button>
-          ) : (
-          <DropdownMenu.Root>
-            <DropdownMenu.Trigger asChild>
-              <button className="flex items-center gap-1.5 px-3 py-2 bg-blue-600 hover:bg-blue-500 text-white rounded-xl max-[480px]:rounded-full max-[480px]:p-2.5 transition-all text-sm font-medium min-w-[44px] min-h-[44px] justify-center shrink-0">
-                <Plus size={18} />
-                <span className="max-[480px]:hidden">{t('common.addNew')}</span>
-              </button>
-            </DropdownMenu.Trigger>
-            <DropdownMenu.Portal>
+        plus={
+          isChild ? {
+            label: t('calendar.proposal.suggest'),
+            onClick: () => { setProposalFormDefaults({}); setShowProposalForm(true); },
+          } : {
+            label: t('common.addNew'),
+            menuContent: (
               <DropdownMenu.Content
                 className="min-w-[200px] bg-gray-800 rounded-xl shadow-2xl p-2 border border-gray-700 z-50"
                 sideOffset={8}
@@ -2100,16 +2089,21 @@ export default function CalendarScreen({
                   <span className="font-medium">{t('calendar.menu.slotRequest')}</span>
                 </DropdownMenu.Item>
               </DropdownMenu.Content>
-            </DropdownMenu.Portal>
-          </DropdownMenu.Root>
-          )
+            ),
+          }
         }
+        search={{
+          onToggle: () => { setCalSearchOpen(!calSearchOpen); if (!calSearchOpen) { setCalSearchQuery(""); setTimeout(() => calSearchRef.current?.focus(), 100); } },
+          active: calSearchOpen,
+          label: t('common.search'),
+        }}
         rightExtra={<>
           {slotRequests.filter((r) => r.status === 'pending').length > 0 && (
             <button
               onClick={() => setShowSlotRequestManager(true)}
-              className="relative p-2 rounded-full text-amber-400 hover:bg-amber-500/10 transition-all"
+              className="relative w-11 h-11 rounded-full flex items-center justify-center text-amber-400 hover:bg-amber-500/10 transition-all focus-visible:ring-2 focus-visible:ring-blue-500"
               title={t('calendar.inbox.title')}
+              aria-label={t('calendar.inbox.title')}
             >
               <Inbox size={20} />
               <span className="absolute -top-1 -right-1 min-w-[18px] h-[18px] bg-amber-500 text-white text-[10px] font-bold rounded-full flex items-center justify-center px-1">
@@ -2121,13 +2115,6 @@ export default function CalendarScreen({
               Mein Konto → Einstellungen → Alltag → „Räume-Termine im Alltag". */}
           <button onClick={goToday} className="px-3 py-1.5 text-xs font-bold rounded-full bg-gray-800 hover:bg-gray-700 text-gray-300 transition-colors">
             {t('calendar.today')}
-          </button>
-          <button
-            onClick={() => { setCalSearchOpen(!calSearchOpen); if (!calSearchOpen) { setCalSearchQuery(""); setTimeout(() => calSearchRef.current?.focus(), 100); } }}
-            className={`p-2 rounded-full transition-all min-w-[44px] min-h-[44px] flex items-center justify-center ${calSearchOpen ? "text-blue-400 bg-blue-500/10" : "text-gray-400 hover:text-white hover:bg-white/10"}`}
-            aria-label={t('common.search')}
-          >
-            <Search size={20} />
           </button>
         </>}
       />

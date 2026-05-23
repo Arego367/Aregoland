@@ -1,6 +1,6 @@
 import { useMemo } from "react";
-import { ArrowLeft, HardDrive } from "lucide-react";
-import SettingsHeaderActions from "./SettingsHeaderActions";
+import { HardDrive } from "lucide-react";
+import AppHeader from "../AppHeader";
 
 // 1227e (Card 9.6, 1227-Strategie): Der frühere „Extra-Speicher"-Abschnitt
 // (Pay-as-you-go-Speicher-Tier mit Quota-Progress-Bar) ist raus — Aregoland
@@ -16,8 +16,11 @@ function estimateStorageBytes(key: string): number {
 interface StorageTabProps {
   onBack: () => void;
   t: (key: string, opts?: Record<string, unknown>) => string;
-  onOpenProfile?: () => void;
-  onOpenSearch?: () => void;
+  onOpenProfile: () => void;
+  onOpenQRCode: () => void;
+  onOpenSettings: () => void;
+  onOpenHelp?: () => void;
+  onOpenSearch: () => void;
 }
 
 function LocalStorageSection({ t }: { t: (key: string, opts?: Record<string, unknown>) => string }) {
@@ -57,19 +60,18 @@ function LocalStorageSection({ t }: { t: (key: string, opts?: Record<string, unk
   );
 }
 
-export default function StorageTab({ onBack, t, onOpenProfile, onOpenSearch }: StorageTabProps) {
+export default function StorageTab({ onBack, t, onOpenProfile, onOpenQRCode, onOpenSettings, onOpenHelp, onOpenSearch }: StorageTabProps) {
   return (
     <div className="flex flex-col h-screen w-full bg-gray-900 text-white font-sans">
-      <header className="px-4 py-4 flex items-center gap-4 bg-gray-900 sticky top-0 z-20 border-b border-gray-800">
-        <button
-          onClick={onBack}
-          className="p-2 -ml-2 text-gray-400 hover:text-white hover:bg-white/10 rounded-full transition-all"
-        >
-          <ArrowLeft size={24} />
-        </button>
-        <h1 className="text-xl font-bold flex-1 truncate">{t('settings.storageSection')}</h1>
-        <SettingsHeaderActions onOpenProfile={onOpenProfile} onOpenSearch={onOpenSearch} />
-      </header>
+      <AppHeader
+        title={t('settings.storageSection')}
+        onBack={onBack}
+        onOpenProfile={onOpenProfile}
+        onOpenQRCode={onOpenQRCode}
+        onOpenSettings={onOpenSettings}
+        onOpenHelp={onOpenHelp}
+        search={{ onToggle: onOpenSearch, active: false, label: t('settings.searchToggle') }}
+      />
       <div className="flex-1 overflow-y-auto p-4">
         <div className="space-y-6 max-w-lg mx-auto">
 

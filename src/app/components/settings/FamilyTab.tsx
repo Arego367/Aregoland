@@ -1,5 +1,5 @@
 import { useState, useEffect, useMemo, useRef, useCallback } from "react";
-import { ArrowLeft, Shield, ChevronRight, Baby, Lock, QrCode, X, Phone, PhoneOff, Bell, Eye, Globe, Ban, HeartHandshake, Camera, Pencil, Save, ToggleLeft, ToggleRight, Plus, Settings, History, ShieldCheck, Download, AlertTriangle, Check, LayoutGrid, MapPin, Link as LinkIcon, Trash2, MessageSquare, Inbox, Layers } from "lucide-react";
+import { Shield, ChevronRight, Baby, Lock, QrCode, X, Phone, PhoneOff, Bell, Eye, Globe, Ban, HeartHandshake, Camera, Pencil, Save, ToggleLeft, ToggleRight, Plus, Settings, History, ShieldCheck, Download, AlertTriangle, Check, LayoutGrid, MapPin, Link as LinkIcon, Trash2, MessageSquare, Inbox, Layers } from "lucide-react";
 import { motion, AnimatePresence } from "motion/react";
 import { loadIdentity, createChildLinkPayload, decodeChildLinkPayload, setKindStatus, getSigningKey, type LinkedChild } from "@/app/auth/identity";
 import { loadFsk, saveFsk, type FskStatus } from "@/app/auth/fsk";
@@ -12,17 +12,20 @@ import {
 } from "@/app/lib/parent-inbox";
 import QRCode from "qrcode";
 import { Html5Qrcode } from "html5-qrcode";
-import SettingsHeaderActions from "./SettingsHeaderActions";
+import AppHeader from "../AppHeader";
 
 interface FamilyTabProps {
   onBack: () => void;
   t: (key: string, opts?: Record<string, unknown>) => string;
   onFskUpdated?: () => void;
-  onOpenProfile?: () => void;
-  onOpenSearch?: () => void;
+  onOpenProfile: () => void;
+  onOpenQRCode: () => void;
+  onOpenSettings: () => void;
+  onOpenHelp?: () => void;
+  onOpenSearch: () => void;
 }
 
-export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOpenSearch }: FamilyTabProps) {
+export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOpenQRCode, onOpenSettings, onOpenHelp, onOpenSearch }: FamilyTabProps) {
   const identity = useMemo(() => loadIdentity(), []);
   const isChildAccount = useMemo(() => {
     try { const id = JSON.parse(localStorage.getItem("aregoland_identity") ?? "{}"); return id.is_child === true || id.accountType === "child"; }
@@ -415,19 +418,22 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
           )}
         </AnimatePresence>
 
-        <header className="px-4 py-4 flex items-center gap-4 bg-gray-900 sticky top-0 z-20 border-b border-gray-800">
-          <button onClick={() => { setSelectedChild(null); setChildFirstName(''); setChildLastName(''); setChildNickname(''); setChildStatus(''); setChildAddresses([]); setChildSocialLinks([]); setChildContactEntries([]); setChildAvatarBase64(null); setChildSettingsView('profile'); }} className="p-2 -ml-2 text-gray-400 hover:text-white hover:bg-white/10 rounded-full transition-all">
-            <ArrowLeft size={24} />
-          </button>
-          <div className="flex items-center gap-3">
+        <AppHeader
+          title={childDisplayName}
+          titleIcon={
             <div className="w-8 h-8 rounded-full bg-gradient-to-br from-pink-500 to-purple-500 flex items-center justify-center text-white font-bold text-sm overflow-hidden">
               {childAvatarBase64 ? <img src={childAvatarBase64} alt="" className="w-full h-full object-cover" /> : childInitial}
             </div>
-            <h1 className="text-xl font-bold">{childDisplayName}</h1>
-          </div>
-        </header>
+          }
+          onBack={() => { setSelectedChild(null); setChildFirstName(''); setChildLastName(''); setChildNickname(''); setChildStatus(''); setChildAddresses([]); setChildSocialLinks([]); setChildContactEntries([]); setChildAvatarBase64(null); setChildSettingsView('profile'); }}
+          onOpenProfile={onOpenProfile}
+          onOpenQRCode={onOpenQRCode}
+          onOpenSettings={onOpenSettings}
+          onOpenHelp={onOpenHelp}
+          search={{ onToggle: onOpenSearch, active: false, label: t('settings.searchToggle') }}
+        />
 
-        <div className="flex border-b border-gray-800 bg-gray-900 sticky top-[72px] z-10">
+        <div className="flex border-b border-gray-800 bg-gray-900 sticky top-16 z-10">
           {[
             { id: 'profile' as const, label: 'Profil', icon: Pencil },
             { id: 'settings' as const, label: 'Einstellungen', icon: Settings },
@@ -706,13 +712,15 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
 
   return (
     <div className="flex flex-col h-screen w-full bg-gray-900 text-white font-sans">
-      <header className="px-4 py-4 flex items-center gap-4 bg-gray-900 sticky top-0 z-20 border-b border-gray-800">
-        <button onClick={() => { onBack(); setShowAddChild(false); setQrDataUrl(null); }} className="p-2 -ml-2 text-gray-400 hover:text-white hover:bg-white/10 rounded-full transition-all">
-          <ArrowLeft size={24} />
-        </button>
-        <h1 className="text-xl font-bold flex-1 truncate">{t('settings.familyChildren')}</h1>
-        <SettingsHeaderActions onOpenProfile={onOpenProfile} onOpenSearch={onOpenSearch} />
-      </header>
+      <AppHeader
+        title={t('settings.familyChildren')}
+        onBack={() => { onBack(); setShowAddChild(false); setQrDataUrl(null); }}
+        onOpenProfile={onOpenProfile}
+        onOpenQRCode={onOpenQRCode}
+        onOpenSettings={onOpenSettings}
+        onOpenHelp={onOpenHelp}
+        search={{ onToggle: onOpenSearch, active: false, label: t('settings.searchToggle') }}
+      />
       <div className="flex-1 overflow-y-auto p-4">
         <div className="space-y-6 max-w-lg mx-auto">
 

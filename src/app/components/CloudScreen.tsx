@@ -18,7 +18,7 @@ import { useTranslation } from 'react-i18next';
 import * as Dialog from '@radix-ui/react-dialog';
 import * as DropdownMenu from '@radix-ui/react-dropdown-menu';
 import {
-  ArrowLeft, Bookmark, Cloud, ExternalLink, Folder, FileText, Link2, Plus,
+  ArrowLeft, Bookmark, Cloud, ExternalLink, Folder, FileText, Link2,
   MoreVertical, FolderPlus, Settings, Upload, Pencil, Trash2, Download,
   FolderInput, ChevronRight, Loader2, X, Clock, Send, Filter,
   LayoutGrid, List as ListIcon, Video as VideoIcon,
@@ -29,6 +29,7 @@ import {
 import FileVersionsSheet, { type VersionEntry } from '@/app/components/FileVersionsSheet';
 import FileTagsSheet from '@/app/components/FileTagsSheet';
 import FileShareLinksSheet from '@/app/components/FileShareLinksSheet';
+import AppHeader from '@/app/components/AppHeader';
 import { loadIdentity, getSigningKey, getOwnCloudDeviceMode } from '@/app/auth/identity';
 import {
   listFolders, listFiles, createFolder, renameFolder, moveFolder, deleteFolder,
@@ -75,6 +76,10 @@ import {
 
 interface CloudScreenProps {
   onBack: () => void;
+  onOpenProfile: () => void;
+  onOpenQRCode: () => void;
+  onOpenSettings: () => void;
+  onOpenHelp?: () => void;
 }
 
 interface BreadcrumbEntry {
@@ -133,7 +138,7 @@ function isDeletableNow(iso: string | null | undefined): boolean {
   return Number.isFinite(t) && t <= Date.now();
 }
 
-export default function CloudScreen({ onBack }: CloudScreenProps) {
+export default function CloudScreen({ onBack, onOpenProfile, onOpenQRCode, onOpenSettings, onOpenHelp }: CloudScreenProps) {
   const { t } = useTranslation();
 
   const identity = useMemo(() => loadIdentity(), []);
@@ -1085,15 +1090,18 @@ export default function CloudScreen({ onBack }: CloudScreenProps) {
 
   return (
     <div className="flex flex-col h-screen w-full bg-gray-900 text-white font-sans overflow-hidden">
-      <header className="px-4 py-3 flex items-center justify-between bg-gray-900/95 backdrop-blur-md sticky top-0 z-20 border-b border-gray-800">
-        <div className="flex items-center gap-3 min-w-0">
-          <button
-            onClick={onBack}
-            aria-label={t('common.back')}
-            className="p-2 -ml-2 text-gray-400 hover:text-white hover:bg-white/10 rounded-full transition-all focus-visible:ring-2 focus-visible:ring-blue-500 focus:outline-none min-w-[44px] min-h-[44px] flex items-center justify-center"
-          >
-            <ArrowLeft size={24} aria-hidden="true" />
-          </button>
+      {/* 1309: Wolke nutzt jetzt denselben AppHeader wie alle anderen Screens.
+          Breadcrumb-Navigation sitzt im `leadingContent`-Slot statt eigenen
+          Header-Pfad. Plus-Knopf (Ordner/Upload-Dropdown) zentral, Filter +
+          Mode-Picker + Wallet-Settings als `rightExtra`. */}
+      <AppHeader
+        onBack={onBack}
+        onOpenProfile={onOpenProfile}
+        onOpenQRCode={onOpenQRCode}
+        onOpenSettings={onOpenSettings}
+        onOpenHelp={onOpenHelp}
+        srTitle={crumbs.map(c => c.name).join(' / ')}
+        leadingContent={
           <nav aria-label={t('cloud.breadcrumbAria')} className="flex items-center gap-1 min-w-0 overflow-x-auto">
             {crumbs.map((c, i) => (
               <div key={`${c.id ?? 'root'}-${i}`} className="flex items-center gap-1 shrink-0">
@@ -1108,100 +1116,91 @@ export default function CloudScreen({ onBack }: CloudScreenProps) {
               </div>
             ))}
           </nav>
-        </div>
-        <div className="flex items-center gap-2 shrink-0">
-          {/* 1226b: Aufräum-Filter — nur Dateien anzeigen, die jetzt gelöscht
-              werden dürfen (Praxis-Use für 10-Jahres-Aufbewahrungs-Sachten). */}
-          <button
-            type="button"
-            onClick={() => setFilterDeletableReady((v) => !v)}
-            aria-pressed={filterDeletableReady}
-            aria-label={filterDeletableReady ? t('cloud.filterDeletableReadyOff') : t('cloud.filterDeletableReady')}
-            className={`p-2 rounded-full transition-all focus-visible:ring-2 focus-visible:ring-blue-500 focus:outline-none min-w-[44px] min-h-[44px] flex items-center justify-center ${filterDeletableReady ? 'text-amber-300 bg-amber-900/40' : 'text-gray-300 hover:text-white hover:bg-white/10'}`}
-          >
-            <Filter size={20} aria-hidden="true" />
-          </button>
-          {/* 1228a (Card 10.6): Anzeige-Modus pro Ordner. Sichtbar nur in
-              Unterordnern — auf der Top-Ebene gibt es keine Dateien zum
-              Galerie-Rendern, dort wäre der Knopf eine Falle. */}
-          {currentParentId !== null && (
-            <div role="group" aria-label={t('cloud.gallery.modePickerAria')} className="flex items-center bg-gray-800 rounded-full p-0.5">
-              <ModeButton
-                active={folderMode === 'list'}
-                onClick={() => handlePickMode('list')}
-                label={t('cloud.gallery.modeList')}
-                icon={<ListIcon size={16} aria-hidden="true" />}
-              />
-              <ModeButton
-                active={folderMode === 'gallery'}
-                onClick={() => handlePickMode('gallery')}
-                label={t('cloud.gallery.modeGallery')}
-                icon={<LayoutGrid size={16} aria-hidden="true" />}
-              />
-              <ModeButton
-                active={folderMode === 'video-gallery'}
-                onClick={() => handlePickMode('video-gallery')}
-                label={t('cloud.gallery.modeVideoGallery')}
-                icon={<VideoIcon size={16} aria-hidden="true" />}
-              />
-            </div>
-          )}
-          <button
-            type="button"
-            onClick={() => setWalletOpen(true)}
-            aria-label={t('cloud.providers.walletOpenAria')}
-            disabled={!owner}
-            className="p-2 text-gray-300 hover:text-white hover:bg-white/10 rounded-full transition-all focus-visible:ring-2 focus-visible:ring-blue-500 focus:outline-none min-w-[44px] min-h-[44px] flex items-center justify-center disabled:opacity-40"
-          >
-            <Settings size={20} aria-hidden="true" />
-          </button>
-          <DropdownMenu.Root>
-            <DropdownMenu.Trigger asChild>
-              <button
-                aria-label={t('cloud.newEntry')}
-                disabled={!owner}
-                className="p-2 text-white bg-teal-600 hover:bg-teal-500 disabled:opacity-40 rounded-full transition-colors focus-visible:ring-2 focus-visible:ring-blue-500 focus:outline-none min-w-[44px] min-h-[44px] flex items-center justify-center"
+        }
+        plus={owner ? {
+          label: t('cloud.newEntry'),
+          menuContent: (
+            <DropdownMenu.Content
+              align="center"
+              sideOffset={8}
+              className="z-50 min-w-[200px] bg-gray-800 border border-gray-700 rounded-xl shadow-xl py-1 text-sm"
+            >
+              <DropdownMenu.Item
+                onSelect={() => { setCreateName(''); setCreateDialogOpen(true); }}
+                className="flex items-center gap-3 px-4 py-3 cursor-pointer outline-none data-[highlighted]:bg-gray-700"
               >
-                <Plus size={20} aria-hidden="true" />
-              </button>
-            </DropdownMenu.Trigger>
-            <DropdownMenu.Portal>
-              <DropdownMenu.Content
-                align="end"
-                sideOffset={8}
-                className="z-50 min-w-[200px] bg-gray-800 border border-gray-700 rounded-xl shadow-xl py-1 text-sm"
-              >
+                <FolderPlus size={18} aria-hidden="true" className="text-teal-400" />
+                <span>{t('cloud.newFolder')}</span>
+              </DropdownMenu.Item>
+              {topBookmarkMode ? (
                 <DropdownMenu.Item
-                  onSelect={() => { setCreateName(''); setCreateDialogOpen(true); }}
-                  className="flex items-center gap-3 px-4 py-3 cursor-pointer outline-none data-[highlighted]:bg-gray-700"
+                  onSelect={handleOpenBookmarkDialog}
+                  disabled={!currentParentId}
+                  className="flex items-center gap-3 px-4 py-3 cursor-pointer outline-none data-[highlighted]:bg-gray-700 data-[disabled]:opacity-40 data-[disabled]:cursor-not-allowed"
                 >
-                  <FolderPlus size={18} aria-hidden="true" className="text-teal-400" />
-                  <span>{t('cloud.newFolder')}</span>
+                  <Link2 size={18} aria-hidden="true" className="text-teal-400" />
+                  <span>{t('cloud.addBookmark')}</span>
                 </DropdownMenu.Item>
-                {topBookmarkMode ? (
-                  <DropdownMenu.Item
-                    onSelect={handleOpenBookmarkDialog}
-                    disabled={!currentParentId}
-                    className="flex items-center gap-3 px-4 py-3 cursor-pointer outline-none data-[highlighted]:bg-gray-700 data-[disabled]:opacity-40 data-[disabled]:cursor-not-allowed"
-                  >
-                    <Link2 size={18} aria-hidden="true" className="text-teal-400" />
-                    <span>{t('cloud.addBookmark')}</span>
-                  </DropdownMenu.Item>
-                ) : (
-                  <DropdownMenu.Item
-                    onSelect={handleUploadClick}
-                    disabled={!currentParentId}
-                    className="flex items-center gap-3 px-4 py-3 cursor-pointer outline-none data-[highlighted]:bg-gray-700 data-[disabled]:opacity-40 data-[disabled]:cursor-not-allowed"
-                  >
-                    <Upload size={18} aria-hidden="true" className="text-teal-400" />
-                    <span>{t('cloud.uploadFile')}</span>
-                  </DropdownMenu.Item>
-                )}
-              </DropdownMenu.Content>
-            </DropdownMenu.Portal>
-          </DropdownMenu.Root>
-        </div>
-      </header>
+              ) : (
+                <DropdownMenu.Item
+                  onSelect={handleUploadClick}
+                  disabled={!currentParentId}
+                  className="flex items-center gap-3 px-4 py-3 cursor-pointer outline-none data-[highlighted]:bg-gray-700 data-[disabled]:opacity-40 data-[disabled]:cursor-not-allowed"
+                >
+                  <Upload size={18} aria-hidden="true" className="text-teal-400" />
+                  <span>{t('cloud.uploadFile')}</span>
+                </DropdownMenu.Item>
+              )}
+            </DropdownMenu.Content>
+          ),
+        } : undefined}
+        rightExtra={
+          <>
+            {/* 1226b: Aufräum-Filter — nur Dateien anzeigen, die jetzt gelöscht werden dürfen. */}
+            <button
+              type="button"
+              onClick={() => setFilterDeletableReady((v) => !v)}
+              aria-pressed={filterDeletableReady}
+              aria-label={filterDeletableReady ? t('cloud.filterDeletableReadyOff') : t('cloud.filterDeletableReady')}
+              className={`w-11 h-11 rounded-full flex items-center justify-center transition-all focus-visible:ring-2 focus-visible:ring-blue-500 focus:outline-none ${filterDeletableReady ? 'text-amber-300 bg-amber-900/40' : 'text-gray-300 hover:text-white hover:bg-white/10'}`}
+            >
+              <Filter size={20} aria-hidden="true" />
+            </button>
+            {/* 1228a (Card 10.6): Anzeige-Modus pro Ordner. Nur in Unterordnern. */}
+            {currentParentId !== null && (
+              <div role="group" aria-label={t('cloud.gallery.modePickerAria')} className="flex items-center bg-gray-800 rounded-full p-0.5">
+                <ModeButton
+                  active={folderMode === 'list'}
+                  onClick={() => handlePickMode('list')}
+                  label={t('cloud.gallery.modeList')}
+                  icon={<ListIcon size={16} aria-hidden="true" />}
+                />
+                <ModeButton
+                  active={folderMode === 'gallery'}
+                  onClick={() => handlePickMode('gallery')}
+                  label={t('cloud.gallery.modeGallery')}
+                  icon={<LayoutGrid size={16} aria-hidden="true" />}
+                />
+                <ModeButton
+                  active={folderMode === 'video-gallery'}
+                  onClick={() => handlePickMode('video-gallery')}
+                  label={t('cloud.gallery.modeVideoGallery')}
+                  icon={<VideoIcon size={16} aria-hidden="true" />}
+                />
+              </div>
+            )}
+            <button
+              type="button"
+              onClick={() => setWalletOpen(true)}
+              aria-label={t('cloud.providers.walletOpenAria')}
+              disabled={!owner}
+              className="w-11 h-11 rounded-full flex items-center justify-center text-gray-300 hover:text-white hover:bg-white/10 transition-all focus-visible:ring-2 focus-visible:ring-blue-500 focus:outline-none disabled:opacity-40"
+            >
+              <Settings size={20} aria-hidden="true" />
+            </button>
+          </>
+        }
+      />
 
       {/* 1253b (Card 10.18): Tag-Filter — nur in Unter-Ordnern sichtbar
           (Top-Ebene hat keine Dateien). Kommagetrennte Eingabe = AND-Filter. */}

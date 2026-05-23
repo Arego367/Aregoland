@@ -16,7 +16,7 @@
 import { useState, useEffect, useCallback } from "react";
 import { useTranslation } from "react-i18next";
 import { AnimatePresence, motion } from "motion/react";
-import { ArrowLeft, ChevronDown, Home, Bell, AtSign, BellOff } from "lucide-react";
+import { ChevronDown, Home, Bell, AtSign, BellOff } from "lucide-react";
 import { loadIdentity } from "@/app/auth/identity";
 import { notifySpacesChanged, subscribeSpacesChanged } from "@/app/lib/spaces-events";
 import {
@@ -25,7 +25,7 @@ import {
   type RoomFloatingSettings,
   type RoomNotificationsMode,
 } from "@/app/lib/menschen-rooms";
-import SettingsHeaderActions from "./SettingsHeaderActions";
+import AppHeader from "../AppHeader";
 
 const SPACES_KEY = "aregoland_spaces";
 
@@ -60,11 +60,14 @@ function saveSpacesLocal(spaces: MinimalSpace[]): void {
 
 interface Props {
   onBack: () => void;
-  onOpenProfile?: () => void;
-  onOpenSearch?: () => void;
+  onOpenProfile: () => void;
+  onOpenQRCode: () => void;
+  onOpenSettings: () => void;
+  onOpenHelp?: () => void;
+  onOpenSearch: () => void;
 }
 
-export default function HausSettingsTab({ onBack, onOpenProfile, onOpenSearch }: Props) {
+export default function HausSettingsTab({ onBack, onOpenProfile, onOpenQRCode, onOpenSettings, onOpenHelp, onOpenSearch }: Props) {
   const { t } = useTranslation();
   const [openSpaceId, setOpenSpaceId] = useState<string | null>(null);
   const [spaces, setSpaces] = useState<MinimalSpace[]>(loadSpacesLocal);
@@ -89,13 +92,15 @@ export default function HausSettingsTab({ onBack, onOpenProfile, onOpenSearch }:
 
   return (
     <div className="flex flex-col h-screen w-full bg-gray-900 text-white font-sans">
-      <header className="px-4 py-4 flex items-center gap-4 bg-gray-900 sticky top-0 z-20 border-b border-gray-800">
-        <button onClick={onBack} className="p-2 -ml-2 text-gray-400 hover:text-white hover:bg-white/10 rounded-full transition-all" aria-label={t('common.back')}>
-          <ArrowLeft size={24} />
-        </button>
-        <h1 className="text-xl font-bold flex-1 truncate">{t('dashboard.spacesLabel')}</h1>
-        <SettingsHeaderActions onOpenProfile={onOpenProfile} onOpenSearch={onOpenSearch} />
-      </header>
+      <AppHeader
+        title={t('dashboard.spacesLabel')}
+        onBack={onBack}
+        onOpenProfile={onOpenProfile}
+        onOpenQRCode={onOpenQRCode}
+        onOpenSettings={onOpenSettings}
+        onOpenHelp={onOpenHelp}
+        search={{ onToggle: onOpenSearch, active: false, label: t('settings.searchToggle') }}
+      />
 
       <div className="flex-1 overflow-y-auto p-4">
         <div className="space-y-3 max-w-lg mx-auto">

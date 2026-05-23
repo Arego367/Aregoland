@@ -3766,6 +3766,8 @@ export default function App() {
           onFskUpdated={() => setFskStatus(loadFsk())}
           onOpenBedienung={openHelpBedienung}
           onOpenProfile={() => navigateTo("profile")}
+          onOpenQRCode={() => navigateTo("qrcode")}
+          onOpenHelp={openHelp}
           onResetAccount={() => {
             manager.disconnectAll();
             // Alles komplett leeren — kein einziger Wert darf übrig bleiben
@@ -3972,8 +3974,24 @@ export default function App() {
           }}
         />
       )}
-      {currentScreen === "discover" && <DiscoverScreen onBack={() => setCurrentScreen("dashboard")} />}
-      {currentScreen === "cloud" && <CloudScreen onBack={() => setCurrentScreen("dashboard")} />}
+      {currentScreen === "discover" && (
+        <DiscoverScreen
+          onBack={() => setCurrentScreen("dashboard")}
+          onOpenProfile={() => navigateTo("profile")}
+          onOpenQRCode={() => navigateTo("qrcode")}
+          onOpenSettings={() => navigateTo("settings")}
+          onOpenHelp={openHelp}
+        />
+      )}
+      {currentScreen === "cloud" && (
+        <CloudScreen
+          onBack={() => setCurrentScreen("dashboard")}
+          onOpenProfile={() => navigateTo("profile")}
+          onOpenQRCode={() => navigateTo("qrcode")}
+          onOpenSettings={() => navigateTo("settings")}
+          onOpenHelp={openHelp}
+        />
+      )}
       {currentScreen === "weather" && (
         <WeatherScreen
           onBack={() => setCurrentScreen("dashboard")}

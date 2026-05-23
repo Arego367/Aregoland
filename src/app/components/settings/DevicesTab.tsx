@@ -1,6 +1,5 @@
 import { useState, useEffect, useCallback } from "react";
 import {
-  ArrowLeft,
   Smartphone,
   Trash2,
   Crown,
@@ -16,6 +15,7 @@ import {
   Cloud,
   CloudOff,
 } from "lucide-react";
+import { useTranslation } from "react-i18next";
 import * as AlertDialog from "@radix-ui/react-alert-dialog";
 import {
   listLinkedDevices,
@@ -32,7 +32,7 @@ import {
   type CloudDeviceMode,
 } from "@/app/auth/identity";
 import { clearOwnCache } from "@/app/lib/cloud-file-cache";
-import SettingsHeaderActions from "./SettingsHeaderActions";
+import AppHeader from "../AppHeader";
 
 // Aufgabe 1175b: einmalig dismissbarer Hinweis-Banner „Always-Online-Empfehlung"
 // beim ersten Mal-Sehen der Geräte-Liste. Nach Schließen kommt er nicht wieder.
@@ -41,11 +41,15 @@ const MAIN_DEVICE_BANNER_DISMISSED_KEY = 'aregoland_main_device_banner_dismissed
 interface DevicesTabProps {
   onBack: () => void;
   onNavigateFsk: () => void;
-  onOpenProfile?: () => void;
-  onOpenSearch?: () => void;
+  onOpenProfile: () => void;
+  onOpenQRCode: () => void;
+  onOpenSettings: () => void;
+  onOpenHelp?: () => void;
+  onOpenSearch: () => void;
 }
 
-export default function DevicesTab({ onBack, onNavigateFsk, onOpenProfile, onOpenSearch }: DevicesTabProps) {
+export default function DevicesTab({ onBack, onNavigateFsk, onOpenProfile, onOpenQRCode, onOpenSettings, onOpenHelp, onOpenSearch }: DevicesTabProps) {
+  const { t } = useTranslation();
   const [devices, setDevices] = useState<LinkedDevice[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -250,13 +254,15 @@ export default function DevicesTab({ onBack, onNavigateFsk, onOpenProfile, onOpe
   if (!eudi) {
     return (
       <div className="flex flex-col h-screen w-full bg-gray-900 text-white font-sans">
-        <header className="px-4 py-4 flex items-center gap-4 bg-gray-900 sticky top-0 z-20 border-b border-gray-800">
-          <button onClick={onBack} className="p-2 -ml-2 text-gray-400 hover:text-white hover:bg-white/10 rounded-full transition-all">
-            <ArrowLeft size={24} />
-          </button>
-          <h1 className="text-xl font-bold flex-1 truncate">Geräte</h1>
-          <SettingsHeaderActions onOpenProfile={onOpenProfile} onOpenSearch={onOpenSearch} />
-        </header>
+        <AppHeader
+          title="Geräte"
+          onBack={onBack}
+          onOpenProfile={onOpenProfile}
+          onOpenQRCode={onOpenQRCode}
+          onOpenSettings={onOpenSettings}
+          onOpenHelp={onOpenHelp}
+          search={{ onToggle: onOpenSearch, active: false, label: t('settings.searchToggle') }}
+        />
         <div className="flex-1 overflow-y-auto p-4">
           <div className="max-w-lg mx-auto space-y-4">
             <div className="bg-amber-500/10 border border-amber-500/30 rounded-2xl p-5 space-y-3">
@@ -281,20 +287,25 @@ export default function DevicesTab({ onBack, onNavigateFsk, onOpenProfile, onOpe
 
   return (
     <div className="flex flex-col h-screen w-full bg-gray-900 text-white font-sans">
-      <header className="px-4 py-4 flex items-center gap-4 bg-gray-900 sticky top-0 z-20 border-b border-gray-800">
-        <button onClick={onBack} className="p-2 -ml-2 text-gray-400 hover:text-white hover:bg-white/10 rounded-full transition-all">
-          <ArrowLeft size={24} />
-        </button>
-        <h1 className="text-xl font-bold flex-1 truncate">Geräte</h1>
-        <button
-          onClick={refresh}
-          className="p-2 text-gray-400 hover:text-white hover:bg-white/10 rounded-full transition-all"
-          aria-label="Aktualisieren"
-        >
-          <RefreshCw size={20} />
-        </button>
-        <SettingsHeaderActions onOpenProfile={onOpenProfile} onOpenSearch={onOpenSearch} />
-      </header>
+      <AppHeader
+        title="Geräte"
+        onBack={onBack}
+        onOpenProfile={onOpenProfile}
+        onOpenQRCode={onOpenQRCode}
+        onOpenSettings={onOpenSettings}
+        onOpenHelp={onOpenHelp}
+        rightExtra={
+          <button
+            onClick={refresh}
+            className="w-11 h-11 rounded-full flex items-center justify-center text-gray-400 hover:text-white hover:bg-white/10 transition-all focus-visible:ring-2 focus-visible:ring-blue-500"
+            aria-label="Aktualisieren"
+            title="Aktualisieren"
+          >
+            <RefreshCw size={20} />
+          </button>
+        }
+        search={{ onToggle: onOpenSearch, active: false, label: t('settings.searchToggle') }}
+      />
 
       <div className="flex-1 overflow-y-auto p-4">
         <div className="max-w-lg mx-auto space-y-4">

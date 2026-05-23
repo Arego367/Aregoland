@@ -1,13 +1,18 @@
 import { useState } from "react";
 import {
-  ArrowLeft, Search, Heart, User, Users, Map, Globe,
+  Search, Heart, User, Users, Map, Globe,
   Calendar, Lock, CheckCircle, Plus, Info, ChevronRight, X
 } from "lucide-react";
 import { useTranslation } from 'react-i18next';
 import { motion, AnimatePresence } from "motion/react";
+import AppHeader from "./AppHeader";
 
 interface DiscoverScreenProps {
   onBack: () => void;
+  onOpenProfile: () => void;
+  onOpenQRCode: () => void;
+  onOpenSettings: () => void;
+  onOpenHelp?: () => void;
 }
 
 // Types
@@ -21,7 +26,7 @@ interface CategoryInfo {
   color: string;
 }
 
-export default function DiscoverScreen({ onBack }: DiscoverScreenProps) {
+export default function DiscoverScreen({ onBack, onOpenProfile, onOpenQRCode, onOpenSettings, onOpenHelp }: DiscoverScreenProps) {
   const { t } = useTranslation();
 
   const CATEGORIES: CategoryInfo[] = [
@@ -78,15 +83,14 @@ export default function DiscoverScreen({ onBack }: DiscoverScreenProps) {
   };
 
   const renderHeader = (title: string, backAction: () => void) => (
-    <header className="px-4 py-4 flex items-center gap-4 bg-gray-900 sticky top-0 z-20 border-b border-gray-800">
-      <button 
-        onClick={backAction}
-        className="p-2 -ml-2 text-gray-400 hover:text-white hover:bg-white/10 rounded-full transition-all"
-      >
-        <ArrowLeft size={24} />
-      </button>
-      <h1 className="text-xl font-bold text-white">{title}</h1>
-    </header>
+    <AppHeader
+      title={title}
+      onBack={backAction}
+      onOpenProfile={onOpenProfile}
+      onOpenQRCode={onOpenQRCode}
+      onOpenSettings={onOpenSettings}
+      onOpenHelp={onOpenHelp}
+    />
   );
 
   if (view === "create") {

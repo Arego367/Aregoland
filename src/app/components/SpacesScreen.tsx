@@ -4129,7 +4129,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     if (openRoom && toRemove.has(openRoom.id)) setOpenRoom(null);
   };
 
-  const renderHeader = (title: string, backAction: () => void, action?: { icon: typeof Plus; label: string; onClick: () => void }) => (
+  const renderHeader = (title: string, backAction: () => void, action?: { label: string; onClick: () => void }) => (
     <AppHeader
       title={title}
       onBack={backAction}
@@ -4137,7 +4137,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
       onOpenQRCode={onOpenQRCode}
       onOpenSettings={onOpenSettings}
       onOpenHelp={onOpenHelp}
-      action={action}
+      plus={action}
     />
   );
 
@@ -4159,42 +4159,43 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
           onOpenQRCode={onOpenQRCode}
           onOpenSettings={onOpenSettings}
           onOpenHelp={onOpenHelp}
-          action={{ icon: Plus, label: t('spaces.newSpace'), onClick: () => setView("newMenu") }}
+          plus={{ label: t('spaces.newSpace'), onClick: () => setView("newMenu") }}
           rightExtra={spaces.length > 0 ? (
-            <div className="flex items-center gap-1">
-              <div className="relative">
-                <button onClick={() => setShowSortMenu(!showSortMenu)}
-                  className={`p-2 rounded-full transition-all ${showSortMenu ? "text-blue-400 bg-blue-500/10" : "text-gray-400 hover:text-white hover:bg-white/10"}`}>
-                  <ArrowUpDown size={20} />
-                </button>
-                <AnimatePresence>
-                  {showSortMenu && (
-                    <motion.div initial={{ opacity: 0, scale: 0.95, y: -4 }} animate={{ opacity: 1, scale: 1, y: 0 }} exit={{ opacity: 0, scale: 0.95, y: -4 }}
-                      className="absolute right-0 top-full mt-1 w-48 bg-gray-800 border border-gray-700 rounded-xl shadow-xl z-50 overflow-hidden">
-                      {([
-                        { id: "activity" as const, label: "Aktivität" },
-                        { id: "name" as const, label: "Name A–Z" },
-                        { id: "tags" as const, label: "Tags" },
-                        { id: "joined" as const, label: "Zuletzt beigetreten" },
-                      ]).map(opt => (
-                        <button key={opt.id} onClick={() => { setSortMode(opt.id); setShowSortMenu(false); }}
-                          className={`w-full text-left px-4 py-2.5 text-xs font-medium transition-colors flex items-center justify-between ${
-                            sortMode === opt.id ? "text-blue-400 bg-blue-500/10" : "text-gray-300 hover:bg-gray-700/50"
-                          }`}>
-                          {opt.label}
-                          {sortMode === opt.id && <Check size={14} />}
-                        </button>
-                      ))}
-                    </motion.div>
-                  )}
-                </AnimatePresence>
-              </div>
-              <button onClick={() => { setSearchOpen(!searchOpen); if (!searchOpen) setTimeout(() => searchInputRef.current?.focus(), 100); }}
-                className={`p-2 rounded-full transition-all ${searchOpen ? "text-blue-400 bg-blue-500/10" : "text-gray-400 hover:text-white hover:bg-white/10"}`}>
-                <Search size={20} />
+            <div className="relative">
+              <button onClick={() => setShowSortMenu(!showSortMenu)}
+                aria-label={t('spaces.sortMenu')}
+                title={t('spaces.sortMenu')}
+                className={`w-11 h-11 rounded-full flex items-center justify-center transition-all focus-visible:ring-2 focus-visible:ring-blue-500 ${showSortMenu ? "text-blue-400 bg-blue-500/10" : "text-gray-400 hover:text-white hover:bg-white/10"}`}>
+                <ArrowUpDown size={20} />
               </button>
+              <AnimatePresence>
+                {showSortMenu && (
+                  <motion.div initial={{ opacity: 0, scale: 0.95, y: -4 }} animate={{ opacity: 1, scale: 1, y: 0 }} exit={{ opacity: 0, scale: 0.95, y: -4 }}
+                    className="absolute right-0 top-full mt-1 w-48 bg-gray-800 border border-gray-700 rounded-xl shadow-xl z-50 overflow-hidden">
+                    {([
+                      { id: "activity" as const, label: "Aktivität" },
+                      { id: "name" as const, label: "Name A–Z" },
+                      { id: "tags" as const, label: "Tags" },
+                      { id: "joined" as const, label: "Zuletzt beigetreten" },
+                    ]).map(opt => (
+                      <button key={opt.id} onClick={() => { setSortMode(opt.id); setShowSortMenu(false); }}
+                        className={`w-full text-left px-4 py-2.5 text-xs font-medium transition-colors flex items-center justify-between ${
+                          sortMode === opt.id ? "text-blue-400 bg-blue-500/10" : "text-gray-300 hover:bg-gray-700/50"
+                        }`}>
+                        {opt.label}
+                        {sortMode === opt.id && <Check size={14} />}
+                      </button>
+                    ))}
+                  </motion.div>
+                )}
+              </AnimatePresence>
             </div>
           ) : undefined}
+          search={spaces.length > 0 ? {
+            onToggle: () => { setSearchOpen(!searchOpen); if (!searchOpen) setTimeout(() => searchInputRef.current?.focus(), 100); },
+            active: searchOpen,
+            label: t('spaces.searchPlaceholder'),
+          } : undefined}
         />
 
         {/* Expandable search bar */}
@@ -5454,9 +5455,8 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
               onOpenQRCode={onOpenQRCode}
               onOpenSettings={onOpenSettings}
               onOpenHelp={onOpenHelp}
-              bgClassName={`bg-gradient-to-br ${selectedSpace.color}`}
-              action={activeTab === "overview" ? {
-                icon: Plus,
+              backgroundGradient={`bg-gradient-to-br ${selectedSpace.color}`}
+              plus={activeTab === "overview" ? {
                 label: t('spaces.createRoomInHouse'),
                 onClick: () => {
                   if (!canCreateRoom) return;
@@ -5469,33 +5469,28 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                 disabledLabel: t('spaces.createRoomNoPermission'),
               } : undefined}
               rightExtra={
-                <>
-                  {/* 1293: Aktiver-Call-Hinweis nur in overview — Mitglieder können den laufenden Call verlassen. */}
-                  {activeTab === "overview" && spaceCallState === "active" && (
-                    <button
-                      onClick={handleLeaveSpaceCall}
-                      aria-label={t("spaceCall.activeParticipants", { count: spaceCallParticipants.length + 1 })}
-                      className="flex items-center gap-1.5 px-3 py-1.5 bg-green-600 text-white text-xs font-medium rounded-full animate-pulse focus-visible:ring-2 focus-visible:ring-blue-500"
-                    >
-                      <Phone size={14} aria-hidden="true" />
-                      <span>{t("spaceCall.activeParticipants", { count: spaceCallParticipants.length + 1 })}</span>
-                    </button>
-                  )}
-                  {/* 1304: Lupe — springt zurück zur Haus-Liste mit aktiver Suche. Analog zum Settings-Pattern (`onOpenSearch`), weil der Detail-View kein eigener Such-Korpus ist (Kachel-Grid, kein durchsuchbares Verzeichnis). */}
+                // 1293: Aktiver-Call-Hinweis nur in overview — Mitglieder können den laufenden Call verlassen.
+                activeTab === "overview" && spaceCallState === "active" ? (
                   <button
-                    onClick={() => {
-                      setView("list");
-                      setSearchOpen(true);
-                      setTimeout(() => searchInputRef.current?.focus(), 100);
-                    }}
-                    aria-label={t('spaces.searchHouseList')}
-                    title={t('spaces.searchHouseList')}
-                    className="p-2 rounded-full min-w-[44px] min-h-[44px] flex items-center justify-center text-gray-200 hover:text-white hover:bg-white/10 transition-colors focus-visible:ring-2 focus-visible:ring-blue-500"
+                    onClick={handleLeaveSpaceCall}
+                    aria-label={t("spaceCall.activeParticipants", { count: spaceCallParticipants.length + 1 })}
+                    className="flex items-center gap-1.5 px-3 py-1.5 bg-green-600 text-white text-xs font-medium rounded-full animate-pulse focus-visible:ring-2 focus-visible:ring-blue-500"
                   >
-                    <Search size={18} aria-hidden="true" />
+                    <Phone size={14} aria-hidden="true" />
+                    <span>{t("spaceCall.activeParticipants", { count: spaceCallParticipants.length + 1 })}</span>
                   </button>
-                </>
+                ) : undefined
               }
+              // 1304: Lupe — springt zurück zur Haus-Liste mit aktiver Suche. Detail-View hat keinen eigenen Such-Korpus (Kachel-Grid), darum bleibt `active` false.
+              search={{
+                onToggle: () => {
+                  setView("list");
+                  setSearchOpen(true);
+                  setTimeout(() => searchInputRef.current?.focus(), 100);
+                },
+                active: false,
+                label: t('spaces.searchHouseList'),
+              }}
             />
           );
         })()}

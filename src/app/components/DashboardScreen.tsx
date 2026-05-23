@@ -1,7 +1,6 @@
 import { useState, useEffect } from "react";
 import { motion, AnimatePresence } from "motion/react";
-import { Calendar, Users, LayoutGrid, User, Settings, QrCode, HeartHandshake, Cloud, Globe, HelpCircle, ShieldCheck } from "lucide-react";
-import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
+import { Calendar, Users, LayoutGrid, HeartHandshake, Cloud, Globe, ShieldCheck } from "lucide-react";
 import { useTranslation } from 'react-i18next';
 import { loadFsk } from "@/app/auth/fsk";
 import {
@@ -13,6 +12,7 @@ import {
   type WeatherLocation,
   type WeatherSnapshot,
 } from "@/app/lib/weather";
+import AppHeader from "./AppHeader";
 
 interface DashboardScreenProps {
   onNavigate: (screen: "menschen" | "calendar" | "community" | "discover" | "cloud") => void;
@@ -24,20 +24,7 @@ interface DashboardScreenProps {
   chatUnreadCount?: number;
 }
 
-function loadAvatar(): { avatarBase64: string | null; initials: string } {
-  try {
-    const profile = JSON.parse(localStorage.getItem("aregoland_profile") ?? "{}");
-    const identity = JSON.parse(localStorage.getItem("aregoland_identity") ?? "{}");
-    const firstName = profile.firstName ?? identity.displayName?.split(" ")[0] ?? "";
-    const lastName = profile.lastName ?? identity.displayName?.split(" ").slice(1).join(" ") ?? "";
-    const i1 = (firstName[0] ?? "").toUpperCase();
-    const i2 = (lastName[0] ?? firstName[1] ?? "").toUpperCase();
-    return { avatarBase64: profile.avatarBase64 ?? null, initials: i1 + i2 };
-  } catch { return { avatarBase64: null, initials: "" }; }
-}
-
 export default function DashboardScreen({ onNavigate, onOpenProfile, onOpenQRCode, onOpenSettings, onOpenHelp, onOpenWeather, chatUnreadCount = 0 }: DashboardScreenProps) {
-  const [avatar, setAvatar] = useState(loadAvatar);
   const [worldToast, setWorldToast] = useState(false);
   const [fskUnverified, setFskUnverified] = useState(() => {
     const fsk = loadFsk();
@@ -50,15 +37,10 @@ export default function DashboardScreen({ onNavigate, onOpenProfile, onOpenQRCod
   });
 
   useEffect(() => {
-    const refresh = () => setAvatar(loadAvatar());
     const refreshFsk = () => { const fsk = loadFsk(); setFskUnverified(!fsk?.verified); };
-    window.addEventListener("storage", refresh);
-    window.addEventListener("aregoland-profile-updated", refresh);
     window.addEventListener("storage", refreshFsk);
     window.addEventListener("aregoland-fsk-updated", refreshFsk);
     return () => {
-      window.removeEventListener("storage", refresh);
-      window.removeEventListener("aregoland-profile-updated", refresh);
       window.removeEventListener("storage", refreshFsk);
       window.removeEventListener("aregoland-fsk-updated", refreshFsk);
     };
@@ -148,108 +130,56 @@ export default function DashboardScreen({ onNavigate, onOpenProfile, onOpenQRCod
 
   return (
     <div className="flex flex-col h-screen w-full bg-gray-900 text-white font-sans overflow-hidden">
-      {/* Header */}
-      <header className="px-6 py-6 flex items-center justify-between bg-gray-900 z-20 gap-3">
-        {/* 1306: Wetter-Mini-Anzeige links — Klick öffnet WeatherScreen.
-            Fällt zurück auf Aufruf-Hinweis, wenn noch kein Standort gewählt ist. */}
-        <button
-          onClick={() => onOpenWeather?.()}
-          aria-label={
-            weatherLoc && weatherSnap
-              ? t('dashboard.weatherAriaWithData', {
-                  city: weatherLoc.name,
-                  temp: Math.round(weatherSnap.current.temperature),
-                })
-              : t('dashboard.weatherAriaSetup')
-          }
-          className="flex items-center gap-3 px-3 py-2 -ml-3 rounded-2xl text-left hover:bg-white/5 transition-colors min-h-[44px] focus-visible:ring-2 focus-visible:ring-blue-500 max-w-[70%]"
-        >
-          {weatherLoc && weatherSnap ? (
-            <>
-              <span className="text-3xl shrink-0" aria-hidden="true">
-                {weatherCodeEmoji(weatherSnap.current.weatherCode, weatherSnap.current.isDay)}
-              </span>
-              <div className="min-w-0">
-                <p className="text-xl font-bold text-white leading-tight">
-                  {Math.round(weatherSnap.current.temperature)}°
-                </p>
-                <p className="text-xs text-gray-400 truncate">{weatherLoc.name}</p>
-              </div>
-            </>
-          ) : (
-            <>
-              <span className="text-3xl shrink-0" aria-hidden="true">🌤️</span>
-              <div className="min-w-0">
-                <p className="text-sm font-bold text-white leading-tight">
-                  {t('dashboard.weatherTeaserTitle')}
-                </p>
-                <p className="text-xs text-gray-400 truncate">
-                  {t('dashboard.weatherTeaserHint')}
-                </p>
-              </div>
-            </>
-          )}
-        </button>
-
-        <DropdownMenu.Root>
-          <DropdownMenu.Trigger asChild>
-            <button className="relative w-11 h-11 rounded-full overflow-hidden border-2 border-gray-700 hover:border-blue-500 transition-all focus:outline-none focus:ring-2 focus:ring-blue-500/50 cursor-pointer bg-gradient-to-br from-blue-600 to-blue-400 flex items-center justify-center">
-              {avatar.avatarBase64 ? (
-                <img src={avatar.avatarBase64} alt="Profil" className="w-full h-full object-cover" />
-              ) : (
-                <span className="text-sm font-bold text-white select-none">{avatar.initials}</span>
-              )}
-            </button>
-          </DropdownMenu.Trigger>
-
-          <DropdownMenu.Portal>
-            <DropdownMenu.Content 
-              className="min-w-[220px] bg-gray-800 rounded-xl shadow-2xl p-2 border border-gray-700 data-[side=top]:animate-slideDownAndFade data-[side=right]:animate-slideLeftAndFade data-[side=bottom]:animate-slideUpAndFade data-[side=left]:animate-slideRightAndFade z-50 mr-6"
-              sideOffset={5}
-              align="end"
-            >
-              <DropdownMenu.Label className="px-2 py-2 text-xs font-semibold text-gray-500 uppercase tracking-wider">
-                {t('common.myAccount')}
-              </DropdownMenu.Label>
-              
-              <DropdownMenu.Item 
-                onClick={onOpenProfile}
-                className="group flex items-center gap-3 px-3 py-2.5 text-sm text-gray-200 rounded-lg hover:bg-blue-600 hover:text-white outline-none cursor-pointer transition-colors"
-              >
-                <User size={18} />
-                <span className="font-medium">{t('common.profile')}</span>
-              </DropdownMenu.Item>
-              
-              <DropdownMenu.Item 
-                onClick={onOpenQRCode}
-                className="group flex items-center gap-3 px-3 py-2.5 text-sm text-gray-200 rounded-lg hover:bg-blue-600 hover:text-white outline-none cursor-pointer transition-colors"
-              >
-                <QrCode size={18} />
-                <span className="font-medium">{t('common.qrCode')}</span>
-              </DropdownMenu.Item>
-
-              <DropdownMenu.Item
-                onClick={onOpenSettings}
-                className="group flex items-center gap-3 px-3 py-2.5 text-sm text-gray-200 rounded-lg hover:bg-blue-600 hover:text-white outline-none cursor-pointer transition-colors"
-              >
-                <Settings size={18} />
-                <span className="font-medium">{t('common.settings')}</span>
-              </DropdownMenu.Item>
-
-              {onOpenHelp && (
-                <DropdownMenu.Item
-                  onClick={onOpenHelp}
-                  className="group flex items-center gap-3 px-3 py-2.5 text-sm text-gray-200 rounded-lg hover:bg-blue-600 hover:text-white outline-none cursor-pointer transition-colors"
-                >
-                  <HelpCircle size={18} />
-                  <span className="font-medium">{t('common.help')}</span>
-                </DropdownMenu.Item>
-              )}
-
-            </DropdownMenu.Content>
-          </DropdownMenu.Portal>
-        </DropdownMenu.Root>
-      </header>
+      {/* 1309: Dashboard nutzt jetzt denselben `AppHeader` wie alle anderen Screens.
+          Kein Pfeil-zurück (Startbildschirm). Wetter-Mini-Anzeige (1306) sitzt im
+          `leadingContent`-Slot. Avatar-Maße und Dropdown-Inhalt kommen vom AppHeader. */}
+      <AppHeader
+        showBack={false}
+        onOpenProfile={onOpenProfile}
+        onOpenQRCode={onOpenQRCode}
+        onOpenSettings={onOpenSettings}
+        onOpenHelp={onOpenHelp}
+        leadingContent={
+          <button
+            onClick={() => onOpenWeather?.()}
+            aria-label={
+              weatherLoc && weatherSnap
+                ? t('dashboard.weatherAriaWithData', {
+                    city: weatherLoc.name,
+                    temp: Math.round(weatherSnap.current.temperature),
+                  })
+                : t('dashboard.weatherAriaSetup')
+            }
+            className="flex items-center gap-3 px-2 py-1 -ml-2 rounded-2xl text-left hover:bg-white/5 transition-colors min-h-[44px] focus-visible:ring-2 focus-visible:ring-blue-500 max-w-full min-w-0"
+          >
+            {weatherLoc && weatherSnap ? (
+              <>
+                <span className="text-2xl shrink-0" aria-hidden="true">
+                  {weatherCodeEmoji(weatherSnap.current.weatherCode, weatherSnap.current.isDay)}
+                </span>
+                <div className="min-w-0">
+                  <p className="text-base font-bold text-white leading-tight">
+                    {Math.round(weatherSnap.current.temperature)}°
+                  </p>
+                  <p className="text-[11px] text-gray-400 truncate">{weatherLoc.name}</p>
+                </div>
+              </>
+            ) : (
+              <>
+                <span className="text-2xl shrink-0" aria-hidden="true">🌤️</span>
+                <div className="min-w-0">
+                  <p className="text-sm font-bold text-white leading-tight truncate">
+                    {t('dashboard.weatherTeaserTitle')}
+                  </p>
+                  <p className="text-[11px] text-gray-400 truncate">
+                    {t('dashboard.weatherTeaserHint')}
+                  </p>
+                </div>
+              </>
+            )}
+          </button>
+        }
+      />
 
       {/* World Toast */}
       <AnimatePresence>

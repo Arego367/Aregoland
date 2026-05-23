@@ -314,54 +314,35 @@ export default function MenschenScreen({
         onOpenQRCode={onOpenQRCode}
         onOpenSettings={onOpenSettings}
         onOpenHelp={onOpenHelp}
-        centerExtra={
-          <button
-            onClick={() => {
-              if (childLocked) return;
-              setAddContactOpen(true);
-            }}
-            disabled={childLocked}
-            title={childLocked ? t("menschen.addContactDisabled") : t("menschen.addContactBtn")}
-            aria-label={childLocked ? t("menschen.addContactDisabled") : t("menschen.addContactBtn")}
-            className="flex items-center gap-1.5 px-3 py-2 bg-blue-600 hover:bg-blue-500 disabled:bg-gray-700 disabled:text-gray-500 disabled:cursor-not-allowed text-white rounded-xl max-[480px]:rounded-full max-[480px]:p-2.5 transition-all text-sm font-medium min-w-[44px] min-h-[44px] justify-center shrink-0"
-          >
-            <UserPlus size={18} />
-            <span className="max-[480px]:hidden">{t("menschen.addContactBtn")}</span>
-          </button>
-        }
+        plus={{
+          icon: UserPlus,
+          label: childLocked ? t("menschen.addContactDisabled") : t("menschen.addContactBtn"),
+          onClick: () => { if (!childLocked) setAddContactOpen(true); },
+          disabled: childLocked,
+          disabledLabel: t("menschen.addContactDisabled"),
+        }}
+        search={{
+          onToggle: () => {
+            setSearchOpen((prev) => {
+              const next = !prev;
+              if (!next) setSearchQuery("");
+              return next;
+            });
+          },
+          active: searchBarVisible,
+          label: searchBarVisible ? t("menschen.search.collapse") : t("menschen.search.expand"),
+        }}
         rightExtra={
-          <>
-            {/* 1259: Lupe-Toggle — blendet die Suchleiste unter dem Header ein/aus. */}
-            <button
-              onClick={() => {
-                setSearchOpen((prev) => {
-                  const next = !prev;
-                  if (!next) setSearchQuery("");
-                  return next;
-                });
-              }}
-              title={searchBarVisible ? t("menschen.search.collapse") : t("menschen.search.expand")}
-              aria-label={searchBarVisible ? t("menschen.search.collapse") : t("menschen.search.expand")}
-              aria-pressed={searchBarVisible}
-              className={`p-2 rounded-full transition-colors min-w-[44px] min-h-[44px] flex items-center justify-center focus-visible:ring-2 focus-visible:ring-blue-500 ${
-                searchBarVisible
-                  ? "text-blue-300 bg-blue-500/15 hover:bg-blue-500/25"
-                  : "text-gray-300 hover:text-white hover:bg-white/10"
-              }`}
-            >
-              <Search size={18} />
-            </button>
-            <MenschenMenu
-              t={t}
-              tabs={tabs}
-              activeTab={activeTab}
-              onSelectTab={setActiveTabId}
-              onEditTab={(tab) => openTabEditor(tab)}
-              onNewTab={() => openTabEditor(null)}
-              onSortMode={handleSortMode}
-              onNewGroup={(identity && !childLocked) ? () => setNewGroupOpen(true) : undefined}
-            />
-          </>
+          <MenschenMenu
+            t={t}
+            tabs={tabs}
+            activeTab={activeTab}
+            onSelectTab={setActiveTabId}
+            onEditTab={(tab) => openTabEditor(tab)}
+            onNewTab={() => openTabEditor(null)}
+            onSortMode={handleSortMode}
+            onNewGroup={(identity && !childLocked) ? () => setNewGroupOpen(true) : undefined}
+          />
         }
       />
 

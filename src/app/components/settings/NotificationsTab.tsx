@@ -1,7 +1,7 @@
 import { useState } from "react";
-import { ArrowLeft, Bell, MessageCircle, Phone, Volume2, BellRing, ListChecks, UserCheck, Moon, MessageSquare, ListPlus, Sparkles, ArrowUpCircle } from "lucide-react";
+import { Bell, MessageCircle, Phone, Volume2, BellRing, ListChecks, UserCheck, Moon, MessageSquare, ListPlus, Sparkles, ArrowUpCircle } from "lucide-react";
 import { isChildAccount } from "@/app/lib/child-lock";
-import SettingsHeaderActions from "./SettingsHeaderActions";
+import AppHeader from "../AppHeader";
 import {
   CHILD_ALLOWED_TRIGGERS,
   loadPushTriggerSettings,
@@ -29,11 +29,14 @@ function saveNotifSettings(s: NotifSettings) { localStorage.setItem(NOTIF_KEY, J
 interface NotificationsTabProps {
   onBack: () => void;
   t: (key: string, opts?: Record<string, unknown>) => string;
-  onOpenProfile?: () => void;
-  onOpenSearch?: () => void;
+  onOpenProfile: () => void;
+  onOpenQRCode: () => void;
+  onOpenSettings: () => void;
+  onOpenHelp?: () => void;
+  onOpenSearch: () => void;
 }
 
-export default function NotificationsTab({ onBack, t, onOpenProfile, onOpenSearch }: NotificationsTabProps) {
+export default function NotificationsTab({ onBack, t, onOpenProfile, onOpenQRCode, onOpenSettings, onOpenHelp, onOpenSearch }: NotificationsTabProps) {
   const [notif, setNotif] = useState<NotifSettings>(loadNotifSettings);
   const [triggers, setTriggers] = useState<PushTriggerSettings>(loadPushTriggerSettings);
   const child = isChildAccount();
@@ -78,11 +81,15 @@ export default function NotificationsTab({ onBack, t, onOpenProfile, onOpenSearc
 
   return (
     <div className="flex flex-col h-screen w-full bg-gray-900 text-white font-sans">
-      <header className="px-4 py-4 flex items-center gap-4 bg-gray-900 sticky top-0 z-20 border-b border-gray-800">
-        <button onClick={onBack} className="p-2 -ml-2 text-gray-400 hover:text-white hover:bg-white/10 rounded-full transition-all"><ArrowLeft size={24} /></button>
-        <h1 className="text-xl font-bold flex-1 truncate">{t("settings.notifications")}</h1>
-        <SettingsHeaderActions onOpenProfile={onOpenProfile} onOpenSearch={onOpenSearch} />
-      </header>
+      <AppHeader
+        title={t("settings.notifications")}
+        onBack={onBack}
+        onOpenProfile={onOpenProfile}
+        onOpenQRCode={onOpenQRCode}
+        onOpenSettings={onOpenSettings}
+        onOpenHelp={onOpenHelp}
+        search={{ onToggle: onOpenSearch, active: false, label: t('settings.searchToggle') }}
+      />
       <div className="flex-1 overflow-y-auto p-4">
         <div className="space-y-6 max-w-lg mx-auto">
           <div className="bg-gray-800/50 rounded-2xl border border-gray-700/50 overflow-hidden">

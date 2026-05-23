@@ -1,10 +1,10 @@
 import { useState, useMemo, useEffect } from "react";
-import { ArrowLeft, Shield, Check, Eye, EyeOff, Users, MapPin, Phone, Link as LinkIcon, Ban, Clock, Baby, Trash2, X, DoorOpen } from "lucide-react";
+import { Shield, Check, Eye, EyeOff, Users, MapPin, Phone, Link as LinkIcon, Ban, Clock, Baby, Trash2, X, DoorOpen } from "lucide-react";
 import { motion, AnimatePresence } from "motion/react";
 import { loadIdentity } from "@/app/auth/identity";
 import { loadBlocked, unblockContact, loadContacts } from "@/app/auth/contacts";
 import { loadUnknownPolicy, setUnknownPolicy, type UnknownPolicy } from "@/app/lib/menschen-unknown";
-import SettingsHeaderActions from "./SettingsHeaderActions";
+import AppHeader from "../AppHeader";
 
 
 const PRIVACY_KEY = "aregoland_privacy_visibility";
@@ -62,11 +62,14 @@ async function directoryRemove(aregolandId: string): Promise<boolean> {
 interface PrivacyTabProps {
   onBack: () => void;
   t: (key: string, opts?: Record<string, unknown>) => string;
-  onOpenProfile?: () => void;
-  onOpenSearch?: () => void;
+  onOpenProfile: () => void;
+  onOpenQRCode: () => void;
+  onOpenSettings: () => void;
+  onOpenHelp?: () => void;
+  onOpenSearch: () => void;
 }
 
-export default function PrivacyTab({ onBack, t, onOpenProfile, onOpenSearch }: PrivacyTabProps) {
+export default function PrivacyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOpenSettings, onOpenHelp, onOpenSearch }: PrivacyTabProps) {
   const identity = useMemo(() => loadIdentity(), []);
   const isChildAccount = useMemo(() => {
     try { const id = JSON.parse(localStorage.getItem("aregoland_identity") ?? "{}"); return id.is_child === true || id.accountType === "child"; }
@@ -166,11 +169,15 @@ export default function PrivacyTab({ onBack, t, onOpenProfile, onOpenSearch }: P
           </motion.div>
         )}
       </AnimatePresence>
-      <header className="px-4 py-4 flex items-center gap-4 bg-gray-900 sticky top-0 z-20 border-b border-gray-800">
-        <button onClick={onBack} className="p-2 -ml-2 text-gray-400 hover:text-white hover:bg-white/10 rounded-full transition-all"><ArrowLeft size={24} /></button>
-        <h1 className="text-xl font-bold flex-1 truncate">{t('settings.privacy')}</h1>
-        <SettingsHeaderActions onOpenProfile={onOpenProfile} onOpenSearch={onOpenSearch} />
-      </header>
+      <AppHeader
+        title={t('settings.privacy')}
+        onBack={onBack}
+        onOpenProfile={onOpenProfile}
+        onOpenQRCode={onOpenQRCode}
+        onOpenSettings={onOpenSettings}
+        onOpenHelp={onOpenHelp}
+        search={{ onToggle: onOpenSearch, active: false, label: t('settings.searchToggle') }}
+      />
       <div className="flex-1 overflow-y-auto p-4">
         <div className="space-y-6 max-w-lg mx-auto">
 

@@ -1,6 +1,5 @@
 import { useEffect, useState, useCallback } from "react";
 import {
-  ArrowLeft,
   Users,
   Plus,
   Edit2,
@@ -15,6 +14,7 @@ import {
   CheckCircle2,
   ShieldCheck,
 } from "lucide-react";
+import { useTranslation } from "react-i18next";
 import * as AlertDialog from "@radix-ui/react-alert-dialog";
 import {
   listProfiles,
@@ -27,16 +27,20 @@ import {
   type ProfileMeta,
 } from "@/app/lib/profiles";
 import { loadIdentity, getEudiHash } from "@/app/auth/identity";
-import SettingsHeaderActions from "./SettingsHeaderActions";
+import AppHeader from "../AppHeader";
 
 interface ProfilesTabProps {
   onBack: () => void;
   onNavigateFsk: () => void;
-  onOpenProfile?: () => void;
-  onOpenSearch?: () => void;
+  onOpenProfile: () => void;
+  onOpenQRCode: () => void;
+  onOpenSettings: () => void;
+  onOpenHelp?: () => void;
+  onOpenSearch: () => void;
 }
 
-export default function ProfilesTab({ onBack, onNavigateFsk, onOpenProfile, onOpenSearch }: ProfilesTabProps) {
+export default function ProfilesTab({ onBack, onNavigateFsk, onOpenProfile, onOpenQRCode, onOpenSettings, onOpenHelp, onOpenSearch }: ProfilesTabProps) {
+  const { t } = useTranslation();
   const [profiles, setProfiles] = useState<ProfileMeta[]>([]);
   const [activeId, setActiveId] = useState<string | null>(null);
   const [renamingId, setRenamingId] = useState<string | null>(null);
@@ -149,13 +153,15 @@ export default function ProfilesTab({ onBack, onNavigateFsk, onOpenProfile, onOp
   if (!eudi) {
     return (
       <div className="flex flex-col h-screen w-full bg-gray-900 text-white font-sans">
-        <header className="px-4 py-4 flex items-center gap-4 bg-gray-900 sticky top-0 z-20 border-b border-gray-800">
-          <button onClick={onBack} className="p-2 -ml-2 text-gray-400 hover:text-white hover:bg-white/10 rounded-full transition-all">
-            <ArrowLeft size={24} />
-          </button>
-          <h1 className="text-xl font-bold flex-1 truncate">Profile</h1>
-          <SettingsHeaderActions onOpenProfile={onOpenProfile} onOpenSearch={onOpenSearch} />
-        </header>
+        <AppHeader
+          title="Profile"
+          onBack={onBack}
+          onOpenProfile={onOpenProfile}
+          onOpenQRCode={onOpenQRCode}
+          onOpenSettings={onOpenSettings}
+          onOpenHelp={onOpenHelp}
+          search={{ onToggle: onOpenSearch, active: false, label: t('settings.searchToggle') }}
+        />
         <div className="flex-1 overflow-y-auto p-4">
           <div className="max-w-lg mx-auto space-y-4">
             <div className="bg-amber-500/10 border border-amber-500/30 rounded-2xl p-5 space-y-3">
@@ -180,13 +186,15 @@ export default function ProfilesTab({ onBack, onNavigateFsk, onOpenProfile, onOp
 
   return (
     <div className="flex flex-col h-screen w-full bg-gray-900 text-white font-sans">
-      <header className="px-4 py-4 flex items-center gap-4 bg-gray-900 sticky top-0 z-20 border-b border-gray-800">
-        <button onClick={onBack} className="p-2 -ml-2 text-gray-400 hover:text-white hover:bg-white/10 rounded-full transition-all">
-          <ArrowLeft size={24} />
-        </button>
-        <h1 className="text-xl font-bold flex-1 truncate">Profile</h1>
-        <SettingsHeaderActions onOpenProfile={onOpenProfile} onOpenSearch={onOpenSearch} />
-      </header>
+      <AppHeader
+        title="Profile"
+        onBack={onBack}
+        onOpenProfile={onOpenProfile}
+        onOpenQRCode={onOpenQRCode}
+        onOpenSettings={onOpenSettings}
+        onOpenHelp={onOpenHelp}
+        search={{ onToggle: onOpenSearch, active: false, label: t('settings.searchToggle') }}
+      />
 
       {/* EUDI-Confirm-Dialog für Reaktivierung versteckter Profile (Sub d) */}
       {unhideTarget && (

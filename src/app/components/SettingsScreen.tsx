@@ -1,8 +1,8 @@
 import { useState, useEffect, useMemo, useRef, useCallback } from "react";
 import { useTranslation } from 'react-i18next';
-import { ArrowLeft, Bell, Shield, ChevronRight, Smartphone, Trash2, Baby, Lock, X, HardDrive, Download, Upload, Check, Loader2, RefreshCw, AlertTriangle, FileText, Users, ArrowLeft as ArrowLeftIcon, Calendar, LayoutGrid, Globe, HeartHandshake, Euro, Info, Ban, Search } from "lucide-react";
+import { Bell, Shield, ChevronRight, Smartphone, Trash2, Baby, Lock, X, HardDrive, Download, Upload, Check, Loader2, RefreshCw, AlertTriangle, FileText, Users, Calendar, LayoutGrid, Globe, HeartHandshake, Euro, Info, Ban, Search } from "lucide-react";
 import * as AlertDialog from "@radix-ui/react-alert-dialog";
-import ProfileAvatar from "./ProfileAvatar";
+import AppHeader from "./AppHeader";
 import { loadIdentity } from "@/app/auth/identity";
 import { listProfiles, getActiveProfileId } from "@/app/lib/profiles";
 import { deleteAccountOnServer, wipeLocalAccount, wipeLocalCacheKeepIdentity } from "@/app/auth/account-deletion";
@@ -25,7 +25,6 @@ import ModulePlaceholderTab, { type ModuleSettingsId } from "./settings/ModulePl
 import CalendarSettingsTab from "./settings/CalendarSettingsTab";
 import CloudSettingsTab from "./settings/CloudSettingsTab";
 import HausSettingsTab from "./settings/HausSettingsTab";
-import SettingsHeaderActions from "./settings/SettingsHeaderActions";
 
 declare const __GIT_HASH__: string;
 declare const __BUILD_DATE__: string;
@@ -36,10 +35,12 @@ interface SettingsScreenProps {
   onOpenBedienung?: (file: string) => void;
   onFskUpdated?: () => void;
   onExitFskDeepLink?: () => void;
-  onOpenProfile?: () => void;
+  onOpenProfile: () => void;
+  onOpenQRCode: () => void;
+  onOpenHelp?: () => void;
 }
 
-export default function SettingsScreen({ onBack, onResetAccount, onOpenBedienung, onFskUpdated, onExitFskDeepLink, onOpenProfile }: SettingsScreenProps) {
+export default function SettingsScreen({ onBack, onResetAccount, onOpenBedienung, onFskUpdated, onExitFskDeepLink, onOpenProfile, onOpenQRCode, onOpenHelp }: SettingsScreenProps) {
   const [activeSubmenu, setActiveSubmenu] = useState<"main" | "app" | "privacy" | "appLock" | "storage" | "family" | "notifications" | "fsk" | "backup" | "devices" | "profiles" | "module">("main");
   const [moduleSubmenuId, setModuleSubmenuId] = useState<ModuleSettingsId | null>(null);
   const [searchOpen, setSearchOpen] = useState(false);
@@ -82,10 +83,17 @@ export default function SettingsScreen({ onBack, onResetAccount, onOpenBedienung
   };
 
   // ── Extracted tab components ──
-  // Sub-Tabs tragen alle den gleichen Right-Slot (Suche + Avatar). Lupe in einem
-  // Sub-Tab navigiert via `openSearchFromSub` zurueck zum Hauptmenue und
-  // aktiviert dort die Suche — der Index lebt nur am Top-Level.
-  const subHeaderProps = { onOpenProfile, onOpenSearch: openSearchFromSub };
+  // Sub-Tabs tragen alle denselben AppHeader (1309). „Suche" in einem Sub-Tab
+  // navigiert via `openSearchFromSub` zurueck zum Hauptmenue und aktiviert dort
+  // die Suche — der Index lebt nur am Top-Level. „Mein Konto → Einstellungen"
+  // im Avatar-Dropdown landet ueber `goMain` wieder im Hauptmenue.
+  const subHeaderProps = {
+    onOpenProfile,
+    onOpenQRCode,
+    onOpenSettings: goMain,
+    onOpenHelp,
+    onOpenSearch: openSearchFromSub,
+  };
   if (activeSubmenu === "app") return <AppSettingsTab onBack={goMain} {...subHeaderProps} />;
   if (activeSubmenu === "notifications") return <NotificationsTab onBack={goMain} t={t} {...subHeaderProps} />;
   if (activeSubmenu === "privacy") return <PrivacyTab onBack={goMain} t={t} {...subHeaderProps} />;
@@ -104,28 +112,24 @@ export default function SettingsScreen({ onBack, onResetAccount, onOpenBedienung
   // ── Main Settings Menu ──
   return (
     <div className="flex flex-col h-screen w-full bg-gray-900 text-white font-sans">
-      <header className="px-4 py-4 flex items-center gap-4 bg-gray-900 sticky top-0 z-20 border-b border-gray-800">
-        <button
-          onClick={onBack}
-          aria-label={t('common.back')}
-          className="p-2 -ml-2 text-gray-400 hover:text-white hover:bg-white/10 rounded-full transition-all min-w-[44px] min-h-[44px] flex items-center justify-center"
-        >
-          <ArrowLeft size={24} />
-        </button>
-        <h1 className="text-xl font-bold flex-1 truncate">{t('settings.title')}</h1>
-        <ProfileChip onClick={() => setActiveSubmenu("profiles")} />
-        <SettingsHeaderActions
-          onOpenProfile={onOpenProfile}
-          onOpenSearch={() => {
-            setSearchOpen(prev => {
-              const next = !prev;
-              if (!next) setSearchQuery("");
-              return next;
-            });
-          }}
-          searchActive={searchOpen}
-        />
-      </header>
+      <AppHeader
+        title={t('settings.title')}
+        onBack={onBack}
+        onOpenProfile={onOpenProfile}
+        onOpenQRCode={onOpenQRCode}
+        onOpenSettings={goMain}
+        onOpenHelp={onOpenHelp}
+        rightExtra={<ProfileChip onClick={() => setActiveSubmenu("profiles")} />}
+        search={{
+          onToggle: () => setSearchOpen(prev => {
+            const next = !prev;
+            if (!next) setSearchQuery("");
+            return next;
+          }),
+          active: searchOpen,
+          label: t('settings.searchToggle'),
+        }}
+      />
 
       {searchOpen && (
         <div className="px-3 py-2 bg-gray-900 border-b border-gray-800">
@@ -480,7 +484,7 @@ export default function SettingsScreen({ onBack, onResetAccount, onOpenBedienung
 
 // ── Backup Submenu ────────────────────────────────────────────────────────────
 
-function BackupSubmenu({ onBack, t, onOpenProfile, onOpenSearch }: { onBack: () => void; t: (key: string, opts?: Record<string, unknown>) => string; onOpenProfile?: () => void; onOpenSearch?: () => void }) {
+function BackupSubmenu({ onBack, t, onOpenProfile, onOpenQRCode, onOpenSettings, onOpenHelp, onOpenSearch }: { onBack: () => void; t: (key: string, opts?: Record<string, unknown>) => string; onOpenProfile: () => void; onOpenQRCode: () => void; onOpenSettings: () => void; onOpenHelp?: () => void; onOpenSearch: () => void }) {
   const [mode, setMode] = useState<'menu' | 'export' | 'import' | 'gdpr-import'>('menu');
   const [includeChats, setIncludeChats] = useState(() => getChatBackupOptIn());
   const [password, setPassword] = useState('');
@@ -565,11 +569,15 @@ function BackupSubmenu({ onBack, t, onOpenProfile, onOpenSearch }: { onBack: () 
   if (mode === 'export') {
     return (
       <div className="flex flex-col h-screen w-full bg-gray-900 text-white font-sans">
-        <header className="px-4 py-4 flex items-center gap-4 bg-gray-900 sticky top-0 z-20 border-b border-gray-800">
-          <button onClick={() => { setMode('menu'); setCreated(false); }} className="p-2 -ml-2 text-gray-400 hover:text-white hover:bg-white/10 rounded-full transition-all"><ArrowLeft size={24} /></button>
-          <h1 className="text-xl font-bold flex-1 truncate">{t('settings.backupExport')}</h1>
-          <SettingsHeaderActions onOpenProfile={onOpenProfile} onOpenSearch={onOpenSearch} />
-        </header>
+        <AppHeader
+          title={t('settings.backupExport')}
+          onBack={() => { setMode('menu'); setCreated(false); }}
+          onOpenProfile={onOpenProfile}
+          onOpenQRCode={onOpenQRCode}
+          onOpenSettings={onOpenSettings}
+          onOpenHelp={onOpenHelp}
+          search={{ onToggle: onOpenSearch, active: false, label: t('settings.searchToggle') }}
+        />
         <div className="flex-1 overflow-y-auto p-4">
           <div className="space-y-6 max-w-lg mx-auto">
           {/* Vorschau */}
@@ -675,11 +683,15 @@ function BackupSubmenu({ onBack, t, onOpenProfile, onOpenSearch }: { onBack: () 
   if (mode === 'import') {
     return (
       <div className="flex flex-col h-screen w-full bg-gray-900 text-white font-sans">
-        <header className="px-4 py-4 flex items-center gap-4 bg-gray-900 sticky top-0 z-20 border-b border-gray-800">
-          <button onClick={() => { setMode('menu'); setImportFile(null); setImportError(''); setImportSuccess(false); }} className="p-2 -ml-2 text-gray-400 hover:text-white hover:bg-white/10 rounded-full transition-all"><ArrowLeft size={24} /></button>
-          <h1 className="text-xl font-bold flex-1 truncate">{t('settings.backupImportTitle')}</h1>
-          <SettingsHeaderActions onOpenProfile={onOpenProfile} onOpenSearch={onOpenSearch} />
-        </header>
+        <AppHeader
+          title={t('settings.backupImportTitle')}
+          onBack={() => { setMode('menu'); setImportFile(null); setImportError(''); setImportSuccess(false); }}
+          onOpenProfile={onOpenProfile}
+          onOpenQRCode={onOpenQRCode}
+          onOpenSettings={onOpenSettings}
+          onOpenHelp={onOpenHelp}
+          search={{ onToggle: onOpenSearch, active: false, label: t('settings.searchToggle') }}
+        />
         <div className="flex-1 overflow-y-auto p-4">
           <div className="space-y-6 max-w-lg mx-auto">
           <p className="text-sm text-gray-400">{t('settings.backupImportDesc')}</p>
@@ -764,17 +776,21 @@ function BackupSubmenu({ onBack, t, onOpenProfile, onOpenSearch }: { onBack: () 
 
   // ── GDPR-Import-Ansicht (ARE-308) ──
   if (mode === 'gdpr-import') {
-    return <GdprImportView onBack={() => setMode('menu')} t={t} onOpenProfile={onOpenProfile} onOpenSearch={onOpenSearch} />;
+    return <GdprImportView onBack={() => setMode('menu')} t={t} onOpenProfile={onOpenProfile} onOpenQRCode={onOpenQRCode} onOpenSettings={onOpenSettings} onOpenHelp={onOpenHelp} onOpenSearch={onOpenSearch} />;
   }
 
   // ── Menu-Ansicht ──
   return (
     <div className="flex flex-col h-screen w-full bg-gray-900 text-white font-sans">
-      <header className="px-4 py-4 flex items-center gap-4 bg-gray-900 sticky top-0 z-20 border-b border-gray-800">
-        <button onClick={onBack} className="p-2 -ml-2 text-gray-400 hover:text-white hover:bg-white/10 rounded-full transition-all"><ArrowLeft size={24} /></button>
-        <h1 className="text-xl font-bold flex-1 truncate">{t('settings.backup')}</h1>
-        <SettingsHeaderActions onOpenProfile={onOpenProfile} onOpenSearch={onOpenSearch} />
-      </header>
+      <AppHeader
+        title={t('settings.backup')}
+        onBack={onBack}
+        onOpenProfile={onOpenProfile}
+        onOpenQRCode={onOpenQRCode}
+        onOpenSettings={onOpenSettings}
+        onOpenHelp={onOpenHelp}
+        search={{ onToggle: onOpenSearch, active: false, label: t('settings.searchToggle') }}
+      />
       <div className="flex-1 overflow-y-auto p-4">
         <div className="space-y-6 max-w-lg mx-auto">
         <p className="text-sm text-gray-400">{t('settings.backupDesc')}</p>
@@ -849,7 +865,7 @@ function BackupSubmenu({ onBack, t, onOpenProfile, onOpenSearch }: { onBack: () 
 
 // ── GDPR Import View ─────────────────────────────────────────────────────────
 
-function GdprImportView({ onBack, t, onOpenProfile, onOpenSearch }: { onBack: () => void; t: (key: string, opts?: Record<string, unknown>) => string; onOpenProfile?: () => void; onOpenSearch?: () => void }) {
+function GdprImportView({ onBack, t, onOpenProfile, onOpenQRCode, onOpenSettings, onOpenHelp, onOpenSearch }: { onBack: () => void; t: (key: string, opts?: Record<string, unknown>) => string; onOpenProfile: () => void; onOpenQRCode: () => void; onOpenSettings: () => void; onOpenHelp?: () => void; onOpenSearch: () => void }) {
   const [importing, setImporting] = useState(false);
   const [importResult, setImportResult] = useState<{ success: boolean; restored: string[] } | null>(null);
   const [error, setError] = useState('');
@@ -880,11 +896,15 @@ function GdprImportView({ onBack, t, onOpenProfile, onOpenSearch }: { onBack: ()
 
   return (
     <div className="flex flex-col h-screen w-full bg-gray-900 text-white font-sans">
-      <header className="px-4 py-4 flex items-center gap-4 bg-gray-900 sticky top-0 z-20 border-b border-gray-800">
-        <button onClick={onBack} className="p-2 -ml-2 text-gray-400 hover:text-white hover:bg-white/10 rounded-full transition-all"><ArrowLeft size={24} /></button>
-        <h1 className="text-xl font-bold flex-1 truncate">{t('settings.gdprReImport')}</h1>
-        <SettingsHeaderActions onOpenProfile={onOpenProfile} onOpenSearch={onOpenSearch} />
-      </header>
+      <AppHeader
+        title={t('settings.gdprReImport')}
+        onBack={onBack}
+        onOpenProfile={onOpenProfile}
+        onOpenQRCode={onOpenQRCode}
+        onOpenSettings={onOpenSettings}
+        onOpenHelp={onOpenHelp}
+        search={{ onToggle: onOpenSearch, active: false, label: t('settings.searchToggle') }}
+      />
       <div className="flex-1 overflow-y-auto p-4">
         <div className="space-y-6 max-w-lg mx-auto">
         <p className="text-sm text-gray-400">{t('settings.gdprReImportDesc')}</p>

@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { ArrowLeft, Lock, Fingerprint, KeyRound, Check, AlertCircle } from "lucide-react";
+import { Lock, Fingerprint, KeyRound, Check, AlertCircle } from "lucide-react";
 import { motion, AnimatePresence } from "motion/react";
 import { loadIdentity } from "@/app/auth/identity";
 import {
@@ -14,7 +14,8 @@ import {
   isValidPinFormat,
   PIN_MIN_DIGITS,
 } from "@/app/auth/app-lock";
-import SettingsHeaderActions from "./SettingsHeaderActions";
+import AppHeader from "../AppHeader";
+import { useTranslation } from "react-i18next";
 
 /**
  * App-Sperre-Einstellungen (Aufgabe 1258 Sub c).
@@ -25,11 +26,15 @@ import SettingsHeaderActions from "./SettingsHeaderActions";
  */
 interface Props {
   onBack: () => void;
-  onOpenProfile?: () => void;
-  onOpenSearch?: () => void;
+  onOpenProfile: () => void;
+  onOpenQRCode: () => void;
+  onOpenSettings: () => void;
+  onOpenHelp?: () => void;
+  onOpenSearch: () => void;
 }
 
-export default function AppLockTab({ onBack, onOpenProfile, onOpenSearch }: Props) {
+export default function AppLockTab({ onBack, onOpenProfile, onOpenQRCode, onOpenSettings, onOpenHelp, onOpenSearch }: Props) {
+  const { t } = useTranslation();
   const [bioOn, setBioOn] = useState(() => isBiometricEnabled());
   const [pinOn, setPinOn] = useState(() => isPinEnabled());
   const [platformAvail, setPlatformAvail] = useState(false);
@@ -137,20 +142,15 @@ export default function AppLockTab({ onBack, onOpenProfile, onOpenSearch }: Prop
       transition={{ duration: 0.18 }}
       className="min-h-screen bg-gray-950 text-white"
     >
-      <div className="sticky top-0 z-10 bg-gray-950/90 backdrop-blur border-b border-gray-800">
-        <div className="flex items-center gap-3 px-4 py-3">
-          <button
-            type="button"
-            onClick={onBack}
-            aria-label="Zurück"
-            className="p-2 -ml-2 rounded-lg hover:bg-gray-800 focus-visible:ring-2 focus-visible:ring-blue-400 focus-visible:outline-none min-w-[44px] min-h-[44px] flex items-center justify-center"
-          >
-            <ArrowLeft size={20} aria-hidden="true" />
-          </button>
-          <h1 className="text-lg font-bold flex-1 truncate">App-Sperre</h1>
-          <SettingsHeaderActions onOpenProfile={onOpenProfile} onOpenSearch={onOpenSearch} />
-        </div>
-      </div>
+      <AppHeader
+        title="App-Sperre"
+        onBack={onBack}
+        onOpenProfile={onOpenProfile}
+        onOpenQRCode={onOpenQRCode}
+        onOpenSettings={onOpenSettings}
+        onOpenHelp={onOpenHelp}
+        search={{ onToggle: onOpenSearch, active: false, label: t('settings.searchToggle') }}
+      />
 
       <div className="px-4 py-4 max-w-xl mx-auto space-y-4">
         <div className="bg-gray-800/60 border border-gray-700/50 rounded-2xl p-4">
