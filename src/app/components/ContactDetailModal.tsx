@@ -8,6 +8,7 @@ import {
 import { useState, useEffect, useRef } from "react";
 import { useTranslation } from 'react-i18next';
 import { ImageWithFallback } from "@/app/components/ImageWithFallback";
+import Toggle from "@/app/components/Toggle";
 import { Contact, Tab } from "@/app/types";
 import { blockContact, isBlocked } from "@/app/auth/contacts";
 import { getGroupSettings, setGroupSettings } from "@/app/lib/menschen-groups";
@@ -285,19 +286,16 @@ export function ContactDetailModal({ contact, onClose, onUpdateContact, tabs, on
                        <p className="text-sm font-semibold text-white">{t('contactDetail.groupHideCalls')}</p>
                        <p className="text-[11px] text-gray-500 mt-0.5">{t('contactDetail.groupHideCallsDesc')}</p>
                      </div>
-                     <button
-                       role="switch"
-                       aria-checked={groupHideCalls}
-                       onClick={() => {
-                         const next = !groupHideCalls;
+                     <Toggle
+                       tone="blue"
+                       checked={groupHideCalls}
+                       onChange={(next) => {
                          setGroupSettings(contact.id, { hideCallButtons: next });
                          setGroupHideCalls(next);
                        }}
-                       className={`relative w-11 h-6 rounded-full transition-colors shrink-0 ${groupHideCalls ? 'bg-blue-500' : 'bg-gray-700'}`}
+                       aria-label={t('contactDetail.groupHideCalls')}
                        title={t('contactDetail.groupHideCalls')}
-                     >
-                       <span className={`absolute top-0.5 left-0.5 w-5 h-5 rounded-full bg-white transition-transform ${groupHideCalls ? 'translate-x-5' : ''}`} />
-                     </button>
+                     />
                    </div>
                 </div>
               ) : (
