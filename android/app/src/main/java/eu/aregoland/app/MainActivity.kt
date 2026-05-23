@@ -171,6 +171,14 @@ class MainActivity : ComponentActivity() {
         // WebView unter Status-Bar/Notch und ueber die Navigations-Gesten zeichnen.
         // Container faengt systemBars + displayCutout als Padding ab und fuellt
         // den Restbereich im Aregoland-Blau (passt zur theme-color in index.html).
+        // 1330: Type.ime() im Mask, damit der Container beim Erscheinen der
+        // Soft-Tastatur entsprechend Bottom-Padding bekommt. Ohne diesen Inset
+        // wird windowSoftInputMode="adjustResize" bei Edge-to-edge ignoriert
+        // und die Tastatur ueberdeckt die untere Eingabezeile; der reine
+        // Viewport-Meta-Tag (1279) reichte hier nicht, weil die WebView in
+        // voller Hoehe stehen blieb. getInsets(systemBars|ime) liefert die
+        // Union, d.h. ohne Tastatur greift weiterhin systemBars.bottom, mit
+        // Tastatur greift der hoehere ime.bottom-Wert.
         val rootContainer = FrameLayout(this).apply {
             layoutParams = ViewGroup.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
@@ -181,7 +189,8 @@ class MainActivity : ComponentActivity() {
         }
         ViewCompat.setOnApplyWindowInsetsListener(rootContainer) { v, insets ->
             val typeMask = WindowInsetsCompat.Type.systemBars() or
-                WindowInsetsCompat.Type.displayCutout()
+                WindowInsetsCompat.Type.displayCutout() or
+                WindowInsetsCompat.Type.ime()
             val bars = insets.getInsets(typeMask)
             v.setPadding(bars.left, bars.top, bars.right, bars.bottom)
             WindowInsetsCompat.CONSUMED
