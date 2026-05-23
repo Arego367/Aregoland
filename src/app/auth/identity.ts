@@ -904,6 +904,13 @@ export async function initMainDeviceIfMissing(): Promise<void> {
       // Kein Hauptgerät unter dieser EUDI bekannt — dieses Gerät übernimmt.
       await setMainDevice(identity.aregolandId);
     }
+    // 1329: Race-Guard nach dem await. Wenn zwischenzeitlich der Auto-Reset-
+    // oder Anti-Theft-Pfad gelaufen ist (WS account_deleted / HTTP 410 /
+    // /identity/report-stolen → wipeLocalAccount → localStorage.clear),
+    // ist Identity/EUDI lokal weg — Marker dann NICHT setzen, sonst überlebt
+    // er den Cleanup als einziger aregoland_*-Eintrag (Tester-Befund 1315).
+    const current = loadIdentity();
+    if (!current || current.aregolandId !== identity.aregolandId || getEudiHash() !== eudi) return;
     localStorage.setItem(MAIN_DEVICE_INIT_MARKER, '1');
   } catch {
     // Server-Fehler — beim nächsten App-Start wird's nochmal probiert.
