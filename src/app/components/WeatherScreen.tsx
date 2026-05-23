@@ -3,33 +3,14 @@ import { useTranslation } from 'react-i18next';
 import * as DropdownMenu from '@radix-ui/react-dropdown-menu';
 import {
   ChevronDown,
-  GripVertical,
   Home,
   Locate,
   MapPin,
   Search,
-  SlidersHorizontal,
   Trash2,
   X,
 } from 'lucide-react';
-import {
-  DndContext,
-  PointerSensor,
-  TouchSensor,
-  closestCenter,
-  useSensor,
-  useSensors,
-  type DragEndEvent,
-} from '@dnd-kit/core';
-import {
-  SortableContext,
-  arrayMove,
-  useSortable,
-  verticalListSortingStrategy,
-} from '@dnd-kit/sortable';
-import { CSS } from '@dnd-kit/utilities';
 import AppHeader from './AppHeader';
-import Toggle from './Toggle';
 import { loadIdentity } from '@/app/auth/identity';
 import {
   type WeatherLocation,
@@ -40,10 +21,7 @@ import {
   type ClimateSnapshot,
   type ClimateScenario,
   type WeatherValueId,
-  type WeatherViewItem,
   loadWeatherView,
-  saveWeatherView,
-  resetWeatherView,
   loadLocations,
   saveLocations,
   getActiveLocationId,
@@ -174,10 +152,11 @@ export default function WeatherScreen({
   const [searchKind, setSearchKind] = useState<'home' | 'manual'>('manual');
   const searchAbortRef = useRef<AbortController | null>(null);
 
-  // Aufgabe 1321 — welche Werte der Nutzer sehen will und in welcher Reihenfolge.
+  // Aufgabe 1321 / 1326 — welche Werte der Nutzer sehen will und in welcher
+  // Reihenfolge. Wird seit 1326 ausschließlich im Startbildschirm-Settings
+  // gepflegt; hier nur gelesen.
   const aregolandId = useMemo(() => loadIdentity()?.aregolandId ?? null, []);
-  const [view, setView] = useState<WeatherViewItem[]>(() => loadWeatherView(aregolandId));
-  const [viewSheetOpen, setViewSheetOpen] = useState(false);
+  const [view, setView] = useState(() => loadWeatherView(aregolandId));
 
   const active = useMemo(
     () => locations.find((l) => l.id === activeId) ?? locations[0] ?? null,
@@ -404,14 +383,6 @@ export default function WeatherScreen({
               >
                 <Locate size={18} />
                 <span className="font-medium">{t('weather.useGps')}</span>
-              </DropdownMenu.Item>
-              <DropdownMenu.Separator className="h-px bg-gray-700 my-1" />
-              <DropdownMenu.Item
-                onClick={() => setViewSheetOpen(true)}
-                className="group flex items-center gap-3 px-3 py-2.5 text-sm text-gray-200 rounded-lg hover:bg-blue-600 hover:text-white outline-none cursor-pointer transition-colors"
-              >
-                <SlidersHorizontal size={18} />
-                <span className="font-medium">{t('weather.customizeView')}</span>
               </DropdownMenu.Item>
             </DropdownMenu.Content>
           ),
@@ -681,19 +652,6 @@ export default function WeatherScreen({
           );
         })()}
       </div>
-
-      {/* Ansicht-anpassen-Sheet (Aufgabe 1321) */}
-      {viewSheetOpen && (
-        <ViewConfigSheet
-          view={view}
-          onChange={(next) => {
-            setView(next);
-            saveWeatherView(aregolandId, next);
-          }}
-          onReset={() => setView(resetWeatherView(aregolandId))}
-          onClose={() => setViewSheetOpen(false)}
-        />
-      )}
 
       {/* Such-Modal */}
       {searchOpen && (
@@ -1488,146 +1446,6 @@ function renderClimate({
         </div>
       )}
     </section>
-  );
-}
-
-// ── Ansicht-anpassen-Sheet (Aufgabe 1321) ─────────────────────────────────
-// Bottom-Sheet auf Mobile / zentriertes Modal auf Desktop. Nutzer aktiviert
-// pro Wert einen Schalter und sortiert die Reihenfolge per Drag-Handle (dnd-kit
-// Pointer/Touch-Sensoren, identisch zum Pattern in SpacesScreen).
-
-interface ViewConfigSheetProps {
-  view: WeatherViewItem[];
-  onChange: (next: WeatherViewItem[]) => void;
-  onReset: () => void;
-  onClose: () => void;
-}
-
-function ViewConfigSheet({ view, onChange, onReset, onClose }: ViewConfigSheetProps) {
-  const { t } = useTranslation();
-  const sensors = useSensors(
-    useSensor(PointerSensor, { activationConstraint: { distance: 6 } }),
-    useSensor(TouchSensor, { activationConstraint: { delay: 200, tolerance: 5 } }),
-  );
-
-  const handleDragEnd = (event: DragEndEvent) => {
-    const { active, over } = event;
-    if (!over || active.id === over.id) return;
-    const oldIndex = view.findIndex((v) => v.id === active.id);
-    const newIndex = view.findIndex((v) => v.id === over.id);
-    if (oldIndex < 0 || newIndex < 0) return;
-    onChange(arrayMove(view, oldIndex, newIndex));
-  };
-
-  const toggle = (id: WeatherValueId) => {
-    onChange(view.map((v) => (v.id === id ? { ...v, visible: !v.visible } : v)));
-  };
-
-  return (
-    <div
-      className="fixed inset-0 bg-black/70 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4"
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="weather-view-sheet-title"
-      onClick={onClose}
-    >
-      <div
-        className="bg-gray-900 rounded-t-2xl sm:rounded-2xl shadow-2xl border-t sm:border border-gray-700 max-w-md w-full max-h-[85vh] flex flex-col overflow-hidden"
-        onClick={(e) => e.stopPropagation()}
-      >
-        <div className="flex items-center justify-between px-4 py-3 border-b border-gray-800">
-          <h2 id="weather-view-sheet-title" className="text-base font-bold text-white">
-            {t('weather.viewSheetTitle')}
-          </h2>
-          <button
-            onClick={onClose}
-            aria-label={t('common.close')}
-            className="p-2 -mr-2 rounded-full text-gray-400 hover:text-white hover:bg-white/10 focus-visible:ring-2 focus-visible:ring-blue-500 min-h-[44px] min-w-[44px] flex items-center justify-center"
-          >
-            <X size={18} aria-hidden="true" />
-          </button>
-        </div>
-        <p className="px-4 py-2 text-xs text-gray-400 leading-relaxed">
-          {t('weather.viewSheetHint')}
-        </p>
-        <DndContext
-          sensors={sensors}
-          collisionDetection={closestCenter}
-          onDragEnd={handleDragEnd}
-        >
-          <SortableContext items={view.map((v) => v.id)} strategy={verticalListSortingStrategy}>
-            <ul className="flex-1 overflow-y-auto px-2 py-2 space-y-1">
-              {view.map((item) => (
-                <ViewConfigRow key={item.id} item={item} onToggle={() => toggle(item.id)} />
-              ))}
-            </ul>
-          </SortableContext>
-        </DndContext>
-        <div className="border-t border-gray-800 p-3 flex items-center justify-between gap-3">
-          <button
-            type="button"
-            onClick={onReset}
-            className="px-3 py-2 text-xs text-gray-300 hover:text-white rounded-lg hover:bg-white/5 focus-visible:ring-2 focus-visible:ring-blue-500 min-h-[44px]"
-          >
-            {t('weather.viewSheetReset')}
-          </button>
-          <button
-            type="button"
-            onClick={onClose}
-            className="px-4 py-2 bg-blue-600 hover:bg-blue-500 text-white rounded-xl text-sm font-medium focus-visible:ring-2 focus-visible:ring-blue-500 min-h-[44px]"
-          >
-            {t('weather.viewSheetDone')}
-          </button>
-        </div>
-      </div>
-    </div>
-  );
-}
-
-interface ViewConfigRowProps {
-  item: WeatherViewItem;
-  onToggle: () => void;
-}
-
-function ViewConfigRow({ item, onToggle }: ViewConfigRowProps) {
-  const { t } = useTranslation();
-  const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
-    id: item.id,
-  });
-  const style = {
-    transform: CSS.Transform.toString(transform),
-    transition,
-    zIndex: isDragging ? 50 : undefined,
-    opacity: isDragging ? 0.95 : 1,
-  };
-  const label = t(`weather.valueLabel.${item.id}`);
-  return (
-    <li
-      ref={setNodeRef}
-      style={style}
-      className={`flex items-center gap-2 px-2 py-2 rounded-xl ${
-        isDragging ? 'bg-gray-700' : 'bg-gray-800/50'
-      } border border-gray-700/60 min-h-[56px]`}
-    >
-      <button
-        type="button"
-        {...attributes}
-        {...listeners}
-        aria-label={t('weather.viewSheetDragHandle')}
-        className="p-2 -ml-2 text-gray-400 hover:text-gray-200 cursor-grab active:cursor-grabbing touch-none focus-visible:ring-2 focus-visible:ring-blue-500 rounded min-h-[44px] min-w-[44px] flex items-center justify-center"
-      >
-        <GripVertical size={18} aria-hidden="true" />
-      </button>
-      <span className="flex-1 text-sm font-medium text-gray-100 truncate">{label}</span>
-      <Toggle
-        tone="green"
-        checked={item.visible}
-        onChange={onToggle}
-        aria-label={t(item.visible ? 'weather.viewSheetHideValue' : 'weather.viewSheetShowValue', {
-          name: label,
-        })}
-      />
-    </li>
   );
 }
 
