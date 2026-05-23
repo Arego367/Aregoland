@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useMemo } from "react";
 import { motion, AnimatePresence } from "motion/react";
 import { Calendar, Users, LayoutGrid, HeartHandshake, Cloud, Globe, ShieldCheck } from "lucide-react";
 import { useTranslation } from 'react-i18next';
@@ -12,6 +12,7 @@ import {
   type WeatherLocation,
   type WeatherSnapshot,
 } from "@/app/lib/weather";
+import { loadDashboardTilePrefs, type DashboardTileId, type DashboardTilePref } from "@/app/lib/dashboard-tiles";
 import AppHeader from "./AppHeader";
 
 interface DashboardScreenProps {
@@ -87,46 +88,39 @@ export default function DashboardScreen({ onNavigate, onOpenProfile, onOpenQRCod
     setTimeout(() => window.dispatchEvent(new CustomEvent("aregoland-open-fsk")), 0);
   };
   const { t } = useTranslation();
-  const TILES = [
-    {
-      id: "menschen",
-      label: t('dashboard.menschen'),
-      icon: Users,
-      color: "bg-pink-600",
-    },
-    {
-      id: "calendar",
-      label: t('dashboard.calendar'),
-      icon: Calendar,
-      color: "bg-purple-600",
-    },
-    {
-      id: "community",
-      label: t('dashboard.spacesLabel'),
-      icon: LayoutGrid,
-      color: "bg-orange-600",
-    },
-    {
-      id: "world",
-      label: t('dashboard.world'),
-      icon: Globe,
-      color: "bg-emerald-600",
-      disabled: true,
-    },
-    {
-      id: "discover",
-      label: t('dashboard.discover'),
-      icon: HeartHandshake,
-      color: "bg-indigo-600",
-    },
-    {
-      id: "cloud",
-      label: t('dashboard.cloud'),
-      icon: Cloud,
-      color: "bg-teal-600",
-      disabled: false,
-    },
-  ];
+
+  // 1322: Sichtbarkeit und Reihenfolge der Kacheln werden in „Mein Konto →
+  // Einstellungen → Startbildschirm" gepflegt und in localStorage gespeichert.
+  // Default = alle sichtbar, Reihenfolge wie unten in TILE_CATALOG.
+  const [tilePrefs, setTilePrefs] = useState<DashboardTilePref[]>(() => loadDashboardTilePrefs());
+  useEffect(() => {
+    const apply = () => setTilePrefs(loadDashboardTilePrefs());
+    window.addEventListener("aregoland-dashboard-tiles-changed", apply);
+    window.addEventListener("storage", apply);
+    return () => {
+      window.removeEventListener("aregoland-dashboard-tiles-changed", apply);
+      window.removeEventListener("storage", apply);
+    };
+  }, []);
+
+  const TILE_CATALOG: Record<DashboardTileId, { label: string; icon: typeof Users; color: string; disabled?: boolean }> = {
+    menschen: { label: t('dashboard.menschen'), icon: Users, color: "bg-pink-600" },
+    calendar: { label: t('dashboard.calendar'), icon: Calendar, color: "bg-purple-600" },
+    community: { label: t('dashboard.spacesLabel'), icon: LayoutGrid, color: "bg-orange-600" },
+    world: { label: t('dashboard.world'), icon: Globe, color: "bg-emerald-600", disabled: true },
+    discover: { label: t('dashboard.discover'), icon: HeartHandshake, color: "bg-indigo-600" },
+    cloud: { label: t('dashboard.cloud'), icon: Cloud, color: "bg-teal-600" },
+  };
+
+  const TILES = useMemo(
+    () =>
+      tilePrefs
+        .filter((p) => p.visible)
+        .map((p) => ({ id: p.id, ...TILE_CATALOG[p.id] })),
+    // TILE_CATALOG hängt nur von t() ab, das sich bei Sprach-Wechsel ändert
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [tilePrefs, t],
+  );
 
   return (
     <div className="flex flex-col h-screen w-full bg-gray-900 text-white font-sans overflow-hidden">

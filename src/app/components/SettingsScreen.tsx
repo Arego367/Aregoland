@@ -1,6 +1,6 @@
 import { useState, useEffect, useMemo, useRef, useCallback } from "react";
 import { useTranslation } from 'react-i18next';
-import { Bell, Shield, ChevronRight, Smartphone, Trash2, Baby, Lock, X, HardDrive, Download, Upload, Check, Loader2, RefreshCw, AlertTriangle, FileText, Users, Calendar, LayoutGrid, Globe, HeartHandshake, Euro, Info, Ban, Search } from "lucide-react";
+import { Bell, Shield, ChevronRight, Smartphone, Trash2, Baby, Lock, X, HardDrive, Download, Upload, Check, Loader2, RefreshCw, AlertTriangle, FileText, Users, Calendar, LayoutGrid, LayoutDashboard, Globe, HeartHandshake, Euro, Info, Ban, Search } from "lucide-react";
 import * as AlertDialog from "@radix-ui/react-alert-dialog";
 import AppHeader from "./AppHeader";
 import { loadIdentity } from "@/app/auth/identity";
@@ -15,6 +15,7 @@ import { listSpaceBansForUser, type SpaceBan } from "@/app/lib/space-bans";
 import AppSettingsTab from "./settings/AppSettingsTab";
 import AppLockTab from "./settings/AppLockTab";
 import NotificationsTab from "./settings/NotificationsTab";
+import StartScreenSettingsTab from "./settings/StartScreenSettingsTab";
 import PrivacyTab from "./settings/PrivacyTab";
 import FskTab from "./settings/FskTab";
 import StorageTab from "./settings/StorageTab";
@@ -41,7 +42,7 @@ interface SettingsScreenProps {
 }
 
 export default function SettingsScreen({ onBack, onResetAccount, onOpenBedienung, onFskUpdated, onExitFskDeepLink, onOpenProfile, onOpenQRCode, onOpenHelp }: SettingsScreenProps) {
-  const [activeSubmenu, setActiveSubmenu] = useState<"main" | "app" | "privacy" | "appLock" | "storage" | "family" | "notifications" | "fsk" | "backup" | "devices" | "profiles" | "module">("main");
+  const [activeSubmenu, setActiveSubmenu] = useState<"main" | "app" | "privacy" | "appLock" | "storage" | "family" | "notifications" | "fsk" | "backup" | "devices" | "profiles" | "module" | "startScreen">("main");
   const [moduleSubmenuId, setModuleSubmenuId] = useState<ModuleSettingsId | null>(null);
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
@@ -95,6 +96,7 @@ export default function SettingsScreen({ onBack, onResetAccount, onOpenBedienung
     onOpenSearch: openSearchFromSub,
   };
   if (activeSubmenu === "app") return <AppSettingsTab onBack={goMain} {...subHeaderProps} />;
+  if (activeSubmenu === "startScreen") return <StartScreenSettingsTab onBack={goMain} {...subHeaderProps} />;
   if (activeSubmenu === "notifications") return <NotificationsTab onBack={goMain} t={t} {...subHeaderProps} />;
   if (activeSubmenu === "privacy") return <PrivacyTab onBack={goMain} t={t} {...subHeaderProps} />;
   if (activeSubmenu === "appLock") return <AppLockTab onBack={goMain} {...subHeaderProps} />;
@@ -290,7 +292,7 @@ export default function SettingsScreen({ onBack, onResetAccount, onOpenBedienung
           )}
 
           {/* Gruppe 3: App */}
-          {groupVisible([t('settings.appSettings'), t('settings.notifications'), t('dashboard.menschen'), t('dashboard.calendar'), t('dashboard.spacesLabel'), t('dashboard.world'), t('dashboard.discover'), t('dashboard.pay'), t('dashboard.cloud')]) && (
+          {groupVisible([t('settings.appSettings'), t('settings.notifications'), t('startScreen.tabTitle'), t('dashboard.menschen'), t('dashboard.calendar'), t('dashboard.spacesLabel'), t('dashboard.world'), t('dashboard.discover'), t('dashboard.pay'), t('dashboard.cloud')]) && (
           <div>
             <h3 className="text-xs font-bold text-gray-500 uppercase tracking-wider px-2 mb-2">{t('settings.groupApp')}</h3>
             <div className="bg-gray-800/50 rounded-2xl overflow-hidden border border-gray-700/50">
@@ -319,6 +321,21 @@ export default function SettingsScreen({ onBack, onResetAccount, onOpenBedienung
                     <Bell size={20} />
                   </div>
                   <span className="font-medium">{t('settings.notifications')}</span>
+                </div>
+                <ChevronRight size={20} className="text-gray-500" />
+              </button>
+              )}
+
+              {rowVisible(t('startScreen.tabTitle')) && (
+              <button
+                onClick={() => setActiveSubmenu("startScreen")}
+                className="w-full flex items-center justify-between p-4 hover:bg-gray-800 transition-colors border-b border-gray-700/50 last:border-0"
+              >
+                <div className="flex items-center gap-3">
+                  <div className="bg-cyan-500/20 p-2 rounded-lg text-cyan-400">
+                    <LayoutDashboard size={20} />
+                  </div>
+                  <span className="font-medium">{t('startScreen.tabTitle')}</span>
                 </div>
                 <ChevronRight size={20} className="text-gray-500" />
               </button>

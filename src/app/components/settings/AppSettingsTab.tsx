@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef, useCallback, type ComponentType } from "react";
 import { useTranslation } from 'react-i18next';
-import { Moon, Sun, ChevronDown, Check, Eye, EyeOff, Globe, LayoutGrid, Calendar, Users, HeartHandshake, Cloud } from "lucide-react";
+import { Moon, Sun, ChevronDown, Check, Eye, EyeOff, Globe } from "lucide-react";
 import { motion, AnimatePresence } from "motion/react";
 import { loadContacts } from "@/app/auth/contacts";
 import { getLiveKitNodeUrl, setLiveKitNodeUrl } from "@/app/lib/call-manager";
@@ -38,7 +38,7 @@ const LANGUAGES = [
 
 type IconType = ComponentType<{ size?: number | string }>;
 
-type SectionKey = "start" | "appearance" | "online" | "lang" | null;
+type SectionKey = "appearance" | "online" | "lang" | null;
 
 type DropdownOption = {
   id: string;
@@ -170,9 +170,6 @@ function SettingsDropdown({
   );
 }
 
-function iconBadgeBlue(Icon: IconType) {
-  return <div className="bg-blue-500/20 p-2 rounded-lg text-blue-400"><Icon size={18} /></div>;
-}
 function iconBadgeIndigo(Icon: IconType) {
   return <div className="bg-indigo-500/20 p-2 rounded-lg text-indigo-400"><Icon size={18} /></div>;
 }
@@ -207,29 +204,6 @@ export default function AppSettingsTab({ onBack, onOpenProfile, onOpenQRCode, on
   const [darkMode, setDarkMode] = useState(() => localStorage.getItem('aregoland_dark_mode') !== 'false');
   const [livekitNodeUrl, setLivekitNodeUrlState] = useState(() => getLiveKitNodeUrl() ?? '');
   const [showOnlineStatus, setShowOnlineStatus] = useState(() => localStorage.getItem("aregoland_hide_online") === "false");
-  const [startScreen, setStartScreen] = useState("dashboard");
-
-  useEffect(() => {
-    const savedStartScreen = localStorage.getItem("aregoland_start_screen");
-    if (savedStartScreen) {
-      const migrationMap: Record<string, string> = {
-        community: "spaces",
-        chatList: "menschen",
-        chats: "menschen",
-        people: "menschen",
-        contacts: "menschen",
-        calls: "menschen",
-      };
-      const mapped = migrationMap[savedStartScreen] ?? savedStartScreen;
-      if (mapped !== savedStartScreen) localStorage.setItem("aregoland_start_screen", mapped);
-      setStartScreen(mapped);
-    }
-  }, []);
-
-  const handleStartScreenChange = (screenId: string) => {
-    setStartScreen(screenId);
-    localStorage.setItem("aregoland_start_screen", screenId);
-  };
 
   const applyDarkMode = (dark: boolean) => {
     setDarkMode(dark);
@@ -259,16 +233,6 @@ export default function AppSettingsTab({ onBack, onOpenProfile, onOpenQRCode, on
     i18n.changeLanguage(lang.code);
     localStorage.setItem('aregoland_language', lang.code);
   };
-
-  const startScreenOptions: DropdownOption[] = [
-    { id: "dashboard", label: t('settings.dashboardDefault'), leading: iconBadgeBlue(LayoutGrid) },
-    { id: "menschen", label: t('dashboard.menschen'), leading: iconBadgeBlue(Users) },
-    { id: "calendar", label: t('dashboard.calendar'), leading: iconBadgeBlue(Calendar) },
-    { id: "spaces", label: t('dashboard.spacesLabel'), leading: iconBadgeBlue(LayoutGrid) },
-    { id: "connect", label: t('dashboard.discover'), leading: iconBadgeBlue(HeartHandshake) },
-    { id: "cloud", label: t('dashboard.cloud'), leading: iconBadgeBlue(Cloud) },
-    { id: "world", label: t('dashboard.world'), leading: iconBadgeBlue(Globe), disabled: true, disabledHint: "(bald)" },
-  ];
 
   const appearanceOptions: DropdownOption[] = [
     { id: "light", label: t('settings.appearanceLight'), leading: iconBadgeAmber(Sun) },
@@ -300,17 +264,6 @@ export default function AppSettingsTab({ onBack, onOpenProfile, onOpenQRCode, on
 
       <div className="flex-1 overflow-y-auto p-4">
         <div className="space-y-6 max-w-lg mx-auto">
-
-          <SettingsDropdown
-            title={t('settings.startScreen')}
-            description={t('settings.startScreenDesc')}
-            options={startScreenOptions}
-            currentId={startScreen}
-            onChange={(id) => { handleStartScreenChange(id); setOpenSection(null); }}
-            isOpen={openSection === 'start'}
-            onToggle={() => toggleSection('start')}
-            searchable
-          />
 
           <SettingsDropdown
             title={t('settings.appearance')}

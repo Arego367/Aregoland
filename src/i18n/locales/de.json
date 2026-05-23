@@ -881,6 +881,16 @@
     "storageManageLinkDesc": "Zusatz-Speicher buchen oder ändern unter Abo & Zahlung.",
     "dangerZoneMoreInfo": "Mehr Infos zum Löschen"
   },
+  "startScreen": {
+    "tabTitle": "Startbildschirm",
+    "worldDisabledHint": "(bald)",
+    "tilesTitle": "Dashboard-Kacheln",
+    "tilesDesc": "Lege fest, welche Kacheln auf dem Dashboard angezeigt werden und in welcher Reihenfolge. Schalter setzt sichtbar/versteckt, Griff zum Ziehen ändert die Reihenfolge.",
+    "tilesReset": "Auf Standard zurücksetzen",
+    "dragHandle": "{{name}} verschieben",
+    "showTile": "{{name}} anzeigen",
+    "hideTile": "{{name}} ausblenden"
+  },
   "calendar": {
     "title": "Alltag",
     "today": "Heute",
