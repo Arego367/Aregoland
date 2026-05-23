@@ -13,11 +13,13 @@
 const GEOCODING_URL = 'https://geocoding-api.open-meteo.com/v1/search';
 const FORECAST_URL = 'https://api.open-meteo.com/v1/forecast';
 const AIR_QUALITY_URL = 'https://air-quality-api.open-meteo.com/v1/air-quality';
+const MARINE_URL = 'https://marine-api.open-meteo.com/v1/marine';
 
 const STORAGE_LOCATIONS = 'aregoland_weather_locations';
 const STORAGE_ACTIVE = 'aregoland_weather_active_id';
 const STORAGE_CACHE_PREFIX = 'aregoland_weather_cache_';
 const STORAGE_AIR_CACHE_PREFIX = 'aregoland_air_cache_';
+const STORAGE_MARINE_CACHE_PREFIX = 'aregoland_marine_cache_';
 
 // ── Native-Widget-Brücke (Aufgabe 1311) ────────────────────────────────────
 // Wenn die App in der nativen Hülle läuft, pflegt sie ein Homescreen-Widget.
@@ -147,6 +149,53 @@ export interface AirQualitySnapshot {
   pollen: PollenCurrent;
 }
 
+// ── Marine (Aufgabe 1316) ──────────────────────────────────────────────────
+// Dritter Open-Meteo-Endpoint (marine-api.open-meteo.com). Liefert Wellengang,
+// Wassertemperatur (sea_surface_temperature) und stündliche Meeresspiegel-Höhe
+// (sea_level_height_msl), aus der wir lokale Hoch- und Niedrigwasser-Zeiten
+// herauslesen. Open-Meteo bietet keinen direkten Tide-High/Low-Endpoint —
+// die Extremstellen-Erkennung läuft im Client.
+//
+// Für Binnenland-Koordinaten liefert die API null/leere Werte. Das UI rendert
+// dann gar nichts — Auto-Detect Küstennähe ohne separaten Lookup.
+
+export interface MarineCurrent {
+  /** Signifikante Wellenhöhe (m). null wenn kein Meer in der Nähe. */
+  waveHeight: number | null;
+  /** Wellen-Anlauf-Richtung in Grad (0=N, 90=O). null wenn kein Meer. */
+  waveDirection: number | null;
+  /** Wellen-Periode (s). */
+  wavePeriod: number | null;
+  /** Wind-Wellen-Höhe (m) — vom lokalen Wind erzeugter Wellenanteil. */
+  windWaveHeight: number | null;
+  windWaveDirection: number | null;
+  windWavePeriod: number | null;
+  /** Schwell-Wellen-Höhe (m) — Dünung aus entfernten Wind-Feldern. */
+  swellWaveHeight: number | null;
+  swellWaveDirection: number | null;
+  swellWavePeriod: number | null;
+  /** Wassertemperatur (°C) an der Oberfläche. null abseits der Küste. */
+  seaSurfaceTemperature: number | null;
+  /** Zeitstempel der gemessenen Werte (ISO). */
+  time: string;
+}
+
+export interface TideEvent {
+  /** ISO-Zeitstempel des Extremums. */
+  time: string;
+  /** Meeresspiegel-Höhe gegen MSL (m). */
+  height: number;
+  /** Hoch- oder Niedrigwasser. */
+  kind: 'high' | 'low';
+}
+
+export interface MarineSnapshot {
+  fetchedAt: number;
+  current: MarineCurrent;
+  /** Bevorstehende Hoch-/Niedrigwasser, chronologisch sortiert. Leer wenn keine Daten. */
+  tides: TideEvent[];
+}
+
 // ── Storage ────────────────────────────────────────────────────────────────
 
 export function loadLocations(): WeatherLocation[] {
@@ -218,6 +267,8 @@ export function removeLocation(id: string): void {
   const list = loadLocations().filter((l) => l.id !== id);
   saveLocations(list);
   localStorage.removeItem(STORAGE_CACHE_PREFIX + id);
+  localStorage.removeItem(STORAGE_AIR_CACHE_PREFIX + id);
+  localStorage.removeItem(STORAGE_MARINE_CACHE_PREFIX + id);
   if (getActiveLocationId() === id) setActiveLocationId(list[0]?.id ?? null);
 }
 
@@ -420,6 +471,141 @@ export async function refreshAirQuality(loc: WeatherLocation): Promise<AirQualit
   return snap;
 }
 
+// ── Marine-Cache ───────────────────────────────────────────────────────────
+
+export function loadCachedMarine(locationId: string): MarineSnapshot | null {
+  try {
+    const raw = localStorage.getItem(STORAGE_MARINE_CACHE_PREFIX + locationId);
+    if (!raw) return null;
+    return JSON.parse(raw) as MarineSnapshot;
+  } catch {
+    return null;
+  }
+}
+
+function saveCachedMarine(locationId: string, snap: MarineSnapshot): void {
+  localStorage.setItem(STORAGE_MARINE_CACHE_PREFIX + locationId, JSON.stringify(snap));
+  window.dispatchEvent(
+    new CustomEvent('aregoland-marine-snapshot-changed', { detail: { locationId } }),
+  );
+}
+
+/**
+ * Aktuellen Wellengang, Wassertemperatur und die nächsten Hoch-/Niedrigwasser
+ * für einen Standort holen. Endpoint: marine-api.open-meteo.com.
+ * Für Binnenland-Koordinaten liefert die API null-Werte — der Aufrufer kann
+ * anhand von waveHeight === null && seaSurfaceTemperature === null entscheiden,
+ * die Sektion auszublenden.
+ */
+export async function fetchMarine(
+  latitude: number,
+  longitude: number,
+  signal?: AbortSignal,
+): Promise<MarineSnapshot> {
+  const url = new URL(MARINE_URL);
+  url.searchParams.set('latitude', latitude.toString());
+  url.searchParams.set('longitude', longitude.toString());
+  url.searchParams.set(
+    'current',
+    [
+      'wave_height',
+      'wave_direction',
+      'wave_period',
+      'wind_wave_height',
+      'wind_wave_direction',
+      'wind_wave_period',
+      'swell_wave_height',
+      'swell_wave_direction',
+      'swell_wave_period',
+      'sea_surface_temperature',
+    ].join(','),
+  );
+  url.searchParams.set('hourly', 'sea_level_height_msl');
+  url.searchParams.set('forecast_days', '2');
+  url.searchParams.set('timezone', 'auto');
+  const res = await fetch(url.toString(), { signal });
+  if (!res.ok) throw new Error("Marine HTTP " + res.status);
+  const data = await res.json();
+
+  const cur = data.current ?? {};
+  const current: MarineCurrent = {
+    waveHeight: cur.wave_height ?? null,
+    waveDirection: cur.wave_direction ?? null,
+    wavePeriod: cur.wave_period ?? null,
+    windWaveHeight: cur.wind_wave_height ?? null,
+    windWaveDirection: cur.wind_wave_direction ?? null,
+    windWavePeriod: cur.wind_wave_period ?? null,
+    swellWaveHeight: cur.swell_wave_height ?? null,
+    swellWaveDirection: cur.swell_wave_direction ?? null,
+    swellWavePeriod: cur.swell_wave_period ?? null,
+    seaSurfaceTemperature: cur.sea_surface_temperature ?? null,
+    time: cur.time ?? '',
+  };
+
+  const tides = extractTideEvents(
+    data.hourly?.time ?? [],
+    data.hourly?.sea_level_height_msl ?? [],
+  );
+
+  return { fetchedAt: Date.now(), current, tides };
+}
+
+/** Marine-Daten holen + cachen. */
+export async function refreshMarine(loc: WeatherLocation): Promise<MarineSnapshot> {
+  const snap = await fetchMarine(loc.latitude, loc.longitude);
+  saveCachedMarine(loc.id, snap);
+  return snap;
+}
+
+// ── Gezeiten-Erkennung ─────────────────────────────────────────────────────
+// Open-Meteo liefert keinen direkten Hoch-/Niedrigwasser-Endpoint. Wir scannen
+// die stündliche sea_level_height_msl-Reihe nach lokalen Extremstellen:
+// h[i] > h[i-1] und h[i] > h[i+1] → Hochwasser; umgekehrt → Niedrigwasser.
+// Auflösung ist stündlich (genau genug für Anzeige im Wetter-Screen).
+
+function extractTideEvents(times: string[], heights: (number | null)[]): TideEvent[] {
+  const events: TideEvent[] = [];
+  const nowMs = Date.now();
+  for (let i = 1; i < heights.length - 1; i++) {
+    const prev = heights[i - 1];
+    const cur = heights[i];
+    const next = heights[i + 1];
+    if (typeof prev !== 'number' || typeof cur !== 'number' || typeof next !== 'number') continue;
+    const t = times[i];
+    if (!t) continue;
+    const tMs = new Date(t).getTime();
+    if (Number.isFinite(tMs) && tMs < nowMs - 60 * 60 * 1000) continue;
+    if (cur > prev && cur > next) {
+      events.push({ time: t, height: cur, kind: 'high' });
+    } else if (cur < prev && cur < next) {
+      events.push({ time: t, height: cur, kind: 'low' });
+    }
+  }
+  return events;
+}
+
+/** Wellen-Richtung (Grad) auf 8-Punkt-Windrose mappen. */
+export type CompassDirection = 'N' | 'NE' | 'E' | 'SE' | 'S' | 'SW' | 'W' | 'NW';
+
+export function compassDirection(degrees: number): CompassDirection {
+  const d = ((degrees % 360) + 360) % 360;
+  if (d < 22.5 || d >= 337.5) return 'N';
+  if (d < 67.5) return 'NE';
+  if (d < 112.5) return 'E';
+  if (d < 157.5) return 'SE';
+  if (d < 202.5) return 'S';
+  if (d < 247.5) return 'SW';
+  if (d < 292.5) return 'W';
+  return 'NW';
+}
+
+/** Heuristik: ob am Standort sinnvolle Marine-Daten vorliegen. */
+export function hasMarineData(snap: MarineSnapshot | null): boolean {
+  if (!snap) return false;
+  return snap.current.waveHeight !== null || snap.current.seaSurfaceTemperature !== null;
+}
+
+
 // ── European AQI Stufen ───────────────────────────────────────────────────
 // Skala der European Environment Agency:
 //   0–20  gut, 20–40 mäßig, 40–60 belastet, 60–80 schlecht, 80–100 sehr schlecht,
@@ -515,6 +701,13 @@ export function startPolling(locationId: string): void {
       // Air-Quality-Endpoint deckt nicht jede Region (entlegene See-/Polregionen) —
       // Fehler still mitloggen, aber nicht eskalieren.
       console.warn('[weather] air-quality refresh failed', locationId, err);
+    }
+    try {
+      await refreshMarine(loc);
+    } catch (err) {
+      // Marine-Endpoint liefert für Binnenland einfach null-Werte; Netzfehler
+      // hier still loggen, ohne den Tick zu kippen.
+      console.warn('[weather] marine refresh failed', locationId, err);
     }
   };
 

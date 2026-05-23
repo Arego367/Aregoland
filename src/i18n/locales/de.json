@@ -224,7 +224,31 @@
       "title": "Noch kein Standort",
       "body": "Wähle deine Heimat, gib eine Stadt ein oder hole dein aktuelles Wetter per GPS. Aregoland speichert keine Standort-Daten auf dem Server."
     },
-    "privacyNote": "Dein Standort bleibt lokal auf deinem Gerät. Anfragen gehen direkt an Open-Meteo, der Aregoland-Server sieht weder den Ort noch deine Anfrage."
+    "privacyNote": "Dein Standort bleibt lokal auf deinem Gerät. Anfragen gehen direkt an Open-Meteo, der Aregoland-Server sieht weder den Ort noch deine Anfrage.",
+    "waterSection": "Wasser",
+    "waveHeight": "Wellenhöhe",
+    "waveDirection": "Wellen-Richtung",
+    "wavePeriod": "Wellen-Periode",
+    "seaSurfaceTemperature": "Wassertemperatur",
+    "tideTitle": "Gezeiten",
+    "tide": {
+      "high": "Hochwasser",
+      "low": "Niedrigwasser"
+    },
+    "waterDetailShow": "Wellen-Details anzeigen",
+    "waterDetailHide": "Wellen-Details ausblenden",
+    "windWaves": "Wind-Wellen",
+    "swellWaves": "Schwell-Wellen (Dünung)",
+    "compass": {
+      "N": "Nord",
+      "NE": "Nordost",
+      "E": "Ost",
+      "SE": "Südost",
+      "S": "Süd",
+      "SW": "Südwest",
+      "W": "West",
+      "NW": "Nordwest"
+    }
   },
   "chatList": {
     "title": "Post"

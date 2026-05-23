@@ -8,6 +8,7 @@ import {
   type WeatherSnapshot,
   type GeocodingHit,
   type AirQualitySnapshot,
+  type MarineSnapshot,
   loadLocations,
   saveLocations,
   getActiveLocationId,
@@ -18,6 +19,10 @@ import {
   refreshLocation,
   loadCachedAirQuality,
   refreshAirQuality,
+  loadCachedMarine,
+  refreshMarine,
+  hasMarineData,
+  compassDirection,
   geocode,
   getCurrentPosition,
   startPolling,
@@ -44,6 +49,24 @@ function formatHour(iso: string): string {
   try {
     const d = new Date(iso);
     return d.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
+  } catch {
+    return iso;
+  }
+}
+
+function formatTideTime(iso: string): string {
+  if (!iso) return '—';
+  try {
+    const d = new Date(iso);
+    const now = new Date();
+    const sameDay =
+      d.getFullYear() === now.getFullYear() &&
+      d.getMonth() === now.getMonth() &&
+      d.getDate() === now.getDate();
+    const time = d.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
+    if (sameDay) return time;
+    const day = d.toLocaleDateString('de-DE', { weekday: 'short' });
+    return `${day} ${time}`;
   } catch {
     return iso;
   }
@@ -95,6 +118,8 @@ export default function WeatherScreen({
   const [snapshot, setSnapshot] = useState<WeatherSnapshot | null>(null);
   const [airSnapshot, setAirSnapshot] = useState<AirQualitySnapshot | null>(null);
   const [airDetailOpen, setAirDetailOpen] = useState(false);
+  const [marineSnapshot, setMarineSnapshot] = useState<MarineSnapshot | null>(null);
+  const [marineDetailOpen, setMarineDetailOpen] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [searchOpen, setSearchOpen] = useState(false);
@@ -130,12 +155,15 @@ export default function WeatherScreen({
     if (!active) {
       setSnapshot(null);
       setAirSnapshot(null);
+      setMarineSnapshot(null);
       return;
     }
     const cached = loadCachedSnapshot(active.id);
     setSnapshot(cached);
     const cachedAir = loadCachedAirQuality(active.id);
     setAirSnapshot(cachedAir);
+    const cachedMarine = loadCachedMarine(active.id);
+    setMarineSnapshot(cachedMarine);
     setError(null);
     setLoading(true);
     refreshLocation(active)
@@ -145,6 +173,9 @@ export default function WeatherScreen({
     refreshAirQuality(active)
       .then((snap) => setAirSnapshot(snap))
       .catch((err) => console.warn('[weather] air-quality load failed', err));
+    refreshMarine(active)
+      .then((snap) => setMarineSnapshot(snap))
+      .catch((err) => console.warn('[weather] marine load failed', err));
     startPolling(active.id);
     const onSnapshotChange = (e: Event) => {
       const ev = e as CustomEvent<{ locationId: string }>;
@@ -160,11 +191,20 @@ export default function WeatherScreen({
         if (fresh) setAirSnapshot(fresh);
       }
     };
+    const onMarineChange = (e: Event) => {
+      const ev = e as CustomEvent<{ locationId: string }>;
+      if (ev.detail?.locationId === active.id) {
+        const fresh = loadCachedMarine(active.id);
+        if (fresh) setMarineSnapshot(fresh);
+      }
+    };
     window.addEventListener('aregoland-weather-snapshot-changed', onSnapshotChange);
     window.addEventListener('aregoland-air-snapshot-changed', onAirChange);
+    window.addEventListener('aregoland-marine-snapshot-changed', onMarineChange);
     return () => {
       window.removeEventListener('aregoland-weather-snapshot-changed', onSnapshotChange);
       window.removeEventListener('aregoland-air-snapshot-changed', onAirChange);
+      window.removeEventListener('aregoland-marine-snapshot-changed', onMarineChange);
     };
   }, [active]);
 
@@ -622,6 +662,161 @@ export default function WeatherScreen({
                         })}
                       </ul>
                     </div>
+                  )}
+                </section>
+              );
+            })()}
+
+            {/* Wasser — Wellengang + Wassertemperatur + Gezeiten (Aufgabe 1316) */}
+            {hasMarineData(marineSnapshot) && marineSnapshot && (() => {
+              const m = marineSnapshot.current;
+              const sst = m.seaSurfaceTemperature;
+              const wave = m.waveHeight;
+              const dir = m.waveDirection;
+              const nextTides = marineSnapshot.tides.slice(0, 4);
+              const hasWindWave = m.windWaveHeight !== null;
+              const hasSwell = m.swellWaveHeight !== null;
+              const hasDetail = hasWindWave || hasSwell;
+              return (
+                <section
+                  aria-label={t('weather.waterSection')}
+                  className="rounded-2xl bg-gray-800/60 border border-gray-700 p-4 mb-5"
+                >
+                  <h3 className="text-xs font-semibold text-gray-300 uppercase tracking-wide mb-3 flex items-center gap-2">
+                    <span aria-hidden="true">🌊</span>
+                    {t('weather.waterSection')}
+                  </h3>
+
+                  <dl className="grid grid-cols-2 gap-x-3 gap-y-2 text-xs">
+                    {wave !== null && (
+                      <>
+                        <dt className="text-gray-400">{t('weather.waveHeight')}</dt>
+                        <dd className="text-white text-right tabular-nums">
+                          {wave.toFixed(2)} m
+                          {dir !== null && (
+                            <span className="text-gray-400 ml-2">
+                              {t(`weather.compass.${compassDirection(dir)}`)} ({Math.round(dir)}°)
+                            </span>
+                          )}
+                        </dd>
+                      </>
+                    )}
+                    {sst !== null && (
+                      <>
+                        <dt className="text-gray-400">{t('weather.seaSurfaceTemperature')}</dt>
+                        <dd className="text-white text-right tabular-nums">{sst.toFixed(1)} °C</dd>
+                      </>
+                    )}
+                  </dl>
+
+                  {nextTides.length > 0 && (
+                    <div className="mt-4 pt-3 border-t border-gray-700/60">
+                      <p className="text-xs text-gray-400 mb-2">{t('weather.tideTitle')}</p>
+                      <ul className="space-y-1.5">
+                        {nextTides.map((tide) => (
+                          <li
+                            key={tide.time + tide.kind}
+                            className="flex items-center gap-3 text-xs"
+                          >
+                            <span aria-hidden="true">
+                              {tide.kind === 'high' ? '🔼' : '🔽'}
+                            </span>
+                            <span className="text-gray-200 w-28 shrink-0">
+                              {t(`weather.tide.${tide.kind}`)}
+                            </span>
+                            <span className="text-gray-300 tabular-nums flex-1">
+                              {formatTideTime(tide.time)}
+                            </span>
+                            <span className="text-gray-400 tabular-nums shrink-0">
+                              {tide.height >= 0 ? '+' : ''}
+                              {tide.height.toFixed(2)} m
+                            </span>
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  )}
+
+                  {hasDetail && (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => setMarineDetailOpen((v) => !v)}
+                        aria-expanded={marineDetailOpen}
+                        aria-controls="weather-marine-detail"
+                        className="mt-3 flex items-center gap-1 text-xs text-blue-300 hover:text-blue-200 focus-visible:ring-2 focus-visible:ring-blue-500 rounded min-h-[44px]"
+                      >
+                        <ChevronDown
+                          size={14}
+                          aria-hidden="true"
+                          className={`transition-transform ${marineDetailOpen ? 'rotate-180' : ''}`}
+                        />
+                        {marineDetailOpen ? t('weather.waterDetailHide') : t('weather.waterDetailShow')}
+                      </button>
+                      {marineDetailOpen && (
+                        <div
+                          id="weather-marine-detail"
+                          className="mt-2 grid grid-cols-2 gap-x-3 gap-y-1 text-xs"
+                        >
+                          {hasWindWave && (
+                            <>
+                              <span className="col-span-2 text-gray-400 mt-1">
+                                {t('weather.windWaves')}
+                              </span>
+                              <span className="text-gray-400 pl-3">{t('weather.waveHeight')}</span>
+                              <span className="text-white text-right tabular-nums">
+                                {(m.windWaveHeight ?? 0).toFixed(2)} m
+                              </span>
+                              {m.windWaveDirection !== null && (
+                                <>
+                                  <span className="text-gray-400 pl-3">{t('weather.waveDirection')}</span>
+                                  <span className="text-white text-right tabular-nums">
+                                    {t(`weather.compass.${compassDirection(m.windWaveDirection)}`)}{' '}
+                                    ({Math.round(m.windWaveDirection)}°)
+                                  </span>
+                                </>
+                              )}
+                              {m.windWavePeriod !== null && (
+                                <>
+                                  <span className="text-gray-400 pl-3">{t('weather.wavePeriod')}</span>
+                                  <span className="text-white text-right tabular-nums">
+                                    {m.windWavePeriod.toFixed(1)} s
+                                  </span>
+                                </>
+                              )}
+                            </>
+                          )}
+                          {hasSwell && (
+                            <>
+                              <span className="col-span-2 text-gray-400 mt-2">
+                                {t('weather.swellWaves')}
+                              </span>
+                              <span className="text-gray-400 pl-3">{t('weather.waveHeight')}</span>
+                              <span className="text-white text-right tabular-nums">
+                                {(m.swellWaveHeight ?? 0).toFixed(2)} m
+                              </span>
+                              {m.swellWaveDirection !== null && (
+                                <>
+                                  <span className="text-gray-400 pl-3">{t('weather.waveDirection')}</span>
+                                  <span className="text-white text-right tabular-nums">
+                                    {t(`weather.compass.${compassDirection(m.swellWaveDirection)}`)}{' '}
+                                    ({Math.round(m.swellWaveDirection)}°)
+                                  </span>
+                                </>
+                              )}
+                              {m.swellWavePeriod !== null && (
+                                <>
+                                  <span className="text-gray-400 pl-3">{t('weather.wavePeriod')}</span>
+                                  <span className="text-white text-right tabular-nums">
+                                    {m.swellWavePeriod.toFixed(1)} s
+                                  </span>
+                                </>
+                              )}
+                            </>
+                          )}
+                        </div>
+                      )}
+                    </>
                   )}
                 </section>
               );
