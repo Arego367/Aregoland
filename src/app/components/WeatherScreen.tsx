@@ -245,7 +245,7 @@ export default function WeatherScreen({
                   className="group flex items-center gap-3 px-3 py-2.5 text-sm text-gray-200 rounded-lg hover:bg-blue-600 hover:text-white outline-none cursor-pointer transition-colors"
                 >
                   <MapPin size={18} />
-                  <span className="font-medium">{t('weather.addByPostalOrCity')}</span>
+                  <span className="font-medium">{t('weather.addByCity')}</span>
                 </DropdownMenu.Item>
                 <DropdownMenu.Item
                   onClick={() => void useGps()}
@@ -337,7 +337,7 @@ export default function WeatherScreen({
                 className="w-full flex items-center justify-center gap-2 px-4 py-3 bg-gray-800 hover:bg-gray-700 text-gray-100 rounded-xl min-h-[44px] focus-visible:ring-2 focus-visible:ring-blue-500"
               >
                 <MapPin size={18} aria-hidden="true" />
-                {t('weather.addByPostalOrCity')}
+                {t('weather.addByCity')}
               </button>
               <button
                 onClick={() => void useGps()}

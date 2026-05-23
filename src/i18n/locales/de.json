@@ -146,15 +146,15 @@
     "addLocation": "Hinzufügen",
     "removeLocation": "Standort entfernen",
     "chooseHome": "Heimat auswählen",
-    "addByPostalOrCity": "PLZ oder Stadt",
+    "addByCity": "Stadt eingeben",
     "useGps": "Aktueller Standort (GPS)",
     "gpsLocationName": "Mein Standort",
     "gpsError": "Standort konnte nicht ermittelt werden. Bitte erlaube den Zugriff in den Browser-Einstellungen.",
     "search": "Suchen",
     "searchTitle": "Standort suchen",
-    "searchPlaceholder": "Stadt oder PLZ eingeben",
+    "searchPlaceholder": "Stadt eingeben",
     "searching": "Suche läuft …",
-    "noMatches": "Keine Treffer.",
+    "noMatches": "Ort nicht gefunden. Probier einen Ortsteil oder einen Nachbarort.",
     "searchSourceNote": "Suche über Open-Meteo · keine Anmeldung, keine Werbung.",
     "hourly": "Stunden-Verlauf",
     "weekly": "Wochenvorschau",
@@ -167,7 +167,7 @@
     "attribution": "Wetterdaten: Open-Meteo · EU-gehostet · kein Tracking",
     "empty": {
       "title": "Noch kein Standort",
-      "body": "Wähle deine Heimat per PLZ, gib eine andere Stadt ein oder hole dein aktuelles Wetter per GPS. Aregoland speichert keine Standort-Daten auf dem Server."
+      "body": "Wähle deine Heimat, gib eine Stadt ein oder hole dein aktuelles Wetter per GPS. Aregoland speichert keine Standort-Daten auf dem Server."
     },
     "privacyNote": "Dein Standort bleibt lokal auf deinem Gerät. Anfragen gehen direkt an Open-Meteo, der Aregoland-Server sieht weder den Ort noch deine Anfrage."
   },
