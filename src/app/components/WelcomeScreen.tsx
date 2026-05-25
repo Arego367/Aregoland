@@ -7,7 +7,7 @@ import { isWebAuthnAvailable } from "@/app/auth/crypto";
 import { readBackupFile, decryptBackup, restoreBackup, type BackupFileInfo } from "@/app/lib/backup";
 import { saveFsk, type FskStatus } from "@/app/auth/fsk";
 import { Html5Qrcode } from "html5-qrcode";
-import { useTranslation } from 'react-i18next';
+import { useTranslation, Trans } from 'react-i18next';
 
 const LANGUAGES = [
   { code: "de", label: "DE", flag: "\uD83C\uDDE9\uD83C\uDDEA", name: "Deutsch" },
@@ -259,7 +259,7 @@ export default function WelcomeScreen({ onGetStarted }: WelcomeScreenProps) {
               transition={{ delay: 0.4, duration: 0.6 }}
               className="text-gray-300 text-lg mb-12 leading-relaxed"
             >
-              <span dangerouslySetInnerHTML={{ __html: t('welcome.tagline') }} />
+              <Trans i18nKey="welcome.tagline" components={{ br: <br /> }} />
             </motion.p>
 
             <motion.div

@@ -130,7 +130,7 @@ function AudioMessage({ src, isMine }: { src: string; isMine: boolean }) {
   const [progress, setProgress] = useState(0);
   const [duration, setDuration] = useState(0);
   const [blobUrl, setBlobUrl] = useState<string | null>(null);
-  const rafRef = useRef<number>();
+  const rafRef = useRef<number | null>(null);
 
   // data: URL → Blob URL konvertieren (Edge kann data:audio/webm nicht abspielen)
   useEffect(() => {
@@ -311,7 +311,7 @@ export default function ChatScreen({
   const [recordingSeconds, setRecordingSeconds] = useState(0);
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
   const recordingChunksRef = useRef<Blob[]>([]);
-  const recordingTimerRef = useRef<ReturnType<typeof setInterval>>();
+  const recordingTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const recordingStreamRef = useRef<MediaStream | null>(null);
 
   // ── Kamera-Capture ──────────────────────────────────────────────────────────
@@ -797,7 +797,7 @@ export default function ChatScreen({
   }, [sendP2PFile]);
 
   const stopRecording = useCallback(() => {
-    clearInterval(recordingTimerRef.current);
+    if (recordingTimerRef.current) clearInterval(recordingTimerRef.current);
     setIsRecording(false);
     setRecordingSeconds(0);
     if (mediaRecorderRef.current?.state === 'recording') {
@@ -807,7 +807,7 @@ export default function ChatScreen({
   }, []);
 
   const cancelRecording = useCallback(() => {
-    clearInterval(recordingTimerRef.current);
+    if (recordingTimerRef.current) clearInterval(recordingTimerRef.current);
     setIsRecording(false);
     setRecordingSeconds(0);
     // Recorder stoppen ohne ondataavailable auszulösen

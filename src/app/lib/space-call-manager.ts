@@ -24,6 +24,17 @@ import { buildIceServers } from '@/app/lib/p2p-manager';
 
 // ── Typen ───────────────────────────────────────────────────────────────────
 
+// Legacy Insertable-Streams-API (Chrome 86-109) ist noch nicht in den
+// Standard-DOM-Typen — TS kennt nur die moderne RTCRtpScriptTransform-Variante.
+// Lokale Erweiterung deckt createEncodedStreams() fuer den Legacy-Pfad ab.
+type EncodedStreams = {
+  readable: ReadableStream<{ data: ArrayBuffer; [key: string]: unknown }>;
+  writable: WritableStream<{ data: ArrayBuffer; [key: string]: unknown }>;
+};
+interface RtpInsertableStreams {
+  createEncodedStreams?: () => EncodedStreams;
+}
+
 export type SpaceCallState = 'idle' | 'joining' | 'active' | 'leaving';
 export type SpaceCallMode = 'mesh' | 'sfu';
 export type CallMediaType = 'audio' | 'video';
@@ -49,7 +60,7 @@ export interface SpaceCallCallbacks {
 // ── Konstanten ──────────────────────────────────────────────────────────────
 
 const SIGNALING_URL =
-  (import.meta as any).env?.VITE_SIGNALING_URL ??
+  import.meta.env.VITE_SIGNALING_URL ??
   `${window.location.protocol === 'https:' ? 'wss' : 'ws'}://${window.location.host}/ws-signal`;
 
 // ── Mesh-Peer Verbindung ────────────────────────────────────────────────────
@@ -514,7 +525,7 @@ export class SpaceCallManager {
           { type: 'module' },
         );
         worker.postMessage({ type: 'setKey', keyData: rawKey });
-        (sender as any).transform = new RTCRtpScriptTransform(worker, { operation: 'encrypt' });
+        sender.transform = new RTCRtpScriptTransform(worker, { operation: 'encrypt' });
         this.e2eeWorkers.push(worker);
       }
 
@@ -524,7 +535,7 @@ export class SpaceCallManager {
           { type: 'module' },
         );
         worker.postMessage({ type: 'setKey', keyData: rawKey });
-        (receiver as any).transform = new RTCRtpScriptTransform(worker, { operation: 'decrypt' });
+        receiver.transform = new RTCRtpScriptTransform(worker, { operation: 'decrypt' });
         this.e2eeWorkers.push(worker);
       }
 
@@ -536,7 +547,7 @@ export class SpaceCallManager {
 
       for (const sender of senders) {
         if (!sender.track) continue;
-        const senderStreams = (sender as any).createEncodedStreams?.();
+        const senderStreams = (sender as RTCRtpSender & RtpInsertableStreams).createEncodedStreams?.();
         if (!senderStreams) continue;
 
         const encryptTransform = new TransformStream({
@@ -570,7 +581,7 @@ export class SpaceCallManager {
       }
 
       for (const receiver of receivers) {
-        const receiverStreams = (receiver as any).createEncodedStreams?.();
+        const receiverStreams = (receiver as RTCRtpReceiver & RtpInsertableStreams).createEncodedStreams?.();
         if (!receiverStreams) continue;
 
         const decryptTransform = new TransformStream({
@@ -759,7 +770,7 @@ export class SpaceCallManager {
 
   private async fetchLiveKitToken(): Promise<string | null> {
     const httpUrl =
-      (import.meta as any).env?.VITE_SIGNALING_HTTP_URL ??
+      import.meta.env.VITE_SIGNALING_HTTP_URL ??
       `${window.location.protocol}//${window.location.host}/api-signal`;
     try {
       const res = await fetch(`${httpUrl}/space-call-token`, {

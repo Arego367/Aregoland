@@ -220,11 +220,11 @@ export default function CallOverlay({
   const [isCameraOff, setIsCameraOff] = useState(false);
   const [elapsed, setElapsed] = useState(0);
   const [controlsVisible, setControlsVisible] = useState(true);
-  const hideTimerRef = useRef<ReturnType<typeof setTimeout>>();
+  const hideTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   // ── Auto-Hide Controls (nur bei aktivem Video-Anruf) ─────────────────────
   const resetHideTimer = useCallback(() => {
-    clearTimeout(hideTimerRef.current);
+    if (hideTimerRef.current) clearTimeout(hideTimerRef.current);
     setControlsVisible(true);
     if (callState === 'active' && callType === 'video') {
       hideTimerRef.current = setTimeout(() => setControlsVisible(false), 3000);
@@ -233,7 +233,9 @@ export default function CallOverlay({
 
   useEffect(() => {
     resetHideTimer();
-    return () => clearTimeout(hideTimerRef.current);
+    return () => {
+      if (hideTimerRef.current) clearTimeout(hideTimerRef.current);
+    };
   }, [resetHideTimer]);
 
   const handleScreenTap = useCallback(() => {

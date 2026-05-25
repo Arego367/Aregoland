@@ -26,7 +26,7 @@ function arrayBufferToBase64(buf: ArrayBuffer): string {
   const CHUNK = 8192;
   let binary = '';
   for (let i = 0; i < bytes.length; i += CHUNK) {
-    binary += String.fromCharCode.apply(null, bytes.subarray(i, i + CHUNK) as any);
+    binary += String.fromCharCode.apply(null, Array.from(bytes.subarray(i, i + CHUNK)));
   }
   return btoa(binary);
 }
@@ -326,7 +326,7 @@ async function uploadPreKeyBundle(
 
   if (!resp.ok) {
     const err = await resp.json().catch(() => ({}));
-    throw new Error(`Pre-Key upload failed: ${resp.status} ${(err as any).error || ''}`);
+    throw new Error(`Pre-Key upload failed: ${resp.status} ${(err as { error?: string }).error || ''}`);
   }
 }
 
@@ -358,6 +358,6 @@ async function replenishPreKeys(
 
   if (!resp.ok) {
     const err = await resp.json().catch(() => ({}));
-    throw new Error(`Pre-Key replenish failed: ${resp.status} ${(err as any).error || ''}`);
+    throw new Error(`Pre-Key replenish failed: ${resp.status} ${(err as { error?: string }).error || ''}`);
   }
 }

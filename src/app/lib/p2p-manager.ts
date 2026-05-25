@@ -105,8 +105,8 @@ export interface P2PGroupEvent {
 
 // ── TURN Credential-Generierung (HMAC-SHA1, time-limited) ────────────────────
 
-const TURN_SECRET = (import.meta as any).env?.VITE_TURN_SECRET as string | undefined;
-const TURN_HOST = (import.meta as any).env?.VITE_TURN_HOST as string | undefined;
+const TURN_SECRET = import.meta.env.VITE_TURN_SECRET;
+const TURN_HOST = import.meta.env.VITE_TURN_HOST;
 const TURN_TTL = 60 * 60; // 1h gültig (DSGVO Auflage 3)
 
 async function generateTurnCredentials(): Promise<{ username: string; credential: string }> {
@@ -142,7 +142,7 @@ export async function buildIceServers(): Promise<RTCIceServer[]> {
 // ── Konfiguration ─────────────────────────────────────────────────────────────
 
 const SIGNALING_URL =
-  (import.meta as any).env?.VITE_SIGNALING_URL ??
+  import.meta.env.VITE_SIGNALING_URL ??
   `${window.location.protocol === 'https:' ? 'wss' : 'ws'}://${window.location.host}/ws-signal`;
 
 const RECONNECT_BASE_DELAY = 5_000;
@@ -164,6 +164,8 @@ interface Conn {
   destroyed: boolean;
   reconnectTimer?: ReturnType<typeof setTimeout>;
   reconnectAttempts: number;
+  /** Ephemeres ECDH-Schluesselpaar — transient, lebt nur bis answer eintrifft. */
+  _ephKP?: CryptoKeyPair | null;
 }
 
 // ── Manager ──────────────────────────────────────────────────────────────────
@@ -1136,7 +1138,7 @@ export class P2PManager {
           try {
             const peerPub = await importECDHPublicKey(msg.ek);
             c.sessionKey = await deriveSessionKey(
-              (c as any)._ephKP.privateKey,
+              c._ephKP!.privateKey,
               peerPub,
             );
             await c.pc.setRemoteDescription({ type: 'answer', sdp: msg.sdp });
@@ -1203,7 +1205,7 @@ export class P2PManager {
 
     const ephKP = await generateEphemeralKeyPair();
     const myPubJwk = await exportECDHPublicKey(ephKP.publicKey);
-    (c as any)._ephKP = ephKP; // temporär für answer-Empfang
+    c._ephKP = ephKP; // temporär für answer-Empfang
 
     const iceServers = await buildIceServers();
     const pc = new RTCPeerConnection({ iceServers });
@@ -1459,7 +1461,7 @@ export class P2PManager {
                   this.groupMessageCb?.(buf.roomId, {
                     text: isAudio ? 'Sprachnachricht' : (buf.fileName ?? 'Datei'),
                     timestamp: ts,
-                    type: buf.fileMime?.startsWith('image/') ? 'image' : isAudio ? 'audio' as any : 'file',
+                    type: buf.fileMime?.startsWith('image/') ? 'image' : isAudio ? 'audio' : 'file',
                     fileData: `data:${buf.fileMime};base64,${fileData}`,
                     fileName: buf.fileName,
                     fileMime: buf.fileMime,
@@ -1567,6 +1569,6 @@ export class P2PManager {
     c.pc?.close();
     c.pc = null;
     c.sessionKey = null;
-    (c as any)._ephKP = null;
+    c._ephKP = null;
   }
 }

@@ -205,6 +205,11 @@ export default defineConfig({
     __BUILD_COMMIT__: JSON.stringify(gitHashFull),
     __BUILD_DATE__: JSON.stringify(buildDate),
   },
+  esbuild: {
+    // Production-Build entfernt alle console.*- und debugger-Aufrufe. Dev-Server
+    // unangetastet — esbuild.drop wirkt nur waehrend `vite build`.
+    drop: ['console', 'debugger'],
+  },
   build: {
     rollupOptions: {
       input: {

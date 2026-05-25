@@ -1559,7 +1559,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
       const r = await checkUrlSlugAvailable(slug);
       if (cancelled) return;
       if (r.available) setUrlSlugStatus("available");
-      else setUrlSlugStatus((r.reason as any) ?? "invalid_format");
+      else setUrlSlugStatus(r.reason ?? "invalid_format");
     }, 350);
     return () => { cancelled = true; clearTimeout(timer); };
   }, [urlSlug, urlSheetOpen]);
@@ -3498,7 +3498,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
           // versionMeta). Fehlt das Feld, hat der Sender keine Vorlagen —
           // leere Liste.
           if (Array.isArray(p.taskTemplates)) {
-            replaceTemplates(spaceId, p.taskTemplates as any[]);
+            replaceTemplates(spaceId, p.taskTemplates);
           } else {
             replaceTemplates(spaceId, []);
           }
@@ -5560,7 +5560,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                   }),
                   founderDeletion: undefined,
                 };
-                delete (updated as any).founderDeletion;
+                delete updated.founderDeletion;
                 updateSpace(updated);
                 for (const m of updated.members) {
                   if (m.aregolandId !== myId) {
@@ -9450,7 +9450,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                                     try {
                                       const res = await fetch('https://forgejo.aregoland.de/api/v1/repos/aregoland/aregoland/issues', {
                                         method: 'POST',
-                                        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${(window as any).__AREGO_FORGEJO_TOKEN ?? ''}` },
+                                        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${window.__AREGO_FORGEJO_TOKEN ?? ''}` },
                                         body: JSON.stringify({ title, body, labels: ['schutz-antrag'] }),
                                       });
                                       if (!res.ok) throw new Error();
@@ -12334,7 +12334,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                       impressum_address: impressumAddress,
                       impressum_contact: urlContact.trim(),
                       anmerkung: urlNotes.trim(),
-                      version: (window as any).__APP_VERSION ?? '',
+                      version: window.__APP_VERSION ?? '',
                       platform: /Mobi|Android/i.test(navigator.userAgent) ? 'Mobile' : 'Desktop',
                     });
                     if (result.ok) {

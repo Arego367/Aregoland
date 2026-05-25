@@ -61,17 +61,9 @@ android {
         applicationId 'eu.aregoland.app'
         minSdk 24
         targetSdk 35
-        // versionCode: ENV-Override fuer CI (release-internal.sh setzt
-        // AREGOLAND_VERSION_CODE = `git rev-list --count HEAD`, garantiert
-        // monoton fuer jeden Commit auf main). Lokale Builds ohne ENV nehmen
-        // den hartkodierten Default. Play Store akzeptiert keinen niedrigeren
-        // Code als der zuletzt hochgeladene — Auto-Inkrement vermeidet Konflikte.
-        //
-        // Sprung von 5 -> 400 in Aufgabe 1276: der Play Store hat in einem
-        // alten Track schon versionCode 302 gesehen (lange vor unserem
-        // aktuellen Build-Pfad). Jeder neue Upload muss strikt > 302 sein,
-        // sonst 403 PERMISSION_DENIED. 400 laesst Luft fuer weitere
-        // historische Track-Eintraege, die wir aus dem CI nicht sehen.
+        // versionCode: pro Release-Upload +1 am Default. ENV-Override nur fuer
+        // den CI-Smoke-Build (release-internal.sh setzt AREGOLAND_VERSION_CODE
+        // = `git rev-list --count HEAD`), der nichts hochlaedt.
         versionCode (System.getenv('AREGOLAND_VERSION_CODE')?.toInteger() ?: 601)
         versionName '0.2.3'
         buildConfigField 'boolean', 'FCM_AVAILABLE', hasGoogleServices.toString()

@@ -1,7 +1,7 @@
 import { useState, useMemo, useRef, useEffect } from "react";
 import { Camera, Copy, Check, User, Info, Phone, Mail, MapPin, Link as LinkIcon, AlertTriangle, X, Plus, Trash2, Pencil, Home, Briefcase, Package, FileText, Smartphone, Printer, Lock } from "lucide-react";
 import { motion, AnimatePresence } from "motion/react";
-import { useTranslation } from 'react-i18next';
+import { useTranslation, Trans } from 'react-i18next';
 import { loadIdentity, isChildAccount } from "@/app/auth/identity";
 import Button from "./Button";
 import { loadFsk } from "@/app/auth/fsk";
@@ -437,7 +437,10 @@ export default function ProfileScreen({ onBack, onOpenQRCode, onOpenSettings, on
           {/* Privacy Notice */}
           <div className="w-full bg-yellow-500/10 border border-yellow-500/20 rounded-xl p-3 mb-8 flex items-start gap-3">
              <AlertTriangle className="text-yellow-500 shrink-0 mt-0.5" size={18} />
-             <p className="text-xs text-yellow-200/80 leading-relaxed" dangerouslySetInnerHTML={{ __html: `<strong>Hinweis:</strong> ${t('profile.privacyNote')}` }} />
+             <p className="text-xs text-yellow-200/80 leading-relaxed">
+               <strong>Hinweis:</strong>{' '}
+               <Trans i18nKey="profile.privacyNote" components={{ u: <u /> }} />
+             </p>
           </div>
 
           {/* Form Fields */}

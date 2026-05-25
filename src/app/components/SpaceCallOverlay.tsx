@@ -310,7 +310,7 @@ export default function SpaceCallOverlay({
   const [isCameraOff, setIsCameraOff] = useState(false);
   const [elapsed, setElapsed] = useState(0);
   const [controlsVisible, setControlsVisible] = useState(true);
-  const hideTimerRef = useRef<ReturnType<typeof setTimeout>>();
+  const hideTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const isMod = myAregolandId === moderatorId;
   const isVideoCall = mediaType === 'video';
@@ -366,7 +366,7 @@ export default function SpaceCallOverlay({
 
   // ── Auto-Hide Controls ────────────────────────────────────────────────────
   const resetHideTimer = useCallback(() => {
-    clearTimeout(hideTimerRef.current);
+    if (hideTimerRef.current) clearTimeout(hideTimerRef.current);
     setControlsVisible(true);
     if (callState === 'active' && isVideoCall) {
       hideTimerRef.current = setTimeout(() => setControlsVisible(false), 4000);
@@ -375,7 +375,9 @@ export default function SpaceCallOverlay({
 
   useEffect(() => {
     resetHideTimer();
-    return () => clearTimeout(hideTimerRef.current);
+    return () => {
+      if (hideTimerRef.current) clearTimeout(hideTimerRef.current);
+    };
   }, [resetHideTimer]);
 
   const formatTime = (s: number) =>
