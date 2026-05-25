@@ -465,7 +465,6 @@ function StorageBreakdownSection({ t }: { t: (key: string, opts?: Record<string,
     { key: 'otherDevices',   label: t('settings.storageTargetOtherDevices'),   icon: MonitorSmartphone, tone: 'text-gray-400',  bytes: null },
     { key: 'ownCloud',       label: t('settings.storageTargetOwnCloud'),       icon: HardDrive,        tone: 'text-gray-400',   bytes: null },
     { key: 'externalService',label: t('settings.storageTargetExternalService'),icon: Cloud,            tone: 'text-gray-400',   bytes: null },
-    { key: 'aregolandServer',label: t('settings.storageTargetAregolandServer'),icon: Server,           tone: 'text-gray-400',   bytes: null },
   ];
 
   return (
