@@ -19,9 +19,9 @@ self.addEventListener('fetch', (event) => {
 
 // ── Workbox Precaching ──────────────────────────────────────────────────────
 cleanupOutdatedCaches();
-// cleanUrls: false — verhindert, dass Workbox "/ " auf "/index.html" mappt.
+// cleanURLs: false — verhindert, dass Workbox "/ " auf "/index.html" mappt.
 // Ohne das wuerde Workbox auf aregoland.de die App statt public.html ausliefern.
-precacheAndRoute(self.__WB_MANIFEST, { cleanUrls: false });
+precacheAndRoute(self.__WB_MANIFEST, { cleanURLs: false });
 
 // ── Reminder Storage (IndexedDB) ────────────────────────────────────────────
 

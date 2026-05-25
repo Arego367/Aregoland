@@ -177,7 +177,7 @@ export default function SlotRequestForm({ presetRecipient, outboxTotal = 0, outb
                       <p className="p-3 text-sm text-gray-500 text-center">{t("calendar.slotRequest.noContacts")}</p>
                     ) : filteredContacts.map((c) => (
                       <button
-                        key={c.id}
+                        key={c.aregolandId}
                         onClick={() => { setRecipient(c); setPickerOpen(false); setFilter(""); }}
                         className="w-full flex items-center gap-3 p-3 hover:bg-gray-700 transition-colors text-left border-b border-gray-700/50 last:border-0"
                       >
