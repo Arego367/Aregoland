@@ -404,7 +404,20 @@ export function ConfirmDialog(props: ConfirmDialogProps): JSX.Element {
         </AlertDialogPrimitive.Description>
       )}
       {children}
-      <div className="flex flex-col-reverse sm:flex-row sm:justify-end gap-2 mt-5">
+      {/*
+        Mobile-Stack-Reihenfolge richtet sich nach der Variante:
+        - `destructive`: `flex-col` → Abbrechen oben, gefährlicher Knopf unten.
+          Daumen landet auf Handy zuerst auf dem oberen Knopf; bei roten Aktionen
+          soll das nicht die destruktive sein (Tester-Audit aus Aufgabe 1359).
+        - sonst: `flex-col-reverse` → primärer Knopf oben (Standard-Stack-Reihenfolge
+          für Bestätigen/Weiter, wo der Daumen den Hauptpfad treffen soll).
+        Desktop (`sm:flex-row sm:justify-end`) bleibt für beide Varianten gleich:
+        Abbrechen links, Aktion rechts.
+      */}
+      <div className={cn(
+        'flex sm:flex-row sm:justify-end gap-2 mt-5',
+        variant === 'destructive' ? 'flex-col' : 'flex-col-reverse',
+      )}>
         <AlertDialogPrimitive.Cancel asChild>
           <button
             type="button"
