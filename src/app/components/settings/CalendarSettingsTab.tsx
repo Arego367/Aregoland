@@ -20,9 +20,10 @@
 
 import { useState, useEffect, useCallback } from "react";
 import { useTranslation } from "react-i18next";
-import { AnimatePresence, motion } from "motion/react";
-import { ChevronDown, ListOrdered, Upload, Download, ChevronsUpDown, Layers, Trash2 } from "lucide-react";
+import { AnimatePresence } from "motion/react";
+import { ListOrdered, Upload, Download, ChevronsUpDown, Layers, Trash2 } from "lucide-react";
 import AppHeader from "../AppHeader";
+import CollapsibleSection from "../CollapsibleSection";
 import {
   DAY_COLLAPSE_DEFAULT_KEY,
   DAY_COLLAPSE_DEFAULT_EVENT,
@@ -434,8 +435,7 @@ function DayCollapseOption({
   );
 }
 
-// ── Reusable accordion section ───────────────────────────────────────────────
-
+// Aufgabe 1338: nutzt jetzt CollapsibleSection (variant="card").
 function AccordionSection({
   icon, title, subtitle, isOpen, onToggle, children,
 }: {
@@ -447,31 +447,15 @@ function AccordionSection({
   children: React.ReactNode;
 }) {
   return (
-    <div className="bg-gray-800/50 rounded-2xl border border-gray-700/50 overflow-hidden">
-      <button
-        onClick={onToggle}
-        className="w-full flex items-center gap-3 p-4 hover:bg-gray-800/80 transition-colors text-left"
-      >
-        {icon}
-        <div className="flex-1 min-w-0">
-          <div className="font-medium text-white">{title}</div>
-          {subtitle && <div className="text-xs text-gray-500 truncate">{subtitle}</div>}
-        </div>
-        <ChevronDown size={18} className={`text-gray-400 transition-transform shrink-0 ${isOpen ? "rotate-180" : ""}`} />
-      </button>
-      <AnimatePresence initial={false}>
-        {isOpen && (
-          <motion.div
-            initial={{ height: 0, opacity: 0 }}
-            animate={{ height: "auto", opacity: 1 }}
-            exit={{ height: 0, opacity: 0 }}
-            transition={{ duration: 0.18 }}
-            className="overflow-hidden border-t border-gray-700/50"
-          >
-            {children}
-          </motion.div>
-        )}
-      </AnimatePresence>
-    </div>
+    <CollapsibleSection
+      variant="card"
+      title={title}
+      subtitle={subtitle}
+      leading={icon}
+      isOpen={isOpen}
+      onToggle={onToggle}
+    >
+      {children}
+    </CollapsibleSection>
   );
 }

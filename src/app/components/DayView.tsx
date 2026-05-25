@@ -91,6 +91,7 @@ import TaskListEditorModal, {
   type TaskListEditorPatch,
 } from "./TaskListEditorModal";
 import MiniChat from "./MiniChat";
+import StatusDot from "./StatusDot";
 import { deriveRoomId } from "@/app/auth/share";
 import {
   loadMyAssignedRoomTasks,
@@ -2073,14 +2074,10 @@ function MemberRow({
             >
               {initial}
               {m.status === 'done' && (
-                <span className="absolute -right-0.5 -bottom-0.5 w-2.5 h-2.5 rounded-full bg-green-500 border border-gray-900 flex items-center justify-center text-[7px] text-white">
-                  ✓
-                </span>
+                <StatusDot size="sm" tone="bg-green-500" ariaLabel={t('day.statusDone')}>✓</StatusDot>
               )}
               {m.status === 'snoozed' && (
-                <span className="absolute -right-0.5 -bottom-0.5 w-2.5 h-2.5 rounded-full bg-amber-500 border border-gray-900 flex items-center justify-center text-[7px] text-white">
-                  ⏸
-                </span>
+                <StatusDot size="sm" tone="bg-amber-500" ariaLabel={t('day.statusSnoozed')}>⏸</StatusDot>
               )}
             </div>
           );

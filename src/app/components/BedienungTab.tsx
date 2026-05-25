@@ -1,15 +1,20 @@
 import { useEffect, useMemo, useState } from "react";
 import type { ComponentPropsWithoutRef } from "react";
 import { useTranslation } from "react-i18next";
-import { ArrowLeft, BookOpen, ChevronRight, Search } from "lucide-react";
+import { BookOpen, ChevronRight, Search } from "lucide-react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import bedienungIndex from "../data/bedienung-index.generated";
+import AppHeader from "./AppHeader";
 
 interface BedienungTabProps {
   onBack: () => void;
   initialFile?: string | null;
   onInitialFileConsumed?: () => void;
+  onOpenProfile: () => void;
+  onOpenQRCode: () => void;
+  onOpenSettings: () => void;
+  onOpenHelp?: () => void;
 }
 
 const markdownComponents = {
@@ -72,7 +77,7 @@ const markdownComponents = {
   ),
 };
 
-export default function BedienungTab({ onBack, initialFile, onInitialFileConsumed }: BedienungTabProps) {
+export default function BedienungTab({ onBack, initialFile, onInitialFileConsumed, onOpenProfile, onOpenQRCode, onOpenSettings, onOpenHelp }: BedienungTabProps) {
   const { t } = useTranslation();
   const [activeFile, setActiveFile] = useState<string | null>(initialFile ?? null);
   const [query, setQuery] = useState("");
@@ -113,16 +118,14 @@ export default function BedienungTab({ onBack, initialFile, onInitialFileConsume
   if (active) {
     return (
       <div className="flex flex-col h-screen w-full bg-gray-900 text-white font-sans">
-        <header className="px-4 py-4 flex items-center gap-4 bg-gray-900 sticky top-0 z-20 border-b border-gray-800">
-          <button
-            onClick={() => setActiveFile(null)}
-            className="p-2 -ml-2 text-gray-400 hover:text-white hover:bg-white/10 rounded-full transition-all"
-            aria-label={t("help.bedienung.backToList")}
-          >
-            <ArrowLeft size={24} />
-          </button>
-          <h1 className="text-xl font-bold truncate">{active.title}</h1>
-        </header>
+        <AppHeader
+          title={active.title}
+          onBack={() => setActiveFile(null)}
+          onOpenProfile={onOpenProfile}
+          onOpenQRCode={onOpenQRCode}
+          onOpenSettings={onOpenSettings}
+          onOpenHelp={onOpenHelp}
+        />
 
         <div className="flex-1 overflow-y-auto p-4 pb-20">
           <article className="max-w-2xl mx-auto">
@@ -137,16 +140,14 @@ export default function BedienungTab({ onBack, initialFile, onInitialFileConsume
 
   return (
     <div className="flex flex-col h-screen w-full bg-gray-900 text-white font-sans">
-      <header className="px-4 py-4 flex items-center gap-4 bg-gray-900 sticky top-0 z-20 border-b border-gray-800">
-        <button
-          onClick={onBack}
-          className="p-2 -ml-2 text-gray-400 hover:text-white hover:bg-white/10 rounded-full transition-all"
-          aria-label={t("help.bedienung.back")}
-        >
-          <ArrowLeft size={24} />
-        </button>
-        <h1 className="text-xl font-bold">{t("help.usage")}</h1>
-      </header>
+      <AppHeader
+        title={t("help.usage")}
+        onBack={onBack}
+        onOpenProfile={onOpenProfile}
+        onOpenQRCode={onOpenQRCode}
+        onOpenSettings={onOpenSettings}
+        onOpenHelp={onOpenHelp}
+      />
 
       <div className="flex-1 overflow-y-auto">
         <div className="p-4 max-w-lg mx-auto space-y-4">

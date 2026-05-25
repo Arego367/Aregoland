@@ -1,9 +1,10 @@
 import { useState, useMemo, useRef, useEffect } from "react";
-import { ArrowLeft, Camera, Copy, Check, User, Info, Phone, Mail, MapPin, Link as LinkIcon, AlertTriangle, X, Plus, Trash2, Pencil, Home, Briefcase, Package, FileText, Smartphone, Printer, Lock } from "lucide-react";
+import { Camera, Copy, Check, User, Info, Phone, Mail, MapPin, Link as LinkIcon, AlertTriangle, X, Plus, Trash2, Pencil, Home, Briefcase, Package, FileText, Smartphone, Printer, Lock } from "lucide-react";
 import { motion, AnimatePresence } from "motion/react";
 import { useTranslation } from 'react-i18next';
 import { loadIdentity, isChildAccount } from "@/app/auth/identity";
 import { loadFsk } from "@/app/auth/fsk";
+import AppHeader from "./AppHeader";
 
 const PROFILE_KEY = "aregoland_profile";
 
@@ -156,9 +157,12 @@ function loadProfile(identity: { displayName: string } | null): ProfileData {
 
 interface ProfileScreenProps {
   onBack: () => void;
+  onOpenQRCode: () => void;
+  onOpenSettings: () => void;
+  onOpenHelp?: () => void;
 }
 
-export default function ProfileScreen({ onBack }: ProfileScreenProps) {
+export default function ProfileScreen({ onBack, onOpenQRCode, onOpenSettings, onOpenHelp }: ProfileScreenProps) {
   const { t } = useTranslation();
   const identity = useMemo(() => loadIdentity(), []);
   const [uniqueId] = useState(identity?.aregolandId ?? "");
@@ -363,16 +367,15 @@ export default function ProfileScreen({ onBack }: ProfileScreenProps) {
         )}
       </AnimatePresence>
 
-      {/* Header */}
-      <header className="px-4 py-4 flex items-center gap-4 bg-gray-900 sticky top-0 z-20 border-b border-gray-800">
-        <button
-          onClick={onBack}
-          className="p-2 -ml-2 text-gray-400 hover:text-white hover:bg-white/10 rounded-full transition-all"
-        >
-          <ArrowLeft size={24} />
-        </button>
-        <h1 className="text-xl font-bold">{t('profile.title')}</h1>
-      </header>
+      <AppHeader
+        title={t('profile.title')}
+        onBack={onBack}
+        onOpenProfile={onBack}
+        onOpenQRCode={onOpenQRCode}
+        onOpenSettings={onOpenSettings}
+        onOpenHelp={onOpenHelp}
+      />
+
 
       <div className="flex-1 overflow-y-auto">
         <div className="p-6 max-w-lg mx-auto w-full flex flex-col items-center">

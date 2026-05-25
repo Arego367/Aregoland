@@ -3793,8 +3793,23 @@ export default function App() {
         />
       )}
 
-      {currentScreen === "profile" && <ProfileScreen onBack={() => setCurrentScreen(returnTo)} />}
-      {currentScreen === "qrcode" && <QRCodeScreen onBack={() => setCurrentScreen(returnTo)} initialMode={qrCodeMode} />}
+      {currentScreen === "profile" && (
+        <ProfileScreen
+          onBack={() => setCurrentScreen(returnTo)}
+          onOpenQRCode={() => navigateTo("qrcode")}
+          onOpenSettings={() => navigateTo("settings")}
+          onOpenHelp={openHelp}
+        />
+      )}
+      {currentScreen === "qrcode" && (
+        <QRCodeScreen
+          onBack={() => setCurrentScreen(returnTo)}
+          initialMode={qrCodeMode}
+          onOpenProfile={() => navigateTo("profile")}
+          onOpenSettings={() => navigateTo("settings")}
+          onOpenHelp={openHelp}
+        />
+      )}
       {currentScreen === "settings" && (
         <SettingsScreen
           onBack={() => setCurrentScreen(returnTo)}
@@ -3824,7 +3839,15 @@ export default function App() {
         />
       )}
       {currentScreen === "help" && (
-        <HelpScreen onBack={() => setCurrentScreen(returnTo)} onOpenSupport={openSupport} initialBedienungFile={pendingBedienungFile} onInitialBedienungConsumed={() => setPendingBedienungFile(null)} />
+        <HelpScreen
+          onBack={() => setCurrentScreen(returnTo)}
+          onOpenSupport={openSupport}
+          initialBedienungFile={pendingBedienungFile}
+          onInitialBedienungConsumed={() => setPendingBedienungFile(null)}
+          onOpenProfile={() => navigateTo("profile")}
+          onOpenQRCode={() => navigateTo("qrcode")}
+          onOpenSettings={() => navigateTo("settings")}
+        />
       )}
       {currentScreen === "menschen" && (
         <MenschenScreen
@@ -3949,7 +3972,15 @@ export default function App() {
           }}
         />
       )}
-      {currentScreen === "childProfile" && <ChildProfileScreen onBack={() => setCurrentScreen("menschen")} />}
+      {currentScreen === "childProfile" && (
+        <ChildProfileScreen
+          onBack={() => setCurrentScreen("menschen")}
+          onOpenProfile={() => navigateTo("profile")}
+          onOpenQRCode={() => navigateTo("qrcode")}
+          onOpenSettings={() => navigateTo("settings")}
+          onOpenHelp={openHelp}
+        />
+      )}
       {currentScreen === "calendar" && (
         <CalendarScreen
           onBack={() => setCurrentScreen("dashboard")}

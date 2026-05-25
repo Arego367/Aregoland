@@ -15,8 +15,7 @@
 
 import { useState, useEffect, useCallback } from "react";
 import { useTranslation } from "react-i18next";
-import { AnimatePresence, motion } from "motion/react";
-import { ChevronDown, Home, Bell, AtSign, BellOff } from "lucide-react";
+import { Home, Bell, AtSign, BellOff } from "lucide-react";
 import { loadIdentity } from "@/app/auth/identity";
 import { notifySpacesChanged, subscribeSpacesChanged } from "@/app/lib/spaces-events";
 import {
@@ -27,6 +26,7 @@ import {
 } from "@/app/lib/menschen-rooms";
 import AppHeader from "../AppHeader";
 import Toggle from "../Toggle";
+import CollapsibleSection from "../CollapsibleSection";
 
 const SPACES_KEY = "aregoland_spaces";
 
@@ -295,6 +295,9 @@ function HouseEditor({
 
 // ── Akkordeon-Zeile pro Haus ────────────────────────────────────────────────
 
+// Aufgabe 1338: HouseAccordion ist jetzt ein duenner Wrapper auf
+// CollapsibleSection (variant="card"). Das Tile-Icon links wird als
+// `leading`-Slot vom Aufrufer reingegeben.
 function HouseAccordion({
   initial,
   color,
@@ -315,36 +318,21 @@ function HouseAccordion({
   // `color` ist im Bestand entweder ein Tailwind-Gradient-Suffix ("from-blue-600 to-cyan-500")
   // oder leer. Fallback: neutraler grauer Verlauf.
   const gradient = color && color.includes("from-") ? color : "from-gray-600 to-gray-500";
-  return (
-    <div className="bg-gray-800/50 rounded-2xl border border-gray-700/50 overflow-hidden">
-      <button
-        type="button"
-        onClick={onToggle}
-        aria-expanded={isOpen}
-        className="w-full flex items-center gap-3 p-3 hover:bg-gray-800/80 focus-visible:ring-2 focus-visible:ring-blue-500 transition-colors text-left"
-      >
-        <div className={`w-10 h-10 rounded-xl bg-gradient-to-br ${gradient} flex items-center justify-center text-base font-bold text-white shrink-0`}>
-          {initial}
-        </div>
-        <div className="flex-1 min-w-0">
-          <div className="font-medium text-white truncate">{title}</div>
-          {subtitle && <div className="text-xs text-gray-500 truncate">{subtitle}</div>}
-        </div>
-        <ChevronDown size={18} className={`text-gray-400 transition-transform shrink-0 ${isOpen ? "rotate-180" : ""}`} />
-      </button>
-      <AnimatePresence initial={false}>
-        {isOpen && (
-          <motion.div
-            initial={{ height: 0, opacity: 0 }}
-            animate={{ height: "auto", opacity: 1 }}
-            exit={{ height: 0, opacity: 0 }}
-            transition={{ duration: 0.18 }}
-            className="overflow-hidden border-t border-gray-700/50"
-          >
-            {children}
-          </motion.div>
-        )}
-      </AnimatePresence>
+  const tile = (
+    <div className={`w-10 h-10 rounded-xl bg-gradient-to-br ${gradient} flex items-center justify-center text-base font-bold text-white`}>
+      {initial}
     </div>
+  );
+  return (
+    <CollapsibleSection
+      variant="card"
+      title={title}
+      subtitle={subtitle}
+      leading={tile}
+      isOpen={isOpen}
+      onToggle={onToggle}
+    >
+      {children}
+    </CollapsibleSection>
   );
 }

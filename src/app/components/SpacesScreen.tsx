@@ -29,6 +29,8 @@ import type { AbsenceStatusType, MemberAbsenceStatus, SlotFlexibility, BookingTe
 import { loadContacts, removeContact } from "@/app/auth/contacts";
 import { isProtectedChildInRoom, getVerwalterForKindInRoom, registerKindInRoom, unregisterKindInRoom } from "@/app/lib/menschen-kind-schutz";
 import { EntityManagerRow } from "./EntityManagerSheet";
+import Toggle from "./Toggle";
+import CollapsibleSection from "./CollapsibleSection";
 import { Html5Qrcode } from "html5-qrcode";
 import { DndContext, closestCenter, PointerSensor, TouchSensor, useSensor, useSensors, useDraggable, useDroppable, DragOverlay, type DragEndEvent, type DragStartEvent } from "@dnd-kit/core";
 import { SortableContext, verticalListSortingStrategy, useSortable, arrayMove } from "@dnd-kit/sortable";
@@ -104,37 +106,26 @@ import {
 
 const AREGOLAND_OFFICIAL_ID = "__aregoland_official__";
 
-// ── Stabile Settings-Section Komponente (verhindert Re-Mount bei Parent-Rerender) ──
+// ── SettingsSection — duenner Wrapper auf CollapsibleSection ─────────────────
+// Aufgabe 1338: das frueher hier lokal definierte Pattern lebt jetzt zentral in
+// CollapsibleSection (variant="slim"). Wrapper bleibt, damit die ~14 Aufrufer
+// unten unveraendert weiterlaufen — innen ist es die zentrale Komponente.
 
-function SettingsSection({ id, icon, title, children, visible = true, isOpen, onToggle }: {
+function SettingsSection({ id: _id, icon, title, children, visible = true, isOpen, onToggle }: {
   id: string; icon: React.ReactNode; title: string; children: React.ReactNode;
   visible?: boolean; isOpen: boolean; onToggle: () => void;
 }) {
-  if (!visible) return null;
   return (
-    <div className="overflow-hidden">
-      <button
-        onClick={onToggle}
-        className="w-full flex items-center gap-3 px-4 py-3.5 hover:bg-gray-800/50 transition-colors"
-      >
-        <div className="text-gray-400">{icon}</div>
-        <span className="text-sm font-semibold text-white flex-1 text-left">{title}</span>
-        <ChevronDown size={14} className={`transition-all ${isOpen ? "rotate-180 text-blue-400" : "text-gray-600"}`} />
-      </button>
-      <AnimatePresence>
-        {isOpen && (
-          <motion.div
-            initial={{ height: 0, opacity: 0 }}
-            animate={{ height: "auto", opacity: 1 }}
-            exit={{ height: 0, opacity: 0 }}
-            transition={{ duration: 0.18 }}
-            className="overflow-hidden"
-          >
-            <div className="px-4 pb-4 pt-1 space-y-3">{children}</div>
-          </motion.div>
-        )}
-      </AnimatePresence>
-    </div>
+    <CollapsibleSection
+      variant="slim"
+      title={title}
+      leading={icon}
+      isOpen={isOpen}
+      onToggle={onToggle}
+      visible={visible}
+    >
+      {children}
+    </CollapsibleSection>
   );
 }
 
@@ -7256,8 +7247,11 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                           <Shield size={12} className="text-pink-400 shrink-0" />
                           <span className="text-xs text-gray-300 truncate">{t('spaces.markAsKid')}</span>
                         </div>
-                        <button
-                          onClick={() => {
+                        <Toggle
+                          checked={isKidMarked}
+                          tone="pink"
+                          aria-label={t('spaces.markAsKid')}
+                          onChange={() => {
                             if (!identity) return;
                             if (isKidMarked) {
                               unregisterKindInRoom(selectedSpace.id, member.aregolandId);
@@ -7274,10 +7268,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                             }
                             setKidMarkBump(b => b + 1);
                           }}
-                          aria-label={t('spaces.markAsKid')}
-                          className={`relative w-10 h-5 rounded-full transition-colors shrink-0 ${isKidMarked ? "bg-pink-600" : "bg-gray-700"}`}>
-                          <div className={`absolute top-0.5 left-0.5 w-4 h-4 rounded-full bg-white transition-transform ${isKidMarked ? "translate-x-5" : "translate-x-0"}`} />
-                        </button>
+                        />
                       </div>
                     )}
 
@@ -9678,9 +9669,11 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                                   <p className="text-sm font-medium">{t('spaces.roomSubAutoRenew')}</p>
                                   <p className="text-[10px] text-gray-500">{t('spaces.roomSubAutoRenewDesc')}</p>
                                 </div>
-                                <div
-                                  className={`relative w-12 h-6 rounded-full transition-colors cursor-pointer shrink-0 ${payState.autoRenew ? 'bg-amber-500' : 'bg-gray-600'}`}
-                                  onClick={async () => {
+                                <Toggle
+                                  checked={!!payState.autoRenew}
+                                  tone="amber"
+                                  aria-label={t('spaces.roomSubAutoRenew')}
+                                  onChange={async () => {
                                     const next = !payState.autoRenew;
                                     const updated = { ...selectedSpace, autoRenew: next };
                                     updateSpace(updated);
@@ -9696,9 +9689,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                                       }
                                     }
                                   }}
-                                >
-                                  <div className={`absolute top-0.5 w-5 h-5 bg-white rounded-full shadow transition-transform ${payState.autoRenew ? 'translate-x-6' : 'translate-x-0.5'}`} />
-                                </div>
+                                />
                               </div>
 
                               {/* Top-Up-Button */}
@@ -11798,13 +11789,11 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                       {reportAnonymous ? t('spaces.reportAnonymousOnDesc') : t('spaces.reportAnonymousOffDesc')}
                     </div>
                   </div>
-                  <button
-                    onClick={() => setReportAnonymous(a => !a)}
+                  <Toggle
+                    checked={reportAnonymous}
+                    onChange={(next) => setReportAnonymous(next)}
                     aria-label={t('spaces.reportAnonymous')}
-                    className={`relative w-10 h-5 rounded-full transition-colors shrink-0 ${reportAnonymous ? "bg-blue-600" : "bg-gray-700"}`}
-                  >
-                    <div className={`absolute top-0.5 left-0.5 w-4 h-4 rounded-full bg-white transition-transform ${reportAnonymous ? "translate-x-5" : "translate-x-0"}`} />
-                  </button>
+                  />
                 </div>
 
                 <div>

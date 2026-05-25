@@ -31,6 +31,7 @@ import {
 import { CSS } from "@dnd-kit/utilities";
 import AppHeader from "../AppHeader";
 import Toggle from "../Toggle";
+import CollapsibleSection from "../CollapsibleSection";
 import {
   DASHBOARD_TILE_DEFAULT_ORDER,
   loadDashboardTilePrefs,
@@ -353,36 +354,19 @@ interface AccordionSectionProps {
   children: ReactNode;
 }
 
+// Aufgabe 1338: nur duenner Wrapper auf CollapsibleSection — der Uppercase-
+// Trenner-Stil bleibt erhalten ueber titleClassName.
 function AccordionSection({ title, isOpen, onToggle, children }: AccordionSectionProps) {
   return (
-    <div className="bg-gray-800/50 rounded-2xl border border-gray-700/50 overflow-hidden">
-      <button
-        type="button"
-        onClick={onToggle}
-        aria-expanded={isOpen}
-        className="w-full flex items-center gap-3 px-4 py-3 hover:bg-gray-800/80 transition-colors text-left focus-visible:ring-2 focus-visible:ring-blue-500 min-h-[44px]"
-      >
-        <span className="text-sm font-bold text-gray-400 uppercase tracking-wider flex-1">{title}</span>
-        <ChevronDown
-          size={18}
-          aria-hidden="true"
-          className={`text-gray-400 transition-transform shrink-0 ${isOpen ? "rotate-180" : ""}`}
-        />
-      </button>
-      <AnimatePresence initial={false}>
-        {isOpen && (
-          <motion.div
-            initial={{ height: 0, opacity: 0 }}
-            animate={{ height: "auto", opacity: 1 }}
-            exit={{ height: 0, opacity: 0 }}
-            transition={{ duration: 0.18 }}
-            className="overflow-hidden border-t border-gray-700/50"
-          >
-            {children}
-          </motion.div>
-        )}
-      </AnimatePresence>
-    </div>
+    <CollapsibleSection
+      variant="card"
+      title={title}
+      titleClassName="text-sm font-bold text-gray-400 uppercase tracking-wider truncate"
+      isOpen={isOpen}
+      onToggle={onToggle}
+    >
+      {children}
+    </CollapsibleSection>
   );
 }
 

@@ -13,6 +13,7 @@ import {
   type WeatherSnapshot,
 } from "@/app/lib/weather";
 import { loadDashboardTilePrefs, type DashboardTileId, type DashboardTilePref } from "@/app/lib/dashboard-tiles";
+import { MODULE_COLORS } from "@/app/lib/module-colors";
 import AppHeader from "./AppHeader";
 
 interface DashboardScreenProps {
@@ -104,12 +105,12 @@ export default function DashboardScreen({ onNavigate, onOpenProfile, onOpenQRCod
   }, []);
 
   const TILE_CATALOG: Record<DashboardTileId, { label: string; icon: typeof Users; color: string; disabled?: boolean }> = {
-    menschen: { label: t('dashboard.menschen'), icon: Users, color: "bg-pink-600" },
-    calendar: { label: t('dashboard.calendar'), icon: Calendar, color: "bg-purple-600" },
-    community: { label: t('dashboard.spacesLabel'), icon: LayoutGrid, color: "bg-orange-600" },
-    world: { label: t('dashboard.world'), icon: Globe, color: "bg-emerald-600", disabled: true },
-    discover: { label: t('dashboard.discover'), icon: HeartHandshake, color: "bg-indigo-600" },
-    cloud: { label: t('dashboard.cloud'), icon: Cloud, color: "bg-teal-600" },
+    menschen:  { label: t('dashboard.menschen'),     icon: Users,          color: MODULE_COLORS.menschen.bg },
+    calendar:  { label: t('dashboard.calendar'),     icon: Calendar,       color: MODULE_COLORS.calendar.bg },
+    community: { label: t('dashboard.spacesLabel'),  icon: LayoutGrid,     color: MODULE_COLORS.community.bg },
+    world:     { label: t('dashboard.world'),        icon: Globe,          color: MODULE_COLORS.world.bg, disabled: true },
+    discover:  { label: t('dashboard.discover'),     icon: HeartHandshake, color: MODULE_COLORS.discover.bg },
+    cloud:     { label: t('dashboard.cloud'),        icon: Cloud,          color: MODULE_COLORS.cloud.bg },
   };
 
   const TILES = useMemo(

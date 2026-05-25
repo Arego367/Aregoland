@@ -31,6 +31,7 @@ import {
   getCloudSettings, setCloudSettings, type CloudSettings, type RetentionMode,
 } from "@/app/lib/cloud-api";
 import AppHeader from "../AppHeader";
+import { ToggleTrack } from "../Toggle";
 
 interface Props {
   onBack: () => void;
@@ -219,20 +220,7 @@ export default function CloudSettingsTab({ onBack, onOpenProfile, onOpenQRCode, 
               ].join(" ")}
             >
               <span className="font-medium">{toggleLabel}</span>
-              <span
-                className={[
-                  "inline-flex items-center justify-center w-11 h-6 rounded-full p-1 transition-colors",
-                  enabled ? "bg-teal-500" : "bg-gray-700",
-                ].join(" ")}
-                aria-hidden="true"
-              >
-                <span
-                  className={[
-                    "block w-4 h-4 rounded-full bg-white transition-transform",
-                    enabled ? "translate-x-5" : "translate-x-0",
-                  ].join(" ")}
-                />
-              </span>
+              <ToggleTrack checked={enabled} tone="teal" disabled={!canFlip} />
             </button>
 
             {available && enabled && permitted && (

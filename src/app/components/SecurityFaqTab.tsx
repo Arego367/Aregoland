@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { ArrowLeft, ChevronRight, Shield } from "lucide-react";
+import { ChevronRight, Shield } from "lucide-react";
+import AppHeader from "./AppHeader";
 
 const securityFaqItems: { q: string; a: string }[] = [
   {
@@ -55,23 +56,26 @@ const securityFaqItems: { q: string; a: string }[] = [
 
 interface SecurityFaqTabProps {
   onBack: () => void;
+  onOpenProfile: () => void;
+  onOpenQRCode: () => void;
+  onOpenSettings: () => void;
+  onOpenHelp?: () => void;
 }
 
-export default function SecurityFaqTab({ onBack }: SecurityFaqTabProps) {
+export default function SecurityFaqTab({ onBack, onOpenProfile, onOpenQRCode, onOpenSettings, onOpenHelp }: SecurityFaqTabProps) {
   const [openIdx, setOpenIdx] = useState<number | null>(null);
   const { t } = useTranslation();
 
   return (
     <div className="flex flex-col h-screen w-full bg-gray-900 text-white font-sans">
-      <header className="px-4 py-4 flex items-center gap-4 bg-gray-900 sticky top-0 z-20 border-b border-gray-800">
-        <button
-          onClick={onBack}
-          className="p-2 -ml-2 text-gray-400 hover:text-white hover:bg-white/10 rounded-full transition-all"
-        >
-          <ArrowLeft size={24} />
-        </button>
-        <h1 className="text-xl font-bold">{t("help.securityFaq")}</h1>
-      </header>
+      <AppHeader
+        title={t("help.securityFaq")}
+        onBack={onBack}
+        onOpenProfile={onOpenProfile}
+        onOpenQRCode={onOpenQRCode}
+        onOpenSettings={onOpenSettings}
+        onOpenHelp={onOpenHelp}
+      />
 
       <div className="flex-1 overflow-y-auto p-4 pb-20 space-y-3">
         <p className="text-sm text-gray-400 mb-4">

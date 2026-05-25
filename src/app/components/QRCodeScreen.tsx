@@ -1,4 +1,5 @@
-import { ArrowLeft, Share2, RotateCcw, Download, Clock, Camera, UserPlus, Baby, Calendar as CalendarIcon, ExternalLink, FileText, X, KeyRound, ShieldCheck } from "lucide-react";
+import { Share2, RotateCcw, Download, Clock, Camera, UserPlus, Baby, Calendar as CalendarIcon, ExternalLink, FileText, X, KeyRound, ShieldCheck } from "lucide-react";
+import AppHeader from "./AppHeader";
 import QRCode from "react-qr-code";
 import { useState, useEffect, useRef, useCallback, useMemo } from "react";
 import { useTranslation } from 'react-i18next';
@@ -13,6 +14,9 @@ import { Html5Qrcode } from "html5-qrcode";
 interface QRCodeScreenProps {
   onBack: () => void;
   initialMode?: "display" | "scan";
+  onOpenProfile: () => void;
+  onOpenSettings: () => void;
+  onOpenHelp?: () => void;
 }
 
 /**
@@ -78,7 +82,7 @@ function classifyScan(raw: string): ScanResult {
   return { type: "unknown", raw: trimmed };
 }
 
-export default function QRCodeScreen({ onBack, initialMode = "display" }: QRCodeScreenProps) {
+export default function QRCodeScreen({ onBack, initialMode = "display", onOpenProfile, onOpenSettings, onOpenHelp }: QRCodeScreenProps) {
   const { t } = useTranslation();
   const identity = useMemo(() => loadIdentity(), []);
   const [mode, setMode] = useState<"display" | "scan">(initialMode);
@@ -277,16 +281,14 @@ export default function QRCodeScreen({ onBack, initialMode = "display" }: QRCode
 
   return (
     <div className="flex flex-col h-screen w-full bg-gray-900 text-white font-sans">
-      {/* Header */}
-      <header className="px-4 py-4 flex items-center gap-4 bg-gray-900 sticky top-0 z-20 border-b border-gray-800">
-        <button
-          onClick={() => { stopScanner(); onBack(); }}
-          className="p-2 -ml-2 text-gray-400 hover:text-white hover:bg-white/10 rounded-full transition-all"
-        >
-          <ArrowLeft size={24} />
-        </button>
-        <h1 className="text-xl font-bold">{t('qrScreen.title')}</h1>
-      </header>
+      <AppHeader
+        title={t('qrScreen.title')}
+        onBack={() => { stopScanner(); onBack(); }}
+        onOpenProfile={onOpenProfile}
+        onOpenQRCode={() => { /* schon hier */ }}
+        onOpenSettings={onOpenSettings}
+        onOpenHelp={onOpenHelp}
+      />
 
       {/* Mode Switcher */}
       <div className="px-6 pt-4">

@@ -15,6 +15,7 @@ import {
   PIN_MIN_DIGITS,
 } from "@/app/auth/app-lock";
 import AppHeader from "../AppHeader";
+import Toggle from "../Toggle";
 import { useTranslation } from "react-i18next";
 
 /**
@@ -182,23 +183,12 @@ export default function AppLockTab({ onBack, onOpenProfile, onOpenQRCode, onOpen
                   </div>
                 </div>
               </div>
-              <button
-                type="button"
-                role="switch"
-                aria-checked={bioOn}
-                aria-label={bioOn ? "Biometrie ausschalten" : "Biometrie einschalten"}
+              <Toggle
+                checked={bioOn}
+                onChange={toggleBiometric}
                 disabled={bioBusy || (!bioOn && (!webAuthnSupported || !platformAvail))}
-                onClick={toggleBiometric}
-                className={`relative inline-flex items-center w-12 h-7 rounded-full transition-colors min-w-[44px] focus-visible:ring-2 focus-visible:ring-blue-400 focus-visible:outline-none disabled:opacity-50 ${
-                  bioOn ? "bg-blue-500" : "bg-gray-700"
-                }`}
-              >
-                <span
-                  className={`inline-block w-5 h-5 rounded-full bg-white shadow transform transition-transform ${
-                    bioOn ? "translate-x-6" : "translate-x-1"
-                  }`}
-                />
-              </button>
+                aria-label={bioOn ? "Biometrie ausschalten" : "Biometrie einschalten"}
+              />
             </div>
             {!webAuthnSupported && (
               <p className="text-xs text-gray-500 mt-2 flex items-start gap-1">
@@ -234,22 +224,11 @@ export default function AppLockTab({ onBack, onOpenProfile, onOpenQRCode, onOpen
                   </div>
                 </div>
               </div>
-              <button
-                type="button"
-                role="switch"
-                aria-checked={pinOn}
+              <Toggle
+                checked={pinOn}
+                onChange={togglePin}
                 aria-label={pinOn ? "PIN ausschalten" : "PIN einschalten"}
-                onClick={togglePin}
-                className={`relative inline-flex items-center w-12 h-7 rounded-full transition-colors min-w-[44px] focus-visible:ring-2 focus-visible:ring-blue-400 focus-visible:outline-none ${
-                  pinOn ? "bg-blue-500" : "bg-gray-700"
-                }`}
-              >
-                <span
-                  className={`inline-block w-5 h-5 rounded-full bg-white shadow transform transition-transform ${
-                    pinOn ? "translate-x-6" : "translate-x-1"
-                  }`}
-                />
-              </button>
+              />
             </div>
           </div>
         </div>

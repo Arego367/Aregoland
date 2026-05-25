@@ -6,6 +6,7 @@ import {
 import { useTranslation } from 'react-i18next';
 import { motion, AnimatePresence } from "motion/react";
 import AppHeader from "./AppHeader";
+import Toggle from "./Toggle";
 
 interface DiscoverScreenProps {
   onBack: () => void;
@@ -180,16 +181,12 @@ export default function DiscoverScreen({ onBack, onOpenProfile, onOpenQRCode, on
                   <div className="text-xs text-yellow-500/80">{t('discover.premiumFeature')}</div>
                 </div>
               </div>
-              <button 
-                onClick={() => setRequireVerification(!requireVerification)}
-                className={`w-12 h-6 rounded-full transition-colors relative ${
-                  requireVerification ? "bg-yellow-500" : "bg-gray-600"
-                }`}
-              >
-                <div className={`absolute top-1 w-4 h-4 bg-white rounded-full transition-transform ${
-                  requireVerification ? "left-7" : "left-1"
-                }`} />
-              </button>
+              <Toggle
+                checked={requireVerification}
+                onChange={(next) => setRequireVerification(next)}
+                tone="amber"
+                aria-label={t('discover.verifiedOnly')}
+              />
             </div>
 
             <button 

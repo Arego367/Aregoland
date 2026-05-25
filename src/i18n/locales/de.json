@@ -339,7 +339,9 @@
     "tapGroupInfo": "Tippen für Gruppeninfo",
     "groupMembers_one": "{{n}} Mitglied · tippen für Profil",
     "groupMembers_other": "{{n}} Mitglieder · tippen für Profil",
-    "blockedBanner": "Du hast diesen Nutzer blockiert"
+    "blockedBanner": "Du hast diesen Nutzer blockiert",
+    "onlineStatus": "Online",
+    "offlineStatus": "Offline"
   },
   "people": {
     "addContact": "Kontakt hinzufügen",
@@ -3109,6 +3111,8 @@
     "snoozeWeekend": "Aufs Wochenende",
     "snoozeNextWeek": "Nächste Woche",
     "snoozedUntil": "Verschoben bis {{date}}",
+    "statusDone": "Erledigt",
+    "statusSnoozed": "Verschoben",
     "listsTitle": "Listen",
     "listsEmpty": "Noch keine Listen — z.B. Einkaufsliste oder Reise-Checkliste anlegen.",
     "addList": "Liste",

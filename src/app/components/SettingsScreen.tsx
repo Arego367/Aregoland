@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { Bell, Shield, ChevronRight, Smartphone, Trash2, Baby, Lock, X, HardDrive, Download, Upload, Check, Loader2, RefreshCw, AlertTriangle, FileText, Users, Calendar, LayoutGrid, LayoutDashboard, Globe, HeartHandshake, Euro, Info, Ban, Search } from "lucide-react";
 import * as AlertDialog from "@radix-ui/react-alert-dialog";
 import AppHeader from "./AppHeader";
+import Toggle from "./Toggle";
 import { loadIdentity } from "@/app/auth/identity";
 import { listProfiles, getActiveProfileId } from "@/app/lib/profiles";
 import { deleteAccountOnServer, wipeLocalAccount, wipeLocalCacheKeepIdentity } from "@/app/auth/account-deletion";
@@ -538,8 +539,7 @@ function BackupSubmenu({ onBack, t, onOpenProfile, onOpenQRCode, onOpenSettings,
     }
   };
 
-  const handleChatOptInToggle = () => {
-    const next = !includeChats;
+  const handleChatOptInToggle = (next: boolean) => {
     setIncludeChats(next);
     setChatBackupOptIn(next);
   };
@@ -624,12 +624,11 @@ function BackupSubmenu({ onBack, t, onOpenProfile, onOpenQRCode, onOpenSettings,
                     <p className="text-xs text-gray-500">{t('settings.backupChatOptInDesc')}</p>
                   </div>
                 </div>
-                <button
-                  onClick={handleChatOptInToggle}
-                  className={`relative w-12 h-6 rounded-full transition-colors ${includeChats ? 'bg-blue-600' : 'bg-gray-600'}`}
-                >
-                  <div className={`absolute top-0.5 w-5 h-5 bg-white rounded-full shadow transition-transform ${includeChats ? 'translate-x-6' : 'translate-x-0.5'}`} />
-                </button>
+                <Toggle
+                  checked={includeChats}
+                  onChange={handleChatOptInToggle}
+                  aria-label={t('settings.backupChatOptIn')}
+                />
               </div>
               {includeChats && (
                 <p className="text-xs text-amber-400 flex items-center gap-1.5">

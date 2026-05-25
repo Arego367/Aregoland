@@ -18,6 +18,7 @@ import { loadIdentity } from "@/app/auth/identity";
 import { getGroupSettings } from "@/app/lib/menschen-groups";
 import data from '@emoji-mart/data';
 import Picker from '@emoji-mart/react';
+import StatusDot from './StatusDot';
 
 type Message = StoredMessage;
 
@@ -814,7 +815,11 @@ export default function ChatScreen({
                 <ImageWithFallback src={chatAvatar} alt={chatName} className="w-full h-full object-cover" />
               </div>
               {!isGroup && isContactOnline !== undefined && (
-                <div className={`absolute -bottom-0.5 -right-0.5 w-3.5 h-3.5 rounded-full border-2 border-gray-900 ${isContactOnline ? 'bg-green-500' : 'bg-gray-600'}`} />
+                <StatusDot
+                  size="md"
+                  tone={isContactOnline ? 'bg-green-500' : 'bg-gray-600'}
+                  ariaLabel={isContactOnline ? t('chat.onlineStatus') : t('chat.offlineStatus')}
+                />
               )}
             </div>
             <div>

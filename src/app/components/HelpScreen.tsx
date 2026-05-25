@@ -1,6 +1,7 @@
 import { lazy, Suspense, useState, useEffect } from "react";
 import { useTranslation } from "react-i18next";
-import { ArrowLeft, ChevronRight, MessageCircle, BookOpen, Shield, Phone } from "lucide-react";
+import { ChevronRight, MessageCircle, BookOpen, Shield, Phone } from "lucide-react";
+import AppHeader from "./AppHeader";
 
 const BedienungTab = lazy(() => import("./BedienungTab"));
 const SecurityFaqTab = lazy(() => import("./SecurityFaqTab"));
@@ -13,9 +14,12 @@ interface HelpScreenProps {
   onOpenSupport: () => void;
   initialBedienungFile?: string | null;
   onInitialBedienungConsumed?: () => void;
+  onOpenProfile: () => void;
+  onOpenQRCode: () => void;
+  onOpenSettings: () => void;
 }
 
-export default function HelpScreen({ onBack, onOpenSupport, initialBedienungFile, onInitialBedienungConsumed }: HelpScreenProps) {
+export default function HelpScreen({ onBack, onOpenSupport, initialBedienungFile, onInitialBedienungConsumed, onOpenProfile, onOpenQRCode, onOpenSettings }: HelpScreenProps) {
   const [active, setActive] = useState<HelpSubmenu>(initialBedienungFile ? "usage" : "main");
   const { t } = useTranslation();
 
@@ -36,6 +40,13 @@ export default function HelpScreen({ onBack, onOpenSupport, initialBedienungFile
 
   const goMain = () => setActive("main");
 
+  const accountSlots = {
+    onOpenProfile,
+    onOpenQRCode,
+    onOpenSettings,
+    onOpenHelp: goMain,
+  };
+
   if (active === "usage") {
     return (
       <Suspense fallback={<TabLoading />}>
@@ -43,6 +54,7 @@ export default function HelpScreen({ onBack, onOpenSupport, initialBedienungFile
           onBack={goMain}
           initialFile={initialBedienungFile}
           onInitialFileConsumed={onInitialBedienungConsumed}
+          {...accountSlots}
         />
       </Suspense>
     );
@@ -50,29 +62,28 @@ export default function HelpScreen({ onBack, onOpenSupport, initialBedienungFile
   if (active === "securityFaq") {
     return (
       <Suspense fallback={<TabLoading />}>
-        <SecurityFaqTab onBack={goMain} />
+        <SecurityFaqTab onBack={goMain} {...accountSlots} />
       </Suspense>
     );
   }
   if (active === "emergency") {
     return (
       <Suspense fallback={<TabLoading />}>
-        <EmergencyContactsTab onBack={goMain} />
+        <EmergencyContactsTab onBack={goMain} {...accountSlots} />
       </Suspense>
     );
   }
 
   return (
     <div className="flex flex-col h-screen w-full bg-gray-900 text-white font-sans">
-      <header className="px-4 py-4 flex items-center gap-4 bg-gray-900 sticky top-0 z-20 border-b border-gray-800">
-        <button
-          onClick={onBack}
-          className="p-2 -ml-2 text-gray-400 hover:text-white hover:bg-white/10 rounded-full transition-all"
-        >
-          <ArrowLeft size={24} />
-        </button>
-        <h1 className="text-xl font-bold">{t("help.title")}</h1>
-      </header>
+      <AppHeader
+        title={t("help.title")}
+        onBack={onBack}
+        onOpenProfile={onOpenProfile}
+        onOpenQRCode={onOpenQRCode}
+        onOpenSettings={onOpenSettings}
+        onOpenHelp={goMain}
+      />
 
       <div className="flex-1 overflow-y-auto p-4">
         <div className="space-y-4 max-w-lg mx-auto">
