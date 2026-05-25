@@ -1,0 +1,727 @@
+// Aufgabe 1371: Pure Helpers, Types und Konstanten für SpacesScreen.tsx
+// in ein eigenes Domain-Modul gezogen. Inhaltlich unverändert — nur Ort und
+// `export`-Marker. Verwender: SpacesScreen.tsx (Haupt-Konsument), plus
+// extrahierte Sub-Komponenten in components/spaces/.
+//
+// `migrateSpaceFeaturesV1` läuft beim Modul-Load (einmalig pro Tab/Session).
+
+import { Home, School, Heart, Briefcase, Landmark, Globe, Wrench } from "lucide-react";
+import type { FskLevel } from "@/app/auth/fsk";
+import { loadRoomTasks } from "@/app/lib/room-tasks";
+import { getEntriesBySpace } from "@/app/lib/timetable";
+import { getAbsencesBySpace } from "@/app/lib/member-absence";
+import { loadCustomEmojis } from "@/app/lib/space-custom-emojis";
+import { loadTemplatesForSpace } from "@/app/lib/room-task-templates";
+import type { OrgVisibility } from "@/app/lib/org-tree";
+import { notifySpacesChanged } from "@/app/lib/spaces-events";
+import { ensureSpacePayState, type SpacePayStatus } from "@/app/auth/space-subscription";
+import type { SpaceFeatures, SpaceReport, SpaceSyncPayload } from "@/app/lib/spaces-api";
+import i18n from "@/i18n/i18n";
+
+export const AREGOLAND_OFFICIAL_ID = "__aregoland_official__";
+
+// ── Types ──
+
+export type SpaceTemplate = "family" | "school" | "club" | "work" | "government" | "community" | "custom";
+export type SpaceRole = "founder" | "admin" | "guest";
+export type IdentityRule = "real_name" | "nickname" | "nickname_only" | "mixed" | "role_based";
+
+export interface SpaceMember {
+  aregolandId: string;
+  displayName: string;
+  role: SpaceRole;
+  joinedAt?: string;
+  spaceNickname?: string;
+  useNickname?: boolean;
+  // 1172c: Belohnungs-Bilanz pro Kind in diesem Raum. Werden in der
+  // `room-tasks.ts`-Funktion `awardRoomTaskCompletion` aktualisiert, sobald
+  // eine RoomTask mit `rewardPoints` auf `done` geht und der Bearbeiter als
+  // Kind markiert ist (isProtectedChildInRoom). Nicht-Kind-Mitglieder lassen
+  // die Felder undefined.
+  points?: number;
+  streak?: number;
+  /** YYYY-MM-DD des Tages, an dem die letzte Aufgabe erledigt wurde — für die Streak-Berechnung. */
+  lastTaskDoneDay?: string;
+  /**
+   * 4.11: Server-propagierter Kind-Flag (`true` für FSK 6/12-Konten,
+   * `false`/`undefined` sonst). Vom `/space-sync`-Handler serverseitig
+   * angereichert; Sender muss nichts mitschicken. Bestandsdaten ohne Flag
+   * werden vom Backfill-useEffect bei App-Start nachgezogen.
+   */
+  is_child?: boolean;
+}
+
+export interface SpaceComment {
+  id: string;
+  authorId: string;
+  authorName: string;
+  text: string;
+  createdAt: string;
+}
+
+export interface SpacePost {
+  id: string;
+  authorId: string;
+  authorName: string;
+  authorRole: SpaceRole;
+  title: string;
+  text: string;
+  badge: "announcement" | "news" | "event";
+  pinned: boolean;
+  upvotes: string[]; // aregolandIds
+  comments: SpaceComment[];
+  createdAt: string;
+  // 1171a: Vorraum-Flag — Gäste sehen den Post nur, wenn `public === true`.
+  public?: boolean;
+  // Event-specific fields
+  eventDate?: string;   // ISO date YYYY-MM-DD
+  eventTime?: string;   // HH:mm
+  eventLocation?: string;
+  rsvp?: Record<string, "yes" | "no" | "maybe">; // aregolandId → response
+}
+
+export interface SpaceChannel {
+  id: string;
+  spaceId: string;
+  name: string;
+  isGlobal: boolean; // Globaler Chat — nur Admin/Moderator/Founder kann schreiben
+  readRoles: (SpaceRole | string)[];  // Wer darf lesen (built-in + custom role names)
+  writeRoles: (SpaceRole | string)[]; // Wer darf schreiben
+  membersVisible: boolean; // Mitglieder sehen sich gegenseitig in diesem Chat
+  excludedMemberIds?: string[]; // Moderatoren die sich selbst ausgeschlossen haben (aregolandIds)
+  // 1171a: Gast-Sicht. Channels mit `public === true` zählen zum „Vorraum"
+  // und sind für die Gast-Rolle sichtbar, auch ohne Eintrag in `readRoles`.
+  public?: boolean;
+  createdAt: string;
+  lastMessage?: string;
+  lastMessageTime?: string;
+  unreadCount: number;
+}
+
+export interface CustomRole {
+  id: string;
+  name: string;
+  color: string;
+  permissions: {
+    inviteMembers: boolean;
+    removeMembers: boolean;
+    manageChats: boolean;
+    postNews: boolean;
+    createEvents: boolean;
+    viewSettings: boolean;
+    visibleSettingsSections: string[]; // e.g. ["appearance","tags","visibility","invite","chats","roles"]
+    manageCalendar: boolean;
+    manageSchedule: boolean;
+    reportAbsence: boolean;
+    viewAbsenceDetails: boolean;
+    manageBookingSlots: boolean;
+    sendPushToAll: boolean;
+  };
+}
+
+export interface Room {
+  id: string;
+  spaceId: string;
+  name: string;
+  creatorId?: string; // aregolandId des Raum-Erstellers (Moderator)
+  moderatorId?: string; // expliziter Moderator (falls nicht der Ersteller)
+  // Aufgabe 1195d: Privacy-Maske, KEINE eigene Mitglieder-Liste. Members,
+  // Rollen, FSK und Pay-Status erbt der Raum vom Haus (Space). `memberIds`
+  // ist die Teilmenge der Haus-Mitglieder, die in diesen Raum hineinsehen
+  // dürfen. Bei verschachtelten Räumen multipliziert sich die Maske
+  // (Schnittmenge mit allen Eltern-Räumen) — siehe lib/room-membership.ts.
+  memberIds: string[];
+  channels: SpaceChannel[];
+  createdAt: string;
+  // Aufgabe 1195b: optionale Eltern-Raum-ID für rekursive Verschachtelung.
+  // null/undef = direkt unterm Haus (Space). Sonst Geschwister-Raum im selben
+  // Space. Tree-Walker und Cascade-Delete leben in src/app/lib/room-tree.ts.
+  parentRoomId?: string;
+  // Aufgabe 1196b: Sichtbarkeit des Knotens im Organigramm-Tab (6.70).
+  // 1210: 'house_members' (Default) — alle Haus-Mitglieder; 'room_members' —
+  // nur Mitglieder in der Privacy-Maske des Raums (bzw. eines Sub-Raums);
+  // 'none' — nur Founder/Admin. Subtree-Kaskade: unsichtbarer Knoten → alle
+  // Kinder unsichtbar. Filter-Helper: lib/org-tree.ts (buildOrgTree).
+  orgVisibility?: OrgVisibility;
+}
+
+export interface Space {
+  id: string;
+  name: string;
+  description: string;
+  template: SpaceTemplate;
+  color: string;
+  identityRule: IdentityRule;
+  founderId: string;
+  members: SpaceMember[];
+  posts: SpacePost[];
+  channels: SpaceChannel[];
+  rooms: Room[];
+  customRoles: CustomRole[];
+  tags?: string[];
+  createdAt: string;
+  visibility: "public" | "private";
+  inactivity_policy?: "delete" | "transfer";
+  fsk: FskLevel;
+  // Aufgabe 1168 Sub c: Raum-Abo (Pay-as-you-go pro Raum, 1 € / 30 Tage).
+  // Trial-Counter bei Erstellung 7 Tage, Karenz 7 Tage, Sperre 30 Tage, dann
+  // Hard-Delete. Server ist die Wahrheit — diese Felder spiegeln den Sync.
+  paidUntil?: string | null;
+  autoRenew?: boolean;
+  payStatus?: SpacePayStatus;
+  // Aufgabe 1170a: 11 togglebare Features pro Raum. Bei Neuerstellung kommt das
+  // Set aus der Vorlage (TEMPLATES.defaultFeatures), bei bestehenden Räumen
+  // wird per Migration alles aktiviert (Backward-Compat, keine Regression).
+  features?: SpaceFeatures;
+  // Aufgabe 1171b: Melde-Inbox des Raums. Sync wie andere Space-Felder.
+  // „Gesehen"-Status pro Empfänger ist lokal (siehe REPORT_SEEN_KEY).
+  reports?: SpaceReport[];
+  // Aufgabe 1173a: Admin-/Erben-Modell mit manueller Succession.
+  // `founderLastSeen` ISO-Timestamp des letzten Gründer-Sync-Heartbeats.
+  // `heirOrder` Pos 0 = erster Erbe; nur Admins, alte/entfernte Einträge
+  // werden im Tick gefiltert. `inactivitySuccessionDays` Schwelle in Tagen.
+  founderLastSeen?: string;
+  heirOrder?: string[];
+  inactivitySuccessionDays?: number;
+  // Aufgabe 1209: Erben-Übergabe-Stand nach Hard-Delete des Gründer-Kontos.
+  // Server-getrieben: setzt sich beim Empfang von `space_founder_deleted` /
+  // `space_heir_advanced`, geht weg beim `space_heir_accepted` /
+  // `space_grace_expired`. Banner-UI im Detail-View liest daraus.
+  founderDeletion?: {
+    oldFounderId: string;
+    founderDeletedAt: string;
+    graceEndsAt: string;
+    currentHeirIndex: number;
+    currentHeirWindowEndsAt: string;
+    reason?: string;
+  };
+  // Aufgabe 1215 (Foundation): Verschluesselungs-Protokoll des Raums.
+  //   'sender-keys' — libsignal + Sender Keys (heute live, Default fuer
+  //     Bestand und Neuanlage unter der MLS-Schwelle).
+  //   'mls'         — MLS (RFC 9420) per ts-mls, ab konfigurierter Schwelle
+  //     (Default 1000 Mitglieder, siehe lib/mls/threshold.ts). Lock-Feld:
+  //     wer einmal MLS hat, bleibt MLS.
+  //   undefined     — Bestandsraum / Neuanlage unter Schwelle, Decision per
+  //     `getDesiredEncryptionMode` aus Mitgliederzahl. Foundation 1215 schreibt
+  //     dieses Feld nicht — Voll-Impl setzt es nach erfolgreichem MLS-Bootstrap.
+  encryptionProtocol?: "sender-keys" | "mls";
+}
+
+export type SpaceAppearance = {
+  icon?: { type: "emoji" | "image"; value: string };
+  banner?: { type: "color" | "image"; value: string };
+};
+
+export interface SpaceInvitePayload {
+  type: "space-invite";
+  spaceId: string;
+  spaceName: string;
+  spaceDesc?: string;
+  template: SpaceTemplate;
+  role: SpaceRole;
+  founderId?: string;
+  founderName?: string;
+  exp: number;
+  n: string;
+}
+
+// Aufgabe 1173a: Default-Schwelle bis Auto-Succession greift (in Tagen).
+export const DEFAULT_INACTIVITY_SUCCESSION_DAYS = 90;
+
+// ── Storage ──
+
+export const SPACES_KEY = "aregoland_spaces";
+
+// Aufgabe 1170a: Feature-Defaults.
+// "All on" — Backward-Compat für bestehende Räume. Wer schon Räume nutzt,
+// sieht keine Features verschwinden.
+export const ALL_FEATURES_ON: SpaceFeatures = {
+  channels: true,
+  rooms: true,
+  tasks: true,
+  events: true,
+  news: true,
+  timetable: true,
+  absence: true,
+  customRoles: true,
+  fsk: true,
+  publicVisibility: true,
+  identityRule: true,
+};
+
+// "All off" — Simple-View für die Vorlage „Benutzerdefiniert" (Gründer baut
+// alles selbst auf, indem er Features einzeln anhakt).
+export const ALL_FEATURES_OFF: SpaceFeatures = {
+  channels: false,
+  rooms: false,
+  tasks: false,
+  events: false,
+  news: false,
+  timetable: false,
+  absence: false,
+  customRoles: false,
+  fsk: false,
+  publicVisibility: false,
+  identityRule: false,
+};
+
+/** Normalisiert ein SpaceFeatures-Objekt: füllt fehlende Keys mit dem Fallback auf. */
+export function normalizeFeatures(value: unknown, fallback: SpaceFeatures): SpaceFeatures {
+  const v = (value ?? {}) as Partial<SpaceFeatures>;
+  return {
+    channels: v.channels ?? fallback.channels,
+    // TODO: Kompat-Pfad entfernen wenn a4 durch — alte Datensätze haben `subrooms` statt `rooms`.
+    rooms: v.rooms ?? (v as { subrooms?: boolean }).subrooms ?? fallback.rooms,
+    tasks: v.tasks ?? fallback.tasks,
+    events: v.events ?? fallback.events,
+    news: v.news ?? fallback.news,
+    timetable: v.timetable ?? fallback.timetable,
+    absence: v.absence ?? fallback.absence,
+    customRoles: v.customRoles ?? fallback.customRoles,
+    fsk: v.fsk ?? fallback.fsk,
+    publicVisibility: v.publicVisibility ?? fallback.publicVisibility,
+    identityRule: v.identityRule ?? fallback.identityRule,
+  };
+}
+
+// Aufgabe 1170a: Idempotente Einmal-Migration. Räume, die vor 1170a angelegt
+// wurden, haben kein `features`-Feld — die füllen wir hier mit ALL_FEATURES_ON
+// auf, damit Bestandsnutzer keine Regression sehen. Marker verhindert
+// Wiederausführung.
+export const SPACE_FEATURES_INIT_MARKER = "aregoland_space_features_init_v1_done";
+
+export function migrateSpaceFeaturesV1(): void {
+  try {
+    if (localStorage.getItem(SPACE_FEATURES_INIT_MARKER) === "1") return;
+    const raw = localStorage.getItem(SPACES_KEY);
+    if (raw) {
+      const spaces: Array<Record<string, unknown>> = JSON.parse(raw);
+      let changed = false;
+      for (const s of spaces) {
+        if (!s.features) {
+          s.features = { ...ALL_FEATURES_ON };
+          changed = true;
+        }
+      }
+      if (changed) localStorage.setItem(SPACES_KEY, JSON.stringify(spaces));
+    }
+    localStorage.setItem(SPACE_FEATURES_INIT_MARKER, "1");
+  } catch { /* ignore */ }
+}
+
+// Migration läuft beim Modul-Load (einmalig pro Tab/Session, dann gesperrt
+// durch den Marker). Muss vor dem ersten loadSpaces() laufen.
+migrateSpaceFeaturesV1();
+
+export function loadSpaces(): Space[] {
+  try {
+    const raw: Array<Space & { subrooms?: Room[] }> = JSON.parse(localStorage.getItem(SPACES_KEY) ?? "[]");
+    // Migration: ensure posts, channels, rooms arrays exist.
+    // TODO: Kompat-Pfad entfernen wenn a4 durch — alte Persistenz nutzt noch `subrooms`.
+    return raw.map(s => ensureSpacePayState({
+      ...s,
+      fsk: s.fsk ?? 18,
+      posts: s.posts ?? [],
+      channels: s.channels ?? [],
+      rooms: s.rooms ?? s.subrooms ?? [],
+      reports: s.reports ?? [],
+      // Bestand-Migration: ältere Persistenz speicherte role="member" — neues Schema
+      // kennt nur founder/admin/guest, also auf "guest" mappen.
+      members: (s.members ?? []).map(m => ({ ...m, joinedAt: m.joinedAt ?? s.createdAt, role: (m.role as string) === "member" ? "guest" : m.role })),
+      customRoles: (s.customRoles ?? []).map((cr: any) => ({
+        ...cr,
+        permissions: {
+          inviteMembers: cr.permissions?.inviteMembers ?? false,
+          removeMembers: cr.permissions?.removeMembers ?? false,
+          manageChats: cr.permissions?.manageChats ?? false,
+          postNews: cr.permissions?.postNews ?? false,
+          createEvents: cr.permissions?.createEvents ?? false,
+          viewSettings: cr.permissions?.viewSettings ?? false,
+          visibleSettingsSections: cr.permissions?.visibleSettingsSections ?? [],
+        },
+      })),
+      // Aufgabe 1170a: Backward-Compat-Default „alles an" für jeden Raum ohne
+      // features-Feld. Doppelte Sicherung neben der Einmal-Migration:
+      // Race-Conditions oder neu hereinkommende Sync-Räume ohne features
+      // werden hier ebenfalls aufgefangen.
+      features: normalizeFeatures(s.features, ALL_FEATURES_ON),
+    }));
+  }
+  catch { return []; }
+}
+
+/**
+ * Aufgabe 1170a: Permission-Check für das Feature-Toggle-UI.
+ * Founder und Admin dürfen Features an/aus schalten, alle anderen nicht.
+ */
+export function canToggleFeature(space: Pick<Space, "founderId">, member: Pick<SpaceMember, "aregolandId" | "role">): boolean {
+  if (!member) return false;
+  if (space.founderId && member.aregolandId === space.founderId) return true;
+  return member.role === "founder" || member.role === "admin";
+}
+
+// Aufgabe 1170b/c: gemeinsame Anzeige-Gruppen der togglebaren Features.
+// 1266: `fsk` und `identityRule` sind Pflicht-Features (Schutz-Schalter) und
+// werden hier NICHT mehr aufgeführt — sie sind in jedem neuen Raum immer an
+// (siehe `featuresWithProtection()` in den Vorlagen-Defaults). Wer sie
+// dennoch ausschalten will, geht über den Schutz-Antrags-Pfad (Card 6.49).
+export const FEATURE_GROUPS: { titleKey: string; keys: (keyof SpaceFeatures)[] }[] = [
+  { titleKey: 'spaces.featuresStep_groupCommunication', keys: ['channels', 'rooms'] },
+  { titleKey: 'spaces.featuresStep_groupContent', keys: ['tasks', 'events', 'news', 'timetable'] },
+  { titleKey: 'spaces.featuresStep_groupAdmin', keys: ['absence', 'customRoles', 'publicVisibility'] },
+];
+
+/**
+ * Aufgabe 1170c: Prüft, ob ein Feature-Aus aktuell genutzten Inhalt verstecken
+ * würde. Wenn ja, erzwingt das UI eine Confirmation („Inhalte werden nur
+ * ausgeblendet, beim Wieder-Einschalten sind sie zurück"). Die Daten bleiben
+ * immer in der DB — das hier ist nur die Schwelle für die Sicherheitsabfrage.
+ */
+export function featureHasContent(space: Space, key: keyof SpaceFeatures): boolean {
+  switch (key) {
+    case "channels":
+      return (space.channels ?? []).filter(ch => !ch.isGlobal).length > 0;
+    case "rooms":
+      return (space.rooms ?? []).length > 0;
+    case "tasks":
+      return loadRoomTasks(space.id).length > 0;
+    case "events":
+      return (space.posts ?? []).some(p => p.badge === "event");
+    case "news":
+      return (space.posts ?? []).some(p => p.badge === "news" || p.badge === "announcement");
+    case "timetable":
+      return getEntriesBySpace(space.id).length > 0;
+    case "absence":
+      return getAbsencesBySpace(space.id).length > 0;
+    case "customRoles":
+      return (space.customRoles ?? []).length > 0;
+    case "fsk":
+      return (space.fsk ?? 18) !== 18;
+    case "publicVisibility":
+      return (space.visibility ?? "private") === "public";
+    case "identityRule":
+      return space.identityRule !== "mixed";
+  }
+}
+
+// ── Official Aregoland Space (hardcoded, nicht löschbar) ──
+
+export const AREGOLAND_OFFICIAL_SPACE: Space = {
+  id: AREGOLAND_OFFICIAL_ID,
+  name: "Aregoland",
+  description: "P2P Messenger & Social Media. Kindersicher ab FSK 6 — by Design.",
+  template: "community",
+  color: "from-blue-600 via-purple-600 to-indigo-700",
+  identityRule: "nickname",
+  founderId: "aregoland",
+  members: [],
+  posts: [],
+  channels: [],
+  rooms: [],
+  customRoles: [],
+  createdAt: "2026-04-02T00:00:00.000Z",
+  visibility: "public",
+  fsk: 6,
+  features: { ...ALL_FEATURES_ON },
+};
+
+export function createGlobalChannel(spaceId: string): SpaceChannel {
+  return {
+    id: `ch-global-${spaceId}`,
+    spaceId,
+    name: "Global",
+    isGlobal: true,
+    readRoles: ["founder", "admin", "guest"],
+    writeRoles: ["founder", "admin"],
+    membersVisible: true,
+    // 1171a: Vorraum-Default — der globale Chat ist die Willkommens-Sicht
+    // für neue Gäste. Gründer/Admin können weitere Kanäle gezielt
+    // öffentlich schalten.
+    public: true,
+    createdAt: new Date().toISOString(),
+    unreadCount: 0,
+  };
+}
+
+export function saveSpaces(spaces: Space[]) {
+  localStorage.setItem(SPACES_KEY, JSON.stringify(spaces.filter(s => s.id !== AREGOLAND_OFFICIAL_ID)));
+  notifySpacesChanged();
+}
+
+export const APPEARANCE_KEY = "aregoland_space_appearance";
+export function loadAppearance(spaceId: string): SpaceAppearance {
+  try { const all = JSON.parse(localStorage.getItem(APPEARANCE_KEY) ?? "{}"); return all[spaceId] ?? {}; }
+  catch { return {}; }
+}
+export function saveAppearance(spaceId: string, app: SpaceAppearance) {
+  try { const all = JSON.parse(localStorage.getItem(APPEARANCE_KEY) ?? "{}"); all[spaceId] = app; localStorage.setItem(APPEARANCE_KEY, JSON.stringify(all)); }
+  catch { /* ignore */ }
+}
+
+// Aufgabe 1171b: Lokaler „gesehen"-Status pro Empfänger. Wird NICHT mitgesendet —
+// jeder Empfänger einer Rolle hat seine eigene Inbox-Sicht. Map: `{ [reportId]: true }`.
+export const REPORT_SEEN_KEY = "aregoland_space_report_seen";
+
+export function loadReportSeen(): Record<string, true> {
+  try { return JSON.parse(localStorage.getItem(REPORT_SEEN_KEY) ?? "{}"); } catch { return {}; }
+}
+export function isReportSeen(reportId: string): boolean {
+  return loadReportSeen()[reportId] === true;
+}
+export function markReportSeen(reportId: string) {
+  const map = loadReportSeen();
+  map[reportId] = true;
+  localStorage.setItem(REPORT_SEEN_KEY, JSON.stringify(map));
+}
+
+export function buildSyncPayload(space: Space): SpaceSyncPayload {
+  const appearance = loadAppearance(space.id);
+  const customEmojis = loadCustomEmojis(space.id).map(e => ({
+    id: e.id,
+    shortcode: e.shortcode,
+    imageData: e.imageData,
+    mime: e.mime,
+    createdAt: e.createdAt,
+    createdBy: e.createdBy,
+  }));
+  return {
+    space_id: space.id,
+    name: space.name,
+    description: space.description,
+    template: space.template,
+    color: space.color,
+    identityRule: space.identityRule,
+    founderId: space.founderId,
+    members: space.members.map(m => ({ aregolandId: m.aregolandId, displayName: m.displayName, role: m.role, joinedAt: m.joinedAt })),
+    channels: space.channels.map(ch => ({ id: ch.id, spaceId: ch.spaceId, name: ch.name, isGlobal: ch.isGlobal, readRoles: ch.readRoles, writeRoles: ch.writeRoles, membersVisible: ch.membersVisible, public: ch.public, createdAt: ch.createdAt })),
+    customRoles: space.customRoles,
+    rooms: (space.rooms ?? []).map(sr => ({ id: sr.id, spaceId: sr.spaceId, name: sr.name, creatorId: sr.creatorId, moderatorId: sr.moderatorId, memberIds: sr.memberIds, channels: sr.channels.map(ch => ({ id: ch.id, spaceId: ch.spaceId, name: ch.name, isGlobal: ch.isGlobal, readRoles: ch.readRoles, writeRoles: ch.writeRoles, membersVisible: ch.membersVisible, public: ch.public, excludedMemberIds: ch.excludedMemberIds, createdAt: ch.createdAt })), createdAt: sr.createdAt })),
+    tags: space.tags ?? [],
+    visibility: space.visibility,
+    appearance: (appearance.icon || appearance.banner) ? appearance : undefined,
+    paidUntil: space.paidUntil ?? null,
+    autoRenew: space.autoRenew ?? true,
+    payStatus: space.payStatus,
+    // Aufgabe 1170a: Features ins Sync-Payload. Fallback all-on, falls das
+    // Space-Objekt im Speicher noch kein features-Feld hat (z.B. direkt nach
+    // Migration in einem anderen Tab).
+    features: space.features ?? { ...ALL_FEATURES_ON },
+    // 1258d: FSK-Stufe des Raums mit-synchronisieren, damit Mitglieder den
+    // tatsächlichen Wert sehen statt dem Bestands-Default 18.
+    fsk: space.fsk ?? 18,
+    // Aufgabe 1171b: Reports-Inbox des Raums. Lokaler „gesehen"-Status nicht
+    // mitsenden — jeder Empfänger verwaltet seine eigene Sicht.
+    reports: space.reports ?? [],
+    customEmojis: customEmojis.length > 0 ? customEmojis : undefined,
+    // Aufgabe 1177: Aufgaben-Vorlagen mitschicken. Voll-Ersetzung beim
+    // Empfänger über `versionMeta`-LWW (wie customEmojis).
+    taskTemplates: loadTemplatesForSpace(space.id),
+    // Aufgabe 1173a: Erbfolge-Felder mitschicken.
+    founderLastSeen: space.founderLastSeen,
+    heirOrder: space.heirOrder ?? [],
+    inactivitySuccessionDays: space.inactivitySuccessionDays ?? DEFAULT_INACTIVITY_SUCCESSION_DAYS,
+  };
+}
+
+/** Anzeigename eines Mitglieds im Space */
+export function memberDisplayName(member: SpaceMember, space: Pick<Space, "identityRule" | "customRoles">): string {
+  const identityRule = space.identityRule;
+  if (identityRule === "nickname_only") {
+    return member.spaceNickname || member.aregolandId;
+  }
+  if (identityRule === "real_name") {
+    return member.displayName || member.aregolandId;
+  }
+  if (identityRule === "role_based") {
+    if (member.role === "founder" || member.role === "admin" || member.role === "guest") {
+      return i18n.t(`spaces.role_${member.role}`);
+    }
+    const custom = (space.customRoles ?? []).find(cr => cr.name === member.role);
+    if (custom) return custom.name;
+    return member.displayName || member.aregolandId;
+  }
+  // "mixed" / "nickname" / default: Mitglied entscheidet per useNickname
+  if (member.useNickname && member.spaceNickname) {
+    return member.spaceNickname;
+  }
+  return member.displayName || member.aregolandId;
+}
+
+export const ORDER_KEY = "aregoland_spaces_order";
+
+export function applyOrder(spaces: Space[]): Space[] {
+  try {
+    const order: string[] = JSON.parse(localStorage.getItem(ORDER_KEY) ?? "[]");
+    if (!order.length) return spaces;
+    const map = new Map(spaces.map(s => [s.id, s]));
+    const ordered: Space[] = [];
+    for (const id of order) { const s = map.get(id); if (s) { ordered.push(s); map.delete(id); } }
+    map.forEach(s => ordered.push(s));
+    return ordered;
+  } catch { return spaces; }
+}
+
+export function saveOrder(spaces: Space[]) {
+  localStorage.setItem(ORDER_KEY, JSON.stringify(spaces.map(s => s.id)));
+}
+
+// ── Invite Payload ──
+
+export function createInvitePayload(space: Space, role: SpaceRole, ttlMs: number): string {
+  const founder = space.members.find(m => m.role === "founder");
+  const payload: SpaceInvitePayload = {
+    type: "space-invite",
+    spaceId: space.id,
+    spaceName: space.name,
+    spaceDesc: space.description || undefined,
+    template: space.template,
+    role,
+    founderId: space.founderId || undefined,
+    founderName: founder?.displayName || undefined,
+    exp: Date.now() + ttlMs,
+    n: Array.from(crypto.getRandomValues(new Uint8Array(8))).map(b => b.toString(16).padStart(2, "0")).join(""),
+  };
+  const json = JSON.stringify(payload);
+  return btoa(new TextEncoder().encode(json).reduce((s, b) => s + String.fromCharCode(b), ""));
+}
+
+export const ROLE_ORDER: SpaceRole[] = ["founder", "admin", "guest"];
+export const ROLE_COLORS: Record<SpaceRole, { bg: string; text: string }> = {
+  founder: { bg: "bg-yellow-500/20", text: "text-yellow-400" },
+  admin: { bg: "bg-red-500/20", text: "text-red-400" },
+  guest: { bg: "bg-gray-800", text: "text-gray-500" },
+};
+
+// 1171a: Sichtbarkeits-Helper für Vorraum-Logik.
+// Gäste sehen einen Inhalt nur, wenn er explizit als `public` markiert ist.
+// Founder/Admin sehen immer alles. Andere Custom-Rollen sehen den Inhalt,
+// wenn er public ist oder ihre Rolle in `readRoles` steht (sonst — bei
+// Posts/Tasks ohne readRoles — default sichtbar).
+export function canSeeContent(
+  role: SpaceRole | string | undefined,
+  content: { public?: boolean; readRoles?: readonly (SpaceRole | string)[] },
+): boolean {
+  if (!role) return false;
+  if (role === "founder" || role === "admin") return true;
+  if (content.public === true) return true;
+  if (role === "guest") return false;
+  if (content.readRoles && content.readRoles.length > 0) {
+    return content.readRoles.includes(role as SpaceRole);
+  }
+  return true;
+}
+
+// 1173b: Strikte Sicht-Permission für Kanäle — Privacy by Design.
+// Im Gegensatz zu `canSeeContent` gibt es KEINEN Auto-Bypass für
+// Founder/Admin: wer keine Rolle in `readRoles` hat, sieht den Kanal
+// nicht. Global-Kanäle (`isGlobal: true`) sind für alle sichtbar,
+// `public: true` öffnet den Kanal für Gäste (Vorraum-Sicht).
+export function canSeeChannel(
+  role: SpaceRole | string | undefined,
+  channel: { public?: boolean; isGlobal?: boolean; readRoles?: readonly (SpaceRole | string)[] },
+): boolean {
+  if (!role) return false;
+  if (channel.isGlobal === true) return true;
+  if (channel.public === true) return true;
+  if (!channel.readRoles || channel.readRoles.length === 0) return false;
+  return channel.readRoles.includes(role as SpaceRole);
+}
+
+export const BANNER_PRESETS = [
+  "from-pink-600 to-rose-500", "from-blue-600 to-cyan-500", "from-orange-600 to-amber-500",
+  "from-indigo-600 to-violet-500", "from-emerald-600 to-teal-500", "from-purple-600 to-fuchsia-500",
+  "from-red-600 to-orange-500", "from-cyan-600 to-blue-500", "from-yellow-500 to-orange-400",
+];
+
+export const EMOJI_QUICK = ["🏠", "🏫", "⚽", "💼", "🏛️", "🌍", "🎮", "🎵", "📚", "🎨", "🏋️", "🍕", "🚀", "💡", "❤️", "🌟"];
+
+export const SPACE_TAGS = [
+  "Familie", "Schule", "Verein", "Handwerk", "Community",
+  "Gemeinde", "Sport", "Musik", "Gaming", "Sonstiges",
+] as const;
+
+export const INVITE_TTLS = [
+  { id: "10m", ms: 10 * 60 * 1000 },
+  { id: "1h", ms: 60 * 60 * 1000 },
+  { id: "24h", ms: 24 * 60 * 60 * 1000 },
+  { id: "7d", ms: 7 * 24 * 60 * 60 * 1000 },
+  { id: "30d", ms: 30 * 24 * 60 * 60 * 1000 },
+  { id: "unlimited", ms: 365 * 24 * 60 * 60 * 1000 }, // 1 year as "unlimited"
+  { id: "custom", ms: 0 },
+];
+
+export const INVITABLE_ROLES: { role: SpaceRole; descKey: string }[] = [
+  { role: "admin", descKey: "roleDesc_admin" },
+  { role: "guest", descKey: "roleDesc_guest" },
+];
+
+export function isHighRole(r: SpaceRole) { return r === "admin"; }
+
+// ── Template Definitions ──
+
+// Aufgabe 1170a: Helper, der ALL_FEATURES_OFF nimmt und einzelne Keys auf
+// true schaltet. Hält die Vorlagen-Defaults kompakt und gut lesbar.
+export function featuresFromKeys(...keys: (keyof SpaceFeatures)[]): SpaceFeatures {
+  const f: SpaceFeatures = { ...ALL_FEATURES_OFF };
+  for (const k of keys) f[k] = true;
+  return f;
+}
+
+// 1266: Vorlagen-Defaults sind die strengsten verfügbaren Werte (Linie C aus
+// Aras' Schutz-Pfad). `defaultIdentityRule` ist überall `nickname_only` —
+// Klarnamen sind über den Antrags-Pfad freischaltbar (siehe Card 6.49 in
+// `6 Haus.md`). `fsk` und `identityRule` sind Pflicht-Features (jedes Template
+// trägt sie immer mit, der Häkchen-Schritt zeigt sie nicht als Toggle).
+// Die Vorlagen-spezifischen Features bleiben sonst wie 1170a.
+export function featuresWithProtection(...keys: (keyof SpaceFeatures)[]): SpaceFeatures {
+  return featuresFromKeys("fsk", "identityRule", ...keys);
+}
+
+export const TEMPLATES: {
+  id: SpaceTemplate;
+  icon: typeof Home;
+  color: string;
+  gradient: string;
+  defaultIdentityRule: IdentityRule;
+  defaultFeatures: SpaceFeatures;
+}[] = [
+  {
+    id: "family", icon: Home, color: "text-pink-400", gradient: "from-pink-600 to-rose-500",
+    defaultIdentityRule: "nickname_only",
+    defaultFeatures: featuresWithProtection("tasks", "events", "absence", "news"),
+  },
+  {
+    id: "school", icon: School, color: "text-blue-400", gradient: "from-blue-600 to-cyan-500",
+    defaultIdentityRule: "nickname_only",
+    defaultFeatures: featuresWithProtection("timetable", "tasks", "events", "news", "absence"),
+  },
+  {
+    id: "club", icon: Heart, color: "text-orange-400", gradient: "from-orange-600 to-amber-500",
+    defaultIdentityRule: "nickname_only",
+    defaultFeatures: featuresWithProtection("events", "tasks", "channels", "news", "absence"),
+  },
+  {
+    id: "work", icon: Briefcase, color: "text-indigo-400", gradient: "from-indigo-600 to-violet-500",
+    defaultIdentityRule: "nickname_only",
+    defaultFeatures: featuresWithProtection("channels", "tasks", "customRoles", "news", "absence"),
+  },
+  {
+    id: "government", icon: Landmark, color: "text-emerald-400", gradient: "from-emerald-600 to-teal-500",
+    defaultIdentityRule: "nickname_only",
+    defaultFeatures: featuresWithProtection("channels", "news", "events", "publicVisibility"),
+  },
+  {
+    id: "community", icon: Globe, color: "text-purple-400", gradient: "from-purple-600 to-fuchsia-500",
+    defaultIdentityRule: "nickname_only",
+    defaultFeatures: featuresWithProtection("channels", "news", "events", "publicVisibility"),
+  },
+  {
+    id: "custom", icon: Wrench, color: "text-gray-400", gradient: "from-gray-600 to-gray-500",
+    defaultIdentityRule: "nickname_only",
+    defaultFeatures: featuresWithProtection(),
+  },
+];
+
+export function getTemplate(id: SpaceTemplate) {
+  return TEMPLATES.find(t => t.id === id) ?? TEMPLATES[TEMPLATES.length - 1];
+}
