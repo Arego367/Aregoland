@@ -21,6 +21,8 @@ import {
   AlertDialogDescription,
   AlertDialogAction,
   AlertDialogCancel,
+  CenteredDialog,
+  DialogTitle,
 } from "@/app/components/ui/AppDialog";
 import {
   listProfiles,
@@ -202,14 +204,18 @@ export default function ProfilesTab({ onBack, onNavigateFsk, onOpenProfile, onOp
       />
 
       {/* EUDI-Confirm-Dialog für Reaktivierung versteckter Profile (Sub d) */}
-      {unhideTarget && (
-        <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-md flex items-center justify-center p-4">
-          <div className="bg-gray-900 border border-gray-700 rounded-2xl p-6 w-full max-w-md shadow-2xl">
+      <CenteredDialog
+        open={unhideTarget !== null}
+        onClose={() => { setUnhideTarget(null); setUnhideError(null); setUnhideEudiInput(""); }}
+        size="md"
+      >
+        {unhideTarget && (
+          <>
             <div className="flex items-center gap-3 mb-3">
               <div className="bg-purple-500/20 p-2 rounded-lg text-purple-400">
                 <ShieldCheck size={22} />
               </div>
-              <h2 className="text-lg font-bold text-white">Verstecktes Profil reaktivieren</h2>
+              <DialogTitle className="text-lg font-bold text-white">Verstecktes Profil reaktivieren</DialogTitle>
             </div>
             <p className="text-sm text-gray-400 mb-4 leading-relaxed">
               Zur Reaktivierung von „{unhideTarget.name}" bitte den EUDI-Hash dieses Geräts eingeben. Aregoland prüft lokal — der Hash wird nirgends gesendet.
@@ -227,20 +233,20 @@ export default function ProfilesTab({ onBack, onNavigateFsk, onOpenProfile, onOp
               <button
                 onClick={handleConfirmUnhide}
                 disabled={!unhideEudiInput.trim()}
-                className="flex-1 bg-purple-600 hover:bg-purple-500 disabled:opacity-40 text-white font-medium py-3 rounded-xl flex items-center justify-center gap-2"
+                className="flex-1 min-h-[44px] bg-purple-600 hover:bg-purple-500 disabled:opacity-40 text-white font-medium py-3 rounded-xl flex items-center justify-center gap-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-500"
               >
                 <Eye size={14} /> Sichtbar machen
               </button>
               <button
                 onClick={() => { setUnhideTarget(null); setUnhideError(null); setUnhideEudiInput(""); }}
-                className="flex-1 bg-gray-800 hover:bg-gray-700 text-white font-medium py-3 rounded-xl border border-gray-700"
+                className="flex-1 min-h-[44px] bg-gray-800 hover:bg-gray-700 text-white font-medium py-3 rounded-xl border border-gray-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
               >
                 Abbrechen
               </button>
             </div>
-          </div>
-        </div>
-      )}
+          </>
+        )}
+      </CenteredDialog>
 
       <div className="flex-1 overflow-y-auto p-4">
         <div className="max-w-lg mx-auto space-y-4">

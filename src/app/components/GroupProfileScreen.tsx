@@ -10,6 +10,8 @@ import {
   AlertDialogDescription,
   AlertDialogAction,
   AlertDialogCancel,
+  AdaptiveSheet,
+  DialogTitle,
 } from "@/app/components/ui/AppDialog";
 import { ImageWithFallback } from "@/app/components/ImageWithFallback";
 import {
@@ -443,82 +445,75 @@ function MemberDetailSheet({ member, onClose, onOpenChat }: MemberDetailSheetPro
     if (!member) setCopied(false);
   }, [member]);
 
-  if (!member) return null;
-
-  const RoleIcon = member.role === "owner" ? Crown : member.role === "admin" ? Shield : null;
-  const roleLabel = t(`groupProfile.role.${member.role ?? "member"}`);
+  const open = member !== null;
+  const RoleIcon = member?.role === "owner" ? Crown : member?.role === "admin" ? Shield : null;
+  const roleLabel = t(`groupProfile.role.${member?.role ?? "member"}`);
 
   const handleCopy = () => {
+    if (!member) return;
     navigator.clipboard?.writeText(member.aregolandId);
     setCopied(true);
     setTimeout(() => setCopied(false), 2000);
   };
 
   return (
-    <div
-      className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-end sm:items-center justify-center"
-      onClick={onClose}
-      role="dialog"
-      aria-modal="true"
-      aria-label={t("groupProfile.memberTitle")}
-    >
-      <div
-        className="w-full sm:w-[420px] bg-gray-900 border border-gray-800 rounded-t-2xl sm:rounded-2xl shadow-2xl"
-        onClick={(e) => e.stopPropagation()}
-      >
-        <header className="px-4 py-3 flex items-center justify-between border-b border-gray-800">
-          <h3 className="text-base font-bold">{t("groupProfile.memberTitle")}</h3>
-          <Button
-            variant="ghost"
-            size="icon"
-            onClick={onClose}
-            className="text-gray-400"
-            aria-label={t("common.cancel")}
-          >
-            <X size={20} />
-          </Button>
-        </header>
+    <AdaptiveSheet open={open} onClose={onClose} size="md" padding="none">
+      {member && (
+        <>
+          <header className="px-4 py-3 flex items-center justify-between border-b border-gray-700">
+            <DialogTitle className="text-base font-bold">{t("groupProfile.memberTitle")}</DialogTitle>
+            <Button
+              variant="ghost"
+              size="icon"
+              onClick={onClose}
+              className="text-gray-400"
+              aria-label={t("common.cancel")}
+            >
+              <X size={20} />
+            </Button>
+          </header>
 
-        <div className="px-6 py-6 flex flex-col items-center text-center">
-          <div className="w-20 h-20 rounded-full overflow-hidden bg-gradient-to-br from-blue-600 to-blue-400 flex items-center justify-center shadow-lg mb-3">
-            {member.avatar ? (
-              <ImageWithFallback src={member.avatar} alt={member.displayName} className="w-full h-full object-cover" />
-            ) : (
-              <span className="text-2xl font-bold select-none">{getInitials(member.displayName)}</span>
-            )}
-          </div>
-          <h4 className="text-lg font-bold text-white flex items-center gap-2">
-            {member.displayName}
-            {RoleIcon && <RoleIcon size={16} className={member.role === "owner" ? "text-yellow-400" : "text-blue-300"} />}
-          </h4>
-          <p className="text-xs text-gray-500 mt-0.5">{roleLabel}</p>
-
-          {/* Aregoland-ID */}
-          <div className="w-full mt-5 bg-blue-900/10 border border-blue-500/20 rounded-xl p-3 flex flex-col items-center">
-            <span className="text-blue-400 text-[10px] font-bold uppercase tracking-wider mb-1">
-              {t("groupProfile.aregolandId")}
-            </span>
-            <div className="flex items-center gap-2">
-              <span className="text-sm font-mono font-semibold tracking-wider text-white break-all">{member.aregolandId}</span>
-              <Button
-                variant="ghost"
-                onClick={handleCopy}
-                className="w-11 h-11 rounded-lg px-0 text-blue-400 hover:bg-blue-500/20"
-                title={t("profile.copyId")}
-                aria-label={t("profile.copyId")}
-              >
-                {copied ? <Check size={16} /> : <Copy size={16} />}
-              </Button>
+          <div className="px-6 py-6 flex flex-col items-center text-center">
+            <div className="w-20 h-20 rounded-full overflow-hidden bg-gradient-to-br from-blue-600 to-blue-400 flex items-center justify-center shadow-lg mb-3">
+              {member.avatar ? (
+                <ImageWithFallback src={member.avatar} alt={member.displayName} className="w-full h-full object-cover" />
+              ) : (
+                <span className="text-2xl font-bold select-none">{getInitials(member.displayName)}</span>
+              )}
             </div>
-          </div>
+            <h4 className="text-lg font-bold text-white flex items-center gap-2">
+              {member.displayName}
+              {RoleIcon && <RoleIcon size={16} className={member.role === "owner" ? "text-yellow-400" : "text-blue-300"} />}
+            </h4>
+            <p className="text-xs text-gray-500 mt-0.5">{roleLabel}</p>
 
-          <Button onClick={() => onOpenChat(member)} block className="mt-5">
-            <MessageCircle size={18} />
-            {t("groupProfile.openChatBtn")}
-          </Button>
-        </div>
-      </div>
-    </div>
+            {/* Aregoland-ID */}
+            <div className="w-full mt-5 bg-blue-900/10 border border-blue-500/20 rounded-xl p-3 flex flex-col items-center">
+              <span className="text-blue-400 text-[10px] font-bold uppercase tracking-wider mb-1">
+                {t("groupProfile.aregolandId")}
+              </span>
+              <div className="flex items-center gap-2">
+                <span className="text-sm font-mono font-semibold tracking-wider text-white break-all">{member.aregolandId}</span>
+                <Button
+                  variant="ghost"
+                  onClick={handleCopy}
+                  className="w-11 h-11 rounded-lg px-0 text-blue-400 hover:bg-blue-500/20"
+                  title={t("profile.copyId")}
+                  aria-label={t("profile.copyId")}
+                >
+                  {copied ? <Check size={16} /> : <Copy size={16} />}
+                </Button>
+              </div>
+            </div>
+
+            <Button onClick={() => onOpenChat(member)} block className="mt-5">
+              <MessageCircle size={18} />
+              {t("groupProfile.openChatBtn")}
+            </Button>
+          </div>
+        </>
+      )}
+    </AdaptiveSheet>
   );
 }
 
@@ -550,56 +545,55 @@ function AddMemberPicker({ open, onClose, existingIds, onPick }: AddMemberPicker
       .filter((c) => !q || c.displayName.toLocaleLowerCase("de-DE").includes(q));
   }, [contacts, query, existingIds]);
 
-  if (!open) return null;
-
   return (
-    <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-end sm:items-center justify-center" onClick={onClose}>
-      <div
-        className="w-full sm:w-[480px] max-h-[80vh] bg-gray-900 border border-gray-800 rounded-t-2xl sm:rounded-2xl shadow-2xl flex flex-col"
-        onClick={(e) => e.stopPropagation()}
-      >
-        <header className="px-4 py-3 flex items-center justify-between border-b border-gray-800">
-          <h3 className="text-base font-bold">{t("groupProfile.addMember")}</h3>
-          <Button variant="ghost" size="icon" onClick={onClose} className="text-gray-400" aria-label={t("common.close")}>
-            <X size={20} />
-          </Button>
-        </header>
-        <div className="px-4 py-2 border-b border-gray-800">
-          <div className="relative">
-            <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-500" />
-            <input
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              placeholder={t("groupProfile.searchContacts")}
-              className="w-full pl-9 pr-3 py-2 text-sm bg-gray-800 border border-gray-700 focus:border-blue-500 outline-none rounded-xl"
-              autoFocus
-            />
-          </div>
+    <AdaptiveSheet
+      open={open}
+      onClose={onClose}
+      size="lg"
+      padding="none"
+      className="max-h-[80vh] sm:max-h-[80vh] overflow-hidden flex flex-col"
+    >
+      <header className="px-4 py-3 flex items-center justify-between border-b border-gray-700">
+        <DialogTitle className="text-base font-bold">{t("groupProfile.addMember")}</DialogTitle>
+        <Button variant="ghost" size="icon" onClick={onClose} className="text-gray-400" aria-label={t("common.close")}>
+          <X size={20} />
+        </Button>
+      </header>
+      <div className="px-4 py-2 border-b border-gray-700">
+        <div className="relative">
+          <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-500" />
+          <input
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder={t("groupProfile.searchContacts")}
+            className="w-full pl-9 pr-3 py-2 text-sm bg-gray-800 border border-gray-700 focus:border-blue-500 outline-none rounded-xl"
+            autoFocus
+          />
         </div>
-        <ul className="flex-1 overflow-y-auto divide-y divide-gray-800/60">
-          {candidates.length === 0 && (
-            <li className="px-4 py-8 text-center text-sm text-gray-500">
-              {contacts.length === 0
-                ? t("groupProfile.noContacts")
-                : t("groupProfile.noPickResults")}
-            </li>
-          )}
-          {candidates.map((c) => (
-            <li key={c.aregolandId}>
-              <button
-                onClick={() => onPick(c)}
-                className="w-full px-4 py-3 flex items-center gap-3 hover:bg-gray-800/60 text-left transition-colors"
-              >
-                <div className="shrink-0 w-10 h-10 rounded-full overflow-hidden bg-gradient-to-br from-blue-600 to-blue-400 flex items-center justify-center">
-                  <span className="text-xs font-bold select-none">{getInitials(c.displayName)}</span>
-                </div>
-                <p className="text-sm font-medium text-white truncate flex-1">{c.displayName}</p>
-                <UserPlus size={16} className="text-blue-400 shrink-0" />
-              </button>
-            </li>
-          ))}
-        </ul>
       </div>
-    </div>
+      <ul className="flex-1 overflow-y-auto divide-y divide-gray-800/60">
+        {candidates.length === 0 && (
+          <li className="px-4 py-8 text-center text-sm text-gray-500">
+            {contacts.length === 0
+              ? t("groupProfile.noContacts")
+              : t("groupProfile.noPickResults")}
+          </li>
+        )}
+        {candidates.map((c) => (
+          <li key={c.aregolandId}>
+            <button
+              onClick={() => onPick(c)}
+              className="w-full px-4 py-3 flex items-center gap-3 hover:bg-gray-800/60 text-left transition-colors"
+            >
+              <div className="shrink-0 w-10 h-10 rounded-full overflow-hidden bg-gradient-to-br from-blue-600 to-blue-400 flex items-center justify-center">
+                <span className="text-xs font-bold select-none">{getInitials(c.displayName)}</span>
+              </div>
+              <p className="text-sm font-medium text-white truncate flex-1">{c.displayName}</p>
+              <UserPlus size={16} className="text-blue-400 shrink-0" />
+            </button>
+          </li>
+        ))}
+      </ul>
+    </AdaptiveSheet>
   );
 }
