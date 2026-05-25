@@ -6,7 +6,9 @@ import { loadBlocked, unblockContact, loadContacts } from "@/app/auth/contacts";
 import { loadUnknownPolicy, setUnknownPolicy, type UnknownPolicy } from "@/app/lib/menschen-unknown";
 import { deleteAccountOnServer, wipeLocalAccount, wipeLocalCacheKeepIdentity } from "@/app/auth/account-deletion";
 import {
+  BottomSheet,
   CenteredAlertDialog,
+  DialogTitle,
   AlertDialogTitle,
   AlertDialogDescription,
   AlertDialogCancel,
@@ -357,51 +359,41 @@ export default function PrivacyTab({ onBack, t, onOpenProfile, onOpenQRCode, onO
             </SettingsCard>
           </div>
 
-          {/* Category Picker Modal */}
-          <AnimatePresence>
-            {catPickerKey && (
-              <motion.div
-                initial={{ opacity: 0 }}
-                animate={{ opacity: 1 }}
-                exit={{ opacity: 0 }}
-                className="fixed inset-0 z-50 flex items-end justify-center bg-black/60 backdrop-blur-sm"
-                onClick={() => setCatPickerKey(null)}
-              >
-                <motion.div
-                  initial={{ y: 100 }}
-                  animate={{ y: 0 }}
-                  exit={{ y: 100 }}
-                  onClick={(e) => e.stopPropagation()}
-                  className="w-full max-w-lg bg-gray-900 border-t border-gray-700 rounded-t-3xl p-5 pb-8"
+          {/* Category Picker Modal — Welle 4b (1358) auf BottomSheet umgezogen. */}
+          <BottomSheet open={catPickerKey != null} onClose={() => setCatPickerKey(null)} className="max-w-lg mx-auto">
+            <div className="px-5 pt-2 pb-8">
+              <div className="flex items-center justify-between mb-4">
+                <DialogTitle className="font-bold text-lg">{t('settings.visSelectCategories')}</DialogTitle>
+                <button
+                  onClick={() => setCatPickerKey(null)}
+                  className="min-h-[44px] min-w-[44px] p-1 text-gray-500 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 rounded-full"
+                  aria-label={t('common.close')}
                 >
-                  <div className="flex items-center justify-between mb-4">
-                    <h3 className="font-bold text-lg">{t('settings.visSelectCategories')}</h3>
-                    <button onClick={() => setCatPickerKey(null)} className="p-1 text-gray-500 hover:text-white"><X size={20} /></button>
-                  </div>
-                  <div className="space-y-2">
-                    {availableTabs.map((tab) => {
-                      const checked = getSelectedCats(catPickerKey).includes(tab.id);
-                      return (
-                        <button
-                          key={tab.id}
-                          onClick={() => toggleCat(catPickerKey, tab.id)}
-                          className={`w-full flex items-center justify-between p-3 rounded-xl transition-all ${checked ? "bg-blue-600/15 border border-blue-500/30" : "bg-gray-800/50 border border-gray-700/50 hover:bg-gray-800"}`}
-                        >
-                          <span className={`text-sm font-medium ${checked ? "text-blue-400" : "text-white"}`}>{tab.label}</span>
-                          <div className={`w-5 h-5 rounded-md border-2 flex items-center justify-center transition-all ${checked ? "bg-blue-600 border-blue-600" : "border-gray-600"}`}>
-                            {checked && <Check size={12} className="text-white" />}
-                          </div>
-                        </button>
-                      );
-                    })}
-                  </div>
-                  <Button onClick={() => setCatPickerKey(null)} block className="mt-4">
-                    {t('common.done')}
-                  </Button>
-                </motion.div>
-              </motion.div>
-            )}
-          </AnimatePresence>
+                  <X size={20} aria-hidden="true" />
+                </button>
+              </div>
+              <div className="space-y-2">
+                {catPickerKey && availableTabs.map((tab) => {
+                  const checked = getSelectedCats(catPickerKey).includes(tab.id);
+                  return (
+                    <button
+                      key={tab.id}
+                      onClick={() => toggleCat(catPickerKey, tab.id)}
+                      className={`w-full min-h-[44px] flex items-center justify-between p-3 rounded-xl transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${checked ? "bg-blue-600/15 border border-blue-500/30" : "bg-gray-800/50 border border-gray-700/50 hover:bg-gray-800"}`}
+                    >
+                      <span className={`text-sm font-medium ${checked ? "text-blue-400" : "text-white"}`}>{tab.label}</span>
+                      <div className={`w-5 h-5 rounded-md border-2 flex items-center justify-center transition-all ${checked ? "bg-blue-600 border-blue-600" : "border-gray-600"}`}>
+                        {checked && <Check size={12} className="text-white" aria-hidden="true" />}
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+              <Button onClick={() => setCatPickerKey(null)} block className="mt-4">
+                {t('common.done')}
+              </Button>
+            </div>
+          </BottomSheet>
 
           {/* Delete data — alle Lösch-Aktionen in einer Sektion (1352).
               Profildaten löschen + Konto zurücksetzen + Lokal löschen. */}

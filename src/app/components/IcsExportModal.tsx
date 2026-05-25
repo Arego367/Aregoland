@@ -4,13 +4,16 @@
  * Drei Auswahl-Bereiche: Kalender-Layer, Zeitraum, Inhaltstypen. Generiert eine
  * RFC-5545-Datei (via {@link generateIcs}) und teilt sie über die Web-Share-API
  * (Files) falls verfügbar, sonst als Download.
+ *
+ * Container über AppDialog/BottomSheet (Welle 4b, 1358). Vorher eigenes
+ * Motion-Overlay mit `bg-black/60` und `rounded-t-3xl`; jetzt zentrale Tokens.
  */
 
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { motion } from "motion/react";
 import { Download, X, Check, FileText, Calendar, Cake, Timer, Share2 } from "lucide-react";
 import Button from "./Button";
+import { BottomSheet, DialogTitle } from "@/app/components/ui/AppDialog";
 import {
   generateIcs,
   presetRange,
@@ -118,13 +121,6 @@ export default function IcsExportModal({ onClose }: Props) {
   const [generating, setGenerating] = useState(false);
   const [done, setDone] = useState<null | "shared" | "downloaded">(null);
 
-  // ESC zum Schließen
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [onClose]);
-
   const toggleLayer = (id: string) => {
     setSelectedLayers(prev => {
       const next = new Set(prev);
@@ -210,20 +206,12 @@ export default function IcsExportModal({ onClose }: Props) {
 
   if (done) {
     return (
-      <motion.div
-        initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
-        className="fixed inset-0 z-50 flex items-end justify-center bg-black/60"
-        onClick={onClose}
-      >
-        <motion.div
-          initial={{ y: "100%" }} animate={{ y: 0 }} exit={{ y: "100%" }}
-          transition={{ type: "spring", damping: 25 }}
-          onClick={(e) => e.stopPropagation()}
-          className="w-full max-w-lg bg-gray-900 rounded-t-3xl border-t border-gray-700 p-6"
-        >
+      <BottomSheet open onClose={onClose} className="max-w-lg mx-auto">
+        <DialogTitle className="sr-only">{t("calendar.icsExportDoneTitle")}</DialogTitle>
+        <div className="p-6 pt-2">
           <div className="flex flex-col items-center gap-3 py-6 text-center">
             <div className="w-14 h-14 rounded-full bg-green-500/20 flex items-center justify-center">
-              <Check size={28} className="text-green-400" />
+              <Check size={28} className="text-green-400" aria-hidden="true" />
             </div>
             <h3 className="text-lg font-bold">{t("calendar.icsExportDoneTitle")}</h3>
             <p className="text-sm text-gray-400 max-w-xs">
@@ -233,28 +221,19 @@ export default function IcsExportModal({ onClose }: Props) {
               {t("common.close")}
             </Button>
           </div>
-        </motion.div>
-      </motion.div>
+        </div>
+      </BottomSheet>
     );
   }
 
   return (
-    <motion.div
-      initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
-      className="fixed inset-0 z-50 flex items-end justify-center bg-black/60"
-      onClick={onClose}
-    >
-      <motion.div
-        initial={{ y: "100%" }} animate={{ y: 0 }} exit={{ y: "100%" }}
-        transition={{ type: "spring", damping: 25 }}
-        onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-lg bg-gray-900 rounded-t-3xl border-t border-gray-700 p-6 max-h-[88vh] overflow-y-auto"
-      >
+    <BottomSheet open onClose={onClose} className="max-w-lg mx-auto">
+      <div className="p-6 pt-2 overflow-y-auto max-h-[88vh]">
         <div className="flex items-center justify-between mb-4">
-          <h2 className="text-lg font-bold flex items-center gap-2">
-            <Download size={20} className="text-blue-400" />
+          <DialogTitle className="text-lg font-bold flex items-center gap-2">
+            <Download size={20} className="text-blue-400" aria-hidden="true" />
             {t("calendar.icsExportTitle")}
-          </h2>
+          </DialogTitle>
           <Button variant="ghost" size="icon" onClick={onClose} aria-label="Schliessen">
             <X size={20} aria-hidden="true" />
           </Button>
@@ -372,8 +351,8 @@ export default function IcsExportModal({ onClose }: Props) {
           <Share2 size={16} />
           {generating ? t("calendar.icsExportGenerating") : t("calendar.icsExportBtn")}
         </Button>
-      </motion.div>
-    </motion.div>
+      </div>
+    </BottomSheet>
   );
 }
 

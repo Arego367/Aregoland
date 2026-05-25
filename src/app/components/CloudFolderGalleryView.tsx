@@ -19,10 +19,17 @@
  *
  * EAA: aria-Labels pro Tile + Modal, Fokus-Ring, Tastatur-Pfad (Tab durch
  * Tiles, Enter öffnet, Esc schließt Modal), Touch-Ziele ≥ 44 px.
+ *
+ * Lightbox-Container über AppDialog/CenteredDialog (Welle 4b, 1358). Vorher
+ * eigenes Overlay mit `bg-black/90` und manuellem Esc-Handler; jetzt
+ * zentrale Tokens (Overlay `bg-black/70 backdrop-blur-sm`) — der eigentliche
+ * Card-Hintergrund ist transparent, weil der Lightbox-Inhalt ein
+ * Bild/Video frei vor dem Overlay zeigt.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { FileText, Image as ImageIcon, Loader2, Play, Tag as TagIcon, X } from 'lucide-react';
+import { CenteredDialog, DialogTitle } from '@/app/components/ui/AppDialog';
 
 export interface GalleryFileItem {
   id: string;
@@ -383,61 +390,58 @@ interface LightboxProps {
 
 function Lightbox({ file, state, onClose }: LightboxProps) {
   const { t } = useTranslation();
-  useEffect(() => {
-    const handler = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
-    window.addEventListener('keydown', handler);
-    return () => window.removeEventListener('keydown', handler);
-  }, [onClose]);
-
   const isImage = file.mime.startsWith('image/');
   const isVideo = file.mime.startsWith('video/');
 
   return (
-    <div
-      role="dialog"
-      aria-modal="true"
-      aria-label={t('cloud.gallery.previewAria', { name: file.name })}
-      className="fixed inset-0 z-50 bg-black/90 flex flex-col items-center justify-center p-4"
-      onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}
+    <CenteredDialog
+      open
+      onClose={onClose}
+      padding="none"
+      ariaLabel={t('cloud.gallery.previewAria', { name: file.name })}
+      className="!w-[95vw] !max-w-[95vw] !bg-transparent !border-0 !shadow-none"
     >
-      <button
-        type="button"
-        onClick={onClose}
-        aria-label={t('common.close')}
-        className="absolute top-4 right-4 text-white bg-black/50 hover:bg-black/70 rounded-full p-2 focus-visible:ring-2 focus-visible:ring-blue-500 focus:outline-none min-w-[44px] min-h-[44px] flex items-center justify-center"
-      >
-        <X size={20} aria-hidden="true" />
-      </button>
-      <div className="max-w-[95vw] max-h-[90vh] flex items-center justify-center">
-        {state.loading && (
-          <div className="flex items-center gap-2 text-gray-300 text-sm">
-            <Loader2 size={20} className="animate-spin" aria-hidden="true" />
-            <span>{t('cloud.gallery.loadingPreview')}</span>
-          </div>
-        )}
-        {!state.loading && state.error && (
-          <p className="text-red-300 text-sm">{state.error}</p>
-        )}
-        {!state.loading && state.url && isImage && (
-          <img
-            src={state.url}
-            alt={file.name}
-            className="max-w-full max-h-[90vh] object-contain"
-          />
-        )}
-        {!state.loading && state.url && isVideo && (
-          <video
-            src={state.url}
-            controls
-            autoPlay
-            className="max-w-full max-h-[90vh]"
-          />
-        )}
+      <DialogTitle className="sr-only">{file.name}</DialogTitle>
+      <div className="relative flex flex-col items-center justify-center p-4">
+        <button
+          type="button"
+          onClick={onClose}
+          aria-label={t('common.close')}
+          className="absolute top-2 right-2 text-white bg-black/50 hover:bg-black/70 rounded-full p-2 focus-visible:ring-2 focus-visible:ring-blue-500 focus:outline-none min-w-[44px] min-h-[44px] flex items-center justify-center"
+        >
+          <X size={20} aria-hidden="true" />
+        </button>
+        <div className="max-w-full max-h-[80vh] flex items-center justify-center">
+          {state.loading && (
+            <div className="flex items-center gap-2 text-gray-300 text-sm">
+              <Loader2 size={20} className="animate-spin" aria-hidden="true" />
+              <span>{t('cloud.gallery.loadingPreview')}</span>
+            </div>
+          )}
+          {!state.loading && state.error && (
+            <p className="text-red-300 text-sm">{state.error}</p>
+          )}
+          {!state.loading && state.url && isImage && (
+            <img
+              src={state.url}
+              alt={file.name}
+              className="max-w-full max-h-[80vh] object-contain"
+            />
+          )}
+          {!state.loading && state.url && isVideo && (
+            <video
+              src={state.url}
+              controls
+              autoPlay
+              className="max-w-full max-h-[80vh]"
+            />
+          )}
+        </div>
+        <p className="mt-3 text-white text-sm font-medium truncate max-w-full" title={file.name}>
+          {file.name}
+        </p>
       </div>
-      <p className="mt-3 text-white text-sm font-medium truncate max-w-full" title={file.name}>
-        {file.name}
-      </p>
-    </div>
+    </CenteredDialog>
   );
 }
 

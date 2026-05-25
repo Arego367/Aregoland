@@ -1,11 +1,17 @@
 import { useCallback, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { motion } from "motion/react";
 import { Upload, X, FileText, Check } from "lucide-react";
 import Button from "./Button";
+import { BottomSheet, DialogTitle } from "@/app/components/ui/AppDialog";
 import type { CalendarEvent } from "@/app/types";
 import { parseIcs } from "@/app/lib/ics-import";
 
+/**
+ * ICS-Import-Sheet — Datei wählen, Events markieren, übernehmen.
+ *
+ * Container über AppDialog/BottomSheet (Welle 4b, 1358). Vorher eigenes
+ * Motion-Overlay mit `bg-black/60` und `rounded-t-3xl`; jetzt zentrale Tokens.
+ */
 interface Props {
   onImport: (events: CalendarEvent[]) => void;
   onClose: () => void;
@@ -88,26 +94,13 @@ export default function IcsImportModal({ onImport, onClose }: Props) {
   }, [parsed]);
 
   return (
-    <motion.div
-      initial={{ opacity: 0 }}
-      animate={{ opacity: 1 }}
-      exit={{ opacity: 0 }}
-      className="fixed inset-0 z-50 flex items-end justify-center bg-black/60"
-      onClick={onClose}
-    >
-      <motion.div
-        initial={{ y: "100%" }}
-        animate={{ y: 0 }}
-        exit={{ y: "100%" }}
-        transition={{ type: "spring", damping: 25 }}
-        onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-lg bg-gray-900 rounded-t-3xl border-t border-gray-700 p-6 max-h-[85vh] overflow-y-auto"
-      >
+    <BottomSheet open onClose={onClose} className="max-w-lg mx-auto">
+      <div className="p-6 pt-2 overflow-y-auto max-h-[85vh]">
         <div className="flex items-center justify-between mb-4">
-          <h2 className="text-lg font-bold flex items-center gap-2">
-            <Upload size={20} className="text-blue-400" />
+          <DialogTitle className="text-lg font-bold flex items-center gap-2">
+            <Upload size={20} className="text-blue-400" aria-hidden="true" />
             {t("calendar.icsImportTitle")}
-          </h2>
+          </DialogTitle>
           <Button variant="ghost" size="icon" onClick={onClose} aria-label="Schliessen">
             <X size={20} aria-hidden="true" />
           </Button>
@@ -227,8 +220,8 @@ export default function IcsImportModal({ onImport, onClose }: Props) {
           </div>
         )}
 
-      </motion.div>
-    </motion.div>
+      </div>
+    </BottomSheet>
   );
 }
 

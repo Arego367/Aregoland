@@ -10,11 +10,15 @@
  *
  * Recurrence-Hinweis: braucht ein Fälligkeitsdatum als Anker — wenn keins gesetzt
  * ist, wird die Recurrence-Auswahl ausgegraut und beim Speichern verworfen.
+ *
+ * Container über AppDialog/BottomSheet (Welle 4b, 1358). Vorher
+ * eigenes Motion-Overlay mit `bg-black/60` und `rounded-t-3xl`; jetzt
+ * zentrale Tokens.
  */
 
 import { useState, useMemo } from "react";
 import { useTranslation } from "react-i18next";
-import { motion, AnimatePresence } from "motion/react";
+import { AnimatePresence, motion } from "motion/react";
 import {
   X,
   Trash2,
@@ -24,6 +28,7 @@ import {
   CornerDownRight,
   ChevronRight,
 } from "lucide-react";
+import { BottomSheet, DialogTitle } from "@/app/components/ui/AppDialog";
 import type {
   Task,
   TaskList,
@@ -818,36 +823,25 @@ export default function TaskEditorModal({
   }
 
   return (
-    <motion.div
-      initial={{ opacity: 0 }}
-      animate={{ opacity: 1 }}
-      exit={{ opacity: 0 }}
-      className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-end justify-center"
-      onClick={onClose}
-    >
-      <motion.div
-        initial={{ y: "100%" }}
-        animate={{ y: 0 }}
-        exit={{ y: "100%" }}
-        transition={{ type: "spring", damping: 30, stiffness: 350 }}
-        onClick={(e) => e.stopPropagation()}
+    <BottomSheet open onClose={onClose} className="max-w-lg mx-auto">
+      <div
+        className="p-6 pt-2 overflow-y-auto max-h-[90vh]"
         onKeyDown={handleKey}
-        className="w-full max-w-lg bg-gray-900 rounded-t-3xl border-t border-gray-700 p-6 max-h-[90vh] overflow-y-auto"
       >
         <div className="flex items-center justify-between mb-6">
-          <h2 className="text-lg font-bold text-white">
+          <DialogTitle className="text-lg font-bold text-white">
             {initial ? t("day.taskEdit") : t("day.taskNew")}
-          </h2>
+          </DialogTitle>
           <button
             onClick={onClose}
-            className="p-2 rounded-full hover:bg-gray-800 text-gray-400"
+            className="min-h-[44px] min-w-[44px] p-2 rounded-full hover:bg-gray-800 text-gray-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
             aria-label={t("common.close")}
           >
-            <X size={20} />
+            <X size={20} aria-hidden="true" />
           </button>
         </div>
         {formBody}
-      </motion.div>
-    </motion.div>
+      </div>
+    </BottomSheet>
   );
 }

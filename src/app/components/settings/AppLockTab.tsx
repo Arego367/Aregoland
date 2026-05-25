@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Lock, Fingerprint, KeyRound, Check, AlertCircle } from "lucide-react";
 import { motion, AnimatePresence } from "motion/react";
+import { CenteredDialog, DialogTitle, DialogDescription } from "@/app/components/ui/AppDialog";
 import { loadIdentity } from "@/app/auth/identity";
 import {
   canUseBiometric,
@@ -26,6 +27,9 @@ import { useTranslation } from "react-i18next";
  * Opt-in für Biometrie und/oder PIN. Beide Faktoren unabhängig — wer nur
  * PIN will, kann nur PIN, wer nur Touch ID will, kann nur Touch ID. Solange
  * mindestens ein Faktor aktiv ist, fragt die App beim Cold-Start.
+ *
+ * PIN-Setup-Modal über AppDialog/CenteredDialog (Welle 4b, 1358) — vorher
+ * eigene Motion-Animation auf z-[60], jetzt zentrale Tokens.
  */
 interface Props {
   onBack: () => void;
@@ -252,94 +256,84 @@ export default function AppLockTab({ onBack, onOpenProfile, onOpenQRCode, onOpen
         </AnimatePresence>
       </div>
 
-      <AnimatePresence>
-        {pinSetupOpen && (
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            className="fixed inset-0 z-[60] bg-black/70 flex items-center justify-center p-4"
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="pin-setup-title"
-          >
-            <motion.div
-              initial={{ scale: 0.95, opacity: 0 }}
-              animate={{ scale: 1, opacity: 1 }}
-              exit={{ scale: 0.95, opacity: 0 }}
-              className="bg-gray-900 border border-gray-700 rounded-2xl p-6 w-full max-w-sm"
-            >
-              <h2 id="pin-setup-title" className="text-lg font-bold mb-1">
-                PIN vergeben
-              </h2>
-              <p className="text-sm text-gray-400 mb-4">
-                Mindestens {PIN_MIN_DIGITS} Ziffern. Diese PIN brauchst du in Zukunft
-                beim Start der App.
-              </p>
+      <CenteredDialog
+        open={pinSetupOpen}
+        onClose={() => {
+          setPinSetupOpen(false);
+          setPinValue("");
+          setPinValue2("");
+          setPinError(null);
+        }}
+        size="sm"
+      >
+        <DialogTitle className="text-lg font-bold mb-1">
+          PIN vergeben
+        </DialogTitle>
+        <DialogDescription className="text-sm text-gray-400 mb-4">
+          Mindestens {PIN_MIN_DIGITS} Ziffern. Diese PIN brauchst du in Zukunft
+          beim Start der App.
+        </DialogDescription>
 
-              <label htmlFor="pin1" className="block text-sm font-medium mb-1">
-                PIN
-              </label>
-              <input
-                id="pin1"
-                type="password"
-                inputMode="numeric"
-                pattern="[0-9]*"
-                autoComplete="new-password"
-                value={pinValue}
-                onChange={(e) => {
-                  const onlyDigits = e.target.value.replace(/\D/g, "").slice(0, 12);
-                  setPinValue(onlyDigits);
-                  setPinError(null);
-                }}
-                className="w-full bg-gray-800 border border-gray-700 rounded-lg px-3 py-2 mb-3 focus-visible:ring-2 focus-visible:ring-blue-400 focus-visible:outline-none min-h-[44px] text-lg tracking-widest"
-              />
+        <label htmlFor="pin1" className="block text-sm font-medium mb-1">
+          PIN
+        </label>
+        <input
+          id="pin1"
+          type="password"
+          inputMode="numeric"
+          pattern="[0-9]*"
+          autoComplete="new-password"
+          value={pinValue}
+          onChange={(e) => {
+            const onlyDigits = e.target.value.replace(/\D/g, "").slice(0, 12);
+            setPinValue(onlyDigits);
+            setPinError(null);
+          }}
+          className="w-full bg-gray-800 border border-gray-700 rounded-lg px-3 py-2 mb-3 focus-visible:ring-2 focus-visible:ring-blue-400 focus-visible:outline-none min-h-[44px] text-lg tracking-widest"
+        />
 
-              <label htmlFor="pin2" className="block text-sm font-medium mb-1">
-                PIN wiederholen
-              </label>
-              <input
-                id="pin2"
-                type="password"
-                inputMode="numeric"
-                pattern="[0-9]*"
-                autoComplete="new-password"
-                value={pinValue2}
-                onChange={(e) => {
-                  const onlyDigits = e.target.value.replace(/\D/g, "").slice(0, 12);
-                  setPinValue2(onlyDigits);
-                  setPinError(null);
-                }}
-                className="w-full bg-gray-800 border border-gray-700 rounded-lg px-3 py-2 mb-2 focus-visible:ring-2 focus-visible:ring-blue-400 focus-visible:outline-none min-h-[44px] text-lg tracking-widest"
-              />
+        <label htmlFor="pin2" className="block text-sm font-medium mb-1">
+          PIN wiederholen
+        </label>
+        <input
+          id="pin2"
+          type="password"
+          inputMode="numeric"
+          pattern="[0-9]*"
+          autoComplete="new-password"
+          value={pinValue2}
+          onChange={(e) => {
+            const onlyDigits = e.target.value.replace(/\D/g, "").slice(0, 12);
+            setPinValue2(onlyDigits);
+            setPinError(null);
+          }}
+          className="w-full bg-gray-800 border border-gray-700 rounded-lg px-3 py-2 mb-2 focus-visible:ring-2 focus-visible:ring-blue-400 focus-visible:outline-none min-h-[44px] text-lg tracking-widest"
+        />
 
-              {pinError && (
-                <p role="alert" className="text-sm text-red-400 mb-3">
-                  {pinError}
-                </p>
-              )}
-
-              <div className="flex gap-2 mt-2">
-                <Button
-                  variant="secondary"
-                  onClick={() => {
-                    setPinSetupOpen(false);
-                    setPinValue("");
-                    setPinValue2("");
-                    setPinError(null);
-                  }}
-                  className="flex-1"
-                >
-                  Abbrechen
-                </Button>
-                <Button onClick={() => void savePin()} className="flex-1">
-                  Speichern
-                </Button>
-              </div>
-            </motion.div>
-          </motion.div>
+        {pinError && (
+          <p role="alert" className="text-sm text-red-400 mb-3">
+            {pinError}
+          </p>
         )}
-      </AnimatePresence>
+
+        <div className="flex gap-2 mt-2">
+          <Button
+            variant="secondary"
+            onClick={() => {
+              setPinSetupOpen(false);
+              setPinValue("");
+              setPinValue2("");
+              setPinError(null);
+            }}
+            className="flex-1"
+          >
+            Abbrechen
+          </Button>
+          <Button onClick={() => void savePin()} className="flex-1">
+            Speichern
+          </Button>
+        </div>
+      </CenteredDialog>
     </motion.div>
   );
 }

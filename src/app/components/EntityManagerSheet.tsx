@@ -8,6 +8,7 @@ import {
 import { useTranslation } from "react-i18next";
 import { AnimatePresence, motion } from "motion/react";
 import { ChevronDown, ChevronUp, Trash2, X } from "lucide-react";
+import { BottomSheet, DialogTitle } from "@/app/components/ui/AppDialog";
 
 // ── EntityManagerSheet ──────────────────────────────────────────────────────
 //
@@ -23,6 +24,10 @@ import { ChevronDown, ChevronUp, Trash2, X } from "lucide-react";
 // Drag-Sortierung und Items rendern die Verwender selbst — typischerweise per
 // `<EntityManagerRow>` (siehe unten), das Drag-Handle, Chevron-Aufklapp und
 // zweistufigen Trash mitbringt.
+//
+// Container über AppDialog/BottomSheet (Welle 4b, 1358). Vorher eigenes
+// Motion-Overlay mit `bg-black/60` und `rounded-t-3xl`; jetzt zentrale Tokens
+// (`bg-black/70`, `rounded-t-2xl`).
 
 export type EntityManagerSheetProps = {
   title: string;
@@ -56,29 +61,16 @@ export function EntityManagerSheet({
   };
 
   return (
-    <motion.div
-      initial={{ opacity: 0 }}
-      animate={{ opacity: 1 }}
-      exit={{ opacity: 0 }}
-      className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-end justify-center"
-      onClick={onClose}
-    >
-      <motion.div
-        initial={{ y: "100%" }}
-        animate={{ y: 0 }}
-        exit={{ y: "100%" }}
-        transition={{ type: "spring", damping: 30, stiffness: 350 }}
-        onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-lg bg-gray-900 rounded-t-3xl border-t border-gray-700 p-6 max-h-[90vh] overflow-y-auto"
-      >
+    <BottomSheet open onClose={onClose} className="max-w-lg mx-auto">
+      <div className="px-6 pb-6 pt-2 overflow-y-auto max-h-[88vh]">
         <div className="flex items-center justify-between mb-4">
-          <h2 className="text-lg font-bold">{title}</h2>
+          <DialogTitle className="text-lg font-bold">{title}</DialogTitle>
           <button
             onClick={onClose}
-            className="p-2 rounded-full hover:bg-gray-800"
+            className="min-h-[44px] min-w-[44px] p-2 rounded-full hover:bg-gray-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
             aria-label="close"
           >
-            <X size={20} />
+            <X size={20} aria-hidden="true" />
           </button>
         </div>
 
@@ -91,7 +83,7 @@ export function EntityManagerSheet({
         {!showAddForm ? (
           <button
             onClick={handleAddClick}
-            className="w-full py-3 rounded-2xl border border-dashed border-gray-600 text-gray-400 hover:text-white hover:border-gray-400 text-sm font-bold transition-colors mb-4"
+            className="w-full min-h-[44px] py-3 rounded-2xl border border-dashed border-gray-600 text-gray-400 hover:text-white hover:border-gray-400 text-sm font-bold transition-colors mb-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
           >
             + {addLabel}
           </button>
@@ -100,8 +92,8 @@ export function EntityManagerSheet({
         ) : null}
 
         {footer}
-      </motion.div>
-    </motion.div>
+      </div>
+    </BottomSheet>
   );
 }
 

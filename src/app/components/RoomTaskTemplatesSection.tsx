@@ -9,6 +9,7 @@ import {
   Plus,
   X,
 } from "lucide-react";
+import { AdaptiveSheet, DialogTitle } from "@/app/components/ui/AppDialog";
 import {
   loadTemplatesForSpace,
   createTemplate,
@@ -32,6 +33,9 @@ import type { RoomTaskTemplate, RoomTaskTemplateItem } from "@/app/types";
 // per-Item-Override). Die Sektion lebt im Aufgaben-Tab (6.34a) direkt unter
 // der Aufgaben-Liste — kein eigener Sub-Tab, damit Vorlagen-Verwaltung und
 // Aufgaben-Bestand auf einen Blick zusammen passen.
+//
+// ApplySheet-Container über AppDialog/AdaptiveSheet (Welle 4b, 1358). Vorher
+// eigenes Overlay mit `bg-black/60`; jetzt zentrale Tokens.
 
 const BUILTIN_ROLES = ["founder", "admin", "guest"] as const;
 
@@ -630,23 +634,23 @@ function ApplySheet({
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/60 flex items-end sm:items-center justify-center p-4">
-      <div className="w-full max-w-md rounded-2xl bg-gray-900 border border-gray-700 p-4 space-y-3 max-h-[85vh] overflow-y-auto">
+    <AdaptiveSheet open onClose={onClose} size="md" padding="compact">
+      <div className="space-y-3 max-h-[85vh] overflow-y-auto">
         <div className="flex items-start gap-2">
           <div className="flex-1 min-w-0">
-            <div className="text-sm font-semibold text-white">
+            <DialogTitle className="text-sm font-semibold text-white">
               {t("spaces.taskTemplates.applyHeading", { name: template.name })}
-            </div>
+            </DialogTitle>
             <div className="text-[11px] text-gray-400 mt-0.5">
               {t("spaces.taskTemplates.itemCount", { count: template.items.length })}
             </div>
           </div>
           <button
             onClick={onClose}
-            className="p-1 rounded text-gray-400 hover:text-white hover:bg-gray-800 transition-colors"
+            className="min-h-[44px] min-w-[44px] p-1 rounded text-gray-400 hover:text-white hover:bg-gray-800 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
             aria-label={t("common.cancel")}
           >
-            <X size={16} />
+            <X size={16} aria-hidden="true" />
           </button>
         </div>
 
@@ -728,6 +732,6 @@ function ApplySheet({
           </Button>
         </div>
       </div>
-    </div>
+    </AdaptiveSheet>
   );
 }
