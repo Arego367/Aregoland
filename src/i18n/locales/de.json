@@ -130,7 +130,7 @@
     "world": "Welt",
     "worldDesc": "",
     "comingSoon": "Bald",
-    "worldComingSoonToast": "World kommt bald!",
+    "worldComingSoonToast": "Welt kommt bald!",
     "menschen": "Menschen",
     "menschenDesc": "",
     "fskUnverifiedBannerTitle": "Du bist gerade FSK 0",
@@ -826,7 +826,8 @@
     "backupImportRestoreWarning": "Vorhandene Daten werden überschrieben. Dieser Vorgang kann nicht rückgängig gemacht werden.",
     "backupImportRestored": "{{count}} Kategorien wiederhergestellt.",
     "backupImportReloadNeeded": "Die App wird neu geladen, um die Änderungen zu übernehmen.",
-    "backupItems": "{{count}} Einträge",
+    "backupItems_one": "{{count}} Eintrag",
+    "backupItems_other": "{{count}} Einträge",
     "backupSize": "{{size}}",
     "chatOptIn": "Chats im Backup einschließen",
     "chatOptInDesc": "Wenn aktiviert, werden Chatverläufe automatisch bei jedem Cloud-Backup und manuellem Export gesichert.",
@@ -1452,7 +1453,7 @@
     "scannedContent": "Gescannter Inhalt"
   },
   "discover": {
-    "title": "Connect",
+    "title": "Entdecken",
     "dating": "Dating",
     "datingDesc": "Finde deine große Liebe",
     "friendships": "Freundschaften",

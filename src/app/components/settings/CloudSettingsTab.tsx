@@ -611,7 +611,7 @@ function BackupExportView({ onBack, t, onOpenProfile, onOpenQRCode, onOpenSettin
               {preview.categories.filter(c => c.key !== 'chats').map(cat => (
                 <div key={cat.key} className="flex items-center justify-between p-3">
                   <span className="text-sm text-gray-300">{t(`settings.${cat.label}`)}</span>
-                  <span className="text-xs text-gray-500">{cat.count} {t('settings.backupItems')}</span>
+                  <span className="text-xs text-gray-500">{t('settings.backupItems', { count: cat.count })}</span>
                 </div>
               ))}
             </SettingsCard>
