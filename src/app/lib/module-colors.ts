@@ -22,6 +22,7 @@ export const MODULE_COLORS: Record<DashboardTileId, ModuleColor> = {
   community: { bg: "bg-orange-600",  bgSoft: "bg-orange-500/20",  text: "text-orange-400",  ring: "ring-orange-500" },
   world:     { bg: "bg-emerald-600", bgSoft: "bg-emerald-500/20", text: "text-emerald-400", ring: "ring-emerald-500" },
   discover:  { bg: "bg-indigo-600",  bgSoft: "bg-indigo-500/20",  text: "text-indigo-400",  ring: "ring-indigo-500" },
+  money:     { bg: "bg-green-600",   bgSoft: "bg-green-500/20",   text: "text-green-400",   ring: "ring-green-500" },
   cloud:     { bg: "bg-teal-600",    bgSoft: "bg-teal-500/20",    text: "text-teal-400",    ring: "ring-teal-500" },
 };
 

@@ -1,6 +1,6 @@
 import { useState, useEffect, useMemo } from "react";
 import { motion, AnimatePresence } from "motion/react";
-import { Calendar, Users, LayoutGrid, HeartHandshake, Cloud, Globe, ShieldCheck } from "lucide-react";
+import { Calendar, Users, LayoutGrid, HeartHandshake, Cloud, Globe, Euro, ShieldCheck, type LucideIcon } from "lucide-react";
 import { useTranslation } from 'react-i18next';
 import { loadFsk } from "@/app/auth/fsk";
 import {
@@ -27,7 +27,7 @@ interface DashboardScreenProps {
 }
 
 export default function DashboardScreen({ onNavigate, onOpenProfile, onOpenQRCode, onOpenSettings, onOpenHelp, onOpenWeather, chatUnreadCount = 0 }: DashboardScreenProps) {
-  const [worldToast, setWorldToast] = useState(false);
+  const [comingSoonToast, setComingSoonToast] = useState<{ icon: LucideIcon; text: string } | null>(null);
   const [fskUnverified, setFskUnverified] = useState(() => {
     const fsk = loadFsk();
     return !fsk?.verified;
@@ -104,12 +104,13 @@ export default function DashboardScreen({ onNavigate, onOpenProfile, onOpenQRCod
     };
   }, []);
 
-  const TILE_CATALOG: Record<DashboardTileId, { label: string; icon: typeof Users; color: string; disabled?: boolean }> = {
+  const TILE_CATALOG: Record<DashboardTileId, { label: string; icon: LucideIcon; color: string; disabled?: boolean; comingSoonToastKey?: string }> = {
     menschen:  { label: t('dashboard.menschen'),     icon: Users,          color: MODULE_COLORS.menschen.bg },
     calendar:  { label: t('dashboard.calendar'),     icon: Calendar,       color: MODULE_COLORS.calendar.bg },
     community: { label: t('dashboard.spacesLabel'),  icon: LayoutGrid,     color: MODULE_COLORS.community.bg },
-    world:     { label: t('dashboard.world'),        icon: Globe,          color: MODULE_COLORS.world.bg, disabled: true },
+    world:     { label: t('dashboard.world'),        icon: Globe,          color: MODULE_COLORS.world.bg,    disabled: true, comingSoonToastKey: 'dashboard.worldComingSoonToast' },
     discover:  { label: t('dashboard.discover'),     icon: HeartHandshake, color: MODULE_COLORS.discover.bg },
+    money:     { label: t('dashboard.pay'),          icon: Euro,           color: MODULE_COLORS.money.bg,    disabled: true, comingSoonToastKey: 'dashboard.moneyComingSoonToast' },
     cloud:     { label: t('dashboard.cloud'),        icon: Cloud,          color: MODULE_COLORS.cloud.bg },
   };
 
@@ -176,13 +177,13 @@ export default function DashboardScreen({ onNavigate, onOpenProfile, onOpenQRCod
         }
       />
 
-      {/* World Toast */}
+      {/* Coming-Soon-Toast für disabled-Kacheln (Welt, Geld). Modul-Icon + i18n-Text aus dem TILE_CATALOG. */}
       <AnimatePresence>
-        {worldToast && (
+        {comingSoonToast && (
           <motion.div initial={{ opacity: 0, y: -20 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -20 }}
-            className="fixed top-4 left-1/2 -translate-x-1/2 z-50 bg-emerald-600 text-white px-5 py-2.5 rounded-xl shadow-2xl flex items-center gap-2 text-sm font-medium"
+            className="fixed top-4 left-1/2 -translate-x-1/2 z-50 bg-gray-800 text-white px-5 py-2.5 rounded-xl shadow-2xl flex items-center gap-2 text-sm font-medium border border-gray-700"
           >
-            <Globe size={16} /> {t('dashboard.worldComingSoonToast')}
+            <comingSoonToast.icon size={16} aria-hidden="true" /> {comingSoonToast.text}
           </motion.div>
         )}
       </AnimatePresence>
@@ -220,8 +221,9 @@ export default function DashboardScreen({ onNavigate, onOpenProfile, onOpenQRCod
                 whileTap={{ scale: isDisabled ? 1 : 0.95 }}
                 onClick={() => {
                   if (tile.disabled) {
-                    setWorldToast(true);
-                    setTimeout(() => setWorldToast(false), 2500);
+                    const toastKey = tile.comingSoonToastKey ?? 'dashboard.comingSoon';
+                    setComingSoonToast({ icon: tile.icon, text: t(toastKey) });
+                    setTimeout(() => setComingSoonToast(null), 2500);
                     return;
                   }
                   onNavigate(tile.id as any);

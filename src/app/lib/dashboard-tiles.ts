@@ -1,6 +1,6 @@
 import { loadIdentity } from "@/app/auth/identity";
 
-export type DashboardTileId = "menschen" | "calendar" | "community" | "world" | "discover" | "cloud";
+export type DashboardTileId = "menschen" | "calendar" | "community" | "world" | "discover" | "money" | "cloud";
 
 export interface DashboardTilePref {
   id: DashboardTileId;
@@ -13,6 +13,7 @@ export const DASHBOARD_TILE_DEFAULT_ORDER: DashboardTileId[] = [
   "community",
   "world",
   "discover",
+  "money",
   "cloud",
 ];
 

@@ -6,6 +6,7 @@ import {
   Check,
   ChevronDown,
   CloudSun,
+  Euro,
   GripVertical,
   Globe,
   HeartHandshake,
@@ -77,6 +78,7 @@ const TILE_META: Record<DashboardTileId, { icon: IconType; labelKey: string }> =
   community: { icon: LayoutGrid, labelKey: "dashboard.spacesLabel" },
   world: { icon: Globe, labelKey: "dashboard.world" },
   discover: { icon: HeartHandshake, labelKey: "dashboard.discover" },
+  money: { icon: Euro, labelKey: "dashboard.pay" },
   cloud: { icon: Cloud, labelKey: "dashboard.cloud" },
 };
 
