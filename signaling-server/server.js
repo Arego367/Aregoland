@@ -3327,6 +3327,49 @@ setInterval(() => {
       desktopRelays.delete(requestId);
     }
   }
+  // 1368: Rate-Limit-Maps. Einträge sind reine Timestamp-Arrays — wenn alle
+  // Einträge älter als das Rate-Limit-Fenster sind, kann der Map-Eintrag weg.
+  // Sonst sammeln sich Aregoland-IDs unbegrenzt an (Code-Audit 1363 Hoch 5).
+  const tenSecAgo  = now - 10_000;
+  const minuteAgo  = now - 60_000;
+  const hourAgo    = now - 3_600_000;
+  const dayAgo     = now - 24 * 60 * 60 * 1000;
+  for (const [k, stamps] of supportRateLimit) {
+    const fresh = stamps.filter(t => t > tenSecAgo);
+    if (fresh.length === 0) supportRateLimit.delete(k);
+    else                    supportRateLimit.set(k, fresh);
+  }
+  for (const [k, stamps] of urlRequestRateLimit) {
+    const fresh = stamps.filter(t => t > dayAgo);
+    if (fresh.length === 0) urlRequestRateLimit.delete(k);
+    else                    urlRequestRateLimit.set(k, fresh);
+  }
+  for (const [k, entry] of guardianRateLimit) {
+    entry.total = entry.total.filter(t => t > hourAgo);
+    for (const cat of Object.keys(entry.categories)) {
+      const freshCat = entry.categories[cat].filter(t => t > hourAgo);
+      if (freshCat.length === 0) delete entry.categories[cat];
+      else                       entry.categories[cat] = freshCat;
+    }
+    if (entry.total.length === 0 && Object.keys(entry.categories).length === 0) {
+      guardianRateLimit.delete(k);
+    }
+  }
+  for (const [k, stamps] of preKeyRateLimit) {
+    const fresh = stamps.filter(t => t > minuteAgo);
+    if (fresh.length === 0) preKeyRateLimit.delete(k);
+    else                    preKeyRateLimit.set(k, fresh);
+  }
+  for (const [k, stamps] of mlsKeyPackageRateLimit) {
+    const fresh = stamps.filter(t => t > minuteAgo);
+    if (fresh.length === 0) mlsKeyPackageRateLimit.delete(k);
+    else                    mlsKeyPackageRateLimit.set(k, fresh);
+  }
+  for (const [k, stamps] of pushWakeupRateLimit) {
+    const fresh = stamps.filter(t => t > minuteAgo);
+    if (fresh.length === 0) pushWakeupRateLimit.delete(k);
+    else                    pushWakeupRateLimit.set(k, fresh);
+  }
 }, 60_000).unref();
 
 // ── Aufgabe 1227c: Aregoland-Desktop WS-Proxy ─────────────────────────────────
