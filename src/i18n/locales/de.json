@@ -484,7 +484,7 @@
     "localDeleteConfirmDesc": "Chats, Kontakte und lokale Daten dieses Geräts werden entfernt. Dein Konto, dein Abo und deine Aregoland-ID bleiben — beim nächsten Start kannst du die Daten wiederherstellen.",
     "localDeleteConfirmBtn": "App-Cache leeren",
     "localDeleteRunning": "App-Cache wird geleert …",
-    "startScreen": "Startbildschirm",
+    "startScreen": "Startseite",
     "startScreenDesc": "Legt fest, welche Ansicht beim Starten der App zuerst angezeigt wird.",
     "dashboardDefault": "Übersicht",
     "appearance": "Darstellung",
@@ -876,7 +876,7 @@
     "dangerZoneMoreInfo": "Mehr Infos zum Löschen"
   },
   "startScreen": {
-    "tabTitle": "Startbildschirm",
+    "tabTitle": "Startseite",
     "worldDisabledHint": "(bald)",
     "tilesTitle": "Dashboard-Kacheln",
     "tilesDesc": "Lege fest, welche Kacheln auf dem Dashboard angezeigt werden und in welcher Reihenfolge. Schalter setzt sichtbar/versteckt, Griff zum Ziehen ändert die Reihenfolge.",
@@ -1895,7 +1895,7 @@
     "spaceNamePlaceholder": "Wie soll das Haus heißen?",
     "descriptionLabel": "Beschreibung",
     "descPlaceholder": "Worum geht es in diesem Haus?",
-    "chooseTemplate": "Vorlage wählen",
+    "chooseTemplate": "Vorlage",
     "tmpl_family": "Familie",
     "tmplDesc_family": "Privat, alle sehen alle, geteilter Kalender",
     "tmpl_school": "Schule",
@@ -2921,9 +2921,9 @@
   "help": {
     "title": "Hilfe",
     "supportChat": "Support-Chat",
-    "usage": "Bedienung der App",
-    "securityFaq": "Sicherheits-FAQ",
-    "emergency": "Notfall-Anlaufstellen",
+    "usage": "Bedienung",
+    "securityFaq": "Sicherheit",
+    "emergency": "Notfall",
     "placeholder": "Inhalt folgt",
     "bedienung": {
       "back": "Zurück zur Hilfe",

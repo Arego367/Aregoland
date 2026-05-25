@@ -121,7 +121,7 @@ export default function AppHeader({
                 aria-label={plus.label}
                 title={plus.label}
                 disabled={plus.disabled}
-                className={`mx-2 ${plus.disabled ? "bg-gray-700/60 text-gray-400" : ""}`}
+                className={`mx-2 shrink-0 ${plus.disabled ? "bg-gray-700/60 text-gray-400" : ""}`}
               >
                 <PlusIconC size={20} aria-hidden="true" />
               </Button>
@@ -136,7 +136,7 @@ export default function AppHeader({
             aria-disabled={plus.disabled}
             aria-label={plus.disabled ? (plus.disabledLabel ?? plus.label) : plus.label}
             title={plus.disabled ? (plus.disabledLabel ?? plus.label) : plus.label}
-            className={`mx-2 ${plus.disabled ? "bg-gray-700/60 text-gray-400" : ""}`}
+            className={`mx-2 shrink-0 ${plus.disabled ? "bg-gray-700/60 text-gray-400" : ""}`}
           >
             <PlusIconC size={20} aria-hidden="true" />
           </Button>
@@ -144,7 +144,7 @@ export default function AppHeader({
       )}
 
       {/* Right: Extras + Search + Avatar-Dropdown */}
-      <div className="flex items-center gap-1.5 flex-1 justify-end">
+      <div className="flex items-center gap-1.5 shrink-0">
         {rightExtra}
 
         {search && (
