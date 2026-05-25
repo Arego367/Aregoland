@@ -1,5 +1,5 @@
 import { useState, useRef, useEffect, useCallback, useMemo } from "react";
-import { ArrowLeft, Phone, Video, MoreVertical, Mic, Send, Smile, Check, CheckCheck, Image as ImageIcon, Camera, FileText, X, Trash2, Reply, Pencil, ShieldCheck, Wifi, WifiOff, Loader2, Clock, Download, Play, Pause, Square, Search, Palette, FolderOpen, Ban } from "lucide-react";
+import { ArrowLeft, Phone, Video, MoreVertical, Mic, Send, Smile, Check, CheckCheck, Image as ImageIcon, Camera, FileText, X, Trash2, Reply, Pencil, ShieldCheck, Wifi, WifiOff, Loader2, Clock, Download, Play, Pause, Square, Search, Palette, FolderOpen, Ban, Plus } from "lucide-react";
 import { useTranslation } from 'react-i18next';
 import { ImageWithFallback } from "@/app/components/ImageWithFallback";
 import { motion, AnimatePresence } from "motion/react";
@@ -1327,7 +1327,7 @@ export default function ChatScreen({
           ) : (
             /* ── Normales Eingabefeld ─────────────────────────────────────── */
             <>
-              <button className="p-3 text-gray-400 hover:text-white bg-gray-800 hover:bg-gray-700 rounded-full transition-colors shrink-0"><PlusIconWrapper onPickFile={() => fileInputRef.current?.click()} onCamera={openCamera} /></button>
+              <PlusIconWrapper onPickFile={() => fileInputRef.current?.click()} onCamera={openCamera} />
 
               <div className="flex-1 bg-gray-800 rounded-2xl flex items-center min-h-[48px] border border-gray-700 focus-within:border-blue-500/50 transition-colors">
                 <button
@@ -1513,7 +1513,14 @@ function PlusIconWrapper({ onPickFile, onCamera }: { onPickFile?: () => void; on
   return (
     <DropdownMenu.Root>
       <DropdownMenu.Trigger asChild>
-        <div className="w-6 h-6 flex items-center justify-center cursor-pointer"><span className="text-2xl leading-none font-light pb-1">+</span></div>
+        <Button
+          variant="secondary"
+          size="icon"
+          aria-label="Anhang hinzufuegen"
+          className="shrink-0 text-gray-400 hover:text-white"
+        >
+          <Plus size={20} aria-hidden="true" />
+        </Button>
       </DropdownMenu.Trigger>
       <DropdownMenu.Portal>
         <DropdownMenu.Content className="min-w-[160px] bg-gray-800 rounded-xl shadow-2xl p-2 border border-gray-700 mb-2 ml-2 data-[side=top]:animate-slideUpAndFade z-50" sideOffset={10} align="start" side="top">

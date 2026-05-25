@@ -1,6 +1,7 @@
 import { Share2, RotateCcw, Download, Clock, Camera, UserPlus, Baby, Calendar as CalendarIcon, ExternalLink, FileText, X, KeyRound, ShieldCheck } from "lucide-react";
 import AppHeader from "./AppHeader";
 import Button from "./Button";
+import Tabs from "./Tabs";
 import SettingsCard from "./SettingsCard";
 import QRCode from "react-qr-code";
 import { useState, useEffect, useRef, useCallback, useMemo } from "react";
@@ -292,26 +293,18 @@ export default function QRCodeScreen({ onBack, initialMode = "display", onOpenPr
         onOpenHelp={onOpenHelp}
       />
 
-      {/* Mode Switcher */}
+      {/* Mode Switcher — Tabs-Komponente aus 1356 */}
       <div className="px-6 pt-4">
-        <div className="bg-gray-800 p-1 rounded-xl flex">
-          <button
-            onClick={() => { stopScanner(); setMode("display"); }}
-            className={`flex-1 py-2 text-sm font-medium rounded-lg transition-all ${
-              mode === "display" ? "bg-blue-600 text-white shadow-lg" : "text-gray-400 hover:text-white hover:bg-white/5"
-            }`}
-          >
-            {t('qrScreen.myCode')}
-          </button>
-          <button
-            onClick={() => setMode("scan")}
-            className={`flex-1 py-2 text-sm font-medium rounded-lg transition-all ${
-              mode === "scan" ? "bg-blue-600 text-white shadow-lg" : "text-gray-400 hover:text-white hover:bg-white/5"
-            }`}
-          >
-            {t('qrScreen.scan')}
-          </button>
-        </div>
+        <Tabs<"display" | "scan">
+          value={mode}
+          onChange={(v) => { if (v === "display") { stopScanner(); } setMode(v); }}
+          ariaLabel={t('qrScreen.title')}
+          options={[
+            { value: "display", label: t('qrScreen.myCode') },
+            { value: "scan", label: t('qrScreen.scan') },
+          ]}
+          className="bg-gray-800"
+        />
       </div>
 
       <div className="flex-1 flex flex-col items-center p-6 overflow-y-auto">

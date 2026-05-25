@@ -108,9 +108,9 @@ export default function IcsImportModal({ onImport, onClose }: Props) {
             <Upload size={20} className="text-blue-400" />
             {t("calendar.icsImportTitle")}
           </h2>
-          <button onClick={onClose} className="p-2 rounded-full hover:bg-gray-800">
-            <X size={20} />
-          </button>
+          <Button variant="ghost" size="icon" onClick={onClose} aria-label="Schliessen">
+            <X size={20} aria-hidden="true" />
+          </Button>
         </div>
 
         {!parsed && (

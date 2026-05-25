@@ -5621,12 +5621,14 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                       <p className="text-xs text-amber-200/80 mt-0.5">{t('spaces.roomSubBannerGraceDesc', { days })}</p>
                     </div>
                     {isFounder && (
-                      <button
+                      <Button
+                        variant="warn"
+                        size="sm"
                         onClick={() => setActiveTab("settings" as typeof activeTab)}
-                        className="bg-amber-600 hover:bg-amber-500 text-white text-xs font-medium px-3 py-1.5 rounded-lg shrink-0"
+                        className="shrink-0 text-xs"
                       >
                         {t('spaces.roomSubBannerOpenSettings')}
-                      </button>
+                      </Button>
                     )}
                   </div>
                 );
@@ -5644,13 +5646,15 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                           <p className="text-xs text-red-200/80 mt-0.5">{t('spaces.roomSubBannerSuspendedFounder', { days })}</p>
                         </div>
                       </div>
-                      <button
+                      <Button
+                        variant="warn"
                         onClick={() => setActiveTab("settings" as typeof activeTab)}
-                        className="w-full bg-amber-600 hover:bg-amber-500 text-white font-medium py-2 rounded-lg flex items-center justify-center gap-2 text-sm"
+                        block
+                        className="text-sm"
                       >
-                        <Euro size={16} />
+                        <Euro size={16} aria-hidden="true" />
                         {t('spaces.roomSubTopUpNow', { price: PAY_TOP_UP_PRICE })}
-                      </button>
+                      </Button>
                     </div>
                   );
                 }
@@ -6021,10 +6025,15 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
 
                   {/* Create post button */}
                   {canPost && !showCreatePost && (
-                    <button onClick={() => setShowCreatePost(true)} className="w-full flex items-center gap-3 p-3 rounded-xl bg-gray-800/50 border border-gray-700/50 border-dashed hover:border-blue-500/50 hover:bg-blue-500/5 transition-all">
-                      <Plus size={18} className="text-gray-500" />
-                      <span className="text-sm text-gray-400 font-medium">{t('spaces.createPost')}</span>
-                    </button>
+                    <Button
+                      variant="ghost"
+                      onClick={() => setShowCreatePost(true)}
+                      block
+                      className="justify-start gap-3 bg-gray-800/50 border border-gray-700/50 border-dashed hover:border-blue-500/50 hover:bg-blue-500/5 text-gray-400 font-medium"
+                    >
+                      <Plus size={18} className="text-gray-500" aria-hidden="true" />
+                      <span>{t('spaces.createPost')}</span>
+                    </Button>
                   )}
 
                   {/* Create post form */}
@@ -9317,26 +9326,50 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                                 <div className="space-y-1">
                                   <label className="text-[11px] text-gray-500">{t('spaces.protectionTargetLabel')}</label>
                                   {protectionField === "fsk" && (
-                                    <div className="grid grid-cols-3 gap-2">
-                                      {([6, 12, 16] as const).map(level => (
-                                        <button key={level} onClick={() => setFskAntragStufe(level)} className={`py-2 rounded-xl text-sm font-bold transition-all ${fskAntragStufe === level ? (level === 6 ? 'bg-green-500/20 text-green-400 ring-2 ring-green-500' : level === 12 ? 'bg-yellow-500/20 text-yellow-400 ring-2 ring-yellow-500' : 'bg-orange-500/20 text-orange-400 ring-2 ring-orange-500') : 'bg-gray-800 text-gray-400 hover:bg-gray-700'}`}>
-                                          FSK {level}
-                                        </button>
-                                      ))}
+                                    <div role="radiogroup" aria-label={t('spaces.protectionTargetLabel')} className="grid grid-cols-3 gap-2">
+                                      {([6, 12, 16] as const).map(level => {
+                                        const active = fskAntragStufe === level;
+                                        const activeClass = level === 6
+                                          ? 'bg-green-500/20 text-green-400 ring-2 ring-green-500'
+                                          : level === 12
+                                            ? 'bg-yellow-500/20 text-yellow-400 ring-2 ring-yellow-500'
+                                            : 'bg-orange-500/20 text-orange-400 ring-2 ring-orange-500';
+                                        return (
+                                          <button
+                                            key={level}
+                                            type="button"
+                                            role="radio"
+                                            aria-checked={active}
+                                            onClick={() => setFskAntragStufe(level)}
+                                            className={`inline-flex items-center justify-center min-h-[44px] px-3 rounded-xl text-sm font-bold transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${active ? activeClass : 'bg-gray-800 text-gray-400 hover:bg-gray-700'}`}
+                                          >
+                                            FSK {level}
+                                          </button>
+                                        );
+                                      })}
                                     </div>
                                   )}
                                   {protectionField === "identityRule" && (
-                                    <div className="grid grid-cols-1 gap-1.5">
+                                    <div role="radiogroup" aria-label={t('spaces.protectionTargetLabel')} className="grid grid-cols-1 gap-1.5">
                                       {([
                                         { id: "mixed" as IdentityRule, label: t('spaces.displayMixed') },
                                         { id: "real_name" as IdentityRule, label: t('spaces.displayRealName') },
                                         { id: "role_based" as IdentityRule, label: t('spaces.displayRoleBased') },
-                                      ]).map(opt => (
-                                        <button key={opt.id} onClick={() => setProtectionTargetIdentityRule(opt.id)}
-                                          className={`py-2 px-3 rounded-xl text-xs font-medium transition-all text-left ${protectionTargetIdentityRule === opt.id ? 'bg-blue-500/20 text-blue-300 ring-2 ring-blue-500' : 'bg-gray-800 text-gray-400 hover:bg-gray-700'}`}>
-                                          {opt.label}
-                                        </button>
-                                      ))}
+                                      ]).map(opt => {
+                                        const active = protectionTargetIdentityRule === opt.id;
+                                        return (
+                                          <button
+                                            key={opt.id}
+                                            type="button"
+                                            role="radio"
+                                            aria-checked={active}
+                                            onClick={() => setProtectionTargetIdentityRule(opt.id)}
+                                            className={`inline-flex items-center min-h-[44px] py-2 px-3 rounded-xl text-xs font-medium transition-all text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${active ? 'bg-blue-500/20 text-blue-300 ring-2 ring-blue-500' : 'bg-gray-800 text-gray-400 hover:bg-gray-700'}`}
+                                          >
+                                            {opt.label}
+                                          </button>
+                                        );
+                                      })}
                                     </div>
                                   )}
                                   {(protectionField === "featureFsk" || protectionField === "featureIdentityRule") && (
@@ -9709,7 +9742,9 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                               </div>
 
                               {/* Top-Up-Button */}
-                              <button
+                              <Button
+                                variant="warn"
+                                block
                                 onClick={async () => {
                                   if (!identity) return;
                                   const local = applyTopUpToSpacePayState(payState);
@@ -9733,11 +9768,11 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                                     onShowToast?.(t('spaces.roomSubTopUpFailed'), 'warning');
                                   }
                                 }}
-                                className="w-full bg-amber-600 hover:bg-amber-500 active:bg-amber-700 text-white font-semibold py-2.5 rounded-xl transition-colors flex items-center justify-center gap-2 text-sm"
+                                className="text-sm"
                               >
-                                <Euro size={16} />
+                                <Euro size={16} aria-hidden="true" />
                                 {t('spaces.roomSubTopUpNow', { price: PAY_TOP_UP_PRICE })}
-                              </button>
+                              </Button>
 
                               {/* Voucher-Stub (9.3) */}
                               <div className="bg-gray-800/50 rounded-xl border border-gray-700/50 p-3 space-y-2">
@@ -9751,12 +9786,14 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                                     placeholder={t('spaces.roomSubVoucherPlaceholder')}
                                     className="flex-1 bg-gray-900 border border-gray-700 rounded-lg px-3 py-1.5 text-xs text-white placeholder-gray-500 focus:outline-none focus:border-amber-500 font-mono tracking-wider"
                                   />
-                                  <button
+                                  <Button
+                                    variant="warn"
+                                    size="sm"
                                     disabled={!roomVoucherCode.trim()}
-                                    className="bg-amber-600 hover:bg-amber-500 disabled:bg-gray-600 disabled:text-gray-500 text-white text-xs font-medium px-3 py-1.5 rounded-lg transition-colors"
+                                    className="text-xs"
                                   >
                                     {t('spaces.roomSubRedeem')}
-                                  </button>
+                                  </Button>
                                 </div>
                               </div>
                             </div>
@@ -11290,8 +11327,8 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                     className="w-full bg-gray-800 border border-gray-700 rounded-xl px-3 py-2.5 text-white text-sm placeholder-gray-600 focus:outline-none focus:border-orange-500 resize-none"
                   />
                   <div className="flex gap-2">
-                    <button onClick={() => setAbsenceStep(1)} className="flex-1 py-2.5 bg-gray-800 text-gray-400 text-sm font-medium rounded-xl hover:bg-gray-700 transition-colors">{t("common.back")}</button>
-                    <button onClick={submitAbsenceReport} className="flex-1 py-2.5 bg-orange-600 hover:bg-orange-500 text-white text-sm font-bold rounded-xl transition-colors">{t("spaces.absenceSubmit")}</button>
+                    <Button variant="secondary" onClick={() => setAbsenceStep(1)} className="flex-1">{t("common.back")}</Button>
+                    <Button onClick={submitAbsenceReport} className="flex-1 bg-orange-600 hover:bg-orange-500 active:bg-orange-700 focus-visible:ring-orange-500">{t("spaces.absenceSubmit")}</Button>
                   </div>
                 </div>
               )}
@@ -11354,8 +11391,8 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                     </div>
                   )}
                   <div className="flex gap-2 pt-1">
-                    <button onClick={() => setAbsenceStep(0)} className="flex-1 py-2.5 bg-gray-800 text-gray-400 text-sm font-medium rounded-xl hover:bg-gray-700 transition-colors">{t("common.back")}</button>
-                    <button onClick={() => setAbsenceStep(2)} className="flex-1 py-2.5 bg-orange-600 hover:bg-orange-500 text-white text-sm font-bold rounded-xl transition-colors">{t("common.next")}</button>
+                    <Button variant="secondary" onClick={() => setAbsenceStep(0)} className="flex-1">{t("common.back")}</Button>
+                    <Button onClick={() => setAbsenceStep(2)} className="flex-1 bg-orange-600 hover:bg-orange-500 active:bg-orange-700 focus-visible:ring-orange-500">{t("common.next")}</Button>
                   </div>
                 </div>
               )}
@@ -11380,8 +11417,8 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                     className="w-full bg-gray-800 border border-gray-700 rounded-xl px-3 py-2.5 text-white text-sm placeholder-gray-600 focus:outline-none focus:border-orange-500 resize-none"
                   />
                   <div className="flex gap-2">
-                    <button onClick={() => setAbsenceStep(1)} className="flex-1 py-2.5 bg-gray-800 text-gray-400 text-sm font-medium rounded-xl hover:bg-gray-700 transition-colors">{t("common.back")}</button>
-                    <button onClick={submitAbsenceReport} className="flex-1 py-2.5 bg-orange-600 hover:bg-orange-500 text-white text-sm font-bold rounded-xl transition-colors">{t("spaces.absenceSubmit")}</button>
+                    <Button variant="secondary" onClick={() => setAbsenceStep(1)} className="flex-1">{t("common.back")}</Button>
+                    <Button onClick={submitAbsenceReport} className="flex-1 bg-orange-600 hover:bg-orange-500 active:bg-orange-700 focus-visible:ring-orange-500">{t("spaces.absenceSubmit")}</Button>
                   </div>
                 </div>
               )}
@@ -11466,7 +11503,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                     </div>
                   </div>
                   <div className="flex gap-2">
-                    <button onClick={() => setBookingStep(0)} className="flex-1 py-2.5 bg-gray-800 text-gray-400 text-sm font-medium rounded-xl hover:bg-gray-700 transition-colors">{t("common.back")}</button>
+                    <Button variant="secondary" onClick={() => setBookingStep(0)} className="flex-1">{t("common.back")}</Button>
                     <Button onClick={() => setBookingStep(2)} className="flex-1 font-bold">{t("common.next")}</Button>
                   </div>
                 </div>
@@ -11506,7 +11543,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                     </div>
                   </div>
                   <div className="flex gap-2">
-                    <button onClick={() => setBookingStep(1)} className="flex-1 py-2.5 bg-gray-800 text-gray-400 text-sm font-medium rounded-xl hover:bg-gray-700 transition-colors">{t("common.back")}</button>
+                    <Button variant="secondary" onClick={() => setBookingStep(1)} className="flex-1">{t("common.back")}</Button>
                     <Button onClick={() => setBookingStep(3)} className="flex-1 font-bold">{t("common.next")}</Button>
                   </div>
                 </div>
@@ -11552,7 +11589,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                     <p className="text-[10px] text-gray-600 mt-1">{t("spaces.bookingMaxPerMemberDesc")}</p>
                   </div>
                   <div className="flex gap-2">
-                    <button onClick={() => setBookingStep(2)} className="flex-1 py-2.5 bg-gray-800 text-gray-400 text-sm font-medium rounded-xl hover:bg-gray-700 transition-colors">{t("common.back")}</button>
+                    <Button variant="secondary" onClick={() => setBookingStep(2)} className="flex-1">{t("common.back")}</Button>
                     <Button onClick={() => setBookingStep(4)} className="flex-1 font-bold">{t("common.next")}</Button>
                   </div>
                 </div>
@@ -11825,14 +11862,8 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                 </div>
 
                 <div className="flex gap-2">
-                  <button
-                    onClick={() => setReportSheet(null)}
-                    className="flex-1 py-2.5 bg-gray-800 text-gray-400 text-sm font-medium rounded-xl hover:bg-gray-700 transition-colors"
-                  >{t('common.cancel')}</button>
-                  <button
-                    onClick={submitReport}
-                    className="flex-1 py-2.5 bg-amber-600 hover:bg-amber-500 text-white text-sm font-bold rounded-xl transition-colors"
-                  >{t('spaces.reportSend')}</button>
+                  <Button variant="secondary" onClick={() => setReportSheet(null)} className="flex-1">{t('common.cancel')}</Button>
+                  <Button variant="warn" onClick={submitReport} className="flex-1">{t('spaces.reportSend')}</Button>
                 </div>
               </motion.div>
             </motion.div>

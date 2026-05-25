@@ -12,8 +12,10 @@ class AppErrorBoundary extends Component<{ children: ReactNode }, { error: Error
           <h2 style={{ fontSize: 18, marginBottom: 12 }}>Fehler beim Rendern</h2>
           <pre style={{ fontSize: 12, whiteSpace: 'pre-wrap', color: '#fca5a5' }}>{this.state.error.message}</pre>
           <pre style={{ fontSize: 10, whiteSpace: 'pre-wrap', color: '#6b7280', marginTop: 8 }}>{this.state.error.stack}</pre>
+          {/* 1356: Inline-Styles bleiben — wenn React mid-render crashed,
+              ist Tailwind nicht garantiert geladen. minHeight 44 für EAA. */}
           <button onClick={() => { this.setState({ error: null }); window.location.reload(); }}
-            style={{ marginTop: 16, padding: '8px 16px', background: '#2563eb', color: 'white', border: 'none', borderRadius: 8, cursor: 'pointer' }}>
+            style={{ marginTop: 16, padding: '12px 20px', minHeight: 44, background: '#2563eb', color: 'white', border: 'none', borderRadius: 8, cursor: 'pointer', fontSize: 14, fontWeight: 600 }}>
             Neu laden
           </button>
         </div>
@@ -22,6 +24,7 @@ class AppErrorBoundary extends Component<{ children: ReactNode }, { error: Error
     return this.props.children;
   }
 }
+import Button from "@/app/components/Button";
 import WelcomeScreen from "@/app/components/WelcomeScreen";
 import PhotoBackupOnboardingPrompt from "@/app/components/PhotoBackupOnboardingPrompt";
 import ProfileScreen from "@/app/components/ProfileScreen";
@@ -4152,12 +4155,13 @@ export default function App() {
             <div className={`flex items-center ${toast.actionLabel ? 'justify-between' : 'justify-center'} gap-3`}>
               <p className="text-sm font-medium flex-1">{toast.text}</p>
               {toast.actionLabel && toast.onAction && (
-                <button
+                <Button
+                  size="sm"
                   onClick={(e) => { e.stopPropagation(); toast.onAction!(); }}
-                  className="shrink-0 px-3 py-1.5 bg-green-600 hover:bg-green-500 text-white text-xs font-bold rounded-lg transition-colors"
+                  className="bg-green-600 hover:bg-green-500 active:bg-green-700 focus-visible:ring-green-500 text-xs"
                 >
                   {toast.actionLabel}
-                </button>
+                </Button>
               )}
             </div>
             {toast.onClick && <p className="text-[10px] opacity-50 mt-1 text-center">Antippen zum Öffnen</p>}
@@ -4185,18 +4189,23 @@ export default function App() {
                 </p>
               </div>
               <div className="flex gap-3">
-                <button
+                <Button
+                  variant="danger"
+                  size="icon"
                   onClick={rejectIncomingCall}
-                  className="p-3 rounded-full bg-red-600 text-white shadow-lg hover:bg-red-500 transition-colors"
+                  aria-label={i18n.t('common.reject', { defaultValue: 'Ablehnen' })}
+                  className="shadow-lg"
                 >
-                  <PhoneOff size={20} />
-                </button>
-                <button
+                  <PhoneOff size={20} aria-hidden="true" />
+                </Button>
+                <Button
+                  size="icon"
                   onClick={acceptIncomingCall}
-                  className="p-3 rounded-full bg-green-600 text-white shadow-lg hover:bg-green-500 transition-colors"
+                  aria-label={i18n.t('common.accept', { defaultValue: 'Annehmen' })}
+                  className="bg-green-600 hover:bg-green-500 active:bg-green-700 focus-visible:ring-green-500 shadow-lg"
                 >
-                  <Phone size={20} />
-                </button>
+                  <Phone size={20} aria-hidden="true" />
+                </Button>
               </div>
             </div>
           </motion.div>
@@ -4219,20 +4228,23 @@ export default function App() {
               </p>
               <p className="text-sm text-gray-300 leading-relaxed mb-4">
                 {i18n.t('betaWelcome.feedbackPrefix')}
+                {/* 1356: inline Link bleibt als <button>, aber min-h-[44px] für Touch-Ziel. */}
                 <button
                   type="button"
                   onClick={() => { dismissBetaWelcome(); openSupport(); }}
-                  className="text-amber-400 font-medium hover:text-amber-300 underline-offset-2 hover:underline"
+                  className="inline-flex items-center min-h-[44px] px-1 text-amber-400 font-medium hover:text-amber-300 underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500 rounded"
                 >
                   {i18n.t('betaWelcome.supportLink')}
                 </button>
               </p>
-              <button
+              <Button
+                variant="warn"
                 onClick={dismissBetaWelcome}
-                className="w-full py-2.5 bg-amber-500 hover:bg-amber-400 text-black font-medium rounded-xl text-sm transition-colors"
+                block
+                className="bg-amber-500 hover:bg-amber-400 active:bg-amber-600 text-black"
               >
                 {i18n.t('betaWelcome.dismissButton')}
-              </button>
+              </Button>
             </div>
           </motion.div>
         )}

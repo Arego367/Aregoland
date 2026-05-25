@@ -310,20 +310,29 @@ export default function PrivacyTab({ onBack, t, onOpenProfile, onOpenQRCode, onO
                         <div className="text-xs text-gray-500">{desc}</div>
                       </div>
                     </div>
-                    <div className="flex gap-2">
-                      {visOptions.map((opt) => (
-                        <button
-                          key={opt.value}
-                          onClick={() => updatePrivacyVis(key, opt.value)}
-                          className={`flex-1 py-2 rounded-lg text-xs font-medium transition-all ${
-                            privacyVis[key] === opt.value
-                              ? opt.value === "none" ? "bg-red-500/20 text-red-400 ring-1 ring-red-500/50" : "bg-blue-600/20 text-blue-400 ring-1 ring-blue-500/50"
-                              : "bg-gray-800 text-gray-500 hover:bg-gray-700"
-                          }`}
-                        >
-                          {opt.label}
-                        </button>
-                      ))}
+                    {/* 1356: min-h-[44px] für EAA-Touch-Ziel.
+                        „Niemand" bleibt rot — Sonderfall, deshalb nicht via Tabs-Komponente. */}
+                    <div role="radiogroup" aria-label={label} className="flex gap-2">
+                      {visOptions.map((opt) => {
+                        const active = privacyVis[key] === opt.value;
+                        const isNone = opt.value === "none";
+                        return (
+                          <button
+                            key={opt.value}
+                            type="button"
+                            role="radio"
+                            aria-checked={active}
+                            onClick={() => updatePrivacyVis(key, opt.value)}
+                            className={`flex-1 inline-flex items-center justify-center min-h-[44px] px-3 rounded-lg text-xs font-medium transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${
+                              active
+                                ? isNone ? "bg-red-500/20 text-red-400 ring-1 ring-red-500/50" : "bg-blue-600/20 text-blue-400 ring-1 ring-blue-500/50"
+                                : "bg-gray-800 text-gray-500 hover:bg-gray-700"
+                            }`}
+                          >
+                            {opt.label}
+                          </button>
+                        );
+                      })}
                     </div>
                     {privacyVis[key] === "custom" && (
                       <div className="mt-2 flex flex-wrap items-center gap-1.5">
@@ -638,16 +647,13 @@ function DeleteRowLocalDelete({ t }: { t: (key: string, opts?: Record<string, un
               {t('settings.localDeleteConfirmDesc')}
             </AlertDialogDescription>
             <div className="flex flex-col gap-2">
-              <button
-                onClick={handleConfirm}
-                className="w-full bg-amber-600 hover:bg-amber-500 text-white font-semibold py-3 px-4 rounded-xl transition-colors"
-              >
+              <Button variant="warn" onClick={handleConfirm} block>
                 {t('settings.localDeleteConfirmBtn')}
-              </button>
+              </Button>
               <AlertDialogCancel asChild>
-                <button className="w-full bg-gray-800 hover:bg-gray-700 text-white font-medium py-3 px-4 rounded-xl transition-colors border border-gray-700">
+                <Button variant="secondary" block className="border border-gray-700">
                   {t('common.cancel')}
-                </button>
+                </Button>
               </AlertDialogCancel>
             </div>
           </>

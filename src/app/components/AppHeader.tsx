@@ -164,7 +164,9 @@ export default function AppHeader({
         <DropdownMenu.Root>
           <DropdownMenu.Trigger asChild>
             <div>
-              <ProfileAvatar onClick={() => {}} size={40} />
+              {/* 1356: 44×44 statt 40×40 — EAA-Touch-Ziel. Avatar ist auf jedem
+                  Screen sichtbar, hier zaehlt jeder Klick. */}
+              <ProfileAvatar onClick={() => {}} size={44} />
             </div>
           </DropdownMenu.Trigger>
 

@@ -332,13 +332,13 @@ function CloudSettingsMain({ onBack, onOpenView, t, onOpenProfile, onOpenQRCode,
                   <AlertTriangle size={14} className="mt-0.5 shrink-0" aria-hidden="true" />
                   <span>{t("cloud.photoBackup.permissionNeeded")}</span>
                 </p>
-                <button
-                  type="button"
+                <Button
+                  variant="warn"
                   onClick={handleGrantPermission}
-                  className="px-4 py-2 bg-amber-500 hover:bg-amber-400 text-gray-900 rounded-lg font-medium text-sm min-h-[44px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+                  className="bg-amber-500 hover:bg-amber-400 active:bg-amber-600 text-gray-900"
                 >
                   {t("cloud.photoBackup.permissionGrant")}
-                </button>
+                </Button>
                 {permissionDeniedSeen && (
                   <p className="text-xs text-amber-200/80 mt-2">{t("cloud.photoBackup.permissionDeniedHint")}</p>
                 )}

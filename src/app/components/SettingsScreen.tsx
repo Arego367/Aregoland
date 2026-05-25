@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { Bell, Shield, ChevronRight, Smartphone, Baby, Lock, X, Users, Calendar, LayoutGrid, LayoutDashboard, Globe, HeartHandshake, Euro, Ban, Search, FileText } from "lucide-react";
 import AppHeader from "./AppHeader";
 import SettingsCard from "./SettingsCard";
+import ListRow from "./ListRow";
 import { loadIdentity } from "@/app/auth/identity";
 import { listProfiles, getActiveProfileId } from "@/app/lib/profiles";
 import { loadFsk } from "@/app/auth/fsk";
@@ -163,53 +164,28 @@ export default function SettingsScreen({ onBack, onResetAccount, onFskUpdated, o
             <h3 className="text-xs font-bold text-gray-500 uppercase tracking-wider px-2 mb-2">{t('settings.groupAccount')}</h3>
             <SettingsCard padding="none">
               {rowVisible(t('settings.fskSection')) && (
-              <button
-                onClick={() => setActiveSubmenu("fsk")}
-                className="w-full flex items-center justify-between p-4 hover:bg-gray-800 transition-colors border-b border-gray-700/50 last:border-0"
-              >
-                <div className="flex items-center gap-3">
-                  <div className={`${loadFsk()?.verified ? 'bg-green-500/20' : 'bg-orange-500/20'} p-2 rounded-lg ${loadFsk()?.verified ? 'text-green-400' : 'text-orange-400'}`}>
-                    <Shield size={20} />
-                  </div>
-                  <div>
-                    <span className="font-medium">{t('settings.fskSection')}</span>
-                    {!loadFsk()?.verified && (
-                      <p className="text-xs text-orange-400">{t('settings.fskNotVerified')}</p>
-                    )}
-                  </div>
-                </div>
-                <ChevronRight size={20} className="text-gray-500" />
-              </button>
+                <ListRow
+                  onClick={() => setActiveSubmenu("fsk")}
+                  icon={<div className={`${loadFsk()?.verified ? 'bg-green-500/20' : 'bg-orange-500/20'} p-2 rounded-lg ${loadFsk()?.verified ? 'text-green-400' : 'text-orange-400'}`}><Shield size={20} aria-hidden="true" /></div>}
+                  label={t('settings.fskSection')}
+                  sublabel={!loadFsk()?.verified ? <span className="text-orange-400">{t('settings.fskNotVerified')}</span> : null}
+                />
               )}
 
               {rowVisible('Geräte') && (
-              <button
-                onClick={() => setActiveSubmenu("devices")}
-                className="w-full flex items-center justify-between p-4 hover:bg-gray-800 transition-colors border-b border-gray-700/50 last:border-0"
-              >
-                <div className="flex items-center gap-3">
-                  <div className="bg-blue-500/20 p-2 rounded-lg text-blue-400">
-                    <Smartphone size={20} />
-                  </div>
-                  <span className="font-medium">Geräte</span>
-                </div>
-                <ChevronRight size={20} className="text-gray-500" />
-              </button>
+                <ListRow
+                  onClick={() => setActiveSubmenu("devices")}
+                  icon={<div className="bg-blue-500/20 p-2 rounded-lg text-blue-400"><Smartphone size={20} aria-hidden="true" /></div>}
+                  label="Geräte"
+                />
               )}
 
               {rowVisible('Profile') && (
-              <button
-                onClick={() => setActiveSubmenu("profiles")}
-                className="w-full flex items-center justify-between p-4 hover:bg-gray-800 transition-colors border-b border-gray-700/50 last:border-0"
-              >
-                <div className="flex items-center gap-3">
-                  <div className="bg-purple-500/20 p-2 rounded-lg text-purple-400">
-                    <Users size={20} />
-                  </div>
-                  <span className="font-medium">Profile</span>
-                </div>
-                <ChevronRight size={20} className="text-gray-500" />
-              </button>
+                <ListRow
+                  onClick={() => setActiveSubmenu("profiles")}
+                  icon={<div className="bg-purple-500/20 p-2 rounded-lg text-purple-400"><Users size={20} aria-hidden="true" /></div>}
+                  label="Profile"
+                />
               )}
             </SettingsCard>
           </div>
@@ -223,34 +199,20 @@ export default function SettingsScreen({ onBack, onResetAccount, onFskUpdated, o
             <h3 className="text-xs font-bold text-gray-500 uppercase tracking-wider px-2 mb-2">{t('settings.groupPrivacy')}</h3>
             <SettingsCard padding="none">
               {rowVisible(t('settings.privacy')) && (
-              <button
-                onClick={() => setActiveSubmenu("privacy")}
-                className="w-full flex items-center justify-between p-4 hover:bg-gray-800 transition-colors border-b border-gray-700/50 last:border-0"
-              >
-                <div className="flex items-center gap-3">
-                  <div className="bg-green-500/20 p-2 rounded-lg text-green-400">
-                    <Shield size={20} />
-                  </div>
-                  <span className="font-medium">{t('settings.privacy')}</span>
-                </div>
-                <ChevronRight size={20} className="text-gray-500" />
-              </button>
+                <ListRow
+                  onClick={() => setActiveSubmenu("privacy")}
+                  icon={<div className="bg-green-500/20 p-2 rounded-lg text-green-400"><Shield size={20} aria-hidden="true" /></div>}
+                  label={t('settings.privacy')}
+                />
               )}
 
               {rowVisible('App-Sperre') && (
-              <button
-                onClick={() => setActiveSubmenu("appLock")}
-                className="w-full flex items-center justify-between p-4 hover:bg-gray-800 transition-colors border-b border-gray-700/50 last:border-0"
-                aria-label="App-Sperre öffnen"
-              >
-                <div className="flex items-center gap-3">
-                  <div className="bg-blue-500/20 p-2 rounded-lg text-blue-400">
-                    <Lock size={20} />
-                  </div>
-                  <span className="font-medium">App-Sperre</span>
-                </div>
-                <ChevronRight size={20} className="text-gray-500" />
-              </button>
+                <ListRow
+                  onClick={() => setActiveSubmenu("appLock")}
+                  ariaLabel="App-Sperre öffnen"
+                  icon={<div className="bg-blue-500/20 p-2 rounded-lg text-blue-400"><Lock size={20} aria-hidden="true" /></div>}
+                  label="App-Sperre"
+                />
               )}
             </SettingsCard>
           </div>
@@ -262,154 +224,84 @@ export default function SettingsScreen({ onBack, onResetAccount, onFskUpdated, o
             <h3 className="text-xs font-bold text-gray-500 uppercase tracking-wider px-2 mb-2">{t('settings.groupApp')}</h3>
             <SettingsCard padding="none">
               {rowVisible(t('settings.appSettings')) && (
-              <button
-                onClick={() => setActiveSubmenu("app")}
-                className="w-full flex items-center justify-between p-4 hover:bg-gray-800 transition-colors border-b border-gray-700/50 last:border-0"
-              >
-                <div className="flex items-center gap-3">
-                  <div className="bg-blue-500/20 p-2 rounded-lg text-blue-400">
-                    <Smartphone size={20} />
-                  </div>
-                  <span className="font-medium">{t('settings.appSettings')}</span>
-                </div>
-                <ChevronRight size={20} className="text-gray-500" />
-              </button>
+                <ListRow
+                  onClick={() => setActiveSubmenu("app")}
+                  icon={<div className="bg-blue-500/20 p-2 rounded-lg text-blue-400"><Smartphone size={20} aria-hidden="true" /></div>}
+                  label={t('settings.appSettings')}
+                />
               )}
 
               {rowVisible(t('settings.notifications')) && (
-              <button
-                onClick={() => setActiveSubmenu("notifications")}
-                className="w-full flex items-center justify-between p-4 hover:bg-gray-800 transition-colors border-b border-gray-700/50 last:border-0"
-              >
-                <div className="flex items-center gap-3">
-                  <div className="bg-purple-500/20 p-2 rounded-lg text-purple-400">
-                    <Bell size={20} />
-                  </div>
-                  <span className="font-medium">{t('settings.notifications')}</span>
-                </div>
-                <ChevronRight size={20} className="text-gray-500" />
-              </button>
+                <ListRow
+                  onClick={() => setActiveSubmenu("notifications")}
+                  icon={<div className="bg-purple-500/20 p-2 rounded-lg text-purple-400"><Bell size={20} aria-hidden="true" /></div>}
+                  label={t('settings.notifications')}
+                />
               )}
 
               {rowVisible(t('startScreen.tabTitle')) && (
-              <button
-                onClick={() => setActiveSubmenu("startScreen")}
-                className="w-full flex items-center justify-between p-4 hover:bg-gray-800 transition-colors border-b border-gray-700/50 last:border-0"
-              >
-                <div className="flex items-center gap-3">
-                  <div className="bg-cyan-500/20 p-2 rounded-lg text-cyan-400">
-                    <LayoutDashboard size={20} />
-                  </div>
-                  <span className="font-medium">{t('startScreen.tabTitle')}</span>
-                </div>
-                <ChevronRight size={20} className="text-gray-500" />
-              </button>
+                <ListRow
+                  onClick={() => setActiveSubmenu("startScreen")}
+                  icon={<div className="bg-cyan-500/20 p-2 rounded-lg text-cyan-400"><LayoutDashboard size={20} aria-hidden="true" /></div>}
+                  label={t('startScreen.tabTitle')}
+                />
               )}
 
-              {/* Modul-Platzhalter: pro Kachel ein Eintrag, Reihenfolge wie Dashboard. Inhalt der Sub-Seiten wird nach und nach gefuellt. */}
+              {/* Modul-Platzhalter: pro Kachel ein Eintrag, Reihenfolge wie Dashboard. */}
               {rowVisible(t('dashboard.menschen')) && (
-              <button
-                onClick={() => openModuleSettings("menschen")}
-                className="w-full flex items-center justify-between p-4 hover:bg-gray-800 transition-colors border-b border-gray-700/50 last:border-0"
-              >
-                <div className="flex items-center gap-3">
-                  <div className="bg-pink-500/20 p-2 rounded-lg text-pink-400">
-                    <Users size={20} />
-                  </div>
-                  <span className="font-medium">{t('dashboard.menschen')}</span>
-                </div>
-                <ChevronRight size={20} className="text-gray-500" />
-              </button>
+                <ListRow
+                  onClick={() => openModuleSettings("menschen")}
+                  icon={<div className="bg-pink-500/20 p-2 rounded-lg text-pink-400"><Users size={20} aria-hidden="true" /></div>}
+                  label={t('dashboard.menschen')}
+                />
               )}
 
               {rowVisible(t('dashboard.calendar')) && (
-              <button
-                onClick={() => openModuleSettings("calendar")}
-                className="w-full flex items-center justify-between p-4 hover:bg-gray-800 transition-colors border-b border-gray-700/50 last:border-0"
-              >
-                <div className="flex items-center gap-3">
-                  <div className="bg-purple-500/20 p-2 rounded-lg text-purple-400">
-                    <Calendar size={20} />
-                  </div>
-                  <span className="font-medium">{t('dashboard.calendar')}</span>
-                </div>
-                <ChevronRight size={20} className="text-gray-500" />
-              </button>
+                <ListRow
+                  onClick={() => openModuleSettings("calendar")}
+                  icon={<div className="bg-purple-500/20 p-2 rounded-lg text-purple-400"><Calendar size={20} aria-hidden="true" /></div>}
+                  label={t('dashboard.calendar')}
+                />
               )}
 
               {rowVisible(t('dashboard.spacesLabel')) && (
-              <button
-                onClick={() => openModuleSettings("spaces")}
-                className="w-full flex items-center justify-between p-4 hover:bg-gray-800 transition-colors border-b border-gray-700/50 last:border-0"
-              >
-                <div className="flex items-center gap-3">
-                  <div className="bg-orange-500/20 p-2 rounded-lg text-orange-400">
-                    <LayoutGrid size={20} />
-                  </div>
-                  <span className="font-medium">{t('dashboard.spacesLabel')}</span>
-                </div>
-                <ChevronRight size={20} className="text-gray-500" />
-              </button>
+                <ListRow
+                  onClick={() => openModuleSettings("spaces")}
+                  icon={<div className="bg-orange-500/20 p-2 rounded-lg text-orange-400"><LayoutGrid size={20} aria-hidden="true" /></div>}
+                  label={t('dashboard.spacesLabel')}
+                />
               )}
 
               {rowVisible(t('dashboard.world')) && (
-              <button
-                onClick={() => openModuleSettings("world")}
-                className="w-full flex items-center justify-between p-4 hover:bg-gray-800 transition-colors border-b border-gray-700/50 last:border-0"
-              >
-                <div className="flex items-center gap-3">
-                  <div className="bg-emerald-500/20 p-2 rounded-lg text-emerald-400">
-                    <Globe size={20} />
-                  </div>
-                  <span className="font-medium">{t('dashboard.world')}</span>
-                </div>
-                <ChevronRight size={20} className="text-gray-500" />
-              </button>
+                <ListRow
+                  onClick={() => openModuleSettings("world")}
+                  icon={<div className="bg-emerald-500/20 p-2 rounded-lg text-emerald-400"><Globe size={20} aria-hidden="true" /></div>}
+                  label={t('dashboard.world')}
+                />
               )}
 
               {rowVisible(t('dashboard.discover')) && (
-              <button
-                onClick={() => openModuleSettings("discover")}
-                className="w-full flex items-center justify-between p-4 hover:bg-gray-800 transition-colors border-b border-gray-700/50 last:border-0"
-              >
-                <div className="flex items-center gap-3">
-                  <div className="bg-indigo-500/20 p-2 rounded-lg text-indigo-400">
-                    <HeartHandshake size={20} />
-                  </div>
-                  <span className="font-medium">{t('dashboard.discover')}</span>
-                </div>
-                <ChevronRight size={20} className="text-gray-500" />
-              </button>
+                <ListRow
+                  onClick={() => openModuleSettings("discover")}
+                  icon={<div className="bg-indigo-500/20 p-2 rounded-lg text-indigo-400"><HeartHandshake size={20} aria-hidden="true" /></div>}
+                  label={t('dashboard.discover')}
+                />
               )}
 
               {rowVisible(t('dashboard.pay')) && (
-              <button
-                onClick={() => openModuleSettings("money")}
-                className="w-full flex items-center justify-between p-4 hover:bg-gray-800 transition-colors border-b border-gray-700/50 last:border-0"
-              >
-                <div className="flex items-center gap-3">
-                  <div className="bg-green-500/20 p-2 rounded-lg text-green-400">
-                    <Euro size={20} />
-                  </div>
-                  <span className="font-medium">{t('dashboard.pay')}</span>
-                </div>
-                <ChevronRight size={20} className="text-gray-500" />
-              </button>
+                <ListRow
+                  onClick={() => openModuleSettings("money")}
+                  icon={<div className="bg-green-500/20 p-2 rounded-lg text-green-400"><Euro size={20} aria-hidden="true" /></div>}
+                  label={t('dashboard.pay')}
+                />
               )}
 
               {rowVisible(t('dashboard.cloud')) && (
-              <button
-                onClick={() => openModuleSettings("cloud")}
-                className="w-full flex items-center justify-between p-4 hover:bg-gray-800 transition-colors border-b border-gray-700/50 last:border-0"
-              >
-                <div className="flex items-center gap-3">
-                  <div className="bg-teal-500/20 p-2 rounded-lg text-teal-400">
-                    <FileText size={20} />
-                  </div>
-                  <span className="font-medium">{t('dashboard.cloud')}</span>
-                </div>
-                <ChevronRight size={20} className="text-gray-500" />
-              </button>
+                <ListRow
+                  onClick={() => openModuleSettings("cloud")}
+                  icon={<div className="bg-teal-500/20 p-2 rounded-lg text-teal-400"><FileText size={20} aria-hidden="true" /></div>}
+                  label={t('dashboard.cloud')}
+                />
               )}
             </SettingsCard>
           </div>
@@ -420,18 +312,11 @@ export default function SettingsScreen({ onBack, onResetAccount, onFskUpdated, o
           <div>
             <h3 className="text-xs font-bold text-gray-500 uppercase tracking-wider px-2 mb-2">{t('settings.groupFamily')}</h3>
             <SettingsCard padding="none">
-              <button
+              <ListRow
                 onClick={() => setActiveSubmenu("family")}
-                className="w-full flex items-center justify-between p-4 hover:bg-gray-800 transition-colors border-b border-gray-700/50 last:border-0"
-              >
-                <div className="flex items-center gap-3">
-                  <div className="bg-pink-500/20 p-2 rounded-lg text-pink-400">
-                    <Baby size={20} />
-                  </div>
-                  <span className="font-medium">{t('settings.familyChildren')}</span>
-                </div>
-                <ChevronRight size={20} className="text-gray-500" />
-              </button>
+                icon={<div className="bg-pink-500/20 p-2 rounded-lg text-pink-400"><Baby size={20} aria-hidden="true" /></div>}
+                label={t('settings.familyChildren')}
+              />
             </SettingsCard>
           </div>
           )}

@@ -280,12 +280,9 @@ export default function DevicesTab({ onBack, onNavigateFsk, onOpenProfile, onOpe
                   Multi-Device braucht eine EUDI-Wallet-Verifikation. Bitte erst die Identität in der FSK-Sektion bestätigen.
                 </p>
               </div>
-              <button
-                onClick={onNavigateFsk}
-                className="w-full bg-amber-600 hover:bg-amber-500 text-white font-medium py-3 px-4 rounded-xl transition-colors"
-              >
+              <Button variant="warn" onClick={onNavigateFsk} block>
                 Zur FSK-Sektion
-              </button>
+              </Button>
             </div>
           </div>
         </div>

@@ -2115,9 +2115,14 @@ export default function CalendarScreen({
           )}
           {/* 1174: Stack-/Layer-Icon entfernt — Layer-Picker lebt jetzt in
               Mein Konto → Einstellungen → Alltag → „Räume-Termine im Alltag". */}
-          <button onClick={goToday} className="px-3 py-1.5 text-xs font-bold rounded-full bg-gray-800 hover:bg-gray-700 text-gray-300 transition-colors">
+          <Button
+            variant="secondary"
+            size="sm"
+            onClick={goToday}
+            className="rounded-full text-xs text-gray-300"
+          >
             {t('calendar.today')}
-          </button>
+          </Button>
         </>}
       />
 
@@ -2333,21 +2338,26 @@ export default function CalendarScreen({
           (Sektion „Räume-Termine im Alltag"). Header-Toolbar bleibt aufgeräumt:
           Plus, Heute, Suche, Avatar. */}
 
-      {/* View Toggle + Navigation (combined row) */}
+      {/* View Toggle + Navigation (combined row).
+          1356: Pills bringen 44 px Touch-Hoehe ueber `<Button size="sm">`. */}
       <div className="px-4 pt-4 pb-2 flex items-center gap-1 bg-gray-900">
         {/* Monat tab */}
-        <button
+        <Button
+          size="sm"
+          variant={view === "month" ? "primary" : "secondary"}
           onClick={() => { setView("month"); setShowDaysTabMenu(false); setShowYearPicker(false); }}
-          className={`py-1.5 px-3 text-xs font-bold rounded-full transition-colors ${
-            view === "month" ? "bg-blue-600 text-white" : "bg-gray-800 text-gray-400 hover:text-white"
-          }`}
+          aria-pressed={view === "month"}
+          className="rounded-full text-xs"
         >
           {t('calendar.month')}
-        </button>
+        </Button>
 
         {/* Tage tab — double-tap: first tap switches view, second tap opens settings */}
         <div className="relative">
-          <button
+          <Button
+            size="sm"
+            variant={view === "days" ? "primary" : "secondary"}
+            aria-pressed={view === "days"}
             onClick={() => {
               if (view !== "days") {
                 setView("days");
@@ -2356,13 +2366,11 @@ export default function CalendarScreen({
                 setShowDaysTabMenu(!showDaysTabMenu);
               }
             }}
-            className={`py-1.5 px-3 text-xs font-bold rounded-full transition-colors flex items-center gap-1 ${
-              view === "days" ? "bg-blue-600 text-white" : "bg-gray-800 text-gray-400 hover:text-white"
-            }`}
+            className="rounded-full text-xs"
           >
             {t('calendar.days')}
-            {view === "days" && <Settings size={12} />}
-          </button>
+            {view === "days" && <Settings size={12} aria-hidden="true" />}
+          </Button>
 
           {/* Settings dropdown (day count + weekday picker) */}
           {showDaysTabMenu && (
@@ -2439,40 +2447,42 @@ export default function CalendarScreen({
         </div>
 
         {/* Alltag tab — drei-Sektionen-Ansicht (1110) */}
-        <button
+        <Button
+          size="sm"
+          variant={view === "alltag" ? "primary" : "secondary"}
+          aria-pressed={view === "alltag"}
           onClick={() => { setView("alltag"); setShowDaysTabMenu(false); setShowYearPicker(false); }}
-          className={`py-1.5 px-3 text-xs font-bold rounded-full transition-colors ${
-            view === "alltag" ? "bg-blue-600 text-white" : "bg-gray-800 text-gray-400 hover:text-white"
-          }`}
+          className="rounded-full text-xs"
         >
           {t('calendar.alltag')}
-        </button>
+        </Button>
 
         {/* Spacer */}
         <div className="flex-1" />
 
-        {/* Navigations-Anzeige — Monat: Pfeile + Monat/Jahr; Tage: Pfeile + Anker-Datum; Alltag: Pfeile + Wochentag/Tag/Monat (1112) */}
+        {/* Navigations-Anzeige — Monat: Pfeile + Monat/Jahr; Tage: Pfeile + Anker-Datum;
+            Alltag: Pfeile + Wochentag/Tag/Monat (1112). 1356: 44×44 Icon-Knoepfe. */}
         {view === "month" && (
           <>
-            <button onClick={() => navigate(-1)} className="p-1.5 rounded-full hover:bg-gray-800">
-              <ChevronLeft size={18} />
-            </button>
+            <Button variant="ghost" size="icon" onClick={() => navigate(-1)} aria-label={t('common.previous', { defaultValue: 'Vorheriger' })}>
+              <ChevronLeft size={18} aria-hidden="true" />
+            </Button>
             <span className="text-sm font-bold text-gray-200 whitespace-nowrap">
               {MONTHS[selectedDate.getMonth()]}{' '}
               <button onClick={() => setShowYearPicker(!showYearPicker)} className="inline text-sm font-bold text-blue-400 hover:text-blue-300 transition-colors">
                 {selectedDate.getFullYear()}
               </button>
             </span>
-            <button onClick={() => navigate(1)} className="p-1.5 rounded-full hover:bg-gray-800">
-              <ChevronRight size={18} />
-            </button>
+            <Button variant="ghost" size="icon" onClick={() => navigate(1)} aria-label={t('common.next', { defaultValue: 'Naechster' })}>
+              <ChevronRight size={18} aria-hidden="true" />
+            </Button>
           </>
         )}
         {view === "days" && (
           <>
-            <button onClick={() => navigate(-1)} className="p-1.5 rounded-full hover:bg-gray-800">
-              <ChevronLeft size={18} />
-            </button>
+            <Button variant="ghost" size="icon" onClick={() => navigate(-1)} aria-label={t('common.previous', { defaultValue: 'Vorheriger' })}>
+              <ChevronLeft size={18} aria-hidden="true" />
+            </Button>
             <span className="text-sm font-bold text-gray-200 whitespace-nowrap">
               {(() => {
                 const a = daysAnchor ?? new Date();
@@ -2482,23 +2492,25 @@ export default function CalendarScreen({
                 return `${t('calendar.daysFrom')} ${first.getDate()}. ${MONTHS[first.getMonth()].slice(0, 3)}.`;
               })()}
             </span>
-            <button onClick={() => navigate(1)} className="p-1.5 rounded-full hover:bg-gray-800">
-              <ChevronRight size={18} />
-            </button>
+            <Button variant="ghost" size="icon" onClick={() => navigate(1)} aria-label={t('common.next', { defaultValue: 'Naechster' })}>
+              <ChevronRight size={18} aria-hidden="true" />
+            </Button>
           </>
         )}
         {view === "alltag" && (
           <>
-            <button
+            <Button
+              variant="ghost"
+              size="icon"
+              aria-label={t('common.previous', { defaultValue: 'Vorheriger' })}
               onClick={() => {
                 const d = parseDate(alltagDay);
                 d.setDate(d.getDate() - 1);
                 setAlltagDay(toDateStr(d));
               }}
-              className="p-1.5 rounded-full hover:bg-gray-800"
             >
-              <ChevronLeft size={18} />
-            </button>
+              <ChevronLeft size={18} aria-hidden="true" />
+            </Button>
             <span className="text-sm font-bold text-gray-200 whitespace-nowrap">
               {(() => {
                 const d = parseDate(alltagDay);
@@ -2507,16 +2519,18 @@ export default function CalendarScreen({
                 return `${weekday}, ${dayMonth}`;
               })()}
             </span>
-            <button
+            <Button
+              variant="ghost"
+              size="icon"
+              aria-label={t('common.next', { defaultValue: 'Naechster' })}
               onClick={() => {
                 const d = parseDate(alltagDay);
                 d.setDate(d.getDate() + 1);
                 setAlltagDay(toDateStr(d));
               }}
-              className="p-1.5 rounded-full hover:bg-gray-800"
             >
-              <ChevronRight size={18} />
-            </button>
+              <ChevronRight size={18} aria-hidden="true" />
+            </Button>
           </>
         )}
       </div>
@@ -2710,7 +2724,7 @@ export default function CalendarScreen({
             >
               <div className="flex items-center justify-between mb-4">
                 <h2 className="text-lg font-bold">{t('calendar.dragMovePrompt')}</h2>
-                <button onClick={() => setPendingDragMove(null)} className="p-2 rounded-full hover:bg-gray-800"><X size={20} /></button>
+                <Button variant="ghost" size="icon" onClick={() => setPendingDragMove(null)} aria-label={t('common.close')}><X size={20} aria-hidden="true" /></Button>
               </div>
               <p className="text-sm text-gray-400 mb-5">{t('calendar.recurEditPromptHint')}</p>
               <div className="flex flex-col gap-2">
@@ -3865,7 +3879,7 @@ function EventFormModal({
         >
           <div className="flex items-center justify-between mb-4">
             <h2 className="text-lg font-bold">{t('calendar.recurEditPrompt')}</h2>
-            <button onClick={onClose} className="p-2 rounded-full hover:bg-gray-800"><X size={20} /></button>
+            <Button variant="ghost" size="icon" onClick={onClose} aria-label="Schliessen"><X size={20} aria-hidden="true" /></Button>
           </div>
           <p className="text-sm text-gray-400 mb-5">{t('calendar.recurEditPromptHint')}</p>
           <div className="flex flex-col gap-2">
@@ -6423,7 +6437,7 @@ function ConflictModal({
             <AlertTriangle size={18} />
             {t('calendar.conflictModalTitle')}
           </h2>
-          <button onClick={onClose} className="p-2 rounded-full hover:bg-gray-800"><X size={18} /></button>
+          <Button variant="ghost" size="icon" onClick={onClose} aria-label="Schliessen"><X size={18} aria-hidden="true" /></Button>
         </div>
 
         {altProposals.length > 0 && (

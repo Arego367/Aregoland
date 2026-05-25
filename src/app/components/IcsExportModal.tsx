@@ -255,9 +255,9 @@ export default function IcsExportModal({ onClose }: Props) {
             <Download size={20} className="text-blue-400" />
             {t("calendar.icsExportTitle")}
           </h2>
-          <button onClick={onClose} className="p-2 rounded-full hover:bg-gray-800">
-            <X size={20} />
-          </button>
+          <Button variant="ghost" size="icon" onClick={onClose} aria-label="Schliessen">
+            <X size={20} aria-hidden="true" />
+          </Button>
         </div>
 
         <p className="text-xs text-gray-400 mb-5">{t("calendar.icsExportIntro")}</p>

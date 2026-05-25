@@ -184,12 +184,16 @@ export default function WelcomeScreen({ onGetStarted }: WelcomeScreenProps) {
       {/* Language Selector — top right */}
       <div ref={langRef} className="absolute top-4 right-4 z-30">
         <button
+          type="button"
           onClick={() => setLangOpen(!langOpen)}
-          className="flex items-center gap-1.5 bg-white/10 backdrop-blur-md border border-white/20 rounded-full px-3 py-1.5 text-sm font-medium hover:bg-white/20 transition-colors"
+          aria-haspopup="listbox"
+          aria-expanded={langOpen}
+          aria-label={t('common.changeLanguage', { defaultValue: 'Sprache wechseln' })}
+          className="inline-flex items-center gap-1.5 min-h-[44px] px-4 py-2 bg-white/10 backdrop-blur-md border border-white/20 rounded-full text-sm font-medium hover:bg-white/20 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
         >
-          <span>{currentLang.flag}</span>
+          <span aria-hidden="true">{currentLang.flag}</span>
           <span>{currentLang.label}</span>
-          <ChevronDown size={14} className={`transition-transform ${langOpen ? "rotate-180" : ""}`} />
+          <ChevronDown size={14} aria-hidden="true" className={`transition-transform ${langOpen ? "rotate-180" : ""}`} />
         </button>
         {langOpen && (
           <div className="absolute right-0 mt-2 bg-gray-800/95 backdrop-blur-md border border-gray-700 rounded-xl overflow-hidden shadow-2xl min-w-[160px]">

@@ -12,6 +12,7 @@ import { UserIdentity } from '@/app/auth/identity';
 import { StoredContact, saveContact, isNonceUsed, markNonceUsed } from '@/app/auth/contacts';
 import { isChildLocked } from '@/app/lib/child-lock';
 import Button from './Button';
+import Tabs from './Tabs';
 import SettingsCard from './SettingsCard';
 import { setContactStatus } from '@/app/lib/chats';
 import {
@@ -454,27 +455,16 @@ function AddView({ identity, onContactAdded }: { identity: UserIdentity | null; 
 
   return (
     <div className="space-y-4">
-      {/* Sub-Tabs */}
-      <div className="flex gap-2 bg-gray-800/60 rounded-xl p-1">
-        <button
-          onClick={() => { setTab('shortcode'); setError(''); }}
-          className={`flex-1 flex items-center justify-center gap-2 py-2 rounded-lg text-sm font-medium transition-all ${
-            tab === 'shortcode' ? 'bg-blue-600 text-white' : 'text-gray-400 hover:text-white'
-          }`}
-        >
-          <Hash size={15} />
-          {t('addContact.shortCode')}
-        </button>
-        <button
-          onClick={() => { setTab('qr'); setError(''); }}
-          className={`flex-1 flex items-center justify-center gap-2 py-2 rounded-lg text-sm font-medium transition-all ${
-            tab === 'qr' ? 'bg-blue-600 text-white' : 'text-gray-400 hover:text-white'
-          }`}
-        >
-          <QrCode size={15} />
-          QR-Code
-        </button>
-      </div>
+      {/* Sub-Tabs — Tabs-Komponente aus 1356 */}
+      <Tabs<AddTab>
+        value={tab}
+        onChange={(v) => { setTab(v); setError(''); }}
+        ariaLabel={t('addContact.title')}
+        options={[
+          { value: 'shortcode', label: t('addContact.shortCode'), icon: Hash },
+          { value: 'qr', label: 'QR-Code', icon: QrCode },
+        ]}
+      />
 
       <AnimatePresence mode="wait">
         {tab === 'shortcode' && (
@@ -597,26 +587,17 @@ export function AddContactModal({ open, onClose, identity, onContactAdded }: Add
 
           {!childLocked && (<>
 
-          {/* Haupt-Tabs */}
-          <div className="flex gap-2 px-5 pb-3">
-            <button
-              onClick={() => setMainTab('mycode')}
-              className={`flex-1 flex items-center justify-center gap-2 py-2.5 rounded-xl text-sm font-semibold transition-all ${
-                mainTab === 'mycode' ? 'bg-blue-600 text-white shadow-lg shadow-blue-600/25' : 'bg-gray-800 text-gray-400 hover:text-white'
-              }`}
-            >
-              <QrCode size={16} />
-              {t('addContact.myCode')}
-            </button>
-            <button
-              onClick={() => setMainTab('add')}
-              className={`flex-1 flex items-center justify-center gap-2 py-2.5 rounded-xl text-sm font-semibold transition-all ${
-                mainTab === 'add' ? 'bg-blue-600 text-white shadow-lg shadow-blue-600/25' : 'bg-gray-800 text-gray-400 hover:text-white'
-              }`}
-            >
-              <UserPlus size={16} />
-              {t('addContact.add')}
-            </button>
+          {/* Haupt-Tabs — Tabs-Komponente aus 1356 */}
+          <div className="px-5 pb-3">
+            <Tabs<MainTab>
+              value={mainTab}
+              onChange={setMainTab}
+              ariaLabel={t('addContact.title')}
+              options={[
+                { value: 'mycode', label: t('addContact.myCode'), icon: QrCode },
+                { value: 'add', label: t('addContact.add'), icon: UserPlus },
+              ]}
+            />
           </div>
 
           {/* Content */}
