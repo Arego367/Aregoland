@@ -1824,22 +1824,44 @@ export default function App() {
         }
 
         // Kind-Aktionsanfrage — Verwalter bekommt Toast zum Zulassen/Ablehnen
+        // Toast wird via createElement + textContent aufgebaut, damit Felder aus
+        // eingehenden WS-Nachrichten (child_id, details, action) kein HTML/JS
+        // im Verwalter-Browser ausführen können.
         if (msg.type === 'child_action_request' && msg.child_id) {
           const toastEl = document.createElement('div');
           toastEl.className = 'fixed top-4 left-1/2 -translate-x-1/2 z-50 bg-blue-600 text-white px-5 py-3 rounded-xl shadow-2xl text-sm font-medium max-w-sm text-center space-y-2';
-          toastEl.innerHTML = `
-            <p>${msg.child_id} m\u00f6chte: <strong>${msg.details ?? msg.action}</strong></p>
-            <div style="display:flex;gap:8px;justify-content:center">
-              <button id="cr-allow" style="padding:6px 16px;border-radius:8px;background:#16a34a;color:white;font-weight:600;border:none;cursor:pointer">Zulassen</button>
-              <button id="cr-deny" style="padding:6px 16px;border-radius:8px;background:#dc2626;color:white;font-weight:600;border:none;cursor:pointer">Ablehnen</button>
-            </div>`;
+
+          const messageEl = document.createElement('p');
+          messageEl.appendChild(document.createTextNode(`${msg.child_id} m\u00f6chte: `));
+          const detailsEl = document.createElement('strong');
+          detailsEl.textContent = msg.details ?? msg.action ?? '';
+          messageEl.appendChild(detailsEl);
+          toastEl.appendChild(messageEl);
+
+          const buttonRow = document.createElement('div');
+          buttonRow.style.display = 'flex';
+          buttonRow.style.gap = '8px';
+          buttonRow.style.justifyContent = 'center';
+
+          const allowBtn = document.createElement('button');
+          allowBtn.textContent = 'Zulassen';
+          allowBtn.style.cssText = 'padding:6px 16px;border-radius:8px;background:#16a34a;color:white;font-weight:600;border:none;cursor:pointer';
+
+          const denyBtn = document.createElement('button');
+          denyBtn.textContent = 'Ablehnen';
+          denyBtn.style.cssText = 'padding:6px 16px;border-radius:8px;background:#dc2626;color:white;font-weight:600;border:none;cursor:pointer';
+
+          buttonRow.appendChild(allowBtn);
+          buttonRow.appendChild(denyBtn);
+          toastEl.appendChild(buttonRow);
+
           document.body.appendChild(toastEl);
           const respond = (approved: boolean) => {
             ws.send(JSON.stringify({ type: 'child_action_response', child_id: msg.child_id, request_id: msg.request_id, approved, action: msg.action }));
             toastEl.remove();
           };
-          toastEl.querySelector('#cr-allow')?.addEventListener('click', () => respond(true));
-          toastEl.querySelector('#cr-deny')?.addEventListener('click', () => respond(false));
+          allowBtn.addEventListener('click', () => respond(true));
+          denyBtn.addEventListener('click', () => respond(false));
           setTimeout(() => toastEl.remove(), 30000);
           return;
         }
