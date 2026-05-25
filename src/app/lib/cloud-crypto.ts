@@ -56,7 +56,7 @@ async function loadMasterKey(aregolandId: string): Promise<CryptoKey> {
   const existing = localStorage.getItem(path);
   if (existing) {
     const raw = b64Decode(existing);
-    return crypto.subtle.importKey('raw', raw, KEY_ALGO, false, ['wrapKey', 'unwrapKey', 'encrypt', 'decrypt']);
+    return crypto.subtle.importKey('raw', raw as BufferSource, KEY_ALGO, false, ['wrapKey', 'unwrapKey', 'encrypt', 'decrypt']);
   }
   const raw = crypto.getRandomValues(new Uint8Array(32));
   localStorage.setItem(path, b64Encode(raw));

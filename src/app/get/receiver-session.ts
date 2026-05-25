@@ -138,7 +138,7 @@ export class ReceiverSession {
     if (raw.length !== SHARE_KEY_BYTES) {
       throw new Error(`Schlüssel hat ${raw.length} Byte, erwartet ${SHARE_KEY_BYTES}.`);
     }
-    return crypto.subtle.importKey('raw', raw, { name: 'AES-GCM', length: 256 }, false, ['decrypt']);
+    return crypto.subtle.importKey('raw', raw as BufferSource, { name: 'AES-GCM', length: 256 }, false, ['decrypt']);
   }
 
   private update(patch: Partial<ReceiverState>): void {
@@ -457,7 +457,7 @@ export class ReceiverSession {
     const nonce = buildChunkNonce(this.baseNonce, seq);
     let plaintext: ArrayBuffer;
     try {
-      plaintext = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: nonce }, this.aesKey, ciphertext);
+      plaintext = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: nonce as BufferSource }, this.aesKey, ciphertext as BufferSource);
     } catch {
       this.fail('chunk_decrypt_failed', `Chunk ${seq} konnte nicht entschlüsselt werden.`);
       return;
@@ -501,7 +501,7 @@ export class ReceiverSession {
         this.fail('missing_chunk', `Chunk ${i} fehlt.`);
         return;
       }
-      parts.push(chunk);
+      parts.push(chunk as BlobPart);
     }
     const blob = new Blob(parts, { type: meta.mime ?? 'application/octet-stream' });
     if (blob.size !== meta.size) {

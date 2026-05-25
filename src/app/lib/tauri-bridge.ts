@@ -225,7 +225,7 @@ async function handleUploadChunk(ws: WebSocket, msg: { request_id: string; data?
     const merged = concatUint8(state.chunks, total);
     pendingUploads.delete(msg.request_id);
     try {
-      const blob = new Blob([merged], { type: state.mimeType });
+      const blob = new Blob([merged as BlobPart], { type: state.mimeType });
       await writeBlob(state.storageKey, blob);
       sendOnWs(ws, { type: 'desktop_relay_done', request_id: msg.request_id, ok: true, bytes_written: total });
     } catch (err) {

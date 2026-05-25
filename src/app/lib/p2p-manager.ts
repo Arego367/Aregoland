@@ -51,7 +51,7 @@ export interface P2PIncomingMessage {
   text: string;
   timestamp: string;
   /** Nur bei Datei-Nachrichten / Diskussions-Markern */
-  type?: 'text' | 'image' | 'file' | 'task_discussion_marker';
+  type?: 'text' | 'image' | 'audio' | 'file' | 'task_discussion_marker';
   fileData?: string;
   fileName?: string;
   fileMime?: string;
@@ -1047,7 +1047,7 @@ export class P2PManager {
   }
 
   /** Prüft ob Conn verschlüsselungsbereit ist (Signal oder ECDH) */
-  private isEncryptionReady(c: Conn | undefined): c is Conn {
+  private isEncryptionReady(c: Conn | undefined): c is Conn & { channel: RTCDataChannel } {
     return !!c?.channel && c.channel.readyState === 'open' && (!!c.sessionKey || !!c.signalSession);
   }
 

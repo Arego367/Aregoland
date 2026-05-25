@@ -13,7 +13,10 @@ import ProfileAvatar from "./ProfileAvatar";
 /** Plus-Knopf-Slot. Entweder mit direktem `onClick` oder mit Dropdown-Inhalt. */
 export type AppHeaderPlus = {
   label: string;
-  icon?: React.ComponentType<{ size?: number; className?: string }>;
+  // ElementType<any>, damit Lucides ForwardRefExoticComponent durchgeht
+  // (LucideProps ist weiter als das hier gerenderte size/className-Set).
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  icon?: React.ElementType<any>;
   disabled?: boolean;
   disabledLabel?: string;
 } & (

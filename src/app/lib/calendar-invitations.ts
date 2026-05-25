@@ -179,12 +179,14 @@ export interface PendingInvite {
 export interface PendingRsvp {
   kind: "rsvp";
   eventId: string;
+  // 'pending' ist der „noch nicht beantwortet"-Zustand und darf nicht
+  // über den Wire geschickt werden — der Empfänger-Type kennt ihn nicht.
   rsvp: {
     _t: "calendar_rsvp";
     eventId: string;
     responderAregolandId: string;
     responderName: string;
-    status: InviteStatus;
+    status: Exclude<InviteStatus, "pending">;
   };
 }
 

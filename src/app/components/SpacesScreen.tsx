@@ -449,7 +449,9 @@ function loadSpaces(): Space[] {
       channels: s.channels ?? [],
       rooms: s.rooms ?? s.subrooms ?? [],
       reports: s.reports ?? [],
-      members: (s.members ?? []).map(m => ({ ...m, joinedAt: m.joinedAt ?? s.createdAt, role: m.role === "member" ? "guest" : m.role })),
+      // Bestand-Migration: ältere Persistenz speicherte role="member" — neues Schema
+      // kennt nur founder/admin/guest, also auf "guest" mappen.
+      members: (s.members ?? []).map(m => ({ ...m, joinedAt: m.joinedAt ?? s.createdAt, role: (m.role as string) === "member" ? "guest" : m.role })),
       customRoles: (s.customRoles ?? []).map((cr: any) => ({
         ...cr,
         permissions: {
@@ -1386,7 +1388,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     if (!slotPickerTemplate || !slotPickerConfirm || !identity) return;
     const memberBookings = countMemberBookings(slotPickerTemplate.id, identity.aregolandId);
     if (memberBookings >= slotPickerTemplate.maxBookingsPerMember) {
-      if (onShowToast) onShowToast(t("spaces.bookingMaxReached"), "error");
+      if (onShowToast) onShowToast(t("spaces.bookingMaxReached"), "warning");
       return;
     }
     updateSlotStatus(slotPickerTemplate.id, slotPickerConfirm, "booked", identity.aregolandId);
@@ -1635,6 +1637,8 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   const [spaceCallMediaType, setSpaceCallMediaType] = useState<CallMediaType>("audio");
   const [spaceCallParticipants, setSpaceCallParticipants] = useState<SpaceCallParticipant[]>([]);
   const [spaceCallLocalStream, setSpaceCallLocalStream] = useState<MediaStream | null>(null);
+  const [spaceCallLocalScreenStream, setSpaceCallLocalScreenStream] = useState<MediaStream | null>(null);
+  const [spaceCallIsScreenSharing, setSpaceCallIsScreenSharing] = useState(false);
   const [spaceCallModeratorId, setSpaceCallModeratorId] = useState<string | null>(null);
   const spaceCallManagerRef = useRef<SpaceCallManager | null>(null);
   const [showAddParticipant, setShowAddParticipant] = useState(false);
@@ -1676,6 +1680,14 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
       },
       onMutedByModerator: (track) => {
         if (onShowToast) onShowToast(t("spaceCall.mutedByModerator"), "info");
+      },
+      onScreenShareChange: (sharing, aregolandId) => {
+        // Eigener Screen-Share treibt das Local-Stream-Bild im Overlay,
+        // Fremd-Share aktualisiert nur die Teilnehmer-Liste (Manager-Callback).
+        if (aregolandId === identity?.aregolandId) {
+          setSpaceCallIsScreenSharing(sharing);
+          setSpaceCallLocalScreenStream(sharing ? spaceCallManagerRef.current?.getScreenStream() ?? null : null);
+        }
       },
     });
     spaceCallManagerRef.current = mgr;
@@ -2320,7 +2332,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   const toggleTag = (tag: string) => {
     setSelectedTags(prev => {
       const next = new Set(prev);
-      next.has(tag) ? next.delete(tag) : next.add(tag);
+      if (next.has(tag)) next.delete(tag); else next.add(tag);
       return next;
     });
   };
@@ -2548,7 +2560,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
       const memberId = id.slice('palette-member:'.length);
       const member = selectedSpace?.members.find(m => m.aregolandId === memberId);
       setOrganigramActiveDragType('member');
-      setOrganigramActiveDragLabel(member ? memberDisplayName(member, selectedSpace ?? { identityRule: 'real_name', customRoles: [] } as Space) : memberId);
+      setOrganigramActiveDragLabel(member ? memberDisplayName(member, selectedSpace ?? ({ identityRule: 'real_name', customRoles: [] } as unknown as Space)) : memberId);
     }
   }, [selectedSpace]);
 
@@ -2690,7 +2702,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
       onShowToast?.(t('spaces.softBlockMessageMissing'), 'info');
       return;
     }
-    const targetUser = targetMsg.senderId;
+    const targetUser = targetMsg.authorId;
     setSoftBlockSheet({ report });
     setSoftBlockScope('space-post');
     setSoftBlockReason("");
@@ -2713,7 +2725,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
       if (channel) {
         const messages = loadSpaceChatMessages(channel.id);
         const targetMsg = messages.find(m => m.id === report.targetId);
-        if (targetMsg) targetUser = targetMsg.senderId;
+        if (targetMsg) targetUser = targetMsg.authorId;
       }
     }
     if (!targetUser) {
@@ -2781,7 +2793,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
       if (channel) {
         const messages = loadSpaceChatMessages(channel.id);
         const targetMsg = messages.find(m => m.id === report.targetId);
-        if (targetMsg) targetUser = targetMsg.senderId;
+        if (targetMsg) targetUser = targetMsg.authorId;
       }
     }
     if (!targetUser) {
@@ -3105,8 +3117,8 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   const handleDeleteSpace = (id: string) => {
     if (id === AREGOLAND_OFFICIAL_ID) return; // Official Space nicht löschbar
     const space = spaces.find(s => s.id === id);
-    if (space?.visibility === "public") {
-      unregisterPublicSpace(id).catch(() => {});
+    if (space?.visibility === "public" && identity) {
+      unregisterPublicSpace(id, identity.aregolandId).catch(() => {});
     }
     const updated = spaces.filter(s => s.id !== id);
     setSpaces(updated);
@@ -3575,7 +3587,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     const id = spaceChatHighlightId;
     requestAnimationFrame(() => {
       const el = document.querySelector<HTMLElement>(
-        `[data-space-chat-msg="${CSS.escape(id)}"]`,
+        `[data-space-chat-msg="${globalThis.CSS.escape(id)}"]`,
       );
       el?.scrollIntoView({ behavior: "smooth", block: "center" });
     });
@@ -4024,7 +4036,9 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   const startEditRole = (cr: CustomRole) => {
     setNewRoleName(cr.name);
     setNewRoleColor(cr.color);
-    setNewRolePerms({ manageCalendar: false, manageSchedule: false, reportAbsence: false, viewAbsenceDetails: false, manageBookingSlots: false, sendPushToAll: false, ...cr.permissions, visibleSettingsSections: [...(cr.permissions.visibleSettingsSections ?? [])] });
+    // Defaults für Bestands-Rollen, die die neuen Permission-Flags noch nicht persistiert haben.
+    const defaults = { manageCalendar: false, manageSchedule: false, reportAbsence: false, viewAbsenceDetails: false, manageBookingSlots: false, sendPushToAll: false };
+    setNewRolePerms({ ...defaults, ...cr.permissions, visibleSettingsSections: [...(cr.permissions.visibleSettingsSections ?? [])] });
     setEditingRoleId(cr.id);
     setShowCreateRole(true);
   };
@@ -4073,6 +4087,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
       isGlobal: false,
       readRoles: grantRoles,
       writeRoles: grantRoles,
+      membersVisible: true,
       createdAt: new Date().toISOString(),
       unreadCount: 0,
     };
@@ -4548,7 +4563,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                           <button
                             onClick={async () => {
                               const sub = await subscribeToSpaceCalendar({ id: ps.space_id, name: ps.name, color: "purple" });
-                              if (!sub && onShowToast) onShowToast(t('calendar.subscribeFailed'), "error");
+                              if (!sub && onShowToast) onShowToast(t('calendar.subscribeFailed'), "warning");
                             }}
                             className="text-[10px] font-bold text-purple-400 px-2 py-1 bg-purple-500/10 rounded-lg hover:bg-purple-500/20 transition-colors flex items-center gap-1"
                           >
@@ -5377,6 +5392,8 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
           spaceName={selectedSpace.name}
           participants={spaceCallParticipants}
           localStream={spaceCallLocalStream}
+          localScreenStream={spaceCallLocalScreenStream}
+          isScreenSharing={spaceCallIsScreenSharing}
           moderatorId={spaceCallModeratorId}
           myAregolandId={identity.aregolandId}
           getDisplayName={getSpaceCallDisplayName}
@@ -5384,6 +5401,12 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
           onToggleMic={() => spaceCallManagerRef.current?.toggleMic() ?? false}
           onToggleCamera={() => spaceCallManagerRef.current?.toggleCamera() ?? false}
           onSwitchCamera={() => { spaceCallManagerRef.current?.switchCamera(); }}
+          onToggleScreenShare={() => {
+            const mgr = spaceCallManagerRef.current;
+            if (!mgr) return;
+            if (mgr.isScreenSharing()) mgr.stopScreenShare();
+            else void mgr.startScreenShare();
+          }}
           onMuteRemote={(id) => spaceCallManagerRef.current?.muteRemote(id)}
           onKick={(id) => spaceCallManagerRef.current?.kick(id)}
           onAddParticipant={() => setShowAddParticipant(true)}
@@ -5840,7 +5863,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                 // `onClick` überschreibt den Standard `setActiveTab(tileId)` und öffnet stattdessen das Modal.
                 reportAbsence: (() => {
                   const myAbsenceCount = identity
-                    ? getActiveAbsences(selectedSpace.id, todayStr).filter(a => a.aregolandId === identity.aregolandId).length
+                    ? getActiveAbsences(selectedSpace.id, todayStr).filter(a => a.memberId === identity.aregolandId).length
                     : 0;
                   return {
                     icon: Phone, color: "text-orange-400", gradient: "from-orange-600 to-amber-500",
@@ -5950,7 +5973,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                           return (
                             <SortableTile key={tileId} id={tileId}>
                               <button
-                                onClick={() => cfg.onClick ? cfg.onClick() : setActiveTab(tileId)}
+                                onClick={() => cfg.onClick ? cfg.onClick() : setActiveTab(tileId as Exclude<TileId, "reportAbsence" | "createBookingSlots">)}
                                 className="w-full relative bg-gray-800/50 hover:bg-gray-800 border border-gray-700/50 rounded-2xl p-4 text-left transition-all group flex items-center gap-4"
                               >
                                 <div className={`w-12 h-12 rounded-xl bg-gradient-to-br ${cfg.gradient} flex items-center justify-center shrink-0`}>
@@ -6159,7 +6182,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                           <button onClick={() => handleUpvote(post.id)} className={`flex items-center gap-1.5 text-xs font-medium transition-colors ${hasUpvoted ? "text-blue-400" : "text-gray-500 hover:text-gray-300"}`}>
                             <ThumbsUp size={14} /> {post.upvotes.length || ""}
                           </button>
-                          <button onClick={() => setExpandedComments(prev => { const n = new Set(prev); n.has(post.id) ? n.delete(post.id) : n.add(post.id); return n; })}
+                          <button onClick={() => setExpandedComments(prev => { const n = new Set(prev); if (n.has(post.id)) n.delete(post.id); else n.add(post.id); return n; })}
                             className="flex items-center gap-1.5 text-xs font-medium text-gray-500 hover:text-gray-300 transition-colors">
                             <MessageSquare size={14} /> {post.comments.length || ""}
                           </button>
@@ -8452,7 +8475,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                                         <div className="flex flex-wrap gap-1.5">
                                           {allRoles.filter(r => channelReadRoles.has(r.id)).map(r => (
                                             <button key={r.id}
-                                              onClick={() => setChannelWriteRoles(prev => { const n = new Set(prev); n.has(r.id) ? n.delete(r.id) : n.add(r.id); return n; })}
+                                              onClick={() => setChannelWriteRoles(prev => { const n = new Set(prev); if (n.has(r.id)) n.delete(r.id); else n.add(r.id); return n; })}
                                               className={`px-2.5 py-1 rounded-lg text-[11px] font-medium transition-all ${channelWriteRoles.has(r.id) ? "bg-blue-500/20 text-blue-400 ring-1 ring-blue-500/50" : "bg-gray-800 text-gray-600"}`}>
                                               {r.label}
                                             </button>

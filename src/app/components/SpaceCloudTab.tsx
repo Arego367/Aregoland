@@ -431,7 +431,8 @@ export default function SpaceCloudTab({
               storage_key: upload.storage_key,
               upload_url: upload.upload_url,
             }];
-        const body = putBody instanceof Blob ? putBody : new Blob([await putBody.arrayBuffer()], { type: putMime });
+        // File extends Blob → putBody ist immer Blob-kompatibel; kein Cast nötig.
+        const body: Blob = putBody;
         const result = await uploadBlobToSpaceChain(
           candidates, body, putMime,
           // 1227c: Cross-Device-Kontext für aregoland-desktop in der Haus-Chain.
@@ -593,7 +594,7 @@ export default function SpaceCloudTab({
       const plaintext = await file.arrayBuffer();
       let body: Blob;
       let epoch: number | null = null;
-      if (hasSpaceCloudKey(spaceId)) {
+      if (await hasSpaceCloudKey(spaceId)) {
         const enc = await encryptSpaceFileForUpload(spaceId, plaintext);
         body = enc.blob;
         epoch = enc.epoch;

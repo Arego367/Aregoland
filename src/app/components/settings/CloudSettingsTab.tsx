@@ -108,8 +108,9 @@ function CloudSettingsMain({ onBack, onOpenView, t, onOpenProfile, onOpenQRCode,
 
   const handleSaveRetention = useCallback(async () => {
     const id = loadIdentity();
-    const signingKey = await getSigningKey();
-    if (!id || !signingKey) return;
+    if (!id) return;
+    const signingKey = getSigningKey(id);
+    if (!signingKey) return;
     setRetentionBusy(true);
     setRetentionError(null);
     setRetentionSaved(false);

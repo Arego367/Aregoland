@@ -321,7 +321,7 @@ export default function WeatherScreen({
     setSearchOpen(false);
   };
 
-  const useGps = async () => {
+  const addLocationByGps = async () => {
     try {
       const pos = await getCurrentPosition();
       const entry = addLocation({
@@ -379,7 +379,7 @@ export default function WeatherScreen({
                 <span className="font-medium">{t('weather.addByCity')}</span>
               </DropdownMenu.Item>
               <DropdownMenu.Item
-                onClick={() => void useGps()}
+                onClick={() => void addLocationByGps()}
                 className="group flex items-center gap-3 px-3 py-2.5 text-sm text-gray-200 rounded-lg hover:bg-blue-600 hover:text-white outline-none cursor-pointer transition-colors"
               >
                 <Locate size={18} />
@@ -458,7 +458,7 @@ export default function WeatherScreen({
                 <MapPin size={18} aria-hidden="true" />
                 {t('weather.addByCity')}
               </Button>
-              <Button variant="secondary" onClick={() => void useGps()} block className="text-gray-100">
+              <Button variant="secondary" onClick={() => void addLocationByGps()} block className="text-gray-100">
                 <Locate size={18} aria-hidden="true" />
                 {t('weather.useGps')}
               </Button>

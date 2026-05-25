@@ -181,7 +181,7 @@ async function decryptEvent(key: CryptoKey, ivB64: string, ctB64: string): Promi
   try {
     const iv = base64ToBytes(ivB64);
     const ct = base64ToBytes(ctB64);
-    const plain = await crypto.subtle.decrypt({ name: 'AES-GCM', iv }, key, ct);
+    const plain = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: iv as BufferSource }, key, ct as BufferSource);
     return JSON.parse(new TextDecoder().decode(plain)) as DeviceSyncEvent;
   } catch {
     return null;

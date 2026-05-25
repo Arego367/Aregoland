@@ -158,7 +158,7 @@ async function verifySignature(blob: SigBlob): Promise<boolean> {
   );
   const sig = base64ToBytes(blob.signature_blob);
   const data = new TextEncoder().encode(canonical);
-  return await crypto.subtle.verify({ name: 'ECDSA', hash: 'SHA-256' }, key, sig, data);
+  return await crypto.subtle.verify({ name: 'ECDSA', hash: 'SHA-256' }, key, sig as BufferSource, data as BufferSource);
 }
 
 function formatDateDe(iso: string): string {

@@ -157,7 +157,7 @@ async function uploadOneItem(item: PhotoBackupItem, identity: UserIdentity, fold
   const upload = await getUploadUrl(signing, aregolandId, folderId);
 
   // 3) Verschluesseln mit dem Master-Key des Nutzers (WCv1, Card 10 Krypto).
-  const encrypted = await encryptForUpload(aregolandId, bytes.buffer);
+  const encrypted = await encryptForUpload(aregolandId, bytes.buffer as ArrayBuffer);
 
   // 4) Über die Provider-Kette hochladen (gleicher Pfad wie der manuelle
   //    Upload im CloudScreen — Aregoland-Desktop / OneDrive / Google Drive /

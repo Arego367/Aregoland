@@ -159,7 +159,7 @@ export function generateSenderKeyBase64(): string {
 async function importSenderKey(keyBase64: string): Promise<CryptoKey> {
   const raw = base64ToBytes(keyBase64);
   if (raw.length !== SENDER_KEY_BYTES) throw new Error('sender_key_invalid_length');
-  return crypto.subtle.importKey('raw', raw, SENDER_KEY_ALGO, false, ['encrypt', 'decrypt']);
+  return crypto.subtle.importKey('raw', raw as BufferSource, SENDER_KEY_ALGO, false, ['encrypt', 'decrypt']);
 }
 
 /**
@@ -192,9 +192,9 @@ export async function decryptWithSenderKey(
   const ivBytes = base64ToBytes(iv);
   const ctBytes = base64ToBytes(ct);
   const buf = await crypto.subtle.decrypt(
-    { name: 'AES-GCM', iv: ivBytes },
+    { name: 'AES-GCM', iv: ivBytes as BufferSource },
     key,
-    ctBytes,
+    ctBytes as BufferSource,
   );
   return new TextDecoder().decode(buf);
 }
@@ -243,7 +243,7 @@ export async function createWebAuthnCredential(opts: {
   const publicKey: PublicKeyCredentialCreationOptions = {
     challenge,
     rp: { name: "Aregoland", id: getRpId() },
-    user: { id: userId, name: opts.userName, displayName: opts.displayName },
+    user: { id: userId as BufferSource, name: opts.userName, displayName: opts.displayName },
     pubKeyCredParams: [{ type: "public-key", alg: -7 }],
     authenticatorSelection: {
       userVerification: "preferred",
@@ -275,7 +275,7 @@ async function signWithWebAuthn(credentialId: string, data: string): Promise<str
   const publicKey: PublicKeyCredentialRequestOptions = {
     challenge,
     rpId: getRpId(),
-    allowCredentials: [{ type: "public-key", id: base64UrlToBuffer(credentialId) }],
+    allowCredentials: [{ type: "public-key", id: base64UrlToBuffer(credentialId) as BufferSource }],
     userVerification: "preferred",
     timeout: 60_000,
   };

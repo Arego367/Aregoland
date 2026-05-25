@@ -1,10 +1,13 @@
-import type { ComponentType, ReactNode } from "react";
+import type { ElementType, ReactNode } from "react";
 import { cn } from "./ui/utils";
 
 export interface TabOption<V extends string> {
   value: V;
   label: ReactNode;
-  icon?: ComponentType<{ size?: number; className?: string }>;
+  // ElementType<any>, damit auch Lucides ForwardRefExoticComponent durchgeht
+  // (LucideProps ist weiter als das hier gerenderte size/className-Set).
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  icon?: ElementType<any>;
   /** Optional Test-ID/Aria-Hint pro Tab. */
   ariaLabel?: string;
 }

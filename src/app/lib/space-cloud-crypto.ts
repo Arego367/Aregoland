@@ -45,6 +45,7 @@ import { loadMlsGroupRecord, base64ToBytes } from '@/app/lib/mls/group-store';
 import {
   cacheEpochSecret,
   loadEpochSecret,
+  type CachedEpochSecret,
 } from '@/app/lib/mls/cloud-exporter-cache';
 
 const MAGIC = new Uint8Array([0x53, 0x43, 0x76, 0x31]); // "SCv1"
@@ -65,9 +66,9 @@ async function deriveAesKey(
   ciphersuiteName: string,
 ): Promise<CryptoKey> {
   const mls = await loadMls();
-  const cs = await mls.getCiphersuiteImpl(mls.getCiphersuiteFromName(ciphersuiteName));
+  const cs = await mls.getCiphersuiteImpl(mls.getCiphersuiteFromName(ciphersuiteName as Parameters<typeof mls.getCiphersuiteFromName>[0]));
   const raw = await mls.mlsExporter(exporterSecret, KEY_LABEL, exporterContext(spaceId, epoch), 32, cs);
-  return crypto.subtle.importKey('raw', raw, { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
+  return crypto.subtle.importKey('raw', raw as BufferSource, { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
 }
 
 /** True, wenn dieses Gerät einen MLS-Group-State für den Haus-Raum hat —
@@ -114,7 +115,7 @@ export async function encryptSpaceFileForUpload(
     cached.ciphersuiteName,
   );
   const iv = crypto.getRandomValues(new Uint8Array(IV_BYTES));
-  const ctBuf = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, plaintext);
+  const ctBuf = await crypto.subtle.encrypt({ name: 'AES-GCM', iv: iv as BufferSource }, key, plaintext);
   const ct = new Uint8Array(ctBuf);
   const out = new Uint8Array(HEADER_LEN + ct.length);
   let off = 0;
@@ -164,7 +165,7 @@ export function plaintextSizeFromEncrypted(encryptedSize: number): number {
 async function reCacheCurrentExporterFromState(
   spaceId: string,
   deviceId: number,
-): Promise<{ exporterSecretBase64: string; ciphersuiteName: string } | null> {
+): Promise<CachedEpochSecret | null> {
   const rec = await loadMlsGroupRecord(spaceId, deviceId);
   if (!rec) return null;
   try {

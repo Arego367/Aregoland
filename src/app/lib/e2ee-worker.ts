@@ -36,7 +36,7 @@ async function encryptFrame(
   try {
     const iv = generateIV();
     const encrypted = await crypto.subtle.encrypt(
-      { name: 'AES-GCM', iv },
+      { name: 'AES-GCM', iv: iv as BufferSource },
       encryptKey,
       frame.data,
     );
@@ -76,9 +76,9 @@ async function decryptFrame(
     const ciphertext = data.slice(IV_LENGTH);
 
     const decrypted = await crypto.subtle.decrypt(
-      { name: 'AES-GCM', iv },
+      { name: 'AES-GCM', iv: iv as BufferSource },
       decryptKey,
-      ciphertext,
+      ciphertext as BufferSource,
     );
 
     frame.data = decrypted;
@@ -89,9 +89,9 @@ async function decryptFrame(
   }
 }
 
-// RTCRtpScriptTransform Event-Handler
-// @ts-expect-error — Worker-Globals fuer RTCRtpScriptTransform
-self.onrtctransform = (event: { transformer: { readable: ReadableStream; writable: WritableStream; options: { operation: string } } }) => {
+// RTCRtpScriptTransform Event-Handler — Worker-Globals dafür werden lib.dom.d.ts noch nicht
+// als Pflichtfeld geführt; weicher Cast über `any` reicht.
+(self as unknown as { onrtctransform: (event: { transformer: { readable: ReadableStream; writable: WritableStream; options: { operation: string } } }) => void }).onrtctransform = (event) => {
   const { readable, writable, options } = event.transformer;
   const operation = options.operation;
 

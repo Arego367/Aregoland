@@ -1681,7 +1681,7 @@ export default function CalendarScreen({
     const me = loadIdentity();
     if (!me) return;
     if (approved) {
-      const newEvent: CalendarEvent = stampUpdatedAt({
+      const newEvent = stampUpdatedAt<CalendarEvent>({
         id: generateId(),
         title: entry.title,
         date: entry.date,
@@ -1734,7 +1734,7 @@ export default function CalendarScreen({
       if (detail.approved) {
         const me = loadIdentity();
         if (me) {
-          const newEvent: CalendarEvent = stampUpdatedAt({
+          const newEvent = stampUpdatedAt<CalendarEvent>({
             id: generateId(),
             title: entry.title,
             date: entry.date,
@@ -3778,7 +3778,7 @@ function EventFormModal({
       saveLabels(updated);
       broadcastLabelUpsert(stamped, 'update');
     } else {
-      const newLabel: CalendarLabel = stampUpdatedAt({ id: generateId(), name: labelText.trim(), color });
+      const newLabel = stampUpdatedAt<CalendarLabel>({ id: generateId(), name: labelText.trim(), color });
       const updated = [...labels, newLabel];
       setLabels(updated);
       saveLabels(updated);
@@ -6079,6 +6079,7 @@ function BirthdayImportPanel({
       id: sc.aregolandId,
       name: sc.displayName,
       categories: [] as string[],
+      avatar: '',
       type: 'individual' as const,
     })), []);
 

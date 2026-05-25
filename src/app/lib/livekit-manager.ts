@@ -77,7 +77,7 @@ export class LiveKitManager {
     try {
       // E2EE Setup mit SharedKey
       const keyProvider = new ExternalE2EEKeyProvider();
-      keyProvider.setKey(e2eeKey);
+      keyProvider.setKey(e2eeKey as unknown as ArrayBuffer);
 
       const e2eeOptions: E2EEOptions = {
         keyProvider,

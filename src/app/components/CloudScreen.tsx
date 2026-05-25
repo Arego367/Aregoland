@@ -2026,11 +2026,14 @@ export default function CloudScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
           fileName={versionsTarget.name}
           versions={(() => {
             if (!versionsData) return [];
+            const currentCreatedAt = typeof versionsData.current.created_at === 'number'
+              ? new Date(versionsData.current.created_at * 1000).toISOString()
+              : String(versionsData.current.created_at);
             const list: VersionEntry[] = [{
               id: '__current__',
               size_bytes: versionsData.current.size_bytes,
-              created_at: versionsData.current.created_at,
-              archived_at: versionsData.current.created_at,
+              created_at: currentCreatedAt,
+              archived_at: currentCreatedAt,
               is_current: true,
             }];
             for (const v of versionsData.versions) {

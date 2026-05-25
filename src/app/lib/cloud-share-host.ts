@@ -211,7 +211,7 @@ class PeerSession {
       }
       if (gen !== this.streamGen || this.closed || !this.canSend()) return;
       try {
-        this.channel.send(frame);
+        this.channel.send(frame as unknown as ArrayBufferView<ArrayBuffer>);
       } catch {
         return;
       }

@@ -69,7 +69,7 @@ async function exportKeyB64(key: CryptoKey): Promise<string> {
 
 async function importKeyB64(b64: string): Promise<CryptoKey> {
   const raw = base64ToBytes(b64);
-  return crypto.subtle.importKey('raw', raw, { name: 'AES-GCM' }, false, [
+  return crypto.subtle.importKey('raw', raw as BufferSource, { name: 'AES-GCM' }, false, [
     'encrypt',
     'decrypt',
   ]);
@@ -81,7 +81,7 @@ async function encryptBlob(
   iv: Uint8Array,
 ): Promise<ArrayBuffer> {
   const plaintext = await file.arrayBuffer();
-  return crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, plaintext);
+  return crypto.subtle.encrypt({ name: 'AES-GCM', iv: iv as BufferSource }, key, plaintext) as Promise<ArrayBuffer>;
 }
 
 async function decryptBlob(
@@ -89,7 +89,7 @@ async function decryptBlob(
   key: CryptoKey,
   iv: Uint8Array,
 ): Promise<ArrayBuffer> {
-  return crypto.subtle.decrypt({ name: 'AES-GCM', iv }, key, ciphertext);
+  return crypto.subtle.decrypt({ name: 'AES-GCM', iv: iv as BufferSource }, key, ciphertext) as Promise<ArrayBuffer>;
 }
 
 // ── Signaling-API ───────────────────────────────────────────────────────────

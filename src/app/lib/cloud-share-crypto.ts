@@ -47,7 +47,7 @@ export async function importLinkKey(raw: Uint8Array): Promise<CryptoKey> {
   }
   return crypto.subtle.importKey(
     'raw',
-    raw,
+    raw as BufferSource,
     { name: 'AES-GCM', length: 256 },
     false,
     ['encrypt'],
@@ -68,9 +68,9 @@ export async function encryptChunk(
 ): Promise<Uint8Array> {
   const iv = buildChunkNonce(baseNonce, seq);
   const ciphertextBuf = await crypto.subtle.encrypt(
-    { name: 'AES-GCM', iv },
+    { name: 'AES-GCM', iv: iv as BufferSource },
     linkKey,
-    plaintext,
+    plaintext as BufferSource,
   );
   const ciphertext = new Uint8Array(ciphertextBuf);
   const frame = new Uint8Array(4 + ciphertext.length);

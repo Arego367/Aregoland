@@ -119,7 +119,7 @@ async function deriveKey(secret: string, salt: Uint8Array): Promise<CryptoKey> {
     ['deriveKey'],
   );
   return crypto.subtle.deriveKey(
-    { name: 'PBKDF2', salt, iterations: PBKDF2_ITERATIONS, hash: 'SHA-256' },
+    { name: 'PBKDF2', salt: salt as BufferSource, iterations: PBKDF2_ITERATIONS, hash: 'SHA-256' },
     keyMaterial,
     { name: 'AES-GCM', length: 256 },
     false,
@@ -133,12 +133,12 @@ function buildSecret(aregolandId: string, eudiHashOrPassword: string): string {
 
 async function encryptData(plaintext: Uint8Array, key: CryptoKey): Promise<{ iv: Uint8Array; ciphertext: Uint8Array }> {
   const iv = crypto.getRandomValues(new Uint8Array(IV_BYTES));
-  const ciphertext = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, plaintext));
+  const ciphertext = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, plaintext as BufferSource));
   return { iv, ciphertext };
 }
 
 async function decryptData(ciphertext: Uint8Array, iv: Uint8Array, key: CryptoKey): Promise<Uint8Array> {
-  return new Uint8Array(await crypto.subtle.decrypt({ name: 'AES-GCM', iv }, key, ciphertext));
+  return new Uint8Array(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: iv as BufferSource }, key, ciphertext as BufferSource));
 }
 
 // ── Backup-Vorschau ───────────────────────────────────────────────────────────
@@ -236,13 +236,13 @@ function collectBackupData(includeChats: boolean): BackupData {
   data.manifest = {
     version: 2,
     createdAt: new Date().toISOString(),
-    aregolandId: identity?.aregolandId ?? '',
+    aregolandId: (identity?.aregolandId as string | undefined) ?? '',
     includedCategories: BACKUP_KEYS.map(b => b.field).filter(f => data[f] != null),
     includesChats: includeChats,
     encryption: localStorage.getItem('aregoland_eudi_hash') ? 'eudi' : 'password',
   } satisfies BackupManifest;
 
-  return data as BackupData;
+  return data as unknown as BackupData;
 }
 
 // ── Export ─────────────────────────────────────────────────────────────────────
@@ -279,7 +279,7 @@ export async function createEncryptedBackup(
 }
 
 export function downloadBackup(data: Uint8Array, aregolandId: string): void {
-  const blob = new Blob([data], { type: 'application/octet-stream' });
+  const blob = new Blob([data as BlobPart], { type: 'application/octet-stream' });
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;
@@ -369,7 +369,7 @@ export function restoreBackup(data: BackupData): { restored: string[]; skipped: 
   // Kalender
   for (const { key, field } of BACKUP_KEYS) {
     if (field === 'identity' || field === 'eudiHash' || field === 'settings') continue;
-    const val = (data as Record<string, unknown>)[field];
+    const val = (data as unknown as Record<string, unknown>)[field];
     if (val != null) {
       localStorage.setItem(key, typeof val === 'string' ? val : JSON.stringify(val));
       restored.push(field);

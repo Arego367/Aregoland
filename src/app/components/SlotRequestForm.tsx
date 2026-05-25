@@ -47,7 +47,8 @@ export default function SlotRequestForm({ presetRecipient, outboxTotal = 0, outb
   const { t } = useTranslation();
   const myIdentity = loadIdentity();
   const allContacts = loadContacts();
-  const peopleContacts = allContacts.filter((c) => c.type !== "group" && c.aregolandId);
+  // StoredContact ist immer ein 1:1-Kontakt (Gruppen leben in einem eigenen Store).
+  const peopleContacts = allContacts.filter((c) => !!c.aregolandId);
 
   const [recipient, setRecipient] = useState<StoredContact | null>(presetRecipient ?? null);
   const [pickerOpen, setPickerOpen] = useState(!presetRecipient);

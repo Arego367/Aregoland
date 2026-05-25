@@ -94,7 +94,6 @@ export function migratePendingRequestsOnce(): void {
 
     if (migratedCount > 0) {
       try {
-        // eslint-disable-next-line no-console
         console.log(`[unknown-policy-Migration v1] ${migratedCount} Anfragen → PersistedChat (Unbekannt-Markierung)`);
         window.dispatchEvent(new Event("aregoland-chats-changed"));
       } catch { /* ignore */ }

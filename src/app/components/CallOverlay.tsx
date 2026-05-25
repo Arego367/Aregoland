@@ -15,7 +15,9 @@ import Button from '@/app/components/Button';
 import type { ConnectionMode } from '@/app/lib/call-manager';
 import type { CallRecordingState, CallRecordingActions } from '@/app/hooks/useCallRecording';
 
-export type CallState = 'idle' | 'ringing' | 'incoming' | 'connecting' | 'active';
+// 'ended' wird vom call-manager nach Hangup gesetzt; das Overlay rendert in
+// diesem State weiter, bis der Eltern-Container es ausblendet.
+export type CallState = 'idle' | 'ringing' | 'incoming' | 'connecting' | 'active' | 'ended';
 export type CallType = 'audio' | 'video';
 
 interface CallOverlayProps {

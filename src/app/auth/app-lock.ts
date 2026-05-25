@@ -79,7 +79,7 @@ function bufferToBase64Url(buf: ArrayBuffer): string {
 function base64UrlToBuffer(b64url: string): ArrayBuffer {
   let s = b64url.replace(/-/g, "+").replace(/_/g, "/");
   while (s.length % 4) s += "=";
-  return base64ToBytes(s).buffer;
+  return base64ToBytes(s).buffer as ArrayBuffer;
 }
 
 async function derivePinHash(pin: string, salt: Uint8Array, iters: number): Promise<Uint8Array> {
@@ -91,7 +91,7 @@ async function derivePinHash(pin: string, salt: Uint8Array, iters: number): Prom
     ["deriveBits"],
   );
   const bits = await crypto.subtle.deriveBits(
-    { name: "PBKDF2", salt, iterations: iters, hash: "SHA-256" },
+    { name: "PBKDF2", salt: salt as BufferSource, iterations: iters, hash: "SHA-256" },
     key,
     256,
   );
