@@ -1,5 +1,6 @@
 import { Share2, RotateCcw, Download, Clock, Camera, UserPlus, Baby, Calendar as CalendarIcon, ExternalLink, FileText, X, KeyRound, ShieldCheck } from "lucide-react";
 import AppHeader from "./AppHeader";
+import SettingsCard from "./SettingsCard";
 import QRCode from "react-qr-code";
 import { useState, useEffect, useRef, useCallback, useMemo } from "react";
 import { useTranslation } from 'react-i18next';
@@ -438,7 +439,7 @@ export default function QRCodeScreen({ onBack, initialMode = "display", onOpenPr
                 >
                   {/* Contact */}
                   {scanResult.type === "contact" && !contactAdded && (
-                    <div className="bg-gray-800/50 border border-gray-700/50 rounded-2xl p-5 space-y-4">
+                    <SettingsCard padding="lg" className="space-y-4">
                       <div className="flex items-center gap-4">
                         <div className="w-14 h-14 rounded-full bg-gradient-to-br from-blue-600 to-blue-400 flex items-center justify-center text-xl font-bold text-white">
                           {(scanResult.payload.displayName[0] ?? "").toUpperCase()}
@@ -473,7 +474,7 @@ export default function QRCodeScreen({ onBack, initialMode = "display", onOpenPr
                         </button>
                       </div>
                       {scanError && <p className="text-red-400 text-sm">{scanError}</p>}
-                    </div>
+                    </SettingsCard>
                   )}
 
                   {/* Contact added success */}
@@ -548,7 +549,7 @@ export default function QRCodeScreen({ onBack, initialMode = "display", onOpenPr
 
                   {/* URL */}
                   {scanResult.type === "link" && (
-                    <div className="bg-gray-800/50 border border-gray-700/50 rounded-2xl p-5 space-y-4">
+                    <SettingsCard padding="lg" className="space-y-4">
                       <div className="flex items-center gap-3">
                         <div className="w-12 h-12 rounded-xl bg-blue-500/20 flex items-center justify-center">
                           <ExternalLink size={22} className="text-blue-400" />
@@ -570,12 +571,12 @@ export default function QRCodeScreen({ onBack, initialMode = "display", onOpenPr
                           <X size={18} />
                         </button>
                       </div>
-                    </div>
+                    </SettingsCard>
                   )}
 
                   {/* Unknown */}
                   {scanResult.type === "unknown" && (
-                    <div className="bg-gray-800/50 border border-gray-700/50 rounded-2xl p-5 space-y-4">
+                    <SettingsCard padding="lg" className="space-y-4">
                       <div className="flex items-center gap-3 mb-2">
                         <div className="w-12 h-12 rounded-xl bg-gray-700/50 flex items-center justify-center">
                           <FileText size={22} className="text-gray-400" />
@@ -596,7 +597,7 @@ export default function QRCodeScreen({ onBack, initialMode = "display", onOpenPr
                           <X size={18} />
                         </button>
                       </div>
-                    </div>
+                    </SettingsCard>
                   )}
                 </motion.div>
               )}

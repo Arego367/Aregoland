@@ -6,6 +6,7 @@ import { loadBlocked, unblockContact, loadContacts } from "@/app/auth/contacts";
 import { loadUnknownPolicy, setUnknownPolicy, type UnknownPolicy } from "@/app/lib/menschen-unknown";
 import AppHeader from "../AppHeader";
 import Toggle from "../Toggle";
+import SettingsCard from "../SettingsCard";
 
 
 const PRIVACY_KEY = "aregoland_privacy_visibility";
@@ -191,7 +192,7 @@ export default function PrivacyTab({ onBack, t, onOpenProfile, onOpenQRCode, onO
           {/* Discoverable toggle */}
           <div className="space-y-2">
             <h3 className="text-sm font-bold text-gray-500 uppercase tracking-wider px-2">{t('settings.discoverability')}</h3>
-            <div className={`bg-gray-800/50 rounded-2xl border border-gray-700/50 p-4 space-y-3 ${isChildAccount ? "opacity-60" : ""}`}>
+            <SettingsCard className={`space-y-3 ${isChildAccount ? "opacity-60" : ""}`}>
               <div className="flex items-center justify-between gap-4">
                 <div className="flex items-center gap-3 min-w-0">
                   <div className={`p-2 rounded-lg shrink-0 ${discoverable && !isChildAccount ? "bg-green-500/20 text-green-400" : "bg-gray-700/50 text-gray-500"}`}>
@@ -239,7 +240,7 @@ export default function PrivacyTab({ onBack, t, onOpenProfile, onOpenQRCode, onO
               {directoryStatus === "error" && (
                 <p className="text-xs text-red-400">{t('common.error')}</p>
               )}
-            </div>
+            </SettingsCard>
           </div>
 
           {/* 1146b: Nachrichten und Anrufe von Unbekannten — Blockieren oder Erlauben.
@@ -249,7 +250,7 @@ export default function PrivacyTab({ onBack, t, onOpenProfile, onOpenQRCode, onO
             <div className="space-y-2">
               <h3 className="text-sm font-bold text-gray-500 uppercase tracking-wider px-2">{t('settings.unknownPolicy')}</h3>
               <p className="text-xs text-gray-400 px-2 mb-2">{t('settings.unknownPolicyDesc')}</p>
-              <div className="bg-gray-800/50 rounded-2xl border border-gray-700/50 overflow-hidden">
+              <SettingsCard padding="none">
                 <button
                   onClick={() => updateUnknownPolicy("block")}
                   className={`w-full flex items-start gap-3 p-4 text-left transition-colors border-b border-gray-700/50 ${unknownPolicy === "block" ? "bg-blue-600/15" : "hover:bg-gray-800"}`}
@@ -280,7 +281,7 @@ export default function PrivacyTab({ onBack, t, onOpenProfile, onOpenQRCode, onO
                     {unknownPolicy === "allow" && <Check size={12} className="text-white" />}
                   </div>
                 </button>
-              </div>
+              </SettingsCard>
             </div>
           )}
 
@@ -288,7 +289,7 @@ export default function PrivacyTab({ onBack, t, onOpenProfile, onOpenQRCode, onO
           <div className="space-y-2">
             <h3 className="text-sm font-bold text-gray-500 uppercase tracking-wider px-2">{t('settings.profileVisibility')}</h3>
             <p className="text-xs text-gray-400 px-2 mb-2">{t('settings.profileVisibilityDesc')}</p>
-            <div className="bg-gray-800/50 rounded-2xl border border-gray-700/50 overflow-hidden">
+            <SettingsCard padding="none">
               {visCategories.map(({ key, label, desc, icon: Icon }) => {
                 const selectedCats = getSelectedCats(key);
                 return (
@@ -335,7 +336,7 @@ export default function PrivacyTab({ onBack, t, onOpenProfile, onOpenQRCode, onO
                   </div>
                 );
               })}
-            </div>
+            </SettingsCard>
           </div>
 
           {/* Category Picker Modal */}
@@ -390,7 +391,7 @@ export default function PrivacyTab({ onBack, t, onOpenProfile, onOpenQRCode, onO
           {/* Delete data */}
           <div className="space-y-2">
             <h3 className="text-sm font-bold text-gray-500 uppercase tracking-wider px-2">{t('settings.deleteData')}</h3>
-            <div className="bg-gray-800/50 rounded-2xl border border-gray-700/50 overflow-hidden">
+            <SettingsCard padding="none">
               <button
                 onClick={() => { localStorage.removeItem("aregoland_profile"); window.dispatchEvent(new Event("aregoland-profile-updated")); setPrivacyToastMsg(t('settings.profileDeleted')); setPrivacyToast(true); setTimeout(() => setPrivacyToast(false), 2500); }}
                 className="w-full flex items-center justify-between p-4 hover:bg-gray-800 transition-colors border-b border-gray-700/50 last:border-0"
@@ -401,18 +402,18 @@ export default function PrivacyTab({ onBack, t, onOpenProfile, onOpenQRCode, onO
                 </div>
                 <Trash2 size={16} className="text-red-400" />
               </button>
-            </div>
+            </SettingsCard>
           </div>
 
           {/* Blocked users */}
           <div className="space-y-2">
             <h3 className="text-sm font-bold text-gray-500 uppercase tracking-wider px-2">{t('settings.blockedUsers')}</h3>
             {blockedList.length === 0 ? (
-              <div className="bg-gray-800/50 rounded-2xl border border-gray-700/50 p-4 text-center">
+              <SettingsCard className="text-center">
                 <p className="text-sm text-gray-500">{t('settings.noBlockedUsers')}</p>
-              </div>
+              </SettingsCard>
             ) : (
-              <div className="bg-gray-800/50 rounded-2xl border border-gray-700/50 overflow-hidden">
+              <SettingsCard padding="none">
                 {blockedList.map((id) => {
                   const contact = loadContacts().find(c => c.aregolandId === id);
                   return (
@@ -441,7 +442,7 @@ export default function PrivacyTab({ onBack, t, onOpenProfile, onOpenQRCode, onO
                     </div>
                   );
                 })}
-              </div>
+              </SettingsCard>
             )}
           </div>
 

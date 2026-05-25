@@ -11,6 +11,7 @@ import { Html5Qrcode } from 'html5-qrcode';
 import { UserIdentity } from '@/app/auth/identity';
 import { StoredContact, saveContact, isNonceUsed, markNonceUsed } from '@/app/auth/contacts';
 import { isChildLocked } from '@/app/lib/child-lock';
+import SettingsCard from './SettingsCard';
 import { setContactStatus } from '@/app/lib/chats';
 import {
   createSharePayload, encodePayload, decodePayload,
@@ -200,7 +201,7 @@ function MyCodeView({ identity, onContactAdded }: { identity: UserIdentity; onCo
       </div>
 
       {/* Kurzcode */}
-      <div className="bg-gray-800/60 border border-gray-700 rounded-2xl p-4">
+      <SettingsCard>
         <div className="flex items-center justify-between mb-3">
           <div className="flex items-center gap-2">
             <Hash size={16} className="text-blue-400" />
@@ -242,7 +243,7 @@ function MyCodeView({ identity, onContactAdded }: { identity: UserIdentity; onCo
         <p className="text-xs text-gray-600 mt-2 text-center">
           {t('addContact.singleUse')}
         </p>
-      </div>
+      </SettingsCard>
 
       {/* Info */}
       <div className="flex items-start gap-2 bg-blue-500/10 border border-blue-500/20 rounded-xl p-3">

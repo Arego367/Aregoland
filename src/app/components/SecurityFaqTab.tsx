@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ChevronRight, Shield } from "lucide-react";
 import AppHeader from "./AppHeader";
+import SettingsCard from "./SettingsCard";
 
 const securityFaqItems: { q: string; a: string }[] = [
   {
@@ -83,7 +84,7 @@ export default function SecurityFaqTab({ onBack, onOpenProfile, onOpenQRCode, on
         </p>
 
         {securityFaqItems.map((item, i) => (
-          <div key={i} className="bg-gray-800/50 rounded-2xl border border-gray-700/50 overflow-hidden">
+          <SettingsCard key={i} padding="none">
             <button
               onClick={() => setOpenIdx(openIdx === i ? null : i)}
               className="w-full text-left p-4 flex items-start gap-3"
@@ -97,7 +98,7 @@ export default function SecurityFaqTab({ onBack, onOpenProfile, onOpenQRCode, on
                 <p className="text-sm text-gray-300 leading-relaxed">{item.a}</p>
               </div>
             )}
-          </div>
+          </SettingsCard>
         ))}
       </div>
     </div>

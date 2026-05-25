@@ -4,6 +4,7 @@ import { ArrowLeft, ChevronLeft, ChevronRight, X, Trash2, Edit2, Clock, Calendar
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
 import ProfileAvatar from "./ProfileAvatar";
 import AppHeader from "./AppHeader";
+import SettingsCard from "./SettingsCard";
 import { motion, AnimatePresence } from "motion/react";
 import type { CalendarEvent, RecurrenceFreq, CalendarLayer, EventInvitee, InviteStatus, TimeBlock, TimeBlockType, BlockType, TimeBlockBuffer, TimeBlockReminder, TimeBlockException, CalendarLabel, CalendarEventDefaults, DoNotDisturbSettings, DndNotificationMode, Tab, Contact, CalendarBirthday, BirthdayReminder, BirthdayReminderPreset, EventReminder, EventReminderPreset } from "@/app/types";
 import { DndContext, closestCenter, KeyboardSensor, PointerSensor, useSensor, useSensors, useDraggable, useDroppable, type DragEndEvent, type DragStartEvent, type DragMoveEvent } from "@dnd-kit/core";
@@ -5519,7 +5520,7 @@ export function TimeBlockEditor({
   const inputClass = "w-full bg-gray-800 border border-gray-700 rounded-lg px-2 py-1.5 text-sm text-white [color-scheme:dark]";
 
   const renderAddBlockForm = (closeForm: () => void) => (
-        <div className="bg-gray-800/50 rounded-2xl border border-gray-700/50 p-4 space-y-3">
+        <SettingsCard className="space-y-3">
           <div className="flex items-center justify-between">
             <p className="text-xs text-gray-500 font-bold uppercase">{t('calendar.addTimeBlock')}</p>
             <button onClick={closeForm} className="p-1 rounded-full hover:bg-gray-700 text-gray-500 hover:text-gray-300">
@@ -5817,7 +5818,7 @@ export function TimeBlockEditor({
             className="w-full py-2 rounded-xl bg-gray-700 hover:bg-gray-600 disabled:opacity-40 disabled:cursor-not-allowed text-white text-sm font-bold transition-colors">
             + {t('calendar.addTimeBlock')}
           </button>
-        </div>
+        </SettingsCard>
   );
 
   return (

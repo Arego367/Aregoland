@@ -31,6 +31,7 @@ import {
   getCloudSettings, setCloudSettings, type CloudSettings, type RetentionMode,
 } from "@/app/lib/cloud-api";
 import AppHeader from "../AppHeader";
+import SettingsCard from "../SettingsCard";
 import { ToggleTrack } from "../Toggle";
 
 interface Props {
@@ -188,7 +189,7 @@ export default function CloudSettingsTab({ onBack, onOpenProfile, onOpenQRCode, 
 
       <div className="flex-1 overflow-y-auto p-4">
         <div className="max-w-lg mx-auto space-y-4">
-          <div className="bg-gray-800/60 border border-gray-700 rounded-2xl p-5">
+          <SettingsCard padding="lg">
             <div className="flex items-start gap-3 mb-3">
               <div className="bg-teal-500/15 text-teal-300 p-2 rounded-xl shrink-0">
                 <Camera size={20} aria-hidden="true" />
@@ -254,10 +255,10 @@ export default function CloudSettingsTab({ onBack, onOpenProfile, onOpenQRCode, 
                 {error}
               </p>
             )}
-          </div>
+          </SettingsCard>
 
           {!available && (
-            <div className="bg-gray-800/40 border border-gray-700/50 rounded-2xl p-5">
+            <SettingsCard padding="lg">
               <div className="flex items-start gap-3">
                 <Smartphone size={20} className="text-gray-400 mt-1 shrink-0" aria-hidden="true" />
                 <div className="text-sm text-gray-300 leading-relaxed">
@@ -268,11 +269,11 @@ export default function CloudSettingsTab({ onBack, onOpenProfile, onOpenQRCode, 
                   )}
                 </div>
               </div>
-            </div>
+            </SettingsCard>
           )}
 
           {/* 1243: Default-Aufbewahrung der Versionen */}
-          <div className="bg-gray-800/60 border border-gray-700 rounded-2xl p-5">
+          <SettingsCard padding="lg">
             <div className="flex items-start gap-3 mb-3">
               <div className="bg-blue-500/15 text-blue-300 p-2 rounded-xl shrink-0">
                 <History size={20} aria-hidden="true" />
@@ -331,7 +332,7 @@ export default function CloudSettingsTab({ onBack, onOpenProfile, onOpenQRCode, 
             {retentionError && (
               <p className="text-xs text-red-300 mt-3" role="alert">{retentionError}</p>
             )}
-          </div>
+          </SettingsCard>
         </div>
       </div>
     </div>

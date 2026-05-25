@@ -1,6 +1,7 @@
 import { useMemo } from "react";
 import { HardDrive } from "lucide-react";
 import AppHeader from "../AppHeader";
+import SettingsCard from "../SettingsCard";
 
 // 1227e (Card 9.6, 1227-Strategie): Der frühere „Extra-Speicher"-Abschnitt
 // (Pay-as-you-go-Speicher-Tier mit Quota-Progress-Bar) ist raus — Aregoland
@@ -43,7 +44,7 @@ function LocalStorageSection({ t }: { t: (key: string, opts?: Record<string, unk
   return (
     <div className="space-y-2">
       <h3 className="text-sm font-bold text-gray-500 uppercase tracking-wider px-2">{t('settings.dataStorage')}</h3>
-      <div className="bg-gray-800/50 rounded-2xl border border-gray-700/50 p-4 space-y-3">
+      <SettingsCard className="space-y-3">
         <div className="flex items-center justify-between text-sm">
           <div className="flex items-center gap-2 text-gray-400"><HardDrive size={16} /> {t('settings.totalStorage')}</div>
           <span className="font-mono font-bold text-white">{formatSize(totalBytes)}</span>
@@ -55,7 +56,7 @@ function LocalStorageSection({ t }: { t: (key: string, opts?: Record<string, unk
             <span className="font-mono">{formatSize(s.estimate())}</span>
           </div>
         ))}
-      </div>
+      </SettingsCard>
     </div>
   );
 }

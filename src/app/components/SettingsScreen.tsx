@@ -4,6 +4,7 @@ import { Bell, Shield, ChevronRight, Smartphone, Trash2, Baby, Lock, X, HardDriv
 import * as AlertDialog from "@radix-ui/react-alert-dialog";
 import AppHeader from "./AppHeader";
 import Toggle from "./Toggle";
+import SettingsCard from "./SettingsCard";
 import { loadIdentity } from "@/app/auth/identity";
 import { listProfiles, getActiveProfileId } from "@/app/lib/profiles";
 import { deleteAccountOnServer, wipeLocalAccount, wipeLocalCacheKeepIdentity } from "@/app/auth/account-deletion";
@@ -169,7 +170,7 @@ export default function SettingsScreen({ onBack, onResetAccount, onOpenBedienung
           {groupVisible([t('settings.fskSection'), 'Geräte', 'Profile']) && (
           <div>
             <h3 className="text-xs font-bold text-gray-500 uppercase tracking-wider px-2 mb-2">{t('settings.groupAccount')}</h3>
-            <div className="bg-gray-800/50 rounded-2xl overflow-hidden border border-gray-700/50">
+            <SettingsCard padding="none">
               {rowVisible(t('settings.fskSection')) && (
               <button
                 onClick={() => setActiveSubmenu("fsk")}
@@ -219,7 +220,7 @@ export default function SettingsScreen({ onBack, onResetAccount, onOpenBedienung
                 <ChevronRight size={20} className="text-gray-500" />
               </button>
               )}
-            </div>
+            </SettingsCard>
           </div>
           )}
 
@@ -227,7 +228,7 @@ export default function SettingsScreen({ onBack, onResetAccount, onOpenBedienung
           {groupVisible([t('settings.privacy'), 'App-Sperre', t('settings.backup'), t('settings.storageSection')]) && (
           <div>
             <h3 className="text-xs font-bold text-gray-500 uppercase tracking-wider px-2 mb-2">{t('settings.groupPrivacy')}</h3>
-            <div className="bg-gray-800/50 rounded-2xl overflow-hidden border border-gray-700/50">
+            <SettingsCard padding="none">
               {rowVisible(t('settings.privacy')) && (
               <button
                 onClick={() => setActiveSubmenu("privacy")}
@@ -288,7 +289,7 @@ export default function SettingsScreen({ onBack, onResetAccount, onOpenBedienung
                 <ChevronRight size={20} className="text-gray-500" />
               </button>
               )}
-            </div>
+            </SettingsCard>
           </div>
           )}
 
@@ -296,7 +297,7 @@ export default function SettingsScreen({ onBack, onResetAccount, onOpenBedienung
           {groupVisible([t('settings.appSettings'), t('settings.notifications'), t('startScreen.tabTitle'), t('dashboard.menschen'), t('dashboard.calendar'), t('dashboard.spacesLabel'), t('dashboard.world'), t('dashboard.discover'), t('dashboard.pay'), t('dashboard.cloud')]) && (
           <div>
             <h3 className="text-xs font-bold text-gray-500 uppercase tracking-wider px-2 mb-2">{t('settings.groupApp')}</h3>
-            <div className="bg-gray-800/50 rounded-2xl overflow-hidden border border-gray-700/50">
+            <SettingsCard padding="none">
               {rowVisible(t('settings.appSettings')) && (
               <button
                 onClick={() => setActiveSubmenu("app")}
@@ -447,7 +448,7 @@ export default function SettingsScreen({ onBack, onResetAccount, onOpenBedienung
                 <ChevronRight size={20} className="text-gray-500" />
               </button>
               )}
-            </div>
+            </SettingsCard>
           </div>
           )}
 
@@ -455,7 +456,7 @@ export default function SettingsScreen({ onBack, onResetAccount, onOpenBedienung
           {rowVisible(t('settings.familyChildren')) && (
           <div>
             <h3 className="text-xs font-bold text-gray-500 uppercase tracking-wider px-2 mb-2">{t('settings.groupFamily')}</h3>
-            <div className="bg-gray-800/50 rounded-2xl overflow-hidden border border-gray-700/50">
+            <SettingsCard padding="none">
               <button
                 onClick={() => setActiveSubmenu("family")}
                 className="w-full flex items-center justify-between p-4 hover:bg-gray-800 transition-colors border-b border-gray-700/50 last:border-0"
@@ -468,7 +469,7 @@ export default function SettingsScreen({ onBack, onResetAccount, onOpenBedienung
                 </div>
                 <ChevronRight size={20} className="text-gray-500" />
               </button>
-            </div>
+            </SettingsCard>
           </div>
           )}
 
@@ -601,19 +602,19 @@ function BackupSubmenu({ onBack, t, onOpenProfile, onOpenQRCode, onOpenSettings,
           <div className="space-y-2">
             <h3 className="text-sm font-bold text-gray-500 uppercase tracking-wider px-2">{t('settings.backupPreview')}</h3>
             <p className="text-xs text-gray-400 px-2">{t('settings.backupPreviewDesc')}</p>
-            <div className="bg-gray-800/50 rounded-2xl border border-gray-700/50 overflow-hidden divide-y divide-gray-700/50">
+            <SettingsCard padding="none" className="divide-y divide-gray-700/50">
               {preview.categories.filter(c => c.key !== 'chats').map(cat => (
                 <div key={cat.key} className="flex items-center justify-between p-3">
                   <span className="text-sm text-gray-300">{t(`settings.backupCat_${cat.key}`)}</span>
                   <span className="text-xs text-gray-500">{cat.count} {t('settings.backupItems')}</span>
                 </div>
               ))}
-            </div>
+            </SettingsCard>
           </div>
 
           {/* Chat Opt-in (ARE-308) */}
           {preview.categories.some(c => c.key === 'chats') && (
-            <div className="bg-gray-800/50 rounded-2xl border border-gray-700/50 p-4 space-y-3">
+            <SettingsCard className="space-y-3">
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-3">
                   <div className="bg-blue-500/20 p-2 rounded-lg text-blue-400">
@@ -636,13 +637,13 @@ function BackupSubmenu({ onBack, t, onOpenProfile, onOpenQRCode, onOpenSettings,
                   {t('settings.backupChatOptInWarning')}
                 </p>
               )}
-            </div>
+            </SettingsCard>
           )}
 
           {/* Verschluesselung */}
           <div className="space-y-2">
             <h3 className="text-sm font-bold text-gray-500 uppercase tracking-wider px-2">{t('settings.backupEncryption')}</h3>
-            <div className="bg-gray-800/50 rounded-2xl border border-gray-700/50 p-4 space-y-3">
+            <SettingsCard className="space-y-3">
               <p className="text-xs text-gray-400">{t('settings.backupEncryptionDesc')}</p>
               <p className="text-xs text-gray-500 bg-gray-700/30 rounded-lg px-3 py-2 font-mono">
                 {t('settings.backupScenario')}: {scenario}
@@ -664,7 +665,7 @@ function BackupSubmenu({ onBack, t, onOpenProfile, onOpenQRCode, onOpenSettings,
                 />
               </div>
               {passwordError && <p className="text-xs text-red-400">{passwordError}</p>}
-            </div>
+            </SettingsCard>
           </div>
 
           {/* Erstellen */}
@@ -731,14 +732,14 @@ function BackupSubmenu({ onBack, t, onOpenProfile, onOpenQRCode, onOpenSettings,
 
               {importFile && (
                 <div className="space-y-3">
-                  <div className="bg-gray-800/50 rounded-2xl border border-gray-700/50 p-4 space-y-1">
+                  <SettingsCard className="space-y-1">
                     <div className="flex items-center gap-2">
                       <Lock size={16} className="text-gray-400" />
                       <span className="text-sm font-medium">
                         {importFile.encryptionMethod === 'eudi' ? t('settings.backupEncryptionEudi') : t('settings.backupEncryptionPassword')}
                       </span>
                     </div>
-                  </div>
+                  </SettingsCard>
 
                   <div className="space-y-1">
                     <label className="text-xs text-gray-400">{t('settings.backupImportEnterAregolandId')}</label>
@@ -811,7 +812,7 @@ function BackupSubmenu({ onBack, t, onOpenProfile, onOpenQRCode, onOpenSettings,
         <div className="space-y-6 max-w-lg mx-auto">
         <p className="text-sm text-gray-400">{t('settings.backupDesc')}</p>
 
-        <div className="bg-gray-800/50 rounded-2xl border border-gray-700/50 overflow-hidden divide-y divide-gray-700/50">
+        <SettingsCard padding="none" className="divide-y divide-gray-700/50">
           <button
             onClick={() => setMode('export')}
             className="w-full flex items-center justify-between p-4 hover:bg-gray-800 transition-colors"
@@ -854,10 +855,10 @@ function BackupSubmenu({ onBack, t, onOpenProfile, onOpenQRCode, onOpenSettings,
             </div>
             <ChevronRight size={18} className="text-gray-500" />
           </button>
-        </div>
+        </SettingsCard>
 
         {/* DSGVO Export */}
-        <div className="bg-gray-800/50 rounded-2xl border border-gray-700/50 overflow-hidden">
+        <SettingsCard padding="none">
           <button
             onClick={() => { downloadGdprExport(); }}
             className="w-full flex items-center justify-between p-4 hover:bg-gray-800 transition-colors"
@@ -871,7 +872,7 @@ function BackupSubmenu({ onBack, t, onOpenProfile, onOpenQRCode, onOpenSettings,
             </div>
             <ChevronRight size={18} className="text-gray-500" />
           </button>
-        </div>
+        </SettingsCard>
 
         </div>
       </div>

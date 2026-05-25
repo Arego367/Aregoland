@@ -27,6 +27,7 @@ import {
 import AppHeader from "../AppHeader";
 import Toggle from "../Toggle";
 import CollapsibleSection from "../CollapsibleSection";
+import SettingsCard from "../SettingsCard";
 
 const SPACES_KEY = "aregoland_spaces";
 
@@ -110,10 +111,10 @@ export default function HausSettingsTab({ onBack, onOpenProfile, onOpenQRCode, o
           </p>
 
           {mySpaces.length === 0 ? (
-            <div className="bg-gray-800/50 rounded-2xl border border-gray-700/50 p-8 text-center">
+            <SettingsCard padding="xl" className="text-center">
               <Home size={32} className="mx-auto mb-3 text-gray-600" />
               <p className="text-sm text-gray-400">{t('hausSettings.empty')}</p>
-            </div>
+            </SettingsCard>
           ) : (
             mySpaces.map(space => {
               const me = space.members.find(m => m.aregolandId === myId);

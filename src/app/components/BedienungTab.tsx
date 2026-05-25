@@ -6,6 +6,7 @@ import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import bedienungIndex from "../data/bedienung-index.generated";
 import AppHeader from "./AppHeader";
+import SettingsCard from "./SettingsCard";
 
 interface BedienungTabProps {
   onBack: () => void;
@@ -165,7 +166,7 @@ export default function BedienungTab({ onBack, initialFile, onInitialFileConsume
           {filtered.length === 0 ? (
             <p className="text-sm text-gray-500 text-center py-8">{t("help.bedienung.noResults")}</p>
           ) : (
-            <div className="bg-gray-800/50 rounded-2xl overflow-hidden border border-gray-700/50">
+            <SettingsCard padding="none">
               {filtered.map((entry) => (
                 <button
                   key={entry.file}
@@ -181,7 +182,7 @@ export default function BedienungTab({ onBack, initialFile, onInitialFileConsume
                   <ChevronRight size={20} className="text-gray-500 shrink-0" />
                 </button>
               ))}
-            </div>
+            </SettingsCard>
           )}
         </div>
       </div>

@@ -5,6 +5,7 @@ import { motion, AnimatePresence } from "motion/react";
 import { loadContacts } from "@/app/auth/contacts";
 import { getLiveKitNodeUrl, setLiveKitNodeUrl } from "@/app/lib/call-manager";
 import AppHeader from "../AppHeader";
+import SettingsCard from "../SettingsCard";
 
 const LANGUAGES = [
   { code: "ar", name: "العربية", flag: "🇸🇦" },
@@ -297,7 +298,7 @@ export default function AppSettingsTab({ onBack, onOpenProfile, onOpenQRCode, on
           {/* Erweitert — LiveKit Node-URL */}
           <div className="space-y-2">
             <h3 className="text-sm font-bold text-gray-500 uppercase tracking-wider px-2">{t('settings.advancedSection')}</h3>
-            <div className="bg-gray-800/50 rounded-2xl border border-gray-700/50 overflow-hidden p-4 space-y-3">
+            <SettingsCard className="space-y-3">
               <div className="flex items-center gap-3">
                 <div className="bg-purple-500/20 p-2 rounded-lg text-purple-400">
                   <Globe size={20} />
@@ -315,7 +316,7 @@ export default function AppSettingsTab({ onBack, onOpenProfile, onOpenQRCode, on
                 placeholder="wss://livekit.example.com"
                 className="w-full px-3 py-2 bg-gray-900/50 border border-gray-700/50 rounded-xl text-sm text-white placeholder-gray-600 focus:outline-none focus:border-purple-500/50"
               />
-            </div>
+            </SettingsCard>
           </div>
 
         </div>

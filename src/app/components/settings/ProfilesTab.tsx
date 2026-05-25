@@ -28,6 +28,7 @@ import {
 } from "@/app/lib/profiles";
 import { loadIdentity, getEudiHash } from "@/app/auth/identity";
 import AppHeader from "../AppHeader";
+import SettingsCard from "../SettingsCard";
 
 interface ProfilesTabProps {
   onBack: () => void;
@@ -263,10 +264,7 @@ export default function ProfilesTab({ onBack, onNavigateFsk, onOpenProfile, onOp
               const isActive = p.id === activeId;
               const isRenaming = renamingId === p.id;
               return (
-                <div
-                  key={p.id}
-                  className={`bg-gray-800/50 border rounded-2xl p-4 ${isActive ? "border-blue-500/40" : "border-gray-700/50"}`}
-                >
+                <SettingsCard key={p.id} highlighted={isActive}>
                   <div className="flex items-start gap-3">
                     <div className={`p-2 rounded-lg shrink-0 ${isActive ? "bg-blue-500/20 text-blue-400" : p.isHidden ? "bg-purple-500/20 text-purple-400" : "bg-gray-700/50 text-gray-400"}`}>
                       {p.isHidden ? <EyeOff size={20} /> : <Users size={20} />}
@@ -390,13 +388,13 @@ export default function ProfilesTab({ onBack, onNavigateFsk, onOpenProfile, onOp
                       )}
                     </div>
                   </div>
-                </div>
+                </SettingsCard>
               );
             })}
           </div>
 
           {/* Neues Profil */}
-          <div className="bg-gray-800/30 border border-gray-700/50 rounded-2xl p-4">
+          <SettingsCard>
             {creating ? (
               <div className="space-y-3">
                 <p className="text-sm font-medium text-white">Neues Profil erstellen</p>
@@ -437,7 +435,7 @@ export default function ProfilesTab({ onBack, onNavigateFsk, onOpenProfile, onOp
                 <Plus size={16} /> Neues Profil erstellen
               </button>
             )}
-          </div>
+          </SettingsCard>
 
         </div>
       </div>

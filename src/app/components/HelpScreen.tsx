@@ -2,6 +2,7 @@ import { lazy, Suspense, useState, useEffect } from "react";
 import { useTranslation } from "react-i18next";
 import { ChevronRight, MessageCircle, BookOpen, Shield, Phone } from "lucide-react";
 import AppHeader from "./AppHeader";
+import SettingsCard from "./SettingsCard";
 
 const BedienungTab = lazy(() => import("./BedienungTab"));
 const SecurityFaqTab = lazy(() => import("./SecurityFaqTab"));
@@ -87,7 +88,7 @@ export default function HelpScreen({ onBack, onOpenSupport, initialBedienungFile
 
       <div className="flex-1 overflow-y-auto p-4">
         <div className="space-y-4 max-w-lg mx-auto">
-          <div className="bg-gray-800/50 rounded-2xl overflow-hidden border border-gray-700/50">
+          <SettingsCard padding="none">
             <button
               onClick={onOpenSupport}
               className="w-full flex items-center justify-between p-4 hover:bg-gray-800 transition-colors border-b border-gray-700/50 last:border-0"
@@ -139,7 +140,7 @@ export default function HelpScreen({ onBack, onOpenSupport, initialBedienungFile
               </div>
               <ChevronRight size={20} className="text-gray-500" />
             </button>
-          </div>
+          </SettingsCard>
         </div>
       </div>
     </div>

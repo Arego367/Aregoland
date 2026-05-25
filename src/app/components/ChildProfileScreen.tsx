@@ -5,6 +5,7 @@ import { motion, AnimatePresence } from "motion/react";
 import QRCode from "qrcode";
 import { loadIdentity, createChildLinkPayload } from "@/app/auth/identity";
 import AppHeader from "./AppHeader";
+import SettingsCard from "./SettingsCard";
 
 interface ChildProfileScreenProps {
   onBack: () => void;
@@ -59,7 +60,8 @@ export default function ChildProfileScreen({ onBack, onOpenProfile, onOpenQRCode
                 </button>
               </motion.div>
             ) : (
-              <motion.div key="qr" initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} className="bg-gray-800/50 rounded-2xl border border-gray-700/50 p-5 space-y-4">
+              <motion.div key="qr" initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }}>
+                <SettingsCard padding="lg" className="space-y-4">
                 <div className="flex items-center justify-between">
                   <h3 className="font-bold text-lg">{t('settings.addChild')}</h3>
                   <button onClick={() => setQrDataUrl(null)} className="p-1 text-gray-500 hover:text-white">
@@ -78,6 +80,7 @@ export default function ChildProfileScreen({ onBack, onOpenProfile, onOpenQRCode
                 </div>
 
                 <p className="text-xs text-gray-500 text-center">{t('settings.addChildScanInstruction')}</p>
+                </SettingsCard>
               </motion.div>
             )}
           </AnimatePresence>

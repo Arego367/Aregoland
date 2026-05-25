@@ -2,6 +2,7 @@ import { Phone, Globe, MessageSquare, Mail, Clock } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { emergencyCategories, type EmergencyContact } from "@/app/data/emergencyContacts";
 import AppHeader from "./AppHeader";
+import SettingsCard from "./SettingsCard";
 
 interface EmergencyContactsTabProps {
   onBack: () => void;
@@ -56,7 +57,7 @@ function ContactCard({ contact }: { contact: EmergencyContact }) {
   const hasLink = Boolean(contact.websiteUrl || contact.chatUrl || contact.mailUrl);
 
   return (
-    <div className="bg-gray-800/50 rounded-2xl border border-gray-700/50 p-4 space-y-3">
+    <SettingsCard className="space-y-3">
       <div className="space-y-1">
         <h3 className="font-semibold text-base">{contact.name}</h3>
         <p className="text-sm text-gray-300 leading-relaxed">{contact.description}</p>
@@ -128,6 +129,6 @@ function ContactCard({ contact }: { contact: EmergencyContact }) {
           )}
         </div>
       )}
-    </div>
+    </SettingsCard>
   );
 }

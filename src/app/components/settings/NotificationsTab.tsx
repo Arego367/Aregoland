@@ -3,6 +3,7 @@ import { Bell, MessageCircle, Phone, Volume2, BellRing, ListChecks, UserCheck, M
 import { isChildAccount } from "@/app/lib/child-lock";
 import AppHeader from "../AppHeader";
 import Toggle from "../Toggle";
+import SettingsCard from "../SettingsCard";
 import {
   CHILD_ALLOWED_TRIGGERS,
   loadPushTriggerSettings,
@@ -93,7 +94,7 @@ export default function NotificationsTab({ onBack, t, onOpenProfile, onOpenQRCod
       />
       <div className="flex-1 overflow-y-auto p-4">
         <div className="space-y-6 max-w-lg mx-auto">
-          <div className="bg-gray-800/50 rounded-2xl border border-gray-700/50 overflow-hidden">
+          <SettingsCard padding="none">
             {toggleItems.map(({ key, icon: Icon, label, desc }) => (
               <div key={key} className="flex items-center justify-between p-4 border-b border-gray-700/50 last:border-0">
                 <div className="flex items-center gap-3">
@@ -113,12 +114,12 @@ export default function NotificationsTab({ onBack, t, onOpenProfile, onOpenQRCod
                 />
               </div>
             ))}
-          </div>
+          </SettingsCard>
 
           <div>
             <h2 className="text-sm font-semibold text-gray-300 px-1 mb-2">{t("settings.notifTaskTriggersTitle")}</h2>
             <p className="text-xs text-gray-500 px-1 mb-3">{t("settings.notifTaskTriggersDesc")}</p>
-            <div className={`bg-gray-800/50 rounded-2xl border border-gray-700/50 overflow-hidden ${masterOn ? "" : "opacity-50"}`}>
+            <SettingsCard padding="none" className={masterOn ? "" : "opacity-50"}>
               {visibleTriggerItems.map(({ key, icon: Icon, label, desc }) => (
                 <div key={key} className="flex items-center justify-between p-4 border-b border-gray-700/50 last:border-0">
                   <div className="flex items-center gap-3">
@@ -139,7 +140,7 @@ export default function NotificationsTab({ onBack, t, onOpenProfile, onOpenQRCod
                   />
                 </div>
               ))}
-            </div>
+            </SettingsCard>
             {child && (
               <p className="text-xs text-gray-500 px-1 mt-2">{t("settings.notifTaskTriggersChildHint")}</p>
             )}

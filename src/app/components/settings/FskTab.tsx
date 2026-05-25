@@ -4,6 +4,7 @@ import { loadIdentity } from "@/app/auth/identity";
 import { loadFsk, saveFsk, type FskStatus } from "@/app/auth/fsk";
 import { registerEudiHash, getEudiHash } from "@/app/auth/identity";
 import AppHeader from "../AppHeader";
+import SettingsCard from "../SettingsCard";
 
 interface FskTabProps {
   onBack: () => void;
@@ -48,7 +49,7 @@ export default function FskTab({ onBack, t, onFskUpdated, onOpenProfile, onOpenQ
         <div className="space-y-6 max-w-lg mx-auto">
 
           {/* Aktueller Status */}
-          <div className="bg-gray-800/50 rounded-2xl border border-gray-700/50 p-4">
+          <SettingsCard>
             <p className="text-sm font-bold text-gray-500 uppercase tracking-wider mb-3">{t('settings.fskCurrentStatus')}</p>
             <button
               onClick={() => setFskDropdownOpen(!fskDropdownOpen)}
@@ -79,7 +80,7 @@ export default function FskTab({ onBack, t, onFskUpdated, onOpenProfile, onOpenQ
                 </div>
               ))}
             </div>}
-          </div>
+          </SettingsCard>
 
           {/* Erklaerung */}
           <div className="bg-orange-500/10 rounded-2xl p-4 border border-orange-500/20">
@@ -93,7 +94,7 @@ export default function FskTab({ onBack, t, onFskUpdated, onOpenProfile, onOpenQ
           </div>
 
           {/* EUDI Verifizierung */}
-          <div className="bg-gray-800/50 rounded-2xl border border-gray-700/50 p-4 space-y-4">
+          <SettingsCard className="space-y-4">
             <div className="flex items-center gap-3">
               <div className="bg-blue-500/20 p-2 rounded-lg text-blue-400">
                 <ShieldCheck size={18} />
@@ -198,7 +199,7 @@ export default function FskTab({ onBack, t, onFskUpdated, onOpenProfile, onOpenQ
             <p className="text-xs text-gray-500 text-center">
               {t('settings.fskEudiVerifyHint')}
             </p>
-          </div>
+          </SettingsCard>
 
         </div>
       </div>

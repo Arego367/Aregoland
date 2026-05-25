@@ -13,6 +13,7 @@ import {
 import QRCode from "qrcode";
 import { Html5Qrcode } from "html5-qrcode";
 import AppHeader from "../AppHeader";
+import SettingsCard from "../SettingsCard";
 
 interface FamilyTabProps {
   onBack: () => void;
@@ -476,7 +477,7 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
                 </div>
               </div>
 
-              <div className="bg-gray-800/50 rounded-2xl border border-gray-700/50 p-4 space-y-3">
+              <SettingsCard className="space-y-3">
                 <div className="flex items-center gap-2 mb-1"><Pencil size={16} className="text-pink-400" /><h3 className="font-medium text-sm">{t('profile.personalData')}</h3></div>
                 <div className="grid grid-cols-2 gap-2">
                   <input type="text" value={childFirstName} onChange={e => setChildFirstName(e.target.value)} placeholder={t('settings.childFirstName')} className="w-full bg-gray-900/50 border border-gray-700 rounded-xl px-3 py-2.5 text-sm text-white placeholder-gray-600 focus:outline-none focus:border-pink-500/50" />
@@ -488,10 +489,10 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
                 </div>
                 {isFsk16Plus && <p className="text-[10px] text-orange-400/70">Spitzname wird ab FSK 16 vom Kind selbst verwaltet</p>}
                 <input type="text" value={childStatus} onChange={e => setChildStatus(e.target.value)} placeholder={t('profile.statusPlaceholder')} className="w-full bg-gray-900/50 border border-gray-700 rounded-xl px-3 py-2.5 text-sm text-white placeholder-gray-600 focus:outline-none focus:border-pink-500/50" />
-              </div>
+              </SettingsCard>
 
               {/* Adressen */}
-              <div className="bg-gray-800/50 rounded-2xl border border-gray-700/50 p-4 space-y-3">
+              <SettingsCard className="space-y-3">
                 <div className="flex items-center gap-2 mb-1"><MapPin size={16} className="text-blue-400" /><h3 className="font-medium text-sm">{t('profile.address')}</h3></div>
                 {childAddresses.map((addr, idx) => (
                   <div key={idx} className="bg-gray-900/50 border border-gray-700/50 rounded-xl p-3 space-y-2">
@@ -512,10 +513,10 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
                 <button onClick={() => setChildAddresses(prev => [...prev, { label: 'Zuhause', street: '', houseNumber: '', zipCode: '', city: '', country: 'Deutschland' }])} className="w-full flex items-center justify-center gap-2 py-2.5 border border-gray-700/50 border-dashed rounded-xl text-gray-400 hover:text-white hover:border-pink-500/50 text-xs font-medium">
                   <Plus size={14} /> {t('profile.addAddress')}
                 </button>
-              </div>
+              </SettingsCard>
 
               {/* Social Media */}
-              <div className={`bg-gray-800/50 rounded-2xl border border-gray-700/50 p-4 space-y-3 ${isFsk16Plus ? 'opacity-60' : ''}`}>
+              <SettingsCard className={`space-y-3 ${isFsk16Plus ? 'opacity-60' : ''}`}>
                 <div className="flex items-center gap-2 mb-1"><LinkIcon size={16} className="text-purple-400" /><h3 className="font-medium text-sm">{t('profile.socialMedia')}</h3>{isFsk16Plus && <Lock size={12} className="text-orange-400 ml-auto" />}</div>
                 {isFsk16Plus && <p className="text-[10px] text-orange-400/70">Ab FSK 16 wird Social Media vom Kind selbst verwaltet</p>}
                 {childSocialLinks.map((link, idx) => (
@@ -526,10 +527,10 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
                   </div>
                 ))}
                 {!isFsk16Plus && <button onClick={() => setChildSocialLinks(prev => [...prev, { platform: 'instagram', username: '' }])} className="w-full flex items-center justify-center gap-2 py-2.5 border border-gray-700/50 border-dashed rounded-xl text-gray-400 hover:text-white hover:border-purple-500/50 text-xs font-medium"><Plus size={14} /> {t('profile.addSocial')}</button>}
-              </div>
+              </SettingsCard>
 
               {/* Kontaktdaten */}
-              <div className={`bg-gray-800/50 rounded-2xl border border-gray-700/50 p-4 space-y-3 ${isFsk16Plus ? 'opacity-60' : ''}`}>
+              <SettingsCard className={`space-y-3 ${isFsk16Plus ? 'opacity-60' : ''}`}>
                 <div className="flex items-center gap-2 mb-1"><Phone size={16} className="text-green-400" /><h3 className="font-medium text-sm">{t('profile.contact')}</h3>{isFsk16Plus && <Lock size={12} className="text-orange-400 ml-auto" />}</div>
                 {isFsk16Plus && <p className="text-[10px] text-orange-400/70">Ab FSK 16 werden Kontaktdaten vom Kind selbst verwaltet</p>}
                 {childContactEntries.map((entry, idx) => (
@@ -542,10 +543,10 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
                   </div>
                 ))}
                 {!isFsk16Plus && <button onClick={() => setChildContactEntries(prev => [...prev, { type: 'mobile', label: 'Privat', value: '' }])} className="w-full flex items-center justify-center gap-2 py-2.5 border border-gray-700/50 border-dashed rounded-xl text-gray-400 hover:text-white hover:border-green-500/50 text-xs font-medium"><Plus size={14} /> {t('profile.addContact')}</button>}
-              </div>
+              </SettingsCard>
 
               {/* Spitzname-Toggle */}
-              <div className="bg-gray-800/50 rounded-2xl border border-gray-700/50 p-4 space-y-3">
+              <SettingsCard className="space-y-3">
                 <button onClick={handleToggleNickSelfEdit} disabled={isFsk16Plus} className="w-full flex items-center justify-between">
                   <div className="flex-1 text-left">
                     <p className="text-sm font-medium">{t('settings.childNicknameSelfEdit')}</p>
@@ -554,7 +555,7 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
                   <div className="ml-3 shrink-0">{(childNickSelfEdit || isFsk16Plus) ? <ToggleRight size={28} className="text-pink-400" /> : <ToggleLeft size={28} className="text-gray-600" />}</div>
                 </button>
                 {isFsk16Plus && <p className="text-xs text-pink-400/70">{t('settings.childNicknameFsk16Auto')}</p>}
-              </div>
+              </SettingsCard>
 
               <button onClick={handleSaveChildProfile} disabled={childNameSaving} className="w-full bg-pink-600 hover:bg-pink-500 disabled:bg-gray-700 disabled:text-gray-500 text-white font-semibold py-3.5 rounded-2xl transition-colors flex items-center justify-center gap-2 shadow-lg shadow-pink-600/20">
                 <Save size={18} /> {childNameSaving ? '...' : 'Profil speichern'}
@@ -565,15 +566,15 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
                 <p className="text-xs text-blue-300/80">{t('settings.childActionInfo')}</p>
               </div>
 
-              <div className="bg-gray-800/50 rounded-2xl border border-gray-700/50 p-4">
+              <SettingsCard>
                 <p className="text-[10px] text-gray-600 uppercase tracking-wider mb-1">Aregoland-ID</p>
                 <p className="text-sm text-gray-400 font-mono">{activeChild.child_id}</p>
-              </div>
+              </SettingsCard>
             </>}
 
             {/* EINSTELLUNGEN TAB */}
             {childSettingsView === 'settings' && <>
-              <div className="bg-gray-800/50 rounded-2xl border border-gray-700/50 overflow-hidden">
+              <SettingsCard padding="none">
                 <div className="p-4 border-b border-gray-700/50">
                   <div className="flex items-center gap-2"><Settings size={16} className="text-pink-400" /><h3 className="font-medium text-sm">Verwalter-Einstellungen</h3></div>
                   <p className="text-xs text-gray-500 mt-1">Einstellungen fuer das Kinderkonto aendern</p>
@@ -607,10 +608,10 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
                   </div>
                   {childCallsEnabled ? <ToggleRight size={24} className="text-green-400" /> : <ToggleLeft size={24} className="text-gray-500" />}
                 </button>
-              </div>
+              </SettingsCard>
 
               {/* Sichtbare Kalender-Layer (Aufgabe 1083) — Eltern-Whitelist welche Räume das Kind im Kalender sieht */}
-              <div className="bg-gray-800/50 rounded-2xl border border-gray-700/50 overflow-hidden">
+              <SettingsCard padding="none">
                 <div className="p-4 border-b border-gray-700/50">
                   <div className="flex items-center gap-2"><Layers size={16} className="text-blue-400" /><h3 className="font-medium text-sm">Sichtbare Kalender-Layer</h3></div>
                   <p className="text-xs text-gray-500 mt-1">Wähle aus, welche Raum-Kalender im Kalender deines Kindes erscheinen.</p>
@@ -640,7 +641,7 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
                     })}
                   </div>
                 )}
-              </div>
+              </SettingsCard>
 
               <div className="bg-orange-500/10 border border-orange-500/20 rounded-2xl p-4 flex gap-3">
                 <ShieldCheck size={18} className="text-orange-400 shrink-0 mt-0.5" />
@@ -653,7 +654,7 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
 
             {/* AKTIVITAET TAB */}
             {childSettingsView === 'audit' && <>
-              <div className="bg-gray-800/50 rounded-2xl border border-gray-700/50 overflow-hidden">
+              <SettingsCard padding="none">
                 <div className="p-4 border-b border-gray-700/50 flex items-center justify-between">
                   <div className="flex items-center gap-2"><History size={16} className="text-pink-400" /><h3 className="font-medium text-sm">Aenderungsverlauf</h3></div>
                   <button onClick={loadAuditLog} className="text-xs text-pink-400 hover:text-pink-300">Aktualisieren</button>
@@ -679,7 +680,7 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
                     ))}
                   </div>
                 )}
-              </div>
+              </SettingsCard>
               <button onClick={async () => {
                 if (!identity) return;
                 try {
@@ -741,7 +742,7 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
                 {t('settings.parentInboxTitle')}
                 <span className="ml-1 text-[10px] bg-pink-500/20 text-pink-300 px-1.5 py-0.5 rounded-full font-bold">{pendingRequests.length}</span>
               </h3>
-              <div className="bg-gray-800/50 rounded-2xl border border-gray-700/50 overflow-hidden divide-y divide-gray-700/50">
+              <SettingsCard padding="none" className="divide-y divide-gray-700/50">
                 {pendingRequests.map((req) => {
                   const childName = childIdToName.get(req.childId) ?? req.childId;
                   const Icon = req.kind === 'call' ? Phone : MessageSquare;
@@ -771,7 +772,7 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
                     </div>
                   );
                 })}
-              </div>
+              </SettingsCard>
               <p className="text-[11px] text-gray-500 px-2 leading-relaxed">{t('settings.parentInboxHint')}</p>
             </div>
           )}
@@ -780,12 +781,12 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
             <div className="space-y-2">
               <h3 className="text-sm font-bold text-gray-500 uppercase tracking-wider px-2">{t('settings.linkedChildren')}</h3>
               {linkedChildren.length === 0 ? (
-                <div className="bg-gray-800/50 rounded-2xl border border-gray-700/50 p-6 text-center">
+                <SettingsCard padding="xl" className="text-center">
                   <Baby size={40} className="text-gray-600 mx-auto mb-3" />
                   <p className="text-sm text-gray-500">{t('settings.noChildren')}</p>
-                </div>
+                </SettingsCard>
               ) : (
-                <div className="bg-gray-800/50 rounded-2xl border border-gray-700/50 overflow-hidden">
+                <SettingsCard padding="none">
                   {linkedChildren.map((child) => {
                     const name = [child.firstName, child.lastName].filter(Boolean).join(' ') || child.displayName || child.child_id;
                     const initial = (child.firstName?.[0] || child.child_id[0] || '?').toUpperCase();
@@ -799,7 +800,7 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
                       </button>
                     );
                   })}
-                </div>
+                </SettingsCard>
               )}
             </div>
           )}
@@ -807,19 +808,19 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
           {isChildAccount && guardianNames.length > 0 && (
             <div className="space-y-2">
               <h3 className="text-sm font-bold text-gray-500 uppercase tracking-wider px-2">{t('settings.myVerwalter')}</h3>
-              <div className="bg-gray-800/50 rounded-2xl border border-gray-700/50 overflow-hidden">
+              <SettingsCard padding="none">
                 {guardianNames.map(v => (
                   <div key={v.id} className="p-4 border-b border-gray-700/50 last:border-0 flex items-center gap-3">
                     <div className="w-10 h-10 rounded-full bg-gradient-to-br from-blue-500 to-cyan-500 flex items-center justify-center text-white font-bold text-sm">{(v.name[0] || '?').toUpperCase()}</div>
                     <div><div className="font-medium">{v.name}</div><div className="text-xs text-gray-500">{t('settings.guardianRole')}</div></div>
                   </div>
                 ))}
-              </div>
+              </SettingsCard>
             </div>
           )}
 
           {isChildAccount && (loadFsk()?.level ?? 6) >= 16 && identity && (
-            <div className="bg-gray-800/50 rounded-2xl border border-gray-700/50 p-4 space-y-3">
+            <SettingsCard className="space-y-3">
               <button onClick={async () => {
                 if (!identity || selfDeterminationSaving) return;
                 setSelfDeterminationSaving(true);
@@ -843,13 +844,13 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
                 <div className="ml-3 shrink-0">{childVerwalterEinstellungenErlaubt ? <ToggleRight size={28} className="text-green-400" /> : <ToggleLeft size={28} className="text-gray-600" />}</div>
               </button>
               <p className="text-xs text-orange-400/70 flex items-center gap-1"><AlertTriangle size={12} />Ab FSK 16 kannst du selbst entscheiden ob dein Verwalter Einstellungen aendern darf.</p>
-            </div>
+            </SettingsCard>
           )}
 
           {isChildAccount && (loadFsk()?.level ?? 6) >= 12 && identity && (
             <div className="space-y-2">
               <h3 className="text-sm font-bold text-gray-500 uppercase tracking-wider px-2">Aenderungsverlauf</h3>
-              <div className="bg-gray-800/50 rounded-2xl border border-gray-700/50 p-4">
+              <SettingsCard>
                 <button onClick={async () => {
                   if (!identity) return;
                   setChildAuditLoading(true);
@@ -877,7 +878,7 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
                     ))}
                   </div>
                 )}
-              </div>
+              </SettingsCard>
             </div>
           )}
 
@@ -899,7 +900,8 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
               <QrCode size={20} /> {t('settings.addChild')}
             </button>
           ) : (
-            <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} className="bg-gray-800/50 rounded-2xl border border-gray-700/50 p-5 space-y-4">
+            <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }}>
+              <SettingsCard padding="lg" className="space-y-4">
               <div className="flex items-center justify-between">
                 <h3 className="font-bold text-lg">{t('settings.addChild')}</h3>
                 <button onClick={() => { setShowAddChild(false); setQrDataUrl(null); }} className="p-1 text-gray-500 hover:text-white"><X size={20} /></button>
@@ -914,13 +916,14 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
                   <div className="flex items-center gap-2 text-xs text-gray-400"><QrCode size={14} /><span>{t('settings.addChildScanInstruction')}</span></div>
                 </div>
               )}
+              </SettingsCard>
             </motion.div>
           ))}
 
           {(isChildAccount || !loadFsk()?.verified) && (
             <div className="space-y-2">
               <h3 className="text-sm font-bold text-gray-500 uppercase tracking-wider px-2">{t('settings.fskParentTitle')}</h3>
-              <div className="bg-gray-800/50 rounded-2xl border border-gray-700/50 p-4 space-y-3">
+              <SettingsCard className="space-y-3">
                 <div className="flex items-center gap-3">
                   <div className="bg-pink-500/20 p-2 rounded-lg text-pink-400"><HeartHandshake size={18} /></div>
                   <div><p className="font-medium">{t('settings.fskParentTitle')}</p><p className="text-xs text-gray-500">{t('settings.fskParentDesc')}</p></div>
@@ -942,7 +945,7 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
                   </>
                 )}
                 {parentScanError && <p className="text-xs text-red-400 text-center">{parentScanError}</p>}
-              </div>
+              </SettingsCard>
             </div>
           )}
 

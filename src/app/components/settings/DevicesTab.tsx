@@ -33,6 +33,7 @@ import {
 } from "@/app/auth/identity";
 import { clearOwnCache } from "@/app/lib/cloud-file-cache";
 import AppHeader from "../AppHeader";
+import SettingsCard from "../SettingsCard";
 
 // Aufgabe 1175b: einmalig dismissbarer Hinweis-Banner „Always-Online-Empfehlung"
 // beim ersten Mal-Sehen der Geräte-Liste. Nach Schließen kommt er nicht wieder.
@@ -332,10 +333,7 @@ export default function DevicesTab({ onBack, onNavigateFsk, onOpenProfile, onOpe
                 const isRenaming = renamingId === device.aregolandId;
                 const busy = busyId === device.aregolandId;
                 return (
-                  <div
-                    key={device.aregolandId}
-                    className={`bg-gray-800/50 border rounded-2xl p-4 ${isOwn ? "border-blue-500/40" : "border-gray-700/50"}`}
-                  >
+                  <SettingsCard key={device.aregolandId} highlighted={isOwn}>
                     <div className="flex items-start gap-3">
                       <div className={`p-2 rounded-lg shrink-0 ${device.online ? "bg-green-500/20 text-green-400" : "bg-gray-700/50 text-gray-500"}`}>
                         <Smartphone size={20} />
@@ -561,7 +559,7 @@ export default function DevicesTab({ onBack, onNavigateFsk, onOpenProfile, onOpe
                         )}
                       </div>
                     </div>
-                  </div>
+                  </SettingsCard>
                 );
               })}
             </div>

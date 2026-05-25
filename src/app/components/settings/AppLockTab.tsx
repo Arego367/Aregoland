@@ -16,6 +16,7 @@ import {
 } from "@/app/auth/app-lock";
 import AppHeader from "../AppHeader";
 import Toggle from "../Toggle";
+import SettingsCard from "../SettingsCard";
 import { useTranslation } from "react-i18next";
 
 /**
@@ -154,7 +155,7 @@ export default function AppLockTab({ onBack, onOpenProfile, onOpenQRCode, onOpen
       />
 
       <div className="px-4 py-4 max-w-xl mx-auto space-y-4">
-        <div className="bg-gray-800/60 border border-gray-700/50 rounded-2xl p-4">
+        <SettingsCard>
           <div className="flex items-start gap-3">
             <div className="bg-blue-500/20 p-2 rounded-lg text-blue-400 mt-0.5" aria-hidden="true">
               <Lock size={20} />
@@ -165,9 +166,9 @@ export default function AppLockTab({ onBack, onOpenProfile, onOpenQRCode, onOpen
               Faktoren sind freiwillig und nur auf diesem Gerät aktiv.
             </p>
           </div>
-        </div>
+        </SettingsCard>
 
-        <div className="bg-gray-800/50 border border-gray-700/50 rounded-2xl overflow-hidden">
+        <SettingsCard padding="none">
           {/* Biometrie */}
           <div className="p-4 border-b border-gray-700/50">
             <div className="flex items-start justify-between gap-3">
@@ -231,7 +232,7 @@ export default function AppLockTab({ onBack, onOpenProfile, onOpenQRCode, onOpen
               />
             </div>
           </div>
-        </div>
+        </SettingsCard>
 
         <AnimatePresence>
           {savedToast && (
