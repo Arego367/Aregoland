@@ -44,7 +44,7 @@ interface AppHeaderProps {
   /** Ersatz-Inhalt für den Title-Bereich (z.B. Wetter-Mini im Dashboard, Breadcrumb in Wolke). Hat Vorrang vor title/titleIcon. */
   leadingContent?: React.ReactNode;
 
-  /** Zentrierter Plus-Knopf (rund, blau, 44×44). */
+  /** Plus-Knopf rechts, direkt vor dem Avatar (rund, blau, 44×44). */
   plus?: AppHeaderPlus;
 
   /** Such-Icon zwischen rightExtra und Avatar. */
@@ -111,39 +111,11 @@ export default function AppHeader({
         )}
       </div>
 
-      {/* Center: Plus-Knopf */}
-      {plus && (
-        plus.menuContent ? (
-          <DropdownMenu.Root>
-            <DropdownMenu.Trigger asChild>
-              <Button
-                size="icon"
-                aria-label={plus.label}
-                title={plus.label}
-                disabled={plus.disabled}
-                className={`mx-2 shrink-0 ${plus.disabled ? "bg-gray-700/60 text-gray-400" : ""}`}
-              >
-                <PlusIconC size={20} aria-hidden="true" />
-              </Button>
-            </DropdownMenu.Trigger>
-            <DropdownMenu.Portal>{plus.menuContent}</DropdownMenu.Portal>
-          </DropdownMenu.Root>
-        ) : (
-          <Button
-            size="icon"
-            onClick={() => { if (!plus.disabled) plus.onClick?.(); }}
-            disabled={plus.disabled}
-            aria-disabled={plus.disabled}
-            aria-label={plus.disabled ? (plus.disabledLabel ?? plus.label) : plus.label}
-            title={plus.disabled ? (plus.disabledLabel ?? plus.label) : plus.label}
-            className={`mx-2 shrink-0 ${plus.disabled ? "bg-gray-700/60 text-gray-400" : ""}`}
-          >
-            <PlusIconC size={20} aria-hidden="true" />
-          </Button>
-        )
-      )}
-
-      {/* Right: Extras + Search + Avatar-Dropdown */}
+      {/* Right: Extras + Search + Plus + Avatar-Dropdown.
+          1360: Plus von der Mitte in die rechte Gruppe direkt vor den Avatar
+          gewandert. Vorher rutschte er auf Screens ohne Titel an den linken
+          Rand neben den Zurück-Pfeil und wirkte nervös. Jetzt fester Anker
+          rechts (WhatsApp/Telegram/Signal-Pattern, daumen-erwartbar). */}
       <div className="flex items-center gap-1.5 shrink-0">
         {rightExtra}
 
@@ -159,6 +131,37 @@ export default function AppHeader({
           >
             <Search size={20} aria-hidden="true" />
           </Button>
+        )}
+
+        {plus && (
+          plus.menuContent ? (
+            <DropdownMenu.Root>
+              <DropdownMenu.Trigger asChild>
+                <Button
+                  size="icon"
+                  aria-label={plus.label}
+                  title={plus.label}
+                  disabled={plus.disabled}
+                  className={`shrink-0 ${plus.disabled ? "bg-gray-700/60 text-gray-400" : ""}`}
+                >
+                  <PlusIconC size={20} aria-hidden="true" />
+                </Button>
+              </DropdownMenu.Trigger>
+              <DropdownMenu.Portal>{plus.menuContent}</DropdownMenu.Portal>
+            </DropdownMenu.Root>
+          ) : (
+            <Button
+              size="icon"
+              onClick={() => { if (!plus.disabled) plus.onClick?.(); }}
+              disabled={plus.disabled}
+              aria-disabled={plus.disabled}
+              aria-label={plus.disabled ? (plus.disabledLabel ?? plus.label) : plus.label}
+              title={plus.disabled ? (plus.disabledLabel ?? plus.label) : plus.label}
+              className={`shrink-0 ${plus.disabled ? "bg-gray-700/60 text-gray-400" : ""}`}
+            >
+              <PlusIconC size={20} aria-hidden="true" />
+            </Button>
+          )
         )}
 
         <DropdownMenu.Root>

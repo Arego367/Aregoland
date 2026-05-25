@@ -5421,27 +5421,21 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
         }}
       />
       <div className="flex flex-col h-screen w-full bg-gray-900 text-white font-sans">
-        {/* Aufgabe 1304/1307: Haus-Detail-Header über AppHeader — gleiche Linie wie
-            Haus-Liste, Menschen, Settings. Pfeil-zurück links, Plus-Knopf in
-            der Mitte (Raum erstellen, kontext-abhängig zur Stufe — 1301),
-            Suche-Lupe + Mein-Konto-Avatar rechts. 1307: Mini-Haus-Icon und
-            Title-Text raus — der haus-spezifische Gradient signalisiert
-            schon, in welchem Haus man ist. */}
+        {/* Aufgabe 1304/1307/1360: Haus-Detail-Header über AppHeader — gleiche
+            Linie wie Haus-Liste, Menschen, Settings. Pfeil-zurück links,
+            Haus-Name als Titel, Suche-Lupe + Plus + Mein-Konto-Avatar rechts.
+            1360: Haus-Name zurück in den Header — der Gradient allein reichte
+            nicht, oben war nicht ablesbar in welchem Haus man steckt. Tab-
+            Kontext bleibt für Screenreader in `srTitle`-Anteil-Logik unten —
+            wird vom sichtbaren `title` überschrieben (h1 rendert nur eines),
+            daher kombinieren wir den Haus-Name als sichtbaren Titel und
+            verlassen uns auf die sichtbare Tab-Leiste für den Tab-Kontext. */}
         {(() => {
           const canCreateRoom = myDetailRole === "founder" || myDetailRole === "admin";
           const onBackDetail = () => activeTab === "overview" ? setView("list") : setActiveTab("overview");
-          // 1307: visueller Title weg, aber Screenreader brauchen weiter den
-          // „in welchem Haus / welcher Tab"-Anker — der Gradient ist rein visuell.
-          const srTitle = activeTab === "overview"
-            ? selectedSpace.name
-            : activeTab === "members"
-              ? `${selectedSpace.name} — ${selectedSpace.members.length} ${t('spaces.members')}`
-              : activeTab === "status"
-                ? `${selectedSpace.name} — ${t('spaces.absenceStatusBoard')}`
-                : `${selectedSpace.name} — ${t(`spaces.tab_${activeTab}`)}`;
           return (
             <AppHeader
-              srTitle={srTitle}
+              title={selectedSpace.name}
               onBack={onBackDetail}
               onOpenProfile={onOpenProfile}
               onOpenQRCode={onOpenQRCode}
