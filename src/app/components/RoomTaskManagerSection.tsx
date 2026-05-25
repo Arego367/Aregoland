@@ -11,6 +11,7 @@ import {
   Trash2,
   Users as UsersIcon,
 } from "lucide-react";
+import Button from "./Button";
 import { EntityManagerRow } from "./EntityManagerSheet";
 import {
   loadRoomTasks,
@@ -517,26 +518,29 @@ export default function RoomTaskManagerSection({
             rewardActive={rewardActive}
           />
           <div className="flex gap-2">
-            <button
+            <Button
+              size="sm"
               onClick={() => {
                 handleCreate(addForm);
                 setAddForm(EMPTY_FORM);
                 setShowAddForm(false);
               }}
               disabled={!addForm.title.trim()}
-              className="flex-1 py-2 rounded-lg bg-blue-600 hover:bg-blue-500 disabled:bg-gray-700 disabled:text-gray-500 text-white text-sm font-semibold transition-colors"
+              className="flex-1"
             >
               {t("spaces.roomTasks.save")}
-            </button>
-            <button
+            </Button>
+            <Button
+              variant="secondary"
+              size="sm"
               onClick={() => {
                 setAddForm(EMPTY_FORM);
                 setShowAddForm(false);
               }}
-              className="px-4 py-2 rounded-lg bg-gray-700 hover:bg-gray-600 text-sm text-gray-200 transition-colors"
+              className="bg-gray-700 hover:bg-gray-600 text-gray-200"
             >
               {t("common.cancel")}
-            </button>
+            </Button>
           </div>
         </div>
       )}
@@ -772,13 +776,9 @@ function RoomTaskRow({
 
       {/* Save für Editier-Pfad */}
       {canEdit && dirty && (
-        <button
-          onClick={saveEdits}
-          disabled={!form.title.trim()}
-          className="w-full py-2 rounded-lg bg-blue-600 hover:bg-blue-500 disabled:bg-gray-700 disabled:text-gray-500 text-white text-sm font-semibold transition-colors"
-        >
+        <Button size="sm" onClick={saveEdits} disabled={!form.title.trim()} block>
           {t("spaces.roomTasks.save")}
-        </button>
+        </Button>
       )}
 
       {/* Nachweis-Block (1158e) — Upload für Assignee, Preview für Berechtigte */}
@@ -995,21 +995,25 @@ function StatusActions({
           className="w-full px-3 py-2 rounded-lg bg-gray-900 border border-gray-700 text-xs text-white placeholder:text-gray-600"
         />
         <div className="flex gap-2">
-          <button
+          <Button
+            variant="danger"
+            size="sm"
             onClick={() => onChange("rejected", commentDraft)}
-            className="flex-1 py-2 rounded-lg bg-red-600 hover:bg-red-500 text-white text-xs font-semibold transition-colors"
+            className="flex-1 text-xs"
           >
             {t("spaces.roomTasks.rejectConfirm")}
-          </button>
-          <button
+          </Button>
+          <Button
+            variant="secondary"
+            size="sm"
             onClick={() => {
               onSetRejectMode(false);
               onSetCommentDraft("");
             }}
-            className="px-4 py-2 rounded-lg bg-gray-700 hover:bg-gray-600 text-xs text-gray-200 transition-colors"
+            className="bg-gray-700 hover:bg-gray-600 text-gray-200 text-xs"
           >
             {t("common.cancel")}
-          </button>
+          </Button>
         </div>
       </div>
     );
@@ -1160,18 +1164,18 @@ function ProofSection({
             accept={ACCEPTED_MIME_TYPES.join(",")}
             onChange={onFileChosen}
           />
-          <button
-            type="button"
+          <Button
+            size="sm"
             onClick={pickFile}
             disabled={uploading}
-            className="px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-500 disabled:bg-gray-700 disabled:text-gray-500 text-white text-xs font-semibold transition-colors"
+            className="text-xs"
           >
             {uploading
               ? t("spaces.roomTasks.proofUploading")
               : attachment
                 ? t("spaces.roomTasks.proofReplace")
                 : t("spaces.roomTasks.proofUpload")}
-          </button>
+          </Button>
           {attachment && attachment.uploadedBy === myAregolandId && (
             <button
               type="button"

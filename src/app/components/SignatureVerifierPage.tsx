@@ -18,6 +18,7 @@
  *     „Inhalt stimmt überein" und „Signatur gültig".
  */
 import { useCallback, useState } from 'react';
+import Button from './Button';
 
 // Lokale Mini-Locale (deutsch). Verifier-Seite ist nur deutsch — andere
 // Sprachen kommen in der nächsten Lokalisierungs-Welle (CEO-getriggert).
@@ -258,24 +259,18 @@ export default function SignatureVerifierPage() {
           />
 
           <div className="flex gap-3 flex-wrap">
-            <button
-              type="button"
+            <Button
+              size="lg"
               onClick={verify}
               disabled={busy || !originalFile || !sigFile}
-              className="bg-blue-600 hover:bg-blue-500 disabled:bg-gray-700 disabled:cursor-not-allowed text-white px-5 py-3 rounded-lg font-medium focus-visible:ring-2 focus-visible:ring-blue-400 focus:outline-none min-h-[44px]"
               aria-busy={busy}
             >
               {busy ? T.verifyBusy : T.verifyButton}
-            </button>
+            </Button>
             {(originalFile || sigFile || result || error) && (
-              <button
-                type="button"
-                onClick={reset}
-                disabled={busy}
-                className="bg-gray-800 hover:bg-gray-700 disabled:opacity-50 text-gray-200 px-5 py-3 rounded-lg focus-visible:ring-2 focus-visible:ring-blue-400 focus:outline-none min-h-[44px]"
-              >
+              <Button variant="secondary" size="lg" onClick={reset} disabled={busy}>
                 {T.reset}
-              </button>
+              </Button>
             )}
           </div>
         </div>

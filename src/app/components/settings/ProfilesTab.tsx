@@ -28,6 +28,7 @@ import {
 } from "@/app/lib/profiles";
 import { loadIdentity, getEudiHash } from "@/app/auth/identity";
 import AppHeader from "../AppHeader";
+import Button from "../Button";
 import SettingsCard from "../SettingsCard";
 
 interface ProfilesTabProps {
@@ -327,34 +328,33 @@ export default function ProfilesTab({ onBack, onNavigateFsk, onOpenProfile, onOp
                       {!isRenaming && (
                         <div className="mt-3 flex flex-wrap gap-2">
                           {!isActive && (
-                            <button
-                              onClick={() => handleSwitch(p)}
-                              disabled={busy}
-                              className="text-xs bg-blue-600 hover:bg-blue-500 disabled:opacity-50 text-white px-3 py-1.5 rounded-lg flex items-center gap-1"
-                            >
+                            <Button size="sm" onClick={() => handleSwitch(p)} disabled={busy} className="text-xs">
                               <ArrowRightLeft size={12} /> Zu diesem Profil wechseln
-                            </button>
+                            </Button>
                           )}
                           {p.isSeparated && (
-                            <button
+                            <Button
+                              variant="secondary"
+                              size="sm"
                               onClick={() => handleToggleHidden(p)}
                               disabled={busy}
-                              className="text-xs bg-gray-700 hover:bg-gray-600 disabled:opacity-50 text-white px-3 py-1.5 rounded-lg flex items-center gap-1"
+                              className="bg-gray-700 hover:bg-gray-600 text-xs"
                               title={p.isHidden ? "Im UI wieder zeigen" : "Profil hier verstecken (Geheim-Modus)"}
                             >
                               {p.isHidden ? <Eye size={12} /> : <EyeOff size={12} />}
                               {p.isHidden ? "Sichtbar machen" : "Verstecken"}
-                            </button>
+                            </Button>
                           )}
                           {p.isSeparated && !isActive && (
                             <AlertDialog.Root>
                               <AlertDialog.Trigger asChild>
-                                <button
+                                <Button
+                                  size="sm"
                                   disabled={busy}
-                                  className="text-xs bg-red-900/40 hover:bg-red-800/60 disabled:opacity-50 text-red-300 px-3 py-1.5 rounded-lg flex items-center gap-1"
+                                  className="bg-red-900/40 hover:bg-red-800/60 text-red-300 focus-visible:ring-red-500 text-xs"
                                 >
                                   <Trash2 size={12} /> Löschen
-                                </button>
+                                </Button>
                               </AlertDialog.Trigger>
                               <AlertDialog.Portal>
                                 <AlertDialog.Overlay className="fixed inset-0 bg-black/70 backdrop-blur-sm z-50" />
@@ -367,17 +367,14 @@ export default function ProfilesTab({ onBack, onNavigateFsk, onOpenProfile, onOp
                                   </AlertDialog.Description>
                                   <div className="flex gap-2">
                                     <AlertDialog.Action asChild>
-                                      <button
-                                        onClick={() => handleDelete(p)}
-                                        className="flex-1 bg-red-600 hover:bg-red-500 text-white font-medium py-3 rounded-xl"
-                                      >
+                                      <Button variant="danger" onClick={() => handleDelete(p)} className="flex-1">
                                         Löschen
-                                      </button>
+                                      </Button>
                                     </AlertDialog.Action>
                                     <AlertDialog.Cancel asChild>
-                                      <button className="flex-1 bg-gray-800 hover:bg-gray-700 text-white font-medium py-3 rounded-xl border border-gray-700">
+                                      <Button variant="secondary" className="flex-1 border border-gray-700">
                                         Abbrechen
-                                      </button>
+                                      </Button>
                                     </AlertDialog.Cancel>
                                   </div>
                                 </AlertDialog.Content>
@@ -408,20 +405,18 @@ export default function ProfilesTab({ onBack, onNavigateFsk, onOpenProfile, onOp
                   className="w-full px-3 py-2 bg-gray-900 border border-gray-700 rounded-lg text-sm text-white placeholder-gray-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
                 />
                 <div className="flex gap-2">
-                  <button
-                    onClick={handleCreate}
-                    disabled={busy || !newName.trim()}
-                    className="flex-1 bg-blue-600 hover:bg-blue-500 disabled:opacity-50 text-white font-medium py-2 rounded-lg flex items-center justify-center gap-2"
-                  >
+                  <Button size="sm" onClick={handleCreate} disabled={busy || !newName.trim()} className="flex-1">
                     {busy ? <Loader2 size={14} className="animate-spin" /> : <Plus size={14} />}
                     Erstellen
-                  </button>
-                  <button
+                  </Button>
+                  <Button
+                    variant="secondary"
+                    size="sm"
                     onClick={() => { setCreating(false); setNewName(""); }}
-                    className="px-4 bg-gray-800 hover:bg-gray-700 text-white font-medium py-2 rounded-lg border border-gray-700"
+                    className="border border-gray-700"
                   >
                     Abbrechen
-                  </button>
+                  </Button>
                 </div>
                 <p className="text-xs text-gray-500 leading-relaxed">
                   Aregoland erzeugt einen eigenen Schlüssel und eine eigene Aregoland-ID. Nach außen wirkt es wie ein eigenes Konto. Nach Erstellung lädt die App neu.

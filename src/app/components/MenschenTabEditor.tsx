@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import * as Dialog from "@radix-ui/react-dialog";
 import { X, Trash2, Save, Check } from "lucide-react";
+import Button from "./Button";
 import {
   type MenschenTab,
   type MenschenTabFilter,
@@ -237,25 +238,25 @@ export function MenschenTabEditor({ open, editing, onClose, onSave, onDelete }: 
               {/* Actions */}
               <div className="flex items-center justify-between pt-2">
                 {!isNew && !isDefault && onDelete ? (
-                  <button
+                  <Button
+                    variant="ghost"
+                    size="sm"
                     onClick={() => { if (editing) onDelete(editing.id); onClose(); }}
-                    type="button"
-                    className="flex items-center gap-1.5 px-3 py-2 text-red-400 hover:text-red-300 hover:bg-red-500/10 rounded-lg text-sm transition-colors"
+                    className="text-red-400 hover:text-red-300 hover:bg-red-500/10 focus-visible:ring-red-500"
                   >
                     <Trash2 size={16} />
                     {t("menschen.tabEditor.delete")}
-                  </button>
+                  </Button>
                 ) : <span />}
 
-                <button
+                <Button
+                  size="sm"
                   onClick={handleSave}
-                  type="button"
                   disabled={!isDefault && !label.trim()}
-                  className="flex items-center gap-1.5 px-4 py-2 bg-blue-600 hover:bg-blue-500 disabled:opacity-40 disabled:cursor-not-allowed text-white rounded-lg text-sm font-medium transition-colors"
                 >
                   <Save size={16} />
                   {t("common.save")}
-                </button>
+                </Button>
               </div>
             </div>
         </Dialog.Content>

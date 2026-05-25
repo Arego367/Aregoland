@@ -11,6 +11,7 @@ import { Html5Qrcode } from 'html5-qrcode';
 import { UserIdentity } from '@/app/auth/identity';
 import { StoredContact, saveContact, isNonceUsed, markNonceUsed } from '@/app/auth/contacts';
 import { isChildLocked } from '@/app/lib/child-lock';
+import Button from './Button';
 import SettingsCard from './SettingsCard';
 import { setContactStatus } from '@/app/lib/chats';
 import {
@@ -180,13 +181,10 @@ function MyCodeView({ identity, onContactAdded }: { identity: UserIdentity; onCo
           </div>
           {qrExpired && (
             <div className="absolute inset-0 flex flex-col items-center justify-center">
-              <button
-                onClick={generate}
-                className="bg-blue-600 hover:bg-blue-500 text-white text-sm font-semibold px-4 py-2 rounded-xl flex items-center gap-2 shadow-lg"
-              >
+              <Button onClick={generate} size="sm" className="shadow-lg">
                 <RefreshCw size={14} />
                 {t('addContact.regenerate')}
-              </button>
+              </Button>
             </div>
           )}
         </div>
@@ -227,16 +225,18 @@ function MyCodeView({ identity, onContactAdded }: { identity: UserIdentity; onCo
             <span className="text-2xl font-mono font-bold tracking-[0.3em] text-blue-300">
               {shortCode}
             </span>
-            <button
+            <Button
+              variant="ghost"
               onClick={async () => {
                 await navigator.clipboard.writeText(shortCode);
                 setCopied(true);
                 setTimeout(() => setCopied(false), 2000);
               }}
-              className="p-2 text-gray-500 hover:text-white hover:bg-gray-700 rounded-lg transition-all"
+              className="w-11 h-11 rounded-lg text-gray-500 hover:bg-gray-700 px-0"
+              aria-label={t('common.copy')}
             >
               {copied ? <Check size={16} className="text-green-400" /> : <Copy size={16} />}
-            </button>
+            </Button>
           </div>
         ) : null}
 
@@ -261,14 +261,16 @@ function MyCodeView({ identity, onContactAdded }: { identity: UserIdentity; onCo
         </p>
       </div>
 
-      <button
+      <Button
+        variant="ghost"
         onClick={generate}
         disabled={loading}
-        className="w-full flex items-center justify-center gap-2 py-2.5 text-sm text-gray-400 hover:text-white hover:bg-gray-800 rounded-xl transition-all disabled:opacity-50"
+        block
+        className="text-gray-400 hover:bg-gray-800 rounded-xl font-normal"
       >
         <RefreshCw size={14} />
         {t('addContact.generateNewCodes')}
-      </button>
+      </Button>
     </div>
   );
 }
@@ -497,14 +499,15 @@ function AddView({ identity, onContactAdded }: { identity: UserIdentity | null; 
                 <p className="text-xs text-red-300">{error}</p>
               </div>
             )}
-            <button
+            <Button
               onClick={handleShortCode}
               disabled={loading || shortCodeInput.replace(/\s/g, '').length < 6}
-              className="w-full bg-blue-600 hover:bg-blue-500 disabled:bg-gray-700 disabled:text-gray-500 text-white font-semibold py-3.5 rounded-xl transition-all flex items-center justify-center gap-2"
+              block
+              className="py-3.5"
             >
               {loading ? <Loader2 size={18} className="animate-spin" /> : <UserPlus size={18} />}
               {loading ? t('addContact.checking') : t('addContact.addContact')}
-            </button>
+            </Button>
           </motion.div>
         )}
 
@@ -524,19 +527,28 @@ function AddView({ identity, onContactAdded }: { identity: UserIdentity | null; 
             {scanning ? (
               <div className="relative rounded-2xl overflow-hidden border border-gray-700 bg-black">
                 <div id={scanRegionId} className="w-full" />
-                <button onClick={stopScanner}
-                  className="absolute top-2 right-2 p-2 bg-black/60 text-white rounded-full hover:bg-black/80 transition-colors z-10">
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  onClick={stopScanner}
+                  className="absolute top-2 right-2 bg-black/60 text-white hover:bg-black/80 z-10"
+                  aria-label={t('common.close')}
+                >
                   <X size={18} />
-                </button>
+                </Button>
               </div>
             ) : (
-              <button onClick={startScanner}
-                className="w-full flex flex-col items-center gap-3 py-10 bg-gray-800/60 border-2 border-dashed border-gray-700 rounded-2xl hover:border-blue-500/50 hover:bg-blue-500/5 transition-all">
+              <Button
+                variant="ghost"
+                onClick={startScanner}
+                block
+                className="flex-col gap-3 py-10 bg-gray-800/60 border-2 border-dashed border-gray-700 rounded-2xl hover:border-blue-500/50 hover:bg-blue-500/5 font-normal"
+              >
                 <div className="w-16 h-16 rounded-full bg-blue-500/15 flex items-center justify-center">
                   <Camera size={28} className="text-blue-400" />
                 </div>
                 <span className="text-sm font-medium text-gray-300">{t('addContact.openCamera')}</span>
-              </button>
+              </Button>
             )}
 
             {error && (
@@ -573,9 +585,9 @@ export function AddContactModal({ open, onClose, identity, onContactAdded }: Add
           <div className="flex items-center justify-between px-5 py-3">
             <Dialog.Title className="text-lg font-bold text-white">{t('addContact.title')}</Dialog.Title>
             <Dialog.Close asChild>
-              <button className="p-2 text-gray-400 hover:text-white hover:bg-white/10 rounded-full transition-all">
+              <Button variant="ghost" size="icon" aria-label={t('common.close')}>
                 <X size={20} />
-              </button>
+              </Button>
             </Dialog.Close>
           </div>
 

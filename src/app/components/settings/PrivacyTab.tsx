@@ -5,6 +5,7 @@ import { loadIdentity } from "@/app/auth/identity";
 import { loadBlocked, unblockContact, loadContacts } from "@/app/auth/contacts";
 import { loadUnknownPolicy, setUnknownPolicy, type UnknownPolicy } from "@/app/lib/menschen-unknown";
 import AppHeader from "../AppHeader";
+import Button from "../Button";
 import Toggle from "../Toggle";
 import SettingsCard from "../SettingsCard";
 
@@ -377,12 +378,9 @@ export default function PrivacyTab({ onBack, t, onOpenProfile, onOpenQRCode, onO
                       );
                     })}
                   </div>
-                  <button
-                    onClick={() => setCatPickerKey(null)}
-                    className="w-full mt-4 bg-blue-600 hover:bg-blue-500 text-white font-semibold py-3 rounded-xl transition-all"
-                  >
+                  <Button onClick={() => setCatPickerKey(null)} block className="mt-4">
                     {t('common.done')}
-                  </button>
+                  </Button>
                 </motion.div>
               </motion.div>
             )}
@@ -427,7 +425,9 @@ export default function PrivacyTab({ onBack, t, onOpenProfile, onOpenQRCode, onO
                           <div className="text-xs text-gray-500 font-mono">{id}</div>
                         </div>
                       </div>
-                      <button
+                      <Button
+                        variant="ghost"
+                        size="sm"
                         onClick={() => {
                           unblockContact(id);
                           setBlockedList(loadBlocked());
@@ -435,10 +435,10 @@ export default function PrivacyTab({ onBack, t, onOpenProfile, onOpenQRCode, onO
                           setPrivacyToast(true);
                           setTimeout(() => setPrivacyToast(false), 2500);
                         }}
-                        className="text-xs text-blue-400 font-medium hover:text-blue-300 px-3 py-1.5 bg-blue-600/10 hover:bg-blue-600/20 rounded-lg transition-colors"
+                        className="text-xs text-blue-400 hover:text-blue-300 bg-blue-600/10 hover:bg-blue-600/20"
                       >
                         {t('settings.unblock')}
-                      </button>
+                      </Button>
                     </div>
                   );
                 })}

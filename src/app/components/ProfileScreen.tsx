@@ -3,6 +3,7 @@ import { Camera, Copy, Check, User, Info, Phone, Mail, MapPin, Link as LinkIcon,
 import { motion, AnimatePresence } from "motion/react";
 import { useTranslation } from 'react-i18next';
 import { loadIdentity, isChildAccount } from "@/app/auth/identity";
+import Button from "./Button";
 import { loadFsk } from "@/app/auth/fsk";
 import AppHeader from "./AppHeader";
 
@@ -396,12 +397,14 @@ export default function ProfileScreen({ onBack, onOpenQRCode, onOpenSettings, on
               <Camera size={16} />
             </div>
             {profile.avatarBase64 && (
-              <button
+              <Button
+                variant="danger"
                 onClick={(e) => { e.stopPropagation(); update({ avatarBase64: null }); }}
-                className="absolute top-0 right-0 bg-red-600 p-1 rounded-full border-2 border-gray-900 text-white hover:bg-red-500 transition-colors"
+                className="absolute top-0 right-0 min-h-0 w-7 h-7 px-0 rounded-full border-2 border-gray-900"
+                aria-label={t('common.delete')}
               >
                 <X size={12} />
-              </button>
+              </Button>
             )}
             <input
               ref={fileInputRef}
@@ -418,13 +421,15 @@ export default function ProfileScreen({ onBack, onOpenQRCode, onOpenSettings, on
             <span className="text-blue-400 text-xs font-bold uppercase tracking-wider mb-1">{t('profile.yourId')}</span>
             <div className="flex items-center gap-3">
               <span className="text-2xl font-mono font-bold tracking-widest text-white">{uniqueId}</span>
-              <button
+              <Button
+                variant="ghost"
                 onClick={handleCopyId}
-                className="p-1.5 text-blue-400 hover:text-white hover:bg-blue-500/20 rounded-lg transition-colors"
+                className="w-11 h-11 rounded-lg px-0 text-blue-400 hover:bg-blue-500/20"
                 title={t('profile.copyId')}
+                aria-label={t('profile.copyId')}
               >
                 {copied ? <Check size={18} /> : <Copy size={18} />}
-              </button>
+              </Button>
             </div>
             <p className="text-xs text-gray-400 mt-2">{t('profile.idUnique')}</p>
           </div>
@@ -541,13 +546,15 @@ export default function ProfileScreen({ onBack, onOpenQRCode, onOpenSettings, on
 
               {/* Add address button */}
               {!showAddressForm && (
-                <button
+                <Button
+                  variant="ghost"
                   onClick={() => openAddAddress()}
-                  className="w-full flex items-center justify-center gap-2 py-3 bg-gray-800/50 border border-gray-700/50 border-dashed rounded-xl text-gray-400 hover:text-white hover:border-blue-500/50 hover:bg-blue-500/5 transition-all text-sm font-medium"
+                  block
+                  className="py-3 bg-gray-800/50 border border-gray-700/50 border-dashed text-gray-400 hover:text-white hover:border-blue-500/50 hover:bg-blue-500/5 font-medium"
                 >
                   <Plus size={16} />
                   {t('profile.addAddress')}
-                </button>
+                </Button>
               )}
 
               {/* Address form (inline) */}
@@ -629,14 +636,14 @@ export default function ProfileScreen({ onBack, onOpenQRCode, onOpenSettings, on
                           className="w-full bg-gray-900/50 border border-gray-700 rounded-xl px-3 py-2 text-white text-sm placeholder-gray-600 focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500 transition-all" />
                       </div>
 
-                      <button
+                      <Button
                         onClick={saveAddress}
                         disabled={!addressDraft.label.trim()}
-                        className="w-full bg-blue-600 hover:bg-blue-500 disabled:opacity-40 disabled:cursor-not-allowed text-white font-semibold py-2.5 rounded-xl transition-all flex items-center justify-center gap-2 text-sm"
+                        block
                       >
                         <Check size={16} />
                         {editingAddressIdx !== null ? t('common.save') : t('profile.addAddress')}
-                      </button>
+                      </Button>
                     </div>
                   </motion.div>
                 )}
@@ -680,13 +687,15 @@ export default function ProfileScreen({ onBack, onOpenQRCode, onOpenSettings, on
               })}
 
               {/* Add button */}
-              <button
+              <Button
+                variant="ghost"
                 onClick={() => setShowPlatformPicker(true)}
-                className="w-full flex items-center justify-center gap-2 py-3 bg-gray-800/50 border border-gray-700/50 border-dashed rounded-xl text-gray-400 hover:text-white hover:border-blue-500/50 hover:bg-blue-500/5 transition-all text-sm font-medium"
+                block
+                className="py-3 bg-gray-800/50 border border-gray-700/50 border-dashed text-gray-400 hover:text-white hover:border-blue-500/50 hover:bg-blue-500/5 font-medium"
               >
                 <Plus size={16} />
                 {t('profile.addSocial')}
-              </button>
+              </Button>
 
               {/* Platform Picker Modal */}
               <AnimatePresence>
@@ -760,13 +769,15 @@ export default function ProfileScreen({ onBack, onOpenQRCode, onOpenSettings, on
 
               {/* Add contact button */}
               {!showContactForm && (
-                <button
+                <Button
+                  variant="ghost"
                   onClick={openAddContact}
-                  className="w-full flex items-center justify-center gap-2 py-3 bg-gray-800/50 border border-gray-700/50 border-dashed rounded-xl text-gray-400 hover:text-white hover:border-blue-500/50 hover:bg-blue-500/5 transition-all text-sm font-medium"
+                  block
+                  className="py-3 bg-gray-800/50 border border-gray-700/50 border-dashed text-gray-400 hover:text-white hover:border-blue-500/50 hover:bg-blue-500/5 font-medium"
                 >
                   <Plus size={16} />
                   {t('profile.addContact')}
-                </button>
+                </Button>
               )}
 
               {/* Contact form (inline) */}
@@ -851,14 +862,14 @@ export default function ProfileScreen({ onBack, onOpenQRCode, onOpenSettings, on
                         />
                       </div>
 
-                      <button
+                      <Button
                         onClick={saveContact}
                         disabled={!contactDraft.value.trim()}
-                        className="w-full bg-blue-600 hover:bg-blue-500 disabled:opacity-40 disabled:cursor-not-allowed text-white font-semibold py-2.5 rounded-xl transition-all flex items-center justify-center gap-2 text-sm"
+                        block
                       >
                         <Check size={16} />
                         {editingContactIdx !== null ? t('common.save') : t('profile.addContact')}
-                      </button>
+                      </Button>
                     </div>
                   </motion.div>
                 )}
@@ -869,13 +880,14 @@ export default function ProfileScreen({ onBack, onOpenQRCode, onOpenSettings, on
 
           <div className="h-10"></div>
 
-          <button
+          <Button
             onClick={handleSave}
-            className="w-full bg-blue-600 hover:bg-blue-500 text-white font-semibold py-3.5 rounded-xl shadow-lg shadow-blue-600/20 active:scale-98 transition-all flex items-center justify-center gap-2 sticky bottom-6 z-10"
+            block
+            className="py-3.5 shadow-lg shadow-blue-600/20 active:scale-98 sticky bottom-6 z-10"
           >
             <Check size={20} />
             {t('common.save')}
-          </button>
+          </Button>
 
 
           <div className="h-10"></div>

@@ -1,6 +1,7 @@
 import { useCallback, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Calendar as CalendarIcon, Home } from "lucide-react";
+import Button from "./Button";
 import { EntityManagerRow } from "./EntityManagerSheet";
 
 // ── SpaceEventManagerSection ────────────────────────────────────────────────
@@ -197,7 +198,8 @@ export default function SpaceEventManagerSection({
         <div className="rounded-2xl border border-gray-700 bg-gray-800/50 p-4 space-y-3">
           <SpaceEventFormFields form={addForm} onChange={setAddForm} />
           <div className="flex gap-2">
-            <button
+            <Button
+              size="sm"
               onClick={() => {
                 if (!addForm.title.trim() || !addForm.eventDate) return;
                 onAddEvent({
@@ -212,19 +214,21 @@ export default function SpaceEventManagerSection({
                 setShowAddForm(false);
               }}
               disabled={!addForm.title.trim() || !addForm.eventDate}
-              className="flex-1 py-2 rounded-lg bg-blue-600 hover:bg-blue-500 disabled:bg-gray-700 disabled:text-gray-500 text-white text-sm font-semibold transition-colors"
+              className="flex-1"
             >
               {t("spaces.events.save")}
-            </button>
-            <button
+            </Button>
+            <Button
+              variant="secondary"
+              size="sm"
               onClick={() => {
                 setAddForm(EMPTY_FORM);
                 setShowAddForm(false);
               }}
-              className="px-4 py-2 rounded-lg bg-gray-700 hover:bg-gray-600 text-sm text-gray-200 transition-colors"
+              className="bg-gray-700 hover:bg-gray-600 text-gray-200"
             >
               {t("common.cancel")}
-            </button>
+            </Button>
           </div>
         </div>
       )}
@@ -299,7 +303,8 @@ function SpaceEventRow({ event, formatDate, onSave, onDelete }: SpaceEventRowPro
   const expanded = (
     <div className="space-y-3">
       <SpaceEventFormFields form={form} onChange={setForm} />
-      <button
+      <Button
+        size="sm"
         onClick={() => {
           if (!form.title.trim() || !form.eventDate) return;
           onSave({
@@ -312,10 +317,10 @@ function SpaceEventRow({ event, formatDate, onSave, onDelete }: SpaceEventRowPro
           });
         }}
         disabled={!form.title.trim() || !form.eventDate || !dirty}
-        className="w-full py-2 rounded-lg bg-blue-600 hover:bg-blue-500 disabled:bg-gray-700 disabled:text-gray-500 text-white text-sm font-semibold transition-colors"
+        block
       >
         {t("spaces.events.save")}
-      </button>
+      </Button>
     </div>
   );
 

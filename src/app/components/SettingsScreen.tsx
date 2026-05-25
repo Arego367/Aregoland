@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { Bell, Shield, ChevronRight, Smartphone, Trash2, Baby, Lock, X, HardDrive, Download, Upload, Check, Loader2, RefreshCw, AlertTriangle, FileText, Users, Calendar, LayoutGrid, LayoutDashboard, Globe, HeartHandshake, Euro, Info, Ban, Search } from "lucide-react";
 import * as AlertDialog from "@radix-ui/react-alert-dialog";
 import AppHeader from "./AppHeader";
+import Button from "./Button";
 import Toggle from "./Toggle";
 import SettingsCard from "./SettingsCard";
 import { loadIdentity } from "@/app/auth/identity";
@@ -676,17 +677,13 @@ function BackupSubmenu({ onBack, t, onOpenProfile, onOpenQRCode, onOpenSettings,
             </div>
           ) : (
             <div className="space-y-2">
-              <button
-                onClick={handleCreate}
-                disabled={creating || !password}
-                className="w-full bg-blue-600 hover:bg-blue-500 disabled:bg-gray-700 disabled:text-gray-500 text-white font-medium py-3 px-4 rounded-xl transition-colors flex items-center justify-center gap-2"
-              >
+              <Button onClick={handleCreate} disabled={creating || !password} block>
                 {creating ? (
                   <><Loader2 size={18} className="animate-spin" /> {t('settings.backupCreating')}</>
                 ) : (
                   <><Download size={18} /> {t('settings.backupCreateBtn')}</>
                 )}
-              </button>
+              </Button>
 
             </div>
           )}
@@ -770,17 +767,17 @@ function BackupSubmenu({ onBack, t, onOpenProfile, onOpenQRCode, onOpenSettings,
 
                   {importError && <p className="text-xs text-red-400 text-center">{importError}</p>}
 
-                  <button
+                  <Button
                     onClick={handleDecrypt}
                     disabled={decrypting || !importKey.trim() || !importAregolandId.trim()}
-                    className="w-full bg-blue-600 hover:bg-blue-500 disabled:bg-gray-700 disabled:text-gray-500 text-white font-medium py-3 px-4 rounded-xl transition-colors flex items-center justify-center gap-2"
+                    block
                   >
                     {decrypting ? (
                       <><span className="animate-spin">&#9696;</span> {t('settings.backupImportDecrypting')}</>
                     ) : (
                       <><Lock size={18} /> {t('settings.backupImportDecrypt')}</>
                     )}
-                  </button>
+                  </Button>
                 </div>
               )}
             </>
@@ -1152,16 +1149,13 @@ function DangerZoneResetAccount({ onResetAccount }: { onResetAccount?: () => voi
                 {t('settings.resetConfirmDesc')}
               </AlertDialog.Description>
               <div className="flex flex-col gap-2">
-                <button
-                  onClick={() => setStep('confirm2')}
-                  className="w-full bg-red-600 hover:bg-red-500 text-white font-semibold py-3 px-4 rounded-xl transition-colors"
-                >
+                <Button variant="danger" onClick={() => setStep('confirm2')} block>
                   {t('settings.resetConfirmBtn')}
-                </button>
+                </Button>
                 <AlertDialog.Cancel asChild>
-                  <button className="w-full bg-gray-800 hover:bg-gray-700 text-white font-medium py-3 px-4 rounded-xl transition-colors border border-gray-700">
+                  <Button variant="secondary" block className="border border-gray-700">
                     {t('common.cancel')}
-                  </button>
+                  </Button>
                 </AlertDialog.Cancel>
               </div>
             </>
@@ -1175,16 +1169,13 @@ function DangerZoneResetAccount({ onResetAccount }: { onResetAccount?: () => voi
                 {t('settings.resetConfirmFinalDesc')}
               </AlertDialog.Description>
               <div className="flex flex-col gap-2">
-                <button
-                  onClick={handleFinalConfirm}
-                  className="w-full bg-red-600 hover:bg-red-500 text-white font-semibold py-3 px-4 rounded-xl transition-colors"
-                >
+                <Button variant="danger" onClick={handleFinalConfirm} block>
                   {t('settings.resetConfirmFinalBtn')}
-                </button>
+                </Button>
                 <AlertDialog.Cancel asChild>
-                  <button className="w-full bg-gray-800 hover:bg-gray-700 text-white font-medium py-3 px-4 rounded-xl transition-colors border border-gray-700">
+                  <Button variant="secondary" block className="border border-gray-700">
                     {t('common.cancel')}
-                  </button>
+                  </Button>
                 </AlertDialog.Cancel>
               </div>
             </>
@@ -1211,16 +1202,13 @@ function DangerZoneResetAccount({ onResetAccount }: { onResetAccount?: () => voi
                 <p className="text-xs text-gray-500 text-center mb-4 font-mono break-all">{errorMsg}</p>
               )}
               <div className="flex flex-col gap-2">
-                <button
-                  onClick={handleFinalConfirm}
-                  className="w-full bg-red-600 hover:bg-red-500 text-white font-semibold py-3 px-4 rounded-xl transition-colors"
-                >
+                <Button variant="danger" onClick={handleFinalConfirm} block>
                   {t('common.retry') ?? 'Erneut versuchen'}
-                </button>
+                </Button>
                 <AlertDialog.Cancel asChild>
-                  <button className="w-full bg-gray-800 hover:bg-gray-700 text-white font-medium py-3 px-4 rounded-xl transition-colors border border-gray-700">
+                  <Button variant="secondary" block className="border border-gray-700">
                     {t('common.cancel')}
-                  </button>
+                  </Button>
                 </AlertDialog.Cancel>
               </div>
             </>

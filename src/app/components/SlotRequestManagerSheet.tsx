@@ -24,6 +24,7 @@
 import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { Calendar, Check, Clock, Inbox, Send, XCircle, ArrowRight, Undo2 } from "lucide-react";
+import Button from "./Button";
 import { EntityManagerSheet, EntityManagerRow } from "./EntityManagerSheet";
 import { loadIdentity } from "@/app/auth/identity";
 import {
@@ -296,24 +297,24 @@ function IncomingDetails({
 
       {isPending ? (
         <div className="flex flex-wrap gap-2">
-          <button
-            onClick={onChoose}
-            className="flex-1 min-w-[120px] flex items-center justify-center gap-1.5 px-3 py-2 bg-blue-600 hover:bg-blue-500 text-white rounded-lg text-xs font-bold transition-colors"
-          >
+          <Button size="sm" onClick={onChoose} className="flex-1 min-w-[120px] font-bold text-xs">
             <Check size={14} /> {t("calendar.slotRequestManager.accept")}
-          </button>
-          <button
+          </Button>
+          <Button
+            variant="secondary"
+            size="sm"
             onClick={onDecline}
-            className="flex-1 min-w-[100px] flex items-center justify-center gap-1.5 px-3 py-2 bg-gray-800 hover:bg-gray-700 text-rose-300 border border-gray-700 rounded-lg text-xs font-bold transition-colors"
+            className="flex-1 min-w-[100px] text-rose-300 border border-gray-700 font-bold text-xs"
           >
             <XCircle size={14} /> {t("calendar.slotRequestManager.decline")}
-          </button>
-          <button
+          </Button>
+          <Button
+            size="sm"
             onClick={onCounter}
-            className="flex-1 min-w-[140px] flex items-center justify-center gap-1.5 px-3 py-2 bg-amber-600/20 hover:bg-amber-600/30 text-amber-200 border border-amber-700/50 rounded-lg text-xs font-bold transition-colors"
+            className="flex-1 min-w-[140px] bg-amber-600/20 hover:bg-amber-600/30 text-amber-200 border border-amber-700/50 focus-visible:ring-amber-500 font-bold text-xs"
           >
             <ArrowRight size={14} /> {t("calendar.slotRequestManager.counter")}
-          </button>
+          </Button>
         </div>
       ) : (
         <ResolvedNote status={request.status} resolvedSlot={request.resolvedSlot} />
@@ -356,12 +357,15 @@ function OutgoingDetails({
       )}
 
       {isPending ? (
-        <button
+        <Button
+          variant="secondary"
+          size="sm"
           onClick={onWithdraw}
-          className="w-full flex items-center justify-center gap-1.5 px-3 py-2 bg-gray-800 hover:bg-gray-700 text-gray-300 border border-gray-700 rounded-lg text-xs font-bold transition-colors"
+          block
+          className="text-gray-300 border border-gray-700 font-bold text-xs"
         >
           <Undo2 size={14} /> {t("calendar.slotRequestManager.withdraw")}
-        </button>
+        </Button>
       ) : (
         <ResolvedNote status={entry.status} resolvedSlot={entry.responseSlot} />
       )}

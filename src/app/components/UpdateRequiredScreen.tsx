@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Download, RefreshCw } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { useVersionSync } from "@/app/lib/version-sync";
+import Button from "./Button";
 
 /**
  * Hard-Block bei Versions-Drift (Aufgabe 1261b).
@@ -58,16 +59,16 @@ export default function UpdateRequiredScreen() {
         {sub && (
           <p className="text-xs text-gray-500 mb-4 leading-relaxed">{sub}</p>
         )}
-        <button
+        <Button
           onClick={handleApply}
           disabled={applying}
           autoFocus
+          block
           aria-label={t("version.updateApplyAria")}
-          className="w-full min-h-[44px] bg-blue-600 hover:bg-blue-500 focus-visible:ring-2 focus-visible:ring-blue-300 focus-visible:outline-none disabled:opacity-60 text-white font-medium py-3 rounded-xl flex items-center justify-center gap-2"
         >
           <RefreshCw size={16} className={applying ? "animate-spin" : ""} aria-hidden="true" />
           {applying ? t("version.updateApplying") : t("version.updateRequiredCta")}
-        </button>
+        </Button>
       </div>
     </div>
   );

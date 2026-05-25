@@ -12,6 +12,7 @@ import { useState, useMemo, type FC } from "react";
 import { useTranslation } from "react-i18next";
 import { motion, AnimatePresence } from "motion/react";
 import { X, Trash2, UserPlus, Check, Lock } from "lucide-react";
+import Button from "./Button";
 import type { TaskList, TaskListInvitedMember } from "@/app/types";
 
 export interface TaskListEditorPatch {
@@ -209,35 +210,26 @@ const TaskListEditorModal: FC<Props> = ({
         <div className="flex items-center gap-2 mt-6">
           {initial && onDelete && !readOnly && (
             confirmDelete ? (
-              <button
-                onClick={onDelete}
-                className="px-4 py-3 rounded-xl bg-red-600 hover:bg-red-500 text-white text-sm font-semibold flex items-center gap-2"
-              >
+              <Button variant="danger" onClick={onDelete}>
                 <Trash2 size={16} /> {t("day.editorDeleteConfirm")}
-              </button>
+              </Button>
             ) : (
-              <button
+              <Button
+                variant="secondary"
                 onClick={() => setConfirmDelete(true)}
-                className="px-4 py-3 rounded-xl bg-gray-800 hover:bg-red-600/20 text-red-400 text-sm font-semibold flex items-center gap-2"
+                className="text-red-400 hover:bg-red-600/20"
               >
                 <Trash2 size={16} /> {t("day.editorDelete")}
-              </button>
+              </Button>
             )
           )}
           <div className="flex-1" />
-          <button
-            onClick={onClose}
-            className="px-4 py-3 rounded-xl bg-gray-800 hover:bg-gray-700 text-gray-300 text-sm font-semibold"
-          >
+          <Button variant="secondary" onClick={onClose} className="text-gray-300">
             {t("day.editorCancel")}
-          </button>
-          <button
-            onClick={handleSave}
-            disabled={!title.trim()}
-            className="px-4 py-3 rounded-xl bg-blue-600 hover:bg-blue-500 disabled:bg-gray-700 disabled:text-gray-500 text-white text-sm font-semibold"
-          >
+          </Button>
+          <Button onClick={handleSave} disabled={!title.trim()}>
             {t("day.editorSave")}
-          </button>
+          </Button>
         </div>
       </motion.div>
     </motion.div>

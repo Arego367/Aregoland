@@ -23,6 +23,7 @@ import { useTranslation } from "react-i18next";
 import { AnimatePresence } from "motion/react";
 import { ListOrdered, Upload, Download, ChevronsUpDown, Layers, Trash2 } from "lucide-react";
 import AppHeader from "../AppHeader";
+import Button from "../Button";
 import CollapsibleSection from "../CollapsibleSection";
 import {
   DAY_COLLAPSE_DEFAULT_KEY,
@@ -362,13 +363,10 @@ export default function CalendarSettingsTab({ onBack, onOpenProfile, onOpenQRCod
           >
             <div className="p-3 space-y-3">
               <p className="text-xs text-gray-400 leading-relaxed">{t('calendarSettings.icsExportDesc')}</p>
-              <button
-                onClick={() => setShowIcsExport(true)}
-                className="w-full px-4 py-3 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-medium text-sm transition-colors flex items-center justify-center gap-2"
-              >
+              <Button onClick={() => setShowIcsExport(true)} block>
                 <Download size={16} />
                 {t('calendarSettings.icsExportPick')}
-              </button>
+              </Button>
             </div>
           </AccordionSection>
 

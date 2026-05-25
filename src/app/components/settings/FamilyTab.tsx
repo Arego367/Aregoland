@@ -13,6 +13,7 @@ import {
 import QRCode from "qrcode";
 import { Html5Qrcode } from "html5-qrcode";
 import AppHeader from "../AppHeader";
+import Button from "../Button";
 import SettingsCard from "../SettingsCard";
 
 interface FamilyTabProps {
@@ -472,7 +473,7 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
                   </div>
                   <div className="absolute inset-0 bg-black/40 rounded-full flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity"><Camera size={24} className="text-white" /></div>
                   <div className="absolute bottom-0 right-0 bg-pink-600 p-1.5 rounded-full border-3 border-gray-900 text-white"><Camera size={12} /></div>
-                  {childAvatarBase64 && <button onClick={(e) => { e.stopPropagation(); setChildAvatarBase64(null); }} className="absolute top-0 right-0 bg-red-600 p-1 rounded-full border-2 border-gray-900 text-white hover:bg-red-500"><X size={10} /></button>}
+                  {childAvatarBase64 && <Button variant="danger" onClick={(e) => { e.stopPropagation(); setChildAvatarBase64(null); }} className="absolute top-0 right-0 min-h-0 w-7 h-7 px-0 rounded-full border-2 border-gray-900" aria-label="Avatar entfernen"><X size={10} /></Button>}
                   <input ref={childAvatarInputRef} type="file" accept="image/*" className="hidden" onChange={handleChildAvatarUpload} />
                 </div>
               </div>

@@ -21,6 +21,7 @@ import {
   type InstantiateOptions,
 } from "@/app/lib/room-task-templates";
 import { fanOutRoomTaskUpsert } from "@/app/lib/room-tasks";
+import Button from "./Button";
 import type { RoomTaskTemplate, RoomTaskTemplateItem } from "@/app/types";
 
 // ── RoomTaskTemplatesSection ───────────────────────────────────────────────
@@ -284,46 +285,55 @@ export default function RoomTaskTemplatesSection({
               </div>
               <div className="flex items-center gap-2 flex-wrap">
                 {canManage && (
-                  <button
+                  <Button
+                    size="sm"
                     onClick={() => setApplyingTemplateId(tpl.id)}
-                    className="px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-500 text-white text-xs font-semibold flex items-center gap-1.5 transition-colors"
+                    className="text-xs"
                   >
                     <PlayCircle size={14} />
                     {t("spaces.taskTemplates.apply")}
-                  </button>
+                  </Button>
                 )}
                 {canManage && (
-                  <button
+                  <Button
+                    variant="secondary"
+                    size="sm"
                     onClick={() => handleStartEdit(tpl)}
-                    className="px-3 py-1.5 rounded-lg bg-gray-700 hover:bg-gray-600 text-gray-100 text-xs font-semibold flex items-center gap-1.5 transition-colors"
+                    className="bg-gray-700 hover:bg-gray-600 text-gray-100 text-xs"
                   >
                     <Pencil size={14} />
                     {t("spaces.taskTemplates.edit")}
-                  </button>
+                  </Button>
                 )}
                 {canManage && confirmDeleteId !== tpl.id && (
-                  <button
+                  <Button
+                    variant="secondary"
+                    size="sm"
                     onClick={() => setConfirmDeleteId(tpl.id)}
-                    className="px-2 py-1.5 rounded-lg bg-gray-700 hover:bg-red-700 text-gray-300 hover:text-white text-xs transition-colors"
+                    className="bg-gray-700 hover:bg-red-700 text-gray-300 hover:text-white text-xs font-normal"
                     aria-label={t("spaces.taskTemplates.delete")}
                   >
                     <Trash2 size={14} />
-                  </button>
+                  </Button>
                 )}
                 {canManage && confirmDeleteId === tpl.id && (
                   <>
-                    <button
+                    <Button
+                      variant="danger"
+                      size="sm"
                       onClick={() => handleConfirmDelete(tpl.id)}
-                      className="px-2 py-1.5 rounded-lg bg-red-600 hover:bg-red-500 text-white text-xs font-semibold transition-colors"
+                      className="text-xs"
                     >
                       {t("spaces.taskTemplates.confirmDelete")}
-                    </button>
-                    <button
+                    </Button>
+                    <Button
+                      variant="secondary"
+                      size="sm"
                       onClick={() => setConfirmDeleteId(null)}
-                      className="px-2 py-1.5 rounded-lg bg-gray-700 hover:bg-gray-600 text-gray-200 text-xs transition-colors"
+                      className="bg-gray-700 hover:bg-gray-600 text-gray-200 text-xs font-normal"
                     >
                       {t("common.cancel")}
-                    </button>
+                    </Button>
                   </>
                 )}
               </div>
@@ -537,19 +547,17 @@ function TemplateFormCard({
       </div>
 
       <div className="flex gap-2 pt-1">
-        <button
-          onClick={onSave}
-          disabled={!canSave}
-          className="flex-1 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-500 disabled:bg-gray-700 disabled:text-gray-500 text-white text-xs font-semibold transition-colors"
-        >
+        <Button size="sm" onClick={onSave} disabled={!canSave} className="flex-1 text-xs">
           {isEditing ? t("spaces.taskTemplates.saveEdit") : t("spaces.taskTemplates.saveNew")}
-        </button>
-        <button
+        </Button>
+        <Button
+          variant="secondary"
+          size="sm"
           onClick={onCancel}
-          className="px-3 py-1.5 rounded-lg bg-gray-700 hover:bg-gray-600 text-gray-200 text-xs transition-colors"
+          className="bg-gray-700 hover:bg-gray-600 text-gray-200 text-xs font-normal"
         >
           {t("common.cancel")}
-        </button>
+        </Button>
       </div>
     </div>
   );
@@ -707,19 +715,17 @@ function ApplySheet({
         </div>
 
         <div className="flex gap-2 pt-1">
-          <button
-            onClick={handleApply}
-            disabled={!anchorDate}
-            className="flex-1 py-2 rounded-lg bg-blue-600 hover:bg-blue-500 disabled:bg-gray-700 disabled:text-gray-500 text-white text-sm font-semibold transition-colors"
-          >
+          <Button size="sm" onClick={handleApply} disabled={!anchorDate} className="flex-1">
             {t("spaces.taskTemplates.applyConfirm")}
-          </button>
-          <button
+          </Button>
+          <Button
+            variant="secondary"
+            size="sm"
             onClick={onClose}
-            className="px-3 py-2 rounded-lg bg-gray-700 hover:bg-gray-600 text-gray-200 text-sm transition-colors"
+            className="bg-gray-700 hover:bg-gray-600 text-gray-200 font-normal"
           >
             {t("common.cancel")}
-          </button>
+          </Button>
         </div>
       </div>
     </div>

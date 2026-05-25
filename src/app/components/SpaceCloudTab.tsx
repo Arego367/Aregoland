@@ -37,6 +37,7 @@ import {
   ArrowLeft, Undo2, History,
   Tag as TagIcon, Search,
 } from 'lucide-react';
+import Button from '@/app/components/Button';
 import FileVersionsSheet, { type VersionEntry } from '@/app/components/FileVersionsSheet';
 import FileTagsSheet from '@/app/components/FileTagsSheet';
 import type { SigningKey } from '@/app/auth/crypto';
@@ -1884,21 +1885,22 @@ export default function SpaceCloudTab({
               className="w-full px-4 py-3 bg-gray-900 border border-gray-700 rounded-lg text-white focus-visible:ring-2 focus-visible:ring-blue-500 focus:outline-none"
             />
             <div className="flex justify-between gap-2 mt-4 flex-wrap">
-              <button
+              <Button
+                variant="secondary"
                 onClick={() => void handleDecide('reject')}
                 disabled={busy === 'decide'}
-                className="px-4 py-2 bg-gray-700 hover:bg-gray-600 disabled:opacity-40 text-gray-100 rounded-lg font-medium focus-visible:ring-2 focus-visible:ring-blue-500 focus:outline-none min-h-[44px]"
+                className="bg-gray-700 hover:bg-gray-600 text-gray-100"
               >
                 {t('spaceCloud.deleteRequestReject')}
-              </button>
-              <button
+              </Button>
+              <Button
+                variant="danger"
                 onClick={() => void handleDecide('accept')}
                 disabled={busy === 'decide'}
-                className="px-4 py-2 bg-red-600 hover:bg-red-500 disabled:opacity-40 text-white rounded-lg font-medium focus-visible:ring-2 focus-visible:ring-blue-500 focus:outline-none min-h-[44px] inline-flex items-center gap-2"
               >
                 <Check size={14} aria-hidden="true" />
                 {t('spaceCloud.deleteRequestAccept')}
-              </button>
+              </Button>
             </div>
           </Dialog.Content>
         </Dialog.Portal>

@@ -15,6 +15,7 @@ import {
   PIN_MIN_DIGITS,
 } from "@/app/auth/app-lock";
 import AppHeader from "../AppHeader";
+import Button from "../Button";
 import Toggle from "../Toggle";
 import SettingsCard from "../SettingsCard";
 import { useTranslation } from "react-i18next";
@@ -319,25 +320,21 @@ export default function AppLockTab({ onBack, onOpenProfile, onOpenQRCode, onOpen
               )}
 
               <div className="flex gap-2 mt-2">
-                <button
-                  type="button"
+                <Button
+                  variant="secondary"
                   onClick={() => {
                     setPinSetupOpen(false);
                     setPinValue("");
                     setPinValue2("");
                     setPinError(null);
                   }}
-                  className="flex-1 px-4 py-2 bg-gray-800 hover:bg-gray-700 rounded-lg min-h-[44px] focus-visible:ring-2 focus-visible:ring-blue-400 focus-visible:outline-none"
+                  className="flex-1"
                 >
                   Abbrechen
-                </button>
-                <button
-                  type="button"
-                  onClick={() => void savePin()}
-                  className="flex-1 px-4 py-2 bg-blue-600 hover:bg-blue-500 rounded-lg font-medium min-h-[44px] focus-visible:ring-2 focus-visible:ring-blue-300 focus-visible:outline-none"
-                >
+                </Button>
+                <Button onClick={() => void savePin()} className="flex-1">
                   Speichern
-                </button>
+                </Button>
               </div>
             </motion.div>
           </motion.div>

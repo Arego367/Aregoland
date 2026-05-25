@@ -11,6 +11,7 @@ import {
   X,
 } from 'lucide-react';
 import AppHeader from './AppHeader';
+import Button from './Button';
 import { loadIdentity } from '@/app/auth/identity';
 import {
   type WeatherLocation,
@@ -449,27 +450,18 @@ export default function WeatherScreen({
             <h2 className="text-xl font-bold text-gray-100 mb-2">{t('weather.empty.title')}</h2>
             <p className="text-sm text-gray-400 mb-6 leading-relaxed">{t('weather.empty.body')}</p>
             <div className="space-y-2">
-              <button
-                onClick={() => openSearch('home')}
-                className="w-full flex items-center justify-center gap-2 px-4 py-3 bg-blue-600 hover:bg-blue-500 text-white rounded-xl min-h-[44px] focus-visible:ring-2 focus-visible:ring-blue-500"
-              >
+              <Button onClick={() => openSearch('home')} block>
                 <Home size={18} aria-hidden="true" />
                 {t('weather.chooseHome')}
-              </button>
-              <button
-                onClick={() => openSearch('manual')}
-                className="w-full flex items-center justify-center gap-2 px-4 py-3 bg-gray-800 hover:bg-gray-700 text-gray-100 rounded-xl min-h-[44px] focus-visible:ring-2 focus-visible:ring-blue-500"
-              >
+              </Button>
+              <Button variant="secondary" onClick={() => openSearch('manual')} block className="text-gray-100">
                 <MapPin size={18} aria-hidden="true" />
                 {t('weather.addByCity')}
-              </button>
-              <button
-                onClick={() => void useGps()}
-                className="w-full flex items-center justify-center gap-2 px-4 py-3 bg-gray-800 hover:bg-gray-700 text-gray-100 rounded-xl min-h-[44px] focus-visible:ring-2 focus-visible:ring-blue-500"
-              >
+              </Button>
+              <Button variant="secondary" onClick={() => void useGps()} block className="text-gray-100">
                 <Locate size={18} aria-hidden="true" />
                 {t('weather.useGps')}
-              </button>
+              </Button>
             </div>
             <p className="text-xs text-gray-500 mt-6 leading-relaxed">{t('weather.privacyNote')}</p>
           </div>

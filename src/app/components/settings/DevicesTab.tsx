@@ -33,6 +33,7 @@ import {
 } from "@/app/auth/identity";
 import { clearOwnCache } from "@/app/lib/cloud-file-cache";
 import AppHeader from "../AppHeader";
+import Button from "../Button";
 import SettingsCard from "../SettingsCard";
 
 // Aufgabe 1175b: einmalig dismissbarer Hinweis-Banner „Always-Online-Empfehlung"
@@ -539,17 +540,18 @@ export default function DevicesTab({ onBack, onNavigateFsk, onOpenProfile, onOpe
                                   </AlertDialog.Description>
                                   <div className="flex gap-2">
                                     <AlertDialog.Action asChild>
-                                      <button
+                                      <Button
+                                        variant="danger"
                                         onClick={() => removeDevice(device)}
-                                        className="flex-1 bg-red-600 hover:bg-red-500 text-white font-medium py-3 rounded-xl"
+                                        className="flex-1"
                                       >
                                         Entfernen
-                                      </button>
+                                      </Button>
                                     </AlertDialog.Action>
                                     <AlertDialog.Cancel asChild>
-                                      <button className="flex-1 bg-gray-800 hover:bg-gray-700 text-white font-medium py-3 rounded-xl border border-gray-700">
+                                      <Button variant="secondary" className="flex-1 border border-gray-700">
                                         Abbrechen
-                                      </button>
+                                      </Button>
                                     </AlertDialog.Cancel>
                                   </div>
                                 </AlertDialog.Content>
@@ -748,16 +750,13 @@ export default function DevicesTab({ onBack, onNavigateFsk, onOpenProfile, onOpe
                       „{label}" — die Aregoland-ID wird sofort gesperrt. Beim nächsten Online-Gehen räumt sich das Gerät auf, alle lokalen Daten werden gelöscht. Andere Geräte bleiben unberührt, dein Abo läuft weiter, EUDI bleibt verknüpft.
                     </AlertDialog.Description>
                     <div className="flex flex-col gap-2">
-                      <button
-                        onClick={() => setStolenStage(2)}
-                        className="w-full bg-red-600 hover:bg-red-500 text-white font-semibold py-3 px-4 rounded-xl transition-colors"
-                      >
+                      <Button variant="danger" onClick={() => setStolenStage(2)} block>
                         Weiter
-                      </button>
+                      </Button>
                       <AlertDialog.Cancel asChild>
-                        <button className="w-full bg-gray-800 hover:bg-gray-700 text-white font-medium py-3 px-4 rounded-xl transition-colors border border-gray-700">
+                        <Button variant="secondary" block className="border border-gray-700">
                           Abbrechen
-                        </button>
+                        </Button>
                       </AlertDialog.Cancel>
                     </div>
                   </>
@@ -775,21 +774,14 @@ export default function DevicesTab({ onBack, onNavigateFsk, onOpenProfile, onOpe
                     <p className="text-xs text-red-400 text-center mb-4 font-mono break-all">{stolenError}</p>
                   )}
                   <div className="flex flex-col gap-2">
-                    <button
-                      onClick={confirmStolen}
-                      disabled={busy}
-                      className="w-full bg-red-600 hover:bg-red-500 disabled:opacity-50 text-white font-semibold py-3 px-4 rounded-xl transition-colors flex items-center justify-center gap-2"
-                    >
+                    <Button variant="danger" onClick={confirmStolen} disabled={busy} block>
                       {busy && <Loader2 size={16} className="animate-spin" />}
                       Als geklaut melden
-                    </button>
+                    </Button>
                     <AlertDialog.Cancel asChild>
-                      <button
-                        disabled={busy}
-                        className="w-full bg-gray-800 hover:bg-gray-700 disabled:opacity-50 text-white font-medium py-3 px-4 rounded-xl transition-colors border border-gray-700"
-                      >
+                      <Button variant="secondary" disabled={busy} block className="border border-gray-700">
                         Abbrechen
-                      </button>
+                      </Button>
                     </AlertDialog.Cancel>
                   </div>
                 </>

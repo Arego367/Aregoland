@@ -10,6 +10,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { motion } from "motion/react";
 import { Download, X, Check, FileText, Calendar, Cake, Timer, Share2 } from "lucide-react";
+import Button from "./Button";
 import {
   generateIcs,
   presetRange,
@@ -228,12 +229,9 @@ export default function IcsExportModal({ onClose }: Props) {
             <p className="text-sm text-gray-400 max-w-xs">
               {done === "shared" ? t("calendar.icsExportDoneShared") : t("calendar.icsExportDoneDownloaded")}
             </p>
-            <button
-              onClick={onClose}
-              className="mt-2 px-6 py-2.5 rounded-xl bg-blue-600 text-white font-bold text-sm hover:bg-blue-500"
-            >
+            <Button onClick={onClose} className="mt-2 px-6 font-bold">
               {t("common.close")}
-            </button>
+            </Button>
           </div>
         </motion.div>
       </motion.div>
@@ -370,14 +368,10 @@ export default function IcsExportModal({ onClose }: Props) {
         </p>
 
         {/* ── Aktion ─────────────────────────────────────────────────────── */}
-        <button
-          onClick={handleExport}
-          disabled={!canExport || generating}
-          className="w-full py-3 rounded-xl bg-blue-600 text-white font-bold text-sm hover:bg-blue-500 transition-colors disabled:opacity-40 disabled:cursor-not-allowed flex items-center justify-center gap-2"
-        >
+        <Button onClick={handleExport} disabled={!canExport || generating} block className="font-bold">
           <Share2 size={16} />
           {generating ? t("calendar.icsExportGenerating") : t("calendar.icsExportBtn")}
-        </button>
+        </Button>
       </motion.div>
     </motion.div>
   );

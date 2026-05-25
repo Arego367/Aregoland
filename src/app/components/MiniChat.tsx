@@ -23,6 +23,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { MessageSquare, Send, ExternalLink, UsersRound } from "lucide-react";
+import Button from "./Button";
 import { loadHistory, saveHistory, type StoredMessage } from "@/app/lib/chats";
 
 const HISTORY_EVENT = "aregoland-chat-history-changed";
@@ -280,15 +281,14 @@ export default function MiniChat({
           placeholder={t("day.miniChatPlaceholder")}
           className="flex-1 bg-gray-800 border border-gray-700 rounded-md px-2 py-1 text-[12px] text-white placeholder:text-gray-500 outline-none focus:border-blue-500"
         />
-        <button
-          type="button"
+        <Button
           onClick={handleSend}
           disabled={!input.trim()}
           aria-label={t("day.miniChatSend")}
-          className="p-1.5 rounded-md bg-blue-600 hover:bg-blue-500 disabled:opacity-40 disabled:cursor-not-allowed text-white transition-colors"
+          className="w-9 h-9 min-h-0 rounded-md px-0"
         >
           <Send size={13} />
-        </button>
+        </Button>
       </div>
     </div>
   );

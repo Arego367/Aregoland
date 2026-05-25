@@ -10,6 +10,7 @@ import { useState, useEffect } from "react";
 import { useTranslation } from "react-i18next";
 import * as Dialog from "@radix-ui/react-dialog";
 import { X, Plus, Trash2, Calendar, Clock, UserPlus, Send, Inbox } from "lucide-react";
+import Button from "./Button";
 import { loadContacts, type StoredContact } from "@/app/auth/contacts";
 import { loadIdentity } from "@/app/auth/identity";
 import { addSlotOutboxEntry } from "@/app/lib/slot-requests";
@@ -266,19 +267,12 @@ export default function SlotRequestForm({ presetRecipient, outboxTotal = 0, outb
           </div>
 
           <div className="sticky bottom-0 bg-gray-900/95 backdrop-blur border-t border-gray-800 p-4 flex gap-2">
-            <button
-              onClick={onClose}
-              className="flex-1 px-4 py-2.5 bg-gray-800 hover:bg-gray-700 text-white rounded-xl font-medium border border-gray-700 transition-colors"
-            >
+            <Button variant="secondary" onClick={onClose} className="flex-1 border border-gray-700">
               {t("common.cancel")}
-            </button>
-            <button
-              onClick={handleSend}
-              disabled={!canSend || sending}
-              className="flex-1 flex items-center justify-center gap-2 px-4 py-2.5 bg-blue-600 hover:bg-blue-500 disabled:opacity-50 disabled:cursor-not-allowed text-white rounded-xl font-semibold transition-colors"
-            >
+            </Button>
+            <Button onClick={handleSend} disabled={!canSend || sending} className="flex-1">
               <Send size={16} /> {t("calendar.slotRequest.send")}
-            </button>
+            </Button>
           </div>
         </Dialog.Content>
       </Dialog.Portal>

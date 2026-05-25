@@ -7,6 +7,7 @@ import {
 } from "lucide-react";
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
 import AppHeader from "./AppHeader";
+import Button from "./Button";
 import { AddContactModal } from "./AddContactModal";
 import { MenschenTabEditor } from "./MenschenTabEditor";
 import { ImageWithFallback } from "@/app/components/ImageWithFallback";
@@ -371,13 +372,15 @@ export default function MenschenScreen({
               className="w-full pl-9 pr-9 py-2 text-sm bg-gray-800 text-white placeholder-gray-500 border border-gray-700 focus:border-blue-500 focus:outline-none rounded-xl transition-colors"
             />
             {searchActive && (
-              <button
+              <Button
+                variant="ghost"
+                size="icon"
                 onClick={() => setSearchQuery("")}
                 aria-label={t("menschen.search.clear")}
-                className="absolute right-2 top-1/2 -translate-y-1/2 p-1 text-gray-400 hover:text-white hover:bg-white/10 rounded-full transition-colors"
+                className="absolute right-2 top-1/2 -translate-y-1/2 w-7 h-7 text-gray-400"
               >
                 <X size={14} />
-              </button>
+              </Button>
             )}
           </div>
         </div>
@@ -614,13 +617,15 @@ function MenschenMenu({
   return (
     <DropdownMenu.Root>
       <DropdownMenu.Trigger asChild>
-        <button
+        <Button
+          variant="ghost"
+          size="icon"
           title={t("menschen.menu.title")}
           aria-label={t("menschen.menu.title")}
-          className="p-2 text-gray-300 hover:text-white hover:bg-white/10 rounded-full transition-colors min-w-[44px] min-h-[44px] flex items-center justify-center focus-visible:ring-2 focus-visible:ring-blue-500"
+          className="text-gray-300"
         >
           <MoreVertical size={18} />
-        </button>
+        </Button>
       </DropdownMenu.Trigger>
       <DropdownMenu.Portal>
         <DropdownMenu.Content
@@ -997,9 +1002,9 @@ function NewGroupModal({
       >
         <header className="px-4 py-3 flex items-center justify-between border-b border-gray-800">
           <h3 className="text-base font-bold text-white">{t("menschen.newGroup.title")}</h3>
-          <button onClick={onClose} className="p-1.5 text-gray-400 hover:text-white hover:bg-white/10 rounded-full">
+          <Button variant="ghost" size="icon" onClick={onClose} className="text-gray-400" aria-label={t("common.close")}>
             <X size={20} />
-          </button>
+          </Button>
         </header>
         <div className="px-4 py-3 border-b border-gray-800">
           <label className="text-xs font-semibold text-gray-400 uppercase tracking-wider">
@@ -1046,19 +1051,12 @@ function NewGroupModal({
           })}
         </ul>
         <footer className="px-4 py-3 border-t border-gray-800 flex gap-2">
-          <button
-            onClick={onClose}
-            className="flex-1 py-2.5 bg-gray-800 hover:bg-gray-700 text-white rounded-xl font-medium text-sm"
-          >
+          <Button variant="secondary" onClick={onClose} className="flex-1">
             {t("common.cancel")}
-          </button>
-          <button
-            onClick={handleCreate}
-            disabled={!name.trim()}
-            className="flex-1 py-2.5 bg-blue-600 hover:bg-blue-500 disabled:bg-gray-700 disabled:text-gray-500 text-white rounded-xl font-medium text-sm"
-          >
+          </Button>
+          <Button onClick={handleCreate} disabled={!name.trim()} className="flex-1">
             {t("menschen.newGroup.create")}
-          </button>
+          </Button>
         </footer>
       </div>
     </div>

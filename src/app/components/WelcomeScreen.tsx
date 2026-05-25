@@ -1,6 +1,7 @@
 import { motion, AnimatePresence } from "motion/react";
 import { MessageCircle, ArrowRight, UserPlus, History, ShieldAlert, ChevronLeft, Camera, Loader2, ChevronDown, ShieldCheck, Smartphone, HardDrive, Lock, Check, Users, Fingerprint } from "lucide-react";
 import { useState, useRef, useEffect, useCallback } from "react";
+import Button from "./Button";
 import { decodeChildLinkPayload, createChildIdentity, recoverByEudiHash, addThisDeviceToEudi, replaceDeviceOnEudi, defaultDeviceName, shouldUseAndroidKeystore, type RecoverFoundResult, type LinkedDevice } from "@/app/auth/identity";
 import { isWebAuthnAvailable } from "@/app/auth/crypto";
 import { readBackupFile, decryptBackup, restoreBackup, type BackupFileInfo } from "@/app/lib/backup";
@@ -263,30 +264,34 @@ export default function WelcomeScreen({ onGetStarted }: WelcomeScreenProps) {
               transition={{ delay: 0.5, duration: 0.6 }}
               className="w-full space-y-3"
             >
-              <button
+              <Button
                 onClick={onGetStarted}
-                className="w-full group bg-blue-600 hover:bg-blue-500 text-white font-semibold py-4 px-6 rounded-2xl transition-all flex items-center justify-center gap-3 cursor-pointer shadow-lg shadow-blue-600/25 active:scale-98"
+                size="lg"
+                block
+                className="group py-4 rounded-2xl shadow-lg shadow-blue-600/25 active:scale-98"
               >
                 <span className="text-lg">{t('welcome.getStarted')}</span>
                 <ArrowRight size={20} className="group-hover:translate-x-1 transition-transform" />
-              </button>
+              </Button>
 
               <div className="flex gap-3">
-                <button
+                <Button
+                  variant="ghost"
                   onClick={() => setView("restore")}
-                  className="flex-1 group bg-white/10 hover:bg-white/15 text-white font-semibold py-3 px-3 rounded-2xl transition-all flex items-center justify-center gap-2 cursor-pointer border border-white/5 backdrop-blur-md active:scale-98"
+                  className="flex-1 bg-white/10 hover:bg-white/15 text-white rounded-2xl border border-white/5 backdrop-blur-md active:scale-98 py-3"
                 >
                   <History size={18} className="text-blue-300" />
                   <span className="text-sm">{t('welcome.restore')}</span>
-                </button>
+                </Button>
 
-                <button
+                <Button
+                  variant="ghost"
                   onClick={() => setView("child")}
-                  className="flex-1 group bg-white/10 hover:bg-white/15 text-white font-semibold py-3 px-3 rounded-2xl transition-all flex items-center justify-center gap-2 cursor-pointer border border-white/5 backdrop-blur-md active:scale-98"
+                  className="flex-1 bg-white/10 hover:bg-white/15 text-white rounded-2xl border border-white/5 backdrop-blur-md active:scale-98 py-3"
                 >
                   <UserPlus size={18} className="text-gray-300" />
                   <span className="text-sm">{t('welcome.addChild')}</span>
-                </button>
+                </Button>
               </div>
             </motion.div>
           </motion.div>
@@ -302,12 +307,15 @@ export default function WelcomeScreen({ onGetStarted }: WelcomeScreenProps) {
             className="z-10 flex flex-col h-full w-full max-w-md pt-8 pb-8 px-6"
           >
             <div className="flex items-center gap-4 mb-6">
-              <button
+              <Button
+                variant="ghost"
+                size="icon"
                 onClick={() => { setView("welcome"); setEudiError(null); }}
-                className="p-2 -ml-2 text-gray-400 hover:text-white hover:bg-white/10 rounded-full transition-all"
+                className="-ml-2 text-gray-400"
+                aria-label={t('common.back')}
               >
                 <ChevronLeft size={28} />
-              </button>
+              </Button>
               <h2 className="text-2xl font-bold text-white">{t('welcome.restoreAccount')}</h2>
             </div>
 
@@ -407,14 +415,14 @@ export default function WelcomeScreen({ onGetStarted }: WelcomeScreenProps) {
                     </button>
                   )}
 
-                  <button
+                  <Button
                     onClick={handleAddThisDevice}
                     disabled={decisionPending}
-                    className="w-full bg-blue-600 hover:bg-blue-500 disabled:opacity-40 text-white font-medium py-3 px-4 rounded-xl flex items-center justify-center gap-2"
+                    block
                   >
                     {decisionPending ? <Loader2 size={16} className="animate-spin" /> : <Smartphone size={16} />}
                     Dieses Gerät hinzufügen
-                  </button>
+                  </Button>
 
                   <div className="pt-2 border-t border-gray-700/60 space-y-2">
                     <p className="text-xs text-gray-500 uppercase tracking-wider px-1">Bestehendes Gerät ablösen</p>
@@ -443,22 +451,26 @@ export default function WelcomeScreen({ onGetStarted }: WelcomeScreenProps) {
                     <p className="text-sm text-red-400">{decisionError}</p>
                   )}
 
-                  <button
+                  <Button
+                    variant="ghost"
                     onClick={() => { setEudiExisting(null); setDecisionError(null); }}
-                    className="w-full text-sm text-gray-400 hover:text-white py-2"
+                    block
+                    className="text-gray-400"
                   >
                     Abbrechen
-                  </button>
+                  </Button>
                 </motion.div>
               )}
             </div>
 
             {/* Bestaetigen Button */}
             {!eudiExisting && (
-              <button
+              <Button
                 onClick={handleRecoverWithEudiHash}
                 disabled={!eudiHash.trim() || eudiRecovering}
-                className="w-full mt-6 bg-blue-600 hover:bg-blue-500 disabled:opacity-40 disabled:cursor-not-allowed text-white font-bold py-4 px-6 rounded-xl transition-all flex items-center justify-center gap-3 shadow-lg shadow-blue-600/25 active:scale-98"
+                size="lg"
+                block
+                className="mt-6 py-4 font-bold shadow-lg shadow-blue-600/25 active:scale-98"
               >
                 {eudiRecovering ? (
                   <>
@@ -471,7 +483,7 @@ export default function WelcomeScreen({ onGetStarted }: WelcomeScreenProps) {
                     <span>{t('welcome.restoreAccount')}</span>
                   </>
                 )}
-              </button>
+              </Button>
             )}
           </motion.div>
         )}
@@ -486,12 +498,15 @@ export default function WelcomeScreen({ onGetStarted }: WelcomeScreenProps) {
             className="z-10 flex flex-col h-full w-full max-w-md pt-8 pb-8 px-6"
           >
             <div className="flex items-center gap-4 mb-6">
-              <button
+              <Button
+                variant="ghost"
+                size="icon"
                 onClick={() => { setView("welcome"); setChildError(null); stopChildScanner(); }}
-                className="p-2 -ml-2 text-gray-400 hover:text-white hover:bg-white/10 rounded-full transition-all"
+                className="-ml-2 text-gray-400"
+                aria-label={t('common.back')}
               >
                 <ChevronLeft size={28} />
-              </button>
+              </Button>
               <h2 className="text-2xl font-bold text-white">{t('welcome.setupChildProfile')}</h2>
             </div>
 
@@ -508,12 +523,14 @@ export default function WelcomeScreen({ onGetStarted }: WelcomeScreenProps) {
               {childScanActive && (
                 <div className="space-y-3">
                   <div id="child-scan-region" className="w-full rounded-xl overflow-hidden" />
-                  <button
+                  <Button
+                    variant="secondary"
                     onClick={stopChildScanner}
-                    className="w-full bg-gray-700 hover:bg-gray-600 text-gray-300 font-medium py-2.5 rounded-xl transition-colors text-sm"
+                    block
+                    className="bg-gray-700 hover:bg-gray-600 text-gray-300 font-medium"
                   >
                     {t('common.cancel')}
-                  </button>
+                  </Button>
                 </div>
               )}
 
@@ -527,17 +544,19 @@ export default function WelcomeScreen({ onGetStarted }: WelcomeScreenProps) {
             </div>
 
             {!childScanActive && (
-              <button
+              <Button
                 onClick={startChildScanner}
                 disabled={childCreating}
-                className="w-full mt-4 bg-pink-600 hover:bg-pink-500 disabled:opacity-40 disabled:cursor-not-allowed text-white font-bold py-4 px-6 rounded-xl transition-all flex items-center justify-center gap-3 shadow-lg shadow-pink-600/25 active:scale-98"
+                size="lg"
+                block
+                className="mt-4 py-4 font-bold bg-pink-600 hover:bg-pink-500 focus-visible:ring-pink-500 shadow-lg shadow-pink-600/25 active:scale-98"
               >
                 {childCreating ? (
                   <><Loader2 size={20} className="animate-spin" /><span>{t('common.loading')}</span></>
                 ) : (
                   <><Camera size={20} /><span>{t('welcome.scanQRButton')}</span></>
                 )}
-              </button>
+              </Button>
             )}
           </motion.div>
         )}
@@ -627,9 +646,11 @@ function BackupFileImport({ t, onRestored }: { t: (k: string, o?: Record<string,
       </div>
 
       {/* Backup-Datei Button */}
-      <button
+      <Button
+        variant="ghost"
         onClick={() => setExpanded(!expanded)}
-        className="w-full flex items-center gap-3 p-4 bg-gray-800/50 backdrop-blur-md border border-gray-700/50 rounded-2xl hover:bg-gray-800 transition-colors"
+        block
+        className="gap-3 p-4 bg-gray-800/50 backdrop-blur-md border border-gray-700/50 rounded-2xl hover:bg-gray-800 font-medium justify-start text-left"
       >
         <div className="p-2 bg-cyan-500/20 rounded-lg">
           <HardDrive size={20} className="text-cyan-400" />
@@ -639,7 +660,7 @@ function BackupFileImport({ t, onRestored }: { t: (k: string, o?: Record<string,
           <span className="text-xs text-gray-500">{t('settings.backupImportDesc')}</span>
         </div>
         <ChevronDown size={16} className={`text-gray-500 transition-transform ${expanded ? 'rotate-180' : ''}`} />
-      </button>
+      </Button>
 
       {expanded && (
         <motion.div initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: 'auto' }} className="space-y-3 overflow-hidden">
@@ -651,13 +672,15 @@ function BackupFileImport({ t, onRestored }: { t: (k: string, o?: Record<string,
           ) : (
             <>
               <input ref={fileRef} type="file" accept=".aregoland" onChange={handleFile} className="hidden" />
-              <button
+              <Button
+                variant="ghost"
                 onClick={() => fileRef.current?.click()}
-                className="w-full border-2 border-dashed border-gray-600 hover:border-cyan-500 rounded-2xl p-4 text-center transition-colors"
+                block
+                className="flex-col gap-1 border-2 border-dashed border-gray-600 hover:border-cyan-500 hover:bg-transparent rounded-2xl p-4"
               >
-                <HardDrive size={20} className="text-gray-400 mx-auto mb-1" />
+                <HardDrive size={20} className="text-gray-400" />
                 <span className="text-sm text-gray-400">{t('settings.backupImportSelectFile')}</span>
-              </button>
+              </Button>
 
               {file && (
                 <div className="space-y-3">
@@ -682,14 +705,15 @@ function BackupFileImport({ t, onRestored }: { t: (k: string, o?: Record<string,
                     className="w-full px-4 py-3 rounded-xl bg-gray-800/80 border border-gray-700 text-white placeholder-gray-500 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
                   />
                   {error && <p className="text-xs text-red-400">{error}</p>}
-                  <button
+                  <Button
                     onClick={handleDecrypt}
                     disabled={decrypting || !importKey.trim() || !importAregolandId.trim()}
-                    className="w-full bg-cyan-600 hover:bg-cyan-500 disabled:opacity-40 text-white font-medium py-3 px-4 rounded-xl transition-colors flex items-center justify-center gap-2"
+                    block
+                    className="bg-cyan-600 hover:bg-cyan-500 focus-visible:ring-cyan-500"
                   >
                     {decrypting ? <Loader2 size={18} className="animate-spin" /> : <Lock size={18} />}
                     <span>{decrypting ? t('settings.backupImportDecrypting') : t('settings.backupImportDecrypt')}</span>
-                  </button>
+                  </Button>
                 </div>
               )}
             </>

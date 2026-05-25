@@ -30,6 +30,7 @@ import {
   UserPlus,
   X,
 } from "lucide-react";
+import Button from "./Button";
 import { EntityManagerSheet, EntityManagerRow } from "./EntityManagerSheet";
 import TaskEditorModal, {
   type TaskEditorPatch,
@@ -185,19 +186,12 @@ const ListInlineForm: FC<ListInlineFormProps> = ({
         </div>
       )}
       <div className="flex items-center justify-end gap-2">
-        <button
-          onClick={onCancel}
-          className="px-3 py-2 rounded-lg bg-gray-800 hover:bg-gray-700 text-gray-300 text-sm font-semibold"
-        >
+        <Button variant="secondary" size="sm" onClick={onCancel} className="text-gray-300">
           {t("day.editorCancel")}
-        </button>
-        <button
-          onClick={submit}
-          disabled={!title.trim()}
-          className="px-3 py-2 rounded-lg bg-blue-600 hover:bg-blue-500 disabled:bg-gray-700 disabled:text-gray-500 text-white text-sm font-semibold"
-        >
+        </Button>
+        <Button size="sm" onClick={submit} disabled={!title.trim()}>
           {t("day.editorSave")}
-        </button>
+        </Button>
       </div>
     </div>
   );
@@ -505,12 +499,9 @@ const ListExpanded: FC<ListExpandedProps> = ({
 
       {!readOnly && (titleDirty || membersDirty) && (
         <div className="flex justify-end">
-          <button
-            onClick={handleSaveMeta}
-            className="px-3 py-2 rounded-lg bg-blue-600 hover:bg-blue-500 text-white text-sm font-semibold"
-          >
+          <Button size="sm" onClick={handleSaveMeta}>
             {t("day.editorSave")}
-          </button>
+          </Button>
         </div>
       )}
 
@@ -542,13 +533,15 @@ const ListExpanded: FC<ListExpandedProps> = ({
             placeholder={t("day.itemPlaceholder")}
             className="flex-1 px-3 py-2 rounded-lg bg-gray-800 border border-gray-700 text-white placeholder-gray-500 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
           />
-          <button
+          <Button
+            variant="secondary"
+            size="sm"
             onClick={handleAddItem}
             disabled={!newItem.trim()}
-            className="px-3 py-2 rounded-lg bg-gray-800 hover:bg-blue-600 disabled:bg-gray-800 disabled:text-gray-600 text-gray-300 hover:text-white text-sm font-bold transition-colors"
+            className="text-gray-300 hover:bg-blue-600 hover:text-white font-bold"
           >
             + {t("day.addItem")}
-          </button>
+          </Button>
         </div>
       </div>
     </div>

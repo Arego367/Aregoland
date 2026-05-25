@@ -11,6 +11,7 @@ import { Phone, PhoneOff, Video, VideoOff, Mic, MicOff, CameraOff, Wifi, Radio, 
 import { motion, AnimatePresence } from 'motion/react';
 import { useTranslation } from 'react-i18next';
 import { ImageWithFallback } from '@/app/components/ImageWithFallback';
+import Button from '@/app/components/Button';
 import type { ConnectionMode } from '@/app/lib/call-manager';
 import type { CallRecordingState, CallRecordingActions } from '@/app/hooks/useCallRecording';
 
@@ -172,18 +173,12 @@ function RecordConsentDialog({
           {t('call.recordConsentMessage', { name: contactName })}
         </p>
         <div className="flex gap-3">
-          <button
-            onClick={onReject}
-            className="flex-1 px-4 py-2.5 rounded-xl bg-gray-800 text-gray-300 hover:bg-gray-700 transition-colors text-sm font-medium"
-          >
+          <Button variant="secondary" onClick={onReject} className="flex-1 text-gray-300">
             {t('call.recordConsentReject')}
-          </button>
-          <button
-            onClick={onAccept}
-            className="flex-1 px-4 py-2.5 rounded-xl bg-red-600 text-white hover:bg-red-500 transition-colors text-sm font-medium"
-          >
+          </Button>
+          <Button variant="danger" onClick={onAccept} className="flex-1">
             {t('call.recordConsentAccept')}
-          </button>
+          </Button>
         </div>
       </div>
     </motion.div>
@@ -464,13 +459,13 @@ export default function CallOverlay({
                   danger
                   label={t('call.reject')}
                 />
-                <button
+                <Button
                   onClick={onAccept}
-                  className="p-5 rounded-full bg-green-600 text-white shadow-lg shadow-green-900/40 hover:bg-green-500 transition-colors"
+                  className="w-16 h-16 px-0 rounded-full bg-green-600 hover:bg-green-500 focus-visible:ring-green-500 shadow-lg shadow-green-900/40"
                   aria-label={t('call.accept')}
                 >
                   <Phone size={28} />
-                </button>
+                </Button>
               </div>
             ) : (
               <CallControls

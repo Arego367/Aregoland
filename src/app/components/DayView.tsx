@@ -77,6 +77,7 @@ import {
 } from "@/app/lib/day-preferences";
 import { loadIdentity } from "@/app/auth/identity";
 import { loadContacts } from "@/app/auth/contacts";
+import Button from "./Button";
 import type {
   TaskInviteMessage,
   TaskStatusUpdateMessage,
@@ -1010,34 +1011,35 @@ function FromSpacesSection({
               {isAssignee && !inReject && (
                 <div className="flex flex-wrap gap-2 px-4 pb-3">
                   {task.status === "open" && (
-                    <button
-                      type="button"
+                    <Button
+                      size="sm"
                       onClick={() => onStatusChange(space.id, task.id, "in_progress")}
-                      className="px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-500 text-white text-xs font-semibold transition-colors"
+                      className="text-xs"
                     >
                       {t("spaces.roomTasks.actionAccept")}
-                    </button>
+                    </Button>
                   )}
                   {(task.status === "open" || task.status === "in_progress") && (
-                    <button
-                      type="button"
+                    <Button
+                      size="sm"
                       onClick={() => onStatusChange(space.id, task.id, "done")}
-                      className="px-3 py-1.5 rounded-lg bg-green-600 hover:bg-green-500 text-white text-xs font-semibold transition-colors"
+                      className="bg-green-600 hover:bg-green-500 focus-visible:ring-green-500 text-xs"
                     >
                       {t("spaces.roomTasks.actionDone")}
-                    </button>
+                    </Button>
                   )}
                   {task.status === "open" && (
-                    <button
-                      type="button"
+                    <Button
+                      variant="secondary"
+                      size="sm"
                       onClick={() => {
                         setRejectingId(task.id);
                         setRejectReason("");
                       }}
-                      className="px-3 py-1.5 rounded-lg bg-gray-700 hover:bg-gray-600 text-gray-200 text-xs font-semibold transition-colors"
+                      className="bg-gray-700 hover:bg-gray-600 text-gray-200 text-xs"
                     >
                       {t("spaces.roomTasks.actionDecline")}
-                    </button>
+                    </Button>
                   )}
                 </div>
               )}
@@ -1055,27 +1057,29 @@ function FromSpacesSection({
                       className="w-full px-3 py-2 rounded-lg bg-gray-900 border border-gray-700 text-xs text-white placeholder:text-gray-600"
                     />
                     <div className="flex gap-2">
-                      <button
-                        type="button"
+                      <Button
+                        variant="danger"
+                        size="sm"
                         onClick={() => {
                           onStatusChange(space.id, task.id, "rejected", rejectReason);
                           setRejectingId(null);
                           setRejectReason("");
                         }}
-                        className="flex-1 py-2 rounded-lg bg-red-600 hover:bg-red-500 text-white text-xs font-semibold transition-colors"
+                        className="flex-1 text-xs"
                       >
                         {t("spaces.roomTasks.rejectConfirm")}
-                      </button>
-                      <button
-                        type="button"
+                      </Button>
+                      <Button
+                        variant="secondary"
+                        size="sm"
                         onClick={() => {
                           setRejectingId(null);
                           setRejectReason("");
                         }}
-                        className="px-4 py-2 rounded-lg bg-gray-700 hover:bg-gray-600 text-xs text-gray-200 transition-colors"
+                        className="bg-gray-700 hover:bg-gray-600 text-gray-200 text-xs"
                       >
                         {t("common.cancel")}
-                      </button>
+                      </Button>
                     </div>
                   </div>
                 </div>

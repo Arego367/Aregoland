@@ -1,6 +1,7 @@
 import { useTranslation } from "react-i18next";
 import { ArrowLeft, Plus as PlusIcon, Search, User, QrCode, Settings, HelpCircle } from "lucide-react";
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
+import Button from "./Button";
 import ProfileAvatar from "./ProfileAvatar";
 
 // Aufgabe 1309: Eine `AppHeader`-Komponente für alle Screens. Identische Maße,
@@ -88,13 +89,15 @@ export default function AppHeader({
       {/* Left: Back + (Leading | TitleIcon + Title) */}
       <div className="flex items-center gap-2 flex-1 min-w-0">
         {showBack && onBack && (
-          <button
+          <Button
+            variant="ghost"
+            size="icon"
             onClick={onBack}
             aria-label={t("common.back")}
-            className="p-2 -ml-2 text-gray-200 hover:text-white hover:bg-white/10 rounded-full transition-all shrink-0 min-w-[44px] min-h-[44px] flex items-center justify-center focus-visible:ring-2 focus-visible:ring-blue-500"
+            className="-ml-2"
           >
             <ArrowLeft size={22} aria-hidden="true" />
-          </button>
+          </Button>
         )}
         {leadingContent ?? (
           <>
@@ -113,36 +116,30 @@ export default function AppHeader({
         plus.menuContent ? (
           <DropdownMenu.Root>
             <DropdownMenu.Trigger asChild>
-              <button
+              <Button
+                size="icon"
                 aria-label={plus.label}
                 title={plus.label}
                 disabled={plus.disabled}
-                className={`w-11 h-11 rounded-full flex items-center justify-center transition-all shrink-0 mx-2 focus-visible:ring-2 focus-visible:ring-blue-500 ${
-                  plus.disabled
-                    ? "bg-gray-700/60 text-gray-400 cursor-not-allowed"
-                    : "bg-blue-600 hover:bg-blue-500 text-white"
-                }`}
+                className={`mx-2 ${plus.disabled ? "bg-gray-700/60 text-gray-400" : ""}`}
               >
                 <PlusIconC size={20} aria-hidden="true" />
-              </button>
+              </Button>
             </DropdownMenu.Trigger>
             <DropdownMenu.Portal>{plus.menuContent}</DropdownMenu.Portal>
           </DropdownMenu.Root>
         ) : (
-          <button
+          <Button
+            size="icon"
             onClick={() => { if (!plus.disabled) plus.onClick?.(); }}
             disabled={plus.disabled}
             aria-disabled={plus.disabled}
             aria-label={plus.disabled ? (plus.disabledLabel ?? plus.label) : plus.label}
             title={plus.disabled ? (plus.disabledLabel ?? plus.label) : plus.label}
-            className={`w-11 h-11 rounded-full flex items-center justify-center transition-all shrink-0 mx-2 focus-visible:ring-2 focus-visible:ring-blue-500 ${
-              plus.disabled
-                ? "bg-gray-700/60 text-gray-400 cursor-not-allowed"
-                : "bg-blue-600 hover:bg-blue-500 text-white"
-            }`}
+            className={`mx-2 ${plus.disabled ? "bg-gray-700/60 text-gray-400" : ""}`}
           >
             <PlusIconC size={20} aria-hidden="true" />
-          </button>
+          </Button>
         )
       )}
 
@@ -151,19 +148,17 @@ export default function AppHeader({
         {rightExtra}
 
         {search && (
-          <button
+          <Button
+            variant="ghost"
+            size="icon"
             onClick={search.onToggle}
             aria-label={search.label ?? t("common.search")}
             aria-pressed={search.active}
             title={search.label ?? t("common.search")}
-            className={`w-11 h-11 rounded-full flex items-center justify-center transition-colors shrink-0 focus-visible:ring-2 focus-visible:ring-blue-500 ${
-              search.active
-                ? "text-blue-300 bg-blue-500/15 hover:bg-blue-500/25"
-                : "text-gray-300 hover:text-white hover:bg-white/10"
-            }`}
+            className={search.active ? "text-blue-300 bg-blue-500/15 hover:bg-blue-500/25" : "text-gray-300"}
           >
             <Search size={20} aria-hidden="true" />
-          </button>
+          </Button>
         )}
 
         <DropdownMenu.Root>

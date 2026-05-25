@@ -8,6 +8,7 @@ import {
 import { useState, useEffect, useRef } from "react";
 import { useTranslation } from 'react-i18next';
 import { ImageWithFallback } from "@/app/components/ImageWithFallback";
+import Button from "@/app/components/Button";
 import Toggle from "@/app/components/Toggle";
 import { Contact, Tab } from "@/app/types";
 import { blockContact, isBlocked } from "@/app/auth/contacts";
@@ -158,14 +159,15 @@ export function ContactDetailModal({ contact, onClose, onUpdateContact, tabs, on
                 </span>
                 <div className="flex items-center gap-2">
                   <span className="text-sm font-mono font-semibold tracking-wider text-white break-all">{contact.id}</span>
-                  <button
+                  <Button
+                    variant="ghost"
                     onClick={handleCopyId}
-                    className="p-1.5 text-blue-400 hover:text-white hover:bg-blue-500/20 rounded-lg transition-colors focus-visible:ring-2 focus-visible:ring-blue-500 outline-none"
+                    className="w-11 h-11 rounded-lg px-0 text-blue-400 hover:bg-blue-500/20"
                     title={t('profile.copyId')}
                     aria-label={t('profile.copyId')}
                   >
                     {idCopied ? <Check size={16} /> : <Copy size={16} />}
-                  </button>
+                  </Button>
                 </div>
               </div>
             )}
@@ -398,25 +400,27 @@ export function ContactDetailModal({ contact, onClose, onUpdateContact, tabs, on
             {/* Kontakt entfernen + Blockieren — nur für echte P2P-Kontakte */}
             {contact.id.startsWith('AC-') && (
               <div className="mt-6 space-y-2">
-                <button
+                <Button
                   onClick={() => setShowRemoveConfirm(true)}
-                  className="w-full py-3 px-4 rounded-xl flex items-center justify-center gap-2 text-red-400 bg-red-500/10 hover:bg-red-500/20 border border-red-500/20 transition-colors"
+                  block
+                  className="text-red-400 bg-red-500/10 hover:bg-red-500/20 border border-red-500/20 focus-visible:ring-red-500"
                 >
                   <Trash2 size={18} />
-                  <span className="font-medium">{t('people.removeContact')}</span>
-                </button>
+                  <span>{t('people.removeContact')}</span>
+                </Button>
                 {!isBlocked(contact.id) && (
-                  <button
+                  <Button
                     onClick={() => {
                       blockContact(contact.id);
                       onBlockContact?.(contact.id);
                       onClose();
                     }}
-                    className="w-full py-3 px-4 rounded-xl flex items-center justify-center gap-2 text-orange-400 bg-orange-500/10 hover:bg-orange-500/20 border border-orange-500/20 transition-colors"
+                    block
+                    className="text-orange-400 bg-orange-500/10 hover:bg-orange-500/20 border border-orange-500/20 focus-visible:ring-orange-500"
                   >
                     <Ban size={18} />
-                    <span className="font-medium">{t('people.blockContact')}</span>
-                  </button>
+                    <span>{t('people.blockContact')}</span>
+                  </Button>
                 )}
               </div>
             )}
@@ -440,18 +444,23 @@ export function ContactDetailModal({ contact, onClose, onUpdateContact, tabs, on
                     </div>
                   </div>
                   <div className="flex flex-col gap-2 mt-2">
-                    <AlertDialog.Action
-                      onClick={() => {
-                        onRemoveContact?.(contact.id);
-                        setShowRemoveConfirm(false);
-                        onClose();
-                      }}
-                      className="w-full py-3 bg-red-600 hover:bg-red-700 text-white rounded-lg font-medium transition-colors"
-                    >
-                      {t('common.delete')}
+                    <AlertDialog.Action asChild>
+                      <Button
+                        variant="danger"
+                        onClick={() => {
+                          onRemoveContact?.(contact.id);
+                          setShowRemoveConfirm(false);
+                          onClose();
+                        }}
+                        block
+                      >
+                        {t('common.delete')}
+                      </Button>
                     </AlertDialog.Action>
-                    <AlertDialog.Cancel className="w-full py-3 bg-transparent hover:bg-gray-800 text-gray-400 hover:text-white rounded-lg font-medium transition-colors border border-gray-700">
-                      {t('common.cancel')}
+                    <AlertDialog.Cancel asChild>
+                      <Button variant="ghost" block className="border border-gray-700 text-gray-400">
+                        {t('common.cancel')}
+                      </Button>
                     </AlertDialog.Cancel>
                   </div>
                 </div>

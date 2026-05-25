@@ -7,6 +7,7 @@ import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
 import * as ContextMenu from "@radix-ui/react-context-menu";
 import * as AlertDialog from "@radix-ui/react-alert-dialog";
 import { loadHistory, saveHistory, clearChatLocal, type StoredMessage } from "@/app/lib/chats";
+import Button from "./Button";
 import { loadGroupMembers } from "@/app/lib/menschen-group-members";
 import type { P2PStatus, CallSignal } from "@/app/lib/p2p-manager";
 import CallOverlay from './CallOverlay';
@@ -799,9 +800,9 @@ export default function ChatScreen({
       {/* Header */}
       <header className="px-4 py-3 flex items-center justify-between bg-gray-900/95 backdrop-blur-md sticky top-0 z-20 border-b border-gray-800">
         <div className="flex items-center gap-3">
-          <button onClick={onBack} className="p-2 -ml-2 text-gray-400 hover:text-white hover:bg-white/10 rounded-full transition-all">
+          <Button variant="ghost" size="icon" onClick={onBack} className="-ml-2 text-gray-400" aria-label={t("common.back")}>
             <ArrowLeft size={24} />
-          </button>
+          </Button>
 
           <div
             className="flex items-center gap-3 cursor-pointer hover:bg-white/5 p-1 rounded-lg transition-colors pr-2"
@@ -849,14 +850,14 @@ export default function ChatScreen({
               folgt in einer eigenen Welle. 1:1-Chats wie gehabt mit hideCallButtons-Toggle. */}
           {!isGroup && !hideGroupCalls && (
             <>
-              <button onClick={() => startCall('video')} disabled={p2pStatus !== 'connected' || !!chatLockReason} className="p-2 text-gray-400 hover:text-white hover:bg-white/10 rounded-full transition-colors disabled:opacity-30"><Video size={22} /></button>
-              <button onClick={() => startCall('audio')} disabled={p2pStatus !== 'connected' || !!chatLockReason} className="p-2 text-gray-400 hover:text-white hover:bg-white/10 rounded-full transition-colors disabled:opacity-30"><Phone size={20} /></button>
+              <Button variant="ghost" size="icon" onClick={() => startCall('video')} disabled={p2pStatus !== 'connected' || !!chatLockReason} className="text-gray-400 disabled:opacity-30" aria-label={t("chat.callVideo")}><Video size={22} /></Button>
+              <Button variant="ghost" size="icon" onClick={() => startCall('audio')} disabled={p2pStatus !== 'connected' || !!chatLockReason} className="text-gray-400 disabled:opacity-30" aria-label={t("chat.callAudio")}><Phone size={20} /></Button>
             </>
           )}
 
           <DropdownMenu.Root>
             <DropdownMenu.Trigger asChild>
-              <button className="p-2 text-gray-400 hover:text-white hover:bg-white/10 rounded-full transition-colors outline-none"><MoreVertical size={20} /></button>
+              <Button variant="ghost" size="icon" className="text-gray-400" aria-label={t("common.more")}><MoreVertical size={20} /></Button>
             </DropdownMenu.Trigger>
             <DropdownMenu.Portal>
               <DropdownMenu.Content className="min-w-[200px] bg-gray-800 rounded-xl shadow-xl p-1.5 border border-gray-700 data-[side=bottom]:animate-slideUpAndFade z-50 mr-2" sideOffset={5} align="end">
@@ -1246,12 +1247,15 @@ export default function ChatScreen({
                 </span>
                 <span className="text-red-400/60 text-xs">Aufnahme...</span>
               </div>
-              <button
+              <Button
+                variant="danger"
+                size="icon"
                 onPointerUp={stopRecording}
-                className="p-3 rounded-full shadow-lg bg-red-600 text-white hover:bg-red-500 transition-all shrink-0 flex items-center justify-center animate-pulse"
+                className="shadow-lg animate-pulse"
+                aria-label={t("chat.stopRecording")}
               >
                 <Send size={20} className="ml-0.5" />
-              </button>
+              </Button>
             </>
           ) : (
             /* ── Normales Eingabefeld ─────────────────────────────────────── */
@@ -1280,19 +1284,24 @@ export default function ChatScreen({
               </div>
 
               {inputText.trim() ? (
-                <button
+                <Button
+                  size="icon"
                   onClick={handleSendMessage}
-                  className="p-3 rounded-full shadow-lg bg-blue-600 text-white hover:bg-blue-500 transition-all transform hover:scale-105 active:scale-95 shrink-0 flex items-center justify-center"
+                  className="shadow-lg transform hover:scale-105 active:scale-95"
+                  aria-label={editingMessageId ? t("common.save") : t("chat.send")}
                 >
                   {editingMessageId ? <Check size={20} /> : <Send size={20} className="ml-0.5" />}
-                </button>
+                </Button>
               ) : (
-                <button
+                <Button
+                  variant="secondary"
+                  size="icon"
                   onPointerDown={(e) => { e.preventDefault(); startRecording(); }}
-                  className="p-3 rounded-full shadow-lg bg-gray-800 text-gray-400 hover:text-white hover:bg-gray-700 transition-all shrink-0 flex items-center justify-center select-none"
+                  className="text-gray-400 shadow-lg select-none"
+                  aria-label={t("chat.startRecording")}
                 >
                   <Mic size={20} />
-                </button>
+                </Button>
               )}
             </>
           )}
@@ -1335,9 +1344,15 @@ export default function ChatScreen({
                 </div>
               </div>
               <div className="flex flex-col gap-2 mt-2">
-                <AlertDialog.Action onClick={handleClearLocal} className="w-full py-3 bg-gray-800 hover:bg-gray-700 text-white rounded-lg font-medium transition-colors">Nur lokal löschen</AlertDialog.Action>
-                <AlertDialog.Action onClick={handleClearForBoth} className="w-full py-3 bg-red-600 hover:bg-red-700 text-white rounded-lg font-medium transition-colors">Für beide löschen</AlertDialog.Action>
-                <AlertDialog.Cancel className="w-full py-3 bg-transparent hover:bg-gray-800 text-gray-400 hover:text-white rounded-lg font-medium transition-colors border border-gray-700">Abbrechen</AlertDialog.Cancel>
+                <AlertDialog.Action asChild>
+                  <Button variant="secondary" onClick={handleClearLocal} block>Nur lokal löschen</Button>
+                </AlertDialog.Action>
+                <AlertDialog.Action asChild>
+                  <Button variant="danger" onClick={handleClearForBoth} block>Für beide löschen</Button>
+                </AlertDialog.Action>
+                <AlertDialog.Cancel asChild>
+                  <Button variant="ghost" block className="border border-gray-700 text-gray-400">Abbrechen</Button>
+                </AlertDialog.Cancel>
               </div>
             </div>
           </AlertDialog.Content>

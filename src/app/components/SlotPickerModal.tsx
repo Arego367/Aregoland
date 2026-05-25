@@ -22,6 +22,7 @@ import { useState, useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import * as Dialog from "@radix-ui/react-dialog";
 import { X, Check, XCircle, Calendar, Clock, AlertCircle, ArrowRight } from "lucide-react";
+import Button from "./Button";
 import { loadIdentity } from "@/app/auth/identity";
 import { blockTypeAvailability } from "@/app/lib/block-dnd";
 import { loadCalendarPriorities, updateSlotRequestStatus } from "@/app/lib/slot-requests";
@@ -295,13 +296,14 @@ export default function SlotPickerModal({
                             </span>
                           </div>
                         )}
-                        <button
+                        <Button
+                          size="sm"
                           onClick={() => handleAccept(cand)}
                           disabled={ev.state === "busy"}
-                          className="w-full flex items-center justify-center gap-2 px-3 py-2 bg-blue-600 hover:bg-blue-500 disabled:bg-gray-700 disabled:text-gray-500 disabled:cursor-not-allowed text-white rounded-lg text-sm font-medium transition-colors"
+                          block
                         >
                           <Check size={14} /> {t("calendar.slotPicker.choose")}
-                        </button>
+                        </Button>
                       </div>
                     </div>
                   );
@@ -344,34 +346,36 @@ export default function SlotPickerModal({
           <div className="sticky bottom-0 bg-gray-900/95 backdrop-blur border-t border-gray-800 p-4 flex flex-wrap gap-2">
             {!counterMode ? (
               <>
-                <button
+                <Button
+                  variant="secondary"
                   onClick={handleDecline}
-                  className="flex-1 flex items-center justify-center gap-2 px-3 py-2.5 bg-gray-800 hover:bg-gray-700 text-rose-400 rounded-xl border border-gray-700 text-sm font-medium transition-colors"
+                  className="flex-1 text-rose-400 border border-gray-700"
                 >
                   <XCircle size={16} /> {t("calendar.slotPicker.decline")}
-                </button>
-                <button
+                </Button>
+                <Button
                   onClick={() => setCounterMode(true)}
-                  className="flex-1 flex items-center justify-center gap-2 px-3 py-2.5 bg-amber-600/15 hover:bg-amber-600/25 text-amber-300 rounded-xl border border-amber-700/50 text-sm font-medium transition-colors"
+                  className="flex-1 bg-amber-600/15 hover:bg-amber-600/25 text-amber-300 border border-amber-700/50 focus-visible:ring-amber-500"
                 >
                   <ArrowRight size={16} /> {t("calendar.slotPicker.counter")}
-                </button>
+                </Button>
               </>
             ) : (
               <>
-                <button
+                <Button
+                  variant="secondary"
                   onClick={() => setCounterMode(false)}
-                  className="flex-1 px-4 py-2.5 bg-gray-800 hover:bg-gray-700 text-white rounded-xl font-medium border border-gray-700 transition-colors"
+                  className="flex-1 border border-gray-700"
                 >
                   {t("common.cancel")}
-                </button>
-                <button
+                </Button>
+                <Button
                   onClick={handleCounter}
                   disabled={!counterDate || !counterStart || !counterEnd || counterStart >= counterEnd}
-                  className="flex-1 flex items-center justify-center gap-2 px-4 py-2.5 bg-amber-600 hover:bg-amber-500 disabled:opacity-50 disabled:cursor-not-allowed text-white rounded-xl font-semibold transition-colors"
+                  className="flex-1 bg-amber-600 hover:bg-amber-500 focus-visible:ring-amber-500"
                 >
                   <ArrowRight size={16} /> {t("calendar.slotPicker.sendCounter")}
-                </button>
+                </Button>
               </>
             )}
           </div>

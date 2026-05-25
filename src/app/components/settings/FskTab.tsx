@@ -4,6 +4,7 @@ import { loadIdentity } from "@/app/auth/identity";
 import { loadFsk, saveFsk, type FskStatus } from "@/app/auth/fsk";
 import { registerEudiHash, getEudiHash } from "@/app/auth/identity";
 import AppHeader from "../AppHeader";
+import Button from "../Button";
 import SettingsCard from "../SettingsCard";
 
 interface FskTabProps {
@@ -147,7 +148,7 @@ export default function FskTab({ onBack, t, onFskUpdated, onOpenProfile, onOpenQ
                 </div>
               </div>
 
-              <button
+              <Button
                 onClick={async () => {
                   if (verifying) return;
                   const hashInput = document.getElementById('eudi-hash-input') as HTMLInputElement;
@@ -189,11 +190,11 @@ export default function FskTab({ onBack, t, onFskUpdated, onOpenProfile, onOpenQ
                   setVerifying(false);
                 }}
                 disabled={verifying}
-                className="w-full bg-blue-600 hover:bg-blue-500 disabled:bg-gray-700 disabled:text-gray-400 text-white font-medium py-3 px-4 rounded-xl transition-colors flex items-center justify-center gap-2"
+                block
               >
                 <ShieldCheck size={18} />
                 {verifying ? t('common.loading') : t('settings.fskEudiVerifyBtn')}
-              </button>
+              </Button>
             </div>
 
             <p className="text-xs text-gray-500 text-center">

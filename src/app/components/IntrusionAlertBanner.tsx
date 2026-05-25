@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { ShieldAlert, X, Lock, Phone } from "lucide-react";
+import Button from "./Button";
 
 /**
  * Intrusion-Alert-Banner (Aufgabe 1070, Sub f).
@@ -68,35 +69,36 @@ export default function IntrusionAlertBanner({ onSelfLock, onOpenEmergencyContac
                 Jemand hat versucht, sich mit deiner Aregoland-ID anzumelden, aber nicht den richtigen privaten Schlüssel besessen. Aregoland hat den Versuch automatisch abgewiesen — {formatTime(alert.timestamp)}.
               </p>
             </div>
-            <button
+            <Button
+              variant="ghost"
+              size="icon"
               onClick={() => setAlert(null)}
-              className="p-1 text-red-300 hover:text-white hover:bg-white/10 rounded-full"
+              className="w-9 h-9 text-red-300"
               aria-label="Schließen"
             >
               <X size={18} />
-            </button>
+            </Button>
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 pt-1">
-            <button
-              onClick={() => setAlert(null)}
-              className="bg-gray-800 hover:bg-gray-700 text-white text-sm font-medium py-2.5 px-3 rounded-lg border border-gray-700 transition-colors"
-            >
+            <Button variant="secondary" size="sm" onClick={() => setAlert(null)} className="border border-gray-700">
               Ignorieren
-            </button>
-            <button
+            </Button>
+            <Button
               onClick={() => { onSelfLock(); setAlert(null); }}
-              className="bg-amber-600 hover:bg-amber-500 text-white text-sm font-medium py-2.5 px-3 rounded-lg flex items-center justify-center gap-1.5 transition-colors"
+              size="sm"
+              className="bg-amber-600 hover:bg-amber-500 focus-visible:ring-amber-500"
               title="Sperrt deine Identität auf diesem Gerät — Reaktivierung über EUDI-Wallet"
             >
               <Lock size={14} /> Selbst-Lock
-            </button>
-            <button
+            </Button>
+            <Button
+              variant="danger"
+              size="sm"
               onClick={() => { onOpenEmergencyContacts(); setAlert(null); }}
-              className="bg-red-600 hover:bg-red-500 text-white text-sm font-medium py-2.5 px-3 rounded-lg flex items-center justify-center gap-1.5 transition-colors"
             >
               <Phone size={14} /> Notfall-Kontakte
-            </button>
+            </Button>
           </div>
         </div>
       </div>

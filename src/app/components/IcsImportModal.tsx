@@ -2,6 +2,7 @@ import { useCallback, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { motion } from "motion/react";
 import { Upload, X, FileText, Check } from "lucide-react";
+import Button from "./Button";
 import type { CalendarEvent } from "@/app/types";
 import { parseIcs } from "@/app/lib/ics-import";
 
@@ -220,13 +221,9 @@ export default function IcsImportModal({ onImport, onClose }: Props) {
               })}
             </div>
 
-            <button
-              onClick={handleImport}
-              disabled={selectedIds.size === 0}
-              className="w-full py-3 rounded-xl bg-blue-600 text-white font-bold text-sm hover:bg-blue-500 transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
-            >
+            <Button onClick={handleImport} disabled={selectedIds.size === 0} block className="font-bold">
               {t("calendar.icsImportBtn", { count: selectedIds.size })}
-            </button>
+            </Button>
           </div>
         )}
 

@@ -1,5 +1,6 @@
 import { Share2, RotateCcw, Download, Clock, Camera, UserPlus, Baby, Calendar as CalendarIcon, ExternalLink, FileText, X, KeyRound, ShieldCheck } from "lucide-react";
 import AppHeader from "./AppHeader";
+import Button from "./Button";
 import SettingsCard from "./SettingsCard";
 import QRCode from "react-qr-code";
 import { useState, useEffect, useRef, useCallback, useMemo } from "react";
@@ -351,13 +352,10 @@ export default function QRCodeScreen({ onBack, initialMode = "display", onOpenPr
                 <div className="absolute inset-0 flex flex-col items-center justify-center z-10">
                   <div className="bg-gray-900/90 backdrop-blur-sm p-4 rounded-2xl border border-gray-700 shadow-xl flex flex-col items-center gap-3">
                     <span className="text-gray-300 font-medium">{t('qrScreen.codeExpired')}</span>
-                    <button
-                      onClick={generate}
-                      className="flex items-center gap-2 bg-blue-600 hover:bg-blue-500 text-white px-4 py-2 rounded-lg text-sm font-bold transition-all"
-                    >
+                    <Button onClick={generate} size="sm" className="font-bold">
                       <RotateCcw size={16} />
                       {t('qrScreen.recreate')}
-                    </button>
+                    </Button>
                   </div>
                 </div>
               )}
@@ -376,22 +374,24 @@ export default function QRCodeScreen({ onBack, initialMode = "display", onOpenPr
 
             {/* Action Buttons */}
             <div className="flex gap-3 w-full">
-              <button
+              <Button
                 onClick={handleShare}
                 disabled={isExpired}
-                className="flex-1 flex items-center justify-center gap-2 bg-blue-600 hover:bg-blue-500 disabled:bg-gray-800 disabled:text-gray-500 text-white px-4 py-3.5 rounded-xl transition-all font-medium shadow-lg shadow-blue-600/20 active:scale-95"
+                className="flex-1 py-3.5 shadow-lg shadow-blue-600/20 active:scale-95"
               >
                 <Share2 size={20} />
                 {t('common.share')}
-              </button>
-              <button
+              </Button>
+              <Button
+                variant="secondary"
                 onClick={handleDownload}
                 disabled={isExpired}
-                className="flex-none flex items-center justify-center gap-2 bg-gray-800 hover:bg-gray-700 disabled:opacity-50 text-white px-4 py-3.5 rounded-xl transition-all font-medium border border-gray-700 active:scale-95"
+                className="py-3.5 border border-gray-700 active:scale-95"
                 title={t('qrScreen.saveAsImage')}
+                aria-label={t('qrScreen.saveAsImage')}
               >
                 <Download size={20} />
-              </button>
+              </Button>
             </div>
           </motion.div>
         )}
@@ -415,13 +415,10 @@ export default function QRCodeScreen({ onBack, initialMode = "display", onOpenPr
                   <p className="text-red-400 text-sm mt-4 text-center">{scanError}</p>
                 )}
                 {!scanning && !scanError && (
-                  <button
-                    onClick={startScanner}
-                    className="mt-4 flex items-center gap-2 bg-blue-600 hover:bg-blue-500 text-white px-5 py-3 rounded-xl font-medium transition-all"
-                  >
+                  <Button onClick={startScanner} size="lg" className="mt-4">
                     <Camera size={20} />
                     {t('qrScreen.startCamera')}
-                  </button>
+                  </Button>
                 )}
                 <p className="text-gray-400 text-center text-sm mt-6 max-w-xs">
                   {t('qrScreen.pointCamera')}
@@ -458,20 +455,22 @@ export default function QRCodeScreen({ onBack, initialMode = "display", onOpenPr
                         <p className="text-sm text-gray-400">{t('qrScreen.addContactQuestion')}</p>
                       )}
                       <div className="flex gap-3">
-                        <button
+                        <Button
                           onClick={handleAddContact}
                           disabled={isChildLocked()}
-                          className="flex-1 flex items-center justify-center gap-2 bg-blue-600 hover:bg-blue-500 disabled:bg-gray-700 disabled:text-gray-500 disabled:cursor-not-allowed text-white py-3 rounded-xl font-medium transition-all"
+                          className="flex-1"
                         >
                           <UserPlus size={18} />
                           {t('people.addContact')}
-                        </button>
-                        <button
+                        </Button>
+                        <Button
+                          variant="secondary"
                           onClick={resetScan}
-                          className="px-4 py-3 bg-gray-800 hover:bg-gray-700 text-white rounded-xl font-medium border border-gray-700 transition-all"
+                          className="border border-gray-700"
+                          aria-label={t('common.cancel')}
                         >
                           <X size={18} />
-                        </button>
+                        </Button>
                       </div>
                       {scanError && <p className="text-red-400 text-sm">{scanError}</p>}
                     </SettingsCard>
@@ -485,9 +484,9 @@ export default function QRCodeScreen({ onBack, initialMode = "display", onOpenPr
                       </div>
                       <div className="font-bold text-lg text-green-400">{t('addContact.contactAdded')}</div>
                       <div className="text-sm text-gray-400">{scanResult.payload.displayName}</div>
-                      <button onClick={resetScan} className="mt-2 bg-gray-800 hover:bg-gray-700 text-white px-5 py-2.5 rounded-xl text-sm font-medium border border-gray-700 transition-all">
+                      <Button variant="secondary" size="sm" onClick={resetScan} className="mt-2 border border-gray-700">
                         {t('qrScreen.scanAnother')}
-                      </button>
+                      </Button>
                     </div>
                   )}
 
@@ -500,20 +499,22 @@ export default function QRCodeScreen({ onBack, initialMode = "display", onOpenPr
                       <div className="font-bold text-lg">{t('qrScreen.childLinkDetected')}</div>
                       <div className="text-sm text-gray-400">{t('qrScreen.childLinkConfirm', { parentId: scanResult.parentId })}</div>
                       <div className="flex gap-3 pt-2">
-                        <button
+                        <Button
                           onClick={handleLinkParent}
                           disabled={childLinking}
-                          className="flex-1 flex items-center justify-center gap-2 bg-pink-600 hover:bg-pink-500 disabled:bg-gray-700 disabled:text-gray-400 text-white py-3 rounded-xl font-medium transition-all"
+                          className="flex-1 bg-pink-600 hover:bg-pink-500 focus-visible:ring-pink-500"
                         >
                           <Baby size={18} />
                           {childLinking ? t('common.loading') : t('qrScreen.childLinkConfirmButton')}
-                        </button>
-                        <button
+                        </Button>
+                        <Button
+                          variant="secondary"
                           onClick={resetScan}
-                          className="px-4 py-3 bg-gray-800 hover:bg-gray-700 text-white rounded-xl font-medium border border-gray-700 transition-all"
+                          className="border border-gray-700"
+                          aria-label={t('common.cancel')}
                         >
                           <X size={18} />
-                        </button>
+                        </Button>
                       </div>
                       {scanError && <p className="text-red-400 text-sm">{scanError}</p>}
                     </div>
@@ -527,9 +528,9 @@ export default function QRCodeScreen({ onBack, initialMode = "display", onOpenPr
                       </div>
                       <div className="font-bold text-lg text-green-400">{t('qrScreen.childLinkDone')}</div>
                       <div className="text-sm text-gray-400">{t('qrScreen.childLinkDoneDesc')}</div>
-                      <button onClick={resetScan} className="mt-2 bg-gray-800 hover:bg-gray-700 text-white px-5 py-2.5 rounded-xl text-sm font-medium border border-gray-700 transition-all">
+                      <Button variant="secondary" size="sm" onClick={resetScan} className="mt-2 border border-gray-700">
                         {t('qrScreen.scanAnother')}
-                      </button>
+                      </Button>
                     </div>
                   )}
 
@@ -541,9 +542,9 @@ export default function QRCodeScreen({ onBack, initialMode = "display", onOpenPr
                       </div>
                       <div className="font-bold text-lg">{t('qrScreen.recoveryDetected')}</div>
                       <div className="text-sm text-gray-400">{t('qrScreen.recoveryDesc')}</div>
-                      <button onClick={resetScan} className="mt-2 bg-gray-800 hover:bg-gray-700 text-white px-5 py-2.5 rounded-xl text-sm font-medium border border-gray-700 transition-all">
+                      <Button variant="secondary" size="sm" onClick={resetScan} className="mt-2 border border-gray-700">
                         OK
-                      </button>
+                      </Button>
                     </div>
                   )}
 
@@ -560,16 +561,21 @@ export default function QRCodeScreen({ onBack, initialMode = "display", onOpenPr
                         </div>
                       </div>
                       <div className="flex gap-3">
-                        <button
+                        <Button
                           onClick={() => window.open(scanResult.url, "_blank")}
-                          className="flex-1 flex items-center justify-center gap-2 bg-blue-600 hover:bg-blue-500 text-white py-3 rounded-xl font-medium transition-all"
+                          className="flex-1"
                         >
                           <ExternalLink size={16} />
                           {t('qrScreen.openLink')}
-                        </button>
-                        <button onClick={resetScan} className="px-4 py-3 bg-gray-800 hover:bg-gray-700 text-white rounded-xl font-medium border border-gray-700 transition-all">
+                        </Button>
+                        <Button
+                          variant="secondary"
+                          onClick={resetScan}
+                          className="border border-gray-700"
+                          aria-label={t('common.cancel')}
+                        >
                           <X size={18} />
-                        </button>
+                        </Button>
                       </div>
                     </SettingsCard>
                   )}
@@ -587,15 +593,21 @@ export default function QRCodeScreen({ onBack, initialMode = "display", onOpenPr
                         {scanResult.raw}
                       </div>
                       <div className="flex gap-3">
-                        <button
+                        <Button
+                          variant="secondary"
                           onClick={() => { navigator.clipboard.writeText(scanResult.raw); }}
-                          className="flex-1 bg-gray-800 hover:bg-gray-700 text-white py-3 rounded-xl font-medium border border-gray-700 transition-all"
+                          className="flex-1 border border-gray-700"
                         >
                           {t('common.copy')}
-                        </button>
-                        <button onClick={resetScan} className="px-4 py-3 bg-gray-800 hover:bg-gray-700 text-white rounded-xl font-medium border border-gray-700 transition-all">
+                        </Button>
+                        <Button
+                          variant="secondary"
+                          onClick={resetScan}
+                          className="border border-gray-700"
+                          aria-label={t('common.cancel')}
+                        >
                           <X size={18} />
-                        </button>
+                        </Button>
                       </div>
                     </SettingsCard>
                   )}

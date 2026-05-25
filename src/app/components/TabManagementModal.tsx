@@ -1,5 +1,6 @@
 import * as Dialog from "@radix-ui/react-dialog";
 import { X, Trash2, Save, ArrowUp, ArrowDown, Plus, Eye, EyeOff } from "lucide-react";
+import Button from "./Button";
 import { useState, useEffect } from "react";
 import { useTranslation } from 'react-i18next';
 import { Tab } from "../types";
@@ -121,12 +122,14 @@ export function TabManagementModal({ isOpen, onClose, tabs, onUpdateTabs }: TabM
 
                 {/* Löschen (nur custom Tabs) */}
                 {tab.id !== 'all' && (
-                  <button
+                  <Button
+                    variant="ghost"
                     onClick={() => handleDelete(tab.id)}
-                    className="p-1.5 text-red-400 hover:text-red-300 hover:bg-red-500/10 rounded-lg transition-colors"
+                    className="w-11 h-11 rounded-lg px-0 text-red-400 hover:text-red-300 hover:bg-red-500/10 focus-visible:ring-red-500"
+                    aria-label={t('common.delete')}
                   >
                     <Trash2 size={16} />
-                  </button>
+                  </Button>
                 )}
               </div>
             ))}
@@ -142,24 +145,23 @@ export function TabManagementModal({ isOpen, onClose, tabs, onUpdateTabs }: TabM
               placeholder={t('tabModal.newCategory')}
               className="flex-1 bg-gray-800 border border-gray-700 rounded-xl px-3 py-2.5 text-sm text-white placeholder-gray-500 outline-none focus:border-blue-500"
             />
-            <button
+            <Button
+              variant="secondary"
               onClick={handleAdd}
               disabled={!newName.trim()}
-              className="p-2.5 bg-gray-800 hover:bg-gray-700 text-gray-300 rounded-xl border border-gray-700 transition-colors disabled:opacity-30"
+              className="text-gray-300 border border-gray-700 px-3"
+              aria-label={t('tabModal.add')}
             >
               <Plus size={18} />
-            </button>
+            </Button>
           </div>
 
           {/* Speichern */}
           <div className="mt-6 flex justify-end">
-            <button
-              onClick={handleSave}
-              className="flex items-center gap-2 px-6 py-2.5 bg-blue-600 hover:bg-blue-500 text-white rounded-xl font-medium transition-all active:scale-95"
-            >
+            <Button onClick={handleSave} className="px-6 active:scale-95">
               <Save size={18} />
               <span>{t('common.save')}</span>
-            </button>
+            </Button>
           </div>
         </Dialog.Content>
       </Dialog.Portal>

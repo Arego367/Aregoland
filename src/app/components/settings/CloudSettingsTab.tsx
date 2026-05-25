@@ -31,6 +31,7 @@ import {
   getCloudSettings, setCloudSettings, type CloudSettings, type RetentionMode,
 } from "@/app/lib/cloud-api";
 import AppHeader from "../AppHeader";
+import Button from "../Button";
 import SettingsCard from "../SettingsCard";
 import { ToggleTrack } from "../Toggle";
 
@@ -314,14 +315,9 @@ export default function CloudSettingsTab({ onBack, onOpenProfile, onOpenQRCode, 
               </label>
             )}
             <div className="flex items-center justify-between gap-3">
-              <button
-                type="button"
-                onClick={() => void handleSaveRetention()}
-                disabled={retentionBusy}
-                className="px-4 py-2 bg-blue-600 hover:bg-blue-500 disabled:opacity-50 text-white rounded-lg font-medium text-sm min-h-[44px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
-              >
+              <Button onClick={() => void handleSaveRetention()} disabled={retentionBusy}>
                 {t("cloud.versions.settings.save")}
-              </button>
+              </Button>
               {retentionSaved && (
                 <span className="text-xs text-teal-300 flex items-center gap-1">
                   <Check size={14} aria-hidden="true" />

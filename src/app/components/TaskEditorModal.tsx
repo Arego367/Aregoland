@@ -32,6 +32,7 @@ import type {
   TaskDependency,
 } from "@/app/types";
 import { buildRRule, parseRRule } from "@/app/lib/rrule";
+import Button from "./Button";
 
 export interface TaskEditorPatch {
   title: string;
@@ -766,14 +767,15 @@ export default function TaskEditorModal({
                   placeholder={t("day.editorSubtaskPlaceholder")}
                   className="flex-1 px-3 py-2 rounded-lg bg-gray-800 border border-gray-700 text-white placeholder-gray-500 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
                 />
-                <button
-                  type="button"
+                <Button
+                  variant="secondary"
+                  size="sm"
                   onClick={handleAddSubtask}
                   disabled={!subDraft.trim()}
-                  className="px-3 py-2 rounded-lg bg-gray-800 hover:bg-blue-600 disabled:bg-gray-800 disabled:text-gray-600 text-gray-300 hover:text-white text-sm font-bold transition-colors"
+                  className="text-gray-300 hover:bg-blue-600 hover:text-white font-bold"
                 >
                   {t("day.editorSubtaskAdd")}
-                </button>
+                </Button>
               </div>
             )}
           </div>
@@ -787,35 +789,26 @@ export default function TaskEditorModal({
         <div className="flex items-center gap-2 mt-6">
           {initial && onDelete && (
             confirmDelete ? (
-              <button
-                onClick={onDelete}
-                className="px-4 py-3 rounded-xl bg-red-600 hover:bg-red-500 text-white text-sm font-semibold flex items-center gap-2"
-              >
+              <Button variant="danger" onClick={onDelete}>
                 <Trash2 size={16} /> {t("day.editorDeleteConfirm")}
-              </button>
+              </Button>
             ) : (
-              <button
+              <Button
+                variant="secondary"
                 onClick={() => setConfirmDelete(true)}
-                className="px-4 py-3 rounded-xl bg-gray-800 hover:bg-red-600/20 text-red-400 text-sm font-semibold flex items-center gap-2"
+                className="text-red-400 hover:bg-red-600/20"
               >
                 <Trash2 size={16} /> {t("day.editorDelete")}
-              </button>
+              </Button>
             )
           )}
           <div className="flex-1" />
-          <button
-            onClick={onClose}
-            className="px-4 py-3 rounded-xl bg-gray-800 hover:bg-gray-700 text-gray-300 text-sm font-semibold"
-          >
+          <Button variant="secondary" onClick={onClose} className="text-gray-300">
             {t("day.editorCancel")}
-          </button>
-          <button
-            onClick={handleSave}
-            disabled={!title.trim()}
-            className="px-4 py-3 rounded-xl bg-blue-600 hover:bg-blue-500 disabled:bg-gray-700 disabled:text-gray-500 text-white text-sm font-semibold"
-          >
+          </Button>
+          <Button onClick={handleSave} disabled={!title.trim()}>
             {t("day.editorSave")}
-          </button>
+          </Button>
         </div>
     </>
   );

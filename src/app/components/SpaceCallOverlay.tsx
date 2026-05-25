@@ -19,6 +19,7 @@ import { motion, AnimatePresence } from 'motion/react';
 import { useTranslation } from 'react-i18next';
 import { loadFsk } from '@/app/auth/fsk';
 import { SpaceCallManager } from '@/app/lib/space-call-manager';
+import Button from './Button';
 import type {
   SpaceCallState, SpaceCallMode, SpaceCallParticipant, CallMediaType,
 } from '@/app/lib/space-call-manager';
@@ -168,20 +169,24 @@ function ParticipantTile({
       {/* Moderator-Controls */}
       {showModControls && (
         <div className="absolute top-2 right-2 flex gap-1.5">
-          <button
+          <Button
+            variant="ghost"
             onClick={(e) => { e.stopPropagation(); onMute(); }}
-            className="p-1.5 rounded-full bg-black/50 text-gray-300 hover:bg-red-600/80 hover:text-white transition-colors"
+            className="w-9 h-9 min-h-0 px-0 rounded-full bg-black/50 text-gray-300 hover:bg-red-600/80 hover:text-white"
             title="Mute"
+            aria-label="Mute"
           >
             <MicOff size={14} />
-          </button>
-          <button
+          </Button>
+          <Button
+            variant="ghost"
             onClick={(e) => { e.stopPropagation(); onKick(); }}
-            className="p-1.5 rounded-full bg-black/50 text-gray-300 hover:bg-red-600/80 hover:text-white transition-colors"
+            className="w-9 h-9 min-h-0 px-0 rounded-full bg-black/50 text-gray-300 hover:bg-red-600/80 hover:text-white"
             title="Kick"
+            aria-label="Kick"
           >
             <X size={14} />
-          </button>
+          </Button>
         </div>
       )}
     </motion.div>
@@ -405,12 +410,9 @@ export default function SpaceCallOverlay({
         </div>
         <h2 className="text-xl font-bold text-white">{spaceName}</h2>
         <p className="text-gray-400 text-sm">{t('spaceCall.joining')}</p>
-        <button
-          onClick={onLeave}
-          className="mt-4 px-6 py-2.5 bg-red-600 text-white rounded-full text-sm font-medium hover:bg-red-500 transition-colors"
-        >
+        <Button variant="danger" onClick={onLeave} className="mt-4 px-6 rounded-full">
           {t('spaceCall.cancel')}
-        </button>
+        </Button>
       </motion.div>
     );
   }
@@ -597,13 +599,14 @@ export default function SpaceCallOverlay({
               )}
 
               {/* Auflegen */}
-              <button
+              <Button
+                variant="danger"
                 onClick={onLeave}
-                className="p-4 rounded-full bg-red-600 text-white shadow-lg shadow-red-900/40 hover:bg-red-500 transition-colors"
+                className="w-14 h-14 px-0 rounded-full shadow-lg shadow-red-900/40"
                 aria-label={t('call.hangup')}
               >
                 <PhoneOff size={24} />
-              </button>
+              </Button>
             </div>
             {/* Hinweis wenn Screen Share nicht verfuegbar */}
             {!screenShareSupported && (

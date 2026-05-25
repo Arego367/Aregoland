@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Lock, ShieldCheck, Phone } from "lucide-react";
 import { getEudiHash } from "@/app/auth/identity";
+import Button from "./Button";
 
 /**
  * Selbst-Lock-Modal (Aufgabe 1070, Sub f).
@@ -75,20 +76,21 @@ export default function AccountLockedModal({ onUnlock, onOpenEmergencyContacts }
         />
         {error && <p className="text-sm text-red-400 mb-3">{error}</p>}
         <div className="flex gap-2">
-          <button
+          <Button
             onClick={tryUnlock}
             disabled={!input.trim()}
-            className="flex-1 bg-amber-600 hover:bg-amber-500 disabled:opacity-40 text-white font-medium py-3 rounded-xl flex items-center justify-center gap-2"
+            className="flex-1 bg-amber-600 hover:bg-amber-500 disabled:bg-amber-600 disabled:opacity-40 focus-visible:ring-amber-500"
           >
             <ShieldCheck size={14} /> Konto entsperren
-          </button>
-          <button
+          </Button>
+          <Button
+            variant="danger"
             onClick={onOpenEmergencyContacts}
-            className="flex-1 bg-red-600 hover:bg-red-500 text-white font-medium py-3 rounded-xl flex items-center justify-center gap-2"
+            className="flex-1"
             title="Notfall-Anlaufstellen aus dem Hilfe-Bereich"
           >
             <Phone size={14} /> Notfall
-          </button>
+          </Button>
         </div>
       </div>
     </div>

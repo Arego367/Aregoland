@@ -4,6 +4,7 @@ import { ArrowLeft, ChevronLeft, ChevronRight, X, Trash2, Edit2, Clock, Calendar
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
 import ProfileAvatar from "./ProfileAvatar";
 import AppHeader from "./AppHeader";
+import Button from "./Button";
 import SettingsCard from "./SettingsCard";
 import { motion, AnimatePresence } from "motion/react";
 import type { CalendarEvent, RecurrenceFreq, CalendarLayer, EventInvitee, InviteStatus, TimeBlock, TimeBlockType, BlockType, TimeBlockBuffer, TimeBlockReminder, TimeBlockException, CalendarLabel, CalendarEventDefaults, DoNotDisturbSettings, DndNotificationMode, Tab, Contact, CalendarBirthday, BirthdayReminder, BirthdayReminderPreset, EventReminder, EventReminderPreset } from "@/app/types";
@@ -2567,16 +2568,17 @@ export default function CalendarScreen({
 
       {/* Konflikt-Pille (Welle D / 1080b) — über dem Tagesraster */}
       {conflicts.length > 0 && (
-        <button
+        <Button
+          size="sm"
           onClick={() => setShowConflictModal(true)}
-          className="mx-4 mb-2 flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-red-500/15 border border-red-500/40 text-red-300 hover:bg-red-500/25 transition-colors"
+          className="mx-4 mb-2 justify-between bg-red-500/15 border border-red-500/40 text-red-300 hover:bg-red-500/25 focus-visible:ring-red-500"
         >
           <span className="text-xs font-bold flex items-center gap-2">
             <AlertTriangle size={14} />
             {t('calendar.conflictPill', { count: conflicts.length })}
           </span>
           <ChevronRight size={14} />
-        </button>
+        </Button>
       )}
 
       {/* Content */}
@@ -4430,13 +4432,9 @@ function EventFormModal({
         )}
 
         {/* Save Event */}
-        <button
-          onClick={handleSave}
-          disabled={!title.trim()}
-          className="w-full py-3 rounded-xl bg-blue-600 text-white font-bold text-sm hover:bg-blue-500 transition-colors disabled:opacity-40 disabled:cursor-not-allowed mb-3"
-        >
+        <Button onClick={handleSave} disabled={!title.trim()} block className="font-bold mb-3">
           {initial ? t('common.save') : t('calendar.createEvent')}
-        </button>
+        </Button>
 
         {/* Save as Default */}
         <button
@@ -4769,26 +4767,20 @@ function EventDetailModal({
         )}
 
         <div className="flex gap-3 mt-6">
-          <button
-            onClick={onEdit}
-            className="flex-1 flex items-center justify-center gap-2 py-2.5 rounded-xl bg-gray-800 hover:bg-gray-700 text-white text-sm font-bold transition-colors"
-          >
+          <Button variant="secondary" onClick={onEdit} className="flex-1 font-bold">
             <Edit2 size={16} /> {t('common.edit')}
-          </button>
+          </Button>
           {!showConfirm ? (
-            <button
+            <Button
               onClick={() => setShowConfirm(true)}
-              className="flex-1 flex items-center justify-center gap-2 py-2.5 rounded-xl bg-red-600/20 hover:bg-red-600/30 text-red-400 text-sm font-bold transition-colors"
+              className="flex-1 bg-red-600/20 hover:bg-red-600/30 text-red-400 focus-visible:ring-red-500 font-bold"
             >
               <Trash2 size={16} /> {t('common.delete')}
-            </button>
+            </Button>
           ) : isSeriesInstance ? null : (
-            <button
-              onClick={() => onDelete()}
-              className="flex-1 flex items-center justify-center gap-2 py-2.5 rounded-xl bg-red-600 text-white text-sm font-bold transition-colors animate-pulse"
-            >
+            <Button variant="danger" onClick={() => onDelete()} className="flex-1 animate-pulse font-bold">
               {t('calendar.confirmDelete')}
-            </button>
+            </Button>
           )}
         </div>
 
@@ -4797,30 +4789,34 @@ function EventDetailModal({
           <div className="mt-4 p-3 rounded-xl bg-gray-800 border border-gray-700">
             <p className="text-xs font-bold text-gray-300 mb-2">{t('calendar.recurDeletePrompt')}</p>
             <div className="flex flex-col gap-2">
-              <button
+              <Button
+                size="sm"
                 onClick={() => onDelete('one')}
-                className="w-full py-2 rounded-lg bg-red-600/20 hover:bg-red-600/30 text-red-300 text-xs font-bold transition-colors"
+                block
+                className="bg-red-600/20 hover:bg-red-600/30 text-red-300 focus-visible:ring-red-500 text-xs font-bold"
               >
                 {t('calendar.recurScopeOne')}
-              </button>
-              <button
+              </Button>
+              <Button
+                size="sm"
                 onClick={() => onDelete('future')}
-                className="w-full py-2 rounded-lg bg-red-600/20 hover:bg-red-600/30 text-red-300 text-xs font-bold transition-colors"
+                block
+                className="bg-red-600/20 hover:bg-red-600/30 text-red-300 focus-visible:ring-red-500 text-xs font-bold"
               >
                 {t('calendar.recurScopeFuture')}
-              </button>
-              <button
-                onClick={() => onDelete('all')}
-                className="w-full py-2 rounded-lg bg-red-600 hover:bg-red-500 text-white text-xs font-bold transition-colors"
-              >
+              </Button>
+              <Button variant="danger" size="sm" onClick={() => onDelete('all')} block className="text-xs font-bold">
                 {t('calendar.recurScopeAll')}
-              </button>
-              <button
+              </Button>
+              <Button
+                variant="ghost"
+                size="sm"
                 onClick={() => setShowConfirm(false)}
-                className="w-full py-1.5 rounded-lg text-gray-500 text-xs hover:text-gray-300 transition-colors"
+                block
+                className="text-gray-500 hover:text-gray-300 text-xs font-normal"
               >
                 {t('common.cancel')}
-              </button>
+              </Button>
             </div>
           </div>
         )}
@@ -5385,11 +5381,15 @@ function SortableBlockItem({
           </div>
 
           {/* Save button */}
-          <button onClick={saveEdit}
+          <Button
+            size="sm"
+            onClick={saveEdit}
             disabled={!editName.trim() || editDays.length === 0}
-            className="w-full py-2 rounded-xl bg-blue-600 hover:bg-blue-500 disabled:opacity-40 disabled:cursor-not-allowed text-white text-sm font-bold transition-colors flex items-center justify-center gap-2">
+            block
+            className="font-bold"
+          >
             <Save size={14} /> {t('common.save')}
-          </button>
+          </Button>
         </div>
       )}
     </div>
@@ -5829,10 +5829,9 @@ export function TimeBlockEditor({
       hint={editing.length > 0 ? t('calendar.priorityHint') : undefined}
       renderAddForm={renderAddBlockForm}
       footer={
-        <button onClick={() => onSave(editing)}
-          className="w-full py-3 rounded-xl bg-blue-600 text-white font-bold text-sm hover:bg-blue-500 transition-colors">
+        <Button onClick={() => onSave(editing)} block className="font-bold">
           {t('common.save')}
-        </button>
+        </Button>
       }
     >
       {editing.length === 0 && (
@@ -6504,24 +6503,28 @@ function ConflictModal({
                     >
                       {t('calendar.conflictActionAccept')}
                     </button>
-                    <button
+                    <Button
+                      size="sm"
                       onClick={() => onDecline(c, suggestedTarget)}
-                      className="px-3 py-1.5 rounded-lg bg-rose-600/80 hover:bg-rose-500 text-white text-xs font-bold"
+                      className="bg-rose-600/80 hover:bg-rose-500 focus-visible:ring-rose-500 text-xs font-bold"
                     >
                       {t('calendar.conflictActionDecline')}
-                    </button>
-                    <button
+                    </Button>
+                    <Button
+                      size="sm"
                       onClick={() => openPropose(c, suggestedTarget)}
-                      className="px-3 py-1.5 rounded-lg bg-blue-600/80 hover:bg-blue-500 text-white text-xs font-bold"
+                      className="bg-blue-600/80 text-xs font-bold"
                     >
                       {t('calendar.conflictActionPropose')}
-                    </button>
-                    <button
+                    </Button>
+                    <Button
+                      variant="secondary"
+                      size="sm"
                       onClick={() => onIgnore(c)}
-                      className="px-3 py-1.5 rounded-lg bg-gray-700 hover:bg-gray-600 text-gray-200 text-xs font-bold"
+                      className="bg-gray-700 hover:bg-gray-600 text-gray-200 text-xs font-bold"
                     >
                       {t('calendar.conflictActionIgnore')}
-                    </button>
+                    </Button>
                   </div>
                 )}
 
@@ -6567,18 +6570,17 @@ function ConflictModal({
                       rows={2}
                     />
                     <div className="flex gap-2">
-                      <button
-                        onClick={() => sendProposal(c)}
-                        className="flex-1 px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-500 text-white text-xs font-bold"
-                      >
+                      <Button size="sm" onClick={() => sendProposal(c)} className="flex-1 text-xs font-bold">
                         {t('calendar.conflictProposeSend')}
-                      </button>
-                      <button
+                      </Button>
+                      <Button
+                        variant="secondary"
+                        size="sm"
                         onClick={() => setProposeFor(null)}
-                        className="px-3 py-1.5 rounded-lg bg-gray-700 hover:bg-gray-600 text-gray-200 text-xs font-bold"
+                        className="bg-gray-700 hover:bg-gray-600 text-gray-200 text-xs font-bold"
                       >
                         {t('common.cancel')}
-                      </button>
+                      </Button>
                     </div>
                   </div>
                 )}
@@ -6819,18 +6821,22 @@ function ProposalsInboxModal({ inbox, onApprove, onDecline, onClose }: Proposals
                       className="w-full px-2 py-1.5 rounded-lg bg-gray-900 border border-gray-700 text-white text-xs resize-none focus:border-pink-400 outline-none"
                     />
                     <div className="flex gap-2">
-                      <button
+                      <Button
+                        variant="danger"
+                        size="sm"
                         onClick={() => { onDecline(entry, declineNote.trim() || undefined); setDeclineFor(null); }}
-                        className="flex-1 px-3 py-1.5 rounded-lg bg-red-600 hover:bg-red-500 text-white text-xs font-bold"
+                        className="flex-1 text-xs font-bold"
                       >
                         {t('calendar.proposal.declineConfirm')}
-                      </button>
-                      <button
+                      </Button>
+                      <Button
+                        variant="secondary"
+                        size="sm"
                         onClick={() => setDeclineFor(null)}
-                        className="px-3 py-1.5 rounded-lg bg-gray-700 hover:bg-gray-600 text-gray-200 text-xs font-bold"
+                        className="bg-gray-700 hover:bg-gray-600 text-gray-200 text-xs font-bold"
                       >
                         {t('common.cancel')}
-                      </button>
+                      </Button>
                     </div>
                   </div>
                 )}

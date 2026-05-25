@@ -8,6 +8,7 @@ import {
   markUnlocked,
   PIN_MIN_DIGITS,
 } from "@/app/auth/app-lock";
+import Button from "./Button";
 
 /**
  * App-Sperre-Bildschirm (Aufgabe 1258 Sub c).
@@ -110,16 +111,16 @@ export default function LockScreen({ onUnlock }: Props) {
         </div>
 
         {bioEnabled && (
-          <button
-            type="button"
+          <Button
             onClick={tryBiometric}
             disabled={busy}
+            block
+            className="mb-4"
             aria-label="Mit Biometrie entsperren"
-            className="w-full flex items-center justify-center gap-2 mb-4 p-3 bg-blue-600 hover:bg-blue-500 disabled:opacity-60 text-white font-medium rounded-xl focus-visible:ring-2 focus-visible:ring-blue-300 focus-visible:outline-none min-h-[44px]"
           >
             <Fingerprint size={20} aria-hidden="true" />
             <span>Mit Biometrie entsperren</span>
-          </button>
+          </Button>
         )}
 
         {pinEnabled && (
@@ -144,46 +145,48 @@ export default function LockScreen({ onUnlock }: Props) {
 
             <div className="grid grid-cols-3 gap-2">
               {digits.map((d) => (
-                <button
+                <Button
                   key={d}
-                  type="button"
+                  variant="secondary"
+                  size="lg"
                   onClick={() => appendDigit(d)}
                   disabled={busy}
+                  className="text-xl"
                   aria-label={`Ziffer ${d}`}
-                  className="bg-gray-800 hover:bg-gray-700 text-white text-xl font-medium rounded-xl py-3 min-h-[48px] focus-visible:ring-2 focus-visible:ring-blue-400 focus-visible:outline-none disabled:opacity-60"
                 >
                   {d}
-                </button>
+                </Button>
               ))}
               <div />
-              <button
-                type="button"
+              <Button
+                variant="secondary"
+                size="lg"
                 onClick={() => appendDigit("0")}
                 disabled={busy}
+                className="text-xl"
                 aria-label="Ziffer 0"
-                className="bg-gray-800 hover:bg-gray-700 text-white text-xl font-medium rounded-xl py-3 min-h-[48px] focus-visible:ring-2 focus-visible:ring-blue-400 focus-visible:outline-none disabled:opacity-60"
               >
                 0
-              </button>
-              <button
-                type="button"
+              </Button>
+              <Button
+                variant="secondary"
+                size="lg"
                 onClick={removeDigit}
                 disabled={busy || pin.length === 0}
                 aria-label="Letzte Ziffer löschen"
-                className="bg-gray-800 hover:bg-gray-700 text-white rounded-xl py-3 min-h-[48px] focus-visible:ring-2 focus-visible:ring-blue-400 focus-visible:outline-none disabled:opacity-50 flex items-center justify-center"
               >
                 <Delete size={20} aria-hidden="true" />
-              </button>
+              </Button>
             </div>
 
-            <button
-              type="button"
+            <Button
               onClick={onPinSubmit}
               disabled={busy || pin.length < PIN_MIN_DIGITS}
-              className="mt-4 w-full p-3 bg-blue-600 hover:bg-blue-500 disabled:opacity-50 text-white font-medium rounded-xl min-h-[44px] focus-visible:ring-2 focus-visible:ring-blue-300 focus-visible:outline-none"
+              block
+              className="mt-4"
             >
               Entsperren
-            </button>
+            </Button>
           </>
         )}
 
