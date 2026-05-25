@@ -421,9 +421,23 @@ export default function ChatScreen({
   }, [cm]);
 
   const startCall = useCallback(async (type: CallType) => {
-    if (p2pStatus !== 'connected') return;
+    if (chatLockReason) {
+      showToast?.('Anruf nicht möglich — Chat ist gesperrt.', 'warning');
+      return;
+    }
+    if (p2pStatus !== 'connected') {
+      // 1337: Klares Feedback statt stummem Schlucken des Klicks.
+      const msg =
+        p2pStatus === 'error'
+          ? (p2pError ?? 'Verbindung zum Empfänger nicht möglich.')
+          : p2pStatus === 'disconnected'
+            ? 'Empfänger ist offline — Anruf gerade nicht möglich.'
+            : 'Verbindung zum Empfänger wird gerade aufgebaut — gleich nochmal versuchen.';
+      showToast?.(msg, 'warning');
+      return;
+    }
     await cm.startCall(type, (signal) => sendCallSignalRef.current(signal));
-  }, [p2pStatus, cm]);
+  }, [p2pStatus, p2pError, chatLockReason, cm, showToast]);
 
   const acceptCall = useCallback(async () => {
     await cm.acceptCall();
@@ -469,15 +483,61 @@ export default function ChatScreen({
     return () => unregisterCallSignalHandler();
   }, [roomId, registerCallSignalHandler, unregisterCallSignalHandler, cm, recordingActions]);
 
-  // Auto-Start Anruf (aus Kontakt-Detail oder MenschenScreen)
+  // Auto-Start Anruf (aus Kontakt-Detail oder MenschenScreen).
+  // 1337: P2P-Verbindung kann bei frisch geöffnetem Chat noch nicht stehen.
+  // Vor dem Toast bis zu 5s auf 'connected' warten — der nächste useEffect
+  // springt an sobald p2pStatus sich ändert.
+  const pendingCallTypeRef = useRef<CallType | null>(null);
+  const pendingCallTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const clearPendingCall = useCallback(() => {
+    pendingCallTypeRef.current = null;
+    if (pendingCallTimerRef.current) {
+      clearTimeout(pendingCallTimerRef.current);
+      pendingCallTimerRef.current = null;
+    }
+  }, []);
+
   useEffect(() => {
     const handler = (e: Event) => {
       const type = (e as CustomEvent).detail?.type as CallType;
-      if (type && p2pStatus === 'connected') startCall(type);
+      if (!type) return;
+      if (chatLockReason) {
+        showToast?.('Anruf nicht möglich — Chat ist gesperrt.', 'warning');
+        return;
+      }
+      if (p2pStatus === 'connected') {
+        startCall(type);
+        return;
+      }
+      pendingCallTypeRef.current = type;
+      if (pendingCallTimerRef.current) clearTimeout(pendingCallTimerRef.current);
+      pendingCallTimerRef.current = setTimeout(() => {
+        if (pendingCallTypeRef.current) {
+          showToast?.(
+            'Verbindung zum Empfänger nicht zustande gekommen — gleich nochmal versuchen.',
+            'warning',
+          );
+          pendingCallTypeRef.current = null;
+          pendingCallTimerRef.current = null;
+        }
+      }, 5000);
     };
     window.addEventListener('aregoland-start-call', handler);
     return () => window.removeEventListener('aregoland-start-call', handler);
-  }, [p2pStatus, startCall]);
+  }, [p2pStatus, chatLockReason, startCall, showToast]);
+
+  // Sobald die Verbindung steht und ein Anruf vorgemerkt ist → sofort starten.
+  useEffect(() => {
+    if (p2pStatus === 'connected' && pendingCallTypeRef.current) {
+      const type = pendingCallTypeRef.current;
+      clearPendingCall();
+      startCall(type);
+    }
+  }, [p2pStatus, startCall, clearPendingCall]);
+
+  // Beim Unmount oder Chat-Wechsel Pending-Anruf verwerfen
+  useEffect(() => () => clearPendingCall(), [clearPendingCall, chatId]);
 
   // Stable ref für onLastMessage
   const onLastMessageRef = useRef(onLastMessage);
@@ -856,8 +916,9 @@ export default function ChatScreen({
               folgt in einer eigenen Welle. 1:1-Chats wie gehabt mit hideCallButtons-Toggle. */}
           {!isGroup && !hideGroupCalls && (
             <>
-              <Button variant="ghost" size="icon" onClick={() => startCall('video')} disabled={p2pStatus !== 'connected' || !!chatLockReason} className="text-gray-400 disabled:opacity-30" aria-label={t("chat.callVideo")}><Video size={22} /></Button>
-              <Button variant="ghost" size="icon" onClick={() => startCall('audio')} disabled={p2pStatus !== 'connected' || !!chatLockReason} className="text-gray-400 disabled:opacity-30" aria-label={t("chat.callAudio")}><Phone size={20} /></Button>
+              {/* 1337: Nicht mehr disabled bei p2pStatus != connected — startCall wirft Toast statt den Klick stumm zu schlucken. */}
+              <Button variant="ghost" size="icon" onClick={() => startCall('video')} className="text-gray-400" aria-label={t("chat.callVideo")}><Video size={22} /></Button>
+              <Button variant="ghost" size="icon" onClick={() => startCall('audio')} className="text-gray-400" aria-label={t("chat.callAudio")}><Phone size={20} /></Button>
             </>
           )}
 
