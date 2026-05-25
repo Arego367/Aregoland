@@ -21,6 +21,7 @@ import { ContactDetailModal } from "@/app/components/ContactDetailModal";
 import GroupProfileScreen from "@/app/components/GroupProfileScreen";
 import SpacesScreen from "@/app/components/SpacesScreen";
 import DiscoverScreen from "@/app/components/DiscoverScreen";
+import WorldScreen from "@/app/components/WorldScreen";
 import ChatScreen from "@/app/components/ChatScreen";
 import CloudScreen from "@/app/components/CloudScreen";
 import CalendarScreen from "@/app/components/CalendarScreen";
@@ -64,6 +65,8 @@ import { startDeviceSync } from "@/app/lib/device-sync";
 import { initCalendarSync } from "@/app/lib/calendar-sync";
 import { initTasksSync } from "@/app/lib/tasks-sync";
 import { initCloudFileSync } from "@/app/lib/cloud-file-sync";
+import { initWorldSync } from "@/app/lib/world-sync";
+import { ensureWorldSeeded } from "@/app/lib/world-storage";
 import { mountCloudShareHost, unmountCloudShareHost } from "@/app/lib/cloud-share-host";
 import { initPhotoBackupManager } from "@/app/lib/photo-backup-manager";
 import {
@@ -86,12 +89,12 @@ import { useInboxListener } from "@/app/hooks/use-inbox-listener";
 import { useP2PHandlers } from "@/app/hooks/use-p2p-handlers";
 
 export default function App() {
-  const [currentScreen, setCurrentScreen] = useState<"welcome" | "dashboard" | "profile" | "qrcode" | "settings" | "help" | "childProfile" | "menschen" | "spaces" | "discover" | "chatConversation" | "groupProfile" | "cloud" | "calendar" | "weather">(() => {
+  const [currentScreen, setCurrentScreen] = useState<"welcome" | "dashboard" | "profile" | "qrcode" | "settings" | "help" | "childProfile" | "menschen" | "spaces" | "discover" | "world" | "chatConversation" | "groupProfile" | "cloud" | "calendar" | "weather">(() => {
     // Sofort prüfen ob Identity existiert — kein Flash zum WelcomeScreen
     const hasIdentity = !!localStorage.getItem("aregoland_identity");
     return hasIdentity ? "dashboard" : "welcome";
   });
-  const [returnTo, setReturnTo] = useState<"dashboard" | "menschen" | "spaces" | "calendar" | "discover" | "cloud" | "weather">("dashboard");
+  const [returnTo, setReturnTo] = useState<"dashboard" | "menschen" | "spaces" | "calendar" | "discover" | "world" | "cloud" | "weather">("dashboard");
   const [qrCodeMode, setQrCodeMode] = useState<"display" | "scan">("display");
   const [activeChatData, setActiveChatData] = useState<{ id: string; name: string; avatarUrl: string; isGroup: boolean; roomId: string } | null>(null);
   /** 1188: Aktuell offene Gruppen-Profil-Ansicht (groupId, Rückkehr-Screen). */
@@ -423,7 +426,8 @@ export default function App() {
 
       // Multi-Device-Sync starten (1070 Sub b) — verteilt Kontakte/Blocklist P2P
       // an alle anderen verknüpften Geräte unter demselben EUDI-Hash.
-      startDeviceSync().then(() => { initContactSync(); initCalendarSync(); initTasksSync(); initCloudFileSync(); }).catch(() => {});
+      startDeviceSync().then(() => { initContactSync(); initCalendarSync(); initTasksSync(); initCloudFileSync(); initWorldSync(); }).catch(() => {});
+    ensureWorldSeeded();
 
       // Auth passiert jetzt per WebSocket-Handshake, nicht per HTTP
       const saved = localStorage.getItem("aregoland_start_screen");
@@ -438,7 +442,7 @@ export default function App() {
       };
       const mapped = screenMap[saved ?? ""] ?? saved;
       if (mapped && mapped !== saved) localStorage.setItem("aregoland_start_screen", mapped);
-      const validScreens = ["dashboard", "menschen", "calendar", "spaces", "discover", "cloud"];
+      const validScreens = ["dashboard", "menschen", "calendar", "spaces", "discover", "world", "cloud"];
       if (mapped && validScreens.includes(mapped)) {
         setCurrentScreen(mapped as any);
         setReturnTo("dashboard");
@@ -508,7 +512,8 @@ export default function App() {
     }
     setIdentity(existing);
     setFskStatus(loadFsk());
-    startDeviceSync().then(() => { initContactSync(); initCalendarSync(); initTasksSync(); initCloudFileSync(); }).catch(() => {});
+    startDeviceSync().then(() => { initContactSync(); initCalendarSync(); initTasksSync(); initCloudFileSync(); initWorldSync(); }).catch(() => {});
+    ensureWorldSeeded();
     const saved = localStorage.getItem("aregoland_start_screen");
     const screenMap: Record<string, string> = {
       community: "spaces",
@@ -520,7 +525,7 @@ export default function App() {
     };
     const mapped = screenMap[saved ?? ""] ?? saved;
     if (mapped && mapped !== saved) localStorage.setItem("aregoland_start_screen", mapped);
-    const validScreens = ["dashboard", "menschen", "calendar", "spaces", "discover", "cloud"];
+    const validScreens = ["dashboard", "menschen", "calendar", "spaces", "discover", "world", "cloud"];
     if (mapped && validScreens.includes(mapped)) {
       setCurrentScreen(mapped as any);
       setReturnTo("dashboard");
@@ -916,6 +921,7 @@ export default function App() {
             else if (target === "calendar") setCurrentScreen("calendar");
             else if (target === "community") setCurrentScreen("spaces");
             else if (target === "discover") setCurrentScreen("discover");
+            else if (target === "world") setCurrentScreen("world");
             else if (target === "cloud") setCurrentScreen("cloud");
             else alert(`Funktion "${target}" ist noch nicht verfügbar.`);
           }}
@@ -1230,6 +1236,15 @@ export default function App() {
       )}
       {currentScreen === "discover" && (
         <DiscoverScreen
+          onBack={() => setCurrentScreen("dashboard")}
+          onOpenProfile={() => navigateTo("profile")}
+          onOpenQRCode={() => navigateTo("qrcode")}
+          onOpenSettings={() => navigateTo("settings")}
+          onOpenHelp={openHelp}
+        />
+      )}
+      {currentScreen === "world" && (
+        <WorldScreen
           onBack={() => setCurrentScreen("dashboard")}
           onOpenProfile={() => navigateTo("profile")}
           onOpenQRCode={() => navigateTo("qrcode")}

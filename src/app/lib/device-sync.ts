@@ -44,6 +44,12 @@ import type {
   TaskList,
 } from "@/app/types";
 import type { ReceivedInvitation } from "@/app/lib/calendar-invitations";
+import type {
+  WorldFilter,
+  WorldList,
+  WorldSeenRecord,
+  WorldSettings,
+} from "@/app/lib/world-types";
 
 /** TaskList ohne `items`-View-Feld auf der Wire (Wahrheit ist die flache Tasks-Liste). */
 export type TaskListSync = Omit<TaskList, "items">;
@@ -113,7 +119,26 @@ export type DeviceSyncEvent =
     }
   // Wolke (Aufgabe 1226a) — Datei wurde gelöscht; andere Geräte räumen ihren
   // lokalen Cache mit weg (sonst halten sie ewig tote Bytes).
-  | { type: 'cloud_file_removed'; fileId: string; ts: string };
+  | { type: 'cloud_file_removed'; fileId: string; ts: string }
+  // Welt (Aufgabe 1382) — Filter, Listen, Gesehen-Status und globale Welt-
+  // Einstellungen syncen über LWW analog Tasks/Calendar.
+  | { type: 'world_filter_add'; filter: WorldFilter; ts: string }
+  | { type: 'world_filter_update'; filter: WorldFilter; ts: string }
+  | { type: 'world_filter_remove'; filterId: string; ts: string }
+  | { type: 'world_list_add'; list: WorldList; ts: string }
+  | { type: 'world_list_update'; list: WorldList; ts: string }
+  | { type: 'world_list_remove'; listId: string; ts: string }
+  | { type: 'world_seen_add'; record: WorldSeenRecord; ts: string }
+  | { type: 'world_seen_remove'; itemId: string; ts: string }
+  | { type: 'world_settings_update'; settings: WorldSettings; ts: string }
+  | {
+      type: 'world_snapshot';
+      filters: WorldFilter[];
+      lists: WorldList[];
+      seen: WorldSeenRecord[];
+      settings: WorldSettings;
+      ts: string;
+    };
 
 export interface ContactSyncRecord {
   aregolandId: string;

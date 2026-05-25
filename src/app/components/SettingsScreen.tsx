@@ -23,6 +23,7 @@ import ModulePlaceholderTab, { type ModuleSettingsId } from "./settings/ModulePl
 import CalendarSettingsTab from "./settings/CalendarSettingsTab";
 import CloudSettingsTab from "./settings/CloudSettingsTab";
 import HausSettingsTab from "./settings/HausSettingsTab";
+import WorldSettingsTab from "./settings/WorldSettingsTab";
 
 declare const __GIT_HASH__: string;
 declare const __BUILD_DATE__: string;
@@ -103,6 +104,7 @@ export default function SettingsScreen({ onBack, onResetAccount, onFskUpdated, o
   if (activeSubmenu === "module" && moduleSubmenuId === "calendar") return <CalendarSettingsTab onBack={goMain} {...subHeaderProps} />;
   if (activeSubmenu === "module" && moduleSubmenuId === "cloud") return <CloudSettingsTab onBack={goMain} {...subHeaderProps} />;
   if (activeSubmenu === "module" && moduleSubmenuId === "spaces") return <HausSettingsTab onBack={goMain} {...subHeaderProps} />;
+  if (activeSubmenu === "module" && moduleSubmenuId === "world") return <WorldSettingsTab onBack={goMain} t={t} {...subHeaderProps} />;
   if (activeSubmenu === "module" && moduleSubmenuId) return <ModulePlaceholderTab moduleId={moduleSubmenuId} onBack={goMain} t={t} {...subHeaderProps} />;
 
   // ── Main Settings Menu ──

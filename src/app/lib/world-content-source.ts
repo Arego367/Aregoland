@@ -1,0 +1,112 @@
+/**
+ * Welt — Content-Source-Adapter (Aufgabe 1382).
+ *
+ * Lose entkoppelte Schicht zwischen Welt-UI und Inhalts-Quellen. Heute liefert
+ * nur der `'ard-zdf'`-Stub Mock-Daten aus {@link WORLD_MOCK_ITEMS}. In Welle 2
+ * werden hier echte Mediathek-API-Aufrufe eingebaut, ohne dass UI- oder
+ * Filter-Logik geändert werden muss.
+ *
+ * Pattern wie `createStorageAdapter` (Cloud) — Factory mit `kind`-Diskriminator.
+ */
+
+import {
+  WORLD_MOCK_ITEMS,
+  WORLD_SHOWS,
+  ARD_ZDF_BROADCASTERS,
+  WORLD_CATEGORIES,
+} from "./world-mock-data";
+import type {
+  WorldBroadcaster,
+  WorldCategory,
+  WorldContentItem,
+  WorldFilter,
+  WorldShow,
+  WorldSourceKind,
+} from "./world-types";
+
+export interface ContentSource {
+  readonly kind: WorldSourceKind;
+  /** Liste der unterstützten Sender. */
+  listBroadcasters(): WorldBroadcaster[];
+  /** Liste der unterstützten Kategorien. */
+  listCategories(): WorldCategory[];
+  /** Sendungs-/Personen-Suche (Mock-Liste oder Echtsuche). */
+  listShows(query?: string): WorldShow[];
+  /** Inhalts-Feed nach Filter-Konfiguration. */
+  fetchFeed(filter: WorldFilter): Promise<WorldContentItem[]>;
+  /** Einzel-Item nach ID. */
+  fetchItem(itemId: string): Promise<WorldContentItem | null>;
+}
+
+/**
+ * Mock-Implementation für `'ard-zdf'`. Filtert die statische Item-Liste
+ * in-memory nach Sender, Kategorie, Show, Inhalts-Typ und FSK. Echte API-
+ * Calls kommen in Welle 2.
+ */
+class ArdZdfMockSource implements ContentSource {
+  readonly kind: WorldSourceKind = "ard-zdf";
+
+  listBroadcasters(): WorldBroadcaster[] {
+    return ARD_ZDF_BROADCASTERS;
+  }
+
+  listCategories(): WorldCategory[] {
+    return WORLD_CATEGORIES;
+  }
+
+  listShows(query?: string): WorldShow[] {
+    if (!query) return WORLD_SHOWS;
+    const q = query.toLowerCase();
+    return WORLD_SHOWS.filter((s) => s.name.toLowerCase().includes(q));
+  }
+
+  async fetchFeed(filter: WorldFilter): Promise<WorldContentItem[]> {
+    let items = WORLD_MOCK_ITEMS.slice();
+
+    if (filter.broadcasters.length > 0) {
+      items = items.filter((i) => filter.broadcasters.includes(i.broadcaster));
+    }
+    if (filter.categories.length > 0) {
+      items = items.filter((i) => filter.categories.includes(i.category));
+    }
+    if (filter.shows.length > 0) {
+      items = items.filter((i) => i.showId && filter.shows.includes(i.showId));
+    }
+    if (filter.contentTypes.length > 0) {
+      items = items.filter((i) => filter.contentTypes.includes(i.contentType));
+    }
+    if (filter.hideKeywords.length > 0) {
+      const lowered = filter.hideKeywords.map((k) => k.toLowerCase());
+      items = items.filter((i) => {
+        const haystack = `${i.title} ${i.description ?? ""} ${i.keywords.join(" ")}`.toLowerCase();
+        return !lowered.some((kw) => haystack.includes(kw));
+      });
+    }
+    if (filter.fskOverride !== undefined) {
+      items = items.filter((i) => i.fsk <= (filter.fskOverride ?? 18));
+    }
+
+    return items;
+  }
+
+  async fetchItem(itemId: string): Promise<WorldContentItem | null> {
+    return WORLD_MOCK_ITEMS.find((i) => i.id === itemId) ?? null;
+  }
+}
+
+/**
+ * Factory — gibt den passenden Adapter für die Quelle zurück. Heute kennt
+ * sie nur `'ard-zdf'`. Weitere Quellen (z.B. `'kika'`, `'arte-eu'`, freie
+ * Schöpfer) werden hier in Welle 2+ eingehängt.
+ */
+export function createContentSource(kind: WorldSourceKind): ContentSource {
+  switch (kind) {
+    case "ard-zdf":
+      return new ArdZdfMockSource();
+    default: {
+      // exhaustive-check Pattern
+      const _exhaustive: never = kind;
+      throw new Error(`Unknown content source kind: ${String(_exhaustive)}`);
+    }
+  }
+}

@@ -37,7 +37,7 @@ interface SpaceDeepLink {
 type ScreenName =
   | "welcome" | "dashboard" | "profile" | "qrcode" | "settings" | "help"
   | "childProfile" | "menschen" | "spaces" | "discover" | "chatConversation"
-  | "groupProfile" | "cloud" | "calendar" | "weather";
+  | "groupProfile" | "cloud" | "calendar" | "weather" | "world";
 
 export interface InboxListenerArgs {
   identity: UserIdentity | null;

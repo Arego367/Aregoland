@@ -177,13 +177,7 @@ export default function StartScreenSettingsTab({
     { id: "spaces", label: t("dashboard.spacesLabel"), leading: iconBadgeBlue(LayoutGrid) },
     { id: "discover", label: t("dashboard.discover"), leading: iconBadgeBlue(HeartHandshake) },
     { id: "cloud", label: t("dashboard.cloud"), leading: iconBadgeBlue(Cloud) },
-    {
-      id: "world",
-      label: t("dashboard.world"),
-      leading: iconBadgeBlue(Globe),
-      disabled: true,
-      disabledHint: t("startScreen.worldDisabledHint"),
-    },
+    { id: "world", label: t("dashboard.world"), leading: iconBadgeBlue(Globe) },
   ];
   const currentOption = startScreenOptions.find((o) => o.id === startScreen) ?? startScreenOptions[0];
 
