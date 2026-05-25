@@ -16,6 +16,8 @@
     "@dnd-kit/utilities": "^3.2.2",
     "@emoji-mart/data": "^1.2.1",
     "@emoji-mart/react": "^1.1.1",
+    "@noble/curves": "^2.0.1",
+    "@noble/hashes": "^2.0.1",
     "@privacyresearch/libsignal-protocol-typescript": "^0.0.16",
     "@radix-ui/react-alert-dialog": "1.1.6",
     "@radix-ui/react-context-menu": "2.2.6",

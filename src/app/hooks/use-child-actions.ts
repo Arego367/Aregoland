@@ -1,0 +1,356 @@
+import { saveContact, loadContacts } from "@/app/auth/contacts";
+import { createSharePayload, deriveRoomId, encodePayload } from "@/app/auth/share";
+import { loadIdentity, setKindStatus, type UserIdentity } from "@/app/auth/identity";
+import { savePersistedChat, loadPersistedChats, type ContactStatus } from "@/app/lib/chats";
+import { markVerwalterApproved } from "@/app/lib/child-lock";
+import type { P2PManager } from "@/app/lib/p2p-manager";
+import { saveVisibleSpaceIds } from "@/app/lib/calendar-proposals";
+
+/**
+ * Pure DOM-toast helpers used by child_* WS branches. Built via
+ * `document.createElement` + `textContent` so untrusted strings from the wire
+ * cannot inject HTML/JS (siehe 1366).
+ */
+function showFlashToast(
+  text: string,
+  palette: 'green' | 'red' | 'blue' | 'orange',
+  opts?: { wide?: boolean; durationMs?: number },
+) {
+  const toastEl = document.createElement('div');
+  const color =
+    palette === 'green' ? 'bg-green-600'
+    : palette === 'red' ? 'bg-red-600'
+    : palette === 'orange' ? 'bg-orange-600'
+    : 'bg-blue-600';
+  const width = opts?.wide ? 'max-w-sm' : 'max-w-xs';
+  toastEl.className = `fixed top-4 left-1/2 -translate-x-1/2 z-50 ${color} text-white px-5 py-2.5 rounded-xl shadow-2xl text-sm font-medium ${width} text-center`;
+  toastEl.textContent = text;
+  document.body.appendChild(toastEl);
+  setTimeout(() => toastEl.remove(), opts?.durationMs ?? 4000);
+}
+
+export interface ChildActionsContext {
+  identity: UserIdentity | null;
+  manager: P2PManager;
+  updateContactStatus: (id: string, status: ContactStatus) => void;
+  setContactsVersion: (fn: (v: number) => number) => void;
+  setChatListVersion: (fn: (v: number) => number) => void;
+}
+
+export interface ChildActionHandlers {
+  applyApprovedContact: (payload: {
+    contact_aregoland_id?: unknown;
+    contact_display_name?: unknown;
+    contact_public_key_jwk?: unknown;
+  }) => void;
+  handleChildLinked: (msg: any) => void;
+  handleChildActionRequest: (msg: any, ws: WebSocket) => void;
+  handleChildActionResponse: (msg: any) => void;
+  handleChildFskUpgraded: (msg: any) => void;
+  handleChildProfileUpdated: (msg: any) => void;
+  handleChildProfileSync: (msg: any, ws: WebSocket) => void;
+  handleChildProfileSelfEdit: (msg: any) => void;
+  handleChildDetached: (msg: any) => void;
+  handleChildContactApproved: (msg: any) => void;
+  handleChildSettingsUpdate: (msg: any) => void;
+  handleGuardianAccessChanged: (msg: any) => void;
+}
+
+/**
+ * Factory: builds handler-Set for all `child_*` / `guardian_*` WebSocket
+ * branches. Used by `useInboxListener` — separating these out keeps the WS
+ * dispatch loop readable.
+ */
+export function createChildActionHandlers(ctx: ChildActionsContext): ChildActionHandlers {
+  const { identity, manager, updateContactStatus, setContactsVersion, setChatListVersion } = ctx;
+
+  // 1186e: Verwalter hat fremden Kontakt für dieses Konto genehmigt — sowohl WS-Push
+  // (`child_contact_approved`) als auch Offline-Queue-Eintrag (`kategorie === 'contact_approved'`)
+  // landen hier. Wir speichern den Kontakt lokal, markieren ihn als guardian-approved
+  // (sonst filtert der 4.9-Hardlock ihn raus), legen einen PersistedChat an und
+  // verbinden den P2P-Room.
+  const applyApprovedContact: ChildActionHandlers['applyApprovedContact'] = (payload) => {
+    if (!identity) return;
+    const contactId = typeof payload.contact_aregoland_id === 'string' ? payload.contact_aregoland_id : null;
+    if (!contactId || contactId === identity.aregolandId) return;
+    const displayName = typeof payload.contact_display_name === 'string' && payload.contact_display_name
+      ? payload.contact_display_name : contactId;
+    const publicKeyJwk = (payload.contact_public_key_jwk && typeof payload.contact_public_key_jwk === 'object')
+      ? payload.contact_public_key_jwk as JsonWebKey : null;
+    markVerwalterApproved(contactId);
+    const existingContacts = loadContacts();
+    const alreadyKnown = existingContacts.some(c => c.aregolandId === contactId);
+    if (!alreadyKnown && publicKeyJwk) {
+      saveContact({
+        aregolandId: contactId,
+        displayName,
+        publicKeyJwk,
+        addedAt: new Date().toISOString(),
+      });
+      updateContactStatus(contactId, 'mutual');
+    }
+    const rid = deriveRoomId(identity.aregolandId, contactId);
+    const existingChat = loadPersistedChats().find(c => c.id === contactId);
+    if (!existingChat) {
+      savePersistedChat({
+        id: contactId, name: displayName, avatarUrl: '',
+        isGroup: false, lastMessage: '', roomId: rid,
+        time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+        sortKey: Date.now(), unreadCount: 0,
+      });
+    }
+    manager.connect(rid);
+    setContactsVersion(v => v + 1);
+    setChatListVersion(v => v + 1);
+  };
+
+  // Kind-Eltern-Verknuepfung — Toast anzeigen (Dedup: nur einmal pro child_id/parent_id)
+  const handleChildLinked: ChildActionHandlers['handleChildLinked'] = (msg) => {
+    const dedupKey = `child_linked_${msg.child_id ?? ''}_${msg.parent_id ?? ''}`;
+    if (sessionStorage.getItem(dedupKey)) return; // Bereits verarbeitet
+    sessionStorage.setItem(dedupKey, '1');
+
+    if (msg.role === 'child' && msg.parent_id) {
+      // Kind: Verwalter lokal speichern
+      setKindStatus(msg.parent_id);
+    }
+
+    // Automatisch als Kontakte verknüpfen — eigene Identität an Gegenseite senden
+    const currentId = identity ?? loadIdentity();
+    if (currentId) {
+      const targetId = msg.role === 'parent' ? msg.child_id : msg.parent_id;
+      if (targetId) {
+        const myPayload = createSharePayload(currentId, 24 * 60 * 60 * 1000);
+        const proto = location.protocol === 'https:' ? 'wss' : 'ws';
+        const reverseWs = new WebSocket(`${proto}://${location.host}/ws-signal`);
+        reverseWs.onopen = () => {
+          reverseWs.send(JSON.stringify({ type: 'join', roomId: `inbox:${targetId}` }));
+          reverseWs.send(JSON.stringify({ type: 'contact_reverse', payload: encodePayload(myPayload), family: true }));
+          setTimeout(() => reverseWs.close(), 3000);
+        };
+        reverseWs.onerror = () => reverseWs.close();
+      }
+    }
+
+    const toastEl = document.createElement('div');
+    toastEl.className = 'fixed top-4 left-1/2 -translate-x-1/2 z-50 bg-green-600 text-white px-5 py-2.5 rounded-xl shadow-2xl text-sm font-medium max-w-xs text-center';
+    toastEl.textContent = msg.role === 'parent'
+      ? 'Kind erfolgreich verknüpft'
+      : 'Du wurdest mit einem Elternteil verknüpft';
+    document.body.appendChild(toastEl);
+    setTimeout(() => toastEl.remove(), 4000);
+  };
+
+  // Kind-Aktionsanfrage — Verwalter bekommt Toast zum Zulassen/Ablehnen
+  // Toast wird via createElement + textContent aufgebaut, damit Felder aus
+  // eingehenden WS-Nachrichten (child_id, details, action) kein HTML/JS
+  // im Verwalter-Browser ausführen können (siehe 1366).
+  const handleChildActionRequest: ChildActionHandlers['handleChildActionRequest'] = (msg, ws) => {
+    const toastEl = document.createElement('div');
+    toastEl.className = 'fixed top-4 left-1/2 -translate-x-1/2 z-50 bg-blue-600 text-white px-5 py-3 rounded-xl shadow-2xl text-sm font-medium max-w-sm text-center space-y-2';
+
+    const messageEl = document.createElement('p');
+    messageEl.appendChild(document.createTextNode(`${msg.child_id} möchte: `));
+    const detailsEl = document.createElement('strong');
+    detailsEl.textContent = msg.details ?? msg.action ?? '';
+    messageEl.appendChild(detailsEl);
+    toastEl.appendChild(messageEl);
+
+    const buttonRow = document.createElement('div');
+    buttonRow.style.display = 'flex';
+    buttonRow.style.gap = '8px';
+    buttonRow.style.justifyContent = 'center';
+
+    const allowBtn = document.createElement('button');
+    allowBtn.textContent = 'Zulassen';
+    allowBtn.style.cssText = 'padding:6px 16px;border-radius:8px;background:#16a34a;color:white;font-weight:600;border:none;cursor:pointer';
+
+    const denyBtn = document.createElement('button');
+    denyBtn.textContent = 'Ablehnen';
+    denyBtn.style.cssText = 'padding:6px 16px;border-radius:8px;background:#dc2626;color:white;font-weight:600;border:none;cursor:pointer';
+
+    buttonRow.appendChild(allowBtn);
+    buttonRow.appendChild(denyBtn);
+    toastEl.appendChild(buttonRow);
+
+    document.body.appendChild(toastEl);
+    const respond = (approved: boolean) => {
+      ws.send(JSON.stringify({ type: 'child_action_response', child_id: msg.child_id, request_id: msg.request_id, approved, action: msg.action }));
+      toastEl.remove();
+    };
+    allowBtn.addEventListener('click', () => respond(true));
+    denyBtn.addEventListener('click', () => respond(false));
+    setTimeout(() => toastEl.remove(), 30000);
+  };
+
+  // Kind bekommt Antwort auf Aktionsanfrage
+  const handleChildActionResponse: ChildActionHandlers['handleChildActionResponse'] = (msg) => {
+    showFlashToast(
+      msg.approved ? 'Dein Verwalter hat die Aktion erlaubt.' : 'Dein Verwalter hat die Aktion abgelehnt.',
+      msg.approved ? 'green' : 'red',
+    );
+  };
+
+  // Verwalter: Kind hat FSK hochgestuft
+  const handleChildFskUpgraded: ChildActionHandlers['handleChildFskUpgraded'] = (msg) => {
+    showFlashToast(`Dein Kind hat sich auf FSK ${msg.new_fsk} hochgestuft.`, 'blue', { durationMs: 5000 });
+  };
+
+  // Kind: Verwalter hat Profil aktualisiert (legacy)
+  const handleChildProfileUpdated: ChildActionHandlers['handleChildProfileUpdated'] = (msg) => {
+    try {
+      const profile = JSON.parse(localStorage.getItem('aregoland_profile') ?? '{}');
+      if (msg.firstName !== undefined) profile.firstName = msg.firstName;
+      if (msg.lastName !== undefined) profile.lastName = msg.lastName;
+      if (msg.nickname !== undefined) profile.nickname = msg.nickname;
+      localStorage.setItem('aregoland_profile', JSON.stringify(profile));
+      const idRaw = localStorage.getItem('aregoland_identity');
+      if (idRaw) {
+        const id = JSON.parse(idRaw);
+        const fullName = [msg.firstName, msg.lastName].filter(Boolean).join(' ');
+        if (fullName) id.displayName = fullName;
+        localStorage.setItem('aregoland_identity', JSON.stringify(id));
+      }
+      window.dispatchEvent(new Event('aregoland-profile-updated'));
+    } catch {}
+    showFlashToast('Dein Verwalter hat deinen Namen geändert.', 'blue');
+  };
+
+  // Kind/Verwalter: Vollständiges Profil-Sync vom Verwalter
+  const handleChildProfileSync: ChildActionHandlers['handleChildProfileSync'] = (msg, ws) => {
+    // ACK sofort senden damit Server die Nachricht als zugestellt markiert
+    if (ws.readyState === 1) {
+      ws.send(JSON.stringify({ type: 'child_profile_sync_ack', child_id: msg.child_id }));
+    }
+    const isMe = identity && msg.child_id === identity.aregolandId;
+    if (isMe) {
+      // Ich bin das Kind — Profil übernehmen
+      try {
+        const current = JSON.parse(localStorage.getItem('aregoland_profile') ?? '{}');
+        const p = msg.profile;
+        if (p.firstName !== undefined) current.firstName = p.firstName;
+        if (p.lastName !== undefined) current.lastName = p.lastName;
+        if (p.nickname !== undefined) current.nickname = p.nickname;
+        if (p.status !== undefined) current.status = p.status;
+        if (p.addresses !== undefined) current.addresses = p.addresses;
+        if (p.socialLinks !== undefined) current.socialLinks = p.socialLinks;
+        if (p.contactEntries !== undefined) current.contactEntries = p.contactEntries;
+        if (p.avatarBase64 !== undefined) current.avatarBase64 = p.avatarBase64;
+        localStorage.setItem('aregoland_profile', JSON.stringify(current));
+        const idRaw = localStorage.getItem('aregoland_identity');
+        if (idRaw) {
+          const id = JSON.parse(idRaw);
+          const fullName = [p.firstName, p.lastName].filter(Boolean).join(' ');
+          if (fullName) id.displayName = fullName;
+          localStorage.setItem('aregoland_identity', JSON.stringify(id));
+        }
+        window.dispatchEvent(new Event('aregoland-profile-updated'));
+      } catch {}
+      showFlashToast('Dein Verwalter hat dein Profil aktualisiert.', 'blue');
+    } else {
+      // Ich bin der andere Verwalter — Kind-Profil lokal speichern
+      try {
+        const childProfiles = JSON.parse(localStorage.getItem('aregoland_child_profiles') ?? '{}');
+        childProfiles[msg.child_id] = { ...childProfiles[msg.child_id], ...msg.profile, updatedAt: new Date().toISOString() };
+        localStorage.setItem('aregoland_child_profiles', JSON.stringify(childProfiles));
+        window.dispatchEvent(new Event('aregoland-child-profile-updated'));
+      } catch {}
+    }
+  };
+
+  // Verwalter: Kind hat eigene Felder bearbeitet (Nickname, Social Media ab FSK 16)
+  const handleChildProfileSelfEdit: ChildActionHandlers['handleChildProfileSelfEdit'] = (msg) => {
+    try {
+      const childProfiles = JSON.parse(localStorage.getItem('aregoland_child_profiles') ?? '{}');
+      const existing = childProfiles[msg.child_id] ?? {};
+      if (msg.profile.nickname !== undefined) existing.nickname = msg.profile.nickname;
+      if (msg.profile.socialLinks !== undefined) existing.socialLinks = msg.profile.socialLinks;
+      if (msg.profile.contactEntries !== undefined) existing.contactEntries = msg.profile.contactEntries;
+      existing.updatedAt = new Date().toISOString();
+      childProfiles[msg.child_id] = existing;
+      localStorage.setItem('aregoland_child_profiles', JSON.stringify(childProfiles));
+      window.dispatchEvent(new Event('aregoland-child-profile-updated'));
+    } catch {}
+    showFlashToast('Dein Kind hat sein Profil bearbeitet.', 'blue');
+  };
+
+  // Kind: FSK 18 — Loslösung vom Verwalter
+  const handleChildDetached: ChildActionHandlers['handleChildDetached'] = (msg) => {
+    const isMe = identity && msg.child_id === identity.aregolandId;
+    if (isMe) {
+      // Eigenes Konto: Verwalter-Daten entfernen
+      try {
+        const idRaw = localStorage.getItem('aregoland_identity');
+        if (idRaw) {
+          const id = JSON.parse(idRaw);
+          delete id.is_child;
+          id.guardians = [];
+          id.accountType = 'adult';
+          localStorage.setItem('aregoland_identity', JSON.stringify(id));
+        }
+        window.dispatchEvent(new Event('aregoland-profile-updated'));
+      } catch {}
+      showFlashToast('Du bist jetzt volljährig — dein Konto ist eigenständig!', 'green', { durationMs: 6000 });
+    } else {
+      // Verwalter: Kind aus linkedChildren entfernen
+      try {
+        const childProfiles = JSON.parse(localStorage.getItem('aregoland_child_profiles') ?? '{}');
+        delete childProfiles[msg.child_id];
+        localStorage.setItem('aregoland_child_profiles', JSON.stringify(childProfiles));
+        window.dispatchEvent(new Event('aregoland-child-profile-updated'));
+      } catch {}
+      showFlashToast(`Dein Kind (FSK ${msg.new_fsk}) ist jetzt eigenständig.`, 'blue', { durationMs: 5000 });
+    }
+  };
+
+  // Kind: Verwalter hat fremden Kontakt genehmigt (1186e — Verwalter-Inbox-Approve-Flow)
+  const handleChildContactApproved: ChildActionHandlers['handleChildContactApproved'] = (msg) => {
+    applyApprovedContact(msg);
+    showFlashToast(
+      `Dein Verwalter hat ${msg.contact_display_name || msg.contact_aregoland_id} als Kontakt freigegeben.`,
+      'green',
+    );
+  };
+
+  // Kind: Verwalter hat Einstellung geaendert (child_settings_update)
+  const handleChildSettingsUpdate: ChildActionHandlers['handleChildSettingsUpdate'] = (msg) => {
+    // Aufgabe 1083: visible_spaces — payload ist JSON-Array von Space-IDs (Whitelist).
+    if (msg.kategorie === 'visible_spaces' && typeof msg.payload_encrypted === 'string' && msg.payload_encrypted) {
+      try {
+        const parsed = JSON.parse(msg.payload_encrypted);
+        if (Array.isArray(parsed)) {
+          saveVisibleSpaceIds(parsed.filter((x: unknown): x is string => typeof x === 'string'));
+        }
+      } catch { /* ignore — falsches Format */ }
+    }
+    window.dispatchEvent(new CustomEvent('aregoland-child-settings-update', { detail: msg }));
+    showFlashToast(`Dein Verwalter hat eine Einstellung geändert (${msg.kategorie}).`, 'blue');
+  };
+
+  // Verwalter: Kind hat Verwalter-Zugriff geaendert (Selbstbestimmung ab FSK 16)
+  const handleGuardianAccessChanged: ChildActionHandlers['handleGuardianAccessChanged'] = (msg) => {
+    window.dispatchEvent(new CustomEvent('aregoland-guardian-access-changed', { detail: msg }));
+    showFlashToast(
+      msg.guardian_settings_allowed
+        ? 'Dein Kind hat Verwalter-Einstellungen wieder aktiviert.'
+        : 'Dein Kind hat Verwalter-Einstellungen deaktiviert.',
+      msg.guardian_settings_allowed ? 'green' : 'orange',
+      { durationMs: 5000 },
+    );
+  };
+
+  return {
+    applyApprovedContact,
+    handleChildLinked,
+    handleChildActionRequest,
+    handleChildActionResponse,
+    handleChildFskUpgraded,
+    handleChildProfileUpdated,
+    handleChildProfileSync,
+    handleChildProfileSelfEdit,
+    handleChildDetached,
+    handleChildContactApproved,
+    handleChildSettingsUpdate,
+    handleGuardianAccessChanged,
+  };
+}

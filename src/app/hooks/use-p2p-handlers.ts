@@ -1,0 +1,831 @@
+import { useEffect, type MutableRefObject } from "react";
+import {
+  loadPersistedChats, savePersistedChat,
+  updateChatLastMessage,
+  loadHistory, saveHistory,
+  incrementChatUnread, getTotalUnread,
+  type ContactStatus,
+  type StoredMessage,
+  loadPendingMessages, removePendingMessages, updateMessagesStatus,
+  hasPendingChatClear, clearPendingChatClear, clearChatLocal,
+  getContactStatus,
+} from "@/app/lib/chats";
+import {
+  loadGroupMembers, loadGroupMeta, saveGroupMeta, addGroupMember, removeGroupMember,
+  type GroupMember,
+} from "@/app/lib/menschen-group-members";
+import { loadIdentity } from "@/app/auth/identity";
+import { saveContact, loadContacts } from "@/app/auth/contacts";
+import {
+  addInvitation,
+  addCalendarPending,
+  removeCalendarPending,
+  loadCalendarPending,
+} from "@/app/lib/calendar-invitations";
+import { applyReceivedRsvp } from "@/app/lib/calendar-events-store";
+import { addInboxEntry as addProposalInboxEntry } from "@/app/lib/calendar-proposals";
+import { addSlotRequest, updateSlotOutboxStatus } from "@/app/lib/slot-requests";
+import { addEventAlternativeProposal } from "@/app/lib/event-alternative-proposals";
+import {
+  handleTaskInvite,
+  handleTaskStatusUpdate,
+  handleTaskListInvite,
+  handleTaskListItemStatus,
+  loadTaskPending, removeTaskPending,
+  type PendingTaskItem,
+} from "@/app/lib/task-invitations";
+import {
+  handleRoomTaskUpsert,
+  handleRoomTaskRemove,
+  handleRoomTaskComment,
+  loadRoomTaskPending, removeRoomTaskPending,
+  type PendingRoomTaskItem,
+} from "@/app/lib/room-task-pending";
+import { firePushTrigger } from "@/app/lib/push-triggers";
+import { loadTasks, loadTaskLists } from "@/app/lib/tasks";
+import { getActiveBlockDndForSender } from "@/app/lib/block-dnd";
+import { loadUnknownPolicy } from "@/app/lib/menschen-unknown";
+import type { P2PManager, P2PStatus, CallSignal } from "@/app/lib/p2p-manager";
+import type { CalendarEvent } from "@/app/types";
+import {
+  getPeerIdFromRoomId,
+  readNotifSettings,
+  routeStrangerForChildLock,
+} from "@/app/lib/app-helpers";
+import type { AppToastInfo } from "@/app/components/AppToast";
+
+export interface IncomingCallInfo {
+  roomId: string;
+  chatId: string;
+  chatName: string;
+  chatAvatar: string;
+  callType: 'audio' | 'video';
+}
+
+export interface ActiveChatData {
+  id: string;
+  name: string;
+  avatarUrl: string;
+  isGroup: boolean;
+  roomId: string;
+}
+
+type ScreenName =
+  | "welcome" | "dashboard" | "profile" | "qrcode" | "settings" | "help"
+  | "childProfile" | "menschen" | "spaces" | "discover" | "chatConversation"
+  | "groupProfile" | "cloud" | "calendar" | "weather";
+
+export interface UseP2PHandlersArgs {
+  manager: P2PManager;
+  activeChatHandlerRef: MutableRefObject<((msg: StoredMessage) => void) | null>;
+  activeChatStatusRef: MutableRefObject<((msgId: string, newStatus: StoredMessage['status']) => void) | null>;
+  activeChatCallRef: MutableRefObject<((signal: CallSignal) => void) | null>;
+  activeChatEditRef: MutableRefObject<((msgId: string, newText: string) => void) | null>;
+  activeChatDeleteRef: MutableRefObject<((msgId: string) => void) | null>;
+  activeChatClearRef: MutableRefObject<(() => void) | null>;
+  activeChatDataRef: MutableRefObject<ActiveChatData | null>;
+  currentScreenRef: MutableRefObject<ScreenName>;
+  pendingCallOfferRef: MutableRefObject<CallSignal | null>;
+  pendingCallIceRef: MutableRefObject<CallSignal[]>;
+  setP2PStatuses: (fn: (prev: Record<string, { status: P2PStatus; error: string | null }>) => Record<string, { status: P2PStatus; error: string | null }>) => void;
+  setToast: (toast: AppToastInfo | null) => void;
+  setChatListVersion: (fn: (v: number) => number) => void;
+  setContactsVersion: (fn: (v: number) => number) => void;
+  setIncomingCall: (info: IncomingCallInfo | null) => void;
+  setTotalUnread: (n: number) => void;
+  handleContactRemovedByPeer: (aregolandId: string, displayName: string, roomId: string | null) => void;
+  updateContactStatus: (aregolandId: string, status: ContactStatus) => void;
+}
+
+/**
+ * Registers all P2PManager callbacks (incoming chat/group messages, call
+ * signals, calendar invites/RSVPs, task invites, presence/edit/delete/clear,
+ * contact-discover/-removed) on mount and ties their effects back into the
+ * App state via the refs/setters passed in `args`.
+ *
+ * Cleanup disconnects all P2P rooms when the manager changes.
+ */
+export function useP2PHandlers(args: UseP2PHandlersArgs) {
+  const {
+    manager,
+    activeChatHandlerRef,
+    activeChatStatusRef,
+    activeChatCallRef,
+    activeChatEditRef,
+    activeChatDeleteRef,
+    activeChatClearRef,
+    activeChatDataRef,
+    currentScreenRef,
+    pendingCallOfferRef,
+    pendingCallIceRef,
+    setP2PStatuses,
+    setToast,
+    setChatListVersion,
+    setContactsVersion,
+    setIncomingCall,
+    setTotalUnread,
+    handleContactRemovedByPeer,
+    updateContactStatus,
+  } = args;
+
+  useEffect(() => {
+    // Eingehende P2P-Nachricht
+    manager.onMessage((roomId, msg) => {
+      const chat = loadPersistedChats().find((c) => c.roomId === roomId);
+
+      // Kind-Konto (4.9-Hardlock): Nachricht von Unbekanntem geht in die
+      // Verwalter-Inbox, nicht auf die Kind-Seite. Erwachsene bekommen den
+      // Eintrag direkt mit „Unbekannt"-Markierung in die Liste (1146b);
+      // blockierte Sender wurden bereits im P2P-Receiver verworfen.
+      if (!chat) {
+        const me = loadIdentity();
+        const senderId = getPeerIdFromRoomId(roomId, me?.aregolandId);
+        if (me && senderId) {
+          const preview = msg.type === 'image' ? 'Bild'
+            : msg.type === 'file' ? (msg.fileName ?? 'Datei')
+            : msg.text.length > 60 ? msg.text.slice(0, 60) + '...' : msg.text;
+          if (
+            routeStrangerForChildLock({
+              senderId,
+              senderName: senderId,
+              myId: me.aregolandId,
+              request: { kind: 'message', preview },
+            })
+          ) {
+            return;
+          }
+        }
+      }
+
+      const msgId = msg.senderMsgId ?? `p2p-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+      const stored: StoredMessage = {
+        id: msgId,
+        text: msg.text,
+        sender: 'them',
+        timestamp: msg.timestamp,
+        status: 'delivered',
+        type: msg.type ?? 'text',
+        fileData: msg.fileData,
+        fileName: msg.fileName,
+        fileMime: msg.fileMime,
+        relatedTaskId: msg.relatedTaskId,
+        relatedTaskTitle: msg.relatedTaskTitle,
+      };
+
+      const chatId = chat?.id;
+
+      // Ist der Chat gerade offen?
+      const isOpen =
+        currentScreenRef.current === 'chatConversation' &&
+        activeChatDataRef.current?.roomId === roomId &&
+        activeChatHandlerRef.current;
+
+      if (isOpen) {
+        stored.status = 'read';
+        activeChatHandlerRef.current!(stored);
+        if (msg.senderMsgId) manager.sendReadReceipt(roomId, [msg.senderMsgId]);
+      } else {
+        const history = loadHistory(roomId);
+        history.push(stored);
+        saveHistory(roomId, history);
+      }
+
+      // 1155d: Offene Mini-Chats in der DayView-Bubble auf neue Diskussions-
+      // Kommentare aufmerksam machen — sie reloaden dann ihre History.
+      if (stored.type === 'task_discussion_marker') {
+        window.dispatchEvent(new CustomEvent('aregoland-chat-history-changed', { detail: { roomId } }));
+      }
+
+      if (chatId) {
+        const lastMessageText = msg.type === 'task_discussion_marker' && msg.relatedTaskTitle
+          ? `📋 ${msg.relatedTaskTitle}: ${msg.text}`
+          : msg.text;
+        updateChatLastMessage(chatId, lastMessageText);
+        setChatListVersion((v) => v + 1);
+        if (!isOpen) {
+          incrementChatUnread(chatId);
+          setTotalUnread(getTotalUnread());
+          const name = chat?.name ?? chatId;
+          const preview = msg.type === 'image' ? 'Bild'
+            : msg.type === 'file' ? (msg.fileName ?? 'Datei')
+            : msg.type === 'task_discussion_marker' && msg.relatedTaskTitle
+            ? `📋 ${msg.relatedTaskTitle}: ${msg.text.length > 40 ? msg.text.slice(0, 40) + '...' : msg.text}`
+            : msg.text.length > 60 ? msg.text.slice(0, 60) + '...' : msg.text;
+          setToast({ text: `${name}: ${preview}`, type: 'info' });
+          const blockDnd = getActiveBlockDndForSender(chat?.id ?? null);
+          if ('Notification' in window && Notification.permission === 'granted') {
+            const ns = readNotifSettings();
+            if (ns.push && ns.messages && blockDnd !== 'silent') {
+              new Notification(name, {
+                body: msg.text,
+                icon: '/favicon.ico',
+                tag: `aregoland-msg-${chatId}`,
+                silent: !ns.sounds || blockDnd === 'vibration',
+              });
+            }
+          }
+          if (blockDnd === 'vibration' && typeof navigator !== 'undefined' && 'vibrate' in navigator) {
+            navigator.vibrate([200]);
+          }
+        }
+      }
+    });
+
+    // Status-Updates → React State + Pending-Flush
+    manager.onStatusChange((roomId, status, error) => {
+      setP2PStatuses((prev) => ({ ...prev, [roomId]: { status, error } }));
+
+      if (status === 'connected') {
+        flushPending(roomId);
+        flushPendingCalendar(roomId);
+        flushPendingTasks(roomId);
+        flushPendingRoomTasks(roomId);
+      }
+    });
+
+    async function flushPendingTasks(roomId: string) {
+      const items = loadTaskPending(roomId);
+      for (const item of items as PendingTaskItem[]) {
+        let ok = false;
+        let key = '';
+        if (item.kind === 'task_invite') {
+          ok = await manager.sendTaskInvite(roomId, item.msg);
+          key = item.taskId;
+        } else if (item.kind === 'task_status_update') {
+          ok = await manager.sendTaskStatusUpdate(roomId, item.msg);
+          key = item.taskId;
+        } else if (item.kind === 'task_list_invite') {
+          ok = await manager.sendTaskListInvite(roomId, item.msg);
+          key = item.listId;
+        } else if (item.kind === 'task_list_item_status') {
+          ok = await manager.sendTaskListItemStatus(roomId, item.msg);
+          key = `${item.listId}:${item.taskId}`;
+        }
+        if (ok) removeTaskPending(roomId, item.kind, key);
+        else break;
+      }
+    }
+
+    // Räume-Aufgaben-Outbox (1158a) — pro Peer-Room nachreichen
+    async function flushPendingRoomTasks(roomId: string) {
+      const items = loadRoomTaskPending(roomId);
+      for (const item of items as PendingRoomTaskItem[]) {
+        let ok = false;
+        let key = '';
+        if (item.kind === 'room_task_upsert') {
+          ok = await manager.sendRoomTaskUpsert(roomId, item.msg);
+          key = `${item.spaceId}:${item.taskId}`;
+        } else if (item.kind === 'room_task_remove') {
+          ok = await manager.sendRoomTaskRemove(roomId, item.msg);
+          key = `${item.spaceId}:${item.taskId}`;
+        } else if (item.kind === 'room_task_comment') {
+          ok = await manager.sendRoomTaskComment(roomId, item.msg);
+          key = `${item.spaceId}:${item.taskId}:${item.commentId}`;
+        }
+        if (ok) removeRoomTaskPending(roomId, item.kind, key);
+        else break;
+      }
+    }
+
+    async function flushPendingCalendar(roomId: string) {
+      const items = loadCalendarPending(roomId);
+      for (const item of items) {
+        let ok = false;
+        let key = '';
+        if (item.kind === 'invite') {
+          ok = await manager.sendCalendarInvite(roomId, item.invite);
+          key = item.eventId;
+        } else if (item.kind === 'rsvp') {
+          ok = await manager.sendCalendarRsvp(roomId, item.rsvp);
+          key = item.eventId;
+        } else if (item.kind === 'proposal') {
+          ok = await manager.sendCalendarProposal(roomId, item.proposal);
+          key = item.proposalId;
+        } else if (item.kind === 'proposal_response') {
+          ok = await manager.sendCalendarProposalResponse(roomId, item.response);
+          key = item.proposalId;
+        } else if (item.kind === 'event_alternative_proposal') {
+          ok = await manager.sendEventAlternativeProposal(roomId, item.message);
+          key = item.proposalId;
+        }
+        if (ok) removeCalendarPending(roomId, item.kind, key);
+        else break;
+      }
+    }
+
+    async function flushPending(roomId: string) {
+      if (hasPendingChatClear(roomId)) {
+        const ok = await manager.sendChatClear(roomId);
+        if (ok) clearPendingChatClear(roomId);
+      }
+
+      const pending = loadPendingMessages(roomId);
+      if (pending.length === 0) return;
+
+      const delivered: string[] = [];
+      for (const { msgId, text } of pending) {
+        const ok = await manager.send(roomId, text, msgId);
+        if (ok) delivered.push(msgId);
+        else break;
+      }
+
+      if (delivered.length === 0) return;
+
+      updateMessagesStatus(roomId, delivered, 'delivered');
+      removePendingMessages(roomId, delivered);
+
+      if (activeChatDataRef.current?.roomId === roomId && activeChatStatusRef.current) {
+        for (const msgId of delivered) {
+          activeChatStatusRef.current(msgId, 'delivered');
+        }
+      }
+    }
+
+    // Anruf-Signaling → an ChatScreen oder globalen Handler weiterleiten
+    manager.onCallSignal((roomId, signal) => {
+      console.log('[App] Call-Signal empfangen:', signal.action, 'roomId:', roomId, 'chatOffen:', activeChatDataRef.current?.roomId === roomId, 'handler:', !!activeChatCallRef.current);
+
+      if (activeChatDataRef.current?.roomId === roomId && activeChatCallRef.current) {
+        activeChatCallRef.current(signal);
+        return;
+      }
+
+      if (signal.action === 'offer') {
+        const chat = loadPersistedChats().find((c) => c.roomId === roomId);
+
+        if (!chat) {
+          const me = loadIdentity();
+          const senderId = getPeerIdFromRoomId(roomId, me?.aregolandId);
+          if (me && senderId) {
+            if (
+              routeStrangerForChildLock({
+                senderId,
+                senderName: senderId,
+                myId: me.aregolandId,
+                request: { kind: 'call', callKind: signal.callType },
+              })
+            ) {
+              return;
+            }
+          }
+        }
+
+        pendingCallOfferRef.current = signal;
+        pendingCallIceRef.current = [];
+        if (chat) {
+          const blockDnd = getActiveBlockDndForSender(chat.id);
+          if (blockDnd === 'vibration' && typeof navigator !== 'undefined' && 'vibrate' in navigator) {
+            navigator.vibrate([400, 200, 400]);
+          }
+          if (blockDnd !== 'silent') {
+            setIncomingCall({
+              roomId, chatId: chat.id, chatName: chat.name,
+              chatAvatar: chat.avatarUrl, callType: signal.callType,
+            });
+          }
+        }
+      } else if (signal.action === 'ice' && pendingCallOfferRef.current) {
+        pendingCallIceRef.current.push(signal);
+      } else if (signal.action === 'hangup') {
+        pendingCallOfferRef.current = null;
+        pendingCallIceRef.current = [];
+        setIncomingCall(null);
+      }
+    });
+
+    // Kalender-Einladung vom Peer empfangen → in Invitations-Store ablegen.
+    // Privacy-Shield Voll (1179): `blocked === true` markiert die Variante ohne
+    // Title/Ort/Note — wir kennen nur das Zeitfenster.
+    manager.onCalendarInvite((_roomId, invite) => {
+      addInvitation({
+        eventId: invite.eventId,
+        title: invite.blocked ? '' : invite.title,
+        date: invite.date,
+        startTime: invite.startTime,
+        duration: invite.duration as CalendarEvent['duration'],
+        organizerAregolandId: invite.organizerAregolandId,
+        organizerName: invite.organizerName,
+        note: invite.blocked ? undefined : invite.note,
+        address: invite.blocked ? undefined : invite.address,
+        blocked: invite.blocked,
+      });
+    });
+
+    manager.onCalendarRsvp((_roomId, rsvp) => {
+      applyReceivedRsvp(rsvp.eventId, rsvp.responderAregolandId, rsvp.status);
+    });
+
+    // Aufgabe 1083: Kind-Termin-Vorschlag (an Verwalter) empfangen → Inbox
+    manager.onCalendarProposal((_roomId, proposal) => {
+      const me = loadIdentity();
+      addProposalInboxEntry({
+        proposalId: proposal.proposalId,
+        childAregolandId: proposal.childAregolandId,
+        childName: proposal.childName,
+        parentAregolandId: me?.aregolandId ?? '',
+        title: proposal.title,
+        date: proposal.date,
+        startTime: proposal.startTime,
+        duration: proposal.duration,
+        customDurationMinutes: proposal.customDurationMinutes,
+        note: proposal.note,
+        createdAt: new Date().toISOString(),
+      });
+    });
+
+    manager.onCalendarProposalResponse((_roomId, response) => {
+      window.dispatchEvent(new CustomEvent('aregoland-receive-calendar-proposal-response', {
+        detail: {
+          proposalId: response.proposalId,
+          parentAregolandId: response.parentAregolandId,
+          parentName: response.parentName,
+          approved: response.approved,
+          declineNote: response.declineNote,
+        },
+      }));
+    });
+
+    manager.onSlotRequest((_roomId, request) => {
+      addSlotRequest({
+        requestId: request.requestId,
+        requesterAregolandId: request.requesterAregolandId,
+        requesterName: request.requesterName,
+        candidates: request.candidates,
+        note: request.note,
+      });
+    });
+
+    manager.onSlotResponse((_roomId, response) => {
+      const status = response.kind === 'accept' ? 'accepted'
+        : response.kind === 'decline' ? 'declined'
+        : 'countered';
+      const slot = response.chosenSlot ?? response.counterSlot;
+      updateSlotOutboxStatus(response.requestId, status, slot, response.note);
+      window.dispatchEvent(new CustomEvent('aregoland-receive-slot-response', {
+        detail: {
+          requestId: response.requestId,
+          responderAregolandId: response.responderAregolandId,
+          responderName: response.responderName,
+          kind: response.kind,
+          chosenSlot: response.chosenSlot,
+          counterSlot: response.counterSlot,
+          note: response.note,
+        },
+      }));
+    });
+
+    manager.onEventAlternativeProposal((_roomId, alt) => {
+      addEventAlternativeProposal({
+        proposalId: alt.proposalId,
+        eventId: alt.eventId,
+        fromAregolandId: alt.fromAregolandId,
+        fromName: alt.fromName,
+        kind: alt.kind,
+        counterDate: alt.counterDate,
+        counterStartTime: alt.counterStartTime,
+        counterDurationMinutes: alt.counterDurationMinutes,
+        note: alt.note,
+        receivedAt: new Date().toISOString(),
+      });
+      window.dispatchEvent(new CustomEvent('aregoland-receive-event-alternative-proposal', {
+        detail: alt,
+      }));
+    });
+
+    manager.onTaskInvite((_roomId, msg) => {
+      const me = loadIdentity();
+      if (!me) return;
+      handleTaskInvite(msg, me.aregolandId, me.displayName);
+    });
+
+    manager.onTaskStatusUpdate((_roomId, msg) => {
+      handleTaskStatusUpdate(msg);
+      const me = loadIdentity();
+      if (me && me.aregolandId === msg.aregolandId) return;
+      const task = loadTasks().find((t) => t.id === msg.taskId);
+      const title = task?.title ?? 'Aufgabe';
+      if (msg.status === 'done') {
+        firePushTrigger('task_member_done', {
+          title,
+          body: `${msg.name} hat erledigt`,
+          tag: `aregoland-task-done-${msg.taskId}-${msg.aregolandId}`,
+        });
+      } else if (msg.status === 'snoozed') {
+        firePushTrigger('task_member_snoozed', {
+          title,
+          body: `${msg.name} hat verschoben`,
+          tag: `aregoland-task-snoozed-${msg.taskId}-${msg.aregolandId}`,
+        });
+      }
+    });
+
+    manager.onTaskListInvite((_roomId, msg) => {
+      const me = loadIdentity();
+      if (!me) return;
+      handleTaskListInvite(msg, me.aregolandId);
+    });
+
+    manager.onTaskListItemStatus((_roomId, msg) => {
+      handleTaskListItemStatus(msg);
+      const me = loadIdentity();
+      if (me && me.aregolandId === msg.aregolandId) return;
+      if (msg.status !== 'done') return;
+      const item = loadTasks().find((t) => t.id === msg.taskId);
+      const list = loadTaskLists().find((l) => l.id === msg.listId);
+      const itemTitle = item?.title ?? 'Item';
+      const listTitle = list?.title;
+      firePushTrigger('list_item_member_done', {
+        title: listTitle ? `${listTitle}: ${itemTitle}` : itemTitle,
+        body: `${msg.name} hat abgehakt`,
+        tag: `aregoland-list-item-done-${msg.taskId}-${msg.aregolandId}`,
+      });
+    });
+
+    manager.onRoomTaskUpsert((_roomId, msg) => {
+      handleRoomTaskUpsert(msg);
+      window.dispatchEvent(new CustomEvent('aregoland:room-tasks-changed', {
+        detail: { spaceId: msg.spaceId, taskId: msg.task.id, kind: 'upsert' },
+      }));
+    });
+
+    manager.onRoomTaskRemove((_roomId, msg) => {
+      handleRoomTaskRemove(msg);
+      window.dispatchEvent(new CustomEvent('aregoland:room-tasks-changed', {
+        detail: { spaceId: msg.spaceId, taskId: msg.taskId, kind: 'remove' },
+      }));
+    });
+
+    manager.onRoomTaskComment((_roomId, msg) => {
+      handleRoomTaskComment(msg);
+      window.dispatchEvent(new CustomEvent('aregoland:room-tasks-changed', {
+        detail: { spaceId: msg.spaceId, taskId: msg.comment.roomTaskId, kind: 'comment' },
+      }));
+    });
+
+    // 1188: Gruppen-Nachricht empfangen — schreibt in den lokalen Gruppen-Verlauf
+    // statt in den 1:1-Verlauf. Beim ersten Empfang einer unbekannten Gruppe
+    // legen wir die Stammdaten (Meta + Mitglieder) anhand der mitgelieferten
+    // Felder lokal an, damit der Empfänger sofort einen Gruppen-Eintrag in
+    // der Menschen-Liste hat.
+    manager.onGroupMessage((_connRoomId, msg) => {
+      const me = loadIdentity();
+      if (!me) return;
+
+      if (msg.groupMeta && !loadGroupMeta(msg.groupId)) {
+        saveGroupMeta({
+          id: msg.groupId,
+          name: msg.groupMeta.name,
+          avatar: msg.groupMeta.avatar,
+          createdAt: new Date().toISOString(),
+        });
+      }
+      if (Array.isArray(msg.members) && loadGroupMembers(msg.groupId).length === 0) {
+        const mirror: GroupMember[] = msg.members.map((m) => ({
+          aregolandId: m.aregolandId,
+          displayName: m.displayName,
+          avatar: m.avatar,
+          role: m.role ?? 'member',
+        }));
+        if (!mirror.some((m) => m.aregolandId === me.aregolandId)) {
+          mirror.push({ aregolandId: me.aregolandId, displayName: me.displayName, role: 'member' });
+        }
+        for (const m of mirror) addGroupMember(msg.groupId, m);
+      }
+
+      const groupRoomId = msg.groupId;
+      const msgId = msg.senderMsgId ?? `g2p-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+      const senderLabel = msg.senderName || msg.senderAregolandId;
+      const stored: StoredMessage = {
+        id: msgId,
+        text: msg.text,
+        sender: 'them',
+        timestamp: msg.timestamp,
+        status: 'delivered',
+        type: (msg.type as StoredMessage['type']) ?? 'text',
+        fileData: msg.fileData,
+        fileName: msg.fileName,
+        fileMime: msg.fileMime,
+        senderLabel,
+        senderAregolandId: msg.senderAregolandId,
+      };
+
+      const persisted = loadPersistedChats().find((c) => c.id === groupRoomId);
+      if (!persisted) {
+        const metaNow = loadGroupMeta(groupRoomId);
+        savePersistedChat({
+          id: groupRoomId,
+          name: metaNow?.name ?? msg.groupMeta?.name ?? 'Gruppe',
+          avatarUrl: metaNow?.avatar ?? msg.groupMeta?.avatar ?? '',
+          isGroup: true,
+          lastMessage: msg.text,
+          roomId: groupRoomId,
+          time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+          sortKey: Date.now(),
+          unreadCount: 0,
+        });
+      }
+
+      const isOpen =
+        currentScreenRef.current === 'chatConversation' &&
+        activeChatDataRef.current?.roomId === groupRoomId &&
+        activeChatHandlerRef.current;
+
+      if (isOpen) {
+        stored.status = 'read';
+        activeChatHandlerRef.current!(stored);
+      } else {
+        const history = loadHistory(groupRoomId);
+        history.push(stored);
+        saveHistory(groupRoomId, history);
+        incrementChatUnread(groupRoomId);
+        setTotalUnread(getTotalUnread());
+        const metaNow = loadGroupMeta(groupRoomId);
+        const groupName = metaNow?.name ?? msg.groupMeta?.name ?? 'Gruppe';
+        const preview = msg.type === 'image' ? 'Bild'
+          : msg.type === 'file' ? (msg.fileName ?? 'Datei')
+          : msg.text.length > 60 ? msg.text.slice(0, 60) + '...' : msg.text;
+        setToast({ text: `${groupName} · ${senderLabel}: ${preview}`, type: 'info' });
+      }
+
+      updateChatLastMessage(groupRoomId, `${senderLabel}: ${msg.text}`);
+      setChatListVersion((v) => v + 1);
+    });
+
+    // 1188: Gruppen-Lifecycle-Event empfangen — Mitglieder-Liste und Meta-Daten
+    // werden im lokalen Spiegel nachgezogen. Idempotent.
+    manager.onGroupEvent((_connRoomId, evt) => {
+      if (evt.action === 'member_added' && evt.member) {
+        addGroupMember(evt.groupId, {
+          aregolandId: evt.member.aregolandId,
+          displayName: evt.member.displayName,
+          avatar: evt.member.avatar,
+          role: evt.member.role ?? 'member',
+        });
+      } else if ((evt.action === 'member_removed' || evt.action === 'left') && evt.memberAregolandId) {
+        removeGroupMember(evt.groupId, evt.memberAregolandId);
+      } else if (evt.action === 'meta_updated' && evt.groupMeta) {
+        const current = loadGroupMeta(evt.groupId);
+        saveGroupMeta({
+          id: evt.groupId,
+          name: evt.groupMeta.name,
+          avatar: evt.groupMeta.avatar ?? current?.avatar,
+          createdAt: current?.createdAt ?? new Date().toISOString(),
+        });
+        const persisted = loadPersistedChats().find((c) => c.id === evt.groupId);
+        if (persisted) {
+          savePersistedChat({
+            ...persisted,
+            name: evt.groupMeta.name,
+            avatarUrl: evt.groupMeta.avatar ?? persisted.avatarUrl,
+          });
+          setChatListVersion((v) => v + 1);
+        }
+      }
+    });
+
+    // Kontakt-Entfernung vom Peer über DataChannel empfangen
+    manager.onContactRemoved((connRoomId, aregolandId) => {
+      const contact = loadContacts().find((c) => c.aregolandId === aregolandId);
+      const name = contact?.displayName ?? aregolandId;
+      handleContactRemovedByPeer(aregolandId, name, connRoomId);
+    });
+
+    // Lesebestätigung vom Peer empfangen → Nachrichten-Status auf 'read' setzen
+    manager.onReadReceipt((roomId, msgIds) => {
+      updateMessagesStatus(roomId, msgIds, 'read');
+      if (activeChatDataRef.current?.roomId === roomId && activeChatStatusRef.current) {
+        for (const msgId of msgIds) {
+          activeChatStatusRef.current(msgId, 'read');
+        }
+      }
+    });
+
+    // Edit-Signal vom Peer empfangen → Nachricht in History + ChatScreen aktualisieren
+    manager.onMessageEdit((roomId, msgId, newText) => {
+      const history = loadHistory(roomId);
+      const idx = history.findIndex((m) => m.id === msgId);
+      if (idx !== -1) {
+        history[idx] = { ...history[idx], text: newText, isEdited: true };
+        saveHistory(roomId, history);
+      }
+      if (activeChatDataRef.current?.roomId === roomId && activeChatEditRef.current) {
+        activeChatEditRef.current(msgId, newText);
+      }
+    });
+
+    // Delete-Signal vom Peer empfangen → Nachricht aus History + ChatScreen entfernen
+    manager.onMessageDelete((roomId, msgId) => {
+      const history = loadHistory(roomId);
+      const filtered = history.filter((m) => m.id !== msgId);
+      if (filtered.length !== history.length) {
+        saveHistory(roomId, filtered);
+      }
+      if (activeChatDataRef.current?.roomId === roomId && activeChatDeleteRef.current) {
+        activeChatDeleteRef.current(msgId);
+      }
+    });
+
+    // Chat-Clear-Signal vom Peer empfangen → kompletten Verlauf lokal löschen
+    manager.onChatClear((roomId) => {
+      clearChatLocal(roomId);
+      const chat = loadPersistedChats().find((c) => c.roomId === roomId);
+      if (chat) {
+        updateChatLastMessage(chat.id, '');
+        setChatListVersion((v) => v + 1);
+      }
+      if (activeChatDataRef.current?.roomId === roomId && activeChatClearRef.current) {
+        activeChatClearRef.current();
+      }
+    });
+
+    // Kontakt-Austausch über DataChannel — Status prüfen
+    manager.onContactDiscovered((info) => {
+      const status = getContactStatus(info.aregolandId);
+      if (status === 'removed') return;
+
+      const isNew = !loadContacts().some((c) => c.aregolandId === info.aregolandId);
+
+      // Kind-Konto (4.9-Hardlock): Unbekannter Peer landet in der Verwalter-
+      // Inbox, nicht im Kontakt-Store. Erwachsene speichern den Kontakt nicht
+      // automatisch, sondern lassen den Eintrag mit „Unbekannt"-Markierung in
+      // der Liste stehen, bis der Nutzer explizit „Als Kontakt speichern"
+      // wählt (1146b). Block-Filter greift bereits im P2P-Receiver.
+      if (isNew) {
+        const me = loadIdentity();
+        if (me && me.aregolandId !== info.aregolandId) {
+          if (
+            routeStrangerForChildLock({
+              senderId: info.aregolandId,
+              senderName: info.displayName,
+              myId: me.aregolandId,
+              request: { kind: 'message', preview: '' },
+              publicKeyJwk: info.publicKeyJwk,
+            })
+          ) {
+            return;
+          }
+          // Erwachsene: Eintrag soll als „Unbekannt" in der Liste erscheinen —
+          // wir speichern KEINEN Kontakt, sondern legen nur einen PersistedChat
+          // an, sobald die Pair-Room steht. Saving als Kontakt geschieht erst
+          // explizit über die Aktion „Als Kontakt speichern" im Listen-Eintrag.
+          if (loadUnknownPolicy() === 'allow') {
+            const matchingRoom = manager.getRoomIds().find((rid) => rid.includes(info.aregolandId));
+            if (matchingRoom && !loadPersistedChats().some((c) => c.id === info.aregolandId)) {
+              savePersistedChat({
+                id: info.aregolandId, name: info.displayName, avatarUrl: '',
+                isGroup: false, lastMessage: '', roomId: matchingRoom,
+                time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+                sortKey: Date.now(), unreadCount: 0,
+              });
+              setChatListVersion((v) => v + 1);
+            }
+            return;
+          }
+        }
+      }
+
+      saveContact({
+        aregolandId: info.aregolandId,
+        displayName: info.displayName,
+        publicKeyJwk: info.publicKeyJwk,
+        addedAt: new Date().toISOString(),
+      });
+
+      const existingChats = loadPersistedChats();
+      if (!existingChats.some((c) => c.id === info.aregolandId)) {
+        const matchingRoom = manager.getRoomIds().find((rid) => rid.includes(info.aregolandId));
+        if (matchingRoom) {
+          savePersistedChat({
+            id: info.aregolandId, name: info.displayName, avatarUrl: '',
+            isGroup: false, lastMessage: '', roomId: matchingRoom,
+            time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+            sortKey: Date.now(), unreadCount: 0,
+          });
+        }
+      }
+
+      if (isNew && !status) {
+        updateContactStatus(info.aregolandId, 'pending');
+      }
+
+      setContactsVersion((v) => v + 1);
+      setChatListVersion((v) => v + 1);
+
+      if (isNew) {
+        console.log('[App] Neuer Kontakt via P2P entdeckt:', info.displayName, info.aregolandId);
+        setToast({ text: `${info.displayName} hat dich als Kontakt hinzugefügt`, type: 'info' });
+        if ('Notification' in window && Notification.permission === 'granted') {
+          if (readNotifSettings().push) {
+            new Notification('Neuer Kontakt', {
+              body: `${info.displayName} hat dich als Kontakt hinzugefügt`,
+              icon: '/favicon.ico',
+              tag: `aregoland-contact-${info.aregolandId}`,
+            });
+          }
+        }
+      }
+    });
+
+    return () => manager.disconnectAll();
+  }, [manager]);
+}

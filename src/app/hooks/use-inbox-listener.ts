@@ -1,0 +1,1209 @@
+import { useEffect } from "react";
+import type { UserIdentity } from "@/app/auth/identity";
+import { getSigningKey } from "@/app/auth/identity";
+import { signData } from "@/app/auth/crypto";
+import { loadFsk } from "@/app/auth/fsk";
+import { decodePayload, deriveRoomId } from "@/app/auth/share";
+import { loadContacts, saveContact, isNonceUsed, markNonceUsed, isBlocked } from "@/app/auth/contacts";
+import { savePersistedChat, loadPersistedChats, loadHistory, saveHistory, getContactStatus, type ContactStatus } from "@/app/lib/chats";
+import { handleIncomingSenderKeyShare } from "@/app/lib/sender-key-distribution";
+import { saveLinkedChildrenFromServer } from "@/app/lib/guardian-children";
+import { isChildLocked, markVerwalterApproved } from "@/app/lib/child-lock";
+import { applyMainDeviceFlag } from "@/app/auth/identity";
+import {
+  loadSubscriptions as loadCalendarSubscriptions,
+  fetchSubscriptionFeed as fetchCalendarSubscriptionFeed,
+  refreshAllSubscriptions as refreshAllCalendarSubscriptions,
+} from "@/app/lib/calendar-subscriptions";
+import { isTauri as isAregolandDesktop, installDesktopRelayHandler } from "@/app/lib/tauri-bridge";
+import { fetchFounderDeletionStatus, removePendingRequest, sendSpaceSync, type SpaceSyncPayload } from "@/app/lib/spaces-api";
+import { loadTemplatesForSpace, replaceTemplates as replaceTaskTemplates } from "@/app/lib/room-task-templates";
+import { SpaceVersionStore } from "@/app/lib/gossip";
+import { notifySpacesChanged } from "@/app/lib/spaces-events";
+import type { P2PManager } from "@/app/lib/p2p-manager";
+import type { AppToastInfo } from "@/app/components/AppToast";
+import { createChildActionHandlers, type ChildActionsContext } from "@/app/hooks/use-child-actions";
+import { readNotifSettings } from "@/app/lib/app-helpers";
+import { saveVisibleSpaceIds } from "@/app/lib/calendar-proposals";
+
+interface SpaceDeepLink {
+  spaceId: string;
+  tab?: string;
+  autoCall?: 'audio' | 'video';
+  channelId?: string;
+  focusMessageId?: string;
+}
+
+type ScreenName =
+  | "welcome" | "dashboard" | "profile" | "qrcode" | "settings" | "help"
+  | "childProfile" | "menschen" | "spaces" | "discover" | "chatConversation"
+  | "groupProfile" | "cloud" | "calendar" | "weather";
+
+export interface InboxListenerArgs {
+  identity: UserIdentity | null;
+  manager: P2PManager;
+  handleContactRemovedByPeer: (aregolandId: string, displayName: string, roomId: string | null) => void;
+  triggerAccountAutoReset: () => void;
+  updateContactStatus: (id: string, status: ContactStatus) => void;
+  setToast: (toast: AppToastInfo | null) => void;
+  setOnlineContacts: (fn: (prev: Set<string>) => Set<string>) => void;
+  setHiddenStatusContacts: (fn: (prev: Set<string>) => Set<string>) => void;
+  setContactsVersion: (fn: (v: number) => number) => void;
+  setChatListVersion: (fn: (v: number) => number) => void;
+  setSpaceDeepLink: (link: SpaceDeepLink) => void;
+  setCurrentScreen: (screen: ScreenName) => void;
+}
+
+/**
+ * Persistenter Inbox-Listener + Online-Presence.
+ *
+ * 1263b: Auto-Reconnect mit Exponential-Backoff. Wenn die Verbindung kappt
+ * (Mobile-Background, Netz-Blip, Service-Worker-Interferenz), versucht der
+ * Client 1s/2s/5s/15s/60s erneut (cap bei 60 s). Bei erfolgreichem Connect
+ * joint `onopen` automatisch `inbox:<me>` neu — der Server-Inbox-Join holt
+ * anschließend den 24-h-Puffer ab. Ein visibilitychange-Listener triggert
+ * beim Foreground sofort einen Re-Check, ohne auf den nächsten Backoff-Tick
+ * zu warten.
+ */
+export function useInboxListener(args: InboxListenerArgs) {
+  const {
+    identity, manager,
+    handleContactRemovedByPeer,
+    triggerAccountAutoReset,
+    updateContactStatus,
+    setToast,
+    setOnlineContacts,
+    setHiddenStatusContacts,
+    setContactsVersion,
+    setChatListVersion,
+    setSpaceDeepLink,
+    setCurrentScreen,
+  } = args;
+
+  useEffect(() => {
+    if (!identity) return;
+
+    const RECONNECT_DELAYS_MS = [1000, 2000, 5000, 15000, 60000] as const;
+    let unmounted = false;
+    let currentWs: WebSocket | null = null;
+    let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
+    let reconnectAttempt = 0;
+
+    const childActionsCtx: ChildActionsContext = {
+      identity,
+      manager,
+      updateContactStatus,
+      setContactsVersion,
+      setChatListVersion,
+    };
+    const child = createChildActionHandlers(childActionsCtx);
+
+    const handleOpen = (ws: WebSocket) => {
+      reconnectAttempt = 0;
+      // Auth-Handshake: Arego-ID + FSK + Kontakte in einer Nachricht
+      const fskData = loadFsk();
+      const contacts = loadContacts();
+      const hideOnline = localStorage.getItem("aregoland_hide_online") !== "false";
+      ws.send(JSON.stringify({
+        type: 'auth',
+        aregolandId: identity.aregolandId,
+        displayName: identity.displayName,
+        publicKeyJwk: identity.publicKeyJwk,
+        fsk_stufe: fskData?.level ?? 0,
+        watchIds: contacts.map((c) => c.aregolandId),
+        hideOnlineStatus: hideOnline,
+        // 1227c: in Tauri-Webview → Session als Aregoland-Desktop registrieren,
+        // damit Cross-Device-Bridge-Anfragen anderer Geräte hier landen.
+        ...(isAregolandDesktop() ? { client_type: 'aregoland-desktop' } : {}),
+      }));
+
+      // 1227c: Cross-Device-Relay-Handler installieren — verarbeitet
+      // eingehende `desktop_relay_*`-Nachrichten und antwortet über dieselbe
+      // WS. No-Op außerhalb von Tauri.
+      installDesktopRelayHandler(ws);
+
+      // Inbox-Room joinen nach Auth
+      ws.send(JSON.stringify({ type: 'join', roomId: `inbox:${identity.aregolandId}` }));
+
+      // Aufgabe 1082: cal-sub:<token>-Räume joinen für alle Community-Kalender-Abos.
+      // Server pingt diese Räume bei Event-Snapshot-Updates — Client refetcht dann.
+      try {
+        for (const s of loadCalendarSubscriptions()) {
+          if (s?.subToken) ws.send(JSON.stringify({ type: 'join', roomId: `cal-sub:${s.subToken}` }));
+        }
+        // Beim Connect alle Abos initial auffrischen — falls Server-Updates verpasst wurden.
+        refreshAllCalendarSubscriptions().catch(() => {});
+      } catch { /* ignore */ }
+
+      // Invite-Registry Heartbeat (alle 2 Tage)
+      try {
+        const lastHb = localStorage.getItem('aregoland_invite_heartbeat');
+        if (!lastHb || Date.now() - new Date(lastHb).getTime() > 2 * 24 * 60 * 60 * 1000) {
+          fetch('/invite/heartbeat', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ founderId: identity.aregolandId }),
+          }).then(() => localStorage.setItem('aregoland_invite_heartbeat', new Date().toISOString())).catch(() => {});
+        }
+      } catch { /* ignore */ }
+    };
+
+    const handleMessage = (ws: WebSocket, e: MessageEvent) => {
+      try {
+        const msg = JSON.parse(e.data as string);
+
+        // Auth-Handshake Antwort
+        if (msg.type === 'auth_ok') {
+          // Kind-Status vom Server synchronisieren (Server = Wahrheitsquelle)
+          try {
+            const idRaw = localStorage.getItem('aregoland_identity');
+            if (idRaw) {
+              const id = JSON.parse(idRaw);
+              const serverIstKind = !!msg.is_child;
+              if (id.is_child !== serverIstKind) {
+                id.is_child = serverIstKind;
+                if (!serverIstKind) {
+                  delete id.accountType;
+                  id.guardians = [];
+                } else {
+                  id.guardians = msg.guardians ?? [];
+                }
+                localStorage.setItem('aregoland_identity', JSON.stringify(id));
+              }
+            }
+          } catch {}
+
+          // Initiale Presence-Daten aus Auth-Antwort
+          if (msg.statuses) {
+            setOnlineContacts((prev) => {
+              const next = new Set(prev);
+              for (const [id, online] of Object.entries(msg.statuses)) {
+                if (online === true) next.add(id); else next.delete(id);
+              }
+              return next;
+            });
+            setHiddenStatusContacts((prev) => {
+              const next = new Set(prev);
+              for (const [id, online] of Object.entries(msg.statuses)) {
+                if (online === null) next.add(id); else next.delete(id);
+              }
+              return next;
+            });
+          }
+
+          // 1158f: Verknüpfte Kinder lokal cachen — Quelle für Eltern-Sicht auf
+          // Kind-RoomTasks (Aggregator, Räume-Tab, Kalender-Bridge).
+          saveLinkedChildrenFromServer(msg.linked_children);
+
+          // Familien-Kontakte automatisch anlegen (Verwalter <-> Kind)
+          console.log('[App] auth_ok family_contacts:', msg.family_contacts?.length ?? 0, msg.family_contacts);
+          if (Array.isArray(msg.family_contacts) && msg.family_contacts.length > 0 && identity) {
+            const existingContacts = loadContacts();
+            let changed = false;
+            for (const fc of msg.family_contacts) {
+              console.log('[App] family_contact prüfe:', fc.aregolandId, 'key?', !!fc.publicKeyJwk);
+              if (!fc.aregolandId || !fc.publicKeyJwk || fc.aregolandId === identity.aregolandId) continue;
+              // FSK-Hardlock: jeder Familie-Kontakt aus dem auth_ok-Sync gilt als guardians-genehmigt (Aufgabe 1021k).
+              markVerwalterApproved(fc.aregolandId);
+              const exists = existingContacts.some(c => c.aregolandId === fc.aregolandId);
+              if (!exists) {
+                // Kontakt speichern
+                saveContact({
+                  aregolandId: fc.aregolandId,
+                  displayName: fc.displayName || fc.aregolandId,
+                  publicKeyJwk: fc.publicKeyJwk,
+                  addedAt: new Date().toISOString(),
+                });
+                // Status: mutual (Familie)
+                updateContactStatus(fc.aregolandId, 'mutual');
+                // Kategorie: Familie
+                try {
+                  const cats = JSON.parse(localStorage.getItem('aregoland_contact_categories') ?? '{}');
+                  cats[fc.aregolandId] = ['family'];
+                  localStorage.setItem('aregoland_contact_categories', JSON.stringify(cats));
+                } catch {}
+                // PersistedChat anlegen
+                const rid = deriveRoomId(identity.aregolandId, fc.aregolandId);
+                const existingChat = loadPersistedChats().find(c => c.id === fc.aregolandId);
+                if (!existingChat) {
+                  savePersistedChat({
+                    id: fc.aregolandId, name: fc.displayName || fc.aregolandId, avatarUrl: '',
+                    isGroup: false, lastMessage: '', roomId: rid,
+                    time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+                    sortKey: Date.now(), unreadCount: 0,
+                  });
+                }
+                manager.connect(rid);
+                changed = true;
+              }
+            }
+            if (changed) {
+              setContactsVersion(v => v + 1);
+              setChatListVersion(v => v + 1);
+            }
+          }
+
+          // Offline-Queue: Ausstehende Verwalter-Einstellungen abholen (Kind-Konten)
+          if (identity && msg.is_child) {
+            const ts = new Date().toISOString();
+            signData(getSigningKey(identity), identity.aregolandId + 'pending' + ts).then(sig => {
+              const params = new URLSearchParams({ requester_id: identity.aregolandId, signature: sig, timestamp: ts });
+              fetch(`/child-settings/pending/${encodeURIComponent(identity.aregolandId)}?${params}`)
+                .then(r => r.ok ? r.json() : null)
+                .then(data => {
+                  if (data?.pending?.length) {
+                    for (const entry of data.pending) {
+                      // Aufgabe 1083: visible_spaces — payload als JSON-Whitelist persistieren.
+                      if (entry.kategorie === 'visible_spaces' && typeof entry.payload_encrypted === 'string' && entry.payload_encrypted) {
+                        try {
+                          const parsed = JSON.parse(entry.payload_encrypted);
+                          if (Array.isArray(parsed)) {
+                            saveVisibleSpaceIds(parsed.filter((x: unknown): x is string => typeof x === 'string'));
+                          }
+                        } catch { /* ignore */ }
+                      }
+                      // 1186e: Verwalter hat fremden Kontakt offline genehmigt — Kontakt + Approval anwenden.
+                      if (entry.kategorie === 'contact_approved' && typeof entry.payload_encrypted === 'string' && entry.payload_encrypted) {
+                        try {
+                          const parsed = JSON.parse(entry.payload_encrypted);
+                          child.applyApprovedContact(parsed);
+                        } catch { /* ignore */ }
+                      }
+                      window.dispatchEvent(new CustomEvent('aregoland-child-settings-update', {
+                        detail: { type: 'child_settings_update', child_id: identity.aregolandId, kategorie: entry.kategorie, guardian_id: entry.guardian_id, payload_encrypted: entry.payload_encrypted },
+                      }));
+                    }
+                  }
+                }).catch(() => {});
+            }).catch(() => {});
+          }
+
+          // Aufgabe 1209: Beim Reconnect Erben-Übergabe-Status für alle bekannten
+          // Spaces synchronisieren — fängt Offline-verpasste Server-Pushes ab.
+          try {
+            const SPACES_KEY = 'aregoland_spaces';
+            const existingSpaces: any[] = JSON.parse(localStorage.getItem(SPACES_KEY) ?? '[]');
+            const spaceIds = existingSpaces.map((s: any) => s.id).filter(Boolean);
+            if (spaceIds.length) {
+              fetchFounderDeletionStatus(spaceIds).then(deletions => {
+                const fresh: any[] = JSON.parse(localStorage.getItem(SPACES_KEY) ?? '[]');
+                let dirty = false;
+                for (const s of fresh) {
+                  const fd = deletions[s.id];
+                  if (fd) {
+                    const nextFd = {
+                      oldFounderId: fd.old_founder_id,
+                      founderDeletedAt: fd.founder_deleted_at,
+                      graceEndsAt: fd.grace_ends_at,
+                      currentHeirIndex: fd.current_heir_index ?? 0,
+                      currentHeirWindowEndsAt: fd.current_heir_window_ends_at,
+                      reason: fd.reason ?? 'unpaid',
+                    };
+                    const cur = s.founderDeletion;
+                    if (!cur
+                      || cur.currentHeirIndex !== nextFd.currentHeirIndex
+                      || cur.currentHeirWindowEndsAt !== nextFd.currentHeirWindowEndsAt
+                      || cur.graceEndsAt !== nextFd.graceEndsAt) {
+                      s.founderDeletion = nextFd;
+                      dirty = true;
+                    }
+                  } else if (s.founderDeletion) {
+                    delete s.founderDeletion;
+                    dirty = true;
+                  }
+                }
+                if (dirty) {
+                  localStorage.setItem(SPACES_KEY, JSON.stringify(fresh));
+                  notifySpacesChanged();
+                }
+              }).catch(() => {});
+            }
+          } catch {}
+
+          return;
+        }
+
+        if (msg.type === 'auth_error') {
+          console.error('Auth fehlgeschlagen:', msg.error, msg.message);
+          // 1137a: Server hat das Konto verworfen — lokal aufräumen, Welcome zeigen.
+          if (msg.error === 'account_deleted') {
+            triggerAccountAutoReset();
+          }
+          return;
+        }
+
+        // 1137a: Server-seitiger Lösch-Ping an alle online verbundenen Geräte
+        // unter dem gemeinsamen EUDI-Hash. Direkter Auto-Reset, kein zweiter
+        // Roundtrip nötig.
+        if (msg.type === 'account_deleted') {
+          triggerAccountAutoReset();
+          return;
+        }
+
+        // Aufgabe 1175b: Hauptgerät-Markierung wurde gewechselt — Server pusht
+        // den neuen Träger an alle online verknüpften Geräte. Lokales Flag
+        // anpassen, damit `getMyMainDevice()` korrekt antwortet, und ein Event
+        // dispatchen, damit die DevicesTab-UI live reagieren kann.
+        if (msg.type === 'main_device_changed') {
+          const mainId = typeof msg.main_aregoland_id === 'string' ? msg.main_aregoland_id : null;
+          applyMainDeviceFlag(mainId);
+          window.dispatchEvent(new CustomEvent('aregoland-main-device-changed', {
+            detail: {
+              mainAregolandId: mainId,
+              timestamp: msg.timestamp ?? new Date().toISOString(),
+            },
+          }));
+          return;
+        }
+
+        // Aufgabe 1226a: Wolke-Speicher-Modus eines verknüpften Geräts wurde
+        // umgestellt. Lokale UI (DevicesTab) refresht über den CustomEvent.
+        if (msg.type === 'cloud_device_mode_changed') {
+          window.dispatchEvent(new CustomEvent('aregoland-cloud-device-mode-changed', {
+            detail: {
+              targetAregolandId: msg.target_aregoland_id,
+              mode: msg.mode,
+              timestamp: msg.timestamp ?? new Date().toISOString(),
+            },
+          }));
+          return;
+        }
+
+        // 1227c: PC-Wolke ist wieder online. Server hat unsere bei
+        // Cross-Device-Upload/-Download gepufferte Anfrage abgespult; das
+        // UI (CloudScreen / SpaceCloudTab) hört auf das Event und kann
+        // gespeicherte Anfragen erneut auslösen.
+        if (msg.type === 'desktop_back_online') {
+          window.dispatchEvent(new CustomEvent('aregoland-desktop-back-online', {
+            detail: {
+              owner: msg.owner,
+              requestId: msg.request_id,
+              op: msg.op,
+              storageKey: msg.storage_key,
+              queuedAt: msg.queued_at,
+            },
+          }));
+          return;
+        }
+
+        // 1175c: Sender-Key-Share von einem anderen Raum-Mitglied empfangen.
+        // Server hat den Envelope unverändert relayt — wir entschlüsseln mit
+        // unserer 1:1-libsignal-Session und persistieren den AES-Sender-Key.
+        if (msg.type === 'space_sender_key_share' && msg.payload && identity) {
+          handleIncomingSenderKeyShare(msg.payload, identity.aregolandId).catch(err => {
+            console.warn('[sender-keys] incoming share handler failed', err);
+          });
+          return;
+        }
+
+        // Sub f (Aufgabe 1070): Intrusion-Alert vom Server. Wird live an alle online
+        // verknüpften Geräte des Eigentümers gepusht und nicht persistiert.
+        if (msg.type === 'intrusion_alert') {
+          window.dispatchEvent(new CustomEvent('aregoland-intrusion-alert', {
+            detail: {
+              targetAregolandId: msg.target_aregoland_id ?? null,
+              timestamp: msg.timestamp ?? new Date().toISOString(),
+              reason: msg.reason ?? 'unknown',
+              ip: msg.source?.ip ?? null,
+              userAgent: msg.source?.user_agent ?? null,
+            },
+          }));
+          return;
+        }
+
+        if (msg.type === 'presence_update' && msg.statuses) {
+          setOnlineContacts((prev) => {
+            const next = new Set(prev);
+            for (const [id, online] of Object.entries(msg.statuses)) {
+              if (online === true) next.add(id); else next.delete(id);
+            }
+            return next;
+          });
+          setHiddenStatusContacts((prev) => {
+            const next = new Set(prev);
+            for (const [id, online] of Object.entries(msg.statuses)) {
+              if (online === null) next.add(id); else next.delete(id);
+            }
+            return next;
+          });
+          return;
+        }
+
+        // Kind-Eltern-Verknuepfung — Toast anzeigen (Dedup: nur einmal pro child_id/parent_id)
+        if (msg.type === 'child_linked') {
+          child.handleChildLinked(msg);
+          return;
+        }
+
+        // Kind-Aktionsanfrage — Verwalter bekommt Toast zum Zulassen/Ablehnen
+        if (msg.type === 'child_action_request' && msg.child_id) {
+          child.handleChildActionRequest(msg, ws);
+          return;
+        }
+
+        // Kind bekommt Antwort auf Aktionsanfrage
+        if (msg.type === 'child_action_response') {
+          child.handleChildActionResponse(msg);
+          return;
+        }
+
+        // Verwalter: Kind hat FSK hochgestuft
+        if (msg.type === 'child_fsk_upgraded' && msg.child_id) {
+          child.handleChildFskUpgraded(msg);
+          return;
+        }
+
+        // Kind: Verwalter hat Profil aktualisiert (legacy)
+        if (msg.type === 'child_profile_updated') {
+          child.handleChildProfileUpdated(msg);
+          return;
+        }
+
+        // Kind/Verwalter: Vollständiges Profil-Sync vom Verwalter
+        if (msg.type === 'child_profile_sync' && msg.child_id && msg.profile) {
+          child.handleChildProfileSync(msg, ws);
+          return;
+        }
+
+        // Aufgabe 1209: Erben-Übergabe-Push vom Server. Broadcasts gehen an
+        // alle Online-User — wir filtern lokal anhand der eigenen Space-Liste.
+        // Vier Push-Typen, alle mit space_id:
+        //   - space_founder_deleted: 60-Tage-Frist beginnt
+        //   - space_heir_advanced:   nächster Erbe ist dran (Window verstrichen
+        //                             oder vorheriger hat abgelehnt)
+        //   - space_heir_accepted:   neuer Founder steht fest
+        //   - space_grace_expired:   60 Tage vorbei, Raum wird gelöscht
+        if (msg.type === 'space_founder_deleted' && msg.space_id) {
+          try {
+            const SPACES_KEY = 'aregoland_spaces';
+            const existing: any[] = JSON.parse(localStorage.getItem(SPACES_KEY) ?? '[]');
+            const idx = existing.findIndex((s: any) => s.id === msg.space_id);
+            if (idx >= 0) {
+              existing[idx] = {
+                ...existing[idx],
+                founderDeletion: {
+                  oldFounderId: msg.old_founder_id,
+                  founderDeletedAt: msg.founder_deleted_at,
+                  graceEndsAt: msg.grace_ends_at,
+                  currentHeirIndex: msg.current_heir_index ?? 0,
+                  currentHeirWindowEndsAt: msg.current_heir_window_ends_at,
+                  reason: msg.reason ?? 'unpaid',
+                },
+              };
+              localStorage.setItem(SPACES_KEY, JSON.stringify(existing));
+              notifySpacesChanged();
+              const spaceName = existing[idx]?.name || 'Aregoland';
+              try {
+                if (typeof Notification !== 'undefined' && Notification.permission === 'granted') {
+                  new Notification(spaceName, {
+                    body: `Der Gründer wurde gelöscht. 60-Tage-Übergabe-Frist gestartet.`,
+                    tag: `space-founder-deleted-${msg.space_id}`,
+                  });
+                }
+              } catch {}
+            }
+          } catch {}
+          return;
+        }
+        if (msg.type === 'space_heir_advanced' && msg.space_id) {
+          try {
+            const SPACES_KEY = 'aregoland_spaces';
+            const existing: any[] = JSON.parse(localStorage.getItem(SPACES_KEY) ?? '[]');
+            const idx = existing.findIndex((s: any) => s.id === msg.space_id);
+            if (idx >= 0 && existing[idx]?.founderDeletion) {
+              existing[idx] = {
+                ...existing[idx],
+                founderDeletion: {
+                  ...existing[idx].founderDeletion,
+                  currentHeirIndex: msg.current_heir_index,
+                  currentHeirWindowEndsAt: msg.current_heir_window_ends_at,
+                  graceEndsAt: msg.grace_ends_at ?? existing[idx].founderDeletion.graceEndsAt,
+                },
+              };
+              localStorage.setItem(SPACES_KEY, JSON.stringify(existing));
+              notifySpacesChanged();
+            }
+          } catch {}
+          return;
+        }
+        if (msg.type === 'space_heir_accepted' && msg.space_id) {
+          try {
+            const SPACES_KEY = 'aregoland_spaces';
+            const existing: any[] = JSON.parse(localStorage.getItem(SPACES_KEY) ?? '[]');
+            const idx = existing.findIndex((s: any) => s.id === msg.space_id);
+            if (idx >= 0) {
+              const newFounderId = msg.new_founder_id;
+              const oldFounderId = msg.old_founder_id ?? existing[idx]?.founderDeletion?.oldFounderId;
+              existing[idx] = {
+                ...existing[idx],
+                founderId: newFounderId,
+                members: (existing[idx].members ?? []).map((m: any) => {
+                  if (m.aregolandId === newFounderId) return { ...m, role: 'founder' };
+                  if (m.aregolandId === oldFounderId) return { ...m, role: 'admin' };
+                  return m;
+                }),
+                founderDeletion: undefined,
+              };
+              delete existing[idx].founderDeletion;
+              localStorage.setItem(SPACES_KEY, JSON.stringify(existing));
+              notifySpacesChanged();
+              const spaceName = existing[idx]?.name || 'Aregoland';
+              const isMe = identity?.aregolandId === newFounderId;
+              try {
+                if (typeof Notification !== 'undefined' && Notification.permission === 'granted') {
+                  new Notification(spaceName, {
+                    body: isMe
+                      ? `Du hast die Gründerschaft von ${spaceName} übernommen.`
+                      : `Die Gründerschaft von ${spaceName} wurde übergeben.`,
+                    tag: `space-heir-accepted-${msg.space_id}`,
+                  });
+                }
+              } catch {}
+            }
+          } catch {}
+          return;
+        }
+        if (msg.type === 'space_grace_expired' && msg.space_id) {
+          try {
+            const SPACES_KEY = 'aregoland_spaces';
+            const DELETED_KEY = 'aregoland_deleted_spaces';
+            const existing: any[] = JSON.parse(localStorage.getItem(SPACES_KEY) ?? '[]');
+            const filtered = existing.filter((s: any) => s.id !== msg.space_id);
+            if (filtered.length !== existing.length) {
+              const spaceName = existing.find((s: any) => s.id === msg.space_id)?.name || 'Aregoland';
+              localStorage.setItem(SPACES_KEY, JSON.stringify(filtered));
+              const deletedList: string[] = JSON.parse(localStorage.getItem(DELETED_KEY) ?? '[]');
+              if (!deletedList.includes(msg.space_id)) deletedList.push(msg.space_id);
+              localStorage.setItem(DELETED_KEY, JSON.stringify(deletedList));
+              notifySpacesChanged();
+              try {
+                if (typeof Notification !== 'undefined' && Notification.permission === 'granted') {
+                  new Notification(spaceName, {
+                    body: `Niemand hat die Gründerschaft übernommen. ${spaceName} wurde gelöscht.`,
+                    tag: `space-grace-expired-${msg.space_id}`,
+                  });
+                }
+              } catch {}
+            }
+          } catch {}
+          return;
+        }
+
+        // Aufgabe 1178b: Slug-Aktivierung/Ablehnung. SpacesScreen lauscht auf das
+        // CustomEvent und refetcht den URL-Antrag-Stand für den passenden Space.
+        if (msg.type === 'space_url_status' && msg.space_id) {
+          try {
+            window.dispatchEvent(new CustomEvent('aregoland-space-url-status', {
+              detail: {
+                space_id: msg.space_id,
+                status: msg.status,
+                slug: msg.slug,
+                html_url: msg.html_url ?? null,
+                reason: msg.reason ?? null,
+              },
+            }));
+          } catch {}
+          const toastEl = document.createElement('div');
+          if (msg.status === 'approved' && msg.slug) {
+            toastEl.className = 'fixed top-4 left-1/2 -translate-x-1/2 z-50 bg-green-600 text-white px-5 py-2.5 rounded-xl shadow-2xl text-sm font-medium max-w-sm text-center';
+            toastEl.textContent = `Deine öffentliche URL ist aktiv: aregoland.eu/${msg.slug}`;
+          } else if (msg.status === 'rejected') {
+            toastEl.className = 'fixed top-4 left-1/2 -translate-x-1/2 z-50 bg-red-600 text-white px-5 py-2.5 rounded-xl shadow-2xl text-sm font-medium max-w-sm text-center';
+            toastEl.textContent = msg.reason
+              ? `Dein URL-Antrag wurde abgelehnt: ${msg.reason}`
+              : 'Dein URL-Antrag wurde abgelehnt.';
+          } else {
+            return;
+          }
+          document.body.appendChild(toastEl);
+          setTimeout(() => toastEl.remove(), 6000);
+          return;
+        }
+
+        // 1217c: Haus-Knoten — neue Registrierung / Widerruf. Server schickt
+        // den Event nur an den Setzer/Widerrufer. SpacesScreen hört auf die
+        // CustomEvents und refresht seine Knoten-Liste live.
+        if (msg.type === 'space_node_registered' && msg.node) {
+          window.dispatchEvent(new CustomEvent('aregoland-space-node-registered', {
+            detail: { node: msg.node },
+          }));
+          return;
+        }
+        if (msg.type === 'space_node_revoked' && msg.id && msg.space_id) {
+          window.dispatchEvent(new CustomEvent('aregoland-space-node-revoked', {
+            detail: { id: msg.id, space_id: msg.space_id, revoked_at: msg.revoked_at ?? null },
+          }));
+          return;
+        }
+
+        // Verwalter: Kind hat eigene Felder bearbeitet (Nickname, Social Media ab FSK 16)
+        if (msg.type === 'child_profile_self_edit' && msg.child_id && msg.profile) {
+          child.handleChildProfileSelfEdit(msg);
+          return;
+        }
+
+        // Kind: FSK 18 — Loslösung vom Verwalter
+        if (msg.type === 'child_detached') {
+          child.handleChildDetached(msg);
+          return;
+        }
+
+        // Kind: Verwalter hat fremden Kontakt genehmigt (1186e — Verwalter-Inbox-Approve-Flow)
+        if (msg.type === 'child_contact_approved' && typeof msg.contact_aregoland_id === 'string') {
+          child.handleChildContactApproved(msg);
+          return;
+        }
+
+        // Kind: Verwalter hat Einstellung geaendert (child_settings_update)
+        if (msg.type === 'child_settings_update' && msg.child_id && msg.kategorie) {
+          child.handleChildSettingsUpdate(msg);
+          return;
+        }
+
+        // Verwalter: Kind hat Verwalter-Zugriff geaendert (Selbstbestimmung ab FSK 16)
+        if (msg.type === 'guardian_access_changed' && msg.child_id !== undefined) {
+          child.handleGuardianAccessChanged(msg);
+          return;
+        }
+
+        // Kontakt-Entfernung über Inbox empfangen
+        if (msg.type === 'contact_removed' && typeof msg.aregolandId === 'string') {
+          const removedId = msg.aregolandId;
+          const name = msg.displayName ?? removedId;
+          const rid = identity ? deriveRoomId(identity.aregolandId, removedId) : null;
+          handleContactRemovedByPeer(removedId, name, rid);
+          return;
+        }
+
+        // Beitrittsanfrage empfangen (Gründer)
+        if (msg.type === 'join_request' && typeof msg.user_name === 'string') {
+          const reqSpaceId = msg.space_id;
+          const reqUserId = msg.user_id;
+          const reqUserName = msg.user_name || msg.user_id;
+          setToast({
+            text: `Neue Beitrittsanfrage von ${reqUserName}`,
+            type: 'info',
+            onClick: () => {
+              setSpaceDeepLink({ spaceId: reqSpaceId, tab: 'members' });
+              setCurrentScreen('spaces');
+              setToast(null);
+            },
+            actionLabel: 'Annehmen',
+            onAction: async () => {
+              if (!identity) return;
+              try {
+                const spaces: any[] = JSON.parse(localStorage.getItem('aregoland_spaces') ?? '[]');
+                const sp = spaces.find((s: any) => s.id === reqSpaceId);
+                await fetch('/join-request/respond', {
+                  method: 'POST',
+                  headers: { 'Content-Type': 'application/json' },
+                  body: JSON.stringify({
+                    user_id: reqUserId, space_id: reqSpaceId,
+                    gruender_id: identity.aregolandId, action: 'approve',
+                    space_name: sp?.name ?? '', space_template: sp?.template ?? 'community',
+                    space_description: sp?.description ?? '', gruender_name: identity.displayName,
+                  }),
+                });
+                if (sp) {
+                  sp.members = [...(sp.members ?? []), { aregolandId: reqUserId, displayName: reqUserName, role: 'guest', joinedAt: new Date().toISOString() }];
+                  localStorage.setItem('aregoland_spaces', JSON.stringify(spaces));
+                  notifySpacesChanged();
+                }
+              } catch { /* ignore */ }
+              setToast(null);
+            },
+          });
+          return;
+        }
+
+        // Beitrittsantwort empfangen (Antragsteller)
+        if (msg.type === 'join_response' && typeof msg.space_id === 'string') {
+          const spaceName = msg.space_name || 'Space';
+          if (msg.action === 'approve') {
+            try {
+              const SPACES_KEY = 'aregoland_spaces';
+              const existing: unknown[] = JSON.parse(localStorage.getItem(SPACES_KEY) ?? '[]');
+              if (!existing.some((s: any) => s.id === msg.space_id) && identity) {
+                const members: any[] = [];
+                if (msg.gruender_id && msg.gruender_name) {
+                  members.push({
+                    aregolandId: msg.gruender_id,
+                    displayName: msg.gruender_name,
+                    role: 'founder',
+                    joinedAt: new Date().toISOString(),
+                  });
+                }
+                members.push({
+                  aregolandId: identity.aregolandId,
+                  displayName: identity.displayName,
+                  role: 'guest',
+                  joinedAt: new Date().toISOString(),
+                });
+                const newSpace = {
+                  id: msg.space_id,
+                  name: spaceName,
+                  description: msg.space_description ?? '',
+                  template: msg.space_template ?? 'community',
+                  color: 'from-purple-600 to-fuchsia-500',
+                  identityRule: 'nickname',
+                  founderId: msg.gruender_id ?? '',
+                  members,
+                  posts: [], channels: [], rooms: [], customRoles: [],
+                  tags: [],
+                  createdAt: new Date().toISOString(),
+                  visibility: 'public',
+                  // Aufgabe 1170a: Beitrittsanfrage angenommen — bis der erste
+                  // Sync-Payload vom Gründer kommt, sieht der neue Joiner alle
+                  // Features (keine Regression). LWW-Sync überschreibt später.
+                  features: {
+                    channels: true, rooms: true, tasks: true, events: true,
+                    news: true, timetable: true, absence: true, customRoles: true,
+                    fsk: true, publicVisibility: true, identityRule: true,
+                  },
+                };
+                existing.push(newSpace);
+                localStorage.setItem(SPACES_KEY, JSON.stringify(existing));
+                notifySpacesChanged();
+              }
+            } catch { /* ignore */ }
+            removePendingRequest(msg.space_id);
+            const approvedSpaceId = msg.space_id;
+            setToast({
+              text: `Deine Anfrage für „${spaceName}" wurde angenommen`,
+              type: 'info',
+              onClick: () => {
+                setSpaceDeepLink({ spaceId: approvedSpaceId, tab: 'overview' });
+                setCurrentScreen('spaces');
+                setToast(null);
+              },
+            });
+          } else {
+            removePendingRequest(msg.space_id);
+            setToast({
+              text: `Deine Anfrage für „${spaceName}" wurde abgelehnt`,
+              type: 'warning',
+              onClick: () => {
+                setCurrentScreen('spaces');
+                setToast(null);
+              },
+            });
+          }
+          return;
+        }
+
+        // Space-Sync-Request von Mitglied — Founder antwortet mit vollständigen Daten
+        if (msg.type === 'space_sync_request' && typeof msg.requester_id === 'string' && typeof msg.space_id === 'string') {
+          try {
+            const SPACES_KEY = 'aregoland_spaces';
+            const APPEARANCE_KEY = 'aregoland_space_appearance';
+            const spaces: any[] = JSON.parse(localStorage.getItem(SPACES_KEY) ?? '[]');
+            // Gossip: Jedes Mitglied kann antworten (nicht nur Founder)
+            const space = spaces.find((s: any) => s.id === msg.space_id);
+            if (space) {
+              const appearance = (() => { try { const all = JSON.parse(localStorage.getItem(APPEARANCE_KEY) ?? '{}'); return all[space.id] ?? undefined; } catch { return undefined; } })();
+              const payload: SpaceSyncPayload = {
+                space_id: space.id,
+                name: space.name,
+                description: space.description ?? '',
+                template: space.template,
+                color: space.color,
+                identityRule: space.identityRule ?? 'nickname',
+                founderId: space.founderId,
+                members: (space.members ?? []).map((m: any) => ({ aregolandId: m.aregolandId, displayName: m.displayName, role: m.role, joinedAt: m.joinedAt })),
+                channels: (space.channels ?? []).map((ch: any) => ({ id: ch.id, spaceId: ch.spaceId, name: ch.name, isGlobal: ch.isGlobal, readRoles: ch.readRoles, writeRoles: ch.writeRoles, membersVisible: ch.membersVisible, createdAt: ch.createdAt })),
+                customRoles: space.customRoles ?? [],
+                // TODO: Kompat-Pfad entfernen wenn a4 durch — alte Datensätze haben noch `subrooms`.
+                // Aufgabe 1195b: parentRoomId für rekursive Verschachtelung mit übertragen.
+                // Aufgabe 1196b: orgVisibility mit-syncen, fehlend → Default
+                // 'house_members' beim Empfänger (Migration in lib/org-tree.ts).
+                rooms: ((space.rooms ?? space.subrooms) ?? []).map((sr: any) => ({ id: sr.id, spaceId: sr.spaceId, name: sr.name, creatorId: sr.creatorId, memberIds: sr.memberIds, channels: sr.channels ?? [], createdAt: sr.createdAt, ...(sr.parentRoomId ? { parentRoomId: sr.parentRoomId } : {}), ...(sr.orgVisibility ? { orgVisibility: sr.orgVisibility } : {}) })),
+                tags: space.tags ?? [],
+                visibility: space.visibility ?? 'private',
+                appearance,
+                features: space.features ?? {
+                  channels: true, rooms: true, tasks: true, events: true,
+                  news: true, timetable: true, absence: true, customRoles: true,
+                  fsk: true, publicVisibility: true, identityRule: true,
+                },
+                reports: space.reports ?? [],
+                taskTemplates: loadTemplatesForSpace(space.id),
+                founderLastSeen: space.founderLastSeen,
+                heirOrder: space.heirOrder ?? [],
+                inactivitySuccessionDays: space.inactivitySuccessionDays ?? 90,
+              };
+              sendSpaceSync(msg.requester_id, payload).catch(() => {});
+            }
+          } catch { /* ignore */ }
+          return;
+        }
+
+        // Aufgabe 1082: Server hat Subscriber-Update gepusht — Feed neu ziehen.
+        if (msg.type === 'calendar_subscription_update' && typeof msg.space_id === 'string') {
+          const targetSpace = msg.space_id;
+          const subs = loadCalendarSubscriptions().filter(s => s.spaceId === targetSpace);
+          for (const s of subs) fetchCalendarSubscriptionFeed(s).catch(() => {});
+          return;
+        }
+
+        // Space-Sync empfangen (von jedem Mitglied, nicht nur Gründer)
+        if (msg.type === 'space_sync' && typeof msg.space_id === 'string') {
+          try {
+            const deletedSpaces: string[] = JSON.parse(localStorage.getItem('aregoland_deleted_spaces') ?? '[]');
+            if (deletedSpaces.includes(msg.space_id)) return;
+            if (msg.versionMeta && !SpaceVersionStore.shouldAccept(msg.space_id, msg.versionMeta)) {
+              return;
+            }
+            const SPACES_KEY = 'aregoland_spaces';
+            const APPEARANCE_KEY = 'aregoland_space_appearance';
+            const existing: any[] = JSON.parse(localStorage.getItem(SPACES_KEY) ?? '[]');
+            const idx = existing.findIndex((s: any) => s.id === msg.space_id);
+            const mergedSpace = {
+              ...(idx >= 0 ? existing[idx] : {}),
+              id: msg.space_id,
+              name: msg.name ?? existing[idx]?.name ?? '',
+              description: msg.description ?? '',
+              template: msg.template ?? 'community',
+              color: msg.color ?? existing[idx]?.color ?? 'from-purple-600 to-fuchsia-500',
+              identityRule: msg.identityRule ?? 'nickname',
+              founderId: msg.founderId ?? '',
+              members: msg.members ?? existing[idx]?.members ?? [],
+              posts: existing[idx]?.posts ?? [],
+              channels: msg.channels ?? existing[idx]?.channels ?? [],
+              rooms: (() => {
+                const local: any[] = (existing[idx]?.rooms ?? existing[idx]?.subrooms) ?? [];
+                const remote: any[] = (msg.rooms ?? msg.subrooms) ?? [];
+                if (remote.length === 0) return local;
+                const merged = [...local];
+                for (const rSr of remote) {
+                  const li = merged.findIndex((s: any) => s.id === rSr.id);
+                  if (li >= 0) {
+                    const localSr = merged[li];
+                    const useRemote = !localSr.createdAt || rSr.createdAt > localSr.createdAt;
+                    const unionMembers = Array.from(new Set([...(localSr.memberIds ?? []), ...(rSr.memberIds ?? [])]));
+                    merged[li] = { ...(useRemote ? rSr : localSr), memberIds: unionMembers };
+                  } else {
+                    merged.push(rSr);
+                  }
+                }
+                return merged;
+              })(),
+              customRoles: msg.customRoles ?? [],
+              tags: msg.tags ?? [],
+              visibility: msg.visibility ?? 'private',
+              createdAt: existing[idx]?.createdAt ?? new Date().toISOString(),
+              features: msg.features ?? existing[idx]?.features ?? {
+                channels: true, rooms: true, tasks: true, events: true,
+                news: true, timetable: true, absence: true, customRoles: true,
+                fsk: true, publicVisibility: true, identityRule: true,
+              },
+              reports: (() => {
+                const local: any[] = existing[idx]?.reports ?? [];
+                const remote: any[] = msg.reports ?? [];
+                if (remote.length === 0) return local;
+                const byId = new Map<string, any>();
+                for (const r of local) byId.set(r.id, r);
+                for (const r of remote) if (!byId.has(r.id)) byId.set(r.id, r);
+                return Array.from(byId.values());
+              })(),
+              founderLastSeen: msg.founderLastSeen ?? existing[idx]?.founderLastSeen,
+              heirOrder: msg.heirOrder ?? existing[idx]?.heirOrder ?? [],
+              inactivitySuccessionDays: msg.inactivitySuccessionDays ?? existing[idx]?.inactivitySuccessionDays ?? 90,
+            };
+            // Aufgabe 1177: Aufgaben-Vorlagen komplett ersetzen (LWW über versionMeta).
+            if (Array.isArray(msg.taskTemplates)) {
+              replaceTaskTemplates(msg.space_id, msg.taskTemplates as any[]);
+            } else {
+              replaceTaskTemplates(msg.space_id, []);
+            }
+            // Aufgabe 1173a: Erbfolge-Detection (Founder-Wechsel-Notice idempotent pro Space+founderId).
+            try {
+              const oldFounderId: string | undefined = existing[idx]?.founderId;
+              const newFounderId: string | undefined = msg.founderId;
+              if (oldFounderId && newFounderId && oldFounderId !== newFounderId && identity?.aregolandId) {
+                const SUCCESSION_NOTICE_KEY = 'aregoland_succession_notices';
+                const noticeRaw: Record<string, string> = (() => {
+                  try { return JSON.parse(localStorage.getItem(SUCCESSION_NOTICE_KEY) ?? '{}'); } catch { return {}; }
+                })();
+                const noticeKey = `${msg.space_id}:${newFounderId}`;
+                if (!noticeRaw[noticeKey]) {
+                  const newFounderMember = (msg.members ?? []).find((m: any) => m.aregolandId === newFounderId);
+                  const newFounderName = newFounderMember?.displayName ?? newFounderId;
+                  if (identity.aregolandId === newFounderId) {
+                    if (typeof Notification !== 'undefined' && Notification.permission === 'granted') {
+                      new Notification(mergedSpace.name || 'Aregoland', {
+                        body: `Du bist neuer Gründer von ${mergedSpace.name}.`,
+                        tag: `space-succession-${msg.space_id}`,
+                      });
+                    }
+                    noticeRaw[noticeKey] = new Date().toISOString();
+                    localStorage.setItem(SUCCESSION_NOTICE_KEY, JSON.stringify(noticeRaw));
+                  } else if (identity.aregolandId === oldFounderId) {
+                    if (typeof Notification !== 'undefined' && Notification.permission === 'granted') {
+                      new Notification(mergedSpace.name || 'Aregoland', {
+                        body: `Während deiner Abwesenheit wurde ${newFounderName} Gründer dieses Raums.`,
+                        tag: `space-succession-${msg.space_id}`,
+                      });
+                    }
+                    noticeRaw[noticeKey] = new Date().toISOString();
+                    localStorage.setItem(SUCCESSION_NOTICE_KEY, JSON.stringify(noticeRaw));
+                  }
+                }
+              }
+            } catch { /* ignore */ }
+
+            // 1171b: Neue Meldungen erkennen, die an meine Rolle gerichtet sind,
+            // und Browser-Notification feuern (gleiches Muster wie Event-Posts).
+            try {
+              const oldReportIds = new Set<string>((existing[idx]?.reports ?? []).map((r: any) => r.id));
+              const newReports: any[] = (msg.reports ?? []).filter((r: any) => !oldReportIds.has(r.id));
+              const myMember = (mergedSpace.members ?? []).find((m: any) => m.aregolandId === identity?.aregolandId);
+              const myRole = myMember?.role;
+              const myInboxNew = newReports.filter(r => r.targetRoleId === myRole);
+              if (myInboxNew.length > 0 && typeof Notification !== 'undefined' && Notification.permission === 'granted') {
+                const title = mergedSpace.name || 'Aregoland';
+                const body = myInboxNew.length === 1
+                  ? `Neue Meldung in ${title}`
+                  : `${myInboxNew.length} neue Meldungen in ${title}`;
+                new Notification(title, { body, tag: `space-report-${mergedSpace.id}` });
+              }
+            } catch { /* ignore */ }
+            if (idx >= 0) {
+              existing[idx] = mergedSpace;
+            } else {
+              existing.push(mergedSpace);
+            }
+            localStorage.setItem(SPACES_KEY, JSON.stringify(existing));
+            notifySpacesChanged();
+
+            if (msg.appearance) {
+              const allApp = JSON.parse(localStorage.getItem(APPEARANCE_KEY) ?? '{}');
+              allApp[msg.space_id] = msg.appearance;
+              localStorage.setItem(APPEARANCE_KEY, JSON.stringify(allApp));
+            }
+            if (msg.versionMeta) {
+              SpaceVersionStore.set(msg.space_id, msg.versionMeta);
+            }
+          } catch { /* ignore */ }
+          return;
+        }
+
+        // Sym-Pairing-Handshake (Aufgabe 1146a): A hat B's QR/Kurzcode
+        // eingelesen → B speichert A direkt als mutual-Kontakt, ohne zweiten
+        // Scan. Der eingelesene Code ist die wechselseitige Einwilligung.
+        if (msg.type === 'sym_pairing' && typeof msg.payload === 'string') {
+          // FSK-Hardlock (4.9): Sym-Pairing an Kind-Konto wird verworfen.
+          if (isChildLocked()) return;
+          const p = decodePayload(msg.payload);
+          if (!p || p.exp < Date.now()) return;
+          if (isBlocked(p.aregolandId)) return;
+          if (isNonceUsed(p.n)) return;
+          markNonceUsed(p.n);
+
+          const alreadyMutual = getContactStatus(p.aregolandId) === 'mutual';
+
+          saveContact({
+            aregolandId: p.aregolandId,
+            displayName: p.displayName,
+            publicKeyJwk: p.publicKeyJwk,
+            addedAt: new Date().toISOString(),
+          });
+          updateContactStatus(p.aregolandId, 'mutual');
+
+          const rid = identity ? deriveRoomId(identity.aregolandId, p.aregolandId) : null;
+          if (rid) {
+            const existing = loadPersistedChats().find((c) => c.id === p.aregolandId);
+            if (!existing) {
+              savePersistedChat({
+                id: p.aregolandId, name: p.displayName, avatarUrl: '',
+                isGroup: false, lastMessage: '', roomId: rid,
+                time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+                sortKey: Date.now(), unreadCount: 0,
+              });
+            }
+            manager.connect(rid);
+          }
+
+          setContactsVersion((v) => v + 1);
+          setChatListVersion((v) => v + 1);
+
+          if (!alreadyMutual) {
+            setToast({ text: `${p.displayName} hat dich als Kontakt hinzugefügt`, type: 'info' });
+            if ('Notification' in window && Notification.permission === 'granted') {
+              if (readNotifSettings().push) {
+                new Notification('Neuer Kontakt', {
+                  body: `${p.displayName} hat dich als Kontakt hinzugefügt`,
+                  icon: '/favicon.ico',
+                  tag: `aregoland-contact-${p.aregolandId}`,
+                });
+              }
+            }
+          }
+          return;
+        }
+
+        if (msg.type !== 'contact_reverse' || typeof msg.payload !== 'string') return;
+        console.log('[App] contact_reverse empfangen via Inbox-WS');
+        const p = decodePayload(msg.payload);
+        if (!p || p.exp < Date.now()) { console.warn('[App] contact_reverse ungültig oder abgelaufen'); return; }
+        if (isNonceUsed(p.n)) return;
+        if (isBlocked(p.aregolandId)) return;
+        markNonceUsed(p.n);
+
+        const isFamily = !!msg.family;
+        const prevStatus = getContactStatus(p.aregolandId);
+        const rid = identity ? deriveRoomId(identity.aregolandId, p.aregolandId) : null;
+
+        saveContact({
+          aregolandId: p.aregolandId,
+          displayName: p.displayName,
+          publicKeyJwk: p.publicKeyJwk,
+          addedAt: new Date().toISOString(),
+        });
+
+        if (isFamily) {
+          updateContactStatus(p.aregolandId, 'mutual');
+
+          try {
+            const cats = JSON.parse(localStorage.getItem('aregoland_contact_categories') ?? '{}');
+            if (!cats[p.aregolandId] || !cats[p.aregolandId].includes('family')) {
+              cats[p.aregolandId] = ['family'];
+              localStorage.setItem('aregoland_contact_categories', JSON.stringify(cats));
+            }
+          } catch {}
+
+          if (rid) {
+            const existing = loadPersistedChats().find((c) => c.id === p.aregolandId);
+            if (!existing) {
+              savePersistedChat({
+                id: p.aregolandId, name: p.displayName, avatarUrl: '',
+                isGroup: false, lastMessage: '', roomId: rid,
+                time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+                sortKey: Date.now(), unreadCount: 0,
+              });
+            }
+            manager.connect(rid);
+          }
+        } else if (prevStatus === 'removed') {
+          updateContactStatus(p.aregolandId, 'pending');
+
+          if (rid) {
+            const history = loadHistory(rid);
+            history.push({
+              id: `sys-${Date.now()}`,
+              text: `${p.displayName} hat dich erneut als Kontakt hinzugefügt. Füge ${p.displayName} zurück hinzu um wieder schreiben zu können.`,
+              sender: 'them', timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+              status: 'read', type: 'text',
+            });
+            saveHistory(rid, history);
+            manager.connect(rid);
+          }
+        } else if (prevStatus === 'mutual') {
+          // Bereits gegenseitig → nichts ändern
+        } else {
+          if (prevStatus !== 'pending') {
+            updateContactStatus(p.aregolandId, 'pending');
+          }
+
+          if (rid) {
+            const existing = loadPersistedChats().find((c) => c.id === p.aregolandId);
+            if (!existing) {
+              savePersistedChat({
+                id: p.aregolandId, name: p.displayName, avatarUrl: '',
+                isGroup: false, lastMessage: '', roomId: rid,
+                time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+                sortKey: Date.now(), unreadCount: 0,
+              });
+            }
+            manager.connect(rid);
+          }
+        }
+
+        setContactsVersion((v) => v + 1);
+        setChatListVersion((v) => v + 1);
+
+        const toastText = isFamily
+          ? `${p.displayName} wurde als Familienkontakt hinzugefügt`
+          : `${p.displayName} hat dich als Kontakt hinzugefügt`;
+        setToast({ text: toastText, type: 'info' });
+        if ('Notification' in window && Notification.permission === 'granted') {
+          if (readNotifSettings().push) {
+            new Notification('Neuer Kontakt', {
+              body: `${p.displayName} hat dich als Kontakt hinzugefügt`,
+              icon: '/favicon.ico',
+              tag: `aregoland-contact-${p.aregolandId}`,
+            });
+          }
+        }
+      } catch { /* ignorieren */ }
+    };
+
+    const scheduleReconnect = () => {
+      if (unmounted) return;
+      const delay = RECONNECT_DELAYS_MS[Math.min(reconnectAttempt, RECONNECT_DELAYS_MS.length - 1)];
+      reconnectAttempt++;
+      reconnectTimer = setTimeout(connect, delay);
+    };
+
+    const connect = () => {
+      if (unmounted) return;
+      if (reconnectTimer !== null) {
+        clearTimeout(reconnectTimer);
+        reconnectTimer = null;
+      }
+
+      const proto = window.location.protocol === 'https:' ? 'wss' : 'ws';
+      const ws = new WebSocket(`${proto}://${window.location.host}/ws-signal`);
+      currentWs = ws;
+      (window as any).__aregolandWs = ws;
+
+      ws.onopen = () => handleOpen(ws);
+      ws.onmessage = (e) => handleMessage(ws, e);
+      ws.onerror = () => {};
+      ws.onclose = () => {
+        if (currentWs === ws) {
+          currentWs = null;
+          (window as any).__aregolandWs = null;
+        }
+        scheduleReconnect();
+      };
+    };
+
+    // Beim App-Foreground sofort prüfen — wartet nicht auf den nächsten
+    // Backoff-Tick. Mobile-Browsers schließen die WS oft direkt beim Backgrounding;
+    // der Tab kommt nach Sekunden bis Minuten wieder, aber Backoff wäre schon
+    // hochgelaufen.
+    const onVisibilityChange = () => {
+      if (typeof document === 'undefined') return;
+      if (document.visibilityState !== 'visible') return;
+      if (currentWs && currentWs.readyState === WebSocket.OPEN) return;
+      if (reconnectTimer !== null) {
+        clearTimeout(reconnectTimer);
+        reconnectTimer = null;
+      }
+      reconnectAttempt = 0;
+      connect();
+    };
+    if (typeof document !== 'undefined') {
+      document.addEventListener('visibilitychange', onVisibilityChange);
+    }
+
+    connect();
+
+    return () => {
+      unmounted = true;
+      if (typeof document !== 'undefined') {
+        document.removeEventListener('visibilitychange', onVisibilityChange);
+      }
+      if (reconnectTimer !== null) {
+        clearTimeout(reconnectTimer);
+        reconnectTimer = null;
+      }
+      if (currentWs) {
+        try { currentWs.onclose = null; } catch { /* ignore */ }
+        try { currentWs.close(); } catch { /* ignore */ }
+        currentWs = null;
+      }
+      (window as any).__aregolandWs = null;
+    };
+  }, [identity?.aregolandId]);
+}

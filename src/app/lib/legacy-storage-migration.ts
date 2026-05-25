@@ -1,0 +1,28 @@
+/**
+ * Migration (Aufgabe 1066): localStorage-Keys/Properties mit deutschen Bestandteilen
+ * einmalig auf englische Pendants umschreiben. Liest alte Keys, schreibt neue, löscht alte.
+ *
+ * Wird beim Import als Side-Effect ausgeführt. Idempotent — bei zweitem Lauf
+ * existieren die alten Keys nicht mehr.
+ */
+(function migrateLegacyStorageKeys() {
+  try {
+    const renameKey = (oldKey: string, newKey: string) => {
+      const v = localStorage.getItem(oldKey);
+      if (v !== null && localStorage.getItem(newKey) === null) {
+        localStorage.setItem(newKey, v);
+      }
+      if (v !== null) localStorage.removeItem(oldKey);
+    };
+    renameKey('aregoland_kind_in_raum', 'aregoland_child_in_space');
+    renameKey('aregoland_verwalter_approved', 'aregoland_guardian_approved');
+    const idRaw = localStorage.getItem('aregoland_identity');
+    if (idRaw) {
+      const id = JSON.parse(idRaw);
+      let changed = false;
+      if ('ist_kind' in id) { id.is_child = id.ist_kind; delete id.ist_kind; changed = true; }
+      if ('verwalter' in id) { id.guardians = id.verwalter; delete id.verwalter; changed = true; }
+      if (changed) localStorage.setItem('aregoland_identity', JSON.stringify(id));
+    }
+  } catch { /* ignore */ }
+})();
