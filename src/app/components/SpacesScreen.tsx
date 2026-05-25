@@ -15,7 +15,7 @@ import { useTranslation } from 'react-i18next';
 import i18n from '@/i18n/i18n';
 import { loadIdentity, isChildAccount, type LinkedChild } from "@/app/auth/identity";
 import { loadFsk, type FskLevel } from "@/app/auth/fsk";
-import { addAbsenceStatus, queueAbsenceReport, getActiveAbsences, getAbsencesBySpace, resolveVisibility, filterByVisibility } from "@/app/lib/member-absence";
+import { addAbsenceStatus, queueAbsenceReport, getActiveAbsences } from "@/app/lib/member-absence";
 import { getEntriesBySpace, addTimetableEntry, updateTimetableEntry, deleteTimetableEntry } from "@/app/lib/timetable";
 import { loadRoomTasks, createAllowed, getRewardBalance, pointsToStars, isRewardActiveForSpace, POINTS_PER_STAR } from "@/app/lib/room-tasks";
 import RoomTaskManagerSection from "./RoomTaskManagerSection";
@@ -25,7 +25,7 @@ import { getConfigByChild, addScheduleConfig, updateScheduleConfig, buildDayPlan
 import { notifyCancellation } from "@/app/lib/reminder-scheduler";
 import type { TimetableEntry, TimetableEntryStatus, ChildScheduleConfig, DayPlanEntry, DayPlanEntryType } from "@/app/types";
 import { addTemplate, generateSlots, getTemplatesBySpace, getFreeSlots, countMemberBookings, updateSlotStatus, filterSlotsForMember, addRequest } from "@/app/lib/booking";
-import type { AbsenceStatusType, MemberAbsenceStatus, SlotFlexibility, BookingTemplate, BookingSlot } from "@/app/types";
+import type { AbsenceStatusType, SlotFlexibility, BookingTemplate } from "@/app/types";
 import { loadContacts, removeContact } from "@/app/auth/contacts";
 import { isProtectedChildInRoom, getVerwalterForKindInRoom, registerKindInRoom, unregisterKindInRoom } from "@/app/lib/menschen-kind-schutz";
 import { EntityManagerRow } from "./EntityManagerSheet";
@@ -36,6 +36,10 @@ import { SortableContext, verticalListSortingStrategy, arrayMove } from "@dnd-ki
 import SettingsSection from "./spaces/SettingsSection";
 import { OrgDraggable, OrgDroppable } from "./spaces/OrgDragDrop";
 import SortableTile from "./spaces/SortableTile";
+import WorldTab from "./spaces/WorldTab";
+import MyRoomsTab from "./spaces/MyRoomsTab";
+import StatusTab from "./spaces/StatusTab";
+import ReportsTab from "./spaces/ReportsTab";
 import { registerPublicSpace, unregisterPublicSpace, searchPublicSpaces, fetchPublicTags, maybeHeartbeat, sendJoinRequest, fetchJoinRequests, respondJoinRequest, loadPendingRequests, savePendingRequest, removePendingRequest, sendSpaceSync, redeemFskCode, maybeFskHeartbeat, enableCaldavToken, disableCaldavToken, buildCaldavFeedUrl, initSpaceSubscription, fetchSpaceSubscription, paySpaceSubscription, setSpaceAutoRenew, checkUrlSlugAvailable, fetchSpaceUrlRequest, submitSpaceUrlRequest, acceptHeir, declineHeir, type PublicSpace, type JoinRequest, type PendingJoinRequest, type SpaceFeatures, type SpaceReport, type SpaceUrlRequest, type UrlSlugReason } from "@/app/lib/spaces-api";
 import { isCurrentHeir, buildEffectiveHeirOrder } from "@/app/lib/space-heirs";
 import { applyTopUpToSpacePayState, effectiveSpacePayStatus, ensureSpacePayState, makeInitialSpacePayState, spaceDeleteDaysRemaining, spaceGraceDaysRemaining, spaceShowsGraceBanner, spaceShowsSuspendedOverlay, spaceWritesAllowed, type SpacePayStatus } from "@/app/auth/space-subscription";
@@ -6834,75 +6838,14 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
               );
             })()}
 
-            {activeTab === "myRooms" && !spacePayMemberBlocked && (() => {
-              const myAregolandId = identity?.aregolandId ?? '';
-              const myRoomsList = selectedSpace.rooms ?? [];
-              const moderatedRooms = myRoomsList.filter(sr => sr.creatorId === myAregolandId || sr.moderatorId === myAregolandId);
-
-              if (moderatedRooms.length === 0) {
-                return (
-                  <div className="text-center py-12 text-gray-600">
-                    <LayoutGrid size={32} className="mx-auto mb-2 opacity-50" />
-                    <p className="text-sm">{t('spaces.myRoomsEmpty')}</p>
-                  </div>
-                );
-              }
-
-              return (
-                <div className="space-y-3">
-                  <div className="flex items-center gap-2 mb-1 px-1">
-                    <LayoutGrid size={14} className="text-orange-400" />
-                    <h3 className="text-xs font-bold text-gray-500 uppercase tracking-wider">{t('spaces.myRoomsTitle')}</h3>
-                    <span className="text-[10px] text-gray-600 ml-auto">{moderatedRooms.length} {t('spaces.myRoomsCount')}</span>
-                  </div>
-                  {moderatedRooms.map(sr => {
-                    const memberCount = getRoomEffectiveMembers(myRoomsList, sr.id, selectedSpace.members).length;
-                    const channelCount = (sr.channels ?? []).length;
-                    return (
-                      <div key={sr.id} className="bg-gray-800/50 rounded-xl border border-orange-500/20 hover:border-orange-500/40 transition-all overflow-hidden">
-                        {/* Room header */}
-                        <button
-                          onClick={() => { setActiveTab("chats"); setOpenRoom(sr); }}
-                          className="w-full flex items-center gap-3 p-3 text-left"
-                        >
-                          <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-orange-600 to-red-500 flex items-center justify-center shrink-0">
-                            <Layers size={18} className="text-white" />
-                          </div>
-                          <div className="flex-1 min-w-0">
-                            <span className="text-sm font-bold truncate block">{sr.name}</span>
-                            <div className="flex items-center gap-3 text-[11px] text-gray-500 mt-0.5">
-                              <span className="flex items-center gap-1"><Users size={10} /> {memberCount}</span>
-                              <span className="flex items-center gap-1"><Hash size={10} /> {channelCount} {t('spaces.channels')}</span>
-                            </div>
-                          </div>
-                          <ChevronRight size={16} className="text-gray-600 shrink-0" />
-                        </button>
-                        {/* Quick actions */}
-                        <div className="border-t border-gray-700/30 px-3 py-2 flex items-center gap-2">
-                          <button
-                            onClick={() => { setActiveTab("chats"); setOpenRoom(sr); }}
-                            className="flex-1 flex items-center justify-center gap-1.5 py-1.5 text-[11px] text-blue-400 hover:bg-blue-500/10 rounded-lg transition-colors"
-                          >
-                            <Hash size={12} /> {t('spaces.myRoomsChannels')}
-                          </button>
-                          <div className="w-px h-4 bg-gray-700/50" />
-                          <button
-                            onClick={() => { setActiveTab("members"); }}
-                            className="flex-1 flex items-center justify-center gap-1.5 py-1.5 text-[11px] text-green-400 hover:bg-green-500/10 rounded-lg transition-colors"
-                          >
-                            <Users size={12} /> {t('spaces.myRoomsMembers')}
-                          </button>
-                          <div className="w-px h-4 bg-gray-700/50" />
-                          <div className="flex-1 flex items-center justify-center gap-1.5 py-1.5 text-[11px] text-gray-600 cursor-default">
-                            <Calendar size={12} /> {t('spaces.comingSoon')}
-                          </div>
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
-              );
-            })()}
+            {activeTab === "myRooms" && !spacePayMemberBlocked && (
+              <MyRoomsTab
+                selectedSpace={selectedSpace}
+                myAregolandId={identity?.aregolandId ?? ''}
+                setActiveTab={setActiveTab}
+                setOpenRoom={setOpenRoom}
+              />
+            )}
 
             {/* ── 1196c + 1196d: ORGANIGRAMM TAB — rekursive Tree-View + Drag-and-Drop ── */}
             {activeTab === "organigram" && !spacePayMemberBlocked && (() => {
@@ -9262,160 +9205,16 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
             })()}
 
             {/* ── STATUS TAB ── */}
-            {activeTab === "status" && !spacePayMemberBlocked && (() => {
-              const myRole = selectedSpace.members.find(m => m.aregolandId === identity?.aregolandId)?.role ?? "guest";
-              const isModRole = myRole === "founder" || myRole === "admin";
-              const statusCustomRole = (selectedSpace.customRoles ?? []).find(cr => cr.name === myRole);
-              const isModerator = isModRole || !!statusCustomRole?.permissions.viewAbsenceDetails;
-
-              if (!isModerator) return null; // guests have no access
-
-              const todayStr = new Date().toISOString().slice(0, 10);
-              const viewerType = isModRole || statusCustomRole?.permissions.viewAbsenceDetails ? "moderator" : "member";
-              const visibility = resolveVisibility(viewerType, true);
-              const allAbsences = getAbsencesBySpace(selectedSpace.id);
-              const visibleAbsences = filterByVisibility(allAbsences, visibility) as MemberAbsenceStatus[];
-              const activeAbsences = visibleAbsences.filter(s => {
-                if (s.startDate > todayStr) return false;
-                if (s.endDate && s.endDate < todayStr) return false;
-                return true;
-              });
-
-              const filtered = (statusFilter === "all" ? activeAbsences : activeAbsences.filter(a => a.type === statusFilter));
-              const sorted = [...filtered].sort((a, b) => {
-                if (statusSort === "name") {
-                  const nameA = selectedSpace.members.find(m => m.aregolandId === a.memberId)?.displayName ?? "";
-                  const nameB = selectedSpace.members.find(m => m.aregolandId === b.memberId)?.displayName ?? "";
-                  return nameA.localeCompare(nameB);
-                }
-                return new Date(b.reportedAt).getTime() - new Date(a.reportedAt).getTime();
-              });
-
-              const typeIcon = (type: AbsenceStatusType) => {
-                switch (type) {
-                  case "sick": return "🤒";
-                  case "vacation": return "🏖️";
-                  case "homeoffice": return "🏠";
-                  case "other": return "📋";
-                }
-              };
-              const typeColor = (type: AbsenceStatusType) => {
-                switch (type) {
-                  case "sick": return "text-red-400 bg-red-500/10 border-red-500/30";
-                  case "vacation": return "text-blue-400 bg-blue-500/10 border-blue-500/30";
-                  case "homeoffice": return "text-green-400 bg-green-500/10 border-green-500/30";
-                  case "other": return "text-gray-400 bg-gray-500/10 border-gray-500/30";
-                }
-              };
-
-              const totalMembers = selectedSpace.members.length;
-
-              return (
-                <div className="space-y-4">
-                  {/* Summary banner */}
-                  <div className="bg-gray-800/50 rounded-xl border border-gray-700/50 p-4">
-                    <div className="flex items-center justify-between">
-                      <div className="flex items-center gap-3">
-                        <div className="w-10 h-10 rounded-lg bg-rose-500/20 flex items-center justify-center">
-                          <ClipboardList size={20} className="text-rose-400" />
-                        </div>
-                        <div>
-                          <div className="text-sm font-semibold text-white">
-                            {viewerType === "moderator"
-                              ? t('spaces.statusBoardModeratorTitle')
-                              : t('spaces.absenceStatusBoard')}
-                          </div>
-                          <div className="text-xs text-gray-500">
-                            {t('spaces.absenceAbsentCount', { count: activeAbsences.length })} / {totalMembers} {t('spaces.members')}
-                          </div>
-                        </div>
-                      </div>
-                    </div>
-                  </div>
-
-                  {/* Filters */}
-                  <div className="flex gap-2 flex-wrap">
-                    {(["all", "sick", "vacation", "homeoffice", "other"] as const).map(f => (
-                      <button
-                        key={f}
-                        onClick={() => setStatusFilter(f)}
-                        className={`px-3 py-1.5 rounded-lg text-xs font-medium border transition-all ${
-                          statusFilter === f
-                            ? "border-rose-500 bg-rose-500/10 text-rose-300"
-                            : "border-gray-700 bg-gray-800/50 text-gray-400 hover:border-gray-600"
-                        }`}
-                      >
-                        {f === "all" ? t('spaces.filterAll') : `${typeIcon(f)} ${t(`spaces.absenceType${f.charAt(0).toUpperCase() + f.slice(1)}`)}`}
-                      </button>
-                    ))}
-                  </div>
-
-                  {/* Sort toggle */}
-                  <div className="flex items-center gap-2">
-                    <button
-                      onClick={() => setStatusSort(statusSort === "name" ? "date" : "name")}
-                      className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium border border-gray-700 bg-gray-800/50 text-gray-400 hover:border-gray-600 transition-all"
-                    >
-                      <ArrowUpDown size={12} />
-                      {statusSort === "name" ? t('spaces.sortByName') : t('spaces.sortByDate')}
-                    </button>
-                  </div>
-
-                  {/* Absence list */}
-                  {sorted.length === 0 ? (
-                    <div className="flex flex-col items-center py-10 text-center space-y-3">
-                      <div className="w-16 h-16 rounded-full bg-gray-800 flex items-center justify-center">
-                        <CheckCircle2 size={28} className="text-green-500" />
-                      </div>
-                      <p className="text-sm text-gray-400">{t('spaces.absenceNoAbsences')}</p>
-                    </div>
-                  ) : (
-                    <div className="space-y-2">
-                      {sorted.map(absence => {
-                        const member = selectedSpace.members.find(m => m.aregolandId === absence.memberId);
-                        const reporter = viewerType === "moderator" && absence.reportedBy
-                          ? selectedSpace.members.find(m => m.aregolandId === absence.reportedBy)
-                          : null;
-                        const dateLabel = absence.endDate
-                          ? `${absence.startDate} – ${absence.endDate}`
-                          : t('spaces.absenceSince', { date: absence.startDate });
-                        return (
-                          <div key={absence.id} className={`rounded-xl border p-3 ${typeColor(absence.type)}`}>
-                            <div className="flex items-start gap-3">
-                              <div className="text-lg mt-0.5">{typeIcon(absence.type)}</div>
-                              <div className="flex-1 min-w-0">
-                                <div className="flex items-center gap-2">
-                                  <span className="text-sm font-semibold text-white truncate">
-                                    {member?.displayName ?? absence.memberId}
-                                  </span>
-                                  <span className="text-[10px] px-1.5 py-0.5 rounded bg-gray-800/50 text-gray-400 shrink-0">
-                                    {t(`spaces.absenceType${absence.type.charAt(0).toUpperCase() + absence.type.slice(1)}`)}
-                                  </span>
-                                </div>
-                                <div className="text-xs text-gray-500 mt-0.5">{dateLabel}</div>
-                                {absence.label && viewerType === "moderator" && (
-                                  <div className="text-xs text-gray-400 mt-1">{absence.label}</div>
-                                )}
-                                {absence.note && viewerType === "moderator" && (
-                                  <div className="text-xs text-gray-500 mt-1 italic">
-                                    💬 {absence.note}
-                                  </div>
-                                )}
-                                {reporter && viewerType === "moderator" && (
-                                  <div className="text-[10px] text-gray-600 mt-1">
-                                    {t('spaces.absenceReportedBy')}: {reporter.displayName}
-                                  </div>
-                                )}
-                              </div>
-                            </div>
-                          </div>
-                        );
-                      })}
-                    </div>
-                  )}
-                </div>
-              );
-            })()}
+            {activeTab === "status" && !spacePayMemberBlocked && (
+              <StatusTab
+                selectedSpace={selectedSpace}
+                identity={identity}
+                statusFilter={statusFilter}
+                setStatusFilter={setStatusFilter}
+                statusSort={statusSort}
+                setStatusSort={setStatusSort}
+              />
+            )}
 
             {/* ── TIMETABLE TAB ── */}
             {activeTab === "timetable" && !spacePayMemberBlocked && (() => {
@@ -10293,228 +10092,28 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
             })()}
 
             {/* ── WORLD TAB ── */}
-            {activeTab === "world" && !spacePayMemberBlocked && (
-              <div className="flex flex-col items-center text-center py-10 space-y-5">
-                <div className="w-20 h-20 rounded-full bg-gradient-to-br from-emerald-600 to-teal-500 flex items-center justify-center text-3xl shadow-lg shadow-emerald-600/20">
-                  <Globe size={36} className="text-white" />
-                </div>
-                <div className="space-y-2">
-                  <h2 className="text-xl font-bold text-white">{t('spaces.worldTitle')}</h2>
-                  <p className="text-sm text-gray-400 max-w-xs leading-relaxed">{t('spaces.worldDesc')}</p>
-                </div>
-                <div className="flex flex-wrap justify-center gap-2 max-w-xs">
-                  {["FSK 6", "FSK 12", "FSK 16", "FSK 18"].map(fsk => (
-                    <span key={fsk} className="px-2.5 py-1 rounded-lg text-[10px] font-bold bg-gray-800 border border-gray-700/50 text-gray-400">{fsk}</span>
-                  ))}
-                </div>
-                <div className="bg-emerald-500/10 border border-emerald-500/20 rounded-xl p-4 max-w-xs">
-                  <p className="text-xs text-emerald-300/80 leading-relaxed">{t('spaces.worldPrivacy')}</p>
-                </div>
-                <span className="px-4 py-2 rounded-full bg-gray-800 border border-gray-700/50 text-xs font-medium text-gray-500">{t('spaces.comingSoon')}</span>
-              </div>
-            )}
+            {activeTab === "world" && !spacePayMemberBlocked && <WorldTab />}
 
             {/* ── PRIVACY TAB ── */}
             {activeTab === "privacy" && <PrivacyPolicy />}
 
             {/* ── 1171b: REPORTS TAB — Meldungen-Inbox für die eigene Rolle ── */}
-            {activeTab === "reports" && !spacePayMemberBlocked && (() => {
-              const myRole = selectedSpace.members.find(m => m.aregolandId === identity?.aregolandId)?.role;
-              // 1176: nur Gründer/Admin dürfen Soft-Blocks setzen. „Mit der
-              // entsprechenden Permission" laut Aufgaben-Body — Founder/Admin
-              // plus Custom-Rollen, die explizit für Mod-Aufgaben gewählt
-              // wurden (heuristisch: gleich der Empfänger-Rolle der Meldung).
-              const canSetSoftBlock = myRole === "founder" || myRole === "admin";
-              // Inbox: alle Meldungen, deren targetRoleId meiner Rolle entspricht.
-              const inbox = (selectedSpace.reports ?? [])
-                .filter(r => r.targetRoleId === myRole)
-                .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
-              const openReports = inbox.filter(r => !isReportSeen(r.id));
-              const seenReports = inbox.filter(r => isReportSeen(r.id));
-              void reportSeenBump;
-
-              const findMember = (aid: string) => selectedSpace.members.find(m => m.aregolandId === aid);
-              const formatTs = (iso: string) => {
-                const d = new Date(iso);
-                return d.toLocaleString("de-DE", { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" });
-              };
-
-              const renderRow = (r: SpaceReport) => {
-                const target = findMember(r.targetId);
-                const reporter = r.reporterAnonymous ? null : findMember(r.reporterId);
-                const targetLabel = r.type === "member"
-                  ? (target ? memberDisplayName(target, selectedSpace) : r.targetId)
-                  : (target ? memberDisplayName(target, selectedSpace) : r.targetId);
-                const seen = isReportSeen(r.id);
-                const attachedBlock = softBlocksByReport[r.id];
-                const attachedBan = permanentBansByReport[r.id];
-                return (
-                  <div key={r.id} className={`rounded-xl border p-3 space-y-2 ${seen ? "bg-gray-800/30 border-gray-700/30" : "bg-amber-500/5 border-amber-500/20"}`}>
-                    <div className="flex items-start gap-2">
-                      <div className={`w-8 h-8 rounded-lg flex items-center justify-center shrink-0 ${r.type === "message" ? "bg-blue-500/15 text-blue-400" : "bg-purple-500/15 text-purple-400"}`}>
-                        {r.type === "message" ? <MessageCircle size={14} /> : <User size={14} />}
-                      </div>
-                      <div className="flex-1 min-w-0">
-                        <div className="flex items-center gap-2 mb-0.5">
-                          <span className="text-[10px] font-bold uppercase tracking-wider text-gray-500">
-                            {r.type === "message" ? t('spaces.reportTypeMessage') : t('spaces.reportTypeMember')}
-                          </span>
-                          <span className="text-[10px] text-gray-600">{formatTs(r.createdAt)}</span>
-                        </div>
-                        {r.type === "message" && r.preview && (
-                          <button
-                            onClick={() => handleOpenReportTarget(r)}
-                            className="block w-full text-left text-xs text-gray-200 bg-gray-900/60 rounded-lg px-2 py-1.5 mb-1 hover:bg-gray-900 transition-colors line-clamp-3"
-                          >
-                            {r.preview}
-                          </button>
-                        )}
-                        <div className="text-[11px] text-gray-400 space-y-0.5">
-                          <button
-                            onClick={() => handleOpenReportTarget(r)}
-                            className="text-blue-400 hover:text-blue-300 underline underline-offset-2"
-                          >
-                            {r.type === "member" ? t('spaces.reportOpenMember', { name: targetLabel }) : t('spaces.reportOpenMessage')}
-                          </button>
-                          <div className="flex items-center gap-1">
-                            <span className="text-gray-500">{t('spaces.reportReporterLabel')}:</span>
-                            {r.reporterAnonymous ? (
-                              <span className="text-gray-400 italic">{t('spaces.reportAnonymousLabel')}</span>
-                            ) : reporter ? (
-                              <button
-                                onClick={() => setActiveTab("members")}
-                                className="text-blue-400 hover:text-blue-300 underline underline-offset-2"
-                              >
-                                {memberDisplayName(reporter, selectedSpace)}
-                              </button>
-                            ) : (
-                              <span className="text-gray-500 font-mono">{r.reporterId}</span>
-                            )}
-                          </div>
-                          {r.note && (
-                            <div className="bg-gray-900/40 rounded-md px-2 py-1.5 mt-1 text-gray-300">
-                              <div className="text-[9px] text-gray-500 uppercase tracking-wider mb-0.5">{t('spaces.reportNote')}</div>
-                              {r.note}
-                            </div>
-                          )}
-                        </div>
-                      </div>
-                    </div>
-                    {attachedBan ? (
-                      <div className="bg-red-600/15 border border-red-500/40 rounded-lg px-2.5 py-2 space-y-1.5">
-                        <div className="flex items-center gap-1.5 text-[10px] font-bold text-red-200 uppercase tracking-wider">
-                          <Ban size={11} />
-                          {t('spaces.permanentBanStatusLabel')}
-                        </div>
-                        <div className="text-[11px] text-gray-300">
-                          {t('spaces.permanentBanStatusBody')}
-                        </div>
-                        <button
-                          onClick={() => handleRevokePermanentBan(r, attachedBan)}
-                          className="w-full py-1.5 bg-gray-800 hover:bg-gray-700 text-gray-300 text-xs font-medium rounded-lg transition-colors flex items-center justify-center gap-1.5"
-                        >
-                          <Unlock size={12} />
-                          {t('spaces.permanentBanRevoke')}
-                        </button>
-                      </div>
-                    ) : attachedBlock ? (
-                      <div className="bg-red-500/10 border border-red-500/30 rounded-lg px-2.5 py-2 space-y-1.5">
-                        <div className="flex items-center gap-1.5 text-[10px] font-bold text-red-300 uppercase tracking-wider">
-                          <Lock size={11} />
-                          {t('spaces.softBlockStatusLabel')}
-                        </div>
-                        <div className="text-[11px] text-gray-300">
-                          {t('spaces.softBlockStatusBody', { date: formatBlockExpiry(attachedBlock.expires_at) })}
-                        </div>
-                        <button
-                          onClick={() => handleRevokeSoftBlock(r, attachedBlock)}
-                          className="w-full py-1.5 bg-gray-800 hover:bg-gray-700 text-gray-300 text-xs font-medium rounded-lg transition-colors flex items-center justify-center gap-1.5"
-                        >
-                          <Unlock size={12} />
-                          {t('spaces.softBlockRevoke')}
-                        </button>
-                        {canSetSoftBlock && (
-                          <button
-                            onClick={() => handleOpenPermanentBanBagatelle(r)}
-                            className="w-full py-1.5 bg-red-700/30 hover:bg-red-700/40 text-red-200 ring-1 ring-red-500/40 text-xs font-medium rounded-lg transition-colors flex items-center justify-center gap-1.5"
-                          >
-                            <Ban size={12} />
-                            {t('spaces.permanentBanSet')}
-                          </button>
-                        )}
-                      </div>
-                    ) : (
-                      <div className="flex flex-col gap-1.5">
-                        {!seen && (
-                          <button
-                            onClick={() => handleMarkReportSeen(r.id)}
-                            className="w-full py-1.5 bg-gray-800 hover:bg-gray-700 text-gray-300 text-xs font-medium rounded-lg transition-colors flex items-center justify-center gap-1.5"
-                          >
-                            <Check size={12} />
-                            {t('spaces.reportMarkSeen')}
-                          </button>
-                        )}
-                        {canSetSoftBlock && (
-                          <Button
-                            size="sm"
-                            onClick={() => handleOpenSoftBlockBagatelle(r)}
-                            block
-                            className="bg-red-600/20 hover:bg-red-600/30 text-red-300 ring-1 ring-red-500/30 focus-visible:ring-red-500 text-xs font-medium"
-                          >
-                            <Lock size={12} />
-                            {t('spaces.softBlockSet')}
-                          </Button>
-                        )}
-                        {canSetSoftBlock && (
-                          <Button
-                            size="sm"
-                            onClick={() => handleOpenPermanentBanBagatelle(r)}
-                            block
-                            className="bg-red-700/30 hover:bg-red-700/40 text-red-200 ring-1 ring-red-500/40 focus-visible:ring-red-500 text-xs font-medium"
-                          >
-                            <Ban size={12} />
-                            {t('spaces.permanentBanSet')}
-                          </Button>
-                        )}
-                      </div>
-                    )}
-                  </div>
-                );
-              };
-
-              return (
-                <div className="space-y-4">
-                  <div className="bg-gray-800/40 border border-gray-700/40 rounded-xl px-3 py-2.5 flex items-start gap-2">
-                    <AlertTriangle size={14} className="text-amber-400 shrink-0 mt-0.5" />
-                    <p className="text-[11px] text-gray-400 leading-relaxed">{t('spaces.reportsTabHint')}</p>
-                  </div>
-
-                  <div>
-                    <h3 className="text-xs font-bold text-amber-300 uppercase tracking-wider px-1 mb-2">
-                      {t('spaces.reportOpen')} ({openReports.length})
-                    </h3>
-                    {openReports.length === 0 ? (
-                      <p className="text-xs text-gray-600 italic px-1">{t('spaces.reportsNoneOpen')}</p>
-                    ) : (
-                      <div className="space-y-2">
-                        {openReports.map(renderRow)}
-                      </div>
-                    )}
-                  </div>
-
-                  {seenReports.length > 0 && (
-                    <div>
-                      <h3 className="text-xs font-bold text-gray-500 uppercase tracking-wider px-1 mb-2">
-                        {t('spaces.reportSeen')} ({seenReports.length})
-                      </h3>
-                      <div className="space-y-2">
-                        {seenReports.map(renderRow)}
-                      </div>
-                    </div>
-                  )}
-                </div>
-              );
-            })()}
+            {activeTab === "reports" && !spacePayMemberBlocked && (
+              <ReportsTab
+                selectedSpace={selectedSpace}
+                identity={identity}
+                softBlocksByReport={softBlocksByReport}
+                permanentBansByReport={permanentBansByReport}
+                reportSeenBump={reportSeenBump}
+                setActiveTab={setActiveTab}
+                handleOpenReportTarget={handleOpenReportTarget}
+                handleMarkReportSeen={handleMarkReportSeen}
+                handleOpenSoftBlockBagatelle={handleOpenSoftBlockBagatelle}
+                handleRevokeSoftBlock={handleRevokeSoftBlock}
+                handleOpenPermanentBanBagatelle={handleOpenPermanentBanBagatelle}
+                handleRevokePermanentBan={handleRevokePermanentBan}
+              />
+            )}
           </div>
         </div>
       </div>
