@@ -15,7 +15,7 @@
  *   - Sub d (jetzt): custom-s3, generisches WebDAV, SFTP — inkl. Provider-
  *     spezifischer Config-Editor und Verbindungs-Test-Knopf.
  */
-import { useCallback, useEffect, useId, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
   CenteredDialog,
@@ -136,7 +136,6 @@ export function ProviderChainSheet({
   const [entries, setEntries] = useState<ProviderChainEntry[]>([]);
   const [addOpen, setAddOpen] = useState(false);
   const [editingIdx, setEditingIdx] = useState<number | null>(null);
-  const labelId = useId();
 
   // Beim Öffnen Chain kopieren — der Nutzer bearbeitet eine lokale Version.
   useEffect(() => {
@@ -205,7 +204,7 @@ export function ProviderChainSheet({
   return (
     <CenteredDialog open={open} onClose={onClose}>
       <div className="flex items-start justify-between gap-3 mb-2">
-        <DialogTitle id={labelId} className="text-lg font-bold text-white">
+        <DialogTitle className="text-lg font-bold text-white">
           {t('cloud.providers.title')}
         </DialogTitle>
         <DialogClose asChild>

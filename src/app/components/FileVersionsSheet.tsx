@@ -122,7 +122,7 @@ export default function FileVersionsSheet(props: FileVersionsSheetProps): JSX.El
       ariaLabel={t('cloud.versions.title', { name: fileName }) as string}
     >
       <div className="flex items-start justify-between gap-4">
-        <DialogTitle id={titleId} className="text-lg font-semibold">
+        <DialogTitle className="text-lg font-semibold">
           {t('cloud.versions.title', { name: fileName })}
         </DialogTitle>
         <DialogClose asChild>

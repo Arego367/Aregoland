@@ -12,7 +12,7 @@
  * EAA: aria-Labels, focus-visible-Ringe, 44 px Touch-Ziele, Live-Region für
  * Status-Updates.
  */
-import { useCallback, useEffect, useId, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
   CenteredDialog,
@@ -24,9 +24,10 @@ import { Check, Cloud, ExternalLink, Loader2, Plus, RefreshCw, Trash2, X } from 
 import type { SigningKey } from '@/app/auth/crypto';
 import {
   consumePendingOAuth, createNextcloudAccount, deleteProviderAccount,
+  getOAuthConfig,
   listProviderAccounts, rememberPendingOAuth, startOAuthFlow, testProviderAccount,
   completeOAuthFlow,
-  type CloudProviderAccount, type CloudProviderId,
+  type CloudProviderAccount, type CloudProviderId, type OAuthConfig,
 } from '@/app/lib/cloud-provider-api';
 
 interface CloudProviderSettingsSheetProps {
@@ -49,9 +50,12 @@ export function CloudProviderSettingsSheet({
   open, owner, signingKey, onClose, onAccountsChanged,
 }: CloudProviderSettingsSheetProps) {
   const { t } = useTranslation();
-  const labelId = useId();
 
   const [accounts, setAccounts] = useState<CloudProviderAccount[]>([]);
+  // OAuth-Konfig (Aufgabe 1375): wenn der Server für OneDrive/Google Drive
+  // keine Client-ID hat, lehnt er /oauth/start mit 503 ab. Wir zeigen die
+  // Buttons dann als „Demnächst verfügbar" statt sie tot wirken zu lassen.
+  const [oauthConfig, setOauthConfig] = useState<OAuthConfig | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [statusNote, setStatusNote] = useState<string | null>(null);
@@ -84,6 +88,18 @@ export function CloudProviderSettingsSheet({
       setStatusNote(null);
     }
   }, [open, reload]);
+
+  useEffect(() => {
+    if (!open) return;
+    let cancelled = false;
+    getOAuthConfig()
+      .then((cfg) => { if (!cancelled) setOauthConfig(cfg); })
+      .catch(() => { if (!cancelled) setOauthConfig({ providers: { onedrive: false, 'google-drive': false } }); });
+    return () => { cancelled = true; };
+  }, [open]);
+
+  const onedriveReady = oauthConfig?.providers.onedrive ?? false;
+  const gdriveReady = oauthConfig?.providers['google-drive'] ?? false;
 
   // OAuth-Callback-Behandlung: prüft die aktuelle URL auf
   // `?cloud_oauth=<provider>&code=...&state=...`. Wenn vorhanden, tauscht der
@@ -231,7 +247,7 @@ export function CloudProviderSettingsSheet({
   return (
     <CenteredDialog open={open} onClose={onClose}>
       <div className="flex items-start justify-between gap-3 mb-2">
-        <DialogTitle id={labelId} className="text-lg font-bold text-white">
+        <DialogTitle className="text-lg font-bold text-white">
           {t('cloud.providers.walletTitle')}
         </DialogTitle>
         <DialogClose asChild>
@@ -329,20 +345,30 @@ export function CloudProviderSettingsSheet({
                 <button
                   type="button"
                   onClick={() => handleStartOAuth('onedrive', 'OneDrive')}
-                  disabled={!signingKey}
+                  disabled={!signingKey || !onedriveReady}
                   className="text-left px-3 py-3 bg-gray-800 hover:bg-gray-700 text-white rounded focus-visible:ring-2 focus-visible:ring-blue-500 focus:outline-none min-h-[44px] flex items-center gap-2 disabled:opacity-50"
                 >
                   <ExternalLink size={16} aria-hidden="true" />
                   <span>OneDrive {accountsByProvider.onedrive?.length ? `(${accountsByProvider.onedrive.length})` : ''}</span>
+                  {!onedriveReady ? (
+                    <span className="ml-auto text-[10px] uppercase tracking-wide font-semibold text-amber-300 bg-amber-900/40 border border-amber-800/60 rounded-full px-2 py-0.5">
+                      {t('cloud.firstSetup.comingSoon')}
+                    </span>
+                  ) : null}
                 </button>
                 <button
                   type="button"
                   onClick={() => handleStartOAuth('google-drive', 'Google Drive')}
-                  disabled={!signingKey}
+                  disabled={!signingKey || !gdriveReady}
                   className="text-left px-3 py-3 bg-gray-800 hover:bg-gray-700 text-white rounded focus-visible:ring-2 focus-visible:ring-blue-500 focus:outline-none min-h-[44px] flex items-center gap-2 disabled:opacity-50"
                 >
                   <ExternalLink size={16} aria-hidden="true" />
                   <span>Google Drive {accountsByProvider['google-drive']?.length ? `(${accountsByProvider['google-drive'].length})` : ''}</span>
+                  {!gdriveReady ? (
+                    <span className="ml-auto text-[10px] uppercase tracking-wide font-semibold text-amber-300 bg-amber-900/40 border border-amber-800/60 rounded-full px-2 py-0.5">
+                      {t('cloud.firstSetup.comingSoon')}
+                    </span>
+                  ) : null}
                 </button>
                 <button
                   type="button"

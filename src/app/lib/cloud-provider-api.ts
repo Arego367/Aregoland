@@ -34,6 +34,16 @@ export interface CloudProviderListResponse {
   account_based_providers: string[];
 }
 
+/** Aufgabe 1375 — OAuth-Anbieter sind nur konfiguriert, wenn der Server die
+ *  passenden Client-ID/Secret-env-Variablen hat. Solange das nicht der Fall
+ *  ist, blendet das UI die Knöpfe mit „Demnächst verfügbar"-Marker aus. */
+export interface OAuthConfig {
+  providers: {
+    'onedrive': boolean;
+    'google-drive': boolean;
+  };
+}
+
 async function jsonOrThrow(res: Response, op: string): Promise<unknown> {
   const ct = res.headers.get('content-type') || '';
   if (!ct.includes('application/json')) {
@@ -49,6 +59,11 @@ export async function listProviderAccounts(owner: string): Promise<CloudProvider
     headers: { 'x-aregoland-id': owner },
   });
   return await jsonOrThrow(res, 'listProviderAccounts') as CloudProviderListResponse;
+}
+
+export async function getOAuthConfig(): Promise<OAuthConfig> {
+  const res = await fetch(`${BASE}/user-cloud-provider/oauth/config`);
+  return await jsonOrThrow(res, 'getOAuthConfig') as OAuthConfig;
 }
 
 export async function createNextcloudAccount(

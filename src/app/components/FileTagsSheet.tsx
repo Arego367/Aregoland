@@ -44,7 +44,6 @@ function normalizeForCompare(t: string): string {
 export default function FileTagsSheet(props: FileTagsSheetProps): JSX.Element {
   const { t } = useTranslation();
   const { open, fileName, initialTags, busy, errorMessage, onClose, onSave } = props;
-  const titleId = useId();
   const inputId = useId();
 
   const [tags, setTags] = useState<string[]>(() => [...initialTags]);
@@ -145,7 +144,7 @@ export default function FileTagsSheet(props: FileTagsSheetProps): JSX.Element {
   return (
     <AdaptiveSheet open={open} onClose={onClose} size="xl" ariaLabel={t('cloud.tags.title', { name: fileName }) as string}>
       <div className="flex items-start justify-between gap-4">
-        <DialogTitle id={titleId} className="flex items-center gap-2 text-lg font-semibold">
+        <DialogTitle className="flex items-center gap-2 text-lg font-semibold">
           <TagIcon className="h-5 w-5 text-teal-400" aria-hidden="true" />
           {t('cloud.tags.title', { name: fileName })}
         </DialogTitle>

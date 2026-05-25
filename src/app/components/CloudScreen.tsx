@@ -1107,19 +1107,31 @@ export default function CloudScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
         onOpenHelp={onOpenHelp}
         srTitle={crumbs.map(c => c.name).join(' / ')}
         leadingContent={
+          // 1375 (Befund 5): Aktive Breadcrumb-Ebene rendert als <h1>-Text,
+          // damit der Wolke-Header wie die anderen Modul-Header wirkt
+          // („Menschen", „Alltag", „Haus" …). Eltern-Ebenen bleiben Knöpfe
+          // fürs Aufwärts-Navigieren.
           <nav aria-label={t('cloud.breadcrumbAria')} className="flex items-center gap-1 min-w-0 overflow-x-auto">
-            {crumbs.map((c, i) => (
-              <div key={`${c.id ?? 'root'}-${i}`} className="flex items-center gap-1 shrink-0">
-                {i > 0 && <ChevronRight size={16} className="text-gray-500" aria-hidden="true" />}
-                <button
-                  onClick={() => navigateToCrumb(i)}
-                  className={`px-2 py-1 rounded transition-colors focus-visible:ring-2 focus-visible:ring-blue-500 focus:outline-none ${i === crumbs.length - 1 ? 'text-white font-semibold' : 'text-gray-400 hover:text-white hover:bg-white/10'}`}
-                  aria-current={i === crumbs.length - 1 ? 'page' : undefined}
-                >
-                  {c.name}
-                </button>
-              </div>
-            ))}
+            {crumbs.map((c, i) => {
+              const isActive = i === crumbs.length - 1;
+              return (
+                <div key={`${c.id ?? 'root'}-${i}`} className="flex items-center gap-1 shrink-0">
+                  {i > 0 && <ChevronRight size={16} className="text-gray-500" aria-hidden="true" />}
+                  {isActive ? (
+                    <h1 aria-current="page" className="px-2 py-1 text-lg font-bold text-white truncate">
+                      {c.name}
+                    </h1>
+                  ) : (
+                    <button
+                      onClick={() => navigateToCrumb(i)}
+                      className="px-2 py-1 rounded transition-colors focus-visible:ring-2 focus-visible:ring-blue-500 focus:outline-none text-gray-400 hover:text-white hover:bg-white/10"
+                    >
+                      {c.name}
+                    </button>
+                  )}
+                </div>
+              );
+            })}
           </nav>
         }
         plus={owner ? {

@@ -70,7 +70,6 @@ interface TokenRow {
 export default function FileShareLinksSheet(props: FileShareLinksSheetProps): JSX.Element {
   const { open, file, owner, signingKey, onClose } = props;
   const { t, i18n } = useTranslation();
-  const titleId = useId();
   const customId = useId();
 
   const [rows, setRows] = useState<TokenRow[]>([]);
@@ -214,7 +213,7 @@ export default function FileShareLinksSheet(props: FileShareLinksSheetProps): JS
   return (
     <AdaptiveSheet open={open} onClose={onClose} size="xl" ariaLabel={t('cloud.share.title', { name: file.name }) as string}>
       <div className="flex items-start justify-between gap-4">
-        <DialogTitle id={titleId} className="flex items-center gap-2 text-lg font-semibold">
+        <DialogTitle className="flex items-center gap-2 text-lg font-semibold">
           <Link2 className="h-5 w-5 text-teal-400" aria-hidden="true" />
           {t('cloud.share.title', { name: file.name })}
         </DialogTitle>

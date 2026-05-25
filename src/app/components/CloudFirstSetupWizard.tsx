@@ -16,14 +16,17 @@
  *
  * EAA: aria-Labels, Focus-Ringe, 44 px Touch-Ziele, klare Sprache.
  */
-import { useCallback, useId, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { CenteredDialog, DialogTitle, DialogDescription } from '@/app/components/ui/AppDialog';
 import {
   ChevronLeft, Cloud, ExternalLink, HardDrive, Loader2, Monitor, Server, X,
 } from 'lucide-react';
 import type { SigningKey } from '@/app/auth/crypto';
-import { rememberPendingOAuth, startOAuthFlow } from '@/app/lib/cloud-provider-api';
+import {
+  getOAuthConfig, rememberPendingOAuth, startOAuthFlow,
+  type OAuthConfig,
+} from '@/app/lib/cloud-provider-api';
 
 const FIRST_SETUP_KEY_PREFIX = 'aregoland.cloud.firstSetup.done.v1.';
 
@@ -80,9 +83,25 @@ export function CloudFirstSetupWizard({
   open, owner, signingKey, onClose, onOpenOwnServer,
 }: CloudFirstSetupWizardProps) {
   const { t } = useTranslation();
-  const labelId = useId();
   const [step, setStep] = useState<WizardStep>('pick');
   const [error, setError] = useState<string | null>(null);
+  // OAuth-Konfig vom Server — solange `ONEDRIVE_CLIENT_ID` und
+  // `GDRIVE_CLIENT_ID` nicht gesetzt sind, lehnt der Server den OAuth-Start
+  // mit 503 ab. Der Wizard markiert solche Knöpfe als „Demnächst verfügbar"
+  // statt sie tot wirken zu lassen (Aufgabe 1375).
+  const [oauthConfig, setOauthConfig] = useState<OAuthConfig | null>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    let cancelled = false;
+    getOAuthConfig()
+      .then((cfg) => { if (!cancelled) setOauthConfig(cfg); })
+      .catch(() => { if (!cancelled) setOauthConfig({ providers: { onedrive: false, 'google-drive': false } }); });
+    return () => { cancelled = true; };
+  }, [open]);
+
+  const onedriveReady = oauthConfig?.providers.onedrive ?? false;
+  const gdriveReady = oauthConfig?.providers['google-drive'] ?? false;
 
   // Schließen = Flag setzen. Der Nutzer hat den Wizard gesehen, egal ob er
   // einen Pfad gewählt oder mit X abgebrochen hat — beim nächsten Öffnen
@@ -144,7 +163,7 @@ export function CloudFirstSetupWizard({
   return (
     <CenteredDialog open={open} onClose={finishAndClose} size="lg">
       <div className="flex items-start justify-between gap-3 mb-2">
-        <DialogTitle id={labelId} className="text-lg font-bold text-white">
+        <DialogTitle className="text-lg font-bold text-white">
           {step === 'pc'
             ? t('cloud.firstSetup.pcTitle')
             : t('cloud.firstSetup.title')}
@@ -183,14 +202,18 @@ export function CloudFirstSetupWizard({
                   title={t('cloud.firstSetup.onedriveChoice')}
                   hint={t('cloud.firstSetup.onedriveHint')}
                   onClick={() => void handleOAuth('onedrive')}
-                  disabled={!signingKey}
+                  disabled={!signingKey || !onedriveReady}
+                  comingSoon={!onedriveReady}
+                  comingSoonLabel={t('cloud.firstSetup.comingSoon')}
                 />
                 <PathButton
                   icon={<Cloud size={24} aria-hidden="true" className="text-amber-400" />}
                   title={t('cloud.firstSetup.gdriveChoice')}
                   hint={t('cloud.firstSetup.gdriveHint')}
                   onClick={() => void handleOAuth('google-drive')}
-                  disabled={!signingKey}
+                  disabled={!signingKey || !gdriveReady}
+                  comingSoon={!gdriveReady}
+                  comingSoonLabel={t('cloud.firstSetup.comingSoon')}
                 />
                 <PathButton
                   icon={<Server size={24} aria-hidden="true" className="text-purple-400" />}
@@ -254,12 +277,14 @@ export function CloudFirstSetupWizard({
   );
 }
 
-function PathButton({ icon, title, hint, onClick, disabled }: {
+function PathButton({ icon, title, hint, onClick, disabled, comingSoon, comingSoonLabel }: {
   icon: React.ReactNode;
   title: string;
   hint: string;
   onClick: () => void;
   disabled?: boolean;
+  comingSoon?: boolean;
+  comingSoonLabel?: string;
 }) {
   return (
     <button
@@ -270,7 +295,14 @@ function PathButton({ icon, title, hint, onClick, disabled }: {
     >
       <span className="shrink-0 mt-0.5">{icon}</span>
       <span className="flex-1 min-w-0">
-        <span className="block text-white font-medium">{title}</span>
+        <span className="flex items-center gap-2 flex-wrap">
+          <span className="block text-white font-medium">{title}</span>
+          {comingSoon && comingSoonLabel ? (
+            <span className="text-[10px] uppercase tracking-wide font-semibold text-amber-300 bg-amber-900/40 border border-amber-800/60 rounded-full px-2 py-0.5">
+              {comingSoonLabel}
+            </span>
+          ) : null}
+        </span>
         <span className="block text-xs text-gray-400 leading-relaxed mt-1">{hint}</span>
       </span>
     </button>

@@ -6578,6 +6578,24 @@ const server = createServer(async (req, res) => {
     return;
   }
 
+  // GET /user-cloud-provider/oauth/config — gibt zurück, welche externen
+  // OAuth-Anbieter serverseitig konfiguriert sind (ONEDRIVE_CLIENT_ID /
+  // GDRIVE_CLIENT_ID + jeweiliges Secret im env). Kein Auth nötig — der
+  // Endpoint enthüllt nichts Sensibles, nur ob die Knöpfe im UI als
+  // „verfügbar" oder „Demnächst" markiert werden sollen (Aufgabe 1375).
+  if (req.method === 'GET' && req.url === '/user-cloud-provider/oauth/config') {
+    const onedrive = !!(process.env.ONEDRIVE_CLIENT_ID && process.env.ONEDRIVE_CLIENT_SECRET);
+    const googleDrive = !!(process.env.GDRIVE_CLIENT_ID && process.env.GDRIVE_CLIENT_SECRET);
+    res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
+    res.end(JSON.stringify({
+      providers: {
+        'onedrive': onedrive,
+        'google-drive': googleDrive,
+      },
+    }));
+    return;
+  }
+
   // ── Aufgabe 1224c: Provider-Wallet (Nutzer-Accounts pro Anbieter) ───────
   //
   // CRUD + OAuth-Init + Verbindungs-Test für `/user-cloud-provider/*`. Provider-

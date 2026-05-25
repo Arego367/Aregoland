@@ -1594,7 +1594,8 @@
       "pcLinux": "Aregoland-Desktop für Linux",
       "pcFooter": "Falls ein Download nicht startet, melde dich im Hilfe-Chat — wir helfen dir gern.",
       "redirecting": "Leite zum Anbieter weiter …",
-      "oauthStartFailed": "Konnte den Anbieter nicht erreichen. Versuche es bitte noch einmal."
+      "oauthStartFailed": "Konnte den Anbieter nicht erreichen. Versuche es bitte noch einmal.",
+      "comingSoon": "Demnächst verfügbar"
     },
     "createdAt": "erstellt am {{date}}",
     "receivedFromSpace": "erhalten von {{spaceName}} am {{date}}",
