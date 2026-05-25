@@ -8,7 +8,7 @@
 
 import { useState, useEffect } from "react";
 import { useTranslation } from "react-i18next";
-import * as Dialog from "@radix-ui/react-dialog";
+import { CenteredDialog, DialogTitle } from "@/app/components/ui/AppDialog";
 import { X, Plus, Trash2, Calendar, Clock, UserPlus, Send, Inbox } from "lucide-react";
 import Button from "./Button";
 import { loadContacts, type StoredContact } from "@/app/auth/contacts";
@@ -120,11 +120,8 @@ export default function SlotRequestForm({ presetRecipient, outboxTotal = 0, outb
   }, [presetRecipient]);
 
   return (
-    <Dialog.Root open onOpenChange={(o) => { if (!o) onClose(); }}>
-      <Dialog.Portal>
-        <Dialog.Overlay className="fixed inset-0 bg-black/70 backdrop-blur-sm z-50" />
-        <Dialog.Content className="fixed left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 z-50 w-[92vw] max-w-md max-h-[90vh] overflow-y-auto bg-gray-900 border border-gray-700 rounded-2xl shadow-2xl">
-          <Dialog.Title className="sr-only">{t("calendar.slotRequest.title")}</Dialog.Title>
+    <CenteredDialog open onClose={onClose} padding="none">
+      <DialogTitle className="sr-only">{t("calendar.slotRequest.title")}</DialogTitle>
           <div className="sticky top-0 bg-gray-900/95 backdrop-blur border-b border-gray-800 p-4 flex items-center justify-between">
             <h2 className="text-base font-bold text-white">{t("calendar.slotRequest.title")}</h2>
             <button onClick={onClose} className="p-1.5 rounded-full text-gray-400 hover:text-white hover:bg-white/10">
@@ -274,9 +271,7 @@ export default function SlotRequestForm({ presetRecipient, outboxTotal = 0, outb
               <Send size={16} /> {t("calendar.slotRequest.send")}
             </Button>
           </div>
-        </Dialog.Content>
-      </Dialog.Portal>
-    </Dialog.Root>
+    </CenteredDialog>
   );
 }
 

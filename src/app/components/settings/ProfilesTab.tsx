@@ -15,7 +15,13 @@ import {
   ShieldCheck,
 } from "lucide-react";
 import { useTranslation } from "react-i18next";
-import * as AlertDialog from "@radix-ui/react-alert-dialog";
+import {
+  CenteredAlertDialog,
+  AlertDialogTitle,
+  AlertDialogDescription,
+  AlertDialogAction,
+  AlertDialogCancel,
+} from "@/app/components/ui/AppDialog";
 import {
   listProfiles,
   getActiveProfileId,
@@ -346,8 +352,8 @@ export default function ProfilesTab({ onBack, onNavigateFsk, onOpenProfile, onOp
                             </Button>
                           )}
                           {p.isSeparated && !isActive && (
-                            <AlertDialog.Root>
-                              <AlertDialog.Trigger asChild>
+                            <CenteredAlertDialog
+                              trigger={
                                 <Button
                                   size="sm"
                                   disabled={busy}
@@ -355,31 +361,27 @@ export default function ProfilesTab({ onBack, onNavigateFsk, onOpenProfile, onOp
                                 >
                                   <Trash2 size={12} /> Löschen
                                 </Button>
-                              </AlertDialog.Trigger>
-                              <AlertDialog.Portal>
-                                <AlertDialog.Overlay className="fixed inset-0 bg-black/70 backdrop-blur-sm z-50" />
-                                <AlertDialog.Content className="fixed left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 z-50 w-[90vw] max-w-sm bg-gray-900 border border-gray-700 rounded-2xl p-6 shadow-2xl">
-                                  <AlertDialog.Title className="text-lg font-bold text-white mb-2">
-                                    Profil „{p.name}" löschen?
-                                  </AlertDialog.Title>
-                                  <AlertDialog.Description className="text-sm text-gray-400 leading-relaxed mb-4">
-                                    Das Profil wird vom Server entfernt und alle lokalen Daten dazu gelöscht. Externe Kontakte verlieren ihre Verbindung zu dieser Identität — unwiderruflich.
-                                  </AlertDialog.Description>
-                                  <div className="flex gap-2">
-                                    <AlertDialog.Action asChild>
-                                      <Button variant="danger" onClick={() => handleDelete(p)} className="flex-1">
-                                        Löschen
-                                      </Button>
-                                    </AlertDialog.Action>
-                                    <AlertDialog.Cancel asChild>
-                                      <Button variant="secondary" className="flex-1 border border-gray-700">
-                                        Abbrechen
-                                      </Button>
-                                    </AlertDialog.Cancel>
-                                  </div>
-                                </AlertDialog.Content>
-                              </AlertDialog.Portal>
-                            </AlertDialog.Root>
+                              }
+                            >
+                              <AlertDialogTitle className="text-lg font-bold text-white mb-2">
+                                Profil „{p.name}" löschen?
+                              </AlertDialogTitle>
+                              <AlertDialogDescription className="text-sm text-gray-400 leading-relaxed mb-4">
+                                Das Profil wird vom Server entfernt und alle lokalen Daten dazu gelöscht. Externe Kontakte verlieren ihre Verbindung zu dieser Identität — unwiderruflich.
+                              </AlertDialogDescription>
+                              <div className="flex gap-2">
+                                <AlertDialogAction asChild>
+                                  <Button variant="danger" onClick={() => handleDelete(p)} className="flex-1">
+                                    Löschen
+                                  </Button>
+                                </AlertDialogAction>
+                                <AlertDialogCancel asChild>
+                                  <Button variant="secondary" className="flex-1 border border-gray-700">
+                                    Abbrechen
+                                  </Button>
+                                </AlertDialogCancel>
+                              </div>
+                            </CenteredAlertDialog>
                           )}
                         </div>
                       )}

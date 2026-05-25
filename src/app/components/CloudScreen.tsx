@@ -15,7 +15,12 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import * as Dialog from '@radix-ui/react-dialog';
+import {
+  CenteredDialog,
+  DialogTitle,
+  DialogDescription,
+  DialogClose,
+} from '@/app/components/ui/AppDialog';
 import * as DropdownMenu from '@radix-ui/react-dropdown-menu';
 import {
   ArrowLeft, Bookmark, Cloud, ExternalLink, Folder, FileText, Link2,
@@ -1768,12 +1773,9 @@ export default function CloudScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
       </div>
 
       {/* Ordner-Anlegen-Dialog */}
-      <Dialog.Root open={createDialogOpen} onOpenChange={setCreateDialogOpen}>
-        <Dialog.Portal>
-          <Dialog.Overlay className="fixed inset-0 bg-black/70 z-40" />
-          <Dialog.Content className="fixed top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 z-50 w-[90vw] max-w-md bg-gray-800 border border-gray-700 rounded-2xl p-6 shadow-2xl">
-            <Dialog.Title className="text-lg font-bold text-white mb-3">{t('cloud.newFolder')}</Dialog.Title>
-            <Dialog.Description className="sr-only">{t('cloud.newFolderDesc')}</Dialog.Description>
+      <CenteredDialog open={createDialogOpen} onClose={() => setCreateDialogOpen(false)}>
+            <DialogTitle className="text-lg font-bold text-white mb-3">{t('cloud.newFolder')}</DialogTitle>
+            <DialogDescription className="sr-only">{t('cloud.newFolderDesc')}</DialogDescription>
             <input
               type="text"
               value={createName}
@@ -1785,11 +1787,11 @@ export default function CloudScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
               className="w-full px-4 py-3 bg-gray-900 border border-gray-700 rounded-lg text-white focus-visible:ring-2 focus-visible:ring-blue-500 focus:outline-none min-h-[44px]"
             />
             <div className="flex justify-end gap-2 mt-4">
-              <Dialog.Close asChild>
+              <DialogClose asChild>
                 <button className="px-4 py-2 text-gray-300 hover:text-white hover:bg-white/10 rounded-lg focus-visible:ring-2 focus-visible:ring-blue-500 focus:outline-none min-h-[44px]">
                   {t('common.cancel')}
                 </button>
-              </Dialog.Close>
+              </DialogClose>
               <button
                 onClick={() => void handleCreateFolder()}
                 disabled={!createName.trim() || busy === 'create'}
@@ -1798,17 +1800,12 @@ export default function CloudScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
                 {t('cloud.create')}
               </button>
             </div>
-          </Dialog.Content>
-        </Dialog.Portal>
-      </Dialog.Root>
+          </CenteredDialog>
 
       {/* Umbenennen-Dialog */}
-      <Dialog.Root open={renameTarget != null} onOpenChange={(open) => { if (!open) setRenameTarget(null); }}>
-        <Dialog.Portal>
-          <Dialog.Overlay className="fixed inset-0 bg-black/70 z-40" />
-          <Dialog.Content className="fixed top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 z-50 w-[90vw] max-w-md bg-gray-800 border border-gray-700 rounded-2xl p-6 shadow-2xl">
-            <Dialog.Title className="text-lg font-bold text-white mb-3">{t('cloud.rename')}</Dialog.Title>
-            <Dialog.Description className="sr-only">{t('cloud.renameDesc')}</Dialog.Description>
+      <CenteredDialog open={renameTarget != null} onClose={() => { setRenameTarget(null); }}>
+            <DialogTitle className="text-lg font-bold text-white mb-3">{t('cloud.rename')}</DialogTitle>
+            <DialogDescription className="sr-only">{t('cloud.renameDesc')}</DialogDescription>
             <input
               type="text"
               value={renameName}
@@ -1819,11 +1816,11 @@ export default function CloudScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
               className="w-full px-4 py-3 bg-gray-900 border border-gray-700 rounded-lg text-white focus-visible:ring-2 focus-visible:ring-blue-500 focus:outline-none min-h-[44px]"
             />
             <div className="flex justify-end gap-2 mt-4">
-              <Dialog.Close asChild>
+              <DialogClose asChild>
                 <button className="px-4 py-2 text-gray-300 hover:text-white hover:bg-white/10 rounded-lg focus-visible:ring-2 focus-visible:ring-blue-500 focus:outline-none min-h-[44px]">
                   {t('common.cancel')}
                 </button>
-              </Dialog.Close>
+              </DialogClose>
               <button
                 onClick={() => void handleRename()}
                 disabled={!renameName.trim() || busy === 'rename'}
@@ -1832,9 +1829,7 @@ export default function CloudScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
                 {t('common.save')}
               </button>
             </div>
-          </Dialog.Content>
-        </Dialog.Portal>
-      </Dialog.Root>
+          </CenteredDialog>
 
       {/* Verschieben-Dialog */}
       {moveTarget && signingKey && (
@@ -1894,12 +1889,9 @@ export default function CloudScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
       />
 
       {/* 1224c: Lesezeichen-Datei anlegen (Modell b). */}
-      <Dialog.Root open={bookmarkTarget != null} onOpenChange={(open) => { if (!open) setBookmarkTarget(null); }}>
-        <Dialog.Portal>
-          <Dialog.Overlay className="fixed inset-0 bg-black/70 z-40" />
-          <Dialog.Content className="fixed top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 z-50 w-[90vw] max-w-md bg-gray-800 border border-gray-700 rounded-2xl p-6 shadow-2xl">
-            <Dialog.Title className="text-lg font-bold text-white mb-3">{t('cloud.addBookmark')}</Dialog.Title>
-            <Dialog.Description className="text-sm text-gray-400 mb-3">{t('cloud.bookmarkDesc')}</Dialog.Description>
+      <CenteredDialog open={bookmarkTarget != null} onClose={() => { setBookmarkTarget(null); }}>
+            <DialogTitle className="text-lg font-bold text-white mb-3">{t('cloud.addBookmark')}</DialogTitle>
+            <DialogDescription className="text-sm text-gray-400 mb-3">{t('cloud.bookmarkDesc')}</DialogDescription>
             <label className="block text-xs text-gray-400 mb-3">
               {t('cloud.bookmarkNameLabel')}
               <input
@@ -1926,11 +1918,11 @@ export default function CloudScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
               <span>{t('cloud.bookmarkWeakerCrypto')}</span>
             </p>
             <div className="flex justify-end gap-2">
-              <Dialog.Close asChild>
+              <DialogClose asChild>
                 <button className="px-4 py-2 text-gray-300 hover:text-white hover:bg-white/10 rounded-lg focus-visible:ring-2 focus-visible:ring-blue-500 focus:outline-none min-h-[44px]">
                   {t('common.cancel')}
                 </button>
-              </Dialog.Close>
+              </DialogClose>
               <button
                 onClick={() => void handleCreateBookmark()}
                 disabled={!bookmarkName.trim() || !bookmarkUrl.trim() || busy === 'bookmark-create'}
@@ -1939,24 +1931,19 @@ export default function CloudScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
                 {t('common.save')}
               </button>
             </div>
-          </Dialog.Content>
-        </Dialog.Portal>
-      </Dialog.Root>
+          </CenteredDialog>
 
       {/* 1226b: Lösch-Kennzeichen-Setzen-Dialog. */}
-      <Dialog.Root
+      <CenteredDialog
         open={deletableAfterTarget != null}
-        onOpenChange={(open) => { if (!open) { setDeletableAfterTarget(null); setDeletableAfterValue(''); } }}
+        onClose={() => { setDeletableAfterTarget(null); setDeletableAfterValue(''); }}
       >
-        <Dialog.Portal>
-          <Dialog.Overlay className="fixed inset-0 bg-black/70 z-40" />
-          <Dialog.Content className="fixed top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 z-50 w-[90vw] max-w-md bg-gray-800 border border-gray-700 rounded-2xl p-6 shadow-2xl">
-            <Dialog.Title className="text-lg font-bold text-white mb-2">
+            <DialogTitle className="text-lg font-bold text-white mb-2">
               {t('cloud.setDeletableAfter')}
-            </Dialog.Title>
-            <Dialog.Description className="text-sm text-gray-400 mb-3">
+            </DialogTitle>
+            <DialogDescription className="text-sm text-gray-400 mb-3">
               {t('cloud.setDeletableAfterDesc')}
-            </Dialog.Description>
+            </DialogDescription>
             <input
               type="date"
               value={deletableAfterValue ? deletableAfterValue.slice(0, 10) : ''}
@@ -1974,11 +1961,11 @@ export default function CloudScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
                 {t('cloud.setDeletableAfterClear')}
               </button>
               <div className="flex gap-2">
-                <Dialog.Close asChild>
+                <DialogClose asChild>
                   <button className="px-4 py-2 text-gray-300 hover:text-white hover:bg-white/10 rounded-lg focus-visible:ring-2 focus-visible:ring-blue-500 focus:outline-none min-h-[44px]">
                     {t('common.cancel')}
                   </button>
-                </Dialog.Close>
+                </DialogClose>
                 <button
                   onClick={() => void handleSubmitDeletableAfter()}
                   disabled={busy === 'deletable-after'}
@@ -1988,24 +1975,19 @@ export default function CloudScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
                 </button>
               </div>
             </div>
-          </Dialog.Content>
-        </Dialog.Portal>
-      </Dialog.Root>
+          </CenteredDialog>
 
       {/* 1226b: Lösch-Anfrage-Dialog (Cross-Owner-Patient → Haus). */}
-      <Dialog.Root
+      <CenteredDialog
         open={deleteRequestTarget != null}
-        onOpenChange={(open) => { if (!open) { setDeleteRequestTarget(null); setDeleteRequestReason(''); } }}
+        onClose={() => { setDeleteRequestTarget(null); setDeleteRequestReason(''); }}
       >
-        <Dialog.Portal>
-          <Dialog.Overlay className="fixed inset-0 bg-black/70 z-40" />
-          <Dialog.Content className="fixed top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 z-50 w-[90vw] max-w-md bg-gray-800 border border-gray-700 rounded-2xl p-6 shadow-2xl">
-            <Dialog.Title className="text-lg font-bold text-white mb-2">
+            <DialogTitle className="text-lg font-bold text-white mb-2">
               {t('cloud.deleteRequest')}
-            </Dialog.Title>
-            <Dialog.Description className="text-sm text-gray-400 mb-3">
+            </DialogTitle>
+            <DialogDescription className="text-sm text-gray-400 mb-3">
               {t('cloud.deleteRequestDesc')}
-            </Dialog.Description>
+            </DialogDescription>
             <textarea
               value={deleteRequestReason}
               onChange={(e) => setDeleteRequestReason(e.target.value)}
@@ -2015,11 +1997,11 @@ export default function CloudScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
               className="w-full px-4 py-3 bg-gray-900 border border-gray-700 rounded-lg text-white focus-visible:ring-2 focus-visible:ring-blue-500 focus:outline-none"
             />
             <div className="flex justify-end gap-2 mt-4">
-              <Dialog.Close asChild>
+              <DialogClose asChild>
                 <button className="px-4 py-2 text-gray-300 hover:text-white hover:bg-white/10 rounded-lg focus-visible:ring-2 focus-visible:ring-blue-500 focus:outline-none min-h-[44px]">
                   {t('common.cancel')}
                 </button>
-              </Dialog.Close>
+              </DialogClose>
               <button
                 onClick={() => void handleSubmitDeleteRequest()}
                 disabled={busy === 'delete-request'}
@@ -2028,9 +2010,7 @@ export default function CloudScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
                 {t('cloud.deleteRequestSubmit')}
               </button>
             </div>
-          </Dialog.Content>
-        </Dialog.Portal>
-      </Dialog.Root>
+          </CenteredDialog>
 
       {/* 1243 (Card 10.17): Versionen-Sheet pro Datei. */}
       <input
@@ -2108,26 +2088,21 @@ export default function CloudScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
       {/* 1229a (Card 10.8): Signatur-prüfen-Dialog. Stub-Validator — Voll-
           Validator-UI (mit Hash-Re-Berechnung gegen Klartext-Inhalt und
           Anzeigenamen-Lookup) kommt mit Sub b. */}
-      <Dialog.Root
+      <CenteredDialog
         open={verifyTarget != null}
-        onOpenChange={(open) => {
-          if (!open) {
-            setVerifyTarget(null);
-            setVerifySignatures(null);
-            setVerifyError(null);
-          }
+        onClose={() => {
+          setVerifyTarget(null);
+          setVerifySignatures(null);
+          setVerifyError(null);
         }}
       >
-        <Dialog.Portal>
-          <Dialog.Overlay className="fixed inset-0 bg-black/70 z-40" />
-          <Dialog.Content className="fixed top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 z-50 w-[90vw] max-w-md bg-gray-800 border border-gray-700 rounded-2xl p-6 shadow-2xl">
-            <Dialog.Title className="text-lg font-bold text-white mb-2 flex items-center gap-2">
+            <DialogTitle className="text-lg font-bold text-white mb-2 flex items-center gap-2">
               <ShieldCheck size={20} aria-hidden="true" className="text-teal-400" />
               {t('cloud.sign.verifyTitle')}
-            </Dialog.Title>
-            <Dialog.Description className="text-sm text-gray-400 mb-3">
+            </DialogTitle>
+            <DialogDescription className="text-sm text-gray-400 mb-3">
               {verifyTarget?.name}
-            </Dialog.Description>
+            </DialogDescription>
             {verifyBusy && (
               <div className="flex items-center gap-2 text-gray-400 text-sm py-4">
                 <Loader2 size={16} className="animate-spin" aria-hidden="true" />
@@ -2180,15 +2155,13 @@ export default function CloudScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
               </ul>
             )}
             <div className="flex justify-end gap-2 mt-4">
-              <Dialog.Close asChild>
+              <DialogClose asChild>
                 <button className="px-4 py-2 text-gray-300 hover:text-white hover:bg-white/10 rounded-lg focus-visible:ring-2 focus-visible:ring-blue-500 focus:outline-none min-h-[44px]">
                   {t('common.close')}
                 </button>
-              </Dialog.Close>
+              </DialogClose>
             </div>
-          </Dialog.Content>
-        </Dialog.Portal>
-      </Dialog.Root>
+          </CenteredDialog>
     </div>
   );
 }
@@ -2260,12 +2233,9 @@ function MoveDialog({ owner, signingKey, target, onClose, onDone, onError }: Mov
   }, [target, signingKey, owner, currentParentId, onDone, onError, onClose]);
 
   return (
-    <Dialog.Root open onOpenChange={(o) => { if (!o) onClose(); }}>
-      <Dialog.Portal>
-        <Dialog.Overlay className="fixed inset-0 bg-black/70 z-40" />
-        <Dialog.Content className="fixed top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 z-50 w-[90vw] max-w-md bg-gray-800 border border-gray-700 rounded-2xl p-4 shadow-2xl max-h-[80vh] flex flex-col">
-          <Dialog.Title className="text-lg font-bold text-white mb-2">{t('cloud.moveTitle', { name: target.name })}</Dialog.Title>
-          <Dialog.Description className="sr-only">{t('cloud.moveDesc')}</Dialog.Description>
+    <CenteredDialog open onClose={onClose} padding="compact" className="max-h-[80vh] flex flex-col">
+          <DialogTitle className="text-lg font-bold text-white mb-2">{t('cloud.moveTitle', { name: target.name })}</DialogTitle>
+          <DialogDescription className="sr-only">{t('cloud.moveDesc')}</DialogDescription>
 
           <nav aria-label={t('cloud.breadcrumbAria')} className="flex items-center gap-1 overflow-x-auto pb-2 border-b border-gray-700">
             {crumbs.map((c, i) => (
@@ -2310,11 +2280,11 @@ function MoveDialog({ owner, signingKey, target, onClose, onDone, onError }: Mov
           </div>
 
           <div className="flex justify-end gap-2 pt-3 border-t border-gray-700">
-            <Dialog.Close asChild>
+            <DialogClose asChild>
               <button className="px-4 py-2 text-gray-300 hover:text-white hover:bg-white/10 rounded-lg focus-visible:ring-2 focus-visible:ring-blue-500 focus:outline-none min-h-[44px]">
                 {t('common.cancel')}
               </button>
-            </Dialog.Close>
+            </DialogClose>
             <button
               onClick={() => void handleMoveHere()}
               disabled={busy}
@@ -2323,8 +2293,6 @@ function MoveDialog({ owner, signingKey, target, onClose, onDone, onError }: Mov
               {t('cloud.moveHere')}
             </button>
           </div>
-        </Dialog.Content>
-      </Dialog.Portal>
-    </Dialog.Root>
+        </CenteredDialog>
   );
 }

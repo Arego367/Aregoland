@@ -1,7 +1,12 @@
 import { useState, useEffect, useMemo, useRef, useCallback } from "react";
 import { useTranslation } from 'react-i18next';
 import { Bell, Shield, ChevronRight, Smartphone, Trash2, Baby, Lock, X, HardDrive, Download, Upload, Check, Loader2, RefreshCw, AlertTriangle, FileText, Users, Calendar, LayoutGrid, LayoutDashboard, Globe, HeartHandshake, Euro, Info, Ban, Search } from "lucide-react";
-import * as AlertDialog from "@radix-ui/react-alert-dialog";
+import {
+  CenteredAlertDialog,
+  AlertDialogTitle,
+  AlertDialogDescription,
+  AlertDialogCancel,
+} from "@/app/components/ui/AppDialog";
 import AppHeader from "./AppHeader";
 import Button from "./Button";
 import Toggle from "./Toggle";
@@ -1114,108 +1119,103 @@ function DangerZoneResetAccount({ onResetAccount }: { onResetAccount?: () => voi
   };
 
   return (
-    <AlertDialog.Root open={open} onOpenChange={setOpen}>
-      <AlertDialog.Trigger asChild>
-        <button
-          onClick={() => setStep('confirm1')}
-          disabled={!online}
-          title={!online ? t('settings.resetOfflineHint') : undefined}
-          className="w-full flex items-center justify-center gap-2 p-4 text-red-600 font-medium hover:bg-red-500/10 rounded-2xl transition-colors border border-red-900/40 disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:bg-transparent"
-        >
-          <Trash2 size={18} />
-          {t('settings.resetAccount')}
-        </button>
-      </AlertDialog.Trigger>
+    <>
+      <button
+        onClick={() => { setStep('confirm1'); setOpen(true); }}
+        disabled={!online}
+        title={!online ? t('settings.resetOfflineHint') : undefined}
+        className="w-full flex items-center justify-center gap-2 p-4 text-red-600 font-medium hover:bg-red-500/10 rounded-2xl transition-colors border border-red-900/40 disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:bg-transparent"
+      >
+        <Trash2 size={18} />
+        {t('settings.resetAccount')}
+      </button>
       {!online && (
         <p className="text-xs text-gray-500 text-center mt-2 px-4">
           {t('settings.resetOfflineHint')}
         </p>
       )}
 
-      <AlertDialog.Portal>
-        <AlertDialog.Overlay className="fixed inset-0 bg-black/70 backdrop-blur-sm z-50 data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0" />
-        <AlertDialog.Content className="fixed left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 z-50 w-[90vw] max-w-sm bg-gray-900 border border-gray-700 rounded-2xl p-6 shadow-2xl data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 data-[state=closed]:zoom-out-95 data-[state=open]:zoom-in-95">
-          <div className="flex justify-center mb-4">
-            <div className="bg-red-500/15 p-4 rounded-2xl">
-              <Trash2 size={32} className="text-red-500" />
-            </div>
+      <CenteredAlertDialog open={open} onOpenChange={setOpen}>
+        <div className="flex justify-center mb-4">
+          <div className="bg-red-500/15 p-4 rounded-2xl">
+            <Trash2 size={32} className="text-red-500" />
           </div>
-          {step === 'confirm1' && (
-            <>
-              <AlertDialog.Title className="text-lg font-bold text-white text-center mb-2">
-                {t('settings.resetConfirmTitle')}
-              </AlertDialog.Title>
-              <AlertDialog.Description className="text-sm text-gray-400 text-center leading-relaxed mb-6">
-                {t('settings.resetConfirmDesc')}
-              </AlertDialog.Description>
-              <div className="flex flex-col gap-2">
-                <Button variant="danger" onClick={() => setStep('confirm2')} block>
-                  {t('settings.resetConfirmBtn')}
+        </div>
+        {step === 'confirm1' && (
+          <>
+            <AlertDialogTitle className="text-lg font-bold text-white text-center mb-2">
+              {t('settings.resetConfirmTitle')}
+            </AlertDialogTitle>
+            <AlertDialogDescription className="text-sm text-gray-400 text-center leading-relaxed mb-6">
+              {t('settings.resetConfirmDesc')}
+            </AlertDialogDescription>
+            <div className="flex flex-col gap-2">
+              <Button variant="danger" onClick={() => setStep('confirm2')} block>
+                {t('settings.resetConfirmBtn')}
+              </Button>
+              <AlertDialogCancel asChild>
+                <Button variant="secondary" block className="border border-gray-700">
+                  {t('common.cancel')}
                 </Button>
-                <AlertDialog.Cancel asChild>
-                  <Button variant="secondary" block className="border border-gray-700">
-                    {t('common.cancel')}
-                  </Button>
-                </AlertDialog.Cancel>
-              </div>
-            </>
-          )}
-          {step === 'confirm2' && (
-            <>
-              <AlertDialog.Title className="text-lg font-bold text-white text-center mb-2">
-                {t('settings.resetConfirmFinalTitle')}
-              </AlertDialog.Title>
-              <AlertDialog.Description className="text-sm text-gray-400 text-center leading-relaxed mb-6">
-                {t('settings.resetConfirmFinalDesc')}
-              </AlertDialog.Description>
-              <div className="flex flex-col gap-2">
-                <Button variant="danger" onClick={handleFinalConfirm} block>
-                  {t('settings.resetConfirmFinalBtn')}
+              </AlertDialogCancel>
+            </div>
+          </>
+        )}
+        {step === 'confirm2' && (
+          <>
+            <AlertDialogTitle className="text-lg font-bold text-white text-center mb-2">
+              {t('settings.resetConfirmFinalTitle')}
+            </AlertDialogTitle>
+            <AlertDialogDescription className="text-sm text-gray-400 text-center leading-relaxed mb-6">
+              {t('settings.resetConfirmFinalDesc')}
+            </AlertDialogDescription>
+            <div className="flex flex-col gap-2">
+              <Button variant="danger" onClick={handleFinalConfirm} block>
+                {t('settings.resetConfirmFinalBtn')}
+              </Button>
+              <AlertDialogCancel asChild>
+                <Button variant="secondary" block className="border border-gray-700">
+                  {t('common.cancel')}
                 </Button>
-                <AlertDialog.Cancel asChild>
-                  <Button variant="secondary" block className="border border-gray-700">
-                    {t('common.cancel')}
-                  </Button>
-                </AlertDialog.Cancel>
-              </div>
-            </>
-          )}
-          {step === 'deleting' && (
-            <>
-              <AlertDialog.Title className="text-lg font-bold text-white text-center mb-2">
-                {t('settings.resetDeleting')}
-              </AlertDialog.Title>
-              <div className="flex justify-center py-4">
-                <Loader2 size={32} className="text-red-500 animate-spin" />
-              </div>
-            </>
-          )}
-          {step === 'failed' && (
-            <>
-              <AlertDialog.Title className="text-lg font-bold text-white text-center mb-2">
-                {t('settings.resetConfirmFinalTitle')}
-              </AlertDialog.Title>
-              <AlertDialog.Description className="text-sm text-red-300 text-center leading-relaxed mb-2">
-                {t('settings.resetFailed')}
-              </AlertDialog.Description>
-              {errorMsg && (
-                <p className="text-xs text-gray-500 text-center mb-4 font-mono break-all">{errorMsg}</p>
-              )}
-              <div className="flex flex-col gap-2">
-                <Button variant="danger" onClick={handleFinalConfirm} block>
-                  {t('common.retry') ?? 'Erneut versuchen'}
+              </AlertDialogCancel>
+            </div>
+          </>
+        )}
+        {step === 'deleting' && (
+          <>
+            <AlertDialogTitle className="text-lg font-bold text-white text-center mb-2">
+              {t('settings.resetDeleting')}
+            </AlertDialogTitle>
+            <div className="flex justify-center py-4">
+              <Loader2 size={32} className="text-red-500 animate-spin" />
+            </div>
+          </>
+        )}
+        {step === 'failed' && (
+          <>
+            <AlertDialogTitle className="text-lg font-bold text-white text-center mb-2">
+              {t('settings.resetConfirmFinalTitle')}
+            </AlertDialogTitle>
+            <AlertDialogDescription className="text-sm text-red-300 text-center leading-relaxed mb-2">
+              {t('settings.resetFailed')}
+            </AlertDialogDescription>
+            {errorMsg && (
+              <p className="text-xs text-gray-500 text-center mb-4 font-mono break-all">{errorMsg}</p>
+            )}
+            <div className="flex flex-col gap-2">
+              <Button variant="danger" onClick={handleFinalConfirm} block>
+                {t('common.retry') ?? 'Erneut versuchen'}
+              </Button>
+              <AlertDialogCancel asChild>
+                <Button variant="secondary" block className="border border-gray-700">
+                  {t('common.cancel')}
                 </Button>
-                <AlertDialog.Cancel asChild>
-                  <Button variant="secondary" block className="border border-gray-700">
-                    {t('common.cancel')}
-                  </Button>
-                </AlertDialog.Cancel>
-              </div>
-            </>
-          )}
-        </AlertDialog.Content>
-      </AlertDialog.Portal>
-    </AlertDialog.Root>
+              </AlertDialogCancel>
+            </div>
+          </>
+        )}
+      </CenteredAlertDialog>
+    </>
   );
 }
 
@@ -1235,60 +1235,55 @@ function DangerZoneLocalDelete() {
   };
 
   return (
-    <AlertDialog.Root open={open} onOpenChange={(next) => { if (!busy) setOpen(next); }}>
-      <AlertDialog.Trigger asChild>
-        <button
-          onClick={() => setOpen(true)}
-          className="w-full flex items-center justify-center gap-2 p-4 text-amber-500 font-medium hover:bg-amber-500/10 rounded-2xl transition-colors border border-amber-700/40"
-        >
-          <HardDrive size={18} />
-          {t('settings.localDeleteAction')}
-        </button>
-      </AlertDialog.Trigger>
+    <>
+      <button
+        onClick={() => setOpen(true)}
+        className="w-full flex items-center justify-center gap-2 p-4 text-amber-500 font-medium hover:bg-amber-500/10 rounded-2xl transition-colors border border-amber-700/40"
+      >
+        <HardDrive size={18} />
+        {t('settings.localDeleteAction')}
+      </button>
       <p className="text-xs text-gray-500 text-center mt-2 px-4">{t('settings.localDeleteHint')}</p>
 
-      <AlertDialog.Portal>
-        <AlertDialog.Overlay className="fixed inset-0 bg-black/70 backdrop-blur-sm z-50 data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0" />
-        <AlertDialog.Content className="fixed left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 z-50 w-[90vw] max-w-sm bg-gray-900 border border-gray-700 rounded-2xl p-6 shadow-2xl data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 data-[state=closed]:zoom-out-95 data-[state=open]:zoom-in-95">
-          <div className="flex justify-center mb-4">
-            <div className="bg-amber-500/15 p-4 rounded-2xl">
-              <HardDrive size={32} className="text-amber-500" />
-            </div>
+      <CenteredAlertDialog open={open} onOpenChange={(next) => { if (!busy) setOpen(next); }}>
+        <div className="flex justify-center mb-4">
+          <div className="bg-amber-500/15 p-4 rounded-2xl">
+            <HardDrive size={32} className="text-amber-500" />
           </div>
-          {!busy ? (
-            <>
-              <AlertDialog.Title className="text-lg font-bold text-white text-center mb-2">
-                {t('settings.localDeleteConfirmTitle')}
-              </AlertDialog.Title>
-              <AlertDialog.Description className="text-sm text-gray-400 text-center leading-relaxed mb-6">
-                {t('settings.localDeleteConfirmDesc')}
-              </AlertDialog.Description>
-              <div className="flex flex-col gap-2">
-                <button
-                  onClick={handleConfirm}
-                  className="w-full bg-amber-600 hover:bg-amber-500 text-white font-semibold py-3 px-4 rounded-xl transition-colors"
-                >
-                  {t('settings.localDeleteConfirmBtn')}
+        </div>
+        {!busy ? (
+          <>
+            <AlertDialogTitle className="text-lg font-bold text-white text-center mb-2">
+              {t('settings.localDeleteConfirmTitle')}
+            </AlertDialogTitle>
+            <AlertDialogDescription className="text-sm text-gray-400 text-center leading-relaxed mb-6">
+              {t('settings.localDeleteConfirmDesc')}
+            </AlertDialogDescription>
+            <div className="flex flex-col gap-2">
+              <button
+                onClick={handleConfirm}
+                className="w-full bg-amber-600 hover:bg-amber-500 text-white font-semibold py-3 px-4 rounded-xl transition-colors"
+              >
+                {t('settings.localDeleteConfirmBtn')}
+              </button>
+              <AlertDialogCancel asChild>
+                <button className="w-full bg-gray-800 hover:bg-gray-700 text-white font-medium py-3 px-4 rounded-xl transition-colors border border-gray-700">
+                  {t('common.cancel')}
                 </button>
-                <AlertDialog.Cancel asChild>
-                  <button className="w-full bg-gray-800 hover:bg-gray-700 text-white font-medium py-3 px-4 rounded-xl transition-colors border border-gray-700">
-                    {t('common.cancel')}
-                  </button>
-                </AlertDialog.Cancel>
-              </div>
-            </>
-          ) : (
-            <>
-              <AlertDialog.Title className="text-lg font-bold text-white text-center mb-2">
-                {t('settings.localDeleteRunning')}
-              </AlertDialog.Title>
-              <div className="flex justify-center py-4">
-                <Loader2 size={32} className="text-amber-500 animate-spin" />
-              </div>
-            </>
-          )}
-        </AlertDialog.Content>
-      </AlertDialog.Portal>
-    </AlertDialog.Root>
+              </AlertDialogCancel>
+            </div>
+          </>
+        ) : (
+          <>
+            <AlertDialogTitle className="text-lg font-bold text-white text-center mb-2">
+              {t('settings.localDeleteRunning')}
+            </AlertDialogTitle>
+            <div className="flex justify-center py-4">
+              <Loader2 size={32} className="text-amber-500 animate-spin" />
+            </div>
+          </>
+        )}
+      </CenteredAlertDialog>
+    </>
   );
 }

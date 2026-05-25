@@ -4,7 +4,13 @@ import {
   ArrowLeft, MessageCircle, Phone, Video, Pencil, Check, X, UserPlus,
   Users as UsersIcon, Crown, Shield, LogOut, Search, Trash2, Copy,
 } from "lucide-react";
-import * as AlertDialog from "@radix-ui/react-alert-dialog";
+import {
+  CenteredAlertDialog,
+  AlertDialogTitle,
+  AlertDialogDescription,
+  AlertDialogAction,
+  AlertDialogCancel,
+} from "@/app/components/ui/AppDialog";
 import { ImageWithFallback } from "@/app/components/ImageWithFallback";
 import {
   loadGroupMembers, loadGroupMeta, saveGroupMeta, addGroupMember,
@@ -369,60 +375,54 @@ export default function GroupProfileScreen({
       />
 
       {/* Mitglied entfernen — Confirm */}
-      <AlertDialog.Root open={!!removeConfirm} onOpenChange={(open) => !open && setRemoveConfirm(null)}>
-        <AlertDialog.Portal>
-          <AlertDialog.Overlay className="bg-black/60 backdrop-blur-sm fixed inset-0 z-50" />
-          <AlertDialog.Content className="fixed top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[90vw] max-w-md bg-gray-900 border border-gray-800 rounded-2xl p-6 z-50">
-            <AlertDialog.Title className="text-lg font-bold">{t("groupProfile.removeMemberTitle")}</AlertDialog.Title>
-            <AlertDialog.Description className="text-sm text-gray-400 mt-2">
-              {t("groupProfile.removeMemberDesc", { name: removeConfirm?.displayName ?? "" })}
-            </AlertDialog.Description>
-            <div className="flex gap-2 mt-6">
-              <AlertDialog.Cancel asChild>
-                <Button variant="secondary" className="flex-1">
-                  {t("common.cancel")}
-                </Button>
-              </AlertDialog.Cancel>
-              <AlertDialog.Action asChild>
-                <Button
-                  variant="danger"
-                  onClick={() => removeConfirm && handleRemoveMember(removeConfirm)}
-                  className="flex-1"
-                >
-                  <Trash2 size={16} />
-                  {t("groupProfile.removeMember")}
-                </Button>
-              </AlertDialog.Action>
-            </div>
-          </AlertDialog.Content>
-        </AlertDialog.Portal>
-      </AlertDialog.Root>
+      <CenteredAlertDialog
+        open={!!removeConfirm}
+        onOpenChange={(open) => !open && setRemoveConfirm(null)}
+        size="md"
+      >
+        <AlertDialogTitle className="text-lg font-bold">{t("groupProfile.removeMemberTitle")}</AlertDialogTitle>
+        <AlertDialogDescription className="text-sm text-gray-400 mt-2">
+          {t("groupProfile.removeMemberDesc", { name: removeConfirm?.displayName ?? "" })}
+        </AlertDialogDescription>
+        <div className="flex gap-2 mt-6">
+          <AlertDialogCancel asChild>
+            <Button variant="secondary" className="flex-1">
+              {t("common.cancel")}
+            </Button>
+          </AlertDialogCancel>
+          <AlertDialogAction asChild>
+            <Button
+              variant="danger"
+              onClick={() => removeConfirm && handleRemoveMember(removeConfirm)}
+              className="flex-1"
+            >
+              <Trash2 size={16} />
+              {t("groupProfile.removeMember")}
+            </Button>
+          </AlertDialogAction>
+        </div>
+      </CenteredAlertDialog>
 
       {/* Gruppe verlassen — Confirm */}
-      <AlertDialog.Root open={leaveConfirm} onOpenChange={setLeaveConfirm}>
-        <AlertDialog.Portal>
-          <AlertDialog.Overlay className="bg-black/60 backdrop-blur-sm fixed inset-0 z-50" />
-          <AlertDialog.Content className="fixed top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[90vw] max-w-md bg-gray-900 border border-gray-800 rounded-2xl p-6 z-50">
-            <AlertDialog.Title className="text-lg font-bold">{t("groupProfile.leaveGroupTitle")}</AlertDialog.Title>
-            <AlertDialog.Description className="text-sm text-gray-400 mt-2">
-              {t("groupProfile.leaveGroupDesc")}
-            </AlertDialog.Description>
-            <div className="flex gap-2 mt-6">
-              <AlertDialog.Cancel asChild>
-                <Button variant="secondary" className="flex-1">
-                  {t("common.cancel")}
-                </Button>
-              </AlertDialog.Cancel>
-              <AlertDialog.Action asChild>
-                <Button variant="danger" onClick={handleLeave} className="flex-1">
-                  <LogOut size={16} />
-                  {t("groupProfile.leaveGroup")}
-                </Button>
-              </AlertDialog.Action>
-            </div>
-          </AlertDialog.Content>
-        </AlertDialog.Portal>
-      </AlertDialog.Root>
+      <CenteredAlertDialog open={leaveConfirm} onOpenChange={setLeaveConfirm} size="md">
+        <AlertDialogTitle className="text-lg font-bold">{t("groupProfile.leaveGroupTitle")}</AlertDialogTitle>
+        <AlertDialogDescription className="text-sm text-gray-400 mt-2">
+          {t("groupProfile.leaveGroupDesc")}
+        </AlertDialogDescription>
+        <div className="flex gap-2 mt-6">
+          <AlertDialogCancel asChild>
+            <Button variant="secondary" className="flex-1">
+              {t("common.cancel")}
+            </Button>
+          </AlertDialogCancel>
+          <AlertDialogAction asChild>
+            <Button variant="danger" onClick={handleLeave} className="flex-1">
+              <LogOut size={16} />
+              {t("groupProfile.leaveGroup")}
+            </Button>
+          </AlertDialogAction>
+        </div>
+      </CenteredAlertDialog>
     </div>
   );
 }

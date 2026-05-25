@@ -16,7 +16,13 @@ import {
   CloudOff,
 } from "lucide-react";
 import { useTranslation } from "react-i18next";
-import * as AlertDialog from "@radix-ui/react-alert-dialog";
+import {
+  CenteredAlertDialog,
+  AlertDialogTitle,
+  AlertDialogDescription,
+  AlertDialogAction,
+  AlertDialogCancel,
+} from "@/app/components/ui/AppDialog";
 import {
   listLinkedDevices,
   setPrimaryDevice,
@@ -518,45 +524,41 @@ export default function DevicesTab({ onBack, onNavigateFsk, onOpenProfile, onOpe
                                 <AlertOctagon size={12} /> Als geklaut melden
                               </button>
                             )}
-                            <AlertDialog.Root>
-                              <AlertDialog.Trigger asChild>
+                            <CenteredAlertDialog
+                              trigger={
                                 <button
                                   disabled={busy}
                                   className="text-xs bg-red-900/40 hover:bg-red-800/60 disabled:opacity-50 text-red-300 px-3 py-1.5 rounded-lg flex items-center gap-1"
                                 >
                                   <Trash2 size={12} /> Entfernen
                                 </button>
-                              </AlertDialog.Trigger>
-                              <AlertDialog.Portal>
-                                <AlertDialog.Overlay className="fixed inset-0 bg-black/70 backdrop-blur-sm z-50" />
-                                <AlertDialog.Content className="fixed left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 z-50 w-[90vw] max-w-sm bg-gray-900 border border-gray-700 rounded-2xl p-6 shadow-2xl">
-                                  <AlertDialog.Title className="text-lg font-bold text-white mb-2">
-                                    Gerät entfernen?
-                                  </AlertDialog.Title>
-                                  <AlertDialog.Description className="text-sm text-gray-400 leading-relaxed mb-4">
-                                    {isOwn
-                                      ? "Dieses Gerät wird vom EUDI-Hash getrennt. Du kannst dich danach hier nicht mehr automatisch identifizieren."
-                                      : `„${device.deviceName?.trim() || idSuffix(device.aregolandId)}" wird vom EUDI-Hash getrennt. Bestehende Sessions auf jenem Gerät bleiben aktiv, bis es sich wieder anmeldet — dann fliegt es raus.`}
-                                  </AlertDialog.Description>
-                                  <div className="flex gap-2">
-                                    <AlertDialog.Action asChild>
-                                      <Button
-                                        variant="danger"
-                                        onClick={() => removeDevice(device)}
-                                        className="flex-1"
-                                      >
-                                        Entfernen
-                                      </Button>
-                                    </AlertDialog.Action>
-                                    <AlertDialog.Cancel asChild>
-                                      <Button variant="secondary" className="flex-1 border border-gray-700">
-                                        Abbrechen
-                                      </Button>
-                                    </AlertDialog.Cancel>
-                                  </div>
-                                </AlertDialog.Content>
-                              </AlertDialog.Portal>
-                            </AlertDialog.Root>
+                              }
+                            >
+                              <AlertDialogTitle className="text-lg font-bold text-white mb-2">
+                                Gerät entfernen?
+                              </AlertDialogTitle>
+                              <AlertDialogDescription className="text-sm text-gray-400 leading-relaxed mb-4">
+                                {isOwn
+                                  ? "Dieses Gerät wird vom EUDI-Hash getrennt. Du kannst dich danach hier nicht mehr automatisch identifizieren."
+                                  : `„${device.deviceName?.trim() || idSuffix(device.aregolandId)}" wird vom EUDI-Hash getrennt. Bestehende Sessions auf jenem Gerät bleiben aktiv, bis es sich wieder anmeldet — dann fliegt es raus.`}
+                              </AlertDialogDescription>
+                              <div className="flex gap-2">
+                                <AlertDialogAction asChild>
+                                  <Button
+                                    variant="danger"
+                                    onClick={() => removeDevice(device)}
+                                    className="flex-1"
+                                  >
+                                    Entfernen
+                                  </Button>
+                                </AlertDialogAction>
+                                <AlertDialogCancel asChild>
+                                  <Button variant="secondary" className="flex-1 border border-gray-700">
+                                    Abbrechen
+                                  </Button>
+                                </AlertDialogCancel>
+                              </div>
+                            </CenteredAlertDialog>
                           </div>
                         )}
                       </div>
@@ -610,7 +612,7 @@ export default function DevicesTab({ onBack, onNavigateFsk, onOpenProfile, onOpe
 
       {/* Aufgabe 1175b: Confirmation-Dialog für Hauptgerät-Wechsel.
           Triggert in 1175c eine Neu-Verteilung der Sender Keys an alle Raum-Mitglieder. */}
-      <AlertDialog.Root
+      <CenteredAlertDialog
         open={mainDeviceTarget !== null}
         onOpenChange={(next) => {
           if (next) return;
@@ -618,56 +620,51 @@ export default function DevicesTab({ onBack, onNavigateFsk, onOpenProfile, onOpe
           setMainDeviceTarget(null);
         }}
       >
-        <AlertDialog.Portal>
-          <AlertDialog.Overlay className="fixed inset-0 bg-black/70 backdrop-blur-sm z-50" />
-          <AlertDialog.Content className="fixed left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 z-50 w-[90vw] max-w-sm bg-gray-900 border border-gray-700 rounded-2xl p-6 shadow-2xl">
-            <div className="flex justify-center mb-4">
-              <div className="bg-purple-500/15 p-4 rounded-2xl">
-                <Star size={32} className="text-purple-300" />
+        <div className="flex justify-center mb-4">
+          <div className="bg-purple-500/15 p-4 rounded-2xl">
+            <Star size={32} className="text-purple-300" />
+          </div>
+        </div>
+        {(() => {
+          const targetDevice = devices.find(d => d.aregolandId === mainDeviceTarget);
+          const label = targetDevice?.deviceName?.trim() || (mainDeviceTarget ? `Gerät …${idSuffix(mainDeviceTarget)}` : '');
+          const busy = busyId === mainDeviceTarget;
+          return (
+            <>
+              <AlertDialogTitle className="text-lg font-bold text-white text-center mb-2">
+                Hauptgerät wechseln?
+              </AlertDialogTitle>
+              <AlertDialogDescription className="text-sm text-gray-400 text-center leading-relaxed mb-6">
+                „{label}" wird zum neuen Hauptgerät. Beim nächsten Sender-Keys-Refresh werden die Schlüssel für deine verschlüsselten Raum-Chats neu verteilt. Weiter?
+              </AlertDialogDescription>
+              <div className="flex flex-col gap-2">
+                <button
+                  onClick={confirmMainDeviceChange}
+                  disabled={busy}
+                  className="w-full bg-purple-600 hover:bg-purple-500 disabled:opacity-50 text-white font-semibold py-3 px-4 rounded-xl transition-colors flex items-center justify-center gap-2"
+                >
+                  {busy && <Loader2 size={16} className="animate-spin" />}
+                  Hauptgerät wechseln
+                </button>
+                <AlertDialogCancel asChild>
+                  <button
+                    disabled={busy}
+                    className="w-full bg-gray-800 hover:bg-gray-700 disabled:opacity-50 text-white font-medium py-3 px-4 rounded-xl transition-colors border border-gray-700"
+                  >
+                    Abbrechen
+                  </button>
+                </AlertDialogCancel>
               </div>
-            </div>
-            {(() => {
-              const targetDevice = devices.find(d => d.aregolandId === mainDeviceTarget);
-              const label = targetDevice?.deviceName?.trim() || (mainDeviceTarget ? `Gerät …${idSuffix(mainDeviceTarget)}` : '');
-              const busy = busyId === mainDeviceTarget;
-              return (
-                <>
-                  <AlertDialog.Title className="text-lg font-bold text-white text-center mb-2">
-                    Hauptgerät wechseln?
-                  </AlertDialog.Title>
-                  <AlertDialog.Description className="text-sm text-gray-400 text-center leading-relaxed mb-6">
-                    „{label}" wird zum neuen Hauptgerät. Beim nächsten Sender-Keys-Refresh werden die Schlüssel für deine verschlüsselten Raum-Chats neu verteilt. Weiter?
-                  </AlertDialog.Description>
-                  <div className="flex flex-col gap-2">
-                    <button
-                      onClick={confirmMainDeviceChange}
-                      disabled={busy}
-                      className="w-full bg-purple-600 hover:bg-purple-500 disabled:opacity-50 text-white font-semibold py-3 px-4 rounded-xl transition-colors flex items-center justify-center gap-2"
-                    >
-                      {busy && <Loader2 size={16} className="animate-spin" />}
-                      Hauptgerät wechseln
-                    </button>
-                    <AlertDialog.Cancel asChild>
-                      <button
-                        disabled={busy}
-                        className="w-full bg-gray-800 hover:bg-gray-700 disabled:opacity-50 text-white font-medium py-3 px-4 rounded-xl transition-colors border border-gray-700"
-                      >
-                        Abbrechen
-                      </button>
-                    </AlertDialog.Cancel>
-                  </div>
-                </>
-              );
-            })()}
-          </AlertDialog.Content>
-        </AlertDialog.Portal>
-      </AlertDialog.Root>
+            </>
+          );
+        })()}
+      </CenteredAlertDialog>
 
       {/* Aufgabe 1226a: Wolke-Modus-Wechsel — Bestätigungsdialog. Beim Wechsel
           auf 'mirror' für das eigene Gerät: lokaler Cache wird geräumt; das
           ist nicht-destruktiv (die Datei liegt weiter in der Cloud), aber der
           Nutzer soll wissen, dass der schnelle Offline-Zugriff dann weg ist. */}
-      <AlertDialog.Root
+      <CenteredAlertDialog
         open={cloudModeTarget !== null}
         onOpenChange={(next) => {
           if (next) return;
@@ -675,121 +672,111 @@ export default function DevicesTab({ onBack, onNavigateFsk, onOpenProfile, onOpe
           setCloudModeTarget(null);
         }}
       >
-        <AlertDialog.Portal>
-          <AlertDialog.Overlay className="fixed inset-0 bg-black/70 backdrop-blur-sm z-50" />
-          <AlertDialog.Content className="fixed left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 z-50 w-[90vw] max-w-sm bg-gray-900 border border-gray-700 rounded-2xl p-6 shadow-2xl">
-            <div className="flex justify-center mb-4">
-              <div className="bg-teal-500/15 p-4 rounded-2xl">
-                {cloudModeTarget?.nextMode === 'storage'
-                  ? <Cloud size={32} className="text-teal-300" />
-                  : <CloudOff size={32} className="text-teal-300" />}
+        <div className="flex justify-center mb-4">
+          <div className="bg-teal-500/15 p-4 rounded-2xl">
+            {cloudModeTarget?.nextMode === 'storage'
+              ? <Cloud size={32} className="text-teal-300" />
+              : <CloudOff size={32} className="text-teal-300" />}
+          </div>
+        </div>
+        {(() => {
+          const target = cloudModeTarget;
+          const targetDevice = devices.find(d => d.aregolandId === target?.id);
+          const label = targetDevice?.deviceName?.trim() || (target ? `Gerät …${idSuffix(target.id)}` : '');
+          const busy = busyId === target?.id;
+          const toStorage = target?.nextMode === 'storage';
+          return (
+            <>
+              <AlertDialogTitle className="text-lg font-bold text-white text-center mb-2">
+                {toStorage ? 'Wolke speichern?' : 'Auf „nur Abbild" umstellen?'}
+              </AlertDialogTitle>
+              <AlertDialogDescription className="text-sm text-gray-400 text-center leading-relaxed mb-6">
+                {toStorage
+                  ? `„${label}" hält ab jetzt die Wolke-Dateien lokal — beim nächsten Lesen sind sie sofort da, auch ohne Internet.`
+                  : `„${label}" zeigt nur noch Vorschau und Metadaten. Die Dateien liegen weiter in der Wolke; sie werden vom Gerät runtergeräumt. Beim nächsten Lesen wird wieder aus der Wolke geholt.`}
+              </AlertDialogDescription>
+              <div className="flex flex-col gap-2">
+                <button
+                  onClick={confirmCloudModeChange}
+                  disabled={busy}
+                  className="w-full bg-teal-600 hover:bg-teal-500 disabled:opacity-50 text-white font-semibold py-3 px-4 rounded-xl transition-colors flex items-center justify-center gap-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-400"
+                >
+                  {busy && <Loader2 size={16} className="animate-spin" />}
+                  {toStorage ? 'Speichern aktivieren' : 'Auf Abbild umstellen'}
+                </button>
+                <AlertDialogCancel asChild>
+                  <button
+                    disabled={busy}
+                    className="w-full bg-gray-800 hover:bg-gray-700 disabled:opacity-50 text-white font-medium py-3 px-4 rounded-xl transition-colors border border-gray-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gray-400"
+                  >
+                    Abbrechen
+                  </button>
+                </AlertDialogCancel>
               </div>
-            </div>
-            {(() => {
-              const target = cloudModeTarget;
-              const targetDevice = devices.find(d => d.aregolandId === target?.id);
-              const label = targetDevice?.deviceName?.trim() || (target ? `Gerät …${idSuffix(target.id)}` : '');
-              const busy = busyId === target?.id;
-              const toStorage = target?.nextMode === 'storage';
-              return (
-                <>
-                  <AlertDialog.Title className="text-lg font-bold text-white text-center mb-2">
-                    {toStorage ? 'Wolke speichern?' : 'Auf „nur Abbild" umstellen?'}
-                  </AlertDialog.Title>
-                  <AlertDialog.Description className="text-sm text-gray-400 text-center leading-relaxed mb-6">
-                    {toStorage
-                      ? `„${label}" hält ab jetzt die Wolke-Dateien lokal — beim nächsten Lesen sind sie sofort da, auch ohne Internet.`
-                      : `„${label}" zeigt nur noch Vorschau und Metadaten. Die Dateien liegen weiter in der Wolke; sie werden vom Gerät runtergeräumt. Beim nächsten Lesen wird wieder aus der Wolke geholt.`}
-                  </AlertDialog.Description>
-                  <div className="flex flex-col gap-2">
-                    <button
-                      onClick={confirmCloudModeChange}
-                      disabled={busy}
-                      className="w-full bg-teal-600 hover:bg-teal-500 disabled:opacity-50 text-white font-semibold py-3 px-4 rounded-xl transition-colors flex items-center justify-center gap-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-400"
-                    >
-                      {busy && <Loader2 size={16} className="animate-spin" />}
-                      {toStorage ? 'Speichern aktivieren' : 'Auf Abbild umstellen'}
-                    </button>
-                    <AlertDialog.Cancel asChild>
-                      <button
-                        disabled={busy}
-                        className="w-full bg-gray-800 hover:bg-gray-700 disabled:opacity-50 text-white font-medium py-3 px-4 rounded-xl transition-colors border border-gray-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gray-400"
-                      >
-                        Abbrechen
-                      </button>
-                    </AlertDialog.Cancel>
-                  </div>
-                </>
-              );
-            })()}
-          </AlertDialog.Content>
-        </AlertDialog.Portal>
-      </AlertDialog.Root>
+            </>
+          );
+        })()}
+      </CenteredAlertDialog>
 
       {/* Zweistufige „Als geklaut melden"-Bestätigung (Aufgabe 1137d). */}
-      <AlertDialog.Root open={stolenTarget !== null} onOpenChange={(next) => { if (!next) closeStolenFlow(); }}>
-        <AlertDialog.Portal>
-          <AlertDialog.Overlay className="fixed inset-0 bg-black/70 backdrop-blur-sm z-50" />
-          <AlertDialog.Content className="fixed left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 z-50 w-[90vw] max-w-sm bg-gray-900 border border-gray-700 rounded-2xl p-6 shadow-2xl">
-            <div className="flex justify-center mb-4">
-              <div className="bg-red-500/15 p-4 rounded-2xl">
-                <AlertOctagon size={32} className="text-red-500" />
-              </div>
-            </div>
-            {(() => {
-              const targetDevice = devices.find(d => d.aregolandId === stolenTarget);
-              const label = targetDevice?.deviceName?.trim() || (stolenTarget ? `Gerät …${idSuffix(stolenTarget)}` : '');
-              const busy = busyId === stolenTarget;
-              if (stolenStage === 1) {
-                return (
-                  <>
-                    <AlertDialog.Title className="text-lg font-bold text-white text-center mb-2">
-                      Dieses Gerät wurde gestohlen
-                    </AlertDialog.Title>
-                    <AlertDialog.Description className="text-sm text-gray-400 text-center leading-relaxed mb-6">
-                      „{label}" — die Aregoland-ID wird sofort gesperrt. Beim nächsten Online-Gehen räumt sich das Gerät auf, alle lokalen Daten werden gelöscht. Andere Geräte bleiben unberührt, dein Abo läuft weiter, EUDI bleibt verknüpft.
-                    </AlertDialog.Description>
-                    <div className="flex flex-col gap-2">
-                      <Button variant="danger" onClick={() => setStolenStage(2)} block>
-                        Weiter
-                      </Button>
-                      <AlertDialog.Cancel asChild>
-                        <Button variant="secondary" block className="border border-gray-700">
-                          Abbrechen
-                        </Button>
-                      </AlertDialog.Cancel>
-                    </div>
-                  </>
-                );
-              }
-              return (
-                <>
-                  <AlertDialog.Title className="text-lg font-bold text-white text-center mb-2">
-                    Aregoland-ID sofort sperren?
-                  </AlertDialog.Title>
-                  <AlertDialog.Description className="text-sm text-gray-400 text-center leading-relaxed mb-4">
-                    Endgültig — kein Rückgängig. Die Ziel-ID wird vom Server entfernt, dieses Gerät und dein Abo bleiben unverändert.
-                  </AlertDialog.Description>
-                  {stolenError && (
-                    <p className="text-xs text-red-400 text-center mb-4 font-mono break-all">{stolenError}</p>
-                  )}
-                  <div className="flex flex-col gap-2">
-                    <Button variant="danger" onClick={confirmStolen} disabled={busy} block>
-                      {busy && <Loader2 size={16} className="animate-spin" />}
-                      Als geklaut melden
+      <CenteredAlertDialog open={stolenTarget !== null} onOpenChange={(next) => { if (!next) closeStolenFlow(); }}>
+        <div className="flex justify-center mb-4">
+          <div className="bg-red-500/15 p-4 rounded-2xl">
+            <AlertOctagon size={32} className="text-red-500" />
+          </div>
+        </div>
+        {(() => {
+          const targetDevice = devices.find(d => d.aregolandId === stolenTarget);
+          const label = targetDevice?.deviceName?.trim() || (stolenTarget ? `Gerät …${idSuffix(stolenTarget)}` : '');
+          const busy = busyId === stolenTarget;
+          if (stolenStage === 1) {
+            return (
+              <>
+                <AlertDialogTitle className="text-lg font-bold text-white text-center mb-2">
+                  Dieses Gerät wurde gestohlen
+                </AlertDialogTitle>
+                <AlertDialogDescription className="text-sm text-gray-400 text-center leading-relaxed mb-6">
+                  „{label}" — die Aregoland-ID wird sofort gesperrt. Beim nächsten Online-Gehen räumt sich das Gerät auf, alle lokalen Daten werden gelöscht. Andere Geräte bleiben unberührt, dein Abo läuft weiter, EUDI bleibt verknüpft.
+                </AlertDialogDescription>
+                <div className="flex flex-col gap-2">
+                  <Button variant="danger" onClick={() => setStolenStage(2)} block>
+                    Weiter
+                  </Button>
+                  <AlertDialogCancel asChild>
+                    <Button variant="secondary" block className="border border-gray-700">
+                      Abbrechen
                     </Button>
-                    <AlertDialog.Cancel asChild>
-                      <Button variant="secondary" disabled={busy} block className="border border-gray-700">
-                        Abbrechen
-                      </Button>
-                    </AlertDialog.Cancel>
-                  </div>
-                </>
-              );
-            })()}
-          </AlertDialog.Content>
-        </AlertDialog.Portal>
-      </AlertDialog.Root>
+                  </AlertDialogCancel>
+                </div>
+              </>
+            );
+          }
+          return (
+            <>
+              <AlertDialogTitle className="text-lg font-bold text-white text-center mb-2">
+                Aregoland-ID sofort sperren?
+              </AlertDialogTitle>
+              <AlertDialogDescription className="text-sm text-gray-400 text-center leading-relaxed mb-4">
+                Endgültig — kein Rückgängig. Die Ziel-ID wird vom Server entfernt, dieses Gerät und dein Abo bleiben unverändert.
+              </AlertDialogDescription>
+              {stolenError && (
+                <p className="text-xs text-red-400 text-center mb-4 font-mono break-all">{stolenError}</p>
+              )}
+              <div className="flex flex-col gap-2">
+                <Button variant="danger" onClick={confirmStolen} disabled={busy} block>
+                  {busy && <Loader2 size={16} className="animate-spin" />}
+                  Als geklaut melden
+                </Button>
+                <AlertDialogCancel asChild>
+                  <Button variant="secondary" disabled={busy} block className="border border-gray-700">
+                    Abbrechen
+                  </Button>
+                </AlertDialogCancel>
+              </div>
+            </>
+          );
+        })()}
+      </CenteredAlertDialog>
     </div>
   );
 }

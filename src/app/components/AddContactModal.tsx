@@ -6,7 +6,7 @@ import {
   ShieldCheck, AlertCircle, Loader2, Clock, CheckCircle2, Camera,
 } from 'lucide-react';
 import QRCode from 'react-qr-code';
-import * as Dialog from '@radix-ui/react-dialog';
+import { BottomSheet, DialogTitle, DialogClose } from '@/app/components/ui/AppDialog';
 import { Html5Qrcode } from 'html5-qrcode';
 import { UserIdentity } from '@/app/auth/identity';
 import { StoredContact, saveContact, isNonceUsed, markNonceUsed } from '@/app/auth/contacts';
@@ -572,24 +572,16 @@ export function AddContactModal({ open, onClose, identity, onContactAdded }: Add
   const childLocked = isChildLocked();
 
   return (
-    <Dialog.Root open={open} onOpenChange={(o) => !o && onClose()}>
-      <Dialog.Portal>
-        <Dialog.Overlay className="fixed inset-0 bg-black/60 backdrop-blur-sm z-40 data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0" />
-        <Dialog.Content className="fixed inset-x-0 bottom-0 z-50 bg-gray-900 border-t border-gray-800 rounded-t-3xl shadow-2xl max-h-[92vh] flex flex-col data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:slide-out-to-bottom data-[state=open]:slide-in-from-bottom duration-300">
-          {/* Drag Handle */}
-          <div className="flex justify-center pt-3 pb-1">
-            <div className="w-10 h-1 bg-gray-700 rounded-full" />
-          </div>
-
-          {/* Header */}
-          <div className="flex items-center justify-between px-5 py-3">
-            <Dialog.Title className="text-lg font-bold text-white">{t('addContact.title')}</Dialog.Title>
-            <Dialog.Close asChild>
-              <Button variant="ghost" size="icon" aria-label={t('common.close')}>
-                <X size={20} />
-              </Button>
-            </Dialog.Close>
-          </div>
+    <BottomSheet open={open} onClose={onClose}>
+      {/* Header */}
+      <div className="flex items-center justify-between px-5 py-3">
+        <DialogTitle className="text-lg font-bold text-white">{t('addContact.title')}</DialogTitle>
+        <DialogClose asChild>
+          <Button variant="ghost" size="icon" aria-label={t('common.close')}>
+            <X size={20} />
+          </Button>
+        </DialogClose>
+      </div>
 
           {childLocked && (
             <div className="flex-1 overflow-y-auto px-6 py-10">
@@ -656,8 +648,6 @@ export function AddContactModal({ open, onClose, identity, onContactAdded }: Add
             </AnimatePresence>
           </div>
           </>)}
-        </Dialog.Content>
-      </Dialog.Portal>
-    </Dialog.Root>
+    </BottomSheet>
   );
 }

@@ -16,7 +16,7 @@
  */
 import { useCallback, useEffect, useId, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import * as Dialog from '@radix-ui/react-dialog';
+import { AdaptiveSheet, DialogTitle, DialogClose } from '@/app/components/ui/AppDialog';
 import { Trash2, Undo2, Upload, X } from 'lucide-react';
 
 export type RetentionMode = 'all' | 'count' | 'days';
@@ -114,18 +114,18 @@ export default function FileVersionsSheet(props: FileVersionsSheetProps): JSX.El
   }, [overrideEnabled, mode, valueStr, onChangeRetention]);
 
   return (
-    <Dialog.Root open={open} onOpenChange={(o) => { if (!o) onClose(); }}>
-      <Dialog.Portal>
-        <Dialog.Overlay className="fixed inset-0 z-50 bg-black/60 motion-safe:animate-in motion-safe:fade-in" />
-        <Dialog.Content
-          className="fixed inset-x-0 bottom-0 z-50 max-h-[90vh] overflow-y-auto rounded-t-2xl bg-zinc-900 p-6 text-white shadow-2xl ring-1 ring-white/10 motion-safe:animate-in motion-safe:slide-in-from-bottom motion-safe:duration-200 sm:inset-x-auto sm:left-1/2 sm:bottom-auto sm:top-1/2 sm:max-w-2xl sm:-translate-x-1/2 sm:-translate-y-1/2 sm:rounded-2xl"
-          aria-labelledby={titleId}
-        >
-          <div className="flex items-start justify-between gap-4">
-            <Dialog.Title id={titleId} className="text-lg font-semibold">
-              {t('cloud.versions.title', { name: fileName })}
-            </Dialog.Title>
-            <Dialog.Close asChild>
+    <AdaptiveSheet
+      open={open}
+      onClose={onClose}
+      size="xl"
+      className="sm:max-w-2xl"
+      ariaLabel={t('cloud.versions.title', { name: fileName }) as string}
+    >
+      <div className="flex items-start justify-between gap-4">
+        <DialogTitle id={titleId} className="text-lg font-semibold">
+          {t('cloud.versions.title', { name: fileName })}
+        </DialogTitle>
+        <DialogClose asChild>
               <button
                 type="button"
                 className="flex h-11 w-11 items-center justify-center rounded-md text-white/70 hover:bg-white/10 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
@@ -133,7 +133,7 @@ export default function FileVersionsSheet(props: FileVersionsSheetProps): JSX.El
               >
                 <X className="h-5 w-5" aria-hidden="true" />
               </button>
-            </Dialog.Close>
+            </DialogClose>
           </div>
 
           {errorMessage && (
@@ -278,8 +278,6 @@ export default function FileVersionsSheet(props: FileVersionsSheetProps): JSX.El
               </li>
             ))}
           </ul>
-        </Dialog.Content>
-      </Dialog.Portal>
-    </Dialog.Root>
+    </AdaptiveSheet>
   );
 }

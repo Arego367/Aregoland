@@ -17,7 +17,12 @@
  */
 import { useCallback, useEffect, useId, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import * as Dialog from '@radix-ui/react-dialog';
+import {
+  CenteredDialog,
+  DialogTitle,
+  DialogDescription,
+  DialogClose,
+} from '@/app/components/ui/AppDialog';
 import { ArrowDown, ArrowUp, Plus, Settings2, Trash2, X } from 'lucide-react';
 
 export interface ProviderChainEntry {
@@ -198,29 +203,23 @@ export function ProviderChainSheet({
   const addOptions = useMemo(() => acceptedProviders, [acceptedProviders]);
 
   return (
-    <Dialog.Root open={open} onOpenChange={(o) => { if (!o) onClose(); }}>
-      <Dialog.Portal>
-        <Dialog.Overlay className="fixed inset-0 bg-black/70 z-40" />
-        <Dialog.Content
-          aria-labelledby={labelId}
-          className="fixed top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 z-50 w-[92vw] max-w-md max-h-[90vh] overflow-y-auto bg-gray-800 border border-gray-700 rounded-2xl p-6 shadow-2xl"
-        >
-          <div className="flex items-start justify-between gap-3 mb-2">
-            <Dialog.Title id={labelId} className="text-lg font-bold text-white">
-              {t('cloud.providers.title')}
-            </Dialog.Title>
-            <Dialog.Close asChild>
-              <button
-                aria-label={t('common.close')}
-                className="p-2 text-gray-400 hover:text-white hover:bg-white/10 rounded-full focus-visible:ring-2 focus-visible:ring-blue-500 focus:outline-none min-w-[44px] min-h-[44px] flex items-center justify-center"
-              >
-                <X size={18} aria-hidden="true" />
-              </button>
-            </Dialog.Close>
-          </div>
-          <Dialog.Description className="text-sm text-gray-400 mb-4">
-            {t('cloud.providers.descriptionFor', { folder: folderName })}
-          </Dialog.Description>
+    <CenteredDialog open={open} onClose={onClose}>
+      <div className="flex items-start justify-between gap-3 mb-2">
+        <DialogTitle id={labelId} className="text-lg font-bold text-white">
+          {t('cloud.providers.title')}
+        </DialogTitle>
+        <DialogClose asChild>
+          <button
+            aria-label={t('common.close')}
+            className="p-2 text-gray-400 hover:text-white hover:bg-white/10 rounded-full focus-visible:ring-2 focus-visible:ring-blue-500 focus:outline-none min-w-[44px] min-h-[44px] flex items-center justify-center"
+          >
+            <X size={18} aria-hidden="true" />
+          </button>
+        </DialogClose>
+      </div>
+      <DialogDescription className="text-sm text-gray-400 mb-4">
+        {t('cloud.providers.descriptionFor', { folder: folderName })}
+      </DialogDescription>
 
           {errorMessage ? (
             <div role="alert" className="text-sm text-red-400 bg-red-950/40 border border-red-900 rounded-lg px-3 py-2 mb-3">
@@ -376,23 +375,21 @@ export function ProviderChainSheet({
           <p className="text-xs text-gray-500 mb-4">{t('cloud.providers.comingSoonHint')}</p>
 
           <div className="flex justify-end gap-2">
-            <Dialog.Close asChild>
+            <DialogClose asChild>
               <button className="px-4 py-2 text-gray-300 hover:text-white hover:bg-white/10 rounded-lg focus-visible:ring-2 focus-visible:ring-blue-500 focus:outline-none min-h-[44px]">
                 {t('common.cancel')}
               </button>
-            </Dialog.Close>
+            </DialogClose>
             <button
               type="button"
               onClick={handleSave}
               disabled={entries.length === 0 || busy}
               className="px-4 py-2 bg-teal-600 hover:bg-teal-500 disabled:opacity-40 text-white rounded-lg font-medium focus-visible:ring-2 focus-visible:ring-blue-500 focus:outline-none min-h-[44px]"
             >
-              {busy ? t('cloud.providers.saving') : t('common.save')}
-            </button>
-          </div>
-        </Dialog.Content>
-      </Dialog.Portal>
-    </Dialog.Root>
+          {busy ? t('cloud.providers.saving') : t('common.save')}
+        </button>
+      </div>
+    </CenteredDialog>
   );
 }
 

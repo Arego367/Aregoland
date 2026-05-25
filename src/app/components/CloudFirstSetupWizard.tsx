@@ -18,7 +18,7 @@
  */
 import { useCallback, useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import * as Dialog from '@radix-ui/react-dialog';
+import { CenteredDialog, DialogTitle, DialogDescription } from '@/app/components/ui/AppDialog';
 import {
   ChevronLeft, Cloud, ExternalLink, HardDrive, Loader2, Monitor, Server, X,
 } from 'lucide-react';
@@ -142,19 +142,13 @@ export function CloudFirstSetupWizard({
   }, [owner, onOpenOwnServer, onClose]);
 
   return (
-    <Dialog.Root open={open} onOpenChange={(o) => { if (!o) finishAndClose(); }}>
-      <Dialog.Portal>
-        <Dialog.Overlay className="fixed inset-0 bg-black/70 z-40" />
-        <Dialog.Content
-          aria-labelledby={labelId}
-          className="fixed top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 z-50 w-[92vw] max-w-lg max-h-[90vh] overflow-y-auto bg-gray-800 border border-gray-700 rounded-2xl p-6 shadow-2xl"
-        >
-          <div className="flex items-start justify-between gap-3 mb-2">
-            <Dialog.Title id={labelId} className="text-lg font-bold text-white">
-              {step === 'pc'
-                ? t('cloud.firstSetup.pcTitle')
-                : t('cloud.firstSetup.title')}
-            </Dialog.Title>
+    <CenteredDialog open={open} onClose={finishAndClose} size="lg">
+      <div className="flex items-start justify-between gap-3 mb-2">
+        <DialogTitle id={labelId} className="text-lg font-bold text-white">
+          {step === 'pc'
+            ? t('cloud.firstSetup.pcTitle')
+            : t('cloud.firstSetup.title')}
+        </DialogTitle>
             <button
               type="button"
               aria-label={t('common.close')}
@@ -173,9 +167,9 @@ export function CloudFirstSetupWizard({
 
           {step === 'pick' && (
             <>
-              <Dialog.Description className="text-sm text-gray-300 mb-5 leading-relaxed">
+              <DialogDescription className="text-sm text-gray-300 mb-5 leading-relaxed">
                 {t('cloud.firstSetup.intro')}
-              </Dialog.Description>
+              </DialogDescription>
 
               <div className="flex flex-col gap-3" role="group" aria-label={t('cloud.firstSetup.optionsAria')}>
                 <PathButton
@@ -256,9 +250,7 @@ export function CloudFirstSetupWizard({
               <span>{t('cloud.firstSetup.redirecting')}</span>
             </div>
           )}
-        </Dialog.Content>
-      </Dialog.Portal>
-    </Dialog.Root>
+    </CenteredDialog>
   );
 }
 

@@ -26,7 +26,12 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import * as Dialog from '@radix-ui/react-dialog';
+import {
+  CenteredDialog,
+  DialogTitle,
+  DialogDescription,
+  DialogClose,
+} from '@/app/components/ui/AppDialog';
 import * as DropdownMenu from '@radix-ui/react-dropdown-menu';
 import {
   Cloud, Folder, FileText, Plus, MoreVertical, FolderPlus,
@@ -1617,12 +1622,9 @@ export default function SpaceCloudTab({
       )}
 
       {/* Ordner-Anlegen-Dialog */}
-      <Dialog.Root open={createDialogOpen} onOpenChange={setCreateDialogOpen}>
-        <Dialog.Portal>
-          <Dialog.Overlay className="fixed inset-0 bg-black/70 z-40" />
-          <Dialog.Content className="fixed top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 z-50 w-[90vw] max-w-md bg-gray-800 border border-gray-700 rounded-2xl p-6 shadow-2xl">
-            <Dialog.Title className="text-lg font-bold text-white mb-3">{t('spaceCloud.newFolder')}</Dialog.Title>
-            <Dialog.Description className="sr-only">{t('spaceCloud.newFolderDesc')}</Dialog.Description>
+      <CenteredDialog open={createDialogOpen} onClose={() => setCreateDialogOpen(false)}>
+            <DialogTitle className="text-lg font-bold text-white mb-3">{t('spaceCloud.newFolder')}</DialogTitle>
+            <DialogDescription className="sr-only">{t('spaceCloud.newFolderDesc')}</DialogDescription>
             <input
               type="text"
               value={createName}
@@ -1634,11 +1636,11 @@ export default function SpaceCloudTab({
               className="w-full px-4 py-3 bg-gray-900 border border-gray-700 rounded-lg text-white focus-visible:ring-2 focus-visible:ring-blue-500 focus:outline-none min-h-[44px]"
             />
             <div className="flex justify-end gap-2 mt-4">
-              <Dialog.Close asChild>
+              <DialogClose asChild>
                 <button className="px-4 py-2 text-gray-300 hover:text-white hover:bg-white/10 rounded-lg focus-visible:ring-2 focus-visible:ring-blue-500 focus:outline-none min-h-[44px]">
                   {t('common.cancel')}
                 </button>
-              </Dialog.Close>
+              </DialogClose>
               <button
                 onClick={() => void handleCreateFolder()}
                 disabled={!createName.trim() || busy === 'create'}
@@ -1647,17 +1649,12 @@ export default function SpaceCloudTab({
                 {t('spaceCloud.create')}
               </button>
             </div>
-          </Dialog.Content>
-        </Dialog.Portal>
-      </Dialog.Root>
+          </CenteredDialog>
 
       {/* Umbenennen-Dialog */}
-      <Dialog.Root open={renameTarget != null} onOpenChange={(open) => { if (!open) setRenameTarget(null); }}>
-        <Dialog.Portal>
-          <Dialog.Overlay className="fixed inset-0 bg-black/70 z-40" />
-          <Dialog.Content className="fixed top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 z-50 w-[90vw] max-w-md bg-gray-800 border border-gray-700 rounded-2xl p-6 shadow-2xl">
-            <Dialog.Title className="text-lg font-bold text-white mb-3">{t('spaceCloud.rename')}</Dialog.Title>
-            <Dialog.Description className="sr-only">{t('spaceCloud.renameDesc')}</Dialog.Description>
+      <CenteredDialog open={renameTarget != null} onClose={() => setRenameTarget(null)}>
+            <DialogTitle className="text-lg font-bold text-white mb-3">{t('spaceCloud.rename')}</DialogTitle>
+            <DialogDescription className="sr-only">{t('spaceCloud.renameDesc')}</DialogDescription>
             <input
               type="text"
               value={renameName}
@@ -1668,11 +1665,11 @@ export default function SpaceCloudTab({
               className="w-full px-4 py-3 bg-gray-900 border border-gray-700 rounded-lg text-white focus-visible:ring-2 focus-visible:ring-blue-500 focus:outline-none min-h-[44px]"
             />
             <div className="flex justify-end gap-2 mt-4">
-              <Dialog.Close asChild>
+              <DialogClose asChild>
                 <button className="px-4 py-2 text-gray-300 hover:text-white hover:bg-white/10 rounded-lg focus-visible:ring-2 focus-visible:ring-blue-500 focus:outline-none min-h-[44px]">
                   {t('common.cancel')}
                 </button>
-              </Dialog.Close>
+              </DialogClose>
               <button
                 onClick={() => void handleRename()}
                 disabled={!renameName.trim() || busy === 'rename'}
@@ -1681,9 +1678,7 @@ export default function SpaceCloudTab({
                 {t('common.save')}
               </button>
             </div>
-          </Dialog.Content>
-        </Dialog.Portal>
-      </Dialog.Root>
+          </CenteredDialog>
 
       {/* Verschieben-Dialog */}
       {moveTarget && signingKey && (
@@ -1715,12 +1710,9 @@ export default function SpaceCloudTab({
       />
 
       {/* 1226b: Adressat-Picker für Cross-Owner-Upload. */}
-      <Dialog.Root open={pickRecipientOpen} onOpenChange={(o) => { if (!o) setPickRecipientOpen(false); }}>
-        <Dialog.Portal>
-          <Dialog.Overlay className="fixed inset-0 bg-black/70 z-40" />
-          <Dialog.Content className="fixed top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 z-50 w-[90vw] max-w-md bg-gray-800 border border-gray-700 rounded-2xl p-6 shadow-2xl">
-            <Dialog.Title className="text-lg font-bold text-white mb-2">{t('spaceCloud.sendToMember')}</Dialog.Title>
-            <Dialog.Description className="text-sm text-gray-400 mb-3">{t('spaceCloud.sendToMemberDesc')}</Dialog.Description>
+      <CenteredDialog open={pickRecipientOpen} onClose={() => setPickRecipientOpen(false)}>
+            <DialogTitle className="text-lg font-bold text-white mb-2">{t('spaceCloud.sendToMember')}</DialogTitle>
+            <DialogDescription className="text-sm text-gray-400 mb-3">{t('spaceCloud.sendToMemberDesc')}</DialogDescription>
             <p className="text-xs text-gray-500 mb-2">{t('spaceCloud.sendToMemberRecipientLabel')}</p>
             <ul className="space-y-1 max-h-72 overflow-y-auto" role="listbox" aria-label={t('spaceCloud.sendToMemberRecipientLabel')}>
               {recipientOptions.map((m) => (
@@ -1737,15 +1729,13 @@ export default function SpaceCloudTab({
               ))}
             </ul>
             <div className="flex justify-end gap-2 mt-4">
-              <Dialog.Close asChild>
+              <DialogClose asChild>
                 <button className="px-4 py-2 text-gray-300 hover:text-white hover:bg-white/10 rounded-lg focus-visible:ring-2 focus-visible:ring-blue-500 focus:outline-none min-h-[44px]">
                   {t('spaceCloud.sendToMemberCancel')}
                 </button>
-              </Dialog.Close>
+              </DialogClose>
             </div>
-          </Dialog.Content>
-        </Dialog.Portal>
-      </Dialog.Root>
+          </CenteredDialog>
 
       {/* 1243 (Card 10.17): Versionen-Sheet pro Datei. */}
       <input
@@ -1810,15 +1800,12 @@ export default function SpaceCloudTab({
       )}
 
       {/* 1226b: Lösch-Kennzeichen-Setzen-Dialog. */}
-      <Dialog.Root
+      <CenteredDialog
         open={deletableAfterTarget != null}
-        onOpenChange={(o) => { if (!o) { setDeletableAfterTarget(null); setDeletableAfterValue(''); } }}
+        onClose={() => { setDeletableAfterTarget(null); setDeletableAfterValue(''); }}
       >
-        <Dialog.Portal>
-          <Dialog.Overlay className="fixed inset-0 bg-black/70 z-40" />
-          <Dialog.Content className="fixed top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 z-50 w-[90vw] max-w-md bg-gray-800 border border-gray-700 rounded-2xl p-6 shadow-2xl">
-            <Dialog.Title className="text-lg font-bold text-white mb-2">{t('spaceCloud.setDeletableAfter')}</Dialog.Title>
-            <Dialog.Description className="text-sm text-gray-400 mb-3">{t('spaceCloud.setDeletableAfterDesc')}</Dialog.Description>
+            <DialogTitle className="text-lg font-bold text-white mb-2">{t('spaceCloud.setDeletableAfter')}</DialogTitle>
+            <DialogDescription className="text-sm text-gray-400 mb-3">{t('spaceCloud.setDeletableAfterDesc')}</DialogDescription>
             <input
               type="date"
               value={deletableAfterValue ? deletableAfterValue.slice(0, 10) : ''}
@@ -1836,11 +1823,11 @@ export default function SpaceCloudTab({
                 {t('spaceCloud.setDeletableAfterClear')}
               </button>
               <div className="flex gap-2">
-                <Dialog.Close asChild>
+                <DialogClose asChild>
                   <button className="px-4 py-2 text-gray-300 hover:text-white hover:bg-white/10 rounded-lg focus-visible:ring-2 focus-visible:ring-blue-500 focus:outline-none min-h-[44px]">
                     {t('common.cancel')}
                   </button>
-                </Dialog.Close>
+                </DialogClose>
                 <button
                   onClick={() => void handleSubmitDeletableAfter()}
                   disabled={busy === 'deletable-after'}
@@ -1850,21 +1837,16 @@ export default function SpaceCloudTab({
                 </button>
               </div>
             </div>
-          </Dialog.Content>
-        </Dialog.Portal>
-      </Dialog.Root>
+          </CenteredDialog>
 
       {/* 1226b: Lösch-Anfrage-Entscheidung (Admin). */}
-      <Dialog.Root
+      <CenteredDialog
         open={decideTarget != null}
-        onOpenChange={(o) => { if (!o) { setDecideTarget(null); setDecideReason(''); } }}
+        onClose={() => { setDecideTarget(null); setDecideReason(''); }}
       >
-        <Dialog.Portal>
-          <Dialog.Overlay className="fixed inset-0 bg-black/70 z-40" />
-          <Dialog.Content className="fixed top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 z-50 w-[90vw] max-w-md bg-gray-800 border border-gray-700 rounded-2xl p-6 shadow-2xl">
-            <Dialog.Title className="text-lg font-bold text-white mb-2">{t('spaceCloud.deleteRequestDecideTitle')}</Dialog.Title>
+            <DialogTitle className="text-lg font-bold text-white mb-2">{t('spaceCloud.deleteRequestDecideTitle')}</DialogTitle>
             {decideTarget && (
-              <Dialog.Description className="text-sm text-gray-300 mb-3 space-y-2">
+              <DialogDescription className="text-sm text-gray-300 mb-3 space-y-2">
                 <div>{t('spaceCloud.deleteRequestFromHint', {
                   name: spaceMembers.find((m) => m.aregolandId === decideTarget.requested_by_aregoland_id)?.displayName
                     || decideTarget.requested_by_aregoland_id,
@@ -1874,7 +1856,7 @@ export default function SpaceCloudTab({
                     ? t('spaceCloud.deleteRequestReason', { reason: decideTarget.reason })
                     : t('spaceCloud.deleteRequestNoReason')}
                 </div>
-              </Dialog.Description>
+              </DialogDescription>
             )}
             <textarea
               value={decideReason}
@@ -1902,34 +1884,27 @@ export default function SpaceCloudTab({
                 {t('spaceCloud.deleteRequestAccept')}
               </Button>
             </div>
-          </Dialog.Content>
-        </Dialog.Portal>
-      </Dialog.Root>
+          </CenteredDialog>
 
       {/* 1229a (Card 10.8): Signatur-prüfen-Dialog. Voll-Validator-UI inkl.
           Anzeigenamen-Lookup und Hash-Re-Bindung gegen Klartext kommt mit
           Sub b — hier zeigt der Dialog die Roh-Signaturen mit Signierer +
           Zeit + Hash-Status. */}
-      <Dialog.Root
+      <CenteredDialog
         open={verifyTarget != null}
-        onOpenChange={(open) => {
-          if (!open) {
-            setVerifyTarget(null);
-            setVerifySignatures(null);
-            setVerifyError(null);
-          }
+        onClose={() => {
+          setVerifyTarget(null);
+          setVerifySignatures(null);
+          setVerifyError(null);
         }}
       >
-        <Dialog.Portal>
-          <Dialog.Overlay className="fixed inset-0 bg-black/70 z-40" />
-          <Dialog.Content className="fixed top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 z-50 w-[90vw] max-w-md bg-gray-800 border border-gray-700 rounded-2xl p-6 shadow-2xl">
-            <Dialog.Title className="text-lg font-bold text-white mb-2 flex items-center gap-2">
+            <DialogTitle className="text-lg font-bold text-white mb-2 flex items-center gap-2">
               <ShieldCheck size={20} aria-hidden="true" className="text-teal-400" />
               {t('cloud.sign.verifyTitle')}
-            </Dialog.Title>
-            <Dialog.Description className="text-sm text-gray-400 mb-3">
+            </DialogTitle>
+            <DialogDescription className="text-sm text-gray-400 mb-3">
               {verifyTarget?.name}
-            </Dialog.Description>
+            </DialogDescription>
             {verifyBusy && (
               <div className="flex items-center gap-2 text-gray-400 text-sm py-4">
                 <Loader2 size={16} className="animate-spin" aria-hidden="true" />
@@ -1982,15 +1957,13 @@ export default function SpaceCloudTab({
               </ul>
             )}
             <div className="flex justify-end gap-2 mt-4">
-              <Dialog.Close asChild>
+              <DialogClose asChild>
                 <button className="px-4 py-2 text-gray-300 hover:text-white hover:bg-white/10 rounded-lg focus-visible:ring-2 focus-visible:ring-blue-500 focus:outline-none min-h-[44px]">
                   {t('common.close')}
                 </button>
-              </Dialog.Close>
+              </DialogClose>
             </div>
-          </Dialog.Content>
-        </Dialog.Portal>
-      </Dialog.Root>
+          </CenteredDialog>
     </div>
   );
 }
@@ -2058,12 +2031,9 @@ function SpaceMoveDialog({ actorAregolandId, spaceId, spaceName, signingKey, tar
   }, [target, signingKey, actorAregolandId, spaceId, currentParentId, onDone, onError, onClose]);
 
   return (
-    <Dialog.Root open onOpenChange={(o) => { if (!o) onClose(); }}>
-      <Dialog.Portal>
-        <Dialog.Overlay className="fixed inset-0 bg-black/70 z-40" />
-        <Dialog.Content className="fixed top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 z-50 w-[90vw] max-w-md bg-gray-800 border border-gray-700 rounded-2xl p-4 shadow-2xl max-h-[80vh] flex flex-col">
-          <Dialog.Title className="text-lg font-bold text-white mb-2">{t('spaceCloud.moveTitle', { name: target.name })}</Dialog.Title>
-          <Dialog.Description className="sr-only">{t('spaceCloud.moveDesc')}</Dialog.Description>
+    <CenteredDialog open onClose={onClose} padding="compact" className="max-h-[80vh] flex flex-col">
+          <DialogTitle className="text-lg font-bold text-white mb-2">{t('spaceCloud.moveTitle', { name: target.name })}</DialogTitle>
+          <DialogDescription className="sr-only">{t('spaceCloud.moveDesc')}</DialogDescription>
 
           <nav aria-label={t('spaceCloud.breadcrumbAria')} className="flex items-center gap-1 overflow-x-auto pb-2 border-b border-gray-700">
             {crumbs.map((c, i) => (
@@ -2108,11 +2078,11 @@ function SpaceMoveDialog({ actorAregolandId, spaceId, spaceName, signingKey, tar
           </div>
 
           <div className="flex justify-end gap-2 pt-3 border-t border-gray-700">
-            <Dialog.Close asChild>
+            <DialogClose asChild>
               <button className="px-4 py-2 text-gray-300 hover:text-white hover:bg-white/10 rounded-lg focus-visible:ring-2 focus-visible:ring-blue-500 focus:outline-none min-h-[44px]">
                 {t('common.cancel')}
               </button>
-            </Dialog.Close>
+            </DialogClose>
             <button
               onClick={() => void handleMoveHere()}
               disabled={busy}
@@ -2121,8 +2091,6 @@ function SpaceMoveDialog({ actorAregolandId, spaceId, spaceName, signingKey, tar
               {t('spaceCloud.moveHere')}
             </button>
           </div>
-        </Dialog.Content>
-      </Dialog.Portal>
-    </Dialog.Root>
+        </CenteredDialog>
   );
 }

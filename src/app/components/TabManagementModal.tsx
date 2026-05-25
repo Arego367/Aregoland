@@ -1,4 +1,4 @@
-import * as Dialog from "@radix-ui/react-dialog";
+import { CenteredDialog, DialogTitle } from "@/app/components/ui/AppDialog";
 import { X, Trash2, Save, ArrowUp, ArrowDown, Plus, Eye, EyeOff } from "lucide-react";
 import Button from "./Button";
 import { useState, useEffect } from "react";
@@ -65,12 +65,9 @@ export function TabManagementModal({ isOpen, onClose, tabs, onUpdateTabs }: TabM
   };
 
   return (
-    <Dialog.Root open={isOpen} onOpenChange={onClose}>
-      <Dialog.Portal>
-        <Dialog.Overlay className="fixed inset-0 bg-black/80 backdrop-blur-sm z-50 data-[state=open]:animate-fadeIn" />
-        <Dialog.Content className="fixed left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-full max-w-sm bg-gray-900 rounded-3xl border border-gray-800 shadow-2xl p-6 z-50 data-[state=open]:animate-contentShow">
-          <div className="flex justify-between items-center mb-6">
-            <Dialog.Title className="text-xl font-bold text-white">{t('tabModal.title')}</Dialog.Title>
+    <CenteredDialog open={isOpen} onClose={onClose} size="sm" radius="3xl">
+      <div className="flex justify-between items-center mb-6">
+        <DialogTitle className="text-xl font-bold text-white">{t('tabModal.title')}</DialogTitle>
             <button onClick={onClose} className="text-gray-400 hover:text-white transition-colors">
               <X size={24} />
             </button>
@@ -163,8 +160,6 @@ export function TabManagementModal({ isOpen, onClose, tabs, onUpdateTabs }: TabM
               <span>{t('common.save')}</span>
             </Button>
           </div>
-        </Dialog.Content>
-      </Dialog.Portal>
-    </Dialog.Root>
+    </CenteredDialog>
   );
 }

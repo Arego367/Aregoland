@@ -1,6 +1,14 @@
-import * as Dialog from "@radix-ui/react-dialog";
+import {
+  CenteredDialog,
+  CenteredAlertDialog,
+  DialogTitle,
+  DialogDescription,
+  AlertDialogTitle,
+  AlertDialogDescription,
+  AlertDialogAction,
+  AlertDialogCancel,
+} from "@/app/components/ui/AppDialog";
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
-import * as AlertDialog from "@radix-ui/react-alert-dialog";
 import {
   X, MessageCircle, Phone, Video, Calendar, Mail, MapPin,
   Users, User, Shield, Crown, Briefcase, ListPlus, Check, Trash2, Ban, Copy
@@ -89,16 +97,20 @@ export function ContactDetailModal({ contact, onClose, onUpdateContact, tabs, on
   };
 
   return (
-    <Dialog.Root open={!!contact} onOpenChange={onClose}>
-      <Dialog.Portal>
-        <Dialog.Overlay className="fixed inset-0 bg-black/80 backdrop-blur-sm z-50 data-[state=open]:animate-fadeIn" />
-        <Dialog.Content className="fixed left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-full max-w-sm bg-gray-900 rounded-3xl border border-gray-800 shadow-2xl p-0 overflow-hidden z-50 data-[state=open]:animate-contentShow max-h-[90vh] flex flex-col">
-          <Dialog.Title className="sr-only">
-            {isGroup ? t('contactDetail.groupDetails') : t('contactDetail.contactDetails')}
-          </Dialog.Title>
-          <Dialog.Description className="sr-only">
+    <CenteredDialog
+      open={!!contact}
+      onClose={onClose}
+      size="sm"
+      radius="3xl"
+      padding="none"
+      className="overflow-hidden flex flex-col"
+    >
+      <DialogTitle className="sr-only">
+        {isGroup ? t('contactDetail.groupDetails') : t('contactDetail.contactDetails')}
+      </DialogTitle>
+      <DialogDescription className="sr-only">
             {t('contactDetail.detailsFor', { name: contact.name })}
-          </Dialog.Description>
+          </DialogDescription>
           
           {/* Header */}
           <div className={`relative h-32 ${isGroup ? 'bg-gradient-to-br from-indigo-600 to-cyan-600' : 'bg-gradient-to-br from-blue-600 to-purple-600'}`}>
@@ -426,49 +438,42 @@ export function ContactDetailModal({ contact, onClose, onUpdateContact, tabs, on
             )}
           </div>
 
-          {/* Bestätigungsdialog */}
-          <AlertDialog.Root open={showRemoveConfirm} onOpenChange={setShowRemoveConfirm}>
-            <AlertDialog.Portal>
-              <AlertDialog.Overlay className="bg-black/60 backdrop-blur-sm fixed inset-0 z-[60] animate-in fade-in duration-200" />
-              <AlertDialog.Content className="fixed top-[50%] left-[50%] max-h-[85vh] w-[90vw] max-w-[400px] translate-x-[-50%] translate-y-[-50%] rounded-xl bg-gray-900 border border-gray-800 p-6 shadow-2xl focus:outline-none z-[60] animate-in zoom-in-95 duration-200">
-                <div className="flex flex-col gap-4">
-                  <div className="flex items-center gap-3">
-                    <div className="p-3 bg-red-500/10 rounded-full text-red-500"><Trash2 size={24} /></div>
-                    <div>
-                      <AlertDialog.Title className="text-lg font-semibold text-white">
-                        {t('people.removeConfirmTitle', { name: contact.name })}
-                      </AlertDialog.Title>
-                      <AlertDialog.Description className="text-sm text-gray-400 mt-1">
-                        {t('people.removeConfirmDesc')}
-                      </AlertDialog.Description>
-                    </div>
-                  </div>
-                  <div className="flex flex-col gap-2 mt-2">
-                    <AlertDialog.Action asChild>
-                      <Button
-                        variant="danger"
-                        onClick={() => {
-                          onRemoveContact?.(contact.id);
-                          setShowRemoveConfirm(false);
-                          onClose();
-                        }}
-                        block
-                      >
-                        {t('common.delete')}
-                      </Button>
-                    </AlertDialog.Action>
-                    <AlertDialog.Cancel asChild>
-                      <Button variant="ghost" block className="border border-gray-700 text-gray-400">
-                        {t('common.cancel')}
-                      </Button>
-                    </AlertDialog.Cancel>
-                  </div>
-                </div>
-              </AlertDialog.Content>
-            </AlertDialog.Portal>
-          </AlertDialog.Root>
-        </Dialog.Content>
-      </Dialog.Portal>
-    </Dialog.Root>
+      {/* Bestätigungsdialog */}
+      <CenteredAlertDialog open={showRemoveConfirm} onOpenChange={setShowRemoveConfirm} layer="stacked">
+        <div className="flex flex-col gap-4">
+          <div className="flex items-center gap-3">
+            <div className="p-3 bg-red-500/10 rounded-full text-red-500"><Trash2 size={24} /></div>
+            <div>
+              <AlertDialogTitle className="text-lg font-semibold text-white">
+                {t('people.removeConfirmTitle', { name: contact.name })}
+              </AlertDialogTitle>
+              <AlertDialogDescription className="text-sm text-gray-400 mt-1">
+                {t('people.removeConfirmDesc')}
+              </AlertDialogDescription>
+            </div>
+          </div>
+          <div className="flex flex-col gap-2 mt-2">
+            <AlertDialogAction asChild>
+              <Button
+                variant="danger"
+                onClick={() => {
+                  onRemoveContact?.(contact.id);
+                  setShowRemoveConfirm(false);
+                  onClose();
+                }}
+                block
+              >
+                {t('common.delete')}
+              </Button>
+            </AlertDialogAction>
+            <AlertDialogCancel asChild>
+              <Button variant="ghost" block className="border border-gray-700 text-gray-400">
+                {t('common.cancel')}
+              </Button>
+            </AlertDialogCancel>
+          </div>
+        </div>
+      </CenteredAlertDialog>
+    </CenteredDialog>
   );
 }

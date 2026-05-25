@@ -5,7 +5,13 @@ import { ImageWithFallback } from "@/app/components/ImageWithFallback";
 import { motion, AnimatePresence } from "motion/react";
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
 import * as ContextMenu from "@radix-ui/react-context-menu";
-import * as AlertDialog from "@radix-ui/react-alert-dialog";
+import {
+  CenteredAlertDialog,
+  AlertDialogTitle,
+  AlertDialogDescription,
+  AlertDialogAction,
+  AlertDialogCancel,
+} from "@/app/components/ui/AppDialog";
 import { loadHistory, saveHistory, clearChatLocal, type StoredMessage } from "@/app/lib/chats";
 import Button from "./Button";
 import { loadGroupMembers } from "@/app/lib/menschen-group-members";
@@ -1331,33 +1337,28 @@ export default function ChatScreen({
       </AnimatePresence>
 
       {/* Clear Chat Dialog */}
-      <AlertDialog.Root open={isClearDialogOpen} onOpenChange={setIsClearDialogOpen}>
-        <AlertDialog.Portal>
-          <AlertDialog.Overlay className="bg-black/50 backdrop-blur-sm fixed inset-0 z-50 animate-in fade-in duration-200" />
-          <AlertDialog.Content className="fixed top-[50%] left-[50%] max-h-[85vh] w-[90vw] max-w-[400px] translate-x-[-50%] translate-y-[-50%] rounded-xl bg-gray-900 border border-gray-800 p-6 shadow-2xl focus:outline-none z-50 animate-in zoom-in-95 duration-200">
-            <div className="flex flex-col gap-4">
-              <div className="flex items-center gap-3">
-                <div className="p-3 bg-red-500/10 rounded-full text-red-500"><Trash2 size={24} /></div>
-                <div>
-                  <AlertDialog.Title className="text-lg font-semibold text-white">Chatverlauf löschen?</AlertDialog.Title>
-                  <AlertDialog.Description className="text-sm text-gray-400 mt-1">Möchtest du wirklich alle Nachrichten in diesem Chat löschen? Diese Aktion kann nicht rückgängig gemacht werden.</AlertDialog.Description>
-                </div>
-              </div>
-              <div className="flex flex-col gap-2 mt-2">
-                <AlertDialog.Action asChild>
-                  <Button variant="secondary" onClick={handleClearLocal} block>Nur lokal löschen</Button>
-                </AlertDialog.Action>
-                <AlertDialog.Action asChild>
-                  <Button variant="danger" onClick={handleClearForBoth} block>Für beide löschen</Button>
-                </AlertDialog.Action>
-                <AlertDialog.Cancel asChild>
-                  <Button variant="ghost" block className="border border-gray-700 text-gray-400">Abbrechen</Button>
-                </AlertDialog.Cancel>
-              </div>
+      <CenteredAlertDialog open={isClearDialogOpen} onOpenChange={setIsClearDialogOpen}>
+        <div className="flex flex-col gap-4">
+          <div className="flex items-center gap-3">
+            <div className="p-3 bg-red-500/10 rounded-full text-red-500"><Trash2 size={24} /></div>
+            <div>
+              <AlertDialogTitle className="text-lg font-semibold text-white">Chatverlauf löschen?</AlertDialogTitle>
+              <AlertDialogDescription className="text-sm text-gray-400 mt-1">Möchtest du wirklich alle Nachrichten in diesem Chat löschen? Diese Aktion kann nicht rückgängig gemacht werden.</AlertDialogDescription>
             </div>
-          </AlertDialog.Content>
-        </AlertDialog.Portal>
-      </AlertDialog.Root>
+          </div>
+          <div className="flex flex-col gap-2 mt-2">
+            <AlertDialogAction asChild>
+              <Button variant="secondary" onClick={handleClearLocal} block>Nur lokal löschen</Button>
+            </AlertDialogAction>
+            <AlertDialogAction asChild>
+              <Button variant="danger" onClick={handleClearForBoth} block>Für beide löschen</Button>
+            </AlertDialogAction>
+            <AlertDialogCancel asChild>
+              <Button variant="ghost" block className="border border-gray-700 text-gray-400">Abbrechen</Button>
+            </AlertDialogCancel>
+          </div>
+        </div>
+      </CenteredAlertDialog>
 
       {/* Kontakt-Detail Modal */}
       {showContactDetail && (

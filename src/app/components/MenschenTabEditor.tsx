@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
-import * as Dialog from "@radix-ui/react-dialog";
+import { CenteredDialog, DialogTitle } from "@/app/components/ui/AppDialog";
 import { X, Trash2, Save, Check } from "lucide-react";
 import Button from "./Button";
 import {
@@ -106,14 +106,11 @@ export function MenschenTabEditor({ open, editing, onClose, onSave, onDelete }: 
   }
 
   return (
-    <Dialog.Root open={open} onOpenChange={(o) => { if (!o) onClose(); }}>
-      <Dialog.Portal>
-        <Dialog.Overlay className="fixed inset-0 bg-black/80 backdrop-blur-sm z-50 data-[state=open]:animate-fadeIn" />
-        <Dialog.Content className="fixed left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-full max-w-md bg-gray-900 rounded-3xl border border-gray-800 shadow-2xl p-6 z-50 max-h-[85vh] overflow-y-auto data-[state=open]:animate-contentShow">
-          <div className="flex justify-between items-center mb-5">
-            <Dialog.Title className="text-xl font-bold text-white">
-              {isNew ? t("menschen.tabEditor.titleNew") : t("menschen.tabEditor.titleEdit")}
-            </Dialog.Title>
+    <CenteredDialog open={open} onClose={onClose} radius="3xl">
+      <div className="flex justify-between items-center mb-5">
+        <DialogTitle className="text-xl font-bold text-white">
+          {isNew ? t("menschen.tabEditor.titleNew") : t("menschen.tabEditor.titleEdit")}
+        </DialogTitle>
             <button onClick={onClose} className="text-gray-400 hover:text-white">
               <X size={22} />
             </button>
@@ -259,9 +256,7 @@ export function MenschenTabEditor({ open, editing, onClose, onSave, onDelete }: 
                 </Button>
               </div>
             </div>
-        </Dialog.Content>
-      </Dialog.Portal>
-    </Dialog.Root>
+    </CenteredDialog>
   );
 }
 

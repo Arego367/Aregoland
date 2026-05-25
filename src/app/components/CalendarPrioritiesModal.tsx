@@ -8,7 +8,7 @@
 
 import { useState, useEffect, useMemo } from "react";
 import { useTranslation } from "react-i18next";
-import * as Dialog from "@radix-ui/react-dialog";
+import { CenteredDialog, DialogTitle } from "@/app/components/ui/AppDialog";
 import { X, GripVertical } from "lucide-react";
 import { DndContext, closestCenter, PointerSensor, useSensor, useSensors, type DragEndEvent } from "@dnd-kit/core";
 import { arrayMove, SortableContext, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable";
@@ -100,25 +100,20 @@ export default function CalendarPrioritiesModal({ layers, subscriptions, onClose
   const { t } = useTranslation();
 
   return (
-    <Dialog.Root open onOpenChange={(o) => { if (!o) onClose(); }}>
-      <Dialog.Portal>
-        <Dialog.Overlay className="fixed inset-0 bg-black/70 backdrop-blur-sm z-50" />
-        <Dialog.Content className="fixed left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 z-50 w-[92vw] max-w-md max-h-[90vh] overflow-y-auto bg-gray-900 border border-gray-700 rounded-2xl shadow-2xl">
-          <Dialog.Title className="sr-only">{t("calendar.priorities.title")}</Dialog.Title>
-          <div className="sticky top-0 bg-gray-900/95 backdrop-blur border-b border-gray-800 p-4 flex items-center justify-between">
-            <h2 className="text-base font-bold text-white">{t("calendar.priorities.title")}</h2>
-            <button onClick={onClose} className="p-1.5 rounded-full text-gray-400 hover:text-white hover:bg-white/10">
-              <X size={18} />
-            </button>
-          </div>
+    <CenteredDialog open onClose={onClose} padding="none">
+      <DialogTitle className="sr-only">{t("calendar.priorities.title")}</DialogTitle>
+      <div className="sticky top-0 bg-gray-900/95 backdrop-blur border-b border-gray-800 p-4 flex items-center justify-between">
+        <h2 className="text-base font-bold text-white">{t("calendar.priorities.title")}</h2>
+        <button onClick={onClose} className="p-1.5 rounded-full text-gray-400 hover:text-white hover:bg-white/10">
+          <X size={18} />
+        </button>
+      </div>
 
-          <div className="p-4">
-            <p className="text-xs text-gray-400 leading-relaxed mb-4">{t("calendar.priorities.hint")}</p>
-            <CalendarPrioritiesList layers={layers} subscriptions={subscriptions} />
-          </div>
-        </Dialog.Content>
-      </Dialog.Portal>
-    </Dialog.Root>
+      <div className="p-4">
+        <p className="text-xs text-gray-400 leading-relaxed mb-4">{t("calendar.priorities.hint")}</p>
+        <CalendarPrioritiesList layers={layers} subscriptions={subscriptions} />
+      </div>
+    </CenteredDialog>
   );
 }
 

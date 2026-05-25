@@ -14,7 +14,12 @@
  */
 import { useCallback, useEffect, useId, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import * as Dialog from '@radix-ui/react-dialog';
+import {
+  CenteredDialog,
+  DialogTitle,
+  DialogDescription,
+  DialogClose,
+} from '@/app/components/ui/AppDialog';
 import { Check, Cloud, ExternalLink, Loader2, Plus, RefreshCw, Trash2, X } from 'lucide-react';
 import type { SigningKey } from '@/app/auth/crypto';
 import {
@@ -224,29 +229,23 @@ export function CloudProviderSettingsSheet({
   }, [accounts]);
 
   return (
-    <Dialog.Root open={open} onOpenChange={(o) => { if (!o) onClose(); }}>
-      <Dialog.Portal>
-        <Dialog.Overlay className="fixed inset-0 bg-black/70 z-40" />
-        <Dialog.Content
-          aria-labelledby={labelId}
-          className="fixed top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 z-50 w-[92vw] max-w-md max-h-[90vh] overflow-y-auto bg-gray-800 border border-gray-700 rounded-2xl p-6 shadow-2xl"
-        >
-          <div className="flex items-start justify-between gap-3 mb-2">
-            <Dialog.Title id={labelId} className="text-lg font-bold text-white">
-              {t('cloud.providers.walletTitle')}
-            </Dialog.Title>
-            <Dialog.Close asChild>
-              <button
-                aria-label={t('common.close')}
-                className="p-2 text-gray-400 hover:text-white hover:bg-white/10 rounded-full focus-visible:ring-2 focus-visible:ring-blue-500 focus:outline-none min-w-[44px] min-h-[44px] flex items-center justify-center"
-              >
-                <X size={18} aria-hidden="true" />
-              </button>
-            </Dialog.Close>
-          </div>
-          <Dialog.Description className="text-sm text-gray-400 mb-4">
-            {t('cloud.providers.walletDescription')}
-          </Dialog.Description>
+    <CenteredDialog open={open} onClose={onClose}>
+      <div className="flex items-start justify-between gap-3 mb-2">
+        <DialogTitle id={labelId} className="text-lg font-bold text-white">
+          {t('cloud.providers.walletTitle')}
+        </DialogTitle>
+        <DialogClose asChild>
+          <button
+            aria-label={t('common.close')}
+            className="p-2 text-gray-400 hover:text-white hover:bg-white/10 rounded-full focus-visible:ring-2 focus-visible:ring-blue-500 focus:outline-none min-w-[44px] min-h-[44px] flex items-center justify-center"
+          >
+            <X size={18} aria-hidden="true" />
+          </button>
+        </DialogClose>
+      </div>
+      <DialogDescription className="text-sm text-gray-400 mb-4">
+        {t('cloud.providers.walletDescription')}
+      </DialogDescription>
 
           <div role="status" aria-live="polite" className="sr-only">
             {statusNote ?? (loading ? t('cloud.loading') : '')}
@@ -438,9 +437,7 @@ export function CloudProviderSettingsSheet({
             </div>
           ) : null}
 
-          <p className="text-xs text-gray-500">{t('cloud.providers.walletFooter')}</p>
-        </Dialog.Content>
-      </Dialog.Portal>
-    </Dialog.Root>
+      <p className="text-xs text-gray-500">{t('cloud.providers.walletFooter')}</p>
+    </CenteredDialog>
   );
 }

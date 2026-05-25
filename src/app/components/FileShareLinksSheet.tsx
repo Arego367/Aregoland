@@ -20,7 +20,7 @@
  */
 import { useCallback, useEffect, useId, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import * as Dialog from '@radix-ui/react-dialog';
+import { AdaptiveSheet, DialogTitle, DialogClose } from '@/app/components/ui/AppDialog';
 import { Copy, Link2, Trash2, X } from 'lucide-react';
 
 import {
@@ -212,19 +212,13 @@ export default function FileShareLinksSheet(props: FileShareLinksSheetProps): JS
   }, [t]);
 
   return (
-    <Dialog.Root open={open} onOpenChange={(o) => { if (!o) onClose(); }}>
-      <Dialog.Portal>
-        <Dialog.Overlay className="fixed inset-0 z-50 bg-black/60 motion-safe:animate-in motion-safe:fade-in" />
-        <Dialog.Content
-          className="fixed inset-x-0 bottom-0 z-50 max-h-[90vh] overflow-y-auto rounded-t-2xl bg-zinc-900 p-6 text-white shadow-2xl ring-1 ring-white/10 motion-safe:animate-in motion-safe:slide-in-from-bottom motion-safe:duration-200 sm:inset-x-auto sm:left-1/2 sm:bottom-auto sm:top-1/2 sm:max-w-xl sm:-translate-x-1/2 sm:-translate-y-1/2 sm:rounded-2xl"
-          aria-labelledby={titleId}
-        >
-          <div className="flex items-start justify-between gap-4">
-            <Dialog.Title id={titleId} className="flex items-center gap-2 text-lg font-semibold">
-              <Link2 className="h-5 w-5 text-teal-400" aria-hidden="true" />
-              {t('cloud.share.title', { name: file.name })}
-            </Dialog.Title>
-            <Dialog.Close asChild>
+    <AdaptiveSheet open={open} onClose={onClose} size="xl" ariaLabel={t('cloud.share.title', { name: file.name }) as string}>
+      <div className="flex items-start justify-between gap-4">
+        <DialogTitle id={titleId} className="flex items-center gap-2 text-lg font-semibold">
+          <Link2 className="h-5 w-5 text-teal-400" aria-hidden="true" />
+          {t('cloud.share.title', { name: file.name })}
+        </DialogTitle>
+        <DialogClose asChild>
               <button
                 type="button"
                 className="flex h-11 w-11 items-center justify-center rounded-md text-white/70 hover:bg-white/10 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
@@ -232,7 +226,7 @@ export default function FileShareLinksSheet(props: FileShareLinksSheetProps): JS
               >
                 <X className="h-5 w-5" aria-hidden="true" />
               </button>
-            </Dialog.Close>
+            </DialogClose>
           </div>
 
           <p className="mt-2 text-sm text-white/70">{t('cloud.share.intro')}</p>
@@ -425,8 +419,6 @@ export default function FileShareLinksSheet(props: FileShareLinksSheetProps): JS
               </ul>
             )}
           </div>
-        </Dialog.Content>
-      </Dialog.Portal>
-    </Dialog.Root>
+    </AdaptiveSheet>
   );
 }
