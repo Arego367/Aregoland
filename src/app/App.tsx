@@ -3814,7 +3814,6 @@ export default function App() {
         <SettingsScreen
           onBack={() => setCurrentScreen(returnTo)}
           onFskUpdated={() => setFskStatus(loadFsk())}
-          onOpenBedienung={openHelpBedienung}
           onOpenProfile={() => navigateTo("profile")}
           onOpenQRCode={() => navigateTo("qrcode")}
           onOpenHelp={openHelp}

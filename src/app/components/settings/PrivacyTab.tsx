@@ -1,9 +1,16 @@
 import { useState, useMemo, useEffect } from "react";
-import { Shield, Check, Eye, EyeOff, Users, MapPin, Phone, Link as LinkIcon, Ban, Clock, Baby, Trash2, X, DoorOpen } from "lucide-react";
+import { Shield, Check, Eye, EyeOff, Users, MapPin, Phone, Link as LinkIcon, Ban, Clock, Baby, Trash2, X, DoorOpen, HardDrive, Loader2 } from "lucide-react";
 import { motion, AnimatePresence } from "motion/react";
 import { loadIdentity } from "@/app/auth/identity";
 import { loadBlocked, unblockContact, loadContacts } from "@/app/auth/contacts";
 import { loadUnknownPolicy, setUnknownPolicy, type UnknownPolicy } from "@/app/lib/menschen-unknown";
+import { deleteAccountOnServer, wipeLocalAccount, wipeLocalCacheKeepIdentity } from "@/app/auth/account-deletion";
+import {
+  CenteredAlertDialog,
+  AlertDialogTitle,
+  AlertDialogDescription,
+  AlertDialogCancel,
+} from "@/app/components/ui/AppDialog";
 import AppHeader from "../AppHeader";
 import Button from "../Button";
 import Toggle from "../Toggle";
@@ -70,9 +77,10 @@ interface PrivacyTabProps {
   onOpenSettings: () => void;
   onOpenHelp?: () => void;
   onOpenSearch: () => void;
+  onResetAccount?: () => void;
 }
 
-export default function PrivacyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOpenSettings, onOpenHelp, onOpenSearch }: PrivacyTabProps) {
+export default function PrivacyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOpenSettings, onOpenHelp, onOpenSearch, onResetAccount }: PrivacyTabProps) {
   const identity = useMemo(() => loadIdentity(), []);
   const isChildAccount = useMemo(() => {
     try { const id = JSON.parse(localStorage.getItem("aregoland_identity") ?? "{}"); return id.is_child === true || id.accountType === "child"; }
@@ -386,7 +394,8 @@ export default function PrivacyTab({ onBack, t, onOpenProfile, onOpenQRCode, onO
             )}
           </AnimatePresence>
 
-          {/* Delete data */}
+          {/* Delete data — alle Lösch-Aktionen in einer Sektion (1352).
+              Profildaten löschen + Konto zurücksetzen + Lokal löschen. */}
           <div className="space-y-2">
             <h3 className="text-sm font-bold text-gray-500 uppercase tracking-wider px-2">{t('settings.deleteData')}</h3>
             <SettingsCard padding="none">
@@ -400,6 +409,8 @@ export default function PrivacyTab({ onBack, t, onOpenProfile, onOpenQRCode, onO
                 </div>
                 <Trash2 size={16} className="text-red-400" />
               </button>
+              <DeleteRowResetAccount onResetAccount={onResetAccount} t={t} />
+              <DeleteRowLocalDelete t={t} />
             </SettingsCard>
           </div>
 
@@ -449,5 +460,208 @@ export default function PrivacyTab({ onBack, t, onOpenProfile, onOpenQRCode, onO
         </div>
       </div>
     </div>
+  );
+}
+
+// 1352: Konto-Reset und Lokal-Löschen sind aus der ehemaligen „Gefahrenzone"
+// in Mein Konto hierher gewandert — Aras-Linie: alle Lösch-Aktionen in einer
+// Sektion. Logik unverändert aus 1137a/1137b (zweistufiger Reset, einstufiges
+// Lokal-Löschen).
+
+function DeleteRowResetAccount({ onResetAccount, t }: { onResetAccount?: () => void; t: (key: string, opts?: Record<string, unknown>) => string }) {
+  const [step, setStep] = useState<'idle' | 'confirm1' | 'confirm2' | 'deleting' | 'failed'>('idle');
+  const [errorMsg, setErrorMsg] = useState<string>('');
+  const [online, setOnline] = useState<boolean>(() => typeof navigator !== 'undefined' ? navigator.onLine : true);
+  useEffect(() => {
+    const set = () => setOnline(navigator.onLine);
+    window.addEventListener('online', set);
+    window.addEventListener('offline', set);
+    return () => {
+      window.removeEventListener('online', set);
+      window.removeEventListener('offline', set);
+    };
+  }, []);
+
+  const open = step !== 'idle';
+  const setOpen = (next: boolean) => { if (!next) { setStep('idle'); setErrorMsg(''); } };
+
+  const handleFinalConfirm = async () => {
+    setStep('deleting');
+    setErrorMsg('');
+    const result = await deleteAccountOnServer();
+    if (!result.ok) {
+      setErrorMsg(result.error);
+      setStep('failed');
+      return;
+    }
+    await wipeLocalAccount();
+    onResetAccount?.();
+  };
+
+  return (
+    <>
+      <button
+        onClick={() => { if (online) setStep('confirm1'); }}
+        disabled={!online}
+        title={!online ? t('settings.resetOfflineHint') : undefined}
+        className="w-full flex items-center justify-between p-4 hover:bg-red-500/10 transition-colors border-b border-gray-700/50 last:border-0 disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:bg-transparent text-left"
+      >
+        <div className="flex items-center gap-3">
+          <Trash2 size={16} className="text-red-400" />
+          <span className="text-sm text-red-400">{t('settings.resetAccount')}</span>
+        </div>
+        <Trash2 size={16} className="text-red-400" aria-hidden="true" />
+      </button>
+
+      <CenteredAlertDialog open={open} onOpenChange={setOpen}>
+        <div className="flex justify-center mb-4">
+          <div className="bg-red-500/15 p-4 rounded-2xl">
+            <Trash2 size={32} className="text-red-500" />
+          </div>
+        </div>
+        {step === 'confirm1' && (
+          <>
+            <AlertDialogTitle className="text-lg font-bold text-white text-center mb-2">
+              {t('settings.resetConfirmTitle')}
+            </AlertDialogTitle>
+            <AlertDialogDescription className="text-sm text-gray-400 text-center leading-relaxed mb-6">
+              {t('settings.resetConfirmDesc')}
+            </AlertDialogDescription>
+            <div className="flex flex-col gap-2">
+              <Button variant="danger" onClick={() => setStep('confirm2')} block>
+                {t('settings.resetConfirmBtn')}
+              </Button>
+              <AlertDialogCancel asChild>
+                <Button variant="secondary" block className="border border-gray-700">
+                  {t('common.cancel')}
+                </Button>
+              </AlertDialogCancel>
+            </div>
+          </>
+        )}
+        {step === 'confirm2' && (
+          <>
+            <AlertDialogTitle className="text-lg font-bold text-white text-center mb-2">
+              {t('settings.resetConfirmFinalTitle')}
+            </AlertDialogTitle>
+            <AlertDialogDescription className="text-sm text-gray-400 text-center leading-relaxed mb-6">
+              {t('settings.resetConfirmFinalDesc')}
+            </AlertDialogDescription>
+            <div className="flex flex-col gap-2">
+              <Button variant="danger" onClick={handleFinalConfirm} block>
+                {t('settings.resetConfirmFinalBtn')}
+              </Button>
+              <AlertDialogCancel asChild>
+                <Button variant="secondary" block className="border border-gray-700">
+                  {t('common.cancel')}
+                </Button>
+              </AlertDialogCancel>
+            </div>
+          </>
+        )}
+        {step === 'deleting' && (
+          <>
+            <AlertDialogTitle className="text-lg font-bold text-white text-center mb-2">
+              {t('settings.resetDeleting')}
+            </AlertDialogTitle>
+            <div className="flex justify-center py-4">
+              <Loader2 size={32} className="text-red-500 animate-spin" />
+            </div>
+          </>
+        )}
+        {step === 'failed' && (
+          <>
+            <AlertDialogTitle className="text-lg font-bold text-white text-center mb-2">
+              {t('settings.resetConfirmFinalTitle')}
+            </AlertDialogTitle>
+            <AlertDialogDescription className="text-sm text-red-300 text-center leading-relaxed mb-2">
+              {t('settings.resetFailed')}
+            </AlertDialogDescription>
+            {errorMsg && (
+              <p className="text-xs text-gray-500 text-center mb-4 font-mono break-all">{errorMsg}</p>
+            )}
+            <div className="flex flex-col gap-2">
+              <Button variant="danger" onClick={handleFinalConfirm} block>
+                {t('common.retry') ?? 'Erneut versuchen'}
+              </Button>
+              <AlertDialogCancel asChild>
+                <Button variant="secondary" block className="border border-gray-700">
+                  {t('common.cancel')}
+                </Button>
+              </AlertDialogCancel>
+            </div>
+          </>
+        )}
+      </CenteredAlertDialog>
+    </>
+  );
+}
+
+function DeleteRowLocalDelete({ t }: { t: (key: string, opts?: Record<string, unknown>) => string }) {
+  const [open, setOpen] = useState(false);
+  const [busy, setBusy] = useState(false);
+
+  const handleConfirm = async () => {
+    setBusy(true);
+    await wipeLocalCacheKeepIdentity();
+    window.location.reload();
+  };
+
+  return (
+    <>
+      <button
+        onClick={() => setOpen(true)}
+        className="w-full flex items-center justify-between p-4 hover:bg-amber-500/10 transition-colors border-b border-gray-700/50 last:border-0 text-left"
+      >
+        <div className="flex items-center gap-3">
+          <HardDrive size={16} className="text-amber-400" />
+          <div className="flex flex-col">
+            <span className="text-sm text-amber-400">{t('settings.localDeleteAction')}</span>
+            <span className="text-xs text-gray-500">{t('settings.localDeleteHint')}</span>
+          </div>
+        </div>
+        <Trash2 size={16} className="text-amber-400" aria-hidden="true" />
+      </button>
+
+      <CenteredAlertDialog open={open} onOpenChange={(next) => { if (!busy) setOpen(next); }}>
+        <div className="flex justify-center mb-4">
+          <div className="bg-amber-500/15 p-4 rounded-2xl">
+            <HardDrive size={32} className="text-amber-500" />
+          </div>
+        </div>
+        {!busy ? (
+          <>
+            <AlertDialogTitle className="text-lg font-bold text-white text-center mb-2">
+              {t('settings.localDeleteConfirmTitle')}
+            </AlertDialogTitle>
+            <AlertDialogDescription className="text-sm text-gray-400 text-center leading-relaxed mb-6">
+              {t('settings.localDeleteConfirmDesc')}
+            </AlertDialogDescription>
+            <div className="flex flex-col gap-2">
+              <button
+                onClick={handleConfirm}
+                className="w-full bg-amber-600 hover:bg-amber-500 text-white font-semibold py-3 px-4 rounded-xl transition-colors"
+              >
+                {t('settings.localDeleteConfirmBtn')}
+              </button>
+              <AlertDialogCancel asChild>
+                <button className="w-full bg-gray-800 hover:bg-gray-700 text-white font-medium py-3 px-4 rounded-xl transition-colors border border-gray-700">
+                  {t('common.cancel')}
+                </button>
+              </AlertDialogCancel>
+            </div>
+          </>
+        ) : (
+          <>
+            <AlertDialogTitle className="text-lg font-bold text-white text-center mb-2">
+              {t('settings.localDeleteRunning')}
+            </AlertDialogTitle>
+            <div className="flex justify-center py-4">
+              <Loader2 size={32} className="text-amber-500 animate-spin" />
+            </div>
+          </>
+        )}
+      </CenteredAlertDialog>
+    </>
   );
 }
