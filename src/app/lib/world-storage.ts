@@ -403,7 +403,10 @@ export function saveSettings(patch: Partial<WorldSettings>): void {
   const current = loadWorldSettings();
   internalSaveSettings({
     displayMode: patch.displayMode ?? current.displayMode,
-    startEntityId: patch.startEntityId !== undefined ? patch.startEntityId : current.startEntityId,
+    // `'startEntityId' in patch` unterscheidet "Schlüssel nicht im Patch" von
+    // "Schlüssel mit explizitem undefined" — letzteres ist der Reset auf Default
+    // ("Aus — zeige erst die Auswahl") und muss erhalten bleiben.
+    startEntityId: "startEntityId" in patch ? patch.startEntityId : current.startEntityId,
     updatedAt: nowIso(),
   });
 }
