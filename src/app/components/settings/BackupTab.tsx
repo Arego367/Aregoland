@@ -3,8 +3,15 @@ import { useTranslation } from "react-i18next";
 import {
   Cloud, AlertTriangle, Check, HardDrive, Download, Upload, Lock, FileText,
   RefreshCw, ChevronRight, Loader2, Server, MonitorSmartphone, FolderOpen, X,
+  ShieldCheck, Fingerprint, Smartphone, Users,
 } from "lucide-react";
-import { loadIdentity } from "@/app/auth/identity";
+import {
+  loadIdentity,
+  recoverByEudiHash, addThisDeviceToEudi, replaceDeviceOnEudi,
+  defaultDeviceName, shouldUseAndroidKeystore,
+  type RecoverFoundResult, type LinkedDevice,
+} from "@/app/auth/identity";
+import { isWebAuthnAvailable } from "@/app/auth/crypto";
 import {
   getBackupPreview, getBackupScenario,
   createEncryptedBackup, downloadBackup,
@@ -27,7 +34,7 @@ interface Props {
   onOpenSearch: () => void;
 }
 
-type View = 'main' | 'backup-export' | 'backup-import' | 'gdpr-import';
+type View = 'main' | 'backup-export' | 'backup-import' | 'eudi-recovery' | 'gdpr-import';
 
 export default function BackupTab({ onBack, onOpenProfile, onOpenQRCode, onOpenSettings, onOpenHelp, onOpenSearch }: Props) {
   const { t } = useTranslation();
@@ -35,8 +42,9 @@ export default function BackupTab({ onBack, onOpenProfile, onOpenQRCode, onOpenS
 
   const subHeaderProps = { onOpenProfile, onOpenQRCode, onOpenSettings, onOpenHelp, onOpenSearch };
 
-  if (view === 'backup-export') return <BackupExportView onBack={() => setView('main')} t={t} {...subHeaderProps} />;
-  if (view === 'backup-import') return <BackupImportView onBack={() => setView('main')} t={t} {...subHeaderProps} />;
+  if (view === 'backup-export')  return <BackupExportView onBack={() => setView('main')} t={t} {...subHeaderProps} />;
+  if (view === 'backup-import')  return <BackupImportView onBack={() => setView('main')} t={t} {...subHeaderProps} />;
+  if (view === 'eudi-recovery')  return <EudiRecoveryView onBack={() => setView('main')} t={t} {...subHeaderProps} />;
   if (view === 'gdpr-import')    return <GdprImportView   onBack={() => setView('main')} t={t} {...subHeaderProps} />;
 
   return <BackupMain onBack={onBack} onOpenView={setView} t={t} {...subHeaderProps} />;
@@ -91,6 +99,21 @@ function BackupMain({ onBack, onOpenView, t, onOpenProfile, onOpenQRCode, onOpen
                   <div className="text-left">
                     <span className="text-sm font-medium block">{t('settings.backupImportTitle')}</span>
                     <span className="text-xs text-gray-500">{t('settings.backupImportDesc')}</span>
+                  </div>
+                </div>
+                <ChevronRight size={18} className="text-gray-500" aria-hidden="true" />
+              </button>
+
+              <button
+                onClick={() => onOpenView('eudi-recovery')}
+                className="w-full flex items-center justify-between p-4 hover:bg-gray-800 transition-colors min-h-[44px]"
+                aria-label={t('settings.eudiRecoveryTitle')}
+              >
+                <div className="flex items-center gap-3">
+                  <ShieldCheck size={18} className="text-blue-400" aria-hidden="true" />
+                  <div className="text-left">
+                    <span className="text-sm font-medium block">{t('settings.eudiRecoveryTitle')}</span>
+                    <span className="text-xs text-gray-500">{t('settings.eudiRecoveryDesc')}</span>
                   </div>
                 </div>
                 <ChevronRight size={18} className="text-gray-500" aria-hidden="true" />
@@ -456,6 +479,214 @@ function BackupImportView({ onBack, t, onOpenProfile, onOpenQRCode, onOpenSettin
                 </div>
               )}
             </>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function EudiRecoveryView({ onBack, t, onOpenProfile, onOpenQRCode, onOpenSettings, onOpenHelp, onOpenSearch }: {
+  onBack: () => void;
+  t: (key: string, opts?: Record<string, unknown>) => string;
+  onOpenProfile: () => void; onOpenQRCode: () => void; onOpenSettings: () => void; onOpenHelp?: () => void; onOpenSearch: () => void;
+}) {
+  const [eudiHash, setEudiHash] = useState('');
+  const [recovering, setRecovering] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [existing, setExisting] = useState<RecoverFoundResult | null>(null);
+  const [decisionPending, setDecisionPending] = useState(false);
+  const [decisionError, setDecisionError] = useState<string | null>(null);
+  const androidKeystoreAuto = useMemo(() => shouldUseAndroidKeystore(), []);
+  const webauthnAvailable = useMemo(() => isWebAuthnAvailable() && !androidKeystoreAuto, [androidKeystoreAuto]);
+  const [useHardwareKey, setUseHardwareKey] = useState(false);
+
+  const handleRecover = async () => {
+    if (!eudiHash.trim() || recovering) return;
+    setError(null);
+    setExisting(null);
+    setDecisionError(null);
+    setRecovering(true);
+    try {
+      const result = await recoverByEudiHash(eudiHash.trim());
+      if (result.found) {
+        setExisting(result.existing);
+      } else {
+        setError(t('welcome.eudiHashNotFound'));
+      }
+    } catch {
+      setError(t('welcome.eudiHashError'));
+    } finally {
+      setRecovering(false);
+    }
+  };
+
+  const handleAddDevice = async () => {
+    if (!existing || decisionPending) return;
+    setDecisionError(null);
+    setDecisionPending(true);
+    try {
+      await addThisDeviceToEudi(eudiHash.trim(), existing, defaultDeviceName(), { hardware: useHardwareKey });
+      window.location.reload();
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : '';
+      if (msg === 'webauthn_cancelled') setDecisionError(t('settings.eudiRecoveryHardwareCancelled'));
+      else setDecisionError(t('welcome.eudiHashError'));
+      setDecisionPending(false);
+    }
+  };
+
+  const handleReplaceDevice = async (target: LinkedDevice) => {
+    if (!existing || decisionPending) return;
+    setDecisionError(null);
+    setDecisionPending(true);
+    try {
+      await replaceDeviceOnEudi(eudiHash.trim(), existing, target.aregolandId, defaultDeviceName(), { hardware: useHardwareKey });
+      window.location.reload();
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : '';
+      if (msg === 'webauthn_cancelled') setDecisionError(t('settings.eudiRecoveryHardwareCancelled'));
+      else setDecisionError(t('welcome.eudiHashError'));
+      setDecisionPending(false);
+    }
+  };
+
+  return (
+    <div className="flex flex-col h-screen w-full bg-gray-900 text-white font-sans">
+      <AppHeader
+        title={t('settings.eudiRecoveryTitle')}
+        onBack={onBack}
+        onOpenProfile={onOpenProfile}
+        onOpenQRCode={onOpenQRCode}
+        onOpenSettings={onOpenSettings}
+        onOpenHelp={onOpenHelp}
+        search={{ onToggle: onOpenSearch, active: false, label: t('settings.searchToggle') }}
+      />
+      <div className="flex-1 overflow-y-auto p-4">
+        <div className="space-y-6 max-w-lg mx-auto">
+          <SettingsCard className="space-y-3">
+            <div className="flex items-start gap-3">
+              <div className="p-2 bg-blue-500/20 rounded-lg shrink-0">
+                <ShieldCheck size={20} className="text-blue-400" aria-hidden="true" />
+              </div>
+              <div className="space-y-2">
+                <p className="text-sm text-gray-300 leading-relaxed">{t('welcome.eudiRestoreInfo')}</p>
+                <p className="text-xs text-gray-500 leading-relaxed">{t('welcome.eudiRestoreHint')}</p>
+              </div>
+            </div>
+          </SettingsCard>
+
+          {!existing && (
+            <SettingsCard className="space-y-3">
+              <label htmlFor="eudi-hash-input" className="text-xs text-gray-400 uppercase tracking-wider">
+                {t('settings.eudiRecoveryHashLabel')}
+              </label>
+              <input
+                id="eudi-hash-input"
+                type="text"
+                value={eudiHash}
+                onChange={(e) => { setEudiHash(e.target.value); setError(null); }}
+                placeholder={t('welcome.eudiHashPlaceholder')}
+                className="w-full bg-gray-700/50 border border-gray-600 rounded-xl px-4 py-2.5 text-sm placeholder-gray-500 focus:outline-none focus:border-blue-500"
+              />
+              {error && <p className="text-xs text-red-400" role="alert">{error}</p>}
+              <Button
+                onClick={handleRecover}
+                disabled={!eudiHash.trim() || recovering}
+                block
+              >
+                {recovering ? (
+                  <><Loader2 size={18} className="animate-spin" aria-hidden="true" /> {t('welcome.recovering')}</>
+                ) : (
+                  <><ShieldCheck size={18} aria-hidden="true" /> {t('welcome.restoreAccount')}</>
+                )}
+              </Button>
+            </SettingsCard>
+          )}
+
+          {existing && (
+            <SettingsCard className="space-y-4">
+              <div className="flex gap-3">
+                <Users size={20} className="text-blue-400 shrink-0 mt-0.5" aria-hidden="true" />
+                <div className="space-y-1">
+                  <p className="text-sm font-medium text-white">
+                    {t('settings.eudiRecoveryLinkedCount', { count: existing.linkedIdentities.filter(d => !d.isSeparated).length })}
+                  </p>
+                  <p className="text-xs text-gray-400">{t('settings.eudiRecoveryLinkedHint')}</p>
+                </div>
+              </div>
+
+              {androidKeystoreAuto && (
+                <div className="w-full px-3 py-2.5 rounded-xl border border-green-500/40 bg-green-500/10 flex items-start gap-2.5">
+                  <Fingerprint size={16} className="shrink-0 mt-0.5 text-green-400" aria-hidden="true" />
+                  <div className="flex-1 min-w-0">
+                    <p className="text-sm font-medium text-white">{t('settings.eudiRecoveryHardwareActive')}</p>
+                    <p className="text-xs text-gray-300 leading-relaxed">{t('settings.eudiRecoveryHardwareActiveDesc')}</p>
+                  </div>
+                </div>
+              )}
+
+              {webauthnAvailable && (
+                <button
+                  type="button"
+                  onClick={() => setUseHardwareKey(v => !v)}
+                  className={`w-full px-3 py-2.5 rounded-xl border transition-colors flex items-start gap-2.5 text-left min-h-[44px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${useHardwareKey ? 'border-green-500/50 bg-green-500/10' : 'border-gray-700 bg-gray-900/40 hover:bg-gray-900/70'}`}
+                  aria-pressed={useHardwareKey}
+                  disabled={decisionPending}
+                >
+                  <Fingerprint size={16} className={`shrink-0 mt-0.5 ${useHardwareKey ? 'text-green-400' : 'text-gray-400'}`} aria-hidden="true" />
+                  <div className="flex-1 min-w-0">
+                    <p className="text-sm font-medium text-white">{t('settings.eudiRecoveryUseHardware')}</p>
+                    <p className="text-xs text-gray-400 leading-relaxed">{t('settings.eudiRecoveryUseHardwareDesc')}</p>
+                  </div>
+                  <span className={`shrink-0 h-4 w-4 mt-1 rounded border ${useHardwareKey ? 'bg-green-500 border-green-500' : 'border-gray-600'} flex items-center justify-center`} aria-hidden="true">
+                    {useHardwareKey && <Check size={11} className="text-white" />}
+                  </span>
+                </button>
+              )}
+
+              <Button onClick={handleAddDevice} disabled={decisionPending} block>
+                {decisionPending ? <Loader2 size={16} className="animate-spin" aria-hidden="true" /> : <Smartphone size={16} aria-hidden="true" />}
+                {t('settings.eudiRecoveryAddDevice')}
+              </Button>
+
+              <div className="pt-2 border-t border-gray-700/60 space-y-2">
+                <p className="text-xs text-gray-500 uppercase tracking-wider px-1">{t('settings.eudiRecoveryReplaceTitle')}</p>
+                {existing.linkedIdentities.filter(d => !d.isSeparated).map(device => (
+                  <button
+                    key={device.aregolandId}
+                    onClick={() => handleReplaceDevice(device)}
+                    disabled={decisionPending}
+                    className="w-full text-left bg-gray-900/60 hover:bg-gray-900 disabled:opacity-40 border border-gray-700/50 rounded-xl px-4 py-3 flex items-center gap-3 min-h-[44px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+                  >
+                    <Smartphone size={16} className={device.online ? 'text-green-400' : 'text-gray-500'} aria-hidden="true" />
+                    <div className="flex-1 min-w-0">
+                      <p className="text-sm text-white truncate">
+                        {device.deviceName?.trim() || t('settings.eudiRecoveryDeviceFallback', { suffix: device.aregolandId.slice(-8) })}
+                        {device.isPrimary && <span className="text-xs text-amber-400 ml-2">{t('settings.eudiRecoveryDevicePrimary')}</span>}
+                      </p>
+                      <p className="text-xs text-gray-500">
+                        {device.online
+                          ? t('settings.eudiRecoveryDeviceOnline')
+                          : t('settings.eudiRecoveryDeviceLastSeen', { date: new Date(device.lastSeenAt).toLocaleDateString('de-DE') })}
+                      </p>
+                    </div>
+                  </button>
+                ))}
+              </div>
+
+              {decisionError && <p className="text-sm text-red-400" role="alert">{decisionError}</p>}
+
+              <Button
+                variant="ghost"
+                onClick={() => { setExisting(null); setDecisionError(null); }}
+                block
+                className="text-gray-400"
+                disabled={decisionPending}
+              >
+                {t('common.cancel')}
+              </Button>
+            </SettingsCard>
           )}
         </div>
       </div>

@@ -30,7 +30,8 @@ interface QRCodeScreenProps {
  *                  schließt eine Kollision mit Base64 aus, deshalb steht dieser Test ganz vorne.
  *
  *  - "recovery"    Wiederherstellungs-QR — Base64(JSON) mit privateKeyJwk. Wird hier NICHT
- *                  importiert (Recovery läuft im WelcomeScreen), aber sicher abgefangen,
+ *                  importiert (Recovery läuft in Mein Konto → Privatsphäre & Sicherheit →
+ *                  Backup & Wiederherstellung, Aufgabe 19), aber sicher abgefangen,
  *                  damit private Schlüssel niemals als Roh-Text auf dem Schirm landen.
  *
  *  - "contact"     Kontakt-QR — Base64(JSON({v:1, aregolandId, displayName, publicKeyJwk, exp, n})).

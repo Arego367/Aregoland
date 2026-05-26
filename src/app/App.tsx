@@ -6,8 +6,6 @@ import "@/app/lib/legacy-storage-migration";
 import { AppErrorBoundary } from "@/app/components/AppErrorBoundary";
 import AppToast, { type AppToastInfo } from "@/app/components/AppToast";
 import IncomingCallBanner, { type IncomingCallInfo } from "@/app/components/IncomingCallBanner";
-import BetaWelcomeToast from "@/app/components/BetaWelcomeToast";
-import WelcomeScreen from "@/app/components/WelcomeScreen";
 import PhotoBackupOnboardingPrompt from "@/app/components/PhotoBackupOnboardingPrompt";
 import ProfileScreen from "@/app/components/ProfileScreen";
 import QRCodeScreen from "@/app/components/QRCodeScreen";
@@ -89,11 +87,7 @@ import { useInboxListener } from "@/app/hooks/use-inbox-listener";
 import { useP2PHandlers } from "@/app/hooks/use-p2p-handlers";
 
 export default function App() {
-  const [currentScreen, setCurrentScreen] = useState<"welcome" | "dashboard" | "profile" | "qrcode" | "settings" | "help" | "childProfile" | "menschen" | "spaces" | "discover" | "world" | "chatConversation" | "groupProfile" | "cloud" | "calendar" | "weather">(() => {
-    // Sofort prüfen ob Identity existiert — kein Flash zum WelcomeScreen
-    const hasIdentity = !!localStorage.getItem("aregoland_identity");
-    return hasIdentity ? "dashboard" : "welcome";
-  });
+  const [currentScreen, setCurrentScreen] = useState<"dashboard" | "profile" | "qrcode" | "settings" | "help" | "childProfile" | "menschen" | "spaces" | "discover" | "world" | "chatConversation" | "groupProfile" | "cloud" | "calendar" | "weather">("dashboard");
   const [returnTo, setReturnTo] = useState<"dashboard" | "menschen" | "spaces" | "calendar" | "discover" | "world" | "cloud" | "weather">("dashboard");
   const [qrCodeMode, setQrCodeMode] = useState<"display" | "scan">("display");
   const [activeChatData, setActiveChatData] = useState<{ id: string; name: string; avatarUrl: string; isGroup: boolean; roomId: string } | null>(null);
@@ -216,13 +210,6 @@ export default function App() {
       } catch {}
     }
   }, [manager, updateContactStatus]);
-
-  // Einmaliger Beta-Willkommens-Toast
-  const [showBetaWelcome, setShowBetaWelcome] = useState(false);
-  const dismissBetaWelcome = useCallback(() => {
-    setShowBetaWelcome(false);
-    sessionStorage.setItem('aregoland_beta_welcome_seen', 'true');
-  }, []);
 
   // ── P2P-Manager-Callbacks registrieren ─────────────────────────────────────
   // P2P-Messages, Calls, Calendar-Invites, Tasks, Groups, Contact-Discover/-Removed.
@@ -382,11 +369,22 @@ export default function App() {
     return () => { cancelled = true; };
   }, []);
 
-  // Beim Start prüfen ob bereits eine Identität existiert → direkt zum Startscreen
-  // Server ist die einzige Wahrheitsquelle — /whoami überschreibt lokale Daten
+  // Beim Start: Identität laden oder silent erzeugen, dann Sync starten.
+  // Aufgabe 19 — kein Welcome-Screen mehr; Erst-Identität entsteht ohne UI-Schritt.
   useEffect(() => {
-    const existing = loadIdentity();
-    if (existing) {
+    let cancelled = false;
+    (async () => {
+      let existing = loadIdentity();
+      if (!existing) {
+        try {
+          existing = await createIdentity("");
+        } catch (err) {
+          console.error('Silent-Identitäts-Erstellung fehlgeschlagen:', err);
+          return;
+        }
+      }
+      if (cancelled) return;
+
       setIdentity(existing);
       // Multi-Profile (1070 Sub c): Legacy-Konto als „Persönlich"-Profil registrieren wenn noch keine Profil-Meta da ist.
       const profiles = ensureProfilesInitialized(existing.aregolandId);
@@ -427,7 +425,7 @@ export default function App() {
       // Multi-Device-Sync starten (1070 Sub b) — verteilt Kontakte/Blocklist P2P
       // an alle anderen verknüpften Geräte unter demselben EUDI-Hash.
       startDeviceSync().then(() => { initContactSync(); initCalendarSync(); initTasksSync(); initCloudFileSync(); initWorldSync(); }).catch(() => {});
-    ensureWorldSeeded();
+      ensureWorldSeeded();
 
       // Auth passiert jetzt per WebSocket-Handshake, nicht per HTTP
       const saved = localStorage.getItem("aregoland_start_screen");
@@ -449,19 +447,9 @@ export default function App() {
       } else {
         setCurrentScreen("dashboard");
       }
-    }
+    })();
+    return () => { cancelled = true; };
   }, []);
-
-  // Identitaets-Guard: WelcomeScreen darf NIE sichtbar sein wenn lokal eine Identitaet existiert.
-  // Schuetzt vor Identitaetsverlust durch fehlerhafte Navigation (z.B. Zurueck aus FSK-Verifizierung).
-  useEffect(() => {
-    if (currentScreen !== "welcome") return;
-    const stored = loadIdentity();
-    if (!stored) return;
-    if (!identity) setIdentity(stored);
-    setCurrentScreen("dashboard");
-    setReturnTo("dashboard");
-  }, [currentScreen, identity]);
 
   // 1228b: Foto-Backup-Manager binden (No-Op im Browser). Hört auf den
   // MediaStore-Observer der nativen Hülle und schiebt neue Aufnahmen durch
@@ -471,13 +459,6 @@ export default function App() {
     const cleanup = initPhotoBackupManager(identity);
     return () => cleanup();
   }, [identity?.aregolandId]);
-
-  // Beta-Willkommens-Toast nach Login anzeigen (einmalig)
-  useEffect(() => {
-    if (identity && sessionStorage.getItem('aregoland_beta_welcome_seen') !== 'true') {
-      setShowBetaWelcome(true);
-    }
-  }, [identity]);
 
   // ── Persistenter Inbox-Listener + Online-Presence ─────────────────────────
   useInboxListener({
@@ -497,65 +478,19 @@ export default function App() {
 
   // ── Navigation ─────────────────────────────────────────────────────────────
 
-  const handleGetStarted = async () => {
-    let existing = loadIdentity();
-    if (!existing) {
-      // 1258a: Identität wird im Hintergrund mit Software-Schlüssel und leerem
-      // Anzeigename erstellt — den Namen setzt der Nutzer später unter
-      // Einstellungen → Profil. Kein Multi-Step, kein Hardware-Opt-in.
-      try {
-        existing = await createIdentity("");
-      } catch (err) {
-        console.error('Identitäts-Erstellung fehlgeschlagen:', err);
-        return;
-      }
-    }
-    setIdentity(existing);
-    setFskStatus(loadFsk());
-    startDeviceSync().then(() => { initContactSync(); initCalendarSync(); initTasksSync(); initCloudFileSync(); initWorldSync(); }).catch(() => {});
-    ensureWorldSeeded();
-    const saved = localStorage.getItem("aregoland_start_screen");
-    const screenMap: Record<string, string> = {
-      community: "spaces",
-      chatList: "menschen",
-      chats: "menschen",
-      people: "menschen",
-      contacts: "menschen",
-      calls: "menschen",
-    };
-    const mapped = screenMap[saved ?? ""] ?? saved;
-    if (mapped && mapped !== saved) localStorage.setItem("aregoland_start_screen", mapped);
-    const validScreens = ["dashboard", "menschen", "calendar", "spaces", "discover", "world", "cloud"];
-    if (mapped && validScreens.includes(mapped)) {
-      setCurrentScreen(mapped as any);
-      setReturnTo("dashboard");
-    } else {
-      setCurrentScreen("dashboard");
-      setReturnTo("dashboard");
-    }
-  };
-
-  // Aufgabe 1137a: Auto-Reset bei „ID nicht (mehr) bekannt". Wird vom
-  // WS-`account_deleted`-Event, vom WS-`auth_error: account_deleted` und vom
-  // HTTP 410 auf /whoami getriggert. Idempotent — mehrfaches Auslösen schadet
-  // nicht (Lokal-Wipe ist re-entrant, Welcome-Screen ist Stable-State).
+  // Aufgabe 1137a / Aufgabe 19: Auto-Reset bei „ID nicht (mehr) bekannt".
+  // Wird vom WS-`account_deleted`-Event, vom WS-`auth_error: account_deleted`
+  // und vom HTTP 410 auf /whoami getriggert. Identität wird lokal gelöscht,
+  // anschließend `window.location.reload()` — der Mount-Effect erzeugt
+  // die neue Identität silent. Kein Welcome-Screen mehr.
   const autoResetTriggered = useRef(false);
   const triggerAccountAutoReset = useCallback(async () => {
     if (autoResetTriggered.current) return;
     autoResetTriggered.current = true;
-    let toastText = 'Dieses Konto wurde gelöscht — App wird zurückgesetzt.';
-    try {
-      const { default: i18n } = await import('@/i18n/i18n');
-      toastText = i18n.t('settings.accountAutoResetToast');
-    } catch {}
-    setToast({ text: toastText, type: 'warning' });
     try { (window as any).__aregolandWs?.close?.(); } catch {}
     try { manager.disconnectAll(); } catch {}
     await wipeLocalAccount();
-    setContactStatusMap({});
-    setTotalUnread(0);
-    setIdentity(null);
-    setCurrentScreen("welcome");
+    window.location.reload();
   }, [manager]);
 
   const navigateTo = (screen: "profile" | "qrcode" | "settings" | "help") => {
@@ -909,10 +844,6 @@ export default function App() {
           }}
         />
       )}
-      {currentScreen === "welcome" && (
-        <WelcomeScreen onGetStarted={handleGetStarted} />
-      )}
-
       {currentScreen === "dashboard" && (
         <DashboardScreen
           chatUnreadCount={totalUnread}
@@ -1013,22 +944,18 @@ export default function App() {
           onOpenQRCode={() => navigateTo("qrcode")}
           onOpenHelp={openHelp}
           onResetAccount={() => {
+            // Aufgabe 19: Konto-Reset wipet alles und lädt neu — der Mount-Effect
+            // erzeugt anschließend silent eine neue Identität.
             manager.disconnectAll();
-            // Alles komplett leeren — kein einziger Wert darf übrig bleiben
             localStorage.clear();
             sessionStorage.clear();
-            // IndexedDB komplett löschen
             if (indexedDB.databases) {
               indexedDB.databases().then(dbs => { for (const db of dbs) { if (db.name) indexedDB.deleteDatabase(db.name); } });
             }
-            // Caches leeren (Service Worker)
             if (caches) {
               caches.keys().then(names => { for (const name of names) caches.delete(name); });
             }
-            setContactStatusMap({});
-            setTotalUnread(0);
-            setIdentity(null);
-            setCurrentScreen("welcome");
+            window.location.reload();
           }}
         />
       )}
@@ -1345,13 +1272,6 @@ export default function App() {
         incomingCall={incomingCall}
         onAccept={acceptIncomingCall}
         onReject={rejectIncomingCall}
-      />
-
-      {/* Beta-Willkommens-Toast (einmalig) */}
-      <BetaWelcomeToast
-        show={showBetaWelcome}
-        onDismiss={dismissBetaWelcome}
-        onOpenSupport={openSupport}
       />
 
       {/* 1228b: Foto-Backup-Onboarding-Prompt — einmalig pro Identity, nur
