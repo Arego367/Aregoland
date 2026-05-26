@@ -545,7 +545,7 @@ async function initDb() {
       deleted_at   TEXT NOT NULL
     )
   `);
-  // Aufgabe 1138: deletion_reason ('manual' | 'auto_cleanup' | 'theft') auf der
+  // Aufgabe 1138: deletion_reason ('manual' | 'auto_cleanup' | 'unpaid') auf der
   // Tombstone-Zeile. Wird im computeStatsSnapshot nicht direkt ausgewertet
   // (Counter sitzen in lifetime_counters), erleichtert aber forensische Checks.
   try { db.run(`ALTER TABLE deleted_aregoland_ids ADD COLUMN deletion_reason TEXT DEFAULT NULL`); } catch {}
@@ -1378,7 +1378,7 @@ async function purgeSingleAregolandId(aregolandId, { reason = 'unknown' } = {}) 
   // stuft weiter oder löscht nach 60 Tagen. Pay-Tick überspringt diese Räume
   // (paid_until eingefroren). Server kennt heirOrder + Mitglieder nicht (P2P)
   // — die Clients entscheiden lokal anhand des current_heir_index.
-  // Bei anderen reasons (manual, theft, auto_cleanup) gehen die Räume wie
+  // Bei anderen reasons (manual, auto_cleanup) gehen die Räume wie
   // bisher direkt mit weg — das ist die User-/System-bewusste Entscheidung,
   // den Account vollständig loszuwerden, da soll auch nichts hängenbleiben.
   if (reason === 'unpaid') {
@@ -1464,14 +1464,13 @@ async function purgeSingleAregolandId(aregolandId, { reason = 'unknown' } = {}) 
   } catch {}
 
   // Aufgabe 1138: Lifetime-Counter für Transparenz-Stats.
-  // 'theft' wird unter 'manuell zurückgesetzt' subsummiert (User-initiierte Aktion).
   // 'unpaid' (Aufgabe 1168 Sub b) bekommt einen eigenen Bucket, damit die 1138-Karte
   // sauber zwischen Inaktivitäts- und Zahlungs-Lösch unterscheiden kann.
   if (reason === 'auto_cleanup') {
     bumpLifetimeCounter('aregoland_ids_deleted_auto', 1);
   } else if (reason === 'unpaid') {
     bumpLifetimeCounter('aregoland_ids_deleted_unpaid', 1);
-  } else if (reason === 'manual' || reason === 'theft') {
+  } else if (reason === 'manual') {
     bumpLifetimeCounter('aregoland_ids_deleted_manual', 1);
   }
 
