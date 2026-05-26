@@ -213,5 +213,8 @@ function entityLabel(
   if (entity.kind === "list" && entity.builtin === "forLater") {
     return t("world.forLater.title");
   }
+  if (entity.kind === "list" && entity.builtin === "myHouses") {
+    return t("world.myHouses.title");
+  }
   return entity.name || t(entity.kind === "filter" ? "world.filterDefaultName" : "world.listDefaultName");
 }

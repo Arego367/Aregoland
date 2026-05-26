@@ -4,6 +4,7 @@ import {
   Bookmark,
   Filter as FilterIcon,
   Globe,
+  Home,
 } from "lucide-react";
 import AppHeader from "./AppHeader";
 import SettingsCard from "./SettingsCard";
@@ -80,7 +81,8 @@ export default function WorldScreen({
     };
   }, []);
 
-  const builtinList = useMemo(() => lists.find((l) => l.builtin === "forLater"), [lists]);
+  const forLaterList = useMemo(() => lists.find((l) => l.builtin === "forLater"), [lists]);
+  const myHousesList = useMemo(() => lists.find((l) => l.builtin === "myHouses"), [lists]);
   const customLists = useMemo(() => lists.filter((l) => !l.builtin), [lists]);
   const everythingEmpty = filters.length === 0 && customLists.length === 0;
 
@@ -169,23 +171,35 @@ export default function WorldScreen({
                 title={t("world.sectionLists")}
               >
                 <div className="space-y-2">
-                  {builtinList && (
+                  {forLaterList && (
                     <EntityCard
-                      key={builtinList.id}
+                      key={forLaterList.id}
                       icon={<Bookmark size={22} aria-hidden="true" />}
-                      gradient={builtinList.gradient}
+                      gradient={forLaterList.gradient}
                       title={t("world.forLater.title")}
                       subtitle={
-                        builtinList.itemIds.length > 0
-                          ? t("world.itemCount", { count: builtinList.itemIds.length })
+                        forLaterList.itemIds.length > 0
+                          ? t("world.itemCount", { count: forLaterList.itemIds.length })
                           : t("world.forLater.empty")
                       }
-                      onClick={() => openEntity(builtinList)}
+                      onClick={() => openEntity(forLaterList)}
                       ariaLabel={t("world.openListAria", { name: t("world.forLater.title") })}
                       // Für-später ist nicht bearbeitbar
                     />
                   )}
-                  {customLists.length === 0 && !builtinList && (
+                  {myHousesList && (
+                    <EntityCard
+                      key={myHousesList.id}
+                      icon={<Home size={22} aria-hidden="true" />}
+                      gradient={myHousesList.gradient}
+                      title={t("world.myHouses.title")}
+                      subtitle={t("world.myHouses.subtitle")}
+                      onClick={() => openEntity(myHousesList)}
+                      ariaLabel={t("world.openListAria", { name: t("world.myHouses.title") })}
+                      // Meine Häuser ist nicht bearbeitbar
+                    />
+                  )}
+                  {customLists.length === 0 && !forLaterList && !myHousesList && (
                     <SectionEmpty text={t("world.sectionListsEmpty")} />
                   )}
                   {customLists.map((l) => (

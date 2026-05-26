@@ -36,6 +36,7 @@ const SETTINGS_KEY = "aregoland_world_settings";
 // ── Defaults ─────────────────────────────────────────────────────────────────
 
 const FOR_LATER_ID = "world-list-for-later";
+const MY_HOUSES_ID = "world-list-my-houses";
 
 function nowIso(): string {
   return new Date().toISOString();
@@ -66,6 +67,29 @@ export function buildForLaterList(): WorldList {
     icon: "Bookmark",
     gradient: "from-emerald-500 to-teal-500",
     builtin: "forLater",
+    sort: "newest",
+    contentTypes: [],
+    hideSeen: false,
+    itemIds: [],
+    createdAt: epochIso(),
+    updatedAt: epochIso(),
+  };
+}
+
+/**
+ * Eingebaute Meine-Häuser-Liste. Aggregiert Posts/News/Aktivitäten aus
+ * Räumen, denen der Nutzer beigetreten ist. Nicht löschbar, nicht
+ * umbenennbar, kein Filter-Editor. `itemIds` bleibt leer — Inhalt wird
+ * dynamisch beim Öffnen aus der Raum-Aktivitäts-Schicht gezogen (Welle 2).
+ */
+export function buildMyHousesList(): WorldList {
+  return {
+    id: MY_HOUSES_ID,
+    kind: "list",
+    name: "", // Anzeige-Name kommt aus i18n (`world.myHouses.title`)
+    icon: "Home",
+    gradient: "from-sky-500 to-indigo-500",
+    builtin: "myHouses",
     sort: "newest",
     contentTypes: [],
     hideSeen: false,
@@ -196,12 +220,16 @@ export function internalRemoveFilter(filterId: string): boolean {
 
 export function listLists(): WorldList[] {
   const all = safeRead<WorldList>(LISTS_KEY);
-  // Sicherstellen, dass die Für-später-Liste immer vorhanden ist (lazy create).
+  // Sicherstellen, dass beide eingebaute Listen vorhanden sind (lazy create).
   const hasForLater = all.some((l) => l.builtin === "forLater");
-  if (!hasForLater) {
-    const builtin = buildForLaterList();
-    safeWrite(LISTS_KEY, [builtin, ...all]);
-    return [builtin, ...all];
+  const hasMyHouses = all.some((l) => l.builtin === "myHouses");
+  if (!hasForLater || !hasMyHouses) {
+    const prepended: WorldList[] = [];
+    if (!hasForLater) prepended.push(buildForLaterList());
+    if (!hasMyHouses) prepended.push(buildMyHousesList());
+    const next = [...prepended, ...all];
+    safeWrite(LISTS_KEY, next);
+    return next;
   }
   return all;
 }
@@ -214,12 +242,16 @@ export function findForLaterList(): WorldList {
   return listLists().find((l) => l.builtin === "forLater") ?? buildForLaterList();
 }
 
+export function findMyHousesList(): WorldList {
+  return listLists().find((l) => l.builtin === "myHouses") ?? buildMyHousesList();
+}
+
 export function internalSaveList(list: WorldList): boolean {
   const all = listLists();
   const idx = all.findIndex((l) => l.id === list.id);
   // Eingebaute Liste darf nicht umbenannt werden — Name-Override beim Speichern
-  if (idx >= 0 && all[idx].builtin === "forLater") {
-    list = { ...list, builtin: "forLater", name: all[idx].name };
+  if (idx >= 0 && all[idx].builtin) {
+    list = { ...list, builtin: all[idx].builtin, name: all[idx].name };
   }
   if (idx >= 0) {
     if (ts(all[idx].updatedAt) >= ts(list.updatedAt)) return false;
@@ -406,15 +438,17 @@ export function ensureWorldSeeded(): void {
 
 /**
  * Liefert die Liste aller Welt-Entitäten in der UI-Reihenfolge: zuerst alle
- * Filter (chronologisch nach Anlage), dann die eingebaute Für-später-Liste,
- * dann alle weiteren Listen.
+ * Filter (chronologisch nach Anlage), dann Für-später, dann Meine Häuser,
+ * dann alle Nutzer-Listen.
  */
 export function listEntities(): WorldEntity[] {
   const filters: WorldEntity[] = listFilters();
   const lists = listLists();
-  const builtin = lists.filter((l) => l.builtin === "forLater");
+  const forLater = lists.filter((l) => l.builtin === "forLater");
+  const myHouses = lists.filter((l) => l.builtin === "myHouses");
   const custom = lists.filter((l) => !l.builtin);
-  return [...filters, ...builtin, ...custom];
+  return [...filters, ...forLater, ...myHouses, ...custom];
 }
 
 export const WORLD_FOR_LATER_ID = FOR_LATER_ID;
+export const WORLD_MY_HOUSES_ID = MY_HOUSES_ID;

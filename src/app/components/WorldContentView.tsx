@@ -140,7 +140,13 @@ export default function WorldContentView({
   return (
     <div className="flex flex-col h-screen w-full bg-gray-900 text-white font-sans">
       <AppHeader
-        title={entity.kind === "list" && entity.builtin === "forLater" ? t("world.forLater.title") : entity.name}
+        title={
+          entity.kind === "list" && entity.builtin === "forLater"
+            ? t("world.forLater.title")
+            : entity.kind === "list" && entity.builtin === "myHouses"
+              ? t("world.myHouses.title")
+              : entity.name
+        }
         onBack={onBack}
         onOpenProfile={onOpenProfile}
         onOpenQRCode={onOpenQRCode}
@@ -249,7 +255,9 @@ function EmptyView({
           ? t("world.contentEmptyFilter")
           : entity.kind === "list" && entity.builtin === "forLater"
             ? t("world.contentEmptyForLater")
-            : t("world.contentEmptyList")}
+            : entity.kind === "list" && entity.builtin === "myHouses"
+              ? t("world.contentEmptyMyHouses")
+              : t("world.contentEmptyList")}
       </p>
     </SettingsCard>
   );

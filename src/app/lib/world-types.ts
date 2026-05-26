@@ -25,10 +25,12 @@ export type WorldSortMode = "newest" | "oldest" | "shortest" | "longest";
 export type WorldDisplayMode = "cards" | "rows" | "grid" | "list";
 
 /**
- * Eingebaute Sektionen, die nicht löschbar oder umbenennbar sind. Heute nur
- * `forLater` — die Für-später-Liste steht immer ganz oben unter LISTEN.
+ * Eingebaute Sektionen, die nicht löschbar oder umbenennbar sind. Reihenfolge
+ * unter LISTEN: `forLater` ganz oben, `myHouses` direkt darunter, dann
+ * Nutzer-Listen. `myHouses` aggregiert Posts/News/Aktivitäten aus Räumen,
+ * denen der Nutzer beigetreten ist — Inhalts-Bindung kommt mit Welle 2.
  */
-export type WorldBuiltinId = "forLater";
+export type WorldBuiltinId = "forLater" | "myHouses";
 
 /**
  * Aregoland-Welt-Filter. Aregoland filtert aus allen eingelieferten Inhalten

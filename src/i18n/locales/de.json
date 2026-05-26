@@ -1520,6 +1520,10 @@
       "title": "Für später",
       "empty": "noch leer — du kannst Inhalte mit ‚Für später' sammeln"
     },
+    "myHouses": {
+      "title": "Meine Häuser",
+      "subtitle": "Posts und News aus deinen Räumen"
+    },
     "filterEditorTitle": "Filter-Konfiguration",
     "filterEditorNew": "Neuer Filter",
     "filterEditorEdit": "Filter bearbeiten",
@@ -1593,6 +1597,7 @@
     "contentEmptyFilter": "Keine Inhalte für diesen Filter — vielleicht ist der Filter zu eng oder es liegt noch nichts vor.",
     "contentEmptyList": "Diese Liste ist leer. Tipp im Inhalt auf „Zu Liste“, um etwas reinzulegen.",
     "contentEmptyForLater": "Noch nichts für später. Tipp auf einem Inhalt auf „Für später“ — er landet hier.",
+    "contentEmptyMyHouses": "Hier landen Posts und Aktivitäten aus deinen Räumen, sobald die Anbindung steht. Heute noch leer.",
     "loading": "Wird geladen …",
     "actionForLater": "Für später",
     "actionAddToList": "Zu Liste",
