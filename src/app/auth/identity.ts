@@ -293,6 +293,17 @@ export async function createChildIdentity(
 
 const EUDI_HASH_KEY = "aregoland_eudi_hash";
 
+/**
+ * Erzeugt einen Kandidaten-EUDI-Hash in Form eines SHA-256-Hex-Strings
+ * (32 Random-Bytes → 64 Zeichen 0-9a-f). Solange das echte EUDI-Wallet
+ * noch nicht angebunden ist, würfelt die App den Hash selbst.
+ */
+export function generateEudiHashCandidate(): string {
+  const bytes = new Uint8Array(32);
+  crypto.getRandomValues(bytes);
+  return Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
+}
+
 /** Registriert einen EUDI-Hash fuer das aktuelle Konto und synchronisiert mit Server. */
 export async function registerEudiHash(hash: string): Promise<void> {
   const normalized = hash.trim();

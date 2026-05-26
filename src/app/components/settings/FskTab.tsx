@@ -1,8 +1,8 @@
 import { useState, useMemo } from "react";
-import { ChevronDown, Shield, ShieldCheck, Check } from "lucide-react";
+import { ChevronDown, Shield, ShieldCheck, Check, KeyRound } from "lucide-react";
 import { loadIdentity } from "@/app/auth/identity";
 import { loadFsk, saveFsk, type FskStatus } from "@/app/auth/fsk";
-import { registerEudiHash, getEudiHash } from "@/app/auth/identity";
+import { registerEudiHash, getEudiHash, generateEudiHashCandidate } from "@/app/auth/identity";
 import AppHeader from "../AppHeader";
 import Button from "../Button";
 import SettingsCard from "../SettingsCard";
@@ -22,11 +22,12 @@ export default function FskTab({ onBack, t, onFskUpdated, onOpenProfile, onOpenQ
   const [fskSelectedLevel, setFskSelectedLevel] = useState<0 | 6 | 12 | 16 | 18 | null>(null);
   const [fskDropdownOpen, setFskDropdownOpen] = useState(false);
   const [verifying, setVerifying] = useState(false);
+  const [generating, setGenerating] = useState(false);
+  const [currentEudiHash, setCurrentEudiHash] = useState<string | null>(() => getEudiHash());
 
   const identity = useMemo(() => loadIdentity(), []);
 
   const fsk = loadFsk();
-  const currentEudiHash = getEudiHash();
   const fskLevels = [
     { level: 0 as const, dot: "bg-gray-400", key: "fskOverview0", descKey: "fskOverview0Desc" },
     { level: 6 as const, dot: "bg-green-400", key: "fskOverview6", descKey: "fskOverview6Desc" },
@@ -106,96 +107,114 @@ export default function FskTab({ onBack, t, onFskUpdated, onOpenProfile, onOpenQ
               </div>
             </div>
 
-            {currentEudiHash && (
-              <div className="bg-green-500/10 border border-green-500/20 rounded-xl p-3 flex items-center gap-3">
-                <Check size={16} className="text-green-400 shrink-0" />
-                <div>
+            {currentEudiHash ? (
+              <div className="bg-green-500/10 border border-green-500/20 rounded-xl p-3 flex items-start gap-3">
+                <Check size={16} className="text-green-400 shrink-0 mt-0.5" aria-hidden="true" />
+                <div className="min-w-0 flex-1">
                   <p className="text-xs text-green-400 font-medium">{t('settings.fskEudiHashActive')}</p>
-                  <p className="text-xs text-gray-400 font-mono mt-0.5">{currentEudiHash}</p>
+                  <p className="text-xs text-gray-400 font-mono mt-0.5 break-all">{currentEudiHash}</p>
                 </div>
+              </div>
+            ) : (
+              <div className="space-y-3">
+                <p className="text-xs text-gray-400">{t('settings.fskEudiHashGenerateIntro')}</p>
+                <Button
+                  variant="secondary"
+                  block
+                  disabled={generating}
+                  aria-label={t('settings.fskEudiHashGenerateBtn')}
+                  onClick={async () => {
+                    if (generating) return;
+                    setGenerating(true);
+                    try {
+                      const candidate = generateEudiHashCandidate();
+                      await registerEudiHash(candidate);
+                      setCurrentEudiHash(candidate);
+                    } finally {
+                      setGenerating(false);
+                    }
+                  }}
+                >
+                  <KeyRound size={18} aria-hidden="true" />
+                  {generating ? t('common.loading') : t('settings.fskEudiHashGenerateBtn')}
+                </Button>
+                <p className="text-xs text-gray-500">{t('settings.fskEudiHashOneTimeHint')}</p>
               </div>
             )}
 
-            <div className="space-y-3">
-              <input
-                id="eudi-hash-input"
-                type="text"
-                defaultValue={currentEudiHash ?? ""}
-                placeholder={t('settings.fskEudiHashPlaceholder')}
-                className="w-full bg-gray-900/50 border border-gray-700 rounded-xl px-4 py-3 text-sm text-white placeholder-gray-600 focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500/30 transition-colors"
-              />
-
-              <div>
-                <p className="text-xs text-gray-500 mb-2">{t('settings.fskEudiSelectLevel')}</p>
-                <div className="grid grid-cols-4 gap-2">
-                  {([6, 12, 16, 18] as const).map((stufe) => {
-                    const selected = fskSelectedLevel ?? fsk?.level ?? 6;
-                    const isActive = selected === stufe;
-                    return (
-                      <button
-                        key={stufe}
-                        onClick={() => setFskSelectedLevel(stufe)}
-                        className={`py-3 rounded-xl font-medium text-sm transition-colors ${
-                          isActive
-                            ? 'bg-blue-600 text-white ring-2 ring-blue-400'
-                            : 'bg-gray-700/60 text-gray-300 hover:bg-gray-600/60'
-                        }`}
-                      >
-                        FSK {stufe}
-                      </button>
-                    );
-                  })}
+            {currentEudiHash && (
+              <div className="space-y-3">
+                <div>
+                  <p className="text-xs text-gray-500 mb-2">{t('settings.fskEudiSelectLevel')}</p>
+                  <div className="grid grid-cols-4 gap-2">
+                    {([6, 12, 16, 18] as const).map((stufe) => {
+                      const selected = fskSelectedLevel ?? fsk?.level ?? 6;
+                      const isActive = selected === stufe;
+                      return (
+                        <button
+                          key={stufe}
+                          onClick={() => setFskSelectedLevel(stufe)}
+                          aria-pressed={isActive}
+                          className={`py-3 rounded-xl font-medium text-sm transition-colors focus-visible:ring-2 focus-visible:ring-blue-500 ${
+                            isActive
+                              ? 'bg-blue-600 text-white ring-2 ring-blue-400'
+                              : 'bg-gray-700/60 text-gray-300 hover:bg-gray-600/60'
+                          }`}
+                        >
+                          FSK {stufe}
+                        </button>
+                      );
+                    })}
+                  </div>
                 </div>
-              </div>
 
-              <Button
-                onClick={async () => {
-                  if (verifying) return;
-                  const hashInput = document.getElementById('eudi-hash-input') as HTMLInputElement;
-                  const hash = hashInput?.value?.trim();
-                  if (!hash) return;
-                  const level = (fskSelectedLevel ?? fsk?.level ?? 6) as 6 | 12 | 16 | 18;
-                  setVerifying(true);
-                  registerEudiHash(hash);
-                  let serverOk = false;
-                  // Server-Hochstufung: /fsk/eudi-upgrade akzeptiert verified_age,
-                  // berechnet daraus die FSK-Stufe (>=18→18, >=16→16, >=12→12, sonst 6).
-                  // Wir senden die gewählte Stufe direkt als verified_age — passt 1:1.
-                  if (identity) {
-                    try {
-                      const resp = await fetch('/fsk/eudi-upgrade', {
-                        method: 'POST',
-                        headers: { 'Content-Type': 'application/json' },
-                        body: JSON.stringify({ aregoland_id: identity.aregolandId, verified_age: level }),
-                      });
-                      serverOk = resp.ok;
-                    } catch { serverOk = false; }
-                  }
-                  const updated: FskStatus = {
-                    level,
-                    verified: true,
-                    verifiedAt: new Date().toISOString(),
-                    method: 'eudi',
-                    eudiHash: hash,
-                  };
-                  saveFsk(updated);
-                  onFskUpdated?.();
-                  const el = document.createElement('div');
-                  el.className = 'fixed top-4 left-1/2 -translate-x-1/2 z-50 px-5 py-2.5 rounded-xl shadow-2xl text-sm font-medium text-white ' + (serverOk ? 'bg-green-600' : 'bg-orange-600');
-                  el.textContent = serverOk
-                    ? t('settings.fskEudiVerifySuccess', { level })
-                    : t('settings.fskEudiVerifyOfflineNote', { level });
-                  document.body.appendChild(el);
-                  setTimeout(() => el.remove(), 3000);
-                  setVerifying(false);
-                }}
-                disabled={verifying}
-                block
-              >
-                <ShieldCheck size={18} />
-                {verifying ? t('common.loading') : t('settings.fskEudiVerifyBtn')}
-              </Button>
-            </div>
+                <Button
+                  onClick={async () => {
+                    if (verifying) return;
+                    const hash = currentEudiHash;
+                    if (!hash) return;
+                    const level = (fskSelectedLevel ?? fsk?.level ?? 6) as 6 | 12 | 16 | 18;
+                    setVerifying(true);
+                    let serverOk = false;
+                    // Server-Hochstufung: /fsk/eudi-upgrade akzeptiert verified_age,
+                    // berechnet daraus die FSK-Stufe (>=18→18, >=16→16, >=12→12, sonst 6).
+                    // Wir senden die gewählte Stufe direkt als verified_age — passt 1:1.
+                    if (identity) {
+                      try {
+                        const resp = await fetch('/fsk/eudi-upgrade', {
+                          method: 'POST',
+                          headers: { 'Content-Type': 'application/json' },
+                          body: JSON.stringify({ aregoland_id: identity.aregolandId, verified_age: level }),
+                        });
+                        serverOk = resp.ok;
+                      } catch { serverOk = false; }
+                    }
+                    const updated: FskStatus = {
+                      level,
+                      verified: true,
+                      verifiedAt: new Date().toISOString(),
+                      method: 'eudi',
+                      eudiHash: hash,
+                    };
+                    saveFsk(updated);
+                    onFskUpdated?.();
+                    const el = document.createElement('div');
+                    el.className = 'fixed top-4 left-1/2 -translate-x-1/2 z-50 px-5 py-2.5 rounded-xl shadow-2xl text-sm font-medium text-white ' + (serverOk ? 'bg-green-600' : 'bg-orange-600');
+                    el.textContent = serverOk
+                      ? t('settings.fskEudiVerifySuccess', { level })
+                      : t('settings.fskEudiVerifyOfflineNote', { level });
+                    document.body.appendChild(el);
+                    setTimeout(() => el.remove(), 3000);
+                    setVerifying(false);
+                  }}
+                  disabled={verifying}
+                  block
+                >
+                  <ShieldCheck size={18} aria-hidden="true" />
+                  {verifying ? t('common.loading') : t('settings.fskEudiVerifyBtn')}
+                </Button>
+              </div>
+            )}
 
             <p className="text-xs text-gray-500 text-center">
               {t('settings.fskEudiVerifyHint')}
