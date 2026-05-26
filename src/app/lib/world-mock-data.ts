@@ -34,17 +34,39 @@ export const ARD_ZDF_BROADCASTERS: WorldBroadcaster[] = [
   { id: "3sat",         name: "3sat",         group: "zdf" },
 ];
 
+/**
+ * Themenverwandt gruppiert (nicht alphabetisch). Reihenfolge: Aktuelles
+ * (Nachrichten, Politik, Wirtschaft) → Wissen (Wissen, Geschichte, Natur) →
+ * Kultur (Kultur, Musik, Hörbuch, Podcast) → Bewegtbild (Filme, Serien,
+ * Doku) → Unterhaltung (Unterhaltung, Comedy) → Leben (Leben, Essen,
+ * Gesundheit, Reise, Technik) → Sport+Spiele → Kinder.
+ *
+ * Die `news`-ID wird beibehalten, das deutsche Label heißt aber „Nachrichten".
+ */
 export const WORLD_CATEGORIES: WorldCategory[] = [
   { id: "news",          labelKey: "world.category.news" },
-  { id: "sport",         labelKey: "world.category.sport" },
-  { id: "culture",       labelKey: "world.category.culture" },
-  { id: "science",       labelKey: "world.category.science" },
   { id: "politics",      labelKey: "world.category.politics" },
-  { id: "entertainment", labelKey: "world.category.entertainment" },
-  { id: "children",      labelKey: "world.category.children" },
+  { id: "economy",       labelKey: "world.category.economy" },
+  { id: "science",       labelKey: "world.category.science" },
+  { id: "history",       labelKey: "world.category.history" },
+  { id: "nature",        labelKey: "world.category.nature" },
+  { id: "culture",       labelKey: "world.category.culture" },
+  { id: "music",         labelKey: "world.category.music" },
+  { id: "audiobook",     labelKey: "world.category.audiobook" },
+  { id: "podcast",       labelKey: "world.category.podcast" },
   { id: "movies",        labelKey: "world.category.movies" },
   { id: "series",        labelKey: "world.category.series" },
   { id: "documentary",   labelKey: "world.category.documentary" },
+  { id: "entertainment", labelKey: "world.category.entertainment" },
+  { id: "comedy",        labelKey: "world.category.comedy" },
+  { id: "life",          labelKey: "world.category.life" },
+  { id: "food",          labelKey: "world.category.food" },
+  { id: "health",        labelKey: "world.category.health" },
+  { id: "travel",        labelKey: "world.category.travel" },
+  { id: "tech",          labelKey: "world.category.tech" },
+  { id: "sport",         labelKey: "world.category.sport" },
+  { id: "games",         labelKey: "world.category.games" },
+  { id: "children",      labelKey: "world.category.children" },
 ];
 
 /**
