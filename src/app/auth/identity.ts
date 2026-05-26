@@ -716,41 +716,6 @@ export async function unlinkDevice(targetAregolandId: string): Promise<LinkedDev
   return mapLinked(data.linked_identities);
 }
 
-/**
- * Aufgabe 1137d: Aregoland-ID eines verlorenen/gestohlenen Geräts als geklaut melden.
- * Caller signiert mit eigenem privaten Schlüssel; Server räumt ausschließlich
- * die Ziel-ID (gleicher Code-Pfad wie /account/delete, aber `purgeSingleAregolandId`
- * statt EUDI-Gruppen-Löschung). Wirft `target_offline_no_ping` nicht — Lösch-Ping
- * geht nur an Online-Sockets, Offline-Geräte räumen sich beim nächsten Heartbeat auf.
- */
-export async function reportDeviceStolen(targetAregolandId: string): Promise<LinkedDevice[]> {
-  const identity = loadIdentity();
-  const eudi = getEudiHash();
-  if (!identity) throw new Error('no_identity');
-  if (!eudi) throw new Error('no_eudi');
-  if (identity.aregolandId === targetAregolandId) throw new Error('cannot_report_self');
-  const timestamp = new Date().toISOString();
-  const dataToSign = identity.aregolandId + 'report-stolen' + targetAregolandId + timestamp;
-  const signature = await signData(getSigningKey(identity), dataToSign);
-  const resp = await fetch('/identity/report-stolen', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      aregoland_id: identity.aregolandId,
-      target_aregoland_id: targetAregolandId,
-      signature,
-      timestamp,
-    }),
-  });
-  if (!resp.ok) {
-    let error = `http_${resp.status}`;
-    try { const data = await resp.json(); if (data?.error) error = data.error; } catch {}
-    throw new Error(error);
-  }
-  const data = await resp.json();
-  return mapLinked(data.linked_identities);
-}
-
 /** Setzt einen vom Nutzer gewählten Anzeige-Namen für ein verknüpftes Gerät. */
 export async function setLinkedDeviceName(targetAregolandId: string, name: string): Promise<void> {
   const eudi = getEudiHash();
@@ -916,10 +881,10 @@ export async function initMainDeviceIfMissing(): Promise<void> {
       await setMainDevice(identity.aregolandId);
     }
     // 1329: Race-Guard nach dem await. Wenn zwischenzeitlich der Auto-Reset-
-    // oder Anti-Theft-Pfad gelaufen ist (WS account_deleted / HTTP 410 /
-    // /identity/report-stolen → wipeLocalAccount → localStorage.clear),
-    // ist Identity/EUDI lokal weg — Marker dann NICHT setzen, sonst überlebt
-    // er den Cleanup als einziger aregoland_*-Eintrag (Tester-Befund 1315).
+    // Pfad gelaufen ist (WS account_deleted / HTTP 410 → wipeLocalAccount →
+    // localStorage.clear), ist Identity/EUDI lokal weg — Marker dann NICHT
+    // setzen, sonst überlebt er den Cleanup als einziger aregoland_*-Eintrag
+    // (Tester-Befund 1315).
     const current = loadIdentity();
     if (!current || current.aregolandId !== identity.aregolandId || getEudiHash() !== eudi) return;
     localStorage.setItem(MAIN_DEVICE_INIT_MARKER, '1');

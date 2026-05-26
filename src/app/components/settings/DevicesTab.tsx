@@ -10,7 +10,6 @@ import {
   RefreshCw,
   Circle,
   Info,
-  AlertOctagon,
   Star,
   Cloud,
   CloudOff,
@@ -31,7 +30,6 @@ import {
   setMainDevice,
   setCloudDeviceMode,
   resolveCloudDeviceMode,
-  reportDeviceStolen,
   loadIdentity,
   getEudiHash,
   type LinkedDevice,
@@ -64,11 +62,6 @@ export default function DevicesTab({ onBack, onNavigateFsk, onOpenProfile, onOpe
   const [renamingId, setRenamingId] = useState<string | null>(null);
   const [renameValue, setRenameValue] = useState("");
   const [busyId, setBusyId] = useState<string | null>(null);
-  // Aufgabe 1137d: zweistufige „Als geklaut melden"-Bestätigung pro Gerät.
-  // null = zu, sonst Aregoland-ID des Ziel-Geräts. Stufe wechselt zwischen 1 und 2.
-  const [stolenTarget, setStolenTarget] = useState<string | null>(null);
-  const [stolenStage, setStolenStage] = useState<1 | 2>(1);
-  const [stolenError, setStolenError] = useState<string | null>(null);
   // Aufgabe 1175b: Hauptgerät-Wechsel — Confirmation-Dialog speichert das Ziel.
   const [mainDeviceTarget, setMainDeviceTarget] = useState<string | null>(null);
   // Einmaliger Empfehlungs-Banner „Always-Online-Gerät als Hauptgerät".
@@ -208,35 +201,6 @@ export default function DevicesTab({ onBack, onNavigateFsk, onOpenProfile, onOpe
       await refresh();
     } catch {
       setError("Wolke-Modus-Wechsel fehlgeschlagen.");
-    } finally {
-      setBusyId(null);
-    }
-  };
-
-  const openStolenFlow = (device: LinkedDevice) => {
-    setStolenTarget(device.aregolandId);
-    setStolenStage(1);
-    setStolenError(null);
-  };
-
-  const closeStolenFlow = () => {
-    if (busyId === stolenTarget) return; // während Server-Call nicht abbrechbar
-    setStolenTarget(null);
-    setStolenStage(1);
-    setStolenError(null);
-  };
-
-  const confirmStolen = async () => {
-    if (!stolenTarget) return;
-    setBusyId(stolenTarget);
-    setStolenError(null);
-    try {
-      await reportDeviceStolen(stolenTarget);
-      setStolenTarget(null);
-      setStolenStage(1);
-      await refresh();
-    } catch (err) {
-      setStolenError((err as Error).message || "report_stolen_failed");
     } finally {
       setBusyId(null);
     }
@@ -512,15 +476,6 @@ export default function DevicesTab({ onBack, onNavigateFsk, onOpenProfile, onOpe
                                 <Crown size={12} /> Primär machen
                               </button>
                             )}
-                            {!isOwn && (
-                              <button
-                                onClick={() => openStolenFlow(device)}
-                                disabled={busy}
-                                className="text-xs bg-red-900/40 hover:bg-red-800/60 disabled:opacity-50 text-red-300 px-3 py-1.5 rounded-lg flex items-center gap-1"
-                              >
-                                <AlertOctagon size={12} /> Als geklaut melden
-                              </button>
-                            )}
                             <CenteredAlertDialog
                               trigger={
                                 <button
@@ -715,65 +670,6 @@ export default function DevicesTab({ onBack, onNavigateFsk, onOpenProfile, onOpe
         })()}
       </CenteredAlertDialog>
 
-      {/* Zweistufige „Als geklaut melden"-Bestätigung (Aufgabe 1137d). */}
-      <CenteredAlertDialog open={stolenTarget !== null} onOpenChange={(next) => { if (!next) closeStolenFlow(); }}>
-        <div className="flex justify-center mb-4">
-          <div className="bg-red-500/15 p-4 rounded-2xl">
-            <AlertOctagon size={32} className="text-red-500" />
-          </div>
-        </div>
-        {(() => {
-          const targetDevice = devices.find(d => d.aregolandId === stolenTarget);
-          const label = targetDevice?.deviceName?.trim() || (stolenTarget ? `Gerät …${idSuffix(stolenTarget)}` : '');
-          const busy = busyId === stolenTarget;
-          if (stolenStage === 1) {
-            return (
-              <>
-                <AlertDialogTitle className="text-lg font-bold text-white text-center mb-2">
-                  Dieses Gerät wurde gestohlen
-                </AlertDialogTitle>
-                <AlertDialogDescription className="text-sm text-gray-400 text-center leading-relaxed mb-6">
-                  „{label}" — die Aregoland-ID wird sofort gesperrt. Beim nächsten Online-Gehen räumt sich das Gerät auf, alle lokalen Daten werden gelöscht. Andere Geräte bleiben unberührt, dein Abo läuft weiter, EUDI bleibt verknüpft.
-                </AlertDialogDescription>
-                <div className="flex flex-col gap-2">
-                  <Button variant="danger" onClick={() => setStolenStage(2)} block>
-                    Weiter
-                  </Button>
-                  <AlertDialogCancel asChild>
-                    <Button variant="secondary" block className="border border-gray-700">
-                      Abbrechen
-                    </Button>
-                  </AlertDialogCancel>
-                </div>
-              </>
-            );
-          }
-          return (
-            <>
-              <AlertDialogTitle className="text-lg font-bold text-white text-center mb-2">
-                Aregoland-ID sofort sperren?
-              </AlertDialogTitle>
-              <AlertDialogDescription className="text-sm text-gray-400 text-center leading-relaxed mb-4">
-                Endgültig — kein Rückgängig. Die Ziel-ID wird vom Server entfernt, dieses Gerät und dein Abo bleiben unverändert.
-              </AlertDialogDescription>
-              {stolenError && (
-                <p className="text-xs text-red-400 text-center mb-4 font-mono break-all">{stolenError}</p>
-              )}
-              <div className="flex flex-col gap-2">
-                <Button variant="danger" onClick={confirmStolen} disabled={busy} block>
-                  {busy && <Loader2 size={16} className="animate-spin" />}
-                  Als geklaut melden
-                </Button>
-                <AlertDialogCancel asChild>
-                  <Button variant="secondary" disabled={busy} block className="border border-gray-700">
-                    Abbrechen
-                  </Button>
-                </AlertDialogCancel>
-              </div>
-            </>
-          );
-        })()}
-      </CenteredAlertDialog>
     </div>
   );
 }

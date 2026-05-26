@@ -1255,10 +1255,10 @@ async function initDb() {
 }
 
 // ── Konto-Löschung (Aufgabe 1137a) ────────────────────────────────────────────
-// Gemeinsamer Pfad für: manueller Konto-Reset, Auto-Cleanup-Cron, Geräte-Diebstahl-
-// Meldung. Server-State wird minimal gehalten — alle Spuren der gelisteten
-// Aregoland-IDs werden entfernt, eine Tombstone-Zeile pro ID verhindert das
-// Resurrection-Szenario für offline-Geräte.
+// Gemeinsamer Pfad für: manueller Konto-Reset, Auto-Cleanup-Cron. Server-State
+// wird minimal gehalten — alle Spuren der gelisteten Aregoland-IDs werden
+// entfernt, eine Tombstone-Zeile pro ID verhindert das Resurrection-Szenario
+// für offline-Geräte.
 
 function isAregolandIdTombstoned(aregolandId) {
   try {
@@ -1486,8 +1486,8 @@ async function purgeSingleAregolandId(aregolandId, { reason = 'unknown' } = {}) 
 
 // Endgültige Konto-Löschung: räumt alle Aregoland-IDs unter dem gemeinsamen
 // EUDI-Hash; ohne EUDI nur die eine ID. Wird sowohl vom manuellen Reset
-// (`POST /account/delete`) als auch von Auto-Cleanup und Diebstahl-Meldung
-// (Aufgaben 1137c/1137d) genutzt. `reason` fließt in den 1138-Lifetime-Counter.
+// (`POST /account/delete`) als auch vom Auto-Cleanup (Aufgabe 1137c) genutzt.
+// `reason` fließt in den 1138-Lifetime-Counter.
 async function deleteAccountForUser(initiatorAregolandId, { reason = 'manual' } = {}) {
   const { ids } = collectAregolandIdsForDeletion(initiatorAregolandId);
   for (const id of ids) {
@@ -16448,8 +16448,7 @@ const server = createServer(async (req, res) => {
   // ── POST /account/delete — Konto endgültig löschen (Aufgabe 1137a) ─────────
   // Signiert mit dem privaten Schlüssel der initiierenden Aregoland-ID.
   // Räumt alle Aregoland-IDs unter dem gemeinsamen EUDI-Hash; ohne EUDI nur die
-  // initiierende ID. Identischer Code-Pfad wie Auto-Cleanup (1137c) und
-  // Diebstahl-Meldung (1137d).
+  // initiierende ID. Identischer Code-Pfad wie Auto-Cleanup (1137c).
   if (req.method === 'POST' && req.url === '/account/delete') {
     try {
       const body = await readBody(req);
@@ -16481,59 +16480,6 @@ const server = createServer(async (req, res) => {
       console.error('[Account-Delete] Fehler:', err.message);
       res.writeHead(500, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ error: 'delete_failed' }));
-    }
-    return;
-  }
-
-  // ── POST /identity/report-stolen — einzelne Aregoland-ID als geklaut melden (Aufgabe 1137d) ──
-  // Body: { aregoland_id (Caller), target_aregoland_id, signature, timestamp }
-  // Signiert mit dem privaten Schlüssel des Callers über `aregoland_id + 'report-stolen' + target_aregoland_id + timestamp`.
-  // Räumt ausschließlich die Ziel-ID (purgeSingleAregolandId); Caller-ID, EUDI-Hash und alle anderen verknüpften Geräte bleiben.
-  // Keine Logs, keine Audit-Trail — Server vergisst, Client reagiert auf nicht existent.
-  if (req.method === 'POST' && req.url === '/identity/report-stolen') {
-    try {
-      const body = await readBody(req);
-      const { aregoland_id, target_aregoland_id, signature, timestamp } = JSON.parse(body);
-      if (!aregoland_id || !target_aregoland_id || !signature || !timestamp) {
-        res.writeHead(400, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'aregoland_id, target_aregoland_id, signature, timestamp erforderlich' }));
-        return;
-      }
-      if (aregoland_id === target_aregoland_id) {
-        res.writeHead(400, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'cannot_report_self' }));
-        return;
-      }
-      const tsAge = Date.now() - new Date(timestamp).getTime();
-      if (!Number.isFinite(tsAge) || tsAge < -5 * 60_000 || tsAge > 5 * 60_000) {
-        res.writeHead(400, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'stale_timestamp' }));
-        return;
-      }
-      const valid = await verifyEcdsaSignature(
-        aregoland_id, signature, aregoland_id + 'report-stolen' + target_aregoland_id + timestamp
-      );
-      if (!valid) {
-        res.writeHead(403, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'invalid_signature' }));
-        return;
-      }
-      // Caller und Ziel müssen unter demselben EUDI-Hash verknüpft sein.
-      const callerEudi = findEudiHashForAregolandId(aregoland_id);
-      if (!callerEudi || !isLinkedUnderEudi(callerEudi, target_aregoland_id)) {
-        res.writeHead(403, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'target_not_linked_under_caller_eudi' }));
-        return;
-      }
-      // Cleanup-Pfad wie 1137a/1137c, aber für genau eine ID — andere Geräte
-      // unter demselben EUDI-Hash bleiben unberührt.
-      await purgeSingleAregolandId(target_aregoland_id, { reason: 'theft' });
-      res.writeHead(200, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ ok: true, linked_identities: listLinkedIdentities(callerEudi) }));
-    } catch (err) {
-      console.error('[Report-Stolen] Fehler:', err.message);
-      res.writeHead(500, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ error: 'report_stolen_failed' }));
     }
     return;
   }
@@ -17783,7 +17729,7 @@ wss.on('connection', (ws, req) => {
         return;
       }
 
-      // 1137a: Tombstone-Check. Eine ID, die per Konto-Reset/Auto-Cleanup/Diebstahl
+      // 1137a: Tombstone-Check. Eine ID, die per Konto-Reset/Auto-Cleanup
       // entsorgt wurde, wird nicht resurrected — auch nicht durch ein offline-Gerät,
       // das den privaten Schlüssel noch hat. Der Client triggert daraufhin Auto-Reset.
       if (isAregolandIdTombstoned(aregolandId)) {
