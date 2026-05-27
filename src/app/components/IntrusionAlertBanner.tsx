@@ -73,7 +73,7 @@ export default function IntrusionAlertBanner({ onSelfLock, onOpenEmergencyContac
               variant="ghost"
               size="icon"
               onClick={() => setAlert(null)}
-              className="w-9 h-9 text-red-300"
+              className="text-red-300"
               aria-label="Schließen"
             >
               <X size={18} />
