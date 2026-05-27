@@ -15,7 +15,6 @@ import {
   HardDrive, Loader2, MonitorSmartphone,
 } from "lucide-react";
 import { loadIdentity, getSigningKey, type UserIdentity } from "@/app/auth/identity";
-import { getShellInfo } from "@/app/lib/native/bridge";
 import {
   isPhotoBackupAvailable,
   hasMediaPermissions,
@@ -126,9 +125,6 @@ export default function CloudSettingsTab({ onBack, onOpenProfile, onOpenQRCode, 
     });
     return unlisten;
   }, [refreshState]);
-
-  const shell = getShellInfo();
-  const isIos = shell?.platform === "ios";
 
   const handleToggle = useCallback(async () => {
     if (!identity) return;
@@ -259,9 +255,6 @@ export default function CloudSettingsTab({ onBack, onOpenProfile, onOpenQRCode, 
                 <div className="text-sm text-gray-300 leading-relaxed">
                   <h3 className="font-medium text-white mb-1">{t("cloud.photoBackup.unavailableTitle")}</h3>
                   <p>{t("cloud.photoBackup.unavailableBody")}</p>
-                  {isIos && (
-                    <p className="text-gray-400 mt-2">{t("cloud.photoBackup.iosComingSoon")}</p>
-                  )}
                 </div>
               </div>
             </SettingsCard>

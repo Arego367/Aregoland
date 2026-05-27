@@ -16,7 +16,7 @@ export async function registerPushToken(
   aregolandId: string,
   signingKey: SigningKey,
   token: string,
-  provider: 'fcm' | 'apns',
+  provider: 'fcm',
 ): Promise<void> {
   const timestamp = new Date().toISOString();
   const dataToSign = aregolandId + token + timestamp;

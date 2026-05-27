@@ -88,19 +88,10 @@ const SECTIONS: Section[] = [
     body: (
       <>
         <p className="text-sm text-gray-300 leading-relaxed mb-2">
-          Damit du Nachrichten und Anrufe auch dann empfängst, wenn die App nicht geöffnet ist, nutzen wir die
-          Push-Dienste der jeweiligen Plattform:
+          Damit du Nachrichten und Anrufe auch dann empfängst, wenn die App nicht geöffnet ist, nutzen wir
+          auf Android Firebase Cloud Messaging (FCM, Google Ireland Limited). Auf anderen Plattformen
+          (PWA im Browser) liefert der Browser die Benachrichtigungen direkt aus, ohne Drittanbieter-Dienst.
         </p>
-        <ul className="text-sm text-gray-300 leading-relaxed list-disc pl-5 mb-2 space-y-1">
-          <li>
-            <strong className="text-white">Android:</strong> Firebase Cloud Messaging (FCM, Google Ireland
-            Limited).
-          </li>
-          <li>
-            <strong className="text-white">iOS</strong> (geplant): Apple Push Notification Service (APNs,
-            Apple Distribution International Ltd.).
-          </li>
-        </ul>
         <p className="text-sm text-gray-300 leading-relaxed">
           An diese Dienste werden ausschließlich die für die Zustellung notwendigen Metadaten übertragen
           (z. B. Geräte-Token, Zustell-Zeitstempel). Inhalte von Nachrichten oder Anrufen werden nicht

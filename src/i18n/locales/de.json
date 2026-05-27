@@ -1744,14 +1744,13 @@
       "permissionGrant": "Zugriff erlauben",
       "permissionDeniedHint": "Du hast den Zugriff abgelehnt. Du kannst ihn in den Geräte-Einstellungen nachträglich erlauben.",
       "unavailableTitle": "Nur in der Aregoland-App",
-      "unavailableBody": "Foto-Backup funktioniert nur in der App auf deinem Handy — der Browser darf nicht auf Foto-Ordner zugreifen.",
-      "iosComingSoon": "Die iOS-App kommt noch. Sobald sie verfügbar ist, kannst du Foto-Backup auch dort aktivieren."
+      "unavailableBody": "Foto-Backup funktioniert nur in der App auf deinem Handy — der Browser darf nicht auf Foto-Ordner zugreifen."
     },
     "firstSetup": {
       "title": "Wo soll deine Wolke leben?",
       "intro": "Aregoland verkauft selbst keinen Speicher. Wähle einmalig, wo deine Dateien physisch liegen sollen. Du kannst die Wahl später jederzeit ändern und pro Ordner unterschiedliche Anbieter mischen.",
       "optionsAria": "Speicher-Pfade",
-      "pcChoice": "Auf deinem PC oder Mac",
+      "pcChoice": "Auf deinem PC",
       "pcHint": "Du installierst die Aregoland-Desktop-App und wählst beim ersten Start einen Ordner auf deiner Festplatte. Dein PC wird damit zum Wolke-Speicher.",
       "onedriveChoice": "Mit deinem Microsoft-Konto verbinden",
       "onedriveHint": "OneDrive als Speicher. Du meldest dich bei Microsoft an und gibst Aregoland Zugriff. Aregoland verschlüsselt deine Dateien vor dem Hochladen — Microsoft sieht nur Daten-Brei.",
@@ -1765,7 +1764,6 @@
       "pcIntro": "Lade die Aregoland-Desktop-App für deine Plattform herunter. Beim ersten Start fragt sie dich, welcher Ordner deine Wolke sein soll — wähle einen leeren Ordner mit viel Platz auf der Festplatte.",
       "pcPlatformAria": "Plattformen für Aregoland-Desktop",
       "pcWindows": "Aregoland-Desktop für Windows",
-      "pcMac": "Aregoland-Desktop für macOS",
       "pcLinux": "Aregoland-Desktop für Linux",
       "pcFooter": "Falls ein Download nicht startet, melde dich im Hilfe-Chat — wir helfen dir gern.",
       "redirecting": "Leite zum Anbieter weiter …",

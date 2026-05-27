@@ -3,7 +3,7 @@
  *
  * Wird einmalig pro Aregoland-Identity gezeigt, wenn alle drei Bedingungen
  * stimmen:
- *  - native Hülle (Android-WebView; iOS folgt) ist aktiv und die Bridge ist
+ *  - native Hülle (Android-WebView) ist aktiv und die Bridge ist
  *    verfügbar (`isPhotoBackupAvailable`),
  *  - die Nutzer-Pref wurde noch nicht gesetzt (`hasBeenPrompted` ist false),
  *  - der Nutzer ist eingeloggt.

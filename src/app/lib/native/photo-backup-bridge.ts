@@ -1,14 +1,9 @@
 /**
  * Aregoland — Foto-Backup-Bridge (Aufgabe 1228b, Card 10.14).
  *
- * Schmale Brücke zur nativen MediaStore-/PHPhotoLibrary-Observer-Schicht.
- * Stand Mai 2026:
- *  - Android-Hülle (`AregoPhotoBackup`) ist live, hängt einen ContentObserver
- *    an MediaStore.Images/Video und postet Batches per CustomEvent.
- *  - iOS-Hülle: Stub. Die iOS-Hülle selbst existiert noch nicht — sobald sie
- *    kommt, wird sie ein WKScriptMessageHandler unter dem gleichen Namen
- *    bereitstellen. Bis dahin liefert `isAvailable()` auf iOS `false`, und der
- *    Settings-Toggle erklärt das mit „kommt mit der iOS-Hülle".
+ * Schmale Brücke zur nativen MediaStore-Observer-Schicht der Android-Hülle
+ * (`AregoPhotoBackup`): hängt einen ContentObserver an MediaStore.Images/Video
+ * und postet Batches per CustomEvent.
  *
  * Im Browser: kein Effekt — alle Helfer geben `null`/`false` zurück.
  */

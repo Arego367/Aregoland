@@ -60,7 +60,6 @@ export function markFirstSetupDone(aregolandId: string): void {
 // dorthin zeigen.
 const DESKTOP_DOWNLOAD_URLS = {
   windows: 'https://aregoland.eu/release/desktop-windows/latest',
-  macos: 'https://aregoland.eu/release/desktop-macos/latest',
   linux: 'https://aregoland.eu/release/desktop-linux/latest',
 } as const;
 
@@ -250,10 +249,6 @@ export function CloudFirstSetupWizard({
                 <PlatformButton
                   title={t('cloud.firstSetup.pcWindows')}
                   onClick={() => handlePcPlatform(DESKTOP_DOWNLOAD_URLS.windows)}
-                />
-                <PlatformButton
-                  title={t('cloud.firstSetup.pcMac')}
-                  onClick={() => handlePcPlatform(DESKTOP_DOWNLOAD_URLS.macos)}
                 />
                 <PlatformButton
                   title={t('cloud.firstSetup.pcLinux')}

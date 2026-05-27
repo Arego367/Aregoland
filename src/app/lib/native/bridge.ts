@@ -1,5 +1,5 @@
 /**
- * Bruecke zum nativen Shell (Android / spaeter iOS).
+ * Bruecke zum nativen Shell (Android).
  *
  * Im Browser: kein Effekt — die Helfer geben null zurueck und Listener
  * laufen ins Leere. Im nativen Shell ist window.AregoNative durch
@@ -11,7 +11,7 @@ import { registerPushToken } from '@/app/lib/signal/push-wakeup';
 import { getSigningKey, type UserIdentity } from '@/app/auth/identity';
 
 export interface ShellInfo {
-  platform: 'android' | 'ios';
+  platform: 'android';
   applicationId: string;
   versionName: string;
   versionCode: number;
