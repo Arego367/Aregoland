@@ -1,7 +1,7 @@
 import { useState } from "react";
 import {
   Heart, Users, Map, Globe,
-  Calendar, CheckCircle, Plus, ChevronRight,
+  Calendar, CheckCircle, Plus, ChevronRight, Info,
 } from "lucide-react";
 import { useTranslation } from 'react-i18next';
 import { motion } from "motion/react";
@@ -208,7 +208,19 @@ export default function DiscoverScreen({ onBack, onOpenProfile, onOpenQRCode, on
       
       <div className="flex-1 overflow-y-auto p-4 pb-24">
         <div className="max-w-lg mx-auto space-y-6">
-          
+
+          <div
+            className="bg-amber-500/10 border border-amber-500/30 rounded-2xl p-4 flex gap-3"
+            role="note"
+            aria-label={t('discover.previewTitle')}
+          >
+            <Info size={20} className="text-amber-400 flex-shrink-0 mt-0.5" aria-hidden="true" />
+            <div className="text-sm">
+              <div className="font-medium text-amber-200 mb-1">{t('discover.previewTitle')}</div>
+              <p className="text-amber-100/80">{t('discover.previewBody')}</p>
+            </div>
+          </div>
+
           {/* Intro Card */}
           <div className="bg-gradient-to-br from-indigo-900 to-purple-900 rounded-2xl p-6 relative overflow-hidden border border-white/10">
             <div className="absolute top-0 right-0 -mr-10 -mt-10 w-40 h-40 bg-purple-500/30 blur-3xl rounded-full" />

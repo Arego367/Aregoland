@@ -1501,7 +1501,9 @@
     "nicknameAllowed": "Nickname erlaubt",
     "realNameRequired": "Echter Name Pflicht",
     "premiumFeature": "Premium Feature",
-    "createBtn": "Haus erstellen"
+    "createBtn": "Haus erstellen",
+    "previewTitle": "Vorschau",
+    "previewBody": "Dieser Bereich ist ein Probe-Aufbau. Die Kategorien sind Beispiele, der Plus-Knopf und der Verifiziert-Schalter haben noch keine Wirkung. Wir bauen das später richtig."
   },
   "world": {
     "title": "Welt",
