@@ -5,7 +5,8 @@
   "description": "Headless-Daemon der Aregoland-App (Card 6.73, Haus-Knoten)",
   "scripts": {
     "start": "node index.js",
-    "smoke": "node smoke.mjs"
+    "smoke": "node smoke.mjs",
+    "smoke:call": "node handlers-call.smoke.mjs"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1025.0",

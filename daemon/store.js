@@ -151,6 +151,14 @@ export function openDaemonStore(dataDir) {
         new Date().toISOString()
       );
     },
+    getRoomState(room, kind) {
+      return db.prepare(
+        `SELECT payload, updated_at FROM room_state WHERE room = ? AND kind = ?`
+      ).get(String(room), String(kind)) ?? null;
+    },
+    deleteRoomState(room, kind) {
+      db.prepare(`DELETE FROM room_state WHERE room = ? AND kind = ?`).run(String(room), String(kind));
+    },
     upsertAttachment({ key, room, contentType, sizeBytes }) {
       db.prepare(
         `INSERT INTO attachments (key, room, content_type, size_bytes, received_at) VALUES (?, ?, ?, ?, ?)

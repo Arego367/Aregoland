@@ -1,28 +1,20 @@
 // Empfangs-Stack. Jedes Handler-Modul beobachtet einen Pakettyp und entscheidet,
-// wie der Daemon den Inhalt persistiert. Aktuell ist der Daemon Transport-
-// Schicht: er hält opake Blobs vor (sender-keys, MLS-state, member/task/
-// calendar-roster, attachment-pointer) und kann sie auf Anfrage replayen.
-// Sub d ergänzt das Routing am Server, das den Knoten überhaupt mit den
-// passenden Paketen versorgt — bis dahin laufen die Handler aber bereits
-// hier, sodass kein Pakettyp verloren geht, sobald die Verkabelung steht.
+// wie der Daemon den Inhalt persistiert. Der Daemon ist Transport-Schicht: er
+// hält opake Blobs vor (sender-keys, MLS-state, member/task/calendar-roster,
+// attachment-pointer, Call-Roster + Signaling-Frames) und kann sie auf Anfrage
+// replayen.
 //
-// Strikt ignoriert: Audio/Video-, 1:1-libsignal-, Anruf-Pfade. Card 6.73
-// macht Knoten zu reinen Raum-Verteilern; private Streams haben hier keinen
-// Speicherpfad und werden im Default-Branch unten geschluckt.
+// Call-Pfad (Aufgabe 25): Knoten dient als Replay-Puffer für `space_call_*`.
+// Frame-Inhalte (Audio/Video) sehen die Knoten nicht — die laufen Mesh-only
+// direkt zwischen den Teilnehmern und sind framewise per Sender-Key (Card 6.24)
+// verschlüsselt. Knoten halten nur Teilnehmer-Roster (`room_state(kind='call')`)
+// und die Signaling-Frames (`space_call_sdp`, `space_call_ice`) im messages-Log
+// für Spätzünder-Rekonstruktion bei Server-Restart.
+//
+// Strikt ignoriert: 1:1-libsignal-Sessions, Presence-Pings, Auth-Acks. Keinen
+// Speicherpfad — werden im Default-Branch geschluckt.
 
 const IGNORED_TYPES = new Set([
-  // Anrufe / Audio / Video — strukturell kein Pfad (Card 6.73).
-  'space_call_sdp',
-  'space_call_ice',
-  'space_call_join',
-  'space_call_leave',
-  'space_call_mute_remote',
-  'space_call_kick',
-  'space_call_sfu_switch',
-  'space_call_joined',
-  'space_call_participant_joined',
-  'space_call_participant_left',
-  'space_call_error',
   // 1:1-Inbox/-Presence — Knoten haben keine privaten Sessions.
   'presence_subscribe',
   'presence_update',
@@ -33,6 +25,18 @@ const IGNORED_TYPES = new Set([
   'authenticated',
   'pay_update',
 ]);
+
+const CALL_ROSTER_KIND = 'call';
+
+function readCallRoster(store, spaceId) {
+  const row = store.getRoomState(spaceId, CALL_ROSTER_KIND);
+  if (!row) return null;
+  try { return JSON.parse(row.payload); } catch { return null; }
+}
+
+function writeCallRoster(store, spaceId, roster) {
+  store.upsertRoomState(spaceId, CALL_ROSTER_KIND, roster);
+}
 
 export function createHandlers({ store, storage, log }) {
   return {
@@ -122,6 +126,70 @@ export function createHandlers({ store, storage, log }) {
           }
         }
         store.appendMessage({ room, sender: msg.sender, type, payload: msg });
+        return true;
+      }
+
+      // Call-Pakete (Aufgabe 25): Knoten als Replay-Puffer für die Hierarchie
+      // aus Card 6.73. Roster wird in `room_state(kind='call')` aggregiert,
+      // alle Frames zusätzlich roh im messages-Log abgelegt (Audit + Sender-
+      // Reihenfolge). Inhalt (Bild/Ton) sieht der Knoten nicht — die laufen
+      // Mesh-only Peer↔Peer ausserhalb des Knoten-Pfades.
+      if (type.startsWith('space_call_')) {
+        const spaceId = String(msg.spaceId ?? msg.space_id ?? msg.room ?? 'unknown');
+        store.appendMessage({ room: spaceId, sender: msg.fromId ?? msg.aregolandId ?? null, type, payload: msg });
+
+        if (type === 'space_call_joined') {
+          const participants = Array.isArray(msg.participants) ? msg.participants.map(String) : [];
+          writeCallRoster(store, spaceId, {
+            participants,
+            moderatorId: msg.moderatorId ?? null,
+            startTime: msg.startTime ?? null,
+            mode: msg.mode ?? 'mesh',
+            mutedBy: {},
+            updatedAt: new Date().toISOString(),
+          });
+        } else if (type === 'space_call_participant_joined') {
+          const aregolandId = msg.aregolandId == null ? null : String(msg.aregolandId);
+          if (aregolandId) {
+            const roster = readCallRoster(store, spaceId) ?? {
+              participants: [], moderatorId: null, startTime: null, mode: 'mesh', mutedBy: {},
+            };
+            if (!roster.participants.includes(aregolandId)) roster.participants.push(aregolandId);
+            roster.mode = msg.mode ?? roster.mode ?? 'mesh';
+            roster.updatedAt = new Date().toISOString();
+            writeCallRoster(store, spaceId, roster);
+          }
+        } else if (type === 'space_call_participant_left') {
+          const aregolandId = msg.aregolandId == null ? null : String(msg.aregolandId);
+          const roster = readCallRoster(store, spaceId);
+          if (roster) {
+            roster.participants = (roster.participants ?? []).filter((id) => id !== aregolandId);
+            if (msg.moderatorId !== undefined) roster.moderatorId = msg.moderatorId;
+            if (roster.mutedBy && aregolandId) delete roster.mutedBy[aregolandId];
+            roster.updatedAt = new Date().toISOString();
+            if (roster.participants.length === 0) {
+              // Call ist beendet — Roster löschen, messages-Log behält die Spur.
+              store.deleteRoomState(spaceId, CALL_ROSTER_KIND);
+            } else {
+              writeCallRoster(store, spaceId, roster);
+            }
+          }
+        } else if (type === 'space_call_muted_by_moderator') {
+          const targetId = msg.targetId == null ? null : String(msg.targetId);
+          if (targetId) {
+            const roster = readCallRoster(store, spaceId);
+            if (roster) {
+              roster.mutedBy = roster.mutedBy ?? {};
+              roster.mutedBy[targetId] = msg.track ?? 'audio';
+              roster.updatedAt = new Date().toISOString();
+              writeCallRoster(store, spaceId, roster);
+            }
+          }
+        }
+        // `space_call_sdp`/`space_call_ice`/`space_call_kicked` ändern den
+        // Roster nicht direkt — `kicked` wird vom nachfolgenden
+        // `participant_left`-Broadcast erledigt, SDP/ICE sind Pair-Handshake-
+        // Frames. Alle drei stehen im messages-Log oben.
         return true;
       }
 
