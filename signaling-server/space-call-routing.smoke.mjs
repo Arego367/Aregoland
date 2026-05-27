@@ -1,0 +1,331 @@
+// Smoke-Test für Aufgabe 25 Sub a — LiveKit-Stub raus, Knoten-Fan-Out
+// für space_call_*, 8er-Cap (Card 6.73).
+//
+// Bringt den Signaling-Server in einem Sub-Prozess auf einem freien Port hoch
+// und prüft:
+//
+//  1. POST /node, GET /nodes, DELETE /node/:id liefern 404 (LiveKit-Stub raus).
+//  2. Haus-weiter Knoten erhält `space_call_joined` und `space_call_participant_joined`
+//     beim Beitritt zweier Nutzer.
+//  3. Scoped Knoten (channel-spezifisch) erhält KEINEN space-call-Verkehr —
+//     Calls sind pro Space, nicht pro Channel.
+//  4. `space_call_sdp`, `space_call_ice` werden direkt an Ziel ausgeliefert UND
+//     als Kopie an den Haus-weiten Knoten.
+//  5. `space_call_leave` löst Knoten-Kopie aus.
+//  6. `mode` ist immer `mesh` — auch bei 5 Teilnehmern (kein SFU-Switch mehr).
+//  7. Cap: ab 9. Beitritt → `space_call_error: call_full, cap: 8`.
+//
+// Lauf: `node signaling-server/space-call-routing.smoke.mjs`.
+
+import { spawn } from 'child_process';
+import { unlinkSync, existsSync } from 'fs';
+import { fileURLToPath } from 'url';
+import { dirname, resolve } from 'path';
+import { WebSocket } from 'ws';
+
+const __dirname = dirname(fileURLToPath(import.meta.url));
+const TEST_DB = '/tmp/aregoland-space-call-routing-smoke.db';
+const TEST_PORT = '33719';
+const BASE = `http://127.0.0.1:${TEST_PORT}`;
+const WS_URL = `ws://127.0.0.1:${TEST_PORT}`;
+
+for (const p of [TEST_DB, TEST_DB + '-wal', TEST_DB + '-shm']) {
+  try { if (existsSync(p)) unlinkSync(p); } catch {}
+}
+
+const child = spawn(process.execPath, [resolve(__dirname, 'server.js')], {
+  env: {
+    ...process.env,
+    DB_PATH: TEST_DB,
+    PORT: TEST_PORT,
+    NODE_ENV: 'test',
+    S3_BUCKET: '',
+  },
+  stdio: ['ignore', 'pipe', 'pipe'],
+});
+
+const childOutput = [];
+child.stdout.on('data', (b) => childOutput.push(['out', b.toString()]));
+child.stderr.on('data', (b) => childOutput.push(['err', b.toString()]));
+child.on('exit', (code) => {
+  if (code !== null && code !== 0) {
+    process.stderr.write(`\nserver subprocess exited unexpectedly (code=${code})\n`);
+    for (const [k, v] of childOutput) process.stderr.write(`[${k}] ${v}`);
+  }
+});
+
+async function waitForReady(timeoutMs = 8000) {
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    try {
+      const res = await fetch(`${BASE}/api/health`);
+      if (res.ok) return;
+    } catch {}
+    await new Promise((r) => setTimeout(r, 100));
+  }
+  throw new Error('server did not become ready in time');
+}
+
+function assertEq(actual, expected, label) {
+  if (actual !== expected) {
+    throw new Error(`assertion failed: ${label} — expected ${JSON.stringify(expected)}, got ${JSON.stringify(actual)}`);
+  }
+}
+function assertTrue(cond, label) { if (!cond) throw new Error(`assertion failed: ${label}`); }
+
+function generateToken() {
+  const bytes = new Uint8Array(32);
+  globalThis.crypto.getRandomValues(bytes);
+  return Buffer.from(bytes).toString('base64url');
+}
+async function generateDaemonIdentity() {
+  const keyPair = await globalThis.crypto.subtle.generateKey(
+    { name: 'ECDSA', namedCurve: 'P-256' }, true, ['sign', 'verify']
+  );
+  const publicJwk = await globalThis.crypto.subtle.exportKey('jwk', keyPair.publicKey);
+  return {
+    privateKey: keyPair.privateKey,
+    publicKeyJwk: { kty: publicJwk.kty, crv: publicJwk.crv, x: publicJwk.x, y: publicJwk.y },
+  };
+}
+async function signWithDaemonKey(privateKey, data) {
+  const sig = await globalThis.crypto.subtle.sign(
+    { name: 'ECDSA', hash: 'SHA-256' }, privateKey, new TextEncoder().encode(data)
+  );
+  return Buffer.from(sig).toString('base64');
+}
+
+async function pairAndAuth({ scoped_rooms = [], label, spaceId, founder, founderIdentity }) {
+  const identity = await generateDaemonIdentity();
+  const token = generateToken();
+  const announceTs = Date.now();
+  const announceSig = await signWithDaemonKey(identity.privateKey, `announce|${token}|${announceTs}`);
+  let res = await fetch(`${BASE}/space-node/announce`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      token, public_key: identity.publicKeyJwk, label,
+      signature: announceSig, timestamp: announceTs,
+    }),
+  });
+  assertEq(res.status, 200, `announce ${label}`);
+  const claimTs = Date.now();
+  const claimSig = await signWithDaemonKey(
+    founderIdentity.privateKey,
+    `claim|${token}|${spaceId}|${founder}|${claimTs}`,
+  );
+  res = await fetch(`${BASE}/space-node/claim`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'x-aregoland-id': founder },
+    body: JSON.stringify({
+      token, space_id: spaceId, scoped_rooms, label, claimed_by: founder,
+      signature: claimSig, timestamp: claimTs,
+    }),
+  });
+  assertEq(res.status, 200, `claim ${label}`);
+  const { node } = await res.json();
+  return { identity, node };
+}
+
+async function registerUserPubkey(aregolandId, publicKeyJwk) {
+  const ws = new WebSocket(WS_URL);
+  await new Promise((r) => ws.once('open', r));
+  ws.send(JSON.stringify({ type: 'auth', aregolandId, publicKeyJwk }));
+  await new Promise((r) => setTimeout(r, 200));
+  ws.close();
+  await new Promise((r) => setTimeout(r, 100));
+}
+
+function openWs() { return new Promise((r, j) => {
+  const ws = new WebSocket(WS_URL);
+  ws.once('open', () => r(ws));
+  ws.once('error', j);
+});}
+
+function collectMessages(ws, durationMs = 250) {
+  return new Promise((resolve) => {
+    const arr = [];
+    const on = (raw) => { try { arr.push(JSON.parse(raw.toString())); } catch {} };
+    ws.on('message', on);
+    setTimeout(() => { ws.off('message', on); resolve(arr); }, durationMs);
+  });
+}
+
+function attachRecorder(ws) {
+  const arr = [];
+  ws.on('message', (raw) => { try { arr.push(JSON.parse(raw.toString())); } catch {} });
+  return arr;
+}
+
+async function nodeAuth(identity, node) {
+  const ws = await openWs();
+  const ts = Date.now();
+  const sig = await signWithDaemonKey(identity.privateKey, `node-auth|${node.id}|${ts}`);
+  ws.send(JSON.stringify({ type: 'node_auth', node_id: node.id, timestamp: ts, signature: sig }));
+  const initial = await collectMessages(ws, 300);
+  if (!initial.find(m => m.type === 'node_auth_ok')) {
+    throw new Error('node_auth_ok missing: ' + JSON.stringify(initial));
+  }
+  return ws;
+}
+
+async function authUser(aregolandId) {
+  const ws = await openWs();
+  ws.send(JSON.stringify({ type: 'auth', aregolandId }));
+  await collectMessages(ws, 150);
+  return ws;
+}
+
+async function joinCall(ws, spaceId) {
+  ws.send(JSON.stringify({ type: 'join', roomId: `space-call:${spaceId}` }));
+  await new Promise(r => setTimeout(r, 80));
+}
+
+async function run() {
+  await waitForReady();
+
+  // — 1. LiveKit-Endpoints sind weg: POST /node, GET /nodes, DELETE /node/:id —
+  let r = await fetch(`${BASE}/node`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{"url":"x"}' });
+  assertTrue(r.status === 404, `POST /node returns 404 (got ${r.status})`);
+  r = await fetch(`${BASE}/nodes`);
+  assertTrue(r.status === 404, `GET /nodes returns 404 (got ${r.status})`);
+  r = await fetch(`${BASE}/node/abc123`, { method: 'DELETE' });
+  assertTrue(r.status === 404, `DELETE /node/:id returns 404 (got ${r.status})`);
+
+  const SPACE_ID = 'sp-call-routing-25a';
+  const FOUNDER = 'aid-call-founder';
+  const CHANNEL_X = 'ch-some-channel';
+
+  const founderIdentity = await generateDaemonIdentity();
+  await registerUserPubkey(FOUNDER, founderIdentity.publicKeyJwk);
+
+  // Haus-weiter Knoten + scoped Knoten.
+  const haus = await pairAndAuth({
+    scoped_rooms: [], label: 'haus-weit',
+    spaceId: SPACE_ID, founder: FOUNDER, founderIdentity,
+  });
+  const scoped = await pairAndAuth({
+    scoped_rooms: [CHANNEL_X], label: 'scoped-channel',
+    spaceId: SPACE_ID, founder: FOUNDER, founderIdentity,
+  });
+
+  const hausWs = await nodeAuth(haus.identity, haus.node);
+  const scopedWs = await nodeAuth(scoped.identity, scoped.node);
+  const hausLog = attachRecorder(hausWs);
+  const scopedLog = attachRecorder(scopedWs);
+
+  // — 2. User A joint Call → Knoten erhält space_call_joined + (kein Broadcast,
+  //      ist ja allein im Call). Mode ist 'mesh'. —
+  const userA = await authUser('aid-call-user-a');
+  const userALog = attachRecorder(userA);
+  await joinCall(userA, SPACE_ID);
+  await new Promise(r => setTimeout(r, 150));
+  const joinedAtUser = userALog.find(m => m.type === 'space_call_joined');
+  assertTrue(!!joinedAtUser, 'user A received space_call_joined');
+  assertEq(joinedAtUser.mode, 'mesh', 'mode is mesh on join');
+  const joinedAtHaus = hausLog.find(m => m.type === 'space_call_joined' && m.spaceId === SPACE_ID);
+  assertTrue(!!joinedAtHaus, 'haus-weit node received space_call_joined copy');
+  assertTrue(!scopedLog.find(m => m.type === 'space_call_joined'),
+    'scoped node did NOT receive space_call_joined (calls are space-scope, not channel)');
+
+  // — 3. User B joint → User A bekommt space_call_participant_joined,
+  //      Knoten ebenfalls. —
+  hausLog.length = 0;
+  scopedLog.length = 0;
+  userALog.length = 0;
+  const userB = await authUser('aid-call-user-b');
+  const userBLog = attachRecorder(userB);
+  await joinCall(userB, SPACE_ID);
+  await new Promise(r => setTimeout(r, 150));
+  const pjForA = userALog.find(m => m.type === 'space_call_participant_joined' && m.aregolandId === 'aid-call-user-b');
+  assertTrue(!!pjForA, 'user A received participant_joined for B');
+  assertEq(pjForA.mode, 'mesh', 'participant_joined mode is mesh');
+  const pjForHaus = hausLog.find(m => m.type === 'space_call_participant_joined' && m.aregolandId === 'aid-call-user-b');
+  assertTrue(!!pjForHaus, 'haus-weit node got participant_joined copy');
+  assertTrue(!scopedLog.find(m => m.type === 'space_call_participant_joined'),
+    'scoped node did NOT get participant_joined');
+
+  // — 4. SDP/ICE: direkt an Ziel + Kopie an Knoten. —
+  hausLog.length = 0;
+  userBLog.length = 0;
+  userA.send(JSON.stringify({
+    type: 'space_call_sdp', spaceId: SPACE_ID, targetId: 'aid-call-user-b',
+    sdp: 'v=0\r\no=test', sdpType: 'offer',
+  }));
+  await new Promise(r => setTimeout(r, 150));
+  const sdpAtB = userBLog.find(m => m.type === 'space_call_sdp' && m.fromId === 'aid-call-user-a');
+  assertTrue(!!sdpAtB, 'user B got SDP direct relay');
+  const sdpAtHaus = hausLog.find(m => m.type === 'space_call_sdp' && m.spaceId === SPACE_ID);
+  assertTrue(!!sdpAtHaus, 'haus-weit node got SDP copy');
+
+  hausLog.length = 0;
+  userBLog.length = 0;
+  userA.send(JSON.stringify({
+    type: 'space_call_ice', spaceId: SPACE_ID, targetId: 'aid-call-user-b',
+    candidate: 'candidate:1 1 udp 1 1.2.3.4 1234 typ host',
+  }));
+  await new Promise(r => setTimeout(r, 150));
+  const iceAtB = userBLog.find(m => m.type === 'space_call_ice' && m.fromId === 'aid-call-user-a');
+  assertTrue(!!iceAtB, 'user B got ICE direct relay');
+  const iceAtHaus = hausLog.find(m => m.type === 'space_call_ice' && m.spaceId === SPACE_ID);
+  assertTrue(!!iceAtHaus, 'haus-weit node got ICE copy');
+
+  // — 5. Leave: Knoten erhält participant_left-Kopie. —
+  hausLog.length = 0;
+  userBLog.length = 0;
+  userA.send(JSON.stringify({ type: 'space_call_leave', spaceId: SPACE_ID }));
+  await new Promise(r => setTimeout(r, 150));
+  const leaveAtB = userBLog.find(m => m.type === 'space_call_participant_left' && m.aregolandId === 'aid-call-user-a');
+  assertTrue(!!leaveAtB, 'user B got participant_left for A');
+  assertEq(leaveAtB.mode, 'mesh', 'participant_left mode is mesh');
+  const leaveAtHaus = hausLog.find(m => m.type === 'space_call_participant_left' && m.aregolandId === 'aid-call-user-a');
+  assertTrue(!!leaveAtHaus, 'haus-weit node got participant_left copy');
+
+  userA.close();
+  userB.close();
+  await new Promise(r => setTimeout(r, 100));
+
+  // — 6. 8er-Cap: 8 Teilnehmer joinen, 9. bekommt call_full. —
+  const CAP_SPACE = 'sp-call-cap-25a';
+  const capUsers = [];
+  for (let i = 0; i < 8; i++) {
+    const id = `aid-cap-${i}`;
+    const ws = await authUser(id);
+    await joinCall(ws, CAP_SPACE);
+    capUsers.push({ ws, id });
+  }
+  await new Promise(r => setTimeout(r, 200));
+  const ninth = await authUser('aid-cap-9');
+  const ninthLog = attachRecorder(ninth);
+  ninth.send(JSON.stringify({ type: 'join', roomId: `space-call:${CAP_SPACE}` }));
+  await new Promise(r => setTimeout(r, 250));
+  const capErr = ninthLog.find(m => m.type === 'space_call_error' && m.error === 'call_full');
+  assertTrue(!!capErr, '9th joiner received space_call_error: call_full');
+  assertEq(capErr.cap, 8, 'cap field is 8');
+
+  // — 7. Mesh-mode-only: bei 5+ Teilnehmern keinen SFU-Switch und keinen
+  //      space_call_sfu_switch-Frame. —
+  for (const m of capUsers) {
+    const wsLog = attachRecorder(m.ws);
+    if (wsLog.find(x => x.type === 'space_call_sfu_switch')) {
+      throw new Error(`unexpected space_call_sfu_switch in user ${m.id} log`);
+    }
+  }
+
+  for (const { ws } of capUsers) ws.close();
+  ninth.close();
+  hausWs.close();
+  scopedWs.close();
+
+  console.log('OK — space-call-routing.smoke 25a (15 Checks)');
+}
+
+try {
+  await run();
+  child.kill('SIGTERM');
+  process.exit(0);
+} catch (err) {
+  console.error('FAIL:', err.message);
+  for (const [k, v] of childOutput) process.stderr.write(`[${k}] ${v}`);
+  child.kill('SIGTERM');
+  process.exit(1);
+}

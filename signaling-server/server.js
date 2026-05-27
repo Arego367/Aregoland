@@ -36,10 +36,6 @@
  *                                über issue_number-Parameter vom Client gesteuert)
  *  POST /support/close         → Forgejo-Issue schließen (für KZ-Poller bei „erledigt")
  *
- *  POST /node                  → LiveKit-Node registrieren
- *  GET  /nodes                 → Alle registrierten LiveKit-Nodes abrufen
- *  DELETE /node/:id            → LiveKit-Node entfernen
- *
  *  POST /push/register          → Push-Token registrieren (ECDSA-signiert)
  *  POST /push/wakeup            → Leeren Wakeup-Push an Arego-ID senden
  *  DELETE /push/register        → Push-Token deregistrieren (ECDSA-signiert)
@@ -67,13 +63,16 @@
  *  DSGVO: nur aktueller Status im RAM, kein Verlauf, kein Timestamp.
  *         Bei Disconnect sofort gelöscht.
  *
- * Space-Calls (Multi-Party):
- *  join room "space-call:{spaceId}" → Call beitreten (Mesh ≤3, SFU ≥4)
- *  space_call_sdp        → SDP Offer/Answer an Ziel-Teilnehmer (Mesh)
- *  space_call_ice        → ICE Candidate an Ziel-Teilnehmer (Mesh)
+ * Space-Calls (Multi-Party, Mesh, harter 8er-Cap):
+ *  join room "space-call:{spaceId}" → Call beitreten (Mesh, max MAX_SPACE_CALL_PARTICIPANTS)
+ *  space_call_sdp        → SDP Offer/Answer an Ziel-Teilnehmer
+ *  space_call_ice        → ICE Candidate an Ziel-Teilnehmer
  *  space_call_leave      → Call verlassen
  *  space_call_mute_remote → Moderator mutet Teilnehmer
  *  space_call_kick       → Moderator kickt Teilnehmer
+ *  Server hat reine Signaling-Rolle (SDP/ICE = Adress-Handshake). Bild/Ton fliesst
+ *  direkt zwischen Peers, niemals über den Server. Knoten (Card 6.73) bekommen
+ *  jeden space_call_*-Frame zusätzlich als Kopie (Replay-Puffer für Spätzünder).
  *  DSGVO: nur RAM, keine Persistenz, keine Logs. Bei Disconnect sofort gelöscht.
  *
  * Datenschutz: kein Logging, kein Disk-Speicher für Chats.
@@ -315,7 +314,17 @@ async function initDb() {
   try { db.run(`ALTER TABLE user_auth ADD COLUMN guardian_settings_allowed INTEGER DEFAULT 1`); } catch {}
   // Migration: Kinderschutz Phase 1 — Anruf-Einstellungen
   try { db.run(`ALTER TABLE user_auth ADD COLUMN calls_enabled INTEGER NOT NULL DEFAULT 1`); } catch {}
-  try { db.run(`ALTER TABLE user_auth ADD COLUMN max_call_participants INTEGER NOT NULL DEFAULT 2`); } catch {}
+  // Aufgabe 24d hat hier DEFAULT 2 gesetzt — passt nur für stark eingeschränkte
+  // Kinder, aber jeder frisch erzeugte user_auth-Eintrag (auch Erwachsene)
+  // bekam dadurch denselben 2er-Cap. Aufgabe 25 setzt den globalen Mesh-Cap
+  // auf 8, also ist 8 auch der richtige Default. Kinderschutz-Settings setzt
+  // der Verwalter weiterhin explizit über /child-settings/update kleiner.
+  try { db.run(`ALTER TABLE user_auth ADD COLUMN max_call_participants INTEGER NOT NULL DEFAULT 8`); } catch {}
+  // Aufgabe 25: Bestehende Default-Einträge (max_call_participants = 2 ohne
+  // Verwalter-Eingriff) auf den globalen 8er-Cap hochziehen. Rows mit
+  // guardian_1 IS NOT NULL bleiben unangetastet — dort hat ein Verwalter den
+  // Wert bewusst gesetzt (auch wenn er zufällig 2 ist).
+  try { db.run(`UPDATE user_auth SET max_call_participants = 8 WHERE max_call_participants = 2 AND guardian_1 IS NULL`); } catch {}
   // Migration: EUDI-Hash Spalte für Wiederherstellungssystem (ARE-305)
   try { db.run(`ALTER TABLE user_auth ADD COLUMN eudi_hash TEXT DEFAULT NULL`); } catch {}
   // Migration: Cloud-Backup Spalten (ARE-307)
@@ -377,15 +386,9 @@ async function initDb() {
     }
     db.run(`DROP TABLE IF EXISTS child_links`);
   } catch {}
-  // LiveKit Node-Registry
-  db.run(`
-    CREATE TABLE IF NOT EXISTS livekit_nodes (
-      id                TEXT PRIMARY KEY,
-      url               TEXT NOT NULL,
-      name              TEXT DEFAULT '',
-      registered_at     TEXT NOT NULL
-    )
-  `);
+  // Aufgabe 25: LiveKit-Stub raus — alte Node-Registry aus dem Schema entfernen.
+  // Calls laufen Mesh + Knoten-Fan-Out (Card 6.73), nicht über SFU.
+  db.run(`DROP TABLE IF EXISTS livekit_nodes`);
   // Push-Tokens für Wakeup-Service (ARE-345)
   db.run(`
     CREATE TABLE IF NOT EXISTS push_tokens (
@@ -3205,17 +3208,19 @@ const nodeSocketsBySpaceId = new Map(); // space_id → Set<WebSocket>
 //
 // Liefert die WS-Sockets aller Knoten, die für eine gegebene WS-roomId
 // Verkehr empfangen sollen. Filterregeln:
-// * WS-roomId muss `space-chat:<spaceId>:<channelId>` oder
-//   `space-meta:<spaceId>` sein — andere Pfade (space-call, inbox, ...)
-//   gehen Knoten strukturell nichts an (Card 6.73).
+// * WS-roomId muss `space-chat:<spaceId>:<channelId>`, `space-meta:<spaceId>`
+//   oder `space-call:<spaceId>` (Aufgabe 25) sein — andere Pfade
+//   (inbox, ...) gehen Knoten strukturell nichts an (Card 6.73).
 // * Knoten muss an genau diese `space_id` gebunden sein.
 // * Wenn `scoped_rooms` leer → Haus-weit, Knoten bekommt alles für dieses Haus.
 //   Sonst muss `scoped_rooms` entweder den `channelId` oder die volle
 //   WS-roomId enthalten (UI darf beides liefern, der Server matched
-//   defensiv gegen beide Formen).
+//   defensiv gegen beide Formen). `space-call:` ist immer Haus-weit, weil
+//   Calls pro Space laufen, nicht pro Channel — scoped Knoten überspringen.
 function getScopedNodeSocketsForWsRoom(roomId) {
   let spaceId = null;
   let channelId = null;
+  let callRoom = false;
   if (typeof roomId !== 'string') return [];
   if (roomId.startsWith('space-chat:')) {
     const parts = roomId.slice('space-chat:'.length).split(':');
@@ -3223,6 +3228,9 @@ function getScopedNodeSocketsForWsRoom(roomId) {
     channelId = parts[1] || null;
   } else if (roomId.startsWith('space-meta:')) {
     spaceId = roomId.slice('space-meta:'.length);
+  } else if (roomId.startsWith('space-call:')) {
+    spaceId = roomId.slice('space-call:'.length);
+    callRoom = true;
   } else {
     return [];
   }
@@ -3240,10 +3248,28 @@ function getScopedNodeSocketsForWsRoom(roomId) {
       result.push(ws);
       continue;
     }
+    // Call-Verkehr ist pro Space, nicht pro Channel — scoped Knoten überspringen.
+    if (callRoom) continue;
     if (rooms.includes(roomId)) { result.push(ws); continue; }
     if (channelId && rooms.includes(channelId)) { result.push(ws); continue; }
   }
   return result;
+}
+
+// Aufgabe 25: Knoten-Fan-Out für space_call_*-Frames. Die Signaling-Pfade
+// (SDP/ICE/Join/Leave/Mute/Kick) liefern unverändert direkt an den
+// Ziel-Teilnehmer aus — Knoten bekommen dieselbe Nachricht als Kopie und
+// halten sie als Replay-Puffer für Spätzünder vor (Card 6.73). Returnt die
+// Zahl der bedienten Knoten, falls Aufrufer das brauchen.
+function fanOutSpaceCallToNodes(spaceId, payloadText, sourceWs) {
+  if (!spaceId || typeof payloadText !== 'string') return 0;
+  const targets = getScopedNodeSocketsForWsRoom('space-call:' + spaceId);
+  let delivered = 0;
+  for (const peer of targets) {
+    if (peer === sourceWs) continue;
+    try { peer.send(payloadText); delivered++; } catch {}
+  }
+  return delivered;
 }
 
 // Variante für REST-Endpoints wie `/space-sync`: nur Haus-weite Knoten
@@ -3302,6 +3328,13 @@ function replayPendingToNode(ws, spaceId, scopedRooms) {
 // Space-Calls — nur RAM, keine Persistenz, keine Logs (DSGVO)
 // spaceId → { participants: Map<aregolandId, WebSocket>, moderatorId, startTime }
 const spaceCalls = new Map();
+
+// Aufgabe 25: harter Mesh-Cap pro Space-Call. Aregoland-Linie ist Mesh-only
+// (kein SFU, kein zentraler Relay für Bild/Ton), die Qualität rauscht ab 8-10
+// Teilnehmern. Lieber ein ehrliches Limit setzen als „funktioniert irgendwie".
+// Globales Limit für alle Konten — Kinderschutz-Caps aus user_auth bleiben
+// zusätzlich aktiv und können kleiner sein, aber nie größer als hier.
+const MAX_SPACE_CALL_PARTICIPANTS = 8;
 
 // Abgelaufene Einträge jede Minute bereinigen
 setInterval(() => {
@@ -15763,7 +15796,10 @@ const server = createServer(async (req, res) => {
         db.run(`UPDATE user_auth SET calls_enabled = ? WHERE aregoland_id = ?`, [calls_enabled ? 1 : 0, child_id]);
       }
       if (max_call_participants !== undefined) {
-        const val = Math.max(2, Math.min(10, parseInt(max_call_participants) || 2));
+        // Verwalter-Cap kann zwischen 2 und dem globalen Mesh-Cap (Aufgabe 25)
+        // liegen — größer wäre wirkungslos, weil der Server beim Join ohnehin
+        // mit dem globalen Cap gated.
+        const val = Math.max(2, Math.min(MAX_SPACE_CALL_PARTICIPANTS, parseInt(max_call_participants) || 2));
         db.run(`UPDATE user_auth SET max_call_participants = ? WHERE aregoland_id = ?`, [val, child_id]);
       }
       res.writeHead(200, { 'Content-Type': 'application/json' });
@@ -16789,63 +16825,6 @@ const server = createServer(async (req, res) => {
     return;
   }
 
-  // ── POST /node — LiveKit-Node registrieren ──────────────────────────────────
-  if (req.method === 'POST' && req.url === '/node') {
-    try {
-      const body = await readBody(req);
-      const { url, name } = JSON.parse(body);
-      if (!url) {
-        res.writeHead(400, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'url erforderlich' }));
-        return;
-      }
-      const id = Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
-      const now = new Date().toISOString();
-      db.run(`
-        INSERT INTO livekit_nodes (id, url, name, registered_at)
-        VALUES (?, ?, ?, ?)
-      `, [id, url, (name ?? '').slice(0, 100), now]);
-      res.writeHead(200, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ ok: true, id, url, name: name ?? '', registeredAt: now }));
-    } catch {
-      res.writeHead(400); res.end();
-    }
-    return;
-  }
-
-  // ── GET /nodes — Alle registrierten LiveKit-Nodes ──────────────────────────
-  if (req.method === 'GET' && req.url === '/nodes') {
-    try {
-      const rows = db.exec(`SELECT id, url, name, registered_at FROM livekit_nodes ORDER BY registered_at DESC`);
-      const nodes = rows.length ? rows[0].values.map(([id, url, name, registered_at]) => ({
-        id, url, name, registeredAt: registered_at,
-      })) : [];
-      res.writeHead(200, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify(nodes));
-    } catch {
-      res.writeHead(500); res.end();
-    }
-    return;
-  }
-
-  // ── DELETE /node/:id — LiveKit-Node entfernen ──────────────────────────────
-  const nodeDeleteMatch = req.method === 'DELETE' && req.url?.match(/^\/node\/([a-z0-9]+)$/);
-  if (nodeDeleteMatch) {
-    try {
-      const nodeId = nodeDeleteMatch[1];
-      const existing = db.exec(`SELECT id FROM livekit_nodes WHERE id = ?`, [nodeId]);
-      if (!existing.length || !existing[0].values.length) {
-        res.writeHead(404); res.end(); return;
-      }
-      db.run(`DELETE FROM livekit_nodes WHERE id = ?`, [nodeId]);
-      res.writeHead(200, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ ok: true }));
-    } catch {
-      res.writeHead(500); res.end();
-    }
-    return;
-  }
-
   // ── POST /push/register — Push-Token registrieren (ECDSA-signiert) (ARE-345) ──
   if (req.method === 'POST' && req.url === '/push/register') {
     try {
@@ -17663,7 +17642,10 @@ wss.on('connection', (ws, req) => {
           return;
         }
 
-        // Kinderschutz: calls_enabled prüfen
+        // Kinderschutz: calls_enabled prüfen + per-User-Teilnehmer-Cap.
+        // Beide Caps gelten zusammen: Server gated immer mit dem kleineren Wert
+        // aus globalem 8er-Limit (Aufgabe 25) und Kinderschutz-Setting (24d).
+        let effectiveCap = MAX_SPACE_CALL_PARTICIPANTS;
         const authRows = db.exec(
           `SELECT calls_enabled, max_call_participants FROM user_auth WHERE aregoland_id = ?`,
           [session.aregoland_id]
@@ -17674,12 +17656,19 @@ wss.on('connection', (ws, req) => {
             ws.send(JSON.stringify({ type: 'space_call_error', error: 'calls_disabled', message: 'Anrufe sind deaktiviert' }));
             return;
           }
-          // Max-Teilnehmer aus Kinderschutz-Settings
-          const call = spaceCalls.get(spaceId);
-          if (call && call.participants.size >= maxParticipants) {
-            ws.send(JSON.stringify({ type: 'space_call_error', error: 'call_full', message: 'Maximale Teilnehmerzahl erreicht' }));
-            return;
+          if (Number.isFinite(maxParticipants) && maxParticipants > 0) {
+            effectiveCap = Math.min(effectiveCap, maxParticipants);
           }
+        }
+        const existingCall = spaceCalls.get(spaceId);
+        if (existingCall && existingCall.participants.size >= effectiveCap) {
+          ws.send(JSON.stringify({
+            type: 'space_call_error',
+            error: 'call_full',
+            cap: effectiveCap,
+            message: 'Maximale Teilnehmerzahl erreicht',
+          }));
+          return;
         }
 
         // Call-State initialisieren oder beitreten
@@ -17705,44 +17694,36 @@ wss.on('connection', (ws, req) => {
         // Aktuelle Teilnehmer-Liste erstellen
         const participantList = Array.from(call.participants.keys());
 
-        // Dem neuen Teilnehmer den Call-State senden
-        ws.send(JSON.stringify({
+        // Aufgabe 25: Calls sind Mesh-only (kein SFU-Switch mehr). Der `mode`
+        // bleibt im Payload, ist aber konstant 'mesh' — der Client behält den
+        // bestehenden Pfad, ein Auto-Switch zu LiveKit findet nicht mehr statt.
+        const joinedPayload = JSON.stringify({
           type: 'space_call_joined',
           spaceId,
           participants: participantList,
           moderatorId: call.moderatorId,
           startTime: call.startTime,
-          mode: call.participants.size <= 3 ? 'mesh' : 'sfu',
-        }));
+          mode: 'mesh',
+        });
+        ws.send(joinedPayload);
 
         // Allen bestehenden Teilnehmern den neuen Peer melden
         const joinMsg = JSON.stringify({
           type: 'space_call_participant_joined',
+          spaceId,
           aregolandId: session.aregoland_id,
           participantCount: call.participants.size,
-          mode: call.participants.size <= 3 ? 'mesh' : 'sfu',
+          mode: 'mesh',
         });
         for (const [id, peer] of call.participants) {
           if (id !== session.aregoland_id && peer.readyState === 1) peer.send(joinMsg);
         }
 
-        // LiveKit-Token ausgeben wenn SFU-Modus (>=4 Teilnehmer)
-        if (call.participants.size >= 4) {
-          const nodes = db.exec(`SELECT url FROM livekit_nodes LIMIT 1`);
-          if (nodes.length && nodes[0].values.length) {
-            const livekitUrl = nodes[0].values[0][0];
-            // SFU-Switch an ALLE Teilnehmer senden
-            const sfuMsg = JSON.stringify({
-              type: 'space_call_sfu_switch',
-              spaceId,
-              livekitUrl,
-              roomName: `space-call-${spaceId}`,
-            });
-            for (const [, peer] of call.participants) {
-              if (peer.readyState === 1) peer.send(sfuMsg);
-            }
-          }
-        }
+        // Knoten-Fan-Out (Card 6.73): Replay-Puffer für Spätzünder. Knoten
+        // bekommen sowohl den initialen `space_call_joined` als auch den
+        // Broadcast `space_call_participant_joined`.
+        fanOutSpaceCallToNodes(spaceId, joinedPayload, ws);
+        fanOutSpaceCallToNodes(spaceId, joinMsg, ws);
         return;
       }
 
@@ -18308,15 +18289,18 @@ wss.on('connection', (ws, req) => {
       const targetId = String(msg.targetId ?? '');
       const call = spaceCalls.get(spaceId);
       if (!call || !call.participants.has(session.aregoland_id)) return;
+      const payload = JSON.stringify({
+        type: 'space_call_sdp',
+        spaceId,
+        fromId: session.aregoland_id,
+        targetId,
+        sdp: msg.sdp,
+        sdpType: msg.sdpType, // 'offer' | 'answer'
+      });
       const targetWs = call.participants.get(targetId);
-      if (targetWs?.readyState === 1) {
-        targetWs.send(JSON.stringify({
-          type: 'space_call_sdp',
-          fromId: session.aregoland_id,
-          sdp: msg.sdp,
-          sdpType: msg.sdpType, // 'offer' | 'answer'
-        }));
-      }
+      if (targetWs?.readyState === 1) targetWs.send(payload);
+      // Aufgabe 25: Kopie an Knoten als Replay-Puffer.
+      fanOutSpaceCallToNodes(spaceId, payload, ws);
       return;
     }
 
@@ -18328,14 +18312,16 @@ wss.on('connection', (ws, req) => {
       const targetId = String(msg.targetId ?? '');
       const call = spaceCalls.get(spaceId);
       if (!call || !call.participants.has(session.aregoland_id)) return;
+      const payload = JSON.stringify({
+        type: 'space_call_ice',
+        spaceId,
+        fromId: session.aregoland_id,
+        targetId,
+        candidate: msg.candidate,
+      });
       const targetWs = call.participants.get(targetId);
-      if (targetWs?.readyState === 1) {
-        targetWs.send(JSON.stringify({
-          type: 'space_call_ice',
-          fromId: session.aregoland_id,
-          candidate: msg.candidate,
-        }));
-      }
+      if (targetWs?.readyState === 1) targetWs.send(payload);
+      fanOutSpaceCallToNodes(spaceId, payload, ws);
       return;
     }
 
@@ -18347,27 +18333,32 @@ wss.on('connection', (ws, req) => {
       const call = spaceCalls.get(spaceId);
       if (!call || !call.participants.has(session.aregoland_id)) return;
 
-      call.participants.delete(session.aregoland_id);
+      const leavingId = session.aregoland_id;
+      call.participants.delete(leavingId);
 
       // Moderator-Übergabe wenn Moderator verlässt
-      if (call.moderatorId === session.aregoland_id && call.participants.size > 0) {
+      if (call.moderatorId === leavingId && call.participants.size > 0) {
         call.moderatorId = call.participants.keys().next().value;
       }
 
+      const leaveMsg = JSON.stringify({
+        type: 'space_call_participant_left',
+        spaceId,
+        aregolandId: leavingId,
+        participantCount: call.participants.size,
+        moderatorId: call.moderatorId,
+        mode: 'mesh',
+      });
       if (call.participants.size === 0) {
         spaceCalls.delete(spaceId);
       } else {
-        const leaveMsg = JSON.stringify({
-          type: 'space_call_participant_left',
-          aregolandId: session.aregoland_id,
-          participantCount: call.participants.size,
-          moderatorId: call.moderatorId,
-          mode: call.participants.size <= 3 ? 'mesh' : 'sfu',
-        });
         for (const [, peer] of call.participants) {
           if (peer.readyState === 1) peer.send(leaveMsg);
         }
       }
+      // Aufgabe 25: Knoten-Fan-Out (auch bei letztem Leave — Knoten merkt
+      // sich „Call beendet" für die Replay-Logik).
+      fanOutSpaceCallToNodes(spaceId, leaveMsg, ws);
 
       // Auch aus Room-System entfernen
       if (roomId?.startsWith('space-call:')) {
@@ -18389,14 +18380,16 @@ wss.on('connection', (ws, req) => {
       const targetId = String(msg.targetId ?? '');
       const call = spaceCalls.get(spaceId);
       if (!call || call.moderatorId !== session.aregoland_id) return;
+      const payload = JSON.stringify({
+        type: 'space_call_muted_by_moderator',
+        spaceId,
+        targetId,
+        moderatorId: session.aregoland_id,
+        track: msg.track ?? 'audio', // 'audio' | 'video'
+      });
       const targetWs = call.participants.get(targetId);
-      if (targetWs?.readyState === 1) {
-        targetWs.send(JSON.stringify({
-          type: 'space_call_muted_by_moderator',
-          moderatorId: session.aregoland_id,
-          track: msg.track ?? 'audio', // 'audio' | 'video'
-        }));
-      }
+      if (targetWs?.readyState === 1) targetWs.send(payload);
+      fanOutSpaceCallToNodes(spaceId, payload, ws);
       return;
     }
 
@@ -18526,18 +18519,23 @@ wss.on('connection', (ws, req) => {
       const targetWs = call.participants.get(targetId);
 
       // Gekickten Teilnehmer informieren und entfernen
-      if (targetWs?.readyState === 1) {
-        targetWs.send(JSON.stringify({ type: 'space_call_kicked', moderatorId: session.aregoland_id }));
-      }
+      const kickedPayload = JSON.stringify({
+        type: 'space_call_kicked',
+        spaceId,
+        targetId,
+        moderatorId: session.aregoland_id,
+      });
+      if (targetWs?.readyState === 1) targetWs.send(kickedPayload);
       call.participants.delete(targetId);
 
       // Allen verbleibenden Teilnehmern melden
       const kickMsg = JSON.stringify({
         type: 'space_call_participant_left',
+        spaceId,
         aregolandId: targetId,
         participantCount: call.participants.size,
         moderatorId: call.moderatorId,
-        mode: call.participants.size <= 3 ? 'mesh' : 'sfu',
+        mode: 'mesh',
         reason: 'kicked',
       });
       for (const [, peer] of call.participants) {
@@ -18547,6 +18545,11 @@ wss.on('connection', (ws, req) => {
       if (call.participants.size === 0) {
         spaceCalls.delete(spaceId);
       }
+
+      // Aufgabe 25: Knoten-Fan-Out für den Kick — sowohl der „kicked"-Frame
+      // für den Replay-Puffer als auch der participant_left-Broadcast.
+      fanOutSpaceCallToNodes(spaceId, kickedPayload, ws);
+      fanOutSpaceCallToNodes(spaceId, kickMsg, ws);
 
       // Gekickten aus Room-System entfernen
       const callRoomId = `space-call:${spaceId}`;
@@ -18711,21 +18714,23 @@ wss.on('connection', (ws, req) => {
           if (call.moderatorId === leavingId && call.participants.size > 0) {
             call.moderatorId = call.participants.keys().next().value;
           }
+          const leaveMsg = JSON.stringify({
+            type: 'space_call_participant_left',
+            spaceId,
+            aregolandId: leavingId,
+            participantCount: call.participants.size,
+            moderatorId: call.moderatorId,
+            mode: 'mesh',
+            reason: 'disconnected',
+          });
           if (call.participants.size === 0) {
             spaceCalls.delete(spaceId);
           } else {
-            const leaveMsg = JSON.stringify({
-              type: 'space_call_participant_left',
-              aregolandId: leavingId,
-              participantCount: call.participants.size,
-              moderatorId: call.moderatorId,
-              mode: call.participants.size <= 3 ? 'mesh' : 'sfu',
-              reason: 'disconnected',
-            });
             for (const [, peer] of call.participants) {
               if (peer.readyState === 1) peer.send(leaveMsg);
             }
           }
+          fanOutSpaceCallToNodes(spaceId, leaveMsg, ws);
         }
       }
     }
