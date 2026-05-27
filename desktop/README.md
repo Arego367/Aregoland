@@ -25,7 +25,7 @@ cargo tauri build                # nativer Build (.AppImage/.deb auf Linux, .exe
 ## CI-Builds
 
 Forgejo-Action `.forgejo/workflows/desktop-release.yml` baut auf Tag `desktop-v*`
-Linux- und Windows-Binaries und hängt sie ans Release. macOS folgt mit Aufgabe 1227d.
+Linux- und Windows-Binaries und hängt sie ans Release.
 
 ## Cross-Device-Pfad
 

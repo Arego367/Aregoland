@@ -2,9 +2,9 @@
 # Aregoland Desktop — Release-Build (Aufgabe 1227a, Card 10.4 PC-Wolke).
 #
 # Wird vom Forgejo-Workflow `desktop-release.yml` per SSH auf dem Aregoland-
-# Server aufgerufen. Erzeugt Linux- und Windows-Binaries (macOS kommt mit
-# Aufgabe 1227d), legt einen Forgejo-Release an und hängt die Artefakte als
-# Assets an. Pattern wie `android/release-aab.sh`.
+# Server aufgerufen. Erzeugt Linux- und Windows-Binaries, legt einen Forgejo-
+# Release an und hängt die Artefakte als Assets an. Pattern wie
+# `android/release-aab.sh`.
 #
 # Usage:  ./release.sh <tag>        # z.B. ./release.sh desktop-v0.1.0
 #         ./release.sh --skip-build # Artefakte aus vorigem Lauf nochmal hochladen
@@ -103,8 +103,6 @@ $(for f in "${ARTIFACTS[@]}"; do
 | Feld | Wert |
 |------|------|
 | Commit | \`${COMMIT}\` |
-
-macOS folgt mit Aufgabe 1227d.
 NOTE
 )
   PAYLOAD=$(jq -n \

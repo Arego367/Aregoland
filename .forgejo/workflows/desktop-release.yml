@@ -2,7 +2,7 @@ name: Build Aregoland Desktop (Linux + Windows)
 
 # Tauri-Wrapper-Release (Aufgabe 1227a, Card 10.4 PC-Wolke). Erzeugt
 # AppImage/.deb (Linux nativ) und .msi/.exe-Installer (Windows via
-# cargo-xwin-Cross-Compile aus Linux). macOS folgt mit Aufgabe 1227d.
+# cargo-xwin-Cross-Compile aus Linux).
 #
 # Trigger:
 #   - workflow_dispatch  (manuell aus der Forgejo-UI)
