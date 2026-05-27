@@ -53,6 +53,13 @@ export interface BackupData {
   childProfiles: unknown;
   childSettings: unknown;
   contactCategories: unknown;
+  contacts: unknown;
+  contactStatus: unknown;
+  spaceChats: unknown;
+  spaceVersions: unknown;
+  officialTiles: unknown;
+  /** Map aregoland_chatbg_<roomId> → value */
+  chatBackgrounds?: Record<string, unknown>;
   /** Opt-in */
   chats?: unknown;
   chatMessages?: Record<string, unknown>;
@@ -96,7 +103,14 @@ const BACKUP_KEYS: { key: string; field: keyof BackupData }[] = [
   { key: 'aregoland_child_profiles', field: 'childProfiles' },
   { key: 'aregoland_child_settings', field: 'childSettings' },
   { key: 'aregoland_contact_categories', field: 'contactCategories' },
+  { key: 'aregoland_contacts', field: 'contacts' },
+  { key: 'aregoland_contact_status', field: 'contactStatus' },
+  { key: 'aregoland_space_chats', field: 'spaceChats' },
+  { key: 'aregoland_space_versions', field: 'spaceVersions' },
+  { key: 'aregoland_official_tiles', field: 'officialTiles' },
 ];
+
+const CHATBG_PREFIX = 'aregoland_chatbg_';
 
 // Einstellungs-Keys die beim Import wiederhergestellt werden
 const SETTINGS_KEYS = [
@@ -217,6 +231,16 @@ function collectBackupData(includeChats: boolean): BackupData {
     if (v !== null) settingsObj[k] = v;
   }
   data.settings = settingsObj;
+
+  // Chat-Hintergründe pro Raum (immer mit-gesichert, parallel zum Chat-Prefix-Scan)
+  const chatBackgrounds: Record<string, unknown> = {};
+  for (let i = 0; i < localStorage.length; i++) {
+    const k = localStorage.key(i);
+    if (k && k.startsWith(CHATBG_PREFIX)) {
+      try { chatBackgrounds[k] = JSON.parse(localStorage.getItem(k)!); } catch { chatBackgrounds[k] = localStorage.getItem(k); }
+    }
+  }
+  data.chatBackgrounds = chatBackgrounds;
 
   // Chats (opt-in)
   if (includeChats) {
@@ -387,6 +411,16 @@ export function restoreBackup(data: BackupData): { restored: string[]; skipped: 
       }
     }
     restored.push('settings');
+  }
+
+  // Chat-Hintergründe pro Raum (immer wiederhergestellt)
+  if (data.chatBackgrounds && typeof data.chatBackgrounds === 'object') {
+    for (const [k, v] of Object.entries(data.chatBackgrounds as Record<string, unknown>)) {
+      if (k.startsWith(CHATBG_PREFIX)) {
+        localStorage.setItem(k, typeof v === 'string' ? v : JSON.stringify(v));
+      }
+    }
+    restored.push('chatBackgrounds');
   }
 
   // Chats (opt-in)
