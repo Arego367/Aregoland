@@ -309,10 +309,7 @@ export async function respondJoinRequest(data: {
     const res = await fetch(`${BASE}/join-request/respond`, {
       method: 'POST',
       headers: JSON_HEADERS,
-      body: JSON.stringify({
-        ...data,
-        ...data,
-      }),
+      body: JSON.stringify(data),
     });
     return res.ok;
   } catch {

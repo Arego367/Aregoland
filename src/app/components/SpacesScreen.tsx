@@ -3,12 +3,12 @@ import { motion, AnimatePresence, Reorder } from "motion/react";
 import {
   ArrowLeft, Users, LayoutGrid, Calendar, MessageCircle, Settings,
   Shield, ShieldOff, QrCode, Plus, ChevronRight, Hash, User, Trash2, Edit2, Share2,
-  Heart, Home, FolderOpen, Clock, Globe,
-  Info, Check, X, GripVertical, UserPlus, Crown, Eye, ChevronDown, ChevronUp,
+  Heart, Home, Clock, Globe,
+  Info, Check, X, UserPlus, Crown, Eye, ChevronDown, ChevronUp,
   Pin, ThumbsUp, MessageSquare, Megaphone, Newspaper, Send, Lock, Layers,
-  Paperclip, Mic, Play, Pause, Download, AtSign, Image as ImageIcon, FileText, Square,
-  Search, Tag, CheckCircle2, Hammer, Sparkles, Map as MapIcon, ArrowUpDown, SortAsc, EyeOff, Camera, RotateCcw, Copy, LogOut, Phone, Video,
-  ClipboardList, Filter, Bell, BellOff, BarChart3, ListChecks, Rss, Euro,
+  Paperclip, Mic, Play, Pause, Download, FileText, Square,
+  Search, Tag, CheckCircle2, Hammer, Sparkles, Map as MapIcon, ArrowUpDown, EyeOff, Camera, RotateCcw, Copy, Phone, Video,
+  ClipboardList, Filter, BarChart3, ListChecks, Rss, Euro,
   Flag, AlertTriangle, Smile, Unlock, Network, Ban, HardDrive
 } from "lucide-react";
 import { useTranslation } from 'react-i18next';
