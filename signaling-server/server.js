@@ -62,8 +62,8 @@
  *  Räume vom Typ "inbox:<aregolandId>"      → bis zu 50 Peers, Offline-Pufferung
  *
  * Presence:
- *  presence_subscribe  → als online markieren + Kontakte beobachten
- *  presence_update     → Push wenn beobachteter Kontakt online/offline geht
+ *  update_presence     → als online markieren + Kontakte beobachten
+ *  presence_update     → Server-Push wenn beobachteter Kontakt online/offline geht
  *  DSGVO: nur aktueller Status im RAM, kein Verlauf, kein Timestamp.
  *         Bei Disconnect sofort gelöscht.
  *
@@ -100,10 +100,7 @@ import {
   ACCOUNT_BASED_PROVIDERS,
   DEFAULT_STORAGE_PROVIDER,
   maybeEncryptConfigJson,
-  providerNeedsCredentialEncryption,
-  adapterKindFor,
   encryptConfigJson,
-  decryptConfigJson,
   hydrateAccountConfig,
 } from './storage.js';
 import { createHmac, randomBytes as nodeRandomBytes, createHash as nodeCreateHash, randomUUID } from 'crypto';
