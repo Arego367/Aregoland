@@ -343,13 +343,10 @@ export default function CalendarSettingsTab({ onBack, onOpenProfile, onOpenQRCod
           >
             <div className="p-3 space-y-3">
               <p className="text-xs text-gray-400 leading-relaxed">{t('calendarSettings.icsDesc')}</p>
-              <button
-                onClick={() => setShowIcsImport(true)}
-                className="w-full px-4 py-3 rounded-xl bg-green-600 hover:bg-green-500 text-white font-medium text-sm transition-colors flex items-center justify-center gap-2"
-              >
-                <Upload size={16} />
+              <Button onClick={() => setShowIcsImport(true)} block>
+                <Upload size={16} aria-hidden="true" />
                 {t('calendarSettings.icsPick')}
-              </button>
+              </Button>
             </div>
           </AccordionSection>
 

@@ -1,6 +1,6 @@
 import { useState, useEffect, useMemo, useRef } from "react";
 import { useTranslation } from 'react-i18next';
-import { Bell, Shield, ChevronRight, Smartphone, Baby, Lock, X, Users, Calendar, LayoutGrid, LayoutDashboard, Globe, HeartHandshake, Euro, Ban, Search, FileText, HardDrive } from "lucide-react";
+import { Bell, Shield, Smartphone, Baby, Lock, X, Users, Calendar, LayoutGrid, LayoutDashboard, Globe, HeartHandshake, Euro, Ban, Search, FileText, HardDrive } from "lucide-react";
 import AppHeader from "./AppHeader";
 import SettingsCard from "./SettingsCard";
 import ListRow from "./ListRow";
