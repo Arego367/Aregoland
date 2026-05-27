@@ -8,7 +8,7 @@
  * 4. Reconnect — Ein Teilnehmer verlässt und tritt wieder bei
  *
  * HINWEIS: Es gibt KEINE "Teilnehmer zum 1:1-Call hinzufügen"-Funktion.
- * Gruppen-Calls sind nur über Spaces möglich (Mesh ≤3, SFU ≥4).
+ * Gruppen-Calls sind nur über Spaces möglich (reines Mesh, Cap 8).
  */
 
 import { test, expect, type Page, type BrowserContext, type Browser } from '@playwright/test';

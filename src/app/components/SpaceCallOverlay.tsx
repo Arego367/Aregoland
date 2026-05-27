@@ -12,7 +12,7 @@
 import { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import {
   Phone, PhoneOff, Video, VideoOff, Mic, MicOff,
-  CameraOff, Users, Crown, X, Volume2, Wifi, Radio,
+  CameraOff, Users, Crown, X, Volume2,
   RotateCcw, Monitor, MonitorOff, UserPlus,
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
@@ -21,14 +21,13 @@ import { loadFsk } from '@/app/auth/fsk';
 import { SpaceCallManager } from '@/app/lib/space-call-manager';
 import Button from './Button';
 import type {
-  SpaceCallState, SpaceCallMode, SpaceCallParticipant, CallMediaType,
+  SpaceCallState, SpaceCallParticipant, CallMediaType,
 } from '@/app/lib/space-call-manager';
 
 // ── Props ───────────────────────────────────────────────────────────────────
 
 interface SpaceCallOverlayProps {
   callState: SpaceCallState;
-  callMode: SpaceCallMode;
   mediaType: CallMediaType;
   spaceName: string;
   participants: SpaceCallParticipant[];
@@ -244,21 +243,6 @@ function LocalPip({
   );
 }
 
-// ── Mode Indicator ──────────────────────────────────────────────────────────
-
-function ModeIndicator({ mode }: { mode: SpaceCallMode }) {
-  const { t } = useTranslation();
-  const config = mode === 'sfu'
-    ? { icon: <Radio size={12} />, label: t('spaceCall.modeSFU'), color: 'text-blue-400' }
-    : { icon: <Wifi size={12} />, label: t('spaceCall.modeMesh'), color: 'text-green-400' };
-
-  return (
-    <span className={`inline-flex items-center gap-1 text-xs ${config.color} bg-black/30 px-2 py-0.5 rounded-full backdrop-blur-sm`}>
-      {config.icon} {config.label}
-    </span>
-  );
-}
-
 // ── Screen-Share Prominente Anzeige ─────────────────────────────────────────
 
 function ScreenShareView({
@@ -298,7 +282,7 @@ function ScreenShareView({
 // ── Haupt-Overlay ───────────────────────────────────────────────────────────
 
 export default function SpaceCallOverlay({
-  callState, callMode, mediaType, spaceName,
+  callState, mediaType, spaceName,
   participants, localStream, localScreenStream, moderatorId, myAregolandId, isScreenSharing,
   getDisplayName, onLeave, onToggleMic, onToggleCamera,
   onSwitchCamera, onToggleScreenShare, onMuteRemote, onKick,
@@ -463,7 +447,6 @@ export default function SpaceCallOverlay({
               <span className="text-white/80 text-xs font-medium bg-black/30 px-3 py-1 rounded-full backdrop-blur-sm">
                 {formatTime(elapsed)}
               </span>
-              <ModeIndicator mode={callMode} />
             </div>
           </motion.div>
         )}

@@ -9,7 +9,6 @@ import { test, expect } from '@playwright/test';
  * - active Audio
  * - active Video
  * - Kamera nicht verfuegbar
- * - Verbindungsmodus-Indikator (P2P/SFU/TURN)
  */
 
 async function setupApp(page: any) {
@@ -242,40 +241,5 @@ test.describe('CallOverlay UI Rendering', () => {
     expect(result.hasControls).toBe(true);
 
     await page.screenshot({ path: 'tests/screenshots/call-video-active.png', fullPage: true });
-  });
-
-  test('Verbindungsmodus-Indikator rendert P2P/SFU/TURN korrekt', async ({ page }) => {
-    await setupApp(page);
-
-    const result = await page.evaluate(() => {
-      const modes = ['p2p', 'sfu', 'turn'] as const;
-      const labels: Record<string, string> = {
-        p2p: 'P2P',
-        sfu: 'SFU',
-        turn: 'TURN',
-      };
-      const colors: Record<string, string> = {
-        p2p: 'text-green-400',
-        sfu: 'text-blue-400',
-        turn: 'text-yellow-400',
-      };
-
-      const results: Record<string, boolean> = {};
-
-      for (const mode of modes) {
-        const indicator = document.createElement('span');
-        indicator.className = `inline-flex items-center gap-1 text-xs ${colors[mode]} bg-black/30 px-2 py-0.5 rounded-full`;
-        indicator.textContent = labels[mode];
-        indicator.setAttribute('data-testid', `mode-${mode}`);
-        document.body.appendChild(indicator);
-        results[mode] = indicator.classList.contains(colors[mode]);
-      }
-
-      return results;
-    });
-
-    expect(result.p2p).toBe(true);
-    expect(result.sfu).toBe(true);
-    expect(result.turn).toBe(true);
   });
 });

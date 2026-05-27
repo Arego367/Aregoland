@@ -60,7 +60,7 @@ import SpaceCallOverlay from "./SpaceCallOverlay";
 import AddParticipantSheet from "./AddParticipantSheet";
 import PrivacyPolicy from "./PrivacyPolicy";
 import { TransparencyPanel } from "./TransparencyPanel";
-import { SpaceCallManager, type SpaceCallState, type SpaceCallMode, type SpaceCallParticipant, type CallMediaType } from "@/app/lib/space-call-manager";
+import { SpaceCallManager, type SpaceCallState, type SpaceCallE2EE, type SpaceCallParticipant, type CallMediaType } from "@/app/lib/space-call-manager";
 import { getRoomChildren, getRoomAncestors, getRoomDescendants, findRoomById, validateRoomParent } from "@/app/lib/room-tree";
 import { canAccessRoom, getRoomEffectiveMembers } from "@/app/lib/room-membership";
 import { type OrgVisibility, DEFAULT_ORG_VISIBILITY, effectiveOrgVisibility, buildOrgTree, type OrgTreeNode } from "@/app/lib/org-tree";
@@ -82,9 +82,14 @@ import SpaceCloudTab from "./SpaceCloudTab";
 import {
   isChannelEncryptedReady,
   subscribeSenderKeysChanged,
+  loadOwnSenderKey,
+  loadReceivedSenderKey,
 } from "@/app/lib/sender-keys";
 import {
   reconcileSpaceSenderKeys,
+  getOrCreateOwnSenderKey,
+  distributeOwnSenderKey,
+  rotateAndDistributeOwnSenderKey,
 } from "@/app/lib/sender-key-distribution";
 import {
   runMlsBootstrapForSpace,
@@ -903,7 +908,6 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
 
   // ── Space Call State ──
   const [spaceCallState, setSpaceCallState] = useState<SpaceCallState>("idle");
-  const [spaceCallMode, setSpaceCallMode] = useState<SpaceCallMode>("mesh");
   const [spaceCallMediaType, setSpaceCallMediaType] = useState<CallMediaType>("audio");
   const [spaceCallParticipants, setSpaceCallParticipants] = useState<SpaceCallParticipant[]>([]);
   const [spaceCallLocalStream, setSpaceCallLocalStream] = useState<MediaStream | null>(null);
@@ -937,7 +941,6 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   useEffect(() => {
     const mgr = new SpaceCallManager({
       onStateChange: setSpaceCallState,
-      onModeChange: setSpaceCallMode,
       onParticipantsChange: setSpaceCallParticipants,
       onLocalStream: setSpaceCallLocalStream,
       onError: (err) => {
@@ -1022,6 +1025,59 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     return () => { cancelled = true; };
   }, [selectedSpace?.id, settingsOpen["storage"]]);
 
+  /**
+   * Bruecke fuer den Call-Sender-Key (6.24): synthetischer Channel
+   * `call:<spaceId>`, eigener AES-GCM-256-Key pro Teilnehmer, Verteilung via
+   * `distributeOwnSenderKey`. Auf dem Hauptgeraet wird beim ersten Aufruf der
+   * eigene Key gezogen — Nicht-Hauptgeraete verschluesseln vorerst nicht
+   * (analog zum Chat-Pfad, sobald Multi-Device-Sender-Keys gebaut sind, faellt
+   * auch dieser Gate weg).
+   */
+  const buildCallE2EE = useCallback((spaceId: string): SpaceCallE2EE | undefined => {
+    if (!identity) return undefined;
+    const callChannelId = `call:${spaceId}`;
+    const isMainDevice = !!identity.isMainDevice;
+    if (isMainDevice) getOrCreateOwnSenderKey(callChannelId, { isMainDevice: true });
+
+    const b64ToBytes = (b64: string): Uint8Array => {
+      const binary = atob(b64);
+      const bytes = new Uint8Array(binary.length);
+      for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+      return bytes;
+    };
+    return {
+      loadOwnKey: async () => {
+        const own = loadOwnSenderKey(callChannelId);
+        return own ? b64ToBytes(own.keyBase64) : null;
+      },
+      loadPeerKey: async (peerId) => {
+        const rec = loadReceivedSenderKey(peerId, callChannelId);
+        return rec ? b64ToBytes(rec.keyBase64) : null;
+      },
+      distribute: async (peerIds) => {
+        if (!isMainDevice || peerIds.length === 0) return;
+        await distributeOwnSenderKey({
+          myAregolandId: identity.aregolandId,
+          spaceId,
+          channelId: callChannelId,
+          memberIds: peerIds,
+          isMainDevice: true,
+        });
+      },
+      rotateAndDistribute: async (remainingIds) => {
+        if (!isMainDevice) return;
+        await rotateAndDistributeOwnSenderKey({
+          myAregolandId: identity.aregolandId,
+          spaceId,
+          channelId: callChannelId,
+          memberIds: remainingIds,
+          isMainDevice: true,
+        });
+      },
+      subscribeKeyChanges: (handler) => subscribeSenderKeysChanged((changedChannelId) => handler(changedChannelId)),
+    };
+  }, [identity]);
+
   const handleJoinSpaceCall = useCallback(async (mediaType: CallMediaType) => {
     if (!selectedSpace || !identity || !callsAllowed) return;
     const mgr = spaceCallManagerRef.current;
@@ -1042,8 +1098,8 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
       } catch { /* Netz-Fehler: Server-Gate faengt es */ }
     }
     setSpaceCallMediaType(mediaType);
-    mgr.join(selectedSpace.id, identity.aregolandId, mediaType);
-  }, [selectedSpace, identity, callsAllowed, maxCallParticipants, onShowToast, t]);
+    mgr.join(selectedSpace.id, identity.aregolandId, mediaType, buildCallE2EE(selectedSpace.id));
+  }, [selectedSpace, identity, callsAllowed, maxCallParticipants, onShowToast, t, buildCallE2EE]);
 
   const handleLeaveSpaceCall = useCallback(() => {
     spaceCallManagerRef.current?.leave();
@@ -1203,7 +1259,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
           const mgr = spaceCallManagerRef.current;
           if (mgr && mgr.getState() === "idle") {
             setSpaceCallMediaType(mediaType);
-            mgr.join(target.id, identity.aregolandId, mediaType);
+            mgr.join(target.id, identity.aregolandId, mediaType, buildCallE2EE(target.id));
           }
         }, 300);
       }
@@ -4670,7 +4726,6 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
       {spaceCallState !== "idle" && identity && (
         <SpaceCallOverlay
           callState={spaceCallState}
-          callMode={spaceCallMode}
           mediaType={spaceCallMediaType}
           spaceName={selectedSpace.name}
           participants={spaceCallParticipants}

@@ -7,12 +7,11 @@
  */
 
 import { useState, useEffect, useRef, useCallback } from 'react';
-import { Phone, PhoneOff, Video, VideoOff, Mic, MicOff, CameraOff, Wifi, Radio, UserPlus, Circle, Square } from 'lucide-react';
+import { Phone, PhoneOff, Video, VideoOff, Mic, MicOff, CameraOff, UserPlus, Circle, Square } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { useTranslation } from 'react-i18next';
 import { ImageWithFallback } from '@/app/components/ImageWithFallback';
 import Button from '@/app/components/Button';
-import type { ConnectionMode } from '@/app/lib/call-manager';
 import type { CallRecordingState, CallRecordingActions } from '@/app/hooks/useCallRecording';
 
 // 'ended' wird vom call-manager nach Hangup gesetzt; das Overlay rendert in
@@ -31,8 +30,6 @@ interface CallOverlayProps {
   localStream: MediaStream | null;
   remoteStream: MediaStream | null;
   cameraUnavailable?: boolean;
-  /** Aktueller Verbindungsmodus: P2P, SFU oder TURN */
-  connectionMode?: ConnectionMode;
   /** Teilnehmer zum Anruf hinzufügen (1:1 → Gruppen-Call via Space) */
   onAddParticipant?: () => void;
   /** Aufnahme-State und Actions */
@@ -134,22 +131,6 @@ function CallControls({
 
 // ── Haupt-Overlay ───────────────────────────────────────────────────────────
 
-// ── Verbindungsmodus-Indikator ─────────────────────────────────────────────
-
-function ConnectionModeIndicator({ mode, t }: { mode?: ConnectionMode; t: (key: string) => string }) {
-  if (!mode) return null;
-  const config = {
-    p2p: { icon: <Wifi size={12} />, label: t('call.modeP2P'), color: 'text-green-400' },
-    sfu: { icon: <Radio size={12} />, label: t('call.modeSFU'), color: 'text-blue-400' },
-    turn: { icon: <Wifi size={12} />, label: t('call.modeTURN'), color: 'text-yellow-400' },
-  }[mode];
-  return (
-    <span className={`inline-flex items-center gap-1 text-xs ${config.color} bg-black/30 px-2 py-0.5 rounded-full backdrop-blur-sm`}>
-      {config.icon} {config.label}
-    </span>
-  );
-}
-
 // ── Aufnahme-Einwilligungsdialog ───────────────────────────────────────────
 
 function RecordConsentDialog({
@@ -209,7 +190,7 @@ function RecordingIndicator({ elapsed }: { elapsed: number }) {
 export default function CallOverlay({
   callState, callType, contactName, contactAvatar,
   onAccept, onReject, onHangup, localStream, remoteStream,
-  cameraUnavailable, connectionMode, onAddParticipant,
+  cameraUnavailable, onAddParticipant,
   recording, recordingActions,
 }: CallOverlayProps) {
   const { t } = useTranslation();
@@ -337,7 +318,6 @@ export default function CallOverlay({
                 <span className="text-white/80 text-sm font-medium bg-black/30 px-4 py-1 rounded-full backdrop-blur-sm">
                   {formatTime(elapsed)}
                 </span>
-                <ConnectionModeIndicator mode={connectionMode} t={t} />
                 {recording?.isRecording && <RecordingIndicator elapsed={recording.elapsed} />}
                 {recording?.consent === 'requesting' && (
                   <span className="text-xs text-yellow-400 bg-black/30 px-3 py-1 rounded-full backdrop-blur-sm">
@@ -421,7 +401,6 @@ export default function CallOverlay({
             {callState === 'connecting' && t('call.connecting')}
             {callState === 'active' && formatTime(elapsed)}
           </p>
-          {callState === 'active' && <ConnectionModeIndicator mode={connectionMode} t={t} />}
           {callState === 'active' && recording?.isRecording && <RecordingIndicator elapsed={recording.elapsed} />}
           {callState === 'active' && recording?.consent === 'requesting' && (
             <span className="text-xs text-yellow-400">{t('call.recordConsentWaiting')}</span>

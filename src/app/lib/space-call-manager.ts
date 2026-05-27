@@ -2,41 +2,35 @@
  * SpaceCallManager — Multi-Party Space-Call Orchestrierung
  *
  * State-Machine: idle → joining → active → leaving
- * Mesh-Modus (<=3 Teilnehmer): RTCPeerConnection pro Teilnehmer, Track-Management
- * SFU-Modus (4+ Teilnehmer): LiveKit Room connect, Track publish/subscribe
- * Automatischer Wechsel Mesh→SFU wenn 4. Teilnehmer joint
- * E2E-Verschluesselung: Insertable Streams fuer Mesh, LiveKit E2E fuer SFU
- * Moderator-Aktionen: mute-remote, kick (ueber Signaling-Server)
+ * Mesh-Modus: RTCPeerConnection pro Teilnehmer, Track-Management.
+ *   Harter Teilnehmer-Cap (Server: MAX_SPACE_CALL_PARTICIPANTS = 8); ab 9.
+ *   Joiner liefert der Server `space_call_error` mit `error: 'call_full'`.
+ * Frame-E2EE (AES-GCM-256, `RTCRtpScriptTransform`):
+ *   Sender-Pfad verschluesselt mit unserem eigenen Call-Sender-Key
+ *   (synth. Channel `call:<spaceId>`, Verteilung ueber 6.24 `distributeOwnSenderKey`).
+ *   Empfaenger-Pfad entschluesselt mit dem vom jeweiligen Teilnehmer empfangenen
+ *   Sender-Key. Knoten/Helfer und Aregoland selbst sehen nur Ciphertext.
+ *   Bei Teilnehmer-Austritt rotiert das Hauptgeraet seinen eigenen Sender-Key
+ *   und verteilt neu — der Ausgetretene kann ab dann keine Frames mehr lesen.
+ * Moderator-Aktionen: mute-remote, kick (ueber Signaling-Server).
  *
- * Signaling-Protokoll (ARE-128):
+ * Signaling-Protokoll:
  *   Join:  WS join room "space-call:{spaceId}"
  *   Server→Client: space_call_joined, space_call_participant_joined,
- *                  space_call_participant_left, space_call_sfu_switch,
+ *                  space_call_participant_left,
  *                  space_call_kicked, space_call_muted_by_moderator, space_call_error
  *   Client→Server: space_call_sdp, space_call_ice, space_call_leave,
  *                  space_call_mute_remote, space_call_kick
  */
 
-import { MediaStreamManager, type MediaKind } from '@/app/lib/media-stream-manager';
+import { MediaStreamManager } from '@/app/lib/media-stream-manager';
 import { buildIceServers } from '@/app/lib/p2p-manager';
-// LiveKit: dynamisch importiert (nur fuer SFU-Modus mit 4+ Teilnehmern)
-// livekit-client ist optional — nicht als Dependency installiert bis SFU gebraucht wird
 
 // ── Typen ───────────────────────────────────────────────────────────────────
 
-// Legacy Insertable-Streams-API (Chrome 86-109) ist noch nicht in den
-// Standard-DOM-Typen — TS kennt nur die moderne RTCRtpScriptTransform-Variante.
-// Lokale Erweiterung deckt createEncodedStreams() fuer den Legacy-Pfad ab.
-type EncodedStreams = {
-  readable: ReadableStream<{ data: ArrayBuffer; [key: string]: unknown }>;
-  writable: WritableStream<{ data: ArrayBuffer; [key: string]: unknown }>;
-};
-interface RtpInsertableStreams {
-  createEncodedStreams?: () => EncodedStreams;
-}
-
 export type SpaceCallState = 'idle' | 'joining' | 'active' | 'leaving';
-export type SpaceCallMode = 'mesh' | 'sfu';
+/** Reiner Mesh-Modus — frueherer SFU-Pfad (LiveKit) ist mit 25c entfernt. */
+export type SpaceCallMode = 'mesh';
 export type CallMediaType = 'audio' | 'video';
 
 export interface SpaceCallParticipant {
@@ -45,9 +39,30 @@ export interface SpaceCallParticipant {
   screenStream: MediaStream | null;
 }
 
+/**
+ * E2EE-Bruecke fuer den Call. Konsument (i.d.R. `SpacesScreen`) liefert die
+ * Hooks; der Manager triggert Verteilung/Rotation zu den richtigen Momenten
+ * und keyt die Insertable-Streams-Worker pro Peer.
+ */
+export interface SpaceCallE2EE {
+  /** Rohe 32 Bytes (AES-GCM-256) unseres eigenen Call-Sender-Keys, oder null wenn nicht verfuegbar. */
+  loadOwnKey: () => Promise<Uint8Array | null>;
+  /** Rohe 32 Bytes des empfangenen Sender-Keys des angegebenen Teilnehmers, oder null. */
+  loadPeerKey: (peerAregolandId: string) => Promise<Uint8Array | null>;
+  /** Verteilt unseren aktuellen Sender-Key an die angegebenen Teilnehmer (ohne Rotation). */
+  distribute: (peerIds: string[]) => Promise<void>;
+  /** Rotiert unseren Sender-Key und verteilt an die verbleibenden Teilnehmer (z.B. nach Leave). */
+  rotateAndDistribute: (remainingPeerIds: string[]) => Promise<void>;
+  /**
+   * Abonniert Aenderungen am Sender-Key-Storage (eigen + empfangen). Der Handler
+   * bekommt die Channel-ID des Aenderungs-Events, oder null fuer „unbekannt".
+   * Liefert eine unsubscribe-Funktion.
+   */
+  subscribeKeyChanges: (handler: (changedChannelId: string | null) => void) => () => void;
+}
+
 export interface SpaceCallCallbacks {
   onStateChange: (state: SpaceCallState) => void;
-  onModeChange: (mode: SpaceCallMode) => void;
   onParticipantsChange: (participants: SpaceCallParticipant[]) => void;
   onLocalStream: (stream: MediaStream | null) => void;
   onError: (error: string) => void;
@@ -70,13 +85,14 @@ interface MeshPeer {
   pc: RTCPeerConnection;
   remoteStream: MediaStream;
   pendingIce: RTCIceCandidateInit[];
+  encryptWorkers: Worker[];
+  decryptWorkers: Worker[];
 }
 
 // ── Manager ─────────────────────────────────────────────────────────────────
 
 export class SpaceCallManager {
   private state: SpaceCallState = 'idle';
-  private mode: SpaceCallMode = 'mesh';
   private spaceId: string | null = null;
   private myAregolandId: string | null = null;
   private moderatorId: string | null = null;
@@ -88,15 +104,9 @@ export class SpaceCallManager {
   // Mesh-Modus
   private meshPeers = new Map<string, MeshPeer>();
 
-  // SFU-Modus (LiveKit)
-  private livekitRoom: any = null;
-  private livekitUrl: string | null = null;
-  private livekitRoomName: string | null = null;
-  private sfuRemoteStreams = new Map<string, MediaStream>();
-
-  // E2EE: gemeinsamer Schluessel fuer Mesh (Insertable Streams)
-  private e2eeKey: CryptoKey | null = null;
-  private e2eeWorkers: Worker[] = [];
+  // E2EE: synth. Channel call:<spaceId> ueber distributeOwnSenderKey
+  private e2ee: SpaceCallE2EE | null = null;
+  private e2eeUnsubscribe: (() => void) | null = null;
 
   // Screen Sharing
   private screenStream: MediaStream | null = null;
@@ -111,7 +121,7 @@ export class SpaceCallManager {
   // ── Getter ──────────────────────────────────────────────────────────────
 
   getState(): SpaceCallState { return this.state; }
-  getMode(): SpaceCallMode { return this.mode; }
+  getMode(): SpaceCallMode { return 'mesh'; }
   getModeratorId(): string | null { return this.moderatorId; }
   isModerator(): boolean { return this.myAregolandId != null && this.myAregolandId === this.moderatorId; }
   getLocalStream(): MediaStream | null { return this.media.getStream(); }
@@ -126,19 +136,16 @@ export class SpaceCallManager {
   }
 
   getParticipants(): SpaceCallParticipant[] {
-    if (this.mode === 'mesh') {
-      return Array.from(this.meshPeers.values()).map(p => ({
-        aregolandId: p.aregolandId,
-        stream: p.remoteStream.getTracks().length > 0 ? p.remoteStream : null,
-        screenStream: this.remoteScreenStreams.get(p.aregolandId) ?? null,
-      }));
-    }
-    // SFU-Modus
-    return Array.from(this.sfuRemoteStreams.entries()).map(([aregolandId, stream]) => ({
-      aregolandId,
-      stream,
-      screenStream: this.remoteScreenStreams.get(aregolandId) ?? null,
+    return Array.from(this.meshPeers.values()).map(p => ({
+      aregolandId: p.aregolandId,
+      stream: p.remoteStream.getTracks().length > 0 ? p.remoteStream : null,
+      screenStream: this.remoteScreenStreams.get(p.aregolandId) ?? null,
     }));
+  }
+
+  /** Channel-ID fuer den synthetischen Call-Sender-Key (6.24-Verteilung). */
+  private callChannelId(): string | null {
+    return this.spaceId ? `call:${this.spaceId}` : null;
   }
 
   // ── State-Machine ─────────────────────────────────────────────────────
@@ -148,13 +155,6 @@ export class SpaceCallManager {
     console.log(`[SpaceCallManager] ${this.state} → ${s}`);
     this.state = s;
     this.callbacks.onStateChange(s);
-  }
-
-  private setMode(m: SpaceCallMode) {
-    if (this.mode === m) return;
-    console.log(`[SpaceCallManager] Modus: ${this.mode} → ${m}`);
-    this.mode = m;
-    this.callbacks.onModeChange(m);
   }
 
   private emitParticipants() {
@@ -168,9 +168,9 @@ export class SpaceCallManager {
    * @param spaceId  Space-ID
    * @param aregolandId  Eigene Arego-ID
    * @param mediaType  'audio' oder 'video'
-   * @param e2eeKey  Optionaler gemeinsamer E2EE-Schluessel
+   * @param e2ee  Hooks fuer die Sender-Key-Verteilung (synth. Channel call:<spaceId>)
    */
-  async join(spaceId: string, aregolandId: string, mediaType: CallMediaType, e2eeKey?: CryptoKey): Promise<void> {
+  async join(spaceId: string, aregolandId: string, mediaType: CallMediaType, e2ee?: SpaceCallE2EE): Promise<void> {
     if (this.state !== 'idle') {
       console.warn('[SpaceCallManager] join ignoriert — State:', this.state);
       return;
@@ -179,8 +179,16 @@ export class SpaceCallManager {
     this.spaceId = spaceId;
     this.myAregolandId = aregolandId;
     this.mediaType = mediaType;
-    this.e2eeKey = e2eeKey ?? null;
+    this.e2ee = e2ee ?? null;
     this.setState('joining');
+
+    if (this.e2ee) {
+      const myChannel = this.callChannelId();
+      this.e2eeUnsubscribe = this.e2ee.subscribeKeyChanges((changedChannel) => {
+        if (changedChannel != null && changedChannel !== myChannel) return;
+        void this.refreshAllPeerKeys();
+      });
+    }
 
     try {
       // 1. Media anfordern
@@ -230,23 +238,20 @@ export class SpaceCallManager {
   private handleSignalingMessage(msg: any, resolveJoin?: (value: void) => void) {
     switch (msg.type) {
       case 'space_call_joined':
-        this.handleJoined(msg);
+        void this.handleJoined(msg);
         resolveJoin?.();
         break;
       case 'space_call_participant_joined':
-        this.handleParticipantJoined(msg);
+        void this.handleParticipantJoined(msg);
         break;
       case 'space_call_participant_left':
-        this.handleParticipantLeft(msg);
+        void this.handleParticipantLeft(msg);
         break;
       case 'space_call_sdp':
-        this.handleSdp(msg);
+        void this.handleSdp(msg);
         break;
       case 'space_call_ice':
-        this.handleIce(msg);
-        break;
-      case 'space_call_sfu_switch':
-        this.handleSfuSwitch(msg);
+        void this.handleIce(msg);
         break;
       case 'space_call_kicked':
         this.handleKicked();
@@ -272,18 +277,21 @@ export class SpaceCallManager {
     this.moderatorId = msg.moderatorId ?? null;
     this.callbacks.onModeratorChange(this.moderatorId!);
 
-    const serverMode: SpaceCallMode = msg.mode === 'sfu' ? 'sfu' : 'mesh';
-    this.setMode(serverMode);
     this.setState('active');
 
-    if (serverMode === 'mesh') {
-      // Mesh-Verbindungen zu bestehenden Teilnehmern aufbauen (wir sind Polite Peer)
-      for (const peerId of participants) {
-        if (peerId === this.myAregolandId) continue;
-        await this.createMeshOffer(peerId);
-      }
+    const others = participants.filter(p => p !== this.myAregolandId);
+
+    // Sender-Key an alle bestehenden Teilnehmer verteilen, bevor wir Mesh-PCs
+    // aufbauen — so kennen die Empfaenger unseren Key bei den ersten Frames.
+    if (this.e2ee && others.length > 0) {
+      try { await this.e2ee.distribute(others); }
+      catch (err) { console.warn('[SpaceCallManager] Sender-Key-Verteilung fehlgeschlagen', err); }
     }
-    // SFU-Modus wird ueber space_call_sfu_switch aktiviert
+
+    // Mesh-Verbindungen zu bestehenden Teilnehmern aufbauen (wir sind Polite Peer)
+    for (const peerId of others) {
+      await this.createMeshOffer(peerId);
+    }
 
     this.emitParticipants();
   }
@@ -292,16 +300,15 @@ export class SpaceCallManager {
 
   private async handleParticipantJoined(msg: any) {
     const peerId = msg.aregolandId as string;
-    const newMode: SpaceCallMode = msg.mode === 'sfu' ? 'sfu' : 'mesh';
+    this.moderatorId = msg.moderatorId ?? this.moderatorId;
 
-    if (newMode !== this.mode) {
-      // Modus-Wechsel wird ueber space_call_sfu_switch gehandelt
-    }
-
-    if (this.mode === 'mesh' && !this.meshPeers.has(peerId)) {
-      // Neuer Peer im Mesh — wir warten auf dessen Offer (er ist neu, wir sind bestehend)
-      // Der neue Peer sendet Offers an alle bestehenden (handleJoined)
-      // Wir brauchen hier nichts tun — SDP kommt ueber space_call_sdp
+    // Neuer Peer im Mesh — wir warten auf dessen Offer (er ist neu, wir sind bestehend).
+    // Sein Offer kommt ueber space_call_sdp, dort wird die Mesh-PC angelegt.
+    // Unseren Sender-Key bekommt er trotzdem von uns, damit er unsere Frames
+    // ab dem ersten Moment dekodieren kann.
+    if (this.e2ee && peerId !== this.myAregolandId) {
+      try { await this.e2ee.distribute([peerId]); }
+      catch (err) { console.warn('[SpaceCallManager] Sender-Key-Verteilung an Neu-Peer fehlgeschlagen', err); }
     }
 
     this.callbacks.onModeratorChange(this.moderatorId!);
@@ -310,24 +317,26 @@ export class SpaceCallManager {
 
   // ── Teilnehmer verlassen ──────────────────────────────────────────────
 
-  private handleParticipantLeft(msg: any) {
+  private async handleParticipantLeft(msg: any) {
     const peerId = msg.aregolandId as string;
     this.moderatorId = msg.moderatorId ?? this.moderatorId;
 
     // Mesh-Peer aufraeumen
     const peer = this.meshPeers.get(peerId);
     if (peer) {
+      this.terminatePeerWorkers(peer);
       peer.pc.close();
       this.meshPeers.delete(peerId);
     }
+    this.remoteScreenStreams.delete(peerId);
 
-    // SFU-Remote-Stream aufraeumen
-    this.sfuRemoteStreams.delete(peerId);
-
-    const newMode: SpaceCallMode = msg.mode === 'sfu' ? 'sfu' : 'mesh';
-    if (newMode !== this.mode && newMode === 'mesh' && this.mode === 'sfu') {
-      // SFU→Mesh Rueckwechsel (Teilnehmer unter 4 gefallen)
-      this.switchSfuToMesh(msg);
+    // Forward Secrecy: eigenen Sender-Key rotieren + an verbleibende Teilnehmer
+    // neu verteilen (analog zum Chat-Pfad, 1175c). Erfolgt nur auf dem
+    // Hauptgeraet — die distribute/rotate-Hooks no-op auf Client-Geraeten.
+    if (this.e2ee) {
+      const remaining = Array.from(this.meshPeers.keys());
+      try { await this.e2ee.rotateAndDistribute(remaining); }
+      catch (err) { console.warn('[SpaceCallManager] Sender-Key-Rotation nach Leave fehlgeschlagen', err); }
     }
 
     this.callbacks.onModeratorChange(this.moderatorId!);
@@ -338,9 +347,7 @@ export class SpaceCallManager {
 
   private async createMeshOffer(peerId: string) {
     const iceServers = await buildIceServers();
-    const pcConfig: RTCConfiguration & { encodedInsertableStreams?: boolean } = { iceServers };
-    if (this.e2eeKey) pcConfig.encodedInsertableStreams = true;
-    const pc = new RTCPeerConnection(pcConfig);
+    const pc = new RTCPeerConnection({ iceServers });
     const remoteStream = new MediaStream();
 
     const meshPeer: MeshPeer = {
@@ -348,6 +355,8 @@ export class SpaceCallManager {
       pc,
       remoteStream,
       pendingIce: [],
+      encryptWorkers: [],
+      decryptWorkers: [],
     };
     this.meshPeers.set(peerId, meshPeer);
 
@@ -359,10 +368,8 @@ export class SpaceCallManager {
       localStream.getTracks().forEach(t => pc.addTrack(t, localStream));
     }
 
-    // E2EE: Insertable Streams (wenn Key vorhanden)
-    if (this.e2eeKey) {
-      this.setupInsertableStreams(pc, this.e2eeKey);
-    }
+    // E2EE: per-Peer keying ueber Insertable Streams
+    await this.setupInsertableStreams(meshPeer);
 
     // Offer erstellen und senden
     const offer = await pc.createOffer();
@@ -385,9 +392,7 @@ export class SpaceCallManager {
     if (sdpType === 'offer') {
       // Incoming Offer — erstelle Answer
       const iceServers = await buildIceServers();
-      const pcConfig: RTCConfiguration & { encodedInsertableStreams?: boolean } = { iceServers };
-      if (this.e2eeKey) pcConfig.encodedInsertableStreams = true;
-      const pc = new RTCPeerConnection(pcConfig);
+      const pc = new RTCPeerConnection({ iceServers });
       const remoteStream = new MediaStream();
 
       const meshPeer: MeshPeer = {
@@ -395,6 +400,8 @@ export class SpaceCallManager {
         pc,
         remoteStream,
         pendingIce: [],
+        encryptWorkers: [],
+        decryptWorkers: [],
       };
       this.meshPeers.set(fromId, meshPeer);
       this.setupMeshPcCallbacks(meshPeer);
@@ -406,9 +413,7 @@ export class SpaceCallManager {
       }
 
       // E2EE
-      if (this.e2eeKey) {
-        this.setupInsertableStreams(pc, this.e2eeKey);
-      }
+      await this.setupInsertableStreams(meshPeer);
 
       await pc.setRemoteDescription({ type: 'offer', sdp });
 
@@ -461,8 +466,12 @@ export class SpaceCallManager {
   private setupMeshPcCallbacks(meshPeer: MeshPeer) {
     const { pc, remoteStream, aregolandId } = meshPeer;
 
-    pc.ontrack = ({ track }) => {
+    pc.ontrack = ({ track, receiver }) => {
       console.log(`[SpaceCallManager] Mesh ontrack von ${aregolandId}:`, track.kind, track.label);
+
+      // Decrypt-Worker fuer diesen Receiver setzen (RTCRtpReceiver existiert
+      // erst nach SDP-Aushandlung — daher hier statt in setupInsertableStreams).
+      void this.attachDecryptWorker(meshPeer, receiver);
 
       // Screen-Share-Track erkennen: zweiter Video-Track
       const existingVideoTracks = remoteStream.getVideoTracks();
@@ -499,6 +508,7 @@ export class SpaceCallManager {
       console.log(`[SpaceCallManager] Mesh PC ${aregolandId} connectionState:`, s);
       if (s === 'disconnected' || s === 'failed') {
         // Peer-Verbindung verloren — aufraeumen
+        this.terminatePeerWorkers(meshPeer);
         pc.close();
         this.meshPeers.delete(aregolandId);
         this.emitParticipants();
@@ -506,328 +516,97 @@ export class SpaceCallManager {
     };
   }
 
-  // ── E2EE: Insertable Streams (Mesh-Modus) ────────────────────────────
+  // ── E2EE: Insertable Streams (per-Peer Sender-Key) ────────────────────
 
-  private async setupInsertableStreams(pc: RTCPeerConnection, key: CryptoKey) {
-    const rawKey = await crypto.subtle.exportKey('raw', key);
-    const senders = pc.getSenders();
-    const receivers = pc.getReceivers();
-
-    const useScriptTransform =
-      typeof RTCRtpScriptTransform !== 'undefined';
-
-    if (useScriptTransform) {
-      // Moderne API: RTCRtpScriptTransform (Chrome 110+, Firefox 117+, Safari 15.4+)
-      for (const sender of senders) {
-        if (!sender.track) continue;
-        const worker = new Worker(
-          new URL('./e2ee-worker.ts', import.meta.url),
-          { type: 'module' },
-        );
-        worker.postMessage({ type: 'setKey', keyData: rawKey });
-        sender.transform = new RTCRtpScriptTransform(worker, { operation: 'encrypt' });
-        this.e2eeWorkers.push(worker);
-      }
-
-      for (const receiver of receivers) {
-        const worker = new Worker(
-          new URL('./e2ee-worker.ts', import.meta.url),
-          { type: 'module' },
-        );
-        worker.postMessage({ type: 'setKey', keyData: rawKey });
-        receiver.transform = new RTCRtpScriptTransform(worker, { operation: 'decrypt' });
-        this.e2eeWorkers.push(worker);
-      }
-
-      console.log('[SpaceCallManager] E2EE: RTCRtpScriptTransform aktiv (%d sender, %d receiver)', senders.length, receivers.length);
-    } else {
-      // Legacy API: createEncodedStreams (Chrome 86-109, encodedInsertableStreams: true)
-      const IV_LENGTH = 12;
-      let frameCounter = 0;
-
-      for (const sender of senders) {
-        if (!sender.track) continue;
-        const senderStreams = (sender as RTCRtpSender & RtpInsertableStreams).createEncodedStreams?.();
-        if (!senderStreams) continue;
-
-        const encryptTransform = new TransformStream({
-          async transform(frame: any, controller: any) {
-            try {
-              const iv = new Uint8Array(IV_LENGTH);
-              const view = new DataView(iv.buffer);
-              view.setUint32(0, frameCounter++);
-              crypto.getRandomValues(iv.subarray(4));
-
-              const encrypted = await crypto.subtle.encrypt(
-                { name: 'AES-GCM', iv },
-                key,
-                frame.data,
-              );
-
-              const result = new ArrayBuffer(IV_LENGTH + encrypted.byteLength);
-              const out = new Uint8Array(result);
-              out.set(iv, 0);
-              out.set(new Uint8Array(encrypted), IV_LENGTH);
-
-              frame.data = result;
-              controller.enqueue(frame);
-            } catch {
-              controller.enqueue(frame);
-            }
-          },
-        });
-
-        senderStreams.readable.pipeThrough(encryptTransform).pipeTo(senderStreams.writable);
-      }
-
-      for (const receiver of receivers) {
-        const receiverStreams = (receiver as RTCRtpReceiver & RtpInsertableStreams).createEncodedStreams?.();
-        if (!receiverStreams) continue;
-
-        const decryptTransform = new TransformStream({
-          async transform(frame: any, controller: any) {
-            const data = new Uint8Array(frame.data);
-            if (data.byteLength < IV_LENGTH + 16) {
-              controller.enqueue(frame);
-              return;
-            }
-            try {
-              const iv = data.slice(0, IV_LENGTH);
-              const ciphertext = data.slice(IV_LENGTH);
-              const decrypted = await crypto.subtle.decrypt(
-                { name: 'AES-GCM', iv },
-                key,
-                ciphertext,
-              );
-              frame.data = decrypted;
-              controller.enqueue(frame);
-            } catch {
-              // Auth-Fehler: Frame droppen (manipuliert oder falscher Key)
-            }
-          },
-        });
-
-        receiverStreams.readable.pipeThrough(decryptTransform).pipeTo(receiverStreams.writable);
-      }
-
-      console.log('[SpaceCallManager] E2EE: createEncodedStreams aktiv (%d sender, %d receiver)', senders.length, receivers.length);
+  /**
+   * Setzt Encrypt-Worker fuer alle aktuellen Sender des Mesh-Peers auf —
+   * Sender-Pfad verschluesselt mit unserem eigenen Call-Sender-Key (`loadOwnKey`).
+   * Decrypt-Worker pro Receiver werden lazy im `pc.ontrack`-Callback haengen
+   * (`attachDecryptWorker`), weil `RTCRtpReceiver`-Instanzen erst nach
+   * SDP-Aushandlung existieren.
+   *
+   * Wenn ein Key noch nicht da ist, faellt der jeweilige Worker auf
+   * „pass-through ohne Key" zurueck — sobald der Key per `subscribeKeyChanges`
+   * eintrudelt, schiebt `refreshAllPeerKeys` ihn via `setKey` nach.
+   *
+   * `encryptedInsertableStreams` in der `RTCConfiguration` wird bewusst NICHT
+   * gesetzt — wir nutzen ausschliesslich die moderne `RTCRtpScriptTransform`-API
+   * (Chrome 110+, Safari 15.4+, Firefox 117+). Der Legacy-`createEncodedStreams`-Pfad
+   * unterstuetzt kein Key-Update zur Laufzeit und ist mit 25c entfernt.
+   */
+  private async setupInsertableStreams(meshPeer: MeshPeer) {
+    if (typeof RTCRtpScriptTransform === 'undefined') {
+      console.warn('[SpaceCallManager] RTCRtpScriptTransform nicht verfuegbar — E2EE inaktiv');
+      return;
     }
+
+    const ownKey = this.e2ee ? await this.e2ee.loadOwnKey().catch(() => null) : null;
+
+    const senders = meshPeer.pc.getSenders();
+    for (const sender of senders) {
+      if (!sender.track) continue;
+      const worker = new Worker(
+        new URL('./e2ee-worker.ts', import.meta.url),
+        { type: 'module' },
+      );
+      if (ownKey) worker.postMessage({ type: 'setKey', keyData: ownKey });
+      sender.transform = new RTCRtpScriptTransform(worker, { operation: 'encrypt' });
+      meshPeer.encryptWorkers.push(worker);
+    }
+
+    console.log(
+      `[SpaceCallManager] E2EE Peer ${meshPeer.aregolandId}: %d sender (ownKey=%s)`,
+      meshPeer.encryptWorkers.length,
+      !!ownKey,
+    );
   }
 
-  // ── SFU-Modus: LiveKit ────────────────────────────────────────────────
-
-  private async handleSfuSwitch(msg: any) {
-    this.livekitUrl = msg.livekitUrl as string;
-    this.livekitRoomName = msg.roomName as string;
-
-    console.log('[SpaceCallManager] SFU-Switch:', this.livekitUrl, this.livekitRoomName);
-
-    // Mesh-Peers schliessen
-    this.closeMeshPeers();
-    this.setMode('sfu');
-
-    // LiveKit-Verbindung aufbauen
-    await this.connectLiveKit();
+  /**
+   * Haengt einen Decrypt-Worker an einen frisch aufgetauchten Receiver —
+   * gerufen aus `pc.ontrack`. Der Worker bekommt den empfangenen Sender-Key
+   * des Peers (sofern bereits in `aregoland_received_sender_keys` liegt);
+   * Spaetzuendung erledigt `refreshAllPeerKeys` ueber `setKey`-postMessage.
+   */
+  private async attachDecryptWorker(meshPeer: MeshPeer, receiver: RTCRtpReceiver) {
+    if (typeof RTCRtpScriptTransform === 'undefined') return;
+    const peerKey = this.e2ee ? await this.e2ee.loadPeerKey(meshPeer.aregolandId).catch(() => null) : null;
+    const worker = new Worker(
+      new URL('./e2ee-worker.ts', import.meta.url),
+      { type: 'module' },
+    );
+    if (peerKey) worker.postMessage({ type: 'setKey', keyData: peerKey });
+    receiver.transform = new RTCRtpScriptTransform(worker, { operation: 'decrypt' });
+    meshPeer.decryptWorkers.push(worker);
   }
 
-  private async connectLiveKit() {
-    if (!this.livekitUrl || !this.livekitRoomName) return;
-
-    try {
-      // LiveKit-Token vom Signaling-Server anfordern
-      const token = await this.fetchLiveKitToken();
-      if (!token) {
-        console.error('[SpaceCallManager] Kein LiveKit-Token erhalten');
-        return;
-      }
-
-      // E2EE Setup
-      let e2eeOptions: any;
-      if (this.e2eeKey) {
-        const rawKey = await crypto.subtle.exportKey('raw', this.e2eeKey);
-        const keyBytes = new Uint8Array(rawKey);
-        const { ExternalE2EEKeyProvider: EKP } = await Function('return import("livekit-client")')();
-        const keyProvider = new EKP();
-        keyProvider.setKey(keyBytes);
-        e2eeOptions = {
-          keyProvider,
-          worker: new Worker('livekit-client/e2ee-worker', { type: 'module' }),
-        };
-      }
-
-      // Dynamischer LiveKit-Import
-      const lk = await Function('return import("livekit-client")')().catch(() => null);
-      if (!lk) {
-        console.error('[SpaceCallManager] livekit-client nicht verfuegbar');
-        this.callbacks.onError('SFU-Modus nicht verfuegbar');
-        return;
-      }
-      const { Room: LKRoom, RoomEvent: LKRoomEvent, Track: LKTrack, VideoPresets: LKPresets } = lk;
-
-      const room = new LKRoom({
-        adaptiveStream: true,
-        dynacast: true,
-        videoCaptureDefaults: { resolution: LKPresets.h720.resolution },
-        ...(e2eeOptions ? { e2ee: e2eeOptions } : {}),
-      });
-
-      room.on(LKRoomEvent.Connected, () => {
-        console.log('[SpaceCallManager] LiveKit verbunden');
-      });
-
-      room.on(LKRoomEvent.Disconnected, () => {
-        console.log('[SpaceCallManager] LiveKit getrennt');
-        this.sfuRemoteStreams.clear();
-        this.emitParticipants();
-      });
-
-      room.on(
-        LKRoomEvent.TrackSubscribed,
-        (track: any, pub: any, participant: any) => {
-          const mediaTrack = track.mediaStreamTrack;
-          if (!mediaTrack) return;
-          const participantId = participant.identity;
-
-          // Screen-Share-Track separat behandeln
-          if (pub.source === LKTrack.Source.ScreenShare) {
-            const screenStream = new MediaStream([mediaTrack]);
-            this.remoteScreenStreams.set(participantId, screenStream);
-            this.callbacks.onScreenShareChange(true, participantId);
-            this.emitParticipants();
-            return;
-          }
-
-          let stream = this.sfuRemoteStreams.get(participantId);
-          if (!stream) {
-            stream = new MediaStream();
-            this.sfuRemoteStreams.set(participantId, stream);
-          }
-          stream.addTrack(mediaTrack);
-          // Neuen Stream fuer React-Rerender
-          this.sfuRemoteStreams.set(participantId, new MediaStream(stream.getTracks()));
-          this.emitParticipants();
-        },
-      );
-
-      room.on(
-        LKRoomEvent.TrackUnsubscribed,
-        (track: any, pub: any, participant: any) => {
-          const mediaTrack = track.mediaStreamTrack;
-          if (!mediaTrack) return;
-          const participantId = participant.identity;
-
-          // Screen-Share-Track entfernt
-          if (pub.source === LKTrack.Source.ScreenShare) {
-            this.remoteScreenStreams.delete(participantId);
-            this.callbacks.onScreenShareChange(false, participantId);
-            this.emitParticipants();
-            return;
-          }
-
-          const stream = this.sfuRemoteStreams.get(participantId);
-          if (stream) {
-            stream.removeTrack(mediaTrack);
-            if (stream.getTracks().length === 0) {
-              this.sfuRemoteStreams.delete(participantId);
-            }
-          }
-          this.emitParticipants();
-        },
-      );
-
-      room.on(LKRoomEvent.ParticipantDisconnected, (participant: any) => {
-        this.sfuRemoteStreams.delete(participant.identity);
-        this.emitParticipants();
-      });
-
-      await room.connect(this.livekitUrl, token);
-      this.livekitRoom = room;
-
-      if (e2eeOptions) {
-        await room.setE2EEEnabled(true);
-      }
-
-      // Lokale Tracks publishen
-      const localStream = this.media.getStream();
-      if (localStream) {
-        for (const track of localStream.getAudioTracks()) {
-          await room.localParticipant.publishTrack(track, {
-            source: LKTrack.Source.Microphone,
-          });
-        }
-        for (const track of localStream.getVideoTracks()) {
-          await room.localParticipant.publishTrack(track, {
-            source: LKTrack.Source.Camera,
-            videoEncoding: LKPresets.h720.encoding,
-          });
+  /**
+   * Pushed aktualisierte Sender-Keys an alle Worker — wird durch den
+   * `subscribeKeyChanges`-Handler getriggert, wenn unser eigener Key oder ein
+   * empfangener Key neu/aktualisiert in den Storage wandert.
+   */
+  private async refreshAllPeerKeys() {
+    if (!this.e2ee) return;
+    const ownKey = await this.e2ee.loadOwnKey().catch(() => null);
+    for (const peer of this.meshPeers.values()) {
+      if (ownKey) {
+        for (const w of peer.encryptWorkers) {
+          w.postMessage({ type: 'setKey', keyData: ownKey });
         }
       }
-    } catch (err) {
-      console.error('[SpaceCallManager] LiveKit-Verbindung fehlgeschlagen:', err);
-      this.callbacks.onError('SFU-Verbindung fehlgeschlagen');
-    }
-  }
-
-  private async fetchLiveKitToken(): Promise<string | null> {
-    const httpUrl =
-      import.meta.env.VITE_SIGNALING_HTTP_URL ??
-      `${window.location.protocol}//${window.location.host}/api-signal`;
-    try {
-      const res = await fetch(`${httpUrl}/space-call-token`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          spaceId: this.spaceId,
-          aregolandId: this.myAregolandId,
-          roomName: this.livekitRoomName,
-        }),
-      });
-      if (!res.ok) return null;
-      const data = await res.json();
-      return data.token ?? null;
-    } catch {
-      return null;
-    }
-  }
-
-  private async switchSfuToMesh(msg: any) {
-    // Teilnehmer unter 4 → zurueck zu Mesh
-    console.log('[SpaceCallManager] SFU→Mesh Rueckwechsel');
-
-    // Verbleibende Teilnehmer merken bevor SFU aufgeraeumt wird
-    const remainingPeers = Array.from(this.sfuRemoteStreams.keys());
-
-    // LiveKit trennen
-    if (this.livekitRoom) {
-      this.livekitRoom.disconnect();
-      this.livekitRoom = null;
-    }
-    this.sfuRemoteStreams.clear();
-    this.setMode('mesh');
-
-    // Mesh-Verbindungen zu verbleibenden Teilnehmern aktiv aufbauen
-    for (const peerId of remainingPeers) {
-      if (peerId === this.myAregolandId) continue;
-      if (peerId === msg.aregolandId) continue; // der gerade gegangen ist
-      if (!this.meshPeers.has(peerId)) {
-        await this.createMeshOffer(peerId);
+      const peerKey = await this.e2ee.loadPeerKey(peer.aregolandId).catch(() => null);
+      if (peerKey) {
+        for (const w of peer.decryptWorkers) {
+          w.postMessage({ type: 'setKey', keyData: peerKey });
+        }
       }
     }
   }
 
-  // ── Mesh: Peer-Cleanup ────────────────────────────────────────────────
-
-  private closeMeshPeers() {
-    for (const [, peer] of this.meshPeers) {
-      peer.pc.close();
-    }
-    this.meshPeers.clear();
-
-    // E2EE-Worker terminieren
-    for (const w of this.e2eeWorkers) {
-      w.terminate();
-    }
-    this.e2eeWorkers = [];
+  private terminatePeerWorkers(peer: MeshPeer) {
+    for (const w of peer.encryptWorkers) w.terminate();
+    for (const w of peer.decryptWorkers) w.terminate();
+    peer.encryptWorkers = [];
+    peer.decryptWorkers = [];
   }
 
   // ── Call verlassen ────────────────────────────────────────────────────
@@ -901,19 +680,11 @@ export class SpaceCallManager {
   // ── Media Controls ────────────────────────────────────────────────────
 
   toggleMic(): boolean {
-    const enabled = this.media.toggleMic();
-    if (this.mode === 'sfu' && this.livekitRoom) {
-      this.livekitRoom.localParticipant.setMicrophoneEnabled(enabled);
-    }
-    return enabled;
+    return this.media.toggleMic();
   }
 
   toggleCamera(): boolean {
-    const enabled = this.media.toggleCamera();
-    if (this.mode === 'sfu' && this.livekitRoom) {
-      this.livekitRoom.localParticipant.setCameraEnabled(enabled);
-    }
-    return enabled;
+    return this.media.toggleCamera();
   }
 
   isMicEnabled(): boolean { return this.media.isMicEnabled(); }
@@ -923,13 +694,11 @@ export class SpaceCallManager {
     const newTrack = await this.media.switchCamera();
     if (!newTrack) return;
 
-    if (this.mode === 'mesh') {
-      // Track bei allen Mesh-Peers ersetzen
-      for (const [, peer] of this.meshPeers) {
-        const sender = peer.pc.getSenders().find(s => s.track?.kind === 'video');
-        if (sender) {
-          await sender.replaceTrack(newTrack);
-        }
+    // Track bei allen Mesh-Peers ersetzen
+    for (const [, peer] of this.meshPeers) {
+      const sender = peer.pc.getSenders().find(s => s.track?.kind === 'video');
+      if (sender) {
+        await sender.replaceTrack(newTrack);
       }
     }
 
@@ -982,17 +751,8 @@ export class SpaceCallManager {
       };
       document.addEventListener('visibilitychange', this.visibilityHandler);
 
-      // Track an Peers senden
-      if (this.mode === 'mesh') {
-        await this.addScreenTrackToMesh(screenTrack);
-      } else if (this.mode === 'sfu' && this.livekitRoom) {
-        const lk = await Function('return import("livekit-client")')().catch(() => null);
-        if (lk) {
-          await this.livekitRoom.localParticipant.publishTrack(screenTrack, {
-            source: lk.Track.Source.ScreenShare,
-          });
-        }
-      }
+      // Track an alle Mesh-Peers senden
+      await this.addScreenTrackToMesh(screenTrack);
 
       // Allen Peers mitteilen dass Screen geteilt wird
       this.wsSend({
@@ -1032,16 +792,7 @@ export class SpaceCallManager {
     }
 
     // Track von Mesh-Peers entfernen
-    if (this.mode === 'mesh') {
-      this.removeScreenTrackFromMesh();
-    } else if (this.mode === 'sfu' && this.livekitRoom) {
-      const publications = this.livekitRoom.localParticipant.trackPublications;
-      for (const [, pub] of publications) {
-        if (pub.source === 'screen_share') {
-          this.livekitRoom.localParticipant.unpublishTrack(pub.track!.mediaStreamTrack);
-        }
-      }
-    }
+    this.removeScreenTrackFromMesh();
 
     // Allen Peers mitteilen
     this.wsSend({
@@ -1112,14 +863,18 @@ export class SpaceCallManager {
     this.remoteScreenStreams.clear();
 
     // Mesh aufraeumen
-    this.closeMeshPeers();
-
-    // SFU aufraeumen
-    if (this.livekitRoom) {
-      this.livekitRoom.disconnect();
-      this.livekitRoom = null;
+    for (const peer of this.meshPeers.values()) {
+      this.terminatePeerWorkers(peer);
+      peer.pc.close();
     }
-    this.sfuRemoteStreams.clear();
+    this.meshPeers.clear();
+
+    // E2EE Subscription aufloesen
+    if (this.e2eeUnsubscribe) {
+      try { this.e2eeUnsubscribe(); } catch { /* ok */ }
+      this.e2eeUnsubscribe = null;
+    }
+    this.e2ee = null;
 
     // Media stoppen
     this.media.cleanup();
@@ -1134,9 +889,6 @@ export class SpaceCallManager {
 
     this.spaceId = null;
     this.moderatorId = null;
-    this.e2eeKey = null;
-    this.livekitUrl = null;
-    this.livekitRoomName = null;
 
     this.setState('idle');
     this.emitParticipants();

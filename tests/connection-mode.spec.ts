@@ -1,9 +1,11 @@
 import { test, expect } from '@playwright/test';
 
 /**
- * Connection Mode + MediaStreamManager Tests
+ * MediaStreamManager Tests
  *
- * Testet determineConnectionMode() Logik und MediaStreamManager Funktionen.
+ * Frueher zusaetzlich determineConnectionMode + deriveE2EEKey (LiveKit-SFU-
+ * Fallback) — beide mit 25c entfernt. Datei behaelt den Namen, deckt jetzt
+ * nur die MediaStreamManager-Funktionen ab.
  */
 
 async function setupApp(page: any) {
@@ -20,105 +22,6 @@ async function setupApp(page: any) {
   await page.reload();
   await page.waitForTimeout(1000);
 }
-
-test.describe('determineConnectionMode', () => {
-
-  test('P2P verbunden → p2p Modus', async ({ page }) => {
-    await setupApp(page);
-
-    const mode = await page.evaluate(async () => {
-      const { determineConnectionMode } = await import('/src/app/lib/call-manager.ts');
-      return determineConnectionMode(true, false);
-    });
-
-    expect(mode).toBe('p2p');
-  });
-
-  test('P2P verbunden hat Prioritaet ueber Timeout', async ({ page }) => {
-    await setupApp(page);
-
-    const mode = await page.evaluate(async () => {
-      const { determineConnectionMode } = await import('/src/app/lib/call-manager.ts');
-      return determineConnectionMode(true, true);
-    });
-
-    expect(mode).toBe('p2p');
-  });
-
-  test('P2P Timeout mit LiveKit Node → sfu Modus', async ({ page }) => {
-    await setupApp(page);
-
-    const mode = await page.evaluate(async () => {
-      const { determineConnectionMode, setLiveKitNodeUrl } = await import('/src/app/lib/call-manager.ts');
-      setLiveKitNodeUrl('wss://livekit.test.local');
-      const result = determineConnectionMode(false, true);
-      setLiveKitNodeUrl(null); // cleanup
-      return result;
-    });
-
-    expect(mode).toBe('sfu');
-  });
-
-  test('P2P Timeout ohne LiveKit Node → turn Modus', async ({ page }) => {
-    await setupApp(page);
-
-    const mode = await page.evaluate(async () => {
-      const { determineConnectionMode, setLiveKitNodeUrl } = await import('/src/app/lib/call-manager.ts');
-      setLiveKitNodeUrl(null);
-      return determineConnectionMode(false, true);
-    });
-
-    expect(mode).toBe('turn');
-  });
-
-  test('Weder verbunden noch Timeout → p2p (Versuch laeuft)', async ({ page }) => {
-    await setupApp(page);
-
-    const mode = await page.evaluate(async () => {
-      const { determineConnectionMode } = await import('/src/app/lib/call-manager.ts');
-      return determineConnectionMode(false, false);
-    });
-
-    expect(mode).toBe('p2p');
-  });
-
-  test('LiveKit Node URL kann gesetzt und gelesen werden', async ({ page }) => {
-    await setupApp(page);
-
-    const result = await page.evaluate(async () => {
-      const { getLiveKitNodeUrl, setLiveKitNodeUrl } = await import('/src/app/lib/call-manager.ts');
-
-      // Erst null
-      setLiveKitNodeUrl(null);
-      const before = getLiveKitNodeUrl();
-
-      // Setzen
-      setLiveKitNodeUrl('wss://my-node.test');
-      const after = getLiveKitNodeUrl();
-
-      // Loeschen
-      setLiveKitNodeUrl(null);
-      const cleared = getLiveKitNodeUrl();
-
-      return { before, after, cleared };
-    });
-
-    expect(result.before).toBeNull();
-    expect(result.after).toBe('wss://my-node.test');
-    expect(result.cleared).toBeNull();
-  });
-
-  test('P2P_TIMEOUT_MS ist 10 Sekunden', async ({ page }) => {
-    await setupApp(page);
-
-    const timeout = await page.evaluate(async () => {
-      const { P2P_TIMEOUT_MS } = await import('/src/app/lib/call-manager.ts');
-      return P2P_TIMEOUT_MS;
-    });
-
-    expect(timeout).toBe(10_000);
-  });
-});
 
 test.describe('MediaStreamManager', () => {
 
@@ -283,49 +186,5 @@ test.describe('MediaStreamManager', () => {
     expect(result.t1Ended).toBe(true);
     // Neuer Stream hat Tracks
     expect(result.newTrackCount).toBeGreaterThan(0);
-  });
-});
-
-test.describe('E2EE Key Derivation', () => {
-
-  test('deriveE2EEKey erzeugt Uint8Array aus CryptoKey', async ({ page }) => {
-    await setupApp(page);
-
-    const result = await page.evaluate(async () => {
-      const { deriveE2EEKey } = await import('/src/app/lib/call-manager.ts');
-
-      // ECDH Key generieren als Test-SessionKey
-      const keyPair = await crypto.subtle.generateKey(
-        { name: 'ECDH', namedCurve: 'P-256' },
-        true,
-        ['deriveBits'],
-      );
-
-      // Shared secret ableiten (self-agreement fuer Test)
-      const sharedBits = await crypto.subtle.deriveBits(
-        { name: 'ECDH', public: keyPair.publicKey },
-        keyPair.privateKey,
-        256,
-      );
-
-      const sessionKey = await crypto.subtle.importKey(
-        'raw',
-        sharedBits,
-        { name: 'AES-GCM', length: 256 },
-        true,
-        ['encrypt', 'decrypt'],
-      );
-
-      const e2eeKey = await deriveE2EEKey(sessionKey);
-      return {
-        isUint8Array: e2eeKey instanceof Uint8Array,
-        length: e2eeKey.length,
-        nonZero: e2eeKey.some(b => b !== 0),
-      };
-    });
-
-    expect(result.isUint8Array).toBe(true);
-    expect(result.length).toBe(32); // 256 bit
-    expect(result.nonZero).toBe(true);
   });
 });
