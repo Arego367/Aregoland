@@ -61,7 +61,6 @@ import AddParticipantSheet from "./AddParticipantSheet";
 import PrivacyPolicy from "./PrivacyPolicy";
 import { TransparencyPanel } from "./TransparencyPanel";
 import { SpaceCallManager, type SpaceCallState, type SpaceCallMode, type SpaceCallParticipant, type CallMediaType } from "@/app/lib/space-call-manager";
-import { notifySpacesChanged } from "@/app/lib/spaces-events";
 import { getRoomChildren, getRoomAncestors, getRoomDescendants, findRoomById, validateRoomParent } from "@/app/lib/room-tree";
 import { canAccessRoom, getRoomEffectiveMembers } from "@/app/lib/room-membership";
 import { type OrgVisibility, DEFAULT_ORG_VISIBILITY, effectiveOrgVisibility, buildOrgTree, type OrgTreeNode } from "@/app/lib/org-tree";
@@ -4694,23 +4693,15 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
         ]}
         onSelect={(contact) => {
           if (!selectedSpace) return;
-          // Kontakt als neues Mitglied zum Space hinzufügen
-          const updated = {
+          const updated: Space = {
             ...selectedSpace,
             members: [
               ...selectedSpace.members,
-              { aregolandId: contact.aregolandId, displayName: contact.displayName, role: "guest" as const, joinedAt: new Date().toISOString() },
+              { aregolandId: contact.aregolandId, displayName: contact.displayName, role: "guest" as SpaceRole, joinedAt: new Date().toISOString() },
             ],
           };
-          // Space in localStorage aktualisieren
-          try {
-            const all = JSON.parse(localStorage.getItem("aregoland_spaces") ?? "[]");
-            const idx = all.findIndex((s: any) => s.id === selectedSpace.id);
-            if (idx >= 0) { all[idx] = updated; }
-            localStorage.setItem("aregoland_spaces", JSON.stringify(all));
-            notifySpacesChanged();
-          } catch { /* ignore */ }
-          setSelectedSpace(updated);
+          updateSpace(updated);
+          sendSpaceSync(contact.aregolandId, buildSyncPayload(updated)).catch(() => {});
           if (onShowToast) onShowToast(t('call.participantAdded', { name: contact.displayName }), 'info');
         }}
       />
