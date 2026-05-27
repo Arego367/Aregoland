@@ -33,8 +33,8 @@ const EXPORT_KEYS: { category: string; keys: string[]; prefix?: string }[] = [
   },
   {
     category: "chats",
-    keys: [],
-    prefix: "aregoland_chat_",
+    keys: ["aregoland_chats"],
+    prefix: "aregoland_msg_",
   },
   {
     category: "einstellungen",
@@ -155,6 +155,7 @@ const GDPR_KEY_MAP: Record<string, string[]> = {
   kontakte: ['aregoland_contacts', 'aregoland_contact_status', 'aregoland_blocked', 'aregoland_contact_categories'],
   kalender: ['aregoland_calendar_events'],
   spaces: ['aregoland_spaces', 'aregoland_deleted_spaces', 'aregoland_space_appearance', 'aregoland_space_chats', 'aregoland_space_versions', 'aregoland_official_tiles'],
+  chats: ['aregoland_chats'],
   einstellungen: ['aregoland_tabs', 'aregoland_language', 'aregoland_dark_mode', 'aregoland_start_screen', 'aregoland_notifications', 'aregoland_privacy_visibility', 'aregoland_hide_online', 'aregoland_discoverable'],
 };
 
@@ -196,10 +197,10 @@ export function importGdprExport(data: GdprExportResult): GdprImportResult {
       }
     }
 
-    // Prefix-basierte Keys (z.B. aregoland_chat_*)
+    // Prefix-basierte Keys (z.B. aregoland_msg_*)
     if (cat.category === 'chats') {
       for (const [key, val] of Object.entries(catData)) {
-        if (key.startsWith('aregoland_chat_') && val != null) {
+        if (key.startsWith('aregoland_msg_') && val != null) {
           localStorage.setItem(key, typeof val === 'string' ? val : JSON.stringify(val));
           restoredKeys++;
           restored = true;

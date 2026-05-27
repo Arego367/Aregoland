@@ -345,7 +345,7 @@ function StorageBreakdownSection({ t }: { t: (key: string, opts?: Record<string,
     let chats = 0;
     for (let i = 0; i < localStorage.length; i++) {
       const k = localStorage.key(i);
-      if (k && (k.startsWith("aregoland_chat_") || k.startsWith("aregoland_history_") || k.startsWith("aregoland_pending_"))) {
+      if (k && (k === "aregoland_chats" || k.startsWith("aregoland_msg_"))) {
         chats += estimateLocalStorageBytes(k);
       }
     }
