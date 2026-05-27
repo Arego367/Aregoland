@@ -25,6 +25,7 @@ import {
 import {
   isPhotoBackupEnabledPref,
   setPhotoBackupEnabled,
+  setPhotoBackupEnabledPref,
   markAsPrompted,
 } from "@/app/lib/photo-backup-manager";
 import {
@@ -137,7 +138,6 @@ export default function CloudSettingsTab({ onBack, onOpenProfile, onOpenQRCode, 
       const next = !enabled;
       if (next && available && !permitted) {
         const id = identity.aregolandId;
-        const { setPhotoBackupEnabledPref } = await import("@/app/lib/photo-backup-manager");
         setPhotoBackupEnabledPref(id, true);
         setEnabled(true);
         requestMediaPermissions();

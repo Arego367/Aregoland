@@ -33,14 +33,12 @@ import {
   bytesToBase64,
 } from '@/app/lib/cloud-share-crypto';
 import {
-  getShareKey,
   listShareKeysForOwner,
   deleteShareKey,
   type ShareKeyEntry,
 } from '@/app/lib/cloud-share-store';
 import {
   SHARE_CHUNK_SIZE,
-  SHARE_DATACHANNEL_LABEL,
   type ShareFileMetaMessage,
   type SenderToReceiverText,
   type SignalingFrame,
@@ -486,8 +484,3 @@ async function reconcileTokens(): Promise<void> {
   }
 }
 
-/** UI-Hilfsfunktion: liest den lokalen Schlüssel zu einem Token, falls vorhanden. */
-export async function readLocalLinkKey(token: string): Promise<Uint8Array | null> {
-  const entry = await getShareKey(token);
-  return entry?.linkKey ?? null;
-}

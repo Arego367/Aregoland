@@ -63,10 +63,6 @@ async function loadMasterKey(aregolandId: string): Promise<CryptoKey> {
   return crypto.subtle.importKey('raw', raw, KEY_ALGO, false, ['wrapKey', 'unwrapKey', 'encrypt', 'decrypt']);
 }
 
-export async function hasCloudMasterKey(aregolandId: string): Promise<boolean> {
-  return localStorage.getItem(masterKeyStorageKey(aregolandId)) != null;
-}
-
 /**
  * Lädt ein File komplett in den Speicher, verschlüsselt, und gibt einen
  * Blob zurück, der direkt auf die signierte S3-URL ge-PUT-tet werden kann.

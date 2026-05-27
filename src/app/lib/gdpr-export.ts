@@ -29,7 +29,7 @@ const EXPORT_KEYS: { category: string; keys: string[]; prefix?: string }[] = [
   },
   {
     category: "spaces",
-    keys: ["aregoland_spaces", "aregoland_deleted_spaces", "aregoland_space_appearance", "aregoland_space_chats", "aregoland_space_versions", "aregoland_official_tiles", "aregoland_space_notifications"],
+    keys: ["aregoland_spaces", "aregoland_deleted_spaces", "aregoland_space_appearance", "aregoland_space_chats", "aregoland_space_versions", "aregoland_official_tiles"],
   },
   {
     category: "chats",
@@ -154,7 +154,7 @@ const GDPR_KEY_MAP: Record<string, string[]> = {
   profil: ['aregoland_identity', 'aregoland_profile', 'aregoland_child_profiles'],
   kontakte: ['aregoland_contacts', 'aregoland_contact_status', 'aregoland_blocked', 'aregoland_contact_categories'],
   kalender: ['aregoland_calendar_events'],
-  spaces: ['aregoland_spaces', 'aregoland_deleted_spaces', 'aregoland_space_appearance', 'aregoland_space_chats', 'aregoland_space_versions', 'aregoland_official_tiles', 'aregoland_space_notifications'],
+  spaces: ['aregoland_spaces', 'aregoland_deleted_spaces', 'aregoland_space_appearance', 'aregoland_space_chats', 'aregoland_space_versions', 'aregoland_official_tiles'],
   einstellungen: ['aregoland_tabs', 'aregoland_language', 'aregoland_dark_mode', 'aregoland_start_screen', 'aregoland_notifications', 'aregoland_privacy_visibility', 'aregoland_hide_online', 'aregoland_discoverable'],
 };
 

@@ -97,13 +97,6 @@ export async function pickRootFolder(): Promise<string | null> {
   return picked;
 }
 
-/** Wahr genau dann, wenn ein Wurzel-Ordner gesetzt ist. */
-export async function hasRootFolder(): Promise<boolean> {
-  if (!isTauri()) return false;
-  const path = await getRootFolder();
-  return path !== null;
-}
-
 /** Blob in den lokalen Ordner schreiben (storage_key wird relativ zur Wurzel
  *  aufgelöst; Rust-Seite blockt Path-Traversal). */
 export async function writeBlob(storageKey: string, blob: Blob): Promise<void> {

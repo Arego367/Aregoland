@@ -422,14 +422,12 @@ export function setChatBackupOptIn(enabled: boolean): void {
 
 // ── Szenario-Check ────────────────────────────────────────────────────────────
 
-export type BackupScenario = 'A' | 'B' | 'C';
+export type BackupScenario = 'A' | 'B';
 
 /** Bestimmt das Backup-Szenario basierend auf vorhandenen Daten */
 export function getBackupScenario(): BackupScenario {
   const hasEudi = !!localStorage.getItem('aregoland_eudi_hash');
   if (hasEudi) return 'A'; // EUDI + Arego-ID → voll verschlüsselt
-  // Szenario B: kein EUDI, aber Nutzer kann Passwort setzen
-  // Szenario C wird im UI behandelt wenn Nutzer kein Passwort eingibt
-  return 'B';
+  return 'B';               // kein EUDI → Passwort + Arego-ID
 }
 
