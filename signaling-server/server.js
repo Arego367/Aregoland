@@ -17337,6 +17337,18 @@ const server = createServer(async (req, res) => {
     return;
   }
 
+  // Aufgabe 24d: aktuelle Teilnehmer-Anzahl eines Space-Calls, damit der
+  // Client vor dem WS-Join gegen child_settings.max_call_participants pruefen
+  // kann. Server gated zusaetzlich beim eigentlichen Join.
+  const callInfoMatch = req.method === 'GET' && req.url?.match(/^\/space-call\/([^/?]+)\/info(?:\?.*)?$/);
+  if (callInfoMatch) {
+    const spaceId = decodeURIComponent(callInfoMatch[1]);
+    const call = spaceCalls.get(spaceId);
+    res.writeHead(200, { 'Content-Type': 'application/json' });
+    res.end(JSON.stringify({ participantCount: call ? call.participants.size : 0 }));
+    return;
+  }
+
   res.writeHead(404); res.end();
 });
 

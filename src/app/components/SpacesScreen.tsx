@@ -1022,15 +1022,28 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     return () => { cancelled = true; };
   }, [selectedSpace?.id, settingsOpen["storage"]]);
 
-  const handleJoinSpaceCall = useCallback((mediaType: CallMediaType) => {
+  const handleJoinSpaceCall = useCallback(async (mediaType: CallMediaType) => {
     if (!selectedSpace || !identity || !callsAllowed) return;
     const mgr = spaceCallManagerRef.current;
     if (!mgr || mgr.getState() !== "idle") return;
-    // Kinderschutz: max participants check
-    // (Server prueft auch, aber Client-Side Gate)
+    // Kinderschutz-Gate: max-Teilnehmer client-seitig pruefen, damit der Join
+    // gar nicht erst aufgemacht wird. Server gated zusaetzlich. Bei Nicht-Kind
+    // ist maxCallParticipants Infinity und der Fetch entfaellt.
+    if (Number.isFinite(maxCallParticipants)) {
+      try {
+        const res = await fetch(`/space-call/${encodeURIComponent(selectedSpace.id)}/info`);
+        if (res.ok) {
+          const info = await res.json() as { participantCount?: number };
+          if (typeof info.participantCount === 'number' && info.participantCount >= maxCallParticipants) {
+            if (onShowToast) onShowToast(t("spaceCall.maxParticipantsReached"), "warning");
+            return;
+          }
+        }
+      } catch { /* Netz-Fehler: Server-Gate faengt es */ }
+    }
     setSpaceCallMediaType(mediaType);
     mgr.join(selectedSpace.id, identity.aregolandId, mediaType);
-  }, [selectedSpace, identity, callsAllowed]);
+  }, [selectedSpace, identity, callsAllowed, maxCallParticipants, onShowToast, t]);
 
   const handleLeaveSpaceCall = useCallback(() => {
     spaceCallManagerRef.current?.leave();
