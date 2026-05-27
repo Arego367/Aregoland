@@ -81,7 +81,6 @@
  */
 
 import { createServer } from 'http';
-import http2 from 'http2';
 import { WebSocketServer } from 'ws';
 import { readFileSync, existsSync, statSync } from 'fs';
 import { openDb } from './db.js';
@@ -394,7 +393,7 @@ async function initDb() {
     CREATE TABLE IF NOT EXISTS push_tokens (
       aregoland_id     TEXT NOT NULL,
       token        TEXT NOT NULL,
-      provider     TEXT NOT NULL CHECK(provider IN ('fcm', 'apns')),
+      provider     TEXT NOT NULL CHECK(provider IN ('fcm')),
       updated_at   INTEGER NOT NULL,
       PRIMARY KEY (aregoland_id, token)
     )
@@ -4411,10 +4410,6 @@ function attachTagsToCloudFiles(scope, files) {
 // ── Push Wakeup Sender (ARE-345) ────────────────────────────────────────────
 
 const FCM_SERVICE_ACCOUNT_PATH = process.env.FCM_SERVICE_ACCOUNT_PATH || '/home/node/app/data/fcm-service-account.json';
-const APNS_KEY_ID = process.env.APNS_KEY_ID || '';
-const APNS_TEAM_ID = process.env.APNS_TEAM_ID || '';
-const APNS_BUNDLE_ID = process.env.APNS_BUNDLE_ID || 'de.aregoland.app';
-const APNS_AUTH_KEY_PATH = process.env.APNS_AUTH_KEY_PATH || '/home/node/app/data/apns-auth-key.p8';
 
 // FCM HTTP v1 — Service-Account beim Start einlesen, OAuth-Access-Token cachen
 let fcmServiceAccount = null;
@@ -4514,97 +4509,6 @@ async function sendFcmWakeup(token) {
   if (!resp.ok && resp.status === 401) {
     fcmAccessToken = null; // Token abgelaufen oder revoked — beim nächsten Versuch neu holen
   }
-}
-
-// APNs HTTP/2 Provider API — ES256-Provider-Token (JWT) beim Start vorbereiten,
-// Token cachen. .p8-Datei ist ein PKCS8-PEM (ECDSA P-256) aus dem Apple-Developer-Portal.
-let apnsAuthKeyPem = null;
-let apnsJwt = null; // { token, expiresAt }
-try {
-  if (existsSync(APNS_AUTH_KEY_PATH)) {
-    const raw = readFileSync(APNS_AUTH_KEY_PATH, 'utf8');
-    if (!raw.includes('BEGIN PRIVATE KEY')) {
-      console.error('[apns] Auth-Key-Datei ist kein PKCS8-PEM');
-    } else if (!APNS_KEY_ID || !APNS_TEAM_ID) {
-      console.log('[apns] Auth-Key vorhanden, aber APNS_KEY_ID/APNS_TEAM_ID fehlen — APNS-Wakeups deaktiviert');
-    } else {
-      apnsAuthKeyPem = raw;
-      console.log(`[apns] Auth-Key geladen: kid=${APNS_KEY_ID} team=${APNS_TEAM_ID}`);
-    }
-  } else {
-    console.log(`[apns] kein Auth-Key unter ${APNS_AUTH_KEY_PATH} — APNS-Wakeups deaktiviert`);
-  }
-} catch (e) {
-  console.error('[apns] Auth-Key-Laden fehlgeschlagen:', e.message);
-  apnsAuthKeyPem = null;
-}
-
-async function fetchApnsJwt() {
-  if (!apnsAuthKeyPem) return null;
-  const nowSec = Math.floor(Date.now() / 1000);
-  // APNs-Provider-Tokens sind 20–60 Min nach iat gültig — wir refreshen alle 50 Min.
-  if (apnsJwt && apnsJwt.expiresAt - 60 > nowSec) return apnsJwt.token;
-
-  const header = base64Url(JSON.stringify({ alg: 'ES256', kid: APNS_KEY_ID, typ: 'JWT' }));
-  const claims = base64Url(JSON.stringify({ iss: APNS_TEAM_ID, iat: nowSec }));
-  const signingInput = `${header}.${claims}`;
-
-  const pem = apnsAuthKeyPem
-    .replace(/-----BEGIN PRIVATE KEY-----/, '')
-    .replace(/-----END PRIVATE KEY-----/, '')
-    .replace(/\s+/g, '');
-  const pkcs8 = Uint8Array.from(Buffer.from(pem, 'base64'));
-  const key = await globalThis.crypto.subtle.importKey(
-    'pkcs8', pkcs8,
-    { name: 'ECDSA', namedCurve: 'P-256' },
-    false, ['sign']
-  );
-  const sig = await globalThis.crypto.subtle.sign(
-    { name: 'ECDSA', hash: 'SHA-256' },
-    key, new TextEncoder().encode(signingInput)
-  );
-  // WebCrypto liefert ECDSA als 64-Byte r||s — exakt JOSE-Format, keine DER-Konvertierung nötig.
-  const jwt = `${signingInput}.${base64Url(new Uint8Array(sig))}`;
-  apnsJwt = { token: jwt, expiresAt: nowSec + 3000 };
-  return jwt;
-}
-
-/**
- * Sendet einen leeren APNs-Wakeup-Push (background push, kein Alert).
- * Nutzt HTTP/2 Provider API mit ES256-signiertem Bearer-Token. APNs erlaubt
- * kein HTTP/1.1 — daher node:http2 statt fetch (Node-undici kann kein HTTP/2).
- */
-async function sendApnsWakeup(token) {
-  const jwt = await fetchApnsJwt();
-  if (!jwt) return;
-  return new Promise((resolve) => {
-    const session = http2.connect('https://api.push.apple.com');
-    let settled = false;
-    const done = () => { if (!settled) { settled = true; try { session.close(); } catch {} resolve(); } };
-    session.on('error', (err) => { console.error('[apns] HTTP/2-Session-Fehler:', err.message); done(); });
-    const req = session.request({
-      ':method': 'POST',
-      ':path': `/3/device/${token}`,
-      'authorization': `bearer ${jwt}`,
-      'apns-push-type': 'background',
-      'apns-priority': '5',
-      'apns-topic': APNS_BUNDLE_ID,
-      'content-type': 'application/json',
-    });
-    let status = 0;
-    let body = '';
-    req.on('response', (headers) => { status = headers[':status']; });
-    req.setEncoding('utf8');
-    req.on('data', (chunk) => { body += chunk; });
-    req.on('end', () => {
-      // 403 mit reason ExpiredProviderToken/InvalidProviderToken → JWT verwerfen, beim nächsten Versuch neu signieren.
-      if (status === 403 && /Provider/i.test(body)) apnsJwt = null;
-      if (status >= 400) console.error(`[apns] Wakeup-Push fehlgeschlagen: ${status} ${body}`);
-      done();
-    });
-    req.on('error', (err) => { console.error('[apns] Wakeup-Push Request-Fehler:', err.message); done(); });
-    req.end(JSON.stringify({ aps: { 'content-available': 1 } }));
-  });
 }
 
 // ── Verwalter Rate Limiting ──────────────────────────────────────────────────
@@ -12311,7 +12215,6 @@ const server = createServer(async (req, res) => {
           for (const [token, provider] of tokenRows[0].values) {
             try {
               if (provider === 'fcm') await sendFcmWakeup(token);
-              else if (provider === 'apns') await sendApnsWakeup(token);
             } catch { /* Token ungültig — Maintenance räumt es auf */ }
           }
         }
@@ -13756,7 +13659,6 @@ const server = createServer(async (req, res) => {
               for (const [token, provider] of tokRows[0].values) {
                 try {
                   if (provider === 'fcm') await sendFcmWakeup(token);
-                  else if (provider === 'apns') await sendApnsWakeup(token);
                 } catch {}
               }
             }
@@ -16835,7 +16737,7 @@ const server = createServer(async (req, res) => {
         res.end(JSON.stringify({ error: 'missing_fields' }));
         return;
       }
-      if (provider !== 'fcm' && provider !== 'apns') {
+      if (provider !== 'fcm') {
         res.writeHead(400, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'invalid_provider' }));
         return;
@@ -16949,9 +16851,6 @@ const server = createServer(async (req, res) => {
         try {
           if (provider === 'fcm') {
             await sendFcmWakeup(token);
-            pushed++;
-          } else if (provider === 'apns') {
-            await sendApnsWakeup(token);
             pushed++;
           }
         } catch {
