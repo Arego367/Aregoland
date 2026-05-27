@@ -1,10 +1,10 @@
 /**
- * Welt — Type-Definitionen (Aufgabe 1382).
+ * Welt — Type-Definitionen.
  *
  * Welt ist eine „Werkstatt", in der der Nutzer selbst seine Filter und Listen
- * baut — keine Algorithmus-Feeds, kein „Für dich". Erste Welle: UI-Hülle mit
- * Mock-Inhalten aus dem `world-content-source`-Adapter (kind `'ard-zdf'`).
- * Echte ARD/ZDF-Anbindung kommt in einer Folge-Welle.
+ * baut — keine Algorithmus-Feeds, kein „Für dich". Heute UI-Hülle mit
+ * Mock-Inhalten aus dem `world-content-source`-Adapter (kind `'ard-zdf'`);
+ * echte ARD/ZDF-Anbindung steht noch aus.
  */
 
 import type { FskLevel } from "@/app/auth/fsk";

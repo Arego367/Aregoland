@@ -1493,6 +1493,7 @@
     "premium": "Premium",
     "newConnectSpace": "Neues Connect-Haus erstellen",
     "spaceName": "Name des Hauses",
+    "spaceNamePlaceholder": "z.B. Wandergruppe München",
     "category": "Kategorie",
     "description": "Beschreibung",
     "descPlaceholder": "Worum geht es in diesem Haus?",

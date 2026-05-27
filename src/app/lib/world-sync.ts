@@ -1,10 +1,9 @@
 /**
- * Welt — Device-Sync (Aufgabe 1382).
+ * Welt — Device-Sync.
  *
  * Verteilt Welt-Filter, Welt-Listen, Gesehen-Status und Welt-Einstellungen
  * zwischen verknüpften Geräten desselben EUDI-Hash über den
- * `device-sync.ts`-Kanal. Pattern wie `tasks-sync.ts` und `calendar-sync.ts`
- * (Welle 1226). Konfliktauflösung: Last-Write-Wins via `updatedAt`.
+ * `device-sync.ts`-Kanal. Konfliktauflösung: Last-Write-Wins via `updatedAt`.
  *
  * Snapshot-Antwort: auf `request_snapshot` (gefeuert von `device-sync.ts`
  * beim Connect eines neuen Geräts) sendet jedes Gerät einen

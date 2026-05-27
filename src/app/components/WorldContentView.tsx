@@ -21,6 +21,7 @@ import {
   broadcastSeenRemove,
 } from "@/app/lib/world-sync";
 import { createContentSource } from "@/app/lib/world-content-source";
+import { ARD_ZDF_BROADCASTERS } from "@/app/lib/world-mock-data";
 import type {
   WorldContentItem,
   WorldDisplayMode,
@@ -96,10 +97,7 @@ export default function WorldContentView({
 
   const sortedFiltered = useMemo(() => {
     let result = items.slice();
-    if (entity.kind === "filter" && entity.hideSeen) {
-      result = result.filter((i) => !isSeen(i.id));
-    }
-    if (entity.kind === "list" && entity.hideSeen) {
+    if (entity.hideSeen) {
       result = result.filter((i) => !isSeen(i.id));
     }
     if (entity.kind === "list" && entity.contentTypes.length > 0) {
@@ -181,11 +179,11 @@ export default function WorldContentView({
               onForLater={handleForLater}
               onAddToList={handleAddToList}
               onMarkSeen={handleMarkSeen}
-              onRemoveFromList={entity.kind === "list" && !entity.builtin
-                ? handleRemoveFromList
-                : entity.kind === "list" && entity.builtin === "forLater"
+              onRemoveFromList={
+                entity.kind === "list" && entity.builtin !== "myHouses"
                   ? handleRemoveFromList
-                  : undefined}
+                  : undefined
+              }
             />
           )}
         </div>
@@ -664,26 +662,7 @@ function formatRelativeTime(iso: string, t: (key: string, opts?: Record<string, 
   return new Date(iso).toLocaleDateString("de-DE");
 }
 
-const BROADCASTER_NAMES: Record<string, string> = {
-  "das-erste": "Das Erste",
-  "br": "BR",
-  "ndr": "NDR",
-  "wdr": "WDR",
-  "mdr": "MDR",
-  "hr": "hr",
-  "swr": "SWR",
-  "rbb": "RBB",
-  "sr": "SR",
-  "radio-bremen": "Radio Bremen",
-  "zdf": "ZDF",
-  "zdfneo": "ZDFneo",
-  "zdfinfo": "ZDFinfo",
-  "kika": "KiKA",
-  "phoenix": "Phoenix",
-  "arte": "Arte",
-  "3sat": "3sat",
-};
 function broadcasterLabel(id: string): string {
-  return BROADCASTER_NAMES[id] ?? id;
+  return ARD_ZDF_BROADCASTERS.find((b) => b.id === id)?.name ?? id;
 }
 

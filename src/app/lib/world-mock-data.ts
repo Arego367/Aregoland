@@ -1,10 +1,9 @@
 /**
- * Welt — hartcodierte Mock-Daten (Aufgabe 1382, erste Welle).
+ * Welt — hartcodierte Mock-Daten.
  *
  * Sender, Kategorien und ein kleiner Schauen-Schaufenster-Katalog ohne API.
- * Die echte ARD/ZDF-Anbindung kommt in Welle 2 und ersetzt diese Konstanten
- * durch Daten aus dem `world-content-source`-Adapter (`listShows`,
- * `fetchFeed`). Adapter-Interface steht in `world-content-source.ts`.
+ * Echte ARD/ZDF-Anbindung ersetzt diese Konstanten später durch Daten aus dem
+ * `world-content-source`-Adapter (`listShows`, `fetchFeed`).
  */
 
 import type {
@@ -71,8 +70,8 @@ export const WORLD_CATEGORIES: WorldCategory[] = [
 
 /**
  * Mock-Sendungen/Personen für das „Sendung oder Person hinzufügen"-Suchfeld
- * der Filter-Konfig. Echte Mediathek-Suche kommt in Welle 2 — der Adapter
- * stellt `listShows(query)` bereit, das diesen Mock später ersetzt.
+ * der Filter-Konfig. Echte Mediathek-Suche ersetzt das später über
+ * `listShows(query)` im Adapter.
  */
 export const WORLD_SHOWS: WorldShow[] = [
   { id: "tagesschau",      name: "Tagesschau",       broadcaster: "das-erste" },
@@ -89,8 +88,8 @@ export const WORLD_SHOWS: WorldShow[] = [
 
 /**
  * Mock-Inhalts-Katalog. Heute statisch — `fetchFeed(filter)` filtert diese
- * Liste in-memory nach der Filter-Konfiguration. In Welle 2 wird das durch
- * echte ARD/ZDF-Mediathek-Antworten ersetzt.
+ * Liste in-memory nach der Filter-Konfiguration. Echte ARD/ZDF-Mediathek-
+ * Antworten ersetzen das später.
  */
 export const WORLD_MOCK_ITEMS: WorldContentItem[] = [
   {

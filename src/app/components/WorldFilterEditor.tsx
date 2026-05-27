@@ -481,7 +481,7 @@ export default function WorldFilterEditor({
               <Button variant="secondary" onClick={onClose}>
                 {t("common.cancel")}
               </Button>
-              <Button onClick={handleSave} disabled={false}>
+              <Button onClick={handleSave}>
                 {t("common.save")}
               </Button>
             </div>

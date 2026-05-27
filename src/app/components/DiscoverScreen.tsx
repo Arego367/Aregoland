@@ -1,10 +1,10 @@
 import { useState } from "react";
 import {
-  Search, Heart, User, Users, Map, Globe,
-  Calendar, Lock, CheckCircle, Plus, Info, ChevronRight, X
+  Heart, Users, Map, Globe,
+  Calendar, CheckCircle, Plus, ChevronRight,
 } from "lucide-react";
 import { useTranslation } from 'react-i18next';
-import { motion, AnimatePresence } from "motion/react";
+import { motion } from "motion/react";
 import AppHeader from "./AppHeader";
 import Toggle from "./Toggle";
 
@@ -109,7 +109,7 @@ export default function DiscoverScreen({ onBack, onOpenProfile, onOpenQRCode, on
                 type="text" 
                 value={newSpaceName}
                 onChange={(e) => setNewSpaceName(e.target.value)}
-                placeholder="z.B. Wandergruppe München"
+                placeholder={t('discover.spaceNamePlaceholder')}
                 className="w-full bg-gray-800 border border-gray-700 rounded-xl p-4 text-white placeholder-gray-500 focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500 transition-all"
               />
             </div>
@@ -125,7 +125,7 @@ export default function DiscoverScreen({ onBack, onOpenProfile, onOpenQRCode, on
                     className={`flex items-center gap-2 p-3 rounded-xl border transition-all text-left ${
                       selectedCategory === cat.id
                         ? "bg-blue-600 border-blue-500 text-white"
-                        : "bg-gray-800 border-gray-700 text-gray-400 hover:bg-gray-750"
+                        : "bg-gray-800 border-gray-700 text-gray-400 hover:bg-gray-700"
                     }`}
                   >
                     <cat.icon size={16} />
@@ -151,13 +151,13 @@ export default function DiscoverScreen({ onBack, onOpenProfile, onOpenQRCode, on
             <div className="space-y-3">
               <label className="text-sm font-medium text-gray-400 ml-1">{t('discover.identity')}</label>
               <div className="bg-gray-800 rounded-xl p-1 border border-gray-700 flex">
-                {[
+                {([
                   { id: "nickname", label: t('discover.nicknameAllowed') },
                   { id: "real_name", label: t('discover.realNameRequired') }
-                ].map((rule) => (
+                ] as const).map((rule) => (
                   <button
                     key={rule.id}
-                    onClick={() => setIdentityRule(rule.id as any)}
+                    onClick={() => setIdentityRule(rule.id)}
                     className={`flex-1 py-2 text-xs font-bold rounded-lg transition-all ${
                       identityRule === rule.id 
                         ? "bg-gray-700 text-white shadow-sm" 
@@ -218,19 +218,24 @@ export default function DiscoverScreen({ onBack, onOpenProfile, onOpenQRCode, on
             </p>
             
             {/* Filter Toggle */}
-            <div className="flex items-center gap-3 bg-black/20 backdrop-blur-sm p-3 rounded-xl border border-white/10 w-fit relative z-10">
-               <div className={`w-4 h-4 rounded-full border flex items-center justify-center ${
-                 showVerifiedOnly ? "bg-yellow-500 border-yellow-500" : "border-gray-400"
-               }`} onClick={() => setShowVerifiedOnly(!showVerifiedOnly)}>
-                 {showVerifiedOnly && <CheckCircle size={10} className="text-black" />}
-               </div>
-               <button 
-                 onClick={() => setShowVerifiedOnly(!showVerifiedOnly)}
-                 className="text-xs font-medium text-white text-left"
-               >
-                 {t('discover.verifiedOnly')} <span className="text-yellow-400 opacity-80">({t('discover.premium')})</span>
-               </button>
-            </div>
+            <button
+              type="button"
+              onClick={() => setShowVerifiedOnly(!showVerifiedOnly)}
+              aria-pressed={showVerifiedOnly}
+              className="flex items-center gap-3 bg-black/20 backdrop-blur-sm p-3 rounded-xl border border-white/10 w-fit relative z-10 min-h-[44px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-yellow-500"
+            >
+              <span
+                aria-hidden="true"
+                className={`w-4 h-4 rounded-full border flex items-center justify-center ${
+                  showVerifiedOnly ? "bg-yellow-500 border-yellow-500" : "border-gray-400"
+                }`}
+              >
+                {showVerifiedOnly && <CheckCircle size={10} className="text-black" />}
+              </span>
+              <span className="text-xs font-medium text-white text-left">
+                {t('discover.verifiedOnly')} <span className="text-yellow-400 opacity-80">({t('discover.premium')})</span>
+              </span>
+            </button>
           </div>
 
           {/* Categories Grid */}
@@ -268,7 +273,7 @@ export default function DiscoverScreen({ onBack, onOpenProfile, onOpenQRCode, on
 
           <button 
             onClick={() => setView("create")}
-            className="w-full bg-gray-800 border border-gray-700 hover:bg-gray-750 text-white font-bold py-4 rounded-xl flex items-center justify-center gap-2 transition-colors"
+            className="w-full bg-gray-800 border border-gray-700 hover:bg-gray-700 text-white font-bold py-4 rounded-xl flex items-center justify-center gap-2 transition-colors"
           >
             <Plus size={20} className="text-blue-400" /> {t('discover.newConnectSpace')}
           </button>

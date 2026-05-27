@@ -1,5 +1,5 @@
 /**
- * Welt — localStorage-Wrapper + Last-Write-Wins-Merge (Aufgabe 1382).
+ * Welt — localStorage-Wrapper + Last-Write-Wins-Merge.
  *
  * Töpfe:
  *  - `aregoland_world_filters`  — WorldFilter[]
@@ -9,8 +9,7 @@
  *
  * Konfliktauflösung: LWW via `updatedAt`-Timestamp pro Datensatz. Datensätze
  * ohne `updatedAt` (Bestand) zählen als epoch und werden vom synchronisierten
- * Stand der anderen Geräte ersetzt sobald dieser eintrifft. Pattern wie
- * `tasks-sync.ts` und `calendar-sync.ts` (Welle 1226).
+ * Stand der anderen Geräte ersetzt sobald dieser eintrifft.
  *
  * UI-Reaktivität: nach jeder Mutation feuert die Funktion ein passendes
  * `aregoland-world-*-changed`-Window-Event, damit Hooks und Screens neu
@@ -18,7 +17,6 @@
  */
 
 import type {
-  WorldEntity,
   WorldFilter,
   WorldList,
   WorldSeenRecord,
@@ -234,16 +232,8 @@ export function listLists(): WorldList[] {
   return all;
 }
 
-export function findList(listId: string): WorldList | null {
-  return listLists().find((l) => l.id === listId) ?? null;
-}
-
 export function findForLaterList(): WorldList {
   return listLists().find((l) => l.builtin === "forLater") ?? buildForLaterList();
-}
-
-export function findMyHousesList(): WorldList {
-  return listLists().find((l) => l.builtin === "myHouses") ?? buildMyHousesList();
 }
 
 export function internalSaveList(list: WorldList): boolean {
@@ -437,21 +427,3 @@ export function ensureWorldSeeded(): void {
   }
 }
 
-// ── Convenience für UI ───────────────────────────────────────────────────────
-
-/**
- * Liefert die Liste aller Welt-Entitäten in der UI-Reihenfolge: zuerst alle
- * Filter (chronologisch nach Anlage), dann Für-später, dann Meine Häuser,
- * dann alle Nutzer-Listen.
- */
-export function listEntities(): WorldEntity[] {
-  const filters: WorldEntity[] = listFilters();
-  const lists = listLists();
-  const forLater = lists.filter((l) => l.builtin === "forLater");
-  const myHouses = lists.filter((l) => l.builtin === "myHouses");
-  const custom = lists.filter((l) => !l.builtin);
-  return [...filters, ...forLater, ...myHouses, ...custom];
-}
-
-export const WORLD_FOR_LATER_ID = FOR_LATER_ID;
-export const WORLD_MY_HOUSES_ID = MY_HOUSES_ID;

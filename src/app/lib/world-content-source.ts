@@ -1,10 +1,10 @@
 /**
- * Welt — Content-Source-Adapter (Aufgabe 1382).
+ * Welt — Content-Source-Adapter.
  *
  * Lose entkoppelte Schicht zwischen Welt-UI und Inhalts-Quellen. Heute liefert
- * nur der `'ard-zdf'`-Stub Mock-Daten aus {@link WORLD_MOCK_ITEMS}. In Welle 2
- * werden hier echte Mediathek-API-Aufrufe eingebaut, ohne dass UI- oder
- * Filter-Logik geändert werden muss.
+ * nur der `'ard-zdf'`-Stub Mock-Daten aus {@link WORLD_MOCK_ITEMS}. Echte
+ * Mediathek-API-Aufrufe gehen später hier rein, ohne dass UI- oder Filter-
+ * Logik geändert werden muss.
  *
  * Pattern wie `createStorageAdapter` (Cloud) — Factory mit `kind`-Diskriminator.
  */
@@ -41,7 +41,7 @@ export interface ContentSource {
 /**
  * Mock-Implementation für `'ard-zdf'`. Filtert die statische Item-Liste
  * in-memory nach Sender, Kategorie, Show, Inhalts-Typ und FSK. Echte API-
- * Calls kommen in Welle 2.
+ * Calls ersetzen das später.
  */
 class ArdZdfMockSource implements ContentSource {
   readonly kind: WorldSourceKind = "ard-zdf";
@@ -97,7 +97,7 @@ class ArdZdfMockSource implements ContentSource {
 /**
  * Factory — gibt den passenden Adapter für die Quelle zurück. Heute kennt
  * sie nur `'ard-zdf'`. Weitere Quellen (z.B. `'kika'`, `'arte-eu'`, freie
- * Schöpfer) werden hier in Welle 2+ eingehängt.
+ * Schöpfer) werden hier später eingehängt.
  */
 export function createContentSource(kind: WorldSourceKind): ContentSource {
   switch (kind) {

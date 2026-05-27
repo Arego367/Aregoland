@@ -29,11 +29,6 @@ interface WorldSettingsTabProps {
 
 const DISPLAY_MODES: WorldDisplayMode[] = ["cards", "rows", "grid", "list"];
 
-/**
- * Welt-Einstellungs-Tab (Aufgabe 1382). Ersetzt den ModulePlaceholder-Eintrag
- * für `world` durch einen echten Tab mit globaler Anzeige-Form-Einstellung
- * und einem optionalen Sprung-Ziel beim Öffnen.
- */
 export default function WorldSettingsTab({
   onBack,
   onOpenProfile,
