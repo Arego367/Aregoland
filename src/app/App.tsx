@@ -25,7 +25,6 @@ import CloudScreen from "@/app/components/CloudScreen";
 import CalendarScreen from "@/app/components/CalendarScreen";
 import ProfilePickerModal from "@/app/components/ProfilePickerModal";
 import IntrusionAlertBanner from "@/app/components/IntrusionAlertBanner";
-import UpdateBanner from "@/app/components/UpdateBanner";
 import UpdateRequiredScreen from "@/app/components/UpdateRequiredScreen";
 import NativeUpdateBanner from "@/app/components/NativeUpdateBanner";
 import NativeUpdateRequiredScreen from "@/app/components/NativeUpdateRequiredScreen";
@@ -839,8 +838,7 @@ export default function App() {
           setTimeout(() => window.dispatchEvent(new CustomEvent("aregoland-open-emergency")), 100);
         }}
       />
-      {/* 1261b: Versions-Drift — Soft-Banner als Hinweis, Hard-Block nach Frist. */}
-      <UpdateBanner />
+      {/* 1261b/38: Versions-Drift — stilles Auto-Update im Hintergrund (startSilentAutoUpdate in main.tsx), Hard-Block nach Frist. */}
       {/* 1261c: Native-APK-Update via Play Store + Grace-Period (nur Android-Shell). */}
       <NativeUpdateBanner />
       <UpdateRequiredScreen />

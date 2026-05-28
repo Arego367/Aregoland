@@ -4,7 +4,10 @@
  * Pollt `/version` (Sub 1261a) und vergleicht den vom Server gemeldeten
  * `buildCommit` mit dem im Bundle eingebauten `__BUILD_COMMIT__`. Bei Drift:
  *
- *   * Phase 1 (soft, sofort)   → UpdateBanner zeigt freundlichen Hinweis.
+ *   * Phase 1 (soft, sofort)   → startSilentAutoUpdate() lädt die neue
+ *                                Version im Hintergrund und schaltet beim
+ *                                nächsten Vordergrund-Wechsel still um
+ *                                (kein Banner, kein Klick).
  *   * Phase 2 (hard, > 24 h)   → UpdateRequiredScreen blockiert die App.
  *
  * Die Frist wird in localStorage als „seit-wann-veraltet"-Zeitstempel pro
@@ -290,6 +293,76 @@ export async function applyVersionUpdate(): Promise<void> {
     // Hard reload (Cache umgehen) — auf WebView wirkt das wie Cold-Start.
     window.location.reload();
   }
+}
+
+/**
+ * Stilles Auto-Update (Aufgabe 38).
+ *
+ * Ersetzt den früheren „Neue Version verfügbar“-Soft-Banner. Sobald der Server
+ * (`/version`) einen neueren Web-Bundle-Commit meldet, lädt der Service-Worker
+ * die neue Version im Hintergrund (`registration.update()` → `skipWaiting()` +
+ * `clients.claim()` aus src/sw.ts aktivieren sie sofort). Der sichtbare Wechsel
+ * (`location.reload()`) wird auf den nächsten Vordergrund-Wechsel verschoben —
+ * nie mitten in der Nutzung, damit keine laufenden Eingaben verloren gehen. Ein
+ * echter Cold-Start zieht den neuen Bundle ohnehin über den Netz-first-
+ * Navigation-Handler in src/sw.ts.
+ *
+ * Der Hard-Block (`UpdateRequiredScreen`) bleibt als optionaler „Pflicht-Update-
+ * sofort“-Kanal für Breaking-Changes erhalten und ist hier bewusst nicht
+ * angefasst. Native-APK-Updates laufen weiterhin über den Play Store
+ * (`NativeUpdateBanner`) — ein Reload kann die nicht aktualisieren.
+ *
+ * Läuft als globaler Singleton, einmal aus main.tsx gestartet.
+ */
+let silentAutoUpdateStarted = false;
+
+async function warmServiceWorker(): Promise<void> {
+  if (!("serviceWorker" in navigator)) return;
+  try {
+    const reg = await navigator.serviceWorker.getRegistration();
+    if (!reg) return;
+    await reg.update();
+    if (reg.waiting) reg.waiting.postMessage({ type: "SKIP_WAITING" });
+  } catch {
+    // offline o.ä. — der nächste Poll versucht es erneut.
+  }
+}
+
+export function startSilentAutoUpdate(): void {
+  if (silentAutoUpdateStarted) return;
+  silentAutoUpdateStarted = true;
+  if (typeof document === "undefined") return;
+
+  let pendingReload = false;
+
+  // Pollt /version und vergleicht gegen den lokalen Bundle-Commit. Bei Web-
+  // Bundle-Drift wird der Service-Worker im Hintergrund vorgewärmt und ein
+  // anstehender Reload gemerkt. Gibt zurück, ob eine neue Version bereitliegt.
+  const warmIfDrift = async (): Promise<boolean> => {
+    if (pendingReload) return true;
+    const info = await fetchVersionInfo();
+    // Nur Web-Bundle-Drift (info.state) treibt den stillen Reload — der Native-
+    // State läuft über den Play Store und ist per Reload nicht lösbar.
+    if (info.state === "ok") return false;
+    pendingReload = true;
+    await warmServiceWorker();
+    return true;
+  };
+
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState !== "visible") return;
+    // Vordergrund-Wechsel ist ein sicherer Moment (der Nutzer hat in dieser
+    // Sitzung noch nichts eingegeben) — bei bereitliegender oder frisch
+    // erkannter neuer Version still durchschalten.
+    void (async () => {
+      if (await warmIfDrift()) window.location.reload();
+    })();
+  });
+
+  // Cold-Start + 5-Min-Intervall: nur im Hintergrund vorwärmen, nicht mitten in
+  // der Nutzung neu laden. Der Reload kommt beim nächsten Vordergrund-Wechsel.
+  void warmIfDrift();
+  setInterval(() => { void warmIfDrift(); }, POLL_INTERVAL_MS);
 }
 
 const INITIAL_STATE: VersionInfo = {
