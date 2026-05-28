@@ -15,7 +15,12 @@ import {
   type GroupMember,
 } from "@/app/lib/menschen-group-members";
 import { loadIdentity } from "@/app/auth/identity";
-import { saveContact, loadContacts } from "@/app/auth/contacts";
+import { saveContact, loadContacts, updateContactDisplayName } from "@/app/auth/contacts";
+import {
+  buildMyProfileShare,
+  getMyProfileUpdatedAt,
+  saveSharedContactProfile,
+} from "@/app/lib/shared-contact-profiles";
 import {
   addInvitation,
   addCalendarPending,
@@ -240,8 +245,25 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
         flushPendingCalendar(roomId);
         flushPendingTasks(roomId);
         flushPendingRoomTasks(roomId);
+        flushProfileShare(roomId);
       }
     });
+
+    // 63a: Beim (Re-)Connect dem Kontakt das eigene aktuelle Profil schicken,
+    // damit Name/Bild/Status auch nach Offline-Phasen nachgereicht werden.
+    async function flushProfileShare(roomId: string) {
+      if (!roomId.includes(':')) return;
+      const me = loadIdentity();
+      if (!me) return;
+      const peerId = getPeerIdFromRoomId(roomId, me.aregolandId);
+      if (!peerId || !loadContacts().some((c) => c.aregolandId === peerId)) return;
+      await manager.sendProfileShare(roomId, {
+        _t: 'profile_share',
+        senderAregolandId: me.aregolandId,
+        profile: buildMyProfileShare(),
+        updatedAt: getMyProfileUpdatedAt(),
+      });
+    }
 
     async function flushPendingTasks(roomId: string) {
       const items = loadTaskPending(roomId);
@@ -592,6 +614,12 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
         for (const m of mirror) addGroupMember(msg.groupId, m);
       }
 
+      // 63a-Fallback: Name aus eingehender Nachricht nachführen, falls der
+      // Kontakt seinen Namen geändert hat und (noch) kein profile_share ankam.
+      if (msg.senderAregolandId && msg.senderName) {
+        updateContactDisplayName(msg.senderAregolandId, msg.senderName);
+      }
+
       const groupRoomId = msg.groupId;
       const msgId = msg.senderMsgId ?? `g2p-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
       const senderLabel = msg.senderName || msg.senderAregolandId;
@@ -681,6 +709,37 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
           setChatListVersion((v) => v + 1);
         }
       }
+    });
+
+    // 63a: Kontakt hat sein eigenes Profil geteilt. In den GETRENNTEN
+    // „vom-Kontakt-geteilt"-Speicher schreiben (LWW) und den eingefrorenen
+    // Namens-Schnappschuss entschärfen — Name + Bild auch im PersistedChat
+    // nachziehen (Quelle für Menschen-Liste/Chat-Kopf).
+    manager.onProfileShare((_roomId, share) => {
+      const senderId = share.senderAregolandId;
+      if (!senderId) return;
+      if (!saveSharedContactProfile(senderId, share.profile, share.updatedAt)) return;
+
+      let dirty = false;
+      if (share.profile.displayName && updateContactDisplayName(senderId, share.profile.displayName)) {
+        dirty = true;
+      }
+      const chat = loadPersistedChats().find((c) => c.id === senderId);
+      if (chat) {
+        const nextName = share.profile.displayName || chat.name;
+        const nextAvatar = share.profile.avatarBase64 ?? chat.avatarUrl;
+        if (nextName !== chat.name || nextAvatar !== chat.avatarUrl) {
+          savePersistedChat({ ...chat, name: nextName, avatarUrl: nextAvatar });
+          dirty = true;
+        }
+      }
+      if (dirty) {
+        setContactsVersion((v) => v + 1);
+        setChatListVersion((v) => v + 1);
+      }
+      window.dispatchEvent(new CustomEvent('aregoland-shared-profile-updated', {
+        detail: { aregolandId: senderId },
+      }));
     });
 
     // Kontakt-Entfernung vom Peer über DataChannel empfangen

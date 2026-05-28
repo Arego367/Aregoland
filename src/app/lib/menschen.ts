@@ -5,6 +5,7 @@ import { loadCallLog, getCallsSeenAt, type CallLogEntry } from "@/app/lib/calls"
 import { loadPersistedChats, type PersistedChat } from "@/app/lib/chats";
 import { filterEntriesForChildLock } from "@/app/lib/child-lock";
 import { loadFloatingRoomEntries } from "@/app/lib/menschen-rooms";
+import { loadSharedContactProfiles } from "@/app/lib/shared-contact-profiles";
 
 export type MenschenKind = "person" | "group" | "room";
 
@@ -119,6 +120,17 @@ export function buildMenschenEntries(): MenschenEntry[] {
         lastCallAt: 0,
       });
     }
+  }
+
+  // 63a: Vom-Kontakt-geteilte Profildaten überlagern den eingefrorenen
+  // Schnappschuss — frischer Name/Bild aus dem getrennten Speicher.
+  const shared = loadSharedContactProfiles();
+  for (const entry of byId.values()) {
+    if (entry.kind !== "person") continue;
+    const sp = shared[entry.id];
+    if (!sp) continue;
+    if (sp.displayName) entry.name = sp.displayName;
+    if (sp.avatarBase64) entry.avatar = sp.avatarBase64;
   }
 
   // Kategorien für Person-Einträge ergänzen (nur Kontakte haben Kategorien).

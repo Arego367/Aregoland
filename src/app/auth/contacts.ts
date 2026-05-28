@@ -1,6 +1,7 @@
 /** Lokaler Kontaktspeicher — lokal in localStorage, P2P-synchronisiert via device-sync (1070 Sub b). */
 
 import { getDeviceSync, type DeviceSyncEvent } from "@/app/lib/device-sync";
+import { deleteSharedContactProfiles } from "@/app/lib/shared-contact-profiles";
 
 export interface StoredContact {
   aregolandId: string;
@@ -75,7 +76,25 @@ function internalRemoveContact(aregolandId: string): void {
 export function deleteContacts(): void {
   localStorage.removeItem(CONTACTS_KEY);
   localStorage.removeItem(NONCES_KEY);
+  deleteSharedContactProfiles();
   notifyContactsChanged();
+}
+
+/**
+ * Aktualisiert NUR den Anzeigenamen-Schnappschuss eines bestehenden Kontakts
+ * (Aufgabe 63a — eingefrorenen Namen entschärfen). Quelle ist der `profile_share`-
+ * Kanal bzw. der `senderName`-Fallback aus eingehenden Nachrichten. Kein
+ * device-sync-Broadcast: jedes eigene Gerät führt den Namen über seinen eigenen
+ * Empfangskanal nach, ein Re-Broadcast würde nur Schleifen erzeugen.
+ */
+export function updateContactDisplayName(aregolandId: string, displayName: string): boolean {
+  if (!aregolandId || !displayName) return false;
+  const all = loadContacts();
+  const idx = all.findIndex((c) => c.aregolandId === aregolandId);
+  if (idx < 0 || all[idx].displayName === displayName) return false;
+  all[idx] = { ...all[idx], displayName };
+  persistContacts(all);
+  return true;
 }
 
 // ── Blocklist ──

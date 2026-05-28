@@ -84,6 +84,7 @@ import { useCalendarSyncOutbox } from "@/app/hooks/use-calendar-sync-outbox";
 import { useInboxListener } from "@/app/hooks/use-inbox-listener";
 import { useHelperRelay } from "@/app/hooks/use-helper-relay";
 import { useP2PHandlers } from "@/app/hooks/use-p2p-handlers";
+import { useProfileBroadcast } from "@/app/hooks/use-profile-broadcast";
 
 export default function App() {
   const [currentScreen, setCurrentScreen] = useState<"dashboard" | "profile" | "qrcode" | "settings" | "help" | "childProfile" | "menschen" | "spaces" | "discover" | "world" | "chatConversation" | "groupProfile" | "cloud" | "calendar" | "weather">("dashboard");
@@ -223,6 +224,10 @@ export default function App() {
     setIncomingCall, setTotalUnread,
     handleContactRemovedByPeer, updateContactStatus,
   });
+
+  // 63a: Eigenes Profil (Name/Bild/Status) an verbundene Kontakte verteilen,
+  // sobald es sich ändert.
+  useProfileBroadcast(manager, identity?.aregolandId);
 
   // ── Verbindungen starten wenn Identität da ────────────────────────────────
   useEffect(() => {

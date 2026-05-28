@@ -187,6 +187,7 @@ type ContactRemovedCb = (roomId: string, aregolandId: string) => void;
 type ReadReceiptCb = (roomId: string, msgIds: string[]) => void;
 type GroupMessageCb = (roomId: string, msg: P2PIncomingGroupMessage) => void;
 type GroupEventCb = (roomId: string, evt: P2PGroupEvent) => void;
+type ProfileShareCb = (roomId: string, msg: ProfileShareMessage) => void;
 
 // ── Calendar Invitation Messages ──────────────────────────────────────────────
 
@@ -418,6 +419,28 @@ export interface RoomTaskCommentMessage {
   comment: RoomTaskComment;
 }
 
+/**
+ * Profil-Teilen (Aufgabe 63a). Ein Nutzer verteilt seine eigenen, aktuell
+ * geteilten Profildaten (Name/Bild/Status) an seine Kontakte — verschlüsselt
+ * über die jeweilige 1:1-Pair-Room wie der restliche P2P-Verkehr, also kein
+ * Klartext über Knoten/Helfer/Server. Der Empfänger legt sie in einen
+ * getrennten „vom-Kontakt-geteilt"-Speicher und entschärft damit den
+ * eingefrorenen Namens-Schnappschuss. LWW über `updatedAt`.
+ */
+export interface ProfileShareMessage {
+  _t: 'profile_share';
+  senderAregolandId: string;
+  profile: {
+    displayName?: string;
+    firstName?: string;
+    lastName?: string;
+    nickname?: string;
+    status?: string;
+    avatarBase64?: string | null;
+  };
+  updatedAt: string;
+}
+
 export class P2PManager {
   private conns = new Map<string, Conn>();
   private fileBuffers: Map<string, { fileName: string; fileMime: string; totalChunks: number; chunks: (string | null)[]; received: number; roomId: string }> | null = null;
@@ -454,6 +477,7 @@ export class P2PManager {
   private roomTaskCommentCb: ((roomId: string, msg: RoomTaskCommentMessage) => void) | null = null;
   private groupMessageCb: GroupMessageCb | null = null;
   private groupEventCb: GroupEventCb | null = null;
+  private profileShareCb: ProfileShareCb | null = null;
   private messageEditCb: ((roomId: string, msgId: string, newText: string) => void) | null = null;
   private messageDeleteCb: ((roomId: string, msgId: string) => void) | null = null;
   private chatClearCb: ((roomId: string) => void) | null = null;
@@ -490,6 +514,7 @@ export class P2PManager {
   onRoomTaskComment(cb: (roomId: string, msg: RoomTaskCommentMessage) => void) { this.roomTaskCommentCb = cb; }
   onGroupMessage(cb: GroupMessageCb) { this.groupMessageCb = cb; }
   onGroupEvent(cb: GroupEventCb) { this.groupEventCb = cb; }
+  onProfileShare(cb: ProfileShareCb) { this.profileShareCb = cb; }
   onMessageEdit(cb: (roomId: string, msgId: string, newText: string) => void) { this.messageEditCb = cb; }
   onMessageDelete(cb: (roomId: string, msgId: string) => void) { this.messageDeleteCb = cb; }
   onChatClear(cb: (roomId: string) => void) { this.chatClearCb = cb; }
@@ -1006,6 +1031,17 @@ export class P2PManager {
     return results;
   }
 
+  /** Sendet die eigenen geteilten Profildaten an einen Kontakt (Aufgabe 63a) */
+  async sendProfileShare(roomId: string, msg: ProfileShareMessage): Promise<boolean> {
+    const c = this.conns.get(roomId);
+    if (!this.isEncryptionReady(c)) return false;
+    try {
+      const encrypted = await this.encryptForConn(c, JSON.stringify(msg), 'profile_share');
+      c.channel.send(encrypted);
+      return true;
+    } catch { return false; }
+  }
+
   // ── Signal/ECDH Verschlüsselungs-Adapter ───────────────────────────────────
 
   /**
@@ -1432,6 +1468,13 @@ export class P2PManager {
           try {
             const evt = JSON.parse(text) as P2PGroupEvent;
             if (evt._t === 'group_event' && evt.groupId) this.groupEventCb?.(c.roomId, evt);
+          } catch { /* ignorieren */ }
+        } else if (msg.t === 'profile_share') {
+          try {
+            const share = JSON.parse(text) as ProfileShareMessage;
+            if (share._t === 'profile_share' && share.senderAregolandId && share.profile) {
+              this.profileShareCb?.(c.roomId, share);
+            }
           } catch { /* ignorieren */ }
         } else if (msg.t === 'file') {
           // Chunked File-Transfer
