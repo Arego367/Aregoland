@@ -926,7 +926,7 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
             </motion.div>
           ))}
 
-          {(
+          {!(isFsk18 && loadFsk()?.verified) && (
             <div className="space-y-2">
               <h3 className="text-sm font-bold text-gray-500 uppercase tracking-wider px-2">{t('settings.fskParentTitle')}</h3>
               <SettingsCard className="space-y-3">
