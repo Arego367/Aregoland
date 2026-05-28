@@ -1744,7 +1744,12 @@
       "permissionGrant": "Zugriff erlauben",
       "permissionDeniedHint": "Du hast den Zugriff abgelehnt. Du kannst ihn in den Geräte-Einstellungen nachträglich erlauben.",
       "unavailableTitle": "Nur in der Aregoland-App",
-      "unavailableBody": "Foto-Backup funktioniert nur in der App auf deinem Handy — der Browser darf nicht auf Foto-Ordner zugreifen."
+      "unavailableBody": "Foto-Backup funktioniert nur in der App auf deinem Handy — der Browser darf nicht auf Foto-Ordner zugreifen.",
+      "promptTitle": "Fotos automatisch sichern?",
+      "promptBody": "Aregoland kann deine neuen Fotos und Videos still in deine Wolke sichern — verschlüsselt und in Originalqualität. So sind sie sicher, auch wenn deinem Handy etwas passiert.",
+      "promptLaterHint": "Du kannst das später jederzeit in den Wolke-Einstellungen ändern.",
+      "promptEnable": "Ja, Fotos sichern",
+      "promptDecline": "Jetzt nicht"
     },
     "firstSetup": {
       "title": "Wo soll deine Wolke leben?",
