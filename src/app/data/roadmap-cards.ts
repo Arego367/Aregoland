@@ -69,7 +69,7 @@ const allItems: RoadmapItem[] = [
   },
   {
     title: "PWA & Infrastruktur",
-    desc: "Aregoland laeuft als Progressive Web App direkt im Browser — installierbar auf jedem Geraet, ohne App Store. Das ist unsere Beta-Phase: Nutzer koennen die App bereits testen und nutzen, waehrend wir parallel die nativen Apps fuer Google Play und Apple App Store vorbereiten. Dazu Prod-Build ueber Nginx, E-Mail-Weiterleitungen und PayPal-Spendensystem.",
+    desc: "Aregoland laeuft als Progressive Web App direkt im Browser — installierbar auf jedem Geraet, ohne App Store. Das ist unsere Beta-Phase: Nutzer koennen die App bereits testen und nutzen, waehrend wir parallel die native App fuer Google Play vorbereiten. Dazu Prod-Build ueber Nginx, E-Mail-Weiterleitungen und PayPal-Spendensystem.",
     cards: ["native-app/pwa-legacy", "native-app/build-pipeline"],
   },
   {
@@ -121,11 +121,6 @@ const allItems: RoadmapItem[] = [
     title: "Institutionen & Politik",
     desc: "Gemeinden, Schulen und Vereine bekommen eigene Formulare mit EUDI-Anbindung. Die Politik-Kachel uebersetzt Gesetze in Alltagssprache und ermoeglicht anonymes Voting — Demokratie direkt in der App.",
     cards: [],
-  },
-  {
-    title: "Native Apps",
-    desc: "Google Play und Apple App Store — native Apps via Capacitor.js. Damit Aregoland aus der PWA-Beta rauswaechst und als vollwertige App auf jedem Smartphone laeuft.",
-    cards: ["native-app/architecture", "native-app/web-engine"],
   },
   {
     title: "Kinder-Medienzugang",
