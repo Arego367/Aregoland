@@ -405,6 +405,11 @@ export default function ChatScreen({
   const sendCallSignalRef = useRef(sendCallSignal);
   useEffect(() => { sendCallSignalRef.current = sendCallSignal; }, [sendCallSignal]);
 
+  // Stable ref für showToast — so bleibt der CallManager-Effekt an [cm]
+  // gebunden und ruft nicht bei jedem showToast-Wechsel cm.destroy() im Cleanup.
+  const showToastRef = useRef(showToast);
+  useEffect(() => { showToastRef.current = showToast; }, [showToast]);
+
   // CallManager Callbacks registrieren
   useEffect(() => {
     cm.onStateChange((state, type) => {
@@ -415,6 +420,22 @@ export default function ChatScreen({
       setLocalStream(local);
       setRemoteStream(remote);
       setCameraUnavailable(camUnavail);
+    });
+    // Anruf-Aufbau gescheitert: statt still zu verschwinden eine klare
+    // Meldung zeigen. Fehlername in Klammern hilft bei der Diagnose.
+    cm.onError((err, phase) => {
+      const name = (err as { name?: string } | null)?.name ?? '';
+      const reason =
+        name === 'NotAllowedError'
+          ? 'Mikrofon oder Kamera wurde nicht freigegeben.'
+          : name === 'NotReadableError'
+            ? 'Mikrofon oder Kamera ist gerade von einer anderen App belegt.'
+            : name === 'NotFoundError'
+              ? 'Kein Mikrofon oder keine Kamera gefunden.'
+              : phase === 'accept'
+                ? 'Anruf konnte nicht angenommen werden.'
+                : 'Anruf konnte nicht aufgebaut werden.';
+      showToastRef.current?.(name ? `${reason} (${name})` : reason, 'warning');
     });
     return () => { cm.destroy(); };
   }, [cm]);

@@ -39,6 +39,7 @@ type StreamsChangeCb = (
   remoteStream: MediaStream | null,
   cameraUnavailable: boolean,
 ) => void;
+type ErrorCb = (err: unknown, phase: 'start' | 'accept') => void;
 
 // ── Konstanten ──────────────────────────────────────────────────────────────
 
@@ -61,11 +62,13 @@ export class CallManager {
 
   private stateChangeCb: StateChangeCb | null = null;
   private streamsChangeCb: StreamsChangeCb | null = null;
+  private errorCb: ErrorCb | null = null;
 
   // ── Callbacks registrieren ──────────────────────────────────────────────
 
   onStateChange(cb: StateChangeCb) { this.stateChangeCb = cb; }
   onStreamsChange(cb: StreamsChangeCb) { this.streamsChangeCb = cb; }
+  onError(cb: ErrorCb) { this.errorCb = cb; }
 
   /** Arego-IDs fuer Glare-Resolution setzen (niedrigere ID = Caller gewinnt). */
   setAregolandIds(localId: string, peerId: string) {
@@ -146,6 +149,7 @@ export class CallManager {
       this.emitStreams();
     } catch (err) {
       console.error('[CallManager] startCall FEHLER:', err);
+      this.errorCb?.(err, 'start');
       this.cleanup();
     }
   }
@@ -267,6 +271,7 @@ export class CallManager {
       this.emitStreams();
     } catch (err) {
       console.error('[CallManager] acceptCall FEHLER:', err);
+      this.errorCb?.(err, 'accept');
       this.cleanup();
     }
   }
@@ -433,6 +438,7 @@ export class CallManager {
     this.sendSignal = null;
     this.stateChangeCb = null;
     this.streamsChangeCb = null;
+    this.errorCb = null;
   }
 }
 

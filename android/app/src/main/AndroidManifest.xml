@@ -24,6 +24,16 @@
     -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <uses-feature android:name="android.hardware.microphone" android:required="false" />
+    <!--
+      WebRTC-Audio-Routing: Chromiums WebRTC-Audio-Modul in der WebView setzt
+      beim Anruf-Aufbau den Audio-Modus (MODE_IN_COMMUNICATION) und initialisiert
+      Hardware-Echo-Cancellation/AGC. Beides braucht MODIFY_AUDIO_SETTINGS. Ohne
+      diese Permission scheitert getUserMedia({audio}) in der Huelle
+      (NotReadableError) und der Anruf bricht sofort beim Aufbau ab, obwohl
+      RECORD_AUDIO bereits erteilt ist. Normale Install-Time-Permission: kein
+      Laufzeit-Dialog, keine Play-Console-Sensibilitaet.
+    -->
+    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
     <!-- Lokale Push-Notifications anzeigen (Android 13+) -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <!--
