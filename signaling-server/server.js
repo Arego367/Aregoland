@@ -3203,6 +3203,18 @@ const nodeSocketsByNodeId = new Map(); // node_id → Set<WebSocket>
 // "alle online Knoten dieses Hauses" im Relay-Pfad.
 const nodeSocketsBySpaceId = new Map(); // space_id → Set<WebSocket>
 
+// Aufgabe 50 (Card 2.4.22): Netzwerk-Helfer — opportunistische Helfer-Geräte.
+// Im Gegensatz zum Knoten (eigene Identitäts-Schicht, dedizierter Daemon) ist
+// ein Helfer ein bereits per `auth` authentifiziertes Mitglieder-Gerät, das
+// freiwillig Raum-Verkehr für andere Haus-Mitglieder weiterreicht. Eine WS
+// kann gleichzeitig User-Session UND Helfer für mehrere Häuser sein. Helfer
+// sind immer haus-weit (kein scoped_rooms) — der opportunistische Mittelweg
+// zwischen Always-On-Knoten und Inbox-Relay. Routing-Reihenfolge
+// Knoten → Helfer → Inbox-Relay: ein Helfer springt nur ein, wenn kein Knoten
+// den Verkehr genommen hat.
+const wsHelperSessions     = new Map(); // WebSocket → { aregoland_id, space_ids: Set<string> }
+const helperSocketsBySpaceId = new Map(); // space_id → Set<WebSocket>
+
 // Aufgabe 1217 Sub d (Card 6.73): Routing-Helper für Knoten-Fan-Out.
 //
 // Liefert die WS-Sockets aller Knoten, die für eine gegebene WS-roomId
@@ -3322,6 +3334,81 @@ function replayPendingToNode(ws, spaceId, scopedRooms) {
       }
     }
   }
+}
+
+// ── Aufgabe 50 (Card 2.4.22): Netzwerk-Helfer Fan-Out ───────────────────────
+//
+// Helfer-Geräte sind immer haus-weit (kein scoped_rooms) — ein Mitglied, das
+// seinen Helfer aktiviert, vermittelt den gesamten Raum-Verkehr seines Hauses,
+// nicht einzelne Kanäle. Liefert die lebendigen Helfer-Sockets eines Spaces,
+// ohne den Absender selbst.
+function getHelperSocketsForSpace(spaceId, sourceWs) {
+  if (!spaceId) return [];
+  const sockets = helperSocketsBySpaceId.get(spaceId);
+  if (!sockets || sockets.size === 0) return [];
+  const result = [];
+  for (const ws of sockets) {
+    if (ws.readyState !== 1) continue;
+    if (ws === sourceWs) continue;
+    result.push(ws);
+  }
+  return result;
+}
+
+// Call-Fan-Out an Helfer-Geräte — Pendant zu fanOutSpaceCallToNodes. Wird nur
+// gerufen, wenn kein Knoten den Verkehr genommen hat (siehe
+// fanOutSpaceCallToInfra). Returnt die Zahl der bedienten Helfer.
+function fanOutSpaceCallToHelpers(spaceId, payloadText, sourceWs) {
+  if (!spaceId || typeof payloadText !== 'string') return 0;
+  const targets = getHelperSocketsForSpace(spaceId, sourceWs);
+  let delivered = 0;
+  for (const peer of targets) {
+    try { peer.send(payloadText); delivered++; } catch {}
+  }
+  return delivered;
+}
+
+// Einheitlicher Call-Fan-Out an die Infrastruktur in der Spec-Reihenfolge
+// Knoten → Helfer (→ Inbox spielt für Calls keine Rolle, Calls sind live). Ein
+// Knoten ist Vorrang; nur wenn keiner online ist, springen Helfer-Geräte ein.
+function fanOutSpaceCallToInfra(spaceId, payloadText, sourceWs) {
+  const nodeCount = fanOutSpaceCallToNodes(spaceId, payloadText, sourceWs);
+  if (nodeCount === 0) fanOutSpaceCallToHelpers(spaceId, payloadText, sourceWs);
+  return nodeCount;
+}
+
+// Beim Helfer-Sub: gepufferte `space-chat:`/`space-meta:`-Einträge des Hauses
+// aus `inboxPending` nachreichen — der frisch verbundene Helfer übernimmt den
+// Replay-Puffer (analog replayPendingToNode, aber immer haus-weit).
+function replayPendingToHelper(ws, spaceId) {
+  if (!spaceId) return;
+  const now = Date.now();
+  for (const [pendingRoomId, items] of inboxPending) {
+    let pSpaceId = null;
+    if (pendingRoomId.startsWith('space-chat:')) {
+      pSpaceId = pendingRoomId.slice('space-chat:'.length).split(':')[0];
+    } else if (pendingRoomId.startsWith('space-meta:')) {
+      pSpaceId = pendingRoomId.slice('space-meta:'.length);
+    } else {
+      continue;
+    }
+    if (pSpaceId !== spaceId) continue;
+    for (const { text, expires } of items) {
+      if (expires > now && ws.readyState === 1) {
+        try { ws.send(text); } catch {}
+      }
+    }
+  }
+}
+
+// Parst die Space-ID aus einer WS-roomId der Formen space-chat:/space-meta:/
+// space-call: — für den Helfer-Fan-Out im Relay-Hook.
+function parseSpaceIdFromWsRoom(roomId) {
+  if (typeof roomId !== 'string') return null;
+  if (roomId.startsWith('space-chat:')) return roomId.slice('space-chat:'.length).split(':')[0] || null;
+  if (roomId.startsWith('space-meta:')) return roomId.slice('space-meta:'.length) || null;
+  if (roomId.startsWith('space-call:')) return roomId.slice('space-call:'.length) || null;
+  return null;
 }
 
 // Space-Calls — nur RAM, keine Persistenz, keine Logs (DSGVO)
@@ -17686,8 +17773,8 @@ wss.on('connection', (ws, req) => {
         // Knoten-Fan-Out (Card 6.73): Replay-Puffer für Spätzünder. Knoten
         // bekommen sowohl den initialen `space_call_joined` als auch den
         // Broadcast `space_call_participant_joined`.
-        fanOutSpaceCallToNodes(spaceId, joinedPayload, ws);
-        fanOutSpaceCallToNodes(spaceId, joinMsg, ws);
+        fanOutSpaceCallToInfra(spaceId, joinedPayload, ws);
+        fanOutSpaceCallToInfra(spaceId, joinMsg, ws);
         return;
       }
 
@@ -18044,6 +18131,75 @@ wss.on('connection', (ws, req) => {
       return;
     }
 
+    // ── Netzwerk-Helfer Sub/Unsub (Aufgabe 50, Card 2.4.22) ──────────────────
+    //
+    // Ein bereits per `auth` authentifiziertes Mitglieder-Gerät meldet sich als
+    // opportunistischer Helfer für ein Haus an. Anders als Knoten brauchen
+    // Helfer keine eigene Identitäts-Schicht — die WS ist bereits eine
+    // User-Session. Zur Absicherung gegen fremde IDs signiert das Gerät
+    // `helper-sub|<space_id>|<aregoland_id>|<timestamp>` mit dem User-Identity-
+    // Key (Skew ±60 s, identisches Muster wie /space-node/claim). Die
+    // Founder/Admin-Gate ist clientseitig (Toggle nur dort sichtbar) — analog
+    // zum Knoten-Claim, der serverseitig ebenfalls nur die ID-Kontrolle prüft.
+    if (msg.type === 'helper_sub') {
+      const session = wsSessions.get(ws);
+      if (!session) {
+        ws.send(JSON.stringify({ type: 'helper_sub_error', error: 'not_authenticated' }));
+        return;
+      }
+      const spaceId = String(msg.space_id ?? '').slice(0, 128);
+      const tsRaw = msg.timestamp;
+      const sig = msg.signature;
+      if (!spaceId || !sig || tsRaw == null) {
+        ws.send(JSON.stringify({ type: 'helper_sub_error', error: 'missing_fields', space_id: spaceId }));
+        return;
+      }
+      const ts = Number(tsRaw);
+      if (!Number.isFinite(ts) || Math.abs(Date.now() - ts) > 60_000) {
+        ws.send(JSON.stringify({ type: 'helper_sub_error', error: 'timestamp_skew', space_id: spaceId }));
+        return;
+      }
+      const dataToVerify = `helper-sub|${spaceId}|${session.aregoland_id}|${ts}`;
+      verifyEcdsaSignature(session.aregoland_id, String(sig), dataToVerify).then((valid) => {
+        if (!valid) {
+          ws.send(JSON.stringify({ type: 'helper_sub_error', error: 'invalid_signature', space_id: spaceId }));
+          return;
+        }
+        let helper = wsHelperSessions.get(ws);
+        if (!helper) {
+          helper = { aregoland_id: session.aregoland_id, space_ids: new Set() };
+          wsHelperSessions.set(ws, helper);
+        }
+        helper.space_ids.add(spaceId);
+        if (!helperSocketsBySpaceId.has(spaceId)) helperSocketsBySpaceId.set(spaceId, new Set());
+        helperSocketsBySpaceId.get(spaceId).add(ws);
+        ws.send(JSON.stringify({ type: 'helper_sub_ok', space_id: spaceId }));
+        // Gepufferten Haus-Verkehr nachreichen — der Helfer übernimmt damit
+        // sofort den Replay-Puffer für offline Mitglieder.
+        try { replayPendingToHelper(ws, spaceId); } catch {}
+      }).catch((err) => {
+        console.error('[Helper-50] helper_sub verify fehlgeschlagen:', err.message);
+        try { ws.send(JSON.stringify({ type: 'helper_sub_error', error: 'verify_failed', space_id: spaceId })); } catch {}
+      });
+      return;
+    }
+
+    if (msg.type === 'helper_unsub') {
+      const spaceId = String(msg.space_id ?? '').slice(0, 128);
+      const helper = wsHelperSessions.get(ws);
+      if (helper && spaceId) {
+        helper.space_ids.delete(spaceId);
+        const set = helperSocketsBySpaceId.get(spaceId);
+        if (set) {
+          set.delete(ws);
+          if (set.size === 0) helperSocketsBySpaceId.delete(spaceId);
+        }
+        if (helper.space_ids.size === 0) wsHelperSessions.delete(ws);
+      }
+      ws.send(JSON.stringify({ type: 'helper_unsub_ok', space_id: spaceId }));
+      return;
+    }
+
     // ── Live Presence Toggle — Status im laufenden Betrieb ändern ──────────
     if (msg.type === 'update_presence') {
       if (!presenceId) return;
@@ -18267,7 +18423,7 @@ wss.on('connection', (ws, req) => {
       const targetWs = call.participants.get(targetId);
       if (targetWs?.readyState === 1) targetWs.send(payload);
       // Aufgabe 25: Kopie an Knoten als Replay-Puffer.
-      fanOutSpaceCallToNodes(spaceId, payload, ws);
+      fanOutSpaceCallToInfra(spaceId, payload, ws);
       return;
     }
 
@@ -18288,7 +18444,7 @@ wss.on('connection', (ws, req) => {
       });
       const targetWs = call.participants.get(targetId);
       if (targetWs?.readyState === 1) targetWs.send(payload);
-      fanOutSpaceCallToNodes(spaceId, payload, ws);
+      fanOutSpaceCallToInfra(spaceId, payload, ws);
       return;
     }
 
@@ -18325,7 +18481,7 @@ wss.on('connection', (ws, req) => {
       }
       // Aufgabe 25: Knoten-Fan-Out (auch bei letztem Leave — Knoten merkt
       // sich „Call beendet" für die Replay-Logik).
-      fanOutSpaceCallToNodes(spaceId, leaveMsg, ws);
+      fanOutSpaceCallToInfra(spaceId, leaveMsg, ws);
 
       // Auch aus Room-System entfernen
       if (roomId?.startsWith('space-call:')) {
@@ -18356,7 +18512,7 @@ wss.on('connection', (ws, req) => {
       });
       const targetWs = call.participants.get(targetId);
       if (targetWs?.readyState === 1) targetWs.send(payload);
-      fanOutSpaceCallToNodes(spaceId, payload, ws);
+      fanOutSpaceCallToInfra(spaceId, payload, ws);
       return;
     }
 
@@ -18515,8 +18671,8 @@ wss.on('connection', (ws, req) => {
 
       // Aufgabe 25: Knoten-Fan-Out für den Kick — sowohl der „kicked"-Frame
       // für den Replay-Puffer als auch der participant_left-Broadcast.
-      fanOutSpaceCallToNodes(spaceId, kickedPayload, ws);
-      fanOutSpaceCallToNodes(spaceId, kickMsg, ws);
+      fanOutSpaceCallToInfra(spaceId, kickedPayload, ws);
+      fanOutSpaceCallToInfra(spaceId, kickMsg, ws);
 
       // Gekickten aus Room-System entfernen
       const callRoomId = `space-call:${spaceId}`;
@@ -18592,11 +18748,23 @@ wss.on('connection', (ws, req) => {
     // für space-chat:/space-meta: — der Knoten hält den Verkehr und kann
     // ihn an offline Mitglieder ausspielen (Card 6.24/6.27).
     let nodeDelivered = 0;
+    let helperDelivered = 0;
     if (roomId.startsWith('space-chat:') || roomId.startsWith('space-meta:')) {
       const nodeSockets = getScopedNodeSocketsForWsRoom(roomId);
       for (const peer of nodeSockets) {
         if (peer !== ws) {
           try { peer.send(text); nodeDelivered++; } catch {}
+        }
+      }
+      // Aufgabe 50 (Card 2.4.22): Helfer-Geräte sind der opportunistische
+      // Mittelweg — sie springen nur ein, wenn kein Knoten den Verkehr genommen
+      // hat (Reihenfolge Knoten → Helfer → Inbox). Ein lebendiger Helfer hält
+      // den Verkehr und entlastet so das 24h-Inbox-Puffern.
+      if (nodeDelivered === 0) {
+        const spaceId = parseSpaceIdFromWsRoom(roomId);
+        const helperSockets = getHelperSocketsForSpace(spaceId, ws);
+        for (const peer of helperSockets) {
+          try { peer.send(text); helperDelivered++; } catch {}
         }
       }
     }
@@ -18617,9 +18785,10 @@ wss.on('connection', (ws, req) => {
         }
         return;
       }
-      // Sub d: kein Raum existiert, aber Knoten hat den Verkehr genommen →
-      // kein Puffern nötig. Ohne Knoten und ohne Raum: silent drop wie bisher.
-      if (nodeDelivered === 0 && (roomId.startsWith('space-chat:') || roomId.startsWith('space-meta:'))) {
+      // Sub d / Aufgabe 50: kein Raum existiert, aber Knoten oder Helfer hat den
+      // Verkehr genommen → kein Puffern nötig. Ohne beide und ohne Raum: silent
+      // drop wie bisher.
+      if (nodeDelivered === 0 && helperDelivered === 0 && (roomId.startsWith('space-chat:') || roomId.startsWith('space-meta:'))) {
         storePending(roomId, raw);
       }
       return;
@@ -18633,7 +18802,7 @@ wss.on('connection', (ws, req) => {
       }
     }
 
-    if (delivered === 0 && nodeDelivered === 0 && (roomId.startsWith('inbox:') || roomId.startsWith('space-chat:') || roomId.startsWith('space-meta:') || roomId.startsWith('device-sync:'))) {
+    if (delivered === 0 && nodeDelivered === 0 && helperDelivered === 0 && (roomId.startsWith('inbox:') || roomId.startsWith('space-chat:') || roomId.startsWith('space-meta:') || roomId.startsWith('device-sync:'))) {
       if (roomId.startsWith('inbox:')) {
         const targetId = roomId.slice('inbox:'.length);
         const fallback = getOnlineLinkedFallbackSockets(targetId);
@@ -18697,7 +18866,7 @@ wss.on('connection', (ws, req) => {
               if (peer.readyState === 1) peer.send(leaveMsg);
             }
           }
-          fanOutSpaceCallToNodes(spaceId, leaveMsg, ws);
+          fanOutSpaceCallToInfra(spaceId, leaveMsg, ws);
         }
       }
     }
@@ -18763,6 +18932,19 @@ wss.on('connection', (ws, req) => {
         if (spSet.size === 0) nodeSocketsBySpaceId.delete(nodeSession.space_id);
       }
       wsNodeSessions.delete(ws);
+    }
+
+    // Helfer-Session aufräumen (Aufgabe 50, Card 2.4.22)
+    const helperSession = wsHelperSessions.get(ws);
+    if (helperSession) {
+      for (const spaceId of helperSession.space_ids) {
+        const hSet = helperSocketsBySpaceId.get(spaceId);
+        if (hSet) {
+          hSet.delete(ws);
+          if (hSet.size === 0) helperSocketsBySpaceId.delete(spaceId);
+        }
+      }
+      wsHelperSessions.delete(ws);
     }
   });
 

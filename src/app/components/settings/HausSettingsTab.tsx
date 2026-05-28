@@ -24,6 +24,13 @@ import {
   type RoomFloatingSettings,
   type RoomNotificationsMode,
 } from "@/app/lib/menschen-rooms";
+import {
+  getHelperConfig,
+  setHelperEnabled,
+  setHelperMobileData,
+  isOnCellular,
+  type HelperConfig,
+} from "@/app/lib/space-helper";
 import AppHeader from "../AppHeader";
 import Toggle from "../Toggle";
 import CollapsibleSection from "../CollapsibleSection";
@@ -35,12 +42,14 @@ interface MinimalSpaceMember {
   aregolandId: string;
   spaceNickname?: string;
   useNickname?: boolean;
+  role?: string;
 }
 
 interface MinimalSpace {
   id: string;
   name: string;
   color?: string;
+  founderId?: string;
   identityRule?: "real_name" | "nickname" | "nickname_only" | "mixed" | "role_based";
   members: MinimalSpaceMember[];
 }
@@ -172,6 +181,28 @@ function HouseEditor({
     setFloating(next);
   };
 
+  // Netzwerk-Helfer (Aufgabe 50, Card 2.4.22) — nur Gründer/Admins.
+  const isFounderOrAdmin = me?.role === "founder" || me?.role === "admin" || space.founderId === me?.aregolandId;
+  const [helper, setHelper] = useState<HelperConfig>(() => getHelperConfig(space.id));
+  const [onCellular, setOnCellular] = useState(false);
+  useEffect(() => {
+    setOnCellular(isOnCellular());
+    const nav = navigator as unknown as {
+      connection?: { addEventListener?: (t: string, cb: () => void) => void; removeEventListener?: (t: string, cb: () => void) => void };
+    };
+    const onChangeNet = () => setOnCellular(isOnCellular());
+    nav.connection?.addEventListener?.("change", onChangeNet);
+    return () => nav.connection?.removeEventListener?.("change", onChangeNet);
+  }, []);
+  const toggleHelper = (next: boolean) => {
+    setHelperEnabled(space.id, next);
+    setHelper(getHelperConfig(space.id));
+  };
+  const toggleHelperMobile = (next: boolean) => {
+    setHelperMobileData(space.id, next);
+    setHelper(getHelperConfig(space.id));
+  };
+
   return (
     <div className="p-4 space-y-4">
       {/* Spitzname */}
@@ -286,6 +317,46 @@ function HouseEditor({
           aria-label={t('spaces.menschenChildMode')}
         />
       </div>
+
+      {/* 5. Netzwerk-Helfer (Aufgabe 50, Card 2.4.22) — nur Gründer/Admins */}
+      {isFounderOrAdmin && (
+        <>
+          <div className="h-px bg-gray-700/40 my-1" />
+          <div className="flex items-start gap-3 bg-gray-800/50 border border-gray-700/50 rounded-xl px-3 py-2.5">
+            <div className="flex-1 min-w-0">
+              <p className="text-sm font-semibold text-white">{t('spaces.networkHelperActive')}</p>
+              <p className="text-[11px] text-gray-500 mt-0.5">{t('spaces.networkHelperDesc')}</p>
+            </div>
+            <Toggle
+              tone="green"
+              checked={helper.enabled}
+              onChange={toggleHelper}
+              aria-label={t('spaces.networkHelperActive')}
+            />
+          </div>
+
+          {helper.enabled && (
+            <div className="flex items-start gap-3 bg-gray-800/50 border border-gray-700/50 rounded-xl px-3 py-2.5">
+              <div className="flex-1 min-w-0">
+                <p className="text-sm font-semibold text-white">{t('spaces.useMobileData')}</p>
+                <p className="text-[11px] text-gray-500 mt-0.5">{t('spaces.useMobileDataDesc')}</p>
+              </div>
+              <Toggle
+                tone="blue"
+                checked={helper.mobileData}
+                onChange={toggleHelperMobile}
+                aria-label={t('spaces.useMobileData')}
+              />
+            </div>
+          )}
+
+          {helper.enabled && onCellular && !helper.mobileData && (
+            <p className="text-[11px] text-amber-400 leading-relaxed">{t('spaces.mobileDataDetected')}</p>
+          )}
+
+          <p className="text-[11px] text-gray-500 leading-relaxed">{t('spaces.networkHelperProfileHint')}</p>
+        </>
+      )}
 
       <p className="text-[11px] text-gray-500 leading-relaxed">
         {t('hausSettings.tabHint')}

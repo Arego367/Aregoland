@@ -83,6 +83,7 @@ import { buildGroupRecipients } from "@/app/lib/app-helpers";
 import { usePushRouting } from "@/app/hooks/use-push-routing";
 import { useCalendarSyncOutbox } from "@/app/hooks/use-calendar-sync-outbox";
 import { useInboxListener } from "@/app/hooks/use-inbox-listener";
+import { useHelperRelay } from "@/app/hooks/use-helper-relay";
 import { useP2PHandlers } from "@/app/hooks/use-p2p-handlers";
 
 export default function App() {
@@ -484,6 +485,9 @@ export default function App() {
     setSpaceDeepLink,
     setCurrentScreen,
   });
+
+  // ── Netzwerk-Helfer-Relay (Aufgabe 50, Card 2.4.22) ───────────────────────
+  useHelperRelay(identity);
 
   // ── Navigation ─────────────────────────────────────────────────────────────
 

@@ -1,0 +1,298 @@
+/**
+ * Aregoland — Netzwerk-Helfer (Aufgabe 50, Card 2.4.22)
+ *
+ * Opportunistischer Helfer-Geräte-Code-Pfad. Aktiviert ein Gründer/Admin den
+ * Toggle „Netzwerk-Helfer" für ein Haus, öffnet dieses Gerät eine eigene,
+ * dauerhafte Signaling-Verbindung, authentifiziert sich als Mitglied (`auth`)
+ * und meldet sich per `helper_sub` als Helfer für das Haus an. Der Server reiht
+ * das Gerät in die Reihenfolge Knoten → Helfer → Inbox-Relay ein und liefert
+ * ihm Kopien des Raum-Verkehrs (Chat/Meta + Call-Signaling) — der Helfer hält
+ * sie als Replay-Puffer für andere Mitglieder vor. Bild/Ton bleibt P2P (Mesh),
+ * der Helfer sieht nur Ciphertext (Card 6.25).
+ *
+ * Anders als ein Knoten (eigene Identitäts-Schicht, dedizierter Daemon) ist ein
+ * Helfer ein normales Mitglieder-Gerät. Die Founder/Admin-Gate sitzt im UI
+ * (Toggle nur dort sichtbar); serverseitig wird nur die Kontrolle über die
+ * Aregoland-ID per ECDSA-Signatur geprüft — identisches Muster wie der Knoten-
+ * Claim.
+ *
+ * Sub-Toggle „Mobile Daten nutzen": Default aus. Ist das Gerät im Mobilfunknetz
+ * und der Sub-Toggle aus, ruht der Helfer (Datenvolumen-Schutz).
+ */
+import type { UserIdentity } from '@/app/auth/identity';
+import { getSigningKey } from '@/app/auth/identity';
+import { signData } from '@/app/auth/crypto';
+import { loadFsk } from '@/app/auth/fsk';
+
+const SIGNALING_URL =
+  (import.meta as unknown as { env?: { VITE_SIGNALING_URL?: string } }).env?.VITE_SIGNALING_URL ??
+  `${window.location.protocol === 'https:' ? 'wss' : 'ws'}://${window.location.host}/ws-signal`;
+
+const STORAGE_KEY = 'aregoland_network_helper';
+const HELPER_CHANGED_EVENT = 'aregoland-helper-changed';
+const RELAY_RING_CAP = 200;
+const RECONNECT_DELAY_MS = 4000;
+
+export interface HelperConfig {
+  enabled: boolean;
+  mobileData: boolean;
+}
+
+type HelperStore = Record<string, HelperConfig>;
+
+const DEFAULT_CONFIG: HelperConfig = { enabled: false, mobileData: false };
+
+// ── Persistenz (localStorage) ───────────────────────────────────────────────
+
+function loadStore(): HelperStore {
+  try {
+    const raw = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? '{}');
+    if (raw && typeof raw === 'object') return raw as HelperStore;
+  } catch { /* ignore */ }
+  return {};
+}
+
+function saveStore(store: HelperStore): void {
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(store));
+}
+
+export function getHelperConfig(spaceId: string): HelperConfig {
+  const cfg = loadStore()[spaceId];
+  return cfg ? { ...DEFAULT_CONFIG, ...cfg } : { ...DEFAULT_CONFIG };
+}
+
+export function setHelperEnabled(spaceId: string, enabled: boolean): void {
+  const store = loadStore();
+  store[spaceId] = { ...DEFAULT_CONFIG, ...store[spaceId], enabled };
+  saveStore(store);
+  notifyHelperChanged(spaceId);
+}
+
+export function setHelperMobileData(spaceId: string, mobileData: boolean): void {
+  const store = loadStore();
+  store[spaceId] = { ...DEFAULT_CONFIG, ...store[spaceId], mobileData };
+  saveStore(store);
+  notifyHelperChanged(spaceId);
+}
+
+export function listEnabledHelperSpaces(): string[] {
+  const store = loadStore();
+  return Object.keys(store).filter((id) => store[id]?.enabled);
+}
+
+// ── Mobilfunk-Erkennung ──────────────────────────────────────────────────────
+// Network Information API ist nicht überall verfügbar (best effort). Ohne API
+// nehmen wir „kein Mobilfunk" an — der Default-Schutz greift dann nur dort, wo
+// der Browser/WebView die Info liefert (Android-WebView, Chromium).
+
+interface NetworkInformationLike {
+  type?: string;
+  effectiveType?: string;
+  addEventListener?: (type: string, cb: () => void) => void;
+  removeEventListener?: (type: string, cb: () => void) => void;
+}
+
+function getConnection(): NetworkInformationLike | null {
+  const nav = navigator as unknown as { connection?: NetworkInformationLike };
+  return nav.connection ?? null;
+}
+
+export function isOnCellular(): boolean {
+  const conn = getConnection();
+  if (!conn) return false;
+  if (conn.type) return conn.type === 'cellular';
+  // Fallback über effectiveType liefert keine sichere Mobilfunk-Aussage —
+  // konservativ als „nicht Mobilfunk" behandeln.
+  return false;
+}
+
+/** Soll der Helfer für dieses Haus gerade aktiv vermitteln? */
+export function shouldRelay(spaceId: string): boolean {
+  const cfg = getHelperConfig(spaceId);
+  if (!cfg.enabled) return false;
+  if (isOnCellular() && !cfg.mobileData) return false;
+  return true;
+}
+
+export function listActiveHelperSpaces(): string[] {
+  return listEnabledHelperSpaces().filter((id) => shouldRelay(id));
+}
+
+// ── Events ───────────────────────────────────────────────────────────────────
+
+export function notifyHelperChanged(spaceId?: string): void {
+  try {
+    window.dispatchEvent(new CustomEvent(HELPER_CHANGED_EVENT, { detail: { spaceId } }));
+  } catch { /* SSR/Test */ }
+}
+
+export function subscribeHelperChanged(cb: (spaceId?: string) => void): () => void {
+  const handler = (e: Event) => cb((e as CustomEvent).detail?.spaceId);
+  window.addEventListener(HELPER_CHANGED_EVENT, handler);
+  return () => window.removeEventListener(HELPER_CHANGED_EVENT, handler);
+}
+
+// ── WS-Nachrichten ─────────────────────────────────────────────────────────
+
+export async function buildHelperSubMessage(spaceId: string, identity: UserIdentity): Promise<string> {
+  const timestamp = Date.now();
+  const signature = await signData(
+    getSigningKey(identity),
+    `helper-sub|${spaceId}|${identity.aregolandId}|${timestamp}`,
+  );
+  return JSON.stringify({ type: 'helper_sub', space_id: spaceId, timestamp, signature });
+}
+
+export function buildHelperUnsubMessage(spaceId: string): string {
+  return JSON.stringify({ type: 'helper_unsub', space_id: spaceId });
+}
+
+// ── Replay-Puffer ────────────────────────────────────────────────────────────
+// In-Memory-Ring pro Haus. Der Helfer hält empfangene Raum-Frames vor (wie der
+// Knoten-Daemon seinen messages-Log), damit er als Relay-Puffer zählt. Kein
+// Klartext-Zugriff — die Frames sind clientseitig verschlüsselt.
+
+interface RelayFrame { at: number; raw: string }
+const relayBuffers = new Map<string, RelayFrame[]>();
+
+export function recordRelayFrame(spaceId: string, raw: string): void {
+  if (!spaceId) return;
+  let ring = relayBuffers.get(spaceId);
+  if (!ring) { ring = []; relayBuffers.set(spaceId, ring); }
+  ring.push({ at: Date.now(), raw });
+  if (ring.length > RELAY_RING_CAP) ring.splice(0, ring.length - RELAY_RING_CAP);
+}
+
+export function getRelayBufferCount(spaceId: string): number {
+  return relayBuffers.get(spaceId)?.length ?? 0;
+}
+
+export function clearRelayBuffer(spaceId: string): void {
+  relayBuffers.delete(spaceId);
+}
+
+// ── Verbindungs-Manager ──────────────────────────────────────────────────────
+// Eigene, dauerhafte Signaling-Verbindung — getrennt vom Inbox-Listener und vom
+// Call-Manager, damit der Helfer-Verkehr isoliert bleibt (analog Knoten-Daemon).
+
+let conn: WebSocket | null = null;
+let currentIdentity: UserIdentity | null = null;
+let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
+let stopped = true;
+const subscribed = new Set<string>(); // Häuser, für die auf der aktuellen Verbindung helper_sub gesendet wurde
+
+function clearReconnect(): void {
+  if (reconnectTimer) { clearTimeout(reconnectTimer); reconnectTimer = null; }
+}
+
+function closeConn(): void {
+  clearReconnect();
+  subscribed.clear();
+  if (conn) {
+    try { conn.onopen = conn.onmessage = conn.onclose = conn.onerror = null; } catch { /* ignore */ }
+    try { conn.close(); } catch { /* ignore */ }
+    conn = null;
+  }
+}
+
+function sendAuth(ws: WebSocket): void {
+  if (!currentIdentity) return;
+  const fsk = loadFsk();
+  const hideOnline = localStorage.getItem('aregoland_hide_online') !== 'false';
+  ws.send(JSON.stringify({
+    type: 'auth',
+    aregolandId: currentIdentity.aregolandId,
+    displayName: currentIdentity.displayName,
+    publicKeyJwk: currentIdentity.publicKeyJwk,
+    fsk_stufe: fsk?.level ?? 0,
+    hideOnlineStatus: hideOnline,
+  }));
+}
+
+async function syncSubs(ws: WebSocket): Promise<void> {
+  if (ws.readyState !== WebSocket.OPEN) return;
+  const active = new Set(listActiveHelperSpaces());
+  // Neue Abos senden
+  for (const spaceId of active) {
+    if (subscribed.has(spaceId)) continue;
+    try {
+      ws.send(await buildHelperSubMessage(spaceId, currentIdentity!));
+      subscribed.add(spaceId);
+    } catch { /* Signatur fehlgeschlagen — beim nächsten reconcile erneut */ }
+  }
+  // Entfernte Abos abmelden
+  for (const spaceId of [...subscribed]) {
+    if (active.has(spaceId)) continue;
+    try { ws.send(buildHelperUnsubMessage(spaceId)); } catch { /* ignore */ }
+    subscribed.delete(spaceId);
+  }
+}
+
+function handleFrame(raw: string): void {
+  let msg: { type?: string; space_id?: string; spaceId?: string; room?: string };
+  try { msg = JSON.parse(raw); } catch { return; }
+  const type = msg.type ?? '';
+  // Auth-/Helfer-Acks brauchen wir nicht zu puffern.
+  if (type === 'auth_ok' || type === 'auth_error' || type.startsWith('helper_sub') || type.startsWith('helper_unsub')) return;
+  // Call-Signaling: Space steht im Frame.
+  if (type.startsWith('space_call_')) {
+    const sp = String(msg.spaceId ?? msg.space_id ?? '');
+    if (sp) recordRelayFrame(sp, raw);
+    return;
+  }
+  // Chat/Meta-Kopien tragen i.d.R. eine space_id/room — sonst dem ersten
+  // aktiven Haus zuordnen (Puffer-Rolle, kein Klartext-Bezug nötig).
+  const sp = String(msg.space_id ?? msg.room ?? '');
+  if (sp) { recordRelayFrame(sp, raw); return; }
+  const active = listActiveHelperSpaces();
+  if (active.length === 1) recordRelayFrame(active[0], raw);
+}
+
+function connect(): void {
+  if (stopped || !currentIdentity) return;
+  if (listActiveHelperSpaces().length === 0) return;
+  let ws: WebSocket;
+  try { ws = new WebSocket(SIGNALING_URL); }
+  catch { scheduleReconnect(); return; }
+  conn = ws;
+  ws.onopen = () => {
+    sendAuth(ws);
+    void syncSubs(ws);
+  };
+  ws.onmessage = (ev) => handleFrame(typeof ev.data === 'string' ? ev.data : '');
+  ws.onerror = () => { /* onclose übernimmt den Reconnect */ };
+  ws.onclose = () => {
+    if (conn === ws) conn = null;
+    subscribed.clear();
+    scheduleReconnect();
+  };
+}
+
+function scheduleReconnect(): void {
+  if (stopped) return;
+  if (listActiveHelperSpaces().length === 0) return;
+  clearReconnect();
+  reconnectTimer = setTimeout(connect, RECONNECT_DELAY_MS);
+}
+
+/** Idempotenter Abgleich: verbinden/abmelden je nach aktiven Helfer-Häusern. */
+export function reconcileHelperRelay(): void {
+  if (stopped || !currentIdentity) { closeConn(); return; }
+  const active = listActiveHelperSpaces();
+  if (active.length === 0) { closeConn(); return; }
+  if (!conn) { connect(); return; }
+  if (conn.readyState === WebSocket.OPEN) { void syncSubs(conn); return; }
+  // CONNECTING → syncSubs läuft im onopen; CLOSING/CLOSED → onclose reconnectet.
+}
+
+export function startHelperRelay(identity: UserIdentity): void {
+  currentIdentity = identity;
+  stopped = false;
+  reconcileHelperRelay();
+}
+
+export function stopHelperRelay(): void {
+  stopped = true;
+  currentIdentity = null;
+  closeConn();
+}
