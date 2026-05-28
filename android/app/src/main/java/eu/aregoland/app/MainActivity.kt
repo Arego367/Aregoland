@@ -15,6 +15,7 @@ import android.util.Log
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.ViewGroup
+import android.webkit.PermissionRequest
 import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
@@ -85,6 +86,24 @@ class MainActivity : ComponentActivity() {
         val granted = result.values.all { it }
         val payload = JSONObject().put("granted", granted)
         dispatchEvent("aregolandnative:photo-backup-permission-result", payload)
+    }
+
+    // Kamera-Berechtigung fuer getUserMedia im WebView (QR-Scan: Kind-
+    // Verknuepfung, Kontakt-Scan). Der WebView fragt ueber onPermissionRequest
+    // an; selbst nach dem Grant an die Web-Origin braucht der App-Prozess die
+    // Laufzeit-CAMERA-Permission. Wir fordern sie beim ersten Scan-Versuch an
+    // und loesen die haengende WebView-Anfrage im Callback auf.
+    private var pendingCameraPermissionRequest: PermissionRequest? = null
+
+    private val cameraPermissionLauncher = registerForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        val req = pendingCameraPermissionRequest
+        pendingCameraPermissionRequest = null
+        if (req != null) {
+            if (granted) req.grant(arrayOf(PermissionRequest.RESOURCE_VIDEO_CAPTURE))
+            else req.deny()
+        }
     }
 
     private val fcmReceiver = object : BroadcastReceiver() {
@@ -349,6 +368,16 @@ class MainActivity : ComponentActivity() {
         '"' + s.replace("\\", "\\\\").replace("\"", "\\\"") + '"'
 
     /**
+     * Nur die eigene WebView-Origin (app.aregoland.eu, in BuildConfig.WEBVIEW_URL
+     * fest verdrahtet) darf Kamera anfordern — fremder Inhalt, der evtl. ueber
+     * einen Link in die WebView geraet, bekommt kein getUserMedia.
+     */
+    private fun isTrustedOrigin(origin: Uri?): Boolean {
+        val expectedHost = try { URL(BuildConfig.WEBVIEW_URL).host } catch (_: Throwable) { return false }
+        return origin?.host == expectedHost
+    }
+
+    /**
      * Hard-Block-Screen bei gerootetem Gerät (Aufgabe 1261d). Reine
      * View-Hierarchie, kein XML-Layout — wir wollen keinen Resource-
      * Lookup riskieren falls das System komisch reagiert. Klare
@@ -409,6 +438,46 @@ class MainActivity : ComponentActivity() {
      * selbst aus FileChooserParams.createIntent() starten.
      */
     private inner class AregolandWebChromeClient : WebChromeClient() {
+        /**
+         * Kamera-Freigabe fuer getUserMedia (QR-Scan). Der nackte WebView
+         * lehnt jede Permission-Anfrage stumm ab, solange dieser Override
+         * fehlt — deshalb lief der Scan-Einstieg (Aufgabe 37) in der Huelle
+         * ins Leere. Wir geben ausschliesslich Video-Capture frei, und nur
+         * fuer die eigene Origin. Fehlt die Laufzeit-Permission, wird sie
+         * zuerst beim Nutzer abgefragt (onPermissionRequest laeuft im UI-Thread).
+         */
+        override fun onPermissionRequest(request: PermissionRequest) {
+            val trusted = isTrustedOrigin(request.origin)
+            val wantsVideo = request.resources.contains(PermissionRequest.RESOURCE_VIDEO_CAPTURE)
+            if (!trusted || !wantsVideo) {
+                request.deny()
+                return
+            }
+            val hasCamera = ContextCompat.checkSelfPermission(
+                this@MainActivity, android.Manifest.permission.CAMERA
+            ) == android.content.pm.PackageManager.PERMISSION_GRANTED
+            if (hasCamera) {
+                request.grant(arrayOf(PermissionRequest.RESOURCE_VIDEO_CAPTURE))
+                return
+            }
+            // Doppel-Tap-Schutz: eine noch offene Anfrage abweisen.
+            pendingCameraPermissionRequest?.deny()
+            pendingCameraPermissionRequest = request
+            try {
+                cameraPermissionLauncher.launch(android.Manifest.permission.CAMERA)
+            } catch (t: Throwable) {
+                Log.w(TAG, "camera permission request failed", t)
+                pendingCameraPermissionRequest = null
+                request.deny()
+            }
+        }
+
+        override fun onPermissionRequestCanceled(request: PermissionRequest) {
+            if (pendingCameraPermissionRequest === request) {
+                pendingCameraPermissionRequest = null
+            }
+        }
+
         override fun onShowFileChooser(
             view: WebView?,
             filePathCallback: ValueCallback<Array<Uri>>?,

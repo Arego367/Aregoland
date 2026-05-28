@@ -3,6 +3,16 @@
 
     <!-- Internet: WebView laedt ausschliesslich app.aregoland.eu (in app/build.gradle hardcoded) -->
     <uses-permission android:name="android.permission.INTERNET" />
+    <!--
+      Kamera: getUserMedia im WebView fuer QR-Scan (Kind-Verknuepfung,
+      Kontakt-Scan; QRCodeScreen.tsx via Html5Qrcode). Ohne diese Permission
+      UND den onPermissionRequest-Override in MainActivity lehnt der WebView
+      jede Kamera-Anfrage stumm ab. required=false: Geraete ohne Kamera duerfen
+      die App trotzdem installieren (Messenger/Haus/Welt brauchen keine Kamera).
+    -->
+    <uses-permission android:name="android.permission.CAMERA" />
+    <uses-feature android:name="android.hardware.camera" android:required="false" />
+    <uses-feature android:name="android.hardware.camera.any" android:required="false" />
     <!-- Lokale Push-Notifications anzeigen (Android 13+) -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <!--
