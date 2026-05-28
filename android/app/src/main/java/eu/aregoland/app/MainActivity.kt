@@ -88,22 +88,21 @@ class MainActivity : ComponentActivity() {
         dispatchEvent("aregolandnative:photo-backup-permission-result", payload)
     }
 
-    // Kamera-Berechtigung fuer getUserMedia im WebView (QR-Scan: Kind-
-    // Verknuepfung, Kontakt-Scan). Der WebView fragt ueber onPermissionRequest
-    // an; selbst nach dem Grant an die Web-Origin braucht der App-Prozess die
-    // Laufzeit-CAMERA-Permission. Wir fordern sie beim ersten Scan-Versuch an
-    // und loesen die haengende WebView-Anfrage im Callback auf.
-    private var pendingCameraPermissionRequest: PermissionRequest? = null
+    // Medien-Berechtigung fuer getUserMedia im WebView. Zwei Pfade teilen sich
+    // diesen Mechanismus: QR-Scan (nur Video, CAMERA) und WebRTC-Anrufe
+    // (Audio-Anruf nur Audio, Video-Anruf Audio + Video in einer Anfrage). Der
+    // WebView fragt ueber onPermissionRequest an; selbst nach dem Grant an die
+    // Web-Origin braucht der App-Prozess die Laufzeit-Permissions (CAMERA und/
+    // oder RECORD_AUDIO). Wir fordern die fehlenden beim ersten Einsatz an und
+    // loesen die haengende WebView-Anfrage im Callback auf.
+    private var pendingMediaPermissionRequest: PermissionRequest? = null
 
-    private val cameraPermissionLauncher = registerForActivityResult(
-        ActivityResultContracts.RequestPermission()
-    ) { granted ->
-        val req = pendingCameraPermissionRequest
-        pendingCameraPermissionRequest = null
-        if (req != null) {
-            if (granted) req.grant(arrayOf(PermissionRequest.RESOURCE_VIDEO_CAPTURE))
-            else req.deny()
-        }
+    private val captureMediaPermissionLauncher = registerForActivityResult(
+        ActivityResultContracts.RequestMultiplePermissions()
+    ) { _ ->
+        val req = pendingMediaPermissionRequest
+        pendingMediaPermissionRequest = null
+        if (req != null) grantAllowedMediaResources(req)
     }
 
     private val fcmReceiver = object : BroadcastReceiver() {
@@ -369,12 +368,41 @@ class MainActivity : ComponentActivity() {
 
     /**
      * Nur die eigene WebView-Origin (app.aregoland.eu, in BuildConfig.WEBVIEW_URL
-     * fest verdrahtet) darf Kamera anfordern — fremder Inhalt, der evtl. ueber
-     * einen Link in die WebView geraet, bekommt kein getUserMedia.
+     * fest verdrahtet) darf Kamera/Mikrofon anfordern — fremder Inhalt, der evtl.
+     * ueber einen Link in die WebView geraet, bekommt kein getUserMedia.
      */
     private fun isTrustedOrigin(origin: Uri?): Boolean {
         val expectedHost = try { URL(BuildConfig.WEBVIEW_URL).host } catch (_: Throwable) { return false }
         return origin?.host == expectedHost
+    }
+
+    private fun hasRuntimePermission(permission: String): Boolean =
+        ContextCompat.checkSelfPermission(this, permission) ==
+            android.content.pm.PackageManager.PERMISSION_GRANTED
+
+    /**
+     * Gibt dem WebView genau die angefragten Capture-Ressourcen frei, fuer die
+     * die zugehoerige Laufzeit-Permission inzwischen vorliegt — Video braucht
+     * CAMERA, Audio braucht RECORD_AUDIO. Ist keine erlaubt, wird die Anfrage
+     * abgewiesen. Eine Teil-Freigabe ist gewollt: lehnt der Nutzer z.B. die
+     * Kamera ab, gewaehrt der Audio-Anruf trotzdem das Mikrofon, und der
+     * Video-Anruf faellt JS-seitig auf Audio-only zurueck (media-stream-manager).
+     */
+    private fun grantAllowedMediaResources(request: PermissionRequest) {
+        val granted = mutableListOf<String>()
+        val res = request.resources
+        if (res.contains(PermissionRequest.RESOURCE_VIDEO_CAPTURE) &&
+            hasRuntimePermission(android.Manifest.permission.CAMERA)
+        ) {
+            granted.add(PermissionRequest.RESOURCE_VIDEO_CAPTURE)
+        }
+        if (res.contains(PermissionRequest.RESOURCE_AUDIO_CAPTURE) &&
+            hasRuntimePermission(android.Manifest.permission.RECORD_AUDIO)
+        ) {
+            granted.add(PermissionRequest.RESOURCE_AUDIO_CAPTURE)
+        }
+        if (granted.isEmpty()) request.deny()
+        else request.grant(granted.toTypedArray())
     }
 
     /**
@@ -439,42 +467,54 @@ class MainActivity : ComponentActivity() {
      */
     private inner class AregolandWebChromeClient : WebChromeClient() {
         /**
-         * Kamera-Freigabe fuer getUserMedia (QR-Scan). Der nackte WebView
-         * lehnt jede Permission-Anfrage stumm ab, solange dieser Override
-         * fehlt — deshalb lief der Scan-Einstieg (Aufgabe 37) in der Huelle
-         * ins Leere. Wir geben ausschliesslich Video-Capture frei, und nur
-         * fuer die eigene Origin. Fehlt die Laufzeit-Permission, wird sie
-         * zuerst beim Nutzer abgefragt (onPermissionRequest laeuft im UI-Thread).
+         * Kamera-/Mikrofon-Freigabe fuer getUserMedia. Der nackte WebView lehnt
+         * jede Permission-Anfrage stumm ab, solange dieser Override fehlt —
+         * deshalb lief sowohl der QR-Scan (Aufgabe 37) als auch jeder WebRTC-
+         * Anruf (Aufgabe 45) in der Huelle ins Leere. Wir geben ausschliesslich
+         * Video- und Audio-Capture frei, und nur fuer die eigene Origin. Ein
+         * Video-Anruf fragt Audio + Video gemeinsam an, ein Audio-Anruf nur
+         * Audio, der QR-Scan nur Video. Fehlende Laufzeit-Permissions (CAMERA /
+         * RECORD_AUDIO) werden zuerst beim Nutzer abgefragt; im Callback gibt
+         * grantAllowedMediaResources die inzwischen erlaubten Ressourcen frei.
          */
         override fun onPermissionRequest(request: PermissionRequest) {
-            val trusted = isTrustedOrigin(request.origin)
-            val wantsVideo = request.resources.contains(PermissionRequest.RESOURCE_VIDEO_CAPTURE)
-            if (!trusted || !wantsVideo) {
+            if (!isTrustedOrigin(request.origin)) {
                 request.deny()
                 return
             }
-            val hasCamera = ContextCompat.checkSelfPermission(
-                this@MainActivity, android.Manifest.permission.CAMERA
-            ) == android.content.pm.PackageManager.PERMISSION_GRANTED
-            if (hasCamera) {
-                request.grant(arrayOf(PermissionRequest.RESOURCE_VIDEO_CAPTURE))
+            val res = request.resources
+            val wantsVideo = res.contains(PermissionRequest.RESOURCE_VIDEO_CAPTURE)
+            val wantsAudio = res.contains(PermissionRequest.RESOURCE_AUDIO_CAPTURE)
+            if (!wantsVideo && !wantsAudio) {
+                request.deny()
+                return
+            }
+            val missing = mutableListOf<String>()
+            if (wantsVideo && !hasRuntimePermission(android.Manifest.permission.CAMERA)) {
+                missing.add(android.Manifest.permission.CAMERA)
+            }
+            if (wantsAudio && !hasRuntimePermission(android.Manifest.permission.RECORD_AUDIO)) {
+                missing.add(android.Manifest.permission.RECORD_AUDIO)
+            }
+            if (missing.isEmpty()) {
+                grantAllowedMediaResources(request)
                 return
             }
             // Doppel-Tap-Schutz: eine noch offene Anfrage abweisen.
-            pendingCameraPermissionRequest?.deny()
-            pendingCameraPermissionRequest = request
+            pendingMediaPermissionRequest?.deny()
+            pendingMediaPermissionRequest = request
             try {
-                cameraPermissionLauncher.launch(android.Manifest.permission.CAMERA)
+                captureMediaPermissionLauncher.launch(missing.toTypedArray())
             } catch (t: Throwable) {
-                Log.w(TAG, "camera permission request failed", t)
-                pendingCameraPermissionRequest = null
+                Log.w(TAG, "media permission request failed", t)
+                pendingMediaPermissionRequest = null
                 request.deny()
             }
         }
 
         override fun onPermissionRequestCanceled(request: PermissionRequest) {
-            if (pendingCameraPermissionRequest === request) {
-                pendingCameraPermissionRequest = null
+            if (pendingMediaPermissionRequest === request) {
+                pendingMediaPermissionRequest = null
             }
         }
 

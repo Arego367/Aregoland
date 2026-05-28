@@ -13,6 +13,17 @@
     <uses-permission android:name="android.permission.CAMERA" />
     <uses-feature android:name="android.hardware.camera" android:required="false" />
     <uses-feature android:name="android.hardware.camera.any" android:required="false" />
+    <!--
+      Mikrofon: getUserMedia({audio}) im WebView fuer WebRTC-Anrufe (CallOverlay,
+      space-call-manager, media-stream-manager) — Audio- wie Video-Anruf. Wie bei
+      der Kamera lehnt der WebView ohne diese Permission UND den
+      onPermissionRequest-Override jede Audio-Anfrage stumm ab. required=false:
+      Geraete ohne Mikrofon duerfen die App trotzdem installieren.
+      Hinweis: RECORD_AUDIO ist eine sensible Play-Console-Permission —
+      Datenschutz-Deklaration im Store-Listing entsprechend pflegen.
+    -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <uses-feature android:name="android.hardware.microphone" android:required="false" />
     <!-- Lokale Push-Notifications anzeigen (Android 13+) -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <!--
