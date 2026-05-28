@@ -4620,11 +4620,11 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
 
               {/* Eingabe */}
               <div>
+                {/* Kein multiple: Android-WebView populiert input.files beim System-Foto-Picker mit mehreren Auswahlen teils nicht (e.target.files leer -> Bild verschwindet ohne Vorschau, Aufgabe 52). Bis zu 5 Screenshots via mehrfaches Antippen, der Handler haengt an und kappt bei 5. */}
                 <input
                   ref={supportFileInputRef}
                   type="file"
                   accept="image/*"
-                  multiple
                   onChange={handlePickSupportFiles}
                   className="hidden"
                 />
