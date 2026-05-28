@@ -1028,16 +1028,24 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   /**
    * Bruecke fuer den Call-Sender-Key (6.24): synthetischer Channel
    * `call:<spaceId>`, eigener AES-GCM-256-Key pro Teilnehmer, Verteilung via
-   * `distributeOwnSenderKey`. Auf dem Hauptgeraet wird beim ersten Aufruf der
-   * eigene Key gezogen — Nicht-Hauptgeraete verschluesseln vorerst nicht
-   * (analog zum Chat-Pfad, sobald Multi-Device-Sender-Keys gebaut sind, faellt
-   * auch dieser Gate weg).
+   * `distributeOwnSenderKey`.
+   *
+   * Anders als der Chat-Channel (dort haelt nur das Hauptgeraet den
+   * Channel-Key) ist im Call jedes Geraet ein eigenstaendiger Mesh-Peer mit
+   * eigener aregolandId; Empfaenger entschluesseln Frames anhand des
+   * Sender-Keys, den sie pro Sender-aregolandId erhalten haben. Daher erzeugt
+   * und verteilt JEDES Geraet (Haupt-, Zweit-, Drittgeraet) seinen eigenen
+   * Call-Sender-Key — sonst fiele der Encrypt-Worker auf dem Zweit-/Drittgeraet
+   * auf Klartext-Pass-Through zurueck (Aufgabe 49). Das `isMainDevice: true`
+   * an die Sender-Key-Funktionen markiert nur „ich bin Key-Originator fuer
+   * DIESEN Channel"; gefahrlos, weil der synthetische `call:<spaceId>`-Channel
+   * von den Chat-Channels getrennt ist und der Chat-Pfad weiter mit dem echten
+   * `identity.isMainDevice` gated wird.
    */
   const buildCallE2EE = useCallback((spaceId: string): SpaceCallE2EE | undefined => {
     if (!identity) return undefined;
     const callChannelId = `call:${spaceId}`;
-    const isMainDevice = !!identity.isMainDevice;
-    if (isMainDevice) getOrCreateOwnSenderKey(callChannelId, { isMainDevice: true });
+    getOrCreateOwnSenderKey(callChannelId, { isMainDevice: true });
 
     const b64ToBytes = (b64: string): Uint8Array => {
       const binary = atob(b64);
@@ -1055,7 +1063,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
         return rec ? b64ToBytes(rec.keyBase64) : null;
       },
       distribute: async (peerIds) => {
-        if (!isMainDevice || peerIds.length === 0) return;
+        if (peerIds.length === 0) return;
         await distributeOwnSenderKey({
           myAregolandId: identity.aregolandId,
           spaceId,
@@ -1065,7 +1073,6 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
         });
       },
       rotateAndDistribute: async (remainingIds) => {
-        if (!isMainDevice) return;
         await rotateAndDistributeOwnSenderKey({
           myAregolandId: identity.aregolandId,
           spaceId,

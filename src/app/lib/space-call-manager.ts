@@ -10,7 +10,7 @@
  *   (synth. Channel `call:<spaceId>`, Verteilung ueber 6.24 `distributeOwnSenderKey`).
  *   Empfaenger-Pfad entschluesselt mit dem vom jeweiligen Teilnehmer empfangenen
  *   Sender-Key. Knoten/Helfer und Aregoland selbst sehen nur Ciphertext.
- *   Bei Teilnehmer-Austritt rotiert das Hauptgeraet seinen eigenen Sender-Key
+ *   Bei Teilnehmer-Austritt rotiert jedes Geraet seinen eigenen Sender-Key
  *   und verteilt neu — der Ausgetretene kann ab dann keine Frames mehr lesen.
  * Moderator-Aktionen: mute-remote, kick (ueber Signaling-Server).
  *
@@ -331,8 +331,8 @@ export class SpaceCallManager {
     this.remoteScreenStreams.delete(peerId);
 
     // Forward Secrecy: eigenen Sender-Key rotieren + an verbleibende Teilnehmer
-    // neu verteilen (analog zum Chat-Pfad, 1175c). Erfolgt nur auf dem
-    // Hauptgeraet — die distribute/rotate-Hooks no-op auf Client-Geraeten.
+    // neu verteilen (analog zum Chat-Pfad, 1175c). Jedes Geraet rotiert seinen
+    // eigenen Call-Sender-Key — Haupt- wie Zweit-/Drittgeraet (Aufgabe 49).
     if (this.e2ee) {
       const remaining = Array.from(this.meshPeers.keys());
       try { await this.e2ee.rotateAndDistribute(remaining); }
