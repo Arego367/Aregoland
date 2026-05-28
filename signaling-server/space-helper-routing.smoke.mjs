@@ -15,9 +15,10 @@
 //  9. helper_unsub → helper_unsub_ok; danach keine Kopien mehr.
 // 10. Replay-on-Sub: gepufferter Chat-Verkehr wird an frischen Helfer
 //     nachgereicht.
-// 11. Helfer entlastet Inbox: mit aktivem Helfer wird NICHT gepuffert (ein
-//     zweiter frischer Helfer bekommt nichts nachgereicht).
-// 12. Disconnect-Cleanup: nach Helfer-WS-Close puffert der Server wieder.
+// 11. Helfer ersetzt die Inbox NICHT (Aufgabe 54): trotz aktivem Helfer wird
+//     weiter gepuffert (ein zweiter frischer Helfer bekommt die Nachricht per
+//     Replay nachgereicht).
+// 12. Helfer-Disconnect: nach Helfer-WS-Close puffert der Server unverändert.
 //
 // Lauf: `node signaling-server/space-helper-routing.smoke.mjs`.
 
@@ -250,7 +251,9 @@ async function run() {
   caller2.send(JSON.stringify({ type: 'space_call_leave', spaceId: SPACE }));
   await sleep(120);
 
-  // — 11. Helfer entlastet Inbox: mit aktivem Helfer wird NICHT gepuffert —
+  // — 11. Helfer ersetzt die Inbox NICHT (Aufgabe 54): trotz aktivem Helfer
+  //  wird weiter gepuffert. Ein frischer Helfer fürs selbe Haus bekommt die
+  //  gepufferte Nachricht per Replay nachgereicht. —
   sender.send(JSON.stringify({ _t: 'msg', id: 'm-suppress', text: 'gepuffert?' }));
   await sleep(150);
   const probe1 = await authUser('aid-probe-1', helperIdentity); // gleiche ID/Key ok
@@ -258,8 +261,8 @@ async function run() {
   const probe1Log = attachRecorder(probe1);
   await helperSub(probe1, helperIdentity, 'aid-probe-1', SPACE);
   await sleep(200);
-  assertTrue(!probe1Log.find((m) => m._t === 'msg' && m.id === 'm-suppress'),
-    'm-suppress NOT buffered while active helper held it');
+  assertTrue(probe1Log.find((m) => m._t === 'msg' && m.id === 'm-suppress'),
+    'm-suppress buffered despite active helper (helper does not replace inbox)');
   probe1.close();
 
   // — 9. helper_unsub → helper_unsub_ok; danach keine Kopien mehr —
@@ -271,15 +274,15 @@ async function run() {
   await sleep(180);
   assertTrue(!helperLog.find((m) => m._t === 'msg' && m.id === 'm-after-unsub'), 'no copy after unsub');
 
-  // — 12. Disconnect-Cleanup: nach Helfer-Close puffert der Server wieder —
-  // (m-after-unsub wurde mangels Helfer/Knoten gepuffert → ein frischer Helfer
-  //  bekommt es per Replay. Das prüft zugleich Replay-on-Sub, Check 10.)
+  // — 12. Helfer-Disconnect: Puffern läuft unverändert weiter —
+  // (m-after-unsub wurde gepuffert → ein frischer Helfer bekommt es per Replay.
+  //  Das prüft zugleich Replay-on-Sub, Check 10.)
   const helper2 = await authUser('aid-helper-2', helperIdentity);
   const helper2Log = attachRecorder(helper2);
   await helperSub(helper2, helperIdentity, 'aid-helper-2', SPACE);
   await sleep(220);
   assertTrue(helper2Log.find((m) => m._t === 'msg' && m.id === 'm-after-unsub'),
-    'replay-on-sub: fresh helper got buffered m-after-unsub (buffering resumed after unsub)');
+    'replay-on-sub: fresh helper got buffered m-after-unsub (buffering unaffected by helper)');
 
   helperWs.close();
   helper2.close();

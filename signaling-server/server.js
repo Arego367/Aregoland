@@ -18765,7 +18765,6 @@ wss.on('connection', (ws, req) => {
     // für space-chat:/space-meta: — der Knoten hält den Verkehr und kann
     // ihn an offline Mitglieder ausspielen (Card 6.24/6.27).
     let nodeDelivered = 0;
-    let helperDelivered = 0;
     if (roomId.startsWith('space-chat:') || roomId.startsWith('space-meta:')) {
       const nodeSockets = getScopedNodeSocketsForWsRoom(roomId);
       for (const peer of nodeSockets) {
@@ -18773,15 +18772,19 @@ wss.on('connection', (ws, req) => {
           try { peer.send(text); nodeDelivered++; } catch {}
         }
       }
-      // Aufgabe 50 (Card 2.4.22): Helfer-Geräte sind der opportunistische
-      // Mittelweg — sie springen nur ein, wenn kein Knoten den Verkehr genommen
-      // hat (Reihenfolge Knoten → Helfer → Inbox). Ein lebendiger Helfer hält
-      // den Verkehr und entlastet so das 24h-Inbox-Puffern.
+      // Aufgabe 50/54 (Card 2.4.22): Helfer-Geräte sind ein zusätzlicher
+      // Live-Relay — sie springen nur ein, wenn kein Knoten den Verkehr
+      // genommen hat (Reihenfolge Knoten → Helfer → Inbox) und beschleunigen
+      // die Zustellung an online Mitglieder. Sie unterdrücken das
+      // 24h-Inbox-Puffern NICHT (Aufgabe 54): ein Helfer ist ein flüchtiges
+      // Mitglieds-Gerät (Puffer nur im RAM, kein Pull-Catch-up), also kein
+      // Ersatz für die zuverlässige Server-Inbox. Nur ein persistenter Knoten
+      // (Card 6.24/6.27) darf das Puffern ersetzen.
       if (nodeDelivered === 0) {
         const spaceId = parseSpaceIdFromWsRoom(roomId);
         const helperSockets = getHelperSocketsForSpace(spaceId, ws);
         for (const peer of helperSockets) {
-          try { peer.send(text); helperDelivered++; } catch {}
+          try { peer.send(text); } catch {}
         }
       }
     }
@@ -18802,10 +18805,10 @@ wss.on('connection', (ws, req) => {
         }
         return;
       }
-      // Sub d / Aufgabe 50: kein Raum existiert, aber Knoten oder Helfer hat den
-      // Verkehr genommen → kein Puffern nötig. Ohne beide und ohne Raum: silent
-      // drop wie bisher.
-      if (nodeDelivered === 0 && helperDelivered === 0 && (roomId.startsWith('space-chat:') || roomId.startsWith('space-meta:'))) {
+      // Sub d / Aufgabe 50/54: kein Raum existiert. Nur ein persistenter Knoten
+      // ersetzt das 24h-Puffern — ein Helfer tut es NICHT. Also puffern, sobald
+      // kein Knoten den Verkehr genommen hat (Helfer-Live-Relay ist additiv).
+      if (nodeDelivered === 0 && (roomId.startsWith('space-chat:') || roomId.startsWith('space-meta:'))) {
         storePending(roomId, raw);
       }
       return;
@@ -18819,7 +18822,7 @@ wss.on('connection', (ws, req) => {
       }
     }
 
-    if (delivered === 0 && nodeDelivered === 0 && helperDelivered === 0 && (roomId.startsWith('inbox:') || roomId.startsWith('space-chat:') || roomId.startsWith('space-meta:') || roomId.startsWith('device-sync:'))) {
+    if (delivered === 0 && nodeDelivered === 0 && (roomId.startsWith('inbox:') || roomId.startsWith('space-chat:') || roomId.startsWith('space-meta:') || roomId.startsWith('device-sync:'))) {
       if (roomId.startsWith('inbox:')) {
         const targetId = roomId.slice('inbox:'.length);
         const fallback = getOnlineLinkedFallbackSockets(targetId);
