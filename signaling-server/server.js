@@ -4099,6 +4099,65 @@ function findEudiHashForAregolandId(aregolandId) {
 }
 
 /**
+ * Aufgabe 36: FSK ist kontoweit, nicht pro Gerät. Liefert die höchste
+ * fsk_stufe über alle nicht-abgespaltenen Geräte desselben EUDI-Hashes.
+ * Fällt auf die eigene user_auth-Zeile zurück, wenn keine Geräte-Verknüpfung
+ * existiert (Single-Device / vor dem ersten /identity/link).
+ */
+function getAccountFsk(aregolandId) {
+  if (!db || !aregolandId) return 0;
+  let maxFsk = 0;
+  const eudiHash = findEudiHashForAregolandId(aregolandId);
+  if (eudiHash) {
+    const rows = db.exec(
+      `SELECT MAX(ua.fsk_stufe) FROM eudi_identity_link eil
+       JOIN user_auth ua ON ua.aregoland_id = eil.aregoland_id
+       WHERE eil.eudi_hash = ? AND eil.is_separated = 0`,
+      [eudiHash]
+    );
+    if (rows.length && rows[0].values.length && typeof rows[0].values[0][0] === 'number') {
+      maxFsk = rows[0].values[0][0];
+    }
+  }
+  const own = db.exec(`SELECT fsk_stufe FROM user_auth WHERE aregoland_id = ?`, [aregolandId]);
+  if (own.length && own[0].values.length && typeof own[0].values[0][0] === 'number') {
+    maxFsk = Math.max(maxFsk, own[0].values[0][0]);
+  }
+  return maxFsk;
+}
+
+/**
+ * Aufgabe 36: Eine FSK-Hochstufung auf alle Geräte desselben Kontos verteilen.
+ *  - jede nicht-abgespaltene verknüpfte user_auth-Zeile auf newFsk anheben (nur hoch),
+ *  - allen gerade online verknüpften Geräten einen `account_fsk_synced`-Push schicken,
+ *    damit sie ihren lokalen FSK-Wert sofort übernehmen (ohne Reconnect).
+ * Das auslösende Gerät (originAregolandId) wird vom Push ausgenommen — es hat den
+ * Wert bereits lokal gespeichert.
+ */
+function propagateFskToAccount(eudiHash, newFsk, originAregolandId) {
+  if (!db || !eudiHash || ![6, 12, 16, 18].includes(newFsk)) return;
+  const linked = db.exec(
+    `SELECT aregoland_id FROM eudi_identity_link WHERE eudi_hash = ? AND is_separated = 0`,
+    [eudiHash]
+  );
+  if (!linked.length || !linked[0].values.length) return;
+  const payload = JSON.stringify({ type: 'account_fsk_synced', fsk_stufe: newFsk });
+  for (const row of linked[0].values) {
+    const id = row[0];
+    db.run(
+      `UPDATE user_auth SET fsk_stufe = ? WHERE aregoland_id = ? AND fsk_stufe < ?`,
+      [newFsk, id, newFsk]
+    );
+    if (id === originAregolandId) continue;
+    const sockets = onlineUsers.get(id);
+    if (!sockets) continue;
+    for (const ws of sockets) {
+      if (ws.readyState === 1) { try { ws.send(payload); } catch {} }
+    }
+  }
+}
+
+/**
  * Liefert Online-Sockets von verknüpften, nicht-abgespaltenen Geräten zurück
  * — als Fallback wenn das eigentliche Ziel-Gerät offline ist.
  * Empfangs-Gerät übernimmt P2P-Distribution an alle anderen verknüpften Geräte.
@@ -14964,7 +15023,9 @@ const server = createServer(async (req, res) => {
         res.end(JSON.stringify({ error: 'not_found' }));
         return;
       }
-      const [fsk_stufe, guardian_1, guardian_2, nickname_self_edit, guardian_settings_allowed, calls_enabled, max_call_participants] = rows[0].values[0];
+      const [ownFsk, guardian_1, guardian_2, nickname_self_edit, guardian_settings_allowed, calls_enabled, max_call_participants] = rows[0].values[0];
+      // Aufgabe 36: FSK ist kontoweit — höchsten Wert über alle verknüpften Geräte melden.
+      const fsk_stufe = Math.max(typeof ownFsk === 'number' ? ownFsk : 0, getAccountFsk(aregolandId));
       const is_child = !!(guardian_1 || guardian_2);
 
       // Verknüpfte Kinder dieses Nutzers (als Elternteil) — inkl. Namen aus user_directory
@@ -15744,6 +15805,10 @@ const server = createServer(async (req, res) => {
 
       // FSK hochstufen
       db.run(`UPDATE user_auth SET fsk_stufe = ? WHERE aregoland_id = ?`, [newFsk, aregoland_id]);
+      // Aufgabe 36: FSK ist kontoweit — Hochstufung auf alle verknüpften Geräte
+      // verteilen (DB-Zeilen anheben + Live-Push an gerade online Geräte).
+      const eudiHashForFskSync = findEudiHashForAregolandId(aregoland_id);
+      if (eudiHashForFskSync) propagateFskToAccount(eudiHashForFskSync, newFsk, aregoland_id);
       // Ab FSK 16: nickname_self_edit wird irrelevant, aber setzen wir auf 1
       if (newFsk >= 16) {
         db.run(`UPDATE user_auth SET nickname_self_edit = 1 WHERE aregoland_id = ?`, [aregoland_id]);
@@ -17702,15 +17767,18 @@ wss.on('connection', (ws, req) => {
         return;
       }
 
-      // FSK vom Client übernehmen — Server bleibt Wahrheit für die Stufe.
-      const fskStufe = [0, 6, 12, 16, 18].includes(msg.fsk_stufe) ? msg.fsk_stufe : 0;
+      // Aufgabe 36: FSK ist kontoweit und steigt nur. Wir nehmen das Maximum aus
+      // dem vom Client gemeldeten Wert und dem höchsten Wert aller verknüpften
+      // Geräte — ein veraltetes Gerät kann die Stufe so nie herabsetzen.
+      const reportedFsk = [0, 6, 12, 16, 18].includes(msg.fsk_stufe) ? msg.fsk_stufe : 0;
+      const fskStufe = Math.max(reportedFsk, getAccountFsk(aregolandId));
       const now = new Date().toISOString();
 
       db.run(`
         INSERT INTO user_auth (aregoland_id, fsk_stufe, letzter_heartbeat)
         VALUES (?, ?, ?)
         ON CONFLICT(aregoland_id) DO UPDATE SET
-          fsk_stufe = excluded.fsk_stufe,
+          fsk_stufe = MAX(user_auth.fsk_stufe, excluded.fsk_stufe),
           letzter_heartbeat = excluded.letzter_heartbeat
       `, [aregolandId, fskStufe, now]);
 

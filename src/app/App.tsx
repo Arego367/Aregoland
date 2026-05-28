@@ -280,6 +280,16 @@ export default function App() {
     document.documentElement.classList.toggle('light', !isDark);
   }, []);
 
+  // Aufgabe 36: FSK ist kontoweit. Stuft ein anderes Gerät hoch, pusht der Server
+  // `account_fsk_synced`; der Inbox-Listener schreibt den Wert per saveFsk und
+  // feuert `aregoland-fsk-updated`. Hier neu rendern, damit das Feature-Gating
+  // ohne Reload aufschließt.
+  useEffect(() => {
+    const refresh = () => setFskStatus(loadFsk());
+    window.addEventListener('aregoland-fsk-updated', refresh);
+    return () => window.removeEventListener('aregoland-fsk-updated', refresh);
+  }, []);
+
   // Big-Bang-Menschen-Welle: Einmal-Migrations-Marker setzen (siehe 1021n)
   useEffect(() => { runMenschenMigrationOnce(); }, []);
 

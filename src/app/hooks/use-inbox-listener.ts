@@ -2,7 +2,7 @@ import { useEffect } from "react";
 import type { UserIdentity } from "@/app/auth/identity";
 import { getSigningKey } from "@/app/auth/identity";
 import { signData } from "@/app/auth/crypto";
-import { loadFsk } from "@/app/auth/fsk";
+import { loadFsk, applyAccountFsk } from "@/app/auth/fsk";
 import { decodePayload, deriveRoomId } from "@/app/auth/share";
 import { loadContacts, saveContact, isNonceUsed, markNonceUsed, isBlocked } from "@/app/auth/contacts";
 import { savePersistedChat, loadPersistedChats, loadHistory, saveHistory, getContactStatus, type ContactStatus } from "@/app/lib/chats";
@@ -337,6 +337,15 @@ export function useInboxListener(args: InboxListenerArgs) {
         // Roundtrip nötig.
         if (msg.type === 'account_deleted') {
           triggerAccountAutoReset();
+          return;
+        }
+
+        // Aufgabe 36: FSK ist kontoweit. Ein anderes Gerät desselben Kontos hat
+        // hochgestuft — der Server pusht den neuen Wert. Lokal anheben (nur hoch);
+        // saveFsk feuert `aregoland-fsk-updated`, worauf App/Dashboard live neu
+        // rendern und das Feature-Gating sofort aufschließt.
+        if (msg.type === 'account_fsk_synced' && typeof msg.fsk_stufe === 'number') {
+          applyAccountFsk(msg.fsk_stufe);
           return;
         }
 

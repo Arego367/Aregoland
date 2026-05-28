@@ -51,6 +51,27 @@ export function saveFsk(fsk: FskStatus): void {
   try { window.dispatchEvent(new CustomEvent("aregoland-fsk-updated", { detail: fsk })); } catch { /* SSR / no DOM */ }
 }
 
+/**
+ * Aufgabe 36: Wendet einen kontoweit synchronisierten FSK-Wert an (nur Hochstufung).
+ * Wird vom `account_fsk_synced`-Push eines anderen Geraets desselben Kontos
+ * aufgerufen. Bestehende Felder (verifiedAt, method, eudiHash) bleiben erhalten.
+ * Gibt true zurueck, wenn sich der lokale Wert geaendert hat.
+ */
+export function applyAccountFsk(level: number): boolean {
+  if (![6, 12, 16, 18].includes(level)) return false;
+  const current = loadFsk();
+  if (current && current.level >= level) return false;
+  const updated: FskStatus = {
+    level: level as FskLevel,
+    verified: true,
+    verifiedAt: current?.verifiedAt ?? new Date().toISOString(),
+    method: current?.method ?? "eudi",
+    eudiHash: current?.eudiHash ?? null,
+  };
+  saveFsk(updated);
+  return true;
+}
+
 /** Gibt true zurueck wenn der Nutzer verifiziert ist. */
 export function isFskVerified(fsk: FskStatus | null): boolean {
   if (!fsk) return false; // Kein FSK-Status = nicht verifiziert → initFsk() aufrufen
