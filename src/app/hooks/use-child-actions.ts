@@ -218,15 +218,14 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
 
   // Kind/Verwalter: Vollständiges Profil-Sync vom Verwalter
   const handleChildProfileSync: ChildActionHandlers['handleChildProfileSync'] = (msg, ws) => {
-    // ACK sofort senden damit Server die Nachricht als zugestellt markiert
-    if (ws.readyState === 1) {
-      ws.send(JSON.stringify({ type: 'child_profile_sync_ack', child_id: msg.child_id }));
-    }
     const isMe = identity && msg.child_id === identity.aregolandId;
+    let stored = false;
     if (isMe) {
       // Ich bin das Kind — Profil übernehmen
       try {
-        const current = JSON.parse(localStorage.getItem('aregoland_profile') ?? '{}');
+        // Bestehendes Profil robust lesen — defektes JSON darf das Sync nicht abbrechen.
+        let current: Record<string, unknown> = {};
+        try { current = JSON.parse(localStorage.getItem('aregoland_profile') ?? '{}'); } catch { current = {}; }
         const p = msg.profile;
         if (p.firstName !== undefined) current.firstName = p.firstName;
         if (p.lastName !== undefined) current.lastName = p.lastName;
@@ -235,7 +234,8 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
         if (p.addresses !== undefined) current.addresses = p.addresses;
         if (p.socialLinks !== undefined) current.socialLinks = p.socialLinks;
         if (p.contactEntries !== undefined) current.contactEntries = p.contactEntries;
-        if (p.avatarBase64 !== undefined) current.avatarBase64 = p.avatarBase64;
+        // Kernfelder zuerst OHNE Avatar speichern — ein großes Avatar-Base64 darf
+        // bei knappem Speicher (Quota) nicht Name/Kontaktdaten mitreißen.
         localStorage.setItem('aregoland_profile', JSON.stringify(current));
         const idRaw = localStorage.getItem('aregoland_identity');
         if (idRaw) {
@@ -244,17 +244,37 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
           if (fullName) id.displayName = fullName;
           localStorage.setItem('aregoland_identity', JSON.stringify(id));
         }
+        stored = true;
+        // Avatar separat nachziehen — schlägt das fehl (Quota), bleiben die
+        // Kernfelder dennoch dauerhaft gespeichert.
+        if (p.avatarBase64 !== undefined) {
+          try {
+            current.avatarBase64 = p.avatarBase64;
+            localStorage.setItem('aregoland_profile', JSON.stringify(current));
+          } catch { /* Avatar zu groß — Kernprofil bleibt erhalten */ }
+        }
         window.dispatchEvent(new Event('aregoland-profile-updated'));
-      } catch {}
-      showFlashToast('Dein Verwalter hat dein Profil aktualisiert.', 'blue');
+      } catch { /* Kernschreibvorgang fehlgeschlagen — kein ACK, Server hält Puffer */ }
     } else {
       // Ich bin der andere Verwalter — Kind-Profil lokal speichern
       try {
-        const childProfiles = JSON.parse(localStorage.getItem('aregoland_child_profiles') ?? '{}');
+        let childProfiles: Record<string, Record<string, unknown>> = {};
+        try { childProfiles = JSON.parse(localStorage.getItem('aregoland_child_profiles') ?? '{}'); } catch { childProfiles = {}; }
         childProfiles[msg.child_id] = { ...childProfiles[msg.child_id], ...msg.profile, updatedAt: new Date().toISOString() };
         localStorage.setItem('aregoland_child_profiles', JSON.stringify(childProfiles));
+        stored = true;
         window.dispatchEvent(new Event('aregoland-child-profile-updated'));
       } catch {}
+    }
+    // ACK erst NACH erfolgreichem lokalem Speichern. Der Server löscht die
+    // gepufferte Nachricht (pending_child_sync) erst beim ACK — schlägt das
+    // Speichern fehl, bleibt der Puffer erhalten und der Sync wird beim
+    // nächsten Reconnect nachgeholt statt dauerhaft verloren zu gehen.
+    if (stored && ws.readyState === 1) {
+      ws.send(JSON.stringify({ type: 'child_profile_sync_ack', child_id: msg.child_id }));
+    }
+    if (isMe && stored) {
+      showFlashToast('Dein Verwalter hat dein Profil aktualisiert.', 'blue');
     }
   };
 

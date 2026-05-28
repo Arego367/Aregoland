@@ -1,0 +1,131 @@
+// Repro Aufgabe 55 — Verwalter-Profil-Sync zum Kind.
+// Verwalter (parent) ist online, Kind frisch via /child-link verknüpft.
+// Test 1: Kind online beim Save -> Live-Push child_profile_sync.
+// Test 2: Kind offline beim Save -> beim Reconnect aus pending_child_sync nachgeholt.
+
+import { spawn } from 'child_process';
+import { unlinkSync, existsSync } from 'fs';
+import { fileURLToPath } from 'url';
+import { dirname, resolve } from 'path';
+import { WebSocket } from 'ws';
+
+const __dirname = dirname(fileURLToPath(import.meta.url));
+const TEST_DB = '/tmp/aregoland-child-profile-sync-smoke.db';
+const TEST_PORT = '33872';
+const BASE = `http://127.0.0.1:${TEST_PORT}`;
+const WS_URL = `ws://127.0.0.1:${TEST_PORT}/ws-signal`;
+
+for (const p of [TEST_DB, TEST_DB + '-wal', TEST_DB + '-shm']) {
+  try { if (existsSync(p)) unlinkSync(p); } catch {}
+}
+
+const child = spawn(process.execPath, [resolve(__dirname, 'server.js')], {
+  env: { ...process.env, DB_PATH: TEST_DB, PORT: TEST_PORT, NODE_ENV: 'test', S3_BUCKET: '' },
+  stdio: ['ignore', 'pipe', 'pipe'],
+});
+const childOutput = [];
+child.stdout.on('data', (b) => childOutput.push(['out', b.toString()]));
+child.stderr.on('data', (b) => childOutput.push(['err', b.toString()]));
+
+async function waitForReady(timeoutMs = 8000) {
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    try { const r = await fetch(`${BASE}/api/health`); if (r.ok) return; } catch {}
+    await new Promise((r) => setTimeout(r, 100));
+  }
+  throw new Error('server not ready');
+}
+function assertEq(a, e, label) {
+  if (a !== e) throw new Error(`FAIL ${label}: expected ${JSON.stringify(e)}, got ${JSON.stringify(a)}`);
+  console.log(`  ok: ${label} = ${JSON.stringify(a)}`);
+}
+function assertTrue(c, label) { if (!c) throw new Error(`FAIL ${label}`); console.log(`  ok: ${label}`); }
+async function post(path, body) {
+  const r = await fetch(`${BASE}${path}`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
+  });
+  return { status: r.status, json: await r.json().catch(() => null) };
+}
+
+class Device {
+  constructor(id) { this.id = id; this.events = []; this.ws = null; }
+  async connect(fsk = 0) {
+    this.ws = new WebSocket(WS_URL);
+    await new Promise((r, j) => { this.ws.once('open', r); this.ws.once('error', j); });
+    this.ws.on('message', (raw) => { try { this.events.push(JSON.parse(raw.toString())); } catch {} });
+    this.ws.send(JSON.stringify({ type: 'auth', aregolandId: this.id, fsk_stufe: fsk }));
+    this.ws.send(JSON.stringify({ type: 'join', roomId: `inbox:${this.id}` }));
+    await new Promise((r) => setTimeout(r, 250));
+  }
+  send(obj) { this.ws.send(JSON.stringify(obj)); }
+  disconnect() { try { this.ws?.close(); } catch {} this.ws = null; }
+  received(type) { return this.events.filter((e) => e.type === type); }
+}
+
+let failed = false;
+try {
+  await waitForReady();
+  console.log('server ready');
+
+  const PARENT = 'are-parent-55';
+  const CHILD = 'are-child-55';
+
+  // Kind verknüpfen wie QRCodeScreen.handleLinkParent (Kind ruft /child-link).
+  const link = await post('/child-link', { child_id: CHILD, parent_id: PARENT });
+  assertEq(link.status, 200, 'child-link status');
+
+  // ── Test 1: Kind online beim Save -> Live-Sync ──────────────────────────
+  console.log('--- Test 1: Kind online, Live-Sync ---');
+  const parent = new Device(PARENT); await parent.connect(18);
+  const childDev = new Device(CHILD); await childDev.connect(0);
+
+  parent.send({
+    type: 'child_profile_sync',
+    child_id: CHILD,
+    profile: { firstName: 'Max', lastName: 'Mustermann', nickname: 'Maxi' },
+  });
+  await new Promise((r) => setTimeout(r, 300));
+
+  const live = childDev.received('child_profile_sync');
+  assertTrue(live.length >= 1, 'Kind erhielt Live child_profile_sync');
+  assertEq(live[0]?.profile?.firstName, 'Max', 'Live: firstName');
+
+  // Kind ACKt -> pending gelöscht.
+  childDev.send({ type: 'child_profile_sync_ack', child_id: CHILD });
+  await new Promise((r) => setTimeout(r, 200));
+
+  // ── Test 2: Kind offline beim Save -> Nachholung beim Reconnect ─────────
+  console.log('--- Test 2: Kind offline, Nachholung ---');
+  childDev.disconnect();
+  await new Promise((r) => setTimeout(r, 150));
+
+  parent.send({
+    type: 'child_profile_sync',
+    child_id: CHILD,
+    profile: { firstName: 'Erika', lastName: 'Mustermann', nickname: 'Eri' },
+  });
+  await new Promise((r) => setTimeout(r, 300));
+
+  // Kind kommt wieder online (App-Neustart).
+  const childDev2 = new Device(CHILD); await childDev2.connect(0);
+  await new Promise((r) => setTimeout(r, 300));
+
+  const caught = childDev2.received('child_profile_sync');
+  assertTrue(caught.length >= 1, 'Kind holt child_profile_sync beim Reconnect nach');
+  assertEq(caught[caught.length - 1]?.profile?.firstName, 'Erika', 'Nachholung: firstName');
+
+  parent.disconnect(); childDev2.disconnect();
+  console.log('\nALL PASS');
+} catch (err) {
+  failed = true;
+  console.error('\n' + (err?.stack || err));
+  console.error('--- server output ---');
+  for (const [k, v] of childOutput) process.stderr.write(`[${k}] ${v}`);
+} finally {
+  try { child.kill('SIGTERM'); } catch {}
+  await new Promise((r) => setTimeout(r, 200));
+  for (const p of [TEST_DB, TEST_DB + '-wal', TEST_DB + '-shm']) {
+    try { if (existsSync(p)) unlinkSync(p); } catch {}
+  }
+  process.exit(failed ? 1 : 0);
+}
