@@ -1158,11 +1158,20 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
 
   const handlePickSupportFiles = (e: React.ChangeEvent<HTMLInputElement>) => {
     const picked = Array.from(e.target.files ?? []);
+    e.target.value = ''; // zuerst zuruecksetzen: erlaubt erneute Auswahl derselben Datei
     if (!picked.length) return;
     const maxBytes = 5 * 1024 * 1024;
-    const valid = picked.filter(f => f.type.startsWith('image/') && f.size <= maxBytes);
+    // accept="image/*" filtert bereits im Picker. Den MIME-Typ NICHT erneut hart
+    // pruefen: der Android-System-Foto-Picker liefert content://-URIs, deren MIME
+    // der WebView teils nicht aufloest (File.type === ""). Ein startsWith('image/')
+    // verwirft solche Bilder still — der Screenshot landet nie im Feld. Sende-Pfad
+    // und Server defaulten ohnehin auf image/png, also hier nur nach Groesse filtern.
+    const valid = picked.filter(f => f.size <= maxBytes);
+    const tooLargeCount = picked.length - valid.length;
     setSupportPendingFiles(prev => [...prev, ...valid].slice(0, 5));
-    e.target.value = '';
+    if (tooLargeCount > 0) {
+      setSupportResult({ kind: 'error', text: tooLargeCount === 1 ? 'Bild zu groß (max. 5 MB) — nicht angehängt.' : `${tooLargeCount} Bilder zu groß (max. 5 MB) — nicht angehängt.` });
+    }
   };
 
   const removeSupportPendingFile = (idx: number) => {
