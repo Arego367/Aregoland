@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
-  Phone, Video, PhoneMissed, MessageSquare, Users, BellOff, X, ShieldCheck,
+  Phone, Video, PhoneMissed, MessageSquare, Users, BellOff, X,
   Search, UserPlus, Ban, Plus, MoreVertical, Lock, ArrowDownAZ, Pencil, Check,
   UsersRound, List,
 } from "lucide-react";
@@ -346,16 +346,6 @@ export default function MenschenScreen({
           />
         }
       />
-
-      {childLocked && (
-        <div className="px-4 py-3 bg-pink-500/10 border-b border-pink-500/20 flex items-start gap-3">
-          <ShieldCheck size={18} className="text-pink-400 shrink-0 mt-0.5" />
-          <div className="text-xs text-pink-200/90 leading-relaxed">
-            <p className="font-medium">{t("menschen.childLockTitle")}</p>
-            <p className="text-pink-300/70 mt-0.5">{t("menschen.childLockDesc")}</p>
-          </div>
-        </div>
-      )}
 
       {/* 1259: Suchleiste — nur sichtbar wenn Lupe aktiv oder Query befüllt. */}
       {searchBarVisible && (
