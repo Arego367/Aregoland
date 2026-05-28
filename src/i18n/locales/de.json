@@ -715,7 +715,7 @@
     "parentInboxHint": "Fremde Anfragen an dein Kind landen hier. Beim Annehmen wird der Kontakt für dein Kind freigeschaltet — beim Ablehnen einfach verworfen.",
     "addChild": "Kind hinzufügen",
     "addChildFskHint": "Das Kind startet auf FSK 0 — soziale Funktionen sind gesperrt, bis es selbst sein Alter unter „Mein Konto → FSK Verifizierung“ bestätigt (heute Mock-Hash, später EUDI-Wallet).",
-    "addChildScanInstruction": "Zeige diesen QR-Code deinem Kind. Es scannt ihn mit seiner Aregoland-App unter Einstellungen → FSK Verifizierung → Elternteil verknüpfen.",
+    "addChildScanInstruction": "Zeige diesen QR-Code deinem Kind. Es scannt ihn in seiner Aregoland-App unter Einstellungen → Familie & Kinder → Elternteil verknüpfen — genau wie beim Hinzufügen eines Kontakts.",
     "removeChild": "Kind-Konto entfernen",
     "qrTTL": "QR-Code gültig für 10 Minuten · einmalig",
     "childFskProtected": "Geschützt",

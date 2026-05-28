@@ -147,6 +147,11 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
           parentScannerRef.current = null;
           const childId = identity?.aregolandId ?? '';
           if (!childId || !parentId) { setParentScanActive(false); return; }
+          if (parentId === childId) {
+            setParentScanActive(false);
+            setParentScanError(t('qrScreen.childLinkSelf'));
+            return;
+          }
           setKindStatus(parentId);
           const fskUpdate: FskStatus = { level: 0, verified: false, verifiedAt: null, method: null };
           saveFsk(fskUpdate);
@@ -921,7 +926,7 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
             </motion.div>
           ))}
 
-          {(isChildAccount || !loadFsk()?.verified) && (
+          {(
             <div className="space-y-2">
               <h3 className="text-sm font-bold text-gray-500 uppercase tracking-wider px-2">{t('settings.fskParentTitle')}</h3>
               <SettingsCard className="space-y-3">
