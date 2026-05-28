@@ -70,6 +70,13 @@ export interface SpaceCallCallbacks {
   onKicked: () => void;
   onMutedByModerator: (track: 'audio' | 'video') => void;
   onScreenShareChange: (sharing: boolean, aregolandId: string) => void;
+  /**
+   * Signaling-Verbindung weg und Wiederaufbau läuft (Server-Neustart o.ä.).
+   * Der laufende Anruf bleibt über das P2P-Mesh bestehen; sobald die
+   * Verbindung steht und wir uns neu beim Signaling angemeldet haben,
+   * kommt `false`. Optional — UI darf einen Hinweis zeigen.
+   */
+  onReconnectingChange?: (reconnecting: boolean) => void;
 }
 
 // ── Konstanten ──────────────────────────────────────────────────────────────
@@ -77,6 +84,14 @@ export interface SpaceCallCallbacks {
 const SIGNALING_URL =
   import.meta.env.VITE_SIGNALING_URL ??
   `${window.location.protocol === 'https:' ? 'wss' : 'ws'}://${window.location.host}/ws-signal`;
+
+/**
+ * Backoff für den Signaling-Reconnect, wenn die WS-Verbindung während eines
+ * laufenden Anrufs wegbricht (z.B. Server-Neustart). Letzter Wert wird
+ * wiederholt — wir geben nicht auf, solange der Anruf läuft, damit das Gerät
+ * sich nach einem Server-Neustart selbst wieder beim Signaling registriert.
+ */
+const RECONNECT_DELAYS_MS = [500, 1000, 2000, 4000, 8000, 15000];
 
 // ── Mesh-Peer Verbindung ────────────────────────────────────────────────────
 
@@ -103,6 +118,13 @@ export class SpaceCallManager {
 
   // Mesh-Modus
   private meshPeers = new Map<string, MeshPeer>();
+
+  // Signaling-Reconnect (Server-Neustart überleben)
+  private reconnecting = false;
+  private reconnectAttempt = 0;
+  private reconnectTimer: ReturnType<typeof setTimeout> | null = null;
+  /** true sobald wir den Anruf bewusst beenden — verhindert Reconnect-Versuche. */
+  private shuttingDown = false;
 
   // E2EE: synth. Channel call:<spaceId> ueber distributeOwnSenderKey
   private e2ee: SpaceCallE2EE | null = null;
@@ -180,6 +202,9 @@ export class SpaceCallManager {
     this.myAregolandId = aregolandId;
     this.mediaType = mediaType;
     this.e2ee = e2ee ?? null;
+    this.shuttingDown = false;
+    this.reconnecting = false;
+    this.reconnectAttempt = 0;
     this.setState('joining');
 
     if (this.e2ee) {
@@ -208,31 +233,100 @@ export class SpaceCallManager {
 
   private connectSignaling(spaceId: string): Promise<void> {
     return new Promise((resolve, reject) => {
-      const ws = new WebSocket(SIGNALING_URL);
-      this.ws = ws;
-
-      ws.onopen = () => {
-        console.log('[SpaceCallManager] WS offen — join space-call:', spaceId);
-        ws.send(JSON.stringify({ type: 'join', room: `space-call:${spaceId}` }));
-      };
-
-      ws.onmessage = (ev) => {
-        let msg: any;
-        try { msg = JSON.parse(ev.data); } catch { return; }
-        this.handleSignalingMessage(msg, resolve);
-      };
-
-      ws.onerror = () => {
-        reject(new Error('WebSocket-Fehler'));
-      };
-
-      ws.onclose = () => {
-        console.log('[SpaceCallManager] WS geschlossen');
-        if (this.state === 'active' || this.state === 'joining') {
-          this.cleanup();
-        }
-      };
+      this.openSocket(spaceId, resolve, reject);
     });
+  }
+
+  /**
+   * Öffnet eine Signaling-WS und meldet sich an. Wird sowohl beim initialen
+   * Beitritt (mit `resolveJoin`/`rejectJoin` für das `join()`-Promise) als auch
+   * beim Reconnect (ohne Promise) verwendet.
+   *
+   * Ablauf: `auth` direkt vor `join` — der Server gated den space-call-Join auf
+   * eine authentifizierte WS-Session (sonst Close 4001) und verarbeitet beide
+   * Nachrichten auf derselben Verbindung in Reihenfolge, sodass die Session vor
+   * dem Join steht. Eine minimale Auth (nur Arego-ID) genügt; FSK/calls_enabled
+   * liest der Server aus der bestehenden Kontodatenbank.
+   */
+  private openSocket(
+    spaceId: string,
+    resolveJoin?: (value: void) => void,
+    rejectJoin?: (err: Error) => void,
+  ) {
+    const ws = new WebSocket(SIGNALING_URL);
+    this.ws = ws;
+
+    ws.onopen = () => {
+      console.log('[SpaceCallManager] WS offen — auth + join space-call:', spaceId);
+      ws.send(JSON.stringify({ type: 'auth', aregolandId: this.myAregolandId }));
+      ws.send(JSON.stringify({ type: 'join', room: `space-call:${spaceId}` }));
+    };
+
+    ws.onmessage = (ev) => {
+      let msg: any;
+      try { msg = JSON.parse(ev.data); } catch { return; }
+
+      if (msg.type === 'auth_ok') return; // erwartet, keine Aktion nötig
+      if (msg.type === 'auth_error') {
+        console.error('[SpaceCallManager] Auth-Fehler:', msg.error);
+        rejectJoin?.(new Error(msg.message ?? 'Anmeldung fehlgeschlagen'));
+        this.callbacks.onError(msg.message ?? 'Anmeldung fehlgeschlagen');
+        this.cleanup();
+        return;
+      }
+
+      this.handleSignalingMessage(msg, resolveJoin);
+    };
+
+    ws.onerror = () => {
+      rejectJoin?.(new Error('WebSocket-Fehler'));
+    };
+
+    ws.onclose = () => {
+      console.log('[SpaceCallManager] WS geschlossen');
+      if (this.shuttingDown) return;
+      // Laufenden Anruf NICHT abbauen: das P2P-Mesh läuft unabhängig vom
+      // Signaling-Server weiter. Wir verbinden uns neu und re-joinen — der
+      // Server baut sein Teilnehmer-Roster aus den Re-Joins selbst wieder auf
+      // (kein persistentes Server-Roster nötig).
+      if (this.state === 'active') {
+        this.scheduleReconnect(spaceId);
+      }
+    };
+  }
+
+  /**
+   * Plant einen Reconnect-Versuch mit Backoff. Während der laufende Anruf
+   * aktiv ist, geben wir nicht auf — der letzte Backoff-Wert wird wiederholt.
+   */
+  private scheduleReconnect(spaceId: string) {
+    if (this.shuttingDown || this.reconnectTimer) return;
+
+    if (!this.reconnecting) {
+      this.reconnecting = true;
+      this.callbacks.onReconnectingChange?.(true);
+    }
+
+    const delay = RECONNECT_DELAYS_MS[Math.min(this.reconnectAttempt, RECONNECT_DELAYS_MS.length - 1)];
+    this.reconnectAttempt++;
+    console.log(`[SpaceCallManager] Signaling-Reconnect-Versuch ${this.reconnectAttempt} in ${delay}ms`);
+
+    this.reconnectTimer = setTimeout(() => {
+      this.reconnectTimer = null;
+      if (this.shuttingDown || this.state !== 'active') return;
+
+      // Alte Socket-Handler kappen, damit deren close-Event keinen zweiten
+      // Reconnect auslöst.
+      if (this.ws) {
+        this.ws.onopen = null;
+        this.ws.onmessage = null;
+        this.ws.onerror = null;
+        this.ws.onclose = null;
+        try { this.ws.close(); } catch { /* ok */ }
+        this.ws = null;
+      }
+      this.openSocket(spaceId);
+    }, delay);
   }
 
   private handleSignalingMessage(msg: any, resolveJoin?: (value: void) => void) {
@@ -279,6 +373,14 @@ export class SpaceCallManager {
 
     this.setState('active');
 
+    // Reconnect geglückt: wir sind wieder beim Signaling angemeldet.
+    if (this.reconnecting) {
+      this.reconnecting = false;
+      this.reconnectAttempt = 0;
+      this.callbacks.onReconnectingChange?.(false);
+      console.log('[SpaceCallManager] Signaling-Reconnect erfolgreich — re-joined.');
+    }
+
     const others = participants.filter(p => p !== this.myAregolandId);
 
     // Sender-Key an alle bestehenden Teilnehmer verteilen, bevor wir Mesh-PCs
@@ -288,12 +390,26 @@ export class SpaceCallManager {
       catch (err) { console.warn('[SpaceCallManager] Sender-Key-Verteilung fehlgeschlagen', err); }
     }
 
-    // Mesh-Verbindungen zu bestehenden Teilnehmern aufbauen (wir sind Polite Peer)
+    // Mesh-Verbindungen aufbauen. Peers mit einer noch offenen (Neustart-
+    // überlebenden) Verbindung überspringen — sonst würden wir das laufende
+    // P2P-Mesh unnötig neu aushandeln. Für fehlende Peers gilt die
+    // deterministische Initiator-Regel (siehe `shouldInitiateTo`).
     for (const peerId of others) {
-      await this.createMeshOffer(peerId);
+      if (this.meshPeers.has(peerId)) continue;
+      if (this.shouldInitiateTo(peerId)) await this.createMeshOffer(peerId);
     }
 
     this.emitParticipants();
+  }
+
+  /**
+   * Deterministische Mesh-Initiator-Regel: pro Teilnehmer-Paar bietet genau
+   * die Seite mit der kleineren Arego-ID an, die andere wartet auf das Offer.
+   * Verhindert Glare (beide bieten gleichzeitig an) — besonders nach einem
+   * Server-Neustart, wenn alle Geräte quasi gleichzeitig re-joinen.
+   */
+  private shouldInitiateTo(peerId: string): boolean {
+    return (this.myAregolandId ?? '') < peerId;
   }
 
   // ── Neuer Teilnehmer ──────────────────────────────────────────────────
@@ -302,13 +418,18 @@ export class SpaceCallManager {
     const peerId = msg.aregolandId as string;
     this.moderatorId = msg.moderatorId ?? this.moderatorId;
 
-    // Neuer Peer im Mesh — wir warten auf dessen Offer (er ist neu, wir sind bestehend).
-    // Sein Offer kommt ueber space_call_sdp, dort wird die Mesh-PC angelegt.
-    // Unseren Sender-Key bekommt er trotzdem von uns, damit er unsere Frames
+    // Unseren Sender-Key an den Neuzugang verteilen, damit er unsere Frames
     // ab dem ersten Moment dekodieren kann.
     if (this.e2ee && peerId !== this.myAregolandId) {
       try { await this.e2ee.distribute([peerId]); }
       catch (err) { console.warn('[SpaceCallManager] Sender-Key-Verteilung an Neu-Peer fehlgeschlagen', err); }
+    }
+
+    // Mesh-Aufbau symmetrisch zur `handleJoined`-Regel: wenn unsere Arego-ID
+    // kleiner ist, bieten wir dem Neuzugang an; sonst warten wir auf dessen
+    // Offer (kommt über space_call_sdp). So entsteht pro Paar genau ein Offer.
+    if (peerId !== this.myAregolandId && !this.meshPeers.has(peerId) && this.shouldInitiateTo(peerId)) {
+      await this.createMeshOffer(peerId);
     }
 
     this.callbacks.onModeratorChange(this.moderatorId!);
@@ -856,6 +977,18 @@ export class SpaceCallManager {
   // ── Cleanup ───────────────────────────────────────────────────────────
 
   private cleanup() {
+    // Reconnect-Schleife stoppen — der Anruf endet bewusst.
+    this.shuttingDown = true;
+    if (this.reconnectTimer) {
+      clearTimeout(this.reconnectTimer);
+      this.reconnectTimer = null;
+    }
+    if (this.reconnecting) {
+      this.reconnecting = false;
+      this.callbacks.onReconnectingChange?.(false);
+    }
+    this.reconnectAttempt = 0;
+
     // Screen Sharing aufraeumen
     if (this.screenSharing) {
       this.stopScreenShare();

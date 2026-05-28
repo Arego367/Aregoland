@@ -17732,15 +17732,29 @@ wss.on('connection', (ws, req) => {
         }
         const call = spaceCalls.get(spaceId);
 
-        // Doppelter Join verhindern
-        if (call.participants.has(session.aregoland_id)) {
+        // Re-Join nach Reconnect (Server-Neustart oder WS-Abbruch): ist die ID
+        // schon mit einer ANDEREN WS im Call, übernimmt die neue WS den Platz.
+        // Das Gerät registriert sich einfach neu — der Server hält kein
+        // persistentes Roster vor, baut es aber aus den Re-Joins korrekt wieder
+        // auf. Die alte (meist halb-offene) WS wird gekappt; ihr verspäteter
+        // close darf den Teilnehmer NICHT entfernen (Guard im close-Handler).
+        const prevWs = call.participants.get(session.aregoland_id);
+        if (prevWs === ws) {
+          // Exakt dieselbe WS joint doppelt — echter Doppel-Join, abweisen.
           ws.send(JSON.stringify({ type: 'space_call_error', error: 'already_joined', message: 'Bereits im Call' }));
           return;
         }
+        const isReregister = prevWs !== undefined;
 
         // Auch in normales Room-System eintragen (für Relay)
         room.add(ws);
         call.participants.set(session.aregoland_id, ws);
+
+        // Alte WS erst nach dem Platz-Wechsel kappen, damit deren close-Handler
+        // den (jetzt der neuen WS gehörenden) Teilnehmer nicht mehr entfernt.
+        if (isReregister) {
+          try { prevWs.close(4002, 'Replaced by reconnect'); } catch {}
+        }
 
         // Aktuelle Teilnehmer-Liste erstellen
         const participantList = Array.from(call.participants.keys());
@@ -17758,23 +17772,26 @@ wss.on('connection', (ws, req) => {
         });
         ws.send(joinedPayload);
 
-        // Allen bestehenden Teilnehmern den neuen Peer melden
-        const joinMsg = JSON.stringify({
-          type: 'space_call_participant_joined',
-          spaceId,
-          aregolandId: session.aregoland_id,
-          participantCount: call.participants.size,
-          mode: 'mesh',
-        });
-        for (const [id, peer] of call.participants) {
-          if (id !== session.aregoland_id && peer.readyState === 1) peer.send(joinMsg);
-        }
-
-        // Knoten-Fan-Out (Card 6.73): Replay-Puffer für Spätzünder. Knoten
-        // bekommen sowohl den initialen `space_call_joined` als auch den
-        // Broadcast `space_call_participant_joined`.
+        // Knoten/Helfer-Fan-Out (Card 6.73): Replay-Puffer für Spätzünder.
         fanOutSpaceCallToInfra(spaceId, joinedPayload, ws);
-        fanOutSpaceCallToInfra(spaceId, joinMsg, ws);
+
+        // Bei einem reinen Re-Register (gleiche ID übernimmt neue WS) kennen die
+        // anderen Teilnehmer den Peer bereits — kein participant_joined-Broadcast,
+        // sonst stoßen wir unnötige Re-Verteilungen/Renegotiationen an.
+        if (!isReregister) {
+          // Allen bestehenden Teilnehmern den neuen Peer melden
+          const joinMsg = JSON.stringify({
+            type: 'space_call_participant_joined',
+            spaceId,
+            aregolandId: session.aregoland_id,
+            participantCount: call.participants.size,
+            mode: 'mesh',
+          });
+          for (const [id, peer] of call.participants) {
+            if (id !== session.aregoland_id && peer.readyState === 1) peer.send(joinMsg);
+          }
+          fanOutSpaceCallToInfra(spaceId, joinMsg, ws);
+        }
         return;
       }
 
@@ -18845,7 +18862,10 @@ wss.on('connection', (ws, req) => {
       if (call) {
         const session = wsSessions.get(ws);
         const leavingId = session?.aregoland_id;
-        if (leavingId && call.participants.has(leavingId)) {
+        // Nur entfernen, wenn DIESE WS aktuell den Teilnehmer hält. Eine alte,
+        // durch Reconnect ersetzte WS (4002) schließt verspätet — ihr close darf
+        // den inzwischen der neuen WS gehörenden Teilnehmer nicht entfernen.
+        if (leavingId && call.participants.get(leavingId) === ws) {
           call.participants.delete(leavingId);
           if (call.moderatorId === leavingId && call.participants.size > 0) {
             call.moderatorId = call.participants.keys().next().value;

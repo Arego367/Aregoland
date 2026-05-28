@@ -3131,6 +3131,7 @@
     "startCall": "Anruf starten",
     "joining": "Tritt bei...",
     "leaving": "Verlasse Anruf...",
+    "reconnecting": "Verbindung wird wiederhergestellt …",
     "cancel": "Abbrechen",
     "participants": "Teilnehmer",
     "modeSFU": "SFU-Node",

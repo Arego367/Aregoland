@@ -914,6 +914,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   const [spaceCallLocalScreenStream, setSpaceCallLocalScreenStream] = useState<MediaStream | null>(null);
   const [spaceCallIsScreenSharing, setSpaceCallIsScreenSharing] = useState(false);
   const [spaceCallModeratorId, setSpaceCallModeratorId] = useState<string | null>(null);
+  const [spaceCallReconnecting, setSpaceCallReconnecting] = useState(false);
   const spaceCallManagerRef = useRef<SpaceCallManager | null>(null);
   const [showAddParticipant, setShowAddParticipant] = useState(false);
 
@@ -948,6 +949,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
         if (onShowToast) onShowToast(err, "warning");
       },
       onModeratorChange: setSpaceCallModeratorId,
+      onReconnectingChange: setSpaceCallReconnecting,
       onKicked: () => {
         if (onShowToast) onShowToast(t("spaceCall.kicked"), "warning");
       },
@@ -4748,6 +4750,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
           localStream={spaceCallLocalStream}
           localScreenStream={spaceCallLocalScreenStream}
           isScreenSharing={spaceCallIsScreenSharing}
+          reconnecting={spaceCallReconnecting}
           moderatorId={spaceCallModeratorId}
           myAregolandId={identity.aregolandId}
           getDisplayName={getSpaceCallDisplayName}

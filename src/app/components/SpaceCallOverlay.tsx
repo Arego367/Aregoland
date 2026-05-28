@@ -13,7 +13,7 @@ import { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import {
   Phone, PhoneOff, Video, VideoOff, Mic, MicOff,
   CameraOff, Users, Crown, X, Volume2,
-  RotateCcw, Monitor, MonitorOff, UserPlus,
+  RotateCcw, Monitor, MonitorOff, UserPlus, WifiOff,
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { useTranslation } from 'react-i18next';
@@ -36,6 +36,8 @@ interface SpaceCallOverlayProps {
   moderatorId: string | null;
   myAregolandId: string;
   isScreenSharing: boolean;
+  /** Signaling-Verbindung wird nach Abbruch (z.B. Server-Neustart) neu aufgebaut. */
+  reconnecting?: boolean;
   /** Callback: Teilnehmer-Anzeigename ermitteln */
   getDisplayName: (aregolandId: string) => string;
   onLeave: () => void;
@@ -284,6 +286,7 @@ function ScreenShareView({
 export default function SpaceCallOverlay({
   callState, mediaType, spaceName,
   participants, localStream, localScreenStream, moderatorId, myAregolandId, isScreenSharing,
+  reconnecting = false,
   getDisplayName, onLeave, onToggleMic, onToggleCamera,
   onSwitchCamera, onToggleScreenShare, onMuteRemote, onKick,
   onAddParticipant,
@@ -451,6 +454,22 @@ export default function SpaceCallOverlay({
           </motion.div>
         )}
       </AnimatePresence>
+
+      {/* Reconnect-Hinweis: Signaling-Verbindung wird neu aufgebaut (z.B. nach
+          Server-Neustart). Der Anruf läuft über das P2P-Mesh weiter. Immer
+          sichtbar (nicht auto-versteckt) und per aria-live angekündigt. */}
+      {reconnecting && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="absolute top-24 inset-x-0 z-30 flex justify-center px-4 pointer-events-none"
+        >
+          <div className="flex items-center gap-2 rounded-full bg-amber-500/90 px-4 py-2 text-sm font-medium text-black shadow-lg motion-safe:animate-pulse">
+            <WifiOff size={16} aria-hidden="true" />
+            <span>{t('spaceCall.reconnecting')}</span>
+          </div>
+        </div>
+      )}
 
       {/* Screen Share: prominente Position (grosses Fenster) */}
       {activeScreenShare && (
