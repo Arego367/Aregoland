@@ -67,14 +67,6 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    // READ_MEDIA_IMAGES (Android 13+) wird vom System-Picker selbst nicht zwingend
-    // gebraucht — Storage-Access-Framework liefert content-URIs mit URI-Permission.
-    // Wir fragen sie trotzdem an, damit Apps die direkt aus MediaStore lesen
-    // (z. B. Galerie-Vorschau im Picker) den vollen Komfort bekommen.
-    private val mediaPermissionLauncher = registerForActivityResult(
-        ActivityResultContracts.RequestPermission()
-    ) { /* Ergebnis ist optional — Picker funktioniert auch ohne. */ }
-
     // 1228b: Foto-Backup-Observer braucht READ_MEDIA_IMAGES + READ_MEDIA_VIDEO
     // (Android 13+) bzw. READ_EXTERNAL_STORAGE (<= 12). Eigener Launcher mit
     // RequestMultiplePermissions, weil PhotoBackupObserver beide Familien
@@ -307,19 +299,6 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private fun maybeRequestMediaPermission() {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return
-        val permission = android.Manifest.permission.READ_MEDIA_IMAGES
-        val granted = checkSelfPermission(permission) ==
-            android.content.pm.PackageManager.PERMISSION_GRANTED
-        if (granted) return
-        try {
-            mediaPermissionLauncher.launch(permission)
-        } catch (t: Throwable) {
-            Log.w(TAG, "media-permission request failed", t)
-        }
-    }
-
     // 1228b: Vom PhotoBackupObserver via LocalBroadcast getriggert — die
     // Berechtigungen muessen ueber den Activity-Result-Launcher angefordert
     // werden (Android verbietet checkSelfPermission-Bypass in JS-Interface).
@@ -533,7 +512,12 @@ class MainActivity : ComponentActivity() {
                 return false
             }
 
-            maybeRequestMediaPermission()
+            // Hier KEIN Laufzeit-Permission-Dialog (READ_MEDIA_IMAGES o.ae.) starten:
+            // Der System-Picker liefert content://-URIs mit eigener URI-Permission,
+            // braucht die App-Permission also gar nicht. Ein parallel gestarteter
+            // Permission-Dialog war zudem der Bug aus Aufgabe 40 — zwei zugleich
+            // gestartete Activities-for-Result vertragen sich nicht, das Picker-
+            // Ergebnis kam nie beim WebView an und der Screenshot "verschwand".
             return try {
                 fileChooserLauncher.launch(intent)
                 true
