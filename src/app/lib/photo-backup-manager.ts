@@ -50,7 +50,6 @@ export const AUFNAHMEN_FOLDER_NAME = 'Aufnahmen';
 const PREF_KEY_PREFIX = 'aregoland.photoBackup.enabled.v1.';
 const FOLDER_ID_KEY_PREFIX = 'aregoland.photoBackup.folderId.v1.';
 const RETRY_QUEUE_KEY_PREFIX = 'aregoland.photoBackup.retryQueue.v1.';
-const PROMPTED_KEY_PREFIX = 'aregoland.photoBackup.prompted.v1.';
 
 let cleanupFn: (() => void) | null = null;
 let activeIdentity: UserIdentity | null = null;
@@ -70,16 +69,6 @@ export function setPhotoBackupEnabledPref(aregolandId: string, enabled: boolean)
     if (enabled) localStorage.setItem(PREF_KEY_PREFIX + aregolandId, '1');
     else localStorage.removeItem(PREF_KEY_PREFIX + aregolandId);
   } catch { /* Quota egal — der Toggle-State ist nicht kritisch */ }
-}
-
-export function hasBeenPrompted(aregolandId: string): boolean {
-  if (typeof localStorage === 'undefined') return true;
-  try { return localStorage.getItem(PROMPTED_KEY_PREFIX + aregolandId) === '1'; } catch { return true; }
-}
-
-export function markAsPrompted(aregolandId: string): void {
-  if (typeof localStorage === 'undefined') return;
-  try { localStorage.setItem(PROMPTED_KEY_PREFIX + aregolandId, '1'); } catch { /* */ }
 }
 
 function getCachedFolderId(aregolandId: string): string | null {

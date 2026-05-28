@@ -25,7 +25,6 @@ import {
   isPhotoBackupEnabledPref,
   setPhotoBackupEnabled,
   setPhotoBackupEnabledPref,
-  markAsPrompted,
 } from "@/app/lib/photo-backup-manager";
 import {
   getCloudSettings, setCloudSettings, type CloudSettings, type RetentionMode,
@@ -137,7 +136,6 @@ export default function CloudSettingsTab({ onBack, onOpenProfile, onOpenQRCode, 
         setPhotoBackupEnabledPref(id, true);
         setEnabled(true);
         requestMediaPermissions();
-        markAsPrompted(id);
         return;
       }
       const result = await setPhotoBackupEnabled(identity, next);
@@ -147,7 +145,6 @@ export default function CloudSettingsTab({ onBack, onOpenProfile, onOpenQRCode, 
         return;
       }
       setEnabled(next);
-      markAsPrompted(identity.aregolandId);
     } catch (err) {
       setError(err instanceof Error ? err.message : "toggle_threw");
     } finally {

@@ -6,7 +6,6 @@ import "@/app/lib/legacy-storage-migration";
 import { AppErrorBoundary } from "@/app/components/AppErrorBoundary";
 import AppToast, { type AppToastInfo } from "@/app/components/AppToast";
 import IncomingCallBanner, { type IncomingCallInfo } from "@/app/components/IncomingCallBanner";
-import PhotoBackupOnboardingPrompt from "@/app/components/PhotoBackupOnboardingPrompt";
 import ProfileScreen from "@/app/components/ProfileScreen";
 import QRCodeScreen from "@/app/components/QRCodeScreen";
 import SettingsScreen from "@/app/components/SettingsScreen";
@@ -1286,10 +1285,6 @@ export default function App() {
         onReject={rejectIncomingCall}
       />
 
-      {/* 1228b: Foto-Backup-Onboarding-Prompt — einmalig pro Identity, nur
-          in der nativen Hülle. Im Browser ist die Bridge nicht da und der
-          Prompt rendert nichts. */}
-      <PhotoBackupOnboardingPrompt identity={identity} />
       </div>
     </div>
     </AppErrorBoundary>
