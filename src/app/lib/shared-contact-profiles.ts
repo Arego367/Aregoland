@@ -16,6 +16,10 @@ const MY_UPDATED_AT_KEY = 'aregoland_profile_updated_at';
 const MY_DELETED_AT_KEY = 'aregoland_profile_deleted_at';
 const PROFILE_KEY = 'aregoland_profile';
 const IDENTITY_KEY = 'aregoland_identity';
+// 74: Aregoland-IDs von Kontakten, deren KONTO (nicht nur Profil) gelöscht wurde.
+// Anders als die reine Profil-Löschung (69a) ist die Person dauerhaft weg — die
+// Anzeige zeigt „Gelöschtes Konto" ohne Bild, der Chatverlauf bleibt lesbar.
+const DELETED_ACCOUNTS_KEY = 'aregoland_deleted_account_contacts';
 
 /**
  * Bild inline im `profile_share` teilen, nur wenn es zusammen mit Name/Status
@@ -114,6 +118,32 @@ export function saveSharedContactAvatar(
 /** Löscht alle geteilten Profildaten — wird beim vollständigen Kontakt-/Account-Reset mitgerufen. */
 export function deleteSharedContactProfiles(): void {
   localStorage.removeItem(SHARED_KEY);
+  localStorage.removeItem(DELETED_ACCOUNTS_KEY);
+}
+
+/**
+ * 74: Liste der Kontakt-Aregoland-IDs, deren Konto vollständig gelöscht wurde
+ * (über `profile_share` mit `reason: 'account_deleted'`). Quelle der Wahrheit
+ * für die „Gelöschtes Konto"-Anzeige; ein gelöschtes Konto kommt nie zurück
+ * (neue Identität = neue ID), daher gibt es keinen Aufhebe-Weg.
+ */
+export function loadDeletedAccountContacts(): string[] {
+  try { return JSON.parse(localStorage.getItem(DELETED_ACCOUNTS_KEY) ?? '[]'); }
+  catch { return []; }
+}
+
+export function isDeletedAccountContact(aregolandId: string): boolean {
+  if (!aregolandId) return false;
+  return loadDeletedAccountContacts().includes(aregolandId);
+}
+
+/** Markiert einen Kontakt als „Konto gelöscht" (Aufgabe 74). Idempotent. */
+export function markContactAccountDeleted(aregolandId: string): void {
+  if (!aregolandId) return;
+  const all = loadDeletedAccountContacts();
+  if (all.includes(aregolandId)) return;
+  all.push(aregolandId);
+  try { localStorage.setItem(DELETED_ACCOUNTS_KEY, JSON.stringify(all)); } catch { /* Quota — Anzeige fällt auf alten Namen zurück */ }
 }
 
 /**

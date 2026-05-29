@@ -442,6 +442,11 @@ export interface ProfileShareMessage {
     avatarBase64?: string | null;
   };
   deleted?: boolean;
+  // 74: Grund der Löschung. `account_deleted` = das ganze Konto wurde gelöscht
+  // (Person dauerhaft weg → Empfänger zeigt „Gelöschtes Konto"). Fehlt der Grund
+  // bei `deleted: true`, ist es die reine Profil-Löschung (69a): geteilter
+  // Schnappschuss weg, gespeicherter Name bleibt, Person weiter erreichbar.
+  reason?: 'account_deleted';
   // 69b: Ist das Avatar-Bild zu groß für eine einzelne Nachricht
   // (> AVATAR_SHARE_MAX), wird es stückweise über mehrere profile_share-
   // Nachrichten mit je einem `avatarChunk` übertragen und beim Empfänger wieder

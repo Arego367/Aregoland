@@ -5,7 +5,8 @@ import { loadCallLog, getCallsSeenAt, type CallLogEntry } from "@/app/lib/calls"
 import { loadPersistedChats, type PersistedChat } from "@/app/lib/chats";
 import { filterEntriesForChildLock } from "@/app/lib/child-lock";
 import { loadFloatingRoomEntries } from "@/app/lib/menschen-rooms";
-import { loadSharedContactProfiles } from "@/app/lib/shared-contact-profiles";
+import { loadSharedContactProfiles, loadDeletedAccountContacts } from "@/app/lib/shared-contact-profiles";
+import i18n from "@/i18n/i18n";
 
 export type MenschenKind = "person" | "group" | "room";
 
@@ -131,6 +132,19 @@ export function buildMenschenEntries(): MenschenEntry[] {
     if (!sp) continue;
     if (sp.displayName) entry.name = sp.displayName;
     if (sp.avatarBase64) entry.avatar = sp.avatarBase64;
+  }
+
+  // 74: Kontakte mit gelöschtem Konto als „Gelöschtes Konto" ohne Bild zeigen —
+  // überschreibt jeden noch vorhandenen Namens-/Bild-Schnappschuss. Die Person
+  // ist dauerhaft weg; der Chatverlauf bleibt davon unberührt.
+  const deletedAccounts = new Set(loadDeletedAccountContacts());
+  if (deletedAccounts.size) {
+    for (const entry of byId.values()) {
+      if (entry.kind === "person" && deletedAccounts.has(entry.id)) {
+        entry.name = i18n.t("menschen.deletedAccount");
+        entry.avatar = "";
+      }
+    }
   }
 
   // Kategorien für Person-Einträge ergänzen (nur Kontakte haben Kategorien).

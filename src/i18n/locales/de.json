@@ -3170,6 +3170,7 @@
     "title": "Menschen",
     "empty": "Noch keine Aktivität",
     "emptyDesc": "Sobald du Nachrichten oder Anrufe austauschst, erscheinen die Personen hier.",
+    "deletedAccount": "Gelöschtes Konto",
     "childLockTitle": "Geschütztes Konto",
     "childLockDesc": "Du kannst nur mit Menschen sprechen, die dein Verwalter für dich freigegeben hat. Anfragen von Fremden gehen an deinen Verwalter.",
     "tabEmpty": "Keine Treffer",

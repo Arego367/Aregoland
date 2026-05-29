@@ -22,6 +22,7 @@ import {
   saveSharedContactProfile,
   saveSharedContactAvatar,
   removeSharedContactProfile,
+  markContactAccountDeleted,
   isMyProfileDeleted,
   AVATAR_SHARE_MAX,
   getMyAvatarBase64,
@@ -789,14 +790,19 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       // 69a: Kontakt hat sein Profil gelöscht — kompletten geteilten Eintrag
       // (Name, Bild, Status) entfernen und den Bild-Schnappschuss im
       // PersistedChat mit-leeren, damit in Liste/Detail wirklich nichts bleibt.
+      // 74: Bei `reason: 'account_deleted'` ist das ganze Konto weg — den Kontakt
+      // zusätzlich als „Konto gelöscht" merken, damit er als „Gelöschtes Konto"
+      // ohne Bild erscheint (Chatverlauf bleibt unangetastet).
       if (share.deleted) {
         const removed = removeSharedContactProfile(senderId);
+        const accountDeleted = share.reason === 'account_deleted';
+        if (accountDeleted) markContactAccountDeleted(senderId);
         const delChat = loadPersistedChats().find((c) => c.id === senderId);
         const hadAvatar = !!delChat?.avatarUrl;
         if (delChat && hadAvatar) {
           savePersistedChat({ ...delChat, avatarUrl: '' });
         }
-        if (removed || hadAvatar) {
+        if (removed || hadAvatar || accountDeleted) {
           setContactsVersion((v) => v + 1);
           setChatListVersion((v) => v + 1);
         }

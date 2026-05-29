@@ -5,7 +5,7 @@ import { loadIdentity } from "@/app/auth/identity";
 import { loadBlocked, unblockContact, loadContacts } from "@/app/auth/contacts";
 import { markMyProfileDeleted } from "@/app/lib/shared-contact-profiles";
 import { loadUnknownPolicy, setUnknownPolicy, type UnknownPolicy } from "@/app/lib/menschen-unknown";
-import { deleteAccountOnServer, wipeLocalAccount, wipeLocalCacheKeepIdentity } from "@/app/auth/account-deletion";
+import { deleteAccountOnServer, wipeLocalCacheKeepIdentity } from "@/app/auth/account-deletion";
 import {
   BottomSheet,
   CenteredAlertDialog,
@@ -496,7 +496,11 @@ function DeleteRowResetAccount({ onResetAccount, t }: { onResetAccount?: () => v
       setStep('failed');
       return;
     }
-    await wipeLocalAccount();
+    // 74: Den lokalen Wipe übernimmt onResetAccount (App.tsx) — es meldet
+    // davor den Kontakten die Konto-Löschung über den profile_share-Kanal,
+    // was die noch vorhandenen Kontakte/Verbindungen braucht. Kein separater
+    // wipeLocalAccount() mehr hier, sonst wären die Kontakte vor dem Broadcast
+    // schon weg.
     onResetAccount?.();
   };
 

@@ -25,7 +25,7 @@ import { getContactNote, saveContactNote } from "@/app/lib/contact-notes";
 import type { Contact } from "@/app/types";
 import { loadIdentity } from "@/app/auth/identity";
 import { getGroupSettings } from "@/app/lib/menschen-groups";
-import { getSharedContactProfile } from "@/app/lib/shared-contact-profiles";
+import { getSharedContactProfile, isDeletedAccountContact } from "@/app/lib/shared-contact-profiles";
 import data from '@emoji-mart/data';
 import Picker from '@emoji-mart/react';
 import StatusDot from './StatusDot';
@@ -317,8 +317,17 @@ export default function ChatScreen({
     () => (isGroup ? null : getSharedContactProfile(chatId)),
     [isGroup, chatId],
   );
-  const displayName = sharedProfile?.displayName || chatName;
-  const displayAvatar = sharedProfile?.avatarBase64 || chatAvatar;
+  // 74: Hat der Kontakt sein Konto gelöscht, erscheint er als „Gelöschtes Konto"
+  // ohne Bild — überschreibt jeden Namens-/Bild-Schnappschuss. Der Chatverlauf
+  // bleibt lesbar.
+  const accountDeleted = useMemo(
+    () => (isGroup ? false : isDeletedAccountContact(chatId)),
+    [isGroup, chatId],
+  );
+  const displayName = accountDeleted
+    ? t('menschen.deletedAccount')
+    : (sharedProfile?.displayName || chatName);
+  const displayAvatar = accountDeleted ? '' : (sharedProfile?.avatarBase64 || chatAvatar);
   const sharedStatus = sharedProfile?.status?.trim() || undefined;
   // Den blanken online/offline-Text ersetzt der geteilte Status, wenn einer da
   // ist (Aufgabe 68, Variante a). Verbindungs-/Sicherheits-Hinweise gehen vor.
@@ -918,8 +927,9 @@ export default function ChatScreen({
               else {
                 setContactDetailData({
                   id: chatId,
-                  name: chatName,
-                  avatar: chatAvatar,
+                  // 74: Bei gelöschtem Konto auch im Detail „Gelöschtes Konto" ohne Bild.
+                  name: accountDeleted ? displayName : chatName,
+                  avatar: accountDeleted ? '' : chatAvatar,
                   type: isGroup ? "group" : "individual",
                   categories: [],
                   status: isContactOnline === undefined ? '' : isContactOnline ? t('common.online') : t('common.offline'),

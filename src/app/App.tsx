@@ -85,7 +85,7 @@ import { useCalendarSyncOutbox } from "@/app/hooks/use-calendar-sync-outbox";
 import { useInboxListener } from "@/app/hooks/use-inbox-listener";
 import { useHelperRelay } from "@/app/hooks/use-helper-relay";
 import { useP2PHandlers } from "@/app/hooks/use-p2p-handlers";
-import { useProfileBroadcast } from "@/app/hooks/use-profile-broadcast";
+import { useProfileBroadcast, broadcastAccountDeletion } from "@/app/hooks/use-profile-broadcast";
 
 export default function App() {
   const [currentScreen, setCurrentScreen] = useState<"dashboard" | "profile" | "qrcode" | "settings" | "help" | "childProfile" | "menschen" | "spaces" | "discover" | "world" | "chatConversation" | "groupProfile" | "cloud" | "calendar" | "weather">("dashboard");
@@ -505,11 +505,17 @@ export default function App() {
   const triggerAccountAutoReset = useCallback(async () => {
     if (autoResetTriggered.current) return;
     autoResetTriggered.current = true;
+    // Aufgabe 74: Auch auf dem Auto-Reset-Pfad (dieses Gerät erfährt, dass das
+    // Konto serverseitig gelöscht wurde) den noch verbundenen Kontakten die
+    // Löschung über den profile_share-Kanal melden — erreicht Kontakte, die beim
+    // Auslösen auf einem anderen Gerät offline waren. Vor disconnect/Wipe und
+    // awaitbar, damit die Nachrichten den DataChannel verlassen.
+    try { await broadcastAccountDeletion(manager, identity?.aregolandId); } catch { /* Best-Effort */ }
     try { (window as any).__aregolandWs?.close?.(); } catch {}
     try { manager.disconnectAll(); } catch {}
     await wipeLocalAccount();
     window.location.reload();
-  }, [manager]);
+  }, [manager, identity?.aregolandId]);
 
   const navigateTo = (screen: "profile" | "qrcode" | "settings" | "help") => {
     // returnTo setzen fuer alle Screens die ueber AppHeader-Dropdown navigieren
@@ -962,9 +968,14 @@ export default function App() {
           onOpenProfile={() => navigateTo("profile")}
           onOpenQRCode={() => navigateTo("qrcode")}
           onOpenHelp={openHelp}
-          onResetAccount={() => {
+          onResetAccount={async () => {
             // Aufgabe 19: Konto-Reset wipet alles und lädt neu — der Mount-Effect
             // erzeugt anschließend silent eine neue Identität.
+            // Aufgabe 74: VOR dem Wipe den verbundenen Kontakten die Konto-Löschung
+            // über denselben profile_share-Lösch-Kanal wie 69a melden (mit Grund
+            // 'account_deleted'). Awaiten, damit die Nachrichten den DataChannel
+            // verlassen, bevor wir trennen und neu laden.
+            try { await broadcastAccountDeletion(manager, identity?.aregolandId); } catch { /* Best-Effort, Reset läuft trotzdem */ }
             manager.disconnectAll();
             localStorage.clear();
             sessionStorage.clear();
