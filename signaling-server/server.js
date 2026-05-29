@@ -4013,7 +4013,19 @@ async function verifyEcdsaSignature(aregolandId, signature, dataToVerify) {
   const rows = db.exec(`SELECT public_key_jwk FROM user_directory WHERE aregoland_id = ?`, [aregolandId]);
   if (!rows.length || !rows[0].values.length || !rows[0].values[0][0]) return false;
   try {
-    const jwk = JSON.parse(rows[0].values[0][0]);
+    return await verifyEcdsaSignatureWithJwk(JSON.parse(rows[0].values[0][0]), signature, dataToVerify);
+  } catch {
+    return false;
+  }
+}
+
+// Verifiziert eine Signatur gegen einen DIREKT übergebenen Public-Key-JWK statt
+// gegen den im Verzeichnis hinterlegten. Nötig für Subjekte, die NIE im
+// Verzeichnis stehen (Kinder, 1186d) — dort ersetzt der selbst-zertifizierende
+// Aregoland-Hash den Verzeichnis-Anker (siehe deriveAregolandIdFromJwk).
+// Behandelt WA1-WebAuthn-Signaturen identisch zu verifyEcdsaSignature.
+async function verifyEcdsaSignatureWithJwk(jwk, signature, dataToVerify) {
+  try {
     const key = await globalThis.crypto.subtle.importKey(
       'jwk', jwk, { name: 'ECDSA', namedCurve: 'P-256' }, false, ['verify']
     );
@@ -4028,6 +4040,21 @@ async function verifyEcdsaSignature(aregolandId, signature, dataToVerify) {
   } catch {
     return false;
   }
+}
+
+// Spiegelbild von deriveAregolandId/deriveAregolandIdFromJwk im Client
+// (src/app/auth/crypto.ts): SHA-256 über den rohen (unkomprimierten) EC-Punkt,
+// die ersten 6 Bytes als AC-XXXX-XXXXXXXX. Die Aregoland-ID ist damit ein
+// Fingerabdruck des Public-Keys — wer einen Key vorlegt, dessen Fingerabdruck
+// die ID ergibt, beweist Besitz genau dieser Identität, ohne Verzeichnis-Eintrag.
+async function deriveAregolandIdFromJwk(jwk) {
+  const key = await globalThis.crypto.subtle.importKey(
+    'jwk', jwk, { name: 'ECDSA', namedCurve: 'P-256' }, true, ['verify']
+  );
+  const raw = new Uint8Array(await globalThis.crypto.subtle.exportKey('raw', key));
+  const hash = new Uint8Array(await globalThis.crypto.subtle.digest('SHA-256', raw));
+  const toHex = (bytes) => Array.from(bytes).map((b) => b.toString(16).padStart(2, '0').toUpperCase()).join('');
+  return `AC-${toHex(hash.slice(0, 2))}-${toHex(hash.slice(2, 6))}`;
 }
 
 // ── WebAuthn-Assertion-Verifikation (Sub e Phase 2 / 1074a) ──────────────────
@@ -15290,10 +15317,51 @@ const server = createServer(async (req, res) => {
   if (req.method === 'POST' && req.url === '/child-link') {
     try {
       const body = await readBody(req);
-      const { child_id, parent_id } = JSON.parse(body);
-      if (!child_id || !parent_id) {
+      const { child_id, parent_id, child_public_key_jwk, signature, timestamp } = JSON.parse(body);
+      if (!child_id || !parent_id || !signature || !timestamp) {
         res.writeHead(400, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'child_id und parent_id erforderlich' }));
+        res.end(JSON.stringify({ error: 'child_id, parent_id, signature, timestamp erforderlich' }));
+        return;
+      }
+      // Kryptografischer Nachweis, dass das KIND die Verknüpfung autorisiert hat
+      // (es hat den QR des Verwalters gescannt und signiert mit seinem privaten
+      // Schlüssel). Ohne diesen Nachweis könnte jeder, der eine fremde
+      // Aregoland-ID kennt, sich blind als Verwalter eintragen und das Opfer
+      // dabei auf FSK 0 herabstufen. Der Server glaubt den IDs NICHT mehr blind.
+      const tsAge = Math.abs(Date.now() - new Date(timestamp).getTime());
+      if (tsAge > 5 * 60 * 1000) {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'timestamp_expired' }));
+        return;
+      }
+      const dataToVerify = child_id + 'child_link' + parent_id + timestamp;
+      // Bevorzugt gegen den im Verzeichnis hinterlegten Schlüssel prüfen (volle
+      // Stärke). Kinder stehen aber NIE im Verzeichnis (1186d) — dort dient die
+      // selbst-zertifizierende Aregoland-ID als Anker: Der mitgelieferte Public-
+      // Key muss zur child_id hashen, sonst zählt die Signatur nicht.
+      const dirRows = db.exec(`SELECT public_key_jwk FROM user_directory WHERE aregoland_id = ?`, [child_id]);
+      const dirKey = (dirRows.length && dirRows[0].values.length) ? dirRows[0].values[0][0] : null;
+      let valid = false;
+      if (dirKey) {
+        valid = await verifyEcdsaSignature(child_id, signature, dataToVerify);
+      } else {
+        if (!child_public_key_jwk) {
+          res.writeHead(400, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({ error: 'child_public_key_jwk erforderlich', message: 'Kein Verzeichnis-Eintrag — Public-Key des Kindes muss mitgeliefert werden' }));
+          return;
+        }
+        let derivedId = null;
+        try { derivedId = await deriveAregolandIdFromJwk(child_public_key_jwk); } catch { derivedId = null; }
+        if (derivedId !== child_id) {
+          res.writeHead(403, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({ error: 'key_id_mismatch', message: 'Public-Key gehört nicht zu dieser Aregoland-ID' }));
+          return;
+        }
+        valid = await verifyEcdsaSignatureWithJwk(child_public_key_jwk, signature, dataToVerify);
+      }
+      if (!valid) {
+        res.writeHead(403, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'invalid_signature', message: 'Verknüpfung nicht vom Kind autorisiert' }));
         return;
       }
       // Aktuellen Verwalter-Status prüfen

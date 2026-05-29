@@ -8,6 +8,7 @@ import { unlinkSync, existsSync } from 'fs';
 import { fileURLToPath } from 'url';
 import { dirname, resolve } from 'path';
 import { WebSocket } from 'ws';
+import { makeChildIdentity, signChildLink } from './test-child-identity.mjs';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const TEST_DB = '/tmp/aregoland-child-profile-sync-smoke.db';
@@ -68,10 +69,12 @@ try {
   console.log('server ready');
 
   const PARENT = 'are-parent-55';
-  const CHILD = 'are-child-55';
+  const childIdent = await makeChildIdentity();
+  const CHILD = childIdent.id;
 
-  // Kind verknüpfen wie QRCodeScreen.handleLinkParent (Kind ruft /child-link).
-  const link = await post('/child-link', { child_id: CHILD, parent_id: PARENT });
+  // Kind verknüpfen wie QRCodeScreen.handleLinkParent (Kind ruft /child-link
+  // und signiert die Verknüpfung mit seinem privaten Schlüssel).
+  const link = await post('/child-link', await signChildLink(childIdent, PARENT));
   assertEq(link.status, 200, 'child-link status');
 
   // ── Test 1: Kind online beim Save -> Live-Sync ──────────────────────────

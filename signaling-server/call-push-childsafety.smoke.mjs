@@ -17,6 +17,7 @@ import { unlinkSync, existsSync } from 'fs';
 import { fileURLToPath } from 'url';
 import { dirname, resolve } from 'path';
 import { webcrypto } from 'crypto';
+import { makeChildIdentity, signChildLink } from './test-child-identity.mjs';
 
 const { subtle } = webcrypto;
 const __dirname = dirname(fileURLToPath(import.meta.url));
@@ -84,16 +85,17 @@ try {
   const friend = await makeIdentity('are-friend-84');     // freigegebener Kontakt
   const stranger = await makeIdentity('are-stranger-84');  // Fremder
   const adult = await makeIdentity('are-adult-84');        // erwachsenes Ziel
-  const childId = 'are-child-84';
+  const childIdent = await makeChildIdentity();             // Kind (selbst-zertifizierende ID)
+  const childId = childIdent.id;
 
   // Erwachsene Public-Keys ins Verzeichnis (Kinder dürfen nicht ins Verzeichnis).
   for (const u of [guardian, friend, stranger, adult]) {
     assertEq((await post('/directory', { aregolandId: u.id, displayName: u.id, publicKeyJwk: u.jwk })).status, 200, `directory ${u.id}`);
   }
-  // Kind anlegen + Verwalter-Beziehung (guardian_1 = guardian).
-  assertEq((await post('/child-link', { child_id: childId, parent_id: guardian.id })).status, 200, 'child-link');
+  // Kind anlegen + Verwalter-Beziehung (guardian_1 = guardian) — Kind signiert.
+  assertEq((await post('/child-link', await signChildLink(childIdent, guardian.id))).status, 200, 'child-link');
 
-  const room = 'are-friend-84:are-child-84';
+  const room = `${friend.id}:${childId}`;
 
   // 1) Erwachsenes Ziel — kein Verwalter, kein Schein nötig.
   const r1 = await callPush(stranger, adult.id, 'are-stranger-84:are-adult-84', null);
@@ -106,7 +108,7 @@ try {
   assertEq(r2.json?.error, 'not_allowed_for_child', '2 stranger→child error');
 
   // 3) Kind-Ziel, Verwalter klingelt durch.
-  const r3 = await callPush(guardian, childId, 'are-guardian-84:are-child-84', null);
+  const r3 = await callPush(guardian, childId, `${guardian.id}:${childId}`, null);
   assertEq(r3.status, 200, '3 guardian→child status');
   assertEq(r3.json?.ok, true, '3 guardian→child ok');
 

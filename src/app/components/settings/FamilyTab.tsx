@@ -251,10 +251,18 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
           saveFsk(fskUpdate);
           onFskUpdated?.();
           try {
+            const ts = new Date().toISOString();
+            const sig = await signData(getSigningKey(identity!), childId + 'child_link' + parentId + ts);
             const resp = await fetch('/child-link', {
               method: 'POST',
               headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({ child_id: childId, parent_id: parentId }),
+              body: JSON.stringify({
+                child_id: childId,
+                parent_id: parentId,
+                child_public_key_jwk: identity!.publicKeyJwk,
+                signature: sig,
+                timestamp: ts,
+              }),
             });
             if (!resp.ok) console.error('child-link fehlgeschlagen:', resp.status);
           } catch (err) {

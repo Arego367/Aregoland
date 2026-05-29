@@ -15,6 +15,7 @@ import { unlinkSync, existsSync } from 'fs';
 import { fileURLToPath } from 'url';
 import { dirname, resolve } from 'path';
 import { WebSocket } from 'ws';
+import { makeChildIdentity, signChildLink } from './test-child-identity.mjs';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const TEST_DB = '/tmp/aregoland-guardian-multidevice-smoke.db';
@@ -82,7 +83,8 @@ try {
 
   const A = 'are-parent-a-79';   // Verwalter, Gerät A
   const B = 'are-parent-b-79';   // Verwalter, Gerät B (gleicher EUDI-Hash)
-  const C = 'are-child-c-79';    // Kind
+  const childIdent = await makeChildIdentity();
+  const C = childIdent.id;       // Kind (selbst-zertifizierende ID)
   const X = 'are-stranger-x-79'; // fremder Verwalter, anderer EUDI-Hash
 
   // Verwalter-Geräte A+B unter denselben EUDI-Hash, X unter eigenen.
@@ -97,7 +99,7 @@ try {
 
   // --- Verknüpfen durch Gerät A ---
   console.log('--- A verknüpft Kind C ---');
-  const link = await post('/child-link', { child_id: C, parent_id: A });
+  const link = await post('/child-link', await signChildLink(childIdent, A));
   assertEq(link.status, 200, 'child-link status');
   await new Promise((r) => setTimeout(r, 300));
 

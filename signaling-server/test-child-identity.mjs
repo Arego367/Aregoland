@@ -1,0 +1,32 @@
+// Test-Helfer: erzeugt eine selbst-zertifizierende Kind-Identität (ECDSA-P-256)
+// und signiert eine /child-link-Anfrage genau wie der Client (QRCodeScreen /
+// FamilyTab). Die Aregoland-ID ist der SHA-256-Fingerabdruck des Public-Keys
+// (erste 6 Bytes, AC-XXXX-XXXXXXXX) — Spiegelbild von src/app/auth/crypto.ts
+// und deriveAregolandIdFromJwk in server.js.
+import { webcrypto } from 'crypto';
+
+const { subtle } = webcrypto;
+const toHex = (bytes) => Array.from(bytes).map((b) => b.toString(16).padStart(2, '0').toUpperCase()).join('');
+
+export async function makeChildIdentity() {
+  const kp = await subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, ['sign', 'verify']);
+  const jwk = await subtle.exportKey('jwk', kp.publicKey);
+  const raw = new Uint8Array(await subtle.exportKey('raw', kp.publicKey));
+  const hash = new Uint8Array(await subtle.digest('SHA-256', raw));
+  const id = `AC-${toHex(hash.slice(0, 2))}-${toHex(hash.slice(2, 6))}`;
+  return { id, jwk, priv: kp.privateKey };
+}
+
+// Liefert den fertigen Body für POST /child-link mit gültiger Kind-Signatur.
+export async function signChildLink(childIdentity, parentId) {
+  const timestamp = new Date().toISOString();
+  const data = childIdentity.id + 'child_link' + parentId + timestamp;
+  const sig = await subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, childIdentity.priv, new TextEncoder().encode(data));
+  return {
+    child_id: childIdentity.id,
+    parent_id: parentId,
+    child_public_key_jwk: childIdentity.jwk,
+    signature: Buffer.from(sig).toString('base64'),
+    timestamp,
+  };
+}

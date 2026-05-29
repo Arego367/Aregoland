@@ -7,7 +7,8 @@ import QRCode from "react-qr-code";
 import { useState, useEffect, useRef, useCallback, useMemo } from "react";
 import { useTranslation } from 'react-i18next';
 import { motion, AnimatePresence } from "motion/react";
-import { loadIdentity, decodeChildLinkPayload, setKindStatus } from "@/app/auth/identity";
+import { loadIdentity, decodeChildLinkPayload, setKindStatus, getSigningKey } from "@/app/auth/identity";
+import { signData } from "@/app/auth/crypto";
 import { createSharePayload, encodePayload, decodePayload, type ContactSharePayload } from "@/app/auth/share";
 import { saveContact, isNonceUsed, markNonceUsed, type StoredContact } from "@/app/auth/contacts";
 import { saveFsk, type FskStatus } from "@/app/auth/fsk";
@@ -261,10 +262,18 @@ export default function QRCodeScreen({ onBack, initialMode = "display", onOpenPr
       };
       saveFsk(fskUpdate);
       try {
+        const ts = new Date().toISOString();
+        const sig = await signData(getSigningKey(identity), identity.aregolandId + 'child_link' + scanResult.parentId + ts);
         await fetch('/child-link', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ child_id: identity.aregolandId, parent_id: scanResult.parentId }),
+          body: JSON.stringify({
+            child_id: identity.aregolandId,
+            parent_id: scanResult.parentId,
+            child_public_key_jwk: identity.publicKeyJwk,
+            signature: sig,
+            timestamp: ts,
+          }),
         });
       } catch {
         // Server nicht erreichbar — lokaler Status bleibt gesetzt
