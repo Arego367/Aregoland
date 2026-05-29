@@ -25,6 +25,7 @@ import { getContactNote, saveContactNote } from "@/app/lib/contact-notes";
 import type { Contact } from "@/app/types";
 import { loadIdentity } from "@/app/auth/identity";
 import { getGroupSettings } from "@/app/lib/menschen-groups";
+import { getSharedContactProfile } from "@/app/lib/shared-contact-profiles";
 import data from '@emoji-mart/data';
 import Picker from '@emoji-mart/react';
 import StatusDot from './StatusDot';
@@ -308,6 +309,22 @@ export default function ChatScreen({
     window.addEventListener('aregoland-group-members-changed', refresh);
     return () => window.removeEventListener('aregoland-group-members-changed', refresh);
   }, [isGroup, chatId]);
+
+  // 68: Chat-Kopf nutzt dieselbe geteilte Profil-Quelle wie das Kontakt-Detail
+  // (63a/63c) — Name, Bild und Status-Text aus getSharedContactProfile, Fallback
+  // auf den lokalen Snapshot (chatName/chatAvatar). Nur für Einzelkontakte.
+  const sharedProfile = useMemo(
+    () => (isGroup ? null : getSharedContactProfile(chatId)),
+    [isGroup, chatId],
+  );
+  const displayName = sharedProfile?.displayName || chatName;
+  const displayAvatar = sharedProfile?.avatarBase64 || chatAvatar;
+  const sharedStatus = sharedProfile?.status?.trim() || undefined;
+  // Den blanken online/offline-Text ersetzt der geteilte Status, wenn einer da
+  // ist (Aufgabe 68, Variante a). Verbindungs-/Sicherheits-Hinweise gehen vor.
+  const presenceOrStatus =
+    sharedStatus ??
+    (isContactOnline === undefined ? '' : isContactOnline ? t('common.online') : t('common.offline'));
 
   // ── Sprachnachricht ─────────────────────────────────────────────────────────
   const [isRecording, setIsRecording] = useState(false);
@@ -915,7 +932,7 @@ export default function ChatScreen({
           >
             <div className="relative">
               <div className="w-10 h-10 rounded-full overflow-hidden border border-gray-700">
-                <ImageWithFallback src={chatAvatar} alt={chatName} className="w-full h-full object-cover" />
+                <ImageWithFallback src={displayAvatar} alt={displayName} className="w-full h-full object-cover" />
               </div>
               {!isGroup && isContactOnline !== undefined && (
                 <StatusDot
@@ -927,7 +944,7 @@ export default function ChatScreen({
             </div>
             <div>
               <div className="flex items-center gap-2">
-                <h2 className="text-base font-bold text-white leading-tight">{chatName}</h2>
+                <h2 className="text-base font-bold text-white leading-tight">{displayName}</h2>
                 <P2PBadge status={p2pStatus} error={p2pError} />
               </div>
               <p className="text-xs text-gray-400">
@@ -935,13 +952,12 @@ export default function ChatScreen({
                   ? t('chat.groupMembers', { n: groupMemberCount, defaultValue: `${groupMemberCount} Mitglieder · tippen für Profil` })
                   : p2pStatus === 'connected'
                   ? t('chat.p2pEncrypted')
-                  : p2pStatus === 'waiting'
-                  ? isContactOnline === undefined ? '' : isContactOnline ? t('common.online') : t('common.offline')
                   : p2pStatus === 'handshake'
                   ? t('chat.connectingP2P')
                   : p2pStatus === 'error'
                   ? (p2pError ?? t('chat.signalingUnreachable'))
-                  : isContactOnline === undefined ? '' : isContactOnline ? t('common.online') : t('common.offline')}
+                  /* waiting / connecting / disconnected: geteilter Status statt blankem online/offline */
+                  : presenceOrStatus}
               </p>
             </div>
           </div>
