@@ -1,6 +1,6 @@
 /** Menschen-Aktivitätsmodell — vereinte Liste aus Chats, Anruf-Log und Kontakten (siehe Aufgabe 1021a). */
 
-import { loadContacts } from "@/app/auth/contacts";
+import { loadContacts, loadBlocked } from "@/app/auth/contacts";
 import { loadCallLog, getCallsSeenAt, type CallLogEntry } from "@/app/lib/calls";
 import { loadPersistedChats, type PersistedChat } from "@/app/lib/chats";
 import { filterEntriesForChildLock } from "@/app/lib/child-lock";
@@ -157,6 +157,15 @@ export function buildMenschenEntries(): MenschenEntry[] {
   // Floating-Räume aus Pro-Raum-Setting (siehe Aufgabe 1021h) hinzufügen.
   for (const room of loadFloatingRoomEntries()) {
     byId.set(room.id, room);
+  }
+
+  // 293: Blockierte Einträge dauerhaft aus der Liste filtern. Der Block-Speicher
+  // (aregoland_blocked) wird im P2P-Receiver schon für eingehende Pakete genutzt
+  // — ohne diesen Filter taucht der blockierte Kontakt beim Neuaufbau aber wieder
+  // auf (Belästigungs-Schutz, besonders für Kind-Konten relevant).
+  const blocked = new Set(loadBlocked());
+  if (blocked.size) {
+    for (const id of blocked) byId.delete(id);
   }
 
   return Array.from(byId.values());
