@@ -1,7 +1,7 @@
 import { useState, useMemo, useEffect } from "react";
 import { Shield, Check, Eye, EyeOff, Users, MapPin, Phone, Link as LinkIcon, Ban, Clock, Baby, Trash2, X, DoorOpen, HardDrive, Loader2 } from "lucide-react";
 import { motion, AnimatePresence } from "motion/react";
-import { loadIdentity } from "@/app/auth/identity";
+import { loadIdentity, signDirectoryRegistration } from "@/app/auth/identity";
 import { loadBlocked, unblockContact, loadContacts } from "@/app/auth/contacts";
 import { markMyProfileDeleted } from "@/app/lib/shared-contact-profiles";
 import { loadUnknownPolicy, setUnknownPolicy, type UnknownPolicy } from "@/app/lib/menschen-unknown";
@@ -47,7 +47,11 @@ function loadTabs(): { id: string; label: string }[] {
 async function directoryRegister(aregolandId: string, displayName: string): Promise<boolean> {
   try {
     const profile = JSON.parse(localStorage.getItem("aregoland_profile") ?? "{}");
-    const id = JSON.parse(localStorage.getItem("aregoland_identity") ?? "{}");
+    const identity = loadIdentity();
+    if (!identity) return false;
+    // Aufgabe 282: Eintrag mit Eigentümer-Nachweis signieren — der Server lehnt
+    // unsignierte/fremde Verzeichnis-Einträge sonst ab (Identitäts-Übernahme).
+    const { signature, timestamp } = await signDirectoryRegistration(identity);
     const res = await fetch("/directory", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -57,7 +61,9 @@ async function directoryRegister(aregolandId: string, displayName: string): Prom
         firstName: profile.firstName ?? "",
         lastName: profile.lastName ?? "",
         nickname: profile.nickname ?? "",
-        publicKeyJwk: id.publicKeyJwk ?? null,
+        publicKeyJwk: identity.publicKeyJwk ?? null,
+        signature,
+        timestamp,
       }),
     });
     if (res.ok) localStorage.setItem("aregoland_directory_last_heartbeat", new Date().toISOString());

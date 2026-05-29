@@ -101,6 +101,21 @@ export async function buildWhoamiUrl(identity: UserIdentity): Promise<string> {
 }
 
 /**
+ * Aufgabe 282: Signiert eine POST /directory-Registrierung als Inhaber der ID.
+ * Der Server trägt einen Verzeichnis-Eintrag nur noch gegen diesen Nachweis ein
+ * (Signatur über `<id>directory<ts>`), sonst könnte jeder für eine fremde ID
+ * einen Public-Key eintragen/überschreiben. Wirft, wenn das Signieren fehlschlägt
+ * (z.B. WebAuthn-Touch abgebrochen) — der Caller behandelt das als Fehlschlag.
+ */
+export async function signDirectoryRegistration(
+  identity: UserIdentity,
+): Promise<{ signature: string; timestamp: string }> {
+  const timestamp = new Date().toISOString();
+  const signature = await signData(getSigningKey(identity), identity.aregolandId + 'directory' + timestamp);
+  return { signature, timestamp };
+}
+
+/**
  * Auto-Detect: Soll auf diesem Gerät der Android-Keystore-Pfad genutzt werden?
  * Auf der Android-Hülle ist Hardware-Pfad immer Default (kein opt-in nötig);
  * im Browser/PWA bleibt es Software, WebAuthn ist dort opt-in (Sub a).

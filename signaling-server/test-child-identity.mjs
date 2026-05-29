@@ -51,6 +51,22 @@ export async function signChildLink(childIdentity, parentId) {
   };
 }
 
+// Aufgabe 282: Liefert den fertigen Body für POST /directory mit gültiger
+// Inhaber-Signatur. Spiegelbild von signDirectoryRegistration im Client
+// (src/app/auth/identity.ts): Signatur über `<id>directory<ts>`.
+export async function signDirectory(identity, extra = {}) {
+  const timestamp = new Date().toISOString();
+  const data = identity.id + 'directory' + timestamp;
+  const sig = await subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, identity.priv, new TextEncoder().encode(data));
+  return {
+    aregolandId: identity.id,
+    publicKeyJwk: identity.jwk,
+    signature: Buffer.from(sig).toString('base64'),
+    timestamp,
+    ...extra,
+  };
+}
+
 // Aufgabe 284: Liefert den fertigen Body für POST /fsk/eudi-upgrade mit
 // gültiger Kontoinhaber-Signatur. Spiegelbild des Clients (FskTab.tsx).
 export async function signEudiUpgrade(identity, verifiedAge) {

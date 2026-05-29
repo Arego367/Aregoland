@@ -14257,7 +14257,7 @@ const server = createServer(async (req, res) => {
   if (req.method === 'POST' && req.url === '/directory') {
     try {
       const body = await readBody(req);
-      const { aregolandId, displayName, firstName, lastName, nickname, publicKeyJwk } = JSON.parse(body);
+      const { aregolandId, displayName, firstName, lastName, nickname, publicKeyJwk, signature, timestamp } = JSON.parse(body);
       if (!aregolandId) {
         res.writeHead(400, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'aregolandId erforderlich' }));
@@ -14278,6 +14278,50 @@ const server = createServer(async (req, res) => {
           res.end(JSON.stringify({ error: 'child_not_discoverable' }));
           return;
         }
+      }
+      // Aufgabe 282: Eigentümer-Nachweis. Ohne ihn konnte JEDER für eine fremde
+      // Aregoland-ID einen Public-Key eintragen/überschreiben → Identitäts-
+      // Übernahme (Signieren als das Opfer) und Lockout (WS-Klon-Erkennung
+      // 18332 schlägt danach beim echten Eigentümer an). Wie bei /child-link (281)
+      // und /whoami (280): Signatur über `<id>directory<ts>`, geprüft gegen den
+      // Verzeichnis-Schlüssel ODER — beim Erst-Eintrag, wenn noch keiner liegt —
+      // gegen den mitgelieferten Public-Key, dessen Fingerabdruck die ID ergibt.
+      if (!signature || !timestamp) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'auth_required', message: 'signature und timestamp erforderlich' }));
+        return;
+      }
+      const dirTsAge = Math.abs(Date.now() - new Date(timestamp).getTime());
+      if (!Number.isFinite(dirTsAge) || dirTsAge > 5 * 60 * 1000) {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'timestamp_expired' }));
+        return;
+      }
+      // Ein mitgelieferter Public-Key MUSS zur ID hashen — so bleibt der
+      // Verzeichnis-Schlüssel selbst-zertifizierend und kann nie auf einen
+      // fremden Key umgebogen werden.
+      if (publicKeyJwk) {
+        let derivedDirId = null;
+        try { derivedDirId = await deriveAregolandIdFromJwk(publicKeyJwk); } catch { derivedDirId = null; }
+        if (derivedDirId !== aregolandId) {
+          res.writeHead(403, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({ error: 'key_id_mismatch', message: 'Public-Key gehört nicht zu dieser Aregoland-ID' }));
+          return;
+        }
+      }
+      const dirDataToVerify = aregolandId + 'directory' + timestamp;
+      const existingDirKey = db.exec(`SELECT public_key_jwk FROM user_directory WHERE aregoland_id = ?`, [aregolandId]);
+      const hasDirKey = existingDirKey.length && existingDirKey[0].values.length && existingDirKey[0].values[0][0];
+      let dirValid = false;
+      if (publicKeyJwk) {
+        dirValid = await verifyEcdsaSignatureWithJwk(publicKeyJwk, signature, dirDataToVerify);
+      } else if (hasDirKey) {
+        dirValid = await verifyEcdsaSignature(aregolandId, signature, dirDataToVerify);
+      }
+      if (!dirValid) {
+        res.writeHead(403, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'invalid_signature', message: 'Verzeichnis-Eintrag nicht vom Inhaber autorisiert' }));
+        return;
       }
       db.run(
         `INSERT INTO user_directory (aregoland_id, display_name, first_name, last_name, nickname, public_key_jwk, updated_at)

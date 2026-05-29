@@ -1,0 +1,160 @@
+// Sicherheits-Regression Aufgabe 282 — POST /directory verlangt einen
+// Eigentümer-Nachweis (Signatur über `<id>directory<ts>`).
+//
+// Angriff (vorher live ausnutzbar): POST /directory hatte KEINE Auth — jeder
+// konnte für eine fremde Aregoland-ID einen Public-Key eintragen/überschreiben
+// → Identitäts-Übernahme (Signieren als das Opfer) und Lockout (die WS-Klon-
+// Erkennung schlägt danach beim echten Eigentümer an). Jetzt blockiert:
+//   1. Ohne Signatur/Timestamp                                  → 401 auth_required.
+//   2. Public-Key passt nicht zur aregolandId                   → 403 key_id_mismatch.
+//   3. Echter Opfer-Key, aber mit fremdem Private-Key signiert  → 403 invalid_signature.
+//   4. Abgelaufener Timestamp                                    → 400 timestamp_expired.
+//   5. Gültige, vom Inhaber signierte Registrierung             → 200, Key liegt im Verzeichnis.
+//   6. Update ohne neuen Key, gegen den Verzeichnis-Key signiert → 200.
+//   7. Fremder kann einen bestehenden Eintrag NICHT überschreiben (Key bleibt).
+//
+// Lauf: node signaling-server/directory-auth.smoke.mjs
+
+import { spawn } from 'child_process';
+import { unlinkSync, existsSync } from 'fs';
+import { fileURLToPath } from 'url';
+import { dirname, resolve } from 'path';
+import { webcrypto } from 'crypto';
+import { makeIdentity, signDirectory } from './test-child-identity.mjs';
+
+const { subtle } = webcrypto;
+const __dirname = dirname(fileURLToPath(import.meta.url));
+const TEST_DB = '/tmp/aregoland-directory-auth-smoke.db';
+const TEST_PORT = '33890';
+const BASE = `http://127.0.0.1:${TEST_PORT}`;
+
+for (const p of [TEST_DB, TEST_DB + '-wal', TEST_DB + '-shm']) {
+  try { if (existsSync(p)) unlinkSync(p); } catch {}
+}
+
+const child = spawn(process.execPath, [resolve(__dirname, 'server.js')], {
+  env: { ...process.env, DB_PATH: TEST_DB, PORT: TEST_PORT, NODE_ENV: 'test', S3_BUCKET: '' },
+  stdio: ['ignore', 'pipe', 'pipe'],
+});
+const childOutput = [];
+child.stdout.on('data', (b) => childOutput.push(['out', b.toString()]));
+child.stderr.on('data', (b) => childOutput.push(['err', b.toString()]));
+
+async function waitForReady(timeoutMs = 8000) {
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    try { const r = await fetch(`${BASE}/api/health`); if (r.ok) return; } catch {}
+    await new Promise((r) => setTimeout(r, 100));
+  }
+  throw new Error('server not ready');
+}
+function assertEq(a, e, label) {
+  if (a !== e) throw new Error(`FAIL ${label}: expected ${JSON.stringify(e)}, got ${JSON.stringify(a)}`);
+  console.log(`  ok: ${label} = ${JSON.stringify(a)}`);
+}
+async function post(body) {
+  const r = await fetch(`${BASE}/directory`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
+  });
+  return { status: r.status, json: await r.json().catch(() => null) };
+}
+async function getPublicKey(id) {
+  const r = await fetch(`${BASE}/directory/public-key?aregoland_id=${encodeURIComponent(id)}`);
+  return { status: r.status, json: await r.json().catch(() => null) };
+}
+
+let failed = false;
+try {
+  await waitForReady();
+  console.log('server ready');
+
+  const victim = await makeIdentity();   // ehrlicher Nutzer, dessen ID öffentlich ist
+  const attacker = await makeIdentity();  // will den Verzeichnis-Key des Opfers kapern
+
+  // 1) Roher Angriff von früher: nur IDs/Key, kein Nachweis → 401.
+  const r1 = await post({ aregolandId: victim.id, displayName: 'Opfer', publicKeyJwk: victim.jwk });
+  assertEq(r1.status, 401, '1 unsignierter Eintrag abgelehnt');
+  assertEq(r1.json?.error, 'auth_required', '1 Fehler');
+
+  // 2) Angreifer legt EIGENEN Key bei, behauptet aber die Opfer-ID → 403.
+  const ts2 = new Date().toISOString();
+  const sig2 = await subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, attacker.priv,
+    new TextEncoder().encode(victim.id + 'directory' + ts2));
+  const r2 = await post({
+    aregolandId: victim.id, displayName: 'Hijack', publicKeyJwk: attacker.jwk,
+    signature: Buffer.from(sig2).toString('base64'), timestamp: ts2,
+  });
+  assertEq(r2.status, 403, '2 fremder Public-Key Status');
+  assertEq(r2.json?.error, 'key_id_mismatch', '2 fremder Public-Key Fehler');
+
+  // 3) Angreifer legt den ECHTEN Opfer-Key bei, signiert aber mit eigenem
+  //    Private-Key (hat den privaten Schlüssel des Opfers nicht) → 403.
+  const ts3 = new Date().toISOString();
+  const sig3 = await subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, attacker.priv,
+    new TextEncoder().encode(victim.id + 'directory' + ts3));
+  const r3 = await post({
+    aregolandId: victim.id, displayName: 'Hijack', publicKeyJwk: victim.jwk,
+    signature: Buffer.from(sig3).toString('base64'), timestamp: ts3,
+  });
+  assertEq(r3.status, 403, '3 fremde Signatur Status');
+  assertEq(r3.json?.error, 'invalid_signature', '3 fremde Signatur Fehler');
+
+  // 4) Gültige Signatur, aber Timestamp 10 Minuten alt → 400.
+  const staleTs = new Date(Date.now() - 10 * 60 * 1000).toISOString();
+  const staleSig = await subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, victim.priv,
+    new TextEncoder().encode(victim.id + 'directory' + staleTs));
+  const r4 = await post({
+    aregolandId: victim.id, displayName: 'Opfer', publicKeyJwk: victim.jwk,
+    signature: Buffer.from(staleSig).toString('base64'), timestamp: staleTs,
+  });
+  assertEq(r4.status, 400, '4 abgelaufener Timestamp Status');
+  assertEq(r4.json?.error, 'timestamp_expired', '4 abgelaufener Timestamp Fehler');
+
+  // 4b) Bis hier darf KEIN Eintrag fürs Opfer entstanden sein.
+  const before = await getPublicKey(victim.id);
+  assertEq(before.status, 404, '4b Opfer hat nach Angriffen KEINEN Eintrag');
+
+  // 5) Echte, vom Inhaber signierte Registrierung → 200, Key liegt im Verzeichnis.
+  const r5 = await post(await signDirectory(victim, { displayName: 'Opfer' }));
+  assertEq(r5.status, 200, '5 gültige Registrierung Status');
+  assertEq(r5.json?.ok, true, '5 gültige Registrierung ok');
+  const stored = await getPublicKey(victim.id);
+  assertEq(stored.status, 200, '5 Key liegt im Verzeichnis');
+  assertEq(stored.json?.public_key_jwk?.x, victim.jwk.x, '5 gespeicherter Key ist der ECHTE Opfer-Key');
+
+  // 6) Folge-Update OHNE neuen Key, gegen den Verzeichnis-Key signiert → 200.
+  const ts6 = new Date().toISOString();
+  const sig6 = await subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, victim.priv,
+    new TextEncoder().encode(victim.id + 'directory' + ts6));
+  const r6 = await post({
+    aregolandId: victim.id, displayName: 'Opfer neu',
+    signature: Buffer.from(sig6).toString('base64'), timestamp: ts6,
+  });
+  assertEq(r6.status, 200, '6 Update ohne Key gegen Verzeichnis-Key Status');
+
+  // 7) Angreifer versucht jetzt den BESTEHENDEN Eintrag zu überschreiben — mit
+  //    eigenem Key (key_id_mismatch) bzw. ohne Key (kann nicht gegen den
+  //    Verzeichnis-Key signieren). Der Opfer-Key bleibt unverändert.
+  const ts7 = new Date().toISOString();
+  const sig7 = await subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, attacker.priv,
+    new TextEncoder().encode(victim.id + 'directory' + ts7));
+  const r7 = await post({
+    aregolandId: victim.id, displayName: 'Hijack',
+    signature: Buffer.from(sig7).toString('base64'), timestamp: ts7,
+  });
+  assertEq(r7.status, 403, '7 fremde Überschreibung abgelehnt');
+  const after = await getPublicKey(victim.id);
+  assertEq(after.json?.public_key_jwk?.x, victim.jwk.x, '7 Verzeichnis-Key bleibt der ECHTE Opfer-Key');
+
+  console.log('\nALL PASS');
+} catch (e) {
+  failed = true;
+  console.error('\n' + (e?.message || e));
+  for (const [s, l] of childOutput.slice(-20)) console.error(`[${s}] ${l.trimEnd()}`);
+} finally {
+  child.kill('SIGKILL');
+  for (const p of [TEST_DB, TEST_DB + '-wal', TEST_DB + '-shm']) {
+    try { if (existsSync(p)) unlinkSync(p); } catch {}
+  }
+  process.exit(failed ? 1 : 0);
+}
