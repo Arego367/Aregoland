@@ -293,12 +293,27 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
         if (data?.guardian_settings_allowed !== undefined) setChildVerwalterEinstellungenErlaubt(!!data.guardian_settings_allowed);
         const guardianIds = [data?.guardian_1, data?.guardian_2].filter(Boolean) as string[];
         if (guardianIds.length > 0) {
-          Promise.all(guardianIds.map(vid =>
-            fetch(`/child-settings/${encodeURIComponent(vid)}`)
-              .then(r => r.ok ? r.json() : null)
-              .then(d => d ? { id: vid, name: [d.firstName, d.lastName].filter(Boolean).join(' ') || d.displayName || vid } : { id: vid, name: vid })
-              .catch(() => ({ id: vid, name: vid }))
-          )).then(names => setVerwalterNames(names));
+          // Aufgabe 285: /child-settings/:id gibt Profildaten nur noch signiert
+          // heraus. Das Kind weist sich aus, der Server liefert den Namen seines
+          // Verwalters (Ziel ist ein Verwalter des Anfragenden).
+          Promise.all(guardianIds.map(async vid => {
+            try {
+              const ts = new Date().toISOString();
+              const sig = await signData(getSigningKey(identity!), vid + 'child_settings' + ts);
+              const params = new URLSearchParams({
+                requester_id: identity!.aregolandId,
+                signature: sig,
+                timestamp: ts,
+              });
+              const r = await fetch(`/child-settings/${encodeURIComponent(vid)}?${params.toString()}`);
+              const d = r.ok ? await r.json() : null;
+              return d
+                ? { id: vid, name: [d.firstName, d.lastName].filter(Boolean).join(' ') || d.displayName || vid }
+                : { id: vid, name: vid };
+            } catch {
+              return { id: vid, name: vid };
+            }
+          })).then(names => setVerwalterNames(names));
         }
       })
       .catch(() => {});

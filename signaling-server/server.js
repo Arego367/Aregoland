@@ -14424,10 +14424,22 @@ const server = createServer(async (req, res) => {
         return;
       }
       const like = `%${q}%`;
+      // Aufgabe 285: Kinder-/verwaltete Konten dürfen nie im öffentlichen
+      // Verzeichnis auffindbar sein (Doku 2.5.2). Die Registrierung blockt sie
+      // bereits (1186d), aber Konten, die vor diesem Riegel eingetragen wurden
+      // oder über interne Schreibpfade (Profil-Update, WS-Auth) in
+      // user_directory landen, müssen lese-seitig ausgeschlossen werden. Ein
+      // Konto gilt als Kind, sobald ein Verwalter gesetzt ist — exakt dieselbe
+      // Definition wie der Registrierungs-Riegel.
       const rows = db.exec(
         `SELECT aregoland_id, display_name, first_name, last_name, nickname
          FROM user_directory
-         WHERE aregoland_id LIKE ? OR display_name LIKE ? OR first_name LIKE ? OR last_name LIKE ? OR nickname LIKE ?
+         WHERE (aregoland_id LIKE ? OR display_name LIKE ? OR first_name LIKE ? OR last_name LIKE ? OR nickname LIKE ?)
+           AND aregoland_id NOT IN (
+             SELECT aregoland_id FROM user_auth
+             WHERE (guardian_1 IS NOT NULL AND guardian_1 != '')
+                OR (guardian_2 IS NOT NULL AND guardian_2 != '')
+           )
          LIMIT 20`,
         [like, like, like, like, like]
       );
@@ -16127,10 +16139,34 @@ const server = createServer(async (req, res) => {
   }
 
   // ── GET /child-settings/:child_id — Kind-Einstellungen abrufen ─────────────
-  const childSettingsGet = req.method === 'GET' && req.url?.match(/^\/child-settings\/(.+)$/);
+  // Aufgabe 285: Sensible Kind-Daten (Klarname, Verwalter-Beziehung, FSK-Stufe)
+  // nur an authentifizierte Berechtigte herausgeben. Signatur über
+  // `<targetId>child_settings<ts>`, geprüft gegen den Verzeichnis-Schlüssel des
+  // Anfragenden (analog 79/280/281). Pfad strikt einsegmentig matchen (über
+  // URL.pathname, ohne Query), damit die /audit-, /pending-, /export-Unterrouten
+  // hier nicht greifen.
+  const childSettingsGetUrl = req.method === 'GET'
+    ? new URL(req.url, `http://${req.headers.host}`)
+    : null;
+  const childSettingsGet = childSettingsGetUrl?.pathname.match(/^\/child-settings\/([^/]+)$/);
   if (childSettingsGet) {
     try {
       const childId = decodeURIComponent(childSettingsGet[1]);
+      const requesterId = childSettingsGetUrl.searchParams.get('requester_id');
+      const sig = childSettingsGetUrl.searchParams.get('signature');
+      const ts = childSettingsGetUrl.searchParams.get('timestamp');
+      if (!requesterId || !sig || !ts) {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'requester_id, signature, timestamp erforderlich' }));
+        return;
+      }
+      // ECDSA-Signaturverifikation des Anfragenden
+      const valid = await verifyEcdsaSignature(requesterId, sig, childId + 'child_settings' + ts);
+      if (!valid) {
+        res.writeHead(403, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'invalid_signature' }));
+        return;
+      }
       const rows = db.exec(`SELECT fsk_stufe, nickname_self_edit, guardian_1, guardian_2, guardian_settings_allowed, calls_enabled, max_call_participants FROM user_auth WHERE aregoland_id = ?`, [childId]);
       if (!rows.length || !rows[0].values.length) {
         res.writeHead(404, { 'Content-Type': 'application/json' });
@@ -16138,6 +16174,24 @@ const server = createServer(async (req, res) => {
         return;
       }
       const [fsk_stufe, nickname_self_edit, v1, v2, einstellungen_erlaubt, calls_enabled, max_call_participants] = rows[0].values[0];
+      // Zugriffsprüfung: Inhaber selbst, Verwalter des Ziels, ODER ein Kind,
+      // dessen Verwalter das Ziel ist (FamilyTab zeigt dem Kind den
+      // Verwalter-Namen — Ziel ist dann ein Verwalter des Anfragenden).
+      const isSelf = requesterId === childId;
+      const isVerwalter = isGuardianMatch(requesterId, v1, v2);
+      let isTargetMyVerwalter = false;
+      if (!isSelf && !isVerwalter) {
+        const reqRows = db.exec(`SELECT guardian_1, guardian_2 FROM user_auth WHERE aregoland_id = ?`, [requesterId]);
+        if (reqRows.length && reqRows[0].values.length) {
+          const [rg1, rg2] = reqRows[0].values[0];
+          isTargetMyVerwalter = isGuardianMatch(childId, rg1, rg2);
+        }
+      }
+      if (!isSelf && !isVerwalter && !isTargetMyVerwalter) {
+        res.writeHead(403, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'access_denied' }));
+        return;
+      }
       // Profil-Daten aus user_directory laden
       const dirRows = db.exec(`SELECT first_name, last_name, nickname, display_name FROM user_directory WHERE aregoland_id = ?`, [childId]);
       const dir = dirRows.length && dirRows[0].values.length ? dirRows[0].values[0] : ['', '', '', ''];
