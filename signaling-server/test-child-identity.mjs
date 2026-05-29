@@ -92,3 +92,38 @@ export async function signEudiUpgrade(identity, verifiedAge) {
     timestamp,
   };
 }
+
+// Aufgabe 289: Liefert den fertigen Body für POST /eudi/register mit gültiger
+// Inhaber-Signatur. Spiegelbild von signEudiRegistration im Client
+// (src/app/auth/identity.ts): Signatur über `<id>eudi_register<hash><ts>`.
+export async function signEudiRegister(identity, eudiHash, extra = {}) {
+  const timestamp = new Date().toISOString();
+  const data = identity.id + 'eudi_register' + eudiHash + timestamp;
+  const sig = await subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, identity.priv, new TextEncoder().encode(data));
+  return {
+    aregoland_id: identity.id,
+    eudi_hash: eudiHash,
+    public_key_jwk: identity.jwk,
+    signature: Buffer.from(sig).toString('base64'),
+    timestamp,
+    ...extra,
+  };
+}
+
+// Aufgabe 289: Liefert den fertigen Body für POST /identity/link mit gültiger
+// Geräte-Inhaber-Signatur. Spiegelbild von signIdentityLink im Client
+// (src/app/auth/identity.ts): Signatur über `<id>identity_link<hash><ts>`.
+// Das verknüpfte Gerät signiert seine eigene Verknüpfung.
+export async function signIdentityLink(identity, eudiHash, extra = {}) {
+  const timestamp = new Date().toISOString();
+  const data = identity.id + 'identity_link' + eudiHash + timestamp;
+  const sig = await subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, identity.priv, new TextEncoder().encode(data));
+  return {
+    eudi_hash: eudiHash,
+    aregoland_id: identity.id,
+    public_key_jwk: identity.jwk,
+    signature: Buffer.from(sig).toString('base64'),
+    timestamp,
+    ...extra,
+  };
+}

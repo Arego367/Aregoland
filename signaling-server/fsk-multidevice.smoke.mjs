@@ -14,7 +14,7 @@ import { unlinkSync, existsSync } from 'fs';
 import { fileURLToPath } from 'url';
 import { dirname, resolve } from 'path';
 import { WebSocket } from 'ws';
-import { makeIdentity, signEudiUpgrade } from './test-child-identity.mjs';
+import { makeIdentity, signEudiUpgrade, signIdentityLink } from './test-child-identity.mjs';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const TEST_DB = '/tmp/aregoland-fsk-multidevice-smoke.db';
@@ -81,16 +81,18 @@ try {
   console.log('server ready');
 
   // A ist das hochstufende Gerät und muss die /fsk/eudi-upgrade-Anfrage
-  // signieren (Aufgabe 284) — daher eine echte selbst-zertifizierende
-  // Identität, deren Fingerabdruck die Aregoland-ID ist. B signiert nie.
+  // signieren (Aufgabe 284). Beide Geräte müssen ihre eigene /identity/link-
+  // Verknüpfung signieren (Aufgabe 289) — daher echte selbst-zertifizierende
+  // Identitäten, deren Fingerabdruck die Aregoland-ID ist.
   const aIdentity = await makeIdentity();
+  const bIdentity = await makeIdentity();
   const A = aIdentity.id;
-  const B = 'are-device-b-36';
+  const B = bIdentity.id;
 
-  // Beide Geräte unter denselben EUDI-Hash verknüpfen.
-  const linkA = await post('/identity/link', { eudi_hash: EUDI, aregoland_id: A, device_name: 'Gerät A' });
+  // Beide Geräte unter denselben EUDI-Hash verknüpfen (jedes signiert selbst).
+  const linkA = await post('/identity/link', await signIdentityLink(aIdentity, EUDI, { device_name: 'Gerät A' }));
   assertEq(linkA.status, 200, 'link A status');
-  const linkB = await post('/identity/link', { eudi_hash: EUDI, aregoland_id: B, device_name: 'Gerät B' });
+  const linkB = await post('/identity/link', await signIdentityLink(bIdentity, EUDI, { device_name: 'Gerät B' }));
   assertEq(linkB.status, 200, 'link B status');
 
   // Beide online, beide auf FSK 6.

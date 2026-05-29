@@ -16383,7 +16383,7 @@ const server = createServer(async (req, res) => {
   if (req.method === 'POST' && req.url === '/eudi/register') {
     try {
       const body = await readBody(req);
-      const { aregoland_id, eudi_hash, attestation, key_material, hardware_security_level } = JSON.parse(body);
+      const { aregoland_id, eudi_hash, attestation, key_material, hardware_security_level, signature, timestamp, public_key_jwk } = JSON.parse(body);
       if (!aregoland_id || !eudi_hash) {
         res.writeHead(400, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'aregoland_id und eudi_hash erforderlich' }));
@@ -16396,6 +16396,52 @@ const server = createServer(async (req, res) => {
         return;
       }
       const normalized = eudi_hash.trim();
+      // Aufgabe 289: Eigentümer-Nachweis. Ohne ihn konnte JEDER, der eine fremde
+      // Aregoland-ID kennt, einen EUDI-Hash-Eintrag für diese ID setzen/überschreiben
+      // → fremde ID an den eigenen EUDI-Hash binden. Gleiche Mechanik wie
+      // /child-link (281), /fsk/eudi-upgrade (284) und /directory (282): Signatur
+      // über `<id>eudi_register<hash><ts>`, geprüft gegen den Verzeichnis-Schlüssel
+      // ODER — wenn keiner existiert — gegen den mitgelieferten Public-Key, dessen
+      // Fingerabdruck die ID ergeben muss (selbst-zertifizierend). Der Hash ist in
+      // den signierten Daten gebunden, damit eine Signatur nicht auf einen anderen
+      // Hash umgehängt werden kann.
+      if (!signature || !timestamp) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'auth_required', message: 'signature und timestamp erforderlich' }));
+        return;
+      }
+      const regTsAge = Math.abs(Date.now() - new Date(timestamp).getTime());
+      if (!Number.isFinite(regTsAge) || regTsAge > 5 * 60 * 1000) {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'timestamp_expired' }));
+        return;
+      }
+      const regDataToVerify = aregoland_id + 'eudi_register' + normalized + timestamp;
+      const regDirRows = db.exec(`SELECT public_key_jwk FROM user_directory WHERE aregoland_id = ?`, [aregoland_id]);
+      const regDirKey = (regDirRows.length && regDirRows[0].values.length) ? regDirRows[0].values[0][0] : null;
+      let regValid = false;
+      if (regDirKey) {
+        regValid = await verifyEcdsaSignature(aregoland_id, signature, regDataToVerify);
+      } else {
+        if (!public_key_jwk) {
+          res.writeHead(400, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({ error: 'public_key_jwk erforderlich', message: 'Kein Verzeichnis-Eintrag — Public-Key muss mitgeliefert werden' }));
+          return;
+        }
+        let regDerivedId = null;
+        try { regDerivedId = await deriveAregolandIdFromJwk(public_key_jwk); } catch { regDerivedId = null; }
+        if (regDerivedId !== aregoland_id) {
+          res.writeHead(403, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({ error: 'key_id_mismatch', message: 'Public-Key gehört nicht zu dieser Aregoland-ID' }));
+          return;
+        }
+        regValid = await verifyEcdsaSignatureWithJwk(public_key_jwk, signature, regDataToVerify);
+      }
+      if (!regValid) {
+        res.writeHead(403, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'invalid_signature', message: 'EUDI-Registrierung nicht vom Inhaber autorisiert' }));
+        return;
+      }
 
       // Prüfen ob dieser Hash bereits einem anderen Nutzer zugeordnet ist
       const existing = db.exec(
@@ -16612,7 +16658,7 @@ const server = createServer(async (req, res) => {
   if (req.method === 'POST' && req.url === '/identity/link') {
     try {
       const body = await readBody(req);
-      const { eudi_hash, aregoland_id, device_name, attestation, key_material, hardware_security_level } = JSON.parse(body);
+      const { eudi_hash, aregoland_id, device_name, attestation, key_material, hardware_security_level, signature, timestamp, public_key_jwk } = JSON.parse(body);
       if (!eudi_hash || !aregoland_id) {
         res.writeHead(400, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'eudi_hash und aregoland_id erforderlich' }));
@@ -16675,6 +16721,60 @@ const server = createServer(async (req, res) => {
           touchIdentityLastSeen(normalized, id);
         }
       } else {
+        // Aufgabe 289: Eine NEUE Geräte-Verknüpfung (Insert) verlangt einen
+        // Eigentümer-Nachweis des verknüpften Geräts. Ohne ihn konnte jeder, der
+        // einen EUDI-Hash kennt, eine FREMDE Aregoland-ID (das Gerät eines anderen)
+        // unter diesen Hash hängen — oder umgekehrt sein Gerät unter einen fremden
+        // Hash. Beides = Konto-Zugriff. Das Gerät, das verknüpft wird, muss die
+        // Verknüpfung selbst signieren: `<id>identity_link<hash><ts>`. Geprüft gegen
+        // den Verzeichnis-Schlüssel ODER — Geräte-IDs stehen frisch erzeugt nie im
+        // Verzeichnis — gegen den mitgelieferten Public-Key, dessen Fingerabdruck
+        // die ID ergeben muss (selbst-zertifizierend). Der Hash ist mitsigniert,
+        // damit die Verknüpfung nicht auf einen anderen Hash umgehängt werden kann.
+        //
+        // Konto-Seite (EUDI-Hash): der Besitz des Hashes ist der Wallet-Anker —
+        // dieselbe Vertrauensgrundlage wie /eudi/recover und /identity/list, die
+        // den Hash schon als Bearer-Geheimnis behandeln. Der Idempotenz-/Umbenenn-
+        // Pfad oben (Zeile bei `existing`) bleibt unsigniert, weil dort kein neues
+        // Gerät angehängt wird (nur device_name/last_seen einer bereits verknüpften
+        // Zeile) und der Aufrufer den fremden Geräte-Schlüssel nicht besitzt.
+        if (!signature || !timestamp) {
+          res.writeHead(401, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({ error: 'auth_required', message: 'signature und timestamp erforderlich' }));
+          return;
+        }
+        const linkTsAge = Math.abs(Date.now() - new Date(timestamp).getTime());
+        if (!Number.isFinite(linkTsAge) || linkTsAge > 5 * 60 * 1000) {
+          res.writeHead(400, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({ error: 'timestamp_expired' }));
+          return;
+        }
+        const linkDataToVerify = id + 'identity_link' + normalized + timestamp;
+        const linkDirRows = db.exec(`SELECT public_key_jwk FROM user_directory WHERE aregoland_id = ?`, [id]);
+        const linkDirKey = (linkDirRows.length && linkDirRows[0].values.length) ? linkDirRows[0].values[0][0] : null;
+        let linkValid = false;
+        if (linkDirKey) {
+          linkValid = await verifyEcdsaSignature(id, signature, linkDataToVerify);
+        } else {
+          if (!public_key_jwk) {
+            res.writeHead(400, { 'Content-Type': 'application/json' });
+            res.end(JSON.stringify({ error: 'public_key_jwk erforderlich', message: 'Kein Verzeichnis-Eintrag — Public-Key muss mitgeliefert werden' }));
+            return;
+          }
+          let linkDerivedId = null;
+          try { linkDerivedId = await deriveAregolandIdFromJwk(public_key_jwk); } catch { linkDerivedId = null; }
+          if (linkDerivedId !== id) {
+            res.writeHead(403, { 'Content-Type': 'application/json' });
+            res.end(JSON.stringify({ error: 'key_id_mismatch', message: 'Public-Key gehört nicht zu dieser Aregoland-ID' }));
+            return;
+          }
+          linkValid = await verifyEcdsaSignatureWithJwk(public_key_jwk, signature, linkDataToVerify);
+        }
+        if (!linkValid) {
+          res.writeHead(403, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({ error: 'invalid_signature', message: 'Geräte-Verknüpfung nicht vom Geräte-Inhaber autorisiert' }));
+          return;
+        }
         // Erstes nicht-abgespaltenes Gerät? → primär
         const existingPrimary = db.exec(
           `SELECT 1 FROM eudi_identity_link

@@ -25,6 +25,7 @@ import { unlinkSync, existsSync } from 'fs';
 import { fileURLToPath } from 'url';
 import { dirname, resolve } from 'path';
 import { WebSocket } from 'ws';
+import { makeIdentity, signIdentityLink } from './test-child-identity.mjs';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const TEST_DB = '/tmp/aregoland-user-cloud-smoke.db';
@@ -924,24 +925,26 @@ async function run() {
   //  - DELETE der Datei räumt Replicas mit weg
 
   const EUDI = '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef';
-  // Eigene kurze IDs für den 1226a-Block — der /identity/link-Pfad ruft
-  // intern sanitizeId() auf, das auf 20 Zeichen kürzt; isLinkedUnderEudi
-  // matched dann nicht mehr mit OWNER/STRANGER (die ihrerseits zu lang sind).
-  const DEV_A = 'aid-1226a-dev-a';
-  const DEV_B = 'aid-1226a-dev-b';
-  // Owner + Stranger zur EUDI-Gruppe verknüpfen, damit der Cloud-Mode-Endpoint
-  // beide als „verknüpft" erkennt. /identity/link ist offen (kein Signatur-Zwang),
-  // genau wie auch im Bestand-Init benutzt.
+  // Echte selbst-zertifizierende Geräte-IDs für den 1226a-Block. Aufgabe 289:
+  // /identity/link verlangt beim Anhängen eines neuen Geräts eine Geräte-
+  // Signatur — also muss die ID der Fingerabdruck eines echten Schlüssels sein.
+  // Die AC-XXXX-XXXXXXXX-IDs sind kurz genug, dass sanitizeId() (kürzt auf 20)
+  // sie unverändert lässt und isLinkedUnderEudi sie wiederfindet.
+  const devAIdent = await makeIdentity();
+  const devBIdent = await makeIdentity();
+  const DEV_A = devAIdent.id;
+  const DEV_B = devBIdent.id;
+  // Beide Geräte zur EUDI-Gruppe verknüpfen — jedes signiert selbst.
   res = await fetch(`${BASE}/identity/link`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ eudi_hash: EUDI, aregoland_id: DEV_A, device_name: 'DevA' }),
+    body: JSON.stringify(await signIdentityLink(devAIdent, EUDI, { device_name: 'DevA' })),
   });
   assertEq(res.status, 200, 'EUDI link DEV_A');
   res = await fetch(`${BASE}/identity/link`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ eudi_hash: EUDI, aregoland_id: DEV_B, device_name: 'DevB' }),
+    body: JSON.stringify(await signIdentityLink(devBIdent, EUDI, { device_name: 'DevB' })),
   });
   assertEq(res.status, 200, 'EUDI link DEV_B');
 

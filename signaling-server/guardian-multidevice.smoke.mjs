@@ -15,7 +15,7 @@ import { unlinkSync, existsSync } from 'fs';
 import { fileURLToPath } from 'url';
 import { dirname, resolve } from 'path';
 import { WebSocket } from 'ws';
-import { makeChildIdentity, makeIdentity, signChildLink, signWhoamiQuery } from './test-child-identity.mjs';
+import { makeChildIdentity, makeIdentity, signChildLink, signWhoamiQuery, signIdentityLink } from './test-child-identity.mjs';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const TEST_DB = '/tmp/aregoland-guardian-multidevice-smoke.db';
@@ -90,12 +90,14 @@ try {
   const B = await makeIdentity();  // Verwalter, Gerät B (gleicher EUDI-Hash)
   const childIdent = await makeChildIdentity();
   const C = childIdent.id;       // Kind (selbst-zertifizierende ID)
-  const X = 'are-stranger-x-79'; // fremder Verwalter, anderer EUDI-Hash
+  const xIdent = await makeIdentity(); // fremder Verwalter, anderer EUDI-Hash
+  const X = xIdent.id;
 
   // Verwalter-Geräte A+B unter denselben EUDI-Hash, X unter eigenen.
-  assertEq((await post('/identity/link', { eudi_hash: EUDI_PARENT, aregoland_id: A.id, device_name: 'Gerät A' })).status, 200, 'link A status');
-  assertEq((await post('/identity/link', { eudi_hash: EUDI_PARENT, aregoland_id: B.id, device_name: 'Gerät B' })).status, 200, 'link B status');
-  assertEq((await post('/identity/link', { eudi_hash: EUDI_STRANGER, aregoland_id: X, device_name: 'Fremd X' })).status, 200, 'link X status');
+  // Aufgabe 289: jedes Gerät signiert seine eigene /identity/link-Verknüpfung.
+  assertEq((await post('/identity/link', await signIdentityLink(A, EUDI_PARENT, { device_name: 'Gerät A' }))).status, 200, 'link A status');
+  assertEq((await post('/identity/link', await signIdentityLink(B, EUDI_PARENT, { device_name: 'Gerät B' }))).status, 200, 'link B status');
+  assertEq((await post('/identity/link', await signIdentityLink(xIdent, EUDI_STRANGER, { device_name: 'Fremd X' }))).status, 200, 'link X status');
 
   // A, B und das Kind online — damit Live-Pushes ankommen.
   const devA = new Device(A.id); await devA.connect(18);

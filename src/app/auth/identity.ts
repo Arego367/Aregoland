@@ -116,6 +116,39 @@ export async function signDirectoryRegistration(
 }
 
 /**
+ * Aufgabe 289: Signiert eine POST /eudi/register-Anfrage als Inhaber der ID.
+ * Der Server bindet einen EUDI-Hash an eine Aregoland-ID nur noch gegen diesen
+ * Nachweis (Signatur über `<id>eudi_register<hash><ts>`), sonst könnte jeder für
+ * eine fremde ID einen EUDI-Hash setzen. Der Hash steckt mit in den signierten
+ * Daten, damit die Signatur nicht auf einen anderen Hash umgehängt werden kann.
+ * Wirft, wenn das Signieren fehlschlägt (z.B. WebAuthn-Touch abgebrochen).
+ */
+export async function signEudiRegistration(
+  identity: UserIdentity,
+  eudiHash: string,
+): Promise<{ signature: string; timestamp: string }> {
+  const timestamp = new Date().toISOString();
+  const signature = await signData(getSigningKey(identity), identity.aregolandId + 'eudi_register' + eudiHash + timestamp);
+  return { signature, timestamp };
+}
+
+/**
+ * Aufgabe 289: Signiert eine POST /identity/link-Anfrage als Inhaber des Geräts,
+ * das verknüpft wird. Der Server hängt ein neues Gerät an einen EUDI-Hash nur noch
+ * gegen diesen Nachweis (Signatur über `<id>identity_link<hash><ts>`), sonst könnte
+ * jeder, der einen EUDI-Hash kennt, ein fremdes Gerät anhängen = Konto-Zugriff.
+ * Der Hash steckt mit in den signierten Daten. Wirft, wenn das Signieren fehlschlägt.
+ */
+export async function signIdentityLink(
+  identity: UserIdentity,
+  eudiHash: string,
+): Promise<{ signature: string; timestamp: string }> {
+  const timestamp = new Date().toISOString();
+  const signature = await signData(getSigningKey(identity), identity.aregolandId + 'identity_link' + eudiHash + timestamp);
+  return { signature, timestamp };
+}
+
+/**
  * Auto-Detect: Soll auf diesem Gerät der Android-Keystore-Pfad genutzt werden?
  * Auf der Android-Hülle ist Hardware-Pfad immer Default (kein opt-in nötig);
  * im Browser/PWA bleibt es Software, WebAuthn ist dort opt-in (Sub a).
@@ -361,6 +394,9 @@ export async function registerEudiHash(hash: string): Promise<void> {
         (identity.keyType === 'webauthn' || identity.keyType === 'android-keystore')
           ? consumePendingAttestation()
           : null;
+      // Aufgabe 289: Eigentümer-Nachweis mitschicken. public_key_jwk deckt den
+      // Erst-Eintrag ab, wo die ID noch nicht im Verzeichnis steht.
+      const { signature, timestamp } = await signEudiRegistration(identity, normalized);
       await fetch('/eudi/register', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -368,6 +404,9 @@ export async function registerEudiHash(hash: string): Promise<void> {
           aregoland_id: identity.aregolandId,
           eudi_hash: normalized,
           key_material: identity.keyMaterial ?? 'software',
+          public_key_jwk: identity.publicKeyJwk,
+          signature,
+          timestamp,
           ...(identity.hardwareSecurityLevel
             ? { hardware_security_level: identity.hardwareSecurityLevel }
             : {}),
@@ -647,6 +686,9 @@ export async function addThisDeviceToEudi(
 
   localStorage.setItem(STORAGE_KEY, JSON.stringify(identity));
 
+  // Aufgabe 289: das neue Gerät signiert seine eigene Verknüpfung. public_key_jwk
+  // mitschicken — eine frisch erzeugte Geräte-ID steht nie im Verzeichnis.
+  const { signature, timestamp } = await signIdentityLink(identity, normalized);
   const resp = await fetch('/identity/link', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -655,6 +697,9 @@ export async function addThisDeviceToEudi(
       aregoland_id: identity.aregolandId,
       device_name: deviceName ?? defaultDeviceName(),
       key_material: identity.keyMaterial ?? 'software',
+      public_key_jwk: identity.publicKeyJwk,
+      signature,
+      timestamp,
       ...(identity.hardwareSecurityLevel
         ? { hardware_security_level: identity.hardwareSecurityLevel }
         : {}),
