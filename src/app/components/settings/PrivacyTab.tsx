@@ -3,6 +3,7 @@ import { Shield, Check, Eye, EyeOff, Users, MapPin, Phone, Link as LinkIcon, Ban
 import { motion, AnimatePresence } from "motion/react";
 import { loadIdentity } from "@/app/auth/identity";
 import { loadBlocked, unblockContact, loadContacts } from "@/app/auth/contacts";
+import { markMyProfileDeleted } from "@/app/lib/shared-contact-profiles";
 import { loadUnknownPolicy, setUnknownPolicy, type UnknownPolicy } from "@/app/lib/menschen-unknown";
 import { deleteAccountOnServer, wipeLocalAccount, wipeLocalCacheKeepIdentity } from "@/app/auth/account-deletion";
 import {
@@ -401,7 +402,7 @@ export default function PrivacyTab({ onBack, t, onOpenProfile, onOpenQRCode, onO
             <h3 className="text-sm font-bold text-gray-500 uppercase tracking-wider px-2">{t('settings.deleteData')}</h3>
             <SettingsCard padding="none">
               <button
-                onClick={() => { localStorage.removeItem("aregoland_profile"); window.dispatchEvent(new Event("aregoland-profile-updated")); setPrivacyToastMsg(t('settings.profileDeleted')); setPrivacyToast(true); setTimeout(() => setPrivacyToast(false), 2500); }}
+                onClick={() => { localStorage.removeItem("aregoland_profile"); markMyProfileDeleted(); window.dispatchEvent(new Event("aregoland-profile-updated")); setPrivacyToastMsg(t('settings.profileDeleted')); setPrivacyToast(true); setTimeout(() => setPrivacyToast(false), 2500); }}
                 className="w-full flex items-center justify-between p-4 hover:bg-gray-800 transition-colors border-b border-gray-700/50 last:border-0"
               >
                 <div className="flex items-center gap-3">

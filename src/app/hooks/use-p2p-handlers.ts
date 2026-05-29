@@ -20,6 +20,8 @@ import {
   buildMyProfileShare,
   getMyProfileUpdatedAt,
   saveSharedContactProfile,
+  removeSharedContactProfile,
+  isMyProfileDeleted,
 } from "@/app/lib/shared-contact-profiles";
 import {
   addInvitation,
@@ -257,12 +259,23 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       if (!me) return;
       const peerId = getPeerIdFromRoomId(roomId, me.aregolandId);
       if (!peerId || !loadContacts().some((c) => c.aregolandId === peerId)) return;
-      await manager.sendProfileShare(roomId, {
-        _t: 'profile_share',
-        senderAregolandId: me.aregolandId,
-        profile: buildMyProfileShare(),
-        updatedAt: getMyProfileUpdatedAt(),
-      });
+      // 69a: Gelöschtes Profil auch beim (Re-)Connect als Lösch-Meldung nachreichen,
+      // damit Kontakte, die beim Löschen offline waren, den Eintrag entfernen.
+      if (isMyProfileDeleted()) {
+        await manager.sendProfileShare(roomId, {
+          _t: 'profile_share',
+          senderAregolandId: me.aregolandId,
+          deleted: true,
+          updatedAt: getMyProfileUpdatedAt(),
+        });
+      } else {
+        await manager.sendProfileShare(roomId, {
+          _t: 'profile_share',
+          senderAregolandId: me.aregolandId,
+          profile: buildMyProfileShare(),
+          updatedAt: getMyProfileUpdatedAt(),
+        });
+      }
     }
 
     async function flushPendingTasks(roomId: string) {
@@ -718,6 +731,28 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
     manager.onProfileShare((_roomId, share) => {
       const senderId = share.senderAregolandId;
       if (!senderId) return;
+
+      // 69a: Kontakt hat sein Profil gelöscht — kompletten geteilten Eintrag
+      // (Name, Bild, Status) entfernen und den Bild-Schnappschuss im
+      // PersistedChat mit-leeren, damit in Liste/Detail wirklich nichts bleibt.
+      if (share.deleted) {
+        const removed = removeSharedContactProfile(senderId);
+        const delChat = loadPersistedChats().find((c) => c.id === senderId);
+        const hadAvatar = !!delChat?.avatarUrl;
+        if (delChat && hadAvatar) {
+          savePersistedChat({ ...delChat, avatarUrl: '' });
+        }
+        if (removed || hadAvatar) {
+          setContactsVersion((v) => v + 1);
+          setChatListVersion((v) => v + 1);
+        }
+        window.dispatchEvent(new CustomEvent('aregoland-shared-profile-updated', {
+          detail: { aregolandId: senderId },
+        }));
+        return;
+      }
+
+      if (!share.profile) return;
       if (!saveSharedContactProfile(senderId, share.profile, share.updatedAt)) return;
 
       let dirty = false;

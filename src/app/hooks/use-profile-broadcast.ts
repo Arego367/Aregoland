@@ -2,7 +2,12 @@ import { useEffect } from "react";
 import type { P2PManager } from "@/app/lib/p2p-manager";
 import { loadContacts } from "@/app/auth/contacts";
 import { getPeerIdFromRoomId } from "@/app/lib/app-helpers";
-import { buildMyProfileShare, bumpMyProfileUpdatedAt } from "@/app/lib/shared-contact-profiles";
+import {
+  buildMyProfileShare,
+  bumpMyProfileUpdatedAt,
+  getMyProfileUpdatedAt,
+  isMyProfileDeleted,
+} from "@/app/lib/shared-contact-profiles";
 
 /**
  * 63a: Verteilt das eigene Profil (Name/Bild/Status) an alle verbundenen
@@ -17,19 +22,19 @@ export function useProfileBroadcast(manager: P2PManager, myAregolandId: string |
     if (!myAregolandId) return;
 
     const broadcast = () => {
-      const updatedAt = bumpMyProfileUpdatedAt();
-      const profile = buildMyProfileShare();
+      // 69a: Wurde das Profil gelöscht, senden wir eine Lösch-Meldung statt der
+      // Profildaten — der Empfänger entfernt dann den kompletten Eintrag.
+      const deleted = isMyProfileDeleted();
+      const updatedAt = deleted ? getMyProfileUpdatedAt() : bumpMyProfileUpdatedAt();
+      const profile = deleted ? undefined : buildMyProfileShare();
       const contactIds = new Set(loadContacts().map((c) => c.aregolandId));
       for (const roomId of manager.getRoomIds()) {
         if (!roomId.includes(':')) continue;
         const peerId = getPeerIdFromRoomId(roomId, myAregolandId);
         if (!peerId || !contactIds.has(peerId)) continue;
-        manager.sendProfileShare(roomId, {
-          _t: 'profile_share',
-          senderAregolandId: myAregolandId,
-          profile,
-          updatedAt,
-        });
+        manager.sendProfileShare(roomId, deleted
+          ? { _t: 'profile_share', senderAregolandId: myAregolandId, deleted: true, updatedAt }
+          : { _t: 'profile_share', senderAregolandId: myAregolandId, profile: profile!, updatedAt });
       }
     };
 

@@ -13,6 +13,7 @@
 
 const SHARED_KEY = 'aregoland_shared_contact_profiles';
 const MY_UPDATED_AT_KEY = 'aregoland_profile_updated_at';
+const MY_DELETED_AT_KEY = 'aregoland_profile_deleted_at';
 const PROFILE_KEY = 'aregoland_profile';
 const IDENTITY_KEY = 'aregoland_identity';
 
@@ -75,6 +76,21 @@ export function deleteSharedContactProfiles(): void {
 }
 
 /**
+ * Entfernt den geteilten Profil-Eintrag EINES Kontakts vollständig (Name, Bild,
+ * Status). Aufgerufen, wenn ein Kontakt über den `profile_share`-Kanal das
+ * Löschen seines Profils meldet (Aufgabe 69a). Gibt `true` zurück, wenn ein
+ * Eintrag entfernt wurde.
+ */
+export function removeSharedContactProfile(aregolandId: string): boolean {
+  if (!aregolandId) return false;
+  const all = loadSharedContactProfiles();
+  if (!(aregolandId in all)) return false;
+  delete all[aregolandId];
+  try { localStorage.setItem(SHARED_KEY, JSON.stringify(all)); } catch { return false; }
+  return true;
+}
+
+/**
  * Baut die eigenen, an Kontakte teilbaren Profildaten aus dem lokalen Profil +
  * Identität. Der Name kommt aus der Identität (`displayName`), sonst aus Vor-/
  * Nachname. Das Bild wird nur mitgegeben, wenn es klein genug für eine einzelne
@@ -120,5 +136,31 @@ export function getMyProfileUpdatedAt(): string {
 export function bumpMyProfileUpdatedAt(): string {
   const ts = new Date().toISOString();
   localStorage.setItem(MY_UPDATED_AT_KEY, ts);
+  // Eine echte Profil-Änderung hebt einen früheren Lösch-Tombstone auf.
+  localStorage.removeItem(MY_DELETED_AT_KEY);
   return ts;
+}
+
+/**
+ * Markiert das eigene Profil als gelöscht (Aufgabe 69a). Setzt einen Tombstone
+ * und bringt den Profil-Zeitstempel auf „jetzt", damit die Lösch-Meldung beim
+ * Empfänger per LWW gegen ältere geteilte Profile gewinnt. Der eigentliche
+ * Versand läuft über den `profile_share`-Kanal (useProfileBroadcast /
+ * flushProfileShare). Der Aufrufer entfernt zusätzlich `aregoland_profile`.
+ */
+export function markMyProfileDeleted(): string {
+  const ts = new Date().toISOString();
+  localStorage.setItem(MY_DELETED_AT_KEY, ts);
+  localStorage.setItem(MY_UPDATED_AT_KEY, ts);
+  return ts;
+}
+
+/**
+ * True, wenn das eigene Profil gelöscht wurde und (noch) nicht wieder angelegt
+ * ist. Sobald wieder ein `aregoland_profile` existiert, gilt es als nicht
+ * gelöscht — ein veralteter Tombstone wird ignoriert.
+ */
+export function isMyProfileDeleted(): boolean {
+  if (localStorage.getItem(PROFILE_KEY)) return false;
+  return localStorage.getItem(MY_DELETED_AT_KEY) != null;
 }

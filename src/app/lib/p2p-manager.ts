@@ -430,7 +430,9 @@ export interface RoomTaskCommentMessage {
 export interface ProfileShareMessage {
   _t: 'profile_share';
   senderAregolandId: string;
-  profile: {
+  // Bei `deleted: true` (Profil-Löschung, Aufgabe 69a) entfällt `profile` — der
+  // Empfänger entfernt dann den kompletten geteilten Eintrag (Name/Bild/Status).
+  profile?: {
     displayName?: string;
     firstName?: string;
     lastName?: string;
@@ -438,6 +440,7 @@ export interface ProfileShareMessage {
     status?: string;
     avatarBase64?: string | null;
   };
+  deleted?: boolean;
   updatedAt: string;
 }
 
@@ -1472,7 +1475,7 @@ export class P2PManager {
         } else if (msg.t === 'profile_share') {
           try {
             const share = JSON.parse(text) as ProfileShareMessage;
-            if (share._t === 'profile_share' && share.senderAregolandId && share.profile) {
+            if (share._t === 'profile_share' && share.senderAregolandId && (share.profile || share.deleted)) {
               this.profileShareCb?.(c.roomId, share);
             }
           } catch { /* ignorieren */ }
