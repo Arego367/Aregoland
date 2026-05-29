@@ -595,6 +595,27 @@ export class P2PManager {
     this.connect(roomId);
   }
 
+  /**
+   * Liefert die Peer-Arego-ID für einen Raum: bevorzugt aus `roomPeerMap`
+   * (explizit via connectWithPeer gesetzt), sonst abgeleitet aus der
+   * 1:1-Pair-Room-ID `sort([meId, peerId]).join(':')`. So greift X3DH/Signal
+   * auch wenn der Aufrufer nur `connect(roomId)` genutzt hat. Gibt `null` für
+   * Nicht-Pair-Rooms (Gruppen-`group-…`, Token-Räume) → ECDH.
+   */
+  private peerForRoom(roomId: string): string | null {
+    const mapped = this.roomPeerMap.get(roomId);
+    if (mapped) return mapped;
+    if (!roomId.includes(':')) return null;
+    const parts = roomId.split(':');
+    if (parts.length !== 2) return null;
+    let me: string | undefined;
+    try { me = loadIdentity()?.aregolandId; } catch { me = undefined; }
+    if (!me) return null;
+    if (parts[0] === me) return parts[1] || null;
+    if (parts[1] === me) return parts[0] || null;
+    return null;
+  }
+
   // ── Öffentliche API ────────────────────────────────────────────────────────
 
   getStatus(roomId: string): P2PStatus {
@@ -1163,18 +1184,31 @@ export class P2PManager {
   /** Entschlüsselt Signal-Nachricht oder ECDH AES-GCM */
   private async decryptForConn(c: Conn, raw: string): Promise<{ text: string; innerMsg: any }> {
     const msg = JSON.parse(raw);
-    if (msg.t === 'sig' && c.signalSession) {
-      const { signalDecrypt } = await import('@/app/lib/signal/session-manager');
-      const decrypted = await signalDecrypt(c.signalSession, { type: msg.type, body: msg.body });
-      // Prüfen ob App-Typ eingebettet ist
-      try {
-        const parsed = JSON.parse(decrypted);
-        if (parsed._st) {
-          // Signal-Nachricht mit eingebettetem App-Typ
-          return { text: parsed._sp, innerMsg: { t: parsed._st } };
+    if (msg.t === 'sig') {
+      // Race-Absicherung: Initiator hat Signal gewählt, unsere Session war beim
+      // Handshake aber noch nicht bereit (Signal-Store wird asynchron geladen).
+      // Cipher hier nachträglich aufbauen — libsignal leitet die Session aus der
+      // ankommenden PreKeyWhisperMessage (type 3) ab.
+      if (!c.signalSession && this.signalStore) {
+        const peer = this.peerForRoom(c.roomId);
+        if (peer) {
+          const { getSessionCipher } = await import('@/app/lib/signal/session-manager');
+          c.signalSession = getSessionCipher(this.signalStore, peer);
         }
-      } catch { /* kein JSON — rohtext */ }
-      return { text: decrypted, innerMsg: msg };
+      }
+      if (c.signalSession) {
+        const { signalDecrypt } = await import('@/app/lib/signal/session-manager');
+        const decrypted = await signalDecrypt(c.signalSession, { type: msg.type, body: msg.body });
+        // Prüfen ob App-Typ eingebettet ist
+        try {
+          const parsed = JSON.parse(decrypted);
+          if (parsed._st) {
+            // Signal-Nachricht mit eingebettetem App-Typ
+            return { text: parsed._sp, innerMsg: { t: parsed._st } };
+          }
+        } catch { /* kein JSON — rohtext */ }
+        return { text: decrypted, innerMsg: msg };
+      }
     }
     if (!c.sessionKey) throw new Error('No session key');
     const text = await decryptMessage(c.sessionKey, msg.ct);
@@ -1325,14 +1359,21 @@ export class P2PManager {
     c.handshakeAt = performance.now();
     this.setStatus(c, 'handshake');
 
-    // X3DH Session-Aufbau versuchen (nur als Initiator)
-    const peerAregolandId = this.roomPeerMap.get(c.roomId);
+    // X3DH Session-Aufbau versuchen (nur als Initiator). Peer-Arego-ID kommt aus
+    // roomPeerMap oder wird aus der Pair-Room-ID abgeleitet (peerForRoom).
+    const peerAregolandId = this.peerForRoom(c.roomId);
     if (isInitiator && this.signalStore && peerAregolandId) {
       try {
-        const { establishSession } = await import('@/app/lib/signal/session-manager');
-        const session = await establishSession(this.signalStore, peerAregolandId);
-        if (session) {
-          c.signalSession = session;
+        const { hasSignalSession, getSessionCipher, establishSession } =
+          await import('@/app/lib/signal/session-manager');
+        if (await hasSignalSession(this.signalStore, peerAregolandId)) {
+          // Etablierte Double-Ratchet-Session weiterverwenden — kein erneuter
+          // Bundle-Abruf, kein One-Time-Pre-Key-Verbrauch beim Reconnect.
+          c.signalSession = getSessionCipher(this.signalStore, peerAregolandId);
+        } else {
+          // Erst-Kontakt: X3DH gegen das Server-Bundle des Peers.
+          const session = await establishSession(this.signalStore, peerAregolandId);
+          if (session) c.signalSession = session;
         }
       } catch {
         // X3DH fehlgeschlagen → Fallback auf ECDH
