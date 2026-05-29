@@ -368,6 +368,19 @@ async function initDb() {
     )
   `);
 
+  // Anruf-Erlaubnis-Scheine für offline Anrufer (84a). Reiner Zustellpuffer:
+  // wird beim nächsten Inbox-Connect des Kontakts ausgeliefert UND sofort gelöscht
+  // (delete-on-deliver). KEINE Kontaktliste — der Server merkt sich keine Beziehung,
+  // nur den unzugestellten, vom Verwalter signierten Schein bis zur Auslieferung.
+  db.run(`
+    CREATE TABLE IF NOT EXISTS pending_call_permits (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      contact_id TEXT NOT NULL,
+      payload TEXT NOT NULL,
+      created_at INTEGER NOT NULL
+    )
+  `);
+
   // Migration: child_links Daten in user_auth übernehmen, dann Tabelle löschen
   try {
     const links = db.exec(`SELECT child_id, parent_id FROM child_links ORDER BY created_at`);
@@ -1369,6 +1382,7 @@ async function purgeSingleAregolandId(aregolandId, { reason = 'unknown' } = {}) 
   try { db.run(`DELETE FROM guardian_audit_log WHERE child_id = ? OR guardian_id = ?`, [aregolandId, aregolandId]); } catch {}
   try { db.run(`DELETE FROM guardian_settings_sync WHERE child_id = ? OR guardian_id = ?`, [aregolandId, aregolandId]); } catch {}
   try { db.run(`DELETE FROM pending_child_sync WHERE target_id = ? OR child_id = ? OR from_id = ?`, [aregolandId, aregolandId, aregolandId]); } catch {}
+  try { db.run(`DELETE FROM pending_call_permits WHERE contact_id = ?`, [aregolandId]); } catch {}
   try { db.run(`DELETE FROM invite_registry WHERE founder_id = ?`, [aregolandId]); } catch {}
   try { db.run(`DELETE FROM join_requests WHERE user_id = ? OR gruender_id = ?`, [aregolandId, aregolandId]); } catch {}
   // Aufgabe 1209: Bei reason='unpaid' (Hard-Delete am Tag 37 der Pay-Achse,
@@ -3132,6 +3146,9 @@ function runMaintenanceTick() {
   // Pending child_profile_sync: Einträge älter als 48h löschen (TTL)
   const childSyncCutoff = new Date(Date.now() - 48 * 60 * 60 * 1000).toISOString();
   db.run(`DELETE FROM pending_child_sync WHERE created_at < ?`, [childSyncCutoff]);
+  // Anruf-Erlaubnis-Scheine im Zustellpuffer: älter als 14 Tage löschen (84a, TTL).
+  // Holt der Kontakt den Schein nie ab, erneuert ihn das Verwalter-Gerät ohnehin.
+  db.run(`DELETE FROM pending_call_permits WHERE created_at < ?`, [Date.now() - 14 * 24 * 60 * 60 * 1000]);
   // Push-Tokens: älter als 90 Tage löschen (ARE-345)
   const pushCutoff = Date.now() - 90 * 24 * 60 * 60 * 1000;
   db.run(`DELETE FROM push_tokens WHERE updated_at < ?`, [pushCutoff]);
@@ -3182,6 +3199,9 @@ const mlsKeyPackageRateLimit = new Map(); // aregolandId → [timestamp, ...]
 
 // Rate-Limiting für Push-Wakeup: max 5/min pro Arego-ID (ARE-345)
 const pushWakeupRateLimit = new Map(); // aregolandId → [timestamp, ...]
+
+// Rate-Limiting für Anruf-Push: max 5/min pro Arego-ID (84a)
+const pushCallRateLimit = new Map(); // aregolandId → [timestamp, ...]
 
 // Presence — nur RAM, kein Disk, kein Verlauf
 const onlineUsers      = new Map(); // aregolandId → Set<WebSocket>
@@ -4710,6 +4730,61 @@ async function sendFcmWakeup(token) {
   if (!resp.ok && resp.status === 401) {
     fcmAccessToken = null; // Token abgelaufen oder revoked — beim nächsten Versuch neu holen
   }
+}
+
+/**
+ * Sendet einen High-Priority-FCM-Anruf-Push (84a, Variante A — datensparsam).
+ * Inhaltsfrei: NUR { _t:'call', room } — KEIN Name, KEIN Foto. Die native Hülle
+ * zeigt daraus eine generische „Eingehender Anruf"-Benachrichtigung (84b);
+ * Name/Foto erscheinen erst, sobald die App per P2P verbunden ist.
+ */
+async function sendFcmCall(token, room) {
+  if (!fcmServiceAccount) return;
+  const accessToken = await fetchFcmAccessToken();
+  if (!accessToken) return;
+  const url = `https://fcm.googleapis.com/v1/projects/${fcmServiceAccount.project_id}/messages:send`;
+  const resp = await fetch(url, {
+    method: 'POST',
+    headers: {
+      'Authorization': `Bearer ${accessToken}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({
+      message: {
+        token,
+        data: { _t: 'call', room: String(room) },
+        android: { priority: 'HIGH' },
+      },
+    }),
+  });
+  if (!resp.ok && resp.status === 401) {
+    fcmAccessToken = null;
+  }
+}
+
+/**
+ * Prüft einen Anruf-Erlaubnis-Schein (84a). Der Verwalter signiert beim Freigeben
+ * eines Kontakts einen Schein „Kontakt X darf Kind C anklingeln, gültig bis exp".
+ * Der Anrufer legt ihn beim Anruf-Push vor; der Server prüft NUR die
+ * Verwalter-Unterschrift (Verwalter kennt er via user_auth) — er speichert KEINE
+ * Kontaktliste. Widerruf = der Schein läuft ab (kurze Gültigkeit, Erneuerung durch
+ * das Verwalter-Gerät), keine serverseitige Sperrliste.
+ *
+ * @returns true nur wenn: Schein gehört zu genau diesem Anrufer+Kind, der Aussteller
+ *          ist ein AKTUELLER Verwalter des Kindes, noch nicht abgelaufen, Signatur gültig.
+ */
+async function verifyCallPermit(permit, callerId, childId, v1, v2) {
+  if (!permit || typeof permit !== 'object') return false;
+  const { child, contact, exp, guardian, sig } = permit;
+  if (!child || !contact || !exp || !guardian || !sig) return false;
+  if (child !== childId || contact !== callerId) return false;
+  // Aussteller MUSS aktueller Verwalter des Kindes sein (fängt auch den Fall ab,
+  // dass ein früherer Verwalter entfernt wurde — sein alter Schein wird ungültig).
+  if (!isGuardianMatch(guardian, v1, v2)) return false;
+  const expMs = new Date(exp).getTime();
+  if (!Number.isFinite(expMs) || expMs <= Date.now()) return false;
+  const data = `callpermit:v1:${child}:${contact}:${exp}`;
+  return await verifyEcdsaSignature(guardian, sig, data);
 }
 
 // ── Verwalter Rate Limiting ──────────────────────────────────────────────────
@@ -15455,7 +15530,7 @@ const server = createServer(async (req, res) => {
   if (req.method === 'POST' && req.url === '/child-settings/approve-contact') {
     try {
       const body = await readBody(req);
-      const { parent_id, child_id, contact_aregoland_id, contact_display_name, contact_public_key_jwk, signature, timestamp } = JSON.parse(body);
+      const { parent_id, child_id, contact_aregoland_id, contact_display_name, contact_public_key_jwk, call_permit, signature, timestamp } = JSON.parse(body);
       if (!parent_id || !child_id || !contact_aregoland_id || !signature || !timestamp) {
         res.writeHead(400, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'parent_id, child_id, contact_aregoland_id, signature, timestamp erforderlich' }));
@@ -15539,6 +15614,43 @@ const server = createServer(async (req, res) => {
           `DELETE FROM guardian_settings_sync WHERE child_id = ? AND id NOT IN (SELECT id FROM guardian_settings_sync WHERE child_id = ? ORDER BY id DESC LIMIT 50)`,
           [child_id, child_id]
         );
+      }
+      // ── Anruf-Erlaubnis-Schein zusätzlich ans Anrufer-Gerät ausliefern (84a) ──
+      // Der Verwalter signiert beim Freigeben einen Schein „Kontakt darf Kind
+      // anklingeln". Der Server reicht ihn NUR an den Kontakt durch (online via WS,
+      // offline via delete-on-deliver-Puffer) — er speichert KEINE Kontaktliste und
+      // prüft die Unterschrift erst beim Anruf (POST /push/call). Light-Check: der
+      // Schein muss zu genau diesem Kind+Kontakt gehören und vom Verwalter stammen.
+      if (call_permit && typeof call_permit === 'object'
+          && call_permit.child === child_id
+          && call_permit.contact === contact_aregoland_id
+          && call_permit.guardian === parent_id) {
+        const permitNotify = JSON.stringify({
+          type: 'call_permit_granted',
+          child_id,
+          contact_aregoland_id,
+          permit: call_permit,
+        });
+        let permitDelivered = false;
+        for (const cid of getLinkedAregolandIds(contact_aregoland_id)) {
+          const socks = onlineUsers.get(cid);
+          if (socks) {
+            for (const ws2 of socks) {
+              if (ws2.readyState === 1) { ws2.send(permitNotify); permitDelivered = true; }
+            }
+          }
+        }
+        if (!permitDelivered) {
+          db.run(
+            `INSERT INTO pending_call_permits (contact_id, payload, created_at) VALUES (?, ?, ?)`,
+            [contact_aregoland_id, permitNotify, Date.now()]
+          );
+          // FIFO max 20 unzugestellte Scheine pro Kontakt
+          db.run(
+            `DELETE FROM pending_call_permits WHERE contact_id = ? AND id NOT IN (SELECT id FROM pending_call_permits WHERE contact_id = ? ORDER BY id DESC LIMIT 20)`,
+            [contact_aregoland_id, contact_aregoland_id]
+          );
+        }
       }
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ ok: true, audit_id: auditId, delivered }));
@@ -17084,6 +17196,107 @@ const server = createServer(async (req, res) => {
     return;
   }
 
+  // ── POST /push/call — High-Priority-Anruf-Push an Arego-ID (84a) ────────────
+  // Weckt das geschlossene/gesperrte Gerät des Angerufenen für einen eingehenden
+  // Anruf. Inhaltsfrei (Variante A): nur { _t:'call', room } — KEIN Name/Foto.
+  // KINDERSCHUTZ greift VOR dem Push: ein Fremder weckt ein Kind nie — nur ein
+  // vom Verwalter freigegebener Kontakt (Erlaubnis-Schein) oder der Verwalter selbst.
+  if (req.method === 'POST' && req.url === '/push/call') {
+    try {
+      const body = await readBody(req);
+      const { aregoland_id, target_aregoland_id, room, permit, signature, timestamp } = JSON.parse(body);
+      if (!aregoland_id || !target_aregoland_id || !room || !signature || !timestamp) {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'missing_fields' }));
+        return;
+      }
+      const tsAge = Math.abs(Date.now() - new Date(timestamp).getTime());
+      if (tsAge > 5 * 60 * 1000) {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'timestamp_expired' }));
+        return;
+      }
+      // Rate Limiting: max 5 Anruf-Pushes/min pro Anrufer
+      const now = Date.now();
+      const minuteAgo = now - 60_000;
+      if (!pushCallRateLimit.has(aregoland_id)) pushCallRateLimit.set(aregoland_id, []);
+      const timestamps = pushCallRateLimit.get(aregoland_id).filter(t => t > minuteAgo);
+      if (timestamps.length >= 5) {
+        res.writeHead(429, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'rate_limit' }));
+        return;
+      }
+      // Anrufer-Signatur prüfen
+      const dataToVerify = aregoland_id + target_aregoland_id + room + timestamp;
+      const valid = await verifyEcdsaSignature(aregoland_id, signature, dataToVerify);
+      if (!valid) {
+        res.writeHead(403, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'invalid_signature' }));
+        return;
+      }
+      // ── KINDERSCHUTZ — vor dem Push prüfen ──────────────────────────────────
+      // Ist das Ziel ein Kind (hat einen Verwalter)? Dann darf NUR ein Verwalter
+      // oder ein per Erlaubnis-Schein freigegebener Kontakt anklingeln.
+      const authRows = db.exec(
+        `SELECT guardian_1, guardian_2, calls_enabled FROM user_auth WHERE aregoland_id = ?`,
+        [target_aregoland_id]
+      );
+      const arow = authRows.length && authRows[0].values.length ? authRows[0].values[0] : null;
+      const v1 = arow ? arow[0] : null;
+      const v2 = arow ? arow[1] : null;
+      const callsEnabled = arow ? arow[2] : 1;
+      const isChildTarget = !!(v1 || v2);
+      if (isChildTarget) {
+        if (callsEnabled === 0) {
+          // Anrufe für dieses Kind vom Verwalter ganz abgeschaltet → kein Push.
+          res.writeHead(403, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({ error: 'calls_disabled' }));
+          return;
+        }
+        const callerIsGuardian = isGuardianMatch(aregoland_id, v1, v2);
+        if (!callerIsGuardian) {
+          const permitOk = await verifyCallPermit(permit, aregoland_id, target_aregoland_id, v1, v2);
+          if (!permitOk) {
+            // Fremder/Nicht-freigegebener → NIE anklingeln. Kein Push.
+            res.writeHead(403, { 'Content-Type': 'application/json' });
+            res.end(JSON.stringify({ error: 'not_allowed_for_child' }));
+            return;
+          }
+        }
+      }
+      // Push-Tokens ALLER Geräte des Angerufenen laden (Multi-Device via EUDI-Link).
+      const targetIds = [...getLinkedAregolandIds(target_aregoland_id)];
+      const placeholders = targetIds.map(() => '?').join(',');
+      const rows = db.exec(
+        `SELECT token, provider FROM push_tokens WHERE aregoland_id IN (${placeholders})`,
+        targetIds
+      );
+      timestamps.push(now);
+      pushCallRateLimit.set(aregoland_id, timestamps);
+      if (!rows.length || !rows[0].values.length) {
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ ok: true, pushed: 0, reason: 'no_tokens' }));
+        return;
+      }
+      let pushed = 0;
+      for (const [token, provider] of rows[0].values) {
+        try {
+          if (provider === 'fcm') {
+            await sendFcmCall(token, room);
+            pushed++;
+          }
+        } catch {
+          // Token evtl. ungültig — nicht löschen, Cleanup erledigt das
+        }
+      }
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ ok: true, pushed }));
+    } catch {
+      res.writeHead(500); res.end();
+    }
+    return;
+  }
+
   // ── POST /prekeys — Pre-Key-Bundle hochladen (ECDSA-signiert) (ARE-341) ─────
   if (req.method === 'POST' && req.url === '/prekeys') {
     try {
@@ -17907,6 +18120,18 @@ wss.on('connection', (ws, req) => {
           if (rows.length && rows[0].values.length) {
             for (const [id, payload] of rows[0].values) {
               if (ws.readyState === 1) ws.send(payload);
+            }
+          }
+          // Anruf-Erlaubnis-Scheine (84a) ausliefern UND sofort löschen (delete-on-deliver).
+          const permitRows = db.exec(`SELECT id, payload FROM pending_call_permits WHERE contact_id = ? ORDER BY id ASC`, [targetId]);
+          if (permitRows.length && permitRows[0].values.length) {
+            const permitIds = [];
+            for (const [id, payload] of permitRows[0].values) {
+              if (ws.readyState === 1) ws.send(payload);
+              permitIds.push(id);
+            }
+            if (permitIds.length) {
+              db.run(`DELETE FROM pending_call_permits WHERE id IN (${permitIds.map(() => '?').join(',')})`, permitIds);
             }
           }
         }

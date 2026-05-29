@@ -4,6 +4,7 @@ import { motion, AnimatePresence } from "motion/react";
 import { loadIdentity, createChildLinkPayload, decodeChildLinkPayload, setKindStatus, getSigningKey, type LinkedChild } from "@/app/auth/identity";
 import { loadFsk, saveFsk, type FskStatus } from "@/app/auth/fsk";
 import { signData } from "@/app/auth/crypto";
+import { buildCallPermit, recordCallGrant, loadCallGrants, markGrantIssued, PERMIT_RENEW_AFTER_MS } from "@/app/lib/call-permits";
 import {
   loadPendingChildRequests,
   acceptPendingChildRequest,
@@ -113,6 +114,43 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
     window.addEventListener("aregoland-parent-inbox-updated", refresh);
     return () => window.removeEventListener("aregoland-parent-inbox-updated", refresh);
   }, [isChildAccount]);
+  // Anruf-Erlaubnis-Scheine erneuern (84a). Scheine haben eine kurze Gültigkeit;
+  // damit ein Widerruf ohne serverseitige Sperrliste auskommt, frischt das
+  // Verwalter-Gerät noch gültige Freigaben rechtzeitig auf. Eine zurückgenommene
+  // Freigabe (recordCallGrant entfernt) wird hier nicht mehr erneuert → Schein läuft ab.
+  useEffect(() => {
+    if (isChildAccount || !identity) return;
+    const due = loadCallGrants().filter((g) => Date.now() - g.issuedAt > PERMIT_RENEW_AFTER_MS);
+    if (!due.length) return;
+    let cancelled = false;
+    (async () => {
+      for (const g of due) {
+        if (cancelled) return;
+        try {
+          const ts = new Date().toISOString();
+          const sig = await signData(getSigningKey(identity), g.childId + 'approve_contact' + g.contactId + ts);
+          const callPermit = await buildCallPermit(getSigningKey(identity), identity.aregolandId, g.childId, g.contactId);
+          await fetch("/child-settings/approve-contact", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              parent_id: identity.aregolandId,
+              child_id: g.childId,
+              contact_aregoland_id: g.contactId,
+              contact_display_name: g.contactDisplayName ?? '',
+              contact_public_key_jwk: g.contactPublicKeyJwk ?? null,
+              call_permit: callPermit,
+              signature: sig,
+              timestamp: ts,
+            }),
+          });
+          markGrantIssued(g.childId, g.contactId);
+        } catch { /* nächster Versuch beim nächsten Öffnen */ }
+      }
+    })();
+    return () => { cancelled = true; };
+  }, [isChildAccount, identity]);
+
   const childIdToName = useMemo(() => {
     const map = new Map<string, string>();
     for (const c of linkedChildren) {
@@ -127,6 +165,18 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
     try {
       const ts = new Date().toISOString();
       const sig = await signData(getSigningKey(identity), req.childId + 'approve_contact' + req.fromAregolandId + ts);
+      // Anruf-Erlaubnis-Schein (84a): signiert „Kontakt darf Kind anklingeln". Wird
+      // serverseitig an das Anrufer-Gerät durchgereicht. Freigabe lokal merken, damit
+      // das Verwalter-Gerät den Schein vor Ablauf erneuert (Widerruf = nicht erneuern).
+      const callPermit = await buildCallPermit(
+        getSigningKey(identity), identity.aregolandId, req.childId, req.fromAregolandId,
+      );
+      recordCallGrant({
+        childId: req.childId,
+        contactId: req.fromAregolandId,
+        contactDisplayName: req.fromDisplayName,
+        contactPublicKeyJwk: req.fromPublicKeyJwk,
+      });
       await fetch("/child-settings/approve-contact", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -136,6 +186,7 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
           contact_aregoland_id: req.fromAregolandId,
           contact_display_name: req.fromDisplayName,
           contact_public_key_jwk: req.fromPublicKeyJwk,
+          call_permit: callPermit,
           signature: sig,
           timestamp: ts,
         }),

@@ -33,3 +33,39 @@ export async function registerPushToken(
     throw new Error(`Push register failed: ${resp.status} ${(err as any).error || ''}`);
   }
 }
+
+/**
+ * Stößt beim Start eines ausgehenden Anrufs einen High-Priority-Anruf-Push an
+ * den Signaling-Server an (84a). Weckt die geschlossene/gesperrte App des
+ * Empfängers. Best-effort — Fehler werden geschluckt (das Wecken ist optional,
+ * der P2P-Anruf läuft parallel weiter).
+ *
+ * @param permit Optionaler Anruf-Erlaubnis-Schein (nötig, um ein Kind zu wecken).
+ */
+export async function sendCallPush(
+  aregolandId: string,
+  signingKey: SigningKey,
+  targetAregolandId: string,
+  room: string,
+  permit?: unknown,
+): Promise<void> {
+  try {
+    const timestamp = new Date().toISOString();
+    const dataToSign = aregolandId + targetAregolandId + room + timestamp;
+    const signature = await signData(signingKey, dataToSign);
+    await fetch(`${SIGNALING_BASE_URL}/push/call`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        aregoland_id: aregolandId,
+        target_aregoland_id: targetAregolandId,
+        room,
+        permit: permit ?? null,
+        signature,
+        timestamp,
+      }),
+    });
+  } catch {
+    /* Wecken ist best-effort — Netzfehler nicht eskalieren. */
+  }
+}

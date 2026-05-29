@@ -23,7 +23,9 @@ import { ContactDetailModal } from './ContactDetailModal';
 import { blockContact, isBlocked } from "@/app/auth/contacts";
 import { getContactNote, saveContactNote } from "@/app/lib/contact-notes";
 import type { Contact } from "@/app/types";
-import { loadIdentity } from "@/app/auth/identity";
+import { loadIdentity, getSigningKey } from "@/app/auth/identity";
+import { sendCallPush } from "@/app/lib/signal/push-wakeup";
+import { getCallPermitFor } from "@/app/lib/call-permits";
 import { getGroupSettings } from "@/app/lib/menschen-groups";
 import { getSharedContactProfile, isDeletedAccountContact } from "@/app/lib/shared-contact-profiles";
 import data from '@emoji-mart/data';
@@ -548,34 +550,52 @@ export default function ChatScreen({
     }
   }, []);
 
+  // Nutzer löst einen Anruf aus (84a): Empfänger per Anruf-Push wecken (auch bei
+  // geschlossener/gesperrter App), dann den P2P-Offer starten — bzw. vormerken,
+  // bis die Verbindung steht. Der woken Empfänger reconnectet, der vorgemerkte
+  // Offer geht dann automatisch raus (Effekt unten). Wecken läuft best-effort.
+  const initiateCall = useCallback((type: CallType) => {
+    if (chatLockReason) {
+      showToast?.('Anruf nicht möglich — Chat ist gesperrt.', 'warning');
+      return;
+    }
+    if (!isGroup) {
+      const identity = loadIdentity();
+      if (identity) {
+        const permit = getCallPermitFor(chatId) ?? undefined;
+        void sendCallPush(identity.aregolandId, getSigningKey(identity), chatId, roomId, permit);
+      }
+    }
+    if (p2pStatus === 'connected') {
+      startCall(type);
+      return;
+    }
+    // Noch nicht verbunden: Empfänger wird geweckt; Anruf vormerken, bis P2P steht.
+    // Längeres Fenster als bei reiner Online-Verbindung — eine kalt gestartete App
+    // braucht für Push → Aufwachen → Reconnect ein paar Sekunden.
+    pendingCallTypeRef.current = type;
+    if (pendingCallTimerRef.current) clearTimeout(pendingCallTimerRef.current);
+    pendingCallTimerRef.current = setTimeout(() => {
+      if (pendingCallTypeRef.current) {
+        showToast?.(
+          'Empfänger konnte nicht erreicht werden — gleich nochmal versuchen.',
+          'warning',
+        );
+        pendingCallTypeRef.current = null;
+        pendingCallTimerRef.current = null;
+      }
+    }, 20_000);
+  }, [chatLockReason, isGroup, chatId, roomId, p2pStatus, startCall, showToast]);
+
   useEffect(() => {
     const handler = (e: Event) => {
       const type = (e as CustomEvent).detail?.type as CallType;
       if (!type) return;
-      if (chatLockReason) {
-        showToast?.('Anruf nicht möglich — Chat ist gesperrt.', 'warning');
-        return;
-      }
-      if (p2pStatus === 'connected') {
-        startCall(type);
-        return;
-      }
-      pendingCallTypeRef.current = type;
-      if (pendingCallTimerRef.current) clearTimeout(pendingCallTimerRef.current);
-      pendingCallTimerRef.current = setTimeout(() => {
-        if (pendingCallTypeRef.current) {
-          showToast?.(
-            'Verbindung zum Empfänger nicht zustande gekommen — gleich nochmal versuchen.',
-            'warning',
-          );
-          pendingCallTypeRef.current = null;
-          pendingCallTimerRef.current = null;
-        }
-      }, 5000);
+      initiateCall(type);
     };
     window.addEventListener('aregoland-start-call', handler);
     return () => window.removeEventListener('aregoland-start-call', handler);
-  }, [p2pStatus, chatLockReason, startCall, showToast]);
+  }, [initiateCall]);
 
   // Sobald die Verbindung steht und ein Anruf vorgemerkt ist → sofort starten.
   useEffect(() => {
@@ -979,8 +999,8 @@ export default function ChatScreen({
           {!isGroup && !hideGroupCalls && (
             <>
               {/* 1337: Nicht mehr disabled bei p2pStatus != connected — startCall wirft Toast statt den Klick stumm zu schlucken. */}
-              <Button variant="ghost" size="icon" onClick={() => startCall('video')} className="text-gray-400" aria-label={t("chat.callVideo")}><Video size={22} /></Button>
-              <Button variant="ghost" size="icon" onClick={() => startCall('audio')} className="text-gray-400" aria-label={t("chat.callAudio")}><Phone size={20} /></Button>
+              <Button variant="ghost" size="icon" onClick={() => initiateCall('video')} className="text-gray-400" aria-label={t("chat.callVideo")}><Video size={22} /></Button>
+              <Button variant="ghost" size="icon" onClick={() => initiateCall('audio')} className="text-gray-400" aria-label={t("chat.callAudio")}><Phone size={20} /></Button>
             </>
           )}
 
@@ -1499,7 +1519,7 @@ export default function ChatScreen({
             setContactDetailData(updated);
           }}
           tabs={[]}
-          onStartCall={(_contact, type) => { setShowContactDetail(false); setContactDetailData(null); startCall(type); }}
+          onStartCall={(_contact, type) => { setShowContactDetail(false); setContactDetailData(null); initiateCall(type); }}
         />
       )}
 

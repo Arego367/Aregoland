@@ -9,6 +9,7 @@ import { savePersistedChat, loadPersistedChats, loadHistory, saveHistory, getCon
 import { handleIncomingSenderKeyShare } from "@/app/lib/sender-key-distribution";
 import { saveLinkedChildrenFromServer } from "@/app/lib/guardian-children";
 import { isChildLocked, markVerwalterApproved } from "@/app/lib/child-lock";
+import { storeCallPermit, type CallPermit } from "@/app/lib/call-permits";
 import { applyMainDeviceFlag } from "@/app/auth/identity";
 import {
   loadSubscriptions as loadCalendarSubscriptions,
@@ -655,6 +656,13 @@ export function useInboxListener(args: InboxListenerArgs) {
         // Kind: Verwalter hat fremden Kontakt genehmigt (1186e — Verwalter-Inbox-Approve-Flow)
         if (msg.type === 'child_contact_approved' && typeof msg.contact_aregoland_id === 'string') {
           child.handleChildContactApproved(msg);
+          return;
+        }
+
+        // Anrufer: Verwalter hat einen Anruf-Erlaubnis-Schein für ein Kind ausgestellt (84a).
+        // Schein speichern — wird beim Anruf an dieses Kind vorgelegt.
+        if (msg.type === 'call_permit_granted' && msg.permit && typeof msg.permit === 'object') {
+          try { storeCallPermit(msg.permit as CallPermit); } catch { /* defekter Schein ignorieren */ }
           return;
         }
 
