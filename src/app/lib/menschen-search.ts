@@ -1,7 +1,7 @@
 /** Suche über alle Menschen-Daten — Personen, Gruppen, Räume, Nachrichten, Anrufe (Aufgabe 1021s). */
 
 import type { MenschenEntry } from "@/app/lib/menschen";
-import { loadPersistedChats } from "@/app/lib/chats";
+import { loadPersistedChats, isPersistableRoom } from "@/app/lib/chats";
 import { loadCallLog, type CallLogEntry } from "@/app/lib/calls";
 
 export interface MessageHit {
@@ -81,7 +81,8 @@ function readJson<T>(key: string, fallback: T): T {
 }
 
 function loadDirectHistory(roomId: string): StoredMsgLite[] {
-  if (!roomId || !roomId.includes(":")) return [];
+  // Schlüssel-Konvention wie in chats.ts: 1:1-Räume ("…:…") UND Gruppen ("group-…").
+  if (!roomId || !isPersistableRoom(roomId)) return [];
   try {
     return JSON.parse(localStorage.getItem(HISTORY_PREFIX + roomId) ?? "[]");
   } catch {
