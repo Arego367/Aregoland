@@ -44,7 +44,21 @@ class AregolandFirebaseMessagingService : FirebaseMessagingService() {
             data.forEach { (k, v) -> put(k, v) }
         }
 
-        if (notification != null || data.containsKey("title") || data.containsKey("body")) {
+        if (data["_t"] == "call") {
+            // Eingehender Anruf (Aufgabe 84b). Variante A: der Push traegt nur
+            // Routing-Metadaten (room + optional callType), KEINEN Namen/Foto.
+            // Vollwertige Anruf-Benachrichtigung (Klingelton, Sperrbildschirm,
+            // Annehmen/Ablehnen) statt einer normalen Notification.
+            val room = data["room"] ?: ""
+            val callType = data["callType"] ?: "audio"
+            IncomingCallNotifier.show(applicationContext, room, callType)
+            // Zusaetzlich die (ggf. lebende) WebView wecken, damit P2P sich neu
+            // verbindet und das WebRTC-Offer ankommt — dieselbe Bruecke wie der
+            // stille Wakeup. Ist der Prozess tot, holt MainActivity das Offer
+            // nach dem Annehmen ueber den normalen Verbindungsaufbau.
+            val wake = Intent(ACTION_WAKEUP).putExtra(EXTRA_PAYLOAD, payload.toString())
+            LocalBroadcastManager.getInstance(applicationContext).sendBroadcast(wake)
+        } else if (notification != null || data.containsKey("title") || data.containsKey("body")) {
             val title = notification?.title ?: data["title"] ?: getString(R.string.app_name)
             val body  = notification?.body  ?: data["body"]  ?: ""
             showNotification(title, body, payload)

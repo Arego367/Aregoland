@@ -37,6 +37,15 @@
     <!-- Lokale Push-Notifications anzeigen (Android 13+) -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <!--
+      Eingehender-Anruf-Bildschirm (Aufgabe 84b). Ein {_t:'call'}-Push zeigt
+      eine vollwertige Anruf-Benachrichtigung (CallStyle) mit Full-Screen-Intent,
+      damit der Anruf auch auf dem gesperrten/dunklen Bildschirm aufpoppt.
+      Ab Android 14 (API 34) muss die App diese Permission halten, damit
+      setFullScreenIntent die Activity tatsaechlich vollbildschirm startet;
+      Anruf-/Wecker-Apps gelten als legitimer Use-Case (Play-Console-Pruefung).
+    -->
+    <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
+    <!--
       File-Picker fuer <input type="file"> im WebView (Support-Chat Screenshot-Upload, 2.3.1).
       Android 13+: feingranular nach Mediengruppen.
       Android <= 12 (maxSdkVersion=32): READ_EXTERNAL_STORAGE deckt denselben Zweck ab.
@@ -84,6 +93,19 @@
                 <action android:name="com.google.firebase.MESSAGING_EVENT" />
             </intent-filter>
         </service>
+
+        <!--
+          Anruf-Ablehnen-Knopf der eingehenden-Anruf-Benachrichtigung (84b).
+          Manifest-registriert (exported=false), damit der Tap auch greift,
+          wenn der App-Prozess gerade nicht laeuft.
+        -->
+        <receiver
+            android:name=".CallActionReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="eu.aregoland.app.CALL_DECLINE" />
+            </intent-filter>
+        </receiver>
 
         <!-- FCM Notification-Default: Icon + Channel-ID -->
         <meta-data

@@ -64,8 +64,8 @@ android {
         // versionCode: pro Release-Upload +1 am Default. ENV-Override nur fuer
         // den CI-Smoke-Build (release-internal.sh setzt AREGOLAND_VERSION_CODE
         // = `git rev-list --count HEAD`), der nichts hochlaedt.
-        versionCode (System.getenv('AREGOLAND_VERSION_CODE')?.toInteger() ?: 605)
-        versionName '0.2.7'
+        versionCode (System.getenv('AREGOLAND_VERSION_CODE')?.toInteger() ?: 606)
+        versionName '0.2.8'
         buildConfigField 'boolean', 'FCM_AVAILABLE', hasGoogleServices.toString()
         buildConfigField 'String', 'WEBVIEW_URL', '"' + WEBVIEW_URL_PRODUCTION + '"'
     }

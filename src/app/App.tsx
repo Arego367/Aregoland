@@ -139,8 +139,15 @@ export default function App() {
 
   // Eingehender Anruf wenn Chat nicht offen
   const [incomingCall, setIncomingCall] = useState<IncomingCallInfo | null>(null);
+  const incomingCallRef = useRef<IncomingCallInfo | null>(null);
+  useEffect(() => { incomingCallRef.current = incomingCall; }, [incomingCall]);
   const pendingCallOfferRef = useRef<CallSignal | null>(null);
   const pendingCallIceRef = useRef<CallSignal[]>([]);
+  // 84b: Native Anruf-Benachrichtigung (Sperrbildschirm). Wenn der Nutzer dort
+  // schon Annehmen/Ablehnen tippt, bevor das P2P-Offer da ist, merken wir den
+  // Raum vor und wenden die Entscheidung an, sobald das Offer eintrifft.
+  const nativeAcceptedRoomsRef = useRef<Set<string>>(new Set());
+  const nativeRejectedRoomsRef = useRef<Set<string>>(new Set());
 
   /** Setzt Contact-Status in localStorage + React State gleichzeitig */
   const updateContactStatus = useCallback((aregolandId: string, status: ContactStatus) => {
@@ -821,6 +828,60 @@ export default function App() {
     pendingCallIceRef.current = [];
     setIncomingCall(null);
   }, [incomingCall, manager]);
+
+  // 84b: Annehmen/Ablehnen aus der nativen Anruf-Benachrichtigung. Die native
+  // Hülle dispatcht 'aregolandnative:call-accepted' bzw. '-rejected' mit dem
+  // Raum. Ist das Offer schon als Banner sichtbar → direkt anwenden; sonst Raum
+  // vormerken (der Auto-Apply-Effekt unten greift, sobald das Offer eintrifft).
+  useEffect(() => {
+    const onAccepted = (e: Event) => {
+      const room = (e as CustomEvent<{ room?: string }>).detail?.room;
+      if (!room) return;
+      nativeRejectedRoomsRef.current.delete(room);
+      if (incomingCallRef.current?.roomId === room) {
+        acceptIncomingCall();
+      } else {
+        nativeAcceptedRoomsRef.current.add(room);
+      }
+    };
+    const onRejected = (e: Event) => {
+      const detail = (e as CustomEvent<{ room?: string; callType?: 'audio' | 'video' }>).detail;
+      const room = detail?.room;
+      const callType = detail?.callType ?? 'audio';
+      if (!room) return;
+      nativeAcceptedRoomsRef.current.delete(room);
+      if (incomingCallRef.current?.roomId === room) {
+        rejectIncomingCall();
+      } else {
+        // Offer noch nicht da → Auflegen-Signal trotzdem senden und ein
+        // spaeter eintreffendes Offer für diesen Raum direkt abweisen.
+        nativeRejectedRoomsRef.current.add(room);
+        manager.sendCallSignal(room, { _t: 'call', action: 'hangup', callType });
+        pendingCallOfferRef.current = null;
+        pendingCallIceRef.current = [];
+      }
+    };
+    window.addEventListener('aregolandnative:call-accepted', onAccepted);
+    window.addEventListener('aregolandnative:call-rejected', onRejected);
+    return () => {
+      window.removeEventListener('aregolandnative:call-accepted', onAccepted);
+      window.removeEventListener('aregolandnative:call-rejected', onRejected);
+    };
+  }, [acceptIncomingCall, rejectIncomingCall, manager]);
+
+  // 84b: Auto-Apply einer nativen Entscheidung, sobald das P2P-Offer das
+  // incomingCall-Banner gesetzt hat (Race: Annehmen/Ablehnen kam zuerst).
+  useEffect(() => {
+    if (!incomingCall) return;
+    const room = incomingCall.roomId;
+    if (nativeRejectedRoomsRef.current.has(room)) {
+      nativeRejectedRoomsRef.current.delete(room);
+      rejectIncomingCall();
+    } else if (nativeAcceptedRoomsRef.current.has(room)) {
+      nativeAcceptedRoomsRef.current.delete(room);
+      acceptIncomingCall();
+    }
+  }, [incomingCall, acceptIncomingCall, rejectIncomingCall]);
 
   // ── Kalender/Aufgaben-Sync-Outbox (CalendarScreen → P2P) ──────────────────
   useCalendarSyncOutbox({ identity, manager });

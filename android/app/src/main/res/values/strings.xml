@@ -2,6 +2,14 @@
 <resources>
     <string name="app_name">Aregoland</string>
 
+    <!-- Eingehender Anruf (Aufgabe 84b) — Variante A: kein Name, kein Foto -->
+    <string name="call_channel_name">Anrufe</string>
+    <string name="call_channel_desc">Klingelt bei eingehenden Anrufen — auch auf dem Sperrbildschirm.</string>
+    <string name="call_incoming_title">Eingehender Anruf</string>
+    <string name="call_incoming_room">Raum %1$s</string>
+    <string name="call_accept">Annehmen</string>
+    <string name="call_decline">Ablehnen</string>
+
     <!-- Wetter-Widget (Aufgabe 1311) -->
     <string name="weather_widget_label">Aregoland-Wetter</string>
     <string name="weather_widget_description">Wetter am Heimat-Standort — Privacy-First, keine Werbung.</string>

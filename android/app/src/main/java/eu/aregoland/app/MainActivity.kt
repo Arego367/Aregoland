@@ -109,6 +109,16 @@ class MainActivity : ComponentActivity() {
                     val payload = parseJson(raw)
                     dispatchEvent("aregolandnative:push-wakeup", payload)
                 }
+                CallActionReceiver.ACTION_CALL_REJECTED -> {
+                    // 84b: "Ablehnen" aus der Anruf-Benachrichtigung → Auflegen-
+                    // Signal an die WebView. Das Frontend sendet den P2P-Hangup.
+                    val room = intent.getStringExtra(IncomingCallNotifier.EXTRA_CALL_ROOM) ?: ""
+                    val callType = intent.getStringExtra(IncomingCallNotifier.EXTRA_CALL_TYPE) ?: "audio"
+                    dispatchEvent(
+                        "aregolandnative:call-rejected",
+                        JSONObject().put("room", room).put("callType", callType),
+                    )
+                }
                 PhotoBackupObserver.ACTION_REQUEST_MEDIA_PERMISSIONS -> {
                     launchPhotoBackupPermissionRequest()
                 }
@@ -222,6 +232,7 @@ class MainActivity : ComponentActivity() {
 
         consumeNotificationPayload(intent)
         consumeWidgetIntent(intent)
+        consumeCallIntent(intent)
 
         // Hintergrund-Update gegen den konfigurierten Endpoint.
         ota.triggerBackgroundUpdate()
@@ -232,6 +243,7 @@ class MainActivity : ComponentActivity() {
         val filter = IntentFilter().apply {
             addAction(AregolandFirebaseMessagingService.ACTION_NEW_TOKEN)
             addAction(AregolandFirebaseMessagingService.ACTION_WAKEUP)
+            addAction(CallActionReceiver.ACTION_CALL_REJECTED)
             addAction(PhotoBackupObserver.ACTION_REQUEST_MEDIA_PERMISSIONS)
         }
         LocalBroadcastManager.getInstance(this).registerReceiver(fcmReceiver, filter)
@@ -247,6 +259,7 @@ class MainActivity : ComponentActivity() {
         setIntent(intent)
         consumeNotificationPayload(intent)
         consumeWidgetIntent(intent)
+        consumeCallIntent(intent)
     }
 
     private fun onFirstPageHealthy() {
@@ -287,6 +300,61 @@ class MainActivity : ComponentActivity() {
         if (action != WeatherWidgetProvider.OPEN_WEATHER_VALUE) return
         intent.removeExtra(WeatherWidgetProvider.EXTRA_OPEN_WEATHER)
         dispatchEvent("aregolandnative:open-weather", JSONObject())
+    }
+
+    /**
+     * Eingehender Anruf (Aufgabe 84b). Zwei Start-Intents kommen aus
+     * IncomingCallNotifier:
+     *  - ACTION_CALL_INCOMING: Full-Screen-Intent bei gesperrtem/dunklem
+     *    Bildschirm. Bringt die App ueber den Sperrbildschirm und meldet den
+     *    eingehenden Anruf neutral — der Nutzer entscheidet im In-App-Banner
+     *    oder ueber die Benachrichtigungs-Knoepfe.
+     *  - ACTION_CALL_ACCEPT: "Annehmen"-Knopf. Bricht die Benachrichtigung ab
+     *    und meldet die Annahme an die WebView; der WebRTC-Aufbau laeuft dort
+     *    weiter. Bei gesperrtem Geraet zusaetzlich Entsperren anstossen.
+     * Intent-Action wird konsumiert, damit ein erneutes onResume nicht wieder
+     * annimmt.
+     */
+    private fun consumeCallIntent(intent: Intent?) {
+        if (intent == null) return
+        val action = intent.action
+        if (action != IncomingCallNotifier.ACTION_CALL_INCOMING &&
+            action != IncomingCallNotifier.ACTION_CALL_ACCEPT
+        ) return
+        val room = intent.getStringExtra(IncomingCallNotifier.EXTRA_CALL_ROOM) ?: ""
+        val callType = intent.getStringExtra(IncomingCallNotifier.EXTRA_CALL_TYPE) ?: "audio"
+        intent.action = null
+
+        showOverLockscreen(dismissKeyguard = action == IncomingCallNotifier.ACTION_CALL_ACCEPT)
+
+        if (action == IncomingCallNotifier.ACTION_CALL_ACCEPT) {
+            IncomingCallNotifier.cancel(applicationContext)
+            dispatchEvent(
+                "aregolandnative:call-accepted",
+                JSONObject().put("room", room).put("callType", callType),
+            )
+        } else {
+            dispatchEvent(
+                "aregolandnative:call-incoming",
+                JSONObject().put("room", room).put("callType", callType),
+            )
+        }
+    }
+
+    /**
+     * Zeigt die Activity ueber dem Sperrbildschirm und weckt den Bildschirm
+     * (Anruf-Standard). Beim Annehmen zusaetzlich den Entsperr-Dialog
+     * anstossen, damit der Nutzer direkt in die App kommt.
+     */
+    private fun showOverLockscreen(dismissKeyguard: Boolean) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
+            setShowWhenLocked(true)
+            setTurnScreenOn(true)
+            if (dismissKeyguard) {
+                val km = getSystemService(Context.KEYGUARD_SERVICE) as? android.app.KeyguardManager
+                km?.requestDismissKeyguard(this, null)
+            }
+        }
     }
 
     private fun maybeRequestNotificationPermission() {
