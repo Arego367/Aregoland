@@ -15250,7 +15250,15 @@ const server = createServer(async (req, res) => {
   }
 
   // ── GET /whoami/:aregoland_id — Server als einzige Wahrheitsquelle ──────────────
-  const whoamiMatch = req.method === 'GET' && req.url?.match(/^\/whoami\/(.+)$/);
+  // Aufgabe 280: Sensible Felder (guardian_1/2, is_child, linked_children inkl.
+  // Kind-Klarnamen/Spitznamen) gibt der Endpoint NUR gegen einen Eigentümer-
+  // Nachweis heraus. Ohne gültige Signatur liefert er ausschließlich unsensible
+  // Konto-Felder (FSK, Anruf-Einstellungen). Der Nachweis ist eine ECDSA-Signatur
+  // über `<aregoland_id>whoami<ts>` (gleiche Bauart wie die anderen signierten
+  // Endpoints): geprüft gegen den Verzeichnis-Schlüssel ODER — für IDs, die nicht
+  // im Verzeichnis stehen (Kinder, 1186d) — gegen einen mitgelieferten Public-Key,
+  // dessen Fingerabdruck die ID ergibt (deriveAregolandIdFromJwk, selbst-zertifizierend).
+  const whoamiMatch = req.method === 'GET' && req.url?.match(/^\/whoami\/([^/?]+)(?:\?(.*))?$/);
   if (whoamiMatch) {
     try {
       const aregolandId = decodeURIComponent(whoamiMatch[1]);
@@ -15272,32 +15280,40 @@ const server = createServer(async (req, res) => {
       const fsk_stufe = Math.max(typeof ownFsk === 'number' ? ownFsk : 0, getAccountFsk(aregolandId));
       const is_child = !!(guardian_1 || guardian_2);
 
-      // Verknüpfte Kinder dieses Nutzers (als Elternteil) — inkl. Namen aus user_directory.
-      // Aufgabe 79: gegen ALLE verknüpften Geräte desselben EUDI-Hashes matchen,
-      // damit jedes Gerät desselben Menschen seine Kinder sieht.
-      const guardianIds = [...getLinkedAregolandIds(aregolandId)];
-      const guardianPlaceholders = guardianIds.map(() => '?').join(',');
-      const childRows = db.exec(
-        `SELECT ua.aregoland_id, ua.fsk_stufe, ua.nickname_self_edit,
-                COALESCE(ud.first_name, '') AS first_name,
-                COALESCE(ud.last_name, '') AS last_name,
-                COALESCE(ud.nickname, '') AS nickname,
-                COALESCE(ud.display_name, '') AS display_name,
-                ua.calls_enabled, ua.max_call_participants
-         FROM user_auth ua
-         LEFT JOIN user_directory ud ON ud.aregoland_id = ua.aregoland_id
-         WHERE ua.guardian_1 IN (${guardianPlaceholders}) OR ua.guardian_2 IN (${guardianPlaceholders})`,
-        [...guardianIds, ...guardianIds]
-      );
-      const linked_children = childRows.length ? childRows[0].values.map(r => ({
-        child_id: r[0], fsk_stufe: r[1], nickname_self_edit: !!r[2],
-        firstName: r[3], lastName: r[4], nickname: r[5], displayName: r[6],
-        calls_enabled: !!r[7], max_call_participants: r[8] ?? 2,
-      })) : [];
+      // Aufgabe 280: Eigentümer-Nachweis prüfen. ts MUSS frisch sein (±5 min, gegen
+      // Replay) und über exakt den gesendeten ts-String mit-signiert.
+      let isOwner = false;
+      const qs = new URLSearchParams(whoamiMatch[2] || '');
+      const sig = qs.get('sig');
+      const ts = qs.get('ts');
+      const tsNum = ts != null ? Number(ts) : NaN;
+      if (sig && ts && Number.isFinite(tsNum) && Math.abs(Date.now() - tsNum) <= 5 * 60 * 1000) {
+        const dataToVerify = aregolandId + 'whoami' + ts;
+        // 1) Verzeichnis-Schlüssel (volle Stärke, für Erwachsene/Geräte im Directory).
+        if (await verifyEcdsaSignature(aregolandId, sig, dataToVerify)) {
+          isOwner = true;
+        } else {
+          // 2) Selbst-zertifizierender Public-Key (Kinder stehen NIE im Verzeichnis,
+          //    1186d). Der mitgelieferte Key muss zur Aregoland-ID hashen, sonst
+          //    zählt die Signatur nicht — analog zu /child-link.
+          const pubkeyRaw = qs.get('pubkey');
+          if (pubkeyRaw) {
+            try {
+              const jwk = JSON.parse(pubkeyRaw);
+              const derived = await deriveAregolandIdFromJwk(jwk);
+              if (derived === aregolandId && await verifyEcdsaSignatureWithJwk(jwk, sig, dataToVerify)) {
+                isOwner = true;
+              }
+            } catch {}
+          }
+        }
+      }
 
       // Aufgabe 1137c: `/whoami` ist der Polling-Endpoint der App. Heartbeat
       // hier mit-aktualisieren, damit der Inaktivitäts-Cleanup-Cron eine ID nicht
       // als „inaktiv" wertet, wenn nur die WS-Verbindung gerade nicht offen ist.
+      // Bewusst NICHT an den Eigentümer-Nachweis gekoppelt: ein fremder Aufruf
+      // kann höchstens die Lebensdauer der ID verlängern — das ist kein Leck.
       try {
         db.run(
           `UPDATE user_auth SET letzter_heartbeat = ? WHERE aregoland_id = ?`,
@@ -15305,8 +15321,50 @@ const server = createServer(async (req, res) => {
         );
       } catch {}
 
+      // Unsensible Basis-Antwort — immer (FSK + Konto-Einstellungen, keine PII).
+      const payload = {
+        aregoland_id: aregolandId,
+        fsk_stufe,
+        nickname_self_edit: !!nickname_self_edit,
+        guardian_settings_allowed: guardian_settings_allowed === null ? true : !!guardian_settings_allowed,
+        calls_enabled: !!calls_enabled,
+        max_call_participants: max_call_participants ?? 2,
+      };
+
+      if (isOwner) {
+        // Sensible Felder NUR an den nachgewiesenen Eigentümer (= zugleich der
+        // Verwalter, der über seine eigene ID seine Kinderliste lädt).
+        // Verknüpfte Kinder inkl. Namen aus user_directory. Aufgabe 79: gegen ALLE
+        // verknüpften Geräte desselben EUDI-Hashes matchen, damit jedes Gerät
+        // desselben Menschen seine Kinder sieht.
+        const guardianIds = [...getLinkedAregolandIds(aregolandId)];
+        const guardianPlaceholders = guardianIds.map(() => '?').join(',');
+        const childRows = db.exec(
+          `SELECT ua.aregoland_id, ua.fsk_stufe, ua.nickname_self_edit,
+                  COALESCE(ud.first_name, '') AS first_name,
+                  COALESCE(ud.last_name, '') AS last_name,
+                  COALESCE(ud.nickname, '') AS nickname,
+                  COALESCE(ud.display_name, '') AS display_name,
+                  ua.calls_enabled, ua.max_call_participants
+           FROM user_auth ua
+           LEFT JOIN user_directory ud ON ud.aregoland_id = ua.aregoland_id
+           WHERE ua.guardian_1 IN (${guardianPlaceholders}) OR ua.guardian_2 IN (${guardianPlaceholders})`,
+          [...guardianIds, ...guardianIds]
+        );
+        const linked_children = childRows.length ? childRows[0].values.map(r => ({
+          child_id: r[0], fsk_stufe: r[1], nickname_self_edit: !!r[2],
+          firstName: r[3], lastName: r[4], nickname: r[5], displayName: r[6],
+          calls_enabled: !!r[7], max_call_participants: r[8] ?? 2,
+        })) : [];
+
+        payload.guardian_1 = guardian_1;
+        payload.guardian_2 = guardian_2;
+        payload.is_child = is_child;
+        payload.linked_children = linked_children;
+      }
+
       res.writeHead(200, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ aregoland_id: aregolandId, fsk_stufe, guardian_1, guardian_2, nickname_self_edit: !!nickname_self_edit, guardian_settings_allowed: guardian_settings_allowed === null ? true : !!guardian_settings_allowed, calls_enabled: !!calls_enabled, max_call_participants: max_call_participants ?? 2, is_child, linked_children }));
+      res.end(JSON.stringify(payload));
     } catch {
       res.writeHead(500); res.end();
     }

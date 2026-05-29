@@ -17,6 +17,26 @@ export async function makeChildIdentity() {
   return { id, jwk, priv: kp.privateKey };
 }
 
+// Generischer Alias — eine selbst-zertifizierende Identität (Erwachsener oder
+// Kind) ist kryptografisch dasselbe: ein ECDSA-P-256-Schlüsselpaar, dessen
+// Fingerabdruck die Aregoland-ID ist.
+export const makeIdentity = makeChildIdentity;
+
+// Aufgabe 280: signiert eine GET /whoami-Anfrage als Eigentümer der ID und
+// liefert den Query-String (?sig=&ts=&pubkey=). Spiegelbild von buildWhoamiUrl
+// im Client (src/app/auth/identity.ts).
+export async function signWhoamiQuery(identity) {
+  const ts = Date.now().toString();
+  const data = identity.id + 'whoami' + ts;
+  const sig = await subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, identity.priv, new TextEncoder().encode(data));
+  const params = new URLSearchParams({
+    sig: Buffer.from(sig).toString('base64'),
+    ts,
+    pubkey: JSON.stringify(identity.jwk),
+  });
+  return `?${params.toString()}`;
+}
+
 // Liefert den fertigen Body für POST /child-link mit gültiger Kind-Signatur.
 export async function signChildLink(childIdentity, parentId) {
   const timestamp = new Date().toISOString();

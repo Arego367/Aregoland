@@ -18,7 +18,7 @@ import { unlinkSync, existsSync } from 'fs';
 import { fileURLToPath } from 'url';
 import { dirname, resolve } from 'path';
 import { webcrypto } from 'crypto';
-import { makeChildIdentity, signChildLink } from './test-child-identity.mjs';
+import { makeChildIdentity, signChildLink, signWhoamiQuery } from './test-child-identity.mjs';
 
 const { subtle } = webcrypto;
 const __dirname = dirname(fileURLToPath(import.meta.url));
@@ -56,8 +56,11 @@ async function post(path, body) {
   });
   return { status: r.status, json: await r.json().catch(() => null) };
 }
-async function whoami(id) {
-  const r = await fetch(`${BASE}/whoami/${encodeURIComponent(id)}`);
+// Aufgabe 280: sensible Felder gibt es nur gegen Eigentümer-Nachweis. `signer`
+// (Identität mit priv/jwk) signiert die Anfrage; ohne `signer` unsigniert.
+async function whoami(id, signer) {
+  const q = signer ? await signWhoamiQuery(signer) : '';
+  const r = await fetch(`${BASE}/whoami/${encodeURIComponent(id)}${q}`);
   return { status: r.status, json: await r.json().catch(() => null) };
 }
 
@@ -123,9 +126,30 @@ try {
   assertEq(r5.status, 200, '5 gültige Verknüpfung Status');
   assertEq(r5.json?.ok, true, '5 gültige Verknüpfung ok');
 
-  const after = await whoami(victim.id);
+  const after = await whoami(victim.id, victim);
   assertEq(after.json?.guardian_1, PARENT, '5 Verwalter ist der ECHTE Elternteil, nicht der Angreifer');
   assertEq(after.json?.fsk_stufe, 0, '5 FSK 0 nur als Folge der autorisierten Verknüpfung');
+
+  // Aufgabe 280: UNSIGNIERT darf /whoami die sensiblen Felder NICHT mehr
+  // herausgeben — guardian_1/2, is_child, linked_children fehlen, FSK bleibt.
+  const leak = await whoami(victim.id);
+  assertEq(leak.status, 200, '280 unsigniert weiter 200 (kein Fehler)');
+  assertEq(leak.json?.guardian_1, undefined, '280 unsigniert KEIN guardian_1');
+  assertEq(leak.json?.is_child, undefined, '280 unsigniert KEIN is_child');
+  assertEq(leak.json?.linked_children, undefined, '280 unsigniert KEIN linked_children');
+  assertEq(leak.json?.fsk_stufe, 0, '280 unsensibles Feld FSK bleibt sichtbar');
+
+  // Fremder Signaturversuch (Angreifer-Schlüssel, der NICHT zur Opfer-ID hasht)
+  // bleibt unautorisiert — sensible Felder fehlen weiter.
+  const forgedTs = Date.now().toString();
+  const forgedSig = await subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, attackerKp.privateKey,
+    new TextEncoder().encode(victim.id + 'whoami' + forgedTs));
+  const forgedParams = new URLSearchParams({
+    sig: Buffer.from(forgedSig).toString('base64'), ts: forgedTs, pubkey: JSON.stringify(attackerJwk),
+  });
+  const forged = await fetch(`${BASE}/whoami/${encodeURIComponent(victim.id)}?${forgedParams.toString()}`);
+  const forgedJson = await forged.json().catch(() => null);
+  assertEq(forgedJson?.guardian_1, undefined, '280 fremde Signatur bleibt unautorisiert');
 
   console.log('\nALL PASS');
 } catch (e) {

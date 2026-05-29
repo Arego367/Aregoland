@@ -31,7 +31,7 @@ import AccountLockedModal, { isSelfLocked, setSelfLock } from "@/app/components/
 import LockScreen from "@/app/components/LockScreen";
 
 import {
-  loadIdentity, createIdentity, UserIdentity, initMainDeviceIfMissing, setKindStatus,
+  loadIdentity, createIdentity, UserIdentity, initMainDeviceIfMissing,
 } from "@/app/auth/identity";
 import { wipeLocalAccount } from "@/app/auth/account-deletion";
 import { loadFsk, initFsk, saveFsk, type FskLevel, type FskStatus } from "@/app/auth/fsk";
@@ -438,8 +438,10 @@ export default function App() {
             saveFsk(updatedFsk);
             setFskStatus(updatedFsk);
 
-            if (data.guardian_1) setKindStatus(data.guardian_1);
-            if (data.guardian_2) setKindStatus(data.guardian_2);
+            // Aufgabe 280: guardian_1/2 sind sensibel und kommen nur noch gegen
+            // Eigentümer-Nachweis. Der Kind-/Verwalter-Status wird ohnehin
+            // authentifiziert über das WS-`auth_ok`-Paket synchronisiert
+            // (use-inbox-listener), deshalb hier kein ungesicherter Zweitpfad mehr.
           }
         })
         .catch(() => {}); // Offline: lokale Daten als Fallback

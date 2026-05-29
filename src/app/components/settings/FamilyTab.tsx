@@ -1,7 +1,7 @@
 import { useState, useEffect, useMemo, useRef, useCallback } from "react";
 import { Shield, ChevronRight, Baby, Lock, QrCode, X, Phone, PhoneOff, Bell, Eye, EyeOff, Globe, HeartHandshake, Camera, Pencil, Save, ToggleLeft, ToggleRight, Plus, Settings, History, ShieldCheck, Download, AlertTriangle, Check, LayoutGrid, MapPin, Link as LinkIcon, Trash2, MessageSquare, Inbox, Layers, Search } from "lucide-react";
 import { motion, AnimatePresence } from "motion/react";
-import { loadIdentity, createChildLinkPayload, decodeChildLinkPayload, setKindStatus, getSigningKey, type LinkedChild } from "@/app/auth/identity";
+import { loadIdentity, createChildLinkPayload, decodeChildLinkPayload, setKindStatus, getSigningKey, buildWhoamiUrl, type LinkedChild } from "@/app/auth/identity";
 import { loadFsk, saveFsk, type FskStatus } from "@/app/auth/fsk";
 import { signData } from "@/app/auth/crypto";
 import { buildCallPermit, recordCallGrant, loadCallGrants, markGrantIssued, PERMIT_RENEW_AFTER_MS } from "@/app/lib/call-permits";
@@ -283,7 +283,10 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
   // Load children from server
   useEffect(() => {
     if (!identity) return;
-    fetch(`/whoami/${encodeURIComponent(identity.aregolandId)}`)
+    // Aufgabe 280: linked_children + Verwalter sind sensibel — signiert anfragen,
+    // sonst liefert der Server nur die unsensiblen Felder.
+    buildWhoamiUrl(identity)
+      .then(url => fetch(url))
       .then(r => r.ok ? r.json() : null)
       .then(data => {
         if (data?.linked_children) setLinkedChildren(data.linked_children);

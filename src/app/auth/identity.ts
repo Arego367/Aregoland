@@ -80,6 +80,27 @@ export function getSigningKey(identity: UserIdentity): SigningKey {
 }
 
 /**
+ * Aufgabe 280: Baut die `GET /whoami`-URL mit Eigentümer-Nachweis. Der Server
+ * gibt die sensiblen Felder (guardian_1/2, is_child, linked_children inkl.
+ * Kind-Klarnamen) NUR gegen eine gültige Signatur über `<id>whoami<ts>` heraus.
+ * Der Public-Key wird mitgeschickt, weil Kind-IDs nicht im Server-Verzeichnis
+ * stehen (1186d) — der Server prüft die Signatur dann gegen die selbst-
+ * zertifizierende Aregoland-ID. Schlägt das Signieren fehl (z.B. Nutzer bricht
+ * den WebAuthn-Touch ab), liefert der Server nur die unsensiblen Konto-Felder.
+ */
+export async function buildWhoamiUrl(identity: UserIdentity): Promise<string> {
+  const base = `/whoami/${encodeURIComponent(identity.aregolandId)}`;
+  try {
+    const ts = Date.now().toString();
+    const sig = await signData(getSigningKey(identity), identity.aregolandId + 'whoami' + ts);
+    const params = new URLSearchParams({ sig, ts, pubkey: JSON.stringify(identity.publicKeyJwk) });
+    return `${base}?${params.toString()}`;
+  } catch {
+    return base;
+  }
+}
+
+/**
  * Auto-Detect: Soll auf diesem Gerät der Android-Keystore-Pfad genutzt werden?
  * Auf der Android-Hülle ist Hardware-Pfad immer Default (kein opt-in nötig);
  * im Browser/PWA bleibt es Software, WebAuthn ist dort opt-in (Sub a).

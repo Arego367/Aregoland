@@ -15,7 +15,7 @@ import { unlinkSync, existsSync } from 'fs';
 import { fileURLToPath } from 'url';
 import { dirname, resolve } from 'path';
 import { WebSocket } from 'ws';
-import { makeChildIdentity, signChildLink } from './test-child-identity.mjs';
+import { makeChildIdentity, makeIdentity, signChildLink, signWhoamiQuery } from './test-child-identity.mjs';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const TEST_DB = '/tmp/aregoland-guardian-multidevice-smoke.db';
@@ -57,8 +57,11 @@ async function post(path, body) {
   });
   return { status: r.status, json: await r.json().catch(() => null) };
 }
-async function whoami(id) {
-  const r = await fetch(`${BASE}/whoami/${encodeURIComponent(id)}`);
+// Aufgabe 280: sensible Felder (linked_children etc.) nur gegen Eigentümer-
+// Nachweis. `signer` (Identität mit priv/jwk) signiert; ohne `signer` unsigniert.
+async function whoami(id, signer) {
+  const q = signer ? await signWhoamiQuery(signer) : '';
+  const r = await fetch(`${BASE}/whoami/${encodeURIComponent(id)}${q}`);
   return r.json();
 }
 
@@ -81,25 +84,27 @@ try {
   await waitForReady();
   console.log('server ready');
 
-  const A = 'are-parent-a-79';   // Verwalter, Gerät A
-  const B = 'are-parent-b-79';   // Verwalter, Gerät B (gleicher EUDI-Hash)
+  // Aufgabe 280: A und B brauchen echte Schlüsselpaare, um ihren /whoami-Lesezugriff
+  // signieren zu können (Eigentümer-Nachweis). Die ID ist der Fingerabdruck des Keys.
+  const A = await makeIdentity();  // Verwalter, Gerät A
+  const B = await makeIdentity();  // Verwalter, Gerät B (gleicher EUDI-Hash)
   const childIdent = await makeChildIdentity();
   const C = childIdent.id;       // Kind (selbst-zertifizierende ID)
   const X = 'are-stranger-x-79'; // fremder Verwalter, anderer EUDI-Hash
 
   // Verwalter-Geräte A+B unter denselben EUDI-Hash, X unter eigenen.
-  assertEq((await post('/identity/link', { eudi_hash: EUDI_PARENT, aregoland_id: A, device_name: 'Gerät A' })).status, 200, 'link A status');
-  assertEq((await post('/identity/link', { eudi_hash: EUDI_PARENT, aregoland_id: B, device_name: 'Gerät B' })).status, 200, 'link B status');
+  assertEq((await post('/identity/link', { eudi_hash: EUDI_PARENT, aregoland_id: A.id, device_name: 'Gerät A' })).status, 200, 'link A status');
+  assertEq((await post('/identity/link', { eudi_hash: EUDI_PARENT, aregoland_id: B.id, device_name: 'Gerät B' })).status, 200, 'link B status');
   assertEq((await post('/identity/link', { eudi_hash: EUDI_STRANGER, aregoland_id: X, device_name: 'Fremd X' })).status, 200, 'link X status');
 
   // A, B und das Kind online — damit Live-Pushes ankommen.
-  const devA = new Device(A); await devA.connect(18);
-  const devB = new Device(B); await devB.connect(18);
+  const devA = new Device(A.id); await devA.connect(18);
+  const devB = new Device(B.id); await devB.connect(18);
   const devC = new Device(C); await devC.connect(6);
 
   // --- Verknüpfen durch Gerät A ---
   console.log('--- A verknüpft Kind C ---');
-  const link = await post('/child-link', await signChildLink(childIdent, A));
+  const link = await post('/child-link', await signChildLink(childIdent, A.id));
   assertEq(link.status, 200, 'child-link status');
   await new Promise((r) => setTimeout(r, 300));
 
@@ -109,19 +114,23 @@ try {
   assertEq(bLinked[bLinked.length - 1].child_id, C, 'child_linked trägt child_id C');
 
   // Sub a (Lesen): /whoami/B sieht das Kind, obwohl A verknüpft hat.
-  const whoB = await whoami(B);
+  const whoB = await whoami(B.id, B);
   assertTrue(Array.isArray(whoB.linked_children) && whoB.linked_children.some((k) => k.child_id === C),
     'B sieht C in linked_children (Sub a Lesen)');
   // Gegenprobe: A sieht es natürlich auch.
-  const whoA = await whoami(A);
+  const whoA = await whoami(A.id, A);
   assertTrue(whoA.linked_children.some((k) => k.child_id === C), 'A sieht C ebenfalls');
+
+  // Aufgabe 280: OHNE Eigentümer-Nachweis darf B die Kinderliste NICHT mehr sehen.
+  const whoBLeak = await whoami(B.id);
+  assertTrue(whoBLeak.linked_children === undefined, 'B unsigniert: KEIN linked_children (280)');
 
   // Sub a (Berechtigung): Kind-Verwaltung von Gerät B aus klappt.
   console.log('--- B verwaltet das Kind ---');
-  const setFromB = await post('/child-settings', { child_id: C, parent_id: B, nickname_self_edit: true });
+  const setFromB = await post('/child-settings', { child_id: C, parent_id: B.id, nickname_self_edit: true });
   assertEq(setFromB.status, 200, 'child-settings von B = 200 (Sub a Berechtigung)');
 
-  const profFromB = await post('/child-profile', { child_id: C, parent_id: B, firstName: 'Lina', lastName: 'Muster', nickname: 'Lini' });
+  const profFromB = await post('/child-profile', { child_id: C, parent_id: B.id, firstName: 'Lina', lastName: 'Muster', nickname: 'Lini' });
   assertEq(profFromB.status, 200, 'child-profile von B = 200');
   await new Promise((r) => setTimeout(r, 300));
 
