@@ -1,10 +1,14 @@
-// Smoke-Test Aufgabe 287 — WS-auth_ok leakt KEINE Kind-Daten mehr ohne Nachweis.
+// Smoke-Test Aufgabe 287 + 288 — WS-auth-Handshake: weder LESEN noch SCHREIBEN
+// ohne Eigentümer-Nachweis.
 //
 // Hintergrund: Der /whoami-Fix (280) schloss das Datenleck über den HTTP-Weg.
 // Über den WebSocket-auth-Handshake war dasselbe Leck weiter offen: das
 // auth_ok-Paket lieferte linked_children (Kind-Klarnamen/Spitznamen), guardians
-// und is_child OHNE echten Eigentümer-Nachweis. Wer eine fremde ID OHNE
-// publicKeyJwk per WS-auth verband, bekam die sensiblen Felder ungeprüft.
+// und is_child OHNE echten Eigentümer-Nachweis (287, LESE-Seite). Dieselbe
+// Schwäche auf der SCHREIB-Seite (288): der Handshake setzte den Verzeichnis-/
+// Anker-Schlüssel einer ID ungeprüft (nur Klon-Monotonie) — ein Erst-Connect
+// konnte so den Anker einer fremden ID besetzen (Identitäts-Übernahme, gleiche
+// Klasse wie 282 über den WS-Pfad).
 //
 // Erwartung nach Fix:
 //   1. Verbindung MIT gültiger Signatur (`<id>auth<ts>`) → auth_ok enthält
@@ -13,6 +17,11 @@
 //      aber weiterhin die unsensiblen (fsk_stufe, nickname_self_edit, statuses).
 //   3. Verbindung mit fremdem Public-Key / falscher Signatur → ebenfalls keine
 //      sensiblen Felder (Signatur passt nicht zur ID).
+//   4. Kind C (selbst-zertifizierend) weist sich über den eigenen Key aus.
+//   5. SCHREIB-Seite (288): unsigniertes WS-auth mit Key für eine FRISCHE ID
+//      setzt KEINEN Anker-Schlüssel. Auch ein fremder Key + fremde Signatur
+//      planzt nichts. Erst der signierte Connect des echten Inhabers etabliert
+//      den Anker (legitime Erst-Registrierung bleibt funktionsfähig).
 //
 // Lauf: node signaling-server/ws-auth-leak.smoke.mjs
 
@@ -131,6 +140,37 @@ try {
   assertEq(childAuth.is_child, true, 'Kind signiert: is_child=true (Selbst-Zertifizierung)');
   assertTrue(Array.isArray(childAuth.guardians) && childAuth.guardians.includes(B.id),
     'Kind signiert: B in guardians');
+
+  // ── 288: SCHREIB-Seite — Anker-Schlüssel nur mit Eigentümer-Nachweis ───────
+  // Liefert den im Verzeichnis hinterlegten Anker-Schlüssel (oder null, wenn
+  // keiner gesetzt ist).
+  async function getDirKey(id) {
+    const r = await fetch(`${BASE}/directory/public-key?aregoland_id=${encodeURIComponent(id)}`);
+    if (r.status !== 200) return null;
+    const j = await r.json().catch(() => null);
+    return j?.public_key_jwk ?? null;
+  }
+
+  // T = frische Ziel-ID, noch ohne Verzeichnis-Eintrag. Der Angreifer kennt nur
+  // die ID (öffentlich geteilt), nicht den privaten Schlüssel.
+  const T = await makeIdentity();
+  const attacker2 = await makeIdentity();
+
+  console.log('--- Angreifer planzt Anker-Key für FRISCHE ID, OHNE Signatur ---');
+  await wsAuth(T.id, { publicKeyJwk: attacker2.jwk }); // kein signature/timestamp
+  assertEq(await getDirKey(T.id), null, '288: unsigniert setzt KEINEN Anker-Key');
+
+  console.log('--- Angreifer planzt mit FREMDEM Key + FREMDER Signatur ---');
+  // attacker2 signiert korrekt — aber für die eigene ID; derived(Key)=attacker2.id≠T.
+  await wsAuth(T.id, { publicKeyJwk: attacker2.jwk, ...(await signWsAuth(attacker2)) });
+  assertEq(await getDirKey(T.id), null, '288: fremder Key+Signatur setzt KEINEN Anker-Key');
+
+  console.log('--- Echter Inhaber von T verbindet signiert (Erst-Registrierung) ---');
+  const legit = await wsAuth(T.id, { publicKeyJwk: T.jwk, ...(await signWsAuth(T)) });
+  assertTrue(legit, '288: auth_ok für echten Inhaber');
+  const planted = await getDirKey(T.id);
+  assertTrue(planted && planted.x === T.jwk.x && planted.y === T.jwk.y,
+    '288: signierter Inhaber etabliert seinen eigenen Anker-Key');
 
   console.log('\nALL PASS');
 } catch (err) {

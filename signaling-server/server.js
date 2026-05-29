@@ -18422,6 +18422,34 @@ wss.on('connection', (ws, req) => {
           letzter_heartbeat = excluded.letzter_heartbeat
       `, [aregolandId, fskStufe, now]);
 
+      // Aufgabe 287/288: Eigentümer-Nachweis für den WS-auth-Handshake. Eine
+      // ECDSA-Signatur über `<id>auth<ts>` (ts frisch, ±5 min gegen Replay),
+      // geprüft gegen den Verzeichnis-Schlüssel ODER — für IDs, die nicht im
+      // Verzeichnis stehen (Kinder, 1186d) bzw. beim Erst-Eintrag — gegen den
+      // mitgelieferten, selbst-zertifizierenden Public-Key (deriveAregolandIdFromJwk).
+      // Mechanik identisch zu 280/281/282. authOwner steuert ZWEI Seiten desselben
+      // Handshakes: die SCHREIB-Seite (288, Anker-Schlüssel setzen, gleich unten)
+      // und die LESE-Seite (287, sensible Felder im auth_ok, weiter unten).
+      let authOwner = false;
+      {
+        const sig = typeof msg.signature === 'string' ? msg.signature : null;
+        const ts = msg.timestamp != null ? String(msg.timestamp) : null;
+        const tsNum = ts != null ? Number(ts) : NaN;
+        if (sig && ts && Number.isFinite(tsNum) && Math.abs(Date.now() - tsNum) <= 5 * 60 * 1000) {
+          const dataToVerify = aregolandId + 'auth' + ts;
+          if (await verifyEcdsaSignature(aregolandId, sig, dataToVerify)) {
+            authOwner = true;
+          } else if (msg.publicKeyJwk) {
+            try {
+              const derived = await deriveAregolandIdFromJwk(msg.publicKeyJwk);
+              if (derived === aregolandId && await verifyEcdsaSignatureWithJwk(msg.publicKeyJwk, sig, dataToVerify)) {
+                authOwner = true;
+              }
+            } catch {}
+          }
+        }
+      }
+
       // Public Key in user_directory speichern (für Familien-Kontaktaustausch)
       // Sub e Phase 1: Klon-Erkennung — sobald für eine Aregoland-ID ein public_key_jwk
       // hinterlegt ist, ist dieser monoton (kein legitimer Wechsel ohne neue Aregoland-ID,
@@ -18456,15 +18484,25 @@ wss.on('connection', (ws, req) => {
             return;
           }
         }
-        db.run(
-          `INSERT INTO user_directory (aregoland_id, display_name, public_key_jwk, updated_at)
-           VALUES (?, ?, ?, ?)
-           ON CONFLICT(aregoland_id) DO UPDATE SET
-             display_name = COALESCE(NULLIF(excluded.display_name, ''), user_directory.display_name),
-             public_key_jwk = excluded.public_key_jwk,
-             updated_at = excluded.updated_at`,
-          [aregolandId, msg.displayName ?? '', JSON.stringify(msg.publicKeyJwk), now]
-        );
+        // Aufgabe 288: Den Verzeichnis-/Anker-Schlüssel NUR mit Eigentümer-Nachweis
+        // setzen. Bisher schrieb jeder Erst-Connect den Anker-Key ungeprüft (nur
+        // Klon-Monotonie) — wer eine fremde ID kannte, deren Verzeichnis-Eintrag
+        // noch keinen Key hatte, konnte so den Anker besetzen und sich als das
+        // Opfer ausgeben (Identitäts-Übernahme, gleiche Klasse wie 282 über den
+        // WS-Pfad). Ohne gültige Signatur (authOwner=false) wird kein Schlüssel
+        // angelegt/überschrieben; die Klon-Erkennung oben bleibt als zusätzlicher
+        // Riegel. Legitime Anmeldung/Erst-Registrierung schickt die Signatur mit.
+        if (authOwner) {
+          db.run(
+            `INSERT INTO user_directory (aregoland_id, display_name, public_key_jwk, updated_at)
+             VALUES (?, ?, ?, ?)
+             ON CONFLICT(aregoland_id) DO UPDATE SET
+               display_name = COALESCE(NULLIF(excluded.display_name, ''), user_directory.display_name),
+               public_key_jwk = excluded.public_key_jwk,
+               updated_at = excluded.updated_at`,
+            [aregolandId, msg.displayName ?? '', JSON.stringify(msg.publicKeyJwk), now]
+          );
+        }
       }
 
       // Session speichern
@@ -18592,32 +18630,10 @@ wss.on('connection', (ws, req) => {
       // prüfte der Handshake nur Klon-Konsistenz des Public-Keys, und das auch nur,
       // wenn überhaupt ein Key mitkam — wer ohne publicKeyJwk verband, bekam die
       // Kind-Daten ungeprüft (umging damit den 280-Fix über den WS-Weg). Der
-      // Nachweis ist eine ECDSA-Signatur über `<id>auth<ts>` (ts frisch, ±5 min
-      // gegen Replay), geprüft gegen den Verzeichnis-Schlüssel ODER — für IDs, die
-      // nicht im Verzeichnis stehen (Kinder, 1186d) — gegen den mitgelieferten,
-      // selbst-zertifizierenden Public-Key (deriveAregolandIdFromJwk). Mechanik
-      // identisch zu 280/281. Ohne gültige Signatur keine sensiblen Felder; die
-      // unsensiblen Felder (FSK, nickname_self_edit, statuses) bleiben offen, der
-      // Sync bleibt funktionsfähig.
-      let authOwner = false;
-      {
-        const sig = typeof msg.signature === 'string' ? msg.signature : null;
-        const ts = msg.timestamp != null ? String(msg.timestamp) : null;
-        const tsNum = ts != null ? Number(ts) : NaN;
-        if (sig && ts && Number.isFinite(tsNum) && Math.abs(Date.now() - tsNum) <= 5 * 60 * 1000) {
-          const dataToVerify = aregolandId + 'auth' + ts;
-          if (await verifyEcdsaSignature(aregolandId, sig, dataToVerify)) {
-            authOwner = true;
-          } else if (msg.publicKeyJwk) {
-            try {
-              const derived = await deriveAregolandIdFromJwk(msg.publicKeyJwk);
-              if (derived === aregolandId && await verifyEcdsaSignatureWithJwk(msg.publicKeyJwk, sig, dataToVerify)) {
-                authOwner = true;
-              }
-            } catch {}
-          }
-        }
-      }
+      // Eigentümer-Nachweis (authOwner) wird oben — vor der Schreib-Seite (288) —
+      // einmal berechnet und steuert beide Seiten des Handshakes. Ohne gültige
+      // Signatur keine sensiblen Felder; die unsensiblen Felder (FSK,
+      // nickname_self_edit, statuses) bleiben offen, der Sync bleibt funktionsfähig.
 
       // Auth bestätigen. Unsensible Konto-Felder immer; sensible Felder nur an den
       // nachgewiesenen Eigentümer.
