@@ -86,20 +86,82 @@ function collectCategory(entry: typeof EXPORT_KEYS[number]): ExportCategory {
   return { category: entry.category, data };
 }
 
+/**
+ * Aufgabe 286: Allowlist der Identitäts-Felder, die in den DSGVO-Export dürfen.
+ * Bewusst KEINE Blocklist einzelner Namen — ein umbenanntes oder neu
+ * hinzukommendes Schlüssel-Feld (privateKeyJwk, signingPrivateKeyJwk, …) würde
+ * sonst wieder durchrutschen. Nur ausdrücklich gelistete (nicht-geheime) Felder
+ * werden kopiert; alles andere fällt raus. publicKeyJwk ist öffentlich und darf
+ * raus, privateKeyJwk steht bewusst NICHT auf der Liste.
+ */
+const IDENTITY_EXPORT_ALLOWLIST = [
+  "aregolandId",
+  "displayName",
+  "publicKeyJwk",
+  "credentialId",
+  "keystoreAlias",
+  "hardwareSecurityLevel",
+  "createdAt",
+  "keyMaterial",
+  "keyType",
+  "isMainDevice",
+  "is_child",
+  "accountType",
+  "guardians",
+] as const;
+
+/**
+ * True, wenn der Wert wie ein privater JWK aussieht (enthält Schlüssel-Geheimnis).
+ * EC/RSA: privater Exponent `d`; symmetrisch (oct): `k`; RSA-CRT-Parameter `p`/`q`.
+ * Öffentliche JWKs (publicKeyJwk) haben keines dieser Felder und bleiben erhalten.
+ */
+function isPrivateJwk(value: unknown): boolean {
+  if (typeof value !== "object" || value === null) return false;
+  const o = value as Record<string, unknown>;
+  if (typeof o.kty !== "string") return false;
+  return "d" in o || "k" in o || "p" in o || "q" in o;
+}
+
+/**
+ * Entfernt rekursiv jedes private Schlüsselmaterial aus beliebigen Strukturen.
+ * Defensive Absicherung über die Identitäts-Allowlist hinaus: selbst wenn an
+ * anderer Stelle (oder durch ein künftig umbenanntes Feld) ein privater JWK in
+ * den Export geriete, wird er hier verworfen — unabhängig vom Feld-Namen.
+ */
+function stripPrivateJwksDeep(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(stripPrivateJwksDeep);
+  if (typeof value === "object" && value !== null) {
+    const out: Record<string, unknown> = {};
+    for (const [key, val] of Object.entries(value as Record<string, unknown>)) {
+      if (isPrivateJwk(val)) continue;
+      out[key] = stripPrivateJwksDeep(val);
+    }
+    return out;
+  }
+  return value;
+}
+
 /** Strip private keys and crypto material from export */
 function sanitizeExport(categories: ExportCategory[]): ExportCategory[] {
   return categories.map((cat) => {
-    if (cat.category === "profil" && typeof cat.data === "object" && cat.data !== null) {
-      const d = cat.data as Record<string, unknown>;
-      if (d["aregoland_identity"] && typeof d["aregoland_identity"] === "object") {
-        const identity = { ...(d["aregoland_identity"] as Record<string, unknown>) };
-        delete identity.privateKey;
-        delete identity.signingPrivateKey;
-        d["aregoland_identity"] = identity;
+    let data = cat.data;
+
+    if (cat.category === "profil" && typeof data === "object" && data !== null) {
+      const d = { ...(data as Record<string, unknown>) };
+      const identity = d["aregoland_identity"];
+      if (identity && typeof identity === "object" && !Array.isArray(identity)) {
+        const src = identity as Record<string, unknown>;
+        const safe: Record<string, unknown> = {};
+        for (const field of IDENTITY_EXPORT_ALLOWLIST) {
+          if (field in src) safe[field] = src[field];
+        }
+        d["aregoland_identity"] = safe;
       }
-      return { ...cat, data: d };
+      data = d;
     }
-    return cat;
+
+    // Defensive Netz: privates Schlüsselmaterial darf nirgendwo im Export landen.
+    return { ...cat, data: stripPrivateJwksDeep(data) };
   });
 }
 
