@@ -85,6 +85,12 @@ function assertJsonContentType(res, label) {
   }
 }
 
+// Selbst-zertifizierende Identität: die Aregoland-ID ist der SHA-256-
+// Fingerabdruck des rohen Public-Key-Punkts (erste 6 Bytes, AC-XXXX-XXXXXXXX) —
+// Spiegelbild von deriveAregolandIdFromJwk in server.js. Nötig, damit der
+// WS-auth-Handshake (287/288) den Schlüssel mit Eigentümer-Nachweis ins
+// user_directory schreibt: nur ein Schlüssel, dessen Fingerabdruck die ID
+// ergibt, darf den Verzeichnis-/Anker-Eintrag setzen.
 async function generateIdentity() {
   const keyPair = await globalThis.crypto.subtle.generateKey(
     { name: 'ECDSA', namedCurve: 'P-256' },
@@ -92,7 +98,12 @@ async function generateIdentity() {
     ['sign', 'verify'],
   );
   const publicJwk = await globalThis.crypto.subtle.exportKey('jwk', keyPair.publicKey);
+  const raw = new Uint8Array(await globalThis.crypto.subtle.exportKey('raw', keyPair.publicKey));
+  const hash = new Uint8Array(await globalThis.crypto.subtle.digest('SHA-256', raw));
+  const toHex = (bytes) => Array.from(bytes).map((b) => b.toString(16).padStart(2, '0').toUpperCase()).join('');
+  const id = `AC-${toHex(hash.slice(0, 2))}-${toHex(hash.slice(2, 6))}`;
   return {
+    id,
     privateKey: keyPair.privateKey,
     publicKeyJwk: { kty: publicJwk.kty, crv: publicJwk.crv, x: publicJwk.x, y: publicJwk.y },
   };
@@ -109,10 +120,23 @@ async function signCanonical(privateKey, data) {
 
 // Server-Side `verifyEcdsaSignature` liest aus `user_directory`. Wir tragen
 // den Pubkey via WS-Auth ein (Pattern wie space-node smoke 1217b/1220b).
-async function registerUserPubkey(aregolandId, publicKeyJwk) {
+// Aufgabe 288: Der Verzeichnis-/Anker-Schlüssel wird NUR mit Eigentümer-Nachweis
+// gesetzt — die `auth`-Nachricht muss eine ECDSA-Signatur über `<id>auth<ts>`
+// mitschicken (287-Handshake, identisch zu signWsAuth in test-child-identity.mjs).
+// Ohne sie bleibt authOwner=false und der Pubkey landet nie im Verzeichnis,
+// womit jede spätere Signaturprüfung 401 liefert.
+async function registerUserPubkey(identity) {
   const ws = new WebSocket(WS_URL);
   await new Promise((r) => ws.once('open', r));
-  ws.send(JSON.stringify({ type: 'auth', aregolandId, publicKeyJwk }));
+  const timestamp = Date.now();
+  const signature = await signCanonical(identity.privateKey, `${identity.id}auth${timestamp}`);
+  ws.send(JSON.stringify({
+    type: 'auth',
+    aregolandId: identity.id,
+    publicKeyJwk: identity.publicKeyJwk,
+    signature,
+    timestamp,
+  }));
   await new Promise((r) => setTimeout(r, 300));
   ws.close();
   await new Promise((r) => setTimeout(r, 100));
@@ -121,12 +145,14 @@ async function registerUserPubkey(aregolandId, publicKeyJwk) {
 async function run() {
   await waitForReady();
 
-  const OWNER = 'aid-cloud-smoke-owner';
-  const STRANGER = 'aid-cloud-smoke-stranger';
   const ownerIdentity = await generateIdentity();
   const strangerIdentity = await generateIdentity();
-  await registerUserPubkey(OWNER, ownerIdentity.publicKeyJwk);
-  await registerUserPubkey(STRANGER, strangerIdentity.publicKeyJwk);
+  // Self-zertifizierende IDs (Fingerabdruck des jeweiligen Schlüssels), damit der
+  // WS-auth-Handshake den Pubkey ins user_directory schreiben darf (288).
+  const OWNER = ownerIdentity.id;
+  const STRANGER = strangerIdentity.id;
+  await registerUserPubkey(ownerIdentity);
+  await registerUserPubkey(strangerIdentity);
 
   // ── 1) Top-Ordner anlegen ───────────────────────────────────────────────
   let ts = Date.now();
