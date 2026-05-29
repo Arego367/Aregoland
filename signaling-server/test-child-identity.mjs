@@ -51,6 +51,17 @@ export async function signChildLink(childIdentity, parentId) {
   };
 }
 
+// Aufgabe 287: signiert den WS-auth-Handshake als Eigentümer der ID und liefert
+// die Zusatzfelder { signature, timestamp } für die `auth`-Nachricht. Spiegelbild
+// von handleOpen im Client (src/app/hooks/use-inbox-listener.ts): Signatur über
+// `<id>auth<ts>` — gleiche Bauart wie der /whoami-Nachweis aus 280.
+export async function signWsAuth(identity) {
+  const ts = Date.now().toString();
+  const data = identity.id + 'auth' + ts;
+  const sig = await subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, identity.priv, new TextEncoder().encode(data));
+  return { signature: Buffer.from(sig).toString('base64'), timestamp: ts };
+}
+
 // Aufgabe 282: Liefert den fertigen Body für POST /directory mit gültiger
 // Inhaber-Signatur. Spiegelbild von signDirectoryRegistration im Client
 // (src/app/auth/identity.ts): Signatur über `<id>directory<ts>`.

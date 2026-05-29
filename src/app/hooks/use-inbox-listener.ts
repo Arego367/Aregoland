@@ -89,6 +89,12 @@ export function useInboxListener(args: InboxListenerArgs) {
     let currentWs: WebSocket | null = null;
     let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
     let reconnectAttempt = 0;
+    // Aufgabe 287: Eigentümer-Nachweis für den WS-Handshake zwischenspeichern. Der
+    // Server akzeptiert die Signatur 5 Min (Replay-Fenster), also re-signieren wir
+    // bei schnellen Reconnects (Netz-Blip, Foreground) nicht jedes Mal neu — sonst
+    // würde eine WebAuthn-/Passkey-Identität bei jedem Reconnect einen Touch
+    // verlangen. Wir signieren neu, sobald der Nachweis älter als 4 Min ist.
+    let cachedAuthProof: { signature: string; timestamp: string } | null = null;
 
     const childActionsCtx: ChildActionsContext = {
       identity,
@@ -99,12 +105,34 @@ export function useInboxListener(args: InboxListenerArgs) {
     };
     const child = createChildActionHandlers(childActionsCtx);
 
-    const handleOpen = (ws: WebSocket) => {
+    const handleOpen = async (ws: WebSocket) => {
       reconnectAttempt = 0;
       // Auth-Handshake: Arego-ID + FSK + Kontakte in einer Nachricht
       const fskData = loadFsk();
       const contacts = loadContacts();
       const hideOnline = localStorage.getItem("aregoland_hide_online") !== "false";
+
+      // Aufgabe 287: Eigentümer-Nachweis für den WS-Handshake. Der Server gibt die
+      // sensiblen Konto-Felder (is_child, guardians, linked_children inkl. Kind-
+      // Namen, family_contacts) im auth_ok nur gegen diese Signatur heraus —
+      // gleiche Bauart wie der /whoami-Nachweis aus 280 (Signatur über
+      // `<id>auth<ts>`). Schlägt das Signieren fehl (z.B. WebAuthn-Touch
+      // abgebrochen), melden wir uns ohne Nachweis an: Login/Presence/Sync laufen
+      // weiter, nur die sensiblen Familien-Felder bleiben aus — die App lädt sie
+      // dann über den signierten /whoami-Pfad nach.
+      let authProof = cachedAuthProof;
+      if (!authProof || Date.now() - Number(authProof.timestamp) > 4 * 60 * 1000) {
+        try {
+          const ts = Date.now().toString();
+          const sig = await signData(getSigningKey(identity), identity.aregolandId + 'auth' + ts);
+          authProof = { signature: sig, timestamp: ts };
+          cachedAuthProof = authProof;
+        } catch {
+          authProof = null;
+        }
+      }
+      if (ws.readyState !== ws.OPEN) return;
+
       ws.send(JSON.stringify({
         type: 'auth',
         aregolandId: identity.aregolandId,
@@ -113,6 +141,7 @@ export function useInboxListener(args: InboxListenerArgs) {
         fsk_stufe: fskData?.level ?? 0,
         watchIds: contacts.map((c) => c.aregolandId),
         hideOnlineStatus: hideOnline,
+        ...(authProof ?? {}),
         // 1227c: in Tauri-Webview → Session als Aregoland-Desktop registrieren,
         // damit Cross-Device-Bridge-Anfragen anderer Geräte hier landen.
         ...(isAregolandDesktop() ? { client_type: 'aregoland-desktop' } : {}),
@@ -155,24 +184,31 @@ export function useInboxListener(args: InboxListenerArgs) {
 
         // Auth-Handshake Antwort
         if (msg.type === 'auth_ok') {
-          // Kind-Status vom Server synchronisieren (Server = Wahrheitsquelle)
-          try {
-            const idRaw = localStorage.getItem('aregoland_identity');
-            if (idRaw) {
-              const id = JSON.parse(idRaw);
-              const serverIstKind = !!msg.is_child;
-              if (id.is_child !== serverIstKind) {
-                id.is_child = serverIstKind;
-                if (!serverIstKind) {
-                  delete id.accountType;
-                  id.guardians = [];
-                } else {
-                  id.guardians = msg.guardians ?? [];
+          // Kind-Status vom Server synchronisieren (Server = Wahrheitsquelle).
+          // Aufgabe 287: nur wenn der Server die sensiblen Felder mitgeschickt hat
+          // (is_child vorhanden = Eigentümer-Nachweis akzeptiert). Fehlt das Feld
+          // (Nachweis schlug fehl), den lokalen Kind-Status NICHT aus einem
+          // unvollständigen auth_ok überschreiben — sonst würde ein Kind fälschlich
+          // ent-kindet. Der signierte /whoami-Pfad bleibt die Wahrheitsquelle.
+          if (msg.is_child !== undefined) {
+            try {
+              const idRaw = localStorage.getItem('aregoland_identity');
+              if (idRaw) {
+                const id = JSON.parse(idRaw);
+                const serverIstKind = !!msg.is_child;
+                if (id.is_child !== serverIstKind) {
+                  id.is_child = serverIstKind;
+                  if (!serverIstKind) {
+                    delete id.accountType;
+                    id.guardians = [];
+                  } else {
+                    id.guardians = msg.guardians ?? [];
+                  }
+                  localStorage.setItem('aregoland_identity', JSON.stringify(id));
                 }
-                localStorage.setItem('aregoland_identity', JSON.stringify(id));
               }
-            }
-          } catch {}
+            } catch {}
+          }
 
           // Initiale Presence-Daten aus Auth-Antwort
           if (msg.statuses) {
@@ -194,7 +230,11 @@ export function useInboxListener(args: InboxListenerArgs) {
 
           // 1158f: Verknüpfte Kinder lokal cachen — Quelle für Eltern-Sicht auf
           // Kind-RoomTasks (Aggregator, Räume-Tab, Kalender-Bridge).
-          saveLinkedChildrenFromServer(msg.linked_children);
+          // Aufgabe 287: nur wenn der Server die Liste mitgeschickt hat (Eigentümer-
+          // Nachweis akzeptiert). Fehlt das Feld, den lokalen Cache NICHT leeren.
+          if (msg.linked_children !== undefined) {
+            saveLinkedChildrenFromServer(msg.linked_children);
+          }
 
           // Familien-Kontakte automatisch anlegen (Verwalter <-> Kind)
           console.log('[App] auth_ok family_contacts:', msg.family_contacts?.length ?? 0, msg.family_contacts);
@@ -1168,7 +1208,7 @@ export function useInboxListener(args: InboxListenerArgs) {
       currentWs = ws;
       (window as any).__aregolandWs = ws;
 
-      ws.onopen = () => handleOpen(ws);
+      ws.onopen = () => { void handleOpen(ws).catch(() => {}); };
       ws.onmessage = (e) => handleMessage(ws, e);
       ws.onerror = () => {};
       ws.onclose = () => {

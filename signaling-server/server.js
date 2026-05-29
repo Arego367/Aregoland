@@ -18143,7 +18143,7 @@ wss.on('connection', (ws, req) => {
   let presenceId = null;      // eigene aregolandId für Presence
   let watchIds = [];           // aregolandIds die beobachtet werden
 
-  ws.on('message', (raw) => {
+  ws.on('message', async (raw) => {
     let msg;
     try { msg = JSON.parse(raw); } catch { return; }
 
@@ -18580,21 +18580,59 @@ wss.on('connection', (ws, req) => {
         }
       }
 
-      // Session erweitern
+      // Session erweitern. is_child/guardians bleiben IMMER auf der Session —
+      // das ist server-interner Routing-State (Kinderschutz-Pushes), nicht das,
+      // was zum Client geht.
       session.is_child = istKind;
       session.guardians = guardians;
 
-      // Auth bestätigen mit allen Kontodaten
+      // Aufgabe 287: Sensible Felder (is_child, guardians, linked_children inkl.
+      // Kind-Klarnamen/Spitznamen, family_contacts) gibt der WS-auth-Handshake —
+      // wie /whoami in 280 — NUR gegen einen Eigentümer-Nachweis heraus. Bisher
+      // prüfte der Handshake nur Klon-Konsistenz des Public-Keys, und das auch nur,
+      // wenn überhaupt ein Key mitkam — wer ohne publicKeyJwk verband, bekam die
+      // Kind-Daten ungeprüft (umging damit den 280-Fix über den WS-Weg). Der
+      // Nachweis ist eine ECDSA-Signatur über `<id>auth<ts>` (ts frisch, ±5 min
+      // gegen Replay), geprüft gegen den Verzeichnis-Schlüssel ODER — für IDs, die
+      // nicht im Verzeichnis stehen (Kinder, 1186d) — gegen den mitgelieferten,
+      // selbst-zertifizierenden Public-Key (deriveAregolandIdFromJwk). Mechanik
+      // identisch zu 280/281. Ohne gültige Signatur keine sensiblen Felder; die
+      // unsensiblen Felder (FSK, nickname_self_edit, statuses) bleiben offen, der
+      // Sync bleibt funktionsfähig.
+      let authOwner = false;
+      {
+        const sig = typeof msg.signature === 'string' ? msg.signature : null;
+        const ts = msg.timestamp != null ? String(msg.timestamp) : null;
+        const tsNum = ts != null ? Number(ts) : NaN;
+        if (sig && ts && Number.isFinite(tsNum) && Math.abs(Date.now() - tsNum) <= 5 * 60 * 1000) {
+          const dataToVerify = aregolandId + 'auth' + ts;
+          if (await verifyEcdsaSignature(aregolandId, sig, dataToVerify)) {
+            authOwner = true;
+          } else if (msg.publicKeyJwk) {
+            try {
+              const derived = await deriveAregolandIdFromJwk(msg.publicKeyJwk);
+              if (derived === aregolandId && await verifyEcdsaSignatureWithJwk(msg.publicKeyJwk, sig, dataToVerify)) {
+                authOwner = true;
+              }
+            } catch {}
+          }
+        }
+      }
+
+      // Auth bestätigen. Unsensible Konto-Felder immer; sensible Felder nur an den
+      // nachgewiesenen Eigentümer.
       ws.send(JSON.stringify({
         type: 'auth_ok',
         aregoland_id: aregolandId,
         fsk_stufe: fskStufe,
-        is_child: istKind,
-        guardians,
         nickname_self_edit: nickSelfEdit,
-        linked_children: linkedChildren,
-        family_contacts: familyContacts,
         statuses,
+        ...(authOwner ? {
+          is_child: istKind,
+          guardians,
+          linked_children: linkedChildren,
+          family_contacts: familyContacts,
+        } : {}),
       }));
 
       // Allen die MICH beobachten mitteilen dass ich online bin (nur wenn nicht versteckt)
