@@ -21,6 +21,7 @@ import Toggle from "@/app/components/Toggle";
 import { Contact, Tab } from "@/app/types";
 import { blockContact, isBlocked } from "@/app/auth/contacts";
 import { getGroupSettings, setGroupSettings } from "@/app/lib/menschen-groups";
+import { getSharedContactProfile, type StoredSharedProfile } from "@/app/lib/shared-contact-profiles";
 
 interface ContactDetailModalProps {
   contact: Contact | null;
@@ -41,6 +42,8 @@ export function ContactDetailModal({ contact, onClose, onUpdateContact, tabs, on
   const [idCopied, setIdCopied] = useState(false);
   // 1021t: Pro-Gruppe Toggle Anruf-Knöpfe verstecken in Listen-Ansichten.
   const [groupHideCalls, setGroupHideCalls] = useState(false);
+  // 63c: Vom-Kontakt-geteiltes Profil (Name/Bild/Status) — read-only Quelle für den oberen Bereich.
+  const [sharedProfile, setSharedProfile] = useState<StoredSharedProfile | null>(null);
   const comingSoonTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const copyTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -59,10 +62,15 @@ export function ContactDetailModal({ contact, onClose, onUpdateContact, tabs, on
       setComingSoon(null);
       setShowRemoveConfirm(false);
       setIdCopied(false);
+      setSharedProfile(null);
       return;
     }
     if (contact.type === "group") {
       setGroupHideCalls(getGroupSettings(contact.id).hideCallButtons);
+      setSharedProfile(null);
+    } else {
+      // 63c: aktuell vom Kontakt geteilte Profildaten laden (read-only).
+      setSharedProfile(getSharedContactProfile(contact.id));
     }
   }, [contact]);
 
@@ -77,6 +85,12 @@ export function ContactDetailModal({ contact, onClose, onUpdateContact, tabs, on
   if (!contact) return null;
 
   const isGroup = contact.type === "group";
+
+  // 63c: Anzeige-Werte für den „Was [Name] teilt"-Bereich. Vorrang hat das aktuell
+  // vom Kontakt geteilte Profil; Fallback ist der lokale Kontakt-Schnappschuss.
+  const sharedName = (!isGroup && sharedProfile?.displayName) || contact.name;
+  const sharedAvatar = (!isGroup && sharedProfile?.avatarBase64) || contact.avatar;
+  const sharedStatus = !isGroup ? sharedProfile?.status?.trim() : undefined;
 
   const handleToggleList = (tabId: string) => {
     const currentCategories = contact.categories || [];
@@ -134,7 +148,7 @@ export function ContactDetailModal({ contact, onClose, onUpdateContact, tabs, on
           <div className="px-6 pb-8 -mt-12 relative flex-1 overflow-y-auto no-scrollbar">
             {/* Avatar */}
             <div className="w-24 h-24 rounded-full border-4 border-gray-900 overflow-hidden bg-gray-800 shadow-xl mb-4 mx-auto relative group">
-              <ImageWithFallback src={contact.avatar} alt={contact.name} className="w-full h-full object-cover" />
+              <ImageWithFallback src={sharedAvatar} alt={sharedName} className="w-full h-full object-cover" />
               {isGroup && (
                 <div className="absolute inset-0 flex items-center justify-center bg-black/40 opacity-0 group-hover:opacity-100 transition-opacity cursor-pointer">
                   <span className="text-xs font-medium">{t('contactDetail.change')}</span>
@@ -144,14 +158,34 @@ export function ContactDetailModal({ contact, onClose, onUpdateContact, tabs, on
             
             {/* Name & Role */}
             <div className="flex flex-col items-center mb-6 w-full">
-              <input 
-                type="text"
-                value={contact.name}
-                onChange={(e) => onUpdateContact({...contact, name: e.target.value})}
-                className="text-2xl font-bold text-center bg-transparent border-b border-transparent hover:border-gray-600 focus:border-blue-500 outline-none w-full transition-colors text-white mb-1"
-                placeholder={isGroup ? "Gruppenname" : "Name"}
-              />
-              <div className="flex items-center gap-2 text-gray-400 text-sm flex-wrap justify-center">
+              {isGroup ? (
+                <input
+                  type="text"
+                  value={contact.name}
+                  onChange={(e) => onUpdateContact({...contact, name: e.target.value})}
+                  className="text-2xl font-bold text-center bg-transparent border-b border-transparent hover:border-gray-600 focus:border-blue-500 outline-none w-full transition-colors text-white mb-1"
+                  placeholder="Gruppenname"
+                  aria-label={t('contactDetail.groupName')}
+                />
+              ) : (
+                /* 63c: „Was [Name] teilt" — read-only aus dem vom-Kontakt-geteilten Speicher. */
+                <section
+                  aria-label={t('contactDetail.sharedSectionLabel')}
+                  className="w-full rounded-2xl bg-gray-800/40 border border-gray-700/60 px-4 py-3 mb-2 flex flex-col items-center text-center"
+                >
+                  <span className="inline-flex items-center gap-1.5 bg-gray-700/60 text-gray-300 px-2.5 py-1 rounded-full text-[11px] font-semibold mb-2">
+                    <User size={12} aria-hidden="true" />
+                    {t('contactDetail.fromContact')}
+                  </span>
+                  <h2 className="text-2xl font-bold text-white break-words w-full">{sharedName}</h2>
+                  {sharedStatus ? (
+                    <p className="text-sm text-gray-300 mt-1 break-words w-full">{sharedStatus}</p>
+                  ) : (
+                    <p className="text-sm text-gray-400 italic mt-1">{t('contactDetail.noStatusShared')}</p>
+                  )}
+                </section>
+              )}
+              <div className="flex items-center gap-2 text-gray-400 text-sm flex-wrap justify-center mt-2">
                 {(contact.categories || []).map(catId => {
                   const label = categoryTabs.find(t => t.id === catId)?.label ?? catId;
                   return (
@@ -245,10 +279,12 @@ export function ContactDetailModal({ contact, onClose, onUpdateContact, tabs, on
             
             {/* Conditional Content */}
             <div className="space-y-4 pt-4 border-t border-gray-800">
-              <h3 className="text-sm font-bold text-gray-500 uppercase tracking-wider mb-2">
-                {isGroup ? t('contactDetail.groupInfo') : t('contactDetail.personalInfo')}
-              </h3>
-              
+              {isGroup && (
+                <h3 className="text-sm font-bold text-gray-500 uppercase tracking-wider mb-2">
+                  {t('contactDetail.groupInfo')}
+                </h3>
+              )}
+
               {isGroup ? (
                 /* GROUP VIEW */
                 <div className="space-y-3">
@@ -313,46 +349,75 @@ export function ContactDetailModal({ contact, onClose, onUpdateContact, tabs, on
                    </div>
                 </div>
               ) : (
-                /* INDIVIDUAL VIEW */
-                <div className="space-y-3">
-                  <div className="flex items-center gap-3 bg-gray-800/30 p-3 rounded-xl border border-gray-700/50 focus-within:border-blue-500/50 transition-colors">
-                    <Phone size={18} className="text-gray-500 shrink-0" aria-hidden="true" />
+                /* INDIVIDUAL VIEW — 63c: „Deine Notizen", rein lokal, editierbar, dezent
+                   pink getönt (Menschen-Modul-Farbe) zur klaren Abgrenzung vom read-only
+                   „vom Kontakt"-Bereich oben. */
+                <section
+                  aria-label={t('contactDetail.notesSectionLabel')}
+                  className="space-y-3 rounded-2xl bg-pink-500/[0.06] border border-pink-500/25 p-4"
+                >
+                  <div className="flex items-center justify-between gap-2 mb-1">
+                    <h3 className="flex items-center gap-1.5 text-sm font-bold text-pink-300 uppercase tracking-wider">
+                      <Pencil size={14} aria-hidden="true" />
+                      {t('contactDetail.yourNotes')}
+                    </h3>
+                    <span className="inline-flex items-center gap-1 bg-pink-500/20 text-pink-300 px-2.5 py-1 rounded-full text-[11px] font-semibold">
+                      <Lock size={11} aria-hidden="true" />
+                      {t('contactDetail.onlyForYou')}
+                    </span>
+                  </div>
+
+                  {/* 63b: Spitzname — rein lokal, nur für den Betrachter. */}
+                  <div className="flex items-center gap-3 bg-gray-900/40 p-3 rounded-xl border border-pink-500/15 focus-within:border-pink-400/60 transition-colors">
+                    <User size={18} className="text-pink-400/70 shrink-0" aria-hidden="true" />
+                    <input
+                      type="text"
+                      placeholder={t('contactDetail.addNickname')}
+                      aria-label={t('contactDetail.addNickname')}
+                      value={contact.nickname || ""}
+                      onChange={(e) => onUpdateContact({...contact, nickname: e.target.value})}
+                      className="bg-transparent w-full outline-none text-sm text-white placeholder-gray-500"
+                    />
+                  </div>
+
+                  <div className="flex items-center gap-3 bg-gray-900/40 p-3 rounded-xl border border-pink-500/15 focus-within:border-pink-400/60 transition-colors">
+                    <Phone size={18} className="text-pink-400/70 shrink-0" aria-hidden="true" />
                     <input
                       type="text"
                       placeholder={t('contactDetail.addPhone')}
                       aria-label={t('contactDetail.addPhone')}
                       value={contact.phone || ""}
                       onChange={(e) => onUpdateContact({...contact, phone: e.target.value})}
-                      className="bg-transparent w-full outline-none text-sm text-white placeholder-gray-600"
+                      className="bg-transparent w-full outline-none text-sm text-white placeholder-gray-500"
                     />
                   </div>
-    
-                  <div className="flex items-center gap-3 bg-gray-800/30 p-3 rounded-xl border border-gray-700/50 focus-within:border-blue-500/50 transition-colors">
-                    <Mail size={18} className="text-gray-500 shrink-0" aria-hidden="true" />
+
+                  <div className="flex items-center gap-3 bg-gray-900/40 p-3 rounded-xl border border-pink-500/15 focus-within:border-pink-400/60 transition-colors">
+                    <Mail size={18} className="text-pink-400/70 shrink-0" aria-hidden="true" />
                     <input
                       type="email"
                       placeholder={t('contactDetail.addEmail')}
                       aria-label={t('contactDetail.addEmail')}
                       value={contact.email || ""}
                       onChange={(e) => onUpdateContact({...contact, email: e.target.value})}
-                      className="bg-transparent w-full outline-none text-sm text-white placeholder-gray-600"
+                      className="bg-transparent w-full outline-none text-sm text-white placeholder-gray-500"
                     />
                   </div>
-    
-                  <div className="flex items-center gap-3 bg-gray-800/30 p-3 rounded-xl border border-gray-700/50 focus-within:border-blue-500/50 transition-colors">
-                    <MapPin size={18} className="text-gray-500 shrink-0" aria-hidden="true" />
+
+                  <div className="flex items-center gap-3 bg-gray-900/40 p-3 rounded-xl border border-pink-500/15 focus-within:border-pink-400/60 transition-colors">
+                    <MapPin size={18} className="text-pink-400/70 shrink-0" aria-hidden="true" />
                     <input
                       type="text"
                       placeholder={t('contactDetail.addAddress')}
                       aria-label={t('contactDetail.addAddress')}
                       value={contact.address || ""}
                       onChange={(e) => onUpdateContact({...contact, address: e.target.value})}
-                      className="bg-transparent w-full outline-none text-sm text-white placeholder-gray-600"
+                      className="bg-transparent w-full outline-none text-sm text-white placeholder-gray-500"
                     />
                   </div>
-    
-                  <div className="flex items-center gap-3 bg-gray-800/30 p-3 rounded-xl border border-gray-700/50 focus-within:border-blue-500/50 transition-colors relative">
-                    <Calendar size={18} className="text-gray-500 shrink-0 pointer-events-none" aria-hidden="true" />
+
+                  <div className="flex items-center gap-3 bg-gray-900/40 p-3 rounded-xl border border-pink-500/15 focus-within:border-pink-400/60 transition-colors relative">
+                    <Calendar size={18} className="text-pink-400/70 shrink-0 pointer-events-none" aria-hidden="true" />
                     <input
                       type="date"
                       placeholder={t('contactDetail.addBirthday')}
@@ -367,41 +432,28 @@ export function ContactDetailModal({ contact, onClose, onUpdateContact, tabs, on
                           onUpdateContact({...contact, birthday: `${d}.${m}.${y}`});
                         }
                       }}
-                      className="bg-transparent w-full outline-none text-sm text-white placeholder-gray-600 appearance-none [&::-webkit-calendar-picker-indicator]:invert [&::-webkit-calendar-picker-indicator]:opacity-50 hover:[&::-webkit-calendar-picker-indicator]:opacity-100 [&::-webkit-calendar-picker-indicator]:cursor-pointer"
-                    />
-                  </div>
-
-                  {/* 63b: Spitzname — rein lokal, nur für den Betrachter. */}
-                  <div className="flex items-center gap-3 bg-gray-800/30 p-3 rounded-xl border border-gray-700/50 focus-within:border-blue-500/50 transition-colors">
-                    <User size={18} className="text-gray-500 shrink-0" aria-hidden="true" />
-                    <input
-                      type="text"
-                      placeholder={t('contactDetail.addNickname')}
-                      aria-label={t('contactDetail.addNickname')}
-                      value={contact.nickname || ""}
-                      onChange={(e) => onUpdateContact({...contact, nickname: e.target.value})}
-                      className="bg-transparent w-full outline-none text-sm text-white placeholder-gray-600"
+                      className="bg-transparent w-full outline-none text-sm text-white placeholder-gray-500 appearance-none [&::-webkit-calendar-picker-indicator]:invert [&::-webkit-calendar-picker-indicator]:opacity-50 hover:[&::-webkit-calendar-picker-indicator]:opacity-100 [&::-webkit-calendar-picker-indicator]:cursor-pointer"
                     />
                   </div>
 
                   {/* 63b: freie Notiz — rein lokal, nur für den Betrachter. */}
-                  <div className="flex items-start gap-3 bg-gray-800/30 p-3 rounded-xl border border-gray-700/50 focus-within:border-blue-500/50 transition-colors">
-                    <Pencil size={18} className="text-gray-500 shrink-0 mt-1" aria-hidden="true" />
+                  <div className="flex items-start gap-3 bg-gray-900/40 p-3 rounded-xl border border-pink-500/15 focus-within:border-pink-400/60 transition-colors">
+                    <Pencil size={18} className="text-pink-400/70 shrink-0 mt-1" aria-hidden="true" />
                     <textarea
                       rows={3}
                       placeholder={t('contactDetail.addNote')}
                       aria-label={t('contactDetail.addNote')}
                       value={contact.note || ""}
                       onChange={(e) => onUpdateContact({...contact, note: e.target.value})}
-                      className="bg-transparent w-full outline-none text-sm text-white placeholder-gray-600 resize-none no-scrollbar"
+                      className="bg-transparent w-full outline-none text-sm text-white placeholder-gray-500 resize-none no-scrollbar"
                     />
                   </div>
 
-                  <p className="flex items-center gap-1.5 text-[11px] text-gray-500 px-1">
+                  <p className="flex items-center gap-1.5 text-[11px] text-pink-300/80 px-1">
                     <Lock size={12} className="shrink-0" aria-hidden="true" />
                     {t('contactDetail.noteHint')}
                   </p>
-                </div>
+                </section>
               )}
             </div>
 

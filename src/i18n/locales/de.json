@@ -412,6 +412,12 @@
     "addNickname": "Spitzname hinzufügen",
     "addNote": "Eigene Notiz hinzufügen",
     "noteHint": "Nur für dich — wird nicht geteilt",
+    "sharedSectionLabel": "Was dieser Kontakt teilt",
+    "fromContact": "vom Kontakt",
+    "noStatusShared": "Kein Status geteilt",
+    "notesSectionLabel": "Deine Notizen zu diesem Kontakt",
+    "yourNotes": "Deine Notizen",
+    "onlyForYou": "nur für dich",
     "groupHideCalls": "Anruf-Knöpfe in Listen verbergen",
     "groupHideCallsDesc": "Anruf und Video erscheinen dann nur im Detail-Bildschirm der Gruppe — zwei Klicks statt einer.",
     "aregolandId": "Aregoland ID"
