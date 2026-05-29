@@ -11,7 +11,7 @@ import {
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
 import {
   X, MessageCircle, Phone, Video, Calendar, Mail, MapPin,
-  Users, User, Shield, Crown, Briefcase, ListPlus, Check, Trash2, Ban, Copy, Pencil, Lock
+  Users, User, Shield, Crown, Briefcase, ListPlus, Check, Trash2, Ban, Copy, Pencil, Lock, Baby, Loader2
 } from "lucide-react";
 import { useState, useEffect, useRef } from "react";
 import { useTranslation } from 'react-i18next';
@@ -19,9 +19,12 @@ import { ImageWithFallback } from "@/app/components/ImageWithFallback";
 import Button from "@/app/components/Button";
 import Toggle from "@/app/components/Toggle";
 import { Contact, Tab } from "@/app/types";
-import { blockContact, isBlocked } from "@/app/auth/contacts";
+import { blockContact, isBlocked, loadContacts } from "@/app/auth/contacts";
 import { getGroupSettings, setGroupSettings } from "@/app/lib/menschen-groups";
 import { getSharedContactProfile, type StoredSharedProfile } from "@/app/lib/shared-contact-profiles";
+import { loadLinkedChildren, type CachedLinkedChild } from "@/app/lib/guardian-children";
+import { approveContactForChild, loadCallGrants } from "@/app/lib/call-permits";
+import { loadIdentity, getSigningKey } from "@/app/auth/identity";
 
 interface ContactDetailModalProps {
   contact: Contact | null;
@@ -44,6 +47,12 @@ export function ContactDetailModal({ contact, onClose, onUpdateContact, tabs, on
   const [groupHideCalls, setGroupHideCalls] = useState(false);
   // 63c: Vom-Kontakt-geteiltes Profil (Name/Bild/Status) — read-only Quelle für den oberen Bereich.
   const [sharedProfile, setSharedProfile] = useState<StoredSharedProfile | null>(null);
+  // 81: „Beim Kind einfügen" — vom Verwalter betreute Kinder (lokaler Cache, kein Extra-Signieren).
+  const [managedChildren, setManagedChildren] = useState<CachedLinkedChild[]>([]);
+  const [insertOpen, setInsertOpen] = useState(false);
+  const [insertingChildId, setInsertingChildId] = useState<string | null>(null);
+  const [insertDoneChild, setInsertDoneChild] = useState<string | null>(null);
+  const [insertFailed, setInsertFailed] = useState(false);
   const comingSoonTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const copyTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -57,20 +66,31 @@ export function ContactDetailModal({ contact, onClose, onUpdateContact, tabs, on
   };
 
   useEffect(() => {
+    setInsertOpen(false);
+    setInsertingChildId(null);
+    setInsertDoneChild(null);
+    setInsertFailed(false);
     if (!contact) {
       setShowListSelector(false);
       setComingSoon(null);
       setShowRemoveConfirm(false);
       setIdCopied(false);
       setSharedProfile(null);
+      setManagedChildren([]);
       return;
     }
     if (contact.type === "group") {
       setGroupHideCalls(getGroupSettings(contact.id).hideCallButtons);
       setSharedProfile(null);
+      setManagedChildren([]);
     } else {
       // 63c: aktuell vom Kontakt geteilte Profildaten laden (read-only).
       setSharedProfile(getSharedContactProfile(contact.id));
+      // 81: betreute Kinder aus dem lokalen auth_ok-Cache (kein Extra-Signieren).
+      const refreshChildren = () => setManagedChildren(loadLinkedChildren());
+      refreshChildren();
+      window.addEventListener("aregoland-linked-children-updated", refreshChildren);
+      return () => window.removeEventListener("aregoland-linked-children-updated", refreshChildren);
     }
   }, [contact]);
 
@@ -108,6 +128,37 @@ export function ContactDetailModal({ contact, onClose, onUpdateContact, tabs, on
     if (newCategories.length === 0) newCategories = ["other"];
 
     onUpdateContact({ ...contact, categories: newCategories });
+  };
+
+  // 81: „Beim Kind einfügen" — nur für echte P2P-Einzelkontakte (mit Public-Key)
+  // und nur wenn der Nutzer mindestens ein Kind verwaltet.
+  const storedForInsert = !isGroup ? loadContacts().find((c) => c.aregolandId === contact.id) : undefined;
+  const canInsertAtChild = !isGroup && managedChildren.length > 0 && !!storedForInsert?.publicKeyJwk;
+
+  // 81: Kontakt direkt beim gewählten Kind als freigegeben einsetzen — derselbe
+  // signierte Verwalter-Pfad wie beim Annehmen einer Inbox-Anfrage, ohne Umweg
+  // über die Verwalter-Inbox. Schutzgrenze liegt serverseitig (Verwalter-Signatur).
+  const handleInsertAtChild = async (child: CachedLinkedChild) => {
+    const id = loadIdentity();
+    const stored = loadContacts().find((c) => c.aregolandId === contact.id);
+    if (!id || !stored?.publicKeyJwk) { setInsertFailed(true); return; }
+    setInsertFailed(false);
+    setInsertingChildId(child.childId);
+    try {
+      await approveContactForChild({
+        signingKey: getSigningKey(id),
+        guardianId: id.aregolandId,
+        childId: child.childId,
+        contactAregolandId: contact.id,
+        contactDisplayName: stored.displayName || contact.name,
+        contactPublicKeyJwk: stored.publicKeyJwk,
+      });
+      setInsertDoneChild(child.displayName || child.childId);
+    } catch {
+      setInsertFailed(true);
+    } finally {
+      setInsertingChildId(null);
+    }
   };
 
   return (
@@ -496,6 +547,24 @@ export function ContactDetailModal({ contact, onClose, onUpdateContact, tabs, on
                )}
             </div>
 
+            {/* 81: „Beim Kind einfügen" — nur sichtbar, wenn der Nutzer ein
+                Kinderkonto verwaltet. Setzt den Kontakt direkt als freigegeben
+                beim Kind ein (Verwalter-Freigabe, ohne Umweg über die Inbox). */}
+            {canInsertAtChild && (
+              <div className="mt-6">
+                <Button
+                  onClick={() => { setInsertFailed(false); setInsertDoneChild(null); setInsertOpen(true); }}
+                  block
+                  className="text-teal-300 bg-teal-500/10 hover:bg-teal-500/20 border border-teal-500/25 focus-visible:ring-teal-400"
+                  aria-label={t('contactDetail.insertAtChild')}
+                >
+                  <Baby size={18} aria-hidden="true" />
+                  <span>{t('contactDetail.insertAtChild')}</span>
+                </Button>
+                <p className="text-[11px] text-gray-400 mt-1.5 px-1">{t('contactDetail.insertAtChildHint')}</p>
+              </div>
+            )}
+
             {/* Kontakt entfernen + Blockieren — nur für echte P2P-Kontakte */}
             {contact.id.startsWith('AC-') && (
               <div className="mt-6 space-y-2">
@@ -560,6 +629,83 @@ export function ContactDetailModal({ contact, onClose, onUpdateContact, tabs, on
             </AlertDialogCancel>
           </div>
         </div>
+      </CenteredAlertDialog>
+
+      {/* 81: „Beim Kind einfügen" — Kind-Auswahl + Erfolgs-/Fehler-Zustand. */}
+      <CenteredAlertDialog open={insertOpen} onOpenChange={(o) => { setInsertOpen(o); if (!o) { setInsertDoneChild(null); setInsertFailed(false); } }} layer="stacked">
+        {insertDoneChild ? (
+          <div className="flex flex-col gap-4">
+            <div className="flex items-center gap-3">
+              <div className="p-3 bg-green-500/10 rounded-full text-green-400"><Check size={24} aria-hidden="true" /></div>
+              <div>
+                <AlertDialogTitle className="text-lg font-semibold text-white">
+                  {t('contactDetail.insertAtChildSuccess', { contact: contact.name, child: insertDoneChild })}
+                </AlertDialogTitle>
+                <AlertDialogDescription className="text-sm text-gray-300 mt-1">
+                  {t('contactDetail.insertAtChildSuccessHint', { contact: contact.name })}
+                </AlertDialogDescription>
+              </div>
+            </div>
+            <AlertDialogAction asChild>
+              <Button variant="primary" block onClick={() => { setInsertOpen(false); setInsertDoneChild(null); }}>
+                {t('common.done')}
+              </Button>
+            </AlertDialogAction>
+          </div>
+        ) : (
+          <div className="flex flex-col gap-4">
+            <div className="flex items-center gap-3">
+              <div className="p-3 bg-teal-500/10 rounded-full text-teal-300"><Baby size={24} aria-hidden="true" /></div>
+              <div>
+                <AlertDialogTitle className="text-lg font-semibold text-white">
+                  {t('contactDetail.insertAtChildTitle')}
+                </AlertDialogTitle>
+                <AlertDialogDescription className="text-sm text-gray-400 mt-1">
+                  {t('contactDetail.insertAtChildBody', { name: contact.name })}
+                </AlertDialogDescription>
+              </div>
+            </div>
+
+            <div className="flex flex-col gap-2">
+              {managedChildren.map((child) => {
+                const already = loadCallGrants().some((g) => g.childId === child.childId && g.contactId === contact.id);
+                const busy = insertingChildId === child.childId;
+                return (
+                  <button
+                    key={child.childId}
+                    onClick={() => handleInsertAtChild(child)}
+                    disabled={!!insertingChildId}
+                    className="min-h-[44px] w-full flex items-center justify-between gap-3 px-4 py-3 rounded-xl bg-gray-800/60 hover:bg-gray-700 border border-gray-700 text-left text-white transition-colors focus-visible:ring-2 focus-visible:ring-teal-400 disabled:opacity-60"
+                    aria-label={t('contactDetail.insertAtChildConfirm', { contact: contact.name, child: child.displayName || child.childId })}
+                  >
+                    <span className="flex items-center gap-2 min-w-0">
+                      <Baby size={16} className="text-teal-300 shrink-0" aria-hidden="true" />
+                      <span className="font-medium truncate">{child.displayName || child.childId}</span>
+                      {already && (
+                        <span className="text-[10px] text-gray-400 bg-gray-700/70 px-2 py-0.5 rounded-full shrink-0">
+                          {t('contactDetail.insertAtChildAlready')}
+                        </span>
+                      )}
+                    </span>
+                    {busy
+                      ? <Loader2 size={18} className="motion-safe:animate-spin text-teal-300 shrink-0" aria-hidden="true" />
+                      : <Check size={18} className="text-gray-500 shrink-0" aria-hidden="true" />}
+                  </button>
+                );
+              })}
+            </div>
+
+            {insertFailed && (
+              <p className="text-sm text-red-400" role="alert">{t('contactDetail.insertAtChildError')}</p>
+            )}
+
+            <AlertDialogCancel asChild>
+              <Button variant="ghost" block disabled={!!insertingChildId} className="border border-gray-700 text-gray-400">
+                {t('common.cancel')}
+              </Button>
+            </AlertDialogCancel>
+          </div>
+        )}
       </CenteredAlertDialog>
     </CenteredDialog>
   );

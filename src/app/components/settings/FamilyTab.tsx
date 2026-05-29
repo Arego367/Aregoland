@@ -4,7 +4,7 @@ import { motion, AnimatePresence } from "motion/react";
 import { loadIdentity, createChildLinkPayload, decodeChildLinkPayload, setKindStatus, getSigningKey, buildWhoamiUrl, type LinkedChild } from "@/app/auth/identity";
 import { loadFsk, saveFsk, type FskStatus } from "@/app/auth/fsk";
 import { signData } from "@/app/auth/crypto";
-import { buildCallPermit, recordCallGrant, loadCallGrants, markGrantIssued, PERMIT_RENEW_AFTER_MS } from "@/app/lib/call-permits";
+import { buildCallPermit, loadCallGrants, markGrantIssued, PERMIT_RENEW_AFTER_MS, approveContactForChild } from "@/app/lib/call-permits";
 import {
   loadPendingChildRequests,
   acceptPendingChildRequest,
@@ -163,33 +163,16 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
     acceptPendingChildRequest(req.id);
     if (!identity) return;
     try {
-      const ts = new Date().toISOString();
-      const sig = await signData(getSigningKey(identity), req.childId + 'approve_contact' + req.fromAregolandId + ts);
-      // Anruf-Erlaubnis-Schein (84a): signiert „Kontakt darf Kind anklingeln". Wird
-      // serverseitig an das Anrufer-Gerät durchgereicht. Freigabe lokal merken, damit
-      // das Verwalter-Gerät den Schein vor Ablauf erneuert (Widerruf = nicht erneuern).
-      const callPermit = await buildCallPermit(
-        getSigningKey(identity), identity.aregolandId, req.childId, req.fromAregolandId,
-      );
-      recordCallGrant({
+      // Gemeinsamer Freigabe-Pfad (signiert + Anruf-Erlaubnis-Schein 84a + lokal
+      // gemerkt für die Erneuerung + Push ans Kind). Identisch zu „Beim Kind
+      // einfügen" aus dem Kontakt-Profil (Aufgabe 81).
+      await approveContactForChild({
+        signingKey: getSigningKey(identity),
+        guardianId: identity.aregolandId,
         childId: req.childId,
-        contactId: req.fromAregolandId,
+        contactAregolandId: req.fromAregolandId,
         contactDisplayName: req.fromDisplayName,
         contactPublicKeyJwk: req.fromPublicKeyJwk,
-      });
-      await fetch("/child-settings/approve-contact", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          parent_id: identity.aregolandId,
-          child_id: req.childId,
-          contact_aregoland_id: req.fromAregolandId,
-          contact_display_name: req.fromDisplayName,
-          contact_public_key_jwk: req.fromPublicKeyJwk,
-          call_permit: callPermit,
-          signature: sig,
-          timestamp: ts,
-        }),
       });
     } catch { /* Server-Sync läuft asynchron, Inbox-Status ist bereits lokal aktuell. */ }
   };

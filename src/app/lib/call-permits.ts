@@ -154,3 +154,53 @@ export function markGrantIssued(childId: string, contactId: string): void {
   );
   saveCallGrants(list);
 }
+
+// ── Verwalter-Freigabe ans Kind pushen (gemeinsamer Pfad) ────────────────────
+
+/**
+ * Gibt einen Kontakt beim Kind frei: signiert die Freigabe, stellt den
+ * Anruf-Erlaubnis-Schein (84a) aus, merkt die Freigabe lokal (Basis für die
+ * Erneuerung) und pusht sie über `/child-settings/approve-contact` ans
+ * Kind-Gerät (markiert ihn dort guardians-genehmigt).
+ *
+ * Gemeinsam genutzt von:
+ * - Verwalter-Inbox: fremde Anfrage annehmen (FamilyTab).
+ * - „Beim Kind einfügen" im Kontakt-Profil (Aufgabe 81) — eigener Kontakt
+ *   direkt beim Kind eingesetzt, ohne Umweg über die Inbox.
+ *
+ * Der Server verifiziert die Verwalter-Signatur und dass `parent_id` ein
+ * Verwalter des Kindes ist — die eigentliche Schutzgrenze liegt also serverseitig.
+ */
+export async function approveContactForChild(args: {
+  signingKey: SigningKey;
+  guardianId: string;
+  childId: string;
+  contactAregolandId: string;
+  contactDisplayName: string;
+  contactPublicKeyJwk?: JsonWebKey | null;
+}): Promise<void> {
+  const { signingKey, guardianId, childId, contactAregolandId, contactDisplayName, contactPublicKeyJwk } = args;
+  const ts = new Date().toISOString();
+  const sig = await signData(signingKey, childId + 'approve_contact' + contactAregolandId + ts);
+  const callPermit = await buildCallPermit(signingKey, guardianId, childId, contactAregolandId);
+  recordCallGrant({
+    childId,
+    contactId: contactAregolandId,
+    contactDisplayName,
+    contactPublicKeyJwk: contactPublicKeyJwk ?? undefined,
+  });
+  await fetch("/child-settings/approve-contact", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      parent_id: guardianId,
+      child_id: childId,
+      contact_aregoland_id: contactAregolandId,
+      contact_display_name: contactDisplayName,
+      contact_public_key_jwk: contactPublicKeyJwk ?? null,
+      call_permit: callPermit,
+      signature: sig,
+      timestamp: ts,
+    }),
+  });
+}

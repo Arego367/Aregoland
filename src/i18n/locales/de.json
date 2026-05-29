@@ -420,7 +420,16 @@
     "onlyForYou": "nur für dich",
     "groupHideCalls": "Anruf-Knöpfe in Listen verbergen",
     "groupHideCallsDesc": "Anruf und Video erscheinen dann nur im Detail-Bildschirm der Gruppe — zwei Klicks statt einer.",
-    "aregolandId": "Aregoland ID"
+    "aregolandId": "Aregoland ID",
+    "insertAtChild": "Beim Kind einfügen",
+    "insertAtChildHint": "Diesen Kontakt direkt für ein von dir verwaltetes Kind freigeben.",
+    "insertAtChildTitle": "Bei welchem Kind einfügen?",
+    "insertAtChildBody": "{{name}} wird direkt als freigegebener Kontakt beim ausgewählten Kind eingesetzt — ohne Umweg über deine Verwalter-Anfragen.",
+    "insertAtChildConfirm": "{{contact}} bei {{child}} einfügen",
+    "insertAtChildAlready": "schon freigegeben",
+    "insertAtChildSuccess": "{{contact}} ist jetzt bei {{child}} freigegeben",
+    "insertAtChildSuccessHint": "Das Kind kann {{contact}} jetzt sehen und erreichen.",
+    "insertAtChildError": "Das Einfügen hat nicht geklappt. Bitte gleich nochmal versuchen."
   },
   "tabModal": {
     "title": "Reiter bearbeiten",

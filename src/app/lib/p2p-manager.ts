@@ -146,8 +146,10 @@ const SIGNALING_URL =
   import.meta.env.VITE_SIGNALING_URL ??
   `${window.location.protocol === 'https:' ? 'wss' : 'ws'}://${window.location.host}/ws-signal`;
 
-const RECONNECT_BASE_DELAY = 5_000;
-const RECONNECT_MAX_DELAY = 30_000;
+// Schneller erster Reconnect (1 s statt 5 s), dann gestaffelt bis 30 s Deckel.
+// Der eigentliche Boost beim App-Foreground kommt aus reconnectStale() —
+// der Backoff greift nur bei laufendem Betrieb, wenn die WS einzeln wegbricht.
+const RECONNECT_DELAYS_MS = [1_000, 2_000, 5_000, 15_000, 30_000] as const;
 
 // ── Interner Verbindungstyp ──────────────────────────────────────────────────
 
@@ -165,6 +167,9 @@ interface Conn {
   destroyed: boolean;
   reconnectTimer?: ReturnType<typeof setTimeout>;
   reconnectAttempts: number;
+  /** Mess-Stempel (performance.now): WS-Boot-Start bzw. WebRTC-Handshake-Start. */
+  bootAt?: number;
+  handshakeAt?: number;
   /** Ephemeres ECDH-Schluesselpaar — transient, lebt nur bis answer eintrifft. */
   _ephKP?: CryptoKeyPair | null;
 }
@@ -506,6 +511,41 @@ export class P2PManager {
   private signalStore: SignalStore | null = null;
   /** Mapping roomId → Peer Arego-ID (für Signal Session-Lookup) */
   private roomPeerMap = new Map<string, string>();
+
+  constructor() {
+    // Beim App-Foreground / Netz-Wiederkehr sofort prüfen statt auf den
+    // Backoff-Tick zu warten. Android friert WebViews im Hintergrund ein; die
+    // Signaling-Sockets sind beim Zurückkehren oft tot, würden aber erst nach
+    // dem Server-Heartbeat (bis 30 s) geschlossen und dann erneut mit Backoff
+    // aufgebaut → der Chat-/Anruf-Aufbau hängt spürbar. Hier reconnecten wir
+    // tote Sockets sofort. (Gleiches Muster wie use-inbox-listener.)
+    if (typeof document !== 'undefined') {
+      document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'visible') this.reconnectStale();
+      });
+    }
+    if (typeof window !== 'undefined') {
+      window.addEventListener('online', () => this.reconnectStale());
+    }
+  }
+
+  /**
+   * Geschlossene/schließende Signaling-Sockets sofort neu aufbauen.
+   * Offene (OPEN) und gerade verbindende (CONNECTING) Sockets bleiben unberührt.
+   */
+  private reconnectStale() {
+    for (const c of this.conns.values()) {
+      if (c.destroyed) continue;
+      const rs = c.ws?.readyState;
+      if (rs === WebSocket.OPEN || rs === WebSocket.CONNECTING) continue;
+      clearTimeout(c.reconnectTimer);
+      c.reconnectTimer = undefined;
+      c.reconnectAttempts = 0;
+      c.ws = null;
+      this.setStatus(c, 'connecting');
+      this.boot(c);
+    }
+  }
 
   // ── Callbacks registrieren ─────────────────────────────────────────────────
 
@@ -1205,11 +1245,13 @@ export class P2PManager {
     if (c.destroyed) return;
 
     try {
+      c.bootAt = performance.now();
       const ws = new WebSocket(SIGNALING_URL);
       c.ws = ws;
 
       ws.onopen = () => {
         if (c.destroyed) { ws.close(); return; }
+        if (c.bootAt) console.debug(`[P2P] signaling open ${Math.round(performance.now() - c.bootAt)}ms (${c.roomId})`);
         ws.send(JSON.stringify({ type: 'join', roomId: c.roomId }));
         this.setStatus(c, 'waiting');
       };
@@ -1256,8 +1298,8 @@ export class P2PManager {
         if (c.destroyed) return;
         this.teardownPeer(c);
         this.setStatus(c, 'disconnected');
-        // Automatisch reconnecten mit Exponential Backoff
-        const delay = Math.min(RECONNECT_BASE_DELAY * 2 ** c.reconnectAttempts, RECONNECT_MAX_DELAY);
+        // Automatisch reconnecten mit gestaffeltem Backoff
+        const delay = RECONNECT_DELAYS_MS[Math.min(c.reconnectAttempts, RECONNECT_DELAYS_MS.length - 1)];
         c.reconnectAttempts++;
         c.reconnectTimer = setTimeout(() => {
           if (!c.destroyed) {
@@ -1280,6 +1322,7 @@ export class P2PManager {
   private async startWebRTC(c: Conn, isInitiator: boolean, offerMsg?: any) {
     // Alter PC aufräumen
     this.teardownPeer(c);
+    c.handshakeAt = performance.now();
     this.setStatus(c, 'handshake');
 
     // X3DH Session-Aufbau versuchen (nur als Initiator)
@@ -1312,7 +1355,11 @@ export class P2PManager {
     pc.onconnectionstatechange = () => {
       if (c.destroyed) return;
       const s = pc.connectionState;
-      if (s === 'connected') { c.reconnectAttempts = 0; this.setStatus(c, 'connected'); }
+      if (s === 'connected') {
+        if (c.handshakeAt) console.debug(`[P2P] connected — ICE/Handshake ${Math.round(performance.now() - c.handshakeAt)}ms (${c.roomId})`);
+        c.reconnectAttempts = 0;
+        this.setStatus(c, 'connected');
+      }
       if (s === 'disconnected' || s === 'failed') {
         this.teardownPeer(c);
         this.setStatus(c, 'waiting');
