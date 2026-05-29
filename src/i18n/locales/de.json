@@ -1422,7 +1422,7 @@
     "hangup": "Auflegen",
     "noCamera": "Keine Kamera",
     "cameraUnavailable": "Kamera nicht verfügbar — nur Audio",
-    "ringing": "Klingeln...",
+    "ringing": "Es klingelt …",
     "incomingVideo": "Eingehender Videoanruf",
     "incomingAudio": "Eingehender Anruf",
     "connecting": "Verbindung wird aufgebaut...",

@@ -12,6 +12,7 @@ import { motion, AnimatePresence } from 'motion/react';
 import { useTranslation } from 'react-i18next';
 import { ImageWithFallback } from '@/app/components/ImageWithFallback';
 import Button from '@/app/components/Button';
+import { CallTone } from '@/app/lib/call-tone';
 import type { CallRecordingState, CallRecordingActions } from '@/app/hooks/useCallRecording';
 
 // 'ended' wird vom call-manager nach Hangup gesetzt; das Overlay rendert in
@@ -35,6 +36,11 @@ interface CallOverlayProps {
   /** Aufnahme-State und Actions */
   recording?: CallRecordingState;
   recordingActions?: CallRecordingActions;
+  /**
+   * Ob der eingehende Klingelton hoerbar sein darf (Ruhe-Regeln).
+   * Gilt nur fuer den 'incoming'-Zustand; der Rufton beim Anrufen ist immer hoerbar.
+   */
+  soundEnabled?: boolean;
 }
 
 // ── Control-Button ──────────────────────────────────────────────────────────
@@ -191,7 +197,7 @@ export default function CallOverlay({
   callState, callType, contactName, contactAvatar,
   onAccept, onReject, onHangup, localStream, remoteStream,
   cameraUnavailable, onAddParticipant,
-  recording, recordingActions,
+  recording, recordingActions, soundEnabled = true,
 }: CallOverlayProps) {
   const { t } = useTranslation();
   const localVideoRef = useRef<HTMLVideoElement>(null);
@@ -229,6 +235,26 @@ export default function CallOverlay({
     if (callState !== 'active') { setElapsed(0); return; }
     const t = setInterval(() => setElapsed((s) => s + 1), 1000);
     return () => clearInterval(t);
+  }, [callState]);
+
+  // Anruf-Töne: 'ringing' → Rufton (Anrufer, immer hörbar — eigenes Feedback);
+  // 'incoming' → Klingelton (nur wenn Ruhe-Regeln es erlauben). Hör-Variante;
+  // Status-Text + Avatar tragen das Signal visuell.
+  useEffect(() => {
+    const wantsRing = callState === 'ringing' || (callState === 'incoming' && soundEnabled);
+    if (!wantsRing) return;
+    const tone = new CallTone();
+    tone.start(callState === 'ringing' ? 'ringback' : 'incoming');
+    return () => tone.stop();
+  }, [callState, soundEnabled]);
+
+  // Haptik beim eingehenden Anruf (Hör-Alternative, EAA) — schleifend.
+  useEffect(() => {
+    if (callState !== 'incoming') return;
+    if (typeof navigator === 'undefined' || !('vibrate' in navigator)) return;
+    navigator.vibrate([400, 200, 400]);
+    const id = setInterval(() => navigator.vibrate([400, 200, 400]), 1600);
+    return () => { clearInterval(id); navigator.vibrate(0); };
   }, [callState]);
 
   // Streams an Video-Elemente binden

@@ -18,6 +18,7 @@ import { loadGroupMembers } from "@/app/lib/menschen-group-members";
 import type { P2PStatus, CallSignal } from "@/app/lib/p2p-manager";
 import CallOverlay from './CallOverlay';
 import { CallManager, type CallState, type CallType } from '@/app/lib/call-manager';
+import { getActiveBlockDndForSender } from '@/app/lib/block-dnd';
 import { useCallRecording } from '@/app/hooks/useCallRecording';
 import { ContactDetailModal } from './ContactDetailModal';
 import { blockContact, isBlocked } from "@/app/auth/contacts";
@@ -511,6 +512,12 @@ export default function ChatScreen({
   const [recordingState, recordingActions] = useCallRecording(
     sendRecordSignal, callType, localStream, remoteStream, chatName,
   );
+
+  // Klingelton beim eingehenden Anruf nur, wenn keine Ruhezeit ihn stummt.
+  // (Gruppen-Calls: kein 1:1-Ruhe-Kontext → Ton an.)
+  const callSoundEnabled = isGroup
+    ? true
+    : (() => { const m = getActiveBlockDndForSender(chatId); return m === null || m === 'normal'; })();
 
   // Aufnahme aufräumen wenn Anruf endet
   const prevCallStateRef = useRef(callState);
@@ -1475,6 +1482,7 @@ export default function ChatScreen({
             cameraUnavailable={cameraUnavailable}
             recording={recordingState}
             recordingActions={recordingActions}
+            soundEnabled={callSoundEnabled}
           />
         )}
       </AnimatePresence>

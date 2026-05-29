@@ -72,6 +72,8 @@ export interface IncomingCallInfo {
   chatName: string;
   chatAvatar: string;
   callType: 'audio' | 'video';
+  /** Ob der Klingelton hörbar sein darf (Ruhe-Regeln); false → nur Pulse + Vibration. */
+  soundEnabled?: boolean;
 }
 
 export interface ActiveChatData {
@@ -424,14 +426,15 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
         pendingCallOfferRef.current = signal;
         pendingCallIceRef.current = [];
         if (chat) {
+          // Ruhe-Regeln: 'silent' → gar kein Banner; 'vibration' → Banner ohne Ton
+          // (Pulse + Vibration im Banner); null/'normal' → voller Klingelton.
+          // Vibration + Klingelton steuert der IncomingCallBanner selbst.
           const blockDnd = getActiveBlockDndForSender(chat.id);
-          if (blockDnd === 'vibration' && typeof navigator !== 'undefined' && 'vibrate' in navigator) {
-            navigator.vibrate([400, 200, 400]);
-          }
           if (blockDnd !== 'silent') {
             setIncomingCall({
               roomId, chatId: chat.id, chatName: chat.name,
               chatAvatar: chat.avatarUrl, callType: signal.callType,
+              soundEnabled: blockDnd === null || blockDnd === 'normal',
             });
           }
         }
