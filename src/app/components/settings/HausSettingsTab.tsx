@@ -15,7 +15,7 @@
 
 import { useState, useEffect, useCallback } from "react";
 import { useTranslation } from "react-i18next";
-import { Home, Bell, AtSign, BellOff } from "lucide-react";
+import { Home, Bell, BellOff } from "lucide-react";
 import { loadIdentity } from "@/app/auth/identity";
 import { notifySpacesChanged, subscribeSpacesChanged } from "@/app/lib/spaces-events";
 import {
@@ -268,7 +268,6 @@ function HouseEditor({
         <p className="text-[11px] font-semibold text-gray-400 uppercase tracking-wider px-1">{t('spaces.menschenNotifications')}</p>
         {([
           { id: "all" as RoomNotificationsMode, label: t('spaces.menschenNotifAll'), desc: t('spaces.menschenNotifAllDesc'), icon: <Bell size={14} /> },
-          { id: "mentions" as RoomNotificationsMode, label: t('spaces.menschenNotifMentions'), desc: t('spaces.menschenNotifMentionsDesc'), icon: <AtSign size={14} /> },
           { id: "muted" as RoomNotificationsMode, label: t('spaces.menschenNotifMuted'), desc: t('spaces.menschenNotifMutedDesc'), icon: <BellOff size={14} /> },
         ]).map(opt => {
           const active = floating.notifications === opt.id;

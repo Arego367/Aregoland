@@ -6,7 +6,14 @@ const ROOM_FLOATING_KEY = "aregoland_room_floating";
 const SPACES_KEY = "aregoland_spaces";
 const SPACE_CHATS_KEY = "aregoland_space_chats";
 
-export type RoomNotificationsMode = "all" | "mentions" | "muted";
+/**
+ * 4.6: Steuert die Hervorhebung der Raum-Aktivität in der Menschen-Liste.
+ * "all" = Aktivität zählt als ungelesen; "muted" = nur Aktivität anzeigen,
+ * keine Ungelesen-Zahl. (Der früher angebotene "mentions"-Modus war nie
+ * verdrahtet und wurde entfernt — alte Datensätze werden beim Lesen auf "all"
+ * normalisiert.)
+ */
+export type RoomNotificationsMode = "all" | "muted";
 
 export interface RoomFloatingSettings {
   showInMenschen: boolean;
@@ -81,7 +88,8 @@ export function getRoomFloatingSettings(spaceId: string): RoomFloatingSettings {
   if (!stored) return { ...DEFAULT_ROOM_FLOATING };
   return {
     showInMenschen: !!stored.showInMenschen,
-    notifications: stored.notifications ?? DEFAULT_ROOM_FLOATING.notifications,
+    // Alte "mentions"-Werte (entfernter Modus) auf "all" normalisieren.
+    notifications: stored.notifications === "muted" ? "muted" : "all",
     hideCallButtons: !!stored.hideCallButtons,
     childMode: !!stored.childMode,
   };
@@ -95,7 +103,7 @@ export function setRoomFloatingSettings(
   const current = all[spaceId] ?? { ...DEFAULT_ROOM_FLOATING };
   const next: RoomFloatingSettings = {
     showInMenschen: patch.showInMenschen ?? current.showInMenschen ?? DEFAULT_ROOM_FLOATING.showInMenschen,
-    notifications: patch.notifications ?? current.notifications ?? DEFAULT_ROOM_FLOATING.notifications,
+    notifications: (patch.notifications ?? current.notifications) === "muted" ? "muted" : "all",
     hideCallButtons: patch.hideCallButtons ?? current.hideCallButtons ?? DEFAULT_ROOM_FLOATING.hideCallButtons,
     childMode: patch.childMode ?? current.childMode ?? DEFAULT_ROOM_FLOATING.childMode,
   };

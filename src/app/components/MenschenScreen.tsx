@@ -45,6 +45,8 @@ interface MenschenScreenProps {
   onOpenCallContact?: (contactId: string, name: string, avatar: string) => void;
   /** 1188: Avatar-Tap auf einen Gruppen-Eintrag öffnet das Gruppen-Profil. */
   onOpenGroupProfile?: (groupId: string) => void;
+  /** 4.6: Avatar-Tap auf einen Floating-Raum-Eintrag öffnet das Raum-Profil. */
+  onOpenRoomProfile?: (spaceId: string) => void;
   /** 1201: Avatar-Tap auf einen Person-Eintrag öffnet das ContactDetailModal auf App-Level. */
   onOpenContactDetail?: (entry: MenschenEntry) => void;
   /** 1188: Nach „Neue Gruppe anlegen" — App.tsx routet in den Gruppen-Chat. */
@@ -166,15 +168,16 @@ export default function MenschenScreen({
   onOpenRoomMessage,
   onOpenCallContact,
   onOpenGroupProfile,
+  onOpenRoomProfile,
   onOpenContactDetail,
   onCreateGroup,
   entriesVersion,
   identity,
   onContactAdded,
 }: MenschenScreenProps) {
-  // 1188/1201: Avatar-Tap-Verzweigung (Card 4.2) — Person öffnet
+  // 1188/1201/4.6: Avatar-Tap-Verzweigung (Card 4.2) — Person öffnet
   // ContactDetailModal (1201), Gruppe öffnet Gruppen-Profil (1188), Raum
-  // fällt auf den regulären Select-Pfad (Raum-DeepLink) zurück.
+  // öffnet das Raum-Profil (4.6). Fällt sonst auf den Select-Pfad zurück.
   const onAvatarTap = useCallback((entry: MenschenEntry) => {
     if (entry.kind === "group" && onOpenGroupProfile) {
       onOpenGroupProfile(entry.id);
@@ -184,8 +187,12 @@ export default function MenschenScreen({
       onOpenContactDetail(entry);
       return;
     }
+    if (entry.kind === "room" && onOpenRoomProfile) {
+      onOpenRoomProfile(entry.roomId ?? entry.id);
+      return;
+    }
     onSelectEntry?.(entry);
-  }, [onOpenGroupProfile, onOpenContactDetail, onSelectEntry]);
+  }, [onOpenGroupProfile, onOpenContactDetail, onOpenRoomProfile, onSelectEntry]);
   const { t } = useTranslation();
   const [entries, setEntries] = useState<MenschenEntry[]>([]);
   // 1021i: Mitglieder von Räumen mit hideCallButtons → Anruf-Knöpfe in der Liste verbergen.

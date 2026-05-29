@@ -605,6 +605,18 @@ export default function App() {
   // ── Menschen-Liste: Klick-Pattern (1021c) ─────────────────────────────────
 
   const handleMenschenOpenChat = (entry: MenschenEntry) => {
+    // 4.6: Mitte-Tap auf einen Floating-Raum-Eintrag führt in den Raum-Kanal,
+    // wo die Aktivität war (entry.roomChannelId). Avatar-Tap → Raum-Profil
+    // (handleOpenRoomProfile). Ohne Channel-Id (z.B. noch keine Nachricht)
+    // landet der DeepLink auf der Raum-Übersicht.
+    if (entry.kind === "room") {
+      const spaceId = entry.roomId ?? entry.id;
+      setSpaceDeepLink(entry.roomChannelId
+        ? { spaceId, tab: "chats", channelId: entry.roomChannelId }
+        : { spaceId, tab: "overview" });
+      setCurrentScreen("spaces");
+      return;
+    }
     const persisted = loadPersistedChats().find((c) => c.id === entry.id);
     if (persisted) {
       openChat(entry.id, { id: persisted.id, name: persisted.name, avatarUrl: persisted.avatarUrl, isGroup: persisted.isGroup, roomId: persisted.roomId });
@@ -629,6 +641,13 @@ export default function App() {
       window.dispatchEvent(evt);
     }, 300);
   };
+
+  // 4.6: Avatar-Tap auf einen Floating-Raum-Eintrag öffnet das Raum-Profil
+  // (Übersicht) über den SpacesScreen-DeepLink.
+  const handleOpenRoomProfile = useCallback((spaceId: string) => {
+    setSpaceDeepLink({ spaceId, tab: "overview" });
+    setCurrentScreen("spaces");
+  }, []);
 
   // 1188: Avatar-Tap auf einen Gruppen-Eintrag öffnet das Gruppen-Profil.
   const handleOpenGroupProfile = useCallback((groupId: string) => {
@@ -1073,6 +1092,7 @@ export default function App() {
           onSelectEntry={handleMenschenOpenChat}
           onStartCall={handleMenschenStartCall}
           onOpenGroupProfile={handleOpenGroupProfile}
+          onOpenRoomProfile={handleOpenRoomProfile}
           onOpenContactDetail={handleOpenContactDetailFromEntry}
           onOpenChatAtMessage={handleSearchOpenChatAtMessage}
           onOpenRoomMessage={handleSearchOpenRoomMessage}
