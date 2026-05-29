@@ -14,6 +14,7 @@ import { unlinkSync, existsSync } from 'fs';
 import { fileURLToPath } from 'url';
 import { dirname, resolve } from 'path';
 import { WebSocket } from 'ws';
+import { makeIdentity, signEudiUpgrade } from './test-child-identity.mjs';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const TEST_DB = '/tmp/aregoland-fsk-multidevice-smoke.db';
@@ -79,7 +80,11 @@ try {
   await waitForReady();
   console.log('server ready');
 
-  const A = 'are-device-a-36';
+  // A ist das hochstufende Gerät und muss die /fsk/eudi-upgrade-Anfrage
+  // signieren (Aufgabe 284) — daher eine echte selbst-zertifizierende
+  // Identität, deren Fingerabdruck die Aregoland-ID ist. B signiert nie.
+  const aIdentity = await makeIdentity();
+  const A = aIdentity.id;
   const B = 'are-device-b-36';
 
   // Beide Geräte unter denselben EUDI-Hash verknüpfen.
@@ -96,7 +101,7 @@ try {
 
   // A stuft hoch auf FSK 16.
   console.log('--- A: /fsk/eudi-upgrade verified_age=16 ---');
-  const up = await post('/fsk/eudi-upgrade', { aregoland_id: A, verified_age: 16 });
+  const up = await post('/fsk/eudi-upgrade', await signEudiUpgrade(aIdentity, 16));
   assertEq(up.status, 200, 'upgrade status');
   assertEq(up.json.changed, true, 'upgrade changed');
   assertEq(up.json.fsk_stufe, 16, 'upgrade fsk_stufe');

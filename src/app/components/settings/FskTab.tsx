@@ -1,6 +1,7 @@
 import { useState, useMemo } from "react";
 import { ChevronDown, Shield, ShieldCheck, Check, KeyRound } from "lucide-react";
-import { loadIdentity } from "@/app/auth/identity";
+import { loadIdentity, getSigningKey } from "@/app/auth/identity";
+import { signData } from "@/app/auth/crypto";
 import { loadFsk, saveFsk, type FskStatus } from "@/app/auth/fsk";
 import { registerEudiHash, getEudiHash, generateEudiHashCandidate } from "@/app/auth/identity";
 import AppHeader from "../AppHeader";
@@ -179,12 +180,24 @@ export default function FskTab({ onBack, t, onFskUpdated, onOpenProfile, onOpenQ
                     // Server-Hochstufung: /fsk/eudi-upgrade akzeptiert verified_age,
                     // berechnet daraus die FSK-Stufe (>=18→18, >=16→16, >=12→12, sonst 6).
                     // Wir senden die gewählte Stufe direkt als verified_age — passt 1:1.
+                    // Der Server verlangt einen kryptografischen Nachweis, dass der
+                    // Kontoinhaber selbst hochstuft (Aufgabe 284): wir signieren
+                    // `<id>eudi_upgrade<level><ts>` mit dem eigenen Schlüssel. Public-
+                    // Key wird mitgeschickt, da Kind-IDs nicht im Verzeichnis stehen.
                     if (identity) {
                       try {
+                        const ts = new Date().toISOString();
+                        const sig = await signData(getSigningKey(identity), identity.aregolandId + 'eudi_upgrade' + level + ts);
                         const resp = await fetch('/fsk/eudi-upgrade', {
                           method: 'POST',
                           headers: { 'Content-Type': 'application/json' },
-                          body: JSON.stringify({ aregoland_id: identity.aregolandId, verified_age: level }),
+                          body: JSON.stringify({
+                            aregoland_id: identity.aregolandId,
+                            verified_age: level,
+                            signature: sig,
+                            timestamp: ts,
+                            public_key_jwk: identity.publicKeyJwk,
+                          }),
                         });
                         serverOk = resp.ok;
                       } catch { serverOk = false; }

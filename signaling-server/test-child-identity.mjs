@@ -50,3 +50,18 @@ export async function signChildLink(childIdentity, parentId) {
     timestamp,
   };
 }
+
+// Aufgabe 284: Liefert den fertigen Body für POST /fsk/eudi-upgrade mit
+// gültiger Kontoinhaber-Signatur. Spiegelbild des Clients (FskTab.tsx).
+export async function signEudiUpgrade(identity, verifiedAge) {
+  const timestamp = new Date().toISOString();
+  const data = identity.id + 'eudi_upgrade' + verifiedAge + timestamp;
+  const sig = await subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, identity.priv, new TextEncoder().encode(data));
+  return {
+    aregoland_id: identity.id,
+    verified_age: verifiedAge,
+    public_key_jwk: identity.jwk,
+    signature: Buffer.from(sig).toString('base64'),
+    timestamp,
+  };
+}

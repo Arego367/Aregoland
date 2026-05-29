@@ -16167,10 +16167,54 @@ const server = createServer(async (req, res) => {
   if (req.method === 'POST' && req.url === '/fsk/eudi-upgrade') {
     try {
       const body = await readBody(req);
-      const { aregoland_id, verified_age } = JSON.parse(body);
+      const { aregoland_id, verified_age, signature, timestamp, public_key_jwk } = JSON.parse(body);
       if (!aregoland_id || !verified_age || typeof verified_age !== 'number') {
         res.writeHead(400, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'aregoland_id und verified_age (Zahl) erforderlich' }));
+        return;
+      }
+      // Kryptografischer Nachweis, dass der KONTOINHABER selbst hochstuft.
+      // Ohne diesen Nachweis konnte jeder, der eine fremde Aregoland-ID kennt,
+      // die FSK-Stufe auf 18 setzen und damit (früher) die Eltern-Aufsicht
+      // abwerfen. Der Server glaubt der ID nicht mehr blind — gleiche Mechanik
+      // wie /child-link (Aufgabe 281): Signatur gegen den Verzeichnis-Schlüssel
+      // ODER, falls keiner existiert (Kinder stehen nie im Verzeichnis), gegen
+      // den mitgelieferten Public-Key, der zur Aregoland-ID hashen muss.
+      if (!signature || !timestamp) {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'signature und timestamp erforderlich' }));
+        return;
+      }
+      const tsAge = Math.abs(Date.now() - new Date(timestamp).getTime());
+      if (tsAge > 5 * 60 * 1000) {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'timestamp_expired' }));
+        return;
+      }
+      const dataToVerify = aregoland_id + 'eudi_upgrade' + verified_age + timestamp;
+      const dirRows = db.exec(`SELECT public_key_jwk FROM user_directory WHERE aregoland_id = ?`, [aregoland_id]);
+      const dirKey = (dirRows.length && dirRows[0].values.length) ? dirRows[0].values[0][0] : null;
+      let sigValid = false;
+      if (dirKey) {
+        sigValid = await verifyEcdsaSignature(aregoland_id, signature, dataToVerify);
+      } else {
+        if (!public_key_jwk) {
+          res.writeHead(400, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({ error: 'public_key_jwk erforderlich', message: 'Kein Verzeichnis-Eintrag — Public-Key muss mitgeliefert werden' }));
+          return;
+        }
+        let derivedId = null;
+        try { derivedId = await deriveAregolandIdFromJwk(public_key_jwk); } catch { derivedId = null; }
+        if (derivedId !== aregoland_id) {
+          res.writeHead(403, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({ error: 'key_id_mismatch', message: 'Public-Key gehört nicht zu dieser Aregoland-ID' }));
+          return;
+        }
+        sigValid = await verifyEcdsaSignatureWithJwk(public_key_jwk, signature, dataToVerify);
+      }
+      if (!sigValid) {
+        res.writeHead(403, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'invalid_signature', message: 'Hochstufung nicht vom Kontoinhaber autorisiert' }));
         return;
       }
       // FSK-Stufe aus Alter berechnen
@@ -16206,50 +16250,28 @@ const server = createServer(async (req, res) => {
 
       const guardians = [v1, v2].filter(Boolean);
 
-      // ── FSK 18: Loslösung — Verknüpfung lösen ──────────────────────────
-      if (newFsk >= 18 && guardians.length > 0) {
-        // Verwalter-Verknüpfung entfernen
-        db.run(`UPDATE user_auth SET guardian_1 = NULL, guardian_2 = NULL, nickname_self_edit = 1 WHERE aregoland_id = ?`, [aregoland_id]);
-
-        // Kind benachrichtigen: Loslösung
-        const detachNotify = JSON.stringify({
-          type: 'child_detached',
-          child_id: aregoland_id,
-          new_fsk: newFsk,
-        });
-        const childSockets = onlineUsers.get(aregoland_id);
-        if (childSockets) {
-          for (const ws of childSockets) { if (ws.readyState === 1) ws.send(detachNotify); }
-        } else {
-          storePending(`inbox:${aregoland_id}`, Buffer.from(detachNotify));
+      // ── FSK 18: KEINE automatische Loslösung mehr ──────────────────────
+      // Früher kappte der Server bei FSK 18 die Verwalter-Verknüpfung sofort
+      // (guardian_1/2 = NULL). Ein Kind (oder ein Fremder mit der Kind-ID)
+      // konnte sich damit per Knopfdruck aus der Aufsicht lösen. Ein Kind löst
+      // sich NICHT im Alleingang aus der Aufsicht — die Loslösung ist ein
+      // eigener, bewusster Schritt und braucht eine signierte Verwalter-
+      // Zustimmung (Eltern-Quittung). Die FSK-Stufe steigt hier, die
+      // Verwalter-Verknüpfung bleibt unangetastet. Verwalter werden nur über
+      // die Hochstufung informiert (bei FSK 18: Volljährigkeit erreicht).
+      for (const parentId of guardians) {
+        const notify = JSON.stringify({ type: 'child_fsk_upgraded', child_id: aregoland_id, new_fsk: newFsk });
+        const parentSockets = onlineUsers.get(parentId);
+        let delivered = false;
+        if (parentSockets) {
+          for (const ws of parentSockets) { if (ws.readyState === 1) { ws.send(notify); delivered = true; } }
         }
-
-        // Verwalter benachrichtigen: Kind hat sich gelöst
-        for (const parentId of guardians) {
-          const notify = JSON.stringify({ type: 'child_detached', child_id: aregoland_id, new_fsk: newFsk });
-          const parentSockets = onlineUsers.get(parentId);
-          let delivered = false;
-          if (parentSockets) {
-            for (const ws of parentSockets) { if (ws.readyState === 1) { ws.send(notify); delivered = true; } }
-          }
-          if (!delivered) storePending(`inbox:${parentId}`, Buffer.from(notify));
-        }
-      } else {
-        // Normale FSK-Hochstufung: Verwalter benachrichtigen
-        for (const parentId of guardians) {
-          const notify = JSON.stringify({ type: 'child_fsk_upgraded', child_id: aregoland_id, new_fsk: newFsk });
-          const parentSockets = onlineUsers.get(parentId);
-          let delivered = false;
-          if (parentSockets) {
-            for (const ws of parentSockets) { if (ws.readyState === 1) { ws.send(notify); delivered = true; } }
-          }
-          if (!delivered) storePending(`inbox:${parentId}`, Buffer.from(notify));
-        }
+        if (!delivered) storePending(`inbox:${parentId}`, Buffer.from(notify));
       }
 
 
       res.writeHead(200, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ ok: true, changed: true, fsk_stufe: newFsk, detached: newFsk >= 18 && guardians.length > 0 }));
+      res.end(JSON.stringify({ ok: true, changed: true, fsk_stufe: newFsk, detached: false }));
     } catch {
       res.writeHead(400); res.end();
     }
