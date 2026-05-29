@@ -4,7 +4,7 @@ import { loadIdentity, setKindStatus, type UserIdentity } from "@/app/auth/ident
 import { savePersistedChat, loadPersistedChats, type ContactStatus } from "@/app/lib/chats";
 import { markVerwalterApproved } from "@/app/lib/child-lock";
 import type { P2PManager } from "@/app/lib/p2p-manager";
-import { saveVisibleSpaceIds } from "@/app/lib/calendar-proposals";
+import { applyGuardianSetting, childSettingToastText } from "@/app/lib/guardian-settings";
 
 /**
  * Pure DOM-toast helpers used by child_* WS branches. Built via
@@ -356,18 +356,15 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
   };
 
   // Kind: Verwalter hat Einstellung geaendert (child_settings_update)
+  // Aufgabe 80: jede Kategorie (Sprache, Start-Bildschirm, Benachrichtigungen,
+  // Sichtbarkeit, sichtbare Kalender) wird über `applyGuardianSetting` echt auf
+  // diesem Kind-Gerät übernommen — gemeinsame Logik mit dem Offline-Nachhol-Pfad.
   const handleChildSettingsUpdate: ChildActionHandlers['handleChildSettingsUpdate'] = (msg) => {
-    // Aufgabe 1083: visible_spaces — payload ist JSON-Array von Space-IDs (Whitelist).
-    if (msg.kategorie === 'visible_spaces' && typeof msg.payload_encrypted === 'string' && msg.payload_encrypted) {
-      try {
-        const parsed = JSON.parse(msg.payload_encrypted);
-        if (Array.isArray(parsed)) {
-          saveVisibleSpaceIds(parsed.filter((x: unknown): x is string => typeof x === 'string'));
-        }
-      } catch { /* ignore — falsches Format */ }
-    }
+    const kategorie = typeof msg.kategorie === 'string' ? msg.kategorie : '';
+    const payload = typeof msg.payload_encrypted === 'string' ? msg.payload_encrypted : '';
+    applyGuardianSetting(kategorie, payload);
     window.dispatchEvent(new CustomEvent('aregoland-child-settings-update', { detail: msg }));
-    showFlashToast(`Dein Verwalter hat eine Einstellung geändert (${msg.kategorie}).`, 'blue');
+    showFlashToast(childSettingToastText(kategorie), 'blue');
   };
 
   // Verwalter: Kind hat Verwalter-Zugriff geaendert (Selbstbestimmung ab FSK 16)

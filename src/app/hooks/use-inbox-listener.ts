@@ -24,7 +24,7 @@ import type { P2PManager } from "@/app/lib/p2p-manager";
 import type { AppToastInfo } from "@/app/components/AppToast";
 import { createChildActionHandlers, type ChildActionsContext } from "@/app/hooks/use-child-actions";
 import { readNotifSettings } from "@/app/lib/app-helpers";
-import { saveVisibleSpaceIds } from "@/app/lib/calendar-proposals";
+import { applyGuardianSetting } from "@/app/lib/guardian-settings";
 
 interface SpaceDeepLink {
   spaceId: string;
@@ -253,21 +253,16 @@ export function useInboxListener(args: InboxListenerArgs) {
                 .then(data => {
                   if (data?.pending?.length) {
                     for (const entry of data.pending) {
-                      // Aufgabe 1083: visible_spaces — payload als JSON-Whitelist persistieren.
-                      if (entry.kategorie === 'visible_spaces' && typeof entry.payload_encrypted === 'string' && entry.payload_encrypted) {
-                        try {
-                          const parsed = JSON.parse(entry.payload_encrypted);
-                          if (Array.isArray(parsed)) {
-                            saveVisibleSpaceIds(parsed.filter((x: unknown): x is string => typeof x === 'string'));
-                          }
-                        } catch { /* ignore */ }
-                      }
                       // 1186e: Verwalter hat fremden Kontakt offline genehmigt — Kontakt + Approval anwenden.
                       if (entry.kategorie === 'contact_approved' && typeof entry.payload_encrypted === 'string' && entry.payload_encrypted) {
                         try {
                           const parsed = JSON.parse(entry.payload_encrypted);
                           child.applyApprovedContact(parsed);
                         } catch { /* ignore */ }
+                      } else if (typeof entry.payload_encrypted === 'string' && entry.payload_encrypted) {
+                        // Aufgabe 80/1083: Sprache, Start-Bildschirm, Benachrichtigungen,
+                        // Sichtbarkeit, sichtbare Kalender — gemeinsame Übernahme-Logik.
+                        applyGuardianSetting(entry.kategorie, entry.payload_encrypted);
                       }
                       window.dispatchEvent(new CustomEvent('aregoland-child-settings-update', {
                         detail: { type: 'child_settings_update', child_id: identity.aregolandId, kategorie: entry.kategorie, guardian_id: entry.guardian_id, payload_encrypted: entry.payload_encrypted },

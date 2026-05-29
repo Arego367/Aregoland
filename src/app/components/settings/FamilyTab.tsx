@@ -1,5 +1,5 @@
 import { useState, useEffect, useMemo, useRef, useCallback } from "react";
-import { Shield, ChevronRight, Baby, Lock, QrCode, X, Phone, PhoneOff, Bell, Eye, Globe, Ban, HeartHandshake, Camera, Pencil, Save, ToggleLeft, ToggleRight, Plus, Settings, History, ShieldCheck, Download, AlertTriangle, Check, LayoutGrid, MapPin, Link as LinkIcon, Trash2, MessageSquare, Inbox, Layers } from "lucide-react";
+import { Shield, ChevronRight, Baby, Lock, QrCode, X, Phone, PhoneOff, Bell, Eye, EyeOff, Globe, HeartHandshake, Camera, Pencil, Save, ToggleLeft, ToggleRight, Plus, Settings, History, ShieldCheck, Download, AlertTriangle, Check, LayoutGrid, MapPin, Link as LinkIcon, Trash2, MessageSquare, Inbox, Layers, Search } from "lucide-react";
 import { motion, AnimatePresence } from "motion/react";
 import { loadIdentity, createChildLinkPayload, decodeChildLinkPayload, setKindStatus, getSigningKey, type LinkedChild } from "@/app/auth/identity";
 import { loadFsk, saveFsk, type FskStatus } from "@/app/auth/fsk";
@@ -15,6 +15,41 @@ import { Html5Qrcode } from "html5-qrcode";
 import AppHeader from "../AppHeader";
 import Button from "../Button";
 import SettingsCard from "../SettingsCard";
+import Toggle from "../Toggle";
+import { CenteredDialog, DialogTitle, DialogDescription } from "../ui/AppDialog";
+import { LANGUAGES, languageName } from "@/app/lib/languages";
+import {
+  START_SCREENS,
+  DEFAULT_CHILD_NOTIF,
+  DEFAULT_CHILD_VISIBILITY,
+  type ChildNotifSettings,
+  type ChildVisibility,
+} from "@/app/lib/guardian-settings";
+
+// Verwalter-Einstellungen fürs Kinderkonto (Aufgabe 80): parent-seitig zuletzt
+// gesetzte Werte je Kind, damit die Auswahl-Zeile den aktuellen Wert zeigt und
+// der Dialog ihn vorauswählt. Wirkung beim Kind passiert über
+// `applyGuardianSetting` (siehe guardian-settings.ts).
+interface ChildGuardianSettings {
+  language?: string;
+  start_screen?: string;
+  notifications?: ChildNotifSettings;
+  visibility?: ChildVisibility;
+}
+const CHILD_GUARDIAN_SETTINGS_KEY = "aregoland_child_guardian_settings";
+
+// Deutsche Labels für die Start-Bildschirm-Auswahl (Reihenfolge wie START_SCREENS).
+const START_SCREEN_LABELS: Record<string, string> = {
+  dashboard: "Übersicht (Dashboard)",
+  menschen: "Menschen",
+  calendar: "Kalender",
+  spaces: "Haus",
+  discover: "Entdecken",
+  world: "Welt",
+  cloud: "Wolke",
+};
+
+type GuardianSettingDialog = "language" | "start_screen" | "notifications" | "visibility" | null;
 
 interface FamilyTabProps {
   onBack: () => void;
@@ -62,6 +97,11 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
   const [childAuditLoading, setChildAuditLoading] = useState(false);
   const [childSettingSaving, setChildSettingSaving] = useState(false);
   const [childVerwalterEinstellungenErlaubt, setChildVerwalterEinstellungenErlaubt] = useState(true);
+  // Aufgabe 80: aktive Auswahl-Dialoge + parent-seitig zuletzt gesetzte Werte je Kind
+  const [settingDialog, setSettingDialog] = useState<GuardianSettingDialog>(null);
+  const [childGuardianSettings, setChildGuardianSettings] = useState<ChildGuardianSettings>({});
+  const [langQuery, setLangQuery] = useState("");
+  const [childSettingToast, setChildSettingToast] = useState<string | null>(null);
   const [selfDeterminationSaving, setSelfDeterminationSaving] = useState(false);
 
   // Verwalter-Inbox: fremde Anfragen für FSK 6/12-Kinder (siehe Aufgabe 1021k)
@@ -240,6 +280,11 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
         ? spaces.map((s: { id: string; name: string; color?: string }) => ({ id: s.id, name: s.name, color: s.color }))
         : []);
     } catch { setParentSpaces([]); }
+    // Aufgabe 80: zuletzt gesetzte Verwalter-Einstellungen für dieses Kind laden.
+    try {
+      const map = JSON.parse(localStorage.getItem(CHILD_GUARDIAN_SETTINGS_KEY) ?? '{}');
+      setChildGuardianSettings((map && typeof map === 'object' ? map[child.child_id] : null) ?? {});
+    } catch { setChildGuardianSettings({}); }
   }, [selectedChild, linkedChildren]);
 
   // Live-Updates from child/other manager
@@ -299,6 +344,38 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
         console.error('child-settings/update Netzwerkfehler:', err);
       }
       setChildSettingSaving(false);
+    };
+
+    // Aufgabe 80: Wert wählen → ans Kind schicken (handleVerwalterSettingUpdate),
+    // parent-seitig merken (Anzeige + Vorauswahl) und Bestätigung zeigen.
+    const pushGuardianSetting = (
+      kategorie: 'language' | 'start_screen' | 'notifications' | 'visibility',
+      payload: string,
+      patch: ChildGuardianSettings,
+      confirmMsg: string,
+    ) => {
+      const next = { ...childGuardianSettings, ...patch };
+      setChildGuardianSettings(next);
+      try {
+        const map = JSON.parse(localStorage.getItem(CHILD_GUARDIAN_SETTINGS_KEY) ?? '{}');
+        const safeMap = map && typeof map === 'object' ? map : {};
+        safeMap[activeChild.child_id] = next;
+        localStorage.setItem(CHILD_GUARDIAN_SETTINGS_KEY, JSON.stringify(safeMap));
+      } catch { /* Speicher voll/gesperrt — Versand läuft trotzdem */ }
+      void handleVerwalterSettingUpdate(kategorie, 'update', payload);
+      setChildSettingToast(confirmMsg);
+      window.setTimeout(() => setChildSettingToast(null), 2600);
+    };
+
+    const currentNotif: ChildNotifSettings = childGuardianSettings.notifications ?? DEFAULT_CHILD_NOTIF;
+    const currentVisibility: ChildVisibility = childGuardianSettings.visibility ?? DEFAULT_CHILD_VISIBILITY;
+    const toggleChildNotif = (key: keyof ChildNotifSettings) => {
+      const next: ChildNotifSettings = { ...currentNotif, [key]: !currentNotif[key] };
+      pushGuardianSetting('notifications', JSON.stringify(next), { notifications: next }, 'Benachrichtigungen ans Kind übernommen');
+    };
+    const setChildHideOnline = (hideOnline: boolean) => {
+      const next: ChildVisibility = { ...currentVisibility, hideOnline };
+      pushGuardianSetting('visibility', JSON.stringify(next), { visibility: next }, 'Sichtbarkeit ans Kind übernommen');
     };
 
     const loadAuditLog = async () => {
@@ -431,7 +508,15 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
           {childNameToast && (
             <motion.div initial={{ opacity: 0, y: -20 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -20 }}
               className="fixed top-4 left-1/2 -translate-x-1/2 z-50 bg-green-600 text-white px-5 py-2.5 rounded-xl shadow-2xl flex items-center gap-2 text-sm font-medium">
-              <Check size={16} /> {t('settings.childNameSaved')}
+              <Check size={16} aria-hidden="true" /> {t('settings.childNameSaved')}
+            </motion.div>
+          )}
+        </AnimatePresence>
+        <AnimatePresence>
+          {childSettingToast && (
+            <motion.div role="status" initial={{ opacity: 0, y: -20 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -20 }}
+              className="fixed top-4 left-1/2 -translate-x-1/2 z-[80] bg-green-600 text-white px-5 py-2.5 rounded-xl shadow-2xl flex items-center gap-2 text-sm font-medium max-w-xs text-center">
+              <Check size={16} aria-hidden="true" /> {childSettingToast}
             </motion.div>
           )}
         </AnimatePresence>
@@ -596,25 +681,21 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
                   <div className="flex items-center gap-2"><Settings size={16} className="text-pink-400" /><h3 className="font-medium text-sm">Verwalter-Einstellungen</h3></div>
                   <p className="text-xs text-gray-500 mt-1">Einstellungen fuer das Kinderkonto aendern</p>
                 </div>
-                <button onClick={() => handleVerwalterSettingUpdate('notifications', 'update')} disabled={childSettingSaving} className="w-full p-4 border-b border-gray-700/50 flex items-center justify-between hover:bg-gray-800/80 transition-colors text-left">
-                  <div className="flex items-center gap-3"><div className="bg-blue-500/20 p-2 rounded-lg"><Bell size={16} className="text-blue-400" /></div><div><p className="text-sm font-medium">Benachrichtigungen</p><p className="text-xs text-gray-500">Push, Sound, Nachrichten-Alerts</p></div></div>
-                  <ChevronRight size={18} className="text-gray-600" />
+                <button onClick={() => setSettingDialog('notifications')} disabled={childSettingSaving} aria-label={`Benachrichtigungen für ${childDisplayName} ändern`} className="w-full p-4 border-b border-gray-700/50 flex items-center justify-between hover:bg-gray-800/80 transition-colors text-left min-h-[44px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500">
+                  <div className="flex items-center gap-3"><div className="bg-blue-500/20 p-2 rounded-lg"><Bell size={16} className="text-blue-400" aria-hidden="true" /></div><div><p className="text-sm font-medium">Benachrichtigungen</p><p className="text-xs text-gray-500">{[currentNotif.push && 'Push', currentNotif.messages && 'Nachrichten', currentNotif.calls && 'Anrufe', currentNotif.sounds && 'Töne'].filter(Boolean).join(', ') || 'Alle aus'}</p></div></div>
+                  <ChevronRight size={18} className="text-gray-600" aria-hidden="true" />
                 </button>
-                <button onClick={() => handleVerwalterSettingUpdate('visibility', 'update')} disabled={childSettingSaving} className="w-full p-4 border-b border-gray-700/50 flex items-center justify-between hover:bg-gray-800/80 transition-colors text-left">
-                  <div className="flex items-center gap-3"><div className="bg-purple-500/20 p-2 rounded-lg"><Eye size={16} className="text-purple-400" /></div><div><p className="text-sm font-medium">Sichtbarkeit</p><p className="text-xs text-gray-500">Privacy-Levels, Auffindbarkeit</p></div></div>
-                  <ChevronRight size={18} className="text-gray-600" />
+                <button onClick={() => setSettingDialog('visibility')} disabled={childSettingSaving} aria-label={`Sichtbarkeit für ${childDisplayName} ändern`} className="w-full p-4 border-b border-gray-700/50 flex items-center justify-between hover:bg-gray-800/80 transition-colors text-left min-h-[44px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500">
+                  <div className="flex items-center gap-3"><div className="bg-purple-500/20 p-2 rounded-lg"><Eye size={16} className="text-purple-400" aria-hidden="true" /></div><div><p className="text-sm font-medium">Sichtbarkeit</p><p className="text-xs text-gray-500">{currentVisibility.hideOnline ? 'Online-Status verborgen' : 'Online-Status sichtbar'}</p></div></div>
+                  <ChevronRight size={18} className="text-gray-600" aria-hidden="true" />
                 </button>
-                <button onClick={() => handleVerwalterSettingUpdate('language', 'update')} disabled={childSettingSaving} className="w-full p-4 border-b border-gray-700/50 flex items-center justify-between hover:bg-gray-800/80 transition-colors text-left">
-                  <div className="flex items-center gap-3"><div className="bg-green-500/20 p-2 rounded-lg"><Globe size={16} className="text-green-400" /></div><div><p className="text-sm font-medium">Sprache</p><p className="text-xs text-gray-500">App-Sprache aendern</p></div></div>
-                  <ChevronRight size={18} className="text-gray-600" />
+                <button onClick={() => { setLangQuery(''); setSettingDialog('language'); }} disabled={childSettingSaving} aria-label={`App-Sprache für ${childDisplayName} ändern`} className="w-full p-4 border-b border-gray-700/50 flex items-center justify-between hover:bg-gray-800/80 transition-colors text-left min-h-[44px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500">
+                  <div className="flex items-center gap-3"><div className="bg-green-500/20 p-2 rounded-lg"><Globe size={16} className="text-green-400" aria-hidden="true" /></div><div><p className="text-sm font-medium">Sprache</p><p className="text-xs text-gray-500">{childGuardianSettings.language ? languageName(childGuardianSettings.language) : 'Noch nicht gesetzt'}</p></div></div>
+                  <ChevronRight size={18} className="text-gray-600" aria-hidden="true" />
                 </button>
-                <button onClick={() => handleVerwalterSettingUpdate('start_screen', 'update')} disabled={childSettingSaving} className="w-full p-4 border-b border-gray-700/50 flex items-center justify-between hover:bg-gray-800/80 transition-colors text-left">
-                  <div className="flex items-center gap-3"><div className="bg-cyan-500/20 p-2 rounded-lg"><LayoutGrid size={16} className="text-cyan-400" /></div><div><p className="text-sm font-medium">Start-Bildschirm</p><p className="text-xs text-gray-500">Standard-Ansicht beim Oeffnen</p></div></div>
-                  <ChevronRight size={18} className="text-gray-600" />
-                </button>
-                <button onClick={() => handleVerwalterSettingUpdate('contact_block', 'update')} disabled={childSettingSaving} className="w-full p-4 border-b border-gray-700/50 flex items-center justify-between hover:bg-gray-800/80 transition-colors text-left">
-                  <div className="flex items-center gap-3"><div className="bg-red-500/20 p-2 rounded-lg"><Ban size={16} className="text-red-400" /></div><div><p className="text-sm font-medium">Kontakt-Sperre</p><p className="text-xs text-gray-500">Kontakte sperren/entsperren</p></div></div>
-                  <ChevronRight size={18} className="text-gray-600" />
+                <button onClick={() => setSettingDialog('start_screen')} disabled={childSettingSaving} aria-label={`Start-Bildschirm für ${childDisplayName} ändern`} className="w-full p-4 border-b border-gray-700/50 flex items-center justify-between hover:bg-gray-800/80 transition-colors text-left min-h-[44px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500">
+                  <div className="flex items-center gap-3"><div className="bg-cyan-500/20 p-2 rounded-lg"><LayoutGrid size={16} className="text-cyan-400" aria-hidden="true" /></div><div><p className="text-sm font-medium">Start-Bildschirm</p><p className="text-xs text-gray-500">{childGuardianSettings.start_screen ? (START_SCREEN_LABELS[childGuardianSettings.start_screen] ?? childGuardianSettings.start_screen) : 'Noch nicht gesetzt'}</p></div></div>
+                  <ChevronRight size={18} className="text-gray-600" aria-hidden="true" />
                 </button>
                 <button onClick={handleToggleCallsEnabled} disabled={childSettingSaving} className="w-full p-4 flex items-center justify-between hover:bg-gray-800/80 transition-colors text-left">
                   <div className="flex items-center gap-3">
@@ -720,6 +801,100 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
             </>}
           </div>
         </div>
+
+        {/* Aufgabe 80: Sprache wählen */}
+        <CenteredDialog open={settingDialog === 'language'} onClose={() => setSettingDialog(null)} size="sm" ariaLabel="App-Sprache fürs Kind wählen">
+          <DialogTitle className="text-lg font-bold mb-1">App-Sprache wählen</DialogTitle>
+          <DialogDescription className="text-sm text-gray-400 mb-3">Diese Sprache wird auf dem Gerät deines Kindes eingestellt.</DialogDescription>
+          <div className="relative mb-3">
+            <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-500" aria-hidden="true" />
+            <input
+              type="text"
+              value={langQuery}
+              onChange={(e) => setLangQuery(e.target.value)}
+              aria-label="Sprache suchen"
+              placeholder="Sprache suchen…"
+              className="w-full bg-gray-800 border border-gray-700 rounded-lg pl-9 pr-3 py-2 text-sm min-h-[44px] focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none"
+            />
+          </div>
+          <div className="max-h-72 overflow-y-auto -mx-1 px-1 space-y-1">
+            {LANGUAGES.filter(l => l.name.toLowerCase().includes(langQuery.trim().toLowerCase()) || l.code.includes(langQuery.trim().toLowerCase())).map(l => {
+              const active = childGuardianSettings.language === l.code;
+              return (
+                <button key={l.code}
+                  onClick={() => { pushGuardianSetting('language', l.code, { language: l.code }, `Sprache „${l.name}" ans Kind übernommen`); setSettingDialog(null); }}
+                  aria-label={`Sprache ${l.name} wählen`}
+                  className={`w-full flex items-center gap-3 p-3 rounded-xl text-left min-h-[44px] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${active ? 'bg-blue-500/15 border border-blue-500/40' : 'hover:bg-gray-800 border border-transparent'}`}>
+                  <span className="text-2xl" aria-hidden="true">{l.flag}</span>
+                  <span className="flex-1 text-sm font-medium">{l.name}</span>
+                  {active && <Check size={16} className="text-blue-400" aria-hidden="true" />}
+                </button>
+              );
+            })}
+          </div>
+        </CenteredDialog>
+
+        {/* Aufgabe 80: Start-Bildschirm wählen */}
+        <CenteredDialog open={settingDialog === 'start_screen'} onClose={() => setSettingDialog(null)} size="sm" ariaLabel="Start-Bildschirm fürs Kind wählen">
+          <DialogTitle className="text-lg font-bold mb-1">Start-Bildschirm wählen</DialogTitle>
+          <DialogDescription className="text-sm text-gray-400 mb-3">Diese Ansicht erscheint, wenn dein Kind die App öffnet.</DialogDescription>
+          <div className="space-y-1">
+            {START_SCREENS.map(screen => {
+              const active = childGuardianSettings.start_screen === screen;
+              return (
+                <button key={screen}
+                  onClick={() => { pushGuardianSetting('start_screen', screen, { start_screen: screen }, `Start-Bildschirm „${START_SCREEN_LABELS[screen]}" ans Kind übernommen`); setSettingDialog(null); }}
+                  aria-label={`Start-Bildschirm ${START_SCREEN_LABELS[screen]} wählen`}
+                  className={`w-full flex items-center gap-3 p-3 rounded-xl text-left min-h-[44px] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${active ? 'bg-blue-500/15 border border-blue-500/40' : 'hover:bg-gray-800 border border-transparent'}`}>
+                  <span className="flex-1 text-sm font-medium">{START_SCREEN_LABELS[screen]}</span>
+                  {active && <Check size={16} className="text-blue-400" aria-hidden="true" />}
+                </button>
+              );
+            })}
+          </div>
+        </CenteredDialog>
+
+        {/* Aufgabe 80: Benachrichtigungen schalten */}
+        <CenteredDialog open={settingDialog === 'notifications'} onClose={() => setSettingDialog(null)} size="sm" ariaLabel="Benachrichtigungen fürs Kind">
+          <DialogTitle className="text-lg font-bold mb-1">Benachrichtigungen</DialogTitle>
+          <DialogDescription className="text-sm text-gray-400 mb-3">Schalte einzeln an oder aus, was dein Kind auf dem Gerät bekommt.</DialogDescription>
+          <div className="divide-y divide-gray-700/50">
+            {([
+              { key: 'push' as const, label: 'Push-Benachrichtigungen', desc: 'Mitteilungen auf dem Sperrbildschirm' },
+              { key: 'messages' as const, label: 'Nachrichten', desc: 'Hinweis bei neuen Nachrichten' },
+              { key: 'calls' as const, label: 'Anrufe', desc: 'Hinweis bei eingehenden Anrufen' },
+              { key: 'sounds' as const, label: 'Töne', desc: 'Akustische Signale' },
+            ]).map(item => (
+              <div key={item.key} className="flex items-center justify-between gap-3 py-3">
+                <div className="min-w-0"><p className="text-sm font-medium">{item.label}</p><p className="text-xs text-gray-500">{item.desc}</p></div>
+                <Toggle checked={currentNotif[item.key]} onChange={() => toggleChildNotif(item.key)} tone="blue" disabled={childSettingSaving} aria-label={`${item.label} ${currentNotif[item.key] ? 'ausschalten' : 'einschalten'}`} />
+              </div>
+            ))}
+          </div>
+          <div className="mt-4 flex justify-end">
+            <Button variant="secondary" onClick={() => setSettingDialog(null)}>Fertig</Button>
+          </div>
+        </CenteredDialog>
+
+        {/* Aufgabe 80: Sichtbarkeit schalten */}
+        <CenteredDialog open={settingDialog === 'visibility'} onClose={() => setSettingDialog(null)} size="sm" ariaLabel="Sichtbarkeit fürs Kind">
+          <DialogTitle className="text-lg font-bold mb-1">Sichtbarkeit</DialogTitle>
+          <DialogDescription className="text-sm text-gray-400 mb-3">Steuere, was andere über dein Kind sehen.</DialogDescription>
+          <div className="flex items-center justify-between gap-3 py-3 border-b border-gray-700/50">
+            <div className="min-w-0 flex items-start gap-3">
+              {currentVisibility.hideOnline ? <EyeOff size={18} className="text-gray-400 mt-0.5 shrink-0" aria-hidden="true" /> : <Eye size={18} className="text-green-400 mt-0.5 shrink-0" aria-hidden="true" />}
+              <div><p className="text-sm font-medium">Online-Status verbergen</p><p className="text-xs text-gray-500">Kontakte sehen dann nicht, ob dein Kind gerade online ist.</p></div>
+            </div>
+            <Toggle checked={currentVisibility.hideOnline} onChange={(next) => setChildHideOnline(next)} tone="blue" disabled={childSettingSaving} aria-label={currentVisibility.hideOnline ? 'Online-Status wieder zeigen' : 'Online-Status verbergen'} />
+          </div>
+          <div className="flex items-start gap-3 py-3">
+            <Lock size={18} className="text-orange-400 mt-0.5 shrink-0" aria-hidden="true" />
+            <div><p className="text-sm font-medium">Auffindbarkeit</p><p className="text-xs text-gray-500">Kinder-Konten sind durch den Kinderschutz nie öffentlich auffindbar. Das lässt sich nicht einschalten.</p></div>
+          </div>
+          <div className="mt-2 flex justify-end">
+            <Button variant="secondary" onClick={() => setSettingDialog(null)}>Fertig</Button>
+          </div>
+        </CenteredDialog>
       </div>
     );
   }
