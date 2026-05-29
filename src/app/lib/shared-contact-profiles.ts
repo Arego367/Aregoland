@@ -17,14 +17,24 @@ const MY_DELETED_AT_KEY = 'aregoland_profile_deleted_at';
 const PROFILE_KEY = 'aregoland_profile';
 const IDENTITY_KEY = 'aregoland_identity';
 
-/** Bild inline teilen, wenn es in eine einzelne DataChannel-Nachricht passt. */
-export const AVATAR_SHARE_MAX = 200_000;
+/**
+ * Bild inline im `profile_share` teilen, nur wenn es zusammen mit Name/Status
+ * sicher in EINE DataChannel-Nachricht passt. Maßgeblich ist dieselbe
+ * Obergrenze wie beim Foto-Versand (`sendFile`, 14 KB Base64 → ~19 KB
+ * verschlüsselt): größere Nachrichten überschreiten auf der WebView-Strecke die
+ * SCTP-`maxMessageSize` bzw. fluten den Sendepuffer und reißen den gemeinsamen
+ * Kanal ab — was den Foto-Versand mitgerissen hat (Regression 75). Alles
+ * darüber geht stückweise (`chunkAvatar`).
+ */
+export const AVATAR_SHARE_MAX = 14_000;
 
 /**
- * Größe eines Avatar-Segments (Base64-Zeichen), wenn ein großes Bild über
- * mehrere `profile_share`-Nachrichten stückweise übertragen wird (Aufgabe 69b).
+ * Größe eines Avatar-Segments (Base64-Zeichen) bei der stückweisen Übertragung
+ * über den `profile_share`-Kanal (Aufgabe 69b). Gleicher DataChannel-sicherer
+ * Wert wie der Foto-Chunk in `sendFile` (14 KB) — pro Segment eine eigene,
+ * gedrosselte `profile_share`-Nachricht.
  */
-export const AVATAR_CHUNK_SIZE = 100_000;
+export const AVATAR_CHUNK_SIZE = 14_000;
 
 export interface SharedProfileData {
   displayName?: string;

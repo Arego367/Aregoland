@@ -281,16 +281,14 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
           updatedAt,
         });
         // 69b: Großes Avatar-Bild, das nicht inline passt, stückweise nachreichen.
+        // 75: gedrosselt über sendAvatarChunks, sonst reißt der große Sende-Burst
+        // den geteilten DataChannel ab und der Foto-Versand schlägt fehl.
         const fullAvatar = getMyAvatarBase64();
         if (fullAvatar && fullAvatar.length > AVATAR_SHARE_MAX) {
-          for (const avatarChunk of chunkAvatar(me.aregolandId, updatedAt, fullAvatar)) {
-            await manager.sendProfileShare(roomId, {
-              _t: 'profile_share',
-              senderAregolandId: me.aregolandId,
-              updatedAt,
-              avatarChunk,
-            });
-          }
+          await manager.sendAvatarChunks(
+            roomId, me.aregolandId, updatedAt,
+            chunkAvatar(me.aregolandId, updatedAt, fullAvatar),
+          );
         }
       }
     }

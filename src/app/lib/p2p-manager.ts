@@ -32,6 +32,7 @@ import type {
 import { isBlocked } from '@/app/auth/contacts';
 import { shouldDropFromUnknown } from '@/app/lib/menschen-unknown';
 import { loadIdentity } from '@/app/auth/identity';
+import type { AvatarChunk } from '@/app/lib/shared-contact-profiles';
 
 export type P2PStatus =
   | 'connecting'
@@ -1052,6 +1053,43 @@ export class P2PManager {
     try {
       const encrypted = await this.encryptForConn(c, JSON.stringify(msg), 'profile_share');
       c.channel.send(encrypted);
+      return true;
+    } catch { return false; }
+  }
+
+  /**
+   * Sendet die Segmente eines großen Avatars stückweise über den
+   * `profile_share`-Kanal (Aufgabe 69b). Drosselt wie `sendFile` über
+   * `bufferedAmount`, damit der geteilte DataChannel nicht überläuft und der
+   * parallele Chat-/Foto-Verkehr nicht abreißt (Regression 75). Sequenziell und
+   * awaitbar — kein ungebremstes Feuern vieler großer Nachrichten.
+   */
+  async sendAvatarChunks(
+    roomId: string,
+    senderAregolandId: string,
+    updatedAt: string,
+    chunks: AvatarChunk[],
+  ): Promise<boolean> {
+    const c = this.conns.get(roomId);
+    if (!this.isEncryptionReady(c)) return false;
+    try {
+      for (const avatarChunk of chunks) {
+        const payload = JSON.stringify({
+          _t: 'profile_share', senderAregolandId, updatedAt, avatarChunk,
+        });
+        const encrypted = await this.encryptForConn(c, payload, 'profile_share');
+        c.channel.send(encrypted);
+        // Sendepuffer nicht überlaufen lassen (gleiche Drosselung wie sendFile).
+        if (c.channel.bufferedAmount > 64_000) {
+          await new Promise<void>((resolve) => {
+            const check = () => {
+              if (!c.channel || c.channel.bufferedAmount < 16_000) resolve();
+              else setTimeout(check, 10);
+            };
+            check();
+          });
+        }
+      }
       return true;
     } catch { return false; }
   }

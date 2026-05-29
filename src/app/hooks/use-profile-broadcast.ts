@@ -43,10 +43,10 @@ export function useProfileBroadcast(manager: P2PManager, myAregolandId: string |
         manager.sendProfileShare(roomId, deleted
           ? { _t: 'profile_share', senderAregolandId: myAregolandId, deleted: true, updatedAt }
           : { _t: 'profile_share', senderAregolandId: myAregolandId, profile: profile!, updatedAt });
-        for (const avatarChunk of avatarChunks) {
-          manager.sendProfileShare(roomId, {
-            _t: 'profile_share', senderAregolandId: myAregolandId, updatedAt, avatarChunk,
-          });
+        // 75: Avatar-Segmente gedrosselt und sequenziell nachreichen, damit der
+        // geteilte DataChannel nicht überläuft und den Chat-/Foto-Verkehr abreißt.
+        if (avatarChunks.length) {
+          void manager.sendAvatarChunks(roomId, myAregolandId, updatedAt, avatarChunks);
         }
       }
     };
