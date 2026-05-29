@@ -268,6 +268,25 @@ async function initDb() {
   `);
   // Migration: public_key_jwk Spalte
   try { db.run(`ALTER TABLE user_directory ADD COLUMN public_key_jwk TEXT DEFAULT NULL`); } catch {}
+  // Aufgabe 283: Voll-starker Schlüssel-Anker — das nicht-durchsuchbare Gegenstück
+  // zu user_directory. Die Aregoland-ID ist nur ein 48-Bit-Fingerabdruck; eine
+  // gezielte Fälschung kostet ohne Anker „nur" ~2^48 Schlüsselerzeugungen. Hier
+  // wird der VOLLE Public-Key jeder Identität beim ersten authentifizierten
+  // Kontakt fest verankert (erster-gewinnt, unveränderlich), gegen den danach
+  // exakt geprüft wird. Kinder stehen nie im Verzeichnis und der Verzeichnis-
+  // Eintrag wird nach 3 Tagen Inaktivität gelöscht (siehe directoryCutoff) — diese
+  // Tabelle ist daher bewusst getrennt, NICHT durchsuchbar und läuft NICHT ab. Sie
+  // wird nur beim endgültigen Konto-Löschen mit-entfernt (DSGVO Art. 17). Erster-
+  // gewinnt ist sicher: die ID IST der Fingerabdruck des Schlüssels, also kann es
+  // nie zwei legitime Schlüssel für dieselbe ID geben — der Anker kann eine echte
+  // Identität nie aussperren.
+  db.run(`
+    CREATE TABLE IF NOT EXISTS identity_key_anchors (
+      aregoland_id    TEXT PRIMARY KEY,
+      public_key_jwk  TEXT NOT NULL,
+      created_at      TEXT NOT NULL
+    )
+  `);
   db.run(`
     CREATE TABLE IF NOT EXISTS invite_registry (
       short_code        TEXT PRIMARY KEY,
@@ -1372,6 +1391,10 @@ async function purgeSingleAregolandId(aregolandId, { reason = 'unknown' } = {}) 
 
   // DB-Cleanup — alle Tabellen mit aregoland_id-Bezug
   try { db.run(`DELETE FROM user_directory WHERE aregoland_id = ?`, [aregolandId]); } catch {}
+  // Aufgabe 283: Voll-starken Schlüssel-Anker mit-entfernen (DSGVO Art. 17). Der
+  // Tombstone verhindert Resurrection; eine neue Identität bekommt zwangsläufig
+  // eine neue ID (= neuer Schlüssel-Fingerabdruck), daher gibt es keinen Konflikt.
+  try { db.run(`DELETE FROM identity_key_anchors WHERE aregoland_id = ?`, [aregolandId]); } catch {}
   try { db.run(`DELETE FROM push_tokens WHERE aregoland_id = ?`, [aregolandId]); } catch {}
   try { db.run(`DELETE FROM pre_key_bundles WHERE aregoland_id = ?`, [aregolandId]); } catch {}
   try { db.run(`DELETE FROM eudi_identity_link WHERE aregoland_id = ?`, [aregolandId]); } catch {}
@@ -4055,6 +4078,45 @@ async function deriveAregolandIdFromJwk(jwk) {
   const hash = new Uint8Array(await globalThis.crypto.subtle.digest('SHA-256', raw));
   const toHex = (bytes) => Array.from(bytes).map((b) => b.toString(16).padStart(2, '0').toUpperCase()).join('');
   return `AC-${toHex(hash.slice(0, 2))}-${toHex(hash.slice(2, 6))}`;
+}
+
+// ── Voll-starker Schlüssel-Anker (Aufgabe 283) ───────────────────────────────
+// Liefert den verankerten Public-Key-JWK einer Identität oder null, wenn noch
+// kein Anker gesetzt ist (allererster Kontakt).
+function getIdentityKeyAnchor(aregolandId) {
+  try {
+    const rows = db.exec(`SELECT public_key_jwk FROM identity_key_anchors WHERE aregoland_id = ?`, [aregolandId]);
+    if (!rows.length || !rows[0].values.length || !rows[0].values[0][0]) return null;
+    return JSON.parse(rows[0].values[0][0]);
+  } catch {
+    return null;
+  }
+}
+
+// Verankert den Public-Key einer Identität beim ERSTEN authentifizierten Kontakt.
+// Erster-gewinnt/unveränderlich: INSERT OR IGNORE — ein bestehender Anker wird
+// NIE überschrieben (verhindert späteres Umbiegen einer Identität). Nur nach
+// erfolgreichem Eigentümer-Nachweis aufrufen (gültige Signatur + Schlüssel hasht
+// zur ID).
+function setIdentityKeyAnchorIfAbsent(aregolandId, jwk) {
+  if (!aregolandId || !jwk) return;
+  try {
+    db.run(
+      `INSERT OR IGNORE INTO identity_key_anchors (aregoland_id, public_key_jwk, created_at) VALUES (?, ?, ?)`,
+      [aregolandId, JSON.stringify(jwk), new Date().toISOString()]
+    );
+  } catch {}
+}
+
+// Voll-Prüfung gegen den Anker. Gibt true zurück, wenn der vorgelegte Schlüssel
+// zulässig ist: entweder existiert noch KEIN Anker (Vertrauen-beim-Erstkontakt)
+// ODER er gleicht dem verankerten Schlüssel EXAKT (nicht nur über die 48 Bit der
+// ID). false = Anker existiert und der vorgelegte Schlüssel weicht ab — also eine
+// 48-Bit-Kollisions-Fälschung, die trotz passendem ID-Hash abgewiesen wird.
+function keyAllowedByAnchor(aregolandId, jwk) {
+  const anchor = getIdentityKeyAnchor(aregolandId);
+  if (!anchor) return true;
+  return jwkPublicKeyEquals(anchor, jwk);
 }
 
 // ── WebAuthn-Assertion-Verifikation (Sub e Phase 2 / 1074a) ──────────────────
@@ -15357,8 +15419,15 @@ const server = createServer(async (req, res) => {
             try {
               const jwk = JSON.parse(pubkeyRaw);
               const derived = await deriveAregolandIdFromJwk(jwk);
-              if (derived === aregolandId && await verifyEcdsaSignatureWithJwk(jwk, sig, dataToVerify)) {
+              // Aufgabe 283: Voll-Prüfung gegen den Anker, sobald er existiert —
+              // ein 48-Bit-Kollisions-Schlüssel mit passendem ID-Hash wird
+              // abgewiesen. Ohne Anker gilt Vertrauen-beim-Erstkontakt; nach
+              // erfolgreichem Nachweis wird der Anker gesetzt (erster-gewinnt).
+              if (derived === aregolandId
+                && keyAllowedByAnchor(aregolandId, jwk)
+                && await verifyEcdsaSignatureWithJwk(jwk, sig, dataToVerify)) {
                 isOwner = true;
+                setIdentityKeyAnchorIfAbsent(aregolandId, jwk);
               }
             } catch {}
           }
@@ -15471,7 +15540,18 @@ const server = createServer(async (req, res) => {
           res.end(JSON.stringify({ error: 'key_id_mismatch', message: 'Public-Key gehört nicht zu dieser Aregoland-ID' }));
           return;
         }
+        // Aufgabe 283: Voll-Prüfung gegen den Anker. Im Normalfall hat das Kind
+        // beim ersten WS-Login (vor jeder Verknüpfung) bereits einen Anker gesetzt,
+        // der hier exakt geprüft wird — ein 48-Bit-Kollisions-Schlüssel mit
+        // passendem ID-Hash wird trotzdem abgewiesen. Existiert ausnahmsweise noch
+        // kein Anker, gilt Vertrauen-beim-Erstkontakt und der Anker wird gesetzt.
+        if (!keyAllowedByAnchor(child_id, child_public_key_jwk)) {
+          res.writeHead(403, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({ error: 'key_anchor_mismatch', message: 'Public-Key weicht vom verankerten Schlüssel dieser Aregoland-ID ab' }));
+          return;
+        }
         valid = await verifyEcdsaSignatureWithJwk(child_public_key_jwk, signature, dataToVerify);
+        if (valid) setIdentityKeyAnchorIfAbsent(child_id, child_public_key_jwk);
       }
       if (!valid) {
         res.writeHead(403, { 'Content-Type': 'application/json' });
@@ -18542,7 +18622,15 @@ wss.on('connection', (ws, req) => {
           } else if (msg.publicKeyJwk) {
             try {
               const derived = await deriveAregolandIdFromJwk(msg.publicKeyJwk);
-              if (derived === aregolandId && await verifyEcdsaSignatureWithJwk(msg.publicKeyJwk, sig, dataToVerify)) {
+              // Aufgabe 283: selbst-zertifizierender Pfad — der Fingerabdruck muss
+              // die ID ergeben UND, sobald ein Anker existiert, EXAKT dem
+              // verankerten Schlüssel gleichen. So wird eine 48-Bit-Kollisions-
+              // Fälschung trotz passendem ID-Hash abgewiesen. Ohne Anker (allerter
+              // Kontakt) gilt Vertrauen-beim-Erstkontakt; der Anker wird gleich
+              // unten gesetzt.
+              if (derived === aregolandId
+                && keyAllowedByAnchor(aregolandId, msg.publicKeyJwk)
+                && await verifyEcdsaSignatureWithJwk(msg.publicKeyJwk, sig, dataToVerify)) {
                 authOwner = true;
               }
             } catch {}
@@ -18602,6 +18690,13 @@ wss.on('connection', (ws, req) => {
                updated_at = excluded.updated_at`,
             [aregolandId, msg.displayName ?? '', JSON.stringify(msg.publicKeyJwk), now]
           );
+          // Aufgabe 283: Voll-starken Anker beim ersten authentifizierten WS-Login
+          // setzen (Plan A — jede Identität, nicht nur Kinder). Das passiert direkt
+          // nach Identitäts-Erzeugung und VOR jeder Verwalter-Verknüpfung, schließt
+          // also das Erstkontakt-Fenster für Kinder komplett. Erster-gewinnt: ein
+          // bereits gesetzter Anker bleibt unangetastet. Im Gegensatz zum
+          // Verzeichnis-Eintrag oben läuft der Anker NICHT nach 3 Tagen ab.
+          setIdentityKeyAnchorIfAbsent(aregolandId, msg.publicKeyJwk);
         }
       }
 
