@@ -139,6 +139,12 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
       : 'Du wurdest mit einem Elternteil verknüpft';
     document.body.appendChild(toastEl);
     setTimeout(() => toastEl.remove(), 4000);
+
+    // Aufgabe 79: Verwalter-Seite — Kinderliste im FamilyTab live nachladen,
+    // damit ein auf einem anderen Gerät verknüpftes Kind sofort erscheint.
+    if (msg.role === 'parent') {
+      window.dispatchEvent(new CustomEvent('aregoland-family-refresh'));
+    }
   };
 
   // Kind-Aktionsanfrage — Verwalter bekommt Toast zum Zulassen/Ablehnen
@@ -198,6 +204,23 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
 
   // Kind: Verwalter hat Profil aktualisiert (legacy)
   const handleChildProfileUpdated: ChildActionHandlers['handleChildProfileUpdated'] = (msg) => {
+    // Aufgabe 79: Variante für das ZWEITE Verwalter-Gerät — trägt `child_id` und
+    // betrifft ein verknüpftes Kind, nicht das eigene Profil. Lokalen Kind-Profil-
+    // Cache aktualisieren und FamilyTab nachladen, NICHT das eigene Profil anfassen.
+    const me = identity?.aregolandId;
+    if (msg.child_id && msg.child_id !== me) {
+      try {
+        const childProfiles = JSON.parse(localStorage.getItem('aregoland_child_profiles') ?? '{}');
+        const entry = childProfiles[msg.child_id] ?? {};
+        if (msg.firstName !== undefined) entry.firstName = msg.firstName;
+        if (msg.lastName !== undefined) entry.lastName = msg.lastName;
+        if (msg.nickname !== undefined) entry.nickname = msg.nickname;
+        childProfiles[msg.child_id] = entry;
+        localStorage.setItem('aregoland_child_profiles', JSON.stringify(childProfiles));
+      } catch {}
+      window.dispatchEvent(new CustomEvent('aregoland-family-refresh'));
+      return;
+    }
     try {
       const profile = JSON.parse(localStorage.getItem('aregoland_profile') ?? '{}');
       if (msg.firstName !== undefined) profile.firstName = msg.firstName;

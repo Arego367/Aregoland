@@ -4291,6 +4291,61 @@ function touchIdentityLastSeen(eudiHash, aregolandId) {
 }
 
 /**
+ * Aufgabe 79: Die Verwalter-Beziehung hängt am MENSCHEN (EUDI-Hash), nicht am
+ * einzelnen Gerät. Liefert ein Set aller nicht-abgespaltenen Aregoland-IDs
+ * desselben EUDI-Hashes wie `aregolandId` — inklusive der ID selbst. Fällt auf
+ * {aregolandId} zurück, wenn keine Geräte-Verknüpfung existiert (Single-Device).
+ */
+function getLinkedAregolandIds(aregolandId) {
+  const set = new Set();
+  if (!aregolandId) return set;
+  set.add(aregolandId);
+  if (!db) return set;
+  const eudiHash = findEudiHashForAregolandId(aregolandId);
+  if (eudiHash) {
+    const rows = db.exec(
+      `SELECT aregoland_id FROM eudi_identity_link WHERE eudi_hash = ? AND is_separated = 0`,
+      [eudiHash]
+    );
+    if (rows.length) for (const [id] of rows[0].values) set.add(id);
+  }
+  return set;
+}
+
+/**
+ * Aufgabe 79: Ist das Gerät `requesterId` Verwalter des Kindes mit den
+ * Verwalter-IDs `v1`/`v2`? Matcht gegen ALLE verknüpften Geräte desselben
+ * EUDI-Hashes — so darf jedes Gerät desselben Menschen das Kind verwalten.
+ * Striktes Matching: nur Geräte DESSELBEN Hashes zählen, keine fremden IDs.
+ */
+function isGuardianMatch(requesterId, v1, v2) {
+  if (!requesterId) return false;
+  if (v1 === requesterId || v2 === requesterId) return true;
+  const linked = getLinkedAregolandIds(requesterId);
+  return (v1 != null && linked.has(v1)) || (v2 != null && linked.has(v2));
+}
+
+/**
+ * Aufgabe 79 (Sub b): Eine Kind-Änderung (Verknüpfung, Profil) an ALLE
+ * verknüpften Geräte desselben Verwalter-Menschen pushen, nicht nur an das
+ * auslösende Gerät — so sieht das zweite Gerät neue/geänderte Kinder sofort.
+ * Online → WebSocket, offline → Inbox (storePending). `excludeId` lässt das
+ * auslösende Gerät aus.
+ */
+function pushToGuardianDevices(guardianAregolandId, payload, excludeId) {
+  const data = typeof payload === 'string' ? payload : JSON.stringify(payload);
+  for (const id of getLinkedAregolandIds(guardianAregolandId)) {
+    if (excludeId && id === excludeId) continue;
+    const sockets = onlineUsers.get(id);
+    let delivered = false;
+    if (sockets) {
+      for (const ws of sockets) { if (ws.readyState === 1) { try { ws.send(data); delivered = true; } catch {} } }
+    }
+    if (!delivered) storePending(`inbox:${id}`, Buffer.from(data));
+  }
+}
+
+/**
  * Sub f (Aufgabe 1070): Intrusion-Alert.
  * Pusht einen Live-Event an alle gerade-online verknüpften Geräte des Eigentümers,
  * der ein bedrohtes (oder bereits abgewiesenes) Anmelde-Versuch meldet.
@@ -15115,7 +15170,11 @@ const server = createServer(async (req, res) => {
       const fsk_stufe = Math.max(typeof ownFsk === 'number' ? ownFsk : 0, getAccountFsk(aregolandId));
       const is_child = !!(guardian_1 || guardian_2);
 
-      // Verknüpfte Kinder dieses Nutzers (als Elternteil) — inkl. Namen aus user_directory
+      // Verknüpfte Kinder dieses Nutzers (als Elternteil) — inkl. Namen aus user_directory.
+      // Aufgabe 79: gegen ALLE verknüpften Geräte desselben EUDI-Hashes matchen,
+      // damit jedes Gerät desselben Menschen seine Kinder sieht.
+      const guardianIds = [...getLinkedAregolandIds(aregolandId)];
+      const guardianPlaceholders = guardianIds.map(() => '?').join(',');
       const childRows = db.exec(
         `SELECT ua.aregoland_id, ua.fsk_stufe, ua.nickname_self_edit,
                 COALESCE(ud.first_name, '') AS first_name,
@@ -15125,8 +15184,8 @@ const server = createServer(async (req, res) => {
                 ua.calls_enabled, ua.max_call_participants
          FROM user_auth ua
          LEFT JOIN user_directory ud ON ud.aregoland_id = ua.aregoland_id
-         WHERE ua.guardian_1 = ? OR ua.guardian_2 = ?`,
-        [aregolandId, aregolandId]
+         WHERE ua.guardian_1 IN (${guardianPlaceholders}) OR ua.guardian_2 IN (${guardianPlaceholders})`,
+        [...guardianIds, ...guardianIds]
       );
       const linked_children = childRows.length ? childRows[0].values.map(r => ({
         child_id: r[0], fsk_stufe: r[1], nickname_self_edit: !!r[2],
@@ -15192,12 +15251,9 @@ const server = createServer(async (req, res) => {
       const notifyParent = JSON.stringify({ type: 'child_linked', child_id, role: 'parent' });
       const notifyChild = JSON.stringify({ type: 'child_linked', parent_id, role: 'child' });
 
-      const parentSockets = onlineUsers.get(parent_id);
-      let parentDelivered = false;
-      if (parentSockets) {
-        for (const ws of parentSockets) { if (ws.readyState === 1) { ws.send(notifyParent); parentDelivered = true; } }
-      }
-      if (!parentDelivered) storePending(`inbox:${parent_id}`, Buffer.from(notifyParent));
+      // Aufgabe 79 (Sub b): an ALLE Geräte des Verwalter-Menschen pushen, nicht
+      // nur an das verknüpfende — so erscheint das Kind auf dem zweiten Gerät sofort.
+      pushToGuardianDevices(parent_id, notifyParent);
 
       const childSockets = onlineUsers.get(child_id);
       let childDelivered = false;
@@ -15232,7 +15288,7 @@ const server = createServer(async (req, res) => {
         return;
       }
       const [v1, v2] = rows[0].values[0];
-      if (v1 !== parent_id && v2 !== parent_id) {
+      if (!isGuardianMatch(parent_id, v1, v2)) {
         res.writeHead(403, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'not_guardian', message: 'Du bist kein Verwalter dieses Kindes' }));
         return;
@@ -15260,6 +15316,15 @@ const server = createServer(async (req, res) => {
         for (const ws of childSockets) { if (ws.readyState === 1) { ws.send(notify); delivered = true; } }
       }
       if (!delivered) storePending(`inbox:${child_id}`, Buffer.from(notify));
+
+      // Aufgabe 79 (Sub b): Profiländerung an die ANDEREN Geräte des Verwalters
+      // spiegeln (child_id inklusive, das auslösende Gerät ausgenommen) — so
+      // zeigt das zweite Gerät den neuen Namen ohne Reload.
+      pushToGuardianDevices(
+        parent_id,
+        JSON.stringify({ type: 'child_profile_updated', child_id, firstName, lastName, nickname }),
+        parent_id
+      );
 
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ ok: true }));
@@ -15305,7 +15370,7 @@ const server = createServer(async (req, res) => {
         return;
       }
       const [v1, v2, kindFsk, einstellungenErlaubt] = rows[0].values[0];
-      if (v1 !== guardian_id && v2 !== guardian_id) {
+      if (!isGuardianMatch(guardian_id, v1, v2)) {
         res.writeHead(403, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'not_guardian' }));
         return;
@@ -15422,7 +15487,7 @@ const server = createServer(async (req, res) => {
         return;
       }
       const [v1, v2] = rows[0].values[0];
-      if (v1 !== parent_id && v2 !== parent_id) {
+      if (!isGuardianMatch(parent_id, v1, v2)) {
         res.writeHead(403, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'not_guardian' }));
         return;
@@ -15515,7 +15580,7 @@ const server = createServer(async (req, res) => {
         return;
       }
       const [v1, v2, fsk] = rows[0].values[0];
-      const isVerwalter = v1 === requesterId || v2 === requesterId;
+      const isVerwalter = isGuardianMatch(requesterId, v1, v2);
       const isSelf = requesterId === kindId && fsk >= 12;
       if (!isVerwalter && !isSelf) {
         res.writeHead(403, { 'Content-Type': 'application/json' });
@@ -15679,7 +15744,7 @@ const server = createServer(async (req, res) => {
         return;
       }
       const [fsk, v1, v2, einstellungenErlaubt] = rows[0].values[0];
-      const isVerwalter = v1 === requesterId || v2 === requesterId;
+      const isVerwalter = isGuardianMatch(requesterId, v1, v2);
       const isSelf = requesterId === kindId && fsk >= 12;
       if (!isVerwalter && !isSelf) {
         res.writeHead(403, { 'Content-Type': 'application/json' });
@@ -15761,7 +15826,7 @@ const server = createServer(async (req, res) => {
         return;
       }
       const [fsk, v1, v2] = rows[0].values[0];
-      const isVerwalter = v1 === requester_id || v2 === requester_id;
+      const isVerwalter = isGuardianMatch(requester_id, v1, v2);
       const isSelf = requester_id === kindId && fsk >= 12;
       if (!isVerwalter && !isSelf) {
         res.writeHead(403, { 'Content-Type': 'application/json' });
@@ -15828,7 +15893,7 @@ const server = createServer(async (req, res) => {
         return;
       }
       const [v1, v2, fsk] = rows[0].values[0];
-      if (v1 !== parent_id && v2 !== parent_id) {
+      if (!isGuardianMatch(parent_id, v1, v2)) {
         res.writeHead(403, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'not_guardian' }));
         return;
@@ -18003,7 +18068,10 @@ wss.on('connection', (ws, req) => {
       const guardians = [v1, v2].filter(Boolean);
       const istKind = guardians.length > 0;
 
-      // Verknüpfte Kinder dieses Nutzers (als Elternteil) — inkl. Namen
+      // Verknüpfte Kinder dieses Nutzers (als Elternteil) — inkl. Namen.
+      // Aufgabe 79: gegen ALLE verknüpften Geräte desselben EUDI-Hashes matchen.
+      const guardianIds = [...getLinkedAregolandIds(aregolandId)];
+      const guardianPlaceholders = guardianIds.map(() => '?').join(',');
       const linkedRows = db.exec(
         `SELECT ua.aregoland_id, ua.fsk_stufe, ua.nickname_self_edit,
                 COALESCE(ud.first_name, '') AS first_name,
@@ -18012,8 +18080,8 @@ wss.on('connection', (ws, req) => {
                 COALESCE(ud.display_name, '') AS display_name
          FROM user_auth ua
          LEFT JOIN user_directory ud ON ud.aregoland_id = ua.aregoland_id
-         WHERE ua.guardian_1 = ? OR ua.guardian_2 = ?`,
-        [aregolandId, aregolandId]
+         WHERE ua.guardian_1 IN (${guardianPlaceholders}) OR ua.guardian_2 IN (${guardianPlaceholders})`,
+        [...guardianIds, ...guardianIds]
       );
       const linkedChildren = linkedRows.length ? linkedRows[0].values.map(r => ({
         child_id: r[0], fsk_stufe: r[1], nickname_self_edit: !!r[2],
@@ -18348,7 +18416,7 @@ wss.on('connection', (ws, req) => {
       const rows = db.exec(`SELECT guardian_1, guardian_2 FROM user_auth WHERE aregoland_id = ?`, [childId]);
       if (!rows.length || !rows[0].values.length) return;
       const [v1, v2] = rows[0].values[0];
-      if (v1 !== session.aregoland_id && v2 !== session.aregoland_id) return;
+      if (!isGuardianMatch(session.aregoland_id, v1, v2)) return;
 
       // Profildaten weiterleiten an Kind + anderen Verwalter
       const payload = JSON.stringify({
@@ -18358,7 +18426,14 @@ wss.on('connection', (ws, req) => {
         profile: msg.profile ?? {},
       });
 
-      const targets = [childId, v1, v2].filter(id => id && id !== session.aregoland_id);
+      // Aufgabe 79 (Sub b): an Kind UND beide Verwalter inkl. ALLER ihrer
+      // verknüpften Geräte zustellen, nicht nur an die eine gespeicherte ID.
+      const targets = new Set();
+      for (const base of [childId, v1, v2]) {
+        if (!base) continue;
+        for (const id of getLinkedAregolandIds(base)) targets.add(id);
+      }
+      targets.delete(session.aregoland_id);
       for (const targetId of targets) {
         // Persist to SQLite for reliable delivery
         db.run(
@@ -18409,14 +18484,10 @@ wss.on('connection', (ws, req) => {
         fsk_stufe: fskLevel,
       });
 
-      // An alle Verwalter senden
+      // An alle Verwalter senden — Aufgabe 79 (Sub b): inkl. ALLER verknüpften
+      // Geräte jedes Verwalters, nicht nur der einen gespeicherten ID.
       for (const parentId of session.guardians) {
-        const sockets = onlineUsers.get(parentId);
-        let delivered = false;
-        if (sockets) {
-          for (const s of sockets) { if (s.readyState === 1) { s.send(payload); delivered = true; } }
-        }
-        if (!delivered) storePending(`inbox:${parentId}`, Buffer.from(payload));
+        pushToGuardianDevices(parentId, payload);
       }
       return;
     }

@@ -1,0 +1,153 @@
+// Smoke-Test Aufgabe 79 — Verwalter-Beziehung pro MENSCH (EUDI-Hash) statt pro Gerät.
+//
+// Aufbau: Zwei Verwalter-Geräte (A, B) unter EINEM EUDI-Hash. Gerät A verknüpft
+// ein Kind C. Erwartung:
+//   Sub a (Lesen):        /whoami/B listet C als linked_children.
+//   Sub a (Berechtigung): Kind-Verwaltung von Gerät B aus klappt (nicht 403).
+//   Sub a (Striktheit):   Fremdes Gerät X (anderer EUDI-Hash) bleibt 403.
+//   Sub b (Push):         B bekommt live `child_linked` beim Verknüpfen durch A.
+//   Sub b (Push):         A bekommt live `child_profile_updated`, wenn B den Namen ändert.
+//
+// Lauf: node signaling-server/guardian-multidevice.smoke.mjs
+
+import { spawn } from 'child_process';
+import { unlinkSync, existsSync } from 'fs';
+import { fileURLToPath } from 'url';
+import { dirname, resolve } from 'path';
+import { WebSocket } from 'ws';
+
+const __dirname = dirname(fileURLToPath(import.meta.url));
+const TEST_DB = '/tmp/aregoland-guardian-multidevice-smoke.db';
+const TEST_PORT = '33874';
+const BASE = `http://127.0.0.1:${TEST_PORT}`;
+const WS_URL = `ws://127.0.0.1:${TEST_PORT}/ws-signal`;
+const EUDI_PARENT = 'eudi-parent-hash-79';
+const EUDI_STRANGER = 'eudi-stranger-hash-79';
+
+for (const p of [TEST_DB, TEST_DB + '-wal', TEST_DB + '-shm']) {
+  try { if (existsSync(p)) unlinkSync(p); } catch {}
+}
+
+const child = spawn(process.execPath, [resolve(__dirname, 'server.js')], {
+  env: { ...process.env, DB_PATH: TEST_DB, PORT: TEST_PORT, NODE_ENV: 'test', S3_BUCKET: '' },
+  stdio: ['ignore', 'pipe', 'pipe'],
+});
+const childOutput = [];
+child.stdout.on('data', (b) => childOutput.push(['out', b.toString()]));
+child.stderr.on('data', (b) => childOutput.push(['err', b.toString()]));
+
+async function waitForReady(timeoutMs = 8000) {
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    try { const r = await fetch(`${BASE}/api/health`); if (r.ok) return; } catch {}
+    await new Promise((r) => setTimeout(r, 100));
+  }
+  throw new Error('server not ready');
+}
+function assertEq(a, e, label) {
+  if (a !== e) throw new Error(`FAIL ${label}: expected ${JSON.stringify(e)}, got ${JSON.stringify(a)}`);
+  console.log(`  ok: ${label} = ${JSON.stringify(a)}`);
+}
+function assertTrue(c, label) { if (!c) throw new Error(`FAIL ${label}`); console.log(`  ok: ${label}`); }
+
+async function post(path, body) {
+  const r = await fetch(`${BASE}${path}`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
+  });
+  return { status: r.status, json: await r.json().catch(() => null) };
+}
+async function whoami(id) {
+  const r = await fetch(`${BASE}/whoami/${encodeURIComponent(id)}`);
+  return r.json();
+}
+
+class Device {
+  constructor(id) { this.id = id; this.events = []; this.ws = null; }
+  async connect(fsk) {
+    this.ws = new WebSocket(WS_URL);
+    await new Promise((r, j) => { this.ws.once('open', r); this.ws.once('error', j); });
+    this.ws.on('message', (raw) => { try { this.events.push(JSON.parse(raw.toString())); } catch {} });
+    this.ws.send(JSON.stringify({ type: 'auth', aregolandId: this.id, fsk_stufe: fsk }));
+    this.ws.send(JSON.stringify({ type: 'join', roomId: `inbox:${this.id}` }));
+    await new Promise((r) => setTimeout(r, 250));
+  }
+  disconnect() { try { this.ws?.close(); } catch {} this.ws = null; }
+  received(type) { return this.events.filter((e) => e.type === type); }
+}
+
+let failed = false;
+try {
+  await waitForReady();
+  console.log('server ready');
+
+  const A = 'are-parent-a-79';   // Verwalter, Gerät A
+  const B = 'are-parent-b-79';   // Verwalter, Gerät B (gleicher EUDI-Hash)
+  const C = 'are-child-c-79';    // Kind
+  const X = 'are-stranger-x-79'; // fremder Verwalter, anderer EUDI-Hash
+
+  // Verwalter-Geräte A+B unter denselben EUDI-Hash, X unter eigenen.
+  assertEq((await post('/identity/link', { eudi_hash: EUDI_PARENT, aregoland_id: A, device_name: 'Gerät A' })).status, 200, 'link A status');
+  assertEq((await post('/identity/link', { eudi_hash: EUDI_PARENT, aregoland_id: B, device_name: 'Gerät B' })).status, 200, 'link B status');
+  assertEq((await post('/identity/link', { eudi_hash: EUDI_STRANGER, aregoland_id: X, device_name: 'Fremd X' })).status, 200, 'link X status');
+
+  // A, B und das Kind online — damit Live-Pushes ankommen.
+  const devA = new Device(A); await devA.connect(18);
+  const devB = new Device(B); await devB.connect(18);
+  const devC = new Device(C); await devC.connect(6);
+
+  // --- Verknüpfen durch Gerät A ---
+  console.log('--- A verknüpft Kind C ---');
+  const link = await post('/child-link', { child_id: C, parent_id: A });
+  assertEq(link.status, 200, 'child-link status');
+  await new Promise((r) => setTimeout(r, 300));
+
+  // Sub b: B bekommt live child_linked, obwohl A verknüpft hat.
+  const bLinked = devB.received('child_linked');
+  assertTrue(bLinked.length >= 1, 'B erhielt live child_linked (Sub b)');
+  assertEq(bLinked[bLinked.length - 1].child_id, C, 'child_linked trägt child_id C');
+
+  // Sub a (Lesen): /whoami/B sieht das Kind, obwohl A verknüpft hat.
+  const whoB = await whoami(B);
+  assertTrue(Array.isArray(whoB.linked_children) && whoB.linked_children.some((k) => k.child_id === C),
+    'B sieht C in linked_children (Sub a Lesen)');
+  // Gegenprobe: A sieht es natürlich auch.
+  const whoA = await whoami(A);
+  assertTrue(whoA.linked_children.some((k) => k.child_id === C), 'A sieht C ebenfalls');
+
+  // Sub a (Berechtigung): Kind-Verwaltung von Gerät B aus klappt.
+  console.log('--- B verwaltet das Kind ---');
+  const setFromB = await post('/child-settings', { child_id: C, parent_id: B, nickname_self_edit: true });
+  assertEq(setFromB.status, 200, 'child-settings von B = 200 (Sub a Berechtigung)');
+
+  const profFromB = await post('/child-profile', { child_id: C, parent_id: B, firstName: 'Lina', lastName: 'Muster', nickname: 'Lini' });
+  assertEq(profFromB.status, 200, 'child-profile von B = 200');
+  await new Promise((r) => setTimeout(r, 300));
+
+  // Sub b: A bekommt live child_profile_updated, weil B den Namen geändert hat.
+  const aProf = devA.received('child_profile_updated');
+  assertTrue(aProf.some((e) => e.child_id === C && e.firstName === 'Lina'),
+    'A erhielt live child_profile_updated für C (Sub b)');
+
+  // Sub a (Striktheit): fremdes Gerät X (anderer EUDI-Hash) bleibt 403 — keine Lockerung.
+  console.log('--- Fremdes Gerät X darf NICHT verwalten ---');
+  const setFromX = await post('/child-settings', { child_id: C, parent_id: X, nickname_self_edit: false });
+  assertEq(setFromX.status, 403, 'child-settings von Fremd-X = 403 (striktes EUDI-Matching)');
+  // X sieht das Kind auch nicht.
+  const whoX = await whoami(X);
+  assertTrue(!(whoX.linked_children || []).some((k) => k.child_id === C), 'X sieht C NICHT in linked_children');
+
+  devA.disconnect(); devB.disconnect(); devC.disconnect();
+  console.log('\nALL PASS');
+} catch (err) {
+  failed = true;
+  console.error('\n' + (err?.stack || err));
+  console.error('--- server output ---');
+  for (const [k, v] of childOutput) process.stderr.write(`[${k}] ${v}`);
+} finally {
+  try { child.kill('SIGTERM'); } catch {}
+  await new Promise((r) => setTimeout(r, 200));
+  for (const p of [TEST_DB, TEST_DB + '-wal', TEST_DB + '-shm']) {
+    try { if (existsSync(p)) unlinkSync(p); } catch {}
+  }
+  process.exit(failed ? 1 : 0);
+}

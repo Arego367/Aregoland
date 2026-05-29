@@ -35,6 +35,9 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
   }, []);
 
   const [linkedChildren, setLinkedChildren] = useState<LinkedChild[]>([]);
+  // Aufgabe 79: Live-Refresh, wenn ein anderes Gerät desselben Verwalters ein
+  // Kind verknüpft/umbenennt (Server-Push `child_linked`/`child_profile_updated`).
+  const [familyRefreshBump, setFamilyRefreshBump] = useState(0);
   const [showAddChild, setShowAddChild] = useState(false);
   const [qrDataUrl, setQrDataUrl] = useState<string | null>(null);
   const [selectedChild, setSelectedChild] = useState<string | null>(null);
@@ -197,7 +200,15 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
         }
       })
       .catch(() => {});
-  }, [identity]);
+  }, [identity, familyRefreshBump]);
+
+  // Aufgabe 79: Auf Server-Pushes anderer Verwalter-Geräte die Kinderliste
+  // frisch aus der Server-Wahrheit (/whoami) nachladen — kein Client-Merge.
+  useEffect(() => {
+    const onRefresh = () => setFamilyRefreshBump(v => v + 1);
+    window.addEventListener('aregoland-family-refresh', onRefresh);
+    return () => window.removeEventListener('aregoland-family-refresh', onRefresh);
+  }, []);
 
   // Load child profile when selected
   useEffect(() => {
