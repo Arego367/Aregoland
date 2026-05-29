@@ -2,6 +2,7 @@
 
 import { getDeviceSync, type DeviceSyncEvent } from "@/app/lib/device-sync";
 import { deleteSharedContactProfiles } from "@/app/lib/shared-contact-profiles";
+import { deleteContactNote, deleteAllContactNotes } from "@/app/lib/contact-notes";
 
 export interface StoredContact {
   aregolandId: string;
@@ -69,6 +70,8 @@ function internalRemoveContact(aregolandId: string): void {
   const all = loadContacts();
   const filtered = all.filter((c) => c.aregolandId !== aregolandId);
   if (filtered.length === all.length) return;
+  // 63b: eigene lokale Notizen zum Kontakt gehen mit dem Kontakt.
+  deleteContactNote(aregolandId);
   persistContacts(filtered);
 }
 
@@ -77,6 +80,7 @@ export function deleteContacts(): void {
   localStorage.removeItem(CONTACTS_KEY);
   localStorage.removeItem(NONCES_KEY);
   deleteSharedContactProfiles();
+  deleteAllContactNotes();
   notifyContactsChanged();
 }
 

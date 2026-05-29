@@ -77,6 +77,10 @@ export interface Contact {
   email?: string;
   address?: string;
   birthday?: string;
+  // 63b: rein lokale, nur für den Betrachter sichtbare Notizen (NICHT geteilt).
+  // Persistiert pro Kontakt in lib/contact-notes.ts.
+  note?: string;      // freie Notiz (Multi-Line Plaintext)
+  nickname?: string;  // lokaler Spitzname
   ageRating?: number; // For children
   
   // Group fields

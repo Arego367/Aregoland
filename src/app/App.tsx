@@ -40,6 +40,7 @@ import {
   loadContacts, removeContact, initContactSync,
 } from "@/app/auth/contacts";
 import { isAppLockActive } from "@/app/auth/app-lock";
+import { getContactNote, saveContactNote } from "@/app/lib/contact-notes";
 
 import {
   loadGroupMembers, loadGroupMeta, isGroupId,
@@ -631,6 +632,8 @@ export default function App() {
       avatar: entry.avatar,
       categories: entry.categories ?? [],
       type: entry.kind === "group" ? "group" : "individual",
+      // 63b: eigene lokale Notizen (Telefon/E-Mail/Adresse/Geburtstag/Notiz/Spitzname) mitladen.
+      ...(entry.kind === "group" ? {} : getContactNote(entry.id) ?? {}),
     };
     setContactDetail(contact);
   }, []);
@@ -1221,7 +1224,16 @@ export default function App() {
         <ContactDetailModal
           contact={contactDetail}
           onClose={() => setContactDetail(null)}
-          onUpdateContact={(updated) => setContactDetail(updated)}
+          onUpdateContact={(updated) => {
+            // 63b: eigene lokale Notiz-Felder persistieren (rein lokal, nur für den Betrachter).
+            if (updated.type !== "group") {
+              saveContactNote(updated.id, {
+                phone: updated.phone, email: updated.email, address: updated.address,
+                birthday: updated.birthday, note: updated.note, nickname: updated.nickname,
+              });
+            }
+            setContactDetail(updated);
+          }}
           tabs={[]}
           onStartChat={(c) => {
             setContactDetail(null);

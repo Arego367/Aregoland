@@ -21,6 +21,8 @@ import { CallManager, type CallState, type CallType } from '@/app/lib/call-manag
 import { useCallRecording } from '@/app/hooks/useCallRecording';
 import { ContactDetailModal } from './ContactDetailModal';
 import { blockContact, isBlocked } from "@/app/auth/contacts";
+import { getContactNote, saveContactNote } from "@/app/lib/contact-notes";
+import type { Contact } from "@/app/types";
 import { loadIdentity } from "@/app/auth/identity";
 import { getGroupSettings } from "@/app/lib/menschen-groups";
 import data from '@emoji-mart/data';
@@ -289,6 +291,8 @@ export default function ChatScreen({
   const [chatBg, setChatBg] = useState<string>(() => localStorage.getItem(`aregoland_chatbg_${roomId}`) ?? '');
   const [showBgPicker, setShowBgPicker] = useState(false);
   const [showContactDetail, setShowContactDetail] = useState(false);
+  // 63b: editierbarer Detail-Kontakt mit eigenen lokalen Notiz-Feldern.
+  const [contactDetailData, setContactDetailData] = useState<Contact | null>(null);
   const [previewImage, setPreviewImage] = useState<string | null>(null);
   // 1021t: Pro-Gruppe Anruf-Knöpfe im Header verbergen.
   const [hideGroupCalls, setHideGroupCalls] = useState<boolean>(() => isGroup ? getGroupSettings(chatId).hideCallButtons : false);
@@ -894,7 +898,19 @@ export default function ChatScreen({
             className="flex items-center gap-3 cursor-pointer hover:bg-white/5 p-1 rounded-lg transition-colors pr-2"
             onClick={() => {
               if (isGroup && onOpenGroupProfile) onOpenGroupProfile(chatId);
-              else setShowContactDetail(true);
+              else {
+                setContactDetailData({
+                  id: chatId,
+                  name: chatName,
+                  avatar: chatAvatar,
+                  type: isGroup ? "group" : "individual",
+                  categories: [],
+                  status: isContactOnline === undefined ? '' : isContactOnline ? t('common.online') : t('common.offline'),
+                  // 63b: eigene lokale Notizen mitladen (nur für Einzelkontakte).
+                  ...(isGroup ? {} : getContactNote(chatId) ?? {}),
+                });
+                setShowContactDetail(true);
+              }
             }}
           >
             <div className="relative">
@@ -1442,20 +1458,22 @@ export default function ChatScreen({
       </CenteredAlertDialog>
 
       {/* Kontakt-Detail Modal */}
-      {showContactDetail && (
+      {showContactDetail && contactDetailData && (
         <ContactDetailModal
-          contact={{
-            id: chatId,
-            name: chatName,
-            avatar: chatAvatar,
-            type: isGroup ? "group" : "individual",
-            categories: [],
-            status: isContactOnline === undefined ? '' : isContactOnline ? t('common.online') : t('common.offline'),
+          contact={contactDetailData}
+          onClose={() => { setShowContactDetail(false); setContactDetailData(null); setHideGroupCalls(isGroup ? getGroupSettings(chatId).hideCallButtons : false); }}
+          onUpdateContact={(updated) => {
+            // 63b: eigene lokale Notiz-Felder persistieren (rein lokal, nur für den Betrachter).
+            if (updated.type !== "group") {
+              saveContactNote(updated.id, {
+                phone: updated.phone, email: updated.email, address: updated.address,
+                birthday: updated.birthday, note: updated.note, nickname: updated.nickname,
+              });
+            }
+            setContactDetailData(updated);
           }}
-          onClose={() => { setShowContactDetail(false); setHideGroupCalls(isGroup ? getGroupSettings(chatId).hideCallButtons : false); }}
-          onUpdateContact={() => {}}
           tabs={[]}
-          onStartCall={(_contact, type) => { setShowContactDetail(false); startCall(type); }}
+          onStartCall={(_contact, type) => { setShowContactDetail(false); setContactDetailData(null); startCall(type); }}
         />
       )}
 

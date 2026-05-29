@@ -11,7 +11,7 @@ import {
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
 import {
   X, MessageCircle, Phone, Video, Calendar, Mail, MapPin,
-  Users, User, Shield, Crown, Briefcase, ListPlus, Check, Trash2, Ban, Copy
+  Users, User, Shield, Crown, Briefcase, ListPlus, Check, Trash2, Ban, Copy, Pencil, Lock
 } from "lucide-react";
 import { useState, useEffect, useRef } from "react";
 import { useTranslation } from 'react-i18next';
@@ -316,10 +316,11 @@ export function ContactDetailModal({ contact, onClose, onUpdateContact, tabs, on
                 /* INDIVIDUAL VIEW */
                 <div className="space-y-3">
                   <div className="flex items-center gap-3 bg-gray-800/30 p-3 rounded-xl border border-gray-700/50 focus-within:border-blue-500/50 transition-colors">
-                    <Phone size={18} className="text-gray-500 shrink-0" />
-                    <input 
-                      type="text" 
+                    <Phone size={18} className="text-gray-500 shrink-0" aria-hidden="true" />
+                    <input
+                      type="text"
                       placeholder={t('contactDetail.addPhone')}
+                      aria-label={t('contactDetail.addPhone')}
                       value={contact.phone || ""}
                       onChange={(e) => onUpdateContact({...contact, phone: e.target.value})}
                       className="bg-transparent w-full outline-none text-sm text-white placeholder-gray-600"
@@ -327,10 +328,11 @@ export function ContactDetailModal({ contact, onClose, onUpdateContact, tabs, on
                   </div>
     
                   <div className="flex items-center gap-3 bg-gray-800/30 p-3 rounded-xl border border-gray-700/50 focus-within:border-blue-500/50 transition-colors">
-                    <Mail size={18} className="text-gray-500 shrink-0" />
-                    <input 
-                      type="email" 
+                    <Mail size={18} className="text-gray-500 shrink-0" aria-hidden="true" />
+                    <input
+                      type="email"
                       placeholder={t('contactDetail.addEmail')}
+                      aria-label={t('contactDetail.addEmail')}
                       value={contact.email || ""}
                       onChange={(e) => onUpdateContact({...contact, email: e.target.value})}
                       className="bg-transparent w-full outline-none text-sm text-white placeholder-gray-600"
@@ -338,10 +340,11 @@ export function ContactDetailModal({ contact, onClose, onUpdateContact, tabs, on
                   </div>
     
                   <div className="flex items-center gap-3 bg-gray-800/30 p-3 rounded-xl border border-gray-700/50 focus-within:border-blue-500/50 transition-colors">
-                    <MapPin size={18} className="text-gray-500 shrink-0" />
-                    <input 
-                      type="text" 
+                    <MapPin size={18} className="text-gray-500 shrink-0" aria-hidden="true" />
+                    <input
+                      type="text"
                       placeholder={t('contactDetail.addAddress')}
+                      aria-label={t('contactDetail.addAddress')}
                       value={contact.address || ""}
                       onChange={(e) => onUpdateContact({...contact, address: e.target.value})}
                       className="bg-transparent w-full outline-none text-sm text-white placeholder-gray-600"
@@ -349,10 +352,11 @@ export function ContactDetailModal({ contact, onClose, onUpdateContact, tabs, on
                   </div>
     
                   <div className="flex items-center gap-3 bg-gray-800/30 p-3 rounded-xl border border-gray-700/50 focus-within:border-blue-500/50 transition-colors relative">
-                    <Calendar size={18} className="text-gray-500 shrink-0 pointer-events-none" />
-                    <input 
-                      type="date" 
+                    <Calendar size={18} className="text-gray-500 shrink-0 pointer-events-none" aria-hidden="true" />
+                    <input
+                      type="date"
                       placeholder={t('contactDetail.addBirthday')}
+                      aria-label={t('contactDetail.addBirthday')}
                       value={contact.birthday ? contact.birthday.split('.').reverse().join('-') : ""}
                       onChange={(e) => {
                         const val = e.target.value;
@@ -366,6 +370,37 @@ export function ContactDetailModal({ contact, onClose, onUpdateContact, tabs, on
                       className="bg-transparent w-full outline-none text-sm text-white placeholder-gray-600 appearance-none [&::-webkit-calendar-picker-indicator]:invert [&::-webkit-calendar-picker-indicator]:opacity-50 hover:[&::-webkit-calendar-picker-indicator]:opacity-100 [&::-webkit-calendar-picker-indicator]:cursor-pointer"
                     />
                   </div>
+
+                  {/* 63b: Spitzname — rein lokal, nur für den Betrachter. */}
+                  <div className="flex items-center gap-3 bg-gray-800/30 p-3 rounded-xl border border-gray-700/50 focus-within:border-blue-500/50 transition-colors">
+                    <User size={18} className="text-gray-500 shrink-0" aria-hidden="true" />
+                    <input
+                      type="text"
+                      placeholder={t('contactDetail.addNickname')}
+                      aria-label={t('contactDetail.addNickname')}
+                      value={contact.nickname || ""}
+                      onChange={(e) => onUpdateContact({...contact, nickname: e.target.value})}
+                      className="bg-transparent w-full outline-none text-sm text-white placeholder-gray-600"
+                    />
+                  </div>
+
+                  {/* 63b: freie Notiz — rein lokal, nur für den Betrachter. */}
+                  <div className="flex items-start gap-3 bg-gray-800/30 p-3 rounded-xl border border-gray-700/50 focus-within:border-blue-500/50 transition-colors">
+                    <Pencil size={18} className="text-gray-500 shrink-0 mt-1" aria-hidden="true" />
+                    <textarea
+                      rows={3}
+                      placeholder={t('contactDetail.addNote')}
+                      aria-label={t('contactDetail.addNote')}
+                      value={contact.note || ""}
+                      onChange={(e) => onUpdateContact({...contact, note: e.target.value})}
+                      className="bg-transparent w-full outline-none text-sm text-white placeholder-gray-600 resize-none no-scrollbar"
+                    />
+                  </div>
+
+                  <p className="flex items-center gap-1.5 text-[11px] text-gray-500 px-1">
+                    <Lock size={12} className="shrink-0" aria-hidden="true" />
+                    {t('contactDetail.noteHint')}
+                  </p>
                 </div>
               )}
             </div>

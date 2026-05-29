@@ -409,6 +409,9 @@
     "addAddress": "Adresse hinzufügen",
     "addBirthday": "Geburtstag hinzufügen",
     "addManager": "Verwalter hinzufügen",
+    "addNickname": "Spitzname hinzufügen",
+    "addNote": "Eigene Notiz hinzufügen",
+    "noteHint": "Nur für dich — wird nicht geteilt",
     "groupHideCalls": "Anruf-Knöpfe in Listen verbergen",
     "groupHideCallsDesc": "Anruf und Video erscheinen dann nur im Detail-Bildschirm der Gruppe — zwei Klicks statt einer.",
     "aregolandId": "Aregoland ID"
