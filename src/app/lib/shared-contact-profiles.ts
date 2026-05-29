@@ -17,8 +17,14 @@ const MY_DELETED_AT_KEY = 'aregoland_profile_deleted_at';
 const PROFILE_KEY = 'aregoland_profile';
 const IDENTITY_KEY = 'aregoland_identity';
 
-/** Bild nur über den Kanal teilen, wenn es in eine einzelne DataChannel-Nachricht passt. */
-const AVATAR_SHARE_MAX = 200_000;
+/** Bild inline teilen, wenn es in eine einzelne DataChannel-Nachricht passt. */
+export const AVATAR_SHARE_MAX = 200_000;
+
+/**
+ * Größe eines Avatar-Segments (Base64-Zeichen), wenn ein großes Bild über
+ * mehrere `profile_share`-Nachrichten stückweise übertragen wird (Aufgabe 69b).
+ */
+export const AVATAR_CHUNK_SIZE = 100_000;
 
 export interface SharedProfileData {
   displayName?: string;
@@ -70,6 +76,31 @@ export function saveSharedContactProfile(
   return true;
 }
 
+/**
+ * Schreibt ein stückweise übertragenes Avatar-Bild (Aufgabe 69b) an den bereits
+ * gespeicherten geteilten Profil-Eintrag. Das Bild gehört zum Profil-Stand
+ * `updatedAt`; es wird nur angewendet, wenn es nicht älter ist als der
+ * gespeicherte Stand (gleicher Stand = das zum Profil gehörende Bild). Gibt
+ * `true` zurück, wenn das Bild geschrieben wurde.
+ */
+export function saveSharedContactAvatar(
+  aregolandId: string,
+  avatarBase64: string,
+  updatedAt: string,
+): boolean {
+  if (!aregolandId || !updatedAt) return false;
+  const all = loadSharedContactProfiles();
+  const existing = all[aregolandId];
+  if (existing && Date.parse(existing.updatedAt) > Date.parse(updatedAt)) return false;
+  all[aregolandId] = {
+    ...(existing ?? {}),
+    avatarBase64,
+    updatedAt: existing?.updatedAt ?? updatedAt,
+  };
+  try { localStorage.setItem(SHARED_KEY, JSON.stringify(all)); return true; }
+  catch { return false; }
+}
+
 /** Löscht alle geteilten Profildaten — wird beim vollständigen Kontakt-/Account-Reset mitgerufen. */
 export function deleteSharedContactProfiles(): void {
   localStorage.removeItem(SHARED_KEY);
@@ -119,6 +150,57 @@ export function buildMyProfileShare(): SharedProfileData {
     out.avatarBase64 = p.avatarBase64;
   }
   return out;
+}
+
+/**
+ * Das eigene Avatar-Bild in voller Größe (ohne `AVATAR_SHARE_MAX`-Deckel) —
+ * Grundlage für die stückweise Übertragung großer Bilder (Aufgabe 69b).
+ * `null`, wenn kein Bild gesetzt ist.
+ */
+export function getMyAvatarBase64(): string | null {
+  try {
+    const p = JSON.parse(localStorage.getItem(PROFILE_KEY) ?? '{}');
+    return typeof p.avatarBase64 === 'string' ? p.avatarBase64 : null;
+  } catch { return null; }
+}
+
+/** Ein Avatar-Segment der stückweisen Übertragung (Aufgabe 69b). */
+export interface AvatarChunk {
+  /** Transfer-Kennung, gleich für alle Segmente eines Bildes. */
+  id: string;
+  /** 0-basierter Index dieses Segments. */
+  index: number;
+  /** Gesamtzahl der Segmente. */
+  total: number;
+  /** Gesamtlänge (Base64-Zeichen) des zusammengesetzten Bildes — zur Prüfung. */
+  totalBytes: number;
+  /** Base64-Ausschnitt. */
+  data: string;
+}
+
+/**
+ * Zerlegt ein großes Avatar-Bild in `AVATAR_CHUNK_SIZE`-Segmente für die
+ * stückweise Übertragung über den `profile_share`-Kanal (Aufgabe 69b). Die
+ * Transfer-Kennung bindet die Segmente an den Profil-Stand `updatedAt`.
+ */
+export function chunkAvatar(
+  senderAregolandId: string,
+  updatedAt: string,
+  avatar: string,
+): AvatarChunk[] {
+  const id = `${senderAregolandId}:${updatedAt}`;
+  const total = Math.ceil(avatar.length / AVATAR_CHUNK_SIZE);
+  const parts: AvatarChunk[] = [];
+  for (let index = 0; index < total; index++) {
+    parts.push({
+      id,
+      index,
+      total,
+      totalBytes: avatar.length,
+      data: avatar.slice(index * AVATAR_CHUNK_SIZE, (index + 1) * AVATAR_CHUNK_SIZE),
+    });
+  }
+  return parts;
 }
 
 /**

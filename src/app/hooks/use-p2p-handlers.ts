@@ -269,12 +269,25 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
           updatedAt: getMyProfileUpdatedAt(),
         });
       } else {
+        const updatedAt = getMyProfileUpdatedAt();
         await manager.sendProfileShare(roomId, {
           _t: 'profile_share',
           senderAregolandId: me.aregolandId,
           profile: buildMyProfileShare(),
-          updatedAt: getMyProfileUpdatedAt(),
+          updatedAt,
         });
+        // 69b: Großes Avatar-Bild, das nicht inline passt, stückweise nachreichen.
+        const fullAvatar = getMyAvatarBase64();
+        if (fullAvatar && fullAvatar.length > AVATAR_SHARE_MAX) {
+          for (const avatarChunk of chunkAvatar(me.aregolandId, updatedAt, fullAvatar)) {
+            await manager.sendProfileShare(roomId, {
+              _t: 'profile_share',
+              senderAregolandId: me.aregolandId,
+              updatedAt,
+              avatarChunk,
+            });
+          }
+        }
       }
     }
 
@@ -728,9 +741,48 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
     // „vom-Kontakt-geteilt"-Speicher schreiben (LWW) und den eingefrorenen
     // Namens-Schnappschuss entschärfen — Name + Bild auch im PersistedChat
     // nachziehen (Quelle für Menschen-Liste/Chat-Kopf).
+    // 69b: Wiederzusammensetz-Puffer für stückweise übertragene große Avatare,
+    // pro Kontakt höchstens ein laufender Transfer.
+    const avatarChunkBuffers = new Map<string, {
+      id: string; total: number; totalBytes: number; updatedAt: string;
+      parts: (string | undefined)[]; received: number;
+    }>();
     manager.onProfileShare((_roomId, share) => {
       const senderId = share.senderAregolandId;
       if (!senderId) return;
+
+      // 69b: Segment eines großen Avatar-Bildes. Puffern, bei Vollständigkeit
+      // zusammensetzen, Länge prüfen und ans geteilte Profil anhängen.
+      if (share.avatarChunk) {
+        const ch = share.avatarChunk;
+        let buf = avatarChunkBuffers.get(senderId);
+        if (!buf || buf.id !== ch.id) {
+          buf = {
+            id: ch.id, total: ch.total, totalBytes: ch.totalBytes,
+            updatedAt: share.updatedAt, parts: new Array(ch.total), received: 0,
+          };
+          avatarChunkBuffers.set(senderId, buf);
+        }
+        if (ch.index < 0 || ch.index >= buf.total) return;
+        if (buf.parts[ch.index] !== undefined) return; // Duplikat
+        buf.parts[ch.index] = ch.data;
+        buf.received++;
+        if (buf.received < buf.total) return;
+        const avatar = buf.parts.join('');
+        avatarChunkBuffers.delete(senderId);
+        if (avatar.length !== buf.totalBytes) return; // unvollständig/korrupt
+        if (!saveSharedContactAvatar(senderId, avatar, buf.updatedAt)) return;
+        const chunkChat = loadPersistedChats().find((c) => c.id === senderId);
+        if (chunkChat && chunkChat.avatarUrl !== avatar) {
+          savePersistedChat({ ...chunkChat, avatarUrl: avatar });
+          setChatListVersion((v) => v + 1);
+        }
+        setContactsVersion((v) => v + 1);
+        window.dispatchEvent(new CustomEvent('aregoland-shared-profile-updated', {
+          detail: { aregolandId: senderId },
+        }));
+        return;
+      }
 
       // 69a: Kontakt hat sein Profil gelöscht — kompletten geteilten Eintrag
       // (Name, Bild, Status) entfernen und den Bild-Schnappschuss im

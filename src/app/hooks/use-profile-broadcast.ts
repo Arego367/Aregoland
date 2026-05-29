@@ -7,6 +7,9 @@ import {
   bumpMyProfileUpdatedAt,
   getMyProfileUpdatedAt,
   isMyProfileDeleted,
+  AVATAR_SHARE_MAX,
+  getMyAvatarBase64,
+  chunkAvatar,
 } from "@/app/lib/shared-contact-profiles";
 
 /**
@@ -27,6 +30,11 @@ export function useProfileBroadcast(manager: P2PManager, myAregolandId: string |
       const deleted = isMyProfileDeleted();
       const updatedAt = deleted ? getMyProfileUpdatedAt() : bumpMyProfileUpdatedAt();
       const profile = deleted ? undefined : buildMyProfileShare();
+      // 69b: Großes Avatar-Bild, das nicht inline passt, stückweise nachreichen.
+      const fullAvatar = deleted ? null : getMyAvatarBase64();
+      const avatarChunks = fullAvatar && fullAvatar.length > AVATAR_SHARE_MAX
+        ? chunkAvatar(myAregolandId, updatedAt, fullAvatar)
+        : [];
       const contactIds = new Set(loadContacts().map((c) => c.aregolandId));
       for (const roomId of manager.getRoomIds()) {
         if (!roomId.includes(':')) continue;
@@ -35,6 +43,11 @@ export function useProfileBroadcast(manager: P2PManager, myAregolandId: string |
         manager.sendProfileShare(roomId, deleted
           ? { _t: 'profile_share', senderAregolandId: myAregolandId, deleted: true, updatedAt }
           : { _t: 'profile_share', senderAregolandId: myAregolandId, profile: profile!, updatedAt });
+        for (const avatarChunk of avatarChunks) {
+          manager.sendProfileShare(roomId, {
+            _t: 'profile_share', senderAregolandId: myAregolandId, updatedAt, avatarChunk,
+          });
+        }
       }
     };
 

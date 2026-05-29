@@ -441,6 +441,17 @@ export interface ProfileShareMessage {
     avatarBase64?: string | null;
   };
   deleted?: boolean;
+  // 69b: Ist das Avatar-Bild zu groß für eine einzelne Nachricht
+  // (> AVATAR_SHARE_MAX), wird es stückweise über mehrere profile_share-
+  // Nachrichten mit je einem `avatarChunk` übertragen und beim Empfänger wieder
+  // zusammengesetzt. Solche Nachrichten tragen weder `profile` noch `deleted`.
+  avatarChunk?: {
+    id: string;
+    index: number;
+    total: number;
+    totalBytes: number;
+    data: string;
+  };
   updatedAt: string;
 }
 
@@ -1475,7 +1486,7 @@ export class P2PManager {
         } else if (msg.t === 'profile_share') {
           try {
             const share = JSON.parse(text) as ProfileShareMessage;
-            if (share._t === 'profile_share' && share.senderAregolandId && (share.profile || share.deleted)) {
+            if (share._t === 'profile_share' && share.senderAregolandId && (share.profile || share.deleted || share.avatarChunk)) {
               this.profileShareCb?.(c.roomId, share);
             }
           } catch { /* ignorieren */ }
