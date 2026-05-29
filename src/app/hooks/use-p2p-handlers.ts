@@ -20,8 +20,12 @@ import {
   buildMyProfileShare,
   getMyProfileUpdatedAt,
   saveSharedContactProfile,
+  saveSharedContactAvatar,
   removeSharedContactProfile,
   isMyProfileDeleted,
+  AVATAR_SHARE_MAX,
+  getMyAvatarBase64,
+  chunkAvatar,
 } from "@/app/lib/shared-contact-profiles";
 import {
   addInvitation,
