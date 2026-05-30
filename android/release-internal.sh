@@ -6,17 +6,20 @@
 # jemand schnell pruefen will, ob der aktuelle Stand baut.
 #
 # Schritte:
-#   1. versionCode aus `git rev-list --count HEAD` setzen (monoton steigend)
+#   1. versionCode: ENV-Override AREGOLAND_VERSION_CODE, sonst build.gradle-
+#      Default (manuell +1 je Release, siehe Developer.md)
 #   2. ./gradlew bundleRelease (mit Keystore-Env)
 #   3. jarsigner -verify
+#   4. (nur CI) Upload in den Play-Internal-Testing-Track
 #
-# Frueher hat das Skript zusaetzlich einen Play-Console-Upload zum Internal-
-# Testing-Track gemacht. Solange wir in Internal Testing sind, ist das Auto-
-# Hochladen deaktiviert (Aufgabe 1273): bei Internal-Testing-Releases scheitert
-# der Edit-Commit mit 403 PERMISSION_DENIED, weil ein User in der Tester-Liste
-# noch nicht auf das neueste Build umgestiegen ist — solange diese Lage
-# besteht, laedt Aras manuell aus dem Forgejo-Release. Hier nur noch
-# Build-Smoke-Test, kein Spam an die Play-API.
+# Im CI-Pfad (android-internal.yml setzt AREGOLAND_PLAY_UPLOAD=1) laedt das
+# Skript die signierte AAB nach dem Build zusaetzlich in den Play-Internal-
+# Testing-Track hoch (Helfer android/lib-play-upload.sh, Google Play Developer
+# API v3). Schlaegt der Upload fehl (fehlender Service-Account-Key, 403
+# PERMISSION_DENIED, API-Fehler), bricht das Skript NICHT ab — der Build war
+# gut. Es gibt stattdessen den Marker AREGOLAND_PLAY_UPLOAD_FAILED aus, den
+# android-internal.yml in eine Forgejo-Issue an Aras verwandelt. Lokal (ohne
+# AREGOLAND_PLAY_UPLOAD=1) bleibt es ein reiner Build-Smoke-Test ohne Upload.
 #
 # Voraussetzungen:
 #   - secrets/keystore.env (Keystore-Pfad + Passwoerter)
@@ -36,14 +39,19 @@ fail() { printf "[release-internal] FEHLER: %s\n" "$*" >&2; exit 1; }
 
 [[ -f "$KEYSTORE_ENV" ]] || fail "Keystore-Env fehlt: $KEYSTORE_ENV"
 
-# versionCode aus Commit-Count auf HEAD. Monoton, klein, idempotent fuer denselben
-# Commit. Per ENV bereits gesetzt? Dann respektieren (z.B. Notfall-Override).
-if [[ -z "${AREGOLAND_VERSION_CODE:-}" ]]; then
-  cd "$REPO_DIR"
-  AREGOLAND_VERSION_CODE=$(git rev-list --count HEAD)
+# versionCode: manuell in build.gradle gepflegt (+1 je Release, siehe
+# Developer.md). ENV-Override AREGOLAND_VERSION_CODE nur fuer Notfaelle
+# (build.gradle: `... ?: <default>`). Frueher hier aus `git rev-list --count`
+# erzwungen — das lief gegen die manuelle Pflege (Commit-Count < gepflegter
+# Default → Play lehnt den niedrigeren versionCode ab), darum entfernt.
+if [[ -n "${AREGOLAND_VERSION_CODE:-}" ]]; then
   export AREGOLAND_VERSION_CODE
+  VERSION_CODE_DISPLAY="$AREGOLAND_VERSION_CODE"
+  log "versionCode=$VERSION_CODE_DISPLAY (ENV-Override)"
+else
+  VERSION_CODE_DISPLAY=$(grep -oE '\?:[[:space:]]*[0-9]+' "$GRADLE_BUILD" | grep -oE '[0-9]+' | head -1)
+  log "versionCode=${VERSION_CODE_DISPLAY:-?} (build.gradle-Default, manuell +1 je Release)"
 fi
-log "versionCode=$AREGOLAND_VERSION_CODE (Commit-Count auf HEAD)"
 
 # versionName aus build.gradle (manuell gepflegt fuer SemVer).
 VERSION_NAME=$(awk -F"[\x27\"]" "/^[[:space:]]*versionName /{print \$2; exit}" "$GRADLE_BUILD")
@@ -72,7 +80,34 @@ cd "$REPO_DIR"
 COMMIT_SHORT=$(git rev-parse --short HEAD)
 
 log ""
-log "Build-Smoke-Test OK (versionCode=$AREGOLAND_VERSION_CODE, versionName=$VERSION_NAME, commit=$COMMIT_SHORT)."
+log "Build-Smoke-Test OK (versionCode=$VERSION_CODE_DISPLAY, versionName=$VERSION_NAME, commit=$COMMIT_SHORT)."
 log "AAB liegt unter $AAB."
-log "Auto-Upload zur Play-Console ist deaktiviert (siehe Developer.md / Aufgabe 1273)."
-log "Fuer einen versionierten Release: android/release-aab.sh — der legt einen Forgejo-Release an, Aras laedt von dort manuell hoch."
+
+# ── Play-Console-Upload (Internal-Testing-Track) ──────────────────────────
+# Nur im CI-Pfad (android-internal.yml setzt AREGOLAND_PLAY_UPLOAD=1). Lokale
+# Smoke-Tests laden NICHT hoch. Upload-Fehler brechen NICHT ab (Build war gut) —
+# stattdessen Marker AREGOLAND_PLAY_UPLOAD_FAILED, den der Workflow als
+# KZ-Aufgabe an Aras spiegelt.
+if [[ "${AREGOLAND_PLAY_UPLOAD:-0}" == "1" ]]; then
+  # shellcheck source=android/lib-play-upload.sh
+  . "$ANDROID_DIR/lib-play-upload.sh"
+  # Optionale Override-Datei (Service-Account-Pfad / Track / Package).
+  [[ -f "$SECRETS/play.env" ]] && { set -a; . "$SECRETS/play.env"; set +a; }
+  export PLAY_PACKAGE="${PLAY_PACKAGE:-eu.aregoland.app}"
+  export PLAY_TRACK="${PLAY_TRACK:-internal}"
+  export PLAY_SERVICE_ACCOUNT="${PLAY_SERVICE_ACCOUNT:-$SECRETS/play-service-account.json}"
+  UPLOAD_NOTES="Auto-Upload Internal-Testing — versionName $VERSION_NAME, commit $COMMIT_SHORT"
+  log "Starte Play-Console-Upload (track=$PLAY_TRACK, package=$PLAY_PACKAGE) ..."
+  if play_console_upload "$AAB" "$UPLOAD_NOTES" "$VERSION_NAME"; then
+    log "Play-Console-Upload OK — Build liegt im Internal-Testing-Track."
+  else
+    UPLOAD_RC=$?
+    log "Play-Console-Upload FEHLGESCHLAGEN (rc=$UPLOAD_RC) — Build war gut, Job bleibt gruen."
+    log "Der Fehler geht ueber android-internal.yml als KZ-Aufgabe an Aras."
+    # Maschinen-lesbarer Marker fuer android-internal.yml (grep-Detektion).
+    echo "AREGOLAND_PLAY_UPLOAD_FAILED rc=$UPLOAD_RC"
+  fi
+else
+  log "Play-Console-Upload uebersprungen (AREGOLAND_PLAY_UPLOAD!=1 — Smoke-Test-Modus)."
+  log "Fuer einen versionierten Release: android/release-aab.sh (Forgejo-Release + Assets)."
+fi
