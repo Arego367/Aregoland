@@ -6,6 +6,7 @@ import { loadIdentity, isChildAccount } from "@/app/auth/identity";
 import Button from "./Button";
 import { loadFsk } from "@/app/auth/fsk";
 import AppHeader from "./AppHeader";
+import { BottomSheet, DialogTitle, DialogClose } from "@/app/components/ui/AppDialog";
 
 const PROFILE_KEY = "aregoland_profile";
 
@@ -713,45 +714,35 @@ export default function ProfileScreen({ onBack, onOpenQRCode, onOpenSettings, on
                 {t('profile.addSocial')}
               </Button>
 
-              {/* Platform Picker Modal */}
-              <AnimatePresence>
-                {showPlatformPicker && (
-                  <motion.div
-                    initial={{ opacity: 0 }}
-                    animate={{ opacity: 1 }}
-                    exit={{ opacity: 0 }}
-                    className="fixed inset-0 z-50 flex items-end justify-center bg-black/60 backdrop-blur-sm"
-                    onClick={() => setShowPlatformPicker(false)}
-                  >
-                    <motion.div
-                      initial={{ y: 100 }}
-                      animate={{ y: 0 }}
-                      exit={{ y: 100 }}
-                      onClick={(e) => e.stopPropagation()}
-                      className="w-full max-w-lg bg-gray-900 border-t border-gray-700 rounded-t-3xl p-5 pb-8 max-h-[70vh] overflow-y-auto"
-                    >
-                      <div className="flex items-center justify-between mb-4">
-                        <h3 className="font-bold text-lg">{t('profile.choosePlatform')}</h3>
-                        <button onClick={() => setShowPlatformPicker(false)} className="p-1 text-gray-500 hover:text-white">
-                          <X size={20} />
-                        </button>
-                      </div>
-                      <div className="grid grid-cols-2 gap-2">
-                        {PLATFORMS.map((p) => (
-                          <button
-                            key={p.id}
-                            onClick={() => addSocialLink(p.id)}
-                            className="flex items-center gap-3 p-3 bg-gray-800/50 hover:bg-gray-800 border border-gray-700/50 rounded-xl transition-colors text-left"
-                          >
-                            <div className="text-gray-400">{p.icon}</div>
-                            <span className="text-sm font-medium text-white">{p.label}</span>
-                          </button>
-                        ))}
-                      </div>
-                    </motion.div>
-                  </motion.div>
-                )}
-              </AnimatePresence>
+              {/* Platform Picker — BottomSheet (1356/AppDialog) */}
+              <BottomSheet
+                open={showPlatformPicker}
+                onClose={() => setShowPlatformPicker(false)}
+                ariaLabel={t('profile.choosePlatform')}
+              >
+                <div className="flex items-center justify-between px-5 py-3">
+                  <DialogTitle className="font-bold text-lg text-white">{t('profile.choosePlatform')}</DialogTitle>
+                  <DialogClose asChild>
+                    <Button variant="ghost" size="icon" aria-label={t('common.close')}>
+                      <X size={20} />
+                    </Button>
+                  </DialogClose>
+                </div>
+                <div className="flex-1 overflow-y-auto px-5 pb-8">
+                  <div className="grid grid-cols-2 gap-2">
+                    {PLATFORMS.map((p) => (
+                      <button
+                        key={p.id}
+                        onClick={() => addSocialLink(p.id)}
+                        className="flex items-center gap-3 p-3 min-h-[44px] bg-gray-800/50 hover:bg-gray-800 border border-gray-700/50 rounded-xl transition-colors text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+                      >
+                        <div className="text-gray-400" aria-hidden="true">{p.icon}</div>
+                        <span className="text-sm font-medium text-white">{p.label}</span>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              </BottomSheet>
             </div>
 
             {/* Contact — dynamic */}
