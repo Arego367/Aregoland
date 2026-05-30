@@ -21,6 +21,12 @@
 # android-internal.yml in eine Forgejo-Issue an Aras verwandelt. Lokal (ohne
 # AREGOLAND_PLAY_UPLOAD=1) bleibt es ein reiner Build-Smoke-Test ohne Upload.
 #
+# versionCode-Gate (Aufgabe 323): Vor dem Upload prueft das Skript den
+# hoechsten versionCode im Internal-Track. Ist der gebaute versionCode nicht
+# hoeher, wird der Upload uebersprungen — Play wuerde den Build ohnehin ablehnen,
+# und ohne Gate entstuende bei jedem versionCode-losen Android-Push eine neue
+# Fehler-Aufgabe an Aras (Ticket-Spam).
+#
 # Voraussetzungen:
 #   - secrets/keystore.env (Keystore-Pfad + Passwoerter)
 #   - Aufruf vom Repo-Root oder aus android/ — egal.
@@ -96,6 +102,25 @@ if [[ "${AREGOLAND_PLAY_UPLOAD:-0}" == "1" ]]; then
   export PLAY_PACKAGE="${PLAY_PACKAGE:-eu.aregoland.app}"
   export PLAY_TRACK="${PLAY_TRACK:-internal}"
   export PLAY_SERVICE_ACCOUNT="${PLAY_SERVICE_ACCOUNT:-$SECRETS/play-service-account.json}"
+
+  # versionCode-Gate (Aufgabe 323): Play lehnt jeden Upload ab, dessen
+  # versionCode schon im Track liegt. Ohne Gate erzeugt jeder Android-Push ohne
+  # versionCode-Bump einen Upload-Fehler → eine Aras-Aufgabe (Ticket-Spam).
+  # Darum vorab den hoechsten versionCode im Track abfragen und nur hochladen,
+  # wenn unser Build echt hoeher ist. Gleich/niedriger → ueberspringen, KEIN
+  # Marker, KEIN Ticket. Faellt die Abfrage selbst aus (Token/Netz/Rechte),
+  # laden wir wie bisher hoch — ein echter Fehler erzeugt dann sein Ticket.
+  if TRACK_MAX=$(play_track_highest_version_code) && [[ "$TRACK_MAX" =~ ^[0-9]+$ ]]; then
+    if [[ "$VERSION_CODE_DISPLAY" =~ ^[0-9]+$ ]] && (( VERSION_CODE_DISPLAY <= TRACK_MAX )); then
+      log "Play-Upload uebersprungen: versionCode=$VERSION_CODE_DISPLAY ist nicht hoeher als der Track-Hoechststand ($TRACK_MAX) — kein versionCode-Bump, kein Upload, kein Ticket."
+      log "Fuer einen neuen Internal-Build: versionCode in android/app/build.gradle +1 (siehe Developer.md)."
+      exit 0
+    fi
+    log "versionCode-Gate OK: Build=$VERSION_CODE_DISPLAY > Track-Hoechststand=$TRACK_MAX — Upload laeuft."
+  else
+    log "versionCode-Gate uebersprungen (Track-Abfrage nicht moeglich) — Upload wird regulaer versucht."
+  fi
+
   UPLOAD_NOTES="Auto-Upload Internal-Testing — versionName $VERSION_NAME, commit $COMMIT_SHORT"
   log "Starte Play-Console-Upload (track=$PLAY_TRACK, package=$PLAY_PACKAGE) ..."
   if play_console_upload "$AAB" "$UPLOAD_NOTES" "$VERSION_NAME"; then

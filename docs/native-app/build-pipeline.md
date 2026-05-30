@@ -14,9 +14,9 @@ Build-Prozess fuer Web, PWA und native Store-Releases (Android AAB).
 - **Signing-Config:** `android/app/build.gradle` — liest `AREGOLAND_*`-Env-Vars oder `keystore.properties`; `versionCode` per ENV `AREGOLAND_VERSION_CODE` ueberschreibbar (CI nutzt das fuer Auto-Inkrement)
 - **Initial-Bundle-Task:** `android/app/build.gradle` → `copyInitialBundle` — kopiert das jüngste `dist/bundles/bundle-*.tar.gz` als `assets/initial-bundle.tar.gz` ins APK (siehe OTA in `architecture.md`)
 - **Manuelles Release:** `android/release-aab.sh` — Build (AAB + APK in einem Lauf) + jarsigner/apksigner-Verify + Forgejo-Release mit BEIDEN Assets, plus optionaler Play-Console-Upload
-- **CI-Internal-Build:** `android/release-internal.sh` — versionCode auto + Build + jarsigner-Verify + Play-Console-Upload (kein Forgejo-Release)
-- **Play-Upload-Lib:** `android/lib-play-upload.sh` — geteilte `play_console_upload`-Funktion (JWT/RS256 → OAuth → Edit-Flow), wird von beiden Release-Skripten gesourct
-- **Forgejo-Workflow (CI-Internal):** `.forgejo/workflows/android-internal.yml` — auto-Trigger auf Push nach `main` mit Aenderung in `android/**`, lädt nur zur Play Console hoch
+- **CI-Internal-Build:** `android/release-internal.sh` — versionCode aus `build.gradle` (manuell +1 je Release) + Build + jarsigner-Verify + Play-Console-Upload mit versionCode-Gate (kein Forgejo-Release)
+- **Play-Upload-Lib:** `android/lib-play-upload.sh` — geteilte Funktionen `play_get_access_token` (JWT/RS256 → OAuth), `play_track_highest_version_code` (hoechster versionCode im Track) und `play_console_upload` (Edit-Flow), wird von beiden Release-Skripten gesourct
+- **Forgejo-Workflow (CI-Internal):** `.forgejo/workflows/android-internal.yml` — auto-Trigger auf Push nach `main` mit Aenderung in `android/**`, lädt nur zur Play Console hoch (mit versionCode-Gate, siehe unten)
 - **Forgejo-Workflow (Release):** `.forgejo/workflows/android-release.yml` — Trigger auf Tag-Push `v*` oder `workflow_dispatch`, ruft `release-aab.sh` auf (AAB + APK an einen Forgejo-Release)
 
 ## Build-Befehle
@@ -29,7 +29,7 @@ Build-Prozess fuer Web, PWA und native Store-Releases (Android AAB).
 | `cd android && ./gradlew assembleRelease` | Signiertes APK für Sideload |
 | `android/release-aab.sh` | Build (AAB + APK) + Forgejo-Release mit beiden Assets + Play-Console-Upload (sofern aktiviert) |
 | `android/release-aab.sh --skip-build` | Bestehenden AAB + APK veroeffentlichen, ohne neu zu bauen |
-| `android/release-internal.sh` | CI-Pfad: versionCode auto + Build + Play-Internal-Upload, kein Forgejo-Release |
+| `android/release-internal.sh` | CI-Pfad: Build + Play-Internal-Upload mit versionCode-Gate, kein Forgejo-Release |
 
 ## Stack
 - **Build-Tool:** Vite 6.x
@@ -160,14 +160,26 @@ Aufgabe 1131c — automatische Auslieferung in den Play-Store-Internal-Testing-T
 | Trigger | Push auf `main` mit Aenderung in `android/**` oder am Workflow selbst; plus `workflow_dispatch` fuer manuelles Re-Build |
 | Concurrency | `android-internal`-Gruppe, kein paralleler Build (Play-Edit-Race-Schutz) |
 | Build | Auf dem Aregoland-Server via SSH — dort sind JDK 17, Android-SDK, Keystore und Service-Account vorhanden |
-| versionCode | `git rev-list --count HEAD` (Commit-Count) — garantiert monoton steigend, klein, idempotent fuer denselben Commit |
+| versionCode | aus `app/build.gradle` (manuell +1 je Release). Frueher `git rev-list --count HEAD` — entfernt, weil der Commit-Count unter dem manuell gepflegten Default lag und Play den niedrigeren Code ablehnte |
 | versionName | bleibt aus `app/build.gradle` (von Aras manuell gepflegt fuer SemVer) |
+| versionCode-Gate | Vor dem Upload wird der hoechste versionCode im Internal-Track abgefragt; nur ein echt hoeherer Build wird hochgeladen (siehe unten) |
 | Forgejo-Release | wird hier **nicht** angelegt — der CI-Pfad ist nur fuer Play-Internal, manuelle SemVer-Releases laufen weiter ueber `release-aab.sh` |
 | Laufzeit | ~5-10 Min vom Push bis APK auf dem Tester-Handy (Static-Scan + Cache-Propagation in Play) |
 
 Auf dem Geraet erscheint das Update in der Play-Store-App unter „Meine Apps & Spiele" — kein Sideload, kein Forgejo-Download, kein Google-Review-Wartezeit (Internal-Track skippt das).
 
 **Anti-Patterns, die wir nicht nehmen:** Fastlane, Bubblewrap, Gradle-Play-Publisher — alle drei waeren Wrapper-Frameworks; der direkte Google-Play-Developer-API-Call mit `curl`/`openssl`/`jq` reicht und bleibt lesbar (siehe `lib-play-upload.sh`).
+
+### versionCode-Gate (Aufgabe 323)
+Play akzeptiert nur einen versionCode, der hoeher ist als alles im Ziel-Track. Mehrere `android/**`-Pushes ohne versionCode-Bump (z.B. Doku- oder Skript-Aenderungen unter `android/`) wuerden sonst bei jedem Push einen Upload-Fehler ausloesen — und jeder Fehler erzeugt ueber `android-internal.yml` eine neue Aufgabe an Aras (Ticket-Spam).
+
+Darum prueft `release-internal.sh` vor dem Upload den Track-Stand:
+1. `play_track_highest_version_code` (in `lib-play-upload.sh`) legt einen Lese-Edit an, liest den hoechsten `versionCode` ueber alle Releases des Tracks und verwirft den Edit wieder.
+2. Ist der gebaute versionCode **nicht hoeher** als der Track-Hoechststand → Upload wird uebersprungen, **kein** Marker `AREGOLAND_PLAY_UPLOAD_FAILED`, **kein** Ticket. Das Skript endet gruen.
+3. Nur ein echt hoeherer versionCode wird hochgeladen.
+4. Schlaegt die Track-Abfrage selbst fehl (Token/Netz/Rechte), wird wie bisher regulaer hochgeladen — ein echter Upload-Fehler erzeugt dann sein Ticket wie gehabt.
+
+Konsequenz fuer den Workflow: ein neuer Internal-Build entsteht nur, wenn `versionCode` in `android/app/build.gradle` vorher +1 erhoeht wurde.
 
 ### FCM (optional)
 Solange `android/app/google-services.json` fehlt, schaltet `build.gradle` das `com.google.gms.google-services`-Plugin automatisch ab und `BuildConfig.FCM_AVAILABLE` ist `false`. Für den Live-Test mit Push-Token in der App: Datei aus dem Firebase-Projekt nach `android/app/google-services.json` legen — sie ist `.gitignore`d und gehört nicht ins Repo.
