@@ -169,6 +169,7 @@ export default function ProfileScreen({ onBack, onOpenQRCode, onOpenSettings, on
   const [uniqueId] = useState(identity?.aregolandId ?? "");
   const [copied, setCopied] = useState(false);
   const [toast, setToast] = useState(false);
+  const [avatarError, setAvatarError] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const [profile, setProfile] = useState<ProfileData>(() => loadProfile(identity));
@@ -342,7 +343,13 @@ export default function ProfileScreen({ onBack, onOpenQRCode, onOpenSettings, on
   const handleAvatarUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
-    if (file.size > 500_000) return; // max 500KB
+    if (file.size > 500_000) {
+      // max 500KB — sichtbare Rückmeldung statt stillem Abbruch
+      setAvatarError(t('profile.avatarTooLarge', { size: Math.round(file.size / 1000) }));
+      e.target.value = "";
+      return;
+    }
+    setAvatarError(null);
     const reader = new FileReader();
     reader.onload = () => {
       update({ avatarBase64: reader.result as string });
@@ -414,6 +421,12 @@ export default function ProfileScreen({ onBack, onOpenQRCode, onOpenSettings, on
               onChange={handleAvatarUpload}
             />
           </div>
+
+          {avatarError && (
+            <p role="alert" className="-mt-6 mb-6 text-sm text-red-400 text-center max-w-xs">
+              {avatarError}
+            </p>
+          )}
 
           {/* Unique ID Section */}
           <div className="w-full bg-blue-900/20 border border-blue-500/30 rounded-2xl p-4 mb-4 flex flex-col items-center text-center relative overflow-hidden">
