@@ -5966,7 +5966,11 @@ const server = createServer(async (req, res) => {
             if (rows.length && rows[0].values.length) {
               for (const r of rows[0].values) {
                 const [aid, fsk, g1, g2] = r;
-                if (!!(g1 || g2) || (typeof fsk === 'number' && fsk <= 12)) {
+                // Kind = eingetragener Verwalter ODER FSK genau 6/12.
+                // fsk-0 (DB-Default unverifizierter Konten) darf NICHT per
+                // FSK als Kind gelten — sonst werden unverifizierte
+                // Erwachsene fälschlich als geschütztes Kind klassifiziert.
+                if (!!(g1 || g2) || fsk === 6 || fsk === 12) {
                   childSet.add(aid);
                 }
               }
@@ -6028,8 +6032,9 @@ const server = createServer(async (req, res) => {
   //
   // Wird vom Backfill-useEffect der App beim ersten Start nach Deployment
   // aufgerufen, um bestehende SpaceMember-Einträge ohne is_child-Flag
-  // nachzuziehen. „Kind" = FSK 6/12 oder mindestens ein eingetragener
-  // Verwalter (guardian_1/_2). Unbekannte IDs antworten mit false.
+  // nachzuziehen. „Kind" = FSK genau 6/12 oder mindestens ein eingetragener
+  // Verwalter (guardian_1/_2). fsk-0 (unverifiziert) ist KEIN Kind.
+  // Unbekannte IDs antworten mit false.
   if (req.method === 'POST' && req.url === '/is-child/lookup') {
     try {
       const body = await readBody(req);
@@ -6054,7 +6059,9 @@ const server = createServer(async (req, res) => {
         if (rows.length && rows[0].values.length) {
           for (const r of rows[0].values) {
             const [aid, fsk, g1, g2] = r;
-            if (!!(g1 || g2) || (typeof fsk === 'number' && fsk <= 12)) {
+            // Kind = eingetragener Verwalter ODER FSK genau 6/12. fsk-0
+            // (DB-Default unverifizierter Konten) ist KEIN Kind-Kriterium.
+            if (!!(g1 || g2) || fsk === 6 || fsk === 12) {
               result[aid] = true;
             }
           }
