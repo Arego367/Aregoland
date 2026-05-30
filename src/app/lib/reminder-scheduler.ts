@@ -35,7 +35,19 @@ async function getSW(): Promise<ServiceWorker | null> {
   return reg.active;
 }
 
-/** Schedule reminders via the Service Worker (supports multiple reminders) */
+/** Wie viele Tage voraus Reminder einer Termin-Serie geschedult werden. */
+const EVENT_REMINDER_HORIZON_DAYS = 60;
+
+/**
+ * Schedule reminders via the Service Worker (supports multiple reminders).
+ *
+ * Bei `ev.rrule` werden alle Vorkommen im {@link EVENT_REMINDER_HORIZON_DAYS}-
+ * Horizont expandiert (analog zu {@link scheduleTaskReminder}) und je Vorkommen
+ * jede Erinnerung geschedult — sonst feuerte bei einer Serie, deren Master-Datum
+ * in der Vergangenheit liegt, gar keine Erinnerung mehr. `exdates` werden über
+ * {@link expandRecurrence} respektiert. Idempotent: Reminder-IDs sind aus Datum
+ * und Index abgeleitet, ein Re-Schedule überschreibt denselben Eintrag.
+ */
 export async function scheduleReminder(ev: CalendarEvent): Promise<void> {
   if (ev.duration === "allday") return;
 
@@ -51,44 +63,63 @@ export async function scheduleReminder(ev: CalendarEvent): Promise<void> {
 
   const sw = await getSW();
   const [h, m] = ev.startTime.split(":").map(Number);
-  const eventDate = parseDate(ev.date);
-  eventDate.setHours(h, m, 0, 0);
-  const eventMs = eventDate.getTime();
 
-  for (let i = 0; i < reminders.length; i++) {
-    const r = reminders[i];
-    if (r.preset === 'none') continue;
-    const fireAt = eventMs - presetOffsetMs(r.preset, r.customMinutes);
-    if (fireAt <= Date.now()) continue;
+  // Recurring series → ein Reminder-Satz pro Vorkommen im Horizont.
+  // Einmaliger Termin → genau das eine Master-Datum.
+  let occurrences: string[];
+  const recurring = Boolean(ev.rrule);
+  if (recurring) {
+    const today = new Date();
+    const horizonEnd = new Date(today);
+    horizonEnd.setDate(today.getDate() + EVENT_REMINDER_HORIZON_DAYS);
+    occurrences = expandRecurrence(ev.date, ev.rrule!, toDateStr(today), toDateStr(horizonEnd), ev.exdates);
+  } else {
+    occurrences = [ev.date];
+  }
 
-    const reminderId = reminders.length === 1 ? ev.id : `${ev.id}:r${i}`;
+  for (const dateStr of occurrences) {
+    const eventDate = parseDate(dateStr);
+    eventDate.setHours(h, m, 0, 0);
+    const eventMs = eventDate.getTime();
 
-    if (!sw) {
-      fallbackScheduleSingle(ev.title, ev.startTime, fireAt);
-      continue;
+    for (let i = 0; i < reminders.length; i++) {
+      const r = reminders[i];
+      if (r.preset === 'none') continue;
+      const fireAt = eventMs - presetOffsetMs(r.preset, r.customMinutes);
+      if (fireAt <= Date.now()) continue;
+
+      // Einmalig: Bestands-Schema (bare id / :r<i>) für Rückwärts-Kompatibilität.
+      // Serie: Datum mit in die ID, damit Vorkommen sich nicht überschreiben.
+      const reminderId = recurring
+        ? `${ev.id}:${dateStr}:r${i}`
+        : reminders.length === 1 ? ev.id : `${ev.id}:r${i}`;
+
+      if (!sw) {
+        fallbackScheduleSingle(ev.title, ev.startTime, fireAt);
+        continue;
+      }
+
+      sw.postMessage({
+        type: "SCHEDULE_REMINDER",
+        reminder: {
+          eventId: reminderId,
+          title: `Termin: ${ev.title}`,
+          body: `${ev.startTime} Uhr`,
+          fireAt,
+        },
+      });
     }
-
-    sw.postMessage({
-      type: "SCHEDULE_REMINDER",
-      reminder: {
-        eventId: reminderId,
-        title: `Termin: ${ev.title}`,
-        body: `${ev.startTime} Uhr`,
-        fireAt,
-      },
-    });
   }
 }
 
-/** Cancel all scheduled reminders for an event (including multi-reminder variants) */
+/** Cancel all scheduled reminders for an event (including multi-reminder and per-occurrence variants) */
 export async function cancelReminder(eventId: string): Promise<void> {
   const sw = await getSW();
   if (!sw) return;
-  // Cancel main id + up to 10 sub-ids (r0..r9)
+  // Legacy single reminder (bare id) + jede Unter-ID (`:r<i>` und `:<date>:r<i>`)
+  // unabhängig von deren Anzahl, über Prefix-Cancel.
   sw.postMessage({ type: "CANCEL_REMINDER", eventId });
-  for (let i = 0; i < 10; i++) {
-    sw.postMessage({ type: "CANCEL_REMINDER", eventId: `${eventId}:r${i}` });
-  }
+  sw.postMessage({ type: "CANCEL_REMINDER_PREFIX", prefix: `${eventId}:` });
 }
 
 /** Tell the SW to check for due reminders now */
@@ -276,16 +307,12 @@ export async function scheduleBirthdayReminder(bd: CalendarBirthday): Promise<vo
   }
 }
 
-/** Cancel all scheduled reminders for a birthday (across upcoming years and reminder indices). */
+/** Cancel all scheduled reminders for a birthday (across all years and reminder indices). */
 export async function cancelBirthdayReminder(birthdayId: string): Promise<void> {
   const sw = await getSW();
   if (!sw) return;
-  const startYear = new Date().getFullYear();
-  for (let y = startYear; y <= startYear + 5; y++) {
-    for (let i = 0; i < 10; i++) {
-      sw.postMessage({ type: 'CANCEL_REMINDER', eventId: `birthday:${birthdayId}:${y}:r${i}` });
-    }
-  }
+  // Prefix-Cancel deckt jedes Jahr und jeden Index ab — unabhängig von der Anzahl.
+  sw.postMessage({ type: 'CANCEL_REMINDER_PREFIX', prefix: `birthday:${birthdayId}:` });
 }
 
 function fallbackBirthdaySchedule(name: string, body: string, fireAt: number): void {
@@ -379,19 +406,12 @@ export async function scheduleBlockReminder(block: TimeBlock): Promise<void> {
   }
 }
 
-/** Cancel all scheduled reminders for a block across the upcoming 14 days. */
+/** Cancel all scheduled reminders for a block across all days and reminder indices. */
 export async function cancelBlockReminder(blockId: string): Promise<void> {
   const sw = await getSW();
   if (!sw) return;
-  const now = new Date();
-  for (let offset = 0; offset < 14; offset++) {
-    const d = new Date(now);
-    d.setDate(now.getDate() + offset);
-    const ds = toDateStr(d);
-    for (let i = 0; i < 10; i++) {
-      sw.postMessage({ type: 'CANCEL_REMINDER', eventId: `block:${blockId}:${ds}:r${i}` });
-    }
-  }
+  // Prefix-Cancel deckt jeden Tag und jeden Index ab — unabhängig von der Anzahl.
+  sw.postMessage({ type: 'CANCEL_REMINDER_PREFIX', prefix: `block:${blockId}:` });
 }
 
 function fallbackBlockSchedule(name: string, startTime: string, fireAt: number): void {

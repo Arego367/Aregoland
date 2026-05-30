@@ -69,6 +69,26 @@ async function deleteReminder(eventId: string): Promise<void> {
   });
 }
 
+/**
+ * Delete every reminder whose eventId starts with `prefix`. Used to cancel all
+ * occurrence- and index-suffixed reminders of one source (recurring event,
+ * birthday across years, time block across weekdays) without the caller knowing
+ * how many were scheduled.
+ */
+async function deleteRemindersByPrefix(prefix: string): Promise<void> {
+  const all = await getAllReminders();
+  const matching = all.filter((r) => r.eventId.startsWith(prefix));
+  if (matching.length === 0) return;
+  const db = await openDB();
+  const tx = db.transaction(STORE_NAME, "readwrite");
+  const store = tx.objectStore(STORE_NAME);
+  for (const r of matching) store.delete(r.eventId);
+  return new Promise((resolve, reject) => {
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error);
+  });
+}
+
 async function getDueReminders(): Promise<ScheduledReminder[]> {
   const db = await openDB();
   const tx = db.transaction(STORE_NAME, "readonly");
@@ -148,6 +168,12 @@ self.addEventListener("message", (event) => {
   if (data.type === "CANCEL_REMINDER") {
     event.waitUntil(
       deleteReminder(data.eventId).then(() => scheduleNextCheck())
+    );
+  }
+
+  if (data.type === "CANCEL_REMINDER_PREFIX") {
+    event.waitUntil(
+      deleteRemindersByPrefix(data.prefix).then(() => scheduleNextCheck())
     );
   }
 
