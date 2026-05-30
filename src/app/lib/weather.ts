@@ -7,8 +7,11 @@
 //   - Standorte leben nur in localStorage, kein Server-Sync.
 //   - Wetter-Anfragen gehen direkt vom Client an Open-Meteo, NICHT über den
 //     Aregoland-Server. Unsere Server-Logs sehen Standort/Anfrage nicht.
-//   - GPS-Koordinaten werden NICHT gespeichert; nur die letzte Wetter-Antwort
-//     wird gecached (für Offline-Anzeige). Trail-Bildung ausgeschlossen.
+//   - Koordinaten der gespeicherten Standorte liegen lokal: in localStorage und
+//     nativ in SharedPreferences (für das Homescreen-Widget). Sie verlassen das
+//     Gerät nie Richtung Aregoland-Server — nur zur Wetter-Abfrage direkt an
+//     Open-Meteo. Zusätzlich wird die letzte Wetter-Antwort lokal gecached
+//     (für Offline-Anzeige). Server-seitige Trail-Bildung ausgeschlossen.
 
 const GEOCODING_URL = 'https://geocoding-api.open-meteo.com/v1/search';
 const FORECAST_URL = 'https://api.open-meteo.com/v1/forecast';
@@ -763,6 +766,11 @@ export async function fetchMarine(
   const res = await fetch(url.toString(), { signal });
   if (!res.ok) throw new Error("Marine HTTP " + res.status);
   const data = await res.json();
+  // timezone=auto liefert die Stunden-Zeitstempel als Orts-Lokalzeit OHNE
+  // Offset-Suffix. Den Offset der API mitnehmen, damit extractTideEvents die
+  // Strings nicht fälschlich als Browser-Lokalzeit liest (siehe dort).
+  const utcOffsetSeconds: number =
+    typeof data.utc_offset_seconds === 'number' ? data.utc_offset_seconds : 0;
 
   const cur = data.current ?? {};
   const current: MarineCurrent = {
@@ -782,6 +790,7 @@ export async function fetchMarine(
   const tides = extractTideEvents(
     data.hourly?.time ?? [],
     data.hourly?.sea_level_height_msl ?? [],
+    utcOffsetSeconds,
   );
 
   return { fetchedAt: Date.now(), current, tides };
@@ -800,7 +809,11 @@ export async function refreshMarine(loc: WeatherLocation): Promise<MarineSnapsho
 // h[i] > h[i-1] und h[i] > h[i+1] → Hochwasser; umgekehrt → Niedrigwasser.
 // Auflösung ist stündlich (genau genug für Anzeige im Wetter-Screen).
 
-function extractTideEvents(times: string[], heights: (number | null)[]): TideEvent[] {
+function extractTideEvents(
+  times: string[],
+  heights: (number | null)[],
+  utcOffsetSeconds: number,
+): TideEvent[] {
   const events: TideEvent[] = [];
   const nowMs = Date.now();
   for (let i = 1; i < heights.length - 1; i++) {
@@ -810,7 +823,12 @@ function extractTideEvents(times: string[], heights: (number | null)[]): TideEve
     if (typeof prev !== 'number' || typeof cur !== 'number' || typeof next !== 'number') continue;
     const t = times[i];
     if (!t) continue;
-    const tMs = new Date(t).getTime();
+    // t ist Orts-Lokalzeit ohne Offset (timezone=auto). `new Date(t)` würde sie
+    // als Browser-Lokalzeit interpretieren — der Vergleich gegen `nowMs`
+    // (Date.now(), UTC) verschöbe sich dann um die Zeitzonen-Differenz und der
+    // Vergangenheits-Filter griffe falsch. Stattdessen die Ziffern als UTC lesen
+    // (Suffix 'Z') und den API-Offset abziehen → echter UTC-Zeitpunkt.
+    const tMs = Date.parse(t + 'Z') - utcOffsetSeconds * 1000;
     if (Number.isFinite(tMs) && tMs < nowMs - 60 * 60 * 1000) continue;
     if (cur > prev && cur > next) {
       events.push({ time: t, height: cur, kind: 'high' });
