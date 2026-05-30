@@ -6,6 +6,7 @@ import ProfileAvatar from "./ProfileAvatar";
 import AppHeader from "./AppHeader";
 import Button from "./Button";
 import SettingsCard from "./SettingsCard";
+import { CenteredDialog, BottomSheet, DialogTitle } from "@/app/components/ui/AppDialog";
 import { motion, AnimatePresence } from "motion/react";
 import type { CalendarEvent, RecurrenceFreq, CalendarLayer, EventInvitee, InviteStatus, TimeBlock, TimeBlockType, BlockType, TimeBlockBuffer, TimeBlockReminder, TimeBlockException, CalendarLabel, CalendarEventDefaults, DoNotDisturbSettings, DndNotificationMode, Tab, Contact, CalendarBirthday, BirthdayReminder, BirthdayReminderPreset, EventReminder, EventReminderPreset } from "@/app/types";
 import { DndContext, closestCenter, KeyboardSensor, PointerSensor, useSensor, useSensors, useDraggable, useDroppable, type DragEndEvent, type DragStartEvent, type DragMoveEvent } from "@dnd-kit/core";
@@ -2580,12 +2581,14 @@ export default function CalendarScreen({
           }
         }
         return (
-          <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50" onClick={() => setShowYearPicker(false)}>
-            <div
-              onClick={(e) => e.stopPropagation()}
-              className="bg-gray-800 rounded-2xl border border-gray-700 shadow-2xl p-4 max-h-[60vh] w-[280px] flex flex-col"
-            >
-              <div className="text-xs font-bold text-gray-400 uppercase mb-3 text-center shrink-0">{t('calendar.selectYear', 'Jahr wählen')}</div>
+          <CenteredDialog
+            open
+            onClose={() => setShowYearPicker(false)}
+            size="sm"
+            padding="compact"
+            className="flex flex-col max-h-[60vh]"
+          >
+              <DialogTitle className="text-xs font-bold text-gray-400 uppercase mb-3 text-center shrink-0">{t('calendar.selectYear', 'Jahr wählen')}</DialogTitle>
               <div
                 ref={yearPickerRef}
                 onScroll={(e) => setYearPickerScroll(e.currentTarget.scrollTop)}
@@ -2622,8 +2625,7 @@ export default function CalendarScreen({
                   </div>
                 </div>
               </div>
-            </div>
-          </div>
+          </CenteredDialog>
         );
       })()}
 
@@ -2752,52 +2754,39 @@ export default function CalendarScreen({
       </AnimatePresence>
 
       {/* 1085 — Recurrence-Scope-Dialog nach Drag-Drop einer Serien-Instanz */}
-      <AnimatePresence>
-        {pendingDragMove && (
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-end justify-center"
-            onClick={() => setPendingDragMove(null)}
-          >
-            <motion.div
-              initial={{ y: "100%" }}
-              animate={{ y: 0 }}
-              exit={{ y: "100%" }}
-              transition={{ type: "spring", damping: 30, stiffness: 350 }}
-              onClick={(e) => e.stopPropagation()}
-              className="w-full max-w-lg bg-gray-900 rounded-t-3xl border-t border-gray-700 p-6"
+      <BottomSheet
+        open={!!pendingDragMove}
+        onClose={() => setPendingDragMove(null)}
+        className="max-w-lg mx-auto"
+      >
+        <div className="p-6">
+          <div className="flex items-center justify-between mb-4">
+            <DialogTitle className="text-lg font-bold">{t('calendar.dragMovePrompt')}</DialogTitle>
+            <Button variant="ghost" size="icon" onClick={() => setPendingDragMove(null)} aria-label={t('common.close')}><X size={20} aria-hidden="true" /></Button>
+          </div>
+          <p className="text-sm text-gray-400 mb-5">{t('calendar.recurEditPromptHint')}</p>
+          <div className="flex flex-col gap-2">
+            <button
+              onClick={() => applyDragMoveWithScope('one')}
+              className="w-full min-h-[44px] py-3 rounded-xl bg-gray-800 hover:bg-gray-700 text-white text-sm font-bold transition-colors text-left px-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
             >
-              <div className="flex items-center justify-between mb-4">
-                <h2 className="text-lg font-bold">{t('calendar.dragMovePrompt')}</h2>
-                <Button variant="ghost" size="icon" onClick={() => setPendingDragMove(null)} aria-label={t('common.close')}><X size={20} aria-hidden="true" /></Button>
-              </div>
-              <p className="text-sm text-gray-400 mb-5">{t('calendar.recurEditPromptHint')}</p>
-              <div className="flex flex-col gap-2">
-                <button
-                  onClick={() => applyDragMoveWithScope('one')}
-                  className="w-full py-3 rounded-xl bg-gray-800 hover:bg-gray-700 text-white text-sm font-bold transition-colors text-left px-4"
-                >
-                  {t('calendar.recurScopeOne')}
-                </button>
-                <button
-                  onClick={() => applyDragMoveWithScope('future')}
-                  className="w-full py-3 rounded-xl bg-gray-800 hover:bg-gray-700 text-white text-sm font-bold transition-colors text-left px-4"
-                >
-                  {t('calendar.recurScopeFuture')}
-                </button>
-                <button
-                  onClick={() => applyDragMoveWithScope('all')}
-                  className="w-full py-3 rounded-xl bg-gray-800 hover:bg-gray-700 text-white text-sm font-bold transition-colors text-left px-4"
-                >
-                  {t('calendar.recurScopeAll')}
-                </button>
-              </div>
-            </motion.div>
-          </motion.div>
-        )}
-      </AnimatePresence>
+              {t('calendar.recurScopeOne')}
+            </button>
+            <button
+              onClick={() => applyDragMoveWithScope('future')}
+              className="w-full min-h-[44px] py-3 rounded-xl bg-gray-800 hover:bg-gray-700 text-white text-sm font-bold transition-colors text-left px-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+            >
+              {t('calendar.recurScopeFuture')}
+            </button>
+            <button
+              onClick={() => applyDragMoveWithScope('all')}
+              className="w-full min-h-[44px] py-3 rounded-xl bg-gray-800 hover:bg-gray-700 text-white text-sm font-bold transition-colors text-left px-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+            >
+              {t('calendar.recurScopeAll')}
+            </button>
+          </div>
+        </div>
+      </BottomSheet>
 
       {/* Time Block Editor Modal */}
       <AnimatePresence>
