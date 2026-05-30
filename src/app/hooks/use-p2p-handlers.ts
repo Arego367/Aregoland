@@ -30,6 +30,7 @@ import {
 } from "@/app/lib/shared-contact-profiles";
 import {
   addInvitation,
+  removeInvitation,
   addCalendarPending,
   removeCalendarPending,
   loadCalendarPending,
@@ -349,6 +350,9 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
         if (item.kind === 'invite') {
           ok = await manager.sendCalendarInvite(roomId, item.invite);
           key = item.eventId;
+        } else if (item.kind === 'invite_cancel') {
+          ok = await manager.sendCalendarInviteCancel(roomId, item.cancel);
+          key = item.eventId;
         } else if (item.kind === 'rsvp') {
           ok = await manager.sendCalendarRsvp(roomId, item.rsvp);
           key = item.eventId;
@@ -464,6 +468,11 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
         address: invite.blocked ? undefined : invite.address,
         blocked: invite.blocked,
       });
+    });
+
+    // 142b: Einladungs-Absage empfangen → Einladung lokal entfernen (keine Geister-Einladung).
+    manager.onCalendarInviteCancel((_roomId, msg) => {
+      removeInvitation(msg.eventId);
     });
 
     manager.onCalendarRsvp((_roomId, rsvp) => {

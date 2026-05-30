@@ -176,6 +176,15 @@ export interface PendingInvite {
   };
 }
 
+export interface PendingInviteCancel {
+  kind: "invite_cancel";
+  eventId: string;
+  cancel: {
+    _t: "calendar_invite_cancel";
+    eventId: string;
+  };
+}
+
 export interface PendingRsvp {
   kind: "rsvp";
   eventId: string;
@@ -268,6 +277,7 @@ export interface PendingEventAlternativeProposal {
 
 export type PendingCalendarItem =
   | PendingInvite
+  | PendingInviteCancel
   | PendingRsvp
   | PendingProposal
   | PendingProposalResponse
@@ -276,7 +286,7 @@ export type PendingCalendarItem =
   | PendingEventAlternativeProposal;
 
 function pendingItemKey(item: PendingCalendarItem): string {
-  if (item.kind === "invite" || item.kind === "rsvp") return item.eventId;
+  if (item.kind === "invite" || item.kind === "rsvp" || item.kind === "invite_cancel") return item.eventId;
   if (item.kind === "proposal" || item.kind === "proposal_response") return item.proposalId;
   if (item.kind === "event_alternative_proposal") return item.proposalId;
   return item.requestId;

@@ -1493,15 +1493,18 @@ export default function CalendarScreen({
     //   shielded && shieldedRecipients defined        → Voll: Dispatch, App.tsx routet
     //                                                   pro Empfänger Voll vs blocked-only.
     //   !shielded                                     → Voll-Invite an alle.
-    const notifyInvitees = (forEvent: CalendarEvent, prevInviteeIds: Set<string>) => {
+    const notifyInvitees = (forEvent: CalendarEvent) => {
       if (!myAregolandId) return;
       if (forEvent.shielded && forEvent.shieldedRecipients === undefined) return;
-      const newIds = (forEvent.invitees ?? [])
+      // 142b: an ALLE Eingeladenen senden (nicht nur neue), damit Datum/Uhrzeit-
+      // Änderungen bereits Eingeladene erreichen. Der Empfänger upsertet seine
+      // Einladung per eventId (addInvitation), RSVP-Status bleibt erhalten.
+      const ids = (forEvent.invitees ?? [])
         .map((i) => i.aregolandId)
-        .filter((id) => !prevInviteeIds.has(id) && id !== myAregolandId);
-      if (newIds.length === 0) return;
+        .filter((id) => id !== myAregolandId);
+      if (ids.length === 0) return;
       window.dispatchEvent(new CustomEvent('aregoland-send-calendar-invite', {
-        detail: { event: forEvent, inviteeAregolandIds: newIds },
+        detail: { event: forEvent, inviteeAregolandIds: ids },
       }));
     };
 
@@ -1512,7 +1515,6 @@ export default function CalendarScreen({
         if (idx < 0) return prev;
         const master = prev[idx];
         const next = [...prev];
-        const prevInvitees = new Set((master.invitees ?? []).map((i) => i.aregolandId));
 
         if (scope === 'one') {
           // (1) Master: instanceDate als exdate ergänzen.
@@ -1529,7 +1531,7 @@ export default function CalendarScreen({
           });
           next.push(standalone);
           scheduleSWReminder(standalone);
-          notifyInvitees(standalone, prevInvitees);
+          notifyInvitees(standalone);
           // 1079: Multi-Device-Sync — Master-Update + Neuanlage broadcasten.
           broadcastEventUpsert(next[idx], 'update');
           broadcastEventUpsert(standalone, 'add');
@@ -1549,7 +1551,7 @@ export default function CalendarScreen({
           // Reminder am alten Master neu setzen (Datum unverändert; Sicherheit), neuer Master frisch.
           cancelReminder(master.id).then(() => scheduleSWReminder(next[idx])).catch(() => {});
           scheduleSWReminder(newMaster);
-          notifyInvitees(newMaster, prevInvitees);
+          notifyInvitees(newMaster);
           // 1079: Multi-Device-Sync — Master-Update + Neuanlage broadcasten.
           broadcastEventUpsert(next[idx], 'update');
           broadcastEventUpsert(newMaster, 'add');
@@ -1568,38 +1570,49 @@ export default function CalendarScreen({
       ev.organizerAregolandId ? ev : { ...ev, organizerAregolandId: myAregolandId }
     );
 
-    let newInviteeIds: string[] = [];
     let wasUpdate = false;
+    let removedInviteeIds: string[] = [];
     setEvents((prev) => {
       const exists = prev.findIndex((e) => e.id === eventWithOrganizer.id);
       if (exists >= 0) {
         wasUpdate = true;
-        const prevInviteeIds = new Set((prev[exists].invitees ?? []).map((i) => i.aregolandId));
-        newInviteeIds = (eventWithOrganizer.invitees ?? [])
+        const nextIds = new Set((eventWithOrganizer.invitees ?? []).map((i) => i.aregolandId));
+        removedInviteeIds = (prev[exists].invitees ?? [])
           .map((i) => i.aregolandId)
-          .filter((id) => !prevInviteeIds.has(id));
+          .filter((id) => !nextIds.has(id) && id !== myAregolandId);
         const next = [...prev];
         next[exists] = eventWithOrganizer;
         return next;
       }
-      newInviteeIds = (eventWithOrganizer.invitees ?? []).map((i) => i.aregolandId);
       return [...prev, eventWithOrganizer];
     });
     scheduleSWReminder(eventWithOrganizer);
     broadcastEventUpsert(eventWithOrganizer, wasUpdate ? 'update' : 'add');
 
-    // Neue Eingeladene benachrichtigen — App.tsx hört auf das CustomEvent.
-    // Privacy-Shield Lite (shieldedRecipients === undefined bei shielded): kein Dispatch.
-    // Privacy-Shield Voll (shieldedRecipients defined): Dispatch, App.tsx routet pro
-    // Empfänger Voll-Invite vs blocked-only („Geblockt"-Marker).
+    // 142b: An ALLE aktuellen Eingeladenen senden — neu Eingeladene werden
+    // eingeladen, bereits Eingeladene bekommen Datum/Uhrzeit-Änderungen (der
+    // Empfänger upsertet seine Einladung per eventId, RSVP-Status bleibt erhalten).
+    // Vorher gingen Updates nur an neu hinzugefügte Eingeladene, sodass
+    // Verschiebungen bereits Eingeladene nie erreichten.
+    // Privacy-Shield Lite (shieldedRecipients === undefined): kein Dispatch.
+    // Privacy-Shield Voll: Dispatch, App.tsx routet pro Empfänger Voll vs blocked-only.
     const shieldedLite = eventWithOrganizer.shielded && eventWithOrganizer.shieldedRecipients === undefined;
-    if (myAregolandId && newInviteeIds.length > 0 && !shieldedLite) {
-      const targets = newInviteeIds.filter((id) => id !== myAregolandId);
+    if (myAregolandId && !shieldedLite) {
+      const targets = (eventWithOrganizer.invitees ?? [])
+        .map((i) => i.aregolandId)
+        .filter((id) => id !== myAregolandId);
       if (targets.length > 0) {
         window.dispatchEvent(new CustomEvent('aregoland-send-calendar-invite', {
           detail: { event: eventWithOrganizer, inviteeAregolandIds: targets },
         }));
       }
+    }
+    // 142b: Beim Bearbeiten entfernte Eingeladene erhalten eine Absage, damit
+    // keine Geister-Einladung beim Empfänger zurückbleibt.
+    if (myAregolandId && removedInviteeIds.length > 0) {
+      window.dispatchEvent(new CustomEvent('aregoland-send-calendar-invite-cancel', {
+        detail: { eventId: eventWithOrganizer.id, inviteeAregolandIds: removedInviteeIds },
+      }));
     }
 
     setShowForm(false);
@@ -1760,9 +1773,26 @@ export default function CalendarScreen({
       setDetailInstanceDate(null);
       return;
     }
-    setEvents((prev) => prev.filter((e) => e.id !== id));
+    const myAregolandId = loadIdentity()?.aregolandId;
+    let removedInviteeIds: string[] = [];
+    setEvents((prev) => {
+      const target = prev.find((e) => e.id === id);
+      if (target) {
+        removedInviteeIds = (target.invitees ?? [])
+          .map((i) => i.aregolandId)
+          .filter((iid) => iid !== myAregolandId);
+      }
+      return prev.filter((e) => e.id !== id);
+    });
     cancelReminder(id);
     broadcastEventRemove(id);
+    // 142b: Eingeladene über die Löschung informieren — Empfänger entfernt die
+    // Einladung (removeInvitation), sonst bleibt eine Geister-Einladung stehen.
+    if (myAregolandId && removedInviteeIds.length > 0) {
+      window.dispatchEvent(new CustomEvent('aregoland-send-calendar-invite-cancel', {
+        detail: { eventId: id, inviteeAregolandIds: removedInviteeIds },
+      }));
+    }
     setDetailEvent(null);
     setDetailInstanceDate(null);
   }, []);

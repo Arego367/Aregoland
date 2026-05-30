@@ -222,6 +222,12 @@ export interface CalendarRsvpMessage {
   status: 'accepted' | 'declined' | 'maybe';
 }
 
+// 142b — Einladungs-Absage (Organizer → Eingeladener) bei Löschen/Entfernen.
+export interface CalendarInviteCancelMessage {
+  _t: 'calendar_invite_cancel';
+  eventId: string;
+}
+
 // ── Calendar Proposal Messages (Kinder-Modus, Aufgabe 1083) ──────────────────
 
 export interface CalendarProposalMessage {
@@ -484,6 +490,7 @@ export class P2PManager {
   private contactRemovedCb: ContactRemovedCb | null = null;
   private readReceiptCb: ReadReceiptCb | null = null;
   private calendarInviteCb: ((roomId: string, invite: CalendarInviteMessage) => void) | null = null;
+  private calendarInviteCancelCb: ((roomId: string, msg: CalendarInviteCancelMessage) => void) | null = null;
   private calendarRsvpCb: ((roomId: string, rsvp: CalendarRsvpMessage) => void) | null = null;
   private calendarProposalCb: ((roomId: string, proposal: CalendarProposalMessage) => void) | null = null;
   private calendarProposalResponseCb: ((roomId: string, response: CalendarProposalResponseMessage) => void) | null = null;
@@ -556,6 +563,7 @@ export class P2PManager {
   onContactRemoved(cb: ContactRemovedCb) { this.contactRemovedCb = cb; }
   onReadReceipt(cb: ReadReceiptCb) { this.readReceiptCb = cb; }
   onCalendarInvite(cb: (roomId: string, invite: CalendarInviteMessage) => void) { this.calendarInviteCb = cb; }
+  onCalendarInviteCancel(cb: (roomId: string, msg: CalendarInviteCancelMessage) => void) { this.calendarInviteCancelCb = cb; }
   onCalendarRsvp(cb: (roomId: string, rsvp: CalendarRsvpMessage) => void) { this.calendarRsvpCb = cb; }
   onCalendarProposal(cb: (roomId: string, proposal: CalendarProposalMessage) => void) { this.calendarProposalCb = cb; }
   onCalendarProposalResponse(cb: (roomId: string, response: CalendarProposalResponseMessage) => void) { this.calendarProposalResponseCb = cb; }
@@ -770,6 +778,17 @@ export class P2PManager {
     if (!this.isEncryptionReady(c)) return false;
     try {
       const encrypted = await this.encryptForConn(c, JSON.stringify(invite), 'calendar_invite');
+      c.channel.send(encrypted);
+      return true;
+    } catch { return false; }
+  }
+
+  /** Sendet eine Einladungs-Absage (Organizer → Eingeladener) über den DataChannel (142b) */
+  async sendCalendarInviteCancel(roomId: string, msg: CalendarInviteCancelMessage): Promise<boolean> {
+    const c = this.conns.get(roomId);
+    if (!this.isEncryptionReady(c)) return false;
+    try {
+      const encrypted = await this.encryptForConn(c, JSON.stringify(msg), 'calendar_invite_cancel');
       c.channel.send(encrypted);
       return true;
     } catch { return false; }
@@ -1528,6 +1547,11 @@ export class P2PManager {
           try {
             const invite = JSON.parse(text) as CalendarInviteMessage;
             if (invite._t === 'calendar_invite') this.calendarInviteCb?.(c.roomId, invite);
+          } catch { /* ignorieren */ }
+        } else if (msg.t === 'calendar_invite_cancel') {
+          try {
+            const cancel = JSON.parse(text) as CalendarInviteCancelMessage;
+            if (cancel._t === 'calendar_invite_cancel') this.calendarInviteCancelCb?.(c.roomId, cancel);
           } catch { /* ignorieren */ }
         } else if (msg.t === 'calendar_rsvp') {
           try {

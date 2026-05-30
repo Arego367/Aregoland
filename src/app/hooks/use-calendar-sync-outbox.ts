@@ -104,6 +104,23 @@ export function useCalendarSyncOutbox(opts: {
       }
     };
 
+    // 142b: Einladungs-Absage (Organizer → Eingeladene) — beim Löschen eines
+    // Termins oder beim Entfernen von Eingeladenen. Empfänger ruft removeInvitation.
+    const onSendInviteCancel = async (e: Event) => {
+      const detail = (e as CustomEvent<{ eventId: string; inviteeAregolandIds: string[] }>).detail;
+      if (!detail?.eventId || !detail?.inviteeAregolandIds) return;
+      for (const inviteeId of detail.inviteeAregolandIds) {
+        if (inviteeId === myAregolandId) continue;
+        const roomId = deriveRoomId(myAregolandId, inviteeId);
+        const cancel = { _t: 'calendar_invite_cancel' as const, eventId: detail.eventId };
+        const sent = await manager.sendCalendarInviteCancel(roomId, cancel);
+        if (!sent) {
+          const item: PendingCalendarItem = { kind: 'invite_cancel', eventId: detail.eventId, cancel };
+          addCalendarPending(roomId, item);
+        }
+      }
+    };
+
     const onSendRsvp = async (e: Event) => {
       const detail = (e as CustomEvent<{ eventId: string; organizerAregolandId: string; status: 'accepted' | 'declined' | 'maybe' }>).detail;
       if (!detail?.eventId || !detail?.organizerAregolandId) return;
@@ -382,6 +399,7 @@ export function useCalendarSyncOutbox(opts: {
     };
 
     window.addEventListener('aregoland-send-calendar-invite', onSendInvite);
+    window.addEventListener('aregoland-send-calendar-invite-cancel', onSendInviteCancel);
     window.addEventListener('aregoland-send-calendar-rsvp', onSendRsvp);
     window.addEventListener('aregoland-send-calendar-proposal', onSendProposal);
     window.addEventListener('aregoland-send-calendar-proposal-response', onSendProposalResponse);
@@ -405,6 +423,7 @@ export function useCalendarSyncOutbox(opts: {
           let ok = false;
           let key = '';
           if (item.kind === 'invite') { ok = await manager.sendCalendarInvite(roomId, item.invite); key = item.eventId; }
+          else if (item.kind === 'invite_cancel') { ok = await manager.sendCalendarInviteCancel(roomId, item.cancel); key = item.eventId; }
           else if (item.kind === 'rsvp') { ok = await manager.sendCalendarRsvp(roomId, item.rsvp); key = item.eventId; }
           else if (item.kind === 'proposal') { ok = await manager.sendCalendarProposal(roomId, item.proposal); key = item.proposalId; }
           else if (item.kind === 'proposal_response') { ok = await manager.sendCalendarProposalResponse(roomId, item.response); key = item.proposalId; }
@@ -468,6 +487,7 @@ export function useCalendarSyncOutbox(opts: {
 
     return () => {
       window.removeEventListener('aregoland-send-calendar-invite', onSendInvite);
+      window.removeEventListener('aregoland-send-calendar-invite-cancel', onSendInviteCancel);
       window.removeEventListener('aregoland-send-calendar-rsvp', onSendRsvp);
       window.removeEventListener('aregoland-send-calendar-proposal', onSendProposal);
       window.removeEventListener('aregoland-send-calendar-proposal-response', onSendProposalResponse);
