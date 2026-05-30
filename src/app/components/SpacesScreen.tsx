@@ -5375,6 +5375,15 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
               const filtered = allPosts.filter(p => !p.pinned && (newsFilter === "all" || p.badge === newsFilter));
               const sortedPosts = [...pinned, ...filtered];
 
+              // NOTE: The colored bg/text pairs here and in the other semantic indicators of
+              // this screen (RSVP yes=green, timetable normal=green / substitution=orange /
+              // cancelled=red, post badges announcement=red/news=blue/event=purple) are
+              // intentionally NOT routed through moduleColor()/MODULE_COLORS. They encode
+              // status/type semantics (confirmed, substituted, post kind) and only coincide
+              // with some module tones by accident. Coupling them to module identity would tie
+              // a status meaning to the module palette, so a palette change would silently flip
+              // an unrelated status color. See task 317g — this is a deliberate exclusion, not
+              // a missed migration, so audits should not re-flag it as module-color drift.
               const BADGE_STYLES: Record<string, { bg: string; text: string; label: string }> = {
                 announcement: { bg: "bg-red-500/20", text: "text-red-400", label: t('spaces.badgeAnnouncement') },
                 news: { bg: "bg-blue-500/20", text: "text-blue-400", label: t('spaces.badgeNews') },
