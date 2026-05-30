@@ -63,6 +63,7 @@ import {
   getPeerIdFromRoomId,
   readNotifSettings,
   routeStrangerForChildLock,
+  resolveSenderDisplayName,
 } from "@/app/lib/app-helpers";
 import type { AppToastInfo } from "@/app/components/AppToast";
 
@@ -161,7 +162,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
           if (
             routeStrangerForChildLock({
               senderId,
-              senderName: senderId,
+              senderName: resolveSenderDisplayName(senderId),
               myId: me.aregolandId,
               request: { kind: 'message', preview },
             })
@@ -413,7 +414,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
             if (
               routeStrangerForChildLock({
                 senderId,
-                senderName: senderId,
+                senderName: resolveSenderDisplayName(senderId),
                 myId: me.aregolandId,
                 request: { kind: 'call', callKind: signal.callType },
               })

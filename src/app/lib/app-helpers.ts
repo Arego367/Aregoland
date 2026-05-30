@@ -7,6 +7,9 @@ import { isChildLocked } from "@/app/lib/child-lock";
 import { forwardStrangerRequestToGuardians } from "@/app/lib/parent-inbox";
 import { type GroupMember } from "@/app/lib/menschen-group-members";
 import { deriveRoomId } from "@/app/auth/share";
+import { loadContacts } from "@/app/auth/contacts";
+import { getSharedContactProfile } from "@/app/lib/shared-contact-profiles";
+import { loadPersistedChats } from "@/app/lib/chats";
 
 export function readNotifSettings() {
   try {
@@ -20,6 +23,23 @@ export function readNotifSettings() {
   } catch {
     return { push: true, messages: true, calls: true, sounds: true };
   }
+}
+
+/**
+ * 320a: Resolves a sender's display name from the local directory by their
+ * Aregoland-ID. The incoming-message/call-signal receive points carry no name,
+ * so without this lookup the raw ID would surface in the guardian inbox. Sources
+ * in priority order: contact store → contact-shared profile → existing chat
+ * entry. Falls back to the ID itself when no name is known.
+ */
+export function resolveSenderDisplayName(aregolandId: string): string {
+  const contact = loadContacts().find((c) => c.aregolandId === aregolandId);
+  if (contact?.displayName) return contact.displayName;
+  const shared = getSharedContactProfile(aregolandId);
+  if (shared?.displayName) return shared.displayName;
+  const chat = loadPersistedChats().find((c) => !c.isGroup && c.id === aregolandId);
+  if (chat?.name) return chat.name;
+  return aregolandId;
 }
 
 /** Extracts the Aregoland-ID of the peer from a Room-ID (myId:peerId, sorted). */
