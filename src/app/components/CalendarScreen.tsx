@@ -12,7 +12,7 @@ import type { CalendarEvent, RecurrenceFreq, CalendarLayer, EventInvitee, Invite
 import { DndContext, closestCenter, KeyboardSensor, PointerSensor, useSensor, useSensors, useDraggable, useDroppable, type DragEndEvent, type DragStartEvent, type DragMoveEvent } from "@dnd-kit/core";
 import { arrayMove, SortableContext, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
-import { expandRecurrence, buildRRule, rruleLabel, truncateRRuleBefore, type RecurrenceScope } from "@/app/lib/rrule";
+import { expandRecurrence, buildRRule, parseRRule, rruleLabel, truncateRRuleBefore, type RecurrenceScope } from "@/app/lib/rrule";
 import {
   toDateStr,
   parseDate,
@@ -207,6 +207,11 @@ const RECURRENCES: { value: RecurrenceFreq | "none"; labelKey: string }[] = [
   { value: "MONTHLY", labelKey: "calendar.recurMonthly" },
   { value: "YEARLY", labelKey: "calendar.recurYearly" },
 ];
+
+// BYDAY weekday codes in Monday-first display order (index matches
+// calendar.weekdaysShort, which supplies the button labels — no separate
+// label constant needed). Used by the WEEKLY BYDAY picker in EventFormModal.
+const BYDAY_ORDER = ["MO", "TU", "WE", "TH", "FR", "SA", "SU"] as const;
 
 function durationMinutes(dur: CalendarEvent["duration"], customMinutes?: number): number {
   switch (dur) {
@@ -3633,30 +3638,30 @@ function EventFormModal({
   // der fixed_meeting-Auto-Default die explizite Wahl überschreibt.
   const [priorityTouched, setPriorityTouched] = useState<boolean>(initial?.priority !== undefined);
 
-  // Recurrence state
+  // Recurrence state — den kompletten rrule einmal parsen, damit COUNT/UNTIL/BYDAY
+  // beim Bearbeiten erhalten bleiben (früher las die Form nur FREQ+INTERVAL per
+  // Regex und verwarf den Rest beim Speichern still — Audit 141 Bug 4).
+  const initialParsed = useMemo(() => (initial?.rrule ? parseRRule(initial.rrule) : null), [initial?.rrule]);
   const initialFreq = (() => {
-    if (!initial?.rrule) return (defaults.recurrence ?? "none") as RecurrenceFreq | "none" | "custom";
-    const match = initial.rrule.match(/FREQ=(\w+)/);
-    const interval = initial.rrule.match(/INTERVAL=(\d+)/);
-    const freq = match?.[1] as RecurrenceFreq | undefined;
-    if (freq && interval && parseInt(interval[1]) > 1) return "custom" as const;
-    return (freq ?? "none") as RecurrenceFreq | "none";
+    if (!initialParsed) return (defaults.recurrence ?? "none") as RecurrenceFreq | "none" | "custom";
+    if (initialParsed.interval > 1) return "custom" as const;
+    return initialParsed.freq as RecurrenceFreq;
   })();
   const [recurrence, setRecurrence] = useState<RecurrenceFreq | "none" | "custom">(initialFreq);
-  const [customRecInterval, setCustomRecInterval] = useState<number>(() => {
-    if (initial?.rrule) {
-      const match = initial.rrule.match(/INTERVAL=(\d+)/);
-      if (match) return parseInt(match[1]);
-    }
-    return defaults.customRecurrenceInterval ?? 2;
-  });
-  const [customRecUnit, setCustomRecUnit] = useState<RecurrenceUnit>(() => {
-    if (initial?.rrule) {
-      const match = initial.rrule.match(/FREQ=(\w+)/);
-      if (match) return freqToRecurrenceUnit(match[1] as RecurrenceFreq);
-    }
-    return defaults.customRecurrenceUnit ?? 'days';
-  });
+  const [customRecInterval, setCustomRecInterval] = useState<number>(
+    initialParsed && initialParsed.interval > 1 ? initialParsed.interval : (defaults.customRecurrenceInterval ?? 2),
+  );
+  const [customRecUnit, setCustomRecUnit] = useState<RecurrenceUnit>(
+    initialParsed ? freqToRecurrenceUnit(initialParsed.freq) : (defaults.customRecurrenceUnit ?? 'days'),
+  );
+  // BYDAY-Wochentage (nur WEEKLY): beim Edit aus parseRRule(initial.rrule).byday vorbelegt.
+  const [selectedWeekdays, setSelectedWeekdays] = useState<string[]>(initialParsed?.byday ?? []);
+  // COUNT/UNTIL haben (noch) keinen eigenen Picker — importierte Werte unverändert
+  // durchreichen, damit „endet nach 10x" / „endet am …" beim Edit nicht verloren geht.
+  const preservedCount = initialParsed?.count;
+  const preservedUntil = initialParsed?.until;
+  const weekdaysShort = t('calendar.weekdaysShort', { returnObjects: true }) as string[];
+  const showWeekdayPicker = recurrence === 'WEEKLY' || (recurrence === 'custom' && customRecUnit === 'weeks');
 
   // Labels
   const [labels, setLabels] = useState<CalendarLabel[]>(() => loadLabels());
@@ -3790,10 +3795,25 @@ function EventFormModal({
   const handleSave = () => {
     if (!canSave) return;
     let rrule: string | undefined;
+    // BYDAY nur bei WEEKLY-Wiederholung; in kanonischer Mo-erst-Reihenfolge + dedupliziert.
+    const orderedWeekdays = showWeekdayPicker
+      ? BYDAY_ORDER.filter((c) => selectedWeekdays.includes(c))
+      : [];
     if (recurrence === "custom") {
-      rrule = buildRRule({ freq: recurrenceUnitToFreq(customRecUnit), interval: customRecInterval });
+      rrule = buildRRule({
+        freq: recurrenceUnitToFreq(customRecUnit),
+        interval: customRecInterval,
+        count: preservedCount,
+        until: preservedUntil,
+        byday: orderedWeekdays.length > 0 ? [...orderedWeekdays] : undefined,
+      });
     } else if (recurrence !== "none") {
-      rrule = buildRRule({ freq: recurrence });
+      rrule = buildRRule({
+        freq: recurrence,
+        count: preservedCount,
+        until: preservedUntil,
+        byday: orderedWeekdays.length > 0 ? [...orderedWeekdays] : undefined,
+      });
     }
     const customReminderMinutes = reminder === 'custom'
       ? toCustomReminderMinutes(customReminderValue, customReminderUnit)
@@ -4151,6 +4171,31 @@ function EventFormModal({
                 <option value="months">{t('calendar.unitMonths')}</option>
                 <option value="years">{t('calendar.unitYears')}</option>
               </select>
+            </div>
+          )}
+          {showWeekdayPicker && (
+            <div className="mt-3">
+              <p className="text-xs font-bold text-gray-400 mb-2">{t('calendar.recurWeekdays')}</p>
+              <div className="flex flex-wrap gap-2" role="group" aria-label={t('calendar.recurWeekdays')}>
+                {BYDAY_ORDER.map((code, i) => {
+                  const active = selectedWeekdays.includes(code);
+                  return (
+                    <button
+                      key={code}
+                      type="button"
+                      aria-pressed={active}
+                      onClick={() => setSelectedWeekdays((prev) =>
+                        active ? prev.filter((c) => c !== code) : [...prev, code],
+                      )}
+                      className={`min-w-[44px] min-h-[44px] px-3 rounded-full text-xs font-bold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${
+                        active ? "bg-blue-600 text-white" : "bg-gray-800 text-gray-400 hover:text-white"
+                      }`}
+                    >
+                      {weekdaysShort[i]}
+                    </button>
+                  );
+                })}
+              </div>
             </div>
           )}
         </SectionPill>
