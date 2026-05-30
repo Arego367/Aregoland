@@ -1216,6 +1216,25 @@ export function useInboxListener(args: InboxListenerArgs) {
         reconnectTimer = null;
       }
 
+      // Aufgabe 310: Vor jedem neuen Connect die bestehende Verbindung sauber
+      // schließen, damit nie zwei Inbox-Sockets parallel offen sind. Beim
+      // Sichtbar-Werden kann currentWs noch im CONNECTING-Zustand hängen
+      // (der OPEN-Guard in onVisibilityChange greift dann nicht) — ohne dieses
+      // Abklemmen liefe der alte Socket weiter, joint die Inbox und stellt jede
+      // Nachricht doppelt zu. Handler abklemmen, damit der Alt-Socket keinen
+      // weiteren Reconnect plant.
+      if (currentWs) {
+        const stale = currentWs;
+        currentWs = null;
+        try {
+          stale.onopen = null;
+          stale.onmessage = null;
+          stale.onerror = null;
+          stale.onclose = null;
+        } catch { /* ignore */ }
+        try { stale.close(); } catch { /* ignore */ }
+      }
+
       const proto = window.location.protocol === 'https:' ? 'wss' : 'ws';
       const ws = new WebSocket(`${proto}://${window.location.host}/ws-signal`);
       currentWs = ws;
@@ -1225,11 +1244,15 @@ export function useInboxListener(args: InboxListenerArgs) {
       ws.onmessage = (e) => handleMessage(ws, e);
       ws.onerror = () => {};
       ws.onclose = () => {
+        // Aufgabe 310: Reconnect nur planen, wenn der aktive Socket gekappt wird.
+        // Ein verwaister Alt-Socket (currentWs zeigt bereits auf einen neueren)
+        // darf beim Schließen KEINEN Reconnect planen — sonst kaskadieren die
+        // Verbindungen und es entstehen doppelte Inbox-Sockets.
         if (currentWs === ws) {
           currentWs = null;
           (window as any).__aregolandWs = null;
+          scheduleReconnect();
         }
-        scheduleReconnect();
       };
     };
 
