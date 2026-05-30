@@ -838,9 +838,9 @@ function renderCurrent({
 }
 
 function renderUv({ snapshot, t }: { snapshot: WeatherSnapshot; t: T }): ReactNode {
-  const uvCurrent = snapshot.current.uvIndex;
-  const uvToday = snapshot.daily.uvIndexMax[0];
-  const uvShown = uvCurrent > 0 ? uvCurrent : (uvToday ?? 0);
+  // Immer den aktuellen Stunden-Wert zeigen — nicht das Tages-Maximum.
+  // Nachts ist der aktuelle UV-Index 0, und das ist korrekt.
+  const uvShown = snapshot.current.uvIndex;
   const level = uvIndexLevel(uvShown);
   const barPct = Math.min(100, Math.round((uvShown / 11) * 100));
   const barColor =
@@ -1091,9 +1091,9 @@ function renderPollen({
         {t('weather.pollenTitle')}
       </h3>
       <ul className="space-y-1.5">
-        {pollen.map(({ kind, current, dayMax }) => {
-          const ref = Math.max(current, dayMax);
-          const lvl = pollenLevel(ref);
+        {pollen.map(({ kind, current }) => {
+          // Aktueller Stunden-Wert, nicht das Tages-Maximum.
+          const lvl = pollenLevel(current);
           const lvlColor =
             lvl === 'none'
               ? 'bg-gray-500'
@@ -1115,7 +1115,7 @@ function renderPollen({
               />
               <span className="text-gray-300 flex-1">{t(`weather.pollenLevel.${lvl}`)}</span>
               <span className="text-gray-400 tabular-nums shrink-0">
-                {Math.round(ref)} <span className="text-gray-500">g/m³</span>
+                {Math.round(current)} <span className="text-gray-500">grains/m³</span>
               </span>
             </li>
           );
