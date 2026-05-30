@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useId, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
   Phone, Video, PhoneMissed, MessageSquare, Users, BellOff, X,
@@ -27,6 +27,7 @@ import {
   createGroup, type GroupMember,
 } from "@/app/lib/menschen-group-members";
 import { savePersistedChat } from "@/app/lib/chats";
+import { AdaptiveSheet, DialogTitle } from "@/app/components/ui/AppDialog";
 import type { UserIdentity } from "@/app/auth/identity";
 
 interface MenschenScreenProps {
@@ -938,6 +939,7 @@ function NewGroupModal({
   onCreated: (groupId: string) => void;
 }) {
   const { t } = useTranslation();
+  const nameInputId = useId();
   const [name, setName] = useState("");
   const [picked, setPicked] = useState<Set<string>>(() => new Set());
   const [contacts, setContacts] = useState(() => loadContacts());
@@ -949,8 +951,6 @@ function NewGroupModal({
       setContacts(loadContacts());
     }
   }, [open]);
-
-  if (!open) return null;
 
   const togglePick = (aregolandId: string) => {
     setPicked((prev) => {
@@ -992,70 +992,74 @@ function NewGroupModal({
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-end sm:items-center justify-center" onClick={onClose}>
-      <div
-        className="w-full sm:w-[480px] max-h-[80vh] bg-gray-900 border border-gray-800 rounded-t-2xl sm:rounded-2xl shadow-2xl flex flex-col"
-        onClick={(e) => e.stopPropagation()}
-      >
-        <header className="px-4 py-3 flex items-center justify-between border-b border-gray-800">
-          <h3 className="text-base font-bold text-white">{t("menschen.newGroup.title")}</h3>
-          <Button variant="ghost" size="icon" onClick={onClose} className="text-gray-400" aria-label={t("common.close")}>
-            <X size={20} />
-          </Button>
-        </header>
-        <div className="px-4 py-3 border-b border-gray-800">
-          <label className="text-xs font-semibold text-gray-400 uppercase tracking-wider">
-            {t("menschen.newGroup.nameLabel")}
-          </label>
-          <input
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-            placeholder={t("menschen.newGroup.namePlaceholder")}
-            maxLength={40}
-            autoFocus
-            className="mt-1 w-full px-3 py-2 text-sm bg-gray-800 border border-gray-700 focus:border-blue-500 outline-none rounded-xl text-white"
-          />
-        </div>
-        <div className="px-4 py-2 border-b border-gray-800">
-          <p className="text-xs font-semibold text-gray-400 uppercase tracking-wider">
-            {t("menschen.newGroup.membersLabel", { n: picked.size })}
-          </p>
-        </div>
-        <ul className="flex-1 overflow-y-auto divide-y divide-gray-800/60">
-          {contacts.length === 0 && (
-            <li className="px-4 py-8 text-center text-sm text-gray-500">
-              {t("menschen.newGroup.noContacts")}
-            </li>
-          )}
-          {contacts.map((c) => {
-            const isPicked = picked.has(c.aregolandId);
-            return (
-              <li key={c.aregolandId}>
-                <button
-                  onClick={() => togglePick(c.aregolandId)}
-                  className="w-full px-4 py-3 flex items-center gap-3 hover:bg-gray-800/60 text-left transition-colors"
-                >
-                  <div className="shrink-0 w-10 h-10 rounded-full overflow-hidden bg-gradient-to-br from-blue-600 to-blue-400 flex items-center justify-center">
-                    <span className="text-xs font-bold text-white select-none">{getInitials(c.displayName)}</span>
-                  </div>
-                  <p className="text-sm font-medium text-white truncate flex-1">{c.displayName}</p>
-                  <span className={`shrink-0 w-5 h-5 rounded-md border-2 ${isPicked ? "bg-blue-600 border-blue-600" : "border-gray-600"} flex items-center justify-center transition-colors`}>
-                    {isPicked && <Check size={12} className="text-white" />}
-                  </span>
-                </button>
-              </li>
-            );
-          })}
-        </ul>
-        <footer className="px-4 py-3 border-t border-gray-800 flex gap-2">
-          <Button variant="secondary" onClick={onClose} className="flex-1">
-            {t("common.cancel")}
-          </Button>
-          <Button onClick={handleCreate} disabled={!name.trim()} className="flex-1">
-            {t("menschen.newGroup.create")}
-          </Button>
-        </footer>
+    <AdaptiveSheet
+      open={open}
+      onClose={onClose}
+      size="lg"
+      padding="none"
+      className="flex flex-col overflow-hidden"
+      ariaLabel={t("menschen.newGroup.title") as string}
+    >
+      <header className="px-4 py-3 flex items-center justify-between border-b border-gray-800">
+        <DialogTitle className="text-base font-bold text-white">{t("menschen.newGroup.title")}</DialogTitle>
+        <Button variant="ghost" size="icon" onClick={onClose} className="text-gray-400" aria-label={t("common.close")}>
+          <X size={20} aria-hidden="true" />
+        </Button>
+      </header>
+      <div className="px-4 py-3 border-b border-gray-800">
+        <label htmlFor={nameInputId} className="text-xs font-semibold text-gray-400 uppercase tracking-wider">
+          {t("menschen.newGroup.nameLabel")}
+        </label>
+        <input
+          id={nameInputId}
+          value={name}
+          onChange={(e) => setName(e.target.value)}
+          placeholder={t("menschen.newGroup.namePlaceholder")}
+          maxLength={40}
+          autoFocus
+          className="mt-1 w-full px-3 py-2 text-sm bg-gray-800 border border-gray-700 focus:border-blue-500 outline-none rounded-xl text-white"
+        />
       </div>
-    </div>
+      <div className="px-4 py-2 border-b border-gray-800">
+        <p className="text-xs font-semibold text-gray-400 uppercase tracking-wider">
+          {t("menschen.newGroup.membersLabel", { n: picked.size })}
+        </p>
+      </div>
+      <ul className="flex-1 overflow-y-auto divide-y divide-gray-800/60">
+        {contacts.length === 0 && (
+          <li className="px-4 py-8 text-center text-sm text-gray-500">
+            {t("menschen.newGroup.noContacts")}
+          </li>
+        )}
+        {contacts.map((c) => {
+          const isPicked = picked.has(c.aregolandId);
+          return (
+            <li key={c.aregolandId}>
+              <button
+                onClick={() => togglePick(c.aregolandId)}
+                aria-pressed={isPicked}
+                className="w-full min-h-[44px] px-4 py-3 flex items-center gap-3 hover:bg-gray-800/60 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+              >
+                <div className="shrink-0 w-10 h-10 rounded-full overflow-hidden bg-gradient-to-br from-blue-600 to-blue-400 flex items-center justify-center">
+                  <span className="text-xs font-bold text-white select-none">{getInitials(c.displayName)}</span>
+                </div>
+                <p className="text-sm font-medium text-white truncate flex-1">{c.displayName}</p>
+                <span className={`shrink-0 w-5 h-5 rounded-md border-2 ${isPicked ? "bg-blue-600 border-blue-600" : "border-gray-600"} flex items-center justify-center transition-colors`}>
+                  {isPicked && <Check size={12} className="text-white" aria-hidden="true" />}
+                </span>
+              </button>
+            </li>
+          );
+        })}
+      </ul>
+      <footer className="px-4 py-3 border-t border-gray-800 flex gap-2">
+        <Button variant="secondary" onClick={onClose} className="flex-1">
+          {t("common.cancel")}
+        </Button>
+        <Button onClick={handleCreate} disabled={!name.trim()} className="flex-1">
+          {t("menschen.newGroup.create")}
+        </Button>
+      </footer>
+    </AdaptiveSheet>
   );
 }
