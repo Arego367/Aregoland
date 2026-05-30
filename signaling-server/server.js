@@ -15843,11 +15843,21 @@ const server = createServer(async (req, res) => {
         [parent_id, child_id, ('approve_contact:' + contact_aregoland_id).slice(0, 100), 'contact_approval', now]
       );
       const auditId = db.exec(`SELECT last_insert_rowid()`)[0].values[0][0];
-      // Zustellung ans Kind: WS oder Offline-Queue
+      // Zustellung ans Kind: WS oder Offline-Queue.
+      // 297: Die Verwalter-Signatur (parent_id + signature + timestamp) wird ans
+      // Kind-Gerät durchgereicht. Das Kind prüft sie gegen den Public-Key seines
+      // Verwalters, bevor es den Kontakt als genehmigt markiert — der offene
+      // Inbox-WS-Relay authentifiziert den Absender nicht, also ist die
+      // Signatur die einzige Echtheitsgarantie am Kind-Gerät. dataToVerify am
+      // Kind = child_id + 'approve_contact' + contact_aregoland_id + timestamp.
       const contactPayload = JSON.stringify({
         contact_aregoland_id,
         contact_display_name: contact_display_name ?? '',
         contact_public_key_jwk: contact_public_key_jwk ?? null,
+        parent_id,
+        child_id,
+        signature,
+        timestamp,
       });
       const notify = JSON.stringify({
         type: 'child_contact_approved',
@@ -15856,6 +15866,8 @@ const server = createServer(async (req, res) => {
         contact_aregoland_id,
         contact_display_name: contact_display_name ?? '',
         contact_public_key_jwk: contact_public_key_jwk ?? null,
+        signature,
+        timestamp,
       });
       let delivered = false;
       const kindSockets = onlineUsers.get(child_id);

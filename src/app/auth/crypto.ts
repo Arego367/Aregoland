@@ -136,6 +136,114 @@ export async function verifyData(
   }
 }
 
+/**
+ * Verifiziert eine `signData`-Signatur in JEDEM der drei Identitäts-Formate
+ * (Software-JWK, Android-Keystore = raw IEEE-P1363, WebAuthn = `WA1:`-Hülle)
+ * gegen einen Public-Key-JWK. Spiegelbild des Server-Verifizierers
+ * `verifyEcdsaSignatureWithJwk` (signaling-server/server.js).
+ *
+ * Anders als `verifyData` akzeptiert dies bewusst auch WebAuthn-Signaturen —
+ * nötig für Aufgabe 297: das Kind-Gerät prüft die Verwalter-Freigabe eines
+ * Kontakts (`child_contact_approved`), und der Verwalter kann mit einem
+ * Hardware-Schlüssel (WebAuthn) signiert haben. Würde WA1 hier abgelehnt,
+ * fielen Freigaben solcher Verwalter durch.
+ */
+export async function verifyAnyIdentitySignature(
+  publicKeyJwk: JsonWebKey,
+  signature: string,
+  data: string,
+): Promise<boolean> {
+  if (!crypto?.subtle || typeof signature !== "string") return false;
+  try {
+    const publicKey = await crypto.subtle.importKey(
+      "jwk", publicKeyJwk, KEY_ALGO, false, ["verify"],
+    );
+    if (signature.startsWith(SIGNATURE_PREFIX_WEBAUTHN)) {
+      return verifyWebAuthnAssertion(publicKey, signature.slice(SIGNATURE_PREFIX_WEBAUTHN.length), data);
+    }
+    const sig = Uint8Array.from(atob(signature), (c) => c.charCodeAt(0));
+    const encoded = new TextEncoder().encode(data);
+    return crypto.subtle.verify(
+      { name: "ECDSA", hash: "SHA-256" }, publicKey, sig as BufferSource, encoded,
+    );
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Verifiziert eine WebAuthn-Assertion-Hülle (`WA1:`-Body) gegen einen bereits
+ * importierten Public-Key. Portierung von `verifyWebAuthnAssertion` aus
+ * signaling-server/server.js: die `challenge` aus clientDataJSON MUSS
+ * SHA-256(data) sein (Replay-/Bind-Schutz), und die DER-Signatur wird über
+ * `authenticatorData || sha256(clientDataJSON)` geprüft.
+ */
+async function verifyWebAuthnAssertion(
+  publicKey: CryptoKey,
+  payloadB64Url: string,
+  data: string,
+): Promise<boolean> {
+  try {
+    const payload = JSON.parse(new TextDecoder().decode(base64UrlToBuffer(payloadB64Url)));
+    if (!payload || typeof payload.s !== "string" || typeof payload.a !== "string" || typeof payload.c !== "string") {
+      return false;
+    }
+    const sigDer = base64UrlToBuffer(payload.s);
+    const authData = base64UrlToBuffer(payload.a);
+    const clientDataJSON = base64UrlToBuffer(payload.c);
+
+    const clientData = JSON.parse(new TextDecoder().decode(clientDataJSON));
+    if (clientData.type !== "webauthn.get") return false;
+    const expectedChallenge = new Uint8Array(
+      await crypto.subtle.digest("SHA-256", new TextEncoder().encode(data)),
+    );
+    const challengeBytes = base64UrlToBuffer(clientData.challenge);
+    if (!buffersEqual(challengeBytes, expectedChallenge)) return false;
+
+    const cdHash = new Uint8Array(await crypto.subtle.digest("SHA-256", clientDataJSON as BufferSource));
+    const signed = new Uint8Array(authData.length + cdHash.length);
+    signed.set(authData, 0);
+    signed.set(cdHash, authData.length);
+    const sigRaw = derToRawSignatureP256(sigDer);
+    if (!sigRaw) return false;
+    return crypto.subtle.verify(
+      { name: "ECDSA", hash: "SHA-256" }, publicKey, sigRaw as BufferSource, signed as BufferSource,
+    );
+  } catch {
+    return false;
+  }
+}
+
+function buffersEqual(a: Uint8Array, b: Uint8Array): boolean {
+  if (a.length !== b.length) return false;
+  let diff = 0;
+  for (let i = 0; i < a.length; i++) diff |= a[i] ^ b[i];
+  return diff === 0;
+}
+
+/** DER → IEEE P1363 (raw 64 Bytes r||s) für ECDSA P-256. Spiegelbild Server. */
+function derToRawSignatureP256(der: Uint8Array): Uint8Array | null {
+  if (der[0] !== 0x30) return null;
+  let offset = 2;
+  if (der[1] & 0x80) offset = 2 + (der[1] & 0x7f);
+  if (der[offset] !== 0x02) return null;
+  const rLen = der[offset + 1];
+  const rStart = offset + 2;
+  let r = der.slice(rStart, rStart + rLen);
+  if (r[0] === 0x00 && r.length > 32) r = r.slice(r.length - 32);
+  offset = rStart + rLen;
+  if (der[offset] !== 0x02) return null;
+  const sLen = der[offset + 1];
+  const sStart = offset + 2;
+  let s = der.slice(sStart, sStart + sLen);
+  if (s[0] === 0x00 && s.length > 32) s = s.slice(s.length - 32);
+  if (r.length > 32 || s.length > 32) return null;
+  const out = new Uint8Array(64);
+  out.set(r, 32 - r.length);
+  out.set(s, 64 - s.length);
+  return out;
+}
+
 // ── 1175c: AES-GCM-256 Sender Keys für Raum-Channel-E2E ──────────────────────
 //
 // Symmetrischer Group-Encryption-Layer. Jedes Raum-Mitglied erzeugt einen

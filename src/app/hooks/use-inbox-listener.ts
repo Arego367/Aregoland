@@ -298,7 +298,7 @@ export function useInboxListener(args: InboxListenerArgs) {
                       if (entry.kategorie === 'contact_approved' && typeof entry.payload_encrypted === 'string' && entry.payload_encrypted) {
                         try {
                           const parsed = JSON.parse(entry.payload_encrypted);
-                          child.applyApprovedContact(parsed);
+                          void child.applyApprovedContact(parsed);
                         } catch { /* ignore */ }
                       } else if (typeof entry.payload_encrypted === 'string' && entry.payload_encrypted) {
                         // Aufgabe 80/1083: Sprache, Start-Bildschirm, Benachrichtigungen,
@@ -1094,6 +1094,12 @@ export function useInboxListener(args: InboxListenerArgs) {
         }
 
         if (msg.type !== 'contact_reverse' || typeof msg.payload !== 'string') return;
+        // FSK-Hardlock (4.9 / 297): contact_reverse an ein Kind-Konto wird
+        // verworfen. Ein gelocktes Kind gewinnt Kontakte ausschließlich über
+        // den signaturgeprüften Verwalter-Freigabe-Pfad (child_contact_approved)
+        // bzw. den Familien-Sync beim auth_ok — nie über eine vom offenen
+        // Inbox-WS-Relay eingespielte Peer-Nachricht.
+        if (isChildLocked()) { console.warn('[297] contact_reverse an Kind-Konto verworfen'); return; }
         console.log('[App] contact_reverse empfangen via Inbox-WS');
         const p = decodePayload(msg.payload);
         if (!p || p.exp < Date.now()) { console.warn('[App] contact_reverse ungültig oder abgelaufen'); return; }

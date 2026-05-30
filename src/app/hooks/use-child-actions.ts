@@ -1,10 +1,31 @@
 import { saveContact, loadContacts } from "@/app/auth/contacts";
 import { createSharePayload, deriveRoomId, encodePayload } from "@/app/auth/share";
-import { loadIdentity, setKindStatus, type UserIdentity } from "@/app/auth/identity";
+import { getVerwalter, loadIdentity, setKindStatus, type UserIdentity } from "@/app/auth/identity";
+import { verifyAnyIdentitySignature } from "@/app/auth/crypto";
 import { savePersistedChat, loadPersistedChats, type ContactStatus } from "@/app/lib/chats";
 import { markVerwalterApproved } from "@/app/lib/child-lock";
 import type { P2PManager } from "@/app/lib/p2p-manager";
 import { applyGuardianSetting, childSettingToastText } from "@/app/lib/guardian-settings";
+
+/**
+ * 297: Holt den Public-Key eines Verwalters für die Signaturprüfung. Zuerst
+ * lokal aus den Kontakten (Verwalter wird beim auth_ok als Familien-Kontakt
+ * synchronisiert), sonst aus dem Server-Verzeichnis als Rückfall.
+ */
+async function resolveGuardianPublicKey(guardianId: string): Promise<JsonWebKey | null> {
+  const local = loadContacts().find((c) => c.aregolandId === guardianId);
+  if (local?.publicKeyJwk) return local.publicKeyJwk;
+  try {
+    const res = await fetch(`/directory/public-key?aregoland_id=${encodeURIComponent(guardianId)}`);
+    if (!res.ok) return null;
+    const data = await res.json();
+    return data?.public_key_jwk && typeof data.public_key_jwk === "object"
+      ? (data.public_key_jwk as JsonWebKey)
+      : null;
+  } catch {
+    return null;
+  }
+}
 
 /**
  * Pure DOM-toast helpers used by child_* WS branches. Built via
@@ -42,7 +63,11 @@ export interface ChildActionHandlers {
     contact_aregoland_id?: unknown;
     contact_display_name?: unknown;
     contact_public_key_jwk?: unknown;
-  }) => void;
+    parent_id?: unknown;
+    child_id?: unknown;
+    signature?: unknown;
+    timestamp?: unknown;
+  }) => Promise<boolean>;
   handleChildLinked: (msg: any) => void;
   handleChildActionRequest: (msg: any, ws: WebSocket) => void;
   handleChildActionResponse: (msg: any) => void;
@@ -69,10 +94,47 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
   // landen hier. Wir speichern den Kontakt lokal, markieren ihn als guardian-approved
   // (sonst filtert der 4.9-Hardlock ihn raus), legen einen PersistedChat an und
   // verbinden den P2P-Room.
-  const applyApprovedContact: ChildActionHandlers['applyApprovedContact'] = (payload) => {
-    if (!identity) return;
+  //
+  // 297: Vorher prüfen wir die Verwalter-Signatur. Der offene Inbox-WS-Relay
+  // authentifiziert den Absender nicht — ein Fremder kann ohne Login eine
+  // gefälschte child_contact_approved-Nachricht direkt ans Kind-Gerät schicken.
+  // Ein Kontakt gilt darum NUR dann als genehmigt, wenn die Freigabe
+  // kryptografisch von einem tatsächlichen Verwalter des Kindes signiert ist
+  // (dieselbe ECDSA-Signatur, die der Server bei /child-settings/approve-contact
+  // prüft: child_id + 'approve_contact' + contact_aregoland_id + timestamp).
+  // Gibt true zurück, wenn der Kontakt akzeptiert wurde, sonst false.
+  const applyApprovedContact: ChildActionHandlers['applyApprovedContact'] = async (payload) => {
+    if (!identity) return false;
     const contactId = typeof payload.contact_aregoland_id === 'string' ? payload.contact_aregoland_id : null;
-    if (!contactId || contactId === identity.aregolandId) return;
+    if (!contactId || contactId === identity.aregolandId) return false;
+
+    // ── Echtheitsprüfung der Verwalter-Freigabe ──
+    const parentId = typeof payload.parent_id === 'string' ? payload.parent_id : null;
+    const signature = typeof payload.signature === 'string' ? payload.signature : null;
+    const timestamp = typeof payload.timestamp === 'string' ? payload.timestamp : null;
+    // child_id muss — wenn mitgeliefert — dieses Konto sein.
+    if (typeof payload.child_id === 'string' && payload.child_id !== identity.aregolandId) return false;
+    if (!parentId || !signature || !timestamp) {
+      console.warn('[297] child_contact_approved ohne Signatur verworfen');
+      return false;
+    }
+    // parent_id muss ein Verwalter dieses Kindes sein.
+    if (!getVerwalter().includes(parentId)) {
+      console.warn('[297] child_contact_approved von Nicht-Verwalter verworfen');
+      return false;
+    }
+    const guardianKey = await resolveGuardianPublicKey(parentId);
+    if (!guardianKey) {
+      console.warn('[297] Verwalter-Public-Key nicht auflösbar — Freigabe verworfen');
+      return false;
+    }
+    const dataToVerify = identity.aregolandId + 'approve_contact' + contactId + timestamp;
+    const valid = await verifyAnyIdentitySignature(guardianKey, signature, dataToVerify);
+    if (!valid) {
+      console.warn('[297] child_contact_approved mit ungültiger Signatur verworfen');
+      return false;
+    }
+
     const displayName = typeof payload.contact_display_name === 'string' && payload.contact_display_name
       ? payload.contact_display_name : contactId;
     const publicKeyJwk = (payload.contact_public_key_jwk && typeof payload.contact_public_key_jwk === 'object')
@@ -102,6 +164,7 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
     manager.connect(rid);
     setContactsVersion(v => v + 1);
     setChatListVersion(v => v + 1);
+    return true;
   };
 
   // Kind-Eltern-Verknuepfung — Toast anzeigen (Dedup: nur einmal pro child_id/parent_id)
@@ -348,11 +411,15 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
 
   // Kind: Verwalter hat fremden Kontakt genehmigt (1186e — Verwalter-Inbox-Approve-Flow)
   const handleChildContactApproved: ChildActionHandlers['handleChildContactApproved'] = (msg) => {
-    applyApprovedContact(msg);
-    showFlashToast(
-      `Dein Verwalter hat ${msg.contact_display_name || msg.contact_aregoland_id} als Kontakt freigegeben.`,
-      'green',
-    );
+    // 297: Erst übernehmen, wenn die Verwalter-Signatur geprüft ist — sonst
+    // (gefälschte/unsignierte Freigabe) keinen Toast und keine Übernahme.
+    void applyApprovedContact(msg).then((accepted) => {
+      if (!accepted) return;
+      showFlashToast(
+        `Dein Verwalter hat ${msg.contact_display_name || msg.contact_aregoland_id} als Kontakt freigegeben.`,
+        'green',
+      );
+    });
   };
 
   // Kind: Verwalter hat Einstellung geaendert (child_settings_update)
