@@ -16494,6 +16494,17 @@ const server = createServer(async (req, res) => {
       // Profil-Daten aus user_directory laden
       const dirRows = db.exec(`SELECT first_name, last_name, nickname, display_name FROM user_directory WHERE aregoland_id = ?`, [childId]);
       const dir = dirRows.length && dirRows[0].values.length ? dirRows[0].values[0] : ['', '', '', ''];
+      // Datensparsamkeit (285): Fall (c) — der Anfragende ist ein Kind, das nur
+      // den Namen seines Verwalters anzeigt. Dann ausschließlich die Namensfelder
+      // herausgeben, keine FSK-/guardian-/Anruf-Felder. Inhaber und Verwalter
+      // erhalten weiterhin den vollen Satz.
+      if (isTargetMyVerwalter) {
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({
+          firstName: dir[0] ?? '', lastName: dir[1] ?? '', displayName: dir[3] ?? '',
+        }));
+        return;
+      }
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({
         fsk_stufe,
