@@ -4,6 +4,7 @@ import { motion, AnimatePresence } from "motion/react";
 import { loadIdentity, createChildLinkPayload, decodeChildLinkPayload, setKindStatus, getSigningKey, buildWhoamiUrl, type LinkedChild } from "@/app/auth/identity";
 import { loadFsk, saveFsk, type FskStatus } from "@/app/auth/fsk";
 import { signData } from "@/app/auth/crypto";
+import { childLinkErrorMessage } from "@/app/lib/child-link-error";
 import { buildCallPermit, loadCallGrants, markGrantIssued, PERMIT_RENEW_AFTER_MS, approveContactForChild } from "@/app/lib/call-permits";
 import {
   loadPendingChildRequests,
@@ -229,14 +230,16 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
             setParentScanError(t('qrScreen.childLinkSelf'));
             return;
           }
-          setKindStatus(parentId);
-          const fskUpdate: FskStatus = { level: 0, verified: false, verifiedAt: null, method: null };
-          saveFsk(fskUpdate);
-          onFskUpdated?.();
+          // Seit dem Signatur-Gate (281) kann der Server die Verknüpfung
+          // ablehnen. Erst Server fragen, Ergebnis prüfen — der lokale
+          // Kind-Status + FSK-0-Abstufung werden ERST nach bestätigter
+          // Verknüpfung gesetzt, sonst verwaister Zustand (Aufgabe 316c,
+          // Befund Audit 99/3.2).
+          let resp: Response;
           try {
             const ts = new Date().toISOString();
             const sig = await signData(getSigningKey(identity!), childId + 'child_link' + parentId + ts);
-            const resp = await fetch('/child-link', {
+            resp = await fetch('/child-link', {
               method: 'POST',
               headers: { 'Content-Type': 'application/json' },
               body: JSON.stringify({
@@ -247,10 +250,25 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
                 timestamp: ts,
               }),
             });
-            if (!resp.ok) console.error('child-link fehlgeschlagen:', resp.status);
           } catch (err) {
             console.error('child-link Netzwerkfehler:', err);
+            setParentScanActive(false);
+            setParentScanError(t('qrScreen.childLinkNetworkError'));
+            return;
           }
+          if (!resp.ok) {
+            console.error('child-link fehlgeschlagen:', resp.status);
+            let errCode = "";
+            try { errCode = (await resp.json())?.error ?? ""; } catch { /* kein JSON-Body */ }
+            setParentScanActive(false);
+            setParentScanError(childLinkErrorMessage(t, resp.status, errCode));
+            return;
+          }
+          // Server hat bestätigt → jetzt lokal als Kind einrichten.
+          setKindStatus(parentId);
+          const fskUpdate: FskStatus = { level: 0, verified: false, verifiedAt: null, method: null };
+          saveFsk(fskUpdate);
+          onFskUpdated?.();
           setParentScanActive(false);
           setParentLinked(parentId);
         },

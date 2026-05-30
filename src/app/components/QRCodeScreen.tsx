@@ -13,6 +13,7 @@ import { createSharePayload, encodePayload, decodePayload, type ContactSharePayl
 import { saveContact, isNonceUsed, markNonceUsed, type StoredContact } from "@/app/auth/contacts";
 import { loadFsk, saveFsk, type FskStatus } from "@/app/auth/fsk";
 import { isChildLocked } from "@/app/lib/child-lock";
+import { childLinkErrorMessage } from "@/app/lib/child-link-error";
 import { Html5Qrcode } from "html5-qrcode";
 
 interface QRCodeScreenProps {
@@ -265,18 +266,17 @@ export default function QRCodeScreen({ onBack, initialMode = "display", onOpenPr
     setChildLinking(true);
     setScanError("");
     try {
-      setKindStatus(scanResult.parentId);
-      const fskUpdate: FskStatus = {
-        level: 0,
-        verified: false,
-        verifiedAt: null,
-        method: null,
-      };
-      saveFsk(fskUpdate);
+      // Seit dem Signatur-Gate (281) kann der Server die Verknüpfung ablehnen
+      // (ungültige Signatur, abgelaufener Zeitstempel, schon zwei Verwalter, …).
+      // Deshalb FIRST den Server fragen und das Ergebnis prüfen — der lokale
+      // Kind-Status + FSK-0-Abstufung werden ERST nach bestätigter Verknüpfung
+      // gesetzt. Sonst stuft sich das Kind lokal herab, ohne dass server-seitig
+      // ein Verwalter eingetragen ist (verwaister Zustand, Befund Audit 99/3.2).
+      const ts = new Date().toISOString();
+      const sig = await signData(getSigningKey(identity), identity.aregolandId + 'child_link' + scanResult.parentId + ts);
+      let res: Response;
       try {
-        const ts = new Date().toISOString();
-        const sig = await signData(getSigningKey(identity), identity.aregolandId + 'child_link' + scanResult.parentId + ts);
-        await fetch('/child-link', {
+        res = await fetch('/child-link', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
@@ -288,8 +288,25 @@ export default function QRCodeScreen({ onBack, initialMode = "display", onOpenPr
           }),
         });
       } catch {
-        // Server nicht erreichbar — lokaler Status bleibt gesetzt
+        // Server nicht erreichbar — Verknüpfung wurde NICHT angelegt.
+        setScanError(t('qrScreen.childLinkNetworkError'));
+        return;
       }
+      if (!res.ok) {
+        let errCode = "";
+        try { errCode = (await res.json())?.error ?? ""; } catch { /* kein JSON-Body */ }
+        setScanError(childLinkErrorMessage(t, res.status, errCode));
+        return;
+      }
+      // Server hat die Verknüpfung bestätigt → jetzt lokal als Kind einrichten.
+      setKindStatus(scanResult.parentId);
+      const fskUpdate: FskStatus = {
+        level: 0,
+        verified: false,
+        verifiedAt: null,
+        method: null,
+      };
+      saveFsk(fskUpdate);
       setChildLinked(true);
     } finally {
       setChildLinking(false);
