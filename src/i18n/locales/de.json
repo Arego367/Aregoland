@@ -2960,7 +2960,7 @@
     "menschenNotifMuted": "Stumm",
     "menschenNotifMutedDesc": "Aktivität wird gezeigt, aber das Haus wird in der Liste nicht hervorgehoben und es erscheint keine Ungelesen-Zahl. (Steuert nur diese Liste, keine Push-Hinweise.)",
     "menschenHideCalls": "Anruf-Knöpfe verbergen",
-    "menschenHideCallsDesc": "In der Menschen-Liste und in der Mitglieder-Anzeige dieses Hauses werden keine Anruf+Video-Knöpfe gezeigt. Anrufen geht weiter über den Detail-Bildschirm.",
+    "menschenHideCallsDesc": "In der Menschen-Liste werden für Mitglieder dieses Hauses keine Anruf+Video-Knöpfe gezeigt. Anrufen geht weiter über den Detail-Bildschirm.",
     "menschenChildMode": "Mein Kind hier mit drin",
     "menschenChildModeDesc": "Markiert dieses Haus als Schutz-Haus für mein Kind — andere Mitglieder können das Kind nicht direkt antippen, sondern werden zum Verwalter geleitet.",
     "selfExcludeChannel": "Mich aus diesem Kanal ausschließen",
