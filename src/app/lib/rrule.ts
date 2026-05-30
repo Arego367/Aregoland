@@ -94,28 +94,62 @@ function parseDateStr(s: string): Date {
   return new Date(y, m - 1, d);
 }
 
-function addToDate(d: Date, freq: RecurrenceFreq, interval: number): Date {
-  const next = new Date(d);
+/** Number of days in a given month (month: 0=Jan..11=Dec). */
+function daysInMonth(year: number, month: number): number {
+  return new Date(year, month + 1, 0).getDate();
+}
+
+/**
+ * The n-th candidate occurrence of a series, anchored at `start` (n=0 → start).
+ *
+ * Always computed from the anchor (never incrementally) so day-of-month never
+ * drifts. For MONTHLY/YEARLY a candidate whose day-of-month does not exist in
+ * the target month is skipped per RFC 5545 (returns null) — e.g. monthly from
+ * the 31st skips February/April/…, yearly from 29 Feb skips non-leap years.
+ * DAILY/WEEKLY never overflow and never return null.
+ */
+function nthOccurrence(start: Date, freq: RecurrenceFreq, interval: number, n: number): Date | null {
+  if (n === 0) return new Date(start);
   switch (freq) {
-    case "DAILY":
-      next.setDate(next.getDate() + interval);
-      break;
-    case "WEEKLY":
-      next.setDate(next.getDate() + 7 * interval);
-      break;
-    case "MONTHLY":
-      next.setMonth(next.getMonth() + interval);
-      break;
-    case "YEARLY":
-      next.setFullYear(next.getFullYear() + interval);
-      break;
+    case "DAILY": {
+      const d = new Date(start);
+      d.setDate(start.getDate() + interval * n);
+      return d;
+    }
+    case "WEEKLY": {
+      const d = new Date(start);
+      d.setDate(start.getDate() + 7 * interval * n);
+      return d;
+    }
+    case "MONTHLY": {
+      const totalMonths = start.getFullYear() * 12 + start.getMonth() + interval * n;
+      const year = Math.floor(totalMonths / 12);
+      const month = totalMonths % 12;
+      const day = start.getDate();
+      if (day > daysInMonth(year, month)) return null; // no such day → skip
+      return new Date(year, month, day);
+    }
+    case "YEARLY": {
+      const year = start.getFullYear() + interval * n;
+      const month = start.getMonth();
+      const day = start.getDate();
+      if (day > daysInMonth(year, month)) return null; // e.g. 29 Feb in non-leap → skip
+      return new Date(year, month, day);
+    }
   }
-  return next;
 }
 
 const BYDAY_TO_JS_DOW: Record<string, number> = {
   SU: 0, MO: 1, TU: 2, WE: 3, TH: 4, FR: 5, SA: 6,
 };
+
+/**
+ * Runaway-loop backstop for expansion when there is no COUNT and no UNTIL.
+ * Normal termination is rangeEnd; this only guards against a pathological
+ * rangeEnd far in the future. Sized well above any realistic view window
+ * (covers daily expansion across centuries).
+ */
+const STEP_SAFETY_CAP = 100_000;
 
 /** Start of ISO week (Monday) for a given date, time normalized to 00:00. */
 function startOfIsoWeek(d: Date): Date {
@@ -130,7 +164,12 @@ function startOfIsoWeek(d: Date): Date {
 /**
  * Expand a recurring event into occurrence dates within [rangeStart, rangeEnd].
  * Returns an array of YYYY-MM-DD strings (excluding exdates).
- * Caps expansion at 400 occurrences for safety.
+ *
+ * COUNT (when present) is the real series limit and is honoured from the series
+ * start. Without COUNT the expansion is bounded by rangeEnd, so the result never
+ * depends on how far in the past the series started — a daily series that began
+ * years ago still shows up in any current window. STEP_SAFETY_CAP is only a
+ * runaway-loop backstop, far above any realistic window.
  *
  * BYDAY (FREQ=WEEKLY only): generates one occurrence per listed weekday in each
  * eligible week. INTERVAL gates eligible weeks (interval=2 → every second week,
@@ -152,7 +191,6 @@ export function expandRecurrence(
   const rangeEndDate = parseDateStr(rangeEnd);
   const start = parseDateStr(startDate);
   const untilDate = parsed.until ? parseDateStr(parsed.until) : null;
-  const maxOccurrences = parsed.count ?? 400;
 
   // BYDAY expansion path (FREQ=WEEKLY with at least one valid weekday code).
   if (parsed.freq === "WEEKLY" && parsed.byday && parsed.byday.length > 0) {
@@ -164,10 +202,12 @@ export function expandRecurrence(
     if (byDows.length > 0) {
       const results: string[] = [];
       const startWeek = startOfIsoWeek(start);
-      const safetyWeekCap = (parsed.count ?? 400) * parsed.interval + 520;
+      // COUNT counts occurrences from the series start across all weekdays in
+      // chronological order; without COUNT, rangeEnd terminates the loop.
       let weekIdx = 0;
-      let count = 0;
-      while (count < maxOccurrences && weekIdx <= safetyWeekCap) {
+      let occurrences = 0;
+      while (weekIdx <= STEP_SAFETY_CAP) {
+        if (parsed.count !== undefined && occurrences >= parsed.count) break;
         const weekStart = new Date(startWeek);
         weekStart.setDate(startWeek.getDate() + 7 * weekIdx);
         if (weekStart > rangeEndDate) break;
@@ -179,10 +219,10 @@ export function expandRecurrence(
             if (d < start) continue; // before the original start date
             if (untilDate && d > untilDate) return results;
             if (d > rangeEndDate) break;
-            count++;
+            if (parsed.count !== undefined && occurrences >= parsed.count) break;
+            occurrences++;
             const ds = toDateStr(d);
             if (d >= rangeStartDate && !exSet.has(ds)) results.push(ds);
-            if (count >= maxOccurrences) break;
           }
         }
         weekIdx++;
@@ -193,20 +233,20 @@ export function expandRecurrence(
 
   // Default expansion (no BYDAY, or non-weekly freq).
   const results: string[] = [];
-  let current = start;
-  let count = 0;
+  let occurrences = 0; // valid occurrences from the series start (for COUNT)
 
-  while (count < maxOccurrences) {
+  for (let step = 0; step < STEP_SAFETY_CAP; step++) {
+    if (parsed.count !== undefined && occurrences >= parsed.count) break;
+    const current = nthOccurrence(start, parsed.freq, parsed.interval, step);
+    if (current === null) continue; // non-existent date (e.g. 31st of a short month) → skip
     if (untilDate && current > untilDate) break;
     if (current > rangeEndDate) break;
 
+    occurrences++;
     const ds = toDateStr(current);
     if (current >= rangeStartDate && !exSet.has(ds)) {
       results.push(ds);
     }
-
-    count++;
-    current = addToDate(current, parsed.freq, parsed.interval);
   }
 
   return results;
