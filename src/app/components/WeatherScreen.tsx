@@ -449,6 +449,14 @@ export default function WeatherScreen({
             <p className="text-6xl mb-4" aria-hidden="true">🌤️</p>
             <h2 className="text-xl font-bold text-gray-100 mb-2">{t('weather.empty.title')}</h2>
             <p className="text-sm text-gray-400 mb-6 leading-relaxed">{t('weather.empty.body')}</p>
+            {error && (
+              <div
+                role="alert"
+                className="mb-6 rounded-xl border border-red-500/30 bg-red-500/10 px-4 py-3 text-sm text-red-200 text-left"
+              >
+                {error}
+              </div>
+            )}
             <div className="space-y-2">
               <Button onClick={() => openSearch('home')} block>
                 <Home size={18} aria-hidden="true" />
