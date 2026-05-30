@@ -11,7 +11,7 @@ import {
   type SigningKey,
 } from "./crypto";
 import { initFsk, loadFsk, saveFsk, type FskStatus } from "./fsk";
-import { getShellInfo } from "@/app/lib/native/bridge";
+import { getShellInfo, nativeDeleteHardwareKey } from "@/app/lib/native/bridge";
 
 /**
  * Sicherheitslevel des Hardware-Schlüssels (Aufgabe 1074b). Lowercased Variante
@@ -185,6 +185,62 @@ export type CreateIdentityOptions = {
   hardware?: boolean;
 };
 
+/**
+ * Aufgabe 316e: Maximale Anzahl frischer Schlüsselpaare, die bei einer
+ * Aregoland-ID-Kollision (Geburtstagsparadoxon, Audit 98/3.1) erzeugt werden.
+ * Eine echte Kollision ist extrem selten — mehr als ein paar Treffer in Folge
+ * deutet auf einen Server-Fehler hin, nicht auf echte Kollisionen. Dann wird
+ * ohne Block fortgefahren (der server-seitige Anker-Schutz aus 283 greift).
+ */
+const ID_COLLISION_MAX_ATTEMPTS = 5;
+
+/**
+ * Aufgabe 316e: Fragt den Server, ob eine Aregoland-ID bereits vergeben ist
+ * (verankerter Schlüssel, Konto, Verzeichnis-Eintrag oder gelöscht). Server-
+ * Fehler/Unerreichbarkeit → false: offline lieber anlegen als blockieren — eine
+ * echte Kollision fängt der Anker-Schutz (283) später server-seitig ab.
+ */
+async function isAregolandIdTaken(aregolandId: string): Promise<boolean> {
+  try {
+    const resp = await fetch(`/identity/id-taken?aregoland_id=${encodeURIComponent(aregolandId)}`);
+    if (!resp.ok) return false;
+    const data = await resp.json();
+    return data?.taken === true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Aufgabe 316e: Erzeugt ein Software-Schlüsselpaar samt Aregoland-ID und prüft
+ * die ID gegen bereits vergebene IDs. Bei Kollision wird ein frisches Paar
+ * erzeugt (bis ID_COLLISION_MAX_ATTEMPTS). Die ID ist nur ein 48-Bit-Finger-
+ * abdruck des Public-Keys; ohne diese Prüfung könnten zwei Nutzer dieselbe ID
+ * tragen. Greift nur für den Software-Pfad — Hardware-Schlüssel (WebAuthn/
+ * Android-Keystore) lassen sich nicht ohne Nutzer-Interaktion neu würfeln; dort
+ * ist eine Kollision pro Einzel-Anlage zudem vernachlässigbar.
+ */
+async function generateCollisionFreeSoftwareIdentity(): Promise<{
+  aregolandId: string;
+  publicKeyJwk: JsonWebKey;
+  privateKeyJwk: JsonWebKey;
+}> {
+  for (let attempt = 1; attempt <= ID_COLLISION_MAX_ATTEMPTS; attempt++) {
+    const keyPair = await generateIdentityKeyPair();
+    const aregolandId = await deriveAregolandId(keyPair.publicKey);
+    const { publicKeyJwk, privateKeyJwk } = await exportKeyPairAsJWK(keyPair);
+    if (attempt === ID_COLLISION_MAX_ATTEMPTS || !(await isAregolandIdTaken(aregolandId))) {
+      if (attempt > 1) {
+        console.warn(`generateCollisionFreeSoftwareIdentity: Kollision aufgelöst nach ${attempt} Versuch(en)`);
+      }
+      return { aregolandId, publicKeyJwk, privateKeyJwk };
+    }
+    console.warn(`generateCollisionFreeSoftwareIdentity: Aregoland-ID-Kollision (${aregolandId}), Versuch ${attempt} — neu erzeugen`);
+  }
+  // Unerreichbar (Schleife liefert beim letzten Versuch), nur für den Type-Checker.
+  throw new Error('id_collision_unreachable');
+}
+
 /** Erstellt eine neue Identität, speichert sie lokal und gibt sie zurück. */
 export async function createIdentity(
   displayName: string,
@@ -200,9 +256,8 @@ export async function createIdentity(
     return createIdentityWebAuthn(displayName);
   }
 
-  const keyPair = await generateIdentityKeyPair();
-  const aregolandId = await deriveAregolandId(keyPair.publicKey);
-  const { publicKeyJwk, privateKeyJwk } = await exportKeyPairAsJWK(keyPair);
+  // Aufgabe 316e: Kollisionsfreie ID erzeugen (Geburtstagsparadoxon, Audit 98/3.1).
+  const { aregolandId, publicKeyJwk, privateKeyJwk } = await generateCollisionFreeSoftwareIdentity();
 
   const identity: UserIdentity = {
     aregolandId,
@@ -337,9 +392,8 @@ export async function createChildIdentity(
   parentId: string,
   fsk: 0 | 6 | 12 | 16 | 18 = 0
 ): Promise<UserIdentity & { accountType: 'child'; parentId: string; fsk: number }> {
-  const keyPair = await generateIdentityKeyPair();
-  const aregolandId = await deriveAregolandId(keyPair.publicKey);
-  const { publicKeyJwk, privateKeyJwk } = await exportKeyPairAsJWK(keyPair);
+  // Aufgabe 316e: Kollisionsfreie ID erzeugen (Geburtstagsparadoxon, Audit 98/3.1).
+  const { aregolandId, publicKeyJwk, privateKeyJwk } = await generateCollisionFreeSoftwareIdentity();
 
   const identity = {
     aregolandId,
@@ -397,7 +451,7 @@ export async function registerEudiHash(hash: string): Promise<void> {
       // Aufgabe 289: Eigentümer-Nachweis mitschicken. public_key_jwk deckt den
       // Erst-Eintrag ab, wo die ID noch nicht im Verzeichnis steht.
       const { signature, timestamp } = await signEudiRegistration(identity, normalized);
-      await fetch('/eudi/register', {
+      const resp = await fetch('/eudi/register', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -413,6 +467,17 @@ export async function registerEudiHash(hash: string): Promise<void> {
           ...(pendingAttestation ? { attestation: pendingAttestation } : {}),
         }),
       });
+      // Aufgabe 316d: Server-Antwort prüfen, statt jede Antwort als Erfolg zu
+      // werten. Eine Ablehnung (z.B. Hash bereits vergeben / Tombstone) wird so
+      // nicht stillschweigend als erfolgreiche Registrierung behandelt — wichtig,
+      // sobald ein echtes EUDI-Wallet serverseitig gebunden wird. Heute bleibt der
+      // Hash lokal gespeichert und wird beim nächsten Heartbeat erneut angeboten.
+      if (!resp.ok) {
+        // Bewusst kein Rollback: der lokale Stand bleibt erhalten (Offline-
+        // Toleranz) und wird beim nächsten Heartbeat erneut angeboten — nur
+        // ohne Erfolgs-Annahme. Sichtbar machen für späteren echten Wallet-Bind.
+        console.warn(`registerEudiHash: server rejected /eudi/register (HTTP ${resp.status})`);
+      }
     } catch {
       // Server nicht erreichbar — Hash ist lokal gespeichert, wird beim nächsten Heartbeat synchronisiert
     }
@@ -670,9 +735,8 @@ export async function addThisDeviceToEudi(
     };
     attestation = cred.attestationObject;
   } else {
-    const keyPair = await generateIdentityKeyPair();
-    const aregolandId = await deriveAregolandId(keyPair.publicKey);
-    const { publicKeyJwk, privateKeyJwk } = await exportKeyPairAsJWK(keyPair);
+    // Aufgabe 316e: Kollisionsfreie ID erzeugen (Geburtstagsparadoxon, Audit 98/3.1).
+    const { aregolandId, publicKeyJwk, privateKeyJwk } = await generateCollisionFreeSoftwareIdentity();
     identity = {
       aregolandId,
       displayName: displayName || aregolandId,
@@ -709,6 +773,13 @@ export async function addThisDeviceToEudi(
   if (!resp.ok) {
     // Lokal wieder entfernen, damit Welcome-Flow nicht hängen bleibt
     localStorage.removeItem(STORAGE_KEY);
+    // Aufgabe 316d: den frisch erzeugten Hardware-Schlüssel nicht verwaisen lassen.
+    // Der Android-Keystore-Schlüssel lässt sich gezielt über seinen Alias löschen;
+    // ein WebAuthn-Credential verwaltet die Plattform selbst (keine Lösch-API) und
+    // bleibt ungenutzt liegen — harmlos, aber nicht entfernbar.
+    if (identity.keyType === 'android-keystore' && identity.keystoreAlias) {
+      nativeDeleteHardwareKey(identity.keystoreAlias);
+    }
     throw new Error('identity_link_failed');
   }
   applyRecoverState(normalized, existing, identity);

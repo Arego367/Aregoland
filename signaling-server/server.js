@@ -16924,6 +16924,46 @@ const server = createServer(async (req, res) => {
     return;
   }
 
+  // ── Aufgabe 316e: GET /identity/id-taken?aregoland_id=… ──────────────────
+  // Kollisionsprüfung bei der Konto-Erstellung. Die Aregoland-ID ist nur ein
+  // 48-Bit-Fingerabdruck des Public-Keys (Audit 98/3.1, Geburtstagsparadoxon):
+  // bei vielen Nutzern können zwei verschieden erzeugte Schlüsselpaare denselben
+  // ID-Hash ergeben. Der Client würfelt eine frische ID lokal und fragt hier, ob
+  // sie schon vergeben ist — bei `taken:true` erzeugt er ein neues Schlüsselpaar.
+  // (Die größere Entropie-Erhöhung der ID selbst ist separat, verwandt mit 283.)
+  // „Vergeben" = die ID steckt in einer der autoritativen Quellen: verankerter
+  // Schlüssel (identity_key_anchors, permanent), Konto (user_auth), aktiver
+  // Verzeichnis-Eintrag (user_directory) oder gelöscht/tombstoned. Eine
+  // frisch erzeugte ID trifft auf keine dieser Quellen, außer es ist eine echte
+  // Kollision mit einer fremden Identität.
+  if (req.method === 'GET' && req.url?.startsWith('/identity/id-taken')) {
+    try {
+      const params = new URL(req.url, `http://${req.headers.host}`).searchParams;
+      const id = (params.get('aregoland_id') ?? '').trim();
+      if (!id) {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'aregoland_id_required' }));
+        return;
+      }
+      const hits = (sql) => {
+        const rows = db.exec(sql, [id]);
+        return !!(rows.length && rows[0].values.length);
+      };
+      const taken =
+        hits(`SELECT 1 FROM identity_key_anchors WHERE aregoland_id = ? LIMIT 1`) ||
+        hits(`SELECT 1 FROM user_auth WHERE aregoland_id = ? LIMIT 1`) ||
+        hits(`SELECT 1 FROM user_directory WHERE aregoland_id = ? LIMIT 1`) ||
+        isAregolandIdTombstoned(id);
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ taken }));
+    } catch (err) {
+      console.error('[316e] /identity/id-taken:', err.message);
+      res.writeHead(500, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ error: 'failed' }));
+    }
+    return;
+  }
+
   // ── POST /identity/list — verknüpfte Geräte unter EUDI-Hash auflisten ────
   // Body: { eudi_hash }. Antwort enthält online-Flag pro Gerät — wird vom
   // DevicesTab/UI gepollt für die Geräte-Liste, leichter als /eudi/recover.

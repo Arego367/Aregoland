@@ -5,7 +5,6 @@ import {
   isBiometricEnabled,
   verifyPin,
   verifyBiometric,
-  markUnlocked,
   PIN_MIN_DIGITS,
 } from "@/app/auth/app-lock";
 import Button from "./Button";
@@ -57,7 +56,6 @@ export default function LockScreen({ onUnlock }: Props) {
     const ok = await verifyPin(candidate);
     setBusy(false);
     if (ok) {
-      markUnlocked();
       onUnlock();
     } else {
       setError("Falsche PIN.");

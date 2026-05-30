@@ -1194,8 +1194,9 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     setSupportResult(null);
     const text = trimmed || '(nur Screenshot)';
     const filesSnapshot = supportPendingFiles;
-    setSupportInput("");
-    setSupportPendingFiles([]);
+    // Eingabe NICHT vorab leeren: bei Lese-/Sende-Fehler (429, Netz, Screenshot)
+    // bleibt der getippte Text erhalten, sonst muss das Kind alles neu schreiben.
+    // Geleert wird erst nach bestätigtem Versand (res.ok).
 
     let screenshots: Array<{ filename: string; contentType: string; dataBase64: string }> = [];
     try {
@@ -1229,6 +1230,9 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
       });
       if (res.ok) {
         const data = await res.json();
+        // Erst jetzt — nach bestätigtem Versand — Eingabe und Anhänge leeren.
+        setSupportInput("");
+        setSupportPendingFiles([]);
         setSupportResult({
           kind: 'success',
           issueNumber: data.issue_number,

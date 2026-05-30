@@ -1,8 +1,9 @@
 /**
  * App-Sperre (Aufgabe 1258 Sub c).
  *
- * Rein lokaler Opt-in. Wer einschaltet, muss beim Cold-Start (und nach langer
- * Hintergrund-Zeit) bestätigen. Zwei Faktoren stehen einzeln zur Verfügung:
+ * Rein lokaler Opt-in. Wer einschaltet, muss beim Cold-Start bestätigen — eine
+ * reine Geräte-Hürde, kein Hintergrund-Relock. Zwei Faktoren stehen einzeln
+ * zur Verfügung:
  *
  *  • PIN — vom Nutzer gewählt (mindestens 4 Ziffern). Wird mit PBKDF2-SHA-256
  *    (200 000 Iterationen) gegen ein 16-Byte-Zufalls-Salt gehasht. Klartext
@@ -17,7 +18,6 @@
  *   aregoland_app_lock = {
  *     pin?: { saltB64, hashB64, iters },
  *     biometric?: { credentialIdB64 },
- *     lastUnlockMs: number,
  *   }
  *
  * Server-Beteiligung gibt es nicht — die Sperre ist eine reine Geräte-Hürde
@@ -33,7 +33,6 @@ const PIN_MIN_LENGTH = 4;
 export interface AppLockState {
   pin?: { saltB64: string; hashB64: string; iters: number };
   biometric?: { credentialIdB64: string };
-  lastUnlockMs: number;
 }
 
 function readState(): AppLockState | null {
@@ -146,13 +145,12 @@ export async function enablePin(pin: string): Promise<void> {
   }
   const salt = crypto.getRandomValues(new Uint8Array(16));
   const hash = await derivePinHash(pin, salt, PIN_ITERATIONS);
-  const current = readState() ?? { lastUnlockMs: Date.now() };
+  const current = readState() ?? {};
   current.pin = {
     saltB64: bytesToBase64(salt),
     hashB64: bytesToBase64(hash),
     iters: PIN_ITERATIONS,
   };
-  current.lastUnlockMs = Date.now();
   writeState(current);
 }
 
@@ -214,9 +212,8 @@ export async function enableBiometric(opts: {
   const cred = (await navigator.credentials.create({ publicKey })) as PublicKeyCredential | null;
   if (!cred) throw new Error("biometric_cancelled");
 
-  const current = readState() ?? { lastUnlockMs: Date.now() };
+  const current = readState() ?? {};
   current.biometric = { credentialIdB64: bufferToBase64Url(cred.rawId) };
-  current.lastUnlockMs = Date.now();
   writeState(current);
 }
 
@@ -248,20 +245,10 @@ export async function verifyBiometric(): Promise<boolean> {
     };
     const assertion = (await navigator.credentials.get({ publicKey })) as PublicKeyCredential | null;
     if (!assertion) return false;
-    markUnlocked();
     return true;
   } catch {
     return false;
   }
-}
-
-// ── Lock-Ablauf ────────────────────────────────────────────────────────────
-
-export function markUnlocked(): void {
-  const s = readState();
-  if (!s) return;
-  s.lastUnlockMs = Date.now();
-  writeState(s);
 }
 
 export const PIN_MIN_DIGITS = PIN_MIN_LENGTH;

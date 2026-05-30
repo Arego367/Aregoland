@@ -44,10 +44,14 @@ export default function NotificationsTab({ onBack, t, onOpenProfile, onOpenQRCod
   const child = isChildAccount();
 
   const toggleNotif = (key: keyof NotifSettings) => {
-    const next = { ...notif, [key]: !notif[key] };
-    if (key === "push" && !notif.push && "Notification" in window && Notification.permission === "default") {
-      Notification.requestPermission();
+    if (key === "push" && !notif.push && "Notification" in window) {
+      // Aufgabe 316d: Ohne Browser-Erlaubnis kann nichts feuern — den Schalter
+      // dann NICHT auf „an“ setzen, sonst täuscht er Bereitschaft vor. Der rote
+      // Hinweis weiter unten erklärt, dass die Erlaubnis im Browser fehlt.
+      if (Notification.permission === "denied") return;
+      if (Notification.permission === "default") Notification.requestPermission();
     }
+    const next = { ...notif, [key]: !notif[key] };
     setNotif(next);
     saveNotifSettings(next);
   };
@@ -79,7 +83,11 @@ export default function NotificationsTab({ onBack, t, onOpenProfile, onOpenQRCod
     ? triggerItems.filter((it) => CHILD_ALLOWED_TRIGGERS.includes(it.key))
     : triggerItems;
 
-  const masterOn = notif.push;
+  // Aufgabe 316d: Push gilt nur als „an“, wenn auch die Browser-Erlaubnis vorliegt.
+  // So zeigt der Schalter bei verweigerter Erlaubnis ehrlich „aus“ statt „an“.
+  const pushBlocked = ("Notification" in window) && Notification.permission === "denied";
+  const masterOn = notif.push && !pushBlocked;
+  const effectiveChecked = (key: keyof NotifSettings) => (key === "push" ? masterOn : notif[key]);
 
   return (
     <div className="flex flex-col h-screen w-full bg-gray-900 text-white font-sans">
@@ -98,7 +106,7 @@ export default function NotificationsTab({ onBack, t, onOpenProfile, onOpenQRCod
             {toggleItems.map(({ key, icon: Icon, label, desc }) => (
               <div key={key} className="flex items-center justify-between p-4 border-b border-gray-700/50 last:border-0">
                 <div className="flex items-center gap-3">
-                  <div className={`p-2 rounded-lg ${notif[key] ? "bg-purple-500/20 text-purple-400" : "bg-gray-700/50 text-gray-500"}`}>
+                  <div className={`p-2 rounded-lg ${effectiveChecked(key) ? "bg-purple-500/20 text-purple-400" : "bg-gray-700/50 text-gray-500"}`}>
                     <Icon size={18} />
                   </div>
                   <div>
@@ -108,7 +116,7 @@ export default function NotificationsTab({ onBack, t, onOpenProfile, onOpenQRCod
                 </div>
                 <Toggle
                   tone="blue"
-                  checked={notif[key]}
+                  checked={effectiveChecked(key)}
                   onChange={() => toggleNotif(key)}
                   aria-label={label}
                 />

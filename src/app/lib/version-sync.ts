@@ -316,6 +316,72 @@ export async function applyVersionUpdate(): Promise<void> {
  */
 let silentAutoUpdateStarted = false;
 
+const INITIAL_STATE: VersionInfo = {
+  state: "ok",
+  localCommit: typeof __BUILD_COMMIT__ === "string" ? __BUILD_COMMIT__ : "unknown",
+  serverCommit: null,
+  channel: null,
+  buildTime: null,
+  driftSince: null,
+  hardAfterMs: DEFAULT_HARD_AFTER_MS,
+  hardRemainingMs: null,
+  nativeState: "ok",
+  nativeLocalCode: null,
+  nativeLatestCode: null,
+  nativeHardRequiredAfter: null,
+};
+
+/**
+ * Gemeinsamer Versions-Store (Aufgabe 316d).
+ *
+ * Früher pollte jeder `useVersionSync()`-Aufruf (4 Stellen) plus der Silent-
+ * Auto-Update-Singleton unabhängig `/version` — bei jedem Vordergrund-Wechsel
+ * feuerten ~5 parallele Abfragen. Jetzt teilen sich alle Verbraucher EINEN
+ * Poll: der Store hält den letzten Stand, pollt einmal (Cold-Start + 5-Min-
+ * Intervall + visibilitychange/focus) und benachrichtigt alle Abonnenten.
+ * Gleichzeitige `refresh`-Aufrufe werden zu einer laufenden Abfrage gebündelt.
+ */
+type VersionListener = (info: VersionInfo) => void;
+
+let storeInfo: VersionInfo = INITIAL_STATE;
+let storePollingStarted = false;
+let inFlight: Promise<VersionInfo> | null = null;
+const versionListeners = new Set<VersionListener>();
+
+function refreshVersionStore(): Promise<VersionInfo> {
+  // Parallele Aufrufe an die laufende Abfrage hängen, statt neu zu fetchen.
+  if (inFlight) return inFlight;
+  inFlight = fetchVersionInfo()
+    .then((next) => {
+      storeInfo = next;
+      for (const l of versionListeners) l(next);
+      return next;
+    })
+    .finally(() => {
+      inFlight = null;
+    });
+  return inFlight;
+}
+
+function ensureVersionStorePolling(): void {
+  if (storePollingStarted) return;
+  storePollingStarted = true;
+  if (typeof document === "undefined") return;
+  void refreshVersionStore();
+  setInterval(() => { void refreshVersionStore(); }, POLL_INTERVAL_MS);
+  const onVisible = () => {
+    if (document.visibilityState === "visible") void refreshVersionStore();
+  };
+  document.addEventListener("visibilitychange", onVisible);
+  window.addEventListener("focus", onVisible);
+}
+
+function subscribeVersion(listener: VersionListener): () => void {
+  versionListeners.add(listener);
+  ensureVersionStorePolling();
+  return () => { versionListeners.delete(listener); };
+}
+
 async function warmServiceWorker(): Promise<void> {
   if (!("serviceWorker" in navigator)) return;
   try {
@@ -335,89 +401,50 @@ export function startSilentAutoUpdate(): void {
 
   let pendingReload = false;
 
-  // Pollt /version und vergleicht gegen den lokalen Bundle-Commit. Bei Web-
-  // Bundle-Drift wird der Service-Worker im Hintergrund vorgewärmt und ein
-  // anstehender Reload gemerkt. Gibt zurück, ob eine neue Version bereitliegt.
-  const warmIfDrift = async (): Promise<boolean> => {
-    if (pendingReload) return true;
-    const info = await fetchVersionInfo();
-    // Nur Web-Bundle-Drift (info.state) treibt den stillen Reload — der Native-
-    // State läuft über den Play Store und ist per Reload nicht lösbar.
-    if (info.state === "ok") return false;
+  // Am gemeinsamen Versions-Store hängen — kein eigener Poll mehr. Bei Web-
+  // Bundle-Drift (info.state) den Service-Worker vorwärmen und Reload merken.
+  // Der Native-State läuft über den Play Store und ist per Reload nicht lösbar.
+  const onInfo = (info: VersionInfo) => {
+    if (pendingReload || info.state === "ok") return;
     pendingReload = true;
-    await warmServiceWorker();
-    return true;
+    void warmServiceWorker();
   };
+  subscribeVersion(onInfo);
+  onInfo(storeInfo);
 
   document.addEventListener("visibilitychange", () => {
     if (document.visibilityState !== "visible") return;
     // Vordergrund-Wechsel ist ein sicherer Moment (der Nutzer hat in dieser
-    // Sitzung noch nichts eingegeben) — bei bereitliegender oder frisch
-    // erkannter neuer Version still durchschalten.
+    // Sitzung noch nichts eingegeben). Erst den Store auffrischen (gebündelt mit
+    // dem Store-eigenen visibilitychange-Poll), dann bei bereitliegender oder
+    // frisch erkannter neuer Version still durchschalten.
     void (async () => {
-      if (await warmIfDrift()) window.location.reload();
+      await refreshVersionStore();
+      if (pendingReload) window.location.reload();
     })();
   });
-
-  // Cold-Start + 5-Min-Intervall: nur im Hintergrund vorwärmen, nicht mitten in
-  // der Nutzung neu laden. Der Reload kommt beim nächsten Vordergrund-Wechsel.
-  void warmIfDrift();
-  setInterval(() => { void warmIfDrift(); }, POLL_INTERVAL_MS);
 }
 
-const INITIAL_STATE: VersionInfo = {
-  state: "ok",
-  localCommit: typeof __BUILD_COMMIT__ === "string" ? __BUILD_COMMIT__ : "unknown",
-  serverCommit: null,
-  channel: null,
-  buildTime: null,
-  driftSince: null,
-  hardAfterMs: DEFAULT_HARD_AFTER_MS,
-  hardRemainingMs: null,
-  nativeState: "ok",
-  nativeLocalCode: null,
-  nativeLatestCode: null,
-  nativeHardRequiredAfter: null,
-};
-
 /**
- * React-Hook: pollt /version, gibt aktuellen Drift-State zurück.
+ * React-Hook: liest den Drift-State aus dem gemeinsamen Versions-Store.
+ *
+ * Alle Hook-Instanzen abonnieren denselben Store — es gibt nur einen `/version`-
+ * Poll, egal wie viele Komponenten den Hook nutzen (Aufgabe 316d).
  */
 export function useVersionSync(): VersionInfo & {
   refresh: () => Promise<void>;
   apply: () => Promise<void>;
 } {
-  const [info, setInfo] = useState<VersionInfo>(INITIAL_STATE);
+  const [info, setInfo] = useState<VersionInfo>(storeInfo);
 
   const refresh = useCallback(async () => {
-    const next = await fetchVersionInfo();
-    setInfo(next);
+    await refreshVersionStore();
   }, []);
 
   useEffect(() => {
-    let cancelled = false;
-    let timer: ReturnType<typeof setInterval> | null = null;
-
-    const run = async () => {
-      const next = await fetchVersionInfo();
-      if (!cancelled) setInfo(next);
-    };
-
-    run();
-    timer = setInterval(run, POLL_INTERVAL_MS);
-
-    const onVisible = () => {
-      if (document.visibilityState === "visible") run();
-    };
-    document.addEventListener("visibilitychange", onVisible);
-    window.addEventListener("focus", onVisible);
-
-    return () => {
-      cancelled = true;
-      if (timer) clearInterval(timer);
-      document.removeEventListener("visibilitychange", onVisible);
-      window.removeEventListener("focus", onVisible);
-    };
+    // Beim Mount auf den aktuell gepufferten Stand springen, dann abonnieren.
+    setInfo(storeInfo);
+    return subscribeVersion(setInfo);
   }, []);
 
   return { ...info, refresh, apply: applyVersionUpdate };
