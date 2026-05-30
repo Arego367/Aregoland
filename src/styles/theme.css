@@ -205,3 +205,17 @@ html.light {
     line-height: 1.5;
   }
 }
+
+/* EAA/WCAG 2.3.3: prefers-reduced-motion respektieren. Dauern auf nahe Null
+   statt komplett entfernen — so feuert `transitionend` weiter, aber es gibt
+   keine wahrnehmbare Bewegung. App-weit für alle Animationen/Übergänge. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

@@ -709,12 +709,12 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
 
               {/* Spitzname-Toggle */}
               <SettingsCard className="space-y-3">
-                <button onClick={handleToggleNickSelfEdit} disabled={isFsk16Plus} className="w-full flex items-center justify-between">
+                <button onClick={handleToggleNickSelfEdit} disabled={isFsk16Plus} role="switch" aria-checked={childNickSelfEdit || isFsk16Plus} aria-label={t('settings.childNicknameSelfEdit')} className="w-full flex items-center justify-between min-h-[44px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-pink-500 rounded-lg">
                   <div className="flex-1 text-left">
                     <p className="text-sm font-medium">{t('settings.childNicknameSelfEdit')}</p>
                     <p className="text-xs text-gray-500 mt-0.5">{t('settings.childNicknameSelfEditHint')}</p>
                   </div>
-                  <div className="ml-3 shrink-0">{(childNickSelfEdit || isFsk16Plus) ? <ToggleRight size={28} className="text-pink-400" /> : <ToggleLeft size={28} className="text-gray-600" />}</div>
+                  <div className="ml-3 shrink-0" aria-hidden="true">{(childNickSelfEdit || isFsk16Plus) ? <ToggleRight size={28} className="text-pink-400" /> : <ToggleLeft size={28} className="text-gray-600" />}</div>
                 </button>
                 {isFsk16Plus && <p className="text-xs text-pink-400/70">{t('settings.childNicknameFsk16Auto')}</p>}
               </SettingsCard>
@@ -757,14 +757,14 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
                   <div className="flex items-center gap-3"><div className="bg-cyan-500/20 p-2 rounded-lg"><LayoutGrid size={16} className="text-cyan-400" aria-hidden="true" /></div><div><p className="text-sm font-medium">Start-Bildschirm</p><p className="text-xs text-gray-500">{childGuardianSettings.start_screen ? (START_SCREEN_LABELS[childGuardianSettings.start_screen] ?? childGuardianSettings.start_screen) : 'Noch nicht gesetzt'}</p></div></div>
                   <ChevronRight size={18} className="text-gray-600" aria-hidden="true" />
                 </button>
-                <button onClick={handleToggleCallsEnabled} disabled={childSettingSaving} className="w-full p-4 flex items-center justify-between hover:bg-gray-800/80 transition-colors text-left">
+                <button onClick={handleToggleCallsEnabled} disabled={childSettingSaving} role="switch" aria-checked={childCallsEnabled} aria-label="Anrufe erlauben" className="w-full p-4 flex items-center justify-between hover:bg-gray-800/80 transition-colors text-left min-h-[44px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500">
                   <div className="flex items-center gap-3">
-                    <div className={`${childCallsEnabled ? 'bg-green-500/20' : 'bg-gray-500/20'} p-2 rounded-lg`}>
+                    <div className={`${childCallsEnabled ? 'bg-green-500/20' : 'bg-gray-500/20'} p-2 rounded-lg`} aria-hidden="true">
                       {childCallsEnabled ? <Phone size={16} className="text-green-400" /> : <PhoneOff size={16} className="text-gray-400" />}
                     </div>
                     <div><p className="text-sm font-medium">Anrufe</p><p className="text-xs text-gray-500">{childCallsEnabled ? 'Anrufe erlaubt' : 'Anrufe deaktiviert'}</p></div>
                   </div>
-                  {childCallsEnabled ? <ToggleRight size={24} className="text-green-400" /> : <ToggleLeft size={24} className="text-gray-500" />}
+                  <span aria-hidden="true">{childCallsEnabled ? <ToggleRight size={24} className="text-green-400" /> : <ToggleLeft size={24} className="text-gray-500" />}</span>
                 </button>
               </SettingsCard>
 
@@ -785,15 +785,16 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
                       const visible = childVisibleSpaceIds === null ? true : childVisibleSpaceIds.includes(sp.id);
                       return (
                         <button key={sp.id} onClick={() => handleToggleVisibleSpace(sp.id)} disabled={childSettingSaving}
-                          className="w-full p-4 flex items-center justify-between hover:bg-gray-800/80 transition-colors text-left">
+                          role="switch" aria-checked={visible} aria-label={`Kalender-Layer „${sp.name}" im Kind-Kalender zeigen`}
+                          className="w-full p-4 flex items-center justify-between hover:bg-gray-800/80 transition-colors text-left min-h-[44px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500">
                           <div className="flex items-center gap-3 min-w-0">
-                            <div className={`w-3 h-3 rounded-full bg-${sp.color || 'blue'}-500 shrink-0`} />
+                            <div className={`w-3 h-3 rounded-full bg-${sp.color || 'blue'}-500 shrink-0`} aria-hidden="true" />
                             <div className="min-w-0">
                               <p className="text-sm font-medium truncate">{sp.name}</p>
                               <p className="text-xs text-gray-500">{visible ? 'Im Kind-Kalender sichtbar' : 'Versteckt'}</p>
                             </div>
                           </div>
-                          {visible ? <ToggleRight size={24} className="text-blue-400 shrink-0" /> : <ToggleLeft size={24} className="text-gray-500 shrink-0" />}
+                          <span aria-hidden="true">{visible ? <ToggleRight size={24} className="text-blue-400 shrink-0" /> : <ToggleLeft size={24} className="text-gray-500 shrink-0" />}</span>
                         </button>
                       );
                     })}

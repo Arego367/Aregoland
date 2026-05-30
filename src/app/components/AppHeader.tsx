@@ -169,11 +169,11 @@ export default function AppHeader({
 
         <DropdownMenu.Root>
           <DropdownMenu.Trigger asChild>
-            <div>
-              {/* 1356: 44×44 statt 40×40 — EAA-Touch-Ziel. Avatar ist auf jedem
-                  Screen sichtbar, hier zaehlt jeder Klick. */}
-              <ProfileAvatar onClick={() => {}} size={44} />
-            </div>
+            {/* 1356: 44×44 statt 40×40 — EAA-Touch-Ziel. Avatar ist auf jedem
+                Screen sichtbar, hier zaehlt jeder Klick.
+                EAA: Avatar ist selbst der Trigger (echter <button>) — so ist das
+                Konto-Menü tastaturbedienbar und hat über aria-label einen Namen. */}
+            <ProfileAvatar size={44} aria-label={t("common.myAccount")} />
           </DropdownMenu.Trigger>
 
           <DropdownMenu.Portal>

@@ -70,6 +70,19 @@ function resolveInitialLanguage(): string {
   return 'de';
 }
 
+// EAA/WCAG 3.1.1 + 1.3.2: <html lang> muss die aktive Sprache nennen, und
+// RTL-Sprachen (Arabisch) brauchen dir="rtl", sonst lesen Screenreader die
+// falsche Sprache und das Layout spiegelt nicht. Codes hier müssen mit den
+// registrierten `resources` übereinstimmen.
+const RTL_LANGUAGES = new Set(['ar']);
+
+function applyDocumentLanguage(lng: string): void {
+  if (typeof document === 'undefined') return;
+  const base = (lng || 'de').split('-')[0];
+  document.documentElement.lang = base;
+  document.documentElement.dir = RTL_LANGUAGES.has(base) ? 'rtl' : 'ltr';
+}
+
 i18n
   .use(initReactI18next)
   .init({
@@ -80,5 +93,8 @@ i18n
       escapeValue: false,
     },
   });
+
+applyDocumentLanguage(i18n.language);
+i18n.on('languageChanged', applyDocumentLanguage);
 
 export default i18n;

@@ -1,4 +1,5 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, forwardRef } from "react";
+import type { ButtonHTMLAttributes } from "react";
 
 function loadAvatar(): { avatarBase64: string | null; initials: string } {
   try {
@@ -12,31 +13,40 @@ function loadAvatar(): { avatarBase64: string | null; initials: string } {
   } catch { return { avatarBase64: null, initials: "" }; }
 }
 
-interface ProfileAvatarProps {
-  onClick: () => void;
+// `onClick` ist optional, weil der Avatar als Radix-Dropdown-Trigger (`asChild`)
+// genutzt wird — dann liefert Radix das Öffnen über die durchgereichten Props.
+// `forwardRef` + Props-Spread sind Pflicht, damit `asChild` Fokus, Tastatur und
+// ARIA korrekt auf den echten <button> legt (EAA: Konto-Menü tastaturbedienbar).
+interface ProfileAvatarProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   size?: number;
 }
 
-export default function ProfileAvatar({ onClick, size = 44 }: ProfileAvatarProps) {
-  const [avatar, setAvatar] = useState(loadAvatar);
+const ProfileAvatar = forwardRef<HTMLButtonElement, ProfileAvatarProps>(
+  function ProfileAvatar({ size = 44, className, ...rest }, ref) {
+    const [avatar, setAvatar] = useState(loadAvatar);
 
-  useEffect(() => {
-    const refresh = () => setAvatar(loadAvatar());
-    window.addEventListener("storage", refresh);
-    return () => window.removeEventListener("storage", refresh);
-  }, []);
+    useEffect(() => {
+      const refresh = () => setAvatar(loadAvatar());
+      window.addEventListener("storage", refresh);
+      return () => window.removeEventListener("storage", refresh);
+    }, []);
 
-  return (
-    <button
-      onClick={onClick}
-      className="rounded-full overflow-hidden border-2 border-transparent hover:border-blue-500 transition-all focus:outline-none focus:ring-2 focus:ring-blue-500/50 bg-gradient-to-br from-blue-600 to-blue-400 flex items-center justify-center shrink-0"
-      style={{ width: size, height: size }}
-    >
-      {avatar.avatarBase64 ? (
-        <img src={avatar.avatarBase64} alt="Profil" className="w-full h-full object-cover" />
-      ) : (
-        <span className="text-sm font-bold text-white select-none">{avatar.initials}</span>
-      )}
-    </button>
-  );
-}
+    return (
+      <button
+        ref={ref}
+        type="button"
+        className={`rounded-full overflow-hidden border-2 border-transparent hover:border-blue-500 transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 bg-gradient-to-br from-blue-600 to-blue-400 flex items-center justify-center shrink-0 ${className ?? ""}`}
+        style={{ width: size, height: size }}
+        {...rest}
+      >
+        {avatar.avatarBase64 ? (
+          <img src={avatar.avatarBase64} alt="" className="w-full h-full object-cover" />
+        ) : (
+          <span className="text-sm font-bold text-white select-none" aria-hidden="true">{avatar.initials}</span>
+        )}
+      </button>
+    );
+  },
+);
+
+export default ProfileAvatar;
