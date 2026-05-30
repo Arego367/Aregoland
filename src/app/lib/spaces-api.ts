@@ -5,6 +5,8 @@
  * Nginx proxied /spaces → 127.0.0.1:3001/spaces (wie /code).
  */
 
+import { signData, type SigningKey } from '@/app/auth/crypto';
+
 const BASE = (import.meta as any).env?.VITE_SIGNALING_HTTP_URL ?? '';
 
 const JSON_HEADERS = { 'Content-Type': 'application/json' } as const;
@@ -735,14 +737,25 @@ export async function submitSpaceUrlRequest(data: {
  * aregolandId ein `true` (FSK 6/12 oder Verwalter eingetragen) oder `false`.
  * Bei Netzwerkfehlern leeres Map — Caller behandelt das wie „keine Treffer"
  * und versucht es bei nächstem App-Start erneut (Marker noch nicht gesetzt).
+ *
+ * Aufgabe 298: Der Aufrufer muss sich ausweisen — x-aregoland-id-Header +
+ * ECDSA-Signatur über `is-child-lookup|<callerId>|<timestamp>`. Sonst gibt der
+ * Server keinen Kind-Status mehr heraus (anonymes Massen-Abfragen ist zu).
  */
-export async function lookupIsChild(aregolandIds: string[]): Promise<Record<string, boolean>> {
-  if (!Array.isArray(aregolandIds) || aregolandIds.length === 0) return {};
+export async function lookupIsChild(
+  callerId: string,
+  signingKey: SigningKey,
+  aregolandIds: string[],
+): Promise<Record<string, boolean>> {
+  if (!callerId || !Array.isArray(aregolandIds) || aregolandIds.length === 0) return {};
   try {
+    const timestamp = Date.now();
+    const canonical = `is-child-lookup|${callerId}|${timestamp}`;
+    const signature = await signData(signingKey, canonical);
     const res = await fetch(`${BASE}/is-child/lookup`, {
       method: 'POST',
-      headers: JSON_HEADERS,
-      body: JSON.stringify({ aregolandIds }),
+      headers: { ...JSON_HEADERS, 'x-aregoland-id': callerId },
+      body: JSON.stringify({ aregolandIds, signature, timestamp }),
     });
     if (!res.ok) return {};
     const data = await res.json();

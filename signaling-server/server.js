@@ -3226,6 +3226,9 @@ const pushWakeupRateLimit = new Map(); // aregolandId → [timestamp, ...]
 // Rate-Limiting für Anruf-Push: max 5/min pro Arego-ID (84a)
 const pushCallRateLimit = new Map(); // aregolandId → [timestamp, ...]
 
+// Rate-Limiting für is_child-Bulk-Lookup: max 30/min pro Arego-ID (Aufgabe 298)
+const isChildLookupRateLimit = new Map(); // aregolandId → [timestamp, ...]
+
 // Presence — nur RAM, kein Disk, kein Verlauf
 const onlineUsers      = new Map(); // aregolandId → Set<WebSocket>
 const presenceWatchers = new Map(); // aregolandId → Set<WebSocket>  (wer beobachtet diesen User?)
@@ -3528,6 +3531,11 @@ setInterval(() => {
     const fresh = stamps.filter(t => t > minuteAgo);
     if (fresh.length === 0) pushWakeupRateLimit.delete(k);
     else                    pushWakeupRateLimit.set(k, fresh);
+  }
+  for (const [k, stamps] of isChildLookupRateLimit) {
+    const fresh = stamps.filter(t => t > minuteAgo);
+    if (fresh.length === 0) isChildLookupRateLimit.delete(k);
+    else                    isChildLookupRateLimit.set(k, fresh);
   }
 }, 60_000).unref();
 
@@ -6027,7 +6035,8 @@ const server = createServer(async (req, res) => {
 
   // ── POST /is-child/lookup — Bulk-Lookup is_child für Backfill (4.11) ──────
   //
-  // Body: { aregolandIds: string[] }
+  // Body: { aregolandIds: string[], signature, timestamp }
+  // Header: x-aregoland-id (Aufrufer)
   // Antwort: { [aregolandId: string]: boolean }
   //
   // Wird vom Backfill-useEffect der App beim ersten Start nach Deployment
@@ -6035,10 +6044,56 @@ const server = createServer(async (req, res) => {
   // nachzuziehen. „Kind" = FSK genau 6/12 oder mindestens ein eingetragener
   // Verwalter (guardian_1/_2). fsk-0 (unverifiziert) ist KEIN Kind.
   // Unbekannte IDs antworten mit false.
+  //
+  // Auth (Aufgabe 298): Der Aufrufer muss sich ausweisen — x-aregoland-id-
+  // Header + ECDSA-P-256-Signatur über `is-child-lookup|<callerId>|<timestamp>`,
+  // Skew ±60 s, geprüft via verifyEcdsaSignature. Dazu Rate-Limit 30/min pro
+  // Aufrufer. Damit ist das anonyme Massen-Abfragen des Kind-Status zu.
+  //
+  // Einen echten „gemeinsamer-Raum"-Check kann der Server NICHT leisten — die
+  // Raum-Mitgliedschaften liegen nur auf den Geräten, es gibt keine Server-
+  // Mitglieder-DB (Server-weiß-wenig-Prinzip). Die Privacy entsteht wie bei
+  // /space-sync dadurch, dass der Aufrufer nur über die selbst mitgeschickten,
+  // ihm ohnehin bekannten IDs etwas erfährt — nicht durch eine Server-Prüfung.
   if (req.method === 'POST' && req.url === '/is-child/lookup') {
     try {
+      const callerId = req.headers['x-aregoland-id'];
+      if (!callerId || typeof callerId !== 'string') {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'aregoland_id_header_required' }));
+        return;
+      }
       const body = await readBody(req);
-      const { aregolandIds } = JSON.parse(body);
+      const parsed = JSON.parse(body || '{}');
+      const { aregolandIds, signature, timestamp } = parsed;
+      if (!signature || typeof timestamp !== 'number') {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'signature_required' }));
+        return;
+      }
+      if (!Number.isFinite(timestamp) || Math.abs(Date.now() - timestamp) > 60_000) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'timestamp_skew' }));
+        return;
+      }
+      const canonical = `is-child-lookup|${callerId}|${timestamp}`;
+      const sigOk = await verifyEcdsaSignature(String(callerId), String(signature), canonical);
+      if (!sigOk) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'invalid_signature' }));
+        return;
+      }
+      // Rate-Limit: max 30 Anfragen/Minute pro ausgewiesenem Aufrufer.
+      const now = Date.now();
+      const minuteAgo = now - 60_000;
+      const recent = (isChildLookupRateLimit.get(String(callerId)) || []).filter(t => t > minuteAgo);
+      if (recent.length >= 30) {
+        res.writeHead(429, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'rate_limit' }));
+        return;
+      }
+      recent.push(now);
+      isChildLookupRateLimit.set(String(callerId), recent);
       if (!Array.isArray(aregolandIds)) {
         res.writeHead(400, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'aregolandIds erforderlich' }));

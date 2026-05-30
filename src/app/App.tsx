@@ -31,7 +31,7 @@ import AccountLockedModal, { isSelfLocked, setSelfLock } from "@/app/components/
 import LockScreen from "@/app/components/LockScreen";
 
 import {
-  loadIdentity, createIdentity, UserIdentity, initMainDeviceIfMissing,
+  loadIdentity, createIdentity, UserIdentity, initMainDeviceIfMissing, getSigningKey,
 } from "@/app/auth/identity";
 import { wipeLocalAccount } from "@/app/auth/account-deletion";
 import { loadFsk, initFsk, saveFsk, type FskLevel, type FskStatus } from "@/app/auth/fsk";
@@ -341,9 +341,13 @@ export default function App() {
   useEffect(() => { runGroupToSpaceRollbackOnce(); }, []);
 
   // 4.11: is_child-Backfill für Bestandsdaten — einmalig pro Browser-Profil.
+  // Aufgabe 298: Lookup ist jetzt ausweis-pflichtig — wir brauchen die eigene
+  // Identität zum Signieren. Ohne Identität noch nicht laufen (Marker bleibt
+  // ungesetzt), sobald sie da ist greift der Effekt dank Abhängigkeit.
   useEffect(() => {
     const MARKER = 'aregoland_is_child_backfill_done';
     if (localStorage.getItem(MARKER)) return;
+    if (!identity?.aregolandId) return;
     let cancelled = false;
     (async () => {
       try {
@@ -365,7 +369,7 @@ export default function App() {
         }
         if (missing.size === 0) { localStorage.setItem(MARKER, '1'); return; }
         const ids = Array.from(missing);
-        const result = await lookupIsChild(ids);
+        const result = await lookupIsChild(identity.aregolandId, getSigningKey(identity), ids);
         if (cancelled) return;
         if (!result || Object.keys(result).length === 0) {
           // Netzwerk-/Server-Fehler — Marker nicht setzen, beim nächsten Start erneut.
@@ -389,7 +393,7 @@ export default function App() {
       }
     })();
     return () => { cancelled = true; };
-  }, []);
+  }, [identity?.aregolandId]);
 
   // Beim Start: Identität laden oder silent erzeugen, dann Sync starten.
   // Aufgabe 19 — kein Welcome-Screen mehr; Erst-Identität entsteht ohne UI-Schritt.
