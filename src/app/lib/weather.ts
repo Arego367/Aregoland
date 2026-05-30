@@ -256,6 +256,14 @@ export const CLIMATE_MODELS: Record<ClimateScenario, string> = {
   pessimistic: 'MRI_AGCM3_2_S',
 };
 
+/**
+ * Festes Basis-Szenario für die Vergangenheit. Der historische Verlauf (bis 2020)
+ * ist ein fester Ortswert und darf nicht vom Szenario-Picker abhängen — sonst
+ * verschiebt das Umschalten der Zukunfts-Szenarien auch den Vergangenheits-Vergleich.
+ * Das mittlere Modell dient als neutraler Anker für den historischen Verlauf.
+ */
+export const CLIMATE_PAST_BASELINE: ClimateScenario = 'medium';
+
 /** Jahresaggregat pro Szenario: Durchschnittstemperatur und Niederschlagssumme. */
 export interface ClimateYearPoint {
   year: number;

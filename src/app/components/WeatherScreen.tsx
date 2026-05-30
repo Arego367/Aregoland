@@ -40,6 +40,7 @@ import {
   isClimateFresh,
   climateDecadeAverages,
   CLIMATE_MODELS,
+  CLIMATE_PAST_BASELINE,
   hasMarineData,
   compassDirection,
   geocode,
@@ -1464,10 +1465,29 @@ interface ClimateBodyProps {
 
 function ClimateBody({ snapshot, scenario, onScenarioChange }: ClimateBodyProps) {
   const { t } = useTranslation();
-  const series = snapshot.series[scenario];
-  const decades = useMemo(() => climateDecadeAverages(series), [series]);
-  const past = useMemo(() => decades.filter((d) => d.startYear < 2020), [decades]);
-  const future = useMemo(() => decades.filter((d) => d.startYear >= 2010), [decades]);
+  // Vergangenheit ist ein fester Ortswert: immer aus dem Basis-Szenario, damit die
+  // Szenario-Knöpfe sichtbar nur die Zukunfts-Projektion ändern, nie den Verlauf bis
+  // 2020 oder den 1980→2010-Vergleich. Die Zukunfts-Linie startet am selben festen
+  // 2010-Anker, sodass die drei Szenarien von einem gemeinsamen Punkt aus auffächern.
+  const baselineDecades = useMemo(
+    () => climateDecadeAverages(snapshot.series[CLIMATE_PAST_BASELINE]),
+    [snapshot],
+  );
+  const scenarioDecades = useMemo(
+    () => climateDecadeAverages(snapshot.series[scenario]),
+    [snapshot, scenario],
+  );
+  const past = useMemo(
+    () => baselineDecades.filter((d) => d.startYear < 2020),
+    [baselineDecades],
+  );
+  const future = useMemo(
+    () => [
+      ...baselineDecades.filter((d) => d.startYear === 2010),
+      ...scenarioDecades.filter((d) => d.startYear >= 2020),
+    ],
+    [baselineDecades, scenarioDecades],
+  );
   const dec1980 = past.find((d) => d.startYear === 1980);
   const dec2010 = past.find((d) => d.startYear === 2010);
 
