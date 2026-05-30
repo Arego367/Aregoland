@@ -4390,8 +4390,8 @@ function EventFormModal({
           className="w-full px-4 py-3 rounded-xl bg-gray-800 border border-gray-700 text-white placeholder-gray-500 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 mb-4 resize-none"
         />
 
-        {/* Zeitblock overlap hint (Weg A) */}
-        {overlappingBlocks.filter(tb => !dismissedTbHints.has(tb.id)).map(tb => (
+        {/* Zeitblock overlap hint (Weg A) — nur fuer nicht-unterbrechbare Bloecke (siehe Doku 5.10.2) */}
+        {overlappingBlocks.filter(tb => !tb.isInterruptible && !dismissedTbHints.has(tb.id)).map(tb => (
           <div key={tb.id} className="mb-3 p-3 rounded-xl bg-yellow-600/15 border border-yellow-500/30 text-sm">
             <p className="text-yellow-200 mb-2">{t('calendar.tbHintInBlock', { name: tb.name })}</p>
             <div className="flex gap-2">

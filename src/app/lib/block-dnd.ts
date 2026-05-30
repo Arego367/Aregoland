@@ -91,8 +91,9 @@ export function getActiveBlockDND(now: Date = new Date()): ActiveBlockDND | null
 
     const start = timeToMinutes(block.startTime);
     const end = timeToMinutes(block.endTime);
-    // Bloecke ueber Mitternacht werden aktuell nicht unterstuetzt
-    // (UI laesst start < end nicht zu).
+    // Bloecke ueber Mitternacht werden aktuell nicht unterstuetzt.
+    // Der Editor erzwingt start < end (noch) nicht, daher koennen Bloecke mit
+    // end <= start gespeichert werden; sie werden hier uebersprungen und nie aktiv.
     if (minutes < start || minutes >= end) continue;
 
     if (isPausedByException(block.exceptions, dateStr)) continue;
