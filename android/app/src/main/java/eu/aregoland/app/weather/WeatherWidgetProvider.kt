@@ -50,24 +50,11 @@ class WeatherWidgetProvider : AppWidgetProvider() {
         }
     }
 
-    override fun onReceive(context: Context, intent: Intent) {
-        super.onReceive(context, intent)
-        if (intent.action == ACTION_REFRESH) {
-            val mgr = AppWidgetManager.getInstance(context)
-            val ids = mgr.getAppWidgetIds(ComponentName(context, WeatherWidgetProvider::class.java))
-            for (id in ids) {
-                renderFromCache(context, mgr, id)
-                scheduleFetch(context.applicationContext, mgr, id)
-            }
-        }
-    }
-
     companion object {
         private const val TAG = "WeatherWidget"
         private const val PREFS = "aregoland_weather_widget"
         private const val KEY_LOCATION = "location"      // JSON: { name, latitude, longitude, timezone? }
         private const val KEY_SNAPSHOT = "snapshot"      // JSON: { temperature, weatherCode, isDay, fetchedAt }
-        const val ACTION_REFRESH = "eu.aregoland.app.weather.REFRESH"
         const val EXTRA_OPEN_WEATHER = "aregoland_action"
         const val OPEN_WEATHER_VALUE = "open-weather"
 
@@ -80,9 +67,32 @@ class WeatherWidgetProvider : AppWidgetProvider() {
             if (json.isNullOrEmpty()) {
                 prefs.edit().remove(KEY_LOCATION).remove(KEY_SNAPSHOT).apply()
             } else {
-                prefs.edit().putString(KEY_LOCATION, json).apply()
+                // Wechselt der Standort (andere Koordinaten), den alten Snapshot
+                // mit-löschen — sonst zeigt renderFromCache sofort den NEUEN
+                // Ortsnamen mit Temperatur/Uhrzeit des ALTEN Orts, bis der
+                // asynchrone Forecast durchläuft (offline bliebe das dauerhaft
+                // falsch stehen). Bei gleichem Ort den Snapshot behalten, um
+                // unnötiges Flackern zu vermeiden (Audit 113/3.16).
+                val prev = prefs.getString(KEY_LOCATION, null)
+                val editor = prefs.edit().putString(KEY_LOCATION, json)
+                if (locationChanged(prev, json)) editor.remove(KEY_SNAPSHOT)
+                editor.apply()
             }
             requestUpdate(context)
+        }
+
+        /** True, wenn sich die Koordinaten gegenüber dem gespeicherten Standort
+         *  geändert haben (oder vorher keiner gesetzt war). */
+        private fun locationChanged(prevJson: String?, nextJson: String): Boolean {
+            if (prevJson.isNullOrEmpty()) return true
+            return try {
+                val prev = JSONObject(prevJson)
+                val next = JSONObject(nextJson)
+                prev.optDouble("latitude", Double.NaN) != next.optDouble("latitude", Double.NaN) ||
+                    prev.optDouble("longitude", Double.NaN) != next.optDouble("longitude", Double.NaN)
+            } catch (_: Throwable) {
+                true
+            }
         }
 
         /** Stoesst ein sofortiges Update aller installierten Widgets an. */

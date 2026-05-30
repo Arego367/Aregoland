@@ -439,6 +439,10 @@ export function addLocation(loc: Omit<WeatherLocation, 'id'>): WeatherLocation {
   if (loc.kind === 'gps') {
     const filtered = list.filter((l) => l.kind !== 'gps');
     const entry: WeatherLocation = { id: `gps`, ...loc };
+    // Feste id `gps` wird wiederverwendet: den Cache der alten Position leeren,
+    // sonst zeigt die Anzeige kurz das Wetter des alten Orts unter dem neuen
+    // Namen, bis der erste Forecast durchläuft (Audit 103/3.6).
+    clearLocationCaches(entry.id);
     filtered.unshift(entry);
     saveLocations(filtered);
     return entry;
@@ -447,6 +451,9 @@ export function addLocation(loc: Omit<WeatherLocation, 'id'>): WeatherLocation {
   if (loc.kind === 'home') {
     const filtered = list.filter((l) => l.kind !== 'home');
     const entry: WeatherLocation = { id: `home`, ...loc };
+    // Feste id `home` wird wiederverwendet — Cache der alten Heimat leeren
+    // (gleiches Stale-Cache-Problem wie beim GPS-Zweig, Audit 103/3.6).
+    clearLocationCaches(entry.id);
     filtered.unshift(entry);
     saveLocations(filtered);
     return entry;
@@ -460,13 +467,18 @@ export function addLocation(loc: Omit<WeatherLocation, 'id'>): WeatherLocation {
   return entry;
 }
 
-export function removeLocation(id: string): void {
-  const list = loadLocations().filter((l) => l.id !== id);
-  saveLocations(list);
+/** Wetter-/Luft-/Marine-/Klima-Cache eines Standorts (per id) leeren. */
+function clearLocationCaches(id: string): void {
   localStorage.removeItem(STORAGE_CACHE_PREFIX + id);
   localStorage.removeItem(STORAGE_AIR_CACHE_PREFIX + id);
   localStorage.removeItem(STORAGE_MARINE_CACHE_PREFIX + id);
   localStorage.removeItem(STORAGE_CLIMATE_CACHE_PREFIX + id);
+}
+
+export function removeLocation(id: string): void {
+  const list = loadLocations().filter((l) => l.id !== id);
+  saveLocations(list);
+  clearLocationCaches(id);
   if (getActiveLocationId() === id) setActiveLocationId(list[0]?.id ?? null);
 }
 
@@ -672,12 +684,20 @@ export async function fetchAirQuality(
   // Tages-Maximum ableiten — die Saison-Logik unten wertet das Tages-Maximum aus.
   const hourly = data.hourly ?? {};
   const times: string[] = hourly.time ?? [];
+  // timezone=auto liefert die Stunden-Zeitstempel als Orts-Lokalzeit OHNE
+  // Offset-Suffix. `new Date(t)` würde sie als Browser-Lokalzeit lesen — der
+  // Vergleich gegen Date.now() (UTC) verschöbe currentIdx dann um die
+  // Zeitzonen-Differenz und träfe die falsche Stunde (gleicher Latenzfehler wie
+  // im Gezeiten-Filter, siehe extractTideEvents). Den API-Offset abziehen, um
+  // den echten UTC-Zeitpunkt zu bekommen.
+  const utcOffsetSeconds: number =
+    typeof data.utc_offset_seconds === 'number' ? data.utc_offset_seconds : 0;
   const now = Date.now();
   let currentIdx = 0;
   for (let i = 0; i < times.length; i++) {
-    const t = new Date(times[i]).getTime();
-    if (t <= now) currentIdx = i;
-    else break;
+    const t = Date.parse(times[i] + 'Z') - utcOffsetSeconds * 1000;
+    if (Number.isFinite(t) && t <= now) currentIdx = i;
+    else if (Number.isFinite(t)) break;
   }
   const pollen = {} as PollenCurrent;
   for (const kind of POLLEN_KINDS) {

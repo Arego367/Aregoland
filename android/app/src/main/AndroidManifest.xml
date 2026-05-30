@@ -125,9 +125,17 @@
             android:name=".weather.WeatherWidgetProvider"
             android:exported="true"
             android:label="@string/weather_widget_label">
+            <!--
+              Nur die System-Action APPWIDGET_UPDATE. Der Receiver muss für
+              AppWidgets exported=true sein; eine eigene REFRESH-Action im Filter
+              würde aber JEDER Fremd-App auf dem Gerät erlauben, Widget-Refreshs
+              (und Open-Meteo-Abrufe) auszulösen. Der App-interne Refresh läuft
+              ohnehin über den direkten statischen Aufruf requestUpdate(), nicht
+              über einen Broadcast — die Custom-Action ist daher entfernt
+              (Audit 113/3.16).
+            -->
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
-                <action android:name="eu.aregoland.app.weather.REFRESH" />
             </intent-filter>
             <meta-data
                 android:name="android.appwidget.provider"

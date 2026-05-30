@@ -107,12 +107,27 @@ const LOCAL_DELETE_PRESERVED_KEYS = [
   'aregoland_dark_mode',
 ] as const;
 
+// Schlüssel-Präfixe, deren komplette Familie erhalten bleibt — UI-Vorlieben mit
+// pro-Identität-Suffix, die es nur lokal gibt (kein Server-Sync). Die
+// Wetter-Ansicht-Konfiguration (`aregoland.weather.view.v1.<id>`) zählt wie
+// Sprache/Dunkelmodus zu den bewusst behaltenen UI-Einstellungen — ginge sie
+// beim „Lokal löschen" verloren, käme sie mangels Sync nie zurück (Audit
+// 109/3.12).
+const LOCAL_DELETE_PRESERVED_PREFIXES = ['aregoland.weather.view.v1.'] as const;
+
 export async function wipeLocalCacheKeepIdentity(): Promise<void> {
   try {
     const preserved: Record<string, string> = {};
     for (const k of LOCAL_DELETE_PRESERVED_KEYS) {
       const v = localStorage.getItem(k);
       if (v !== null) preserved[k] = v;
+    }
+    for (let i = 0; i < localStorage.length; i++) {
+      const k = localStorage.key(i);
+      if (k && LOCAL_DELETE_PRESERVED_PREFIXES.some((p) => k.startsWith(p))) {
+        const v = localStorage.getItem(k);
+        if (v !== null) preserved[k] = v;
+      }
     }
     localStorage.clear();
     for (const [k, v] of Object.entries(preserved)) {

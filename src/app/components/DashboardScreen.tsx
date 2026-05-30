@@ -6,7 +6,6 @@ import { loadFsk } from "@/app/auth/fsk";
 import {
   getActiveLocation,
   loadCachedSnapshot,
-  refreshLocation,
   startPolling,
   weatherCodeEmoji,
   type WeatherLocation,
@@ -78,9 +77,12 @@ export default function DashboardScreen({ onNavigate, onOpenProfile, onOpenQRCod
 
   useEffect(() => {
     if (!weatherLoc) return;
-    // Cache zeigen, im Hintergrund frischen Forecast holen; Polling kümmert
-    // sich um den 15-Minuten-Takt.
-    refreshLocation(weatherLoc).then((snap) => setWeatherSnap(snap)).catch(() => {});
+    // Cache zeigt sofort; startPolling holt direkt einen frischen Forecast
+    // (sofortiger Tick beim Start) und danach im 15-Minuten-Takt. Den
+    // gefrischten Snapshot bekommt die Mini-Anzeige über das
+    // `aregoland-weather-snapshot-changed`-Event (onSnap oben). Bewusst KEIN
+    // zweiter expliziter refreshLocation hier — das würde pro Mount/Standort-
+    // Wechsel einen doppelten Forecast-Aufruf auslösen (Audit 101/3.4).
     startPolling(weatherLoc.id);
   }, [weatherLoc?.id]);
 
