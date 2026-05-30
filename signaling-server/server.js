@@ -3229,6 +3229,10 @@ const pushCallRateLimit = new Map(); // aregolandId → [timestamp, ...]
 // Rate-Limiting für is_child-Bulk-Lookup: max 30/min pro Arego-ID (Aufgabe 298)
 const isChildLookupRateLimit = new Map(); // aregolandId → [timestamp, ...]
 
+// Rate-Limiting für Sym-Pairing/Sym-Removal: max 10/min pro Sender-ID (Aufgabe 306)
+const symPairingRateLimit = new Map(); // senderId → [timestamp, ...]
+const symRemovalRateLimit = new Map(); // senderId → [timestamp, ...]
+
 // Presence — nur RAM, kein Disk, kein Verlauf
 const onlineUsers      = new Map(); // aregolandId → Set<WebSocket>
 const presenceWatchers = new Map(); // aregolandId → Set<WebSocket>  (wer beobachtet diesen User?)
@@ -3536,6 +3540,16 @@ setInterval(() => {
     const fresh = stamps.filter(t => t > minuteAgo);
     if (fresh.length === 0) isChildLookupRateLimit.delete(k);
     else                    isChildLookupRateLimit.set(k, fresh);
+  }
+  for (const [k, stamps] of symPairingRateLimit) {
+    const fresh = stamps.filter(t => t > minuteAgo);
+    if (fresh.length === 0) symPairingRateLimit.delete(k);
+    else                    symPairingRateLimit.set(k, fresh);
+  }
+  for (const [k, stamps] of symRemovalRateLimit) {
+    const fresh = stamps.filter(t => t > minuteAgo);
+    if (fresh.length === 0) symRemovalRateLimit.delete(k);
+    else                    symRemovalRateLimit.set(k, fresh);
   }
 }, 60_000).unref();
 
@@ -4125,6 +4139,33 @@ function keyAllowedByAnchor(aregolandId, jwk) {
   const anchor = getIdentityKeyAnchor(aregolandId);
   if (!anchor) return true;
   return jwkPublicKeyEquals(anchor, jwk);
+}
+
+// ── Eigentümer-Nachweis (Aufgabe 306) ────────────────────────────────────────
+// Beweist, dass der Anfragende wirklich `claimedId` ist — gleiche Mechanik wie
+// /whoami (280) und /is-child/lookup (298). Zwei akzeptierte Pfade:
+//   1) Verzeichnis-Schlüssel: die ID steht im user_directory (Erwachsene/Geräte),
+//      Signatur via verifyEcdsaSignature geprüft. Kein publicKeyJwk nötig.
+//   2) Selbst-zertifizierender Schlüssel: der mitgelieferte publicKeyJwk muss zur
+//      claimedId hashen (deriveAregolandIdFromJwk) und — sobald ein Anker existiert
+//      — exakt dem verankerten Schlüssel gleichen (gegen 48-Bit-Kollision, 283).
+//      Bei Erfolg wird der Anker gesetzt (erster-gewinnt). Deckt IDs ab, die NIE
+//      im Verzeichnis stehen, und behandelt WA1-WebAuthn-Signaturen transparent.
+// Gibt true zurück, sobald einer der beiden Pfade greift.
+async function verifyIdentityOwnership(claimedId, signature, dataToVerify, publicKeyJwk) {
+  if (!claimedId || !signature) return false;
+  if (await verifyEcdsaSignature(claimedId, signature, dataToVerify)) return true;
+  if (!publicKeyJwk) return false;
+  try {
+    const derived = await deriveAregolandIdFromJwk(publicKeyJwk);
+    if (derived === claimedId
+      && keyAllowedByAnchor(claimedId, publicKeyJwk)
+      && await verifyEcdsaSignatureWithJwk(publicKeyJwk, signature, dataToVerify)) {
+      setIdentityKeyAnchorIfAbsent(claimedId, publicKeyJwk);
+      return true;
+    }
+  } catch {}
+  return false;
 }
 
 // ── WebAuthn-Assertion-Verifikation (Sub e Phase 2 / 1074a) ──────────────────
@@ -4987,10 +5028,20 @@ const server = createServer(async (req, res) => {
 
   // 1263a: POST /sym-pairing/:targetId
   // Sym-Pairing-Handshake-Lieferung über HTTP statt Temp-WS (vorher: fire-and-
-  // forget, kein Erfolgssignal). Body: { payload: <ContactSharePayload-Base64> }.
-  // Antwort: 202 mit { delivered, buffered, viaFallback } — Sender sieht damit
-  // klar, ob die Gegenseite live war, gepuffert wurde oder über ein Multi-
-  // Device-Fallback-Gerät beliefert wurde. 400 bei kaputtem Body.
+  // forget, kein Erfolgssignal). Body: { payload: <ContactSharePayload-Base64>,
+  // signature, timestamp }. Antwort: 202 mit { delivered, buffered, viaFallback }
+  // — Sender sieht klar, ob live, gepuffert oder Multi-Device-Fallback. 400 bei
+  // kaputtem Body.
+  //
+  // Aufgabe 306: Eigentümer-Nachweis. Ohne Auth konnte jeder, der eine fremde
+  // Arego-ID kennt, sich per Sym-Pairing als gegenseitiger Kontakt beim Opfer
+  // einschleusen (Impersonation/Phishing). Jetzt MUSS der Anfragende beweisen,
+  // dass er wirklich die im Payload einschleusende ID ist: Signatur über
+  // `sym-pairing|<senderId>|<targetId>|<timestamp>` (±5 min, gegen Replay),
+  // geprüft gegen den Verzeichnis-Schlüssel ODER den selbst-zertifizierenden
+  // Public-Key aus dem Payload (deriveAregolandIdFromJwk). Plus Rate-Limit
+  // 10/min pro Sender. Der senderId/publicKeyJwk kommen aus dem dekodierten
+  // ContactSharePayload — kein Doppel-Versand nötig.
   const symPairingMatch = req.method === 'POST' && req.url?.match(/^\/sym-pairing\/([^/]+)$/);
   if (symPairingMatch) {
     const targetId = sanitizeId(decodeURIComponent(symPairingMatch[1]));
@@ -5008,6 +5059,46 @@ const server = createServer(async (req, res) => {
         res.end(JSON.stringify({ error: 'invalid_payload' }));
         return;
       }
+      // Sender-Identität aus dem ContactSharePayload (base64 JSON) ziehen — der
+      // Server prüft so, dass der Anfragende der einschleusenden ID gleicht.
+      let share;
+      try { share = JSON.parse(Buffer.from(payload, 'base64').toString('utf8')); } catch { share = null; }
+      const senderId = share && typeof share.aregolandId === 'string' ? sanitizeId(share.aregolandId) : null;
+      const senderJwk = share && share.publicKeyJwk && typeof share.publicKeyJwk === 'object' ? share.publicKeyJwk : null;
+      if (!senderId || !senderJwk) {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'invalid_payload' }));
+        return;
+      }
+      const signature = typeof parsed.signature === 'string' ? parsed.signature : null;
+      const timestamp = typeof parsed.timestamp === 'number' ? parsed.timestamp : NaN;
+      if (!signature || !Number.isFinite(timestamp)) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'signature_required' }));
+        return;
+      }
+      if (Math.abs(Date.now() - timestamp) > 5 * 60 * 1000) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'timestamp_skew' }));
+        return;
+      }
+      const canonical = `sym-pairing|${senderId}|${targetId}|${timestamp}`;
+      if (!(await verifyIdentityOwnership(senderId, signature, canonical, senderJwk))) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'invalid_signature' }));
+        return;
+      }
+      // Rate-Limit: max 10 Pairings/Minute pro nachgewiesenem Sender.
+      const now = Date.now();
+      const recent = (symPairingRateLimit.get(senderId) || []).filter(t => t > now - 60_000);
+      if (recent.length >= 10) {
+        res.writeHead(429, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'rate_limit' }));
+        return;
+      }
+      recent.push(now);
+      symPairingRateLimit.set(senderId, recent);
+
       const envelope = JSON.stringify({ type: 'sym_pairing', payload });
       const result = deliverToInbox(targetId, envelope);
       res.writeHead(202, { 'Content-Type': 'application/json' });
@@ -5025,11 +5116,16 @@ const server = createServer(async (req, res) => {
 
   // 1332: POST /sym-removal/:targetId
   // Sym-Removal-Spiegelbild zu /sym-pairing — A entfernt B aus den Kontakten,
-  // B's Liste verliert A symmetrisch. Vorher (temp-WS-Pattern in App.tsx) war
-  // der Pfad fire-and-forget über eine kurzlebige WS, mit denselben Schwächen
-  // wie der alte Sym-Pairing-Pfad vor 1263a (kein Erfolgssignal, abhängig vom
-  // Join-Race). Body: { aregolandId: <senderArego>, displayName?: <anzeige> }.
-  // Antwort 202 mit { delivered, buffered, viaFallback }, 400 bei kaputtem Body.
+  // B's Liste verliert A symmetrisch. Body: { aregolandId: <senderArego>,
+  // publicKeyJwk, signature, timestamp, displayName?: <anzeige> }. Antwort 202
+  // mit { delivered, buffered, viaFallback }, 400 bei kaputtem Body.
+  //
+  // Aufgabe 306: Eigentümer-Nachweis. Ohne Auth konnte jeder, der eine fremde
+  // Arego-ID kennt, per Sym-Removal Kontakte des Opfers force-entfernen
+  // (Sabotage). Jetzt darf NUR der Inhaber seine eigenen Kontakte entfernen:
+  // Signatur über `sym-removal|<senderId>|<targetId>|<timestamp>` (±5 min),
+  // geprüft gegen Verzeichnis-Schlüssel ODER selbst-zertifizierenden Public-Key.
+  // Plus Rate-Limit 10/min pro Sender.
   const symRemovalMatch = req.method === 'POST' && req.url?.match(/^\/sym-removal\/([^/]+)$/);
   if (symRemovalMatch) {
     const targetId = sanitizeId(decodeURIComponent(symRemovalMatch[1]));
@@ -5050,6 +5146,36 @@ const server = createServer(async (req, res) => {
         res.end(JSON.stringify({ error: 'invalid_sender' }));
         return;
       }
+      const senderJwk = parsed.publicKeyJwk && typeof parsed.publicKeyJwk === 'object' ? parsed.publicKeyJwk : null;
+      const signature = typeof parsed.signature === 'string' ? parsed.signature : null;
+      const timestamp = typeof parsed.timestamp === 'number' ? parsed.timestamp : NaN;
+      if (!signature || !Number.isFinite(timestamp)) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'signature_required' }));
+        return;
+      }
+      if (Math.abs(Date.now() - timestamp) > 5 * 60 * 1000) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'timestamp_skew' }));
+        return;
+      }
+      const canonical = `sym-removal|${senderId}|${targetId}|${timestamp}`;
+      if (!(await verifyIdentityOwnership(senderId, signature, canonical, senderJwk))) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'invalid_signature' }));
+        return;
+      }
+      // Rate-Limit: max 10 Removals/Minute pro nachgewiesenem Sender.
+      const now = Date.now();
+      const recent = (symRemovalRateLimit.get(senderId) || []).filter(t => t > now - 60_000);
+      if (recent.length >= 10) {
+        res.writeHead(429, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'rate_limit' }));
+        return;
+      }
+      recent.push(now);
+      symRemovalRateLimit.set(senderId, recent);
+
       const envelope = JSON.stringify({
         type: 'contact_removed',
         aregolandId: senderId,

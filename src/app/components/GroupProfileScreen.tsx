@@ -110,9 +110,12 @@ export default function GroupProfileScreen({
   }, [groupId, hideCalls]);
 
   const handleRemoveMember = useCallback((member: GroupMember) => {
+    // Erst das „du bist raus"-Paket verschicken, solange das Mitglied noch in
+    // der Liste steht — sonst baut der Sender den Empfänger-Kreis aus der schon
+    // bereinigten Liste und genau der Entfernte bekommt die Nachricht NICHT.
+    onMemberRemoved?.(member.aregolandId);
     removeGroupMember(groupId, member.aregolandId);
     setMembers(loadGroupMembers(groupId));
-    onMemberRemoved?.(member.aregolandId);
     setRemoveConfirm(null);
   }, [groupId, onMemberRemoved]);
 
@@ -218,7 +221,7 @@ export default function GroupProfileScreen({
           )}
 
           <p className="text-sm text-gray-500 mt-1">
-            {t("groupProfile.memberCount", { n: members.length })}
+            {t("groupProfile.memberCount", { count: members.length, n: members.length })}
           </p>
 
           {/* Action-Buttons */}
