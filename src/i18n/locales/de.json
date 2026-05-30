@@ -2478,13 +2478,10 @@
     "kidProtect": {
       "badge": "Kind",
       "badgeHint": "Geschütztes Kind in diesem Haus",
-      "title": "{{name}} ist ein Kind",
       "body": "Du kannst {{name}} nur über den Haus-Kanal erreichen — keine private Nachricht. Wenn du privat Kontakt aufnehmen willst, sprich den Verwalter an.",
       "openChannel": "Im Kanal {{channel}} schreiben",
-      "askGuardian": "Verwalter ansprechen ({{name}})",
       "guardianHint": "Verwalter ist {{name}} — frag ihn direkt an.",
-      "guardianUnknown": "Verwalter ist nicht in diesem Haus.",
-      "close": "Schließen"
+      "guardianUnknown": "Verwalter ist nicht in diesem Haus."
     },
     "tab_news": "Neuigkeiten",
     "pinnedPosts": "Angepinnt",
