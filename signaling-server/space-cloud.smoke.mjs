@@ -83,6 +83,19 @@ function assertJsonContentType(res, label) {
   }
 }
 
+// Spiegelt server.js deriveAregolandIdFromJwk — die ID ist der Fingerabdruck des
+// Public-Keys, damit der selbst-zertifizierende WS-Auth-Pfad (Aufgabe 283/288)
+// greift und der Schlüssel im user_directory landet.
+async function deriveAregolandId(publicKeyJwk) {
+  const key = await globalThis.crypto.subtle.importKey(
+    'jwk', publicKeyJwk, { name: 'ECDSA', namedCurve: 'P-256' }, true, ['verify'],
+  );
+  const raw = new Uint8Array(await globalThis.crypto.subtle.exportKey('raw', key));
+  const hash = new Uint8Array(await globalThis.crypto.subtle.digest('SHA-256', raw));
+  const toHex = (bytes) => Array.from(bytes).map((b) => b.toString(16).padStart(2, '0').toUpperCase()).join('');
+  return `AC-${toHex(hash.slice(0, 2))}-${toHex(hash.slice(2, 6))}`;
+}
+
 async function generateIdentity() {
   const keyPair = await globalThis.crypto.subtle.generateKey(
     { name: 'ECDSA', namedCurve: 'P-256' },
@@ -90,10 +103,9 @@ async function generateIdentity() {
     ['sign', 'verify'],
   );
   const publicJwk = await globalThis.crypto.subtle.exportKey('jwk', keyPair.publicKey);
-  return {
-    privateKey: keyPair.privateKey,
-    publicKeyJwk: { kty: publicJwk.kty, crv: publicJwk.crv, x: publicJwk.x, y: publicJwk.y },
-  };
+  const publicKeyJwk = { kty: publicJwk.kty, crv: publicJwk.crv, x: publicJwk.x, y: publicJwk.y };
+  const aregolandId = await deriveAregolandId(publicKeyJwk);
+  return { privateKey: keyPair.privateKey, publicKeyJwk, aregolandId };
 }
 
 async function signCanonical(privateKey, data) {
@@ -105,11 +117,17 @@ async function signCanonical(privateKey, data) {
   return Buffer.from(sig).toString('base64');
 }
 
-// Pubkey via WS-Auth in `user_directory` eintragen (Pattern wie 1222b).
-async function registerUserPubkey(aregolandId, publicKeyJwk) {
+// Pubkey via WS-Auth in `user_directory` eintragen. Aufgabe 288: nur mit
+// Eigentümer-Nachweis (Signatur über `<id>auth<ts>`) wird der Schlüssel gesetzt.
+async function registerUserPubkey(id) {
   const ws = new WebSocket(WS_URL);
   await new Promise((r) => ws.once('open', r));
-  ws.send(JSON.stringify({ type: 'auth', aregolandId, publicKeyJwk }));
+  const ts = Date.now();
+  const signature = await signCanonical(id.privateKey, `${id.aregolandId}auth${ts}`);
+  ws.send(JSON.stringify({
+    type: 'auth', aregolandId: id.aregolandId, publicKeyJwk: id.publicKeyJwk,
+    signature, timestamp: ts,
+  }));
   await new Promise((r) => setTimeout(r, 300));
   ws.close();
   await new Promise((r) => setTimeout(r, 100));
@@ -118,13 +136,13 @@ async function registerUserPubkey(aregolandId, publicKeyJwk) {
 async function run() {
   await waitForReady();
 
-  const FOUNDER = 'aid-space-cloud-founder';
-  const MEMBER = 'aid-space-cloud-member';
   const SPACE_ID = 'space-cloud-smoke-1';
   const founderIdent = await generateIdentity();
   const memberIdent = await generateIdentity();
-  await registerUserPubkey(FOUNDER, founderIdent.publicKeyJwk);
-  await registerUserPubkey(MEMBER, memberIdent.publicKeyJwk);
+  const FOUNDER = founderIdent.aregolandId;
+  const MEMBER = memberIdent.aregolandId;
+  await registerUserPubkey(founderIdent);
+  await registerUserPubkey(memberIdent);
 
   // ── 1) Top-Ordner anlegen ───────────────────────────────────────────────
   let ts = Date.now();

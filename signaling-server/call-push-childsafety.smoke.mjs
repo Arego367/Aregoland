@@ -17,7 +17,7 @@ import { unlinkSync, existsSync } from 'fs';
 import { fileURLToPath } from 'url';
 import { dirname, resolve } from 'path';
 import { webcrypto } from 'crypto';
-import { makeChildIdentity, signChildLink } from './test-child-identity.mjs';
+import { makeChildIdentity, makeIdentity, signChildLink, signDirectory } from './test-child-identity.mjs';
 
 const { subtle } = webcrypto;
 const __dirname = dirname(fileURLToPath(import.meta.url));
@@ -54,12 +54,9 @@ async function post(path, body) {
   return { status: r.status, json: await r.json().catch(() => null) };
 }
 
-// ── ECDSA-Identitäten (entsprechen signData/verifyEcdsaSignature im Software-Pfad) ──
-async function makeIdentity(id) {
-  const kp = await subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, ['sign', 'verify']);
-  const jwk = await subtle.exportKey('jwk', kp.publicKey);
-  return { id, priv: kp.privateKey, jwk };
-}
+// ── ECDSA-Identitäten — makeIdentity/signDirectory aus test-child-identity.mjs:
+// die ID ist der Fingerabdruck des Public-Keys, /directory wird mit Inhaber-
+// Signatur registriert (Aufgabe 282/288, sonst 401). ──
 async function sign(ident, data) {
   const sig = await subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, ident.priv, new TextEncoder().encode(data));
   return Buffer.from(sig).toString('base64');
@@ -81,16 +78,16 @@ try {
   await waitForReady();
   console.log('server ready');
 
-  const guardian = await makeIdentity('are-guardian-84');
-  const friend = await makeIdentity('are-friend-84');     // freigegebener Kontakt
-  const stranger = await makeIdentity('are-stranger-84');  // Fremder
-  const adult = await makeIdentity('are-adult-84');        // erwachsenes Ziel
+  const guardian = await makeIdentity();
+  const friend = await makeIdentity();     // freigegebener Kontakt
+  const stranger = await makeIdentity();   // Fremder
+  const adult = await makeIdentity();       // erwachsenes Ziel
   const childIdent = await makeChildIdentity();             // Kind (selbst-zertifizierende ID)
   const childId = childIdent.id;
 
   // Erwachsene Public-Keys ins Verzeichnis (Kinder dürfen nicht ins Verzeichnis).
   for (const u of [guardian, friend, stranger, adult]) {
-    assertEq((await post('/directory', { aregolandId: u.id, displayName: u.id, publicKeyJwk: u.jwk })).status, 200, `directory ${u.id}`);
+    assertEq((await post('/directory', await signDirectory(u, { displayName: u.id }))).status, 200, `directory ${u.id}`);
   }
   // Kind anlegen + Verwalter-Beziehung (guardian_1 = guardian) — Kind signiert.
   assertEq((await post('/child-link', await signChildLink(childIdent, guardian.id))).status, 200, 'child-link');
@@ -98,7 +95,7 @@ try {
   const room = `${friend.id}:${childId}`;
 
   // 1) Erwachsenes Ziel — kein Verwalter, kein Schein nötig.
-  const r1 = await callPush(stranger, adult.id, 'are-stranger-84:are-adult-84', null);
+  const r1 = await callPush(stranger, adult.id, `${stranger.id}:${adult.id}`, null);
   assertEq(r1.status, 200, '1 adult target status');
   assertEq(r1.json?.ok, true, '1 adult target ok');
 

@@ -73,15 +73,27 @@ function generateToken() {
   globalThis.crypto.getRandomValues(bytes);
   return Buffer.from(bytes).toString('base64url');
 }
+// Spiegelt server.js deriveAregolandIdFromJwk — die ID ist der Fingerabdruck des
+// Public-Keys, damit der selbst-zertifizierende WS-Auth-Pfad (Aufgabe 283/288)
+// greift und der Schlüssel im user_directory landet (Voraussetzung für die
+// verifyEcdsaSignature-Prüfung von helper_sub / claim).
+async function deriveAregolandId(publicKeyJwk) {
+  const key = await globalThis.crypto.subtle.importKey(
+    'jwk', publicKeyJwk, { name: 'ECDSA', namedCurve: 'P-256' }, true, ['verify'],
+  );
+  const raw = new Uint8Array(await globalThis.crypto.subtle.exportKey('raw', key));
+  const hash = new Uint8Array(await globalThis.crypto.subtle.digest('SHA-256', raw));
+  const toHex = (bytes) => Array.from(bytes).map((b) => b.toString(16).padStart(2, '0').toUpperCase()).join('');
+  return `AC-${toHex(hash.slice(0, 2))}-${toHex(hash.slice(2, 6))}`;
+}
 async function generateIdentity() {
   const keyPair = await globalThis.crypto.subtle.generateKey(
     { name: 'ECDSA', namedCurve: 'P-256' }, true, ['sign', 'verify']
   );
   const publicJwk = await globalThis.crypto.subtle.exportKey('jwk', keyPair.publicKey);
-  return {
-    privateKey: keyPair.privateKey,
-    publicKeyJwk: { kty: publicJwk.kty, crv: publicJwk.crv, x: publicJwk.x, y: publicJwk.y },
-  };
+  const publicKeyJwk = { kty: publicJwk.kty, crv: publicJwk.crv, x: publicJwk.x, y: publicJwk.y };
+  const aregolandId = await deriveAregolandId(publicKeyJwk);
+  return { privateKey: keyPair.privateKey, publicKeyJwk, aregolandId };
 }
 async function sign(privateKey, data) {
   const sig = await globalThis.crypto.subtle.sign(
@@ -122,9 +134,16 @@ function waitFor(ws, predicate, timeoutMs = 600) {
 }
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
+// Aufgabe 288: WS-Auth setzt den Verzeichnis-Schlüssel nur mit Eigentümer-
+// Nachweis (Signatur über `<id>auth<ts>`). Für fingerabdruck-gleiche IDs landet
+// der Schlüssel im user_directory; reine Routing-IDs authentifizieren trotzdem.
 async function authUser(aregolandId, identity) {
   const ws = await openWs();
-  ws.send(JSON.stringify({ type: 'auth', aregolandId, publicKeyJwk: identity.publicKeyJwk }));
+  const ts = Date.now();
+  const signature = await sign(identity.privateKey, `${aregolandId}auth${ts}`);
+  ws.send(JSON.stringify({
+    type: 'auth', aregolandId, publicKeyJwk: identity.publicKeyJwk, signature, timestamp: ts,
+  }));
   await collectMessages(ws, 150);
   return ws;
 }
@@ -176,8 +195,8 @@ async function run() {
 
   const SPACE = 'sp-helper-50';
   const CHAN = `space-chat:${SPACE}:ch-general`;
-  const helperId = 'aid-helper-main';
   const helperIdentity = await generateIdentity();
+  const helperId = helperIdentity.aregolandId;
 
   // — 1. helper_sub vor Auth → not_authenticated —
   const rawWs = await openWs();
@@ -209,7 +228,7 @@ async function run() {
 
   // — 5. Chat-Fan-Out: Sender postet, Helfer (kein Knoten) erhält Kopie —
   const senderIdentity = await generateIdentity();
-  const sender = await authUser('aid-sender', senderIdentity);
+  const sender = await authUser(senderIdentity.aregolandId, senderIdentity);
   await joinRoom(sender, CHAN);
   helperLog.length = 0;
   sender.send(JSON.stringify({ _t: 'msg', id: 'm-chat-1', text: 'hallo haus' }));
@@ -218,7 +237,7 @@ async function run() {
 
   // — 6. Knoten-Vorrang: mit Haus-Knoten online erhält Helfer KEINE Chat-Kopie —
   const founderIdentity = await generateIdentity();
-  const founder = 'aid-node-founder';
+  const founder = founderIdentity.aregolandId;
   await (await authUser(founder, founderIdentity)); // pubkey registrieren
   const node = await pairNode({ spaceId: SPACE, founder, founderIdentity });
   const nodeWs = await nodeAuth(node.identity, node.node);
@@ -230,7 +249,8 @@ async function run() {
   assertTrue(!helperLog.find((m) => m._t === 'msg' && m.id === 'm-chat-2'), 'helper did NOT receive chat copy when node present (node precedence)');
 
   // — 8. Call-Knoten-Vorrang: User joint Call, Knoten erhält, Helfer nicht —
-  const caller = await authUser('aid-caller', await generateIdentity());
+  const callerIdentity = await generateIdentity();
+  const caller = await authUser(callerIdentity.aregolandId, callerIdentity);
   helperLog.length = 0;
   nodeLog.length = 0;
   await joinRoom(caller, `space-call:${SPACE}`);
@@ -243,7 +263,8 @@ async function run() {
   await sleep(120);
 
   // — 7. Call-Fan-Out ohne Knoten: Helfer erhält space_call_joined-Kopie —
-  const caller2 = await authUser('aid-caller-2', await generateIdentity());
+  const caller2Identity = await generateIdentity();
+  const caller2 = await authUser(caller2Identity.aregolandId, caller2Identity);
   helperLog.length = 0;
   await joinRoom(caller2, `space-call:${SPACE}`);
   await sleep(180);
@@ -256,10 +277,11 @@ async function run() {
   //  gepufferte Nachricht per Replay nachgereicht. —
   sender.send(JSON.stringify({ _t: 'msg', id: 'm-suppress', text: 'gepuffert?' }));
   await sleep(150);
-  const probe1 = await authUser('aid-probe-1', helperIdentity); // gleiche ID/Key ok
+  const probe1Identity = await generateIdentity(); // frisches Helfer-Gerät, eigener Schlüssel
+  const probe1 = await authUser(probe1Identity.aregolandId, probe1Identity);
   // frischer Helfer für dasselbe Haus → bekäme Replay NUR wenn gepuffert wurde
   const probe1Log = attachRecorder(probe1);
-  await helperSub(probe1, helperIdentity, 'aid-probe-1', SPACE);
+  await helperSub(probe1, probe1Identity, probe1Identity.aregolandId, SPACE);
   await sleep(200);
   assertTrue(probe1Log.find((m) => m._t === 'msg' && m.id === 'm-suppress'),
     'm-suppress buffered despite active helper (helper does not replace inbox)');
@@ -277,9 +299,10 @@ async function run() {
   // — 12. Helfer-Disconnect: Puffern läuft unverändert weiter —
   // (m-after-unsub wurde gepuffert → ein frischer Helfer bekommt es per Replay.
   //  Das prüft zugleich Replay-on-Sub, Check 10.)
-  const helper2 = await authUser('aid-helper-2', helperIdentity);
+  const helper2Identity = await generateIdentity(); // frisches Helfer-Gerät, eigener Schlüssel
+  const helper2 = await authUser(helper2Identity.aregolandId, helper2Identity);
   const helper2Log = attachRecorder(helper2);
-  await helperSub(helper2, helperIdentity, 'aid-helper-2', SPACE);
+  await helperSub(helper2, helper2Identity, helper2Identity.aregolandId, SPACE);
   await sleep(220);
   assertTrue(helper2Log.find((m) => m._t === 'msg' && m.id === 'm-after-unsub'),
     'replay-on-sub: fresh helper got buffered m-after-unsub (buffering unaffected by helper)');

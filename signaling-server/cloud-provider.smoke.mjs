@@ -310,6 +310,19 @@ function assertJsonContentType(res, label) {
   if (!ct.includes('application/json')) throw new Error(`${label}: expected application/json, got "${ct}"`);
 }
 
+// Spiegelt server.js deriveAregolandIdFromJwk — die ID ist der Fingerabdruck des
+// Public-Keys, damit der selbst-zertifizierende WS-Auth-Pfad (Aufgabe 283/288)
+// greift und der Schlüssel im user_directory landet (Voraussetzung für
+// verifyEcdsaSignature in den Signatur-Checks der /user-cloud-*-Endpoints).
+async function deriveAregolandId(publicKeyJwk) {
+  const key = await globalThis.crypto.subtle.importKey(
+    'jwk', publicKeyJwk, { name: 'ECDSA', namedCurve: 'P-256' }, true, ['verify'],
+  );
+  const raw = new Uint8Array(await globalThis.crypto.subtle.exportKey('raw', key));
+  const hash = new Uint8Array(await globalThis.crypto.subtle.digest('SHA-256', raw));
+  const toHex = (bytes) => Array.from(bytes).map((b) => b.toString(16).padStart(2, '0').toUpperCase()).join('');
+  return `AC-${toHex(hash.slice(0, 2))}-${toHex(hash.slice(2, 6))}`;
+}
 async function generateIdentity() {
   const keyPair = await globalThis.crypto.subtle.generateKey(
     { name: 'ECDSA', namedCurve: 'P-256' },
@@ -317,10 +330,9 @@ async function generateIdentity() {
     ['sign', 'verify'],
   );
   const publicJwk = await globalThis.crypto.subtle.exportKey('jwk', keyPair.publicKey);
-  return {
-    privateKey: keyPair.privateKey,
-    publicKeyJwk: { kty: publicJwk.kty, crv: publicJwk.crv, x: publicJwk.x, y: publicJwk.y },
-  };
+  const publicKeyJwk = { kty: publicJwk.kty, crv: publicJwk.crv, x: publicJwk.x, y: publicJwk.y };
+  const aregolandId = await deriveAregolandId(publicKeyJwk);
+  return { privateKey: keyPair.privateKey, publicKeyJwk, aregolandId };
 }
 async function signCanonical(privateKey, data) {
   const sig = await globalThis.crypto.subtle.sign(
@@ -330,10 +342,18 @@ async function signCanonical(privateKey, data) {
   );
   return Buffer.from(sig).toString('base64');
 }
-async function registerUserPubkey(aregolandId, publicKeyJwk) {
+// Aufgabe 288: WS-Auth schreibt den Verzeichnis-Schlüssel nur mit Eigentümer-
+// Nachweis (Signatur über `<id>auth<ts>`). Ohne den landet die ID nicht im
+// user_directory und der Signatur-Check der Endpoints schlüge fehl.
+async function registerUserPubkey(id) {
   const ws = new WebSocket(WS_URL);
   await new Promise((r) => ws.once('open', r));
-  ws.send(JSON.stringify({ type: 'auth', aregolandId, publicKeyJwk }));
+  const ts = Date.now();
+  const signature = await signCanonical(id.privateKey, `${id.aregolandId}auth${ts}`);
+  ws.send(JSON.stringify({
+    type: 'auth', aregolandId: id.aregolandId, publicKeyJwk: id.publicKeyJwk,
+    signature, timestamp: ts,
+  }));
   await new Promise((r) => setTimeout(r, 300));
   ws.close();
   await new Promise((r) => setTimeout(r, 100));
@@ -401,8 +421,8 @@ async function run() {
 
     // Test-Identity anlegen
     const alice = await generateIdentity();
-    const aliceId = 'ARGSMK1224C-A1';
-    await registerUserPubkey(aliceId, alice.publicKeyJwk);
+    const aliceId = alice.aregolandId;
+    await registerUserPubkey(alice);
 
     // ── Block A: Adapter-Roundtrip pro Provider ─────────────────────────────
     //
@@ -738,8 +758,8 @@ async function run() {
 
     // ── Block D: Account-Owner-Schutz ─────────────────────────────────────
     const bob = await generateIdentity();
-    const bobId = 'ARGSMK1224C-B1';
-    await registerUserPubkey(bobId, bob.publicKeyJwk);
+    const bobId = bob.aregolandId;
+    await registerUserPubkey(bob);
 
     await check('Schutz: Bob kann Alice-Account nicht in seine Chain einsetzen → 403', async () => {
       // Bob legt Top-Ordner an

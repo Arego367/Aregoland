@@ -111,13 +111,31 @@ async function signWithDaemonKey(privateKey, data) {
   return Buffer.from(sig).toString('base64');
 }
 
+// Spiegelt server.js deriveAregolandIdFromJwk — die ID ist der Fingerabdruck des
+// Public-Keys, damit der selbst-zertifizierende WS-Auth-Pfad (Aufgabe 283/288)
+// greift und der Schlüssel im user_directory landet.
+async function deriveAregolandId(publicKeyJwk) {
+  const key = await globalThis.crypto.subtle.importKey(
+    'jwk', publicKeyJwk, { name: 'ECDSA', namedCurve: 'P-256' }, true, ['verify'],
+  );
+  const raw = new Uint8Array(await globalThis.crypto.subtle.exportKey('raw', key));
+  const hash = new Uint8Array(await globalThis.crypto.subtle.digest('SHA-256', raw));
+  const toHex = (bytes) => Array.from(bytes).map((b) => b.toString(16).padStart(2, '0').toUpperCase()).join('');
+  return `AC-${toHex(hash.slice(0, 2))}-${toHex(hash.slice(2, 6))}`;
+}
+
 // 1220b: User-Identity-Simulation für claim/revoke. Server prüft via
 // verifyEcdsaSignature → liest pubkey aus user_directory. Eintrag legen wir
-// per WS-Auth mit publicKeyJwk an (Live-Pfad).
-async function registerUserPubkey(aregolandId, publicKeyJwk) {
+// per WS-Auth mit publicKeyJwk an (Live-Pfad). Aufgabe 288: nur mit Eigentümer-
+// Nachweis (Signatur über `<id>auth<ts>`) wird der Schlüssel gesetzt.
+async function registerUserPubkey(aregolandId, identity) {
   const ws = new WebSocket(WS_URL);
   await new Promise((r) => ws.once('open', r));
-  ws.send(JSON.stringify({ type: 'auth', aregolandId, publicKeyJwk }));
+  const ts = Date.now();
+  const signature = await signWithDaemonKey(identity.privateKey, `${aregolandId}auth${ts}`);
+  ws.send(JSON.stringify({
+    type: 'auth', aregolandId, publicKeyJwk: identity.publicKeyJwk, signature, timestamp: ts,
+  }));
   // Auf irgendeine Antwort warten (auth_ok / presence_initial), max 1 s.
   await new Promise((r) => setTimeout(r, 300));
   ws.close();
@@ -128,13 +146,13 @@ async function run() {
   await waitForReady();
 
   const SPACE_ID = 'sp-smoke-1217b';
-  const FOUNDER = 'aid-founder-smoke';
   const ROOMS = ['room-public-stream', 'room-fans-only'];
 
   // 1. Daemon generiert Token + Keypair, Gründer eine eigene Identity (1220b)
   const identity = await generateDaemonIdentity();
   const founderIdentity = await generateDaemonIdentity();
-  await registerUserPubkey(FOUNDER, founderIdentity.publicKeyJwk);
+  const FOUNDER = await deriveAregolandId(founderIdentity.publicKeyJwk);
+  await registerUserPubkey(FOUNDER, founderIdentity);
   const token = generateToken();
 
   // 2. Daemon ruft /space-node/announce auf — pending-Claim wird angelegt.

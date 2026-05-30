@@ -126,10 +126,29 @@ async function pairAndAuth({ scoped_rooms = [], label, spaceId, founder, founder
   return { identity, node };
 }
 
-async function registerUserPubkey(aregolandId, publicKeyJwk) {
+// Spiegelt server.js deriveAregolandIdFromJwk — die ID ist der Fingerabdruck des
+// Public-Keys, damit der selbst-zertifizierende WS-Auth-Pfad (Aufgabe 283/288)
+// greift und der Schlüssel im user_directory landet.
+async function deriveAregolandId(publicKeyJwk) {
+  const key = await globalThis.crypto.subtle.importKey(
+    'jwk', publicKeyJwk, { name: 'ECDSA', namedCurve: 'P-256' }, true, ['verify'],
+  );
+  const raw = new Uint8Array(await globalThis.crypto.subtle.exportKey('raw', key));
+  const hash = new Uint8Array(await globalThis.crypto.subtle.digest('SHA-256', raw));
+  const toHex = (bytes) => Array.from(bytes).map((b) => b.toString(16).padStart(2, '0').toUpperCase()).join('');
+  return `AC-${toHex(hash.slice(0, 2))}-${toHex(hash.slice(2, 6))}`;
+}
+
+// Aufgabe 288: WS-Auth setzt den Verzeichnis-Schlüssel nur mit Eigentümer-
+// Nachweis (Signatur über `<id>auth<ts>`).
+async function registerUserPubkey(aregolandId, identity) {
   const ws = new WebSocket(WS_URL);
   await new Promise((r) => ws.once('open', r));
-  ws.send(JSON.stringify({ type: 'auth', aregolandId, publicKeyJwk }));
+  const ts = Date.now();
+  const signature = await signWithDaemonKey(identity.privateKey, `${aregolandId}auth${ts}`);
+  ws.send(JSON.stringify({
+    type: 'auth', aregolandId, publicKeyJwk: identity.publicKeyJwk, signature, timestamp: ts,
+  }));
   await new Promise((r) => setTimeout(r, 200));
   ws.close();
   await new Promise((r) => setTimeout(r, 100));
@@ -192,11 +211,11 @@ async function run() {
   assertTrue(r.status === 404, `DELETE /node/:id returns 404 (got ${r.status})`);
 
   const SPACE_ID = 'sp-call-routing-25a';
-  const FOUNDER = 'aid-call-founder';
   const CHANNEL_X = 'ch-some-channel';
 
   const founderIdentity = await generateDaemonIdentity();
-  await registerUserPubkey(FOUNDER, founderIdentity.publicKeyJwk);
+  const FOUNDER = await deriveAregolandId(founderIdentity.publicKeyJwk);
+  await registerUserPubkey(FOUNDER, founderIdentity);
 
   // Haus-weiter Knoten + scoped Knoten.
   const haus = await pairAndAuth({

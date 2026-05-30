@@ -100,6 +100,19 @@ function assertJsonContentType(res, label) {
   }
 }
 
+// Spiegelt server.js deriveAregolandIdFromJwk — die ID ist der Fingerabdruck des
+// Public-Keys, damit der selbst-zertifizierende WS-Auth-Pfad (Aufgabe 283/288)
+// greift und der Schlüssel im user_directory landet.
+async function deriveAregolandId(publicKeyJwk) {
+  const key = await globalThis.crypto.subtle.importKey(
+    'jwk', publicKeyJwk, { name: 'ECDSA', namedCurve: 'P-256' }, true, ['verify'],
+  );
+  const raw = new Uint8Array(await globalThis.crypto.subtle.exportKey('raw', key));
+  const hash = new Uint8Array(await globalThis.crypto.subtle.digest('SHA-256', raw));
+  const toHex = (bytes) => Array.from(bytes).map((b) => b.toString(16).padStart(2, '0').toUpperCase()).join('');
+  return `AC-${toHex(hash.slice(0, 2))}-${toHex(hash.slice(2, 6))}`;
+}
+
 async function generateIdentity() {
   const keyPair = await globalThis.crypto.subtle.generateKey(
     { name: 'ECDSA', namedCurve: 'P-256' },
@@ -107,10 +120,9 @@ async function generateIdentity() {
     ['sign', 'verify'],
   );
   const publicJwk = await globalThis.crypto.subtle.exportKey('jwk', keyPair.publicKey);
-  return {
-    privateKey: keyPair.privateKey,
-    publicKeyJwk: { kty: publicJwk.kty, crv: publicJwk.crv, x: publicJwk.x, y: publicJwk.y },
-  };
+  const publicKeyJwk = { kty: publicJwk.kty, crv: publicJwk.crv, x: publicJwk.x, y: publicJwk.y };
+  const aregolandId = await deriveAregolandId(publicKeyJwk);
+  return { privateKey: keyPair.privateKey, publicKeyJwk, aregolandId };
 }
 
 async function signCanonical(privateKey, data) {
@@ -122,10 +134,17 @@ async function signCanonical(privateKey, data) {
   return Buffer.from(sig).toString('base64');
 }
 
-async function registerUserPubkey(aregolandId, publicKeyJwk) {
+// Aufgabe 288: WS-Auth setzt den Verzeichnis-Schlüssel nur mit Eigentümer-
+// Nachweis (Signatur über `<id>auth<ts>`).
+async function registerUserPubkey(id) {
   const ws = new WebSocket(WS_URL);
   await new Promise((r) => ws.once('open', r));
-  ws.send(JSON.stringify({ type: 'auth', aregolandId, publicKeyJwk }));
+  const ts = Date.now();
+  const signature = await signCanonical(id.privateKey, `${id.aregolandId}auth${ts}`);
+  ws.send(JSON.stringify({
+    type: 'auth', aregolandId: id.aregolandId, publicKeyJwk: id.publicKeyJwk,
+    signature, timestamp: ts,
+  }));
   await new Promise((r) => setTimeout(r, 300));
   ws.close();
   await new Promise((r) => setTimeout(r, 100));
@@ -144,12 +163,12 @@ async function run() {
   const alice = await generateIdentity();
   const bob = await generateIdentity();
   const charlie = await generateIdentity();
-  const aliceId = 'alice-smoke-1226b';
-  const bobId = 'bob-smoke-1226b';
-  const charlieId = 'charlie-smoke-1226b';
-  await registerUserPubkey(aliceId, alice.publicKeyJwk);
-  await registerUserPubkey(bobId, bob.publicKeyJwk);
-  await registerUserPubkey(charlieId, charlie.publicKeyJwk);
+  const aliceId = alice.aregolandId;
+  const bobId = bob.aregolandId;
+  const charlieId = charlie.aregolandId;
+  await registerUserPubkey(alice);
+  await registerUserPubkey(bob);
+  await registerUserPubkey(charlie);
 
   const spaceId = 'space-smoke-1226b';
   const spaceName = 'Praxis Schmidt';
