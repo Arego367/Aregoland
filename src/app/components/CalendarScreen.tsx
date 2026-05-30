@@ -13,6 +13,19 @@ import { DndContext, closestCenter, KeyboardSensor, PointerSensor, useSensor, us
 import { arrayMove, SortableContext, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import { expandRecurrence, buildRRule, rruleLabel, truncateRRuleBefore, type RecurrenceScope } from "@/app/lib/rrule";
+import {
+  toDateStr,
+  parseDate,
+  weekdayMon,
+  getMonthGrid,
+  computeRollingDates,
+  computeRollingDatesBefore,
+  YEAR_PICKER_ROW_H,
+  YEAR_PICKER_TOTAL_HEIGHT,
+  yearPickerScrollTop,
+  visibleYearRange,
+  yearsForRows,
+} from "@/app/lib/calendar-grid";
 import { scheduleReminder as scheduleSWReminder, cancelReminder, checkReminders, scheduleBirthdayReminder, cancelBirthdayReminder, scheduleBlockReminder, cancelBlockReminder } from "@/app/lib/reminder-scheduler";
 import { loadInvitations, invitationsToEvents, updateRsvp, type ReceivedInvitation } from "@/app/lib/calendar-invitations";
 import { loadContacts, type StoredContact } from "@/app/auth/contacts";
@@ -195,33 +208,6 @@ const RECURRENCES: { value: RecurrenceFreq | "none"; labelKey: string }[] = [
   { value: "YEARLY", labelKey: "calendar.recurYearly" },
 ];
 
-function toDateStr(d: Date): string {
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-}
-
-function parseDate(s: string): Date {
-  const [y, m, d] = s.split("-").map(Number);
-  return new Date(y, m - 1, d);
-}
-
-/** Montag-basierte Wochentag-Nummer (0=Mo, 6=So) */
-function weekdayMon(d: Date): number {
-  return (d.getDay() + 6) % 7;
-}
-
-function getMonthGrid(year: number, month: number): (Date | null)[][] {
-  const first = new Date(year, month, 1);
-  const startPad = weekdayMon(first);
-  const daysInMonth = new Date(year, month + 1, 0).getDate();
-  const cells: (Date | null)[] = [];
-  for (let i = 0; i < startPad; i++) cells.push(null);
-  for (let d = 1; d <= daysInMonth; d++) cells.push(new Date(year, month, d));
-  while (cells.length % 7 !== 0) cells.push(null);
-  const rows: (Date | null)[][] = [];
-  for (let i = 0; i < cells.length; i += 7) rows.push(cells.slice(i, i + 7));
-  return rows;
-}
-
 function durationMinutes(dur: CalendarEvent["duration"], customMinutes?: number): number {
   switch (dur) {
     case "15min": return 15;
@@ -319,15 +305,8 @@ function generateId(): string {
   return `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
 }
 
-// 309c — Jahres-Picker (Monatsansicht). Virtualisiert: statt aller 9999 Jahr-Knöpfe
-// wird nur das im Scroll-Fenster sichtbare Zeilenfenster gerendert.
-const YEAR_PICKER_START = 1;
-const YEAR_PICKER_END = 9999;
-const YEAR_PICKER_COLS = 4;
-/** Knopf-Höhe (44px Touch-Ziel) + Zeilen-Abstand (gap-1.5 = 6px). */
-const YEAR_PICKER_ROW_H = 50;
-/** Zusätzlich gerenderte Zeilen ober-/unterhalb des Fensters (Scroll-Puffer). */
-const YEAR_PICKER_OVERSCAN = 4;
+// 309c — Jahres-Picker (Monatsansicht): Konstanten + Virtualisierungs-Mathe leben
+// jetzt in @/app/lib/calendar-grid (unit-getestet, Aufgabe 324).
 
 // ── Row-based Layout Algorithm (ARE-218 v2) ─────────────────────────────────
 
@@ -818,40 +797,6 @@ function saveDaysConfig(cfg: DaysConfig) {
   localStorage.setItem(DAYS_CONFIG_KEY, JSON.stringify(cfg));
 }
 
-/** Compute the N next selected-weekday dates starting from `anchor`.
- *  `selectedDays` uses Mon=0 convention. In single-day mode (count <= 1) the
- *  weekday filter is neutralized — the picked day is shown as-is, even if its
- *  weekday is deselected (the filter UI is hidden there and would otherwise
- *  silently jump to a different day). */
-function computeRollingDates(anchor: Date, count: number, selectedDays: number[]): Date[] {
-  if (selectedDays.length === 0) return [];
-  const set = count <= 1 ? new Set([0, 1, 2, 3, 4, 5, 6]) : new Set(selectedDays);
-  const dates: Date[] = [];
-  const d = new Date(anchor);
-  // If anchor day itself is not selected, still start searching from anchor
-  for (let safety = 0; dates.length < count && safety < 400; safety++) {
-    if (set.has(weekdayMon(d))) dates.push(new Date(d));
-    d.setDate(d.getDate() + 1);
-  }
-  return dates;
-}
-
-/** Compute N previous selected-weekday dates ending before `anchor` (reverse).
- *  In single-day mode (count <= 1) the weekday filter is neutralized (see
- *  computeRollingDates) so prev-navigation steps to the actual previous day. */
-function computeRollingDatesBefore(anchor: Date, count: number, selectedDays: number[]): Date[] {
-  if (selectedDays.length === 0) return [];
-  const set = count <= 1 ? new Set([0, 1, 2, 3, 4, 5, 6]) : new Set(selectedDays);
-  const dates: Date[] = [];
-  const d = new Date(anchor);
-  d.setDate(d.getDate() - 1); // start before anchor
-  for (let safety = 0; dates.length < count && safety < 400; safety++) {
-    if (set.has(weekdayMon(d))) dates.push(new Date(d));
-    d.setDate(d.getDate() - 1);
-  }
-  return dates.reverse();
-}
-
 /** Format days array as compact string: Mo–Fr, Di, etc. */
 function formatDays(days: number[], weekdays: string[]): string {
   if (days.length === 0) return "";
@@ -1144,9 +1089,7 @@ export default function CalendarScreen({
   useEffect(() => {
     if (showYearPicker && yearPickerRef.current) {
       const el = yearPickerRef.current;
-      const selectedRow = Math.floor((selectedDate.getFullYear() - YEAR_PICKER_START) / YEAR_PICKER_COLS);
-      const target = selectedRow * YEAR_PICKER_ROW_H - el.clientHeight / 2 + YEAR_PICKER_ROW_H / 2;
-      const top = Math.max(0, target);
+      const top = yearPickerScrollTop(selectedDate.getFullYear(), el.clientHeight);
       el.scrollTop = top;
       setYearPickerScroll(top);
     }
@@ -2562,24 +2505,11 @@ export default function CalendarScreen({
       {showYearPicker && view === "month" && (() => {
         const currentYear = new Date().getFullYear();
         const selectedYear = selectedDate.getFullYear();
-        const totalYears = YEAR_PICKER_END - YEAR_PICKER_START + 1;
-        const totalRows = Math.ceil(totalYears / YEAR_PICKER_COLS);
-        const totalHeight = totalRows * YEAR_PICKER_ROW_H;
+        const totalHeight = YEAR_PICKER_TOTAL_HEIGHT;
         // Sichtbares Zeilenfenster aus Scroll-Position + Viewport-Höhe ableiten.
         const viewportH = yearPickerRef.current?.clientHeight || 360;
-        const firstRow = Math.max(0, Math.floor(yearPickerScroll / YEAR_PICKER_ROW_H) - YEAR_PICKER_OVERSCAN);
-        const lastRow = Math.min(
-          totalRows - 1,
-          Math.ceil((yearPickerScroll + viewportH) / YEAR_PICKER_ROW_H) + YEAR_PICKER_OVERSCAN,
-        );
-        const visibleYears: number[] = [];
-        for (let r = firstRow; r <= lastRow; r++) {
-          for (let c = 0; c < YEAR_PICKER_COLS; c++) {
-            const y = YEAR_PICKER_START + r * YEAR_PICKER_COLS + c;
-            if (y > YEAR_PICKER_END) break;
-            visibleYears.push(y);
-          }
-        }
+        const { firstRow, lastRow } = visibleYearRange(yearPickerScroll, viewportH);
+        const visibleYears = yearsForRows(firstRow, lastRow);
         return (
           <CenteredDialog
             open
