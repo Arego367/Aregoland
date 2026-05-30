@@ -9,6 +9,7 @@ import { listProfiles, getActiveProfileId } from "@/app/lib/profiles";
 import { loadFsk } from "@/app/auth/fsk";
 import { listSoftBlocks, formatBlockExpiry, type SoftBlock } from "@/app/lib/soft-blocks";
 import { listSpaceBansForUser, type SpaceBan } from "@/app/lib/space-bans";
+import { moduleColor } from "@/app/lib/module-colors";
 
 import AppSettingsTab from "./settings/AppSettingsTab";
 import AppLockTab from "./settings/AppLockTab";
@@ -170,7 +171,7 @@ export default function SettingsScreen({ onBack, onResetAccount, onFskUpdated, o
               {rowVisible(t('settings.fskSection')) && (
                 <ListRow
                   onClick={() => setActiveSubmenu("fsk")}
-                  icon={<div className={`${loadFsk()?.verified ? 'bg-green-500/20' : 'bg-orange-500/20'} p-2 rounded-lg ${loadFsk()?.verified ? 'text-green-400' : 'text-orange-400'}`}><Shield size={20} aria-hidden="true" /></div>}
+                  icon={<div className={`${loadFsk()?.verified ? moduleColor('money').bgSoft : moduleColor('community').bgSoft} p-2 rounded-lg ${loadFsk()?.verified ? moduleColor('money').text : moduleColor('community').text}`}><Shield size={20} aria-hidden="true" /></div>}
                   label={t('settings.fskSection')}
                   sublabel={!loadFsk()?.verified ? <span className="text-orange-400">{t('settings.fskNotVerified')}</span> : null}
                 />
@@ -187,7 +188,7 @@ export default function SettingsScreen({ onBack, onResetAccount, onFskUpdated, o
               {rowVisible('Profile') && (
                 <ListRow
                   onClick={() => setActiveSubmenu("profiles")}
-                  icon={<div className="bg-purple-500/20 p-2 rounded-lg text-purple-400"><Users size={20} aria-hidden="true" /></div>}
+                  icon={<div className={`${moduleColor('calendar').bgSoft} p-2 rounded-lg ${moduleColor('calendar').text}`}><Users size={20} aria-hidden="true" /></div>}
                   label="Profile"
                 />
               )}
@@ -205,7 +206,7 @@ export default function SettingsScreen({ onBack, onResetAccount, onFskUpdated, o
               {rowVisible(t('settings.privacy')) && (
                 <ListRow
                   onClick={() => setActiveSubmenu("privacy")}
-                  icon={<div className="bg-green-500/20 p-2 rounded-lg text-green-400"><Shield size={20} aria-hidden="true" /></div>}
+                  icon={<div className={`${moduleColor('money').bgSoft} p-2 rounded-lg ${moduleColor('money').text}`}><Shield size={20} aria-hidden="true" /></div>}
                   label={t('settings.privacy')}
                 />
               )}
@@ -247,7 +248,7 @@ export default function SettingsScreen({ onBack, onResetAccount, onFskUpdated, o
               {rowVisible(t('settings.notifications')) && (
                 <ListRow
                   onClick={() => setActiveSubmenu("notifications")}
-                  icon={<div className="bg-purple-500/20 p-2 rounded-lg text-purple-400"><Bell size={20} aria-hidden="true" /></div>}
+                  icon={<div className={`${moduleColor('calendar').bgSoft} p-2 rounded-lg ${moduleColor('calendar').text}`}><Bell size={20} aria-hidden="true" /></div>}
                   label={t('settings.notifications')}
                 />
               )}
@@ -264,7 +265,7 @@ export default function SettingsScreen({ onBack, onResetAccount, onFskUpdated, o
               {rowVisible(t('dashboard.menschen')) && (
                 <ListRow
                   onClick={() => openModuleSettings("menschen")}
-                  icon={<div className="bg-pink-500/20 p-2 rounded-lg text-pink-400"><Users size={20} aria-hidden="true" /></div>}
+                  icon={<div className={`${moduleColor('menschen').bgSoft} p-2 rounded-lg ${moduleColor('menschen').text}`}><Users size={20} aria-hidden="true" /></div>}
                   label={t('dashboard.menschen')}
                 />
               )}
@@ -272,7 +273,7 @@ export default function SettingsScreen({ onBack, onResetAccount, onFskUpdated, o
               {rowVisible(t('dashboard.calendar')) && (
                 <ListRow
                   onClick={() => openModuleSettings("calendar")}
-                  icon={<div className="bg-purple-500/20 p-2 rounded-lg text-purple-400"><Calendar size={20} aria-hidden="true" /></div>}
+                  icon={<div className={`${moduleColor('calendar').bgSoft} p-2 rounded-lg ${moduleColor('calendar').text}`}><Calendar size={20} aria-hidden="true" /></div>}
                   label={t('dashboard.calendar')}
                 />
               )}
@@ -280,7 +281,7 @@ export default function SettingsScreen({ onBack, onResetAccount, onFskUpdated, o
               {rowVisible(t('dashboard.spacesLabel')) && (
                 <ListRow
                   onClick={() => openModuleSettings("spaces")}
-                  icon={<div className="bg-orange-500/20 p-2 rounded-lg text-orange-400"><LayoutGrid size={20} aria-hidden="true" /></div>}
+                  icon={<div className={`${moduleColor('community').bgSoft} p-2 rounded-lg ${moduleColor('community').text}`}><LayoutGrid size={20} aria-hidden="true" /></div>}
                   label={t('dashboard.spacesLabel')}
                 />
               )}
@@ -288,7 +289,7 @@ export default function SettingsScreen({ onBack, onResetAccount, onFskUpdated, o
               {rowVisible(t('dashboard.world')) && (
                 <ListRow
                   onClick={() => openModuleSettings("world")}
-                  icon={<div className="bg-emerald-500/20 p-2 rounded-lg text-emerald-400"><Globe size={20} aria-hidden="true" /></div>}
+                  icon={<div className={`${moduleColor('world').bgSoft} p-2 rounded-lg ${moduleColor('world').text}`}><Globe size={20} aria-hidden="true" /></div>}
                   label={t('dashboard.world')}
                 />
               )}
@@ -296,7 +297,7 @@ export default function SettingsScreen({ onBack, onResetAccount, onFskUpdated, o
               {rowVisible(t('dashboard.discover')) && (
                 <ListRow
                   onClick={() => openModuleSettings("discover")}
-                  icon={<div className="bg-indigo-500/20 p-2 rounded-lg text-indigo-400"><HeartHandshake size={20} aria-hidden="true" /></div>}
+                  icon={<div className={`${moduleColor('discover').bgSoft} p-2 rounded-lg ${moduleColor('discover').text}`}><HeartHandshake size={20} aria-hidden="true" /></div>}
                   label={t('dashboard.discover')}
                 />
               )}
@@ -304,7 +305,7 @@ export default function SettingsScreen({ onBack, onResetAccount, onFskUpdated, o
               {rowVisible(t('dashboard.pay')) && (
                 <ListRow
                   onClick={() => openModuleSettings("money")}
-                  icon={<div className="bg-green-500/20 p-2 rounded-lg text-green-400"><Euro size={20} aria-hidden="true" /></div>}
+                  icon={<div className={`${moduleColor('money').bgSoft} p-2 rounded-lg ${moduleColor('money').text}`}><Euro size={20} aria-hidden="true" /></div>}
                   label={t('dashboard.pay')}
                 />
               )}
@@ -312,7 +313,7 @@ export default function SettingsScreen({ onBack, onResetAccount, onFskUpdated, o
               {rowVisible(t('dashboard.cloud')) && (
                 <ListRow
                   onClick={() => openModuleSettings("cloud")}
-                  icon={<div className="bg-teal-500/20 p-2 rounded-lg text-teal-400"><FileText size={20} aria-hidden="true" /></div>}
+                  icon={<div className={`${moduleColor('cloud').bgSoft} p-2 rounded-lg ${moduleColor('cloud').text}`}><FileText size={20} aria-hidden="true" /></div>}
                   label={t('dashboard.cloud')}
                 />
               )}
@@ -327,7 +328,7 @@ export default function SettingsScreen({ onBack, onResetAccount, onFskUpdated, o
             <SettingsCard padding="none">
               <ListRow
                 onClick={() => setActiveSubmenu("family")}
-                icon={<div className="bg-pink-500/20 p-2 rounded-lg text-pink-400"><Baby size={20} aria-hidden="true" /></div>}
+                icon={<div className={`${moduleColor('menschen').bgSoft} p-2 rounded-lg ${moduleColor('menschen').text}`}><Baby size={20} aria-hidden="true" /></div>}
                 label={t('settings.familyChildren')}
               />
             </SettingsCard>
