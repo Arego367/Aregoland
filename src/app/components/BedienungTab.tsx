@@ -153,7 +153,7 @@ export default function BedienungTab({ onBack, initialFile, onInitialFileConsume
       <div className="flex-1 overflow-y-auto">
         <div className="p-4 max-w-lg mx-auto space-y-4">
           <div className="relative">
-            <Search size={18} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-500 pointer-events-none" />
+            <Search size={18} aria-hidden="true" className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-500 pointer-events-none" />
             <input
               type="search"
               value={query}
@@ -175,11 +175,11 @@ export default function BedienungTab({ onBack, initialFile, onInitialFileConsume
                 >
                   <div className="flex items-center gap-3 min-w-0">
                     <div className="bg-emerald-500/20 p-2 rounded-lg text-emerald-400 shrink-0">
-                      <BookOpen size={18} />
+                      <BookOpen size={18} aria-hidden="true" />
                     </div>
                     <span className="font-medium truncate">{entry.title}</span>
                   </div>
-                  <ChevronRight size={20} className="text-gray-500 shrink-0" />
+                  <ChevronRight size={20} className="text-gray-500 shrink-0" aria-hidden="true" />
                 </button>
               ))}
             </SettingsCard>

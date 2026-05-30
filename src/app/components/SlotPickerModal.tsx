@@ -244,8 +244,8 @@ export default function SlotPickerModal({
               <h2 className="text-base font-bold text-white">{t("calendar.slotPicker.title")}</h2>
               <p className="text-xs text-gray-400">{t("calendar.slotPicker.from", { name: request.requesterName })}</p>
             </div>
-            <button onClick={onClose} className="p-1.5 rounded-full text-gray-400 hover:text-white hover:bg-white/10">
-              <X size={18} />
+            <button onClick={onClose} aria-label={t("common.close")} className="p-1.5 rounded-full text-gray-400 hover:text-white hover:bg-white/10">
+              <X size={18} aria-hidden="true" />
             </button>
           </div>
 

@@ -151,7 +151,7 @@ export default function SettingsScreen({ onBack, onResetAccount, onFskUpdated, o
                 aria-label={t('common.clear') || 'Leeren'}
                 className="absolute right-2 top-1/2 -translate-y-1/2 p-1 text-gray-500 hover:text-white hover:bg-white/10 rounded-full transition-colors"
               >
-                <X size={14} />
+                <X size={14} aria-hidden="true" />
               </button>
             )}
           </div>
@@ -449,7 +449,7 @@ function ProfileChip({ onClick }: { onClick: () => void }) {
       className="flex items-center gap-1.5 px-3 py-1.5 bg-purple-500/15 border border-purple-500/30 text-purple-200 hover:bg-purple-500/25 rounded-full text-xs font-medium transition-colors"
       title="Profil wechseln"
     >
-      <Users size={12} />
+      <Users size={12} aria-hidden="true" />
       <span className="max-w-[120px] truncate">{active.name}</span>
     </button>
   );

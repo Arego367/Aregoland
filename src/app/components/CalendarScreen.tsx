@@ -2120,7 +2120,7 @@ export default function CalendarScreen({
                     className="inline-flex items-center gap-1 bg-blue-500/15 text-blue-300 text-[11px] font-medium px-2 py-1 rounded-full hover:bg-blue-500/25 transition-colors"
                   >
                     {`${t('calendar.searchFilterDate')}: ${searchDateFrom || '…'} – ${searchDateTo || '…'}`}
-                    <X size={11} />
+                    <X size={11} aria-hidden="true" />
                   </button>
                 )}
                 {searchLabels.map((id) => {
@@ -2133,7 +2133,7 @@ export default function CalendarScreen({
                       className="inline-flex items-center gap-1 bg-blue-500/15 text-blue-300 text-[11px] font-medium px-2 py-1 rounded-full hover:bg-blue-500/25 transition-colors"
                     >
                       {`${t('calendar.searchFilterLabel')}: ${lbl.name}`}
-                      <X size={11} />
+                      <X size={11} aria-hidden="true" />
                     </button>
                   );
                 })}
@@ -2147,7 +2147,7 @@ export default function CalendarScreen({
                       className="inline-flex items-center gap-1 bg-blue-500/15 text-blue-300 text-[11px] font-medium px-2 py-1 rounded-full hover:bg-blue-500/25 transition-colors"
                     >
                       {`${t('calendar.searchFilterInvitee')}: ${c.displayName}`}
-                      <X size={11} />
+                      <X size={11} aria-hidden="true" />
                     </button>
                   );
                 })}
@@ -2174,13 +2174,14 @@ export default function CalendarScreen({
                 aria-label={t('calendar.searchFiltersToggle')}
                 className={`absolute right-14 top-1/2 -translate-y-1/2 transition-colors ${calSearchFiltersOpen || hasActiveSearchFilters ? "text-blue-400" : "text-gray-500 hover:text-white"}`}
               >
-                <ListFilter size={16} />
+                <ListFilter size={16} aria-hidden="true" />
               </button>
               <button
                 onClick={() => { setCalSearchOpen(false); setCalSearchQuery(""); resetSearchFilters(); setCalSearchFiltersOpen(false); }}
+                aria-label={t('common.close')}
                 className="absolute right-7 top-1/2 -translate-y-1/2 text-gray-500 hover:text-white transition-colors"
               >
-                <X size={16} />
+                <X size={16} aria-hidden="true" />
               </button>
             </div>
             <AnimatePresence>
@@ -2567,10 +2568,10 @@ export default function CalendarScreen({
           className="mx-4 mb-2 justify-between bg-red-500/15 border border-red-500/40 text-red-300 hover:bg-red-500/25 focus-visible:ring-red-500"
         >
           <span className="text-xs font-bold flex items-center gap-2">
-            <AlertTriangle size={14} />
+            <AlertTriangle size={14} aria-hidden="true" />
             {t('calendar.conflictPill', { count: conflicts.length })}
           </span>
-          <ChevronRight size={14} />
+          <ChevronRight size={14} aria-hidden="true" />
         </Button>
       )}
 
@@ -3067,7 +3068,14 @@ function MonthView({
                         role="button"
                         tabIndex={0}
                         onClick={(e) => { e.stopPropagation(); onSelectBirthday(bd); }}
-                        className={`${pill.className} border rounded px-1 h-4 flex items-center truncate text-[11px] leading-none font-semibold cursor-pointer hover:brightness-125`}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter' || e.key === ' ') {
+                            e.stopPropagation();
+                            e.preventDefault();
+                            onSelectBirthday(bd);
+                          }
+                        }}
+                        className={`${pill.className} border rounded px-1 h-4 flex items-center truncate text-[11px] leading-none font-semibold cursor-pointer hover:brightness-125 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500`}
                         style={pill.style}
                       >
                         {bd.name}
@@ -3965,9 +3973,11 @@ function EventFormModal({
               <button
                 type="button"
                 onClick={() => setShowEndDropdown((p) => !p)}
+                aria-label="Dauer wählen"
+                aria-expanded={showEndDropdown}
                 className="ml-1 p-2 rounded-lg text-gray-400 hover:text-white hover:bg-gray-700 shrink-0"
               >
-                <ChevronDown size={14} />
+                <ChevronDown size={14} aria-hidden="true" />
               </button>
             </div>
             {showEndDropdown && (
@@ -4075,9 +4085,10 @@ function EventFormModal({
                 )}
                 <button
                   onClick={() => setEventReminders(prev => prev.filter((_, i) => i !== idx))}
+                  aria-label={t('common.delete')}
                   className="p-1.5 rounded-full hover:bg-gray-800 text-gray-500 hover:text-red-400 shrink-0"
                 >
-                  <X size={14} />
+                  <X size={14} aria-hidden="true" />
                 </button>
               </div>
             ))}
@@ -4207,9 +4218,10 @@ function EventFormModal({
                     {l.name}
                     <button
                       onClick={(e) => { e.stopPropagation(); handleDeleteLabel(l.id); }}
+                      aria-label={t('common.delete')}
                       className="ml-0.5 text-gray-500 hover:text-red-400"
                     >
-                      <X size={10} />
+                      <X size={10} aria-hidden="true" />
                     </button>
                   </button>
                 ))}
@@ -4229,7 +4241,7 @@ function EventFormModal({
                   return (
                     <span key={id} className="inline-flex items-center gap-1 px-2 py-1 rounded-full bg-purple-600/20 text-purple-300 text-xs font-medium">
                       {c?.displayName ?? id.slice(0, 8)}
-                      <button onClick={() => toggleInvitee(id)} className="hover:text-white"><X size={12} /></button>
+                      <button onClick={() => toggleInvitee(id)} aria-label={t('common.delete')} className="hover:text-white"><X size={12} aria-hidden="true" /></button>
                     </span>
                   );
                 })}
@@ -4473,7 +4485,7 @@ function EventFormModal({
       >
         <div className="flex items-center justify-between mb-6">
           <h2 className="text-lg font-bold">{initial ? t('calendar.editEvent') : t('calendar.newEvent')}</h2>
-          <button onClick={onClose} className="p-2 rounded-full hover:bg-gray-800"><X size={20} /></button>
+          <button onClick={onClose} aria-label={t('common.close')} className="p-2 rounded-full hover:bg-gray-800"><X size={20} aria-hidden="true" /></button>
         </div>
         {formBody}
       </motion.div>
@@ -4911,7 +4923,13 @@ function DndSettingsForm({
 
         {/* Selected tags/pills */}
         <div
-          className={`min-h-[38px] flex flex-wrap gap-1.5 p-1.5 rounded-lg border border-gray-700 bg-gray-800 cursor-pointer ${pickerOpen ? 'border-purple-500' : ''}`}
+          role="button"
+          tabIndex={0}
+          aria-expanded={pickerOpen}
+          aria-haspopup="listbox"
+          aria-label={t('calendar.dndAllowedContacts')}
+          onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); setPickerOpen(!pickerOpen); } }}
+          className={`min-h-[38px] flex flex-wrap gap-1.5 p-1.5 rounded-lg border border-gray-700 bg-gray-800 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-purple-500 ${pickerOpen ? 'border-purple-500' : ''}`}
           onClick={() => setPickerOpen(!pickerOpen)}
         >
           {selected.length === 0 && (
@@ -4921,10 +4939,10 @@ function DndSettingsForm({
             <span key={id} className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-medium ${
               kindFor(id) === 'list' ? 'bg-purple-600/30 text-purple-300' : 'bg-blue-600/30 text-blue-300'
             }`}>
-              {kindFor(id) === 'list' && <Users size={10} />}
+              {kindFor(id) === 'list' && <Users size={10} aria-hidden="true" />}
               {labelFor(id)}
-              <button onClick={(e) => { e.stopPropagation(); removeEntry(id); }} className="hover:text-white ml-0.5">
-                <X size={10} />
+              <button onClick={(e) => { e.stopPropagation(); removeEntry(id); }} aria-label={t('common.delete')} className="hover:text-white ml-0.5">
+                <X size={10} aria-hidden="true" />
               </button>
             </span>
           ))}
@@ -5054,7 +5072,20 @@ function SortableBlockItem({
   return (
     <div ref={setNodeRef} style={{ ...style, ...(tbc.style.borderColor ? { borderColor: tbc.style.borderColor, backgroundColor: tbc.style.backgroundColor } : {}) }} className={`rounded-xl border ${block.color?.startsWith("#") ? "" : `${tbc.bg} ${tbc.border}`} overflow-hidden`}>
       {/* Collapsed header */}
-      <div className="flex items-center gap-2 p-3 cursor-pointer" onClick={() => setExpanded(!expanded)}>
+      <div
+        role="button"
+        tabIndex={0}
+        aria-expanded={expanded}
+        aria-label={expanded ? t('common.close') : t('common.edit')}
+        className="flex items-center gap-2 p-3 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+        onClick={() => setExpanded(!expanded)}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            setExpanded(!expanded);
+          }
+        }}
+      >
         <button {...attributes} {...listeners} className="p-1 text-gray-500 hover:text-gray-300 cursor-grab touch-none" onClick={(e) => e.stopPropagation()}>
           <GripVertical size={14} />
         </button>
@@ -5080,9 +5111,9 @@ function SortableBlockItem({
           )}
         </div>
         <div className="flex items-center gap-1">
-          {expanded ? <ChevronUp size={14} className="text-gray-500" /> : <ChevronDown size={14} className="text-gray-500" />}
-          <button onClick={(e) => { e.stopPropagation(); onRemove(block.id); }} className="p-1 text-gray-500 hover:text-red-400">
-            <Trash2 size={14} />
+          {expanded ? <ChevronUp size={14} className="text-gray-500" aria-hidden="true" /> : <ChevronDown size={14} className="text-gray-500" aria-hidden="true" />}
+          <button onClick={(e) => { e.stopPropagation(); onRemove(block.id); }} aria-label={t('common.delete')} className="p-1 text-gray-500 hover:text-red-400">
+            <Trash2 size={14} aria-hidden="true" />
           </button>
         </div>
       </div>
@@ -5248,8 +5279,9 @@ function SortableBlockItem({
                           : `${ex.startDate.split("-").reverse().join(".")} – ${ex.endDate.split("-").reverse().join(".")}`}
                       </span>
                       <button onClick={() => setEditExceptions(prev => prev.filter(e => e.id !== ex.id))}
+                        aria-label={t('common.delete')}
                         className="p-0.5 rounded-full hover:bg-gray-800 text-gray-500 hover:text-red-400">
-                        <X size={12} />
+                        <X size={12} aria-hidden="true" />
                       </button>
                     </div>
                   ))}
@@ -5360,8 +5392,9 @@ function SortableBlockItem({
                       />
                     )}
                     <button onClick={() => setEditReminders(prev => prev.filter((_, i) => i !== idx))}
+                      aria-label={t('common.delete')}
                       className="p-1.5 rounded-full hover:bg-gray-800 text-gray-500 hover:text-red-400">
-                      <X size={14} />
+                      <X size={14} aria-hidden="true" />
                     </button>
                   </div>
                 ))}
@@ -5518,8 +5551,8 @@ export function TimeBlockEditor({
         <SettingsCard className="space-y-3">
           <div className="flex items-center justify-between">
             <p className="text-xs text-gray-500 font-bold uppercase">{t('calendar.addTimeBlock')}</p>
-            <button onClick={closeForm} className="p-1 rounded-full hover:bg-gray-700 text-gray-500 hover:text-gray-300">
-              <X size={14} />
+            <button onClick={closeForm} aria-label={t('common.close')} className="p-1 rounded-full hover:bg-gray-700 text-gray-500 hover:text-gray-300">
+              <X size={14} aria-hidden="true" />
             </button>
           </div>
 
@@ -5682,8 +5715,9 @@ export function TimeBlockEditor({
                           : `${ex.startDate.split("-").reverse().join(".")} – ${ex.endDate.split("-").reverse().join(".")}`}
                       </span>
                       <button onClick={() => setAddExceptions(prev => prev.filter(e => e.id !== ex.id))}
+                        aria-label={t('common.delete')}
                         className="p-0.5 rounded-full hover:bg-gray-800 text-gray-500 hover:text-red-400">
-                        <X size={12} />
+                        <X size={12} aria-hidden="true" />
                       </button>
                     </div>
                   ))}
@@ -5793,8 +5827,9 @@ export function TimeBlockEditor({
                       />
                     )}
                     <button onClick={() => setAddReminders(prev => prev.filter((_, i) => i !== idx))}
+                      aria-label={t('common.delete')}
                       className="p-1.5 rounded-full hover:bg-gray-800 text-gray-500 hover:text-red-400">
-                      <X size={14} />
+                      <X size={14} aria-hidden="true" />
                     </button>
                   </div>
                 ))}
@@ -6016,8 +6051,8 @@ function BirthdayInlineForm({
                   className="w-20 px-2 py-2 bg-gray-800 rounded-lg text-sm text-white border border-gray-700 outline-none"
                 />
               )}
-              <button onClick={() => setReminders(prev => prev.filter((_, i) => i !== idx))} className="p-1.5 rounded-full hover:bg-gray-800 text-gray-500 hover:text-red-400">
-                <X size={14} />
+              <button onClick={() => setReminders(prev => prev.filter((_, i) => i !== idx))} aria-label={t('common.delete')} className="p-1.5 rounded-full hover:bg-gray-800 text-gray-500 hover:text-red-400">
+                <X size={14} aria-hidden="true" />
               </button>
             </div>
           ))}
@@ -6640,8 +6675,8 @@ function ProposalFormModal({ defaultDate, defaultStartTime, outbox, onSubmit, on
       >
         <div className="px-5 py-4 flex items-center justify-between bg-pink-500/10 border-b border-pink-500/30">
           <h2 className="text-base font-bold text-pink-200">{t('calendar.proposal.title')}</h2>
-          <button onClick={onClose} className="text-pink-200/70 hover:text-white p-1 rounded-full">
-            <X size={18} />
+          <button onClick={onClose} aria-label={t('common.close')} className="text-pink-200/70 hover:text-white p-1 rounded-full">
+            <X size={18} aria-hidden="true" />
           </button>
         </div>
         <div className="px-5 py-4 space-y-3">
@@ -6769,8 +6804,8 @@ function ProposalsInboxModal({ inbox, onApprove, onDecline, onClose }: Proposals
       >
         <div className="px-5 py-4 flex items-center justify-between bg-pink-500/10 border-b border-pink-500/30">
           <h2 className="text-base font-bold text-pink-200">{t('calendar.proposal.inboxTitle')}</h2>
-          <button onClick={onClose} className="text-pink-200/70 hover:text-white p-1 rounded-full">
-            <X size={18} />
+          <button onClick={onClose} aria-label={t('common.close')} className="text-pink-200/70 hover:text-white p-1 rounded-full">
+            <X size={18} aria-hidden="true" />
           </button>
         </div>
         <div className="px-5 py-4 space-y-3 overflow-y-auto">

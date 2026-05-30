@@ -377,7 +377,7 @@ export default function MenschenScreen({
                 aria-label={t("menschen.search.clear")}
                 className="absolute right-2 top-1/2 -translate-y-1/2 w-7 h-7 text-gray-400"
               >
-                <X size={14} />
+                <X size={14} aria-hidden="true" />
               </Button>
             )}
           </div>
@@ -443,8 +443,7 @@ export default function MenschenScreen({
                   return (
                     <li
                       key={entry.id}
-                      onClick={() => onSelectEntry?.(entry)}
-                      className={`relative flex items-center gap-3 px-4 py-3 hover:bg-gray-800/60 active:bg-gray-800 cursor-pointer transition-colors ${rowBg}`}
+                      className={`relative flex items-center gap-3 px-4 py-3 hover:bg-gray-800/60 active:bg-gray-800 transition-colors ${rowBg}`}
                     >
                       {/* 1201: rote 4px-Akzent-Linie bei Ungelesen/Verpasst (Card 4.2). */}
                       {/* 1146b: orange 4px-Linie bei Fremd-Einträgen — rot überschreibt orange. */}
@@ -455,23 +454,25 @@ export default function MenschenScreen({
                       ) : null}
                       {/* Avatar */}
                       <div className="relative shrink-0">
-                        <div
+                        <button
+                          type="button"
                           onClick={(e) => { e.stopPropagation(); onAvatarTap(entry); }}
-                          className={`w-12 h-12 rounded-full overflow-hidden bg-gradient-to-br ${avatarGradient} flex items-center justify-center border-2 border-transparent hover:border-blue-500 transition-colors`}
+                          aria-label={t("menschen.openProfile", { name: entry.name })}
+                          className={`w-12 h-12 rounded-full overflow-hidden bg-gradient-to-br ${avatarGradient} flex items-center justify-center border-2 border-transparent hover:border-blue-500 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500`}
                         >
                           {entry.avatar ? (
-                            <ImageWithFallback src={entry.avatar} alt={entry.name} className="w-full h-full object-cover" />
+                            <ImageWithFallback src={entry.avatar} alt="" className="w-full h-full object-cover" />
                           ) : (
                             <span className="text-sm font-bold text-white select-none">{initials}</span>
                           )}
-                        </div>
+                        </button>
                         {isRoom && (
                           <span
                             className="absolute -bottom-0.5 -right-0.5 w-5 h-5 rounded-full bg-purple-600 border-2 border-gray-900 flex items-center justify-center"
                             title={t("menschen.roomMarker")}
                             aria-label={t("menschen.roomMarker")}
                           >
-                            <Users size={10} className="text-white" />
+                            <Users size={10} className="text-white" aria-hidden="true" />
                           </span>
                         )}
                         {roomMuted && (
@@ -480,7 +481,7 @@ export default function MenschenScreen({
                             title={t("menschen.roomMuted")}
                             aria-label={t("menschen.roomMuted")}
                           >
-                            <BellOff size={8} className="text-gray-300" />
+                            <BellOff size={8} className="text-gray-300" aria-hidden="true" />
                           </span>
                         )}
                         {/* 1201: Counter-Badge mit 99+-Cap — Ungelesen-Nachrichten + Verpasste-Anrufe summiert. */}
@@ -495,8 +496,13 @@ export default function MenschenScreen({
                         )}
                       </div>
 
-                      {/* Name + last activity */}
-                      <div className="flex-1 min-w-0">
+                      {/* Name + last activity — der Mitte-Tap öffnet den Chat (echter Knopf) */}
+                      <button
+                        type="button"
+                        onClick={() => onSelectEntry?.(entry)}
+                        aria-label={t("menschen.openChat", { name: entry.name })}
+                        className="flex-1 min-w-0 text-left rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+                      >
                         <div className="flex items-center gap-2">
                           <h3 className="text-base font-semibold text-white truncate">{entry.name}</h3>
                           {isUnknown && (
@@ -511,7 +517,7 @@ export default function MenschenScreen({
                         <div className="text-sm text-gray-400 truncate flex items-center">
                           {entry.lastActivity ? <ActivityLine activity={entry.lastActivity} t={t} /> : <span className="text-gray-600">—</span>}
                         </div>
-                      </div>
+                      </button>
 
                       {/* 1146b: Fremd-Einträge bekommen statt Anruf-/Video-Buttons die
                            Inline-Aktion „Blockieren". „Chatten" ist weiterhin Mitte-Tap. */}
@@ -522,7 +528,7 @@ export default function MenschenScreen({
                           title={t("menschen.blockBtn")}
                           aria-label={t("menschen.blockBtn")}
                         >
-                          <Ban size={14} />
+                          <Ban size={14} aria-hidden="true" />
                           <span className="max-[420px]:hidden">{t("menschen.blockBtn")}</span>
                         </button>
                       ) : (
@@ -535,7 +541,7 @@ export default function MenschenScreen({
                               title={t("menschen.callBtn")}
                               aria-label={t("menschen.callBtn")}
                             >
-                              <Phone size={18} />
+                              <Phone size={18} aria-hidden="true" />
                             </button>
                             <button
                               onClick={(e) => { e.stopPropagation(); onStartCall?.(entry, "video"); }}
@@ -543,7 +549,7 @@ export default function MenschenScreen({
                               title={t("menschen.videoBtn")}
                               aria-label={t("menschen.videoBtn")}
                             >
-                              <Video size={18} />
+                              <Video size={18} aria-hidden="true" />
                             </button>
                           </div>
                         )
@@ -622,7 +628,7 @@ function MenschenMenu({
           aria-label={t("menschen.menu.title")}
           className="text-gray-300"
         >
-          <MoreVertical size={18} />
+          <MoreVertical size={18} aria-hidden="true" />
         </Button>
       </DropdownMenu.Trigger>
       <DropdownMenu.Portal>
@@ -662,7 +668,7 @@ function MenschenMenu({
                     aria-label={t("menschen.menu.editTab", { name: tabLabel(tab, t) })}
                     className="p-1 -m-1 text-gray-400 group-hover:text-blue-100 hover:text-white hover:bg-white/10 rounded-full transition-colors min-w-[28px] min-h-[28px] flex items-center justify-center"
                   >
-                    <Pencil size={12} />
+                    <Pencil size={12} aria-hidden="true" />
                   </button>
                 )}
               </DropdownMenu.Item>
@@ -814,8 +820,12 @@ function EntryHitRow({ entry, query, t, onSelect }: { entry: MenschenEntry; quer
   const avatarGradient = isRoom ? (entry.roomColor ?? "from-purple-600 to-purple-400") : "from-blue-600 to-blue-400";
   return (
     <li
+      role="button"
+      tabIndex={0}
       onClick={() => onSelect?.(entry)}
-      className="flex items-center gap-3 px-4 py-2.5 hover:bg-gray-800/60 active:bg-gray-800 cursor-pointer transition-colors"
+      onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onSelect?.(entry); } }}
+      aria-label={t("menschen.openChat", { name: entry.name })}
+      className="flex items-center gap-3 px-4 py-2.5 hover:bg-gray-800/60 active:bg-gray-800 cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue-500"
     >
       <div className="relative shrink-0">
         <div className={`w-10 h-10 rounded-full overflow-hidden bg-gradient-to-br ${avatarGradient} flex items-center justify-center`}>
@@ -827,7 +837,7 @@ function EntryHitRow({ entry, query, t, onSelect }: { entry: MenschenEntry; quer
         </div>
         {isRoom && (
           <span className="absolute -bottom-0.5 -right-0.5 w-4 h-4 rounded-full bg-purple-600 border-2 border-gray-900 flex items-center justify-center">
-            <Users size={8} className="text-white" />
+            <Users size={8} className="text-white" aria-hidden="true" />
           </span>
         )}
       </div>
@@ -858,8 +868,12 @@ function MessageHitRow({ hit, query, t, onOpenChatAtMessage, onOpenRoomMessage }
     : hit.sender;
   return (
     <li
+      role="button"
+      tabIndex={0}
       onClick={tap}
-      className="flex items-start gap-3 px-4 py-2.5 hover:bg-gray-800/60 active:bg-gray-800 cursor-pointer transition-colors"
+      onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); tap(); } }}
+      aria-label={t("menschen.openChat", { name: hit.chatName })}
+      className="flex items-start gap-3 px-4 py-2.5 hover:bg-gray-800/60 active:bg-gray-800 cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue-500"
     >
       <div className={`shrink-0 w-10 h-10 rounded-full overflow-hidden bg-gradient-to-br ${avatarGradient} flex items-center justify-center`}>
         {hit.chatAvatar ? (
@@ -905,8 +919,12 @@ function CallHitRow({ hit, query, t, onOpenCallContact }: {
   const timeStr = formatTimeOfDay(c.timestamp);
   return (
     <li
+      role="button"
+      tabIndex={0}
       onClick={() => onOpenCallContact?.(c.contactId, c.contactName, c.contactAvatar)}
-      className="flex items-center gap-3 px-4 py-2.5 hover:bg-gray-800/60 active:bg-gray-800 cursor-pointer transition-colors"
+      onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onOpenCallContact?.(c.contactId, c.contactName, c.contactAvatar); } }}
+      aria-label={t("menschen.openProfile", { name: c.contactName })}
+      className="flex items-center gap-3 px-4 py-2.5 hover:bg-gray-800/60 active:bg-gray-800 cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue-500"
     >
       <div className="shrink-0 w-10 h-10 rounded-full overflow-hidden bg-gradient-to-br from-blue-600 to-blue-400 flex items-center justify-center">
         {c.contactAvatar ? (
@@ -918,7 +936,7 @@ function CallHitRow({ hit, query, t, onOpenCallContact }: {
       <div className="flex-1 min-w-0">
         <p className="text-sm font-semibold text-white truncate">{highlight(c.contactName, query)}</p>
         <div className="flex items-center gap-1.5 text-xs text-gray-400 truncate">
-          <Icon size={12} className={`shrink-0 ${iconColor}`} />
+          <Icon size={12} className={`shrink-0 ${iconColor}`} aria-hidden="true" />
           <span className="truncate">
             {directionLabel} · {typeLabel} · {dateStr}, {timeStr}{dur ? ` · ${dur}` : ""}
           </span>

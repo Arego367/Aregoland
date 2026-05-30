@@ -179,11 +179,12 @@ export function ContactDetailModal({ contact, onClose, onUpdateContact, tabs, on
           
           {/* Header */}
           <div className={`relative h-32 ${isGroup ? 'bg-gradient-to-br from-indigo-600 to-cyan-600' : 'bg-gradient-to-br from-blue-600 to-purple-600'}`}>
-            <button 
+            <button
               onClick={onClose}
               className="absolute top-4 right-4 p-2 bg-black/20 hover:bg-black/40 rounded-full text-white backdrop-blur-md transition-colors z-10"
+              aria-label={t('common.close')}
             >
-              <X size={20} />
+              <X size={20} aria-hidden="true" />
             </button>
             
             {isGroup && (
@@ -263,7 +264,7 @@ export function ContactDetailModal({ contact, onClose, onUpdateContact, tabs, on
                     title={t('profile.copyId')}
                     aria-label={t('profile.copyId')}
                   >
-                    {idCopied ? <Check size={16} /> : <Copy size={16} />}
+                    {idCopied ? <Check size={16} aria-hidden="true" /> : <Copy size={16} aria-hidden="true" />}
                   </Button>
                 </div>
               </div>
@@ -278,7 +279,7 @@ export function ContactDetailModal({ contact, onClose, onUpdateContact, tabs, on
                   title="Nachricht"
                 >
                   <div className={`w-12 h-12 ${isGroup ? 'bg-indigo-600 shadow-indigo-600/30' : 'bg-blue-600 shadow-blue-600/30'} rounded-full flex items-center justify-center shadow-lg group-hover:scale-110 transition-transform`}>
-                    <MessageCircle size={24} className="text-white" />
+                    <MessageCircle size={24} className="text-white" aria-hidden="true" />
                   </div>
                   <span className="text-xs text-gray-400 font-medium">{t('chatList.title')}</span>
                 </button>
@@ -288,7 +289,7 @@ export function ContactDetailModal({ contact, onClose, onUpdateContact, tabs, on
                   className="flex flex-col items-center gap-2 group" title={t('contactDetail.audio')}
                 >
                   <div className="w-12 h-12 bg-green-600 rounded-full flex items-center justify-center shadow-lg shadow-green-600/30 group-hover:scale-110 transition-transform">
-                    <Phone size={24} className="text-white" />
+                    <Phone size={24} className="text-white" aria-hidden="true" />
                   </div>
                   <span className="text-xs text-gray-400 font-medium">{t('contactDetail.audio')}</span>
                 </button>
@@ -298,7 +299,7 @@ export function ContactDetailModal({ contact, onClose, onUpdateContact, tabs, on
                   className="flex flex-col items-center gap-2 group" title={t('contactDetail.video')}
                 >
                   <div className="w-12 h-12 bg-purple-600 rounded-full flex items-center justify-center shadow-lg shadow-purple-600/30 group-hover:scale-110 transition-transform">
-                    <Video size={24} className="text-white" />
+                    <Video size={24} className="text-white" aria-hidden="true" />
                   </div>
                   <span className="text-xs text-gray-400 font-medium">{t('contactDetail.video')}</span>
                 </button>
@@ -315,7 +316,7 @@ export function ContactDetailModal({ contact, onClose, onUpdateContact, tabs, on
                   title={t('contactDetail.plan')}
                 >
                   <div className="w-12 h-12 bg-orange-500 rounded-full flex items-center justify-center shadow-lg shadow-orange-500/30 group-hover:scale-110 transition-transform">
-                    <Calendar size={24} className="text-white" />
+                    <Calendar size={24} className="text-white" aria-hidden="true" />
                   </div>
                   <span className="text-xs text-gray-400 font-medium">{t('contactDetail.plan')}</span>
                 </button>
@@ -518,7 +519,7 @@ export function ContactDetailModal({ contact, onClose, onUpdateContact, tabs, on
                     : "bg-gray-800 text-gray-300 hover:bg-gray-700"
                  }`}
                >
-                 <ListPlus size={20} />
+                 <ListPlus size={20} aria-hidden="true" />
                  <span className="font-medium">{t('contactDetail.addToList')}</span>
                </button>
 
@@ -538,7 +539,7 @@ export function ContactDetailModal({ contact, onClose, onUpdateContact, tabs, on
                            }`}
                          >
                            <span className="font-medium">{tab.label}</span>
-                           {isSelected && <Check size={16} />}
+                           {isSelected && <Check size={16} aria-hidden="true" />}
                          </button>
                        );
                      })}
@@ -573,7 +574,7 @@ export function ContactDetailModal({ contact, onClose, onUpdateContact, tabs, on
                   block
                   className="text-red-400 bg-red-500/10 hover:bg-red-500/20 border border-red-500/20 focus-visible:ring-red-500"
                 >
-                  <Trash2 size={18} />
+                  <Trash2 size={18} aria-hidden="true" />
                   <span>{t('people.removeContact')}</span>
                 </Button>
                 {!isBlocked(contact.id) && (
@@ -586,7 +587,7 @@ export function ContactDetailModal({ contact, onClose, onUpdateContact, tabs, on
                     block
                     className="text-orange-400 bg-orange-500/10 hover:bg-orange-500/20 border border-orange-500/20 focus-visible:ring-orange-500"
                   >
-                    <Ban size={18} />
+                    <Ban size={18} aria-hidden="true" />
                     <span>{t('people.blockContact')}</span>
                   </Button>
                 )}

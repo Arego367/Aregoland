@@ -293,15 +293,17 @@ export default function ProfilesTab({ onBack, onNavigateFsk, onOpenProfile, onOp
                             />
                             <button
                               onClick={() => commitRename(p)}
-                              className="p-1.5 bg-green-600 hover:bg-green-500 rounded-lg text-white"
+                              aria-label="Speichern"
+                              className="p-1.5 bg-green-600 hover:bg-green-500 rounded-lg text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
                             >
-                              <Check size={14} />
+                              <Check size={14} aria-hidden="true" />
                             </button>
                             <button
                               onClick={() => setRenamingId(null)}
-                              className="p-1.5 bg-gray-700 hover:bg-gray-600 rounded-lg text-white"
+                              aria-label="Abbrechen"
+                              className="p-1.5 bg-gray-700 hover:bg-gray-600 rounded-lg text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
                             >
-                              <X size={14} />
+                              <X size={14} aria-hidden="true" />
                             </button>
                           </div>
                         ) : (
@@ -327,7 +329,7 @@ export default function ProfilesTab({ onBack, onNavigateFsk, onOpenProfile, onOp
                               className="p-1 text-gray-500 hover:text-white"
                               aria-label="Umbenennen"
                             >
-                              <Edit2 size={12} />
+                              <Edit2 size={12} aria-hidden="true" />
                             </button>
                           </>
                         )}

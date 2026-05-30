@@ -111,8 +111,8 @@ export function MenschenTabEditor({ open, editing, onClose, onSave, onDelete }: 
         <DialogTitle className="text-xl font-bold text-white">
           {isNew ? t("menschen.tabEditor.titleNew") : t("menschen.tabEditor.titleEdit")}
         </DialogTitle>
-            <button onClick={onClose} className="text-gray-400 hover:text-white">
-              <X size={22} />
+            <button onClick={onClose} className="text-gray-400 hover:text-white" aria-label={t("common.close")}>
+              <X size={22} aria-hidden="true" />
             </button>
           </div>
 
@@ -241,7 +241,7 @@ export function MenschenTabEditor({ open, editing, onClose, onSave, onDelete }: 
                     onClick={() => { if (editing) onDelete(editing.id); onClose(); }}
                     className="text-red-400 hover:text-red-300 hover:bg-red-500/10 focus-visible:ring-red-500"
                   >
-                    <Trash2 size={16} />
+                    <Trash2 size={16} aria-hidden="true" />
                     {t("menschen.tabEditor.delete")}
                   </Button>
                 ) : <span />}
@@ -251,7 +251,7 @@ export function MenschenTabEditor({ open, editing, onClose, onSave, onDelete }: 
                   onClick={handleSave}
                   disabled={!isDefault && !label.trim()}
                 >
-                  <Save size={16} />
+                  <Save size={16} aria-hidden="true" />
                   {t("common.save")}
                 </Button>
               </div>
@@ -271,7 +271,7 @@ function FilterChip({ label, active, onClick }: { label: string; active: boolean
           : "bg-gray-800 text-gray-300 hover:bg-gray-700 border border-gray-700"
       }`}
     >
-      {active && <Check size={12} />}
+      {active && <Check size={12} aria-hidden="true" />}
       {label}
     </button>
   );

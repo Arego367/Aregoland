@@ -412,10 +412,10 @@ export default function PrivacyTab({ onBack, t, onOpenProfile, onOpenQRCode, onO
                 className="w-full flex items-center justify-between p-4 hover:bg-gray-800 transition-colors border-b border-gray-700/50 last:border-0"
               >
                 <div className="flex items-center gap-3">
-                  <Users size={16} className="text-gray-400" />
+                  <Users size={16} className="text-gray-400" aria-hidden="true" />
                   <span className="text-sm">{t('settings.deleteProfile')}</span>
                 </div>
-                <Trash2 size={16} className="text-red-400" />
+                <Trash2 size={16} className="text-red-400" aria-hidden="true" />
               </button>
               <DeleteRowResetAccount onResetAccount={onResetAccount} t={t} />
               <DeleteRowLocalDelete t={t} />
@@ -519,7 +519,7 @@ function DeleteRowResetAccount({ onResetAccount, t }: { onResetAccount?: () => v
         className="w-full flex items-center justify-between p-4 hover:bg-red-500/10 transition-colors border-b border-gray-700/50 last:border-0 disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:bg-transparent text-left"
       >
         <div className="flex items-center gap-3">
-          <Trash2 size={16} className="text-red-400" />
+          <Trash2 size={16} className="text-red-400" aria-hidden="true" />
           <span className="text-sm text-red-400">{t('settings.resetAccount')}</span>
         </div>
         <Trash2 size={16} className="text-red-400" aria-hidden="true" />
@@ -626,7 +626,7 @@ function DeleteRowLocalDelete({ t }: { t: (key: string, opts?: Record<string, un
         className="w-full flex items-center justify-between p-4 hover:bg-amber-500/10 transition-colors border-b border-gray-700/50 last:border-0 text-left"
       >
         <div className="flex items-center gap-3">
-          <HardDrive size={16} className="text-amber-400" />
+          <HardDrive size={16} className="text-amber-400" aria-hidden="true" />
           <div className="flex flex-col">
             <span className="text-sm text-amber-400">{t('settings.localDeleteAction')}</span>
             <span className="text-xs text-gray-500">{t('settings.localDeleteHint')}</span>

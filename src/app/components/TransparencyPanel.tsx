@@ -157,7 +157,7 @@ export function TransparencyPanel() {
               <div key={section.title} className="bg-gray-800/50 border border-gray-700/50 rounded-xl p-4">
                 <div className="flex items-center gap-3 mb-3">
                   <div className={`w-9 h-9 rounded-lg bg-gradient-to-br ${section.gradient} flex items-center justify-center`}>
-                    <Icon size={16} className="text-white" />
+                    <Icon size={16} className="text-white" aria-hidden="true" />
                   </div>
                   <h3 className="text-sm font-bold text-white">{section.title}</h3>
                 </div>

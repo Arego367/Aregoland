@@ -19,7 +19,7 @@ type Section = {
 
 const SECTIONS: Section[] = [
   {
-    icon: <Shield size={14} className="text-emerald-400" />,
+    icon: <Shield size={14} className="text-emerald-400" aria-hidden="true" />,
     title: "1. Verantwortlicher",
     body: (
       <>
@@ -40,7 +40,7 @@ const SECTIONS: Section[] = [
     ),
   },
   {
-    icon: <Server size={14} className="text-blue-400" />,
+    icon: <Server size={14} className="text-blue-400" aria-hidden="true" />,
     title: "2. Hosting",
     body: (
       <>
@@ -57,7 +57,7 @@ const SECTIONS: Section[] = [
     ),
   },
   {
-    icon: <Lock size={14} className="text-emerald-400" />,
+    icon: <Lock size={14} className="text-emerald-400" aria-hidden="true" />,
     title: "3. Verschlüsselte Übertragung",
     body: (
       <p className="text-sm text-gray-300 leading-relaxed">
@@ -66,7 +66,7 @@ const SECTIONS: Section[] = [
     ),
   },
   {
-    icon: <Smartphone size={14} className="text-purple-400" />,
+    icon: <Smartphone size={14} className="text-purple-400" aria-hidden="true" />,
     title: "4. App-Daten und Ende-zu-Ende-Verschlüsselung",
     body: (
       <>
@@ -83,7 +83,7 @@ const SECTIONS: Section[] = [
     ),
   },
   {
-    icon: <Bell size={14} className="text-amber-400" />,
+    icon: <Bell size={14} className="text-amber-400" aria-hidden="true" />,
     title: "5. Push-Benachrichtigungen",
     body: (
       <>
@@ -101,7 +101,7 @@ const SECTIONS: Section[] = [
     ),
   },
   {
-    icon: <Cookie size={14} className="text-orange-400" />,
+    icon: <Cookie size={14} className="text-orange-400" aria-hidden="true" />,
     title: "6. Cookies und lokaler Speicher",
     body: (
       <>
@@ -117,7 +117,7 @@ const SECTIONS: Section[] = [
     ),
   },
   {
-    icon: <Ban size={14} className="text-red-400" />,
+    icon: <Ban size={14} className="text-red-400" aria-hidden="true" />,
     title: "7. Keine Werbung, kein Tracking, keine Weitergabe",
     body: (
       <p className="text-sm text-gray-300 leading-relaxed">
@@ -129,7 +129,7 @@ const SECTIONS: Section[] = [
     ),
   },
   {
-    icon: <ScrollText size={14} className="text-cyan-400" />,
+    icon: <ScrollText size={14} className="text-cyan-400" aria-hidden="true" />,
     title: "8. Deine Rechte",
     body: (
       <>
@@ -152,7 +152,7 @@ const SECTIONS: Section[] = [
     ),
   },
   {
-    icon: <RefreshCw size={14} className="text-indigo-400" />,
+    icon: <RefreshCw size={14} className="text-indigo-400" aria-hidden="true" />,
     title: "9. Änderungen dieser Erklärung",
     body: (
       <p className="text-sm text-gray-300 leading-relaxed">
@@ -176,7 +176,7 @@ export default function PrivacyPolicy() {
   return (
     <div className="space-y-4">
       <div className="bg-amber-500/10 border border-amber-500/30 rounded-xl p-4 flex items-start gap-3">
-        <AlertTriangle size={18} className="text-amber-400 shrink-0 mt-0.5" />
+        <AlertTriangle size={18} className="text-amber-400 shrink-0 mt-0.5" aria-hidden="true" />
         <p className="text-xs text-amber-200/90 leading-relaxed">
           <strong className="text-amber-300">Hinweis:</strong> Dies ist eine vorläufige Datenschutzerklärung
           im Rahmen der Internal-Testing-Phase. Sobald Aregoland produktiv betrieben wird, ersetzt eine

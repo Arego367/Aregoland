@@ -86,32 +86,32 @@ const SECTION_STYLE: Record<RoadmapStatus, SectionStyle> = {
   done: {
     key: "done",
     label: "Bereits fertig",
-    icon: <CheckCircle2 size={10} className="text-white" />,
+    icon: <CheckCircle2 size={10} className="text-white" aria-hidden="true" />,
     chevronColor: "text-emerald-400",
     dotClass: "bg-emerald-500",
     labelColor: "text-emerald-400",
     cardBg: "bg-emerald-500/10 border-emerald-500/20",
-    cardIcon: <CheckCircle2 size={12} className="text-emerald-400 mt-0.5 shrink-0" />,
+    cardIcon: <CheckCircle2 size={12} className="text-emerald-400 mt-0.5 shrink-0" aria-hidden="true" />,
   },
   wip: {
     key: "wip",
     label: "In Arbeit",
-    icon: <Hammer size={10} className="text-white" />,
+    icon: <Hammer size={10} className="text-white" aria-hidden="true" />,
     chevronColor: "text-amber-400",
     dotClass: "bg-amber-500 animate-pulse",
     labelColor: "text-amber-400",
     cardBg: "bg-amber-500/10 border-amber-500/20",
-    cardIcon: <Hammer size={12} className="text-amber-400 mt-0.5 shrink-0" />,
+    cardIcon: <Hammer size={12} className="text-amber-400 mt-0.5 shrink-0" aria-hidden="true" />,
   },
   planned: {
     key: "planned",
     label: "Geplant",
-    icon: <Sparkles size={10} className="text-white" />,
+    icon: <Sparkles size={10} className="text-white" aria-hidden="true" />,
     chevronColor: "text-purple-400",
     dotClass: "bg-purple-500",
     labelColor: "text-purple-400",
     cardBg: "bg-purple-500/10 border-purple-500/20",
-    cardIcon: <Sparkles size={12} className="text-purple-400 mt-0.5 shrink-0" />,
+    cardIcon: <Sparkles size={12} className="text-purple-400 mt-0.5 shrink-0" aria-hidden="true" />,
   },
 };
 
@@ -142,9 +142,10 @@ export default function PublicOfficialSpace() {
           {activeTab !== "overview" && (
             <button
               onClick={() => setActiveTab("overview")}
-              className="absolute top-4 left-4 p-2 bg-black/40 backdrop-blur-md rounded-full text-white z-20"
+              className="absolute top-4 left-4 p-2 bg-black/40 backdrop-blur-md rounded-full text-white z-20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 min-w-[44px] min-h-[44px] flex items-center justify-center"
+              aria-label="Zurück"
             >
-              <ArrowLeft size={20} />
+              <ArrowLeft size={20} aria-hidden="true" />
             </button>
           )}
 
@@ -190,7 +191,7 @@ export default function PublicOfficialSpace() {
                       <div
                         className={`w-12 h-12 rounded-xl bg-gradient-to-br ${tile.gradient} flex items-center justify-center shrink-0`}
                       >
-                        <Icon size={22} className="text-white" />
+                        <Icon size={22} className="text-white" aria-hidden="true" />
                       </div>
                       <div className="flex-1 min-w-0">
                         <div className="text-sm font-bold text-white group-hover:text-blue-400 transition-colors">
@@ -199,12 +200,12 @@ export default function PublicOfficialSpace() {
                         <div className="text-[11px] text-gray-500 mt-0.5 leading-snug">{tile.desc}</div>
                         {"activity" in tile && tile.activity && (
                           <div className="text-[10px] text-gray-600 mt-1 flex items-center gap-1">
-                            <Clock size={10} className="shrink-0" />
+                            <Clock size={10} className="shrink-0" aria-hidden="true" />
                             <span className="truncate">{tile.activity}</span>
                           </div>
                         )}
                       </div>
-                      {clickable && <ChevronRight size={16} className="text-gray-600 shrink-0" />}
+                      {clickable && <ChevronRight size={16} className="text-gray-600 shrink-0" aria-hidden="true" />}
                     </button>
                   );
                 })}
@@ -221,7 +222,7 @@ export default function PublicOfficialSpace() {
                 .map((entry) => (
                   <div key={entry.id} className="bg-gray-800/50 border border-gray-700/50 rounded-xl p-4">
                     <div className="flex items-center gap-2 mb-1.5">
-                      <Newspaper size={14} className="text-blue-400" />
+                      <Newspaper size={14} className="text-blue-400" aria-hidden="true" />
                       <span className="text-xs text-gray-500">{entry.date}</span>
                     </div>
                     <h3 className="text-sm font-bold mb-1">{entry.title}</h3>
@@ -237,7 +238,7 @@ export default function PublicOfficialSpace() {
               {/* Hintergrund */}
               <div className="bg-gray-800/50 border border-gray-700/50 rounded-xl p-5">
                 <h3 className="text-sm font-bold mb-3 flex items-center gap-2">
-                  <Heart size={14} className="text-pink-400" /> Hintergrund
+                  <Heart size={14} className="text-pink-400" aria-hidden="true" /> Hintergrund
                 </h3>
                 <p className="text-sm text-gray-300 leading-relaxed mb-3">
                   Aregoland entstand aus einer einfachen Frage: Warum gibt es keine App, der man wirklich vertrauen kann?
@@ -257,7 +258,7 @@ export default function PublicOfficialSpace() {
               </p>
               <div className="bg-gray-800/50 border border-gray-700/50 rounded-xl p-5">
                 <h3 className="text-sm font-bold mb-4 flex items-center gap-2">
-                  <Map size={14} className="text-purple-400" /> Roadmap
+                  <Map size={14} className="text-purple-400" aria-hidden="true" /> Roadmap
                 </h3>
                 <div className="relative space-y-4 pl-6 before:absolute before:left-[7px] before:top-2 before:bottom-2 before:w-[2px] before:bg-gradient-to-b before:from-emerald-500 before:via-amber-500 before:to-purple-500">
                   {sections.map((section) => (
@@ -280,6 +281,7 @@ export default function PublicOfficialSpace() {
                         <ChevronDown
                           size={14}
                           className={`${section.chevronColor} transition-transform duration-200 ${openRoadmap[section.key] ? "rotate-180" : ""}`}
+                          aria-hidden="true"
                         />
                       </button>
                       <AnimatePresence>
@@ -316,7 +318,7 @@ export default function PublicOfficialSpace() {
               {/* Projekt unterstützen */}
               <div className="bg-gray-800/50 border border-gray-700/50 rounded-xl p-5">
                 <h3 className="text-sm font-bold mb-3 flex items-center gap-2">
-                  <Heart size={14} className="text-blue-400" /> Projekt unterstützen
+                  <Heart size={14} className="text-blue-400" aria-hidden="true" /> Projekt unterstützen
                 </h3>
                 <p className="text-sm text-gray-300 leading-relaxed mb-2">
                   Aregoland ist und bleibt für 1€ pro Monat nutzbar — kein Datenhunger, keine Werbung, keine Kompromisse.
@@ -344,7 +346,7 @@ export default function PublicOfficialSpace() {
 
               {/* Info */}
               <div className="bg-gray-800/50 border border-gray-700/50 rounded-xl p-4 flex items-center gap-3">
-                <Info size={16} className="text-blue-400 shrink-0" />
+                <Info size={16} className="text-blue-400 shrink-0" aria-hidden="true" />
                 <div>
                   <p className="text-xs text-gray-400">Open Source</p>
                   <p className="text-sm font-bold">Aregoland Beta</p>
@@ -358,7 +360,7 @@ export default function PublicOfficialSpace() {
           {activeTab === "support" && (
             <div className="flex flex-col items-center justify-center py-16 text-center">
               <div className="w-16 h-16 rounded-full bg-blue-600/20 flex items-center justify-center mb-4">
-                <MessageCircle size={28} className="text-blue-400" />
+                <MessageCircle size={28} className="text-blue-400" aria-hidden="true" />
               </div>
               <h2 className="text-lg font-bold mb-2">Support-Chat</h2>
               <p className="text-sm text-gray-400 leading-relaxed max-w-xs">

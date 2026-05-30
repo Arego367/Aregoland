@@ -59,7 +59,7 @@ export default function IntrusionAlertBanner({ onSelfLock, onOpenEmergencyContac
         <div className="p-4 space-y-3">
           <div className="flex items-start gap-3">
             <div className="bg-red-500/20 p-2 rounded-lg shrink-0">
-              <ShieldAlert size={22} className="text-red-300" />
+              <ShieldAlert size={22} className="text-red-300" aria-hidden="true" />
             </div>
             <div className="flex-1 min-w-0">
               <p className="text-sm font-bold text-red-100">
@@ -76,7 +76,7 @@ export default function IntrusionAlertBanner({ onSelfLock, onOpenEmergencyContac
               className="text-red-300"
               aria-label="Schließen"
             >
-              <X size={18} />
+              <X size={18} aria-hidden="true" />
             </Button>
           </div>
 
@@ -90,14 +90,14 @@ export default function IntrusionAlertBanner({ onSelfLock, onOpenEmergencyContac
               className="bg-amber-600 hover:bg-amber-500 focus-visible:ring-amber-500"
               title="Sperrt deine Identität auf diesem Gerät — Reaktivierung über EUDI-Wallet"
             >
-              <Lock size={14} /> Selbst-Lock
+              <Lock size={14} aria-hidden="true" /> Selbst-Lock
             </Button>
             <Button
               variant="danger"
               size="sm"
               onClick={() => { onOpenEmergencyContacts(); setAlert(null); }}
             >
-              <Phone size={14} /> Notfall-Kontakte
+              <Phone size={14} aria-hidden="true" /> Notfall-Kontakte
             </Button>
           </div>
         </div>

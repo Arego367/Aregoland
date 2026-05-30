@@ -74,7 +74,7 @@ export default function ReportsTab({
       <div key={r.id} className={`rounded-xl border p-3 space-y-2 ${seen ? "bg-gray-800/30 border-gray-700/30" : "bg-amber-500/5 border-amber-500/20"}`}>
         <div className="flex items-start gap-2">
           <div className={`w-8 h-8 rounded-lg flex items-center justify-center shrink-0 ${r.type === "message" ? "bg-blue-500/15 text-blue-400" : "bg-purple-500/15 text-purple-400"}`}>
-            {r.type === "message" ? <MessageCircle size={14} /> : <User size={14} />}
+            {r.type === "message" ? <MessageCircle size={14} aria-hidden="true" /> : <User size={14} aria-hidden="true" />}
           </div>
           <div className="flex-1 min-w-0">
             <div className="flex items-center gap-2 mb-0.5">
@@ -125,7 +125,7 @@ export default function ReportsTab({
         {attachedBan ? (
           <div className="bg-red-600/15 border border-red-500/40 rounded-lg px-2.5 py-2 space-y-1.5">
             <div className="flex items-center gap-1.5 text-[10px] font-bold text-red-200 uppercase tracking-wider">
-              <Ban size={11} />
+              <Ban size={11} aria-hidden="true" />
               {t('spaces.permanentBanStatusLabel')}
             </div>
             <div className="text-[11px] text-gray-300">
@@ -135,14 +135,14 @@ export default function ReportsTab({
               onClick={() => handleRevokePermanentBan(r, attachedBan)}
               className="w-full py-1.5 bg-gray-800 hover:bg-gray-700 text-gray-300 text-xs font-medium rounded-lg transition-colors flex items-center justify-center gap-1.5"
             >
-              <Unlock size={12} />
+              <Unlock size={12} aria-hidden="true" />
               {t('spaces.permanentBanRevoke')}
             </button>
           </div>
         ) : attachedBlock ? (
           <div className="bg-red-500/10 border border-red-500/30 rounded-lg px-2.5 py-2 space-y-1.5">
             <div className="flex items-center gap-1.5 text-[10px] font-bold text-red-300 uppercase tracking-wider">
-              <Lock size={11} />
+              <Lock size={11} aria-hidden="true" />
               {t('spaces.softBlockStatusLabel')}
             </div>
             <div className="text-[11px] text-gray-300">
@@ -152,7 +152,7 @@ export default function ReportsTab({
               onClick={() => handleRevokeSoftBlock(r, attachedBlock)}
               className="w-full py-1.5 bg-gray-800 hover:bg-gray-700 text-gray-300 text-xs font-medium rounded-lg transition-colors flex items-center justify-center gap-1.5"
             >
-              <Unlock size={12} />
+              <Unlock size={12} aria-hidden="true" />
               {t('spaces.softBlockRevoke')}
             </button>
             {canSetSoftBlock && (
@@ -160,7 +160,7 @@ export default function ReportsTab({
                 onClick={() => handleOpenPermanentBanBagatelle(r)}
                 className="w-full py-1.5 bg-red-700/30 hover:bg-red-700/40 text-red-200 ring-1 ring-red-500/40 text-xs font-medium rounded-lg transition-colors flex items-center justify-center gap-1.5"
               >
-                <Ban size={12} />
+                <Ban size={12} aria-hidden="true" />
                 {t('spaces.permanentBanSet')}
               </button>
             )}
@@ -172,7 +172,7 @@ export default function ReportsTab({
                 onClick={() => handleMarkReportSeen(r.id)}
                 className="w-full py-1.5 bg-gray-800 hover:bg-gray-700 text-gray-300 text-xs font-medium rounded-lg transition-colors flex items-center justify-center gap-1.5"
               >
-                <Check size={12} />
+                <Check size={12} aria-hidden="true" />
                 {t('spaces.reportMarkSeen')}
               </button>
             )}
@@ -183,7 +183,7 @@ export default function ReportsTab({
                 block
                 className="bg-red-600/20 hover:bg-red-600/30 text-red-300 ring-1 ring-red-500/30 focus-visible:ring-red-500 text-xs font-medium"
               >
-                <Lock size={12} />
+                <Lock size={12} aria-hidden="true" />
                 {t('spaces.softBlockSet')}
               </Button>
             )}
@@ -194,7 +194,7 @@ export default function ReportsTab({
                 block
                 className="bg-red-700/30 hover:bg-red-700/40 text-red-200 ring-1 ring-red-500/40 focus-visible:ring-red-500 text-xs font-medium"
               >
-                <Ban size={12} />
+                <Ban size={12} aria-hidden="true" />
                 {t('spaces.permanentBanSet')}
               </Button>
             )}
@@ -207,7 +207,7 @@ export default function ReportsTab({
   return (
     <div className="space-y-4">
       <div className="bg-gray-800/40 border border-gray-700/40 rounded-xl px-3 py-2.5 flex items-start gap-2">
-        <AlertTriangle size={14} className="text-amber-400 shrink-0 mt-0.5" />
+        <AlertTriangle size={14} className="text-amber-400 shrink-0 mt-0.5" aria-hidden="true" />
         <p className="text-[11px] text-gray-400 leading-relaxed">{t('spaces.reportsTabHint')}</p>
       </div>
 

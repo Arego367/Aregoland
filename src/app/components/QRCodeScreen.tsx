@@ -422,7 +422,7 @@ export default function QRCodeScreen({ onBack, initialMode = "display", onOpenPr
                 title={t('qrScreen.saveAsImage')}
                 aria-label={t('qrScreen.saveAsImage')}
               >
-                <Download size={20} />
+                <Download size={20} aria-hidden="true" />
               </Button>
             </div>
           </motion.div>
@@ -501,7 +501,7 @@ export default function QRCodeScreen({ onBack, initialMode = "display", onOpenPr
                           className="border border-gray-700"
                           aria-label={t('common.cancel')}
                         >
-                          <X size={18} />
+                          <X size={18} aria-hidden="true" />
                         </Button>
                       </div>
                       {scanError && <p className="text-red-400 text-sm">{scanError}</p>}
@@ -552,7 +552,7 @@ export default function QRCodeScreen({ onBack, initialMode = "display", onOpenPr
                           className="border border-gray-700"
                           aria-label={t('common.cancel')}
                         >
-                          <X size={18} />
+                          <X size={18} aria-hidden="true" />
                         </Button>
                       </div>
                       {scanError && <p className="text-red-400 text-sm">{scanError}</p>}
@@ -613,7 +613,7 @@ export default function QRCodeScreen({ onBack, initialMode = "display", onOpenPr
                           className="border border-gray-700"
                           aria-label={t('common.cancel')}
                         >
-                          <X size={18} />
+                          <X size={18} aria-hidden="true" />
                         </Button>
                       </div>
                     </SettingsCard>
@@ -645,7 +645,7 @@ export default function QRCodeScreen({ onBack, initialMode = "display", onOpenPr
                           className="border border-gray-700"
                           aria-label={t('common.cancel')}
                         >
-                          <X size={18} />
+                          <X size={18} aria-hidden="true" />
                         </Button>
                       </div>
                     </SettingsCard>

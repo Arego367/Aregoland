@@ -136,7 +136,7 @@ const ListInlineForm: FC<ListInlineFormProps> = ({
                       className="hover:text-white"
                       aria-label={t("common.close")}
                     >
-                      <X size={12} />
+                      <X size={12} aria-hidden="true" />
                     </button>
                   </span>
                 );
@@ -148,7 +148,7 @@ const ListInlineForm: FC<ListInlineFormProps> = ({
             onClick={() => setShowPicker((v) => !v)}
             className="flex items-center gap-2 px-3 py-1.5 rounded-full text-xs font-bold bg-gray-800 text-gray-400 hover:text-white transition-colors"
           >
-            <UserPlus size={14} /> {t("day.editorAddMembers")}
+            <UserPlus size={14} aria-hidden="true" /> {t("day.editorAddMembers")}
           </button>
           <AnimatePresence>
             {showPicker && (
@@ -174,7 +174,7 @@ const ListInlineForm: FC<ListInlineFormProps> = ({
                       >
                         <span className="truncate">{c.displayName}</span>
                         {selected && (
-                          <Check size={14} className="text-orange-400 shrink-0" />
+                          <Check size={14} className="text-orange-400 shrink-0" aria-hidden="true" />
                         )}
                       </button>
                     );
@@ -326,7 +326,7 @@ const ListExpanded: FC<ListExpandedProps> = ({
                 : "bg-gray-900 border-gray-600 hover:border-blue-400"
             }`}
           >
-            {done && <Check size={12} className="text-white" />}
+            {done && <Check size={12} className="text-white" aria-hidden="true" />}
           </button>
           <button
             type="button"
@@ -344,7 +344,7 @@ const ListExpanded: FC<ListExpandedProps> = ({
             aria-label={t("common.delete")}
             title={t("common.delete")}
           >
-            <Trash2 size={14} />
+            <Trash2 size={14} aria-hidden="true" />
           </button>
         </div>
         <AnimatePresence initial={false}>
@@ -400,7 +400,7 @@ const ListExpanded: FC<ListExpandedProps> = ({
             {t("day.editorTitle")}
           </span>
           <div className="px-3 py-2 rounded-lg bg-gray-800/60 border border-gray-700 text-gray-400 text-sm flex items-center gap-2">
-            <Lock size={12} />
+            <Lock size={12} aria-hidden="true" />
             {list.title}
           </div>
         </div>
@@ -435,7 +435,7 @@ const ListExpanded: FC<ListExpandedProps> = ({
                         className="hover:text-white"
                         aria-label={t("common.close")}
                       >
-                        <X size={12} />
+                        <X size={12} aria-hidden="true" />
                       </button>
                     )}
                   </span>
@@ -449,12 +449,12 @@ const ListExpanded: FC<ListExpandedProps> = ({
               onClick={() => setShowPicker((v) => !v)}
               className="flex items-center gap-2 px-3 py-1.5 rounded-full text-xs font-bold bg-gray-800 text-gray-400 hover:text-white transition-colors"
             >
-              <UserPlus size={14} /> {t("day.editorAddMembers")}
+              <UserPlus size={14} aria-hidden="true" /> {t("day.editorAddMembers")}
             </button>
           )}
           {readOnly && (
             <div className="flex items-center gap-1.5 text-xs text-gray-500">
-              <Lock size={12} />
+              <Lock size={12} aria-hidden="true" />
               {t("day.editorMembersReadOnly")}
             </div>
           )}
@@ -485,6 +485,7 @@ const ListExpanded: FC<ListExpandedProps> = ({
                           <Check
                             size={14}
                             className="text-orange-400 shrink-0"
+                            aria-hidden="true"
                           />
                         )}
                       </button>

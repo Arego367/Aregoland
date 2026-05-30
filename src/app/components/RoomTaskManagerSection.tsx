@@ -727,25 +727,25 @@ function RoomTaskRow({
       <div className="text-[11px] text-gray-500 mt-0.5 flex items-center gap-2 flex-wrap">
         {task.dueDate && (
           <span className="flex items-center gap-1">
-            <CalendarIcon size={10} />
+            <CalendarIcon size={10} aria-hidden="true" />
             {formatDate(task.dueDate, locale)}
           </span>
         )}
         {task.assignedTo.length > 0 && (
           <span className="flex items-center gap-1 truncate">
-            <UsersIcon size={10} />
+            <UsersIcon size={10} aria-hidden="true" />
             <span className="truncate">{assigneeNames}</span>
           </span>
         )}
         {task.tags.length > 0 && (
           <span className="flex items-center gap-1">
-            <TagIcon size={10} />
+            <TagIcon size={10} aria-hidden="true" />
             {task.tags.slice(0, 3).join(", ")}
           </span>
         )}
         {comments.length > 0 && (
           <span className="flex items-center gap-1">
-            <MessageSquare size={10} />
+            <MessageSquare size={10} aria-hidden="true" />
             {comments.length}
           </span>
         )}
@@ -1142,7 +1142,7 @@ function ProofSection({
   return (
     <div className="rounded-lg border border-gray-700 bg-gray-900/40 p-3 space-y-2">
       <div className="flex items-center gap-2 text-[10px] uppercase tracking-wider text-gray-400 font-semibold">
-        <Paperclip size={12} />
+        <Paperclip size={12} aria-hidden="true" />
         {t("spaces.roomTasks.proofTitle")}
       </div>
 
@@ -1183,7 +1183,7 @@ function ProofSection({
               disabled={uploading}
               className="flex items-center gap-1 px-3 py-1.5 rounded-lg bg-gray-700 hover:bg-gray-600 text-xs text-gray-200 font-medium transition-colors disabled:opacity-50"
             >
-              <Trash2 size={12} />
+              <Trash2 size={12} aria-hidden="true" />
               {t("spaces.roomTasks.proofRemove")}
             </button>
           )}
@@ -1270,7 +1270,7 @@ function ProofPreview({ attachment, myAregolandId }: ProofPreviewProps) {
   return (
     <div className="space-y-2">
       <div className="flex items-center gap-2 text-[11px] text-gray-300">
-        {isImage ? <ImageIcon size={14} /> : <FileText size={14} />}
+        {isImage ? <ImageIcon size={14} aria-hidden="true" /> : <FileText size={14} aria-hidden="true" />}
         <span className="truncate">{attachment.fileName || attachment.id}</span>
         <span className="text-gray-500">
           · {(attachment.size / 1024).toFixed(0)} KB

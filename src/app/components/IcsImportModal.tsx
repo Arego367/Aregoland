@@ -101,7 +101,7 @@ export default function IcsImportModal({ onImport, onClose }: Props) {
             <Upload size={20} className="text-blue-400" aria-hidden="true" />
             {t("calendar.icsImportTitle")}
           </DialogTitle>
-          <Button variant="ghost" size="icon" onClick={onClose} aria-label="Schliessen">
+          <Button variant="ghost" size="icon" onClick={onClose} aria-label={t("common.close")}>
             <X size={20} aria-hidden="true" />
           </Button>
         </div>
@@ -110,7 +110,8 @@ export default function IcsImportModal({ onImport, onClose }: Props) {
           <div className="space-y-3">
             <p className="text-sm text-gray-400">{t("calendar.icsImportIntro")}</p>
 
-            <div
+            <button
+              type="button"
               onDragOver={(e) => {
                 e.preventDefault();
                 setDragActive(true);
@@ -118,16 +119,17 @@ export default function IcsImportModal({ onImport, onClose }: Props) {
               onDragLeave={() => setDragActive(false)}
               onDrop={onDrop}
               onClick={() => fileInputRef.current?.click()}
-              className={`flex flex-col items-center justify-center gap-2 px-6 py-10 rounded-2xl border-2 border-dashed cursor-pointer transition-colors ${
+              aria-label={t("calendar.icsImportDrop")}
+              className={`w-full flex flex-col items-center justify-center gap-2 px-6 py-10 rounded-2xl border-2 border-dashed cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${
                 dragActive
                   ? "border-blue-500 bg-blue-500/10"
                   : "border-gray-700 hover:border-gray-600 bg-gray-800/40"
               }`}
             >
-              <Upload size={32} className="text-gray-400" />
+              <Upload size={32} className="text-gray-400" aria-hidden="true" />
               <p className="text-sm font-medium text-gray-200">{t("calendar.icsImportDrop")}</p>
               <p className="text-xs text-gray-500">{t("calendar.icsImportPickHint")}</p>
-            </div>
+            </button>
             <input
               ref={fileInputRef}
               type="file"
@@ -143,7 +145,7 @@ export default function IcsImportModal({ onImport, onClose }: Props) {
         {parsed && (
           <div className="space-y-3">
             <div className="flex items-center gap-2 px-3 py-2 bg-gray-800/60 rounded-lg">
-              <FileText size={16} className="text-blue-400 shrink-0" />
+              <FileText size={16} className="text-blue-400 shrink-0" aria-hidden="true" />
               <span className="text-sm text-gray-200 truncate flex-1">{fileName}</span>
               <button
                 onClick={() => {
@@ -197,7 +199,7 @@ export default function IcsImportModal({ onImport, onClose }: Props) {
                         selected ? "border-blue-500 bg-blue-500" : "border-gray-600"
                       }`}
                     >
-                      {selected && <Check size={12} className="text-white" />}
+                      {selected && <Check size={12} className="text-white" aria-hidden="true" />}
                     </div>
                     <div className="flex-1 min-w-0">
                       <p className="text-sm font-semibold text-gray-100 truncate">{ev.title}</p>

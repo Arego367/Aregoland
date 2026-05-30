@@ -390,7 +390,14 @@ export default function ProfileScreen({ onBack, onOpenQRCode, onOpenSettings, on
         <div className="p-6 max-w-lg mx-auto w-full flex flex-col items-center">
 
           {/* Avatar Section */}
-          <div className="relative mb-8 group cursor-pointer" onClick={() => fileInputRef.current?.click()}>
+          <div
+            role="button"
+            tabIndex={0}
+            aria-label="Profilbild ändern"
+            className="relative mb-8 group cursor-pointer rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+            onClick={() => fileInputRef.current?.click()}
+            onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); fileInputRef.current?.click(); } }}
+          >
             <div className="w-32 h-32 rounded-full border-4 border-gray-800 shadow-xl bg-gradient-to-br from-blue-600 to-blue-400 flex items-center justify-center overflow-hidden">
               {profile.avatarBase64 ? (
                 <img src={profile.avatarBase64} alt="Avatar" className="w-full h-full object-cover" />
@@ -399,10 +406,10 @@ export default function ProfileScreen({ onBack, onOpenQRCode, onOpenSettings, on
               )}
             </div>
             <div className="absolute inset-0 bg-black/40 rounded-full flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity">
-              <Camera size={32} className="text-white" />
+              <Camera size={32} className="text-white" aria-hidden="true" />
             </div>
             <div className="absolute bottom-1 right-1 bg-blue-600 p-2 rounded-full border-4 border-gray-900 text-white">
-              <Camera size={16} />
+              <Camera size={16} aria-hidden="true" />
             </div>
             {profile.avatarBase64 && (
               <Button
@@ -411,7 +418,7 @@ export default function ProfileScreen({ onBack, onOpenQRCode, onOpenSettings, on
                 className="absolute top-0 right-0 min-h-0 w-7 h-7 px-0 rounded-full border-2 border-gray-900"
                 aria-label={t('common.delete')}
               >
-                <X size={12} />
+                <X size={12} aria-hidden="true" />
               </Button>
             )}
             <input
@@ -442,7 +449,7 @@ export default function ProfileScreen({ onBack, onOpenQRCode, onOpenSettings, on
                 title={t('profile.copyId')}
                 aria-label={t('profile.copyId')}
               >
-                {copied ? <Check size={18} /> : <Copy size={18} />}
+                {copied ? <Check size={18} aria-hidden="true" /> : <Copy size={18} aria-hidden="true" />}
               </Button>
             </div>
             <p className="text-xs text-gray-400 mt-2">{t('profile.idUnique')}</p>
@@ -544,11 +551,11 @@ export default function ProfileScreen({ onBack, onOpenQRCode, onOpenSettings, on
                         <span className="text-sm font-semibold text-blue-400">{addr.label}</span>
                       </div>
                       <div className="flex items-center gap-1">
-                        <button onClick={() => openEditAddress(idx)} className="p-1.5 text-gray-500 hover:text-white hover:bg-white/10 rounded-lg transition-colors">
-                          <Pencil size={14} />
+                        <button onClick={() => openEditAddress(idx)} className="p-1.5 text-gray-500 hover:text-white hover:bg-white/10 rounded-lg transition-colors" aria-label={t('common.edit')}>
+                          <Pencil size={14} aria-hidden="true" />
                         </button>
-                        <button onClick={() => removeAddress(idx)} className="p-1.5 text-gray-500 hover:text-red-400 hover:bg-red-500/10 rounded-lg transition-colors">
-                          <Trash2 size={14} />
+                        <button onClick={() => removeAddress(idx)} className="p-1.5 text-gray-500 hover:text-red-400 hover:bg-red-500/10 rounded-lg transition-colors" aria-label={t('common.delete')}>
+                          <Trash2 size={14} aria-hidden="true" />
                         </button>
                       </div>
                     </div>
@@ -588,8 +595,8 @@ export default function ProfileScreen({ onBack, onOpenQRCode, onOpenSettings, on
                         <h4 className="text-sm font-bold text-white">
                           {editingAddressIdx !== null ? t('profile.editAddress') : t('profile.addAddress')}
                         </h4>
-                        <button onClick={() => setShowAddressForm(false)} className="p-1 text-gray-500 hover:text-white">
-                          <X size={18} />
+                        <button onClick={() => setShowAddressForm(false)} className="p-1 text-gray-500 hover:text-white" aria-label={t('common.close')}>
+                          <X size={18} aria-hidden="true" />
                         </button>
                       </div>
 
@@ -696,8 +703,9 @@ export default function ProfileScreen({ onBack, onOpenQRCode, onOpenSettings, on
                     <button
                       onClick={() => removeSocialLink(idx)}
                       className="shrink-0 p-2 text-gray-600 hover:text-red-400 hover:bg-red-500/10 rounded-lg transition-colors"
+                      aria-label={t('common.delete')}
                     >
-                      <Trash2 size={16} />
+                      <Trash2 size={16} aria-hidden="true" />
                     </button>
                   </div>
                 );
@@ -724,7 +732,7 @@ export default function ProfileScreen({ onBack, onOpenQRCode, onOpenSettings, on
                   <DialogTitle className="font-bold text-lg text-white">{t('profile.choosePlatform')}</DialogTitle>
                   <DialogClose asChild>
                     <Button variant="ghost" size="icon" aria-label={t('common.close')}>
-                      <X size={20} />
+                      <X size={20} aria-hidden="true" />
                     </Button>
                   </DialogClose>
                 </div>
@@ -763,11 +771,11 @@ export default function ProfileScreen({ onBack, onOpenQRCode, onOpenSettings, on
                       <div className="text-xs text-gray-500">{ct.label} · {entry.label}</div>
                     </div>
                     <div className="flex items-center gap-1 shrink-0">
-                      <button onClick={() => openEditContact(idx)} className="p-1.5 text-gray-500 hover:text-white hover:bg-white/10 rounded-lg transition-colors">
-                        <Pencil size={14} />
+                      <button onClick={() => openEditContact(idx)} className="p-1.5 text-gray-500 hover:text-white hover:bg-white/10 rounded-lg transition-colors" aria-label={t('common.edit')}>
+                        <Pencil size={14} aria-hidden="true" />
                       </button>
-                      <button onClick={() => removeContact(idx)} className="p-1.5 text-gray-500 hover:text-red-400 hover:bg-red-500/10 rounded-lg transition-colors">
-                        <Trash2 size={14} />
+                      <button onClick={() => removeContact(idx)} className="p-1.5 text-gray-500 hover:text-red-400 hover:bg-red-500/10 rounded-lg transition-colors" aria-label={t('common.delete')}>
+                        <Trash2 size={14} aria-hidden="true" />
                       </button>
                     </div>
                   </div>
@@ -801,8 +809,8 @@ export default function ProfileScreen({ onBack, onOpenQRCode, onOpenSettings, on
                         <h4 className="text-sm font-bold text-white">
                           {editingContactIdx !== null ? t('profile.editContact') : t('profile.addContact')}
                         </h4>
-                        <button onClick={() => setShowContactForm(false)} className="p-1 text-gray-500 hover:text-white">
-                          <X size={18} />
+                        <button onClick={() => setShowContactForm(false)} className="p-1 text-gray-500 hover:text-white" aria-label={t('common.close')}>
+                          <X size={18} aria-hidden="true" />
                         </button>
                       </div>
 

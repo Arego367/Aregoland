@@ -1268,7 +1268,7 @@ function SnoozeMenu({
           className="text-gray-500 hover:text-white"
           aria-label={t("common.close")}
         >
-          <X size={14} />
+          <X size={14} aria-hidden="true" />
         </button>
       </div>
       {options.map((opt) => (
@@ -1501,7 +1501,7 @@ function ContainerBubble({
             aria-label={t("day.bubbleEdit")}
             className="px-3 border-l border-gray-700 text-gray-400 hover:text-white hover:bg-gray-750 transition-colors"
           >
-            <Pencil size={16} />
+            <Pencil size={16} aria-hidden="true" />
           </button>
         )}
       </div>
@@ -1743,7 +1743,7 @@ function ItemRow({
           }`}
           aria-label={isDone ? t("day.taskUncheck") : t("day.taskCheck")}
         >
-          {isDone && <Check size={10} />}
+          {isDone && <Check size={10} aria-hidden="true" />}
         </button>
         {showCounterPill && (
           <MultiTapCounter

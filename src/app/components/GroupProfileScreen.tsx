@@ -147,12 +147,12 @@ export default function GroupProfileScreen({
       <div className="flex flex-col h-screen w-full bg-gray-900 text-white">
         <header className="px-4 py-3 flex items-center gap-2 bg-gray-900 border-b border-gray-800">
           <Button variant="ghost" size="icon" onClick={onBack} className="-ml-2 text-gray-400" aria-label={t("common.back")}>
-            <ArrowLeft size={22} />
+            <ArrowLeft size={22} aria-hidden="true" />
           </Button>
           <h1 className="text-lg font-bold truncate">{t("groupProfile.notFound")}</h1>
         </header>
         <div className="flex-1 flex flex-col items-center justify-center text-center px-6">
-          <UsersIcon size={48} className="text-gray-700 mb-3" />
+          <UsersIcon size={48} className="text-gray-700 mb-3" aria-hidden="true" />
           <p className="text-sm text-gray-400">{t("groupProfile.notFoundDesc")}</p>
         </div>
       </div>
@@ -164,7 +164,7 @@ export default function GroupProfileScreen({
       {/* Header */}
       <header className="px-4 py-3 flex items-center gap-2 bg-gray-900 border-b border-gray-800 sticky top-0 z-10">
         <Button variant="ghost" size="icon" onClick={onBack} className="-ml-2 text-gray-400" aria-label={t("common.back")}>
-          <ArrowLeft size={22} />
+          <ArrowLeft size={22} aria-hidden="true" />
         </Button>
         <h1 className="text-lg font-bold truncate flex-1">{t("groupProfile.title")}</h1>
       </header>
@@ -176,6 +176,7 @@ export default function GroupProfileScreen({
             onClick={() => setToast(t("groupProfile.avatarSoon"))}
             className="relative group"
             title={t("groupProfile.avatarSoon")}
+            aria-label={t("groupProfile.avatarSoon")}
           >
             <div className="w-28 h-28 rounded-full overflow-hidden bg-gradient-to-br from-purple-600 to-purple-400 flex items-center justify-center border-4 border-gray-900 shadow-xl">
               {meta.avatar ? (
@@ -185,7 +186,7 @@ export default function GroupProfileScreen({
               )}
             </div>
             <span className="absolute -bottom-1 -right-1 w-8 h-8 rounded-full bg-purple-600 border-2 border-gray-900 flex items-center justify-center">
-              <UsersIcon size={16} />
+              <UsersIcon size={16} aria-hidden="true" />
             </span>
           </button>
 
@@ -203,10 +204,10 @@ export default function GroupProfileScreen({
                 className="flex-1 bg-gray-800 border border-gray-700 focus:border-blue-500 outline-none rounded-lg px-3 py-2 text-base text-white text-center"
               />
               <Button onClick={handleSaveName} className="w-11 h-11 rounded-lg px-0" aria-label={t("common.save")}>
-                <Check size={18} />
+                <Check size={18} aria-hidden="true" />
               </Button>
               <Button variant="secondary" onClick={() => { setEditingName(false); setDraftName(meta.name); }} className="w-11 h-11 rounded-lg px-0" aria-label={t("common.cancel")}>
-                <X size={18} />
+                <X size={18} aria-hidden="true" />
               </Button>
             </div>
           ) : (
@@ -216,7 +217,7 @@ export default function GroupProfileScreen({
               disabled={!iAmOwner}
             >
               <h2 className="text-2xl font-bold">{meta.name}</h2>
-              {iAmOwner && <Pencil size={16} className="text-gray-400" />}
+              {iAmOwner && <Pencil size={16} className="text-gray-400" aria-hidden="true" />}
             </button>
           )}
 
@@ -227,7 +228,7 @@ export default function GroupProfileScreen({
           {/* Action-Buttons */}
           <div className="mt-6 flex items-center gap-3">
             <Button onClick={onStartChat} className="flex-col gap-1 p-3 rounded-2xl min-w-[72px] h-auto font-medium">
-              <MessageCircle size={22} />
+              <MessageCircle size={22} aria-hidden="true" />
               <span className="text-xs">{t("groupProfile.chat")}</span>
             </Button>
             <Button
@@ -237,7 +238,7 @@ export default function GroupProfileScreen({
               className="flex-col gap-1 p-3 rounded-2xl min-w-[72px] h-auto disabled:opacity-30 font-medium"
               title={t("groupProfile.callSoonHint")}
             >
-              <Phone size={22} />
+              <Phone size={22} aria-hidden="true" />
               <span className="text-xs">{t("groupProfile.call")}</span>
             </Button>
             <Button
@@ -247,7 +248,7 @@ export default function GroupProfileScreen({
               className="flex-col gap-1 p-3 rounded-2xl min-w-[72px] h-auto disabled:opacity-30 font-medium"
               title={t("groupProfile.callSoonHint")}
             >
-              <Video size={22} />
+              <Video size={22} aria-hidden="true" />
               <span className="text-xs">{t("groupProfile.video")}</span>
             </Button>
           </div>
@@ -266,7 +267,7 @@ export default function GroupProfileScreen({
                 onClick={() => setPickerOpen(true)}
                 className="bg-blue-600/20 hover:bg-blue-600/30 text-blue-300 hover:text-white text-xs"
               >
-                <UserPlus size={14} />
+                <UserPlus size={14} aria-hidden="true" />
                 {t("groupProfile.addMember")}
               </Button>
             )}
@@ -310,7 +311,7 @@ export default function GroupProfileScreen({
                       aria-label={t("groupProfile.removeMember")}
                       title={t("groupProfile.removeMember")}
                     >
-                      <X size={16} />
+                      <X size={16} aria-hidden="true" />
                     </button>
                   )}
                 </li>
@@ -351,7 +352,7 @@ export default function GroupProfileScreen({
             onClick={() => setLeaveConfirm(true)}
             className="w-full flex items-center justify-center gap-2 px-4 py-3 bg-red-500/10 hover:bg-red-500/20 text-red-400 rounded-xl text-sm font-medium transition-colors"
           >
-            <LogOut size={16} />
+            <LogOut size={16} aria-hidden="true" />
             {t("groupProfile.leaveGroup")}
           </button>
         </section>
@@ -401,7 +402,7 @@ export default function GroupProfileScreen({
               onClick={() => removeConfirm && handleRemoveMember(removeConfirm)}
               className="flex-1"
             >
-              <Trash2 size={16} />
+              <Trash2 size={16} aria-hidden="true" />
               {t("groupProfile.removeMember")}
             </Button>
           </AlertDialogAction>
@@ -422,7 +423,7 @@ export default function GroupProfileScreen({
           </AlertDialogCancel>
           <AlertDialogAction asChild>
             <Button variant="danger" onClick={handleLeave} className="flex-1">
-              <LogOut size={16} />
+              <LogOut size={16} aria-hidden="true" />
               {t("groupProfile.leaveGroup")}
             </Button>
           </AlertDialogAction>
@@ -472,7 +473,7 @@ function MemberDetailSheet({ member, onClose, onOpenChat }: MemberDetailSheetPro
               className="text-gray-400"
               aria-label={t("common.cancel")}
             >
-              <X size={20} />
+              <X size={20} aria-hidden="true" />
             </Button>
           </header>
 
@@ -504,13 +505,13 @@ function MemberDetailSheet({ member, onClose, onOpenChat }: MemberDetailSheetPro
                   title={t("profile.copyId")}
                   aria-label={t("profile.copyId")}
                 >
-                  {copied ? <Check size={16} /> : <Copy size={16} />}
+                  {copied ? <Check size={16} aria-hidden="true" /> : <Copy size={16} aria-hidden="true" />}
                 </Button>
               </div>
             </div>
 
             <Button onClick={() => onOpenChat(member)} block className="mt-5">
-              <MessageCircle size={18} />
+              <MessageCircle size={18} aria-hidden="true" />
               {t("groupProfile.openChatBtn")}
             </Button>
           </div>
@@ -559,12 +560,12 @@ function AddMemberPicker({ open, onClose, existingIds, onPick }: AddMemberPicker
       <header className="px-4 py-3 flex items-center justify-between border-b border-gray-700">
         <DialogTitle className="text-base font-bold">{t("groupProfile.addMember")}</DialogTitle>
         <Button variant="ghost" size="icon" onClick={onClose} className="text-gray-400" aria-label={t("common.close")}>
-          <X size={20} />
+          <X size={20} aria-hidden="true" />
         </Button>
       </header>
       <div className="px-4 py-2 border-b border-gray-700">
         <div className="relative">
-          <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-500" />
+          <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-500" aria-hidden="true" />
           <input
             value={query}
             onChange={(e) => setQuery(e.target.value)}
@@ -592,7 +593,7 @@ function AddMemberPicker({ open, onClose, existingIds, onPick }: AddMemberPicker
                 <span className="text-xs font-bold select-none">{getInitials(c.displayName)}</span>
               </div>
               <p className="text-sm font-medium text-white truncate flex-1">{c.displayName}</p>
-              <UserPlus size={16} className="text-blue-400 shrink-0" />
+              <UserPlus size={16} className="text-blue-400 shrink-0" aria-hidden="true" />
             </button>
           </li>
         ))}

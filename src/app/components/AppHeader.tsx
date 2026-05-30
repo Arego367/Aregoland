@@ -190,7 +190,7 @@ export default function AppHeader({
                 onClick={onOpenProfile}
                 className="group flex items-center gap-3 px-3 py-2.5 text-sm text-gray-200 rounded-lg hover:bg-blue-600 hover:text-white outline-none cursor-pointer transition-colors"
               >
-                <User size={18} />
+                <User size={18} aria-hidden="true" />
                 <span className="font-medium">{t("common.profile")}</span>
               </DropdownMenu.Item>
 
@@ -198,7 +198,7 @@ export default function AppHeader({
                 onClick={onOpenQRCode}
                 className="group flex items-center gap-3 px-3 py-2.5 text-sm text-gray-200 rounded-lg hover:bg-blue-600 hover:text-white outline-none cursor-pointer transition-colors"
               >
-                <QrCode size={18} />
+                <QrCode size={18} aria-hidden="true" />
                 <span className="font-medium">{t("common.qrCode")}</span>
               </DropdownMenu.Item>
 
@@ -206,7 +206,7 @@ export default function AppHeader({
                 onClick={onOpenSettings}
                 className="group flex items-center gap-3 px-3 py-2.5 text-sm text-gray-200 rounded-lg hover:bg-blue-600 hover:text-white outline-none cursor-pointer transition-colors"
               >
-                <Settings size={18} />
+                <Settings size={18} aria-hidden="true" />
                 <span className="font-medium">{t("common.settings")}</span>
               </DropdownMenu.Item>
 
@@ -215,7 +215,7 @@ export default function AppHeader({
                   onClick={onOpenHelp}
                   className="group flex items-center gap-3 px-3 py-2.5 text-sm text-gray-200 rounded-lg hover:bg-blue-600 hover:text-white outline-none cursor-pointer transition-colors"
                 >
-                  <HelpCircle size={18} />
+                  <HelpCircle size={18} aria-hidden="true" />
                   <span className="font-medium">{t("common.help")}</span>
                 </DropdownMenu.Item>
               )}

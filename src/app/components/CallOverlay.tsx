@@ -97,14 +97,14 @@ function CallControls({
   return (
     <div className="flex justify-center gap-6">
       <ControlButton
-        icon={isMuted ? <MicOff size={24} /> : <Mic size={24} />}
+        icon={isMuted ? <MicOff size={24} aria-hidden="true" /> : <Mic size={24} aria-hidden="true" />}
         onClick={onToggleMute}
         active={isMuted}
         label={isMuted ? t('call.micOn') : t('call.micOff')}
       />
       {callType === 'video' && !cameraUnavailable && (
         <ControlButton
-          icon={isCameraOff ? <VideoOff size={24} /> : <Video size={24} />}
+          icon={isCameraOff ? <VideoOff size={24} aria-hidden="true" /> : <Video size={24} aria-hidden="true" />}
           onClick={onToggleCamera}
           active={isCameraOff}
           label={isCameraOff ? t('call.cameraOn') : t('call.cameraOff')}
@@ -112,21 +112,21 @@ function CallControls({
       )}
       {callState === 'active' && onAddParticipant && (
         <ControlButton
-          icon={<UserPlus size={24} />}
+          icon={<UserPlus size={24} aria-hidden="true" />}
           onClick={onAddParticipant}
           label={t('call.addParticipant')}
         />
       )}
       {onRecordToggle && (
         <ControlButton
-          icon={recording?.isRecording ? <Square size={24} /> : <Circle size={24} />}
+          icon={recording?.isRecording ? <Square size={24} aria-hidden="true" /> : <Circle size={24} aria-hidden="true" />}
           onClick={onRecordToggle}
           active={recording?.isRecording || recording?.consent === 'requesting'}
           label={recording?.isRecording ? t('call.recordStop') : t('call.recordStart')}
         />
       )}
       <ControlButton
-        icon={<PhoneOff size={24} />}
+        icon={<PhoneOff size={24} aria-hidden="true" />}
         onClick={onHangup}
         danger
         label={t('call.hangup')}
@@ -154,7 +154,7 @@ function RecordConsentDialog({
       <div className="bg-gray-900 border border-gray-700 rounded-2xl p-6 mx-6 max-w-sm w-full shadow-2xl">
         <div className="flex items-center gap-3 mb-4">
           <div className="p-3 bg-red-500/10 rounded-full">
-            <Circle size={24} className="text-red-500" />
+            <Circle size={24} className="text-red-500" aria-hidden="true" />
           </div>
           <h3 className="text-lg font-semibold text-white">{t('call.recordConsentTitle')}</h3>
         </div>
@@ -391,7 +391,7 @@ export default function CallOverlay({
               />
             ) : (
               <div className="w-full h-full bg-gray-800 flex flex-col items-center justify-center gap-2">
-                <CameraOff size={20} className="text-gray-500" />
+                <CameraOff size={20} className="text-gray-500" aria-hidden="true" />
                 <span className="text-[10px] text-gray-500 text-center px-1">
                   {cameraUnavailable ? t('call.noCamera') : t('call.cameraOff')}
                 </span>
@@ -408,7 +408,7 @@ export default function CallOverlay({
                 exit={{ opacity: 0 }}
                 className="absolute top-14 left-4 right-4 z-20 bg-yellow-900/80 border border-yellow-700 rounded-xl px-3 py-2 flex items-center gap-2"
               >
-                <CameraOff size={14} className="text-yellow-400 shrink-0" />
+                <CameraOff size={14} className="text-yellow-400 shrink-0" aria-hidden="true" />
                 <span className="text-xs text-yellow-200">{t('call.cameraUnavailable')}</span>
               </motion.div>
             )}
@@ -463,7 +463,7 @@ export default function CallOverlay({
             {callState === 'incoming' ? (
               <div className="flex justify-center gap-16">
                 <ControlButton
-                  icon={<PhoneOff size={28} />}
+                  icon={<PhoneOff size={28} aria-hidden="true" />}
                   onClick={onReject}
                   danger
                   label={t('call.reject')}
@@ -473,7 +473,7 @@ export default function CallOverlay({
                   className="w-16 h-16 px-0 rounded-full bg-green-600 hover:bg-green-500 focus-visible:ring-green-500 shadow-lg shadow-green-900/40"
                   aria-label={t('call.accept')}
                 >
-                  <Phone size={28} />
+                  <Phone size={28} aria-hidden="true" />
                 </Button>
               </div>
             ) : (

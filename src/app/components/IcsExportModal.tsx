@@ -234,7 +234,7 @@ export default function IcsExportModal({ onClose }: Props) {
             <Download size={20} className="text-blue-400" aria-hidden="true" />
             {t("calendar.icsExportTitle")}
           </DialogTitle>
-          <Button variant="ghost" size="icon" onClick={onClose} aria-label="Schliessen">
+          <Button variant="ghost" size="icon" onClick={onClose} aria-label={t("common.close")}>
             <X size={20} aria-hidden="true" />
           </Button>
         </div>
@@ -320,21 +320,21 @@ export default function IcsExportModal({ onClose }: Props) {
           <ContentRow
             id="events"
             label={t("calendar.icsExportContentEvents")}
-            icon={<Calendar size={16} className="text-blue-400" />}
+            icon={<Calendar size={16} className="text-blue-400" aria-hidden="true" />}
             checked={contentTypes.has("events")}
             onToggle={toggleContent}
           />
           <ContentRow
             id="birthdays"
             label={t("calendar.icsExportContentBirthdays")}
-            icon={<Cake size={16} className="text-pink-400" />}
+            icon={<Cake size={16} className="text-pink-400" aria-hidden="true" />}
             checked={contentTypes.has("birthdays")}
             onToggle={toggleContent}
           />
           <ContentRow
             id="blocks"
             label={t("calendar.icsExportContentBlocks")}
-            icon={<Timer size={16} className="text-amber-400" />}
+            icon={<Timer size={16} className="text-amber-400" aria-hidden="true" />}
             checked={contentTypes.has("blocks")}
             onToggle={toggleContent}
           />
@@ -342,13 +342,13 @@ export default function IcsExportModal({ onClose }: Props) {
 
         {/* ── Privacy-Shield-Hinweis ─────────────────────────────────────── */}
         <p className="text-xs text-gray-500 italic mb-5 flex items-start gap-1.5">
-          <FileText size={12} className="mt-0.5 shrink-0" />
+          <FileText size={12} className="mt-0.5 shrink-0" aria-hidden="true" />
           {t("calendar.icsExportShieldNote")}
         </p>
 
         {/* ── Aktion ─────────────────────────────────────────────────────── */}
         <Button onClick={handleExport} disabled={!canExport || generating} block className="font-bold">
-          <Share2 size={16} />
+          <Share2 size={16} aria-hidden="true" />
           {generating ? t("calendar.icsExportGenerating") : t("calendar.icsExportBtn")}
         </Button>
       </div>
@@ -390,9 +390,9 @@ function LayerRow({
       <div className={`w-5 h-5 rounded-full border-2 flex items-center justify-center shrink-0 ${
         checked ? "border-blue-500 bg-blue-500" : "border-gray-600"
       }`}>
-        {checked && <Check size={12} className="text-white" />}
+        {checked && <Check size={12} className="text-white" aria-hidden="true" />}
       </div>
-      <div className={`w-2.5 h-2.5 rounded-full shrink-0 ${dotClass}`} />
+      <div className={`w-2.5 h-2.5 rounded-full shrink-0 ${dotClass}`} aria-hidden="true" />
       <span className="text-sm text-gray-100 truncate flex-1">{label}</span>
       {badge && (
         <span className="text-[10px] uppercase tracking-wide bg-gray-700/70 text-gray-300 px-1.5 py-0.5 rounded shrink-0">
@@ -422,7 +422,7 @@ function ContentRow({
       <div className={`w-5 h-5 rounded-full border-2 flex items-center justify-center shrink-0 ${
         checked ? "border-blue-500 bg-blue-500" : "border-gray-600"
       }`}>
-        {checked && <Check size={12} className="text-white" />}
+        {checked && <Check size={12} className="text-white" aria-hidden="true" />}
       </div>
       {icon}
       <span className="text-sm text-gray-100">{label}</span>

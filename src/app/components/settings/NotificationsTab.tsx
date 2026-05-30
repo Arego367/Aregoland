@@ -107,7 +107,7 @@ export default function NotificationsTab({ onBack, t, onOpenProfile, onOpenQRCod
               <div key={key} className="flex items-center justify-between p-4 border-b border-gray-700/50 last:border-0">
                 <div className="flex items-center gap-3">
                   <div className={`p-2 rounded-lg ${effectiveChecked(key) ? "bg-purple-500/20 text-purple-400" : "bg-gray-700/50 text-gray-500"}`}>
-                    <Icon size={18} />
+                    <Icon size={18} aria-hidden="true" />
                   </div>
                   <div>
                     <div className="font-medium text-sm">{label}</div>
@@ -132,7 +132,7 @@ export default function NotificationsTab({ onBack, t, onOpenProfile, onOpenQRCod
                 <div key={key} className="flex items-center justify-between p-4 border-b border-gray-700/50 last:border-0">
                   <div className="flex items-center gap-3">
                     <div className={`p-2 rounded-lg ${triggers[key] && masterOn ? "bg-purple-500/20 text-purple-400" : "bg-gray-700/50 text-gray-500"}`}>
-                      <Icon size={18} />
+                      <Icon size={18} aria-hidden="true" />
                     </div>
                     <div>
                       <div className="font-medium text-sm">{label}</div>

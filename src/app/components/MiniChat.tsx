@@ -199,7 +199,7 @@ export default function MiniChat({
     return (
       <div className="border-t border-gray-700/60 bg-gray-900/40 px-4 py-3">
         <div className="flex items-start gap-2 text-xs text-gray-400">
-          <UsersRound size={14} className="text-gray-500 shrink-0 mt-0.5" />
+          <UsersRound size={14} className="text-gray-500 shrink-0 mt-0.5" aria-hidden="true" />
           <span className="flex-1">{t("day.miniChatGroupPending")}</span>
         </div>
       </div>
@@ -215,7 +215,7 @@ export default function MiniChat({
   return (
     <div className="border-t border-gray-700/60 bg-gray-900/30 px-3 py-2 space-y-1">
       <div className="flex items-center gap-2 px-1">
-        <MessageSquare size={13} className="text-gray-400 shrink-0" />
+        <MessageSquare size={13} className="text-gray-400 shrink-0" aria-hidden="true" />
         <span className="text-xs text-gray-400 flex-1">{headerLabel}</span>
         {count > 0 && onOpenChat && (
           <button
@@ -223,7 +223,7 @@ export default function MiniChat({
             onClick={() => onOpenChat()}
             className="flex items-center gap-1 text-[11px] text-blue-400 hover:text-blue-300"
           >
-            <ExternalLink size={11} />
+            <ExternalLink size={11} aria-hidden="true" />
             <span>{t("day.miniChatOpen")}</span>
           </button>
         )}
@@ -287,7 +287,7 @@ export default function MiniChat({
           aria-label={t("day.miniChatSend")}
           className="w-9 h-9 min-h-0 rounded-md px-0"
         >
-          <Send size={13} />
+          <Send size={13} aria-hidden="true" />
         </Button>
       </div>
     </div>

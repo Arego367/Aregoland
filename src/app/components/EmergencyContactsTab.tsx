@@ -63,7 +63,7 @@ function ContactCard({ contact }: { contact: EmergencyContact }) {
         <p className="text-sm text-gray-300 leading-relaxed">{contact.description}</p>
         {contact.hours && (
           <div className="flex items-center gap-1.5 text-xs text-gray-400 pt-1">
-            <Clock size={12} className="shrink-0" />
+            <Clock size={12} className="shrink-0" aria-hidden="true" />
             <span>{contact.hours}</span>
           </div>
         )}
@@ -74,7 +74,7 @@ function ContactCard({ contact }: { contact: EmergencyContact }) {
           href={telHref(contact.phone)}
           className="flex items-center justify-center gap-2 w-full bg-red-500/90 hover:bg-red-500 active:bg-red-600 text-white font-semibold py-3 px-4 rounded-xl transition-colors"
         >
-          <Phone size={18} className="shrink-0" />
+          <Phone size={18} className="shrink-0" aria-hidden="true" />
           <span>{contact.phone}</span>
         </a>
       )}
@@ -87,7 +87,7 @@ function ContactCard({ contact }: { contact: EmergencyContact }) {
               href={telHref(p)}
               className="flex items-center gap-1.5 bg-gray-700/60 hover:bg-gray-700 active:bg-gray-600 text-gray-100 text-sm py-2 px-3 rounded-lg transition-colors"
             >
-              <Phone size={14} className="shrink-0" />
+              <Phone size={14} className="shrink-0" aria-hidden="true" />
               <span>{p}</span>
             </a>
           ))}
@@ -103,7 +103,7 @@ function ContactCard({ contact }: { contact: EmergencyContact }) {
               rel="noopener noreferrer"
               className="flex items-center gap-1.5 bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-300 text-sm py-2 px-3 rounded-lg transition-colors"
             >
-              <MessageSquare size={14} className="shrink-0" />
+              <MessageSquare size={14} className="shrink-0" aria-hidden="true" />
               <span>Chat</span>
             </a>
           )}
@@ -114,7 +114,7 @@ function ContactCard({ contact }: { contact: EmergencyContact }) {
               rel="noopener noreferrer"
               className="flex items-center gap-1.5 bg-blue-500/20 hover:bg-blue-500/30 text-blue-300 text-sm py-2 px-3 rounded-lg transition-colors"
             >
-              <Globe size={14} className="shrink-0" />
+              <Globe size={14} className="shrink-0" aria-hidden="true" />
               <span>Website</span>
             </a>
           )}
@@ -123,7 +123,7 @@ function ContactCard({ contact }: { contact: EmergencyContact }) {
               href={contact.mailUrl.startsWith("mailto:") ? contact.mailUrl : `mailto:${contact.mailUrl}`}
               className="flex items-center gap-1.5 bg-purple-500/20 hover:bg-purple-500/30 text-purple-300 text-sm py-2 px-3 rounded-lg transition-colors"
             >
-              <Mail size={14} className="shrink-0" />
+              <Mail size={14} className="shrink-0" aria-hidden="true" />
               <span>E-Mail</span>
             </a>
           )}

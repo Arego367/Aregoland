@@ -196,7 +196,7 @@ export default function DashboardScreen({ onNavigate, onOpenProfile, onOpenQRCod
           className="mx-4 mb-2 mt-1 rounded-2xl border border-orange-500/30 bg-orange-500/10 px-4 py-3 flex items-center gap-3 text-left hover:bg-orange-500/15 focus-visible:ring-2 focus-visible:ring-orange-400 transition-colors"
         >
           <div className="bg-orange-500/20 p-2 rounded-lg text-orange-400 shrink-0">
-            <ShieldCheck size={18} />
+            <ShieldCheck size={18} aria-hidden="true" />
           </div>
           <div className="flex-1 min-w-0">
             <p className="text-sm font-medium text-orange-200">{t('dashboard.fskUnverifiedBannerTitle')}</p>
@@ -239,7 +239,7 @@ export default function DashboardScreen({ onNavigate, onOpenProfile, onOpenQRCod
                   </span>
                 )}
                 <div className={`relative p-5 rounded-2xl mb-4 ${tile.color} shadow-lg shadow-black/20 text-white`}>
-                  <tile.icon size={32} />
+                  <tile.icon size={32} aria-hidden="true" />
                   {tile.id === 'menschen' && chatUnreadCount > 0 && (
                     <span className="absolute -top-2 -right-2 min-w-[22px] h-[22px] px-1.5 flex items-center justify-center bg-red-500 text-white text-xs font-bold rounded-full shadow-lg">
                       {chatUnreadCount > 99 ? '99+' : chatUnreadCount}

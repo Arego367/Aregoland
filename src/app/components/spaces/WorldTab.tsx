@@ -9,7 +9,7 @@ export default function WorldTab() {
   return (
     <div className="flex flex-col items-center text-center py-10 space-y-5">
       <div className="w-20 h-20 rounded-full bg-gradient-to-br from-emerald-600 to-teal-500 flex items-center justify-center text-3xl shadow-lg shadow-emerald-600/20">
-        <Globe size={36} className="text-white" />
+        <Globe size={36} className="text-white" aria-hidden="true" />
       </div>
       <div className="space-y-2">
         <h2 className="text-xl font-bold text-white">{t('spaces.worldTitle')}</h2>

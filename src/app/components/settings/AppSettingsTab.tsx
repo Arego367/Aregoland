@@ -88,7 +88,7 @@ function SettingsDropdown({
             {current.leading}
             <span className="font-medium text-white">{current.label}</span>
           </div>
-          <ChevronDown size={18} className={`text-gray-400 transition-transform ${isOpen ? "rotate-180" : ""}`} />
+          <ChevronDown size={18} aria-hidden="true" className={`text-gray-400 transition-transform ${isOpen ? "rotate-180" : ""}`} />
         </button>
         <AnimatePresence>
           {isOpen && (
@@ -125,7 +125,7 @@ function SettingsDropdown({
                     </div>
                     {selected && (
                       <div className="bg-blue-500 rounded-full p-0.5">
-                        <Check size={12} className="text-white" />
+                        <Check size={12} className="text-white" aria-hidden="true" />
                       </div>
                     )}
                   </button>

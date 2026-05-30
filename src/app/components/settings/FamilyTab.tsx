@@ -646,13 +646,20 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
             {/* PROFIL TAB */}
             {childSettingsView === 'profile' && <>
               <div className="flex justify-center">
-                <div className="relative group cursor-pointer" onClick={() => childAvatarInputRef.current?.click()}>
+                <div
+                  role="button"
+                  tabIndex={0}
+                  aria-label="Profilbild ändern"
+                  onClick={() => childAvatarInputRef.current?.click()}
+                  onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); childAvatarInputRef.current?.click(); } }}
+                  className="relative group cursor-pointer rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-pink-500"
+                >
                   <div className="w-24 h-24 rounded-full border-4 border-gray-800 shadow-xl bg-gradient-to-br from-pink-500 to-purple-500 flex items-center justify-center overflow-hidden">
-                    {childAvatarBase64 ? <img src={childAvatarBase64} alt="Avatar" className="w-full h-full object-cover" /> : <span className="text-3xl font-bold text-white select-none">{childInitial}</span>}
+                    {childAvatarBase64 ? <img src={childAvatarBase64} alt="" className="w-full h-full object-cover" /> : <span className="text-3xl font-bold text-white select-none">{childInitial}</span>}
                   </div>
-                  <div className="absolute inset-0 bg-black/40 rounded-full flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity"><Camera size={24} className="text-white" /></div>
-                  <div className="absolute bottom-0 right-0 bg-pink-600 p-1.5 rounded-full border-3 border-gray-900 text-white"><Camera size={12} /></div>
-                  {childAvatarBase64 && <Button variant="danger" onClick={(e) => { e.stopPropagation(); setChildAvatarBase64(null); }} className="absolute top-0 right-0 min-h-0 w-7 h-7 px-0 rounded-full border-2 border-gray-900" aria-label="Avatar entfernen"><X size={10} /></Button>}
+                  <div className="absolute inset-0 bg-black/40 rounded-full flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity"><Camera size={24} className="text-white" aria-hidden="true" /></div>
+                  <div className="absolute bottom-0 right-0 bg-pink-600 p-1.5 rounded-full border-3 border-gray-900 text-white"><Camera size={12} aria-hidden="true" /></div>
+                  {childAvatarBase64 && <Button variant="danger" onClick={(e) => { e.stopPropagation(); setChildAvatarBase64(null); }} className="absolute top-0 right-0 min-h-0 w-7 h-7 px-0 rounded-full border-2 border-gray-900" aria-label="Avatar entfernen"><X size={10} aria-hidden="true" /></Button>}
                   <input ref={childAvatarInputRef} type="file" accept="image/*" className="hidden" onChange={handleChildAvatarUpload} />
                 </div>
               </div>
@@ -678,7 +685,7 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
                   <div key={idx} className="bg-gray-900/50 border border-gray-700/50 rounded-xl p-3 space-y-2">
                     <div className="flex items-center justify-between">
                       <span className="text-xs font-semibold text-blue-400">{addr.label}</span>
-                      <button onClick={() => setChildAddresses(prev => prev.filter((_, i) => i !== idx))} className="p-1 text-gray-500 hover:text-red-400"><Trash2 size={12} /></button>
+                      <button onClick={() => setChildAddresses(prev => prev.filter((_, i) => i !== idx))} aria-label="Adresse entfernen" className="p-1 text-gray-500 hover:text-red-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"><Trash2 size={12} aria-hidden="true" /></button>
                     </div>
                     <div className="grid grid-cols-3 gap-2">
                       <input type="text" value={addr.street} onChange={e => setChildAddresses(prev => prev.map((a, i) => i === idx ? { ...a, street: e.target.value } : a))} placeholder="Stra\u00dfe" className="col-span-2 bg-gray-800/50 border border-gray-700 rounded-lg px-2 py-1.5 text-xs text-white placeholder-gray-600 focus:outline-none focus:border-blue-500/50" />
@@ -703,7 +710,7 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
                   <div key={idx} className="flex items-center gap-2">
                     <input type="text" value={link.platform} readOnly className="w-20 bg-gray-900/50 border border-gray-700 rounded-lg px-2 py-2 text-xs text-gray-400" />
                     <input type="text" value={link.username} onChange={e => { if (!isFsk16Plus) setChildSocialLinks(prev => prev.map((l, i) => i === idx ? { ...l, username: e.target.value } : l)); }} readOnly={isFsk16Plus} placeholder="@username" className="flex-1 bg-gray-900/50 border border-gray-700 rounded-lg px-2 py-2 text-xs text-white placeholder-gray-600 focus:outline-none focus:border-purple-500/50" />
-                    {!isFsk16Plus && <button onClick={() => setChildSocialLinks(prev => prev.filter((_, i) => i !== idx))} className="p-1 text-gray-500 hover:text-red-400"><Trash2 size={12} /></button>}
+                    {!isFsk16Plus && <button onClick={() => setChildSocialLinks(prev => prev.filter((_, i) => i !== idx))} aria-label="Social-Media-Eintrag entfernen" className="p-1 text-gray-500 hover:text-red-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"><Trash2 size={12} aria-hidden="true" /></button>}
                   </div>
                 ))}
                 {!isFsk16Plus && <button onClick={() => setChildSocialLinks(prev => [...prev, { platform: 'instagram', username: '' }])} className="w-full flex items-center justify-center gap-2 py-2.5 border border-gray-700/50 border-dashed rounded-xl text-gray-400 hover:text-white hover:border-purple-500/50 text-xs font-medium"><Plus size={14} /> {t('profile.addSocial')}</button>}
@@ -719,7 +726,7 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
                       <option value="phone">Telefon</option><option value="mobile">Handy</option><option value="email">E-Mail</option>
                     </select>
                     <input type="text" value={entry.value} onChange={e => { if (!isFsk16Plus) setChildContactEntries(prev => prev.map((c, i) => i === idx ? { ...c, value: e.target.value } : c)); }} readOnly={isFsk16Plus} placeholder="Wert" className="flex-1 bg-gray-900/50 border border-gray-700 rounded-lg px-2 py-2 text-xs text-white placeholder-gray-600 focus:outline-none focus:border-green-500/50" />
-                    {!isFsk16Plus && <button onClick={() => setChildContactEntries(prev => prev.filter((_, i) => i !== idx))} className="p-1 text-gray-500 hover:text-red-400"><Trash2 size={12} /></button>}
+                    {!isFsk16Plus && <button onClick={() => setChildContactEntries(prev => prev.filter((_, i) => i !== idx))} aria-label="Kontakt-Eintrag entfernen" className="p-1 text-gray-500 hover:text-red-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"><Trash2 size={12} aria-hidden="true" /></button>}
                   </div>
                 ))}
                 {!isFsk16Plus && <button onClick={() => setChildContactEntries(prev => [...prev, { type: 'mobile', label: 'Privat', value: '' }])} className="w-full flex items-center justify-center gap-2 py-2.5 border border-gray-700/50 border-dashed rounded-xl text-gray-400 hover:text-white hover:border-green-500/50 text-xs font-medium"><Plus size={14} /> {t('profile.addContact')}</button>}
@@ -1175,7 +1182,7 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
               <SettingsCard padding="lg" className="space-y-4">
               <div className="flex items-center justify-between">
                 <h3 className="font-bold text-lg">{t('settings.addChild')}</h3>
-                <button onClick={() => { setShowAddChild(false); setQrDataUrl(null); }} className="p-1 text-gray-500 hover:text-white"><X size={20} /></button>
+                <button onClick={() => { setShowAddChild(false); setQrDataUrl(null); }} aria-label="Schließen" className="p-1 text-gray-500 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"><X size={20} aria-hidden="true" /></button>
               </div>
               <div className="bg-green-500/10 border border-green-500/20 rounded-xl p-3 flex gap-2">
                 <Shield size={16} className="text-green-400 shrink-0 mt-0.5" />

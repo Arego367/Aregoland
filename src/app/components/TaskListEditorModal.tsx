@@ -145,7 +145,7 @@ const TaskListEditorModal: FC<Props> = ({
                           className="hover:text-white"
                           aria-label={t("common.close")}
                         >
-                          <X size={12} />
+                          <X size={12} aria-hidden="true" />
                         </button>
                       )}
                     </span>
@@ -159,12 +159,12 @@ const TaskListEditorModal: FC<Props> = ({
                 onClick={() => setShowMemberPicker((v) => !v)}
                 className="flex items-center gap-2 px-3 py-1.5 rounded-full text-xs font-bold bg-gray-800 text-gray-400 hover:text-white transition-colors"
               >
-                <UserPlus size={14} /> {t("day.editorAddMembers")}
+                <UserPlus size={14} aria-hidden="true" /> {t("day.editorAddMembers")}
               </button>
             )}
             {readOnly && (
               <div className="flex items-center gap-1.5 text-xs text-gray-500">
-                <Lock size={12} />
+                <Lock size={12} aria-hidden="true" />
                 {t("day.editorMembersReadOnly")}
               </div>
             )}
@@ -189,7 +189,7 @@ const TaskListEditorModal: FC<Props> = ({
                           }`}
                         >
                           <span className="truncate">{c.displayName}</span>
-                          {selected && <Check size={14} className="text-orange-400 shrink-0" />}
+                          {selected && <Check size={14} className="text-orange-400 shrink-0" aria-hidden="true" />}
                         </button>
                       );
                     })}
@@ -204,7 +204,7 @@ const TaskListEditorModal: FC<Props> = ({
           {initial && onDelete && !readOnly && (
             confirmDelete ? (
               <Button variant="danger" onClick={onDelete}>
-                <Trash2 size={16} /> {t("day.editorDeleteConfirm")}
+                <Trash2 size={16} aria-hidden="true" /> {t("day.editorDeleteConfirm")}
               </Button>
             ) : (
               <Button
@@ -212,7 +212,7 @@ const TaskListEditorModal: FC<Props> = ({
                 onClick={() => setConfirmDelete(true)}
                 className="text-red-400 hover:bg-red-600/20"
               >
-                <Trash2 size={16} /> {t("day.editorDelete")}
+                <Trash2 size={16} aria-hidden="true" /> {t("day.editorDelete")}
               </Button>
             )
           )}

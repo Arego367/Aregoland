@@ -76,7 +76,7 @@ export default function StatusTab({ selectedSpace, identity, statusFilter, setSt
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-3">
             <div className="w-10 h-10 rounded-lg bg-rose-500/20 flex items-center justify-center">
-              <ClipboardList size={20} className="text-rose-400" />
+              <ClipboardList size={20} className="text-rose-400" aria-hidden="true" />
             </div>
             <div>
               <div className="text-sm font-semibold text-white">
@@ -113,7 +113,7 @@ export default function StatusTab({ selectedSpace, identity, statusFilter, setSt
           onClick={() => setStatusSort(statusSort === "name" ? "date" : "name")}
           className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium border border-gray-700 bg-gray-800/50 text-gray-400 hover:border-gray-600 transition-all"
         >
-          <ArrowUpDown size={12} />
+          <ArrowUpDown size={12} aria-hidden="true" />
           {statusSort === "name" ? t('spaces.sortByName') : t('spaces.sortByDate')}
         </button>
       </div>
@@ -121,7 +121,7 @@ export default function StatusTab({ selectedSpace, identity, statusFilter, setSt
       {sorted.length === 0 ? (
         <div className="flex flex-col items-center py-10 text-center space-y-3">
           <div className="w-16 h-16 rounded-full bg-gray-800 flex items-center justify-center">
-            <CheckCircle2 size={28} className="text-green-500" />
+            <CheckCircle2 size={28} className="text-green-500" aria-hidden="true" />
           </div>
           <p className="text-sm text-gray-400">{t('spaces.absenceNoAbsences')}</p>
         </div>

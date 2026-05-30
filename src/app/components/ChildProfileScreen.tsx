@@ -55,7 +55,7 @@ export default function ChildProfileScreen({ onBack, onOpenProfile, onOpenQRCode
                   onClick={handleGenerateQR}
                   className="w-full bg-pink-600 hover:bg-pink-500 text-white font-semibold py-3.5 rounded-2xl transition-all flex items-center justify-center gap-3 shadow-lg shadow-pink-600/20"
                 >
-                  <QrCode size={20} />
+                  <QrCode size={20} aria-hidden="true" />
                   {t('settings.addChild')}
                 </button>
               </motion.div>
@@ -64,8 +64,8 @@ export default function ChildProfileScreen({ onBack, onOpenProfile, onOpenQRCode
                 <SettingsCard padding="lg" className="space-y-4">
                 <div className="flex items-center justify-between">
                   <h3 className="font-bold text-lg">{t('settings.addChild')}</h3>
-                  <button onClick={() => setQrDataUrl(null)} className="p-1 text-gray-500 hover:text-white">
-                    <X size={20} />
+                  <button onClick={() => setQrDataUrl(null)} className="p-1 text-gray-500 hover:text-white" aria-label={t('common.close')}>
+                    <X size={20} aria-hidden="true" />
                   </button>
                 </div>
 

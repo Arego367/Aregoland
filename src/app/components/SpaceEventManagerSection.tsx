@@ -289,7 +289,7 @@ function SpaceEventRow({ event, formatDate, onSave, onDelete }: SpaceEventRowPro
   const preview = (
     <div className="min-w-0">
       <div className="flex items-center gap-2 min-w-0">
-        <CalendarIcon size={14} className="text-purple-300 shrink-0" />
+        <CalendarIcon size={14} className="text-purple-300 shrink-0" aria-hidden="true" />
         <span className="text-sm font-bold truncate">{event.title}</span>
       </div>
       <div className="text-xs text-gray-400 truncate tabular-nums">
@@ -378,7 +378,7 @@ function SpaceEventFormFields({ form, onChange }: SpaceEventFormFieldsProps) {
       </div>
       <div>
         <label className="block text-[11px] text-gray-400 mb-1 flex items-center gap-1">
-          <Home size={12} className="text-gray-500" />
+          <Home size={12} className="text-gray-500" aria-hidden="true" />
           {t("spaces.events.fieldLocation")}
         </label>
         <input

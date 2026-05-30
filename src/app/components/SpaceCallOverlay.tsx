@@ -160,10 +160,10 @@ function ParticipantTile({
 
       {/* Name + Moderator Badge */}
       <div className="absolute bottom-0 inset-x-0 px-3 py-2 bg-gradient-to-t from-black/70 to-transparent flex items-center gap-1.5">
-        {isModerator && <Crown size={12} className="text-yellow-400 shrink-0" />}
+        {isModerator && <Crown size={12} className="text-yellow-400 shrink-0" aria-hidden="true" />}
         <span className="text-xs text-white font-medium truncate">{displayName}</span>
         {isActiveSpeaker && (
-          <Volume2 size={12} className="text-green-400 shrink-0 animate-pulse" />
+          <Volume2 size={12} className="text-green-400 shrink-0 animate-pulse" aria-hidden="true" />
         )}
       </div>
 
@@ -174,19 +174,19 @@ function ParticipantTile({
             variant="ghost"
             onClick={(e) => { e.stopPropagation(); onMute(); }}
             className="w-9 h-9 min-h-0 px-0 rounded-full bg-black/50 text-gray-300 hover:bg-red-600/80 hover:text-white"
-            title="Mute"
-            aria-label="Mute"
+            title="Stummschalten"
+            aria-label="Stummschalten"
           >
-            <MicOff size={14} />
+            <MicOff size={14} aria-hidden="true" />
           </Button>
           <Button
             variant="ghost"
             onClick={(e) => { e.stopPropagation(); onKick(); }}
             className="w-9 h-9 min-h-0 px-0 rounded-full bg-black/50 text-gray-300 hover:bg-red-600/80 hover:text-white"
-            title="Kick"
-            aria-label="Kick"
+            title="Entfernen"
+            aria-label="Entfernen"
           >
-            <X size={14} />
+            <X size={14} aria-hidden="true" />
           </Button>
         </div>
       )}
@@ -235,7 +235,7 @@ function LocalPip({
         />
       ) : (
         <div className="w-full h-full bg-gray-800 flex flex-col items-center justify-center gap-1">
-          <CameraOff size={16} className="text-gray-500" />
+          <CameraOff size={16} className="text-gray-500" aria-hidden="true" />
           <span className="text-[9px] text-gray-500 text-center px-1">
             {cameraUnavailable ? 'Keine Kamera' : 'Kamera aus'}
           </span>
@@ -272,7 +272,7 @@ function ScreenShareView({
         className="w-full h-full object-contain"
       />
       <div className="absolute top-3 left-3 bg-blue-600/80 backdrop-blur-sm rounded-lg px-3 py-1 flex items-center gap-2">
-        <Monitor size={14} className="text-white" />
+        <Monitor size={14} className="text-white" aria-hidden="true" />
         <span className="text-xs text-white font-medium">
           {t('call.screenShareRemote', { name: sharerName })}
         </span>
@@ -395,7 +395,7 @@ export default function SpaceCallOverlay({
         className="fixed inset-0 z-[100] bg-gray-950 flex flex-col items-center justify-center gap-6"
       >
         <div className="w-20 h-20 rounded-full bg-blue-600/20 flex items-center justify-center">
-          <Phone size={32} className="text-blue-400 animate-pulse" />
+          <Phone size={32} className="text-blue-400 animate-pulse" aria-hidden="true" />
         </div>
         <h2 className="text-xl font-bold text-white">{spaceName}</h2>
         <p className="text-gray-400 text-sm">{t('spaceCall.joining')}</p>
@@ -442,7 +442,7 @@ export default function SpaceCallOverlay({
             <div className="flex items-center gap-2">
               <span className="text-white font-bold text-sm truncate max-w-[180px]">{spaceName}</span>
               <span className="text-gray-400 text-xs">
-                <Users size={12} className="inline mr-1" />
+                <Users size={12} className="inline mr-1" aria-hidden="true" />
                 {totalParticipants}
               </span>
             </div>
@@ -540,7 +540,7 @@ export default function SpaceCallOverlay({
                 }`}
                 aria-label={isMuted ? t('call.micOn') : t('call.micOff')}
               >
-                {isMuted ? <MicOff size={24} /> : <Mic size={24} />}
+                {isMuted ? <MicOff size={24} aria-hidden="true" /> : <Mic size={24} aria-hidden="true" />}
               </button>
 
               {/* Camera (nur bei Video-Call) */}
@@ -552,7 +552,7 @@ export default function SpaceCallOverlay({
                   }`}
                   aria-label={isCameraOff ? t('call.cameraOn') : t('call.cameraOff')}
                 >
-                  {isCameraOff ? <VideoOff size={24} /> : <Video size={24} />}
+                  {isCameraOff ? <VideoOff size={24} aria-hidden="true" /> : <Video size={24} aria-hidden="true" />}
                 </button>
               )}
 
@@ -563,7 +563,7 @@ export default function SpaceCallOverlay({
                   className="p-4 rounded-full bg-gray-800/90 text-gray-300 hover:bg-gray-700 transition-colors"
                   aria-label={t('spaceCall.switchCamera')}
                 >
-                  <RotateCcw size={24} />
+                  <RotateCcw size={24} aria-hidden="true" />
                 </button>
               )}
 
@@ -588,7 +588,7 @@ export default function SpaceCallOverlay({
                   !canScreenShare ? t('call.screenShareFskRequired') : undefined
                 }
               >
-                {isScreenSharing ? <MonitorOff size={24} /> : <Monitor size={24} />}
+                {isScreenSharing ? <MonitorOff size={24} aria-hidden="true" /> : <Monitor size={24} aria-hidden="true" />}
               </button>
 
               {/* Teilnehmer hinzufügen */}
@@ -598,7 +598,7 @@ export default function SpaceCallOverlay({
                   className="p-4 rounded-full bg-gray-800/90 text-gray-300 hover:bg-gray-700 transition-colors"
                   aria-label={t('call.addParticipant')}
                 >
-                  <UserPlus size={24} />
+                  <UserPlus size={24} aria-hidden="true" />
                 </button>
               )}
 
@@ -609,7 +609,7 @@ export default function SpaceCallOverlay({
                 className="w-14 h-14 px-0 rounded-full shadow-lg shadow-red-900/40"
                 aria-label={t('call.hangup')}
               >
-                <PhoneOff size={24} />
+                <PhoneOff size={24} aria-hidden="true" />
               </Button>
             </div>
             {/* Hinweis wenn Screen Share nicht verfuegbar */}

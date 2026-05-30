@@ -104,8 +104,8 @@ export default function CalendarPrioritiesModal({ layers, subscriptions, onClose
       <DialogTitle className="sr-only">{t("calendar.priorities.title")}</DialogTitle>
       <div className="sticky top-0 bg-gray-900/95 backdrop-blur border-b border-gray-800 p-4 flex items-center justify-between">
         <h2 className="text-base font-bold text-white">{t("calendar.priorities.title")}</h2>
-        <button onClick={onClose} className="p-1.5 rounded-full text-gray-400 hover:text-white hover:bg-white/10">
-          <X size={18} />
+        <button onClick={onClose} aria-label={t("common.close")} className="p-1.5 rounded-full text-gray-400 hover:text-white hover:bg-white/10">
+          <X size={18} aria-hidden="true" />
         </button>
       </div>
 
@@ -130,8 +130,8 @@ function PriorityItem({ row, index }: { row: PriorityRow; index: number }) {
       style={style}
       className="flex items-center gap-3 bg-gray-800 rounded-xl p-3 border border-gray-700"
     >
-      <button {...attributes} {...listeners} className="text-gray-500 hover:text-gray-300 cursor-grab active:cursor-grabbing touch-none">
-        <GripVertical size={18} />
+      <button {...attributes} {...listeners} aria-label="Zum Sortieren ziehen" className="text-gray-500 hover:text-gray-300 cursor-grab active:cursor-grabbing touch-none">
+        <GripVertical size={18} aria-hidden="true" />
       </button>
       <span className="text-xs font-mono bg-gray-900/50 text-gray-400 rounded px-1.5 py-0.5 w-6 text-center">{index + 1}</span>
       {row.color && (

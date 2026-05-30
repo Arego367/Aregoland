@@ -125,8 +125,8 @@ export default function SlotRequestForm({ presetRecipient, outboxTotal = 0, outb
       <DialogTitle className="sr-only">{t("calendar.slotRequest.title")}</DialogTitle>
           <div className="sticky top-0 bg-gray-900/95 backdrop-blur border-b border-gray-800 p-4 flex items-center justify-between">
             <h2 className="text-base font-bold text-white">{t("calendar.slotRequest.title")}</h2>
-            <button onClick={onClose} className="p-1.5 rounded-full text-gray-400 hover:text-white hover:bg-white/10">
-              <X size={18} />
+            <button onClick={onClose} aria-label={t("common.close")} className="p-1.5 rounded-full text-gray-400 hover:text-white hover:bg-white/10">
+              <X size={18} aria-hidden="true" />
             </button>
           </div>
 
@@ -241,7 +241,7 @@ export default function SlotRequestForm({ presetRecipient, outboxTotal = 0, outb
                           className="p-1.5 rounded-lg text-gray-400 hover:text-red-400 hover:bg-red-500/10 shrink-0"
                           aria-label={t("common.delete")}
                         >
-                          <Trash2 size={14} />
+                          <Trash2 size={14} aria-hidden="true" />
                         </button>
                       )}
                     </div>

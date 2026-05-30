@@ -195,7 +195,7 @@ function TaskPreview({
           )}
           {task.reminder && (
             <span title={t("day.taskHasReminder")} aria-label={t("day.taskHasReminder")}>
-              <AlarmClock size={11} />
+              <AlarmClock size={11} aria-hidden="true" />
             </span>
           )}
           {snoozedUntil && (
@@ -240,7 +240,7 @@ function SnoozeRow({ onPick }: { onPick: (untilDay: string) => void }) {
           onClick={() => onPick(shiftDay(today, opt.offset))}
           className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-bold bg-gray-800 text-gray-300 hover:bg-blue-600 hover:text-white transition-colors"
         >
-          <AlarmClock size={12} /> {opt.label}
+          <AlarmClock size={12} aria-hidden="true" /> {opt.label}
         </button>
       ))}
     </div>
@@ -561,7 +561,7 @@ export default function TaskManagerSheet({ defaultDay, onClose }: Props) {
                 onClick={() => handleReopen(task)}
                 className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-bold bg-gray-800 text-gray-300 hover:bg-blue-600 hover:text-white transition-colors"
               >
-                <RotateCcw size={12} /> {t("calendar.manager.reopen")}
+                <RotateCcw size={12} aria-hidden="true" /> {t("calendar.manager.reopen")}
               </button>
             )}
             {!task.recurrence && task.status !== "done" && (

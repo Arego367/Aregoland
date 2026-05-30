@@ -270,7 +270,7 @@ export default function DevicesTab({ onBack, onNavigateFsk, onOpenProfile, onOpe
             aria-label="Aktualisieren"
             title="Aktualisieren"
           >
-            <RefreshCw size={20} />
+            <RefreshCw size={20} aria-hidden="true" />
           </button>
         }
         search={{ onToggle: onOpenSearch, active: false, label: t('settings.searchToggle') }}
@@ -321,15 +321,17 @@ export default function DevicesTab({ onBack, onNavigateFsk, onOpenProfile, onOpe
                               <button
                                 onClick={() => commitRename(device)}
                                 disabled={busy}
-                                className="p-1.5 bg-green-600 hover:bg-green-500 rounded-lg text-white"
+                                aria-label="Speichern"
+                                className="p-1.5 bg-green-600 hover:bg-green-500 rounded-lg text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
                               >
-                                <Check size={14} />
+                                <Check size={14} aria-hidden="true" />
                               </button>
                               <button
                                 onClick={() => setRenamingId(null)}
-                                className="p-1.5 bg-gray-700 hover:bg-gray-600 rounded-lg text-white"
+                                aria-label="Abbrechen"
+                                className="p-1.5 bg-gray-700 hover:bg-gray-600 rounded-lg text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
                               >
-                                <X size={14} />
+                                <X size={14} aria-hidden="true" />
                               </button>
                             </div>
                           ) : (
@@ -392,7 +394,7 @@ export default function DevicesTab({ onBack, onNavigateFsk, onOpenProfile, onOpe
                                 className="p-1 text-gray-500 hover:text-white"
                                 aria-label="Umbenennen"
                               >
-                                <Edit2 size={12} />
+                                <Edit2 size={12} aria-hidden="true" />
                               </button>
                             </>
                           )}
@@ -553,7 +555,7 @@ export default function DevicesTab({ onBack, onNavigateFsk, onOpenProfile, onOpe
                   className="p-1 text-purple-300/70 hover:text-purple-100"
                   aria-label="Hinweis schließen"
                 >
-                  <X size={14} />
+                  <X size={14} aria-hidden="true" />
                 </button>
               </div>
             </div>

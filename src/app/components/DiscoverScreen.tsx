@@ -128,7 +128,7 @@ export default function DiscoverScreen({ onBack, onOpenProfile, onOpenQRCode, on
                         : "bg-gray-800 border-gray-700 text-gray-400 hover:bg-gray-700"
                     }`}
                   >
-                    <cat.icon size={16} />
+                    <cat.icon size={16} aria-hidden="true" />
                     <span className="text-sm font-medium">{cat.label}</span>
                   </button>
                 ))}
@@ -174,7 +174,7 @@ export default function DiscoverScreen({ onBack, onOpenProfile, onOpenQRCode, on
             <div className="bg-gray-800/50 border border-gray-700/50 rounded-xl p-4 flex items-center justify-between">
               <div className="flex items-center gap-3">
                 <div className="bg-yellow-500/10 p-2 rounded-lg text-yellow-500">
-                  <CheckCircle size={20} />
+                  <CheckCircle size={20} aria-hidden="true" />
                 </div>
                 <div>
                   <div className="font-medium text-sm text-white">{t('discover.verifiedOnly')}</div>
@@ -270,14 +270,14 @@ export default function DiscoverScreen({ onBack, onOpenProfile, onOpenQRCode, on
                 {/* Content */}
                 <div className="absolute inset-0 p-5 flex flex-col justify-center items-start">
                   <div className={`mb-2 p-2 rounded-lg bg-gradient-to-br ${cat.color} text-white shadow-lg`}>
-                    <cat.icon size={20} />
+                    <cat.icon size={20} aria-hidden="true" />
                   </div>
                   <h3 className="text-xl font-bold text-white">{cat.label}</h3>
                   <p className="text-xs text-gray-300">{cat.description}</p>
                 </div>
                 
                 <div className="absolute right-4 top-1/2 -translate-y-1/2 bg-white/10 backdrop-blur-sm p-2 rounded-full opacity-0 group-hover:opacity-100 transition-opacity">
-                  <ChevronRight size={20} />
+                  <ChevronRight size={20} aria-hidden="true" />
                 </div>
               </motion.button>
             ))}
@@ -287,7 +287,7 @@ export default function DiscoverScreen({ onBack, onOpenProfile, onOpenQRCode, on
             onClick={() => setView("create")}
             className="w-full bg-gray-800 border border-gray-700 hover:bg-gray-700 text-white font-bold py-4 rounded-xl flex items-center justify-center gap-2 transition-colors"
           >
-            <Plus size={20} className="text-blue-400" /> {t('discover.newConnectSpace')}
+            <Plus size={20} className="text-blue-400" aria-hidden="true" /> {t('discover.newConnectSpace')}
           </button>
 
         </div>

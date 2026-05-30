@@ -68,8 +68,8 @@ export function TabManagementModal({ isOpen, onClose, tabs, onUpdateTabs }: TabM
     <CenteredDialog open={isOpen} onClose={onClose} size="sm" radius="3xl">
       <div className="flex justify-between items-center mb-6">
         <DialogTitle className="text-xl font-bold text-white">{t('tabModal.title')}</DialogTitle>
-            <button onClick={onClose} className="text-gray-400 hover:text-white transition-colors">
-              <X size={24} />
+            <button onClick={onClose} className="min-h-[44px] min-w-[44px] flex items-center justify-center text-gray-400 hover:text-white transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500" aria-label={t('common.close')}>
+              <X size={24} aria-hidden="true" />
             </button>
           </div>
 
@@ -82,16 +82,18 @@ export function TabManagementModal({ isOpen, onClose, tabs, onUpdateTabs }: TabM
                     <button
                       onClick={() => handleMoveUp(index)}
                       disabled={index <= 1}
-                      className="text-gray-400 hover:text-blue-400 disabled:opacity-20 transition-colors p-0.5"
+                      className="text-gray-400 hover:text-blue-400 disabled:opacity-20 transition-colors p-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+                      aria-label="Nach oben"
                     >
-                      <ArrowUp size={14} />
+                      <ArrowUp size={14} aria-hidden="true" />
                     </button>
                     <button
                       onClick={() => handleMoveDown(index)}
                       disabled={index === editedTabs.length - 1}
-                      className="text-gray-400 hover:text-blue-400 disabled:opacity-20 transition-colors p-0.5"
+                      className="text-gray-400 hover:text-blue-400 disabled:opacity-20 transition-colors p-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+                      aria-label="Nach unten"
                     >
-                      <ArrowDown size={14} />
+                      <ArrowDown size={14} aria-hidden="true" />
                     </button>
                   </div>
                 ) : <div className="w-[22px]" />}
@@ -112,8 +114,9 @@ export function TabManagementModal({ isOpen, onClose, tabs, onUpdateTabs }: TabM
                     onClick={() => handleToggleHidden(tab.id)}
                     className={`p-1.5 rounded-lg transition-colors ${tab.hidden ? 'text-gray-500 hover:text-gray-300' : 'text-blue-400 hover:text-blue-300'}`}
                     title={tab.hidden ? t('tabModal.show') : t('tabModal.hide')}
+                    aria-label={tab.hidden ? t('tabModal.show') : t('tabModal.hide')}
                   >
-                    {tab.hidden ? <EyeOff size={16} /> : <Eye size={16} />}
+                    {tab.hidden ? <EyeOff size={16} aria-hidden="true" /> : <Eye size={16} aria-hidden="true" />}
                   </button>
                 )}
 
@@ -125,7 +128,7 @@ export function TabManagementModal({ isOpen, onClose, tabs, onUpdateTabs }: TabM
                     className="w-11 h-11 rounded-lg px-0 text-red-400 hover:text-red-300 hover:bg-red-500/10 focus-visible:ring-red-500"
                     aria-label={t('common.delete')}
                   >
-                    <Trash2 size={16} />
+                    <Trash2 size={16} aria-hidden="true" />
                   </Button>
                 )}
               </div>
@@ -149,14 +152,14 @@ export function TabManagementModal({ isOpen, onClose, tabs, onUpdateTabs }: TabM
               className="text-gray-300 border border-gray-700 px-3"
               aria-label={t('tabModal.add')}
             >
-              <Plus size={18} />
+              <Plus size={18} aria-hidden="true" />
             </Button>
           </div>
 
           {/* Speichern */}
           <div className="mt-6 flex justify-end">
             <Button onClick={handleSave} className="px-6 active:scale-95">
-              <Save size={18} />
+              <Save size={18} aria-hidden="true" />
               <span>{t('common.save')}</span>
             </Button>
           </div>

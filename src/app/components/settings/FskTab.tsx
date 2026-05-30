@@ -64,7 +64,7 @@ export default function FskTab({ onBack, t, onFskUpdated, onOpenProfile, onOpenQ
                   FSK {fsk?.level ?? 0} — {fsk?.verified ? t('settings.fskVerified') : t('settings.fskNotVerified')}
                 </p>
               </div>
-              <ChevronDown size={18} className={`text-gray-400 transition-transform ${fskDropdownOpen ? 'rotate-180' : ''}`} />
+              <ChevronDown size={18} aria-hidden="true" className={`text-gray-400 transition-transform ${fskDropdownOpen ? 'rotate-180' : ''}`} />
             </button>
 
             {fskDropdownOpen && <div className="mt-3 space-y-1">

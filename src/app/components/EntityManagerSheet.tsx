@@ -50,6 +50,7 @@ export function EntityManagerSheet({
   footer,
   onClose,
 }: EntityManagerSheetProps) {
+  const { t } = useTranslation();
   const [showAddForm, setShowAddForm] = useState(false);
 
   const handleAddClick = () => {
@@ -68,7 +69,7 @@ export function EntityManagerSheet({
           <button
             onClick={onClose}
             className="min-h-[44px] min-w-[44px] p-2 rounded-full hover:bg-gray-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
-            aria-label="close"
+            aria-label={t("common.close")}
           >
             <X size={20} aria-hidden="true" />
           </button>
@@ -162,16 +163,21 @@ export function EntityManagerRow({
       style={style}
     >
       <div
-        className="flex items-center gap-2 p-3 cursor-pointer"
+        role="button"
+        tabIndex={0}
+        aria-expanded={isOpen}
+        aria-label="Details ein- oder ausklappen"
+        onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); setIsOpen((v) => !v); } }}
+        className="flex items-center gap-2 p-3 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue-500 rounded-t-xl"
         onClick={() => setIsOpen((v) => !v)}
       >
         {dragHandle}
         <div className="flex-1 min-w-0">{preview}</div>
         <div className="flex items-center gap-1">
           {isOpen ? (
-            <ChevronUp size={14} className="text-gray-500" />
+            <ChevronUp size={14} className="text-gray-500" aria-hidden="true" />
           ) : (
-            <ChevronDown size={14} className="text-gray-500" />
+            <ChevronDown size={14} className="text-gray-500" aria-hidden="true" />
           )}
           {onDelete && (
             <button
@@ -183,7 +189,7 @@ export function EntityManagerRow({
               }`}
               title={confirmingDelete ? t("calendar.confirmDelete") : t("common.delete")}
             >
-              <Trash2 size={14} />
+              <Trash2 size={14} aria-hidden="true" />
             </button>
           )}
         </div>

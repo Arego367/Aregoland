@@ -291,7 +291,7 @@ export default function CalendarSettingsTab({ onBack, onOpenProfile, onOpenQRCod
                             aria-label={t('calendar.unsubscribe')}
                             title={t('calendar.unsubscribe')}
                           >
-                            <Trash2 size={14} />
+                            <Trash2 size={14} aria-hidden="true" />
                           </button>
                         </div>
                       ))}

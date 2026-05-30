@@ -105,7 +105,7 @@ export default function PublicSpace({ slug }: { slug: string }) {
     return (
       <div className="min-h-screen bg-gray-900 text-white font-sans flex flex-col items-center justify-center px-6 text-center">
         <div className="w-16 h-16 rounded-full bg-red-600/20 flex items-center justify-center mb-4">
-          <Globe size={28} className="text-red-400" />
+          <Globe size={28} className="text-red-400" aria-hidden="true" />
         </div>
         <h1 className="text-xl font-bold mb-2">Diese Seite existiert nicht</h1>
         <p className="text-sm text-gray-400 max-w-xs">
@@ -142,10 +142,10 @@ export default function PublicSpace({ slug }: { slug: string }) {
           {activeTab !== "overview" && (
             <button
               onClick={() => setActiveTab("overview")}
-              className="absolute top-4 left-4 p-2 bg-black/40 backdrop-blur-md rounded-full text-white z-20"
+              className="absolute top-4 left-4 p-2 bg-black/40 backdrop-blur-md rounded-full text-white z-20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 min-w-[44px] min-h-[44px] flex items-center justify-center"
               aria-label="Zurück"
             >
-              <ArrowLeft size={20} />
+              <ArrowLeft size={20} aria-hidden="true" />
             </button>
           )}
           <div className="absolute bottom-0 left-0 p-4 w-full z-10">
@@ -154,7 +154,7 @@ export default function PublicSpace({ slug }: { slug: string }) {
             </h1>
             {activeTab === "overview" && (
               <p className="text-xs text-white/80 mt-1 flex items-center gap-1">
-                <Users size={11} />
+                <Users size={11} aria-hidden="true" />
                 {space.member_count} {space.member_count === 1 ? "Mitglied" : "Mitglieder"}
                 <span className="mx-1 opacity-50">·</span>
                 <span className="font-mono opacity-75">aregoland.eu/{slug}</span>
@@ -199,20 +199,20 @@ export default function PublicSpace({ slug }: { slug: string }) {
                       className="w-full relative bg-gray-800/50 hover:bg-gray-800 border border-gray-700/50 rounded-2xl p-4 text-left transition-all group flex items-center gap-4"
                     >
                       <div className={`w-12 h-12 rounded-xl bg-gradient-to-br ${tile.gradient} flex items-center justify-center shrink-0`}>
-                        <Icon size={22} className="text-white" />
+                        <Icon size={22} className="text-white" aria-hidden="true" />
                       </div>
                       <div className="flex-1 min-w-0">
                         <div className="text-sm font-bold text-white group-hover:text-blue-400 transition-colors">{tile.label}</div>
                         <div className="text-[11px] text-gray-500 mt-0.5 leading-snug">{tile.desc}</div>
                       </div>
-                      <ChevronRight size={16} className="text-gray-600 shrink-0" />
+                      <ChevronRight size={16} className="text-gray-600 shrink-0" aria-hidden="true" />
                     </button>
                   );
                 })}
               </div>
 
               <div className="bg-blue-500/10 border border-blue-500/20 rounded-xl p-3 flex items-start gap-2">
-                <Info size={14} className="text-blue-400 shrink-0 mt-0.5" />
+                <Info size={14} className="text-blue-400 shrink-0 mt-0.5" aria-hidden="true" />
                 <p className="text-[11px] text-blue-300/80 leading-relaxed">
                   Diese Seite zeigt nur Inhalte, die im Raum als öffentlich markiert sind. Der vollständige Raum-Inhalt ist nur in der Aregoland-App sichtbar.
                 </p>
@@ -224,7 +224,7 @@ export default function PublicSpace({ slug }: { slug: string }) {
           {activeTab === "news" && (
             <div className="flex flex-col items-center justify-center py-16 text-center">
               <div className="w-16 h-16 rounded-full bg-amber-600/20 flex items-center justify-center mb-4">
-                <Newspaper size={28} className="text-amber-400" />
+                <Newspaper size={28} className="text-amber-400" aria-hidden="true" />
               </div>
               <h2 className="text-lg font-bold mb-2">Inhalte werden noch nicht synchronisiert</h2>
               <p className="text-sm text-gray-400 leading-relaxed max-w-xs">
@@ -242,7 +242,7 @@ export default function PublicSpace({ slug }: { slug: string }) {
               {upcomingEvents.length === 0 && (
                 <div className="flex flex-col items-center justify-center py-16 text-center">
                   <div className="w-16 h-16 rounded-full bg-pink-600/20 flex items-center justify-center mb-4">
-                    <Calendar size={28} className="text-pink-400" />
+                    <Calendar size={28} className="text-pink-400" aria-hidden="true" />
                   </div>
                   <h2 className="text-lg font-bold mb-2">Keine öffentlichen Termine</h2>
                   <p className="text-sm text-gray-400 leading-relaxed max-w-xs">
@@ -253,12 +253,12 @@ export default function PublicSpace({ slug }: { slug: string }) {
               {upcomingEvents.map((ev) => (
                 <div key={ev.post_id} className="bg-gray-800/50 border border-gray-700/50 rounded-xl p-4">
                   <div className="flex items-center gap-2 mb-1.5 text-xs text-pink-300">
-                    <Calendar size={12} />
+                    <Calendar size={12} aria-hidden="true" />
                     <span>{formatDate(ev.event_date)}</span>
                     {ev.event_time && (
                       <>
                         <span className="mx-1 text-gray-600">·</span>
-                        <Clock size={11} />
+                        <Clock size={11} aria-hidden="true" />
                         <span>{ev.event_time}{ev.event_end_time ? ` – ${ev.event_end_time}` : ""}</span>
                       </>
                     )}
@@ -266,7 +266,7 @@ export default function PublicSpace({ slug }: { slug: string }) {
                   <h3 className="text-sm font-bold mb-1">{ev.title}</h3>
                   {ev.event_location && (
                     <p className="text-[11px] text-gray-500 mb-2 flex items-center gap-1">
-                      <MapPin size={10} />{ev.event_location}
+                      <MapPin size={10} aria-hidden="true" />{ev.event_location}
                     </p>
                   )}
                   {ev.description && (
@@ -282,7 +282,7 @@ export default function PublicSpace({ slug }: { slug: string }) {
             <div className="space-y-4">
               <div className="bg-gray-800/50 border border-gray-700/50 rounded-xl p-5">
                 <h3 className="text-sm font-bold mb-3 flex items-center gap-2">
-                  <FileText size={14} className="text-emerald-400" />
+                  <FileText size={14} className="text-emerald-400" aria-hidden="true" />
                   Verantwortlich für diese Seite
                 </h3>
                 <p className="text-[10px] font-bold text-gray-500 uppercase tracking-wider mb-1">Name</p>
@@ -290,12 +290,12 @@ export default function PublicSpace({ slug }: { slug: string }) {
                 <p className="text-[10px] font-bold text-gray-500 uppercase tracking-wider mb-1">Anschrift</p>
                 <p className="text-sm text-gray-200 whitespace-pre-line mb-4">{impressum.address}</p>
                 <p className="text-[10px] font-bold text-gray-500 uppercase tracking-wider mb-1 flex items-center gap-1">
-                  <MessageSquare size={10} />Kontakt
+                  <MessageSquare size={10} aria-hidden="true" />Kontakt
                 </p>
                 <p className="text-sm text-gray-200 whitespace-pre-line">{impressum.contact}</p>
               </div>
               <div className="bg-gray-800/40 border border-gray-700/40 rounded-xl p-3 flex items-start gap-2">
-                <Info size={14} className="text-gray-400 shrink-0 mt-0.5" />
+                <Info size={14} className="text-gray-400 shrink-0 mt-0.5" aria-hidden="true" />
                 <p className="text-[11px] text-gray-400 leading-relaxed">
                   Aregoland stellt nur die Plattform — die Verantwortung für Inhalte und Impressum-Angaben dieses Raums liegt beim oben genannten Verantwortlichen (§ 5 DDG).
                 </p>

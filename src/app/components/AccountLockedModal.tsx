@@ -56,7 +56,7 @@ export default function AccountLockedModal({ onUnlock, onOpenEmergencyContacts }
       <div className="bg-gray-900 border border-amber-500/40 rounded-2xl p-6 w-full max-w-md shadow-2xl">
         <div className="flex items-center gap-3 mb-4">
           <div className="bg-amber-500/20 p-2 rounded-lg text-amber-400">
-            <Lock size={22} />
+            <Lock size={22} aria-hidden="true" />
           </div>
           <h2 className="text-lg font-bold text-white">Konto gesperrt</h2>
         </div>
@@ -81,7 +81,7 @@ export default function AccountLockedModal({ onUnlock, onOpenEmergencyContacts }
             disabled={!input.trim()}
             className="flex-1 bg-amber-600 hover:bg-amber-500 disabled:bg-amber-600 disabled:opacity-40 focus-visible:ring-amber-500"
           >
-            <ShieldCheck size={14} /> Konto entsperren
+            <ShieldCheck size={14} aria-hidden="true" /> Konto entsperren
           </Button>
           <Button
             variant="danger"
@@ -89,7 +89,7 @@ export default function AccountLockedModal({ onUnlock, onOpenEmergencyContacts }
             className="flex-1"
             title="Notfall-Anlaufstellen aus dem Hilfe-Bereich"
           >
-            <Phone size={14} /> Notfall
+            <Phone size={14} aria-hidden="true" /> Notfall
           </Button>
         </div>
       </div>

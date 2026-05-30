@@ -253,11 +253,12 @@ export default function RoomTaskTemplatesSection({
         onClick={() => setExpanded((v) => !v)}
         className="w-full flex items-center gap-2 text-left text-xs font-semibold uppercase tracking-wider text-gray-400 hover:text-white transition-colors"
       >
-        <ListPlus size={14} />
+        <ListPlus size={14} aria-hidden="true" />
         <span className="flex-1">{headerLabel}</span>
         <ChevronDown
           size={14}
           className={`transition-transform ${expanded ? "rotate-180" : ""}`}
+          aria-hidden="true"
         />
       </button>
 
@@ -294,7 +295,7 @@ export default function RoomTaskTemplatesSection({
                     onClick={() => setApplyingTemplateId(tpl.id)}
                     className="text-xs"
                   >
-                    <PlayCircle size={14} />
+                    <PlayCircle size={14} aria-hidden="true" />
                     {t("spaces.taskTemplates.apply")}
                   </Button>
                 )}
@@ -305,7 +306,7 @@ export default function RoomTaskTemplatesSection({
                     onClick={() => handleStartEdit(tpl)}
                     className="bg-gray-700 hover:bg-gray-600 text-gray-100 text-xs"
                   >
-                    <Pencil size={14} />
+                    <Pencil size={14} aria-hidden="true" />
                     {t("spaces.taskTemplates.edit")}
                   </Button>
                 )}
@@ -317,7 +318,7 @@ export default function RoomTaskTemplatesSection({
                     className="bg-gray-700 hover:bg-red-700 text-gray-300 hover:text-white text-xs font-normal"
                     aria-label={t("spaces.taskTemplates.delete")}
                   >
-                    <Trash2 size={14} />
+                    <Trash2 size={14} aria-hidden="true" />
                   </Button>
                 )}
                 {canManage && confirmDeleteId === tpl.id && (
@@ -535,7 +536,7 @@ function TemplateFormCard({
                   className="p-1 rounded text-gray-500 hover:text-red-400 hover:bg-red-500/10 transition-colors"
                   aria-label={t("spaces.taskTemplates.removeItem")}
                 >
-                  <X size={14} />
+                  <X size={14} aria-hidden="true" />
                 </button>
               )}
             </div>
@@ -545,7 +546,7 @@ function TemplateFormCard({
           onClick={addItem}
           className="w-full py-1.5 rounded-lg border border-dashed border-gray-700 text-gray-500 hover:text-white hover:border-gray-500 text-xs font-medium flex items-center justify-center gap-1 transition-colors"
         >
-          <Plus size={12} />
+          <Plus size={12} aria-hidden="true" />
           {t("spaces.taskTemplates.addItem")}
         </button>
       </div>

@@ -407,6 +407,7 @@ export default function TaskEditorModal({
                     ? `ring-2 ${c.ring} ring-offset-2 ring-offset-gray-900 scale-110`
                     : "opacity-60 hover:opacity-100"
                 }`}
+                aria-label={`Farbe ${c.id}`}
               />
             ))}
             <input
@@ -655,7 +656,7 @@ export default function TaskEditorModal({
                           className="hover:text-white"
                           aria-label={t("common.close")}
                         >
-                          <X size={12} />
+                          <X size={12} aria-hidden="true" />
                         </button>
                       )}
                     </span>
@@ -669,12 +670,12 @@ export default function TaskEditorModal({
                 onClick={() => setShowMemberPicker((v) => !v)}
                 className="flex items-center gap-2 px-3 py-1.5 rounded-full text-xs font-bold bg-gray-800 text-gray-400 hover:text-white transition-colors"
               >
-                <UserPlus size={14} /> {t("day.editorAddMembers")}
+                <UserPlus size={14} aria-hidden="true" /> {t("day.editorAddMembers")}
               </button>
             )}
             {readOnly && (
               <div className="flex items-center gap-1.5 text-xs text-gray-500">
-                <Lock size={12} />
+                <Lock size={12} aria-hidden="true" />
                 {t("day.editorMembersReadOnly")}
               </div>
             )}
@@ -699,7 +700,7 @@ export default function TaskEditorModal({
                           }`}
                         >
                           <span className="truncate">{c.displayName}</span>
-                          {selected && <Check size={14} className="text-blue-400 shrink-0" />}
+                          {selected && <Check size={14} className="text-blue-400 shrink-0" aria-hidden="true" />}
                         </button>
                       );
                     })}
@@ -795,7 +796,7 @@ export default function TaskEditorModal({
           {initial && onDelete && (
             confirmDelete ? (
               <Button variant="danger" onClick={onDelete}>
-                <Trash2 size={16} /> {t("day.editorDeleteConfirm")}
+                <Trash2 size={16} aria-hidden="true" /> {t("day.editorDeleteConfirm")}
               </Button>
             ) : (
               <Button
@@ -803,7 +804,7 @@ export default function TaskEditorModal({
                 onClick={() => setConfirmDelete(true)}
                 className="text-red-400 hover:bg-red-600/20"
               >
-                <Trash2 size={16} /> {t("day.editorDelete")}
+                <Trash2 size={16} aria-hidden="true" /> {t("day.editorDelete")}
               </Button>
             )
           )}

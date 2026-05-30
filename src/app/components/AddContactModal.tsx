@@ -237,7 +237,7 @@ function MyCodeView({ identity, onContactAdded }: { identity: UserIdentity; onCo
               className="w-11 h-11 rounded-lg text-gray-500 hover:bg-gray-700 px-0"
               aria-label={t('common.copy')}
             >
-              {copied ? <Check size={16} className="text-green-400" /> : <Copy size={16} />}
+              {copied ? <Check size={16} className="text-green-400" aria-hidden="true" /> : <Copy size={16} aria-hidden="true" />}
             </Button>
           </div>
         ) : null}
@@ -538,7 +538,7 @@ function AddView({ identity, onContactAdded }: { identity: UserIdentity | null; 
                   className="absolute top-2 right-2 bg-black/60 text-white hover:bg-black/80 z-10"
                   aria-label={t('common.close')}
                 >
-                  <X size={18} />
+                  <X size={18} aria-hidden="true" />
                 </Button>
               </div>
             ) : (
@@ -582,7 +582,7 @@ export function AddContactModal({ open, onClose, identity, onContactAdded }: Add
         <DialogTitle className="text-lg font-bold text-white">{t('addContact.title')}</DialogTitle>
         <DialogClose asChild>
           <Button variant="ghost" size="icon" aria-label={t('common.close')}>
-            <X size={20} />
+            <X size={20} aria-hidden="true" />
           </Button>
         </DialogClose>
       </div>

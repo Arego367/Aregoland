@@ -95,11 +95,11 @@ export default function HelpScreen({ onBack, onOpenSupport, initialBedienungFile
             >
               <div className="flex items-center gap-3">
                 <div className="bg-blue-500/20 p-2 rounded-lg text-blue-400">
-                  <MessageCircle size={20} />
+                  <MessageCircle size={20} aria-hidden="true" />
                 </div>
                 <span className="font-medium">{t("help.supportChat")}</span>
               </div>
-              <ChevronRight size={20} className="text-gray-500" />
+              <ChevronRight size={20} className="text-gray-500" aria-hidden="true" />
             </button>
 
             <button
@@ -108,11 +108,11 @@ export default function HelpScreen({ onBack, onOpenSupport, initialBedienungFile
             >
               <div className="flex items-center gap-3">
                 <div className="bg-emerald-500/20 p-2 rounded-lg text-emerald-400">
-                  <BookOpen size={20} />
+                  <BookOpen size={20} aria-hidden="true" />
                 </div>
                 <span className="font-medium">{t("help.usage")}</span>
               </div>
-              <ChevronRight size={20} className="text-gray-500" />
+              <ChevronRight size={20} className="text-gray-500" aria-hidden="true" />
             </button>
 
             <button
@@ -121,11 +121,11 @@ export default function HelpScreen({ onBack, onOpenSupport, initialBedienungFile
             >
               <div className="flex items-center gap-3">
                 <div className="bg-yellow-500/20 p-2 rounded-lg text-yellow-400">
-                  <Shield size={20} />
+                  <Shield size={20} aria-hidden="true" />
                 </div>
                 <span className="font-medium">{t("help.securityFaq")}</span>
               </div>
-              <ChevronRight size={20} className="text-gray-500" />
+              <ChevronRight size={20} className="text-gray-500" aria-hidden="true" />
             </button>
 
             <button
@@ -134,11 +134,11 @@ export default function HelpScreen({ onBack, onOpenSupport, initialBedienungFile
             >
               <div className="flex items-center gap-3">
                 <div className="bg-red-500/20 p-2 rounded-lg text-red-400">
-                  <Phone size={20} />
+                  <Phone size={20} aria-hidden="true" />
                 </div>
                 <span className="font-medium">{t("help.emergency")}</span>
               </div>
-              <ChevronRight size={20} className="text-gray-500" />
+              <ChevronRight size={20} className="text-gray-500" aria-hidden="true" />
             </button>
           </SettingsCard>
         </div>

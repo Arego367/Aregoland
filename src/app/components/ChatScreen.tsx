@@ -211,8 +211,8 @@ function AudioMessage({ src, isMine }: { src: string; isMine: boolean }) {
         onLoadedMetadata={() => setDuration(audioRef.current?.duration ?? 0)}
         onEnded={() => { setPlaying(false); setProgress(0); }}
       />
-      <button onClick={toggle} className={`p-1.5 rounded-full shrink-0 ${isMine ? 'bg-blue-500/30 text-white' : 'bg-gray-600/50 text-gray-200'}`}>
-        {playing ? <Pause size={16} /> : <Play size={16} className="ml-0.5" />}
+      <button onClick={toggle} aria-label={playing ? 'Pause' : 'Abspielen'} className={`p-1.5 rounded-full shrink-0 ${isMine ? 'bg-blue-500/30 text-white' : 'bg-gray-600/50 text-gray-200'}`}>
+        {playing ? <Pause size={16} aria-hidden="true" /> : <Play size={16} className="ml-0.5" aria-hidden="true" />}
       </button>
       <div className="flex-1 flex flex-col gap-1">
         <div className="relative h-1.5 rounded-full bg-white/15 cursor-pointer" onClick={seek}>
@@ -944,11 +944,13 @@ export default function ChatScreen({
       <header className="px-4 py-3 flex items-center justify-between bg-gray-900/95 backdrop-blur-md sticky top-0 z-20 border-b border-gray-800">
         <div className="flex items-center gap-3">
           <Button variant="ghost" size="icon" onClick={onBack} className="-ml-2 text-gray-400" aria-label={t("common.back")}>
-            <ArrowLeft size={24} />
+            <ArrowLeft size={24} aria-hidden="true" />
           </Button>
 
-          <div
-            className="flex items-center gap-3 cursor-pointer hover:bg-white/5 p-1 rounded-lg transition-colors pr-2"
+          <button
+            type="button"
+            className="flex items-center gap-3 cursor-pointer hover:bg-white/5 p-1 rounded-lg transition-colors pr-2 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+            aria-label={isGroup ? t('chat.openGroupProfile', { defaultValue: 'Gruppen-Profil öffnen' }) : t('chat.openContactDetail', { defaultValue: 'Kontakt-Details öffnen' })}
             onClick={() => {
               if (isGroup && onOpenGroupProfile) onOpenGroupProfile(chatId);
               else {
@@ -997,7 +999,7 @@ export default function ChatScreen({
                   : presenceOrStatus}
               </p>
             </div>
-          </div>
+          </button>
         </div>
 
         <div className="flex items-center gap-1">
@@ -1006,14 +1008,14 @@ export default function ChatScreen({
           {!isGroup && !hideGroupCalls && (
             <>
               {/* 1337: Nicht mehr disabled bei p2pStatus != connected — startCall wirft Toast statt den Klick stumm zu schlucken. */}
-              <Button variant="ghost" size="icon" onClick={() => initiateCall('video')} className="text-gray-400" aria-label={t("chat.callVideo")}><Video size={22} /></Button>
-              <Button variant="ghost" size="icon" onClick={() => initiateCall('audio')} className="text-gray-400" aria-label={t("chat.callAudio")}><Phone size={20} /></Button>
+              <Button variant="ghost" size="icon" onClick={() => initiateCall('video')} className="text-gray-400" aria-label={t("chat.callVideo")}><Video size={22} aria-hidden="true" /></Button>
+              <Button variant="ghost" size="icon" onClick={() => initiateCall('audio')} className="text-gray-400" aria-label={t("chat.callAudio")}><Phone size={20} aria-hidden="true" /></Button>
             </>
           )}
 
           <DropdownMenu.Root>
             <DropdownMenu.Trigger asChild>
-              <Button variant="ghost" size="icon" className="text-gray-400" aria-label={t("common.more")}><MoreVertical size={20} /></Button>
+              <Button variant="ghost" size="icon" className="text-gray-400" aria-label={t("common.more")}><MoreVertical size={20} aria-hidden="true" /></Button>
             </DropdownMenu.Trigger>
             <DropdownMenu.Portal>
               <DropdownMenu.Content className="min-w-[200px] bg-gray-800 rounded-xl shadow-xl p-1.5 border border-gray-700 data-[side=bottom]:animate-slideUpAndFade z-50 mr-2" sideOffset={5} align="end">
@@ -1050,8 +1052,8 @@ export default function ChatScreen({
                 placeholder="Im Chat suchen..."
                 className="flex-1 bg-transparent text-white placeholder-gray-500 text-sm outline-none"
               />
-              <button onClick={() => { setShowSearch(false); setSearchQuery(''); }} className="p-1 text-gray-400 hover:text-white">
-                <X size={18} />
+              <button onClick={() => { setShowSearch(false); setSearchQuery(''); }} className="p-1 text-gray-400 hover:text-white" aria-label={t("common.close")}>
+                <X size={18} aria-hidden="true" />
               </button>
             </div>
           </motion.div>
@@ -1084,7 +1086,7 @@ export default function ChatScreen({
                   title={bg.label}
                 />
               ))}
-              <button onClick={() => setShowBgPicker(false)} className="ml-auto p-1 text-gray-400 hover:text-white"><X size={16} /></button>
+              <button onClick={() => setShowBgPicker(false)} className="ml-auto p-1 text-gray-400 hover:text-white" aria-label={t("common.close")}><X size={16} aria-hidden="true" /></button>
             </div>
           </motion.div>
         )}
@@ -1100,8 +1102,8 @@ export default function ChatScreen({
             className="absolute inset-0 z-30 bg-gray-900 flex flex-col"
           >
             <div className="px-4 py-3 flex items-center gap-3 border-b border-gray-800">
-              <button onClick={() => setShowMediaGallery(false)} className="p-2 text-gray-400 hover:text-white rounded-full hover:bg-white/10">
-                <ArrowLeft size={20} />
+              <button onClick={() => setShowMediaGallery(false)} className="p-2 text-gray-400 hover:text-white rounded-full hover:bg-white/10" aria-label={t("common.back")}>
+                <ArrowLeft size={20} aria-hidden="true" />
               </button>
               <h3 className="text-base font-bold text-white">Medien und Dokumente</h3>
             </div>
@@ -1349,13 +1351,13 @@ export default function ChatScreen({
                   <p className="text-gray-300 text-sm line-clamp-1">{replyTo.text}</p>
                 </div>
               </div>
-              <button onClick={() => setReplyTo(null)} className="p-1 hover:bg-gray-700 rounded-full text-gray-400 hover:text-white transition-colors"><X size={20} /></button>
+              <button onClick={() => setReplyTo(null)} className="p-1 hover:bg-gray-700 rounded-full text-gray-400 hover:text-white transition-colors" aria-label="Antwort verwerfen"><X size={20} aria-hidden="true" /></button>
             </motion.div>
           )}
           {editingMessageId && (
             <motion.div initial={{ height: 0, opacity: 0 }} animate={{ height: "auto", opacity: 1 }} exit={{ height: 0, opacity: 0 }} className="bg-gray-800/50 backdrop-blur-md border-b border-gray-700 px-4 py-2 flex items-center justify-between">
               <div className="flex items-center gap-3"><Pencil size={18} className="text-blue-400" /><p className="text-blue-400 text-sm font-bold">Nachricht bearbeiten</p></div>
-              <button onClick={() => { setEditingMessageId(null); setInputText(""); }} className="p-1 hover:bg-gray-700 rounded-full text-gray-400 hover:text-white transition-colors"><X size={20} /></button>
+              <button onClick={() => { setEditingMessageId(null); setInputText(""); }} className="p-1 hover:bg-gray-700 rounded-full text-gray-400 hover:text-white transition-colors" aria-label="Bearbeitung abbrechen"><X size={20} aria-hidden="true" /></button>
             </motion.div>
           )}
         </AnimatePresence>
@@ -1393,8 +1395,9 @@ export default function ChatScreen({
               <button
                 onClick={cancelRecording}
                 className="p-3 text-gray-400 hover:text-white bg-gray-800 hover:bg-gray-700 rounded-full transition-colors shrink-0"
+                aria-label="Aufnahme abbrechen"
               >
-                <X size={20} />
+                <X size={20} aria-hidden="true" />
               </button>
               <div className="flex-1 bg-red-950/60 rounded-2xl flex items-center min-h-[48px] border border-red-800/50 px-4 gap-3">
                 <div className="w-2.5 h-2.5 rounded-full bg-red-500 animate-pulse shrink-0" />
@@ -1410,7 +1413,7 @@ export default function ChatScreen({
                 className="shadow-lg animate-pulse"
                 aria-label={t("chat.stopRecording")}
               >
-                <Send size={20} className="ml-0.5" />
+                <Send size={20} className="ml-0.5" aria-hidden="true" />
               </Button>
             </>
           ) : (
@@ -1421,9 +1424,10 @@ export default function ChatScreen({
               <div className="flex-1 bg-gray-800 rounded-2xl flex items-center min-h-[48px] border border-gray-700 focus-within:border-blue-500/50 transition-colors">
                 <button
                   onClick={() => setShowEmojiPicker((v) => !v)}
+                  aria-label="Emoji einfügen"
                   className={`pl-3 pr-2 transition-colors ${showEmojiPicker ? 'text-yellow-400' : 'text-gray-400 hover:text-yellow-400'}`}
                 >
-                  <Smile size={24} />
+                  <Smile size={24} aria-hidden="true" />
                 </button>
                 <textarea
                   ref={textareaRef}
@@ -1446,7 +1450,7 @@ export default function ChatScreen({
                   className="shadow-lg transform hover:scale-105 active:scale-95"
                   aria-label={editingMessageId ? t("common.save") : t("chat.send")}
                 >
-                  {editingMessageId ? <Check size={20} /> : <Send size={20} className="ml-0.5" />}
+                  {editingMessageId ? <Check size={20} aria-hidden="true" /> : <Send size={20} className="ml-0.5" aria-hidden="true" />}
                 </Button>
               ) : (
                 <Button
@@ -1456,7 +1460,7 @@ export default function ChatScreen({
                   className="text-gray-400 shadow-lg select-none"
                   aria-label={t("chat.startRecording")}
                 >
-                  <Mic size={20} />
+                  <Mic size={20} aria-hidden="true" />
                 </Button>
               )}
             </>
@@ -1543,8 +1547,9 @@ export default function ChatScreen({
             <button
               onClick={closeCamera}
               className="absolute top-4 right-4 p-2 bg-gray-800/80 rounded-full text-white hover:bg-gray-700 transition-colors z-10"
+              aria-label={t("common.close")}
             >
-              <X size={24} />
+              <X size={24} aria-hidden="true" />
             </button>
             <video
               ref={cameraVideoRef}
@@ -1577,16 +1582,18 @@ export default function ChatScreen({
             <button
               onClick={() => setPreviewImage(null)}
               className="absolute top-4 right-4 p-2 bg-gray-800/80 rounded-full text-white hover:bg-gray-700 transition-colors z-10"
+              aria-label={t("common.close")}
             >
-              <X size={24} />
+              <X size={24} aria-hidden="true" />
             </button>
             <a
               href={previewImage}
               download="bild.png"
               onClick={(e) => e.stopPropagation()}
               className="absolute top-4 right-16 p-2 bg-gray-800/80 rounded-full text-white hover:bg-gray-700 transition-colors z-10"
+              aria-label="Bild herunterladen"
             >
-              <Download size={24} />
+              <Download size={24} aria-hidden="true" />
             </a>
             <img
               src={previewImage}

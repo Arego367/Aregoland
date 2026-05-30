@@ -89,9 +89,9 @@ export default function SecurityFaqTab({ onBack, onOpenProfile, onOpenQRCode, on
               onClick={() => setOpenIdx(openIdx === i ? null : i)}
               className="w-full text-left p-4 flex items-start gap-3"
             >
-              <Shield size={18} className="text-yellow-400 mt-0.5 shrink-0" />
+              <Shield size={18} className="text-yellow-400 mt-0.5 shrink-0" aria-hidden="true" />
               <span className="font-medium text-sm flex-1">{item.q}</span>
-              <ChevronRight size={18} className={`text-gray-500 transition-transform shrink-0 ${openIdx === i ? 'rotate-90' : ''}`} />
+              <ChevronRight size={18} aria-hidden="true" className={`text-gray-500 transition-transform shrink-0 ${openIdx === i ? 'rotate-90' : ''}`} />
             </button>
             {openIdx === i && (
               <div className="px-4 pb-4 pl-11">
