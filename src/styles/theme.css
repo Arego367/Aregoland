@@ -146,13 +146,27 @@ html.light {
   html.light .bg-gray-700 { background-color: #e5e7eb !important; }
   html.light .bg-gray-700\/50 { background-color: rgba(229, 231, 235, 0.5) !important; }
   html.light .text-white { color: #111827 !important; }
-  html.light .text-gray-400 { color: #6b7280 !important; }
-  html.light .text-gray-500 { color: #9ca3af !important; }
+  /* WCAG-AA: muted grays must keep >=4.5:1 on white..gray-100 surfaces.
+     #646b78 = 5.4:1 on white, 4.9:1 on gray-100. The former #9ca3af for
+     gray-500 was only 2.5:1 (fail); gray-400/500 collapse to one AA tier. */
+  html.light .text-gray-400 { color: #646b78 !important; }
+  html.light .text-gray-500 { color: #646b78 !important; }
   html.light .text-gray-600 { color: #4b5563 !important; }
   html.light .border-gray-800 { border-color: #e5e7eb !important; }
   html.light .border-gray-700 { border-color: #d1d5db !important; }
   html.light .border-gray-700\/50 { border-color: rgba(209, 213, 219, 0.5) !important; }
-  html.light .placeholder-gray-600::placeholder { color: #9ca3af !important; }
+  html.light .placeholder-gray-500::placeholder { color: #646b78 !important; }
+  html.light .placeholder-gray-600::placeholder { color: #646b78 !important; }
+
+  /* Dark mode (default theme) WCAG-AA: raw Tailwind gray-500 (#6b7280) and
+     gray-600 (#4b5563) fall below 4.5:1 on the dark surfaces (gray-600 fails
+     everywhere, gray-500 is large-text-only). Lift both to gray-400's value
+     (#9ca3af = 7.0:1 on gray-900, 6.1:1 on the body bg). gray-400 already
+     passes and stays as-is, so the muted grays unify to one AA tier. */
+  html.dark .text-gray-500 { color: #9ca3af !important; }
+  html.dark .text-gray-600 { color: #9ca3af !important; }
+  html.dark .placeholder-gray-500::placeholder { color: #9ca3af !important; }
+  html.dark .placeholder-gray-600::placeholder { color: #9ca3af !important; }
 
   /**
   * Default typography styles for HTML elements (h1-h4, p, label, button, input).

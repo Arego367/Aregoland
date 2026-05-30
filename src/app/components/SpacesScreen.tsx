@@ -9259,7 +9259,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                     {deleteStep === 0 && (
                       <button
                         onClick={() => setDeleteStep(1)}
-                        className="w-full flex items-center justify-center gap-2 p-3 text-red-600 font-medium hover:bg-red-500/10 rounded-xl transition-colors border border-red-900/40"
+                        className="w-full flex items-center justify-center gap-2 p-3 text-red-400 font-medium hover:bg-red-500/10 rounded-xl transition-colors border border-red-900/40"
                       >
                         <Trash2 size={18}  aria-hidden="true" />
                         {t('spaces.deleteSpace')}
