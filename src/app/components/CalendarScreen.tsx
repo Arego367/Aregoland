@@ -808,10 +808,13 @@ function saveDaysConfig(cfg: DaysConfig) {
 }
 
 /** Compute the N next selected-weekday dates starting from `anchor`.
- *  `selectedDays` uses Mon=0 convention. */
+ *  `selectedDays` uses Mon=0 convention. In single-day mode (count <= 1) the
+ *  weekday filter is neutralized — the picked day is shown as-is, even if its
+ *  weekday is deselected (the filter UI is hidden there and would otherwise
+ *  silently jump to a different day). */
 function computeRollingDates(anchor: Date, count: number, selectedDays: number[]): Date[] {
   if (selectedDays.length === 0) return [];
-  const set = new Set(selectedDays);
+  const set = count <= 1 ? new Set([0, 1, 2, 3, 4, 5, 6]) : new Set(selectedDays);
   const dates: Date[] = [];
   const d = new Date(anchor);
   // If anchor day itself is not selected, still start searching from anchor
@@ -822,10 +825,12 @@ function computeRollingDates(anchor: Date, count: number, selectedDays: number[]
   return dates;
 }
 
-/** Compute N previous selected-weekday dates ending before `anchor` (reverse). */
+/** Compute N previous selected-weekday dates ending before `anchor` (reverse).
+ *  In single-day mode (count <= 1) the weekday filter is neutralized (see
+ *  computeRollingDates) so prev-navigation steps to the actual previous day. */
 function computeRollingDatesBefore(anchor: Date, count: number, selectedDays: number[]): Date[] {
   if (selectedDays.length === 0) return [];
-  const set = new Set(selectedDays);
+  const set = count <= 1 ? new Set([0, 1, 2, 3, 4, 5, 6]) : new Set(selectedDays);
   const dates: Date[] = [];
   const d = new Date(anchor);
   d.setDate(d.getDate() - 1); // start before anchor
