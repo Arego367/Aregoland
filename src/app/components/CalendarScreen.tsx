@@ -45,7 +45,6 @@ import {
   broadcastLabelUpsert,
   broadcastLabelRemove,
 } from "@/app/lib/calendar-sync";
-import IcsImportModal from "./IcsImportModal";
 import DayView from "./DayView";
 import {
   loadAlternativeProposals,
@@ -1060,7 +1059,6 @@ export default function CalendarScreen({
   const [showBlockEditor, setShowBlockEditor] = useState(false);
   const [birthdays, setBirthdays] = useState<CalendarBirthday[]>(loadBirthdays);
   const [birthdayManager, setBirthdayManager] = useState<null | { defaultOpenId: string | null }>(null);
-  const [showIcsImport, setShowIcsImport] = useState(false);
   // 1080a — Persönliche Terminanfragen (Slot-Requests)
   const [slotRequests, setSlotRequests] = useState<ReceivedSlotRequest[]>(loadSlotRequests);
   const [slotOutbox, setSlotOutbox] = useState<OutboxSlotRequest[]>(loadSlotOutbox);
@@ -1816,22 +1814,6 @@ export default function CalendarScreen({
     }
     setDetailEvent(null);
     setDetailInstanceDate(null);
-  }, []);
-
-  const importIcsEvents = useCallback((imported: CalendarEvent[]) => {
-    if (imported.length === 0) return;
-    // 1079: jeden Import-Eintrag mit `updatedAt` stempeln, damit Multi-Device-Sync
-    // den Stand auf andere verknüpfte Geräte übernimmt.
-    const stamped = imported.map((ev) => stampUpdatedAt(ev));
-    setEvents((prev) => {
-      const byId = new Map(prev.map((e) => [e.id, e]));
-      for (const ev of stamped) byId.set(ev.id, ev);
-      return Array.from(byId.values());
-    });
-    for (const ev of stamped) {
-      scheduleSWReminder(ev);
-      broadcastEventUpsert(ev, 'add');
-    }
   }, []);
 
   const saveBirthdayEntry = useCallback((bd: CalendarBirthday) => {
@@ -2796,16 +2778,6 @@ export default function CalendarScreen({
             onSaveBatch={saveBirthdayBatch}
             onDelete={deleteBirthday}
             onClose={() => setBirthdayManager(null)}
-          />
-        )}
-      </AnimatePresence>
-
-      {/* .ics Import Modal */}
-      <AnimatePresence>
-        {showIcsImport && (
-          <IcsImportModal
-            onImport={importIcsEvents}
-            onClose={() => setShowIcsImport(false)}
           />
         )}
       </AnimatePresence>

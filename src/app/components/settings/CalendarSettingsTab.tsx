@@ -137,7 +137,7 @@ export default function CalendarSettingsTab({ onBack, onOpenProfile, onOpenQRCod
   const [showIcsImport, setShowIcsImport] = useState(false);
   const [showIcsExport, setShowIcsExport] = useState(false);
 
-  // ICS-Import — same effect as in CalendarScreen.importIcsEvents
+  // ICS-Import — einziger Eintrittspunkt; schreibt direkt nach aregoland_calendar_events
   const importIcsEvents = useCallback((imported: CalendarEvent[]) => {
     if (imported.length === 0) return;
     const stamped = imported.map((ev) => stampUpdatedAt(ev));
