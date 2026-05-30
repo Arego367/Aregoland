@@ -4447,13 +4447,22 @@ function getOnlineLinkedFallbackSockets(targetAregolandId) {
 }
 
 /**
- * Prüft ob aregoland_id unter eudi_hash registriert ist
- * — minimale EUDI-Ownership-Bestätigung für /identity/* Endpoints.
+ * Prüft ob aregoland_id ein NICHT-abgespaltenes verknüpftes Gerät unter
+ * eudi_hash ist — Caller-Gate für die cluster-steuernden /identity/* Endpoints
+ * (unlink, set-primary, main-device, cloud-device-mode, separate).
+ *
+ * Aufgabe 322b (Befund Audit 95, 2.7/B1): Ein abgespaltenes Profil (is_separated=1)
+ * teilt zwar den EUDI-Hash, ist nach außen aber eine eigenständige Identität und
+ * darf den Geräte-Verbund NICHT steuern (siehe 2.7.3/2.7.4). Die Ziel-Checks der
+ * Endpoints lehnten separierte Ziele bereits ab; das Caller-Gate ließ einen
+ * separierten Aufrufer aber durch, weil hier `is_separated` nicht geprüft wurde.
+ * Deshalb gilt nur eine non-separated Zeile als Mitglied.
  */
 function isLinkedUnderEudi(eudiHash, aregolandId) {
   if (!db || !eudiHash || !aregolandId) return false;
   const rows = db.exec(
-    `SELECT 1 FROM eudi_identity_link WHERE eudi_hash = ? AND aregoland_id = ? LIMIT 1`,
+    `SELECT 1 FROM eudi_identity_link
+     WHERE eudi_hash = ? AND aregoland_id = ? AND is_separated = 0 LIMIT 1`,
     [eudiHash, aregolandId]
   );
   return rows.length > 0 && rows[0].values.length > 0;
