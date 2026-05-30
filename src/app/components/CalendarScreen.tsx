@@ -318,6 +318,16 @@ function generateId(): string {
   return `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
 }
 
+// 309c — Jahres-Picker (Monatsansicht). Virtualisiert: statt aller 9999 Jahr-Knöpfe
+// wird nur das im Scroll-Fenster sichtbare Zeilenfenster gerendert.
+const YEAR_PICKER_START = 1;
+const YEAR_PICKER_END = 9999;
+const YEAR_PICKER_COLS = 4;
+/** Knopf-Höhe (44px Touch-Ziel) + Zeilen-Abstand (gap-1.5 = 6px). */
+const YEAR_PICKER_ROW_H = 50;
+/** Zusätzlich gerenderte Zeilen ober-/unterhalb des Fensters (Scroll-Puffer). */
+const YEAR_PICKER_OVERSCAN = 4;
+
 // ── Row-based Layout Algorithm (ARE-218 v2) ─────────────────────────────────
 
 const MIN_ROW_PX = 24;
@@ -1117,6 +1127,9 @@ export default function CalendarScreen({
   const [showDaysTabMenu, setShowDaysTabMenu] = useState(false);
   const [showYearPicker, setShowYearPicker] = useState(false);
   const yearPickerRef = useRef<HTMLDivElement>(null);
+  // 309c — virtualized year grid: only render rows within the visible scroll window
+  // instead of all 9999 year buttons. `yearPickerScroll` tracks scrollTop.
+  const [yearPickerScroll, setYearPickerScroll] = useState(0);
   const MONTHS = t('calendar.months', { returnObjects: true }) as string[];
   const WEEKDAYS_SHORT = t('calendar.weekdaysShort', { returnObjects: true }) as string[];
   const WEEKDAYS_FULL = t('calendar.weekdaysFull', { returnObjects: true }) as string[];
@@ -1124,15 +1137,19 @@ export default function CalendarScreen({
   // Persist
   useEffect(() => { saveEvents(events); }, [events]);
 
-  // Auto-scroll year picker to selected year
+  // Auto-scroll year picker to selected year. With the virtualized grid the
+  // selected button may not be rendered yet, so we compute scrollTop directly
+  // from its row index instead of relying on scrollIntoView.
   useEffect(() => {
     if (showYearPicker && yearPickerRef.current) {
-      const selectedBtn = yearPickerRef.current.querySelector('[data-selected-year="true"]');
-      if (selectedBtn) {
-        selectedBtn.scrollIntoView({ block: "center", behavior: "instant" });
-      }
+      const el = yearPickerRef.current;
+      const selectedRow = Math.floor((selectedDate.getFullYear() - YEAR_PICKER_START) / YEAR_PICKER_COLS);
+      const target = selectedRow * YEAR_PICKER_ROW_H - el.clientHeight / 2 + YEAR_PICKER_ROW_H / 2;
+      const top = Math.max(0, target);
+      el.scrollTop = top;
+      setYearPickerScroll(top);
     }
-  }, [showYearPicker]);
+  }, [showYearPicker, selectedDate]);
 
   // Sync layers with current spaces (reactive: re-runs on save in other screens)
   // 1190 — Kind-Konten filtern Raum-Events/Layer durch die Verwalter-Whitelist (`visibleSpaceIds`).
@@ -2544,41 +2561,66 @@ export default function CalendarScreen({
       {showYearPicker && view === "month" && (() => {
         const currentYear = new Date().getFullYear();
         const selectedYear = selectedDate.getFullYear();
-        const startYear = 1;
-        const endYear = 9999;
-        const years: number[] = [];
-        for (let y = startYear; y <= endYear; y++) years.push(y);
+        const totalYears = YEAR_PICKER_END - YEAR_PICKER_START + 1;
+        const totalRows = Math.ceil(totalYears / YEAR_PICKER_COLS);
+        const totalHeight = totalRows * YEAR_PICKER_ROW_H;
+        // Sichtbares Zeilenfenster aus Scroll-Position + Viewport-Höhe ableiten.
+        const viewportH = yearPickerRef.current?.clientHeight || 360;
+        const firstRow = Math.max(0, Math.floor(yearPickerScroll / YEAR_PICKER_ROW_H) - YEAR_PICKER_OVERSCAN);
+        const lastRow = Math.min(
+          totalRows - 1,
+          Math.ceil((yearPickerScroll + viewportH) / YEAR_PICKER_ROW_H) + YEAR_PICKER_OVERSCAN,
+        );
+        const visibleYears: number[] = [];
+        for (let r = firstRow; r <= lastRow; r++) {
+          for (let c = 0; c < YEAR_PICKER_COLS; c++) {
+            const y = YEAR_PICKER_START + r * YEAR_PICKER_COLS + c;
+            if (y > YEAR_PICKER_END) break;
+            visibleYears.push(y);
+          }
+        }
         return (
           <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50" onClick={() => setShowYearPicker(false)}>
             <div
-              ref={yearPickerRef}
               onClick={(e) => e.stopPropagation()}
-              className="bg-gray-800 rounded-2xl border border-gray-700 shadow-2xl p-4 max-h-[60vh] w-[280px] overflow-y-auto"
+              className="bg-gray-800 rounded-2xl border border-gray-700 shadow-2xl p-4 max-h-[60vh] w-[280px] flex flex-col"
             >
-              <div className="text-xs font-bold text-gray-400 uppercase mb-3 text-center">{t('calendar.selectYear', 'Jahr wählen')}</div>
-              <div className="grid grid-cols-4 gap-1.5">
-                {years.map((y) => (
-                  <button
-                    key={y}
-                    data-selected-year={y === selectedYear ? "true" : undefined}
-                    onClick={() => {
-                      const newDate = y === currentYear
-                        ? new Date(y, new Date().getMonth(), 1)
-                        : new Date(y, 0, 1);
-                      setSelectedDate(newDate);
-                      setShowYearPicker(false);
-                    }}
-                    className={`py-2 px-1 rounded-lg text-xs font-bold transition-colors ${
-                      y === selectedYear
-                        ? "bg-blue-600 text-white"
-                        : y === currentYear
-                          ? "bg-gray-700 text-blue-400 ring-1 ring-blue-500"
-                          : "bg-gray-700/50 text-gray-300 hover:bg-gray-600"
-                    }`}
+              <div className="text-xs font-bold text-gray-400 uppercase mb-3 text-center shrink-0">{t('calendar.selectYear', 'Jahr wählen')}</div>
+              <div
+                ref={yearPickerRef}
+                onScroll={(e) => setYearPickerScroll(e.currentTarget.scrollTop)}
+                className="overflow-y-auto min-h-0 flex-1"
+              >
+                {/* Platzhalter mit voller Höhe, damit die Scrollbar das gesamte Jahres-Spektrum abbildet. */}
+                <div style={{ height: totalHeight, position: "relative" }}>
+                  <div
+                    className="grid grid-cols-4 gap-1.5 absolute left-0 right-0"
+                    style={{ top: firstRow * YEAR_PICKER_ROW_H }}
                   >
-                    {y}
-                  </button>
-                ))}
+                    {visibleYears.map((y) => (
+                      <button
+                        key={y}
+                        data-selected-year={y === selectedYear ? "true" : undefined}
+                        onClick={() => {
+                          const newDate = y === currentYear
+                            ? new Date(y, new Date().getMonth(), 1)
+                            : new Date(y, 0, 1);
+                          setSelectedDate(newDate);
+                          setShowYearPicker(false);
+                        }}
+                        className={`h-11 px-1 rounded-lg text-xs font-bold flex items-center justify-center transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${
+                          y === selectedYear
+                            ? "bg-blue-600 text-white"
+                            : y === currentYear
+                              ? "bg-gray-700 text-blue-400 ring-1 ring-blue-500"
+                              : "bg-gray-700/50 text-gray-300 hover:bg-gray-600"
+                        }`}
+                      >
+                        {y}
+                      </button>
+                    ))}
+                  </div>
+                </div>
               </div>
             </div>
           </div>
@@ -3018,7 +3060,8 @@ export default function CalendarScreen({
 
 /** Height of the date number label area (px). */
 const MONTH_DATE_H = 18;
-/** Height of one event pill including gap (px). */
+/** Height of one event/birthday pill including gap (px). Pills are pinned to
+ *  `h-4` (16px) and the column uses `gap-0.5` (2px) → 18px. Keep in sync. */
 const MONTH_EVENT_H = 18;
 /** Height of the "+X more" overflow label (px). */
 const MONTH_OVERFLOW_H = 14;
@@ -3042,15 +3085,18 @@ function MonthView({
   const rowRef = useRef<HTMLDivElement>(null);
   const rowHeight = useElementHeight(rowRef);
 
-  const maxVisible = useMemo(() => {
-    if (rowHeight <= 0) return 2; // fallback before measurement
+  // 309c — Pill-Budget der Tageszelle. `slotsFit` = wie viele Pills ganz ohne
+  // "+X mehr"-Label passen, `slotsWithOverflow` = wie viele bei reserviertem
+  // Label-Platz passen. Geburtstags-Pills zählen mit ins Budget (siehe unten),
+  // damit sie zusammen mit Terminen nicht über die Zelle hinauslaufen.
+  const { slotsFit, slotsWithOverflow } = useMemo(() => {
+    if (rowHeight <= 0) return { slotsFit: 2, slotsWithOverflow: 2 }; // fallback before measurement
     const available = rowHeight - MONTH_CELL_PAD - MONTH_DATE_H;
-    if (available <= 0) return 0;
-    // Reserve space for the overflow label if we might need it
-    const withOverflow = Math.floor((available - MONTH_OVERFLOW_H) / MONTH_EVENT_H);
-    const withoutOverflow = Math.floor(available / MONTH_EVENT_H);
-    // If all events of the busiest day fit without overflow, use that
-    return Math.max(1, withOverflow > 0 ? withOverflow : withoutOverflow);
+    if (available <= 0) return { slotsFit: 0, slotsWithOverflow: 0 };
+    return {
+      slotsFit: Math.max(0, Math.floor(available / MONTH_EVENT_H)),
+      slotsWithOverflow: Math.max(0, Math.floor((available - MONTH_OVERFLOW_H) / MONTH_EVENT_H)),
+    };
   }, [rowHeight]);
 
   return (
@@ -3071,11 +3117,16 @@ function MonthView({
             const dayEvents = eventsMap.get(ds) ?? [];
             const dayBirthdays = birthdaysMap.get(ds) ?? [];
             const hasBirthday = dayBirthdays.length > 0;
-            // Check if all events fit without overflow
-            const allFit = dayEvents.length <= Math.floor((rowHeight - MONTH_CELL_PAD - MONTH_DATE_H) / MONTH_EVENT_H);
-            const limit = allFit ? dayEvents.length : maxVisible;
-            const visible = dayEvents.slice(0, limit);
-            const overflow = dayEvents.length - limit;
+            // 309c — Budget über Geburtstage UND Termine zusammen rechnen.
+            // Geburtstage zuerst (wichtiger Indikator), dann Termine auffüllen,
+            // Rest landet im "+X mehr"-Label.
+            const totalItems = dayBirthdays.length + dayEvents.length;
+            const allFit = totalItems <= slotsFit;
+            const cap = allFit ? totalItems : Math.max(1, slotsWithOverflow);
+            const visibleBirthdays = dayBirthdays.slice(0, cap);
+            const eventCap = Math.max(0, cap - visibleBirthdays.length);
+            const visible = dayEvents.slice(0, eventCap);
+            const overflow = totalItems - visibleBirthdays.length - visible.length;
             return (
               <button
                 key={ci}
@@ -3089,7 +3140,7 @@ function MonthView({
                   {cell.getDate()}
                 </span>
                 <div className="flex flex-col gap-0.5 flex-1 min-w-0">
-                  {dayBirthdays.map((bd) => {
+                  {visibleBirthdays.map((bd) => {
                     const pill = birthdayPillStyle(bd.color);
                     return (
                       <div
@@ -3097,7 +3148,7 @@ function MonthView({
                         role="button"
                         tabIndex={0}
                         onClick={(e) => { e.stopPropagation(); onSelectBirthday(bd); }}
-                        className={`${pill.className} border rounded px-1 py-1 truncate text-[11px] leading-none font-semibold cursor-pointer hover:brightness-125`}
+                        className={`${pill.className} border rounded px-1 h-4 flex items-center truncate text-[11px] leading-none font-semibold cursor-pointer hover:brightness-125`}
                         style={pill.style}
                       >
                         {bd.name}
@@ -3111,7 +3162,7 @@ function MonthView({
                     return (
                       <div
                         key={ev.id}
-                        className={`${colorBgClass(ev.color)} rounded px-1 py-1 truncate text-[11px] leading-none font-semibold text-white flex items-center gap-1 min-w-0`}
+                        className={`${colorBgClass(ev.color)} rounded px-1 h-4 truncate text-[11px] leading-none font-semibold text-white flex items-center gap-1 min-w-0`}
                         style={colorStyle(ev.color)}
                         title={childName ? t('calendar.roomTaskChildTitle', { name: childName, title: ev.title }) : undefined}
                       >
