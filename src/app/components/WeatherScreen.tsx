@@ -12,6 +12,7 @@ import {
 } from 'lucide-react';
 import AppHeader from './AppHeader';
 import Button from './Button';
+import { CenteredDialog, DialogTitle } from '@/app/components/ui/AppDialog';
 import { loadIdentity } from '@/app/auth/identity';
 import {
   type WeatherLocation,
@@ -654,71 +655,62 @@ export default function WeatherScreen({
         })()}
       </div>
 
-      {/* Such-Modal */}
-      {searchOpen && (
-        <div
-          className="fixed inset-0 bg-black/70 z-50 flex items-start justify-center p-4 pt-16"
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="weather-search-title"
-          onClick={() => setSearchOpen(false)}
-        >
-          <div
-            className="bg-gray-900 rounded-2xl shadow-2xl border border-gray-700 max-w-md w-full max-h-[80vh] flex flex-col overflow-hidden"
-            onClick={(e) => e.stopPropagation()}
+      {/* Such-Modal — zentrale CenteredDialog (Fokus-Falle, Esc, Overlay aus DS) */}
+      <CenteredDialog
+        open={searchOpen}
+        onClose={() => setSearchOpen(false)}
+        size="md"
+        padding="none"
+        className="flex flex-col overflow-hidden max-h-[80vh]"
+      >
+        <DialogTitle className="sr-only">{t('weather.searchTitle')}</DialogTitle>
+        <div className="flex items-center gap-3 px-4 py-3 border-b border-gray-800">
+          <Search size={18} className="text-gray-400 shrink-0" aria-hidden="true" />
+          <input
+            autoFocus
+            type="text"
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            placeholder={t('weather.searchPlaceholder')}
+            aria-label={t('weather.searchPlaceholder')}
+            className="flex-1 bg-transparent text-white placeholder-gray-500 outline-none text-sm"
+          />
+          <button
+            onClick={() => setSearchOpen(false)}
+            aria-label={t('common.close')}
+            className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-full text-gray-400 hover:text-white hover:bg-white/10 focus-visible:ring-2 focus-visible:ring-blue-500"
           >
-            <div className="flex items-center gap-3 px-4 py-3 border-b border-gray-800">
-              <Search size={18} className="text-gray-400 shrink-0" aria-hidden="true" />
-              <input
-                autoFocus
-                type="text"
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder={t('weather.searchPlaceholder')}
-                aria-label={t('weather.searchPlaceholder')}
-                className="flex-1 bg-transparent text-white placeholder-gray-500 outline-none text-sm"
-              />
-              <button
-                onClick={() => setSearchOpen(false)}
-                aria-label={t('common.close')}
-                className="p-1 rounded-full text-gray-400 hover:text-white hover:bg-white/10 focus-visible:ring-2 focus-visible:ring-blue-500"
-              >
-                <X size={18} aria-hidden="true" />
-              </button>
-            </div>
-            <h2 id="weather-search-title" className="sr-only">
-              {t('weather.searchTitle')}
-            </h2>
-            <div className="flex-1 overflow-y-auto">
-              {searching && (
-                <p className="px-4 py-6 text-sm text-gray-400">{t('weather.searching')}</p>
-              )}
-              {!searching && searchQuery.trim() && searchResults.length === 0 && (
-                <p className="px-4 py-6 text-sm text-gray-400">{t('weather.noMatches')}</p>
-              )}
-              {searchResults.map((hit, idx) => {
-                const sub = [hit.admin1, hit.country].filter(Boolean).join(', ');
-                return (
-                  <button
-                    key={`${hit.latitude}-${hit.longitude}-${idx}`}
-                    onClick={() => pickHit(hit)}
-                    className="w-full flex items-center gap-3 px-4 py-3 hover:bg-gray-800 text-left transition-colors focus-visible:ring-2 focus-visible:ring-blue-500"
-                  >
-                    <MapPin size={16} className="text-gray-500 shrink-0" aria-hidden="true" />
-                    <div className="min-w-0">
-                      <p className="text-sm font-medium text-gray-100 truncate">{hit.name}</p>
-                      {sub && <p className="text-xs text-gray-400 truncate">{sub}</p>}
-                    </div>
-                  </button>
-                );
-              })}
-            </div>
-            <p className="px-4 py-2 text-[10px] text-gray-500 border-t border-gray-800">
-              {t('weather.searchSourceNote')}
-            </p>
-          </div>
+            <X size={18} aria-hidden="true" />
+          </button>
         </div>
-      )}
+        <div className="flex-1 overflow-y-auto">
+          {searching && (
+            <p className="px-4 py-6 text-sm text-gray-400">{t('weather.searching')}</p>
+          )}
+          {!searching && searchQuery.trim() && searchResults.length === 0 && (
+            <p className="px-4 py-6 text-sm text-gray-400">{t('weather.noMatches')}</p>
+          )}
+          {searchResults.map((hit, idx) => {
+            const sub = [hit.admin1, hit.country].filter(Boolean).join(', ');
+            return (
+              <button
+                key={`${hit.latitude}-${hit.longitude}-${idx}`}
+                onClick={() => pickHit(hit)}
+                className="w-full flex items-center gap-3 px-4 py-3 min-h-[44px] hover:bg-gray-800 text-left transition-colors focus-visible:ring-2 focus-visible:ring-blue-500"
+              >
+                <MapPin size={16} className="text-gray-500 shrink-0" aria-hidden="true" />
+                <div className="min-w-0">
+                  <p className="text-sm font-medium text-gray-100 truncate">{hit.name}</p>
+                  {sub && <p className="text-xs text-gray-400 truncate">{sub}</p>}
+                </div>
+              </button>
+            );
+          })}
+        </div>
+        <p className="px-4 py-2 text-[10px] text-gray-500 border-t border-gray-800">
+          {t('weather.searchSourceNote')}
+        </p>
+      </CenteredDialog>
     </div>
   );
 }
