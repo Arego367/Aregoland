@@ -1486,6 +1486,7 @@
     "childLinkConfirm": "Dieser QR-Code verknüpft dein Konto als Kind mit dem Verwalter {{parentId}}. Bist du sicher, dass du diese Verknüpfung anlegen möchtest?",
     "childLinkConfirmButton": "Verknüpfen",
     "childLinkSelf": "Du kannst dich nicht mit deinem eigenen Konto verknüpfen.",
+    "childLinkFsk18Blocked": "Verifizierte Erwachsene (FSK 18) können sich nicht als Kind verknüpfen.",
     "childLinkDone": "Mit Verwalter verknüpft",
     "childLinkDoneDesc": "Dein Konto ist jetzt als Kind-Konto eingerichtet.",
     "recoveryDetected": "Wiederherstellungs-Code",

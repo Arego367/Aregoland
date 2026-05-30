@@ -11,7 +11,7 @@ import { loadIdentity, decodeChildLinkPayload, setKindStatus, getSigningKey } fr
 import { signData } from "@/app/auth/crypto";
 import { createSharePayload, encodePayload, decodePayload, type ContactSharePayload } from "@/app/auth/share";
 import { saveContact, isNonceUsed, markNonceUsed, type StoredContact } from "@/app/auth/contacts";
-import { saveFsk, type FskStatus } from "@/app/auth/fsk";
+import { loadFsk, saveFsk, type FskStatus } from "@/app/auth/fsk";
 import { isChildLocked } from "@/app/lib/child-lock";
 import { Html5Qrcode } from "html5-qrcode";
 
@@ -244,8 +244,20 @@ export default function QRCodeScreen({ onBack, initialMode = "display", onOpenPr
   const [childLinking, setChildLinking] = useState(false);
   const [childLinked, setChildLinked] = useState(false);
 
+  // FSK-18-Gate wie im Familien-Tab (FamilyTab.tsx: !(isFsk18 && loadFsk()?.verified)):
+  // Ein verifizierter Erwachsener (FSK 18) darf sich nicht über einen Kind-Link-QR
+  // selbst zum Kind/FSK 0 herabstufen. Spiegelt die Sperre des Eltern-Scanners.
+  const childLinkBlocked = (() => {
+    const fsk = loadFsk();
+    return !!(fsk?.verified && fsk.level >= 18);
+  })();
+
   const handleLinkParent = async () => {
     if (!identity || scanResult?.type !== "child-link" || childLinking) return;
+    if (childLinkBlocked) {
+      setScanError(t('qrScreen.childLinkFsk18Blocked'));
+      return;
+    }
     if (scanResult.parentId === identity.aregolandId) {
       setScanError(t('qrScreen.childLinkSelf'));
       return;
@@ -500,11 +512,18 @@ export default function QRCodeScreen({ onBack, initialMode = "display", onOpenPr
                         <Baby size={28} className="text-pink-400" />
                       </div>
                       <div className="font-bold text-lg">{t('qrScreen.childLinkDetected')}</div>
-                      <div className="text-sm text-gray-400">{t('qrScreen.childLinkConfirm', { parentId: scanResult.parentId })}</div>
+                      {childLinkBlocked ? (
+                        <div className="bg-pink-500/10 border border-pink-500/20 rounded-xl p-3 flex items-start gap-2 text-left">
+                          <ShieldCheck size={16} className="text-pink-400 shrink-0 mt-0.5" aria-hidden="true" />
+                          <p className="text-xs text-pink-200/90 leading-relaxed">{t('qrScreen.childLinkFsk18Blocked')}</p>
+                        </div>
+                      ) : (
+                        <div className="text-sm text-gray-400">{t('qrScreen.childLinkConfirm', { parentId: scanResult.parentId })}</div>
+                      )}
                       <div className="flex gap-3 pt-2">
                         <Button
                           onClick={handleLinkParent}
-                          disabled={childLinking}
+                          disabled={childLinking || childLinkBlocked}
                           className="flex-1 bg-pink-600 hover:bg-pink-500 focus-visible:ring-pink-500"
                         >
                           <Baby size={18} />
