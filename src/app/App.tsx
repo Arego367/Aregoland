@@ -254,7 +254,7 @@ export default function App() {
     const serverBase = `${window.location.protocol}//${window.location.host}`;
     import('@/app/auth/identity').then(({ getSigningKey }) => {
       import('@/app/lib/signal/key-manager').then(({ initializeKeyManager }) => {
-        initializeKeyManager(identity.aregolandId, getSigningKey(identity), serverBase)
+        initializeKeyManager(identity.aregolandId, getSigningKey(identity), serverBase, identity.publicKeyJwk)
           .then((result) => {
             manager.setSignalStore(result.store);
             console.log('[App] Signal Key-Manager initialisiert', result.isNewIdentity ? '(neue Identität)' : '(geladen)');

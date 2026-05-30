@@ -33,7 +33,7 @@ export async function deleteAccountOnServer(): Promise<DeleteAccountResult> {
   try {
     const { deletePreKeyBundleFromServer } = await import('@/app/lib/signal/key-manager');
     const baseUrl = (import.meta as any).env?.VITE_SIGNALING_URL_HTTP ?? '';
-    await deletePreKeyBundleFromServer(identity.aregolandId, getSigningKey(identity), baseUrl);
+    await deletePreKeyBundleFromServer(identity.aregolandId, getSigningKey(identity), baseUrl, identity.publicKeyJwk);
   } catch {}
   try {
     const resp = await fetch('/account/delete', {

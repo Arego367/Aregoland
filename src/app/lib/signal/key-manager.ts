@@ -95,11 +95,17 @@ export interface KeyManagerResult {
  * @param aregolandId - Die Arego-ID des Nutzers
  * @param signingKey - Signatur-Backend (Software-JWK oder WebAuthn)
  * @param serverBaseUrl - Server-URL für Pre-Key-Upload
+ * @param publicKeyJwk - ECDSA-P-256-Public-Key des Nutzers. Wird bei Upload/
+ *   Replenish mitgeschickt, damit der Server Konten OHNE Verzeichnis-Eintrag
+ *   (Kinder, Audit 135 B5) selbst-zertifizierend prüfen kann (Mechanik wie
+ *   /child-link / /whoami, Aufgabe 283). Ohne diesen Key fällt die Prüfung auf
+ *   den Verzeichnis-Schlüssel zurück — der bei Kindern fehlt bzw. nach TTL abläuft.
  */
 export async function initializeKeyManager(
   aregolandId: string,
   signingKey: SigningKey,
   serverBaseUrl: string,
+  publicKeyJwk?: JsonWebKey,
 ): Promise<KeyManagerResult> {
   const store = new SignalStore();
   let isNewIdentity = false;
@@ -121,9 +127,19 @@ export async function initializeKeyManager(
 
   const meta = await getMeta();
 
-  // 2. Signed Pre-Key: rotieren wenn nötig oder noch keiner existiert
+  // 2. Signed Pre-Key: rotieren wenn nötig oder noch keiner existiert.
+  // Audit 135 (B3): Eine NEUE Identität MUSS immer einen frischen Signed-Pre-Key
+  // erzeugen. Der alte signed_pre_key wäre mit dem alten Identity-Key signiert und
+  // sein Keypair liegt nach einem Store-Reset gar nicht mehr vor. Fehlte das
+  // `isNewIdentity` hier (Store leer, aber Meta-DB mit signedPreKeyId>0 erhalten —
+  // partielle Storage-Eviction), lief unten der Lade-Pfad `loadCurrentSignedPreKey`:
+  // der lud entweder kein Bundle hoch (Store leer → null) oder einen NEU gewürfelten
+  // Keypair, dessen privater Teil nie persistiert wurde → Erstkontakte über diesen
+  // Signed-Pre-Key nicht entschlüsselbar. Mit `isNewIdentity` wird immer regulär
+  // generiert UND via storeSignedPreKey gespeichert; der Edge-Case entfällt.
   const now = Date.now();
   const needsSignedPreKeyRotation =
+    isNewIdentity ||
     meta.signedPreKeyId === 0 ||
     (now - meta.signedPreKeyCreatedAt) > SIGNED_PRE_KEY_ROTATION_MS;
 
@@ -135,40 +151,37 @@ export async function initializeKeyManager(
     meta.signedPreKeyCreatedAt = now;
   }
 
-  // 3. One-Time Pre-Keys: generieren wenn neue Identität oder Batch leer
+  // 3. One-Time Pre-Keys: generieren wenn ein Signed-Pre-Key (neu/rotiert) hochgeht
   let newPreKeys: PreKeyPairType[] = [];
-  if (isNewIdentity || needsSignedPreKeyRotation) {
+  if (needsSignedPreKeyRotation) {
     newPreKeys = await generatePreKeyBatch(store, meta, ONE_TIME_PRE_KEY_BATCH);
   }
 
   await saveMeta(meta);
 
-  // 4. Upload zum Server wenn neue Keys generiert
-  if (isNewIdentity || needsSignedPreKeyRotation) {
-    // Bei neuer Identität oder Rotation: vollständiges Bundle hochladen
-    const currentSignedPreKey = signedPreKey ??
-      await loadCurrentSignedPreKey(store, meta.signedPreKeyId, identityKeyPair);
-
-    if (currentSignedPreKey) {
-      await uploadPreKeyBundle(
-        aregolandId,
-        signingKey,
-        serverBaseUrl,
-        identityKeyPair,
-        registrationId,
-        currentSignedPreKey,
-        newPreKeys,
-      );
-    }
+  // 4. Upload zum Server wenn neue Keys generiert. signedPreKey ist hier garantiert
+  // gesetzt: Der Block läuft nur bei needsSignedPreKeyRotation, und genau dann wurde
+  // oben generiert UND persistiert. Kein Re-Derive/Neugenerieren mehr (Audit 135 B3).
+  if (needsSignedPreKeyRotation && signedPreKey) {
+    await uploadPreKeyBundle(
+      aregolandId,
+      signingKey,
+      serverBaseUrl,
+      identityKeyPair,
+      registrationId,
+      signedPreKey,
+      newPreKeys,
+      publicKeyJwk,
+    );
   }
 
   // Aufgabe 1213: Beim App-Start die Server-Restmenge prüfen und ggf. nachfüllen,
   // damit der Pool nicht stillschweigend auf 0 fällt (Erst-Kontakte verbrauchen OTPs
   // beim Peer, ohne dass der Pool-Owner aktiv etwas tut). Bei frischem Upload
-  // (isNewIdentity / Rotation) überspringen — gerade ist 50/50 hochgeladen.
-  if (!isNewIdentity && !needsSignedPreKeyRotation) {
+  // (neue Identität / Rotation) überspringen — gerade ist 50/50 hochgeladen.
+  if (!needsSignedPreKeyRotation) {
     try {
-      await checkAndReplenishIfNeeded(aregolandId, signingKey, serverBaseUrl, store);
+      await checkAndReplenishIfNeeded(aregolandId, signingKey, serverBaseUrl, store, publicKeyJwk);
     } catch {
       // Best-Effort — App-Start nicht blockieren
     }
@@ -186,6 +199,7 @@ export async function replenishIfNeeded(
   serverBaseUrl: string,
   store: SignalStore,
   remainingKeysOnServer: number,
+  publicKeyJwk?: JsonWebKey,
 ): Promise<void> {
   if (remainingKeysOnServer >= ONE_TIME_PRE_KEY_THRESHOLD) return;
 
@@ -195,7 +209,7 @@ export async function replenishIfNeeded(
   await saveMeta(meta);
 
   if (newPreKeys.length > 0) {
-    await replenishPreKeys(aregolandId, signingKey, serverBaseUrl, newPreKeys);
+    await replenishPreKeys(aregolandId, signingKey, serverBaseUrl, newPreKeys, publicKeyJwk);
   }
 }
 
@@ -214,6 +228,7 @@ export async function checkAndReplenishIfNeeded(
   signingKey: SigningKey,
   serverBaseUrl: string,
   store: SignalStore,
+  publicKeyJwk?: JsonWebKey,
 ): Promise<void> {
   let remaining: number;
   try {
@@ -226,7 +241,7 @@ export async function checkAndReplenishIfNeeded(
   } catch {
     return;
   }
-  await replenishIfNeeded(aregolandId, signingKey, serverBaseUrl, store, remaining);
+  await replenishIfNeeded(aregolandId, signingKey, serverBaseUrl, store, remaining, publicKeyJwk);
 }
 
 /**
@@ -240,6 +255,7 @@ export async function deletePreKeyBundleFromServer(
   aregolandId: string,
   signingKey: SigningKey,
   serverBaseUrl: string,
+  publicKeyJwk?: JsonWebKey,
 ): Promise<boolean> {
   const timestamp = new Date().toISOString();
   const dataToSign = aregolandId + 'delete' + timestamp;
@@ -253,7 +269,7 @@ export async function deletePreKeyBundleFromServer(
     const resp = await fetch(`${serverBaseUrl}/prekeys/${encodeURIComponent(aregolandId)}`, {
       method: 'DELETE',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ signature, timestamp }),
+      body: JSON.stringify({ signature, timestamp, public_key_jwk: publicKeyJwk }),
     });
     return resp.ok;
   } catch {
@@ -278,17 +294,6 @@ async function generatePreKeyBatch(
   return preKeys;
 }
 
-async function loadCurrentSignedPreKey(
-  store: SignalStore,
-  signedPreKeyId: number,
-  identityKeyPair: KeyPairType,
-): Promise<SignedPreKeyPairType | null> {
-  const keyPair = await store.loadSignedPreKey(signedPreKeyId);
-  if (!keyPair) return null;
-  // Re-sign da wir Signature nicht separat speichern
-  return KeyHelper.generateSignedPreKey(identityKeyPair, signedPreKeyId);
-}
-
 async function uploadPreKeyBundle(
   aregolandId: string,
   signingKey: SigningKey,
@@ -297,6 +302,7 @@ async function uploadPreKeyBundle(
   registrationId: number,
   signedPreKey: SignedPreKeyPairType,
   oneTimePreKeys: PreKeyPairType[],
+  publicKeyJwk?: JsonWebKey,
 ): Promise<void> {
   const timestamp = new Date().toISOString();
   const identityKeyB64 = arrayBufferToBase64(identityKeyPair.pubKey);
@@ -314,6 +320,11 @@ async function uploadPreKeyBundle(
       id: pk.keyId,
       key: arrayBufferToBase64(pk.keyPair.pubKey),
     })),
+    // Audit 135 (B5): Selbst-zertifizierender Public-Key für Konten ohne
+    // Verzeichnis-Eintrag (Kinder). Der Server prüft die Signatur gegen diesen
+    // Key (Fingerabdruck muss die ID ergeben) + Anker (Aufgabe 283), wenn kein
+    // Verzeichnis-Schlüssel vorliegt.
+    public_key_jwk: publicKeyJwk,
     signature,
     timestamp,
   };
@@ -335,6 +346,7 @@ async function replenishPreKeys(
   signingKey: SigningKey,
   serverBaseUrl: string,
   newPreKeys: PreKeyPairType[],
+  publicKeyJwk?: JsonWebKey,
 ): Promise<void> {
   const timestamp = new Date().toISOString();
   const dataToSign = aregolandId + 'replenish' + timestamp;
@@ -346,6 +358,8 @@ async function replenishPreKeys(
       id: pk.keyId,
       key: arrayBufferToBase64(pk.keyPair.pubKey),
     })),
+    // Audit 135 (B5): selbst-zertifizierender Public-Key, siehe uploadPreKeyBundle.
+    public_key_jwk: publicKeyJwk,
     signature,
     timestamp,
   };

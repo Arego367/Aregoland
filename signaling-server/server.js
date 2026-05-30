@@ -17947,7 +17947,7 @@ const server = createServer(async (req, res) => {
     try {
       const body = await readBody(req);
       const { aregoland_id, identity_key, registration_id, signed_pre_key_id, signed_pre_key,
-              signed_pre_key_signature, one_time_pre_keys, signature, timestamp } = JSON.parse(body);
+              signed_pre_key_signature, one_time_pre_keys, signature, timestamp, public_key_jwk } = JSON.parse(body);
       if (!aregoland_id || !identity_key || signed_pre_key_id == null || !signed_pre_key ||
           !signed_pre_key_signature || !signature || !timestamp) {
         res.writeHead(400, { 'Content-Type': 'application/json' });
@@ -17971,9 +17971,15 @@ const server = createServer(async (req, res) => {
         res.end(JSON.stringify({ error: 'rate_limit' }));
         return;
       }
-      // ECDSA-Signaturverifikation
+      // ECDSA-Signaturverifikation. Audit 135 (B5): verifyIdentityOwnership statt
+      // verifyEcdsaSignature, damit Konten OHNE Verzeichnis-Eintrag (Kinder stehen
+      // nie im user_directory, und der Eintrag läuft ohnehin per TTL ab) ihr
+      // Pre-Key-Bundle hochladen können. Der selbst-zertifizierende Pfad prüft den
+      // mitgelieferten public_key_jwk (Fingerabdruck muss die ID ergeben) gegen den
+      // vollen Schlüssel-Anker (Aufgabe 283). Erwachsene mit Verzeichnis-Schlüssel
+      // laufen weiter über den Verzeichnis-Pfad — abwärtskompatibel.
       const dataToVerify = aregoland_id + identity_key + timestamp;
-      const valid = await verifyEcdsaSignature(aregoland_id, signature, dataToVerify);
+      const valid = await verifyIdentityOwnership(aregoland_id, signature, dataToVerify, public_key_jwk);
       if (!valid) {
         res.writeHead(403, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'invalid_signature' }));
@@ -18003,7 +18009,7 @@ const server = createServer(async (req, res) => {
   if (req.method === 'POST' && req.url === '/prekeys/replenish') {
     try {
       const body = await readBody(req);
-      const { aregoland_id, one_time_pre_keys, signature, timestamp } = JSON.parse(body);
+      const { aregoland_id, one_time_pre_keys, signature, timestamp, public_key_jwk } = JSON.parse(body);
       if (!aregoland_id || !one_time_pre_keys || !signature || !timestamp) {
         res.writeHead(400, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'missing_fields' }));
@@ -18025,8 +18031,11 @@ const server = createServer(async (req, res) => {
         res.end(JSON.stringify({ error: 'rate_limit' }));
         return;
       }
+      // Audit 135 (B5): verifyIdentityOwnership statt verifyEcdsaSignature — siehe
+      // POST /prekeys. Lässt Kinder (kein Verzeichnis-Schlüssel) selbst-zertifiziert
+      // nachfüllen; ohne diesen Pfad liefe ihr OTP-Pool nach Aufbrauch leer.
       const dataToVerify = aregoland_id + 'replenish' + timestamp;
-      const valid = await verifyEcdsaSignature(aregoland_id, signature, dataToVerify);
+      const valid = await verifyIdentityOwnership(aregoland_id, signature, dataToVerify, public_key_jwk);
       if (!valid) {
         res.writeHead(403, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'invalid_signature' }));
@@ -18162,7 +18171,7 @@ const server = createServer(async (req, res) => {
     try {
       const aregolandId = preKeyDeleteMatch[1];
       const body = await readBody(req);
-      const { signature, timestamp } = JSON.parse(body);
+      const { signature, timestamp, public_key_jwk } = JSON.parse(body);
       if (!signature || !timestamp) {
         res.writeHead(400, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'missing_fields' }));
@@ -18174,8 +18183,11 @@ const server = createServer(async (req, res) => {
         res.end(JSON.stringify({ error: 'timestamp_expired' }));
         return;
       }
+      // Audit 135 (B5): verifyIdentityOwnership statt verifyEcdsaSignature — siehe
+      // POST /prekeys. So kann auch ein Kind (kein Verzeichnis-Schlüssel) sein
+      // eigenes Bundle beim Konto-Reset löschen.
       const dataToVerify = aregolandId + 'delete' + timestamp;
-      const valid = await verifyEcdsaSignature(aregolandId, signature, dataToVerify);
+      const valid = await verifyIdentityOwnership(aregolandId, signature, dataToVerify, public_key_jwk);
       if (!valid) {
         res.writeHead(403, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'invalid_signature' }));
