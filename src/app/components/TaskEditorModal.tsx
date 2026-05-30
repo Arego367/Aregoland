@@ -727,7 +727,7 @@ export default function TaskEditorModal({
                   return (
                     <div
                       key={sub.id}
-                      className="flex items-center gap-2 pl-2 relative"
+                      className="flex items-center gap-2 ps-2 relative"
                     >
                       <CornerDownRight
                         size={14}
@@ -744,7 +744,7 @@ export default function TaskEditorModal({
                         type="button"
                         onClick={() => onOpenSubtask?.(sub)}
                         disabled={!onOpenSubtask}
-                        className={`flex-1 text-left text-sm truncate ${
+                        className={`flex-1 text-start text-sm truncate ${
                           done ? 'line-through text-gray-500' : 'text-gray-200'
                         } ${onOpenSubtask ? 'hover:text-blue-300' : 'cursor-default'}`}
                       >

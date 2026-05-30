@@ -100,7 +100,7 @@ function SlotList({
             <span className="font-medium">{s.date}</span>
             <Clock size={12} className="text-gray-400 shrink-0" />
             <span>{s.start} – {s.end}</span>
-            {isResolved && <Check size={12} className="ml-auto text-emerald-300" />}
+            {isResolved && <Check size={12} className="ms-auto text-emerald-300" />}
           </li>
         );
       })}

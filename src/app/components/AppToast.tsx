@@ -39,7 +39,7 @@ export default function AppToast({ toast }: Props) {
                 },
               }
             : {})}
-          className={`fixed top-4 left-4 right-4 z-[300] p-4 rounded-2xl shadow-2xl backdrop-blur-xl border ${
+          className={`fixed top-4 start-4 end-4 z-[300] p-4 rounded-2xl shadow-2xl backdrop-blur-xl border ${
             toast.onClick ? 'cursor-pointer active:scale-[0.98] transition-transform focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500' : ''
           } ${
             toast.type === 'warning'

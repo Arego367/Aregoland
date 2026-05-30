@@ -457,7 +457,7 @@ function AddView({ identity, onContactAdded }: { identity: UserIdentity | null; 
           <div
             role="status"
             aria-live="polite"
-            className="flex items-start gap-2 bg-amber-500/10 border border-amber-500/30 rounded-xl px-4 py-3 text-left"
+            className="flex items-start gap-2 bg-amber-500/10 border border-amber-500/30 rounded-xl px-4 py-3 text-start"
           >
             <AlertCircle size={16} className="text-amber-400 mt-0.5 shrink-0" aria-hidden="true" />
             <span className="text-xs text-amber-200">{pairingWarning}</span>
@@ -535,7 +535,7 @@ function AddView({ identity, onContactAdded }: { identity: UserIdentity | null; 
                   variant="ghost"
                   size="icon"
                   onClick={stopScanner}
-                  className="absolute top-2 right-2 bg-black/60 text-white hover:bg-black/80 z-10"
+                  className="absolute top-2 end-2 bg-black/60 text-white hover:bg-black/80 z-10"
                   aria-label={t('common.close')}
                 >
                   <X size={18} aria-hidden="true" />

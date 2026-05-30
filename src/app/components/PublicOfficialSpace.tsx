@@ -142,7 +142,7 @@ export default function PublicOfficialSpace() {
           {activeTab !== "overview" && (
             <button
               onClick={() => setActiveTab("overview")}
-              className="absolute top-4 left-4 p-2 bg-black/40 backdrop-blur-md rounded-full text-white z-20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 min-w-[44px] min-h-[44px] flex items-center justify-center"
+              className="absolute top-4 start-4 p-2 bg-black/40 backdrop-blur-md rounded-full text-white z-20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 min-w-[44px] min-h-[44px] flex items-center justify-center"
               aria-label="Zurück"
             >
               <ArrowLeft size={20} aria-hidden="true" />
@@ -159,8 +159,8 @@ export default function PublicOfficialSpace() {
             </div>
           )}
 
-          <div className="absolute bottom-0 left-0 p-4 w-full z-10">
-            <h1 className={`font-bold ${activeTab === "overview" ? "text-2xl" : "text-lg ml-10"}`}>
+          <div className="absolute bottom-0 start-0 p-4 w-full z-10">
+            <h1 className={`font-bold ${activeTab === "overview" ? "text-2xl" : "text-lg ms-10"}`}>
               {TAB_LABEL[activeTab]}
             </h1>
           </div>
@@ -186,7 +186,7 @@ export default function PublicOfficialSpace() {
                       key={tile.id}
                       onClick={() => handleTileClick(tile.id)}
                       disabled={!clickable}
-                      className="w-full relative bg-gray-800/50 hover:bg-gray-800 disabled:opacity-60 disabled:cursor-default border border-gray-700/50 rounded-2xl p-4 text-left transition-all group flex items-center gap-4"
+                      className="w-full relative bg-gray-800/50 hover:bg-gray-800 disabled:opacity-60 disabled:cursor-default border border-gray-700/50 rounded-2xl p-4 text-start transition-all group flex items-center gap-4"
                     >
                       <div
                         className={`w-12 h-12 rounded-xl bg-gradient-to-br ${tile.gradient} flex items-center justify-center shrink-0`}
@@ -260,17 +260,17 @@ export default function PublicOfficialSpace() {
                 <h3 className="text-sm font-bold mb-4 flex items-center gap-2">
                   <Map size={14} className="text-purple-400" aria-hidden="true" /> Roadmap
                 </h3>
-                <div className="relative space-y-4 pl-6 before:absolute before:left-[7px] before:top-2 before:bottom-2 before:w-[2px] before:bg-gradient-to-b before:from-emerald-500 before:via-amber-500 before:to-purple-500">
+                <div className="relative space-y-4 ps-6 before:absolute before:start-[7px] before:top-2 before:bottom-2 before:w-[2px] before:bg-gradient-to-b before:from-emerald-500 before:via-amber-500 before:to-purple-500">
                   {sections.map((section) => (
                     <div key={section.key} className="relative">
                       <div
-                        className={`absolute -left-6 top-0.5 w-4 h-4 rounded-full ${section.dotClass} flex items-center justify-center`}
+                        className={`absolute -start-6 top-0.5 w-4 h-4 rounded-full ${section.dotClass} flex items-center justify-center`}
                       >
                         {section.icon}
                       </div>
                       <button
                         onClick={() => toggleRoadmap(section.key)}
-                        className="flex items-center gap-2 w-full text-left group"
+                        className="flex items-center gap-2 w-full text-start group"
                       >
                         <h4 className={`text-xs font-bold ${section.labelColor} uppercase tracking-wider`}>
                           {section.label}

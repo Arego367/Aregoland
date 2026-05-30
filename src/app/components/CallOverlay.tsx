@@ -377,7 +377,7 @@ export default function CallOverlay({
             dragElastic={0.05}
             dragMomentum={false}
             initial={{ x: 16, y: typeof window !== 'undefined' ? window.innerHeight - 200 : 500 }}
-            className="absolute top-0 left-0 w-28 h-40 rounded-2xl border-2 border-white/20 shadow-2xl z-10 cursor-grab active:cursor-grabbing overflow-hidden"
+            className="absolute top-0 start-0 w-28 h-40 rounded-2xl border-2 border-white/20 shadow-2xl z-10 cursor-grab active:cursor-grabbing overflow-hidden"
             style={{ touchAction: 'none' }}
           >
             {hasLocalVideo && !isCameraOff ? (
@@ -406,7 +406,7 @@ export default function CallOverlay({
                 initial={{ opacity: 0 }}
                 animate={{ opacity: 1 }}
                 exit={{ opacity: 0 }}
-                className="absolute top-14 left-4 right-4 z-20 bg-yellow-900/80 border border-yellow-700 rounded-xl px-3 py-2 flex items-center gap-2"
+                className="absolute top-14 start-4 end-4 z-20 bg-yellow-900/80 border border-yellow-700 rounded-xl px-3 py-2 flex items-center gap-2"
               >
                 <CameraOff size={14} className="text-yellow-400 shrink-0" aria-hidden="true" />
                 <span className="text-xs text-yellow-200">{t('call.cameraUnavailable')}</span>

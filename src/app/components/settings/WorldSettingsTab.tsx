@@ -140,7 +140,7 @@ export default function WorldSettingsTab({
                 type="button"
                 onClick={() => updateStartEntity(undefined)}
                 aria-pressed={settings.startEntityId === undefined}
-                className={`w-full flex items-center justify-between gap-3 p-4 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 min-h-[44px] border-b border-gray-700/50 ${
+                className={`w-full flex items-center justify-between gap-3 p-4 text-start transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 min-h-[44px] border-b border-gray-700/50 ${
                   settings.startEntityId === undefined ? "bg-blue-600/20" : "hover:bg-gray-800"
                 }`}
               >
@@ -158,7 +158,7 @@ export default function WorldSettingsTab({
                     type="button"
                     onClick={() => updateStartEntity(e.id)}
                     aria-pressed={active}
-                    className={`w-full flex items-center justify-between gap-3 p-4 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 min-h-[44px] ${
+                    className={`w-full flex items-center justify-between gap-3 p-4 text-start transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 min-h-[44px] ${
                       last ? "" : "border-b border-gray-700/50"
                     } ${active ? "bg-blue-600/20" : "hover:bg-gray-800"}`}
                   >

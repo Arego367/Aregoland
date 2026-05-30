@@ -196,7 +196,7 @@ function StatusRow({ icon, label, value, valueTone = "neutral" }: StatusRowProps
         {icon}
         {label}
       </span>
-      <span className={`font-medium text-right break-all ${tone}`}>{value}</span>
+      <span className={`font-medium text-end break-all ${tone}`}>{value}</span>
     </div>
   );
 }

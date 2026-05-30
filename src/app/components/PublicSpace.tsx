@@ -142,14 +142,14 @@ export default function PublicSpace({ slug }: { slug: string }) {
           {activeTab !== "overview" && (
             <button
               onClick={() => setActiveTab("overview")}
-              className="absolute top-4 left-4 p-2 bg-black/40 backdrop-blur-md rounded-full text-white z-20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 min-w-[44px] min-h-[44px] flex items-center justify-center"
+              className="absolute top-4 start-4 p-2 bg-black/40 backdrop-blur-md rounded-full text-white z-20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 min-w-[44px] min-h-[44px] flex items-center justify-center"
               aria-label="Zurück"
             >
               <ArrowLeft size={20} aria-hidden="true" />
             </button>
           )}
-          <div className="absolute bottom-0 left-0 p-4 w-full z-10">
-            <h1 className={`font-bold ${activeTab === "overview" ? "text-2xl" : "text-lg ml-10"}`}>
+          <div className="absolute bottom-0 start-0 p-4 w-full z-10">
+            <h1 className={`font-bold ${activeTab === "overview" ? "text-2xl" : "text-lg ms-10"}`}>
               {activeTab === "overview" ? space.name : TAB_LABEL[activeTab]}
             </h1>
             {activeTab === "overview" && (
@@ -196,7 +196,7 @@ export default function PublicSpace({ slug }: { slug: string }) {
                     <button
                       key={tile.id}
                       onClick={() => setActiveTab(tile.id)}
-                      className="w-full relative bg-gray-800/50 hover:bg-gray-800 border border-gray-700/50 rounded-2xl p-4 text-left transition-all group flex items-center gap-4"
+                      className="w-full relative bg-gray-800/50 hover:bg-gray-800 border border-gray-700/50 rounded-2xl p-4 text-start transition-all group flex items-center gap-4"
                     >
                       <div className={`w-12 h-12 rounded-xl bg-gradient-to-br ${tile.gradient} flex items-center justify-center shrink-0`}>
                         <Icon size={22} className="text-white" aria-hidden="true" />

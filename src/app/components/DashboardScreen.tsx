@@ -146,7 +146,7 @@ export default function DashboardScreen({ onNavigate, onOpenProfile, onOpenQRCod
                   })
                 : t('dashboard.weatherAriaSetup')
             }
-            className="flex items-center gap-3 px-2 py-1 -ml-2 rounded-2xl text-left hover:bg-white/5 transition-colors min-h-[44px] focus-visible:ring-2 focus-visible:ring-blue-500 max-w-full min-w-0"
+            className="flex items-center gap-3 px-2 py-1 -ms-2 rounded-2xl text-start hover:bg-white/5 transition-colors min-h-[44px] focus-visible:ring-2 focus-visible:ring-blue-500 max-w-full min-w-0"
           >
             {weatherLoc && weatherSnap ? (
               <>
@@ -181,7 +181,7 @@ export default function DashboardScreen({ onNavigate, onOpenProfile, onOpenQRCod
       <AnimatePresence>
         {comingSoonToast && (
           <motion.div initial={{ opacity: 0, y: -20 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -20 }}
-            className="fixed top-4 left-1/2 -translate-x-1/2 z-50 bg-gray-800 text-white px-5 py-2.5 rounded-xl shadow-2xl flex items-center gap-2 text-sm font-medium border border-gray-700"
+            className="fixed top-4 start-1/2 -translate-x-1/2 z-50 bg-gray-800 text-white px-5 py-2.5 rounded-xl shadow-2xl flex items-center gap-2 text-sm font-medium border border-gray-700"
           >
             <comingSoonToast.icon size={16} aria-hidden="true" /> {comingSoonToast.text}
           </motion.div>
@@ -193,7 +193,7 @@ export default function DashboardScreen({ onNavigate, onOpenProfile, onOpenQRCod
         <button
           onClick={openFskVerify}
           aria-label={t('dashboard.fskUnverifiedBannerAria')}
-          className="mx-4 mb-2 mt-1 rounded-2xl border border-orange-500/30 bg-orange-500/10 px-4 py-3 flex items-center gap-3 text-left hover:bg-orange-500/15 focus-visible:ring-2 focus-visible:ring-orange-400 transition-colors"
+          className="mx-4 mb-2 mt-1 rounded-2xl border border-orange-500/30 bg-orange-500/10 px-4 py-3 flex items-center gap-3 text-start hover:bg-orange-500/15 focus-visible:ring-2 focus-visible:ring-orange-400 transition-colors"
         >
           <div className="bg-orange-500/20 p-2 rounded-lg text-orange-400 shrink-0">
             <ShieldCheck size={18} aria-hidden="true" />
@@ -234,14 +234,14 @@ export default function DashboardScreen({ onNavigate, onOpenProfile, onOpenQRCod
                 <div className={`absolute inset-0 opacity-0 group-hover:opacity-10 transition-opacity duration-500 bg-gradient-to-br from-white to-transparent`} />
 
                 {tile.disabled && (
-                  <span className="absolute top-3 right-3 px-2 py-0.5 bg-gray-700 text-gray-300 text-[10px] font-semibold uppercase tracking-wider rounded-full">
+                  <span className="absolute top-3 end-3 px-2 py-0.5 bg-gray-700 text-gray-300 text-[10px] font-semibold uppercase tracking-wider rounded-full">
                     {t('dashboard.comingSoon')}
                   </span>
                 )}
                 <div className={`relative p-5 rounded-2xl mb-4 ${tile.color} shadow-lg shadow-black/20 text-white`}>
                   <tile.icon size={32} aria-hidden="true" />
                   {tile.id === 'menschen' && chatUnreadCount > 0 && (
-                    <span className="absolute -top-2 -right-2 min-w-[22px] h-[22px] px-1.5 flex items-center justify-center bg-red-500 text-white text-xs font-bold rounded-full shadow-lg">
+                    <span className="absolute -top-2 -end-2 min-w-[22px] h-[22px] px-1.5 flex items-center justify-center bg-red-500 text-white text-xs font-bold rounded-full shadow-lg">
                       {chatUnreadCount > 99 ? '99+' : chatUnreadCount}
                     </span>
                   )}

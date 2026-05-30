@@ -1487,7 +1487,7 @@ export default function CloudScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
                   type="button"
                   onClick={() => setShowTrash(true)}
                   aria-label={t('cloud.trash.openAria')}
-                  className="flex items-center gap-3 flex-1 min-w-0 text-left focus-visible:ring-2 focus-visible:ring-blue-500 focus:outline-none rounded -m-1 p-1"
+                  className="flex items-center gap-3 flex-1 min-w-0 text-start focus-visible:ring-2 focus-visible:ring-blue-500 focus:outline-none rounded -m-1 p-1"
                 >
                   <Trash2 size={22} className="text-gray-300 shrink-0" aria-hidden="true" />
                   <div className="min-w-0 flex-1">
@@ -1515,7 +1515,7 @@ export default function CloudScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
                       if (file) void handleDownload(file);
                     }
                   }}
-                  className="flex items-center gap-3 flex-1 min-w-0 text-left focus-visible:ring-2 focus-visible:ring-blue-500 focus:outline-none rounded -m-1 p-1"
+                  className="flex items-center gap-3 flex-1 min-w-0 text-start focus-visible:ring-2 focus-visible:ring-blue-500 focus:outline-none rounded -m-1 p-1"
                   aria-label={entry.kind === 'folder' ? t('cloud.openFolder', { name: entry.name }) : t('cloud.downloadFile', { name: entry.name })}
                 >
                   {entry.kind === 'folder' ? (
@@ -2285,7 +2285,7 @@ function MoveDialog({ owner, signingKey, target, onClose, onDone, onError }: Mov
                       aria-label={t('cloud.openFolder', { name: f.name })}
                     >
                       <Folder size={20} className="text-teal-400" aria-hidden="true" />
-                      <span className="flex-1 text-left truncate">{f.name}</span>
+                      <span className="flex-1 text-start truncate">{f.name}</span>
                       <ChevronRight size={16} className="text-gray-500" aria-hidden="true" />
                     </button>
                   </li>

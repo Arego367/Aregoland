@@ -182,7 +182,7 @@ export default function PrivacyTab({ onBack, t, onOpenProfile, onOpenQRCode, onO
             initial={{ opacity: 0, y: -20 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -20 }}
-            className="fixed top-4 left-1/2 -translate-x-1/2 z-50 bg-green-600 text-white px-5 py-2.5 rounded-xl shadow-2xl flex items-center gap-2 text-sm font-medium"
+            className="fixed top-4 start-1/2 -translate-x-1/2 z-50 bg-green-600 text-white px-5 py-2.5 rounded-xl shadow-2xl flex items-center gap-2 text-sm font-medium"
           >
             <Check size={16} />
             {privacyToastMsg || t('settings.profileDeleted')}
@@ -271,7 +271,7 @@ export default function PrivacyTab({ onBack, t, onOpenProfile, onOpenQRCode, onO
               <SettingsCard padding="none">
                 <button
                   onClick={() => updateUnknownPolicy("block")}
-                  className={`w-full flex items-start gap-3 p-4 text-left transition-colors border-b border-gray-700/50 ${unknownPolicy === "block" ? "bg-blue-600/15" : "hover:bg-gray-800"}`}
+                  className={`w-full flex items-start gap-3 p-4 text-start transition-colors border-b border-gray-700/50 ${unknownPolicy === "block" ? "bg-blue-600/15" : "hover:bg-gray-800"}`}
                 >
                   <div className={`p-2 rounded-lg shrink-0 ${unknownPolicy === "block" ? "bg-blue-500/20 text-blue-400" : "bg-gray-700/50 text-gray-500"}`}>
                     <Ban size={18} />
@@ -286,7 +286,7 @@ export default function PrivacyTab({ onBack, t, onOpenProfile, onOpenQRCode, onO
                 </button>
                 <button
                   onClick={() => updateUnknownPolicy("allow")}
-                  className={`w-full flex items-start gap-3 p-4 text-left transition-colors ${unknownPolicy === "allow" ? "bg-blue-600/15" : "hover:bg-gray-800"}`}
+                  className={`w-full flex items-start gap-3 p-4 text-start transition-colors ${unknownPolicy === "allow" ? "bg-blue-600/15" : "hover:bg-gray-800"}`}
                 >
                   <div className={`p-2 rounded-lg shrink-0 ${unknownPolicy === "allow" ? "bg-blue-500/20 text-blue-400" : "bg-gray-700/50 text-gray-500"}`}>
                     <DoorOpen size={18} />
@@ -355,7 +355,7 @@ export default function PrivacyTab({ onBack, t, onOpenProfile, onOpenQRCode, onO
                                 <span key={catId} className="text-xs bg-blue-600/15 text-blue-400 px-2 py-0.5 rounded-md">{tab.label}</span>
                               ) : null;
                             })}
-                            <button onClick={() => setCatPickerKey(key)} className="text-xs text-gray-500 hover:text-white ml-1">{t('common.edit')}</button>
+                            <button onClick={() => setCatPickerKey(key)} className="text-xs text-gray-500 hover:text-white ms-1">{t('common.edit')}</button>
                           </>
                         )}
                       </div>
@@ -516,7 +516,7 @@ function DeleteRowResetAccount({ onResetAccount, t }: { onResetAccount?: () => v
         onClick={() => { if (online) setStep('confirm1'); }}
         disabled={!online}
         title={!online ? t('settings.resetOfflineHint') : undefined}
-        className="w-full flex items-center justify-between p-4 hover:bg-red-500/10 transition-colors border-b border-gray-700/50 last:border-0 disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:bg-transparent text-left"
+        className="w-full flex items-center justify-between p-4 hover:bg-red-500/10 transition-colors border-b border-gray-700/50 last:border-0 disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:bg-transparent text-start"
       >
         <div className="flex items-center gap-3">
           <Trash2 size={16} className="text-red-400" aria-hidden="true" />
@@ -623,7 +623,7 @@ function DeleteRowLocalDelete({ t }: { t: (key: string, opts?: Record<string, un
     <>
       <button
         onClick={() => setOpen(true)}
-        className="w-full flex items-center justify-between p-4 hover:bg-amber-500/10 transition-colors border-b border-gray-700/50 last:border-0 text-left"
+        className="w-full flex items-center justify-between p-4 hover:bg-amber-500/10 transition-colors border-b border-gray-700/50 last:border-0 text-start"
       >
         <div className="flex items-center gap-3">
           <HardDrive size={16} className="text-amber-400" aria-hidden="true" />

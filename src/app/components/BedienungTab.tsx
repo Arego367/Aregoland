@@ -35,10 +35,10 @@ const markdownComponents = {
     <p className="text-sm text-gray-300 leading-relaxed my-3" {...props} />
   ),
   ul: (props: ComponentPropsWithoutRef<"ul">) => (
-    <ul className="list-disc list-outside pl-5 my-3 space-y-1.5 text-sm text-gray-300" {...props} />
+    <ul className="list-disc list-outside ps-5 my-3 space-y-1.5 text-sm text-gray-300" {...props} />
   ),
   ol: (props: ComponentPropsWithoutRef<"ol">) => (
-    <ol className="list-decimal list-outside pl-5 my-3 space-y-1.5 text-sm text-gray-300" {...props} />
+    <ol className="list-decimal list-outside ps-5 my-3 space-y-1.5 text-sm text-gray-300" {...props} />
   ),
   li: (props: ComponentPropsWithoutRef<"li">) => (
     <li className="leading-relaxed" {...props} />
@@ -59,7 +59,7 @@ const markdownComponents = {
     <pre className="bg-gray-800 text-gray-200 p-3 rounded-lg overflow-x-auto text-xs my-3" {...props} />
   ),
   blockquote: (props: ComponentPropsWithoutRef<"blockquote">) => (
-    <blockquote className="border-l-4 border-gray-600 pl-4 my-3 text-gray-400 italic" {...props} />
+    <blockquote className="border-s-4 border-gray-600 ps-4 my-3 text-gray-400 italic" {...props} />
   ),
   hr: () => <hr className="border-gray-700 my-6" />,
   table: (props: ComponentPropsWithoutRef<"table">) => (
@@ -71,7 +71,7 @@ const markdownComponents = {
     <thead className="bg-gray-800" {...props} />
   ),
   th: (props: ComponentPropsWithoutRef<"th">) => (
-    <th className="text-left p-2 border-b border-gray-700 font-semibold text-white" {...props} />
+    <th className="text-start p-2 border-b border-gray-700 font-semibold text-white" {...props} />
   ),
   td: (props: ComponentPropsWithoutRef<"td">) => (
     <td className="p-2 border-b border-gray-700/60 text-gray-300 align-top" {...props} />
@@ -153,13 +153,13 @@ export default function BedienungTab({ onBack, initialFile, onInitialFileConsume
       <div className="flex-1 overflow-y-auto">
         <div className="p-4 max-w-lg mx-auto space-y-4">
           <div className="relative">
-            <Search size={18} aria-hidden="true" className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-500 pointer-events-none" />
+            <Search size={18} aria-hidden="true" className="absolute start-3 top-1/2 -translate-y-1/2 text-gray-500 pointer-events-none" />
             <input
               type="search"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               placeholder={t("help.bedienung.searchPlaceholder")}
-              className="w-full bg-gray-800/60 border border-gray-700/50 rounded-xl pl-10 pr-4 py-3 text-sm text-white placeholder:text-gray-500 focus:outline-none focus:border-emerald-500/60 focus:bg-gray-800"
+              className="w-full bg-gray-800/60 border border-gray-700/50 rounded-xl ps-10 pe-4 py-3 text-sm text-white placeholder:text-gray-500 focus:outline-none focus:border-emerald-500/60 focus:bg-gray-800"
             />
           </div>
 
@@ -171,7 +171,7 @@ export default function BedienungTab({ onBack, initialFile, onInitialFileConsume
                 <button
                   key={entry.file}
                   onClick={() => setActiveFile(entry.file)}
-                  className="w-full flex items-center justify-between gap-3 p-4 hover:bg-gray-800 transition-colors border-b border-gray-700/50 last:border-0 text-left"
+                  className="w-full flex items-center justify-between gap-3 p-4 hover:bg-gray-800 transition-colors border-b border-gray-700/50 last:border-0 text-start"
                 >
                   <div className="flex items-center gap-3 min-w-0">
                     <div className="bg-emerald-500/20 p-2 rounded-lg text-emerald-400 shrink-0">

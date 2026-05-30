@@ -260,7 +260,7 @@ export default function StartScreenSettingsTab({
                                 {opt.label}
                               </span>
                               {opt.disabledHint && (
-                                <span className="text-[10px] text-gray-600 ml-1">{opt.disabledHint}</span>
+                                <span className="text-[10px] text-gray-600 ms-1">{opt.disabledHint}</span>
                               )}
                             </div>
                             {selected && (
@@ -396,7 +396,7 @@ function TileRow({ pref, onToggle }: TileRowProps) {
         {...attributes}
         {...listeners}
         aria-label={t("startScreen.dragHandle", { name: label })}
-        className="p-2 -ml-2 text-gray-400 hover:text-gray-200 cursor-grab active:cursor-grabbing touch-none focus-visible:ring-2 focus-visible:ring-blue-500 rounded min-h-[44px] min-w-[44px] flex items-center justify-center"
+        className="p-2 -ms-2 text-gray-400 hover:text-gray-200 cursor-grab active:cursor-grabbing touch-none focus-visible:ring-2 focus-visible:ring-blue-500 rounded min-h-[44px] min-w-[44px] flex items-center justify-center"
       >
         <GripVertical size={18} aria-hidden="true" />
       </button>
@@ -444,7 +444,7 @@ function WeatherValueRow({ item, onToggle }: WeatherValueRowProps) {
         {...attributes}
         {...listeners}
         aria-label={t("startScreen.dragHandle", { name: label })}
-        className="p-2 -ml-2 text-gray-400 hover:text-gray-200 cursor-grab active:cursor-grabbing touch-none focus-visible:ring-2 focus-visible:ring-blue-500 rounded min-h-[44px] min-w-[44px] flex items-center justify-center"
+        className="p-2 -ms-2 text-gray-400 hover:text-gray-200 cursor-grab active:cursor-grabbing touch-none focus-visible:ring-2 focus-visible:ring-blue-500 rounded min-h-[44px] min-w-[44px] flex items-center justify-center"
       >
         <GripVertical size={18} aria-hidden="true" />
       </button>

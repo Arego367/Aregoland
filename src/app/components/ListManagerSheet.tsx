@@ -331,7 +331,7 @@ const ListExpanded: FC<ListExpandedProps> = ({
           <button
             type="button"
             onClick={() => setOpenItemId(isOpen ? null : item.id)}
-            className={`flex-1 text-left text-sm truncate ${
+            className={`flex-1 text-start text-sm truncate ${
               done ? "line-through text-gray-500" : "text-gray-200"
             }`}
           >

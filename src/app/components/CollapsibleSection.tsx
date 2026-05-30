@@ -43,8 +43,8 @@ const CONTAINER: Record<SectionVariant, string> = {
 };
 
 const HEADER: Record<SectionVariant, string> = {
-  slim: "w-full flex items-center gap-3 px-4 py-3.5 hover:bg-gray-800/50 transition-colors text-left min-h-[44px]",
-  card: "w-full flex items-center gap-3 p-3 hover:bg-gray-800/80 focus-visible:ring-2 focus-visible:ring-blue-500 transition-colors text-left min-h-[44px]",
+  slim: "w-full flex items-center gap-3 px-4 py-3.5 hover:bg-gray-800/50 transition-colors text-start min-h-[44px]",
+  card: "w-full flex items-center gap-3 p-3 hover:bg-gray-800/80 focus-visible:ring-2 focus-visible:ring-blue-500 transition-colors text-start min-h-[44px]",
 };
 
 const CHEVRON_SIZE: Record<SectionVariant, number> = {

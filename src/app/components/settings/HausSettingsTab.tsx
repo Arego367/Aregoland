@@ -277,7 +277,7 @@ function HouseEditor({
               type="button"
               onClick={() => patchFloating({ notifications: opt.id })}
               aria-pressed={active}
-              className={`w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-left transition-all border focus-visible:ring-2 focus-visible:ring-blue-500 ${active ? "bg-blue-600/20 text-blue-400 border-blue-500/50" : "bg-gray-800/50 text-gray-400 border-gray-700/50 hover:bg-gray-800"}`}
+              className={`w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-start transition-all border focus-visible:ring-2 focus-visible:ring-blue-500 ${active ? "bg-blue-600/20 text-blue-400 border-blue-500/50" : "bg-gray-800/50 text-gray-400 border-gray-700/50 hover:bg-gray-800"}`}
             >
               <div className={active ? "text-blue-400" : "text-gray-500"}>{opt.icon}</div>
               <div className="flex-1 min-w-0">

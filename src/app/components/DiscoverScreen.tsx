@@ -104,7 +104,7 @@ export default function DiscoverScreen({ onBack, onOpenProfile, onOpenQRCode, on
             
             {/* Name */}
             <div className="space-y-2">
-              <label className="text-sm font-medium text-gray-400 ml-1">{t('discover.spaceName')}</label>
+              <label className="text-sm font-medium text-gray-400 ms-1">{t('discover.spaceName')}</label>
               <input 
                 type="text" 
                 value={newSpaceName}
@@ -116,13 +116,13 @@ export default function DiscoverScreen({ onBack, onOpenProfile, onOpenQRCode, on
 
             {/* Category */}
             <div className="space-y-2">
-              <label className="text-sm font-medium text-gray-400 ml-1">{t('discover.category')}</label>
+              <label className="text-sm font-medium text-gray-400 ms-1">{t('discover.category')}</label>
               <div className="grid grid-cols-2 gap-2">
                 {CATEGORIES.map((cat) => (
                   <button
                     key={cat.id}
                     onClick={() => setSelectedCategory(cat.id)}
-                    className={`flex items-center gap-2 p-3 rounded-xl border transition-all text-left ${
+                    className={`flex items-center gap-2 p-3 rounded-xl border transition-all text-start ${
                       selectedCategory === cat.id
                         ? "bg-blue-600 border-blue-500 text-white"
                         : "bg-gray-800 border-gray-700 text-gray-400 hover:bg-gray-700"
@@ -137,7 +137,7 @@ export default function DiscoverScreen({ onBack, onOpenProfile, onOpenQRCode, on
 
             {/* Description */}
             <div className="space-y-2">
-              <label className="text-sm font-medium text-gray-400 ml-1">{t('discover.description')}</label>
+              <label className="text-sm font-medium text-gray-400 ms-1">{t('discover.description')}</label>
               <textarea 
                 value={description}
                 onChange={(e) => setDescription(e.target.value)}
@@ -149,7 +149,7 @@ export default function DiscoverScreen({ onBack, onOpenProfile, onOpenQRCode, on
 
             {/* Identity Rules */}
             <div className="space-y-3">
-              <label className="text-sm font-medium text-gray-400 ml-1">{t('discover.identity')}</label>
+              <label className="text-sm font-medium text-gray-400 ms-1">{t('discover.identity')}</label>
               <div className="bg-gray-800 rounded-xl p-1 border border-gray-700 flex">
                 {([
                   { id: "nickname", label: t('discover.nicknameAllowed') },
@@ -223,7 +223,7 @@ export default function DiscoverScreen({ onBack, onOpenProfile, onOpenQRCode, on
 
           {/* Intro Card */}
           <div className="bg-gradient-to-br from-indigo-900 to-purple-900 rounded-2xl p-6 relative overflow-hidden border border-white/10">
-            <div className="absolute top-0 right-0 -mr-10 -mt-10 w-40 h-40 bg-purple-500/30 blur-3xl rounded-full" />
+            <div className="absolute top-0 end-0 -me-10 -mt-10 w-40 h-40 bg-purple-500/30 blur-3xl rounded-full" />
             <h2 className="text-2xl font-bold mb-2 relative z-10">{t('discover.findCommunity')}</h2>
             <p className="text-purple-200 text-sm relative z-10 mb-4 max-w-[80%]">
               {t('discover.findCommunityDesc')}
@@ -244,7 +244,7 @@ export default function DiscoverScreen({ onBack, onOpenProfile, onOpenQRCode, on
               >
                 {showVerifiedOnly && <CheckCircle size={10} className="text-black" />}
               </span>
-              <span className="text-xs font-medium text-white text-left">
+              <span className="text-xs font-medium text-white text-start">
                 {t('discover.verifiedOnly')} <span className="text-yellow-400 opacity-80">({t('discover.premium')})</span>
               </span>
             </button>
@@ -276,7 +276,7 @@ export default function DiscoverScreen({ onBack, onOpenProfile, onOpenQRCode, on
                   <p className="text-xs text-gray-300">{cat.description}</p>
                 </div>
                 
-                <div className="absolute right-4 top-1/2 -translate-y-1/2 bg-white/10 backdrop-blur-sm p-2 rounded-full opacity-0 group-hover:opacity-100 transition-opacity">
+                <div className="absolute end-4 top-1/2 -translate-y-1/2 bg-white/10 backdrop-blur-sm p-2 rounded-full opacity-0 group-hover:opacity-100 transition-opacity">
                   <ChevronRight size={20} aria-hidden="true" />
                 </div>
               </motion.button>

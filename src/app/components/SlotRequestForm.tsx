@@ -180,7 +180,7 @@ export default function SlotRequestForm({ presetRecipient, outboxTotal = 0, outb
                       <button
                         key={c.aregolandId}
                         onClick={() => { setRecipient(c); setPickerOpen(false); setFilter(""); }}
-                        className="w-full flex items-center gap-3 p-3 hover:bg-gray-700 transition-colors text-left border-b border-gray-700/50 last:border-0"
+                        className="w-full flex items-center gap-3 p-3 hover:bg-gray-700 transition-colors text-start border-b border-gray-700/50 last:border-0"
                       >
                         <div className="w-8 h-8 rounded-full bg-blue-600/20 flex items-center justify-center text-blue-400">
                           <UserPlus size={14} />

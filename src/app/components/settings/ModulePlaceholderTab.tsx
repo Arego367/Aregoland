@@ -57,7 +57,7 @@ export default function ModulePlaceholderTab({ moduleId, onBack, t, onOpenProfil
           <div className={`${config.iconBg} ${config.iconColor} p-5 rounded-2xl mb-5 relative`}>
             <Icon size={32} aria-hidden="true" />
             {config.comingSoon && (
-              <span className="absolute -top-2 -right-2 px-2 py-0.5 bg-gray-700 text-gray-300 text-[10px] font-semibold uppercase tracking-wider rounded-full">
+              <span className="absolute -top-2 -end-2 px-2 py-0.5 bg-gray-700 text-gray-300 text-[10px] font-semibold uppercase tracking-wider rounded-full">
                 {t('dashboard.comingSoon')}
               </span>
             )}

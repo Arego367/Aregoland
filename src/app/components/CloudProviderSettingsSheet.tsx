@@ -346,12 +346,12 @@ export function CloudProviderSettingsSheet({
                   type="button"
                   onClick={() => handleStartOAuth('onedrive', 'OneDrive')}
                   disabled={!signingKey || !onedriveReady}
-                  className="text-left px-3 py-3 bg-gray-800 hover:bg-gray-700 text-white rounded focus-visible:ring-2 focus-visible:ring-blue-500 focus:outline-none min-h-[44px] flex items-center gap-2 disabled:opacity-50"
+                  className="text-start px-3 py-3 bg-gray-800 hover:bg-gray-700 text-white rounded focus-visible:ring-2 focus-visible:ring-blue-500 focus:outline-none min-h-[44px] flex items-center gap-2 disabled:opacity-50"
                 >
                   <ExternalLink size={16} aria-hidden="true" />
                   <span>OneDrive {accountsByProvider.onedrive?.length ? `(${accountsByProvider.onedrive.length})` : ''}</span>
                   {!onedriveReady ? (
-                    <span className="ml-auto text-[10px] uppercase tracking-wide font-semibold text-amber-300 bg-amber-900/40 border border-amber-800/60 rounded-full px-2 py-0.5">
+                    <span className="ms-auto text-[10px] uppercase tracking-wide font-semibold text-amber-300 bg-amber-900/40 border border-amber-800/60 rounded-full px-2 py-0.5">
                       {t('cloud.firstSetup.comingSoon')}
                     </span>
                   ) : null}
@@ -360,12 +360,12 @@ export function CloudProviderSettingsSheet({
                   type="button"
                   onClick={() => handleStartOAuth('google-drive', 'Google Drive')}
                   disabled={!signingKey || !gdriveReady}
-                  className="text-left px-3 py-3 bg-gray-800 hover:bg-gray-700 text-white rounded focus-visible:ring-2 focus-visible:ring-blue-500 focus:outline-none min-h-[44px] flex items-center gap-2 disabled:opacity-50"
+                  className="text-start px-3 py-3 bg-gray-800 hover:bg-gray-700 text-white rounded focus-visible:ring-2 focus-visible:ring-blue-500 focus:outline-none min-h-[44px] flex items-center gap-2 disabled:opacity-50"
                 >
                   <ExternalLink size={16} aria-hidden="true" />
                   <span>Google Drive {accountsByProvider['google-drive']?.length ? `(${accountsByProvider['google-drive'].length})` : ''}</span>
                   {!gdriveReady ? (
-                    <span className="ml-auto text-[10px] uppercase tracking-wide font-semibold text-amber-300 bg-amber-900/40 border border-amber-800/60 rounded-full px-2 py-0.5">
+                    <span className="ms-auto text-[10px] uppercase tracking-wide font-semibold text-amber-300 bg-amber-900/40 border border-amber-800/60 rounded-full px-2 py-0.5">
                       {t('cloud.firstSetup.comingSoon')}
                     </span>
                   ) : null}
@@ -373,7 +373,7 @@ export function CloudProviderSettingsSheet({
                 <button
                   type="button"
                   onClick={() => setAddState({ kind: 'nextcloud-form' })}
-                  className="text-left px-3 py-3 bg-gray-800 hover:bg-gray-700 text-white rounded focus-visible:ring-2 focus-visible:ring-blue-500 focus:outline-none min-h-[44px] flex items-center gap-2"
+                  className="text-start px-3 py-3 bg-gray-800 hover:bg-gray-700 text-white rounded focus-visible:ring-2 focus-visible:ring-blue-500 focus:outline-none min-h-[44px] flex items-center gap-2"
                 >
                   <Cloud size={16} aria-hidden="true" />
                   <span>NextCloud {accountsByProvider.nextcloud?.length ? `(${accountsByProvider.nextcloud.length})` : ''}</span>
@@ -391,7 +391,7 @@ export function CloudProviderSettingsSheet({
 
           {addState.kind === 'oauth-busy' ? (
             <div className="bg-gray-900 border border-gray-700 rounded-lg p-3 mb-4 text-sm text-gray-300">
-              <Loader2 size={16} className="inline animate-spin mr-2" aria-hidden="true" />
+              <Loader2 size={16} className="inline animate-spin me-2" aria-hidden="true" />
               {t('cloud.providers.oauthRedirecting', { provider: providerDisplayName(addState.provider) })}
             </div>
           ) : null}

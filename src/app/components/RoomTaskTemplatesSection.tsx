@@ -251,7 +251,7 @@ export default function RoomTaskTemplatesSection({
       <button
         type="button"
         onClick={() => setExpanded((v) => !v)}
-        className="w-full flex items-center gap-2 text-left text-xs font-semibold uppercase tracking-wider text-gray-400 hover:text-white transition-colors"
+        className="w-full flex items-center gap-2 text-start text-xs font-semibold uppercase tracking-wider text-gray-400 hover:text-white transition-colors"
       >
         <ListPlus size={14} aria-hidden="true" />
         <span className="flex-1">{headerLabel}</span>

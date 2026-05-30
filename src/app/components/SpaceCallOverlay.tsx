@@ -169,7 +169,7 @@ function ParticipantTile({
 
       {/* Moderator-Controls */}
       {showModControls && (
-        <div className="absolute top-2 right-2 flex gap-1.5">
+        <div className="absolute top-2 end-2 flex gap-1.5">
           <Button
             variant="ghost"
             onClick={(e) => { e.stopPropagation(); onMute(); }}
@@ -221,7 +221,7 @@ function LocalPip({
       dragElastic={0.05}
       dragMomentum={false}
       initial={{ x: 16, y: typeof window !== 'undefined' ? window.innerHeight - 200 : 500 }}
-      className="absolute top-0 left-0 w-24 h-32 rounded-2xl border-2 border-white/20 shadow-2xl z-10 cursor-grab active:cursor-grabbing overflow-hidden"
+      className="absolute top-0 start-0 w-24 h-32 rounded-2xl border-2 border-white/20 shadow-2xl z-10 cursor-grab active:cursor-grabbing overflow-hidden"
       style={{ touchAction: 'none' }}
     >
       {hasVideo ? (
@@ -271,7 +271,7 @@ function ScreenShareView({
         playsInline
         className="w-full h-full object-contain"
       />
-      <div className="absolute top-3 left-3 bg-blue-600/80 backdrop-blur-sm rounded-lg px-3 py-1 flex items-center gap-2">
+      <div className="absolute top-3 start-3 bg-blue-600/80 backdrop-blur-sm rounded-lg px-3 py-1 flex items-center gap-2">
         <Monitor size={14} className="text-white" aria-hidden="true" />
         <span className="text-xs text-white font-medium">
           {t('call.screenShareRemote', { name: sharerName })}
@@ -442,7 +442,7 @@ export default function SpaceCallOverlay({
             <div className="flex items-center gap-2">
               <span className="text-white font-bold text-sm truncate max-w-[180px]">{spaceName}</span>
               <span className="text-gray-400 text-xs">
-                <Users size={12} className="inline mr-1" aria-hidden="true" />
+                <Users size={12} className="inline me-1" aria-hidden="true" />
                 {totalParticipants}
               </span>
             </div>

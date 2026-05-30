@@ -359,7 +359,7 @@ export default function MenschenScreen({
       {searchBarVisible && (
         <div className="px-3 py-2 bg-gray-900 border-b border-gray-800">
           <div className="relative">
-            <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-500 pointer-events-none" />
+            <Search size={16} className="absolute start-3 top-1/2 -translate-y-1/2 text-gray-500 pointer-events-none" />
             <input
               type="search"
               autoFocus
@@ -367,7 +367,7 @@ export default function MenschenScreen({
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder={t("menschen.search.placeholder")}
               aria-label={t("menschen.search.ariaLabel")}
-              className="w-full pl-9 pr-9 py-2 text-sm bg-gray-800 text-white placeholder-gray-500 border border-gray-700 focus:border-blue-500 focus:outline-none rounded-xl transition-colors"
+              className="w-full ps-9 pe-9 py-2 text-sm bg-gray-800 text-white placeholder-gray-500 border border-gray-700 focus:border-blue-500 focus:outline-none rounded-xl transition-colors"
             />
             {searchActive && (
               <Button
@@ -375,7 +375,7 @@ export default function MenschenScreen({
                 size="icon"
                 onClick={() => setSearchQuery("")}
                 aria-label={t("menschen.search.clear")}
-                className="absolute right-2 top-1/2 -translate-y-1/2 w-7 h-7 text-gray-400"
+                className="absolute end-2 top-1/2 -translate-y-1/2 w-7 h-7 text-gray-400"
               >
                 <X size={14} aria-hidden="true" />
               </Button>
@@ -448,9 +448,9 @@ export default function MenschenScreen({
                       {/* 1201: rote 4px-Akzent-Linie bei Ungelesen/Verpasst (Card 4.2). */}
                       {/* 1146b: orange 4px-Linie bei Fremd-Einträgen — rot überschreibt orange. */}
                       {hasUnseen ? (
-                        <span aria-hidden="true" className="absolute left-0 top-0 bottom-0 w-1 bg-red-500/80" />
+                        <span aria-hidden="true" className="absolute start-0 top-0 bottom-0 w-1 bg-red-500/80" />
                       ) : isUnknown ? (
-                        <span aria-hidden="true" className="absolute left-0 top-0 bottom-0 w-1 bg-orange-500/80" />
+                        <span aria-hidden="true" className="absolute start-0 top-0 bottom-0 w-1 bg-orange-500/80" />
                       ) : null}
                       {/* Avatar */}
                       <div className="relative shrink-0">
@@ -468,7 +468,7 @@ export default function MenschenScreen({
                         </button>
                         {isRoom && (
                           <span
-                            className="absolute -bottom-0.5 -right-0.5 w-5 h-5 rounded-full bg-purple-600 border-2 border-gray-900 flex items-center justify-center"
+                            className="absolute -bottom-0.5 -end-0.5 w-5 h-5 rounded-full bg-purple-600 border-2 border-gray-900 flex items-center justify-center"
                             title={t("menschen.roomMarker")}
                             aria-label={t("menschen.roomMarker")}
                           >
@@ -477,7 +477,7 @@ export default function MenschenScreen({
                         )}
                         {roomMuted && (
                           <span
-                            className="absolute -top-0.5 -right-0.5 w-4 h-4 rounded-full bg-gray-700 border-2 border-gray-900 flex items-center justify-center"
+                            className="absolute -top-0.5 -end-0.5 w-4 h-4 rounded-full bg-gray-700 border-2 border-gray-900 flex items-center justify-center"
                             title={t("menschen.roomMuted")}
                             aria-label={t("menschen.roomMuted")}
                           >
@@ -487,7 +487,7 @@ export default function MenschenScreen({
                         {/* 1201: Counter-Badge mit 99+-Cap — Ungelesen-Nachrichten + Verpasste-Anrufe summiert. */}
                         {hasUnseen && (
                           <span
-                            className="absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 rounded-full bg-red-500 border-2 border-gray-900 text-white text-[10px] font-bold leading-none flex items-center justify-center"
+                            className="absolute -top-1 -end-1 min-w-[18px] h-[18px] px-1 rounded-full bg-red-500 border-2 border-gray-900 text-white text-[10px] font-bold leading-none flex items-center justify-center"
                             aria-label={t("menschen.unseenBadge", { n: unseenCount })}
                             title={t("menschen.unseenBadge", { n: unseenCount })}
                           >
@@ -501,7 +501,7 @@ export default function MenschenScreen({
                         type="button"
                         onClick={() => onSelectEntry?.(entry)}
                         aria-label={t("menschen.openChat", { name: entry.name })}
-                        className="flex-1 min-w-0 text-left rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+                        className="flex-1 min-w-0 text-start rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
                       >
                         <div className="flex items-center gap-2">
                           <h3 className="text-base font-semibold text-white truncate">{entry.name}</h3>
@@ -836,7 +836,7 @@ function EntryHitRow({ entry, query, t, onSelect }: { entry: MenschenEntry; quer
           )}
         </div>
         {isRoom && (
-          <span className="absolute -bottom-0.5 -right-0.5 w-4 h-4 rounded-full bg-purple-600 border-2 border-gray-900 flex items-center justify-center">
+          <span className="absolute -bottom-0.5 -end-0.5 w-4 h-4 rounded-full bg-purple-600 border-2 border-gray-900 flex items-center justify-center">
             <Users size={8} className="text-white" aria-hidden="true" />
           </span>
         )}
@@ -1056,7 +1056,7 @@ function NewGroupModal({
               <button
                 onClick={() => togglePick(c.aregolandId)}
                 aria-pressed={isPicked}
-                className="w-full min-h-[44px] px-4 py-3 flex items-center gap-3 hover:bg-gray-800/60 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+                className="w-full min-h-[44px] px-4 py-3 flex items-center gap-3 hover:bg-gray-800/60 text-start transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
               >
                 <div className="shrink-0 w-10 h-10 rounded-full overflow-hidden bg-gradient-to-br from-blue-600 to-blue-400 flex items-center justify-center">
                   <span className="text-xs font-bold text-white select-none">{getInitials(c.displayName)}</span>

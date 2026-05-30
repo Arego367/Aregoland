@@ -68,7 +68,7 @@ export default function EntityCard({
         onClick={onClick}
         aria-label={ariaLabel ?? title}
         className={cn(
-          "flex-1 min-w-0 flex items-center gap-3 p-3 text-left",
+          "flex-1 min-w-0 flex items-center gap-3 p-3 text-start",
           "hover:bg-white/5 focus:outline-none",
           "min-h-[64px]",
         )}
@@ -96,7 +96,7 @@ export default function EntityCard({
           aria-label={editAriaLabel ?? "Bearbeiten"}
           className={cn(
             "shrink-0 w-11 h-auto self-stretch flex items-center justify-center",
-            "border-l border-gray-700/60 text-gray-300",
+            "border-s border-gray-700/60 text-gray-300",
             "hover:bg-white/5 hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-inset",
             "min-h-[44px]",
           )}

@@ -530,7 +530,7 @@ export default function QRCodeScreen({ onBack, initialMode = "display", onOpenPr
                       </div>
                       <div className="font-bold text-lg">{t('qrScreen.childLinkDetected')}</div>
                       {childLinkBlocked ? (
-                        <div className="bg-pink-500/10 border border-pink-500/20 rounded-xl p-3 flex items-start gap-2 text-left">
+                        <div className="bg-pink-500/10 border border-pink-500/20 rounded-xl p-3 flex items-start gap-2 text-start">
                           <ShieldCheck size={16} className="text-pink-400 shrink-0 mt-0.5" aria-hidden="true" />
                           <p className="text-xs text-pink-200/90 leading-relaxed">{t('qrScreen.childLinkFsk18Blocked')}</p>
                         </div>

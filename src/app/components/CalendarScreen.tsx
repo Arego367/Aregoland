@@ -526,7 +526,7 @@ function DraggableEventPill({ event, dateStr, position, compact, onSelectEvent, 
         {...(enableDrag ? attributes : {})}
         {...(enableDrag ? listeners : {})}
         onClick={() => onSelectEvent(event)}
-        className={`w-full h-full flex items-center ${compact ? "px-1.5 gap-1" : "px-2 gap-2"} text-left text-white ${colorBgClass(event.color)} ${cornerClass} overflow-hidden focus:outline-none focus:ring-2 focus:ring-white/40 ${enableDrag ? "touch-none" : ""}`}
+        className={`w-full h-full flex items-center ${compact ? "px-1.5 gap-1" : "px-2 gap-2"} text-start text-white ${colorBgClass(event.color)} ${cornerClass} overflow-hidden focus:outline-none focus:ring-2 focus:ring-white/40 ${enableDrag ? "touch-none" : ""}`}
         style={{ ...colorStyle(event.color), zIndex: 1, opacity: isDragging ? 0.4 : 1 }}
       >
         {position === "top" || position === "only" ? (
@@ -541,7 +541,7 @@ function DraggableEventPill({ event, dateStr, position, compact, onSelectEvent, 
             </span>
           </>
         ) : (
-          <span className={`truncate opacity-90 ${compact ? "text-[9px] pl-1" : "text-[11px] pl-2"}`}>
+          <span className={`truncate opacity-90 ${compact ? "text-[9px] ps-1" : "text-[11px] ps-2"}`}>
             📍 {event.address}
           </span>
         )}
@@ -620,7 +620,7 @@ function DayRowStack({
   // die der Drop ergeben würde. Position berechnet sich aus 0..1440 Minuten.
   const hoverOverlay = dragHoverSlot ? (
     <div
-      className="absolute left-0 right-0 bg-blue-500/30 border-y border-blue-400/70 pointer-events-none"
+      className="absolute start-0 end-0 bg-blue-500/30 border-y border-blue-400/70 pointer-events-none"
       style={{
         top: `${(dragHoverSlot.startMin / (24 * 60)) * 100}%`,
         height: `${((dragHoverSlot.endMin - dragHoverSlot.startMin) / (24 * 60)) * 100}%`,
@@ -646,7 +646,7 @@ function DayRowStack({
               <button
                 key={i}
                 onClick={interruptible ? () => onClickFreeSlot?.(row.startMin, row.endMin) : undefined}
-                className={`flex items-center ${compact ? "px-1.5" : "px-3"} border-t overflow-hidden text-left transition-colors ${
+                className={`flex items-center ${compact ? "px-1.5" : "px-3"} border-t overflow-hidden text-start transition-colors ${
                   isHex ? "" : interruptible ? `${tc.bg} ${tc.text} hover:brightness-125 cursor-pointer` : `${tc.bgFaint} ${tc.textFaint} cursor-not-allowed opacity-80`
                 }`}
                 style={{
@@ -665,7 +665,7 @@ function DayRowStack({
             <button
               key={i}
               onClick={() => onClickFreeSlot?.(row.startMin, row.endMin)}
-              className={`flex items-center ${compact ? "px-1.5" : "px-3"} border-t border-gray-800/40 text-gray-500 italic hover:bg-gray-800/40 cursor-pointer overflow-hidden text-left transition-colors`}
+              className={`flex items-center ${compact ? "px-1.5" : "px-3"} border-t border-gray-800/40 text-gray-500 italic hover:bg-gray-800/40 cursor-pointer overflow-hidden text-start transition-colors`}
               style={{ fontSize: compact ? "10px" : "11px", lineHeight: 1 }}
             >
               <span className="truncate">
@@ -2074,7 +2074,7 @@ export default function CalendarScreen({
               aria-label={t('calendar.inbox.title')}
             >
               <Inbox size={20} />
-              <span className="absolute -top-1 -right-1 min-w-[18px] h-[18px] bg-amber-500 text-white text-[10px] font-bold rounded-full flex items-center justify-center px-1">
+              <span className="absolute -top-1 -end-1 min-w-[18px] h-[18px] bg-amber-500 text-white text-[10px] font-bold rounded-full flex items-center justify-center px-1">
                 {slotRequests.filter((r) => r.status === 'pending').length}
               </span>
             </button>
@@ -2160,26 +2160,26 @@ export default function CalendarScreen({
               </div>
             )}
             <div className="px-4 py-2.5 relative">
-              <Search size={16} className="absolute left-7 top-1/2 -translate-y-1/2 text-gray-500 pointer-events-none" />
+              <Search size={16} className="absolute start-7 top-1/2 -translate-y-1/2 text-gray-500 pointer-events-none" />
               <input
                 ref={calSearchRef}
                 type="text"
                 value={calSearchQuery}
                 onChange={e => setCalSearchQuery(e.target.value)}
                 placeholder={t('calendar.searchPlaceholder')}
-                className="w-full bg-gray-800/50 border border-gray-700/50 rounded-xl pl-9 pr-16 py-2.5 text-sm text-white placeholder-gray-600 focus:outline-none focus:border-blue-500 transition-all"
+                className="w-full bg-gray-800/50 border border-gray-700/50 rounded-xl ps-9 pe-16 py-2.5 text-sm text-white placeholder-gray-600 focus:outline-none focus:border-blue-500 transition-all"
               />
               <button
                 onClick={() => setCalSearchFiltersOpen((v) => !v)}
                 aria-label={t('calendar.searchFiltersToggle')}
-                className={`absolute right-14 top-1/2 -translate-y-1/2 transition-colors ${calSearchFiltersOpen || hasActiveSearchFilters ? "text-blue-400" : "text-gray-500 hover:text-white"}`}
+                className={`absolute end-14 top-1/2 -translate-y-1/2 transition-colors ${calSearchFiltersOpen || hasActiveSearchFilters ? "text-blue-400" : "text-gray-500 hover:text-white"}`}
               >
                 <ListFilter size={16} aria-hidden="true" />
               </button>
               <button
                 onClick={() => { setCalSearchOpen(false); setCalSearchQuery(""); resetSearchFilters(); setCalSearchFiltersOpen(false); }}
                 aria-label={t('common.close')}
-                className="absolute right-7 top-1/2 -translate-y-1/2 text-gray-500 hover:text-white transition-colors"
+                className="absolute end-7 top-1/2 -translate-y-1/2 text-gray-500 hover:text-white transition-colors"
               >
                 <X size={16} aria-hidden="true" />
               </button>
@@ -2228,7 +2228,7 @@ export default function CalendarScreen({
                                     : "bg-gray-800/50 border-gray-700/50 text-gray-300 hover:text-white"
                                 }`}
                               >
-                                <span className="inline-block w-2 h-2 rounded-full mr-1.5 align-middle" style={{ backgroundColor: lbl.color }} />
+                                <span className="inline-block w-2 h-2 rounded-full me-1.5 align-middle" style={{ backgroundColor: lbl.color }} />
                                 {lbl.name}
                               </button>
                             );
@@ -2285,7 +2285,7 @@ export default function CalendarScreen({
                           resetSearchFilters();
                           setCalSearchFiltersOpen(false);
                         }}
-                        className="w-full flex items-center gap-3 p-2.5 bg-gray-800/50 rounded-xl hover:bg-gray-800 transition-colors text-left">
+                        className="w-full flex items-center gap-3 p-2.5 bg-gray-800/50 rounded-xl hover:bg-gray-800 transition-colors text-start">
                         <div className={`w-2 h-8 rounded-full bg-${ev.color}-500 shrink-0`} />
                         <div className="flex-1 min-w-0">
                           <div className="text-sm font-medium truncate">{ev.title}</div>
@@ -2344,7 +2344,7 @@ export default function CalendarScreen({
             <>
             {/* Invisible backdrop to close menu on outside click */}
             <div className="fixed inset-0 z-40" onClick={() => setShowDaysTabMenu(false)} />
-            <div className="absolute top-full left-0 mt-1 bg-gray-800 rounded-xl shadow-2xl border border-gray-700 p-2 z-50 min-w-[200px]">
+            <div className="absolute top-full start-0 mt-1 bg-gray-800 rounded-xl shadow-2xl border border-gray-700 p-2 z-50 min-w-[200px]">
               {/* Day count selection */}
               <div className="text-[10px] font-bold text-gray-500 uppercase px-2 pb-1">{t('calendar.daysCount')}</div>
               <div className="flex flex-wrap gap-1 px-1 pb-2">
@@ -2528,7 +2528,7 @@ export default function CalendarScreen({
                 {/* Platzhalter mit voller Höhe, damit die Scrollbar das gesamte Jahres-Spektrum abbildet. */}
                 <div style={{ height: totalHeight, position: "relative" }}>
                   <div
-                    className="grid grid-cols-4 gap-1.5 absolute left-0 right-0"
+                    className="grid grid-cols-4 gap-1.5 absolute start-0 end-0"
                     style={{ top: firstRow * YEAR_PICKER_ROW_H }}
                   >
                     {visibleYears.map((y) => (
@@ -2699,19 +2699,19 @@ export default function CalendarScreen({
           <div className="flex flex-col gap-2">
             <button
               onClick={() => applyDragMoveWithScope('one')}
-              className="w-full min-h-[44px] py-3 rounded-xl bg-gray-800 hover:bg-gray-700 text-white text-sm font-bold transition-colors text-left px-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+              className="w-full min-h-[44px] py-3 rounded-xl bg-gray-800 hover:bg-gray-700 text-white text-sm font-bold transition-colors text-start px-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
             >
               {t('calendar.recurScopeOne')}
             </button>
             <button
               onClick={() => applyDragMoveWithScope('future')}
-              className="w-full min-h-[44px] py-3 rounded-xl bg-gray-800 hover:bg-gray-700 text-white text-sm font-bold transition-colors text-left px-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+              className="w-full min-h-[44px] py-3 rounded-xl bg-gray-800 hover:bg-gray-700 text-white text-sm font-bold transition-colors text-start px-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
             >
               {t('calendar.recurScopeFuture')}
             </button>
             <button
               onClick={() => applyDragMoveWithScope('all')}
-              className="w-full min-h-[44px] py-3 rounded-xl bg-gray-800 hover:bg-gray-700 text-white text-sm font-bold transition-colors text-left px-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+              className="w-full min-h-[44px] py-3 rounded-xl bg-gray-800 hover:bg-gray-700 text-white text-sm font-bold transition-colors text-start px-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
             >
               {t('calendar.recurScopeAll')}
             </button>
@@ -3138,7 +3138,7 @@ function DroppableDayColumn({
     <div
       ref={setNodeRef}
       data-day-col={dateStr}
-      className={`flex-1 min-w-0 border-r border-gray-800/40 last:border-r-0 min-h-0 transition-colors ${
+      className={`flex-1 min-w-0 border-e border-gray-800/40 last:border-e-0 min-h-0 transition-colors ${
         dragOverActive ? (isToday ? "bg-blue-500/10" : "bg-blue-500/8") : ""
       }`}
     >
@@ -3206,7 +3206,7 @@ function DaysView({
               const ds = toDateStr(d);
               const dayBds = birthdaysMap.get(ds) ?? [];
               return (
-                <div key={ds} className="flex-1 min-w-0 px-0.5 py-0.5 border-r border-gray-800/40 last:border-r-0">
+                <div key={ds} className="flex-1 min-w-0 px-0.5 py-0.5 border-e border-gray-800/40 last:border-e-0">
                   {dayBds.map((bd) => {
                     const age = bd.year ? (d.getFullYear() - bd.year) : null;
                     const pill = birthdayPillStyle(bd.color);
@@ -3215,7 +3215,7 @@ function DaysView({
                         key={bd.id}
                         type="button"
                         onClick={() => onSelectBirthday(bd)}
-                        className={`w-full text-left px-1.5 py-0.5 rounded text-[10px] font-semibold border truncate mb-0.5 cursor-pointer hover:brightness-125 ${pill.className}`}
+                        className={`w-full text-start px-1.5 py-0.5 rounded text-[10px] font-semibold border truncate mb-0.5 cursor-pointer hover:brightness-125 ${pill.className}`}
                         style={pill.style}
                       >
                         {bd.name}{age !== null ? ` (${age})` : ''}
@@ -3235,7 +3235,7 @@ function DaysView({
               const ds = toDateStr(d);
               const allDay = (eventsMap.get(ds) ?? []).filter((e) => e.duration === "allday");
               return (
-                <div key={ds} className="flex-1 min-w-0 px-0.5 py-0.5 border-r border-gray-800/40 last:border-r-0">
+                <div key={ds} className="flex-1 min-w-0 px-0.5 py-0.5 border-e border-gray-800/40 last:border-e-0">
                   {allDay.map((ev) => {
                     const isRoomTask = isRoomTaskEventId(ev.id);
                     const childParsed = parseRoomTaskChildEventId(ev.id);
@@ -3244,7 +3244,7 @@ function DaysView({
                       <button
                         key={ev.id}
                         onClick={() => onSelectEvent(ev)}
-                        className={`w-full text-left px-1.5 py-0.5 rounded text-[10px] font-semibold text-white truncate ${colorBgClass(ev.color)} mb-0.5 flex items-center gap-1 min-w-0`}
+                        className={`w-full text-start px-1.5 py-0.5 rounded text-[10px] font-semibold text-white truncate ${colorBgClass(ev.color)} mb-0.5 flex items-center gap-1 min-w-0`}
                         style={colorStyle(ev.color)}
                         title={childName ? t('calendar.roomTaskChildTitle', { name: childName, title: ev.title }) : undefined}
                       >
@@ -3323,7 +3323,7 @@ function DayEventList({ events, label, onSelect }: { events: CalendarEvent[]; la
           <button
             key={ev.id}
             onClick={() => onSelect(ev)}
-            className="w-full flex items-center gap-3 p-3 rounded-xl bg-gray-800 hover:bg-gray-750 transition-colors text-left"
+            className="w-full flex items-center gap-3 p-3 rounded-xl bg-gray-800 hover:bg-gray-750 transition-colors text-start"
           >
             <div className={`w-1 h-10 rounded-full ${colorBgClass(ev.color)}`} style={colorStyle(ev.color)} />
             <div className="flex-1 min-w-0">
@@ -3874,19 +3874,19 @@ function EventFormModal({
           <div className="flex flex-col gap-2">
             <button
               onClick={() => { setRecurrenceScope('one'); if (instanceDate) setDate(instanceDate); }}
-              className="w-full py-3 rounded-xl bg-gray-800 hover:bg-gray-700 text-white text-sm font-bold transition-colors text-left px-4"
+              className="w-full py-3 rounded-xl bg-gray-800 hover:bg-gray-700 text-white text-sm font-bold transition-colors text-start px-4"
             >
               {t('calendar.recurScopeOne')}
             </button>
             <button
               onClick={() => { setRecurrenceScope('future'); if (instanceDate) setDate(instanceDate); }}
-              className="w-full py-3 rounded-xl bg-gray-800 hover:bg-gray-700 text-white text-sm font-bold transition-colors text-left px-4"
+              className="w-full py-3 rounded-xl bg-gray-800 hover:bg-gray-700 text-white text-sm font-bold transition-colors text-start px-4"
             >
               {t('calendar.recurScopeFuture')}
             </button>
             <button
               onClick={() => { setRecurrenceScope('all'); if (initial?.date) setDate(initial.date); }}
-              className="w-full py-3 rounded-xl bg-gray-800 hover:bg-gray-700 text-white text-sm font-bold transition-colors text-left px-4"
+              className="w-full py-3 rounded-xl bg-gray-800 hover:bg-gray-700 text-white text-sm font-bold transition-colors text-start px-4"
             >
               {t('calendar.recurScopeAll')}
             </button>
@@ -3975,13 +3975,13 @@ function EventFormModal({
                 onClick={() => setShowEndDropdown((p) => !p)}
                 aria-label="Dauer wählen"
                 aria-expanded={showEndDropdown}
-                className="ml-1 p-2 rounded-lg text-gray-400 hover:text-white hover:bg-gray-700 shrink-0"
+                className="ms-1 p-2 rounded-lg text-gray-400 hover:text-white hover:bg-gray-700 shrink-0"
               >
                 <ChevronDown size={14} aria-hidden="true" />
               </button>
             </div>
             {showEndDropdown && (
-              <div className="absolute z-50 top-full left-0 right-0 mt-1 bg-gray-800 border border-gray-700 rounded-xl shadow-xl overflow-hidden">
+              <div className="absolute z-50 top-full start-0 end-0 mt-1 bg-gray-800 border border-gray-700 rounded-xl shadow-xl overflow-hidden">
                 {[
                   { dur: "15min" as const, label: "+15 Min", mins: 15 },
                   { dur: "30min" as const, label: "+30 Min", mins: 30 },
@@ -3996,7 +3996,7 @@ function EventFormModal({
                       setCustomEndTimeInput("");
                       setShowEndDropdown(false);
                     }}
-                    className={`w-full px-3 py-2 text-sm text-left hover:bg-gray-700 flex items-center justify-between ${
+                    className={`w-full px-3 py-2 text-sm text-start hover:bg-gray-700 flex items-center justify-between ${
                       duration === opt.dur ? "text-blue-400 font-bold" : "text-gray-300"
                     }`}
                   >
@@ -4011,7 +4011,7 @@ function EventFormModal({
                     setCustomEndTimeInput("");
                     setShowEndDropdown(false);
                   }}
-                  className={`w-full px-3 py-2 text-sm text-left hover:bg-gray-700 ${
+                  className={`w-full px-3 py-2 text-sm text-start hover:bg-gray-700 ${
                     duration === "allday" ? "text-blue-400 font-bold" : "text-gray-300"
                   }`}
                 >
@@ -4184,7 +4184,7 @@ function EventFormModal({
                 title="Colorpicker"
               />
               {color.startsWith("#") && (
-                <div className="absolute -top-1 -right-1 w-3 h-3 bg-blue-500 rounded-full border border-gray-900" />
+                <div className="absolute -top-1 -end-1 w-3 h-3 bg-blue-500 rounded-full border border-gray-900" />
               )}
             </div>
           </div>
@@ -4219,7 +4219,7 @@ function EventFormModal({
                     <button
                       onClick={(e) => { e.stopPropagation(); handleDeleteLabel(l.id); }}
                       aria-label={t('common.delete')}
-                      className="ml-0.5 text-gray-500 hover:text-red-400"
+                      className="ms-0.5 text-gray-500 hover:text-red-400"
                     >
                       <X size={10} aria-hidden="true" />
                     </button>
@@ -4341,7 +4341,7 @@ function EventFormModal({
                     effective === 'fixed' ? "bg-rose-600 text-white" : "bg-gray-700 text-gray-300 hover:bg-gray-600"
                   }`}
                 >
-                  <Lock size={12} className="inline mr-1" />
+                  <Lock size={12} className="inline me-1" />
                   {t('calendar.priorityFixed')}
                 </button>
                 <button
@@ -4363,14 +4363,14 @@ function EventFormModal({
         <button
           type="button"
           onClick={() => setShielded((s) => !s)}
-          className={`w-full mb-3 px-4 py-3 rounded-xl border text-sm transition-colors flex items-start gap-3 text-left ${
+          className={`w-full mb-3 px-4 py-3 rounded-xl border text-sm transition-colors flex items-start gap-3 text-start ${
             shielded
               ? "bg-purple-600/15 border-purple-500/40 text-purple-200"
               : "bg-gray-800 border-gray-700 text-gray-300 hover:bg-gray-750"
           }`}
         >
           <div className="flex items-center justify-center w-9 h-5 rounded-full shrink-0 mt-0.5 relative" style={{ background: shielded ? "rgba(168,85,247,0.35)" : "#374151" }}>
-            <span className={`absolute top-0.5 w-4 h-4 rounded-full bg-white transition-all ${shielded ? "right-0.5" : "left-0.5"}`} />
+            <span className={`absolute top-0.5 w-4 h-4 rounded-full bg-white transition-all ${shielded ? "end-0.5" : "start-0.5"}`} />
           </div>
           <div className="flex-1 min-w-0">
             <div className="flex items-center gap-1.5 font-bold">
@@ -4941,7 +4941,7 @@ function DndSettingsForm({
             }`}>
               {kindFor(id) === 'list' && <Users size={10} aria-hidden="true" />}
               {labelFor(id)}
-              <button onClick={(e) => { e.stopPropagation(); removeEntry(id); }} aria-label={t('common.delete')} className="hover:text-white ml-0.5">
+              <button onClick={(e) => { e.stopPropagation(); removeEntry(id); }} aria-label={t('common.delete')} className="hover:text-white ms-0.5">
                 <X size={10} aria-hidden="true" />
               </button>
             </span>
@@ -4970,7 +4970,7 @@ function DndSettingsForm({
                   <button
                     key={e.id}
                     onClick={(ev) => { ev.stopPropagation(); toggleEntry(e.id); }}
-                    className={`w-full flex items-center gap-2 px-3 py-2 text-xs text-left transition-colors ${
+                    className={`w-full flex items-center gap-2 px-3 py-2 text-xs text-start transition-colors ${
                       isSelected ? 'bg-purple-600/20 text-purple-300' : 'text-gray-300 hover:bg-gray-800'
                     }`}
                   >
@@ -5132,13 +5132,13 @@ function SortableBlockItem({
           <div>
             <label className="text-xs text-gray-500 mb-1 block">{t('calendar.blockType')}</label>
             <div className="relative">
-              <span className="pointer-events-none absolute left-2 top-1/2 -translate-y-1/2 text-gray-400">
+              <span className="pointer-events-none absolute start-2 top-1/2 -translate-y-1/2 text-gray-400">
                 <BlockTypeIcon type={editBlockType} size={14} />
               </span>
               <select
                 value={editBlockType}
                 onChange={(e) => setEditBlockType(e.target.value as BlockType)}
-                className={`${inputClass} pl-8 appearance-none`}
+                className={`${inputClass} ps-8 appearance-none`}
               >
                 {BLOCK_TYPE_ORDER.map((bt) => (
                   <option key={bt} value={bt}>{t(BLOCK_TYPE_I18N[bt])}</option>
@@ -5163,7 +5163,7 @@ function SortableBlockItem({
                   className="w-7 h-7 rounded-full cursor-pointer border-0 p-0 bg-transparent [&::-webkit-color-swatch-wrapper]:p-0 [&::-webkit-color-swatch]:rounded-full [&::-webkit-color-swatch]:border-0"
                   title="Colorpicker" />
                 {editColor.startsWith("#") && (
-                  <div className="absolute -top-1 -right-1 w-2.5 h-2.5 bg-blue-500 rounded-full border border-gray-900" />
+                  <div className="absolute -top-1 -end-1 w-2.5 h-2.5 bg-blue-500 rounded-full border border-gray-900" />
                 )}
               </div>
             </div>
@@ -5262,7 +5262,7 @@ function SortableBlockItem({
                   <label className="text-sm text-gray-300">{t('calendar.interruptible')}</label>
                   <button onClick={() => setEditInterruptible(!editInterruptible)}
                     className={`w-10 h-6 rounded-full transition-colors relative ${editInterruptible ? "bg-blue-600" : "bg-gray-700"}`}>
-                    <span className={`absolute top-0.5 w-5 h-5 rounded-full bg-white transition-transform ${editInterruptible ? "left-[18px]" : "left-0.5"}`} />
+                    <span className={`absolute top-0.5 w-5 h-5 rounded-full bg-white transition-transform ${editInterruptible ? "start-[18px]" : "start-0.5"}`} />
                   </button>
                 </div>
                 {/* Ausnahmen */}
@@ -5568,13 +5568,13 @@ export function TimeBlockEditor({
           <div>
             <label className="text-xs text-gray-500 mb-1 block">{t('calendar.blockType')}</label>
             <div className="relative">
-              <span className="pointer-events-none absolute left-2 top-1/2 -translate-y-1/2 text-gray-400">
+              <span className="pointer-events-none absolute start-2 top-1/2 -translate-y-1/2 text-gray-400">
                 <BlockTypeIcon type={addBlockType} size={14} />
               </span>
               <select
                 value={addBlockType}
                 onChange={(e) => setAddBlockType(e.target.value as BlockType)}
-                className={`${inputClass} pl-8 appearance-none`}
+                className={`${inputClass} ps-8 appearance-none`}
               >
                 {BLOCK_TYPE_ORDER.map((bt) => (
                   <option key={bt} value={bt}>{t(BLOCK_TYPE_I18N[bt])}</option>
@@ -5599,7 +5599,7 @@ export function TimeBlockEditor({
                   className="w-7 h-7 rounded-full cursor-pointer border-0 p-0 bg-transparent [&::-webkit-color-swatch-wrapper]:p-0 [&::-webkit-color-swatch]:rounded-full [&::-webkit-color-swatch]:border-0"
                   title="Colorpicker" />
                 {addColor.startsWith("#") && (
-                  <div className="absolute -top-1 -right-1 w-2.5 h-2.5 bg-blue-500 rounded-full border border-gray-900" />
+                  <div className="absolute -top-1 -end-1 w-2.5 h-2.5 bg-blue-500 rounded-full border border-gray-900" />
                 )}
               </div>
             </div>
@@ -5698,7 +5698,7 @@ export function TimeBlockEditor({
                   <label className="text-sm text-gray-300">{t('calendar.interruptible')}</label>
                   <button onClick={() => setAddInterruptible(!addInterruptible)}
                     className={`w-10 h-6 rounded-full transition-colors relative ${addInterruptible ? "bg-blue-600" : "bg-gray-700"}`}>
-                    <span className={`absolute top-0.5 w-5 h-5 rounded-full bg-white transition-transform ${addInterruptible ? "left-[18px]" : "left-0.5"}`} />
+                    <span className={`absolute top-0.5 w-5 h-5 rounded-full bg-white transition-transform ${addInterruptible ? "start-[18px]" : "start-0.5"}`} />
                   </button>
                 </div>
                 {/* Ausnahmen */}
@@ -6020,7 +6020,7 @@ function BirthdayInlineForm({
               className="w-9 h-9 rounded-full cursor-pointer border-2 border-gray-700"
             />
             {color.startsWith('#') && (
-              <div className="absolute -top-1 -right-1 w-3 h-3 bg-blue-500 rounded-full border border-gray-900" />
+              <div className="absolute -top-1 -end-1 w-3 h-3 bg-blue-500 rounded-full border border-gray-900" />
             )}
           </div>
         </div>
@@ -6198,7 +6198,7 @@ function BirthdayImportPanel({
                 <button
                   key={contact.id}
                   onClick={() => toggleContact(contact.id)}
-                  className={`w-full flex items-center gap-3 p-3 rounded-xl transition-colors text-left ${
+                  className={`w-full flex items-center gap-3 p-3 rounded-xl transition-colors text-start ${
                     selected ? 'bg-pink-600/20 ring-1 ring-pink-500' : 'bg-gray-800 hover:bg-gray-750'
                   }`}
                 >
@@ -6278,7 +6278,7 @@ function BirthdayManagerSheet({
         <div className="min-w-0 flex-1">
           <div className="text-sm font-bold truncate">{bd.name}</div>
           <div className="text-xs text-gray-400 truncate tabular-nums">
-            {dateLabel}{ageInfo && <span className="ml-2">· {ageInfo}</span>}
+            {dateLabel}{ageInfo && <span className="ms-2">· {ageInfo}</span>}
           </div>
         </div>
       </div>

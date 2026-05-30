@@ -97,7 +97,7 @@ export default function AppHeader({
             size="icon"
             onClick={onBack}
             aria-label={t("common.back")}
-            className="-ml-2"
+            className="-ms-2"
           >
             <ArrowLeft size={22} aria-hidden="true" />
           </Button>
@@ -178,7 +178,7 @@ export default function AppHeader({
 
           <DropdownMenu.Portal>
             <DropdownMenu.Content
-              className="min-w-[220px] bg-gray-800 rounded-xl shadow-2xl p-2 border border-gray-700 z-50 mr-4"
+              className="min-w-[220px] bg-gray-800 rounded-xl shadow-2xl p-2 border border-gray-700 z-50 me-4"
               sideOffset={8}
               align="end"
             >

@@ -135,7 +135,7 @@ export default function SettingsScreen({ onBack, onResetAccount, onFskUpdated, o
       {searchOpen && (
         <div className="px-3 py-2 bg-gray-900 border-b border-gray-800">
           <div className="relative max-w-lg mx-auto">
-            <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-500 pointer-events-none" />
+            <Search size={16} className="absolute start-3 top-1/2 -translate-y-1/2 text-gray-500 pointer-events-none" />
             <input
               type="search"
               autoFocus
@@ -143,13 +143,13 @@ export default function SettingsScreen({ onBack, onResetAccount, onFskUpdated, o
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder={t('settings.searchPlaceholder')}
               aria-label={t('settings.searchPlaceholder')}
-              className="w-full bg-gray-800/80 border border-gray-700 rounded-xl pl-9 pr-9 py-2 text-sm text-white placeholder-gray-500 focus:outline-none focus:border-blue-500 focus-visible:ring-2 focus-visible:ring-blue-500 transition-all"
+              className="w-full bg-gray-800/80 border border-gray-700 rounded-xl ps-9 pe-9 py-2 text-sm text-white placeholder-gray-500 focus:outline-none focus:border-blue-500 focus-visible:ring-2 focus-visible:ring-blue-500 transition-all"
             />
             {searchQuery && (
               <button
                 onClick={() => setSearchQuery("")}
                 aria-label={t('common.clear') || 'Leeren'}
-                className="absolute right-2 top-1/2 -translate-y-1/2 p-1 text-gray-500 hover:text-white hover:bg-white/10 rounded-full transition-colors"
+                className="absolute end-2 top-1/2 -translate-y-1/2 p-1 text-gray-500 hover:text-white hover:bg-white/10 rounded-full transition-colors"
               >
                 <X size={14} aria-hidden="true" />
               </button>

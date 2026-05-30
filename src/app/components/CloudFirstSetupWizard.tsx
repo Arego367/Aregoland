@@ -286,7 +286,7 @@ function PathButton({ icon, title, hint, onClick, disabled, comingSoon, comingSo
       type="button"
       onClick={onClick}
       disabled={disabled}
-      className="flex items-start gap-3 px-4 py-4 bg-gray-900 hover:bg-gray-700 border border-gray-700 hover:border-gray-600 text-left rounded-xl focus-visible:ring-2 focus-visible:ring-blue-500 focus:outline-none disabled:opacity-40 disabled:cursor-not-allowed min-h-[44px]"
+      className="flex items-start gap-3 px-4 py-4 bg-gray-900 hover:bg-gray-700 border border-gray-700 hover:border-gray-600 text-start rounded-xl focus-visible:ring-2 focus-visible:ring-blue-500 focus:outline-none disabled:opacity-40 disabled:cursor-not-allowed min-h-[44px]"
     >
       <span className="shrink-0 mt-0.5">{icon}</span>
       <span className="flex-1 min-w-0">
@@ -315,7 +315,7 @@ function PlatformButton({ title, onClick }: {
       className="flex items-center gap-3 px-4 py-3 bg-gray-900 hover:bg-gray-700 border border-gray-700 text-white rounded-lg focus-visible:ring-2 focus-visible:ring-blue-500 focus:outline-none min-h-[44px]"
     >
       <Monitor size={18} aria-hidden="true" className="text-teal-400" />
-      <span className="flex-1 text-left">{title}</span>
+      <span className="flex-1 text-start">{title}</span>
       <ExternalLink size={16} aria-hidden="true" className="text-gray-500" />
     </button>
   );

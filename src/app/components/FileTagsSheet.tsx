@@ -212,7 +212,7 @@ export default function FileTagsSheet(props: FileTagsSheetProps): JSX.Element {
               >
                 {tags.map((tag, idx) => (
                   <li key={`${idx}-${tag}`}>
-                    <span className="inline-flex items-center gap-2 rounded-full border border-teal-500/30 bg-teal-500/10 py-1 pl-3 pr-1 text-sm text-teal-100">
+                    <span className="inline-flex items-center gap-2 rounded-full border border-teal-500/30 bg-teal-500/10 py-1 ps-3 pe-1 text-sm text-teal-100">
                       <span>{tag}</span>
                       <button
                         type="button"

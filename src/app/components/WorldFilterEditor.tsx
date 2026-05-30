@@ -242,7 +242,7 @@ export default function WorldFilterEditor({
               <div className="relative">
                 <Search
                   size={16}
-                  className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-500 pointer-events-none"
+                  className="absolute start-3 top-1/2 -translate-y-1/2 text-gray-500 pointer-events-none"
                   aria-hidden="true"
                 />
                 <input
@@ -250,7 +250,7 @@ export default function WorldFilterEditor({
                   value={showQuery}
                   onChange={(e) => setShowQuery(e.target.value)}
                   placeholder={t("world.fieldShowsSearch")}
-                  className="w-full bg-gray-800 border border-gray-700 rounded-xl pl-9 pr-3 py-3 text-white placeholder-gray-500 focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500"
+                  className="w-full bg-gray-800 border border-gray-700 rounded-xl ps-9 pe-3 py-3 text-white placeholder-gray-500 focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500"
                 />
               </div>
               {showQuery.length > 0 ? (
@@ -268,14 +268,14 @@ export default function WorldFilterEditor({
                             update("shows", toggleInList(draft.shows, s.id))
                           }
                           aria-pressed={active}
-                          className={`w-full text-left min-h-[44px] px-3 rounded-xl text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${
+                          className={`w-full text-start min-h-[44px] px-3 rounded-xl text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${
                             active
                               ? "bg-blue-600 text-white"
                               : "bg-gray-800 text-gray-300 hover:bg-gray-700"
                           }`}
                         >
                           {s.name}
-                          <span className="ml-2 text-xs text-gray-400">
+                          <span className="ms-2 text-xs text-gray-400">
                             {broadcasters.find((b) => b.id === s.broadcaster)?.name}
                           </span>
                         </button>
@@ -478,7 +478,7 @@ export default function WorldFilterEditor({
                 <Trash2 size={18} aria-hidden="true" />
               </Button>
             )}
-            <div className="ml-auto flex gap-2">
+            <div className="ms-auto flex gap-2">
               <Button variant="secondary" onClick={onClose}>
                 {t("common.cancel")}
               </Button>

@@ -136,7 +136,7 @@ const SECTIONS: Section[] = [
         <p className="text-sm text-gray-300 leading-relaxed mb-2">
           Du hast nach DSGVO insbesondere folgende Rechte:
         </p>
-        <ul className="text-sm text-gray-300 leading-relaxed list-disc pl-5 mb-2 space-y-1">
+        <ul className="text-sm text-gray-300 leading-relaxed list-disc ps-5 mb-2 space-y-1">
           <li>Recht auf Auskunft (Art. 15 DSGVO)</li>
           <li>Recht auf Berichtigung (Art. 16 DSGVO)</li>
           <li>Recht auf Löschung (Art. 17 DSGVO)</li>

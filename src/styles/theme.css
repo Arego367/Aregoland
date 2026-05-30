@@ -220,6 +220,28 @@ html.light {
   }
 }
 
+/* RTL-fähiger Dropdown-Pfeil für native <select> mit appearance-none. Logisches
+   padding-inline-end; background-position kennt keine logische Variante, daher
+   Spiegelung über [dir="rtl"], damit der Pfeil im Arabischen links steht. */
+.select-chevron {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='10' viewBox='0 0 24 24' fill='none' stroke='%236b7280' stroke-width='2'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 8px center;
+  padding-inline-end: 24px;
+}
+[dir="rtl"] .select-chevron {
+  background-position: left 8px center;
+}
+.select-chevron-lg {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%236b7280' stroke-width='2'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 12px center;
+  padding-inline-end: 32px;
+}
+[dir="rtl"] .select-chevron-lg {
+  background-position: left 12px center;
+}
+
 /* EAA/WCAG 2.3.3: prefers-reduced-motion respektieren. Dauern auf nahe Null
    statt komplett entfernen — so feuert `transitionend` weiter, aber es gibt
    keine wahrnehmbare Bewegung. App-weit für alle Animationen/Übergänge. */

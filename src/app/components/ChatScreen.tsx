@@ -212,11 +212,11 @@ function AudioMessage({ src, isMine }: { src: string; isMine: boolean }) {
         onEnded={() => { setPlaying(false); setProgress(0); }}
       />
       <button onClick={toggle} aria-label={playing ? 'Pause' : 'Abspielen'} className={`p-1.5 rounded-full shrink-0 ${isMine ? 'bg-blue-500/30 text-white' : 'bg-gray-600/50 text-gray-200'}`}>
-        {playing ? <Pause size={16} aria-hidden="true" /> : <Play size={16} className="ml-0.5" aria-hidden="true" />}
+        {playing ? <Pause size={16} aria-hidden="true" /> : <Play size={16} className="ms-0.5" aria-hidden="true" />}
       </button>
       <div className="flex-1 flex flex-col gap-1">
         <div className="relative h-1.5 rounded-full bg-white/15 cursor-pointer" onClick={seek}>
-          <div className="absolute inset-y-0 left-0 rounded-full bg-white/60 transition-[width]" style={{ width: `${progress * 100}%` }} />
+          <div className="absolute inset-y-0 start-0 rounded-full bg-white/60 transition-[width]" style={{ width: `${progress * 100}%` }} />
         </div>
         <span className="text-[10px] opacity-60">{playing ? fmt(audioRef.current?.currentTime ?? 0) : fmt(duration)}</span>
       </div>
@@ -943,13 +943,13 @@ export default function ChatScreen({
       {/* Header */}
       <header className="px-4 py-3 flex items-center justify-between bg-gray-900/95 backdrop-blur-md sticky top-0 z-20 border-b border-gray-800">
         <div className="flex items-center gap-3">
-          <Button variant="ghost" size="icon" onClick={onBack} className="-ml-2 text-gray-400" aria-label={t("common.back")}>
+          <Button variant="ghost" size="icon" onClick={onBack} className="-ms-2 text-gray-400" aria-label={t("common.back")}>
             <ArrowLeft size={24} aria-hidden="true" />
           </Button>
 
           <button
             type="button"
-            className="flex items-center gap-3 cursor-pointer hover:bg-white/5 p-1 rounded-lg transition-colors pr-2 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+            className="flex items-center gap-3 cursor-pointer hover:bg-white/5 p-1 rounded-lg transition-colors pe-2 text-start focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
             aria-label={isGroup ? t('chat.openGroupProfile', { defaultValue: 'Gruppen-Profil öffnen' }) : t('chat.openContactDetail', { defaultValue: 'Kontakt-Details öffnen' })}
             onClick={() => {
               if (isGroup && onOpenGroupProfile) onOpenGroupProfile(chatId);
@@ -1018,7 +1018,7 @@ export default function ChatScreen({
               <Button variant="ghost" size="icon" className="text-gray-400" aria-label={t("common.more")}><MoreVertical size={20} aria-hidden="true" /></Button>
             </DropdownMenu.Trigger>
             <DropdownMenu.Portal>
-              <DropdownMenu.Content className="min-w-[200px] bg-gray-800 rounded-xl shadow-xl p-1.5 border border-gray-700 data-[side=bottom]:animate-slideUpAndFade z-50 mr-2" sideOffset={5} align="end">
+              <DropdownMenu.Content className="min-w-[200px] bg-gray-800 rounded-xl shadow-xl p-1.5 border border-gray-700 data-[side=bottom]:animate-slideUpAndFade z-50 me-2" sideOffset={5} align="end">
                 <DropdownMenu.Item onSelect={() => { setShowSearch(true); setTimeout(() => searchInputRef.current?.focus(), 100); }} className="flex items-center gap-3 px-3 py-2.5 text-sm text-gray-200 rounded-lg hover:bg-gray-700 outline-none cursor-pointer"><Search size={16} className="text-gray-400" /><span>Suchen</span></DropdownMenu.Item>
                 <DropdownMenu.Item onSelect={() => setShowMediaGallery(true)} className="flex items-center gap-3 px-3 py-2.5 text-sm text-gray-200 rounded-lg hover:bg-gray-700 outline-none cursor-pointer"><FolderOpen size={16} className="text-gray-400" /><span>Medien und Dokumente</span></DropdownMenu.Item>
                 <DropdownMenu.Item onSelect={() => setShowBgPicker((v) => !v)} className="flex items-center gap-3 px-3 py-2.5 text-sm text-gray-200 rounded-lg hover:bg-gray-700 outline-none cursor-pointer"><Palette size={16} className="text-gray-400" /><span>Hintergrund ändern</span></DropdownMenu.Item>
@@ -1086,7 +1086,7 @@ export default function ChatScreen({
                   title={bg.label}
                 />
               ))}
-              <button onClick={() => setShowBgPicker(false)} className="ml-auto p-1 text-gray-400 hover:text-white" aria-label={t("common.close")}><X size={16} aria-hidden="true" /></button>
+              <button onClick={() => setShowBgPicker(false)} className="ms-auto p-1 text-gray-400 hover:text-white" aria-label={t("common.close")}><X size={16} aria-hidden="true" /></button>
             </div>
           </motion.div>
         )}
@@ -1204,7 +1204,7 @@ export default function ChatScreen({
                   type="button"
                   disabled={!clickable}
                   onClick={() => onOpenTaskDiscussion?.(msg.relatedTaskId!, msg.id)}
-                  className={`max-w-[85%] flex items-start gap-2 px-3 py-2 rounded-xl border text-left transition-colors ${
+                  className={`max-w-[85%] flex items-start gap-2 px-3 py-2 rounded-xl border text-start transition-colors ${
                     isMe
                       ? 'bg-blue-900/40 border-blue-700/60 hover:bg-blue-900/60'
                       : 'bg-gray-800/70 border-gray-700 hover:bg-gray-800'
@@ -1230,7 +1230,7 @@ export default function ChatScreen({
           <div key={msg.id} data-msg-id={msg.id} className={`flex ${msg.sender === "me" ? "justify-end" : "justify-start"} transition-all ${highlightedMsgId === msg.id ? "ring-2 ring-yellow-400 rounded-2xl" : ""}`}>
             <ContextMenu.Root>
               <ContextMenu.Trigger asChild>
-                <div className={`max-w-[75%] min-w-0 rounded-2xl px-4 py-2 shadow-sm relative group cursor-pointer overflow-hidden ${msg.sender === "me" ? "bg-blue-600 text-white rounded-tr-none" : "bg-gray-800 text-gray-100 rounded-tl-none border border-gray-700"}`}>
+                <div className={`max-w-[75%] min-w-0 rounded-2xl px-4 py-2 shadow-sm relative group cursor-pointer overflow-hidden ${msg.sender === "me" ? "bg-blue-600 text-white rounded-se-none" : "bg-gray-800 text-gray-100 rounded-ss-none border border-gray-700"}`}>
                   {/* 1188: Sender-Label über them-Bubbles im Gruppen-Chat. */}
                   {isGroup && msg.sender === 'them' && msg.senderLabel && (
                     <p className="text-[11px] font-semibold text-blue-300 mb-1 truncate">
@@ -1238,7 +1238,7 @@ export default function ChatScreen({
                     </p>
                   )}
                   {msg.replyTo && (
-                    <div className={`mb-2 rounded-lg p-2 text-xs border-l-4 ${msg.sender === "me" ? "bg-blue-700/50 border-blue-300" : "bg-gray-700/50 border-gray-500"}`}>
+                    <div className={`mb-2 rounded-lg p-2 text-xs border-s-4 ${msg.sender === "me" ? "bg-blue-700/50 border-blue-300" : "bg-gray-700/50 border-gray-500"}`}>
                       <p className="font-bold opacity-80 mb-0.5">{msg.replyTo.sender}</p>
                       <p className="line-clamp-1 opacity-70">{msg.replyTo.text}</p>
                     </div>
@@ -1282,7 +1282,7 @@ export default function ChatScreen({
                     </p>
                   )}
                   <div className={`flex items-center justify-end gap-1 mt-1 ${msg.sender === "me" ? "text-blue-200" : "text-gray-400"}`}>
-                    {msg.isEdited && <span className="text-[10px] italic opacity-80 mr-1">bearbeitet</span>}
+                    {msg.isEdited && <span className="text-[10px] italic opacity-80 me-1">bearbeitet</span>}
                     <span className="text-[10px]">{msg.timestamp}</span>
                     {msg.sender === "me" && (
                       <span title={
@@ -1310,10 +1310,10 @@ export default function ChatScreen({
                   <ContextMenu.Sub>
                     <ContextMenu.SubTrigger className="flex items-center justify-between gap-2 px-2 py-2 text-sm text-red-400 rounded-lg hover:bg-red-500/10 outline-none cursor-pointer data-[state=open]:bg-red-500/10">
                       <div className="flex items-center gap-2"><Trash2 size={16} /><span>Löschen</span></div>
-                      <span className="ml-auto text-xs opacity-50">▶</span>
+                      <span className="ms-auto text-xs opacity-50">▶</span>
                     </ContextMenu.SubTrigger>
                     <ContextMenu.Portal>
-                      <ContextMenu.SubContent className="min-w-[160px] bg-gray-800 rounded-xl shadow-xl p-1.5 border border-gray-700 animate-in fade-in zoom-in-95 duration-200 ml-1" sideOffset={2} alignOffset={-5}>
+                      <ContextMenu.SubContent className="min-w-[160px] bg-gray-800 rounded-xl shadow-xl p-1.5 border border-gray-700 animate-in fade-in zoom-in-95 duration-200 ms-1" sideOffset={2} alignOffset={-5}>
                         <ContextMenu.Item onSelect={() => handleDeleteMessage(msg.id)} className="flex items-center gap-2 px-2 py-2 text-sm text-red-400 rounded-lg hover:bg-red-500/10 outline-none cursor-pointer"><span>Für mich löschen</span></ContextMenu.Item>
                         <ContextMenu.Item onSelect={() => handleDeleteForBoth(msg.id)} className="flex items-center gap-2 px-2 py-2 text-sm text-red-400 rounded-lg hover:bg-red-500/10 outline-none cursor-pointer"><span>Für beide löschen</span></ContextMenu.Item>
                       </ContextMenu.SubContent>
@@ -1346,7 +1346,7 @@ export default function ChatScreen({
             <motion.div initial={{ height: 0, opacity: 0 }} animate={{ height: "auto", opacity: 1 }} exit={{ height: 0, opacity: 0 }} className="bg-gray-800/50 backdrop-blur-md border-b border-gray-700 px-4 py-2 flex items-center justify-between">
               <div className="flex items-start gap-3 overflow-hidden">
                 <Reply size={20} className="text-blue-400 mt-1 shrink-0" />
-                <div className="border-l-2 border-blue-500 pl-3">
+                <div className="border-s-2 border-blue-500 ps-3">
                   <p className="text-blue-400 text-xs font-bold mb-0.5">Antwort an {replyTo.sender === "me" ? "Dich" : chatName}</p>
                   <p className="text-gray-300 text-sm line-clamp-1">{replyTo.text}</p>
                 </div>
@@ -1371,7 +1371,7 @@ export default function ChatScreen({
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0, y: 20 }}
               transition={{ duration: 0.15 }}
-              className="absolute bottom-20 left-2 right-2 z-30 flex justify-center"
+              className="absolute bottom-20 start-2 end-2 z-30 flex justify-center"
             >
               <Picker
                 data={data}
@@ -1413,7 +1413,7 @@ export default function ChatScreen({
                 className="shadow-lg animate-pulse"
                 aria-label={t("chat.stopRecording")}
               >
-                <Send size={20} className="ml-0.5" aria-hidden="true" />
+                <Send size={20} className="ms-0.5" aria-hidden="true" />
               </Button>
             </>
           ) : (
@@ -1425,7 +1425,7 @@ export default function ChatScreen({
                 <button
                   onClick={() => setShowEmojiPicker((v) => !v)}
                   aria-label="Emoji einfügen"
-                  className={`pl-3 pr-2 transition-colors ${showEmojiPicker ? 'text-yellow-400' : 'text-gray-400 hover:text-yellow-400'}`}
+                  className={`ps-3 pe-2 transition-colors ${showEmojiPicker ? 'text-yellow-400' : 'text-gray-400 hover:text-yellow-400'}`}
                 >
                   <Smile size={24} aria-hidden="true" />
                 </button>
@@ -1440,7 +1440,7 @@ export default function ChatScreen({
                   rows={1}
                   style={{ minHeight: "24px" }}
                 />
-                <div className="pr-2" />
+                <div className="pe-2" />
               </div>
 
               {inputText.trim() ? (
@@ -1450,7 +1450,7 @@ export default function ChatScreen({
                   className="shadow-lg transform hover:scale-105 active:scale-95"
                   aria-label={editingMessageId ? t("common.save") : t("chat.send")}
                 >
-                  {editingMessageId ? <Check size={20} aria-hidden="true" /> : <Send size={20} className="ml-0.5" aria-hidden="true" />}
+                  {editingMessageId ? <Check size={20} aria-hidden="true" /> : <Send size={20} className="ms-0.5" aria-hidden="true" />}
                 </Button>
               ) : (
                 <Button
@@ -1546,7 +1546,7 @@ export default function ChatScreen({
           >
             <button
               onClick={closeCamera}
-              className="absolute top-4 right-4 p-2 bg-gray-800/80 rounded-full text-white hover:bg-gray-700 transition-colors z-10"
+              className="absolute top-4 end-4 p-2 bg-gray-800/80 rounded-full text-white hover:bg-gray-700 transition-colors z-10"
               aria-label={t("common.close")}
             >
               <X size={24} aria-hidden="true" />
@@ -1581,7 +1581,7 @@ export default function ChatScreen({
           >
             <button
               onClick={() => setPreviewImage(null)}
-              className="absolute top-4 right-4 p-2 bg-gray-800/80 rounded-full text-white hover:bg-gray-700 transition-colors z-10"
+              className="absolute top-4 end-4 p-2 bg-gray-800/80 rounded-full text-white hover:bg-gray-700 transition-colors z-10"
               aria-label={t("common.close")}
             >
               <X size={24} aria-hidden="true" />
@@ -1590,7 +1590,7 @@ export default function ChatScreen({
               href={previewImage}
               download="bild.png"
               onClick={(e) => e.stopPropagation()}
-              className="absolute top-4 right-16 p-2 bg-gray-800/80 rounded-full text-white hover:bg-gray-700 transition-colors z-10"
+              className="absolute top-4 end-16 p-2 bg-gray-800/80 rounded-full text-white hover:bg-gray-700 transition-colors z-10"
               aria-label="Bild herunterladen"
             >
               <Download size={24} aria-hidden="true" />
@@ -1622,7 +1622,7 @@ function PlusIconWrapper({ onPickFile, onCamera }: { onPickFile?: () => void; on
         </Button>
       </DropdownMenu.Trigger>
       <DropdownMenu.Portal>
-        <DropdownMenu.Content className="min-w-[160px] bg-gray-800 rounded-xl shadow-2xl p-2 border border-gray-700 mb-2 ml-2 data-[side=top]:animate-slideUpAndFade z-50" sideOffset={10} align="start" side="top">
+        <DropdownMenu.Content className="min-w-[160px] bg-gray-800 rounded-xl shadow-2xl p-2 border border-gray-700 mb-2 ms-2 data-[side=top]:animate-slideUpAndFade z-50" sideOffset={10} align="start" side="top">
           <DropdownMenu.Item onSelect={() => onPickFile?.()} className="flex items-center gap-3 px-3 py-2.5 text-sm text-gray-200 rounded-lg hover:bg-gray-700 cursor-pointer outline-none"><div className="p-1.5 bg-purple-500/20 text-purple-400 rounded-lg"><ImageIcon size={18}/></div>Fotos & Videos</DropdownMenu.Item>
           <DropdownMenu.Item onSelect={() => onCamera?.()} className="flex items-center gap-3 px-3 py-2.5 text-sm text-gray-200 rounded-lg hover:bg-gray-700 cursor-pointer outline-none"><div className="p-1.5 bg-blue-500/20 text-blue-400 rounded-lg"><Camera size={18}/></div>Kamera</DropdownMenu.Item>
           <DropdownMenu.Item onSelect={() => onPickFile?.()} className="flex items-center gap-3 px-3 py-2.5 text-sm text-gray-200 rounded-lg hover:bg-gray-700 cursor-pointer outline-none"><div className="p-1.5 bg-indigo-500/20 text-indigo-400 rounded-lg"><FileText size={18}/></div>Dokument</DropdownMenu.Item>

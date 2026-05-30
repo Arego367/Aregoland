@@ -86,7 +86,7 @@ export default function ReportsTab({
             {r.type === "message" && r.preview && (
               <button
                 onClick={() => handleOpenReportTarget(r)}
-                className="block w-full text-left text-xs text-gray-200 bg-gray-900/60 rounded-lg px-2 py-1.5 mb-1 hover:bg-gray-900 transition-colors line-clamp-3"
+                className="block w-full text-start text-xs text-gray-200 bg-gray-900/60 rounded-lg px-2 py-1.5 mb-1 hover:bg-gray-900 transition-colors line-clamp-3"
               >
                 {r.preview}
               </button>

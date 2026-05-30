@@ -33,7 +33,7 @@ export default function MyRoomsTab({ selectedSpace, myAregolandId, setActiveTab,
       <div className="flex items-center gap-2 mb-1 px-1">
         <LayoutGrid size={14} className="text-orange-400" aria-hidden="true" />
         <h3 className="text-xs font-bold text-gray-500 uppercase tracking-wider">{t('spaces.myRoomsTitle')}</h3>
-        <span className="text-[10px] text-gray-600 ml-auto">{moderatedRooms.length} {t('spaces.myRoomsCount')}</span>
+        <span className="text-[10px] text-gray-600 ms-auto">{moderatedRooms.length} {t('spaces.myRoomsCount')}</span>
       </div>
       {moderatedRooms.map(sr => {
         const memberCount = getRoomEffectiveMembers(myRoomsList, sr.id, selectedSpace.members).length;
@@ -42,7 +42,7 @@ export default function MyRoomsTab({ selectedSpace, myAregolandId, setActiveTab,
           <div key={sr.id} className="bg-gray-800/50 rounded-xl border border-orange-500/20 hover:border-orange-500/40 transition-all overflow-hidden">
             <button
               onClick={() => { setActiveTab("chats"); setOpenRoom(sr); }}
-              className="w-full flex items-center gap-3 p-3 text-left"
+              className="w-full flex items-center gap-3 p-3 text-start"
             >
               <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-orange-600 to-red-500 flex items-center justify-center shrink-0">
                 <Layers size={18} className="text-white" aria-hidden="true" />

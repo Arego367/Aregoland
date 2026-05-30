@@ -212,7 +212,7 @@ export default function FskTab({ onBack, t, onFskUpdated, onOpenProfile, onOpenQ
                     saveFsk(updated);
                     onFskUpdated?.();
                     const el = document.createElement('div');
-                    el.className = 'fixed top-4 left-1/2 -translate-x-1/2 z-50 px-5 py-2.5 rounded-xl shadow-2xl text-sm font-medium text-white ' + (serverOk ? 'bg-green-600' : 'bg-orange-600');
+                    el.className = 'fixed top-4 start-1/2 -translate-x-1/2 z-50 px-5 py-2.5 rounded-xl shadow-2xl text-sm font-medium text-white ' + (serverOk ? 'bg-green-600' : 'bg-orange-600');
                     el.textContent = serverOk
                       ? t('settings.fskEudiVerifySuccess', { level })
                       : t('settings.fskEudiVerifyOfflineNote', { level });

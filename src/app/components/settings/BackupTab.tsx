@@ -81,7 +81,7 @@ function BackupMain({ onBack, onOpenView, t, onOpenProfile, onOpenQRCode, onOpen
               >
                 <div className="flex items-center gap-3">
                   <Download size={18} className="text-blue-400" aria-hidden="true" />
-                  <div className="text-left">
+                  <div className="text-start">
                     <span className="text-sm font-medium block">{t('settings.backupExport')}</span>
                     <span className="text-xs text-gray-500">{t('settings.backupExportDesc')}</span>
                   </div>
@@ -96,7 +96,7 @@ function BackupMain({ onBack, onOpenView, t, onOpenProfile, onOpenQRCode, onOpen
               >
                 <div className="flex items-center gap-3">
                   <Upload size={18} className="text-green-400" aria-hidden="true" />
-                  <div className="text-left">
+                  <div className="text-start">
                     <span className="text-sm font-medium block">{t('settings.backupImportTitle')}</span>
                     <span className="text-xs text-gray-500">{t('settings.backupImportDesc')}</span>
                   </div>
@@ -111,7 +111,7 @@ function BackupMain({ onBack, onOpenView, t, onOpenProfile, onOpenQRCode, onOpen
               >
                 <div className="flex items-center gap-3">
                   <ShieldCheck size={18} className="text-blue-400" aria-hidden="true" />
-                  <div className="text-left">
+                  <div className="text-start">
                     <span className="text-sm font-medium block">{t('settings.eudiRecoveryTitle')}</span>
                     <span className="text-xs text-gray-500">{t('settings.eudiRecoveryDesc')}</span>
                   </div>
@@ -128,7 +128,7 @@ function BackupMain({ onBack, onOpenView, t, onOpenProfile, onOpenQRCode, onOpen
               >
                 <div className="flex items-center gap-3">
                   <FileText size={18} className="text-blue-400" aria-hidden="true" />
-                  <div className="text-left">
+                  <div className="text-start">
                     <span className="text-sm font-medium block">{t('settings.gdprExportBtn')}</span>
                     <span className="text-xs text-gray-500">{t('settings.gdprExportDesc')}</span>
                   </div>
@@ -143,7 +143,7 @@ function BackupMain({ onBack, onOpenView, t, onOpenProfile, onOpenQRCode, onOpen
               >
                 <div className="flex items-center gap-3">
                   <RefreshCw size={18} className="text-purple-400" aria-hidden="true" />
-                  <div className="text-left">
+                  <div className="text-start">
                     <span className="text-sm font-medium block">{t('settings.gdprReImport')}</span>
                     <span className="text-xs text-gray-500">{t('settings.gdprReImportDesc')}</span>
                   </div>
@@ -234,7 +234,7 @@ function BackupExportView({ onBack, t, onOpenProfile, onOpenQRCode, onOpenSettin
                     aria-checked={active}
                     onClick={() => { if (ready) setTarget(key); }}
                     disabled={!ready}
-                    className={`w-full flex items-start gap-3 p-4 text-left transition-colors min-h-[44px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${active ? 'bg-blue-600/15' : 'hover:bg-gray-800'} ${!ready ? 'opacity-50 cursor-not-allowed' : ''}`}
+                    className={`w-full flex items-start gap-3 p-4 text-start transition-colors min-h-[44px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${active ? 'bg-blue-600/15' : 'hover:bg-gray-800'} ${!ready ? 'opacity-50 cursor-not-allowed' : ''}`}
                   >
                     <div className={`p-2 rounded-lg shrink-0 ${active ? 'bg-blue-500/20 text-blue-400' : 'bg-gray-700/50 text-gray-400'}`}>
                       <Icon size={18} aria-hidden="true" />
@@ -630,7 +630,7 @@ function EudiRecoveryView({ onBack, t, onOpenProfile, onOpenQRCode, onOpenSettin
                 <button
                   type="button"
                   onClick={() => setUseHardwareKey(v => !v)}
-                  className={`w-full px-3 py-2.5 rounded-xl border transition-colors flex items-start gap-2.5 text-left min-h-[44px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${useHardwareKey ? 'border-green-500/50 bg-green-500/10' : 'border-gray-700 bg-gray-900/40 hover:bg-gray-900/70'}`}
+                  className={`w-full px-3 py-2.5 rounded-xl border transition-colors flex items-start gap-2.5 text-start min-h-[44px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${useHardwareKey ? 'border-green-500/50 bg-green-500/10' : 'border-gray-700 bg-gray-900/40 hover:bg-gray-900/70'}`}
                   aria-pressed={useHardwareKey}
                   disabled={decisionPending}
                 >
@@ -657,13 +657,13 @@ function EudiRecoveryView({ onBack, t, onOpenProfile, onOpenQRCode, onOpenSettin
                     key={device.aregolandId}
                     onClick={() => handleReplaceDevice(device)}
                     disabled={decisionPending}
-                    className="w-full text-left bg-gray-900/60 hover:bg-gray-900 disabled:opacity-40 border border-gray-700/50 rounded-xl px-4 py-3 flex items-center gap-3 min-h-[44px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+                    className="w-full text-start bg-gray-900/60 hover:bg-gray-900 disabled:opacity-40 border border-gray-700/50 rounded-xl px-4 py-3 flex items-center gap-3 min-h-[44px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
                   >
                     <Smartphone size={16} className={device.online ? 'text-green-400' : 'text-gray-500'} aria-hidden="true" />
                     <div className="flex-1 min-w-0">
                       <p className="text-sm text-white truncate">
                         {device.deviceName?.trim() || t('settings.eudiRecoveryDeviceFallback', { suffix: device.aregolandId.slice(-8) })}
-                        {device.isPrimary && <span className="text-xs text-amber-400 ml-2">{t('settings.eudiRecoveryDevicePrimary')}</span>}
+                        {device.isPrimary && <span className="text-xs text-amber-400 ms-2">{t('settings.eudiRecoveryDevicePrimary')}</span>}
                       </p>
                       <p className="text-xs text-gray-500">
                         {device.online
@@ -749,7 +749,7 @@ function GdprImportView({ onBack, t, onOpenProfile, onOpenQRCode, onOpenSettings
                 <span className="text-sm font-medium">{importResult.success ? t('settings.gdprImportSuccess') : t('settings.gdprImportError')}</span>
               </div>
               {importResult.restored.length > 0 && (
-                <ul className="text-xs text-gray-400 space-y-1 pl-6">
+                <ul className="text-xs text-gray-400 space-y-1 ps-6">
                   {importResult.restored.map(key => <li key={key}>{key}</li>)}
                 </ul>
               )}

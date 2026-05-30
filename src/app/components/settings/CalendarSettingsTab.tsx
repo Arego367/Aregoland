@@ -221,7 +221,7 @@ export default function CalendarSettingsTab({ onBack, onOpenProfile, onOpenQRCod
                               <button
                                 type="button"
                                 onClick={() => toggleLayerVisibility(layer.spaceId)}
-                                className="flex-1 flex items-center gap-3 text-left"
+                                className="flex-1 flex items-center gap-3 text-start"
                               >
                                 <span className="text-sm font-medium flex-1 truncate">{layer.spaceName}</span>
                                 <div className={`w-5 h-5 rounded-md border-2 flex items-center justify-center transition-all ${
@@ -254,7 +254,7 @@ export default function CalendarSettingsTab({ onBack, onOpenProfile, onOpenQRCod
                                   <button
                                     type="button"
                                     onClick={() => setLayerColorOverride(layer.spaceId, undefined)}
-                                    className="ml-auto text-xs text-gray-300 hover:text-white px-2 py-1 rounded-md bg-gray-700/60 hover:bg-gray-700 transition-colors"
+                                    className="ms-auto text-xs text-gray-300 hover:text-white px-2 py-1 rounded-md bg-gray-700/60 hover:bg-gray-700 transition-colors"
                                   >
                                     {t('calendar.layerColorReset')}
                                   </button>
@@ -278,7 +278,7 @@ export default function CalendarSettingsTab({ onBack, onOpenProfile, onOpenQRCod
                         >
                           <button onClick={() => toggleSubscriptionVisibility(sub.spaceId)} className="flex items-center gap-3 flex-1 min-w-0">
                             <div className={`w-3 h-3 rounded-full bg-${mapLayerColor(sub.spaceColor)}-500 ${sub.visible ? "" : "opacity-30"}`} />
-                            <span className="text-sm font-medium flex-1 text-left truncate">{sub.spaceName}</span>
+                            <span className="text-sm font-medium flex-1 text-start truncate">{sub.spaceName}</span>
                             <div className={`w-5 h-5 rounded-md border-2 flex items-center justify-center transition-all ${
                               sub.visible ? "bg-blue-600 border-blue-600" : "border-gray-600"
                             }`}>
@@ -408,7 +408,7 @@ function DayCollapseOption({
     <button
       type="button"
       onClick={() => onSelect(value)}
-      className={`w-full text-left p-3 rounded-xl border transition-colors flex items-start gap-3 ${
+      className={`w-full text-start p-3 rounded-xl border transition-colors flex items-start gap-3 ${
         active
           ? "bg-cyan-500/10 border-cyan-400/60"
           : "bg-gray-800/50 border-gray-700/60 hover:bg-gray-800"

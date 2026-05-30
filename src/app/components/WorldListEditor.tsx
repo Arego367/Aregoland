@@ -270,7 +270,7 @@ export default function WorldListEditor({
                 <Trash2 size={18} aria-hidden="true" />
               </Button>
             )}
-            <div className="ml-auto flex gap-2">
+            <div className="ms-auto flex gap-2">
               <Button variant="secondary" onClick={onClose}>
                 {t("common.cancel")}
               </Button>

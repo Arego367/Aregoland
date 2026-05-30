@@ -1549,7 +1549,7 @@ function RoomTaskFormFields({ form, members, onChange, rewardActive }: RoomTaskF
           <span>{t("spaces.roomTasks.fieldProofRequired")}</span>
         </label>
         {form.proofRequired && (
-          <div className="ml-6">
+          <div className="ms-6">
             <div className="text-[11px] text-gray-500 mb-1">
               {t("spaces.roomTasks.fieldProofVisibility")}
             </div>

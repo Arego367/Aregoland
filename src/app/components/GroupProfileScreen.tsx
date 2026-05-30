@@ -146,7 +146,7 @@ export default function GroupProfileScreen({
     return (
       <div className="flex flex-col h-screen w-full bg-gray-900 text-white">
         <header className="px-4 py-3 flex items-center gap-2 bg-gray-900 border-b border-gray-800">
-          <Button variant="ghost" size="icon" onClick={onBack} className="-ml-2 text-gray-400" aria-label={t("common.back")}>
+          <Button variant="ghost" size="icon" onClick={onBack} className="-ms-2 text-gray-400" aria-label={t("common.back")}>
             <ArrowLeft size={22} aria-hidden="true" />
           </Button>
           <h1 className="text-lg font-bold truncate">{t("groupProfile.notFound")}</h1>
@@ -163,7 +163,7 @@ export default function GroupProfileScreen({
     <div className="flex flex-col h-screen w-full bg-gray-900 text-white">
       {/* Header */}
       <header className="px-4 py-3 flex items-center gap-2 bg-gray-900 border-b border-gray-800 sticky top-0 z-10">
-        <Button variant="ghost" size="icon" onClick={onBack} className="-ml-2 text-gray-400" aria-label={t("common.back")}>
+        <Button variant="ghost" size="icon" onClick={onBack} className="-ms-2 text-gray-400" aria-label={t("common.back")}>
           <ArrowLeft size={22} aria-hidden="true" />
         </Button>
         <h1 className="text-lg font-bold truncate flex-1">{t("groupProfile.title")}</h1>
@@ -185,7 +185,7 @@ export default function GroupProfileScreen({
                 <span className="text-3xl font-bold select-none">{getInitials(meta.name)}</span>
               )}
             </div>
-            <span className="absolute -bottom-1 -right-1 w-8 h-8 rounded-full bg-purple-600 border-2 border-gray-900 flex items-center justify-center">
+            <span className="absolute -bottom-1 -end-1 w-8 h-8 rounded-full bg-purple-600 border-2 border-gray-900 flex items-center justify-center">
               <UsersIcon size={16} aria-hidden="true" />
             </span>
           </button>
@@ -284,7 +284,7 @@ export default function GroupProfileScreen({
                   <button
                     onClick={() => { if (!isMe) setDetailMember(m); }}
                     disabled={isMe}
-                    className="flex items-center gap-3 flex-1 min-w-0 text-left disabled:cursor-default"
+                    className="flex items-center gap-3 flex-1 min-w-0 text-start disabled:cursor-default"
                   >
                     <div className="shrink-0 w-10 h-10 rounded-full overflow-hidden bg-gradient-to-br from-blue-600 to-blue-400 flex items-center justify-center">
                       {m.avatar ? (
@@ -360,7 +360,7 @@ export default function GroupProfileScreen({
 
       {/* Toast */}
       {toast && (
-        <div className="fixed bottom-6 left-1/2 -translate-x-1/2 bg-gray-800 text-white text-sm px-4 py-2 rounded-full shadow-xl border border-gray-700 z-50">
+        <div className="fixed bottom-6 start-1/2 -translate-x-1/2 bg-gray-800 text-white text-sm px-4 py-2 rounded-full shadow-xl border border-gray-700 z-50">
           {toast}
         </div>
       )}
@@ -565,12 +565,12 @@ function AddMemberPicker({ open, onClose, existingIds, onPick }: AddMemberPicker
       </header>
       <div className="px-4 py-2 border-b border-gray-700">
         <div className="relative">
-          <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-500" aria-hidden="true" />
+          <Search size={16} className="absolute start-3 top-1/2 -translate-y-1/2 text-gray-500" aria-hidden="true" />
           <input
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder={t("groupProfile.searchContacts")}
-            className="w-full pl-9 pr-3 py-2 text-sm bg-gray-800 border border-gray-700 focus:border-blue-500 outline-none rounded-xl"
+            className="w-full ps-9 pe-3 py-2 text-sm bg-gray-800 border border-gray-700 focus:border-blue-500 outline-none rounded-xl"
             autoFocus
           />
         </div>
@@ -587,7 +587,7 @@ function AddMemberPicker({ open, onClose, existingIds, onPick }: AddMemberPicker
           <li key={c.aregolandId}>
             <button
               onClick={() => onPick(c)}
-              className="w-full px-4 py-3 flex items-center gap-3 hover:bg-gray-800/60 text-left transition-colors"
+              className="w-full px-4 py-3 flex items-center gap-3 hover:bg-gray-800/60 text-start transition-colors"
             >
               <div className="shrink-0 w-10 h-10 rounded-full overflow-hidden bg-gradient-to-br from-blue-600 to-blue-400 flex items-center justify-center">
                 <span className="text-xs font-bold select-none">{getInitials(c.displayName)}</span>

@@ -184,7 +184,7 @@ export default function FileVersionsSheet(props: FileVersionsSheetProps): JSX.El
               />
               <span>{t('cloud.versions.overrideToggle')}</span>
             </label>
-            <p id={`${titleId}-override-hint`} className="ml-6 text-xs text-white/50">
+            <p id={`${titleId}-override-hint`} className="ms-6 text-xs text-white/50">
               {t('cloud.versions.overrideHint')}
             </p>
             <div className={`mt-3 grid gap-3 ${overrideEnabled ? '' : 'opacity-50'}`}>

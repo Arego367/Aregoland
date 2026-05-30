@@ -73,7 +73,7 @@ export function TabManagementModal({ isOpen, onClose, tabs, onUpdateTabs }: TabM
             </button>
           </div>
 
-          <div className="space-y-2 max-h-[50vh] overflow-y-auto pr-1">
+          <div className="space-y-2 max-h-[50vh] overflow-y-auto pe-1">
             {editedTabs.map((tab, index) => (
               <div key={tab.id} className={`flex items-center gap-2 p-3 rounded-xl border transition-colors ${tab.hidden ? 'bg-gray-800/30 border-gray-800 opacity-50' : 'bg-gray-800/50 border-gray-700/50'}`}>
                 {/* Pfeile (nicht für "Alle") */}

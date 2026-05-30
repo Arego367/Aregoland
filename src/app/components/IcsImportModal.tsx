@@ -190,7 +190,7 @@ export default function IcsImportModal({ onImport, onClose }: Props) {
                   <button
                     key={ev.id}
                     onClick={() => toggle(ev.id)}
-                    className={`w-full flex items-center gap-3 p-3 rounded-xl transition-colors text-left ${
+                    className={`w-full flex items-center gap-3 p-3 rounded-xl transition-colors text-start ${
                       selected ? "bg-blue-600/20 ring-1 ring-blue-500" : "bg-gray-800 hover:bg-gray-750"
                     }`}
                   >

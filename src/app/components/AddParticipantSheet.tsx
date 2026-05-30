@@ -65,13 +65,13 @@ export default function AddParticipantSheet({
         {/* Suchfeld */}
         <div className="px-4 pb-3">
           <div className="relative">
-            <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-500" aria-hidden="true" />
+            <Search size={16} className="absolute start-3 top-1/2 -translate-y-1/2 text-gray-500" aria-hidden="true" />
             <input
               type="text"
               value={search}
               onChange={e => setSearch(e.target.value)}
               placeholder={t('call.searchContacts')}
-              className="w-full pl-9 pr-3 py-2.5 bg-gray-800 border border-gray-700 rounded-xl text-sm text-white placeholder:text-gray-500 focus:outline-none focus:border-blue-500 transition-colors"
+              className="w-full ps-9 pe-3 py-2.5 bg-gray-800 border border-gray-700 rounded-xl text-sm text-white placeholder:text-gray-500 focus:outline-none focus:border-blue-500 transition-colors"
               autoFocus
             />
           </div>
@@ -91,7 +91,7 @@ export default function AddParticipantSheet({
                   onSelect(contact);
                   onClose();
                 }}
-                className="w-full min-h-[44px] flex items-center gap-3 px-3 py-3 rounded-xl hover:bg-gray-800 transition-colors text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+                className="w-full min-h-[44px] flex items-center gap-3 px-3 py-3 rounded-xl hover:bg-gray-800 transition-colors text-start focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
               >
                 {/* Avatar: Initialen */}
                 <div className="w-10 h-10 rounded-full bg-gradient-to-br from-blue-600 to-violet-600 flex items-center justify-center text-white font-bold text-sm shrink-0">

@@ -369,7 +369,7 @@ function StorageBreakdownSection({ t }: { t: (key: string, opts?: Record<string,
               </span>
             </div>
             {key === 'thisDevice' && bytes !== null && (
-              <div className="pl-7 space-y-1 text-xs text-gray-500">
+              <div className="ps-7 space-y-1 text-xs text-gray-500">
                 <div className="flex justify-between"><span>{t('settings.storageChats')}</span><span className="font-mono">{formatBytes(items.chats)}</span></div>
                 <div className="flex justify-between"><span>{t('settings.storageProfile')}</span><span className="font-mono">{formatBytes(items.profile)}</span></div>
                 <div className="flex justify-between"><span>{t('settings.storageContacts')}</span><span className="font-mono">{formatBytes(items.contacts)}</span></div>

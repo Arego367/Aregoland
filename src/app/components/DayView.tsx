@@ -897,7 +897,7 @@ function EventsSection({
           <button
             key={inst.id}
             onClick={() => onOpenEvent({ ...inst.source, date: inst.occurrenceDate })}
-            className="w-full flex items-center gap-3 px-4 py-3 bg-gray-800 hover:bg-gray-750 border border-gray-700 rounded-2xl text-left transition-colors"
+            className="w-full flex items-center gap-3 px-4 py-3 bg-gray-800 hover:bg-gray-750 border border-gray-700 rounded-2xl text-start transition-colors"
           >
             <div
               className="w-1 h-10 rounded-full shrink-0"
@@ -980,7 +980,7 @@ function FromSpacesSection({
               <button
                 type="button"
                 onClick={() => onOpenSpaceTasks?.(space.id)}
-                className="w-full flex items-center gap-3 px-4 py-3 text-left hover:bg-gray-750 transition-colors"
+                className="w-full flex items-center gap-3 px-4 py-3 text-start hover:bg-gray-750 transition-colors"
                 aria-label={t("day.fromSpacesOpenInSpace", { space: space.name })}
               >
                 <SpaceMarker space={space} />
@@ -1127,7 +1127,7 @@ function ChildFromSpacesSection({
             {t("day.fromSpacesChildPoints", { points: childBalance.points })}
           </span>
           {childBalance.streak > 0 && (
-            <span className="text-orange-300 font-semibold flex items-center gap-1 ml-auto" aria-hidden="true">
+            <span className="text-orange-300 font-semibold flex items-center gap-1 ms-auto" aria-hidden="true">
               🔥 {t("day.fromSpacesChildStreak", { count: childBalance.streak })}
             </span>
           )}
@@ -1141,7 +1141,7 @@ function ChildFromSpacesSection({
               key={`${space.id}:${task.id}`}
               type="button"
               onClick={() => onOpenSpaceTasks?.(space.id)}
-              className="w-full flex items-center gap-3 px-4 py-3 text-left bg-gray-800 border border-gray-700 rounded-2xl hover:bg-gray-750 transition-colors"
+              className="w-full flex items-center gap-3 px-4 py-3 text-start bg-gray-800 border border-gray-700 rounded-2xl hover:bg-gray-750 transition-colors"
               aria-label={t("day.fromSpacesOpenInSpace", { space: space.name })}
             >
               <SpaceMarker space={space} />
@@ -1258,7 +1258,7 @@ function SnoozeMenu({
     { key: "nextWeek", label: t("day.snoozeNextWeek"), offset: 7 },
   ];
   return (
-    <div className="absolute right-2 top-full mt-1 z-30 bg-gray-800 border border-gray-700 rounded-xl shadow-2xl p-1 min-w-[180px]">
+    <div className="absolute end-2 top-full mt-1 z-30 bg-gray-800 border border-gray-700 rounded-xl shadow-2xl p-1 min-w-[180px]">
       <div className="flex items-center justify-between px-2 py-1.5 border-b border-gray-700 mb-1">
         <span className="text-xs font-semibold text-gray-400 uppercase tracking-wider">
           {t("day.snooze")}
@@ -1479,7 +1479,7 @@ function ContainerBubble({
           onClick={handleAccordionToggle}
           aria-expanded={expanded}
           aria-label={expanded ? t("day.bubbleCollapse") : t("day.bubbleExpand")}
-          className="flex-1 min-w-0 flex items-center gap-2 px-4 py-3 text-left hover:bg-gray-750 transition-colors"
+          className="flex-1 min-w-0 flex items-center gap-2 px-4 py-3 text-start hover:bg-gray-750 transition-colors"
         >
           <span className="shrink-0">{icon}</span>
           <span className="flex-1 min-w-0">
@@ -1499,7 +1499,7 @@ function ContainerBubble({
             type="button"
             onClick={onOpenEditContainer}
             aria-label={t("day.bubbleEdit")}
-            className="px-3 border-l border-gray-700 text-gray-400 hover:text-white hover:bg-gray-750 transition-colors"
+            className="px-3 border-s border-gray-700 text-gray-400 hover:text-white hover:bg-gray-750 transition-colors"
           >
             <Pencil size={16} aria-hidden="true" />
           </button>
@@ -1572,7 +1572,7 @@ function ContainerBubble({
                   <button
                     type="button"
                     onClick={() => setAdding(true)}
-                    className="flex items-center gap-2 px-2 py-1.5 text-sm text-blue-400 hover:text-blue-300 w-full text-left"
+                    className="flex items-center gap-2 px-2 py-1.5 text-sm text-blue-400 hover:text-blue-300 w-full text-start"
                   >
                     <Plus size={14} /> {t("day.addItem")}
                   </button>
@@ -1588,7 +1588,7 @@ function ContainerBubble({
                   className="w-full flex items-center gap-2 px-2 py-1.5 text-xs text-gray-400 hover:text-white"
                 >
                   {showBlocked ? <EyeOff size={12} /> : <Eye size={12} />}
-                  <span className="flex-1 text-left">
+                  <span className="flex-1 text-start">
                     {showBlocked ? t("day.bubbleHideBlocked") : t("day.bubbleShowBlocked")}
                   </span>
                   <span className="text-gray-500">
@@ -1711,7 +1711,7 @@ function ItemRow({
   const isNew = !!master.dependsOn && becameVisibleDate === todayIso && day === todayIso;
 
   return (
-    <div className={`relative ${nested ? "pl-6" : ""}`}>
+    <div className={`relative ${nested ? "ps-6" : ""}`}>
       <div
         className={`flex items-start gap-2 px-2 py-1.5 rounded-xl ${
           isDone ? "opacity-70" : ""
@@ -1756,7 +1756,7 @@ function ItemRow({
           type="button"
           onClick={() => onOpenItem(item)}
           aria-label={t("day.taskOpenEditor")}
-          className="flex-1 min-w-0 text-left"
+          className="flex-1 min-w-0 text-start"
         >
           <div className={`text-sm flex items-center gap-1.5 ${
             isDone ? "line-through text-gray-500" : nested ? "text-gray-200" : "text-white"
@@ -1910,7 +1910,7 @@ function BlockedItemRow({
     <button
       type="button"
       onClick={() => onOpenItem(item)}
-      className="w-full flex items-start gap-2 px-2 py-1.5 rounded-xl text-left opacity-60 hover:opacity-90 hover:bg-gray-800"
+      className="w-full flex items-start gap-2 px-2 py-1.5 rounded-xl text-start opacity-60 hover:opacity-90 hover:bg-gray-800"
     >
       <div className="mt-0.5 w-4 h-4 rounded border-2 border-gray-600 shrink-0" aria-hidden="true" />
       <div className="flex-1 min-w-0">
@@ -2019,7 +2019,7 @@ function InlineMemberStatus({
             }`}
           >
             {initial}
-            <span className="absolute -right-0.5 -bottom-0.5 w-2.5 h-2.5 rounded-full bg-gray-900 flex items-center justify-center text-[7px] text-white">
+            <span className="absolute -end-0.5 -bottom-0.5 w-2.5 h-2.5 rounded-full bg-gray-900 flex items-center justify-center text-[7px] text-white">
               {statusGlyph(status)}
             </span>
           </span>

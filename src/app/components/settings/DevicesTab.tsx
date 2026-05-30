@@ -287,7 +287,7 @@ export default function DevicesTab({ onBack, onNavigateFsk, onOpenProfile, onOpe
 
           {loading ? (
             <div className="flex items-center justify-center py-8 text-gray-400">
-              <Loader2 size={20} className="animate-spin mr-2" />
+              <Loader2 size={20} className="animate-spin me-2" />
               <span className="text-sm">Lade Geräte …</span>
             </div>
           ) : devices.length === 0 ? (

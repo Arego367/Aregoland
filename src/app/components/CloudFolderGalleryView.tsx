@@ -334,7 +334,7 @@ function GalleryTile({ file, state, isVideoMode, onIntersect, onActivate, render
         {/* Video-Längen-Overlay (auch im Galerie-Modus, falls Video-Datei im
             Bilder-Ordner liegt). */}
         {isVideo && state.duration != null && state.duration > 0 && (
-          <span className="absolute bottom-1 right-1 bg-black/70 text-white text-[10px] font-medium px-1.5 py-0.5 rounded">
+          <span className="absolute bottom-1 end-1 bg-black/70 text-white text-[10px] font-medium px-1.5 py-0.5 rounded">
             {formatDurationSec(state.duration)}
           </span>
         )}
@@ -407,7 +407,7 @@ function Lightbox({ file, state, onClose }: LightboxProps) {
           type="button"
           onClick={onClose}
           aria-label={t('common.close')}
-          className="absolute top-2 right-2 text-white bg-black/50 hover:bg-black/70 rounded-full p-2 focus-visible:ring-2 focus-visible:ring-blue-500 focus:outline-none min-w-[44px] min-h-[44px] flex items-center justify-center"
+          className="absolute top-2 end-2 text-white bg-black/50 hover:bg-black/70 rounded-full p-2 focus-visible:ring-2 focus-visible:ring-blue-500 focus:outline-none min-w-[44px] min-h-[44px] flex items-center justify-center"
         >
           <X size={20} aria-hidden="true" />
         </button>

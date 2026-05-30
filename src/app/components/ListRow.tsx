@@ -44,7 +44,7 @@ export default function ListRow({
       disabled={disabled}
       aria-label={ariaLabel}
       className={cn(
-        "w-full flex items-center justify-between p-4 text-left",
+        "w-full flex items-center justify-between p-4 text-start",
         "transition-colors hover:bg-gray-800 disabled:opacity-60 disabled:cursor-not-allowed",
         "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:-outline-offset-2",
         divider && "border-b border-gray-700/50 last:border-0",
@@ -59,7 +59,7 @@ export default function ListRow({
         </div>
       </div>
       {right !== null && (
-        <div className="shrink-0 ml-2">
+        <div className="shrink-0 ms-2">
           {right ?? <ChevronRight size={20} className="text-gray-500" aria-hidden="true" />}
         </div>
       )}

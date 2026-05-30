@@ -254,7 +254,7 @@ export function ProviderChainSheet({
                     <span className="flex-1 text-white truncate">
                       {providerDisplayName(entry.provider)}
                       {needsEditor && !configured ? (
-                        <span className="ml-2 text-xs text-amber-400 align-middle">
+                        <span className="ms-2 text-xs text-amber-400 align-middle">
                           {needsAccount
                             ? t('cloud.providers.account.pickHint')
                             : t('cloud.providers.setup.edit')}
@@ -264,7 +264,7 @@ export function ProviderChainSheet({
                         const accId = (entry.config as { account_id?: string }).account_id;
                         const acc = walletAccounts?.find((a) => a.id === accId);
                         return acc ? (
-                          <span className="ml-2 text-xs text-teal-400 align-middle">
+                          <span className="ms-2 text-xs text-teal-400 align-middle">
                             {acc.label || ''}
                           </span>
                         ) : null;
@@ -345,7 +345,7 @@ export function ProviderChainSheet({
                     key={prov}
                     type="button"
                     onClick={() => addEntry(prov)}
-                    className="text-left px-3 py-2 bg-gray-800 hover:bg-gray-700 text-white rounded focus-visible:ring-2 focus-visible:ring-blue-500 focus:outline-none min-h-[44px]"
+                    className="text-start px-3 py-2 bg-gray-800 hover:bg-gray-700 text-white rounded focus-visible:ring-2 focus-visible:ring-blue-500 focus:outline-none min-h-[44px]"
                   >
                     {providerDisplayName(prov)}
                   </button>
@@ -608,7 +608,7 @@ function AccountPicker({ provider, currentAccountId, accounts, onPick, onClose, 
             type="button"
             onClick={() => onPick(a.id)}
             aria-pressed={a.id === currentAccountId}
-            className={`text-left px-3 py-2 rounded focus-visible:ring-2 focus-visible:ring-blue-500 focus:outline-none min-h-[44px] ${
+            className={`text-start px-3 py-2 rounded focus-visible:ring-2 focus-visible:ring-blue-500 focus:outline-none min-h-[44px] ${
               a.id === currentAccountId
                 ? 'bg-teal-700/40 border border-teal-600 text-white'
                 : 'bg-gray-800 hover:bg-gray-700 text-gray-100 border border-gray-700'

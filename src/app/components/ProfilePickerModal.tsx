@@ -38,7 +38,7 @@ export default function ProfilePickerModal({ profiles, activeId, onPick }: Profi
             <button
               key={p.id}
               onClick={() => onPick(p.id)}
-              className={`w-full text-left px-4 py-3 rounded-xl border transition-colors flex items-center gap-3 ${isActive ? "bg-blue-600/20 border-blue-500/40 text-white" : "bg-gray-800 border-gray-700 hover:bg-gray-700 text-white"}`}
+              className={`w-full text-start px-4 py-3 rounded-xl border transition-colors flex items-center gap-3 ${isActive ? "bg-blue-600/20 border-blue-500/40 text-white" : "bg-gray-800 border-gray-700 hover:bg-gray-700 text-white"}`}
             >
               <div className={`p-2 rounded-lg shrink-0 ${isActive ? "bg-blue-500/20 text-blue-400" : p.isHidden ? "bg-purple-500/20 text-purple-400" : "bg-gray-700/60 text-gray-300"}`}>
                 {p.isHidden ? <EyeOff size={18} aria-hidden="true" /> : <Users size={18} aria-hidden="true" />}

@@ -368,7 +368,7 @@ export default function ProfileScreen({ onBack, onOpenQRCode, onOpenSettings, on
             initial={{ opacity: 0, y: -20 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -20 }}
-            className="fixed top-4 left-1/2 -translate-x-1/2 z-50 bg-green-600 text-white px-5 py-2.5 rounded-xl shadow-2xl flex items-center gap-2 text-sm font-medium"
+            className="fixed top-4 start-1/2 -translate-x-1/2 z-50 bg-green-600 text-white px-5 py-2.5 rounded-xl shadow-2xl flex items-center gap-2 text-sm font-medium"
           >
             <Check size={16} />
             {t('profile.savedLocally')}
@@ -408,14 +408,14 @@ export default function ProfileScreen({ onBack, onOpenQRCode, onOpenSettings, on
             <div className="absolute inset-0 bg-black/40 rounded-full flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity">
               <Camera size={32} className="text-white" aria-hidden="true" />
             </div>
-            <div className="absolute bottom-1 right-1 bg-blue-600 p-2 rounded-full border-4 border-gray-900 text-white">
+            <div className="absolute bottom-1 end-1 bg-blue-600 p-2 rounded-full border-4 border-gray-900 text-white">
               <Camera size={16} aria-hidden="true" />
             </div>
             {profile.avatarBase64 && (
               <Button
                 variant="danger"
                 onClick={(e) => { e.stopPropagation(); update({ avatarBase64: null }); }}
-                className="absolute top-0 right-0 min-h-0 w-7 h-7 px-0 rounded-full border-2 border-gray-900"
+                className="absolute top-0 end-0 min-h-0 w-7 h-7 px-0 rounded-full border-2 border-gray-900"
                 aria-label={t('common.delete')}
               >
                 <X size={12} aria-hidden="true" />
@@ -438,7 +438,7 @@ export default function ProfileScreen({ onBack, onOpenQRCode, onOpenSettings, on
 
           {/* Unique ID Section */}
           <div className="w-full bg-blue-900/20 border border-blue-500/30 rounded-2xl p-4 mb-4 flex flex-col items-center text-center relative overflow-hidden">
-            <div className="absolute top-0 left-0 w-1 h-full bg-blue-500"></div>
+            <div className="absolute top-0 start-0 w-1 h-full bg-blue-500"></div>
             <span className="text-blue-400 text-xs font-bold uppercase tracking-wider mb-1">{t('profile.yourId')}</span>
             <div className="flex items-center gap-3">
               <span className="text-2xl font-mono font-bold tracking-widest text-white">{uniqueId}</span>
@@ -506,7 +506,7 @@ export default function ProfileScreen({ onBack, onOpenQRCode, onOpenSettings, on
                <div className="space-y-1">
                   <label className="text-xs font-medium text-gray-400 flex items-center gap-1">
                     <User size={12}/> {t('profile.nickname')}
-                    {isChild && !canEditNickname && <Lock size={10} className="text-orange-400 ml-1" />}
+                    {isChild && !canEditNickname && <Lock size={10} className="text-orange-400 ms-1" />}
                   </label>
                   <input
                     type="text"
@@ -559,7 +559,7 @@ export default function ProfileScreen({ onBack, onOpenQRCode, onOpenSettings, on
                         </button>
                       </div>
                     </div>
-                    <div className="text-sm text-gray-300 pl-[22px]">
+                    <div className="text-sm text-gray-300 ps-[22px]">
                       {line1 && <div>{line1}</div>}
                       {line2 && <div>{line2}</div>}
                       {addr.country && addr.country !== "Deutschland" && <div className="text-gray-500">{addr.country}</div>}
@@ -690,14 +690,14 @@ export default function ProfileScreen({ onBack, onOpenQRCode, onOpenSettings, on
                     </div>
                     <div className="flex-1 relative">
                       {p.prefix && (
-                        <span className="absolute left-3 top-2.5 text-gray-500 text-sm">{p.prefix}</span>
+                        <span className="absolute start-3 top-2.5 text-gray-500 text-sm">{p.prefix}</span>
                       )}
                       <input
                         type="text"
                         value={link.username}
                         onChange={(e) => updateSocialLink(idx, e.target.value)}
                         placeholder={p.label}
-                        className={`w-full bg-gray-800/50 border border-gray-700 rounded-xl ${p.prefix ? "pl-7" : "pl-3"} pr-3 py-2.5 text-white text-sm placeholder-gray-600 focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500 transition-all`}
+                        className={`w-full bg-gray-800/50 border border-gray-700 rounded-xl ${p.prefix ? "ps-7" : "ps-3"} pe-3 py-2.5 text-white text-sm placeholder-gray-600 focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500 transition-all`}
                       />
                     </div>
                     <button
@@ -742,7 +742,7 @@ export default function ProfileScreen({ onBack, onOpenQRCode, onOpenSettings, on
                       <button
                         key={p.id}
                         onClick={() => addSocialLink(p.id)}
-                        className="flex items-center gap-3 p-3 min-h-[44px] bg-gray-800/50 hover:bg-gray-800 border border-gray-700/50 rounded-xl transition-colors text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+                        className="flex items-center gap-3 p-3 min-h-[44px] bg-gray-800/50 hover:bg-gray-800 border border-gray-700/50 rounded-xl transition-colors text-start focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
                       >
                         <div className="text-gray-400" aria-hidden="true">{p.icon}</div>
                         <span className="text-sm font-medium text-white">{p.label}</span>

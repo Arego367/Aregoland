@@ -129,7 +129,7 @@ function MemberStrip({
             >
               {initial}
               <span
-                className={`absolute -right-0.5 -bottom-0.5 w-2.5 h-2.5 rounded-full border border-gray-900 ${dotColor}`}
+                className={`absolute -end-0.5 -bottom-0.5 w-2.5 h-2.5 rounded-full border border-gray-900 ${dotColor}`}
               />
             </div>
           );

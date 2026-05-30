@@ -604,7 +604,7 @@ function PickListSheet({
               key={l.id}
               type="button"
               onClick={() => addToList(l)}
-              className="w-full flex items-center justify-between gap-3 p-3 rounded-xl bg-gray-800 hover:bg-gray-700 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 min-h-[44px]"
+              className="w-full flex items-center justify-between gap-3 p-3 rounded-xl bg-gray-800 hover:bg-gray-700 text-start transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 min-h-[44px]"
             >
               <span className="text-sm text-white font-medium">
                 {l.builtin === "forLater" ? t("world.forLater.title") : l.name}
@@ -619,7 +619,7 @@ function PickListSheet({
           <button
             type="button"
             onClick={startNewList}
-            className="w-full flex items-center gap-3 p-3 rounded-xl border-2 border-dashed border-gray-700 hover:border-blue-500 hover:bg-gray-800/50 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 min-h-[44px]"
+            className="w-full flex items-center gap-3 p-3 rounded-xl border-2 border-dashed border-gray-700 hover:border-blue-500 hover:bg-gray-800/50 text-start transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 min-h-[44px]"
           >
             <Plus size={16} aria-hidden="true" className="text-gray-400" />
             <span className="text-sm text-gray-300 font-medium">

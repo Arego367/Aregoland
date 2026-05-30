@@ -121,7 +121,7 @@ function SettingsDropdown({
                       <span className={`text-sm font-medium ${selected ? "text-blue-400" : "text-white"}`}>
                         {opt.label}
                       </span>
-                      {opt.disabledHint && <span className="text-[10px] text-gray-600 ml-1">{opt.disabledHint}</span>}
+                      {opt.disabledHint && <span className="text-[10px] text-gray-600 ms-1">{opt.disabledHint}</span>}
                     </div>
                     {selected && (
                       <div className="bg-blue-500 rounded-full p-0.5">

@@ -454,7 +454,7 @@ export default function WeatherScreen({
             {error && (
               <div
                 role="alert"
-                className="mb-6 rounded-xl border border-red-500/30 bg-red-500/10 px-4 py-3 text-sm text-red-200 text-left"
+                className="mb-6 rounded-xl border border-red-500/30 bg-red-500/10 px-4 py-3 text-sm text-red-200 text-start"
               >
                 {error}
               </div>
@@ -696,7 +696,7 @@ export default function WeatherScreen({
               <button
                 key={`${hit.latitude}-${hit.longitude}-${idx}`}
                 onClick={() => pickHit(hit)}
-                className="w-full flex items-center gap-3 px-4 py-3 min-h-[44px] hover:bg-gray-800 text-left transition-colors focus-visible:ring-2 focus-visible:ring-blue-500"
+                className="w-full flex items-center gap-3 px-4 py-3 min-h-[44px] hover:bg-gray-800 text-start transition-colors focus-visible:ring-2 focus-visible:ring-blue-500"
               >
                 <MapPin size={16} className="text-gray-500 shrink-0" aria-hidden="true" />
                 <div className="min-w-0">
@@ -1044,19 +1044,19 @@ function renderAirQuality({
           className="mt-2 grid grid-cols-2 gap-x-3 gap-y-1 text-xs"
         >
           <dt className="text-gray-400">{t('weather.pm25')}</dt>
-          <dd className="text-white text-right tabular-nums">
+          <dd className="text-white text-end tabular-nums">
             {airSnapshot.current.pm2_5.toFixed(1)} µg/m³
           </dd>
           <dt className="text-gray-400">{t('weather.pm10')}</dt>
-          <dd className="text-white text-right tabular-nums">
+          <dd className="text-white text-end tabular-nums">
             {airSnapshot.current.pm10.toFixed(1)} µg/m³
           </dd>
           <dt className="text-gray-400">{t('weather.no2')}</dt>
-          <dd className="text-white text-right tabular-nums">
+          <dd className="text-white text-end tabular-nums">
             {airSnapshot.current.nitrogenDioxide.toFixed(1)} µg/m³
           </dd>
           <dt className="text-gray-400">{t('weather.o3')}</dt>
-          <dd className="text-white text-right tabular-nums">
+          <dd className="text-white text-end tabular-nums">
             {airSnapshot.current.ozone.toFixed(1)} µg/m³
           </dd>
         </dl>
@@ -1149,10 +1149,10 @@ function renderMarine({
         {wave !== null && (
           <>
             <dt className="text-gray-400">{t('weather.waveHeight')}</dt>
-            <dd className="text-white text-right tabular-nums">
+            <dd className="text-white text-end tabular-nums">
               {wave.toFixed(2)} m
               {dir !== null && (
-                <span className="text-gray-400 ml-2">
+                <span className="text-gray-400 ms-2">
                   {t(`weather.compass.${compassDirection(dir)}`)} ({Math.round(dir)}°)
                 </span>
               )}
@@ -1162,7 +1162,7 @@ function renderMarine({
         {sst !== null && (
           <>
             <dt className="text-gray-400">{t('weather.seaSurfaceTemperature')}</dt>
-            <dd className="text-white text-right tabular-nums">{sst.toFixed(1)} °C</dd>
+            <dd className="text-white text-end tabular-nums">{sst.toFixed(1)} °C</dd>
           </>
         )}
       </dl>
@@ -1208,14 +1208,14 @@ function renderMarine({
               {hasWindWave && (
                 <>
                   <span className="col-span-2 text-gray-400 mt-1">{t('weather.windWaves')}</span>
-                  <span className="text-gray-400 pl-3">{t('weather.waveHeight')}</span>
-                  <span className="text-white text-right tabular-nums">
+                  <span className="text-gray-400 ps-3">{t('weather.waveHeight')}</span>
+                  <span className="text-white text-end tabular-nums">
                     {(m.windWaveHeight ?? 0).toFixed(2)} m
                   </span>
                   {m.windWaveDirection !== null && (
                     <>
-                      <span className="text-gray-400 pl-3">{t('weather.waveDirection')}</span>
-                      <span className="text-white text-right tabular-nums">
+                      <span className="text-gray-400 ps-3">{t('weather.waveDirection')}</span>
+                      <span className="text-white text-end tabular-nums">
                         {t(`weather.compass.${compassDirection(m.windWaveDirection)}`)}{' '}
                         ({Math.round(m.windWaveDirection)}°)
                       </span>
@@ -1223,8 +1223,8 @@ function renderMarine({
                   )}
                   {m.windWavePeriod !== null && (
                     <>
-                      <span className="text-gray-400 pl-3">{t('weather.wavePeriod')}</span>
-                      <span className="text-white text-right tabular-nums">
+                      <span className="text-gray-400 ps-3">{t('weather.wavePeriod')}</span>
+                      <span className="text-white text-end tabular-nums">
                         {m.windWavePeriod.toFixed(1)} s
                       </span>
                     </>
@@ -1234,14 +1234,14 @@ function renderMarine({
               {hasSwell && (
                 <>
                   <span className="col-span-2 text-gray-400 mt-2">{t('weather.swellWaves')}</span>
-                  <span className="text-gray-400 pl-3">{t('weather.waveHeight')}</span>
-                  <span className="text-white text-right tabular-nums">
+                  <span className="text-gray-400 ps-3">{t('weather.waveHeight')}</span>
+                  <span className="text-white text-end tabular-nums">
                     {(m.swellWaveHeight ?? 0).toFixed(2)} m
                   </span>
                   {m.swellWaveDirection !== null && (
                     <>
-                      <span className="text-gray-400 pl-3">{t('weather.waveDirection')}</span>
-                      <span className="text-white text-right tabular-nums">
+                      <span className="text-gray-400 ps-3">{t('weather.waveDirection')}</span>
+                      <span className="text-white text-end tabular-nums">
                         {t(`weather.compass.${compassDirection(m.swellWaveDirection)}`)}{' '}
                         ({Math.round(m.swellWaveDirection)}°)
                       </span>
@@ -1249,8 +1249,8 @@ function renderMarine({
                   )}
                   {m.swellWavePeriod !== null && (
                     <>
-                      <span className="text-gray-400 pl-3">{t('weather.wavePeriod')}</span>
-                      <span className="text-white text-right tabular-nums">
+                      <span className="text-gray-400 ps-3">{t('weather.wavePeriod')}</span>
+                      <span className="text-white text-end tabular-nums">
                         {m.swellWavePeriod.toFixed(1)} s
                       </span>
                     </>
@@ -1362,10 +1362,10 @@ function renderWeekly({
                 {snapshot.daily.precipitationProbabilityMax[idx]}%
               </span>
             )}
-            <span className="text-sm font-semibold text-gray-300 shrink-0 w-12 text-right">
+            <span className="text-sm font-semibold text-gray-300 shrink-0 w-12 text-end">
               {Math.round(snapshot.daily.temperatureMin[idx] ?? 0)}°
             </span>
-            <span className="text-sm font-semibold text-white shrink-0 w-12 text-right">
+            <span className="text-sm font-semibold text-white shrink-0 w-12 text-end">
               {Math.round(snapshot.daily.temperatureMax[idx] ?? 0)}°
             </span>
           </div>
@@ -1404,7 +1404,7 @@ function renderClimate({
         onClick={() => setClimateOpen((v) => !v)}
         aria-expanded={climateOpen}
         aria-controls="weather-climate-detail"
-        className="w-full flex items-center justify-between gap-3 text-left min-h-[44px] focus-visible:ring-2 focus-visible:ring-blue-500 rounded"
+        className="w-full flex items-center justify-between gap-3 text-start min-h-[44px] focus-visible:ring-2 focus-visible:ring-blue-500 rounded"
       >
         <div>
           <h3 className="text-xs font-semibold text-gray-300 uppercase tracking-wide flex items-center gap-2">

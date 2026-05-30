@@ -181,14 +181,14 @@ export function ContactDetailModal({ contact, onClose, onUpdateContact, tabs, on
           <div className={`relative h-32 ${isGroup ? 'bg-gradient-to-br from-indigo-600 to-cyan-600' : 'bg-gradient-to-br from-blue-600 to-purple-600'}`}>
             <button
               onClick={onClose}
-              className="absolute top-4 right-4 p-2 bg-black/20 hover:bg-black/40 rounded-full text-white backdrop-blur-md transition-colors z-10"
+              className="absolute top-4 end-4 p-2 bg-black/20 hover:bg-black/40 rounded-full text-white backdrop-blur-md transition-colors z-10"
               aria-label={t('common.close')}
             >
               <X size={20} aria-hidden="true" />
             </button>
             
             {isGroup && (
-              <div className="absolute top-4 left-4 flex gap-2">
+              <div className="absolute top-4 start-4 flex gap-2">
                  <div className="bg-black/20 backdrop-blur-md px-3 py-1 rounded-full text-xs font-medium text-white flex items-center gap-1">
                    <Users size={12} />
                    {t('contactDetail.group')}
@@ -350,7 +350,7 @@ export function ContactDetailModal({ contact, onClose, onUpdateContact, tabs, on
                        placeholder={t('contactDetail.creatorPlaceholder')}
                        value={contact.groupCreator || "Du"}
                        onChange={(e) => onUpdateContact({...contact, groupCreator: e.target.value})}
-                       className="bg-transparent w-full outline-none text-sm text-white pl-8 placeholder-gray-600"
+                       className="bg-transparent w-full outline-none text-sm text-white ps-8 placeholder-gray-600"
                      />
                    </div>
 
@@ -364,7 +364,7 @@ export function ContactDetailModal({ contact, onClose, onUpdateContact, tabs, on
                        placeholder={t('contactDetail.adminPlaceholder')}
                        value={contact.groupAdmin || "Du"}
                        onChange={(e) => onUpdateContact({...contact, groupAdmin: e.target.value})}
-                       className="bg-transparent w-full outline-none text-sm text-white pl-8 placeholder-gray-600"
+                       className="bg-transparent w-full outline-none text-sm text-white ps-8 placeholder-gray-600"
                      />
                    </div>
 
@@ -378,7 +378,7 @@ export function ContactDetailModal({ contact, onClose, onUpdateContact, tabs, on
                        placeholder={t('contactDetail.addManager')}
                        value={contact.groupManagers ? contact.groupManagers.join(", ") : ""}
                        onChange={(e) => onUpdateContact({...contact, groupManagers: e.target.value.split(", ")})}
-                       className="bg-transparent w-full outline-none text-sm text-white pl-8 placeholder-gray-600"
+                       className="bg-transparent w-full outline-none text-sm text-white ps-8 placeholder-gray-600"
                      />
                    </div>
 
@@ -676,7 +676,7 @@ export function ContactDetailModal({ contact, onClose, onUpdateContact, tabs, on
                     key={child.childId}
                     onClick={() => handleInsertAtChild(child)}
                     disabled={!!insertingChildId}
-                    className="min-h-[44px] w-full flex items-center justify-between gap-3 px-4 py-3 rounded-xl bg-gray-800/60 hover:bg-gray-700 border border-gray-700 text-left text-white transition-colors focus-visible:ring-2 focus-visible:ring-teal-400 disabled:opacity-60"
+                    className="min-h-[44px] w-full flex items-center justify-between gap-3 px-4 py-3 rounded-xl bg-gray-800/60 hover:bg-gray-700 border border-gray-700 text-start text-white transition-colors focus-visible:ring-2 focus-visible:ring-teal-400 disabled:opacity-60"
                     aria-label={t('contactDetail.insertAtChildConfirm', { contact: contact.name, child: child.displayName || child.childId })}
                   >
                     <span className="flex items-center gap-2 min-w-0">

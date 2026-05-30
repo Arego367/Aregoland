@@ -3540,7 +3540,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
               <AnimatePresence>
                 {showSortMenu && (
                   <motion.div initial={{ opacity: 0, scale: 0.95, y: -4 }} animate={{ opacity: 1, scale: 1, y: 0 }} exit={{ opacity: 0, scale: 0.95, y: -4 }}
-                    className="absolute right-0 top-full mt-1 w-48 bg-gray-800 border border-gray-700 rounded-xl shadow-xl z-50 overflow-hidden">
+                    className="absolute end-0 top-full mt-1 w-48 bg-gray-800 border border-gray-700 rounded-xl shadow-xl z-50 overflow-hidden">
                     {([
                       { id: "activity" as const, label: "Aktivität" },
                       { id: "name" as const, label: "Name A–Z" },
@@ -3548,7 +3548,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                       { id: "joined" as const, label: "Zuletzt beigetreten" },
                     ]).map(opt => (
                       <button key={opt.id} onClick={() => { setSortMode(opt.id); setShowSortMenu(false); }}
-                        className={`w-full text-left px-4 py-2.5 text-xs font-medium transition-colors flex items-center justify-between ${
+                        className={`w-full text-start px-4 py-2.5 text-xs font-medium transition-colors flex items-center justify-between ${
                           sortMode === opt.id ? "text-blue-400 bg-blue-500/10" : "text-gray-300 hover:bg-gray-700/50"
                         }`}>
                         {opt.label}
@@ -3572,21 +3572,21 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
           {searchOpen && (
             <motion.div initial={{ height: 0, opacity: 0 }} animate={{ height: "auto", opacity: 1 }} exit={{ height: 0, opacity: 0 }} className="overflow-hidden border-b border-gray-800">
               <div className="px-4 py-2.5 relative">
-                <Search size={16} className="absolute left-7 top-1/2 -translate-y-1/2 text-gray-500 pointer-events-none"  aria-hidden="true" />
+                <Search size={16} className="absolute start-7 top-1/2 -translate-y-1/2 text-gray-500 pointer-events-none"  aria-hidden="true" />
                 <input
                   ref={searchInputRef}
                   type="text"
                   value={searchQuery}
                   onChange={e => setSearchQuery(e.target.value)}
                   placeholder={t('spaces.searchPlaceholder')}
-                  className="w-full bg-gray-800/50 border border-gray-700/50 rounded-xl pl-9 pr-9 py-2.5 text-sm text-white placeholder-gray-600 focus:outline-none focus:border-blue-500 transition-all"
+                  className="w-full bg-gray-800/50 border border-gray-700/50 rounded-xl ps-9 pe-9 py-2.5 text-sm text-white placeholder-gray-600 focus:outline-none focus:border-blue-500 transition-all"
                 />
                 {searchQuery ? (
-                  <button onClick={() => setSearchQuery("")} aria-label={t('common.close')} className="absolute right-7 top-1/2 -translate-y-1/2 text-gray-500 hover:text-white transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 rounded">
+                  <button onClick={() => setSearchQuery("")} aria-label={t('common.close')} className="absolute end-7 top-1/2 -translate-y-1/2 text-gray-500 hover:text-white transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 rounded">
                     <X size={16} aria-hidden="true" />
                   </button>
                 ) : (
-                  <button onClick={() => { setSearchOpen(false); setSearchQuery(""); }} aria-label={t('common.close')} className="absolute right-7 top-1/2 -translate-y-1/2 text-gray-500 hover:text-white transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 rounded">
+                  <button onClick={() => { setSearchOpen(false); setSearchQuery(""); }} aria-label={t('common.close')} className="absolute end-7 top-1/2 -translate-y-1/2 text-gray-500 hover:text-white transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 rounded">
                     <X size={16} aria-hidden="true" />
                   </button>
                 )}
@@ -3599,7 +3599,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
         <AnimatePresence>
           {toast && (
             <motion.div initial={{ opacity: 0, y: -20 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -20 }}
-              className="fixed top-4 left-1/2 -translate-x-1/2 z-50 bg-green-600 text-white px-5 py-2.5 rounded-xl shadow-2xl flex items-center gap-2 text-sm font-medium"
+              className="fixed top-4 start-1/2 -translate-x-1/2 z-50 bg-green-600 text-white px-5 py-2.5 rounded-xl shadow-2xl flex items-center gap-2 text-sm font-medium"
             >
               <Check size={16}  aria-hidden="true" /> {t('spaces.spaceCreated')}
             </motion.div>
@@ -3646,12 +3646,12 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                 return (
                   <Reorder.Item key={space.id} value={space} className="list-none">
                     <div
-                      className={`group relative overflow-hidden rounded-2xl border border-gray-700/50 text-left bg-gradient-to-br ${space.color}`}
+                      className={`group relative overflow-hidden rounded-2xl border border-gray-700/50 text-start bg-gradient-to-br ${space.color}`}
                     >
                       {/* Card content — clickable, horizontal layout */}
                       <button
                         onClick={() => { if (isDragging.current) return; setSelectedSpace(space); setActiveTab("overview"); setView("detail"); }}
-                        className="w-full text-left min-w-0 flex items-center gap-3 p-3"
+                        className="w-full text-start min-w-0 flex items-center gap-3 p-3"
                       >
                         {/* Icon */}
                         {(() => {
@@ -3691,7 +3691,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                             const unread = (space.channels ?? []).reduce((s, ch) => s + (ch.unreadCount ?? 0), 0);
                             return unread > 0 ? (
                               <div className="flex items-center mt-1">
-                                <span className="ml-auto w-5 h-5 rounded-full bg-blue-600 text-white text-[10px] font-bold flex items-center justify-center">
+                                <span className="ms-auto w-5 h-5 rounded-full bg-blue-600 text-white text-[10px] font-bold flex items-center justify-center">
                                   {unread > 9 ? "9+" : unread}
                                 </span>
                               </div>
@@ -3726,7 +3726,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
               onClick={() => { if (canCreateSpace) setView("templates"); }}
               disabled={!canCreateSpace}
               aria-disabled={!canCreateSpace}
-              className={`w-full flex items-center gap-4 p-5 bg-gray-800/50 border border-gray-700/50 rounded-2xl transition-all text-left ${canCreateSpace ? "hover:bg-gray-800 focus-visible:ring-2 focus-visible:ring-blue-500" : "opacity-50 cursor-not-allowed"}`}
+              className={`w-full flex items-center gap-4 p-5 bg-gray-800/50 border border-gray-700/50 rounded-2xl transition-all text-start ${canCreateSpace ? "hover:bg-gray-800 focus-visible:ring-2 focus-visible:ring-blue-500" : "opacity-50 cursor-not-allowed"}`}
             >
               <div className="w-12 h-12 rounded-xl bg-gradient-to-br from-blue-600 to-cyan-500 flex items-center justify-center shrink-0">
                 <Plus size={22} className="text-white" aria-hidden="true" />
@@ -3750,7 +3750,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
             {/* Spaces entdecken */}
             <button
               onClick={() => setView("discover")}
-              className="w-full flex items-center gap-4 p-5 bg-gray-800/50 hover:bg-gray-800 border border-gray-700/50 rounded-2xl transition-all text-left"
+              className="w-full flex items-center gap-4 p-5 bg-gray-800/50 hover:bg-gray-800 border border-gray-700/50 rounded-2xl transition-all text-start"
             >
               <div className="w-12 h-12 rounded-xl bg-gradient-to-br from-purple-600 to-fuchsia-500 flex items-center justify-center shrink-0">
                 <Search size={22} className="text-white"  aria-hidden="true" />
@@ -3765,7 +3765,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
             {/* Einladung annehmen */}
             <button
               onClick={() => setView("scanInvite")}
-              className="w-full flex items-center gap-4 p-5 bg-gray-800/50 hover:bg-gray-800 border border-gray-700/50 rounded-2xl transition-all text-left"
+              className="w-full flex items-center gap-4 p-5 bg-gray-800/50 hover:bg-gray-800 border border-gray-700/50 rounded-2xl transition-all text-start"
             >
               <div className="w-12 h-12 rounded-xl bg-gradient-to-br from-amber-500 to-orange-500 flex items-center justify-center shrink-0">
                 <QrCode size={22} className="text-white"  aria-hidden="true" />
@@ -3792,13 +3792,13 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
 
             {/* Suchfeld */}
             <div className="relative">
-              <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-500"  aria-hidden="true" />
+              <Search size={16} className="absolute start-3 top-1/2 -translate-y-1/2 text-gray-500"  aria-hidden="true" />
               <input
                 type="text"
                 value={discoverSearch}
                 onChange={e => setDiscoverSearch(e.target.value)}
                 placeholder="Space suchen…"
-                className="w-full bg-gray-800/50 border border-gray-700/50 rounded-xl pl-10 pr-4 py-2.5 text-sm text-white placeholder-gray-600 focus:outline-none focus:border-blue-500 transition-all"
+                className="w-full bg-gray-800/50 border border-gray-700/50 rounded-xl ps-10 pe-4 py-2.5 text-sm text-white placeholder-gray-600 focus:outline-none focus:border-blue-500 transition-all"
               />
             </div>
 
@@ -3808,8 +3808,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
               <select
                 value={discoverLang}
                 onChange={e => setDiscoverLang(e.target.value)}
-                className="bg-gray-800/50 border border-gray-700/50 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-blue-500 transition-all appearance-none cursor-pointer"
-                style={{ backgroundImage: `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='10' viewBox='0 0 24 24' fill='none' stroke='%236b7280' stroke-width='2'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E")`, backgroundRepeat: "no-repeat", backgroundPosition: "right 8px center", paddingRight: "24px" }}
+                className="bg-gray-800/50 border border-gray-700/50 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-blue-500 transition-all appearance-none cursor-pointer select-chevron"
               >
                 <option value="">Alle Sprachen</option>
                 <option value="de">Deutsch</option>
@@ -3829,8 +3828,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
               <select
                 value={discoverSort}
                 onChange={e => setDiscoverSort(e.target.value as typeof discoverSort)}
-                className="bg-gray-800/50 border border-gray-700/50 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-blue-500 transition-all appearance-none cursor-pointer"
-                style={{ backgroundImage: `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='10' viewBox='0 0 24 24' fill='none' stroke='%236b7280' stroke-width='2'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E")`, backgroundRepeat: "no-repeat", backgroundPosition: "right 8px center", paddingRight: "24px" }}
+                className="bg-gray-800/50 border border-gray-700/50 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-blue-500 transition-all appearance-none cursor-pointer select-chevron"
               >
                 <option value="name">A–Z</option>
                 <option value="mitglieder">Mitglieder</option>
@@ -3842,8 +3840,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
               <select
                 value={discoverTag ?? ""}
                 onChange={e => setDiscoverTag(e.target.value || null)}
-                className="bg-gray-800/50 border border-gray-700/50 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-blue-500 transition-all appearance-none cursor-pointer"
-                style={{ backgroundImage: `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='10' viewBox='0 0 24 24' fill='none' stroke='%236b7280' stroke-width='2'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E")`, backgroundRepeat: "no-repeat", backgroundPosition: "right 8px center", paddingRight: "24px" }}
+                className="bg-gray-800/50 border border-gray-700/50 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-blue-500 transition-all appearance-none cursor-pointer select-chevron"
               >
                 <option value="">Alle Tags</option>
                 {discoverTags.map(tag => <option key={tag} value={tag}>{tag}</option>)}
@@ -4026,7 +4023,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                 >
                   <button
                     onClick={() => handleSelectTemplate(tmpl.id)}
-                    className="w-full flex items-center gap-4 p-4 hover:bg-gray-800 transition-all text-left"
+                    className="w-full flex items-center gap-4 p-4 hover:bg-gray-800 transition-all text-start"
                   >
                     <div className={`w-12 h-12 rounded-xl bg-gradient-to-br ${tmpl.gradient} shrink-0`} />
                     <div className="flex-1 min-w-0">
@@ -4101,7 +4098,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                         key={key}
                         type="button"
                         onClick={() => toggleFeature(key)}
-                        className="w-full flex items-center gap-3 p-3.5 hover:bg-gray-800/60 transition-colors text-left"
+                        className="w-full flex items-center gap-3 p-3.5 hover:bg-gray-800/60 transition-colors text-start"
                       >
                         <div className="flex-1 min-w-0">
                           <div className="text-sm font-bold">{t(`spaces.feature_${key}_label`)}</div>
@@ -4156,7 +4153,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                 {/* Banner color picker toggle */}
                 <button onClick={() => setShowBannerPicker(!showBannerPicker)}
                   aria-label="Banner bearbeiten"
-                  className="absolute top-2 right-2 p-1.5 bg-black/40 backdrop-blur-sm rounded-lg text-white/50 hover:text-white transition-colors z-10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500">
+                  className="absolute top-2 end-2 p-1.5 bg-black/40 backdrop-blur-sm rounded-lg text-white/50 hover:text-white transition-colors z-10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500">
                   <Edit2 size={14} aria-hidden="true" />
                 </button>
               </div>
@@ -4345,7 +4342,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
           <button
             onClick={() => currentOfficialTab === "overview" ? setView("list") : setActiveTab("overview" as typeof activeTab)}
             aria-label={t('common.back')}
-            className="absolute top-4 left-4 p-2 bg-black/40 backdrop-blur-md rounded-full text-white z-20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 min-w-[44px] min-h-[44px] flex items-center justify-center"
+            className="absolute top-4 start-4 p-2 bg-black/40 backdrop-blur-md rounded-full text-white z-20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 min-w-[44px] min-h-[44px] flex items-center justify-center"
           >
             <ArrowLeft size={20} aria-hidden="true" />
           </button>
@@ -4354,8 +4351,8 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
               <img src="/aregoland_space_icon_notxt.svg" alt="Aregoland" className="w-20 h-20 rounded-xl object-cover" />
             </div>
           )}
-          <div className="absolute bottom-0 left-0 p-4 w-full z-10">
-            <h1 className={`font-bold ${currentOfficialTab === "overview" ? "text-2xl" : "text-lg ml-10"}`}>
+          <div className="absolute bottom-0 start-0 p-4 w-full z-10">
+            <h1 className={`font-bold ${currentOfficialTab === "overview" ? "text-2xl" : "text-lg ms-10"}`}>
               {officialTabLabel[currentOfficialTab]}
             </h1>
           </div>
@@ -4398,7 +4395,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                           <SortableTile key={tileId} id={tileId}>
                             <button
                               onClick={() => setActiveTab(tileId as typeof activeTab)}
-                              className="w-full relative bg-gray-800/50 hover:bg-gray-800 border border-gray-700/50 rounded-2xl p-4 text-left transition-all group flex items-center gap-4"
+                              className="w-full relative bg-gray-800/50 hover:bg-gray-800 border border-gray-700/50 rounded-2xl p-4 text-start transition-all group flex items-center gap-4"
                             >
                               <div className={`w-12 h-12 rounded-xl bg-gradient-to-br ${cfg.gradient} flex items-center justify-center shrink-0`}>
                                 <Icon size={22} className="text-white"  aria-hidden="true" />
@@ -4499,15 +4496,15 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                       <MapIcon size={14} className="text-purple-400"  aria-hidden="true" /> Roadmap
                     </h3>
 
-                    <div className="relative space-y-4 pl-6 before:absolute before:left-[7px] before:top-2 before:bottom-2 before:w-[2px] before:bg-gradient-to-b before:from-emerald-500 before:via-amber-500 before:to-purple-500">
+                    <div className="relative space-y-4 ps-6 before:absolute before:start-[7px] before:top-2 before:bottom-2 before:w-[2px] before:bg-gradient-to-b before:from-emerald-500 before:via-amber-500 before:to-purple-500">
                       {sections.map((section) => (
                         <div key={section.key} className="relative">
-                          <div className={`absolute -left-6 top-0.5 w-4 h-4 rounded-full ${section.dotClass} flex items-center justify-center`}>
+                          <div className={`absolute -start-6 top-0.5 w-4 h-4 rounded-full ${section.dotClass} flex items-center justify-center`}>
                             {section.icon}
                           </div>
                           <button
                             onClick={() => toggleRoadmap(section.key)}
-                            className="flex items-center gap-2 w-full text-left group"
+                            className="flex items-center gap-2 w-full text-start group"
                           >
                             <h4 className={`text-xs font-bold ${section.labelColor} uppercase tracking-wider`}>
                               {section.label}
@@ -4615,7 +4612,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                       />
                       <button
                         onClick={() => removeSupportPendingFile(i)}
-                        className="absolute -top-1.5 -right-1.5 w-11 h-11 -m-3 flex items-center justify-center focus-visible:ring-2 focus-visible:ring-red-400 rounded-full"
+                        className="absolute -top-1.5 -end-1.5 w-11 h-11 -m-3 flex items-center justify-center focus-visible:ring-2 focus-visible:ring-red-400 rounded-full"
                         aria-label={`Screenshot ${f.name} entfernen`}
                       >
                         <span className="w-5 h-5 bg-gray-700 hover:bg-red-600 rounded-full flex items-center justify-center text-white">
@@ -5336,7 +5333,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                             <SortableTile key={tileId} id={tileId}>
                               <button
                                 onClick={() => cfg.onClick ? cfg.onClick() : setActiveTab(tileId as Exclude<TileId, "reportAbsence" | "createBookingSlots">)}
-                                className="w-full relative bg-gray-800/50 hover:bg-gray-800 border border-gray-700/50 rounded-2xl p-4 text-left transition-all group flex items-center gap-4"
+                                className="w-full relative bg-gray-800/50 hover:bg-gray-800 border border-gray-700/50 rounded-2xl p-4 text-start transition-all group flex items-center gap-4"
                               >
                                 <div className={`w-12 h-12 rounded-xl bg-gradient-to-br ${cfg.gradient} flex items-center justify-center shrink-0`}>
                                   <Icon size={22} className="text-white"  aria-hidden="true" />
@@ -5447,7 +5444,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                             <button onClick={() => setPostPinned(!postPinned)}
                               aria-label="Anpinnen"
                               aria-pressed={postPinned}
-                              className={`ml-auto p-2 rounded-lg transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${postPinned ? "bg-yellow-500/20 text-yellow-400" : "text-gray-600 hover:text-gray-400"}`}>
+                              className={`ms-auto p-2 rounded-lg transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${postPinned ? "bg-yellow-500/20 text-yellow-400" : "text-gray-600 hover:text-gray-400"}`}>
                               <Pin size={16} aria-hidden="true" />
                             </button>
                           </div>
@@ -5542,7 +5539,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                                   return (
                                     <button key={r} onClick={() => handleRsvp(post.id, r)}
                                       className={`flex-1 py-2 rounded-lg text-xs font-medium transition-all ${isSelected ? `${colors} ring-1` : "bg-gray-800 text-gray-500 hover:bg-gray-700"}`}>
-                                      {t(`spaces.rsvp_${r}`)} {count > 0 && <span className="ml-1 opacity-70">({count})</span>}
+                                      {t(`spaces.rsvp_${r}`)} {count > 0 && <span className="ms-1 opacity-70">({count})</span>}
                                     </button>
                                   );
                                 })}
@@ -5563,7 +5560,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                           {canManagePost && (
                             <>
                               <button onClick={() => handleTogglePin(post.id)} aria-label={post.pinned ? "Lösen" : "Anpinnen"} aria-pressed={post.pinned} className={`text-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 rounded ${post.pinned ? "text-yellow-400" : "text-gray-600 hover:text-gray-400"}`}><Pin size={14} aria-hidden="true" /></button>
-                              <button onClick={() => handleDeletePost(post.id)} aria-label={t('common.delete')} className="text-xs text-gray-600 hover:text-red-400 ml-auto focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 rounded"><Trash2 size={14} aria-hidden="true" /></button>
+                              <button onClick={() => handleDeletePost(post.id)} aria-label={t('common.delete')} className="text-xs text-gray-600 hover:text-red-400 ms-auto focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 rounded"><Trash2 size={14} aria-hidden="true" /></button>
                             </>
                           )}
                         </div>
@@ -5829,7 +5826,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                                 type="button"
                                 disabled={!clickable}
                                 onClick={() => onOpenTaskDiscussion?.(msg.relatedTaskId!, msg.id)}
-                                className={`max-w-[85%] flex items-start gap-2 px-3 py-2 rounded-xl border text-left transition-colors ${
+                                className={`max-w-[85%] flex items-start gap-2 px-3 py-2 rounded-xl border text-start transition-colors ${
                                   isMe
                                     ? 'bg-blue-900/40 border-blue-700/60 hover:bg-blue-900/60'
                                     : 'bg-gray-800/70 border-gray-700 hover:bg-gray-800'
@@ -5868,7 +5865,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                           >
                             <div className={`max-w-[75%] ${isMe ? "order-2" : ""} relative`}>
                               {!isMe && (
-                                <span className="text-[10px] text-gray-500 font-medium ml-1 mb-0.5 block">{(() => { const m = selectedSpace.members.find(mm => mm.aregolandId === msg.authorId); return m ? memberDisplayName(m, selectedSpace) : msg.authorName; })()}</span>
+                                <span className="text-[10px] text-gray-500 font-medium ms-1 mb-0.5 block">{(() => { const m = selectedSpace.members.find(mm => mm.aregolandId === msg.authorId); return m ? memberDisplayName(m, selectedSpace) : msg.authorName; })()}</span>
                               )}
                               {canReportMsg && (
                                 <button
@@ -5876,13 +5873,13 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                                   onClick={openReportForMsg}
                                   aria-label={t('spaces.reportMessage')}
                                   title={t('spaces.reportMessage')}
-                                  className="absolute -top-1 -right-1 z-10 w-6 h-6 rounded-full bg-gray-900/80 border border-gray-700 text-gray-300 hover:text-red-400 hover:border-red-500/50 opacity-0 group-hover:opacity-100 focus:opacity-100 transition-opacity flex items-center justify-center"
+                                  className="absolute -top-1 -end-1 z-10 w-6 h-6 rounded-full bg-gray-900/80 border border-gray-700 text-gray-300 hover:text-red-400 hover:border-red-500/50 opacity-0 group-hover:opacity-100 focus:opacity-100 transition-opacity flex items-center justify-center"
                                 >
                                   <Flag size={11} aria-hidden="true" />
                                 </button>
                               )}
                               <div className={`rounded-2xl overflow-hidden ${
-                                isMe ? "bg-blue-600 text-white rounded-br-md" : "bg-gray-800 text-gray-200 rounded-bl-md"
+                                isMe ? "bg-blue-600 text-white rounded-ee-md" : "bg-gray-800 text-gray-200 rounded-es-md"
                               }`}>
                                 {/* Text */}
                                 {msgType === "text" && (
@@ -5901,7 +5898,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                                     <button onClick={() => toggleAudioPlayback(msg.id, msg.fileData!)}
                                       aria-label={playingAudio === msg.id ? "Pause" : "Abspielen"}
                                       className={`w-8 h-8 rounded-full flex items-center justify-center shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${isMe ? "bg-white/20 hover:bg-white/30" : "bg-gray-700 hover:bg-gray-600"} transition-colors`}>
-                                      {playingAudio === msg.id ? <Pause size={14} aria-hidden="true" /> : <Play size={14} className="ml-0.5" aria-hidden="true" />}
+                                      {playingAudio === msg.id ? <Pause size={14} aria-hidden="true" /> : <Play size={14} className="ms-0.5" aria-hidden="true" />}
                                     </button>
                                     <div className="flex-1">
                                       <div className={`h-1 rounded-full ${isMe ? "bg-white/30" : "bg-gray-600"}`}>
@@ -5920,7 +5917,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                                   </a>
                                 )}
                               </div>
-                              <span className={`text-[10px] text-gray-600 mt-0.5 flex items-center gap-1 ${isMe ? "justify-end mr-1" : "ml-1"}`}>
+                              <span className={`text-[10px] text-gray-600 mt-0.5 flex items-center gap-1 ${isMe ? "justify-end me-1" : "ms-1"}`}>
                                 <span>{new Date(msg.timestamp).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</span>
                                 {isUnsignedMessage(msg) && (
                                   <span
@@ -5951,12 +5948,12 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                               .slice(0, 6)
                               .map(m => (
                                 <button key={m.aregolandId} onClick={() => insertMention(m)}
-                                  className="w-full flex items-center gap-2 p-1.5 rounded-lg hover:bg-gray-800 transition-colors text-left">
+                                  className="w-full flex items-center gap-2 p-1.5 rounded-lg hover:bg-gray-800 transition-colors text-start">
                                   <div className="w-6 h-6 rounded-full bg-gradient-to-br from-blue-600 to-blue-400 flex items-center justify-center text-[10px] font-bold text-white shrink-0">
                                     {(m.displayName[0] ?? "").toUpperCase()}
                                   </div>
                                   <span className="text-xs font-medium text-gray-300">{m.displayName}</span>
-                                  <span className={`text-[9px] ml-auto ${ROLE_COLORS[m.role]?.text ?? "text-gray-500"}`}>{t(`spaces.role_${m.role}`)}</span>
+                                  <span className={`text-[9px] ms-auto ${ROLE_COLORS[m.role]?.text ?? "text-gray-500"}`}>{t(`spaces.role_${m.role}`)}</span>
                                 </button>
                               ))}
                             {selectedSpace.members.filter(m => m.displayName.toLowerCase().includes(mentionFilter)).length === 0 && (
@@ -6137,7 +6134,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                       </button>
                       <Layers size={16} className="text-purple-400" aria-hidden="true" />
                       <h3 className="text-sm font-bold">{openRoom.name}</h3>
-                      <span className="text-xs text-gray-500 ml-auto">{getRoomEffectiveMembers(allRooms, openRoom.id, selectedSpace.members).length} {t('spaces.members')}</span>
+                      <span className="text-xs text-gray-500 ms-auto">{getRoomEffectiveMembers(allRooms, openRoom.id, selectedSpace.members).length} {t('spaces.members')}</span>
                     </div>
                     {/* 1222d: Sub-Tab-Umschalter „Chats" / „Dateien" — die
                        Haus-Wolke lebt parallel zu den Kanälen, beides im
@@ -6197,7 +6194,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                       <div key={ch.id} className="flex items-center gap-2">
                         <button
                           onClick={() => handleOpenChannel(ch)}
-                          className="flex-1 flex items-center gap-3 p-3 bg-gray-800/50 rounded-xl border border-gray-700/50 hover:border-gray-600 transition-all text-left"
+                          className="flex-1 flex items-center gap-3 p-3 bg-gray-800/50 rounded-xl border border-gray-700/50 hover:border-gray-600 transition-all text-start"
                         >
                           <Hash size={16} className="text-gray-500 shrink-0"  aria-hidden="true" />
                           <div className="flex-1 min-w-0">
@@ -6251,7 +6248,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                           </h4>
                           {excludedChannels.map(ch => (
                             <div key={ch.id} className="flex items-center gap-2">
-                              <div className="flex-1 flex items-center gap-3 p-3 bg-gray-800/30 rounded-xl border border-gray-700/30 opacity-50 text-left">
+                              <div className="flex-1 flex items-center gap-3 p-3 bg-gray-800/30 rounded-xl border border-gray-700/30 opacity-50 text-start">
                                 <Hash size={16} className="text-gray-600 shrink-0" aria-hidden="true" />
                                 <div className="text-sm font-medium truncate text-gray-500">{ch.name}</div>
                               </div>
@@ -6287,7 +6284,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                           <button
                             key={sr.id}
                             onClick={() => setOpenRoom(sr)}
-                            className="w-full flex items-center gap-3 p-3 bg-gray-800/50 rounded-xl border border-purple-500/20 hover:border-purple-500/40 transition-all text-left"
+                            className="w-full flex items-center gap-3 p-3 bg-gray-800/50 rounded-xl border border-purple-500/20 hover:border-purple-500/40 transition-all text-start"
                           >
                             <div className="w-10 h-10 rounded-xl bg-purple-500/15 text-purple-400 flex items-center justify-center shrink-0">
                               <Layers size={18}  aria-hidden="true" />
@@ -6350,7 +6347,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                                 <button
                                   key={opt.id}
                                   onClick={() => persistVisibility(opt.id)}
-                                  className={`w-full flex items-start gap-2.5 p-2.5 rounded-xl border transition-all text-left ${
+                                  className={`w-full flex items-start gap-2.5 p-2.5 rounded-xl border transition-all text-start ${
                                     selected
                                       ? 'border-indigo-500/50 bg-indigo-500/10 text-indigo-300'
                                       : 'border-gray-700/50 bg-gray-800/50 text-gray-300 hover:border-gray-600'
@@ -6394,7 +6391,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                     <button
                       key={ch.id}
                       onClick={() => handleOpenChannel(ch)}
-                      className="w-full flex items-center gap-3 p-3 bg-gray-800/50 rounded-xl border border-gray-700/50 hover:border-gray-600 transition-all text-left"
+                      className="w-full flex items-center gap-3 p-3 bg-gray-800/50 rounded-xl border border-gray-700/50 hover:border-gray-600 transition-all text-start"
                     >
                       <div className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${ch.isGlobal ? "bg-yellow-500/15 text-yellow-400" : "bg-blue-500/15 text-blue-400"}`}>
                         {ch.isGlobal ? <Megaphone size={18} /> : <Hash size={18}  aria-hidden="true" />}
@@ -6458,7 +6455,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                           <button
                             key={sr.id}
                             onClick={() => setOpenRoom(sr)}
-                            className="w-full flex items-center gap-3 p-3 bg-gray-800/50 rounded-xl border border-purple-500/20 hover:border-purple-500/40 transition-all text-left"
+                            className="w-full flex items-center gap-3 p-3 bg-gray-800/50 rounded-xl border border-purple-500/20 hover:border-purple-500/40 transition-all text-start"
                           >
                             <div className="w-10 h-10 rounded-xl bg-purple-500/15 text-purple-400 flex items-center justify-center shrink-0">
                               <Layers size={18}  aria-hidden="true" />
@@ -6593,7 +6590,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                       {(name[0] ?? "?").toUpperCase()}
                     </div>
                     <div className="min-w-0 flex-1">
-                      <div className="text-sm font-medium truncate">{name}{isMe && <span className="text-[10px] text-gray-500 ml-1">({t('spaces.you')})</span>}</div>
+                      <div className="text-sm font-medium truncate">{name}{isMe && <span className="text-[10px] text-gray-500 ms-1">({t('spaces.you')})</span>}</div>
                     </div>
                     <div className="flex items-center gap-1 shrink-0">
                       {isKidMarked && (
@@ -6903,7 +6900,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                         className="w-full flex items-center gap-2 px-3 py-2.5 hover:bg-amber-500/10 transition-colors"
                       >
                         <UserPlus size={12} className="text-amber-400"  aria-hidden="true" />
-                        <span className="text-xs font-bold text-amber-300 uppercase tracking-wider flex-1 text-left">
+                        <span className="text-xs font-bold text-amber-300 uppercase tracking-wider flex-1 text-start">
                           {t('spaces.pendingMembersSection')} ({pendingMembers.length})
                         </span>
                         <ChevronDown size={14} className={`text-amber-400/70 transition-transform ${pendingMembersOpen ? "rotate-180" : ""}`}  aria-hidden="true" />
@@ -7005,7 +7002,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
 
                 return (
                   <div key={node.room.id} className="space-y-1">
-                    <div style={{ marginLeft: indentPx }}>
+                    <div style={{ marginInlineStart: indentPx }}>
                       <OrgDroppable
                         id={`room:${node.room.id}`}
                         disabled={roomDropDisabled}
@@ -7014,7 +7011,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                       >
                         <button
                           onClick={() => toggleNode(node.room.id)}
-                          className="w-full flex items-center gap-2 px-3 py-2 text-left"
+                          className="w-full flex items-center gap-2 px-3 py-2 text-start"
                           aria-expanded={!isCollapsed}
                         >
                           <span className="w-4 shrink-0 text-gray-500">
@@ -7055,7 +7052,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                                           <span className="w-4 h-4 rounded-full bg-gradient-to-br from-blue-600 to-blue-400 flex items-center justify-center text-[9px] font-bold text-white">
                                             {(name[0] ?? '?').toUpperCase()}
                                           </span>
-                                          <span className="truncate max-w-[120px]">{name}{isMe && <span className="text-gray-500 ml-1">({t('spaces.you')})</span>}</span>
+                                          <span className="truncate max-w-[120px]">{name}{isMe && <span className="text-gray-500 ms-1">({t('spaces.you')})</span>}</span>
                                         </span>
                                       );
                                       return (
@@ -7373,7 +7370,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                           return (
                             <div key={opt.id}
                               aria-disabled="true"
-                              className={`w-full flex flex-col px-3 py-2.5 rounded-xl text-left border ${
+                              className={`w-full flex flex-col px-3 py-2.5 rounded-xl text-start border ${
                                 active
                                   ? "bg-blue-600/20 text-blue-400 border-blue-500/50"
                                   : "bg-gray-800/30 text-gray-600 border-gray-700/40 opacity-50"
@@ -7707,7 +7704,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                                         key={key}
                                         type="button"
                                         onClick={() => handleToggle(key)}
-                                        className="w-full flex items-center gap-3 p-3 hover:bg-gray-800/60 transition-colors text-left"
+                                        className="w-full flex items-center gap-3 p-3 hover:bg-gray-800/60 transition-colors text-start"
                                       >
                                         <div className="flex-1 min-w-0">
                                           <div className="text-xs font-bold">{t(`spaces.feature_${key}_label`)}</div>
@@ -7872,7 +7869,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                         <div className="flex items-center gap-2 mb-1">
                           <Crown size={14} className="text-yellow-400"  aria-hidden="true" />
                           <span className="text-sm font-medium text-yellow-400">{t('spaces.role_founder')}</span>
-                          <span className="text-[9px] px-1.5 py-0.5 rounded bg-yellow-500/20 text-yellow-400 font-bold ml-auto">{t('spaces.fullAccess')}</span>
+                          <span className="text-[9px] px-1.5 py-0.5 rounded bg-yellow-500/20 text-yellow-400 font-bold ms-auto">{t('spaces.fullAccess')}</span>
                         </div>
                         <p className="text-[10px] text-gray-500 leading-relaxed">{t('spaces.founderHint')}</p>
                       </div>
@@ -7882,7 +7879,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                         <div className="flex items-center gap-2 mb-1">
                           <Shield size={14} className="text-red-400"  aria-hidden="true" />
                           <span className="text-sm font-medium text-red-400">{t('spaces.role_admin')}</span>
-                          <span className="text-[9px] px-1.5 py-0.5 rounded bg-red-500/20 text-red-400 font-bold ml-auto">{t('spaces.fullAccess')}</span>
+                          <span className="text-[9px] px-1.5 py-0.5 rounded bg-red-500/20 text-red-400 font-bold ms-auto">{t('spaces.fullAccess')}</span>
                         </div>
                         <p className="text-[10px] text-gray-500 leading-relaxed">{t('spaces.adminHint')}</p>
                       </div>
@@ -8046,7 +8043,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                         <div className="flex items-center gap-2 mb-1">
                           <div className="w-3 h-3 rounded-full bg-gray-600" />
                           <span className="text-sm font-medium text-gray-400">{t('spaces.role_guest')}</span>
-                          <span className="text-[9px] px-1.5 py-0.5 rounded bg-gray-700 text-gray-500 ml-auto">{t('spaces.guestReadOnly')}</span>
+                          <span className="text-[9px] px-1.5 py-0.5 rounded bg-gray-700 text-gray-500 ms-auto">{t('spaces.guestReadOnly')}</span>
                         </div>
                         <p className="text-[10px] text-gray-500 leading-relaxed">{t('spaces.guestRoleHint')}</p>
                       </div>
@@ -8449,7 +8446,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                         className="w-full flex items-center gap-3 px-4 py-3.5 hover:bg-gray-800/50 transition-colors"
                       >
                         <div className="text-gray-400"><QrCode size={16}  aria-hidden="true" /></div>
-                        <span className="text-sm font-semibold text-white flex-1 text-left">QR-Code</span>
+                        <span className="text-sm font-semibold text-white flex-1 text-start">QR-Code</span>
                         <ChevronDown size={14} className={`transition-all ${settingsInviteOpen ? "rotate-180 text-blue-400" : "text-gray-600"}`}  aria-hidden="true" />
                       </button>
 
@@ -8469,8 +8466,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                                   <select
                                     value={inviteRole}
                                     onChange={e => { const r = e.target.value as SpaceRole; setInviteRole(r); regenerateInvite(r); }}
-                                    className="w-full bg-gray-800/50 border border-gray-700 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-blue-500 transition-all appearance-none cursor-pointer"
-                                    style={{ backgroundImage: `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='10' viewBox='0 0 24 24' fill='none' stroke='%236b7280' stroke-width='2'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E")`, backgroundRepeat: "no-repeat", backgroundPosition: "right 10px center" }}
+                                    className="w-full bg-gray-800/50 border border-gray-700 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-blue-500 transition-all appearance-none cursor-pointer select-chevron"
                                   >
                                     {INVITABLE_ROLES.map(({ role }) => (
                                       <option key={role} value={role}>{t(`spaces.role_${role}`)}</option>
@@ -8487,8 +8483,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                                       setInviteTtlId(id);
                                       if (id !== "custom") regenerateInvite(undefined, id);
                                     }}
-                                    className="w-full bg-gray-800/50 border border-gray-700 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-blue-500 transition-all appearance-none cursor-pointer"
-                                    style={{ backgroundImage: `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='10' viewBox='0 0 24 24' fill='none' stroke='%236b7280' stroke-width='2'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E")`, backgroundRepeat: "no-repeat", backgroundPosition: "right 10px center" }}
+                                    className="w-full bg-gray-800/50 border border-gray-700 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-blue-500 transition-all appearance-none cursor-pointer select-chevron"
                                   >
                                     {INVITE_TTLS.map(ttl => {
                                       const disabled = ttl.id === "unlimited" && isHighRole(inviteRole);
@@ -8511,8 +8506,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                                     className="w-20 bg-gray-800/50 border border-gray-700 rounded-xl px-2 py-2 text-xs text-white text-center focus:outline-none focus:border-blue-500 transition-all" />
                                   <select value={customTtlUnit}
                                     onChange={e => { setCustomTtlUnit(e.target.value as "hours" | "days"); setTimeout(() => regenerateInvite(undefined, "custom"), 0); }}
-                                    className="bg-gray-800/50 border border-gray-700 rounded-xl px-2 py-2 text-xs text-white focus:outline-none focus:border-blue-500 transition-all appearance-none cursor-pointer"
-                                    style={{ backgroundImage: `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='10' viewBox='0 0 24 24' fill='none' stroke='%236b7280' stroke-width='2'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E")`, backgroundRepeat: "no-repeat", backgroundPosition: "right 8px center", paddingRight: "24px" }}>
+                                    className="bg-gray-800/50 border border-gray-700 rounded-xl px-2 py-2 text-xs text-white focus:outline-none focus:border-blue-500 transition-all appearance-none cursor-pointer select-chevron">
                                     <option value="hours">{t('spaces.ttlHours')}</option>
                                     <option value="days">{t('spaces.ttlDays')}</option>
                                   </select>
@@ -8650,7 +8644,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                                       { id: "featureIdentityRule" as ProtectionField, label: t('spaces.protectionFieldFeatureIdentityRule') },
                                     ]).map(opt => (
                                       <button key={opt.id} onClick={() => setProtectionField(opt.id)}
-                                        className={`py-2 px-3 rounded-xl text-[11px] font-medium transition-all text-left ${protectionField === opt.id ? 'bg-blue-500/20 text-blue-300 ring-2 ring-blue-500' : 'bg-gray-800 text-gray-400 hover:bg-gray-700'}`}>
+                                        className={`py-2 px-3 rounded-xl text-[11px] font-medium transition-all text-start ${protectionField === opt.id ? 'bg-blue-500/20 text-blue-300 ring-2 ring-blue-500' : 'bg-gray-800 text-gray-400 hover:bg-gray-700'}`}>
                                         {opt.label}
                                       </button>
                                     ))}
@@ -8699,7 +8693,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                                             role="radio"
                                             aria-checked={active}
                                             onClick={() => setProtectionTargetIdentityRule(opt.id)}
-                                            className={`inline-flex items-center min-h-[44px] py-2 px-3 rounded-xl text-xs font-medium transition-all text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${active ? 'bg-blue-500/20 text-blue-300 ring-2 ring-blue-500' : 'bg-gray-800 text-gray-400 hover:bg-gray-700'}`}
+                                            className={`inline-flex items-center min-h-[44px] py-2 px-3 rounded-xl text-xs font-medium transition-all text-start focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${active ? 'bg-blue-500/20 text-blue-300 ring-2 ring-blue-500' : 'bg-gray-800 text-gray-400 hover:bg-gray-700'}`}
                                           >
                                             {opt.label}
                                           </button>
@@ -8861,14 +8855,14 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
 
                           <div className="flex gap-2">
                             <div className="flex-1 relative">
-                              <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-500 pointer-events-none" aria-hidden="true" />
+                              <Search size={14} className="absolute start-3 top-1/2 -translate-y-1/2 text-gray-500 pointer-events-none" aria-hidden="true" />
                               <input
                                 type="text"
                                 value={nodesFilter}
                                 onChange={e => setNodesFilter(e.target.value)}
                                 placeholder={t('spaces.nodesSearchPlaceholder')}
                                 aria-label={t('spaces.nodesSearchAria')}
-                                className="w-full bg-gray-900/50 border border-gray-700 rounded-xl pl-9 pr-3 py-2.5 text-sm text-white placeholder-gray-500 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus:border-blue-500 transition-all min-h-11"
+                                className="w-full bg-gray-900/50 border border-gray-700 rounded-xl ps-9 pe-3 py-2.5 text-sm text-white placeholder-gray-500 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus:border-blue-500 transition-all min-h-11"
                               />
                             </div>
                             <Button
@@ -9234,8 +9228,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                         <select
                           value={transferToMember ?? ""}
                           onChange={e => setTransferToMember(e.target.value || null)}
-                          className="w-full bg-gray-900/50 border border-gray-700 rounded-xl px-3 py-2.5 text-sm text-white focus:outline-none focus:border-yellow-500 transition-all appearance-none cursor-pointer"
-                          style={{ backgroundImage: `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%236b7280' stroke-width='2'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E")`, backgroundRepeat: "no-repeat", backgroundPosition: "right 12px center", paddingRight: "32px" }}
+                          className="w-full bg-gray-900/50 border border-gray-700 rounded-xl px-3 py-2.5 text-sm text-white focus:outline-none focus:border-yellow-500 transition-all appearance-none cursor-pointer select-chevron-lg"
                         >
                           <option value="">{t('spaces.selectMember')}</option>
                           {selectedSpace.members.filter(m => m.role === "admin").map(m => (
@@ -9661,7 +9654,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                             <div className="space-y-1.5">
                               {holidays.map(h => (
                                 <button key={h.id} onClick={() => openHolidayForm(h)}
-                                  className="w-full flex items-center gap-2.5 p-2 rounded-lg bg-gray-800 hover:bg-gray-700/50 border border-gray-700/50 transition-all text-left">
+                                  className="w-full flex items-center gap-2.5 p-2 rounded-lg bg-gray-800 hover:bg-gray-700/50 border border-gray-700/50 transition-all text-start">
                                   <span className="text-sm">{hdTypeIcon(h.type)}</span>
                                   <div className="flex-1 min-w-0">
                                     <div className="text-[11px] font-medium text-white truncate">{h.title}</div>
@@ -9682,7 +9675,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                                     {editingHoliday ? t('spaces.schoolHolidayEdit') : t('spaces.schoolHolidayAdd')}
                                   </DialogTitle>
                                   <DialogClose asChild>
-                                    <button className="-mr-2 min-h-[44px] min-w-[44px] flex items-center justify-center text-gray-500 hover:text-white rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500" aria-label={t('common.close')}><X size={18} aria-hidden="true" /></button>
+                                    <button className="-me-2 min-h-[44px] min-w-[44px] flex items-center justify-center text-gray-500 hover:text-white rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500" aria-label={t('common.close')}><X size={18} aria-hidden="true" /></button>
                                   </DialogClose>
                                 </div>
                                 <div className="space-y-3">
@@ -9805,7 +9798,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                                 <button
                                   key={cid}
                                   onClick={() => openChildConfig(cid)}
-                                  className="w-full flex items-center gap-3 p-2.5 rounded-lg bg-gray-800 hover:bg-gray-700/50 border border-gray-700/50 transition-all text-left"
+                                  className="w-full flex items-center gap-3 p-2.5 rounded-lg bg-gray-800 hover:bg-gray-700/50 border border-gray-700/50 transition-all text-start"
                                 >
                                   <div className={`w-8 h-8 rounded-lg flex items-center justify-center ${hasConfig ? "bg-green-500/20" : "bg-gray-700"}`}>
                                     <User size={14} className={hasConfig ? "text-green-400" : "text-gray-500"}  aria-hidden="true" />
@@ -9831,7 +9824,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                                 <div className="flex items-center justify-between">
                                   <DialogTitle className="text-base font-bold text-white">{t('spaces.childScheduleEditTitle')}</DialogTitle>
                                   <DialogClose asChild>
-                                    <button className="-mr-2 min-h-[44px] min-w-[44px] flex items-center justify-center text-gray-500 hover:text-white rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500" aria-label={t('common.close')}>
+                                    <button className="-me-2 min-h-[44px] min-w-[44px] flex items-center justify-center text-gray-500 hover:text-white rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500" aria-label={t('common.close')}>
                                       <X size={18} aria-hidden="true" />
                                     </button>
                                   </DialogClose>
@@ -10258,7 +10251,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                           {(child.firstName || child.displayName || child.child_id)?.[0]?.toUpperCase() ?? "?"}
                         </div>
                         <span className="text-sm font-medium text-white">{child.firstName || child.displayName || child.child_id.slice(0, 8)}</span>
-                        <ChevronRight size={16} className="ml-auto text-gray-600" aria-hidden="true" />
+                        <ChevronRight size={16} className="ms-auto text-gray-600" aria-hidden="true" />
                       </button>
                     ))}
                   </div>
@@ -10659,7 +10652,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                         }`}
                       >
                         <Clock size={14} className={isSelected ? "text-blue-400" : isFree ? "text-gray-400" : "text-gray-700"}  aria-hidden="true" />
-                        <span className="flex-1 text-left">{slot.startTime} – {slot.endTime}</span>
+                        <span className="flex-1 text-start">{slot.startTime} – {slot.endTime}</span>
                         {isFree && <span className="text-[10px] text-green-400">{t("spaces.bookingSlotFree")}</span>}
                         {slot.status === "booked" && <span className="text-[10px] text-gray-600">{t("spaces.bookingBooked")}</span>}
                         {slot.status === "blocked" && <Lock size={12} className="text-gray-600"  aria-hidden="true" />}
@@ -10937,7 +10930,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                     <button
                       key={s}
                       onClick={() => setSoftBlockScope(s)}
-                      className={`text-left px-3 py-2 rounded-lg text-xs transition-all ${
+                      className={`text-start px-3 py-2 rounded-lg text-xs transition-all ${
                         softBlockScope === s
                           ? "bg-red-600/20 text-red-300 ring-1 ring-red-500/50"
                           : "bg-gray-800 text-gray-400 hover:bg-gray-700"
