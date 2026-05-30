@@ -714,17 +714,54 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
 
     // 1188: Gruppen-Lifecycle-Event empfangen — Mitglieder-Liste und Meta-Daten
     // werden im lokalen Spiegel nachgezogen. Idempotent.
-    manager.onGroupEvent((_connRoomId, evt) => {
+    //
+    // 322a — Berechtigungs-Durchsetzung: Steuer-Ereignisse (Mitglied
+    // hinzufügen/entfernen, umbenennen) wurden bisher ungeprüft angenommen.
+    // Zwei Lecks werden hier geschlossen:
+    //   1. Absender-Spoofing: `senderAregolandId` ist ein Selbst-Anspruch im
+    //      Body. Wir binden ihn an den verifizierten Peer der Transport-Pair-Room
+    //      (E2E-Session). Wer das Ereignis über seine eigene Pair-Room schickt,
+    //      kann sich nicht als jemand anderes (z. B. der Gründer) ausgeben.
+    //   2. Fehlende Rollen-Prüfung: nur Owner/Admin dürfen steuern. Ein einfaches
+    //      Mitglied kann andere nicht entfernen oder die Gruppe umbenennen.
+    //      Selbst-Austritt (`left`) bleibt jedem erlaubt, aber nur für sich selbst.
+    manager.onGroupEvent((connRoomId, evt) => {
+      const me = loadIdentity();
+      if (!me) return;
+
+      // (1) Absender an die Transport-Identität binden.
+      const transportPeer = getPeerIdFromRoomId(connRoomId, me.aregolandId);
+      if (!transportPeer || transportPeer !== evt.senderAregolandId) return;
+
+      // (2) Rolle des Absenders im eigenen Spiegel nachschlagen.
+      const members = loadGroupMembers(evt.groupId);
+      const senderRole = members.find((m) => m.aregolandId === evt.senderAregolandId)?.role;
+      const senderPrivileged = senderRole === 'owner' || senderRole === 'admin';
+
       if (evt.action === 'member_added' && evt.member) {
+        // Nur Owner/Admin dürfen Mitglieder aufnehmen. Unbekannte Gruppe (leerer
+        // Spiegel) = Bootstrap-Fall, der über die Gruppen-Nachricht läuft; das
+        // Self-Add-Ereignis an ein frisch hinzugefügtes Mitglied wird hier ohne
+        // bekannten Owner verworfen und kommt mit dem nächsten Gruppen-Bootstrap.
+        if (!senderPrivileged) return;
         addGroupMember(evt.groupId, {
           aregolandId: evt.member.aregolandId,
           displayName: evt.member.displayName,
           avatar: evt.member.avatar,
           role: evt.member.role ?? 'member',
         });
-      } else if ((evt.action === 'member_removed' || evt.action === 'left') && evt.memberAregolandId) {
+      } else if (evt.action === 'left' && evt.memberAregolandId) {
+        // Selbst-Austritt: man darf ausschließlich sich selbst austragen.
+        if (evt.memberAregolandId !== evt.senderAregolandId) return;
+        removeGroupMember(evt.groupId, evt.memberAregolandId);
+      } else if (evt.action === 'member_removed' && evt.memberAregolandId) {
+        // Fremd-Entfernung nur durch Owner/Admin; der Owner ist geschützt.
+        if (!senderPrivileged) return;
+        const targetRole = members.find((m) => m.aregolandId === evt.memberAregolandId)?.role;
+        if (targetRole === 'owner') return;
         removeGroupMember(evt.groupId, evt.memberAregolandId);
       } else if (evt.action === 'meta_updated' && evt.groupMeta) {
+        if (!senderPrivileged) return;
         const current = loadGroupMeta(evt.groupId);
         saveGroupMeta({
           id: evt.groupId,
