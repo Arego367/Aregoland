@@ -164,11 +164,11 @@ eq(monthlyDst, ["2026-02-15", "2026-03-15", "2026-04-15", "2026-05-15"], "FREQ=M
 const yearly = expandRecurrence("2026-03-29", "FREQ=YEARLY", "2026-01-01", "2029-12-31");
 eq(yearly, ["2026-03-29", "2027-03-29", "2028-03-29", "2029-03-29"], "FREQ=YEARLY behält Tag/Monat über DST-Jahre");
 
-// Bekannte JS-Eigenheit (festgehalten als IST-Verhalten): Monatslauf ab dem 31.
-// überschlägt in Kurzmonaten, weil setMonth den fehlenden Tag in den Folgemonat
-// rollt. Schlägt diese Erwartung um, ist das ein bewusster Fix → Review nötig.
+// RFC 5545: Monatslauf ab dem 31. überspringt Kurzmonate, in denen der 31. nicht
+// existiert (Februar, April), statt in den Folgemonat überzulaufen. Februar wird
+// also ausgelassen, der nächste Treffer ist der 31. März.
 const monthEnd = expandRecurrence("2026-01-31", "FREQ=MONTHLY", "2026-01-31", "2026-04-30");
-eq(monthEnd, ["2026-01-31", "2026-03-03", "2026-04-03"], "MONTHLY ab 31. — IST-Verhalten (setMonth-Überschlag) festgehalten");
+eq(monthEnd, ["2026-01-31", "2026-03-31"], "MONTHLY ab 31. — überspringt nicht-existente Daten (RFC 5545)");
 
 // DST-Block war nur dann echt, wenn die Zeitzone die Umstellung kennt.
 const offMar29 = parseDate("2026-03-29").getTimezoneOffset();
