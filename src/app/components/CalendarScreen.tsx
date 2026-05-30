@@ -1045,6 +1045,12 @@ export default function CalendarScreen({
   const hasActiveSearchFilters =
     searchDateFrom !== "" || searchDateTo !== "" || searchLabels.length > 0 || searchInvitees.length > 0;
   const [layers, setLayers] = useState<CalendarLayer[]>(loadLayers);
+  // 144b — Versions-Counter, der bei jedem `aregoland:spaces-changed` hochzählt
+  // und in den `spaceEvents`-useMemo-Deps steht. Ohne ihn rechnet das useMemo
+  // nicht neu, wenn ein neuer Termin-Post in einen Raum kommt, ohne dass sich
+  // die Raum-Stammdaten (Name/Farbe/Anzahl) ändern → neue Posts erschienen erst
+  // nach Reload.
+  const [spacesVersion, setSpacesVersion] = useState(0);
   const [subscriptions, setSubscriptions] = useState<CalendarSubscription[]>(loadSubscriptions);
   const [subscribedEvents, setSubscribedEvents] = useState<Record<string, SubscribedEvent[]>>(loadSubscribedEvents);
   const [invitations, setInvitations] = useState<ReceivedInvitation[]>(loadInvitations);
@@ -1108,7 +1114,7 @@ export default function CalendarScreen({
     if (!isChild || visibleSpaceIds === null) return all;
     const allow = new Set(visibleSpaceIds);
     return all.filter((se) => allow.has(se.spaceId));
-  }, [events, isChild, visibleSpaceIds]);
+  }, [events, isChild, visibleSpaceIds, spacesVersion]);
   useEffect(() => {
     const sync = () => {
       const allMeta = loadSpacesMeta();
@@ -1121,7 +1127,9 @@ export default function CalendarScreen({
           const cur = existing.get(s.id);
           return cur
             // Existing layer: preserve user's visibility + colorOverride; refresh name/color (default) in case of rename.
-            ? { spaceId: s.id, spaceName: s.name, color: s.color, colorOverride: cur.colorOverride, visible: cur.visible }
+            // 144b — `updatedAt` mitnehmen: ohne den LWW-Anker (calendar-sync.ts, internalSaveLayer)
+            // zählt der Layer als ältest und ein stale Remote-Update könnte die lokale Sichtbar/Farb-Wahl überschreiben.
+            ? { spaceId: s.id, spaceName: s.name, color: s.color, colorOverride: cur.colorOverride, visible: cur.visible, updatedAt: cur.updatedAt }
             // New space: default to NOT visible — user opts in.
             : { spaceId: s.id, spaceName: s.name, color: s.color, visible: false };
         });
@@ -1138,7 +1146,12 @@ export default function CalendarScreen({
       });
     };
     sync();
-    const unsubscribe = subscribeSpacesChanged(sync);
+    // 144b — bei jedem spaces-Event zusätzlich den Versions-Counter hochzählen,
+    // damit `spaceEvents` neu rechnet (neue Raum-Termin-Posts live anzeigen),
+    // auch wenn die Raum-Stammdaten gleich bleiben und `sync` via setLayers
+    // `prev` zurückgibt.
+    const onSpacesChanged = () => { sync(); setSpacesVersion((v) => v + 1); };
+    const unsubscribe = subscribeSpacesChanged(onSpacesChanged);
     return unsubscribe;
   }, [isChild, visibleSpaceIds]);
 
