@@ -147,6 +147,12 @@ export async function publishKeyPackages(args: {
   identityKey: string;
   signingKey: SigningKey;
   packages: GeneratedKeyPackage[];
+  /** ECDSA-P-256-Public-Key des Nutzers. Wird mitgeschickt, damit der Server
+   *  Konten OHNE Verzeichnis-Eintrag (Kinder, Audit 135 B5 / Aufgabe 325)
+   *  selbst-zertifizierend prüfen kann (Mechanik wie /prekeys, Aufgabe 283).
+   *  Ohne diesen Key fällt die Prüfung auf den Verzeichnis-Schlüssel zurück —
+   *  der bei Kindern fehlt → 403 → kein MLS-Gruppen-Chat. */
+  publicKeyJwk?: JsonWebKey;
 }): Promise<MlsKeyPackagePublishResult> {
   const timestamp = new Date().toISOString();
   const encodedList = args.packages.map(p => p.encodedPublic);
@@ -160,6 +166,7 @@ export async function publishKeyPackages(args: {
       device_id: args.deviceId,
       identity_key: args.identityKey,
       key_packages: encodedList,
+      public_key_jwk: args.publicKeyJwk,
       signature,
       timestamp,
     }),
@@ -221,6 +228,8 @@ export async function deleteOwnKeyPackages(args: {
   aregolandId: string;
   deviceId: number;
   signingKey: SigningKey;
+  /** Selbst-zertifizierender Public-Key, siehe publishKeyPackages (Aufgabe 325). */
+  publicKeyJwk?: JsonWebKey;
 }): Promise<boolean> {
   const timestamp = new Date().toISOString();
   const dataToSign = args.aregolandId + ':mls-delete:' + args.deviceId + ':' + timestamp;
@@ -232,7 +241,7 @@ export async function deleteOwnKeyPackages(args: {
       {
         method: 'DELETE',
         headers: JSON_HEADERS,
-        body: JSON.stringify({ signature, timestamp }),
+        body: JSON.stringify({ signature, timestamp, public_key_jwk: args.publicKeyJwk }),
       },
     );
     return res.ok;

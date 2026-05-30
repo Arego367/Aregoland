@@ -77,6 +77,10 @@ export async function runMlsBootstrap(args: {
   signingKey: SigningKey;
   spaceId: string;
   memberAregolandIds: string[];
+  /** Selbst-zertifizierender Public-Key für den KeyPackage-Upload (Aufgabe 325):
+   *  ohne ihn könnten Kinder (kein Verzeichnis-Eintrag) keine KeyPackages
+   *  publizieren und an keiner MLS-Gruppe teilnehmen. */
+  publicKeyJwk?: JsonWebKey;
 }): Promise<MlsSwitchResult> {
   if (await hasGroupForSpace(args.spaceId, args.deviceId)) {
     return { triggered: false, reason: 'already_bootstrapped' };
@@ -95,6 +99,7 @@ export async function runMlsBootstrap(args: {
       identityKey: args.identityKey,
       signingKey: args.signingKey,
       packages: ownBatch.slice(1), // KP[0] wird gleich lokal verbraucht
+      publicKeyJwk: args.publicKeyJwk,
     });
   } catch (err) {
     console.warn('[mls/auto-switch] publishKeyPackages fehlgeschlagen', err);
@@ -214,5 +219,6 @@ export async function runMlsBootstrapForSpace(args: {
     signingKey: getSigningKey(args.identity),
     spaceId: args.space.id,
     memberAregolandIds: args.space.members.map(m => m.aregolandId),
+    publicKeyJwk: args.identity.publicKeyJwk,
   });
 }

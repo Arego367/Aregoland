@@ -18268,7 +18268,7 @@ const server = createServer(async (req, res) => {
   if (req.method === 'POST' && req.url === '/mls/keypackages') {
     try {
       const body = await readBody(req);
-      const { aregoland_id, device_id, identity_key, key_packages, signature, timestamp } = JSON.parse(body);
+      const { aregoland_id, device_id, identity_key, key_packages, signature, timestamp, public_key_jwk } = JSON.parse(body);
       if (!aregoland_id || typeof device_id !== 'number' || !identity_key || !Array.isArray(key_packages) || !signature || !timestamp) {
         res.writeHead(400, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'missing_fields' }));
@@ -18289,8 +18289,15 @@ const server = createServer(async (req, res) => {
         res.end(JSON.stringify({ error: 'rate_limit' }));
         return;
       }
+      // Audit 135 (B5) / Aufgabe 325: verifyIdentityOwnership statt
+      // verifyEcdsaSignature — analog zu POST /prekeys. Kinder stehen nie im
+      // user_directory; ohne diesen Pfad fiele ihr KeyPackage-Upload auf 403 und
+      // sie könnten an keiner MLS-Gruppe teilnehmen. Der selbst-zertifizierende
+      // Pfad prüft den mitgelieferten public_key_jwk (Fingerabdruck muss die ID
+      // ergeben) gegen den Schlüssel-Anker (Aufgabe 283). Erwachsene mit
+      // Verzeichnis-Eintrag laufen weiter über den Verzeichnis-Pfad — abwärtskompatibel.
       const dataToVerify = aregoland_id + ':mls:' + device_id + ':' + timestamp;
-      const valid = await verifyEcdsaSignature(aregoland_id, signature, dataToVerify);
+      const valid = await verifyIdentityOwnership(aregoland_id, signature, dataToVerify, public_key_jwk);
       if (!valid) {
         res.writeHead(403, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'invalid_signature' }));
@@ -18403,7 +18410,7 @@ const server = createServer(async (req, res) => {
       const aregolandId = mlsDeleteMatch[1];
       const deviceId = Number(mlsDeleteMatch[2]);
       const body = await readBody(req);
-      const { signature, timestamp } = JSON.parse(body || '{}');
+      const { signature, timestamp, public_key_jwk } = JSON.parse(body || '{}');
       if (!signature || !timestamp) {
         res.writeHead(400, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'missing_fields' }));
@@ -18415,8 +18422,11 @@ const server = createServer(async (req, res) => {
         res.end(JSON.stringify({ error: 'timestamp_expired' }));
         return;
       }
+      // Audit 135 (B5) / Aufgabe 325: verifyIdentityOwnership statt
+      // verifyEcdsaSignature — siehe POST /mls/keypackages. So kann auch ein Kind
+      // (kein Verzeichnis-Schlüssel) seine eigenen KeyPackages löschen.
       const dataToVerify = aregolandId + ':mls-delete:' + deviceId + ':' + timestamp;
-      const valid = await verifyEcdsaSignature(aregolandId, signature, dataToVerify);
+      const valid = await verifyIdentityOwnership(aregolandId, signature, dataToVerify, public_key_jwk);
       if (!valid) {
         res.writeHead(403, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'invalid_signature' }));
