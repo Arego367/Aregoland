@@ -160,6 +160,7 @@ import {
   isHighRole,
   getTemplate,
 } from "@/app/lib/spaces-domain";
+import { AdaptiveSheet, DialogTitle, DialogClose } from "./ui/AppDialog";
 
 // 1171b: Long-Press-Handler für Chat-Nachrichten. `onContextMenu` deckt sowohl
 // den Desktop-Rechtsklick als auch das Long-Press-Gesto auf iOS/Android
@@ -4728,22 +4729,26 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
       <>
       {/* Aufgabe 1173a: Hinweis-Banner direkt nach Raum-Erstellung mit Erbfolge-Empfehlung. */}
       {successionHint && successionHint.spaceId === selectedSpace.id && (
-        <div className="fixed inset-0 z-[60] flex items-end sm:items-center justify-center bg-black/60 p-4">
-          <div className="w-full max-w-md bg-gray-900 border border-yellow-700/40 rounded-2xl p-5 space-y-3 shadow-2xl">
-            <div className="flex items-center gap-2 text-yellow-400">
-              <Crown size={18} />
-              <p className="text-sm font-bold">{t('spaces.successionHintTitle')}</p>
-            </div>
-            <p className="text-sm text-gray-300 leading-relaxed">{t('spaces.successionHintBody', { name: successionHint.spaceName })}</p>
-            <p className="text-xs text-gray-400 leading-relaxed">{t('spaces.successionHintAdvice')}</p>
-            <button
-              onClick={() => setSuccessionHint(null)}
-              className="w-full bg-yellow-600 hover:bg-yellow-500 text-white font-semibold py-2.5 rounded-xl transition-colors text-sm"
-            >
-              {t('spaces.successionHintAck')}
-            </button>
-          </div>
-        </div>
+        <AdaptiveSheet
+          open
+          onClose={() => setSuccessionHint(null)}
+          layer="stacked"
+          size="md"
+          className="space-y-3"
+        >
+          <DialogTitle className="flex items-center gap-2 text-yellow-400 text-sm font-bold">
+            <Crown size={18} aria-hidden="true" />
+            {t('spaces.successionHintTitle')}
+          </DialogTitle>
+          <p className="text-sm text-gray-300 leading-relaxed">{t('spaces.successionHintBody', { name: successionHint.spaceName })}</p>
+          <p className="text-xs text-gray-400 leading-relaxed">{t('spaces.successionHintAdvice')}</p>
+          <button
+            onClick={() => setSuccessionHint(null)}
+            className="w-full min-h-[44px] bg-yellow-600 hover:bg-yellow-500 text-white font-semibold py-2.5 rounded-xl transition-colors text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+          >
+            {t('spaces.successionHintAck')}
+          </button>
+        </AdaptiveSheet>
       )}
       {spaceCallState !== "idle" && identity && (
         <SpaceCallOverlay
@@ -9643,23 +9648,15 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                         </div>
 
                         {/* Holiday Form Modal */}
-                        <AnimatePresence>
-                          {showHolidayForm && (
-                            <motion.div
-                              initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
-                              className="fixed inset-0 z-50 bg-black/70 flex items-end sm:items-center justify-center"
-                              onClick={() => setShowHolidayForm(false)}
-                            >
-                              <motion.div
-                                initial={{ y: 100 }} animate={{ y: 0 }} exit={{ y: 100 }}
-                                className="bg-gray-900 border border-gray-700/50 rounded-t-2xl sm:rounded-2xl w-full sm:max-w-md p-5 space-y-4"
-                                onClick={e => e.stopPropagation()}
-                              >
+                        {showHolidayForm && (
+                          <AdaptiveSheet open onClose={() => setShowHolidayForm(false)} size="md" className="space-y-4">
                                 <div className="flex items-center justify-between">
-                                  <h3 className="text-base font-bold text-white">
+                                  <DialogTitle className="text-base font-bold text-white">
                                     {editingHoliday ? t('spaces.schoolHolidayEdit') : t('spaces.schoolHolidayAdd')}
-                                  </h3>
-                                  <button onClick={() => setShowHolidayForm(false)} className="text-gray-500 hover:text-white"><X size={18} /></button>
+                                  </DialogTitle>
+                                  <DialogClose asChild>
+                                    <button className="-mr-2 min-h-[44px] min-w-[44px] flex items-center justify-center text-gray-500 hover:text-white rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500" aria-label={t('common.close')}><X size={18} aria-hidden="true" /></button>
+                                  </DialogClose>
                                 </div>
                                 <div className="space-y-3">
                                   <div>
@@ -9714,10 +9711,8 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                                     {editingHoliday ? t('common.save') : t('spaces.schoolHolidayAdd')}
                                   </Button>
                                 </div>
-                              </motion.div>
-                            </motion.div>
-                          )}
-                        </AnimatePresence>
+                          </AdaptiveSheet>
+                        )}
                       </>
                     );
                   })()}
@@ -9804,23 +9799,15 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                         </div>
 
                         {/* Child Schedule Modal */}
-                        <AnimatePresence>
-                          {showChildScheduleModal && (
-                            <motion.div
-                              initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
-                              className="fixed inset-0 z-50 bg-black/70 flex items-end sm:items-center justify-center"
-                              onClick={() => setShowChildScheduleModal(false)}
-                            >
-                              <motion.div
-                                initial={{ y: 100 }} animate={{ y: 0 }} exit={{ y: 100 }}
-                                className="bg-gray-900 border border-gray-700/50 rounded-t-2xl sm:rounded-2xl w-full sm:max-w-md p-5 space-y-4"
-                                onClick={e => e.stopPropagation()}
-                              >
+                        {showChildScheduleModal && (
+                          <AdaptiveSheet open onClose={() => setShowChildScheduleModal(false)} size="md" className="space-y-4">
                                 <div className="flex items-center justify-between">
-                                  <h3 className="text-base font-bold text-white">{t('spaces.childScheduleEditTitle')}</h3>
-                                  <button onClick={() => setShowChildScheduleModal(false)} className="text-gray-500 hover:text-white">
-                                    <X size={18} />
-                                  </button>
+                                  <DialogTitle className="text-base font-bold text-white">{t('spaces.childScheduleEditTitle')}</DialogTitle>
+                                  <DialogClose asChild>
+                                    <button className="-mr-2 min-h-[44px] min-w-[44px] flex items-center justify-center text-gray-500 hover:text-white rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500" aria-label={t('common.close')}>
+                                      <X size={18} aria-hidden="true" />
+                                    </button>
+                                  </DialogClose>
                                 </div>
                                 <div className="space-y-3">
                                   <div className="text-xs text-gray-400 font-medium">{t('spaces.childScheduleOgs')}</div>
@@ -9871,18 +9858,16 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                                 </div>
                                 <div className="flex gap-2 pt-1">
                                   <button onClick={() => setShowChildScheduleModal(false)}
-                                    className="flex-1 py-2.5 bg-gray-800 text-gray-400 text-xs font-medium rounded-xl hover:bg-gray-700 transition-colors">
+                                    className="flex-1 min-h-[44px] py-2.5 bg-gray-800 text-gray-400 text-xs font-medium rounded-xl hover:bg-gray-700 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500">
                                     {t('common.cancel')}
                                   </button>
                                   <button onClick={handleSaveConfig}
-                                    className="flex-1 py-2.5 bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold rounded-xl transition-colors">
+                                    className="flex-1 min-h-[44px] py-2.5 bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold rounded-xl transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500">
                                     {t('common.save')}
                                   </button>
                                 </div>
-                              </motion.div>
-                            </motion.div>
-                          )}
-                        </AnimatePresence>
+                          </AdaptiveSheet>
+                        )}
                       </>
                     );
                   })()}
