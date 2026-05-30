@@ -7,6 +7,7 @@ import AppHeader from "./AppHeader";
 import Button from "./Button";
 import SettingsCard from "./SettingsCard";
 import { CenteredDialog, BottomSheet, DialogTitle } from "@/app/components/ui/AppDialog";
+import Toggle from "@/app/components/Toggle";
 import { motion, AnimatePresence } from "motion/react";
 import type { CalendarEvent, RecurrenceFreq, CalendarLayer, EventInvitee, InviteStatus, TimeBlock, TimeBlockType, BlockType, TimeBlockBuffer, TimeBlockReminder, TimeBlockException, CalendarLabel, CalendarEventDefaults, DoNotDisturbSettings, DndNotificationMode, Tab, Contact, CalendarBirthday, BirthdayReminder, BirthdayReminderPreset, EventReminder, EventReminderPreset } from "@/app/types";
 import { DndContext, closestCenter, KeyboardSensor, PointerSensor, useSensor, useSensors, useDraggable, useDroppable, type DragEndEvent, type DragStartEvent, type DragMoveEvent } from "@dnd-kit/core";
@@ -29,6 +30,7 @@ import {
 import { scheduleReminder as scheduleSWReminder, cancelReminder, checkReminders, scheduleBirthdayReminder, cancelBirthdayReminder, scheduleBlockReminder, cancelBlockReminder } from "@/app/lib/reminder-scheduler";
 import { loadInvitations, invitationsToEvents, updateRsvp, type ReceivedInvitation } from "@/app/lib/calendar-invitations";
 import { loadContacts, type StoredContact } from "@/app/auth/contacts";
+import { loadContactNotes } from "@/app/lib/contact-notes";
 import { loadIdentity, isChildAccount, getVerwalter } from "@/app/auth/identity";
 import { subscribeSpacesChanged } from "@/app/lib/spaces-events";
 import { loadSubscriptions, loadSubscribedEvents, subscribeSubscriptionsChanged, fetchSubscriptionFeed, type CalendarSubscription, type SubscribedEvent } from "@/app/lib/calendar-subscriptions";
@@ -1217,6 +1219,10 @@ export default function CalendarScreen({
   useEffect(() => {
     const refreshInvitations = () => setInvitations(loadInvitations());
     const refreshEvents = () => setEvents(loadEvents());
+    // Geräte-Sync (calendar-sync.ts) feuert beim Eintreffen eines Geburtstags
+    // vom Zweitgerät `aregoland-calendar-birthdays-changed` — offene Ansicht
+    // nachziehen, analog zu refreshEvents.
+    const refreshBirthdays = () => setBirthdays(loadBirthdays());
     const refreshSlots = () => {
       setSlotRequests(loadSlotRequests());
       setSlotOutbox(loadSlotOutbox());
@@ -1230,6 +1236,7 @@ export default function CalendarScreen({
     };
     window.addEventListener('aregoland-calendar-invitations-changed', refreshInvitations);
     window.addEventListener('aregoland-calendar-events-changed', refreshEvents);
+    window.addEventListener('aregoland-calendar-birthdays-changed', refreshBirthdays);
     window.addEventListener('aregoland:room-tasks-changed', refreshRoomTasks);
     window.addEventListener('aregoland:spaces-changed', refreshRoomTasks);
     window.addEventListener('aregoland-linked-children-updated', refreshRoomTasks);
@@ -1253,6 +1260,7 @@ export default function CalendarScreen({
     return () => {
       window.removeEventListener('aregoland-calendar-invitations-changed', refreshInvitations);
       window.removeEventListener('aregoland-calendar-events-changed', refreshEvents);
+      window.removeEventListener('aregoland-calendar-birthdays-changed', refreshBirthdays);
       window.removeEventListener('aregoland:room-tasks-changed', refreshRoomTasks);
       window.removeEventListener('aregoland:spaces-changed', refreshRoomTasks);
       window.removeEventListener('aregoland-linked-children-updated', refreshRoomTasks);
@@ -6020,6 +6028,11 @@ function BirthdayInlineForm({
     if (initial.year) return `${initial.year}-${mm}-${dd}`;
     return `2000-${mm}-${dd}`;
   });
+  // Jahr optional (§5.11/§5.47): das HTML-Date-Input erzwingt immer ein Jahr,
+  // darum trennt dieser Schalter „Geburtsjahr bekannt?" von der Eingabe. Beim
+  // Bearbeiten eines jahrlosen Eintrags (Platzhalter-Jahr 2000 im Input) wird
+  // so kein erfundenes Jahr gespeichert.
+  const [hasYear, setHasYear] = useState(initial ? !!initial.year : true);
   const [note, setNote] = useState(initial?.note ?? '');
   const [color, setColor] = useState<string>(initial?.color ?? 'pink');
   const [reminders, setReminders] = useState<BirthdayReminder[]>(
@@ -6046,7 +6059,7 @@ function BirthdayInlineForm({
       id: initial?.id ?? crypto.randomUUID(),
       name: name.trim(),
       date: `${mm}-${dd}`,
-      year: year > 1900 ? year : undefined,
+      year: hasYear && year > 1900 ? year : undefined,
       contactId: initial?.contactId,
       note: note.trim() || undefined,
       color,
@@ -6076,6 +6089,21 @@ function BirthdayInlineForm({
           onChange={(e) => setDateStr(e.target.value)}
           className={BIRTHDAY_REMINDER_INPUT_CLASS}
         />
+      </div>
+
+      <div>
+        <div className="flex items-center justify-between gap-3">
+          <span className="text-sm text-gray-200">{t('calendar.bdYearKnown')}</span>
+          <Toggle
+            checked={hasYear}
+            onChange={setHasYear}
+            tone="pink"
+            aria-label={t('calendar.bdYearKnown')}
+          />
+        </div>
+        {!hasYear && (
+          <p className="text-xs text-gray-500 mt-1">{t('calendar.bdYearIgnored')}</p>
+        )}
       </div>
 
       <div>
@@ -6178,14 +6206,23 @@ function BirthdayImportPanel({
 }) {
   const { t } = useTranslation();
 
-  const realContacts: Contact[] = useMemo(() =>
-    loadContacts().map(sc => ({
+  const realContacts: Contact[] = useMemo(() => {
+    // Geburtsdaten liegen in den lokalen Kontakt-Notizen (contact-notes.ts),
+    // Kategorie-Zugehörigkeit in `aregoland_contact_categories` (aregolandId →
+    // Kategorie-Ids; Default für Kontakte ohne Eintrag: ["friends"]).
+    const notes = loadContactNotes();
+    const cats: Record<string, string[]> = (() => {
+      try { return JSON.parse(localStorage.getItem('aregoland_contact_categories') ?? '{}'); } catch { return {}; }
+    })();
+    return loadContacts().map(sc => ({
       id: sc.aregolandId,
       name: sc.displayName,
-      categories: [] as string[],
+      categories: cats[sc.aregolandId] ?? ['friends'],
       avatar: '',
       type: 'individual' as const,
-    })), []);
+      birthday: notes[sc.aregolandId]?.birthday,
+    }));
+  }, []);
 
   const contactsWithBirthday = useMemo(() => {
     const existingContactIds = new Set(existingBirthdays.filter(b => b.contactId).map(b => b.contactId));

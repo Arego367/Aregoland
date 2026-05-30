@@ -1341,6 +1341,8 @@
     "bdImportBtn": "{{count}} Geburtstag(e) importieren",
     "bdName": "Name",
     "bdNamePlaceholder": "z.B. Max Mustermann",
+    "bdYearKnown": "Geburtsjahr bekannt",
+    "bdYearIgnored": "Das Geburtsjahr wird nicht gespeichert – nur Tag und Monat.",
     "bdCreate": "Geburtstag hinzufügen",
     "bdAddReminder": "Erinnerung hinzufügen",
     "bdRem1week": "1 Woche vorher",
