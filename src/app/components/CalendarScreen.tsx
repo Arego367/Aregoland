@@ -3798,8 +3798,14 @@ function EventFormModal({
     broadcastLabelRemove(labelId);
   };
 
+  // Pflichtfelder: Titel, Datum, Start-Uhrzeit. Ohne Datum würde der Termin angelegt,
+  // aber nirgends im Kalender auftauchen (309a / Audit 140) → wie Datenverlust.
+  const canSave = title.trim().length > 0
+    && /^\d{4}-\d{2}-\d{2}$/.test(date)
+    && /^\d{2}:\d{2}$/.test(startTime);
+
   const handleSave = () => {
-    if (!title.trim()) return;
+    if (!canSave) return;
     let rrule: string | undefined;
     if (recurrence === "custom") {
       rrule = buildRRule({ freq: recurrenceUnitToFreq(customRecUnit), interval: customRecInterval });
@@ -4446,7 +4452,7 @@ function EventFormModal({
         )}
 
         {/* Save Event */}
-        <Button onClick={handleSave} disabled={!title.trim()} block className="font-bold mb-3">
+        <Button onClick={handleSave} disabled={!canSave} block className="font-bold mb-3">
           {initial ? t('common.save') : t('calendar.createEvent')}
         </Button>
 
