@@ -19175,6 +19175,40 @@ wss.on('connection', (ws, req) => {
       return;
     }
 
+    // ── Kind reicht fremde Kontaktanfrage an Verwalter weiter (302 — Bridge) ──
+    // Eine fremde Person versucht ein gelocktes Kind (4.9-Hardlock) zu erreichen.
+    // Das Kind-Gerät führt KEINE Inbox, sondern reicht die Anfrage über seine
+    // bereits authentifizierte Sitzung an den Server. Wir fächern sie via
+    // pushToGuardianDevices an ALLE Verwalter-Geräte auf (online WS +
+    // 24-h-Offline-Inbox), damit der Verwalter sie cross-device in FamilyTab
+    // sieht und annehmen/ablehnen kann. child_id stammt aus der authentifizierten
+    // Sitzung — kein Vertrauen auf vom Client gesetzte Felder, keine Signatur
+    // (und damit kein Passkey-Touch) pro Anfrage nötig. Fail-closed: ohne den
+    // signierten approve-contact-Pfad (4.9/297) kommt nie ein Kontakt durch.
+    if (msg.type === 'stranger_request') {
+      const session = wsSessions.get(ws);
+      if (!session?.is_child || !session.guardians?.length) return;
+      const fromId = String(msg.from_aregoland_id ?? '').slice(0, 64);
+      if (!fromId) return;
+      const kind = msg.kind === 'call' ? 'call' : 'message';
+      const fromKey = (msg.from_public_key_jwk && typeof msg.from_public_key_jwk === 'object')
+        ? msg.from_public_key_jwk : null;
+      const notify = JSON.stringify({
+        type: 'child_stranger_request',
+        child_id: session.aregoland_id,
+        from_aregoland_id: fromId,
+        from_display_name: String(msg.from_display_name ?? '').slice(0, 80),
+        from_public_key_jwk: fromKey,
+        kind,
+        preview: kind === 'message' ? String(msg.preview ?? '').slice(0, 80) : undefined,
+        received_at: Date.now(),
+      });
+      for (const parentId of session.guardians) {
+        pushToGuardianDevices(parentId, notify);
+      }
+      return;
+    }
+
     // ── Verwalter antwortet auf Kind-Aktion ──────────────────────────────────
     if (msg.type === 'child_action_response') {
       const childId = String(msg.child_id ?? '');

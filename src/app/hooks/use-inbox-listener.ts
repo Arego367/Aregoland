@@ -699,6 +699,13 @@ export function useInboxListener(args: InboxListenerArgs) {
           return;
         }
 
+        // Verwalter: Kind-Gerät hat eine fremde Kontaktanfrage weitergereicht (302 — Bridge).
+        // Landet in der Verwalter-Inbox (nur für eigene verknüpfte Kinder).
+        if (msg.type === 'child_stranger_request' && typeof msg.child_id === 'string') {
+          child.handleStrangerRequest(msg);
+          return;
+        }
+
         // Anrufer: Verwalter hat einen Anruf-Erlaubnis-Schein für ein Kind ausgestellt (84a).
         // Schein speichern — wird beim Anruf an dieses Kind vorgelegt.
         if (msg.type === 'call_permit_granted' && msg.permit && typeof msg.permit === 'object') {

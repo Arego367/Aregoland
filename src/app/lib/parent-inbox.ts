@@ -5,15 +5,23 @@
  * - Auf dem Verwalter-Gerät: localStorage `aregoland_parent_inbox` enthält offene
  *   Anfragen für alle vom Verwalter betreuten Kinder.
  * - Auf dem Kind-Gerät: keine Inbox — fremde Anfragen werden nicht angezeigt,
- *   sondern beim WS-Eintreffen direkt an den Verwalter weitergeleitet.
+ *   sondern direkt an die Verwalter-Geräte weitergeleitet (Bridge, 302).
  *
- * Workflow:
- * 1. Fremde Anfrage trifft am Kind-Gerät ein → wird via WS an Verwalter weitergereicht
- *    UND lokal verworfen (siehe Sub 1021m für die Plumb-Logik).
- * 2. Verwalter-Inbox zeigt Anfrage in FamilyTab → Verwalter wählt Annehmen/Ablehnen.
- * 3. Annehmen: Kontakt landet als vom Verwalter genehmigt am Kind (markVerwalterApproved
- *    + Push via /child-settings/approve-contact in Sub 1021m).
- * 4. Ablehnen: Anfrage wird verworfen, Absender erfährt nichts.
+ * Workflow (302):
+ * 1. Fremde Anfrage trifft am Kind-Gerät ein → `forwardStrangerRequestToGuardians`
+ *    schickt sie über die bereits authentifizierte Inbox-WebSocket zum Server;
+ *    lokal wird nichts gepuffert.
+ * 2. Server (`stranger_request`-Handler) fächert sie via `pushToGuardianDevices`
+ *    an ALLE Verwalter-Geräte auf (online WS + 24-h-Offline-Inbox).
+ * 3. Verwalter-Gerät empfängt `child_stranger_request`, prüft `isMyChild` und legt
+ *    den Eintrag via `addPendingChildRequest` in die lokale Inbox.
+ * 4. Verwalter-Inbox zeigt Anfrage in FamilyTab → Verwalter wählt Annehmen/Ablehnen.
+ * 5. Annehmen: Kontakt landet als vom Verwalter genehmigt am Kind (markVerwalterApproved
+ *    + signierter Push via /child-settings/approve-contact, 4.9/297).
+ * 6. Ablehnen: Anfrage wird rein lokal verworfen, Absender erfährt nichts.
+ *
+ * Fail-closed: ohne den signierten Verwalter-Freigabe-Pfad kommt nie ein Kontakt
+ * beim Kind durch — der Bridge-Weg stellt nur die Sichtbarkeit beim Verwalter her.
  */
 
 import { markVerwalterApproved } from "@/app/lib/child-lock";
@@ -110,4 +118,42 @@ export function rejectPendingChildRequest(id: string): PendingChildRequest | nul
   if (!entry) return null;
   removePendingChildRequest(id);
   return entry;
+}
+
+/**
+ * 302 — Bridge (Kind-Seite): leitet eine fremde Kontaktanfrage an ein gelocktes
+ * Kind über die bestehende, bereits authentifizierte Inbox-WebSocket an den
+ * Server weiter, der sie an alle Verwalter-Geräte auffächert. Das Kind-Gerät
+ * führt bewusst keine eigene Inbox — die Anfrage wird nach dem Weiterreichen
+ * lokal verworfen (kein Sammeln von Fremd-Klartext im Kind-localStorage).
+ *
+ * Touch-frei: Die WS-Sitzung ist beim auth-Handshake bereits als Eigentümer
+ * ausgewiesen, der Server liest `child_id` aus der Sitzung — keine zusätzliche
+ * ECDSA-Signatur (und damit kein Passkey-Touch) pro Fremd-Anfrage nötig.
+ *
+ * Best-effort: Ist die WS gerade nicht offen, verfällt die Anfrage — fail-closed
+ * bleibt gewahrt (der Fremde erreicht das Kind ohnehin nicht), und ein
+ * hartnäckiger Absender löst die Weiterleitung beim nächsten Versuch erneut aus.
+ */
+export function forwardStrangerRequestToGuardians(req: {
+  fromAregolandId: string;
+  fromDisplayName: string;
+  fromPublicKeyJwk?: JsonWebKey;
+  kind: "message" | "call";
+  preview?: string;
+}): void {
+  try {
+    const ws: WebSocket | null = (window as unknown as { __aregolandWs?: WebSocket | null }).__aregolandWs ?? null;
+    if (!ws || ws.readyState !== WebSocket.OPEN) return;
+    ws.send(JSON.stringify({
+      type: "stranger_request",
+      from_aregoland_id: req.fromAregolandId,
+      from_display_name: req.fromDisplayName,
+      from_public_key_jwk: req.fromPublicKeyJwk ?? null,
+      kind: req.kind,
+      preview: req.kind === "message" ? (req.preview ?? "") : undefined,
+    }));
+  } catch {
+    /* WS-Versand fehlgeschlagen — Anfrage verfällt; fail-closed bleibt gewahrt */
+  }
 }

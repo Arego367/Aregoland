@@ -6,6 +6,8 @@ import { savePersistedChat, loadPersistedChats, type ContactStatus } from "@/app
 import { markVerwalterApproved } from "@/app/lib/child-lock";
 import type { P2PManager } from "@/app/lib/p2p-manager";
 import { applyGuardianSetting, childSettingToastText } from "@/app/lib/guardian-settings";
+import { addPendingChildRequest } from "@/app/lib/parent-inbox";
+import { isMyChild, getChildDisplayName } from "@/app/lib/guardian-children";
 
 /**
  * 297: Holt den Public-Key eines Verwalters für die Signaturprüfung. Zuerst
@@ -79,6 +81,7 @@ export interface ChildActionHandlers {
   handleChildContactApproved: (msg: any) => void;
   handleChildSettingsUpdate: (msg: any) => void;
   handleGuardianAccessChanged: (msg: any) => void;
+  handleStrangerRequest: (msg: any) => void;
 }
 
 /**
@@ -434,6 +437,38 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
     showFlashToast(childSettingToastText(kategorie), 'blue');
   };
 
+  // Verwalter: Kind-Gerät hat eine fremde Kontaktanfrage weitergereicht (302 — Bridge).
+  // Der Server hat sie via pushToGuardianDevices an alle Verwalter-Geräte gefächert
+  // (online WS + Offline-Inbox). Wir legen sie in die lokale Verwalter-Inbox, damit
+  // FamilyTab sie cross-device anzeigt und der Verwalter sie annehmen/ablehnen kann.
+  //
+  // Echtheit: Der offene Inbox-WS-Relay authentifiziert den Absender nicht — ein
+  // Fremder könnte eine gefälschte child_stranger_request direkt an ein Verwalter-
+  // Gerät schicken. Deshalb nehmen wir nur Anfragen für EIGENE verknüpfte Kinder an
+  // (isMyChild). Selbst eine durchgerutschte Fälschung bleibt harmlos: sie erzeugt
+  // höchstens einen Inbox-Eintrag, den der Verwalter ablehnen kann — ein Kontakt
+  // kommt erst über den separat signierten Freigabe-Pfad (4.9/297) beim Kind an.
+  const handleStrangerRequest: ChildActionHandlers['handleStrangerRequest'] = (msg) => {
+    const childId = typeof msg.child_id === 'string' ? msg.child_id : '';
+    const fromId = typeof msg.from_aregoland_id === 'string' ? msg.from_aregoland_id : '';
+    if (!childId || !fromId || !isMyChild(childId)) return;
+    const kind = msg.kind === 'call' ? 'call' : 'message';
+    addPendingChildRequest({
+      childId,
+      fromAregolandId: fromId,
+      fromDisplayName: typeof msg.from_display_name === 'string' && msg.from_display_name ? msg.from_display_name : fromId,
+      fromPublicKeyJwk: (msg.from_public_key_jwk && typeof msg.from_public_key_jwk === 'object')
+        ? msg.from_public_key_jwk as JsonWebKey : undefined,
+      kind,
+      preview: kind === 'message' && typeof msg.preview === 'string' ? msg.preview : undefined,
+    });
+    showFlashToast(
+      `Jemand möchte ${getChildDisplayName(childId)} erreichen — in „Familie" prüfen.`,
+      'orange',
+      { wide: true, durationMs: 5000 },
+    );
+  };
+
   // Verwalter: Kind hat Verwalter-Zugriff geaendert (Selbstbestimmung ab FSK 16)
   const handleGuardianAccessChanged: ChildActionHandlers['handleGuardianAccessChanged'] = (msg) => {
     window.dispatchEvent(new CustomEvent('aregoland-guardian-access-changed', { detail: msg }));
@@ -459,5 +494,6 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
     handleChildContactApproved,
     handleChildSettingsUpdate,
     handleGuardianAccessChanged,
+    handleStrangerRequest,
   };
 }

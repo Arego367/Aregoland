@@ -4,7 +4,7 @@
  */
 
 import { isChildLocked } from "@/app/lib/child-lock";
-import { addPendingChildRequest } from "@/app/lib/parent-inbox";
+import { forwardStrangerRequestToGuardians } from "@/app/lib/parent-inbox";
 import { type GroupMember } from "@/app/lib/menschen-group-members";
 import { deriveRoomId } from "@/app/auth/share";
 
@@ -46,12 +46,20 @@ export function buildGroupRecipients(
 }
 
 /**
- * 4.9 Hardlock: routes an incoming request from a stranger into the guardian
- * inbox if the current account is a child. Returns true if the request was
- * intercepted (caller should stop processing); false means continue normal
- * flow (adults, known senders, and stranger requests the P2P/Inbox-receiver
- * already let through with unknown_policy=allow run the normal path — the
- * entry shows up with an „Unbekannt" marker in the people list, see 4.12).
+ * 4.9 Hardlock: intercepts an incoming request from a stranger when the current
+ * account is a child. Returns true if the request was intercepted (caller should
+ * stop processing); false means continue normal flow (adults, known senders, and
+ * stranger requests the P2P/Inbox-receiver already let through with
+ * unknown_policy=allow run the normal path — the entry shows up with an
+ * „Unbekannt" marker in the people list, see 4.12).
+ *
+ * 302: The child device keeps NO local inbox. Instead it forwards the request to
+ * the guardian devices over the already-authenticated inbox WebSocket (Bridge);
+ * the server fans it out to all guardian devices (online WS + offline catch-up),
+ * so the guardian sees it cross-device in FamilyTab and can accept/reject — on
+ * whichever device. Fail-closed stays intact: without the signed guardian
+ * approval (`child_contact_approved`) no contact gets through, and the stranger
+ * never reaches the child.
  */
 export function routeStrangerForChildLock(args: {
   senderId: string;
@@ -63,8 +71,7 @@ export function routeStrangerForChildLock(args: {
   publicKeyJwk?: JsonWebKey;
 }): boolean {
   if (!isChildLocked()) return false;
-  addPendingChildRequest({
-    childId: args.myId,
+  forwardStrangerRequestToGuardians({
     fromAregolandId: args.senderId,
     fromDisplayName: args.senderName,
     fromPublicKeyJwk: args.publicKeyJwk,
