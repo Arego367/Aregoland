@@ -173,6 +173,10 @@ export interface PendingInvite {
     organizerAregolandId: string;
     organizerName: string;
     note?: string;
+    /** Privacy-Shield Voll (1179): optionaler Ort, bei blocked-Invite weggelassen. */
+    address?: string;
+    /** Privacy-Shield Voll (1179): blocked-only Invite (nur Zeitfenster, kein Title/Ort/Note). */
+    blocked?: boolean;
   };
 }
 
