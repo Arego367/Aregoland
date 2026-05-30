@@ -3217,6 +3217,15 @@ const guardianRateLimit = new Map(); // guardianId → { total: [ts], categories
 // Rate-Limiting für Pre-Key Uploads: max 10/min pro Arego-ID (ARE-341)
 const preKeyRateLimit = new Map(); // aregolandId → [timestamp, ...]
 
+// Schutz für GET /prekeys/:id gegen OTP-Pool-Leerräumen (Audit 134/135 B1, Aufgabe 312a).
+// Zwei Bremsen ohne Client-Umbau:
+//  - Pro-Opfer: bei zu vielen Bundle-Abrufen je Ziel-ID werden keine One-Time-Pre-Keys
+//    mehr herausgegeben (nur noch der langlebige signed_pre_key), damit der Pool nicht
+//    leergeräumt werden kann.
+//  - Pro-IP: zu viele Abrufe von einer Quelle in kurzer Zeit → 429.
+const preKeyGetVictimLimit = new Map(); // aregolandId (Ziel) → [timestamp, ...]
+const preKeyGetIpLimit = new Map();     // client-IP → [timestamp, ...]
+
 // Rate-Limiting für MLS-KeyPackage-Uploads (Aufgabe 1216): max 10/min pro Arego-ID
 const mlsKeyPackageRateLimit = new Map(); // aregolandId → [timestamp, ...]
 
@@ -3550,6 +3559,16 @@ setInterval(() => {
     const fresh = stamps.filter(t => t > minuteAgo);
     if (fresh.length === 0) symRemovalRateLimit.delete(k);
     else                    symRemovalRateLimit.set(k, fresh);
+  }
+  for (const [k, stamps] of preKeyGetVictimLimit) {
+    const fresh = stamps.filter(t => t > minuteAgo);
+    if (fresh.length === 0) preKeyGetVictimLimit.delete(k);
+    else                    preKeyGetVictimLimit.set(k, fresh);
+  }
+  for (const [k, stamps] of preKeyGetIpLimit) {
+    const fresh = stamps.filter(t => t > minuteAgo);
+    if (fresh.length === 0) preKeyGetIpLimit.delete(k);
+    else                    preKeyGetIpLimit.set(k, fresh);
   }
 }, 60_000).unref();
 
@@ -18063,10 +18082,38 @@ const server = createServer(async (req, res) => {
   }
 
   // ── GET /prekeys/:aregolandId — Pre-Key-Bundle abrufen (konsumiert einen One-Time-Pre-Key) (ARE-341) ──
+  //
+  // Bewusst OHNE Signatur-Pflicht des Anfragenden (Audit 134/135 B1, Aufgabe 312a):
+  // Der Bundle-Abruf läuft AUTOMATISCH beim allerersten Kontakt, ohne Nutzer-Aktion.
+  // Passkey/WebAuthn-Konten können technisch nicht still im Hintergrund signieren (jede
+  // Signatur braucht einen Finger-Tipp), deshalb fährt der Chat-Pfad ohne Anfrage-Signatur
+  // (siehe crypto.ts). Eine Signatur-Pflicht würde genau beim ersten Chat eines Passkey-
+  // Kontos brechen — inakzeptabel für unsere Kind-Nutzer. Statt Auth schützen daher zwei
+  // Bremsen gegen das im Audit gemeldete OTP-Pool-Leerräumen (→ schwächere Forward Secrecy):
+  //   1) Pro-Opfer: über dem Limit werden keine One-Time-Pre-Keys mehr herausgegeben,
+  //      nur noch der langlebige signed_pre_key (verbraucht keinen OTP). Der Pool kann so
+  //      nicht leergeräumt werden; legitime Erstkontakte funktionieren weiter (Fallback,
+  //      kein harter Block).
+  //   2) Pro-IP: zu viele Abrufe von einer Quelle in kurzer Zeit → 429.
   const preKeyGetMatch = req.method === 'GET' && req.url?.match(/^\/prekeys\/([A-Za-z0-9_-]+)$/);
   if (preKeyGetMatch) {
     try {
       const aregolandId = preKeyGetMatch[1];
+      const now = Date.now();
+      const minuteAgo = now - 60_000;
+      // Pro-IP-Bremse: harte Grenze pro Quelle/Minute → 429.
+      const clientIp =
+        (req.headers['x-forwarded-for']?.toString().split(',')[0].trim()) ||
+        req.socket?.remoteAddress ||
+        'unknown';
+      const ipHits = (preKeyGetIpLimit.get(clientIp) || []).filter(t => t > minuteAgo);
+      if (ipHits.length >= 60) {
+        res.writeHead(429, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'rate_limit' }));
+        return;
+      }
+      ipHits.push(now);
+      preKeyGetIpLimit.set(clientIp, ipHits);
       const rows = db.exec(
         `SELECT identity_key, registration_id, signed_pre_key_id, signed_pre_key, signed_pre_key_signature, one_time_pre_keys
          FROM pre_key_bundles WHERE aregoland_id = ?`,
@@ -18079,9 +18126,14 @@ const server = createServer(async (req, res) => {
       }
       const [identityKey, registrationId, signedPreKeyId, signedPreKey, signedPreKeySig, otpksJson] = rows[0].values[0];
       const otpks = JSON.parse(otpksJson || '[]');
-      // Einen One-Time-Pre-Key konsumieren (FIFO)
+      // Pro-Opfer-Bremse: über dem Limit/Minute keinen OTP mehr konsumieren — nur signed_pre_key.
+      const victimHits = (preKeyGetVictimLimit.get(aregolandId) || []).filter(t => t > minuteAgo);
+      const otpAllowed = victimHits.length < 10;
+      victimHits.push(now);
+      preKeyGetVictimLimit.set(aregolandId, victimHits);
+      // Einen One-Time-Pre-Key konsumieren (FIFO) — nur solange die Pro-Opfer-Bremse offen ist.
       let consumedPreKey = null;
-      if (otpks.length > 0) {
+      if (otpAllowed && otpks.length > 0) {
         consumedPreKey = otpks.shift();
         db.run(
           `UPDATE pre_key_bundles SET one_time_pre_keys = ? WHERE aregoland_id = ?`,
