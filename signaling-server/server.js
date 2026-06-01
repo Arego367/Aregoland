@@ -5565,7 +5565,7 @@ const server = createServer(async (req, res) => {
         return;
       }
       const feedRows = db.exec(
-        `SELECT post_id, title, event_date, event_time, event_location, updated_at, event_end_time, description, rrule FROM calendar_feed WHERE space_id = ? ORDER BY event_date ASC, COALESCE(event_time,'') ASC`,
+        `SELECT post_id, title, event_date, event_time, event_location, updated_at, event_end_time, description, rrule FROM calendar_feed WHERE space_id = ? AND is_public = 1 ORDER BY event_date ASC, COALESCE(event_time,'') ASC`,
         [spaceId],
       );
       const rows = feedRows.length ? feedRows[0].values : [];
