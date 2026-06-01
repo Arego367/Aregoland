@@ -193,11 +193,32 @@ function AudioMessage({ src, isMine }: { src: string; isMine: boolean }) {
     return `${m}:${sec.toString().padStart(2, '0')}`;
   };
 
+  const applyTime = (newTime: number) => {
+    const a = audioRef.current;
+    if (!a || !a.duration) return;
+    const clamped = Math.max(0, Math.min(a.duration, newTime));
+    a.currentTime = clamped;
+    setProgress(clamped / a.duration);
+  };
+
   const seek = (e: React.MouseEvent<HTMLDivElement>) => {
     const a = audioRef.current;
     if (!a || !a.duration) return;
     const rect = e.currentTarget.getBoundingClientRect();
-    a.currentTime = ((e.clientX - rect.left) / rect.width) * a.duration;
+    applyTime(((e.clientX - rect.left) / rect.width) * a.duration);
+  };
+
+  const onSliderKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
+    const a = audioRef.current;
+    if (!a || !a.duration) return;
+    switch (e.key) {
+      case 'ArrowRight': case 'ArrowUp': e.preventDefault(); applyTime(a.currentTime + 5); break;
+      case 'ArrowLeft': case 'ArrowDown': e.preventDefault(); applyTime(a.currentTime - 5); break;
+      case 'PageUp': e.preventDefault(); applyTime(a.currentTime + 10); break;
+      case 'PageDown': e.preventDefault(); applyTime(a.currentTime - 10); break;
+      case 'Home': e.preventDefault(); applyTime(0); break;
+      case 'End': e.preventDefault(); applyTime(a.duration); break;
+    }
   };
 
   if (!blobUrl) return null;
@@ -215,7 +236,18 @@ function AudioMessage({ src, isMine }: { src: string; isMine: boolean }) {
         {playing ? <Pause size={16} aria-hidden="true" /> : <Play size={16} className="ms-0.5" aria-hidden="true" />}
       </button>
       <div className="flex-1 flex flex-col gap-1">
-        <div className="relative h-1.5 rounded-full bg-white/15 cursor-pointer" onClick={seek}>
+        <div
+          role="slider"
+          tabIndex={0}
+          aria-label="Wiedergabeposition"
+          aria-valuemin={0}
+          aria-valuemax={Math.round(duration)}
+          aria-valuenow={Math.round(progress * duration)}
+          aria-valuetext={`${fmt(progress * duration)} von ${fmt(duration)}`}
+          onClick={seek}
+          onKeyDown={onSliderKeyDown}
+          className="relative h-1.5 rounded-full bg-white/15 cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2 focus-visible:ring-offset-transparent"
+        >
           <div className="absolute inset-y-0 start-0 rounded-full bg-white/60 transition-[width]" style={{ width: `${progress * 100}%` }} />
         </div>
         <span className="text-[10px] opacity-60">{playing ? fmt(audioRef.current?.currentTime ?? 0) : fmt(duration)}</span>
