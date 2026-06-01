@@ -311,6 +311,17 @@ function generateId(): string {
   return `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
 }
 
+// 159c — Synthetische / fremde Termine sind nicht verschiebbar: Raum-Termine
+// (`space-`), abonnierte Kalender (`sub-`), empfangene Einladungen (`invite-`)
+// und Aufgaben-Bridges (`room-task…`) liegen nicht in der eigenen `events`-Liste,
+// die handleEventDragEnd durchsucht. Drag-Optik daher gar nicht erst aktivieren,
+// sonst wirkt die Pille ziehbar (durchsichtig, blaues Band), tut aber nichts.
+// Eigene Event-IDs sind `${Date.now()}-…` und tragen keinen dieser Präfixe.
+const FOREIGN_EVENT_ID_PREFIXES = ['space-', 'sub-', 'invite-', 'room-task'];
+function isDraggableOwnEvent(id: string): boolean {
+  return !FOREIGN_EVENT_ID_PREFIXES.some((p) => id.startsWith(p));
+}
+
 // 309c — Jahres-Picker (Monatsansicht): Konstanten + Virtualisierungs-Mathe leben
 // jetzt in @/app/lib/calendar-grid (unit-getestet, Aufgabe 324).
 
@@ -581,7 +592,8 @@ interface DraggableEventPillProps {
 
 function DraggableEventPill({ event, dateStr, position, compact, onSelectEvent, evTc, evTbHex }: DraggableEventPillProps) {
   // Drag nur am Top/Only-Row aktiv — Bottom-Row (Adresse) bleibt klick-only.
-  const enableDrag = position === "top" || position === "only";
+  // 159c: fremde/synthetische Termine bleiben klick-only (kein scheinbarer Drag).
+  const enableDrag = (position === "top" || position === "only") && isDraggableOwnEvent(event.id);
   const dragId = `event:${event.id}:${dateStr}`;
   const { attributes, listeners, setNodeRef, isDragging } = useDraggable({
     id: dragId,
@@ -2104,8 +2116,11 @@ export default function CalendarScreen({
     const newStartTime = formatMinuteOfDay(slot.startMin);
     const master = events.find((ev) => ev.id === dragData.eventId);
     if (!master) return;
-    // No-op-Schutz: gleiche Position → nichts tun.
-    if (newDate === dragData.instanceDate && newStartTime === master.startTime && !master.rrule) return;
+    // No-op-Schutz: gleiche Position → nichts tun. Gilt auch für Serien (Master wie
+    // Instanz teilen Master-startTime, die Instanz hängt am instanceDate). Ohne diesen
+    // Schutz würde der Drop einer Serien-Instanz auf denselben Slot identisch neu
+    // schreiben, an Eingeladene broadcasten und Erinnerungen neu planen (Befund 159c).
+    if (newDate === dragData.instanceDate && newStartTime === master.startTime) return;
     // Bei Recurrence-Instanz mit abweichendem Klick-Datum: Scope-Dialog.
     const isSeriesInstance = !!(master.rrule && dragData.instanceDate !== master.date);
     if (isSeriesInstance) {
