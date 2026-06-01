@@ -4033,7 +4033,7 @@ function EventFormModal({
     const draftRrule = effectiveScope === 'one' ? undefined : rrule;
     // Welle D / 1080b: bei Termin in fixed_meeting-Block — Default-Vorschlag 'fixed'.
     // Manuelle Wahl im Form überschreibt (priorityTouched-Flag).
-    const finalPriority: 'fixed' | 'flexible' = (!priorityTouched && overlappingBlocks.some((b) => b.blockType === 'fixed_meeting'))
+    const finalPriority: 'fixed' | 'flexible' = (!priorityTouched && overlappingBlocks.some((b) => effectiveBlockType(b) === 'fixed_meeting'))
       ? 'fixed'
       : priority;
     onSave({
@@ -4571,7 +4571,7 @@ function EventFormModal({
 
         {/* Priority-Pille (Welle D / 1080b) — fest vs. flexibel bei Konflikt */}
         {(() => {
-          const autoFixed = !priorityTouched && overlappingBlocks.some((b) => b.blockType === 'fixed_meeting');
+          const autoFixed = !priorityTouched && overlappingBlocks.some((b) => effectiveBlockType(b) === 'fixed_meeting');
           const effective: 'fixed' | 'flexible' = autoFixed ? 'fixed' : priority;
           return (
             <div className="mb-3 px-4 py-2.5 rounded-xl bg-gray-800 border border-gray-700">
