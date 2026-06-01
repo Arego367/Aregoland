@@ -1,0 +1,212 @@
+// Smoke-Test für Aufgabe 155b — /spaces/:id/calendar-broadcast ist gründer-pflichtig.
+//
+// Audit Modul 5.31 (155a): Die Adresse prüfte nur, ob der Raum öffentlich und
+// nicht gesperrt ist — KEIN Absender-Nachweis. Jeder Fremde konnte mit einem
+// anonymen HTTP-Aufruf den kompletten Termin-Feed JEDES öffentlichen Raums
+// ersetzen (Feed leeren, gefälschte/öffentliche Termine einschleusen). Jetzt MUSS
+// der Gründer (gruender_id aus public_spaces) den Snapshot signieren: ECDSA-
+// Signatur über `calendar-broadcast|<spaceId>|<senderId>|<ts>|<events_json>`
+// (±5 min gegen Replay, events_json bindet den exakten Snapshot), geprüft über den
+// selbst-zertifizierenden Public-Key (deriveAregolandIdFromJwk) bzw. den
+// Verzeichnis-Schlüssel.
+//
+// Geprüft wird:
+//   1. alte/anonyme Form {events}   → 401 signature_required, kein Feed-Write.
+//   2. Nicht-Gründer (gültig sign.) → 403 not_founder.
+//   3. veralteter Zeitstempel       → 401 timestamp_skew.
+//   4. manipulierte Events          → 401 invalid_signature (Snapshot-Bindung).
+//   5. gültiger Gründer-Nachweis    → 200 ok, Feed übernommen.
+//
+// Lauf: `node signaling-server/calendar-broadcast-auth.smoke.mjs`.
+
+import { spawn } from 'child_process';
+import { unlinkSync, existsSync } from 'fs';
+import { fileURLToPath } from 'url';
+import { dirname, resolve } from 'path';
+
+const __dirname = dirname(fileURLToPath(import.meta.url));
+const TEST_DB = '/tmp/aregoland-calendar-broadcast-smoke.db';
+const TEST_PORT = '33758';
+const BASE = `http://127.0.0.1:${TEST_PORT}`;
+
+for (const p of [TEST_DB, TEST_DB + '-wal', TEST_DB + '-shm']) {
+  try { if (existsSync(p)) unlinkSync(p); } catch {}
+}
+
+let checksOk = 0;
+let checksFail = 0;
+function check(name, fn) {
+  return Promise.resolve()
+    .then(fn)
+    .then(() => { checksOk++; console.log(`✓ ${name}`); })
+    .catch((err) => { checksFail++; console.error(`✗ ${name} — ${err?.message || err}`); });
+}
+function assertEq(actual, expected, label) {
+  if (actual !== expected) throw new Error(`${label}: expected ${JSON.stringify(expected)}, got ${JSON.stringify(actual)}`);
+}
+function assertTrue(cond, label) {
+  if (!cond) throw new Error(`${label}`);
+}
+
+async function signCanonical(privateKey, data) {
+  const sig = await globalThis.crypto.subtle.sign(
+    { name: 'ECDSA', hash: 'SHA-256' },
+    privateKey,
+    new TextEncoder().encode(data),
+  );
+  return Buffer.from(sig).toString('base64');
+}
+// Spiegelt server.js deriveAregolandIdFromJwk — die ID ist der Fingerabdruck des
+// Public-Keys, damit der selbst-zertifizierende Pfad greift.
+async function deriveAregolandId(publicKeyJwk) {
+  const key = await globalThis.crypto.subtle.importKey(
+    'jwk', publicKeyJwk, { name: 'ECDSA', namedCurve: 'P-256' }, true, ['verify'],
+  );
+  const raw = new Uint8Array(await globalThis.crypto.subtle.exportKey('raw', key));
+  const hash = new Uint8Array(await globalThis.crypto.subtle.digest('SHA-256', raw));
+  const toHex = (bytes) => Array.from(bytes).map((b) => b.toString(16).padStart(2, '0').toUpperCase()).join('');
+  return `AC-${toHex(hash.slice(0, 2))}-${toHex(hash.slice(2, 6))}`;
+}
+async function generateIdentity() {
+  const keyPair = await globalThis.crypto.subtle.generateKey(
+    { name: 'ECDSA', namedCurve: 'P-256' },
+    true,
+    ['sign', 'verify'],
+  );
+  const publicJwk = await globalThis.crypto.subtle.exportKey('jwk', keyPair.publicKey);
+  const publicKeyJwk = { kty: publicJwk.kty, crv: publicJwk.crv, x: publicJwk.x, y: publicJwk.y };
+  const aregolandId = await deriveAregolandId(publicKeyJwk);
+  return { privateKey: keyPair.privateKey, publicKeyJwk, aregolandId };
+}
+
+async function run() {
+  const child = spawn(process.execPath, [resolve(__dirname, 'server.js')], {
+    env: {
+      ...process.env,
+      DB_PATH: TEST_DB,
+      PORT: TEST_PORT,
+      NODE_ENV: 'test',
+      S3_BUCKET: '',
+    },
+    stdio: ['ignore', 'pipe', 'pipe'],
+  });
+  const childOutput = [];
+  child.stdout.on('data', (b) => childOutput.push(['out', b.toString()]));
+  child.stderr.on('data', (b) => childOutput.push(['err', b.toString()]));
+  child.on('exit', (code) => {
+    if (code !== null && code !== 0) {
+      process.stderr.write(`\nserver subprocess exited unexpectedly (code=${code})\n`);
+      for (const [k, v] of childOutput) process.stderr.write(`[${k}] ${v}`);
+    }
+  });
+
+  try {
+    const deadline = Date.now() + 8000;
+    while (Date.now() < deadline) {
+      try {
+        const r = await fetch(`${BASE}/api/health`);
+        if (r.ok) break;
+      } catch {}
+      await new Promise((r) => setTimeout(r, 100));
+    }
+
+    const founder = await generateIdentity();   // Gründer des öffentlichen Raums
+    const mallory = await generateIdentity();    // Angreifer ohne Gründer-Schlüssel
+    const spaceId = 'space-smoke-155b';
+
+    // Raum öffentlich registrieren — gruender_id = Fingerabdruck des Gründer-Keys,
+    // damit der selbst-zertifizierende Verify-Pfad ohne Verzeichnis-Eintrag greift.
+    await check('setup: öffentlichen Raum registrieren', async () => {
+      const res = await fetch(`${BASE}/spaces`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ space_id: spaceId, name: 'Smoke-Raum', gruender_id: founder.aregolandId }),
+      });
+      assertEq(res.status, 200, 'status');
+    });
+
+    const events = [{ post_id: 'p1', title: 'Fest', event_date: '2026-07-01', public: true }];
+    const eventsJson = JSON.stringify(events);
+
+    await check('1. alte/anonyme Form {events} → 401 signature_required', async () => {
+      const res = await fetch(`${BASE}/spaces/${encodeURIComponent(spaceId)}/calendar-broadcast`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ events }),
+      });
+      assertEq(res.status, 401, 'status');
+      const data = await res.json().catch(() => ({}));
+      assertEq(data.error, 'signature_required', 'error');
+    });
+
+    await check('2. Nicht-Gründer (gültig signiert) → 403 not_founder', async () => {
+      const ts = Date.now();
+      const canonical = `calendar-broadcast|${spaceId}|${mallory.aregolandId}|${ts}|${eventsJson}`;
+      const sig = await signCanonical(mallory.privateKey, canonical);
+      const res = await fetch(`${BASE}/spaces/${encodeURIComponent(spaceId)}/calendar-broadcast`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ events_json: eventsJson, sender_id: mallory.aregolandId, signature: sig, timestamp: ts, public_key_jwk: mallory.publicKeyJwk }),
+      });
+      assertEq(res.status, 403, 'status');
+      const data = await res.json().catch(() => ({}));
+      assertEq(data.error, 'not_founder', 'error');
+    });
+
+    await check('3. veralteter Zeitstempel → 401 timestamp_skew', async () => {
+      const ts = Date.now() - 6 * 60 * 1000; // 6 min alt, außerhalb ±5 min
+      const canonical = `calendar-broadcast|${spaceId}|${founder.aregolandId}|${ts}|${eventsJson}`;
+      const sig = await signCanonical(founder.privateKey, canonical);
+      const res = await fetch(`${BASE}/spaces/${encodeURIComponent(spaceId)}/calendar-broadcast`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ events_json: eventsJson, sender_id: founder.aregolandId, signature: sig, timestamp: ts, public_key_jwk: founder.publicKeyJwk }),
+      });
+      assertEq(res.status, 401, 'status');
+      const data = await res.json().catch(() => ({}));
+      assertEq(data.error, 'timestamp_skew', 'error');
+    });
+
+    await check('4. manipulierte Events → 401 invalid_signature', async () => {
+      const ts = Date.now();
+      // Gründer signiert den echten Snapshot, Angreifer hängt einen anderen
+      // events_json an dieselbe Signatur — Snapshot-Bindung muss das fangen.
+      const canonical = `calendar-broadcast|${spaceId}|${founder.aregolandId}|${ts}|${eventsJson}`;
+      const sig = await signCanonical(founder.privateKey, canonical);
+      const tampered = JSON.stringify([{ post_id: 'evil', title: 'Fake', event_date: '2026-12-31', public: true }]);
+      const res = await fetch(`${BASE}/spaces/${encodeURIComponent(spaceId)}/calendar-broadcast`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ events_json: tampered, sender_id: founder.aregolandId, signature: sig, timestamp: ts, public_key_jwk: founder.publicKeyJwk }),
+      });
+      assertEq(res.status, 401, 'status');
+      const data = await res.json().catch(() => ({}));
+      assertEq(data.error, 'invalid_signature', 'error');
+    });
+
+    await check('5. gültiger Gründer-Nachweis → 200 ok', async () => {
+      const ts = Date.now();
+      const canonical = `calendar-broadcast|${spaceId}|${founder.aregolandId}|${ts}|${eventsJson}`;
+      const sig = await signCanonical(founder.privateKey, canonical);
+      const res = await fetch(`${BASE}/spaces/${encodeURIComponent(spaceId)}/calendar-broadcast`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ events_json: eventsJson, sender_id: founder.aregolandId, signature: sig, timestamp: ts, public_key_jwk: founder.publicKeyJwk }),
+      });
+      assertEq(res.status, 200, 'status');
+      const data = await res.json();
+      assertTrue(data.ok === true, 'ok');
+    });
+  } finally {
+    child.kill('SIGTERM');
+    await new Promise((r) => setTimeout(r, 200));
+  }
+
+  console.log(`\n${checksOk} checks passed, ${checksFail} failed.`);
+  process.exit(checksFail === 0 ? 0 : 1);
+}
+
+run().catch((err) => {
+  console.error('smoke runner crashed:', err);
+  process.exit(2);
+});

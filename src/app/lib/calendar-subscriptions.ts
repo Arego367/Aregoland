@@ -8,6 +8,9 @@
  * Abos sind read-only — Subscriber kann nichts in den Layer schreiben.
  */
 
+import { signData } from "@/app/auth/crypto";
+import { getSigningKey, type UserIdentity } from "@/app/auth/identity";
+
 const BASE = (import.meta as any).env?.VITE_SIGNALING_HTTP_URL ?? "";
 const JSON_HEADERS = { "Content-Type": "application/json" } as const;
 
@@ -201,9 +204,16 @@ export async function refreshAllSubscriptions(): Promise<void> {
 // ── Broadcast (Mitglieder-Seite) ─────────────────────────────────────────────
 
 /**
- * Mitglied pusht aktuellen Event-Snapshot eines Raums an den Server.
+ * Gründer pusht aktuellen Event-Snapshot eines Raums an den Server.
  * Wird vom SpacesScreen nach Event-Post-Create/Edit/Delete aufgerufen.
  * Server forwarded an alle abonnierten Tokens dieses Raums.
+ *
+ * Aufgabe 155b: Der Server verlangt jetzt einen Eigentümer-Nachweis — nur der
+ * Gründer darf den Feed ersetzen. Wir signieren `calendar-broadcast|<spaceId>|
+ * <senderId>|<timestamp>|<events_json>` mit dem Identitäts-Schlüssel (events_json
+ * bindet den exakten Snapshot an die Signatur) und legen sender_id, signature,
+ * timestamp und public_key_jwk neben den Snapshot. Der Aufrufer ruft diese
+ * Funktion nur für Räume auf, deren Gründer die aktuelle Identität ist.
  */
 export async function broadcastSpaceCalendar(spaceId: string, events: Array<{
   post_id: string;
@@ -219,12 +229,27 @@ export async function broadcastSpaceCalendar(spaceId: string, events: Array<{
   // Andere Konsumenten (CalDAV-Token-Subscribers, Alltag-Layer) ignorieren
   // den Flag und sehen weiterhin alle Events.
   public?: boolean;
-}>): Promise<boolean> {
+}>, identity: UserIdentity): Promise<boolean> {
   try {
+    const eventsJson = JSON.stringify(events);
+    const timestamp = Date.now();
+    const canonical = `calendar-broadcast|${spaceId}|${identity.aregolandId}|${timestamp}|${eventsJson}`;
+    let signature: string;
+    try {
+      signature = await signData(getSigningKey(identity), canonical);
+    } catch {
+      return false;
+    }
     const res = await fetch(`${BASE}/spaces/${encodeURIComponent(spaceId)}/calendar-broadcast`, {
       method: "POST",
       headers: JSON_HEADERS,
-      body: JSON.stringify({ events }),
+      body: JSON.stringify({
+        events_json: eventsJson,
+        sender_id: identity.aregolandId,
+        signature,
+        timestamp,
+        public_key_jwk: identity.publicKeyJwk,
+      }),
     });
     return res.ok;
   } catch {

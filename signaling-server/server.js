@@ -15,7 +15,7 @@
  *
  *  POST /spaces/:id/subscribe              → Anonymer Calendar-Abo (opaker Token)
  *  DELETE /spaces/:id/subscribe/:token     → Abmeldung
- *  POST /spaces/:id/calendar-broadcast     → Event-Snapshot pushen (Mitglied)
+ *  POST /spaces/:id/calendar-broadcast     → Event-Snapshot pushen (Gründer-signiert)
  *  GET  /spaces/:id/calendar-feed?token=…  → Subscriber pulled Events
  *
  *  POST /spaces/:id/caldav-token            → Externen CalDAV-ICS-Feed aktivieren/regenerieren (Gründer)
@@ -5274,12 +5274,13 @@ const server = createServer(async (req, res) => {
   if (broadcastMatch) {
     try {
       const spaceId = decodeURIComponent(broadcastMatch[1]);
-      const exists = db.exec(`SELECT space_id FROM public_spaces WHERE space_id = ? AND oeffentlich = 1`, [spaceId]);
+      const exists = db.exec(`SELECT space_id, gruender_id FROM public_spaces WHERE space_id = ? AND oeffentlich = 1`, [spaceId]);
       if (!exists.length || !exists[0].values.length) {
         res.writeHead(404, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'public space not found' }));
         return;
       }
+      const gruenderId = exists[0].values[0][1];
       // 1168 Sub c: gesperrter Raum darf keine Kalender-Updates pushen.
       const calSub = loadSpaceSubscription(spaceId);
       if (calSub) {
@@ -5292,7 +5293,44 @@ const server = createServer(async (req, res) => {
       }
       const body = await readBody(req);
       const data = JSON.parse(body);
-      const events = Array.isArray(data?.events) ? data.events.slice(0, 500) : [];
+      // Aufgabe 155b: Eigentümer-Nachweis. Vorher prüfte diese Adresse nur, ob
+      // der Raum öffentlich und nicht gesperrt ist — jeder Fremde konnte mit
+      // einem anonymen HTTP-Aufruf den kompletten Termin-Feed JEDES öffentlichen
+      // Raums ersetzen (Feed leeren, gefälschte/öffentliche Termine einschleusen).
+      // Jetzt MUSS der Gründer (gruender_id aus public_spaces) den Snapshot
+      // signieren: Signatur über `calendar-broadcast|<spaceId>|<senderId>|
+      // <timestamp>|<events_json>` (±5 min gegen Replay, events_json bindet den
+      // exakten Snapshot an die Signatur), geprüft wie bei /sym-pairing über den
+      // Verzeichnis-Schlüssel ODER den mitgesendeten public_key_jwk.
+      const eventsJson = typeof data?.events_json === 'string' ? data.events_json : null;
+      const senderId = typeof data?.sender_id === 'string' ? data.sender_id : null;
+      const signature = typeof data?.signature === 'string' ? data.signature : null;
+      const timestamp = typeof data?.timestamp === 'number' ? data.timestamp : NaN;
+      const senderJwk = data?.public_key_jwk && typeof data.public_key_jwk === 'object' ? data.public_key_jwk : null;
+      if (!eventsJson || !signature || !Number.isFinite(timestamp)) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'signature_required' }));
+        return;
+      }
+      if (senderId !== gruenderId) {
+        res.writeHead(403, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'not_founder' }));
+        return;
+      }
+      if (Math.abs(Date.now() - timestamp) > 5 * 60 * 1000) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'timestamp_skew' }));
+        return;
+      }
+      const canonical = `calendar-broadcast|${spaceId}|${senderId}|${timestamp}|${eventsJson}`;
+      if (!(await verifyIdentityOwnership(senderId, signature, canonical, senderJwk))) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'invalid_signature' }));
+        return;
+      }
+      let parsedEvents;
+      try { parsedEvents = JSON.parse(eventsJson); } catch { parsedEvents = []; }
+      const events = Array.isArray(parsedEvents) ? parsedEvents.slice(0, 500) : [];
       const now = new Date().toISOString();
       db.run(`DELETE FROM calendar_feed WHERE space_id = ?`, [spaceId]);
       for (const ev of events) {

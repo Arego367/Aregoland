@@ -880,6 +880,8 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
         const list: Space[] = JSON.parse(localStorage.getItem("aregoland_spaces") ?? "[]");
         for (const s of list) {
           if (s.visibility !== "public") continue;
+          // Aufgabe 155b: nur der Gründer darf den Feed signiert ersetzen.
+          if (!identity || s.founderId !== identity.aregolandId) continue;
           const events = (s.posts ?? [])
             .filter((p: SpacePost) => p.badge === "event" && p.eventDate)
             .map((p: SpacePost) => ({
@@ -894,13 +896,13 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
               // im Public-Render zeigt.
               public: !!p.public,
             }));
-          if (events.length > 0) broadcastSpaceCalendar(s.id, events).catch(() => {});
+          if (events.length > 0) broadcastSpaceCalendar(s.id, events, identity).catch(() => {});
         }
       } catch { /* ignore */ }
     };
     const timer = setTimeout(seed, 1500);
     return () => clearTimeout(timer);
-  }, []);
+  }, [identity]);
 
   // Beitrittsanfragen
   const [pendingRequests, setPendingRequests] = useState<PendingJoinRequest[]>(() => loadPendingRequests());
@@ -2334,6 +2336,8 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   // an den Server. Wird nach Post-Create/Edit/Delete von Event-Posts aufgerufen.
   const maybeBroadcastSpaceCalendar = useCallback((space: Space) => {
     if (space.visibility !== "public") return;
+    // Aufgabe 155b: nur der Gründer darf den Feed signiert ersetzen.
+    if (!identity || space.founderId !== identity.aregolandId) return;
     const events = (space.posts ?? [])
       .filter(p => p.badge === "event" && p.eventDate)
       .map(p => ({
@@ -2347,8 +2351,8 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
         // unter aregoland.eu/<slug>).
         public: !!p.public,
       }));
-    broadcastSpaceCalendar(space.id, events).catch(() => {});
-  }, []);
+    broadcastSpaceCalendar(space.id, events, identity).catch(() => {});
+  }, [identity]);
 
   const handleUpvote = (postId: string) => {
     if (!selectedSpace || !identity) return;
