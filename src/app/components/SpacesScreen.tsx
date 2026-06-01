@@ -6288,8 +6288,13 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                         )}
                       </div>
                     ))}
-                    {/* Excluded channels — moderator can re-include */}
-                    {roomSubTab === "chats" && isRoomCreator && (() => {
+                    {/* Excluded channels — anyone self-excluded can re-include.
+                       184b: NICHT auf `isRoomCreator` gestützt — sonst sperrt
+                       sich ein per moderatorId zugewiesener Moderator, der die
+                       Rolle wieder verliert, dauerhaft selbst aus. Re-Include
+                       gilt sobald die eigene aregolandId in irgendeinem
+                       `excludedMemberIds` des Raums steht. */}
+                    {roomSubTab === "chats" && (() => {
                       const excludedChannels = (openRoom.channels ?? []).filter(ch => ch.excludedMemberIds?.includes(myAregolandId));
                       return excludedChannels.length > 0 && (
                         <div className="mt-3 space-y-2">
