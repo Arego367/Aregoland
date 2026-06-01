@@ -112,7 +112,12 @@ export function EntityManagerSheet({
 
 export type EntityManagerRowProps = {
   preview: ReactNode;
-  expandedContent: ReactNode;
+  /**
+   * Aufgeklappter Inhalt. Als Funktion erhält er ein `close`, das die Zeile
+   * wieder zuklappt — so kann ein eingebetteter Editor seinen
+   * Abbrechen/Schließen-Knopf verdrahten.
+   */
+  expandedContent: ReactNode | ((close: () => void) => ReactNode);
   /** Wenn nicht gesetzt, wird kein Trash-Button gerendert (read-only Row). */
   onDelete?: () => void;
   dragHandle?: ReactNode;
@@ -207,7 +212,11 @@ export function EntityManagerRow({
             transition={{ duration: 0.18 }}
             className="overflow-hidden border-t border-gray-700/50"
           >
-            <div className="p-4 space-y-3">{expandedContent}</div>
+            <div className="p-4 space-y-3">
+              {typeof expandedContent === "function"
+                ? expandedContent(() => setIsOpen(false))
+                : expandedContent}
+            </div>
           </motion.div>
         )}
       </AnimatePresence>

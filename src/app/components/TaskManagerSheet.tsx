@@ -539,7 +539,7 @@ export default function TaskManagerSheet({ defaultDay, onClose }: Props) {
           />
         }
         onDelete={() => handleDelete(task.id)}
-        expandedContent={
+        expandedContent={(close) => (
           <div className="space-y-3">
             <TaskEditorModal
               inline
@@ -554,7 +554,7 @@ export default function TaskManagerSheet({ defaultDay, onClose }: Props) {
               }}
               readOnly={readOnly}
               onSave={(patch) => handleUpdateTask(task.id, patch)}
-              onClose={() => {}}
+              onClose={close}
             />
             {!task.recurrence && task.status === "done" && (
               <button
@@ -568,7 +568,7 @@ export default function TaskManagerSheet({ defaultDay, onClose }: Props) {
               <SnoozeRow onPick={(until) => handleSnooze(task, until)} />
             )}
           </div>
-        }
+        )}
       />
     );
   };
