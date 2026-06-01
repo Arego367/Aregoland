@@ -882,16 +882,28 @@ export function setLocalMemberStatus(
     nextMaster.snoozedUntil = status === 'snoozed' ? snoozedUntil : undefined;
   }
   if (occ && master.recurrence) {
-    // Vorkommen-State weiter über die bestehenden Maps führen — die Member-
-    // Synchronisation dort ist eine künftige Erweiterung, hier Best-Effort.
+    // Vorkommen-State über die bestehenden Maps führen — analog zu
+    // markTaskOccurrenceDone / unmarkTaskOccurrence / snoozeTaskOccurrence.
+    const completed = { ...(master.completedDates ?? {}) };
+    const snoozed = { ...(master.snoozedDates ?? {}) };
     if (status === 'done') {
-      const completed = { ...(master.completedDates ?? {}) };
       completed[occ.date] = (completed[occ.date] ?? 0) + 1;
-      nextMaster = {
-        ...nextMaster,
-        completedDates: completed,
-      };
+      delete snoozed[occ.date];
+    } else if (status === 'snoozed') {
+      delete completed[occ.date];
+      if (snoozedUntil) snoozed[occ.date] = snoozedUntil;
+    } else {
+      // 'open': Vorkommen wieder öffnen — Counter dekrementieren, Snooze räumen.
+      const current = completed[occ.date] ?? 0;
+      if (current <= 1) delete completed[occ.date];
+      else completed[occ.date] = current - 1;
+      delete snoozed[occ.date];
     }
+    nextMaster = {
+      ...nextMaster,
+      completedDates: Object.keys(completed).length > 0 ? completed : undefined,
+      snoozedDates: Object.keys(snoozed).length > 0 ? snoozed : undefined,
+    };
   }
   all[idx] = nextMaster;
   saveTasks(all);
