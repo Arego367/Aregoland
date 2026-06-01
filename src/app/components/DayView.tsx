@@ -404,7 +404,13 @@ export default function DayView({
         if (t.status === "open") {
           if (!t.dueDate || t.dueDate <= day) out.push(t);
         } else if (t.status === "done") {
-          if ((t.updatedAt ?? "").slice(0, 10) === day) out.push(t);
+          // Erledigungs-Anker `completedAt` (Rückfall `updatedAt` für Bestand) ist ein
+          // UTC-Zeitstempel — in lokales Kalenderdatum umrechnen und gegen `day`
+          // (ebenfalls lokal via `toIsoDate`) prüfen, statt die UTC-ISO-Zeichenkette zu
+          // schneiden. Sonst fällt eine heute erledigte Aufgabe im Fenster, in dem
+          // lokales Datum ≠ UTC-Datum ist, fälschlich aus dem Topf (Bug 174b).
+          const doneStamp = t.completedAt ?? t.updatedAt;
+          if (doneStamp && toIsoDate(new Date(doneStamp)) === day) out.push(t);
         } else if (t.status === "snoozed") {
           if (t.snoozedUntil && t.snoozedUntil.slice(0, 10) <= day) out.push(t);
         }
