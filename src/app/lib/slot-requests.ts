@@ -134,6 +134,10 @@ export function updateSlotOutboxStatus(
   const items = loadSlotOutbox();
   const idx = items.findIndex((i) => i.requestId === requestId);
   if (idx >= 0) {
+    // 'withdrawn' ist terminal: der Sender hat die Anfrage lokal zurückgezogen.
+    // Eine spät eintreffende slot_response (der Empfänger sah sie weiter als offen)
+    // darf den Status nicht still zurück auf accepted/declined/countered kippen.
+    if (items[idx].status === "withdrawn" && status !== "withdrawn") return;
     items[idx].status = status;
     if (responseSlot) items[idx].responseSlot = responseSlot;
     if (responseNote !== undefined) items[idx].responseNote = responseNote;
