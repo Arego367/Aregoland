@@ -933,8 +933,17 @@ export function applyRemoteMemberStatus(
 
 /**
  * Speichert eine empfangene eingeladene Aufgabe lokal. Wenn die Aufgabe noch
- * nicht im Topf liegt, wird sie hinzugefügt. Sonst wird sie via LWW gemerged
- * (gleiche Logik wie Multi-Device-Sync).
+ * nicht im Topf liegt, wird sie hinzugefügt. Sonst wird sie gemerged:
+ *
+ * - **Inhalt** (Titel, Notiz, Datum, Recurrence …) folgt dem Sender per LWW
+ *   über `task.updatedAt`.
+ * - **Mitglieder-Stati** werden pro Eintrag über deren eigenen `updatedAt`
+ *   gemerged (analog `applyRemoteMemberStatus`) — niemals das Array wholesale
+ *   ersetzen, sonst überschreibt ein Sender-Broadcast den frischen eigenen
+ *   Haken (Race: eigener Status fällt auf den Sender-Stand zurück).
+ * - **Eigener `task.status` / `snoozedUntil`** werden aus dem EIGENEN
+ *   Mitglieder-Eintrag abgeleitet, nie aus dem Sender-Stand — sonst leakt
+ *   z.B. ein Sender-Snooze in den lokalen Tag-Filter.
  *
  * Der Empfänger bekommt einen eigenen Mitglieder-Eintrag mit `status: 'open'`,
  * falls noch nicht vorhanden.
@@ -948,31 +957,53 @@ export function applyReceivedInvite(
   const all = loadTasks();
   const idx = all.findIndex((t) => t.id === incoming.id);
   const stamp = nowIso();
-  const members = (incoming.invitedMembers ?? []).slice();
-  if (!members.find((m) => m.aregolandId === myAregolandId)) {
-    members.push({
+  const existing = idx >= 0 ? all[idx] : undefined;
+
+  // Mitglieder pro Eintrag über den eigenen updatedAt-Anker mergen — lokaler
+  // Stand bleibt erhalten, sofern er nicht älter als der eingehende ist.
+  const memberMap = new Map<string, TaskInvitedMember>();
+  for (const m of existing?.invitedMembers ?? []) memberMap.set(m.aregolandId, m);
+  for (const m of incoming.invitedMembers ?? []) {
+    const local = memberMap.get(m.aregolandId);
+    if (!local || Date.parse(m.updatedAt) > Date.parse(local.updatedAt)) {
+      memberMap.set(m.aregolandId, m);
+    }
+  }
+  if (!memberMap.has(myAregolandId)) {
+    memberMap.set(myAregolandId, {
       aregolandId: myAregolandId,
       name: myName,
       status: 'open',
       updatedAt: stamp,
     });
   }
+  const members = Array.from(memberMap.values());
+  const ownMember = memberMap.get(myAregolandId)!;
+
+  // Inhalt per LWW: neuerer Stand gewinnt. Eigener Master-Stempel wird dabei
+  // nicht künstlich gebumpt (analog applyRemoteMemberStatus).
+  const existingTs = existing?.updatedAt ? Date.parse(existing.updatedAt) : 0;
+  const incomingTs = incoming.updatedAt ? Date.parse(incoming.updatedAt) : 0;
+  const content = existing && existingTs >= incomingTs ? existing : incoming;
+
+  // Master-Status/-Snooze aus dem EIGENEN Mitglieder-Eintrag. Recurrente
+  // Aufgaben führen den Status pro Vorkommen — Master bleibt wie geliefert.
+  // snoozedUntil lebt nicht im Member-Eintrag, daher beim eigenen Snooze den
+  // lokalen Wert behalten (vom letzten setLocalMemberStatus).
+  const ownSnoozedUntil =
+    ownMember.status === 'snoozed' ? existing?.snoozedUntil : undefined;
+
   const merged: Task = {
-    ...incoming,
-    status: incoming.status === 'done' ? 'open' : incoming.status,
+    ...content,
     invitedMembers: members,
     invitedBy,
-    updatedAt: incoming.updatedAt ?? stamp,
+    status: content.recurrence ? content.status : ownMember.status,
+    snoozedUntil: content.recurrence ? content.snoozedUntil : ownSnoozedUntil,
+    updatedAt: content.updatedAt ?? stamp,
   };
-  if (idx < 0) {
-    all.push(merged);
-  } else {
-    const existing = all[idx];
-    const existingTs = existing.updatedAt ? Date.parse(existing.updatedAt) : 0;
-    const incomingTs = merged.updatedAt ? Date.parse(merged.updatedAt) : 0;
-    if (existingTs >= incomingTs) return existing;
-    all[idx] = merged;
-  }
+
+  if (idx < 0) all.push(merged);
+  else all[idx] = merged;
   saveTasks(all);
   reconcileTaskScheduling(merged, merged.id);
   return merged;
