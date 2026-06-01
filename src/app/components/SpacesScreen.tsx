@@ -157,6 +157,7 @@ import {
   saveOrder,
   canSeeContent,
   canSeeChannel,
+  canWriteChannel,
   isHighRole,
   getTemplate,
   renameRoleInSpace,
@@ -2587,6 +2588,23 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
           authorId: workMsg.authorId,
         });
         seenSet.add(workMsg.id); // verhindert wiederholtes Verifizieren bei Gossip-Re-Floods
+        return;
+      }
+      // 182c: Schreibrecht beim Empfang erzwingen. Die Signatur belegt nur WER
+      // geschrieben hat — nicht ob diese Rolle im `writeRoles` des Kanals steht.
+      // Ein Nur-Lese-Mitglied/Gast mit verändertem Client könnte sonst eine
+      // gültig signierte Nachricht schicken, die alle Peers annehmen. Wir prüfen
+      // die Absender-Rolle (lokal vorliegende Mitglieder-Liste) gegen writeRoles
+      // und verwerfen die Nachricht, wenn sie kein Schreibrecht hat.
+      const authorRole = selectedSpace?.members.find(m => m.aregolandId === workMsg.authorId)?.role;
+      if (!canWriteChannel(authorRole, channel)) {
+        console.warn("[space-chat] dropping message — sender role has no write permission", {
+          msgId: workMsg.id,
+          channelId: workMsg.channelId,
+          authorId: workMsg.authorId,
+          authorRole,
+        });
+        seenSet.add(workMsg.id); // verhindert wiederholtes Prüfen bei Gossip-Re-Floods
         return;
       }
       seenSet.add(workMsg.id);

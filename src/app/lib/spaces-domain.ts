@@ -625,6 +625,20 @@ export function canSeeChannel(
   return channel.readRoles.includes(role as SpaceRole);
 }
 
+// 182c: Schreib-Grenze als echte Prüfung, nicht nur UI. Spiegelt canSeeChannel
+// für die Schreib-Seite — wird beim Senden (UI-Sperre) UND beim Empfang
+// (processIncomingMsg verwirft Nachrichten von Absendern ohne Schreibrecht)
+// genutzt. Custom-Rollen greifen über ihren Namen (member.role kann ein
+// Custom-Rollen-Name sein), built-in über founder/admin/guest.
+export function canWriteChannel(
+  role: SpaceRole | string | undefined,
+  channel: { writeRoles?: readonly (SpaceRole | string)[] },
+): boolean {
+  if (!role) return false;
+  if (!channel.writeRoles || channel.writeRoles.length === 0) return false;
+  return channel.writeRoles.includes(role as SpaceRole);
+}
+
 // 181c: Custom-Rollen sind über ihren NAMEN an alles gebunden
 // (member.role, channel.readRoles/writeRoles, room.channels[].read/writeRoles),
 // nicht über ihre id. Wird eine Rolle umbenannt oder gelöscht, müssen alle
