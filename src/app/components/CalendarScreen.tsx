@@ -4755,7 +4755,15 @@ function EventManagerSheet({
         const untilStr = `${raw.slice(0, 4)}-${raw.slice(4, 6)}-${raw.slice(6, 8)}`;
         return untilStr >= todayStr;
       }
-      return true; // offene Serie → immer „kommend"
+      if (/COUNT=/.test(ev.rrule)) {
+        // COUNT-bounded series (kein UNTIL): endlich → das letzte tatsächliche
+        // Vorkommen entscheidet. expandRecurrence bricht beim COUNT-Limit ab,
+        // das ferne rangeEnd schneidet nichts vorzeitig ab.
+        const occ = expandRecurrence(ev.date, ev.rrule, ev.date, '9999-12-31', ev.exdates);
+        const last = occ[occ.length - 1];
+        return last !== undefined && last >= todayStr;
+      }
+      return true; // offene Serie (kein UNTIL, kein COUNT) → immer „kommend"
     }
     return ev.date >= todayStr;
   }, [todayStr]);
