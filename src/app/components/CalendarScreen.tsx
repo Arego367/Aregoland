@@ -2099,7 +2099,18 @@ export default function CalendarScreen({
           }
         }
         search={{
-          onToggle: () => { setCalSearchOpen(!calSearchOpen); if (!calSearchOpen) { setCalSearchQuery(""); setTimeout(() => calSearchRef.current?.focus(), 100); } },
+          onToggle: () => {
+            if (calSearchOpen) {
+              setCalSearchOpen(false);
+              setCalSearchQuery("");
+              resetSearchFilters();
+              setCalSearchFiltersOpen(false);
+            } else {
+              setCalSearchOpen(true);
+              setCalSearchQuery("");
+              setTimeout(() => calSearchRef.current?.focus(), 100);
+            }
+          },
           active: calSearchOpen,
           label: t('common.search'),
         }}
@@ -2324,7 +2335,7 @@ export default function CalendarScreen({
                           setCalSearchFiltersOpen(false);
                         }}
                         className="w-full flex items-center gap-3 p-2.5 bg-gray-800/50 rounded-xl hover:bg-gray-800 transition-colors text-start">
-                        <div className={`w-2 h-8 rounded-full bg-${ev.color}-500 shrink-0`} />
+                        <div className={`w-2 h-8 rounded-full ${colorBgClass(ev.color)} shrink-0`} style={colorStyle(ev.color)} />
                         <div className="flex-1 min-w-0">
                           <div className="text-sm font-medium truncate">{ev.title}</div>
                           <div className="text-[11px] text-gray-500">{d}. {MONTHS[m - 1]} {y}{ev.startTime !== "00:00" ? ` · ${ev.startTime}` : ""}</div>
