@@ -429,6 +429,16 @@ export interface Task {
    */
   updatedAt?: string;
   /**
+   * Erledigungs-Zeitstempel für einmalige (nicht-wiederkehrende) Aufgaben (158b/B3).
+   * ISO-Datetime, gesetzt beim Übergang auf `status === 'done'`, gelöscht beim
+   * Re-Öffnen. Dient der Trigger-Engine als stabiler Erledigungs-Anker statt
+   * `updatedAt` — letzteres verschiebt sich bei jedem späteren Edit und würde den
+   * Vergleich gegen `dependsOn.lastResolvedAt` verfälschen. Fehlt das Feld (Bestand),
+   * fällt die Trigger-Engine auf `updatedAt` zurück. Bei wiederkehrenden Aufgaben
+   * führt `completedDates` die Erledigungen — dort ist `completedAt` ungenutzt.
+   */
+  completedAt?: string;
+  /**
    * Eingeladene Mitglieder mit Pro-Person-Status (Tag-Modul Sub d, 1108d).
    * Wenn gesetzt, wird die Aufgabe zum kollaborativen Objekt: der Sender ist
    * mit drin (sofern er die Aufgabe für sich pflegt) und jede weitere Person

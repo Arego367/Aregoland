@@ -139,10 +139,16 @@ export function saveTasks(tasks: Task[]): void {
 }
 
 /**
- * Stellt sicher, dass `parentTaskId` (1155a) gültig ist: Parent muss existieren
- * und selbst kein Sub sein. Wirft synchron — die UI fängt das ab und zeigt eine
- * Meldung. Best-Effort gegen kaputte Sync-Replikate: ein unbekannter Parent
- * wird stillschweigend entfernt statt zu werfen, damit der Hauptpfad weiterläuft.
+ * Stellt sicher, dass `parentTaskId` (1155a) gültig ist und die Regel „max 1
+ * Sub-Ebene" von beiden Seiten gilt:
+ *  - der neue Parent darf selbst kein Sub sein (Parent hat keinen Parent), und
+ *  - die Aufgabe, die einen Parent bekommt, darf selbst noch keine Kinder haben
+ *    — sonst entstünde die Kette C→A→B (158b/B1). Diese Seite greift nur im
+ *    `updateTask`-Pfad (`selfId` gesetzt); frisch angelegte Aufgaben (`addTask`)
+ *    haben per Definition noch keine Kinder.
+ * Wirft synchron — die UI fängt das ab und zeigt eine Meldung. Best-Effort gegen
+ * kaputte Sync-Replikate: ein unbekannter Parent wird stillschweigend entfernt
+ * statt zu werfen, damit der Hauptpfad weiterläuft.
  */
 function validateAndCleanParent(
   parentTaskId: string | undefined,
@@ -157,6 +163,9 @@ function validateAndCleanParent(
   if (!parent) return undefined;
   if (parent.parentTaskId) {
     throw new Error('Sub-Aufgaben max 1 Ebene — Parent hat selbst einen Parent');
+  }
+  if (selfId && all.some((t) => t.parentTaskId === selfId)) {
+    throw new Error('Sub-Aufgaben max 1 Ebene — Aufgabe hat selbst Kinder');
   }
   return parentTaskId;
 }
@@ -540,11 +549,20 @@ export function markTaskDone(id: string, date?: string): Task | undefined {
   let result: Task | undefined;
   if (master.recurrence || occ) {
     const targetDate = occ ? occ.date : (date ?? today);
+    // Bare-Master-Pfad (keine Vorkommen-ID): nur echte Serien-Vorkommen zählen.
+    // Ohne diesen Guard schreibt ein markTaskDone(masterId) auf einen Recurrence-
+    // Master `completedDates[heute]`, auch wenn heute kein Serien-Tag ist — das
+    // bläht abhängige Trigger-Zählungen auf (158b/B2). Über Vorkommen-IDs (occ)
+    // kommt die UI ohnehin nie hier vorbei.
+    if (!occ && master.recurrence && master.dueDate) {
+      const valid = expandRecurrence(master.dueDate, master.recurrence, targetDate, targetDate);
+      if (!valid.includes(targetDate)) return undefined;
+    }
     result = markTaskOccurrenceDone(masterId, targetDate);
     if (master.dependsOn) stampDependencyResolve(masterId);
   } else {
     // Einmalige Aufgabe — klassischer Toggle + Cascades.
-    result = updateTask(masterId, { status: 'done', snoozedUntil: undefined });
+    result = updateTask(masterId, { status: 'done', snoozedUntil: undefined, completedAt: nowIso() });
     if (master.dependsOn) stampDependencyResolve(masterId);
     cascadeDown(masterId, 'done');
     resolveCascadeUp(masterId);
@@ -589,7 +607,7 @@ export function unmarkTaskDone(id: string, date?: string): Task | undefined {
     return unmarkTaskOccurrence(masterId, targetDate);
   }
 
-  const result = updateTask(masterId, { status: 'open', snoozedUntil: undefined });
+  const result = updateTask(masterId, { status: 'open', snoozedUntil: undefined, completedAt: undefined });
   cascadeDown(masterId, 'open');
   return result;
 }
@@ -626,9 +644,11 @@ export function getTotalCompletionCount(task: Task, sinceDate?: string): number 
     return total;
   }
   if (task.status !== 'done') return 0;
-  // Einmalige Done-Aufgabe — wir haben kein explizites Datum. Wenn ein Anker
-  // gesetzt ist und `updatedAt` davor liegt, zählen wir 0.
-  if (anchor && task.updatedAt && task.updatedAt.slice(0, 10) <= anchor) return 0;
+  // Einmalige Done-Aufgabe — stabiler Erledigungs-Anker `completedAt` (158b/B3),
+  // mit Rückfall auf `updatedAt` für Bestand ohne das Feld. Wenn ein Anker gesetzt
+  // ist und die Erledigung davor liegt, zählen wir 0.
+  const stamp = task.completedAt ?? task.updatedAt;
+  if (anchor && stamp && stamp.slice(0, 10) <= anchor) return 0;
   return 1;
 }
 
@@ -637,7 +657,10 @@ function firstCompletionDate(task: Task): string | undefined {
   if (task.completedDates && Object.keys(task.completedDates).length > 0) {
     return Object.keys(task.completedDates).sort()[0];
   }
-  if (task.status === 'done' && task.updatedAt) return task.updatedAt.slice(0, 10);
+  if (task.status === 'done') {
+    const stamp = task.completedAt ?? task.updatedAt;
+    if (stamp) return stamp.slice(0, 10);
+  }
   return undefined;
 }
 
@@ -717,9 +740,12 @@ export function getTaskBecameVisibleDate(task: Task, allTasks: Task[]): string |
     cumulative += count;
     if (cumulative >= wanted) return date;
   }
-  if (entries.length === 0 && source.status === 'done' && source.updatedAt) {
-    const date = source.updatedAt.slice(0, 10);
-    if (!anchorIso || date > anchorIso) return wanted <= 1 ? date : undefined;
+  if (entries.length === 0 && source.status === 'done') {
+    const stamp = source.completedAt ?? source.updatedAt;
+    if (stamp) {
+      const date = stamp.slice(0, 10);
+      if (!anchorIso || date > anchorIso) return wanted <= 1 ? date : undefined;
+    }
   }
   return undefined;
 }
@@ -764,7 +790,7 @@ export function resolveCascadeUp(taskId: string): Task | undefined {
   if (siblings.length === 0) return undefined;
   const allDone = siblings.every((s) => s.status === 'done');
   if (!allDone) return undefined;
-  const updated = updateTask(parentId, { status: 'done', snoozedUntil: undefined });
+  const updated = updateTask(parentId, { status: 'done', snoozedUntil: undefined, completedAt: nowIso() });
   if (updated) {
     // Trigger 7 (1155e): Parent ist durch Sub-Cascade automatisch fertig.
     firePushTrigger("task_parent_auto_done", {
@@ -788,7 +814,11 @@ function cascadeDown(parentId: string, status: TaskStatus): void {
     if (sub.parentTaskId !== parentId) continue;
     if (sub.recurrence) continue;
     if (sub.status === status) continue;
-    updateTask(sub.id, { status, snoozedUntil: undefined });
+    updateTask(sub.id, {
+      status,
+      snoozedUntil: undefined,
+      completedAt: status === 'done' ? nowIso() : undefined,
+    });
   }
 }
 
