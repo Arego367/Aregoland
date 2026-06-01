@@ -1733,7 +1733,12 @@ export default function CalendarScreen({
       if (!detail) return;
       const outbox = loadProposalOutbox();
       const entry = outbox.find((o) => o.proposalId === detail.proposalId);
-      if (!entry) return;
+      // 154b: Idempotenz — eine bereits aufgelöste Annahme/Ablehnung darf
+      // keinen zweiten Termin erzeugen. Dieselbe Antwort kann doppelt
+      // zugestellt werden (P2P-Resend bei Reconnect, zwei Flush-Pfade über
+      // dasselbe pending-Storage: use-calendar-sync-outbox.ts und
+      // use-p2p-handlers.ts flushPendingCalendar). Nur 'pending' verarbeiten.
+      if (!entry || entry.status !== 'pending') return;
       if (detail.approved) {
         const me = loadIdentity();
         if (me) {
