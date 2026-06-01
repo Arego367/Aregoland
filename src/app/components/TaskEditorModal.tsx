@@ -769,6 +769,7 @@ export default function TaskEditorModal({
                         type="button"
                         onClick={() => onOpenSubtask?.(sub)}
                         disabled={!onOpenSubtask}
+                        aria-label={`${t("day.editorSubtaskOpen")}: ${sub.title}`}
                         className={`flex-1 text-start text-sm truncate ${
                           done ? 'line-through text-gray-500' : 'text-gray-200'
                         } ${onOpenSubtask ? 'hover:text-blue-300' : 'cursor-default'}`}
