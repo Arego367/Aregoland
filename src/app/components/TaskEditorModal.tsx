@@ -254,6 +254,12 @@ export default function TaskEditorModal({
   const effectiveRecurFreq: RecurFreq = canRecur ? recurFreq : 'NONE';
   const isRecurring = effectiveRecurFreq !== 'NONE';
 
+  // Erinnerung braucht — wie die Wiederholung — das Fälligkeitsdatum als Anker.
+  // Ohne Datum wird der Preset zu 'none' normalisiert, sonst bliebe beim
+  // Datum-Löschen eine tote Erinnerung gespeichert, die nie auslösen kann (164b).
+  const canRemind = !!dueDate;
+  const effectiveReminderPreset: ReminderPreset = canRemind ? reminderPreset : 'none';
+
   // Trigger-Picker-Quellen (1155b): alle Tasks außer der aktuelle Task und dessen
   // eigene Subs (Anti-Loop). Eingeladene Tasks werden ausgeblendet — deren
   // `completedDates` reflektieren nur den lokalen Member-Status.
@@ -308,7 +314,7 @@ export default function TaskEditorModal({
       listId: listId || undefined,
       description: description.trim() || undefined,
       color: color || undefined,
-      reminder: presetToReminder(reminderPreset, reminderCustom),
+      reminder: presetToReminder(effectiveReminderPreset, reminderCustom),
       recurrence,
       invitedMemberIds: memberIds.length > 0 ? memberIds : undefined,
       dependsOn: triggerToDependency(trigger),
@@ -445,9 +451,9 @@ export default function TaskEditorModal({
           </span>
           <div className="flex items-center gap-2">
             <select
-              value={reminderPreset}
+              value={effectiveReminderPreset}
               onChange={(e) => setReminderPreset(e.target.value as ReminderPreset)}
-              disabled={readOnly || !dueDate}
+              disabled={readOnly || !canRemind}
               className="flex-1 px-4 py-3 rounded-xl bg-gray-800 border border-gray-700 text-white text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:opacity-50"
             >
               <option value="none">{t("day.editorReminderNone")}</option>
@@ -459,13 +465,13 @@ export default function TaskEditorModal({
               <option value="1week">{t("day.editorReminder1week")}</option>
               <option value="custom">{t("day.editorReminderCustom")}</option>
             </select>
-            {reminderPreset === 'custom' && (
+            {effectiveReminderPreset === 'custom' && (
               <input
                 type="number"
                 min={0}
                 value={reminderCustom}
                 onChange={(e) => setReminderCustom(parseInt(e.target.value, 10) || 0)}
-                disabled={readOnly || !dueDate}
+                disabled={readOnly || !canRemind}
                 className="w-24 px-3 py-3 rounded-xl bg-gray-800 border border-gray-700 text-white text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:opacity-50"
                 title={t("day.editorReminderMinutes")}
               />

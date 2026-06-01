@@ -574,7 +574,9 @@ function postTaskReminder(sw: ServiceWorker | null, task: Task, dueDate: string,
  * Voraussetzungen: `task.reminder` und `task.dueDate` gesetzt. Done-/snoozed-
  * Tasks werden übersprungen. Bei `recurrence` werden alle Vorkommen im
  * 60-Tage-Horizont geschedult (completedDates und in die Zukunft reichende
- * snoozedDates werden respektiert).
+ * snoozedDates werden respektiert). Auch einmalige Aufgaben werden nur
+ * innerhalb dieses Horizonts geschedult, damit {@link cancelTaskReminder} jeden
+ * Eintrag wieder abräumen kann (164b).
  *
  * Idempotent: ruft erst {@link cancelTaskReminder}, sodass Re-Schedules sauber
  * sind.
@@ -590,12 +592,22 @@ export async function scheduleTaskReminder(task: Task): Promise<void> {
   const now = Date.now();
   const offsetMinutes = task.reminder.offsetMinutes ?? 0;
 
+  // Horizont-Grenze (164b): nur innerhalb dieses Fensters schedulen, damit
+  // cancelTaskReminder (gleicher -1..HORIZON+1-Sweep) jeden geplanten Eintrag
+  // wieder abräumen kann. Die wiederkehrende Aufgabe war schon so begrenzt; die
+  // einmalige plante bisher ohne Grenze und konnte so beim Entfernen/
+  // Datumswechsel einen verwaisten SW-Eintrag jenseits des Cancel-Fensters
+  // hinterlassen. Weiter entfernte Fälligkeiten werden bei der nächsten Mutation
+  // bzw. Sync der Aufgabe (reconcileTaskScheduling / tasks-sync) nachgezogen,
+  // sobald sie ins Fenster rutschen — ein 60+-Tage-altes SW-Timer würde laut
+  // Doku 5.7 ohnehin nicht überleben.
+  const today = new Date();
+  const horizonEnd = new Date(today);
+  horizonEnd.setDate(today.getDate() + TASK_REMINDER_HORIZON_DAYS);
+  const endStr = toDateStr(horizonEnd);
+
   if (task.recurrence) {
-    const today = new Date();
-    const horizonEnd = new Date(today);
-    horizonEnd.setDate(today.getDate() + TASK_REMINDER_HORIZON_DAYS);
     const startStr = toDateStr(today);
-    const endStr = toDateStr(horizonEnd);
     const dates = expandRecurrence(task.dueDate, task.recurrence, startStr, endStr);
     const completed = task.completedDates ?? {};
     for (const date of dates) {
@@ -609,6 +621,10 @@ export async function scheduleTaskReminder(task: Task): Promise<void> {
     return;
   }
 
+  // Fälligkeit jenseits des Horizonts: noch nicht schedulen (siehe oben), sonst
+  // bliebe der Eintrag außerhalb des Cancel-Fensters und leakt bei Entfernen/
+  // Datumswechsel.
+  if (task.dueDate > endStr) return;
   if (task.status === 'snoozed' && task.snoozedUntil) {
     const snoozeMs = new Date(task.snoozedUntil).getTime();
     const fireAt = taskReminderFireAt(task.dueDate, offsetMinutes);
