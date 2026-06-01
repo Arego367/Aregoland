@@ -330,9 +330,10 @@ export interface TaskStatusUpdateMessage {
 }
 
 /**
- * Eine Liste wird einem Mitglied als kollaboratives Objekt geteilt. Items
- * der Liste werden separat als `task_invite` verteilt — diese Nachricht
- * trägt nur die Listen-Metadaten.
+ * Eine Liste wird einem Mitglied als kollaboratives Objekt geteilt. `list.items`
+ * trägt die Bestands-Items mit — der Empfänger materialisiert sie (siehe
+ * `applyReceivedListInvite`). Nach dem Teilen neu angelegte Items kommen
+ * zusätzlich als separates `task_invite`; beides merged via LWW pro Item.
  */
 export interface TaskListInviteMessage {
   _t: 'task_list_invite';

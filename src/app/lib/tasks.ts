@@ -1035,13 +1035,18 @@ export function setListMembers(
 }
 
 /**
- * Speichert eine empfangene eingeladene Liste lokal. Tasks in der Liste werden
- * separat als Aufgaben-Invites verteilt — diese Funktion legt nur die
- * Listen-Metadaten an.
+ * Speichert eine empfangene eingeladene Liste lokal. Neben den Listen-Metadaten
+ * werden auch die im Paket mitreisenden Bestands-Items (`incoming.items`) lokal
+ * materialisiert — jedes Item läuft durch `applyReceivedInvite` (LWW-Merge,
+ * eigener Mitglieder-Eintrag mit `status: 'open'`, `invitedBy`). Damit erreicht
+ * ein neu eingeladenes Mitglied auch die bereits VOR dem Teilen angelegten
+ * Einträge; nach dem Teilen angelegte Items kommen weiterhin als separates
+ * `task_invite`. Beides merged via LWW pro Item.
  */
 export function applyReceivedListInvite(
   incoming: TaskList,
   myAregolandId: string,
+  myName: string,
   invitedBy: string,
 ): TaskList {
   const stored = loadStoredTaskLists();
@@ -1058,6 +1063,13 @@ export function applyReceivedListInvite(
     invitedMembers: members,
     invitedBy,
   };
+  // Bestands-Items materialisieren — unabhängig vom Metadaten-LWW-Ausgang, da
+  // jedes Item separat via LWW merged. Items tragen ihre `listId` bereits, der
+  // Listen-Eigentümer (`invitedBy`) ist auch der ursprüngliche Item-Sender.
+  for (const item of incoming.items ?? []) {
+    if (item.listId !== incoming.id) continue;
+    applyReceivedInvite(item, myAregolandId, myName, invitedBy);
+  }
   if (idx < 0) {
     stored.push(meta);
   } else {

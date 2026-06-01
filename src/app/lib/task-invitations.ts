@@ -128,8 +128,9 @@ export function handleTaskStatusUpdate(msg: TaskStatusUpdateMessage): void {
 export function handleTaskListInvite(
   msg: TaskListInviteMessage,
   myAregolandId: string,
+  myName: string,
 ): void {
-  applyReceivedListInvite(msg.list, myAregolandId, msg.senderAregolandId);
+  applyReceivedListInvite(msg.list, myAregolandId, myName, msg.senderAregolandId);
 }
 
 export function handleTaskListItemStatus(msg: TaskListItemStatusMessage): void {

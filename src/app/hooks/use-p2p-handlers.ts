@@ -586,7 +586,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
     manager.onTaskListInvite((_roomId, msg) => {
       const me = loadIdentity();
       if (!me) return;
-      handleTaskListInvite(msg, me.aregolandId);
+      handleTaskListInvite(msg, me.aregolandId, me.displayName);
     });
 
     manager.onTaskListItemStatus((_roomId, msg) => {
