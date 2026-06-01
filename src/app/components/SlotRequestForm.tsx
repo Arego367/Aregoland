@@ -278,6 +278,8 @@ export default function SlotRequestForm({ presetRecipient, outboxTotal = 0, outb
 
 function addHour(time: string): string {
   const [h, m] = time.split(":").map(Number);
-  const next = (h + 1) % 24;
-  return `${String(next).padStart(2, "0")}:${String(m).padStart(2, "0")}`;
+  // Eine Stunde drauf, aber am Tagesende kappen (sonst Überlauf z.B. 23:30 → 00:30,
+  // was end < start ergäbe und das Senden blockiert).
+  const total = Math.min(h * 60 + m + 60, 23 * 60 + 59);
+  return `${String(Math.floor(total / 60)).padStart(2, "0")}:${String(total % 60).padStart(2, "0")}`;
 }

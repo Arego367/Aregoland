@@ -37,17 +37,17 @@ import type {
   TimeBlock,
   BlockType,
   CalendarEvent,
-  CalendarLayer,
 } from "@/app/types";
 
 interface SlotPickerModalProps {
   request: ReceivedSlotRequest;
   /** Eigene TimeBlocks (aus CalendarScreen-State) */
   timeBlocks: TimeBlock[];
-  /** Alle Events (eigener Kalender + Subscriptions) für Konflikt-Erkennung */
+  /**
+   * Alle für die Kandidaten-Tage aufgefächerten Events (eigener Kalender mit
+   * expandierten Serien + sichtbare Raum-/Abo-Events) für die Konflikt-Erkennung.
+   */
   allEvents: CalendarEvent[];
-  /** Layer-Zuordnung pro Event-Layer-Key (für Prioritäts-Highlight) */
-  layers: CalendarLayer[];
   /**
    * Initial direkt im Gegenvorschlag-Modus öffnen — vom Termin-Anfragen-Manager
    * (5.48) für die Aktion „Alternative vorschlagen" gesetzt.
@@ -110,7 +110,6 @@ function evaluateSlot(
   candidate: SlotCandidate,
   timeBlocks: TimeBlock[],
   allEvents: CalendarEvent[],
-  layers: CalendarLayer[],
   priorities: string[],
 ): SlotEvaluation {
   const slotStart = timeToMinutes(candidate.start);
@@ -188,7 +187,6 @@ export default function SlotPickerModal({
   request,
   timeBlocks,
   allEvents,
-  layers,
   initialCounterMode = false,
   onClose,
 }: SlotPickerModalProps) {
@@ -197,8 +195,8 @@ export default function SlotPickerModal({
   const priorities = useMemo(() => loadCalendarPriorities(), []);
 
   const evaluations = useMemo(
-    () => request.candidates.map((c) => evaluateSlot(c, timeBlocks, allEvents, layers, priorities)),
-    [request.candidates, timeBlocks, allEvents, layers, priorities],
+    () => request.candidates.map((c) => evaluateSlot(c, timeBlocks, allEvents, priorities)),
+    [request.candidates, timeBlocks, allEvents, priorities],
   );
 
   const [counterMode, setCounterMode] = useState(initialCounterMode);

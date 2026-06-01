@@ -904,6 +904,55 @@ function mapSpaceColor(spaceColor: string): string {
   return map[spaceColor] || "blue";
 }
 
+/**
+ * Visible room events (`space-…`) + subscribed community calendars (`sub-…`)
+ * as a flat CalendarEvent list. Single source for both the calendar render
+ * (eventsMap) and the slot-picker conflict detection (1080a / Aufgabe 157) —
+ * so both stay in sync and the `space-`/`sub-` layer keys reach the picker.
+ */
+function buildSpaceSubEvents(
+  spaceEvents: SpaceEventData[],
+  subscriptions: CalendarSubscription[],
+  subscribedEvents: Record<string, SubscribedEvent[]>,
+  layers: CalendarLayer[],
+): CalendarEvent[] {
+  const out: CalendarEvent[] = [];
+  const layerBySpaceId = new Map(layers.map((l) => [l.spaceId, l]));
+  for (const se of spaceEvents) {
+    const layer = layerBySpaceId.get(se.spaceId);
+    if (!layer || !layer.visible) continue;
+    out.push({
+      id: `space-${se.spaceId}-${se.postId}`,
+      title: `[${se.spaceName}] ${se.title}`,
+      date: se.date,
+      startTime: se.time,
+      duration: "1h",
+      reminder: "none",
+      color: mapSpaceColor(layer.colorOverride ?? layer.color),
+      address: se.location,
+    });
+  }
+  for (const sub of subscriptions) {
+    if (!sub.visible) continue;
+    const subEvents = subscribedEvents[sub.spaceId];
+    if (!subEvents || subEvents.length === 0) continue;
+    for (const ev of subEvents) {
+      if (!ev.event_date) continue;
+      out.push({
+        id: `sub-${sub.spaceId}-${ev.post_id}`,
+        title: `[${sub.spaceName}] ${ev.title}`,
+        date: ev.event_date,
+        startTime: ev.event_time || "00:00",
+        duration: "1h",
+        reminder: "none",
+        color: mapSpaceColor(sub.spaceColor),
+        address: ev.event_location || undefined,
+      });
+    }
+  }
+  return out;
+}
+
 // ── Konflikt-Management (Welle D / 1080b) ─────────────────────────────────────
 
 const CONFLICT_DISMISSAL_KEY = "aregoland_calendar_conflict_dismissals";
@@ -1308,46 +1357,12 @@ export default function CalendarScreen({
         m.set(ev.date, list);
       }
     }
-    // Merge visible space events
-    const layerBySpaceId = new Map(layers.map((l) => [l.spaceId, l]));
-    for (const se of spaceEvents) {
-      const layer = layerBySpaceId.get(se.spaceId);
-      if (!layer || !layer.visible) continue;
-      const calEv: CalendarEvent = {
-        id: `space-${se.spaceId}-${se.postId}`,
-        title: `[${se.spaceName}] ${se.title}`,
-        date: se.date,
-        startTime: se.time,
-        duration: "1h",
-        reminder: "none",
-        color: mapSpaceColor(layer.colorOverride ?? layer.color),
-        address: se.location,
-      };
-      const list = m.get(se.date) ?? [];
+    // Merge visible space events (space-…) + subscribed community calendars
+    // (sub-…, Aufgabe 1082) — shared with the slot-picker via buildSpaceSubEvents.
+    for (const calEv of buildSpaceSubEvents(spaceEvents, subscriptions, subscribedEvents, layers)) {
+      const list = m.get(calEv.date) ?? [];
       list.push(calEv);
-      m.set(se.date, list);
-    }
-    // Merge subscribed community calendars (Aufgabe 1082) — sichtbare Abos.
-    for (const sub of subscriptions) {
-      if (!sub.visible) continue;
-      const events = subscribedEvents[sub.spaceId];
-      if (!events || events.length === 0) continue;
-      for (const ev of events) {
-        if (!ev.event_date) continue;
-        const calEv: CalendarEvent = {
-          id: `sub-${sub.spaceId}-${ev.post_id}`,
-          title: `[${sub.spaceName}] ${ev.title}`,
-          date: ev.event_date,
-          startTime: ev.event_time || "00:00",
-          duration: "1h",
-          reminder: "none",
-          color: mapSpaceColor(sub.spaceColor),
-          address: ev.event_location || undefined,
-        };
-        const list = m.get(ev.event_date) ?? [];
-        list.push(calEv);
-        m.set(ev.event_date, list);
-      }
+      m.set(calEv.date, list);
     }
     // Merge received invitations (not declined)
     for (const invEv of invitationsToEvents(invitations)) {
@@ -1371,6 +1386,36 @@ export default function CalendarScreen({
     }
     return m;
   }, [events, expansionRange, layers, spaceEvents, invitations, subscriptions, subscribedEvents, roomTaskEvents, childRoomTaskEvents]);
+
+  // 1080a / Aufgabe 157 — Termine für die Slot-Picker-Konflikterkennung, auf die
+  // Kandidaten-Tage der aktiven Anfrage aufgefächert: wiederkehrende eigene Events
+  // expandiert (sonst trägt eine Serie nur ihr Start-Datum und ein Konflikt an
+  // einem späteren Wochentag bleibt unentdeckt) + sichtbare Raum-/Abo-Events
+  // (`space-`/`sub-`, sonst kommt der Layer-/Prioritäts-Pfad nie zum Tragen).
+  const slotPickerEvents = useMemo<CalendarEvent[]>(() => {
+    if (!activeSlotPicker) return [];
+    const candidateDates = new Set(activeSlotPicker.request.candidates.map((c) => c.date));
+    if (candidateDates.size === 0) return [];
+    const sorted = [...candidateDates].sort();
+    const rangeStart = sorted[0];
+    const rangeEnd = sorted[sorted.length - 1];
+    const out: CalendarEvent[] = [];
+    // Eigene Events — wiederkehrende auf die Kandidaten-Tage auffächern.
+    for (const ev of events) {
+      if (ev.rrule) {
+        for (const ds of expandRecurrence(ev.date, ev.rrule, rangeStart, rangeEnd, ev.exdates)) {
+          if (candidateDates.has(ds)) out.push({ ...ev, date: ds });
+        }
+      } else if (candidateDates.has(ev.date)) {
+        out.push(ev);
+      }
+    }
+    // Sichtbare Raum-/Abo-Events — auf die Kandidaten-Tage beschränkt.
+    for (const calEv of buildSpaceSubEvents(spaceEvents, subscriptions, subscribedEvents, layers)) {
+      if (candidateDates.has(calEv.date)) out.push(calEv);
+    }
+    return out;
+  }, [activeSlotPicker, events, spaceEvents, subscriptions, subscribedEvents, layers]);
 
   // ── Konflikt-Management (Welle D / 1080b) ──────────────────────────────────
   // Erkennt überlappende eigene/persönliche Termine pro Tag. Allday, Spaces-
@@ -2818,8 +2863,7 @@ export default function CalendarScreen({
         <SlotPickerModal
           request={activeSlotPicker.request}
           timeBlocks={timeBlocks}
-          allEvents={events}
-          layers={layers}
+          allEvents={slotPickerEvents}
           initialCounterMode={activeSlotPicker.mode === "counter"}
           onClose={() => {
             // Beim Schließen: Inbox als gelesen markieren oder bestehen lassen
