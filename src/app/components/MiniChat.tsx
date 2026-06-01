@@ -212,6 +212,18 @@ export default function MiniChat({
   const recent = containerComments.slice(-3);
   const headerLabel = t("day.miniChatHeader", { count });
 
+  // Deep-Link (175b): Zeigt der Hauptchat-Sprung auf einen älteren Kommentar,
+  // der nicht unter den 3 neuesten liegt, muss er trotzdem gerendert werden —
+  // sonst findet der Highlight-querySelector kein DOM-Element. In dem Fall ab
+  // dem Ziel-Kommentar bis zum Ende anzeigen, sonst die 3 neuesten.
+  const displayed = (() => {
+    if (!highlightMessageId || recent.some((m) => m.id === highlightMessageId)) {
+      return recent;
+    }
+    const idx = containerComments.findIndex((m) => m.id === highlightMessageId);
+    return idx >= 0 ? containerComments.slice(idx) : recent;
+  })();
+
   return (
     <div className="border-t border-gray-700/60 bg-gray-900/30 px-3 py-2 space-y-1">
       <div className="flex items-center gap-2 px-1">
@@ -229,13 +241,13 @@ export default function MiniChat({
         )}
       </div>
 
-      {recent.length === 0 ? (
+      {displayed.length === 0 ? (
         <div className="px-1 py-1 text-[11px] text-gray-500 italic">
           {t("day.miniChatEmpty")}
         </div>
       ) : (
         <div className="space-y-1">
-          {recent.map((m) => {
+          {displayed.map((m) => {
             const initial = (m.authorName || "?").slice(0, 1).toUpperCase();
             const isHighlighted = highlighted === m.id;
             return (
