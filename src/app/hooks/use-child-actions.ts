@@ -5,7 +5,7 @@ import { verifyAnyIdentitySignature } from "@/app/auth/crypto";
 import { savePersistedChat, loadPersistedChats, type ContactStatus } from "@/app/lib/chats";
 import { markVerwalterApproved } from "@/app/lib/child-lock";
 import type { P2PManager } from "@/app/lib/p2p-manager";
-import { applyGuardianSetting, childSettingToastText } from "@/app/lib/guardian-settings";
+import { applyGuardianSettingEncrypted, childSettingToastText } from "@/app/lib/guardian-settings";
 import { addPendingChildRequest } from "@/app/lib/parent-inbox";
 import { isMyChild, getChildDisplayName } from "@/app/lib/guardian-children";
 
@@ -432,7 +432,11 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
   const handleChildSettingsUpdate: ChildActionHandlers['handleChildSettingsUpdate'] = (msg) => {
     const kategorie = typeof msg.kategorie === 'string' ? msg.kategorie : '';
     const payload = typeof msg.payload_encrypted === 'string' ? msg.payload_encrypted : '';
-    applyGuardianSetting(kategorie, payload);
+    // Aufgabe 154f: payload_encrypted ist echt E2E-verschlüsselt — lokal mit dem
+    // eigenen Private-Key entschlüsseln, bevor die Einstellung angewendet wird.
+    if (identity?.privateKeyJwk) {
+      void applyGuardianSettingEncrypted(kategorie, payload, identity.privateKeyJwk, identity.aregolandId);
+    }
     window.dispatchEvent(new CustomEvent('aregoland-child-settings-update', { detail: msg }));
     showFlashToast(childSettingToastText(kategorie), 'blue');
   };

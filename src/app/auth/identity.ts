@@ -170,6 +170,13 @@ export interface LinkedChild {
   lastName?: string;
   nickname?: string;
   displayName?: string;
+  /**
+   * ECDH-fähiger P-256-Identitäts-Public-Key des Kindes (verankert in
+   * `identity_key_anchors`, Aufgabe 283). Vom Server über `/whoami` geliefert,
+   * damit der Verwalter die Einstellungs-Payload Ende-zu-Ende für das Kind
+   * verschlüsseln kann (Aufgabe 154f). Fehlt bei Konten ohne Schlüssel-Anker.
+   */
+  public_key_jwk?: JsonWebKey;
 }
 
 const STORAGE_KEY = "aregoland_identity";

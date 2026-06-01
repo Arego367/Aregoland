@@ -9,6 +9,7 @@ import i18n from "@/i18n/i18n";
 import { loadContacts } from "@/app/auth/contacts";
 import { saveVisibleSpaceIds } from "@/app/lib/calendar-proposals";
 import { LANGUAGE_CODES } from "@/app/lib/languages";
+import { decryptGuardianSettingPayload } from "@/app/lib/guardian-settings-crypto";
 
 // Start-Bildschirm-Auswahl — identische Whitelist wie die Migration in App.tsx
 // und das eigene Start-Screen-Setting (StartScreenSettingsTab).
@@ -119,6 +120,34 @@ export function applyGuardianSetting(kategorie: string, payload: string): boolea
   } catch {
     return false;
   }
+}
+
+/**
+ * Aufgabe 154f: `payload_encrypted` ist jetzt echt Ende-zu-Ende verschlüsselt
+ * (PWCv1 gegen den eigenen Identitäts-Schlüssel). Diese async-Hülle entschlüsselt
+ * zuerst lokal mit dem eigenen Private-Key und reicht den Klartext an
+ * `applyGuardianSetting`. Wird vom Live-Pfad (`use-child-actions`) und vom
+ * Offline-Pfad (`use-inbox-listener`) genutzt — eine Stelle für beide Wege.
+ * Ältere Klartext-Payloads (Übergang) erkennt der Decryptor und reicht sie durch.
+ */
+export async function applyGuardianSettingEncrypted(
+  kategorie: string,
+  payloadEncrypted: string,
+  myPrivateKeyJwk: JsonWebKey,
+  myAregolandId: string,
+): Promise<boolean> {
+  let plaintext: string;
+  try {
+    plaintext = await decryptGuardianSettingPayload(
+      myPrivateKeyJwk,
+      myAregolandId,
+      payloadEncrypted,
+    );
+  } catch {
+    // Entschlüsselung fehlgeschlagen (fremder Sender / beschädigt) — nicht anwenden.
+    return false;
+  }
+  return applyGuardianSetting(kategorie, plaintext);
 }
 
 /** Kind-seitiger Bestätigungstext (einfache Sprache) je Kategorie. */

@@ -15680,23 +15680,36 @@ const server = createServer(async (req, res) => {
         // desselben Menschen seine Kinder sieht.
         const guardianIds = [...getLinkedAregolandIds(aregolandId)];
         const guardianPlaceholders = guardianIds.map(() => '?').join(',');
+        // Aufgabe 154f: zusätzlich den verankerten P-256-Public-Key des Kindes
+        // (identity_key_anchors, Aufgabe 283) mitliefern. Der Verwalter braucht
+        // ihn, um die Einstellungs-Payload Ende-zu-Ende fürs Kind zu
+        // verschlüsseln. Kinder stehen nicht im durchsuchbaren user_directory —
+        // der Anker ist die einzige Quelle. Nur an den signierten Verwalter (der
+        // Pfad hier ist bereits die sensible, signaturgeprüfte Verzweigung).
         const childRows = db.exec(
           `SELECT ua.aregoland_id, ua.fsk_stufe, ua.nickname_self_edit,
                   COALESCE(ud.first_name, '') AS first_name,
                   COALESCE(ud.last_name, '') AS last_name,
                   COALESCE(ud.nickname, '') AS nickname,
                   COALESCE(ud.display_name, '') AS display_name,
-                  ua.calls_enabled, ua.max_call_participants
+                  ua.calls_enabled, ua.max_call_participants,
+                  ika.public_key_jwk AS public_key_jwk
            FROM user_auth ua
            LEFT JOIN user_directory ud ON ud.aregoland_id = ua.aregoland_id
+           LEFT JOIN identity_key_anchors ika ON ika.aregoland_id = ua.aregoland_id
            WHERE ua.guardian_1 IN (${guardianPlaceholders}) OR ua.guardian_2 IN (${guardianPlaceholders})`,
           [...guardianIds, ...guardianIds]
         );
-        const linked_children = childRows.length ? childRows[0].values.map(r => ({
-          child_id: r[0], fsk_stufe: r[1], nickname_self_edit: !!r[2],
-          firstName: r[3], lastName: r[4], nickname: r[5], displayName: r[6],
-          calls_enabled: !!r[7], max_call_participants: r[8] ?? 2,
-        })) : [];
+        const linked_children = childRows.length ? childRows[0].values.map(r => {
+          let publicKeyJwk = null;
+          if (r[9]) { try { publicKeyJwk = JSON.parse(r[9]); } catch { publicKeyJwk = null; } }
+          return {
+            child_id: r[0], fsk_stufe: r[1], nickname_self_edit: !!r[2],
+            firstName: r[3], lastName: r[4], nickname: r[5], displayName: r[6],
+            calls_enabled: !!r[7], max_call_participants: r[8] ?? 2,
+            public_key_jwk: publicKeyJwk,
+          };
+        }) : [];
 
         payload.guardian_1 = guardian_1;
         payload.guardian_2 = guardian_2;

@@ -20,6 +20,7 @@ import SettingsCard from "../SettingsCard";
 import Toggle from "../Toggle";
 import { CenteredDialog, DialogTitle, DialogDescription } from "../ui/AppDialog";
 import { LANGUAGES, languageName } from "@/app/lib/languages";
+import { encryptGuardianSettingPayload } from "@/app/lib/guardian-settings-crypto";
 import {
   START_SCREENS,
   DEFAULT_CHILD_NOTIF,
@@ -395,10 +396,26 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
     const childFsk = activeChild.fsk_stufe ?? 0;
     const isFsk16Plus = childFsk >= 16;
 
-    const handleVerwalterSettingUpdate = async (kategorie: string, aktion: string, payloadEncrypted?: string) => {
+    // Aufgabe 154f: `payload` kommt als Klartext rein und wird hier echt
+    // Ende-zu-Ende für das Kind verschlüsselt (PWCv1 gegen seinen Identitäts-
+    // Schlüssel aus `linked_children[].public_key_jwk`, Anker 283). Der Server
+    // sieht nur noch den Ciphertext. Fehlt der Schlüssel des Kindes (Konto ohne
+    // Anker), wird NICHT im Klartext gesendet — der Versand bricht ab.
+    const handleVerwalterSettingUpdate = async (kategorie: string, aktion: string, payload?: string) => {
       if (!identity) return;
       setChildSettingSaving(true);
       try {
+        let payloadEncrypted = '';
+        if (payload) {
+          const childKey = activeChild.public_key_jwk;
+          if (!childKey) {
+            setChildSettingToast('Konnte Einstellung nicht sicher senden — Schlüssel des Kindes fehlt.');
+            window.setTimeout(() => setChildSettingToast(null), 4000);
+            setChildSettingSaving(false);
+            return;
+          }
+          payloadEncrypted = await encryptGuardianSettingPayload(activeChild.child_id, childKey, payload);
+        }
         const ts = new Date().toISOString();
         const sig = await signData(getSigningKey(identity), activeChild.child_id + kategorie + ts);
         const resp = await fetch('/child-settings/update', {
@@ -409,7 +426,7 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
             child_id: activeChild.child_id,
             kategorie,
             aktion,
-            payload_encrypted: payloadEncrypted ?? '',
+            payload_encrypted: payloadEncrypted,
             signature: sig,
             timestamp: ts,
           }),
@@ -432,6 +449,13 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
       patch: ChildGuardianSettings,
       confirmMsg: string,
     ) => {
+      // Aufgabe 154f: ohne Kind-Schlüssel kann nicht E2E verschlüsselt werden —
+      // fail-closed (kein optimistisches Übernehmen, keine Erfolgsmeldung).
+      if (!activeChild.public_key_jwk) {
+        setChildSettingToast('Konnte Einstellung nicht sicher senden — Schlüssel des Kindes fehlt.');
+        window.setTimeout(() => setChildSettingToast(null), 4000);
+        return;
+      }
       const next = { ...childGuardianSettings, ...patch };
       setChildGuardianSettings(next);
       try {

@@ -25,7 +25,7 @@ import type { P2PManager } from "@/app/lib/p2p-manager";
 import type { AppToastInfo } from "@/app/components/AppToast";
 import { createChildActionHandlers, type ChildActionsContext } from "@/app/hooks/use-child-actions";
 import { readNotifSettings } from "@/app/lib/app-helpers";
-import { applyGuardianSetting } from "@/app/lib/guardian-settings";
+import { applyGuardianSettingEncrypted } from "@/app/lib/guardian-settings";
 
 interface SpaceDeepLink {
   spaceId: string;
@@ -300,10 +300,14 @@ export function useInboxListener(args: InboxListenerArgs) {
                           const parsed = JSON.parse(entry.payload_encrypted);
                           void child.applyApprovedContact(parsed);
                         } catch { /* ignore */ }
-                      } else if (typeof entry.payload_encrypted === 'string' && entry.payload_encrypted) {
+                      } else if (typeof entry.payload_encrypted === 'string' && entry.payload_encrypted && identity.privateKeyJwk) {
                         // Aufgabe 80/1083: Sprache, Start-Bildschirm, Benachrichtigungen,
                         // Sichtbarkeit, sichtbare Kalender — gemeinsame Übernahme-Logik.
-                        applyGuardianSetting(entry.kategorie, entry.payload_encrypted);
+                        // Aufgabe 154f: payload_encrypted ist echt E2E-verschlüsselt;
+                        // lokal mit dem eigenen Private-Key entschlüsseln.
+                        void applyGuardianSettingEncrypted(
+                          entry.kategorie, entry.payload_encrypted, identity.privateKeyJwk, identity.aregolandId,
+                        );
                       }
                       window.dispatchEvent(new CustomEvent('aregoland-child-settings-update', {
                         detail: { type: 'child_settings_update', child_id: identity.aregolandId, kategorie: entry.kategorie, guardian_id: entry.guardian_id, payload_encrypted: entry.payload_encrypted },
