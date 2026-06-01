@@ -441,6 +441,14 @@ const NUDGE_HOUR = 11; // wall-clock Uhrzeit für den täglichen Nudge
 const NUDGE_HORIZON_DAYS = 7; // wie viele Tage voraus geschedult wird
 
 function isTaskNudgeEligible(task: Task, todayStr: string): boolean {
+  // Snooze-Roll-Over: eine abgelaufene Snooze (snoozedUntil <= heute) gilt wie
+  // 'open' — analog zum Anzeige-Filter getOpenTasksForToday (tasks.ts). Der
+  // gespeicherte status bleibt 'snoozed' (Roll-Over ist nur ein Filter, keine
+  // Mutation), daher hier mitprüfen — sonst bekommt eine snooze-abgelaufene
+  // Task nie wieder einen Nudge, bis sie manuell angefasst wird.
+  if (task.status === 'snoozed') {
+    return !!task.snoozedUntil && task.snoozedUntil.slice(0, 10) <= todayStr;
+  }
   if (task.status !== 'open') return false;
   // Nudge nur bei fehlendem oder vergangenem dueDate.
   if (task.dueDate && task.dueDate > todayStr) return false;

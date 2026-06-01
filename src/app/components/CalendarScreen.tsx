@@ -27,7 +27,8 @@ import {
   visibleYearRange,
   yearsForRows,
 } from "@/app/lib/calendar-grid";
-import { scheduleReminder as scheduleSWReminder, cancelReminder, checkReminders, scheduleBirthdayReminder, cancelBirthdayReminder, scheduleBlockReminder, cancelBlockReminder } from "@/app/lib/reminder-scheduler";
+import { scheduleReminder as scheduleSWReminder, cancelReminder, checkReminders, scheduleBirthdayReminder, cancelBirthdayReminder, scheduleBlockReminder, cancelBlockReminder, rescheduleAllTaskNudges } from "@/app/lib/reminder-scheduler";
+import { loadTasks } from "@/app/lib/tasks";
 import { loadInvitations, invitationsToEvents, updateRsvp, type ReceivedInvitation } from "@/app/lib/calendar-invitations";
 import { loadContacts, type StoredContact } from "@/app/auth/contacts";
 import { loadContactNotes } from "@/app/lib/contact-notes";
@@ -1330,6 +1331,11 @@ export default function CalendarScreen({
     events.forEach(scheduleSWReminder);
     birthdays.forEach((bd) => { scheduleBirthdayReminder(bd).catch(() => {}); });
     timeBlocks.forEach((tb) => { scheduleBlockReminder(tb).catch(() => {}); });
+    // 160b — Task-Nudges beim App-Start nachziehen, damit der 7-Tage-Horizont
+    // (NUDGE_HORIZON_DAYS) nachwächst und snooze-abgelaufene Tasks wieder
+    // eingeplant werden. Ohne dies verstummt eine offene, nicht mehr angefasste
+    // Task nach 7 Tagen (scheduleTaskNudge lief nur per Task-Mutation).
+    rescheduleAllTaskNudges(loadTasks()).catch(() => {});
     checkReminders();
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
