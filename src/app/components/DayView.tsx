@@ -787,7 +787,21 @@ export default function DayView({
             list={list}
             title={list.title}
             icon={<ListChecks size={18} className="text-orange-400" />}
-            items={tasks.filter((t) => t.listId === list.id && !t.parentTaskId)}
+            items={[
+              // Nicht-wiederkehrende Listen-Items zeigen wir tag-unabhängig (eine
+              // Liste ist eine persistente Sammlung). Wiederkehrende werden — wie
+              // im freistehenden Topf — zu Vorkommen für `day` expandiert, sonst
+              // erscheint der Serien-Master roh und ein Tap läuft an Nicht-Serien-
+              // tagen in den markTaskDone-Guard (Häkchen reagiert nicht, 174c).
+              ...tasks.filter(
+                (t) => t.listId === list.id && !t.parentTaskId && !t.recurrence,
+              ),
+              ...expandTaskOccurrences(
+                tasks.filter((t) => t.listId === list.id && !t.parentTaskId),
+                day,
+                day,
+              ),
+            ]}
             allTasks={tasks}
             subsByParentId={subsByParentId}
             myAregolandId={myAregolandId}
@@ -1552,7 +1566,14 @@ function ContainerBubble({
                   key={item.id}
                   item={item}
                   allTasks={allTasks}
-                  subs={subsByParentId.get(item.id) ?? []}
+                  // Sub-Aufgaben sind nach Master-ID indiziert; ein Recurrence-
+                  // Vorkommen hat die ID `master@datum`. Erst zum Master auflösen,
+                  // sonst verfehlt der Lookup und die Subs rendern nicht (174c).
+                  subs={
+                    subsByParentId.get(
+                      parseTaskOccurrenceId(item.id)?.masterId ?? item.id,
+                    ) ?? []
+                  }
                   myAregolandId={myAregolandId}
                   day={day}
                   todayIso={todayIso}
