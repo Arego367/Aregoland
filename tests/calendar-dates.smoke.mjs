@@ -170,6 +170,35 @@ eq(yearly, ["2026-03-29", "2027-03-29", "2028-03-29", "2029-03-29"], "FREQ=YEARL
 const monthEnd = expandRecurrence("2026-01-31", "FREQ=MONTHLY", "2026-01-31", "2026-04-30");
 eq(monthEnd, ["2026-01-31", "2026-03-31"], "MONTHLY ab 31. — überspringt nicht-existente Daten (RFC 5545)");
 
+// ── 3b. BYDAY bei MONTHLY/YEARLY (147c — Import von Google/Outlook) ─────────
+console.log("\n── BYDAY (n-ter Wochentag im Monat) ──");
+
+// FREQ=MONTHLY;BYDAY=2TH — jeder 2. Donnerstag im Monat.
+const secondThu = expandRecurrence("2026-01-08", "FREQ=MONTHLY;BYDAY=2TH", "2026-01-01", "2026-04-30");
+eq(secondThu, ["2026-01-08", "2026-02-12", "2026-03-12", "2026-04-09"], "MONTHLY;BYDAY=2TH landet auf dem 2. Donnerstag");
+ok(secondThu.every((d) => weekdayMon(parseDate(d)) === 3), "2. Donnerstag bleibt Donnerstag");
+
+// FREQ=MONTHLY;BYDAY=-1FR — jeder letzte Freitag im Monat.
+const lastFri = expandRecurrence("2026-01-30", "FREQ=MONTHLY;BYDAY=-1FR", "2026-01-01", "2026-04-30");
+eq(lastFri, ["2026-01-30", "2026-02-27", "2026-03-27", "2026-04-24"], "MONTHLY;BYDAY=-1FR landet auf dem letzten Freitag");
+ok(lastFri.every((d) => weekdayMon(parseDate(d)) === 4), "letzter Freitag bleibt Freitag");
+
+// INTERVAL bei BYDAY — jeder 1. Montag alle 2 Monate.
+const firstMonEvery2 = expandRecurrence("2026-01-05", "FREQ=MONTHLY;INTERVAL=2;BYDAY=1MO", "2026-01-01", "2026-06-30");
+eq(firstMonEvery2, ["2026-01-05", "2026-03-02", "2026-05-04"], "MONTHLY;INTERVAL=2;BYDAY=1MO alle 2 Monate");
+
+// COUNT bei BYDAY — genau 3 Vorkommen vom Serienstart.
+const countByday = expandRecurrence("2026-01-08", "FREQ=MONTHLY;BYDAY=2TH;COUNT=3", "2026-01-01", "2026-12-31");
+eq(countByday, ["2026-01-08", "2026-02-12", "2026-03-12"], "MONTHLY;BYDAY=2TH;COUNT=3 stoppt nach 3");
+
+// YEARLY;BYDAY — n-ter Wochentag im Startmonat, jedes Jahr.
+const yearlyByday = expandRecurrence("2026-05-10", "FREQ=YEARLY;BYDAY=2SU", "2026-01-01", "2028-12-31");
+eq(yearlyByday, ["2026-05-10", "2027-05-09", "2028-05-14"], "YEARLY;BYDAY=2SU — 2. Sonntag im Mai jedes Jahr");
+
+// 5. Vorkommen existiert nicht in jedem Monat → wird übersprungen.
+const fifthThu = expandRecurrence("2026-01-29", "FREQ=MONTHLY;BYDAY=5TH", "2026-01-01", "2026-05-31");
+eq(fifthThu, ["2026-01-29", "2026-04-30"], "MONTHLY;BYDAY=5TH überspringt Monate ohne 5. Donnerstag");
+
 // DST-Block war nur dann echt, wenn die Zeitzone die Umstellung kennt.
 const offMar29 = parseDate("2026-03-29").getTimezoneOffset();
 const offMar30 = parseDate("2026-03-30").getTimezoneOffset();

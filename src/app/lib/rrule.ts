@@ -1,6 +1,8 @@
 /**
  * Minimal RRULE parser/expander (RFC 5545 subset).
  * Supports FREQ=DAILY|WEEKLY|MONTHLY|YEARLY, INTERVAL, COUNT, UNTIL, BYDAY.
+ * BYDAY codes may carry an ordinal prefix for MONTHLY/YEARLY ("2TH" = 2nd
+ * Thursday, "-1FR" = last Friday); WEEKLY uses plain codes ("MO","WE",…).
  * Exception dates (EXDATE) are handled externally via CalendarEvent.exdates.
  */
 
@@ -143,6 +145,49 @@ const BYDAY_TO_JS_DOW: Record<string, number> = {
   SU: 0, MO: 1, TU: 2, WE: 3, TH: 4, FR: 5, SA: 6,
 };
 
+/** A parsed BYDAY entry: weekday plus optional ordinal ("2TH" → {dow:4, ordinal:2}). */
+interface BydayEntry {
+  dow: number; // 0=Sun..6=Sat
+  ordinal?: number; // 1=first, 2=second, …, -1=last; undefined = every such weekday
+}
+
+/** Parse a single BYDAY code ("MO", "2TH", "-1FR") into weekday + ordinal. */
+function parseBydayEntry(code: string): BydayEntry | null {
+  const m = /^([+-]?\d+)?(SU|MO|TU|WE|TH|FR|SA)$/.exec(code.trim().toUpperCase());
+  if (!m) return null;
+  const dow = BYDAY_TO_JS_DOW[m[2]];
+  const ordinal = m[1] ? parseInt(m[1], 10) : undefined;
+  if (ordinal !== undefined && ordinal === 0) return null; // "0FR" is invalid per RFC
+  return ordinal !== undefined ? { dow, ordinal } : { dow };
+}
+
+/**
+ * The date of the n-th `dow` weekday in a month (ordinal>0 counts from the
+ * start, ordinal<0 from the end). Returns null when that occurrence does not
+ * exist (e.g. a 5th Monday in a month with only four). month: 0=Jan..11=Dec.
+ */
+function nthWeekdayOfMonth(year: number, month: number, ordinal: number, dow: number): Date | null {
+  const dim = daysInMonth(year, month);
+  if (ordinal > 0) {
+    const firstDow = new Date(year, month, 1).getDay();
+    const day = 1 + ((dow - firstDow + 7) % 7) + (ordinal - 1) * 7;
+    return day <= dim ? new Date(year, month, day) : null;
+  }
+  const lastDow = new Date(year, month, dim).getDay();
+  const day = dim - ((lastDow - dow + 7) % 7) - (-ordinal - 1) * 7;
+  return day >= 1 ? new Date(year, month, day) : null;
+}
+
+/** All dates in a month falling on `dow` (used for ordinal-less BYDAY codes). */
+function allWeekdaysOfMonth(year: number, month: number, dow: number): Date[] {
+  const out: Date[] = [];
+  const dim = daysInMonth(year, month);
+  for (let day = 1; day <= dim; day++) {
+    if (new Date(year, month, day).getDay() === dow) out.push(new Date(year, month, day));
+  }
+  return out;
+}
+
 /**
  * Runaway-loop backstop for expansion when there is no COUNT and no UNTIL.
  * Normal termination is rangeEnd; this only guards against a pathological
@@ -171,10 +216,15 @@ function startOfIsoWeek(d: Date): Date {
  * years ago still shows up in any current window. STEP_SAFETY_CAP is only a
  * runaway-loop backstop, far above any realistic window.
  *
- * BYDAY (FREQ=WEEKLY only): generates one occurrence per listed weekday in each
+ * BYDAY (FREQ=WEEKLY): generates one occurrence per listed weekday in each
  * eligible week. INTERVAL gates eligible weeks (interval=2 → every second week,
  * anchored at startDate's ISO week). COUNT/UNTIL cap the result across all
  * weekdays in chronological order.
+ *
+ * BYDAY (FREQ=MONTHLY/YEARLY): ordinal codes pick the n-th weekday of the month
+ * ("2TH" = 2nd Thursday, "-1FR" = last Friday); a plain code ("MO") matches
+ * every such weekday in the month. YEARLY applies the rule in the start month,
+ * every `interval` years. COUNT/UNTIL cap the result in chronological order.
  */
 export function expandRecurrence(
   startDate: string,
@@ -226,6 +276,55 @@ export function expandRecurrence(
           }
         }
         weekIdx++;
+      }
+      return results;
+    }
+  }
+
+  // BYDAY expansion path for MONTHLY/YEARLY ("n-th weekday of the month").
+  // Google/Outlook export rules like FREQ=MONTHLY;BYDAY=2TH (2nd Thursday) or
+  // BYDAY=-1FR (last Friday). For YEARLY the rule applies in the start month,
+  // every `interval` years (BYMONTH is not parsed → anchored at startDate).
+  if ((parsed.freq === "MONTHLY" || parsed.freq === "YEARLY") && parsed.byday && parsed.byday.length > 0) {
+    const entries = parsed.byday
+      .map(parseBydayEntry)
+      .filter((e): e is BydayEntry => e !== null);
+
+    if (entries.length > 0) {
+      const results: string[] = [];
+      const stepMonths = parsed.freq === "MONTHLY" ? parsed.interval : parsed.interval * 12;
+      const baseTotal = start.getFullYear() * 12 + start.getMonth();
+      let occurrences = 0; // valid occurrences from the series start (for COUNT)
+
+      for (let step = 0; step < STEP_SAFETY_CAP; step++) {
+        if (parsed.count !== undefined && occurrences >= parsed.count) break;
+        const totalMonths = baseTotal + stepMonths * step;
+        const year = Math.floor(totalMonths / 12);
+        const month = totalMonths % 12;
+        if (new Date(year, month, 1) > rangeEndDate) break;
+
+        // Collect this month's candidate dates across all BYDAY entries, sorted
+        // chronologically so COUNT/UNTIL apply in date order.
+        const monthDates: Date[] = [];
+        for (const e of entries) {
+          if (e.ordinal !== undefined) {
+            const d = nthWeekdayOfMonth(year, month, e.ordinal, e.dow);
+            if (d) monthDates.push(d);
+          } else {
+            monthDates.push(...allWeekdaysOfMonth(year, month, e.dow));
+          }
+        }
+        monthDates.sort((a, b) => a.getTime() - b.getTime());
+
+        for (const d of monthDates) {
+          if (d < start) continue; // before the original start date
+          if (untilDate && d > untilDate) return results;
+          if (d > rangeEndDate) return results;
+          if (parsed.count !== undefined && occurrences >= parsed.count) break;
+          occurrences++;
+          const ds = toDateStr(d);
+          if (d >= rangeStartDate && !exSet.has(ds)) results.push(ds);
+        }
       }
       return results;
     }

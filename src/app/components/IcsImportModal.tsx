@@ -29,6 +29,14 @@ export default function IcsImportModal({ onImport, onClose }: Props) {
   const handleFile = useCallback(async (file: File) => {
     setError(null);
     setFileName(file.name);
+    // Guard against pathologically large files locking up the tab — a real
+    // .ics export of years of events stays well under this. Purely local.
+    const MAX_ICS_MB = 10;
+    if (file.size > MAX_ICS_MB * 1024 * 1024) {
+      setError(t("calendar.icsImportTooLarge", { max: MAX_ICS_MB }));
+      setParsed(null);
+      return;
+    }
     try {
       const text = await file.text();
       const events = parseIcs(text);

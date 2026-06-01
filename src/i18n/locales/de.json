@@ -1364,6 +1364,7 @@
     "icsImportBtn_other": "{{count}} Termine importieren",
     "icsImportEmpty": "Keine Termine in dieser Datei gefunden.",
     "icsImportError": "Datei konnte nicht gelesen werden — kein gültiges .ics-Format.",
+    "icsImportTooLarge": "Diese Datei ist zu groß (über {{max}} MB). Bitte exportiere einen kleineren Zeitraum.",
     "icsExportMenu": "In Datei exportieren (.ics)",
     "icsExportTitle": "Termine exportieren",
     "icsExportIntro": "Wähle aus, was du als .ics-Datei mitnehmen willst — Aregoland erzeugt eine Standard-Datei (RFC 5545), die jeder Kalender liest.",
