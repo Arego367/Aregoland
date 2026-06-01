@@ -110,6 +110,10 @@ export function deleteSubscribedEventsForSpace(spaceId: string): void {
 /** Abonniert einen öffentlichen Raum-Kalender. Server vergibt opaken Token. */
 export async function subscribeToSpaceCalendar(space: { id: string; name: string; color?: string }): Promise<CalendarSubscription | null> {
   try {
+    // Vorhandenes Abo desselben Raums merken — beim Re-Subscribe (z.B. nach
+    // Cache-Verlust) muss dessen ALTER Token serverseitig gelöscht werden,
+    // sonst bleibt pro Mal eine verwaiste Zeile in calendar_subscriptions liegen.
+    const previous = loadSubscriptions().find(s => s.spaceId === space.id) ?? null;
     const res = await fetch(`${BASE}/spaces/${encodeURIComponent(space.id)}/subscribe`, {
       method: "POST",
       headers: JSON_HEADERS,
@@ -130,6 +134,16 @@ export async function subscribeToSpaceCalendar(space: { id: string; name: string
     const subs = loadSubscriptions().filter(s => s.spaceId !== space.id);
     subs.push(sub);
     saveSubscriptions(subs);
+    // Alten Token serverseitig abräumen (nur wenn er sich vom neuen unterscheidet).
+    // Best-effort: Fehler ignorieren, das neue Abo steht ohnehin schon.
+    if (previous && previous.subToken !== sub.subToken) {
+      try {
+        await fetch(`${BASE}/spaces/${encodeURIComponent(space.id)}/subscribe/${encodeURIComponent(previous.subToken)}`, {
+          method: "DELETE",
+          headers: JSON_HEADERS,
+        });
+      } catch { /* ignore */ }
+    }
     if (Array.isArray(data.events)) saveSubscribedEventsForSpace(space.id, data.events);
     // Direkt auf der bestehenden globalen WS den cal-sub-Room joinen, damit
     // Live-Pushes ab sofort ankommen — sonst erst nach Reconnect.

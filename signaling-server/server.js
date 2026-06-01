@@ -3226,6 +3226,11 @@ const preKeyRateLimit = new Map(); // aregolandId → [timestamp, ...]
 const preKeyGetVictimLimit = new Map(); // aregolandId (Ziel) → [timestamp, ...]
 const preKeyGetIpLimit = new Map();     // client-IP → [timestamp, ...]
 
+// Aufgabe 155d: Bremse für POST /spaces/:id/subscribe gegen unbegrenztes Anwachsen
+// von calendar_subscriptions (verwaiste Token, milder DoS-Punkt). Pro-IP, da der
+// Server die Identität bewusst nicht kennt. Max 20 neue Abos pro Minute pro Quelle.
+const subscribeIpLimit = new Map();     // client-IP → [timestamp, ...]
+
 // Rate-Limiting für MLS-KeyPackage-Uploads (Aufgabe 1216): max 10/min pro Arego-ID
 const mlsKeyPackageRateLimit = new Map(); // aregolandId → [timestamp, ...]
 
@@ -3569,6 +3574,11 @@ setInterval(() => {
     const fresh = stamps.filter(t => t > minuteAgo);
     if (fresh.length === 0) preKeyGetIpLimit.delete(k);
     else                    preKeyGetIpLimit.set(k, fresh);
+  }
+  for (const [k, stamps] of subscribeIpLimit) {
+    const fresh = stamps.filter(t => t > minuteAgo);
+    if (fresh.length === 0) subscribeIpLimit.delete(k);
+    else                    subscribeIpLimit.set(k, fresh);
   }
 }, 60_000).unref();
 
@@ -5230,12 +5240,27 @@ const server = createServer(async (req, res) => {
   if (subscribeMatch) {
     try {
       const spaceId = decodeURIComponent(subscribeMatch[1]);
+      // Aufgabe 155d: Pro-IP-Bremse gegen unbegrenztes Anwachsen der Token-Tabelle.
+      const now0 = Date.now();
+      const minuteAgo0 = now0 - 60_000;
+      const clientIp =
+        (req.headers['x-forwarded-for']?.toString().split(',')[0].trim()) ||
+        req.socket?.remoteAddress ||
+        'unknown';
+      const subHits = (subscribeIpLimit.get(clientIp) || []).filter(t => t > minuteAgo0);
+      if (subHits.length >= 20) {
+        res.writeHead(429, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'rate_limit' }));
+        return;
+      }
       const exists = db.exec(`SELECT space_id FROM public_spaces WHERE space_id = ? AND oeffentlich = 1`, [spaceId]);
       if (!exists.length || !exists[0].values.length) {
         res.writeHead(404, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'public space not found' }));
         return;
       }
+      subHits.push(now0);
+      subscribeIpLimit.set(clientIp, subHits);
       const tokenBytes = new Uint8Array(32);
       globalThis.crypto.getRandomValues(tokenBytes);
       const subToken = Array.from(tokenBytes, b => b.toString(16).padStart(2, '0')).join('');
