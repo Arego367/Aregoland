@@ -818,6 +818,7 @@ export default function DayView({
             miniChatDeepLink={miniChatDeepLink}
             onMiniChatDeepLinkConsumed={onMiniChatDeepLinkConsumed}
             onOpenContainerChat={onOpenContainerChat}
+            contacts={contactPicker}
           />
         ))}
 
@@ -1356,6 +1357,7 @@ function ContainerBubble({
   miniChatDeepLink,
   onMiniChatDeepLinkConsumed,
   onOpenContainerChat,
+  contacts,
 }: {
   kind: "freestanding" | "list";
   list?: TaskList;
@@ -1366,6 +1368,7 @@ function ContainerBubble({
   subsByParentId: Map<string, Task[]>;
   myAregolandId: string;
   myName: string;
+  contacts?: ContactPickerEntry[];
   day: string;
   todayIso: string;
   onToggleItem: (id: string) => void;
@@ -1399,12 +1402,17 @@ function ContainerBubble({
     for (const m of list?.invitedMembers ?? []) {
       collect(m.aregolandId, m.name);
     }
-    // Sender (invitedBy) als zusätzliches Gegenüber, wenn nicht selbst Sender:
+    // Sender (invitedBy) als zusätzliches Gegenüber, wenn nicht selbst Sender.
+    // Echten Anzeige-Namen auflösen (Kontakt → Mitglieder-Eintrag → gekürzte ID)
+    // statt die rohe Aregoland-ID als Name zu verwenden (175c).
     if (list?.invitedBy && list.invitedBy !== myAregolandId) {
-      collect(list.invitedBy, list.invitedBy);
+      const inviterId = list.invitedBy;
+      const fromContacts = contacts?.find((c) => c.aregolandId === inviterId)?.displayName;
+      const fromMembers = list.invitedMembers?.find((m) => m.aregolandId === inviterId)?.name;
+      collect(inviterId, fromContacts ?? fromMembers ?? inviterId.slice(0, 8));
     }
     return out;
-  }, [kind, list, myAregolandId]);
+  }, [kind, list, myAregolandId, contacts]);
 
   // Multi-Member-Container (≥ 2 weitere Mitglieder) zeigen den Mini-Chat als
   // Read-Only-Hinweis — der Gruppen-Chat-Sende-Pfad existiert im aktuellen
