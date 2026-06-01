@@ -3907,10 +3907,13 @@ function verifyProxyToken(token) {
 // Aufgabe 1161: minimaler iCalendar-Generator für den externen CalDAV-Feed.
 // Kein Dritt-Lib — VCALENDAR/VEVENT als Strings, Text-Escaping nach
 // 3.3.11 (Komma/Semikolon/Backslash/Newline) und Line-Folding nach 3.1 (75
-// Oktett-Zeilen → Fortsetzung mit CRLF + Space). UID = post_id@aregoland,
-// DTSTART/DTEND in UTC (mit „Z") wenn Uhrzeit vorhanden, sonst Ganztag
-// (VALUE=DATE). RRULE wird wörtlich übernommen, falls vorhanden — der Client
-// hat sie bereits in RFC-5545-Form aufgebaut (Aregoland-RRULE-Lib, siehe 5.5).
+// Oktett-Zeilen → Fortsetzung mit CRLF + Space, nie mitten in einer
+// Mehr-Oktett-Sequenz). UID = post_id@aregoland, DTSTART/DTEND als
+// Floating-Time OHNE Z-Suffix (RFC 5545 3.3.5 FORM #1) wenn Uhrzeit
+// vorhanden, sonst Ganztag (VALUE=DATE). RRULE wird wörtlich übernommen,
+// falls vorhanden (Zeilenumbrüche/Doppel-Präfix werden gesäubert) — der
+// Client hat sie bereits in RFC-5545-Form aufgebaut (Aregoland-RRULE-Lib,
+// siehe 5.5).
 function escapeIcsText(value) {
   return String(value ?? '')
     .replace(/\\/g, '\\\\')
@@ -3920,20 +3923,29 @@ function escapeIcsText(value) {
 }
 
 function foldIcsLine(line) {
-  const out = [];
-  let buf = Buffer.from(line, 'utf8');
   // Erste Zeile: max 75 Oktette. Folgezeilen: max 74 Oktette + führendes Space.
-  const FIRST_MAX = 75;
-  const CONT_MAX = 74;
-  if (buf.length <= FIRST_MAX) return line;
-  out.push(buf.slice(0, FIRST_MAX).toString('utf8'));
-  buf = buf.slice(FIRST_MAX);
-  while (buf.length > CONT_MAX) {
-    out.push(' ' + buf.slice(0, CONT_MAX).toString('utf8'));
-    buf = buf.slice(CONT_MAX);
+  // Wir falten an Zeichen- (Code-Point-)Grenzen, nicht an Byte-Grenzen, damit
+  // Mehr-Oktett-Zeichen (ä/ö/ü/ß=2, €=3, Emoji=4) nie mittendrin zerschnitten
+  // werden (RFC 5545 3.1: nicht mitten in einer Mehr-Oktett-Sequenz falten).
+  if (Buffer.byteLength(line, 'utf8') <= 75) return line;
+  const out = [];
+  let cur = '';
+  let curBytes = 0;
+  let max = 75; // erste Zeile 75, danach 74 (+ führendes Space = 75)
+  for (const ch of line) {
+    const chBytes = Buffer.byteLength(ch, 'utf8');
+    if (curBytes + chBytes > max) {
+      out.push(cur);
+      cur = ch;
+      curBytes = chBytes;
+      max = 74;
+    } else {
+      cur += ch;
+      curBytes += chBytes;
+    }
   }
-  if (buf.length) out.push(' ' + buf.toString('utf8'));
-  return out.join('\r\n');
+  if (cur) out.push(cur);
+  return out.map((seg, i) => (i === 0 ? seg : ' ' + seg)).join('\r\n');
 }
 
 // Wandelt YYYY-MM-DD + optional HH:mm in iCalendar-Form: Floating-Time
@@ -4015,7 +4027,14 @@ function buildIcs({ spaceId, spaceName, events }) {
     push(`SUMMARY:${escapeIcsText(ev.title)}`);
     if (ev.description) push(`DESCRIPTION:${escapeIcsText(ev.description)}`);
     if (ev.event_location) push(`LOCATION:${escapeIcsText(ev.event_location)}`);
-    if (ev.rrule) push(`RRULE:${String(ev.rrule).replace(/^RRULE:/i, '')}`);
+    if (ev.rrule) {
+      // RRULE ist RECUR-Typ, nicht TEXT — kein escapeIcsText (Semikolon/Komma
+      // sind hier legitime Trenner). Zeilenumbrüche raus (sonst Injektion
+      // zusätzlicher ICS-Zeilen) und ein evtl. mehrfaches „RRULE:"-Präfix
+      // vollständig strippen, bevor wir genau eines voranstellen.
+      const rrule = String(ev.rrule).replace(/[\r\n]+/g, '').replace(/^(?:RRULE:)+/i, '');
+      if (rrule) push(`RRULE:${rrule}`);
+    }
     if (ev.updated_at) {
       const stamp = new Date(ev.updated_at).toISOString().replace(/[-:]/g, '').replace(/\.\d{3}Z$/, 'Z');
       push(`LAST-MODIFIED:${stamp}`);
