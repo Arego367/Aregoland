@@ -36,11 +36,6 @@ const TASK_LISTS_KEY = "aregoland_task_lists";
 
 function nowIso(): string { return new Date().toISOString(); }
 
-/** Stempelt ein Objekt mit `updatedAt = jetzt`. */
-export function stampUpdatedAt<T extends { updatedAt?: string }>(obj: T): T {
-  return { ...obj, updatedAt: nowIso() };
-}
-
 /** Vergleicht zwei `updatedAt`-Werte. Fehlend → epoch (= verliert immer). */
 function ts(updatedAt?: string): number {
   return updatedAt ? Date.parse(updatedAt) || 0 : 0;
