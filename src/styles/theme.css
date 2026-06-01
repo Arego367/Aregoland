@@ -158,6 +158,28 @@ html.light {
   html.light .placeholder-gray-500::placeholder { color: #646b78 !important; }
   html.light .placeholder-gray-600::placeholder { color: #646b78 !important; }
 
+  /* WCAG-AA: colored text tokens (text-red-400, text-green-500, …) are tuned for
+     the dark default and sit far below 4.5:1 on the light surfaces (white, the
+     gray remaps above, and the bg-*-500/10../30 badge tints). The 300/400/500
+     tiers all collapse onto the family's 800 shade, which clears AA on every
+     light surface up to the /30 tints (min 4.9:1) while keeping the hue legible.
+     Only true text needs this; remapping decorative icons in the same families
+     is harmless (just darker). Shades 300/400/500 are the only colored text
+     tiers used in the app. */
+  html.light .text-red-300, html.light .text-red-400, html.light .text-red-500 { color: #991b1b !important; }
+  html.light .text-orange-300, html.light .text-orange-400, html.light .text-orange-500 { color: #9a3412 !important; }
+  html.light .text-amber-300, html.light .text-amber-400, html.light .text-amber-500 { color: #92400e !important; }
+  html.light .text-yellow-300, html.light .text-yellow-400, html.light .text-yellow-500 { color: #854d0e !important; }
+  html.light .text-green-300, html.light .text-green-400, html.light .text-green-500 { color: #166534 !important; }
+  html.light .text-emerald-300, html.light .text-emerald-400, html.light .text-emerald-500 { color: #065f46 !important; }
+  html.light .text-teal-300, html.light .text-teal-400, html.light .text-teal-500 { color: #115e59 !important; }
+  html.light .text-cyan-300, html.light .text-cyan-400, html.light .text-cyan-500 { color: #155e75 !important; }
+  html.light .text-blue-300, html.light .text-blue-400, html.light .text-blue-500 { color: #1e40af !important; }
+  html.light .text-indigo-300, html.light .text-indigo-400, html.light .text-indigo-500 { color: #3730a3 !important; }
+  html.light .text-purple-300, html.light .text-purple-400, html.light .text-purple-500 { color: #6b21a8 !important; }
+  html.light .text-pink-300, html.light .text-pink-400, html.light .text-pink-500 { color: #9d174d !important; }
+  html.light .text-rose-300, html.light .text-rose-400, html.light .text-rose-500 { color: #9f1239 !important; }
+
   /* Dark mode (default theme) WCAG-AA: raw Tailwind gray-500 (#6b7280) and
      gray-600 (#4b5563) fall below 4.5:1 on the dark surfaces (gray-600 fails
      everywhere, gray-500 is large-text-only). Lift both to gray-400's value
