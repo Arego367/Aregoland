@@ -150,6 +150,9 @@ interface VEventInput {
   exdates?: string[];
   /** EXDATE-Werte als YYYY-MM-DD (für ganztägig) oder YYYY-MM-DD + Originalzeit. */
   exdateValueIsDate?: boolean;
+  /** Startzeit HH:mm der Instanz — bei getakteten Events Pflicht, damit der
+   *  EXDATE-Wert exakt mit der RRULE-Instanz übereinstimmt (RFC 5545). */
+  exdateTime?: string;
 }
 
 function buildVEvent(ev: VEventInput, dtstamp: string): string[] {
@@ -168,9 +171,10 @@ function buildVEvent(ev: VEventInput, dtstamp: string): string[] {
   if (ev.location) lines.push(`LOCATION:${escapeText(ev.location)}`);
   if (ev.rrule) lines.push(`RRULE:${ev.rrule}`);
   if (ev.exdates && ev.exdates.length > 0) {
+    const exdateTime = ev.exdateTime ?? "00:00";
     const fmt = ev.exdateValueIsDate
       ? (d: string) => dateBasic(d)
-      : (d: string) => `${dateBasic(d)}T000000`;
+      : (d: string) => dateTimeBasic(d, exdateTime);
     const value = ev.exdates.map(fmt).join(",");
     lines.push(ev.exdateValueIsDate
       ? `EXDATE;VALUE=DATE:${value}`
@@ -293,6 +297,7 @@ function buildEventVevent(ev: CalendarEvent, dtstamp: string): string[] {
     rrule: ev.rrule,
     exdates: ev.exdates,
     exdateValueIsDate: isAllDay,
+    exdateTime: ev.startTime,
   }, dtstamp);
 }
 
@@ -416,6 +421,7 @@ function buildBlockVevent(
     rrule,
     exdates: exdates.length > 0 ? exdates : undefined,
     exdateValueIsDate: false,
+    exdateTime: block.startTime,
   }, dtstamp);
 }
 
