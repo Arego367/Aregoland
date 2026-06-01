@@ -1,19 +1,31 @@
 // Test-Helfer: erzeugt eine selbst-zertifizierende Kind-Identität (ECDSA-P-256)
 // und signiert eine /child-link-Anfrage genau wie der Client (QRCodeScreen /
-// FamilyTab). Die Aregoland-ID ist der SHA-256-Fingerabdruck des Public-Keys
-// (erste 6 Bytes, AC-XXXX-XXXXXXXX) — Spiegelbild von src/app/auth/crypto.ts
-// und deriveAregolandIdFromJwk in server.js.
+// FamilyTab). Die Aregoland-ID ist der SHA-256-Fingerabdruck des Public-Keys —
+// Spiegelbild von src/app/auth/crypto.ts und deriveAregolandIdFromJwk in
+// server.js. Aufgabe 329a: Standard-Breite ist die bestehende 6-Byte-Form
+// (AC-XXXX-XXXXXXXX) — so prüfen alle Bestandstests weiter die Abwärtskompati-
+// bilität. `makeIdentityWide()` erzeugt die neue 12-Byte-ID (96 Bit).
 import { webcrypto } from 'crypto';
 
 const { subtle } = webcrypto;
 const toHex = (bytes) => Array.from(bytes).map((b) => b.toString(16).padStart(2, '0').toUpperCase()).join('');
 
-export async function makeChildIdentity() {
+// Formatiert die ersten `idBytes` des Hashes als Aregoland-ID. 6 Bytes ergeben
+// die Alt-Form AC-XXXX-XXXXXXXX (2+4 Bytes); ab 329a gruppiert die volle Form
+// in 2-Byte-Blöcke (AC-XXXX-XXXX-…), wie der Client (formatAregolandId).
+function formatAregolandId(hash, idBytes) {
+  if (idBytes === 6) return `AC-${toHex(hash.slice(0, 2))}-${toHex(hash.slice(2, 6))}`;
+  const groups = [];
+  for (let i = 0; i < idBytes; i += 2) groups.push(toHex(hash.slice(i, i + 2)));
+  return `AC-${groups.join('-')}`;
+}
+
+export async function makeChildIdentity({ idBytes = 6 } = {}) {
   const kp = await subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, ['sign', 'verify']);
   const jwk = await subtle.exportKey('jwk', kp.publicKey);
   const raw = new Uint8Array(await subtle.exportKey('raw', kp.publicKey));
   const hash = new Uint8Array(await subtle.digest('SHA-256', raw));
-  const id = `AC-${toHex(hash.slice(0, 2))}-${toHex(hash.slice(2, 6))}`;
+  const id = formatAregolandId(hash, idBytes);
   return { id, jwk, priv: kp.privateKey };
 }
 
@@ -21,6 +33,10 @@ export async function makeChildIdentity() {
 // Kind) ist kryptografisch dasselbe: ein ECDSA-P-256-Schlüsselpaar, dessen
 // Fingerabdruck die Aregoland-ID ist.
 export const makeIdentity = makeChildIdentity;
+
+// Aufgabe 329a: neue 12-Byte-ID (96 Bit, 24 Hex) wie sie der Client ab 329a für
+// frische Konten erzeugt.
+export const makeIdentityWide = () => makeChildIdentity({ idBytes: 12 });
 
 // Aufgabe 280: signiert eine GET /whoami-Anfrage als Eigentümer der ID und
 // liefert den Query-String (?sig=&ts=&pubkey=). Spiegelbild von buildWhoamiUrl

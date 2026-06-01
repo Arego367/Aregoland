@@ -388,7 +388,8 @@ export function createChildLinkPayload(parentIdentity: UserIdentity): string {
 /** Dekodiert QR-Payload — gibt Eltern-Arego-ID zurueck oder null */
 export function decodeChildLinkPayload(scanned: string): string | null {
   const id = scanned.trim();
-  // Arego-ID Format: AC-XXXX-XXXXXXXX
+  // Arego-ID Format: AC-… (alt 6 Bytes / AC-XXXX-XXXXXXXX, ab 329a 12 Bytes /
+  // AC-XXXX-XXXX-XXXX-XXXX-XXXX-XXXX). Längen-tolerant — beide Breiten gültig.
   if (id.startsWith('AC-') && id.length >= 7) return id;
   return null;
 }

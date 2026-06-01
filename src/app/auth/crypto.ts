@@ -41,15 +41,40 @@ export async function generateIdentityKeyPair(): Promise<CryptoKeyPair> {
   return crypto.subtle.generateKey(KEY_ALGO, true, ["sign", "verify"]);
 }
 
-/** Leitet die Arego-ID aus dem öffentlichen Schlüssel ab (SHA-256 Hash → "AC-XXXX-XXXX") */
-export async function deriveAregolandId(publicKey: CryptoKey): Promise<string> {
-  const raw = await crypto.subtle.exportKey("raw", publicKey);
-  const hash = new Uint8Array(await crypto.subtle.digest("SHA-256", raw));
+/**
+ * Aufgabe 329a: Breite der Aregoland-ID in Bytes des SHA-256-Fingerabdrucks.
+ * 12 Bytes = 96 Bit (24 Hex-Zeichen) — die Geburtstags-Schwelle liegt damit bei
+ * ~2,8·10¹⁴ IDs, eine zufällige Kollision ist praktisch ausgeschlossen. Bisher
+ * 6 Bytes (48 Bit). Bestehende kurze 6-Byte-IDs (`AC-XXXX-XXXXXXXX`) bleiben
+ * gültig: ihre Hex-Zeichen sind das Präfix derselben Hash-Bytes, der selbst-
+ * zertifizierende Server-Pfad akzeptiert beide Breiten (siehe server.js
+ * `aregolandIdSelfCertifies`). Neue Konten bekommen die volle 12-Byte-ID.
+ */
+const AREGOLAND_ID_BYTES = 12;
+
+/**
+ * Formatiert die ersten `AREGOLAND_ID_BYTES` eines SHA-256-Hashes als
+ * Aregoland-ID: `AC-` plus 2-Byte-Gruppen (je 4 Hex-Zeichen), durch Bindestriche
+ * getrennt — z.B. `AC-1A2B-3C4D-5E6F-7A8B-9C0D-1E2F` bei 12 Bytes. Die Gruppen
+ * machen die ID beim Backup-Import (Hand-Eingabe) und für Kinder besser lesbar.
+ */
+function formatAregolandId(hash: Uint8Array): string {
   const toHex = (bytes: Uint8Array) =>
     Array.from(bytes)
       .map((b) => b.toString(16).padStart(2, "0").toUpperCase())
       .join("");
-  return `AC-${toHex(hash.slice(0, 2))}-${toHex(hash.slice(2, 6))}`;
+  const groups: string[] = [];
+  for (let i = 0; i < AREGOLAND_ID_BYTES; i += 2) {
+    groups.push(toHex(hash.slice(i, i + 2)));
+  }
+  return `AC-${groups.join("-")}`;
+}
+
+/** Leitet die Arego-ID aus dem öffentlichen Schlüssel ab (96-Bit-SHA-256-Fingerabdruck) */
+export async function deriveAregolandId(publicKey: CryptoKey): Promise<string> {
+  const raw = await crypto.subtle.exportKey("raw", publicKey);
+  const hash = new Uint8Array(await crypto.subtle.digest("SHA-256", raw));
+  return formatAregolandId(hash);
 }
 
 /** Leitet die Arego-ID direkt aus einem ECDSA-P-256 JWK ab (Convenience-Wrapper). */

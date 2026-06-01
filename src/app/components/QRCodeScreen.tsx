@@ -27,7 +27,8 @@ interface QRCodeScreenProps {
 /**
  * Aregoland erzeugt vier QR-Code-Klassen, die hier eindeutig auseinandergehalten werden müssen:
  *
- *  - "child-link"  Eltern-Verwalter-QR — nackte AregolandID im Format AC-XXXX-XXXXXXXX.
+ *  - "child-link"  Eltern-Verwalter-QR — nackte AregolandID im Format AC-… (alt 6 Bytes,
+ *                  ab 329a 12 Bytes — beide längen-tolerant erkannt).
  *                  Erkannt über decodeChildLinkPayload (Präfix + Mindestlänge). Der Bindestrich
  *                  schließt eine Kollision mit Base64 aus, deshalb steht dieser Test ganz vorne.
  *

@@ -442,7 +442,7 @@ function BackupImportView({ onBack, t, onOpenProfile, onOpenQRCode, onOpenSettin
                       type="text"
                       value={importAregolandId}
                       onChange={e => setImportAregolandId(e.target.value)}
-                      placeholder="AC-XXXX-XXXXXXXX"
+                      placeholder="AC-XXXX-XXXX-XXXX-XXXX-XXXX-XXXX"
                       className="w-full bg-gray-700/50 border border-gray-600 rounded-xl px-4 py-2.5 text-sm font-mono placeholder-gray-500 focus:outline-none focus:border-blue-500"
                     />
                   </div>

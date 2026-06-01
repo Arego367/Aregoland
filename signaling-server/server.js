@@ -4118,9 +4118,13 @@ async function verifyEcdsaSignatureWithJwk(jwk, signature, dataToVerify) {
 
 // Spiegelbild von deriveAregolandId/deriveAregolandIdFromJwk im Client
 // (src/app/auth/crypto.ts): SHA-256 über den rohen (unkomprimierten) EC-Punkt,
-// die ersten 6 Bytes als AC-XXXX-XXXXXXXX. Die Aregoland-ID ist damit ein
-// Fingerabdruck des Public-Keys — wer einen Key vorlegt, dessen Fingerabdruck
-// die ID ergibt, beweist Besitz genau dieser Identität, ohne Verzeichnis-Eintrag.
+// die ersten 12 Bytes (96 Bit, Aufgabe 329a) als AC-XXXX-XXXX-XXXX-XXXX-XXXX-XXXX.
+// Die Aregoland-ID ist damit ein Fingerabdruck des Public-Keys — wer einen Key
+// vorlegt, dessen Fingerabdruck die ID ergibt, beweist Besitz genau dieser
+// Identität, ohne Verzeichnis-Eintrag. Liefert immer die VOLLE 12-Byte-Form;
+// der Vergleich mit der behaupteten ID läuft über aregolandIdSelfCertifies, das
+// auch bestehende 6-Byte-IDs (Präfix derselben Hash-Bytes) akzeptiert.
+const AREGOLAND_ID_BYTES = 12;
 async function deriveAregolandIdFromJwk(jwk) {
   const key = await globalThis.crypto.subtle.importKey(
     'jwk', jwk, { name: 'ECDSA', namedCurve: 'P-256' }, true, ['verify']
@@ -4128,7 +4132,32 @@ async function deriveAregolandIdFromJwk(jwk) {
   const raw = new Uint8Array(await globalThis.crypto.subtle.exportKey('raw', key));
   const hash = new Uint8Array(await globalThis.crypto.subtle.digest('SHA-256', raw));
   const toHex = (bytes) => Array.from(bytes).map((b) => b.toString(16).padStart(2, '0').toUpperCase()).join('');
-  return `AC-${toHex(hash.slice(0, 2))}-${toHex(hash.slice(2, 6))}`;
+  const groups = [];
+  for (let i = 0; i < AREGOLAND_ID_BYTES; i += 2) groups.push(toHex(hash.slice(i, i + 2)));
+  return `AC-${groups.join('-')}`;
+}
+
+// Aufgabe 329a: Normalisiert eine Aregoland-ID auf reine Hex-Zeichen — ohne
+// `AC-`-Präfix und ohne Gruppen-Bindestriche — oder null bei ungültigem Format.
+function aregolandIdHex(id) {
+  if (typeof id !== 'string') return null;
+  const hex = id.replace(/^AC-/i, '').replace(/-/g, '').toUpperCase();
+  return hex.length > 0 && /^[0-9A-F]+$/.test(hex) ? hex : null;
+}
+
+// Aufgabe 329a: Prüft, ob die vom Client behauptete ID zum vollen 12-Byte-
+// Fingerabdruck `derivedFullId` (aus deriveAregolandIdFromJwk) passt. Akzeptiert
+// zwei Breiten: die neue 96-Bit-ID (24 Hex, exakte Gleichheit) und eine
+// bestehende 48-Bit-ID (12 Hex, Präfix desselben Fingerabdrucks) — so bleiben
+// alle vor 329a angelegten kurzen IDs ohne Migration gültig. Andere Längen
+// werden abgelehnt, damit niemand mit einer beliebig kurzen ID die nötige
+// Trefferbreite künstlich senkt.
+function aregolandIdSelfCertifies(derivedFullId, claimedId) {
+  const derived = aregolandIdHex(derivedFullId);
+  const claimed = aregolandIdHex(claimedId);
+  if (!derived || !claimed) return false;
+  if (claimed.length !== 12 && claimed.length !== 24) return false;
+  return derived.startsWith(claimed);
 }
 
 // ── Voll-starker Schlüssel-Anker (Aufgabe 283) ───────────────────────────────
@@ -4187,7 +4216,7 @@ async function verifyIdentityOwnership(claimedId, signature, dataToVerify, publi
   if (!publicKeyJwk) return false;
   try {
     const derived = await deriveAregolandIdFromJwk(publicKeyJwk);
-    if (derived === claimedId
+    if (aregolandIdSelfCertifies(derived, claimedId)
       && keyAllowedByAnchor(claimedId, publicKeyJwk)
       && await verifyEcdsaSignatureWithJwk(publicKeyJwk, signature, dataToVerify)) {
       setIdentityKeyAnchorIfAbsent(claimedId, publicKeyJwk);
@@ -14644,7 +14673,7 @@ const server = createServer(async (req, res) => {
       if (publicKeyJwk) {
         let derivedDirId = null;
         try { derivedDirId = await deriveAregolandIdFromJwk(publicKeyJwk); } catch { derivedDirId = null; }
-        if (derivedDirId !== aregolandId) {
+        if (!aregolandIdSelfCertifies(derivedDirId, aregolandId)) {
           res.writeHead(403, { 'Content-Type': 'application/json' });
           res.end(JSON.stringify({ error: 'key_id_mismatch', message: 'Public-Key gehört nicht zu dieser Aregoland-ID' }));
           return;
@@ -15702,7 +15731,7 @@ const server = createServer(async (req, res) => {
               // ein 48-Bit-Kollisions-Schlüssel mit passendem ID-Hash wird
               // abgewiesen. Ohne Anker gilt Vertrauen-beim-Erstkontakt; nach
               // erfolgreichem Nachweis wird der Anker gesetzt (erster-gewinnt).
-              if (derived === aregolandId
+              if (aregolandIdSelfCertifies(derived, aregolandId)
                 && keyAllowedByAnchor(aregolandId, jwk)
                 && await verifyEcdsaSignatureWithJwk(jwk, sig, dataToVerify)) {
                 isOwner = true;
@@ -15827,7 +15856,7 @@ const server = createServer(async (req, res) => {
         }
         let derivedId = null;
         try { derivedId = await deriveAregolandIdFromJwk(child_public_key_jwk); } catch { derivedId = null; }
-        if (derivedId !== child_id) {
+        if (!aregolandIdSelfCertifies(derivedId, child_id)) {
           res.writeHead(403, { 'Content-Type': 'application/json' });
           res.end(JSON.stringify({ error: 'key_id_mismatch', message: 'Public-Key gehört nicht zu dieser Aregoland-ID' }));
           return;
@@ -16698,7 +16727,7 @@ const server = createServer(async (req, res) => {
         }
         let derivedId = null;
         try { derivedId = await deriveAregolandIdFromJwk(public_key_jwk); } catch { derivedId = null; }
-        if (derivedId !== aregoland_id) {
+        if (!aregolandIdSelfCertifies(derivedId, aregoland_id)) {
           res.writeHead(403, { 'Content-Type': 'application/json' });
           res.end(JSON.stringify({ error: 'key_id_mismatch', message: 'Public-Key gehört nicht zu dieser Aregoland-ID' }));
           return;
@@ -16825,7 +16854,7 @@ const server = createServer(async (req, res) => {
         }
         let regDerivedId = null;
         try { regDerivedId = await deriveAregolandIdFromJwk(public_key_jwk); } catch { regDerivedId = null; }
-        if (regDerivedId !== aregoland_id) {
+        if (!aregolandIdSelfCertifies(regDerivedId, aregoland_id)) {
           res.writeHead(403, { 'Content-Type': 'application/json' });
           res.end(JSON.stringify({ error: 'key_id_mismatch', message: 'Public-Key gehört nicht zu dieser Aregoland-ID' }));
           return;
@@ -17198,7 +17227,7 @@ const server = createServer(async (req, res) => {
           }
           let linkDerivedId = null;
           try { linkDerivedId = await deriveAregolandIdFromJwk(public_key_jwk); } catch { linkDerivedId = null; }
-          if (linkDerivedId !== id) {
+          if (!aregolandIdSelfCertifies(linkDerivedId, id)) {
             res.writeHead(403, { 'Content-Type': 'application/json' });
             res.end(JSON.stringify({ error: 'key_id_mismatch', message: 'Public-Key gehört nicht zu dieser Aregoland-ID' }));
             return;
@@ -19038,7 +19067,7 @@ wss.on('connection', (ws, req) => {
               // Fälschung trotz passendem ID-Hash abgewiesen. Ohne Anker (allerter
               // Kontakt) gilt Vertrauen-beim-Erstkontakt; der Anker wird gleich
               // unten gesetzt.
-              if (derived === aregolandId
+              if (aregolandIdSelfCertifies(derived, aregolandId)
                 && keyAllowedByAnchor(aregolandId, msg.publicKeyJwk)
                 && await verifyEcdsaSignatureWithJwk(msg.publicKeyJwk, sig, dataToVerify)) {
                 authOwner = true;
