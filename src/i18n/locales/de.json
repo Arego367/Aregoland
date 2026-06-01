@@ -25,7 +25,8 @@
     "share": "Teilen",
     "comingSoon": "{{feature}} kommt bald",
     "addNew": "Neu hinzufügen",
-    "help": "Hilfe"
+    "help": "Hilfe",
+    "expandCollapse": "Details ein- oder ausklappen"
   },
   "tabs": {
     "all": "Alle",

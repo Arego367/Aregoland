@@ -166,7 +166,7 @@ export function EntityManagerRow({
         role="button"
         tabIndex={0}
         aria-expanded={isOpen}
-        aria-label="Details ein- oder ausklappen"
+        aria-label={t("common.expandCollapse")}
         onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); setIsOpen((v) => !v); } }}
         className="flex items-center gap-2 p-3 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue-500 rounded-t-xl"
         onClick={() => setIsOpen((v) => !v)}
@@ -182,6 +182,9 @@ export function EntityManagerRow({
           {onDelete && (
             <button
               onClick={handleDeleteClick}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" || e.key === " ") e.stopPropagation();
+              }}
               className={`p-1 rounded transition-colors ${
                 confirmingDelete
                   ? "bg-red-600 text-white animate-pulse"
