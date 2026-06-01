@@ -1222,8 +1222,8 @@ export default function ChatScreen({
           // zur Container-Bubble im Alltag-Tab.
           if (msg.type === 'task_discussion_marker' && msg.relatedTaskId) {
             const isMe = msg.sender === 'me';
-            const authorLabel = isMe ? 'Du' : chatName;
-            const verb = `kommentiert in ${msg.relatedTaskTitle ?? 'Aufgabe'}`;
+            const authorLabel = isMe ? t('day.miniChatYou') : chatName;
+            const verb = t('day.taskDiscussionVerb', { title: msg.relatedTaskTitle ?? t('day.miniChatFallbackTitle') });
             const preview = msg.text.length > 80 ? msg.text.slice(0, 80) + '…' : msg.text;
             const clickable = !!onOpenTaskDiscussion;
             return (
