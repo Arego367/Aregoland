@@ -39,6 +39,13 @@ async function getSW(): Promise<ServiceWorker | null> {
 const EVENT_REMINDER_HORIZON_DAYS = 60;
 
 /**
+ * Anker-Stunde (lokale Zeit) für Ganztags-Termine. Da ein `allday`-Termin keine
+ * Uhrzeit hat, wird die Erinnerung relativ zu dieser nominalen Tageszeit
+ * gerechnet (analog {@link BIRTHDAY_NOMINAL_HOUR} und `TASK_REMINDER_ANCHOR_HOUR`).
+ */
+const ALLDAY_REMINDER_ANCHOR_HOUR = 9;
+
+/**
  * Schedule reminders via the Service Worker (supports multiple reminders).
  *
  * Bei `ev.rrule` werden alle Vorkommen im {@link EVENT_REMINDER_HORIZON_DAYS}-
@@ -49,8 +56,6 @@ const EVENT_REMINDER_HORIZON_DAYS = 60;
  * und Index abgeleitet, ein Re-Schedule überschreibt denselben Eintrag.
  */
 export async function scheduleReminder(ev: CalendarEvent): Promise<void> {
-  if (ev.duration === "allday") return;
-
   // Collect all reminder entries: prefer new reminders array, fallback to legacy single
   const reminders: EventReminder[] =
     ev.reminders && ev.reminders.length > 0
@@ -62,7 +67,12 @@ export async function scheduleReminder(ev: CalendarEvent): Promise<void> {
   if (reminders.length === 0) return;
 
   const sw = await getSW();
-  const [h, m] = ev.startTime.split(":").map(Number);
+  // Ganztags-Termine haben keine Uhrzeit → Anker-Stunde; sonst die echte Startzeit.
+  const allday = ev.duration === "allday";
+  const [h, m] = allday
+    ? [ALLDAY_REMINDER_ANCHOR_HOUR, 0]
+    : ev.startTime.split(":").map(Number);
+  const notifBody = allday ? "Ganztägig" : `${ev.startTime} Uhr`;
 
   // Recurring series → ein Reminder-Satz pro Vorkommen im Horizont.
   // Einmaliger Termin → genau das eine Master-Datum.
@@ -95,7 +105,7 @@ export async function scheduleReminder(ev: CalendarEvent): Promise<void> {
         : reminders.length === 1 ? ev.id : `${ev.id}:r${i}`;
 
       if (!sw) {
-        fallbackScheduleSingle(ev.title, ev.startTime, fireAt);
+        fallbackScheduleSingle(ev.title, notifBody, fireAt);
         continue;
       }
 
@@ -104,7 +114,7 @@ export async function scheduleReminder(ev: CalendarEvent): Promise<void> {
         reminder: {
           eventId: reminderId,
           title: `Termin: ${ev.title}`,
-          body: `${ev.startTime} Uhr`,
+          body: notifBody,
           fireAt,
         },
       });
@@ -230,13 +240,13 @@ function fallbackSlotSchedule(slot: SlotReminderInfo, fireAt: number): void {
 }
 
 /** Fallback for a single reminder in environments without SW support */
-function fallbackScheduleSingle(title: string, startTime: string, fireAt: number): void {
+function fallbackScheduleSingle(title: string, body: string, fireAt: number): void {
   const delay = fireAt - Date.now();
   if (delay <= 0 || delay > 24 * 60 * 60_000) return;
   setTimeout(() => {
     if (typeof Notification !== "undefined" && Notification.permission === "granted") {
       new Notification(`Termin: ${title}`, {
-        body: `${startTime} Uhr`,
+        body,
         icon: "/favicon.ico",
       });
     }

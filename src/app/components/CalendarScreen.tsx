@@ -3736,15 +3736,16 @@ function EventFormModal({
     // 0=Mon..6=Sun mapping (JS: 0=Sun..6=Sat → shift)
     const jsDay = eventDate.getDay();
     const dayOfWeek = jsDay === 0 ? 6 : jsDay - 1;
-    const durationMinutes = duration === 'allday' ? 24 * 60
-      : duration === '15min' ? 15
+    const allDay = duration === 'allday';
+    const durationMinutes = duration === '15min' ? 15
       : duration === '30min' ? 30
       : duration === '1h' ? 60
       : duration === '2h' ? 120
       : duration === 'custom' ? customDurationMinutes
       : 60;
-    const eventStart = toMinutes(startTime);
-    const eventEnd = eventStart + durationMinutes;
+    // Ganztags-Termin überdeckt den vollen Tag (00:00–24:00), nicht startTime + 24h.
+    const eventStart = allDay ? 0 : toMinutes(startTime);
+    const eventEnd = allDay ? 24 * 60 : eventStart + durationMinutes;
     return timeBlocks.filter((tb) => {
       if (!tb.daysOfWeek.includes(dayOfWeek)) return false;
       // Check if already excepted for this date
