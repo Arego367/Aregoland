@@ -51,7 +51,7 @@ export function ToggleTrack({
     <span aria-hidden="true" className={trackClasses}>
       <span
         className={`absolute top-1 start-1 bg-white w-4 h-4 rounded-full transition-transform ${
-          checked ? "translate-x-5" : "translate-x-0"
+          checked ? "translate-x-5 rtl:-translate-x-5" : "translate-x-0"
         }`}
       />
     </span>
@@ -96,7 +96,7 @@ export default function Toggle({
       <span
         aria-hidden="true"
         className={`absolute top-1 start-1 bg-white w-4 h-4 rounded-full transition-transform ${
-          checked ? "translate-x-5" : "translate-x-0"
+          checked ? "translate-x-5 rtl:-translate-x-5" : "translate-x-0"
         }`}
       />
     </button>

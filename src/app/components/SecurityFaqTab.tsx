@@ -91,7 +91,7 @@ export default function SecurityFaqTab({ onBack, onOpenProfile, onOpenQRCode, on
             >
               <Shield size={18} className="text-yellow-400 mt-0.5 shrink-0" aria-hidden="true" />
               <span className="font-medium text-sm flex-1">{item.q}</span>
-              <ChevronRight size={18} aria-hidden="true" className={`text-gray-500 transition-transform shrink-0 ${openIdx === i ? 'rotate-90' : ''}`} />
+              <ChevronRight size={18} aria-hidden="true" className={`text-gray-500 transition-transform shrink-0 ${openIdx === i ? 'rotate-90' : ''} rtl-mirror`} />
             </button>
             {openIdx === i && (
               <div className="px-4 pb-4 ps-11">

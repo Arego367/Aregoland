@@ -147,7 +147,7 @@ export default function GroupProfileScreen({
       <div className="flex flex-col h-screen w-full bg-gray-900 text-white">
         <header className="px-4 py-3 flex items-center gap-2 bg-gray-900 border-b border-gray-800">
           <Button variant="ghost" size="icon" onClick={onBack} className="-ms-2 text-gray-400" aria-label={t("common.back")}>
-            <ArrowLeft size={22} aria-hidden="true" />
+            <ArrowLeft className="rtl-mirror" size={22} aria-hidden="true" />
           </Button>
           <h1 className="text-lg font-bold truncate">{t("groupProfile.notFound")}</h1>
         </header>
@@ -164,7 +164,7 @@ export default function GroupProfileScreen({
       {/* Header */}
       <header className="px-4 py-3 flex items-center gap-2 bg-gray-900 border-b border-gray-800 sticky top-0 z-10">
         <Button variant="ghost" size="icon" onClick={onBack} className="-ms-2 text-gray-400" aria-label={t("common.back")}>
-          <ArrowLeft size={22} aria-hidden="true" />
+          <ArrowLeft className="rtl-mirror" size={22} aria-hidden="true" />
         </Button>
         <h1 className="text-lg font-bold truncate flex-1">{t("groupProfile.title")}</h1>
       </header>
@@ -360,7 +360,7 @@ export default function GroupProfileScreen({
 
       {/* Toast */}
       {toast && (
-        <div className="fixed bottom-6 start-1/2 -translate-x-1/2 bg-gray-800 text-white text-sm px-4 py-2 rounded-full shadow-xl border border-gray-700 z-50">
+        <div className="fixed bottom-6 start-1/2 -translate-x-1/2 rtl:translate-x-1/2 bg-gray-800 text-white text-sm px-4 py-2 rounded-full shadow-xl border border-gray-700 z-50">
           {toast}
         </div>
       )}

@@ -277,7 +277,7 @@ export default function DiscoverScreen({ onBack, onOpenProfile, onOpenQRCode, on
                 </div>
                 
                 <div className="absolute end-4 top-1/2 -translate-y-1/2 bg-white/10 backdrop-blur-sm p-2 rounded-full opacity-0 group-hover:opacity-100 transition-opacity">
-                  <ChevronRight size={20} aria-hidden="true" />
+                  <ChevronRight className="rtl-mirror" size={20} aria-hidden="true" />
                 </div>
               </motion.button>
             ))}

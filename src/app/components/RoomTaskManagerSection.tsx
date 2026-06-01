@@ -1587,7 +1587,7 @@ function RoomTaskFormFields({ form, members, onChange, rewardActive }: RoomTaskF
       >
         <span className="text-xs font-medium">{t('spaces.publicToggle')}</span>
         <span className={`w-9 h-5 rounded-full relative transition-colors shrink-0 ${form.public ? "bg-emerald-500" : "bg-gray-700"}`}>
-          <span className={`w-4 h-4 rounded-full bg-white absolute top-0.5 transition-transform ${form.public ? "translate-x-4" : "translate-x-0.5"}`} />
+          <span className={`w-4 h-4 rounded-full bg-white absolute top-0.5 transition-transform ${form.public ? "translate-x-4 rtl:-translate-x-4" : "translate-x-0.5 rtl:-translate-x-0.5"}`} />
         </span>
       </button>
 

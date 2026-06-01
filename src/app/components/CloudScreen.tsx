@@ -1116,7 +1116,7 @@ export default function CloudScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
               const isActive = i === crumbs.length - 1;
               return (
                 <div key={`${c.id ?? 'root'}-${i}`} className="flex items-center gap-1 shrink-0">
-                  {i > 0 && <ChevronRight size={16} className="text-gray-500" aria-hidden="true" />}
+                  {i > 0 && <ChevronRight size={16} className="text-gray-500 rtl-mirror" aria-hidden="true" />}
                   {isActive ? (
                     <h1 aria-current="page" className="px-2 py-1 text-lg font-bold text-white truncate">
                       {c.name}
@@ -1270,7 +1270,7 @@ export default function CloudScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
                 aria-label={t('common.back')}
                 className="flex items-center gap-2 px-3 py-2 text-sm text-gray-200 hover:bg-white/10 rounded-lg focus-visible:ring-2 focus-visible:ring-blue-500 focus:outline-none min-h-[44px]"
               >
-                <ArrowLeft size={18} aria-hidden="true" />
+                <ArrowLeft className="rtl-mirror" size={18} aria-hidden="true" />
                 <span>{t('cloud.title')}</span>
               </button>
               <button
@@ -1493,7 +1493,7 @@ export default function CloudScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
                   <div className="min-w-0 flex-1">
                     <div className="truncate text-white">{t('cloud.trash.title')}</div>
                   </div>
-                  <ChevronRight size={18} className="text-gray-500 shrink-0" aria-hidden="true" />
+                  <ChevronRight size={18} className="text-gray-500 shrink-0 rtl-mirror" aria-hidden="true" />
                 </button>
               </li>
             )}
@@ -2255,7 +2255,7 @@ function MoveDialog({ owner, signingKey, target, onClose, onDone, onError }: Mov
           <nav aria-label={t('cloud.breadcrumbAria')} className="flex items-center gap-1 overflow-x-auto pb-2 border-b border-gray-700">
             {crumbs.map((c, i) => (
               <div key={`${c.id ?? 'root'}-${i}`} className="flex items-center gap-1 shrink-0">
-                {i > 0 && <ChevronRight size={14} className="text-gray-500" aria-hidden="true" />}
+                {i > 0 && <ChevronRight size={14} className="text-gray-500 rtl-mirror" aria-hidden="true" />}
                 <button
                   onClick={() => setCrumbs((prev) => prev.slice(0, i + 1))}
                   className={`px-2 py-1 rounded text-sm focus-visible:ring-2 focus-visible:ring-blue-500 focus:outline-none ${i === crumbs.length - 1 ? 'text-white font-semibold' : 'text-gray-400 hover:text-white'}`}
@@ -2286,7 +2286,7 @@ function MoveDialog({ owner, signingKey, target, onClose, onDone, onError }: Mov
                     >
                       <Folder size={20} className="text-teal-400" aria-hidden="true" />
                       <span className="flex-1 text-start truncate">{f.name}</span>
-                      <ChevronRight size={16} className="text-gray-500" aria-hidden="true" />
+                      <ChevronRight size={16} className="text-gray-500 rtl-mirror" aria-hidden="true" />
                     </button>
                   </li>
                 ))}

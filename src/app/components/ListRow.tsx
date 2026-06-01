@@ -60,7 +60,7 @@ export default function ListRow({
       </div>
       {right !== null && (
         <div className="shrink-0 ms-2">
-          {right ?? <ChevronRight size={20} className="text-gray-500" aria-hidden="true" />}
+          {right ?? <ChevronRight size={20} className="text-gray-500 rtl-mirror" aria-hidden="true" />}
         </div>
       )}
     </button>

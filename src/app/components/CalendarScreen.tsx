@@ -2617,7 +2617,7 @@ export default function CalendarScreen({
         {view === "month" && (
           <>
             <Button variant="ghost" size="icon" onClick={() => navigate(-1)} aria-label={t('common.previous', { defaultValue: 'Vorheriger' })}>
-              <ChevronLeft size={18} aria-hidden="true" />
+              <ChevronLeft className="rtl-mirror" size={18} aria-hidden="true" />
             </Button>
             <span className="text-sm font-bold text-gray-200 whitespace-nowrap">
               {MONTHS[selectedDate.getMonth()]}{' '}
@@ -2626,14 +2626,14 @@ export default function CalendarScreen({
               </button>
             </span>
             <Button variant="ghost" size="icon" onClick={() => navigate(1)} aria-label={t('common.next', { defaultValue: 'Naechster' })}>
-              <ChevronRight size={18} aria-hidden="true" />
+              <ChevronRight className="rtl-mirror" size={18} aria-hidden="true" />
             </Button>
           </>
         )}
         {view === "days" && (
           <>
             <Button variant="ghost" size="icon" onClick={() => navigate(-1)} aria-label={t('common.previous', { defaultValue: 'Vorheriger' })}>
-              <ChevronLeft size={18} aria-hidden="true" />
+              <ChevronLeft className="rtl-mirror" size={18} aria-hidden="true" />
             </Button>
             <span className="text-sm font-bold text-gray-200 whitespace-nowrap">
               {(() => {
@@ -2645,7 +2645,7 @@ export default function CalendarScreen({
               })()}
             </span>
             <Button variant="ghost" size="icon" onClick={() => navigate(1)} aria-label={t('common.next', { defaultValue: 'Naechster' })}>
-              <ChevronRight size={18} aria-hidden="true" />
+              <ChevronRight className="rtl-mirror" size={18} aria-hidden="true" />
             </Button>
           </>
         )}
@@ -2661,7 +2661,7 @@ export default function CalendarScreen({
                 setAlltagDay(toDateStr(d));
               }}
             >
-              <ChevronLeft size={18} aria-hidden="true" />
+              <ChevronLeft className="rtl-mirror" size={18} aria-hidden="true" />
             </Button>
             <span className="text-sm font-bold text-gray-200 whitespace-nowrap">
               {(() => {
@@ -2681,7 +2681,7 @@ export default function CalendarScreen({
                 setAlltagDay(toDateStr(d));
               }}
             >
-              <ChevronRight size={18} aria-hidden="true" />
+              <ChevronRight className="rtl-mirror" size={18} aria-hidden="true" />
             </Button>
           </>
         )}
@@ -2756,7 +2756,7 @@ export default function CalendarScreen({
             <AlertTriangle size={14} aria-hidden="true" />
             {t('calendar.conflictPill', { count: conflicts.length })}
           </span>
-          <ChevronRight size={14} aria-hidden="true" />
+          <ChevronRight className="rtl-mirror" size={14} aria-hidden="true" />
         </Button>
       )}
 

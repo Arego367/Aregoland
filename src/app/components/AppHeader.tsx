@@ -99,7 +99,7 @@ export default function AppHeader({
             aria-label={t("common.back")}
             className="-ms-2"
           >
-            <ArrowLeft size={22} aria-hidden="true" />
+            <ArrowLeft className="rtl-mirror" size={22} aria-hidden="true" />
           </Button>
         )}
         {leadingContent ?? (

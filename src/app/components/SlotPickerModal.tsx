@@ -352,7 +352,7 @@ export default function SlotPickerModal({
                   onClick={() => setCounterMode(true)}
                   className="flex-1 bg-amber-600/15 hover:bg-amber-600/25 text-amber-300 border border-amber-700/50 focus-visible:ring-amber-500"
                 >
-                  <ArrowRight size={16} /> {t("calendar.slotPicker.counter")}
+                  <ArrowRight className="rtl-mirror" size={16} /> {t("calendar.slotPicker.counter")}
                 </Button>
               </>
             ) : (
@@ -369,7 +369,7 @@ export default function SlotPickerModal({
                   disabled={!counterDate || !counterStart || !counterEnd || counterStart >= counterEnd}
                   className="flex-1 bg-amber-600 hover:bg-amber-500 focus-visible:ring-amber-500"
                 >
-                  <ArrowRight size={16} /> {t("calendar.slotPicker.sendCounter")}
+                  <ArrowRight className="rtl-mirror" size={16} /> {t("calendar.slotPicker.sendCounter")}
                 </Button>
               </>
             )}

@@ -183,7 +183,7 @@ export default function DashboardScreen({ onNavigate, onOpenProfile, onOpenQRCod
       <AnimatePresence>
         {comingSoonToast && (
           <motion.div initial={{ opacity: 0, y: -20 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -20 }}
-            className="fixed top-4 start-1/2 -translate-x-1/2 z-50 bg-gray-800 text-white px-5 py-2.5 rounded-xl shadow-2xl flex items-center gap-2 text-sm font-medium border border-gray-700"
+            className="fixed top-4 start-1/2 -translate-x-1/2 rtl:translate-x-1/2 z-50 bg-gray-800 text-white px-5 py-2.5 rounded-xl shadow-2xl flex items-center gap-2 text-sm font-medium border border-gray-700"
           >
             <comingSoonToast.icon size={16} aria-hidden="true" /> {comingSoonToast.text}
           </motion.div>

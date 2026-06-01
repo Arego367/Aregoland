@@ -99,7 +99,7 @@ export default function HelpScreen({ onBack, onOpenSupport, initialBedienungFile
                 </div>
                 <span className="font-medium">{t("help.supportChat")}</span>
               </div>
-              <ChevronRight size={20} className="text-gray-500" aria-hidden="true" />
+              <ChevronRight size={20} className="text-gray-500 rtl-mirror" aria-hidden="true" />
             </button>
 
             <button
@@ -112,7 +112,7 @@ export default function HelpScreen({ onBack, onOpenSupport, initialBedienungFile
                 </div>
                 <span className="font-medium">{t("help.usage")}</span>
               </div>
-              <ChevronRight size={20} className="text-gray-500" aria-hidden="true" />
+              <ChevronRight size={20} className="text-gray-500 rtl-mirror" aria-hidden="true" />
             </button>
 
             <button
@@ -125,7 +125,7 @@ export default function HelpScreen({ onBack, onOpenSupport, initialBedienungFile
                 </div>
                 <span className="font-medium">{t("help.securityFaq")}</span>
               </div>
-              <ChevronRight size={20} className="text-gray-500" aria-hidden="true" />
+              <ChevronRight size={20} className="text-gray-500 rtl-mirror" aria-hidden="true" />
             </button>
 
             <button
@@ -138,7 +138,7 @@ export default function HelpScreen({ onBack, onOpenSupport, initialBedienungFile
                 </div>
                 <span className="font-medium">{t("help.emergency")}</span>
               </div>
-              <ChevronRight size={20} className="text-gray-500" aria-hidden="true" />
+              <ChevronRight size={20} className="text-gray-500 rtl-mirror" aria-hidden="true" />
             </button>
           </SettingsCard>
         </div>

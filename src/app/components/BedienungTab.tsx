@@ -179,7 +179,7 @@ export default function BedienungTab({ onBack, initialFile, onInitialFileConsume
                     </div>
                     <span className="font-medium truncate">{entry.title}</span>
                   </div>
-                  <ChevronRight size={20} className="text-gray-500 shrink-0" aria-hidden="true" />
+                  <ChevronRight size={20} className="text-gray-500 shrink-0 rtl-mirror" aria-hidden="true" />
                 </button>
               ))}
             </SettingsCard>

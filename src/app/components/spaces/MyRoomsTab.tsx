@@ -54,7 +54,7 @@ export default function MyRoomsTab({ selectedSpace, myAregolandId, setActiveTab,
                   <span className="flex items-center gap-1"><Hash size={10} aria-hidden="true" /> {channelCount} {t('spaces.channels')}</span>
                 </div>
               </div>
-              <ChevronRight size={16} className="text-gray-600 shrink-0" aria-hidden="true" />
+              <ChevronRight size={16} className="text-gray-600 shrink-0 rtl-mirror" aria-hidden="true" />
             </button>
             <div className="border-t border-gray-700/30 px-3 py-2 flex items-center gap-2">
               <button

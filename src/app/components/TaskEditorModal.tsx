@@ -777,7 +777,7 @@ export default function TaskEditorModal({
                         {sub.title}
                       </button>
                       {onOpenSubtask && (
-                        <ChevronRight size={14} className="text-gray-500 shrink-0" aria-hidden />
+                        <ChevronRight size={14} className="text-gray-500 shrink-0 rtl-mirror" aria-hidden />
                       )}
                     </div>
                   );

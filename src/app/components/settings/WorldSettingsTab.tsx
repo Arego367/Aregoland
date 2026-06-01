@@ -146,7 +146,7 @@ export default function WorldSettingsTab({
               >
                 <span className="text-sm text-white">{t("world.settingsStartEntityOff")}</span>
                 {settings.startEntityId === undefined && (
-                  <ChevronRight size={16} className="text-blue-400" aria-hidden="true" />
+                  <ChevronRight size={16} className="text-blue-400 rtl-mirror" aria-hidden="true" />
                 )}
               </button>
               {entities.map((e, idx) => {
@@ -166,7 +166,7 @@ export default function WorldSettingsTab({
                       {entityLabel(e, t)}
                     </span>
                     {active && (
-                      <ChevronRight size={16} className="text-blue-400" aria-hidden="true" />
+                      <ChevronRight size={16} className="text-blue-400 rtl-mirror" aria-hidden="true" />
                     )}
                   </button>
                 );

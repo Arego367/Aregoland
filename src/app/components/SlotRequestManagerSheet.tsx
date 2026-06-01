@@ -313,7 +313,7 @@ function IncomingDetails({
             onClick={onCounter}
             className="flex-1 min-w-[140px] bg-amber-600/20 hover:bg-amber-600/30 text-amber-200 border border-amber-700/50 focus-visible:ring-amber-500 font-bold text-xs"
           >
-            <ArrowRight size={14} /> {t("calendar.slotRequestManager.counter")}
+            <ArrowRight className="rtl-mirror" size={14} /> {t("calendar.slotRequestManager.counter")}
           </Button>
         </div>
       ) : (

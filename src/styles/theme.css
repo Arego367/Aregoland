@@ -264,6 +264,15 @@ html.light {
   background-position: left 12px center;
 }
 
+/* RTL-Spiegelung für Richtungs-Icons (ChevronLeft/-Right, ArrowLeft/-Right …):
+   Pfeil-/Chevron-Icons sind horizontal symmetrisch, ein scaleX(-1) im Arabischen
+   tauscht „links↔rechts" visuell. CSS-Variante des Icon-Tauschs (0 App.md 0.2).
+   Nur an echten Richtungs-Icons setzen, nicht an symbolischen Icons, deren
+   Links/Rechts inhaltliche Bedeutung trägt. */
+[dir="rtl"] .rtl-mirror {
+  scale: -1 1;
+}
+
 /* EAA/WCAG 2.3.3: prefers-reduced-motion respektieren. Dauern auf nahe Null
    statt komplett entfernen — so feuert `transitionend` weiter, aber es gibt
    keine wahrnehmbare Bewegung. App-weit für alle Animationen/Übergänge. */

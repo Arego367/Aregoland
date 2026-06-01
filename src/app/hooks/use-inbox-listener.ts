@@ -654,10 +654,10 @@ export function useInboxListener(args: InboxListenerArgs) {
           } catch {}
           const toastEl = document.createElement('div');
           if (msg.status === 'approved' && msg.slug) {
-            toastEl.className = 'fixed top-4 start-1/2 -translate-x-1/2 z-50 bg-green-600 text-white px-5 py-2.5 rounded-xl shadow-2xl text-sm font-medium max-w-sm text-center';
+            toastEl.className = 'fixed top-4 start-1/2 -translate-x-1/2 rtl:translate-x-1/2 z-50 bg-green-600 text-white px-5 py-2.5 rounded-xl shadow-2xl text-sm font-medium max-w-sm text-center';
             toastEl.textContent = `Deine öffentliche URL ist aktiv: aregoland.eu/${msg.slug}`;
           } else if (msg.status === 'rejected') {
-            toastEl.className = 'fixed top-4 start-1/2 -translate-x-1/2 z-50 bg-red-600 text-white px-5 py-2.5 rounded-xl shadow-2xl text-sm font-medium max-w-sm text-center';
+            toastEl.className = 'fixed top-4 start-1/2 -translate-x-1/2 rtl:translate-x-1/2 z-50 bg-red-600 text-white px-5 py-2.5 rounded-xl shadow-2xl text-sm font-medium max-w-sm text-center';
             toastEl.textContent = msg.reason
               ? `Dein URL-Antrag wurde abgelehnt: ${msg.reason}`
               : 'Dein URL-Antrag wurde abgelehnt.';

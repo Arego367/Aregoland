@@ -46,7 +46,7 @@ function showFlashToast(
     : palette === 'orange' ? 'bg-orange-600'
     : 'bg-blue-600';
   const width = opts?.wide ? 'max-w-sm' : 'max-w-xs';
-  toastEl.className = `fixed top-4 start-1/2 -translate-x-1/2 z-50 ${color} text-white px-5 py-2.5 rounded-xl shadow-2xl text-sm font-medium ${width} text-center`;
+  toastEl.className = `fixed top-4 start-1/2 -translate-x-1/2 rtl:translate-x-1/2 z-50 ${color} text-white px-5 py-2.5 rounded-xl shadow-2xl text-sm font-medium ${width} text-center`;
   toastEl.textContent = text;
   document.body.appendChild(toastEl);
   setTimeout(() => toastEl.remove(), opts?.durationMs ?? 4000);
@@ -199,7 +199,7 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
     }
 
     const toastEl = document.createElement('div');
-    toastEl.className = 'fixed top-4 start-1/2 -translate-x-1/2 z-50 bg-green-600 text-white px-5 py-2.5 rounded-xl shadow-2xl text-sm font-medium max-w-xs text-center';
+    toastEl.className = 'fixed top-4 start-1/2 -translate-x-1/2 rtl:translate-x-1/2 z-50 bg-green-600 text-white px-5 py-2.5 rounded-xl shadow-2xl text-sm font-medium max-w-xs text-center';
     toastEl.textContent = msg.role === 'parent'
       ? 'Kind erfolgreich verknüpft'
       : 'Du wurdest mit einem Elternteil verknüpft';
@@ -219,7 +219,7 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
   // im Verwalter-Browser ausführen können (siehe 1366).
   const handleChildActionRequest: ChildActionHandlers['handleChildActionRequest'] = (msg, ws) => {
     const toastEl = document.createElement('div');
-    toastEl.className = 'fixed top-4 start-1/2 -translate-x-1/2 z-50 bg-blue-600 text-white px-5 py-3 rounded-xl shadow-2xl text-sm font-medium max-w-sm text-center space-y-2';
+    toastEl.className = 'fixed top-4 start-1/2 -translate-x-1/2 rtl:translate-x-1/2 z-50 bg-blue-600 text-white px-5 py-3 rounded-xl shadow-2xl text-sm font-medium max-w-sm text-center space-y-2';
 
     const messageEl = document.createElement('p');
     messageEl.appendChild(document.createTextNode(`${msg.child_id} möchte: `));

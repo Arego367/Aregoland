@@ -86,7 +86,7 @@ function BackupMain({ onBack, onOpenView, t, onOpenProfile, onOpenQRCode, onOpen
                     <span className="text-xs text-gray-500">{t('settings.backupExportDesc')}</span>
                   </div>
                 </div>
-                <ChevronRight size={18} className="text-gray-500" aria-hidden="true" />
+                <ChevronRight size={18} className="text-gray-500 rtl-mirror" aria-hidden="true" />
               </button>
 
               <button
@@ -101,7 +101,7 @@ function BackupMain({ onBack, onOpenView, t, onOpenProfile, onOpenQRCode, onOpen
                     <span className="text-xs text-gray-500">{t('settings.backupImportDesc')}</span>
                   </div>
                 </div>
-                <ChevronRight size={18} className="text-gray-500" aria-hidden="true" />
+                <ChevronRight size={18} className="text-gray-500 rtl-mirror" aria-hidden="true" />
               </button>
 
               <button
@@ -116,7 +116,7 @@ function BackupMain({ onBack, onOpenView, t, onOpenProfile, onOpenQRCode, onOpen
                     <span className="text-xs text-gray-500">{t('settings.eudiRecoveryDesc')}</span>
                   </div>
                 </div>
-                <ChevronRight size={18} className="text-gray-500" aria-hidden="true" />
+                <ChevronRight size={18} className="text-gray-500 rtl-mirror" aria-hidden="true" />
               </button>
             </SettingsCard>
 
@@ -133,7 +133,7 @@ function BackupMain({ onBack, onOpenView, t, onOpenProfile, onOpenQRCode, onOpen
                     <span className="text-xs text-gray-500">{t('settings.gdprExportDesc')}</span>
                   </div>
                 </div>
-                <ChevronRight size={18} className="text-gray-500" aria-hidden="true" />
+                <ChevronRight size={18} className="text-gray-500 rtl-mirror" aria-hidden="true" />
               </button>
 
               <button
@@ -148,7 +148,7 @@ function BackupMain({ onBack, onOpenView, t, onOpenProfile, onOpenQRCode, onOpen
                     <span className="text-xs text-gray-500">{t('settings.gdprReImportDesc')}</span>
                   </div>
                 </div>
-                <ChevronRight size={18} className="text-gray-500" aria-hidden="true" />
+                <ChevronRight size={18} className="text-gray-500 rtl-mirror" aria-hidden="true" />
               </button>
             </SettingsCard>
           </div>

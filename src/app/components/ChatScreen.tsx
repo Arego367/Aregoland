@@ -976,7 +976,7 @@ export default function ChatScreen({
       <header className="px-4 py-3 flex items-center justify-between bg-gray-900/95 backdrop-blur-md sticky top-0 z-20 border-b border-gray-800">
         <div className="flex items-center gap-3">
           <Button variant="ghost" size="icon" onClick={onBack} className="-ms-2 text-gray-400" aria-label={t("common.back")}>
-            <ArrowLeft size={24} aria-hidden="true" />
+            <ArrowLeft className="rtl-mirror" size={24} aria-hidden="true" />
           </Button>
 
           <button
@@ -1135,7 +1135,7 @@ export default function ChatScreen({
           >
             <div className="px-4 py-3 flex items-center gap-3 border-b border-gray-800">
               <button onClick={() => setShowMediaGallery(false)} className="p-2 text-gray-400 hover:text-white rounded-full hover:bg-white/10" aria-label={t("common.back")}>
-                <ArrowLeft size={20} aria-hidden="true" />
+                <ArrowLeft className="rtl-mirror" size={20} aria-hidden="true" />
               </button>
               <h3 className="text-base font-bold text-white">Medien und Dokumente</h3>
             </div>

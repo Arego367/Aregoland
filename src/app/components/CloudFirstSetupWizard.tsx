@@ -237,7 +237,7 @@ export function CloudFirstSetupWizard({
                 aria-label={t('common.back')}
                 className="flex items-center gap-1 text-sm text-gray-400 hover:text-white mb-3 focus-visible:ring-2 focus-visible:ring-blue-500 focus:outline-none rounded px-2 py-1 min-h-[44px]"
               >
-                <ChevronLeft size={16} aria-hidden="true" />
+                <ChevronLeft className="rtl-mirror" size={16} aria-hidden="true" />
                 <span>{t('common.back')}</span>
               </button>
 

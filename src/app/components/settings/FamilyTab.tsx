@@ -609,7 +609,7 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
         <AnimatePresence>
           {childNameToast && (
             <motion.div initial={{ opacity: 0, y: -20 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -20 }}
-              className="fixed top-4 start-1/2 -translate-x-1/2 z-50 bg-green-600 text-white px-5 py-2.5 rounded-xl shadow-2xl flex items-center gap-2 text-sm font-medium">
+              className="fixed top-4 start-1/2 -translate-x-1/2 rtl:translate-x-1/2 z-50 bg-green-600 text-white px-5 py-2.5 rounded-xl shadow-2xl flex items-center gap-2 text-sm font-medium">
               <Check size={16} aria-hidden="true" /> {t('settings.childNameSaved')}
             </motion.div>
           )}
@@ -617,7 +617,7 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
         <AnimatePresence>
           {childSettingToast && (
             <motion.div role="status" initial={{ opacity: 0, y: -20 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -20 }}
-              className="fixed top-4 start-1/2 -translate-x-1/2 z-[80] bg-green-600 text-white px-5 py-2.5 rounded-xl shadow-2xl flex items-center gap-2 text-sm font-medium max-w-xs text-center">
+              className="fixed top-4 start-1/2 -translate-x-1/2 rtl:translate-x-1/2 z-[80] bg-green-600 text-white px-5 py-2.5 rounded-xl shadow-2xl flex items-center gap-2 text-sm font-medium max-w-xs text-center">
               <Check size={16} aria-hidden="true" /> {childSettingToast}
             </motion.div>
           )}
@@ -792,19 +792,19 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
                 </div>
                 <button onClick={() => setSettingDialog('notifications')} disabled={childSettingSaving} aria-label={`Benachrichtigungen für ${childDisplayName} ändern`} className="w-full p-4 border-b border-gray-700/50 flex items-center justify-between hover:bg-gray-800/80 transition-colors text-start min-h-[44px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500">
                   <div className="flex items-center gap-3"><div className="bg-blue-500/20 p-2 rounded-lg"><Bell size={16} className="text-blue-400" aria-hidden="true" /></div><div><p className="text-sm font-medium">Benachrichtigungen</p><p className="text-xs text-gray-500">{[currentNotif.push && 'Push', currentNotif.messages && 'Nachrichten', currentNotif.calls && 'Anrufe', currentNotif.sounds && 'Töne'].filter(Boolean).join(', ') || 'Alle aus'}</p></div></div>
-                  <ChevronRight size={18} className="text-gray-600" aria-hidden="true" />
+                  <ChevronRight size={18} className="text-gray-600 rtl-mirror" aria-hidden="true" />
                 </button>
                 <button onClick={() => setSettingDialog('visibility')} disabled={childSettingSaving} aria-label={`Sichtbarkeit für ${childDisplayName} ändern`} className="w-full p-4 border-b border-gray-700/50 flex items-center justify-between hover:bg-gray-800/80 transition-colors text-start min-h-[44px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500">
                   <div className="flex items-center gap-3"><div className="bg-purple-500/20 p-2 rounded-lg"><Eye size={16} className="text-purple-400" aria-hidden="true" /></div><div><p className="text-sm font-medium">Sichtbarkeit</p><p className="text-xs text-gray-500">{currentVisibility.hideOnline ? 'Online-Status verborgen' : 'Online-Status sichtbar'}</p></div></div>
-                  <ChevronRight size={18} className="text-gray-600" aria-hidden="true" />
+                  <ChevronRight size={18} className="text-gray-600 rtl-mirror" aria-hidden="true" />
                 </button>
                 <button onClick={() => { setLangQuery(''); setSettingDialog('language'); }} disabled={childSettingSaving} aria-label={`App-Sprache für ${childDisplayName} ändern`} className="w-full p-4 border-b border-gray-700/50 flex items-center justify-between hover:bg-gray-800/80 transition-colors text-start min-h-[44px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500">
                   <div className="flex items-center gap-3"><div className="bg-green-500/20 p-2 rounded-lg"><Globe size={16} className="text-green-400" aria-hidden="true" /></div><div><p className="text-sm font-medium">Sprache</p><p className="text-xs text-gray-500">{childGuardianSettings.language ? languageName(childGuardianSettings.language) : 'Noch nicht gesetzt'}</p></div></div>
-                  <ChevronRight size={18} className="text-gray-600" aria-hidden="true" />
+                  <ChevronRight size={18} className="text-gray-600 rtl-mirror" aria-hidden="true" />
                 </button>
                 <button onClick={() => setSettingDialog('start_screen')} disabled={childSettingSaving} aria-label={`Start-Bildschirm für ${childDisplayName} ändern`} className="w-full p-4 border-b border-gray-700/50 flex items-center justify-between hover:bg-gray-800/80 transition-colors text-start min-h-[44px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500">
                   <div className="flex items-center gap-3"><div className="bg-cyan-500/20 p-2 rounded-lg"><LayoutGrid size={16} className="text-cyan-400" aria-hidden="true" /></div><div><p className="text-sm font-medium">Start-Bildschirm</p><p className="text-xs text-gray-500">{childGuardianSettings.start_screen ? (START_SCREEN_LABELS[childGuardianSettings.start_screen] ?? childGuardianSettings.start_screen) : 'Noch nicht gesetzt'}</p></div></div>
-                  <ChevronRight size={18} className="text-gray-600" aria-hidden="true" />
+                  <ChevronRight size={18} className="text-gray-600 rtl-mirror" aria-hidden="true" />
                 </button>
                 <button onClick={handleToggleCallsEnabled} disabled={childSettingSaving} role="switch" aria-checked={childCallsEnabled} aria-label="Anrufe erlauben" className="w-full p-4 flex items-center justify-between hover:bg-gray-800/80 transition-colors text-start min-h-[44px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500">
                   <div className="flex items-center gap-3">
@@ -1098,7 +1098,7 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
                           <div className="w-10 h-10 rounded-full bg-gradient-to-br from-pink-500 to-purple-500 flex items-center justify-center text-white font-bold text-sm">{initial}</div>
                           <div><div className="font-medium">{name}</div><div className="text-xs text-gray-500">FSK {child.fsk_stufe} — {t('settings.childFskProtected')}</div></div>
                         </div>
-                        <ChevronRight size={20} className="text-gray-500" />
+                        <ChevronRight size={20} className="text-gray-500 rtl-mirror" />
                       </button>
                     );
                   })}
@@ -1189,7 +1189,7 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
               onClick={() => {
                 if (!isFsk18) {
                   const el = document.createElement('div');
-                  el.className = 'fixed top-4 start-1/2 -translate-x-1/2 z-50 bg-orange-600 text-white px-5 py-2.5 rounded-xl shadow-2xl text-sm font-medium max-w-xs text-center';
+                  el.className = 'fixed top-4 start-1/2 -translate-x-1/2 rtl:translate-x-1/2 z-50 bg-orange-600 text-white px-5 py-2.5 rounded-xl shadow-2xl text-sm font-medium max-w-xs text-center';
                   el.textContent = t('settings.addChildFsk18Required');
                   document.body.appendChild(el);
                   setTimeout(() => el.remove(), 3000);

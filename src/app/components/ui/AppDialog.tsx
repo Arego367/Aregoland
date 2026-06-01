@@ -126,7 +126,7 @@ export function CenteredDialog(props: CenteredDialogProps): JSX.Element {
           onPointerDownOutside={(e) => { if (!dismissable) e.preventDefault(); }}
           onInteractOutside={(e) => { if (!dismissable) e.preventDefault(); }}
           className={cn(
-            'fixed start-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2',
+            'fixed start-1/2 top-1/2 -translate-x-1/2 rtl:translate-x-1/2 -translate-y-1/2',
             contentZ(layer),
             'w-[92vw]',
             SIZE_MAX_WIDTH[size],
@@ -259,7 +259,7 @@ export function AdaptiveSheet(props: AdaptiveSheetProps): JSX.Element {
             'rounded-t-2xl border-t',
             padCls,
             'sm:inset-x-auto sm:start-1/2 sm:top-1/2 sm:bottom-auto',
-            'sm:-translate-x-1/2 sm:-translate-y-1/2',
+            'sm:-translate-x-1/2 sm:rtl:translate-x-1/2 sm:-translate-y-1/2',
             'sm:w-[92vw]',
             SIZE_MAX_WIDTH_SM[size],
             'sm:rounded-2xl sm:border',
@@ -332,7 +332,7 @@ export function CenteredAlertDialog(props: CenteredAlertDialogProps): JSX.Elemen
         <AlertDialogPrimitive.Content
           aria-label={ariaLabel}
           className={cn(
-            'fixed start-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2',
+            'fixed start-1/2 top-1/2 -translate-x-1/2 rtl:translate-x-1/2 -translate-y-1/2',
             contentZ(layer),
             'w-[92vw]',
             SIZE_MAX_WIDTH[size],

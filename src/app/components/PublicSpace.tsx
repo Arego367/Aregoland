@@ -145,7 +145,7 @@ export default function PublicSpace({ slug }: { slug: string }) {
               className="absolute top-4 start-4 p-2 bg-black/40 backdrop-blur-md rounded-full text-white z-20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 min-w-[44px] min-h-[44px] flex items-center justify-center"
               aria-label="Zurück"
             >
-              <ArrowLeft size={20} aria-hidden="true" />
+              <ArrowLeft className="rtl-mirror" size={20} aria-hidden="true" />
             </button>
           )}
           <div className="absolute bottom-0 start-0 p-4 w-full z-10">
@@ -205,7 +205,7 @@ export default function PublicSpace({ slug }: { slug: string }) {
                         <div className="text-sm font-bold text-white group-hover:text-blue-400 transition-colors">{tile.label}</div>
                         <div className="text-[11px] text-gray-500 mt-0.5 leading-snug">{tile.desc}</div>
                       </div>
-                      <ChevronRight size={16} className="text-gray-600 shrink-0" aria-hidden="true" />
+                      <ChevronRight size={16} className="text-gray-600 shrink-0 rtl-mirror" aria-hidden="true" />
                     </button>
                   );
                 })}
