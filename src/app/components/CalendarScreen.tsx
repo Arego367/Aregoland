@@ -469,6 +469,74 @@ function computeRowPlan(events: CalendarEvent[], H: number): RowPlan {
   return { rows, droppedAddresses };
 }
 
+/**
+ * Zeitbereich (startMin/endMin) je Raster-Zeile eines RowPlan. Die Zeilen sind
+ * im Grid gleich hoch (`minmax(0,1fr)`) — diese Karte verbindet die optische
+ * Zeilen-Position mit der tatsächlichen Uhrzeit. Snap (Pointer→Zeit) und das
+ * Drag-Markier-Band (Zeit→Position) teilen sich diese Karte, sonst driftet das
+ * Band von der gehoverten Zeile weg (159b).
+ */
+function planRowTimes(plan: RowPlan): { startMin: number; endMin: number }[] {
+  const rowTimes: { startMin: number; endMin: number }[] = [];
+  for (const row of plan.rows) {
+    if (row.kind === "free") {
+      rowTimes.push({ startMin: row.startMin, endMin: row.endMin });
+    } else {
+      const ev = row.event;
+      const evStart = toMinutes(ev.startTime);
+      const evEnd = Math.min(24 * 60, evStart + durationMinutes(ev.duration, ev.customDurationMinutes));
+      if (row.position === "only") rowTimes.push({ startMin: evStart, endMin: evEnd });
+      else if (row.position === "top") rowTimes.push({ startMin: evStart, endMin: (evStart + evEnd) / 2 });
+      else rowTimes.push({ startMin: (evStart + evEnd) / 2, endMin: evEnd });
+    }
+  }
+  return rowTimes;
+}
+
+/**
+ * Pointer-Y → 15-Min-Slot, abgeleitet aus der tatsächlich gehoverten Raster-Zeile.
+ * Findet die Zeile unter dem Zeiger (gleich hohe Zeilen) und interpoliert innerhalb
+ * ihres Zeitbereichs, statt global-linear über 0..1440 zu rechnen.
+ */
+function snapPointerToRowSlot(
+  pointerY: number,
+  rect: { top: number; height: number },
+  rowTimes: { startMin: number; endMin: number }[],
+): { startMin: number; endMin: number } {
+  const N = rowTimes.length;
+  if (rect.height <= 0 || N === 0) return { startMin: 0, endMin: 15 };
+  const ratio = Math.max(0, Math.min(1, (pointerY - rect.top) / rect.height));
+  const rf = ratio * N;
+  let idx = Math.floor(rf);
+  if (idx >= N) idx = N - 1;
+  if (idx < 0) idx = 0;
+  const frac = Math.max(0, Math.min(1, rf - idx));
+  const row = rowTimes[idx];
+  const raw = row.startMin + frac * (row.endMin - row.startMin);
+  const snapped = Math.floor(raw / 15) * 15;
+  const clamped = Math.min(24 * 60 - 15, Math.max(0, snapped));
+  return { startMin: clamped, endMin: clamped + 15 };
+}
+
+/**
+ * Uhrzeit (Minute im Tag) → vertikale Position 0..1 in der Tagesspalte.
+ * Umkehrung von snapPointerToRowSlot — positioniert das Drag-Markier-Band über
+ * der gehoverten Zeile statt an der global-linearen Zeit-Position.
+ */
+function minuteToRowFraction(min: number, rowTimes: { startMin: number; endMin: number }[]): number {
+  const N = rowTimes.length;
+  if (N === 0) return 0;
+  for (let i = 0; i < N; i++) {
+    const r = rowTimes[i];
+    if (min < r.endMin || i === N - 1) {
+      const span = r.endMin - r.startMin;
+      const f = span > 0 ? Math.max(0, Math.min(1, (min - r.startMin) / span)) : 0;
+      return (i + f) / N;
+    }
+  }
+  return 1;
+}
+
 function useElementHeight<T extends HTMLElement>(
   ref: React.RefObject<T>,
 ): number {
@@ -573,24 +641,7 @@ function DayRowStack({
   const tbOverlays = useMemo(() => {
     if (!timeBlocks || timeBlocks.length === 0 || plan.rows.length === 0) return [];
     // Build time range for each row
-    const rowTimes: { startMin: number; endMin: number }[] = [];
-    for (let i = 0; i < plan.rows.length; i++) {
-      const row = plan.rows[i];
-      if (row.kind === "free") {
-        rowTimes.push({ startMin: row.startMin, endMin: row.endMin });
-      } else {
-        const ev = row.event;
-        const evStart = toMinutes(ev.startTime);
-        const evEnd = Math.min(24 * 60, evStart + durationMinutes(ev.duration, ev.customDurationMinutes));
-        if (row.position === "only") {
-          rowTimes.push({ startMin: evStart, endMin: evEnd });
-        } else if (row.position === "top") {
-          rowTimes.push({ startMin: evStart, endMin: (evStart + evEnd) / 2 });
-        } else {
-          rowTimes.push({ startMin: (evStart + evEnd) / 2, endMin: evEnd });
-        }
-      }
-    }
+    const rowTimes = planRowTimes(plan);
     // For each timeBlock, find overlapping row range
     return timeBlocks.map((tb) => {
       const tbStart = toMinutes(tb.startTime);
@@ -606,7 +657,7 @@ function DayRowStack({
       if (firstRow === -1) return null;
       return { tb, gridRowStart: firstRow + 1, gridRowEnd: lastRow + 2 };
     }).filter(Boolean) as { tb: TimeBlock; gridRowStart: number; gridRowEnd: number }[];
-  }, [timeBlocks, plan.rows]);
+  }, [timeBlocks, plan]);
 
   // Map each row index to its covering TimeBlock (if any)
   const rowTimeBlock = useMemo(() => {
@@ -622,18 +673,26 @@ function DayRowStack({
   if (height <= 0 || plan.rows.length === 0) return null;
   const compact = density === "compact";
 
-  // 1085 — Drag-Hover-Highlight: zeichne ein Overlay-Band über die 15-Min-Range,
-  // die der Drop ergeben würde. Position berechnet sich aus 0..1440 Minuten.
-  const hoverOverlay = dragHoverSlot ? (
-    <div
-      className="absolute start-0 end-0 bg-blue-500/30 border-y border-blue-400/70 pointer-events-none"
-      style={{
-        top: `${(dragHoverSlot.startMin / (24 * 60)) * 100}%`,
-        height: `${((dragHoverSlot.endMin - dragHoverSlot.startMin) / (24 * 60)) * 100}%`,
-        zIndex: 5,
-      }}
-    />
-  ) : null;
+  // 1085/159b — Drag-Hover-Highlight: Band über die 15-Min-Range, die der Drop
+  // ergeben würde. Position aus der gehoverten Raster-Zeile abgeleitet (gleiche
+  // Karte wie der Snap), damit das Band an der optisch angepeilten Zeile sitzt
+  // und nicht an einer global-linearen Zeit-Position daneben.
+  const hoverOverlay = (() => {
+    if (!dragHoverSlot) return null;
+    const rowTimes = planRowTimes(plan);
+    const topFrac = minuteToRowFraction(dragHoverSlot.startMin, rowTimes);
+    const botFrac = minuteToRowFraction(dragHoverSlot.endMin, rowTimes);
+    const minHPct = height > 0 ? (10 / height) * 100 : 2; // mind. ~10px sichtbar
+    const hPct = Math.max(minHPct, (botFrac - topFrac) * 100);
+    let topPct = topFrac * 100;
+    if (topPct + hPct > 100) topPct = Math.max(0, 100 - hPct);
+    return (
+      <div
+        className="absolute start-0 end-0 bg-blue-500/30 border-y border-blue-400/70 pointer-events-none"
+        style={{ top: `${topPct}%`, height: `${hPct}%`, zIndex: 5 }}
+      />
+    );
+  })();
 
   return (
     <div
@@ -1997,13 +2056,19 @@ export default function CalendarScreen({
     newStartTime: string;
   } | null>(null);
 
-  /** Pointer-Y → Minuten-im-Tag, gesnappt auf 15-Min-Grid. */
-  const computeSnappedSlot = (pointerY: number, rect: { top: number; height: number }): { startMin: number; endMin: number } => {
-    if (rect.height <= 0) return { startMin: 0, endMin: 15 };
-    const ratio = Math.max(0, Math.min(1, (pointerY - rect.top) / rect.height));
-    const minutes = Math.floor((ratio * 24 * 60) / 15) * 15;
-    const clamped = Math.min(24 * 60 - 15, Math.max(0, minutes));
-    return { startMin: clamped, endMin: clamped + 15 };
+  /**
+   * Pointer-Y → 15-Min-Slot, abgeleitet aus der gehoverten Raster-Zeile dieser
+   * Spalte (159b). `overData` liefert dieselbe Termin-Liste + Höhe wie der
+   * DayRowStack, daher ergibt computeRowPlan exakt dieselbe Zeilen-Karte — der
+   * Slot landet an der optisch angepeilten Zeile statt global-linear daneben.
+   */
+  const computeSnappedSlot = (
+    pointerY: number,
+    rect: { top: number; height: number },
+    overData: { events?: CalendarEvent[]; planHeight?: number } | undefined,
+  ): { startMin: number; endMin: number } => {
+    const plan = computeRowPlan(overData?.events ?? [], overData?.planHeight ?? rect.height);
+    return snapPointerToRowSlot(pointerY, rect, planRowTimes(plan));
   };
 
   const handleEventDragStart = useCallback((_e: DragStartEvent) => {
@@ -2012,7 +2077,7 @@ export default function CalendarScreen({
   }, []);
 
   const handleEventDragMove = useCallback((e: DragMoveEvent) => {
-    const overData = e.over?.data?.current as { dateStr?: string } | undefined;
+    const overData = e.over?.data?.current as { dateStr?: string; events?: CalendarEvent[]; planHeight?: number } | undefined;
     const dateStr = overData?.dateStr;
     if (!dateStr || !e.over) {
       setDragOverDate(null);
@@ -2021,20 +2086,20 @@ export default function CalendarScreen({
     }
     const activatorRect = (e.activatorEvent as PointerEvent).clientY ?? 0;
     const finalY = activatorRect + e.delta.y;
-    const slot = computeSnappedSlot(finalY, { top: e.over.rect.top, height: e.over.rect.height });
+    const slot = computeSnappedSlot(finalY, { top: e.over.rect.top, height: e.over.rect.height }, overData);
     setDragOverDate(dateStr);
     setDragHoverSlot(slot);
   }, []);
 
   const handleEventDragEnd = useCallback((e: DragEndEvent) => {
     const dragData = e.active.data?.current as { eventId?: string; instanceDate?: string } | undefined;
-    const overData = e.over?.data?.current as { dateStr?: string } | undefined;
+    const overData = e.over?.data?.current as { dateStr?: string; events?: CalendarEvent[]; planHeight?: number } | undefined;
     setDragOverDate(null);
     setDragHoverSlot(null);
     if (!dragData?.eventId || !dragData.instanceDate || !overData?.dateStr || !e.over) return;
     const activatorY = (e.activatorEvent as PointerEvent).clientY ?? 0;
     const finalY = activatorY + e.delta.y;
-    const slot = computeSnappedSlot(finalY, { top: e.over.rect.top, height: e.over.rect.height });
+    const slot = computeSnappedSlot(finalY, { top: e.over.rect.top, height: e.over.rect.height }, overData);
     const newDate = overData.dateStr;
     const newStartTime = formatMinuteOfDay(slot.startMin);
     const master = events.find((ev) => ev.id === dragData.eventId);
@@ -3214,14 +3279,18 @@ function MonthView({
 
 /** 1085 — Tagsspalte mit useDroppable, damit der ganze Bereich Drop-Target ist und die Pointer-Y-Berechnung über `over.rect` läuft. */
 function DroppableDayColumn({
-  dateStr, isToday, children, dragOverActive,
+  dateStr, isToday, children, dragOverActive, events, planHeight,
 }: {
   dateStr: string;
   isToday: boolean;
   children: React.ReactNode;
   dragOverActive: boolean;
+  /** 159b — gleiche Termin-Liste + Höhe wie DayRowStack, damit der Drop-Handler
+   * dieselbe Raster-Zeilen-Karte rekonstruieren kann (Snap = optische Zeile). */
+  events: CalendarEvent[];
+  planHeight: number;
 }) {
-  const { setNodeRef } = useDroppable({ id: `day-col:${dateStr}`, data: { dateStr } });
+  const { setNodeRef } = useDroppable({ id: `day-col:${dateStr}`, data: { dateStr, events, planHeight } });
   return (
     <div
       ref={setNodeRef}
@@ -3377,6 +3446,8 @@ function DaysView({
                 dateStr={ds}
                 isToday={ds === todayStr}
                 dragOverActive={dragOverDate === ds}
+                events={timed}
+                planHeight={stackH}
               >
                 <DayRowStack
                   events={timed}
