@@ -89,10 +89,12 @@ export function mapRoomGradientToCalendarColor(gradient: string | undefined): st
  * Funktion `null` zurück — RoomTasks ohne Fälligkeit sind laut Spec
  * absichtlich nicht im Kalender (nur in der „Aus Räumen"-Sektion).
  *
- * 1172b — bei `task.recurrence` reicht das Event den RRULE-String als
- * `rrule` durch; die Expansion auf alle Vorkommen im sichtbaren Bereich
- * übernimmt der bestehende `eventsMap`-Aggregator im `CalendarScreen`
- * (analog zu wiederkehrenden Kalender-Events).
+ * 1172b — wiederkehrende RoomTasks materialisieren immer nur ihr *nächstes*
+ * Vorkommen: `completeRoomTaskOccurrence` rückt `dueDate` erst beim Erledigen
+ * auf das nächste Datum vor (siehe `room-tasks.ts`). Es gibt also fachlich nie
+ * mehr als ein Vorkommen, deshalb wird `recurrence` bewusst NICHT als `rrule`
+ * durchgereicht — der Kalender zeigt die Task an genau ihrem aktuellen
+ * `dueDate`, nicht aufgefächert.
  */
 export function roomTaskToCalendarEvent(entry: AggregatedRoomTask): CalendarEvent | null {
   const { task, space } = entry;
@@ -105,7 +107,6 @@ export function roomTaskToCalendarEvent(entry: AggregatedRoomTask): CalendarEven
     duration: 'allday',
     reminder: 'none',
     color: mapRoomGradientToCalendarColor(space.color),
-    rrule: task.recurrence,
   };
 }
 
@@ -153,9 +154,10 @@ export function parseRoomTaskEventId(id: string): { spaceId: string; taskId: str
 
 /**
  * 1158f — Kind-RoomTask in einen virtuellen Eltern-Kalender-Event umsetzen.
- * Liefert `null` ohne `dueDate` (Spec-Vorgabe wie bei Eigenen). 1172b: das
- * `rrule`-Feld reist mit, damit der Eltern-Kalender wiederkehrende Kind-Tasks
- * an allen passenden Tagen zeigt — Expansion macht der `eventsMap`-Aggregator.
+ * Liefert `null` ohne `dueDate` (Spec-Vorgabe wie bei Eigenen). 1172b: wie bei
+ * den eigenen RoomTasks existiert fachlich immer nur das nächste Vorkommen
+ * (`dueDate` rückt erst beim Erledigen vor), daher wird `recurrence` bewusst
+ * nicht als `rrule` durchgereicht — keine Auffächerung.
  */
 export function childRoomTaskToCalendarEvent(
   entry: AggregatedChildRoomTask,
@@ -170,7 +172,6 @@ export function childRoomTaskToCalendarEvent(
     duration: 'allday',
     reminder: 'none',
     color: mapRoomGradientToCalendarColor(space.color),
-    rrule: task.recurrence,
   };
 }
 
