@@ -110,12 +110,10 @@ export interface CustomRole {
     createEvents: boolean;
     viewSettings: boolean;
     visibleSettingsSections: string[]; // e.g. ["appearance","tags","visibility","invite","chats","roles"]
-    manageCalendar: boolean;
     manageSchedule: boolean;
     reportAbsence: boolean;
     viewAbsenceDetails: boolean;
     manageBookingSlots: boolean;
-    sendPushToAll: boolean;
   };
 }
 

@@ -419,7 +419,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   const [showCreateRole, setShowCreateRole] = useState(false);
   const [newRoleName, setNewRoleName] = useState("");
   const [newRoleColor, setNewRoleColor] = useState("#3b82f6");
-  const [newRolePerms, setNewRolePerms] = useState<CustomRole["permissions"]>({ inviteMembers: false, removeMembers: false, manageChats: false, postNews: false, createEvents: false, viewSettings: false, visibleSettingsSections: [], manageCalendar: false, manageSchedule: false, reportAbsence: false, viewAbsenceDetails: false, manageBookingSlots: false, sendPushToAll: false });
+  const [newRolePerms, setNewRolePerms] = useState<CustomRole["permissions"]>({ inviteMembers: false, removeMembers: false, manageChats: false, postNews: false, createEvents: false, viewSettings: false, visibleSettingsSections: [], manageSchedule: false, reportAbsence: false, viewAbsenceDetails: false, manageBookingSlots: false });
   const [editingRoleId, setEditingRoleId] = useState<string | null>(null);
   const [editingChannelId, setEditingChannelId] = useState<string | null>(null);
   // 1173b: Confirmation-Dialog beim Kanal-Erstellen ohne eigene
@@ -3405,7 +3405,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     setNewRoleName(cr.name);
     setNewRoleColor(cr.color);
     // Defaults für Bestands-Rollen, die die neuen Permission-Flags noch nicht persistiert haben.
-    const defaults = { manageCalendar: false, manageSchedule: false, reportAbsence: false, viewAbsenceDetails: false, manageBookingSlots: false, sendPushToAll: false };
+    const defaults = { manageSchedule: false, reportAbsence: false, viewAbsenceDetails: false, manageBookingSlots: false };
     setNewRolePerms({ ...defaults, ...cr.permissions, visibleSettingsSections: [...(cr.permissions.visibleSettingsSections ?? [])] });
     setEditingRoleId(cr.id);
     setShowCreateRole(true);
@@ -5077,7 +5077,11 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
               const myRole = selectedSpace.members.find(m => m.aregolandId === identity?.aregolandId)?.role ?? "guest";
               const isFounderOrAdmin = myRole === "founder" || myRole === "admin";
               const overviewCustomRole = (selectedSpace.customRoles ?? []).find(cr => cr.name === myRole);
-              const canSeeAnySettings = isFounderOrAdmin || !!overviewCustomRole?.permissions.viewSettings;
+              // 181b: inviteMembers/manageChats schalten ihre Sektion in den
+              // Einstellungen frei (siehe canSeeSection), also muss die
+              // Einstellungen-Kachel auch für diese Rechte erreichbar sein.
+              const canSeeAnySettings = isFounderOrAdmin || !!overviewCustomRole?.permissions.viewSettings
+                || !!overviewCustomRole?.permissions.inviteMembers || !!overviewCustomRole?.permissions.manageChats;
               const canViewAbsence = isFounderOrAdmin || !!overviewCustomRole?.permissions.viewAbsenceDetails;
               // Aufgabe 1170c: Feature-Flags blenden die zugehörigen Kacheln aus.
               // `chats`/`members`/`settings`/`world` sind Pflicht-Funktionen
@@ -6544,6 +6548,10 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
             {activeTab === "members" && !spacePayMemberBlocked && (() => {
               const myRole = selectedSpace.members.find(m => m.aregolandId === identity?.aregolandId)?.role;
               const canManage = myRole === "founder" || myRole === "admin";
+              // 181b: removeMembers-Recht wird echt durchgesetzt — Custom-Rolle
+              // mit diesem Recht darf entfernen, neben Founder/Admin.
+              const myCustomRole = (selectedSpace.customRoles ?? []).find(cr => cr.name === myRole);
+              const canRemoveMembers = canManage || !!myCustomRole?.permissions.removeMembers;
 
               // Mitglieder mit joinedAt Fallback
               const membersWithDate = selectedSpace.members.map(m => ({
@@ -6588,7 +6596,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                 const guardianName = guardianMember
                   ? memberDisplayName(guardianMember, selectedSpace)
                   : (guardianEntry?.parentName ?? null);
-                const canRemove = canManage && !isMe && member.role !== "founder";
+                const canRemove = canRemoveMembers && !isMe && member.role !== "founder";
 
                 const preview = (
                   <div className="flex items-center gap-3 min-w-0">
@@ -7237,6 +7245,10 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
               // For custom roles: check if a specific section is visible
               const canSeeSection = (sectionId: string) => {
                 if (myRole === "founder" || myRole === "admin") return true;
+                // 181b: dedizierte Rechte schalten ihre Sektion frei, auch ohne
+                // viewSettings — macht inviteMembers/manageChats echt wirksam.
+                if (sectionId === "invite" && myCustomRole?.permissions.inviteMembers) return true;
+                if (sectionId === "chats" && myCustomRole?.permissions.manageChats) return true;
                 if (!myCustomRole?.permissions.viewSettings) return false;
                 return (myCustomRole.permissions.visibleSettingsSections ?? []).includes(sectionId);
               };
@@ -7963,7 +7975,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                           </div>
                           {/* Berechtigungen */}
                           <div className="space-y-1">
-                            {(["inviteMembers", "removeMembers", "manageChats", "postNews", "createEvents", "viewSettings", "manageCalendar", "manageSchedule", "reportAbsence", "viewAbsenceDetails", "manageBookingSlots", "sendPushToAll"] as const).map(perm => (
+                            {(["inviteMembers", "removeMembers", "manageChats", "postNews", "createEvents", "viewSettings", "manageSchedule", "reportAbsence", "viewAbsenceDetails", "manageBookingSlots"] as const).map(perm => (
                               <button key={perm}
                                 onClick={() => {
                                   setNewRolePerms(prev => {
@@ -8043,7 +8055,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                                 saveSettings({ ...selectedSpace, customRoles: [...(selectedSpace.customRoles ?? []), role] });
                               }
                               setNewRoleName(""); setNewRoleColor("#3b82f6");
-                              setNewRolePerms({ inviteMembers: false, removeMembers: false, manageChats: false, postNews: false, createEvents: false, viewSettings: false, visibleSettingsSections: [], manageCalendar: false, manageSchedule: false, reportAbsence: false, viewAbsenceDetails: false, manageBookingSlots: false, sendPushToAll: false });
+                              setNewRolePerms({ inviteMembers: false, removeMembers: false, manageChats: false, postNews: false, createEvents: false, viewSettings: false, visibleSettingsSections: [], manageSchedule: false, reportAbsence: false, viewAbsenceDetails: false, manageBookingSlots: false });
                               setShowCreateRole(false);
                               setEditingRoleId(null);
                             }}
