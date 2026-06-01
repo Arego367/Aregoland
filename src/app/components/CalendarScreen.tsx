@@ -177,12 +177,12 @@ const DEFAULT_BIRTHDAY_REMINDERS: BirthdayReminder[] = [
 // ── Helpers ──────────────────────────────────────────────────────────────────
 
 const COLORS = [
-  { id: "blue", bg: "bg-blue-600", dot: "bg-blue-400", ring: "ring-blue-500" },
-  { id: "purple", bg: "bg-purple-600", dot: "bg-purple-400", ring: "ring-purple-500" },
-  { id: "pink", bg: "bg-pink-600", dot: "bg-pink-400", ring: "ring-pink-500" },
-  { id: "green", bg: "bg-green-600", dot: "bg-green-400", ring: "ring-green-500" },
-  { id: "orange", bg: "bg-orange-600", dot: "bg-orange-400", ring: "ring-orange-500" },
-  { id: "teal", bg: "bg-teal-600", dot: "bg-teal-400", ring: "ring-teal-500" },
+  { id: "blue", bg: "bg-blue-600", dot: "bg-blue-400", ring: "ring-blue-500", nameKey: "calendar.colorBlue" },
+  { id: "purple", bg: "bg-purple-600", dot: "bg-purple-400", ring: "ring-purple-500", nameKey: "calendar.colorPurple" },
+  { id: "pink", bg: "bg-pink-600", dot: "bg-pink-400", ring: "ring-pink-500", nameKey: "calendar.colorPink" },
+  { id: "green", bg: "bg-green-600", dot: "bg-green-400", ring: "ring-green-500", nameKey: "calendar.colorGreen" },
+  { id: "orange", bg: "bg-orange-600", dot: "bg-orange-400", ring: "ring-orange-500", nameKey: "calendar.colorOrange" },
+  { id: "teal", bg: "bg-teal-600", dot: "bg-teal-400", ring: "ring-teal-500", nameKey: "calendar.colorTeal" },
 ];
 
 const DURATIONS: { value: CalendarEvent["duration"]; labelKey: string }[] = [
@@ -4249,7 +4249,10 @@ function EventFormModal({
             {COLORS.map((c) => (
               <button
                 key={c.id}
+                type="button"
                 onClick={() => setColor(c.id)}
+                aria-label={t(c.nameKey)}
+                aria-pressed={color === c.id}
                 className={`w-8 h-8 rounded-full ${c.bg} transition-all ${
                   color === c.id ? `ring-2 ${c.ring} ring-offset-2 ring-offset-gray-900 scale-110` : "opacity-60 hover:opacity-100"
                 }`}
@@ -4261,7 +4264,8 @@ function EventFormModal({
                 value={color.startsWith("#") ? color : "#3b82f6"}
                 onChange={(e) => setColor(e.target.value)}
                 className="w-8 h-8 rounded-full cursor-pointer border-0 p-0 bg-transparent [&::-webkit-color-swatch-wrapper]:p-0 [&::-webkit-color-swatch]:rounded-full [&::-webkit-color-swatch]:border-0"
-                title="Colorpicker"
+                aria-label={t('calendar.colorPickerTitle')}
+                title={t('calendar.colorPickerTitle')}
               />
               {color.startsWith("#") && (
                 <div className="absolute -top-1 -end-1 w-3 h-3 bg-blue-500 rounded-full border border-gray-900" />
@@ -5232,7 +5236,8 @@ function SortableBlockItem({
             <label className="text-xs text-gray-500 mb-1 block">{t('calendar.color', 'Farbe')}</label>
             <div className="flex items-center gap-2">
               {COLORS.map((c) => (
-                <button key={c.id} onClick={() => setEditColor(c.id)}
+                <button key={c.id} type="button" onClick={() => setEditColor(c.id)}
+                  aria-label={t(c.nameKey)} aria-pressed={editColor === c.id}
                   className={`w-7 h-7 rounded-full ${c.bg} transition-all ${
                     editColor === c.id ? `ring-2 ${c.ring} ring-offset-2 ring-offset-gray-900 scale-110` : "opacity-60 hover:opacity-100"
                   }`} />
@@ -5241,7 +5246,7 @@ function SortableBlockItem({
                 <input type="color" value={editColor.startsWith("#") ? editColor : "#3b82f6"}
                   onChange={(e) => setEditColor(e.target.value)}
                   className="w-7 h-7 rounded-full cursor-pointer border-0 p-0 bg-transparent [&::-webkit-color-swatch-wrapper]:p-0 [&::-webkit-color-swatch]:rounded-full [&::-webkit-color-swatch]:border-0"
-                  title="Colorpicker" />
+                  aria-label={t('calendar.colorPickerTitle')} title={t('calendar.colorPickerTitle')} />
                 {editColor.startsWith("#") && (
                   <div className="absolute -top-1 -end-1 w-2.5 h-2.5 bg-blue-500 rounded-full border border-gray-900" />
                 )}
@@ -5668,7 +5673,8 @@ export function TimeBlockEditor({
             <label className="text-xs text-gray-500 mb-1 block">{t('calendar.color', 'Farbe')}</label>
             <div className="flex items-center gap-2">
               {COLORS.map((c) => (
-                <button key={c.id} onClick={() => setAddColor(c.id)}
+                <button key={c.id} type="button" onClick={() => setAddColor(c.id)}
+                  aria-label={t(c.nameKey)} aria-pressed={addColor === c.id}
                   className={`w-7 h-7 rounded-full ${c.bg} transition-all ${
                     addColor === c.id ? `ring-2 ${c.ring} ring-offset-2 ring-offset-gray-900 scale-110` : "opacity-60 hover:opacity-100"
                   }`} />
@@ -5677,7 +5683,7 @@ export function TimeBlockEditor({
                 <input type="color" value={addColor.startsWith("#") ? addColor : "#3b82f6"}
                   onChange={(e) => setAddColor(e.target.value)}
                   className="w-7 h-7 rounded-full cursor-pointer border-0 p-0 bg-transparent [&::-webkit-color-swatch-wrapper]:p-0 [&::-webkit-color-swatch]:rounded-full [&::-webkit-color-swatch]:border-0"
-                  title="Colorpicker" />
+                  aria-label={t('calendar.colorPickerTitle')} title={t('calendar.colorPickerTitle')} />
                 {addColor.startsWith("#") && (
                   <div className="absolute -top-1 -end-1 w-2.5 h-2.5 bg-blue-500 rounded-full border border-gray-900" />
                 )}
@@ -6107,9 +6113,11 @@ function BirthdayInlineForm({
           {COLORS.map(c => (
             <button
               key={c.id}
+              type="button"
               onClick={() => setColor(c.id)}
               className={`w-9 h-9 rounded-full ${c.bg} transition-transform ${color === c.id ? `ring-2 ring-offset-2 ring-offset-gray-900 ${c.ring}` : 'hover:scale-110'}`}
-              aria-label={c.id}
+              aria-label={t(c.nameKey)}
+              aria-pressed={color === c.id}
             />
           ))}
           <div className="relative">
@@ -6118,6 +6126,8 @@ function BirthdayInlineForm({
               value={color.startsWith('#') ? color : '#ec4899'}
               onChange={(e) => setColor(e.target.value)}
               className="w-9 h-9 rounded-full cursor-pointer border-2 border-gray-700"
+              aria-label={t('calendar.colorPickerTitle')}
+              title={t('calendar.colorPickerTitle')}
             />
             {color.startsWith('#') && (
               <div className="absolute -top-1 -end-1 w-3 h-3 bg-blue-500 rounded-full border border-gray-900" />
