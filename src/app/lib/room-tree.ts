@@ -105,26 +105,52 @@ export interface RoomTreeNode<T extends RoomLike> {
  */
 export function buildRoomTree<T extends RoomLike>(rooms: T[]): RoomTreeNode<T>[] {
   const known = new Set(rooms.map(r => r.id));
-  const recurse = (parentId: string | null, depth: number, seen: Set<string>): RoomTreeNode<T>[] => {
-    const nodes: RoomTreeNode<T>[] = [];
-    for (const room of rooms) {
-      const effectiveParent =
-        room.parentRoomId && known.has(room.parentRoomId) && !seen.has(room.parentRoomId)
-          ? room.parentRoomId
-          : null;
-      if (effectiveParent !== parentId) continue;
-      if (seen.has(room.id)) continue;
-      const next = new Set(seen);
-      next.add(room.id);
-      nodes.push({
-        room,
-        depth,
-        children: recurse(room.id, depth + 1, next),
-      });
+  const byId = new Map(rooms.map(r => [r.id, r]));
+
+  // Effektiver Eltern-Raum: parentRoomId, sofern bekannt und der Raum nicht
+  // selbst auf einem Zyklus liegt (Aufstieg kehrt zu ihm zurück). Sonst null =
+  // Wurzel. So fallen unbekannte und zyklische Eltern-Verweise auf die Wurzel,
+  // und kein Raum geht verloren.
+  const effectiveParentId = (room: T): string | null => {
+    const parentId = room.parentRoomId;
+    if (!parentId || !known.has(parentId)) return null;
+    const seen = new Set<string>([room.id]);
+    let cursor: string | undefined = parentId;
+    while (cursor && known.has(cursor)) {
+      if (cursor === room.id) return null; // Raum liegt auf einem Zyklus → Wurzel
+      if (seen.has(cursor)) break; // Zyklus weiter oben, betrifft diesen Raum nicht
+      seen.add(cursor);
+      cursor = byId.get(cursor)!.parentRoomId;
     }
-    return nodes;
+    return parentId;
   };
-  return recurse(null, 0, new Set());
+
+  // Räume nach effektivem Eltern gruppieren — Eingabe-Reihenfolge bleibt erhalten.
+  const roots: T[] = [];
+  const childrenOf = new Map<string, T[]>();
+  for (const room of rooms) {
+    const parentId = effectiveParentId(room);
+    if (parentId === null) {
+      roots.push(room);
+    } else {
+      const list = childrenOf.get(parentId);
+      if (list) list.push(room);
+      else childrenOf.set(parentId, [room]);
+    }
+  }
+
+  const placed = new Set<string>();
+  const build = (room: T, depth: number): RoomTreeNode<T> => {
+    placed.add(room.id);
+    const children: RoomTreeNode<T>[] = [];
+    for (const child of childrenOf.get(room.id) ?? []) {
+      if (placed.has(child.id)) continue; // doppelte Aufnahme verhindern
+      children.push(build(child, depth + 1));
+    }
+    return { room, depth, children };
+  };
+
+  return roots.map(room => build(room, 0));
 }
 
 /**
