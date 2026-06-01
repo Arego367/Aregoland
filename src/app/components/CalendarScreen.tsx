@@ -6134,7 +6134,9 @@ function computeBirthdayAgeInfo(bd: CalendarBirthday): string | null {
   const now = new Date();
   const [mm, dd] = bd.date.split('-').map((s) => parseInt(s, 10));
   const thisYearDate = new Date(now.getFullYear(), mm - 1, dd);
-  const isFuture = thisYearDate >= new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  // Strikt `>`: am Geburtstag selbst ist er nicht mehr „in Zukunft", die Person
+  // hat heute Geburtstag und ist damit das neue Alter (§5.47).
+  const isFuture = thisYearDate > new Date(now.getFullYear(), now.getMonth(), now.getDate());
   const turnsNow = now.getFullYear() - bd.year;
   const currentAge = isFuture ? turnsNow - 1 : turnsNow;
   const nextAge = isFuture ? turnsNow : turnsNow + 1;
@@ -6189,11 +6191,21 @@ function BirthdayInlineForm({
 
   const handleSave = () => {
     if (!name.trim() || !dateStr) return;
-    const d = new Date(dateStr);
-    if (isNaN(d.getTime())) return;
-    const mm = String(d.getMonth() + 1).padStart(2, '0');
-    const dd = String(d.getDate()).padStart(2, '0');
-    const year = d.getFullYear();
+    // Den HTML-Date-Wert ("YYYY-MM-DD") direkt zerlegen statt über `new Date`
+    // (§5.47): ein reiner Datums-String gilt als UTC-Mitternacht und kippt in
+    // West-Zeitzonen beim lokalen Auslesen auf den Vortag. Gleiche Zerlege-Logik
+    // wie der Import-Pfad (parseBirthdayDE/birthdayToMMDD).
+    const parts = dateStr.split('-');
+    if (parts.length < 3) return;
+    const year = parseInt(parts[0], 10);
+    const month = parseInt(parts[1], 10);
+    const day = parseInt(parts[2], 10);
+    if (
+      isNaN(year) || isNaN(month) || isNaN(day) ||
+      month < 1 || month > 12 || day < 1 || day > 31
+    ) return;
+    const mm = String(month).padStart(2, '0');
+    const dd = String(day).padStart(2, '0');
     onSave({
       id: initial?.id ?? crypto.randomUUID(),
       name: name.trim(),
