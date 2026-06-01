@@ -159,6 +159,8 @@ import {
   canSeeChannel,
   isHighRole,
   getTemplate,
+  renameRoleInSpace,
+  removeRoleFromSpace,
 } from "@/app/lib/spaces-domain";
 import { AdaptiveSheet, DialogTitle, DialogClose } from "./ui/AppDialog";
 
@@ -7905,13 +7907,14 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                                   <Edit2 size={13} aria-hidden="true" />
                                 </button>
                                 <button onClick={() => {
-                                  // Rolle löschen + betroffene Mitglieder auf "guest" zurücksetzen
+                                  // Rolle löschen: betroffene Mitglieder auf "guest"
+                                  // zurücksetzen UND den Namen aus allen Kanal-
+                                  // Rollen-Listen (Haus + Räume) entfernen (181c),
+                                  // sonst bleiben tote Rollen-Namen als Leichen stehen.
+                                  const cleaned = removeRoleFromSpace(selectedSpace, cr.name);
                                   const updated = {
-                                    ...selectedSpace,
-                                    customRoles: (selectedSpace.customRoles ?? []).filter(r => r.id !== cr.id),
-                                    members: selectedSpace.members.map(m =>
-                                      m.role === (cr.name as SpaceRole) ? { ...m, role: "guest" as SpaceRole } : m
-                                    ),
+                                    ...cleaned,
+                                    customRoles: (cleaned.customRoles ?? []).filter(r => r.id !== cr.id),
                                   };
                                   saveSettings(updated);
                                 }} aria-label={t('common.delete')} className="p-1 text-gray-600 hover:text-red-400 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 rounded">
@@ -8014,10 +8017,20 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                               const perms = { ...newRolePerms, visibleSettingsSections: [...(newRolePerms.visibleSettingsSections ?? [])] };
                               if (!perms.viewSettings) perms.visibleSettingsSections = [];
                               if (editingRoleId) {
+                                const trimmedName = newRoleName.trim();
+                                const oldRole = (selectedSpace.customRoles ?? []).find(r => r.id === editingRoleId);
+                                // 181c: Custom-Rollen binden über den Namen
+                                // (member.role, channel.read/writeRoles,
+                                // room.channels[]). Bei Umbenennung alle diese
+                                // Referenzen mitziehen, sonst verwaisen die
+                                // Mitglieder still und verlieren ihre Rechte.
+                                const remapped = oldRole && oldRole.name !== trimmedName
+                                  ? renameRoleInSpace(selectedSpace, oldRole.name, trimmedName)
+                                  : selectedSpace;
                                 saveSettings({
-                                  ...selectedSpace,
-                                  customRoles: (selectedSpace.customRoles ?? []).map(r =>
-                                    r.id === editingRoleId ? { ...r, name: newRoleName.trim(), color: newRoleColor, permissions: perms } : r
+                                  ...remapped,
+                                  customRoles: (remapped.customRoles ?? []).map(r =>
+                                    r.id === editingRoleId ? { ...r, name: trimmedName, color: newRoleColor, permissions: perms } : r
                                   ),
                                 });
                               } else {

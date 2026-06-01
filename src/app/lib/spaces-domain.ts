@@ -627,6 +627,50 @@ export function canSeeChannel(
   return channel.readRoles.includes(role as SpaceRole);
 }
 
+// 181c: Custom-Rollen sind über ihren NAMEN an alles gebunden
+// (member.role, channel.readRoles/writeRoles, room.channels[].read/writeRoles),
+// nicht über ihre id. Wird eine Rolle umbenannt oder gelöscht, müssen alle
+// diese Referenzen mitgezogen werden — sonst verwaisen Mitglieder still und
+// in den Kanal-Listen bleiben tote Rollen-Namen stehen.
+
+/** Hilfsfunktion: ersetzt (oder entfernt bei `to === null`) einen Rollen-Namen
+ *  in einer Kanal-Rollen-Liste, ohne Duplikate zu erzeugen. */
+function remapRoleInList(list: (SpaceRole | string)[], from: string, to: string | null): (SpaceRole | string)[] {
+  const out: (SpaceRole | string)[] = [];
+  for (const r of list) {
+    const next = r === from ? to : r;
+    if (next !== null && !out.includes(next)) out.push(next);
+  }
+  return out;
+}
+
+function remapChannelRoles(ch: SpaceChannel, from: string, to: string | null): SpaceChannel {
+  return { ...ch, readRoles: remapRoleInList(ch.readRoles, from, to), writeRoles: remapRoleInList(ch.writeRoles, from, to) };
+}
+
+/** Benennt eine Custom-Rolle space-weit um: Mitglieder, Kanäle des Hauses und
+ *  Kanäle in allen (verschachtelten) Räumen tragen danach den neuen Namen. */
+export function renameRoleInSpace(space: Space, oldName: string, newName: string): Space {
+  if (oldName === newName) return space;
+  return {
+    ...space,
+    members: space.members.map(m => (m.role as string) === oldName ? { ...m, role: newName as SpaceRole } : m),
+    channels: space.channels.map(ch => remapChannelRoles(ch, oldName, newName)),
+    rooms: (space.rooms ?? []).map(rm => ({ ...rm, channels: rm.channels.map(ch => remapChannelRoles(ch, oldName, newName)) })),
+  };
+}
+
+/** Entfernt eine Custom-Rolle space-weit: betroffene Mitglieder fallen auf
+ *  „guest" zurück, der Name wird aus allen Kanal-Rollen-Listen gestrichen. */
+export function removeRoleFromSpace(space: Space, name: string): Space {
+  return {
+    ...space,
+    members: space.members.map(m => (m.role as string) === name ? { ...m, role: "guest" as SpaceRole } : m),
+    channels: space.channels.map(ch => remapChannelRoles(ch, name, null)),
+    rooms: (space.rooms ?? []).map(rm => ({ ...rm, channels: rm.channels.map(ch => remapChannelRoles(ch, name, null)) })),
+  };
+}
+
 export const BANNER_PRESETS = [
   "from-pink-600 to-rose-500", "from-blue-600 to-cyan-500", "from-orange-600 to-amber-500",
   "from-indigo-600 to-violet-500", "from-emerald-600 to-teal-500", "from-purple-600 to-fuchsia-500",
