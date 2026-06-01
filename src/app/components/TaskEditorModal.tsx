@@ -294,6 +294,11 @@ export default function TaskEditorModal({
   };
 
   const handleSave = () => {
+    // Eingeladene Aufgaben sind inhaltlich gesperrt — nur der Sender darf den
+    // Inhalt ändern (1108d, 5.41). Status pflegt der Empfänger über den eigenen
+    // Pfad (Haken/Snooze), nicht über diesen Editor. Guard verhindert, dass ein
+    // fremder Stand per LWW alle Mitglieder überschreibt (163b).
+    if (readOnly) return;
     const trimmed = title.trim();
     if (!trimmed) return;
     const recurrence = stateToRecurrence(effectiveRecurFreq, recurInterval);
@@ -319,12 +324,18 @@ export default function TaskEditorModal({
   };
 
   const handleKey = (e: React.KeyboardEvent) => {
-    if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) handleSave();
+    if (e.key === "Enter" && (e.metaKey || e.ctrlKey) && !readOnly) handleSave();
     if (e.key === "Escape") onClose();
   };
 
   const formBody = (
     <>
+        {readOnly && (
+          <div className="mb-4 flex items-start gap-2 px-4 py-3 rounded-xl bg-gray-800 border border-gray-700 text-sm text-gray-300">
+            <Lock size={16} className="mt-0.5 shrink-0 text-gray-400" aria-hidden="true" />
+            <span>{t("day.editorReadOnlyHint")}</span>
+          </div>
+        )}
         <label className="block">
           <span className="text-xs text-gray-500 font-bold mb-1 block">
             {t("day.editorTitle")}
@@ -335,7 +346,8 @@ export default function TaskEditorModal({
             onChange={(e) => setTitle(e.target.value)}
             placeholder={t("day.taskPlaceholder")}
             autoFocus={!inline}
-            className="w-full px-4 py-3 rounded-xl bg-gray-800 border border-gray-700 text-white placeholder-gray-500 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+            disabled={readOnly}
+            className="w-full px-4 py-3 rounded-xl bg-gray-800 border border-gray-700 text-white placeholder-gray-500 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:opacity-50 disabled:cursor-not-allowed"
           />
         </label>
 
@@ -347,7 +359,8 @@ export default function TaskEditorModal({
             type="date"
             value={dueDate}
             onChange={(e) => setDueDate(e.target.value)}
-            className="w-full px-4 py-3 rounded-xl bg-gray-800 border border-gray-700 text-white text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 [color-scheme:dark]"
+            disabled={readOnly}
+            className="w-full px-4 py-3 rounded-xl bg-gray-800 border border-gray-700 text-white text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 [color-scheme:dark] disabled:opacity-50 disabled:cursor-not-allowed"
           />
         </label>
 
@@ -358,7 +371,8 @@ export default function TaskEditorModal({
           <select
             value={listId}
             onChange={(e) => setListId(e.target.value)}
-            className="w-full px-4 py-3 rounded-xl bg-gray-800 border border-gray-700 text-white text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+            disabled={readOnly}
+            className="w-full px-4 py-3 rounded-xl bg-gray-800 border border-gray-700 text-white text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:opacity-50 disabled:cursor-not-allowed"
           >
             <option value="">{t("day.editorListNone")}</option>
             {lists.map((l) => (
@@ -378,7 +392,8 @@ export default function TaskEditorModal({
             onChange={(e) => setDescription(e.target.value)}
             placeholder={t("day.editorDescriptionPlaceholder")}
             rows={3}
-            className="w-full px-4 py-3 rounded-xl bg-gray-800 border border-gray-700 text-white placeholder-gray-500 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 resize-none"
+            disabled={readOnly}
+            className="w-full px-4 py-3 rounded-xl bg-gray-800 border border-gray-700 text-white placeholder-gray-500 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 resize-none disabled:opacity-50 disabled:cursor-not-allowed"
           />
         </label>
 
@@ -391,7 +406,8 @@ export default function TaskEditorModal({
             <button
               type="button"
               onClick={() => setColor("")}
-              className={`w-7 h-7 rounded-full border-2 border-dashed transition-all ${
+              disabled={readOnly}
+              className={`w-7 h-7 rounded-full border-2 border-dashed transition-all disabled:opacity-50 disabled:cursor-not-allowed ${
                 color === "" ? "border-white scale-110" : "border-gray-600 hover:border-gray-400"
               }`}
               aria-label={t("day.editorColorNone")}
@@ -402,7 +418,8 @@ export default function TaskEditorModal({
                 key={c.id}
                 type="button"
                 onClick={() => setColor(c.id)}
-                className={`w-7 h-7 rounded-full ${c.bg} transition-all ${
+                disabled={readOnly}
+                className={`w-7 h-7 rounded-full ${c.bg} transition-all disabled:cursor-not-allowed ${
                   color === c.id
                     ? `ring-2 ${c.ring} ring-offset-2 ring-offset-gray-900 scale-110`
                     : "opacity-60 hover:opacity-100"
@@ -414,7 +431,8 @@ export default function TaskEditorModal({
               type="color"
               value={color.startsWith("#") ? color : "#3b82f6"}
               onChange={(e) => setColor(e.target.value)}
-              className="w-7 h-7 rounded-full cursor-pointer border-0 p-0 bg-transparent [&::-webkit-color-swatch-wrapper]:p-0 [&::-webkit-color-swatch]:rounded-full [&::-webkit-color-swatch]:border-0"
+              disabled={readOnly}
+              className="w-7 h-7 rounded-full cursor-pointer border-0 p-0 bg-transparent [&::-webkit-color-swatch-wrapper]:p-0 [&::-webkit-color-swatch]:rounded-full [&::-webkit-color-swatch]:border-0 disabled:opacity-50 disabled:cursor-not-allowed"
               title={t("day.editorColorCustom")}
             />
           </div>
@@ -429,7 +447,7 @@ export default function TaskEditorModal({
             <select
               value={reminderPreset}
               onChange={(e) => setReminderPreset(e.target.value as ReminderPreset)}
-              disabled={!dueDate}
+              disabled={readOnly || !dueDate}
               className="flex-1 px-4 py-3 rounded-xl bg-gray-800 border border-gray-700 text-white text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:opacity-50"
             >
               <option value="none">{t("day.editorReminderNone")}</option>
@@ -447,7 +465,7 @@ export default function TaskEditorModal({
                 min={0}
                 value={reminderCustom}
                 onChange={(e) => setReminderCustom(parseInt(e.target.value, 10) || 0)}
-                disabled={!dueDate}
+                disabled={readOnly || !dueDate}
                 className="w-24 px-3 py-3 rounded-xl bg-gray-800 border border-gray-700 text-white text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:opacity-50"
                 title={t("day.editorReminderMinutes")}
               />
@@ -467,7 +485,7 @@ export default function TaskEditorModal({
             <select
               value={effectiveRecurFreq}
               onChange={(e) => setRecurFreq(e.target.value as RecurFreq)}
-              disabled={!canRecur}
+              disabled={readOnly || !canRecur}
               className="flex-1 px-4 py-3 rounded-xl bg-gray-800 border border-gray-700 text-white text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:opacity-50"
             >
               <option value="NONE">{t("day.editorRecurNone")}</option>
@@ -484,7 +502,8 @@ export default function TaskEditorModal({
                   min={1}
                   value={recurInterval}
                   onChange={(e) => setRecurInterval(parseInt(e.target.value, 10) || 1)}
-                  className="w-16 px-2 py-3 rounded-xl bg-gray-800 border border-gray-700 text-white text-sm text-center focus:outline-none focus:ring-2 focus:ring-blue-500"
+                  disabled={readOnly}
+                  className="w-16 px-2 py-3 rounded-xl bg-gray-800 border border-gray-700 text-white text-sm text-center focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:opacity-50 disabled:cursor-not-allowed"
                 />
               </div>
             )}
@@ -810,11 +829,13 @@ export default function TaskEditorModal({
           )}
           <div className="flex-1" />
           <Button variant="secondary" onClick={onClose} className="text-gray-300">
-            {t("day.editorCancel")}
+            {readOnly ? t("day.editorClose") : t("day.editorCancel")}
           </Button>
-          <Button onClick={handleSave} disabled={!title.trim()}>
-            {t("day.editorSave")}
-          </Button>
+          {!readOnly && (
+            <Button onClick={handleSave} disabled={!title.trim()}>
+              {t("day.editorSave")}
+            </Button>
+          )}
         </div>
     </>
   );

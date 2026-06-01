@@ -75,6 +75,10 @@ const TaskListEditorModal: FC<Props> = ({
   };
 
   const handleSave = () => {
+    // Eingeladene Listen sind inhaltlich gesperrt — nur der Sender ändert Titel
+    // und Mitglieder (1108d, 5.41). Guard verhindert fremdes Überschreiben per
+    // LWW-Broadcast (163b). Eigenen Item-Status pflegt der Empfänger separat.
+    if (readOnly) return;
     const trimmed = title.trim();
     if (!trimmed) return;
     onSave({
@@ -84,7 +88,7 @@ const TaskListEditorModal: FC<Props> = ({
   };
 
   const handleKey = (e: React.KeyboardEvent) => {
-    if (e.key === "Enter" && !showMemberPicker) handleSave();
+    if (e.key === "Enter" && !showMemberPicker && !readOnly) handleSave();
   };
 
   return (
@@ -106,6 +110,12 @@ const TaskListEditorModal: FC<Props> = ({
           </button>
         </div>
 
+        {readOnly && (
+          <div className="mb-4 flex items-start gap-2 px-4 py-3 rounded-xl bg-gray-800 border border-gray-700 text-sm text-gray-300">
+            <Lock size={16} className="mt-0.5 shrink-0 text-gray-400" aria-hidden="true" />
+            <span>{t("day.editorListReadOnlyHint")}</span>
+          </div>
+        )}
         <label className="block">
           <span className="text-xs text-gray-500 font-bold mb-1 block">
             {t("day.editorTitle")}
@@ -116,7 +126,8 @@ const TaskListEditorModal: FC<Props> = ({
             onChange={(e) => setTitle(e.target.value)}
             placeholder={t("day.listPlaceholder")}
             autoFocus
-            className="w-full px-4 py-3 rounded-xl bg-gray-800 border border-gray-700 text-white placeholder-gray-500 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+            disabled={readOnly}
+            className="w-full px-4 py-3 rounded-xl bg-gray-800 border border-gray-700 text-white placeholder-gray-500 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:opacity-50 disabled:cursor-not-allowed"
           />
         </label>
 
@@ -218,11 +229,13 @@ const TaskListEditorModal: FC<Props> = ({
           )}
           <div className="flex-1" />
           <Button variant="secondary" onClick={onClose} className="text-gray-300">
-            {t("day.editorCancel")}
+            {readOnly ? t("day.editorClose") : t("day.editorCancel")}
           </Button>
-          <Button onClick={handleSave} disabled={!title.trim()}>
-            {t("day.editorSave")}
-          </Button>
+          {!readOnly && (
+            <Button onClick={handleSave} disabled={!title.trim()}>
+              {t("day.editorSave")}
+            </Button>
+          )}
         </div>
       </div>
     </BottomSheet>

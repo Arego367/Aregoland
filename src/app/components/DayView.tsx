@@ -431,6 +431,11 @@ export default function DayView({
     const occ = parseTaskOccurrenceId(id);
     const targetId = occ ? occ.masterId : id;
     const existing = tasks.find((t) => t.id === targetId);
+    // Defense-in-depth (163b): eingeladene Aufgaben sind inhaltlich gesperrt.
+    // Der Editor blendet Speichern bei readOnly aus — falls dieser Pfad trotzdem
+    // erreicht wird, hier hart abbrechen, damit kein fremder Stand per LWW an
+    // alle Mitglieder broadcastet wird. Status pflegt der Empfänger separat.
+    if (existing?.invitedBy && existing.invitedBy !== myAregolandId) return;
     const memberIds = patch.invitedMemberIds ?? [];
     const previousIds = (existing?.invitedMembers ?? [])
       .filter((m) => m.aregolandId !== myAregolandId)
@@ -478,6 +483,11 @@ export default function DayView({
   };
 
   const handleUpdateList = (id: string, patch: TaskListEditorPatch) => {
+    // Defense-in-depth (163b): eingeladene Listen sind inhaltlich gesperrt — kein
+    // Titel-/Mitglieder-Broadcast durch einen Empfänger (LWW). Item-Status pflegt
+    // der Empfänger separat über broadcastListItemStatus.
+    const existingList = taskLists.find((l) => l.id === id);
+    if (existingList?.invitedBy && existingList.invitedBy !== myAregolandId) return;
     updateTaskList(id, { title: patch.title });
     const memberIds = patch.invitedMemberIds ?? [];
     if (memberIds.length > 0 && myAregolandId) {
