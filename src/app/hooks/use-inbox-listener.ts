@@ -19,6 +19,7 @@ import {
 import { isTauri as isAregolandDesktop, installDesktopRelayHandler } from "@/app/lib/tauri-bridge";
 import { fetchFounderDeletionStatus, removePendingRequest, sendSpaceSync, type SpaceSyncPayload } from "@/app/lib/spaces-api";
 import { loadTemplatesForSpace, replaceTemplates as replaceTaskTemplates } from "@/app/lib/room-task-templates";
+import { buildSyncPayload } from "@/app/lib/spaces-domain";
 import { SpaceVersionStore } from "@/app/lib/gossip";
 import { notifySpacesChanged } from "@/app/lib/spaces-events";
 import type { P2PManager } from "@/app/lib/p2p-manager";
@@ -771,6 +772,11 @@ export function useInboxListener(args: InboxListenerArgs) {
                   sp.members = [...(sp.members ?? []), { aregolandId: reqUserId, displayName: reqUserName, role: 'guest', joinedAt: new Date().toISOString() }];
                   localStorage.setItem('aregoland_spaces', JSON.stringify(spaces));
                   notifySpacesChanged();
+                  // 185c: Wie im Mitglieder-Tab (SpacesScreen) nach dem Annehmen den
+                  // vollständigen Space-Sync an den neuen Joiner senden — sonst bleibt
+                  // er im leeren Platzhalter aus der join_response-Nachricht hängen
+                  // (keine Kanäle/Räume/Mitglieder/Rollen).
+                  sendSpaceSync(reqUserId, buildSyncPayload(sp)).catch(() => {});
                 }
               } catch { /* ignore */ }
               setToast(null);
