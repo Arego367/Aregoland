@@ -3411,6 +3411,28 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     setShowCreateRole(true);
   };
 
+  // 181d: Rollennamen prüfen. Eine Custom-Rolle darf nicht wie eine der
+  // festen Rollen (founder/admin/guest) heißen — sonst greift an vielen
+  // Stellen myRole==="admin" als Vollzugriff. Und zwei Custom-Rollen mit
+  // gleichem Namen machen die namensbasierte Rechte-Zuordnung
+  // (member.role = cr.name) mehrdeutig. Liefert einen i18n-Fehlertext
+  // oder null, wenn der Name ok ist (leerer Name = null, Button ist eh aus).
+  const roleNameError = (() => {
+    const trimmed = newRoleName.trim();
+    if (!trimmed) return null;
+    const lower = trimmed.toLowerCase();
+    const reserved = [
+      "founder", "admin", "guest",
+      t('spaces.role_founder'), t('spaces.role_admin'), t('spaces.role_guest'),
+    ].map(s => s.toLowerCase());
+    if (reserved.includes(lower)) return t('spaces.roleNameReserved');
+    const dup = (selectedSpace?.customRoles ?? []).some(
+      r => r.id !== editingRoleId && r.name.trim().toLowerCase() === lower
+    );
+    if (dup) return t('spaces.roleNameDuplicate');
+    return null;
+  })();
+
   const handleTransferFounder = (toAregolandId: string) => {
     if (!selectedSpace || !identity) return;
     const updated = {
@@ -7935,7 +7957,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                               </div>
                             </div>
                             <div className="flex flex-wrap gap-1">
-                              {(["inviteMembers", "removeMembers", "manageChats", "postNews", "createEvents", "viewSettings"] as const).map(key => (
+                              {(["inviteMembers", "removeMembers", "manageChats", "postNews", "createEvents", "viewSettings", "manageSchedule", "reportAbsence", "viewAbsenceDetails", "manageBookingSlots"] as const).map(key => (
                                 <span key={key} className={`px-2 py-0.5 rounded-md text-[10px] font-medium ${cr.permissions[key] ? "bg-green-500/15 text-green-400" : "bg-gray-800 text-gray-600"}`}>
                                   {t(`spaces.perm_${key}`)}
                                 </span>
@@ -7971,8 +7993,12 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                             <input type="color" value={newRoleColor} onChange={e => setNewRoleColor(e.target.value)}
                               className="w-8 h-8 rounded-lg border border-gray-700 cursor-pointer bg-transparent" />
                             <input type="text" value={newRoleName} onChange={e => setNewRoleName(e.target.value)} placeholder={t('spaces.roleNamePlaceholder')} autoFocus
-                              className="flex-1 bg-gray-900/50 border border-gray-700 rounded-xl px-3 py-2.5 text-white text-sm placeholder-gray-600 focus:outline-none focus:border-blue-500 transition-all" />
+                              aria-invalid={!!roleNameError} aria-describedby={roleNameError ? "role-name-error" : undefined}
+                              className={`flex-1 bg-gray-900/50 border rounded-xl px-3 py-2.5 text-white text-sm placeholder-gray-600 focus:outline-none transition-all ${roleNameError ? "border-red-500 focus:border-red-500" : "border-gray-700 focus:border-blue-500"}`} />
                           </div>
+                          {roleNameError && (
+                            <p id="role-name-error" role="alert" className="text-[11px] text-red-400 leading-relaxed">{roleNameError}</p>
+                          )}
                           {/* Berechtigungen */}
                           <div className="space-y-1">
                             {(["inviteMembers", "removeMembers", "manageChats", "postNews", "createEvents", "viewSettings", "manageSchedule", "reportAbsence", "viewAbsenceDetails", "manageBookingSlots"] as const).map(perm => (
@@ -8025,7 +8051,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                           )}
                           <Button
                             onClick={() => {
-                              if (!newRoleName.trim() || !selectedSpace) return;
+                              if (!newRoleName.trim() || roleNameError || !selectedSpace) return;
                               const perms = { ...newRolePerms, visibleSettingsSections: [...(newRolePerms.visibleSettingsSections ?? [])] };
                               if (!perms.viewSettings) perms.visibleSettingsSections = [];
                               if (editingRoleId) {
@@ -8059,7 +8085,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                               setShowCreateRole(false);
                               setEditingRoleId(null);
                             }}
-                            disabled={!newRoleName.trim()}
+                            disabled={!newRoleName.trim() || !!roleNameError}
                             block
                           >
                             {editingRoleId ? t('spaces.editRole') : t('spaces.createRole')}

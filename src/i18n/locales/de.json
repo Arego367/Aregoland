@@ -2589,6 +2589,8 @@
     "rolesAndPermissions": "Rollen & Rechte",
     "createRole": "Rolle erstellen",
     "roleNamePlaceholder": "Rollenname eingeben",
+    "roleNameReserved": "Dieser Name ist für eine feste Rolle reserviert. Bitte wähle einen anderen.",
+    "roleNameDuplicate": "Eine Rolle mit diesem Namen gibt es schon. Bitte wähle einen anderen.",
     "perm_inviteMembers": "Mitglieder einladen",
     "perm_removeMembers": "Mitglieder entfernen",
     "perm_manageChats": "Chats verwalten",
