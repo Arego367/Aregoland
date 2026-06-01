@@ -1069,6 +1069,27 @@ function classifyConflict(a: CalendarEvent, b: CalendarEvent): ConflictKind {
   return 'fixed_vs_flexible';
 }
 
+// Auf welchem Event können Ablehnen/Alternative überhaupt etwas bewirken?
+// True, wenn das Event von jemand anderem organisiert wird (eingeladen)
+// oder eigener Termin mit mindestens einem anderen Eingeladenen ist.
+function isActionableTarget(ev: CalendarEvent, myAregolandId: string | undefined): boolean {
+  if (ev.organizerAregolandId && ev.organizerAregolandId !== myAregolandId) return true;
+  if (ev.invitees && ev.invitees.some((i) => i.aregolandId !== myAregolandId)) return true;
+  return false;
+}
+
+// Ziel für Ablehnen/Alternative: den eingeladenen/ablehnbaren Termin bevorzugen,
+// nicht den nach Uhrzeit späteren. Sind beide oder keiner aktionierbar, gilt der
+// frühere Default (flexiblen bevorzugen, sonst b).
+function pickConflictTarget(c: EventConflict, myAregolandId: string | undefined): CalendarEvent {
+  const aActionable = isActionableTarget(c.a, myAregolandId);
+  const bActionable = isActionableTarget(c.b, myAregolandId);
+  if (aActionable && !bActionable) return c.a;
+  if (bActionable && !aActionable) return c.b;
+  if (c.kind === 'fixed_vs_flexible') return eventPriority(c.a) === 'fixed' ? c.b : c.a;
+  return c.b;
+}
+
 // ── Component ────────────────────────────────────────────────────────────────
 
 type View = "month" | "days" | "alltag";
@@ -6682,6 +6703,7 @@ function ConflictModal({
   onClose: () => void;
 }) {
   const { t } = useTranslation();
+  const myAregolandId = loadIdentity()?.aregolandId;
   const [proposeFor, setProposeFor] = useState<{ key: string; ev: CalendarEvent } | null>(null);
   const [propDate, setPropDate] = useState("");
   const [propStart, setPropStart] = useState("");
@@ -6785,10 +6807,11 @@ function ConflictModal({
               : c.kind === 'fixed_vs_fixed' ? t('calendar.conflictAdviceFixedFixed')
               : c.kind === 'with_proposal' ? t('calendar.conflictAdviceWithProposal')
               : t('calendar.conflictAdviceFlexFlex');
-            const suggestedTarget: CalendarEvent =
-              c.kind === 'fixed_vs_flexible'
-                ? (eventPriority(c.a) === 'fixed' ? c.b : c.a)
-                : c.b;
+            const suggestedTarget: CalendarEvent = pickConflictTarget(c, myAregolandId);
+            // Ablehnen/Alternative nur anbieten, wenn das Ziel wirklich eine
+            // Aktion auslöst (eingeladener Termin oder eigener mit Eingeladenen).
+            // Sonst würden die Knöpfe nur still wegwischen.
+            const hasActionableTarget = isActionableTarget(suggestedTarget, myAregolandId);
             const proposeOpenFor = proposeFor?.key === c.key ? proposeFor.ev : null;
 
             return (
@@ -6814,20 +6837,24 @@ function ConflictModal({
                     >
                       {t('calendar.conflictActionAccept')}
                     </button>
-                    <Button
-                      size="sm"
-                      onClick={() => onDecline(c, suggestedTarget)}
-                      className="bg-rose-600/80 hover:bg-rose-500 focus-visible:ring-rose-500 text-xs font-bold"
-                    >
-                      {t('calendar.conflictActionDecline')}
-                    </Button>
-                    <Button
-                      size="sm"
-                      onClick={() => openPropose(c, suggestedTarget)}
-                      className="bg-blue-600/80 text-xs font-bold"
-                    >
-                      {t('calendar.conflictActionPropose')}
-                    </Button>
+                    {hasActionableTarget && (
+                      <Button
+                        size="sm"
+                        onClick={() => onDecline(c, suggestedTarget)}
+                        className="bg-rose-600/80 hover:bg-rose-500 focus-visible:ring-rose-500 text-xs font-bold"
+                      >
+                        {t('calendar.conflictActionDecline')}
+                      </Button>
+                    )}
+                    {hasActionableTarget && (
+                      <Button
+                        size="sm"
+                        onClick={() => openPropose(c, suggestedTarget)}
+                        className="bg-blue-600/80 text-xs font-bold"
+                      >
+                        {t('calendar.conflictActionPropose')}
+                      </Button>
+                    )}
                     <Button
                       variant="secondary"
                       size="sm"
