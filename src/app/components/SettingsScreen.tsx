@@ -390,7 +390,7 @@ function SoftBlocksSection({ t }: { t: (key: string, opts?: Record<string, unkno
     const softBlockAuth = { callerId: aregolandId, signingKey: getSigningKey(identity), publicKeyJwk: identity.publicKeyJwk };
     Promise.all([
       listSoftBlocks(aregolandId, softBlockAuth),
-      listSpaceBansForUser(aregolandId),
+      listSpaceBansForUser(aregolandId, softBlockAuth),
     ]).then(([softRes, banList]) => {
       if (cancelled) return;
       setBlocks(softRes.blocks);

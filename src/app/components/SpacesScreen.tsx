@@ -2493,7 +2493,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
       aregoland_id: targetId,
       reason: permanentBanReason.trim(),
       set_by: identity.aregolandId,
-    });
+    }, { callerId: identity.aregolandId, signingKey: getSigningKey(identity), publicKeyJwk: identity.publicKeyJwk });
     if (!ban) {
       onShowToast?.(t('spaces.permanentBanFailed'), 'info');
       return;
@@ -2509,7 +2509,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
 
   const handleRevokePermanentBan = async (report: SpaceReport, ban: SpaceBan) => {
     if (!identity) return;
-    const ok = await revokeSpaceBan(ban.id, identity.aregolandId);
+    const ok = await revokeSpaceBan(ban.id, identity.aregolandId, { callerId: identity.aregolandId, signingKey: getSigningKey(identity), publicKeyJwk: identity.publicKeyJwk });
     if (!ok) {
       onShowToast?.(t('spaces.permanentBanRevokeFailed'), 'info');
       return;

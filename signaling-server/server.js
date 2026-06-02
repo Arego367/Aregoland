@@ -6984,17 +6984,58 @@ const server = createServer(async (req, res) => {
   // auf und persistiert ihn parallel zur Aregoland-ID. Beim Beitritts-Check
   // schlägt findActiveSpaceBan sowohl direkt als auch über den Hash an, sodass
   // ein abgespaltenes Zweit-Profil derselben Person ebenfalls aus dem Raum
-  // ausgesperrt bleibt. Authoritation Setter = Founder/Admin (Client-Check
-  // analog zum Soft-Block-Pfad — Missbrauch ist über set_by im Audit sichtbar).
+  // ausgesperrt bleibt.
+  //
+  // Auth (Aufgabe 246b, Audit 6.71): identisch zum Soft-Block-Pfad (240b/B1/B2).
+  // Der Aufrufer weist sich kryptografisch aus — x-aregoland-id-Header ==
+  // set_by/revoked_by, plus ECDSA-P-256-Signatur über eine kanonische
+  // Zeichenkette mit Zeitstempel (Skew ±60 s), geprüft via
+  // verifyIdentityOwnership. Vorher war set_by ein frei wählbares Feld und die
+  // Endpoints völlig offen, sodass JEDER anonym fremde Nutzer aus jedem Haus
+  // dauerhaft sperren/freigeben oder die Bann-Listen abgreifen konnte. Eine
+  // echte Founder/Admin-Rollen-Prüfung kann der Server NICHT leisten — er führt
+  // bewusst kein Mitglieder-Roster (Server-weiß-wenig-Prinzip). Die Signatur
+  // bindet den Eintrag aber unfälschbar an eine echte Identität (belastbarer
+  // set_by-Audit-Trail, kein anonymer Massen-Missbrauch); die Founder/Admin-Gate
+  // bleibt im Client (canSetSpaceBan). Die volle Bann-Liste samt reason bekommt
+  // bei /space-bans-for-user nur der Betroffene selbst (callerId == aregoland_id).
 
   if (req.method === 'POST' && req.url === '/space-ban') {
     try {
+      const callerId = req.headers['x-aregoland-id'];
+      if (!callerId || typeof callerId !== 'string') {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'aregoland_id_header_required' }));
+        return;
+      }
       const body = await readBody(req);
       const parsed = JSON.parse(body || '{}');
-      const { space_id, aregoland_id, reason, set_by } = parsed;
+      const { space_id, aregoland_id, reason, set_by, signature, timestamp, set_by_public_key_jwk } = parsed;
       if (!space_id || !aregoland_id || !set_by) {
         res.writeHead(400, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'space_id, aregoland_id, set_by erforderlich' }));
+        return;
+      }
+      if (String(set_by) !== String(callerId)) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'set_by_mismatch' }));
+        return;
+      }
+      if (!signature || typeof timestamp !== 'number') {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'signature_required' }));
+        return;
+      }
+      if (!Number.isFinite(timestamp) || Math.abs(Date.now() - timestamp) > 60_000) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'timestamp_skew' }));
+        return;
+      }
+      const canonical = `space-ban-set|${callerId}|${space_id}|${aregoland_id}|${timestamp}`;
+      const sigOk = await verifyIdentityOwnership(String(callerId), String(signature), canonical, set_by_public_key_jwk);
+      if (!sigOk) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'invalid_signature' }));
         return;
       }
       // Doppel-Bann verhindern — gibt es schon einen aktiven Bann für diese
@@ -7054,6 +7095,12 @@ const server = createServer(async (req, res) => {
   // keinen eudi_hash. include_revoked=1 schließt widerrufene Einträge mit ein.
   if (req.method === 'GET' && req.url.startsWith('/space-bans-for-user')) {
     try {
+      const callerId = req.headers['x-aregoland-id'];
+      if (!callerId || typeof callerId !== 'string') {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'aregoland_id_header_required' }));
+        return;
+      }
       const url = new URL(req.url, 'http://x');
       const aregolandId = url.searchParams.get('aregoland_id');
       if (!aregolandId) {
@@ -7061,7 +7108,31 @@ const server = createServer(async (req, res) => {
         res.end(JSON.stringify({ error: 'aregoland_id erforderlich' }));
         return;
       }
-      const bans = listSpaceBansForUser(aregolandId);
+      const ts = Number(url.searchParams.get('ts'));
+      const sig = url.searchParams.get('sig');
+      if (!sig || !Number.isFinite(ts)) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'signature_required' }));
+        return;
+      }
+      if (Math.abs(Date.now() - ts) > 60_000) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'timestamp_skew' }));
+        return;
+      }
+      let callerPubkey = null;
+      const rawPubkey = url.searchParams.get('caller_pubkey');
+      if (rawPubkey) { try { callerPubkey = JSON.parse(rawPubkey); } catch {} }
+      const canonical = `space-bans-for-user|${callerId}|${aregolandId}|${ts}`;
+      const sigOk = await verifyIdentityOwnership(String(callerId), String(sig), canonical, callerPubkey);
+      if (!sigOk) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'invalid_signature' }));
+        return;
+      }
+      // Volle Bann-Liste (inkl. reason) nur an den Betroffenen selbst — die
+      // „Aktive Sperren"-Sektion in den Einstellungen. Sonst leere Liste.
+      const bans = String(callerId) === String(aregolandId) ? listSpaceBansForUser(aregolandId) : [];
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ bans }));
     } catch (err) {
@@ -7073,11 +7144,42 @@ const server = createServer(async (req, res) => {
   }
   if (req.method === 'GET' && req.url.startsWith('/space-bans')) {
     try {
+      const callerId = req.headers['x-aregoland-id'];
+      if (!callerId || typeof callerId !== 'string') {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'aregoland_id_header_required' }));
+        return;
+      }
       const url = new URL(req.url, 'http://x');
       const spaceId = url.searchParams.get('space_id');
       if (!spaceId) {
         res.writeHead(400, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'space_id erforderlich' }));
+        return;
+      }
+      const ts = Number(url.searchParams.get('ts'));
+      const sig = url.searchParams.get('sig');
+      if (!sig || !Number.isFinite(ts)) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'signature_required' }));
+        return;
+      }
+      if (Math.abs(Date.now() - ts) > 60_000) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'timestamp_skew' }));
+        return;
+      }
+      let callerPubkey = null;
+      const rawPubkey = url.searchParams.get('caller_pubkey');
+      if (rawPubkey) { try { callerPubkey = JSON.parse(rawPubkey); } catch {} }
+      // Authentifizierter Aufrufer (verhindert anonymes Abgreifen der Bann-Liste
+      // samt reason); die Founder/Admin-Rolle gated der Client (kein Roster
+      // server-seitig, Server-weiß-wenig-Prinzip — vgl. Soft-Block 240b/B2).
+      const canonical = `space-bans-list|${callerId}|${spaceId}|${ts}`;
+      const sigOk = await verifyIdentityOwnership(String(callerId), String(sig), canonical, callerPubkey);
+      if (!sigOk) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'invalid_signature' }));
         return;
       }
       const includeRevoked = url.searchParams.get('include_revoked') === '1';
@@ -7093,15 +7195,45 @@ const server = createServer(async (req, res) => {
   }
 
   // POST /space-ban/<id>/revoke — Widerruf eines Permanent-Banns.
+  // Auth wie POST /space-ban (246b): x-aregoland-id == revoked_by + Signatur.
   if (req.method === 'POST' && /^\/space-ban\/[^/]+\/revoke$/.test(req.url)) {
     try {
+      const callerId = req.headers['x-aregoland-id'];
+      if (!callerId || typeof callerId !== 'string') {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'aregoland_id_header_required' }));
+        return;
+      }
       const id = req.url.split('/')[2];
       const body = await readBody(req);
       const parsed = JSON.parse(body || '{}');
       const revokedBy = parsed.revoked_by;
+      const { signature, timestamp, revoked_by_public_key_jwk } = parsed;
       if (!revokedBy) {
         res.writeHead(400, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'revoked_by erforderlich' }));
+        return;
+      }
+      if (String(revokedBy) !== String(callerId)) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'revoked_by_mismatch' }));
+        return;
+      }
+      if (!signature || typeof timestamp !== 'number') {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'signature_required' }));
+        return;
+      }
+      if (!Number.isFinite(timestamp) || Math.abs(Date.now() - timestamp) > 60_000) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'timestamp_skew' }));
+        return;
+      }
+      const canonical = `space-ban-revoke|${callerId}|${id}|${timestamp}`;
+      const sigOk = await verifyIdentityOwnership(String(callerId), String(signature), canonical, revoked_by_public_key_jwk);
+      if (!sigOk) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'invalid_signature' }));
         return;
       }
       const rows = db.exec(
