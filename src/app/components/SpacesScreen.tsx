@@ -92,6 +92,7 @@ import {
 } from "@/app/lib/sender-keys";
 import {
   reconcileSpaceSenderKeys,
+  rotateSenderKeysForRevokedReaders,
   getOrCreateOwnSenderKey,
   distributeOwnSenderKey,
   rotateAndDistributeOwnSenderKey,
@@ -2193,6 +2194,20 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     updateSpace(updated);
     onShowToast?.(t('spaces.changeSaved'), "info");
 
+    // 182j: Verliert das Mitglied durch den Rollenwechsel die Lese-Berechtigung
+    // eines Kanals, rotiert das Hauptgerät dessen Sender-Key und verteilt ihn nur
+    // an die jetzt noch Berechtigten neu — sonst entschlüsselt es mit dem alten
+    // Schlüssel weiter. Aufwertungen (mehr Rechte) lösen nichts aus.
+    if (identity.isMainDevice) {
+      rotateSenderKeysForRevokedReaders({
+        myAregolandId: identity.aregolandId,
+        spaceId: updated.id,
+        before: { channels: selectedSpace.channels, members: selectedSpace.members },
+        after: { channels: updated.channels, members: updated.members },
+        isMainDevice: true,
+      }).catch(err => console.warn("[sender-keys] rotate after role change failed", err));
+    }
+
     // Toast an betroffenes Mitglied senden (via space_sync)
     if (aregolandId !== identity.aregolandId) {
       sendSpaceSync(aregolandId, buildSyncPayload(updated, aregolandId)).catch(() => {});
@@ -3740,6 +3755,17 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
       };
       updateSpace(updated);
       onShowToast?.(t('spaces.changeSaved'), "info");
+      // 182j: Wurde readRoles enger gesetzt und verliert dadurch ein Mitglied den
+      // Lese-Zugriff, rotiert das Hauptgerät den Sender-Key dieses Kanals.
+      if (identity?.isMainDevice) {
+        rotateSenderKeysForRevokedReaders({
+          myAregolandId: identity.aregolandId,
+          spaceId: updated.id,
+          before: { channels: selectedSpace.channels, members: selectedSpace.members },
+          after: { channels: updated.channels, members: updated.members },
+          isMainDevice: true,
+        }).catch(err => console.warn("[sender-keys] rotate after channel edit failed", err));
+      }
     } else {
       const channel: SpaceChannel = {
         id: `ch-${Date.now().toString(36)}`,
@@ -3885,6 +3911,17 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
       }),
     };
     updateSpace(updated);
+    // 182j: Die Gründer-Übergabe stuft den alten Gründer auf admin herab — verliert
+    // er dadurch Lese-Zugriff auf founder-only-Kanäle, rotieren deren Sender-Keys.
+    if (identity.isMainDevice) {
+      rotateSenderKeysForRevokedReaders({
+        myAregolandId: identity.aregolandId,
+        spaceId: updated.id,
+        before: { channels: selectedSpace.channels, members: selectedSpace.members },
+        after: { channels: updated.channels, members: updated.members },
+        isMainDevice: true,
+      }).catch(err => console.warn("[sender-keys] rotate after founder transfer failed", err));
+    }
     setTransferToMember(null);
   };
 
@@ -8599,6 +8636,19 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                                     customRoles: (cleaned.customRoles ?? []).filter(r => r.id !== cr.id),
                                   };
                                   saveSettings(updated);
+                                  // 182j: Rolle-Löschen stuft betroffene Mitglieder auf
+                                  // guest zurück und streicht den Rollen-Namen aus den
+                                  // Kanal-readRoles — beides entzieht Lese-Zugriff, also
+                                  // Sender-Keys der betroffenen Kanäle rotieren.
+                                  if (identity?.isMainDevice) {
+                                    rotateSenderKeysForRevokedReaders({
+                                      myAregolandId: identity.aregolandId,
+                                      spaceId: updated.id,
+                                      before: { channels: selectedSpace.channels, members: selectedSpace.members },
+                                      after: { channels: updated.channels, members: updated.members },
+                                      isMainDevice: true,
+                                    }).catch(err => console.warn("[sender-keys] rotate after role delete failed", err));
+                                  }
                                 }} aria-label={t('common.delete')} className="p-1 text-gray-600 hover:text-red-400 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 rounded">
                                   <Trash2 size={13} aria-hidden="true" />
                                 </button>

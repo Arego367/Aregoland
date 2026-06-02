@@ -257,6 +257,71 @@ export async function reconcileSpaceSenderKeys(args: {
 }
 
 /**
+ * 182j (Weg A, Teil 2): Rotation bei Rollen- oder Kanal-Rechte-Wechsel.
+ *
+ * Verliert ein Mitglied die Lese-Berechtigung eines Kanals — weil seine Rolle
+ * gewechselt wurde ODER `readRoles`/`excludedMemberIds` des Kanals enger gesetzt
+ * wurden — muss der Sender-Key dieses Kanals rotiert und nur noch an die jetzt
+ * Berechtigten verteilt werden. Sonst entschluesselt das verlorene Mitglied mit
+ * dem alten Schluessel weiter (das blosse Filtern kuenftiger Verteilungen aus
+ * Teil 1 reicht dafuer nicht).
+ *
+ * Verglichen wird der Leser-Satz pro Kanal VORHER/NACHHER (Mitglied-Rolle ×
+ * `readRoles` × `excludedMemberIds`, exakt `memberCanReadChannel`). Rotiert wird
+ * NUR fuer Kanaele, aus denen mindestens ein vormaliger Leser herausgefallen ist
+ * — wer nur MEHR Rechte bekommt (Rolle aufgewertet, Kanal weiter geoeffnet) oder
+ * ein reiner Umbenenn-/Sichtbarkeits-Edit loest keine Rotation aus. Globale/
+ * oeffentliche Kanaele haben immer den vollen Leser-Satz und rotieren hier nie.
+ * Neue Kanaele (ohne Vorher-Eintrag) koennen niemandem etwas entziehen → ueber-
+ * sprungen. Kein-Op wenn ich kein Hauptgeraet bin.
+ */
+export async function rotateSenderKeysForRevokedReaders(args: {
+  myAregolandId: string;
+  spaceId: string;
+  before: {
+    channels: SenderKeyChannel[];
+    members: { aregolandId: string; role: string }[];
+  };
+  after: {
+    channels: SenderKeyChannel[];
+    members: { aregolandId: string; role: string }[];
+  };
+  isMainDevice: boolean;
+}): Promise<void> {
+  if (!args.isMainDevice) return;
+  const readersOf = (
+    channel: SenderKeyChannel,
+    members: { aregolandId: string; role: string }[],
+  ): Set<string> =>
+    new Set(
+      members.filter(m => memberCanReadChannel(m, channel)).map(m => m.aregolandId),
+    );
+
+  const beforeById = new Map(args.before.channels.map(c => [c.id, c]));
+  const revokedChannels: SenderKeyChannel[] = [];
+  for (const ch of args.after.channels) {
+    const old = beforeById.get(ch.id);
+    if (!old) continue; // neuer Kanal: kann niemandem Zugriff entziehen
+    const beforeReaders = readersOf(old, args.before.members);
+    const afterReaders = readersOf(ch, args.after.members);
+    const revoked = [...beforeReaders].some(id => !afterReaders.has(id));
+    if (revoked) revokedChannels.push(ch);
+  }
+  if (revokedChannels.length === 0) return;
+
+  // Rotation + Verteilung erbt den readRoles-Filter aus Teil 1: der frische Key
+  // geht nur an die jetzt noch lese-berechtigten Mitglieder.
+  await reconcileSpaceSenderKeys({
+    myAregolandId: args.myAregolandId,
+    spaceId: args.spaceId,
+    channels: revokedChannels,
+    members: args.after.members,
+    isMainDevice: true,
+    rotate: true,
+  });
+}
+
+/**
  * Verarbeitet eine vom Server gepushte `space_sender_key_share`-WS-Nachricht.
  * Entschlüsselt das libsignal-Envelope und persistiert den empfangenen
  * Sender-Key. Tolerant gegenüber Duplikaten — Duplikat-Shares aus dem Inbox-
