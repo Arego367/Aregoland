@@ -1052,7 +1052,11 @@ function FromSpacesSection({
                       {t("spaces.roomTasks.actionAccept")}
                     </Button>
                   )}
-                  {(task.status === "open" || task.status === "in_progress") && (
+                  {/* Wie im Raum-Tab (RoomTaskManagerSection StatusActions): "Erledigt"
+                      erst nach "Annehmen" (in_progress) und nie bei Nachweis-Pflicht —
+                      bei proofRequired läuft der Abschluss über Nachweis-Upload +
+                      Verwalter-Akzeptanz, nicht über direktes Abhaken. */}
+                  {task.status === "in_progress" && !task.proofRequired && (
                     <Button
                       size="sm"
                       onClick={() => onStatusChange(space.id, task.id, "done")}
