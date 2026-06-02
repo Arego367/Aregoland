@@ -55,7 +55,7 @@ export default function ReportsTab({
   const seenReports = inbox.filter(r => isReportSeen(r.id));
   void reportSeenBump;
 
-  const findMember = (aid: string) => selectedSpace.members.find(m => m.aregolandId === aid);
+  const findMember = (aid: string | undefined) => aid ? selectedSpace.members.find(m => m.aregolandId === aid) : undefined;
   const formatTs = (iso: string) => {
     const d = new Date(iso);
     return d.toLocaleString("de-DE", { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" });

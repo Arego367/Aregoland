@@ -590,7 +590,28 @@ export function mergeSpacePosts(local: SpacePost[] | undefined, remote: SpacePos
   return Array.from(byId.values()).sort((a, b) => (b.createdAt ?? "").localeCompare(a.createdAt ?? ""));
 }
 
-export function buildSyncPayload(space: Space): SpaceSyncPayload {
+/**
+ * Aufgabe 238b: Meldungen (`SpaceReport`) sind vertraulich und gehören NUR den
+ * Mitgliedern mit der jeweiligen Ziel-Rolle (`targetRoleId`). Rollen-
+ * Zugehörigkeit ist exakt `member.role === roleId` (wie `memberHasRole` /
+ * `getTargetRoles` in SpacesScreen). Diese Funktion filtert eine Melde-Liste
+ * auf die, die der genannte Empfänger sehen darf — verwendet beim Senden
+ * (`buildSyncPayload`) UND beim Empfangen (Merge), damit die Roh-Daten (Melder,
+ * Vorschau, Notiz) gar nicht erst auf Geräten ohne die Rolle landen.
+ */
+export function filterReportsForRecipient(
+  reports: SpaceReport[] | undefined,
+  recipientId: string | undefined,
+  members: Pick<SpaceMember, "aregolandId" | "role">[] | undefined,
+): SpaceReport[] {
+  if (!reports || reports.length === 0) return [];
+  if (!recipientId) return [];
+  const recipientRole = (members ?? []).find(m => m.aregolandId === recipientId)?.role;
+  if (!recipientRole) return [];
+  return reports.filter(r => r.targetRoleId === recipientRole);
+}
+
+export function buildSyncPayload(space: Space, recipientId?: string): SpaceSyncPayload {
   const appearance = loadAppearance(space.id);
   const customEmojis = loadCustomEmojis(space.id).map(e => ({
     id: e.id,
@@ -633,7 +654,11 @@ export function buildSyncPayload(space: Space): SpaceSyncPayload {
     fsk: space.fsk ?? 18,
     // Aufgabe 1171b: Reports-Inbox des Raums. Lokaler „gesehen"-Status nicht
     // mitsenden — jeder Empfänger verwaltet seine eigene Sicht.
-    reports: space.reports ?? [],
+    // 238b: Meldungen sind vertraulich. NUR die Meldungen mitsenden, deren
+    // Ziel-Rolle der Empfänger trägt — sonst lägen die Roh-Daten (Melder,
+    // Vorschau, Notiz) auf den Geräten ALLER Mitglieder. Ohne `recipientId`
+    // (z.B. unbekannter Kontext) gehen sicherheitshalber keine Meldungen raus.
+    reports: filterReportsForRecipient(space.reports, recipientId, space.members),
     customEmojis: customEmojis.length > 0 ? customEmojis : undefined,
     // Aufgabe 1177: Aufgaben-Vorlagen mitschicken. Voll-Ersetzung beim
     // Empfänger über `versionMeta`-LWW (wie customEmojis).

@@ -778,7 +778,7 @@ export function useInboxListener(args: InboxListenerArgs) {
                   // vollständigen Space-Sync an den neuen Joiner senden — sonst bleibt
                   // er im leeren Platzhalter aus der join_response-Nachricht hängen
                   // (keine Kanäle/Räume/Mitglieder/Rollen).
-                  sendSpaceSync(reqUserId, buildSyncPayload(sp)).catch(() => {});
+                  sendSpaceSync(reqUserId, buildSyncPayload(sp, reqUserId)).catch(() => {});
                 }
               } catch { /* ignore */ }
               setToast(null);
@@ -954,6 +954,11 @@ export function useInboxListener(args: InboxListenerArgs) {
             if (idx >= 0 && msg.versionMeta && !SpaceVersionStore.shouldAccept(msg.space_id, msg.versionMeta)) {
               return;
             }
+            // 216b: Mitglieder mergen statt komplett ersetzen — eigener
+            // Spitzname/Schalter (6.42) bleibt erhalten, fremde Spitznamen
+            // kommen aus dem Sync. 238b: vor das Literal gezogen, damit der
+            // reports-Merge die eigene Rolle kennt.
+            const mergedMembers = mergeSpaceMembers(existing[idx]?.members, msg.members, identity?.aregolandId);
             const mergedSpace = {
               ...(idx >= 0 ? existing[idx] : {}),
               id: msg.space_id,
@@ -963,10 +968,7 @@ export function useInboxListener(args: InboxListenerArgs) {
               color: msg.color ?? existing[idx]?.color ?? 'from-purple-600 to-fuchsia-500',
               identityRule: msg.identityRule ?? 'nickname',
               founderId: msg.founderId ?? '',
-              // 216b: Mitglieder mergen statt komplett ersetzen — eigener
-              // Spitzname/Schalter (6.42) bleibt erhalten, fremde Spitznamen
-              // kommen aus dem Sync.
-              members: mergeSpaceMembers(existing[idx]?.members, msg.members, identity?.aregolandId),
+              members: mergedMembers,
               // Aufgabe 213b: Eingehende Posts mit den lokalen vereinigen statt
               // zu verwerfen — vorher gingen alle fremden Beiträge verloren.
               posts: mergeSpacePosts(existing[idx]?.posts, (msg as any).posts),
@@ -1001,11 +1003,17 @@ export function useInboxListener(args: InboxListenerArgs) {
               reports: (() => {
                 const local: any[] = existing[idx]?.reports ?? [];
                 const remote: any[] = msg.reports ?? [];
-                if (remote.length === 0) return local;
                 const byId = new Map<string, any>();
                 for (const r of local) byId.set(r.id, r);
                 for (const r of remote) if (!byId.has(r.id)) byId.set(r.id, r);
-                return Array.from(byId.values());
+                const union = Array.from(byId.values());
+                // 238b: Defense-in-depth — nur Meldungen behalten, deren Ziel-
+                // Rolle ICH (der Empfänger) trage. Ein alter/manipulierter Voll-
+                // Sync kann so keine fremden Meldungen auf meinem Gerät ablegen.
+                // Nur filtern, wenn die eigene Rolle bekannt ist — sonst Bestand
+                // unangetastet lassen statt zu leeren.
+                const myRole = identity?.aregolandId ? mergedMembers.find(m => m.aregolandId === identity.aregolandId)?.role : undefined;
+                return myRole ? union.filter((r: any) => r.targetRoleId === myRole) : union;
               })(),
               founderLastSeen: msg.founderLastSeen ?? existing[idx]?.founderLastSeen,
               heirOrder: msg.heirOrder ?? existing[idx]?.heirOrder ?? [],

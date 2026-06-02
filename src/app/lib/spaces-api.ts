@@ -440,7 +440,10 @@ export interface SpaceReport {
   type: 'message' | 'member';
   targetId: string;
   channelId?: string;
-  reporterId: string;
+  // 238b: Bei anonymer Meldung (`reporterAnonymous`) wird `reporterId` NICHT
+  // gesetzt — die echte Aregoland-ID des Melders darf den Melder-Vorgang nicht
+  // verlassen. Darum optional statt Pflichtfeld.
+  reporterId?: string;
   reporterAnonymous: boolean;
   targetRoleId: string;
   note?: string;

@@ -1893,7 +1893,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
           }
           for (const m of sp.members) {
             if (m.aregolandId !== myId) {
-              sendSpaceSync(m.aregolandId, buildSyncPayload(sp)).catch(() => {});
+              sendSpaceSync(m.aregolandId, buildSyncPayload(sp, m.aregolandId)).catch(() => {});
             }
           }
         }
@@ -2181,7 +2181,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
 
     // Toast an betroffenes Mitglied senden (via space_sync)
     if (aregolandId !== identity.aregolandId) {
-      sendSpaceSync(aregolandId, buildSyncPayload(updated)).catch(() => {});
+      sendSpaceSync(aregolandId, buildSyncPayload(updated, aregolandId)).catch(() => {});
     }
   };
 
@@ -2278,7 +2278,11 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
       type: reportSheet.type,
       targetId: reportSheet.targetId,
       channelId: reportSheet.channelId,
-      reporterId: identity.aregolandId,
+      // 238b: Bei anonymer Meldung die echte Aregoland-ID NICHT mitspeichern/
+      // -senden. Sonst reist sie im SpaceReport zum Empfänger und liegt dort
+      // (über Entwicklerwerkzeuge auslesbar) im localStorage — die UI blendet
+      // nur den Namen aus. undefined fällt bei JSON.stringify automatisch raus.
+      reporterId: reportAnonymous ? undefined : identity.aregolandId,
       reporterAnonymous: reportAnonymous,
       targetRoleId: reportTargetRole,
       note: reportNote.trim() || undefined,
@@ -2294,10 +2298,12 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     // anderen Raum-Stand haben, ziehen über die Gossip-Probe nach — wir pushen
     // hier nur einen direkten Hinweis, damit der Empfänger sofort eine Notif
     // sieht (siehe space_sync-Handler in App.tsx).
-    const payload = buildSyncPayload(updated);
+    // 238b: Payload pro Empfänger bauen — buildSyncPayload filtert die
+    // Meldungen auf die Ziel-Rolle des jeweiligen Empfängers, damit kein
+    // Mitglied fremde Meldungen erhält.
     const recipients = selectedSpace.members.filter(m => memberHasRole(m, reportTargetRole) && m.aregolandId !== identity.aregolandId);
     for (const r of recipients) {
-      sendSpaceSync(r.aregolandId, payload).catch(() => {});
+      sendSpaceSync(r.aregolandId, buildSyncPayload(updated, r.aregolandId)).catch(() => {});
     }
     setReportSheet(null);
     onShowToast?.(t("spaces.reportSentToast"), "info");
@@ -3157,7 +3163,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
         if (data.type === "space-version-sync-request" && data.spaceId === spaceId && identity && data.requesterId !== identity.aregolandId) {
           const sp = spaces.find(s => s.id === spaceId);
           if (sp) {
-            const payload = buildSyncPayload(sp);
+            const payload = buildSyncPayload(sp, data.requesterId);
             payload.versionMeta = SpaceVersionStore.get(spaceId);
             ws.send(JSON.stringify({ type: "space-version-sync", spaceId, payload, versionMeta: payload.versionMeta }));
           }
@@ -3171,6 +3177,10 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
           // Daten mergen
           const p = data.payload;
           const existing = spaces.find(s => s.id === spaceId);
+          // 216b: Mitglieder mergen statt komplett ersetzen — sonst löscht ein
+          // ankommender Sync den eigenen Spitzname/Schalter (6.42). 238b: vor das
+          // Literal gezogen, damit der reports-Merge die eigene Rolle kennt.
+          const mergedMembers = mergeSpaceMembers(existing?.members, p.members, identity?.aregolandId);
           const merged: Space = {
             ...(existing ?? {} as Space),
             id: spaceId,
@@ -3183,9 +3193,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
             // (sonst Klarnamen-Leck bei Mitgliedern ohne useNickname).
             identityRule: p.identityRule ?? existing?.identityRule ?? "nickname_only",
             founderId: p.founderId ?? "",
-            // 216b: Mitglieder mergen statt komplett ersetzen — sonst löscht ein
-            // ankommender Sync den eigenen Spitzname/Schalter (6.42).
-            members: mergeSpaceMembers(existing?.members, p.members, identity?.aregolandId),
+            members: mergedMembers,
             // Aufgabe 213b: Posts aus dem Meta-WS-Sync mit-übernehmen (Union),
             // statt nur die lokalen zu behalten.
             posts: mergeSpacePosts(existing?.posts, p.posts),
@@ -3209,10 +3217,16 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
             reports: (() => {
               const local = existing?.reports ?? [];
               const remote = (p.reports as typeof local | undefined) ?? [];
-              if (remote.length === 0) return local;
               const byId = new Map(local.map(r => [r.id, r]));
               for (const r of remote) if (!byId.has(r.id)) byId.set(r.id, r);
-              return Array.from(byId.values());
+              const union = Array.from(byId.values());
+              // 238b: Defense-in-depth — nur Meldungen behalten, deren Ziel-Rolle
+              // ICH (der Empfänger) trage. So kann auch ein alter/manipulierter
+              // Voll-Sync keine fremden Meldungen auf meinem Gerät ablegen. Nur
+              // filtern, wenn die eigene Rolle bekannt ist — sonst (Identität noch
+              // nicht geladen) den Bestand unangetastet lassen statt zu leeren.
+              const myRole = identity?.aregolandId ? mergedMembers.find(m => m.aregolandId === identity.aregolandId)?.role : undefined;
+              return myRole ? union.filter(r => r.targetRoleId === myRole) : union;
             })(),
             founderLastSeen: p.founderLastSeen ?? existing?.founderLastSeen,
             heirOrder: p.heirOrder ?? existing?.heirOrder ?? [],
@@ -5260,7 +5274,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
             ],
           };
           updateSpace(updated);
-          sendSpaceSync(contact.aregolandId, buildSyncPayload(updated)).catch(() => {});
+          sendSpaceSync(contact.aregolandId, buildSyncPayload(updated, contact.aregolandId)).catch(() => {});
           if (onShowToast) onShowToast(t('call.participantAdded', { name: contact.displayName }), 'info');
         }}
       />
@@ -5385,7 +5399,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                 updateSpace(updated);
                 for (const m of updated.members) {
                   if (m.aregolandId !== myId) {
-                    sendSpaceSync(m.aregolandId, buildSyncPayload(updated)).catch(() => {});
+                    sendSpaceSync(m.aregolandId, buildSyncPayload(updated, m.aregolandId)).catch(() => {});
                   }
                 }
                 onShowToast?.(t('spaces.heirAcceptedToast', { name: selectedSpace.name }), 'info');
@@ -7410,7 +7424,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                                     updateSpace(updatedSpace);
                                     setJoinRequests(prev => prev.filter(r => r.id !== req.id));
                                     // Vollständigen Space-Sync an neues Mitglied senden
-                                    sendSpaceSync(req.user_id, buildSyncPayload(updatedSpace)).catch(() => {});
+                                    sendSpaceSync(req.user_id, buildSyncPayload(updatedSpace, req.user_id)).catch(() => {});
                                   }
                                 }}
                                 aria-label="Annehmen"

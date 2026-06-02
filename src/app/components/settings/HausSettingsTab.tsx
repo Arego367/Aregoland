@@ -114,10 +114,11 @@ export default function HausSettingsTab({ onBack, onOpenProfile, onOpenQRCode, o
     if (updatedSpace && myId) {
       const myRole = updatedSpace.members.find(m => m.aregolandId === myId)?.role ?? "guest";
       SpaceVersionStore.increment(spaceId, myId, myRole);
-      const payload = buildSyncPayload(updatedSpace as unknown as Space);
+      // 238b: Payload pro Empfänger bauen, damit Meldungen nur an Mitglieder
+      // mit der jeweiligen Ziel-Rolle gehen (Filterung in buildSyncPayload).
       for (const m of updatedSpace.members) {
         if (m.aregolandId !== myId) {
-          sendSpaceSync(m.aregolandId, payload).catch(() => {});
+          sendSpaceSync(m.aregolandId, buildSyncPayload(updatedSpace as unknown as Space, m.aregolandId)).catch(() => {});
         }
       }
     }
