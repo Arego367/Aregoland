@@ -19,6 +19,7 @@ import type {
   TimeBlock,
 } from "@/app/types";
 import type { SubscribedEvent } from "@/app/lib/calendar-subscriptions";
+import { expandRecurrence } from "@/app/lib/rrule";
 
 const PRODID = "-//Aregoland//Kalender 1.0//DE";
 const CRLF = "\r\n";
@@ -229,7 +230,7 @@ export function generateIcs(input: IcsExportInput): string {
   if (input.contentTypes.has("events") && input.selectedLayerIds.has(PERSONAL_LAYER_ID)) {
     for (const ev of input.ownEvents) {
       if (!eventInRange(ev, input.rangeStart, input.rangeEnd)) continue;
-      lines.push(...buildEventVevent(ev, dtstamp));
+      lines.push(...buildEventVevent(ev, dtstamp, input.rangeStart, input.rangeEnd));
     }
   }
 
@@ -270,24 +271,53 @@ export function generateIcs(input: IcsExportInput): string {
   return lines.map(foldLine).join(CRLF) + CRLF;
 }
 
-function buildEventVevent(ev: CalendarEvent, dtstamp: string): string[] {
-  const shielded = ev.shielded === true;
-  const minutes = durationToMinutes(ev.duration, ev.customDurationMinutes);
+/** DTSTART/DTEND eines Events für ein konkretes Datum (Wand-Uhr, Floating Time). */
+function eventTimes(ev: CalendarEvent, date: string): { dtstart: string; dtend: string; isAllDay: boolean } {
   const isAllDay = ev.duration === "allday";
-
-  let dtstart: string;
-  let dtend: string;
   if (isAllDay) {
-    dtstart = dateBasic(ev.date);
-    dtend = dateBasic(addDays(ev.date, 1));
-  } else {
-    dtstart = dateTimeBasic(ev.date, ev.startTime);
-    const { time: endTime, dayOffset } = addMinutes(ev.startTime, minutes);
-    dtend = dateTimeBasic(dayOffset > 0 ? addDays(ev.date, dayOffset) : ev.date, endTime);
+    return { dtstart: dateBasic(date), dtend: dateBasic(addDays(date, 1)), isAllDay };
+  }
+  const minutes = durationToMinutes(ev.duration, ev.customDurationMinutes);
+  const dtstart = dateTimeBasic(date, ev.startTime);
+  const { time: endTime, dayOffset } = addMinutes(ev.startTime, minutes);
+  const dtend = dateTimeBasic(dayOffset > 0 ? addDays(date, dayOffset) : date, endTime);
+  return { dtstart, dtend, isAllDay };
+}
+
+function buildEventVevent(
+  ev: CalendarEvent,
+  dtstamp: string,
+  rangeStart: string,
+  rangeEnd: string,
+): string[] {
+  const shielded = ev.shielded === true;
+  const baseUid = ev.id.startsWith("ics:") ? ev.id.slice(4) : `${ev.id}@aregoland`;
+
+  // Abgeschirmte wiederkehrende Termine (Aufgabe 166, Aras-Entscheidung): der
+  // Empfänger der .ics-Datei darf NUR sehen, dass eine Zeit belegt ist — niemals
+  // das WANN/den Takt. Deshalb wird die Serie KEINE RRULE/EXDATE mitschreiben,
+  // sondern im Export-Fenster [rangeStart, rangeEnd] in einzelne, anonyme
+  // Belegt-Blöcke aufgelöst (jede Instanz ein eigener VEVENT, ohne Titel/Ort/
+  // Notiz). expandRecurrence respektiert exdates und kappt unendliche Serien am
+  // rangeEnd, sodass kein Muster und kein Enddatum nach außen dringt.
+  if (shielded && ev.rrule) {
+    const occurrences = expandRecurrence(ev.date, ev.rrule, rangeStart, rangeEnd, ev.exdates);
+    const out: string[] = [];
+    for (const occ of occurrences) {
+      const { dtstart, dtend, isAllDay } = eventTimes(ev, occ);
+      out.push(...buildVEvent({
+        uid: `${baseUid.replace(/@aregoland$/, "")}-${dateBasic(occ)}@aregoland`,
+        dtstart,
+        dtend,
+        isDate: isAllDay,
+      }, dtstamp));
+    }
+    return out;
   }
 
+  const { dtstart, dtend, isAllDay } = eventTimes(ev, ev.date);
   return buildVEvent({
-    uid: ev.id.startsWith("ics:") ? ev.id.slice(4) : `${ev.id}@aregoland`,
+    uid: baseUid,
     dtstart,
     dtend,
     isDate: isAllDay,
