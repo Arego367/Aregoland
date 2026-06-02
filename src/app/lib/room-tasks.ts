@@ -207,8 +207,26 @@ export function removeRoomTask(spaceId: string, taskId: string): void {
 }
 
 /**
+ * Stabile Serialisierung mit sortierten Schlüsseln — unabhängig von der
+ * Schlüssel-Reihenfolge (lokal gebautes vs. vom Draht geparstes Objekt liefern
+ * denselben String). Nur für den LWW-Gleichstands-Tiebreak in `upsertRoomTask`.
+ */
+function canonicalJson(value: unknown): string {
+  if (value === null || typeof value !== 'object') return JSON.stringify(value) ?? 'null';
+  if (Array.isArray(value)) return `[${value.map(canonicalJson).join(',')}]`;
+  const obj = value as Record<string, unknown>;
+  const keys = Object.keys(obj).filter((k) => obj[k] !== undefined).sort();
+  return `{${keys.map((k) => `${JSON.stringify(k)}:${canonicalJson(obj[k])}`).join(',')}}`;
+}
+
+/**
  * Empfangs-Pfad: einkommende RoomTask aus dem Räume-Sync per LWW (`updatedAt`)
  * in den lokalen Topf mergen. Wenn lokal neuer → ignorieren.
+ *
+ * Bei exakt gleichem `updatedAt` (gleiche Millisekunde, zwei parallele Editoren)
+ * entscheidet ein deterministischer Tiebreak über die kanonische Serialisierung:
+ * die lexikografisch größere Version gewinnt. So konvergieren alle Peers auf
+ * dieselbe Version — egal in welcher Reihenfolge die Pakete ankommen.
  */
 export function upsertRoomTask(spaceId: string, incoming: RoomTask): RoomTask {
   const all = loadRoomTasks(spaceId);
@@ -219,7 +237,12 @@ export function upsertRoomTask(spaceId: string, incoming: RoomTask): RoomTask {
     return incoming;
   }
   const local = all[idx];
-  if ((incoming.updatedAt ?? '') < (local.updatedAt ?? '')) return local;
+  const incomingUpdatedAt = incoming.updatedAt ?? '';
+  const localUpdatedAt = local.updatedAt ?? '';
+  if (incomingUpdatedAt < localUpdatedAt) return local;
+  if (incomingUpdatedAt === localUpdatedAt && canonicalJson(incoming) <= canonicalJson(local)) {
+    return local;
+  }
   all[idx] = incoming;
   saveRoomTasks(spaceId, all);
   return incoming;
@@ -302,6 +325,22 @@ export function createAllowed(spaceId: string, userId: string): boolean {
   const me = (space.members ?? []).find((m) => m.aregolandId === userId);
   if (!me) return false;
   return me.role === 'founder' || me.role === 'admin';
+}
+
+/**
+ * Empfangs-Härtung (205b/Befund 3): Ist `userId` Mitglied (oder Gründer) von
+ * `spaceId`? Der Empfangspfad nimmt eingehende Raum-Aufgaben/Kommentare nur an,
+ * wenn ich selbst Mitglied des angegebenen Raums bin — sonst könnte jeder
+ * 1:1-Kontakt gefälschte Aufgaben für fremde Räume in meine Sicht einschleusen.
+ * Da Mitgliedschaft lokales Beitreten voraussetzt (Raum liegt dann lokal vor),
+ * passieren legitime Aufgaben die Prüfung; unbekannte/fremde Räume werden
+ * abgewiesen.
+ */
+export function isRoomMember(spaceId: string, userId: string): boolean {
+  const space = loadSpace(spaceId);
+  if (!space) return false;
+  if (space.founderId === userId) return true;
+  return (space.members ?? []).some((m) => m.aregolandId === userId);
 }
 
 /**

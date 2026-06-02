@@ -20,7 +20,9 @@ import {
   upsertRoomTask,
   applyRemoveRoomTask,
   applyReceivedComment,
+  isRoomMember,
 } from '@/app/lib/room-tasks';
+import { loadIdentity } from '@/app/auth/identity';
 
 // ── Pending-Outbox pro Room ─────────────────────────────────────────────────
 
@@ -105,14 +107,28 @@ export function listRoomTaskPendingRooms(): string[] {
 
 // ── Apply-Helper (Empfänger-Seite) ──────────────────────────────────────────
 
+/**
+ * Empfangs-Härtung (205b/Befund 3): nur annehmen, wenn ich selbst Mitglied des
+ * angegebenen Raums bin. Verhindert, dass ein 1:1-Kontakt über die Pair-Room
+ * gefälschte Raum-Aufgaben/Kommentare für fremde Räume einschleust.
+ */
+function acceptedForSpace(spaceId: string): boolean {
+  const me = loadIdentity();
+  if (!me) return false;
+  return isRoomMember(spaceId, me.aregolandId);
+}
+
 export function handleRoomTaskUpsert(msg: RoomTaskUpsertMessage): void {
+  if (!acceptedForSpace(msg.spaceId)) return;
   upsertRoomTask(msg.spaceId, msg.task);
 }
 
 export function handleRoomTaskRemove(msg: RoomTaskRemoveMessage): void {
+  if (!acceptedForSpace(msg.spaceId)) return;
   applyRemoveRoomTask(msg.spaceId, msg.taskId);
 }
 
 export function handleRoomTaskComment(msg: RoomTaskCommentMessage): void {
+  if (!acceptedForSpace(msg.spaceId)) return;
   applyReceivedComment(msg.spaceId, msg.comment);
 }

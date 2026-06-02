@@ -316,6 +316,10 @@ export function useCalendarSyncOutbox(opts: {
       for (const peerId of detail.recipientAregolandIds) {
         if (peerId === myAregolandId) continue;
         const roomId = deriveRoomId(myAregolandId, peerId);
+        // Verbindung aktiv aufbauen (idempotent), damit die Aufgabe auch
+        // Mitglieder erreicht, mit denen (noch) kein 1:1-Chat offen ist. Bei
+        // offline-Peer flusht das gepufferte Paket beim `connected`-Status.
+        manager.connect(roomId);
         const sent = await manager.sendRoomTaskUpsert(roomId, detail.msg);
         if (!sent) {
           addRoomTaskPending(roomId, {
@@ -337,6 +341,7 @@ export function useCalendarSyncOutbox(opts: {
       for (const peerId of detail.recipientAregolandIds) {
         if (peerId === myAregolandId) continue;
         const roomId = deriveRoomId(myAregolandId, peerId);
+        manager.connect(roomId);
         const sent = await manager.sendRoomTaskRemove(roomId, detail.msg);
         if (!sent) {
           addRoomTaskPending(roomId, {
@@ -358,6 +363,7 @@ export function useCalendarSyncOutbox(opts: {
       for (const peerId of detail.recipientAregolandIds) {
         if (peerId === myAregolandId) continue;
         const roomId = deriveRoomId(myAregolandId, peerId);
+        manager.connect(roomId);
         const sent = await manager.sendRoomTaskComment(roomId, detail.msg);
         if (!sent) {
           addRoomTaskPending(roomId, {
