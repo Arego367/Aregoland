@@ -682,13 +682,23 @@ export async function setSpaceAutoRenew(spaceId: string, gruenderId: string, aut
 
 // ── FSK-Freischaltung ───────────────────────────────────────────────────────
 
+// Aufgabe 199d (Audit 6.22): Einlösen und Heartbeat der FSK-Freischaltung
+// verlangen jetzt einen Gründer-Nachweis — sonst konnte jeder, der eine space_id
+// kennt, eine fremde FSK-Freischaltung beliebig am Leben halten und damit den
+// Auto-Cleanup nach 30 Tagen aushebeln. Der Gründer signiert eine kanonische
+// Zeichenkette; der Server bindet die gruender_id beim Einlösen und prüft sie
+// beim Heartbeat (gleiche Mechanik wie register-space, siehe SpaceOwnerAuth).
+
 /** Freischaltcode einlösen — gibt FSK-Stufe zurück oder null */
-export async function redeemFskCode(spaceId: string, code: string): Promise<{ fsk_stufe: number } | null> {
+export async function redeemFskCode(spaceId: string, code: string, gruenderId: string, auth: SpaceOwnerAuth): Promise<{ fsk_stufe: number } | null> {
   try {
+    const timestamp = Date.now();
+    const canonical = `fsk-redeem|${spaceId}|${gruenderId}|${timestamp}`;
+    const signature = await signData(auth.signingKey, canonical);
     const res = await fetch(`${BASE}/fsk/redeem`, {
       method: 'POST',
       headers: JSON_HEADERS,
-      body: JSON.stringify({ space_id: spaceId, code }),
+      body: JSON.stringify({ space_id: spaceId, code, gruender_id: gruenderId, signature, timestamp, gruender_public_key_jwk: auth.publicKeyJwk }),
     });
     if (!res.ok) return null;
     return await res.json();
@@ -698,12 +708,15 @@ export async function redeemFskCode(spaceId: string, code: string): Promise<{ fs
 }
 
 /** FSK-Heartbeat senden (Client prüft alle 7 Tage; Server-Ablauffrist sind 30 Tage). */
-export async function sendFskHeartbeat(spaceId: string): Promise<boolean> {
+export async function sendFskHeartbeat(spaceId: string, gruenderId: string, auth: SpaceOwnerAuth): Promise<boolean> {
   try {
+    const timestamp = Date.now();
+    const canonical = `fsk-heartbeat|${spaceId}|${gruenderId}|${timestamp}`;
+    const signature = await signData(auth.signingKey, canonical);
     const res = await fetch(`${BASE}/fsk/heartbeat`, {
       method: 'POST',
       headers: JSON_HEADERS,
-      body: JSON.stringify({ space_id: spaceId }),
+      body: JSON.stringify({ space_id: spaceId, gruender_id: gruenderId, signature, timestamp, gruender_public_key_jwk: auth.publicKeyJwk }),
     });
     return res.ok;
   } catch {
@@ -715,13 +728,13 @@ const FSK_HEARTBEAT_KEY = 'aregoland_fsk_heartbeats';
 const FSK_HEARTBEAT_INTERVAL_MS = 7 * 24 * 60 * 60 * 1000; // alle 7 Tage prüfen
 
 /** Prüft ob ein FSK-Heartbeat fällig ist und sendet ihn ggf. */
-export async function maybeFskHeartbeat(spaceId: string): Promise<void> {
+export async function maybeFskHeartbeat(spaceId: string, gruenderId: string, auth: SpaceOwnerAuth): Promise<void> {
   const map: Record<string, string> = (() => {
     try { return JSON.parse(localStorage.getItem(FSK_HEARTBEAT_KEY) ?? '{}'); } catch { return {}; }
   })();
   const last = map[spaceId];
   if (last && Date.now() - new Date(last).getTime() < FSK_HEARTBEAT_INTERVAL_MS) return;
-  const ok = await sendFskHeartbeat(spaceId);
+  const ok = await sendFskHeartbeat(spaceId, gruenderId, auth);
   if (ok) {
     map[spaceId] = new Date().toISOString();
     localStorage.setItem(FSK_HEARTBEAT_KEY, JSON.stringify(map));

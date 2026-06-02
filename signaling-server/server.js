@@ -336,6 +336,14 @@ async function initDb() {
       letzter_heartbeat TEXT NOT NULL
     )
   `);
+  // Aufgabe 199d (Audit 6.22): FSK-Freischaltung an den Gründer binden. Vorher
+  // hatte fsk_approved_spaces keinen Eigentümer — POST /fsk/heartbeat nahm jede
+  // bekannte space_id an, sodass ein Fremder eine FSK-Freischaltung beliebig am
+  // Leben halten konnte (Auto-Cleanup nach 30 Tagen ausgehebelt). gruender_id
+  // wird beim Einlösen (/fsk/redeem) signiert gesetzt und beim Heartbeat geprüft.
+  // Alt-Zeilen (vor 199d eingelöst) haben NULL → erster gültig signierter
+  // Heartbeat bindet den Gründer (Trust-on-first-use).
+  try { db.run(`ALTER TABLE fsk_approved_spaces ADD COLUMN gruender_id TEXT DEFAULT NULL`); } catch {}
   // child_links Tabelle entfernt — Verwalter-Info jetzt direkt in user_auth
   db.run(`
     CREATE TABLE IF NOT EXISTS user_auth (
@@ -18009,13 +18017,39 @@ const server = createServer(async (req, res) => {
   }
 
   // ── POST /fsk/redeem — Freischaltcode einlösen ─────────────────────────────
+  //
+  // Aufgabe 199d (Audit 6.22): Das Einlösen bindet die FSK-Freischaltung an den
+  // Gründer. Der Absender muss beweisen, dass er die `gruender_id` ist (ECDSA-
+  // Signatur über `fsk-redeem|<space_id>|<gruender_id>|<ts>`, ±5 min gegen
+  // Replay, geprüft via verifyIdentityOwnership — Verzeichnis-Schlüssel ODER
+  // selbst-zertifizierender Public-Key, deckt Kind-Gründer ohne Verzeichnis-
+  // Eintrag ab). Die gespeicherte `gruender_id` ist danach die Wahrheit, gegen
+  // die der Heartbeat prüft, damit kein Fremder die Freischaltung am Leben hält.
   if (req.method === 'POST' && req.url === '/fsk/redeem') {
     try {
       const body = await readBody(req);
-      const { space_id, code } = JSON.parse(body);
-      if (!space_id || !code) {
+      const { space_id, code, gruender_id, signature, timestamp, gruender_public_key_jwk } = JSON.parse(body);
+      if (!space_id || !code || !gruender_id) {
         res.writeHead(400, cors);
-        res.end(JSON.stringify({ error: 'space_id und code erforderlich' }));
+        res.end(JSON.stringify({ error: 'space_id, code und gruender_id erforderlich' }));
+        return;
+      }
+      // Eigentümer-Nachweis (199d): der Absender muss die gruender_id sein.
+      if (!signature || typeof timestamp !== 'number' || !Number.isFinite(timestamp)) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'signature_required' }));
+        return;
+      }
+      if (Math.abs(Date.now() - timestamp) > 5 * 60 * 1000) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'timestamp_skew' }));
+        return;
+      }
+      const redeemCanonical = `fsk-redeem|${space_id}|${gruender_id}|${timestamp}`;
+      const redeemJwk = gruender_public_key_jwk && typeof gruender_public_key_jwk === 'object' ? gruender_public_key_jwk : null;
+      if (!(await verifyIdentityOwnership(gruender_id, signature, redeemCanonical, redeemJwk))) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'invalid_signature' }));
         return;
       }
       const rows = db.exec(`SELECT fsk_stufe, code_gueltig_bis, code_eingeloest FROM fsk_approved_spaces WHERE space_id = ? AND freischaltcode = ?`, [space_id, code]);
@@ -18036,7 +18070,7 @@ const server = createServer(async (req, res) => {
         return;
       }
       const now = new Date().toISOString();
-      db.run(`UPDATE fsk_approved_spaces SET code_eingeloest = 1, letzter_heartbeat = ? WHERE space_id = ? AND freischaltcode = ?`, [now, space_id, code]);
+      db.run(`UPDATE fsk_approved_spaces SET code_eingeloest = 1, letzter_heartbeat = ?, gruender_id = ? WHERE space_id = ? AND freischaltcode = ?`, [now, gruender_id, space_id, code]);
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ ok: true, fsk_stufe }));
     } catch {
@@ -18046,21 +18080,60 @@ const server = createServer(async (req, res) => {
   }
 
   // ── POST /fsk/heartbeat — FSK-Heartbeat (alle 30 Tage) ────────────────────
+  //
+  // Aufgabe 199d (Audit 6.22): Eigentümer-Nachweis. Vorher nahm der Endpoint
+  // jede bekannte space_id ungeprüft an — wer eine space_id kannte, konnte eine
+  // FSK-Freischaltung beliebig am Leben halten und so den Auto-Cleanup nach 30
+  // Tagen Inaktivität aushebeln (bei einem Kinderschutz-System sicherheits-
+  // relevant). Jetzt MUSS der Absender beweisen, dass er der eingetragene
+  // Gründer ist: ECDSA-Signatur über `fsk-heartbeat|<space_id>|<gruender_id>|<ts>`
+  // (±5 min gegen Replay, verifyIdentityOwnership), und die gruender_id muss mit
+  // der beim Einlösen gespeicherten übereinstimmen. Alt-Zeilen (vor 199d
+  // eingelöst, gruender_id NULL) werden vom ersten gültig signierten Heartbeat
+  // gebunden (Trust-on-first-use) — danach gilt der reguläre Abgleich.
   if (req.method === 'POST' && req.url === '/fsk/heartbeat') {
     try {
       const body = await readBody(req);
-      const { space_id } = JSON.parse(body);
-      if (!space_id) {
-        res.writeHead(400); res.end(); return;
+      const { space_id, gruender_id, signature, timestamp, gruender_public_key_jwk } = JSON.parse(body);
+      if (!space_id || !gruender_id) {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'space_id und gruender_id erforderlich' }));
+        return;
       }
-      const rows = db.exec(`SELECT code_eingeloest FROM fsk_approved_spaces WHERE space_id = ?`, [space_id]);
+      // Eigentümer-Nachweis (199d): der Absender muss die gruender_id sein.
+      if (!signature || typeof timestamp !== 'number' || !Number.isFinite(timestamp)) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'signature_required' }));
+        return;
+      }
+      if (Math.abs(Date.now() - timestamp) > 5 * 60 * 1000) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'timestamp_skew' }));
+        return;
+      }
+      const heartbeatCanonical = `fsk-heartbeat|${space_id}|${gruender_id}|${timestamp}`;
+      const heartbeatJwk = gruender_public_key_jwk && typeof gruender_public_key_jwk === 'object' ? gruender_public_key_jwk : null;
+      if (!(await verifyIdentityOwnership(gruender_id, signature, heartbeatCanonical, heartbeatJwk))) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'invalid_signature' }));
+        return;
+      }
+      const rows = db.exec(`SELECT code_eingeloest, gruender_id FROM fsk_approved_spaces WHERE space_id = ?`, [space_id]);
       if (!rows.length || !rows[0].values.length || !rows[0].values[0][0]) {
         res.writeHead(404, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'not_approved' }));
         return;
       }
+      // Nur der eingetragene Gründer darf heartbeaten. Alt-Zeilen ohne gruender_id
+      // (vor 199d eingelöst) werden hier einmalig gebunden.
+      const storedGruenderId = rows[0].values[0][1];
+      if (storedGruenderId && storedGruenderId !== gruender_id) {
+        res.writeHead(403, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'nicht der Gründer dieses Raums' }));
+        return;
+      }
       const now = new Date().toISOString();
-      db.run(`UPDATE fsk_approved_spaces SET letzter_heartbeat = ? WHERE space_id = ?`, [now, space_id]);
+      db.run(`UPDATE fsk_approved_spaces SET letzter_heartbeat = ?, gruender_id = ? WHERE space_id = ?`, [now, gruender_id, space_id]);
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ ok: true }));
     } catch {

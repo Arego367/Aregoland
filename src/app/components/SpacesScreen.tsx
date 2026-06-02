@@ -1531,7 +1531,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     if (!selectedSpace || !identity) return;
     if (selectedSpace.founderId !== identity.aregolandId) return;
     if (selectedSpace.fsk < 18) {
-      maybeFskHeartbeat(selectedSpace.id);
+      maybeFskHeartbeat(selectedSpace.id, identity.aregolandId, { signingKey: getSigningKey(identity), publicKeyJwk: identity.publicKeyJwk });
     }
   }, [selectedSpace?.id, selectedSpace?.fsk]);
 
@@ -9181,7 +9181,8 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                                 <button
                                   disabled={!fskFreischaltcode.trim()}
                                   onClick={async () => {
-                                    const result = await redeemFskCode(selectedSpace.id, fskFreischaltcode.trim());
+                                    if (!identity) return;
+                                    const result = await redeemFskCode(selectedSpace.id, fskFreischaltcode.trim(), identity.aregolandId, { signingKey: getSigningKey(identity), publicKeyJwk: identity.publicKeyJwk });
                                     if (result) {
                                       const updated = { ...selectedSpace, fsk: result.fsk_stufe as FskLevel };
                                       updateSpace(updated);
