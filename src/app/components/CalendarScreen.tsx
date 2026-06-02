@@ -1796,9 +1796,14 @@ export default function CalendarScreen({
     if (!me) return;
     const guardians = getVerwalter();
     if (guardians.length === 0) return;
+    // 154i — alle Vorschläge eines Absendens teilen sich eine groupId, damit
+    // die Kind-Seite mehrfache Annahmen (zwei Verwalter) auf einen Termin
+    // bündeln kann.
+    const proposalGroupId = generateId();
     for (const guardianId of guardians) {
       const proposal: CalendarProposal = {
         proposalId: generateId(),
+        proposalGroupId,
         childAregolandId: me.aregolandId,
         childName: me.displayName,
         parentAregolandId: guardianId,
@@ -1883,8 +1888,19 @@ export default function CalendarScreen({
       // use-p2p-handlers.ts flushPendingCalendar). Nur 'pending' verarbeiten.
       if (!entry || entry.status !== 'pending') return;
       if (detail.approved) {
+        // 154i — Variante A: ein Vorschlag = ein Termin. Hat schon ein anderer
+        // Verwalter aus demselben Absenden (gleiche proposalGroupId) angenommen,
+        // erzeugt diese zweite Annahme KEINEN zweiten Termin — der Vorschlag
+        // gilt als erledigt, der zweite Verwalter sieht nur den bestehenden
+        // Termin. (Alt-Einträge ohne groupId: kein Bündeln, Verhalten wie bisher.)
+        const siblingApproved = entry.proposalGroupId
+          ? outbox.some((o) =>
+              o.proposalGroupId === entry.proposalGroupId &&
+              o.proposalId !== entry.proposalId &&
+              o.status === 'approved')
+          : false;
         const me = loadIdentity();
-        if (me) {
+        if (me && !siblingApproved) {
           const newEvent = stampUpdatedAt<CalendarEvent>({
             id: generateId(),
             title: entry.title,

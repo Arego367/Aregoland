@@ -14,6 +14,16 @@ export type ProposalStatus = "pending" | "approved" | "declined";
 
 export interface CalendarProposal {
   proposalId: string;
+  /**
+   * Gemeinsame Kennung aller Vorschläge aus EINEM Absenden (1190 / 154i).
+   * Ein Kind mit mehreren Verwaltern erzeugt pro Verwalter einen eigenen
+   * Vorschlag (eigene proposalId), aber alle teilen sich diese groupId.
+   * Damit kann die Kind-Seite mehrfache Annahmen desselben Vorschlags auf
+   * EINEN Termin bündeln (Variante A: erster Verwalter, der annimmt, zählt;
+   * weitere Annahmen erzeugen keinen zweiten Termin). Optional, damit
+   * Alt-Einträge ohne groupId weiter funktionieren.
+   */
+  proposalGroupId?: string;
   childAregolandId: string;
   childName?: string;
   parentAregolandId: string;
