@@ -8394,7 +8394,6 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
 
                       {/* ── Benutzerdefinierte Rollen ── */}
                       {(selectedSpace.customRoles ?? []).map(cr => {
-                        const SECTION_IDS = ["appearance", "tags", "visibility", "invite", "chats", "roles", "emoji"] as const;
                         return (
                           <div key={cr.id} className="bg-gray-800/50 rounded-xl border border-gray-700/50 p-3">
                             <div className="flex items-center justify-between mb-2">
