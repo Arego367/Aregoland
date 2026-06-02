@@ -364,16 +364,20 @@ export function internalSaveSettings(settings: WorldSettings): boolean {
 
 // ── Wrapper für Aufruf aus der UI (mit Auto-Stamp) ───────────────────────────
 
-export function saveFilter(filter: WorldFilter): void {
-  internalSaveFilter({ ...filter, updatedAt: nowIso() });
+export function saveFilter(filter: WorldFilter): WorldFilter {
+  const stamped = { ...filter, updatedAt: nowIso() };
+  internalSaveFilter(stamped);
+  return stamped;
 }
 
 export function removeFilter(filterId: string): void {
   internalRemoveFilter(filterId);
 }
 
-export function saveList(list: WorldList): void {
-  internalSaveList({ ...list, updatedAt: nowIso() });
+export function saveList(list: WorldList): WorldList {
+  const stamped = { ...list, updatedAt: nowIso() };
+  internalSaveList(stamped);
+  return stamped;
 }
 
 export function removeList(listId: string): void {

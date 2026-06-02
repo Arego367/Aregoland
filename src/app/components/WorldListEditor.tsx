@@ -50,8 +50,8 @@ export default function WorldListEditor({
       ...draft,
       name: draft.name.trim() || t("world.listDefaultName"),
     };
-    saveList(trimmed);
-    broadcastListUpsert(trimmed, isNew ? "add" : "update");
+    const saved = saveList(trimmed);
+    broadcastListUpsert(saved, isNew ? "add" : "update");
     onClose();
   };
 

@@ -73,8 +73,8 @@ export default function WorldFilterEditor({
         .map((k) => k.trim())
         .filter((k) => k.length > 0),
     };
-    saveFilter(trimmed);
-    broadcastFilterUpsert(trimmed, isNew ? "add" : "update");
+    const saved = saveFilter(trimmed);
+    broadcastFilterUpsert(saved, isNew ? "add" : "update");
     onClose();
   };
 
