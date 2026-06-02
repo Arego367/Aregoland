@@ -19,6 +19,7 @@ import {
   listFilters,
   listLists,
   loadWorldSettings,
+  saveSettings,
 } from "@/app/lib/world-storage";
 import { MODULE_COLORS } from "@/app/lib/module-colors";
 import { iconFromKey, WORLD_GRADIENTS } from "@/app/lib/world-ui";
@@ -81,6 +82,21 @@ export default function WorldScreen({
     };
   }, []);
 
+  // Zeigt das Start-Ziel auf eine gelöschte Entität, springt die Übersicht hier
+  // einmalig zurück und bereinigt `startEntityId` dauerhaft — sonst läuft Welt
+  // bei jedem Öffnen erneut auf den toten Eintrag und fällt zurück.
+  useEffect(() => {
+    if (sub.kind !== "content") return;
+    const exists =
+      filters.some((f) => f.id === sub.entityId) ||
+      lists.some((l) => l.id === sub.entityId);
+    if (exists) return;
+    if (loadWorldSettings().startEntityId === sub.entityId) {
+      saveSettings({ startEntityId: undefined });
+    }
+    setSub({ kind: "overview" });
+  }, [sub, filters, lists]);
+
   const forLaterList = useMemo(() => lists.find((l) => l.builtin === "forLater"), [lists]);
   const myHousesList = useMemo(() => lists.find((l) => l.builtin === "myHouses"), [lists]);
   const customLists = useMemo(() => lists.filter((l) => !l.builtin), [lists]);
@@ -99,8 +115,8 @@ export default function WorldScreen({
       null;
 
     if (!entity) {
-      // Entität gelöscht — zurück zur Übersicht
-      setSub({ kind: "overview" });
+      // Entität gelöscht — der Effect oben setzt `sub` zurück und bereinigt das
+      // Start-Ziel. Bis dahin nichts rendern (kein WorldContentView mit null).
       return null;
     }
 

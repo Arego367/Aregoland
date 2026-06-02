@@ -19,7 +19,6 @@ import type {
 
 interface WorldSettingsTabProps {
   onBack: () => void;
-  t: (key: string, opts?: Record<string, unknown>) => string;
   onOpenProfile: () => void;
   onOpenQRCode: () => void;
   onOpenSettings: () => void;

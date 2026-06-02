@@ -395,13 +395,21 @@ export function unmarkSeen(itemId: string): void {
 
 export function saveSettings(patch: Partial<WorldSettings>): void {
   const current = loadWorldSettings();
+  // `internalSaveSettings` verwirft per `>=` jede Speicherung mit gleichem oder
+  // älterem Zeitstempel (Last-Write-Wins für Sync). Zwei lokale Speicherungen in
+  // derselben Millisekunde hätten denselben `nowIso()` — die zweite fiele still
+  // weg. Darum den Stempel strikt über den aktuellen anheben, falls die Uhr nicht
+  // weitergesprungen ist.
+  const now = nowIso();
+  const updatedAt =
+    ts(now) > ts(current.updatedAt) ? now : new Date(ts(current.updatedAt) + 1).toISOString();
   internalSaveSettings({
     displayMode: patch.displayMode ?? current.displayMode,
     // `'startEntityId' in patch` unterscheidet "Schlüssel nicht im Patch" von
     // "Schlüssel mit explizitem undefined" — letzteres ist der Reset auf Default
     // ("Aus — zeige erst die Auswahl") und muss erhalten bleiben.
     startEntityId: "startEntityId" in patch ? patch.startEntityId : current.startEntityId,
-    updatedAt: nowIso(),
+    updatedAt,
   });
 }
 
