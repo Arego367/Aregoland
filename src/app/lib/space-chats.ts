@@ -387,21 +387,34 @@ export async function decryptSpaceChatMessage(
  * Verschluesselt eine Channel-Nachricht als MLS-Application-Message
  * (RFC 9420 §6). Wird verwendet, wenn der Raum auf MLS gelockt ist
  * (`encryptionProtocol === 'mls'`) und das eigene Geraet einen lokalen
- * Group-State fuer den Raum hat. Wenn kein State da ist, faellt die Funktion
- * auf die Originalnachricht zurueck — Sender-Keys-Pfad und Plaintext-
- * Fallback bleiben erhalten.
+ * Group-State fuer den Raum hat.
+ *
+ * Fail-closed (204d): Hat dieses Geraet KEINEN Group-State fuer den Raum,
+ * wirft die Funktion `MlsNoGroupStateError` statt die Klartext-Nachricht
+ * zurueckzugeben. In einem als verschluesselt markierten Raum darf nie
+ * Klartext ueber den Relay gehen — der Aufrufer blockiert das Senden und
+ * warnt sichtbar.
  *
  * Liefert die Wire-Form mit gesetztem `mls`-Feld; `text` und sensible Felder
  * werden wie bei der Sender-Keys-Verschluesselung entfernt (`type` bleibt
  * fuer UI-Vorab-Rendering).
  */
+export class MlsNoGroupStateError extends Error {
+  constructor(spaceId: string) {
+    super(`no local MLS group state for space ${spaceId}`);
+    this.name = "MlsNoGroupStateError";
+  }
+}
+
 export async function encryptSpaceChatMessageMls(args: {
   msg: SpaceChatMessage;
   spaceId: string;
   deviceId: number;
 }): Promise<SpaceChatMessage> {
   const mls = await import("./mls");
-  if (!(await mls.hasGroupForSpace(args.spaceId, args.deviceId))) return args.msg;
+  if (!(await mls.hasGroupForSpace(args.spaceId, args.deviceId))) {
+    throw new MlsNoGroupStateError(args.spaceId);
+  }
   const payload = extractPayload(args.msg);
   const { messageBytes, epoch } = await mls.encryptApplicationMessage({
     spaceId: args.spaceId,

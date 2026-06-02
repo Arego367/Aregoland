@@ -2543,6 +2543,7 @@
     "channelEncrypted": "Ende-zu-Ende-verschlüsselt",
     "channelPlaintext": "Plaintext",
     "channelPlaintextWarning": "Plaintext — Sender-Keys werden noch verteilt",
+    "mlsEncryptBlocked": "Nachricht nicht gesendet. Die sichere Verschlüsselung für diesen Raum ist auf diesem Gerät noch nicht bereit — deine Nachricht wird nicht unverschlüsselt verschickt. Versuch es gleich nochmal.",
     "noMessagesYet": "Noch keine Nachrichten. Schreib die erste!",
     "chatInputPlaceholder": "Nachricht schreiben...",
     "readOnlyChat": "Nur Lesen — du hast keinen Schreibzugriff",

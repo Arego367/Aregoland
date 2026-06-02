@@ -9,7 +9,7 @@ import {
   Paperclip, Mic, Play, Pause, Download, FileText, Square,
   Search, Tag, CheckCircle2, Hammer, Sparkles, Map as MapIcon, ArrowUpDown, EyeOff, Camera, RotateCcw, Copy, Phone, Video,
   ClipboardList, Filter, BarChart3, ListChecks, Rss, Euro,
-  Flag, AlertTriangle, Smile, Unlock, Network, Ban, HardDrive, Inbox, Repeat
+  Flag, AlertTriangle, Smile, Unlock, Network, Ban, HardDrive, Inbox, Repeat, ShieldAlert
 } from "lucide-react";
 import { useTranslation } from 'react-i18next';
 import i18n from '@/i18n/i18n';
@@ -259,6 +259,9 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   const [showTagPicker, setShowTagPicker] = useState(false);
   const [customTagInput, setCustomTagInput] = useState("");
   const [toast, setToast] = useState(false);
+  // 204d: sichtbare Warnung, wenn in einem MLS-gelockten Raum nicht
+  // verschluesselt gesendet werden kann (fail-closed statt Klartext).
+  const [sendError, setSendError] = useState<string | null>(null);
   // Aufgabe 1173a: Hinweis-Banner nach Raum-Erstellung mit Erbfolge-Empfehlung.
   // Wird einmalig direkt nach handleCreateSpace gesetzt und vom „Verstanden"-
   // Knopf geschlossen. Default: bei jeder Erstellung anzeigen (kein Skip-Flag).
@@ -3278,6 +3281,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     setChatMessages([]);
     setChatInput("");
     setShowChannelRoles(false);
+    setSendError(null);
   };
 
   const handleSendMessage = () => {
@@ -3309,17 +3313,12 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
         console.warn("[space-chat] sign failed, sending unsigned", err);
       }
     }
-    // Gossip: zum SeenSet hinzufügen bevor gesendet wird
-    const seenSet = seenSetsRef.current[signed.channelId];
-    if (seenSet) seenSet.add(signed.id);
-    // Lokale Kopie immer Klartext speichern — UI rendert direkt, ohne
-    // Entschluesselung. Wire-Form wird ggf. verschluesselt (siehe unten).
-    saveSpaceChatMessage(signed.channelId, signed);
-    setChatMessages(prev => [...prev, signed]);
-    // 1175c: Wire-Form verschluesseln, wenn der Channel Sender-Keys-ready ist
-    // (eigener Key vorhanden UND von allen anderen Mitgliedern Keys empfangen).
-    // Bis dahin bleibt der Channel Plaintext (Backward-Compat zu Alt-Stand-
-    // Mitgliedern).
+    // 1175c/1216: Wire-Form bestimmen, BEVOR lokal gespeichert oder gesendet
+    // wird. Fuer Sender-Keys-Raeume verschluesseln, sobald der Channel
+    // Sender-Keys-ready ist; bis dahin Plaintext (Backward-Compat). Fuer
+    // MLS-gelockte Raeume gilt fail-closed (204d): ohne lokalen Group-State
+    // oder bei Encrypt-Fehler wird NICHT im Klartext gesendet, sondern das
+    // Senden blockiert und sichtbar gewarnt.
     let wire = signed;
     const memberIds = selectedSpace?.members.map(m => m.aregolandId) ?? [];
     if (selectedSpace && getActiveEncryptionMode(selectedSpace) === 'mls') {
@@ -3328,7 +3327,10 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
         const deviceId = await getMlsDeviceId();
         wire = await encryptSpaceChatMessageMls({ msg: signed, spaceId: selectedSpace.id, deviceId });
       } catch (err) {
-        console.warn("[space-chat] mls encrypt failed, sending plaintext", err);
+        // 204d: fail-closed — kein Klartext-Versand in einem MLS-Raum.
+        console.warn("[space-chat] mls encrypt failed, blocking plaintext send", err);
+        setSendError(t('spaces.mlsEncryptBlocked'));
+        return;
       }
     } else if (identity && isChannelEncryptedReady(signed.channelId, identity.aregolandId, memberIds)) {
       try {
@@ -3337,6 +3339,14 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
         console.warn("[space-chat] encrypt failed, sending plaintext", err);
       }
     }
+    setSendError(null);
+    // Gossip: zum SeenSet hinzufügen bevor gesendet wird
+    const seenSet = seenSetsRef.current[signed.channelId];
+    if (seenSet) seenSet.add(signed.id);
+    // Lokale Kopie immer Klartext speichern — UI rendert direkt, ohne
+    // Entschluesselung.
+    saveSpaceChatMessage(signed.channelId, signed);
+    setChatMessages(prev => [...prev, signed]);
     if (wsRef.current?.readyState === WebSocket.OPEN) {
       wsRef.current.send(JSON.stringify({ type: "space-chat-msg", msg: wire }));
     }
@@ -6397,6 +6407,19 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                                 ))}
                               </div>
                             )}
+                          </div>
+                        )}
+                        {/* 204d: Fail-closed-Warnung — Senden in MLS-Raum ohne
+                            Verschluesselung blockiert. role="alert" + aria-live
+                            kuendigt die Warnung dem Screenreader an. */}
+                        {sendError && (
+                          <div
+                            role="alert"
+                            aria-live="assertive"
+                            className="mx-4 mb-2 flex items-start gap-2 rounded-lg border border-red-500/50 bg-red-500/10 px-3 py-2.5 text-sm text-red-200"
+                          >
+                            <ShieldAlert size={18} className="mt-0.5 shrink-0 text-red-300" aria-hidden="true" />
+                            <span>{sendError}</span>
                           </div>
                         )}
                         {/* Input bar */}
