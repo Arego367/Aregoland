@@ -23,6 +23,7 @@ import { getEntriesBySpace as getTimetableEntriesBySpace, replaceTimetableForSpa
 import { getHolidaysBySpace, getConfigsBySpace, replaceHolidaysForSpace, replaceConfigsForSpace } from "@/app/lib/school-schedule";
 import { notifyCancellation } from "@/app/lib/reminder-scheduler";
 import { buildSyncPayload, mergeSpacePosts, mergeSpaceMembers, canSeeContent, DEFAULT_INACTIVITY_SUCCESSION_DAYS, ALL_FEATURES_ON, normalizeFeatures } from "@/app/lib/spaces-domain";
+import { getCurrentHeirAtIndex } from "@/app/lib/space-heirs";
 import { handleBookingRelay } from "@/app/lib/booking-sync";
 import { SpaceVersionStore } from "@/app/lib/gossip";
 import { notifySpacesChanged } from "@/app/lib/spaces-events";
@@ -587,7 +588,26 @@ export function useInboxListener(args: InboxListenerArgs) {
             const idx = existing.findIndex((s: any) => s.id === msg.space_id);
             if (idx >= 0) {
               const newFounderId = msg.new_founder_id;
-              const oldFounderId = msg.old_founder_id ?? existing[idx]?.founderDeletion?.oldFounderId;
+              const fd = existing[idx]?.founderDeletion;
+              const oldFounderId = msg.old_founder_id ?? fd?.oldFounderId;
+              // Aufgabe 247b (Audit 6.72): Der Server kann die Erbfolge nicht
+              // prüfen (P2P — er kennt Mitglieder/Reihenfolge nicht), also
+              // validiert JEDER empfangende Client selbst, dass new_founder_id
+              // wirklich der aktuelle Erbe laut lokal berechneter Reihenfolge
+              // ist, bevor er ihn zum Gründer befördert. Sonst kann ein
+              // beliebiges Mitglied (oder Außenstehender) per heir-accept einen
+              // Nicht-Erben auf allen Clients zum Gründer machen.
+              // Trifft die Prüfung nicht zu (oder fehlen die founderDeletion-
+              // Daten — z.B. weil der eigene Accept den Block lokal schon
+              // aufgelöst hat), wird der Broadcast ignoriert; ein legitimer
+              // Wechsel kommt zusätzlich über den P2P-Space-Sync des neuen
+              // Gründers an.
+              const expectedHeir = (oldFounderId && fd && typeof fd.currentHeirIndex === 'number')
+                ? getCurrentHeirAtIndex(existing[idx].members, existing[idx].heirOrder, oldFounderId, fd.currentHeirIndex)
+                : null;
+              if (!expectedHeir || expectedHeir !== newFounderId) {
+                return;
+              }
               existing[idx] = {
                 ...existing[idx],
                 founderId: newFounderId,

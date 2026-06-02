@@ -2096,8 +2096,8 @@ function finalDeleteSpaceAfterGrace(spaceId) {
   });
 }
 
-// Cron-Tick: alle 5 Minuten. Stuft heir-Index hoch wenn das Fenster
-// verstrichen ist. Löscht den Raum endgültig wenn grace_ends_at < now.
+// Cron-Tick: stündlich (im runMaintenanceTick). Stuft heir-Index hoch wenn das
+// Fenster verstrichen ist. Löscht den Raum endgültig wenn grace_ends_at < now.
 function runHeirTransitionTick() {
   if (!db) return { advanced: 0, expired: 0 };
   const rows = listFounderDeletions({ statusFilter: 'awaiting_heir' });
@@ -6043,17 +6043,15 @@ const server = createServer(async (req, res) => {
         .split(',')
         .map(s => s.trim())
         .filter(Boolean);
+      // Aufgabe 247b (Audit 6.72): Nur für explizit abgefragte space_ids
+      // antworten. Ohne space_ids gab der Endpoint früher ALLE Räume in
+      // Übergabe inkl. old_founder_id ungefiltert aus → Enumeration + Leck der
+      // Gründer-IDs. Der Reconnect-Sync übergibt immer die eigene Space-Liste.
       const result = {};
-      if (ids.length) {
-        for (const id of ids) {
-          const fd = loadFounderDeletion(id);
-          if (fd && fd.status === 'awaiting_heir') {
-            result[id] = fd;
-          }
-        }
-      } else {
-        for (const fd of listFounderDeletions({ statusFilter: 'awaiting_heir' })) {
-          result[fd.space_id] = fd;
+      for (const id of ids) {
+        const fd = loadFounderDeletion(id);
+        if (fd && fd.status === 'awaiting_heir') {
+          result[id] = fd;
         }
       }
       res.writeHead(200, { 'Content-Type': 'application/json' });
@@ -6071,10 +6069,33 @@ const server = createServer(async (req, res) => {
     const spaceId = decodeURIComponent(heirAcceptMatch[1]);
     try {
       const body = await readBody(req);
-      const { aregoland_id } = JSON.parse(body || '{}');
+      const { aregoland_id, signature, timestamp, public_key_jwk } = JSON.parse(body || '{}');
       if (!aregoland_id) {
         res.writeHead(400, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'aregoland_id erforderlich' }));
+        return;
+      }
+      // Aufgabe 247b (Audit 6.72): Der Annehmende muss den Besitz der
+      // aregoland_id per Signatur nachweisen — sonst kann jeder, der die
+      // space_id kennt, eine fremde ID server-seitig zum Gründer schwenken
+      // (gruender_id in public_spaces/space_subscriptions = Abo-Kontrolle).
+      // Die Erbfolge-Reihenfolge prüfen die Clients lokal (P2P, Server kennt
+      // sie nicht) — siehe empfängerseitige Validierung in use-inbox-listener.
+      if (!signature || typeof timestamp !== 'number' || !Number.isFinite(timestamp)) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'signature_required' }));
+        return;
+      }
+      if (Math.abs(Date.now() - timestamp) > 5 * 60 * 1000) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'timestamp_skew' }));
+        return;
+      }
+      const acceptCanonical = `space-heir-accept|${spaceId}|${aregoland_id}|${timestamp}`;
+      const acceptJwk = public_key_jwk && typeof public_key_jwk === 'object' ? public_key_jwk : null;
+      if (!(await verifyIdentityOwnership(aregoland_id, signature, acceptCanonical, acceptJwk))) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'invalid_signature' }));
         return;
       }
       const result = acceptHeirOnServer(spaceId, aregoland_id);
@@ -6098,10 +6119,31 @@ const server = createServer(async (req, res) => {
     const spaceId = decodeURIComponent(heirDeclineMatch[1]);
     try {
       const body = await readBody(req);
-      const { aregoland_id } = JSON.parse(body || '{}');
+      const { aregoland_id, signature, timestamp, public_key_jwk } = JSON.parse(body || '{}');
       if (!aregoland_id) {
         res.writeHead(400, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'aregoland_id erforderlich' }));
+        return;
+      }
+      // Aufgabe 247b (Audit 6.72): Ablehnen stuft den heir-Index hoch und
+      // überspringt damit einen Erben. Ohne Signatur konnte ein Außenstehender
+      // per decline-Spam die ganze Erbfolge leeren (Enterben/DoS). Der
+      // Ablehnende weist daher den Besitz seiner aregoland_id nach.
+      if (!signature || typeof timestamp !== 'number' || !Number.isFinite(timestamp)) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'signature_required' }));
+        return;
+      }
+      if (Math.abs(Date.now() - timestamp) > 5 * 60 * 1000) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'timestamp_skew' }));
+        return;
+      }
+      const declineCanonical = `space-heir-decline|${spaceId}|${aregoland_id}|${timestamp}`;
+      const declineJwk = public_key_jwk && typeof public_key_jwk === 'object' ? public_key_jwk : null;
+      if (!(await verifyIdentityOwnership(aregoland_id, signature, declineCanonical, declineJwk))) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'invalid_signature' }));
         return;
       }
       const result = declineHeirOnServer(spaceId, aregoland_id);

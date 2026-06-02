@@ -5396,7 +5396,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
               const noHeirsAtAll = effectiveHeirs.length === 0;
               const handleAccept = async () => {
                 if (!confirm(t('spaces.heirAcceptConfirm', { name: selectedSpace.name }))) return;
-                const ok = await acceptHeir(selectedSpace.id, myId);
+                const ok = await acceptHeir(selectedSpace.id, myId, { signingKey: getSigningKey(identity), publicKeyJwk: identity.publicKeyJwk });
                 if (!ok) {
                   onShowToast?.(t('spaces.heirAcceptFailed'), 'info');
                   return;
@@ -5423,7 +5423,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
               };
               const handleDecline = async () => {
                 if (!confirm(t('spaces.heirDeclineConfirm', { name: selectedSpace.name }))) return;
-                const result = await declineHeir(selectedSpace.id, myId);
+                const result = await declineHeir(selectedSpace.id, myId, { signingKey: getSigningKey(identity), publicKeyJwk: identity.publicKeyJwk });
                 if (!result.ok) {
                   onShowToast?.(t('spaces.heirDeclineFailed'), 'info');
                   return;

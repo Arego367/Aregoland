@@ -177,7 +177,8 @@ export interface FounderDeletionState {
 
 /**
  * Status pro Space abfragen (Reconnect-Sync — fängt verpasste WS-Pushes ab).
- * `spaceIds` leer → nur Server-Spaces in awaiting_heir.
+ * `spaceIds` leer → leeres Ergebnis (247b: kein ungefilterter Dump aller
+ * Räume in Übergabe — verhinderte Enumeration der old_founder_id).
  */
 export async function fetchFounderDeletionStatus(spaceIds: string[]): Promise<Record<string, FounderDeletionState>> {
   try {
@@ -193,13 +194,21 @@ export async function fetchFounderDeletionStatus(spaceIds: string[]): Promise<Re
   }
 }
 
+// Aufgabe 247b (Audit 6.72): Heir-Accept/Decline verlangen jetzt einen Besitz-
+// Nachweis der aregoland_id (kanonische Zeichenkette + ECDSA-Signatur, wie bei
+// auto-renew/pay). Sonst kann jeder, der die space_id kennt, eine fremde ID zum
+// Gründer schwenken oder per Decline-Spam die Erbfolge leeren.
+
 /** Heir bestätigt die Übernahme — Server schwenkt gruender_id. */
-export async function acceptHeir(spaceId: string, aregolandId: string): Promise<boolean> {
+export async function acceptHeir(spaceId: string, aregolandId: string, auth: SpaceOwnerAuth): Promise<boolean> {
   try {
+    const timestamp = Date.now();
+    const canonical = `space-heir-accept|${spaceId}|${aregolandId}|${timestamp}`;
+    const signature = await signData(auth.signingKey, canonical);
     const res = await fetch(`${BASE}/spaces/${encodeURIComponent(spaceId)}/heir-accept`, {
       method: 'POST',
       headers: JSON_HEADERS,
-      body: JSON.stringify({ aregoland_id: aregolandId }),
+      body: JSON.stringify({ aregoland_id: aregolandId, signature, timestamp, public_key_jwk: auth.publicKeyJwk }),
     });
     return res.ok;
   } catch {
@@ -208,12 +217,15 @@ export async function acceptHeir(spaceId: string, aregolandId: string): Promise<
 }
 
 /** Heir lehnt ab — Server stuft current_heir_index hoch. */
-export async function declineHeir(spaceId: string, aregolandId: string): Promise<{ ok: boolean; currentHeirIndex?: number; currentHeirWindowEndsAt?: string }> {
+export async function declineHeir(spaceId: string, aregolandId: string, auth: SpaceOwnerAuth): Promise<{ ok: boolean; currentHeirIndex?: number; currentHeirWindowEndsAt?: string }> {
   try {
+    const timestamp = Date.now();
+    const canonical = `space-heir-decline|${spaceId}|${aregolandId}|${timestamp}`;
+    const signature = await signData(auth.signingKey, canonical);
     const res = await fetch(`${BASE}/spaces/${encodeURIComponent(spaceId)}/heir-decline`, {
       method: 'POST',
       headers: JSON_HEADERS,
-      body: JSON.stringify({ aregoland_id: aregolandId }),
+      body: JSON.stringify({ aregoland_id: aregolandId, signature, timestamp, public_key_jwk: auth.publicKeyJwk }),
     });
     if (!res.ok) return { ok: false };
     const data = await res.json();
