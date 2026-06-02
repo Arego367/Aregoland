@@ -2075,7 +2075,13 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     const member = selectedSpace.members.find(m => m.aregolandId === aregolandId);
     if (!member) return;
     const oldRole = member.role;
-    const roleName = newRole;
+    // 197b: Leerlauf-Schutz — Klick auf die bereits aktive Rolle erzeugt keinen
+    // Post, keine Versions-Erhöhung und keinen Sync mehr.
+    if (oldRole === newRole) return;
+
+    // 197b: Anzeige-Label für die Rolle. Built-in-Rollen (ROLE_ORDER) bekommen
+    // das übersetzte Label, Custom-Rollen führen ihren eigenen Namen (= newRole).
+    const roleLabel = (ROLE_ORDER as string[]).includes(newRole) ? t(`spaces.role_${newRole}`) : newRole;
 
     // Mitgliederliste aktualisieren
     const updatedMembers = selectedSpace.members.map(m => m.aregolandId === aregolandId ? { ...m, role: newRole } : m);
@@ -2086,8 +2092,8 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
       authorId: identity.aregolandId,
       authorName: identity.displayName,
       authorRole: (selectedSpace.members.find(m => m.aregolandId === identity.aregolandId)?.role ?? "guest") as SpaceRole,
-      title: `Rolle geändert`,
-      text: `${member.displayName} hat die Rolle „${roleName}" erhalten.`,
+      title: t('spaces.roleChangedTitle'),
+      text: t('spaces.roleChangedText', { name: member.displayName, role: roleLabel }),
       badge: "announcement" as const,
       pinned: false,
       upvotes: [],
@@ -2101,7 +2107,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
       posts: [...(selectedSpace.posts ?? []), rolePost],
     };
     updateSpace(updated);
-    onShowToast?.("Änderung gespeichert", "info");
+    onShowToast?.(t('spaces.changeSaved'), "info");
 
     // Toast an betroffenes Mitglied senden (via space_sync)
     if (aregolandId !== identity.aregolandId) {
@@ -2450,7 +2456,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
         rotate: true,
       }).catch(err => console.warn("[sender-keys] rotate after remove failed", err));
     }
-    onShowToast?.("Änderung gespeichert", "info");
+    onShowToast?.(t('spaces.changeSaved'), "info");
   };
 
   const registerInviteToRegistry = async (space: Space, role: SpaceRole, ttlMs: number) => {
@@ -3527,7 +3533,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
         ),
       };
       updateSpace(updated);
-      onShowToast?.("Änderung gespeichert", "info");
+      onShowToast?.(t('spaces.changeSaved'), "info");
     } else {
       const channel: SpaceChannel = {
         id: `ch-${Date.now().toString(36)}`,
@@ -3543,7 +3549,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
         unreadCount: 0,
       };
       updateSpace({ ...selectedSpace, channels: [...(selectedSpace.channels ?? []), channel] });
-      onShowToast?.("Änderung gespeichert", "info");
+      onShowToast?.(t('spaces.changeSaved'), "info");
     }
     setChannelName("");
     setChannelWriteRoles(new Set(["guest"]));
@@ -3597,7 +3603,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
         ),
       };
       updateSpace(updated);
-      onShowToast?.("Änderung gespeichert", "info");
+      onShowToast?.(t('spaces.changeSaved'), "info");
     } else {
       const channel: SpaceChannel = {
         id: `ch-${Date.now().toString(36)}`,
@@ -3612,7 +3618,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
         unreadCount: 0,
       };
       updateSpace({ ...selectedSpace, channels: [...(selectedSpace.channels ?? []), channel] });
-      onShowToast?.("Änderung gespeichert", "info");
+      onShowToast?.(t('spaces.changeSaved'), "info");
     }
     setChannelName("");
     setChannelWriteRoles(new Set(["guest"]));
@@ -3689,7 +3695,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
       channels: selectedSpace.channels.filter(ch => ch.id !== channelId),
     };
     updateSpace(updated);
-    onShowToast?.("Änderung gespeichert", "info");
+    onShowToast?.(t('spaces.changeSaved'), "info");
     if (openChannel?.id === channelId) handleCloseChannel();
   };
 
@@ -7606,7 +7612,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
               // Auto-Save Wrapper für Einstellungen
               const saveSettings = (updated: Space) => {
                 updateSpace(updated);
-                onShowToast?.("Änderung gespeichert", "info");
+                onShowToast?.(t('spaces.changeSaved'), "info");
               };
 
               // SettingsSection (stabil definiert ausserhalb) mit settingsOpen + toggleSection
