@@ -627,10 +627,15 @@ export function awardRoomTaskCompletion(
   const awarded: string[] = [];
 
   for (const assigneeId of assigneeIds) {
-    if (!isProtectedChildInRoom(spaceId, assigneeId)) continue;
     const idx = members.findIndex((m) => m && m.aregolandId === assigneeId);
     if (idx < 0) continue;
     const current = members[idx];
+    // Server-Flag `is_child` aus dem synchronisierten Mitglieds-Eintrag mitgeben.
+    // Die lokale 'aregoland_child_in_space'-Markierung wird nur auf dem
+    // Verwalter-Gerät gesetzt und nicht synchronisiert — ohne dieses Flag
+    // schlägt der Award auf dem Kind-Gerät fehl (211b).
+    const memberIsChild = current.is_child === true;
+    if (!isProtectedChildInRoom(spaceId, assigneeId, memberIsChild)) continue;
     const prevPoints = typeof current.points === 'number' ? current.points : 0;
     const prevStreak = typeof current.streak === 'number' ? current.streak : 0;
     const prevDay = typeof current.lastTaskDoneDay === 'string' ? current.lastTaskDoneDay : undefined;
