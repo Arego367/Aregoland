@@ -183,8 +183,10 @@ export function buildDayPlan(
 
   const entries: DayPlanEntry[] = [];
 
-  // Timetable lessons
-  const lessons = getEntriesForDay(spaceId, date);
+  // Timetable lessons (sorted so gaps can be derived as breaks)
+  const lessons = getEntriesForDay(spaceId, date)
+    .slice()
+    .sort((a, b) => a.startTime.localeCompare(b.startTime));
   for (const lesson of lessons) {
     entries.push({
       time: lesson.startTime,
@@ -196,6 +198,21 @@ export function buildDayPlan(
         : `${lesson.teacherName} — ${lesson.room}`,
       status: lesson.status,
     });
+  }
+
+  // Breaks: any gap between two consecutive lessons is a Pause. For primary-
+  // school children there are no free periods, so a gap means recess.
+  for (let i = 0; i < lessons.length - 1; i++) {
+    const gapStart = lessons[i].endTime;
+    const gapEnd = lessons[i + 1].startTime;
+    if (gapStart < gapEnd) {
+      entries.push({
+        time: gapStart,
+        endTime: gapEnd,
+        type: "break",
+        label: "Pause",
+      });
+    }
   }
 
   // Child schedule config (OGS/Bus/Hort)
