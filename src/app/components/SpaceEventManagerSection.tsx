@@ -52,6 +52,10 @@ export interface SpaceEventInput {
 export interface SpaceEventManagerSectionProps {
   events: SpaceEventLite[];
   canCreate: boolean;
+  // 229b: Pro-Termin-Entscheidung, ob der aktuelle Nutzer ihn bearbeiten/löschen
+  // darf (founder/admin/createEvents oder Ersteller). Bestimmt, ob die Zeile das
+  // Edit-Formular + den Papierkorb zeigt oder eine Read-only-Ansicht.
+  canManageEvent: (event: SpaceEventLite) => boolean;
   onAddEvent: (input: SpaceEventInput) => void;
   onUpdateEvent: (postId: string, input: SpaceEventInput) => void;
   onDeleteEvent: (postId: string) => void;
@@ -87,6 +91,7 @@ function eventSortKey(ev: SpaceEventLite): string {
 export default function SpaceEventManagerSection({
   events,
   canCreate,
+  canManageEvent,
   onAddEvent,
   onUpdateEvent,
   onDeleteEvent,
@@ -175,6 +180,7 @@ export default function SpaceEventManagerSection({
           <SpaceEventRow
             key={ev.id}
             event={ev}
+            canManage={canManageEvent(ev)}
             formatDate={formatDate}
             onSave={(input) => onUpdateEvent(ev.id, input)}
             onDelete={() => onDeleteEvent(ev.id)}
@@ -240,12 +246,14 @@ export default function SpaceEventManagerSection({
 
 interface SpaceEventRowProps {
   event: SpaceEventLite;
+  // 229b: true → Edit-Formular + Papierkorb; false → Read-only-Ansicht.
+  canManage: boolean;
   formatDate: (iso: string | undefined) => string;
   onSave: (input: SpaceEventInput) => void;
   onDelete: () => void;
 }
 
-function SpaceEventRow({ event, formatDate, onSave, onDelete }: SpaceEventRowProps) {
+function SpaceEventRow({ event, canManage, formatDate, onSave, onDelete }: SpaceEventRowProps) {
   const { t } = useTranslation();
 
   const [form, setForm] = useState<FormState>({
@@ -300,7 +308,7 @@ function SpaceEventRow({ event, formatDate, onSave, onDelete }: SpaceEventRowPro
     </div>
   );
 
-  const expanded = (
+  const expanded = canManage ? (
     <div className="space-y-3">
       <SpaceEventFormFields form={form} onChange={setForm} />
       <Button
@@ -322,10 +330,54 @@ function SpaceEventRow({ event, formatDate, onSave, onDelete }: SpaceEventRowPro
         {t("spaces.events.save")}
       </Button>
     </div>
+  ) : (
+    <SpaceEventReadOnly event={event} formatDate={formatDate} />
   );
 
   return (
-    <EntityManagerRow preview={preview} expandedContent={expanded} onDelete={onDelete} />
+    // 229b: Papierkorb nur für Berechtigte — sonst kein onDelete, keine Trash-Aktion.
+    <EntityManagerRow
+      preview={preview}
+      expandedContent={expanded}
+      onDelete={canManage ? onDelete : undefined}
+    />
+  );
+}
+
+// ── SpaceEventReadOnly ──────────────────────────────────────────────────────
+// 229b: Anzeige eines Termins ohne Bearbeiten/Löschen für Nicht-Berechtigte.
+
+interface SpaceEventReadOnlyProps {
+  event: SpaceEventLite;
+  formatDate: (iso: string | undefined) => string;
+}
+
+function SpaceEventReadOnly({ event, formatDate }: SpaceEventReadOnlyProps) {
+  const { t } = useTranslation();
+  const dateLabel = formatDate(event.eventDate);
+  const timeLabel = event.eventTime ? ` · ${event.eventTime}` : "";
+  return (
+    <div className="space-y-2 text-sm">
+      {event.text?.trim() && (
+        <p className="text-gray-200 whitespace-pre-wrap">{event.text}</p>
+      )}
+      <dl className="space-y-1 text-xs">
+        <div className="flex gap-2">
+          <dt className="text-gray-500">{t("spaces.events.fieldDate")}:</dt>
+          <dd className="text-gray-200 tabular-nums">
+            {dateLabel}
+            {timeLabel}
+          </dd>
+        </div>
+        {event.eventLocation && (
+          <div className="flex gap-2">
+            <dt className="text-gray-500">{t("spaces.events.fieldLocation")}:</dt>
+            <dd className="text-gray-200">{event.eventLocation}</dd>
+          </div>
+        )}
+      </dl>
+      <p className="text-[11px] text-gray-500">{t("spaces.events.readOnlyHint")}</p>
+    </div>
   );
 }
 

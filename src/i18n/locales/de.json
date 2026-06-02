@@ -2270,7 +2270,8 @@
       "fieldLocation": "Ort",
       "fieldLocationPlaceholder": "z.B. Turnhalle, Raum 3",
       "fieldDescription": "Beschreibung",
-      "fieldDescriptionPlaceholder": "Optional — Details, Hinweise"
+      "fieldDescriptionPlaceholder": "Optional — Details, Hinweise",
+      "readOnlyHint": "Diesen Termin können nur die Verantwortlichen des Hauses ändern."
     },
     "roomTasks": {
       "tileDesc": "Aufgaben für dieses Haus",

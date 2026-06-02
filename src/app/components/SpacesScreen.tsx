@@ -2710,6 +2710,25 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     }
   };
 
+  // 229b: Berechtigung für Termine-Bearbeiten/Löschen. Erlaubt für
+  // founder/admin, Custom-Rollen mit createEvents-Recht und den Ersteller des
+  // Termins. Wird sowohl für die UI-Sichtbarkeit (Edit-Formular + Papierkorb)
+  // als auch als Guard in den Handlern genutzt — Räume sind P2P-Sync, daher
+  // muss die Prüfung auch ausserhalb der UI greifen.
+  const canManageSpaceEvent = (post: { authorId: string }): boolean => {
+    if (!selectedSpace || !identity) return false;
+    const myRole = selectedSpace.members.find(m => m.aregolandId === identity.aregolandId)?.role ?? "guest";
+    const myCustomRole = (selectedSpace.customRoles ?? []).find(cr => cr.name === myRole);
+    return myRole === "founder" || myRole === "admin" || !!myCustomRole?.permissions.createEvents || post.authorId === identity.aregolandId;
+  };
+
+  const handleDeleteSpaceEvent = (postId: string) => {
+    if (!selectedSpace) return;
+    const target = selectedSpace.posts.find(p => p.id === postId && p.badge === "event");
+    if (!target || !canManageSpaceEvent(target)) return;
+    handleDeletePost(postId);
+  };
+
   // 1159b — Termine-Tab im Raum (Manager-Pattern). Schreibt in dieselbe
   // SpacePost-Liste wie der News-Tab, damit die 5.8-Layer-Mechanik
   // (Raum-Termine als Kalender-Layer) unverändert greift.
@@ -2751,6 +2770,9 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   const handleUpdateSpaceEvent = (postId: string, input: { title: string; description: string; eventDate: string; eventTime: string; eventLocation: string; public?: boolean }) => {
     if (!selectedSpace) return;
     if (!input.title.trim() || !input.eventDate) return;
+    // 229b: Berechtigung durchsetzen — nur founder/admin/createEvents oder Ersteller.
+    const target = selectedSpace.posts.find(p => p.id === postId && p.badge === "event");
+    if (!target || !canManageSpaceEvent(target)) return;
     const updated = {
       ...selectedSpace,
       posts: selectedSpace.posts.map(p => p.id === postId && p.badge === "event"
@@ -7024,9 +7046,10 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                 <SpaceEventManagerSection
                   events={eventPosts}
                   canCreate={canCreateEvents}
+                  canManageEvent={canManageSpaceEvent}
                   onAddEvent={(input) => handleAddSpaceEvent(input, myRole)}
                   onUpdateEvent={handleUpdateSpaceEvent}
-                  onDeleteEvent={handleDeletePost}
+                  onDeleteEvent={handleDeleteSpaceEvent}
                 />
               );
             })()}
