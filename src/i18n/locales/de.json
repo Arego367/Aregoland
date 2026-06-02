@@ -2800,6 +2800,7 @@
     "settingsSectionsHint": "Wähle welche Einstellungs-Sektionen diese Rolle sehen darf.",
     "section_appearance": "Erscheinungsbild",
     "section_tags": "Tags",
+    "section_emoji": "Eigene Emojis",
     "section_visibility": "Sichtbarkeit",
     "section_invite": "Einladung",
     "section_chats": "Chats verwalten",

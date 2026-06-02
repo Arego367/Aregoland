@@ -111,7 +111,7 @@ export interface CustomRole {
     postNews: boolean;
     createEvents: boolean;
     viewSettings: boolean;
-    visibleSettingsSections: string[]; // e.g. ["appearance","tags","visibility","invite","chats","roles"]
+    visibleSettingsSections: string[]; // e.g. ["appearance","tags","emoji","visibility","invite","chats","roles"]
     manageSchedule: boolean;
     reportAbsence: boolean;
     viewAbsenceDetails: boolean;

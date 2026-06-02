@@ -8619,7 +8619,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                               <label className="text-xs font-medium text-gray-400">{t('spaces.settingsSections')}</label>
                               <p className="text-[10px] text-gray-600">{t('spaces.settingsSectionsHint')}</p>
                               <div className="space-y-1">
-                                {(["appearance", "tags", "visibility", "invite", "chats", "roles"] as const).map(sec => {
+                                {(["appearance", "tags", "emoji", "visibility", "invite", "chats", "roles"] as const).map(sec => {
                                   const active = (newRolePerms.visibleSettingsSections ?? []).includes(sec);
                                   return (
                                     <button key={sec}
