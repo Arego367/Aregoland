@@ -31,7 +31,22 @@ export type IdentityRule = "real_name" | "nickname" | "nickname_only" | "mixed" 
 export interface SpaceMember {
   aregolandId: string;
   displayName: string;
+  /**
+   * Primär-/Anzeige-Rolle = höchste Präzedenz aus `roles` (founder > admin >
+   * Custom > guest, siehe `primaryRole`). Bleibt für Abwärtskompatibilität mit
+   * Alt-Clients erhalten, die nur dieses Feld kennen. Single Source of Truth ist
+   * `roles`; `role` wird daraus abgeleitet (siehe `addMemberRole`/`removeMemberRole`).
+   */
   role: SpaceRole;
+  /**
+   * 187i (Aufgabe 187, Aras-Entscheidung Schritt H): ein Mitglied darf mehrere
+   * Rollen gleichzeitig tragen (z.B. Lehrer UND Elternteil). Kanonische Liste —
+   * built-in (`founder`/`admin`/`guest`) und Custom-Rollen-Namen gemischt, wie
+   * `role`. Bestand ohne `roles` wird in `loadSpaces` aus `role` aufgefüllt
+   * (`[role]`); umgekehrt leitet sich `role` per `primaryRole` aus `roles` ab.
+   * Lese-Helfer: `memberRoleList`, `memberHasRole`.
+   */
+  roles?: (SpaceRole | string)[];
   joinedAt?: string;
   spaceNickname?: string;
   useNickname?: boolean;
@@ -321,6 +336,72 @@ export function migrateSpaceFeaturesV1(): void {
 // durch den Marker). Muss vor dem ersten loadSpaces() laufen.
 migrateSpaceFeaturesV1();
 
+// ── 187i: Mehrere Rollen pro Mitglied (Foundation) ──
+// Ein Mitglied trägt eine Rollen-LISTE (`roles`). `role` bleibt die abgeleitete
+// Primär-Rolle für Abwärtskompatibilität. Diese Helfer sind die einzige Stelle,
+// an der `role` ↔ `roles` zusammengehalten wird — überall sonst wird über
+// `memberRoleList`/`memberHasRole` gelesen.
+
+/**
+ * Präzedenz für die Primär-Rolle: founder > admin > erste Custom-Rolle > guest.
+ * `role` (Anzeige/Alt-Client-Kompat) wird daraus abgeleitet.
+ */
+export function primaryRole(roles: readonly (SpaceRole | string)[]): SpaceRole | string {
+  if (roles.includes("founder")) return "founder";
+  if (roles.includes("admin")) return "admin";
+  const custom = roles.find(r => r !== "guest");
+  if (custom !== undefined) return custom;
+  return roles[0] ?? "guest";
+}
+
+/**
+ * Vollständige Rollen-Liste eines Mitglieds. Fällt auf `[role]` zurück, solange
+ * ein Datensatz noch kein `roles` trägt (vor Migration / Sync von Alt-Clients).
+ * Nie ein leeres Array für ein Mitglied mit gesetzter `role`.
+ */
+export function memberRoleList(member: Pick<SpaceMember, "role" | "roles">): (SpaceRole | string)[] {
+  if (member.roles && member.roles.length > 0) return member.roles;
+  return member.role ? [member.role] : [];
+}
+
+/** Trägt das Mitglied die Rolle? Prüft die ganze Rollen-Liste (multi-role). */
+export function memberHasRole(member: Pick<SpaceMember, "role" | "roles">, roleId: SpaceRole | string): boolean {
+  return memberRoleList(member).includes(roleId);
+}
+
+/** Rolle hinzufügen (idempotent). Leitet die Primär-`role` neu ab. */
+export function addMemberRole<M extends SpaceMember>(member: M, roleId: SpaceRole | string): M {
+  const roles = memberRoleList(member);
+  const next = roles.includes(roleId) ? roles : [...roles, roleId];
+  return { ...member, roles: next, role: primaryRole(next) as SpaceRole };
+}
+
+/**
+ * Rolle entfernen. Die Liste bleibt nie leer — verliert ein Mitglied seine
+ * letzte Rolle, fällt es auf `guest` (Wartezimmer) zurück, statt rollenlos und
+ * damit unsichtbar zu werden.
+ */
+export function removeMemberRole<M extends SpaceMember>(member: M, roleId: SpaceRole | string): M {
+  const next = memberRoleList(member).filter(r => r !== roleId);
+  const finalRoles = next.length > 0 ? next : ["guest"];
+  return { ...member, roles: finalRoles, role: primaryRole(finalRoles) as SpaceRole };
+}
+
+/**
+ * Normalisiert ein (evtl. aus Sync/Bestand stammendes) Mitglied auf das
+ * `roles`-Schema: füllt `roles` aus `role` auf, mappt das Alt-Label `member`
+ * auf `guest` (in `role` UND `roles`) und leitet `role` als Primär-Rolle ab.
+ * Idempotent.
+ */
+export function normalizeMemberRoles<M extends SpaceMember>(member: M): M {
+  const mapLegacy = (r: string) => (r === "member" ? "guest" : r);
+  const baseRole = mapLegacy((member.role as string) ?? "guest");
+  const roles = (Array.isArray(member.roles) && member.roles.length > 0)
+    ? Array.from(new Set(member.roles.map(r => mapLegacy(r as string))))
+    : [baseRole];
+  return { ...member, roles, role: primaryRole(roles) as SpaceRole };
+}
+
 export function loadSpaces(): Space[] {
   try {
     const raw: Array<Space & { subrooms?: Room[] }> = JSON.parse(localStorage.getItem(SPACES_KEY) ?? "[]");
@@ -335,7 +416,9 @@ export function loadSpaces(): Space[] {
       reports: s.reports ?? [],
       // Bestand-Migration: ältere Persistenz speicherte role="member" — neues Schema
       // kennt nur founder/admin/guest, also auf "guest" mappen.
-      members: (s.members ?? []).map(m => ({ ...m, joinedAt: m.joinedAt ?? s.createdAt, role: (m.role as string) === "member" ? "guest" : m.role })),
+      // 187i: zusätzlich `roles` aus `role` auffüllen (Single → Liste), damit das
+      // ganze Lese-System (memberRoleList/memberHasRole) konsistent eine Liste sieht.
+      members: (s.members ?? []).map(m => normalizeMemberRoles({ ...m, joinedAt: m.joinedAt ?? s.createdAt })),
       customRoles: (s.customRoles ?? []).map((cr: any) => ({
         ...cr,
         permissions: {
@@ -600,13 +683,15 @@ export function mergeSpacePosts(local: SpacePost[] | undefined, remote: SpacePos
 export function filterReportsForRecipient(
   reports: SpaceReport[] | undefined,
   recipientId: string | undefined,
-  members: Pick<SpaceMember, "aregolandId" | "role">[] | undefined,
+  members: Pick<SpaceMember, "aregolandId" | "role" | "roles">[] | undefined,
 ): SpaceReport[] {
   if (!reports || reports.length === 0) return [];
   if (!recipientId) return [];
-  const recipientRole = (members ?? []).find(m => m.aregolandId === recipientId)?.role;
-  if (!recipientRole) return [];
-  return reports.filter(r => r.targetRoleId === recipientRole);
+  const recipient = (members ?? []).find(m => m.aregolandId === recipientId);
+  if (!recipient) return [];
+  // 187i: Empfänger sieht eine Meldung, wenn er die Ziel-Rolle in IRGENDEINER
+  // seiner Rollen trägt (multi-role).
+  return reports.filter(r => r.targetRoleId !== undefined && memberHasRole(recipient, r.targetRoleId));
 }
 
 export function buildSyncPayload(space: Space, recipientId?: string): SpaceSyncPayload {
@@ -629,7 +714,10 @@ export function buildSyncPayload(space: Space, recipientId?: string): SpaceSyncP
     founderId: space.founderId,
     // 216b: spaceNickname/useNickname mitschicken (Identitäts-Wahl pro Haus,
     // 6.42). undefined-Felder fallen bei JSON.stringify automatisch raus.
-    members: space.members.map(m => ({ aregolandId: m.aregolandId, displayName: m.displayName, role: m.role, joinedAt: m.joinedAt, spaceNickname: m.spaceNickname, useNickname: m.useNickname })),
+    // 187i: `roles` (Multi-Role-Liste) mit-syncen, sonst sieht das Zielgerät nur
+    // die abgeleitete Primär-`role` und verliert Zweit-/Dritt-Rollen still.
+    // Alt-Clients ignorieren das Feld und nutzen weiter `role`.
+    members: space.members.map(m => ({ aregolandId: m.aregolandId, displayName: m.displayName, role: m.role, roles: memberRoleList(m), joinedAt: m.joinedAt, spaceNickname: m.spaceNickname, useNickname: m.useNickname })),
     channels: space.channels.map(ch => ({ id: ch.id, spaceId: ch.spaceId, name: ch.name, isGlobal: ch.isGlobal, readRoles: ch.readRoles, writeRoles: ch.writeRoles, public: ch.public, createdAt: ch.createdAt })),
     customRoles: space.customRoles,
     // Aufgabe 213b: Posts (News/Ankündigungen/Events) mit-syncen, sonst sieht
@@ -734,17 +822,21 @@ export function mergeSpaceMembers(
   const localById = new Map((existing ?? []).map(m => [m.aregolandId, m]));
   return incoming.map(inc => {
     const local = localById.get(inc.aregolandId);
+    // 187i: `roles` konsistent auffüllen. Trägt der eingehende Payload schon eine
+    // Liste, gewinnt sie (Voll-Ersetzung wie der Rest des Mitglieds); fehlt sie
+    // (Alt-Client schickt nur `role`), aus `role` ableiten, statt den lokalen
+    // Stand zu verlieren. `normalizeMemberRoles` leitet `role` neu ab.
     if (selfId && inc.aregolandId === selfId) {
       // Eigene Identität: lokalen Spitzname/Schalter behalten.
-      return { ...inc, spaceNickname: local?.spaceNickname, useNickname: local?.useNickname };
+      return normalizeMemberRoles({ ...inc, spaceNickname: local?.spaceNickname, useNickname: local?.useNickname });
     }
     const spaceNickname = inc.spaceNickname ?? local?.spaceNickname;
     const useNickname = inc.useNickname ?? local?.useNickname;
-    return {
+    return normalizeMemberRoles({
       ...inc,
       ...(spaceNickname !== undefined ? { spaceNickname } : {}),
       ...(useNickname !== undefined ? { useNickname } : {}),
-    };
+    });
   });
 }
 
@@ -798,16 +890,21 @@ export const ROLE_COLORS: Record<SpaceRole, { bg: string; text: string }> = {
 // Founder/Admin sehen immer alles. Andere Custom-Rollen sehen den Inhalt,
 // wenn er public ist oder ihre Rolle in `readRoles` steht (sonst — bei
 // Posts/Tasks ohne readRoles — default sichtbar).
+// 187i: akzeptiert eine einzelne Rolle ODER eine Rollen-Liste (multi-role).
+// Bei einer Liste gilt „sieht, wenn IRGENDEINE Rolle es darf". Für eine einzelne
+// Rolle verhält es sich exakt wie zuvor (Abwärtskompatibilität aller Aufrufer).
 export function canSeeContent(
-  role: SpaceRole | string | undefined,
+  role: SpaceRole | string | readonly (SpaceRole | string)[] | undefined,
   content: { public?: boolean; readRoles?: readonly (SpaceRole | string)[] },
 ): boolean {
-  if (!role) return false;
-  if (role === "founder" || role === "admin") return true;
+  const roles = role == null ? [] : (Array.isArray(role) ? role : [role as SpaceRole | string]);
+  if (roles.length === 0) return false;
+  if (roles.includes("founder") || roles.includes("admin")) return true;
   if (content.public === true) return true;
-  if (role === "guest") return false;
+  const nonGuest = roles.filter(r => r !== "guest");
+  if (nonGuest.length === 0) return false; // reines Gast-Mitglied
   if (content.readRoles && content.readRoles.length > 0) {
-    return content.readRoles.includes(role as SpaceRole);
+    return nonGuest.some(r => content.readRoles!.includes(r));
   }
   return true;
 }
@@ -818,14 +915,16 @@ export function canSeeContent(
 // nicht. Global-Kanäle (`isGlobal: true`) sind für alle sichtbar,
 // `public: true` öffnet den Kanal für Gäste (Vorraum-Sicht).
 export function canSeeChannel(
-  role: SpaceRole | string | undefined,
+  role: SpaceRole | string | readonly (SpaceRole | string)[] | undefined,
   channel: { public?: boolean; isGlobal?: boolean; readRoles?: readonly (SpaceRole | string)[] },
 ): boolean {
-  if (!role) return false;
+  // 187i: einzelne Rolle ODER Rollen-Liste (multi-role, „lesen, wenn eine Rolle darf").
+  const roles = role == null ? [] : (Array.isArray(role) ? role : [role as SpaceRole | string]);
+  if (roles.length === 0) return false;
   if (channel.isGlobal === true) return true;
   if (channel.public === true) return true;
   if (!channel.readRoles || channel.readRoles.length === 0) return false;
-  return channel.readRoles.includes(role as SpaceRole);
+  return roles.some(r => channel.readRoles!.includes(r));
 }
 
 // 182c: Schreib-Grenze als echte Prüfung, nicht nur UI. Spiegelt canSeeChannel
@@ -834,12 +933,14 @@ export function canSeeChannel(
 // genutzt. Custom-Rollen greifen über ihren Namen (member.role kann ein
 // Custom-Rollen-Name sein), built-in über founder/admin/guest.
 export function canWriteChannel(
-  role: SpaceRole | string | undefined,
+  role: SpaceRole | string | readonly (SpaceRole | string)[] | undefined,
   channel: { writeRoles?: readonly (SpaceRole | string)[] },
 ): boolean {
-  if (!role) return false;
+  // 187i: einzelne Rolle ODER Rollen-Liste (multi-role, „schreiben, wenn eine Rolle darf").
+  const roles = role == null ? [] : (Array.isArray(role) ? role : [role as SpaceRole | string]);
+  if (roles.length === 0) return false;
   if (!channel.writeRoles || channel.writeRoles.length === 0) return false;
-  return channel.writeRoles.includes(role as SpaceRole);
+  return roles.some(r => channel.writeRoles!.includes(r));
 }
 
 // 182k (Weg C, Teil 1): Lese-Allowlist je beschränktem Kanal für die server-
@@ -851,14 +952,15 @@ export function canWriteChannel(
 // Beschränkte Kanäle ohne `readRoles` ergeben eine leere Allowlist (komplett
 // dicht). Der Gründer-Client publiziert das Ergebnis an `/space-channel-acl`.
 export function computeRestrictedChannelAcls(
-  members: Pick<SpaceMember, "aregolandId" | "role">[],
+  members: Pick<SpaceMember, "aregolandId" | "role" | "roles">[],
   channels: Pick<SpaceChannel, "id" | "isGlobal" | "public" | "readRoles" | "excludedMemberIds">[],
 ): { channel_id: string; reader_ids: string[] }[] {
   const out: { channel_id: string; reader_ids: string[] }[] = [];
   for (const ch of channels) {
     if (ch.isGlobal === true || ch.public === true) continue;
+    // 187i: gegen die ganze Rollen-Liste des Mitglieds prüfen (multi-role).
     const readerIds = members
-      .filter(m => !ch.excludedMemberIds?.includes(m.aregolandId) && canSeeChannel(m.role, ch))
+      .filter(m => !ch.excludedMemberIds?.includes(m.aregolandId) && canSeeChannel(memberRoleList(m), ch))
       .map(m => m.aregolandId);
     out.push({ channel_id: ch.id, reader_ids: readerIds });
   }
@@ -892,7 +994,13 @@ export function renameRoleInSpace(space: Space, oldName: string, newName: string
   if (oldName === newName) return space;
   return {
     ...space,
-    members: space.members.map(m => (m.role as string) === oldName ? { ...m, role: newName as SpaceRole } : m),
+    // 187i: in der ganzen Rollen-Liste umbenennen, Primär-`role` neu ableiten.
+    members: space.members.map(m => {
+      const roles = memberRoleList(m);
+      if (!roles.includes(oldName)) return m;
+      const next = Array.from(new Set(roles.map(r => (r === oldName ? newName : r))));
+      return { ...m, roles: next, role: primaryRole(next) as SpaceRole };
+    }),
     channels: space.channels.map(ch => remapChannelRoles(ch, oldName, newName)),
     rooms: (space.rooms ?? []).map(rm => ({ ...rm, channels: rm.channels.map(ch => remapChannelRoles(ch, oldName, newName)) })),
   };
@@ -903,7 +1011,15 @@ export function renameRoleInSpace(space: Space, oldName: string, newName: string
 export function removeRoleFromSpace(space: Space, name: string): Space {
   return {
     ...space,
-    members: space.members.map(m => (m.role as string) === name ? { ...m, role: "guest" as SpaceRole } : m),
+    // 187i: nur die gelöschte Rolle aus der Liste streichen — andere Rollen des
+    // Mitglieds bleiben erhalten. Wer dadurch rollenlos würde, fällt auf "guest".
+    members: space.members.map(m => {
+      const roles = memberRoleList(m);
+      if (!roles.includes(name)) return m;
+      const next = roles.filter(r => r !== name);
+      const finalRoles = next.length > 0 ? next : ["guest"];
+      return { ...m, roles: finalRoles, role: primaryRole(finalRoles) as SpaceRole };
+    }),
     channels: space.channels.map(ch => remapChannelRoles(ch, name, null)),
     rooms: (space.rooms ?? []).map(rm => ({ ...rm, channels: rm.channels.map(ch => remapChannelRoles(ch, name, null)) })),
   };

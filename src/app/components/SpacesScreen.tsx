@@ -177,6 +177,7 @@ import {
   getTemplate,
   renameRoleInSpace,
   removeRoleFromSpace,
+  memberHasRole,
 } from "@/app/lib/spaces-domain";
 import { AdaptiveSheet, DialogTitle, DialogClose, ConfirmDialog } from "./ui/AppDialog";
 
@@ -2281,8 +2282,8 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     return [...builtin, ...custom];
   };
 
-  // 1171b: Wer ist Empfänger einer Rolle? Rollen-Mitgliedschaft = `member.role === roleId`.
-  const memberHasRole = (member: { role: string }, roleId: string) => member.role === roleId;
+  // 1171b: Wer ist Empfänger einer Rolle? 187i: Rollen-Mitgliedschaft prüft jetzt
+  // die ganze Rollen-Liste (multi-role) — `memberHasRole` aus spaces-domain.
 
   const openReportMessage = (msg: SpaceChatMessage, channelId: string) => {
     const preview = (msg.text ?? msg.fileName ?? "").slice(0, 200);

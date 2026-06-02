@@ -478,7 +478,9 @@ export interface SpaceSyncPayload {
   // pro Haus (6.42). Vorher fehlten sie im Payload — fremde Mitglieder sahen bei
   // `nickname_only`/`mixed` die Aregoland-ID statt des Spitznamens. Merge beim
   // Empfänger via `mergeSpaceMembers` (eigene Wahl bleibt lokal erhalten).
-  members: { aregolandId: string; displayName: string; role: string; joinedAt?: string; is_child?: boolean; spaceNickname?: string; useNickname?: boolean }[];
+  // 187i: `roles` = Multi-Role-Liste (Aufgabe 187). Optional für Abwärtskompat —
+  // Alt-Clients schicken nur `role`, der Empfänger leitet `roles` daraus ab.
+  members: { aregolandId: string; displayName: string; role: string; roles?: string[]; joinedAt?: string; is_child?: boolean; spaceNickname?: string; useNickname?: boolean }[];
   channels: unknown[];
   customRoles: unknown[];
   // Aufgabe 213b: News-/Ankündigungs-/Event-Posts eines Raums (`space.posts`).
