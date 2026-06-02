@@ -20,7 +20,7 @@ import {
   generateKeyPackageBatch,
   storePrivatePackages,
   publishKeyPackages,
-  fetchKeyPackagesForUser,
+  fetchKeyPackageForUser,
   KEY_PACKAGE_BATCH_SIZE,
   type GeneratedKeyPackage,
 } from './key-package';
@@ -158,17 +158,16 @@ export async function runMlsBootstrap(args: {
   //    Mitglieds-aregolandId steht für genau ein Gerät; weitere Geräte derselben
   //    Person sind getrennte aregolandIds unter demselben eudi_hash. Erst alle
   //    Geräte-aregolandIds (inkl. eigener Zweitgeräte des Gründers) auflösen,
-  //    dann je Gerät die veröffentlichten KeyPackages holen — wer nichts hat,
-  //    wird beim nächsten Switch-Tick nachgezogen (nicht beim ersten Versuch).
+  //    dann je aregolandId das eine veröffentlichte KeyPackage holen — wer nichts
+  //    hat, wird beim nächsten Switch-Tick nachgezogen (nicht beim ersten Versuch).
+  //    Aufgabe 340b: ein KeyPackage je aregolandId, keine device_id-Fanout-Schleife.
   const allDeviceIds = await resolveAccountDevices(args.memberAregolandIds);
   const otherMembers = allDeviceIds.filter(id => id !== args.myAregolandId);
-  const adds: Array<{ aregolandId: string; deviceId: number; encodedPublic: string }> = [];
+  const adds: Array<{ aregolandId: string; encodedPublic: string }> = [];
   for (const memberId of otherMembers) {
     try {
-      const devs = await fetchKeyPackagesForUser(memberId);
-      for (const d of devs) {
-        adds.push({ aregolandId: memberId, deviceId: d.deviceId, encodedPublic: d.encodedPublic });
-      }
+      const encodedPublic = await fetchKeyPackageForUser(memberId);
+      if (encodedPublic) adds.push({ aregolandId: memberId, encodedPublic });
     } catch {
       /* Mitglied hat kein Bundle — überspringen, kommt im nächsten Tick */
     }
@@ -200,7 +199,6 @@ export async function runMlsBootstrap(args: {
         await deliverWelcomeToDevice({
           myAregolandId: args.myAregolandId,
           targetAregolandId: add.aregolandId,
-          targetDeviceId: add.deviceId,
           spaceId: args.spaceId,
           inner,
         });

@@ -183,45 +183,28 @@ export async function publishKeyPackages(args: {
   };
 }
 
-export interface FetchedDeviceKeyPackage {
-  deviceId: number;
-  /** Wire-Form Base64. */
-  encodedPublic: string;
-}
-
-export async function fetchKeyPackagesForUser(aregolandId: string): Promise<FetchedDeviceKeyPackage[]> {
+/** Holt ein konsumierbares KeyPackage für genau eine aregolandId (= ein Gerät,
+ *  Aufgabe 340b). Weitere Geräte einer Person sind eigene aregolandIds und werden
+ *  vom Aufrufer (Konto→Geräte-Fanout, `resolveAccountDevices`) separat aufgelöst.
+ *  Liefert die Wire-Form (Base64) oder `null`, wenn der Server keinen Vorrat hat. */
+export async function fetchKeyPackageForUser(aregolandId: string): Promise<string | null> {
   const res = await fetch(`${SIGNALING_BASE_URL}/mls/keypackages/${encodeURIComponent(aregolandId)}`);
-  if (res.status === 404) return [];
+  if (res.status === 404) return null;
   if (!res.ok) throw new Error(`mls/keypackages fetch failed: ${res.status}`);
   const json = await res.json();
-  const list = Array.isArray(json?.devices) ? json.devices : [];
-  return list.map((d: { device_id: number; key_package: string }) => ({
-    deviceId: Number(d.device_id),
-    encodedPublic: String(d.key_package),
-  }));
+  return typeof json?.key_package === 'string' ? json.key_package : null;
 }
 
 export interface KeyPackageStatus {
-  /** Pro Gerät: wie viele KeyPackages liegen noch auf dem Server. */
-  remainingPerDevice: Record<number, number>;
-  /** Eigene Restmenge auf dem Server (für Refill-Trigger). */
+  /** Restmenge des Kontos auf dem Server (für Refill-Trigger). */
   totalForUser: number;
 }
 
 export async function getKeyPackageStatus(aregolandId: string): Promise<KeyPackageStatus> {
   const res = await fetch(`${SIGNALING_BASE_URL}/mls/keypackages/${encodeURIComponent(aregolandId)}/status`);
-  if (!res.ok) return { remainingPerDevice: {}, totalForUser: 0 };
+  if (!res.ok) return { totalForUser: 0 };
   const json = await res.json();
-  const map: Record<number, number> = {};
-  let total = 0;
-  if (json?.devices && typeof json.devices === 'object') {
-    for (const [dev, count] of Object.entries(json.devices)) {
-      const n = Number(count) || 0;
-      map[Number(dev)] = n;
-      total += n;
-    }
-  }
-  return { remainingPerDevice: map, totalForUser: total };
+  return { totalForUser: Number(json?.remaining) || 0 };
 }
 
 export async function deleteOwnKeyPackages(args: {

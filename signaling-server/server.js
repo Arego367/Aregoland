@@ -490,9 +490,29 @@ async function initDb() {
   `);
 
 
-  // MLS-KeyPackages pro Gerät (Aufgabe 1216).
-  // Primärschlüssel (aregoland_id, device_id) — jedes Gerät desselben Users hat
-  // sein eigenes MLS-Leaf. Beim Fetch konsumiert der Server einen KP pro Gerät.
+  // MLS-KeyPackages pro Konto (Aufgabe 340b).
+  // Primärschlüssel (aregoland_id) — in Aregoland ist eine aregolandId genau EIN
+  // Gerät; weitere Geräte einer Person sind getrennte aregolandIds unter
+  // demselben eudi_hash (eudi_identity_link), nicht ein device_id unter einer
+  // aregolandId. Darum eine Zeile je aregolandId. `device_id` bleibt als Spalte
+  // erhalten — es ist die libsignal-registrationId des publizierenden (= einzigen)
+  // Geräts und geht in das Signaturschema ein, ist aber keine Fanout-Dimension.
+  // Aufgabe 340b: alte Composite-PK (aregoland_id, device_id) wird verworfen. SQLite
+  // kann keine PK per ALTER ändern, also die throwaway-Tabelle EINMALIG neu anlegen,
+  // wenn noch die alte Composite-PK aktiv ist (KeyPackages werden beim nächsten Switch
+  // ohnehin neu publiziert). Die Erkennung über sqlite_master sorgt dafür, dass der
+  // DROP nur bei der Alt-Form greift und nicht bei jedem Server-Start die Pools leert.
+  try {
+    const schemaRows = db.exec(
+      `SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'mls_key_packages'`
+    );
+    const tableSql = schemaRows.length && schemaRows[0].values.length
+      ? String(schemaRows[0].values[0][0] || '')
+      : '';
+    if (/PRIMARY\s+KEY\s*\(\s*aregoland_id\s*,\s*device_id\s*\)/i.test(tableSql)) {
+      db.run(`DROP TABLE IF EXISTS mls_key_packages`);
+    }
+  } catch {}
   db.run(`
     CREATE TABLE IF NOT EXISTS mls_key_packages (
       aregoland_id  TEXT NOT NULL,
@@ -500,10 +520,9 @@ async function initDb() {
       identity_key  TEXT NOT NULL,
       key_packages  TEXT DEFAULT '[]',
       updated_at    INTEGER NOT NULL,
-      PRIMARY KEY (aregoland_id, device_id)
+      PRIMARY KEY (aregoland_id)
     )
   `);
-  try { db.run(`CREATE INDEX IF NOT EXISTS idx_mls_key_packages_aregoland ON mls_key_packages(aregoland_id)`); } catch {}
   // EUDI Identity Link Table (Aufgabe 1070, Sub a)
   // Mapping eudi_hash → aregoland_id mit Flags is_primary / is_separated.
   // Constraints werden in Application-Logik durchgesetzt:
@@ -18997,9 +19016,10 @@ const server = createServer(async (req, res) => {
     return;
   }
   // ── POST /mls/keypackages — KeyPackage-Batch hochladen (ECDSA-signiert) (1216) ─
-  // Eine Zeile pro (aregoland_id, device_id). KeyPackages werden als JSON-
-  // Array gespeichert; beim Fetch konsumiert der Server pro Gerät einen
-  // (FIFO). Signaturschema analog /prekeys: aregoland_id + ':mls:' + device_id + ':' + timestamp.
+  // Eine Zeile pro aregoland_id (= ein Gerät, Aufgabe 340b). KeyPackages werden
+  // als JSON-Array gespeichert; beim Fetch konsumiert der Server einen (FIFO).
+  // Signaturschema analog /prekeys: aregoland_id + ':mls:' + device_id + ':' +
+  // timestamp — device_id ist die registrationId des publizierenden Geräts.
   if (req.method === 'POST' && req.url === '/mls/keypackages') {
     try {
       const body = await readBody(req);
@@ -19038,10 +19058,10 @@ const server = createServer(async (req, res) => {
         res.end(JSON.stringify({ error: 'invalid_signature' }));
         return;
       }
-      // Bestehende KPs für (aregoland_id, device_id) laden und neue anhängen (max 50 Gesamt).
+      // Bestehende KPs für aregoland_id laden und neue anhängen (max 50 Gesamt).
       const existingRows = db.exec(
-        `SELECT key_packages FROM mls_key_packages WHERE aregoland_id = ? AND device_id = ?`,
-        [aregoland_id, device_id]
+        `SELECT key_packages FROM mls_key_packages WHERE aregoland_id = ?`,
+        [aregoland_id]
       );
       let existing = [];
       if (existingRows.length && existingRows[0].values.length) {
@@ -19065,28 +19085,26 @@ const server = createServer(async (req, res) => {
     return;
   }
 
-  // ── GET /mls/keypackages/:aregolandId/status — Restmenge pro Gerät (1216) ──
+  // ── GET /mls/keypackages/:aregolandId/status — Restmenge des Kontos (1216) ──
   // Muss VOR /mls/keypackages/:id stehen, sonst matched die generische Route zuerst.
+  // Eine aregolandId = ein Gerät (Aufgabe 340b): genau ein Restwert.
   const mlsStatusMatch = req.method === 'GET' && req.url?.match(/^\/mls\/keypackages\/([A-Za-z0-9_-]+)\/status$/);
   if (mlsStatusMatch) {
     try {
       const aregolandId = mlsStatusMatch[1];
       const rows = db.exec(
-        `SELECT device_id, key_packages FROM mls_key_packages WHERE aregoland_id = ?`,
+        `SELECT key_packages FROM mls_key_packages WHERE aregoland_id = ?`,
         [aregolandId]
       );
-      const devices = {};
+      let remaining = 0;
       if (rows.length && rows[0].values.length) {
-        for (const r of rows[0].values) {
-          const [deviceId, kpJson] = r;
-          try {
-            const arr = JSON.parse(kpJson || '[]');
-            devices[String(deviceId)] = Array.isArray(arr) ? arr.length : 0;
-          } catch { devices[String(deviceId)] = 0; }
-        }
+        try {
+          const arr = JSON.parse(rows[0].values[0][0] || '[]');
+          remaining = Array.isArray(arr) ? arr.length : 0;
+        } catch { remaining = 0; }
       }
       res.writeHead(200, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ devices }));
+      res.end(JSON.stringify({ remaining }));
     } catch (err) {
       console.error('[mls/1216] GET /mls/keypackages/.../status fehlgeschlagen:', err.message);
       res.writeHead(500, { 'Content-Type': 'application/json' });
@@ -19095,41 +19113,34 @@ const server = createServer(async (req, res) => {
     return;
   }
 
-  // ── GET /mls/keypackages/:aregolandId — Pro Gerät einen KP konsumieren (1216) ──
-  // Bootstrap/Add-Pfad: Founder zieht ein KeyPackage pro Empfänger-Gerät.
+  // ── GET /mls/keypackages/:aregolandId — Ein KeyPackage konsumieren (1216) ──
+  // Bootstrap/Add-Pfad: Founder zieht ein KeyPackage je Empfänger-aregolandId
+  // (= ein Gerät, Aufgabe 340b). Weitere Geräte einer Person sind eigene
+  // aregolandIds und werden vom Caller separat aufgelöst und gefetcht.
   const mlsGetMatch = req.method === 'GET' && req.url?.match(/^\/mls\/keypackages\/([A-Za-z0-9_-]+)$/);
   if (mlsGetMatch) {
     try {
       const aregolandId = mlsGetMatch[1];
       const rows = db.exec(
-        `SELECT device_id, key_packages FROM mls_key_packages WHERE aregoland_id = ?`,
+        `SELECT key_packages FROM mls_key_packages WHERE aregoland_id = ?`,
         [aregolandId]
       );
-      if (!rows.length || !rows[0].values.length) {
+      let arr = [];
+      if (rows.length && rows[0].values.length) {
+        try { arr = JSON.parse(rows[0].values[0][0] || '[]'); } catch { arr = []; }
+      }
+      if (!Array.isArray(arr) || arr.length === 0) {
         res.writeHead(404, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'no_keypackages' }));
         return;
       }
-      const devices = [];
-      for (const r of rows[0].values) {
-        const [deviceId, kpJson] = r;
-        let arr = [];
-        try { arr = JSON.parse(kpJson || '[]'); } catch { arr = []; }
-        if (!Array.isArray(arr) || arr.length === 0) continue;
-        const consumed = arr.shift();
-        db.run(
-          `UPDATE mls_key_packages SET key_packages = ? WHERE aregoland_id = ? AND device_id = ?`,
-          [JSON.stringify(arr), aregolandId, deviceId]
-        );
-        devices.push({ device_id: deviceId, key_package: consumed });
-      }
-      if (devices.length === 0) {
-        res.writeHead(404, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'no_keypackages' }));
-        return;
-      }
+      const consumed = arr.shift();
+      db.run(
+        `UPDATE mls_key_packages SET key_packages = ? WHERE aregoland_id = ?`,
+        [JSON.stringify(arr), aregolandId]
+      );
       res.writeHead(200, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ aregoland_id: aregolandId, devices }));
+      res.end(JSON.stringify({ aregoland_id: aregolandId, key_package: consumed }));
     } catch (err) {
       console.error('[mls/1216] GET /mls/keypackages/... fehlgeschlagen:', err.message);
       res.writeHead(500, { 'Content-Type': 'application/json' });
@@ -19167,7 +19178,9 @@ const server = createServer(async (req, res) => {
         res.end(JSON.stringify({ error: 'invalid_signature' }));
         return;
       }
-      db.run(`DELETE FROM mls_key_packages WHERE aregoland_id = ? AND device_id = ?`, [aregolandId, deviceId]);
+      // Aufgabe 340b: eine Zeile je aregolandId — device_id bleibt nur Teil des
+      // Signaturschemas (registrationId des löschenden Geräts), nicht der WHERE-Klausel.
+      db.run(`DELETE FROM mls_key_packages WHERE aregoland_id = ?`, [aregolandId]);
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ ok: true }));
     } catch (err) {

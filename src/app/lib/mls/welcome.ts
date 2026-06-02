@@ -29,9 +29,6 @@ export interface MlsWelcomeInner {
 export interface MlsWelcomeEnvelope {
   sender_aregoland_id: string;
   target_aregoland_id: string;
-  /** MLS-Leaf-Kennung des Zielgeräts (Diagnose). Der libsignal-Transport läuft
-   *  auf deviceId 1 — dieses Feld adressiert keine Session. */
-  target_device_id: number;
   space_id: string;
   /** libsignal-Ciphertext über JSON.stringify(MlsWelcomeInner). */
   signal_message: { type: number; body: string };
@@ -48,7 +45,6 @@ async function loadSignal() {
 export async function deliverWelcomeToDevice(args: {
   myAregolandId: string;
   targetAregolandId: string;
-  targetDeviceId: number;
   spaceId: string;
   inner: MlsWelcomeInner;
 }): Promise<'delivered' | 'queued' | 'no_session' | 'failed'> {
@@ -62,12 +58,10 @@ export async function deliverWelcomeToDevice(args: {
   // libsignal-Transport ist pro Nutzer single-device: es gibt genau ein
   // Pre-Key-Bundle je `aregolandId` (`/prekeys/{id}`, ohne Device-Dimension),
   // und alle 1:1-Sessions (P2P-Chat, Sender-Key-Verteilung) adressieren auf
-  // deviceId 1. Die MLS-Leaf-`deviceId` (= libsignal-registrationId) gehört in
-  // die Group-Schicht, nicht in die Transport-Adresse. Sie nur hier als
-  // Transport-Adresse zu nutzen würde eine zweite, parallele libsignal-Session
-  // erzeugen, die beim Empfänger mit der `(sender, 1)`-Session kollidiert
-  // (Session-Archivierung, Ratchet-Churn). Darum: Transport fix auf 1, der
-  // MLS-Leaf-Wert bleibt nur als Diagnose-Feld im Envelope.
+  // deviceId 1. Eine aregolandId ist genau ein Gerät (Aufgabe 340b): weitere
+  // Geräte einer Person sind eigene aregolandIds, jede mit eigenem `/prekeys`-
+  // Bundle. Darum adressiert der Welcome-Transport stabil deviceId 1; es gibt
+  // keine zweite Geräte-Dimension unter einer aregolandId.
   const SIGNAL_DEVICE_ID = 1;
   const hasOpen = await signal.hasSignalSession(identity.store, args.targetAregolandId, SIGNAL_DEVICE_ID);
   let session = signal.getSessionCipher(identity.store, args.targetAregolandId, SIGNAL_DEVICE_ID);
@@ -86,9 +80,6 @@ export async function deliverWelcomeToDevice(args: {
   const envelope: MlsWelcomeEnvelope = {
     sender_aregoland_id: args.myAregolandId,
     target_aregoland_id: args.targetAregolandId,
-    // MLS-Leaf-Kennung des Zielgeräts (Diagnose). Der libsignal-Transport läuft
-    // auf deviceId 1; dieser Wert adressiert keine Session.
-    target_device_id: Math.max(1, args.targetDeviceId | 0),
     space_id: args.spaceId,
     signal_message: signalMessage,
   };
