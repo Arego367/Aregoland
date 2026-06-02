@@ -844,6 +844,29 @@ export function canWriteChannel(
   return channel.writeRoles.includes(role as SpaceRole);
 }
 
+// 182k (Weg C, Teil 1): Lese-Allowlist je beschränktem Kanal für die server-
+// seitige Zustell-Trennung. Spiegelt exakt die clientseitige Lese-Sicht
+// (`excludedMemberIds`-Ausschluss UND `canSeeChannel`, identisch zu
+// `memberCanReadChannel` der Sender-Key-Verteilung), damit Anzeige, Schlüssel-
+// Verteilung und Server-Gate nicht auseinanderlaufen. Globale/öffentliche
+// Kanäle werden ausgelassen — der Server gated sie nicht (sie bleiben offen).
+// Beschränkte Kanäle ohne `readRoles` ergeben eine leere Allowlist (komplett
+// dicht). Der Gründer-Client publiziert das Ergebnis an `/space-channel-acl`.
+export function computeRestrictedChannelAcls(
+  members: Pick<SpaceMember, "aregolandId" | "role">[],
+  channels: Pick<SpaceChannel, "id" | "isGlobal" | "public" | "readRoles" | "excludedMemberIds">[],
+): { channel_id: string; reader_ids: string[] }[] {
+  const out: { channel_id: string; reader_ids: string[] }[] = [];
+  for (const ch of channels) {
+    if (ch.isGlobal === true || ch.public === true) continue;
+    const readerIds = members
+      .filter(m => !ch.excludedMemberIds?.includes(m.aregolandId) && canSeeChannel(m.role, ch))
+      .map(m => m.aregolandId);
+    out.push({ channel_id: ch.id, reader_ids: readerIds });
+  }
+  return out;
+}
+
 // 181c: Custom-Rollen sind über ihren NAMEN an alles gebunden
 // (member.role, channel.readRoles/writeRoles, room.channels[].read/writeRoles),
 // nicht über ihre id. Wird eine Rolle umbenannt oder gelöscht, müssen alle

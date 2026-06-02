@@ -44,7 +44,7 @@ import WorldTab from "./spaces/WorldTab";
 import MyRoomsTab from "./spaces/MyRoomsTab";
 import StatusTab from "./spaces/StatusTab";
 import ReportsTab from "./spaces/ReportsTab";
-import { registerPublicSpace, unregisterPublicSpace, searchPublicSpaces, fetchPublicTags, maybeHeartbeat, sendJoinRequest, fetchJoinRequests, respondJoinRequest, loadPendingRequests, savePendingRequest, removePendingRequest, sendSpaceSync, redeemFskCode, maybeFskHeartbeat, enableCaldavToken, disableCaldavToken, buildCaldavFeedUrl, initSpaceSubscription, fetchSpaceSubscription, paySpaceSubscription, setSpaceAutoRenew, checkUrlSlugAvailable, fetchSpaceUrlRequest, submitSpaceUrlRequest, acceptHeir, declineHeir, type PublicSpace, type JoinRequest, type PendingJoinRequest, type SpaceFeatures, type SpaceReport, type SpaceUrlRequest, type UrlSlugReason } from "@/app/lib/spaces-api";
+import { registerPublicSpace, unregisterPublicSpace, searchPublicSpaces, fetchPublicTags, maybeHeartbeat, sendJoinRequest, fetchJoinRequests, respondJoinRequest, loadPendingRequests, savePendingRequest, removePendingRequest, sendSpaceSync, redeemFskCode, maybeFskHeartbeat, enableCaldavToken, disableCaldavToken, buildCaldavFeedUrl, initSpaceSubscription, fetchSpaceSubscription, paySpaceSubscription, setSpaceAutoRenew, publishSpaceChannelAcl, checkUrlSlugAvailable, fetchSpaceUrlRequest, submitSpaceUrlRequest, acceptHeir, declineHeir, type PublicSpace, type JoinRequest, type PendingJoinRequest, type SpaceFeatures, type SpaceReport, type SpaceUrlRequest, type UrlSlugReason } from "@/app/lib/spaces-api";
 import { isCurrentHeir, buildEffectiveHeirOrder } from "@/app/lib/space-heirs";
 import { applyTopUpToSpacePayState, effectiveSpacePayStatus, ensureSpacePayState, makeInitialSpacePayState, spaceDeleteDaysRemaining, spaceGraceDaysRemaining, spaceShowsGraceBanner, spaceShowsSuspendedOverlay, spaceWritesAllowed, type SpacePayStatus } from "@/app/auth/space-subscription";
 import { setSoftBlock, listSoftBlocks, revokeSoftBlock, findActiveBlock as findActiveSoftBlock, formatBlockExpiry, type SoftBlock, type SoftBlockScope, type SoftBlockSuggestion } from "@/app/lib/soft-blocks";
@@ -172,6 +172,7 @@ import {
   canSeeContent,
   canSeeChannel,
   canWriteChannel,
+  computeRestrictedChannelAcls,
   isHighRole,
   getTemplate,
   renameRoleInSpace,
@@ -3102,6 +3103,29 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     };
     window.addEventListener("aregoland-main-device-changed", handler);
     return () => window.removeEventListener("aregoland-main-device-changed", handler);
+  }, [identity, spaces]);
+
+  // 182k (Weg C, Teil 1): Der Gründer veröffentlicht pro beschränktem Kanal die
+  // Lese-Allowlist an den Server (`/space-channel-acl`). Der Server gated damit
+  // WS-Join + Sender-Key-Relay — keine Rolle → keine Daten. Läuft nur auf dem
+  // Gründer-Hauptgerät (Single-Writer wie der MLS-Switch). Republiziert nur,
+  // wenn sich die berechnete Allowlist tatsächlich geändert hat (Rollen-Wechsel,
+  // Kanal-Rechte-Edit, Mitglied rein/raus); die Version ist ein monoton
+  // steigender Zeitstempel, ältere verwirft der Server.
+  const publishedAclRef = useRef<Map<string, string>>(new Map());
+  useEffect(() => {
+    if (!identity?.isMainDevice) return;
+    const auth = { signingKey: getSigningKey(identity), publicKeyJwk: identity.publicKeyJwk };
+    for (const space of spaces) {
+      if (space.id === AREGOLAND_OFFICIAL_ID) continue;
+      if (space.founderId !== identity.aregolandId) continue;
+      const acls = computeRestrictedChannelAcls(space.members, space.channels);
+      const sig = JSON.stringify(acls);
+      if (publishedAclRef.current.get(space.id) === sig) continue;
+      publishedAclRef.current.set(space.id, sig);
+      publishSpaceChannelAcl(space.id, identity.aregolandId, acls, Date.now(), auth)
+        .catch(err => console.warn('[channel-acl/182k] publish fehlgeschlagen', space.id, err));
+    }
   }, [identity, spaces]);
 
   // 1216: Automatischer Switch auf MLS, sobald der Raum die konfigurierte

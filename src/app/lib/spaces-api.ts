@@ -736,6 +736,62 @@ export async function setSpaceAutoRenew(spaceId: string, gruenderId: string, aut
   }
 }
 
+// ── 182k (Weg C, Teil 1): Server-seitige Kanal-Zustell-Trennung ──────────────
+// Der Gründer veröffentlicht pro beschränktem Kanal die Lese-Allowlist; der
+// Server gated damit WS-Join + Sender-Key-Relay. Keine Rolle → keine Daten.
+
+export interface ChannelAclEntry {
+  channel_id: string;
+  reader_ids: string[];
+}
+
+// Deterministischer Hash der Allowlist — bindet den Inhalt an die Gründer-
+// Signatur. Normalisierung MUSS bit-identisch zur Server-Seite sein
+// (`canonicalAclsHash` in signaling-server/server.js): pro Kanal aufsteigend
+// sortierte reader_ids, Kanäle nach channel_id sortiert.
+async function canonicalAclsHashHex(acls: ChannelAclEntry[]): Promise<string> {
+  const norm = acls
+    .map(e => ({ c: String(e.channel_id ?? ''), r: [...(e.reader_ids ?? [])].map(String).sort() }))
+    .filter(e => e.c)
+    .sort((a, b) => (a.c < b.c ? -1 : a.c > b.c ? 1 : 0));
+  const bytes = new TextEncoder().encode(JSON.stringify(norm));
+  const digest = await crypto.subtle.digest('SHA-256', bytes);
+  return [...new Uint8Array(digest)].map(b => b.toString(16).padStart(2, '0')).join('');
+}
+
+/** Lese-Allowlist je beschränktem Kanal veröffentlichen (nur Gründer). `version`
+ *  ist ein monoton steigender Zeitstempel — der Server verwirft ältere. */
+export async function publishSpaceChannelAcl(
+  spaceId: string,
+  gruenderId: string,
+  acls: ChannelAclEntry[],
+  version: number,
+  auth: SpaceOwnerAuth,
+): Promise<boolean> {
+  try {
+    const timestamp = Date.now();
+    const aclsHash = await canonicalAclsHashHex(acls);
+    const canonical = `space-channel-acl|${spaceId}|${gruenderId}|${version}|${aclsHash}|${timestamp}`;
+    const signature = await signData(auth.signingKey, canonical);
+    const res = await fetch(`${BASE}/space-channel-acl`, {
+      method: 'POST',
+      headers: JSON_HEADERS,
+      body: JSON.stringify({
+        space_id: spaceId,
+        gruender_id: gruenderId,
+        version,
+        timestamp,
+        acls,
+        signature,
+        gruender_public_key_jwk: auth.publicKeyJwk,
+      }),
+    });
+    return res.ok;
+  } catch {
+    return false;
+  }
+}
+
 // ── FSK-Freischaltung ───────────────────────────────────────────────────────
 
 // Aufgabe 199d (Audit 6.22): Einlösen und Heartbeat der FSK-Freischaltung

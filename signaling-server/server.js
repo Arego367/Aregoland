@@ -797,6 +797,27 @@ async function initDb() {
   try { db.run(`CREATE INDEX IF NOT EXISTS idx_space_bans_aid ON aregoland_space_bans(aregoland_id, status)`); } catch {}
   try { db.run(`CREATE INDEX IF NOT EXISTS idx_space_bans_eudi ON aregoland_space_bans(eudi_hash, space_id, status)`); } catch {}
 
+  // Aufgabe 182k (Weg C, Teil 1): Server-seitige Zustell-Trennung pro Kanal.
+  // Der Gründer veröffentlicht pro beschränktem Kanal die fertige Lese-Allowlist
+  // (autorisierte Aregoland-IDs, clientseitig über `memberCanReadChannel`
+  // berechnet). Der Server gated damit WS-Join + Sender-Key-Relay: keine Rolle →
+  // keine Daten. Der Server kennt KEINE Rollen-Semantik, nur die Leser-Menge je
+  // Kanal. Kanäle ohne Zeile (global/öffentlich oder noch nicht publiziert) sind
+  // nicht gegated (fail-open) — die kryptografische Garantie liefert Weg A (182i:
+  // Schlüssel geht ohnehin nur an Lese-Berechtigte). `version` = monoton
+  // steigender Client-Zeitstempel; nur neuere Versionen werden akzeptiert.
+  db.run(`
+    CREATE TABLE IF NOT EXISTS space_channel_acl (
+      space_id    TEXT NOT NULL,
+      channel_id  TEXT NOT NULL,
+      reader_ids  TEXT NOT NULL DEFAULT '[]',
+      version     INTEGER NOT NULL DEFAULT 0,
+      updated_at  TEXT NOT NULL,
+      PRIMARY KEY (space_id, channel_id)
+    )
+  `);
+  try { db.run(`CREATE INDEX IF NOT EXISTS idx_space_channel_acl_space ON space_channel_acl(space_id)`); } catch {}
+
   // Aufgabe 1178a: Antrag auf öffentliche URL (aregoland.eu/<slug>) für einen
   // öffentlichen Raum. Antrag wird hier persistiert UND als Forgejo-Issue
   // angelegt; Aras prüft manuell und triggert die Aktivierung (Sub b).
@@ -3505,6 +3526,58 @@ function findActiveSpaceBan(spaceId, aregolandId) {
     if (viaHash.length && viaHash[0].values.length) return spaceBanRowToPublic(viaHash[0].values[0]);
   } catch {}
   return null;
+}
+
+// ── Aufgabe 182k (Weg C, Teil 1): Kanal-Lese-Gate ─────────────────────────────
+// Deterministischer Hash der vom Gründer publizierten Allowlist — bindet den
+// ACL-Inhalt an die Signatur (sonst könnte ein Mittelsmann Kanäle/Leser
+// austauschen). Normalisierung MUSS bit-identisch zum Client sein
+// (`canonicalAclsHashHex` in spaces-api.ts): pro Kanal aufsteigend sortierte
+// reader_ids, Kanäle nach channel_id sortiert.
+function canonicalAclsHash(acls) {
+  const norm = (Array.isArray(acls) ? acls : [])
+    .map(e => ({
+      c: String(e?.channel_id ?? ''),
+      r: (Array.isArray(e?.reader_ids) ? e.reader_ids.map(String) : []).slice().sort(),
+    }))
+    .filter(e => e.c)
+    .sort((a, b) => (a.c < b.c ? -1 : a.c > b.c ? 1 : 0));
+  return nodeCreateHash('sha256').update(JSON.stringify(norm)).digest('hex');
+}
+
+// Lese-Allowlist eines Kanals als Set — oder null, wenn der Kanal nicht gegated
+// ist (keine Zeile = global/öffentlich oder noch nicht publiziert = fail-open).
+function loadChannelReaderSet(spaceId, channelId) {
+  if (!db || !spaceId || !channelId) return null;
+  try {
+    const rows = db.exec(
+      `SELECT reader_ids FROM space_channel_acl WHERE space_id = ? AND channel_id = ? LIMIT 1`,
+      [spaceId, channelId]
+    );
+    if (!rows.length || !rows[0].values.length) return null;
+    const parsed = JSON.parse(rows[0].values[0][0]);
+    if (!Array.isArray(parsed)) return null;
+    return new Set(parsed);
+  } catch { return null; }
+}
+
+// Darf diese Aregoland-ID den Kanal lesen? true auch wenn der Kanal nicht
+// gegated ist (kein Eintrag → offen). Nur eine vorhandene Allowlist sperrt.
+function memberMayReadChannel(spaceId, channelId, aregolandId) {
+  const readers = loadChannelReaderSet(spaceId, channelId);
+  if (readers === null) return true;
+  return readers.has(aregolandId);
+}
+
+// Höchste publizierte ACL-Version eines Raums (0 wenn keine). Stale-Schutz.
+function loadSpaceAclVersion(spaceId) {
+  if (!db || !spaceId) return 0;
+  try {
+    const rows = db.exec(`SELECT MAX(version) FROM space_channel_acl WHERE space_id = ?`, [spaceId]);
+    if (!rows.length || !rows[0].values.length) return 0;
+    const v = rows[0].values[0][0];
+    return Number.isFinite(v) ? Number(v) : 0;
+  } catch { return 0; }
 }
 
 // Cronjob: täglich inaktive Spaces löschen (älter als 30 Tage) + abgelaufene Directory-Einträge (3 Tage)
@@ -16260,6 +16333,18 @@ const server = createServer(async (req, res) => {
         return;
       }
 
+      // Aufgabe 182k (Weg C, Teil 1): Sender-Key-Relay gegen die Kanal-Lese-
+      // Allowlist gaten. Ein Key für einen beschränkten Kanal wird nur an lese-
+      // berechtigte Empfänger weitergeleitet — Defense-in-Depth gegen einen
+      // Client, der den 182i-Filter umgeht. Der Envelope trägt channel_id +
+      // space_id im Klartext; Kanäle ohne Allowlist bleiben offen (fail-open).
+      if (payload.space_id && payload.channel_id
+          && !memberMayReadChannel(payload.space_id, payload.channel_id, target_user_id)) {
+        res.writeHead(403, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'channel_access_denied' }));
+        return;
+      }
+
       const msg = JSON.stringify({ type: 'space_sender_key_share', payload });
 
       const userSockets = onlineUsers.get(target_user_id);
@@ -16277,6 +16362,81 @@ const server = createServer(async (req, res) => {
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ ok: true, delivered }));
     } catch {
+      res.writeHead(400); res.end();
+    }
+    return;
+  }
+
+  // ── POST /space-channel-acl — 182k Weg C Teil 1: Gründer veröffentlicht die
+  // Lese-Allowlist je beschränktem Kanal. Der Server gated damit den WS-Join in
+  // die Kanal-Leitung und das Sender-Key-Relay. Nur der eingetragene Gründer
+  // (Signatur, ±5 min) darf publizieren; nur neuere Versionen werden akzeptiert.
+  if (req.method === 'POST' && req.url === '/space-channel-acl') {
+    try {
+      const body = await readBody(req);
+      const { space_id, gruender_id, version, timestamp, acls, signature, gruender_public_key_jwk } = JSON.parse(body || '{}');
+      if (!space_id || !gruender_id || !Array.isArray(acls)) {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'space_id, gruender_id, acls erforderlich' }));
+        return;
+      }
+      if (!signature || typeof timestamp !== 'number' || !Number.isFinite(timestamp)
+          || typeof version !== 'number' || !Number.isFinite(version)) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'signature_required' }));
+        return;
+      }
+      if (Math.abs(Date.now() - timestamp) > 5 * 60 * 1000) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'timestamp_skew' }));
+        return;
+      }
+      // Founder-Anker: das Raum-Abo (Trial bei Erstellung angelegt) hält den
+      // autoritativen Gründer. Nur dieser darf die ACL setzen, sonst könnte ein
+      // Mitglied mit Kenntnis der gruender_id eine fremde Allowlist schieben.
+      const subForAcl = loadSpaceSubscription(space_id);
+      if (!subForAcl || subForAcl.gruender_id !== gruender_id) {
+        res.writeHead(403, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'nicht der Gründer' }));
+        return;
+      }
+      const aclsHash = canonicalAclsHash(acls);
+      const aclCanonical = `space-channel-acl|${space_id}|${gruender_id}|${version}|${aclsHash}|${timestamp}`;
+      const aclJwk = gruender_public_key_jwk && typeof gruender_public_key_jwk === 'object' ? gruender_public_key_jwk : null;
+      if (!(await verifyIdentityOwnership(gruender_id, signature, aclCanonical, aclJwk))) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'invalid_signature' }));
+        return;
+      }
+      // Stale-Schutz: eine alte (verzögert eingetroffene) Publikation darf eine
+      // neuere nicht überschreiben.
+      if (version <= loadSpaceAclVersion(space_id)) {
+        res.writeHead(409, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'stale_version' }));
+        return;
+      }
+      // Atomar ersetzen: alte Zeilen weg, neue rein. Ein Kanal, der nicht mehr
+      // in `acls` steht, verliert seine Sperre (fail-open) — gewollt, z.B. wenn
+      // er global/öffentlich wird oder gelöscht ist.
+      const nowIso = new Date().toISOString();
+      db.run(`DELETE FROM space_channel_acl WHERE space_id = ?`, [space_id]);
+      let stored = 0;
+      for (const entry of acls) {
+        const channelId = String(entry?.channel_id ?? '').slice(0, 128);
+        if (!channelId) continue;
+        const readerIds = Array.isArray(entry?.reader_ids)
+          ? entry.reader_ids.filter(x => typeof x === 'string').slice(0, 5000)
+          : [];
+        db.run(
+          `INSERT INTO space_channel_acl (space_id, channel_id, reader_ids, version, updated_at) VALUES (?, ?, ?, ?, ?)`,
+          [space_id, channelId, JSON.stringify(readerIds), version, nowIso]
+        );
+        stored++;
+      }
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ ok: true, channels: stored, version }));
+    } catch (err) {
+      console.error('[Channel-ACL-182k] publish error:', err.message);
       res.writeHead(400); res.end();
     }
     return;
@@ -21253,6 +21413,25 @@ wss.on('connection', (ws, req) => {
             } catch {}
             return;
           }
+        }
+      }
+
+      // Aufgabe 182k (Weg C, Teil 1): Kanal-Lese-Gate. Ein beschränkter Kanal
+      // hat eine vom Gründer publizierte Leser-Allowlist; wer nicht drinsteht,
+      // wird gar nicht erst in die Kanal-Leitung gelassen (keine Rolle → keine
+      // Daten, weniger Verkehr). Nur space-chat-Räume tragen eine channelId;
+      // space-meta sowie Kanäle ohne Allowlist (global/öffentlich) bleiben offen.
+      if (isSpaceChat && wsSessions.get(ws)) {
+        const gateSession = wsSessions.get(ws);
+        const gateParts = roomId.slice('space-chat:'.length).split(':');
+        const gateSpaceId = gateParts[0];
+        const gateChannelId = gateParts[1] || '';
+        if (gateSpaceId && gateChannelId
+            && !memberMayReadChannel(gateSpaceId, gateChannelId, gateSession.aregoland_id)) {
+          try {
+            ws.send(JSON.stringify({ type: 'channel_access_denied', space_id: gateSpaceId, channel_id: gateChannelId }));
+          } catch {}
+          return;
         }
       }
 
