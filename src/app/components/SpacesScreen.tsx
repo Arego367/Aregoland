@@ -30,6 +30,7 @@ import { bookSlotAsMember, submitRequestAsMember, distributeBookingState, reques
 import StatusDot from "./StatusDot";
 import type { AbsenceStatusType, MemberAbsenceStatus, SlotFlexibility, BookingTemplate, BookingRequest, BookingRequestStatus } from "@/app/types";
 import { loadContacts, removeContact } from "@/app/auth/contacts";
+import { sendContactRequest } from "@/app/lib/contact-pairing";
 import { isProtectedChildInRoom, getVerwalterForKindInRoom, registerKindInRoom, unregisterKindInRoom } from "@/app/lib/menschen-kind-schutz";
 import { EntityManagerRow } from "./EntityManagerSheet";
 import Toggle from "./Toggle";
@@ -7374,17 +7375,26 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                           {t('spaces.removeContact')}
                         </Button>
                       ) : (
+                        /* 343b „Einfügen": ein Mitglied, mit dem man nicht verbunden
+                           ist, direkt als Kontakt anfragen (Kontakt-Anfrage-System
+                           343a). Der Empfänger entscheidet Ja/Nein/Blockieren. */
                         <Button
                           size="sm"
-                          onClick={() => {
-                            onOpenQRCode();
-                            onShowToast?.(t('spaces.contactAddHint', { name }), 'info');
+                          onClick={async () => {
+                            if (!identity) return;
+                            const ok = await sendContactRequest(identity, member.aregolandId);
+                            onShowToast?.(
+                              ok
+                                ? t('spaces.insertContactSent', { name })
+                                : t('spaces.insertContactFailed', { name }),
+                              ok ? 'info' : 'warning',
+                            );
                           }}
                           block
                           className="bg-blue-600/15 hover:bg-blue-600/25 text-blue-400 border border-blue-500/20 text-xs font-medium"
                         >
                           <UserPlus size={12}  aria-hidden="true" />
-                          {t('spaces.addContact')}
+                          {t('spaces.insertContact')}
                         </Button>
                       );
                     })()}

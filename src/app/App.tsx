@@ -42,10 +42,14 @@ import {
 import { isAppLockActive } from "@/app/auth/app-lock";
 import { getContactNote, saveContactNote } from "@/app/lib/contact-notes";
 import { ContactRequestDialog } from "@/app/components/ContactRequestDialog";
+import { ContactShareDialog } from "@/app/components/ContactShareDialog";
 import {
   getContactRequest, removeContactRequest, type IncomingContactRequest,
 } from "@/app/lib/contact-requests";
-import { sendSymPairing } from "@/app/lib/contact-pairing";
+import {
+  getContactShare, removeContactShare, type IncomingContactShare,
+} from "@/app/lib/contact-shares";
+import { sendSymPairing, sendContactRequest } from "@/app/lib/contact-pairing";
 import i18n from "@/i18n/i18n";
 
 import {
@@ -104,6 +108,8 @@ export default function App() {
   const [contactDetail, setContactDetail] = useState<import("@/app/types").Contact | null>(null);
   /** 343a: Offene Kontakt-Anfrage im Antwort-Dialog (Ja/Nein/Blockieren). */
   const [contactRequestDetail, setContactRequestDetail] = useState<IncomingContactRequest | null>(null);
+  /** 343b: Offene Kontakt-Empfehlung im Dialog (Anfragen/Verwerfen). */
+  const [contactShareDetail, setContactShareDetail] = useState<IncomingContactShare | null>(null);
   const [identity, setIdentity] = useState<UserIdentity | null>(null);
   // 1258 Sub c: App-Sperre (Biometrie/PIN). Beim Cold-Start blockiert, bis
   // entsperrt — wenn keine Sperre aktiv ist, direkt offen.
@@ -752,6 +758,39 @@ export default function App() {
     setChatListVersion((v) => v + 1);
   }, []);
 
+  // 343b: Tap auf einen Empfehlungs-Eintrag öffnet den Empfehlungs-Dialog.
+  const handleOpenContactShare = useCallback((entry: MenschenEntry) => {
+    const share = getContactShare(entry.id);
+    if (share) setContactShareDetail(share);
+  }, []);
+
+  // 343b: „Anfragen" aus einer Empfehlung → startet selbst eine Kontakt-Anfrage
+  // (343a) an die empfohlene Person. Keine automatische Verbindung — die
+  // empfohlene Person entscheidet ihrerseits Ja/Nein/Blockieren. Empfehlung wird
+  // danach aus der Liste entfernt.
+  const handleRequestContactShare = useCallback(async (share: IncomingContactShare) => {
+    const me = identity ?? loadIdentity();
+    const ok = await sendContactRequest(me, share.recommendedAregolandId);
+    removeContactShare(share.recommendedAregolandId);
+    setContactShareDetail(null);
+    setContactsVersion((v) => v + 1);
+    setChatListVersion((v) => v + 1);
+    setToast({
+      text: ok
+        ? i18n.t('contactShare.requestedToast', { name: share.recommendedDisplayName })
+        : i18n.t('contactShare.requestedOfflineToast', { name: share.recommendedDisplayName }),
+      type: ok ? 'info' : 'warning',
+    });
+  }, [identity]);
+
+  // 343b: „Verwerfen" → Empfehlung rein lokal verwerfen.
+  const handleDismissContactShare = useCallback((share: IncomingContactShare) => {
+    removeContactShare(share.recommendedAregolandId);
+    setContactShareDetail(null);
+    setContactsVersion((v) => v + 1);
+    setChatListVersion((v) => v + 1);
+  }, []);
+
   // 1188: Gruppen-Lifecycle-Events an alle aktuellen Mitglieder verschicken.
   const sendGroupEventToMembers = useCallback(async (groupId: string, partial: Omit<import("@/app/lib/p2p-manager").P2PGroupEvent, '_t' | 'senderAregolandId' | 'senderName' | 'ts' | 'groupId'>) => {
     const me = identity ?? loadIdentity();
@@ -1175,6 +1214,7 @@ export default function App() {
           onOpenRoomProfile={handleOpenRoomProfile}
           onOpenContactDetail={handleOpenContactDetailFromEntry}
           onOpenContactRequest={handleOpenContactRequest}
+          onOpenContactShare={handleOpenContactShare}
           onOpenChatAtMessage={handleSearchOpenChatAtMessage}
           onOpenRoomMessage={handleSearchOpenRoomMessage}
           onOpenCallContact={handleSearchOpenCallContact}
@@ -1391,6 +1431,14 @@ export default function App() {
           onOpenHelp={openHelp}
         />
       )}
+
+      {/* 343b: Dialog auf eine eingehende Kontakt-Empfehlung („Teilen"). */}
+      <ContactShareDialog
+        share={contactShareDetail}
+        onClose={() => setContactShareDetail(null)}
+        onRequest={handleRequestContactShare}
+        onDismiss={handleDismissContactShare}
+      />
 
       {/* 343a: Antwort-Dialog auf eine eingehende Kontakt-Anfrage. */}
       <ContactRequestDialog

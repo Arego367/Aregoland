@@ -3603,6 +3603,8 @@ const symPairingRateLimit = new Map(); // senderId → [timestamp, ...]
 const symRemovalRateLimit = new Map(); // senderId → [timestamp, ...]
 // Rate-Limiting für Kontakt-Anfragen: max 10/min pro Sender-ID (Aufgabe 343a)
 const contactRequestRateLimit = new Map(); // senderId → [timestamp, ...]
+// Rate-Limiting für Kontakt-Empfehlungen: max 10/min pro Sender-ID (Aufgabe 343b)
+const contactShareRateLimit = new Map(); // senderId → [timestamp, ...]
 
 // Presence — nur RAM, kein Disk, kein Verlauf
 const onlineUsers      = new Map(); // aregolandId → Set<WebSocket>
@@ -3936,6 +3938,11 @@ setInterval(() => {
     const fresh = stamps.filter(t => t > minuteAgo);
     if (fresh.length === 0) contactRequestRateLimit.delete(k);
     else                    contactRequestRateLimit.set(k, fresh);
+  }
+  for (const [k, stamps] of contactShareRateLimit) {
+    const fresh = stamps.filter(t => t > minuteAgo);
+    if (fresh.length === 0) contactShareRateLimit.delete(k);
+    else                    contactShareRateLimit.set(k, fresh);
   }
   for (const [k, stamps] of preKeyGetVictimLimit) {
     const fresh = stamps.filter(t => t > minuteAgo);
@@ -5659,6 +5666,103 @@ const server = createServer(async (req, res) => {
       contactRequestRateLimit.set(senderId, recent);
 
       const envelope = JSON.stringify({ type: 'contact_request', payload });
+      const result = deliverToInbox(targetId, envelope);
+      res.writeHead(202, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({
+        delivered: result.delivered,
+        buffered: result.buffered,
+        viaFallback: result.viaFallback,
+      }));
+    } catch {
+      res.writeHead(400, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ error: 'invalid_body' }));
+    }
+    return;
+  }
+
+  // 343b: POST /contact-share/:targetId
+  // Kontakt-Empfehlung („Teilen", Weg A). Ein Kontakt X empfiehlt dem Ziel die
+  // Kontaktkarte eines DRITTEN (A). Body: { payload: <X's ContactSharePayload-
+  // Base64, für Eigentümer-Nachweis + „von X"-Label>, recommended: { aregolandId,
+  // displayName }, signature, timestamp }. Der Empfänger wird NICHT verbunden —
+  // er kann aus der Empfehlung selbst eine Anfrage an A starten. Antwort 202 mit
+  // { delivered, buffered, viaFallback }.
+  //
+  // Eigentümer-Nachweis (Aufgabe 306, gleiche Mechanik wie /contact-request): X
+  // beweist über die Signatur seine eigene ID — `contact-share|<senderId>|
+  // <targetId>|<timestamp>` (±5 min), geprüft gegen Verzeichnis- ODER selbst-
+  // zertifizierenden Public-Key. Plus Rate-Limit 10/min pro Sender. Die
+  // empfohlene Karte ist reine Nutzdaten (kein Pubkey, keine Verbindung) — A
+  // gibt seinen Schlüssel erst preis, wenn er eine echte Anfrage annimmt.
+  const contactShareMatch = req.method === 'POST' && req.url?.match(/^\/contact-share\/([^/]+)$/);
+  if (contactShareMatch) {
+    const targetId = sanitizeId(decodeURIComponent(contactShareMatch[1]));
+    if (!targetId) {
+      res.writeHead(400, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ error: 'invalid_target' }));
+      return;
+    }
+    try {
+      const body = await readBody(req);
+      const parsed = JSON.parse(body || '{}');
+      const payload = typeof parsed.payload === 'string' ? parsed.payload : null;
+      if (!payload || payload.length > 4096) {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'invalid_payload' }));
+        return;
+      }
+      let share;
+      try { share = JSON.parse(Buffer.from(payload, 'base64').toString('utf8')); } catch { share = null; }
+      const senderId = share && typeof share.aregolandId === 'string' ? sanitizeId(share.aregolandId) : null;
+      const senderJwk = share && share.publicKeyJwk && typeof share.publicKeyJwk === 'object' ? share.publicKeyJwk : null;
+      if (!senderId || !senderJwk) {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'invalid_payload' }));
+        return;
+      }
+      // Empfohlene Karte validieren + längenbegrenzen.
+      const rec = parsed.recommended;
+      const recId = rec && typeof rec.aregolandId === 'string' ? sanitizeId(rec.aregolandId) : null;
+      const recName = rec && typeof rec.displayName === 'string' ? rec.displayName.slice(0, 100) : null;
+      if (!recId || !recName) {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'invalid_recommended' }));
+        return;
+      }
+      const signature = typeof parsed.signature === 'string' ? parsed.signature : null;
+      const timestamp = typeof parsed.timestamp === 'number' ? parsed.timestamp : NaN;
+      if (!signature || !Number.isFinite(timestamp)) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'signature_required' }));
+        return;
+      }
+      if (Math.abs(Date.now() - timestamp) > 5 * 60 * 1000) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'timestamp_skew' }));
+        return;
+      }
+      const canonical = `contact-share|${senderId}|${targetId}|${timestamp}`;
+      if (!(await verifyIdentityOwnership(senderId, signature, canonical, senderJwk))) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'invalid_signature' }));
+        return;
+      }
+      // Rate-Limit: max 10 Empfehlungen/Minute pro nachgewiesenem Sender.
+      const now = Date.now();
+      const recent = (contactShareRateLimit.get(senderId) || []).filter(t => t > now - 60_000);
+      if (recent.length >= 10) {
+        res.writeHead(429, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'rate_limit' }));
+        return;
+      }
+      recent.push(now);
+      contactShareRateLimit.set(senderId, recent);
+
+      const envelope = JSON.stringify({
+        type: 'contact_share',
+        payload,
+        recommended: { aregolandId: recId, displayName: recName },
+      });
       const result = deliverToInbox(targetId, envelope);
       res.writeHead(202, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({

@@ -11,7 +11,7 @@ import {
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
 import {
   X, MessageCircle, Phone, Video, Calendar, Mail, MapPin,
-  Users, User, Shield, Crown, Briefcase, ListPlus, Check, Trash2, Ban, Copy, Pencil, Lock, Baby, Loader2
+  Users, User, Shield, Crown, Briefcase, ListPlus, Check, Trash2, Ban, Copy, Pencil, Lock, Baby, Loader2, Share2
 } from "lucide-react";
 import { useState, useEffect, useRef } from "react";
 import { useTranslation } from 'react-i18next';
@@ -25,6 +25,7 @@ import { getSharedContactProfile, type StoredSharedProfile } from "@/app/lib/sha
 import { loadLinkedChildren, type CachedLinkedChild } from "@/app/lib/guardian-children";
 import { approveContactForChild, loadCallGrants } from "@/app/lib/call-permits";
 import { loadIdentity, getSigningKey } from "@/app/auth/identity";
+import { sendContactShare } from "@/app/lib/contact-pairing";
 
 interface ContactDetailModalProps {
   contact: Contact | null;
@@ -53,6 +54,11 @@ export function ContactDetailModal({ contact, onClose, onUpdateContact, tabs, on
   const [insertingChildId, setInsertingChildId] = useState<string | null>(null);
   const [insertDoneChild, setInsertDoneChild] = useState<string | null>(null);
   const [insertFailed, setInsertFailed] = useState(false);
+  // 343b: „Teilen" — Kontaktkarte dieses Kontakts an einen anderen Kontakt empfehlen.
+  const [shareOpen, setShareOpen] = useState(false);
+  const [sharingToId, setSharingToId] = useState<string | null>(null);
+  const [shareDoneTo, setShareDoneTo] = useState<string | null>(null);
+  const [shareFailed, setShareFailed] = useState(false);
   const comingSoonTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const copyTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -70,6 +76,10 @@ export function ContactDetailModal({ contact, onClose, onUpdateContact, tabs, on
     setInsertingChildId(null);
     setInsertDoneChild(null);
     setInsertFailed(false);
+    setShareOpen(false);
+    setSharingToId(null);
+    setShareDoneTo(null);
+    setShareFailed(false);
     if (!contact) {
       setShowListSelector(false);
       setComingSoon(null);
@@ -158,6 +168,39 @@ export function ContactDetailModal({ contact, onClose, onUpdateContact, tabs, on
       setInsertFailed(true);
     } finally {
       setInsertingChildId(null);
+    }
+  };
+
+  // 343b: Andere eigene P2P-Kontakte, an die die Karte dieses Kontakts empfohlen
+  // werden kann — alle echten Einzelkontakte ausser diesem selbst.
+  const shareTargets = !isGroup
+    ? loadContacts().filter((c) => c.aregolandId !== contact.id)
+    : [];
+  const canShareContact = !isGroup && !!storedForInsert && shareTargets.length > 0;
+
+  // 343b: Empfehlung an einen anderen Kontakt schicken. Empfänger wird nie
+  // automatisch verbunden — er sieht die Empfehlung und kann selbst eine Anfrage
+  // starten (Weg A, Inbox-Strecke contact_share).
+  const handleShareToContact = async (targetAregolandId: string) => {
+    const id = loadIdentity();
+    if (!id) { setShareFailed(true); return; }
+    setShareFailed(false);
+    setSharingToId(targetAregolandId);
+    try {
+      const ok = await sendContactShare(id, targetAregolandId, {
+        aregolandId: contact.id,
+        displayName: storedForInsert?.displayName || contact.name,
+      });
+      if (ok) {
+        const target = shareTargets.find((c) => c.aregolandId === targetAregolandId);
+        setShareDoneTo(target?.displayName || targetAregolandId);
+      } else {
+        setShareFailed(true);
+      }
+    } catch {
+      setShareFailed(true);
+    } finally {
+      setSharingToId(null);
     }
   };
 
@@ -566,6 +609,24 @@ export function ContactDetailModal({ contact, onClose, onUpdateContact, tabs, on
               </div>
             )}
 
+            {/* 343b: „Teilen" — die Kontaktkarte dieses Kontakts einem anderen
+                eigenen Kontakt empfehlen. Der Empfänger entscheidet selbst, ob er
+                daraus eine Anfrage startet. */}
+            {canShareContact && (
+              <div className="mt-6">
+                <Button
+                  onClick={() => { setShareFailed(false); setShareDoneTo(null); setShareOpen(true); }}
+                  block
+                  className="text-sky-300 bg-sky-500/10 hover:bg-sky-500/20 border border-sky-500/25 focus-visible:ring-sky-400"
+                  aria-label={t('contactDetail.shareContact')}
+                >
+                  <Share2 size={18} aria-hidden="true" />
+                  <span>{t('contactDetail.shareContact')}</span>
+                </Button>
+                <p className="text-[11px] text-gray-400 mt-1.5 px-1">{t('contactDetail.shareContactHint')}</p>
+              </div>
+            )}
+
             {/* Kontakt entfernen + Blockieren — nur für echte P2P-Kontakte */}
             {contact.id.startsWith('AC-') && (
               <div className="mt-6 space-y-2">
@@ -702,6 +763,79 @@ export function ContactDetailModal({ contact, onClose, onUpdateContact, tabs, on
 
             <AlertDialogCancel asChild>
               <Button variant="ghost" block disabled={!!insertingChildId} className="border border-gray-700 text-gray-400">
+                {t('common.cancel')}
+              </Button>
+            </AlertDialogCancel>
+          </div>
+        )}
+      </CenteredAlertDialog>
+
+      {/* 343b: „Teilen" — Auswahl des Kontakts, dem diese Karte empfohlen wird. */}
+      <CenteredAlertDialog open={shareOpen} onOpenChange={(o) => { setShareOpen(o); if (!o) { setShareDoneTo(null); setShareFailed(false); } }} layer="stacked">
+        {shareDoneTo ? (
+          <div className="flex flex-col gap-4">
+            <div className="flex items-center gap-3">
+              <div className="p-3 bg-green-500/10 rounded-full text-green-400"><Check size={24} aria-hidden="true" /></div>
+              <div>
+                <AlertDialogTitle className="text-lg font-semibold text-white">
+                  {t('contactDetail.shareContactSuccess', { contact: contact.name, target: shareDoneTo })}
+                </AlertDialogTitle>
+                <AlertDialogDescription className="text-sm text-gray-300 mt-1">
+                  {t('contactDetail.shareContactSuccessHint', { target: shareDoneTo })}
+                </AlertDialogDescription>
+              </div>
+            </div>
+            <AlertDialogAction asChild>
+              <Button variant="primary" block onClick={() => { setShareOpen(false); setShareDoneTo(null); }}>
+                {t('common.done')}
+              </Button>
+            </AlertDialogAction>
+          </div>
+        ) : (
+          <div className="flex flex-col gap-4">
+            <div className="flex items-center gap-3">
+              <div className="p-3 bg-sky-500/10 rounded-full text-sky-300"><Share2 size={24} aria-hidden="true" /></div>
+              <div>
+                <AlertDialogTitle className="text-lg font-semibold text-white">
+                  {t('contactDetail.shareContactTitle')}
+                </AlertDialogTitle>
+                <AlertDialogDescription className="text-sm text-gray-400 mt-1">
+                  {t('contactDetail.shareContactBody', { name: contact.name })}
+                </AlertDialogDescription>
+              </div>
+            </div>
+
+            <div className="flex flex-col gap-2 max-h-[50vh] overflow-y-auto no-scrollbar">
+              {shareTargets.map((target) => {
+                const busy = sharingToId === target.aregolandId;
+                return (
+                  <button
+                    key={target.aregolandId}
+                    onClick={() => handleShareToContact(target.aregolandId)}
+                    disabled={!!sharingToId}
+                    className="min-h-[44px] w-full flex items-center justify-between gap-3 px-4 py-3 rounded-xl bg-gray-800/60 hover:bg-gray-700 border border-gray-700 text-start text-white transition-colors focus-visible:ring-2 focus-visible:ring-sky-400 disabled:opacity-60"
+                    aria-label={t('contactDetail.shareContactConfirm', { contact: contact.name, target: target.displayName || target.aregolandId })}
+                  >
+                    <span className="flex items-center gap-2 min-w-0">
+                      <span className="w-7 h-7 rounded-full bg-gradient-to-br from-blue-600 to-blue-400 flex items-center justify-center text-xs font-bold text-white shrink-0" aria-hidden="true">
+                        {(target.displayName?.[0] ?? "?").toUpperCase()}
+                      </span>
+                      <span className="font-medium truncate">{target.displayName || target.aregolandId}</span>
+                    </span>
+                    {busy
+                      ? <Loader2 size={18} className="motion-safe:animate-spin text-sky-300 shrink-0" aria-hidden="true" />
+                      : <Share2 size={18} className="text-gray-500 shrink-0" aria-hidden="true" />}
+                  </button>
+                );
+              })}
+            </div>
+
+            {shareFailed && (
+              <p className="text-sm text-red-400" role="alert">{t('contactDetail.shareContactError')}</p>
+            )}
+
+            <AlertDialogCancel asChild>
+              <Button variant="ghost" block disabled={!!sharingToId} className="border border-gray-700 text-gray-400">
                 {t('common.cancel')}
               </Button>
             </AlertDialogCancel>

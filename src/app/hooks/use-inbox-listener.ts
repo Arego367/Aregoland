@@ -10,6 +10,7 @@ import { handleIncomingSenderKeyShare } from "@/app/lib/sender-key-distribution"
 import { saveLinkedChildrenFromServer } from "@/app/lib/guardian-children";
 import { isChildLocked, markVerwalterApproved } from "@/app/lib/child-lock";
 import { addContactRequest, removeContactRequest } from "@/app/lib/contact-requests";
+import { addContactShare, removeContactShare } from "@/app/lib/contact-shares";
 import { forwardStrangerRequestToGuardians } from "@/app/lib/parent-inbox";
 import { storeCallPermit, type CallPermit } from "@/app/lib/call-permits";
 import { applyMainDeviceFlag } from "@/app/auth/identity";
@@ -1211,6 +1212,9 @@ export function useInboxListener(args: InboxListenerArgs) {
           // 343a: Eine etwaige offene Kontakt-Anfrage von dieser Person ist mit
           // dem Sym-Pairing erledigt (z.B. beide haben sich gegenseitig angefragt).
           removeContactRequest(p.aregolandId);
+          // 343b: Ebenso eine offene Empfehlung dieser Person — wer jetzt verbunden
+          // ist, braucht die „Empfehlung"-Karte in der Liste nicht mehr.
+          removeContactShare(p.aregolandId);
 
           saveContact({
             aregolandId: p.aregolandId,
@@ -1292,6 +1296,49 @@ export function useInboxListener(args: InboxListenerArgs) {
               body: `${p.displayName} möchte sich mit dir verbinden`,
               icon: '/favicon.ico',
               tag: `aregoland-contact-request-${p.aregolandId}`,
+            });
+          }
+          return;
+        }
+
+        // 343b: Eingehende Kontakt-Empfehlung („Teilen", Weg A). Ein Kontakt von
+        // dir (X) tippt dir eine andere Person (A) an. KEINE automatische
+        // Verbindung — die Empfehlung erscheint in der Menschen-Liste; du kannst
+        // daraus selbst eine Anfrage an A starten.
+        if (msg.type === 'contact_share' && typeof msg.payload === 'string') {
+          const from = decodePayload(msg.payload);
+          if (!from || from.exp < Date.now()) return;
+          // Empfehlung von einem blockierten Absender ignorieren.
+          if (isBlocked(from.aregolandId)) return;
+          const rec = (msg as { recommended?: { aregolandId?: unknown; displayName?: unknown } }).recommended;
+          const recId = rec && typeof rec.aregolandId === 'string' ? rec.aregolandId : null;
+          const recName = rec && typeof rec.displayName === 'string' ? rec.displayName : null;
+          if (!recId || !recName) return;
+          // FSK-Hardlock (4.9): Auf einem gelockten Kind-Konto werden Empfehlungen
+          // nicht angezeigt — Kontakte gewinnt ein Kind nur über die Verwalter-
+          // Freigabe. Still verwerfen (kein Bridge-Weiterreichen wie bei Anfragen).
+          if (isChildLocked()) return;
+          // Empfohlene Person blockiert, man selbst, oder schon verbunden → ignorieren.
+          if (isBlocked(recId)) return;
+          if (identity?.aregolandId && recId === identity.aregolandId) return;
+          if (getContactStatus(recId) === 'mutual') return;
+
+          addContactShare({
+            recommendedAregolandId: recId,
+            recommendedDisplayName: recName,
+            fromAregolandId: from.aregolandId,
+            fromDisplayName: from.displayName,
+            receivedAt: Date.now(),
+          });
+          setContactsVersion((v) => v + 1);
+          setChatListVersion((v) => v + 1);
+
+          setToast({ text: `${from.displayName} empfiehlt dir ${recName}`, type: 'info' });
+          if ('Notification' in window && Notification.permission === 'granted' && readNotifSettings().push) {
+            new Notification('Kontakt-Empfehlung', {
+              body: `${from.displayName} empfiehlt dir ${recName}`,
+              icon: '/favicon.ico',
+              tag: `aregoland-contact-share-${recId}`,
             });
           }
           return;

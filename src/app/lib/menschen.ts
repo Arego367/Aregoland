@@ -7,6 +7,7 @@ import { filterEntriesForChildLock } from "@/app/lib/child-lock";
 import { loadFloatingRoomEntries } from "@/app/lib/menschen-rooms";
 import { loadSharedContactProfiles, loadDeletedAccountContacts } from "@/app/lib/shared-contact-profiles";
 import { loadContactRequests } from "@/app/lib/contact-requests";
+import { loadContactShares } from "@/app/lib/contact-shares";
 import i18n from "@/i18n/i18n";
 
 export type MenschenKind = "person" | "group" | "room";
@@ -40,6 +41,8 @@ export interface MenschenEntry {
   roomColor?: string;
   /** 343a: Eintrag ist eine eingehende Kontakt-Anfrage (noch nicht beantwortet). */
   contactRequest?: boolean;
+  /** 343b: Eintrag ist eine eingehende Kontakt-Empfehlung („Teilen", noch offen). */
+  contactShare?: boolean;
 }
 
 const CONTACT_CATEGORIES_KEY = "aregoland_contact_categories";
@@ -173,6 +176,33 @@ export function buildMenschenEntries(): MenschenEntry[] {
       byId.set(req.aregolandId, entry);
     }
     entry.contactRequest = true;
+  }
+
+  // 343b: Eingehende Kontakt-Empfehlungen („Teilen") als chat-artige Einträge
+  // „Empfehlung" einblenden. Wie bei Anfragen: vorhandener Eintrag wird nur
+  // markiert, sonst neu angelegt. Eine offene Anfrage (343a) hat Vorrang — wenn
+  // beides für dieselbe Person vorliegt, bleibt die Anfrage-Markierung führend
+  // (im Render hat isRequest Priorität vor isShare).
+  for (const share of loadContactShares()) {
+    let entry = byId.get(share.recommendedAregolandId);
+    if (!entry) {
+      entry = {
+        id: share.recommendedAregolandId,
+        kind: "person",
+        avatar: "",
+        name: share.recommendedDisplayName,
+        unreadCount: 0,
+        missedCallCount: 0,
+        lastCallAt: 0,
+        lastActivity: {
+          type: "message",
+          timestamp: share.receivedAt,
+          preview: i18n.t("menschen.contactSharePreview", { name: share.fromDisplayName }),
+        },
+      };
+      byId.set(share.recommendedAregolandId, entry);
+    }
+    entry.contactShare = true;
   }
 
   // Kategorien für Person-Einträge ergänzen (nur Kontakte haben Kategorien).

@@ -430,7 +430,15 @@
     "insertAtChildAlready": "schon freigegeben",
     "insertAtChildSuccess": "{{contact}} ist jetzt bei {{child}} freigegeben",
     "insertAtChildSuccessHint": "Das Kind kann {{contact}} jetzt sehen und erreichen.",
-    "insertAtChildError": "Das Einfügen hat nicht geklappt. Bitte gleich nochmal versuchen."
+    "insertAtChildError": "Das Einfügen hat nicht geklappt. Bitte gleich nochmal versuchen.",
+    "shareContact": "Kontakt teilen",
+    "shareContactHint": "Die Kontaktkarte dieser Person einem anderen deiner Kontakte empfehlen. Verbunden wird niemand ohne eigene Zustimmung.",
+    "shareContactTitle": "Wem empfehlen?",
+    "shareContactBody": "Wähle den Kontakt, dem du {{name}} empfehlen möchtest. Er sieht die Karte und kann selbst eine Anfrage starten.",
+    "shareContactConfirm": "{{contact}} an {{target}} empfehlen",
+    "shareContactSuccess": "{{contact}} an {{target}} empfohlen",
+    "shareContactSuccessHint": "{{target}} sieht jetzt die Empfehlung und kann selbst eine Anfrage starten.",
+    "shareContactError": "Das Empfehlen hat nicht geklappt. Bitte gleich nochmal versuchen."
   },
   "tabModal": {
     "title": "Reiter bearbeiten",
@@ -2822,9 +2830,10 @@
     "kidMarkToast": "{{name}} ist jetzt als Kind in diesem Haus markiert.",
     "kidUnmarkToast": "Kind-Markierung für {{name}} entfernt.",
     "kidServerLocked": "{{name}} ist über das Konto als Kind bestätigt. Diese Markierung lässt sich hier nicht ändern.",
-    "addContact": "Als Kontakt hinzufügen",
+    "insertContact": "Einfügen",
+    "insertContactSent": "Kontakt-Anfrage an {{name}} gesendet.",
+    "insertContactFailed": "Anfrage an {{name}} hat nicht geklappt. Bitte gleich nochmal versuchen.",
     "removeContact": "Kontakt entfernen",
-    "contactAddHint": "QR-Code öffnen, um {{name}} als Kontakt hinzuzufügen.",
     "contactRemovedToast": "{{name}} aus Kontakten entfernt.",
     "leaveSpace": "Haus verlassen",
     "leftSpace": "Du hast das Haus verlassen.",
@@ -3343,7 +3352,12 @@
     "contactRequestHint": "Diese Person möchte sich mit dir verbinden. Tippe auf den Eintrag, um zu entscheiden.",
     "contactRequestPreview": "Möchte sich mit dir verbinden",
     "contactRequestAnswer": "Antworten",
-    "contactRequestOpen": "Kontakt-Anfrage von {{name}} öffnen"
+    "contactRequestOpen": "Kontakt-Anfrage von {{name}} öffnen",
+    "contactShareLabel": "Empfehlung",
+    "contactShareHint": "Ein Kontakt von dir empfiehlt dir diese Person. Tippe auf den Eintrag, um sie anzusehen.",
+    "contactSharePreview": "Von {{name}} empfohlen",
+    "contactShareView": "Ansehen",
+    "contactShareOpen": "Empfehlung für {{name}} ansehen"
   },
   "contactRequest": {
     "title": "Kontakt-Anfrage",
@@ -3354,6 +3368,15 @@
     "block": "Blockieren",
     "acceptedToast": "Du bist jetzt mit {{name}} verbunden",
     "acceptedOfflineToast": "{{name}} hinzugefügt — die Verbindung wird hergestellt, sobald die Person online ist"
+  },
+  "contactShare": {
+    "title": "Empfehlung",
+    "body": "{{from}} empfiehlt dir {{name}}. Du entscheidest selbst, ob du anfragen möchtest.",
+    "hint": "Wenn du anfragst, bekommt die Person eine Kontakt-Anfrage von dir und entscheidet, ob ihr euch verbindet. Niemand wird ohne Zustimmung verbunden.",
+    "request": "Anfragen",
+    "dismiss": "Verwerfen",
+    "requestedToast": "Anfrage an {{name}} gesendet",
+    "requestedOfflineToast": "Anfrage an {{name}} wird zugestellt, sobald die Person online ist"
   },
   "groupProfile": {
     "title": "Gruppe",

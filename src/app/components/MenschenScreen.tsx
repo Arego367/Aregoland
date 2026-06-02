@@ -52,6 +52,8 @@ interface MenschenScreenProps {
   onOpenContactDetail?: (entry: MenschenEntry) => void;
   /** 343a: Tap auf einen Kontakt-Anfrage-Eintrag öffnet den Antwort-Dialog. */
   onOpenContactRequest?: (entry: MenschenEntry) => void;
+  /** 343b: Tap auf einen Empfehlungs-Eintrag öffnet den Empfehlungs-Dialog. */
+  onOpenContactShare?: (entry: MenschenEntry) => void;
   /** 1188: Nach „Neue Gruppe anlegen" — App.tsx routet in den Gruppen-Chat. */
   onCreateGroup?: (groupId: string) => void;
   /** Inkrementiert bei externem Update (neue Nachricht, neuer Anruf) → Live-Refresh */
@@ -174,6 +176,7 @@ export default function MenschenScreen({
   onOpenRoomProfile,
   onOpenContactDetail,
   onOpenContactRequest,
+  onOpenContactShare,
   onCreateGroup,
   entriesVersion,
   identity,
@@ -186,6 +189,11 @@ export default function MenschenScreen({
     // 343a: Kontakt-Anfrage-Einträge öffnen immer den Antwort-Dialog.
     if (entry.contactRequest && onOpenContactRequest) {
       onOpenContactRequest(entry);
+      return;
+    }
+    // 343b: Empfehlungs-Einträge öffnen den Empfehlungs-Dialog (Anfragen/Verwerfen).
+    if (entry.contactShare && onOpenContactShare) {
+      onOpenContactShare(entry);
       return;
     }
     if (entry.kind === "group" && onOpenGroupProfile) {
@@ -201,7 +209,7 @@ export default function MenschenScreen({
       return;
     }
     onSelectEntry?.(entry);
-  }, [onOpenGroupProfile, onOpenContactDetail, onOpenRoomProfile, onOpenContactRequest, onSelectEntry]);
+  }, [onOpenGroupProfile, onOpenContactDetail, onOpenRoomProfile, onOpenContactRequest, onOpenContactShare, onSelectEntry]);
   const { t } = useTranslation();
   const [entries, setEntries] = useState<MenschenEntry[]>([]);
   // 1021i: Mitglieder von Räumen mit hideCallButtons → Anruf-Knöpfe in der Liste verbergen.
@@ -240,10 +248,12 @@ export default function MenschenScreen({
     };
     window.addEventListener("aregoland-contacts-changed", refresh);
     window.addEventListener("aregoland-contact-requests-changed", refresh);
+    window.addEventListener("aregoland-contact-shares-changed", refresh);
     window.addEventListener("storage", refresh);
     return () => {
       window.removeEventListener("aregoland-contacts-changed", refresh);
       window.removeEventListener("aregoland-contact-requests-changed", refresh);
+      window.removeEventListener("aregoland-contact-shares-changed", refresh);
       window.removeEventListener("storage", refresh);
     };
   }, []);
@@ -438,9 +448,12 @@ export default function MenschenScreen({
                   // 343a: Eingehende Kontakt-Anfrage — eigener Marker, hat Vorrang
                   // vor der „Unbekannt"-Markierung.
                   const isRequest = entry.contactRequest === true;
+                  // 343b: Empfehlung — eigener Marker, hat Vorrang vor „Unbekannt",
+                  // aber eine echte Anfrage (isRequest) geht vor.
+                  const isShare = !isRequest && entry.contactShare === true;
                   // 1146b: Fremd-Markierung — Person-Einträge, deren Aregoland-ID
                   // nicht in den Kontakten steht. Gruppen/Räume sind nie „unbekannt".
-                  const isUnknown = !isRequest && entry.kind === "person" && !contactIds.has(entry.id);
+                  const isUnknown = !isRequest && !isShare && entry.kind === "person" && !contactIds.has(entry.id);
                   // 1201: Ungelesen/Verpasst-Markierung (Card 4.2). Rote 4px-
                   // Akzent-Linie + dezent roter Hintergrund + Counter-Badge.
                   // Rot gewinnt gegenüber Orange (Fremd-Markierung) wenn beides
@@ -450,11 +463,13 @@ export default function MenschenScreen({
                   const badgeLabel = unseenCount > 99 ? "99+" : String(unseenCount);
                   const rowBg = isRequest
                     ? "bg-violet-500/5"
-                    : hasUnseen
-                      ? "bg-red-500/5"
-                      : isUnknown
-                        ? "bg-orange-500/5"
-                        : "";
+                    : isShare
+                      ? "bg-sky-500/5"
+                      : hasUnseen
+                        ? "bg-red-500/5"
+                        : isUnknown
+                          ? "bg-orange-500/5"
+                          : "";
                   return (
                     <li
                       key={entry.id}
@@ -463,8 +478,11 @@ export default function MenschenScreen({
                       {/* 1201: rote 4px-Akzent-Linie bei Ungelesen/Verpasst (Card 4.2). */}
                       {/* 1146b: orange 4px-Linie bei Fremd-Einträgen — rot überschreibt orange. */}
                       {/* 343a: violette 4px-Linie bei Kontakt-Anfragen — hat Vorrang. */}
+                      {/* 343b: sky-blaue 4px-Linie bei Empfehlungen — nach Anfrage, vor Unbekannt. */}
                       {isRequest ? (
                         <span aria-hidden="true" className="absolute start-0 top-0 bottom-0 w-1 bg-violet-500/80" />
+                      ) : isShare ? (
+                        <span aria-hidden="true" className="absolute start-0 top-0 bottom-0 w-1 bg-sky-500/80" />
                       ) : hasUnseen ? (
                         <span aria-hidden="true" className="absolute start-0 top-0 bottom-0 w-1 bg-red-500/80" />
                       ) : isUnknown ? (
@@ -518,8 +536,8 @@ export default function MenschenScreen({
                            343a: Bei Kontakt-Anfragen öffnet er stattdessen den Antwort-Dialog. */}
                       <button
                         type="button"
-                        onClick={() => (isRequest ? onAvatarTap(entry) : onSelectEntry?.(entry))}
-                        aria-label={isRequest ? t("menschen.contactRequestOpen", { name: entry.name }) : t("menschen.openChat", { name: entry.name })}
+                        onClick={() => (isRequest || isShare ? onAvatarTap(entry) : onSelectEntry?.(entry))}
+                        aria-label={isRequest ? t("menschen.contactRequestOpen", { name: entry.name }) : isShare ? t("menschen.contactShareOpen", { name: entry.name }) : t("menschen.openChat", { name: entry.name })}
                         className="flex-1 min-w-0 text-start rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
                       >
                         <div className="flex items-center gap-2">
@@ -530,6 +548,14 @@ export default function MenschenScreen({
                               title={t("menschen.contactRequestHint")}
                             >
                               {t("menschen.contactRequestLabel")}
+                            </span>
+                          )}
+                          {isShare && (
+                            <span
+                              className="text-[10px] font-semibold uppercase tracking-wider bg-sky-500/15 text-sky-200 border border-sky-500/30 px-1.5 py-0.5 rounded-md shrink-0"
+                              title={t("menschen.contactShareHint")}
+                            >
+                              {t("menschen.contactShareLabel")}
                             </span>
                           )}
                           {isUnknown && (
@@ -557,6 +583,16 @@ export default function MenschenScreen({
                         >
                           <UserPlus size={16} aria-hidden="true" />
                           <span className="max-[420px]:hidden">{t("menschen.contactRequestAnswer")}</span>
+                        </button>
+                      ) : isShare ? (
+                        <button
+                          onClick={(e) => { e.stopPropagation(); onAvatarTap(entry); }}
+                          className="flex items-center gap-1.5 px-3 py-2 min-h-[44px] text-sky-200 hover:text-white bg-sky-500/10 hover:bg-sky-500/30 rounded-lg transition-colors shrink-0 text-sm font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+                          title={t("menschen.contactShareView")}
+                          aria-label={t("menschen.contactShareOpen", { name: entry.name })}
+                        >
+                          <UserPlus size={16} aria-hidden="true" />
+                          <span className="max-[420px]:hidden">{t("menschen.contactShareView")}</span>
                         </button>
                       ) : isUnknown ? (
                         <button
