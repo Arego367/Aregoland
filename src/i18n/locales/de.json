@@ -2658,7 +2658,7 @@
     "roomSubBannerSuspendedTitle": "Dieses Haus ist gesperrt",
     "roomSubBannerSuspendedFounder": "Lade 1 € auf, sonst wird das Haus in {{days}} Tagen endgültig gelöscht.",
     "roomSubOverlayTitle": "Dieses Haus ist gesperrt",
-    "roomSubOverlayDesc": "Der Gründer hat das Haus-Abo nicht verlängert. Wenn er nicht in {{days}} Tagen 1 € aufläd, wird das Haus gelöscht.",
+    "roomSubOverlayDesc": "Der Gründer hat das Haus-Abo nicht verlängert. Wenn er nicht in {{days}} Tagen 1 € auflädt, wird das Haus gelöscht.",
     "roomSubOverlayHint": "Du kannst hier nicht posten oder anrufen, solange das Haus gesperrt ist.",
     "roomSubListGrace": "Haus-Abo läuft ab",
     "roomSubListSuspended": "Haus gesperrt",
