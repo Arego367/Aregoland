@@ -9,7 +9,7 @@ import {
   Paperclip, Mic, Play, Pause, Download, FileText, Square,
   Search, Tag, CheckCircle2, Hammer, Sparkles, Map as MapIcon, ArrowUpDown, EyeOff, Camera, RotateCcw, Copy, Phone, Video,
   ClipboardList, Filter, BarChart3, ListChecks, Rss, Euro,
-  Flag, AlertTriangle, Smile, Unlock, Network, Ban, HardDrive
+  Flag, AlertTriangle, Smile, Unlock, Network, Ban, HardDrive, Inbox, Repeat
 } from "lucide-react";
 import { useTranslation } from 'react-i18next';
 import i18n from '@/i18n/i18n';
@@ -24,9 +24,10 @@ import { AppSecurityStatusBlock } from "./AppSecurityStatusBlock";
 import { getConfigByChild, addScheduleConfig, updateScheduleConfig, buildDayPlan, getHolidayForDate, getHolidaysBySpace, addHoliday, updateHoliday, deleteHoliday } from "@/app/lib/school-schedule";
 import { notifyCancellation } from "@/app/lib/reminder-scheduler";
 import type { TimetableEntry, TimetableEntryStatus, ChildScheduleConfig, DayPlanEntry, DayPlanEntryType } from "@/app/types";
-import { addTemplate, generateSlots, getTemplatesBySpace, filterSlotsForMember, addRequest } from "@/app/lib/booking";
-import { bookSlotAsMember, submitRequestAsMember, distributeBookingState, requestBookingSyncFrom, subscribeBookingChanged } from "@/app/lib/booking-sync";
-import type { AbsenceStatusType, MemberAbsenceStatus, SlotFlexibility, BookingTemplate } from "@/app/types";
+import { addTemplate, generateSlots, getTemplatesBySpace, filterSlotsForMember, addRequest, getRequestsByTemplate, updateRequestStatus, updateSlotStatus } from "@/app/lib/booking";
+import { bookSlotAsMember, submitRequestAsMember, distributeBookingState, requestBookingSyncFrom, subscribeBookingChanged, notifyBookingChanged } from "@/app/lib/booking-sync";
+import StatusDot from "./StatusDot";
+import type { AbsenceStatusType, MemberAbsenceStatus, SlotFlexibility, BookingTemplate, BookingRequest, BookingRequestStatus } from "@/app/types";
 import { loadContacts, removeContact } from "@/app/auth/contacts";
 import { isProtectedChildInRoom, getVerwalterForKindInRoom, registerKindInRoom, unregisterKindInRoom } from "@/app/lib/menschen-kind-schutz";
 import { EntityManagerRow } from "./EntityManagerSheet";
@@ -201,6 +202,16 @@ interface SpacesScreenProps {
    */
   onOpenTaskDiscussion?: (containerId: string, messageId: string) => void;
 }
+
+// Status-Ton + Textfarbe + Label-Schlüssel je Anfrage-Status (Moderator-Inbox,
+// Aufgabe 190d). Farbe trägt nie allein die Bedeutung — daneben steht immer der
+// Text (EAA: nicht nur über Farbe unterscheiden).
+const BOOKING_REQUEST_STATUS_META: Record<BookingRequestStatus, { tone: string; text: string; labelKey: string }> = {
+  pending:  { tone: "bg-amber-500", text: "text-amber-400", labelKey: "spaces.bookingRequestStatusPending" },
+  accepted: { tone: "bg-green-500", text: "text-green-400", labelKey: "spaces.bookingRequestStatusAccepted" },
+  declined: { tone: "bg-red-500",   text: "text-red-400",   labelKey: "spaces.bookingRequestStatusDeclined" },
+  counter:  { tone: "bg-blue-500",  text: "text-blue-400",  labelKey: "spaces.bookingRequestStatusCounter" },
+};
 
 export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOpenSettings, onOpenHelp, onShowToast, deepLink, onDeepLinkConsumed, onOpenTaskDiscussion }: SpacesScreenProps) {
   const { t } = useTranslation();
@@ -728,6 +739,67 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     setShowBookingRequest(false);
     if (onShowToast) onShowToast(t("spaces.bookingRequestSent"), "info");
   }, [identity, bookingReqTemplateId, bookingReqTimes, bookingReqMessage, selectedSpace, onShowToast, t]);
+
+  // ── Moderator-Anfragen-Inbox (Aufgabe 190d, Modul 6.12) ──
+  // Der Vorlagen-Ersteller sieht eingegangene Anfragen flexibler Vorlagen und
+  // beantwortet sie autoritativ. Jeder Statuswechsel wird über
+  // distributeBookingState (190b) an das anfragende Mitglied zurückverteilt, so
+  // dass die Anfrage 'pending' verlässt.
+  const [showRequestInbox, setShowRequestInbox] = useState(false);
+  const [inboxTemplateId, setInboxTemplateId] = useState<string | null>(null);
+  // Slot-Zuweisungs-Untermodus innerhalb der Inbox: welche Anfrage wird gerade
+  // mit einem Slot beantwortet und in welchem Modus.
+  const [assignState, setAssignState] = useState<{ reqId: string; kind: "accept" | "counter"; slotId: string | null } | null>(null);
+
+  // Anfragen je eigener Vorlage (für Badge + Inbox), neu abgeleitet nach Sync.
+  const myTemplateRequests = useMemo(() => {
+    const map: Record<string, BookingRequest[]> = {};
+    if (!identity) return map;
+    spaceBookingTemplates.forEach(tmpl => {
+      if (tmpl.createdBy === identity.aregolandId) {
+        map[tmpl.id] = getRequestsByTemplate(tmpl.id);
+      }
+    });
+    return map;
+    // bookingVersion: re-derive nach eingehendem Sync (submit_request → upsertRequest).
+  }, [spaceBookingTemplates, identity, bookingVersion]);
+
+  const openRequestInbox = useCallback((templateId: string) => {
+    setInboxTemplateId(templateId);
+    setAssignState(null);
+    setShowRequestInbox(true);
+  }, []);
+
+  // Anfrage annehmen: gewählten Slot dem anfragenden Mitglied zuweisen
+  // (updateSlotStatus booked) und Anfrage auf 'accepted' setzen.
+  const acceptRequestWithSlot = useCallback((req: BookingRequest, slotId: string) => {
+    if (!selectedSpace || !identity) return;
+    updateSlotStatus(req.templateId, slotId, "booked", req.requestedBy);
+    updateRequestStatus(req.id, "accepted");
+    notifyBookingChanged();
+    distributeBookingState(selectedSpace.id, identity.aregolandId).catch(() => {});
+    setAssignState(null);
+    if (onShowToast) onShowToast(t("spaces.bookingRequestAccepted"), "info");
+  }, [selectedSpace, identity, onShowToast, t]);
+
+  const declineRequest = useCallback((req: BookingRequest) => {
+    if (!selectedSpace || !identity) return;
+    updateRequestStatus(req.id, "declined");
+    notifyBookingChanged();
+    distributeBookingState(selectedSpace.id, identity.aregolandId).catch(() => {});
+    if (onShowToast) onShowToast(t("spaces.bookingRequestDeclined"), "info");
+  }, [selectedSpace, identity, onShowToast, t]);
+
+  // Gegenvorschlag: Anfrage auf 'counter' mit vorgeschlagenem Slot setzen. Der
+  // Slot wird noch nicht belegt — das Mitglied muss den Vorschlag erst annehmen.
+  const counterRequestWithSlot = useCallback((req: BookingRequest, slotId: string) => {
+    if (!selectedSpace || !identity) return;
+    updateRequestStatus(req.id, "counter", slotId);
+    notifyBookingChanged();
+    distributeBookingState(selectedSpace.id, identity.aregolandId).catch(() => {});
+    setAssignState(null);
+    if (onShowToast) onShowToast(t("spaces.bookingCounterSent"), "info");
+  }, [selectedSpace, identity, onShowToast, t]);
 
   const openAbsenceModal = useCallback(() => {
     // Determine if user is a parent (has linked children)
@@ -5385,6 +5457,10 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                         const myBookings = identity ? tmpl.slots.filter(s => s.bookedBy === identity.aregolandId).length : 0;
                         const maxPerMember = tmpl.maxBookingsPerMember ?? 1;
                         const quotaReached = myBookings >= maxPerMember;
+                        // Moderator-Sicht: eigene Vorlage zeigt die Anfragen-Inbox.
+                        const isModerator = !!identity && tmpl.createdBy === identity.aregolandId;
+                        const tmplRequests = isModerator ? (myTemplateRequests[tmpl.id] ?? []) : [];
+                        const pendingReqCount = tmplRequests.filter(r => r.status === "pending").length;
                         return (
                           <div key={tmpl.id} className="bg-gray-800/50 rounded-xl border border-gray-700/50 p-3">
                             <div className="flex items-center justify-between mb-1">
@@ -5423,6 +5499,21 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                                 <div className="flex-1 py-2 text-xs text-center text-amber-500 italic">{t("spaces.bookingMaxReached")}</div>
                               )}
                             </div>
+                            {/* Moderator: Anfragen-Inbox (Aufgabe 190d) */}
+                            {isModerator && tmplRequests.length > 0 && (
+                              <Button
+                                variant="secondary"
+                                size="sm"
+                                onClick={() => openRequestInbox(tmpl.id)}
+                                className="mt-2 w-full bg-gray-700 hover:bg-gray-600 text-gray-200 text-xs flex items-center justify-center gap-2"
+                              >
+                                <Inbox size={14} aria-hidden="true" />
+                                <span>{t("spaces.bookingRequestsButton")}</span>
+                                {pendingReqCount > 0 && (
+                                  <span className="ms-1 inline-flex items-center justify-center min-w-[20px] h-5 px-1.5 rounded-full bg-amber-500 text-gray-900 text-[10px] font-bold">{pendingReqCount}</span>
+                                )}
+                              </Button>
+                            )}
                           </div>
                         );
                       })}
@@ -10925,6 +11016,133 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
           </motion.div>
         )}
       </AnimatePresence>
+
+      {/* ── MODERATOR-ANFRAGEN-INBOX (Aufgabe 190d, Modul 6.12) ── */}
+      {showRequestInbox && (() => {
+        const inboxTemplate = spaceBookingTemplates.find(tp => tp.id === inboxTemplateId);
+        if (!inboxTemplate) return null;
+        const requests = myTemplateRequests[inboxTemplate.id] ?? [];
+        const freeSlots = inboxTemplate.slots.filter(s => s.status === "free");
+        return (
+          <AdaptiveSheet open onClose={() => setShowRequestInbox(false)} size="md" className="space-y-4">
+            <div className="flex items-center justify-between">
+              <DialogTitle className="text-base font-bold text-white flex items-center gap-2">
+                <Inbox size={18} className="text-blue-400" aria-hidden="true" />
+                {t("spaces.bookingRequestsTitle")}
+              </DialogTitle>
+              <DialogClose asChild>
+                <Button variant="ghost" size="icon" aria-label={t("common.close")} className="text-gray-500 hover:text-white"><X size={20} aria-hidden="true" /></Button>
+              </DialogClose>
+            </div>
+            <p className="text-xs text-gray-500">{inboxTemplate.title} · {inboxTemplate.date}</p>
+
+            {requests.length === 0 ? (
+              <p className="text-sm text-gray-500 text-center py-8">{t("spaces.bookingRequestsEmpty")}</p>
+            ) : (
+              <div className="space-y-3 max-h-[60vh] overflow-y-auto">
+                {requests.map(req => {
+                  const meta = BOOKING_REQUEST_STATUS_META[req.status];
+                  const requesterName = selectedSpace?.members.find(m => m.aregolandId === req.requestedBy)?.displayName ?? req.requestedBy.slice(0, 8);
+                  const isAssigning = assignState?.reqId === req.id;
+                  const counterSlot = req.status === "counter" && req.counterSlotId
+                    ? inboxTemplate.slots.find(s => s.id === req.counterSlotId)
+                    : undefined;
+                  return (
+                    <div key={req.id} className="bg-gray-800/50 rounded-xl border border-gray-700/50 p-3 space-y-2">
+                      {/* Anfragender + Status */}
+                      <div className="flex items-center gap-2">
+                        <div className="relative shrink-0">
+                          <div className="w-9 h-9 rounded-full bg-gradient-to-br from-blue-600 to-cyan-500 flex items-center justify-center text-sm font-bold text-white" aria-hidden="true">{requesterName.charAt(0).toUpperCase()}</div>
+                          <StatusDot size="sm" tone={meta.tone} ariaLabel={t(meta.labelKey)} />
+                        </div>
+                        <div className="min-w-0 flex-1">
+                          <p className="text-sm font-medium text-white truncate">{requesterName}</p>
+                          <span className={`text-[11px] font-medium ${meta.text}`}>{t(meta.labelKey)}</span>
+                        </div>
+                      </div>
+
+                      {/* Wunschzeiten + Nachricht */}
+                      {req.preferredTimes && req.preferredTimes.length > 0 ? (
+                        <p className="text-xs text-gray-400"><span className="text-gray-500">{t("spaces.bookingPreferredTimes")}:</span> {req.preferredTimes.join(", ")}</p>
+                      ) : (
+                        <p className="text-xs text-gray-600 italic">{t("spaces.bookingRequestNoTimes")}</p>
+                      )}
+                      {req.message && <p className="text-xs text-gray-300 bg-gray-900/50 rounded-lg p-2 whitespace-pre-wrap break-words">{req.message}</p>}
+                      {counterSlot && (
+                        <p className="text-[11px] text-blue-400">{t("spaces.bookingCounterProposal")}: {counterSlot.startTime} – {counterSlot.endTime}</p>
+                      )}
+
+                      {/* Aktionen — nur bei offenen Anfragen */}
+                      {req.status === "pending" && !isAssigning && (
+                        freeSlots.length > 0 ? (
+                          <div className="flex flex-wrap gap-2">
+                            <Button size="sm" onClick={() => setAssignState({ reqId: req.id, kind: "accept", slotId: null })} className="flex-1 min-w-[7rem] text-xs flex items-center justify-center gap-1">
+                              <Check size={14} aria-hidden="true" /> {t("spaces.bookingRequestAccept")}
+                            </Button>
+                            <Button variant="secondary" size="sm" onClick={() => setAssignState({ reqId: req.id, kind: "counter", slotId: null })} className="flex-1 min-w-[7rem] bg-gray-700 hover:bg-gray-600 text-gray-200 text-xs flex items-center justify-center gap-1">
+                              <Repeat size={14} aria-hidden="true" /> {t("spaces.bookingRequestCounter")}
+                            </Button>
+                            <Button variant="ghost" size="sm" onClick={() => declineRequest(req)} className="flex-1 min-w-[7rem] text-red-400 hover:text-red-300 text-xs flex items-center justify-center gap-1">
+                              <X size={14} aria-hidden="true" /> {t("spaces.bookingRequestDecline")}
+                            </Button>
+                          </div>
+                        ) : (
+                          <div className="flex flex-wrap items-center gap-2">
+                            <p className="flex-1 text-[11px] text-amber-500 italic">{t("spaces.bookingRequestNoFreeSlots")}</p>
+                            <Button variant="ghost" size="sm" onClick={() => declineRequest(req)} className="text-red-400 hover:text-red-300 text-xs flex items-center justify-center gap-1">
+                              <X size={14} aria-hidden="true" /> {t("spaces.bookingRequestDecline")}
+                            </Button>
+                          </div>
+                        )
+                      )}
+
+                      {/* Slot-Zuweisung (Annehmen / Gegenvorschlag) */}
+                      {isAssigning && assignState && (
+                        <div className="space-y-2 border-t border-gray-700/50 pt-2">
+                          <p className="text-xs text-gray-400">{assignState.kind === "accept" ? t("spaces.bookingRequestPickSlot") : t("spaces.bookingRequestPickCounterSlot")}</p>
+                          <div className="max-h-40 overflow-y-auto space-y-1">
+                            {freeSlots.map(slot => {
+                              const sel = assignState.slotId === slot.id;
+                              return (
+                                <button
+                                  key={slot.id}
+                                  onClick={() => setAssignState(s => s ? { ...s, slotId: sel ? null : slot.id } : s)}
+                                  className={`w-full flex items-center gap-2 px-3 py-2.5 rounded-lg text-sm min-h-[44px] transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${
+                                    sel
+                                      ? "bg-blue-600/20 border border-blue-500 text-blue-300"
+                                      : "bg-gray-800/50 border border-gray-700/50 text-white hover:bg-gray-800"
+                                  }`}
+                                >
+                                  <Clock size={12} className={sel ? "text-blue-400" : "text-gray-400"} aria-hidden="true" />
+                                  <span className="flex-1 text-start">{slot.startTime} – {slot.endTime}</span>
+                                  {sel && <Check size={14} className="text-blue-400" aria-hidden="true" />}
+                                </button>
+                              );
+                            })}
+                          </div>
+                          <div className="flex gap-2">
+                            <Button variant="secondary" size="sm" onClick={() => setAssignState(null)} className="flex-1 text-gray-400 text-xs">{t("common.cancel")}</Button>
+                            <Button
+                              size="sm"
+                              disabled={!assignState.slotId}
+                              onClick={() => {
+                                if (!assignState.slotId) return;
+                                if (assignState.kind === "accept") acceptRequestWithSlot(req, assignState.slotId);
+                                else counterRequestWithSlot(req, assignState.slotId);
+                              }}
+                              className="flex-1 font-bold text-xs"
+                            >{assignState.kind === "accept" ? t("spaces.bookingRequestConfirmAccept") : t("spaces.bookingRequestConfirmCounter")}</Button>
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </AdaptiveSheet>
+        );
+      })()}
 
       {/* ── 1171b: REPORT BOTTOM-SHEET (Nachricht oder Mitglied melden) ── */}
       <AnimatePresence>
