@@ -48,6 +48,7 @@ import { applyTopUpToSpacePayState, effectiveSpacePayStatus, ensureSpacePayState
 import { setSoftBlock, listSoftBlocks, revokeSoftBlock, findActiveBlock as findActiveSoftBlock, formatBlockExpiry, type SoftBlock, type SoftBlockScope, type SoftBlockSuggestion } from "@/app/lib/soft-blocks";
 import { setSpaceBan, listSpaceBansForSpace, revokeSpaceBan, type SpaceBan } from "@/app/lib/space-bans";
 import { listSpaceNodes, claimSpaceNode, revokeSpaceNode, isNodeOnline, type SpaceNode } from "@/app/lib/space-nodes";
+import { toDateStr, parseDate } from "@/app/lib/calendar-grid";
 import { getSpaceStorageProvider, type SpaceStorageProviderResponse } from "@/app/lib/space-storage-provider";
 import { PAY_TOP_UP_PRICE, formatDateDE as formatPayDateDE, daysUntilIso } from "@/app/lib/pay-status";
 import { loadSubscriptions, subscribeToSpaceCalendar, unsubscribeFromSpaceCalendar, broadcastSpaceCalendar, subscribeSubscriptionsChanged } from "@/app/lib/calendar-subscriptions";
@@ -599,7 +600,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   const [csBusDep, setCsBusDep] = useState("");
   const [csNotes, setCsNotes] = useState("");
   const [csExistingId, setCsExistingId] = useState<string | null>(null);
-  const [dayPlanDate, setDayPlanDate] = useState(() => new Date().toISOString().slice(0, 10));
+  const [dayPlanDate, setDayPlanDate] = useState(() => toDateStr(new Date()));
   const [dayPlanChildId, setDayPlanChildId] = useState<string | null>(null);
   const [showHolidayForm, setShowHolidayForm] = useState(false);
   const [editingHoliday, setEditingHoliday] = useState<import("@/app/types").SchoolHoliday | null>(null);
@@ -10373,17 +10374,17 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                     };
 
                     const shiftDate = (days: number) => {
-                      const d = new Date(dayPlanDate + "T00:00:00");
+                      const d = parseDate(dayPlanDate);
                       d.setDate(d.getDate() + days);
-                      setDayPlanDate(d.toISOString().slice(0, 10));
+                      setDayPlanDate(toDateStr(d));
                     };
 
                     const dayLabel = (() => {
-                      const today = new Date().toISOString().slice(0, 10);
-                      const tomorrow = (() => { const d = new Date(); d.setDate(d.getDate() + 1); return d.toISOString().slice(0, 10); })();
+                      const today = toDateStr(new Date());
+                      const tomorrow = (() => { const d = new Date(); d.setDate(d.getDate() + 1); return toDateStr(d); })();
                       if (dayPlanDate === today) return t('spaces.dayPlanToday');
                       if (dayPlanDate === tomorrow) return t('spaces.dayPlanTomorrow');
-                      return new Date(dayPlanDate + "T00:00:00").toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' });
+                      return parseDate(dayPlanDate).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' });
                     })();
 
                     // Filter for child view: only lessons and breaks
