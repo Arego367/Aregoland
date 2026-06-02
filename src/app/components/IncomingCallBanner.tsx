@@ -16,6 +16,11 @@ export interface IncomingCallInfo {
    * (Vibrations-/Stumm-Modus) false — dann tragen Pulse + Vibration das Signal.
    */
   soundEnabled?: boolean;
+  /**
+   * Ob das Banner vibrieren darf. Im Stumm-Modus false — der Anruf wird dann
+   * rein visuell (Banner + Pulse) gezeigt, ohne Ton und ohne Vibration.
+   */
+  vibrationEnabled?: boolean;
 }
 
 interface Props {
@@ -32,6 +37,7 @@ export default function IncomingCallBanner({ incomingCall, onAccept, onReject }:
   const reduceMotion = useReducedMotion();
   const roomId = incomingCall?.roomId;
   const soundEnabled = incomingCall?.soundEnabled ?? true;
+  const vibrationEnabled = incomingCall?.vibrationEnabled ?? true;
 
   // ── Hör-Variante: schleifender Klingelton (nur wenn erlaubt) ───────────────
   const toneRef = useRef<CallTone | null>(null);
@@ -46,9 +52,10 @@ export default function IncomingCallBanner({ incomingCall, onAccept, onReject }:
     };
   }, [roomId, soundEnabled]);
 
-  // ── Haptik-Variante: schleifende Vibration, solange das Banner sichtbar ist ──
+  // ── Haptik-Variante: schleifende Vibration, solange das Banner sichtbar ist.
+  // Im Stumm-Modus (vibrationEnabled=false) bleibt der Anruf rein visuell. ──
   useEffect(() => {
-    if (!roomId) return;
+    if (!roomId || !vibrationEnabled) return;
     if (typeof navigator === 'undefined' || !('vibrate' in navigator)) return;
     navigator.vibrate(VIBRATION_PATTERN);
     const id = setInterval(() => navigator.vibrate(VIBRATION_PATTERN), VIBRATION_INTERVAL_MS);
@@ -56,7 +63,7 @@ export default function IncomingCallBanner({ incomingCall, onAccept, onReject }:
       clearInterval(id);
       navigator.vibrate(0);
     };
-  }, [roomId]);
+  }, [roomId, vibrationEnabled]);
 
   return (
     <AnimatePresence>

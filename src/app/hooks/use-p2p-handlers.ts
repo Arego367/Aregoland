@@ -76,6 +76,8 @@ export interface IncomingCallInfo {
   callType: 'audio' | 'video';
   /** Ob der Klingelton hörbar sein darf (Ruhe-Regeln); false → nur Pulse + Vibration. */
   soundEnabled?: boolean;
+  /** Ob das Banner vibrieren darf; im Stumm-Modus false → rein visuell. */
+  vibrationEnabled?: boolean;
 }
 
 export interface ActiveChatData {
@@ -431,17 +433,18 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
         pendingCallOfferRef.current = signal;
         pendingCallIceRef.current = [];
         if (chat) {
-          // Ruhe-Regeln: 'silent' → gar kein Banner; 'vibration' → Banner ohne Ton
-          // (Pulse + Vibration im Banner); null/'normal' → voller Klingelton.
-          // Vibration + Klingelton steuert der IncomingCallBanner selbst.
+          // Ruhe-Regeln (145d): Ein eingehender Anruf wird IMMER als Banner gezeigt —
+          // nur das Signal richtet sich nach dem Modus. null/'normal' → Klingelton +
+          // Vibration; 'vibration' → lautlos, nur Pulse + Vibration; 'silent' → rein
+          // visuell (kein Ton, keine Vibration). Wer absolute Ruhe will, nutzt den
+          // Flugmodus des Geräts. Ton + Vibration steuert der IncomingCallBanner selbst.
           const blockDnd = getActiveBlockDndForSender(chat.id);
-          if (blockDnd !== 'silent') {
-            setIncomingCall({
-              roomId, chatId: chat.id, chatName: chat.name,
-              chatAvatar: chat.avatarUrl, callType: signal.callType,
-              soundEnabled: blockDnd === null || blockDnd === 'normal',
-            });
-          }
+          setIncomingCall({
+            roomId, chatId: chat.id, chatName: chat.name,
+            chatAvatar: chat.avatarUrl, callType: signal.callType,
+            soundEnabled: blockDnd === null || blockDnd === 'normal',
+            vibrationEnabled: blockDnd !== 'silent',
+          });
         }
       } else if (signal.action === 'ice' && pendingCallOfferRef.current) {
         pendingCallIceRef.current.push(signal);
