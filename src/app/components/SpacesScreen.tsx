@@ -24,7 +24,8 @@ import { AppSecurityStatusBlock } from "./AppSecurityStatusBlock";
 import { getConfigByChild, addScheduleConfig, updateScheduleConfig, buildDayPlan, getHolidayForDate, getHolidaysBySpace, addHoliday, updateHoliday, deleteHoliday } from "@/app/lib/school-schedule";
 import { notifyCancellation } from "@/app/lib/reminder-scheduler";
 import type { TimetableEntry, TimetableEntryStatus, ChildScheduleConfig, DayPlanEntry, DayPlanEntryType } from "@/app/types";
-import { addTemplate, generateSlots, getTemplatesBySpace, getFreeSlots, countMemberBookings, updateSlotStatus, filterSlotsForMember, addRequest } from "@/app/lib/booking";
+import { addTemplate, generateSlots, getTemplatesBySpace, filterSlotsForMember, addRequest } from "@/app/lib/booking";
+import { bookSlotAsMember, submitRequestAsMember, distributeBookingState, requestBookingSyncFrom, subscribeBookingChanged } from "@/app/lib/booking-sync";
 import type { AbsenceStatusType, MemberAbsenceStatus, SlotFlexibility, BookingTemplate } from "@/app/types";
 import { loadContacts, removeContact } from "@/app/auth/contacts";
 import { isProtectedChildInRoom, getVerwalterForKindInRoom, registerKindInRoom, unregisterKindInRoom } from "@/app/lib/menschen-kind-schutz";
@@ -616,6 +617,9 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   const [bookingReqTemplateId, setBookingReqTemplateId] = useState("");
   const [bookingReqTimes, setBookingReqTimes] = useState<string[]>([""]);
   const [bookingReqMessage, setBookingReqMessage] = useState("");
+  // Aufgabe 190b: zählt hoch bei eingehendem Buchungs-Sync, damit die
+  // Vorlagen-Liste (spaceBookingTemplates) neu aus dem Storage abgeleitet wird.
+  const [bookingVersion, setBookingVersion] = useState(0);
 
   const openBookingWizard = useCallback(() => {
     setBookingStep(0);
@@ -649,6 +653,8 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
       breakBetween: bookingBreakMin,
       maxBookingsPerMember: bookingMaxPerMember,
     });
+    // Aufgabe 190b: neue Vorlage gefiltert an alle Mitglieder verteilen.
+    distributeBookingState(selectedSpace.id, identity.aregolandId).catch(() => {});
     setShowBookingWizard(false);
     if (onShowToast) onShowToast(t("spaces.bookingTemplateCreated"), "info");
   }, [selectedSpace, identity, bookingTitle, bookingDate, bookingStartTime, bookingEndTime, bookingSlotDuration, bookingSlotFlex, bookingBreakMin, bookingMaxPerMember, onShowToast, t]);
@@ -657,7 +663,22 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   const spaceBookingTemplates = useMemo(() => {
     if (!selectedSpace) return [];
     return getTemplatesBySpace(selectedSpace.id);
-  }, [selectedSpace, showBookingWizard, showSlotPicker]); // re-derive after wizard/picker closes
+    // bookingVersion: re-derive nach eingehendem Sync (Aufgabe 190b);
+    // showBookingWizard/showSlotPicker: re-derive nach Schließen der Modals.
+  }, [selectedSpace, showBookingWizard, showSlotPicker, bookingVersion]);
+
+  // Aufgabe 190b: UI bei eingehendem Buchungs-Sync auffrischen.
+  useEffect(() => subscribeBookingChanged(() => setBookingVersion(v => v + 1)), []);
+
+  // Aufgabe 190b: beim Öffnen eines Hauses den aktuellen Buchungsstand beim
+  // Gründer anfragen (deckt neu beigetretene Mitglieder ohne frische
+  // Moderator-Änderung ab). Nur als Mitglied, nicht als Gründer selbst.
+  useEffect(() => {
+    if (!selectedSpace || !identity) return;
+    if (selectedSpace.founderId && selectedSpace.founderId !== identity.aregolandId) {
+      requestBookingSyncFrom(selectedSpace.founderId, selectedSpace.id, identity.aregolandId).catch(() => {});
+    }
+  }, [selectedSpace?.id, selectedSpace?.founderId, identity?.aregolandId]);
 
   const openSlotPicker = useCallback((tmpl: BookingTemplate) => {
     setSlotPickerTemplate(tmpl);
@@ -666,16 +687,21 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   }, []);
 
   const confirmBookSlot = useCallback(() => {
-    if (!slotPickerTemplate || !slotPickerConfirm || !identity) return;
-    const memberBookings = countMemberBookings(slotPickerTemplate.id, identity.aregolandId);
-    if (memberBookings >= slotPickerTemplate.maxBookingsPerMember) {
-      if (onShowToast) onShowToast(t("spaces.bookingMaxReached"), "warning");
-      return;
-    }
-    updateSlotStatus(slotPickerTemplate.id, slotPickerConfirm, "booked", identity.aregolandId);
+    if (!slotPickerTemplate || !slotPickerConfirm || !identity || !selectedSpace) return;
+    // Aufgabe 190b: autoritatives Buchen über das Sync-Teilsystem. Bin ich
+    // selbst der Moderator, wird lokal fortgeschrieben + verteilt; sonst
+    // optimistisch lokal + Aktion an den Moderator. Quota/Verfügbarkeit prüft
+    // bookSlotAsMember; bei Ablehnung korrigiert der nächste Moderator-Sync.
+    bookSlotAsMember(selectedSpace.id, slotPickerTemplate, slotPickerConfirm, identity.aregolandId)
+      .then((r) => {
+        if (!onShowToast) return;
+        if (r.ok) onShowToast(t("spaces.bookingBooked"), "info");
+        else if (r.reason === "quota") onShowToast(t("spaces.bookingMaxReached"), "warning");
+        else onShowToast(t("spaces.bookingAllBooked"), "warning");
+      })
+      .catch(() => {});
     setShowSlotPicker(false);
-    if (onShowToast) onShowToast(t("spaces.bookingBooked"), "info");
-  }, [slotPickerTemplate, slotPickerConfirm, identity, onShowToast, t]);
+  }, [slotPickerTemplate, slotPickerConfirm, identity, selectedSpace, onShowToast, t]);
 
   const openBookingRequestForm = useCallback((templateId: string) => {
     setBookingReqTemplateId(templateId);
@@ -685,17 +711,23 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   }, []);
 
   const submitBookingRequest = useCallback(() => {
-    if (!identity || !bookingReqTemplateId) return;
+    if (!identity || !bookingReqTemplateId || !selectedSpace) return;
+    const tmpl = getTemplatesBySpace(selectedSpace.id).find(x => x.id === bookingReqTemplateId);
+    if (!tmpl) return;
     const times = bookingReqTimes.filter(t => t.trim());
-    addRequest({
+    // Anfrage lokal anlegen (mit fester id) und dieselbe an den Moderator
+    // weiterreichen — so bleibt die id beim Echo des Moderator-Syncs stabil
+    // und es entsteht kein Duplikat (Aufgabe 190b).
+    const rec = addRequest({
       templateId: bookingReqTemplateId,
       requestedBy: identity.aregolandId,
       preferredTimes: times.length > 0 ? times : undefined,
       message: bookingReqMessage.trim() || undefined,
     });
+    submitRequestAsMember(selectedSpace.id, tmpl, rec, identity.aregolandId).catch(() => {});
     setShowBookingRequest(false);
     if (onShowToast) onShowToast(t("spaces.bookingRequestSent"), "info");
-  }, [identity, bookingReqTemplateId, bookingReqTimes, bookingReqMessage, onShowToast, t]);
+  }, [identity, bookingReqTemplateId, bookingReqTimes, bookingReqMessage, selectedSpace, onShowToast, t]);
 
   const openAbsenceModal = useCallback(() => {
     // Determine if user is a parent (has linked children)

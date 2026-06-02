@@ -550,6 +550,27 @@ export async function sendSpaceSync(targetUserId: string, payload: SpaceSyncPayl
   }
 }
 
+// ── Booking-Relay (Aufgabe 190b, Modul 6.12) ──────────────────────────────
+// Moderator-autoritatives Buchungs-Sync (Variante C) über den Server-Relay.
+// `message` ist eine `BookingRelayMessage` (siehe types.ts) — der Server hängt
+// `type: 'booking_relay'` davor und stellt sie an `target_user_id` zu (Live-WS
+// oder 24-h-Inbox-Puffer). Die Privatsphäre-Filterung passiert sender-seitig.
+export async function sendBookingRelay(
+  targetUserId: string,
+  message: import('@/app/types').BookingRelayMessage,
+): Promise<boolean> {
+  try {
+    const res = await fetch(`${BASE}/booking-relay`, {
+      method: 'POST',
+      headers: JSON_HEADERS,
+      body: JSON.stringify({ target_user_id: targetUserId, message }),
+    });
+    return res.ok;
+  } catch {
+    return false;
+  }
+}
+
 export async function requestSpaceSync(founderId: string, requesterId: string, spaceId: string): Promise<boolean> {
   try {
     const res = await fetch(`${BASE}/space-sync-request`, {

@@ -62,6 +62,19 @@ export interface BookingRequest {
   createdAt: string;
 }
 
+// ── Booking-Sync Wire-Format (Aufgabe 190b, Modul 6.12) ──
+// Variante C: moderator-autoritativ über das Space-Relay (Server-Endpoint
+// /booking-relay). Der Vorlagen-Ersteller (`createdBy`) hält die Wahrheit.
+// `sync` geht Moderator → Mitglied und trägt eine BEREITS pro Empfänger
+// gefilterte Sicht (fremde Buchungen anonymisiert, nur eigene Anfragen).
+// Die übrigen `kind`s sind Mitglied → Moderator (Aktionen) bzw. ein Pull.
+export type BookingRelayMessage =
+  | { kind: "sync"; spaceId: string; senderId: string; templates: BookingTemplate[]; requests: BookingRequest[] }
+  | { kind: "book_slot"; spaceId: string; templateId: string; slotId: string; memberId: string }
+  | { kind: "cancel_slot"; spaceId: string; templateId: string; slotId: string; memberId: string }
+  | { kind: "submit_request"; spaceId: string; request: BookingRequest }
+  | { kind: "request_sync"; spaceId: string; requesterId: string };
+
 export interface Contact {
   id: string;
   name: string;

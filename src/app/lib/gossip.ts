@@ -127,7 +127,6 @@ export const SpaceVersionStore = {
 
 export type GossipMessageType =
   | 'absence_status'
-  | 'booking_update'
   | 'timetable_status'
   | 'chat'
   | 'settings';
@@ -151,16 +150,6 @@ export interface AbsenceGossipPayload {
   startDate: string;
   endDate?: string;
   visibility: 'full' | 'limited' | 'none';
-}
-
-/** Booking-Update Gossip — Buchungsänderungen synchronisieren */
-export interface BookingGossipPayload {
-  templateId: string;
-  slotId?: string;
-  action: 'slot_booked' | 'slot_released' | 'request_created' | 'request_resolved';
-  bookedBy?: string;
-  requestId?: string;
-  status?: string;
 }
 
 /** Timetable-Status Gossip — Stundenplan-Änderungen (Ausfall/Vertretung) verteilen */

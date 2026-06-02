@@ -14728,6 +14728,33 @@ const server = createServer(async (req, res) => {
     return;
   }
 
+  // ── POST /booking-relay — Buchungs-Sync/-Aktion an einen User weiterleiten ──
+  // Aufgabe 190b (Modul 6.12): Moderator-autoritatives Buchungs-Sync
+  // (Variante C). Mitglied → Moderator (kind: book_slot/cancel_slot/
+  // submit_request/request_sync) und Moderator → Mitglied (kind: sync, pro
+  // Empfänger gefilterte Sicht). Reiner Relay über den einheitlichen
+  // Inbox-Liefer-Pfad (Live-WS → verknüpfte Geräte → 24-h-Puffer). Der Server
+  // filtert NICHT — die Privatsphäre-Filterung passiert sender-seitig
+  // (Moderator) vor dem Versand pro Empfänger.
+  if (req.method === 'POST' && req.url === '/booking-relay') {
+    try {
+      const body = await readBody(req);
+      const { target_user_id, message } = JSON.parse(body);
+      if (!target_user_id || !message || typeof message !== 'object') {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'target_user_id und message erforderlich' }));
+        return;
+      }
+      const msg = JSON.stringify({ type: 'booking_relay', ...message });
+      const result = deliverToInbox(target_user_id, msg);
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ ok: true, delivered: result.delivered }));
+    } catch {
+      res.writeHead(400); res.end();
+    }
+    return;
+  }
+
   // ── POST /directory — Nutzer im Verzeichnis registrieren / Heartbeat ────────
   if (req.method === 'POST' && req.url === '/directory') {
     try {

@@ -134,12 +134,6 @@ export function updateSlotStatus(
   saveTemplates(all);
 }
 
-export function getFreeSlots(templateId: string): BookingSlot[] {
-  const tmpl = getTemplate(templateId);
-  if (!tmpl) return [];
-  return tmpl.slots.filter((s) => s.status === "free");
-}
-
 export function countMemberBookings(templateId: string, memberId: string): number {
   const tmpl = getTemplate(templateId);
   if (!tmpl) return 0;

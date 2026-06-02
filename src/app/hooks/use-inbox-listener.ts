@@ -20,6 +20,7 @@ import { isTauri as isAregolandDesktop, installDesktopRelayHandler } from "@/app
 import { fetchFounderDeletionStatus, removePendingRequest, respondJoinRequest, sendSpaceSync, type SpaceSyncPayload } from "@/app/lib/spaces-api";
 import { loadTemplatesForSpace, replaceTemplates as replaceTaskTemplates } from "@/app/lib/room-task-templates";
 import { buildSyncPayload } from "@/app/lib/spaces-domain";
+import { handleBookingRelay } from "@/app/lib/booking-sync";
 import { SpaceVersionStore } from "@/app/lib/gossip";
 import { notifySpacesChanged } from "@/app/lib/spaces-events";
 import type { P2PManager } from "@/app/lib/p2p-manager";
@@ -909,6 +910,15 @@ export function useInboxListener(args: InboxListenerArgs) {
           const targetSpace = msg.space_id;
           const subs = loadCalendarSubscriptions().filter(s => s.spaceId === targetSpace);
           for (const s of subs) fetchCalendarSubscriptionFeed(s).catch(() => {});
+          return;
+        }
+
+        // Buchungs-Relay empfangen (Aufgabe 190b, Modul 6.12): moderator-
+        // autoritatives Sync / Mitglieds-Aktion / Pull. Die gesamte Logik
+        // (Privatsphäre-Filter, autoritatives Fortschreiben, Neu-Verteilung)
+        // lebt in booking-sync.ts.
+        if (msg.type === 'booking_relay' && typeof msg.kind === 'string') {
+          handleBookingRelay(msg as any).catch(() => {});
           return;
         }
 
