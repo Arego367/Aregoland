@@ -607,6 +607,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   const [hdStart, setHdStart] = useState("");
   const [hdEnd, setHdEnd] = useState("");
   const [hdType, setHdType] = useState<"holiday" | "closure" | "teacher_day">("holiday");
+  const [hdError, setHdError] = useState("");
 
   // Absence Report Modal
   const [showAbsenceModal, setShowAbsenceModal] = useState(false);
@@ -10045,11 +10046,16 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                         setHdEnd("");
                         setHdType("holiday");
                       }
+                      setHdError("");
                       setShowHolidayForm(true);
                     };
 
                     const handleSaveHoliday = () => {
                       if (!hdTitle.trim() || !hdStart || !hdEnd || !identity) return;
+                      if (hdEnd < hdStart) {
+                        setHdError(t('spaces.schoolHolidayDateError'));
+                        return;
+                      }
                       if (editingHoliday) {
                         updateHoliday(editingHoliday.id, {
                           title: hdTitle.trim(),
@@ -10129,15 +10135,18 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                                   <div className="grid grid-cols-2 gap-3">
                                     <div>
                                       <label className="text-xs text-gray-400 mb-1 block">{t('spaces.timetableStart')}</label>
-                                      <input type="date" value={hdStart} onChange={e => setHdStart(e.target.value)}
+                                      <input type="date" value={hdStart} onChange={e => { setHdStart(e.target.value); setHdError(""); }}
                                         className="w-full bg-gray-800 border border-gray-700 rounded-lg px-3 py-2 text-sm text-white focus:border-indigo-500 focus:outline-none" />
                                     </div>
                                     <div>
                                       <label className="text-xs text-gray-400 mb-1 block">{t('spaces.timetableEnd')}</label>
-                                      <input type="date" value={hdEnd} onChange={e => setHdEnd(e.target.value)}
+                                      <input type="date" value={hdEnd} onChange={e => { setHdEnd(e.target.value); setHdError(""); }}
                                         className="w-full bg-gray-800 border border-gray-700 rounded-lg px-3 py-2 text-sm text-white focus:border-indigo-500 focus:outline-none" />
                                     </div>
                                   </div>
+                                  {hdError && (
+                                    <div role="alert" className="text-xs text-red-400">{hdError}</div>
+                                  )}
                                   <div>
                                     <label className="text-xs text-gray-400 mb-1 block">{t('spaces.schoolHolidayTypeLabel')}</label>
                                     <div className="flex gap-1.5">
