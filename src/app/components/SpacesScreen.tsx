@@ -2357,13 +2357,15 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   // Empfehlung (Counter über 30d/90d) und setzt Defaults entsprechend.
   const handleProceedToSoftBlockSheet = async (report: SpaceReport) => {
     setSoftBlockBagatelle(null);
+    if (!identity) return;
+    const softBlockAuth = { callerId: identity.aregolandId, signingKey: getSigningKey(identity), publicKeyJwk: identity.publicKeyJwk };
     if (report.type === "member") {
       // Member-Report: Ziel ist der gemeldete aregolandId.
       const targetUser = report.targetId;
       setSoftBlockSheet({ report });
       setSoftBlockScope('space-post');
       setSoftBlockReason("");
-      const { suggestion } = await listSoftBlocks(targetUser);
+      const { suggestion } = await listSoftBlocks(targetUser, softBlockAuth);
       setSoftBlockSuggestion(suggestion);
       setSoftBlockDays(suggestion.days);
       return;
@@ -2383,7 +2385,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     setSoftBlockSheet({ report });
     setSoftBlockScope('space-post');
     setSoftBlockReason("");
-    const { suggestion } = await listSoftBlocks(targetUser);
+    const { suggestion } = await listSoftBlocks(targetUser, softBlockAuth);
     setSoftBlockSuggestion(suggestion);
     setSoftBlockDays(suggestion.days);
   };
@@ -2417,7 +2419,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
       reason: softBlockReason.trim(),
       duration_days: Math.max(1, Math.min(90, softBlockDays | 0)),
       set_by: identity.aregolandId,
-    });
+    }, { callerId: identity.aregolandId, signingKey: getSigningKey(identity), publicKeyJwk: identity.publicKeyJwk });
     if (!block) {
       onShowToast?.(t('spaces.softBlockFailed'), 'info');
       return;
@@ -2435,7 +2437,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   // Widerruf eines gesetzten Blocks aus dem Meldungen-Tab.
   const handleRevokeSoftBlock = async (report: SpaceReport, block: SoftBlock) => {
     if (!identity) return;
-    const ok = await revokeSoftBlock(block.id, identity.aregolandId);
+    const ok = await revokeSoftBlock(block.id, identity.aregolandId, { callerId: identity.aregolandId, signingKey: getSigningKey(identity), publicKeyJwk: identity.publicKeyJwk });
     if (!ok) {
       onShowToast?.(t('spaces.softBlockRevokeFailed'), 'info');
       return;

@@ -7,10 +7,27 @@
  * Trigger ist eine Meldung im Meldungen-Tab (siehe 1171b). Die 3-Stufen-
  * Eskalation (1–2d → 7d → 30d) lebt server-seitig via `suggestion`.
  */
+import { signData, type SigningKey } from '@/app/auth/crypto';
+
 const BASE = (import.meta as unknown as { env?: { VITE_SIGNALING_HTTP_URL?: string } }).env?.VITE_SIGNALING_HTTP_URL ?? '';
 const JSON_HEADERS = { 'Content-Type': 'application/json' } as const;
 
-export type SoftBlockScope = 'space-post' | 'space-call' | 'world-post' | 'message-send';
+/**
+ * Eigentümer-Nachweis für die Soft-Block-Schreib-/Lese-Endpoints (Aufgabe 240b,
+ * Audit 6.65 B1/B2). Der Setzer/Widerrufer/Leser weist sich mit seinem privaten
+ * Identitäts-Schlüssel aus; der Server prüft die Signatur via
+ * verifyIdentityOwnership. Verhindert, dass Fremde anonym sperren/freigeben oder
+ * die Sperr-Liste samt Begründung abgreifen.
+ */
+export interface SoftBlockAuth {
+  callerId: string;
+  signingKey: SigningKey;
+  publicKeyJwk: JsonWebKey;
+}
+
+// Aufgabe 240b (Audit 6.65 B3): Nur die zwei tatsächlich durchgesetzten Scopes.
+// 'world-post'/'message-send' wurden nirgends geprüft und lehnt der Server jetzt ab.
+export type SoftBlockScope = 'space-post' | 'space-call';
 
 export interface SoftBlock {
   id: string;
@@ -42,13 +59,19 @@ export interface SetSoftBlockInput {
   set_by: string;
 }
 
-/** Setzt einen neuen Soft-Block. Liefert den Eintrag zurück. */
-export async function setSoftBlock(input: SetSoftBlockInput): Promise<SoftBlock | null> {
+/**
+ * Setzt einen neuen Soft-Block. Liefert den Eintrag zurück. `auth.callerId` muss
+ * gleich `input.set_by` sein — der Server prüft die Signatur (240b/B1).
+ */
+export async function setSoftBlock(input: SetSoftBlockInput, auth: SoftBlockAuth): Promise<SoftBlock | null> {
   try {
+    const timestamp = Date.now();
+    const canonical = `soft-block-set|${auth.callerId}|${input.aregoland_id}|${input.scope}|${input.scope_target}|${timestamp}`;
+    const signature = await signData(auth.signingKey, canonical);
     const res = await fetch(`${BASE}/soft-block`, {
       method: 'POST',
-      headers: JSON_HEADERS,
-      body: JSON.stringify(input),
+      headers: { ...JSON_HEADERS, 'x-aregoland-id': auth.callerId },
+      body: JSON.stringify({ ...input, signature, timestamp, set_by_public_key_jwk: auth.publicKeyJwk }),
     });
     if (!res.ok) return null;
     const data = await res.json();
@@ -64,27 +87,43 @@ export async function setSoftBlock(input: SetSoftBlockInput): Promise<SoftBlock 
  */
 export async function listSoftBlocks(
   aregolandId: string,
+  auth: SoftBlockAuth,
   opts: { includeInactive?: boolean } = {},
 ): Promise<{ blocks: SoftBlock[]; suggestion: SoftBlockSuggestion }> {
+  const empty = { blocks: [], suggestion: { stage: 1 as const, days: 1, count30: 0, count90: 0 } };
   const url = new URL(`${BASE}/soft-blocks`, window.location.origin);
   url.searchParams.set('aregoland_id', aregolandId);
   if (opts.includeInactive) url.searchParams.set('include_inactive', '1');
   try {
-    const res = await fetch(url.toString());
-    if (!res.ok) return { blocks: [], suggestion: { stage: 1, days: 1, count30: 0, count90: 0 } };
+    // Auth (240b/B2): Aufrufer signiert die Abfrage; volle Datensätze (inkl.
+    // reason) bekommt nur der Betroffene selbst zurück, sonst nur `suggestion`.
+    const timestamp = Date.now();
+    const canonical = `soft-blocks-list|${auth.callerId}|${aregolandId}|${timestamp}`;
+    const signature = await signData(auth.signingKey, canonical);
+    url.searchParams.set('ts', String(timestamp));
+    url.searchParams.set('sig', signature);
+    url.searchParams.set('caller_pubkey', JSON.stringify(auth.publicKeyJwk));
+    const res = await fetch(url.toString(), { headers: { 'x-aregoland-id': auth.callerId } });
+    if (!res.ok) return empty;
     return await res.json();
   } catch {
-    return { blocks: [], suggestion: { stage: 1, days: 1, count30: 0, count90: 0 } };
+    return empty;
   }
 }
 
-/** Widerruft einen Block. Wird vom Setzer (Admin) aufgerufen. */
-export async function revokeSoftBlock(id: string, revokedBy: string): Promise<boolean> {
+/**
+ * Widerruft einen Block. Wird vom Setzer (Admin) aufgerufen. `auth.callerId`
+ * muss gleich `revokedBy` sein — der Server prüft die Signatur (240b/B1).
+ */
+export async function revokeSoftBlock(id: string, revokedBy: string, auth: SoftBlockAuth): Promise<boolean> {
   try {
+    const timestamp = Date.now();
+    const canonical = `soft-block-revoke|${auth.callerId}|${id}|${timestamp}`;
+    const signature = await signData(auth.signingKey, canonical);
     const res = await fetch(`${BASE}/soft-block/${encodeURIComponent(id)}/revoke`, {
       method: 'POST',
-      headers: JSON_HEADERS,
-      body: JSON.stringify({ revoked_by: revokedBy }),
+      headers: { ...JSON_HEADERS, 'x-aregoland-id': auth.callerId },
+      body: JSON.stringify({ revoked_by: revokedBy, signature, timestamp, revoked_by_public_key_jwk: auth.publicKeyJwk }),
     });
     return res.ok;
   } catch {

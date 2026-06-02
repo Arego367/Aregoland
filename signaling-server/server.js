@@ -2326,7 +2326,13 @@ function markExpiredSoftBlocks() {
   }
 }
 
-const VALID_SOFT_BLOCK_SCOPES = new Set(['space-post', 'space-call', 'world-post', 'message-send']);
+// Aufgabe 240b (Audit 6.65 Befund B3): Nur die beiden Scopes, die auch
+// tatsächlich durchgesetzt werden (findActiveSoftBlock greift ausschließlich
+// bei 'space-post' und 'space-call'). 'world-post' und 'message-send' wurden
+// nie irgendwo geprüft — eine solche Sperre tat gar nichts. Die UI bietet
+// ohnehin nur diese beiden an; tote Scopes werden jetzt serverseitig mit 400
+// abgelehnt statt scheinbar akzeptiert.
+const VALID_SOFT_BLOCK_SCOPES = new Set(['space-post', 'space-call']);
 
 // ── Aufgabe 1217a: Knoten-Mechanik (Card 6.73) ──────────────────────────────
 // Eigene Identitäts-Schicht ohne EUDI-Hash. Pairing-Token wird vom Gründer/
@@ -6698,21 +6704,60 @@ const server = createServer(async (req, res) => {
 
   // ── Aufgabe 1176: Soft-Block-Endpoints (Niu Niu Niu) ──────────────────────
   //
-  // Setzen, Listen und Widerruf von Soft-Blocks. Auth-Modell wie der Rest des
-  // Servers: x-aregoland-id-Header für den Aufrufer (Setzer/Mitglied). Die
-  // eigentliche Berechtigung (Founder/Admin) prüft der Client — Server vertraut
-  // wie bei anderen Endpoints auf die ID-Konsistenz; Missbrauch ist im Profil-
-  // Audit sichtbar (set_by ist persistiert).
+  // Setzen, Listen und Widerruf von Soft-Blocks.
+  //
+  // Auth (Aufgabe 240b, Audit 6.65 Befund B1/B2): Der Aufrufer muss sich
+  // kryptografisch ausweisen — x-aregoland-id-Header == set_by/revoked_by, plus
+  // ECDSA-P-256-Signatur über eine kanonische Zeichenkette mit Zeitstempel
+  // (Skew ±60 s), geprüft via verifyIdentityOwnership (Verzeichnis-Schlüssel
+  // ODER selbst-zertifizierender Schlüssel — deckt auch Kind-Setzer ab). Vorher
+  // war set_by ein frei wählbares Feld, sodass JEDER anonym fremde Nutzer
+  // sperren/freigeben konnte (B1, live belegt). Eine echte Founder/Admin-Rollen-
+  // Prüfung kann der Server NICHT leisten — er führt bewusst kein Mitglieder-
+  // Roster (Server-weiß-wenig-Prinzip, vgl. /is-child/lookup 298, /space-sync).
+  // Die Signatur bindet den Eintrag aber unfälschbar an eine echte Identität,
+  // sodass der persistierte set_by-Audit-Trail belastbar ist und anonymer
+  // Massen-Missbrauch ausgeschlossen ist; die Founder/Admin-Gate bleibt im
+  // Client (canSetSoftBlock). Die plattformweite Rollen-Härtung ist die offene
+  // systemische Frage aus Befund B4 (an CEO).
 
   // POST /soft-block — neuen Block setzen.
   if (req.method === 'POST' && req.url === '/soft-block') {
     try {
+      const callerId = req.headers['x-aregoland-id'];
+      if (!callerId || typeof callerId !== 'string') {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'aregoland_id_header_required' }));
+        return;
+      }
       const body = await readBody(req);
       const parsed = JSON.parse(body || '{}');
-      const { aregoland_id, scope, scope_target, reason, duration_days, set_by } = parsed;
+      const { aregoland_id, scope, scope_target, reason, duration_days, set_by, signature, timestamp, set_by_public_key_jwk } = parsed;
       if (!aregoland_id || !scope || !scope_target || !set_by) {
         res.writeHead(400, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'aregoland_id, scope, scope_target, set_by erforderlich' }));
+        return;
+      }
+      if (String(set_by) !== String(callerId)) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'set_by_mismatch' }));
+        return;
+      }
+      if (!signature || typeof timestamp !== 'number') {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'signature_required' }));
+        return;
+      }
+      if (!Number.isFinite(timestamp) || Math.abs(Date.now() - timestamp) > 60_000) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'timestamp_skew' }));
+        return;
+      }
+      const canonical = `soft-block-set|${callerId}|${aregoland_id}|${scope}|${scope_target}|${timestamp}`;
+      const sigOk = await verifyIdentityOwnership(String(callerId), String(signature), canonical, set_by_public_key_jwk);
+      if (!sigOk) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'invalid_signature' }));
         return;
       }
       if (!VALID_SOFT_BLOCK_SCOPES.has(scope)) {
@@ -6761,10 +6806,26 @@ const server = createServer(async (req, res) => {
     return;
   }
 
-  // GET /soft-blocks?aregoland_id=... — Blocks für eine ID listen.
+  // GET /soft-blocks?aregoland_id=...&ts=...&sig=...[&caller_pubkey=...]
   // include_inactive=1 fügt expired/revoked hinzu (für Audit/History-Sicht).
+  //
+  // Auth (240b/B2): vorher offen — JEDER konnte zu jeder ID die Sperren samt
+  // frei eingetipptem reason-Text abrufen (Moderations-/Datenleck, live belegt).
+  // Jetzt muss sich der Aufrufer ausweisen (x-aregoland-id + Signatur über
+  // `soft-blocks-list|<callerId>|<aregolandId>|<ts>`, Skew ±60 s). Die vollen
+  // Datensätze (inkl. reason) bekommt NUR der Betroffene selbst
+  // (callerId == aregolandId, „Aktive Sperren" in den Einstellungen). Andere
+  // ausgewiesene Aufrufer (Founder/Admin im Meldungen-Tab) erhalten nur die
+  // Stufen-`suggestion` (Zähler für den Eskalations-Vorschlag) — die UI nutzt
+  // für fremde IDs ohnehin ausschließlich `suggestion`, nie die blocks-Liste.
   if (req.method === 'GET' && req.url.startsWith('/soft-blocks')) {
     try {
+      const callerId = req.headers['x-aregoland-id'];
+      if (!callerId || typeof callerId !== 'string') {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'aregoland_id_header_required' }));
+        return;
+      }
       const url = new URL(req.url, 'http://x');
       const aregolandId = url.searchParams.get('aregoland_id');
       if (!aregolandId) {
@@ -6772,9 +6833,34 @@ const server = createServer(async (req, res) => {
         res.end(JSON.stringify({ error: 'aregoland_id erforderlich' }));
         return;
       }
+      const ts = Number(url.searchParams.get('ts'));
+      const sig = url.searchParams.get('sig');
+      if (!sig || !Number.isFinite(ts)) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'signature_required' }));
+        return;
+      }
+      if (Math.abs(Date.now() - ts) > 60_000) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'timestamp_skew' }));
+        return;
+      }
+      let callerPubkey = null;
+      const rawPubkey = url.searchParams.get('caller_pubkey');
+      if (rawPubkey) { try { callerPubkey = JSON.parse(rawPubkey); } catch {} }
+      const canonical = `soft-blocks-list|${callerId}|${aregolandId}|${ts}`;
+      const sigOk = await verifyIdentityOwnership(String(callerId), String(sig), canonical, callerPubkey);
+      if (!sigOk) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'invalid_signature' }));
+        return;
+      }
       const includeInactive = url.searchParams.get('include_inactive') === '1';
-      const blocks = listSoftBlocksForUser(aregolandId, { includeInactive });
       const suggestion = suggestSoftBlockDurationDays(aregolandId);
+      // Volle Datensätze nur an den Betroffenen selbst; sonst nur die Zähler.
+      const blocks = String(callerId) === String(aregolandId)
+        ? listSoftBlocksForUser(aregolandId, { includeInactive })
+        : [];
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ blocks, suggestion }));
     } catch (err) {
@@ -6786,15 +6872,45 @@ const server = createServer(async (req, res) => {
   }
 
   // POST /soft-block/<id>/revoke — Block widerrufen (Admin-Aktion).
+  // Auth wie POST /soft-block (240b/B1): x-aregoland-id == revoked_by + Signatur.
   if (req.method === 'POST' && /^\/soft-block\/[^/]+\/revoke$/.test(req.url)) {
     try {
+      const callerId = req.headers['x-aregoland-id'];
+      if (!callerId || typeof callerId !== 'string') {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'aregoland_id_header_required' }));
+        return;
+      }
       const id = req.url.split('/')[2];
       const body = await readBody(req);
       const parsed = JSON.parse(body || '{}');
       const revokedBy = parsed.revoked_by;
+      const { signature, timestamp, revoked_by_public_key_jwk } = parsed;
       if (!revokedBy) {
         res.writeHead(400, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'revoked_by erforderlich' }));
+        return;
+      }
+      if (String(revokedBy) !== String(callerId)) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'revoked_by_mismatch' }));
+        return;
+      }
+      if (!signature || typeof timestamp !== 'number') {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'signature_required' }));
+        return;
+      }
+      if (!Number.isFinite(timestamp) || Math.abs(Date.now() - timestamp) > 60_000) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'timestamp_skew' }));
+        return;
+      }
+      const canonical = `soft-block-revoke|${callerId}|${id}|${timestamp}`;
+      const sigOk = await verifyIdentityOwnership(String(callerId), String(signature), canonical, revoked_by_public_key_jwk);
+      if (!sigOk) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'invalid_signature' }));
         return;
       }
       const rows = db.exec(

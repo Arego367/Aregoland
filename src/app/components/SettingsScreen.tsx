@@ -4,7 +4,7 @@ import { Bell, Shield, Smartphone, Baby, Lock, X, Users, Calendar, LayoutGrid, L
 import AppHeader from "./AppHeader";
 import SettingsCard from "./SettingsCard";
 import ListRow from "./ListRow";
-import { loadIdentity } from "@/app/auth/identity";
+import { loadIdentity, getSigningKey } from "@/app/auth/identity";
 import { listProfiles, getActiveProfileId } from "@/app/lib/profiles";
 import { loadFsk } from "@/app/auth/fsk";
 import { listSoftBlocks, formatBlockExpiry, type SoftBlock } from "@/app/lib/soft-blocks";
@@ -378,14 +378,18 @@ function SoftBlocksSection({ t }: { t: (key: string, opts?: Record<string, unkno
   const [blocks, setBlocks] = useState<SoftBlock[]>([]);
   const [bans, setBans] = useState<SpaceBan[]>([]);
   const [loaded, setLoaded] = useState(false);
-  const aregolandId = useMemo(() => loadIdentity()?.aregolandId ?? '', []);
+  const identity = useMemo(() => loadIdentity(), []);
+  const aregolandId = identity?.aregolandId ?? '';
   const spaceNames = useMemo(() => loadSpaceNamesFromStorage(), []);
 
   useEffect(() => {
-    if (!aregolandId) { setLoaded(true); return; }
+    if (!aregolandId || !identity) { setLoaded(true); return; }
     let cancelled = false;
+    // Eigene Sperren lesen — der Server gibt die vollen Datensätze nur an den
+    // Betroffenen selbst heraus (240b/B2), darum signierte Abfrage.
+    const softBlockAuth = { callerId: aregolandId, signingKey: getSigningKey(identity), publicKeyJwk: identity.publicKeyJwk };
     Promise.all([
-      listSoftBlocks(aregolandId),
+      listSoftBlocks(aregolandId, softBlockAuth),
       listSpaceBansForUser(aregolandId),
     ]).then(([softRes, banList]) => {
       if (cancelled) return;
@@ -394,7 +398,7 @@ function SoftBlocksSection({ t }: { t: (key: string, opts?: Record<string, unkno
       setLoaded(true);
     });
     return () => { cancelled = true; };
-  }, [aregolandId]);
+  }, [aregolandId, identity]);
 
   if (!loaded || (blocks.length === 0 && bans.length === 0)) return null;
 
