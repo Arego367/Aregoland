@@ -18905,6 +18905,21 @@ const server = createServer(async (req, res) => {
          WHERE eudi_hash = ? AND aregoland_id = ?`,
         [mode, normalized, target_aregoland_id]
       );
+      // Aufgabe 275b: Wechsel auf 'mirror' → das Gerät hält keine Wolke-Bytes
+      // mehr (Cache wird geräumt). Alle 'cached'-Replica-Einträge dieses Geräts
+      // auf 'dropped' setzen, sonst nennt der Offline-Lesepfad ein Gerät als
+      // Daten-Halter, das die Datei gar nicht mehr hat. Serverseitig, weil der
+      // Modus auch fern (von einem anderen Gerät) gesetzt werden kann — dann
+      // läuft kein lokales clearOwnCache auf dem Ziel-Gerät.
+      if (mode === 'mirror') {
+        try {
+          db.run(
+            `UPDATE user_cloud_file_replicas SET status = 'dropped', updated_at = ?
+             WHERE aregoland_id = ? AND status = 'cached'`,
+            [new Date().toISOString(), target_aregoland_id]
+          );
+        } catch {}
+      }
       // Live-Broadcast an alle online verknüpften Geräte, damit lokales UI
       // sich sofort spiegelt (analog zu main_device_changed).
       pushCloudDeviceModeChanged(normalized, target_aregoland_id, mode);

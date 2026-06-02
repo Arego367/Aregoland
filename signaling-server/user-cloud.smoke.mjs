@@ -1093,6 +1093,43 @@ async function run() {
   assertEq((await res.json()).error, 'owner_mismatch', 'owner_mismatch error');
   console.log('  ✓ 1226a: Negativ — Fremd-Replica-Versuch → 401');
 
+  // 11g2) Aufgabe 275b: Modus-Wechsel auf 'mirror' droppt die Replica-Einträge
+  // des Ziel-Geräts serverseitig. Sonst nennt der Offline-Lesepfad ein Gerät als
+  // Daten-Halter, das nach dem clearOwnCache() gar nichts mehr hält.
+  // Aufbau: Replica von OWNER auf 'cached' zurücksetzen, OWNER unter den EUDI-
+  // Hash verknüpfen (damit er gültiges cloud-device-mode-Ziel ist), Modus von
+  // DEV_A aus auf 'mirror' setzen, Replica muss 'dropped' sein.
+  res = await fetch(`${BASE}/user-cloud-file/replica`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'x-aregoland-id': OWNER },
+    body: JSON.stringify({ owner: OWNER, file_id: repFileId, status: 'cached' }),
+  });
+  assertEq(res.status, 200, '275b: replica back to cached');
+  res = await fetch(`${BASE}/identity/link`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(await signIdentityLink(
+      { id: OWNER, priv: ownerIdentity.privateKey, jwk: ownerIdentity.publicKeyJwk },
+      EUDI, { device_name: 'OwnerDev' },
+    )),
+  });
+  assertEq(res.status, 200, '275b: link OWNER under EUDI');
+  res = await fetch(`${BASE}/identity/cloud-device-mode`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      eudi_hash: EUDI, aregoland_id: DEV_A, target_aregoland_id: OWNER, mode: 'mirror',
+    }),
+  });
+  assertEq(res.status, 200, '275b: set OWNER mode mirror');
+  res = await fetch(`${BASE}/user-cloud-file/replicas?file_id=${encodeURIComponent(repFileId)}`, {
+    headers: { 'x-aregoland-id': OWNER },
+  });
+  repBody = await res.json();
+  const ownerReplica = repBody.replicas.find((r) => r.aregoland_id === OWNER);
+  assertEq(ownerReplica && ownerReplica.status, 'dropped', '275b: replica dropped after mode→mirror');
+  console.log('  ✓ 275b: Modus-Wechsel auf mirror droppt Replica-Einträge des Geräts');
+
   // 11h) DELETE = Soft-Delete (1242): Datei landet im Papierkorb, Replicas
   // bleiben bewusst stehen — sonst wären sie nach Restore weg. Erst Purge
   // räumt die Replica-Reihen mit aus.
