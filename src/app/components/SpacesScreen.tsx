@@ -2930,12 +2930,6 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
           }
           return;
         }
-
-        // ── Chunked file transfer (existierend) ──
-        if (data.type === "space-chat-chunk") {
-          // Chunks werden vom bestehenden Handler verarbeitet
-          return;
-        }
       } catch { /* ignore */ }
     };
 
@@ -3333,49 +3327,28 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     }
   };
 
-  const CHUNK_SIZE = 64 * 1024; // 64KB per chunk
-
   const handleSendFile = async (file: File, type: "image" | "file") => {
-    if (!openChannel || !identity || !wsRef.current) return;
+    if (!openChannel || !identity) return;
     const msgId = `msg-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
-    const totalChunks = Math.ceil(file.size / CHUNK_SIZE);
     setUploadProgress({ msgId, percent: 0, fileName: file.name });
 
-    // Read file as ArrayBuffer
-    const buffer = await file.arrayBuffer();
-    const bytes = new Uint8Array(buffer);
-
-    // Send chunks
-    for (let i = 0; i < totalChunks; i++) {
-      const start = i * CHUNK_SIZE;
-      const chunk = bytes.slice(start, start + CHUNK_SIZE);
-      // Convert chunk to base64
-      const b64 = btoa(Array.from(chunk, b => String.fromCharCode(b)).join(""));
-
-      if (wsRef.current?.readyState === WebSocket.OPEN) {
-        wsRef.current.send(JSON.stringify({
-          type: "space-chat-chunk",
-          msgId,
-          channelId: openChannel.id,
-          chunkIndex: i,
-          totalChunks,
-          data: b64,
-          // Metadata only on first chunk
-          ...(i === 0 ? { fileName: file.name, fileMime: file.type, msgType: type, authorId: identity.aregolandId, authorName: identity.displayName } : {}),
-        }));
-      }
-
-      setUploadProgress({ msgId, percent: Math.round(((i + 1) / totalChunks) * 100), fileName: file.name });
-      // Small delay to avoid flooding WebSocket
-      if (totalChunks > 10 && i < totalChunks - 1) {
-        await new Promise(r => setTimeout(r, 5));
-      }
-    }
-
-    // Also read as dataURL for local display + storage
+    // 201b: Datei geht denselben Weg wie eine Sprachnachricht (startRecording) —
+    // EIN `space-chat-msg`-Paket mit `fileData` als dataURL über
+    // `sendSpaceChatMsg`. Damit (a) erreicht die Datei alle Mitglieder über
+    // processIncomingMsg + Gossip/Backfill und (b) werden Dateiinhalt, fileName
+    // und fileMime im Sender-Key-/MLS-Ciphertext gekapselt — der Server sieht
+    // nur Chiffrat. Der alte chunked-Pfad (space-chat-chunk) hatte nie einen
+    // Empfangs-Reassembler und schickte die Inhalte zudem im Klartext.
+    // Frame-Grenze wie bei Audio: die ~50-MB-Warnung greift vor dem Versand.
     const reader = new FileReader();
+    reader.onprogress = (e) => {
+      if (e.lengthComputable) {
+        setUploadProgress({ msgId, percent: Math.round((e.loaded / e.total) * 100), fileName: file.name });
+      }
+    };
+    reader.onerror = () => setUploadProgress(null);
     reader.onload = async () => {
-      const base: SpaceChatMessage = {
+      const msg: SpaceChatMessage = {
         id: msgId,
         channelId: openChannel.id,
         authorId: identity.aregolandId,
@@ -3387,29 +3360,14 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
         fileName: file.name,
         fileMime: file.type,
       };
-      // 1175a: lokale Sender-Kopie signieren — die Empfänger-Zustellung läuft
-      // heute noch über space-chat-chunk (unsigniert); wenn der Chunk-
-      // Reassembler nachkommt, kann er denselben Signatur-Helper nutzen.
-      let msg = base;
-      if (identity.publicKeyJwk) {
-        try {
-          msg = await signSpaceChatMessage(base, getSigningKey(identity), identity.publicKeyJwk);
-        } catch (err) {
-          console.warn("[space-chat] sign failed for file message", err);
-        }
+      setUploadProgress({ msgId, percent: 100, fileName: file.name });
+      try {
+        // sendSpaceChatMsg signiert, verschlüsselt (Sender-Key/MLS), speichert
+        // lokal und aktualisiert die Channel-Vorschau ([Bild]/[Dateiname]).
+        await sendSpaceChatMsg(msg);
+      } finally {
+        setUploadProgress(null);
       }
-      saveSpaceChatMessage(openChannel.id, msg);
-      setChatMessages(prev => [...prev, msg]);
-      const preview = type === "image" ? "[Bild]" : `[${file.name}]`;
-      if (selectedSpace) {
-        updateSpace({
-          ...selectedSpace,
-          channels: selectedSpace.channels.map(ch =>
-            ch.id === openChannel.id ? { ...ch, lastMessage: preview, lastMessageTime: msg.timestamp } : ch
-          ),
-        });
-      }
-      setUploadProgress(null);
     };
     reader.readAsDataURL(file);
   };
