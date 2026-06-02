@@ -5181,7 +5181,12 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                 // Aufgabe 1293: Abwesenheit/Buchungen werden als Tiles statt Aktionsbuttons gerendert —
                 // gleiche Permission- und Feature-Gates wie die ehemaligen Buttons.
                 if (tk === "reportAbsence" && (!canReportAbsence || !spaceFeatures.absence)) return false;
-                if (tk === "createBookingSlots" && (!canManageBookings || !spaceFeatures.events)) return false;
+                // Aufgabe 190c: Buchungs-/Elternsprechtag-System ist konzeptionell
+                // eigenständig und hat kein eigenes Feature-Flag — Gate nur über die
+                // manageBookingSlots-Berechtigung (siehe Doku 6.12). Die Member-
+                // Buchungsliste ist ebenfalls events-unabhängig; vorher koppelte nur
+                // diese Kachel an `events` und erzeugte damit eine Inkonsistenz.
+                if (tk === "createBookingSlots" && !canManageBookings) return false;
                 return true;
               });
 
