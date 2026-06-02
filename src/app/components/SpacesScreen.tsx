@@ -3583,6 +3583,18 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     return channelReadRoles.has(myRole as string);
   };
 
+  // 224b: Setzt das Kanal-Formular auf den Default zurück (nur Gast).
+  // Muss überall laufen, wo das Formular geöffnet oder geschlossen wird —
+  // sonst bleiben Rollen/Sicht/Vorraum vom vorher bearbeiteten Kanal stehen.
+  const resetChannelForm = () => {
+    setChannelName("");
+    setChannelWriteRoles(new Set(["guest"]));
+    setChannelReadRoles(new Set(["guest"]));
+    setChannelMembersVisible(true);
+    setChannelPublic(false);
+    setEditingChannelId(null);
+  };
+
   const persistCreateChannel = () => {
     if (!channelName.trim() || !selectedSpace) return;
     if (editingChannelId) {
@@ -3619,13 +3631,8 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
       updateSpace({ ...selectedSpace, channels: [...(selectedSpace.channels ?? []), channel] });
       onShowToast?.(t('spaces.changeSaved'), "info");
     }
-    setChannelName("");
-    setChannelWriteRoles(new Set(["guest"]));
-    setChannelReadRoles(new Set(["guest"]));
-    setChannelMembersVisible(true);
-    setChannelPublic(false);
+    resetChannelForm();
     setShowCreateChannel(false);
-    setEditingChannelId(null);
     setPendingCreateChannel(null);
   };
 
@@ -3688,13 +3695,8 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
       updateSpace({ ...selectedSpace, channels: [...(selectedSpace.channels ?? []), channel] });
       onShowToast?.(t('spaces.changeSaved'), "info");
     }
-    setChannelName("");
-    setChannelWriteRoles(new Set(["guest"]));
-    setChannelReadRoles(new Set(["guest"]));
-    setChannelMembersVisible(true);
-    setChannelPublic(false);
+    resetChannelForm();
     setShowCreateChannel(false);
-    setEditingChannelId(null);
   };
 
   const startEditChannel = (ch: SpaceChannel) => {
@@ -8224,7 +8226,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                   <SettingsSection id="chats" icon={<MessageCircle size={16} aria-hidden="true" />} title={t('spaces.manageChats')} visible={canSeeSection("chats")} isOpen={settingsOpen["chats"] ?? false} onToggle={() => toggleSection("chats")}>
                     {/* Create Channel button */}
                       {!showCreateChannel && (
-                        <button onClick={() => setShowCreateChannel(true)}
+                        <button onClick={() => { resetChannelForm(); setShowCreateChannel(true); }}
                           className="w-full flex items-center gap-2 p-2.5 rounded-xl bg-gray-800/50 border border-gray-700/50 border-dashed hover:border-blue-500/50 hover:bg-blue-500/5 transition-all">
                           <Plus size={16} className="text-gray-500"  aria-hidden="true" />
                           <span className="text-xs text-gray-400 font-medium">{t('spaces.createChat')}</span>
@@ -8238,7 +8240,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                             <div className="bg-gray-800/50 border border-blue-500/30 rounded-xl p-4 space-y-3">
                               <div className="flex items-center justify-between">
                                 <h4 className="text-sm font-bold">{editingChannelId ? t('spaces.editChat') : t('spaces.createChat')}</h4>
-                                <button onClick={() => { setShowCreateChannel(false); setEditingChannelId(null); setChannelName(""); }} aria-label={t('common.close')} className="p-1 text-gray-500 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 rounded"><X size={18} aria-hidden="true" /></button>
+                                <button onClick={() => { setShowCreateChannel(false); resetChannelForm(); }} aria-label={t('common.close')} className="p-1 text-gray-500 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 rounded"><X size={18} aria-hidden="true" /></button>
                               </div>
                               <input type="text" value={channelName} onChange={e => setChannelName(e.target.value)} placeholder={t('spaces.chatNamePlaceholder')} autoFocus
                                 className="w-full bg-gray-900/50 border border-gray-700 rounded-xl px-3 py-2.5 text-white text-sm placeholder-gray-600 focus:outline-none focus:border-blue-500 transition-all" />
@@ -8342,11 +8344,18 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                                 </button>
                               </div>
                               <div className="flex flex-wrap gap-1 mt-1.5">
-                                {ch.readRoles.filter(r => r !== "founder" && r !== "admin").map(r => {
+                                {/* 224b: founder/admin nicht mehr filtern — sonst zeigt ein
+                                    nur auf Gründer/Admin beschränkter Kanal gar keine Badges.
+                                    Rollen-Label + Lesen/Schreiben lokalisiert (Code=englisch, UI=i18n). */}
+                                {ch.readRoles.map(r => {
                                   const canWrite = ch.writeRoles.includes(r);
+                                  const label = r === "founder" ? t('spaces.role_founder')
+                                    : r === "admin" ? t('spaces.role_admin')
+                                    : r === "guest" ? t('spaces.role_guest')
+                                    : (selectedSpace.customRoles ?? []).find(cr => cr.name === r)?.name ?? String(r);
                                   return (
                                     <span key={String(r)} className={`px-2 py-0.5 rounded-md text-[10px] font-medium ${canWrite ? "bg-green-500/15 text-green-400" : "bg-blue-500/15 text-blue-400"}`}>
-                                      {String(r)} · {canWrite ? "schreiben" : "lesen"}
+                                      {label} · {canWrite ? t('spaces.channelBadge_write') : t('spaces.channelBadge_read')}
                                     </span>
                                   );
                                 })}

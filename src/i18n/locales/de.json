@@ -2539,6 +2539,8 @@
     "chatNamePlaceholder": "Chat-Name eingeben",
     "writeAccess": "Schreibzugriff",
     "readAccess": "Lesezugriff",
+    "channelBadge_write": "schreiben",
+    "channelBadge_read": "lesen",
     "globalChatHint": "Nur Admins/Moderatoren können schreiben",
     "channelEncrypted": "Ende-zu-Ende-verschlüsselt",
     "channelPlaintext": "Plaintext",
