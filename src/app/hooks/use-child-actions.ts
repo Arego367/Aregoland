@@ -7,6 +7,8 @@ import { markVerwalterApproved } from "@/app/lib/child-lock";
 import type { P2PManager } from "@/app/lib/p2p-manager";
 import { applyGuardianSettingEncrypted, childSettingToastText } from "@/app/lib/guardian-settings";
 import { addPendingChildRequest } from "@/app/lib/parent-inbox";
+import { addChildDecisionNotice, type ChildDecisionNotice } from "@/app/lib/child-decision-log";
+import { readNotifSettings } from "@/app/lib/app-helpers";
 import { isMyChild, getChildDisplayName } from "@/app/lib/guardian-children";
 
 /**
@@ -82,6 +84,7 @@ export interface ChildActionHandlers {
   handleChildSettingsUpdate: (msg: any) => void;
   handleGuardianAccessChanged: (msg: any) => void;
   handleStrangerRequest: (msg: any) => void;
+  handleChildRequestDecision: (msg: any) => void;
 }
 
 /**
@@ -473,6 +476,41 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
     );
   };
 
+  // Verwalter: FSK-12-Kind hat eine eingehende Kontakt-Anfrage selbst entschieden
+  // (343d — FSK-Treppe). Der Verwalter greift nicht ein, sieht die Entscheidung aber:
+  // Wir legen sie ins Entscheidungs-Log (FamilyTab) und weisen per Toast + optionaler
+  // Push-Benachrichtigung darauf hin.
+  //
+  // Echtheit: wie bei child_stranger_request authentifiziert der Inbox-Relay den
+  // Absender nicht. Wir akzeptieren nur Hinweise für EIGENE verknüpfte Kinder
+  // (isMyChild). Ein durchgereichter Fake bleibt harmlos — er erzeugt höchstens
+  // einen ausblendbaren Log-Eintrag und löst keinerlei Kontakt-Änderung aus.
+  const handleChildRequestDecision: ChildActionHandlers['handleChildRequestDecision'] = (msg) => {
+    const childId = typeof msg.child_id === 'string' ? msg.child_id : '';
+    const fromId = typeof msg.from_aregoland_id === 'string' ? msg.from_aregoland_id : '';
+    if (!childId || !fromId || !isMyChild(childId)) return;
+    const decision: ChildDecisionNotice['decision'] | null =
+      ['accepted', 'rejected', 'blocked'].includes(msg.decision) ? msg.decision : null;
+    if (!decision) return;
+    const fromName = typeof msg.from_display_name === 'string' && msg.from_display_name
+      ? msg.from_display_name : fromId;
+    addChildDecisionNotice({ childId, fromAregolandId: fromId, fromDisplayName: fromName, decision });
+
+    const childName = getChildDisplayName(childId);
+    const verb = decision === 'accepted' ? 'angenommen' : decision === 'blocked' ? 'blockiert' : 'abgelehnt';
+    const text = `${childName} hat die Anfrage von ${fromName} ${verb}.`;
+    showFlashToast(text, decision === 'accepted' ? 'green' : 'orange', { wide: true, durationMs: 5000 });
+    if ('Notification' in window && Notification.permission === 'granted' && readNotifSettings().push) {
+      try {
+        new Notification('Entscheidung deines Kindes', {
+          body: text,
+          icon: '/favicon.ico',
+          tag: `aregoland-child-decision-${childId}-${fromId}`,
+        });
+      } catch { /* Notification nicht verfügbar — Toast genügt */ }
+    }
+  };
+
   // Verwalter: Kind hat Verwalter-Zugriff geaendert (Selbstbestimmung ab FSK 16)
   const handleGuardianAccessChanged: ChildActionHandlers['handleGuardianAccessChanged'] = (msg) => {
     window.dispatchEvent(new CustomEvent('aregoland-guardian-access-changed', { detail: msg }));
@@ -499,5 +537,6 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
     handleChildSettingsUpdate,
     handleGuardianAccessChanged,
     handleStrangerRequest,
+    handleChildRequestDecision,
   };
 }

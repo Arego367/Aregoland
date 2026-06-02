@@ -46,6 +46,8 @@ import { ContactShareDialog } from "@/app/components/ContactShareDialog";
 import {
   getContactRequest, removeContactRequest, type IncomingContactRequest,
 } from "@/app/lib/contact-requests";
+import { isChildAccount, loadFskLevel } from "@/app/lib/child-lock";
+import { notifyGuardiansOfChildDecision, type ChildRequestDecision } from "@/app/lib/parent-inbox";
 import {
   getContactShare, removeContactShare, type IncomingContactShare,
 } from "@/app/lib/contact-shares";
@@ -696,6 +698,22 @@ export default function App() {
     if (req) setContactRequestDetail(req);
   }, []);
 
+  // 343d (FSK-Treppe): Entscheidet ein FSK-12-Kind eine Anfrage selbst, sieht der
+  // Verwalter zwar nicht ein — er wird aber über die Entscheidung informiert. Nur
+  // FSK-12-Kinder bekommen eine Anfrage überhaupt zu sehen UND haben einen Verwalter
+  // (FSK 0/6 → Verwalter entscheidet, FSK 16+ → Verwalter nicht involviert).
+  const notifyGuardianOfDecision = useCallback(
+    (req: IncomingContactRequest, decision: ChildRequestDecision) => {
+      if (!isChildAccount() || loadFskLevel() !== 12) return;
+      notifyGuardiansOfChildDecision({
+        decision,
+        fromAregolandId: req.aregolandId,
+        fromDisplayName: req.displayName,
+      });
+    },
+    [],
+  );
+
   // 343a: Empfänger nimmt eine Kontakt-Anfrage an → beidseitige Verbindung wie
   // nach einem QR-Scan. Wir speichern den Absender lokal als gegenseitigen
   // Kontakt, legen den Chat an, verbinden den Pair-Room und schicken per
@@ -729,6 +747,7 @@ export default function App() {
     setContactRequestDetail(null);
     setContactsVersion((v) => v + 1);
     setChatListVersion((v) => v + 1);
+    notifyGuardianOfDecision(req, 'accepted');
 
     // Sym-Pairing zurück an den Anfragenden — best-effort, der lokale Kontakt
     // steht bereits. Schlägt der Versand fehl, bleibt der Empfänger verbunden.
@@ -739,7 +758,7 @@ export default function App() {
         : i18n.t('contactRequest.acceptedOfflineToast', { name: req.displayName }),
       type: ok ? 'info' : 'warning',
     });
-  }, [identity, manager, updateContactStatus]);
+  }, [identity, manager, updateContactStatus, notifyGuardianOfDecision]);
 
   // 343a: Ablehnen → Anfrage rein lokal verwerfen.
   const handleRejectContactRequest = useCallback((req: IncomingContactRequest) => {
@@ -747,7 +766,8 @@ export default function App() {
     setContactRequestDetail(null);
     setContactsVersion((v) => v + 1);
     setChatListVersion((v) => v + 1);
-  }, []);
+    notifyGuardianOfDecision(req, 'rejected');
+  }, [notifyGuardianOfDecision]);
 
   // 343a: Blockieren → Absender in die Blocklist (4.12), Anfrage verwerfen.
   const handleBlockContactRequest = useCallback((req: IncomingContactRequest) => {
@@ -756,7 +776,8 @@ export default function App() {
     setContactRequestDetail(null);
     setContactsVersion((v) => v + 1);
     setChatListVersion((v) => v + 1);
-  }, []);
+    notifyGuardianOfDecision(req, 'blocked');
+  }, [notifyGuardianOfDecision]);
 
   // 343b: Tap auf einen Empfehlungs-Eintrag öffnet den Empfehlungs-Dialog.
   const handleOpenContactShare = useCallback((entry: MenschenEntry) => {

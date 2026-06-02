@@ -21555,6 +21555,33 @@ wss.on('connection', (ws, req) => {
       return;
     }
 
+    // ── FSK-12-Kind meldet seine Anfrage-Entscheidung an die Verwalter (343d) ──
+    // Ab FSK 12 entscheidet das Kind eingehende Kontakt-Anfragen selbst. Der
+    // Verwalter greift nicht ein, sieht die Entscheidung aber: Wir fächern den
+    // reinen Hinweis via pushToGuardianDevices an ALLE Verwalter-Geräte (online WS
+    // + Offline-Inbox) auf. child_id stammt aus der authentifizierten Sitzung —
+    // keine Signatur (kein Passkey-Touch) pro Entscheidung nötig. Rein informativ:
+    // ein durchgereichter Hinweis löst beim Verwalter keine Kontakt-Änderung aus.
+    if (msg.type === 'child_request_decision') {
+      const session = wsSessions.get(ws);
+      if (!session?.is_child || !session.guardians?.length) return;
+      const fromId = String(msg.from_aregoland_id ?? '').slice(0, 64);
+      const decision = ['accepted', 'rejected', 'blocked'].includes(msg.decision) ? msg.decision : null;
+      if (!fromId || !decision) return;
+      const notify = JSON.stringify({
+        type: 'child_request_decision',
+        child_id: session.aregoland_id,
+        from_aregoland_id: fromId,
+        from_display_name: String(msg.from_display_name ?? '').slice(0, 80),
+        decision,
+        decided_at: Date.now(),
+      });
+      for (const parentId of session.guardians) {
+        pushToGuardianDevices(parentId, notify);
+      }
+      return;
+    }
+
     // ── Verwalter antwortet auf Kind-Aktion ──────────────────────────────────
     if (msg.type === 'child_action_response') {
       const childId = String(msg.child_id ?? '');

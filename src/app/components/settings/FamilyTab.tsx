@@ -12,6 +12,11 @@ import {
   rejectPendingChildRequest,
   type PendingChildRequest,
 } from "@/app/lib/parent-inbox";
+import {
+  loadChildDecisionLog,
+  removeChildDecisionNotice,
+  type ChildDecisionNotice,
+} from "@/app/lib/child-decision-log";
 import QRCode from "qrcode";
 import { Html5Qrcode } from "html5-qrcode";
 import AppHeader from "../AppHeader";
@@ -115,6 +120,17 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
     refresh();
     window.addEventListener("aregoland-parent-inbox-updated", refresh);
     return () => window.removeEventListener("aregoland-parent-inbox-updated", refresh);
+  }, [isChildAccount]);
+
+  // 343d (FSK-Treppe): Entscheidungen, die FSK-12-Kinder selbst getroffen haben.
+  // Rein informativ — der Verwalter greift nicht ein, sieht aber jede Entscheidung.
+  const [decisionLog, setDecisionLog] = useState<ChildDecisionNotice[]>([]);
+  useEffect(() => {
+    if (isChildAccount) return;
+    const refresh = () => setDecisionLog(loadChildDecisionLog());
+    refresh();
+    window.addEventListener("aregoland-child-decision-log-updated", refresh);
+    return () => window.removeEventListener("aregoland-child-decision-log-updated", refresh);
   }, [isChildAccount]);
   // Anruf-Erlaubnis-Scheine erneuern (84a). Scheine haben eine kurze Gültigkeit;
   // damit ein Widerruf ohne serverseitige Sperrliste auskommt, frischt das
@@ -1076,6 +1092,48 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
                 })}
               </SettingsCard>
               <p className="text-[11px] text-gray-500 px-2 leading-relaxed">{t('settings.parentInboxHint')}</p>
+            </div>
+          )}
+
+          {!isChildAccount && decisionLog.length > 0 && (
+            <div className="space-y-2">
+              <h3 className="text-sm font-bold text-gray-500 uppercase tracking-wider px-2 flex items-center gap-2">
+                <History size={14} className="text-pink-400" aria-hidden="true" />
+                {t('settings.childDecisionLogTitle')}
+                <span className="ms-1 text-[10px] bg-pink-500/20 text-pink-300 px-1.5 py-0.5 rounded-full font-bold">{decisionLog.length}</span>
+              </h3>
+              <SettingsCard padding="none" className="divide-y divide-gray-700/50">
+                {decisionLog.map((n) => {
+                  const childName = childIdToName.get(n.childId) ?? n.childId;
+                  const initial = (n.fromDisplayName[0] || '?').toUpperCase();
+                  const decisionKey =
+                    n.decision === 'accepted' ? 'settings.childDecisionLogAccepted'
+                    : n.decision === 'blocked' ? 'settings.childDecisionLogBlocked'
+                    : 'settings.childDecisionLogRejected';
+                  const tone =
+                    n.decision === 'accepted' ? 'text-green-300/90'
+                    : n.decision === 'blocked' ? 'text-red-300/90'
+                    : 'text-gray-300/90';
+                  return (
+                    <div key={n.id} className="p-4 flex items-start gap-3">
+                      <div className="w-10 h-10 rounded-full bg-gradient-to-br from-blue-500 to-cyan-500 flex items-center justify-center text-white font-bold text-sm shrink-0" aria-hidden="true">{initial}</div>
+                      <div className="flex-1 min-w-0">
+                        <div className="font-medium text-sm text-white truncate">{n.fromDisplayName}</div>
+                        <div className="text-[11px] text-gray-500 font-mono truncate">{n.fromAregolandId}</div>
+                        <div className={`text-xs mt-1 ${tone}`}>{t(decisionKey, { child: childName })}</div>
+                      </div>
+                      <button
+                        onClick={() => removeChildDecisionNotice(n.id)}
+                        aria-label={t('settings.childDecisionLogDismiss')}
+                        className="shrink-0 w-11 h-11 -me-2 -mt-1 flex items-center justify-center text-gray-500 hover:text-gray-300 rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 transition-colors"
+                      >
+                        <X size={16} aria-hidden="true" />
+                      </button>
+                    </div>
+                  );
+                })}
+              </SettingsCard>
+              <p className="text-[11px] text-gray-500 px-2 leading-relaxed">{t('settings.childDecisionLogHint')}</p>
             </div>
           )}
 

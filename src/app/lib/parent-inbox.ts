@@ -157,3 +157,37 @@ export function forwardStrangerRequestToGuardians(req: {
     /* WS-Versand fehlgeschlagen — Anfrage verfällt; fail-closed bleibt gewahrt */
   }
 }
+
+/** Entscheidung eines FSK-12-Kindes über eine eingehende Kontakt-Anfrage. */
+export type ChildRequestDecision = "accepted" | "rejected" | "blocked";
+
+/**
+ * 343d — FSK-Treppe (FSK 12): Ein Kind ab FSK 12 entscheidet eine eingehende
+ * Kontakt-Anfrage selbst (Ja/Nein/Blockieren). Damit der Verwalter trotzdem sieht,
+ * was sein Kind entschieden hat, meldet das Kind-Gerät die Entscheidung über die
+ * bereits authentifizierte Inbox-WebSocket an den Server. Der Server fächert sie via
+ * pushToGuardianDevices an alle Verwalter-Geräte (online WS + Offline-Inbox) auf, wo
+ * sie als reiner Hinweis (ohne Aktion) landet und eine Push-Benachrichtigung auslöst.
+ *
+ * Touch-frei wie die Stranger-Bridge: child_id liest der Server aus der Sitzung,
+ * keine ECDSA-Signatur pro Entscheidung nötig. Best-effort — ist die WS gerade zu,
+ * verfällt der Hinweis (die Entscheidung selbst steht lokal beim Kind bereits).
+ */
+export function notifyGuardiansOfChildDecision(d: {
+  decision: ChildRequestDecision;
+  fromAregolandId: string;
+  fromDisplayName: string;
+}): void {
+  try {
+    const ws: WebSocket | null = (window as unknown as { __aregolandWs?: WebSocket | null }).__aregolandWs ?? null;
+    if (!ws || ws.readyState !== WebSocket.OPEN) return;
+    ws.send(JSON.stringify({
+      type: "child_request_decision",
+      decision: d.decision,
+      from_aregoland_id: d.fromAregolandId,
+      from_display_name: d.fromDisplayName,
+    }));
+  } catch {
+    /* WS-Versand fehlgeschlagen — Hinweis verfällt; die Entscheidung steht lokal bereits */
+  }
+}

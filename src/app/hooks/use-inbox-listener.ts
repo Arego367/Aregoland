@@ -8,7 +8,7 @@ import { loadContacts, saveContact, isNonceUsed, markNonceUsed, isBlocked } from
 import { savePersistedChat, loadPersistedChats, loadHistory, saveHistory, getContactStatus, type ContactStatus } from "@/app/lib/chats";
 import { handleIncomingSenderKeyShare } from "@/app/lib/sender-key-distribution";
 import { saveLinkedChildrenFromServer } from "@/app/lib/guardian-children";
-import { isChildLocked, markVerwalterApproved } from "@/app/lib/child-lock";
+import { isChildLocked, loadFskLevel, markVerwalterApproved } from "@/app/lib/child-lock";
 import { addContactRequest, removeContactRequest } from "@/app/lib/contact-requests";
 import { addContactShare, removeContactShare } from "@/app/lib/contact-shares";
 import { forwardStrangerRequestToGuardians } from "@/app/lib/parent-inbox";
@@ -754,6 +754,13 @@ export function useInboxListener(args: InboxListenerArgs) {
           return;
         }
 
+        // Verwalter: FSK-12-Kind hat eine eingehende Kontakt-Anfrage selbst
+        // entschieden (343d). Rein informativ — landet im Entscheidungs-Log.
+        if (msg.type === 'child_request_decision' && typeof msg.child_id === 'string') {
+          child.handleChildRequestDecision(msg);
+          return;
+        }
+
         // Anrufer: Verwalter hat einen Anruf-Erlaubnis-Schein für ein Kind ausgestellt (84a).
         // Schein speichern — wird beim Anruf an dieses Kind vorgelegt.
         if (msg.type === 'call_permit_granted' && msg.permit && typeof msg.permit === 'object') {
@@ -1264,11 +1271,14 @@ export function useInboxListener(args: InboxListenerArgs) {
           if (!p || p.exp < Date.now()) return;
           if (isBlocked(p.aregolandId)) return;
 
-          // FSK-Hardlock (4.9): Auf einem gelockten Kind-Konto wird die Anfrage
-          // NICHT angezeigt, sondern an die Verwalter weitergereicht (Bridge,
-          // 302 — FSK-6-Verhalten). Die FSK-Treppe für FSK 12/16 verfeinert das
-          // in 343d.
-          if (isChildLocked()) {
+          // FSK-Treppe (343d): Auf Kind-Konten richtet sich die eingehende Anfrage
+          // nach der FSK-Stufe.
+          // • FSK 0/6: Die Anfrage wird dem Kind NICHT angezeigt, sondern an die
+          //   Verwalter weitergereicht (Bridge, 302 — Verwalter entscheidet).
+          // • FSK 12: Das Kind entscheidet selbst (fällt durch zur normalen
+          //   Anzeige unten); der Verwalter wird beim Entscheiden informiert.
+          // • FSK 16+: kein Hardlock — normale Anzeige, Verwalter nicht involviert.
+          if (isChildLocked() && loadFskLevel() !== 12) {
             forwardStrangerRequestToGuardians({
               fromAregolandId: p.aregolandId,
               fromDisplayName: p.displayName,
