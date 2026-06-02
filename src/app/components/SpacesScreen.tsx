@@ -1921,6 +1921,11 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     setSelectedFeatures({ ...tmpl.defaultFeatures });
     setName("");
     setDescription("");
+    // 227c: Reste aus einem abgebrochenen Erstell-Vorgang mit zurücksetzen,
+    // sonst tauchen Tags/Symbol/Banner der vorigen Vorlage im Form wieder auf.
+    setSelectedTags(new Set());
+    setSpaceIcon(null);
+    setSpaceBanner(null);
     setView("create");
   };
 
@@ -1932,6 +1937,10 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     setSelectedFeatures({ ...tmpl.defaultFeatures });
     setName("");
     setDescription("");
+    // 227c: siehe startCreateNow — Reste aus einem abgebrochenen Versuch leeren.
+    setSelectedTags(new Set());
+    setSpaceIcon(null);
+    setSpaceBanner(null);
     setView("features");
   };
 
