@@ -1521,11 +1521,19 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
       mitgliederzahl: selectedSpace.members.length,
       gruender_id: identity.aregolandId,
     }, { signingKey: getSigningKey(identity), publicKeyJwk: identity.publicKeyJwk });
-    // FSK-Heartbeat fuer freigeschaltete Spaces
+  }, [selectedSpace?.id, selectedSpace?.visibility]);
+
+  // Stiller FSK-Heartbeat fuer freigeschaltete Spaces (fsk<18), unabhaengig von
+  // der Sichtbarkeit. Laeuft fuer JEDEN eigenen Space (auch private), sonst
+  // verliert ein privater Familien-/Kinderraum nach der Server-Ablauffrist
+  // still seine FSK-Freischaltung.
+  useEffect(() => {
+    if (!selectedSpace || !identity) return;
+    if (selectedSpace.founderId !== identity.aregolandId) return;
     if (selectedSpace.fsk < 18) {
       maybeFskHeartbeat(selectedSpace.id);
     }
-  }, [selectedSpace?.id, selectedSpace?.visibility]);
+  }, [selectedSpace?.id, selectedSpace?.fsk]);
 
   // Beitrittsanfragen für Gründer laden wenn Mitglieder-Tab geöffnet
   useEffect(() => {

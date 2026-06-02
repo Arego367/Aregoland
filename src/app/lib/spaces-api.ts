@@ -697,7 +697,7 @@ export async function redeemFskCode(spaceId: string, code: string): Promise<{ fs
   }
 }
 
-/** FSK-Heartbeat senden (alle 30 Tage) */
+/** FSK-Heartbeat senden (Client prüft alle 7 Tage; Server-Ablauffrist sind 30 Tage). */
 export async function sendFskHeartbeat(spaceId: string): Promise<boolean> {
   try {
     const res = await fetch(`${BASE}/fsk/heartbeat`, {
