@@ -76,7 +76,7 @@ function registerBody(founder, spaceId, ts, name = 'Smoke Raum') {
   return {
     space_id: spaceId, name, beschreibung: 'Test', sprache: 'de',
     tags: ['test'], mitgliederzahl: 1, gruender_id: founder.aregolandId,
-    inactivity_policy: 'delete', timestamp: ts,
+    timestamp: ts,
     gruender_public_key_jwk: founder.publicKeyJwk,
   };
 }

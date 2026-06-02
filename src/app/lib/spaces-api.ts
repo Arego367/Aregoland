@@ -22,7 +22,6 @@ export interface PublicSpace {
   erstellt_am: string;
   letzte_aktivitaet: string;
   oeffentlich: boolean;
-  inactivity_policy: 'delete' | 'transfer';
 }
 
 // Aufgabe 193b (Audit 6.15): Die gründer-seitigen Schreib-Endpoints am
@@ -47,7 +46,6 @@ export async function registerPublicSpace(data: {
   tags: string[];
   mitgliederzahl: number;
   gruender_id: string;
-  inactivity_policy: 'delete' | 'transfer';
 }, auth: SpaceOwnerAuth): Promise<boolean> {
   try {
     const timestamp = Date.now();
@@ -265,7 +263,6 @@ export async function maybeHeartbeat(data: {
   tags: string[];
   mitgliederzahl: number;
   gruender_id: string;
-  inactivity_policy: 'delete' | 'transfer';
 }, auth: SpaceOwnerAuth): Promise<void> {
   const map = loadHeartbeats();
   const last = map[data.space_id];

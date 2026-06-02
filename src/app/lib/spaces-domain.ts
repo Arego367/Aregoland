@@ -159,7 +159,6 @@ export interface Space {
   tags?: string[];
   createdAt: string;
   visibility: "public" | "private";
-  inactivity_policy?: "delete" | "transfer";
   fsk: FskLevel;
   // Aufgabe 1168 Sub c: Raum-Abo (Pay-as-you-go pro Raum, 1 € / 30 Tage).
   // Trial-Counter bei Erstellung 7 Tage, Karenz 7 Tage, Sperre 30 Tage, dann

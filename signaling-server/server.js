@@ -193,7 +193,13 @@ async function initDb() {
   try { db.run(`ALTER TABLE user_auth RENAME COLUMN verwalter_1 TO guardian_1`); } catch {}
   try { db.run(`ALTER TABLE user_auth RENAME COLUMN verwalter_2 TO guardian_2`); } catch {}
   try { db.run(`ALTER TABLE user_auth RENAME COLUMN verwalter_einstellungen_erlaubt TO guardian_settings_allowed`); } catch {}
-  try { db.run(`ALTER TABLE public_spaces RENAME COLUMN inaktivitaets_regel TO inactivity_policy`); } catch {}
+  // Aufgabe 198b: inactivity_policy ('delete'|'transfer') war eine tote Attrappe —
+  // gespeichert + gelistet, aber nie ausgewertet. Die echte Erbfolge lebt client-
+  // seitig in Modul 6.26 (heirOrder, 90 Tage) bzw. server-getrieben in 6.72. Spalte
+  // (unter altem wie neuem Namen) ersatzlos entfernen. 6.21 ist reine Verzeichnis-
+  // Hygiene: inaktive öffentliche Einträge fallen nach 30 Tagen aus der Liste.
+  try { db.run(`ALTER TABLE public_spaces DROP COLUMN inactivity_policy`); } catch {}
+  try { db.run(`ALTER TABLE public_spaces DROP COLUMN inaktivitaets_regel`); } catch {}
 
   // Migration (Aufgabe 1068): Spitzname „Arego" → voller Markenname „Aregoland"
   // Spalten arego_id → aregoland_id in allen betroffenen Tabellen — vor CREATE TABLE IF NOT EXISTS.
@@ -217,8 +223,7 @@ async function initDb() {
       gruender_id        TEXT NOT NULL,
       erstellt_am        TEXT NOT NULL,
       letzte_aktivitaet  TEXT NOT NULL,
-      oeffentlich        INTEGER DEFAULT 1,
-      inactivity_policy TEXT DEFAULT 'delete'
+      oeffentlich        INTEGER DEFAULT 1
     )
   `);
   // Aufgabe 1161: opaker Token für read-only iCalendar-Feed an Drittanbieter
@@ -5719,7 +5724,7 @@ const server = createServer(async (req, res) => {
     try {
       const body = await readBody(req);
       const data = JSON.parse(body);
-      const { space_id, name, beschreibung, sprache, tags, mitgliederzahl, gruender_id, inactivity_policy, signature, timestamp, gruender_public_key_jwk } = data;
+      const { space_id, name, beschreibung, sprache, tags, mitgliederzahl, gruender_id, signature, timestamp, gruender_public_key_jwk } = data;
 
       if (!space_id || !name || !gruender_id) {
         res.writeHead(400, { 'Content-Type': 'application/json' });
@@ -5757,21 +5762,19 @@ const server = createServer(async (req, res) => {
 
       const now = new Date().toISOString();
       const tagsJson = JSON.stringify(Array.isArray(tags) ? tags.slice(0, 10) : []);
-      const regel = inactivity_policy === 'transfer' ? 'transfer' : 'delete';
 
       // UPSERT: wenn Space existiert → aktualisieren (Heartbeat), sonst → neu anlegen
       db.run(`
-        INSERT INTO public_spaces (space_id, name, beschreibung, sprache, tags, mitgliederzahl, gruender_id, erstellt_am, letzte_aktivitaet, oeffentlich, inactivity_policy)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?)
+        INSERT INTO public_spaces (space_id, name, beschreibung, sprache, tags, mitgliederzahl, gruender_id, erstellt_am, letzte_aktivitaet, oeffentlich)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1)
         ON CONFLICT(space_id) DO UPDATE SET
           name = excluded.name,
           beschreibung = excluded.beschreibung,
           sprache = excluded.sprache,
           tags = excluded.tags,
           mitgliederzahl = excluded.mitgliederzahl,
-          letzte_aktivitaet = excluded.letzte_aktivitaet,
-          inactivity_policy = excluded.inactivity_policy
-      `, [space_id, name.slice(0, 100), (beschreibung ?? '').slice(0, 500), sprache ?? 'de', tagsJson, mitgliederzahl ?? 1, gruender_id, now, now, regel]);
+          letzte_aktivitaet = excluded.letzte_aktivitaet
+      `, [space_id, name.slice(0, 100), (beschreibung ?? '').slice(0, 500), sprache ?? 'de', tagsJson, mitgliederzahl ?? 1, gruender_id, now, now]);
 
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ ok: true }));
@@ -6115,7 +6118,7 @@ const server = createServer(async (req, res) => {
       const tag = url.searchParams.get('tag');
       const search = url.searchParams.get('q');
 
-      let query = 'SELECT space_id, name, beschreibung, sprache, tags, mitgliederzahl, gruender_id, erstellt_am, letzte_aktivitaet, oeffentlich, inactivity_policy FROM public_spaces WHERE oeffentlich = 1';
+      let query = 'SELECT space_id, name, beschreibung, sprache, tags, mitgliederzahl, gruender_id, erstellt_am, letzte_aktivitaet, oeffentlich FROM public_spaces WHERE oeffentlich = 1';
       const params = [];
 
       if (sprache) {

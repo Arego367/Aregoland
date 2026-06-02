@@ -1520,7 +1520,6 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
       tags: selectedSpace.tags ?? [],
       mitgliederzahl: selectedSpace.members.length,
       gruender_id: identity.aregolandId,
-      inactivity_policy: selectedSpace.inactivity_policy ?? 'delete',
     }, { signingKey: getSigningKey(identity), publicKeyJwk: identity.publicKeyJwk });
     // FSK-Heartbeat fuer freigeschaltete Spaces
     if (selectedSpace.fsk < 18) {
@@ -8493,7 +8492,6 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                                   tags: selectedSpace.tags ?? [],
                                   mitgliederzahl: selectedSpace.members.length,
                                   gruender_id: identity.aregolandId,
-                                  inactivity_policy: selectedSpace.inactivity_policy ?? 'delete',
                                 }, { signingKey: getSigningKey(identity), publicKeyJwk: identity.publicKeyJwk });
                               } else if (opt.id === "private" && identity) {
                                 await unregisterPublicSpace(selectedSpace.id, identity.aregolandId, { signingKey: getSigningKey(identity), publicKeyJwk: identity.publicKeyJwk });
@@ -8526,28 +8524,6 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                             <p className="text-[11px] text-amber-300/80 leading-relaxed">
                               Nach 30 Tagen ohne Aktivität wird der Space automatisch aus der öffentlichen Liste entfernt. Ein stiller Heartbeat wird alle 3 Tage gesendet.
                             </p>
-                          </div>
-
-                          {/* Inaktivitäts-Regelung */}
-                          <div className="space-y-1.5">
-                            <p className="text-[10px] font-bold text-gray-500 uppercase tracking-wider px-1">Bei Inaktivität des Gründers</p>
-                            <div className="flex gap-2">
-                              {([
-                                { id: "delete" as const, label: "Space löschen", desc: "Eintrag wird entfernt" },
-                                { id: "transfer" as const, label: "Weitergeben", desc: "An nächstes Mitglied nach Rolle" },
-                              ]).map(rule => (
-                                <button key={rule.id}
-                                  onClick={() => saveSettings({ ...selectedSpace, inactivity_policy: rule.id })}
-                                  className={`flex-1 flex flex-col items-center gap-1 p-2.5 rounded-xl border transition-all text-center ${
-                                    (selectedSpace.inactivity_policy ?? "delete") === rule.id
-                                      ? "border-blue-500/50 bg-blue-500/10 text-blue-400"
-                                      : "border-gray-700/50 bg-gray-800/50 text-gray-500 hover:border-gray-600"
-                                  }`}>
-                                  <span className="text-[11px] font-bold">{rule.label}</span>
-                                  <span className="text-[9px] opacity-70">{rule.desc}</span>
-                                </button>
-                              ))}
-                            </div>
                           </div>
                         </div>
                       )}
