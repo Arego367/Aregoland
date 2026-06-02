@@ -898,10 +898,14 @@ async function run() {
   const mixedBody = await res.json();
   assertEq(mixedBody.providers.length, 2, 'Chain mit webdav: 2 Einträge');
   assertEq(mixedBody.providers[0].provider, 'webdav', 'webdav an Position 0');
-  // Resolver liefert Klartext-Config zurück (Decrypt-Roundtrip)
+  // Non-Secret-Felder (username) kommen zurück; Secrets (password) sind in der
+  // API-Antwort maskiert (266c / Card 10.2 Sicherheit): `publicConfig` via
+  // `maskCredConfig` entfernt das Passwort. Das Passwort ist NICHT verloren —
+  // der Decrypt-Roundtrip liefert es weiter an den Adapter (`cfg` in
+  // resolveCloudFolderAdapterChain), nur nie an den Client.
   assertEq(mixedBody.providers[0].config.username, 'alice', 'webdav config username roundtrip');
-  assertEq(mixedBody.providers[0].config.password, 'pw', 'webdav config password roundtrip');
-  console.log('  ✓ Chain: webdav-Cred verschlüsselt at-rest, decrypt-Roundtrip ok');
+  assertEq(mixedBody.providers[0].config.password, undefined, 'webdav config password maskiert (266c) — Secret nie in Response');
+  console.log('  ✓ Chain: webdav-Cred verschlüsselt at-rest, Passwort in Response maskiert');
 
   // 10b) Upload-URL für die neue Chain → der webdav-Kandidat muss eine
   // Proxy-URL bekommen (`/user-cloud-proxy/upload?token=...`), nicht eine
