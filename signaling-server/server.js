@@ -19921,35 +19921,6 @@ wss.on('connection', (ws, req) => {
       return;
     }
 
-    // ── Space-Call: Moderator kick ───────────────────────────────────────────
-    // ── Space Absence Update (Krankmeldung → Push an Moderator) ────────────
-    if (msg.type === 'space_absence_update') {
-      const session = wsSessions.get(ws);
-      if (!session) return;
-      const spaceId = String(msg.spaceId ?? '');
-      const targetAregolandId = String(msg.targetAregolandId ?? '');
-      if (!spaceId || !targetAregolandId) return;
-
-      const payload = JSON.stringify({
-        type: 'space_absence_update',
-        spaceId,
-        absence: msg.absence ?? {},
-        fromAregolandId: session.aregoland_id,
-      });
-
-      // Direkt an Ziel senden (Moderator) oder offline puffern
-      const targetSockets = onlineUsers.get(targetAregolandId);
-      if (targetSockets && targetSockets.size > 0) {
-        for (const s of targetSockets) {
-          if (s.readyState === 1) s.send(payload);
-        }
-      } else {
-        const inboxRoom = `inbox:${targetAregolandId}`;
-        storePending(inboxRoom, Buffer.from(payload));
-      }
-      return;
-    }
-
     // ── Space Slot Booked (Bestätigung an Moderator + Buchender) ─────────
     if (msg.type === 'space_slot_booked') {
       const session = wsSessions.get(ws);
