@@ -12,6 +12,7 @@ import {
   type ContactRequestPolicy,
 } from "@/app/lib/contact-request-policy";
 import { deleteAccountOnServer, wipeLocalCacheKeepIdentity } from "@/app/auth/account-deletion";
+import { loadFskLevel } from "@/app/lib/child-lock";
 import {
   BottomSheet,
   CenteredAlertDialog,
@@ -101,6 +102,12 @@ export default function PrivacyTab({ onBack, t, onOpenProfile, onOpenQRCode, onO
     try { const id = JSON.parse(localStorage.getItem("aregoland_identity") ?? "{}"); return id.is_child === true || id.accountType === "child"; }
     catch { return false; }
   }, []);
+  // 344a: Konten unter FSK 16 dürfen sich nicht öffentlich auffindbar machen —
+  // nicht nur Kind-Konten, sondern jede Altersfreigabe unter 16. Sperrt den
+  // „Öffentlich auffindbar"-Schalter; der Server lehnt die Registrierung
+  // zusätzlich ab (POST /directory, under16_not_discoverable).
+  const underFsk16 = useMemo(() => loadFskLevel() < 16, []);
+  const discoverabilityLocked = isChildAccount || underFsk16;
   const availableTabs = useMemo(() => loadTabs(), []);
 
   const [discoverable, setDiscoverable] = useState(() => localStorage.getItem("aregoland_discoverable") === "true");
@@ -199,7 +206,7 @@ export default function PrivacyTab({ onBack, t, onOpenProfile, onOpenQRCode, onO
   };
 
   const handleDiscoverableToggle = async () => {
-    if (isChildAccount) return;
+    if (discoverabilityLocked) return;
     const next = !discoverable;
     setDirectoryStatus("loading");
     const ok = next
@@ -252,11 +259,11 @@ export default function PrivacyTab({ onBack, t, onOpenProfile, onOpenQRCode, onO
           {/* Discoverable toggle */}
           <div className="space-y-2">
             <h3 className="text-sm font-bold text-gray-500 uppercase tracking-wider px-2">{t('settings.discoverability')}</h3>
-            <SettingsCard className={`space-y-3 ${isChildAccount ? "opacity-60" : ""}`}>
+            <SettingsCard className={`space-y-3 ${discoverabilityLocked ? "opacity-60" : ""}`}>
               <div className="flex items-center justify-between gap-4">
                 <div className="flex items-center gap-3 min-w-0">
-                  <div className={`p-2 rounded-lg shrink-0 ${discoverable && !isChildAccount ? "bg-green-500/20 text-green-400" : "bg-gray-700/50 text-gray-500"}`}>
-                    {discoverable && !isChildAccount ? <Eye size={18} /> : <EyeOff size={18} />}
+                  <div className={`p-2 rounded-lg shrink-0 ${discoverable && !discoverabilityLocked ? "bg-green-500/20 text-green-400" : "bg-gray-700/50 text-gray-500"}`}>
+                    {discoverable && !discoverabilityLocked ? <Eye size={18} /> : <EyeOff size={18} />}
                   </div>
                   <div className="min-w-0">
                     <div className="font-medium text-sm">{t('settings.publiclyDiscoverable')}</div>
@@ -265,9 +272,9 @@ export default function PrivacyTab({ onBack, t, onOpenProfile, onOpenQRCode, onO
                 </div>
                 <Toggle
                   tone="green"
-                  checked={discoverable && !isChildAccount}
+                  checked={discoverable && !discoverabilityLocked}
                   onChange={handleDiscoverableToggle}
-                  disabled={isChildAccount || directoryStatus === "loading"}
+                  disabled={discoverabilityLocked || directoryStatus === "loading"}
                   aria-label={t('settings.publiclyDiscoverable')}
                 />
               </div>
@@ -292,6 +299,13 @@ export default function PrivacyTab({ onBack, t, onOpenProfile, onOpenQRCode, onO
                 <div className="flex items-center gap-2 text-xs text-pink-400 bg-pink-500/10 border border-pink-500/20 rounded-lg p-2">
                   <Baby size={14} className="shrink-0" />
                   {t('settings.childNotDiscoverable')}
+                </div>
+              )}
+              {/* 344a: Nicht-Kind-Konten unter FSK 16 — eigene Begründung. */}
+              {!isChildAccount && underFsk16 && (
+                <div className="flex items-center gap-2 text-xs text-amber-400 bg-amber-500/10 border border-amber-500/20 rounded-lg p-2">
+                  <Shield size={14} className="shrink-0" aria-hidden="true" />
+                  {t('settings.under16NotDiscoverable')}
                 </div>
               )}
               {directoryStatus === "success" && (

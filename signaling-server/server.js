@@ -16244,12 +16244,20 @@ const server = createServer(async (req, res) => {
         return;
       }
       // 1186d: Kinder-Konten dürfen niemals im Verzeichnis erscheinen — server-seitiger Riegel.
-      const guardianRows = db.exec(`SELECT guardian_1, guardian_2 FROM user_auth WHERE aregoland_id = ?`, [aregolandId]);
+      // 344a: zusätzlich jedes Konto unter FSK 16 — nicht nur verwaltete Kind-Konten,
+      // auch unverifizierte/niedrig eingestufte Konten. Spiegelt die Client-Sperre
+      // im PrivacyTab (Schalter „Öffentlich auffindbar" ist dort gesperrt).
+      const guardianRows = db.exec(`SELECT guardian_1, guardian_2, fsk_stufe FROM user_auth WHERE aregoland_id = ?`, [aregolandId]);
       if (guardianRows.length && guardianRows[0].values.length) {
-        const [g1, g2] = guardianRows[0].values[0];
+        const [g1, g2, fskStufe] = guardianRows[0].values[0];
         if (g1 || g2) {
           res.writeHead(403, { 'Content-Type': 'application/json' });
           res.end(JSON.stringify({ error: 'child_not_discoverable' }));
+          return;
+        }
+        if ((typeof fskStufe === 'number' ? fskStufe : 0) < 16) {
+          res.writeHead(403, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({ error: 'under16_not_discoverable' }));
           return;
         }
       }
