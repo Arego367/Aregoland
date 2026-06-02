@@ -20,7 +20,11 @@ import { joinCalSubRoom } from "@/app/lib/calendar-subscription-socket";
  * anonyme Abo-Pfad gesperrt (würde sonst die Eltern-Freigabe sichtbarer Räume
  * `visibleSpaceIds`, 5.30, umgehen). Nicht-Kind-Konten sind nie blockiert.
  * Die Verwalter-Sichtbarkeit (FSK 12: Verwalter sieht; FSK 16: Verwalter merkt
- * nichts) und die FSK-6-Genehmigung sind separate Folge-Arbeit.
+ * nichts) ist in 154l gebaut. Für FSK 0/6 gibt es bewusst KEINEN Anfrage-/
+ * Genehmigungs-Weg (Aras-Entscheidung 154o: „FSK 6 darf gar nicht — keine
+ * Anfragen, keine Wünsche"): das Kind sieht ausschließlich die vom Verwalter
+ * explizit über `visibleSpaceIds` zugewiesenen Räume-Kalender, keine fremden/
+ * öffentlichen. Der harte Block hier ist damit die finale Lösung.
  */
 export function isChildCalendarSubscribeBlocked(): boolean {
   return isChildAccount() && loadFskLevel() < 12;
