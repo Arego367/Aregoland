@@ -8,6 +8,7 @@ import type { P2PManager } from "@/app/lib/p2p-manager";
 import { applyGuardianSettingEncrypted, childSettingToastText } from "@/app/lib/guardian-settings";
 import { addPendingChildRequest } from "@/app/lib/parent-inbox";
 import { addChildDecisionNotice, type ChildDecisionNotice } from "@/app/lib/child-decision-log";
+import { addChildCalendarNotice } from "@/app/lib/child-calendar-log";
 import { readNotifSettings } from "@/app/lib/app-helpers";
 import { isMyChild, getChildDisplayName } from "@/app/lib/guardian-children";
 
@@ -85,6 +86,7 @@ export interface ChildActionHandlers {
   handleGuardianAccessChanged: (msg: any) => void;
   handleStrangerRequest: (msg: any) => void;
   handleChildRequestDecision: (msg: any) => void;
+  handleChildCalendarSubscription: (msg: any) => void;
 }
 
 /**
@@ -511,6 +513,40 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
     }
   };
 
+  // Verwalter: FSK-12-Kind hat einen Raum-Kalender abonniert oder das Abo beendet
+  // (154l — FSK-Treppe). Der Verwalter greift nicht ein, sieht es aber: Wir legen
+  // den Hinweis ins Kalender-Abo-Log (FamilyTab) und weisen per Toast darauf hin.
+  //
+  // Echtheit: wie bei child_request_decision authentifiziert der Inbox-Relay den
+  // Absender nicht. Wir akzeptieren nur Hinweise für EIGENE verknüpfte Kinder
+  // (isMyChild). Ein durchgereichter Fake bleibt harmlos — er erzeugt höchstens
+  // einen ausblendbaren Log-Eintrag und löst keinerlei Änderung aus.
+  const handleChildCalendarSubscription: ChildActionHandlers['handleChildCalendarSubscription'] = (msg) => {
+    const childId = typeof msg.child_id === 'string' ? msg.child_id : '';
+    if (!childId || !isMyChild(childId)) return;
+    const action: 'subscribed' | 'unsubscribed' | null =
+      ['subscribed', 'unsubscribed'].includes(msg.action) ? msg.action : null;
+    if (!action) return;
+    const spaceId = typeof msg.space_id === 'string' ? msg.space_id : '';
+    const spaceName = typeof msg.space_name === 'string' && msg.space_name ? msg.space_name : '';
+    addChildCalendarNotice({ childId, spaceId, spaceName, action });
+
+    const childName = getChildDisplayName(childId);
+    const roomLabel = spaceName || 'einen Raum';
+    const verb = action === 'subscribed' ? 'abonniert' : 'nicht mehr abonniert';
+    const text = `${childName} hat den Kalender von „${roomLabel}" ${verb}.`;
+    showFlashToast(text, 'blue', { wide: true, durationMs: 5000 });
+    if ('Notification' in window && Notification.permission === 'granted' && readNotifSettings().push) {
+      try {
+        new Notification('Kalender-Abo deines Kindes', {
+          body: text,
+          icon: '/favicon.ico',
+          tag: `aregoland-child-calendar-${childId}-${spaceId}`,
+        });
+      } catch { /* Notification nicht verfügbar — Toast genügt */ }
+    }
+  };
+
   // Verwalter: Kind hat Verwalter-Zugriff geaendert (Selbstbestimmung ab FSK 16)
   const handleGuardianAccessChanged: ChildActionHandlers['handleGuardianAccessChanged'] = (msg) => {
     window.dispatchEvent(new CustomEvent('aregoland-guardian-access-changed', { detail: msg }));
@@ -538,5 +574,6 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
     handleGuardianAccessChanged,
     handleStrangerRequest,
     handleChildRequestDecision,
+    handleChildCalendarSubscription,
   };
 }

@@ -21896,6 +21896,33 @@ wss.on('connection', (ws, req) => {
       return;
     }
 
+    // ── FSK-12-Kind meldet ein Kalender-Abo an die Verwalter (154l) ──────────
+    // Ab FSK 12 darf das Kind Raum-Kalender selbst abonnieren; der Verwalter
+    // greift nicht ein, SIEHT es aber. Wir fächern den reinen Hinweis via
+    // pushToGuardianDevices an ALLE Verwalter-Geräte (online WS + Offline-Inbox)
+    // auf. child_id stammt aus der authentifizierten Sitzung — keine Signatur
+    // (kein Passkey-Touch) nötig. Rein informativ; löst keine Aktion aus. Bei
+    // FSK 16+ sendet das Kind-Gerät diese Nachricht bewusst nicht (still).
+    if (msg.type === 'child_calendar_subscription') {
+      const session = wsSessions.get(ws);
+      if (!session?.is_child || !session.guardians?.length) return;
+      const action = ['subscribed', 'unsubscribed'].includes(msg.action) ? msg.action : null;
+      const spaceId = String(msg.space_id ?? '').slice(0, 64);
+      if (!action || !spaceId) return;
+      const notify = JSON.stringify({
+        type: 'child_calendar_subscription',
+        child_id: session.aregoland_id,
+        action,
+        space_id: spaceId,
+        space_name: String(msg.space_name ?? '').slice(0, 80),
+        noticed_at: Date.now(),
+      });
+      for (const parentId of session.guardians) {
+        pushToGuardianDevices(parentId, notify);
+      }
+      return;
+    }
+
     // ── Verwalter antwortet auf Kind-Aktion ──────────────────────────────────
     if (msg.type === 'child_action_response') {
       const childId = String(msg.child_id ?? '');

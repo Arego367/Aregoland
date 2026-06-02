@@ -771,6 +771,13 @@ export function useInboxListener(args: InboxListenerArgs) {
           return;
         }
 
+        // Verwalter: FSK-12-Kind hat einen Raum-Kalender abonniert/das Abo beendet
+        // (154l). Rein informativ — landet im Kalender-Abo-Log.
+        if (msg.type === 'child_calendar_subscription' && typeof msg.child_id === 'string') {
+          child.handleChildCalendarSubscription(msg);
+          return;
+        }
+
         // Anrufer: Verwalter hat einen Anruf-Erlaubnis-Schein für ein Kind ausgestellt (84a).
         // Schein speichern — wird beim Anruf an dieses Kind vorgelegt.
         if (msg.type === 'call_permit_granted' && msg.permit && typeof msg.permit === 'object') {

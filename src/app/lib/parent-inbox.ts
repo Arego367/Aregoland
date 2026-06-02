@@ -191,3 +191,39 @@ export function notifyGuardiansOfChildDecision(d: {
     /* WS-Versand fehlgeschlagen — Hinweis verfällt; die Entscheidung steht lokal bereits */
   }
 }
+
+/** Ein Kind hat einen Raum-Kalender abonniert oder das Abo beendet. */
+export type ChildCalendarSubscriptionAction = "subscribed" | "unsubscribed";
+
+/**
+ * 154l — FSK-Treppe (FSK 12): Ein Kind ab FSK 12 darf Raum-Kalender selbst
+ * abonnieren; der Verwalter greift nicht ein, SIEHT es aber. Wie bei
+ * notifyGuardiansOfChildDecision (343d) meldet das Kind-Gerät jedes
+ * Abonnieren/Beenden über die bereits authentifizierte Inbox-WebSocket an den
+ * Server. Der Server fächert den reinen Hinweis via pushToGuardianDevices an
+ * alle Verwalter-Geräte (online WS + Offline-Inbox) auf, wo er als Log-Eintrag
+ * (ohne Aktion) landet. Bei FSK 16+ wird diese Funktion bewusst NICHT gerufen —
+ * der Verwalter merkt dann nichts (Aras-Regel aus 154k).
+ *
+ * Touch-frei: child_id liest der Server aus der Sitzung, keine ECDSA-Signatur
+ * (kein Passkey-Touch) pro Hinweis. Best-effort — ist die WS gerade zu, verfällt
+ * der Hinweis (das Abo selbst steht lokal beim Kind bereits).
+ */
+export function notifyGuardiansOfChildCalendarSubscription(d: {
+  action: ChildCalendarSubscriptionAction;
+  spaceId: string;
+  spaceName: string;
+}): void {
+  try {
+    const ws: WebSocket | null = (window as unknown as { __aregolandWs?: WebSocket | null }).__aregolandWs ?? null;
+    if (!ws || ws.readyState !== WebSocket.OPEN) return;
+    ws.send(JSON.stringify({
+      type: "child_calendar_subscription",
+      action: d.action,
+      space_id: d.spaceId,
+      space_name: d.spaceName,
+    }));
+  } catch {
+    /* WS-Versand fehlgeschlagen — Hinweis verfällt; das Abo steht lokal bereits */
+  }
+}

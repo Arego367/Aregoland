@@ -1,0 +1,85 @@
+/**
+ * 154l — Kalender-Abo-Log auf dem Verwalter-Gerät (FSK-Treppe, FSK 12).
+ *
+ * Ab FSK 12 abonniert ein Kind Raum-Kalender selbst. Der Verwalter greift nicht
+ * ein, sieht aber jedes Abonnieren/Beenden: Das Kind-Gerät meldet es über die
+ * Bridge (parent-inbox.ts → notifyGuardiansOfChildCalendarSubscription), der
+ * Server fächert es an alle Verwalter-Geräte auf, und das Verwalter-Gerät legt es
+ * hier ab. FamilyTab rendert die Liste; ein Toast weist live darauf hin.
+ *
+ * Rein informativ: keine Aktion durch den Verwalter, nur Sichtbarkeit. Der
+ * Verwalter kann Einträge ausblenden. FIFO-Cap, damit der Speicher nicht
+ * unbegrenzt wächst. Bei FSK 16+ kommt hier nie etwas an (das Kind-Gerät meldet
+ * dann nicht — Aras-Regel aus 154k).
+ */
+
+import type { ChildCalendarSubscriptionAction } from "@/app/lib/parent-inbox";
+
+const LOG_KEY = "aregoland_child_calendar_log";
+const MAX_ENTRIES = 30;
+
+export interface ChildCalendarNotice {
+  /** Eindeutige ID des Hinweises. */
+  id: string;
+  /** Aregoland-ID des Kindes, das abonniert/beendet hat. */
+  childId: string;
+  /** Raum-ID des abonnierten Kalenders. */
+  spaceId: string;
+  /** Anzeigename des Raums (kann leer sein → Fallback in der Anzeige). */
+  spaceName: string;
+  /** Ob das Kind abonniert oder das Abo beendet hat. */
+  action: ChildCalendarSubscriptionAction;
+  /** Zeitpunkt auf dem Verwalter-Gerät (Unix-ms). */
+  noticedAt: number;
+}
+
+export function loadChildCalendarLog(): ChildCalendarNotice[] {
+  try {
+    const raw = localStorage.getItem(LOG_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+function saveLog(list: ChildCalendarNotice[]): void {
+  localStorage.setItem(LOG_KEY, JSON.stringify(list));
+  window.dispatchEvent(new CustomEvent("aregoland-child-calendar-log-updated"));
+}
+
+/**
+ * Legt einen Kalender-Abo-Hinweis ab. Pro (Kind, Raum) gewinnt der jüngste
+ * Hinweis — abonnieren und später beenden desselben Raums ersetzt den Vor-
+ * Eintrag (es bleibt der aktuelle Stand sichtbar). Älteste Einträge fallen bei
+ * Überlauf weg (FIFO-Cap).
+ */
+export function addChildCalendarNotice(
+  notice: Omit<ChildCalendarNotice, "id" | "noticedAt"> & { id?: string; noticedAt?: number },
+): ChildCalendarNotice {
+  const list = loadChildCalendarLog().filter(
+    (n) => !(n.childId === notice.childId && n.spaceId === notice.spaceId),
+  );
+  const entry: ChildCalendarNotice = {
+    id: notice.id ?? `cal_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`,
+    noticedAt: notice.noticedAt ?? Date.now(),
+    childId: notice.childId,
+    spaceId: notice.spaceId,
+    spaceName: notice.spaceName,
+    action: notice.action,
+  };
+  list.push(entry);
+  // Bei Überlauf die ältesten Einträge abschneiden.
+  while (list.length > MAX_ENTRIES) list.shift();
+  saveLog(list);
+  return entry;
+}
+
+export function removeChildCalendarNotice(id: string): void {
+  saveLog(loadChildCalendarLog().filter((n) => n.id !== id));
+}
+
+export function clearChildCalendarLog(): void {
+  saveLog([]);
+}

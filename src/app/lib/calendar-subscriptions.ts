@@ -11,6 +11,7 @@
 import { signData } from "@/app/auth/crypto";
 import { getSigningKey, type UserIdentity } from "@/app/auth/identity";
 import { isChildAccount, loadFskLevel } from "@/app/lib/child-lock";
+import { notifyGuardiansOfChildCalendarSubscription, type ChildCalendarSubscriptionAction } from "@/app/lib/parent-inbox";
 
 /**
  * Aufgabe 154k: Kalender-Abos folgen der FSK-Treppe (Aras-Regel). Ein Kind darf
@@ -22,6 +23,19 @@ import { isChildAccount, loadFskLevel } from "@/app/lib/child-lock";
  */
 export function isChildCalendarSubscribeBlocked(): boolean {
   return isChildAccount() && loadFskLevel() < 12;
+}
+
+/**
+ * 154l — Verwalter-Sichtbarkeit der FSK-Treppe (Aras-Regel aus 154k):
+ * - FSK 12: Kind abonniert selbst, der Verwalter SIEHT es -> Hinweis senden.
+ * - FSK 16+: Kind abonniert selbst, der Verwalter merkt NICHTS -> kein Hinweis.
+ * - Nicht-Kind-Konten: nie ein Hinweis.
+ * Genau bei FSK == 12 wird der reine Sichtbarkeits-Hinweis ausgelöst.
+ */
+function notifyGuardiansIfFsk12(action: ChildCalendarSubscriptionAction, spaceId: string, spaceName: string): void {
+  if (isChildAccount() && loadFskLevel() === 12) {
+    notifyGuardiansOfChildCalendarSubscription({ action, spaceId, spaceName });
+  }
 }
 
 const BASE = (import.meta as any).env?.VITE_SIGNALING_HTTP_URL ?? "";
@@ -171,6 +185,9 @@ export async function subscribeToSpaceCalendar(space: { id: string; name: string
         ws.send(JSON.stringify({ type: "join", roomId: `cal-sub:${sub.subToken}` }));
       }
     } catch { /* ignore */ }
+    // 154l: FSK-12-Kind — Verwalter über das neue Abo informieren (rein
+    // informativ; FSK 16+ bleibt still).
+    notifyGuardiansIfFsk12("subscribed", space.id, space.name);
     return sub;
   } catch {
     return null;
@@ -192,6 +209,8 @@ export async function unsubscribeFromSpaceCalendar(spaceId: string): Promise<boo
   }
   saveSubscriptions(subs.filter(s => s.spaceId !== spaceId));
   deleteSubscribedEventsForSpace(spaceId);
+  // 154l: FSK-12-Kind — Verwalter über das beendete Abo informieren (FSK 16+ still).
+  notifyGuardiansIfFsk12("unsubscribed", spaceId, sub.spaceName);
   return true;
 }
 
