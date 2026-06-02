@@ -19,7 +19,7 @@ import {
 import { isTauri as isAregolandDesktop, installDesktopRelayHandler } from "@/app/lib/tauri-bridge";
 import { fetchFounderDeletionStatus, removePendingRequest, respondJoinRequest, sendSpaceSync, type SpaceSyncPayload } from "@/app/lib/spaces-api";
 import { loadTemplatesForSpace, replaceTemplates as replaceTaskTemplates } from "@/app/lib/room-task-templates";
-import { buildSyncPayload } from "@/app/lib/spaces-domain";
+import { buildSyncPayload, DEFAULT_INACTIVITY_SUCCESSION_DAYS } from "@/app/lib/spaces-domain";
 import { handleBookingRelay } from "@/app/lib/booking-sync";
 import { SpaceVersionStore } from "@/app/lib/gossip";
 import { notifySpacesChanged } from "@/app/lib/spaces-events";
@@ -992,7 +992,7 @@ export function useInboxListener(args: InboxListenerArgs) {
               })(),
               founderLastSeen: msg.founderLastSeen ?? existing[idx]?.founderLastSeen,
               heirOrder: msg.heirOrder ?? existing[idx]?.heirOrder ?? [],
-              inactivitySuccessionDays: msg.inactivitySuccessionDays ?? existing[idx]?.inactivitySuccessionDays ?? 90,
+              inactivitySuccessionDays: msg.inactivitySuccessionDays ?? existing[idx]?.inactivitySuccessionDays ?? DEFAULT_INACTIVITY_SUCCESSION_DAYS,
             };
             // Aufgabe 1177: Aufgaben-Vorlagen komplett ersetzen (LWW über versionMeta).
             if (Array.isArray(msg.taskTemplates)) {

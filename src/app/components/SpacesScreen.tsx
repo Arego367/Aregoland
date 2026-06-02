@@ -1777,11 +1777,20 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   //   Gründerschaft. Heuristik für „Position N ebenfalls inaktiv" ist: die
   //   Person ist nicht mehr Admin im Members-Array → übersprungen.
   // Läuft beim Mount + alle 5 Minuten. Beim Auto-Übernehmen wird ein Toast
-  // angezeigt; die Browser-Notification feuert auf der Empfänger-Seite über
-  // den Sync-Pfad in App.tsx (1173a).
+  // angezeigt; die Browser-Notification feuert auf der Empfänger-Seite im
+  // space_sync-Handler von use-inbox-listener.ts (1173a).
   useEffect(() => {
     if (!identity) return;
     const myId = identity.aregolandId;
+    // 203b/BEFUND A: Beim App-Start ist der lokale `founderLastSeen` evtl. veraltet,
+    // weil die frische Synchronisierung (WS/Inbox) erst NACH dem Mount eintrifft.
+    // Würde die Auto-Übernahme schon beim Mount-Tick greifen, könnte ein lange
+    // offline gewesener Erbe den noch aktiven Gründer fälschlich absetzen (die
+    // Übernahme zählt versionMeta hoch und gewinnt per LWW). Darum erst eine
+    // Sync-Runde abwarten: bis zu dieser Schwelle nach Mount wird der Heartbeat
+    // für eigene Spaces weiter gepflegt, aber keine fremde Übernahme ausgelöst.
+    const SUCCESSION_STARTUP_GRACE_MS = 2 * 60 * 1000;
+    const mountedAt = Date.now();
     const tick = () => {
       const HEARTBEAT_REFRESH_MS = 6 * 60 * 60 * 1000; // Heartbeat-Refresh nur, wenn >6h alt — vermeidet Sync-Spam.
       const now = Date.now();
@@ -1797,7 +1806,9 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
           }
           return space;
         }
-        // Auto-Succession-Prüfung
+        // Auto-Succession-Prüfung — erst nach der Start-Schonfrist (203b/BEFUND A),
+        // damit die frische Synchronisierung vor einer möglichen Übernahme da ist.
+        if (now - mountedAt < SUCCESSION_STARTUP_GRACE_MS) return space;
         const days = space.inactivitySuccessionDays ?? DEFAULT_INACTIVITY_SUCCESSION_DAYS;
         const heirOrder = space.heirOrder ?? [];
         if (!space.founderLastSeen || heirOrder.length === 0) return space;
@@ -3659,6 +3670,10 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     const updated = {
       ...selectedSpace,
       founderId: toAregolandId,
+      // 203b/BEFUND C: Heartbeat-Stempel auf jetzt frischen — wie Erstell- und
+      // Auto-Übernahme-Pfad. Sonst erbt der neue Gründer einen evtl. alten
+      // founderLastSeen und heilt sich erst beim nächsten 6h-Heartbeat.
+      founderLastSeen: new Date().toISOString(),
       members: selectedSpace.members.map(m => {
         if (m.aregolandId === toAregolandId) return { ...m, role: "founder" as SpaceRole };
         if (m.aregolandId === identity.aregolandId && m.role === "founder") return { ...m, role: "admin" as SpaceRole };
