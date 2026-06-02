@@ -377,6 +377,11 @@ async function run() {
   process.env.MS_OAUTH_BASE = OD_BASE;
   process.env.GDRIVE_BASE = GD_BASE;
   process.env.GDRIVE_OAUTH_BASE = GD_BASE;
+  // 266c: derselbe CREDENTIAL_KEY in beiden Prozessen. Der Kind-Server
+  // verschlüsselt die Cred-Config; der Smoke-Prozess öffnet später dieselbe
+  // DB-Datei (better-sqlite3 WAL, N Reader) und muss sie mit demselben
+  // Schlüssel entschlüsseln können (`resolveCloudFolderAdapterChain`).
+  process.env.CREDENTIAL_KEY = 'aregoland-smoke-credential-key-1224c';
 
   const child = spawn(process.execPath, [resolve(__dirname, 'server.js')], {
     env: {
@@ -689,9 +694,21 @@ async function run() {
       assertEq(put2.status, 200, 'put2 status');
 
       // 4) Adapter-Chain (server-intern) muss das Secret weiterhin sehen.
-      const chain = storage.resolveCloudFolderAdapterChain(db, 'user', folderId);
-      assertEq(chain[0].config.secretKey, 'topsecret', 'Merge erhält secretKey für Adapter');
-      assertEq(chain[0].config.region, 'eu-west', 'Non-Secret-Änderung übernommen');
+      //    Das gespeicherte Secret ist per Design über HTTP unbeobachtbar
+      //    (genau der 266c-Fix). Statt eines Server-internen `db`-Handles, das
+      //    der Black-Box-Smoke nicht hat, öffnet der Smoke-Prozess dieselbe
+      //    DB-Datei read-only (better-sqlite3 WAL erlaubt N Reader neben dem
+      //    schreibenden Kind-Server) und löst die Chain mit demselben
+      //    CREDENTIAL_KEY auf — so wird der gemergte Klartext-Secret sichtbar.
+      const { openDb } = await import(resolve(__dirname, 'db.js'));
+      const chainDb = openDb(TEST_DB);
+      try {
+        const chain = storage.resolveCloudFolderAdapterChain(chainDb, 'user', folderId);
+        assertEq(chain[0].config.secretKey, 'topsecret', 'Merge erhält secretKey für Adapter');
+        assertEq(chain[0].config.region, 'eu-west', 'Non-Secret-Änderung übernommen');
+      } finally {
+        chainDb.close();
+      }
     });
 
     // ── Block C: Lesezeichen-Modus ────────────────────────────────────────
