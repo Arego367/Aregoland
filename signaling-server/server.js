@@ -147,6 +147,10 @@ const RESERVED_URL_SLUGS = new Set([
   'discover', 'entdecken', 'people', 'menschen', 'day', 'alltag', 'money',
   'geld', 'documents', 'dokumente', 'settings', 'einstellungen', 'profile',
   'profil', 'me', 'oauth', 'auth', 'callback', 'about', 'ueber',
+  // 242b: real existierende Hauptseiten-Pfade — als Slug beantragbar, aber von
+  // public-main.tsx/nginx überschattet (→ toter Slug). 'signatur-pruefen' (1248b
+  // Verifier), 'konto-loeschen' (statische Seite), 'get' (Empfänger-Seite 1254c).
+  'signatur-pruefen', 'konto-loeschen', 'get',
 ]);
 
 // Aufgabe 1138 — Transparenz-Stats: Datenschutz-Threshold + monatliche Server-Kosten.
@@ -3262,6 +3266,10 @@ function runMaintenanceTick() {
   // Aufgabe 1082: Calendar-Subscriptions räumen, wenn Raum nicht mehr public_spaces ist.
   db.run(`DELETE FROM calendar_subscriptions WHERE space_id NOT IN (SELECT space_id FROM public_spaces)`);
   db.run(`DELETE FROM calendar_feed WHERE space_id NOT IN (SELECT space_id FROM public_spaces)`);
+  // 242b: Verwaiste URL-Slugs mit-räumen, wenn der Raum (Inaktivitäts-Löschung
+  // oben) aus public_spaces verschwunden ist. Sonst meldet /space-url-active den
+  // Slug weiter als aktiv und der Impressum-Snapshot bliebe liegen.
+  db.run(`DELETE FROM public_space_urls WHERE space_id NOT IN (SELECT space_id FROM public_spaces)`);
   // Aufgabe 1137a: Tombstones nach 30 Tagen löschen — danach sind alle bekannten
   // Geräte sicher über 410/account_deleted resetet, der Tombstone wird obsolet.
   const tombstoneCutoff = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString();
@@ -16023,12 +16031,16 @@ const server = createServer(async (req, res) => {
           res.end(JSON.stringify({ error: 'invalid_slug', reason: 'taken' }));
           return;
         }
-        const conflict2 = db.exec(`SELECT slug FROM public_space_urls WHERE slug = ? LIMIT 1`, [slug]);
-        if (conflict2.length && conflict2[0].values.length) {
-          res.writeHead(409, { 'Content-Type': 'application/json' });
-          res.end(JSON.stringify({ error: 'invalid_slug', reason: 'taken' }));
-          return;
-        }
+      }
+      // 242b: PK-Schutz gegen Doppel-Aktivierung. Unbedingt (auch ohne
+      // finalSlug-Override) prüfen, ob der Slug schon in public_space_urls liegt —
+      // sonst läuft das INSERT in einen PK-Konflikt und liefert 500 'internal'
+      // statt der sauberen 409 'taken'.
+      const slugTaken = db.exec(`SELECT slug FROM public_space_urls WHERE slug = ? LIMIT 1`, [slug]);
+      if (slugTaken.length && slugTaken[0].values.length) {
+        res.writeHead(409, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'invalid_slug', reason: 'taken' }));
+        return;
       }
 
       const nowIso = new Date().toISOString();
@@ -16145,17 +16157,24 @@ const server = createServer(async (req, res) => {
          FROM public_spaces WHERE space_id = ? AND oeffentlich = 1 LIMIT 1`,
         [spaceId]
       );
-      let space = null;
-      if (spaceRows.length && spaceRows[0].values.length) {
-        const [name, beschreibung, sprache, tags, mitgliederzahl, erstelltAm] = spaceRows[0].values[0];
-        let tagsList = [];
-        try { tagsList = JSON.parse(tags || '[]'); } catch {}
-        space = {
-          id: spaceId, name, description: beschreibung || '', language: sprache || 'de',
-          tags: Array.isArray(tagsList) ? tagsList : [], member_count: mitgliederzahl ?? 0,
-          created_at: erstelltAm,
-        };
+      // 242b: Raum gelöscht (z.B. Inaktivitäts-Löschung in runMaintenanceTick),
+      // aber public_space_urls-Zeile verwaist noch da → 404 statt 200 mit
+      // space:null. Sonst leckt das vollständige Impressum (Klarname, Anschrift,
+      // Kontakt) + öffentliche Termine über HTTP, obwohl der Raum weg ist.
+      // Doku 6.67: „404 bei nicht-existentem Slug oder gelöschtem Raum."
+      if (!spaceRows.length || !spaceRows[0].values.length) {
+        res.writeHead(404, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'not_found' }));
+        return;
       }
+      const [name, beschreibung, sprache, tags, mitgliederzahl, erstelltAm] = spaceRows[0].values[0];
+      let tagsList = [];
+      try { tagsList = JSON.parse(tags || '[]'); } catch {}
+      const space = {
+        id: spaceId, name, description: beschreibung || '', language: sprache || 'de',
+        tags: Array.isArray(tagsList) ? tagsList : [], member_count: mitgliederzahl ?? 0,
+        created_at: erstelltAm,
+      };
 
       const eventRows = db.exec(
         `SELECT post_id, title, event_date, event_time, event_location, event_end_time, description, rrule, updated_at
