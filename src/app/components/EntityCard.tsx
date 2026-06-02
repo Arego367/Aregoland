@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 import { Pencil } from "lucide-react";
 import { cn } from "./ui/utils";
 
-interface EntityCardProps {
+interface EntityCardBaseProps {
   /** Icon-Element (z.B. `<Newspaper size={22} />`). Wird im Gradient-Tile angezeigt. */
   icon: ReactNode;
   /**
@@ -18,21 +18,36 @@ interface EntityCardProps {
   onClick?: () => void;
   /** Aria-Label für den Karten-Klick. Wenn weggelassen, dient `title` als Screenreader-Text. */
   ariaLabel?: string;
-  /**
-   * Optionale Bearbeiten-Aktion — sitzt rechts in der Karte als zweiter
-   * Tap-Target (Stift-Icon, 44 × 44). Wenn nicht gesetzt, fehlt der Slot.
-   */
-  onEdit?: () => void;
-  editAriaLabel?: string;
   /** Optional eigene Klassen am äußeren Container. */
   className?: string;
 }
 
 /**
+ * Die Bearbeiten-Aktion (rechter Stift-Knopf) kommt nur als Paar: Wenn `onEdit`
+ * gesetzt ist, ist `editAriaLabel` Pflicht. So bleibt der Screenreader-Text
+ * (deutscher UI-String) immer beim Aufrufer in den i18n-Strings — die Karte
+ * trägt keinen fest eingebauten UI-Text.
+ */
+type EntityCardEditProps =
+  | {
+      /**
+       * Bearbeiten-Aktion — sitzt rechts in der Karte als zweiter Tap-Target
+       * (Stift-Icon, 44 × 44).
+       */
+      onEdit: () => void;
+      /** Aria-Label für den Stift-Knopf (i18n-String beim Aufrufer). */
+      editAriaLabel: string;
+    }
+  | { onEdit?: undefined; editAriaLabel?: undefined };
+
+type EntityCardProps = EntityCardBaseProps & EntityCardEditProps;
+
+/**
  * App-weite Karten-Optik für „eine Sache pro Zeile" — Icon-Tile (optional mit
  * Gradient) links, Titel + Untertitel mittig, optionaler Stift-Knopf rechts.
- * Pattern aus den Welt-Filter/Listen-Karten (Aufgabe 1382). Geteilt mit
- * Entdecken-Übersicht und allen späteren Modulen mit ähnlicher Karten-Liste.
+ * Pattern aus den Welt-Filter/Listen-Karten (Aufgabe 1382). Aktuell nur in
+ * WorldScreen.tsx im Einsatz; als App-weiter Baustein für weitere Karten-Listen
+ * gedacht.
  *
  * Zwei nebeneinander liegende Knöpfe statt verschachtelter Buttons — das
  * äußere `<div>` trägt das Card-Aussehen, die beiden inneren `<button>`-
@@ -93,7 +108,7 @@ export default function EntityCard({
         <button
           type="button"
           onClick={onEdit}
-          aria-label={editAriaLabel ?? "Bearbeiten"}
+          aria-label={editAriaLabel}
           className={cn(
             "shrink-0 w-11 h-auto self-stretch flex items-center justify-center",
             "border-s border-gray-700/60 text-gray-300",
