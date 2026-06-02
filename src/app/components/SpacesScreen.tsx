@@ -107,6 +107,7 @@ import {
   addCustomEmoji,
   deleteCustomEmoji,
   replaceCustomEmojis,
+  sanitizeCustomEmojis,
   subscribeCustomEmojisChanged,
   resizeEmojiImage,
   EMOJI_SHORTCODE_PATTERN,
@@ -3259,19 +3260,11 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
           // Aufgabe 1172a: Custom-Emojis komplett ersetzen (LWW über
           // versionMeta wie alle anderen Space-Felder). Wenn das Feld
           // fehlt, hat der Sender keine Emojis konfiguriert — leer setzen.
-          if (Array.isArray(p.customEmojis)) {
-            replaceCustomEmojis(spaceId, p.customEmojis.map((e: any) => ({
-              id: String(e.id),
-              spaceId,
-              shortcode: String(e.shortcode),
-              imageData: String(e.imageData),
-              mime: String(e.mime),
-              createdAt: String(e.createdAt ?? new Date().toISOString()),
-              createdBy: e.createdBy ? String(e.createdBy) : undefined,
-            })));
-          } else {
-            replaceCustomEmojis(spaceId, []);
-          }
+          // 239c: Vor dem Übernehmen sanitizen (analog sanitizeAppearance,
+          // 194b) — Shortcode/Mime/Bildgröße prüfen und Anzahl kappen, sonst
+          // könnte ein manipuliertes Mitglied beliebig große/viele Bilder in
+          // den Speicher der anderen drücken (Speicher-Flutung).
+          replaceCustomEmojis(spaceId, sanitizeCustomEmojis(p.customEmojis, spaceId));
           // Aufgabe 1177: Aufgaben-Vorlagen komplett ersetzen (LWW über
           // versionMeta). Fehlt das Feld, hat der Sender keine Vorlagen —
           // leere Liste.
