@@ -2067,12 +2067,30 @@ function insertFounderDeletion(spaceId, oldFounderId, reason = 'unpaid') {
   const graceEndsAt = new Date(nowMs + HEIR_GRACE_DAYS * DAY_MS).toISOString();
   const windowEndsAt = computeNextHeirWindowEnd(nowMs, graceEndsAt);
   try {
+    // Bei einem erneuten Hard-Delete desselben Raums (z.B. ein Erbe hat
+    // übernommen → status='heir_accepted' → wird später selbst unpaid gelöscht)
+    // muss die alte, bereits aufgelöste Zeile durch eine frische 60-Tage-Frist
+    // ersetzt werden. Ein simples DO NOTHING würde die veraltete Zeile (alter
+    // Gründer, abgelaufene Frist, falscher Erben-Index) stehen lassen und der
+    // Broadcast + Cron-Tick liefen auf Müll. Daher: DO UPDATE, aber nur wenn die
+    // bestehende Zeile NICHT mehr 'awaiting_heir' ist — eine laufende Übergabe
+    // wird nicht überschrieben.
     db.run(
       `INSERT INTO space_founder_deleted
          (space_id, old_founder_id, founder_deleted_at, grace_ends_at,
           current_heir_index, current_heir_window_ends_at, status, reason)
        VALUES (?, ?, ?, ?, 0, ?, 'awaiting_heir', ?)
-       ON CONFLICT(space_id) DO NOTHING`,
+       ON CONFLICT(space_id) DO UPDATE SET
+         old_founder_id = excluded.old_founder_id,
+         founder_deleted_at = excluded.founder_deleted_at,
+         grace_ends_at = excluded.grace_ends_at,
+         current_heir_index = 0,
+         current_heir_window_ends_at = excluded.current_heir_window_ends_at,
+         status = 'awaiting_heir',
+         resolved_at = NULL,
+         resolved_by = NULL,
+         reason = excluded.reason
+       WHERE space_founder_deleted.status != 'awaiting_heir'`,
       [spaceId, oldFounderId, nowIso, graceEndsAt, windowEndsAt, reason]
     );
     return loadFounderDeletion(spaceId);
