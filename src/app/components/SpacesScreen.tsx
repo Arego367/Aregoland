@@ -15,7 +15,8 @@ import { useTranslation } from 'react-i18next';
 import i18n from '@/i18n/i18n';
 import { loadIdentity, isChildAccount, type LinkedChild } from "@/app/auth/identity";
 import { loadFsk, type FskLevel } from "@/app/auth/fsk";
-import { addAbsenceStatus, removeAbsenceStatus, getActiveAbsences } from "@/app/lib/member-absence";
+import { getActiveAbsences } from "@/app/lib/member-absence";
+import { reportAbsence, withdrawAbsence, requestAbsenceSyncFrom, subscribeAbsenceChanged } from "@/app/lib/absence-sync";
 import { getEntriesBySpace, addTimetableEntry, updateTimetableEntry, deleteTimetableEntry, replaceTimetableForSpace } from "@/app/lib/timetable";
 import { replaceHolidaysForSpace, replaceConfigsForSpace } from "@/app/lib/school-schedule";
 import { loadRoomTasks, createAllowed, getRewardBalance, pointsToStars, isRewardActiveForSpace, POINTS_PER_STAR } from "@/app/lib/room-tasks";
@@ -781,6 +782,28 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     }
   }, [selectedSpace?.id, selectedSpace?.founderId, identity?.aregolandId]);
 
+  // Aufgabe 189f: beim Öffnen eines Hauses den aktuellen Abwesenheits-Stand beim
+  // Gründer ziehen (deckt Geräte ohne frische eigene Meldung ab). Nur als
+  // Mitglied, nicht als Gründer selbst (der hält die Wahrheit lokal).
+  useEffect(() => {
+    if (!selectedSpace || !identity) return;
+    if (selectedSpace.founderId && selectedSpace.founderId !== identity.aregolandId) {
+      requestAbsenceSyncFrom(selectedSpace.founderId, selectedSpace.id, identity.aregolandId).catch(() => {});
+    }
+  }, [selectedSpace?.id, selectedSpace?.founderId, identity?.aregolandId]);
+
+  // Aufgabe 189f: nach eingehendem Abwesenheits-Sync die eigene Melde-Liste
+  // (Rücknahme-Ansicht im Melde-Dialog) live nachziehen.
+  useEffect(() => {
+    if (!selectedSpace || !identity) return;
+    return subscribeAbsenceChanged(() => {
+      const todayStr = new Date().toISOString().slice(0, 10);
+      setMyAbsenceReports(
+        getActiveAbsences(selectedSpace.id, todayStr).filter(a => a.reportedBy === identity.aregolandId),
+      );
+    });
+  }, [selectedSpace?.id, identity?.aregolandId]);
+
   const openSlotPicker = useCallback((tmpl: BookingTemplate) => {
     setSlotPickerTemplate(tmpl);
     setSlotPickerConfirm(null);
@@ -995,23 +1018,26 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
       childId: childForReport,
       displayName,
     };
-    try {
-      addAbsenceStatus(record);
-    } catch {
-      // Rein lokale Speicherung — ein Fehler heißt: Speicher voll/nicht verfügbar.
+    // Aufgabe 189f: lokal speichern UND gründer-autoritativ synchronisieren,
+    // damit die Meldung auf allen Geräten/beim Moderator ankommt. Der Erfolgs-
+    // Toast kommt erst, wenn die lokale Speicherung geklappt hat (sonst:
+    // Speicher voll/nicht verfügbar).
+    reportAbsence(record).then(() => {
+      setShowAbsenceModal(false);
+      if (onShowToast) onShowToast(t("spaces.absenceReported"), "info");
+    }).catch(() => {
       if (onShowToast) onShowToast(t("spaces.absenceSaveError"), "warning");
-      return;
-    }
-    setShowAbsenceModal(false);
-    if (onShowToast) onShowToast(t("spaces.absenceReported"), "info");
+    });
   }, [selectedSpace, identity, absenceIsParent, absenceSelectedChild, absenceLinkedChildren, absenceType, absenceLabel, absenceStartDate, absenceEndDate, absenceRangeMode, absenceNote, onShowToast, t]);
 
-  // Bug 2: eine versehentliche Meldung zurücknehmen können.
+  // Bug 2: eine versehentliche Meldung zurücknehmen können. Aufgabe 189f: die
+  // Rücknahme propagiert über den Gründer-Sync an alle Geräte/den Moderator.
   const withdrawAbsenceReport = useCallback((id: string) => {
-    removeAbsenceStatus(id);
+    if (!selectedSpace) return;
+    withdrawAbsence(selectedSpace.id, id).catch(() => {});
     setMyAbsenceReports(prev => prev.filter(r => r.id !== id));
     if (onShowToast) onShowToast(t("spaces.absenceWithdrawn"), "info");
-  }, [onShowToast, t]);
+  }, [selectedSpace, onShowToast, t]);
 
   // Discover — öffentliche Space-Suche
   const [discoverSpaces, setDiscoverSpaces] = useState<PublicSpace[]>([]);

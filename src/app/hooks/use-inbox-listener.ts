@@ -33,6 +33,7 @@ import { buildSyncPayload, mergeSpacePosts, mergeSpaceMembers, canSeeContent, DE
 import { computeAccessChangeNotices } from "@/app/lib/space-access-notify";
 import { getCurrentHeirAtIndex } from "@/app/lib/space-heirs";
 import { handleBookingRelay } from "@/app/lib/booking-sync";
+import { handleAbsenceRelay } from "@/app/lib/absence-sync";
 import { SpaceVersionStore } from "@/app/lib/gossip";
 import { notifySpacesChanged } from "@/app/lib/spaces-events";
 import type { P2PManager } from "@/app/lib/p2p-manager";
@@ -1000,6 +1001,15 @@ export function useInboxListener(args: InboxListenerArgs) {
         // lebt in booking-sync.ts.
         if (msg.type === 'booking_relay' && typeof msg.kind === 'string') {
           handleBookingRelay(msg as any).catch(() => {});
+          return;
+        }
+
+        // Abwesenheits-Relay empfangen (Aufgabe 189f, Modul 6.11): gründer-
+        // autoritatives Status-Sync / Mitglieds-Meldung / Pull. Die gesamte
+        // Logik (Berechtigung, autoritatives Fortschreiben, Rollen-gefilterte
+        // Neu-Verteilung) lebt in absence-sync.ts.
+        if (msg.type === 'absence_relay' && typeof msg.kind === 'string') {
+          handleAbsenceRelay(msg as any).catch(() => {});
           return;
         }
 

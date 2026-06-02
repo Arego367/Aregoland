@@ -2,12 +2,13 @@
 // Zeigt aktive Abwesenheiten je Sichtbarkeit der Rolle. Filter/Sort liegen
 // im Parent, damit der Zustand bei Tab-Wechsel erhalten bleibt.
 
+import { useEffect, useState } from "react";
 import { ClipboardList, ArrowUpDown, CheckCircle2 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import type { Space } from "@/app/lib/spaces-domain";
 import type { UserIdentity } from "@/app/auth/identity";
 import type { AbsenceStatusType } from "@/app/types";
-import { getAbsencesBySpace } from "@/app/lib/member-absence";
+import { getAbsencesBySpace, subscribeAbsenceChanged } from "@/app/lib/member-absence";
 
 type StatusFilter = "all" | AbsenceStatusType;
 type StatusSort = "name" | "date";
@@ -23,6 +24,12 @@ interface StatusTabProps {
 
 export default function StatusTab({ selectedSpace, identity, statusFilter, setStatusFilter, statusSort, setStatusSort }: StatusTabProps) {
   const { t } = useTranslation();
+  // Aufgabe 189f: nach eingehendem Gründer-Sync neu rendern (die Liste wird
+  // direkt aus dem lokalen Spiegel abgeleitet). Hook vor dem early-return,
+  // damit die Hook-Reihenfolge stabil bleibt.
+  const [, setSyncVersion] = useState(0);
+  useEffect(() => subscribeAbsenceChanged(() => setSyncVersion(v => v + 1)), []);
+
   const myRole = selectedSpace.members.find(m => m.aregolandId === identity?.aregolandId)?.role ?? "guest";
   const isModRole = myRole === "founder" || myRole === "admin";
   const statusCustomRole = (selectedSpace.customRoles ?? []).find(cr => cr.name === myRole);

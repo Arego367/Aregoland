@@ -17,6 +17,19 @@ export interface MemberAbsenceStatus {
   displayName?: string;     // Anzeigename des Betroffenen (Kind ist oft kein Space-Member)
 }
 
+// ── Absence-Sync Wire-Format (Aufgabe 189f, Modul 6.11) ──
+// Gründer-autoritativ über das Space-Relay (Server-Endpoint /absence-relay).
+// Der Gründer (`Space.founderId`) hält die Wahrheit über die Abwesenheits-Liste
+// eines Hauses. `sync` geht Gründer → Mitglied und trägt die für den Empfänger
+// gefilterte Sicht (Moderator: voll inkl. Notiz; Mitglied: nur eigene). Die
+// übrigen `kind`s sind Mitglied → Gründer: eine eigene (bzw. für ein Kind
+// abgegebene) Meldung melden, eine eigene zurücknehmen, oder den Stand ziehen.
+export type AbsenceRelayMessage =
+  | { kind: "sync"; spaceId: string; senderId: string; absences: MemberAbsenceStatus[] }
+  | { kind: "report"; spaceId: string; absence: MemberAbsenceStatus }
+  | { kind: "withdraw"; spaceId: string; absenceId: string; reportedBy: string }
+  | { kind: "request_sync"; spaceId: string; requesterId: string };
+
 // ── Booking / Buchung types ──
 
 export type SlotFlexibility = "fixed" | "flexible";

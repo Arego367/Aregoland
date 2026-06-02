@@ -638,6 +638,28 @@ export async function sendBookingRelay(
   }
 }
 
+// ── Absence-Relay (Aufgabe 189f, Modul 6.11) ─────────────────────────────────
+// Gründer-autoritatives Abwesenheits-Sync über den Server-Relay. `message` ist
+// eine `AbsenceRelayMessage` (siehe types.ts) — der Server hängt
+// `type: 'absence_relay'` davor und stellt sie an `target_user_id` zu (Live-WS
+// → verknüpfte Geräte → 24-h-Inbox-Puffer). Die Rollen-Filterung passiert
+// sender-seitig (Gründer) vor dem Versand pro Empfänger.
+export async function sendAbsenceRelay(
+  targetUserId: string,
+  message: import('@/app/types').AbsenceRelayMessage,
+): Promise<boolean> {
+  try {
+    const res = await fetch(`${BASE}/absence-relay`, {
+      method: 'POST',
+      headers: JSON_HEADERS,
+      body: JSON.stringify({ target_user_id: targetUserId, message }),
+    });
+    return res.ok;
+  } catch {
+    return false;
+  }
+}
+
 export async function requestSpaceSync(founderId: string, requesterId: string, spaceId: string): Promise<boolean> {
   try {
     const res = await fetch(`${BASE}/space-sync-request`, {
