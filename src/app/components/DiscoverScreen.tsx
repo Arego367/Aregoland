@@ -79,7 +79,7 @@ export default function DiscoverScreen({ onBack, onOpenProfile, onOpenQRCode, on
 
   const handleCreateSpace = () => {
     // Logic to create space would go here
-    alert("Connect Space erstellt!");
+    alert(t('discover.createSuccess'));
     setView("overview");
   };
 

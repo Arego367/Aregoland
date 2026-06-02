@@ -9487,7 +9487,7 @@ const server = createServer(async (req, res) => {
   // Token-Format: base64url(JSON) + "." + base64url(HMAC-SHA256). HMAC-
   // Schlüssel kommt aus `CREDENTIAL_KEY` (gleicher Cred-Schlüssel hashed
   // für andere Domäne) — bindet Tokens an die Server-Installation. Token
-  // läuft nach `exp` ab (60 s standard für Upload, 60 s für Download).
+  // läuft nach `exp` ab (15 min für Upload, 15 min für Download).
   if (req.method === 'PUT' && req.url.startsWith('/user-cloud-proxy/upload')) {
     try {
       const url = new URL(req.url, 'http://x');
