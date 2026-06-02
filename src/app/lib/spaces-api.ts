@@ -25,6 +25,19 @@ export interface PublicSpace {
   inactivity_policy: 'delete' | 'transfer';
 }
 
+// Aufgabe 193b (Audit 6.15): Die gründer-seitigen Schreib-Endpoints am
+// Signaling-Server (POST/DELETE /spaces, POST/DELETE caldav-token) verlangen
+// jetzt einen Eigentümer-Nachweis — sonst konnte jeder anonym Räume anlegen,
+// fremde Einträge überschreiben oder (über die im Listing sichtbare gruender_id)
+// löschen, und das geheime CalDAV-Token war frei abrufbar. Der Aufrufer
+// signiert eine kanonische Zeichenkette mit seinem privaten Schlüssel; der
+// Server prüft sie via verifyIdentityOwnership (Verzeichnis-Schlüssel ODER
+// selbst-zertifizierender Public-Key — deckt auch Kind-Gründer ab).
+export interface SpaceOwnerAuth {
+  signingKey: SigningKey;
+  publicKeyJwk: JsonWebKey;
+}
+
 /** Space als öffentlich registrieren / Heartbeat senden */
 export async function registerPublicSpace(data: {
   space_id: string;
@@ -35,12 +48,15 @@ export async function registerPublicSpace(data: {
   mitgliederzahl: number;
   gruender_id: string;
   inactivity_policy: 'delete' | 'transfer';
-}): Promise<boolean> {
+}, auth: SpaceOwnerAuth): Promise<boolean> {
   try {
+    const timestamp = Date.now();
+    const canonical = `register-space|${data.space_id}|${data.gruender_id}|${timestamp}`;
+    const signature = await signData(auth.signingKey, canonical);
     const res = await fetch(`${BASE}/spaces`, {
       method: 'POST',
       headers: JSON_HEADERS,
-      body: JSON.stringify(data),
+      body: JSON.stringify({ ...data, signature, timestamp, gruender_public_key_jwk: auth.publicKeyJwk }),
     });
     return res.ok;
   } catch {
@@ -49,12 +65,15 @@ export async function registerPublicSpace(data: {
 }
 
 /** Space aus öffentlicher Liste entfernen */
-export async function unregisterPublicSpace(spaceId: string, gruenderId: string): Promise<boolean> {
+export async function unregisterPublicSpace(spaceId: string, gruenderId: string, auth: SpaceOwnerAuth): Promise<boolean> {
   try {
+    const timestamp = Date.now();
+    const canonical = `delete-space|${spaceId}|${gruenderId}|${timestamp}`;
+    const signature = await signData(auth.signingKey, canonical);
     const res = await fetch(`${BASE}/spaces/${encodeURIComponent(spaceId)}`, {
       method: 'DELETE',
       headers: JSON_HEADERS,
-      body: JSON.stringify({ gruender_id: gruenderId }),
+      body: JSON.stringify({ gruender_id: gruenderId, signature, timestamp, gruender_public_key_jwk: auth.publicKeyJwk }),
     });
     return res.ok;
   } catch {
@@ -75,12 +94,15 @@ export async function unregisterPublicSpace(spaceId: string, gruenderId: string)
  * bestehende Token zurück). Mit `regenerate: true` immer einen frischen Token
  * vergeben — die alte URL bekommt danach 401.
  */
-export async function enableCaldavToken(spaceId: string, gruenderId: string, regenerate = false): Promise<string | null> {
+export async function enableCaldavToken(spaceId: string, gruenderId: string, auth: SpaceOwnerAuth, regenerate = false): Promise<string | null> {
   try {
+    const timestamp = Date.now();
+    const canonical = `caldav-enable|${spaceId}|${gruenderId}|${timestamp}`;
+    const signature = await signData(auth.signingKey, canonical);
     const res = await fetch(`${BASE}/spaces/${encodeURIComponent(spaceId)}/caldav-token`, {
       method: 'POST',
       headers: JSON_HEADERS,
-      body: JSON.stringify({ gruender_id: gruenderId, regenerate }),
+      body: JSON.stringify({ gruender_id: gruenderId, regenerate, signature, timestamp, gruender_public_key_jwk: auth.publicKeyJwk }),
     });
     if (!res.ok) return null;
     const data = await res.json();
@@ -91,12 +113,15 @@ export async function enableCaldavToken(spaceId: string, gruenderId: string, reg
 }
 
 /** Externen ICS-Feed deaktivieren — bestehende URL geht danach ins 404. */
-export async function disableCaldavToken(spaceId: string, gruenderId: string): Promise<boolean> {
+export async function disableCaldavToken(spaceId: string, gruenderId: string, auth: SpaceOwnerAuth): Promise<boolean> {
   try {
+    const timestamp = Date.now();
+    const canonical = `caldav-disable|${spaceId}|${gruenderId}|${timestamp}`;
+    const signature = await signData(auth.signingKey, canonical);
     const res = await fetch(`${BASE}/spaces/${encodeURIComponent(spaceId)}/caldav-token`, {
       method: 'DELETE',
       headers: JSON_HEADERS,
-      body: JSON.stringify({ gruender_id: gruenderId }),
+      body: JSON.stringify({ gruender_id: gruenderId, signature, timestamp, gruender_public_key_jwk: auth.publicKeyJwk }),
     });
     return res.ok;
   } catch {
@@ -241,12 +266,12 @@ export async function maybeHeartbeat(data: {
   mitgliederzahl: number;
   gruender_id: string;
   inactivity_policy: 'delete' | 'transfer';
-}): Promise<void> {
+}, auth: SpaceOwnerAuth): Promise<void> {
   const map = loadHeartbeats();
   const last = map[data.space_id];
   if (last && Date.now() - new Date(last).getTime() < HEARTBEAT_INTERVAL_MS) return;
 
-  const ok = await registerPublicSpace(data);
+  const ok = await registerPublicSpace(data, auth);
   if (ok) {
     map[data.space_id] = new Date().toISOString();
     saveHeartbeats(map);

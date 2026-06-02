@@ -1,0 +1,283 @@
+// Smoke-Test für Aufgabe 193b — die gründer-seitigen Public-Space-Endpoints sind
+// eigentümer-pflichtig und das Listing leakt kein Geheimnis mehr.
+//
+// Audit 6.15 (Modul Öffentliche Raum-Suche), drei Befunde am Signaling-Server:
+//   (1) POST /spaces hatte KEINE Auth — anonymes Anlegen, frei wählbare
+//       gruender_id (Spoofing) und Überschreiben fremder Einträge per UPSERT.
+//   (2) DELETE /spaces/:id prüfte nur Gleichheit der gruender_id, die im Listing
+//       im Klartext steht → jeder konnte jeden öffentlichen Raum löschen.
+//   (3) GET /spaces machte SELECT * + {...row} und serialisierte so das geheime
+//       caldav_token (einzige Absicherung des privaten Raum-Kalenders).
+// Fix: POST/DELETE /spaces und POST/DELETE caldav-token verlangen jetzt einen
+// Eigentümer-Nachweis (ECDSA-Signatur des Gründers, ±5 min, verifyIdentityOwnership);
+// GET /spaces gibt nur noch die nötigen Spalten aus (kein caldav_token).
+//
+// Lauf: `node signaling-server/public-space-auth.smoke.mjs`.
+
+import { spawn } from 'child_process';
+import { unlinkSync, existsSync } from 'fs';
+import { fileURLToPath } from 'url';
+import { dirname, resolve } from 'path';
+
+const __dirname = dirname(fileURLToPath(import.meta.url));
+const TEST_DB = '/tmp/aregoland-public-space-smoke.db';
+const TEST_PORT = '33754';
+const BASE = `http://127.0.0.1:${TEST_PORT}`;
+
+for (const p of [TEST_DB, TEST_DB + '-wal', TEST_DB + '-shm']) {
+  try { if (existsSync(p)) unlinkSync(p); } catch {}
+}
+
+let checksOk = 0;
+let checksFail = 0;
+function check(name, fn) {
+  return Promise.resolve()
+    .then(fn)
+    .then(() => { checksOk++; console.log(`✓ ${name}`); })
+    .catch((err) => { checksFail++; console.error(`✗ ${name} — ${err?.message || err}`); });
+}
+function assertEq(actual, expected, label) {
+  if (actual !== expected) throw new Error(`${label}: expected ${JSON.stringify(expected)}, got ${JSON.stringify(actual)}`);
+}
+function assertTrue(cond, label) {
+  if (!cond) throw new Error(`${label}`);
+}
+
+async function signCanonical(privateKey, data) {
+  const sig = await globalThis.crypto.subtle.sign(
+    { name: 'ECDSA', hash: 'SHA-256' },
+    privateKey,
+    new TextEncoder().encode(data),
+  );
+  return Buffer.from(sig).toString('base64');
+}
+async function deriveAregolandId(publicKeyJwk) {
+  const key = await globalThis.crypto.subtle.importKey(
+    'jwk', publicKeyJwk, { name: 'ECDSA', namedCurve: 'P-256' }, true, ['verify'],
+  );
+  const raw = new Uint8Array(await globalThis.crypto.subtle.exportKey('raw', key));
+  const hash = new Uint8Array(await globalThis.crypto.subtle.digest('SHA-256', raw));
+  const toHex = (bytes) => Array.from(bytes).map((b) => b.toString(16).padStart(2, '0').toUpperCase()).join('');
+  return `AC-${toHex(hash.slice(0, 2))}-${toHex(hash.slice(2, 6))}`;
+}
+async function generateIdentity() {
+  const keyPair = await globalThis.crypto.subtle.generateKey(
+    { name: 'ECDSA', namedCurve: 'P-256' },
+    true,
+    ['sign', 'verify'],
+  );
+  const publicJwk = await globalThis.crypto.subtle.exportKey('jwk', keyPair.publicKey);
+  const publicKeyJwk = { kty: publicJwk.kty, crv: publicJwk.crv, x: publicJwk.x, y: publicJwk.y };
+  const aregolandId = await deriveAregolandId(publicKeyJwk);
+  return { privateKey: keyPair.privateKey, publicKeyJwk, aregolandId };
+}
+
+function registerBody(founder, spaceId, ts, name = 'Smoke Raum') {
+  return {
+    space_id: spaceId, name, beschreibung: 'Test', sprache: 'de',
+    tags: ['test'], mitgliederzahl: 1, gruender_id: founder.aregolandId,
+    inactivity_policy: 'delete', timestamp: ts,
+    gruender_public_key_jwk: founder.publicKeyJwk,
+  };
+}
+
+async function run() {
+  const child = spawn(process.execPath, [resolve(__dirname, 'server.js')], {
+    env: { ...process.env, DB_PATH: TEST_DB, PORT: TEST_PORT, NODE_ENV: 'test', S3_BUCKET: '' },
+    stdio: ['ignore', 'pipe', 'pipe'],
+  });
+  const childOutput = [];
+  child.stdout.on('data', (b) => childOutput.push(['out', b.toString()]));
+  child.stderr.on('data', (b) => childOutput.push(['err', b.toString()]));
+  child.on('exit', (code) => {
+    if (code !== null && code !== 0) {
+      process.stderr.write(`\nserver subprocess exited unexpectedly (code=${code})\n`);
+      for (const [k, v] of childOutput) process.stderr.write(`[${k}] ${v}`);
+    }
+  });
+
+  try {
+    const deadline = Date.now() + 8000;
+    while (Date.now() < deadline) {
+      try { const r = await fetch(`${BASE}/api/health`); if (r.ok) break; } catch {}
+      await new Promise((r) => setTimeout(r, 100));
+    }
+
+    const founder = await generateIdentity();
+    const mallory = await generateIdentity();
+    const spaceId = 'space-smoke-193b';
+    const JSON_H = { 'Content-Type': 'application/json' };
+
+    // ── POST /spaces (Befund 1) ───────────────────────────────────────────────
+
+    await check('register: unsigniert → 401 signature_required', async () => {
+      const res = await fetch(`${BASE}/spaces`, {
+        method: 'POST', headers: JSON_H,
+        body: JSON.stringify(registerBody(founder, spaceId, Date.now())),
+      });
+      assertEq(res.status, 401, 'status');
+      assertEq((await res.json().catch(() => ({}))).error, 'signature_required', 'error');
+    });
+
+    await check('register: fremde Signatur → 401 invalid_signature', async () => {
+      const ts = Date.now();
+      const canonical = `register-space|${spaceId}|${founder.aregolandId}|${ts}`;
+      const signature = await signCanonical(mallory.privateKey, canonical);
+      const res = await fetch(`${BASE}/spaces`, {
+        method: 'POST', headers: JSON_H,
+        body: JSON.stringify({ ...registerBody(founder, spaceId, ts), signature }),
+      });
+      assertEq(res.status, 401, 'status');
+      assertEq((await res.json().catch(() => ({}))).error, 'invalid_signature', 'error');
+    });
+
+    await check('register: veralteter Zeitstempel → 401 timestamp_skew', async () => {
+      const ts = Date.now() - 6 * 60 * 1000;
+      const canonical = `register-space|${spaceId}|${founder.aregolandId}|${ts}`;
+      const signature = await signCanonical(founder.privateKey, canonical);
+      const res = await fetch(`${BASE}/spaces`, {
+        method: 'POST', headers: JSON_H,
+        body: JSON.stringify({ ...registerBody(founder, spaceId, ts), signature }),
+      });
+      assertEq(res.status, 401, 'status');
+      assertEq((await res.json().catch(() => ({}))).error, 'timestamp_skew', 'error');
+    });
+
+    await check('register: gültiger Nachweis → 200 ok', async () => {
+      const ts = Date.now();
+      const canonical = `register-space|${spaceId}|${founder.aregolandId}|${ts}`;
+      const signature = await signCanonical(founder.privateKey, canonical);
+      const res = await fetch(`${BASE}/spaces`, {
+        method: 'POST', headers: JSON_H,
+        body: JSON.stringify({ ...registerBody(founder, spaceId, ts), signature }),
+      });
+      assertEq(res.status, 200, 'status');
+      assertEq((await res.json()).ok, true, 'ok');
+    });
+
+    await check('register: fremder Gründer überschreibt Eintrag → 403', async () => {
+      // Mallory signiert korrekt für SEINE eigene ID, will aber denselben space_id
+      // (öffentlich bekannt) überschreiben. Server lehnt mit 403 ab.
+      const ts = Date.now();
+      const canonical = `register-space|${spaceId}|${mallory.aregolandId}|${ts}`;
+      const signature = await signCanonical(mallory.privateKey, canonical);
+      const res = await fetch(`${BASE}/spaces`, {
+        method: 'POST', headers: JSON_H,
+        body: JSON.stringify({ ...registerBody(mallory, spaceId, ts, 'Gekapert'), signature }),
+      });
+      assertEq(res.status, 403, 'status');
+    });
+
+    // ── GET /spaces (Befund 3) ────────────────────────────────────────────────
+
+    await check('list: Eintrag sichtbar, KEIN caldav_token im Listing', async () => {
+      const res = await fetch(`${BASE}/spaces`);
+      assertEq(res.status, 200, 'status');
+      const data = await res.json();
+      const entry = (data.spaces ?? []).find((s) => s.space_id === spaceId);
+      assertTrue(!!entry, 'Eintrag enthalten');
+      assertTrue(!('caldav_token' in entry), 'caldav_token darf NICHT im Listing stehen');
+      assertEq(entry.gruender_id, founder.aregolandId, 'gruender_id bleibt fürs Join enthalten');
+    });
+
+    // ── POST /spaces/:id/caldav-token (Befund 3) ──────────────────────────────
+
+    await check('caldav-enable: unsigniert → 401 signature_required', async () => {
+      const res = await fetch(`${BASE}/spaces/${encodeURIComponent(spaceId)}/caldav-token`, {
+        method: 'POST', headers: JSON_H,
+        body: JSON.stringify({ gruender_id: founder.aregolandId }),
+      });
+      assertEq(res.status, 401, 'status');
+      assertEq((await res.json().catch(() => ({}))).error, 'signature_required', 'error');
+    });
+
+    let issuedToken = null;
+    await check('caldav-enable: gültiger Nachweis → 200, gibt Token', async () => {
+      const ts = Date.now();
+      const canonical = `caldav-enable|${spaceId}|${founder.aregolandId}|${ts}`;
+      const signature = await signCanonical(founder.privateKey, canonical);
+      const res = await fetch(`${BASE}/spaces/${encodeURIComponent(spaceId)}/caldav-token`, {
+        method: 'POST', headers: JSON_H,
+        body: JSON.stringify({ gruender_id: founder.aregolandId, signature, timestamp: ts, gruender_public_key_jwk: founder.publicKeyJwk }),
+      });
+      assertEq(res.status, 200, 'status');
+      const data = await res.json();
+      assertTrue(typeof data.caldav_token === 'string' && data.caldav_token.length >= 16, 'Token vergeben');
+      issuedToken = data.caldav_token;
+    });
+
+    await check('list: aktiver Feed leakt Token weiterhin NICHT', async () => {
+      const res = await fetch(`${BASE}/spaces`);
+      const data = await res.json();
+      const entry = (data.spaces ?? []).find((s) => s.space_id === spaceId);
+      assertTrue(!!entry, 'Eintrag enthalten');
+      assertTrue(!('caldav_token' in entry), 'caldav_token bleibt verborgen, auch bei aktivem Feed');
+    });
+
+    await check('caldav-disable: fremde Signatur → 401 invalid_signature', async () => {
+      const ts = Date.now();
+      const canonical = `caldav-disable|${spaceId}|${founder.aregolandId}|${ts}`;
+      const signature = await signCanonical(mallory.privateKey, canonical);
+      const res = await fetch(`${BASE}/spaces/${encodeURIComponent(spaceId)}/caldav-token`, {
+        method: 'DELETE', headers: JSON_H,
+        body: JSON.stringify({ gruender_id: founder.aregolandId, signature, timestamp: ts, gruender_public_key_jwk: founder.publicKeyJwk }),
+      });
+      assertEq(res.status, 401, 'status');
+      assertEq((await res.json().catch(() => ({}))).error, 'invalid_signature', 'error');
+    });
+
+    // ── DELETE /spaces/:id (Befund 2) ─────────────────────────────────────────
+
+    await check('delete: unsigniert → 401 signature_required', async () => {
+      const res = await fetch(`${BASE}/spaces/${encodeURIComponent(spaceId)}`, {
+        method: 'DELETE', headers: JSON_H,
+        body: JSON.stringify({ gruender_id: founder.aregolandId }),
+      });
+      assertEq(res.status, 401, 'status');
+      assertEq((await res.json().catch(() => ({}))).error, 'signature_required', 'error');
+    });
+
+    await check('delete: fremde Signatur (gruender_id aus Listing) → 401', async () => {
+      // Der klassische Befund-2-Angriff: Mallory liest die gruender_id aus dem
+      // Listing und spielt sie zurück — ohne gültige Gründer-Signatur scheitert er.
+      const ts = Date.now();
+      const canonical = `delete-space|${spaceId}|${founder.aregolandId}|${ts}`;
+      const signature = await signCanonical(mallory.privateKey, canonical);
+      const res = await fetch(`${BASE}/spaces/${encodeURIComponent(spaceId)}`, {
+        method: 'DELETE', headers: JSON_H,
+        body: JSON.stringify({ gruender_id: founder.aregolandId, signature, timestamp: ts, gruender_public_key_jwk: founder.publicKeyJwk }),
+      });
+      assertEq(res.status, 401, 'status');
+      assertEq((await res.json().catch(() => ({}))).error, 'invalid_signature', 'error');
+    });
+
+    await check('delete: gültiger Nachweis → 200 ok', async () => {
+      const ts = Date.now();
+      const canonical = `delete-space|${spaceId}|${founder.aregolandId}|${ts}`;
+      const signature = await signCanonical(founder.privateKey, canonical);
+      const res = await fetch(`${BASE}/spaces/${encodeURIComponent(spaceId)}`, {
+        method: 'DELETE', headers: JSON_H,
+        body: JSON.stringify({ gruender_id: founder.aregolandId, signature, timestamp: ts, gruender_public_key_jwk: founder.publicKeyJwk }),
+      });
+      assertEq(res.status, 200, 'status');
+      assertEq((await res.json()).ok, true, 'ok');
+    });
+
+    await check('delete: Eintrag ist danach aus dem Listing verschwunden', async () => {
+      const res = await fetch(`${BASE}/spaces`);
+      const data = await res.json();
+      assertTrue(!(data.spaces ?? []).some((s) => s.space_id === spaceId), 'Eintrag entfernt');
+    });
+  } finally {
+    child.kill('SIGTERM');
+    await new Promise((r) => setTimeout(r, 200));
+  }
+
+  console.log(`\n${checksOk} checks passed, ${checksFail} failed.`);
+  process.exit(checksFail === 0 ? 0 : 1);
+}
+
+run().catch((err) => {
+  console.error('smoke runner crashed:', err);
+  process.exit(2);
+});

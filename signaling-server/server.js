@@ -5510,15 +5510,40 @@ const server = createServer(async (req, res) => {
   // Token gesetzt ist, wird er unverändert zurückgegeben — sonst neu erzeugt.
   // Mit regenerate=true wird IMMER ein frischer Token vergeben; die alte URL
   // läuft danach ins 401 (Token-Mismatch).
+  //
+  // Aufgabe 193b (Audit 6.15, Befund 3): Eigentümer-Nachweis. Die Antwort gibt
+  // den geheimen Feed-Token im Klartext zurück; die einzige Prüfung war die
+  // Gleichheit der öffentlich bekannten `gruender_id`. Damit hätte jeder, der
+  // die ID aus dem Listing kennt, den Token anfordern (oder per regenerate den
+  // bestehenden Feed kapern) können — das Listing-Leck zu schließen wäre ohne
+  // diese Bindung folgenlos. Jetzt MUSS der Absender beweisen, dass er die
+  // `gruender_id` ist: Signatur über `caldav-enable|<space_id>|<gruender_id>|<ts>`.
   const caldavSetMatch = req.method === 'POST' && req.url?.match(/^\/spaces\/([^/]+)\/caldav-token$/);
   if (caldavSetMatch) {
     try {
       const spaceId = decodeURIComponent(caldavSetMatch[1]);
       const body = await readBody(req);
-      const { gruender_id, regenerate } = JSON.parse(body);
+      const { gruender_id, regenerate, signature, timestamp, gruender_public_key_jwk } = JSON.parse(body);
       if (!gruender_id) {
         res.writeHead(400, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'gruender_id erforderlich' }));
+        return;
+      }
+      if (!signature || typeof timestamp !== 'number' || !Number.isFinite(timestamp)) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'signature_required' }));
+        return;
+      }
+      if (Math.abs(Date.now() - timestamp) > 5 * 60 * 1000) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'timestamp_skew' }));
+        return;
+      }
+      const caldavSetCanonical = `caldav-enable|${spaceId}|${gruender_id}|${timestamp}`;
+      const caldavSetJwk = gruender_public_key_jwk && typeof gruender_public_key_jwk === 'object' ? gruender_public_key_jwk : null;
+      if (!(await verifyIdentityOwnership(gruender_id, signature, caldavSetCanonical, caldavSetJwk))) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'invalid_signature' }));
         return;
       }
       const existing = db.exec(`SELECT gruender_id, oeffentlich, caldav_token FROM public_spaces WHERE space_id = ?`, [spaceId]);
@@ -5556,12 +5581,38 @@ const server = createServer(async (req, res) => {
   // ── DELETE /spaces/:id/caldav-token — Externen CalDAV-Feed deaktivieren ─────
   // Aufgabe 1161: Body { gruender_id }. Setzt caldav_token auf NULL → bestehende
   // URL gibt danach 404.
+  //
+  // Aufgabe 193b (Audit 6.15, Befund 3): Eigentümer-Nachweis wie beim Aktivieren
+  // — sonst könnte jeder mit der öffentlichen `gruender_id` einem Gründer den
+  // Feed abschalten. Signatur über `caldav-disable|<space_id>|<gruender_id>|<ts>`.
   const caldavDelMatch = req.method === 'DELETE' && req.url?.match(/^\/spaces\/([^/]+)\/caldav-token$/);
   if (caldavDelMatch) {
     try {
       const spaceId = decodeURIComponent(caldavDelMatch[1]);
       const body = await readBody(req);
-      const { gruender_id } = JSON.parse(body);
+      const { gruender_id, signature, timestamp, gruender_public_key_jwk } = JSON.parse(body);
+      if (!gruender_id) {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'gruender_id erforderlich' }));
+        return;
+      }
+      if (!signature || typeof timestamp !== 'number' || !Number.isFinite(timestamp)) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'signature_required' }));
+        return;
+      }
+      if (Math.abs(Date.now() - timestamp) > 5 * 60 * 1000) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'timestamp_skew' }));
+        return;
+      }
+      const caldavDelCanonical = `caldav-disable|${spaceId}|${gruender_id}|${timestamp}`;
+      const caldavDelJwk = gruender_public_key_jwk && typeof gruender_public_key_jwk === 'object' ? gruender_public_key_jwk : null;
+      if (!(await verifyIdentityOwnership(gruender_id, signature, caldavDelCanonical, caldavDelJwk))) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'invalid_signature' }));
+        return;
+      }
       const existing = db.exec(`SELECT gruender_id FROM public_spaces WHERE space_id = ?`, [spaceId]);
       if (!existing.length || !existing[0].values.length) {
         res.writeHead(404); res.end(); return;
@@ -5651,16 +5702,56 @@ const server = createServer(async (req, res) => {
     return;
   }
 
-  // ── POST /spaces — Space registrieren / Heartbeat ──────────────────────��───
+  // ── POST /spaces — Space registrieren / Heartbeat ──────────────────────────
+  //
+  // Aufgabe 193b (Audit 6.15, Befund 1): Eigentümer-Nachweis. Vorher nahm der
+  // Endpoint JEDEN Body ungeprüft an — `gruender_id` frei aus dem Body. Folgen:
+  // anonymes Anlegen beliebig vieler öffentlicher Räume (Flutung des Discover-
+  // Views einer Kinder-Plattform), Spoofing der Gründer-ID und — per UPSERT auf
+  // die öffentlich bekannte `space_id` — Überschreiben fremder Einträge (Name,
+  // Beschreibung, Tags …). Jetzt MUSS der Absender beweisen, dass er die
+  // `gruender_id` ist: ECDSA-Signatur über `register-space|<space_id>|<gruender_id>|<ts>`
+  // (±5 min gegen Replay), geprüft via verifyIdentityOwnership (Verzeichnis-
+  // Schlüssel ODER selbst-zertifizierender Public-Key — deckt Kind-Gründer ohne
+  // Verzeichnis-Eintrag ab). Zusätzlich: ein bestehender Eintrag lässt sich nur
+  // vom EINGETRAGENEN Gründer aktualisieren (kein Owner-Wechsel per UPSERT).
   if (req.method === 'POST' && req.url === '/spaces') {
     try {
       const body = await readBody(req);
       const data = JSON.parse(body);
-      const { space_id, name, beschreibung, sprache, tags, mitgliederzahl, gruender_id, inactivity_policy } = data;
+      const { space_id, name, beschreibung, sprache, tags, mitgliederzahl, gruender_id, inactivity_policy, signature, timestamp, gruender_public_key_jwk } = data;
 
       if (!space_id || !name || !gruender_id) {
         res.writeHead(400, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'space_id, name, gruender_id erforderlich' }));
+        return;
+      }
+
+      // Eigentümer-Nachweis (193b): der Absender muss die gruender_id sein.
+      if (!signature || typeof timestamp !== 'number' || !Number.isFinite(timestamp)) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'signature_required' }));
+        return;
+      }
+      if (Math.abs(Date.now() - timestamp) > 5 * 60 * 1000) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'timestamp_skew' }));
+        return;
+      }
+      const registerCanonical = `register-space|${space_id}|${gruender_id}|${timestamp}`;
+      const registerJwk = gruender_public_key_jwk && typeof gruender_public_key_jwk === 'object' ? gruender_public_key_jwk : null;
+      if (!(await verifyIdentityOwnership(gruender_id, signature, registerCanonical, registerJwk))) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'invalid_signature' }));
+        return;
+      }
+
+      // Bestehenden Eintrag darf nur der eingetragene Gründer aktualisieren —
+      // sonst ließe sich ein fremder Raum trotz gültiger Eigen-Signatur kapern.
+      const existingSpace = db.exec(`SELECT gruender_id FROM public_spaces WHERE space_id = ?`, [space_id]);
+      if (existingSpace.length && existingSpace[0].values.length && existingSpace[0].values[0][0] !== gruender_id) {
+        res.writeHead(403, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'nicht der Gründer dieses Raums' }));
         return;
       }
 
@@ -6007,6 +6098,15 @@ const server = createServer(async (req, res) => {
   }
 
   // ── GET /spaces — Öffentliche Spaces abrufen ───────────────────────────────
+  //
+  // Aufgabe 193b (Audit 6.15, Befund 3): NUR die fürs Listing nötigen Spalten
+  // ausgeben. Vorher `SELECT *` + `{...row}` — das serialisierte auch das
+  // geheime `caldav_token` (Spalte seit 1161) in das öffentliche, unauthen-
+  // tifizierte, CORS-`*`-Listing. Dieses Token ist die EINZIGE Absicherung von
+  // GET /spaces/:id/calendar.ics; sein Leck hätte den privaten Raum-Kalender
+  // für jeden lesbar gemacht. `gruender_id` bleibt im Listing (der JoinRequest-
+  // Flow braucht sie) — die damit möglich gewesenen Lösch-/Überschreib-Angriffe
+  // sind über die Signatur-Bindung von POST/DELETE /spaces (Befund 1+2) zu.
   if (req.method === 'GET' && req.url?.startsWith('/spaces')) {
     try {
       const url = new URL(req.url, `http://localhost:${PORT}`);
@@ -6015,7 +6115,7 @@ const server = createServer(async (req, res) => {
       const tag = url.searchParams.get('tag');
       const search = url.searchParams.get('q');
 
-      let query = 'SELECT * FROM public_spaces WHERE oeffentlich = 1';
+      let query = 'SELECT space_id, name, beschreibung, sprache, tags, mitgliederzahl, gruender_id, erstellt_am, letzte_aktivitaet, oeffentlich, inactivity_policy FROM public_spaces WHERE oeffentlich = 1';
       const params = [];
 
       if (sprache) {
@@ -17985,12 +18085,45 @@ const server = createServer(async (req, res) => {
   }
 
   // ── DELETE /spaces/:id — Space aus öffentlicher Liste entfernen ─────────────
+  //
+  // Aufgabe 193b (Audit 6.15, Befund 2): Eigentümer-Nachweis. Vorher war die
+  // einzige „Berechtigung" die Gleichheit der `gruender_id` im Body mit dem
+  // gespeicherten Wert — und die gruender_id steht im öffentlichen Listing
+  // (GET /spaces). Jeder konnte sie auslesen, zurückspielen und so JEDEN
+  // öffentlichen Raum aus der Suche löschen. Jetzt MUSS der Absender beweisen,
+  // dass er die `gruender_id` ist: ECDSA-Signatur über
+  // `delete-space|<space_id>|<gruender_id>|<ts>` (±5 min gegen Replay), geprüft
+  // via verifyIdentityOwnership. Die ID-Gleichheit bleibt zusätzlich bestehen.
   const deleteMatch = req.method === 'DELETE' && req.url?.match(/^\/spaces\/(.+)$/);
   if (deleteMatch) {
     try {
       const body = await readBody(req);
-      const { gruender_id } = JSON.parse(body);
+      const { gruender_id, signature, timestamp, gruender_public_key_jwk } = JSON.parse(body);
       const spaceId = decodeURIComponent(deleteMatch[1]);
+
+      if (!gruender_id) {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'gruender_id erforderlich' }));
+        return;
+      }
+      // Eigentümer-Nachweis (193b): der Absender muss die gruender_id sein.
+      if (!signature || typeof timestamp !== 'number' || !Number.isFinite(timestamp)) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'signature_required' }));
+        return;
+      }
+      if (Math.abs(Date.now() - timestamp) > 5 * 60 * 1000) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'timestamp_skew' }));
+        return;
+      }
+      const deleteCanonical = `delete-space|${spaceId}|${gruender_id}|${timestamp}`;
+      const deleteJwk = gruender_public_key_jwk && typeof gruender_public_key_jwk === 'object' ? gruender_public_key_jwk : null;
+      if (!(await verifyIdentityOwnership(gruender_id, signature, deleteCanonical, deleteJwk))) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'invalid_signature' }));
+        return;
+      }
 
       // Nur der Gründer darf seinen Space entfernen
       const existing = db.exec(`SELECT gruender_id FROM public_spaces WHERE space_id = ?`, [spaceId]);

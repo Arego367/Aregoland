@@ -117,10 +117,13 @@ async function run() {
     // Raum öffentlich registrieren — gruender_id = Fingerabdruck des Gründer-Keys,
     // damit der selbst-zertifizierende Verify-Pfad ohne Verzeichnis-Eintrag greift.
     await check('setup: öffentlichen Raum registrieren', async () => {
+      // Aufgabe 193b: POST /spaces verlangt jetzt einen Gründer-Nachweis.
+      const ts = Date.now();
+      const sig = await signCanonical(founder.privateKey, `register-space|${spaceId}|${founder.aregolandId}|${ts}`);
       const res = await fetch(`${BASE}/spaces`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ space_id: spaceId, name: 'Smoke-Raum', gruender_id: founder.aregolandId }),
+        body: JSON.stringify({ space_id: spaceId, name: 'Smoke-Raum', gruender_id: founder.aregolandId, signature: sig, timestamp: ts, gruender_public_key_jwk: founder.publicKeyJwk }),
       });
       assertEq(res.status, 200, 'status');
     });

@@ -1510,7 +1510,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
       mitgliederzahl: selectedSpace.members.length,
       gruender_id: identity.aregolandId,
       inactivity_policy: selectedSpace.inactivity_policy ?? 'delete',
-    });
+    }, { signingKey: getSigningKey(identity), publicKeyJwk: identity.publicKeyJwk });
     // FSK-Heartbeat fuer freigeschaltete Spaces
     if (selectedSpace.fsk < 18) {
       maybeFskHeartbeat(selectedSpace.id);
@@ -2677,7 +2677,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     if (id === AREGOLAND_OFFICIAL_ID) return; // Official Space nicht löschbar
     const space = spaces.find(s => s.id === id);
     if (space?.visibility === "public" && identity) {
-      unregisterPublicSpace(id, identity.aregolandId).catch(() => {});
+      unregisterPublicSpace(id, identity.aregolandId, { signingKey: getSigningKey(identity), publicKeyJwk: identity.publicKeyJwk }).catch(() => {});
     }
     const updated = spaces.filter(s => s.id !== id);
     setSpaces(updated);
@@ -8410,9 +8410,9 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                                   mitgliederzahl: selectedSpace.members.length,
                                   gruender_id: identity.aregolandId,
                                   inactivity_policy: selectedSpace.inactivity_policy ?? 'delete',
-                                });
+                                }, { signingKey: getSigningKey(identity), publicKeyJwk: identity.publicKeyJwk });
                               } else if (opt.id === "private" && identity) {
-                                await unregisterPublicSpace(selectedSpace.id, identity.aregolandId);
+                                await unregisterPublicSpace(selectedSpace.id, identity.aregolandId, { signingKey: getSigningKey(identity), publicKeyJwk: identity.publicKeyJwk });
                               }
                             }}
                             className={`flex-1 flex flex-col items-center gap-1.5 p-3 rounded-xl border transition-all disabled:opacity-40 disabled:cursor-not-allowed ${
@@ -8654,7 +8654,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                         onClick={async () => {
                           if (!identity) return;
                           setCaldavLoading(true);
-                          const token = await enableCaldavToken(selectedSpace.id, identity.aregolandId, false);
+                          const token = await enableCaldavToken(selectedSpace.id, identity.aregolandId, { signingKey: getSigningKey(identity), publicKeyJwk: identity.publicKeyJwk }, false);
                           setCaldavLoading(false);
                           if (token) {
                             setCaldavToken(token);
@@ -8701,7 +8701,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                               if (!identity) return;
                               if (!window.confirm(t('spaces.caldavFeedRegenerateConfirm'))) return;
                               setCaldavLoading(true);
-                              const token = await enableCaldavToken(selectedSpace.id, identity.aregolandId, true);
+                              const token = await enableCaldavToken(selectedSpace.id, identity.aregolandId, { signingKey: getSigningKey(identity), publicKeyJwk: identity.publicKeyJwk }, true);
                               setCaldavLoading(false);
                               if (token) {
                                 setCaldavToken(token);
@@ -8723,7 +8723,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                             if (!identity) return;
                             if (!window.confirm(t('spaces.caldavFeedDisableConfirm'))) return;
                             setCaldavLoading(true);
-                            const ok = await disableCaldavToken(selectedSpace.id, identity.aregolandId);
+                            const ok = await disableCaldavToken(selectedSpace.id, identity.aregolandId, { signingKey: getSigningKey(identity), publicKeyJwk: identity.publicKeyJwk });
                             setCaldavLoading(false);
                             if (ok) {
                               setCaldavToken(null);
