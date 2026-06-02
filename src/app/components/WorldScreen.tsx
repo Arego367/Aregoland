@@ -134,98 +134,98 @@ export default function WorldScreen({
 
       <div className="flex-1 overflow-y-auto p-4">
         <div className="max-w-lg mx-auto space-y-6">
-          {everythingEmpty ? (
+          {/* Hinweis-Karte, wenn weder Filter noch eigene Listen existieren.
+              Die eingebauten Listen (Für später, Meine Häuser) bleiben darunter
+              immer erreichbar — die Sektionen werden nicht ersetzt. */}
+          {everythingEmpty && (
             <EmptyState onCreate={() => setCreateDialogOpen(true)} t={t} />
-          ) : (
-            <>
-              <Section
-                icon={<FilterIcon size={16} aria-hidden="true" />}
-                title={t("world.sectionFilters")}
-              >
-                {filters.length === 0 ? (
-                  <SectionEmpty text={t("world.sectionFiltersEmpty")} />
-                ) : (
-                  <div className="space-y-2">
-                    {filters.map((f) => (
-                      <EntityCard
-                        key={f.id}
-                        icon={(() => {
-                          const Icon = iconFromKey(f.icon);
-                          return <Icon size={22} aria-hidden="true" />;
-                        })()}
-                        gradient={f.gradient}
-                        title={f.name}
-                        subtitle={filterSubtitle(f, t)}
-                        onClick={() => openEntity(f)}
-                        ariaLabel={t("world.openFilterAria", { name: f.name })}
-                        onEdit={() => editEntity(f)}
-                        editAriaLabel={t("world.editFilterAria", { name: f.name })}
-                      />
-                    ))}
-                  </div>
-                )}
-              </Section>
-
-              <Section
-                icon={<Bookmark size={16} aria-hidden="true" />}
-                title={t("world.sectionLists")}
-              >
-                <div className="space-y-2">
-                  {forLaterList && (
-                    <EntityCard
-                      key={forLaterList.id}
-                      icon={<Bookmark size={22} aria-hidden="true" />}
-                      gradient={forLaterList.gradient}
-                      title={t("world.forLater.title")}
-                      subtitle={
-                        forLaterList.itemIds.length > 0
-                          ? t("world.itemCount", { count: forLaterList.itemIds.length })
-                          : t("world.forLater.empty")
-                      }
-                      onClick={() => openEntity(forLaterList)}
-                      ariaLabel={t("world.openListAria", { name: t("world.forLater.title") })}
-                      // Für-später ist nicht bearbeitbar
-                    />
-                  )}
-                  {myHousesList && (
-                    <EntityCard
-                      key={myHousesList.id}
-                      icon={<Home size={22} aria-hidden="true" />}
-                      gradient={myHousesList.gradient}
-                      title={t("world.myHouses.title")}
-                      subtitle={t("world.myHouses.subtitle")}
-                      onClick={() => openEntity(myHousesList)}
-                      ariaLabel={t("world.openListAria", { name: t("world.myHouses.title") })}
-                      // Meine Häuser ist nicht bearbeitbar
-                    />
-                  )}
-                  {customLists.length === 0 && !forLaterList && !myHousesList && (
-                    <SectionEmpty text={t("world.sectionListsEmpty")} />
-                  )}
-                  {customLists.map((l) => (
-                    <EntityCard
-                      key={l.id}
-                      icon={(() => {
-                        const Icon = iconFromKey(l.icon);
-                        return <Icon size={22} aria-hidden="true" />;
-                      })()}
-                      gradient={l.gradient}
-                      title={l.name}
-                      subtitle={
-                        l.itemIds.length > 0
-                          ? t("world.itemCount", { count: l.itemIds.length })
-                          : t("world.listEmpty")
-                      }
-                      onClick={() => openEntity(l)}
-                      ariaLabel={t("world.openListAria", { name: l.name })}
-                      onEdit={() => editEntity(l)}
-                      editAriaLabel={t("world.editListAria", { name: l.name })}
-                    />
-                  ))}
-                </div>
-              </Section>
-            </>
           )}
+          <Section
+            icon={<FilterIcon size={16} aria-hidden="true" />}
+            title={t("world.sectionFilters")}
+          >
+            {filters.length === 0 ? (
+              <SectionEmpty text={t("world.sectionFiltersEmpty")} />
+            ) : (
+              <div className="space-y-2">
+                {filters.map((f) => (
+                  <EntityCard
+                    key={f.id}
+                    icon={(() => {
+                      const Icon = iconFromKey(f.icon);
+                      return <Icon size={22} aria-hidden="true" />;
+                    })()}
+                    gradient={f.gradient}
+                    title={f.name}
+                    subtitle={filterSubtitle(f, t)}
+                    onClick={() => openEntity(f)}
+                    ariaLabel={t("world.openFilterAria", { name: f.name })}
+                    onEdit={() => editEntity(f)}
+                    editAriaLabel={t("world.editFilterAria", { name: f.name })}
+                  />
+                ))}
+              </div>
+            )}
+          </Section>
+
+          <Section
+            icon={<Bookmark size={16} aria-hidden="true" />}
+            title={t("world.sectionLists")}
+          >
+            <div className="space-y-2">
+              {forLaterList && (
+                <EntityCard
+                  key={forLaterList.id}
+                  icon={<Bookmark size={22} aria-hidden="true" />}
+                  gradient={forLaterList.gradient}
+                  title={t("world.forLater.title")}
+                  subtitle={
+                    forLaterList.itemIds.length > 0
+                      ? t("world.itemCount", { count: forLaterList.itemIds.length })
+                      : t("world.forLater.empty")
+                  }
+                  onClick={() => openEntity(forLaterList)}
+                  ariaLabel={t("world.openListAria", { name: t("world.forLater.title") })}
+                  // Für-später ist nicht bearbeitbar
+                />
+              )}
+              {myHousesList && (
+                <EntityCard
+                  key={myHousesList.id}
+                  icon={<Home size={22} aria-hidden="true" />}
+                  gradient={myHousesList.gradient}
+                  title={t("world.myHouses.title")}
+                  subtitle={t("world.myHouses.subtitle")}
+                  onClick={() => openEntity(myHousesList)}
+                  ariaLabel={t("world.openListAria", { name: t("world.myHouses.title") })}
+                  // Meine Häuser ist nicht bearbeitbar
+                />
+              )}
+              {customLists.length === 0 && !forLaterList && !myHousesList && (
+                <SectionEmpty text={t("world.sectionListsEmpty")} />
+              )}
+              {customLists.map((l) => (
+                <EntityCard
+                  key={l.id}
+                  icon={(() => {
+                    const Icon = iconFromKey(l.icon);
+                    return <Icon size={22} aria-hidden="true" />;
+                  })()}
+                  gradient={l.gradient}
+                  title={l.name}
+                  subtitle={
+                    l.itemIds.length > 0
+                      ? t("world.itemCount", { count: l.itemIds.length })
+                      : t("world.listEmpty")
+                  }
+                  onClick={() => openEntity(l)}
+                  ariaLabel={t("world.openListAria", { name: l.name })}
+                  onEdit={() => editEntity(l)}
+                  editAriaLabel={t("world.editListAria", { name: l.name })}
+                />
+              ))}
+            </div>
+          </Section>
         </div>
       </div>
 
