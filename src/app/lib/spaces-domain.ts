@@ -157,6 +157,14 @@ export interface Room {
   // 'none' — nur Founder/Admin. Subtree-Kaskade: unsichtbarer Knoten → alle
   // Kinder unsichtbar. Filter-Helper: lib/org-tree.ts (buildOrgTree).
   orgVisibility?: OrgVisibility;
+  // Aufgabe 187j: Raum-Sichtbarkeit über Rolle. Trägt ein Mitglied eine hier
+  // gelistete Rolle, sieht es den Raum — ZUSÄTZLICH zur Personen-Maske
+  // `memberIds`. KEIN Founder/Admin-Bypass (Entscheidung Aras, Schritt E): wer
+  // weder in der Maske steht noch eine gelistete Rolle trägt, sieht den Raum
+  // nicht, auch der Gründer nicht. Bei verschachtelten Räumen gilt die Regel
+  // pro Ebene (Schnittmenge entlang aller Eltern). Fehlend/leer = nur Personen-
+  // Maske (kein Verhaltenswechsel für Bestandsräume). Logik: lib/room-membership.ts.
+  visibleRoles?: (SpaceRole | string)[];
 }
 
 export interface Space {
@@ -729,7 +737,8 @@ export function buildSyncPayload(space: Space, recipientId?: string): SpaceSyncP
     // Räume beim Empfänger auf die Wurzel (Organigramm-Baum flach); ohne
     // orgVisibility fällt der Wert auf Default 'house_members' und ein als
     // 'none'/'room_members' verborgener Raum wird als Knoten sichtbar.
-    rooms: (space.rooms ?? []).map(sr => ({ id: sr.id, spaceId: sr.spaceId, name: sr.name, creatorId: sr.creatorId, moderatorId: sr.moderatorId, memberIds: sr.memberIds, parentRoomId: sr.parentRoomId, orgVisibility: sr.orgVisibility, channels: sr.channels.map(ch => ({ id: ch.id, spaceId: ch.spaceId, name: ch.name, isGlobal: ch.isGlobal, readRoles: ch.readRoles, writeRoles: ch.writeRoles, public: ch.public, excludedMemberIds: ch.excludedMemberIds, createdAt: ch.createdAt })), createdAt: sr.createdAt })),
+    // 187j: visibleRoles (Raum-Sichtbarkeit über Rolle) analog moderatorId/orgVisibility mit-syncen.
+    rooms: (space.rooms ?? []).map(sr => ({ id: sr.id, spaceId: sr.spaceId, name: sr.name, creatorId: sr.creatorId, moderatorId: sr.moderatorId, memberIds: sr.memberIds, parentRoomId: sr.parentRoomId, orgVisibility: sr.orgVisibility, visibleRoles: sr.visibleRoles, channels: sr.channels.map(ch => ({ id: ch.id, spaceId: ch.spaceId, name: ch.name, isGlobal: ch.isGlobal, readRoles: ch.readRoles, writeRoles: ch.writeRoles, public: ch.public, excludedMemberIds: ch.excludedMemberIds, createdAt: ch.createdAt })), createdAt: sr.createdAt })),
     tags: space.tags ?? [],
     visibility: space.visibility,
     appearance: (appearance.icon || appearance.banner) ? appearance : undefined,

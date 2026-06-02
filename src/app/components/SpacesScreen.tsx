@@ -178,6 +178,7 @@ import {
   renameRoleInSpace,
   removeRoleFromSpace,
   memberHasRole,
+  memberRoleList,
 } from "@/app/lib/spaces-domain";
 import { AdaptiveSheet, DialogTitle, DialogClose, ConfirmDialog } from "./ui/AppDialog";
 
@@ -186,6 +187,23 @@ import { AdaptiveSheet, DialogTitle, DialogClose, ConfirmDialog } from "./ui/App
 // Browsern ab (Browser feuern dann ein contextmenu-Event auf das Element).
 // Zusätzlich wird ein expliziter „Mehr"-Button auf jeder Bubble gerendert,
 // damit es ein eindeutiges, sichtbares Affordance gibt.
+
+// 187j: Multi-Role-Permission. Founder/Admin gewähren immer; sonst zählt, ob
+// IRGENDEINE Custom-Rolle des Mitglieds das Recht trägt (nicht nur die
+// Primär-Rolle). Sicherheitsrelevant: ersetzt das alte
+// `customRoles.find(cr => cr.name === myRole)?.permissions.X`, das ein
+// Recht aus einer nicht-primären Rolle übersah.
+function memberGrantsPerm(
+  member: Pick<SpaceMember, "role" | "roles"> | undefined,
+  customRoles: CustomRole[] | undefined,
+  perm: keyof CustomRole["permissions"],
+): boolean {
+  if (!member) return false;
+  const roles = memberRoleList(member);
+  if (roles.includes("founder") || roles.includes("admin")) return true;
+  const crs = customRoles ?? [];
+  return roles.some(r => Boolean(crs.find(cr => cr.name === r)?.permissions[perm]));
+}
 
 // ── Component ──
 
@@ -2770,9 +2788,9 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   // muss die Prüfung auch ausserhalb der UI greifen.
   const canManageSpaceEvent = (post: { authorId: string }): boolean => {
     if (!selectedSpace || !identity) return false;
-    const myRole = selectedSpace.members.find(m => m.aregolandId === identity.aregolandId)?.role ?? "guest";
-    const myCustomRole = (selectedSpace.customRoles ?? []).find(cr => cr.name === myRole);
-    return myRole === "founder" || myRole === "admin" || !!myCustomRole?.permissions.createEvents || post.authorId === identity.aregolandId;
+    const myMember = selectedSpace.members.find(m => m.aregolandId === identity.aregolandId);
+    // 187j: createEvents zählt aus JEDER Rolle des Mitglieds (multi-role).
+    return memberGrantsPerm(myMember, selectedSpace.customRoles, "createEvents") || post.authorId === identity.aregolandId;
   };
 
   const handleDeleteSpaceEvent = (postId: string) => {
@@ -2959,13 +2977,17 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
       // gültig signierte Nachricht schicken, die alle Peers annehmen. Wir prüfen
       // die Absender-Rolle (lokal vorliegende Mitglieder-Liste) gegen writeRoles
       // und verwerfen die Nachricht, wenn sie kein Schreibrecht hat.
-      const authorRole = selectedSpace?.members.find(m => m.aregolandId === workMsg.authorId)?.role;
-      if (!canWriteChannel(authorRole, channel)) {
+      // 187j: ganze Rollen-Liste des Absenders (multi-role) — sonst würde eine
+      // legitime Nachricht verworfen, deren Schreibrecht aus einer nicht-primären
+      // Rolle stammt.
+      const authorMember = selectedSpace?.members.find(m => m.aregolandId === workMsg.authorId);
+      const authorRoles = authorMember ? memberRoleList(authorMember) : [];
+      if (!canWriteChannel(authorRoles, channel)) {
         console.warn("[space-chat] dropping message — sender role has no write permission", {
           msgId: workMsg.id,
           channelId: workMsg.channelId,
           authorId: workMsg.authorId,
-          authorRole,
+          authorRoles,
         });
         seenSet.add(workMsg.id); // verhindert wiederholtes Prüfen bei Gossip-Re-Floods
         return;
@@ -3294,8 +3316,10 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
               // Voll-Sync keine fremden Meldungen auf meinem Gerät ablegen. Nur
               // filtern, wenn die eigene Rolle bekannt ist — sonst (Identität noch
               // nicht geladen) den Bestand unangetastet lassen statt zu leeren.
-              const myRole = identity?.aregolandId ? mergedMembers.find(m => m.aregolandId === identity.aregolandId)?.role : undefined;
-              return myRole ? union.filter(r => r.targetRoleId === myRole) : union;
+              // 187j: gegen die ganze Rollen-Liste prüfen (multi-role) — eine Meldung
+              // für eine nicht-primäre Rolle darf nicht fälschlich verworfen werden.
+              const myMemberForReports = identity?.aregolandId ? mergedMembers.find(m => m.aregolandId === identity.aregolandId) : undefined;
+              return myMemberForReports ? union.filter(r => r.targetRoleId !== undefined && memberHasRole(myMemberForReports, r.targetRoleId)) : union;
             })(),
             founderLastSeen: p.founderLastSeen ?? existing?.founderLastSeen,
             heirOrder: p.heirOrder ?? existing?.heirOrder ?? [],
@@ -3743,9 +3767,10 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   // (Vorraum-Sicht), also brauchts dann keinen Self-Access-Check.
   const wouldHaveOwnAccess = (): boolean => {
     if (channelPublic) return true;
-    const myRole = selectedSpace?.members.find(m => m.aregolandId === identity?.aregolandId)?.role;
-    if (!myRole) return false;
-    return channelReadRoles.has(myRole as string);
+    const myMember = selectedSpace?.members.find(m => m.aregolandId === identity?.aregolandId);
+    if (!myMember) return false;
+    // 187j: Zugriff über IRGENDEINE eigene Rolle (multi-role).
+    return memberRoleList(myMember).some(r => channelReadRoles.has(r as string));
   };
 
   // 224b: Setzt das Kanal-Formular auf den Default zurück (nur Gast).
@@ -5643,24 +5668,29 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
               // alle Default-Kacheln, auch die hier weggefilterten).
               const allTiles = loadTileOrder(selectedSpace.id);
 
-              const myRole = selectedSpace.members.find(m => m.aregolandId === identity?.aregolandId)?.role ?? "guest";
+              const myMember = selectedSpace.members.find(m => m.aregolandId === identity?.aregolandId);
+              const myRole = myMember?.role ?? "guest";
+              const myRoles = memberRoleList(myMember ?? { role: "guest" });
               const isFounderOrAdmin = myRole === "founder" || myRole === "admin";
-              const overviewCustomRole = (selectedSpace.customRoles ?? []).find(cr => cr.name === myRole);
+              // 187j: Rechte zählen aus JEDER Rolle des Mitglieds (multi-role),
+              // nicht nur der Primär-Rolle.
               // 181b: inviteMembers/manageChats schalten ihre Sektion in den
               // Einstellungen frei (siehe canSeeSection), also muss die
               // Einstellungen-Kachel auch für diese Rechte erreichbar sein.
-              const canSeeAnySettings = isFounderOrAdmin || !!overviewCustomRole?.permissions.viewSettings
-                || !!overviewCustomRole?.permissions.inviteMembers || !!overviewCustomRole?.permissions.manageChats;
-              const canViewAbsence = isFounderOrAdmin || !!overviewCustomRole?.permissions.viewAbsenceDetails;
+              const canSeeAnySettings = memberGrantsPerm(myMember, selectedSpace.customRoles, "viewSettings")
+                || memberGrantsPerm(myMember, selectedSpace.customRoles, "inviteMembers")
+                || memberGrantsPerm(myMember, selectedSpace.customRoles, "manageChats");
+              const canViewAbsence = memberGrantsPerm(myMember, selectedSpace.customRoles, "viewAbsenceDetails");
               // Aufgabe 1170c: Feature-Flags blenden die zugehörigen Kacheln aus.
               // `chats`/`members`/`settings`/`world` sind Pflicht-Funktionen
               // und kennen keinen Feature-Toggle.
               const spaceFeatures = selectedSpace.features ?? ALL_FEATURES_ON;
               // 1171b: Reports-Tab — sichtbar wenn das aktuelle Mitglied
               // Empfänger mindestens einer offenen Meldung ist (über Rolle).
-              const myReportInbox = (selectedSpace.reports ?? []).filter(r => r.targetRoleId === myRole);
-              const canReportAbsence = isFounderOrAdmin || !!overviewCustomRole?.permissions.reportAbsence;
-              const canManageBookings = isFounderOrAdmin || !!overviewCustomRole?.permissions.manageBookingSlots;
+              // 187j: Meldung trifft mich, wenn IRGENDEINE meiner Rollen das Ziel ist.
+              const myReportInbox = (selectedSpace.reports ?? []).filter(r => r.targetRoleId !== undefined && memberHasRole(myMember ?? { role: "guest" }, r.targetRoleId));
+              const canReportAbsence = memberGrantsPerm(myMember, selectedSpace.customRoles, "reportAbsence");
+              const canManageBookings = memberGrantsPerm(myMember, selectedSpace.customRoles, "manageBookingSlots");
               const tiles = allTiles.filter(tk => {
                 if (tk === "settings" && !canSeeAnySettings) return false;
                 if (tk === "myRooms" && (selectedSpace.rooms ?? []).filter(sr => !!identity?.aregolandId && (sr.creatorId === identity.aregolandId || sr.moderatorId === identity.aregolandId)).length === 0) return false;
@@ -5691,8 +5721,8 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
               // die Tab-Inhalte (canSeeContent/canSeeChannel). Sonst verraten sie
               // einem Gast Existenz/Aktivität nicht-öffentlicher Inhalte (Doku
               // 6 Haus.md:294). Tasks werden weiter unten separat gefiltert.
-              const visiblePosts = (selectedSpace.posts ?? []).filter(p => canSeeContent(myRole, p));
-              const visibleChannels = (selectedSpace.channels ?? []).filter(ch => canSeeChannel(myRole, ch));
+              const visiblePosts = (selectedSpace.posts ?? []).filter(p => canSeeContent(myRoles, p));
+              const visibleChannels = (selectedSpace.channels ?? []).filter(ch => canSeeChannel(myRoles, ch));
               const newsCount = visiblePosts.length;
               const lastNewsTime = [...visiblePosts].sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())[0]?.createdAt;
               const chatUnread = visibleChannels.reduce((sum, ch) => sum + (ch.unreadCount ?? 0), 0);
@@ -6008,11 +6038,12 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
 
             {/* ── NEWS TAB ── */}
             {activeTab === "news" && !spacePayMemberBlocked && (() => {
-              const myRole = selectedSpace.members.find(m => m.aregolandId === identity?.aregolandId)?.role ?? "guest";
-              const myCustomRole = (selectedSpace.customRoles ?? []).find(cr => cr.name === myRole);
-              const canPost = myRole === "founder" || myRole === "admin" || !!myCustomRole?.permissions.postNews;
+              const myMember = selectedSpace.members.find(m => m.aregolandId === identity?.aregolandId);
+              const myRoles = memberRoleList(myMember ?? { role: "guest" });
+              // 187j: postNews aus JEDER Rolle (multi-role).
+              const canPost = memberGrantsPerm(myMember, selectedSpace.customRoles, "postNews");
               // 1171a: Vorraum-Filter — Gäste sehen nur Posts mit `public: true`.
-              const allPosts = (selectedSpace.posts ?? []).filter(p => canSeeContent(myRole, p));
+              const allPosts = (selectedSpace.posts ?? []).filter(p => canSeeContent(myRoles, p));
               // 213e (Variante B): Der Typ-Filter wirkt auch auf angepinnte Beiträge.
               // Anpinnen ist eine Sortier-Eigenschaft (oben), keine Sichtbarkeits-Garantie
               // gegen einen aktiven Filter. Bei aktivem Filter werden Pins eines anderen Typs
@@ -6242,16 +6273,20 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
             })()}
 
             {activeTab === "chats" && !spacePayMemberBlocked && (() => {
-              const myRole = selectedSpace.members.find(m => m.aregolandId === identity?.aregolandId)?.role ?? "guest";
+              const myMember = selectedSpace.members.find(m => m.aregolandId === identity?.aregolandId);
+              const myRole = myMember?.role ?? "guest";
+              const myRoles = memberRoleList(myMember ?? { role: "guest" });
               const canManage = myRole === "founder" || myRole === "admin";
               // 1173b: Privacy-by-Design — Kanal-Filter ohne Founder/Admin-Bypass.
               // Wer keine Rolle in `readRoles` hat, sieht den Kanal nicht (auch
               // nicht der Gründer). Globale + `public`-Kanäle bleiben für alle.
-              const channels = (selectedSpace.channels ?? []).filter(ch => canSeeChannel(myRole, ch));
+              // 187j: ganze Rollen-Liste (multi-role).
+              const channels = (selectedSpace.channels ?? []).filter(ch => canSeeChannel(myRoles, ch));
 
               // ── Open Channel View (Gruppen-Chat) ──
               if (openChannel) {
-                const canWrite = openChannel.writeRoles.includes(myRole);
+                // 187j: Schreibrecht aus JEDER Rolle (multi-role) — spiegelt canWriteChannel.
+                const canWrite = canWriteChannel(myRoles, openChannel);
                 // 1175c: Sender-Keys-Status fuer das Schloss/Plaintext-Symbol
                 // im Channel-Header. Reaktiv ueber `senderKeysVersion`.
                 const e2eReady = !!identity && isChannelEncryptedReady(
@@ -6753,7 +6788,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                 const myAregolandId = identity?.aregolandId ?? '';
                 const roomChannels = (openRoom.channels ?? []).filter(ch => {
                   if (ch.excludedMemberIds?.includes(myAregolandId)) return false;
-                  return canSeeChannel(myRole, ch);
+                  return canSeeChannel(myRoles, ch);
                 });
                 // 1195c: Drill-down — direkte Kind-Räume des aktuellen Raums.
                 // 1195d: Privacy-Maske wird über alle Eltern-Räume geschnitten
@@ -6761,7 +6796,8 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                 // Raum immer, unabhängig von der Maske.
                 const allRooms = selectedSpace.rooms ?? [];
                 const visibleChildRooms = getRoomChildren(allRooms, openRoom.id).filter(sr =>
-                  canAccessRoom(allRooms, sr, myAregolandId)
+                  // 187j: selectedSpace.members durchreichen → auch Rollen-Sicht (visibleRoles) zählt.
+                  canAccessRoom(allRooms, sr, myAregolandId, selectedSpace.members)
                 );
                 // 1195c: Breadcrumb-Pfad vom Haus zum aktuellen Raum. `getRoomAncestors`
                 // liefert direkter-Elter-zuerst, also umdrehen für Haus-zuerst-Anzeige.
@@ -6780,7 +6816,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                         // ausgeschlossen sind, dürfen über die Brotkrumen nicht
                         // in diesen Eltern-Raum springen — sonst Sicht-Lücke
                         // gegen die geschnittene Privacy-Maske (Doku 6.68).
-                        const canOpen = canAccessRoom(allRooms, a, myAregolandId);
+                        const canOpen = canAccessRoom(allRooms, a, myAregolandId, selectedSpace.members);
                         return (
                           <span key={a.id} className="flex items-center gap-1.5">
                             <ChevronRight size={11} className="text-gray-700 shrink-0 rtl-mirror"  aria-hidden="true" />
@@ -6804,7 +6840,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                         // der Rück-Knopf keinen Raum öffnet, aus dessen Maske der
                         // Nutzer ausgeschlossen ist; sonst zur Wurzel.
                         const parent = getRoomAncestors(allRooms, openRoom.id)
-                          .find(a => canAccessRoom(allRooms, a, myAregolandId)) ?? null;
+                          .find(a => canAccessRoom(allRooms, a, myAregolandId, selectedSpace.members)) ?? null;
                         setOpenRoom(parent);
                       }} aria-label={t('common.back')} className="p-1.5 text-gray-400 hover:text-white rounded-full hover:bg-white/10 transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500">
                         <ArrowLeft className="rtl-mirror" size={18} aria-hidden="true" />
@@ -7125,7 +7161,8 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                     // mit `memberIds` selbst — der Helper hält den Aufrufer
                     // aber konsistent mit der Drill-down-Sicht.
                     const visibleRootRooms = getRoomChildren(allRooms, null).filter(sr =>
-                      canAccessRoom(allRooms, sr, myAregolandId)
+                      // 187j: selectedSpace.members → auch Rollen-Sicht (visibleRoles) zählt.
+                      canAccessRoom(allRooms, sr, myAregolandId, selectedSpace.members)
                     );
                     const showSection = visibleRootRooms.length > 0 || canManage;
                     return showSection && (
@@ -7199,12 +7236,14 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
             {/* ── EVENTS TAB (1159b) ── */}
             {activeTab === "events" && !spacePayMemberBlocked && (() => {
               if (!identity) return null;
-              const myRole = selectedSpace.members.find(m => m.aregolandId === identity.aregolandId)?.role ?? "guest";
-              const myCustomRole = (selectedSpace.customRoles ?? []).find(cr => cr.name === myRole);
-              const canCreateEvents = myRole === "founder" || myRole === "admin" || !!myCustomRole?.permissions.createEvents;
+              const myMember = selectedSpace.members.find(m => m.aregolandId === identity.aregolandId);
+              const myRole = myMember?.role ?? "guest";
+              const myRoles = memberRoleList(myMember ?? { role: "guest" });
+              // 187j: createEvents aus JEDER Rolle (multi-role).
+              const canCreateEvents = memberGrantsPerm(myMember, selectedSpace.customRoles, "createEvents");
               // 1171a: Vorraum-Filter — Gäste sehen nur `public: true` Events.
               const eventPosts = (selectedSpace.posts ?? []).filter(p =>
-                p.badge === "event" && p.eventDate && canSeeContent(myRole, p)
+                p.badge === "event" && p.eventDate && canSeeContent(myRoles, p)
               );
               return (
                 <SpaceEventManagerSection
@@ -7219,12 +7258,13 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
             })()}
 
             {activeTab === "members" && !spacePayMemberBlocked && (() => {
-              const myRole = selectedSpace.members.find(m => m.aregolandId === identity?.aregolandId)?.role;
+              const myMember = selectedSpace.members.find(m => m.aregolandId === identity?.aregolandId);
+              const myRole = myMember?.role;
               const canManage = myRole === "founder" || myRole === "admin";
               // 181b: removeMembers-Recht wird echt durchgesetzt — Custom-Rolle
               // mit diesem Recht darf entfernen, neben Founder/Admin.
-              const myCustomRole = (selectedSpace.customRoles ?? []).find(cr => cr.name === myRole);
-              const canRemoveMembers = canManage || !!myCustomRole?.permissions.removeMembers;
+              // 187j: removeMembers aus JEDER Rolle (multi-role).
+              const canRemoveMembers = memberGrantsPerm(myMember, selectedSpace.customRoles, "removeMembers");
 
               // Mitglieder mit joinedAt Fallback
               const membersWithDate = selectedSpace.members.map(m => ({
@@ -7940,18 +7980,26 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
             })()}
 
             {activeTab === "settings" && (() => {
-              const myRole = selectedSpace.members.find(m => m.aregolandId === identity?.aregolandId)?.role ?? "guest";
-              const myCustomRole = (selectedSpace.customRoles ?? []).find(cr => cr.name === myRole);
-              const canManageSettings = myRole === "founder" || myRole === "admin" || !!myCustomRole?.permissions.viewSettings;
+              const myMember = selectedSpace.members.find(m => m.aregolandId === identity?.aregolandId);
+              const myRole = myMember?.role ?? "guest";
+              // 187j: alle Custom-Rollen des Mitglieds (multi-role).
+              const myRoles = memberRoleList(myMember ?? { role: "guest" });
+              const myCustomRoleObjs = (selectedSpace.customRoles ?? []).filter(cr => myRoles.includes(cr.name));
+              const canManageSettings = memberGrantsPerm(myMember, selectedSpace.customRoles, "viewSettings");
               // For custom roles: check if a specific section is visible
               const canSeeSection = (sectionId: string) => {
                 if (myRole === "founder" || myRole === "admin") return true;
                 // 181b: dedizierte Rechte schalten ihre Sektion frei, auch ohne
                 // viewSettings — macht inviteMembers/manageChats echt wirksam.
-                if (sectionId === "invite" && myCustomRole?.permissions.inviteMembers) return true;
-                if (sectionId === "chats" && myCustomRole?.permissions.manageChats) return true;
-                if (!myCustomRole?.permissions.viewSettings) return false;
-                return (myCustomRole.permissions.visibleSettingsSections ?? []).includes(sectionId);
+                // 187j: jede Rolle des Mitglieds zählt; sichtbare Sektionen werden
+                // über alle viewSettings-Rollen vereinigt.
+                if (sectionId === "invite" && myCustomRoleObjs.some(cr => cr.permissions.inviteMembers)) return true;
+                if (sectionId === "chats" && myCustomRoleObjs.some(cr => cr.permissions.manageChats)) return true;
+                const visibleSections = new Set<string>();
+                for (const cr of myCustomRoleObjs) {
+                  if (cr.permissions.viewSettings) for (const s of (cr.permissions.visibleSettingsSections ?? [])) visibleSections.add(s);
+                }
+                return visibleSections.has(sectionId);
               };
 
               // Auto-Save Wrapper für Einstellungen
@@ -10077,10 +10125,9 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
 
             {/* ── TIMETABLE TAB ── */}
             {activeTab === "timetable" && !spacePayMemberBlocked && (() => {
-              const myRole = selectedSpace.members.find(m => m.aregolandId === identity?.aregolandId)?.role ?? "guest";
-              const isModRole = myRole === "founder" || myRole === "admin";
-              const ttCustomRole = (selectedSpace.customRoles ?? []).find(cr => cr.name === myRole);
-              const canManage = isModRole || !!ttCustomRole?.permissions.manageSchedule;
+              const myMember = selectedSpace.members.find(m => m.aregolandId === identity?.aregolandId);
+              // 187j: manageSchedule aus JEDER Rolle (multi-role).
+              const canManage = memberGrantsPerm(myMember, selectedSpace.customRoles, "manageSchedule");
               const isChild = isChildAccount();
 
               const WEEKDAYS = [

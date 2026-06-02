@@ -196,11 +196,16 @@ export interface SenderKeyChannel {
  *  Truth fuer die Sicht-Permission, damit Schluessel-Verteilung und Anzeige
  *  nicht auseinanderlaufen. */
 function memberCanReadChannel(
-  member: { aregolandId: string; role: string },
+  member: { aregolandId: string; role: string; roles?: (string)[] },
   channel: SenderKeyChannel,
 ): boolean {
   if (channel.excludedMemberIds?.includes(member.aregolandId)) return false;
-  return canSeeChannel(member.role, channel);
+  // 187j: ganze Rollen-Liste (multi-role) — konsistent mit den ACLs
+  // (computeRestrictedChannelAcls) und der UI-Sicht. Ein Mitglied liest den
+  // Kanal, wenn IRGENDEINE seiner Rollen ihn lesen darf. Fallback [role] für
+  // Bestand/Sync ohne `roles` (Spiegel von memberRoleList, ohne strikten Typ).
+  const roles = (member.roles && member.roles.length > 0) ? member.roles : (member.role ? [member.role] : []);
+  return canSeeChannel(roles, channel);
 }
 
 /**
@@ -222,15 +227,17 @@ export async function reconcileSpaceSenderKeys(args: {
   myAregolandId: string;
   spaceId: string;
   channels: SenderKeyChannel[];
-  members: { aregolandId: string; role: string }[];
+  members: { aregolandId: string; role: string; roles?: (string)[] }[];
   isMainDevice: boolean;
   rotate?: boolean;
 }): Promise<void> {
   if (!args.isMainDevice) return;
-  const myRole = args.members.find(m => m.aregolandId === args.myAregolandId)?.role;
+  // 187j: das ganze Mitglied (inkl. roles) statt nur der Primaer-Rolle, damit der
+  // Originator-Check dieselbe Multi-Role-Sicht nutzt wie die Empfaenger-Auswahl.
+  const me = args.members.find(m => m.aregolandId === args.myAregolandId);
   for (const ch of args.channels) {
     // Wer den Kanal selbst nicht lesen darf, ist nicht Key-Originator dafuer.
-    if (!myRole || !memberCanReadChannel({ aregolandId: args.myAregolandId, role: myRole }, ch)) {
+    if (!me || !memberCanReadChannel(me, ch)) {
       continue;
     }
     const memberIds = args.members

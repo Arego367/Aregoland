@@ -56,8 +56,10 @@ export interface OrgTreeNode<T extends OrgRoomLike> {
 export interface BuildOrgTreeOptions {
   /** Aregoland-ID des Anfragers. Leer = anonymer Außenstehender. */
   viewerAregolandId: string;
-  /** Mitglieder des Hauses (Quelle: Space.members). Für `house_members`-Check. */
-  spaceMembers: { aregolandId: string; role?: string }[];
+  /** Mitglieder des Hauses (Quelle: Space.members). Für `house_members`-Check.
+   *  187j: `roles` mitführen, damit `canAccessRoom` die Rollen-Sicht
+   *  (`visibleRoles`) eines Raums berücksichtigen kann (multi-role). */
+  spaceMembers: { aregolandId: string; role?: string; roles?: (string)[] }[];
   /** Founder-ID des Hauses (Quelle: Space.founderId). Sieht alles. */
   founderId: string;
 }
@@ -104,10 +106,11 @@ export function buildOrgTree<T extends OrgRoomLike>(
         viewerAregolandId,
         isHouseMember,
         isFounderOrAdmin,
+        spaceMembers,
       });
       if (!visible) continue; // Subtree-Kaskade: Kinder erst gar nicht laufen.
       const showMembers =
-        isFounderOrAdmin || canAccessRoom(rooms, room, viewerAregolandId);
+        isFounderOrAdmin || canAccessRoom(rooms, room, viewerAregolandId, spaceMembers);
       out.push({
         room,
         depth,
@@ -128,13 +131,15 @@ interface VisibilityCheckInput<T extends OrgRoomLike> {
   viewerAregolandId: string;
   isHouseMember: boolean;
   isFounderOrAdmin: boolean;
+  spaceMembers: { aregolandId: string; role?: string; roles?: (string)[] }[];
 }
 
 function isNodeVisibleForViewer<T extends OrgRoomLike>(input: VisibilityCheckInput<T>): boolean {
-  const { rooms, room, visibility, viewerAregolandId, isHouseMember, isFounderOrAdmin } = input;
+  const { rooms, room, visibility, viewerAregolandId, isHouseMember, isFounderOrAdmin, spaceMembers } = input;
   if (isFounderOrAdmin) return true;
   if (visibility === 'none') return false;
   if (visibility === 'house_members') return isHouseMember;
   // 'room_members' — Privacy-Maske entlang aller Eltern, mit Creator/Moderator-Bypass.
-  return canAccessRoom(rooms, room, viewerAregolandId);
+  // 187j: spaceMembers durchreichen → auch Rollen-Sicht (visibleRoles) zählt.
+  return canAccessRoom(rooms, room, viewerAregolandId, spaceMembers);
 }

@@ -29,7 +29,7 @@ import { loadTemplatesForSpace, replaceTemplates as replaceTaskTemplates } from 
 import { getEntriesBySpace as getTimetableEntriesBySpace, replaceTimetableForSpace } from "@/app/lib/timetable";
 import { getHolidaysBySpace, getConfigsBySpace, replaceHolidaysForSpace, replaceConfigsForSpace } from "@/app/lib/school-schedule";
 import { notifyCancellation } from "@/app/lib/reminder-scheduler";
-import { buildSyncPayload, mergeSpacePosts, mergeSpaceMembers, canSeeContent, DEFAULT_INACTIVITY_SUCCESSION_DAYS, ALL_FEATURES_ON, normalizeFeatures } from "@/app/lib/spaces-domain";
+import { buildSyncPayload, mergeSpacePosts, mergeSpaceMembers, canSeeContent, DEFAULT_INACTIVITY_SUCCESSION_DAYS, ALL_FEATURES_ON, normalizeFeatures, memberHasRole } from "@/app/lib/spaces-domain";
 import { getCurrentHeirAtIndex } from "@/app/lib/space-heirs";
 import { handleBookingRelay } from "@/app/lib/booking-sync";
 import { SpaceVersionStore } from "@/app/lib/gossip";
@@ -956,7 +956,8 @@ export function useInboxListener(args: InboxListenerArgs) {
                 // Aufgabe 1195b: parentRoomId für rekursive Verschachtelung mit übertragen.
                 // Aufgabe 1196b: orgVisibility mit-syncen, fehlend → Default
                 // 'house_members' beim Empfänger (Migration in lib/org-tree.ts).
-                rooms: ((space.rooms ?? space.subrooms) ?? []).map((sr: any) => ({ id: sr.id, spaceId: sr.spaceId, name: sr.name, creatorId: sr.creatorId, memberIds: sr.memberIds, channels: sr.channels ?? [], createdAt: sr.createdAt, ...(sr.moderatorId ? { moderatorId: sr.moderatorId } : {}), ...(sr.parentRoomId ? { parentRoomId: sr.parentRoomId } : {}), ...(sr.orgVisibility ? { orgVisibility: sr.orgVisibility } : {}) })),
+                // 187j: visibleRoles (Raum-Sichtbarkeit über Rolle) mit-syncen, analog moderatorId/orgVisibility.
+                rooms: ((space.rooms ?? space.subrooms) ?? []).map((sr: any) => ({ id: sr.id, spaceId: sr.spaceId, name: sr.name, creatorId: sr.creatorId, memberIds: sr.memberIds, channels: sr.channels ?? [], createdAt: sr.createdAt, ...(sr.moderatorId ? { moderatorId: sr.moderatorId } : {}), ...(sr.parentRoomId ? { parentRoomId: sr.parentRoomId } : {}), ...(sr.orgVisibility ? { orgVisibility: sr.orgVisibility } : {}), ...(Array.isArray(sr.visibleRoles) && sr.visibleRoles.length > 0 ? { visibleRoles: sr.visibleRoles } : {}) })),
                 tags: space.tags ?? [],
                 visibility: space.visibility ?? 'private',
                 appearance,
@@ -1076,8 +1077,10 @@ export function useInboxListener(args: InboxListenerArgs) {
                 // Sync kann so keine fremden Meldungen auf meinem Gerät ablegen.
                 // Nur filtern, wenn die eigene Rolle bekannt ist — sonst Bestand
                 // unangetastet lassen statt zu leeren.
-                const myRole = identity?.aregolandId ? mergedMembers.find(m => m.aregolandId === identity.aregolandId)?.role : undefined;
-                return myRole ? union.filter((r: any) => r.targetRoleId === myRole) : union;
+                // 187j: gegen die ganze Rollen-Liste (multi-role) — eine Meldung für
+                // eine nicht-primäre Rolle darf nicht fälschlich verworfen werden.
+                const myMemberForReports = identity?.aregolandId ? mergedMembers.find(m => m.aregolandId === identity.aregolandId) : undefined;
+                return myMemberForReports ? union.filter((r: any) => r.targetRoleId !== undefined && memberHasRole(myMemberForReports, r.targetRoleId)) : union;
               })(),
               founderLastSeen: msg.founderLastSeen ?? existing[idx]?.founderLastSeen,
               heirOrder: msg.heirOrder ?? existing[idx]?.heirOrder ?? [],

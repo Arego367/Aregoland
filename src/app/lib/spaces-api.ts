@@ -499,7 +499,10 @@ export interface SpaceSyncPayload {
   // 1210: `'all'` aus der frühen Welle ist entfernt; Alt-Datensätze mit diesem
   // Wert werden beim Lesen (`effectiveOrgVisibility`) auf `'house_members'`
   // abgebildet. Wire-Form akzeptiert den Legacy-String weiterhin defensiv.
-  rooms?: { id: string; spaceId: string; name: string; creatorId?: string; moderatorId?: string; memberIds: string[]; channels: unknown[]; createdAt: string; parentRoomId?: string; orgVisibility?: 'all' | 'house_members' | 'room_members' | 'none' }[];
+  // Aufgabe 187j: `visibleRoles` optional — Raum-Sichtbarkeit über Rolle. Wer
+  // eine gelistete Rolle trägt, sieht den Raum (zusätzlich zu `memberIds`).
+  // Fehlend = nur Personen-Maske (Bestandsräume, kein Verhaltenswechsel).
+  rooms?: { id: string; spaceId: string; name: string; creatorId?: string; moderatorId?: string; memberIds: string[]; channels: unknown[]; createdAt: string; parentRoomId?: string; orgVisibility?: 'all' | 'house_members' | 'room_members' | 'none'; visibleRoles?: string[] }[];
   appearance?: { icon?: { type: string; value: string }; banner?: { type: string; value: string } };
   versionMeta?: import('./gossip').SpaceVersionMeta;
   // Aufgabe 1168 Sub c: Raum-Abo. Wire-Form spiegelt das Space-Datenmodell —
