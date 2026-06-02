@@ -5134,7 +5134,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
               const canManageBookings = isFounderOrAdmin || !!overviewCustomRole?.permissions.manageBookingSlots;
               const tiles = allTiles.filter(tk => {
                 if (tk === "settings" && !canSeeAnySettings) return false;
-                if (tk === "myRooms" && (selectedSpace.rooms ?? []).filter(sr => sr.creatorId === identity?.aregolandId || sr.moderatorId === identity?.aregolandId).length === 0) return false;
+                if (tk === "myRooms" && (selectedSpace.rooms ?? []).filter(sr => !!identity?.aregolandId && (sr.creatorId === identity.aregolandId || sr.moderatorId === identity.aregolandId)).length === 0) return false;
                 if (tk === "status" && !canViewAbsence) return false;
                 if (tk === "news" && !spaceFeatures.news) return false;
                 if (tk === "tasks" && !spaceFeatures.tasks) return false;
@@ -5167,7 +5167,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                 return `Vor ${Math.floor(diff / 86_400_000)} T`;
               };
 
-              const myModeratorRooms = (selectedSpace.rooms ?? []).filter(sr => sr.creatorId === identity?.aregolandId || sr.moderatorId === identity?.aregolandId);
+              const myModeratorRooms = (selectedSpace.rooms ?? []).filter(sr => !!identity?.aregolandId && (sr.creatorId === identity.aregolandId || sr.moderatorId === identity.aregolandId));
               const todayStr = new Date().toISOString().slice(0, 10);
               const activeAbsenceCount = getActiveAbsences(selectedSpace.id, todayStr).length;
               const TILE_CONFIG: Record<TileId, { icon: typeof Newspaper; color: string; gradient: string; label: string; desc: string; activity?: string; onClick?: () => void }> = {
@@ -6140,7 +6140,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                 // (Self-Exclude, Re-Include). Der frühere Sicht-Bypass
                 // („Creator sieht alle Raum-Kanäle automatisch") ist raus —
                 // jetzt strikt über `canSeeChannel` (readRoles + isGlobal/public).
-                const isRoomCreator = openRoom.creatorId === identity?.aregolandId || openRoom.moderatorId === identity?.aregolandId;
+                const isRoomCreator = !!identity?.aregolandId && (openRoom.creatorId === identity.aregolandId || openRoom.moderatorId === identity.aregolandId);
                 const myAregolandId = identity?.aregolandId ?? '';
                 const roomChannels = (openRoom.channels ?? []).filter(ch => {
                   if (ch.excludedMemberIds?.includes(myAregolandId)) return false;
