@@ -388,16 +388,28 @@ function SoftBlocksSection({ t }: { t: (key: string, opts?: Record<string, unkno
     // Eigene Sperren lesen — der Server gibt die vollen Datensätze nur an den
     // Betroffenen selbst heraus (240b/B2), darum signierte Abfrage.
     const softBlockAuth = { callerId: aregolandId, signingKey: getSigningKey(identity), publicKeyJwk: identity.publicKeyJwk };
-    Promise.all([
-      listSoftBlocks(aregolandId, softBlockAuth),
-      listSpaceBansForUser(aregolandId, softBlockAuth),
-    ]).then(([softRes, banList]) => {
-      if (cancelled) return;
-      setBlocks(softRes.blocks);
-      setBans(banList);
-      setLoaded(true);
-    });
-    return () => { cancelled = true; };
+    const reload = () => {
+      Promise.all([
+        listSoftBlocks(aregolandId, softBlockAuth),
+        listSpaceBansForUser(aregolandId, softBlockAuth),
+      ]).then(([softRes, banList]) => {
+        if (cancelled) return;
+        setBlocks(softRes.blocks);
+        setBans(banList);
+        setLoaded(true);
+      });
+    };
+    reload();
+    // 1208 (Audit 6.71): Setzt/widerruft ein Admin einen Permanent-Bann,
+    // schickt der Server einen Live-Push, den der Inbox-Listener als
+    // CustomEvent weiterreicht — Liste sofort neu laden statt erst beim
+    // erneuten Öffnen der Einstellungen.
+    const onBanChanged = () => reload();
+    window.addEventListener('aregoland-space-ban-changed', onBanChanged);
+    return () => {
+      cancelled = true;
+      window.removeEventListener('aregoland-space-ban-changed', onBanChanged);
+    };
   }, [aregolandId, identity]);
 
   if (!loaded || (blocks.length === 0 && bans.length === 0)) return null;

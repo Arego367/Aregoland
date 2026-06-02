@@ -6980,8 +6980,9 @@ const server = createServer(async (req, res) => {
   // ── Aufgabe 1208: Permanent-Bann-Endpoints (Haus-Hausrecht auf EUDI-Ebene) ─
   //
   // Der Server ist die EUDI-Wand davor — das Haus/UI sieht den eudi_hash
-  // niemals. Beim Setzen löst der Server den Hash über findEudiHashForAregolandId
-  // auf und persistiert ihn parallel zur Aregoland-ID. Beim Beitritts-Check
+  // niemals. Beim Setzen löst der Server den Hash über findEudiHashForCleanup
+  // auf (NICHT findEudiHashForAregolandId — siehe Begründung am Aufruf weiter
+  // unten) und persistiert ihn parallel zur Aregoland-ID. Beim Beitritts-Check
   // schlägt findActiveSpaceBan sowohl direkt als auch über den Hash an, sodass
   // ein abgespaltenes Zweit-Profil derselben Person ebenfalls aus dem Raum
   // ausgesperrt bleibt.

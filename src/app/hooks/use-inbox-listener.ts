@@ -690,6 +690,22 @@ export function useInboxListener(args: InboxListenerArgs) {
           return;
         }
 
+        // 1208 (Audit 6.71): Permanent-Bann gesetzt/widerrufen. Server schickt
+        // den Event an den Betroffenen. SoftBlocksSection (Mein Konto) hört auf
+        // das CustomEvent und lädt seine „Aktive Sperren“-Liste live nach.
+        if (msg.type === 'space_ban_set' && msg.space_id) {
+          window.dispatchEvent(new CustomEvent('aregoland-space-ban-changed', {
+            detail: { id: msg.id ?? null, space_id: msg.space_id, action: 'set' },
+          }));
+          return;
+        }
+        if (msg.type === 'space_ban_revoked' && msg.space_id) {
+          window.dispatchEvent(new CustomEvent('aregoland-space-ban-changed', {
+            detail: { id: msg.id ?? null, space_id: msg.space_id, action: 'revoked' },
+          }));
+          return;
+        }
+
         // Verwalter: Kind hat eigene Felder bearbeitet (Nickname, Social Media ab FSK 16)
         if (msg.type === 'child_profile_self_edit' && msg.child_id && msg.profile) {
           child.handleChildProfileSelfEdit(msg);
