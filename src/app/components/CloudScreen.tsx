@@ -1071,11 +1071,11 @@ export default function CloudScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
       if (entry.kind === 'folder') {
         await deleteFolder(signingKey, owner, entry.id);
       } else {
+        // Soft-Delete (Papierkorb): nur deleted_at setzen, Bytes bleiben beim
+        // Anbieter — wiederherstellbar. Lokalen Cache NICHT wegwerfen, damit ein
+        // Restore die Datei nicht neu laden + entschlüsseln muss. Der Cache wird
+        // erst beim endgültigen Löschen geräumt (handlePurge/handleEmptyTrash).
         await deleteFile(signingKey, owner, entry.id);
-        // Aufgabe 1226a: lokalen Cache mit weg + andere Geräte informieren,
-        // damit deren Cache auch leerläuft (sonst hängen ewig tote Bytes).
-        try { await dropCachedFile(entry.id); } catch {}
-        broadcastCloudFileRemoved(entry.id);
       }
       await reload();
     } catch (err) {
