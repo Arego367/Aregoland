@@ -5,10 +5,10 @@
  * ein Akkordeon mit den persönlichen Profil-Einstellungen für dieses Haus:
  * Spitzname und (bei Identitäts-Regel `mixed`) der useNickname-Toggle.
  *
- * Bündelt zentral, was in jedem einzelnen Haus unter dem Tab „[Hausname]"
- * (siehe `SpacesScreen.tsx` activeTab "profile") auch lokal pflegbar ist —
- * Card 6.41. Mechanik identisch: Mutation auf `aregoland_spaces`-localStorage,
- * Broadcast via `notifySpacesChanged`.
+ * Zentrale Pflege der Pro-Nutzer-pro-Haus-Einstellungen — einen eigenen
+ * Profil-Tab im Haus-Detail (`SpacesScreen.tsx`) gibt es nicht mehr (Card 6.41).
+ * Mechanik: Mutation auf `aregoland_spaces`-localStorage, Broadcast via
+ * `notifySpacesChanged`.
  *
  * Akkordeon-Pattern aus 2.4.30 (Alltag).
  */
