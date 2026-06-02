@@ -94,6 +94,66 @@ export const ACCEPTED_STORAGE_PROVIDERS = Object.freeze([
 // kann, ohne URL+App-Password mehrfach einzutippen.
 export const ACCOUNT_BASED_PROVIDERS = Object.freeze(['onedrive', 'google-drive', 'nextcloud']);
 
+// 266c (Card 10.2 Sicherheit): Cred-basierte Provider tragen Klartext-Secrets
+// in ihrer Chain-Config. Diese Felder dürfen die API **nie** ausliefern — die
+// Provider-GETs maskieren sie über `maskCredConfig` zu `publicConfig`. Beim
+// Speichern (PUT) füllt `mergeCredSecrets` ein leeres Feld wieder aus dem
+// gespeicherten Stand auf, sodass der Editor (ProviderChainSheet) mit leeren
+// Passwort-Feldern arbeiten kann, ohne ein vorhandenes Secret zu verlieren.
+export const CRED_SECRET_FIELDS = Object.freeze({
+  'custom-s3': ['secretKey'],
+  'webdav': ['password'],
+  'sftp': ['password', 'privateKey', 'passphrase'],
+});
+
+// Liefert die Frontend-sichere Form einer Cred-Provider-Config: alle Secret-
+// Felder entfernt. Non-Secret-Felder (endpoint/bucket/accessKey, url/username,
+// host/port/username/basePath) bleiben, damit der Editor sie wieder anzeigt.
+export function maskCredConfig(provider, cfg) {
+  const secrets = CRED_SECRET_FIELDS[String(provider)];
+  if (!secrets || !cfg || typeof cfg !== 'object') return cfg;
+  const out = {};
+  for (const [k, v] of Object.entries(cfg)) {
+    if (!secrets.includes(k)) out[k] = v;
+  }
+  return out;
+}
+
+// Stabiler Identitäts-Schlüssel eines Cred-Provider-Eintrags aus seinen Non-
+// Secret-Identitäts-Feldern (z.B. „custom-s3|endpoint|bucket|accessKey"). Dient
+// dem PUT-Merge: ein eingehender Eintrag wird dem gespeicherten Eintrag mit
+// gleichem Schlüssel zugeordnet, um dessen Secret zu übernehmen. Ändert der
+// Nutzer ein Identitäts-Feld (anderer Server/Bucket/Account), ändert sich der
+// Schlüssel — das Secret wird dann nicht übernommen und muss neu gesetzt werden.
+const CRED_IDENTITY_FIELDS = Object.freeze({
+  'custom-s3': ['endpoint', 'bucket', 'accessKey'],
+  'webdav': ['url', 'username'],
+  'sftp': ['host', 'port', 'username'],
+});
+export function credIdentityKey(provider, cfg) {
+  const prov = String(provider);
+  const fields = CRED_IDENTITY_FIELDS[prov];
+  if (!fields || !cfg || typeof cfg !== 'object') return null;
+  return prov + '|' + fields.map((f) => String(cfg[f] ?? '')).join('|');
+}
+
+// PUT-Merge: kommt ein Secret-Feld leer/fehlend rein (Editor hatte es maskiert),
+// wird der gespeicherte Wert aus `existingCfg` übernommen. Ein nicht-leerer
+// neuer Wert überschreibt. So bleibt ein Passwort erhalten, wenn der Nutzer nur
+// ein Non-Secret-Feld ändert, lässt sich aber jederzeit neu setzen.
+export function mergeCredSecrets(provider, incomingCfg, existingCfg) {
+  const secrets = CRED_SECRET_FIELDS[String(provider)];
+  if (!secrets || !existingCfg || typeof existingCfg !== 'object') return incomingCfg;
+  const out = { ...(incomingCfg && typeof incomingCfg === 'object' ? incomingCfg : {}) };
+  for (const field of secrets) {
+    const incoming = out[field];
+    if ((incoming === undefined || incoming === null || incoming === '') && existingCfg[field]) {
+      out[field] = existingCfg[field];
+    }
+  }
+  return out;
+}
+
 // Server-interner Fallback-Provider. Wird genutzt von Code-Pfaden ohne Nutzer-
 // Kontext: Raum-Anhänge-Default (`resolveSpaceAdapter`-Fallback in
 // `signaling-server/server.js`, Card 6.73 Sub e), Backup-Schreiber,
@@ -1262,6 +1322,10 @@ export function resolveCloudFolderAdapterChain(db, kind, folderId, fallbackConte
       publicConfig = { account_id: String(cfg.account_id) };
       const hydrated = hydrateAccountConfig(db, providerStr, cfg.account_id, walletOwner);
       cfg = hydrated || {};
+    } else if (CRED_SECRET_FIELDS[providerStr]) {
+      // 266c: Cred-Provider — Secrets nie ausliefern. `cfg` (mit Klartext-
+      // Secrets) bleibt für den Adapter erhalten; `publicConfig` ist maskiert.
+      publicConfig = maskCredConfig(providerStr, cfg);
     }
     const adapter = getOrBuildAdapter(providerStr, cfg);
     return {

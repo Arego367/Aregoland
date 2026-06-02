@@ -13,6 +13,10 @@
 //   6) DELETE Raum-Override → GET fällt wieder auf Haus zurück
 //   7) DELETE Haus-Binding → GET fällt auf default zurück
 //   8) Content-Type-Check auf allen Antworten → application/json
+//   9) 266b Notriegel: Schreib-Endpoints (PUT/DELETE) verlangen Header +
+//      Gründer-Signatur und sind auf den Haus-Gründer beschränkt:
+//      - ohne Header → 401, ohne Signatur → 401
+//      - Nicht-Gründer (gültige Signatur) → 403 not_space_founder
 //
 // Lauf: `node signaling-server/space-storage-provider.smoke.mjs`.
 
@@ -20,6 +24,7 @@ import { spawn } from 'child_process';
 import { unlinkSync, existsSync } from 'fs';
 import { fileURLToPath } from 'url';
 import { dirname, resolve } from 'path';
+import { WebSocket } from 'ws';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const TEST_DB = '/tmp/aregoland-storage-provider-smoke.db';
@@ -78,12 +83,97 @@ function assertJsonContentType(res, label) {
   }
 }
 
+const WS_URL = `ws://127.0.0.1:${TEST_PORT}`;
+
+// Identitäts-Helfer (gespiegelt aus space-cloud.smoke.mjs) — die ID ist der
+// Fingerabdruck des Public-Keys, damit der selbst-zertifizierende WS-Auth-Pfad
+// greift und der Schlüssel im user_directory landet (verifyEcdsaSignature).
+async function deriveAregolandId(publicKeyJwk) {
+  const key = await globalThis.crypto.subtle.importKey(
+    'jwk', publicKeyJwk, { name: 'ECDSA', namedCurve: 'P-256' }, true, ['verify'],
+  );
+  const raw = new Uint8Array(await globalThis.crypto.subtle.exportKey('raw', key));
+  const hash = new Uint8Array(await globalThis.crypto.subtle.digest('SHA-256', raw));
+  const toHex = (bytes) => Array.from(bytes).map((b) => b.toString(16).padStart(2, '0').toUpperCase()).join('');
+  return `AC-${toHex(hash.slice(0, 2))}-${toHex(hash.slice(2, 6))}`;
+}
+async function generateIdentity() {
+  const keyPair = await globalThis.crypto.subtle.generateKey(
+    { name: 'ECDSA', namedCurve: 'P-256' }, true, ['sign', 'verify'],
+  );
+  const publicJwk = await globalThis.crypto.subtle.exportKey('jwk', keyPair.publicKey);
+  const publicKeyJwk = { kty: publicJwk.kty, crv: publicJwk.crv, x: publicJwk.x, y: publicJwk.y };
+  const aregolandId = await deriveAregolandId(publicKeyJwk);
+  return { privateKey: keyPair.privateKey, publicKeyJwk, aregolandId };
+}
+async function signCanonical(privateKey, data) {
+  const sig = await globalThis.crypto.subtle.sign(
+    { name: 'ECDSA', hash: 'SHA-256' }, privateKey, new TextEncoder().encode(data),
+  );
+  return Buffer.from(sig).toString('base64');
+}
+async function registerUserPubkey(id) {
+  const ws = new WebSocket(WS_URL);
+  await new Promise((r) => ws.once('open', r));
+  const ts = Date.now();
+  const signature = await signCanonical(id.privateKey, `${id.aregolandId}auth${ts}`);
+  ws.send(JSON.stringify({
+    type: 'auth', aregolandId: id.aregolandId, publicKeyJwk: id.publicKeyJwk, signature, timestamp: ts,
+  }));
+  await new Promise((r) => setTimeout(r, 300));
+  ws.close();
+  await new Promise((r) => setTimeout(r, 100));
+}
+// Registriert `space_id` mit `founder` als Gründer (public_spaces) — die Quelle,
+// die getSpaceFounderId für die 266b-Gründer-Sperre liest.
+async function registerSpaceFounder(spaceId, founder) {
+  const ts = Date.now();
+  const sig = await signCanonical(founder.privateKey, `register-space|${spaceId}|${founder.aregolandId}|${ts}`);
+  const res = await fetch(`${BASE}/spaces`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      space_id: spaceId, name: 'Smoke Storage Haus', gruender_id: founder.aregolandId,
+      signature: sig, timestamp: ts, gruender_public_key_jwk: founder.publicKeyJwk,
+    }),
+  });
+  if (res.status !== 200) throw new Error(`registerSpaceFounder failed: ${res.status} ${await res.text()}`);
+}
+// Signierte Schreib-Helfer für die 266b-Auth (Header + Gründer-Signatur).
+async function putBinding(ident, fields) {
+  const ts = Date.now();
+  const roomId = fields.room_id || '';
+  const provider = String(fields.provider || '');
+  const canonical = `space-storage-provider-set|${fields.space_id}|${roomId}|${ident.aregolandId}|${provider}|${ts}`;
+  const sig = await signCanonical(ident.privateKey, canonical);
+  return fetch(`${BASE}/space-storage-provider`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', 'x-aregoland-id': ident.aregolandId },
+    body: JSON.stringify({ ...fields, room_id: roomId, updated_by: ident.aregolandId, signature: sig, timestamp: ts }),
+  });
+}
+async function deleteBinding(ident, spaceId, roomId = '') {
+  const ts = Date.now();
+  const canonical = `space-storage-provider-delete|${spaceId}|${roomId}|${ident.aregolandId}|${ts}`;
+  const sig = await signCanonical(ident.privateKey, canonical);
+  return fetch(`${BASE}/space-storage-provider`, {
+    method: 'DELETE',
+    headers: { 'Content-Type': 'application/json', 'x-aregoland-id': ident.aregolandId },
+    body: JSON.stringify({ space_id: spaceId, room_id: roomId, updated_by: ident.aregolandId, signature: sig, timestamp: ts }),
+  });
+}
+
 async function run() {
   await waitForReady();
 
   const SPACE = 'smoke_storage_space';
   const ROOM = 'smoke_storage_room';
-  const ADMIN = 'aregoland:smoke-admin';
+  const founder = await generateIdentity();
+  const outsider = await generateIdentity();
+  await registerUserPubkey(founder);
+  await registerUserPubkey(outsider);
+  await registerSpaceFounder(SPACE, founder);
+  const ADMIN = founder.aregolandId;
 
   // 1) GET ohne Eintrag → default
   {
@@ -104,11 +194,7 @@ async function run() {
 
   // 2) PUT mit unbekanntem Provider → 400
   {
-    const res = await fetch(`${BASE}/space-storage-provider`, {
-      method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ space_id: SPACE, provider: 'dropbox', updated_by: ADMIN }),
-    });
+    const res = await putBinding(founder, { space_id: SPACE, provider: 'dropbox' });
     assertJsonContentType(res, 'PUT bad provider');
     assertEq(res.status, 400, 'PUT bad provider status');
     const data = await res.json();
@@ -118,11 +204,7 @@ async function run() {
 
   // 3a) PUT 'aregoland-hetzner' → seit 1227b 400 (Endkunden-Auswahl gesperrt)
   {
-    const res = await fetch(`${BASE}/space-storage-provider`, {
-      method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ space_id: SPACE, provider: 'aregoland-hetzner', updated_by: ADMIN }),
-    });
+    const res = await putBinding(founder, { space_id: SPACE, provider: 'aregoland-hetzner' });
     assertJsonContentType(res, 'PUT haus hetzner-rejected');
     assertEq(res.status, 400, 'PUT haus hetzner-rejected status');
     const data = await res.json();
@@ -132,11 +214,7 @@ async function run() {
 
   // 3b) PUT 'custom-s3' (mit leerer Config = Null-Adapter, reicht für Auth-Pfad-Test)
   {
-    const res = await fetch(`${BASE}/space-storage-provider`, {
-      method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ space_id: SPACE, provider: 'custom-s3', config: {}, updated_by: ADMIN }),
-    });
+    const res = await putBinding(founder, { space_id: SPACE, provider: 'custom-s3', config: {} });
     assertJsonContentType(res, 'PUT haus');
     assertEq(res.status, 200, 'PUT haus status');
     const data = await res.json();
@@ -164,11 +242,7 @@ async function run() {
 
   // 5) PUT Raum-Override
   {
-    const res = await fetch(`${BASE}/space-storage-provider`, {
-      method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ space_id: SPACE, room_id: ROOM, provider: 'custom-s3', config: {}, updated_by: ADMIN }),
-    });
+    const res = await putBinding(founder, { space_id: SPACE, room_id: ROOM, provider: 'custom-s3', config: {} });
     assertEq(res.status, 200, 'PUT raum status');
   }
   {
@@ -181,11 +255,7 @@ async function run() {
 
   // 6) DELETE Raum-Override → fällt auf Haus zurück
   {
-    const res = await fetch(`${BASE}/space-storage-provider`, {
-      method: 'DELETE',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ space_id: SPACE, room_id: ROOM, updated_by: ADMIN }),
-    });
+    const res = await deleteBinding(founder, SPACE, ROOM);
     assertJsonContentType(res, 'DELETE raum');
     assertEq(res.status, 200, 'DELETE raum status');
   }
@@ -199,11 +269,7 @@ async function run() {
 
   // 7) DELETE Haus → Default
   {
-    const res = await fetch(`${BASE}/space-storage-provider`, {
-      method: 'DELETE',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ space_id: SPACE, updated_by: ADMIN }),
-    });
+    const res = await deleteBinding(founder, SPACE);
     assertEq(res.status, 200, 'DELETE haus status');
   }
   {
@@ -218,13 +284,48 @@ async function run() {
   {
     const res = await fetch(`${BASE}/space-storage-provider`, {
       method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', 'x-aregoland-id': ADMIN },
       body: JSON.stringify({ provider: 'custom-s3', config: {}, updated_by: ADMIN }),
     });
     assertJsonContentType(res, 'PUT no space');
     assertEq(res.status, 400, 'PUT no space status');
   }
   console.log('  ✓ PUT ohne space_id wird abgewiesen');
+
+  // 9) 266b Notriegel: Auth-Pflicht + Gründer-Sperre
+  // 9a) PUT ohne Header → 401
+  {
+    const res = await fetch(`${BASE}/space-storage-provider`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ space_id: SPACE, provider: 'custom-s3', config: {}, updated_by: ADMIN }),
+    });
+    assertEq(res.status, 401, 'PUT no header status');
+    assertEq((await res.json()).error, 'aregoland_id_header_required', 'PUT no header error');
+  }
+  // 9b) PUT ohne Signatur → 401
+  {
+    const res = await fetch(`${BASE}/space-storage-provider`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json', 'x-aregoland-id': ADMIN },
+      body: JSON.stringify({ space_id: SPACE, provider: 'custom-s3', config: {}, updated_by: ADMIN }),
+    });
+    assertEq(res.status, 401, 'PUT no sig status');
+    assertEq((await res.json()).error, 'signature_required', 'PUT no sig error');
+  }
+  // 9c) PUT durch Nicht-Gründer (gültige Signatur, aber nicht der Gründer) → 403
+  {
+    const res = await putBinding(outsider, { space_id: SPACE, provider: 'custom-s3', config: {} });
+    assertEq(res.status, 403, 'PUT outsider status');
+    assertEq((await res.json()).error, 'not_space_founder', 'PUT outsider error');
+  }
+  // 9d) DELETE durch Nicht-Gründer → 403
+  {
+    const res = await deleteBinding(outsider, SPACE);
+    assertEq(res.status, 403, 'DELETE outsider status');
+    assertEq((await res.json()).error, 'not_space_founder', 'DELETE outsider error');
+  }
+  console.log('  ✓ 266b: Schreib-Endpoints verlangen Header + Gründer-Signatur, Nicht-Gründer 403');
 }
 
 let failed = false;

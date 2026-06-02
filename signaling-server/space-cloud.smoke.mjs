@@ -133,6 +133,23 @@ async function registerUserPubkey(id) {
   await new Promise((r) => setTimeout(r, 100));
 }
 
+// 266b Notriegel: Die destruktiven Verwalter-Aktionen (Ordner kaskadierend
+// löschen, Provider-Kette setzen) sind auf den Haus-Gründer beschränkt. Quelle
+// ist public_spaces.gruender_id — hier per register-space gesetzt.
+async function registerSpaceFounder(spaceId, founder) {
+  const ts = Date.now();
+  const sig = await signCanonical(founder.privateKey, `register-space|${spaceId}|${founder.aregolandId}|${ts}`);
+  const res = await fetch(`${BASE}/spaces`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      space_id: spaceId, name: 'Smoke Cloud Haus', gruender_id: founder.aregolandId,
+      signature: sig, timestamp: ts, gruender_public_key_jwk: founder.publicKeyJwk,
+    }),
+  });
+  if (res.status !== 200) throw new Error(`registerSpaceFounder failed: ${res.status} ${await res.text()}`);
+}
+
 async function run() {
   await waitForReady();
 
@@ -143,6 +160,7 @@ async function run() {
   const MEMBER = memberIdent.aregolandId;
   await registerUserPubkey(founderIdent);
   await registerUserPubkey(memberIdent);
+  await registerSpaceFounder(SPACE_ID, founderIdent);
 
   // ── 1) Top-Ordner anlegen ───────────────────────────────────────────────
   let ts = Date.now();
@@ -423,6 +441,22 @@ async function run() {
   });
   assertEq(res.status, 200, 'second commit status');
 
+  // 266b Notriegel: Nicht-Gründer (gültige Eigen-Signatur) darf den Ordner
+  // NICHT kaskadierend löschen → 403; der Subtree bleibt unangetastet.
+  {
+    ts = Date.now();
+    const mCanon = `space-cloud-folder-delete|${SPACE_ID}|${top.id}|${MEMBER}|${ts}`;
+    const mSig = await signCanonical(memberIdent.privateKey, mCanon);
+    res = await fetch(`${BASE}/space-cloud-folder/${top.id}`, {
+      method: 'DELETE',
+      headers: { 'Content-Type': 'application/json', 'x-aregoland-id': MEMBER },
+      body: JSON.stringify({ space_id: SPACE_ID, deleted_by: MEMBER, signature: mSig, timestamp: ts }),
+    });
+    assertEq(res.status, 403, 'DELETE folder non-founder status');
+    assertEq((await res.json()).error, 'not_space_founder', 'DELETE folder non-founder error');
+  }
+  console.log('  ✓ 266b: Nicht-Gründer kann Ordner nicht löschen (403)');
+
   ts = Date.now();
   canonical = `space-cloud-folder-delete|${SPACE_ID}|${top.id}|${FOUNDER}|${ts}`;
   sig = await signCanonical(founderIdent.privateKey, canonical);
@@ -642,6 +676,27 @@ async function run() {
   chainBody = await res.json();
   assertEq(chainBody.providers.length, 2, 'space chain has 2 entries after PUT');
   console.log('  ✓ Space-Chain: PUT setzt 2-Eintrag-Chain (custom-s3)');
+
+  // 8b2) 266b Notriegel: Nicht-Gründer (gültige Eigen-Signatur) darf die
+  //      Provider-Kette NICHT setzen → 403 not_space_founder.
+  {
+    cts = Date.now();
+    const mCsv = 'custom-s3';
+    const mCanon = `space-cloud-folder-providers|${SPACE_ID}|${chainTop.id}|${MEMBER}|${mCsv}|${cts}`;
+    const mSig = await signCanonical(memberIdent.privateKey, mCanon);
+    res = await fetch(`${BASE}/space-cloud-folder/${chainTop.id}/providers`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json', 'x-aregoland-id': MEMBER },
+      body: JSON.stringify({
+        space_id: SPACE_ID, updated_by: MEMBER,
+        providers: [{ provider: 'custom-s3', config: {} }],
+        signature: mSig, timestamp: cts,
+      }),
+    });
+    assertEq(res.status, 403, 'PUT space chain non-founder status');
+    assertEq((await res.json()).error, 'not_space_founder', 'PUT space chain non-founder error');
+  }
+  console.log('  ✓ 266b: Nicht-Gründer kann Provider-Kette nicht setzen (403)');
 
   // 8c) upload-url liefert `candidates`.
   cts = Date.now();

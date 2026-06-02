@@ -101,6 +101,9 @@ import {
   maybeEncryptConfigJson,
   encryptConfigJson,
   hydrateAccountConfig,
+  CRED_SECRET_FIELDS,
+  mergeCredSecrets,
+  credIdentityKey,
 } from './storage.js';
 import { createHmac, randomBytes as nodeRandomBytes, createHash as nodeCreateHash, randomUUID } from 'crypto';
 
@@ -2954,6 +2957,33 @@ const SPACE_CLOUD_FILE_COLUMNS = `
   deleted_at,
   retention_mode, retention_value
 `;
+
+// 266b (Notriegel, Card 6.74 Auth): Der Server führt KEIN Haus-Mitglieder-Roster
+// (Pattern wie /space-storage-provider, /space-nodes). Das Einzige, was er
+// serverseitig sicher kennt, ist der GRÜNDER eines Hauses. Quelle ist
+// `public_spaces.gruender_id` (öffentlich gelistete Häuser) bzw.
+// `space_subscriptions.gruender_id` (jedes Haus legt beim ersten Mount eine
+// Abo-Zeile an, auch private — siehe initSpaceSubscription in SpacesScreen.tsx).
+// Beide werden bei Erbübernahme synchron geschwenkt (acceptHeirOnServer). Gibt
+// `null` zurück, wenn der Gründer nicht bekannt ist → die destruktiven
+// Verwalter-Aktionen fallen dann fail-closed (kein Gründer = niemand darf).
+function getSpaceFounderId(spaceId) {
+  if (!db || !spaceId) return null;
+  const sid = String(spaceId);
+  try {
+    const rows = db.exec(`SELECT gruender_id FROM public_spaces WHERE space_id = ?`, [sid]);
+    if (rows.length && rows[0].values.length && rows[0].values[0][0]) {
+      return String(rows[0].values[0][0]);
+    }
+  } catch {}
+  try {
+    const rows = db.exec(`SELECT gruender_id FROM space_subscriptions WHERE space_id = ?`, [sid]);
+    if (rows.length && rows[0].values.length && rows[0].values[0][0]) {
+      return String(rows[0].values[0][0]);
+    }
+  } catch {}
+  return null;
+}
 
 // Ordner zu (folderId, spaceId) — null bei Mismatch.
 function findSpaceCloudFolder(folderId, spaceId) {
@@ -7999,15 +8029,31 @@ const server = createServer(async (req, res) => {
   // `config` wird für 'aregoland-hetzner' ignoriert (S3-Creds aus Env).
   if (req.method === 'PUT' && req.url === '/space-storage-provider') {
     try {
+      const callerId = req.headers['x-aregoland-id'];
+      if (!callerId) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'aregoland_id_header_required' }));
+        return;
+      }
       const body = await readBody(req);
       const parsed = body ? JSON.parse(body) : {};
       const spaceId = String(parsed.space_id || '');
       const roomId = String(parsed.room_id || '');
       const provider = String(parsed.provider || '');
       const updatedBy = String(parsed.updated_by || '');
+      const signature = parsed.signature;
+      const timestamp = parsed.timestamp;
       if (!spaceId || !provider || !updatedBy) {
         res.writeHead(400, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'space_id, provider, updated_by erforderlich' }));
+        return;
+      }
+      // 266b Notriegel: `updated_by` war vorher eine reine Behauptung (keine
+      // Signatur). Jetzt: Header == updated_by, ECDSA-Signatur, Skew ±60 s,
+      // und das Speicher-Ziel binden darf nur der Haus-Gründer.
+      if (updatedBy !== String(callerId)) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'updated_by_mismatch' }));
         return;
       }
       if (!ACCEPTED_STORAGE_PROVIDERS.includes(provider)) {
@@ -8016,6 +8062,29 @@ const server = createServer(async (req, res) => {
           error: 'provider_not_accepted',
           accepted: ACCEPTED_STORAGE_PROVIDERS,
         }));
+        return;
+      }
+      if (!signature || typeof timestamp !== 'number') {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'signature_required' }));
+        return;
+      }
+      if (!Number.isFinite(timestamp) || Math.abs(Date.now() - timestamp) > 60_000) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'timestamp_skew' }));
+        return;
+      }
+      const canonical = `space-storage-provider-set|${spaceId}|${roomId}|${updatedBy}|${provider}|${timestamp}`;
+      const sigOk = await verifyEcdsaSignature(updatedBy, String(signature), canonical);
+      if (!sigOk) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'invalid_signature' }));
+        return;
+      }
+      const founderId = getSpaceFounderId(spaceId);
+      if (!founderId || updatedBy !== founderId) {
+        res.writeHead(403, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'not_space_founder' }));
         return;
       }
       // Config-Sanitisierung: für 'aregoland-hetzner' immer '{}' speichern.
@@ -8056,14 +8125,52 @@ const server = createServer(async (req, res) => {
   // Reihenfolge (Raum → Haus → Default).
   if (req.method === 'DELETE' && req.url === '/space-storage-provider') {
     try {
+      const callerId = req.headers['x-aregoland-id'];
+      if (!callerId) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'aregoland_id_header_required' }));
+        return;
+      }
       const body = await readBody(req);
       const parsed = body ? JSON.parse(body) : {};
       const spaceId = String(parsed.space_id || '');
       const roomId = String(parsed.room_id || '');
       const updatedBy = String(parsed.updated_by || '');
+      const signature = parsed.signature;
+      const timestamp = parsed.timestamp;
       if (!spaceId || !updatedBy) {
         res.writeHead(400, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'space_id, updated_by erforderlich' }));
+        return;
+      }
+      // 266b Notriegel: Speicher-Bindung lösen = Speicher-Ziel umbiegen →
+      // signaturpflichtig (Header == updated_by, Skew ±60 s) und nur Gründer.
+      if (updatedBy !== String(callerId)) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'updated_by_mismatch' }));
+        return;
+      }
+      if (!signature || typeof timestamp !== 'number') {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'signature_required' }));
+        return;
+      }
+      if (!Number.isFinite(timestamp) || Math.abs(Date.now() - timestamp) > 60_000) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'timestamp_skew' }));
+        return;
+      }
+      const canonical = `space-storage-provider-delete|${spaceId}|${roomId}|${updatedBy}|${timestamp}`;
+      const sigOk = await verifyEcdsaSignature(updatedBy, String(signature), canonical);
+      if (!sigOk) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'invalid_signature' }));
+        return;
+      }
+      const founderId = getSpaceFounderId(spaceId);
+      if (!founderId || updatedBy !== founderId) {
+        res.writeHead(403, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'not_space_founder' }));
         return;
       }
       db.run(
@@ -9294,6 +9401,17 @@ const server = createServer(async (req, res) => {
       // Das Wallet wird hier auch auf Ownership geprüft — Fremd-Account-IDs
       // werden mit 403 abgelehnt, sonst könnte ein Nutzer einen fremden
       // Refresh-Token in seine Chain einsetzen.
+      // 266c: Provider-GET liefert Cred-Secrets maskiert aus — der Editor
+      // sendet sie also leer zurück. Vorhandene Secrets aus der gespeicherten
+      // Chain nachziehen, damit ein leeres Feld nicht das gespeicherte Secret
+      // löscht. Match über `credIdentityKey` (Non-Secret-Identitäts-Felder).
+      const existingCredByKey = new Map();
+      for (const c of resolveCloudFolderAdapterChain(db, 'user', top.id)) {
+        if (!CRED_SECRET_FIELDS[c.provider]) continue;
+        const key = credIdentityKey(c.provider, c.config);
+        if (key) existingCredByKey.set(key, c.config);
+      }
+
       const sanitized = [];
       for (let i = 0; i < providers.length; i++) {
         const entry = providers[i];
@@ -9308,7 +9426,11 @@ const server = createServer(async (req, res) => {
           }));
           return;
         }
-        const cfg = (entry?.config && typeof entry.config === 'object') ? entry.config : {};
+        let cfg = (entry?.config && typeof entry.config === 'object') ? entry.config : {};
+        if (CRED_SECRET_FIELDS[prov]) {
+          const existing = existingCredByKey.get(credIdentityKey(prov, cfg));
+          if (existing) cfg = mergeCredSecrets(prov, cfg, existing);
+        }
         let cfgJson;
         if (prov === 'aregoland-hetzner') {
           cfgJson = '{}';
@@ -12659,6 +12781,15 @@ const server = createServer(async (req, res) => {
         res.end(JSON.stringify({ error: 'invalid_signature' }));
         return;
       }
+      // 266b Notriegel: kaskadierende Ordner-Löschung ist eine zerstörerische
+      // Verwalter-Aktion → nur der Haus-Gründer. Die Signatur belegt nur
+      // Schlüsselbesitz, nicht Berechtigung im Haus (kein Mitglieder-Roster).
+      const founderId = getSpaceFounderId(spaceId);
+      if (!founderId || deletedBy !== founderId) {
+        res.writeHead(403, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'not_space_founder' }));
+        return;
+      }
       const folder = findSpaceCloudFolder(folderId, spaceId);
       if (!folder) {
         res.writeHead(404, { 'Content-Type': 'application/json' });
@@ -12826,6 +12957,15 @@ const server = createServer(async (req, res) => {
       }
       const top = findTopSpaceCloudFolder(folderId, spaceId) || folder;
 
+      // 266c: gespeicherte Cred-Secrets nachziehen (siehe Nutzer-Wolke-PUT) —
+      // der Editor sendet maskierte (leere) Secret-Felder zurück.
+      const existingCredByKey = new Map();
+      for (const c of resolveCloudFolderAdapterChain(db, 'space', top.id, { spaceId })) {
+        if (!CRED_SECRET_FIELDS[c.provider]) continue;
+        const key = credIdentityKey(c.provider, c.config);
+        if (key) existingCredByKey.set(key, c.config);
+      }
+
       const sanitized = [];
       for (let i = 0; i < providers.length; i++) {
         const entry = providers[i];
@@ -12840,7 +12980,11 @@ const server = createServer(async (req, res) => {
           }));
           return;
         }
-        const cfg = (entry?.config && typeof entry.config === 'object') ? entry.config : {};
+        let cfg = (entry?.config && typeof entry.config === 'object') ? entry.config : {};
+        if (CRED_SECRET_FIELDS[prov]) {
+          const existing = existingCredByKey.get(credIdentityKey(prov, cfg));
+          if (existing) cfg = mergeCredSecrets(prov, cfg, existing);
+        }
         const cfgJson = prov === 'aregoland-hetzner' ? '{}' : JSON.stringify(cfg);
         sanitized.push({ position: i, provider: prov, configJson: cfgJson });
       }
@@ -12851,6 +12995,14 @@ const server = createServer(async (req, res) => {
       if (!ok) {
         res.writeHead(401, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'invalid_signature' }));
+        return;
+      }
+      // 266b Notriegel: Die Provider-Kette setzen heißt, das Speicher-Ziel des
+      // Hauses umzubiegen — zerstörerische Verwalter-Aktion → nur der Gründer.
+      const founderId = getSpaceFounderId(spaceId);
+      if (!founderId || updatedBy !== founderId) {
+        res.writeHead(403, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'not_space_founder' }));
         return;
       }
 

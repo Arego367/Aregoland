@@ -649,6 +649,51 @@ async function run() {
       assertEq(cData.providers[0].config.account_id, nextcloudAccountId, 'chain account_id');
     });
 
+    // ── 266c: Cred-Secrets dürfen die Provider-GETs nie ausliefern ─────────
+    await check('266c: custom-s3 PUT → GET maskiert secretKey, Merge erhält ihn', async () => {
+      const tops = await fetch(`${BASE}/user-cloud-folder`, { headers: { 'x-aregoland-id': aliceId } }).then((r) => r.json());
+      const folderId = tops.folders[0].id;
+
+      // 1) Cred-Provider mit Klartext-Secret speichern.
+      const ts1 = Date.now();
+      const cfg1 = { endpoint: 'https://s3.example', region: 'eu', bucket: 'b1', accessKey: 'AKIA', secretKey: 'topsecret' };
+      const can1 = `cloud-folder-providers|${folderId}|${aliceId}|custom-s3|${ts1}`;
+      const sig1 = await signCanonical(alice.privateKey, can1);
+      const put1 = await fetch(`${BASE}/user-cloud-folder/${folderId}/providers`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json', 'x-aregoland-id': aliceId },
+        body: JSON.stringify({ owner: aliceId, providers: [{ provider: 'custom-s3', config: cfg1 }], signature: sig1, timestamp: ts1 }),
+      });
+      assertEq(put1.status, 200, 'put1 status');
+      const put1Data = await put1.json();
+      assertEq(put1Data.providers[0].config.secretKey, undefined, 'PUT-Antwort maskiert secretKey');
+      assertEq(put1Data.providers[0].config.accessKey, 'AKIA', 'PUT-Antwort behält accessKey');
+
+      // 2) GET liefert keine Secrets, aber die Non-Secret-Felder.
+      const getRes = await fetch(`${BASE}/user-cloud-folder/${folderId}/providers`, { headers: { 'x-aregoland-id': aliceId } });
+      const getData = await getRes.json();
+      assertEq(getData.providers[0].config.secretKey, undefined, 'GET maskiert secretKey');
+      assertEq(getData.providers[0].config.endpoint, 'https://s3.example', 'GET behält endpoint');
+
+      // 3) Editor sendet config mit leerem secretKey zurück (nur region geändert)
+      //    → Merge zieht das gespeicherte Secret nach (kein Verlust).
+      const ts2 = Date.now();
+      const cfg2 = { endpoint: 'https://s3.example', region: 'eu-west', bucket: 'b1', accessKey: 'AKIA', secretKey: '' };
+      const can2 = `cloud-folder-providers|${folderId}|${aliceId}|custom-s3|${ts2}`;
+      const sig2 = await signCanonical(alice.privateKey, can2);
+      const put2 = await fetch(`${BASE}/user-cloud-folder/${folderId}/providers`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json', 'x-aregoland-id': aliceId },
+        body: JSON.stringify({ owner: aliceId, providers: [{ provider: 'custom-s3', config: cfg2 }], signature: sig2, timestamp: ts2 }),
+      });
+      assertEq(put2.status, 200, 'put2 status');
+
+      // 4) Adapter-Chain (server-intern) muss das Secret weiterhin sehen.
+      const chain = storage.resolveCloudFolderAdapterChain(db, 'user', folderId);
+      assertEq(chain[0].config.secretKey, 'topsecret', 'Merge erhält secretKey für Adapter');
+      assertEq(chain[0].config.region, 'eu-west', 'Non-Secret-Änderung übernommen');
+    });
+
     // ── Block C: Lesezeichen-Modus ────────────────────────────────────────
     let bookmarkFolderId = '';
     await check('Bookmark: Top-Ordner anlegen + Lesezeichen-Modus einschalten', async () => {

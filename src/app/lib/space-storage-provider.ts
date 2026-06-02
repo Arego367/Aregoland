@@ -8,6 +8,8 @@
  *
  * Aras-Linie: „wir bauen keinen Storage-Stack, wir verbinden Storage-Stacks."
  */
+import { signData, type SigningKey } from '@/app/auth/crypto';
+
 const BASE = (import.meta as unknown as { env?: { VITE_SIGNALING_HTTP_URL?: string } }).env?.VITE_SIGNALING_HTTP_URL ?? '';
 const JSON_HEADERS = { 'Content-Type': 'application/json' } as const;
 
@@ -61,12 +63,23 @@ export interface SetSpaceStorageProviderInput {
   updated_by: string;
 }
 
-export async function setSpaceStorageProvider(input: SetSpaceStorageProviderInput): Promise<boolean> {
+// 266b Notriegel: Setzen/Löschen einer Haus-Speicher-Bindung biegt das
+// Speicher-Ziel um → signaturpflichtig und nur vom Haus-Gründer erlaubt. Der
+// Aufrufer übergibt seinen `signingKey`; Canonical + `x-aregoland-id`-Header
+// spiegeln das Auth-Pattern der übrigen Haus-Wolke-Setz-Endpoints.
+export async function setSpaceStorageProvider(
+  signingKey: SigningKey,
+  input: SetSpaceStorageProviderInput,
+): Promise<boolean> {
   try {
+    const timestamp = Date.now();
+    const roomId = input.room_id ?? '';
+    const canonical = `space-storage-provider-set|${input.space_id}|${roomId}|${input.updated_by}|${input.provider}|${timestamp}`;
+    const signature = await signData(signingKey, canonical);
     const res = await fetch(`${BASE}/space-storage-provider`, {
       method: 'PUT',
-      headers: JSON_HEADERS,
-      body: JSON.stringify(input),
+      headers: { ...JSON_HEADERS, 'x-aregoland-id': input.updated_by },
+      body: JSON.stringify({ ...input, room_id: roomId, signature, timestamp }),
     });
     return res.ok;
   } catch {
@@ -75,15 +88,19 @@ export async function setSpaceStorageProvider(input: SetSpaceStorageProviderInpu
 }
 
 export async function clearSpaceStorageProvider(
+  signingKey: SigningKey,
   spaceId: string,
   roomId: string = '',
   updatedBy: string,
 ): Promise<boolean> {
   try {
+    const timestamp = Date.now();
+    const canonical = `space-storage-provider-delete|${spaceId}|${roomId}|${updatedBy}|${timestamp}`;
+    const signature = await signData(signingKey, canonical);
     const res = await fetch(`${BASE}/space-storage-provider`, {
       method: 'DELETE',
-      headers: JSON_HEADERS,
-      body: JSON.stringify({ space_id: spaceId, room_id: roomId, updated_by: updatedBy }),
+      headers: { ...JSON_HEADERS, 'x-aregoland-id': updatedBy },
+      body: JSON.stringify({ space_id: spaceId, room_id: roomId, updated_by: updatedBy, signature, timestamp }),
     });
     return res.ok;
   } catch {
