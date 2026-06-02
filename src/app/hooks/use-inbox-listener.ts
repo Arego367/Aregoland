@@ -945,7 +945,7 @@ export function useInboxListener(args: InboxListenerArgs) {
                 founderId: space.founderId,
                 // 216b: spaceNickname/useNickname mitschicken (Identitäts-Wahl, 6.42).
                 members: (space.members ?? []).map((m: any) => ({ aregolandId: m.aregolandId, displayName: m.displayName, role: m.role, joinedAt: m.joinedAt, spaceNickname: m.spaceNickname, useNickname: m.useNickname })),
-                channels: (space.channels ?? []).map((ch: any) => ({ id: ch.id, spaceId: ch.spaceId, name: ch.name, isGlobal: ch.isGlobal, readRoles: ch.readRoles, writeRoles: ch.writeRoles, membersVisible: ch.membersVisible, createdAt: ch.createdAt })),
+                channels: (space.channels ?? []).map((ch: any) => ({ id: ch.id, spaceId: ch.spaceId, name: ch.name, isGlobal: ch.isGlobal, readRoles: ch.readRoles, writeRoles: ch.writeRoles, createdAt: ch.createdAt })),
                 customRoles: space.customRoles ?? [],
                 // Aufgabe 213b: Posts mit-syncen (Antwort auf space_sync_request),
                 // sonst sieht das anfragende Mitglied nur selbst erstellte Beiträge.

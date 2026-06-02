@@ -73,7 +73,6 @@ function buildSpaceData(accounts: TestAccount[]) {
         isGlobal: true,
         readRoles: ['founder', 'admin', 'guest'],
         writeRoles: ['founder', 'admin', 'guest'],
-        membersVisible: true,
         createdAt: now,
         unreadCount: 0,
       },

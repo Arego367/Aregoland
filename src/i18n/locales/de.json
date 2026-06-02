@@ -2711,7 +2711,6 @@
     "networkHelperRoleHint": "Mitglieder dieser Rolle können freiwillig als Netzwerk-Helfer beitreten. Sie teilen etwas Bandbreite damit andere Mitglieder schneller und stabiler verbunden sind. Bei 10.000 Mitarbeitern in einem Unternehmen bedeutet das: blitzschnell, 24/7 verfügbar, ohne einen einzigen Server von uns.",
     "networkHelperProfileHint": "Als Netzwerk-Helfer hilfst du anderen Mitgliedern direkt verbunden zu bleiben. Deine Nachrichten und Dateien sieht dabei niemand — alles bleibt verschlüsselt.",
     "guestHint": "Gast = Standard für alle ohne zugewiesene Rolle",
-    "chatMembersVisible": "Mitglieder sehen sich gegenseitig",
     "guestDefault": "Standard",
     "guestRoleHint": "Gast kann nur lesen — keine Verwaltungsrechte.",
     "writeRequiresRead": "Schreiben setzt Lesen voraus",

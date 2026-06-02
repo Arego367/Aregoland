@@ -89,7 +89,6 @@ export interface SpaceChannel {
   isGlobal: boolean; // Globaler Chat — nur Admin/Moderator/Founder kann schreiben
   readRoles: (SpaceRole | string)[];  // Wer darf lesen (built-in + custom role names)
   writeRoles: (SpaceRole | string)[]; // Wer darf schreiben
-  membersVisible: boolean; // Mitglieder sehen sich gegenseitig in diesem Chat
   excludedMemberIds?: string[]; // Moderatoren die sich selbst ausgeschlossen haben (aregolandIds)
   // 1171a: Gast-Sicht. Channels mit `public === true` zählen zum „Vorraum"
   // und sind für die Gast-Rolle sichtbar, auch ohne Eintrag in `readRoles`.
@@ -442,7 +441,6 @@ export function createGlobalChannel(spaceId: string): SpaceChannel {
     isGlobal: true,
     readRoles: ["founder", "admin", "guest"],
     writeRoles: ["founder", "admin"],
-    membersVisible: true,
     // 1171a: Vorraum-Default — der globale Chat ist die Willkommens-Sicht
     // für neue Gäste. Gründer/Admin können weitere Kanäle gezielt
     // öffentlich schalten.
@@ -632,7 +630,7 @@ export function buildSyncPayload(space: Space, recipientId?: string): SpaceSyncP
     // 216b: spaceNickname/useNickname mitschicken (Identitäts-Wahl pro Haus,
     // 6.42). undefined-Felder fallen bei JSON.stringify automatisch raus.
     members: space.members.map(m => ({ aregolandId: m.aregolandId, displayName: m.displayName, role: m.role, joinedAt: m.joinedAt, spaceNickname: m.spaceNickname, useNickname: m.useNickname })),
-    channels: space.channels.map(ch => ({ id: ch.id, spaceId: ch.spaceId, name: ch.name, isGlobal: ch.isGlobal, readRoles: ch.readRoles, writeRoles: ch.writeRoles, membersVisible: ch.membersVisible, public: ch.public, createdAt: ch.createdAt })),
+    channels: space.channels.map(ch => ({ id: ch.id, spaceId: ch.spaceId, name: ch.name, isGlobal: ch.isGlobal, readRoles: ch.readRoles, writeRoles: ch.writeRoles, public: ch.public, createdAt: ch.createdAt })),
     customRoles: space.customRoles,
     // Aufgabe 213b: Posts (News/Ankündigungen/Events) mit-syncen, sonst sieht
     // jedes Mitglied nur selbst erstellte Beiträge. Merge beim Empfänger via
@@ -643,7 +641,7 @@ export function buildSyncPayload(space: Space, recipientId?: string): SpaceSyncP
     // Räume beim Empfänger auf die Wurzel (Organigramm-Baum flach); ohne
     // orgVisibility fällt der Wert auf Default 'house_members' und ein als
     // 'none'/'room_members' verborgener Raum wird als Knoten sichtbar.
-    rooms: (space.rooms ?? []).map(sr => ({ id: sr.id, spaceId: sr.spaceId, name: sr.name, creatorId: sr.creatorId, moderatorId: sr.moderatorId, memberIds: sr.memberIds, parentRoomId: sr.parentRoomId, orgVisibility: sr.orgVisibility, channels: sr.channels.map(ch => ({ id: ch.id, spaceId: ch.spaceId, name: ch.name, isGlobal: ch.isGlobal, readRoles: ch.readRoles, writeRoles: ch.writeRoles, membersVisible: ch.membersVisible, public: ch.public, excludedMemberIds: ch.excludedMemberIds, createdAt: ch.createdAt })), createdAt: sr.createdAt })),
+    rooms: (space.rooms ?? []).map(sr => ({ id: sr.id, spaceId: sr.spaceId, name: sr.name, creatorId: sr.creatorId, moderatorId: sr.moderatorId, memberIds: sr.memberIds, parentRoomId: sr.parentRoomId, orgVisibility: sr.orgVisibility, channels: sr.channels.map(ch => ({ id: ch.id, spaceId: ch.spaceId, name: ch.name, isGlobal: ch.isGlobal, readRoles: ch.readRoles, writeRoles: ch.writeRoles, public: ch.public, excludedMemberIds: ch.excludedMemberIds, createdAt: ch.createdAt })), createdAt: sr.createdAt })),
     tags: space.tags ?? [],
     visibility: space.visibility,
     appearance: (appearance.icon || appearance.banner) ? appearance : undefined,

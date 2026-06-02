@@ -403,7 +403,6 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   const [channelName, setChannelName] = useState("");
   const [channelWriteRoles, setChannelWriteRoles] = useState<Set<string>>(new Set(["guest"]));
   const [channelReadRoles, setChannelReadRoles] = useState<Set<string>>(new Set(["guest"]));
-  const [channelMembersVisible, setChannelMembersVisible] = useState(true);
   // 1171a: Vorraum-Flag — Channels mit `public === true` sehen Gäste.
   const [channelPublic, setChannelPublic] = useState(false);
   const [openChannel, setOpenChannel] = useState<SpaceChannel | null>(null);
@@ -3750,12 +3749,11 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
 
   // 224b: Setzt das Kanal-Formular auf den Default zurück (nur Gast).
   // Muss überall laufen, wo das Formular geöffnet oder geschlossen wird —
-  // sonst bleiben Rollen/Sicht/Vorraum vom vorher bearbeiteten Kanal stehen.
+  // sonst bleiben Rollen/Vorraum vom vorher bearbeiteten Kanal stehen.
   const resetChannelForm = () => {
     setChannelName("");
     setChannelWriteRoles(new Set(["guest"]));
     setChannelReadRoles(new Set(["guest"]));
-    setChannelMembersVisible(true);
     setChannelPublic(false);
     setEditingChannelId(null);
   };
@@ -3772,7 +3770,6 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
             // 1173b: Kein Auto-Insert von founder/admin mehr.
             readRoles: Array.from(channelReadRoles),
             writeRoles: Array.from(channelWriteRoles),
-            membersVisible: channelMembersVisible,
             public: channelPublic,
           } : ch
         ),
@@ -3799,7 +3796,6 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
         // 1173b: Kein Auto-Insert von founder/admin mehr.
         readRoles: Array.from(channelReadRoles),
         writeRoles: Array.from(channelWriteRoles),
-        membersVisible: channelMembersVisible,
         public: channelPublic,
         createdAt: new Date().toISOString(),
         unreadCount: 0,
@@ -3848,7 +3844,6 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
             name: channelName.trim(),
             readRoles: nextRead,
             writeRoles: nextWrite,
-            membersVisible: channelMembersVisible,
             public: channelPublic,
           } : ch
         ),
@@ -3863,7 +3858,6 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
         isGlobal: false,
         readRoles: nextRead,
         writeRoles: nextWrite,
-        membersVisible: channelMembersVisible,
         public: channelPublic,
         createdAt: new Date().toISOString(),
         unreadCount: 0,
@@ -3881,7 +3875,6 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     // sondern normale Picker-Optionen. Alte Kanäle behalten ihre Werte 1:1.
     setChannelReadRoles(new Set(ch.readRoles));
     setChannelWriteRoles(new Set(ch.writeRoles));
-    setChannelMembersVisible(ch.membersVisible ?? true);
     setChannelPublic(ch.public ?? false);
     setEditingChannelId(ch.id);
     setShowCreateChannel(true);
@@ -3978,7 +3971,6 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
       isGlobal: false,
       readRoles: grantRoles,
       writeRoles: grantRoles,
-      membersVisible: true,
       createdAt: new Date().toISOString(),
       unreadCount: 0,
     };
@@ -8542,14 +8534,6 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                                         <p className="text-[10px] text-gray-500 px-0.5">{t('spaces.writeRequiresRead')}</p>
                                       </div>
                                     )}
-                                    {/* Mitglieder sichtbar Toggle */}
-                                    <div className="flex items-center justify-between p-2.5 bg-gray-900/30 rounded-lg">
-                                      <span className="text-xs text-gray-300">{t('spaces.chatMembersVisible')}</span>
-                                      <button onClick={() => setChannelMembersVisible(!channelMembersVisible)}
-                                        className={`w-9 h-5 rounded-full transition-colors relative ${channelMembersVisible ? "bg-blue-600" : "bg-gray-700"}`}>
-                                        <div className={`w-4 h-4 rounded-full bg-white absolute top-0.5 transition-transform ${channelMembersVisible ? "translate-x-4 rtl:-translate-x-4" : "translate-x-0.5 rtl:-translate-x-0.5"}`} />
-                                      </button>
-                                    </div>
                                     {/* 1171a: Vorraum-Sicht für Gäste */}
                                     <div className="flex items-center justify-between p-2.5 bg-gray-900/30 rounded-lg">
                                       <div className="min-w-0">

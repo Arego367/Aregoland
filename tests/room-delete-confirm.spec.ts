@@ -17,7 +17,7 @@ function roomChannel(roomId: string) {
   return {
     id: `ch-sub-${roomId}`, spaceId: SPACE_ID, name: 'Allgemein', isGlobal: false,
     readRoles: ['founder', 'admin', 'guest'], writeRoles: ['founder', 'admin', 'guest'],
-    membersVisible: true, createdAt: new Date().toISOString(), unreadCount: 0,
+    createdAt: new Date().toISOString(), unreadCount: 0,
   };
 }
 
@@ -42,7 +42,7 @@ function buildSpace(ownerId: string) {
     channels: [{
       id: `ch-global-${SPACE_ID}`, spaceId: SPACE_ID, name: 'Global', isGlobal: true,
       readRoles: ['founder', 'admin', 'guest'], writeRoles: ['founder', 'admin', 'guest'],
-      membersVisible: true, createdAt: now, unreadCount: 0,
+      createdAt: now, unreadCount: 0,
     }],
     rooms: [
       { id: parentId, spaceId: SPACE_ID, name: 'Eltern-Raum', creatorId: ownerId, memberIds: [ownerId], channels: [roomChannel(parentId)], createdAt: now },
