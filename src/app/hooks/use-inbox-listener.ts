@@ -20,6 +20,7 @@ import { isTauri as isAregolandDesktop, installDesktopRelayHandler } from "@/app
 import { fetchFounderDeletionStatus, removePendingRequest, respondJoinRequest, sendSpaceSync, type SpaceSyncPayload } from "@/app/lib/spaces-api";
 import { loadTemplatesForSpace, replaceTemplates as replaceTaskTemplates } from "@/app/lib/room-task-templates";
 import { getEntriesBySpace as getTimetableEntriesBySpace, replaceTimetableForSpace } from "@/app/lib/timetable";
+import { getHolidaysBySpace, getConfigsBySpace, replaceHolidaysForSpace, replaceConfigsForSpace } from "@/app/lib/school-schedule";
 import { notifyCancellation } from "@/app/lib/reminder-scheduler";
 import { buildSyncPayload, mergeSpacePosts, mergeSpaceMembers, canSeeContent, DEFAULT_INACTIVITY_SUCCESSION_DAYS } from "@/app/lib/spaces-domain";
 import { handleBookingRelay } from "@/app/lib/booking-sync";
@@ -904,6 +905,10 @@ export function useInboxListener(args: InboxListenerArgs) {
                 // Aufgabe 214b: Stundenplan-Einträge in die Sync-Antwort, sonst
                 // sieht nur die Lehrkraft den Plan.
                 timetableEntries: getTimetableEntriesBySpace(space.id),
+                // Aufgabe 218c: Ferien/Schließtage + Kind-Konfigs in die
+                // Sync-Antwort, sonst sieht nur der Moderator sie.
+                schoolHolidays: getHolidaysBySpace(space.id),
+                childScheduleConfigs: getConfigsBySpace(space.id),
                 founderLastSeen: space.founderLastSeen,
                 heirOrder: space.heirOrder ?? [],
                 inactivitySuccessionDays: space.inactivitySuccessionDays ?? 90,
@@ -1034,6 +1039,17 @@ export function useInboxListener(args: InboxListenerArgs) {
                 }).catch(() => {});
               }
             }
+            // Aufgabe 218c: Ferien/Schließtage + Kind-Konfigs (6.43/6.44/6.45)
+            // komplett ersetzen (LWW über versionMeta) — sonst bleiben sie bei
+            // Eltern/Kindern unsichtbar.
+            replaceHolidaysForSpace(
+              msg.space_id,
+              Array.isArray((msg as any).schoolHolidays) ? (msg as any).schoolHolidays : [],
+            );
+            replaceConfigsForSpace(
+              msg.space_id,
+              Array.isArray((msg as any).childScheduleConfigs) ? (msg as any).childScheduleConfigs : [],
+            );
             // Aufgabe 1173a: Erbfolge-Detection (Founder-Wechsel-Notice idempotent pro Space+founderId).
             try {
               const oldFounderId: string | undefined = existing[idx]?.founderId;

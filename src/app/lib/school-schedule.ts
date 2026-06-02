@@ -73,6 +73,24 @@ export function getConfigsBySpace(spaceId: string): ChildScheduleConfig[] {
   return loadScheduleConfigs().filter((c) => c.spaceId === spaceId);
 }
 
+/**
+ * Aufgabe 218c: Voll-Ersetzung der Kind-Konfigs EINES Hauses beim Empfang
+ * eines Space-Vollsyncs — gleiches Muster wie `replaceTimetableForSpace`
+ * (6.40, Aufgabe 214b). Nur Einträge mit `spaceId` werden ersetzt; Konfigs
+ * anderer Häuser im gemeinsamen localStorage-Topf bleiben unberührt. LWW-Schutz
+ * liegt eine Ebene höher über `versionMeta` — darum reine Ersetzung, so
+ * propagieren auch Löschungen.
+ */
+export function replaceConfigsForSpace(
+  spaceId: string,
+  remote: ChildScheduleConfig[],
+): void {
+  const all = loadScheduleConfigs();
+  const others = all.filter((c) => c.spaceId !== spaceId);
+  const incoming = remote.filter((c) => c.spaceId === spaceId);
+  saveScheduleConfigs([...others, ...incoming]);
+}
+
 // ── SchoolHoliday CRUD ──
 
 export function loadHolidays(): SchoolHoliday[] {
@@ -117,6 +135,23 @@ export function deleteHoliday(id: string): void {
 
 export function getHolidaysBySpace(spaceId: string): SchoolHoliday[] {
   return loadHolidays().filter((h) => h.spaceId === spaceId);
+}
+
+/**
+ * Aufgabe 218c: Voll-Ersetzung der Ferien/Schließtage EINES Hauses beim Empfang
+ * eines Space-Vollsyncs — analog zu `replaceConfigsForSpace`. Ohne diesen Sync
+ * waren Ferien (vom Moderator angelegt) bei Eltern/Kindern nie sichtbar:
+ * `getHolidayForDate` blieb leer, das „Schulfrei"-Banner erschien nicht und an
+ * echten Ferientagen zeigte `buildDayPlan` fälschlich den normalen Stundenplan.
+ */
+export function replaceHolidaysForSpace(
+  spaceId: string,
+  remote: SchoolHoliday[],
+): void {
+  const all = loadHolidays();
+  const others = all.filter((h) => h.spaceId !== spaceId);
+  const incoming = remote.filter((h) => h.spaceId === spaceId);
+  saveHolidays([...others, ...incoming]);
 }
 
 export function getHolidayForDate(

@@ -17,6 +17,7 @@ import { loadIdentity, isChildAccount, type LinkedChild } from "@/app/auth/ident
 import { loadFsk, type FskLevel } from "@/app/auth/fsk";
 import { addAbsenceStatus, removeAbsenceStatus, getActiveAbsences } from "@/app/lib/member-absence";
 import { getEntriesBySpace, addTimetableEntry, updateTimetableEntry, deleteTimetableEntry, replaceTimetableForSpace } from "@/app/lib/timetable";
+import { replaceHolidaysForSpace, replaceConfigsForSpace } from "@/app/lib/school-schedule";
 import { loadRoomTasks, createAllowed, getRewardBalance, pointsToStars, isRewardActiveForSpace, POINTS_PER_STAR } from "@/app/lib/room-tasks";
 import RoomTaskManagerSection from "./RoomTaskManagerSection";
 import SpaceEventManagerSection from "./SpaceEventManagerSection";
@@ -3173,6 +3174,16 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
               }).catch(() => {});
             }
           }
+          // Aufgabe 218c: Ferien/Schließtage + Kind-Konfigs (6.43/6.44/6.45)
+          // komplett ersetzen (LWW über versionMeta).
+          replaceHolidaysForSpace(
+            spaceId,
+            Array.isArray(p.schoolHolidays) ? p.schoolHolidays : [],
+          );
+          replaceConfigsForSpace(
+            spaceId,
+            Array.isArray(p.childScheduleConfigs) ? p.childScheduleConfigs : [],
+          );
           return;
         }
       } catch { /* ignore */ }
@@ -10074,6 +10085,10 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                           createdBy: identity.aregolandId,
                         });
                       }
+                      // Aufgabe 218c: Ferien liegen in eigenem Storage (nicht im
+                      // Space-Objekt) — Space-Version anstoßen, damit der Vollsync
+                      // die Ferien an Eltern/Kinder verteilt (wie Stundenplan 214b).
+                      updateSpace(selectedSpace);
                       setShowHolidayForm(false);
                     };
 
@@ -10168,7 +10183,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                                   {editingHoliday && (
                                     <Button
                                       size="sm"
-                                      onClick={() => { deleteHoliday(editingHoliday.id); setShowHolidayForm(false); }}
+                                      onClick={() => { deleteHoliday(editingHoliday.id); updateSpace(selectedSpace); setShowHolidayForm(false); }}
                                       className="bg-red-600/20 text-red-400 hover:bg-red-600/30 focus-visible:ring-red-500 text-xs font-medium"
                                       aria-label={t('common.delete')}
                                     >
@@ -10233,6 +10248,10 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                           updatedBy: identity.aregolandId,
                         });
                       }
+                      // Aufgabe 218c: Kind-Konfigs liegen in eigenem Storage —
+                      // Space-Version anstoßen, damit der Vollsync sie auf andere
+                      // Eltern-Geräte verteilt (wie Stundenplan 214b).
+                      updateSpace(selectedSpace);
                       setShowChildScheduleModal(false);
                     };
 

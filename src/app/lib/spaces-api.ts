@@ -529,6 +529,16 @@ export interface SpaceSyncPayload {
   // Mitglied sah den Stundenplan. Voll-Ersetzung beim Empfänger über
   // `replaceTimetableForSpace` (LWW über `versionMeta` wie `taskTemplates`).
   timetableEntries?: import('@/app/types').TimetableEntry[];
+  // Aufgabe 218c: Ferien/Schließtage (6.44) eines Hauses mitschicken. Vorher
+  // lagen sie nur im localStorage des Moderators — Eltern/Kinder sahen das
+  // „Schulfrei"-Banner nie und bekamen an echten Ferientagen fälschlich den
+  // normalen Stundenplan. Voll-Ersetzung beim Empfänger über
+  // `replaceHolidaysForSpace` (LWW über `versionMeta` wie `timetableEntries`).
+  schoolHolidays?: import('@/app/types').SchoolHoliday[];
+  // Aufgabe 218c: Kind-Konfigs (OGS/Hort/Bus, 6.43/6.45) eines Hauses. Vorher
+  // nur lokal — auf Eltern-Zweitgeräten unsichtbar. Voll-Ersetzung über
+  // `replaceConfigsForSpace`.
+  childScheduleConfigs?: import('@/app/types').ChildScheduleConfig[];
 }
 
 // 1176: Soft-Block kann ein Sync verweigern — diese Detail-Info bleibt erhalten,

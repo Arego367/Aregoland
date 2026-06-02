@@ -9,6 +9,7 @@ import { Home, School, Heart, Briefcase, Landmark, Globe, Wrench } from "lucide-
 import type { FskLevel } from "@/app/auth/fsk";
 import { loadRoomTasks } from "@/app/lib/room-tasks";
 import { getEntriesBySpace } from "@/app/lib/timetable";
+import { getHolidaysBySpace, getConfigsBySpace } from "@/app/lib/school-schedule";
 import { getAbsencesBySpace } from "@/app/lib/member-absence";
 import { loadCustomEmojis } from "@/app/lib/space-custom-emojis";
 import { loadTemplatesForSpace } from "@/app/lib/room-task-templates";
@@ -641,6 +642,12 @@ export function buildSyncPayload(space: Space): SpaceSyncPayload {
     // die eintragende Lehrkraft den Plan. Voll-Ersetzung beim Empfänger über
     // `replaceTimetableForSpace` (LWW über `versionMeta` wie `taskTemplates`).
     timetableEntries: getEntriesBySpace(space.id),
+    // Aufgabe 218c: Ferien/Schließtage + Kind-Konfigs (6.43/6.44/6.45)
+    // mitschicken, sonst sieht nur der eintragende Moderator sie. Voll-
+    // Ersetzung beim Empfänger über `replaceHolidaysForSpace` /
+    // `replaceConfigsForSpace` (LWW über `versionMeta` wie timetableEntries).
+    schoolHolidays: getHolidaysBySpace(space.id),
+    childScheduleConfigs: getConfigsBySpace(space.id),
     // Aufgabe 1173a: Erbfolge-Felder mitschicken.
     founderLastSeen: space.founderLastSeen,
     heirOrder: space.heirOrder ?? [],
