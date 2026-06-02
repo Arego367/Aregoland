@@ -5574,10 +5574,16 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
               });
 
               // Aktivitäts-Infos berechnen
-              const newsCount = (selectedSpace.posts ?? []).length;
-              const lastNewsTime = (selectedSpace.posts ?? []).sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())[0]?.createdAt;
-              const chatUnread = (selectedSpace.channels ?? []).reduce((sum, ch) => sum + (ch.unreadCount ?? 0), 0);
-              const lastChatTime = (selectedSpace.channels ?? []).filter(ch => ch.lastMessageTime).sort((a, b) => new Date(b.lastMessageTime!).getTime() - new Date(a.lastMessageTime!).getTime())[0]?.lastMessageTime;
+              // 6.62: Übersicht-Zähler nutzen dieselbe gast-gefilterte Basis wie
+              // die Tab-Inhalte (canSeeContent/canSeeChannel). Sonst verraten sie
+              // einem Gast Existenz/Aktivität nicht-öffentlicher Inhalte (Doku
+              // 6 Haus.md:294). Tasks werden weiter unten separat gefiltert.
+              const visiblePosts = (selectedSpace.posts ?? []).filter(p => canSeeContent(myRole, p));
+              const visibleChannels = (selectedSpace.channels ?? []).filter(ch => canSeeChannel(myRole, ch));
+              const newsCount = visiblePosts.length;
+              const lastNewsTime = [...visiblePosts].sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())[0]?.createdAt;
+              const chatUnread = visibleChannels.reduce((sum, ch) => sum + (ch.unreadCount ?? 0), 0);
+              const lastChatTime = visibleChannels.filter(ch => ch.lastMessageTime).sort((a, b) => new Date(b.lastMessageTime!).getTime() - new Date(a.lastMessageTime!).getTime())[0]?.lastMessageTime;
 
               const timeAgo = (iso: string | undefined) => {
                 if (!iso) return "";
@@ -5599,11 +5605,15 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                 },
                 chats: {
                   icon: MessageCircle, color: "text-blue-400", gradient: "from-blue-600 to-cyan-500",
-                  label: t('spaces.tab_chats'), desc: `${(selectedSpace.channels ?? []).length} Kanäle`,
+                  label: t('spaces.tab_chats'), desc: `${visibleChannels.length} Kanäle`,
                   activity: lastChatTime ? `${timeAgo(lastChatTime)}${chatUnread > 0 ? ` · ${chatUnread} neu` : ""}` : undefined,
                 },
                 tasks: (() => {
-                  const allTasks = loadRoomTasks(selectedSpace.id);
+                  // 6.62: Gäste sehen nur öffentliche Aufgaben (gespiegelt aus
+                  // RoomTaskManagerSection.sortedTasks), sonst verrät der Zähler
+                  // die echte Gesamt-/Offen-Zahl inkl. nicht-öffentlicher Tasks.
+                  const rawTasks = loadRoomTasks(selectedSpace.id);
+                  const allTasks = myRole === "guest" ? rawTasks.filter(rt => rt.public === true) : rawTasks;
                   const openTasks = allTasks.filter(rt => rt.status === "open" || rt.status === "in_progress").length;
                   return {
                     icon: ListChecks, color: "text-teal-400", gradient: "from-teal-600 to-cyan-500",
@@ -5614,7 +5624,8 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                   };
                 })(),
                 events: (() => {
-                  const eventPosts = (selectedSpace.posts ?? []).filter(p => p.badge === "event" && p.eventDate);
+                  // 6.62: dieselbe gast-gefilterte Basis wie der Events-Tab (canSeeContent).
+                  const eventPosts = visiblePosts.filter(p => p.badge === "event" && p.eventDate);
                   const today = new Date().toISOString().slice(0, 10);
                   const upcomingEvents = eventPosts.filter(p => (p.eventDate ?? "") >= today).length;
                   return {
@@ -5722,7 +5733,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                     {selectedSpace.description && <p className="text-sm text-gray-300 mb-2">{selectedSpace.description}</p>}
                     <div className="flex items-center gap-3 text-xs text-gray-500">
                       <span className="flex items-center gap-1"><Users size={12}  aria-hidden="true" /> {selectedSpace.members.length} {t('spaces.members')}</span>
-                      <span className="flex items-center gap-1"><MessageCircle size={12}  aria-hidden="true" /> {(selectedSpace.channels ?? []).length} Kanäle</span>
+                      <span className="flex items-center gap-1"><MessageCircle size={12}  aria-hidden="true" /> {visibleChannels.length} Kanäle</span>
                       {(selectedSpace.tags ?? []).length > 0 && <span className="flex items-center gap-1"><Tag size={12}  aria-hidden="true" /> {selectedSpace.tags!.slice(0, 2).join(", ")}</span>}
                     </div>
                   </div>
