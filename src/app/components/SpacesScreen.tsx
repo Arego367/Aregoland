@@ -2306,7 +2306,13 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     };
     updateSpace(updated);
     onShowToast?.(t('spaces.organigram.editMode.memberAddedToast'), 'info');
-  }, [selectedSpace, t, onShowToast]);
+    // 187l: dem freigeschalteten Mitglied direkt syncen, damit es sofort die
+    // „Du siehst jetzt den Raum X"-Benachrichtigung bekommt (Empfänger-Erkennung
+    // in use-inbox-listener). Die Rollen-Pfade syncen schon direkt; hier fehlte es.
+    if (memberId !== identity?.aregolandId) {
+      sendSpaceSync(memberId, buildSyncPayload(updated, memberId)).catch(() => {});
+    }
+  }, [selectedSpace, t, onShowToast, identity]);
 
   const handleOrgDragStart = useCallback((event: DragStartEvent) => {
     const id = String(event.active.id);

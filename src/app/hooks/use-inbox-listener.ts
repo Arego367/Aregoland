@@ -30,6 +30,7 @@ import { getEntriesBySpace as getTimetableEntriesBySpace, replaceTimetableForSpa
 import { getHolidaysBySpace, getConfigsBySpace, replaceHolidaysForSpace, replaceConfigsForSpace } from "@/app/lib/school-schedule";
 import { notifyCancellation } from "@/app/lib/reminder-scheduler";
 import { buildSyncPayload, mergeSpacePosts, mergeSpaceMembers, canSeeContent, DEFAULT_INACTIVITY_SUCCESSION_DAYS, ALL_FEATURES_ON, normalizeFeatures, memberHasRole } from "@/app/lib/spaces-domain";
+import { computeAccessChangeNotices } from "@/app/lib/space-access-notify";
 import { getCurrentHeirAtIndex } from "@/app/lib/space-heirs";
 import { handleBookingRelay } from "@/app/lib/booking-sync";
 import { SpaceVersionStore } from "@/app/lib/gossip";
@@ -1203,6 +1204,37 @@ export function useInboxListener(args: InboxListenerArgs) {
                 }
               }
             } catch { /* ignore */ }
+
+            // 187l: Rollen-/Sichtbarkeits-Änderung — die BETROFFENE Person (= ich,
+            // der Empfänger dieses Sync) sofort benachrichtigen. Vorher bekam nur
+            // der Einstellende einen Hinweis; die freigeschaltete/zugewiesene Person
+            // erfuhr nichts. Erkennung über den Vorher/Nachher-Vergleich (gleiches
+            // Muster wie die Erbfolge-/Meldungs-/Termin-Hinweise oben), gekapselt in
+            // computeAccessChangeNotices. Leeres Ergebnis beim Erst-Sync (kein alter
+            // Stand). Sichtbarer In-App-Toast (nicht nur Ton → EAA: Hinweis bleibt
+            // visuell auf jedem Screen) plus optionale Browser-Notification.
+            try {
+              if (identity?.aregolandId) {
+                const notices = computeAccessChangeNotices(existing[idx], mergedSpace, identity.aregolandId);
+                if (notices.length > 0) {
+                  const spaceName = mergedSpace.name || 'Aregoland';
+                  const head = notices.length === 1 ? notices[0] : `${notices[0]} (+${notices.length - 1} weitere)`;
+                  setToast({
+                    text: `${spaceName}: ${head}`,
+                    type: 'info',
+                    onClick: () => {
+                      setSpaceDeepLink({ spaceId: mergedSpace.id, tab: 'myRooms' });
+                      setCurrentScreen('spaces');
+                      setToast(null);
+                    },
+                  });
+                  if (typeof Notification !== 'undefined' && Notification.permission === 'granted') {
+                    new Notification(spaceName, { body: notices.join('\n'), tag: `space-access-${mergedSpace.id}` });
+                  }
+                }
+              }
+            } catch { /* ignore */ }
+
             if (idx >= 0) {
               existing[idx] = mergedSpace;
             } else {
