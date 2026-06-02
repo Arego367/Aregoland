@@ -130,6 +130,9 @@ export function addRoomTask(spaceId: string, input: RoomTaskInput): RoomTask {
     updatedAt: now,
     public: input.public ?? false,
     recurrence: input.recurrence,
+    // 6.34e: Serien-Anker = dueDate beim Anlegen. Bleibt fix, während das
+    // dueDate beim Erledigen wandert — so zählt COUNT ab dem echten Start.
+    recurrenceStart: input.recurrence && input.dueDate ? input.dueDate : undefined,
     rewardPoints: input.rewardPoints,
   };
   const all = loadRoomTasks(spaceId);
@@ -161,7 +164,12 @@ export function completeRoomTaskOccurrence(
   const hasReward = (current.rewardPoints ?? 0) > 0;
 
   if (current.recurrence && current.dueDate) {
-    const next = nextOccurrenceAfter(current.dueDate, current.recurrence, current.dueDate);
+    // 6.34e: Anker ist der ORIGINAL-Serienstart, nicht das (wandernde) dueDate.
+    // Sonst zählt expandRecurrence COUNT bei jedem Erledigen vom neuen dueDate
+    // neu und die Serie liefe endlos. Bestand ohne Anker → Fallback dueDate
+    // (für COUNT-lose Serien deckungsgleich).
+    const anchor = current.recurrenceStart ?? current.dueDate;
+    const next = nextOccurrenceAfter(anchor, current.recurrence, current.dueDate);
     if (next) {
       // 6.34a: Neues Vorkommen — `rewardedAt` zurücksetzen, damit die nächste
       // Instanz wieder Punkte vergeben darf (gewollte Mehrfach-Vergabe pro
@@ -206,11 +214,26 @@ export function updateRoomTask(
   const all = loadRoomTasks(spaceId);
   const idx = all.findIndex((t) => t.id === taskId);
   if (idx < 0) return undefined;
+  const prev = all[idx];
   const merged: RoomTask = {
-    ...all[idx],
+    ...prev,
     ...patch,
     updatedAt: new Date().toISOString(),
   };
+  // 6.34e: Serien-Anker pflegen. Editor-Edits liefern recurrence + dueDate stets
+  // mit; ändert sich eine der beiden (Serie neu definiert) oder fehlt der Anker
+  // noch, wird er auf das aktuelle dueDate gesetzt. Wird recurrence entfernt,
+  // fällt auch der Anker weg. Unveränderte Edits lassen den Original-Anker stehen.
+  if (merged.recurrence && merged.dueDate) {
+    const recurrenceChanged =
+      patch.recurrence !== undefined && patch.recurrence !== prev.recurrence;
+    const dueDateChanged = patch.dueDate !== undefined && patch.dueDate !== prev.dueDate;
+    if (!merged.recurrenceStart || recurrenceChanged || dueDateChanged) {
+      merged.recurrenceStart = merged.dueDate;
+    }
+  } else {
+    merged.recurrenceStart = undefined;
+  }
   all[idx] = merged;
   saveRoomTasks(spaceId, all);
   return merged;

@@ -609,6 +609,16 @@ export interface RoomTask {
    */
   recurrence?: string;
   /**
+   * 6.34e: Original-Serien-Anker (YYYY-MM-DD). Festgehalten beim Setzen von
+   * `recurrence`, wird vom Vorrücken (`completeRoomTaskOccurrence`) NICHT
+   * verändert — nur `dueDate` wandert. `nextOccurrenceAfter` rechnet COUNT/UNTIL
+   * ab diesem stabilen Anker, sonst würde eine COUNT-Serie endlos weiterlaufen
+   * (das wandernde `dueDate` setzt die Zählung sonst bei jedem Erledigen neu).
+   * Fehlt das Feld (Bestand), fällt die Logik auf `dueDate` zurück — für
+   * COUNT-lose Serien deckungsgleich, weil das `dueDate` auf der Serie liegt.
+   */
+  recurrenceStart?: string;
+  /**
    * 1172c: Belohnungs-Punkte. Wenn gesetzt und mindestens ein zugewiesenes
    * Mitglied per {@link isProtectedChildInRoom} als Kind markiert ist, kriegt
    * dieses Kind beim Setzen auf `done` die Punkte gutgeschrieben (siehe
