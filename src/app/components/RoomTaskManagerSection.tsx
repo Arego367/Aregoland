@@ -338,7 +338,9 @@ export default function RoomTaskManagerSection({
         // 1172c: Punkte gutschreiben — nur Kind-Bearbeiter kriegen etwas
         // (siehe `awardRoomTaskCompletion`), Recurrence-Vorrücken zählt für
         // diese Instanz wie ein normales `done`.
-        if (prev?.rewardPoints && prev.rewardPoints > 0 && prev.assignedTo.length > 0) {
+        // 6.34a: `result.awarded` ist false, wenn dieses Vorkommen bereits
+        // einmal Punkte vergeben hat (Reopen-Zyklus) — dann nicht erneut.
+        if (result.awarded && prev?.rewardPoints && prev.assignedTo.length > 0) {
           awardRoomTaskCompletion(spaceId, prev.assignedTo, prev.rewardPoints);
         }
         // Beim Vorrücken auf das nächste Vorkommen ist der alte Nachweis
@@ -452,10 +454,13 @@ export default function RoomTaskManagerSection({
     });
   }, [tasks, viewerRole]);
 
-  const openCount = tasks.filter(
+  // 6.34a: Zähler aus derselben gast-gefilterten Liste wie die Anzeige
+  // berechnen (`sortedTasks`), sonst verrät der Header einem Gast die echte
+  // Gesamt- und Offen-Zahl inklusive nicht-öffentlicher Aufgaben.
+  const openCount = sortedTasks.filter(
     (x) => x.status === "open" || x.status === "in_progress",
   ).length;
-  const totalCount = tasks.length;
+  const totalCount = sortedTasks.length;
 
   return (
     <div className="space-y-3">
@@ -664,7 +669,11 @@ function RoomTaskRow({
       proofVisibility: form.proofVisibility,
       public: form.public,
       recurrence: formRecurrence,
-      rewardPoints: form.rewardPoints > 0 ? Math.max(1, Math.floor(form.rewardPoints)) : undefined,
+      // 6.34a: gleicher Guard wie in `handleCreate` — Punkte nur setzen, wenn
+      // das Belohnungssystem für dieses Haus aktiv ist.
+      rewardPoints: rewardActive && form.rewardPoints > 0
+        ? Math.max(1, Math.floor(form.rewardPoints))
+        : undefined,
     });
   };
 

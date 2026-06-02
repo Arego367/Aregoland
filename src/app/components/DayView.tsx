@@ -683,7 +683,9 @@ export default function DayView({
         const prev = getRoomTask(spaceId, taskId);
         const result = completeRoomTaskOccurrence(spaceId, taskId);
         updated = result?.task;
-        if (prev?.rewardPoints && prev.rewardPoints > 0 && prev.assignedTo.length > 0) {
+        // 6.34a: `result.awarded` ist false beim Reopen-Zyklus (Vorkommen
+        // wurde schon einmal gutgeschrieben) — dann keine Doppel-Vergabe.
+        if (result?.awarded && prev?.rewardPoints && prev.assignedTo.length > 0) {
           awardRoomTaskCompletion(spaceId, prev.assignedTo, prev.rewardPoints);
         }
       } else {

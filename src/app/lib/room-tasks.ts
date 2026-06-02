@@ -152,33 +152,48 @@ export function addRoomTask(spaceId: string, input: RoomTaskInput): RoomTask {
 export function completeRoomTaskOccurrence(
   spaceId: string,
   taskId: string,
-): { task: RoomTask; advanced: boolean } | undefined {
+): { task: RoomTask; advanced: boolean; awarded: boolean } | undefined {
   const all = loadRoomTasks(spaceId);
   const idx = all.findIndex((t) => t.id === taskId);
   if (idx < 0) return undefined;
   const current = all[idx];
   const now = new Date().toISOString();
+  const hasReward = (current.rewardPoints ?? 0) > 0;
 
   if (current.recurrence && current.dueDate) {
     const next = nextOccurrenceAfter(current.dueDate, current.recurrence, current.dueDate);
     if (next) {
+      // 6.34a: Neues Vorkommen — `rewardedAt` zurücksetzen, damit die nächste
+      // Instanz wieder Punkte vergeben darf (gewollte Mehrfach-Vergabe pro
+      // Serie). Das gerade erledigte Vorkommen löst einen frischen Award aus.
       const advanced: RoomTask = {
         ...current,
         dueDate: next,
         status: 'open',
         proofAttachment: undefined,
+        rewardedAt: undefined,
         updatedAt: now,
       };
       all[idx] = advanced;
       saveRoomTasks(spaceId, all);
-      return { task: advanced, advanced: true };
+      return { task: advanced, advanced: true, awarded: hasReward };
     }
   }
 
-  const done: RoomTask = { ...current, status: 'done', updatedAt: now };
+  // 6.34a: Punkte nur beim ersten `done` dieses Vorkommens — ein Reopen-Zyklus
+  // (`done` → „Wieder öffnen" → `done`) einer normalen Aufgabe vergibt nicht
+  // erneut. `rewardedAt` merkt sich die bereits erfolgte Gutschrift.
+  const alreadyRewarded = !!current.rewardedAt;
+  const awarded = hasReward && !alreadyRewarded;
+  const done: RoomTask = {
+    ...current,
+    status: 'done',
+    updatedAt: now,
+    rewardedAt: awarded ? now : current.rewardedAt,
+  };
   all[idx] = done;
   saveRoomTasks(spaceId, all);
-  return { task: done, advanced: false };
+  return { task: done, advanced: false, awarded };
 }
 
 export type RoomTaskPatch = Partial<Omit<RoomTask, 'id' | 'spaceId' | 'createdBy' | 'createdAt'>>;

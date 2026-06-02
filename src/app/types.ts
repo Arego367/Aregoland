@@ -617,6 +617,15 @@ export interface RoomTask {
    * Template `family` oder mindestens einem markierten Kind.
    */
   rewardPoints?: number;
+  /**
+   * 6.34a: ISO-Zeitstempel, wann für das *aktuelle* Vorkommen Punkte
+   * gutgeschrieben wurden. Verhindert Doppel-Vergabe beim Reopen-Zyklus
+   * (`done` → „Wieder öffnen" → `done`) einer normalen Aufgabe. Bei
+   * wiederkehrenden Aufgaben wird das Feld beim Vorrücken auf das nächste
+   * Vorkommen zurückgesetzt, sodass jede Instanz genau einmal Punkte vergibt.
+   * Gesetzt/ausgewertet in `completeRoomTaskOccurrence`.
+   */
+  rewardedAt?: string;
 }
 
 /**
