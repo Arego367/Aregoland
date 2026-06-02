@@ -28,6 +28,7 @@ import {
   bootstrapGroup,
   commitAddMembers,
   hasGroupForSpace,
+  listGroupMemberIdentities,
 } from './group-manager';
 import {
   deliverWelcomeToDevice,
@@ -179,15 +180,42 @@ export async function runMlsBootstrap(args: {
 
   // 4) Add-Commit über alle gesammelten Geräte erzeugen, Welcome + Commit
   //    schicken.
+  const { newEpoch } = await commitAddsAndFanout({
+    myAregolandId: args.myAregolandId,
+    deviceId: args.deviceId,
+    spaceId: args.spaceId,
+    adds,
+  });
+
+  return {
+    triggered: true,
+    reason: 'bootstrap_with_members',
+    addedDevices: adds.length,
+    newEpoch,
+  };
+}
+
+/** Gemeinsamer Add-Pfad für Bootstrap (340a) und Mitgliedschafts-Abgleich
+ *  (340c): erzeugt EINEN Add-Commit über alle übergebenen Geräte-KeyPackages,
+ *  fanout-et das Welcome an jedes neue Gerät (eigene libsignal-Session) und
+ *  broadcastet den Commit an die bestehenden Mitglieder. `adds` darf nicht
+ *  leer sein — sonst würde commitAddMembers einen reinen Update-Commit
+ *  (Keyschedule-Rotation) ohne Welcome erzeugen. */
+async function commitAddsAndFanout(args: {
+  myAregolandId: string;
+  deviceId: number;
+  spaceId: string;
+  adds: Array<{ aregolandId: string; encodedPublic: string }>;
+}): Promise<{ newEpoch: number }> {
   const { welcomeBytes, commitBytes, newEpoch } = await commitAddMembers({
     spaceId: args.spaceId,
     deviceId: args.deviceId,
-    addKeyPackages: adds.map(a => a.encodedPublic),
+    addKeyPackages: args.adds.map(a => a.encodedPublic),
   });
 
   if (welcomeBytes) {
     const welcomeBase64 = bytesToBase64(welcomeBytes);
-    for (const add of adds) {
+    for (const add of args.adds) {
       const inner: MlsWelcomeInner = {
         v: 1,
         spaceId: args.spaceId,
@@ -219,12 +247,71 @@ export async function runMlsBootstrap(args: {
     }),
   });
 
-  return {
-    triggered: true,
-    reason: 'bootstrap_with_members',
-    addedDevices: adds.length,
-    newEpoch,
-  };
+  return { newEpoch };
+}
+
+/** Ergebnis eines Mitgliedschafts-Abgleichs (Aufgabe 340c). */
+export interface MlsReconcileResult {
+  triggered: boolean;
+  reason: string;
+  addedDevices?: number;
+  newEpoch?: number;
+}
+
+/** Aufgabe 340c — spät hinzukommendes Gerät nachträglich in eine bestehende
+ *  MLS-Gruppe aufnehmen. Verbindet sich ein Mitglied mit einem weiteren Gerät
+ *  (addThisDeviceToEudi), entsteht eine NEUE aregolandId unter demselben
+ *  eudi_hash; `space.members` ändert sich dabei nicht (ein Mitglieds-Eintrag
+ *  pro Konto). Das neue Gerät kann sich nicht selbst in die Gruppe committen —
+ *  das kann nur ein bestehendes Mitglied, das den Group-State hält. Darum
+ *  gleicht der Gründer (Single-Writer wie beim Switch) periodisch ab:
+ *
+ *    Soll-Geräte = resolveAccountDevices(alle Mitglieder)   (Konto→Geräte, 340a)
+ *    Ist-Geräte  = aktuelle Group-Leaves
+ *    fehlend     = Soll − Ist − ich selbst
+ *
+ *  Für jedes fehlende Gerät mit veröffentlichtem KeyPackage wird via Fanout
+ *  (Schritt A: commitAddMembers + Welcome + Commit-Broadcast) nachgezogen. Wer
+ *  noch kein KeyPackage hat, kommt im nächsten Tick. Voraussetzung: dieses
+ *  Gerät hält bereits den lokalen Group-State (`hasGroupForSpace`). */
+export async function reconcileMlsMembership(args: {
+  myAregolandId: string;
+  deviceId: number;
+  spaceId: string;
+  memberAregolandIds: string[];
+}): Promise<MlsReconcileResult> {
+  if (!(await hasGroupForSpace(args.spaceId, args.deviceId))) {
+    return { triggered: false, reason: 'no_local_group' };
+  }
+
+  const allDeviceIds = await resolveAccountDevices(args.memberAregolandIds);
+  const currentLeaves = new Set(await listGroupMemberIdentities(args.spaceId, args.deviceId));
+  const missing = allDeviceIds.filter(id => id !== args.myAregolandId && !currentLeaves.has(id));
+  if (missing.length === 0) {
+    return { triggered: false, reason: 'already_consistent' };
+  }
+
+  const adds: Array<{ aregolandId: string; encodedPublic: string }> = [];
+  for (const memberId of missing) {
+    try {
+      const encodedPublic = await fetchKeyPackageForUser(memberId);
+      if (encodedPublic) adds.push({ aregolandId: memberId, encodedPublic });
+    } catch {
+      /* Gerät hat kein Bundle — überspringen, kommt im nächsten Tick */
+    }
+  }
+  if (adds.length === 0) {
+    return { triggered: false, reason: 'no_keypackages' };
+  }
+
+  const { newEpoch } = await commitAddsAndFanout({
+    myAregolandId: args.myAregolandId,
+    deviceId: args.deviceId,
+    spaceId: args.spaceId,
+    adds,
+  });
+
+  return { triggered: true, reason: 'devices_added', addedDevices: adds.length, newEpoch };
 }
 
 export type { GeneratedKeyPackage };
@@ -260,5 +347,31 @@ export async function runMlsBootstrapForSpace(args: {
     spaceId: args.space.id,
     memberAregolandIds: args.space.members.map(m => m.aregolandId),
     publicKeyJwk: args.identity.publicKeyJwk,
+  });
+}
+
+/**
+ * SpacesScreen-Helper (Aufgabe 340c): gleicht für einen bereits auf MLS
+ * laufenden Raum die Group-Mitgliedschaft mit den tatsächlichen Geräte-Konten
+ * ab und zieht spät hinzugekommene Geräte nach. Läuft nur auf dem
+ * Gründer-Hauptgerät (Single-Writer wie der Switch selbst) und nur, wenn der
+ * Raum schon auf MLS gewechselt ist. Anders als der Bootstrap braucht der
+ * Abgleich keinen identityKey/signingKey — er committet nur Adds auf dem schon
+ * vorhandenen lokalen Group-State, er publiziert keine eigenen KeyPackages.
+ */
+export async function reconcileMlsMembershipForSpace(args: {
+  space: SpaceLike & { id: string; founderId?: string; members: { aregolandId: string }[] };
+  identity: UserIdentity;
+}): Promise<MlsReconcileResult> {
+  if (!args.identity.isMainDevice) return { triggered: false, reason: 'not_main_device' };
+  if (args.space.founderId !== args.identity.aregolandId) return { triggered: false, reason: 'not_founder' };
+  if (args.space.encryptionProtocol !== 'mls') return { triggered: false, reason: 'not_mls' };
+  const signal = await import('@/app/lib/signal');
+  const { registrationId } = await signal.initializeSignal();
+  return reconcileMlsMembership({
+    myAregolandId: args.identity.aregolandId,
+    deviceId: registrationId,
+    spaceId: args.space.id,
+    memberAregolandIds: args.space.members.map(m => m.aregolandId),
   });
 }

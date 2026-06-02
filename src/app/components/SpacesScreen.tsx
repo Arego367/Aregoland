@@ -97,6 +97,7 @@ import {
 } from "@/app/lib/sender-key-distribution";
 import {
   runMlsBootstrapForSpace,
+  reconcileMlsMembershipForSpace,
   getActiveEncryptionMode,
   getMlsDeviceId,
 } from "@/app/lib/mls";
@@ -3047,6 +3048,34 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
         console.warn('[mls/1216] runMlsBootstrapForSpace fehlgeschlagen', err);
       });
     }
+  }, [identity, spaces]);
+
+  // 340c: Spät hinzukommende Geräte eines Mitglieds nachträglich in die
+  // bestehende MLS-Gruppe aufnehmen. Verbindet ein Mitglied ein Zweitgerät
+  // (addThisDeviceToEudi), bleibt `space.members` unverändert (gleiches Konto,
+  // ein Mitglieds-Eintrag) — der Gründer erfährt davon nur über die
+  // Konto→Geräte-Auflösung. Darum periodisch (und bei jeder Spaces-Änderung)
+  // für die eigenen, schon auf MLS laufenden Räume abgleichen. Läuft nur auf
+  // dem Gründer-Hauptgerät (Single-Writer wie der Switch); der Abgleich selbst
+  // ist ein No-Op, wenn keine Geräte fehlen.
+  useEffect(() => {
+    if (!identity?.isMainDevice) return;
+    let cancelled = false;
+    const reconcile = () => {
+      for (const space of spaces) {
+        if (space.founderId !== identity.aregolandId) continue;
+        if (space.encryptionProtocol !== 'mls') continue;
+        reconcileMlsMembershipForSpace({ space, identity }).then(result => {
+          if (cancelled || !result.triggered) return;
+          console.info('[mls/340c] Geräte nachgezogen', space.id, result.addedDevices);
+        }).catch(err => {
+          console.warn('[mls/340c] reconcileMlsMembershipForSpace fehlgeschlagen', err);
+        });
+      }
+    };
+    reconcile();
+    const handle = window.setInterval(reconcile, 3 * 60 * 1000);
+    return () => { cancelled = true; clearInterval(handle); };
   }, [identity, spaces]);
 
   // ── Space-Meta WebSocket (Version-Sync, unabhängig vom Chat-Channel) ──

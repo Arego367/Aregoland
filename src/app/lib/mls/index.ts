@@ -87,6 +87,9 @@ export {
   runMlsBootstrap,
   type MlsSwitchResult,
   runMlsBootstrapForSpace,
+  reconcileMlsMembership,
+  reconcileMlsMembershipForSpace,
+  type MlsReconcileResult,
 } from './auto-switch';
 
 export {

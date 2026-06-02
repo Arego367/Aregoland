@@ -375,6 +375,29 @@ export async function getLocalKeyPackage(spaceId: string, deviceId: number): Pro
   return rec.encodedKeyPackage;
 }
 
+/** Listet die aregolandIds aller aktuellen Group-Leaves (Aufgabe 340c).
+ *  Jedes Leaf trägt ein `basic`-Credential, dessen Identity-Bytes die
+ *  Geräte-aregolandId sind (siehe key-package.ts: generateKeyPackageBatch).
+ *  Damit kann der Mitgliedschafts-Abgleich feststellen, welche Geräte-Konten
+ *  schon in der Gruppe sind und welche (z.B. ein spät verbundenes Zweitgerät)
+ *  noch fehlen. Liefert `[]`, wenn dieses Gerät keinen lokalen State hat. */
+export async function listGroupMemberIdentities(spaceId: string, deviceId: number): Promise<string[]> {
+  const loaded = await loadState({ spaceId, deviceId });
+  if (!loaded) return [];
+  const tree = loaded.state.ratchetTree;
+  if (!Array.isArray(tree)) return [];
+  const dec = new TextDecoder();
+  const ids: string[] = [];
+  for (const node of tree) {
+    if (!node || typeof node !== 'object' || !('leaf' in (node as object))) continue;
+    const cred = (node as { leaf?: { credential?: { credentialType?: string; identity?: Uint8Array } } }).leaf?.credential;
+    if (cred?.credentialType === 'basic' && cred.identity) {
+      try { ids.push(dec.decode(cred.identity)); } catch { /* korruptes Leaf — überspringen */ }
+    }
+  }
+  return ids;
+}
+
 function decodePrivate(encoded: string): { initPrivateKey: Uint8Array; hpkePrivateKey: Uint8Array; signaturePrivateKey: Uint8Array } {
   const desc = JSON.parse(atob(encoded)) as { initPrivateKey: string; hpkePrivateKey: string; signaturePrivateKey: string };
   return {
