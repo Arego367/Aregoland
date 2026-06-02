@@ -22,9 +22,6 @@ export interface MlsWelcomeInner {
   /** Wire-Form `mls_key_package` des eigenen Leafs (Base64). Damit weiß der
    *  Empfänger, welches PrivateKeyPackage er aus seinem Bag konsumieren muss. */
   ownKeyPackage: string;
-  /** TLS-Encoded RatchetTree (Base64). Wird mitgeschickt, damit der Joiner
-   *  ohne Server-Extra-Endpoint die volle Group rekonstruieren kann. */
-  ratchetTree: string;
   /** Group-Epoch zum Zeitpunkt des Welcomes (für Diagnose). */
   epoch: number;
 }

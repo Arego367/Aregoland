@@ -82,9 +82,15 @@ const decodedBobKp = decodeMlsMessage(bobKpWire, 0)[0];
 expect('KeyPackage-Wire-Form: mls_key_package', decodedBobKp.wireformat, 'mls_key_package');
 
 // ── 3) Add-Member-Commit fuer Bob ─────────────────────────────────────────────
+// ratchetTreeExtension: true → der oeffentliche RatchetTree reist als
+// GroupInfo-Extension IM Welcome mit. So testet der Smoke-Test den echten
+// Wire-Pfad: der Joiner bekommt KEINEN In-Memory-Tree, nur das Welcome.
 const commitForBob = await createCommit(
   { state: aliceGroup, cipherSuite: impl },
-  { extraProposals: [{ proposalType: 'add', add: { keyPackage: decodedBobKp.keyPackage } }] },
+  {
+    extraProposals: [{ proposalType: 'add', add: { keyPackage: decodedBobKp.keyPackage } }],
+    ratchetTreeExtension: true,
+  },
 );
 aliceGroup = commitForBob.newState;
 expect('Add-Commit: Epoch ist gestiegen', String(aliceGroup.groupContext.epoch), '1');
@@ -101,13 +107,14 @@ const welcomeBytes = encodeMlsMessage({
 });
 const decodedWelcome = decodeMlsMessage(welcomeBytes, 0)[0];
 expect('Welcome-Wire-Form: mls_welcome', decodedWelcome.wireformat, 'mls_welcome');
+// Kein Tree-Parameter: joinGroup zieht den RatchetTree aus der Welcome-
+// Extension. Schluege fehl, wenn das Welcome ihn nicht traegt.
 let bobGroup = await joinGroup(
   decodedWelcome.welcome,
   bob.publicPackage,
   bob.privatePackage,
   emptyPskIndex,
   impl,
-  aliceGroup.ratchetTree,
 );
 expect('Bob nach Join in Alices Epoch', String(bobGroup.groupContext.epoch), String(aliceGroup.groupContext.epoch));
 
@@ -156,6 +163,7 @@ const commitForClara = await createCommit(
   {
     extraProposals: [{ proposalType: 'add', add: { keyPackage: decodedClaraKp.keyPackage } }],
     wireAsPublicMessage: true,
+    ratchetTreeExtension: true,
   },
 );
 aliceGroup = commitForClara.newState;
@@ -173,7 +181,6 @@ let claraGroup = await joinGroup(
   clara.privatePackage,
   emptyPskIndex,
   impl,
-  aliceGroup.ratchetTree,
 );
 expect('Clara nach Join in Alices Epoch', String(claraGroup.groupContext.epoch), String(aliceGroup.groupContext.epoch));
 

@@ -161,8 +161,6 @@ export async function joinFromWelcome(args: {
   welcome: string;
   /** Eigene KeyPackage-Wire-Form (Base64) — vom Welcome-Inner mitgeschickt. */
   ownKeyPackage: string;
-  /** TLS-Encoded RatchetTree (Base64). */
-  ratchetTree: string;
 }): Promise<BootstrapResult> {
   const { mls, impl } = await ciphersuite();
   const privEncoded = takePrivatePackage(args.ownKeyPackage);
@@ -179,32 +177,17 @@ export async function joinFromWelcome(args: {
   if (!wMsg || wMsg.wireformat !== 'mls_welcome') {
     throw new Error('mls/group-manager: welcome-Bytes haben falsches Wire-Format');
   }
-  // RatchetTree-Bytes via TLS-Decoder dekodieren — ts-mls exportiert keinen
-  // direkten ratchetTreeDecoder, wir nutzen die GroupState-Routine
-  // implizit über die zweite joinGroup-Variante mit Tree-Parameter.
-  // Der Joiner braucht den Tree explizit, weil ts-mls' Welcome-Pfad ihn nicht
-  // immer aus dem Welcome ableiten kann (Foundation 1215 hat das im
-  // Smoke-Test bewusst so getestet).
-  let ratchetTree: ClientState['ratchetTree'] | undefined;
-  try {
-    const treeBytes = base64ToBytes(args.ratchetTree);
-    // Pragmatisch: dekodierte Bytes per JSON-Hülle umgehen, falls die
-    // Library kein public exportRatchetTree anbietet. Foundation 1215
-    // schickte den Tree ungenutzt mit; hier rufen wir joinGroup mit
-    // dem Tree als Optional auf — fehlende API ist OK, dann nutzen wir
-    // den ratchetTreeExtension-Pfad (siehe createCommit-Options).
-    void treeBytes;
-    ratchetTree = undefined;
-  } catch {
-    ratchetTree = undefined;
-  }
+  // Der RatchetTree steckt als `ratchet_tree`-Extension im GroupInfo des
+  // Welcome (commitAddMembers committet mit ratchetTreeExtension: true).
+  // joinGroup zieht ihn dort selbst heraus — wir übergeben daher keinen
+  // separaten Tree-Parameter. Wichtig: so wandert nur der öffentliche Tree
+  // über die Leitung, nie der private Gründer-State.
   const state = await mls.joinGroup(
     wMsg.welcome,
     kpMsg.keyPackage,
     decodePrivate(privEncoded),
     mls.emptyPskIndex,
     impl,
-    ratchetTree,
   );
   await persistState({
     spaceId: args.spaceId,
@@ -223,7 +206,7 @@ export async function commitAddMembers(args: {
   spaceId: string;
   deviceId: number;
   addKeyPackages: string[];
-}): Promise<{ welcomeBytes: Uint8Array | null; commitBytes: Uint8Array; newEpoch: number; ratchetTreeBytes: Uint8Array }> {
+}): Promise<{ welcomeBytes: Uint8Array | null; commitBytes: Uint8Array; newEpoch: number }> {
   const { mls, impl } = await ciphersuite();
   const loaded = await loadState({ spaceId: args.spaceId, deviceId: args.deviceId });
   if (!loaded) throw new Error('mls/group-manager: kein lokaler State für commitAddMembers');
@@ -238,9 +221,14 @@ export async function commitAddMembers(args: {
       add: { keyPackage: m.keyPackage },
     });
   }
+  // ratchetTreeExtension: true bettet den ÖFFENTLICHEN RatchetTree als
+  // GroupInfo-Extension ins Welcome ein (RFC 9420 §12.4.3.1). Der Joiner
+  // zieht ihn dort heraus und braucht kein separates Tree-Feld. So wird der
+  // private Gründer-State NIE übertragen (encodeGroupState würde
+  // signaturePrivateKey/keySchedule/secretTree/privatePath mit-leaken).
   const result = await mls.createCommit(
     { state, cipherSuite: impl },
-    { extraProposals: proposals as never },
+    { extraProposals: proposals as never, ratchetTreeExtension: true },
   );
   state = result.newState;
   const commitBytes = mls.encodeMlsMessage(result.commit);
@@ -252,13 +240,6 @@ export async function commitAddMembers(args: {
       version: 'mls10',
     });
   }
-  // RatchetTree mitschicken — ts-mls 1.6 macht die Codierung über die
-  // GroupState-Encoder; wir extrahieren ihn separat über encodeGroupState
-  // und nehmen die Welcome-Joiner-Seite mit Tree-Parameter.
-  const fullStateEncoded = mls.encodeGroupState(state);
-  const ratchetTreeBytes = fullStateEncoded instanceof Uint8Array
-    ? fullStateEncoded
-    : Uint8Array.from(fullStateEncoded as ArrayLike<number>);
   await persistState({
     spaceId: args.spaceId,
     deviceId: args.deviceId,
@@ -269,7 +250,6 @@ export async function commitAddMembers(args: {
     welcomeBytes,
     commitBytes: commitBytes instanceof Uint8Array ? commitBytes : Uint8Array.from(commitBytes as ArrayLike<number>),
     newEpoch: Number(state.groupContext.epoch),
-    ratchetTreeBytes,
   };
 }
 

@@ -136,7 +136,7 @@ export async function runMlsBootstrap(args: {
 
   // 4) Add-Commit über alle gesammelten Geräte erzeugen, Welcome + Commit
   //    schicken.
-  const { welcomeBytes, commitBytes, newEpoch, ratchetTreeBytes } = await commitAddMembers({
+  const { welcomeBytes, commitBytes, newEpoch } = await commitAddMembers({
     spaceId: args.spaceId,
     deviceId: args.deviceId,
     addKeyPackages: adds.map(a => a.encodedPublic),
@@ -144,14 +144,12 @@ export async function runMlsBootstrap(args: {
 
   if (welcomeBytes) {
     const welcomeBase64 = bytesToBase64(welcomeBytes);
-    const ratchetTreeBase64 = bytesToBase64(ratchetTreeBytes);
     for (const add of adds) {
       const inner: MlsWelcomeInner = {
         v: 1,
         spaceId: args.spaceId,
         welcome: welcomeBase64,
         ownKeyPackage: add.encodedPublic,
-        ratchetTree: ratchetTreeBase64,
         epoch: newEpoch,
       };
       try {
