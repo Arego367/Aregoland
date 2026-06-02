@@ -5755,8 +5755,13 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
               const canPost = myRole === "founder" || myRole === "admin" || !!myCustomRole?.permissions.postNews;
               // 1171a: Vorraum-Filter — Gäste sehen nur Posts mit `public: true`.
               const allPosts = (selectedSpace.posts ?? []).filter(p => canSeeContent(myRole, p));
-              const pinned = allPosts.filter(p => p.pinned);
-              const filtered = allPosts.filter(p => !p.pinned && (newsFilter === "all" || p.badge === newsFilter));
+              // 213e (Variante B): Der Typ-Filter wirkt auch auf angepinnte Beiträge.
+              // Anpinnen ist eine Sortier-Eigenschaft (oben), keine Sichtbarkeits-Garantie
+              // gegen einen aktiven Filter. Bei aktivem Filter werden Pins eines anderen Typs
+              // ausgeblendet; ohne Filter erscheinen alle Pins oben.
+              const matchesFilter = (p: typeof allPosts[number]) => newsFilter === "all" || p.badge === newsFilter;
+              const pinned = allPosts.filter(p => p.pinned && matchesFilter(p));
+              const filtered = allPosts.filter(p => !p.pinned && matchesFilter(p));
               const sortedPosts = [...pinned, ...filtered];
 
               // NOTE: The colored bg/text pairs here and in the other semantic indicators of
