@@ -3910,6 +3910,13 @@ const desktopRelays = new Map(); // request_id → live relay-state
 const DESKTOP_QUEUE_TTL_MS = 24 * 60 * 60 * 1000;
 const DESKTOP_RELAY_TTL_MS = 15 * 60 * 1000;
 const DESKTOP_CHUNK_SIZE = 64 * 1024; // 64 KiB raw → ~88 KiB base64 pro WS-Frame
+// Rückstau-Marken für den Relay-Upload (Audit 276b, Punkt 2): überschreitet die
+// WS-Sende-Warteschlange zur PC-App die Hochwasser-Marke, pausieren wir den
+// eingehenden HTTP-Strom, bis sie unter die Tiefwasser-Marke abgeflossen ist.
+// Hält den Server-Arbeitsspeicher pro Upload auf ~HWM begrenzt, statt bei einer
+// langsamen PC-App unbegrenzt zu wachsen.
+const DESKTOP_RELAY_HWM = 8 * 1024 * 1024; // 8 MiB
+const DESKTOP_RELAY_LWM = 2 * 1024 * 1024; // 2 MiB
 const DESKTOP_MAX_QUEUE_PER_OWNER = 50;
 
 function registerDesktopSession(aregolandId, ws) {
@@ -4012,7 +4019,7 @@ function generateCode() {
 
 function cors(res) {
   res.setHeader('Access-Control-Allow-Origin', '*');
-  res.setHeader('Access-Control-Allow-Methods', 'GET, POST, DELETE, OPTIONS');
+  res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, DELETE, OPTIONS');
   res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
 }
 
@@ -9932,8 +9939,9 @@ const server = createServer(async (req, res) => {
   // die (bereits clientseitig verschlüsselten) Bytes an den Server, der sie
   // live als base64-Chunks (`desktop_relay_upload_chunk`) über die Tauri-WS
   // weiterreicht. Keine Server-Persistenz: Chunks gehen direkt aus dem
-  // req-Stream raus, der Server hält nur den aktuellen Chunk-Puffer im
-  // Arbeitsspeicher. Tauri-Seite akkumuliert im Webview-RAM, schreibt am
+  // req-Stream raus. Der Server-Puffer ist durch Rückstau (DESKTOP_RELAY_HWM)
+  // auf wenige MiB begrenzt — ist die PC-App langsamer als der Upload, wird der
+  // HTTP-Strom pausiert. Tauri-Seite akkumuliert im Webview-RAM, schreibt am
   // Ende mit `desktop_write_file` an den lokalen Pfad.
   if (req.method === 'PUT' && req.url.startsWith('/aregoland-desktop/relay/upload')) {
     try {
@@ -10031,6 +10039,27 @@ const server = createServer(async (req, res) => {
             return;
           }
           bytesPiped += slice.length;
+        }
+        // Rückstau: ist die PC-App langsamer als der Upload, staut sich die
+        // WS-Sende-Warteschlange. Über der Hochwasser-Marke pausieren wir den
+        // HTTP-Strom und nehmen ihn erst wieder auf, wenn die Warteschlange
+        // unter die Tiefwasser-Marke abgeflossen ist (Audit 276b, Punkt 2).
+        if (tauri.bufferedAmount > DESKTOP_RELAY_HWM && !req.isPaused()) {
+          req.pause();
+          const drainTimer = setInterval(() => {
+            if (pumpError || req.destroyed) { clearInterval(drainTimer); return; }
+            if (tauri.readyState !== 1) {
+              clearInterval(drainTimer);
+              pumpError = new Error('tauri_disconnected_mid_upload');
+              doneReject(pumpError);
+              req.destroy();
+              return;
+            }
+            if (tauri.bufferedAmount <= DESKTOP_RELAY_LWM) {
+              clearInterval(drainTimer);
+              req.resume();
+            }
+          }, 50);
         }
       });
       req.on('end', () => {
@@ -20435,11 +20464,14 @@ wss.on('connection', (ws, req) => {
     // Tauri-Seite sendet diese Typen während eines Live-Relays. Wir routen
     // sie nach `request_id` direkt an die wartende HTTP-Response-Logik. Jede
     // anderweitige Nachrichten-Verarbeitung wird übersprungen — Relay-
-    // Antworten sind nicht Room-bound.
+    // Antworten sind nicht Room-bound. Härtung (Audit 276b, Punkt 3): die
+    // sendende WS muss die PC-Sitzung des Eigentümers sein (relay.ws === ws) —
+    // die request_id ist zwar eine nicht erratbare UUID, die Gleichheits-Prüfung
+    // schließt aber eine fremde Verbindung als Absender sicher aus.
     if (msg.type === 'desktop_relay_ack' || msg.type === 'desktop_relay_chunk'
         || msg.type === 'desktop_relay_done') {
       const relay = desktopRelays.get(String(msg.request_id || ''));
-      if (relay && typeof relay.onMessage === 'function') {
+      if (relay && relay.ws === ws && typeof relay.onMessage === 'function') {
         try { relay.onMessage(msg); } catch (err) {
           console.error('[Cloud-1227c] relay-onMessage:', err.message);
         }

@@ -170,8 +170,9 @@ export const DEFAULT_STORAGE_PROVIDER = 'aregoland-hetzner';
 // Ordner, den er beim Tauri-Erststart ausgewählt hat — der Aregoland-Server
 // fasst sie nie an. Upload-/Download-URL-Endpoints geben hier einen
 // `tauri-bridge:<storage_key>`-Marker zurück; die Tauri-Frontend-Bridge
-// (window.__TAURI__ vorhanden) fängt diese URL-Form ab und routet die
-// Operation auf die native `@tauri-apps/api/fs`-Schicht.
+// (window.__TAURI__ vorhanden) fängt diese URL-Form ab und ruft die eigenen
+// Rust-Befehle (`desktop_write_file`, `desktop_read_file`, …) über
+// `@tauri-apps/api/core` (`invoke`) auf — kein `@tauri-apps/api/fs`.
 //
 // Web-Browser-Clients ohne Tauri sehen den Marker und liefern eine ehrliche
 // "Datei liegt auf deinem PC — öffne Aregoland-Desktop, um sie zu erreichen"
