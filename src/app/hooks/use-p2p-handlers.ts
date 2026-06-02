@@ -1030,6 +1030,35 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       }
     });
 
-    return () => manager.disconnectAll();
+    // ── Anruf-Push-Routing (350d) ─────────────────────────────────────────────
+    // Der Service Worker meldet einen eingehenden Anruf-Push (_t:'call') bzw. den
+    // Klick auf die „Eingehender Anruf"-Benachrichtigung an die Seite (sw.ts).
+    // Trifft das Wecksignal eine im Hintergrund eingefrorene App, ist der
+    // Signaling-Socket zum Anrufer oft tot — wir ziehen die Verbindung zum
+    // Anruf-Room sofort hoch, damit der eigentliche Anruf-Offer (über unseren
+    // eigenen verschlüsselten P2P-Kanal) ohne Heartbeat-Wartezeit ankommt und das
+    // Klingel-Banner zeigt. Aus dem Push selbst kommt KEIN Inhalt — nur die
+    // Room-ID als Wecksignal (Datenschutz-Bedingung 350a).
+    const onSwMessage = (ev: MessageEvent) => {
+      const data = ev.data;
+      if (!data || typeof data !== 'object') return;
+      if (data.type === 'push-call' && typeof data.room === 'string' && data.room) {
+        manager.ensureFreshConnection(data.room);
+      } else if (
+        data.type === 'notification-click' &&
+        data.payload?.type === 'call' &&
+        typeof data.payload?.room === 'string' &&
+        data.payload.room
+      ) {
+        manager.ensureFreshConnection(data.payload.room);
+      }
+    };
+    const swContainer = typeof navigator !== 'undefined' ? navigator.serviceWorker : undefined;
+    swContainer?.addEventListener('message', onSwMessage);
+
+    return () => {
+      swContainer?.removeEventListener('message', onSwMessage);
+      manager.disconnectAll();
+    };
   }, [manager]);
 }

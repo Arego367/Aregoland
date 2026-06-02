@@ -514,17 +514,35 @@ export class P2PManager {
    * Offene (OPEN) und gerade verbindende (CONNECTING) Sockets bleiben unberührt.
    */
   private reconnectStale() {
-    for (const c of this.conns.values()) {
-      if (c.destroyed) continue;
-      const rs = c.ws?.readyState;
-      if (rs === WebSocket.OPEN || rs === WebSocket.CONNECTING) continue;
-      clearTimeout(c.reconnectTimer);
-      c.reconnectTimer = undefined;
-      c.reconnectAttempts = 0;
-      c.ws = null;
-      this.setStatus(c, 'connecting');
-      this.boot(c);
-    }
+    for (const c of this.conns.values()) this.reconnectConnIfStale(c);
+  }
+
+  /** Toten Signaling-Socket einer einzelnen Verbindung sofort neu aufbauen. */
+  private reconnectConnIfStale(c: Conn) {
+    if (c.destroyed) return;
+    const rs = c.ws?.readyState;
+    if (rs === WebSocket.OPEN || rs === WebSocket.CONNECTING) return;
+    clearTimeout(c.reconnectTimer);
+    c.reconnectTimer = undefined;
+    c.reconnectAttempts = 0;
+    c.ws = null;
+    this.setStatus(c, 'connecting');
+    this.boot(c);
+  }
+
+  /**
+   * Stellt sicher, dass für einen Room eine frische Verbindung steht: legt sie
+   * an, wenn keine existiert, und baut einen toten Signaling-Socket sofort neu
+   * auf (gleiche Logik wie reconnectStale, nur gezielt für einen Room). Genutzt
+   * vom Anruf-Push (350d): trifft das Wecksignal eine im Hintergrund eingefrorene
+   * App, ist der Socket zum Anrufer oft tot — das hier zieht die Verbindung
+   * sofort hoch, damit der eingehende Anruf-Offer ohne Heartbeat-Wartezeit
+   * ankommt und das Klingel-Banner zeigt.
+   */
+  ensureFreshConnection(roomId: string) {
+    const c = this.conns.get(roomId);
+    if (!c) { this.connect(roomId); return; }
+    this.reconnectConnIfStale(c);
   }
 
   // ── Callbacks registrieren ─────────────────────────────────────────────────
