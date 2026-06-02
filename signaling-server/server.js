@@ -2789,19 +2789,61 @@ function findCloudFolder(folderId, ownerId) {
   return folder;
 }
 
-// Top-Ordner zur folderId finden — folgt parent_folder_id bis NULL. Wirft bei
-// Zyklen (defensive Schranke 64 Ebenen — niemand verschachtelt 50 Ebenen, vgl.
-// `10 Wolke.md` 10.5).
+// Maximale Verschachtelungs-Tiefe der Wolke-Ordner (Top-Ebene = 1). Hart
+// erzwungen beim Anlegen (POST) und Verschieben (PATCH) — sowohl Nutzer- als
+// auch Haus-Wolke. Garantiert, dass findTopCloudFolder/findTopSpaceCloudFolder
+// den echten Top-Vorfahr immer innerhalb der Walk-Schranke (= 2× dieser Wert)
+// erreichen und die Provider-Kette korrekt auflösen (vgl. `10 Wolke.md` 10.5).
+const MAX_CLOUD_FOLDER_DEPTH = 32;
+
+// Top-Ordner zur folderId finden — folgt parent_folder_id bis NULL. Schranke
+// (2× MAX_CLOUD_FOLDER_DEPTH) liegt über der erzwungenen Maximal-Tiefe, der
+// Top-Vorfahr ist also immer erreichbar (vgl. `10 Wolke.md` 10.5).
 function findTopCloudFolder(folderId, ownerId) {
   let current = findCloudFolder(folderId, ownerId);
   if (!current) return null;
-  let safety = 64;
+  let safety = MAX_CLOUD_FOLDER_DEPTH * 2;
   while (current.parent_folder_id && safety-- > 0) {
     const parent = findCloudFolder(current.parent_folder_id, ownerId);
     if (!parent) break;
     current = parent;
   }
   return current;
+}
+
+// Tiefe eines Ordners (Top-Ebene = 1) — folgt parent_folder_id hoch.
+function cloudFolderDepth(folderId, ownerId) {
+  let current = findCloudFolder(folderId, ownerId);
+  if (!current) return 0;
+  let depth = 1;
+  let safety = MAX_CLOUD_FOLDER_DEPTH * 2;
+  while (current.parent_folder_id && safety-- > 0) {
+    const parent = findCloudFolder(current.parent_folder_id, ownerId);
+    if (!parent) break;
+    current = parent;
+    depth += 1;
+  }
+  return depth;
+}
+
+// Höhe des Subtrees unter einem Ordner (der Ordner selbst = 1). BFS — für die
+// Tiefen-Prüfung beim Verschieben eines ganzen Teilbaums unter einen neuen Ast.
+function cloudSubtreeHeight(rootFolderId, ownerId) {
+  let maxDepth = 1;
+  const queue = [{ id: String(rootFolderId), depth: 1 }];
+  let safety = 10_000;
+  while (queue.length && safety-- > 0) {
+    const { id, depth } = queue.shift();
+    if (depth > maxDepth) maxDepth = depth;
+    const childRows = db.exec(
+      `SELECT id FROM user_cloud_folders WHERE owner_aregoland_id = ? AND parent_folder_id = ?`,
+      [String(ownerId), String(id)],
+    );
+    if (childRows.length) {
+      for (const [childId] of childRows[0].values) queue.push({ id: String(childId), depth: depth + 1 });
+    }
+  }
+  return maxDepth;
 }
 
 // Storage-Adapter für einen Ordner — folgt der Top-Ordner-Bindung. Seit Sub b
@@ -3032,17 +3074,52 @@ function resolveSpaceCloudAdapterByProvider(spaceId, folderId, provider) {
   return createStorageAdapter(provider, {});
 }
 
-// Top-Ordner-Auflösung für die Haus-Wolke (parent_folder_id null = Top).
+// Top-Ordner-Auflösung für die Haus-Wolke (parent_folder_id null = Top). Walk-
+// Schranke (2× MAX_CLOUD_FOLDER_DEPTH) liegt über der erzwungenen Maximal-Tiefe.
 function findTopSpaceCloudFolder(folderId, spaceId) {
   let current = findSpaceCloudFolder(folderId, spaceId);
   if (!current) return null;
-  let safety = 64;
+  let safety = MAX_CLOUD_FOLDER_DEPTH * 2;
   while (current.parent_folder_id && safety-- > 0) {
     const parent = findSpaceCloudFolder(current.parent_folder_id, spaceId);
     if (!parent) break;
     current = parent;
   }
   return current;
+}
+
+// Tiefe eines Haus-Wolke-Ordners (Top-Ebene = 1) — folgt parent_folder_id hoch.
+function spaceCloudFolderDepth(folderId, spaceId) {
+  let current = findSpaceCloudFolder(folderId, spaceId);
+  if (!current) return 0;
+  let depth = 1;
+  let safety = MAX_CLOUD_FOLDER_DEPTH * 2;
+  while (current.parent_folder_id && safety-- > 0) {
+    const parent = findSpaceCloudFolder(current.parent_folder_id, spaceId);
+    if (!parent) break;
+    current = parent;
+    depth += 1;
+  }
+  return depth;
+}
+
+// Höhe des Subtrees unter einem Haus-Wolke-Ordner (der Ordner selbst = 1). BFS.
+function spaceCloudSubtreeHeight(rootFolderId, spaceId) {
+  let maxDepth = 1;
+  const queue = [{ id: String(rootFolderId), depth: 1 }];
+  let safety = 10_000;
+  while (queue.length && safety-- > 0) {
+    const { id, depth } = queue.shift();
+    if (depth > maxDepth) maxDepth = depth;
+    const childRows = db.exec(
+      `SELECT id FROM space_cloud_folders WHERE owner_space_id = ? AND parent_folder_id = ?`,
+      [String(spaceId), String(id)],
+    );
+    if (childRows.length) {
+      for (const [childId] of childRows[0].values) queue.push({ id: String(childId), depth: depth + 1 });
+    }
+  }
+  return maxDepth;
 }
 
 // Subtree sammeln für kaskadierende Löschung. BFS, gleiches Pattern wie
@@ -8895,6 +8972,11 @@ const server = createServer(async (req, res) => {
           res.end(JSON.stringify({ error: 'parent_folder_not_found' }));
           return;
         }
+        if (cloudFolderDepth(parentFolderId, owner) >= MAX_CLOUD_FOLDER_DEPTH) {
+          res.writeHead(400, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({ error: 'max_depth_exceeded', max_depth: MAX_CLOUD_FOLDER_DEPTH }));
+          return;
+        }
         const top = findTopCloudFolder(parentFolderId, owner);
         if (top) {
           storageProvider = top.storage_provider;
@@ -9161,7 +9243,7 @@ const server = createServer(async (req, res) => {
           }
           // Zyklen verhindern — neuer Eltern-Pfad darf den Ordner selbst nicht enthalten.
           let cursor = newParentFolder;
-          let safety = 64;
+          let safety = MAX_CLOUD_FOLDER_DEPTH * 2;
           while (cursor && cursor.parent_folder_id && safety-- > 0) {
             if (cursor.parent_folder_id === folderId) {
               res.writeHead(400, { 'Content-Type': 'application/json' });
@@ -9169,6 +9251,13 @@ const server = createServer(async (req, res) => {
               return;
             }
             cursor = findCloudFolder(cursor.parent_folder_id, owner);
+          }
+          // Tiefen-Grenze: neues Eltern-Niveau + Höhe des verschobenen Teilbaums
+          // darf MAX_CLOUD_FOLDER_DEPTH nicht überschreiten.
+          if (cloudFolderDepth(newParent, owner) + cloudSubtreeHeight(folderId, owner) > MAX_CLOUD_FOLDER_DEPTH) {
+            res.writeHead(400, { 'Content-Type': 'application/json' });
+            res.end(JSON.stringify({ error: 'max_depth_exceeded', max_depth: MAX_CLOUD_FOLDER_DEPTH }));
+            return;
           }
         }
       }
@@ -12623,6 +12712,11 @@ const server = createServer(async (req, res) => {
           res.end(JSON.stringify({ error: 'parent_folder_not_found' }));
           return;
         }
+        if (spaceCloudFolderDepth(parentFolderId, spaceId) >= MAX_CLOUD_FOLDER_DEPTH) {
+          res.writeHead(400, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({ error: 'max_depth_exceeded', max_depth: MAX_CLOUD_FOLDER_DEPTH }));
+          return;
+        }
       }
       const id = generateSpaceCloudFolderId();
       const nowIso = new Date().toISOString();
@@ -12711,7 +12805,7 @@ const server = createServer(async (req, res) => {
             return;
           }
           let cursor = newParentFolder;
-          let safety = 64;
+          let safety = MAX_CLOUD_FOLDER_DEPTH * 2;
           while (cursor && cursor.parent_folder_id && safety-- > 0) {
             if (cursor.parent_folder_id === folderId) {
               res.writeHead(400, { 'Content-Type': 'application/json' });
@@ -12719,6 +12813,13 @@ const server = createServer(async (req, res) => {
               return;
             }
             cursor = findSpaceCloudFolder(cursor.parent_folder_id, spaceId);
+          }
+          // Tiefen-Grenze: neues Eltern-Niveau + Höhe des verschobenen Teilbaums
+          // darf MAX_CLOUD_FOLDER_DEPTH nicht überschreiten.
+          if (spaceCloudFolderDepth(newParent, spaceId) + spaceCloudSubtreeHeight(folderId, spaceId) > MAX_CLOUD_FOLDER_DEPTH) {
+            res.writeHead(400, { 'Content-Type': 'application/json' });
+            res.end(JSON.stringify({ error: 'max_depth_exceeded', max_depth: MAX_CLOUD_FOLDER_DEPTH }));
+            return;
           }
         }
       }

@@ -80,6 +80,12 @@ import {
   signFile, listFileSignatures, lookupSignerDisplayName, type FileSignature,
 } from '@/app/lib/file-signature-api';
 
+/**
+ * Maximale Verschachtelungs-Tiefe der Haus-Wolke-Ordner (Top-Ebene = 1). Muss
+ * mit MAX_CLOUD_FOLDER_DEPTH im signaling-server (`server.js`) übereinstimmen.
+ */
+const MAX_CLOUD_FOLDER_DEPTH = 32;
+
 interface SpaceCloudTabProps {
   spaceId: string;
   spaceName: string;
@@ -365,11 +371,12 @@ export default function SpaceCloudTab({
       setCreateName('');
       await reload();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'create_failed');
+      const msg = err instanceof Error ? err.message : 'create_failed';
+      setError(msg.includes('max_depth_exceeded') ? t('spaceCloud.maxDepthExceeded', { max: MAX_CLOUD_FOLDER_DEPTH }) : msg);
     } finally {
       setBusy(null);
     }
-  }, [createName, signingKey, actorAregolandId, spaceId, currentParentId, reload]);
+  }, [createName, signingKey, actorAregolandId, spaceId, currentParentId, reload, t]);
 
   // 1226b: Pending Cross-Owner-Adressat — wird gesetzt, BEVOR der File-Input
   // klickt, damit die Datei-Auswahl direkt im Cross-Owner-Pfad landet.
@@ -2024,12 +2031,13 @@ function SpaceMoveDialog({ actorAregolandId, spaceId, spaceName, signingKey, tar
       }
       await onDone();
     } catch (err) {
-      onError(err instanceof Error ? err.message : 'move_failed');
+      const msg = err instanceof Error ? err.message : 'move_failed';
+      onError(msg.includes('max_depth_exceeded') ? t('spaceCloud.maxDepthExceeded', { max: MAX_CLOUD_FOLDER_DEPTH }) : msg);
       onClose();
     } finally {
       setBusy(false);
     }
-  }, [target, signingKey, actorAregolandId, spaceId, currentParentId, onDone, onError, onClose]);
+  }, [target, signingKey, actorAregolandId, spaceId, currentParentId, onDone, onError, onClose, t]);
 
   return (
     <CenteredDialog open onClose={onClose} padding="compact" className="max-h-[80vh] flex flex-col">

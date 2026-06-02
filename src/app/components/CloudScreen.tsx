@@ -87,6 +87,13 @@ interface CloudScreenProps {
   onOpenHelp?: () => void;
 }
 
+/**
+ * Maximale Verschachtelungs-Tiefe der Wolke-Ordner (Top-Ebene = 1). Muss mit
+ * MAX_CLOUD_FOLDER_DEPTH im signaling-server (`server.js`) übereinstimmen — der
+ * Server erzwingt die Grenze, der Client zeigt nur die passende Meldung.
+ */
+const MAX_CLOUD_FOLDER_DEPTH = 32;
+
 interface BreadcrumbEntry {
   id: string | null;
   name: string;
@@ -497,11 +504,12 @@ export default function CloudScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
       setCreateName('');
       await reload();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'create_failed');
+      const msg = err instanceof Error ? err.message : 'create_failed';
+      setError(msg.includes('max_depth_exceeded') ? t('cloud.maxDepthExceeded', { max: MAX_CLOUD_FOLDER_DEPTH }) : msg);
     } finally {
       setBusy(null);
     }
-  }, [createName, signingKey, owner, currentParentId, reload]);
+  }, [createName, signingKey, owner, currentParentId, reload, t]);
 
   const handleUploadClick = useCallback(() => {
     if (!currentParentId) {
@@ -2211,8 +2219,9 @@ interface MoveDialogProps {
 /**
  * Ordner-Picker für die Verschieben-Aktion. Navigiert wie der Haupt-Screen
  * mit Breadcrumb + Liste — der Nutzer drückt unten „Hierher verschieben".
- * Eigener Ordner und seine Nachkommen werden als Ziel ausgeschlossen
- * (Server verhindert Zyklen zusätzlich).
+ * Der zu verschiebende Ordner selbst wird aus der Liste gefiltert; seine
+ * Nachkommen sind damit nicht betretbar und scheiden als Ziel indirekt aus.
+ * Server verhindert Zyklen + Tiefen-Überschreitung zusätzlich.
  */
 function MoveDialog({ owner, signingKey, target, onClose, onDone, onError }: MoveDialogProps) {
   const { t } = useTranslation();
@@ -2240,12 +2249,13 @@ function MoveDialog({ owner, signingKey, target, onClose, onDone, onError }: Mov
       }
       await onDone();
     } catch (err) {
-      onError(err instanceof Error ? err.message : 'move_failed');
+      const msg = err instanceof Error ? err.message : 'move_failed';
+      onError(msg.includes('max_depth_exceeded') ? t('cloud.maxDepthExceeded', { max: MAX_CLOUD_FOLDER_DEPTH }) : msg);
       onClose();
     } finally {
       setBusy(false);
     }
-  }, [target, signingKey, owner, currentParentId, onDone, onError, onClose]);
+  }, [target, signingKey, owner, currentParentId, onDone, onError, onClose, t]);
 
   return (
     <CenteredDialog open onClose={onClose} padding="compact" className="max-h-[80vh] flex flex-col">
