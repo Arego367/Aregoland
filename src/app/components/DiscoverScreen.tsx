@@ -253,12 +253,11 @@ export default function DiscoverScreen({ onBack, onOpenProfile, onOpenQRCode, on
           {/* Categories Grid */}
           <div className="grid grid-cols-1 gap-4">
             {CATEGORIES.map((cat, index) => (
-              <motion.button
+              <motion.div
                 key={cat.id}
                 initial={{ opacity: 0, y: 20 }}
                 animate={{ opacity: 1, y: 0 }}
                 transition={{ delay: index * 0.1 }}
-                whileTap={{ scale: 0.98 }}
                 className="group relative h-28 w-full rounded-2xl overflow-hidden border border-gray-700 shadow-lg"
               >
                 {/* Background Gradient (Privacy-First: no external images) */}
@@ -279,7 +278,7 @@ export default function DiscoverScreen({ onBack, onOpenProfile, onOpenQRCode, on
                 <div className="absolute end-4 top-1/2 -translate-y-1/2 bg-white/10 backdrop-blur-sm p-2 rounded-full opacity-0 group-hover:opacity-100 transition-opacity">
                   <ChevronRight className="rtl-mirror" size={20} aria-hidden="true" />
                 </div>
-              </motion.button>
+              </motion.div>
             ))}
           </div>
 
