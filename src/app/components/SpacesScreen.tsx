@@ -158,6 +158,7 @@ import {
   markReportSeen,
   buildSyncPayload,
   mergeSpacePosts,
+  mergeSpaceMembers,
   memberDisplayName,
   applyOrder,
   saveOrder,
@@ -3103,7 +3104,9 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
             color: p.color ?? existing?.color ?? "from-purple-600 to-fuchsia-500",
             identityRule: p.identityRule ?? "nickname",
             founderId: p.founderId ?? "",
-            members: p.members ?? existing?.members ?? [],
+            // 216b: Mitglieder mergen statt komplett ersetzen — sonst löscht ein
+            // ankommender Sync den eigenen Spitzname/Schalter (6.42).
+            members: mergeSpaceMembers(existing?.members, p.members, identity?.aregolandId),
             // Aufgabe 213b: Posts aus dem Meta-WS-Sync mit-übernehmen (Union),
             // statt nur die lokalen zu behalten.
             posts: mergeSpacePosts(existing?.posts, p.posts),

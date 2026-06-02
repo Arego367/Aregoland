@@ -32,6 +32,9 @@ import {
   type HelperConfig,
 } from "@/app/lib/space-helper";
 import { getRewardBalance, POINTS_PER_STAR } from "@/app/lib/room-tasks";
+import { buildSyncPayload, type Space } from "@/app/lib/spaces-domain";
+import { sendSpaceSync } from "@/app/lib/spaces-api";
+import { SpaceVersionStore } from "@/app/lib/gossip";
 import AppHeader from "../AppHeader";
 import Toggle from "../Toggle";
 import CollapsibleSection from "../CollapsibleSection";
@@ -101,6 +104,23 @@ export default function HausSettingsTab({ onBack, onOpenProfile, onOpenQRCode, o
     );
     saveSpacesLocal(next);
     setSpaces(next);
+    // 216b: Spitzname/useNickname (6.42) an die anderen Mitglieder propagieren.
+    // saveSpacesLocal schreibt nur lokal — ohne Versions-Bump + Sync bliebe die
+    // Identitäts-Wahl auf diesem Gerät hängen. Wie `updateSpace` in SpacesScreen:
+    // Version erhöhen (zuerst, damit der Payload die neue versionMeta trägt) und
+    // einen Voll-Sync per Inbox an alle anderen Mitglieder schicken. Der eigene
+    // Spitzname bleibt beim Empfänger über `mergeSpaceMembers` lokal erhalten.
+    const updatedSpace = next.find(s => s.id === spaceId);
+    if (updatedSpace && myId) {
+      const myRole = updatedSpace.members.find(m => m.aregolandId === myId)?.role ?? "guest";
+      SpaceVersionStore.increment(spaceId, myId, myRole);
+      const payload = buildSyncPayload(updatedSpace as unknown as Space);
+      for (const m of updatedSpace.members) {
+        if (m.aregolandId !== myId) {
+          sendSpaceSync(m.aregolandId, payload).catch(() => {});
+        }
+      }
+    }
   }, [myId]);
 
   return (

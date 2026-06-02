@@ -459,7 +459,11 @@ export interface SpaceSyncPayload {
   // 4.11: `is_child` wird vom `/space-sync`-Server-Handler per FSK-Lookup
   // angereichert, bevor der Payload an die anderen Mitglieder verteilt wird.
   // Client-Aufrufer müssen das Feld nicht setzen.
-  members: { aregolandId: string; displayName: string; role: string; joinedAt?: string; is_child?: boolean }[];
+  // 216b: `spaceNickname`/`useNickname` sind die Identitäts-Wahl des Mitglieds
+  // pro Haus (6.42). Vorher fehlten sie im Payload — fremde Mitglieder sahen bei
+  // `nickname_only`/`mixed` die Aregoland-ID statt des Spitznamens. Merge beim
+  // Empfänger via `mergeSpaceMembers` (eigene Wahl bleibt lokal erhalten).
+  members: { aregolandId: string; displayName: string; role: string; joinedAt?: string; is_child?: boolean; spaceNickname?: string; useNickname?: boolean }[];
   channels: unknown[];
   customRoles: unknown[];
   // Aufgabe 213b: News-/Ankündigungs-/Event-Posts eines Raums (`space.posts`).

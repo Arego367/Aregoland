@@ -607,7 +607,9 @@ export function buildSyncPayload(space: Space): SpaceSyncPayload {
     color: space.color,
     identityRule: space.identityRule,
     founderId: space.founderId,
-    members: space.members.map(m => ({ aregolandId: m.aregolandId, displayName: m.displayName, role: m.role, joinedAt: m.joinedAt })),
+    // 216b: spaceNickname/useNickname mitschicken (Identitäts-Wahl pro Haus,
+    // 6.42). undefined-Felder fallen bei JSON.stringify automatisch raus.
+    members: space.members.map(m => ({ aregolandId: m.aregolandId, displayName: m.displayName, role: m.role, joinedAt: m.joinedAt, spaceNickname: m.spaceNickname, useNickname: m.useNickname })),
     channels: space.channels.map(ch => ({ id: ch.id, spaceId: ch.spaceId, name: ch.name, isGlobal: ch.isGlobal, readRoles: ch.readRoles, writeRoles: ch.writeRoles, membersVisible: ch.membersVisible, public: ch.public, createdAt: ch.createdAt })),
     customRoles: space.customRoles,
     // Aufgabe 213b: Posts (News/Ankündigungen/Events) mit-syncen, sonst sieht
@@ -672,6 +674,43 @@ export function memberDisplayName(member: SpaceMember, space: Pick<Space, "ident
     return member.spaceNickname;
   }
   return member.displayName || member.aregolandId;
+}
+
+/**
+ * 216b: Mitglieder-Liste aus einem Sync übernehmen, ohne die mitglied-eigene
+ * Identitäts-Wahl (`spaceNickname`/`useNickname`, 6.42) zu zerstören.
+ *
+ * Wer Mitglied ist, kommt weiter komplett aus dem Sync (Voll-Ersetzung über
+ * die LWW-Versionsprüfung wie bisher). Gemerged werden nur zwei Sonderfälle:
+ *  - Eigenes Mitglied (`selfId`): Spitzname/Schalter bleiben IMMER der lokale
+ *    Stand. Der Empfänger ist die Quelle für die eigene Identität — ein fremder
+ *    Sender kennt nur einen evtl. veralteten oder (bei Alt-Clients) leeren Wert
+ *    und würde sonst den gerade gesetzten eigenen Spitznamen wieder löschen.
+ *  - Fremdes Mitglied: Spitzname/Schalter aus dem Sync übernehmen, wenn der
+ *    Payload sie trägt; fehlen sie (Sender mit altem Code), bleibt der lokale
+ *    Stand erhalten statt ihn zu löschen.
+ */
+export function mergeSpaceMembers(
+  existing: SpaceMember[] | undefined,
+  incoming: SpaceMember[] | undefined,
+  selfId: string | undefined,
+): SpaceMember[] {
+  if (!incoming) return existing ?? [];
+  const localById = new Map((existing ?? []).map(m => [m.aregolandId, m]));
+  return incoming.map(inc => {
+    const local = localById.get(inc.aregolandId);
+    if (selfId && inc.aregolandId === selfId) {
+      // Eigene Identität: lokalen Spitzname/Schalter behalten.
+      return { ...inc, spaceNickname: local?.spaceNickname, useNickname: local?.useNickname };
+    }
+    const spaceNickname = inc.spaceNickname ?? local?.spaceNickname;
+    const useNickname = inc.useNickname ?? local?.useNickname;
+    return {
+      ...inc,
+      ...(spaceNickname !== undefined ? { spaceNickname } : {}),
+      ...(useNickname !== undefined ? { useNickname } : {}),
+    };
+  });
 }
 
 export const ORDER_KEY = "aregoland_spaces_order";
