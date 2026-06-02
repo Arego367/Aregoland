@@ -10,6 +10,7 @@
 
 import { signData } from "@/app/auth/crypto";
 import { getSigningKey, type UserIdentity } from "@/app/auth/identity";
+import { isChildAccount } from "@/app/lib/child-lock";
 
 const BASE = (import.meta as any).env?.VITE_SIGNALING_HTTP_URL ?? "";
 const JSON_HEADERS = { "Content-Type": "application/json" } as const;
@@ -109,6 +110,10 @@ export function deleteSubscribedEventsForSpace(spaceId: string): void {
 
 /** Abonniert einen öffentlichen Raum-Kalender. Server vergibt opaken Token. */
 export async function subscribeToSpaceCalendar(space: { id: string; name: string; color?: string }): Promise<CalendarSubscription | null> {
+  // Aufgabe 154h: Kind-Konten dürfen keine eigenen Kalender-Abos anlegen — die
+  // Eltern-Freigabe (visibleSpaceIds, 5.30) würde sonst über den anonymen
+  // Abo-Pfad umgangen. Defensiver Riegel zusätzlich zum versteckten UI-Button.
+  if (isChildAccount()) return null;
   try {
     // Vorhandenes Abo desselben Raums merken — beim Re-Subscribe (z.B. nach
     // Cache-Verlust) muss dessen ALTER Token serverseitig gelöscht werden,
@@ -213,6 +218,30 @@ export function toggleSubscriptionVisibility(spaceId: string): void {
 export async function refreshAllSubscriptions(): Promise<void> {
   const subs = loadSubscriptions();
   await Promise.all(subs.map(s => fetchSubscriptionFeed(s)));
+}
+
+/**
+ * Aufgabe 154h: Räumt Kalender-Abos auf einem Kind-Gerät restlos ab.
+ * Wird ein Konto (nachträglich) zum Kind-Konto, sollen vorhandene, selbst
+ * angelegte Abos verschwinden — der anonyme Abo-Pfad darf die Eltern-Freigabe
+ * (5.30) nicht aushebeln. No-Op für Nicht-Kind-Konten. Server-DELETE
+ * best-effort; lokale Bereinigung zieht in jedem Fall durch.
+ */
+export async function clearChildSubscriptions(): Promise<void> {
+  if (!isChildAccount()) return;
+  const subs = loadSubscriptions();
+  if (subs.length === 0) return;
+  await Promise.all(subs.map(async (s) => {
+    try {
+      await fetch(`${BASE}/spaces/${encodeURIComponent(s.spaceId)}/subscribe/${encodeURIComponent(s.subToken)}`, {
+        method: "DELETE",
+        headers: JSON_HEADERS,
+      });
+    } catch { /* ignore — lokale Bereinigung reicht */ }
+  }));
+  localStorage.setItem(SUBSCRIPTIONS_KEY, JSON.stringify([]));
+  localStorage.setItem(SUBSCRIBED_EVENTS_KEY, JSON.stringify({}));
+  notifySubscriptionsChanged();
 }
 
 // ── Broadcast (Mitglieder-Seite) ─────────────────────────────────────────────

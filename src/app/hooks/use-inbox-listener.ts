@@ -18,7 +18,9 @@ import {
   loadSubscriptions as loadCalendarSubscriptions,
   fetchSubscriptionFeed as fetchCalendarSubscriptionFeed,
   refreshAllSubscriptions as refreshAllCalendarSubscriptions,
+  clearChildSubscriptions,
 } from "@/app/lib/calendar-subscriptions";
+import { isChildAccount } from "@/app/lib/child-lock";
 import { isTauri as isAregolandDesktop, installDesktopRelayHandler } from "@/app/lib/tauri-bridge";
 import { fetchFounderDeletionStatus, removePendingRequest, respondJoinRequest, sendSpaceSync, type SpaceSyncPayload } from "@/app/lib/spaces-api";
 import { loadTemplatesForSpace, replaceTemplates as replaceTaskTemplates } from "@/app/lib/room-task-templates";
@@ -166,12 +168,19 @@ export function useInboxListener(args: InboxListenerArgs) {
 
       // Aufgabe 1082: cal-sub:<token>-Räume joinen für alle Community-Kalender-Abos.
       // Server pingt diese Räume bei Event-Snapshot-Updates — Client refetcht dann.
+      // Aufgabe 154h: Kind-Konten haben keine eigenen Abos — vorhandene werden
+      // einmalig abgeräumt (anonymer Abo-Pfad darf die Eltern-Freigabe nicht
+      // umgehen), kein cal-sub-Join, kein Refresh.
       try {
-        for (const s of loadCalendarSubscriptions()) {
-          if (s?.subToken) ws.send(JSON.stringify({ type: 'join', roomId: `cal-sub:${s.subToken}` }));
+        if (isChildAccount()) {
+          clearChildSubscriptions().catch(() => {});
+        } else {
+          for (const s of loadCalendarSubscriptions()) {
+            if (s?.subToken) ws.send(JSON.stringify({ type: 'join', roomId: `cal-sub:${s.subToken}` }));
+          }
+          // Beim Connect alle Abos initial auffrischen — falls Server-Updates verpasst wurden.
+          refreshAllCalendarSubscriptions().catch(() => {});
         }
-        // Beim Connect alle Abos initial auffrischen — falls Server-Updates verpasst wurden.
-        refreshAllCalendarSubscriptions().catch(() => {});
       } catch { /* ignore */ }
 
       // Invite-Registry Heartbeat (alle 2 Tage)

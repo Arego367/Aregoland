@@ -4397,8 +4397,10 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                             Beitreten
                           </button>
                         )}
-                        {/* Aufgabe 1082: Kalender abonnieren — funktioniert auch ohne Beitritt */}
-                        {subscribedSpaceIds.has(ps.space_id) ? (
+                        {/* Aufgabe 1082: Kalender abonnieren — funktioniert auch ohne Beitritt.
+                            Aufgabe 154h: Kind-Konten sehen den Abo-Knopf nicht — Kalender-Abos
+                            laufen sonst an der Eltern-Freigabe (5.30) vorbei. */}
+                        {!isChildAccount() && (subscribedSpaceIds.has(ps.space_id) ? (
                           <button
                             onClick={async () => {
                               await unsubscribeFromSpaceCalendar(ps.space_id);
@@ -4417,7 +4419,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                           >
                             <Calendar size={10}  aria-hidden="true" /> {t('calendar.subscribeCalendar')}
                           </button>
-                        )}
+                        ))}
                       </div>
                     </div>
                   );
