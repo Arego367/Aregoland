@@ -19,6 +19,7 @@ import {
   saveReceivedSenderKey,
   type OwnSenderKey,
 } from './sender-keys';
+import { canSeeChannel } from './spaces-domain';
 
 const SIGNALING_BASE_URL =
   (import.meta as any).env?.VITE_SIGNALING_HTTP_URL ?? '';
@@ -177,6 +178,31 @@ export async function rotateAndDistributeOwnSenderKey(args: {
   await distributeOwnSenderKey(args);
 }
 
+/** Channel-Metadaten, die der Reconciler braucht, um pro Kanal die lese-
+ *  berechtigten Empfaenger zu bestimmen (182i). Strukturell kompatibel mit
+ *  `SpaceChannel` — wir ziehen nur die Sicht-relevanten Felder heraus. */
+export interface SenderKeyChannel {
+  id: string;
+  isGlobal?: boolean;
+  public?: boolean;
+  readRoles?: readonly (string)[];
+  /** Raum-Kanaele koennen einzelne Mitglieder ausschliessen (6.4). */
+  excludedMemberIds?: readonly string[];
+}
+
+/** 182i: Darf dieses Mitglied den Kanal lesen? Spiegelt exakt die UI-Sicht
+ *  (`SpacesScreen` Kanal-Filter): erst der explizite Member-Ausschluss eines
+ *  Raum-Kanals, dann die strikte Rollen-Regel `canSeeChannel`. Single Source of
+ *  Truth fuer die Sicht-Permission, damit Schluessel-Verteilung und Anzeige
+ *  nicht auseinanderlaufen. */
+function memberCanReadChannel(
+  member: { aregolandId: string; role: string },
+  channel: SenderKeyChannel,
+): boolean {
+  if (channel.excludedMemberIds?.includes(member.aregolandId)) return false;
+  return canSeeChannel(member.role, channel);
+}
+
 /**
  * Reconciler fuer alle Channels eines Raums. Wird beim Oeffnen eines Channels,
  * nach Mitglied-Entfernung und nach Hauptgeraet-Wechsel aufgerufen.
@@ -185,23 +211,37 @@ export async function rotateAndDistributeOwnSenderKey(args: {
  *    (Austritt eines Mitglieds, Hauptgeraet-Wechsel).
  *  * `rotate: false` (Default) reicht den bestehenden Key an Empfaenger, die
  *    ihn noch nicht haben — Beitritt-Pfad und Idempotent-Refresh.
+ *
+ * 182i: Der eigene Sender-Key eines beschraenkten Kanals geht NUR an Mitglieder,
+ * deren Rolle den Kanal lesen darf (`memberCanReadChannel`) — keine Rolle, kein
+ * Schluessel. Globale/oeffentliche Kanaele (`isGlobal`/`public`) gehen weiter an
+ * alle (dort gibt `canSeeChannel` true). Kann ICH den Kanal selbst nicht lesen,
+ * erzeuge/verteile ich auch keinen Key dafuer (der Channel wird uebersprungen).
  */
 export async function reconcileSpaceSenderKeys(args: {
   myAregolandId: string;
   spaceId: string;
-  channels: { id: string }[];
-  memberIds: string[];
+  channels: SenderKeyChannel[];
+  members: { aregolandId: string; role: string }[];
   isMainDevice: boolean;
   rotate?: boolean;
 }): Promise<void> {
   if (!args.isMainDevice) return;
+  const myRole = args.members.find(m => m.aregolandId === args.myAregolandId)?.role;
   for (const ch of args.channels) {
+    // Wer den Kanal selbst nicht lesen darf, ist nicht Key-Originator dafuer.
+    if (!myRole || !memberCanReadChannel({ aregolandId: args.myAregolandId, role: myRole }, ch)) {
+      continue;
+    }
+    const memberIds = args.members
+      .filter(m => memberCanReadChannel(m, ch))
+      .map(m => m.aregolandId);
     if (args.rotate) {
       await rotateAndDistributeOwnSenderKey({
         myAregolandId: args.myAregolandId,
         spaceId: args.spaceId,
         channelId: ch.id,
-        memberIds: args.memberIds,
+        memberIds,
         isMainDevice: true,
       });
     } else {
@@ -209,7 +249,7 @@ export async function reconcileSpaceSenderKeys(args: {
         myAregolandId: args.myAregolandId,
         spaceId: args.spaceId,
         channelId: ch.id,
-        memberIds: args.memberIds,
+        memberIds,
         isMainDevice: true,
       });
     }

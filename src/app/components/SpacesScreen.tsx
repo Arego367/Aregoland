@@ -2557,7 +2557,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
         myAregolandId: identity.aregolandId,
         spaceId: updated.id,
         channels: updated.channels,
-        memberIds: updated.members.map(m => m.aregolandId),
+        members: updated.members,
         isMainDevice: true,
         rotate: true,
       }).catch(err => console.warn("[sender-keys] rotate after remove failed", err));
@@ -3059,8 +3059,8 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
       reconcileSpaceSenderKeys({
         myAregolandId: identity.aregolandId,
         spaceId: selectedSpace.id,
-        channels: [{ id: channel.id }],
-        memberIds: selectedSpace.members.map(m => m.aregolandId),
+        channels: [channel],
+        members: selectedSpace.members,
         isMainDevice: true,
       }).catch(err => console.warn("[sender-keys] reconcile on channel open failed", err));
     }
@@ -3079,7 +3079,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
           myAregolandId: identity.aregolandId,
           spaceId: space.id,
           channels: space.channels,
-          memberIds: space.members.map(m => m.aregolandId),
+          members: space.members,
           isMainDevice: true,
           rotate: true,
         }).catch(err => console.warn("[sender-keys] rotate after main-device-change failed", err));
