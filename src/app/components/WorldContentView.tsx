@@ -561,11 +561,16 @@ function PickListSheet({
   onClose: () => void;
 }) {
   const { t } = useTranslation();
-  const [lists, setLists] = useState<WorldList[]>(() => listLists());
+  // myHouses ist eine dynamische, eingebaute Liste (Doku 7.24, Raum-Aggregation)
+  // ohne Editor und ohne Entfernen-Knopf — sie darf nicht als Ziel zum
+  // Einsortieren erscheinen (sonst leerer Knopf + nicht entfernbares Item).
+  const selectableLists = () =>
+    listLists().filter((l) => l.builtin !== "myHouses");
+  const [lists, setLists] = useState<WorldList[]>(selectableLists);
   const [creating, setCreating] = useState<WorldList | null>(null);
 
   useEffect(() => {
-    const refresh = () => setLists(listLists());
+    const refresh = () => setLists(selectableLists());
     window.addEventListener("aregoland-world-lists-changed", refresh);
     return () => window.removeEventListener("aregoland-world-lists-changed", refresh);
   }, []);
