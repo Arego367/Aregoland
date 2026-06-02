@@ -126,6 +126,7 @@ import {
   SPACES_KEY,
   ALL_FEATURES_ON,
   ALL_FEATURES_OFF,
+  normalizeFeatures,
   FEATURE_GROUPS,
   BANNER_PRESETS,
   EMOJI_QUICK,
@@ -3195,6 +3196,27 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
             visibility: p.visibility ?? "private",
             // 1258d: FSK-Stufe aus dem Sync übernehmen, Fallback Bestand → 18.
             fsk: (p.fsk as FskLevel | undefined) ?? existing?.fsk ?? 18,
+            // 236b: Feature-Set aus dem Sync übernehmen — vorher fehlte das Feld
+            // hier komplett, sodass ein Feature-Toggle (updateSpace → Versions-
+            // Probe → dieser Handler) andere Online-Mitglieder nie erreichte und
+            // ein per Gossip erstmals empfangener Raum features=undefined (→ all-on)
+            // bekam. Normalisieren wie loadSpaces / der Posteingang-Pfad, damit
+            // unvollständige/alte Objekte aufgefüllt statt roh übernommen werden.
+            features: normalizeFeatures(p.features ?? existing?.features, ALL_FEATURES_ON),
+            // 236b: Felder, die buildSyncPayload sendet, hier aber bislang nur per
+            // existing-Spread stale erhalten blieben — analog zum Posteingang-Pfad
+            // (use-inbox-listener) explizit übernehmen.
+            reports: (() => {
+              const local = existing?.reports ?? [];
+              const remote = (p.reports as typeof local | undefined) ?? [];
+              if (remote.length === 0) return local;
+              const byId = new Map(local.map(r => [r.id, r]));
+              for (const r of remote) if (!byId.has(r.id)) byId.set(r.id, r);
+              return Array.from(byId.values());
+            })(),
+            founderLastSeen: p.founderLastSeen ?? existing?.founderLastSeen,
+            heirOrder: p.heirOrder ?? existing?.heirOrder ?? [],
+            inactivitySuccessionDays: p.inactivitySuccessionDays ?? existing?.inactivitySuccessionDays ?? DEFAULT_INACTIVITY_SUCCESSION_DAYS,
             createdAt: existing?.createdAt ?? new Date().toISOString(),
           } as Space;
           persistSpace(merged);
