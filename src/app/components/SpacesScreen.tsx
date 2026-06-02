@@ -456,6 +456,16 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   const [roomName, setRoomName] = useState("");
   const [roomMemberIds, setRoomMemberIds] = useState<Set<string>>(new Set());
   const [openRoom, setOpenRoom] = useState<Room | null>(null);
+  // 180e: Raum-Lösch-Bestätigung. deleteRoomId = Raum, der gerade zum Löschen
+  // ansteht (null = kein Dialog offen). Stage 2 ist die Doppel-Bestätigung,
+  // die nur erscheint, wenn Unter-Räume mitkaskadieren.
+  const [deleteRoomId, setDeleteRoomId] = useState<string | null>(null);
+  const [deleteRoomStage, setDeleteRoomStage] = useState<1 | 2>(1);
+  // Radix' Action-Knopf schließt seinen Dialog automatisch. Beim Wechsel von
+  // Stufe 1 → 2 würde dieses Auto-Schließen sonst auch deleteRoomId leeren und
+  // Stufe 2 nie zeigen. Die Ref hält den Ziel-Stand synchron im Click-Event, so
+  // dass onOpenChange unterscheiden kann: echtes Abbrechen vs. Stufen-Wechsel.
+  const deleteRoomStageRef = useRef<1 | 2>(1);
   // Aufgabe 1195b: Eltern-Raum für rekursive Verschachtelung. null = direkt
   // unterm Haus. UI-Setter folgt in 1195c (Sub a3). Bis dahin nur über
   // programmatische API (createRoomInSpace).
@@ -3940,7 +3950,16 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     setPendingParentRoomId(null);
   };
 
-  const handleDeleteRoom = (roomId: string) => {
+  // 180e: Raum-Löschen ist kaskadierend und nicht umkehrbar — deshalb nie mit
+  // einem Tipp. Der Knopf öffnet eine Sicherheitsabfrage (requestDeleteRoom);
+  // hängen Unter-Räume dran, kommt eine bewusst deutliche Doppel-Bestätigung
+  // (stage 2). performDeleteRoom führt die eigentliche Kaskade aus.
+  const requestDeleteRoom = (roomId: string) => {
+    setDeleteRoomId(roomId);
+    setDeleteRoomStage(1);
+    deleteRoomStageRef.current = 1;
+  };
+  const performDeleteRoom = (roomId: string) => {
     if (!selectedSpace) return;
     // Aufgabe 1195b: Cascade-Delete — alle Nachfahren (Räume mit
     // parentRoomId-Pfad zu diesem Raum) müssen mit weg, sonst bleiben
@@ -3954,6 +3973,9 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     };
     updateSpace(updated);
     if (openRoom && toRemove.has(openRoom.id)) setOpenRoom(null);
+    setDeleteRoomId(null);
+    setDeleteRoomStage(1);
+    deleteRoomStageRef.current = 1;
   };
 
   const renderHeader = (title: string, backAction: () => void, action?: { label: string; onClick: () => void }) => (
@@ -6974,7 +6996,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                       );
                     })()}
                     {canManage && (
-                      <button onClick={() => handleDeleteRoom(openRoom.id)} className="w-full flex items-center justify-center gap-2 p-2 text-red-400 text-xs hover:bg-red-500/10 rounded-xl transition-colors mt-2">
+                      <button onClick={() => requestDeleteRoom(openRoom.id)} className="w-full flex items-center justify-center gap-2 p-2 text-red-400 text-xs hover:bg-red-500/10 rounded-xl transition-colors mt-2">
                         <Trash2 size={14}  aria-hidden="true" /> {t('spaces.deleteSubroom')}
                       </button>
                     )}
@@ -11681,6 +11703,52 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
           </div>
         </AdaptiveSheet>
       )}
+
+      {/* ── 180e: RAUM LÖSCHEN — Sicherheitsabfrage (Modul 6.2) ──
+          Stufe 1: einfache Bestätigung. Hängen Unter-Räume dran, nennt sie die
+          Anzahl und „Weiter\" führt zu Stufe 2 (Doppel-Bestätigung „Willst du es
+          wirklich?\"). Ohne Unter-Räume löscht Stufe 1 direkt. */}
+      {(() => {
+        if (!selectedSpace || deleteRoomId === null) return null;
+        const rooms = selectedSpace.rooms ?? [];
+        const subCount = getRoomDescendants(rooms, deleteRoomId).length;
+        const roomName = rooms.find(r => r.id === deleteRoomId)?.name ?? "";
+        const hasSubs = subCount > 0;
+        const close = () => { setDeleteRoomId(null); setDeleteRoomStage(1); deleteRoomStageRef.current = 1; };
+        return (
+          <>
+            {/* Stufe 1 — Bestätigung (mit Unter-Raum-Anzahl, falls vorhanden). */}
+            <ConfirmDialog
+              open={deleteRoomStage === 1}
+              // Beim Wechsel auf Stufe 2 hat onConfirm die Ref schon auf 2 gesetzt
+              // (läuft vor Radix' Auto-Close) — dann NICHT schließen.
+              onOpenChange={(o) => { if (!o && deleteRoomStageRef.current === 1) close(); }}
+              title={t("spaces.deleteRoomConfirmTitle")}
+              description={hasSubs
+                ? t("spaces.deleteRoomConfirmBodyWithSubs", { name: roomName, count: subCount })
+                : t("spaces.deleteRoomConfirmBody", { name: roomName })}
+              confirmLabel={hasSubs ? t("spaces.deleteRoomContinue") : t("spaces.deleteRoomConfirm")}
+              cancelLabel={t("common.cancel")}
+              variant="destructive"
+              onConfirm={() => {
+                if (hasSubs) { deleteRoomStageRef.current = 2; setDeleteRoomStage(2); }
+                else performDeleteRoom(deleteRoomId);
+              }}
+            />
+            {/* Stufe 2 — Doppel-Bestätigung, nur bei Unter-Räumen. */}
+            <ConfirmDialog
+              open={deleteRoomStage === 2}
+              onOpenChange={(o) => { if (!o) close(); }}
+              title={t("spaces.deleteRoomDoubleConfirmTitle")}
+              description={t("spaces.deleteRoomDoubleConfirmBody", { name: roomName, count: subCount })}
+              confirmLabel={t("spaces.deleteRoomConfirmFinal")}
+              cancelLabel={t("common.cancel")}
+              variant="destructive"
+              onConfirm={() => performDeleteRoom(deleteRoomId)}
+            />
+          </>
+        );
+      })()}
 
       {/* ── Aufgabe 190e: VORLAGE LÖSCHEN — Bestätigung (Modul 6.12) ── */}
       <ConfirmDialog
