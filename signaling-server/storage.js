@@ -1103,20 +1103,46 @@ export function maybeEncryptConfigJson(provider, plainJson) {
 // Pro-Space-Adapter werden gecacht, um S3Client-Instanzen nicht bei jedem
 // Request neu zu bauen. Cache-Key ist provider + Config-Hash. Bei 'aregoland-
 // hetzner' (Default) wird stets der gemeinsame `defaultAdapter` zurückgeliefert.
+//
+// 267c: Bei Account-basierten Providern (OneDrive/Google-Drive/NextCloud)
+// rotieren `access_token`/`expires_at` (OneDrive zusätzlich `refresh_token`)
+// in der hydratisierten Config bei jedem Token-Refresh. Würde der Cache-Key
+// die ganze Config hashen, gäbe es nach jedem Refresh einen Cache-Miss → ein
+// neuer Adapter würde gebaut und der alte bliebe für immer im Cache (Zweck
+// verfehlt + unbegrenztes Wachstum unter dem 128m-Container-Limit). Darum
+// liefert der Chain-Resolver für diese Provider einen stabilen Key über die
+// `account_id` (siehe `getOrBuildAdapter`-Aufruf). Die OAuth-Adapter halten
+// ihren Token-Zustand selbst aktuell (`refreshAccessToken`/`ensureAccessToken`)
+// und persistieren über `persist_tokens`, ein langlebiger Adapter ist also
+// korrekt. Zusätzlich begrenzen Max-Größe + TTL das Wachstum für alle Provider.
 const adapterCache = new Map();
+const ADAPTER_CACHE_MAX = 256;
+const ADAPTER_CACHE_TTL_MS = 30 * 60 * 1000; // 30 Min — fängt Re-Link/neue Creds
 
 function configHash(config) {
   if (!config || typeof config !== 'object') return '';
   return JSON.stringify(Object.keys(config).sort().map(k => [k, config[k]]));
 }
 
-function getOrBuildAdapter(provider, config) {
+function getOrBuildAdapter(provider, config, cacheKey) {
   if (provider === DEFAULT_STORAGE_PROVIDER) return defaultAdapter;
-  const key = `${provider}:${configHash(config)}`;
+  const key = cacheKey || `${provider}:${configHash(config)}`;
+  const now = Date.now();
   const cached = adapterCache.get(key);
-  if (cached) return cached;
+  if (cached && now < cached.expiresAt) {
+    // LRU-Touch: jüngsten Treffer ans Map-Ende, damit die Größen-Grenze die
+    // am längsten ungenutzten Einträge zuerst verwirft.
+    adapterCache.delete(key);
+    adapterCache.set(key, cached);
+    return cached.adapter;
+  }
+  if (cached) adapterCache.delete(key); // abgelaufen → neu bauen
   const built = createStorageAdapter(provider, config);
-  adapterCache.set(key, built);
+  adapterCache.set(key, { adapter: built, expiresAt: now + ADAPTER_CACHE_TTL_MS });
+  // Größen-Grenze: ältesten Eintrag (Map hält Einfügereihenfolge) verwerfen.
+  while (adapterCache.size > ADAPTER_CACHE_MAX) {
+    adapterCache.delete(adapterCache.keys().next().value);
+  }
   return built;
 }
 
@@ -1318,16 +1344,26 @@ export function resolveCloudFolderAdapterChain(db, kind, folderId, fallbackConte
     // sichtbar wird.
     const providerStr = String(provider);
     let publicConfig = cfg;
+    let adapterCacheKey;
     if (ACCOUNT_BASED_PROVIDERS.includes(providerStr) && cfg && cfg.account_id) {
-      publicConfig = { account_id: String(cfg.account_id) };
-      const hydrated = hydrateAccountConfig(db, providerStr, cfg.account_id, walletOwner);
-      cfg = hydrated || {};
+      const accountId = String(cfg.account_id);
+      publicConfig = { account_id: accountId };
+      const hydrated = hydrateAccountConfig(db, providerStr, accountId, walletOwner);
+      if (hydrated) {
+        cfg = hydrated;
+        // 267c: Stabiler Cache-Key über die account_id — NICHT über die
+        // rotierenden Tokens in `cfg`. Nur bei erfolgreicher Hydration, sonst
+        // würde der Null-Adapter unter dem Account-Key festgenagelt.
+        adapterCacheKey = `${providerStr}:acct:${accountId}`;
+      } else {
+        cfg = {};
+      }
     } else if (CRED_SECRET_FIELDS[providerStr]) {
       // 266c: Cred-Provider — Secrets nie ausliefern. `cfg` (mit Klartext-
       // Secrets) bleibt für den Adapter erhalten; `publicConfig` ist maskiert.
       publicConfig = maskCredConfig(providerStr, cfg);
     }
-    const adapter = getOrBuildAdapter(providerStr, cfg);
+    const adapter = getOrBuildAdapter(providerStr, cfg, adapterCacheKey);
     return {
       position: Number(position) || 0,
       provider: providerStr,
