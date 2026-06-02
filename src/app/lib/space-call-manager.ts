@@ -666,13 +666,7 @@ export class SpaceCallManager {
     const senders = meshPeer.pc.getSenders();
     for (const sender of senders) {
       if (!sender.track) continue;
-      const worker = new Worker(
-        new URL('./e2ee-worker.ts', import.meta.url),
-        { type: 'module' },
-      );
-      if (ownKey) worker.postMessage({ type: 'setKey', keyData: ownKey });
-      sender.transform = new RTCRtpScriptTransform(worker, { operation: 'encrypt' });
-      meshPeer.encryptWorkers.push(worker);
+      this.attachEncryptWorker(meshPeer, sender, ownKey);
     }
 
     console.log(
@@ -680,6 +674,24 @@ export class SpaceCallManager {
       meshPeer.encryptWorkers.length,
       !!ownKey,
     );
+  }
+
+  /**
+   * Haengt einen Encrypt-Worker an einen einzelnen Sender — gemeinsam genutzt
+   * von `setupInsertableStreams` (PC-Aufbau) und `addScreenTrackToMesh` (spaeter
+   * hinzugefuegter Screen-Track). Ohne diesen Schritt geht der Track unverschluesselt
+   * raus, waehrend die Gegenseite jeden Receiver entschluesselt — der Frame
+   * faellt die AES-GCM-Auth durch und wird verworfen (Screen-Share kaeme nie an).
+   */
+  private attachEncryptWorker(meshPeer: MeshPeer, sender: RTCRtpSender, ownKey: Uint8Array | null) {
+    if (typeof RTCRtpScriptTransform === 'undefined') return;
+    const worker = new Worker(
+      new URL('./e2ee-worker.ts', import.meta.url),
+      { type: 'module' },
+    );
+    if (ownKey) worker.postMessage({ type: 'setKey', keyData: ownKey });
+    sender.transform = new RTCRtpScriptTransform(worker, { operation: 'encrypt' });
+    meshPeer.encryptWorkers.push(worker);
   }
 
   /**
@@ -930,8 +942,13 @@ export class SpaceCallManager {
   }
 
   private async addScreenTrackToMesh(screenTrack: MediaStreamTrack): Promise<void> {
+    const ownKey = this.e2ee ? await this.e2ee.loadOwnKey().catch(() => null) : null;
     for (const [, peer] of this.meshPeers) {
-      peer.pc.addTrack(screenTrack, this.screenStream!);
+      const sender = peer.pc.addTrack(screenTrack, this.screenStream!);
+      // Spaeter hinzugefuegter Track braucht denselben Encrypt-Worker wie die
+      // PC-Aufbau-Sender — sonst geht er unverschluesselt raus und die Gegenseite
+      // verwirft den Frame (AES-GCM-Auth-Fehler).
+      this.attachEncryptWorker(peer, sender, ownKey);
       // Renegotiation noetig — neuen Offer erstellen
       const offer = await peer.pc.createOffer();
       await peer.pc.setLocalDescription(offer);
