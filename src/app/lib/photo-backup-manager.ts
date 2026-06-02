@@ -95,7 +95,10 @@ function saveRetryQueue(aregolandId: string, items: PhotoBackupItem[]): void {
   if (typeof localStorage === 'undefined') return;
   try {
     if (items.length === 0) localStorage.removeItem(RETRY_QUEUE_KEY_PREFIX + aregolandId);
-    else localStorage.setItem(RETRY_QUEUE_KEY_PREFIX + aregolandId, JSON.stringify(items.slice(0, 500)));
+    // Drop am Anfang: bei Überlauf das älteste Item rausschmeißen, die
+    // neuesten 500 behalten. Neue Fehlversuche werden ans Ende gepusht
+    // (processQueue), darum die letzten 500 statt der ersten.
+    else localStorage.setItem(RETRY_QUEUE_KEY_PREFIX + aregolandId, JSON.stringify(items.slice(-500)));
   } catch { /* Quota-egal */ }
 }
 
