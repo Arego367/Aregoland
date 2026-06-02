@@ -638,7 +638,12 @@ export function buildSyncPayload(space: Space, recipientId?: string): SpaceSyncP
     // jedes Mitglied nur selbst erstellte Beiträge. Merge beim Empfänger via
     // `mergeSpacePosts` (Union per id, Sammel-Felder vereinigt).
     posts: space.posts ?? [],
-    rooms: (space.rooms ?? []).map(sr => ({ id: sr.id, spaceId: sr.spaceId, name: sr.name, creatorId: sr.creatorId, moderatorId: sr.moderatorId, memberIds: sr.memberIds, channels: sr.channels.map(ch => ({ id: ch.id, spaceId: ch.spaceId, name: ch.name, isGlobal: ch.isGlobal, readRoles: ch.readRoles, writeRoles: ch.writeRoles, membersVisible: ch.membersVisible, public: ch.public, excludedMemberIds: ch.excludedMemberIds, createdAt: ch.createdAt })), createdAt: sr.createdAt })),
+    // 245b: parentRoomId + orgVisibility mit-syncen (wie der Antwort-Pfad in
+    // use-inbox-listener.ts:892). Ohne parentRoomId rutschen verschachtelte
+    // Räume beim Empfänger auf die Wurzel (Organigramm-Baum flach); ohne
+    // orgVisibility fällt der Wert auf Default 'house_members' und ein als
+    // 'none'/'room_members' verborgener Raum wird als Knoten sichtbar.
+    rooms: (space.rooms ?? []).map(sr => ({ id: sr.id, spaceId: sr.spaceId, name: sr.name, creatorId: sr.creatorId, moderatorId: sr.moderatorId, memberIds: sr.memberIds, parentRoomId: sr.parentRoomId, orgVisibility: sr.orgVisibility, channels: sr.channels.map(ch => ({ id: ch.id, spaceId: ch.spaceId, name: ch.name, isGlobal: ch.isGlobal, readRoles: ch.readRoles, writeRoles: ch.writeRoles, membersVisible: ch.membersVisible, public: ch.public, excludedMemberIds: ch.excludedMemberIds, createdAt: ch.createdAt })), createdAt: sr.createdAt })),
     tags: space.tags ?? [],
     visibility: space.visibility,
     appearance: (appearance.icon || appearance.banner) ? appearance : undefined,
