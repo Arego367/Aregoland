@@ -142,6 +142,19 @@ async function registerUserPubkey(aregolandId, identity) {
   await new Promise((r) => setTimeout(r, 100));
 }
 
+// Audit 248b: GET /space-nodes ist signatur-gegatet. Signatur über
+// `list-nodes|<space_id>|<aregoland_id>|<ts>` mit dem User-Identity-Key.
+async function listNodes(spaceId, identity, aregolandId, { includeRevoked = false } = {}) {
+  const ts = Date.now();
+  const sig = await signWithDaemonKey(identity.privateKey, `list-nodes|${spaceId}|${aregolandId}|${ts}`);
+  const u = new URL(`${BASE}/space-nodes`);
+  u.searchParams.set('space_id', spaceId);
+  u.searchParams.set('signature', sig);
+  u.searchParams.set('timestamp', String(ts));
+  if (includeRevoked) u.searchParams.set('include_revoked', '1');
+  return fetch(u.toString(), { headers: { 'x-aregoland-id': aregolandId } });
+}
+
 async function run() {
   await waitForReady();
 
@@ -242,7 +255,7 @@ async function run() {
   assertEq(conflictResp.error, 'token_already_claimed', 'second claim error code');
 
   // 7. Liste (frisch geclaimed, noch keine WS-Auth → is_online === false)
-  res = await fetch(`${BASE}/space-nodes?space_id=${encodeURIComponent(SPACE_ID)}`);
+  res = await listNodes(SPACE_ID, founderIdentity, FOUNDER);
   assertEq(res.status, 200, 'list status');
   assertJsonContentType(res, 'list content-type');
   const listResp = await res.json();
@@ -268,14 +281,14 @@ async function run() {
   assertEq(authResp.space_id, SPACE_ID, 'node_auth_ok space_id');
 
   // 8b. 1217c: Knoten ist jetzt online → is_online === true
-  res = await fetch(`${BASE}/space-nodes?space_id=${encodeURIComponent(SPACE_ID)}`);
+  res = await listNodes(SPACE_ID, founderIdentity, FOUNDER);
   const listAfterAuth = await res.json();
   assertEq(listAfterAuth.nodes[0].is_online, true, 'is_online true after auth');
 
   ws.close();
   // Warten bis Server den Disconnect verarbeitet hat
   await new Promise((r) => setTimeout(r, 200));
-  res = await fetch(`${BASE}/space-nodes?space_id=${encodeURIComponent(SPACE_ID)}`);
+  res = await listNodes(SPACE_ID, founderIdentity, FOUNDER);
   const listAfterClose = await res.json();
   assertEq(listAfterClose.nodes[0].is_online, false, 'is_online false after close');
 
@@ -299,8 +312,35 @@ async function run() {
   assertEq(authErr.error, 'invalid_signature', 'node_auth_error reason');
   await new Promise((r) => ws2.once('close', r));
 
+  // 9b. Audit 248b: ein FREMDER, aber gültiger Nutzer (nicht der Claimer) darf
+  //     NICHT widerrufen → 403 not_node_claimer. Signatur ist gültig (beweist
+  //     nur Identität), die Berechtigung am Knoten fehlt.
+  const strangerIdentity = await generateDaemonIdentity();
+  const STRANGER = await deriveAregolandId(strangerIdentity.publicKeyJwk);
+  await registerUserPubkey(STRANGER, strangerIdentity);
+  let strangerTs = Date.now();
+  let strangerSig = await signWithDaemonKey(
+    strangerIdentity.privateKey,
+    `revoke|${node.id}|${STRANGER}|${strangerTs}`,
+  );
+  res = await fetch(`${BASE}/space-node/${encodeURIComponent(node.id)}`, {
+    method: 'DELETE',
+    headers: { 'Content-Type': 'application/json', 'x-aregoland-id': STRANGER },
+    body: JSON.stringify({ revoked_by: STRANGER, signature: strangerSig, timestamp: strangerTs }),
+  });
+  assertEq(res.status, 403, 'stranger revoke must be 403');
+  assertJsonContentType(res, 'stranger revoke content-type');
+  const strangerResp = await res.json();
+  assertEq(strangerResp.error, 'not_node_claimer', 'stranger revoke error code');
+
+  // 9c. Audit 248b: der Knoten ist nach dem Fremd-Versuch noch aktiv.
+  res = await listNodes(SPACE_ID, founderIdentity, FOUNDER);
+  const listAfterStranger = await res.json();
+  assertEq(listAfterStranger.nodes.length, 1, 'node still active after stranger revoke');
+  assertEq(listAfterStranger.nodes[0].status, 'active', 'node still active status');
+
   // 10. Widerruf — x-aregoland-id-Header + Signatur über
-  //     `revoke|<node_id>|<aregoland_id>|<ts>` (1220b).
+  //     `revoke|<node_id>|<aregoland_id>|<ts>` (1220b). Nur der Claimer (FOUNDER).
   let revokeTs = Date.now();
   let revokeSig = await signWithDaemonKey(
     founderIdentity.privateKey,
@@ -317,12 +357,12 @@ async function run() {
   assertEq(delResp.status, 'revoked', 'delete revoked');
 
   // 11. Liste leer (ohne include_revoked)
-  res = await fetch(`${BASE}/space-nodes?space_id=${encodeURIComponent(SPACE_ID)}`);
+  res = await listNodes(SPACE_ID, founderIdentity, FOUNDER);
   const listAfter = await res.json();
   assertEq(listAfter.nodes.length, 0, 'list empty after revoke');
 
   // 12. include_revoked=1 zeigt den Eintrag mit Status revoked
-  res = await fetch(`${BASE}/space-nodes?space_id=${encodeURIComponent(SPACE_ID)}&include_revoked=1`);
+  res = await listNodes(SPACE_ID, founderIdentity, FOUNDER, { includeRevoked: true });
   const listAudit = await res.json();
   assertEq(listAudit.nodes.length, 1, 'audit list contains revoked node');
   assertEq(listAudit.nodes[0].status, 'revoked', 'audit list status revoked');
@@ -462,6 +502,27 @@ async function run() {
   });
   assertEq(res.status, 401, 'delete bad signature must be 401');
 
+  // 16i. Audit 248b: Liste ohne x-aregoland-id-Header → 401
+  res = await fetch(`${BASE}/space-nodes?space_id=${encodeURIComponent(SPACE_ID)}`);
+  assertEq(res.status, 401, 'list without x-aregoland-id must be 401');
+  assertJsonContentType(res, 'list 401 content-type');
+
+  // 16j. Audit 248b: Liste mit Header aber ohne Signatur → 401
+  res = await fetch(`${BASE}/space-nodes?space_id=${encodeURIComponent(SPACE_ID)}`, {
+    headers: { 'x-aregoland-id': FOUNDER },
+  });
+  assertEq(res.status, 401, 'list without signature must be 401');
+
+  // 16k. Audit 248b: Liste mit falscher Signatur → 401
+  {
+    const u = new URL(`${BASE}/space-nodes`);
+    u.searchParams.set('space_id', SPACE_ID);
+    u.searchParams.set('signature', Buffer.from('not-a-real-sig').toString('base64'));
+    u.searchParams.set('timestamp', String(Date.now()));
+    res = await fetch(u.toString(), { headers: { 'x-aregoland-id': FOUNDER } });
+  }
+  assertEq(res.status, 401, 'list bad signature must be 401');
+
   // 17. node_auth gegen widerrufenen Knoten → 4004
   const ws3 = new WebSocket(WS_URL);
   await new Promise((r) => ws3.once('open', r));
@@ -475,14 +536,14 @@ async function run() {
       r(JSON.parse(raw.toString()));
     });
   });
-  // Eintrag ist revoked → verifyNodeSignature liefert false (status !== 'active'),
-  // also lehnt der Server mit invalid_signature ab.
+  // Audit 248b (Nebenbefund): verifyNodeSignature prüft nur noch die Signatur,
+  // der Status-Check liegt im Handler — ein widerrufener Knoten bekommt jetzt
+  // deterministisch `node_revoked` statt `invalid_signature`.
   assertEq(authErr3.type, 'node_auth_error', 'node_auth_error on revoked');
-  assertTrue(['invalid_signature', 'node_revoked'].includes(authErr3.error),
-    'node_auth_error on revoked has expected reason');
+  assertEq(authErr3.error, 'node_revoked', 'node_auth_error on revoked is node_revoked');
   await new Promise((r) => ws3.once('close', r));
 
-  console.log('OK — space-node.smoke 1220b (30 Checks)');
+  console.log('OK — space-node.smoke 248b (40 Checks)');
 }
 
 try {

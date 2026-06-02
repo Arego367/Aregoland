@@ -807,6 +807,14 @@ async function initDb() {
     )
   `);
   try { db.run(`CREATE INDEX IF NOT EXISTS idx_space_nodes_space ON space_nodes(space_id, status)`); } catch {}
+  // Audit 248b: durable Setzer-Bindung. Der Widerruf darf nur vom ursprünglichen
+  // Claimer ausgehen (der Server hält kein Mitglieder-Roster, kann Gründer/Admin
+  // also nicht serverseitig prüfen — gleiche Lage wie beim Anhang-Eigentümer,
+  // Audit 6.34c). Die pending_claims-Tabelle taugt nicht als Quelle: der
+  // Cleanup-Tick löscht geclaimte Einträge nach 24 h. Darum wandert der Claimer
+  // hier auf die dauerhafte Knoten-Zeile. Altbestände vor 248b haben NULL und
+  // bleiben widerrufbar (fail-open, wie 6.34c-Altbestände).
+  try { db.run(`ALTER TABLE space_nodes ADD COLUMN claimed_by TEXT DEFAULT NULL`); } catch {}
 
   // SSH-Style-Pairing (Card 6.73, Sub b): der Daemon zeigt beim Erststart einen
   // hoch-entropischen Token in der Konsole und meldet sich gleichzeitig hier als
@@ -2428,6 +2436,17 @@ function findNodeById(nodeId) {
   return spaceNodeRowToPublic(res[0].values[0]);
 }
 
+// Audit 248b: der ursprüngliche Claimer einer Knoten-Zeile. Server-interne
+// Authz-Daten — bewusst NICHT in spaceNodeRowToPublic, damit die (nun
+// auth-gegatete) Knoten-Liste den Setzer nicht mit ausliefert. Liefert null
+// für Altbestände vor 248b (Spalte NULL) → der Widerruf bleibt fail-open.
+function getNodeClaimedBy(nodeId) {
+  if (!db || !nodeId) return null;
+  const res = db.exec(`SELECT claimed_by FROM space_nodes WHERE id = ?`, [String(nodeId)]);
+  if (!res.length || !res[0].values.length) return null;
+  return res[0].values[0][0] ?? null;
+}
+
 function cleanupExpiredPairingTokens() {
   if (!db) return 0;
   try {
@@ -3102,10 +3121,15 @@ async function verifySignatureWithJwk(jwk, signature, dataToVerify) {
 // Identitäts-Schicht ohne EUDI-Hash.
 async function verifyNodeSignature(nodeId, signature, dataToVerify) {
   if (!db || !nodeId) return false;
-  const rows = db.exec(`SELECT public_key, status FROM space_nodes WHERE id = ?`, [String(nodeId)]);
+  // Audit 248b (Nebenbefund): prüft NUR die Signatur (Identität des Knotens),
+  // nicht den Status. Den Status (active/revoked) wertet der einzige Aufrufer
+  // — der node_auth-Handler — direkt danach aus, damit ein widerrufener Knoten
+  // den klaren Fehler `node_revoked` statt `invalid_signature` bekommt. Früher
+  // kurzschloss diese Funktion bei status !== 'active' auf false, wodurch der
+  // node_revoked-Zweig im Handler toter Code war.
+  const rows = db.exec(`SELECT public_key FROM space_nodes WHERE id = ?`, [String(nodeId)]);
   if (!rows.length || !rows[0].values.length) return false;
-  const [publicKeyJson, status] = rows[0].values[0];
-  if (status !== 'active') return false;
+  const [publicKeyJson] = rows[0].values[0];
   try {
     const jwk = JSON.parse(publicKeyJson);
     const key = await globalThis.crypto.subtle.importKey(
@@ -7569,8 +7593,8 @@ const server = createServer(async (req, res) => {
             const nodeId = generateNodeId();
             const effectiveLabel = String(label ?? proposedLabel ?? '');
             db.run(
-              `INSERT INTO space_nodes (id, space_id, public_key, label, scoped_rooms, status, registered_at, last_seen_at)
-               VALUES (?, ?, ?, ?, ?, 'active', ?, ?)`,
+              `INSERT INTO space_nodes (id, space_id, public_key, label, scoped_rooms, status, registered_at, last_seen_at, claimed_by)
+               VALUES (?, ?, ?, ?, ?, 'active', ?, ?, ?)`,
               [
                 nodeId,
                 String(space_id),
@@ -7579,6 +7603,7 @@ const server = createServer(async (req, res) => {
                 JSON.stringify(rooms),
                 nowIso,
                 nowIso,
+                String(claimed_by),
               ]
             );
             db.run(
@@ -7643,6 +7668,19 @@ const server = createServer(async (req, res) => {
   // Mitglieder eines Hauses rufen diesen Endpoint beim Raum-Beitritt auf,
   // um zu erkennen, ob für diesen Raum ein scoped (oder Haus-weiter) Knoten
   // online ist — Routing-Vorrang in der Reihenfolge Knoten/Helfer/Inbox.
+  //
+  // Auth (Audit 248b): Header `x-aregoland-id` + ECDSA-Signatur über
+  // `list-nodes|<space_id>|<aregoland_id>|<timestamp>`, Skew ±60 s, verifiziert
+  // via verifyEcdsaSignature gegen user_directory. Vorher war der Endpoint
+  // völlig offen — wer eine `space_id` kannte (steckt in Einladungs-Links),
+  // bekam die komplette Knoten-Liste (IDs, Schlüssel, Label, scoped_rooms,
+  // online-Status) ohne jeden Nachweis. Das Signatur-Gate schließt die anonyme
+  // Abfrage. Eine Mitglieds-Prüfung ist ohne Roster nicht möglich (wie bei
+  // claim/revoke/helper_sub) — ein beliebiger registrierter Nutzer kann die
+  // Liste eines fremden Hauses also weiterhin abrufen; das ist aber nur ein
+  // Topologie-Info-Leck (Vertraulichkeit der Inhalte nie betroffen, Knoten
+  // sehen nur Ciphertext), und der Widerruf ist seit 248b an den Claimer
+  // gebunden, die alte Angriffskette also gebrochen.
   if (req.method === 'GET' && req.url.startsWith('/space-nodes')) {
     try {
       const url = new URL(req.url, 'http://x');
@@ -7650,6 +7688,31 @@ const server = createServer(async (req, res) => {
       if (!spaceId) {
         res.writeHead(400, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'space_id erforderlich' }));
+        return;
+      }
+      const callerId = req.headers['x-aregoland-id'];
+      if (!callerId) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'aregoland_id_header_required' }));
+        return;
+      }
+      const sigParam = url.searchParams.get('signature');
+      const tsParam = Number(url.searchParams.get('timestamp'));
+      if (!sigParam || !Number.isFinite(tsParam)) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'signature_required' }));
+        return;
+      }
+      if (Math.abs(Date.now() - tsParam) > 60_000) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'timestamp_skew' }));
+        return;
+      }
+      const listData = `list-nodes|${String(spaceId)}|${String(callerId)}|${tsParam}`;
+      const listValid = await verifyEcdsaSignature(String(callerId), String(sigParam), listData);
+      if (!listValid) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'invalid_signature' }));
         return;
       }
       const includeRevoked = url.searchParams.get('include_revoked') === '1';
@@ -7676,8 +7739,16 @@ const server = createServer(async (req, res) => {
   //
   // Auth (1220b): Header `x-aregoland-id` muss == `revoked_by` sein, plus
   // ECDSA-Signatur über `revoke|<node_id>|<aregoland_id>|<timestamp>` mit dem
-  // User-Identity-Key. Skew ±60 s. Verhindert, dass jemand fremde Knoten in
-  // einem fremden Haus widerrufen kann (Audit 1218 Befund B).
+  // User-Identity-Key. Skew ±60 s. Die Signatur beweist nur die Identität des
+  // Aufrufers — NICHT seine Berechtigung am Haus.
+  //
+  // Authz (Audit 248b): die Identität allein reicht nicht. Vorher konnte jeder
+  // registrierte Nutzer mit bekannter `node_id` einen fremden Knoten widerrufen
+  // (Verfügbarkeits-/Integritäts-Angriff). Der Server hält kein Mitglieder-
+  // Roster, kann Gründer/Admin also nicht prüfen — wie beim Anhang-Eigentümer
+  // (Audit 6.34c) ist die einzige belastbare Bindung der ursprüngliche Setzer:
+  // nur `space_nodes.claimed_by` darf widerrufen (`403 not_node_claimer`).
+  // Altbestände vor 248b (claimed_by = NULL) bleiben fail-open widerrufbar.
   if (req.method === 'DELETE' && /^\/space-node\/[^/]+$/.test(req.url)) {
     try {
       const callerId = req.headers['x-aregoland-id'];
@@ -7726,6 +7797,14 @@ const server = createServer(async (req, res) => {
       if (node.status !== 'active') {
         res.writeHead(409, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'not_active', status: node.status }));
+        return;
+      }
+      // Audit 248b: nur der ursprüngliche Claimer darf widerrufen. NULL =
+      // Altbestand vor 248b → fail-open (wie 6.34c-Altbestände).
+      const claimedBy = getNodeClaimedBy(nodeId);
+      if (claimedBy != null && String(claimedBy) !== String(callerId)) {
+        res.writeHead(403, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'not_node_claimer' }));
         return;
       }
       const nowIso = new Date().toISOString();

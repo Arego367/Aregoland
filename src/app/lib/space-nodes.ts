@@ -95,13 +95,23 @@ export async function claimSpaceNode(input: ClaimSpaceNodeInput): Promise<ClaimR
 
 export async function listSpaceNodes(
   spaceId: string,
+  callerId: string,
+  signingKey: SigningKey,
   opts: { includeRevoked?: boolean } = {},
 ): Promise<SpaceNode[]> {
+  // Audit 248b: Listen-Endpoint ist signatur-gegatet (vorher anonym offen). Die
+  // Signatur über `list-nodes|<space_id>|<aregoland_id>|<timestamp>` weist den
+  // Aufrufer als registrierten Nutzer aus; der Server verifiziert gegen das
+  // user_directory. Skew ±60 s.
+  const timestamp = Date.now();
+  const signature = await signData(signingKey, `list-nodes|${spaceId}|${callerId}|${timestamp}`);
   const url = new URL(`${BASE}/space-nodes`, window.location.origin);
   url.searchParams.set('space_id', spaceId);
+  url.searchParams.set('signature', signature);
+  url.searchParams.set('timestamp', String(timestamp));
   if (opts.includeRevoked) url.searchParams.set('include_revoked', '1');
   try {
-    const res = await fetch(url.toString());
+    const res = await fetch(url.toString(), { headers: { 'x-aregoland-id': callerId } });
     if (!res.ok) return [];
     const data = await res.json();
     return Array.isArray(data?.nodes) ? (data.nodes as SpaceNode[]) : [];

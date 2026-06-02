@@ -1204,15 +1204,17 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   // WS-Events vom Server, pollt alle 30 s während die Sektion offen ist
   // (Online-Indikator). Wird beim Wechsel des selectedSpace neu aufgebaut.
   useEffect(() => {
-    if (!selectedSpace || !settingsOpen["nodes"]) {
+    if (!selectedSpace || !settingsOpen["nodes"] || !identity?.aregolandId) {
       setSpaceNodes([]);
       return;
     }
     const spaceId = selectedSpace.id;
+    const callerId = identity.aregolandId;
+    const signingKey = getSigningKey(identity);
     let cancelled = false;
     const load = async () => {
       setNodesLoading(true);
-      const nodes = await listSpaceNodes(spaceId);
+      const nodes = await listSpaceNodes(spaceId, callerId, signingKey);
       if (!cancelled) {
         setSpaceNodes(nodes);
         setNodesLoading(false);
@@ -1236,7 +1238,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
       window.removeEventListener("aregoland-space-node-registered", onRegistered);
       window.removeEventListener("aregoland-space-node-revoked", onRevoked);
     };
-  }, [selectedSpace?.id, settingsOpen["nodes"]]);
+  }, [selectedSpace?.id, settingsOpen["nodes"], identity?.aregolandId]);
 
   // 1217e: Speicher-Anbieter laden beim Öffnen der „storage"-Sektion.
   useEffect(() => {

@@ -99,6 +99,18 @@ async function signWithDaemonKey(privateKey, data) {
   return Buffer.from(sig).toString('base64');
 }
 
+// Audit 248b: GET /space-nodes ist signatur-gegatet (x-aregoland-id +
+// `list-nodes|<space_id>|<aregoland_id>|<ts>`).
+async function listNodes(spaceId, identity, aregolandId) {
+  const ts = Date.now();
+  const sig = await signWithDaemonKey(identity.privateKey, `list-nodes|${spaceId}|${aregolandId}|${ts}`);
+  const u = new URL(`${BASE}/space-nodes`);
+  u.searchParams.set('space_id', spaceId);
+  u.searchParams.set('signature', sig);
+  u.searchParams.set('timestamp', String(ts));
+  return fetch(u.toString(), { headers: { 'x-aregoland-id': aregolandId } });
+}
+
 async function pairAndAuth({ scoped_rooms = [], label, spaceId, founder, founderIdentity }) {
   const identity = await generateDaemonIdentity();
   const token = generateToken();
@@ -220,7 +232,7 @@ async function run() {
   const disneySess = await nodeAuthAndCapture(disney.identity, disney.node);
 
   // — 3. GET /space-nodes liefert is_online=true für beide —
-  let res = await fetch(`${BASE}/space-nodes?space_id=${SPACE_ID}`);
+  let res = await listNodes(SPACE_ID, founderIdentity, FOUNDER);
   assertEq(res.status, 200, 'space-nodes list');
   assertJsonContentType(res, 'space-nodes content-type');
   let listResp = await res.json();
@@ -309,7 +321,7 @@ async function run() {
   hausSess.ws.close();
   disneySess.ws.close();
   await new Promise(r => setTimeout(r, 200));
-  res = await fetch(`${BASE}/space-nodes?space_id=${SPACE_ID}`);
+  res = await listNodes(SPACE_ID, founderIdentity, FOUNDER);
   listResp = await res.json();
   for (const n of listResp.nodes) {
     assertEq(n.is_online, false, `is_online false after disconnect for ${n.label}`);
