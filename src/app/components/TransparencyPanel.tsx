@@ -37,6 +37,7 @@ const SECTIONS: SectionDef[] = [
       { key: "aregoland_ids_active", label: "Aktiv" },
       { key: "aregoland_ids_deleted_auto", label: "Auto-Cleanup-gelöscht" },
       { key: "aregoland_ids_deleted_manual", label: "Manuell zurückgesetzt" },
+      { key: "aregoland_ids_deleted_unpaid", label: "Wegen Nichtzahlung gelöscht" },
     ],
   },
   {

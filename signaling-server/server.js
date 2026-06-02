@@ -155,6 +155,25 @@ const RESERVED_URL_SLUGS = new Set([
 const STATS_PRIVACY_THRESHOLD = 10;
 const STATS_MONTHLY_COSTS_EUR = Number.parseFloat(process.env.PUBLIC_STATS_MONTHLY_COSTS_EUR ?? '0') || 0;
 
+// EUR-Counter, die sich 1:1 aus einer privacy-maskierten Zahl ableiten und
+// deshalb selbst maskiert werden müssen. monthly_revenue_estimate_eur ist
+// exakt subscriptions_active × 1€ — bliebe es unmaskiert, ließe sich die unter
+// dem Threshold maskierte Abo-Zahl direkt aus dem Geld-Wert ablesen (Audit 188b).
+// Echte Aggregat-Kosten (monthly_costs_eur) haben keinen Personenbezug.
+const STATS_REVENUE_DERIVED_KEYS = new Set(['monthly_revenue_estimate_eur']);
+
+// Maskiert einen Snapshot-Wert für /api/public-stats: nicht-monetäre Zähler und
+// abo-abgeleitete EUR-Werte werden unter dem Threshold zu "<N", sonst Rohwert.
+function maskStatCounter(key, rawValue) {
+  const numericValue = Number(rawValue ?? 0);
+  const isCurrencyKey = String(key).endsWith('_eur');
+  const privacySensitive = !isCurrencyKey || STATS_REVENUE_DERIVED_KEYS.has(String(key));
+  if (privacySensitive && numericValue > 0 && numericValue < STATS_PRIVACY_THRESHOLD) {
+    return `<${STATS_PRIVACY_THRESHOLD}`;
+  }
+  return numericValue;
+}
+
 // ── SQLite initialisieren ─────────────────────────────────────────────────────
 // better-sqlite3 mit WAL-Mode (siehe db.js). WAL erlaubt mehrere Prozesse auf
 // derselben Datei — Voraussetzung für signaling-prod + signaling-dev parallel.
@@ -3208,6 +3227,13 @@ const inboxPending = new Map(); // 'inbox:<aregolandId>' → [{ text, expires }]
 // Rate-Limiting für Support-Chat: max 5 Nachrichten pro 10 Sekunden pro Arego-ID
 const supportRateLimit = new Map(); // aregolandId → [timestamp, timestamp, ...]
 
+// Primäre Support-Bremse pro Client-IP (Audit 188b): die mitgeschickte
+// aregoland_id ist frei wählbar und damit als alleiniger Schlüssel wertlos —
+// wer pro Anfrage eine neue Zufalls-ID schickt, umgeht supportRateLimit komplett
+// und die Map wächst dabei unbegrenzt. Die IP lässt sich nicht pro Request
+// rotieren, begrenzt die Forgejo-Issue-Flut und hält die Map klein.
+const supportIpRateLimit = new Map(); // client-IP → [timestamp, ...]
+
 // Rate-Limiting für URL-Antrag (1178a): max 10 Anträge pro Tag pro Arego-ID
 const urlRequestRateLimit = new Map(); // aregolandId → [timestamp, ...]
 
@@ -3518,6 +3544,11 @@ setInterval(() => {
     const fresh = stamps.filter(t => t > tenSecAgo);
     if (fresh.length === 0) supportRateLimit.delete(k);
     else                    supportRateLimit.set(k, fresh);
+  }
+  for (const [k, stamps] of supportIpRateLimit) {
+    const fresh = stamps.filter(t => t > minuteAgo);
+    if (fresh.length === 0) supportIpRateLimit.delete(k);
+    else                    supportIpRateLimit.set(k, fresh);
   }
   for (const [k, stamps] of urlRequestRateLimit) {
     const fresh = stamps.filter(t => t > dayAgo);
@@ -5919,12 +5950,7 @@ const server = createServer(async (req, res) => {
       let latestComputedAt = null;
       if (rows.length) {
         for (const [key, value, computedAt] of rows[0].values) {
-          const numericValue = Number(value ?? 0);
-          const isCurrencyKey = String(key).endsWith('_eur');
-          const masked = !isCurrencyKey && numericValue > 0 && numericValue < STATS_PRIVACY_THRESHOLD
-            ? `<${STATS_PRIVACY_THRESHOLD}`
-            : numericValue;
-          counters[key] = masked;
+          counters[key] = maskStatCounter(key, value);
           if (!latestComputedAt || (computedAt && computedAt > latestComputedAt)) {
             latestComputedAt = computedAt;
           }
@@ -5937,12 +5963,7 @@ const server = createServer(async (req, res) => {
         const reread = db.exec(`SELECT counter_key, value, computed_at FROM stats_snapshot`);
         if (reread.length) {
           for (const [key, value, computedAt] of reread[0].values) {
-            const numericValue = Number(value ?? 0);
-            const isCurrencyKey = String(key).endsWith('_eur');
-            const masked = !isCurrencyKey && numericValue > 0 && numericValue < STATS_PRIVACY_THRESHOLD
-              ? `<${STATS_PRIVACY_THRESHOLD}`
-              : numericValue;
-            counters[key] = masked;
+            counters[key] = maskStatCounter(key, value);
             if (!latestComputedAt || (computedAt && computedAt > latestComputedAt)) {
               latestComputedAt = computedAt;
             }
@@ -14996,7 +15017,8 @@ const server = createServer(async (req, res) => {
   // ── POST /support — Support-Nachricht als Forgejo-Issue/Kommentar ───────────
   // Body (JSON):
   //   message         — Pflicht, Chat-Text
-  //   aregoland_id    — Pflicht (nur Rate-Limit-Schlüssel, landet nicht im Issue)
+  //   aregoland_id    — Pflicht (sekundärer Rate-Limit-Schlüssel, frei wählbar,
+  //                     landet nicht im Issue; primäre Bremse ist die Client-IP)
   //   issue_number    — optional: wenn gesetzt, wird ein Kommentar am bestehenden
   //                     Issue angehängt (15-Min-Aggregation, Entscheidung Client-seitig)
   //   version, platform, locale — Footer-Metadaten
@@ -15005,6 +15027,24 @@ const server = createServer(async (req, res) => {
   // Antwort: { ok, kind:'issue'|'comment', issue_number, html_url }
   if (req.method === 'POST' && req.url === '/support') {
     try {
+      // Pro-IP-Bremse ZUERST — vor dem 20-MB-Body-Read, damit ein Flooder mit
+      // rotierenden Aregoland-IDs nicht erst Megabytes hochlädt (Audit 188b).
+      // max 20 Anfragen / 60 s pro IP — großzügig genug für eine Schule hinter
+      // einer NAT-IP, deckelt aber die anonyme Issue-Flut.
+      const nowIp = Date.now();
+      const clientIp =
+        (req.headers['x-forwarded-for']?.toString().split(',')[0].trim()) ||
+        req.socket?.remoteAddress ||
+        'unknown';
+      const ipHits = (supportIpRateLimit.get(clientIp) || []).filter(t => t > nowIp - 60_000);
+      if (ipHits.length >= 20) {
+        res.writeHead(429, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'rate_limited' }));
+        return;
+      }
+      ipHits.push(nowIp);
+      supportIpRateLimit.set(clientIp, ipHits);
+
       const raw = await readBinaryBody(req, 20 * 1024 * 1024); // 20 MB inkl. base64-Overhead
       let payload;
       try { payload = JSON.parse(raw.toString('utf8')); } catch {
