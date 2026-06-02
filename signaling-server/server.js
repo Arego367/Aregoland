@@ -6093,10 +6093,43 @@ const server = createServer(async (req, res) => {
   }
 
   // ── GET /join-requests/:gruender_id — Ausstehende Anfragen für Gründer ────
-  const joinReqMatch = req.method === 'GET' && req.url?.match(/^\/join-requests\/([^/]+)$/);
+  //
+  // Aufgabe 185e: Eigentümer-Nachweis. Vorher gab der Endpoint ungeprüft alle
+  // offenen Beitrittsanfragen eines Gründers heraus — inkl. Nutzer-ID +
+  // Anzeigename der Anfragenden. Wer eine Gründer-ID kannte/riet, las mit, wer
+  // wo beitreten will (Metadaten-Leck, Datensparsamkeit). Jetzt MUSS der
+  // Abrufende beweisen, dass er der Gründer ist: Signatur über
+  // `join-requests|<gruenderId>|<ts>` (±5 min gegen Replay) als Query-Parameter
+  // (sig, ts, pubkey) — gleiche Bauart wie /whoami (280). Geprüft via
+  // verifyIdentityOwnership (Verzeichnis-Schlüssel ODER selbst-zertifizierender
+  // Public-Key, deckt auch Gründer ohne Verzeichnis-Eintrag ab).
+  const joinReqMatch = req.method === 'GET' && req.url?.match(/^\/join-requests\/([^/?]+)(?:\?(.*))?$/);
   if (joinReqMatch) {
     try {
       const gruenderId = decodeURIComponent(joinReqMatch[1]);
+      const qs = new URLSearchParams(joinReqMatch[2] || '');
+      const sig = qs.get('sig');
+      const ts = qs.get('ts');
+      const tsNum = ts != null ? Number(ts) : NaN;
+      if (!sig || !ts || !Number.isFinite(tsNum)) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'signature_required' }));
+        return;
+      }
+      if (Math.abs(Date.now() - tsNum) > 5 * 60 * 1000) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'timestamp_skew' }));
+        return;
+      }
+      let pubkeyJwk = null;
+      const pubkeyRaw = qs.get('pubkey');
+      if (pubkeyRaw) { try { pubkeyJwk = JSON.parse(pubkeyRaw); } catch { pubkeyJwk = null; } }
+      const canonical = `join-requests|${gruenderId}|${ts}`;
+      if (!(await verifyIdentityOwnership(gruenderId, sig, canonical, pubkeyJwk))) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'invalid_signature' }));
+        return;
+      }
       const stmt = db.prepare(`SELECT * FROM join_requests WHERE gruender_id = ? AND status = 'pending'`);
       stmt.bind([gruenderId]);
       const requests = [];
@@ -6111,13 +6144,45 @@ const server = createServer(async (req, res) => {
   }
 
   // ── POST /join-request/respond — Anfrage genehmigen oder ablehnen ─────────
+  //
+  // Aufgabe 185e: Eigentümer-Nachweis. Vorher prüfte der Endpoint NICHT, ob der
+  // Absender wirklich der Gründer (`gruender_id`) des Raums ist. Wer eine
+  // Nutzer-ID + Raum-ID kannte, konnte eine gefälschte ANNAHME schicken — der
+  // Empfänger-Client legt daraufhin lokal einen Platzhalter-Raum mit frei
+  // wählbarem Namen/Beschreibung an (Phishing/Vortäuschung, auch auf Kind-
+  // Geräten); ebenso ließen sich echte Anfragen fälschlich ABLEHNEN. Jetzt MUSS
+  // der Antwortende beweisen, dass er die `gruender_id` ist (an die die Anfrage
+  // adressiert war): Signatur über
+  // `join-respond|<gruender_id>|<user_id>|<space_id>|<action>|<ts>` (±5 min
+  // gegen Replay), geprüft via verifyIdentityOwnership (Verzeichnis-Schlüssel
+  // ODER selbst-zertifizierender Public-Key — deckt auch Gründer ohne
+  // Verzeichnis-Eintrag ab). Ungültig → verwerfen.
   if (req.method === 'POST' && req.url === '/join-request/respond') {
     try {
       const body = await readBody(req);
-      const { user_id, space_id, gruender_id, action, space_name, space_template, space_description, gruender_name } = JSON.parse(body);
+      const { user_id, space_id, gruender_id, action, space_name, space_template, space_description, gruender_name, signature, timestamp, gruender_public_key_jwk } = JSON.parse(body);
       if (!user_id || !space_id || !gruender_id || !['approve', 'reject'].includes(action)) {
         res.writeHead(400, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'user_id, space_id, gruender_id, action (approve|reject) erforderlich' }));
+        return;
+      }
+
+      // Eigentümer-Nachweis (185e): der Antwortende muss die gruender_id sein.
+      if (!signature || typeof timestamp !== 'number' || !Number.isFinite(timestamp)) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'signature_required' }));
+        return;
+      }
+      if (Math.abs(Date.now() - timestamp) > 5 * 60 * 1000) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'timestamp_skew' }));
+        return;
+      }
+      const respondCanonical = `join-respond|${gruender_id}|${user_id}|${space_id}|${action}|${timestamp}`;
+      const respondJwk = gruender_public_key_jwk && typeof gruender_public_key_jwk === 'object' ? gruender_public_key_jwk : null;
+      if (!(await verifyIdentityOwnership(gruender_id, signature, respondCanonical, respondJwk))) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'invalid_signature' }));
         return;
       }
 

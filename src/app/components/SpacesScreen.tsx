@@ -1332,7 +1332,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     if (!selectedSpace || !identity) return;
     if (activeTab !== "members") return;
     if (selectedSpace.founderId !== identity.aregolandId) return;
-    fetchJoinRequests(identity.aregolandId).then(setJoinRequests);
+    fetchJoinRequests(identity.aregolandId, getSigningKey(identity), identity.publicKeyJwk).then(setJoinRequests);
   }, [activeTab, selectedSpace?.id]);
 
   const loadDiscoverSpaces = useCallback(async () => {
@@ -6884,7 +6884,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                                     space_template: selectedSpace.template,
                                     space_description: selectedSpace.description || undefined,
                                     gruender_name: identity.displayName,
-                                  });
+                                  }, { signingKey: getSigningKey(identity), publicKeyJwk: identity.publicKeyJwk });
                                   if (ok) {
                                     // Mitglied hinzufügen
                                     const newMember = {
@@ -6915,7 +6915,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                                     gruender_id: identity.aregolandId,
                                     action: 'reject',
                                     space_name: selectedSpace.name,
-                                  });
+                                  }, { signingKey: getSigningKey(identity), publicKeyJwk: identity.publicKeyJwk });
                                   if (ok) {
                                     setJoinRequests(prev => prev.filter(r => r.id !== req.id));
                                   }

@@ -284,10 +284,30 @@ export async function sendJoinRequest(data: {
   }
 }
 
-/** Ausstehende Anfragen für einen Gründer abrufen */
-export async function fetchJoinRequests(gruenderId: string): Promise<JoinRequest[]> {
+/**
+ * Ausstehende Anfragen für einen Gründer abrufen.
+ *
+ * Aufgabe 185e: Eigentümer-Nachweis. Der Server gibt die offenen Anfragen (inkl.
+ * Nutzer-ID + Anzeigename der Anfragenden) nur noch gegen eine Signatur des
+ * Gründers heraus — sonst läse jeder, der die Gründer-ID kennt, mit. Signatur
+ * über `join-requests|<gruenderId>|<ts>`, mitgeschickt als Query-Parameter
+ * (sig, ts, pubkey).
+ */
+export async function fetchJoinRequests(
+  gruenderId: string,
+  signingKey: SigningKey,
+  publicKeyJwk: JsonWebKey,
+): Promise<JoinRequest[]> {
   try {
-    const res = await fetch(`${BASE}/join-requests/${encodeURIComponent(gruenderId)}`);
+    const ts = Date.now();
+    const canonical = `join-requests|${gruenderId}|${ts}`;
+    const sig = await signData(signingKey, canonical);
+    const params = new URLSearchParams({
+      sig,
+      ts: String(ts),
+      pubkey: JSON.stringify(publicKeyJwk),
+    });
+    const res = await fetch(`${BASE}/join-requests/${encodeURIComponent(gruenderId)}?${params}`);
     if (!res.ok) return [];
     const data = await res.json();
     return data.requests ?? [];
@@ -296,7 +316,15 @@ export async function fetchJoinRequests(gruenderId: string): Promise<JoinRequest
   }
 }
 
-/** Anfrage genehmigen oder ablehnen */
+/**
+ * Anfrage genehmigen oder ablehnen.
+ *
+ * Aufgabe 185e: Eigentümer-Nachweis. Der Server akzeptiert die Antwort nur, wenn
+ * der Absender beweist, dass er der Gründer (`gruender_id`) ist — sonst ließen
+ * sich gefälschte Annahmen (Phishing-Platzhalter-Räume) oder Ablehnungen
+ * einschleusen. Signatur über
+ * `join-respond|<gruender_id>|<user_id>|<space_id>|<action>|<ts>`.
+ */
 export async function respondJoinRequest(data: {
   user_id: string;
   space_id: string;
@@ -306,12 +334,23 @@ export async function respondJoinRequest(data: {
   space_template?: string;
   space_description?: string;
   gruender_name?: string;
+}, auth: {
+  signingKey: SigningKey;
+  publicKeyJwk: JsonWebKey;
 }): Promise<boolean> {
   try {
+    const timestamp = Date.now();
+    const canonical = `join-respond|${data.gruender_id}|${data.user_id}|${data.space_id}|${data.action}|${timestamp}`;
+    const signature = await signData(auth.signingKey, canonical);
     const res = await fetch(`${BASE}/join-request/respond`, {
       method: 'POST',
       headers: JSON_HEADERS,
-      body: JSON.stringify(data),
+      body: JSON.stringify({
+        ...data,
+        signature,
+        timestamp,
+        gruender_public_key_jwk: auth.publicKeyJwk,
+      }),
     });
     return res.ok;
   } catch {

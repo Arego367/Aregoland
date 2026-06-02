@@ -17,7 +17,7 @@ import {
   refreshAllSubscriptions as refreshAllCalendarSubscriptions,
 } from "@/app/lib/calendar-subscriptions";
 import { isTauri as isAregolandDesktop, installDesktopRelayHandler } from "@/app/lib/tauri-bridge";
-import { fetchFounderDeletionStatus, removePendingRequest, sendSpaceSync, type SpaceSyncPayload } from "@/app/lib/spaces-api";
+import { fetchFounderDeletionStatus, removePendingRequest, respondJoinRequest, sendSpaceSync, type SpaceSyncPayload } from "@/app/lib/spaces-api";
 import { loadTemplatesForSpace, replaceTemplates as replaceTaskTemplates } from "@/app/lib/room-task-templates";
 import { buildSyncPayload } from "@/app/lib/spaces-domain";
 import { SpaceVersionStore } from "@/app/lib/gossip";
@@ -758,16 +758,14 @@ export function useInboxListener(args: InboxListenerArgs) {
               try {
                 const spaces: any[] = JSON.parse(localStorage.getItem('aregoland_spaces') ?? '[]');
                 const sp = spaces.find((s: any) => s.id === reqSpaceId);
-                await fetch('/join-request/respond', {
-                  method: 'POST',
-                  headers: { 'Content-Type': 'application/json' },
-                  body: JSON.stringify({
-                    user_id: reqUserId, space_id: reqSpaceId,
-                    gruender_id: identity.aregolandId, action: 'approve',
-                    space_name: sp?.name ?? '', space_template: sp?.template ?? 'community',
-                    space_description: sp?.description ?? '', gruender_name: identity.displayName,
-                  }),
-                });
+                // 185e: Eigentümer-Nachweis — über respondJoinRequest signiert,
+                // sonst weist der Server die Annahme als 401 ab.
+                await respondJoinRequest({
+                  user_id: reqUserId, space_id: reqSpaceId,
+                  gruender_id: identity.aregolandId, action: 'approve',
+                  space_name: sp?.name ?? '', space_template: sp?.template ?? 'community',
+                  space_description: sp?.description ?? '', gruender_name: identity.displayName,
+                }, { signingKey: getSigningKey(identity), publicKeyJwk: identity.publicKeyJwk });
                 if (sp) {
                   sp.members = [...(sp.members ?? []), { aregolandId: reqUserId, displayName: reqUserName, role: 'guest', joinedAt: new Date().toISOString() }];
                   localStorage.setItem('aregoland_spaces', JSON.stringify(spaces));
