@@ -4094,7 +4094,18 @@ function buildIcs({ spaceId, spaceName, events }) {
       let endValue = null;
       if (ev.event_end_time) {
         const endDt = toIcsDateTime(ev.event_date, ev.event_end_time);
-        if (endDt && !endDt.allDay) endValue = endDt.value;
+        if (endDt && !endDt.allDay) {
+          // Liegt die Endzeit (auf demselben Datum gebaut) vor der Startzeit,
+          // ist das Ereignis über Mitternacht gelegt (z.B. 22:00–01:00) → das
+          // Enddatum einen Tag vorrücken. Sonst läge DTEND zeitlich vor DTSTART
+          // und verletzte RFC 5545 3.6.1 (DTEND muss >= DTSTART sein).
+          if (endDt.value < dt.value) {
+            const nextDay = addDaysBasic(ev.event_date, 1); // YYYYMMDD
+            endValue = `${nextDay}${endDt.value.slice(endDt.value.indexOf('T'))}`;
+          } else {
+            endValue = endDt.value;
+          }
+        }
       }
       if (!endValue) {
         // Default-Dauer 1h, wenn kein Ende geliefert (gleiche Konvention wie
