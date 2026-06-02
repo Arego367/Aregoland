@@ -1950,9 +1950,18 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
       case "tags":
         rest.sort((a, b) => ((a.tags ?? [])[0] ?? "zzz").localeCompare((b.tags ?? [])[0] ?? "zzz"));
         break;
-      case "joined":
-        rest.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+      case "joined": {
+        // 196c: nach dem eigenen Beitritt sortieren (joinedAt des eigenen
+        // Mitglieds-Datensatzes), nicht nach dem Raum-Erstelldatum. Fallback auf
+        // createdAt, wenn kein eigener Datensatz vorliegt (z.B. öffentlich
+        // entdeckte Räume, in denen man noch kein Mitglied ist).
+        const ownJoinedAt = (s: Space) => {
+          const me = myId ? s.members.find(m => m.aregolandId === myId) : undefined;
+          return new Date(me?.joinedAt ?? s.createdAt).getTime();
+        };
+        rest.sort((a, b) => ownJoinedAt(b) - ownJoinedAt(a));
         break;
+      }
       case "activity":
       default:
         // Keep current order (most recently active first = default localStorage order)
