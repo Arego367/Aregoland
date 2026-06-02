@@ -31,6 +31,7 @@ import {
   isOnCellular,
   type HelperConfig,
 } from "@/app/lib/space-helper";
+import { getRewardBalance, POINTS_PER_STAR } from "@/app/lib/room-tasks";
 import AppHeader from "../AppHeader";
 import Toggle from "../Toggle";
 import CollapsibleSection from "../CollapsibleSection";
@@ -43,6 +44,7 @@ interface MinimalSpaceMember {
   spaceNickname?: string;
   useNickname?: boolean;
   role?: string;
+  is_child?: boolean;
 }
 
 interface MinimalSpace {
@@ -203,8 +205,43 @@ function HouseEditor({
     setHelper(getHelperConfig(space.id));
   };
 
+  // Eigene Belohnungs-Karte (6.34f, Card 2.4.33): das Kind sieht seine eigene
+  // Punkte/Sterne/Streak-Bilanz für dieses Haus. Sichtbar, sobald das
+  // synchronisierte Mitglieds-Flag `is_child` gesetzt ist — NICHT über
+  // `isRewardActiveForSpace`, weil dessen Kind-Marker nur auf dem Verwalter-
+  // Gerät liegt und nicht synct (211b). Eltern sehen die Bilanz pro Kind im
+  // Mitglieder-Tab (6.46).
+  const myBalance = me?.is_child === true ? getRewardBalance(space.id, me.aregolandId) : null;
+
   return (
     <div className="p-4 space-y-4">
+      {/* Meine Belohnungen — Eigen-Sicht des Kindes (6.34f) */}
+      {myBalance && (
+        <div className="bg-amber-500/10 border border-amber-500/30 rounded-xl p-3">
+          <div className="flex items-center gap-1.5 mb-2.5">
+            <span aria-hidden="true">⭐</span>
+            <h3 className="text-sm font-semibold text-amber-200">{t('spaces.rewards.title')}</h3>
+          </div>
+          <div className="grid grid-cols-3 gap-2 text-center">
+            <div className="bg-gray-900/40 rounded-lg px-1 py-2" aria-label={`${myBalance.stars} ${t('spaces.rewards.stars')}`}>
+              <div className="text-lg font-bold text-amber-300"><span aria-hidden="true">⭐ </span>{myBalance.stars}</div>
+              <div className="text-[10px] text-gray-400 uppercase" aria-hidden="true">{t('spaces.rewards.stars')}</div>
+            </div>
+            <div className="bg-gray-900/40 rounded-lg px-1 py-2" aria-label={`${myBalance.points} ${t('spaces.rewards.points')}`}>
+              <div className="text-lg font-bold text-amber-200">{myBalance.points}</div>
+              <div className="text-[10px] text-gray-400 uppercase" aria-hidden="true">{t('spaces.rewards.points')}</div>
+            </div>
+            <div className="bg-gray-900/40 rounded-lg px-1 py-2" aria-label={`${myBalance.streak} ${t('spaces.rewards.streak')}`}>
+              <div className="text-lg font-bold text-orange-300"><span aria-hidden="true">🔥 </span>{myBalance.streak}</div>
+              <div className="text-[10px] text-gray-400 uppercase" aria-hidden="true">{t('spaces.rewards.streak')}</div>
+            </div>
+          </div>
+          <p className="text-[11px] text-gray-400 mt-2.5 leading-relaxed">
+            {t('spaces.rewards.starsHint', { perStar: POINTS_PER_STAR })}
+          </p>
+        </div>
+      )}
+
       {/* Spitzname */}
       <div className="space-y-2">
         <label htmlFor={`nick-${space.id}`} className="text-xs font-medium text-gray-400">
