@@ -6691,12 +6691,25 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                       <button onClick={() => setOpenRoom(null)} className="hover:text-purple-400 transition-colors font-medium">
                         {selectedSpace.name}
                       </button>
-                      {ancestors.map(a => (
-                        <span key={a.id} className="flex items-center gap-1.5">
-                          <ChevronRight size={11} className="text-gray-700 shrink-0 rtl-mirror"  aria-hidden="true" />
-                          <button onClick={() => setOpenRoom(a)} className="hover:text-purple-400 transition-colors">{a.name}</button>
-                        </span>
-                      ))}
+                      {ancestors.map(a => {
+                        // 6.68: Brotkrumen-Vorfahren nur klickbar, wenn der
+                        // Nutzer den Raum auch sehen darf. Creator/Moderator
+                        // eines Sub-Raums, die aus einem Eltern-Raum
+                        // ausgeschlossen sind, dürfen über die Brotkrumen nicht
+                        // in diesen Eltern-Raum springen — sonst Sicht-Lücke
+                        // gegen die geschnittene Privacy-Maske (Doku 6.68).
+                        const canOpen = canAccessRoom(allRooms, a, myAregolandId);
+                        return (
+                          <span key={a.id} className="flex items-center gap-1.5">
+                            <ChevronRight size={11} className="text-gray-700 shrink-0 rtl-mirror"  aria-hidden="true" />
+                            {canOpen ? (
+                              <button onClick={() => setOpenRoom(a)} className="hover:text-purple-400 transition-colors">{a.name}</button>
+                            ) : (
+                              <span className="text-gray-600">{a.name}</span>
+                            )}
+                          </span>
+                        );
+                      })}
                       <ChevronRight size={11} className="text-gray-700 shrink-0 rtl-mirror"  aria-hidden="true" />
                       <span className="text-gray-300 font-medium">{openRoom.name}</span>
                     </div>
@@ -6704,7 +6717,12 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                       <button onClick={() => {
                         // 1195c: Zurück eine Ebene — falls Eltern-Raum existiert,
                         // dorthin springen; sonst zurück zur Wurzel.
-                        const parent = openRoom.parentRoomId ? findRoomById(allRooms, openRoom.parentRoomId) : null;
+                        // 6.68: nächsten ZUGÄNGLICHEN Vorfahren wählen
+                        // (getRoomAncestors liefert direkter-Elter-zuerst), damit
+                        // der Rück-Knopf keinen Raum öffnet, aus dessen Maske der
+                        // Nutzer ausgeschlossen ist; sonst zur Wurzel.
+                        const parent = getRoomAncestors(allRooms, openRoom.id)
+                          .find(a => canAccessRoom(allRooms, a, myAregolandId)) ?? null;
                         setOpenRoom(parent);
                       }} aria-label={t('common.back')} className="p-1.5 text-gray-400 hover:text-white rounded-full hover:bg-white/10 transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500">
                         <ArrowLeft className="rtl-mirror" size={18} aria-hidden="true" />
