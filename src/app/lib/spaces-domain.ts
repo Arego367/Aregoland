@@ -447,13 +447,85 @@ export function saveSpaces(spaces: Space[]) {
 }
 
 export const APPEARANCE_KEY = "aregoland_space_appearance";
+
+// 194b: Icon-Bilder werden vor dem Speichern proportional auf max. ICON_MAX_DIM
+// px (längere Kante) verkleinert. Begrenzt sowohl localStorage-Verbrauch als
+// auch die Größe im Haus-Sync-Paket.
+export const ICON_MAX_DIM = 256;
+// 194b: Obergrenze für die dataURL-Länge eines Appearance-Bildes. Eingehende
+// (fremde) Appearance über dieser Grenze wird verworfen, damit ein Mitglied
+// kein beliebig großes Bild in den Speicher der anderen drücken kann. Großzügig
+// bemessen: ein auf ICON_MAX_DIM verkleinertes Bild liegt klar darunter.
+export const APPEARANCE_IMAGE_MAX_CHARS = 512 * 1024;
+
 export function loadAppearance(spaceId: string): SpaceAppearance {
   try { const all = JSON.parse(localStorage.getItem(APPEARANCE_KEY) ?? "{}"); return all[spaceId] ?? {}; }
   catch { return {}; }
 }
-export function saveAppearance(spaceId: string, app: SpaceAppearance) {
-  try { const all = JSON.parse(localStorage.getItem(APPEARANCE_KEY) ?? "{}"); all[spaceId] = app; localStorage.setItem(APPEARANCE_KEY, JSON.stringify(all)); }
-  catch { /* ignore */ }
+// 194b: Gibt zurück, ob das Speichern geklappt hat. Bei vollem localStorage
+// (QuotaExceededError) ist das `false` — der Aufrufer zeigt dann eine Meldung,
+// statt den Fehler stumm zu schlucken.
+export function saveAppearance(spaceId: string, app: SpaceAppearance): boolean {
+  try { const all = JSON.parse(localStorage.getItem(APPEARANCE_KEY) ?? "{}"); all[spaceId] = app; localStorage.setItem(APPEARANCE_KEY, JSON.stringify(all)); return true; }
+  catch { return false; }
+}
+
+/**
+ * 194b: Hochgeladenes Icon-Bild laden, proportional auf max. ICON_MAX_DIM
+ * verkleinern und als dataURL zurückgeben. PNG/WEBP behalten ihr Format
+ * (Transparenz), alles andere wird JPEG (kleinste Foto-Größe). `null` bei
+ * Lade-/Verarbeitungs-Fehler — der Aufrufer zeigt dann eine Meldung.
+ */
+export async function resizeIconImage(file: File): Promise<string | null> {
+  if (!file.type.startsWith("image/")) return null;
+  const url = URL.createObjectURL(file);
+  try {
+    const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+      const i = new Image();
+      i.onload = () => resolve(i);
+      i.onerror = () => reject(new Error("image_load_failed"));
+      i.src = url;
+    });
+    const longest = Math.max(img.width, img.height);
+    const scale = longest > ICON_MAX_DIM ? ICON_MAX_DIM / longest : 1;
+    const w = Math.max(1, Math.round(img.width * scale));
+    const h = Math.max(1, Math.round(img.height * scale));
+    const canvas = document.createElement("canvas");
+    canvas.width = w;
+    canvas.height = h;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return null;
+    ctx.drawImage(img, 0, 0, w, h);
+    const outMime = file.type === "image/png" ? "image/png" : file.type === "image/webp" ? "image/webp" : "image/jpeg";
+    return canvas.toDataURL(outMime, 0.85);
+  } catch {
+    return null;
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
+
+/**
+ * 194b: Eingehende (fremde) Appearance aus dem Sync prüfen, bevor sie übernommen
+ * wird. Validiert die Struktur und verwirft Bild-Werte, die über
+ * APPEARANCE_IMAGE_MAX_CHARS liegen. Gibt `undefined` zurück, wenn nichts
+ * Brauchbares übrig bleibt.
+ */
+export function sanitizeAppearance(raw: unknown): SpaceAppearance | undefined {
+  if (!raw || typeof raw !== "object") return undefined;
+  const a = raw as SpaceAppearance;
+  const out: SpaceAppearance = {};
+  if (a.icon && typeof a.icon.value === "string") {
+    const typeOk = a.icon.type === "emoji" || a.icon.type === "image";
+    const sizeOk = a.icon.type !== "image" || a.icon.value.length <= APPEARANCE_IMAGE_MAX_CHARS;
+    if (typeOk && sizeOk) out.icon = { type: a.icon.type, value: a.icon.value };
+  }
+  if (a.banner && typeof a.banner.value === "string") {
+    const typeOk = a.banner.type === "color" || a.banner.type === "image";
+    const sizeOk = a.banner.type !== "image" || a.banner.value.length <= APPEARANCE_IMAGE_MAX_CHARS;
+    if (typeOk && sizeOk) out.banner = { type: a.banner.type, value: a.banner.value };
+  }
+  return (out.icon || out.banner) ? out : undefined;
 }
 
 // Aufgabe 1171b: Lokaler „gesehen"-Status pro Empfänger. Wird NICHT mitgesendet —

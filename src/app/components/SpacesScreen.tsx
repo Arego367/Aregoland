@@ -151,6 +151,8 @@ import {
   saveSpaces,
   loadAppearance,
   saveAppearance,
+  resizeIconImage,
+  sanitizeAppearance,
   isReportSeen,
   markReportSeen,
   buildSyncPayload,
@@ -265,6 +267,10 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   const [spaceBanner, setSpaceBanner] = useState<{ type: "color" | "image"; value: string } | null>(null);
   const [showIconPicker, setShowIconPicker] = useState(false);
   const [showBannerPicker, setShowBannerPicker] = useState(false);
+  // 194b: Fehlermeldung beim Icon-Bild (Verarbeitung fehlgeschlagen oder
+  // Speicher voll) — wird inline am Erscheinungsbild-Block angezeigt statt
+  // stumm geschluckt.
+  const [appearanceError, setAppearanceError] = useState<string | null>(null);
   const iconFileRef = useRef<HTMLInputElement>(null);
   const bannerFileRef = useRef<HTMLInputElement>(null);
 
@@ -2018,7 +2024,10 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     const app: SpaceAppearance = {};
     if (spaceIcon) app.icon = spaceIcon;
     if (spaceBanner) app.banner = spaceBanner;
-    if (app.icon || app.banner) saveAppearance(spaceId, app);
+    // 194b: Speicher-Fehler (z.B. localStorage voll) nicht schlucken.
+    if ((app.icon || app.banner) && !saveAppearance(spaceId, app)) {
+      setAppearanceError(t('spaces.iconQuotaFull'));
+    }
     setSelectedSpace(space);
     setView("detail");
     setActiveTab("overview");
@@ -3050,9 +3059,12 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
           } as Space;
           updateSpace(merged);
           SpaceVersionStore.set(spaceId, incomingMeta);
-          // Appearance
+          // Appearance — 194b: fremde Appearance vor dem Übernehmen prüfen und
+          // überdimensionierte Bilder verwerfen (sonst könnte ein Mitglied ein
+          // beliebig großes Base64-Bild in den Speicher der anderen drücken).
           if (p.appearance) {
-            saveAppearance(spaceId, p.appearance);
+            const clean = sanitizeAppearance(p.appearance);
+            if (clean) saveAppearance(spaceId, clean);
           }
           // Aufgabe 1172a: Custom-Emojis komplett ersetzen (LWW über
           // versionMeta wie alle anderen Space-Felder). Wenn das Feld
@@ -4393,9 +4405,13 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                   <Edit2 size={14} aria-hidden="true" />
                 </button>
               </div>
-              <input type="file" ref={iconFileRef} className="hidden" accept="image/*" onChange={e => {
+              <input type="file" ref={iconFileRef} className="hidden" accept="image/*" onChange={async e => {
                 const file = e.target.files?.[0]; if (!file) return; e.target.value = "";
-                const reader = new FileReader(); reader.onload = () => { setSpaceIcon({ type: "image", value: reader.result as string }); setShowIconPicker(false); }; reader.readAsDataURL(file);
+                // 194b: Bild auf max. 256 px verkleinern, bevor es als Base64 gespeichert wird.
+                setAppearanceError(null);
+                const dataUrl = await resizeIconImage(file);
+                if (!dataUrl) { setAppearanceError(t('spaces.iconProcessFailed')); return; }
+                setSpaceIcon({ type: "image", value: dataUrl }); setShowIconPicker(false);
               }} />
               {/* Icon Picker */}
               <AnimatePresence>
@@ -4430,6 +4446,9 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                   </motion.div>
                 )}
               </AnimatePresence>
+              {appearanceError && (
+                <p role="alert" className="mt-2 text-xs text-red-300">{appearanceError}</p>
+              )}
             </div>
 
             {/* Name + Description */}
@@ -7574,12 +7593,16 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                               </button>
                             </div>
                           </div>
-                          <input type="file" ref={iconFileRef} className="hidden" accept="image/*" onChange={e => {
+                          <input type="file" ref={iconFileRef} className="hidden" accept="image/*" onChange={async e => {
                             const file = e.target.files?.[0]; if (!file) return; e.target.value = "";
-                            const reader = new FileReader(); reader.onload = () => {
-                              saveAppearance(selectedSpace.id, { ...app, icon: { type: "image", value: reader.result as string } });
-                              saveSettings({ ...selectedSpace }); setShowIconPicker(false);
-                            }; reader.readAsDataURL(file);
+                            // 194b: Bild verkleinern, Verarbeitungs- und Speicher-Fehler dem Nutzer zeigen.
+                            setAppearanceError(null);
+                            const dataUrl = await resizeIconImage(file);
+                            if (!dataUrl) { setAppearanceError(t('spaces.iconProcessFailed')); return; }
+                            if (!saveAppearance(selectedSpace.id, { ...app, icon: { type: "image", value: dataUrl } })) {
+                              setAppearanceError(t('spaces.iconQuotaFull')); return;
+                            }
+                            saveSettings({ ...selectedSpace }); setShowIconPicker(false);
                           }} />
                           <AnimatePresence>
                             {showIconPicker && (
@@ -7616,6 +7639,9 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                               </motion.div>
                             )}
                           </AnimatePresence>
+                          {appearanceError && (
+                            <p role="alert" className="text-xs text-red-300">{appearanceError}</p>
+                          )}
                           {/* Beschreibung */}
                           <div className="space-y-1.5">
                             <label className="text-[10px] text-gray-500 px-0.5">Beschreibung</label>

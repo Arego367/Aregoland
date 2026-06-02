@@ -2688,6 +2688,8 @@
     "banner": "Banner",
     "uploadIcon": "Bild hochladen",
     "uploadBanner": "Bild hochladen",
+    "iconProcessFailed": "Das Bild konnte nicht verarbeitet werden. Versuch ein anderes Bild.",
+    "iconQuotaFull": "Das Bild passt nicht mehr in den Speicher. Wähle ein kleineres Bild oder ein Emoji.",
     "createShort": "Erstellen",
     "newSpace": "Neues Haus",
     "editChat": "Chat bearbeiten",
