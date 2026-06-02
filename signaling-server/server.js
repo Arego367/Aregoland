@@ -2649,6 +2649,64 @@ async function applyVersionRetention(kind, fileId, ownerOrSpaceId, folderId, mod
   return { purged };
 }
 
+// Aufgabe 279c: Zeit-basierte Versions-Aufbewahrung (days-Regel) im stündlichen
+// Wartungs-Lauf durchsetzen. applyVersionRetention greift sonst nur
+// schreib-getrieben (Commit/Restore/Regel-Speichern), sodass days-Regeln bei
+// Dateien ohne neuen Upload nie über die Zeit löschen und alte Versionen
+// Speicher beim Provider belegen. count-Modus bleibt schreib-getrieben (die
+// Anzahl ändert sich nur beim Schreiben). Iteriert nur über Dateien, die
+// tatsächlich Versionen haben, und löst die effektive Regel je Datei auf
+// (Per-Datei-Override sonst Default aus den Settings).
+async function runVersionRetentionSweep() {
+  if (!db) return { purged: 0 };
+  let purged = 0;
+  // User-Wolke
+  try {
+    const rowsRaw = db.exec(
+      `SELECT DISTINCT v.file_id, v.owner_aregoland_id, f.folder_id, f.retention_mode, f.retention_value
+         FROM user_cloud_file_versions v
+         JOIN user_cloud_files f
+           ON f.id = v.file_id AND f.owner_aregoland_id = v.owner_aregoland_id`,
+    );
+    const rows = rowsRaw.length && rowsRaw[0].values.length ? rowsRaw[0].values : [];
+    for (const [fileId, owner, folderId, rMode, rValue] of rows) {
+      const eff = effectiveRetentionUser({ retention_mode: rMode, retention_value: rValue }, owner);
+      if (eff.mode !== 'days') continue;
+      const r = await applyVersionRetention(
+        'user', String(fileId), owner, folderId,
+        eff.mode, eff.value,
+        (provider) => resolveCloudFolderAdapterByProvider(folderId, owner, provider),
+      );
+      purged += r.purged;
+    }
+  } catch (err) {
+    console.error('[Cloud-279c] User-Versions-Sweep fehlgeschlagen:', err.message);
+  }
+  // Haus-Wolke
+  try {
+    const rowsRaw = db.exec(
+      `SELECT DISTINCT v.file_id, v.owner_space_id, f.folder_id, f.retention_mode, f.retention_value
+         FROM space_cloud_file_versions v
+         JOIN space_cloud_files f
+           ON f.id = v.file_id AND f.owner_space_id = v.owner_space_id`,
+    );
+    const rows = rowsRaw.length && rowsRaw[0].values.length ? rowsRaw[0].values : [];
+    for (const [fileId, spaceId, folderId, rMode, rValue] of rows) {
+      const eff = effectiveRetentionSpace({ retention_mode: rMode, retention_value: rValue }, spaceId);
+      if (eff.mode !== 'days') continue;
+      const r = await applyVersionRetention(
+        'space', String(fileId), spaceId, folderId,
+        eff.mode, eff.value,
+        (provider) => resolveSpaceCloudAdapterByProvider(spaceId, folderId, provider),
+      );
+      purged += r.purged;
+    }
+  } catch (err) {
+    console.error('[Cloud-279c] Haus-Versions-Sweep fehlgeschlagen:', err.message);
+  }
+  return { purged };
+}
+
 // Zeile aus `user_cloud_folders` in das JSON-Objekt umwandeln, das der
 // Endpoint zurückliefert. `parent_folder_id` ist `null` für Top-Ordner.
 function cloudFolderRowToPublic(row) {
@@ -3434,6 +3492,11 @@ function runMaintenanceTick() {
   try { cleanupOrphanCloudEntries(); } catch (err) {
     console.error('[Cloud-1222b] Tick-Aufruf fehlgeschlagen:', err.message);
   }
+  // Aufgabe 279c: days-Versions-Aufbewahrung zeitlich durchsetzen (sonst nur
+  // schreib-getrieben). Fire-and-forget — Tick wartet nicht auf das Promise.
+  runVersionRetentionSweep().catch((err) => {
+    console.error('[Cloud-279c] Versions-Sweep unerwarteter Fehler:', err.message);
+  });
   // Audit-Log: Einträge älter als 90 Tage automatisch löschen
   const auditCutoff = new Date(Date.now() - 90 * 24 * 60 * 60 * 1000).toISOString();
   db.run(`DELETE FROM guardian_audit_log WHERE zeitstempel < ?`, [auditCutoff]);
