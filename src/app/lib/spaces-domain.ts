@@ -226,6 +226,16 @@ export interface SpaceInvitePayload {
 // Aufgabe 1173a: Default-Schwelle bis Auto-Succession greift (in Tagen).
 export const DEFAULT_INACTIVITY_SUCCESSION_DAYS = 90;
 
+// Aufgabe 203d: Gestaffeltes Nachrücken in der Erbfolge. Erbe an Position N
+// (0-basiert in der gefilterten Admin-Erbenliste) darf erst N * dieser Frist
+// NACH Ablauf der Gründer-Inaktivitätsschwelle übernehmen. Position 0 übernimmt
+// sofort; ein inaktiver vorrangiger Erbe übernimmt nie, also rückt der nächste
+// nach seiner Staffel-Frist automatisch nach. Großzügig (Tage, nicht Minuten),
+// damit Uhren-Drift zwischen Geräten keinen Doppel-Übernahme-Spalt öffnet und
+// die Übernahme eines vorrangigen Erben sicher ankommt, bevor der nächste dran
+// wäre. Deterministisch an die Erbfolge-Position gekoppelt → nie zwei Gründer.
+export const SUCCESSION_HEIR_STAGGER_DAYS = 7;
+
 // ── Storage ──
 
 export const SPACES_KEY = "aregoland_spaces";

@@ -119,6 +119,7 @@ import {
   AREGOLAND_OFFICIAL_ID,
   AREGOLAND_OFFICIAL_SPACE,
   DEFAULT_INACTIVITY_SUCCESSION_DAYS,
+  SUCCESSION_HEIR_STAGGER_DAYS,
   SPACES_KEY,
   ALL_FEATURES_ON,
   ALL_FEATURES_OFF,
@@ -1772,10 +1773,12 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   // — Heartbeat: für jeden Space, in dem ich Gründer bin, setze founderLastSeen
   //   auf jetzt und broadcaste via Sync (updateSpace inkrementiert versionMeta).
   // — Auto-Succession: für jeden Space, wo ich NICHT Gründer bin, prüfe ob der
-  //   Gründer-Heartbeat über `inactivitySuccessionDays` alt ist. Wenn ja und
-  //   ich bin der erste verbleibende Admin in `heirOrder`, übernehme die
-  //   Gründerschaft. Heuristik für „Position N ebenfalls inaktiv" ist: die
-  //   Person ist nicht mehr Admin im Members-Array → übersprungen.
+  //   Gründer-Heartbeat über `inactivitySuccessionDays` alt ist. Wenn ja,
+  //   übernimmt der erste verbleibende Admin in `heirOrder`. Wer nicht mehr
+  //   Admin ist, fällt komplett raus. 203d: Ein vorrangiger Erbe, der zwar noch
+  //   Admin, aber selbst verschwunden ist, wird gestaffelt übersprungen — Erbe
+  //   an Position N darf erst N * SUCCESSION_HEIR_STAGGER_DAYS nach Ablauf der
+  //   Gründer-Frist übernehmen, deterministisch an die Position gekoppelt.
   // Läuft beim Mount + alle 5 Minuten. Beim Auto-Übernehmen wird ein Toast
   // angezeigt; die Browser-Notification feuert auf der Empfänger-Seite im
   // space_sync-Handler von use-inbox-listener.ts (1173a).
@@ -1813,15 +1816,25 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
         const heirOrder = space.heirOrder ?? [];
         if (!space.founderLastSeen || heirOrder.length === 0) return space;
         const ageMs = now - new Date(space.founderLastSeen).getTime();
-        if (ageMs < days * 24 * 60 * 60 * 1000) return space;
+        const DAY_MS = 24 * 60 * 60 * 1000;
+        if (ageMs < days * DAY_MS) return space;
+        // 203d: Gestaffeltes Nachrücken. Nur Admin-Erben kommen in Frage; ihre
+        // Reihenfolge ist die in heirOrder. Position 0 darf sofort übernehmen,
+        // sobald die Gründer-Frist gerissen ist; Position N wartet zusätzlich
+        // N * SUCCESSION_HEIR_STAGGER_DAYS. So wird ein verschwundener (aber noch
+        // als Admin eingetragener) vorrangiger Erbe nach seiner Staffel-Frist
+        // automatisch übersprungen, ohne dass er ein eigenes Lebenszeichen
+        // funken muss. Die Frist ist deterministisch an die Position gekoppelt
+        // (bei allen Clients identisch berechnet) → nie zwei gleichzeitige
+        // Übernahmen, kein gespaltenes Haus. Übernimmt ein vorrangiger Erbe,
+        // setzt das founderLastSeen frisch und alle nachrangigen sehen wieder
+        // einen aktiven Gründer.
         const adminIds = new Set((space.members ?? []).filter(m => m.role === "admin").map(m => m.aregolandId));
-        let chosen: string | null = null;
-        for (const aid of heirOrder) {
-          if (!adminIds.has(aid)) continue;
-          chosen = aid;
-          break;
-        }
-        if (!chosen || chosen !== myId) return space;
+        const adminHeirs = heirOrder.filter(aid => adminIds.has(aid));
+        const myIndex = adminHeirs.indexOf(myId);
+        if (myIndex < 0) return space;
+        const myThresholdMs = (days + myIndex * SUCCESSION_HEIR_STAGGER_DAYS) * DAY_MS;
+        if (ageMs < myThresholdMs) return space;
         // Ich übernehme.
         const oldFounderId = space.founderId;
         mutated = true;
