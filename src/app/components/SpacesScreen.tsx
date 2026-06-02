@@ -179,6 +179,8 @@ import {
   removeRoleFromSpace,
   memberHasRole,
   memberRoleList,
+  addMemberRole,
+  removeMemberRole,
 } from "@/app/lib/spaces-domain";
 import { AdaptiveSheet, DialogTitle, DialogClose, ConfirmDialog } from "./ui/AppDialog";
 
@@ -499,6 +501,11 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   const [newRoleColor, setNewRoleColor] = useState("#3b82f6");
   const [newRolePerms, setNewRolePerms] = useState<CustomRole["permissions"]>({ inviteMembers: false, removeMembers: false, manageChats: false, postNews: false, createEvents: false, viewSettings: false, visibleSettingsSections: [], manageSchedule: false, reportAbsence: false, viewAbsenceDetails: false, manageBookingSlots: false });
   const [editingRoleId, setEditingRoleId] = useState<string | null>(null);
+  // 187k (Weg 2): aktuell geöffnete Rolle in der „Mitglieder dieser Rolle"-
+  // Ansicht. Hält den Rollen-Bezeichner (built-in `admin` oder Custom-Rollen-
+  // Name) — `null` = Sheet zu. Add/Remove laufen über addMemberRole/
+  // removeMemberRole (multi-role).
+  const [manageRoleTarget, setManageRoleTarget] = useState<string | null>(null);
   const [editingChannelId, setEditingChannelId] = useState<string | null>(null);
   // 1173b: Confirmation-Dialog beim Kanal-Erstellen ohne eigene
   // Sicht-Permission. `pendingCreateChannel === "create"` → neuer Kanal,
@@ -2228,6 +2235,53 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     }
 
     // Toast an betroffenes Mitglied senden (via space_sync)
+    if (aregolandId !== identity.aregolandId) {
+      sendSpaceSync(aregolandId, buildSyncPayload(updated, aregolandId)).catch(() => {});
+    }
+  };
+
+  // 187k (Weg 2): eine ZUSÄTZLICHE Rolle an ein Mitglied hängen, ohne die
+  // übrigen Rollen zu ersetzen (multi-role). Spiegelt handleChangeRole bei
+  // Persistenz + Sync, nutzt aber addMemberRole statt role-Ersatz. Eine Rolle
+  // hinzufügen ist immer eine Aufwertung (mehr Zugriff) → keine Sender-Key-
+  // Rotation nötig (vgl. handleChangeRole: nur Rechte-Entzug rotiert).
+  const handleAddMemberToRole = (aregolandId: string, roleId: SpaceRole | string) => {
+    if (!selectedSpace || !identity) return;
+    const member = selectedSpace.members.find(m => m.aregolandId === aregolandId);
+    if (!member || memberHasRole(member, roleId)) return;
+    const updatedMembers = selectedSpace.members.map(m => m.aregolandId === aregolandId ? addMemberRole(m, roleId) : m);
+    const updated = { ...selectedSpace, members: updatedMembers };
+    updateSpace(updated);
+    onShowToast?.(t('spaces.changeSaved'), "info");
+    // Direkten Sync an das betroffene Mitglied schicken (sofortiger Stand);
+    // alle anderen ziehen über die Gossip-Probe aus updateSpace nach.
+    if (aregolandId !== identity.aregolandId) {
+      sendSpaceSync(aregolandId, buildSyncPayload(updated, aregolandId)).catch(() => {});
+    }
+  };
+
+  // 187k (Weg 2): eine Rolle von einem Mitglied nehmen (multi-role). Die übrigen
+  // Rollen bleiben; verliert es die letzte Rolle, fällt es auf `guest` zurück
+  // (removeMemberRole, fällt nie unter guest). Ein Rollen-Entzug kann Lese-
+  // Berechtigungen entziehen → wie handleChangeRole die Sender-Keys der
+  // betroffenen Kanäle rotieren.
+  const handleRemoveMemberFromRole = (aregolandId: string, roleId: SpaceRole | string) => {
+    if (!selectedSpace || !identity) return;
+    const member = selectedSpace.members.find(m => m.aregolandId === aregolandId);
+    if (!member || !memberHasRole(member, roleId)) return;
+    const updatedMembers = selectedSpace.members.map(m => m.aregolandId === aregolandId ? removeMemberRole(m, roleId) : m);
+    const updated = { ...selectedSpace, members: updatedMembers };
+    updateSpace(updated);
+    onShowToast?.(t('spaces.changeSaved'), "info");
+    if (identity.isMainDevice) {
+      rotateSenderKeysForRevokedReaders({
+        myAregolandId: identity.aregolandId,
+        spaceId: updated.id,
+        before: { channels: selectedSpace.channels, members: selectedSpace.members },
+        after: { channels: updated.channels, members: updated.members },
+        isMainDevice: true,
+      }).catch(err => console.warn("[sender-keys] rotate after role remove failed", err));
+    }
     if (aregolandId !== identity.aregolandId) {
       sendSpaceSync(aregolandId, buildSyncPayload(updated, aregolandId)).catch(() => {});
     }
@@ -5351,6 +5405,93 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
           </button>
         </AdaptiveSheet>
       )}
+      {/* 187k (Weg 2): „Mitglieder dieser Rolle" — öffnet zu einer Rolle die
+          Mitglieder-Liste mit Hinzufügen/Entfernen. Trigger nur aus der (gegateten)
+          Settings-Sektion „Rollen & Rechte". */}
+      {manageRoleTarget && selectedSpace && (() => {
+        const roleId = manageRoleTarget;
+        const isAdmin = roleId === "admin";
+        const customRole = (selectedSpace.customRoles ?? []).find(cr => cr.name === roleId);
+        const roleLabel = isAdmin ? t('spaces.role_admin') : (customRole?.name ?? roleId);
+        const roleColor = isAdmin ? "#f87171" : (customRole?.color ?? "#9ca3af");
+        const withRole = selectedSpace.members.filter(m => memberHasRole(m, roleId));
+        const withoutRole = selectedSpace.members.filter(m =>
+          !memberHasRole(m, roleId) && !(isAdmin && memberHasRole(m, "founder"))
+        );
+        return (
+          <AdaptiveSheet open onClose={() => setManageRoleTarget(null)} layer="stacked" size="md" className="space-y-4">
+            <DialogTitle className="flex items-center gap-2 text-sm font-bold">
+              <span className="w-3 h-3 rounded-full shrink-0" style={{ backgroundColor: roleColor }} aria-hidden="true" />
+              {t('spaces.manageRoleMembersTitle', { role: roleLabel })}
+            </DialogTitle>
+            <p className="text-xs text-gray-400 leading-relaxed">{t('spaces.manageRoleMembersHint')}</p>
+
+            {/* Mitglieder mit dieser Rolle — entfernen */}
+            <div className="space-y-2">
+              <p className="text-xs font-semibold text-gray-300">{t('spaces.roleMembersCurrent', { count: withRole.length })}</p>
+              {withRole.length === 0 ? (
+                <p className="text-[11px] text-gray-500">{t('spaces.roleMembersNone')}</p>
+              ) : (
+                <ul className="space-y-1.5 max-h-48 overflow-y-auto">
+                  {withRole.map(m => {
+                    const name = memberDisplayName(m, selectedSpace);
+                    return (
+                      <li key={m.aregolandId} className="flex items-center gap-2 bg-gray-800/50 rounded-lg p-2">
+                        <div className="w-8 h-8 rounded-full bg-gradient-to-br from-blue-600 to-blue-400 flex items-center justify-center text-xs font-bold text-white shrink-0" aria-hidden="true">
+                          {(name[0] ?? "?").toUpperCase()}
+                        </div>
+                        <span className="text-sm flex-1 truncate">{name}</span>
+                        <Button
+                          variant="danger"
+                          size="sm"
+                          className="text-xs shrink-0"
+                          onClick={() => handleRemoveMemberFromRole(m.aregolandId, roleId)}
+                          aria-label={t('spaces.removeFromRoleAria', { name, role: roleLabel })}
+                        >
+                          <X size={13} aria-hidden="true" />
+                          {t('spaces.removeFromRole')}
+                        </Button>
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
+            </div>
+
+            {/* Mitglieder ohne diese Rolle — hinzufügen */}
+            <div className="space-y-2">
+              <p className="text-xs font-semibold text-gray-300">{t('spaces.roleMembersAdd')}</p>
+              {withoutRole.length === 0 ? (
+                <p className="text-[11px] text-gray-500">{t('spaces.roleMembersAllAssigned')}</p>
+              ) : (
+                <ul className="space-y-1.5 max-h-48 overflow-y-auto">
+                  {withoutRole.map(m => {
+                    const name = memberDisplayName(m, selectedSpace);
+                    return (
+                      <li key={m.aregolandId} className="flex items-center gap-2 bg-gray-800/50 rounded-lg p-2">
+                        <div className="w-8 h-8 rounded-full bg-gradient-to-br from-gray-600 to-gray-500 flex items-center justify-center text-xs font-bold text-white shrink-0" aria-hidden="true">
+                          {(name[0] ?? "?").toUpperCase()}
+                        </div>
+                        <span className="text-sm flex-1 truncate">{name}</span>
+                        <Button
+                          variant="secondary"
+                          size="sm"
+                          className="text-xs shrink-0"
+                          onClick={() => handleAddMemberToRole(m.aregolandId, roleId)}
+                          aria-label={t('spaces.addToRoleAria', { name, role: roleLabel })}
+                        >
+                          <UserPlus size={13} aria-hidden="true" />
+                          {t('spaces.addToRole')}
+                        </Button>
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
+            </div>
+          </AdaptiveSheet>
+        );
+      })()}
       {spaceCallState !== "idle" && identity && (
         <SpaceCallOverlay
           callState={spaceCallState}
@@ -8657,14 +8798,26 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                         <p className="text-[10px] text-gray-500 leading-relaxed">{t('spaces.founderHint')}</p>
                       </div>
 
-                      {/* ── Admin (fest) ── */}
-                      <div className="bg-gray-800/50 rounded-xl border border-gray-700/50 p-3 opacity-60 cursor-not-allowed">
-                        <div className="flex items-center gap-2 mb-1">
-                          <Shield size={14} className="text-red-400"  aria-hidden="true" />
-                          <span className="text-sm font-medium text-red-400">{t('spaces.role_admin')}</span>
-                          <span className="text-[9px] px-1.5 py-0.5 rounded bg-red-500/20 text-red-400 font-bold ms-auto">{t('spaces.fullAccess')}</span>
+                      {/* ── Admin (Rechte fest, Mitglieder verwaltbar — 187k Weg 2) ── */}
+                      <div className="bg-gray-800/50 rounded-xl border border-gray-700/50 p-3">
+                        <div className="opacity-60">
+                          <div className="flex items-center gap-2 mb-1">
+                            <Shield size={14} className="text-red-400"  aria-hidden="true" />
+                            <span className="text-sm font-medium text-red-400">{t('spaces.role_admin')}</span>
+                            <span className="text-[9px] px-1.5 py-0.5 rounded bg-red-500/20 text-red-400 font-bold ms-auto">{t('spaces.fullAccess')}</span>
+                          </div>
+                          <p className="text-[10px] text-gray-500 leading-relaxed">{t('spaces.adminHint')}</p>
                         </div>
-                        <p className="text-[10px] text-gray-500 leading-relaxed">{t('spaces.adminHint')}</p>
+                        <Button
+                          variant="secondary"
+                          size="sm"
+                          block
+                          className="mt-2.5 text-xs"
+                          onClick={() => setManageRoleTarget("admin")}
+                        >
+                          <Users size={13} aria-hidden="true" />
+                          {t('spaces.manageRoleMembers', { count: selectedSpace.members.filter(m => memberHasRole(m, "admin")).length })}
+                        </Button>
                       </div>
 
                       <p className="text-[10px] text-gray-600 px-1">{t('spaces.fullAccessHint')}</p>
@@ -8727,6 +8880,17 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                                 ))}
                               </div>
                             )}
+                            {/* 187k (Weg 2): Mitglieder dieser Rolle öffnen → hinzufügen/entfernen. */}
+                            <Button
+                              variant="secondary"
+                              size="sm"
+                              block
+                              className="mt-2.5 text-xs"
+                              onClick={() => setManageRoleTarget(cr.name)}
+                            >
+                              <Users size={13} aria-hidden="true" />
+                              {t('spaces.manageRoleMembers', { count: selectedSpace.members.filter(m => memberHasRole(m, cr.name)).length })}
+                            </Button>
                           </div>
                         );
                       })}
