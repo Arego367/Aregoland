@@ -751,6 +751,12 @@ async function initDb() {
   try { db.run(`CREATE INDEX IF NOT EXISTS idx_space_url_requests_space ON space_url_requests(space_id)`); } catch {}
   try { db.run(`CREATE INDEX IF NOT EXISTS idx_space_url_requests_slug ON space_url_requests(slug_wish)`); } catch {}
   try { db.run(`CREATE INDEX IF NOT EXISTS idx_space_url_requests_gruender ON space_url_requests(gruender_id)`); } catch {}
+  // Aufgabe 241b: höchstens EIN aktiver (pending/approved) Antrag je Slug —
+  // deckt sich mit der Belegt-Prüfung und der Doku-Zusage „eindeutig". Partieller
+  // UNIQUE-Index, damit abgelehnte/zurückgezogene Anträge denselben Slug nicht
+  // dauerhaft sperren. Schlägt das CREATE fehl (try/catch), weil Alt-Bestand
+  // bereits Duplikate enthält, bleibt allein die Anwendungs-Prüfung.
+  try { db.run(`CREATE UNIQUE INDEX IF NOT EXISTS uq_space_url_requests_active_slug ON space_url_requests(slug_wish) WHERE status IN ('pending','approved')`); } catch {}
   // Aufgabe 1178b: Reject-Grund persistieren, damit der Settings-Tab nach Reload
   // weiterhin „Antrag abgelehnt: <Grund>" anzeigen kann (Reason kommt vom
   // /admin/space-url-reject-Body).
@@ -3291,6 +3297,13 @@ const supportIpRateLimit = new Map(); // client-IP → [timestamp, ...]
 // Rate-Limiting für URL-Antrag (1178a): max 10 Anträge pro Tag pro Arego-ID
 const urlRequestRateLimit = new Map(); // aregolandId → [timestamp, ...]
 
+// Pro-IP-Bremse für URL-Anträge (241b): gruender_id im Body ist — wie die
+// aregoland_id beim Support — frei wählbar und als alleiniger Schlüssel
+// umgehbar. Wer sie pro Anfrage rotiert, hebelt das Tages-Limit aus und könnte
+// beliebig viele Slugs belegen und Forgejo-Issues erzeugen. Die IP deckelt
+// diese Flut (analog supportIpRateLimit, Audit 188b).
+const urlRequestIpRateLimit = new Map(); // client-IP → [timestamp, ...]
+
 // Rate-Limiting für Verwalter-Einstellungen: 20/h pro Verwalter, 5/h pro Kategorie
 const guardianRateLimit = new Map(); // guardianId → { total: [ts], categories: { cat: [ts] } }
 
@@ -3603,6 +3616,11 @@ setInterval(() => {
     const fresh = stamps.filter(t => t > minuteAgo);
     if (fresh.length === 0) supportIpRateLimit.delete(k);
     else                    supportIpRateLimit.set(k, fresh);
+  }
+  for (const [k, stamps] of urlRequestIpRateLimit) {
+    const fresh = stamps.filter(t => t > minuteAgo);
+    if (fresh.length === 0) urlRequestIpRateLimit.delete(k);
+    else                    urlRequestIpRateLimit.set(k, fresh);
   }
   for (const [k, stamps] of urlRequestRateLimit) {
     const fresh = stamps.filter(t => t > dayAgo);
@@ -15666,6 +15684,24 @@ const server = createServer(async (req, res) => {
   // Antwort: { ok, request_id, issue_number, html_url }
   if (req.method === 'POST' && req.url === '/space-url-request') {
     try {
+      // Pro-IP-Bremse ZUERST — vor dem Body-Read (241b). gruender_id ist frei
+      // wählbar; wer sie rotiert, umgeht das Tages-Limit komplett. Die IP deckelt
+      // die anonyme Slug-Squatting-/Issue-Flut (max 20/60 s, analog /support —
+      // Audit 188b). Jeder Versuch zählt hier, auch fehlgeschlagene.
+      const nowIp = Date.now();
+      const clientIp =
+        (req.headers['x-forwarded-for']?.toString().split(',')[0].trim()) ||
+        req.socket?.remoteAddress ||
+        'unknown';
+      const ipHits = (urlRequestIpRateLimit.get(clientIp) || []).filter(t => t > nowIp - 60_000);
+      if (ipHits.length >= 20) {
+        res.writeHead(429, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'rate_limited' }));
+        return;
+      }
+      ipHits.push(nowIp);
+      urlRequestIpRateLimit.set(clientIp, ipHits);
+
       const body = await readBody(req);
       let payload;
       try { payload = JSON.parse(body); } catch {
@@ -15715,7 +15751,11 @@ const server = createServer(async (req, res) => {
         return;
       }
 
-      // Rate-Limit: max 10 Anträge pro Aregoland-ID pro Tag
+      // Rate-Limit: max 10 Anträge pro Gründer-ID pro Tag. Nur PRÜFEN — der Slot
+      // wird erst nach erfolgreich angelegtem Forgejo-Issue verbraucht (241b),
+      // damit ein Server-seitiger Fehler (503 Token, 502 Forgejo) dem Gründer
+      // keinen seiner zehn Tagesversuche wegnimmt. Die Flut-Bremse ist die IP
+      // (oben), die jeden Versuch zählt.
       const now = Date.now();
       const dayAgo = now - 24 * 60 * 60 * 1000;
       const stamps = (urlRequestRateLimit.get(gruender_id) ?? []).filter(t => t > dayAgo);
@@ -15724,8 +15764,6 @@ const server = createServer(async (req, res) => {
         res.end(JSON.stringify({ error: 'rate_limited' }));
         return;
       }
-      stamps.push(now);
-      urlRequestRateLimit.set(gruender_id, stamps);
 
       if (!FORGEJO_SUPPORT_BOT_TOKEN) {
         res.writeHead(503, { 'Content-Type': 'application/json' });
@@ -15736,19 +15774,29 @@ const server = createServer(async (req, res) => {
       const nowIso = new Date(now).toISOString();
       const anmerkungClean = typeof anmerkung === 'string' ? anmerkung.trim() : '';
 
-      // Persistierung (zuerst, damit Issue-Nummer später nachgetragen werden kann)
-      db.run(
-        `INSERT INTO space_url_requests
-         (space_id, gruender_id, slug_wish, impressum_name, impressum_address,
-          impressum_contact, anmerkung, disclaimer_accepted_at, status,
-          created_at, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?)`,
-        [
-          String(space_id), String(gruender_id), slug,
-          String(impressum_name).trim(), String(impressum_address).trim(),
-          contactStr, anmerkungClean, nowIso, nowIso, nowIso,
-        ]
-      );
+      // Persistierung (zuerst, damit Issue-Nummer später nachgetragen werden
+      // kann). Bei Forgejo-Fehler wird die Zeile unten wieder entfernt (241b),
+      // damit kein Waisen-Eintrag den Slug dauerhaft blockiert.
+      try {
+        db.run(
+          `INSERT INTO space_url_requests
+           (space_id, gruender_id, slug_wish, impressum_name, impressum_address,
+            impressum_contact, anmerkung, disclaimer_accepted_at, status,
+            created_at, updated_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?)`,
+          [
+            String(space_id), String(gruender_id), slug,
+            String(impressum_name).trim(), String(impressum_address).trim(),
+            contactStr, anmerkungClean, nowIso, nowIso, nowIso,
+          ]
+        );
+      } catch {
+        // Partieller UNIQUE-Index hat zugeschlagen — ein paralleler Antrag mit
+        // demselben Slug war im Wettlauf schneller (241b). Belegt zurückmelden.
+        res.writeHead(409, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'invalid_slug', reason: 'taken' }));
+        return;
+      }
       const idRows = db.exec(`SELECT last_insert_rowid()`);
       const requestId = idRows[0].values[0][0];
 
@@ -15812,15 +15860,26 @@ const server = createServer(async (req, res) => {
           );
         } else {
           const errText = await createRes.text();
+          // 241b: Waisen-Eintrag vermeiden — eine pending-Zeile ohne Issue würde
+          // den Slug dauerhaft als 'taken' sperren und im Settings-Tab als
+          // „Antrag in Prüfung (Issue #–)" hängen bleiben, obwohl Aras nie ein
+          // Issue sieht. Bei Forgejo-Fehler die Zeile wieder entfernen.
+          db.run(`DELETE FROM space_url_requests WHERE id = ?`, [requestId]);
           res.writeHead(502, { 'Content-Type': 'application/json' });
           res.end(JSON.stringify({ error: 'forgejo_create_failed', detail: errText.slice(0, 200) }));
           return;
         }
       } catch (e) {
+        // 241b: dito — Waisen-Eintrag bei nicht erreichbarem Forgejo entfernen.
+        db.run(`DELETE FROM space_url_requests WHERE id = ?`, [requestId]);
         res.writeHead(502, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'forgejo_unreachable', detail: String(e?.message || e).slice(0, 200) }));
         return;
       }
+
+      // Issue steht — jetzt erst den Tages-Slot des Gründers verbrauchen (241b).
+      stamps.push(now);
+      urlRequestRateLimit.set(gruender_id, stamps);
 
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({
