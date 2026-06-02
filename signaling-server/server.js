@@ -3041,6 +3041,34 @@ function isSpaceFounderActor(spaceId, actorId) {
   return !!founderId && String(actorId) === founderId;
 }
 
+// 266j (Sofort-Riegel, Card 10.7 Auth): Auch die LESENDEN space-cloud-file-
+// Endpunkte (Datei-Liste, Download-URL, Papierkorb-Liste, Versions-Liste,
+// Lösch-Anträge-Liste) waren bis hier nur über den (fälschbaren)
+// x-aregoland-id-Header geschützt — jeder Aregoland-Nutzer konnte mit
+// space_id + folder_id die Datei-Liste eines fremden Hauses lesen und über
+// download-url die (bei Sub-MLS-Schwelle-Häusern unverschlüsselten) Bytes
+// ziehen. Bis die gründer-signierte Delegation (266k/266l) steht, verlangen
+// auch die Lese-Endpunkte eine Gründer-Signatur — fail-closed wie 271b. Da GET
+// keinen Body hat, reisen `signature` und `timestamp` als Query-Parameter; der
+// signierende Aktor ist der x-aregoland-id-Header und muss der Haus-Gründer
+// sein. `canonicalParts` ist der feste Präfix (ohne Aktor/Timestamp) — die
+// Funktion hängt `|<actor>|<timestamp>` an, symmetrisch zu den Setz-Routen.
+// Liefert bei Erfolg null, sonst ein {status, error}-Objekt zum Ausliefern.
+async function checkSpaceFounderSignedGet(spaceId, actorId, url, canonicalParts) {
+  const signature = url.searchParams.get('signature') || '';
+  const timestampRaw = url.searchParams.get('timestamp') || '';
+  const timestamp = Number(timestampRaw);
+  if (!signature || !timestampRaw) return { status: 401, error: 'signature_required' };
+  if (!Number.isFinite(timestamp) || Math.abs(Date.now() - timestamp) > 60_000) {
+    return { status: 401, error: 'timestamp_skew' };
+  }
+  const canonical = [...canonicalParts, String(actorId), timestamp].join('|');
+  const ok = await verifyEcdsaSignature(String(actorId), String(signature), canonical);
+  if (!ok) return { status: 401, error: 'invalid_signature' };
+  if (!isSpaceFounderActor(spaceId, actorId)) return { status: 403, error: 'not_space_founder' };
+  return null;
+}
+
 // Ordner zu (folderId, spaceId) — null bei Mismatch.
 function findSpaceCloudFolder(folderId, spaceId) {
   if (!folderId) return null;
@@ -13173,6 +13201,14 @@ const server = createServer(async (req, res) => {
         res.end(JSON.stringify({ error: 'tag_invalid' }));
         return;
       }
+      // 266j Sofort-Riegel: Gründer-Signatur erforderlich (siehe checkSpaceFounderSignedGet).
+      const guard = await checkSpaceFounderSignedGet(spaceId, callerId, url,
+        ['space-cloud-file-list', spaceId, folderId]);
+      if (guard) {
+        res.writeHead(guard.status, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: guard.error }));
+        return;
+      }
       const folder = findSpaceCloudFolder(folderId, spaceId);
       if (!folder) {
         res.writeHead(404, { 'Content-Type': 'application/json' });
@@ -13329,6 +13365,12 @@ const server = createServer(async (req, res) => {
       if (!ok) {
         res.writeHead(401, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'invalid_signature' }));
+        return;
+      }
+      // 266j Sofort-Riegel: bis zur Delegation (266k/266l) nur Haus-Gründer (271b-Pattern).
+      if (!isSpaceFounderActor(spaceId, requestedBy)) {
+        res.writeHead(403, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'not_space_founder' }));
         return;
       }
       const folder = findSpaceCloudFolder(folderId, spaceId);
@@ -13494,6 +13536,12 @@ const server = createServer(async (req, res) => {
         res.end(JSON.stringify({ error: 'invalid_signature' }));
         return;
       }
+      // 266j Sofort-Riegel: bis zur Delegation (266k/266l) nur Haus-Gründer (271b-Pattern).
+      if (!isSpaceFounderActor(spaceId, committedBy)) {
+        res.writeHead(403, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'not_space_founder' }));
+        return;
+      }
       const expectedPrefix = `space-cloud/${spaceId}/`;
       if (!storageKey.startsWith(expectedPrefix)) {
         res.writeHead(400, { 'Content-Type': 'application/json' });
@@ -13586,6 +13634,12 @@ const server = createServer(async (req, res) => {
         res.end(JSON.stringify({ error: 'invalid_signature' }));
         return;
       }
+      // 266j Sofort-Riegel: bis zur Delegation (266k/266l) nur Haus-Gründer (271b-Pattern).
+      if (!isSpaceFounderActor(spaceId, taggedBy)) {
+        res.writeHead(403, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'not_space_founder' }));
+        return;
+      }
       const fileCheck = db.exec(
         `SELECT 1 FROM space_cloud_files WHERE id = ? AND owner_space_id = ? LIMIT 1`,
         [String(fileId), spaceId],
@@ -13653,6 +13707,12 @@ const server = createServer(async (req, res) => {
       if (!ok) {
         res.writeHead(401, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'invalid_signature' }));
+        return;
+      }
+      // 266j Sofort-Riegel: bis zur Delegation (266k/266l) nur Haus-Gründer (271b-Pattern).
+      if (!isSpaceFounderActor(spaceId, taggedBy)) {
+        res.writeHead(403, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'not_space_founder' }));
         return;
       }
       const fileCheck = db.exec(
@@ -13738,6 +13798,12 @@ const server = createServer(async (req, res) => {
       if (!ok) {
         res.writeHead(401, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'invalid_signature' }));
+        return;
+      }
+      // 266j Sofort-Riegel: bis zur Delegation (266k/266l) nur Haus-Gründer (271b-Pattern).
+      if (!isSpaceFounderActor(spaceId, requestedBy)) {
+        res.writeHead(403, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'not_space_founder' }));
         return;
       }
       // Adressat muss im user_directory bekannt sein (sonst hat er keinen
@@ -13916,6 +13982,12 @@ const server = createServer(async (req, res) => {
         res.end(JSON.stringify({ error: 'invalid_signature' }));
         return;
       }
+      // 266j Sofort-Riegel: bis zur Delegation (266k/266l) nur Haus-Gründer (271b-Pattern).
+      if (!isSpaceFounderActor(spaceId, committedBy)) {
+        res.writeHead(403, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'not_space_founder' }));
+        return;
+      }
       const folder = findSpaceCloudFolder(folderId, spaceId);
       if (!folder) {
         res.writeHead(404, { 'Content-Type': 'application/json' });
@@ -14011,6 +14083,14 @@ const server = createServer(async (req, res) => {
       if (!spaceId || !fileId) {
         res.writeHead(400, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'space_id und file_id erforderlich' }));
+        return;
+      }
+      // 266j Sofort-Riegel: Gründer-Signatur erforderlich (siehe checkSpaceFounderSignedGet).
+      const guard = await checkSpaceFounderSignedGet(spaceId, callerId, url,
+        ['space-cloud-file-download-url', spaceId, fileId]);
+      if (guard) {
+        res.writeHead(guard.status, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: guard.error }));
         return;
       }
       const rows = db.exec(
@@ -14131,6 +14211,12 @@ const server = createServer(async (req, res) => {
       if (!ok) {
         res.writeHead(401, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'invalid_signature' }));
+        return;
+      }
+      // 266j Sofort-Riegel: bis zur Delegation (266k/266l) nur Haus-Gründer (271b-Pattern).
+      if (!isSpaceFounderActor(spaceId, updatedBy)) {
+        res.writeHead(403, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'not_space_founder' }));
         return;
       }
       const before = db.exec(
@@ -14265,6 +14351,14 @@ const server = createServer(async (req, res) => {
       if (!spaceId) {
         res.writeHead(400, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'space_id erforderlich' }));
+        return;
+      }
+      // 266j Sofort-Riegel: Gründer-Signatur erforderlich (siehe checkSpaceFounderSignedGet).
+      const guard = await checkSpaceFounderSignedGet(spaceId, callerId, url,
+        ['space-cloud-file-trash-list', spaceId]);
+      if (guard) {
+        res.writeHead(guard.status, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: guard.error }));
         return;
       }
       const rows = db.exec(
@@ -14710,6 +14804,14 @@ const server = createServer(async (req, res) => {
         res.end(JSON.stringify({ error: 'space_id erforderlich' }));
         return;
       }
+      // 266j Sofort-Riegel: Gründer-Signatur erforderlich (siehe checkSpaceFounderSignedGet).
+      const guard = await checkSpaceFounderSignedGet(spaceId, callerId, url,
+        ['space-cloud-file-versions-list', spaceId, fileId]);
+      if (guard) {
+        res.writeHead(guard.status, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: guard.error }));
+        return;
+      }
       const rows = db.exec(
         `SELECT ${SPACE_CLOUD_FILE_COLUMNS}
            FROM space_cloud_files WHERE id = ? AND owner_space_id = ?`,
@@ -14804,6 +14906,12 @@ const server = createServer(async (req, res) => {
       if (!ok) {
         res.writeHead(401, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'invalid_signature' }));
+        return;
+      }
+      // 266j Sofort-Riegel: bis zur Delegation (266k/266l) nur Haus-Gründer (271b-Pattern).
+      if (!isSpaceFounderActor(spaceId, requestedBy)) {
+        res.writeHead(403, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'not_space_founder' }));
         return;
       }
       const fileRows = db.exec(
@@ -14962,6 +15070,12 @@ const server = createServer(async (req, res) => {
         res.end(JSON.stringify({ error: 'invalid_signature' }));
         return;
       }
+      // 266j Sofort-Riegel: bis zur Delegation (266k/266l) nur Haus-Gründer (271b-Pattern).
+      if (!isSpaceFounderActor(spaceId, committedBy)) {
+        res.writeHead(403, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'not_space_founder' }));
+        return;
+      }
       const expectedPrefix = `space-cloud/${spaceId}/`;
       if (!storageKey.startsWith(expectedPrefix)) {
         res.writeHead(400, { 'Content-Type': 'application/json' });
@@ -15091,6 +15205,12 @@ const server = createServer(async (req, res) => {
       if (!ok) {
         res.writeHead(401, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'invalid_signature' }));
+        return;
+      }
+      // 266j Sofort-Riegel: bis zur Delegation (266k/266l) nur Haus-Gründer (271b-Pattern).
+      if (!isSpaceFounderActor(spaceId, restoredBy)) {
+        res.writeHead(403, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'not_space_founder' }));
         return;
       }
       const fileRows = db.exec(
@@ -15320,6 +15440,12 @@ const server = createServer(async (req, res) => {
         res.end(JSON.stringify({ error: 'invalid_signature' }));
         return;
       }
+      // 266j Sofort-Riegel: bis zur Delegation (266k/266l) nur Haus-Gründer (271b-Pattern).
+      if (!isSpaceFounderActor(spaceId, updatedBy)) {
+        res.writeHead(403, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'not_space_founder' }));
+        return;
+      }
       const fileRows = db.exec(
         `SELECT ${SPACE_CLOUD_FILE_COLUMNS}
            FROM space_cloud_files WHERE id = ? AND owner_space_id = ?`,
@@ -15490,6 +15616,14 @@ const server = createServer(async (req, res) => {
       if (!spaceId) {
         res.writeHead(400, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'space_id erforderlich' }));
+        return;
+      }
+      // 266j Sofort-Riegel: Gründer-Signatur erforderlich (siehe checkSpaceFounderSignedGet).
+      const guard = await checkSpaceFounderSignedGet(spaceId, callerId, url,
+        ['space-cloud-file-delete-requests-list', spaceId]);
+      if (guard) {
+        res.writeHead(guard.status, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: guard.error }));
         return;
       }
       const sqlStatus = status === 'all' ? '%' : status;

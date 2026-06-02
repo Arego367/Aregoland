@@ -211,6 +211,18 @@ async function run() {
   async function authGet(path, identityId) {
     return await fetch(`${BASE}${path}`, { headers: { 'x-aregoland-id': identityId } });
   }
+  // 266j: Die lesenden space-cloud-file-Endpunkte verlangen jetzt eine Gründer-
+  // Signatur als Query-Parameter (`signature` + `timestamp`). Alice ist hier
+  // Gründerin, also kommt sie durch; ein Nicht-Gründer bekäme 403.
+  async function signedSpaceFileGet(path, baseParams, canonicalParts, identity, identityId) {
+    const ts = Date.now();
+    const canonical = [...canonicalParts, identityId, ts].join('|');
+    const signature = await signCanonical(identity.privateKey, canonical);
+    const params = new URLSearchParams({ ...baseParams, timestamp: String(ts), signature });
+    return await fetch(`${BASE}${path}?${params.toString()}`, {
+      headers: { 'x-aregoland-id': identityId },
+    });
+  }
 
   // ── Block E (vor A, weil A den Lookup braucht — der Sender muss den
   // Pubkey des Empfängers holen können) ─────────────────────────────────
@@ -336,7 +348,9 @@ async function run() {
   await pass('A4 Patient sieht den Cross-Owner-Eintrag in seinem Eingang');
 
   // A5 — Haus-Reihe enthält recipient-Spuren.
-  const spaceFileList = await authGet(`/space-cloud-file?space_id=${spaceId}&folder_id=${topFolder.id}`, aliceId);
+  const spaceFileList = await signedSpaceFileGet('/space-cloud-file',
+    { space_id: spaceId, folder_id: topFolder.id },
+    ['space-cloud-file-list', spaceId, topFolder.id], alice, aliceId);
   const spaceFiles = (await spaceFileList.json()).files;
   const spaceFile = spaceFiles.find((f) => f.id === upUrls.space_file_id);
   assertEq(spaceFile.recipient_aregoland_id, bobId, 'A5 recipient_aregoland_id');
@@ -417,7 +431,9 @@ async function run() {
   await pass('C1 Patient stellt Lösch-Anfrage');
 
   // C2 — Admin listet pending Requests.
-  const listReqRes = await authGet(`/space-cloud-file/delete-requests?space_id=${spaceId}`, aliceId);
+  const listReqRes = await signedSpaceFileGet('/space-cloud-file/delete-requests',
+    { space_id: spaceId },
+    ['space-cloud-file-delete-requests-list', spaceId], alice, aliceId);
   assertEq(listReqRes.status, 200, 'C2 list status');
   const listReqData = (await listReqRes.json()).requests;
   assertEq(listReqData.length, 1, 'C2 eine Anfrage in der Liste');
@@ -449,7 +465,9 @@ async function run() {
   const decData = await decRes.json();
   assertEq(decData.status, 'accepted', 'C4 decided status accepted');
   // Beide Reihen müssen weg sein.
-  const checkSpace = await authGet(`/space-cloud-file?space_id=${spaceId}&folder_id=${topFolder.id}`, aliceId);
+  const checkSpace = await signedSpaceFileGet('/space-cloud-file',
+    { space_id: spaceId, folder_id: topFolder.id },
+    ['space-cloud-file-list', spaceId, topFolder.id], alice, aliceId);
   const checkSpaceData = (await checkSpace.json()).files;
   assertEq(checkSpaceData.find((f) => f.id === upUrls.space_file_id), undefined, 'C4 Haus-Reihe gelöscht');
   const checkPatient = await authGet(`/user-cloud-file?folder_id=${inbox.id}`, bobId);
@@ -458,7 +476,9 @@ async function run() {
   await pass('C4 Admin annehmen → beide Reihen gelöscht (Kaskaden-Löschung)');
 
   // C5 — Pending-Liste ist leer.
-  const emptyReqRes = await authGet(`/space-cloud-file/delete-requests?space_id=${spaceId}`, aliceId);
+  const emptyReqRes = await signedSpaceFileGet('/space-cloud-file/delete-requests',
+    { space_id: spaceId },
+    ['space-cloud-file-delete-requests-list', spaceId], alice, aliceId);
   const emptyReqData = (await emptyReqRes.json()).requests;
   assertEq(emptyReqData.length, 0, 'C5 keine offenen Anfragen mehr');
   await pass('C5 nach Annahme keine offenen Lösch-Anfragen mehr');

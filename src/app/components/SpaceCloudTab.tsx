@@ -305,9 +305,13 @@ export default function SpaceCloudTab({
     setLoading(true);
     setError(null);
     try {
+      // 266j: Die Datei-Liste verlangt jetzt eine Gründer-Signatur. Ohne
+      // signingKey (Schlüssel noch nicht geladen) zeigen wir nur die Ordner.
       const [folderList, fileList] = await Promise.all([
         listSpaceFolders(actorAregolandId, spaceId, currentParentId),
-        currentParentId ? listSpaceFiles(actorAregolandId, spaceId, currentParentId) : Promise.resolve<SpaceCloudFile[]>([]),
+        currentParentId && signingKey
+          ? listSpaceFiles(signingKey, actorAregolandId, spaceId, currentParentId)
+          : Promise.resolve<SpaceCloudFile[]>([]),
       ]);
       setFolders(folderList);
       setFiles(fileList);
@@ -315,9 +319,9 @@ export default function SpaceCloudTab({
       // 1226b: Pending Lösch-Anfragen laden — nur für Admin-Sicht sinnvoll,
       // aber der Server liefert sie für alle (Filter client-seitig). Wir
       // tolerieren Fehler stumm, damit der Haupt-Ladevorgang nicht hängt.
-      if (canDelete) {
+      if (canDelete && signingKey) {
         try {
-          const reqs = await listSpaceCloudFileDeleteRequests(actorAregolandId, spaceId, 'pending');
+          const reqs = await listSpaceCloudFileDeleteRequests(signingKey, actorAregolandId, spaceId, 'pending');
           setPendingDeleteRequests(reqs);
         } catch { setPendingDeleteRequests([]); }
       } else {
@@ -328,7 +332,7 @@ export default function SpaceCloudTab({
     } finally {
       setLoading(false);
     }
-  }, [actorAregolandId, spaceId, currentParentId, canDelete]);
+  }, [actorAregolandId, spaceId, currentParentId, canDelete, signingKey]);
 
   useEffect(() => { void reload(); }, [reload]);
 
@@ -569,24 +573,25 @@ export default function SpaceCloudTab({
     setVersionsError(null);
     setVersionsBusy(true);
     try {
-      const data = await getSpaceFileVersions(actorAregolandId, spaceId, file.id);
+      if (!signingKey) throw new Error('signing_key_required');
+      const data = await getSpaceFileVersions(signingKey, actorAregolandId, spaceId, file.id);
       setVersionsData(data);
     } catch (err) {
       setVersionsError(err instanceof Error ? err.message : 'versions_load_failed');
     } finally {
       setVersionsBusy(false);
     }
-  }, [actorAregolandId, spaceId]);
+  }, [signingKey, actorAregolandId, spaceId]);
 
   const refreshSpaceVersions = useCallback(async () => {
-    if (!versionsTarget) return;
+    if (!versionsTarget || !signingKey) return;
     try {
-      const data = await getSpaceFileVersions(actorAregolandId, spaceId, versionsTarget.id);
+      const data = await getSpaceFileVersions(signingKey, actorAregolandId, spaceId, versionsTarget.id);
       setVersionsData(data);
     } catch (err) {
       setVersionsError(err instanceof Error ? err.message : 'versions_load_failed');
     }
-  }, [actorAregolandId, spaceId, versionsTarget]);
+  }, [signingKey, actorAregolandId, spaceId, versionsTarget]);
 
   const handleSpaceNewVersionSelected = useCallback(async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -722,7 +727,9 @@ export default function SpaceCloudTab({
   const loadSpaceFileBlob = useCallback(async (file: SpaceCloudFile): Promise<Blob> => {
     // 1227c: Bridge-Token für Cross-Device-Downloads aus einer Haus-Wolke,
     // deren Storage-Provider `aregoland-desktop` ist (Verwalter-PC).
-    const descr = await getSpaceDownloadDescriptor(actorAregolandId, spaceId, file.id);
+    // 266j: Download-URL verlangt jetzt eine Gründer-Signatur.
+    if (!signingKey) throw new Error('signing_key_required');
+    const descr = await getSpaceDownloadDescriptor(signingKey, actorAregolandId, spaceId, file.id);
     const raw = await fetchSpaceCloudBlob(descr.url, 'application/octet-stream', {
       desktopBridgeToken: descr.desktopBridgeToken,
       crossDevice: signingKey ? { signingKey, requester: actorAregolandId } : undefined,
@@ -900,18 +907,18 @@ export default function SpaceCloudTab({
 
   // ── 1242: Papierkorb-Aktionen ───────────────────────────────────────────
   const reloadTrash = useCallback(async () => {
-    if (!actorAregolandId) return;
+    if (!actorAregolandId || !signingKey) return;
     setTrashLoading(true);
     setTrashError(null);
     try {
-      const list = await listSpaceTrashFiles(actorAregolandId, spaceId);
+      const list = await listSpaceTrashFiles(signingKey, actorAregolandId, spaceId);
       setTrashFiles(list);
     } catch (err) {
       setTrashError(err instanceof Error ? err.message : 'load_failed');
     } finally {
       setTrashLoading(false);
     }
-  }, [actorAregolandId, spaceId]);
+  }, [signingKey, actorAregolandId, spaceId]);
 
   useEffect(() => {
     if (showTrash) void reloadTrash();

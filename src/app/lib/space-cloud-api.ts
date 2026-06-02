@@ -4,7 +4,13 @@
  * Wrapper um die /space-cloud-folder- und /space-cloud-file-Endpoints.
  * Parallel zu `cloud-api.ts` für die Nutzer-Wolke, aber `space_id` ist der
  * Owner. Alle Setz-Operationen tragen `x-aregoland-id`-Header + ECDSA-
- * Signatur des Aufrufers. GET-Endpunkte brauchen nur den Header.
+ * Signatur des Aufrufers.
+ *
+ * 266j Sofort-Riegel: Auch die lesenden Datei-Endpunkte (Datei-Liste,
+ * Download-URL, Papierkorb, Versionen, Lösch-Anträge) tragen jetzt eine
+ * Gründer-Signatur als Query-Parameter (`signature` + `timestamp`) — bis die
+ * gründer-signierte Delegation (266k/266l) steht, kommt nur der Haus-Gründer
+ * an die Datei-Pfade. Server-Gegenstück: `checkSpaceFounderSignedGet`.
  *
  * Rollen-/Mitglieder-Filter läuft client-seitig (`SpacesScreen.tsx`); der
  * Server speichert keine Space-Membership.
@@ -142,13 +148,34 @@ export async function listSpaceFolders(actor: string, spaceId: string, parentFol
   return Array.isArray(data.folders) ? data.folders : [];
 }
 
+// 266j Sofort-Riegel: Auch die lesenden Haus-Wolke-Endpunkte verlangen jetzt
+// eine Gründer-Signatur (siehe checkSpaceFounderSignedGet im Server). GET hat
+// keinen Body → `signature` + `timestamp` reisen als Query-Parameter, der
+// signierende Aktor ist der x-aregoland-id-Header. Bis die Delegation
+// (266k/266l) steht, kommt damit nur der Haus-Gründer an die Datei-Lese-Pfade.
+async function signedGetParams(
+  signingKey: SigningKey,
+  canonical: string,
+  base: Record<string, string>,
+): Promise<URLSearchParams> {
+  const params = new URLSearchParams(base);
+  const signature = await signData(signingKey, canonical);
+  params.set('signature', signature);
+  return params;
+}
+
 export async function listSpaceFiles(
+  signingKey: SigningKey,
   actor: string,
   spaceId: string,
   folderId: string,
   tagFilter?: string,
 ): Promise<SpaceCloudFile[]> {
-  const params = new URLSearchParams({ space_id: spaceId, folder_id: folderId });
+  const timestamp = Date.now();
+  const canonical = `space-cloud-file-list|${spaceId}|${folderId}|${actor}|${timestamp}`;
+  const params = await signedGetParams(signingKey, canonical, {
+    space_id: spaceId, folder_id: folderId, timestamp: String(timestamp),
+  });
   const trimmedTag = (tagFilter ?? '').trim();
   if (trimmedTag) params.set('tag', trimmedTag);
   const res = await fetch(`${BASE}/space-cloud-file?${params.toString()}`, {
@@ -543,11 +570,16 @@ export async function commitCrossOwnerFile(
 
 // ── 1226b: Lösch-Anfrage-Flow (Admin-Sicht) ───────────────────────────────
 export async function listSpaceCloudFileDeleteRequests(
+  signingKey: SigningKey,
   actor: string,
   spaceId: string,
   status: 'pending' | 'all' = 'pending',
 ): Promise<SpaceCloudFileDeleteRequest[]> {
-  const params = new URLSearchParams({ space_id: spaceId, status });
+  const timestamp = Date.now();
+  const canonical = `space-cloud-file-delete-requests-list|${spaceId}|${actor}|${timestamp}`;
+  const params = await signedGetParams(signingKey, canonical, {
+    space_id: spaceId, status, timestamp: String(timestamp),
+  });
   const res = await fetch(
     `${BASE}/space-cloud-file/delete-requests?${params.toString()}`,
     { headers: { 'x-aregoland-id': actor } },
@@ -746,9 +778,13 @@ export interface SpaceDownloadDescriptor {
 }
 
 export async function getSpaceDownloadDescriptor(
-  actor: string, spaceId: string, fileId: string,
+  signingKey: SigningKey, actor: string, spaceId: string, fileId: string,
 ): Promise<SpaceDownloadDescriptor> {
-  const params = new URLSearchParams({ space_id: spaceId, file_id: fileId });
+  const timestamp = Date.now();
+  const canonical = `space-cloud-file-download-url|${spaceId}|${fileId}|${actor}|${timestamp}`;
+  const params = await signedGetParams(signingKey, canonical, {
+    space_id: spaceId, file_id: fileId, timestamp: String(timestamp),
+  });
   const res = await fetch(`${BASE}/space-cloud-file/download-url?${params.toString()}`, {
     headers: { 'x-aregoland-id': actor },
   });
@@ -756,8 +792,8 @@ export async function getSpaceDownloadDescriptor(
   return { url: data.download_url, desktopBridgeToken: data.desktop_bridge_token };
 }
 
-export async function getSpaceDownloadUrl(actor: string, spaceId: string, fileId: string): Promise<string> {
-  const descr = await getSpaceDownloadDescriptor(actor, spaceId, fileId);
+export async function getSpaceDownloadUrl(signingKey: SigningKey, actor: string, spaceId: string, fileId: string): Promise<string> {
+  const descr = await getSpaceDownloadDescriptor(signingKey, actor, spaceId, fileId);
   return descr.url;
 }
 
@@ -784,9 +820,14 @@ export async function deleteSpaceFile(
 
 // ── 1242: Papierkorb (Card 10.16) ──────────────────────────────────────────
 
-export async function listSpaceTrashFiles(actor: string, spaceId: string): Promise<SpaceCloudFile[]> {
+export async function listSpaceTrashFiles(signingKey: SigningKey, actor: string, spaceId: string): Promise<SpaceCloudFile[]> {
+  const timestamp = Date.now();
+  const canonical = `space-cloud-file-trash-list|${spaceId}|${actor}|${timestamp}`;
+  const params = await signedGetParams(signingKey, canonical, {
+    space_id: spaceId, timestamp: String(timestamp),
+  });
   const res = await fetch(
-    `${BASE}/space-cloud-file/trash?space_id=${encodeURIComponent(spaceId)}`,
+    `${BASE}/space-cloud-file/trash?${params.toString()}`,
     { headers: { 'x-aregoland-id': actor } },
   );
   const data = await jsonOrThrow(res, 'listSpaceTrashFiles') as { files?: SpaceCloudFile[] };
@@ -903,12 +944,18 @@ export async function setSpaceCloudSettings(
 }
 
 export async function getSpaceFileVersions(
+  signingKey: SigningKey,
   actor: string,
   spaceId: string,
   fileId: string,
 ): Promise<SpaceFileVersionsResponse> {
+  const timestamp = Date.now();
+  const canonical = `space-cloud-file-versions-list|${spaceId}|${fileId}|${actor}|${timestamp}`;
+  const params = await signedGetParams(signingKey, canonical, {
+    space_id: spaceId, timestamp: String(timestamp),
+  });
   const res = await fetch(
-    `${BASE}/space-cloud-file/${encodeURIComponent(fileId)}/versions?space_id=${encodeURIComponent(spaceId)}`,
+    `${BASE}/space-cloud-file/${encodeURIComponent(fileId)}/versions?${params.toString()}`,
     { headers: { 'x-aregoland-id': actor } },
   );
   return await jsonOrThrow(res, 'getSpaceFileVersions') as SpaceFileVersionsResponse;
