@@ -22,7 +22,7 @@ import { loadRoomTasks, createAllowed, getRewardBalance, pointsToStars, isReward
 import RoomTaskManagerSection from "./RoomTaskManagerSection";
 import SpaceEventManagerSection from "./SpaceEventManagerSection";
 import { AppSecurityStatusBlock } from "./AppSecurityStatusBlock";
-import { getConfigByChild, addScheduleConfig, updateScheduleConfig, buildDayPlan, getHolidayForDate, getHolidaysBySpace, addHoliday, updateHoliday, deleteHoliday } from "@/app/lib/school-schedule";
+import { getConfigByChild, addScheduleConfig, updateScheduleConfig, buildDayPlan, getScheduleSummary, getHolidayForDate, getHolidaysBySpace, addHoliday, updateHoliday, deleteHoliday } from "@/app/lib/school-schedule";
 import { notifyCancellation } from "@/app/lib/reminder-scheduler";
 import type { TimetableEntry, TimetableEntryStatus, ChildScheduleConfig, DayPlanEntry, DayPlanEntryType } from "@/app/types";
 import { addTemplate, generateSlots, getTemplatesBySpace, filterSlotsForMember, addRequest, getRequestsByTemplate, updateRequestStatus, updateSlotStatus, updateTemplate, removeTemplate, purgeExpiredTemplates } from "@/app/lib/booking";
@@ -10226,8 +10226,18 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                       setShowChildScheduleModal(true);
                     };
 
+                    // Aufgabe 219b: Eingabe-Validierung — Hinweis bei halb
+                    // gefülltem OGS/Hort-Paar und wenn Beginn nicht vor Ende liegt.
+                    const csErrors: string[] = [];
+                    const halfFilled = (a: string, b: string) => !!a !== !!b;
+                    if (halfFilled(csOgsStart, csOgsEnd)) csErrors.push(t('spaces.childScheduleValOgsPair'));
+                    else if (csOgsStart && csOgsEnd && csOgsStart >= csOgsEnd) csErrors.push(t('spaces.childScheduleValOgsOrder'));
+                    if (halfFilled(csHortStart, csHortEnd)) csErrors.push(t('spaces.childScheduleValHortPair'));
+                    else if (csHortStart && csHortEnd && csHortStart >= csHortEnd) csErrors.push(t('spaces.childScheduleValHortOrder'));
+                    if (csBusArr && csBusDep && csBusArr >= csBusDep) csErrors.push(t('spaces.childScheduleValBusOrder'));
+
                     const handleSaveConfig = () => {
-                      if (!identity || !csChildId) return;
+                      if (!identity || !csChildId || csErrors.length > 0) return;
                       const data = {
                         ogsStart: csOgsStart || undefined,
                         ogsEnd: csOgsEnd || undefined,
@@ -10277,7 +10287,10 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                                     <div className="text-xs font-medium text-white truncate">{name}</div>
                                     <div className="text-[10px] text-gray-500">
                                       {hasConfig
-                                        ? [config.ogsStart && "OGS", config.hortStart && "Hort", config.busArrival && "Bus"].filter(Boolean).join(" · ") || t('spaces.childScheduleConfigured')
+                                        ? (() => {
+                                            const s = getScheduleSummary(config);
+                                            return [s.ogs && "OGS", s.hort && "Hort", s.bus && "Bus"].filter(Boolean).join(" · ") || t('spaces.childScheduleConfigured');
+                                          })()
                                         : t('spaces.childScheduleNotConfigured')}
                                     </div>
                                   </div>
@@ -10346,13 +10359,23 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                                       className="w-full bg-gray-800 border border-gray-700 rounded-lg px-3 py-2 text-sm text-white placeholder-gray-600 focus:border-indigo-500 focus:outline-none" />
                                   </div>
                                 </div>
+                                {csErrors.length > 0 && (
+                                  <div role="alert" className="rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-2 space-y-1">
+                                    {csErrors.map((msg, i) => (
+                                      <div key={i} className="flex items-start gap-2 text-[11px] text-amber-300">
+                                        <AlertTriangle size={13} className="mt-px shrink-0" aria-hidden="true" />
+                                        <span>{msg}</span>
+                                      </div>
+                                    ))}
+                                  </div>
+                                )}
                                 <div className="flex gap-2 pt-1">
                                   <button onClick={() => setShowChildScheduleModal(false)}
                                     className="flex-1 min-h-[44px] py-2.5 bg-gray-800 text-gray-400 text-xs font-medium rounded-xl hover:bg-gray-700 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500">
                                     {t('common.cancel')}
                                   </button>
-                                  <button onClick={handleSaveConfig}
-                                    className="flex-1 min-h-[44px] py-2.5 bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold rounded-xl transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500">
+                                  <button onClick={handleSaveConfig} disabled={csErrors.length > 0}
+                                    className="flex-1 min-h-[44px] py-2.5 bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold rounded-xl transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:bg-indigo-600">
                                     {t('common.save')}
                                   </button>
                                 </div>

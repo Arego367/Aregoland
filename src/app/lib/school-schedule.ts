@@ -163,6 +163,27 @@ export function getHolidayForDate(
   );
 }
 
+// ── Schedule Summary ──
+
+/**
+ * Aufgabe 219b: Single source of truth for which care blocks count as "active"
+ * for a child config. The parent list summary badge AND `buildDayPlan` both read
+ * this, so the short badge and the full day plan can never disagree again:
+ * - OGS/Hort need BOTH start and end — a lone time can't form a block.
+ * - Bus counts as active if arrival OR departure is set — each is a point in time.
+ */
+export function getScheduleSummary(config: ChildScheduleConfig): {
+  ogs: boolean;
+  hort: boolean;
+  bus: boolean;
+} {
+  return {
+    ogs: !!(config.ogsStart && config.ogsEnd),
+    hort: !!(config.hortStart && config.hortEnd),
+    bus: !!(config.busArrival || config.busDeparture),
+  };
+}
+
 // ── Day Plan Aggregation ──
 
 /**
@@ -215,9 +236,11 @@ export function buildDayPlan(
     }
   }
 
-  // Child schedule config (OGS/Bus/Hort)
+  // Child schedule config (OGS/Bus/Hort) — gated through getScheduleSummary so
+  // the day plan and the parent list badge stay in lockstep (Aufgabe 219b).
   const config = getConfigByChild(childId, spaceId);
   if (config) {
+    const summary = getScheduleSummary(config);
     if (config.busArrival) {
       entries.push({
         time: config.busArrival,
@@ -226,18 +249,18 @@ export function buildDayPlan(
         label: "Bus Ankunft",
       });
     }
-    if (config.ogsStart && config.ogsEnd) {
+    if (summary.ogs) {
       entries.push({
-        time: config.ogsStart,
-        endTime: config.ogsEnd,
+        time: config.ogsStart!,
+        endTime: config.ogsEnd!,
         type: "ogs",
         label: "OGS",
       });
     }
-    if (config.hortStart && config.hortEnd) {
+    if (summary.hort) {
       entries.push({
-        time: config.hortStart,
-        endTime: config.hortEnd,
+        time: config.hortStart!,
+        endTime: config.hortEnd!,
         type: "hort",
         label: "Hort",
       });
