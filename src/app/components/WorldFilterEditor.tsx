@@ -43,6 +43,9 @@ export default function WorldFilterEditor({
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [showQuery, setShowQuery] = useState("");
 
+  // Konto-FSK ist die Obergrenze: ein Override darf nur strenger (≤ Konto) sein.
+  const accountFsk = loadFsk()?.level ?? 0;
+
   const source = createContentSource(draft.source);
   const broadcasters = source.listBroadcasters();
   const categories = source.listCategories();
@@ -61,6 +64,11 @@ export default function WorldFilterEditor({
     const trimmed: WorldFilter = {
       ...draft,
       name: draft.name.trim() || t("world.filterDefaultName"),
+      // Override darf nie über dem Konto-FSK liegen — sonst lockern statt verschärfen.
+      fskOverride:
+        draft.fskOverride !== undefined && draft.fskOverride > accountFsk
+          ? undefined
+          : draft.fskOverride,
       hideKeywords: draft.hideKeywords
         .map((k) => k.trim())
         .filter((k) => k.length > 0),
@@ -326,7 +334,7 @@ export default function WorldFilterEditor({
                     fsk: loadFsk()?.level ?? 0,
                   })}
                 </button>
-                {FSK_LEVELS.map((lvl) => {
+                {FSK_LEVELS.filter((lvl) => lvl <= accountFsk).map((lvl) => {
                   const active = draft.fskOverride === lvl;
                   return (
                     <button

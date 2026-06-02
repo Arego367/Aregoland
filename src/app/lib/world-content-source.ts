@@ -15,6 +15,7 @@ import {
   ARD_ZDF_BROADCASTERS,
   WORLD_CATEGORIES,
 } from "./world-mock-data";
+import { loadFsk, type FskLevel } from "@/app/auth/fsk";
 import type {
   WorldBroadcaster,
   WorldCategory,
@@ -23,6 +24,18 @@ import type {
   WorldShow,
   WorldSourceKind,
 } from "./world-types";
+
+/**
+ * Wirksame FSK-Obergrenze für einen Filter (Pflicht-Kinderschutz).
+ * Der Konto-FSK ist die harte Obergrenze; ein Filter-Override kann nur
+ * STRENGER (= niedriger) machen, nie lockern: wirksam = min(Konto, Override).
+ * Ohne FSK-Status (nicht verifiziert) gilt 0 — dann fällt alles raus.
+ */
+export function effectiveFskCap(filter: WorldFilter): FskLevel {
+  const accountLevel: FskLevel = loadFsk()?.level ?? 0;
+  if (filter.fskOverride === undefined) return accountLevel;
+  return Math.min(accountLevel, filter.fskOverride) as FskLevel;
+}
 
 export interface ContentSource {
   readonly kind: WorldSourceKind;
@@ -82,9 +95,10 @@ class ArdZdfMockSource implements ContentSource {
         return !lowered.some((kw) => haystack.includes(kw));
       });
     }
-    if (filter.fskOverride !== undefined) {
-      items = items.filter((i) => i.fsk <= (filter.fskOverride ?? 18));
-    }
+    // FSK-Obergrenze immer anwenden — Konto-FSK ist die harte Grenze, ein
+    // Override kann nur strenger machen (siehe effectiveFskCap).
+    const fskCap = effectiveFskCap(filter);
+    items = items.filter((i) => i.fsk <= fskCap);
 
     return items;
   }

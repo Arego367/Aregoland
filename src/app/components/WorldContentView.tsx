@@ -21,6 +21,7 @@ import {
   broadcastSeenRemove,
 } from "@/app/lib/world-sync";
 import { createContentSource } from "@/app/lib/world-content-source";
+import { loadFsk } from "@/app/auth/fsk";
 import { ARD_ZDF_BROADCASTERS } from "@/app/lib/world-mock-data";
 import type {
   WorldContentItem,
@@ -97,6 +98,11 @@ export default function WorldContentView({
 
   const sortedFiltered = useMemo(() => {
     let result = items.slice();
+    // Harte Kinderschutz-Schranke: der Konto-FSK ist die Obergrenze für ALLE
+    // Items — auch für manuell befüllte Listen (z.B. Item vor einer Herabstufung
+    // hinzugefügt). Greift unabhängig von der Filter/Adapter-Logik.
+    const fskCap = loadFsk()?.level ?? 0;
+    result = result.filter((i) => i.fsk <= fskCap);
     if (entity.hideSeen) {
       result = result.filter((i) => !isSeen(i.id));
     }
