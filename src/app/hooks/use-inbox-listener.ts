@@ -19,8 +19,8 @@ import {
   fetchSubscriptionFeed as fetchCalendarSubscriptionFeed,
   refreshAllSubscriptions as refreshAllCalendarSubscriptions,
   clearChildSubscriptions,
+  isChildCalendarSubscribeBlocked,
 } from "@/app/lib/calendar-subscriptions";
-import { isChildAccount } from "@/app/lib/child-lock";
 import { isTauri as isAregolandDesktop, installDesktopRelayHandler } from "@/app/lib/tauri-bridge";
 import { fetchFounderDeletionStatus, removePendingRequest, respondJoinRequest, sendSpaceSync, type SpaceSyncPayload } from "@/app/lib/spaces-api";
 import { loadTemplatesForSpace, replaceTemplates as replaceTaskTemplates } from "@/app/lib/room-task-templates";
@@ -168,11 +168,12 @@ export function useInboxListener(args: InboxListenerArgs) {
 
       // Aufgabe 1082: cal-sub:<token>-Räume joinen für alle Community-Kalender-Abos.
       // Server pingt diese Räume bei Event-Snapshot-Updates — Client refetcht dann.
-      // Aufgabe 154h: Kind-Konten haben keine eigenen Abos — vorhandene werden
-      // einmalig abgeräumt (anonymer Abo-Pfad darf die Eltern-Freigabe nicht
-      // umgehen), kein cal-sub-Join, kein Refresh.
+      // Aufgabe 154k: Kind-Konten unter FSK 12 haben keine eigenen Abos —
+      // vorhandene werden einmalig abgeräumt (anonymer Abo-Pfad darf die
+      // Eltern-Freigabe nicht umgehen), kein cal-sub-Join, kein Refresh. Ab
+      // FSK 12 verhält sich das Kind wie ein Erwachsener (join + refresh).
       try {
-        if (isChildAccount()) {
+        if (isChildCalendarSubscribeBlocked()) {
           clearChildSubscriptions().catch(() => {});
         } else {
           for (const s of loadCalendarSubscriptions()) {

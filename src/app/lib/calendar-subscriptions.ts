@@ -10,7 +10,19 @@
 
 import { signData } from "@/app/auth/crypto";
 import { getSigningKey, type UserIdentity } from "@/app/auth/identity";
-import { isChildAccount } from "@/app/lib/child-lock";
+import { isChildAccount, loadFskLevel } from "@/app/lib/child-lock";
+
+/**
+ * Aufgabe 154k: Kalender-Abos folgen der FSK-Treppe (Aras-Regel). Ein Kind darf
+ * einen Raum-Kalender erst ab FSK 12 selbst abonnieren — bei FSK 0/6 ist der
+ * anonyme Abo-Pfad gesperrt (würde sonst die Eltern-Freigabe sichtbarer Räume
+ * `visibleSpaceIds`, 5.30, umgehen). Nicht-Kind-Konten sind nie blockiert.
+ * Die Verwalter-Sichtbarkeit (FSK 12: Verwalter sieht; FSK 16: Verwalter merkt
+ * nichts) und die FSK-6-Genehmigung sind separate Folge-Arbeit.
+ */
+export function isChildCalendarSubscribeBlocked(): boolean {
+  return isChildAccount() && loadFskLevel() < 12;
+}
 
 const BASE = (import.meta as any).env?.VITE_SIGNALING_HTTP_URL ?? "";
 const JSON_HEADERS = { "Content-Type": "application/json" } as const;
@@ -110,10 +122,11 @@ export function deleteSubscribedEventsForSpace(spaceId: string): void {
 
 /** Abonniert einen öffentlichen Raum-Kalender. Server vergibt opaken Token. */
 export async function subscribeToSpaceCalendar(space: { id: string; name: string; color?: string }): Promise<CalendarSubscription | null> {
-  // Aufgabe 154h: Kind-Konten dürfen keine eigenen Kalender-Abos anlegen — die
-  // Eltern-Freigabe (visibleSpaceIds, 5.30) würde sonst über den anonymen
-  // Abo-Pfad umgangen. Defensiver Riegel zusätzlich zum versteckten UI-Button.
-  if (isChildAccount()) return null;
+  // Aufgabe 154k: Kind-Konten unter FSK 12 dürfen keine eigenen Kalender-Abos
+  // anlegen — die Eltern-Freigabe (visibleSpaceIds, 5.30) würde sonst über den
+  // anonymen Abo-Pfad umgangen. Ab FSK 12 darf das Kind selbst abonnieren.
+  // Defensiver Riegel zusätzlich zum FSK-abhängig versteckten UI-Button.
+  if (isChildCalendarSubscribeBlocked()) return null;
   try {
     // Vorhandenes Abo desselben Raums merken — beim Re-Subscribe (z.B. nach
     // Cache-Verlust) muss dessen ALTER Token serverseitig gelöscht werden,
@@ -221,14 +234,15 @@ export async function refreshAllSubscriptions(): Promise<void> {
 }
 
 /**
- * Aufgabe 154h: Räumt Kalender-Abos auf einem Kind-Gerät restlos ab.
- * Wird ein Konto (nachträglich) zum Kind-Konto, sollen vorhandene, selbst
- * angelegte Abos verschwinden — der anonyme Abo-Pfad darf die Eltern-Freigabe
- * (5.30) nicht aushebeln. No-Op für Nicht-Kind-Konten. Server-DELETE
+ * Aufgabe 154h/154k: Räumt Kalender-Abos auf einem Kind-Gerät unter FSK 12 ab.
+ * Wird ein Konto (nachträglich) zum Kind-Konto oder bleibt es unter FSK 12,
+ * sollen vorhandene, selbst angelegte Abos verschwinden — der anonyme Abo-Pfad
+ * darf die Eltern-Freigabe (5.30) nicht aushebeln. No-Op für Nicht-Kind-Konten
+ * und für Kinder ab FSK 12 (die dürfen selbst abonnieren). Server-DELETE
  * best-effort; lokale Bereinigung zieht in jedem Fall durch.
  */
 export async function clearChildSubscriptions(): Promise<void> {
-  if (!isChildAccount()) return;
+  if (!isChildCalendarSubscribeBlocked()) return;
   const subs = loadSubscriptions();
   if (subs.length === 0) return;
   await Promise.all(subs.map(async (s) => {

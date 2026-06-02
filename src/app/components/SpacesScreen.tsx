@@ -53,7 +53,7 @@ import { listSpaceNodes, claimSpaceNode, revokeSpaceNode, isNodeOnline, type Spa
 import { toDateStr, parseDate } from "@/app/lib/calendar-grid";
 import { getSpaceStorageProvider, type SpaceStorageProviderResponse } from "@/app/lib/space-storage-provider";
 import { PAY_TOP_UP_PRICE, formatDateDE as formatPayDateDE, daysUntilIso } from "@/app/lib/pay-status";
-import { loadSubscriptions, subscribeToSpaceCalendar, unsubscribeFromSpaceCalendar, broadcastSpaceCalendar, subscribeSubscriptionsChanged } from "@/app/lib/calendar-subscriptions";
+import { loadSubscriptions, subscribeToSpaceCalendar, unsubscribeFromSpaceCalendar, broadcastSpaceCalendar, subscribeSubscriptionsChanged, isChildCalendarSubscribeBlocked } from "@/app/lib/calendar-subscriptions";
 import { SeenSet, SpaceVersionStore, MAX_HOP_COUNT, buildDigest, computeBackfill, randomBackfillDelay, type SpaceVersionMeta } from "@/app/lib/gossip";
 import QRCodeSvg from "react-qr-code";
 import ProfileAvatar from "./ProfileAvatar";
@@ -4398,9 +4398,10 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                           </button>
                         )}
                         {/* Aufgabe 1082: Kalender abonnieren — funktioniert auch ohne Beitritt.
-                            Aufgabe 154h: Kind-Konten sehen den Abo-Knopf nicht — Kalender-Abos
-                            laufen sonst an der Eltern-Freigabe (5.30) vorbei. */}
-                        {!isChildAccount() && (subscribedSpaceIds.has(ps.space_id) ? (
+                            Aufgabe 154k: Kind-Konten unter FSK 12 sehen den Abo-Knopf nicht —
+                            Kalender-Abos laufen sonst an der Eltern-Freigabe (5.30) vorbei. Ab
+                            FSK 12 darf das Kind selbst abonnieren (FSK-Treppe, Aras-Regel). */}
+                        {!isChildCalendarSubscribeBlocked() && (subscribedSpaceIds.has(ps.space_id) ? (
                           <button
                             onClick={async () => {
                               await unsubscribeFromSpaceCalendar(ps.space_id);
