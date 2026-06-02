@@ -2062,11 +2062,19 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     setSuccessionHint({ spaceId: space.id, spaceName: space.name });
   };
 
-  const updateSpace = (updated: Space) => {
+  // Persistiert eine Space-Änderung lokal OHNE Gossip (kein Versions-Inkrement,
+  // kein Probe-Broadcast). Für den Empfang von Remote-Sync-Daten, deren Version
+  // separat über SpaceVersionStore.set gesetzt wird — sonst löst jeder Sync-
+  // Empfang einen irreführenden Probe mit Phantom-Zwischenversion aus.
+  const persistSpace = (updated: Space) => {
     const list = spaces.map(s => s.id === updated.id ? updated : s);
     setSpaces(list);
     saveSpaces(list);
     setSelectedSpace(updated);
+  };
+
+  const updateSpace = (updated: Space) => {
+    persistSpace(updated);
     // Gossip: Version inkrementieren + Probe broadcasten
     if (identity) {
       const myRole = updated.members.find(m => m.aregolandId === identity.aregolandId)?.role ?? "guest";
@@ -3084,7 +3092,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
             fsk: (p.fsk as FskLevel | undefined) ?? existing?.fsk ?? 18,
             createdAt: existing?.createdAt ?? new Date().toISOString(),
           } as Space;
-          updateSpace(merged);
+          persistSpace(merged);
           SpaceVersionStore.set(spaceId, incomingMeta);
           // Appearance — 194b: fremde Appearance vor dem Übernehmen prüfen und
           // überdimensionierte Bilder verwerfen (sonst könnte ein Mitglied ein

@@ -6,12 +6,24 @@ export const BACKFILL_DELAY_MIN = 100;
 export const BACKFILL_DELAY_MAX = 500;
 
 // ── Rollen-Hierarchie ──
+// founder > admin > member/custom-roles > guest. Reguläre Mitglieder und
+// Custom-Rollen (SpaceSyncPayload.customRoles) liegen über 'guest' und unter
+// 'admin'. Nicht gelistete Rollen (= Custom-Rollen) erben DEFAULT_ROLE_PRIORITY,
+// also denselben Rang wie 'member'.
 
 export const ROLE_PRIORITY: Record<string, number> = {
-  founder: 3,
-  admin: 2,
+  founder: 4,
+  admin: 3,
+  member: 2,
   guest: 1,
 };
+
+/** Rang für nicht gelistete Rollen (Custom-Rollen) — gleich 'member'. */
+export const DEFAULT_ROLE_PRIORITY = 2;
+
+export function rolePriority(role: string): number {
+  return ROLE_PRIORITY[role] ?? DEFAULT_ROLE_PRIORITY;
+}
 
 // ── SpaceVersionMeta ──
 
@@ -31,8 +43,8 @@ export function resolveConflict(
   if (incoming.version > local.version) return "accept";
   if (incoming.version < local.version) return "reject";
   // Gleiche Version — höhere Rolle gewinnt
-  const localPrio = ROLE_PRIORITY[local.lastChangedRole] ?? 0;
-  const incomingPrio = ROLE_PRIORITY[incoming.lastChangedRole] ?? 0;
+  const localPrio = rolePriority(local.lastChangedRole);
+  const incomingPrio = rolePriority(incoming.lastChangedRole);
   if (incomingPrio > localPrio) return "accept";
   if (incomingPrio < localPrio) return "reject";
   // Gleiche Rolle — neuerer Timestamp gewinnt
