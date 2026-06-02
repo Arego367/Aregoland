@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef } from "react";
-import { Lock, Fingerprint, Delete } from "lucide-react";
+import { Lock, Fingerprint, Delete, ShieldCheck, ArrowLeft } from "lucide-react";
 import {
   isPinEnabled,
   isBiometricEnabled,
@@ -7,6 +7,7 @@ import {
   verifyBiometric,
   PIN_MIN_DIGITS,
 } from "@/app/auth/app-lock";
+import { recoverAppLockByEudiHash } from "@/app/auth/app-lock-recovery";
 import Button from "./Button";
 
 /**
@@ -27,6 +28,13 @@ export default function LockScreen({ onUnlock }: Props) {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const bioAutoTried = useRef(false);
+
+  // Aufgabe 316b: Wiederherstellungs-Pfad für Aussperrer (PIN vergessen, keine
+  // Biometrie). Eigentümer-Nachweis über den EUDI-Hash hebt die Sperre auf.
+  const [recovery, setRecovery] = useState(false);
+  const [recoveryHash, setRecoveryHash] = useState("");
+  const [recoveryError, setRecoveryError] = useState<string | null>(null);
+  const [recoveryBusy, setRecoveryBusy] = useState(false);
 
   const tryBiometric = async () => {
     if (busy) return;
@@ -86,7 +94,110 @@ export default function LockScreen({ onUnlock }: Props) {
     void submitPin(pin);
   };
 
+  const submitRecovery = async () => {
+    if (recoveryBusy) return;
+    if (!recoveryHash.trim()) return;
+    setRecoveryBusy(true);
+    setRecoveryError(null);
+    const result = await recoverAppLockByEudiHash(recoveryHash);
+    setRecoveryBusy(false);
+    if (result === "ok") {
+      onUnlock();
+      return;
+    }
+    if (result === "not_found") {
+      setRecoveryError("Dieser Nachweis ist nicht registriert. Bitte prüfe die Eingabe.");
+    } else if (result === "wrong_account") {
+      setRecoveryError("Dieser Nachweis gehört zu einem anderen Konto.");
+    } else {
+      setRecoveryError("Wiederherstellung fehlgeschlagen. Bitte versuche es erneut.");
+    }
+  };
+
+  const openRecovery = () => {
+    setRecovery(true);
+    setRecoveryHash("");
+    setRecoveryError(null);
+  };
+
+  const closeRecovery = () => {
+    setRecovery(false);
+    setRecoveryHash("");
+    setRecoveryError(null);
+  };
+
   const digits = ["1", "2", "3", "4", "5", "6", "7", "8", "9"];
+
+  if (recovery) {
+    return (
+      <div
+        className="fixed inset-0 z-[80] bg-gray-950 flex items-center justify-center p-4"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="app-lock-recovery-title"
+      >
+        <div className="bg-gray-900 border border-gray-700/60 rounded-2xl p-6 w-full max-w-sm shadow-2xl">
+          <div className="flex flex-col items-center text-center mb-5">
+            <div className="bg-blue-500/20 p-3 rounded-2xl text-blue-400 mb-3" aria-hidden="true">
+              <ShieldCheck size={26} />
+            </div>
+            <h2 id="app-lock-recovery-title" className="text-lg font-bold text-white">
+              App-Sperre zurücksetzen
+            </h2>
+            <p className="text-sm text-gray-400 mt-1">
+              Gib deinen EUDI-Nachweis ein — den Hash, den du bei der Registrierung
+              gewählt hast. Gehört er zu deinem Konto, wird die App-Sperre auf
+              diesem Gerät entfernt und du kommst wieder rein.
+            </p>
+          </div>
+
+          <label htmlFor="app-lock-recovery-hash" className="block text-sm font-medium text-gray-200 mb-1">
+            EUDI-Nachweis
+          </label>
+          <input
+            id="app-lock-recovery-hash"
+            type="text"
+            autoComplete="off"
+            spellCheck={false}
+            value={recoveryHash}
+            onChange={(e) => {
+              setRecoveryHash(e.target.value);
+              setRecoveryError(null);
+            }}
+            disabled={recoveryBusy}
+            placeholder="EUDI-Hash eingeben…"
+            className="w-full bg-gray-800 border border-gray-700 rounded-lg px-3 py-2 mb-3 min-h-[44px] text-sm placeholder-gray-500 focus-visible:ring-2 focus-visible:ring-blue-400 focus-visible:outline-none"
+          />
+
+          {recoveryError && (
+            <p role="alert" className="mb-3 text-sm text-red-400">
+              {recoveryError}
+            </p>
+          )}
+
+          <Button
+            onClick={() => void submitRecovery()}
+            disabled={recoveryBusy || !recoveryHash.trim()}
+            block
+          >
+            <ShieldCheck size={18} aria-hidden="true" />
+            <span>{recoveryBusy ? "Wird geprüft…" : "App-Sperre entfernen"}</span>
+          </Button>
+
+          <Button
+            variant="ghost"
+            onClick={closeRecovery}
+            disabled={recoveryBusy}
+            block
+            className="mt-2"
+          >
+            <ArrowLeft size={18} aria-hidden="true" />
+            <span>Zurück zur Sperre</span>
+          </Button>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div
@@ -196,6 +307,17 @@ export default function LockScreen({ onUnlock }: Props) {
             {error}
           </p>
         )}
+
+        <Button
+          variant="ghost"
+          size="sm"
+          onClick={openRecovery}
+          disabled={busy}
+          block
+          className="mt-4 text-gray-400"
+        >
+          Ich komme nicht mehr rein
+        </Button>
       </div>
     </div>
   );

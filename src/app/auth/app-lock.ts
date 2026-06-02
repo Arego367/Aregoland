@@ -174,6 +174,19 @@ export async function verifyPin(pin: string): Promise<boolean> {
   return timingSafeEqual(candidate, expected);
 }
 
+/**
+ * Hebt die App-Sperre vollständig auf (Aufgabe 316b: Wiederherstellungs-Pfad).
+ *
+ * Entfernt PIN und Biometrie gleichzeitig — der Nutzer kann danach in den
+ * Einstellungen neu einrichten. Wird vom Recovery-Flow aufgerufen, sobald der
+ * Eigentümer-Nachweis erbracht ist (`app-lock-recovery.ts`). Die App-Sperre ist
+ * eine reine Geräte-Hürde, kein Identitäts-Faktor — das Zurücksetzen verändert
+ * weder Konto noch Schlüssel.
+ */
+export function resetAppLock(): void {
+  clearState();
+}
+
 // ── Biometrie-Setup / -Prüfung ──────────────────────────────────────────────
 
 function getRpId(): string {
