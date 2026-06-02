@@ -208,13 +208,95 @@ self.addEventListener("activate", (event) => {
   );
 });
 
-// On notification click, focus the app
+// ── Web-Push (VAPID) push event handler (350a) ───────────────────────────────
+//
+// Der Server schickt nur ein inhaltsfreies Wecksignal — { _t:'wakeup' } oder
+// { _t:'call', room } (Datenschutz: kein Inhalt, keine Wer-mit-wem-Info an den
+// Push-Vermittler). Inhalt/Details holt die App über unseren eigenen Kanal nach.
+// Wegen userVisibleOnly MUSS jeder Push eine Notification zeigen.
+
+async function notifyOpenClients(message: unknown): Promise<boolean> {
+  const clients = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
+  for (const client of clients) client.postMessage(message);
+  return clients.some((c) => c.visibilityState === "visible");
+}
+
+self.addEventListener("push", (event) => {
+  let data: { _t?: string; room?: string } = {};
+  try {
+    if (event.data) data = event.data.json();
+  } catch {
+    // Nutzlast leer/kein JSON — als generisches Wecksignal behandeln.
+  }
+
+  event.waitUntil((async () => {
+    if (data._t === "call") {
+      const room = typeof data.room === "string" ? data.room : "";
+      await notifyOpenClients({ type: "push-call", room });
+      await self.registration.showNotification("Eingehender Anruf", {
+        body: "Jemand möchte mit dir sprechen.",
+        icon: "/favicon.ico",
+        badge: "/pwa-192x192.png",
+        tag: room ? `call-${room}` : "call",
+        requireInteraction: true,
+        data: { type: "call", room },
+      });
+      return;
+    }
+
+    // Wecksignal (wakeup / unbekannt): offene App benachrichtigen, damit sie über
+    // den eigenen verschlüsselten Kanal nachzieht. Ist die App sichtbar, holt sie
+    // die Details selbst — dann genügt keine sichtbare Notification, sonst eine.
+    // (Die fachlichen Verbraucher 350c/d verfeinern Titel/Routing.)
+    const visible = await notifyOpenClients({ type: "push-wakeup" });
+    if (!visible) {
+      await self.registration.showNotification("Aregoland", {
+        body: "Es liegt etwas für dich an.",
+        icon: "/favicon.ico",
+        badge: "/pwa-192x192.png",
+        tag: "wakeup",
+        data: { type: "wakeup" },
+      });
+    }
+  })());
+});
+
+// Abo-Rotation (350a): der Vermittler kann das Abo erneuern. Best-effort neu
+// anlegen, damit der Endpoint nicht verwaist; die Server-Registrierung zieht die
+// App beim nächsten Start nach (ensureWebPushSubscription findet das frische Abo).
+self.addEventListener("pushsubscriptionchange", ((event: ExtendableEvent & {
+  oldSubscription?: PushSubscription;
+  newSubscription?: PushSubscription;
+}) => {
+  event.waitUntil((async () => {
+    try {
+      if (!event.newSubscription) {
+        const appServerKey = event.oldSubscription?.options?.applicationServerKey ?? undefined;
+        if (appServerKey) {
+          await self.registration.pushManager.subscribe({
+            userVisibleOnly: true,
+            applicationServerKey: appServerKey,
+          });
+        }
+      }
+      await notifyOpenClients({ type: "push-subscription-changed" });
+    } catch {
+      // Best-effort — nächste App-Öffnung repariert das Abo.
+    }
+  })());
+}) as EventListener);
+
+// On notification click, focus the app (and route call notifications to it).
 self.addEventListener("notificationclick", (event) => {
   event.notification.close();
+  const notifData = (event.notification.data ?? {}) as { type?: string; room?: string };
   event.waitUntil(
-    self.clients.matchAll({ type: "window" }).then((clients) => {
+    self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((clients) => {
       for (const client of clients) {
-        if ("focus" in client) return client.focus();
+        if ("focus" in client) {
+          client.postMessage({ type: "notification-click", payload: notifData });
+          return client.focus();
+        }
       }
       return self.clients.openWindow("/");
     })

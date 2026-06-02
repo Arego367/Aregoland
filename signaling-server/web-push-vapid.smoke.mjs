@@ -1,0 +1,179 @@
+// Smoke-Test 350a — Web-Push (VAPID) Fundament.
+//
+// Prüft:
+//   1. GET /push/vapid-public-key liefert einen base64url-Schlüssel.
+//   2. POST /push/register mit provider 'webpush' + gültigem Abo → ok.
+//   3. provider 'webpush' mit kaputtem Abo → 400 invalid_subscription.
+//   4. unbekannter provider → 400 invalid_provider.
+//   5. POST /push/wakeup an das Ziel → der Server verschlüsselt (RFC 8291) und
+//      stellt an den (lokal gemockten) Push-Endpoint zu; Body trägt Content-
+//      Encoding: aes128gcm + Authorization: vapid. Mock entschlüsselt und sieht
+//      das Wecksignal {_t:'wakeup'} — kein Klartext-Inhalt.
+//
+// Lauf: node signaling-server/web-push-vapid.smoke.mjs
+
+import { spawn } from 'child_process';
+import { unlinkSync, existsSync } from 'fs';
+import { fileURLToPath } from 'url';
+import { dirname, resolve } from 'path';
+import { createServer } from 'http';
+import crypto from 'crypto';
+import { webcrypto } from 'crypto';
+import { makeIdentity, signDirectory } from './test-child-identity.mjs';
+
+const { subtle } = webcrypto;
+const __dirname = dirname(fileURLToPath(import.meta.url));
+const TEST_DB = '/tmp/aregoland-webpush-smoke.db';
+const TEST_PORT = '33882';
+const MOCK_PORT = 33883;
+const BASE = `http://127.0.0.1:${TEST_PORT}`;
+
+for (const p of [TEST_DB, TEST_DB + '-wal', TEST_DB + '-shm']) {
+  try { if (existsSync(p)) unlinkSync(p); } catch {}
+}
+
+function b64url(buf) { return Buffer.from(buf).toString('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); }
+function b64urlDec(s) { return Buffer.from(String(s).replace(/-/g, '+').replace(/_/g, '/'), 'base64'); }
+
+// ── Client-Abo (UA-Keypair + auth secret) ────────────────────────────────────
+const ua = crypto.createECDH('prime256v1'); ua.generateKeys();
+const authSecret = crypto.randomBytes(16);
+
+let received = null; // wird vom Mock-Endpoint befüllt
+const mock = createServer((req, res) => {
+  const chunks = [];
+  req.on('data', (c) => chunks.push(c));
+  req.on('end', () => {
+    received = { headers: req.headers, body: Buffer.concat(chunks) };
+    res.writeHead(201); res.end();
+  });
+});
+
+// RFC 8291 Entschlüsselung (UA-Seite) — verifiziert den Server-Versand.
+function decrypt(body) {
+  const salt = body.subarray(0, 16);
+  const idlen = body[20];
+  const serverPub = body.subarray(21, 21 + idlen);
+  const ciphertext = body.subarray(21 + idlen);
+  const shared = ua.computeSecret(serverPub);
+  const keyInfo = Buffer.concat([Buffer.from('WebPush: info\0'), ua.getPublicKey(), serverPub]);
+  const ikm = Buffer.from(crypto.hkdfSync('sha256', shared, authSecret, keyInfo, 32));
+  const cek = Buffer.from(crypto.hkdfSync('sha256', ikm, salt, Buffer.from('Content-Encoding: aes128gcm\0'), 16));
+  const nonce = Buffer.from(crypto.hkdfSync('sha256', ikm, salt, Buffer.from('Content-Encoding: nonce\0'), 12));
+  const tag = ciphertext.subarray(ciphertext.length - 16);
+  const enc = ciphertext.subarray(0, ciphertext.length - 16);
+  const d = crypto.createDecipheriv('aes-128-gcm', cek, nonce); d.setAuthTag(tag);
+  const out = Buffer.concat([d.update(enc), d.final()]);
+  return out.subarray(0, out.length - 1).toString('utf8');
+}
+
+const child = spawn(process.execPath, [resolve(__dirname, 'server.js')], {
+  env: { ...process.env, DB_PATH: TEST_DB, PORT: TEST_PORT, NODE_ENV: 'test', S3_BUCKET: '' },
+  stdio: ['ignore', 'pipe', 'pipe'],
+});
+child.stderr.on('data', (b) => process.env.DEBUG && console.error(b.toString()));
+
+async function waitForReady(timeoutMs = 8000) {
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    try { const r = await fetch(`${BASE}/api/health`); if (r.ok) return; } catch {}
+    await new Promise((r) => setTimeout(r, 100));
+  }
+  throw new Error('server not ready');
+}
+function assertEq(a, e, label) {
+  if (a !== e) throw new Error(`FAIL ${label}: expected ${JSON.stringify(e)}, got ${JSON.stringify(a)}`);
+  console.log(`  ok: ${label} = ${JSON.stringify(a)}`);
+}
+function assert(cond, label) {
+  if (!cond) throw new Error(`FAIL ${label}`);
+  console.log(`  ok: ${label}`);
+}
+async function post(path, body) {
+  const r = await fetch(`${BASE}${path}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  return { status: r.status, json: await r.json().catch(() => null) };
+}
+async function sign(ident, data) {
+  const sig = await subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, ident.priv, new TextEncoder().encode(data));
+  return Buffer.from(sig).toString('base64');
+}
+async function registerWebPush(ident, subscription) {
+  const token = JSON.stringify(subscription);
+  const timestamp = new Date().toISOString();
+  const signature = await sign(ident, ident.id + token + timestamp);
+  return post('/push/register', { aregoland_id: ident.id, token, provider: 'webpush', signature, timestamp });
+}
+async function wakeup(caller, targetId) {
+  const timestamp = new Date().toISOString();
+  const signature = await sign(caller, caller.id + targetId + timestamp);
+  return post('/push/wakeup', { aregoland_id: caller.id, target_aregoland_id: targetId, signature, timestamp });
+}
+
+let failed = false;
+try {
+  await new Promise((r) => mock.listen(MOCK_PORT, r));
+  await waitForReady();
+  console.log('server ready');
+
+  const alice = await makeIdentity();
+  const bob = await makeIdentity();
+  for (const u of [alice, bob]) {
+    assertEq((await post('/directory', await signDirectory(u, { displayName: u.id }))).status, 200, `directory ${u.id}`);
+  }
+
+  // 1) VAPID public key.
+  const vapidResp = await fetch(`${BASE}/push/vapid-public-key`);
+  const vapidJson = await vapidResp.json();
+  assertEq(vapidResp.status, 200, '1 vapid status');
+  assert(typeof vapidJson.publicKey === 'string' && b64urlDec(vapidJson.publicKey).length === 65, '1 vapid key is 65-byte point');
+
+  // 2) Register a valid webpush subscription for bob (endpoint = local mock).
+  const subscription = {
+    endpoint: `http://127.0.0.1:${MOCK_PORT}/push/bob`,
+    keys: { p256dh: b64url(ua.getPublicKey()), auth: b64url(authSecret) },
+  };
+  const reg = await registerWebPush(bob, subscription);
+  assertEq(reg.status, 200, '2 register webpush status');
+  assertEq(reg.json?.ok, true, '2 register webpush ok');
+
+  // 3) Broken subscription → 400.
+  {
+    const token = JSON.stringify({ endpoint: 'http://x', keys: {} });
+    const timestamp = new Date().toISOString();
+    const signature = await sign(bob, bob.id + token + timestamp);
+    const r = await post('/push/register', { aregoland_id: bob.id, token, provider: 'webpush', signature, timestamp });
+    assertEq(r.status, 400, '3 broken sub status');
+    assertEq(r.json?.error, 'invalid_subscription', '3 broken sub error');
+  }
+
+  // 4) Unknown provider → 400.
+  {
+    const token = 'whatever';
+    const timestamp = new Date().toISOString();
+    const signature = await sign(bob, bob.id + token + timestamp);
+    const r = await post('/push/register', { aregoland_id: bob.id, token, provider: 'apns', signature, timestamp });
+    assertEq(r.status, 400, '4 bad provider status');
+    assertEq(r.json?.error, 'invalid_provider', '4 bad provider error');
+  }
+
+  // 5) Wakeup → server encrypts and POSTs to the mock endpoint.
+  received = null;
+  const wk = await wakeup(alice, bob.id);
+  assertEq(wk.status, 200, '5 wakeup status');
+  assertEq(wk.json?.ok, true, '5 wakeup ok');
+  assertEq(wk.json?.pushed, 1, '5 wakeup pushed=1');
+  assert(received !== null, '5 mock endpoint received POST');
+  assertEq(received.headers['content-encoding'], 'aes128gcm', '5 content-encoding aes128gcm');
+  assert(String(received.headers['authorization'] || '').startsWith('vapid t='), '5 vapid authorization header');
+  assertEq(decrypt(received.body), JSON.stringify({ _t: 'wakeup' }), '5 decrypted payload is wakeup signal');
+
+  console.log('\nALL PASS');
+} catch (e) {
+  failed = true;
+  console.error('\n' + (e?.message || e));
+} finally {
+  child.kill('SIGTERM');
+  mock.close();
+  await new Promise((r) => setTimeout(r, 200));
+  process.exit(failed ? 1 : 0);
+}

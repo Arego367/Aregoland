@@ -94,11 +94,10 @@ export async function wipeLocalAccount(): Promise<void> {
 // Welcome-Override-Schritt (CEO 1137b Variante A): „nur Cache leeren"-User
 // erwartet sein Dashboard, kein Wiederherstellungs-Dialog.
 //
-// Push-Subscription bleibt unverändert: Aregoland nutzt aktuell keine
-// PushSubscription (kein pushManager.subscribe-Call im Code-Stand). Sobald
-// eine echte Web-Push-Anbindung dazukommt, lebt deren Subscription-Endpoint
-// im Service-Worker — IndexedDB-Wipe lässt den SW selbst intakt, nur dessen
-// Cache-Storage wird geleert.
+// Push-Subscription bleibt unverändert: das Web-Push-Abo (350a, VAPID) lebt im
+// Service Worker (pushManager), nicht in localStorage/IndexedDB — der Cache-Wipe
+// lässt SW + Abo intakt. Beim nächsten Start registriert
+// `ensureWebPushSubscription` das bestehende Abo erneut beim Server.
 const LOCAL_DELETE_PRESERVED_KEYS = [
   'aregoland_identity',
   'aregoland_eudi_hash',

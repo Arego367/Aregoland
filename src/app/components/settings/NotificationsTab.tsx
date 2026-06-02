@@ -49,11 +49,19 @@ export default function NotificationsTab({ onBack, t, onOpenProfile, onOpenQRCod
       // dann NICHT auf „an“ setzen, sonst täuscht er Bereitschaft vor. Der rote
       // Hinweis weiter unten erklärt, dass die Erlaubnis im Browser fehlt.
       if (Notification.permission === "denied") return;
-      if (Notification.permission === "default") Notification.requestPermission();
+      // Aufgabe 350a: nach erteilter Erlaubnis das Web-Push-Abo nachziehen.
+      if (Notification.permission === "default") {
+        Notification.requestPermission().then(() => {
+          window.dispatchEvent(new CustomEvent("aregoland:notifications-changed"));
+        });
+      }
     }
     const next = { ...notif, [key]: !notif[key] };
     setNotif(next);
     saveNotifSettings(next);
+    // Aufgabe 350a: usePushRouting hört darauf und legt das Web-Push-Abo an bzw.
+    // meldet es ab (nur beim Master-Schalter relevant, schadet sonst nicht).
+    window.dispatchEvent(new CustomEvent("aregoland:notifications-changed"));
   };
 
   const toggleTrigger = (key: PushTriggerKey) => {

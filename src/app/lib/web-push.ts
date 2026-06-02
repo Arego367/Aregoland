@@ -1,0 +1,140 @@
+/**
+ * Web-Push-Abo-Verwaltung (Client-Seite, Aufgabe 350a).
+ *
+ * Meldet den Browser/die PWA per `pushManager.subscribe` beim Push-Vermittler
+ * an (mit unserem öffentlichen VAPID-Schlüssel als applicationServerKey) und
+ * registriert die entstehende Subscription ECDSA-signiert beim Signaling-Server
+ * (`POST /push/register`, provider `webpush`). Der Server kann darüber später
+ * ein inhaltsfreies Wecksignal zustellen, auch wenn die App komplett geschlossen
+ * ist — der `push`-Handler im Service Worker (src/sw.ts) zeigt die Notification.
+ *
+ * Native Android-Hülle: dort übernimmt FCM (src/app/lib/native/bridge.ts) —
+ * die WebView hat keine Web-Push-API. Diese Datei ist daher der Browser/PWA-Weg.
+ */
+
+import { signData, type SigningKey } from '@/app/auth/crypto';
+
+const SIGNALING_BASE_URL =
+  (import.meta as any).env?.VITE_SIGNALING_URL_HTTP ??
+  `${window.location.protocol}//${window.location.host}`;
+
+const NOTIF_KEY = 'aregoland_notifications';
+
+/** True, wenn dieser Client überhaupt echten Web-Push kann (Browser/PWA mit SW). */
+export function isWebPushSupported(): boolean {
+  return (
+    typeof window !== 'undefined' &&
+    'serviceWorker' in navigator &&
+    'PushManager' in window &&
+    'Notification' in window
+  );
+}
+
+/** Master-Push-Schalter aus den Benachrichtigungs-Einstellungen (Default an). */
+function isMasterPushOn(): boolean {
+  try {
+    const s = JSON.parse(localStorage.getItem(NOTIF_KEY) ?? '{}');
+    return s.push ?? true;
+  } catch {
+    return true;
+  }
+}
+
+/** base64url-VAPID-Schlüssel → Uint8Array (applicationServerKey-Format). */
+function urlBase64ToUint8Array(base64: string): Uint8Array<ArrayBuffer> {
+  const padding = '='.repeat((4 - (base64.length % 4)) % 4);
+  const normalized = (base64 + padding).replace(/-/g, '+').replace(/_/g, '/');
+  const raw = atob(normalized);
+  const out = new Uint8Array(new ArrayBuffer(raw.length));
+  for (let i = 0; i < raw.length; i++) out[i] = raw.charCodeAt(i);
+  return out;
+}
+
+/** Holt den öffentlichen VAPID-Schlüssel vom Server (null bei Fehler). */
+async function getVapidPublicKey(): Promise<string | null> {
+  try {
+    const resp = await fetch(`${SIGNALING_BASE_URL}/push/vapid-public-key`);
+    if (!resp.ok) return null;
+    const json = await resp.json();
+    return typeof json.publicKey === 'string' && json.publicKey.length > 0 ? json.publicKey : null;
+  } catch {
+    return null;
+  }
+}
+
+async function registerSubscription(
+  aregolandId: string,
+  signingKey: SigningKey,
+  subscription: PushSubscription,
+): Promise<boolean> {
+  const token = JSON.stringify(subscription.toJSON());
+  const timestamp = new Date().toISOString();
+  const signature = await signData(signingKey, aregolandId + token + timestamp);
+  const resp = await fetch(`${SIGNALING_BASE_URL}/push/register`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ aregoland_id: aregolandId, token, provider: 'webpush', signature, timestamp }),
+  });
+  return resp.ok;
+}
+
+/**
+ * Stellt sicher, dass ein gültiges Web-Push-Abo existiert und beim Server
+ * registriert ist. No-Op (gibt false) wenn: Web-Push nicht unterstützt,
+ * Master-Push aus, Browser-Erlaubnis nicht `granted`, oder kein VAPID-Schlüssel.
+ *
+ * Idempotent — bei bestehendem Abo wird nur (erneut) registriert. Best-effort:
+ * Fehler werden geschluckt, der Aufrufer-Pfad darf nie blockieren.
+ */
+export async function ensureWebPushSubscription(
+  aregolandId: string,
+  signingKey: SigningKey,
+): Promise<boolean> {
+  try {
+    if (!isWebPushSupported()) return false;
+    if (!isMasterPushOn()) return false;
+    if (Notification.permission !== 'granted') return false;
+
+    const reg = await navigator.serviceWorker.ready;
+    let sub = await reg.pushManager.getSubscription();
+    if (!sub) {
+      const key = await getVapidPublicKey();
+      if (!key) return false;
+      sub = await reg.pushManager.subscribe({
+        userVisibleOnly: true,
+        applicationServerKey: urlBase64ToUint8Array(key),
+      });
+    }
+    return await registerSubscription(aregolandId, signingKey, sub);
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Hebt das Web-Push-Abo auf: deregistriert es beim Server (ECDSA-signiert) und
+ * meldet es beim Push-Vermittler ab. Best-effort. Aufruf, wenn der Nutzer Push
+ * abschaltet oder das Konto lokal zurücksetzt.
+ */
+export async function disableWebPushSubscription(
+  aregolandId: string,
+  signingKey: SigningKey,
+): Promise<void> {
+  try {
+    if (!isWebPushSupported()) return;
+    const reg = await navigator.serviceWorker.ready;
+    const sub = await reg.pushManager.getSubscription();
+    if (!sub) return;
+    const token = JSON.stringify(sub.toJSON());
+    const timestamp = new Date().toISOString();
+    const signature = await signData(signingKey, aregolandId + 'deregister' + timestamp);
+    await fetch(`${SIGNALING_BASE_URL}/push/register`, {
+      method: 'DELETE',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ aregoland_id: aregolandId, token, signature, timestamp }),
+    }).catch(() => {});
+    await sub.unsubscribe().catch(() => {});
+  } catch {
+    /* best-effort */
+  }
+}

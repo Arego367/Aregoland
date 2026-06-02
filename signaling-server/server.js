@@ -36,9 +36,11 @@
  *                                über issue_number-Parameter vom Client gesteuert)
  *  POST /support/close         → Forgejo-Issue schließen (für KZ-Poller bei „erledigt")
  *
- *  POST /push/register          → Push-Token registrieren (ECDSA-signiert)
+ *  GET  /push/vapid-public-key  → Öffentlicher VAPID-Schlüssel für Web-Push (350a)
+ *  POST /push/register          → Push-Token/Abo registrieren (ECDSA-signiert; fcm | webpush)
  *  POST /push/wakeup            → Leeren Wakeup-Push an Arego-ID senden
- *  DELETE /push/register        → Push-Token deregistrieren (ECDSA-signiert)
+ *  POST /push/call              → High-Priority-Anruf-Push an Arego-ID (Kinderschutz)
+ *  DELETE /push/register        → Push-Token/Abo deregistrieren (ECDSA-signiert)
  *
  *  POST /prekeys               → Pre-Key-Bundle hochladen (ECDSA-signiert)
  *  GET  /prekeys/:aregolandId      → Pre-Key-Bundle abrufen (konsumiert einen One-Time-Pre-Key)
@@ -106,6 +108,7 @@ import {
   credIdentityKey,
 } from './storage.js';
 import { createHmac, randomBytes as nodeRandomBytes, createHash as nodeCreateHash, randomUUID } from 'crypto';
+import { loadOrCreateVapidKeys, sendWebPush } from './web-push.js';
 
 const PORT = process.env.PORT || 3001;
 const CHARSET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
@@ -185,6 +188,11 @@ function maskStatCounter(key, rawValue) {
 // better-sqlite3 mit WAL-Mode (siehe db.js). WAL erlaubt mehrere Prozesse auf
 // derselben Datei — Voraussetzung für signaling-prod + signaling-dev parallel.
 let db;
+
+// VAPID-Schlüsselpaar für Web-Push (350a) — in initDb aus server_keys geladen
+// bzw. einmalig erzeugt. Der öffentliche Teil geht via /push/vapid-public-key
+// an den Client (applicationServerKey für pushManager.subscribe).
+let vapidKeys = null;
 
 async function initDb() {
   db = openDb(DB_PATH);
@@ -479,16 +487,40 @@ async function initDb() {
   // Aufgabe 25: LiveKit-Stub raus — alte Node-Registry aus dem Schema entfernen.
   // Calls laufen Mesh + Knoten-Fan-Out (Card 6.73), nicht über SFU.
   db.run(`DROP TABLE IF EXISTS livekit_nodes`);
-  // Push-Tokens für Wakeup-Service (ARE-345)
+  // Push-Tokens für Wakeup-Service (ARE-345). Aufgabe 350a: zweiter Provider
+  // 'webpush' (VAPID-Web-Push für Browser/PWA) neben 'fcm' (native Android-Hülle).
   db.run(`
     CREATE TABLE IF NOT EXISTS push_tokens (
-      aregoland_id     TEXT NOT NULL,
+      aregoland_id TEXT NOT NULL,
       token        TEXT NOT NULL,
-      provider     TEXT NOT NULL CHECK(provider IN ('fcm')),
+      provider     TEXT NOT NULL CHECK(provider IN ('fcm','webpush')),
       updated_at   INTEGER NOT NULL,
       PRIMARY KEY (aregoland_id, token)
     )
   `);
+  // Migration (350a): Bestands-DBs haben die alte fcm-only-CHECK-Constraint.
+  // SQLite kann CHECK nicht per ALTER ändern → Tabelle einmalig neu bauen, wenn
+  // 'webpush' im gespeicherten Schema fehlt. Daten bleiben erhalten.
+  try {
+    const ptSchema = db.exec(`SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'push_tokens'`);
+    const ptSql = ptSchema.length && ptSchema[0].values.length ? String(ptSchema[0].values[0][0] || '') : '';
+    if (ptSql && !/webpush/.test(ptSql)) {
+      db.run(`
+        CREATE TABLE push_tokens_mig (
+          aregoland_id TEXT NOT NULL,
+          token        TEXT NOT NULL,
+          provider     TEXT NOT NULL CHECK(provider IN ('fcm','webpush')),
+          updated_at   INTEGER NOT NULL,
+          PRIMARY KEY (aregoland_id, token)
+        );
+        INSERT INTO push_tokens_mig SELECT aregoland_id, token, provider, updated_at FROM push_tokens;
+        DROP TABLE push_tokens;
+        ALTER TABLE push_tokens_mig RENAME TO push_tokens;
+      `);
+    }
+  } catch {}
+  // VAPID-Schlüsselpaar laden/erzeugen (350a) — braucht die DB.
+  try { vapidKeys = loadOrCreateVapidKeys(db); } catch (e) { console.error('[web-push] VAPID-Init fehlgeschlagen:', e.message); }
   // Pre-Key Bundles für Signal Protocol (ARE-341)
   db.run(`
     CREATE TABLE IF NOT EXISTS pre_key_bundles (
@@ -19858,7 +19890,23 @@ const server = createServer(async (req, res) => {
     return;
   }
 
+  // ── GET /push/vapid-public-key — öffentlicher VAPID-Schlüssel (350a) ──────────
+  // Der Client holt sich damit den applicationServerKey für pushManager.subscribe.
+  // Öffentlich und unsigniert: der Schlüssel ist per Definition öffentlich.
+  if (req.method === 'GET' && req.url === '/push/vapid-public-key') {
+    if (!vapidKeys) {
+      res.writeHead(503, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ error: 'vapid_unavailable' }));
+      return;
+    }
+    res.writeHead(200, { 'Content-Type': 'application/json' });
+    res.end(JSON.stringify({ publicKey: vapidKeys.publicKey }));
+    return;
+  }
+
   // ── POST /push/register — Push-Token registrieren (ECDSA-signiert) (ARE-345) ──
+  // Provider 'fcm' (native Hülle, token = FCM-Token) oder 'webpush' (Browser/PWA,
+  // token = JSON.stringify der PushSubscription { endpoint, keys:{p256dh,auth} }) (350a).
   if (req.method === 'POST' && req.url === '/push/register') {
     try {
       const body = await readBody(req);
@@ -19868,10 +19916,20 @@ const server = createServer(async (req, res) => {
         res.end(JSON.stringify({ error: 'missing_fields' }));
         return;
       }
-      if (provider !== 'fcm') {
+      if (provider !== 'fcm' && provider !== 'webpush') {
         res.writeHead(400, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'invalid_provider' }));
         return;
+      }
+      // Web-Push: token muss ein gültiges Subscription-Objekt sein.
+      if (provider === 'webpush') {
+        let sub = null;
+        try { sub = JSON.parse(token); } catch { /* invalid */ }
+        if (!sub || !sub.endpoint || !sub.keys || !sub.keys.p256dh || !sub.keys.auth) {
+          res.writeHead(400, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({ error: 'invalid_subscription' }));
+          return;
+        }
       }
       const tsAge = Math.abs(Date.now() - new Date(timestamp).getTime());
       if (tsAge > 5 * 60 * 1000) {
@@ -19983,9 +20041,14 @@ const server = createServer(async (req, res) => {
           if (provider === 'fcm') {
             await sendFcmWakeup(token);
             pushed++;
+          } else if (provider === 'webpush' && vapidKeys) {
+            const r = await sendWebPush(JSON.parse(token), { _t: 'wakeup' }, vapidKeys);
+            if (r.ok) pushed++;
+            // Erloschenes Abo (404/410) sofort entfernen — hält die Tabelle sauber.
+            else if (r.gone) db.run(`DELETE FROM push_tokens WHERE aregoland_id = ? AND token = ?`, [target_aregoland_id, token]);
           }
         } catch {
-          // Token möglicherweise ungültig — nicht löschen, Cleanup erledigt das
+          // Token/Abo möglicherweise ungültig — nicht löschen, Cleanup erledigt das
         }
       }
       timestamps.push(now);
@@ -20086,9 +20149,14 @@ const server = createServer(async (req, res) => {
           if (provider === 'fcm') {
             await sendFcmCall(token, room);
             pushed++;
+          } else if (provider === 'webpush' && vapidKeys) {
+            const r = await sendWebPush(JSON.parse(token), { _t: 'call', room: String(room) }, vapidKeys);
+            if (r.ok) pushed++;
+            // token ist global eindeutig (Endpoint+Keys) → Löschen nach Endpoint genügt.
+            else if (r.gone) db.run(`DELETE FROM push_tokens WHERE token = ?`, [token]);
           }
         } catch {
-          // Token evtl. ungültig — nicht löschen, Cleanup erledigt das
+          // Token/Abo evtl. ungültig — nicht löschen, Cleanup erledigt das
         }
       }
       res.writeHead(200, { 'Content-Type': 'application/json' });
