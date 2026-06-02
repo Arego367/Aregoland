@@ -2,8 +2,6 @@
 
 export type AbsenceStatusType = "sick" | "vacation" | "homeoffice" | "other";
 
-export type AbsenceVisibility = "full" | "limited" | "none";
-
 export interface MemberAbsenceStatus {
   id: string;
   memberId: string;         // aregolandId
@@ -16,6 +14,7 @@ export interface MemberAbsenceStatus {
   reportedAt: string;       // ISO datetime
   reportedBy: string;       // aregolandId (Eltern melden für Kind)
   childId?: string;         // wenn Elternteil für Kind meldet
+  displayName?: string;     // Anzeigename des Betroffenen (Kind ist oft kein Space-Member)
 }
 
 // ── Booking / Buchung types ──

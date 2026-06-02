@@ -15,7 +15,7 @@ import { useTranslation } from 'react-i18next';
 import i18n from '@/i18n/i18n';
 import { loadIdentity, isChildAccount, type LinkedChild } from "@/app/auth/identity";
 import { loadFsk, type FskLevel } from "@/app/auth/fsk";
-import { addAbsenceStatus, queueAbsenceReport, getActiveAbsences } from "@/app/lib/member-absence";
+import { addAbsenceStatus, removeAbsenceStatus, getActiveAbsences } from "@/app/lib/member-absence";
 import { getEntriesBySpace, addTimetableEntry, updateTimetableEntry, deleteTimetableEntry } from "@/app/lib/timetable";
 import { loadRoomTasks, createAllowed, getRewardBalance, pointsToStars, isRewardActiveForSpace, POINTS_PER_STAR } from "@/app/lib/room-tasks";
 import RoomTaskManagerSection from "./RoomTaskManagerSection";
@@ -25,7 +25,7 @@ import { getConfigByChild, addScheduleConfig, updateScheduleConfig, buildDayPlan
 import { notifyCancellation } from "@/app/lib/reminder-scheduler";
 import type { TimetableEntry, TimetableEntryStatus, ChildScheduleConfig, DayPlanEntry, DayPlanEntryType } from "@/app/types";
 import { addTemplate, generateSlots, getTemplatesBySpace, getFreeSlots, countMemberBookings, updateSlotStatus, filterSlotsForMember, addRequest } from "@/app/lib/booking";
-import type { AbsenceStatusType, SlotFlexibility, BookingTemplate } from "@/app/types";
+import type { AbsenceStatusType, MemberAbsenceStatus, SlotFlexibility, BookingTemplate } from "@/app/types";
 import { loadContacts, removeContact } from "@/app/auth/contacts";
 import { isProtectedChildInRoom, getVerwalterForKindInRoom, registerKindInRoom, unregisterKindInRoom } from "@/app/lib/menschen-kind-schutz";
 import { EntityManagerRow } from "./EntityManagerSheet";
@@ -591,6 +591,8 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   const [absenceStartDate, setAbsenceStartDate] = useState(() => new Date().toISOString().slice(0, 10));
   const [absenceEndDate, setAbsenceEndDate] = useState("");
   const [absenceRangeMode, setAbsenceRangeMode] = useState<"today" | "range">("today");
+  // Eigene noch aktive Meldungen (von mir gemeldet — auch für meine Kinder), zum Zurücknehmen
+  const [myAbsenceReports, setMyAbsenceReports] = useState<MemberAbsenceStatus[]>([]);
 
   // Booking Template Creator Modal
   const [showBookingWizard, setShowBookingWizard] = useState(false);
@@ -724,31 +726,62 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     setAbsenceStartDate(new Date().toISOString().slice(0, 10));
     setAbsenceEndDate("");
     setAbsenceRangeMode("today");
+    if (selectedSpace && identity) {
+      const todayStr = new Date().toISOString().slice(0, 10);
+      setMyAbsenceReports(
+        getActiveAbsences(selectedSpace.id, todayStr).filter(a => a.reportedBy === identity.aregolandId),
+      );
+    } else {
+      setMyAbsenceReports([]);
+    }
     setShowAbsenceModal(true);
-  }, []);
+  }, [selectedSpace, identity]);
 
   const submitAbsenceReport = useCallback(() => {
     if (!selectedSpace || !identity) return;
-    const memberId = absenceIsParent && absenceSelectedChild ? absenceSelectedChild : identity.aregolandId;
+    const startDate = absenceRangeMode === "today" ? new Date().toISOString().slice(0, 10) : absenceStartDate;
+    const endDate = absenceRangeMode === "range" && absenceEndDate ? absenceEndDate : undefined;
+    // Bug 3: End-Datum darf nicht vor dem Start-Datum liegen, sonst filtert
+    // getActiveAbsences die Meldung dauerhaft raus, obwohl der Toast Erfolg meldet.
+    if (endDate && endDate < startDate) {
+      if (onShowToast) onShowToast(t("spaces.absenceInvalidRange"), "warning");
+      return;
+    }
+    const childForReport = absenceIsParent && absenceSelectedChild ? absenceSelectedChild : undefined;
+    // Bug 4: Kind ist oft kein Space-Member — Anzeigename mitspeichern, sonst
+    // zeigt das Board die rohe ID.
+    const displayName = childForReport
+      ? absenceLinkedChildren.find(c => c.child_id === childForReport)?.displayName
+      : identity.displayName;
     const record = {
-      memberId,
+      memberId: childForReport ?? identity.aregolandId,
       spaceId: selectedSpace.id,
       type: absenceType,
       label: absenceType === "other" ? absenceLabel : undefined,
-      startDate: absenceRangeMode === "today" ? new Date().toISOString().slice(0, 10) : absenceStartDate,
-      endDate: absenceRangeMode === "range" && absenceEndDate ? absenceEndDate : undefined,
+      startDate,
+      endDate,
       note: absenceNote || undefined,
       reportedBy: identity.aregolandId,
-      childId: absenceIsParent && absenceSelectedChild ? absenceSelectedChild : undefined,
+      childId: childForReport,
+      displayName,
     };
     try {
       addAbsenceStatus(record);
     } catch {
-      queueAbsenceReport(record);
+      // Rein lokale Speicherung — ein Fehler heißt: Speicher voll/nicht verfügbar.
+      if (onShowToast) onShowToast(t("spaces.absenceSaveError"), "warning");
+      return;
     }
     setShowAbsenceModal(false);
     if (onShowToast) onShowToast(t("spaces.absenceReported"), "info");
-  }, [selectedSpace, identity, absenceIsParent, absenceSelectedChild, absenceType, absenceLabel, absenceStartDate, absenceEndDate, absenceRangeMode, absenceNote, onShowToast, t]);
+  }, [selectedSpace, identity, absenceIsParent, absenceSelectedChild, absenceLinkedChildren, absenceType, absenceLabel, absenceStartDate, absenceEndDate, absenceRangeMode, absenceNote, onShowToast, t]);
+
+  // Bug 2: eine versehentliche Meldung zurücknehmen können.
+  const withdrawAbsenceReport = useCallback((id: string) => {
+    removeAbsenceStatus(id);
+    setMyAbsenceReports(prev => prev.filter(r => r.id !== id));
+    if (onShowToast) onShowToast(t("spaces.absenceWithdrawn"), "info");
+  }, [onShowToast, t]);
 
   // Discover — öffentliche Space-Suche
   const [discoverSpaces, setDiscoverSpaces] = useState<PublicSpace[]>([]);
@@ -10310,6 +10343,31 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                 ))}
               </div>
 
+              {/* ── EIGENE AKTIVE MELDUNGEN (zurücknehmen) ── */}
+              {absenceStep === 0 && myAbsenceReports.length > 0 && (
+                <div className="space-y-2">
+                  <p className="text-sm text-gray-400">{t("spaces.absenceMyReports")}</p>
+                  {myAbsenceReports.map(r => (
+                    <div key={r.id} className="flex items-center justify-between gap-2 p-2 rounded-lg border border-gray-700/50 bg-gray-800/50">
+                      <span className="text-xs text-gray-300 min-w-0 truncate">
+                        {(r.displayName ?? r.memberId) + " · "}
+                        {t(`spaces.absenceType${r.type.charAt(0).toUpperCase() + r.type.slice(1)}`)}
+                        {" · "}
+                        {r.endDate ? `${r.startDate} – ${r.endDate}` : t("spaces.absenceSince", { date: r.startDate })}
+                      </span>
+                      <Button
+                        variant="secondary"
+                        onClick={() => withdrawAbsenceReport(r.id)}
+                        aria-label={t("spaces.absenceWithdraw")}
+                        className="shrink-0 min-h-[44px] text-xs"
+                      >
+                        {t("spaces.absenceWithdraw")}
+                      </Button>
+                    </div>
+                  ))}
+                </div>
+              )}
+
               {/* ── PARENT FLOW ── */}
               {absenceIsParent && absenceStep === 0 && (
                 <div className="space-y-3">
@@ -10433,7 +10491,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                       </div>
                       <div className="flex-1">
                         <label className="text-[10px] text-gray-500 mb-1 block">{t("spaces.absenceTo")}</label>
-                        <input type="date" value={absenceEndDate} onChange={e => setAbsenceEndDate(e.target.value)}
+                        <input type="date" value={absenceEndDate} min={absenceStartDate} onChange={e => setAbsenceEndDate(e.target.value)}
                           className="w-full bg-gray-800 border border-gray-700 rounded-lg px-3 py-2 text-white text-sm focus:outline-none focus:border-orange-500" />
                       </div>
                     </div>

@@ -6,8 +6,8 @@ import { ClipboardList, ArrowUpDown, CheckCircle2 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import type { Space } from "@/app/lib/spaces-domain";
 import type { UserIdentity } from "@/app/auth/identity";
-import type { AbsenceStatusType, MemberAbsenceStatus } from "@/app/types";
-import { resolveVisibility, filterByVisibility, getAbsencesBySpace } from "@/app/lib/member-absence";
+import type { AbsenceStatusType } from "@/app/types";
+import { getAbsencesBySpace } from "@/app/lib/member-absence";
 
 type StatusFilter = "all" | AbsenceStatusType;
 type StatusSort = "name" | "date";
@@ -28,14 +28,12 @@ export default function StatusTab({ selectedSpace, identity, statusFilter, setSt
   const statusCustomRole = (selectedSpace.customRoles ?? []).find(cr => cr.name === myRole);
   const isModerator = isModRole || !!statusCustomRole?.permissions.viewAbsenceDetails;
 
+  // Das Status-Board ist per Design nur für Moderatoren sichtbar (founder/admin
+  // oder viewAbsenceDetails). Nicht-Moderatoren sehen den Tab gar nicht erst.
   if (!isModerator) return null;
 
   const todayStr = new Date().toISOString().slice(0, 10);
-  const viewerType = isModRole || statusCustomRole?.permissions.viewAbsenceDetails ? "moderator" : "member";
-  const visibility = resolveVisibility(viewerType, true);
-  const allAbsences = getAbsencesBySpace(selectedSpace.id);
-  const visibleAbsences = filterByVisibility(allAbsences, visibility) as MemberAbsenceStatus[];
-  const activeAbsences = visibleAbsences.filter(s => {
+  const activeAbsences = getAbsencesBySpace(selectedSpace.id).filter(s => {
     if (s.startDate > todayStr) return false;
     if (s.endDate && s.endDate < todayStr) return false;
     return true;
@@ -80,9 +78,7 @@ export default function StatusTab({ selectedSpace, identity, statusFilter, setSt
             </div>
             <div>
               <div className="text-sm font-semibold text-white">
-                {viewerType === "moderator"
-                  ? t('spaces.statusBoardModeratorTitle')
-                  : t('spaces.absenceStatusBoard')}
+                {t('spaces.statusBoardModeratorTitle')}
               </div>
               <div className="text-xs text-gray-500">
                 {t('spaces.absenceAbsentCount', { count: activeAbsences.length })} / {totalMembers} {t('spaces.members')}
@@ -129,7 +125,7 @@ export default function StatusTab({ selectedSpace, identity, statusFilter, setSt
         <div className="space-y-2">
           {sorted.map(absence => {
             const member = selectedSpace.members.find(m => m.aregolandId === absence.memberId);
-            const reporter = viewerType === "moderator" && absence.reportedBy
+            const reporter = absence.reportedBy
               ? selectedSpace.members.find(m => m.aregolandId === absence.reportedBy)
               : null;
             const dateLabel = absence.endDate
@@ -142,22 +138,22 @@ export default function StatusTab({ selectedSpace, identity, statusFilter, setSt
                   <div className="flex-1 min-w-0">
                     <div className="flex items-center gap-2">
                       <span className="text-sm font-semibold text-white truncate">
-                        {member?.displayName ?? absence.memberId}
+                        {member?.displayName ?? absence.displayName ?? absence.memberId}
                       </span>
                       <span className="text-[10px] px-1.5 py-0.5 rounded bg-gray-800/50 text-gray-400 shrink-0">
                         {t(`spaces.absenceType${absence.type.charAt(0).toUpperCase() + absence.type.slice(1)}`)}
                       </span>
                     </div>
                     <div className="text-xs text-gray-500 mt-0.5">{dateLabel}</div>
-                    {absence.label && viewerType === "moderator" && (
+                    {absence.label && (
                       <div className="text-xs text-gray-400 mt-1">{absence.label}</div>
                     )}
-                    {absence.note && viewerType === "moderator" && (
+                    {absence.note && (
                       <div className="text-xs text-gray-500 mt-1 italic">
                         💬 {absence.note}
                       </div>
                     )}
-                    {reporter && viewerType === "moderator" && (
+                    {reporter && (
                       <div className="text-[10px] text-gray-600 mt-1">
                         {t('spaces.absenceReportedBy')}: {reporter.displayName}
                       </div>
