@@ -89,6 +89,7 @@ import {
 import { lookupIsChild } from "@/app/lib/spaces-api";
 import { migratePendingRequestsOnce } from "@/app/lib/menschen-unknown";
 import { P2PManager, type P2PStatus, type CallSignal } from "@/app/lib/p2p-manager";
+import { sendMessageWakeup } from "@/app/lib/signal/push-wakeup";
 
 import { buildGroupRecipients } from "@/app/lib/app-helpers";
 
@@ -891,14 +892,24 @@ export default function App() {
         groupMeta: meta ? { name: meta.name, avatar: meta.avatar } : undefined,
         members,
       });
+      // 350c: offline Mitglieder per inhaltsfreiem Wecksignal wecken (best-effort,
+      // pro Empfänger gedrosselt). Die Nachricht selbst zieht der Reconnect-Flush
+      // über den verschlüsselten P2P-Kanal nach.
+      if (results.some((r) => !r.delivered)) {
+        const signingKey = getSigningKey(me);
+        for (const r of results) {
+          if (!r.delivered) void sendMessageWakeup(me.aregolandId, signingKey, r.aregolandId);
+        }
+      }
       return results.some((r) => r.delivered) ? 'delivered' : 'pending';
     }
     const roomId = data.roomId;
     if (!roomId.includes(':')) return false;
     const sent = await manager.send(roomId, text, msgId);
     if (sent) return 'delivered';
-    // P2P nicht verbunden → in Pending-Queue speichern
+    // P2P nicht verbunden → in Pending-Queue speichern und Empfänger wecken (350c).
     savePendingMessage(roomId, msgId, text);
+    void sendMessageWakeup(me.aregolandId, getSigningKey(me), data.id);
     return 'pending';
   }, [manager, identity]);
 

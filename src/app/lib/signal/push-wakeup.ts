@@ -69,3 +69,49 @@ export async function sendCallPush(
     /* Wecken ist best-effort — Netzfehler nicht eskalieren. */
   }
 }
+
+// Pro Empfänger gedrosselt: mehrere Nachrichten an dieselbe offline Person in
+// kurzer Folge lösen nur EIN Wecksignal aus — ein Reconnect holt ohnehin alle
+// gepufferten Nachrichten über den P2P-Kanal nach. Hält zugleich das
+// server-seitige Rate-Limit von /push/wakeup (5/min pro Absender) locker ein.
+const MESSAGE_WAKEUP_THROTTLE_MS = 60_000;
+const lastMessageWakeupByTarget = new Map<string, number>();
+
+/**
+ * Weckt den Empfänger einer neuen Nachricht, wenn die Live-Zustellung über den
+ * P2P-Kanal nicht griff (Empfänger offline / App geschlossen) — Aufgabe 350c.
+ * Schickt nur ein inhaltsfreies Wecksignal an /push/wakeup; die Nachricht selbst
+ * fließt weiter ausschließlich über den verschlüsselten P2P-Kanal (Pending-Queue
+ * + Flush beim Reconnect, App.tsx/use-p2p-handlers). KEIN Inhalt, kein
+ * Absendername an den Push-Vermittler (Datenschutz 350a).
+ *
+ * Best-effort und pro Empfänger gedrosselt — Fehler werden geschluckt, das
+ * Wecken ist optional (der P2P-Catch-up läuft unabhängig).
+ */
+export async function sendMessageWakeup(
+  aregolandId: string,
+  signingKey: SigningKey,
+  targetAregolandId: string,
+): Promise<void> {
+  const now = Date.now();
+  const last = lastMessageWakeupByTarget.get(targetAregolandId) ?? 0;
+  if (now - last < MESSAGE_WAKEUP_THROTTLE_MS) return;
+  lastMessageWakeupByTarget.set(targetAregolandId, now);
+  try {
+    const timestamp = new Date().toISOString();
+    const dataToSign = aregolandId + targetAregolandId + timestamp;
+    const signature = await signData(signingKey, dataToSign);
+    await fetch(`${SIGNALING_BASE_URL}/push/wakeup`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        aregoland_id: aregolandId,
+        target_aregoland_id: targetAregolandId,
+        signature,
+        timestamp,
+      }),
+    });
+  } catch {
+    /* Wecken ist best-effort — Netzfehler nicht eskalieren. */
+  }
+}
