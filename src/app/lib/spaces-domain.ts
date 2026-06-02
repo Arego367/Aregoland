@@ -12,6 +12,7 @@ import { getEntriesBySpace } from "@/app/lib/timetable";
 import { getAbsencesBySpace } from "@/app/lib/member-absence";
 import { loadCustomEmojis } from "@/app/lib/space-custom-emojis";
 import { loadTemplatesForSpace } from "@/app/lib/room-task-templates";
+import { SpaceVersionStore } from "@/app/lib/gossip";
 import type { OrgVisibility } from "@/app/lib/org-tree";
 import { notifySpacesChanged } from "@/app/lib/spaces-events";
 import { ensureSpacePayState, type SpacePayStatus } from "@/app/auth/space-subscription";
@@ -589,6 +590,10 @@ export function buildSyncPayload(space: Space): SpaceSyncPayload {
     founderLastSeen: space.founderLastSeen,
     heirOrder: space.heirOrder ?? [],
     inactivitySuccessionDays: space.inactivitySuccessionDays ?? DEFAULT_INACTIVITY_SUCCESSION_DAYS,
+    // 200b: Versions-Meta in den Vollsync aufnehmen. Ohne diese überspringt der
+    // Empfänger die LWW-Prüfung und ein alter Stand überschreibt bedingungslos
+    // frischere Daten ('wer zuletzt ankommt' statt versionsbasiert).
+    versionMeta: SpaceVersionStore.get(space.id),
   };
 }
 

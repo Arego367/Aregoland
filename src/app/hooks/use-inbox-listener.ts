@@ -898,6 +898,9 @@ export function useInboxListener(args: InboxListenerArgs) {
                 founderLastSeen: space.founderLastSeen,
                 heirOrder: space.heirOrder ?? [],
                 inactivitySuccessionDays: space.inactivitySuccessionDays ?? 90,
+                // 200b: Versions-Meta mitsenden, damit der Empfänger den Vollsync
+                // versionsbasiert prüft (LWW) statt ihn bedingungslos zu übernehmen.
+                versionMeta: SpaceVersionStore.get(space.id),
               };
               sendSpaceSync(msg.requester_id, payload).catch(() => {});
             }
@@ -927,13 +930,18 @@ export function useInboxListener(args: InboxListenerArgs) {
           try {
             const deletedSpaces: string[] = JSON.parse(localStorage.getItem('aregoland_deleted_spaces') ?? '[]');
             if (deletedSpaces.includes(msg.space_id)) return;
-            if (msg.versionMeta && !SpaceVersionStore.shouldAccept(msg.space_id, msg.versionMeta)) {
-              return;
-            }
             const SPACES_KEY = 'aregoland_spaces';
             const APPEARANCE_KEY = 'aregoland_space_appearance';
             const existing: any[] = JSON.parse(localStorage.getItem(SPACES_KEY) ?? '[]');
             const idx = existing.findIndex((s: any) => s.id === msg.space_id);
+            // 200b: Versions-LWW auch auf dem Vollsync-Pfad. Greift nur, wenn wir den
+            // Space bereits kennen (idx >= 0) — sonst würde die Erst-Befüllung eines
+            // nie editierten Spaces (Version 0 == lokale Default-0) abgelehnt und das
+            // neue Mitglied bekäme nie Daten. Beim Update schützt sie vor Stale-
+            // Overwrite (alter Stand überschreibt frischeren).
+            if (idx >= 0 && msg.versionMeta && !SpaceVersionStore.shouldAccept(msg.space_id, msg.versionMeta)) {
+              return;
+            }
             const mergedSpace = {
               ...(idx >= 0 ? existing[idx] : {}),
               id: msg.space_id,
