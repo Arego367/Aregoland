@@ -37,6 +37,10 @@ export default function WorldListEditor({
 
   const isBuiltin = !!draft.builtin;
   const isNew = !list.name && draft.createdAt === draft.updatedAt && !isBuiltin;
+  const builtinName =
+    draft.builtin === "myHouses"
+      ? t("world.myHouses.title")
+      : t("world.forLater.title");
 
   const update = <K extends keyof WorldList>(key: K, value: WorldList[K]) => {
     setDraft((d) => ({ ...d, [key]: value }));
@@ -96,7 +100,7 @@ export default function WorldListEditor({
             <Section title={t("world.fieldName")}>
               <input
                 type="text"
-                value={isBuiltin ? t("world.forLater.title") : draft.name}
+                value={isBuiltin ? builtinName : draft.name}
                 onChange={(e) => update("name", e.target.value)}
                 disabled={isBuiltin}
                 placeholder={t("world.fieldListNamePlaceholder")}
