@@ -7711,7 +7711,11 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
               return (
                 <div className="space-y-4">
 
-                  {/* ━━ Gruppe 1: Allgemein ━━ */}
+                  {/* ━━ Gruppe 1: Allgemein ━━
+                      221b Befund 2: Gruppe nur rendern, wenn mindestens eine
+                      Sektion (appearance/displayname/tags) sichtbar ist —
+                      sonst leere beschriftete Box für eingeschränkte Rollen. */}
+                  {(canSeeSection("appearance") || canSeeSection("visibility") || canSeeSection("tags")) && (
                   <div>
                     <p className="text-[10px] font-bold text-gray-600 uppercase tracking-widest px-2 mb-2">{t('spaces.settingsGroupGeneral')}</p>
                     <div className="rounded-2xl overflow-hidden border border-gray-700/40 divide-y divide-gray-700/40">
@@ -7929,6 +7933,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                   </SettingsSection>
                     </div>
                   </div>
+                  )}
 
                   {/* ━━ Gruppe 1.25: Custom Emojis (1172a) ━━
                       Pro Raum eigene Emojis (Vereinslogo, Klassenmaskottchen).
@@ -8541,7 +8546,10 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                     );
                   })()}
 
-                  {/* ━━ Gruppe 2: Zugang & Sichtbarkeit ━━ */}
+                  {/* ━━ Gruppe 2: Zugang & Sichtbarkeit ━━
+                      221b Befund 2: nur rendern, wenn visibility- oder
+                      invite-Sektion sichtbar ist (caldav hängt an visibility). */}
+                  {(canSeeSection("visibility") || canSeeSection("invite")) && (
                   <div>
                     <p className="text-[10px] font-bold text-gray-600 uppercase tracking-widest px-2 mb-2">{t('spaces.settingsGroupAccess')}</p>
                     <div className="rounded-2xl overflow-hidden border border-gray-700/40 divide-y divide-gray-700/40">
@@ -9059,6 +9067,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                   )}
                     </div>
                   </div>
+                  )}
 
                   {/* ━━ Gruppe 3: FSK ━━ */}
                   {myRole === "founder" && (
@@ -9289,7 +9298,10 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                     </div>
                   )}
 
-                  {/* ━━ Gruppe 4: Verwaltung ━━ */}
+                  {/* ━━ Gruppe 4: Verwaltung ━━
+                      221b Befund 2: nodes + storage sind beide founder/admin —
+                      Gruppe nur für diese Rollen rendern. */}
+                  {(myRole === "founder" || myRole === "admin") && (
                   <div>
                     <p className="text-[10px] font-bold text-gray-600 uppercase tracking-widest px-2 mb-2">{t('spaces.settingsGroupManagement')}</p>
                     <div className="rounded-2xl overflow-hidden border border-gray-700/40 divide-y divide-gray-700/40">
@@ -9445,6 +9457,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                   </div>
                     </div>
                   </div>
+                  )}
 
                   {/* ━━ Gruppe 4.5: Raum-Abo (1168 Sub c) — nur Gründer ━━ */}
                   {myRole === "founder" && (() => {
@@ -9597,7 +9610,10 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                     );
                   })()}
 
-                  {/* ━━ Gruppe 5: Sicherheit ━━ */}
+                  {/* ━━ Gruppe 5: Sicherheit ━━
+                      221b Befund 2: heirs/transfer/löschen sind alle Gründer-only
+                      (Löschen seit 221b Befund 1) — Gruppe nur für Gründer. */}
+                  {myRole === "founder" && (
                   <div>
                     <p className="text-[10px] font-bold text-gray-600 uppercase tracking-widest px-2 mb-2">{t('spaces.settingsGroupSecurity')}</p>
                     <div className="rounded-2xl overflow-hidden border border-gray-700/40 divide-y divide-gray-700/40">
@@ -9712,7 +9728,12 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                   </SettingsSection>
                   </div>
 
-                  {/* ── Space löschen — mehrstufig ── */}
+                  {/* ── Space löschen — mehrstufig — nur Gründer (221b Befund 1) ──
+                      Analog zu heirs/transfer hinter myRole === "founder". Ein
+                      Nicht-Gründer würde sonst lokal löschen + Space-ID in die
+                      Blockliste (aregoland_deleted_spaces) schreiben — irreführend
+                      und inkonsistent mit den Geschwister-Sektionen. */}
+                  {myRole === "founder" && (
                   <div className="p-3">
                     {deleteStep === 0 && (
                       <button
@@ -9764,8 +9785,10 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                       </div>
                     )}
                   </div>
+                  )}
                     </div>
                   </div>
+                  )}
                 </div>
               );
             })()}
