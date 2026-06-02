@@ -2054,9 +2054,13 @@ export default function CloudScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
             const currentCreatedAt = typeof versionsData.current.created_at === 'number'
               ? new Date(versionsData.current.created_at * 1000).toISOString()
               : String(versionsData.current.created_at);
+            // 1243 (Card 10.17): Klartext-Größe anzeigen wie in der Datei-Liste.
+            // Eigene User-Wolke-Dateien sind immer WCv1-verschlüsselt (das
+            // Versionen-Menü ist für Lesezeichen/Cross-Owner-Kopien ausgeblendet),
+            // also den Krypto-Overhead über plaintextSizeFromEncrypted abziehen.
             const list: VersionEntry[] = [{
               id: '__current__',
-              size_bytes: versionsData.current.size_bytes,
+              size_bytes: plaintextSizeFromEncrypted(versionsData.current.size_bytes),
               created_at: currentCreatedAt,
               archived_at: currentCreatedAt,
               is_current: true,
@@ -2064,7 +2068,7 @@ export default function CloudScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
             for (const v of versionsData.versions) {
               list.push({
                 id: v.id,
-                size_bytes: v.size_bytes,
+                size_bytes: plaintextSizeFromEncrypted(v.size_bytes),
                 created_at: v.created_at,
                 archived_at: v.archived_at,
                 is_current: false,

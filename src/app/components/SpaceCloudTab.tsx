@@ -1790,9 +1790,17 @@ export default function SpaceCloudTab({
           fileName={versionsTarget.name}
           versions={(() => {
             if (!versionsData) return [];
+            // 1243 (Card 10.17): Klartext-Größe anzeigen wie in der Datei-Liste.
+            // MLS-Dateien (mls_epoch != null) sind verschlüsselt → Krypto-Overhead
+            // über plaintextSizeFromEncrypted abziehen; Phase-1-Klartext-Dateien
+            // (mls_epoch == null) tragen schon die echte Größe. Pro Version
+            // entscheiden, da sich der Verschlüsselungs-Stand über die Historie
+            // ändern kann.
             const list: VersionEntry[] = [{
               id: '__current__',
-              size_bytes: versionsData.current.size_bytes,
+              size_bytes: versionsData.current.mls_epoch != null
+                ? plaintextSizeFromEncrypted(versionsData.current.size_bytes)
+                : versionsData.current.size_bytes,
               created_at: versionsData.current.created_at,
               archived_at: versionsData.current.created_at,
               is_current: true,
@@ -1800,7 +1808,9 @@ export default function SpaceCloudTab({
             for (const v of versionsData.versions) {
               list.push({
                 id: v.id,
-                size_bytes: v.size_bytes,
+                size_bytes: v.mls_epoch != null
+                  ? plaintextSizeFromEncrypted(v.size_bytes)
+                  : v.size_bytes,
                 created_at: v.created_at,
                 archived_at: v.archived_at,
                 is_current: false,
