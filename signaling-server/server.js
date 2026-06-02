@@ -3027,6 +3027,20 @@ function getSpaceFounderId(spaceId) {
   return null;
 }
 
+// 271b (Notriegel, Card 10.7 Auth): Wie bei den zerstörerischen Ordner-/Provider-
+// Aktionen aus 266b sind auch die destruktiven space-cloud-FILE-Aktionen
+// (Soft-Delete, Restore, Purge, Trash leeren, Versions-Löschung, Lösch-Antrag
+// entscheiden) auf den Haus-GRÜNDER beschränkt — die Signatur des Aktors belegt
+// nur Schlüsselbesitz, nicht eine Lösch-Rolle im Haus (der Server führt kein
+// Mitglieder-Roster). Bis die Gründer-signierte Delegation (266e-Familie) auch
+// die Datei-Familie abdeckt, fallen diese Aktionen fail-closed auf den Gründer.
+// Liefert true nur, wenn `actorId` der serverseitig bekannte Gründer ist;
+// unbekannter Gründer = niemand (fail-closed).
+function isSpaceFounderActor(spaceId, actorId) {
+  const founderId = getSpaceFounderId(spaceId);
+  return !!founderId && String(actorId) === founderId;
+}
+
 // Ordner zu (folderId, spaceId) — null bei Mismatch.
 function findSpaceCloudFolder(folderId, spaceId) {
   if (!folderId) return null;
@@ -14191,6 +14205,13 @@ const server = createServer(async (req, res) => {
         res.end(JSON.stringify({ error: 'invalid_signature' }));
         return;
       }
+      // 271b Notriegel: Datei in den Papierkorb legen ist eine zerstörerische
+      // Verwalter-Aktion → nur der Haus-Gründer (siehe isSpaceFounderActor).
+      if (!isSpaceFounderActor(spaceId, deletedBy)) {
+        res.writeHead(403, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'not_space_founder' }));
+        return;
+      }
       const rows = db.exec(
         `SELECT id, owner_space_id, folder_id, name, mime_type, size_bytes, storage_provider, storage_key, created_by_aregoland_id, created_at, mls_epoch, deletable_after, recipient_aregoland_id, recipient_user_file_id, recipient_received_at, deleted_at, retention_mode, retention_value
            FROM space_cloud_files WHERE id = ? AND owner_space_id = ?`,
@@ -14309,6 +14330,12 @@ const server = createServer(async (req, res) => {
         res.end(JSON.stringify({ error: 'invalid_signature' }));
         return;
       }
+      // 271b Notriegel: Papierkorb-Verwaltung (Wiederherstellen) → nur Gründer.
+      if (!isSpaceFounderActor(spaceId, restoredBy)) {
+        res.writeHead(403, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'not_space_founder' }));
+        return;
+      }
       const rows = db.exec(
         `SELECT id, owner_space_id, folder_id, name, mime_type, size_bytes, storage_provider, storage_key, created_by_aregoland_id, created_at, mls_epoch, deletable_after, recipient_aregoland_id, recipient_user_file_id, recipient_received_at, deleted_at, retention_mode, retention_value
            FROM space_cloud_files WHERE id = ? AND owner_space_id = ?`,
@@ -14387,6 +14414,12 @@ const server = createServer(async (req, res) => {
       if (!ok) {
         res.writeHead(401, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'invalid_signature' }));
+        return;
+      }
+      // 271b Notriegel: endgültiges Löschen (Storage-Bytes weg) → nur Gründer.
+      if (!isSpaceFounderActor(spaceId, purgedBy)) {
+        res.writeHead(403, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'not_space_founder' }));
         return;
       }
       const rows = db.exec(
@@ -14494,6 +14527,12 @@ const server = createServer(async (req, res) => {
       if (!ok) {
         res.writeHead(401, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'invalid_signature' }));
+        return;
+      }
+      // 271b Notriegel: Papierkorb komplett leeren (alle Bytes weg) → nur Gründer.
+      if (!isSpaceFounderActor(spaceId, purgedBy)) {
+        res.writeHead(403, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'not_space_founder' }));
         return;
       }
       const rows = db.exec(
@@ -15188,6 +15227,12 @@ const server = createServer(async (req, res) => {
         res.end(JSON.stringify({ error: 'invalid_signature' }));
         return;
       }
+      // 271b Notriegel: alte Version endgültig löschen (Bytes weg) → nur Gründer.
+      if (!isSpaceFounderActor(spaceId, deletedBy)) {
+        res.writeHead(403, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'not_space_founder' }));
+        return;
+      }
       const vRows = db.exec(
         `SELECT id, file_id, storage_provider, storage_key
            FROM space_cloud_file_versions
@@ -15526,6 +15571,14 @@ const server = createServer(async (req, res) => {
       if (!ok) {
         res.writeHead(401, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'invalid_signature' }));
+        return;
+      }
+      // 271b Notriegel: über einen Lösch-Antrag entscheiden ist die Admin-Aktion
+      // schlechthin (accept = Kaskaden-Löschung) → nur der Gründer. Ohne diesen
+      // Riegel ließe sich der Purge-Notriegel über den Antrags-Pfad umgehen.
+      if (!isSpaceFounderActor(spaceId, decidedBy)) {
+        res.writeHead(403, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'not_space_founder' }));
         return;
       }
       const reqRows = db.exec(

@@ -173,9 +173,24 @@ async function run() {
   const spaceId = 'space-smoke-1226b';
   const spaceName = 'Praxis Schmidt';
 
-  // public_spaces-Eintrag (für Founder-Push) — direkt über internen Admin-
-  // Pfad? Hier reicht es, dass der Eintrag fehlt: der Wakeup-Versuch ist
-  // best-effort, der Endpoint scheitert nicht daran.
+  // 271b Notriegel: Alice ist Gründerin dieses Hauses — in Produktion hat jedes
+  // Haus eine `gruender_id` (public_spaces / space_subscriptions). Die
+  // destruktiven space-cloud-FILE-Aktionen (hier: delete-request/decide accept)
+  // sind auf den Gründer beschränkt; ohne registrierten Gründer lieferte
+  // getSpaceFounderId null → 403 not_space_founder. Daher hier explizit setzen.
+  {
+    const ts = Date.now();
+    const sig = await signCanonical(alice.privateKey, `register-space|${spaceId}|${aliceId}|${ts}`);
+    const res = await fetch(`${BASE}/spaces`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        space_id: spaceId, name: spaceName, gruender_id: aliceId,
+        signature: sig, timestamp: ts, gruender_public_key_jwk: alice.publicKeyJwk,
+      }),
+    });
+    if (res.status !== 200) throw new Error(`register space founder failed: ${res.status} ${await res.text()}`);
+  }
 
   // Helper für signierte POST-Calls.
   async function authPost(path, body, identity, identityId) {

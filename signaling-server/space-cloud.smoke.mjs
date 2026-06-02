@@ -332,6 +332,22 @@ async function run() {
   console.log('  ✓ Anderes Mitglied liest die Datei-Liste');
 
   // ── 6) Datei löschen + Subtree ──────────────────────────────────────────
+  // 271b Notriegel: Nicht-Gründer (gültige Eigen-Signatur) darf eine Haus-Datei
+  // NICHT in den Papierkorb legen → 403; die Datei bleibt unangetastet.
+  {
+    ts = Date.now();
+    const mCanon = `space-cloud-file-delete|${SPACE_ID}|${fileId}|${MEMBER}|${ts}`;
+    const mSig = await signCanonical(memberIdent.privateKey, mCanon);
+    res = await fetch(`${BASE}/space-cloud-file/${fileId}`, {
+      method: 'DELETE',
+      headers: { 'Content-Type': 'application/json', 'x-aregoland-id': MEMBER },
+      body: JSON.stringify({ space_id: SPACE_ID, deleted_by: MEMBER, signature: mSig, timestamp: ts }),
+    });
+    assertEq(res.status, 403, 'DELETE file non-founder status');
+    assertEq((await res.json()).error, 'not_space_founder', 'DELETE file non-founder error');
+  }
+  console.log('  ✓ 271b: Nicht-Gründer kann Datei nicht löschen (403)');
+
   ts = Date.now();
   canonical = `space-cloud-file-delete|${SPACE_ID}|${fileId}|${FOUNDER}|${ts}`;
   sig = await signCanonical(founderIdent.privateKey, canonical);
