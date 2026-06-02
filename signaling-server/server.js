@@ -3389,6 +3389,8 @@ const isChildLookupRateLimit = new Map(); // aregolandId → [timestamp, ...]
 // Rate-Limiting für Sym-Pairing/Sym-Removal: max 10/min pro Sender-ID (Aufgabe 306)
 const symPairingRateLimit = new Map(); // senderId → [timestamp, ...]
 const symRemovalRateLimit = new Map(); // senderId → [timestamp, ...]
+// Rate-Limiting für Kontakt-Anfragen: max 10/min pro Sender-ID (Aufgabe 343a)
+const contactRequestRateLimit = new Map(); // senderId → [timestamp, ...]
 
 // Presence — nur RAM, kein Disk, kein Verlauf
 const onlineUsers      = new Map(); // aregolandId → Set<WebSocket>
@@ -3717,6 +3719,11 @@ setInterval(() => {
     const fresh = stamps.filter(t => t > minuteAgo);
     if (fresh.length === 0) symRemovalRateLimit.delete(k);
     else                    symRemovalRateLimit.set(k, fresh);
+  }
+  for (const [k, stamps] of contactRequestRateLimit) {
+    const fresh = stamps.filter(t => t > minuteAgo);
+    if (fresh.length === 0) contactRequestRateLimit.delete(k);
+    else                    contactRequestRateLimit.set(k, fresh);
   }
   for (const [k, stamps] of preKeyGetVictimLimit) {
     const fresh = stamps.filter(t => t > minuteAgo);
@@ -5350,6 +5357,89 @@ const server = createServer(async (req, res) => {
       symPairingRateLimit.set(senderId, recent);
 
       const envelope = JSON.stringify({ type: 'sym_pairing', payload });
+      const result = deliverToInbox(targetId, envelope);
+      res.writeHead(202, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({
+        delivered: result.delivered,
+        buffered: result.buffered,
+        viaFallback: result.viaFallback,
+      }));
+    } catch {
+      res.writeHead(400, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ error: 'invalid_body' }));
+    }
+    return;
+  }
+
+  // 343a: POST /contact-request/:targetId
+  // Kontakt-Anfrage-Lieferung. Spiegelbild zu /sym-pairing, aber der Empfänger
+  // wird NICHT automatisch verbunden — er bekommt eine Anfrage und entscheidet
+  // Ja/Nein/Blockieren. Body: { payload: <ContactSharePayload-Base64>, signature,
+  // timestamp }. Antwort 202 mit { delivered, buffered, viaFallback }, 400 bei
+  // kaputtem Body.
+  //
+  // Eigentümer-Nachweis (Aufgabe 306, gleiche Mechanik wie /sym-pairing): der
+  // Anfragende MUSS beweisen, dass er die im Payload steckende ID ist — Signatur
+  // über `contact-request|<senderId>|<targetId>|<timestamp>` (±5 min), geprüft
+  // gegen Verzeichnis- ODER selbst-zertifizierenden Public-Key. Plus Rate-Limit
+  // 10/min pro Sender. So kann niemand mit fremder Arego-ID Anfragen-Spam unter
+  // falschem Namen verschicken.
+  const contactRequestMatch = req.method === 'POST' && req.url?.match(/^\/contact-request\/([^/]+)$/);
+  if (contactRequestMatch) {
+    const targetId = sanitizeId(decodeURIComponent(contactRequestMatch[1]));
+    if (!targetId) {
+      res.writeHead(400, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ error: 'invalid_target' }));
+      return;
+    }
+    try {
+      const body = await readBody(req);
+      const parsed = JSON.parse(body || '{}');
+      const payload = typeof parsed.payload === 'string' ? parsed.payload : null;
+      if (!payload || payload.length > 4096) {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'invalid_payload' }));
+        return;
+      }
+      let share;
+      try { share = JSON.parse(Buffer.from(payload, 'base64').toString('utf8')); } catch { share = null; }
+      const senderId = share && typeof share.aregolandId === 'string' ? sanitizeId(share.aregolandId) : null;
+      const senderJwk = share && share.publicKeyJwk && typeof share.publicKeyJwk === 'object' ? share.publicKeyJwk : null;
+      if (!senderId || !senderJwk) {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'invalid_payload' }));
+        return;
+      }
+      const signature = typeof parsed.signature === 'string' ? parsed.signature : null;
+      const timestamp = typeof parsed.timestamp === 'number' ? parsed.timestamp : NaN;
+      if (!signature || !Number.isFinite(timestamp)) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'signature_required' }));
+        return;
+      }
+      if (Math.abs(Date.now() - timestamp) > 5 * 60 * 1000) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'timestamp_skew' }));
+        return;
+      }
+      const canonical = `contact-request|${senderId}|${targetId}|${timestamp}`;
+      if (!(await verifyIdentityOwnership(senderId, signature, canonical, senderJwk))) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'invalid_signature' }));
+        return;
+      }
+      // Rate-Limit: max 10 Anfragen/Minute pro nachgewiesenem Sender.
+      const now = Date.now();
+      const recent = (contactRequestRateLimit.get(senderId) || []).filter(t => t > now - 60_000);
+      if (recent.length >= 10) {
+        res.writeHead(429, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'rate_limit' }));
+        return;
+      }
+      recent.push(now);
+      contactRequestRateLimit.set(senderId, recent);
+
+      const envelope = JSON.stringify({ type: 'contact_request', payload });
       const result = deliverToInbox(targetId, envelope);
       res.writeHead(202, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({

@@ -37,10 +37,16 @@ import { wipeLocalAccount } from "@/app/auth/account-deletion";
 import { loadFsk, initFsk, saveFsk, type FskLevel, type FskStatus } from "@/app/auth/fsk";
 import { deriveRoomId } from "@/app/auth/share";
 import {
-  loadContacts, removeContact, initContactSync,
+  loadContacts, removeContact, initContactSync, saveContact, blockContact,
 } from "@/app/auth/contacts";
 import { isAppLockActive } from "@/app/auth/app-lock";
 import { getContactNote, saveContactNote } from "@/app/lib/contact-notes";
+import { ContactRequestDialog } from "@/app/components/ContactRequestDialog";
+import {
+  getContactRequest, removeContactRequest, type IncomingContactRequest,
+} from "@/app/lib/contact-requests";
+import { sendSymPairing } from "@/app/lib/contact-pairing";
+import i18n from "@/i18n/i18n";
 
 import {
   loadGroupMembers, loadGroupMeta, isGroupId,
@@ -96,6 +102,8 @@ export default function App() {
   const [groupProfileData, setGroupProfileData] = useState<{ groupId: string } | null>(null);
   /** 1201: App-Level ContactDetailModal — Avatar-Tap auf Person aus MenschenScreen. */
   const [contactDetail, setContactDetail] = useState<import("@/app/types").Contact | null>(null);
+  /** 343a: Offene Kontakt-Anfrage im Antwort-Dialog (Ja/Nein/Blockieren). */
+  const [contactRequestDetail, setContactRequestDetail] = useState<IncomingContactRequest | null>(null);
   const [identity, setIdentity] = useState<UserIdentity | null>(null);
   // 1258 Sub c: App-Sperre (Biometrie/PIN). Beim Cold-Start blockiert, bis
   // entsperrt — wenn keine Sperre aktiv ist, direkt offen.
@@ -676,6 +684,74 @@ export default function App() {
     setContactDetail(contact);
   }, []);
 
+  // 343a: Tap auf einen Kontakt-Anfrage-Eintrag öffnet den Antwort-Dialog.
+  const handleOpenContactRequest = useCallback((entry: MenschenEntry) => {
+    const req = getContactRequest(entry.id);
+    if (req) setContactRequestDetail(req);
+  }, []);
+
+  // 343a: Empfänger nimmt eine Kontakt-Anfrage an → beidseitige Verbindung wie
+  // nach einem QR-Scan. Wir speichern den Absender lokal als gegenseitigen
+  // Kontakt, legen den Chat an, verbinden den Pair-Room und schicken per
+  // Sym-Pairing (4.17) die eigene Identität zurück, damit auch dessen Liste die
+  // Verbindung bekommt.
+  const handleAcceptContactRequest = useCallback(async (req: IncomingContactRequest) => {
+    saveContact({
+      aregolandId: req.aregolandId,
+      displayName: req.displayName,
+      publicKeyJwk: req.publicKeyJwk,
+      addedAt: new Date().toISOString(),
+    });
+    updateContactStatus(req.aregolandId, 'mutual');
+
+    const me = identity ?? loadIdentity();
+    const rid = me ? deriveRoomId(me.aregolandId, req.aregolandId) : null;
+    if (rid) {
+      const existing = loadPersistedChats().find((c) => c.id === req.aregolandId);
+      if (!existing) {
+        savePersistedChat({
+          id: req.aregolandId, name: req.displayName, avatarUrl: '',
+          isGroup: false, lastMessage: '', roomId: rid,
+          time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+          sortKey: Date.now(), unreadCount: 0,
+        });
+      }
+      manager.connect(rid);
+    }
+
+    removeContactRequest(req.aregolandId);
+    setContactRequestDetail(null);
+    setContactsVersion((v) => v + 1);
+    setChatListVersion((v) => v + 1);
+
+    // Sym-Pairing zurück an den Anfragenden — best-effort, der lokale Kontakt
+    // steht bereits. Schlägt der Versand fehl, bleibt der Empfänger verbunden.
+    const ok = await sendSymPairing(me, req.aregolandId);
+    setToast({
+      text: ok
+        ? i18n.t('contactRequest.acceptedToast', { name: req.displayName })
+        : i18n.t('contactRequest.acceptedOfflineToast', { name: req.displayName }),
+      type: ok ? 'info' : 'warning',
+    });
+  }, [identity, manager, updateContactStatus]);
+
+  // 343a: Ablehnen → Anfrage rein lokal verwerfen.
+  const handleRejectContactRequest = useCallback((req: IncomingContactRequest) => {
+    removeContactRequest(req.aregolandId);
+    setContactRequestDetail(null);
+    setContactsVersion((v) => v + 1);
+    setChatListVersion((v) => v + 1);
+  }, []);
+
+  // 343a: Blockieren → Absender in die Blocklist (4.12), Anfrage verwerfen.
+  const handleBlockContactRequest = useCallback((req: IncomingContactRequest) => {
+    blockContact(req.aregolandId);
+    removeContactRequest(req.aregolandId);
+    setContactRequestDetail(null);
+    setContactsVersion((v) => v + 1);
+    setChatListVersion((v) => v + 1);
+  }, []);
+
   // 1188: Gruppen-Lifecycle-Events an alle aktuellen Mitglieder verschicken.
   const sendGroupEventToMembers = useCallback(async (groupId: string, partial: Omit<import("@/app/lib/p2p-manager").P2PGroupEvent, '_t' | 'senderAregolandId' | 'senderName' | 'ts' | 'groupId'>) => {
     const me = identity ?? loadIdentity();
@@ -1098,6 +1174,7 @@ export default function App() {
           onOpenGroupProfile={handleOpenGroupProfile}
           onOpenRoomProfile={handleOpenRoomProfile}
           onOpenContactDetail={handleOpenContactDetailFromEntry}
+          onOpenContactRequest={handleOpenContactRequest}
           onOpenChatAtMessage={handleSearchOpenChatAtMessage}
           onOpenRoomMessage={handleSearchOpenRoomMessage}
           onOpenCallContact={handleSearchOpenCallContact}
@@ -1314,6 +1391,15 @@ export default function App() {
           onOpenHelp={openHelp}
         />
       )}
+
+      {/* 343a: Antwort-Dialog auf eine eingehende Kontakt-Anfrage. */}
+      <ContactRequestDialog
+        request={contactRequestDetail}
+        onClose={() => setContactRequestDetail(null)}
+        onAccept={handleAcceptContactRequest}
+        onReject={handleRejectContactRequest}
+        onBlock={handleBlockContactRequest}
+      />
 
       {/* 1201: App-Level ContactDetailModal — Avatar-Tap auf Person aus
           MenschenScreen öffnet dieses Modal. Aktionen aus dem Modal

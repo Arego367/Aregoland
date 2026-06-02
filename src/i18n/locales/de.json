@@ -3335,7 +3335,22 @@
     "unknownLabel": "Unbekannt",
     "unknownLabelHint": "Diese Person steht nicht in deinen Kontakten. Tippe auf den Eintrag zum Chatten — oder blockiere sie.",
     "blockBtn": "Blockieren",
-    "unseenBadge": "{{n}} ungelesen oder verpasst"
+    "unseenBadge": "{{n}} ungelesen oder verpasst",
+    "contactRequestLabel": "Kontakt-Anfrage",
+    "contactRequestHint": "Diese Person möchte sich mit dir verbinden. Tippe auf den Eintrag, um zu entscheiden.",
+    "contactRequestPreview": "Möchte sich mit dir verbinden",
+    "contactRequestAnswer": "Antworten",
+    "contactRequestOpen": "Kontakt-Anfrage von {{name}} öffnen"
+  },
+  "contactRequest": {
+    "title": "Kontakt-Anfrage",
+    "body": "{{name}} möchte sich mit dir verbinden.",
+    "hint": "Wenn du annimmst, könnt ihr euch gegenseitig schreiben und anrufen — genau wie nach einem QR-Scan.",
+    "accept": "Annehmen",
+    "reject": "Ablehnen",
+    "block": "Blockieren",
+    "acceptedToast": "Du bist jetzt mit {{name}} verbunden",
+    "acceptedOfflineToast": "{{name}} hinzugefügt — die Verbindung wird hergestellt, sobald die Person online ist"
   },
   "groupProfile": {
     "title": "Gruppe",

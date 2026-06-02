@@ -50,6 +50,8 @@ interface MenschenScreenProps {
   onOpenRoomProfile?: (spaceId: string) => void;
   /** 1201: Avatar-Tap auf einen Person-Eintrag öffnet das ContactDetailModal auf App-Level. */
   onOpenContactDetail?: (entry: MenschenEntry) => void;
+  /** 343a: Tap auf einen Kontakt-Anfrage-Eintrag öffnet den Antwort-Dialog. */
+  onOpenContactRequest?: (entry: MenschenEntry) => void;
   /** 1188: Nach „Neue Gruppe anlegen" — App.tsx routet in den Gruppen-Chat. */
   onCreateGroup?: (groupId: string) => void;
   /** Inkrementiert bei externem Update (neue Nachricht, neuer Anruf) → Live-Refresh */
@@ -171,6 +173,7 @@ export default function MenschenScreen({
   onOpenGroupProfile,
   onOpenRoomProfile,
   onOpenContactDetail,
+  onOpenContactRequest,
   onCreateGroup,
   entriesVersion,
   identity,
@@ -180,6 +183,11 @@ export default function MenschenScreen({
   // ContactDetailModal (1201), Gruppe öffnet Gruppen-Profil (1188), Raum
   // öffnet das Raum-Profil (4.6). Fällt sonst auf den Select-Pfad zurück.
   const onAvatarTap = useCallback((entry: MenschenEntry) => {
+    // 343a: Kontakt-Anfrage-Einträge öffnen immer den Antwort-Dialog.
+    if (entry.contactRequest && onOpenContactRequest) {
+      onOpenContactRequest(entry);
+      return;
+    }
     if (entry.kind === "group" && onOpenGroupProfile) {
       onOpenGroupProfile(entry.id);
       return;
@@ -193,7 +201,7 @@ export default function MenschenScreen({
       return;
     }
     onSelectEntry?.(entry);
-  }, [onOpenGroupProfile, onOpenContactDetail, onOpenRoomProfile, onSelectEntry]);
+  }, [onOpenGroupProfile, onOpenContactDetail, onOpenRoomProfile, onOpenContactRequest, onSelectEntry]);
   const { t } = useTranslation();
   const [entries, setEntries] = useState<MenschenEntry[]>([]);
   // 1021i: Mitglieder von Räumen mit hideCallButtons → Anruf-Knöpfe in der Liste verbergen.
@@ -231,9 +239,11 @@ export default function MenschenScreen({
       setEntries(loadMenschenEntries());
     };
     window.addEventListener("aregoland-contacts-changed", refresh);
+    window.addEventListener("aregoland-contact-requests-changed", refresh);
     window.addEventListener("storage", refresh);
     return () => {
       window.removeEventListener("aregoland-contacts-changed", refresh);
+      window.removeEventListener("aregoland-contact-requests-changed", refresh);
       window.removeEventListener("storage", refresh);
     };
   }, []);
@@ -425,9 +435,12 @@ export default function MenschenScreen({
                   const avatarGradient = isRoom
                     ? (entry.roomColor ?? "from-purple-600 to-purple-400")
                     : "from-blue-600 to-blue-400";
+                  // 343a: Eingehende Kontakt-Anfrage — eigener Marker, hat Vorrang
+                  // vor der „Unbekannt"-Markierung.
+                  const isRequest = entry.contactRequest === true;
                   // 1146b: Fremd-Markierung — Person-Einträge, deren Aregoland-ID
                   // nicht in den Kontakten steht. Gruppen/Räume sind nie „unbekannt".
-                  const isUnknown = entry.kind === "person" && !contactIds.has(entry.id);
+                  const isUnknown = !isRequest && entry.kind === "person" && !contactIds.has(entry.id);
                   // 1201: Ungelesen/Verpasst-Markierung (Card 4.2). Rote 4px-
                   // Akzent-Linie + dezent roter Hintergrund + Counter-Badge.
                   // Rot gewinnt gegenüber Orange (Fremd-Markierung) wenn beides
@@ -435,11 +448,13 @@ export default function MenschenScreen({
                   const unseenCount = entry.unreadCount + entry.missedCallCount;
                   const hasUnseen = unseenCount > 0;
                   const badgeLabel = unseenCount > 99 ? "99+" : String(unseenCount);
-                  const rowBg = hasUnseen
-                    ? "bg-red-500/5"
-                    : isUnknown
-                      ? "bg-orange-500/5"
-                      : "";
+                  const rowBg = isRequest
+                    ? "bg-violet-500/5"
+                    : hasUnseen
+                      ? "bg-red-500/5"
+                      : isUnknown
+                        ? "bg-orange-500/5"
+                        : "";
                   return (
                     <li
                       key={entry.id}
@@ -447,7 +462,10 @@ export default function MenschenScreen({
                     >
                       {/* 1201: rote 4px-Akzent-Linie bei Ungelesen/Verpasst (Card 4.2). */}
                       {/* 1146b: orange 4px-Linie bei Fremd-Einträgen — rot überschreibt orange. */}
-                      {hasUnseen ? (
+                      {/* 343a: violette 4px-Linie bei Kontakt-Anfragen — hat Vorrang. */}
+                      {isRequest ? (
+                        <span aria-hidden="true" className="absolute start-0 top-0 bottom-0 w-1 bg-violet-500/80" />
+                      ) : hasUnseen ? (
                         <span aria-hidden="true" className="absolute start-0 top-0 bottom-0 w-1 bg-red-500/80" />
                       ) : isUnknown ? (
                         <span aria-hidden="true" className="absolute start-0 top-0 bottom-0 w-1 bg-orange-500/80" />
@@ -496,15 +514,24 @@ export default function MenschenScreen({
                         )}
                       </div>
 
-                      {/* Name + last activity — der Mitte-Tap öffnet den Chat (echter Knopf) */}
+                      {/* Name + last activity — der Mitte-Tap öffnet den Chat (echter Knopf).
+                           343a: Bei Kontakt-Anfragen öffnet er stattdessen den Antwort-Dialog. */}
                       <button
                         type="button"
-                        onClick={() => onSelectEntry?.(entry)}
-                        aria-label={t("menschen.openChat", { name: entry.name })}
+                        onClick={() => (isRequest ? onAvatarTap(entry) : onSelectEntry?.(entry))}
+                        aria-label={isRequest ? t("menschen.contactRequestOpen", { name: entry.name }) : t("menschen.openChat", { name: entry.name })}
                         className="flex-1 min-w-0 text-start rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
                       >
                         <div className="flex items-center gap-2">
                           <h3 className="text-base font-semibold text-white truncate">{entry.name}</h3>
+                          {isRequest && (
+                            <span
+                              className="text-[10px] font-semibold uppercase tracking-wider bg-violet-500/15 text-violet-200 border border-violet-500/30 px-1.5 py-0.5 rounded-md shrink-0"
+                              title={t("menschen.contactRequestHint")}
+                            >
+                              {t("menschen.contactRequestLabel")}
+                            </span>
+                          )}
                           {isUnknown && (
                             <span
                               className="text-[10px] font-semibold uppercase tracking-wider bg-orange-500/15 text-orange-300 border border-orange-500/30 px-1.5 py-0.5 rounded-md shrink-0"
@@ -519,9 +546,19 @@ export default function MenschenScreen({
                         </div>
                       </button>
 
-                      {/* 1146b: Fremd-Einträge bekommen statt Anruf-/Video-Buttons die
-                           Inline-Aktion „Blockieren". „Chatten" ist weiterhin Mitte-Tap. */}
-                      {isUnknown ? (
+                      {/* 343a: Kontakt-Anfragen bekommen statt Anruf-Knöpfen die
+                           Inline-Aktion „Antworten" — öffnet den Ja/Nein/Blockieren-Dialog. */}
+                      {isRequest ? (
+                        <button
+                          onClick={(e) => { e.stopPropagation(); onAvatarTap(entry); }}
+                          className="flex items-center gap-1.5 px-3 py-2 min-h-[44px] text-violet-200 hover:text-white bg-violet-500/10 hover:bg-violet-500/30 rounded-lg transition-colors shrink-0 text-sm font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+                          title={t("menschen.contactRequestAnswer")}
+                          aria-label={t("menschen.contactRequestOpen", { name: entry.name })}
+                        >
+                          <UserPlus size={16} aria-hidden="true" />
+                          <span className="max-[420px]:hidden">{t("menschen.contactRequestAnswer")}</span>
+                        </button>
+                      ) : isUnknown ? (
                         <button
                           onClick={(e) => { e.stopPropagation(); handleBlockUnknown(entry); }}
                           className="flex items-center gap-1.5 px-3 py-2 text-orange-300 hover:text-white bg-orange-500/10 hover:bg-orange-500/30 rounded-lg transition-colors shrink-0 text-sm font-medium"

@@ -8,10 +8,10 @@ import {
 import QRCode from 'react-qr-code';
 import { BottomSheet, DialogTitle, DialogClose } from '@/app/components/ui/AppDialog';
 import { Html5Qrcode } from 'html5-qrcode';
-import { UserIdentity, getSigningKey } from '@/app/auth/identity';
-import { signData } from '@/app/auth/crypto';
+import { UserIdentity } from '@/app/auth/identity';
 import { StoredContact, saveContact, isNonceUsed, markNonceUsed } from '@/app/auth/contacts';
 import { isChildLocked } from '@/app/lib/child-lock';
+import { sendSymPairing } from '@/app/lib/contact-pairing';
 import Button from './Button';
 import Tabs from './Tabs';
 import SettingsCard from './SettingsCard';
@@ -295,50 +295,11 @@ function AddView({ identity, onContactAdded }: { identity: UserIdentity | null; 
    * Sym-Pairing-Handshake: A schickt nach erfolgreichem QR/Kurzcode-Einlesen
    * die eigene Identität an den Inbox-Raum von B. B speichert A direkt als
    * mutual-Kontakt — keine Bestätigung nötig, weil der eingelesene Code von B
-   * die wechselseitige Einwilligung beweist.
-   *
-   * 1263a: Lieferung über `POST /sym-pairing/:targetId` statt Temp-WS. Vorher
-   * war der Pfad fire-and-forget — schlug die WS auf, kam keine Bestätigung,
-   * der Sender erfuhr nichts und das Paket war still verloren. Jetzt: 3×
-   * Retry mit exponentiellem Backoff, klare 202 vom Server (delivered live,
-   * buffered offline, oder via Multi-Device-Fallback). Server-Logik im
-   * `deliverToInbox`-Helper.
-   *
-   * Aufgabe 306: Der Server verlangt jetzt einen Eigentümer-Nachweis, damit
-   * niemand sich mit einer fremden Arego-ID als Kontakt einschleusen kann.
-   * Wir signieren `sym-pairing|<eigeneId>|<zielId>|<timestamp>` mit dem
-   * Identitäts-Schlüssel und legen { signature, timestamp } neben den Payload.
+   * die wechselseitige Einwilligung beweist. Transport in `contact-pairing.ts`
+   * (geteilt mit dem Annehmen einer Kontakt-Anfrage, 343a).
    */
-  const sendSymPairingHandshake = async (targetAregolandId: string): Promise<boolean> => {
-    if (!identity) return false;
-    const myPayload = createSharePayload(identity, 24 * 60 * 60 * 1000);
-    const timestamp = Date.now();
-    const canonical = `sym-pairing|${identity.aregolandId}|${targetAregolandId}|${timestamp}`;
-    let signature: string;
-    try {
-      signature = await signData(getSigningKey(identity), canonical);
-    } catch {
-      return false;
-    }
-    const body = JSON.stringify({ payload: encodePayload(myPayload), signature, timestamp });
-    const url = `${location.protocol}//${location.host}/sym-pairing/${encodeURIComponent(targetAregolandId)}`;
-    const backoffMs = [500, 1500, 4500];
-    for (let attempt = 0; attempt < backoffMs.length; attempt++) {
-      try {
-        const res = await fetch(url, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body,
-        });
-        if (res.ok) return true;
-        if (res.status >= 400 && res.status < 500) return false; // Eigener Fehler, Retry zwecklos.
-      } catch { /* Netz-Fehler — retry */ }
-      if (attempt < backoffMs.length - 1) {
-        await new Promise((r) => setTimeout(r, backoffMs[attempt]));
-      }
-    }
-    return false;
-  };
+  const sendSymPairingHandshake = (targetAregolandId: string): Promise<boolean> =>
+    sendSymPairing(identity, targetAregolandId);
 
   const processPayload = (payload: ContactSharePayload) => {
     if (isChildLocked()) {

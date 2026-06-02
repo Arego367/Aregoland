@@ -9,6 +9,8 @@ import { savePersistedChat, loadPersistedChats, loadHistory, saveHistory, getCon
 import { handleIncomingSenderKeyShare } from "@/app/lib/sender-key-distribution";
 import { saveLinkedChildrenFromServer } from "@/app/lib/guardian-children";
 import { isChildLocked, markVerwalterApproved } from "@/app/lib/child-lock";
+import { addContactRequest, removeContactRequest } from "@/app/lib/contact-requests";
+import { forwardStrangerRequestToGuardians } from "@/app/lib/parent-inbox";
 import { storeCallPermit, type CallPermit } from "@/app/lib/call-permits";
 import { applyMainDeviceFlag } from "@/app/auth/identity";
 import {
@@ -1206,6 +1208,10 @@ export function useInboxListener(args: InboxListenerArgs) {
 
           const alreadyMutual = getContactStatus(p.aregolandId) === 'mutual';
 
+          // 343a: Eine etwaige offene Kontakt-Anfrage von dieser Person ist mit
+          // dem Sym-Pairing erledigt (z.B. beide haben sich gegenseitig angefragt).
+          removeContactRequest(p.aregolandId);
+
           saveContact({
             aregolandId: p.aregolandId,
             displayName: p.displayName,
@@ -1242,6 +1248,51 @@ export function useInboxListener(args: InboxListenerArgs) {
                 });
               }
             }
+          }
+          return;
+        }
+
+        // 343a: Eingehende Kontakt-Anfrage. Anders als sym_pairing wird hier
+        // NICHT automatisch verbunden — die Anfrage erscheint in der Menschen-
+        // Liste als „Kontakt-Anfrage"; der Empfänger entscheidet Ja/Nein/Block.
+        if (msg.type === 'contact_request' && typeof msg.payload === 'string') {
+          const p = decodePayload(msg.payload);
+          if (!p || p.exp < Date.now()) return;
+          if (isBlocked(p.aregolandId)) return;
+
+          // FSK-Hardlock (4.9): Auf einem gelockten Kind-Konto wird die Anfrage
+          // NICHT angezeigt, sondern an die Verwalter weitergereicht (Bridge,
+          // 302 — FSK-6-Verhalten). Die FSK-Treppe für FSK 12/16 verfeinert das
+          // in 343d.
+          if (isChildLocked()) {
+            forwardStrangerRequestToGuardians({
+              fromAregolandId: p.aregolandId,
+              fromDisplayName: p.displayName,
+              fromPublicKeyJwk: p.publicKeyJwk,
+              kind: 'message',
+            });
+            return;
+          }
+
+          // Bereits gegenseitiger Kontakt → keine Anfrage nötig.
+          if (getContactStatus(p.aregolandId) === 'mutual') return;
+
+          addContactRequest({
+            aregolandId: p.aregolandId,
+            displayName: p.displayName,
+            publicKeyJwk: p.publicKeyJwk,
+            receivedAt: Date.now(),
+          });
+          setContactsVersion((v) => v + 1);
+          setChatListVersion((v) => v + 1);
+
+          setToast({ text: `${p.displayName} möchte sich mit dir verbinden`, type: 'info' });
+          if ('Notification' in window && Notification.permission === 'granted' && readNotifSettings().push) {
+            new Notification('Kontakt-Anfrage', {
+              body: `${p.displayName} möchte sich mit dir verbinden`,
+              icon: '/favicon.ico',
+              tag: `aregoland-contact-request-${p.aregolandId}`,
+            });
           }
           return;
         }

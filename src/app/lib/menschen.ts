@@ -6,6 +6,7 @@ import { loadPersistedChats, type PersistedChat } from "@/app/lib/chats";
 import { filterEntriesForChildLock } from "@/app/lib/child-lock";
 import { loadFloatingRoomEntries } from "@/app/lib/menschen-rooms";
 import { loadSharedContactProfiles, loadDeletedAccountContacts } from "@/app/lib/shared-contact-profiles";
+import { loadContactRequests } from "@/app/lib/contact-requests";
 import i18n from "@/i18n/i18n";
 
 export type MenschenKind = "person" | "group" | "room";
@@ -37,6 +38,8 @@ export interface MenschenEntry {
   roomChannelId?: string;
   /** Bei kind="room": Avatar-Farb-Klassen (Tailwind gradient) für Fallback. */
   roomColor?: string;
+  /** 343a: Eintrag ist eine eingehende Kontakt-Anfrage (noch nicht beantwortet). */
+  contactRequest?: boolean;
 }
 
 const CONTACT_CATEGORIES_KEY = "aregoland_contact_categories";
@@ -145,6 +148,31 @@ export function buildMenschenEntries(): MenschenEntry[] {
         entry.avatar = "";
       }
     }
+  }
+
+  // 343a: Eingehende Kontakt-Anfragen als chat-artige Einträge „Kontakt-Anfrage"
+  // einblenden. Existiert schon ein Eintrag für die ID (z.B. ein „Unbekannt"-
+  // Sender, der vorher geschrieben hat), wird er nur markiert; sonst neu angelegt.
+  for (const req of loadContactRequests()) {
+    let entry = byId.get(req.aregolandId);
+    if (!entry) {
+      entry = {
+        id: req.aregolandId,
+        kind: "person",
+        avatar: "",
+        name: req.displayName,
+        unreadCount: 0,
+        missedCallCount: 0,
+        lastCallAt: 0,
+        lastActivity: {
+          type: "message",
+          timestamp: req.receivedAt,
+          preview: i18n.t("menschen.contactRequestPreview"),
+        },
+      };
+      byId.set(req.aregolandId, entry);
+    }
+    entry.contactRequest = true;
   }
 
   // Kategorien für Person-Einträge ergänzen (nur Kontakte haben Kategorien).

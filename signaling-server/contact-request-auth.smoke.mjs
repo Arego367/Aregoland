@@ -1,0 +1,206 @@
+// Smoke-Test für Aufgabe 343a — /contact-request ist eigentümer-pflichtig.
+//
+// Die Kontakt-Anfrage liefert (wie /sym-pairing, Aufgabe 306) nur mit
+// Eigentümer-Nachweis: ECDSA-Signatur über
+// `contact-request|<senderId>|<targetId>|<ts>` (±5 min gegen Replay), geprüft
+// über den selbst-zertifizierenden Public-Key (deriveAregolandIdFromJwk) bzw.
+// den Verzeichnis-Schlüssel. Plus Rate-Limit 10/min pro Sender. So kann niemand
+// mit fremder Arego-ID Anfragen-Spam unter falschem Namen verschicken.
+//
+// Geprüft wird:
+//   1. unsigniert                → 401 signature_required, keine Lieferung.
+//   2. fremde/falsche Signatur   → 401 invalid_signature.
+//   3. veralteter Zeitstempel    → 401 timestamp_skew.
+//   4. gültiger Nachweis         → 202 (buffered, da Ziel offline).
+//   5. über dem Limit (11. Call) → 429 rate_limit.
+//
+// Lauf: `node signaling-server/contact-request-auth.smoke.mjs`.
+
+import { spawn } from 'child_process';
+import { unlinkSync, existsSync } from 'fs';
+import { fileURLToPath } from 'url';
+import { dirname, resolve } from 'path';
+
+const __dirname = dirname(fileURLToPath(import.meta.url));
+const TEST_DB = '/tmp/aregoland-contact-request-smoke.db';
+const TEST_PORT = '33758';
+const BASE = `http://127.0.0.1:${TEST_PORT}`;
+
+for (const p of [TEST_DB, TEST_DB + '-wal', TEST_DB + '-shm']) {
+  try { if (existsSync(p)) unlinkSync(p); } catch {}
+}
+
+let checksOk = 0;
+let checksFail = 0;
+function check(name, fn) {
+  return Promise.resolve()
+    .then(fn)
+    .then(() => { checksOk++; console.log(`✓ ${name}`); })
+    .catch((err) => { checksFail++; console.error(`✗ ${name} — ${err?.message || err}`); });
+}
+function assertEq(actual, expected, label) {
+  if (actual !== expected) throw new Error(`${label}: expected ${JSON.stringify(expected)}, got ${JSON.stringify(actual)}`);
+}
+function assertTrue(cond, label) {
+  if (!cond) throw new Error(`${label}`);
+}
+
+async function signCanonical(privateKey, data) {
+  const sig = await globalThis.crypto.subtle.sign(
+    { name: 'ECDSA', hash: 'SHA-256' },
+    privateKey,
+    new TextEncoder().encode(data),
+  );
+  return Buffer.from(sig).toString('base64');
+}
+async function deriveAregolandId(publicKeyJwk) {
+  const key = await globalThis.crypto.subtle.importKey(
+    'jwk', publicKeyJwk, { name: 'ECDSA', namedCurve: 'P-256' }, true, ['verify'],
+  );
+  const raw = new Uint8Array(await globalThis.crypto.subtle.exportKey('raw', key));
+  const hash = new Uint8Array(await globalThis.crypto.subtle.digest('SHA-256', raw));
+  const toHex = (bytes) => Array.from(bytes).map((b) => b.toString(16).padStart(2, '0').toUpperCase()).join('');
+  return `AC-${toHex(hash.slice(0, 2))}-${toHex(hash.slice(2, 6))}`;
+}
+async function generateIdentity() {
+  const keyPair = await globalThis.crypto.subtle.generateKey(
+    { name: 'ECDSA', namedCurve: 'P-256' },
+    true,
+    ['sign', 'verify'],
+  );
+  const publicJwk = await globalThis.crypto.subtle.exportKey('jwk', keyPair.publicKey);
+  const publicKeyJwk = { kty: publicJwk.kty, crv: publicJwk.crv, x: publicJwk.x, y: publicJwk.y };
+  const aregolandId = await deriveAregolandId(publicKeyJwk);
+  return { privateKey: keyPair.privateKey, publicKeyJwk, aregolandId };
+}
+function encodeSharePayload(id) {
+  const share = {
+    v: 1,
+    aregolandId: id.aregolandId,
+    displayName: 'Smoke',
+    publicKeyJwk: id.publicKeyJwk,
+    exp: Date.now() + 86_400_000,
+    n: 'smoke-nonce',
+  };
+  return Buffer.from(JSON.stringify(share)).toString('base64');
+}
+
+async function run() {
+  const child = spawn(process.execPath, [resolve(__dirname, 'server.js')], {
+    env: {
+      ...process.env,
+      DB_PATH: TEST_DB,
+      PORT: TEST_PORT,
+      NODE_ENV: 'test',
+      S3_BUCKET: '',
+    },
+    stdio: ['ignore', 'pipe', 'pipe'],
+  });
+  const childOutput = [];
+  child.stdout.on('data', (b) => childOutput.push(['out', b.toString()]));
+  child.stderr.on('data', (b) => childOutput.push(['err', b.toString()]));
+  child.on('exit', (code) => {
+    if (code !== null && code !== 0) {
+      process.stderr.write(`\nserver subprocess exited unexpectedly (code=${code})\n`);
+      for (const [k, v] of childOutput) process.stderr.write(`[${k}] ${v}`);
+    }
+  });
+
+  try {
+    const deadline = Date.now() + 8000;
+    while (Date.now() < deadline) {
+      try {
+        const r = await fetch(`${BASE}/api/health`);
+        if (r.ok) break;
+      } catch {}
+      await new Promise((r) => setTimeout(r, 100));
+    }
+
+    const alice = await generateIdentity();   // der Anfragende
+    const mallory = await generateIdentity();  // Angreifer ohne Alices Schlüssel
+    const victim = 'AC-SMOKE-VICTIM';          // Ziel-Inbox (offline → buffered)
+    const payload = encodeSharePayload(alice);
+    const url = `${BASE}/contact-request/${encodeURIComponent(victim)}`;
+
+    await check('contact-request: unsigniert → 401 signature_required', async () => {
+      const res = await fetch(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ payload }),
+      });
+      assertEq(res.status, 401, 'status');
+      const data = await res.json().catch(() => ({}));
+      assertEq(data.error, 'signature_required', 'error');
+    });
+
+    await check('contact-request: fremde Signatur → 401 invalid_signature', async () => {
+      const ts = Date.now();
+      const canonical = `contact-request|${alice.aregolandId}|${victim}|${ts}`;
+      const sig = await signCanonical(mallory.privateKey, canonical);
+      const res = await fetch(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ payload, signature: sig, timestamp: ts }),
+      });
+      assertEq(res.status, 401, 'status');
+      const data = await res.json().catch(() => ({}));
+      assertEq(data.error, 'invalid_signature', 'error');
+    });
+
+    await check('contact-request: veralteter Zeitstempel → 401 timestamp_skew', async () => {
+      const ts = Date.now() - 6 * 60 * 1000;
+      const canonical = `contact-request|${alice.aregolandId}|${victim}|${ts}`;
+      const sig = await signCanonical(alice.privateKey, canonical);
+      const res = await fetch(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ payload, signature: sig, timestamp: ts }),
+      });
+      assertEq(res.status, 401, 'status');
+      const data = await res.json().catch(() => ({}));
+      assertEq(data.error, 'timestamp_skew', 'error');
+    });
+
+    await check('contact-request: gültiger Nachweis → 202 (buffered)', async () => {
+      const ts = Date.now();
+      const canonical = `contact-request|${alice.aregolandId}|${victim}|${ts}`;
+      const sig = await signCanonical(alice.privateKey, canonical);
+      const res = await fetch(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ payload, signature: sig, timestamp: ts }),
+      });
+      assertEq(res.status, 202, 'status');
+      const data = await res.json();
+      assertTrue(data.buffered === true || data.delivered === true, 'buffered oder delivered');
+    });
+
+    await check('contact-request: über dem Limit (11. Call) → 429', async () => {
+      let last;
+      for (let i = 0; i < 10; i++) {
+        const ts = Date.now();
+        const canonical = `contact-request|${alice.aregolandId}|${victim}|${ts}`;
+        const sig = await signCanonical(alice.privateKey, canonical);
+        last = await fetch(url, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ payload, signature: sig, timestamp: ts }),
+        });
+      }
+      assertEq(last.status, 429, 'letzter Call über Limit');
+      const data = await last.json().catch(() => ({}));
+      assertEq(data.error, 'rate_limit', 'error');
+    });
+  } finally {
+    child.kill('SIGTERM');
+    await new Promise((r) => setTimeout(r, 200));
+  }
+
+  console.log(`\n${checksOk} checks passed, ${checksFail} failed.`);
+  process.exit(checksFail === 0 ? 0 : 1);
+}
+
+run().catch((err) => {
+  console.error('smoke runner crashed:', err);
+  process.exit(2);
+});
