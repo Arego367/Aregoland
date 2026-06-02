@@ -2814,6 +2814,7 @@
     "markAsKid": "Als Kind markieren",
     "kidMarkToast": "{{name}} ist jetzt als Kind in diesem Haus markiert.",
     "kidUnmarkToast": "Kind-Markierung für {{name}} entfernt.",
+    "kidServerLocked": "{{name}} ist über das Konto als Kind bestätigt. Diese Markierung lässt sich hier nicht ändern.",
     "addContact": "Als Kontakt hinzufügen",
     "removeContact": "Kontakt entfernen",
     "contactAddHint": "QR-Code öffnen, um {{name}} als Kontakt hinzuzufügen.",

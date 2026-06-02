@@ -7088,36 +7088,52 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                       </div>
                     )}
 
-                    {canManage && !isMe && (
-                      <div className="flex items-center justify-between gap-2">
-                        <div className="flex items-center gap-1.5 min-w-0">
-                          <Shield size={12} className="text-pink-400 shrink-0"  aria-hidden="true" />
-                          <span className="text-xs text-gray-300 truncate">{t('spaces.markAsKid')}</span>
-                        </div>
-                        <Toggle
-                          checked={isKidMarked}
-                          tone="pink"
-                          aria-label={t('spaces.markAsKid')}
-                          onChange={() => {
-                            if (!identity) return;
-                            if (isKidMarked) {
-                              unregisterKindInRoom(selectedSpace.id, member.aregolandId);
-                              onShowToast?.(t('spaces.kidUnmarkToast', { name }), 'info');
-                            } else {
-                              registerKindInRoom(selectedSpace.id, {
-                                childId: member.aregolandId,
-                                parentId: identity.aregolandId,
-                                parentName: identity.displayName,
-                                childName: name,
-                                registeredAt: Date.now(),
-                              });
-                              onShowToast?.(t('spaces.kidMarkToast', { name }), 'info');
-                            }
-                            setKidMarkBump(b => b + 1);
-                          }}
-                        />
-                      </div>
-                    )}
+                    {canManage && !isMe && (() => {
+                      // 220b: Server-Flag (4.11) kann der Eltern-Toggle nicht
+                      // entfernen — der schreibt nur localStorage. Bei
+                      // member.is_child === true Toggle deaktiviert + AN zeigen
+                      // und Hinweis einblenden, statt eine wirkungslose
+                      // Erfolgs-Meldung zu erzeugen.
+                      const isServerChild = member.is_child === true;
+                      return (
+                        <>
+                          <div className="flex items-center justify-between gap-2">
+                            <div className="flex items-center gap-1.5 min-w-0">
+                              <Shield size={12} className="text-pink-400 shrink-0"  aria-hidden="true" />
+                              <span className="text-xs text-gray-300 truncate">{t('spaces.markAsKid')}</span>
+                            </div>
+                            <Toggle
+                              checked={isKidMarked}
+                              tone="pink"
+                              disabled={isServerChild}
+                              aria-label={t('spaces.markAsKid')}
+                              onChange={() => {
+                                if (!identity) return;
+                                if (isKidMarked) {
+                                  unregisterKindInRoom(selectedSpace.id, member.aregolandId);
+                                  onShowToast?.(t('spaces.kidUnmarkToast', { name }), 'info');
+                                } else {
+                                  registerKindInRoom(selectedSpace.id, {
+                                    childId: member.aregolandId,
+                                    parentId: identity.aregolandId,
+                                    parentName: identity.displayName,
+                                    childName: name,
+                                    registeredAt: Date.now(),
+                                  });
+                                  onShowToast?.(t('spaces.kidMarkToast', { name }), 'info');
+                                }
+                                setKidMarkBump(b => b + 1);
+                              }}
+                            />
+                          </div>
+                          {isServerChild && (
+                            <p className="text-[10px] text-gray-500 leading-relaxed">
+                              {t('spaces.kidServerLocked', { name })}
+                            </p>
+                          )}
+                        </>
+                      );
+                    })()}
 
                     {/* 1172c: Eltern-Sicht — Bilanz pro Kind in der Mitglieder-Ansicht. */}
                     {canManage && isKidMarked && (() => {
