@@ -127,15 +127,22 @@ class ConcurrencyGate {
   constructor(private readonly max: number) {}
   async run<T>(fn: () => Promise<T>): Promise<T> {
     if (this.active >= this.max) {
+      // Auf einen frei werdenden Slot warten. Der freigebende Aufruf reicht
+      // uns den Slot direkt weiter (kein Zwischen-Decrement), damit ein
+      // synchron eintreffender neuer Aufruf ihn nicht wegschnappt — sonst
+      // könnte `active` kurzzeitig über `max` steigen (270b, Befund 3).
       await new Promise<void>((resolve) => { this.queue.push(resolve); });
+    } else {
+      this.active += 1;
     }
-    this.active += 1;
     try {
       return await fn();
     } finally {
-      this.active -= 1;
       const next = this.queue.shift();
+      // Slot an den nächsten Wartenden übergeben (active bleibt gleich) oder,
+      // wenn keiner wartet, freigeben.
       if (next) next();
+      else this.active -= 1;
     }
   }
 }

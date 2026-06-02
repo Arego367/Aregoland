@@ -13,7 +13,7 @@
  * 44 px Touch-Ziele, Tastatur-Navigation (Pfeil hoch/runter in der Liste,
  * Enter öffnet, Esc schließt Dialoge), Kontrast WCAG-AA gegen den Bestand.
  */
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
   CenteredDialog,
@@ -333,7 +333,11 @@ export default function CloudScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
   const [folderMode, setFolderMode] = useState<CloudFolderMode>('list');
   useEffect(() => {
     if (!currentParentId) { setFolderMode('list'); return; }
-    const mimes = files.map((f) => f.mime_type || '');
+    // 270b (Befund 2): Lesezeichen (external_url) haben keinen Aregoland-Blob
+    // und werden aus der Galerie gefiltert — also auch aus der Auto-Erkennung
+    // raushalten, sonst drückt eine Handvoll Lesezeichen einen reinen Bilder-
+    // Ordner unter die 60-%-Schwelle und er bleibt fälschlich im Listen-Modus.
+    const mimes = files.filter((f) => !f.external_url).map((f) => f.mime_type || '');
     setFolderMode(resolveFolderMode(currentParentId, mimes));
   }, [currentParentId, files]);
   const handlePickMode = useCallback((mode: CloudFolderMode) => {
@@ -1101,6 +1105,113 @@ export default function CloudScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
     }
   }, [entries, focusIndex, folders, files, openFolder, handleDownload]);
 
+  // 270b (Befund 1): Datei-Menü-Einträge, geteilt zwischen Listen- und
+  // Galerie-Modus. Vorher hingen diese Aktionen nur am Listen-Eintrag — beim
+  // Umschalten auf Galerie/Video-Galerie verlor der Nutzer still alle Datei-
+  // Aktionen (nur noch Lightbox). Jetzt reicht der Screen dieses Menü auch als
+  // `renderTileMenu` an die Galerie durch.
+  const fileMenuItems = useCallback((file: CloudFile): ReactNode => (
+    <>
+      <DropdownMenu.Item
+        onSelect={() => void handleDownload(file)}
+        className="flex items-center gap-3 px-4 py-3 cursor-pointer outline-none data-[highlighted]:bg-gray-700"
+      >
+        <Download size={16} aria-hidden="true" className="text-gray-400" />
+        <span>{t('cloud.download')}</span>
+      </DropdownMenu.Item>
+      {!file.external_url && (
+        <DropdownMenu.Item
+          onSelect={() => void handleSignFile(file)}
+          className="flex items-center gap-3 px-4 py-3 cursor-pointer outline-none data-[highlighted]:bg-gray-700"
+        >
+          <Signature size={16} aria-hidden="true" className="text-gray-400" />
+          <span>{t('cloud.sign.menu')}</span>
+        </DropdownMenu.Item>
+      )}
+      {!file.external_url && (
+        <DropdownMenu.Item
+          onSelect={() => void handleVerifyFile(file)}
+          className="flex items-center gap-3 px-4 py-3 cursor-pointer outline-none data-[highlighted]:bg-gray-700"
+        >
+          <ShieldCheck size={16} aria-hidden="true" className="text-gray-400" />
+          <span>{t('cloud.sign.verifyMenu')}</span>
+        </DropdownMenu.Item>
+      )}
+      <DropdownMenu.Item
+        onSelect={() => { setDeletableAfterTarget(file); setDeletableAfterValue(file.deletable_after ?? ''); }}
+        className="flex items-center gap-3 px-4 py-3 cursor-pointer outline-none data-[highlighted]:bg-gray-700"
+      >
+        <Clock size={16} aria-hidden="true" className="text-gray-400" />
+        <span>{t('cloud.setDeletableAfter')}</span>
+      </DropdownMenu.Item>
+      {!file.external_url && !file.source_space_id && (
+        <DropdownMenu.Item
+          onSelect={() => void openVersionsSheet(file)}
+          className="flex items-center gap-3 px-4 py-3 cursor-pointer outline-none data-[highlighted]:bg-gray-700"
+        >
+          <History size={16} aria-hidden="true" className="text-gray-400" />
+          <span>{t('cloud.versions.menu')}</span>
+        </DropdownMenu.Item>
+      )}
+      <DropdownMenu.Item
+        onSelect={() => { setTagsTarget(file); setTagsError(null); }}
+        className="flex items-center gap-3 px-4 py-3 cursor-pointer outline-none data-[highlighted]:bg-gray-700"
+      >
+        <TagIcon size={16} aria-hidden="true" className="text-gray-400" />
+        <span>{t('cloud.tags.menu')}</span>
+      </DropdownMenu.Item>
+      {!file.external_url && !file.source_space_id && (
+        <DropdownMenu.Item
+          onSelect={() => setShareTarget(file)}
+          className="flex items-center gap-3 px-4 py-3 cursor-pointer outline-none data-[highlighted]:bg-gray-700"
+        >
+          <Link2 size={16} aria-hidden="true" className="text-gray-400" />
+          <span>{t('cloud.share.menu')}</span>
+        </DropdownMenu.Item>
+      )}
+      {file.source_space_id && (
+        <DropdownMenu.Item
+          onSelect={() => { setDeleteRequestTarget(file); setDeleteRequestReason(''); }}
+          className="flex items-center gap-3 px-4 py-3 cursor-pointer outline-none data-[highlighted]:bg-amber-900/60 text-amber-200"
+        >
+          <Send size={16} aria-hidden="true" />
+          <span>{t('cloud.deleteRequest')}</span>
+        </DropdownMenu.Item>
+      )}
+      <DropdownMenu.Separator className="my-1 h-px bg-gray-700" />
+      <DropdownMenu.Item
+        onSelect={() => void handleDelete({ kind: 'file', id: file.id, name: file.name })}
+        className="flex items-center gap-3 px-4 py-3 cursor-pointer outline-none data-[highlighted]:bg-red-900/60 text-red-300"
+      >
+        <Trash2 size={16} aria-hidden="true" />
+        <span>{t('cloud.delete')}</span>
+      </DropdownMenu.Item>
+    </>
+  ), [handleDownload, handleSignFile, handleVerifyFile, openVersionsSheet, handleDelete, t]);
+
+  // Vollständiges Mehr-Menü (Trigger + Inhalt) pro Datei — für die Galerie-Tiles.
+  const renderFileMenu = useCallback((file: CloudFile): ReactNode => (
+    <DropdownMenu.Root>
+      <DropdownMenu.Trigger asChild>
+        <button
+          aria-label={t('cloud.entryMenu', { name: file.name })}
+          className="p-2 text-gray-400 hover:text-white hover:bg-white/10 rounded-full focus-visible:ring-2 focus-visible:ring-blue-500 focus:outline-none min-w-[44px] min-h-[44px] flex items-center justify-center"
+        >
+          <MoreVertical size={18} aria-hidden="true" />
+        </button>
+      </DropdownMenu.Trigger>
+      <DropdownMenu.Portal>
+        <DropdownMenu.Content
+          align="end"
+          sideOffset={4}
+          className="z-50 min-w-[200px] bg-gray-800 border border-gray-700 rounded-xl shadow-xl py-1 text-sm"
+        >
+          {fileMenuItems(file)}
+        </DropdownMenu.Content>
+      </DropdownMenu.Portal>
+    </DropdownMenu.Root>
+  ), [fileMenuItems, t]);
+
   return (
     <div className="flex flex-col h-screen w-full bg-gray-900 text-white font-sans overflow-hidden">
       {/* 1309: Wolke nutzt jetzt denselben AppHeader wie alle anderen Screens.
@@ -1474,6 +1585,10 @@ export default function CloudScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
                 if (!file) return Promise.reject(new Error('file_missing'));
                 return loadFileBlob(file);
               }}
+              renderTileMenu={(item) => {
+                const file = files.find((f) => f.id === item.id);
+                return file ? renderFileMenu(file) : null;
+              }}
             />
           </>
         )}
@@ -1653,136 +1768,26 @@ export default function CloudScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
                           </span>
                         </DropdownMenu.Item>
                       )}
-                      {entry.kind === 'file' && (
-                        <DropdownMenu.Item
-                          onSelect={() => {
-                            const file = files.find((f) => f.id === entry.id);
-                            if (file) void handleDownload(file);
-                          }}
-                          className="flex items-center gap-3 px-4 py-3 cursor-pointer outline-none data-[highlighted]:bg-gray-700"
-                        >
-                          <Download size={16} aria-hidden="true" className="text-gray-400" />
-                          <span>{t('cloud.download')}</span>
-                        </DropdownMenu.Item>
+                      {/* 270b: Datei-Aktionen aus der geteilten `fileMenuItems`-
+                          Funktion — identische Einträge wie die Galerie-Tiles,
+                          inkl. eigenem Separator + Löschen. */}
+                      {entry.kind === 'file' && (() => {
+                        const file = files.find((f) => f.id === entry.id);
+                        return file ? fileMenuItems(file) : null;
+                      })()}
+                      {/* Ordner-Löschen (Datei-Variante steckt in fileMenuItems). */}
+                      {entry.kind === 'folder' && (
+                        <>
+                          <DropdownMenu.Separator className="my-1 h-px bg-gray-700" />
+                          <DropdownMenu.Item
+                            onSelect={() => void handleDelete(entry)}
+                            className="flex items-center gap-3 px-4 py-3 cursor-pointer outline-none data-[highlighted]:bg-red-900/60 text-red-300"
+                          >
+                            <Trash2 size={16} aria-hidden="true" />
+                            <span>{t('cloud.delete')}</span>
+                          </DropdownMenu.Item>
+                        </>
                       )}
-                      {/* 1229a (Card 10.8): Signieren — nur bei Aregoland-Dateien
-                          (Lesezeichen-Modus hat keine Hoheit über den Inhalt). */}
-                      {entry.kind === 'file' && !entry.externalUrl && (
-                        <DropdownMenu.Item
-                          onSelect={() => {
-                            const file = files.find((f) => f.id === entry.id);
-                            if (file) void handleSignFile(file);
-                          }}
-                          className="flex items-center gap-3 px-4 py-3 cursor-pointer outline-none data-[highlighted]:bg-gray-700"
-                        >
-                          <Signature size={16} aria-hidden="true" className="text-gray-400" />
-                          <span>{t('cloud.sign.menu')}</span>
-                        </DropdownMenu.Item>
-                      )}
-                      {/* 1229a: Signatur prüfen — bei allen Dateien sichtbar,
-                          auch ohne bestehende Signatur (Dialog zeigt dann „keine"). */}
-                      {entry.kind === 'file' && !entry.externalUrl && (
-                        <DropdownMenu.Item
-                          onSelect={() => {
-                            const file = files.find((f) => f.id === entry.id);
-                            if (file) void handleVerifyFile(file);
-                          }}
-                          className="flex items-center gap-3 px-4 py-3 cursor-pointer outline-none data-[highlighted]:bg-gray-700"
-                        >
-                          <ShieldCheck size={16} aria-hidden="true" className="text-gray-400" />
-                          <span>{t('cloud.sign.verifyMenu')}</span>
-                        </DropdownMenu.Item>
-                      )}
-                      {/* 1226b: Lösch-Kennzeichen pro Datei setzen. */}
-                      {entry.kind === 'file' && (
-                        <DropdownMenu.Item
-                          onSelect={() => {
-                            const file = files.find((f) => f.id === entry.id);
-                            if (file) {
-                              setDeletableAfterTarget(file);
-                              setDeletableAfterValue(file.deletable_after ?? '');
-                            }
-                          }}
-                          className="flex items-center gap-3 px-4 py-3 cursor-pointer outline-none data-[highlighted]:bg-gray-700"
-                        >
-                          <Clock size={16} aria-hidden="true" className="text-gray-400" />
-                          <span>{t('cloud.setDeletableAfter')}</span>
-                        </DropdownMenu.Item>
-                      )}
-                      {/* 1243: Versionen — nur für eigene Aregoland-Storage-Dateien
-                          (Cross-Owner-Patient-Kopien und Lesezeichen haben keine
-                          Versions-Historie). */}
-                      {entry.kind === 'file' && !entry.externalUrl && !entry.sourceSpaceId && (
-                        <DropdownMenu.Item
-                          onSelect={() => {
-                            const file = files.find((f) => f.id === entry.id);
-                            if (file) void openVersionsSheet(file);
-                          }}
-                          className="flex items-center gap-3 px-4 py-3 cursor-pointer outline-none data-[highlighted]:bg-gray-700"
-                        >
-                          <History size={16} aria-hidden="true" className="text-gray-400" />
-                          <span>{t('cloud.versions.menu')}</span>
-                        </DropdownMenu.Item>
-                      )}
-                      {/* 1253b: Tags — alle Dateien (Lesezeichen + Cross-Owner-
-                          Patient-Kopie inklusive, da Tags Aregoland-Metadaten sind
-                          und nicht beim externen Provider landen). */}
-                      {entry.kind === 'file' && (
-                        <DropdownMenu.Item
-                          onSelect={() => {
-                            const file = files.find((f) => f.id === entry.id);
-                            if (file) {
-                              setTagsTarget(file);
-                              setTagsError(null);
-                            }
-                          }}
-                          className="flex items-center gap-3 px-4 py-3 cursor-pointer outline-none data-[highlighted]:bg-gray-700"
-                        >
-                          <TagIcon size={16} aria-hidden="true" className="text-gray-400" />
-                          <span>{t('cloud.tags.menu')}</span>
-                        </DropdownMenu.Item>
-                      )}
-                      {/* 1254b (Card 10.x): Direkt-Download-Link erzeugen +
-                          verwalten. Nur für eigene Aregoland-Storage-Dateien —
-                          Lesezeichen (externe URL) und Cross-Owner-Patient-Kopien
-                          haben keinen eigenen verschlüsselten Blob zum Streamen. */}
-                      {entry.kind === 'file' && !entry.externalUrl && !entry.sourceSpaceId && (
-                        <DropdownMenu.Item
-                          onSelect={() => {
-                            const file = files.find((f) => f.id === entry.id);
-                            if (file) setShareTarget(file);
-                          }}
-                          className="flex items-center gap-3 px-4 py-3 cursor-pointer outline-none data-[highlighted]:bg-gray-700"
-                        >
-                          <Link2 size={16} aria-hidden="true" className="text-gray-400" />
-                          <span>{t('cloud.share.menu')}</span>
-                        </DropdownMenu.Item>
-                      )}
-                      {/* 1226b: Lösch-Anfrage beim Haus stellen — nur bei
-                          Cross-Owner-Kopien sinnvoll. */}
-                      {entry.kind === 'file' && entry.sourceSpaceId && (
-                        <DropdownMenu.Item
-                          onSelect={() => {
-                            const file = files.find((f) => f.id === entry.id);
-                            if (file) {
-                              setDeleteRequestTarget(file);
-                              setDeleteRequestReason('');
-                            }
-                          }}
-                          className="flex items-center gap-3 px-4 py-3 cursor-pointer outline-none data-[highlighted]:bg-amber-900/60 text-amber-200"
-                        >
-                          <Send size={16} aria-hidden="true" />
-                          <span>{t('cloud.deleteRequest')}</span>
-                        </DropdownMenu.Item>
-                      )}
-                      <DropdownMenu.Separator className="my-1 h-px bg-gray-700" />
-                      <DropdownMenu.Item
-                        onSelect={() => void handleDelete(entry)}
-                        className="flex items-center gap-3 px-4 py-3 cursor-pointer outline-none data-[highlighted]:bg-red-900/60 text-red-300"
-                      >
-                        <Trash2 size={16} aria-hidden="true" />
-                        <span>{t('cloud.delete')}</span>
-                      </DropdownMenu.Item>
                     </DropdownMenu.Content>
                   </DropdownMenu.Portal>
                 </DropdownMenu.Root>

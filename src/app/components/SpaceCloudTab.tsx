@@ -24,7 +24,7 @@
  * EAA-Konformität: aria-Labels, Tastatur-Navigation, 44 px Touch-Ziele,
  * Fokus-Ringe — wie `CloudScreen.tsx`.
  */
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
   CenteredDialog,
@@ -982,6 +982,118 @@ export default function SpaceCloudTab({
     }
   }, [entries, focusIndex, folders, files, openFolder, handleDownload]);
 
+  // 270b (Befund 1): Datei-Menü-Einträge, geteilt zwischen Listen- und Galerie-
+  // Modus. Vorher hingen alle Datei-Aktionen nur am Listen-Eintrag — beim
+  // Umschalten auf Galerie/Video-Galerie verlor der Nutzer still alle Aktionen.
+  // Rollen-Gating (canWrite/canDelete) bleibt identisch zur Liste.
+  const fileMenuItems = useCallback((file: SpaceCloudFile): ReactNode => {
+    const pendingId = pendingByFileId.get(file.id)?.id;
+    const allowedDelete = canDelete || (canWrite && file.created_by_aregoland_id === actorAregolandId);
+    return (
+      <>
+        <DropdownMenu.Item
+          onSelect={() => void handleDownload(file)}
+          className="flex items-center gap-3 px-4 py-3 cursor-pointer outline-none data-[highlighted]:bg-gray-700"
+        >
+          <Download size={16} aria-hidden="true" className="text-gray-400" />
+          <span>{t('spaceCloud.download')}</span>
+        </DropdownMenu.Item>
+        {canWrite && (
+          <DropdownMenu.Item
+            onSelect={() => void handleSignFile(file)}
+            className="flex items-center gap-3 px-4 py-3 cursor-pointer outline-none data-[highlighted]:bg-gray-700"
+          >
+            <Signature size={16} aria-hidden="true" className="text-gray-400" />
+            <span>{t('cloud.sign.menu')}</span>
+          </DropdownMenu.Item>
+        )}
+        <DropdownMenu.Item
+          onSelect={() => void handleVerifyFile(file)}
+          className="flex items-center gap-3 px-4 py-3 cursor-pointer outline-none data-[highlighted]:bg-gray-700"
+        >
+          <ShieldCheck size={16} aria-hidden="true" className="text-gray-400" />
+          <span>{t('cloud.sign.verifyMenu')}</span>
+        </DropdownMenu.Item>
+        {canWrite && (
+          <DropdownMenu.Item
+            onSelect={() => { setDeletableAfterTarget(file); setDeletableAfterValue(file.deletable_after ?? ''); }}
+            className="flex items-center gap-3 px-4 py-3 cursor-pointer outline-none data-[highlighted]:bg-gray-700"
+          >
+            <Clock size={16} aria-hidden="true" className="text-gray-400" />
+            <span>{t('spaceCloud.setDeletableAfter')}</span>
+          </DropdownMenu.Item>
+        )}
+        {canWrite && (
+          <DropdownMenu.Item
+            onSelect={() => void openVersionsSheet(file)}
+            className="flex items-center gap-3 px-4 py-3 cursor-pointer outline-none data-[highlighted]:bg-gray-700"
+          >
+            <History size={16} aria-hidden="true" className="text-gray-400" />
+            <span>{t('cloud.versions.menu')}</span>
+          </DropdownMenu.Item>
+        )}
+        {canWrite && (
+          <DropdownMenu.Item
+            onSelect={() => { setTagsTarget(file); setTagsError(null); }}
+            className="flex items-center gap-3 px-4 py-3 cursor-pointer outline-none data-[highlighted]:bg-gray-700"
+          >
+            <TagIcon size={16} aria-hidden="true" className="text-gray-400" />
+            <span>{t('cloud.tags.menu')}</span>
+          </DropdownMenu.Item>
+        )}
+        {canDelete && pendingId && (
+          <DropdownMenu.Item
+            onSelect={() => openDecideForFile(pendingId)}
+            className="flex items-center gap-3 px-4 py-3 cursor-pointer outline-none data-[highlighted]:bg-amber-900/60 text-amber-200"
+          >
+            <AlertTriangle size={16} aria-hidden="true" />
+            <span>{t('spaceCloud.deleteRequestDecideTitle')}</span>
+          </DropdownMenu.Item>
+        )}
+        {allowedDelete && (
+          <>
+            <DropdownMenu.Separator className="my-1 h-px bg-gray-700" />
+            <DropdownMenu.Item
+              onSelect={() => void handleDelete({ kind: 'file', id: file.id, name: file.name, createdBy: file.created_by_aregoland_id })}
+              className="flex items-center gap-3 px-4 py-3 cursor-pointer outline-none data-[highlighted]:bg-red-900/60 text-red-300"
+            >
+              <Trash2 size={16} aria-hidden="true" />
+              <span>{t('spaceCloud.delete')}</span>
+            </DropdownMenu.Item>
+          </>
+        )}
+      </>
+    );
+  }, [pendingByFileId, canDelete, canWrite, actorAregolandId, handleDownload, handleSignFile, handleVerifyFile, openVersionsSheet, openDecideForFile, handleDelete, t]);
+
+  // Vollständiges Mehr-Menü (Trigger + Inhalt) pro Datei — für die Galerie-Tiles.
+  // Sichtbar nur, wenn es überhaupt eine Aktion gibt (mirror der Listen-Logik).
+  const renderFileMenu = useCallback((file: SpaceCloudFile): ReactNode => {
+    const allowedDelete = canDelete || (canWrite && file.created_by_aregoland_id === actorAregolandId);
+    if (!canWrite && !allowedDelete) return null;
+    return (
+      <DropdownMenu.Root>
+        <DropdownMenu.Trigger asChild>
+          <button
+            aria-label={t('spaceCloud.entryMenu', { name: file.name })}
+            className="p-2 text-gray-400 hover:text-white hover:bg-white/10 rounded-full focus-visible:ring-2 focus-visible:ring-blue-500 focus:outline-none min-w-[44px] min-h-[44px] flex items-center justify-center"
+          >
+            <MoreVertical size={16} aria-hidden="true" />
+          </button>
+        </DropdownMenu.Trigger>
+        <DropdownMenu.Portal>
+          <DropdownMenu.Content
+            align="end"
+            sideOffset={4}
+            className="z-50 min-w-[200px] bg-gray-800 border border-gray-700 rounded-xl shadow-xl py-1 text-sm"
+          >
+            {fileMenuItems(file)}
+          </DropdownMenu.Content>
+        </DropdownMenu.Portal>
+      </DropdownMenu.Root>
+    );
+  }, [fileMenuItems, canWrite, canDelete, actorAregolandId, t]);
+
   if (!canRead) {
     return (
       <div className="flex flex-col items-center justify-center py-12 text-center space-y-3 text-gray-500">
@@ -1336,6 +1448,10 @@ export default function SpaceCloudTab({
               if (!file) return Promise.reject(new Error('file_missing'));
               return loadSpaceFileBlob(file);
             }}
+            renderTileMenu={(item) => {
+              const file = files.find((f) => f.id === item.id);
+              return file ? renderFileMenu(file) : null;
+            }}
           />
         </>
       )}
@@ -1507,107 +1623,15 @@ export default function SpaceCloudTab({
                             <span>{t('cloud.providers.menuLabel')}</span>
                           </DropdownMenu.Item>
                         )}
-                        {entry.kind === 'file' && (
-                          <DropdownMenu.Item
-                            onSelect={() => {
-                              const file = files.find((f) => f.id === entry.id);
-                              if (file) void handleDownload(file);
-                            }}
-                            className="flex items-center gap-3 px-4 py-3 cursor-pointer outline-none data-[highlighted]:bg-gray-700"
-                          >
-                            <Download size={16} aria-hidden="true" className="text-gray-400" />
-                            <span>{t('spaceCloud.download')}</span>
-                          </DropdownMenu.Item>
-                        )}
-                        {/* 1229a (Card 10.8): Signieren — braucht Schreibrecht
-                            (analog zum Hochladen, Card 6.74 Rollen-Gating). */}
-                        {entry.kind === 'file' && canWrite && (
-                          <DropdownMenu.Item
-                            onSelect={() => {
-                              const file = files.find((f) => f.id === entry.id);
-                              if (file) void handleSignFile(file);
-                            }}
-                            className="flex items-center gap-3 px-4 py-3 cursor-pointer outline-none data-[highlighted]:bg-gray-700"
-                          >
-                            <Signature size={16} aria-hidden="true" className="text-gray-400" />
-                            <span>{t('cloud.sign.menu')}</span>
-                          </DropdownMenu.Item>
-                        )}
-                        {/* 1229a: Signatur prüfen — auch für Leser sichtbar
-                            (Schreibrecht ist nicht nötig, um zu prüfen). */}
-                        {entry.kind === 'file' && (
-                          <DropdownMenu.Item
-                            onSelect={() => {
-                              const file = files.find((f) => f.id === entry.id);
-                              if (file) void handleVerifyFile(file);
-                            }}
-                            className="flex items-center gap-3 px-4 py-3 cursor-pointer outline-none data-[highlighted]:bg-gray-700"
-                          >
-                            <ShieldCheck size={16} aria-hidden="true" className="text-gray-400" />
-                            <span>{t('cloud.sign.verifyMenu')}</span>
-                          </DropdownMenu.Item>
-                        )}
-                        {/* 1226b: Lösch-Kennzeichen pro Datei setzen — nur mit
-                            Schreibrecht (typischer Praxis-Workflow: Praxis-
-                            Mitarbeiter setzen Aufbewahrungs-Datum, Patient
-                            sieht's nur). */}
-                        {entry.kind === 'file' && canWrite && (
-                          <DropdownMenu.Item
-                            onSelect={() => {
-                              const file = files.find((f) => f.id === entry.id);
-                              if (file) {
-                                setDeletableAfterTarget(file);
-                                setDeletableAfterValue(file.deletable_after ?? '');
-                              }
-                            }}
-                            className="flex items-center gap-3 px-4 py-3 cursor-pointer outline-none data-[highlighted]:bg-gray-700"
-                          >
-                            <Clock size={16} aria-hidden="true" className="text-gray-400" />
-                            <span>{t('spaceCloud.setDeletableAfter')}</span>
-                          </DropdownMenu.Item>
-                        )}
-                        {/* 1243: Versionen — nur für Mitglieder mit Schreibrecht. */}
-                        {entry.kind === 'file' && canWrite && (
-                          <DropdownMenu.Item
-                            onSelect={() => {
-                              const file = files.find((f) => f.id === entry.id);
-                              if (file) void openVersionsSheet(file);
-                            }}
-                            className="flex items-center gap-3 px-4 py-3 cursor-pointer outline-none data-[highlighted]:bg-gray-700"
-                          >
-                            <History size={16} aria-hidden="true" className="text-gray-400" />
-                            <span>{t('cloud.versions.menu')}</span>
-                          </DropdownMenu.Item>
-                        )}
-                        {/* 1253b: Tags — nur für Mitglieder mit Schreibrecht. */}
-                        {entry.kind === 'file' && canWrite && (
-                          <DropdownMenu.Item
-                            onSelect={() => {
-                              const file = files.find((f) => f.id === entry.id);
-                              if (file) {
-                                setTagsTarget(file);
-                                setTagsError(null);
-                              }
-                            }}
-                            className="flex items-center gap-3 px-4 py-3 cursor-pointer outline-none data-[highlighted]:bg-gray-700"
-                          >
-                            <TagIcon size={16} aria-hidden="true" className="text-gray-400" />
-                            <span>{t('cloud.tags.menu')}</span>
-                          </DropdownMenu.Item>
-                        )}
-                        {/* 1226b: Lösch-Anfrage-Entscheidung — nur Admin sieht
-                            den Eintrag, und nur wenn eine offene Anfrage
-                            vorliegt. */}
-                        {entry.kind === 'file' && canDelete && entry.pendingDeleteRequestId && (
-                          <DropdownMenu.Item
-                            onSelect={() => openDecideForFile(entry.pendingDeleteRequestId!)}
-                            className="flex items-center gap-3 px-4 py-3 cursor-pointer outline-none data-[highlighted]:bg-amber-900/60 text-amber-200"
-                          >
-                            <AlertTriangle size={16} aria-hidden="true" />
-                            <span>{t('spaceCloud.deleteRequestDecideTitle')}</span>
-                          </DropdownMenu.Item>
-                        )}
-                        {allowedDelete && (
+                        {/* 270b: Datei-Aktionen aus der geteilten `fileMenuItems`-
+                            Funktion — identische Einträge + Rollen-Gating wie die
+                            Galerie-Tiles, inkl. eigenem Separator + Löschen. */}
+                        {entry.kind === 'file' && (() => {
+                          const file = files.find((f) => f.id === entry.id);
+                          return file ? fileMenuItems(file) : null;
+                        })()}
+                        {/* Ordner-Löschen (Datei-Variante steckt in fileMenuItems). */}
+                        {entry.kind === 'folder' && allowedDelete && (
                           <>
                             <DropdownMenu.Separator className="my-1 h-px bg-gray-700" />
                             <DropdownMenu.Item
