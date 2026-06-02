@@ -170,8 +170,10 @@ function sendDeclineResponse(request: ReceivedSlotRequest): boolean {
 export interface SlotRequestManagerSheetProps {
   inbox: ReceivedSlotRequest[];
   outbox: OutboxSlotRequest[];
-  /** Öffnet den SlotPickerModal für eine empfangene Anfrage (Slot-Wahl). */
-  onOpenPicker: (request: ReceivedSlotRequest, mode: "choose" | "counter") => void;
+  /** Öffnet den SlotPickerModal für eine empfangene Anfrage (Slot-Wahl / Gegenvorschlag). */
+  onRespondIncoming: (request: ReceivedSlotRequest, mode: "choose" | "counter") => void;
+  /** Öffnet den SlotPickerModal für die eigene gesendete Anfrage, um auf einen Gegenvorschlag zu reagieren (Ping-Pong, 172e). */
+  onRespondOutgoing: (entry: OutboxSlotRequest, mode: "choose" | "counter") => void;
   /** Öffnet das SlotRequestForm für eine neue Anfrage. */
   onOpenNewRequest: () => void;
   /** Wird nach lokaler Status-Änderung aufgerufen, damit der Parent die State refresht. */
@@ -185,7 +187,8 @@ export interface SlotRequestManagerSheetProps {
 export default function SlotRequestManagerSheet({
   inbox,
   outbox,
-  onOpenPicker,
+  onRespondIncoming,
+  onRespondOutgoing,
   onOpenNewRequest,
   onChanged,
   onRemoveIncoming,
@@ -240,9 +243,9 @@ export default function SlotRequestManagerSheet({
               expandedContent={
                 <IncomingDetails
                   request={item.request}
-                  onChoose={() => onOpenPicker(item.request, "choose")}
+                  onChoose={() => onRespondIncoming(item.request, "choose")}
                   onDecline={() => handleDecline(item.request)}
-                  onCounter={() => onOpenPicker(item.request, "counter")}
+                  onCounter={() => onRespondIncoming(item.request, "counter")}
                 />
               }
             />
@@ -255,6 +258,8 @@ export default function SlotRequestManagerSheet({
                 <OutgoingDetails
                   entry={item.entry}
                   onWithdraw={() => handleWithdraw(item.entry)}
+                  onChoose={() => onRespondOutgoing(item.entry, "choose")}
+                  onCounter={() => onRespondOutgoing(item.entry, "counter")}
                 />
               }
             />
@@ -280,13 +285,21 @@ function IncomingDetails({
 }) {
   const { t } = useTranslation();
   const isPending = request.status === "pending";
+  // Ping-Pong (172e): die Gegenseite hat zuletzt gekontert → ich bin am Zug.
+  const isActionableCounter = request.status === "countered" && request.counterFromMe === false;
+  // Ich habe zuletzt gekontert → warten auf die Gegenseite.
+  const isWaitingCounter = request.status === "countered" && request.counterFromMe === true;
+  const canAct = isPending || isActionableCounter;
+  const allowCounter = request.allowCounter !== false;
+  // Bei einem offenen Gegenvorschlag steht nur der eine vorgeschlagene Slot zur Wahl.
+  const shownSlots = isActionableCounter && request.resolvedSlot ? [request.resolvedSlot] : request.candidates;
   return (
     <div className="space-y-3">
       <div>
         <div className="text-[11px] font-bold text-gray-500 uppercase tracking-wider mb-1.5">
-          {t("calendar.slotRequestManager.proposedSlots")}
+          {t(isActionableCounter ? "calendar.slotRequestManager.counterSlot" : "calendar.slotRequestManager.proposedSlots")}
         </div>
-        <SlotList slots={request.candidates} highlight={request.resolvedSlot ?? null} />
+        <SlotList slots={shownSlots} highlight={request.resolvedSlot ?? null} />
       </div>
 
       {request.note && (
@@ -295,7 +308,7 @@ function IncomingDetails({
         </div>
       )}
 
-      {isPending ? (
+      {canAct ? (
         <div className="flex flex-wrap gap-2">
           <Button size="sm" onClick={onChoose} className="flex-1 min-w-[120px] font-bold text-xs">
             <Check size={14} /> {t("calendar.slotRequestManager.accept")}
@@ -308,16 +321,18 @@ function IncomingDetails({
           >
             <XCircle size={14} /> {t("calendar.slotRequestManager.decline")}
           </Button>
-          <Button
-            size="sm"
-            onClick={onCounter}
-            className="flex-1 min-w-[140px] bg-amber-600/20 hover:bg-amber-600/30 text-amber-200 border border-amber-700/50 focus-visible:ring-amber-500 font-bold text-xs"
-          >
-            <ArrowRight className="rtl-mirror" size={14} /> {t("calendar.slotRequestManager.counter")}
-          </Button>
+          {allowCounter && (
+            <Button
+              size="sm"
+              onClick={onCounter}
+              className="flex-1 min-w-[140px] bg-amber-600/20 hover:bg-amber-600/30 text-amber-200 border border-amber-700/50 focus-visible:ring-amber-500 font-bold text-xs"
+            >
+              <ArrowRight className="rtl-mirror" size={14} /> {t("calendar.slotRequestManager.counter")}
+            </Button>
+          )}
         </div>
       ) : (
-        <ResolvedNote status={request.status} resolvedSlot={request.resolvedSlot} />
+        <ResolvedNote status={request.status} resolvedSlot={request.resolvedSlot} waiting={isWaitingCounter} />
       )}
     </div>
   );
@@ -326,19 +341,43 @@ function IncomingDetails({
 function OutgoingDetails({
   entry,
   onWithdraw,
+  onChoose,
+  onCounter,
 }: {
   entry: OutboxSlotRequest;
   onWithdraw: () => void;
+  onChoose: () => void;
+  onCounter: () => void;
 }) {
   const { t } = useTranslation();
-  const isPending = entry.status === "pending";
+  const isTerminal =
+    entry.status === "accepted" || entry.status === "declined" || entry.status === "withdrawn";
+  // Ping-Pong (172e): der Empfänger hat zuletzt gekontert → ich bin am Zug.
+  const isActionableCounter = entry.status === "countered" && entry.counterFromMe === false;
+  // Ich habe zuletzt gekontert → warten auf die Gegenseite.
+  const isWaitingCounter = entry.status === "countered" && entry.counterFromMe === true;
+  const allowCounter = entry.allowCounter !== false;
+  // Bei einem offenen Gegenvorschlag steht nur der eine vorgeschlagene Slot zur Wahl.
+  const shownSlots =
+    entry.status === "countered" && entry.responseSlot ? [entry.responseSlot] : entry.candidates;
+  const withdrawBtn = (
+    <Button
+      variant="secondary"
+      size="sm"
+      onClick={onWithdraw}
+      block
+      className="text-gray-300 border border-gray-700 font-bold text-xs"
+    >
+      <Undo2 size={14} /> {t("calendar.slotRequestManager.withdraw")}
+    </Button>
+  );
   return (
     <div className="space-y-3">
       <div>
         <div className="text-[11px] font-bold text-gray-500 uppercase tracking-wider mb-1.5">
-          {t("calendar.slotRequestManager.proposedSlots")}
+          {t(entry.status === "countered" ? "calendar.slotRequestManager.counterSlot" : "calendar.slotRequestManager.proposedSlots")}
         </div>
-        <SlotList slots={entry.candidates} highlight={entry.responseSlot ?? null} />
+        <SlotList slots={shownSlots} highlight={entry.responseSlot ?? null} />
       </div>
 
       {entry.note && (
@@ -356,18 +395,34 @@ function OutgoingDetails({
         </div>
       )}
 
-      {isPending ? (
-        <Button
-          variant="secondary"
-          size="sm"
-          onClick={onWithdraw}
-          block
-          className="text-gray-300 border border-gray-700 font-bold text-xs"
-        >
-          <Undo2 size={14} /> {t("calendar.slotRequestManager.withdraw")}
-        </Button>
-      ) : (
+      {isTerminal ? (
         <ResolvedNote status={entry.status} resolvedSlot={entry.responseSlot} />
+      ) : isActionableCounter ? (
+        <div className="space-y-2">
+          <div className="flex flex-wrap gap-2">
+            <Button size="sm" onClick={onChoose} className="flex-1 min-w-[120px] font-bold text-xs">
+              <Check size={14} /> {t("calendar.slotRequestManager.accept")}
+            </Button>
+            {allowCounter && (
+              <Button
+                size="sm"
+                onClick={onCounter}
+                className="flex-1 min-w-[140px] bg-amber-600/20 hover:bg-amber-600/30 text-amber-200 border border-amber-700/50 focus-visible:ring-amber-500 font-bold text-xs"
+              >
+                <ArrowRight className="rtl-mirror" size={14} /> {t("calendar.slotRequestManager.counter")}
+              </Button>
+            )}
+          </div>
+          {withdrawBtn}
+        </div>
+      ) : (
+        // wartend: pending oder eigener offener Gegenvorschlag
+        <div className="space-y-2">
+          {isWaitingCounter && (
+            <ResolvedNote status="countered" resolvedSlot={entry.responseSlot} waiting />
+          )}
+          {withdrawBtn}
+        </div>
       )}
     </div>
   );
@@ -376,14 +431,17 @@ function OutgoingDetails({
 function ResolvedNote({
   status,
   resolvedSlot,
+  waiting = false,
 }: {
   status: SlotRequestStatus;
   resolvedSlot?: { date: string; start: string; end: string };
+  /** Ping-Pong (172e): eigener Gegenvorschlag liegt bei der Gegenseite zur Antwort. */
+  waiting?: boolean;
 }) {
   const { t } = useTranslation();
   return (
     <p className="text-xs text-gray-400">
-      {t(`calendar.slotRequestManager.resolvedNote.${status}`)}
+      {t(waiting ? "calendar.slotRequestManager.awaitingResponse" : `calendar.slotRequestManager.resolvedNote.${status}`)}
       {resolvedSlot && (
         <>
           {" "}

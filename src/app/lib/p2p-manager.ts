@@ -267,6 +267,11 @@ export interface SlotRequestMessage {
   requesterName: string;
   candidates: SlotCandidate[];
   note?: string;
+  /**
+   * Ob der Empfänger einen Gegenvorschlag schicken darf (Ping-Pong, 172e).
+   * `undefined`/`true` = erlaubt, `false` = gesperrt (nur Annehmen/Ablehnen).
+   */
+  allowCounter?: boolean;
 }
 
 export interface SlotResponseMessage {

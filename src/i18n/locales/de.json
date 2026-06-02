@@ -1075,6 +1075,8 @@
       "until": "bis",
       "note": "Notiz (optional)",
       "notePlaceholder": "Worum geht's?",
+      "allowCounter": "Gegenvorschläge erlauben",
+      "allowCounterHint": "Der Empfänger darf eine andere Zeit vorschlagen — ihr könnt hin und her, bis ein Termin steht.",
       "send": "Anfragen",
       "outboxTitle": "Gesendete Anfragen",
       "outboxEmpty": "Du hast noch keine Termine angefragt.",
@@ -1091,11 +1093,13 @@
       "add": "Anfrage hinzufügen",
       "empty": "Keine offenen oder gespeicherten Anfragen.",
       "proposedSlots": "Vorgeschlagene Slots",
+      "counterSlot": "Aktueller Gegenvorschlag",
       "responseNote": "Antwort-Notiz",
       "accept": "Annehmen",
       "decline": "Ablehnen",
       "counter": "Alternative vorschlagen",
       "withdraw": "Zurückziehen",
+      "awaitingResponse": "Gegenvorschlag gesendet – wartet auf Antwort.",
       "direction": {
         "incoming": "Empfangen",
         "outgoing": "Gesendet"

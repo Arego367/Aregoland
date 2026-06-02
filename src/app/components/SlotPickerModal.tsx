@@ -25,14 +25,11 @@ import { X, Check, XCircle, Calendar, Clock, AlertCircle, ArrowRight } from "luc
 import Button from "./Button";
 import { loadIdentity } from "@/app/auth/identity";
 import { blockTypeAvailability } from "@/app/lib/block-dnd";
-import { loadCalendarPriorities, updateSlotRequestStatus } from "@/app/lib/slot-requests";
+import { loadCalendarPriorities } from "@/app/lib/slot-requests";
 import type {
   SlotCandidate,
   SlotResponseMessage,
 } from "@/app/lib/p2p-manager";
-import type {
-  ReceivedSlotRequest,
-} from "@/app/lib/slot-requests";
 import type {
   TimeBlock,
   BlockType,
@@ -40,7 +37,18 @@ import type {
 } from "@/app/types";
 
 interface SlotPickerModalProps {
-  request: ReceivedSlotRequest;
+  /** ID der zugehörigen Anfrage (gleich in beiden Richtungen). */
+  requestId: string;
+  /** Gegenseite, an die die Antwort geht. */
+  peerAregolandId: string;
+  /** Name der Gegenseite (für die „Von …"-Zeile). */
+  peerName: string;
+  /** Zur Auswahl stehende Slots (initiale Kandidaten bzw. der offene Gegenvorschlag). */
+  candidates: SlotCandidate[];
+  /** Optionale Notiz aus der Anfrage. */
+  note?: string;
+  /** Ob ein Gegenvorschlag erlaubt ist (Ping-Pong, 172e). */
+  allowCounter: boolean;
   /** Eigene TimeBlocks (aus CalendarScreen-State) */
   timeBlocks: TimeBlock[];
   /**
@@ -53,6 +61,12 @@ interface SlotPickerModalProps {
    * (5.48) für die Aktion „Alternative vorschlagen" gesetzt.
    */
   initialCounterMode?: boolean;
+  /**
+   * Wird nach dem Versenden aufgerufen, damit der Parent den Status im richtigen
+   * Store (Inbox bzw. Outbox) persistiert. `slot` ist der gewählte bzw.
+   * vorgeschlagene Slot (bei decline undefined).
+   */
+  onResponded: (kind: "accept" | "decline" | "counter", slot?: SlotCandidate) => void;
   onClose: () => void;
 }
 
@@ -184,10 +198,16 @@ function formatDateLabel(dateStr: string): string {
 }
 
 export default function SlotPickerModal({
-  request,
+  requestId,
+  peerAregolandId,
+  peerName,
+  candidates,
+  note,
+  allowCounter,
   timeBlocks,
   allEvents,
   initialCounterMode = false,
+  onResponded,
   onClose,
 }: SlotPickerModalProps) {
   const { t } = useTranslation();
@@ -195,14 +215,15 @@ export default function SlotPickerModal({
   const priorities = useMemo(() => loadCalendarPriorities(), []);
 
   const evaluations = useMemo(
-    () => request.candidates.map((c) => evaluateSlot(c, timeBlocks, allEvents, priorities)),
-    [request.candidates, timeBlocks, allEvents, priorities],
+    () => candidates.map((c) => evaluateSlot(c, timeBlocks, allEvents, priorities)),
+    [candidates, timeBlocks, allEvents, priorities],
   );
 
-  const [counterMode, setCounterMode] = useState(initialCounterMode);
-  const [counterDate, setCounterDate] = useState(request.candidates[0]?.date ?? "");
-  const [counterStart, setCounterStart] = useState(request.candidates[0]?.start ?? "10:00");
-  const [counterEnd, setCounterEnd] = useState(request.candidates[0]?.end ?? "11:00");
+  // Gegenvorschlag-Modus nur, wenn überhaupt erlaubt.
+  const [counterMode, setCounterMode] = useState(allowCounter && initialCounterMode);
+  const [counterDate, setCounterDate] = useState(candidates[0]?.date ?? "");
+  const [counterStart, setCounterStart] = useState(candidates[0]?.start ?? "10:00");
+  const [counterEnd, setCounterEnd] = useState(candidates[0]?.end ?? "11:00");
 
   const sendResponse = (
     kind: "accept" | "decline" | "counter",
@@ -212,7 +233,7 @@ export default function SlotPickerModal({
     if (!myIdentity) return;
     const response: SlotResponseMessage = {
       _t: "slot_response",
-      requestId: request.requestId,
+      requestId,
       responderAregolandId: myIdentity.aregolandId,
       responderName: myIdentity.displayName,
       kind,
@@ -220,10 +241,9 @@ export default function SlotPickerModal({
       counterSlot,
     };
     window.dispatchEvent(new CustomEvent("aregoland-send-slot-response", {
-      detail: { response, recipientAregolandId: request.requesterAregolandId },
+      detail: { response, recipientAregolandId: peerAregolandId },
     }));
-    const status = kind === "accept" ? "accepted" : kind === "decline" ? "declined" : "countered";
-    updateSlotRequestStatus(request.requestId, status, chosenSlot ?? counterSlot);
+    onResponded(kind, chosenSlot ?? counterSlot);
     onClose();
   };
 
@@ -240,7 +260,7 @@ export default function SlotPickerModal({
           <div className="sticky top-0 bg-gray-900/95 backdrop-blur border-b border-gray-800 p-4 flex items-center justify-between">
             <div>
               <h2 className="text-base font-bold text-white">{t("calendar.slotPicker.title")}</h2>
-              <p className="text-xs text-gray-400">{t("calendar.slotPicker.from", { name: request.requesterName })}</p>
+              <p className="text-xs text-gray-400">{t("calendar.slotPicker.from", { name: peerName })}</p>
             </div>
             <button onClick={onClose} aria-label={t("common.close")} className="p-1.5 rounded-full text-gray-400 hover:text-white hover:bg-white/10">
               <X size={18} aria-hidden="true" />
@@ -248,15 +268,15 @@ export default function SlotPickerModal({
           </div>
 
           <div className="p-4 space-y-4">
-            {request.note && (
+            {note && (
               <div className="bg-gray-800/50 border border-gray-700 rounded-xl p-3 text-sm text-gray-300">
-                „{request.note}"
+                „{note}"
               </div>
             )}
 
             {!counterMode && (
               <div className="space-y-2">
-                {request.candidates.map((cand, i) => {
+                {candidates.map((cand, i) => {
                   const ev = evaluations[i];
                   const tone =
                     ev.state === "available" ? { dot: "bg-emerald-400", label: t("calendar.slotPicker.stateAvailable") } :
@@ -348,12 +368,14 @@ export default function SlotPickerModal({
                 >
                   <XCircle size={16} /> {t("calendar.slotPicker.decline")}
                 </Button>
-                <Button
-                  onClick={() => setCounterMode(true)}
-                  className="flex-1 bg-amber-600/15 hover:bg-amber-600/25 text-amber-300 border border-amber-700/50 focus-visible:ring-amber-500"
-                >
-                  <ArrowRight className="rtl-mirror" size={16} /> {t("calendar.slotPicker.counter")}
-                </Button>
+                {allowCounter && (
+                  <Button
+                    onClick={() => setCounterMode(true)}
+                    className="flex-1 bg-amber-600/15 hover:bg-amber-600/25 text-amber-300 border border-amber-700/50 focus-visible:ring-amber-500"
+                  >
+                    <ArrowRight className="rtl-mirror" size={16} /> {t("calendar.slotPicker.counter")}
+                  </Button>
+                )}
               </>
             ) : (
               <>

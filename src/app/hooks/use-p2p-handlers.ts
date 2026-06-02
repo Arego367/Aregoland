@@ -37,7 +37,7 @@ import {
 } from "@/app/lib/calendar-invitations";
 import { applyReceivedRsvp } from "@/app/lib/calendar-events-store";
 import { addInboxEntry as addProposalInboxEntry } from "@/app/lib/calendar-proposals";
-import { addSlotRequest, updateSlotOutboxStatus } from "@/app/lib/slot-requests";
+import { addSlotRequest, updateSlotOutboxStatus, updateSlotRequestStatus } from "@/app/lib/slot-requests";
 import { addEventAlternativeProposal } from "@/app/lib/event-alternative-proposals";
 import {
   handleTaskInvite,
@@ -519,6 +519,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
         requesterName: request.requesterName,
         candidates: request.candidates,
         note: request.note,
+        allowCounter: request.allowCounter,
       });
     });
 
@@ -527,7 +528,14 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
         : response.kind === 'decline' ? 'declined'
         : 'countered';
       const slot = response.chosenSlot ?? response.counterSlot;
-      updateSlotOutboxStatus(response.requestId, status, slot, response.note);
+      // Ping-Pong (172e): ein eingehender Gegenvorschlag stammt von der
+      // Gegenseite → counterFromMe=false (ich bin am Zug). Die Antwort kann
+      // sowohl meinen Outbox-Eintrag (ich war der Steller) als auch meinen
+      // Inbox-Eintrag (ich hatte selbst gekontert) betreffen — wer die ID
+      // führt, wird aktualisiert. Outbox zuerst (deckt withdrawn-Guard ab).
+      const counterFromMe = response.kind === 'counter' ? false : undefined;
+      const inOutbox = updateSlotOutboxStatus(response.requestId, status, slot, response.note, counterFromMe);
+      if (!inOutbox) updateSlotRequestStatus(response.requestId, status, slot, counterFromMe);
       window.dispatchEvent(new CustomEvent('aregoland-receive-slot-response', {
         detail: {
           requestId: response.requestId,

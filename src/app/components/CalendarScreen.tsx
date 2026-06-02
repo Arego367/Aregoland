@@ -57,11 +57,13 @@ import SlotRequestForm from "./SlotRequestForm";
 import SlotPickerModal from "./SlotPickerModal";
 import SlotRequestManagerSheet from "./SlotRequestManagerSheet";
 import CalendarPrioritiesModal from "./CalendarPrioritiesModal";
+import type { SlotCandidate } from "@/app/lib/p2p-manager";
 import {
   loadSlotRequests,
   loadSlotOutbox,
   removeSlotRequest,
   updateSlotRequestStatus,
+  updateSlotOutboxStatus,
   removeSlotOutboxEntry,
   subscribeSlotRequestsChanged,
   type ReceivedSlotRequest,
@@ -1206,12 +1208,21 @@ export default function CalendarScreen({
   const [slotOutbox, setSlotOutbox] = useState<OutboxSlotRequest[]>(loadSlotOutbox);
   const [showSlotRequestForm, setShowSlotRequestForm] = useState(false);
   const [slotFormPreset, setSlotFormPreset] = useState<StoredContact | null>(null);
-  // Aktiver SlotPicker (für Empfangs-Aktion). `mode` steuert, ob das Modal
-  // direkt im Counter-Modus startet (Trigger über „Alternative vorschlagen"
-  // im Termin-Anfragen-Manager — 1148f).
-  const [activeSlotPicker, setActiveSlotPicker] = useState<
-    { request: ReceivedSlotRequest; mode: "choose" | "counter" } | null
-  >(null);
+  // Aktiver SlotPicker. Generischer Deskriptor (172e), damit derselbe Picker
+  // sowohl für empfangene Anfragen (Inbox) als auch für die Reaktion auf einen
+  // Gegenvorschlag bei eigenen gesendeten Anfragen (Outbox / Ping-Pong) dient.
+  // `source` entscheidet, welcher Store nach dem Versenden aktualisiert wird;
+  // `initialCounterMode` öffnet das Modal direkt im Gegenvorschlag-Editor.
+  const [activeSlotPicker, setActiveSlotPicker] = useState<{
+    requestId: string;
+    peerAregolandId: string;
+    peerName: string;
+    candidates: SlotCandidate[];
+    note?: string;
+    allowCounter: boolean;
+    initialCounterMode: boolean;
+    source: "inbox" | "outbox";
+  } | null>(null);
   const [showSlotRequestManager, setShowSlotRequestManager] = useState(false);
   const [showCalendarPriorities, setShowCalendarPriorities] = useState(false);
   const isChild = useMemo(() => isChildAccount(), []);
@@ -1492,7 +1503,7 @@ export default function CalendarScreen({
   // (`space-`/`sub-`, sonst kommt der Layer-/Prioritäts-Pfad nie zum Tragen).
   const slotPickerEvents = useMemo<CalendarEvent[]>(() => {
     if (!activeSlotPicker) return [];
-    const candidateDates = new Set(activeSlotPicker.request.candidates.map((c) => c.date));
+    const candidateDates = new Set(activeSlotPicker.candidates.map((c) => c.date));
     if (candidateDates.size === 0) return [];
     const sorted = [...candidateDates].sort();
     const rangeStart = sorted[0];
@@ -1514,6 +1525,15 @@ export default function CalendarScreen({
     }
     return out;
   }, [activeSlotPicker, events, spaceEvents, subscriptions, subscribedEvents, layers]);
+
+  // 172e — eingehende Anfragen, die meine Aktion brauchen: offene (`pending`)
+  // plus offene Gegenvorschläge der Gegenseite (`countered` & counterFromMe===false).
+  const slotInboxActionCount = useMemo(
+    () => slotRequests.filter(
+      (r) => r.status === 'pending' || (r.status === 'countered' && r.counterFromMe === false),
+    ).length,
+    [slotRequests],
+  );
 
   // ── Konflikt-Management (Welle D / 1080b) ──────────────────────────────────
   // Erkennt überlappende eigene/persönliche Termine pro Tag. Allday, Spaces-
@@ -2288,7 +2308,7 @@ export default function CalendarScreen({
           label: t('common.search'),
         }}
         rightExtra={<>
-          {slotRequests.filter((r) => r.status === 'pending').length > 0 && (
+          {slotInboxActionCount > 0 && (
             <button
               onClick={() => setShowSlotRequestManager(true)}
               className="relative w-11 h-11 rounded-full flex items-center justify-center text-amber-400 hover:bg-amber-500/10 transition-all focus-visible:ring-2 focus-visible:ring-blue-500"
@@ -2297,7 +2317,7 @@ export default function CalendarScreen({
             >
               <Inbox size={20} />
               <span className="absolute -top-1 -end-1 min-w-[18px] h-[18px] bg-amber-500 text-white text-[10px] font-bold rounded-full flex items-center justify-center px-1">
-                {slotRequests.filter((r) => r.status === 'pending').length}
+                {slotInboxActionCount}
               </span>
             </button>
           )}
@@ -2984,13 +3004,27 @@ export default function CalendarScreen({
       {/* 1080a — Slot-Request: Empfangs-Modal (Slot-Picker) */}
       {activeSlotPicker && (
         <SlotPickerModal
-          request={activeSlotPicker.request}
+          requestId={activeSlotPicker.requestId}
+          peerAregolandId={activeSlotPicker.peerAregolandId}
+          peerName={activeSlotPicker.peerName}
+          candidates={activeSlotPicker.candidates}
+          note={activeSlotPicker.note}
+          allowCounter={activeSlotPicker.allowCounter}
           timeBlocks={timeBlocks}
           allEvents={slotPickerEvents}
-          initialCounterMode={activeSlotPicker.mode === "counter"}
+          initialCounterMode={activeSlotPicker.initialCounterMode}
+          onResponded={(kind, slot) => {
+            // 172e — Status im richtigen Store persistieren. Ein eigener
+            // Gegenvorschlag setzt counterFromMe=true (warten auf Gegenseite).
+            const status = kind === "accept" ? "accepted" : kind === "decline" ? "declined" : "countered";
+            const counterFromMe = kind === "counter" ? true : undefined;
+            if (activeSlotPicker.source === "inbox") {
+              updateSlotRequestStatus(activeSlotPicker.requestId, status, slot, counterFromMe);
+            } else {
+              updateSlotOutboxStatus(activeSlotPicker.requestId, status, slot, undefined, counterFromMe);
+            }
+          }}
           onClose={() => {
-            // Beim Schließen: Inbox als gelesen markieren oder bestehen lassen
-            // → wir nutzen Status erst beim Reagieren. Hier nur Modal zu.
             setActiveSlotPicker(null);
             setSlotRequests(loadSlotRequests());
             setSlotOutbox(loadSlotOutbox());
@@ -3003,9 +3037,38 @@ export default function CalendarScreen({
         <SlotRequestManagerSheet
           inbox={slotRequests}
           outbox={slotOutbox}
-          onOpenPicker={(request, mode) => {
+          onRespondIncoming={(request, mode) => {
             setShowSlotRequestManager(false);
-            setActiveSlotPicker({ request, mode });
+            // Bei einem offenen Gegenvorschlag der Gegenseite steht nur der eine
+            // vorgeschlagene Slot zur Wahl, sonst die ursprünglichen Kandidaten.
+            const isCounter = request.status === "countered" && request.counterFromMe === false;
+            const candidates = isCounter && request.resolvedSlot ? [request.resolvedSlot] : request.candidates;
+            setActiveSlotPicker({
+              requestId: request.requestId,
+              peerAregolandId: request.requesterAregolandId,
+              peerName: request.requesterName,
+              candidates,
+              note: request.note,
+              allowCounter: request.allowCounter !== false,
+              initialCounterMode: mode === "counter",
+              source: "inbox",
+            });
+          }}
+          onRespondOutgoing={(entry, mode) => {
+            setShowSlotRequestManager(false);
+            // Reaktion auf einen Gegenvorschlag des Empfängers (Ping-Pong): nur
+            // der vorgeschlagene Slot steht zur Wahl.
+            const candidates = entry.responseSlot ? [entry.responseSlot] : entry.candidates;
+            setActiveSlotPicker({
+              requestId: entry.requestId,
+              peerAregolandId: entry.recipientAregolandId,
+              peerName: entry.recipientName,
+              candidates,
+              note: entry.note,
+              allowCounter: entry.allowCounter !== false,
+              initialCounterMode: mode === "counter",
+              source: "outbox",
+            });
           }}
           onOpenNewRequest={() => {
             setShowSlotRequestManager(false);

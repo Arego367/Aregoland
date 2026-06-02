@@ -23,8 +23,21 @@ export interface ReceivedSlotRequest {
   note?: string;
   receivedAt: string;
   status: SlotRequestStatus;
-  /** Bei status=accepted/countered: gewählter/vorgeschlagener Slot */
+  /** Bei status=accepted/countered: gewählter/zuletzt vorgeschlagener Slot */
   resolvedSlot?: SlotCandidate;
+  /**
+   * Ob der Anfrage-Steller Gegenvorschläge erlaubt hat (Ping-Pong, 172e).
+   * `undefined` = Altdaten → wie erlaubt behandeln. `false` = gesperrt: der
+   * Empfänger sieht nur Annehmen/Ablehnen.
+   */
+  allowCounter?: boolean;
+  /**
+   * Bei status=countered: `true`, wenn ICH den letzten Gegenvorschlag gesendet
+   * habe → warten auf Gegenseite. `false` → die Gegenseite hat vorgeschlagen,
+   * ich bin am Zug (annehmen / erneut kontern). `undefined` = Altdaten →
+   * read-only (kein Ping-Pong, alte Sackgassen-Semantik bleibt).
+   */
+  counterFromMe?: boolean;
 }
 
 /** Eigene gesendete Anfrage (Sender-Outbox). */
@@ -36,9 +49,13 @@ export interface OutboxSlotRequest {
   note?: string;
   sentAt: string;
   status: SlotRequestStatus;
-  /** Antwort vom Empfänger (sobald slot_response eintrifft) */
+  /** Antwort vom Empfänger bzw. zuletzt vorgeschlagener Slot (Ping-Pong) */
   responseSlot?: SlotCandidate;
   responseNote?: string;
+  /** Ob Gegenvorschläge erlaubt sind (vom Steller gesetzt, 172e). */
+  allowCounter?: boolean;
+  /** Wie bei {@link ReceivedSlotRequest.counterFromMe}. */
+  counterFromMe?: boolean;
 }
 
 function notifyChange() {
@@ -72,6 +89,7 @@ export function addSlotRequest(req: Omit<ReceivedSlotRequest, "status" | "receiv
   if (existing >= 0) {
     record.status = items[existing].status;
     record.resolvedSlot = items[existing].resolvedSlot;
+    record.counterFromMe = items[existing].counterFromMe;
     items[existing] = record;
   } else {
     items.push(record);
@@ -80,18 +98,21 @@ export function addSlotRequest(req: Omit<ReceivedSlotRequest, "status" | "receiv
   return record;
 }
 
+/** @returns true, wenn ein Inbox-Eintrag mit der ID existiert (auch wenn nichts verändert wurde). */
 export function updateSlotRequestStatus(
   requestId: string,
   status: SlotRequestStatus,
   resolvedSlot?: SlotCandidate,
-) {
+  counterFromMe?: boolean,
+): boolean {
   const items = loadSlotRequests();
   const idx = items.findIndex((i) => i.requestId === requestId);
-  if (idx >= 0) {
-    items[idx].status = status;
-    if (resolvedSlot) items[idx].resolvedSlot = resolvedSlot;
-    saveSlotRequests(items);
-  }
+  if (idx < 0) return false;
+  items[idx].status = status;
+  if (resolvedSlot) items[idx].resolvedSlot = resolvedSlot;
+  if (counterFromMe !== undefined) items[idx].counterFromMe = counterFromMe;
+  saveSlotRequests(items);
+  return true;
 }
 
 export function removeSlotRequest(requestId: string) {
@@ -125,24 +146,28 @@ export function addSlotOutboxEntry(entry: Omit<OutboxSlotRequest, "status" | "se
   return record;
 }
 
+/** @returns true, wenn ein Outbox-Eintrag mit der ID existiert (auch wenn der withdrawn-Guard die Änderung verwirft). */
 export function updateSlotOutboxStatus(
   requestId: string,
   status: SlotRequestStatus,
   responseSlot?: SlotCandidate,
   responseNote?: string,
-) {
+  counterFromMe?: boolean,
+): boolean {
   const items = loadSlotOutbox();
   const idx = items.findIndex((i) => i.requestId === requestId);
-  if (idx >= 0) {
-    // 'withdrawn' ist terminal: der Sender hat die Anfrage lokal zurückgezogen.
-    // Eine spät eintreffende slot_response (der Empfänger sah sie weiter als offen)
-    // darf den Status nicht still zurück auf accepted/declined/countered kippen.
-    if (items[idx].status === "withdrawn" && status !== "withdrawn") return;
-    items[idx].status = status;
-    if (responseSlot) items[idx].responseSlot = responseSlot;
-    if (responseNote !== undefined) items[idx].responseNote = responseNote;
-    saveSlotOutbox(items);
-  }
+  if (idx < 0) return false;
+  // 'withdrawn' ist terminal: der Sender hat die Anfrage lokal zurückgezogen.
+  // Eine spät eintreffende slot_response (der Empfänger sah sie weiter als offen
+  // — auch eine späte Gegenvorschlag-Runde, 172e) darf den Status nicht still
+  // zurück auf accepted/declined/countered kippen. Eintrag existiert → true.
+  if (items[idx].status === "withdrawn" && status !== "withdrawn") return true;
+  items[idx].status = status;
+  if (responseSlot) items[idx].responseSlot = responseSlot;
+  if (responseNote !== undefined) items[idx].responseNote = responseNote;
+  if (counterFromMe !== undefined) items[idx].counterFromMe = counterFromMe;
+  saveSlotOutbox(items);
+  return true;
 }
 
 export function removeSlotOutboxEntry(requestId: string) {

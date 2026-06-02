@@ -9,8 +9,9 @@
 import { useState, useEffect } from "react";
 import { useTranslation } from "react-i18next";
 import { CenteredDialog, DialogTitle } from "@/app/components/ui/AppDialog";
-import { X, Plus, Trash2, Calendar, Clock, UserPlus, Send, Inbox } from "lucide-react";
+import { X, Plus, Trash2, Calendar, Clock, UserPlus, Send, Inbox, Repeat2 } from "lucide-react";
 import Button from "./Button";
+import Toggle from "./Toggle";
 import { loadContacts, type StoredContact } from "@/app/auth/contacts";
 import { loadIdentity } from "@/app/auth/identity";
 import { addSlotOutboxEntry } from "@/app/lib/slot-requests";
@@ -57,6 +58,9 @@ export default function SlotRequestForm({ presetRecipient, outboxTotal = 0, outb
     { id: newCandidateId(), date: todayStr(), start: "10:00", end: "11:00" },
   ]);
   const [note, setNote] = useState("");
+  // Ping-Pong (172e): erlaubt der Steller dem Empfänger einen Gegenvorschlag?
+  // Standard an — das freie Hin-und-Her ist der erwartete Normalfall.
+  const [allowCounter, setAllowCounter] = useState(true);
   const [sending, setSending] = useState(false);
 
   const filteredContacts = peopleContacts.filter((c) =>
@@ -102,6 +106,7 @@ export default function SlotRequestForm({ presetRecipient, outboxTotal = 0, outb
       requesterName: myIdentity.displayName,
       candidates: slotCandidates,
       note: note.trim() || undefined,
+      allowCounter,
     };
     addSlotOutboxEntry({
       requestId,
@@ -109,6 +114,7 @@ export default function SlotRequestForm({ presetRecipient, outboxTotal = 0, outb
       recipientName: recipient.displayName,
       candidates: slotCandidates,
       note: note.trim() || undefined,
+      allowCounter,
     });
     window.dispatchEvent(new CustomEvent("aregoland-send-slot-request", {
       detail: { request, recipientAregolandId: recipient.aregolandId },
@@ -262,6 +268,26 @@ export default function SlotRequestForm({ presetRecipient, outboxTotal = 0, outb
                 className="w-full bg-gray-800 rounded-xl px-3 py-2 text-sm text-white outline-none border border-gray-700 resize-none"
               />
             </div>
+
+            <label className="flex items-start justify-between gap-3 bg-gray-800 rounded-xl px-3 py-2.5 border border-gray-700 cursor-pointer">
+              <span className="flex items-start gap-2 min-w-0">
+                <Repeat2 size={16} className="text-amber-400 shrink-0 mt-0.5" aria-hidden="true" />
+                <span className="min-w-0">
+                  <span className="block text-sm font-medium text-white">
+                    {t("calendar.slotRequest.allowCounter")}
+                  </span>
+                  <span className="block text-xs text-gray-400">
+                    {t("calendar.slotRequest.allowCounterHint")}
+                  </span>
+                </span>
+              </span>
+              <Toggle
+                checked={allowCounter}
+                onChange={setAllowCounter}
+                tone="amber"
+                aria-label={t("calendar.slotRequest.allowCounter")}
+              />
+            </label>
           </div>
 
           <div className="sticky bottom-0 bg-gray-900/95 backdrop-blur border-t border-gray-800 p-4 flex gap-2">
