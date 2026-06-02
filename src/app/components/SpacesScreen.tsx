@@ -3763,11 +3763,87 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     />
   );
 
+  // 196b: Ziehen nur im Modus "Aktivität" ohne Suche/Tag-Filter erlaubt. Bei aktiver
+  // Sortierung/Filterung/Suche weicht die gezeigte Liste (filteredSpaces) von der
+  // gespeicherten Reihenfolge ab — Ziehen würde dann eine verdrehte Ordnung speichern.
+  const canReorder = sortMode === "activity" && !searchQuery.trim() && !filterTag;
+
+  // newOrder ist die neu sortierte SICHTBARE Liste (filteredSpaces). FSK-versteckte
+  // Räume sind nicht enthalten und werden hier wieder angehängt, damit setSpaces sie
+  // nicht aus dem Zustand wirft.
   const handleReorder = (newOrder: Space[]) => {
     isDragging.current = true;
-    setSpaces(newOrder);
-    saveOrder(newOrder);
+    setSpaces(prev => {
+      const visibleIds = new Set(newOrder.map(s => s.id));
+      const hidden = prev.filter(s => !visibleIds.has(s.id));
+      const merged = [...newOrder, ...hidden];
+      saveOrder(merged);
+      return merged;
+    });
     setTimeout(() => { isDragging.current = false; }, 200);
+  };
+
+  // 196b: Karten-Inhalt einer Raum-Kachel — geteilt zwischen Zieh-Modus
+  // (Reorder.Item) und statischer Liste (plain div).
+  const renderSpaceCard = (space: Space) => {
+    const isOfficial = space.id === AREGOLAND_OFFICIAL_ID;
+    return (
+      <div
+        className={`group relative overflow-hidden rounded-2xl border border-gray-700/50 text-start bg-gradient-to-br ${space.color}`}
+      >
+        {/* Card content — clickable, horizontal layout */}
+        <button
+          onClick={() => { if (isDragging.current) return; setSelectedSpace(space); setActiveTab("overview"); setView("detail"); }}
+          className="w-full text-start min-w-0 flex items-center gap-3 p-3"
+        >
+          {/* Icon */}
+          {(() => {
+            const app = isOfficial ? null : loadAppearance(space.id);
+            if (isOfficial) return <img src="/aregoland_space_icon_notxt.svg" alt="Aregoland" className="shrink-0 w-14 h-14 rounded-xl object-cover" />;
+            if (app?.icon?.type === "image") return <img src={app.icon.value} className="shrink-0 w-14 h-14 rounded-xl object-cover" />;
+            if (app?.icon?.type === "emoji") return <div className="shrink-0 w-14 h-14 rounded-xl bg-white/15 backdrop-blur-sm flex items-center justify-center text-2xl">{app.icon.value}</div>;
+            return <div className="shrink-0 w-14 h-14 rounded-xl bg-white/15 backdrop-blur-sm flex items-center justify-center text-xl font-bold text-white">{(space.name[0] ?? "").toUpperCase()}</div>;
+          })()}
+          {/* Text-Block */}
+          <div className="flex-1 min-w-0 flex flex-col justify-center">
+            <h3 className="text-base font-bold truncate flex items-center gap-1.5">
+              {space.name}
+              {!isOfficial && (() => {
+                const ps = effectiveSpacePayStatus(ensureSpacePayState(space));
+                if (ps === "suspended" || ps === "deleted_pending") {
+                  return <Lock size={12} className="text-red-400 shrink-0"  aria-hidden="true" />;
+                }
+                if (ps === "grace") {
+                  return <Euro size={12} className="text-amber-400 shrink-0"  aria-hidden="true" />;
+                }
+                return null;
+              })()}
+            </h3>
+            {space.description && <p className="text-xs text-gray-300/80 mt-0.5 line-clamp-1">{space.description}</p>}
+            {!isOfficial && (() => {
+              const ps = effectiveSpacePayStatus(ensureSpacePayState(space));
+              if (ps === "suspended" || ps === "deleted_pending") {
+                return <p className="text-[10px] text-red-300/90 mt-0.5">{t('spaces.roomSubListSuspended')}</p>;
+              }
+              if (ps === "grace") {
+                return <p className="text-[10px] text-amber-300/90 mt-0.5">{t('spaces.roomSubListGrace')}</p>;
+              }
+              return null;
+            })()}
+            {!isOfficial && (() => {
+              const unread = (space.channels ?? []).reduce((s, ch) => s + (ch.unreadCount ?? 0), 0);
+              return unread > 0 ? (
+                <div className="flex items-center mt-1">
+                  <span className="ms-auto w-5 h-5 rounded-full bg-blue-600 text-white text-[10px] font-bold flex items-center justify-center">
+                    {unread > 9 ? "9+" : unread}
+                  </span>
+                </div>
+              ) : null;
+            })()}
+          </div>
+        </button>
+      </div>
+    );
   };
 
   // ── LIST VIEW ──
@@ -3892,71 +3968,26 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
             </div>
           )}
 
-          {filteredSpaces.length > 0 && (
-            <Reorder.Group axis="y" values={spaces} onReorder={handleReorder} className="space-y-3">
-              {filteredSpaces.map((space) => {
-                const isOfficial = space.id === AREGOLAND_OFFICIAL_ID;
-                return (
-                  <Reorder.Item key={space.id} value={space} className="list-none">
-                    <div
-                      className={`group relative overflow-hidden rounded-2xl border border-gray-700/50 text-start bg-gradient-to-br ${space.color}`}
-                    >
-                      {/* Card content — clickable, horizontal layout */}
-                      <button
-                        onClick={() => { if (isDragging.current) return; setSelectedSpace(space); setActiveTab("overview"); setView("detail"); }}
-                        className="w-full text-start min-w-0 flex items-center gap-3 p-3"
-                      >
-                        {/* Icon */}
-                        {(() => {
-                          const app = isOfficial ? null : loadAppearance(space.id);
-                          if (isOfficial) return <img src="/aregoland_space_icon_notxt.svg" alt="Aregoland" className="shrink-0 w-14 h-14 rounded-xl object-cover" />;
-                          if (app?.icon?.type === "image") return <img src={app.icon.value} className="shrink-0 w-14 h-14 rounded-xl object-cover" />;
-                          if (app?.icon?.type === "emoji") return <div className="shrink-0 w-14 h-14 rounded-xl bg-white/15 backdrop-blur-sm flex items-center justify-center text-2xl">{app.icon.value}</div>;
-                          return <div className="shrink-0 w-14 h-14 rounded-xl bg-white/15 backdrop-blur-sm flex items-center justify-center text-xl font-bold text-white">{(space.name[0] ?? "").toUpperCase()}</div>;
-                        })()}
-                        {/* Text-Block */}
-                        <div className="flex-1 min-w-0 flex flex-col justify-center">
-                          <h3 className="text-base font-bold truncate flex items-center gap-1.5">
-                            {space.name}
-                            {!isOfficial && (() => {
-                              const ps = effectiveSpacePayStatus(ensureSpacePayState(space));
-                              if (ps === "suspended" || ps === "deleted_pending") {
-                                return <Lock size={12} className="text-red-400 shrink-0"  aria-hidden="true" />;
-                              }
-                              if (ps === "grace") {
-                                return <Euro size={12} className="text-amber-400 shrink-0"  aria-hidden="true" />;
-                              }
-                              return null;
-                            })()}
-                          </h3>
-                          {space.description && <p className="text-xs text-gray-300/80 mt-0.5 line-clamp-1">{space.description}</p>}
-                          {!isOfficial && (() => {
-                            const ps = effectiveSpacePayStatus(ensureSpacePayState(space));
-                            if (ps === "suspended" || ps === "deleted_pending") {
-                              return <p className="text-[10px] text-red-300/90 mt-0.5">{t('spaces.roomSubListSuspended')}</p>;
-                            }
-                            if (ps === "grace") {
-                              return <p className="text-[10px] text-amber-300/90 mt-0.5">{t('spaces.roomSubListGrace')}</p>;
-                            }
-                            return null;
-                          })()}
-                          {!isOfficial && (() => {
-                            const unread = (space.channels ?? []).reduce((s, ch) => s + (ch.unreadCount ?? 0), 0);
-                            return unread > 0 ? (
-                              <div className="flex items-center mt-1">
-                                <span className="ms-auto w-5 h-5 rounded-full bg-blue-600 text-white text-[10px] font-bold flex items-center justify-center">
-                                  {unread > 9 ? "9+" : unread}
-                                </span>
-                              </div>
-                            ) : null;
-                          })()}
-                        </div>
-                      </button>
-                    </div>
-                  </Reorder.Item>
-                );
-              })}
+          {/* 196b: Ziehen nur wenn canReorder — sonst statische Liste, damit eine
+              gefilterte/sortierte/durchsuchte Ansicht keine verdrehte Reihenfolge speichert.
+              values ist immer an die gezeigte Liste (filteredSpaces) gebunden. */}
+          {filteredSpaces.length > 0 && canReorder && (
+            <Reorder.Group axis="y" values={filteredSpaces} onReorder={handleReorder} className="space-y-3">
+              {filteredSpaces.map((space) => (
+                <Reorder.Item key={space.id} value={space} className="list-none">
+                  {renderSpaceCard(space)}
+                </Reorder.Item>
+              ))}
             </Reorder.Group>
+          )}
+          {filteredSpaces.length > 0 && !canReorder && (
+            <div className="space-y-3">
+              {filteredSpaces.map((space) => (
+                <div key={space.id} className="list-none">
+                  {renderSpaceCard(space)}
+                </div>
+              ))}
+            </div>
           )}
         </div>
       </div>
