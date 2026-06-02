@@ -171,15 +171,30 @@ export function getGlobalChannelId(channels: { id: string; isGlobal?: boolean }[
  * Kanonische Inhalts-Repräsentation, über die `contentHash` gebildet wird.
  * Bewusst flach + null-stabil — gleiche Reihenfolge auf Sender- und
  * Empfängerseite ist die einzige Anforderung an die Verifikations-Sicherheit.
+ *
+ * Deckt dieselben Klartext-Felder ab wie `extractPayload` (`EncryptedPayload`):
+ * so sind `mentions` + related-task auch in unverschlüsselten Channels von der
+ * ECDSA-Signatur gedeckt, nicht nur in verschlüsselten durch das AES-GCM-Tag.
+ * Manipuliert das Relay/ein Peer eines dieser Felder (anhängen, ändern,
+ * entfernen), weicht der Empfänger-`contentHash` ab → `verifySpaceChatMessage`
+ * meldet `invalid`. Wer hier ein Feld ergänzt, ergänzt parallel `extractPayload`.
+ *
+ * Die drei Felder werden nur angehängt, wenn gesetzt — so bleibt der Hash einer
+ * Nachricht ohne mentions/related-task bit-identisch zur Alt-Form (5 Felder).
+ * Bestands-Signaturen ohne diese Felder verifizieren dadurch unverändert weiter.
  */
 function canonicalContent(msg: SpaceChatMessage): string {
-  return JSON.stringify({
+  const content: Record<string, unknown> = {
     text: msg.text ?? "",
     type: msg.type ?? "text",
     fileData: msg.fileData ?? "",
     fileName: msg.fileName ?? "",
     fileMime: msg.fileMime ?? "",
-  });
+  };
+  if (msg.mentions && msg.mentions.length > 0) content.mentions = msg.mentions;
+  if (msg.relatedTaskId) content.relatedTaskId = msg.relatedTaskId;
+  if (msg.relatedTaskTitle) content.relatedTaskTitle = msg.relatedTaskTitle;
+  return JSON.stringify(content);
 }
 
 async function sha256Hex(input: string): Promise<string> {
