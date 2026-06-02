@@ -12,6 +12,13 @@
  *     Sign-String aus 1229a:
  *        file-sign|<owner_type>|<owner_id>|<file_id>|<signer>|<file_hash>|<signature_format>|<timestamp>
  *     (`timestamp` = `Date.parse(signed_at)`),
+ *  3b) prüft die Bindung ID↔Schlüssel: leitet den 96-Bit-Fingerabdruck aus
+ *     `signer_public_key_jwk` ab (gleiche Ableitung wie crypto.ts:74 /
+ *     server.js `deriveAregolandIdFromJwk`) und weist ab, wenn er nicht zur
+ *     behaupteten `signer_aregoland_id` passt. Ohne diese Prüfung könnte eine
+ *     gültige Signatur mit einem fremden, frei erfundenen ID-Label gezeigt
+ *     werden (die Aregoland-ID IST der Schlüssel-Fingerabdruck). Akzeptiert
+ *     wie der Server auch alte 6-Byte-IDs als Präfix des vollen Abdrucks,
  *  4) zeigt das gleiche Ergebnis-Format wie der In-App-Dialog aus 1248a:
  *     Signierer (Aregoland-ID), Zeitpunkt, Hash-Status (`aregoland_stub`
  *     bzw. `qes`), Format (`PAdES` / `Detached`) — plus offline-Marker
@@ -57,6 +64,8 @@ const T = {
     'Die Original-Datei passt nicht zur Signatur — entweder wurde der Inhalt verändert oder es ist die falsche Datei.',
   errorSignatureInvalid:
     'Die Signatur ist nicht gültig. Der Inhalt stimmt, aber die Signatur passt nicht zum Public Key.',
+  errorIdMismatch:
+    'Die angezeigte Aregoland-ID passt nicht zum Schlüssel in der Signatur-Datei. Die Datei wurde manipuliert oder mit einer fremden ID versehen.',
   errorWebAuthn:
     'Diese Signatur stammt aus einer WebAuthn-Identität — die öffentliche Verifier-Seite unterstützt derzeit nur Standard-Signaturen. Bitte in der Aregoland-App prüfen.',
   errorVerifyFailed:
@@ -133,6 +142,53 @@ function parseSigBlob(text: string): SigBlob {
     throw new Error(T.errorSigKeyMissing);
   }
   return parsed as SigBlob;
+}
+
+// Breite der vollen Aregoland-ID in Bytes des SHA-256-Fingerabdrucks (96 Bit).
+// Muss zu crypto.ts:53 und server.js `AREGOLAND_ID_BYTES` passen.
+const AREGOLAND_ID_BYTES = 12;
+
+// Leitet die volle Aregoland-ID aus einem ECDSA-P-256-JWK ab — identisch zu
+// crypto.ts `deriveAregolandIdFromJwk` und server.js. Import mit extractable=true,
+// damit der rohe Schlüssel exportiert und gehasht werden kann.
+async function deriveAregolandIdFromJwk(jwk: JsonWebKey): Promise<string> {
+  const key = await crypto.subtle.importKey(
+    'jwk',
+    jwk,
+    { name: 'ECDSA', namedCurve: 'P-256' },
+    true,
+    ['verify'],
+  );
+  const raw = new Uint8Array(await crypto.subtle.exportKey('raw', key));
+  const hash = new Uint8Array(await crypto.subtle.digest('SHA-256', raw));
+  const toHex = (bytes: Uint8Array) =>
+    Array.from(bytes)
+      .map((b) => b.toString(16).padStart(2, '0').toUpperCase())
+      .join('');
+  const groups: string[] = [];
+  for (let i = 0; i < AREGOLAND_ID_BYTES; i += 2) groups.push(toHex(hash.slice(i, i + 2)));
+  return `AC-${groups.join('-')}`;
+}
+
+// Normalisiert eine Aregoland-ID auf reine Hex-Zeichen (ohne `AC-`-Präfix und
+// Gruppen-Bindestriche) oder null bei ungültigem Format. Spiegelt server.js.
+function aregolandIdHex(id: string): string | null {
+  if (typeof id !== 'string') return null;
+  const hex = id.replace(/^AC-/i, '').replace(/-/g, '').toUpperCase();
+  return hex.length > 0 && /^[0-9A-F]+$/.test(hex) ? hex : null;
+}
+
+// Prüft, ob die behauptete ID zum vollen Fingerabdruck `derivedFullId` passt.
+// Akzeptiert die neue 96-Bit-Form (24 Hex, exakte Gleichheit) und alte 48-Bit-
+// IDs (12 Hex, Präfix desselben Abdrucks) — andere Längen werden abgelehnt,
+// damit keine künstlich gekürzte ID die nötige Trefferbreite senkt. Spiegelt
+// server.js `aregolandIdSelfCertifies`.
+function aregolandIdSelfCertifies(derivedFullId: string, claimedId: string): boolean {
+  const derived = aregolandIdHex(derivedFullId);
+  const claimed = aregolandIdHex(claimedId);
+  if (!derived || !claimed) return false;
+  if (claimed.length !== 12 && claimed.length !== 24) return false;
+  return derived.startsWith(claimed);
 }
 
 function base64ToBytes(b64: string): Uint8Array {
@@ -215,6 +271,15 @@ export default function SignatureVerifierPage() {
       const ok = await verifySignature(blob);
       if (!ok) {
         throw new Error(T.errorSignatureInvalid);
+      }
+      // Bindung ID↔Schlüssel: die behauptete signer_aregoland_id muss der
+      // Fingerabdruck des eingebetteten Schlüssels sein, sonst ließe sich eine
+      // gültige Signatur mit fremdem ID-Label zeigen.
+      const derivedId = await deriveAregolandIdFromJwk(
+        blob.signer_public_key_jwk as JsonWebKey,
+      );
+      if (!aregolandIdSelfCertifies(derivedId, blob.signer_aregoland_id)) {
+        throw new Error(T.errorIdMismatch);
       }
       setResult({ ok: true, blob });
     } catch (e: unknown) {
