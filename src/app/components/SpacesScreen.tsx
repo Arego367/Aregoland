@@ -7471,7 +7471,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                   {canManage && (
                     <button
                       onClick={handleOpenInvite}
-                      className="w-full py-3 mt-3 rounded-2xl border border-dashed border-gray-600 text-gray-400 hover:text-white hover:border-gray-400 text-sm font-bold transition-colors"
+                      className="w-full min-h-[44px] py-3 mt-3 rounded-2xl border border-dashed border-gray-600 text-gray-400 hover:text-white hover:border-gray-400 text-sm font-bold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
                     >
                       + {t('spaces.inviteMember')}
                     </button>
