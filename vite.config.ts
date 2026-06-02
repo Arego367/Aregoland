@@ -19,6 +19,8 @@ function cardStatusPlugin(): Plugin {
 
   const statusMapping: Record<string, string> = {
     aktiv: 'done',
+    'legacy aktiv': 'done',
+    live: 'done',
     'in-arbeit': 'wip',
     geplant: 'planned',
   };
@@ -34,10 +36,19 @@ function cardStatusPlugin(): Plugin {
         const match = content.match(/^## Status\s*\n`([^`]+)`/m);
         if (!match) continue;
         // Extract first status keyword (handles "aktiv (Web/PWA), geplant (Native)" → aktiv)
-        const rawStatus = match[1].split(/[,(]/)[0].trim();
+        const rawStatus = match[1].split(/[,(—]/)[0].trim();
         const mapped = statusMapping[rawStatus];
-        if (!mapped) continue;
         const cardKey = `${domain.name}/${file.replace(/\.md$/, '')}`;
+        if (!mapped) {
+          // Unknown status word: warn loudly instead of silently dropping the
+          // card. A dropped card falls back to "planned" in the roadmap, which
+          // silently misrepresents finished features (see task 274).
+          console.warn(
+            `[vite-plugin-card-status] Unknown ## Status "${rawStatus}" in docs/${cardKey}.md — ` +
+            `card omitted from roadmap map. Known: ${Object.keys(statusMapping).join(', ')}.`
+          );
+          continue;
+        }
         entries.push([cardKey, mapped]);
       }
     }
