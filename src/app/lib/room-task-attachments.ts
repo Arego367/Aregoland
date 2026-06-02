@@ -97,6 +97,15 @@ async function decryptBlob(
 const API_BASE = (import.meta as unknown as { env?: { VITE_SIGNALING_HTTP_URL?: string } })
   .env?.VITE_SIGNALING_HTTP_URL ?? '';
 
+// 208b: S3-Häuser liefern eine absolute presigned URL; Nicht-S3-Häuser
+// (WebDAV/SFTP/OneDrive/Google-Drive) liefern stattdessen einen relativen
+// Server-Proxy-Pfad (`/room-task-attachments/proxy/...`). Relative Pfade gegen
+// API_BASE auflösen, sonst zielt fetch auf den Seiten-Origin statt den
+// Signaling-Server.
+function resolveAttachmentUrl(url: string): string {
+  return url.startsWith('/') ? `${API_BASE}${url}` : url;
+}
+
 async function getPresignedUploadUrl(
   aregolandId: string,
   spaceId: string,
@@ -183,12 +192,12 @@ export async function uploadRoomTaskAttachment(
     file.type,
   );
 
-  const putRes = await fetch(url, {
+  const putRes = await fetch(resolveAttachmentUrl(url), {
     method: 'PUT',
     headers: { 'Content-Type': 'application/octet-stream' },
     body: ciphertext,
   });
-  if (!putRes.ok) throw new Error(`S3 PUT failed (${putRes.status})`);
+  if (!putRes.ok) throw new Error(`Upload PUT failed (${putRes.status})`);
 
   return {
     id: attachmentId,
@@ -212,8 +221,8 @@ export async function downloadRoomTaskAttachment(
   viewerAregolandId: string,
 ): Promise<Blob> {
   const url = await getPresignedDownloadUrl(viewerAregolandId, attachment.s3Key);
-  const res = await fetch(url);
-  if (!res.ok) throw new Error(`S3 GET failed (${res.status})`);
+  const res = await fetch(resolveAttachmentUrl(url));
+  if (!res.ok) throw new Error(`Download GET failed (${res.status})`);
   const ciphertext = await res.arrayBuffer();
   const key = await importKeyB64(attachment.keyB64);
   const iv = base64ToBytes(attachment.ivB64);

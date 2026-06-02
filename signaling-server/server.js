@@ -17945,9 +17945,28 @@ const server = createServer(async (req, res) => {
         }
         const s3Key = `room-task-attachments/${spaceId}/${attachmentId}`;
         // 1217e: Pro-Haus-Storage-Provider auflösen (Raum-Override optional).
-        const adapter = resolveSpaceAdapter(db, spaceId, roomId && safe.test(roomId) ? roomId : '');
-        // Client lädt encrypted-ciphertext hoch → Content-Type ist immer octet-stream.
-        const url = await adapter.getUploadUrl(s3Key, 'application/octet-stream');
+        const safeRoomId = roomId && safe.test(roomId) ? roomId : '';
+        const adapter = resolveSpaceAdapter(db, spaceId, safeRoomId);
+        let url;
+        // 208b: Nicht-S3-Häuser (WebDAV/SFTP/OneDrive/Google-Drive) können keine
+        // presigned URL liefern — ihr getUploadUrl wirft bewusst. Signal ist
+        // `downloadFile` (nur die Proxy-Adapter bieten den Pipe-Helper). Wie
+        // bei der Wolke (1224d) reicht der Server das Blob durch: Client PUT'tet
+        // zur Proxy-URL, der Server schreibt es mit uploadFile in den Haus-
+        // Speicher. S3 (Default/Hetzner) bleibt beim presigned-Direkt-Upload.
+        if (typeof adapter.downloadFile === 'function') {
+          const token = mintProxyToken({
+            scope: 'space-attachment-upload',
+            space_id: spaceId,
+            room_id: safeRoomId,
+            s3_key: s3Key,
+            exp: Date.now() + 15 * 60 * 1000, // 15 min — große Uploads
+          });
+          url = `/room-task-attachments/proxy/upload?token=${encodeURIComponent(token)}`;
+        } else {
+          // Client lädt encrypted-ciphertext hoch → Content-Type ist immer octet-stream.
+          url = await adapter.getUploadUrl(s3Key, 'application/octet-stream');
+        }
         res.writeHead(200, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ ok: true, url, s3Key, provider: adapter.provider }));
         return;
@@ -17964,7 +17983,21 @@ const server = createServer(async (req, res) => {
         const keyParts = s3Key.split('/');
         const spaceIdFromKey = keyParts[1] || '';
         const adapter = resolveSpaceAdapter(db, spaceIdFromKey);
-        const url = await adapter.getFileUrl(s3Key);
+        let url;
+        // 208b: Nicht-S3-Häuser haben kein presigning — Server-Proxy wie beim
+        // Upload. Client GET'tet die Proxy-URL, der Server zieht das Blob mit
+        // downloadFile aus dem Haus-Speicher und pipet es durch.
+        if (typeof adapter.downloadFile === 'function') {
+          const token = mintProxyToken({
+            scope: 'space-attachment-download',
+            space_id: spaceIdFromKey,
+            s3_key: s3Key,
+            exp: Date.now() + 15 * 60 * 1000,
+          });
+          url = `/room-task-attachments/proxy/download?token=${encodeURIComponent(token)}`;
+        } else {
+          url = await adapter.getFileUrl(s3Key);
+        }
         res.writeHead(200, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ ok: true, url, provider: adapter.provider }));
         return;
@@ -17989,6 +18022,81 @@ const server = createServer(async (req, res) => {
       console.error('[RoomTaskAttachments] Fehler:', err.message);
       res.writeHead(500, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ error: 'attachment_op_failed' }));
+    }
+    return;
+  }
+
+  // ── Room-Task-Attachments Server-Proxy (208b) — Nicht-S3-Häuser ─────────────
+  //
+  // Spiegelt den Wolke-Proxy (1224d). Häuser mit WebDAV/SFTP/OneDrive/Google-
+  // Drive haben kein presigning: Credentials müssen serverseitig bleiben.
+  // upload-url/download-url minten für diese Adapter eine Proxy-URL mit HMAC-
+  // signiertem, kurzlebigem Token. Hier reicht der Server das verschlüsselte
+  // Blob durch — Klartext sieht er nie (Client hat E2E-verschlüsselt).
+  if (req.method === 'PUT' && req.url.startsWith('/room-task-attachments/proxy/upload')) {
+    try {
+      const u = new URL(req.url, 'http://x');
+      const payload = verifyProxyToken(u.searchParams.get('token') || '');
+      if (!payload || payload.scope !== 'space-attachment-upload') {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'invalid_token' }));
+        return;
+      }
+      if (Date.now() > Number(payload.exp || 0)) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'token_expired' }));
+        return;
+      }
+      // Adapter neu auflösen — Provider/Key sind in den Token gegossen, die
+      // Config darf inzwischen geändert worden sein.
+      const adapter = resolveSpaceAdapter(db, String(payload.space_id || ''), String(payload.room_id || ''));
+      if (typeof adapter.uploadFile !== 'function') {
+        res.writeHead(409, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'adapter_no_upload_pipe' }));
+        return;
+      }
+      const buf = await readBodyBuffer(req);
+      const contentType = req.headers['content-type'] || 'application/octet-stream';
+      await adapter.uploadFile(String(payload.s3_key), buf, contentType);
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ ok: true }));
+    } catch (err) {
+      console.error('[RoomTaskAttachments] PUT proxy/upload:', err.message);
+      res.writeHead(500, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ error: 'upload_failed', detail: String(err?.message || err) }));
+    }
+    return;
+  }
+  if (req.method === 'GET' && req.url.startsWith('/room-task-attachments/proxy/download')) {
+    try {
+      const u = new URL(req.url, 'http://x');
+      const payload = verifyProxyToken(u.searchParams.get('token') || '');
+      if (!payload || payload.scope !== 'space-attachment-download') {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'invalid_token' }));
+        return;
+      }
+      if (Date.now() > Number(payload.exp || 0)) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'token_expired' }));
+        return;
+      }
+      const adapter = resolveSpaceAdapter(db, String(payload.space_id || ''));
+      if (typeof adapter.downloadFile !== 'function') {
+        res.writeHead(409, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'adapter_no_download_pipe' }));
+        return;
+      }
+      const buf = await adapter.downloadFile(String(payload.s3_key));
+      res.writeHead(200, {
+        'Content-Type': 'application/octet-stream',
+        'Content-Length': buf.length,
+      });
+      res.end(buf);
+    } catch (err) {
+      console.error('[RoomTaskAttachments] GET proxy/download:', err.message);
+      res.writeHead(500, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ error: 'download_failed', detail: String(err?.message || err) }));
     }
     return;
   }
