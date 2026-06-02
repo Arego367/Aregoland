@@ -3473,9 +3473,17 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     setShowMentions(false);
   };
 
-  // Extract mentions from text
+  // Extract mentions from text. A name is only counted when "@name" sits at a
+  // token boundary: the "@" must start the text or follow whitespace, and the
+  // name must not be immediately followed by another name character (letter,
+  // digit, "_" or "-"). This avoids prefix matches like "Anna" inside
+  // "@Anna-Lena" or hits in the middle of a word.
   const extractMentions = (text: string, members: { aregolandId: string; displayName: string }[]): string[] => {
-    return members.filter(m => text.includes(`@${m.displayName}`)).map(m => m.aregolandId);
+    return members.filter(m => {
+      const escaped = m.displayName.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+      const re = new RegExp(`(^|\\s)@${escaped}(?![\\p{L}\\p{N}_-])`, "u");
+      return re.test(text);
+    }).map(m => m.aregolandId);
   };
 
   // 1173b: Prüft, ob die eigene Rolle Lese-Zugriff auf den künftigen Kanal
