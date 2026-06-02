@@ -24,7 +24,7 @@ import { AppSecurityStatusBlock } from "./AppSecurityStatusBlock";
 import { getConfigByChild, addScheduleConfig, updateScheduleConfig, buildDayPlan, getHolidayForDate, getHolidaysBySpace, addHoliday, updateHoliday, deleteHoliday } from "@/app/lib/school-schedule";
 import { notifyCancellation } from "@/app/lib/reminder-scheduler";
 import type { TimetableEntry, TimetableEntryStatus, ChildScheduleConfig, DayPlanEntry, DayPlanEntryType } from "@/app/types";
-import { addTemplate, generateSlots, getTemplatesBySpace, filterSlotsForMember, addRequest, getRequestsByTemplate, updateRequestStatus, updateSlotStatus } from "@/app/lib/booking";
+import { addTemplate, generateSlots, getTemplatesBySpace, filterSlotsForMember, addRequest, getRequestsByTemplate, updateRequestStatus, updateSlotStatus, updateTemplate, removeTemplate, purgeExpiredTemplates } from "@/app/lib/booking";
 import { bookSlotAsMember, submitRequestAsMember, distributeBookingState, requestBookingSyncFrom, subscribeBookingChanged, notifyBookingChanged } from "@/app/lib/booking-sync";
 import StatusDot from "./StatusDot";
 import type { AbsenceStatusType, MemberAbsenceStatus, SlotFlexibility, BookingTemplate, BookingRequest, BookingRequestStatus } from "@/app/types";
@@ -165,7 +165,7 @@ import {
   renameRoleInSpace,
   removeRoleFromSpace,
 } from "@/app/lib/spaces-domain";
-import { AdaptiveSheet, DialogTitle, DialogClose } from "./ui/AppDialog";
+import { AdaptiveSheet, DialogTitle, DialogClose, ConfirmDialog } from "./ui/AppDialog";
 
 // 1171b: Long-Press-Handler für Chat-Nachrichten. `onContextMenu` deckt sowohl
 // den Desktop-Rechtsklick als auch das Long-Press-Gesto auf iOS/Android
@@ -632,6 +632,14 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   // Vorlagen-Liste (spaceBookingTemplates) neu aus dem Storage abgeleitet wird.
   const [bookingVersion, setBookingVersion] = useState(0);
 
+  // Aufgabe 190e: Moderator bearbeitet/löscht eigene Vorlagen.
+  const [showEditTemplate, setShowEditTemplate] = useState(false);
+  const [editTemplateId, setEditTemplateId] = useState<string | null>(null);
+  const [editTemplateTitle, setEditTemplateTitle] = useState("");
+  const [editTemplateDate, setEditTemplateDate] = useState("");
+  const [editTemplateMaxPerMember, setEditTemplateMaxPerMember] = useState(1);
+  const [deleteTemplateId, setDeleteTemplateId] = useState<string | null>(null);
+
   const openBookingWizard = useCallback(() => {
     setBookingStep(0);
     setBookingTitle("");
@@ -680,6 +688,15 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
 
   // Aufgabe 190b: UI bei eingehendem Buchungs-Sync auffrischen.
   useEffect(() => subscribeBookingChanged(() => setBookingVersion(v => v + 1)), []);
+
+  // Aufgabe 190e: TTL-Cleanup beim Öffnen eines Hauses — Vorlagen, deren Datum
+  // länger als 30 Tage zurückliegt, lokal aufräumen (samt zugehöriger Anfragen).
+  // Jedes Gerät purged unabhängig anhand des gemeinsamen `date`-Feldes.
+  useEffect(() => {
+    if (!selectedSpace) return;
+    const removed = purgeExpiredTemplates(30);
+    if (removed > 0) notifyBookingChanged();
+  }, [selectedSpace?.id]);
 
   // Aufgabe 190b: beim Öffnen eines Hauses den aktuellen Buchungsstand beim
   // Gründer anfragen (deckt neu beigetretene Mitglieder ohne frische
@@ -800,6 +817,42 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     setAssignState(null);
     if (onShowToast) onShowToast(t("spaces.bookingCounterSent"), "info");
   }, [selectedSpace, identity, onShowToast, t]);
+
+  // ── Aufgabe 190e: Vorlage bearbeiten / löschen (Moderator) ──
+  const openEditTemplate = useCallback((tmpl: BookingTemplate) => {
+    setEditTemplateId(tmpl.id);
+    setEditTemplateTitle(tmpl.title);
+    setEditTemplateDate(tmpl.date);
+    setEditTemplateMaxPerMember(tmpl.maxBookingsPerMember ?? 1);
+    setShowEditTemplate(true);
+  }, []);
+
+  const submitEditTemplate = useCallback(() => {
+    if (!selectedSpace || !identity || !editTemplateId || !editTemplateTitle.trim()) return;
+    updateTemplate(editTemplateId, {
+      title: editTemplateTitle.trim(),
+      date: editTemplateDate,
+      maxBookingsPerMember: editTemplateMaxPerMember,
+    });
+    notifyBookingChanged();
+    // Aufgabe 190b: aktualisierte (gefilterte) Sicht an alle Mitglieder verteilen.
+    distributeBookingState(selectedSpace.id, identity.aregolandId).catch(() => {});
+    setShowEditTemplate(false);
+    setEditTemplateId(null);
+    if (onShowToast) onShowToast(t("spaces.bookingTemplateUpdated"), "info");
+  }, [selectedSpace, identity, editTemplateId, editTemplateTitle, editTemplateDate, editTemplateMaxPerMember, onShowToast, t]);
+
+  const confirmDeleteTemplate = useCallback(() => {
+    if (!selectedSpace || !identity || !deleteTemplateId) return;
+    removeTemplate(deleteTemplateId);
+    notifyBookingChanged();
+    // Aufgabe 190b: die Löschung propagiert über den Sync — applyIncomingSync
+    // ersetzt das Vorlagen-Set des Moderators komplett, so verschwindet die
+    // entfernte Vorlage auch in der Sicht aller Mitglieder.
+    distributeBookingState(selectedSpace.id, identity.aregolandId).catch(() => {});
+    setDeleteTemplateId(null);
+    if (onShowToast) onShowToast(t("spaces.bookingTemplateDeleted"), "info");
+  }, [selectedSpace, identity, deleteTemplateId, onShowToast, t]);
 
   const openAbsenceModal = useCallback(() => {
     // Determine if user is a parent (has linked children)
@@ -5463,9 +5516,29 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                         const pendingReqCount = tmplRequests.filter(r => r.status === "pending").length;
                         return (
                           <div key={tmpl.id} className="bg-gray-800/50 rounded-xl border border-gray-700/50 p-3">
-                            <div className="flex items-center justify-between mb-1">
-                              <span className="text-sm font-semibold text-white">{tmpl.title}</span>
-                              <span className="text-[10px] text-gray-500">{tmpl.date}</span>
+                            <div className="flex items-center justify-between gap-2 mb-1">
+                              <span className="text-sm font-semibold text-white truncate">{tmpl.title}</span>
+                              <div className="flex items-center gap-1 shrink-0">
+                                <span className="text-[10px] text-gray-500">{tmpl.date}</span>
+                                {isModerator && (
+                                  <>
+                                    <button
+                                      onClick={() => openEditTemplate(tmpl)}
+                                      aria-label={t("spaces.bookingEditTemplate")}
+                                      className="flex items-center justify-center min-w-[44px] min-h-[44px] rounded-lg text-gray-400 hover:text-white hover:bg-gray-700/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+                                    >
+                                      <Edit2 size={14} aria-hidden="true" />
+                                    </button>
+                                    <button
+                                      onClick={() => setDeleteTemplateId(tmpl.id)}
+                                      aria-label={t("spaces.bookingDeleteTemplate")}
+                                      className="flex items-center justify-center min-w-[44px] min-h-[44px] rounded-lg text-gray-400 hover:text-red-400 hover:bg-gray-700/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+                                    >
+                                      <Trash2 size={14} aria-hidden="true" />
+                                    </button>
+                                  </>
+                                )}
+                              </div>
                             </div>
                             <div className="flex items-center gap-3 text-xs text-gray-400 mb-2">
                               <span className="flex items-center gap-1"><Clock size={10}  aria-hidden="true" /> {tmpl.startTime} – {tmpl.endTime}</span>
@@ -11143,6 +11216,74 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
           </AdaptiveSheet>
         );
       })()}
+
+      {/* ── Aufgabe 190e: VORLAGE BEARBEITEN (Moderator, Modul 6.12) ── */}
+      {showEditTemplate && (
+        <AdaptiveSheet open onClose={() => setShowEditTemplate(false)} size="md" className="space-y-4">
+          <div className="flex items-center justify-between">
+            <DialogTitle className="text-base font-bold text-white flex items-center gap-2">
+              <Edit2 size={18} className="text-blue-400" aria-hidden="true" />
+              {t("spaces.bookingEditTemplateTitle")}
+            </DialogTitle>
+            <DialogClose asChild>
+              <Button variant="ghost" size="icon" aria-label={t("common.close")} className="text-gray-500 hover:text-white"><X size={20} aria-hidden="true" /></Button>
+            </DialogClose>
+          </div>
+          <div className="space-y-3">
+            <div>
+              <label className="text-[10px] text-gray-500 mb-1 block" htmlFor="edit-template-title">{t("spaces.bookingTemplateTitle")}</label>
+              <input
+                id="edit-template-title"
+                type="text" value={editTemplateTitle} onChange={e => setEditTemplateTitle(e.target.value)}
+                placeholder={t("spaces.bookingTitlePlaceholder")}
+                className="w-full bg-gray-800 border border-gray-700 rounded-xl px-3 py-2.5 text-white text-sm placeholder-gray-600 focus:outline-none focus:border-blue-500"
+              />
+            </div>
+            <div>
+              <label className="text-[10px] text-gray-500 mb-1 block" htmlFor="edit-template-date">{t("spaces.bookingDateLabel")}</label>
+              <input
+                id="edit-template-date"
+                type="date" value={editTemplateDate} onChange={e => setEditTemplateDate(e.target.value)}
+                className="w-full bg-gray-800 border border-gray-700 rounded-xl px-3 py-2.5 text-white text-sm focus:outline-none focus:border-blue-500"
+              />
+            </div>
+            <div>
+              <label className="text-[10px] text-gray-500 mb-1 block">{t("spaces.bookingMaxPerMemberLabel")}</label>
+              <div className="grid grid-cols-5 gap-2">
+                {[1, 2, 3, 5, 10].map(n => (
+                  <button
+                    key={n}
+                    onClick={() => setEditTemplateMaxPerMember(n)}
+                    aria-pressed={editTemplateMaxPerMember === n}
+                    className={`min-h-[44px] py-2 text-sm font-medium rounded-xl border transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${
+                      editTemplateMaxPerMember === n
+                        ? "border-blue-500 bg-blue-500/10 text-blue-300"
+                        : "border-gray-700 bg-gray-800 text-gray-400 hover:bg-gray-700"
+                    }`}
+                  >{n}</button>
+                ))}
+              </div>
+              <p className="text-[10px] text-gray-600 mt-1">{t("spaces.bookingMaxPerMemberDesc")}</p>
+            </div>
+            <div className="flex gap-2">
+              <Button variant="secondary" onClick={() => setShowEditTemplate(false)} className="flex-1 text-gray-400">{t("common.cancel")}</Button>
+              <Button onClick={submitEditTemplate} disabled={!editTemplateTitle.trim()} className="flex-1 font-bold">{t("common.save")}</Button>
+            </div>
+          </div>
+        </AdaptiveSheet>
+      )}
+
+      {/* ── Aufgabe 190e: VORLAGE LÖSCHEN — Bestätigung (Modul 6.12) ── */}
+      <ConfirmDialog
+        open={deleteTemplateId !== null}
+        onOpenChange={(o) => { if (!o) setDeleteTemplateId(null); }}
+        title={t("spaces.bookingDeleteConfirmTitle")}
+        description={t("spaces.bookingDeleteConfirmBody", { title: spaceBookingTemplates.find(tp => tp.id === deleteTemplateId)?.title ?? "" })}
+        confirmLabel={t("spaces.bookingDeleteTemplate")}
+        cancelLabel={t("common.cancel")}
+        variant="destructive"
+        onConfirm={confirmDeleteTemplate}
+      />
 
       {/* ── 1171b: REPORT BOTTOM-SHEET (Nachricht oder Mitglied melden) ── */}
       <AnimatePresence>
