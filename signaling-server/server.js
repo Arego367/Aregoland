@@ -325,6 +325,19 @@ async function initDb() {
       single_use        INTEGER DEFAULT 0
     )
   `);
+  // Aufgabe 208c (Audit 6.34c): Schreib-/Lösch-Recht für Nachweis-Blobs an den
+  // Hochlader binden. Der Server führt kein Mitglieder-Roster (Card 6.73/6.74),
+  // also lässt sich Mitgliedschaft nicht serverseitig prüfen — der einzige
+  // belastbare Eigentums-Nachweis ist: wer die Upload-URL geholt hat, darf auch
+  // löschen. Beim Mint der Upload-URL ist die x-aregoland-id des Aufrufers
+  // bekannt; sie wird hier pro s3Key festgehalten und beim Löschen erzwungen.
+  db.run(`
+    CREATE TABLE IF NOT EXISTS room_task_attachment_owners (
+      s3_key       TEXT PRIMARY KEY,
+      uploader_id  TEXT NOT NULL,
+      created_at   TEXT NOT NULL
+    )
+  `);
   db.run(`
     CREATE TABLE IF NOT EXISTS fsk_approved_spaces (
       space_id          TEXT PRIMARY KEY,
@@ -1516,6 +1529,9 @@ async function purgeSingleAregolandId(aregolandId, { reason = 'unknown' } = {}) 
   // wenn Eltern-Konto gelöscht wird).
   try { db.run(`UPDATE user_auth SET guardian_1 = NULL WHERE guardian_1 = ?`, [aregolandId]); } catch {}
   try { db.run(`UPDATE user_auth SET guardian_2 = NULL WHERE guardian_2 = ?`, [aregolandId]); } catch {}
+  // 208c: Nachweis-Eigentums-Einträge dieses Hochladers lösen (reine Metadaten;
+  // die Blobs selbst räumt der Haus-/Storage-Lösch-Pfad).
+  try { db.run(`DELETE FROM room_task_attachment_owners WHERE uploader_id = ?`, [aregolandId]); } catch {}
   // Eigentlicher user_auth-Eintrag zuletzt
   try { db.run(`DELETE FROM user_auth WHERE aregoland_id = ?`, [aregolandId]); } catch {}
 
@@ -17944,6 +17960,20 @@ const server = createServer(async (req, res) => {
           return;
         }
         const s3Key = `room-task-attachments/${spaceId}/${attachmentId}`;
+        // 208c: Hochlader pro s3Key festhalten — das Lösch-Recht wird unten
+        // (delete-Zweig) darauf eingeschränkt. attachmentId ist zufällig, also
+        // ist jeder s3Key genau einem Upload (und damit einem Hochlader) zugeordnet.
+        // ON CONFLICT DO NOTHING (erster Mint gewinnt): sonst könnte ein Fremder,
+        // der den s3Key über den whole_space-Sync kennt, eine zweite Upload-URL
+        // für denselben Key holen und sich so zum „Hochlader" umschreiben — und
+        // anschließend löschen. Re-Uploads des echten Hochladers nutzen eine neue
+        // zufällige attachmentId (→ neuer s3Key), kollidieren also nie.
+        db.run(
+          `INSERT INTO room_task_attachment_owners (s3_key, uploader_id, created_at)
+           VALUES (?, ?, ?)
+           ON CONFLICT(s3_key) DO NOTHING`,
+          [s3Key, aregolandId, new Date().toISOString()]
+        );
         // 1217e: Pro-Haus-Storage-Provider auflösen (Raum-Override optional).
         const safeRoomId = roomId && safe.test(roomId) ? roomId : '';
         const adapter = resolveSpaceAdapter(db, spaceId, safeRoomId);
@@ -18012,8 +18042,30 @@ const server = createServer(async (req, res) => {
         }
         const keyParts = s3Key.split('/');
         const spaceIdFromKey = keyParts[1] || '';
+        // 208c: Nur der Hochlader darf löschen. Bei whole_space-Sichtbarkeit
+        // kennt jedes Raum-Mitglied den s3Key — ohne diese Prüfung könnte ein
+        // Fremder den Nachweis löschen. Der Lösch-Knopf in der Oberfläche zeigt
+        // sich ohnehin nur dem Hochlader; hier wird es serverseitig erzwungen.
+        // Vertraulichkeit ist davon unberührt (clientseitige Verschlüsselung,
+        // siehe download-Zweig) — es geht allein um das Schreib-/Lösch-Recht.
+        const ownerRows = db.exec(
+          `SELECT uploader_id FROM room_task_attachment_owners WHERE s3_key = ?`,
+          [s3Key]
+        );
+        const ownerId = ownerRows.length && ownerRows[0].values.length
+          ? String(ownerRows[0].values[0][0])
+          : null;
+        // ownerId === null: vor 208c hochgeladen, kein Eigentums-Eintrag. Solche
+        // Altbestände bleiben löschbar (kein Roster, um den Hochlader nachträglich
+        // zu ermitteln); jeder neue Upload ist ab sofort gebunden.
+        if (ownerId !== null && ownerId !== aregolandId) {
+          res.writeHead(403, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({ error: 'not_attachment_uploader' }));
+          return;
+        }
         const adapter = resolveSpaceAdapter(db, spaceIdFromKey);
         await adapter.deleteFile(s3Key);
+        db.run(`DELETE FROM room_task_attachment_owners WHERE s3_key = ?`, [s3Key]);
         res.writeHead(200, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ ok: true, provider: adapter.provider }));
         return;
