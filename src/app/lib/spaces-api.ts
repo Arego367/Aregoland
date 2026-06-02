@@ -520,6 +520,11 @@ export interface SpaceSyncPayload {
   // beim Anwenden N RoomTasks in einem Schwung erzeugen. Sync per Voll-
   // Ersetzung über die `versionMeta`-LWW wie `customEmojis`.
   taskTemplates?: import('@/app/types').RoomTaskTemplate[];
+  // Aufgabe 214b: Stundenplan-Einträge eines Hauses (6.40). Vorher fehlte das
+  // Feld komplett — Einträge blieben lokal auf dem Gerät der Lehrkraft, kein
+  // Mitglied sah den Stundenplan. Voll-Ersetzung beim Empfänger über
+  // `replaceTimetableForSpace` (LWW über `versionMeta` wie `taskTemplates`).
+  timetableEntries?: import('@/app/types').TimetableEntry[];
 }
 
 // 1176: Soft-Block kann ein Sync verweigern — diese Detail-Info bleibt erhalten,

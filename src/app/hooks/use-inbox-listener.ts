@@ -19,6 +19,8 @@ import {
 import { isTauri as isAregolandDesktop, installDesktopRelayHandler } from "@/app/lib/tauri-bridge";
 import { fetchFounderDeletionStatus, removePendingRequest, respondJoinRequest, sendSpaceSync, type SpaceSyncPayload } from "@/app/lib/spaces-api";
 import { loadTemplatesForSpace, replaceTemplates as replaceTaskTemplates } from "@/app/lib/room-task-templates";
+import { getEntriesBySpace as getTimetableEntriesBySpace, replaceTimetableForSpace } from "@/app/lib/timetable";
+import { notifyCancellation } from "@/app/lib/reminder-scheduler";
 import { buildSyncPayload, mergeSpacePosts, canSeeContent, DEFAULT_INACTIVITY_SUCCESSION_DAYS } from "@/app/lib/spaces-domain";
 import { handleBookingRelay } from "@/app/lib/booking-sync";
 import { SpaceVersionStore } from "@/app/lib/gossip";
@@ -898,6 +900,9 @@ export function useInboxListener(args: InboxListenerArgs) {
                 },
                 reports: space.reports ?? [],
                 taskTemplates: loadTemplatesForSpace(space.id),
+                // Aufgabe 214b: Stundenplan-Einträge in die Sync-Antwort, sonst
+                // sieht nur die Lehrkraft den Plan.
+                timetableEntries: getTimetableEntriesBySpace(space.id),
                 founderLastSeen: space.founderLastSeen,
                 heirOrder: space.heirOrder ?? [],
                 inactivitySuccessionDays: space.inactivitySuccessionDays ?? 90,
@@ -1004,6 +1009,26 @@ export function useInboxListener(args: InboxListenerArgs) {
               replaceTaskTemplates(msg.space_id, msg.taskTemplates as any[]);
             } else {
               replaceTaskTemplates(msg.space_id, []);
+            }
+            // Aufgabe 214b: Stundenplan-Einträge komplett ersetzen (LWW über
+            // versionMeta). Neu auf 'entfällt'/'Vertretung' gewechselte Stunden
+            // lösen hier — auf dem EMPFÄNGER-Gerät — die Benachrichtigung aus
+            // (Befund 3: vorher feuerte sie nur beim Ersteller selbst).
+            {
+              const disrupted = replaceTimetableForSpace(
+                msg.space_id,
+                Array.isArray((msg as any).timetableEntries) ? (msg as any).timetableEntries : [],
+              );
+              for (const e of disrupted) {
+                notifyCancellation({
+                  entryId: e.id,
+                  spaceId: e.spaceId,
+                  subject: e.subject,
+                  startTime: e.startTime,
+                  newStatus: e.status as 'cancelled' | 'substitution',
+                  substituteTeacherName: e.substituteTeacherName,
+                }).catch(() => {});
+              }
             }
             // Aufgabe 1173a: Erbfolge-Detection (Founder-Wechsel-Notice idempotent pro Space+founderId).
             try {

@@ -370,21 +370,6 @@ export interface AbsenceUpdateMessage {
   visibility: 'full' | 'limited' | 'none';
 }
 
-export interface TimetableStatusMessage {
-  _t: 'timetable_status';
-  spaceId: string;
-  entryId: string;
-  subject: string;
-  weekday: number;
-  startTime: string;
-  endTime: string;
-  newStatus: 'normal' | 'cancelled' | 'substitution';
-  substituteTeacherName?: string;
-  substituteRoom?: string;
-  statusNote?: string;
-  changedBy: string;
-}
-
 // ── Room Task Messages (Räume-Aufgaben-Layer Foundation, 1158a) ─────────────
 
 /**
@@ -488,7 +473,6 @@ export class P2PManager {
   private slotResponseCb: ((roomId: string, response: SlotResponseMessage) => void) | null = null;
   private eventAlternativeProposalCb: ((roomId: string, msg: EventAlternativeProposalMessage) => void) | null = null;
   private absenceUpdateCb: ((roomId: string, update: AbsenceUpdateMessage) => void) | null = null;
-  private timetableStatusCb: ((roomId: string, update: TimetableStatusMessage) => void) | null = null;
   private taskInviteCb: ((roomId: string, msg: TaskInviteMessage) => void) | null = null;
   private taskStatusUpdateCb: ((roomId: string, msg: TaskStatusUpdateMessage) => void) | null = null;
   private taskListInviteCb: ((roomId: string, msg: TaskListInviteMessage) => void) | null = null;
@@ -560,7 +544,6 @@ export class P2PManager {
   onSlotResponse(cb: (roomId: string, response: SlotResponseMessage) => void) { this.slotResponseCb = cb; }
   onEventAlternativeProposal(cb: (roomId: string, msg: EventAlternativeProposalMessage) => void) { this.eventAlternativeProposalCb = cb; }
   onAbsenceUpdate(cb: (roomId: string, update: AbsenceUpdateMessage) => void) { this.absenceUpdateCb = cb; }
-  onTimetableStatus(cb: (roomId: string, update: TimetableStatusMessage) => void) { this.timetableStatusCb = cb; }
   onTaskInvite(cb: (roomId: string, msg: TaskInviteMessage) => void) { this.taskInviteCb = cb; }
   onTaskStatusUpdate(cb: (roomId: string, msg: TaskStatusUpdateMessage) => void) { this.taskStatusUpdateCb = cb; }
   onTaskListInvite(cb: (roomId: string, msg: TaskListInviteMessage) => void) { this.taskListInviteCb = cb; }
@@ -931,17 +914,6 @@ export class P2PManager {
     if (!this.isEncryptionReady(c)) return false;
     try {
       const encrypted = await this.encryptForConn(c, JSON.stringify(msg), 'room_task_comment');
-      c.channel.send(encrypted);
-      return true;
-    } catch { return false; }
-  }
-
-  /** Sendet ein Stundenplan-Status-Update verschlüsselt über den DataChannel */
-  async sendTimetableStatus(roomId: string, update: TimetableStatusMessage): Promise<boolean> {
-    const c = this.conns.get(roomId);
-    if (!this.isEncryptionReady(c)) return false;
-    try {
-      const encrypted = await this.encryptForConn(c, JSON.stringify(update), 'timetable_status');
       c.channel.send(encrypted);
       return true;
     } catch { return false; }
@@ -1564,11 +1536,6 @@ export class P2PManager {
           try {
             const update = JSON.parse(text) as AbsenceUpdateMessage;
             if (update._t === 'absence_update') this.absenceUpdateCb?.(c.roomId, update);
-          } catch { /* ignorieren */ }
-        } else if (msg.t === 'timetable_status') {
-          try {
-            const update = JSON.parse(text) as TimetableStatusMessage;
-            if (update._t === 'timetable_status') this.timetableStatusCb?.(c.roomId, update);
           } catch { /* ignorieren */ }
         } else if (msg.t === 'task_invite') {
           try {

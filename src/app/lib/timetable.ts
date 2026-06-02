@@ -55,6 +55,47 @@ export function deleteTimetableEntry(id: string): void {
   saveTimetableEntries(all);
 }
 
+/**
+ * Aufgabe 214b: Voll-Ersetzung der Stundenplan-Einträge EINES Hauses beim
+ * Empfang eines Space-Vollsyncs — gleiches Muster wie `replaceTemplates`
+ * (Aufgaben-Vorlagen, 6.34g). Nur Einträge mit `spaceId` werden ersetzt;
+ * Einträge anderer Häuser im gemeinsamen localStorage-Topf bleiben unberührt.
+ * Der LWW-Schutz liegt eine Ebene höher über `versionMeta` (der Vollsync wird
+ * nur übernommen, wenn er als neuer akzeptiert ist), darum hier reine
+ * Ersetzung — so propagieren auch Löschungen.
+ *
+ * Rückgabe: die eingehenden Einträge, die gegenüber dem vorherigen lokalen
+ * Stand NEU auf `cancelled`/`substitution` gewechselt sind. Damit kann der
+ * Empfänger gezielt eine Benachrichtigung feuern (Befund 3: vorher feuerte sie
+ * nur auf dem Ersteller-Gerät). Nur bereits bekannte Einträge lösen aus —
+ * frisch angekommene (z.B. beim Erst-Sync nach Beitritt) nicht, sonst Spam.
+ */
+export function replaceTimetableForSpace(
+  spaceId: string,
+  remote: TimetableEntry[],
+): TimetableEntry[] {
+  const all = loadTimetableEntries();
+  const prevById = new Map(
+    all.filter((e) => e.spaceId === spaceId).map((e) => [e.id, e]),
+  );
+  const others = all.filter((e) => e.spaceId !== spaceId);
+  const incoming = remote.filter((e) => e.spaceId === spaceId);
+  saveTimetableEntries([...others, ...incoming]);
+
+  const newlyDisrupted: TimetableEntry[] = [];
+  for (const r of incoming) {
+    const prev = prevById.get(r.id);
+    if (
+      prev &&
+      prev.status !== r.status &&
+      (r.status === "cancelled" || r.status === "substitution")
+    ) {
+      newlyDisrupted.push(r);
+    }
+  }
+  return newlyDisrupted;
+}
+
 // ── Queries ──
 
 export function getEntriesBySpace(spaceId: string): TimetableEntry[] {

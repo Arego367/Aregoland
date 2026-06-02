@@ -16,7 +16,7 @@ import i18n from '@/i18n/i18n';
 import { loadIdentity, isChildAccount, type LinkedChild } from "@/app/auth/identity";
 import { loadFsk, type FskLevel } from "@/app/auth/fsk";
 import { addAbsenceStatus, removeAbsenceStatus, getActiveAbsences } from "@/app/lib/member-absence";
-import { getEntriesBySpace, addTimetableEntry, updateTimetableEntry, deleteTimetableEntry } from "@/app/lib/timetable";
+import { getEntriesBySpace, addTimetableEntry, updateTimetableEntry, deleteTimetableEntry, replaceTimetableForSpace } from "@/app/lib/timetable";
 import { loadRoomTasks, createAllowed, getRewardBalance, pointsToStars, isRewardActiveForSpace, POINTS_PER_STAR } from "@/app/lib/room-tasks";
 import RoomTaskManagerSection from "./RoomTaskManagerSection";
 import SpaceEventManagerSection from "./SpaceEventManagerSection";
@@ -3148,6 +3148,25 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
             replaceTemplates(spaceId, p.taskTemplates);
           } else {
             replaceTemplates(spaceId, []);
+          }
+          // Aufgabe 214b: Stundenplan-Einträge komplett ersetzen (LWW über
+          // versionMeta). Neu auf 'entfällt'/'Vertretung' gewechselte Stunden
+          // benachrichtigen hier den Empfänger (Befund 3).
+          {
+            const disrupted = replaceTimetableForSpace(
+              spaceId,
+              Array.isArray(p.timetableEntries) ? p.timetableEntries : [],
+            );
+            for (const e of disrupted) {
+              notifyCancellation({
+                entryId: e.id,
+                spaceId: e.spaceId,
+                subject: e.subject,
+                startTime: e.startTime,
+                newStatus: e.status as 'cancelled' | 'substitution',
+                substituteTeacherName: e.substituteTeacherName,
+              }).catch(() => {});
+            }
           }
           return;
         }
@@ -9821,16 +9840,13 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                     substituteRoom: ttStatus === "substitution" ? ttSubRoom.trim() || undefined : undefined,
                     statusNote: ttNote.trim() || undefined,
                   });
-                  // Fire push notification when status changes to cancelled/substitution
+                  // Aufgabe 214b (Befund 3): KEINE Selbst-Benachrichtigung mehr
+                  // auf dem Lehrkraft-Gerät — vorher benachrichtigte sich die
+                  // eintragende Person selbst, während die Mitglieder nichts
+                  // bekamen. Die Mitglieder werden jetzt auf IHREM Gerät beim
+                  // Empfang des Vollsyncs benachrichtigt (replaceTimetableForSpace).
+                  // Der Counter triggert nur das lokale Banner-Re-render.
                   if (statusChanged && (ttStatus === "cancelled" || ttStatus === "substitution")) {
-                    notifyCancellation({
-                      entryId: editingEntry.id,
-                      spaceId: selectedSpace.id,
-                      subject: ttSubject.trim(),
-                      startTime: ttStart,
-                      newStatus: ttStatus,
-                      substituteTeacherName: ttStatus === "substitution" ? ttSubTeacher.trim() : undefined,
-                    });
                     setCancellationCount(c => c + 1);
                   }
                 } else {
@@ -9853,12 +9869,20 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                     ...(ttNote.trim() ? { statusNote: ttNote.trim() } : {}),
                   });
                 }
+                // Aufgabe 214b: Stundenplan-Änderung an die Mitglieder verteilen.
+                // Die Einträge liegen in eigenem Storage (nicht im Space-Objekt),
+                // darum hier explizit die Space-Version anstoßen — das löst den
+                // Vollsync aus, der die Einträge jetzt mitführt.
+                updateSpace(selectedSpace);
                 setShowTimetableForm(false);
                 setEditingEntry(null);
               };
 
               const handleDelete = (id: string) => {
                 deleteTimetableEntry(id);
+                // Aufgabe 214b: Löschung an die Mitglieder verteilen (Vollsync
+                // ersetzt komplett, Löschungen propagieren mit).
+                updateSpace(selectedSpace);
                 setShowTimetableForm(false);
                 setEditingEntry(null);
               };

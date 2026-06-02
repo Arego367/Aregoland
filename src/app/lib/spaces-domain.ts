@@ -635,6 +635,10 @@ export function buildSyncPayload(space: Space): SpaceSyncPayload {
     // Aufgabe 1177: Aufgaben-Vorlagen mitschicken. Voll-Ersetzung beim
     // Empfänger über `versionMeta`-LWW (wie customEmojis).
     taskTemplates: loadTemplatesForSpace(space.id),
+    // Aufgabe 214b: Stundenplan-Einträge (6.40) mitschicken, sonst sieht nur
+    // die eintragende Lehrkraft den Plan. Voll-Ersetzung beim Empfänger über
+    // `replaceTimetableForSpace` (LWW über `versionMeta` wie `taskTemplates`).
+    timetableEntries: getEntriesBySpace(space.id),
     // Aufgabe 1173a: Erbfolge-Felder mitschicken.
     founderLastSeen: space.founderLastSeen,
     heirOrder: space.heirOrder ?? [],
