@@ -12,6 +12,7 @@ import { signData } from "@/app/auth/crypto";
 import { getSigningKey, type UserIdentity } from "@/app/auth/identity";
 import { isChildAccount, loadFskLevel } from "@/app/lib/child-lock";
 import { notifyGuardiansOfChildCalendarSubscription, type ChildCalendarSubscriptionAction } from "@/app/lib/parent-inbox";
+import { joinCalSubRoom } from "@/app/lib/calendar-subscription-socket";
 
 /**
  * Aufgabe 154k: Kalender-Abos folgen der FSK-Treppe (Aras-Regel). Ein Kind darf
@@ -177,14 +178,12 @@ export async function subscribeToSpaceCalendar(space: { id: string; name: string
       } catch { /* ignore */ }
     }
     if (Array.isArray(data.events)) saveSubscribedEventsForSpace(space.id, data.events);
-    // Direkt auf der bestehenden globalen WS den cal-sub-Room joinen, damit
-    // Live-Pushes ab sofort ankommen — sonst erst nach Reconnect.
-    try {
-      const ws = (typeof window !== "undefined" ? (window as any).__aregolandWs : null) as WebSocket | null;
-      if (ws && ws.readyState === 1) {
-        ws.send(JSON.stringify({ type: "join", roomId: `cal-sub:${sub.subToken}` }));
-      }
-    } catch { /* ignore */ }
+    // Aufgabe 155j (Option B): Den frischen cal-sub-Room über die GETRENNTE,
+    // anonyme Abo-Verbindung joinen — NICHT über die angemeldete Haupt-WS. So
+    // sieht die angemeldete Leitung nie ein Abo-Token, der Server kann Identität
+    // und Abo zur Laufzeit nicht mehr verknüpfen (Privacy-Härtung, siehe
+    // calendar-subscription-socket.ts). Live-Pushes kommen sofort an.
+    joinCalSubRoom(sub.subToken);
     // 154l: FSK-12-Kind — Verwalter über das neue Abo informieren (rein
     // informativ; FSK 16+ bleibt still).
     notifyGuardiansIfFsk12("subscribed", space.id, space.name);

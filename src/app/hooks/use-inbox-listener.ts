@@ -16,11 +16,13 @@ import { storeCallPermit, type CallPermit } from "@/app/lib/call-permits";
 import { applyMainDeviceFlag } from "@/app/auth/identity";
 import {
   loadSubscriptions as loadCalendarSubscriptions,
-  fetchSubscriptionFeed as fetchCalendarSubscriptionFeed,
-  refreshAllSubscriptions as refreshAllCalendarSubscriptions,
   clearChildSubscriptions,
   isChildCalendarSubscribeBlocked,
 } from "@/app/lib/calendar-subscriptions";
+import {
+  ensureCalendarSubscriptionSocket,
+  stopCalendarSubscriptionSocket,
+} from "@/app/lib/calendar-subscription-socket";
 import { isTauri as isAregolandDesktop, installDesktopRelayHandler } from "@/app/lib/tauri-bridge";
 import { fetchFounderDeletionStatus, removePendingRequest, respondJoinRequest, sendSpaceSync, type SpaceSyncPayload } from "@/app/lib/spaces-api";
 import { loadTemplatesForSpace, replaceTemplates as replaceTaskTemplates } from "@/app/lib/room-task-templates";
@@ -166,21 +168,21 @@ export function useInboxListener(args: InboxListenerArgs) {
       // Inbox-Room joinen nach Auth
       ws.send(JSON.stringify({ type: 'join', roomId: `inbox:${identity.aregolandId}` }));
 
-      // Aufgabe 1082: cal-sub:<token>-Räume joinen für alle Community-Kalender-Abos.
-      // Server pingt diese Räume bei Event-Snapshot-Updates — Client refetcht dann.
+      // Aufgabe 1082 / 155j (Option B): Community-Kalender-Abos werden NICHT mehr
+      // über diese angemeldete Verbindung beigetreten. Die cal-sub:<token>-Räume
+      // laufen über eine getrennte, anonyme WebSocket (calendar-subscription-
+      // socket.ts) — so hält der Server zur Laufzeit nie Nutzer-ID und Abo-Token
+      // an derselben Verbindung (Privacy-Härtung, Aras-Entscheidung 155i).
       // Aufgabe 154k: Kind-Konten unter FSK 12 haben keine eigenen Abos —
       // vorhandene werden einmalig abgeräumt (anonymer Abo-Pfad darf die
-      // Eltern-Freigabe nicht umgehen), kein cal-sub-Join, kein Refresh. Ab
-      // FSK 12 verhält sich das Kind wie ein Erwachsener (join + refresh).
+      // Eltern-Freigabe nicht umgehen), keine Abo-Verbindung. Ab FSK 12 verhält
+      // sich das Kind wie ein Erwachsener (Abo-Verbindung an).
       try {
         if (isChildCalendarSubscribeBlocked()) {
           clearChildSubscriptions().catch(() => {});
-        } else {
-          for (const s of loadCalendarSubscriptions()) {
-            if (s?.subToken) ws.send(JSON.stringify({ type: 'join', roomId: `cal-sub:${s.subToken}` }));
-          }
-          // Beim Connect alle Abos initial auffrischen — falls Server-Updates verpasst wurden.
-          refreshAllCalendarSubscriptions().catch(() => {});
+          stopCalendarSubscriptionSocket();
+        } else if (loadCalendarSubscriptions().length > 0) {
+          ensureCalendarSubscriptionSocket();
         }
       } catch { /* ignore */ }
 
@@ -983,13 +985,10 @@ export function useInboxListener(args: InboxListenerArgs) {
           return;
         }
 
-        // Aufgabe 1082: Server hat Subscriber-Update gepusht — Feed neu ziehen.
-        if (msg.type === 'calendar_subscription_update' && typeof msg.space_id === 'string') {
-          const targetSpace = msg.space_id;
-          const subs = loadCalendarSubscriptions().filter(s => s.spaceId === targetSpace);
-          for (const s of subs) fetchCalendarSubscriptionFeed(s).catch(() => {});
-          return;
-        }
+        // Aufgabe 1082 / 155j: `calendar_subscription_update` läuft jetzt
+        // ausschließlich über die getrennte, anonyme Abo-Verbindung
+        // (calendar-subscription-socket.ts) — diese angemeldete Verbindung
+        // betritt keine cal-sub-Räume mehr und empfängt den Ping daher nicht.
 
         // Buchungs-Relay empfangen (Aufgabe 190b, Modul 6.12): moderator-
         // autoritatives Sync / Mitglieds-Aktion / Pull. Die gesamte Logik
@@ -1563,6 +1562,9 @@ export function useInboxListener(args: InboxListenerArgs) {
         currentWs = null;
       }
       (window as any).__aregolandWs = null;
+      // 155j: Beim Logout/Identitätswechsel auch die getrennte Abo-Verbindung
+      // beenden, damit kein anonymer Abo-Socket weiterläuft.
+      stopCalendarSubscriptionSocket();
     };
   }, [identity?.aregolandId]);
 }
