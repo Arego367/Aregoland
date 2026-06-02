@@ -2,8 +2,10 @@
  * Räume-Aufgaben — Storage + CRUD-Lib (1158a Foundation).
  *
  * Strukturell GETRENNT von persönlichen Aufgaben (1155-Cluster). Mitgliederkreis
- * ist der Raum, nicht eine 1:1-Einladung; Sync läuft über den bestehenden
- * Räume-Sync-Pfad (Signal Sender Keys < 1000 Mitglieder, MLS analog darüber).
+ * ist der Raum, nicht eine 1:1-Einladung; Sync läuft pro Raum-Mitglied einzeln
+ * über 1:1-Datenkanäle (Fan-Out in `use-calendar-sync-outbox.ts`), jeweils mit
+ * der 1:1-Verschlüsselung des Peers gesichert (`encryptForConn`: Signal-Session
+ * oder ECDH-AES-GCM-Fallback) — KEIN Sender-Keys-/MLS-Gruppen-Pfad.
  *
  * Storage-Layout (clientseitig, pro Raum):
  *   - `aregoland_room_tasks_<spaceId>`          → RoomTask[]

@@ -560,9 +560,10 @@ export type RoomTaskProofVisibility = 'requester_and_assignee' | 'whole_space';
 
 /**
  * Eine Aufgabe innerhalb eines Raums. Strukturell getrennt von `Task` (1155):
- * der Mitgliederkreis ist der Raum, nicht eine 1:1-Einladung, und die
- * Verschlüsselung läuft über die Raum-Schlüssel — derselbe Pfad wie
- * Raum-Messages (Signal Sender Keys < 1000 Mitglieder, MLS analog darüber).
+ * der Mitgliederkreis ist der Raum, nicht eine 1:1-Einladung. Der Sync läuft
+ * pro Raum-Mitglied einzeln über 1:1-Datenkanäle, jeweils mit der 1:1-
+ * Verschlüsselung des Peers gesichert (`encryptForConn`: Signal-Session oder
+ * ECDH-AES-GCM-Fallback) — KEIN Sender-Keys-/MLS-Gruppen-Pfad.
  * Storage clientseitig pro Raum: `aregoland_room_tasks_<spaceId>` als Array.
  */
 export interface RoomTask {
