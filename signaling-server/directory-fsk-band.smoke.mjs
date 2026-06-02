@@ -1,0 +1,163 @@
+// Sicherheits-Regression Aufgabe 344d — GET /directory (Personen-Suche) ist
+// nicht mehr anonym und trennt die Treffer nach FSK-Band.
+//
+// Regeln, die hier abgesichert werden:
+//   1. Ohne Suchende-Nachweis (id/sig/ts)            → 401 auth_required, leer.
+//   2. Abgelaufener Timestamp                         → 400 timestamp_expired.
+//   3. Ungültige Signatur                             → 403 invalid_signature.
+//   4. Erwachsener (FSK 18) findet nur Erwachsene — kein Kind/Jugendlicher.
+//   5. Jugendlicher (FSK 16) findet nur Minderjährige — keinen Erwachsenen.
+//   6. Sich selbst entdeckt man nie.
+//
+// Band-Regel: sichtbar nur, wenn Suchende:r UND Treffer auf derselben Seite der
+// 18-Grenze liegen (6/12/16 unter sich, 18 unter sich). 18 ↔ (6/12/16) nie.
+// Die FSK der Suchenden liest der Server autoritativ aus user_auth, nie aus dem
+// Request — ein Erwachsener kann sich nicht als Kind ausgeben, um Kinder zu finden.
+//
+// Lauf: node signaling-server/directory-fsk-band.smoke.mjs
+
+import { spawn } from 'child_process';
+import { unlinkSync, existsSync } from 'fs';
+import { fileURLToPath } from 'url';
+import { dirname, resolve } from 'path';
+import { webcrypto } from 'crypto';
+import {
+  makeIdentity, signDirectory, signEudiRegister, signEudiUpgrade, signDirectorySearchQuery,
+} from './test-child-identity.mjs';
+
+const { subtle } = webcrypto;
+const __dirname = dirname(fileURLToPath(import.meta.url));
+const TEST_DB = '/tmp/aregoland-directory-fsk-band-smoke.db';
+const TEST_PORT = '33891';
+const BASE = `http://127.0.0.1:${TEST_PORT}`;
+
+for (const p of [TEST_DB, TEST_DB + '-wal', TEST_DB + '-shm']) {
+  try { if (existsSync(p)) unlinkSync(p); } catch {}
+}
+
+const child = spawn(process.execPath, [resolve(__dirname, 'server.js')], {
+  env: { ...process.env, DB_PATH: TEST_DB, PORT: TEST_PORT, NODE_ENV: 'test', S3_BUCKET: '' },
+  stdio: ['ignore', 'pipe', 'pipe'],
+});
+const childOutput = [];
+child.stdout.on('data', (b) => childOutput.push(['out', b.toString()]));
+child.stderr.on('data', (b) => childOutput.push(['err', b.toString()]));
+
+async function waitForReady(timeoutMs = 8000) {
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    try { const r = await fetch(`${BASE}/api/health`); if (r.ok) return; } catch {}
+    await new Promise((r) => setTimeout(r, 100));
+  }
+  throw new Error('server not ready');
+}
+function assertEq(a, e, label) {
+  if (a !== e) throw new Error(`FAIL ${label}: expected ${JSON.stringify(e)}, got ${JSON.stringify(a)}`);
+  console.log(`  ok: ${label} = ${JSON.stringify(a)}`);
+}
+function assert(cond, label) {
+  if (!cond) throw new Error(`FAIL ${label}`);
+  console.log(`  ok: ${label}`);
+}
+async function post(path, body) {
+  const r = await fetch(`${BASE}${path}`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
+  });
+  return { status: r.status, json: await r.json().catch(() => null) };
+}
+async function getSearch(query) {
+  const r = await fetch(`${BASE}/directory?${new URLSearchParams({ q: query }).toString()}`);
+  return { status: r.status, json: await r.json().catch(() => null) };
+}
+async function getSearchSigned(identity, query) {
+  const r = await fetch(`${BASE}/directory${await signDirectorySearchQuery(identity, query)}`);
+  return { status: r.status, json: await r.json().catch(() => null) };
+}
+function ids(json) {
+  return new Set((json?.profiles ?? []).map((p) => p.aregolandId));
+}
+
+// Persona einrichten: user_auth-Zeile via /eudi/register, FSK setzen via
+// /fsk/eudi-upgrade, Verzeichnis-Eintrag via /directory — wie ein echtes
+// Erwachsenen-/Jugendlichen-Konto.
+async function setupPerson(identity, eudiHash, age, displayName) {
+  const reg = await post('/eudi/register', await signEudiRegister(identity, eudiHash));
+  assert(reg.status === 200, `setup ${displayName}: /eudi/register 200 (got ${reg.status})`);
+  const up = await post('/fsk/eudi-upgrade', await signEudiUpgrade(identity, age));
+  assert(up.status === 200, `setup ${displayName}: /fsk/eudi-upgrade 200 (got ${up.status})`);
+  const dir = await post('/directory', await signDirectory(identity, { displayName }));
+  assert(dir.status === 200, `setup ${displayName}: /directory 200 (got ${dir.status})`);
+}
+
+let failed = false;
+try {
+  await waitForReady();
+  console.log('server ready');
+
+  const adultA = await makeIdentity();
+  const adultB = await makeIdentity();
+  const teenC = await makeIdentity();
+  const teenD = await makeIdentity();
+
+  await setupPerson(adultA, 'eudi-band-a', 20, 'Anna Schmidt');
+  await setupPerson(adultB, 'eudi-band-b', 30, 'Bernd Schmidt');
+  await setupPerson(teenC, 'eudi-band-c', 16, 'Clara Schmidt');
+  await setupPerson(teenD, 'eudi-band-d', 16, 'David Schmidt');
+
+  // 1) Anonyme Suche (kein Nachweis) → 401, keine Treffer.
+  const anon = await getSearch('schmidt');
+  assertEq(anon.status, 401, '1 anonyme Suche Status');
+  assertEq(anon.json?.error, 'auth_required', '1 anonyme Suche Fehler');
+  assertEq((anon.json?.profiles ?? []).length, 0, '1 anonyme Suche keine Treffer');
+
+  // 2) Abgelaufener Timestamp → 400.
+  const staleTs = (Date.now() - 10 * 60 * 1000).toString();
+  const staleData = adultA.id + 'directory-search' + staleTs;
+  const staleSig = await subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, adultA.priv,
+    new TextEncoder().encode(staleData));
+  const stale = await fetch(`${BASE}/directory?${new URLSearchParams({
+    q: 'schmidt', id: adultA.id, sig: Buffer.from(staleSig).toString('base64'), ts: staleTs,
+    pubkey: JSON.stringify(adultA.jwk),
+  }).toString()}`);
+  assertEq(stale.status, 400, '2 abgelaufener Timestamp Status');
+
+  // 3) Ungültige Signatur (fremder Private-Key) → 403.
+  const ts3 = Date.now().toString();
+  const sig3 = await subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, adultB.priv,
+    new TextEncoder().encode(adultA.id + 'directory-search' + ts3));
+  const bad = await fetch(`${BASE}/directory?${new URLSearchParams({
+    q: 'schmidt', id: adultA.id, sig: Buffer.from(sig3).toString('base64'), ts: ts3,
+    pubkey: JSON.stringify(adultA.jwk),
+  }).toString()}`);
+  assertEq(bad.status, 403, '3 fremde Signatur Status');
+
+  // 4) Erwachsener sucht → sieht nur Erwachsene, kein Kind/Jugendlicher, nicht sich selbst.
+  const byAdult = await getSearchSigned(adultA, 'schmidt');
+  assertEq(byAdult.status, 200, '4 Erwachsenen-Suche Status');
+  const adultHits = ids(byAdult.json);
+  assert(adultHits.has(adultB.id), '4 Erwachsener sieht anderen Erwachsenen');
+  assert(!adultHits.has(teenC.id), '4 Erwachsener sieht KEINEN Jugendlichen (C)');
+  assert(!adultHits.has(teenD.id), '4 Erwachsener sieht KEINEN Jugendlichen (D)');
+  assert(!adultHits.has(adultA.id), '4 Erwachsener sieht sich selbst NICHT');
+
+  // 5) Jugendlicher sucht → sieht nur Minderjährige, keinen Erwachsenen, nicht sich selbst.
+  const byTeen = await getSearchSigned(teenC, 'schmidt');
+  assertEq(byTeen.status, 200, '5 Jugendlichen-Suche Status');
+  const teenHits = ids(byTeen.json);
+  assert(teenHits.has(teenD.id), '5 Jugendlicher sieht anderen Jugendlichen');
+  assert(!teenHits.has(adultA.id), '5 Jugendlicher sieht KEINEN Erwachsenen (A)');
+  assert(!teenHits.has(adultB.id), '5 Jugendlicher sieht KEINEN Erwachsenen (B)');
+  assert(!teenHits.has(teenC.id), '5 Jugendlicher sieht sich selbst NICHT');
+
+  console.log('\nALL PASS');
+} catch (e) {
+  failed = true;
+  console.error('\n' + (e?.message || e));
+  for (const [s, l] of childOutput.slice(-20)) console.error(`[${s}] ${l.trimEnd()}`);
+} finally {
+  child.kill('SIGKILL');
+  for (const p of [TEST_DB, TEST_DB + '-wal', TEST_DB + '-shm']) {
+    try { if (existsSync(p)) unlinkSync(p); } catch {}
+  }
+  process.exit(failed ? 1 : 0);
+}

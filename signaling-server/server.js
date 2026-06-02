@@ -302,11 +302,17 @@ async function initDb() {
       last_name         TEXT DEFAULT '',
       nickname          TEXT DEFAULT '',
       public_key_jwk    TEXT DEFAULT NULL,
+      fsk_stufe         INTEGER NOT NULL DEFAULT 0,
       updated_at        TEXT NOT NULL
     )
   `);
   // Migration: public_key_jwk Spalte
   try { db.run(`ALTER TABLE user_directory ADD COLUMN public_key_jwk TEXT DEFAULT NULL`); } catch {}
+  // Aufgabe 344d: FSK-Stufe im Verzeichnis mitführen, damit die Personen-Suche
+  // (GET /directory) server-seitig nach FSK-Band trennen kann. Bei jedem
+  // Heartbeat aus user_auth (getAccountFsk) fortgeschrieben; FSK-Hochstufungen
+  // ziehen den Wert zusätzlich sofort nach (propagateFskToAccount / eudi-upgrade).
+  try { db.run(`ALTER TABLE user_directory ADD COLUMN fsk_stufe INTEGER NOT NULL DEFAULT 0`); } catch {}
   // Aufgabe 283: Voll-starker Schlüssel-Anker — das nicht-durchsuchbare Gegenstück
   // zu user_directory. Die Aregoland-ID ist nur ein 48-Bit-Fingerabdruck; eine
   // gezielte Fälschung kostet ohne Anker „nur" ~2^48 Schlüsselerzeugungen. Hier
@@ -4904,6 +4910,13 @@ function propagateFskToAccount(eudiHash, newFsk, originAregolandId) {
     const id = row[0];
     db.run(
       `UPDATE user_auth SET fsk_stufe = ? WHERE aregoland_id = ? AND fsk_stufe < ?`,
+      [newFsk, id, newFsk]
+    );
+    // Aufgabe 344d: Verzeichnis-FSK sofort mit-anheben (monoton), damit die
+    // Band-Suche eine frisch hochgestufte Person nicht bis zum nächsten
+    // Heartbeat noch auf der alten Seite der 18-Grenze zeigt.
+    db.run(
+      `UPDATE user_directory SET fsk_stufe = ? WHERE aregoland_id = ? AND fsk_stufe < ?`,
       [newFsk, id, newFsk]
     );
     if (id === originAregolandId) continue;
@@ -16337,17 +16350,22 @@ const server = createServer(async (req, res) => {
         res.end(JSON.stringify({ error: 'invalid_signature', message: 'Verzeichnis-Eintrag nicht vom Inhaber autorisiert' }));
         return;
       }
+      // Aufgabe 344d: FSK-Stufe autoritativ server-seitig bestimmen (kontoweit
+      // über getAccountFsk) und mit-fortschreiben — NIE einen vom Client
+      // gelieferten Wert übernehmen. Die Suche trennt darüber nach FSK-Band.
+      const dirFsk = getAccountFsk(aregolandId);
       db.run(
-        `INSERT INTO user_directory (aregoland_id, display_name, first_name, last_name, nickname, public_key_jwk, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?)
+        `INSERT INTO user_directory (aregoland_id, display_name, first_name, last_name, nickname, public_key_jwk, fsk_stufe, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)
          ON CONFLICT(aregoland_id) DO UPDATE SET
            display_name = excluded.display_name,
            first_name = excluded.first_name,
            last_name = excluded.last_name,
            nickname = excluded.nickname,
            public_key_jwk = COALESCE(excluded.public_key_jwk, user_directory.public_key_jwk),
+           fsk_stufe = excluded.fsk_stufe,
            updated_at = excluded.updated_at`,
-        [aregolandId, displayName ?? '', firstName ?? '', lastName ?? '', nickname ?? '', publicKeyJwk ? JSON.stringify(publicKeyJwk) : null, new Date().toISOString()]
+        [aregolandId, displayName ?? '', firstName ?? '', lastName ?? '', nickname ?? '', publicKeyJwk ? JSON.stringify(publicKeyJwk) : null, dirFsk, new Date().toISOString()]
       );
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ ok: true }));
@@ -16427,7 +16445,31 @@ const server = createServer(async (req, res) => {
     return;
   }
 
-  // ── GET /directory?q=... — Öffentliche Profile suchen ───────────────────────
+  // ── GET /directory?q=…&id=…&sig=…&ts=…[&pubkey=…] — Öffentliche Profile suchen
+  // Aufgabe 344d: FSK-Band-Trennung der Personen-Sichtbarkeit, zwei Härtungen
+  // gegenüber der früheren ANONYMEN Suche:
+  //
+  //   1) Identitäts-Nachweis Pflicht — die Suche ist nicht mehr anonym. Ohne
+  //      signierte Suchende-Identität gibt es keine Treffer (Schutz gegen
+  //      anonyme Nutzer-Enumeration). Signatur über `<id>directory-search<ts>`,
+  //      gleiche Bauart wie /whoami (280): geprüft gegen den Verzeichnis-
+  //      Schlüssel ODER — für IDs ohne Verzeichnis-Eintrag (z.B. FSK 6/12, die
+  //      nie ins Verzeichnis kommen, 344a) — gegen den selbst-zertifizierenden
+  //      mitgelieferten Public-Key.
+  //
+  //   2) FSK-Band — Treffer nur, wenn Suchende:r UND Treffer auf DERSELBEN Seite
+  //      der 18-Grenze liegen (Minderjährige 6/12/16 unter sich, Erwachsene 18
+  //      unter sich). 18 ↔ (6/12/16) ist über die Suche nie auffindbar. Die FSK
+  //      der Suchenden wird SERVER-SEITIG aus user_auth gelesen (getAccountFsk),
+  //      nie aus dem Request — sonst könnte ein Erwachsener sich als Kind
+  //      ausgeben, um Kinder zu finden. Die FSK der Treffer steht in
+  //      user_directory (bei jedem Heartbeat aus user_auth fortgeschrieben).
+  //
+  // „Außer bereits Kontakt": bestehende Kontakte finden sich NICHT über diese
+  // Entdeckungs-Suche, sondern über den Exakt-ID-Pfad /directory/public-key, der
+  // unverändert ohne Band-Filter arbeitet — wer die volle ID schon kennt (=
+  // bereits Kontakt), bleibt erreichbar. Die Band-Trennung greift damit genau
+  // dort, wo sie soll: beim Neu-Entdecken Fremder über Name/ID.
   if (req.method === 'GET' && req.url?.startsWith('/directory')) {
     try {
       const params = new URL(req.url, `http://${req.headers.host}`).searchParams;
@@ -16437,25 +16479,66 @@ const server = createServer(async (req, res) => {
         res.end(JSON.stringify({ profiles: [] }));
         return;
       }
+      // Härtung 1: Suchende-Identität ist Pflicht — keine anonyme Suche mehr.
+      const searcherId = (params.get('id') ?? '').trim();
+      const sig = params.get('sig');
+      const ts = params.get('ts');
+      if (!searcherId || !sig || !ts) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'auth_required', message: 'id, sig und ts erforderlich', profiles: [] }));
+        return;
+      }
+      // ts ist Epoch-Millisekunden (gleiche Bauart wie /whoami), nicht ISO.
+      const tsNum = Number(ts);
+      if (!Number.isFinite(tsNum) || Math.abs(Date.now() - tsNum) > 5 * 60 * 1000) {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'timestamp_expired', profiles: [] }));
+        return;
+      }
+      const searchData = searcherId + 'directory-search' + ts;
+      let searcherValid = await verifyEcdsaSignature(searcherId, sig, searchData);
+      if (!searcherValid) {
+        // IDs ohne Verzeichnis-Eintrag (Kinder/Jugendliche) — Signatur gegen den
+        // selbst-zertifizierenden Public-Key, dessen Fingerabdruck die ID ergibt.
+        const pubkeyRaw = params.get('pubkey');
+        if (pubkeyRaw) {
+          try {
+            const jwk = JSON.parse(pubkeyRaw);
+            const derived = await deriveAregolandIdFromJwk(jwk);
+            if (aregolandIdSelfCertifies(derived, searcherId)
+              && keyAllowedByAnchor(searcherId, jwk)
+              && await verifyEcdsaSignatureWithJwk(jwk, sig, searchData)) {
+              searcherValid = true;
+              setIdentityKeyAnchorIfAbsent(searcherId, jwk);
+            }
+          } catch {}
+        }
+      }
+      if (!searcherValid) {
+        res.writeHead(403, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'invalid_signature', message: 'Suche nicht vom Inhaber autorisiert', profiles: [] }));
+        return;
+      }
+      // Härtung 2: FSK-Band. Suchende-FSK autoritativ server-seitig, nie aus Request.
+      const searcherIsAdult = getAccountFsk(searcherId) >= 18;
       const like = `%${q}%`;
-      // Aufgabe 285: Kinder-/verwaltete Konten dürfen nie im öffentlichen
-      // Verzeichnis auffindbar sein (Doku 2.5.2). Die Registrierung blockt sie
-      // bereits (1186d), aber Konten, die vor diesem Riegel eingetragen wurden
-      // oder über interne Schreibpfade (Profil-Update, WS-Auth) in
-      // user_directory landen, müssen lese-seitig ausgeschlossen werden. Ein
-      // Konto gilt als Kind, sobald ein Verwalter gesetzt ist — exakt dieselbe
-      // Definition wie der Registrierungs-Riegel.
+      // Band-Bedingung direkt in SQL: Treffer-FSK auf derselben Seite der
+      // 18-Grenze wie die suchende Person. Plus der bestehende Kind-Ausschluss
+      // (285): verwaltete Konten erscheinen nie im Verzeichnis. Sich selbst
+      // entdeckt man nicht.
       const rows = db.exec(
         `SELECT aregoland_id, display_name, first_name, last_name, nickname
          FROM user_directory
          WHERE (aregoland_id LIKE ? OR display_name LIKE ? OR first_name LIKE ? OR last_name LIKE ? OR nickname LIKE ?)
+           AND ((fsk_stufe >= 18) = ?)
+           AND aregoland_id != ?
            AND aregoland_id NOT IN (
              SELECT aregoland_id FROM user_auth
              WHERE (guardian_1 IS NOT NULL AND guardian_1 != '')
                 OR (guardian_2 IS NOT NULL AND guardian_2 != '')
            )
          LIMIT 20`,
-        [like, like, like, like, like]
+        [like, like, like, like, like, searcherIsAdult ? 1 : 0, searcherId]
       );
       const profiles = (rows[0]?.values ?? []).map(r => ({
         aregolandId: r[0], displayName: r[1], firstName: r[2], lastName: r[3], nickname: r[4],
@@ -18476,6 +18559,10 @@ const server = createServer(async (req, res) => {
 
       // FSK hochstufen
       db.run(`UPDATE user_auth SET fsk_stufe = ? WHERE aregoland_id = ?`, [newFsk, aregoland_id]);
+      // Aufgabe 344d: Verzeichnis-FSK sofort mit-anheben (deckt den Single-Device-
+      // Fall ohne EUDI-Verknüpfung ab; der Mehrgeräte-Fall läuft über
+      // propagateFskToAccount unten, das dasselbe für alle Geräte tut).
+      db.run(`UPDATE user_directory SET fsk_stufe = ? WHERE aregoland_id = ? AND fsk_stufe < ?`, [newFsk, aregoland_id, newFsk]);
       // Aufgabe 36: FSK ist kontoweit — Hochstufung auf alle verknüpften Geräte
       // verteilen (DB-Zeilen anheben + Live-Push an gerade online Geräte).
       const eudiHashForFskSync = findEudiHashForAregolandId(aregoland_id);

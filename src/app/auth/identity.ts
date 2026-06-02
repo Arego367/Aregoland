@@ -101,6 +101,32 @@ export async function buildWhoamiUrl(identity: UserIdentity): Promise<string> {
 }
 
 /**
+ * Aufgabe 344d: Baut die `GET /directory`-Such-URL mit Suchende-Nachweis. Die
+ * Personen-Suche ist nicht mehr anonym: Der Server verlangt eine Signatur über
+ * `<id>directory-search<ts>` und trennt die Treffer nach FSK-Band (Suchende:r und
+ * Treffer müssen auf derselben Seite der 18-Grenze liegen — die FSK der Suchenden
+ * liest der Server selbst aus, nie aus dem Request). Der Public-Key wird
+ * mitgeschickt, weil Konten unter FSK 16 nicht im Verzeichnis stehen (344a) — der
+ * Server prüft die Signatur dann gegen die selbst-zertifizierende Aregoland-ID.
+ * Wirft, wenn das Signieren fehlschlägt (z.B. WebAuthn-Touch abgebrochen).
+ */
+export async function buildDirectorySearchUrl(
+  identity: UserIdentity,
+  query: string,
+): Promise<string> {
+  const ts = Date.now().toString();
+  const sig = await signData(getSigningKey(identity), identity.aregolandId + 'directory-search' + ts);
+  const params = new URLSearchParams({
+    q: query,
+    id: identity.aregolandId,
+    sig,
+    ts,
+    pubkey: JSON.stringify(identity.publicKeyJwk),
+  });
+  return `/directory?${params.toString()}`;
+}
+
+/**
  * Aufgabe 282: Signiert eine POST /directory-Registrierung als Inhaber der ID.
  * Der Server trägt einen Verzeichnis-Eintrag nur noch gegen diesen Nachweis ein
  * (Signatur über `<id>directory<ts>`), sonst könnte jeder für eine fremde ID

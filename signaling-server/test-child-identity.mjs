@@ -94,6 +94,23 @@ export async function signDirectory(identity, extra = {}) {
   };
 }
 
+// Aufgabe 344d: signiert eine GET /directory-Personensuche als Inhaber der ID
+// und liefert den Query-String (?q=&id=&sig=&ts=&pubkey=). Spiegelbild von
+// buildDirectorySearchUrl im Client: Signatur über `<id>directory-search<ts>`.
+export async function signDirectorySearchQuery(identity, query) {
+  const ts = Date.now().toString();
+  const data = identity.id + 'directory-search' + ts;
+  const sig = await subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, identity.priv, new TextEncoder().encode(data));
+  const params = new URLSearchParams({
+    q: query,
+    id: identity.id,
+    sig: Buffer.from(sig).toString('base64'),
+    ts,
+    pubkey: JSON.stringify(identity.jwk),
+  });
+  return `?${params.toString()}`;
+}
+
 // Aufgabe 284: Liefert den fertigen Body für POST /fsk/eudi-upgrade mit
 // gültiger Kontoinhaber-Signatur. Spiegelbild des Clients (FskTab.tsx).
 export async function signEudiUpgrade(identity, verifiedAge) {
