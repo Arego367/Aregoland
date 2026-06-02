@@ -22,7 +22,7 @@ import { loadTemplatesForSpace, replaceTemplates as replaceTaskTemplates } from 
 import { getEntriesBySpace as getTimetableEntriesBySpace, replaceTimetableForSpace } from "@/app/lib/timetable";
 import { getHolidaysBySpace, getConfigsBySpace, replaceHolidaysForSpace, replaceConfigsForSpace } from "@/app/lib/school-schedule";
 import { notifyCancellation } from "@/app/lib/reminder-scheduler";
-import { buildSyncPayload, mergeSpacePosts, mergeSpaceMembers, canSeeContent, DEFAULT_INACTIVITY_SUCCESSION_DAYS } from "@/app/lib/spaces-domain";
+import { buildSyncPayload, mergeSpacePosts, mergeSpaceMembers, canSeeContent, DEFAULT_INACTIVITY_SUCCESSION_DAYS, ALL_FEATURES_ON, normalizeFeatures } from "@/app/lib/spaces-domain";
 import { handleBookingRelay } from "@/app/lib/booking-sync";
 import { SpaceVersionStore } from "@/app/lib/gossip";
 import { notifySpacesChanged } from "@/app/lib/spaces-events";
@@ -826,11 +826,9 @@ export function useInboxListener(args: InboxListenerArgs) {
                   // Aufgabe 1170a: Beitrittsanfrage angenommen — bis der erste
                   // Sync-Payload vom Gründer kommt, sieht der neue Joiner alle
                   // Features (keine Regression). LWW-Sync überschreibt später.
-                  features: {
-                    channels: true, rooms: true, tasks: true, events: true,
-                    news: true, timetable: true, absence: true, customRoles: true,
-                    fsk: true, publicVisibility: true, identityRule: true,
-                  },
+                  // 235b: ALL_FEATURES_ON statt ausgeschriebenem Literal, damit ein
+                  // neues Feature nicht still aus der Reihe fällt.
+                  features: { ...ALL_FEATURES_ON },
                 };
                 existing.push(newSpace);
                 localStorage.setItem(SPACES_KEY, JSON.stringify(existing));
@@ -995,11 +993,11 @@ export function useInboxListener(args: InboxListenerArgs) {
               tags: msg.tags ?? [],
               visibility: msg.visibility ?? 'private',
               createdAt: existing[idx]?.createdAt ?? new Date().toISOString(),
-              features: msg.features ?? existing[idx]?.features ?? {
-                channels: true, rooms: true, tasks: true, events: true,
-                news: true, timetable: true, absence: true, customRoles: true,
-                fsk: true, publicVisibility: true, identityRule: true,
-              },
+              // 235b: Eingehendes Feature-Set wie loadSpaces normalisieren —
+              // unvollständige/alte Objekte (z.B. subrooms statt rooms) werden
+              // aufgefüllt statt roh übernommen, sonst kann der rooms-Schalter
+              // für einen Render-Durchlauf falsch stehen.
+              features: normalizeFeatures(msg.features ?? existing[idx]?.features, ALL_FEATURES_ON),
               reports: (() => {
                 const local: any[] = existing[idx]?.reports ?? [];
                 const remote: any[] = msg.reports ?? [];
