@@ -47,7 +47,10 @@ export interface ContentSource {
   listShows(query?: string): WorldShow[];
   /** Inhalts-Feed nach Filter-Konfiguration. */
   fetchFeed(filter: WorldFilter): Promise<WorldContentItem[]>;
-  /** Einzel-Item nach ID. */
+  /**
+   * Einzel-Item nach ID. Wendet die Konto-FSK-Obergrenze hart an — ein
+   * über-FSK-Item gibt `null` zurück, auch wenn die ID bekannt ist.
+   */
   fetchItem(itemId: string): Promise<WorldContentItem | null>;
 }
 
@@ -104,7 +107,14 @@ class ArdZdfMockSource implements ContentSource {
   }
 
   async fetchItem(itemId: string): Promise<WorldContentItem | null> {
-    return WORLD_MOCK_ITEMS.find((i) => i.id === itemId) ?? null;
+    const item = WORLD_MOCK_ITEMS.find((i) => i.id === itemId) ?? null;
+    if (item === null) return null;
+    // Harte Kinderschutz-Schranke im Adapter selbst — nicht erst in der Ansicht.
+    // Ohne Filter gilt der Konto-FSK als Obergrenze (wie effectiveFskCap ohne
+    // Override): über-FSK-Item → null, egal wer die ID kennt.
+    const fskCap: FskLevel = loadFsk()?.level ?? 0;
+    if (item.fsk > fskCap) return null;
+    return item;
   }
 }
 
