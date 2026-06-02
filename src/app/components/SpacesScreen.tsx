@@ -2317,13 +2317,27 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   const handleOpenReportTarget = (report: SpaceReport) => {
     if (!selectedSpace) return;
     if (report.type === "message" && report.channelId) {
-      const channel = (selectedSpace.channels ?? []).find(c => c.id === report.channelId);
-      if (channel) {
+      const houseChannel = (selectedSpace.channels ?? []).find(c => c.id === report.channelId);
+      if (houseChannel) {
         setActiveTab("chats");
+        setOpenRoom(null);
         setSpaceChatHighlightId(report.targetId);
         // handleOpenChannel ist später im File definiert; hier reicht der
         // pending-Open-Mechanismus aus dem deepLink-Pfad.
-        setPendingChannelOpenId(channel.id);
+        setPendingChannelOpenId(houseChannel.id);
+        return;
+      }
+      // 238c: Raum-Kanal-Nachrichten. Der gemeldete Kanal liegt nicht auf
+      // Haus-Ebene, sondern in einem Raum (space.rooms[].channels). Den Raum
+      // öffnen, damit der pending-Open-Mechanismus den Kanal-Chat anzeigt und
+      // die Zurück-Navigation im Raum-Kontext bleibt.
+      const room = (selectedSpace.rooms ?? []).find(r => (r.channels ?? []).some(c => c.id === report.channelId));
+      if (room) {
+        setActiveTab("chats");
+        setRoomSubTab("chats");
+        setOpenRoom(room);
+        setSpaceChatHighlightId(report.targetId);
+        setPendingChannelOpenId(report.channelId);
       }
     } else if (report.type === "member") {
       // Sprung in den Mitglieder-Tab. Eigenes Mitglieds-Detail-Aufklappen
@@ -3394,7 +3408,15 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   // `connectToChannel`). Wir consumen die Pending-ID einmalig.
   useEffect(() => {
     if (!pendingChannelOpenId || !selectedSpace) return;
-    const channel = selectedSpace.channels.find(ch => ch.id === pendingChannelOpenId);
+    // 238c: Kanal sowohl auf Haus-Ebene als auch in den Räumen suchen, damit
+    // der Sprung-Link aus der Meldungs-Inbox auch Raum-Kanal-Nachrichten öffnet.
+    let channel = selectedSpace.channels.find(ch => ch.id === pendingChannelOpenId) ?? null;
+    if (!channel) {
+      for (const room of selectedSpace.rooms ?? []) {
+        const roomChannel = (room.channels ?? []).find(ch => ch.id === pendingChannelOpenId);
+        if (roomChannel) { channel = roomChannel; break; }
+      }
+    }
     if (!channel) {
       setPendingChannelOpenId(null);
       return;
