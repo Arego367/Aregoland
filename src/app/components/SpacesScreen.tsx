@@ -223,7 +223,19 @@ const BOOKING_REQUEST_STATUS_META: Record<BookingRequestStatus, { tone: string; 
 export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOpenSettings, onOpenHelp, onShowToast, deepLink, onDeepLinkConsumed, onOpenTaskDiscussion }: SpacesScreenProps) {
   const { t } = useTranslation();
   const identity = useMemo(() => loadIdentity(), []);
-  const userFsk = useMemo(() => loadFsk(), []);
+  // 223b: FSK live halten — saveFsk feuert `aregoland-fsk-updated`. Sonst bleiben
+  // Erstellen-Gate (canCreateSpace) und Raum-FSK-Filter (passesFsk) auf dem
+  // Mount-Wert hängen, bis die Ansicht neu lädt.
+  const [userFsk, setUserFsk] = useState(() => loadFsk());
+  useEffect(() => {
+    const refreshFsk = () => setUserFsk(loadFsk());
+    window.addEventListener("storage", refreshFsk);
+    window.addEventListener("aregoland-fsk-updated", refreshFsk);
+    return () => {
+      window.removeEventListener("storage", refreshFsk);
+      window.removeEventListener("aregoland-fsk-updated", refreshFsk);
+    };
+  }, []);
   const [spaces, setSpaces] = useState<Space[]>(() => {
     const userSpaces = loadSpaces().filter(s => s.id !== AREGOLAND_OFFICIAL_ID);
     const all = [AREGOLAND_OFFICIAL_SPACE, ...userSpaces];
@@ -3105,7 +3117,10 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
             description: p.description ?? "",
             template: p.template ?? existing?.template ?? "community",
             color: p.color ?? existing?.color ?? "from-purple-600 to-fuchsia-500",
-            identityRule: p.identityRule ?? "nickname",
+            // 223b: Strengsten Standard wahren — fehlt das Feld im Sync, lokalen
+            // (strengeren) Wert behalten, Notwert "nickname_only" statt "nickname"
+            // (sonst Klarnamen-Leck bei Mitgliedern ohne useNickname).
+            identityRule: p.identityRule ?? existing?.identityRule ?? "nickname_only",
             founderId: p.founderId ?? "",
             // 216b: Mitglieder mergen statt komplett ersetzen — sonst löscht ein
             // ankommender Sync den eigenen Spitzname/Schalter (6.42).
@@ -7827,13 +7842,18 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                           <Shield size={14} className="text-orange-400 shrink-0 mt-0.5"  aria-hidden="true" />
                           <p className="text-xs text-orange-300/90 leading-relaxed">{t('spaces.displayNameLockExplanation')}</p>
                         </div>
-                        <button
-                          onClick={() => { if (!settingsOpen["spaceFsk"]) toggleSection("spaceFsk"); }}
-                          className="text-[11px] font-medium text-orange-300 hover:text-orange-200 underline"
-                          aria-label={t('spaces.displayNameLockGoToRequest')}
-                        >
-                          {t('spaces.displayNameLockGoToRequest')} →
-                        </button>
+                        {/* 223b: Sprung-Link nur für Gründer — die Ziel-Sektion
+                            spaceFsk ist visible={myRole === "founder"}. Sonst
+                            klappt der Link für Admins nichts auf (toter Link). */}
+                        {myRole === "founder" && (
+                          <button
+                            onClick={() => { if (!settingsOpen["spaceFsk"]) toggleSection("spaceFsk"); }}
+                            className="text-[11px] font-medium text-orange-300 hover:text-orange-200 underline"
+                            aria-label={t('spaces.displayNameLockGoToRequest')}
+                          >
+                            {t('spaces.displayNameLockGoToRequest')} →
+                          </button>
+                        )}
                       </div>
                       <div className="space-y-1.5">
                         {([
