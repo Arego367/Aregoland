@@ -313,7 +313,12 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   const saveTileOrder = (spaceId: string, order: TileId[]) => {
     localStorage.setItem(`aregoland_space_tiles_${spaceId}`, JSON.stringify(order));
   };
-  const [tileOrder, setTileOrder] = useState<TileId[]>([]);
+  // 195b: Kachel-Reihenfolge wird pro Raum frisch aus localStorage gelesen
+  // (loadTileOrder im Render), NICHT in geteiltem State gehalten. Sonst würde
+  // die im ersten geöffneten Raum geladene Reihenfolge allen weiteren Räumen
+  // aufgedrückt. Diese State-Variable triggert nur den Re-Render nach einem
+  // Drag — der Wert selbst wird nicht gelesen.
+  const [, setTileGridVersion] = useState(0);
 
   // Settings tag picker
   const [showSettingsTagPicker, setShowSettingsTagPicker] = useState(false);
@@ -5319,9 +5324,9 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
             })()}
 
             {activeTab === "overview" && !spacePayMemberBlocked && (() => {
-              // Kachel-Grid Daten
-              const allTiles = tileOrder.length ? tileOrder : loadTileOrder(selectedSpace.id);
-              if (!tileOrder.length) setTileOrder(allTiles);
+              // Kachel-Grid Daten — 195b: pro Raum frisch laden (enthält immer
+              // alle Default-Kacheln, auch die hier weggefilterten).
+              const allTiles = loadTileOrder(selectedSpace.id);
 
               const myRole = selectedSpace.members.find(m => m.aregolandId === identity?.aregolandId)?.role ?? "guest";
               const isFounderOrAdmin = myRole === "founder" || myRole === "admin";
@@ -5621,9 +5626,16 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                       if (over && active.id !== over.id) {
                         const oldIndex = tiles.indexOf(active.id as TileId);
                         const newIndex = tiles.indexOf(over.id as TileId);
-                        const newOrder = arrayMove(tiles, oldIndex, newIndex);
-                        setTileOrder(newOrder);
+                        const newFilteredOrder = arrayMove(tiles, oldIndex, newIndex);
+                        // 195b: nur die sichtbaren Kacheln wurden umsortiert. Die
+                        // neue Reihenfolge zurück in die volle (ungefilterte) Liste
+                        // mischen — weggefilterte Kacheln behalten ihre Slots, sonst
+                        // gingen sie beim Speichern verloren.
+                        const visible = new Set(tiles);
+                        let vi = 0;
+                        const newOrder = allTiles.map(tk => visible.has(tk) ? newFilteredOrder[vi++] : tk);
                         saveTileOrder(selectedSpace.id, newOrder);
+                        setTileGridVersion(v => v + 1);
                       }
                     }}
                   >
