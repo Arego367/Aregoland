@@ -1526,13 +1526,19 @@ export default function CalendarScreen({
     return out;
   }, [activeSlotPicker, events, spaceEvents, subscriptions, subscribedEvents, layers]);
 
-  // 172e — eingehende Anfragen, die meine Aktion brauchen: offene (`pending`)
-  // plus offene Gegenvorschläge der Gegenseite (`countered` & counterFromMe===false).
-  const slotInboxActionCount = useMemo(
-    () => slotRequests.filter(
-      (r) => r.status === 'pending' || (r.status === 'countered' && r.counterFromMe === false),
-    ).length,
-    [slotRequests],
+  // 172e/172g — Anfragen, die meine Aktion brauchen, auf beiden Seiten:
+  // Inbox: offene (`pending`) plus offene Gegenvorschläge der Gegenseite.
+  // Outbox: eingehende Gegenvorschläge (`countered` & counterFromMe===false) —
+  // der Empfänger hat gekontert, der Steller ist am Zug (Ping-Pong, 172g).
+  const slotActionCount = useMemo(
+    () =>
+      slotRequests.filter(
+        (r) => r.status === 'pending' || (r.status === 'countered' && r.counterFromMe === false),
+      ).length +
+      slotOutbox.filter(
+        (o) => o.status === 'countered' && o.counterFromMe === false,
+      ).length,
+    [slotRequests, slotOutbox],
   );
 
   // ── Konflikt-Management (Welle D / 1080b) ──────────────────────────────────
@@ -2308,7 +2314,7 @@ export default function CalendarScreen({
           label: t('common.search'),
         }}
         rightExtra={<>
-          {slotInboxActionCount > 0 && (
+          {slotActionCount > 0 && (
             <button
               onClick={() => setShowSlotRequestManager(true)}
               className="relative w-11 h-11 rounded-full flex items-center justify-center text-amber-400 hover:bg-amber-500/10 transition-all focus-visible:ring-2 focus-visible:ring-blue-500"
@@ -2317,7 +2323,7 @@ export default function CalendarScreen({
             >
               <Inbox size={20} />
               <span className="absolute -top-1 -end-1 min-w-[18px] h-[18px] bg-amber-500 text-white text-[10px] font-bold rounded-full flex items-center justify-center px-1">
-                {slotInboxActionCount}
+                {slotActionCount}
               </span>
             </button>
           )}
