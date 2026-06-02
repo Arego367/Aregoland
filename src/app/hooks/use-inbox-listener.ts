@@ -19,7 +19,7 @@ import {
 import { isTauri as isAregolandDesktop, installDesktopRelayHandler } from "@/app/lib/tauri-bridge";
 import { fetchFounderDeletionStatus, removePendingRequest, respondJoinRequest, sendSpaceSync, type SpaceSyncPayload } from "@/app/lib/spaces-api";
 import { loadTemplatesForSpace, replaceTemplates as replaceTaskTemplates } from "@/app/lib/room-task-templates";
-import { buildSyncPayload, DEFAULT_INACTIVITY_SUCCESSION_DAYS } from "@/app/lib/spaces-domain";
+import { buildSyncPayload, mergeSpacePosts, canSeeContent, DEFAULT_INACTIVITY_SUCCESSION_DAYS } from "@/app/lib/spaces-domain";
 import { handleBookingRelay } from "@/app/lib/booking-sync";
 import { SpaceVersionStore } from "@/app/lib/gossip";
 import { notifySpacesChanged } from "@/app/lib/spaces-events";
@@ -880,6 +880,9 @@ export function useInboxListener(args: InboxListenerArgs) {
                 members: (space.members ?? []).map((m: any) => ({ aregolandId: m.aregolandId, displayName: m.displayName, role: m.role, joinedAt: m.joinedAt })),
                 channels: (space.channels ?? []).map((ch: any) => ({ id: ch.id, spaceId: ch.spaceId, name: ch.name, isGlobal: ch.isGlobal, readRoles: ch.readRoles, writeRoles: ch.writeRoles, membersVisible: ch.membersVisible, createdAt: ch.createdAt })),
                 customRoles: space.customRoles ?? [],
+                // Aufgabe 213b: Posts mit-syncen (Antwort auf space_sync_request),
+                // sonst sieht das anfragende Mitglied nur selbst erstellte Beiträge.
+                posts: space.posts ?? [],
                 // TODO: Kompat-Pfad entfernen wenn a4 durch — alte Datensätze haben noch `subrooms`.
                 // Aufgabe 1195b: parentRoomId für rekursive Verschachtelung mit übertragen.
                 // Aufgabe 1196b: orgVisibility mit-syncen, fehlend → Default
@@ -952,7 +955,9 @@ export function useInboxListener(args: InboxListenerArgs) {
               identityRule: msg.identityRule ?? 'nickname',
               founderId: msg.founderId ?? '',
               members: msg.members ?? existing[idx]?.members ?? [],
-              posts: existing[idx]?.posts ?? [],
+              // Aufgabe 213b: Eingehende Posts mit den lokalen vereinigen statt
+              // zu verwerfen — vorher gingen alle fremden Beiträge verloren.
+              posts: mergeSpacePosts(existing[idx]?.posts, (msg as any).posts),
               channels: msg.channels ?? existing[idx]?.channels ?? [],
               rooms: (() => {
                 const local: any[] = (existing[idx]?.rooms ?? existing[idx]?.subrooms) ?? [];
@@ -1050,6 +1055,34 @@ export function useInboxListener(args: InboxListenerArgs) {
                   ? `Neue Meldung in ${title}`
                   : `${myInboxNew.length} neue Meldungen in ${title}`;
                 new Notification(title, { body, tag: `space-report-${mergedSpace.id}` });
+              }
+            } catch { /* ignore */ }
+
+            // Aufgabe 213b (Zusatz): Neue Event-Posts, die per Voll-Sync
+            // ankommen, lösen jetzt auch auf dem Empfänger-Gerät eine
+            // Browser-Notification aus — vorher feuerte sie nur auf dem
+            // erstellenden Gerät, fremde Mitglieder wurden nie benachrichtigt.
+            // Nur wenn der Raum schon bekannt war (idx >= 0), sonst würde ein
+            // frischer Beitritt für jeden Bestands-Termin spammen. Eigene Posts,
+            // vergangene Termine und für die eigene Rolle unsichtbare Posts
+            // werden übersprungen.
+            try {
+              if (idx >= 0 && Array.isArray((msg as any).posts) && identity?.aregolandId) {
+                const oldPostIds = new Set<string>((existing[idx]?.posts ?? []).map((p: any) => p.id));
+                const myRole = (mergedSpace.members ?? []).find((m: any) => m.aregolandId === identity.aregolandId)?.role;
+                const todayIso = new Date().toISOString().slice(0, 10);
+                const newEventPosts = ((msg as any).posts as any[]).filter(p =>
+                  p.badge === 'event'
+                  && !oldPostIds.has(p.id)
+                  && p.authorId !== identity.aregolandId
+                  && (!p.eventDate || p.eventDate >= todayIso)
+                  && canSeeContent(myRole, p));
+                if (newEventPosts.length > 0 && typeof Notification !== 'undefined' && Notification.permission === 'granted') {
+                  const title = mergedSpace.name || 'Aregoland';
+                  for (const p of newEventPosts) {
+                    new Notification(title, { body: `Neuer Termin: ${p.title}`, tag: `aregoland-event-${p.id}` });
+                  }
+                }
               }
             } catch { /* ignore */ }
             if (idx >= 0) {

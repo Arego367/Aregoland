@@ -462,6 +462,12 @@ export interface SpaceSyncPayload {
   members: { aregolandId: string; displayName: string; role: string; joinedAt?: string; is_child?: boolean }[];
   channels: unknown[];
   customRoles: unknown[];
+  // Aufgabe 213b: News-/Ankündigungs-/Event-Posts eines Raums (`space.posts`).
+  // Vorher fehlte dieses Feld komplett — Posts wurden nie zwischen Mitgliedern
+  // verteilt (jedes Mitglied sah nur selbst erstellte). Merge beim Empfänger:
+  // Union per `post.id` mit Vereinigung der Sammel-Felder (upvotes, comments,
+  // rsvp), siehe `mergeSpacePosts` in `spaces-domain.ts`.
+  posts?: import('./spaces-domain').SpacePost[];
   tags: string[];
   visibility: string;
   // Aufgabe 1195b: `parentRoomId` optional — verschachtelte Raum-Hierarchie.

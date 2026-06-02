@@ -554,6 +554,41 @@ export function markReportSeen(reportId: string) {
   localStorage.setItem(REPORT_SEEN_KEY, JSON.stringify(map));
 }
 
+/**
+ * Aufgabe 213b: Merge eingehender Posts in die lokale Post-Liste beim
+ * Voll-Sync. Union per `post.id` — wie bei `rooms`/`reports`, damit weder die
+ * eigenen noch die fremden Beiträge verloren gehen:
+ *  - Posts nur einer Seite bleiben erhalten.
+ *  - Bei gemeinsamer id gewinnt der eingehende Stand für Inhalt/`pinned`
+ *    (der Voll-Sync wird nur übernommen, wenn er per Space-LWW als neuer gilt),
+ *    aber die additiven Sammel-Felder werden vereinigt: `upvotes` (Set),
+ *    `comments` (Union per id, nach `createdAt` sortiert), `rsvp` (Map-Merge,
+ *    eingehender Wert gewinnt pro Schlüssel). So gehen lokal hinzugefügte
+ *    Stimmen/Kommentare/Zusagen nicht verloren.
+ * Tombstones (gelöschte Posts) propagieren NICHT — gleiche Einschränkung wie
+ * beim `rooms`-Merge; ein anderswo gelöschter Post kann re-erscheinen.
+ * Ergebnis ist nach `createdAt` absteigend sortiert (neueste zuerst, wie die UI
+ * sie beim Erstellen voranstellt) — deterministische Reihenfolge über Geräte.
+ */
+export function mergeSpacePosts(local: SpacePost[] | undefined, remote: SpacePost[] | undefined): SpacePost[] {
+  const localPosts = local ?? [];
+  if (!remote || remote.length === 0) return localPosts;
+  const byId = new Map<string, SpacePost>();
+  for (const p of localPosts) byId.set(p.id, p);
+  for (const r of remote) {
+    const l = byId.get(r.id);
+    if (!l) { byId.set(r.id, r); continue; }
+    const upvotes = Array.from(new Set([...(l.upvotes ?? []), ...(r.upvotes ?? [])]));
+    const commentsById = new Map<string, SpaceComment>();
+    for (const c of l.comments ?? []) commentsById.set(c.id, c);
+    for (const c of r.comments ?? []) if (!commentsById.has(c.id)) commentsById.set(c.id, c);
+    const comments = Array.from(commentsById.values()).sort((a, b) => (a.createdAt ?? "").localeCompare(b.createdAt ?? ""));
+    const rsvp = (l.rsvp || r.rsvp) ? { ...(l.rsvp ?? {}), ...(r.rsvp ?? {}) } : undefined;
+    byId.set(r.id, { ...r, upvotes, comments, ...(rsvp ? { rsvp } : {}) });
+  }
+  return Array.from(byId.values()).sort((a, b) => (b.createdAt ?? "").localeCompare(a.createdAt ?? ""));
+}
+
 export function buildSyncPayload(space: Space): SpaceSyncPayload {
   const appearance = loadAppearance(space.id);
   const customEmojis = loadCustomEmojis(space.id).map(e => ({
@@ -575,6 +610,10 @@ export function buildSyncPayload(space: Space): SpaceSyncPayload {
     members: space.members.map(m => ({ aregolandId: m.aregolandId, displayName: m.displayName, role: m.role, joinedAt: m.joinedAt })),
     channels: space.channels.map(ch => ({ id: ch.id, spaceId: ch.spaceId, name: ch.name, isGlobal: ch.isGlobal, readRoles: ch.readRoles, writeRoles: ch.writeRoles, membersVisible: ch.membersVisible, public: ch.public, createdAt: ch.createdAt })),
     customRoles: space.customRoles,
+    // Aufgabe 213b: Posts (News/Ankündigungen/Events) mit-syncen, sonst sieht
+    // jedes Mitglied nur selbst erstellte Beiträge. Merge beim Empfänger via
+    // `mergeSpacePosts` (Union per id, Sammel-Felder vereinigt).
+    posts: space.posts ?? [],
     rooms: (space.rooms ?? []).map(sr => ({ id: sr.id, spaceId: sr.spaceId, name: sr.name, creatorId: sr.creatorId, moderatorId: sr.moderatorId, memberIds: sr.memberIds, channels: sr.channels.map(ch => ({ id: ch.id, spaceId: ch.spaceId, name: ch.name, isGlobal: ch.isGlobal, readRoles: ch.readRoles, writeRoles: ch.writeRoles, membersVisible: ch.membersVisible, public: ch.public, excludedMemberIds: ch.excludedMemberIds, createdAt: ch.createdAt })), createdAt: sr.createdAt })),
     tags: space.tags ?? [],
     visibility: space.visibility,

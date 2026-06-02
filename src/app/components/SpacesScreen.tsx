@@ -157,6 +157,7 @@ import {
   isReportSeen,
   markReportSeen,
   buildSyncPayload,
+  mergeSpacePosts,
   memberDisplayName,
   applyOrder,
   saveOrder,
@@ -3103,7 +3104,9 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
             identityRule: p.identityRule ?? "nickname",
             founderId: p.founderId ?? "",
             members: p.members ?? existing?.members ?? [],
-            posts: existing?.posts ?? [],
+            // Aufgabe 213b: Posts aus dem Meta-WS-Sync mit-übernehmen (Union),
+            // statt nur die lokalen zu behalten.
+            posts: mergeSpacePosts(existing?.posts, p.posts),
             channels: p.channels ?? existing?.channels ?? [],
             rooms: existing?.rooms ?? [],
             customRoles: p.customRoles ?? [],
