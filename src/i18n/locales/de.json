@@ -3541,7 +3541,7 @@
     "memberStatusUpdated": "Aktualisiert {{date}}",
     "memberDoneAt": "Erledigt am {{date}}",
     "editorMultiTap": "Mehrfach pro Tag möglich?",
-    "editorMultiTapHint": "Jeder Tap zählt +1 (Habit-Tracker-Stil). Aus = klassischer Haken.",
+    "editorMultiTapHint": "An: erledigte Aufgabe bekommt eine grüne Zähler-Pille — Tippen zählt +1, langes Drücken −1. Das Häkchen selbst hakt ab und wieder ab. Aus: klassischer Haken.",
     "editorTrigger": "Hängt ab von …",
     "editorTriggerSourceNone": "Keine Abhängigkeit",
     "editorTriggerModeCount": "nach X-mal Erledigung",

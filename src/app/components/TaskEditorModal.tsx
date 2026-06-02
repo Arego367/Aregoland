@@ -226,9 +226,10 @@ export default function TaskEditorModal({
   const initialRecur = recurrenceToState(initial?.recurrence);
   const [recurFreq, setRecurFreq] = useState<RecurFreq>(initialRecur.freq);
   const [recurInterval, setRecurInterval] = useState<number>(initialRecur.interval);
-  // Multi-Tap-Schalter (1155b). Default für recurrente Aufgaben = an, sonst undefined.
+  // Multi-Tap-Schalter (1155b). Default seit 1161d = aus — Opt-in, jeder muss es
+  // bei einer wiederkehrenden Aufgabe ausdrücklich einschalten.
   const [allowMultiTap, setAllowMultiTap] = useState<boolean>(
-    initial?.allowMultiTap ?? true,
+    initial?.allowMultiTap ?? false,
   );
   // Trigger-Picker-State (1155b).
   const [trigger, setTrigger] = useState<TriggerState>(() =>

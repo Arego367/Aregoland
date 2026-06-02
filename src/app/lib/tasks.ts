@@ -460,6 +460,35 @@ export function unmarkTaskOccurrence(masterId: string, date: string): Task | und
   return buildOccurrence(next, date);
 }
 
+/**
+ * Setzt ein Vorkommen komplett auf offen zurück — der `completedDates`-Eintrag
+ * wird unabhängig vom Zähler-Stand entfernt (im Gegensatz zu `unmarkTaskOccurrence`,
+ * das nur -1 macht). Gebraucht vom Multi-Tap-Häkchen (1161d / Variante B): ein Tap
+ * auf das grüne Häkchen wählt das Vorkommen wieder ab, egal ob der Zähler 1 oder 5
+ * ist — die -1-Korrektur bleibt der Long-Press auf der Counter-Pille vorbehalten.
+ */
+export function clearTaskOccurrence(masterId: string, date: string): Task | undefined {
+  const all = loadTasks();
+  const idx = all.findIndex((t) => t.id === masterId);
+  if (idx < 0) return undefined;
+  const master = all[idx];
+  const completed = { ...(master.completedDates ?? {}) };
+  delete completed[date];
+  const snoozed = { ...(master.snoozedDates ?? {}) };
+  delete snoozed[date];
+  const next: Task = {
+    ...master,
+    completedDates: Object.keys(completed).length > 0 ? completed : undefined,
+    snoozedDates: Object.keys(snoozed).length > 0 ? snoozed : undefined,
+    updatedAt: nowIso(),
+  };
+  all[idx] = next;
+  saveTasks(all);
+  broadcastTaskUpsert(next, 'update');
+  reconcileTaskScheduling(next, next.id);
+  return buildOccurrence(next, date);
+}
+
 /** Verschiebt ein einzelnes Vorkommen in den Snooze-Zustand. */
 export function snoozeTaskOccurrence(masterId: string, date: string, until: string): Task | undefined {
   const all = loadTasks();

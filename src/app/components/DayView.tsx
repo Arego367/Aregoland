@@ -59,6 +59,7 @@ import {
   removeTask,
   markTaskDone,
   unmarkTaskDone,
+  clearTaskOccurrence,
   snoozeTask,
   loadTaskLists,
   updateTaskList,
@@ -586,7 +587,9 @@ export default function DayView({
       : 'open';
     const effective = isRecOcc ? occStatus : currentStatus;
     const nextStatus: TaskStatus = effective === 'done' ? 'open' : 'done';
-    const multiTap = !!master.recurrence && master.allowMultiTap !== false;
+    // Multi-Tap ist seit 1161d Opt-in (Default aus): nur aktiv, wenn der Nutzer
+    // `allowMultiTap` ausdrücklich eingeschaltet hat.
+    const multiTap = !!master.recurrence && master.allowMultiTap === true;
 
     if (isInvitedTask(master) && myAregolandId) {
       const updated = setLocalMemberStatus(taskId, myAregolandId, myName, nextStatus);
@@ -595,8 +598,15 @@ export default function DayView({
         if (master.listId) broadcastListItemStatus(master, nextStatus);
       }
     } else if (multiTap) {
-      // Multi-Tap-Pfad: jeder Tap +1. Long-Press auf Counter-Pille macht -1.
-      markTaskDone(taskId);
+      // Multi-Tap-Pfad (Variante B, 1161d): das Häkchen togglet. Ist das Vorkommen
+      // schon erledigt (Zähler ≥ 1), wählt ein Tap es komplett wieder ab (Zähler 0);
+      // sonst markiert er +1. Weiter hochzählen läuft über die Counter-Pille (+1),
+      // -1-Korrektur über deren Long-Press.
+      if (effective === 'done') {
+        clearTaskOccurrence(masterId, occ ? occ.date : todayIsoStr);
+      } else {
+        markTaskDone(taskId);
+      }
     } else if (effective === 'done') {
       updateTask(taskId, { status: 'open', snoozedUntil: undefined });
     } else {
@@ -1700,8 +1710,8 @@ function effectiveStatus(item: Task, myAregolandId: string): TaskStatus {
  * Eine Item-Reihe innerhalb einer Container-Bubble — deckt Top-Level-Items,
  * Sub-Aufgaben (nested) und Recurrence-Vorkommen ab. Long-Press auf der Reihe
  * öffnet das Snooze-Menü. Multi-Tap-Counter-Pille rechts neben der Checkbox
- * erscheint, wenn `completedDates[day] > 1` — Tap auf die Pille = +1, Long-Press
- * auf die Pille = -1 (Counter-Korrektur, 1155c).
+ * erscheint, wenn `completedDates[day] > 0` — Tap auf die Pille = +1, Long-Press
+ * auf die Pille = -1 (Counter-Korrektur, 1155c; ab Zähler 1 seit 1161d).
  */
 function ItemRow({
   item,
@@ -1755,9 +1765,12 @@ function ItemRow({
   const isSnoozed = (isInvited ? ownStatus : item.status) === "snoozed";
   const isRecurrenceInstance = !!occ;
   const hasReminder = !!master.reminder;
-  const allowMultiTap = !!master.recurrence && master.allowMultiTap !== false && !isInvited;
+  // Multi-Tap seit 1161d Opt-in (Default aus) — nur bei ausdrücklich gesetztem Flag.
+  const allowMultiTap = !!master.recurrence && master.allowMultiTap === true && !isInvited;
   const completedCount = master.completedDates?.[day] ?? 0;
-  const showCounterPill = allowMultiTap && completedCount > 1;
+  // Pille schon ab Zähler 1: das Häkchen togglet (Variante B), Hochzählen läuft
+  // über die Pille — also muss sie erscheinen, sobald das Vorkommen erledigt ist.
+  const showCounterPill = allowMultiTap && completedCount > 0;
   const becameVisibleDate = getTaskBecameVisibleDate(master, allTasks);
   const isNew = !!master.dependsOn && becameVisibleDate === todayIso && day === todayIso;
 
@@ -1881,7 +1894,8 @@ function ItemRow({
 
 /**
  * Multi-Tap-Counter-Pille (1155c) — Tap = +1, Long-Press = -1 (Counter-Korrektur).
- * Wird neben der Checkbox gerendert, wenn `completedDates[day] > 1`.
+ * Wird neben der Checkbox gerendert, wenn `completedDates[day] > 0` (1161d: ab
+ * Zähler 1, weil das Häkchen togglet und das Hochzählen über die Pille läuft).
  */
 function MultiTapCounter({
   count,
