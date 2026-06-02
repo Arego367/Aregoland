@@ -35,6 +35,18 @@ async function getSW(): Promise<ServiceWorker | null> {
   return reg.active;
 }
 
+/**
+ * 350b: Signalisiert dem Push-Routing (usePushRouting), dass sich die im Service
+ * Worker geplanten Erinnerungen geändert haben → es synchronisiert die
+ * Feuer-Zeitpunkte (debounced) mit dem Server, damit echter Push bei
+ * geschlossener App feuert. Jede Schedule-/Cancel-Mutation ruft das auf; der
+ * Listener bündelt Stoß-Aufrufe (z.B. rescheduleAll*) zu einem Sync.
+ */
+function dispatchRemindersChanged(): void {
+  if (typeof window === "undefined") return;
+  try { window.dispatchEvent(new Event("aregoland:reminders-changed")); } catch { /* egal */ }
+}
+
 /** Wie viele Tage voraus Reminder einer Termin-Serie geschedult werden. */
 const EVENT_REMINDER_HORIZON_DAYS = 60;
 
@@ -56,6 +68,7 @@ const ALLDAY_REMINDER_ANCHOR_HOUR = 9;
  * und Index abgeleitet, ein Re-Schedule überschreibt denselben Eintrag.
  */
 export async function scheduleReminder(ev: CalendarEvent): Promise<void> {
+  dispatchRemindersChanged(); // 350b: Server-Schedule (echter Push) nachziehen
   // Collect all reminder entries: prefer new reminders array, fallback to legacy single
   const reminders: EventReminder[] =
     ev.reminders && ev.reminders.length > 0
@@ -124,6 +137,7 @@ export async function scheduleReminder(ev: CalendarEvent): Promise<void> {
 
 /** Cancel all scheduled reminders for an event (including multi-reminder and per-occurrence variants) */
 export async function cancelReminder(eventId: string): Promise<void> {
+  dispatchRemindersChanged(); // 350b: Server-Schedule (echter Push) nachziehen
   const sw = await getSW();
   if (!sw) return;
   // Legacy single reminder (bare id) + jede Unter-ID (`:r<i>` und `:<date>:r<i>`)
@@ -168,6 +182,7 @@ export async function scheduleSlotReminder(
   const fireAt = new Date(slot.startTime).getTime() - slotReminderOffsetMs(offset);
   if (fireAt <= Date.now()) return;
 
+  dispatchRemindersChanged(); // 350b: Server-Schedule (echter Push) nachziehen
   const sw = await getSW();
   if (!sw) {
     fallbackSlotSchedule(slot, fireAt);
@@ -278,6 +293,7 @@ function birthdayBody(bd: CalendarBirthday, occYear: number): string {
 
 /** Schedule reminders for a birthday's next upcoming occurrence (this year or next). */
 export async function scheduleBirthdayReminder(bd: CalendarBirthday): Promise<void> {
+  dispatchRemindersChanged(); // 350b: Server-Schedule (echter Push) nachziehen
   if (!bd.reminders || bd.reminders.length === 0) return;
 
   const sw = await getSW();
@@ -319,6 +335,7 @@ export async function scheduleBirthdayReminder(bd: CalendarBirthday): Promise<vo
 
 /** Cancel all scheduled reminders for a birthday (across all years and reminder indices). */
 export async function cancelBirthdayReminder(birthdayId: string): Promise<void> {
+  dispatchRemindersChanged(); // 350b: Server-Schedule (echter Push) nachziehen
   const sw = await getSW();
   if (!sw) return;
   // Prefix-Cancel deckt jedes Jahr und jeden Index ab — unabhängig von der Anzahl.
@@ -377,6 +394,7 @@ function nextBlockOccurrence(weekdayMonZero: number, hh: number, mm: number, exc
 
 /** Schedule the next occurrence of each weekday's reminders for a TimeBlock. */
 export async function scheduleBlockReminder(block: TimeBlock): Promise<void> {
+  dispatchRemindersChanged(); // 350b: Server-Schedule (echter Push) nachziehen
   const reminders = block.reminders ?? [];
   if (reminders.length === 0) return;
   if (!block.daysOfWeek || block.daysOfWeek.length === 0) return;
@@ -418,6 +436,7 @@ export async function scheduleBlockReminder(block: TimeBlock): Promise<void> {
 
 /** Cancel all scheduled reminders for a block across all days and reminder indices. */
 export async function cancelBlockReminder(blockId: string): Promise<void> {
+  dispatchRemindersChanged(); // 350b: Server-Schedule (echter Push) nachziehen
   const sw = await getSW();
   if (!sw) return;
   // Prefix-Cancel deckt jeden Tag und jeden Index ab — unabhängig von der Anzahl.
@@ -463,6 +482,7 @@ function isTaskNudgeEligible(task: Task, todayStr: string): boolean {
  * Re-Schedules sauber sind.
  */
 export async function scheduleTaskNudge(task: Task): Promise<void> {
+  dispatchRemindersChanged(); // 350b: Server-Schedule (echter Push) nachziehen
   await cancelTaskNudge(task.id);
 
   const now = new Date();
@@ -503,6 +523,7 @@ export async function scheduleTaskNudge(task: Task): Promise<void> {
 
 /** Cancel alle anstehenden Nudges für eine Task-ID innerhalb des Horizonts. */
 export async function cancelTaskNudge(taskId: string): Promise<void> {
+  dispatchRemindersChanged(); // 350b: Server-Schedule (echter Push) nachziehen
   const sw = await getSW();
   if (!sw) return;
   const now = new Date();
@@ -582,6 +603,7 @@ function postTaskReminder(sw: ServiceWorker | null, task: Task, dueDate: string,
  * sind.
  */
 export async function scheduleTaskReminder(task: Task): Promise<void> {
+  dispatchRemindersChanged(); // 350b: Server-Schedule (echter Push) nachziehen
   await cancelTaskReminder(task.id);
 
   if (!task.reminder) return;
@@ -637,6 +659,7 @@ export async function scheduleTaskReminder(task: Task): Promise<void> {
 
 /** Cancel alle Task-Reminder einer Task-ID innerhalb des Horizonts. */
 export async function cancelTaskReminder(taskId: string): Promise<void> {
+  dispatchRemindersChanged(); // 350b: Server-Schedule (echter Push) nachziehen
   const sw = await getSW();
   if (!sw) return;
   const now = new Date();

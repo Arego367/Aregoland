@@ -40,6 +40,7 @@
  *  POST /push/register          → Push-Token/Abo registrieren (ECDSA-signiert; fcm | webpush)
  *  POST /push/wakeup            → Leeren Wakeup-Push an Arego-ID senden
  *  POST /push/call              → High-Priority-Anruf-Push an Arego-ID (Kinderschutz)
+ *  POST /push/reminders         → Reminder-Feuerzeiten synchronisieren (350b, inhaltsfrei)
  *  DELETE /push/register        → Push-Token/Abo deregistrieren (ECDSA-signiert)
  *
  *  POST /prekeys               → Pre-Key-Bundle hochladen (ECDSA-signiert)
@@ -525,6 +526,22 @@ async function initDb() {
       `);
     }
   } catch {}
+  // Reminder-Fälligkeiten für echten Push (350b): der Client meldet nur die
+  // Feuer-Zeitpunkte seiner lokal (im Service Worker) geplanten Erinnerungen;
+  // der Reminder-Ticker schickt zur fälligen Zeit ein inhaltsfreies Wecksignal,
+  // worauf der Service Worker die Notification aus seinem lokalen Speicher
+  // rendert (Titel/Body verlassen das Gerät nie). INHALTSFREI — gespeichert wird
+  // nur (aregoland_id, reminder_id = undurchsichtiger Hash der SW-eventId,
+  // fire_at). Kein Termin-Inhalt, keine Klartext-Info.
+  db.run(`
+    CREATE TABLE IF NOT EXISTS reminder_schedule (
+      aregoland_id TEXT NOT NULL,
+      reminder_id  TEXT NOT NULL,
+      fire_at      INTEGER NOT NULL,
+      PRIMARY KEY (aregoland_id, reminder_id)
+    )
+  `);
+  db.run(`CREATE INDEX IF NOT EXISTS idx_reminder_schedule_fire_at ON reminder_schedule(fire_at)`);
   // VAPID-Schlüsselpaar laden/erzeugen (350a) — braucht die DB.
   try { vapidKeys = loadOrCreateVapidKeys(db); } catch (e) { console.error('[web-push] VAPID-Init fehlgeschlagen:', e.message); }
   // Pre-Key Bundles für Signal Protocol (ARE-341)
@@ -1526,6 +1543,7 @@ async function purgeSingleAregolandId(aregolandId, { reason = 'unknown' } = {}) 
   // eine neue ID (= neuer Schlüssel-Fingerabdruck), daher gibt es keinen Konflikt.
   try { db.run(`DELETE FROM identity_key_anchors WHERE aregoland_id = ?`, [aregolandId]); } catch {}
   try { db.run(`DELETE FROM push_tokens WHERE aregoland_id = ?`, [aregolandId]); } catch {}
+  try { db.run(`DELETE FROM reminder_schedule WHERE aregoland_id = ?`, [aregolandId]); } catch {}
   try { db.run(`DELETE FROM pre_key_bundles WHERE aregoland_id = ?`, [aregolandId]); } catch {}
   try { db.run(`DELETE FROM eudi_identity_link WHERE aregoland_id = ?`, [aregolandId]); } catch {}
   // Aufgabe 1175b: Hauptgerät-Marker mit weg, falls vorhanden.
@@ -3557,6 +3575,10 @@ function runMaintenanceTick() {
   // Push-Tokens: älter als 90 Tage löschen (ARE-345)
   const pushCutoff = Date.now() - 90 * 24 * 60 * 60 * 1000;
   db.run(`DELETE FROM push_tokens WHERE updated_at < ?`, [pushCutoff]);
+  // Reminder-Fälligkeiten (350b): Sicherheitsnetz — der Ticker räumt gefeuerte
+  // Zeilen ohnehin sofort ab; das hier fängt Konten ohne Push-Token (nie
+  // getickt) und über einen Tag überfällige Reste.
+  db.run(`DELETE FROM reminder_schedule WHERE fire_at < ?`, [Date.now() - 24 * 60 * 60 * 1000]);
   // Pre-Key Bundles: älter als 30 Tage ohne Update löschen (ARE-341)
   const preKeyCutoff = Date.now() - 30 * 24 * 60 * 60 * 1000;
   db.run(`DELETE FROM pre_key_bundles WHERE updated_at < ?`, [preKeyCutoff]);
@@ -3585,6 +3607,54 @@ setInterval(runMaintenanceTick, 60 * 60 * 1000).unref(); // stündlich (war: tä
 // Aufgabe 1137c: Beim Server-Start einmal nach 60 s — verhindert, dass
 // auf-restartete Server eine volle Stunde lang den Inaktivitäts-Cleanup-Cron verpassen.
 setTimeout(runMaintenanceTick, 60_000).unref();
+
+// ── Reminder-Push-Ticker (350b) ─────────────────────────────────────────────
+// Echter Push für Kalender-/SW-Erinnerungen: schickt zur fälligen Zeit ein
+// inhaltsfreies Wecksignal ({_t:'wakeup'}) an die Geräte des Nutzers — auch bei
+// komplett geschlossener App. Der Service Worker rendert die Erinnerung dann aus
+// seinem lokalen IndexedDB-Speicher (Titel/Body verlassen das Gerät nie, siehe
+// 350a). Pro fälligem Nutzer genau EIN Wecksignal (der SW feuert daraufhin alle
+// lokal fälligen Reminder); danach werden die gefeuerten Zeilen entfernt.
+// Intervall 30 s → eine Erinnerung ist höchstens ~30 s verspätet.
+let reminderTickRunning = false;
+async function runReminderTick() {
+  if (reminderTickRunning) return; // Überlappung vermeiden (langsame Push-Endpoints)
+  reminderTickRunning = true;
+  try {
+    const now = Date.now();
+    const dueRows = db.exec(`SELECT DISTINCT aregoland_id FROM reminder_schedule WHERE fire_at <= ?`, [now]);
+    if (!dueRows.length || !dueRows[0].values.length) return;
+    for (const [aregolandId] of dueRows[0].values) {
+      let tokens = [];
+      try {
+        const r = db.exec(`SELECT token, provider FROM push_tokens WHERE aregoland_id = ?`, [aregolandId]);
+        if (r.length && r[0].values.length) tokens = r[0].values;
+      } catch { /* weiter — Zeilen trotzdem abräumen */ }
+      for (const [token, provider] of tokens) {
+        try {
+          if (provider === 'fcm') {
+            await sendFcmWakeup(token);
+          } else if (provider === 'webpush' && vapidKeys) {
+            const rr = await sendWebPush(JSON.parse(token), { _t: 'wakeup' }, vapidKeys);
+            // Erloschenes Abo (404/410) sofort entfernen — hält die Tabelle sauber.
+            if (rr.gone) db.run(`DELETE FROM push_tokens WHERE token = ?`, [token]);
+          }
+        } catch { /* best-effort — Token evtl. ungültig, Cleanup erledigt das */ }
+      }
+      // Gefeuerte (fällige) Reminder dieses Nutzers entfernen — verhindert
+      // Re-Fire beim nächsten Tick. Nur <= now: in der Zwischenzeit fällig
+      // gewordene Einträge feuern erst im nächsten Tick.
+      try { db.run(`DELETE FROM reminder_schedule WHERE aregoland_id = ? AND fire_at <= ?`, [aregolandId, now]); } catch {}
+    }
+  } catch (err) {
+    console.error('[Reminder-350b] Tick fehlgeschlagen:', err.message);
+  } finally {
+    reminderTickRunning = false;
+  }
+}
+// Intervall per Env übersteuerbar (Smoke-Test setzt es klein); Default 30 s.
+const REMINDER_TICK_MS = Number(process.env.REMINDER_TICK_MS) || 30_000;
+setInterval(runReminderTick, REMINDER_TICK_MS).unref();
 
 // ── In-Memory Stores ──────────────────────────────────────────────────────────
 const codes        = new Map(); // code → { payload, expires }
@@ -3639,6 +3709,9 @@ const pushWakeupRateLimit = new Map(); // aregolandId → [timestamp, ...]
 
 // Rate-Limiting für Anruf-Push: max 5/min pro Arego-ID (84a)
 const pushCallRateLimit = new Map(); // aregolandId → [timestamp, ...]
+
+// Rate-Limiting für Reminder-Schedule-Sync: max 30/min pro Arego-ID (350b)
+const pushReminderRateLimit = new Map(); // aregolandId → [timestamp, ...]
 
 // Rate-Limiting für is_child-Bulk-Lookup: max 30/min pro Arego-ID (Aufgabe 298)
 const isChildLookupRateLimit = new Map(); // aregolandId → [timestamp, ...]
@@ -3963,6 +4036,11 @@ setInterval(() => {
     const fresh = stamps.filter(t => t > minuteAgo);
     if (fresh.length === 0) pushWakeupRateLimit.delete(k);
     else                    pushWakeupRateLimit.set(k, fresh);
+  }
+  for (const [k, stamps] of pushReminderRateLimit) {
+    const fresh = stamps.filter(t => t > minuteAgo);
+    if (fresh.length === 0) pushReminderRateLimit.delete(k);
+    else                    pushReminderRateLimit.set(k, fresh);
   }
   for (const [k, stamps] of isChildLookupRateLimit) {
     const fresh = stamps.filter(t => t > minuteAgo);
@@ -20248,6 +20326,79 @@ const server = createServer(async (req, res) => {
       }
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ ok: true, pushed }));
+    } catch {
+      res.writeHead(500); res.end();
+    }
+    return;
+  }
+
+  // ── POST /push/reminders — Reminder-Feuerzeiten synchronisieren (350b) ──────
+  // Echter Push für Kalender-/SW-Erinnerungen: der Client meldet die
+  // Feuer-Zeitpunkte seiner lokal geplanten Erinnerungen als signierten
+  // Voll-Satz (idempotenter Ersatz). INHALTSFREI — `reminders` ist ein
+  // JSON-Array [{ id, fireAt }], id = undurchsichtiger Hash der SW-eventId, kein
+  // Termin-Inhalt. Der Reminder-Ticker schickt zur Fälligkeit ein Wecksignal.
+  if (req.method === 'POST' && req.url === '/push/reminders') {
+    try {
+      const body = await readBody(req);
+      const { aregoland_id, reminders, signature, timestamp } = JSON.parse(body);
+      if (!aregoland_id || typeof reminders !== 'string' || !signature || !timestamp) {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'missing_fields' }));
+        return;
+      }
+      const tsAge = Math.abs(Date.now() - new Date(timestamp).getTime());
+      if (tsAge > 5 * 60 * 1000) {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'timestamp_expired' }));
+        return;
+      }
+      // Rate Limiting: max 30 Syncs/min (Client debounced ohnehin)
+      const now = Date.now();
+      const minuteAgo = now - 60_000;
+      if (!pushReminderRateLimit.has(aregoland_id)) pushReminderRateLimit.set(aregoland_id, []);
+      const stamps = pushReminderRateLimit.get(aregoland_id).filter(t => t > minuteAgo);
+      if (stamps.length >= 30) {
+        res.writeHead(429, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'rate_limit' }));
+        return;
+      }
+      // Signatur über die exakt empfangene reminders-Zeichenkette (wie /push/register über token).
+      const valid = await verifyEcdsaSignature(aregoland_id, signature, aregoland_id + reminders + timestamp);
+      if (!valid) {
+        res.writeHead(403, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'invalid_signature' }));
+        return;
+      }
+      let list = [];
+      try { const parsed = JSON.parse(reminders); if (Array.isArray(parsed)) list = parsed; } catch { /* leer */ }
+      // Sanitisieren + kappen: nur plausible Feuerzeiten, undurchsichtige IDs.
+      const horizon = now + 90 * 24 * 60 * 60 * 1000;
+      const floor = now - 24 * 60 * 60 * 1000;
+      const clean = [];
+      const seen = new Set();
+      for (const item of list) {
+        if (clean.length >= 500) break;
+        if (!item || typeof item.id !== 'string' || !item.id) continue;
+        const id = item.id.slice(0, 64);
+        const fireAt = Math.floor(Number(item.fireAt));
+        if (!Number.isFinite(fireAt) || fireAt > horizon || fireAt < floor) continue;
+        if (seen.has(id)) continue;
+        seen.add(id);
+        clean.push({ id, fireAt });
+      }
+      // Voll-Ersatz der Reminder dieses Nutzers (idempotenter Sync).
+      db.run(`DELETE FROM reminder_schedule WHERE aregoland_id = ?`, [aregoland_id]);
+      for (const c of clean) {
+        db.run(
+          `INSERT OR REPLACE INTO reminder_schedule (aregoland_id, reminder_id, fire_at) VALUES (?, ?, ?)`,
+          [aregoland_id, c.id, c.fireAt]
+        );
+      }
+      stamps.push(now);
+      pushReminderRateLimit.set(aregoland_id, stamps);
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ ok: true, count: clean.length }));
     } catch {
       res.writeHead(500); res.end();
     }

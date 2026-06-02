@@ -115,7 +115,7 @@ async function getAllReminders(): Promise<ScheduledReminder[]> {
 
 // ── Fire Due Reminders ──────────────────────────────────────────────────────
 
-async function fireDueReminders(): Promise<void> {
+async function fireDueReminders(): Promise<number> {
   const due = await getDueReminders();
   for (const reminder of due) {
     await self.registration.showNotification(reminder.title, {
@@ -126,6 +126,7 @@ async function fireDueReminders(): Promise<void> {
     });
     await deleteReminder(reminder.eventId);
   }
+  return due.length;
 }
 
 // Schedule a timer to fire the next upcoming reminder
@@ -244,12 +245,17 @@ self.addEventListener("push", (event) => {
       return;
     }
 
-    // Wecksignal (wakeup / unbekannt): offene App benachrichtigen, damit sie über
-    // den eigenen verschlüsselten Kanal nachzieht. Ist die App sichtbar, holt sie
-    // die Details selbst — dann genügt keine sichtbare Notification, sonst eine.
-    // (Die fachlichen Verbraucher 350c/d verfeinern Titel/Routing.)
+    // Wecksignal (wakeup / unbekannt): kann eine fällige Kalender-Erinnerung
+    // meinen (350b — der Server weckt zur Reminder-Zeit). Zuerst lokal fällige
+    // Reminder aus dem IndexedDB feuern — Titel/Body kommen aus dem Gerät, nie
+    // vom Push (Datenschutz 350a). Zusätzlich die offene App benachrichtigen,
+    // damit sie über den eigenen verschlüsselten Kanal nachzieht (Nachrichten,
+    // 350c/d). Nur wenn nichts sichtbar wurde (keine Erinnerung gefeuert, App
+    // nicht offen) das generische Wecksignal zeigen — userVisibleOnly verlangt
+    // eine Notification.
+    const firedReminders = await fireDueReminders();
     const visible = await notifyOpenClients({ type: "push-wakeup" });
-    if (!visible) {
+    if (firedReminders === 0 && !visible) {
       await self.registration.showNotification("Aregoland", {
         body: "Es liegt etwas für dich an.",
         icon: "/favicon.ico",
