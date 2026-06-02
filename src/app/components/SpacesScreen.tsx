@@ -166,6 +166,10 @@ import {
   markReportSeen,
   buildSyncPayload,
   mergeSpacePosts,
+  mergeSpaceChannels,
+  mergeSpaceRooms,
+  filterChannelsForRecipient,
+  filterRoomsForRecipient,
   mergeSpaceMembers,
   memberDisplayName,
   applyOrder,
@@ -3383,8 +3387,14 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
               const myMemberForPosts = identity?.aregolandId ? mergedMembers.find(m => m.aregolandId === identity.aregolandId) : undefined;
               return myMemberForPosts ? mergedPosts.filter(pp => canSeeContent(memberRoleList(myMemberForPosts), pp)) : mergedPosts;
             })(),
-            channels: p.channels ?? existing?.channels ?? [],
-            rooms: existing?.rooms ?? [],
+            // 237g: Kanäle/Räume aus dem Meta-WS-Sync per Union mergen statt zu
+            // ersetzen bzw. Remote zu ignorieren — eingehenden Stand vorab
+            // rollen-gefiltert (Kanäle: canSeeChannel; Räume: Organigramm-Sicht
+            // inkl. Kanäle), lokaler Bestand bleibt unangetastet. So liegt die
+            // Struktur nicht-öffentlicher Bereiche nicht mehr auf Gast-Geräten
+            // und ein lückenhafter Sync löscht keinem Gründer Kanäle/Räume.
+            channels: mergeSpaceChannels(existing?.channels, filterChannelsForRecipient((p.channels as SpaceChannel[] | undefined), identity?.aregolandId, mergedMembers)),
+            rooms: mergeSpaceRooms(existing?.rooms, filterRoomsForRecipient((p.rooms as Room[] | undefined), identity?.aregolandId, mergedMembers, p.founderId)),
             customRoles: p.customRoles ?? [],
             tags: p.tags ?? [],
             visibility: p.visibility ?? "private",

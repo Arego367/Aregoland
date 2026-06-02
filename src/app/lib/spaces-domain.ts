@@ -14,7 +14,7 @@ import { getAbsencesBySpace } from "@/app/lib/member-absence";
 import { loadCustomEmojis } from "@/app/lib/space-custom-emojis";
 import { loadTemplatesForSpace } from "@/app/lib/room-task-templates";
 import { SpaceVersionStore } from "@/app/lib/gossip";
-import type { OrgVisibility } from "@/app/lib/org-tree";
+import { type OrgVisibility, buildOrgTree, type OrgTreeNode } from "@/app/lib/org-tree";
 import { notifySpacesChanged } from "@/app/lib/spaces-events";
 import { ensureSpacePayState, type SpacePayStatus } from "@/app/auth/space-subscription";
 import type { SpaceFeatures, SpaceReport, SpaceSyncPayload } from "@/app/lib/spaces-api";
@@ -733,6 +733,125 @@ export function filterPostsForRecipient(
   return posts.filter(p => canSeeContent(roles, p));
 }
 
+/**
+ * 237g (Aras' Regel, jetzt für Kanäle): Ein Kanal (`SpaceChannel`) gehört nur auf
+ * das Gerät eines Empfängers, der ihn laut seiner Rolle auch sehen darf — gleiche
+ * Grundregel wie bei Beiträgen (`filterPostsForRecipient`) und Meldungen. Sicht-
+ * Regel exakt wie die Anzeige: `canSeeChannel(rolle, channel)` (global/public für
+ * alle, sonst `readRoles`-Treffer — KEIN Founder/Admin-Bypass, Privacy by Design).
+ *
+ * Anders als Beiträge werden Kanäle beim Empfänger NICHT pauschal nach dieser
+ * Regel über den ganzen Bestand gefiltert (canSeeChannel hat keinen Founder-
+ * Bypass — ein beschränkter, selbst verwalteter Kanal würde sonst vom eigenen
+ * Gerät fallen). Deshalb filtert diese Funktion immer nur, was über die Leitung
+ * geht: beim Senden (`buildSyncPayload`) und auf den eingehenden Stand vor dem
+ * Union-Merge (`mergeSpaceChannels`) — der lokale Bestand bleibt unangetastet.
+ *
+ * Empfänger, der (noch) kein Mitglied ist, wird als Gast behandelt → nur
+ * global/public. Ohne `recipientId` (unbekannter Kontext) bleibt die Liste
+ * unverändert.
+ */
+export function filterChannelsForRecipient(
+  channels: SpaceChannel[] | undefined,
+  recipientId: string | undefined,
+  members: Pick<SpaceMember, "aregolandId" | "role" | "roles">[] | undefined,
+): SpaceChannel[] {
+  if (!channels || channels.length === 0) return [];
+  if (!recipientId) return channels;
+  const recipient = (members ?? []).find(m => m.aregolandId === recipientId);
+  const roles = recipient ? memberRoleList(recipient) : ["guest"];
+  return channels.filter(ch => canSeeChannel(roles, ch));
+}
+
+/**
+ * 237g: Räume (`Room`) gehören nur auf das Gerät eines Empfängers, der sie auch
+ * sehen darf — gleiche Sicht wie das Organigramm (`buildOrgTree`): Subtree-
+ * Kaskade über `orgVisibility` (`none`/`house_members`/`room_members`) plus
+ * Privacy-Maske/`visibleRoles` (`canAccessRoom`). Innerhalb eines sichtbaren
+ * Raums werden zusätzlich die verschachtelten Kanäle per `canSeeChannel`
+ * gefiltert (wie die Raum-Kanal-Liste in der Anzeige).
+ *
+ * Wie bei Kanälen filtert das immer nur, was über die Leitung geht (Senden +
+ * eingehender Stand vor dem Union-Merge), nie der lokale Bestand — ein
+ * lückenhafter Stand darf nie fremde Räume vom Gerät eines Gründers löschen.
+ * Empfänger ohne `recipientId` → unverändert.
+ */
+export function filterRoomsForRecipient(
+  rooms: Room[] | undefined,
+  recipientId: string | undefined,
+  members: Pick<SpaceMember, "aregolandId" | "role" | "roles">[] | undefined,
+  founderId: string | undefined,
+): Room[] {
+  if (!rooms || rooms.length === 0) return [];
+  if (!recipientId) return rooms;
+  const tree = buildOrgTree(rooms, {
+    viewerAregolandId: recipientId,
+    spaceMembers: (members ?? []).map(m => ({ aregolandId: m.aregolandId, role: m.role, roles: memberRoleList(m) as string[] })),
+    founderId: founderId ?? "",
+  });
+  const visibleIds = new Set<string>();
+  const collect = (nodes: OrgTreeNode<Room>[]): void => {
+    for (const n of nodes) { visibleIds.add(n.room.id); collect(n.children); }
+  };
+  collect(tree as OrgTreeNode<Room>[]);
+  const recipient = (members ?? []).find(m => m.aregolandId === recipientId);
+  const roles = recipient ? memberRoleList(recipient) : ["guest"];
+  return rooms
+    .filter(r => visibleIds.has(r.id))
+    .map(r => ({ ...r, channels: (r.channels ?? []).filter(ch => canSeeChannel(roles, ch)) }));
+}
+
+/**
+ * 237g: Union-Merge eingehender Kanäle in die lokale Kanal-Liste (per `id`) —
+ * ersetzt das frühere Voll-Ersetzen beim Empfänger. So kann ein lückenhafter
+ * (rollen-gefilterter) Sync nie fremde Kanäle vom Gerät löschen; ein Gast-Gerät,
+ * das seinen Stand weiter-broadcastet, leert keinem Gründer die Kanal-Liste.
+ * Bei gemeinsamer id gewinnt der eingehende Struktur-Stand, die lokalen UI-Felder
+ * (`unreadCount`, `lastMessage`, `lastMessageTime`) bleiben erhalten (der Sync
+ * trägt sie nicht). Tombstones propagieren NICHT — ein anderswo gelöschter Kanal
+ * kann re-erscheinen (gleiche bewusste Einschränkung wie bei Beiträgen/Räumen;
+ * Langfrist-Fix: Lösch-Notizen, 257).
+ */
+export function mergeSpaceChannels(local: SpaceChannel[] | undefined, remote: SpaceChannel[] | undefined): SpaceChannel[] {
+  const localCh = local ?? [];
+  if (!remote || remote.length === 0) return localCh;
+  const byId = new Map<string, SpaceChannel>();
+  for (const c of localCh) byId.set(c.id, c);
+  for (const r of remote) {
+    const l = byId.get(r.id);
+    byId.set(r.id, l ? { ...l, ...r } : r);
+  }
+  return Array.from(byId.values());
+}
+
+/**
+ * 237g: Union-Merge eingehender Räume in die lokale Raum-Liste (per `id`).
+ * Vereint die bislang in use-inbox-listener.ts inline gepflegte Logik und ersetzt
+ * im Meta-WS-Pfad (SpacesScreen) das frühere „lokalen Stand behalten, Remote
+ * ignorieren". Bei gemeinsamer id: jüngerer `createdAt` gewinnt die Raum-Felder,
+ * `memberIds` werden vereinigt, verschachtelte Kanäle per `mergeSpaceChannels`
+ * vereinigt (ein gefilterter Remote-Raum darf nie lokale Kanäle wegnehmen).
+ * Lösch-Tombstones propagieren NICHT (bewusst, siehe `mergeSpaceChannels`).
+ */
+export function mergeSpaceRooms(local: Room[] | undefined, remote: Room[] | undefined): Room[] {
+  const localRooms = local ?? [];
+  if (!remote || remote.length === 0) return localRooms;
+  const merged = [...localRooms];
+  for (const rSr of remote) {
+    const li = merged.findIndex(s => s.id === rSr.id);
+    if (li >= 0) {
+      const localSr = merged[li];
+      const useRemote = !localSr.createdAt || rSr.createdAt > localSr.createdAt;
+      const unionMembers = Array.from(new Set([...(localSr.memberIds ?? []), ...(rSr.memberIds ?? [])]));
+      const channels = mergeSpaceChannels(localSr.channels, rSr.channels);
+      merged[li] = { ...(useRemote ? rSr : localSr), memberIds: unionMembers, channels };
+    } else {
+      merged.push(rSr);
+    }
+  }
+  return merged;
+}
+
 export function buildSyncPayload(space: Space, recipientId?: string): SpaceSyncPayload {
   const appearance = loadAppearance(space.id);
   const customEmojis = loadCustomEmojis(space.id).map(e => ({
@@ -757,7 +876,11 @@ export function buildSyncPayload(space: Space, recipientId?: string): SpaceSyncP
     // die abgeleitete Primär-`role` und verliert Zweit-/Dritt-Rollen still.
     // Alt-Clients ignorieren das Feld und nutzen weiter `role`.
     members: space.members.map(m => ({ aregolandId: m.aregolandId, displayName: m.displayName, role: m.role, roles: memberRoleList(m), joinedAt: m.joinedAt, spaceNickname: m.spaceNickname, useNickname: m.useNickname })),
-    channels: space.channels.map(ch => ({ id: ch.id, spaceId: ch.spaceId, name: ch.name, isGlobal: ch.isGlobal, readRoles: ch.readRoles, writeRoles: ch.writeRoles, public: ch.public, createdAt: ch.createdAt })),
+    // 237g: Pro Empfänger auf die Kanäle filtern, die seine Rolle sehen darf
+    // (canSeeChannel) — die Struktur nicht-öffentlicher Kanäle darf nicht auf
+    // Geräten landen, die sie laut Rolle nicht sehen (Gast → nur global/public).
+    // Merge beim Empfänger via `mergeSpaceChannels` (Union per id).
+    channels: filterChannelsForRecipient(space.channels, recipientId, space.members).map(ch => ({ id: ch.id, spaceId: ch.spaceId, name: ch.name, isGlobal: ch.isGlobal, readRoles: ch.readRoles, writeRoles: ch.writeRoles, public: ch.public, createdAt: ch.createdAt })),
     customRoles: space.customRoles,
     // Aufgabe 213b: Posts (News/Ankündigungen/Events) mit-syncen, sonst sieht
     // jedes Mitglied nur selbst erstellte Beiträge. Merge beim Empfänger via
@@ -772,7 +895,10 @@ export function buildSyncPayload(space: Space, recipientId?: string): SpaceSyncP
     // orgVisibility fällt der Wert auf Default 'house_members' und ein als
     // 'none'/'room_members' verborgener Raum wird als Knoten sichtbar.
     // 187j: visibleRoles (Raum-Sichtbarkeit über Rolle) analog moderatorId/orgVisibility mit-syncen.
-    rooms: (space.rooms ?? []).map(sr => ({ id: sr.id, spaceId: sr.spaceId, name: sr.name, creatorId: sr.creatorId, moderatorId: sr.moderatorId, memberIds: sr.memberIds, parentRoomId: sr.parentRoomId, orgVisibility: sr.orgVisibility, visibleRoles: sr.visibleRoles, channels: sr.channels.map(ch => ({ id: ch.id, spaceId: ch.spaceId, name: ch.name, isGlobal: ch.isGlobal, readRoles: ch.readRoles, writeRoles: ch.writeRoles, public: ch.public, excludedMemberIds: ch.excludedMemberIds, createdAt: ch.createdAt })), createdAt: sr.createdAt })),
+    // 237g: Pro Empfänger auf die sichtbaren Räume filtern (filterRoomsForRecipient,
+    // gleiche Sicht wie das Organigramm), inkl. der darin sichtbaren Kanäle. Merge
+    // beim Empfänger via `mergeSpaceRooms` (Union per id).
+    rooms: filterRoomsForRecipient(space.rooms, recipientId, space.members, space.founderId).map(sr => ({ id: sr.id, spaceId: sr.spaceId, name: sr.name, creatorId: sr.creatorId, moderatorId: sr.moderatorId, memberIds: sr.memberIds, parentRoomId: sr.parentRoomId, orgVisibility: sr.orgVisibility, visibleRoles: sr.visibleRoles, channels: sr.channels.map(ch => ({ id: ch.id, spaceId: ch.spaceId, name: ch.name, isGlobal: ch.isGlobal, readRoles: ch.readRoles, writeRoles: ch.writeRoles, public: ch.public, excludedMemberIds: ch.excludedMemberIds, createdAt: ch.createdAt })), createdAt: sr.createdAt })),
     tags: space.tags ?? [],
     visibility: space.visibility,
     appearance: (appearance.icon || appearance.banner) ? appearance : undefined,

@@ -29,7 +29,7 @@ import { loadTemplatesForSpace, replaceTemplates as replaceTaskTemplates } from 
 import { getEntriesBySpace as getTimetableEntriesBySpace, replaceTimetableForSpace } from "@/app/lib/timetable";
 import { getHolidaysBySpace, getConfigsBySpace, replaceHolidaysForSpace, replaceConfigsForSpace } from "@/app/lib/school-schedule";
 import { notifyCancellation } from "@/app/lib/reminder-scheduler";
-import { buildSyncPayload, mergeSpacePosts, mergeSpaceMembers, canSeeContent, DEFAULT_INACTIVITY_SUCCESSION_DAYS, ALL_FEATURES_ON, normalizeFeatures, memberHasRole, memberRoleList, filterPostsForRecipient, filterReportsForRecipient } from "@/app/lib/spaces-domain";
+import { buildSyncPayload, mergeSpacePosts, mergeSpaceMembers, canSeeContent, DEFAULT_INACTIVITY_SUCCESSION_DAYS, ALL_FEATURES_ON, normalizeFeatures, memberHasRole, memberRoleList, filterPostsForRecipient, filterReportsForRecipient, filterChannelsForRecipient, filterRoomsForRecipient, mergeSpaceChannels, mergeSpaceRooms } from "@/app/lib/spaces-domain";
 import { computeAccessChangeNotices } from "@/app/lib/space-access-notify";
 import { getCurrentHeirAtIndex } from "@/app/lib/space-heirs";
 import { handleBookingRelay } from "@/app/lib/booking-sync";
@@ -949,7 +949,13 @@ export function useInboxListener(args: InboxListenerArgs) {
                 // 187i: `roles` (Multi-Role) mitschicken — sonst kommt beim Anfrager
                 // nur die Primär-`role` an. Fallback [role] für Bestand ohne roles.
                 members: (space.members ?? []).map((m: any) => ({ aregolandId: m.aregolandId, displayName: m.displayName, role: m.role, roles: (Array.isArray(m.roles) && m.roles.length > 0) ? m.roles : (m.role ? [m.role] : []), joinedAt: m.joinedAt, spaceNickname: m.spaceNickname, useNickname: m.useNickname })),
-                channels: (space.channels ?? []).map((ch: any) => ({ id: ch.id, spaceId: ch.spaceId, name: ch.name, isGlobal: ch.isGlobal, readRoles: ch.readRoles, writeRoles: ch.writeRoles, createdAt: ch.createdAt })),
+                // 237g: Pro Anfrager auf die sichtbaren Kanäle filtern
+                // (filterChannelsForRecipient → canSeeChannel) — wie buildSyncPayload.
+                // Sonst liefe dieser Inline-Responder am Sende-Filter vorbei und
+                // schickte allen Anfragern die Struktur auch nicht-öffentlicher
+                // Kanäle. `public` mit-senden, damit der Empfänger den Vorraum-Status
+                // kennt (vorher fehlte das Feld hier).
+                channels: filterChannelsForRecipient(space.channels, msg.requester_id, space.members).map((ch: any) => ({ id: ch.id, spaceId: ch.spaceId, name: ch.name, isGlobal: ch.isGlobal, readRoles: ch.readRoles, writeRoles: ch.writeRoles, public: ch.public, createdAt: ch.createdAt })),
                 customRoles: space.customRoles ?? [],
                 // Aufgabe 213b: Posts mit-syncen (Antwort auf space_sync_request),
                 // sonst sieht das anfragende Mitglied nur selbst erstellte Beiträge.
@@ -963,7 +969,10 @@ export function useInboxListener(args: InboxListenerArgs) {
                 // Aufgabe 1196b: orgVisibility mit-syncen, fehlend → Default
                 // 'house_members' beim Empfänger (Migration in lib/org-tree.ts).
                 // 187j: visibleRoles (Raum-Sichtbarkeit über Rolle) mit-syncen, analog moderatorId/orgVisibility.
-                rooms: ((space.rooms ?? space.subrooms) ?? []).map((sr: any) => ({ id: sr.id, spaceId: sr.spaceId, name: sr.name, creatorId: sr.creatorId, memberIds: sr.memberIds, channels: sr.channels ?? [], createdAt: sr.createdAt, ...(sr.moderatorId ? { moderatorId: sr.moderatorId } : {}), ...(sr.parentRoomId ? { parentRoomId: sr.parentRoomId } : {}), ...(sr.orgVisibility ? { orgVisibility: sr.orgVisibility } : {}), ...(Array.isArray(sr.visibleRoles) && sr.visibleRoles.length > 0 ? { visibleRoles: sr.visibleRoles } : {}) })),
+                // 237g: Pro Anfrager auf die sichtbaren Räume filtern
+                // (filterRoomsForRecipient, gleiche Sicht wie das Organigramm), inkl.
+                // der darin sichtbaren Kanäle — wie buildSyncPayload.
+                rooms: filterRoomsForRecipient((space.rooms ?? space.subrooms) ?? [], msg.requester_id, space.members, space.founderId).map((sr: any) => ({ id: sr.id, spaceId: sr.spaceId, name: sr.name, creatorId: sr.creatorId, memberIds: sr.memberIds, channels: sr.channels ?? [], createdAt: sr.createdAt, ...(sr.moderatorId ? { moderatorId: sr.moderatorId } : {}), ...(sr.parentRoomId ? { parentRoomId: sr.parentRoomId } : {}), ...(sr.orgVisibility ? { orgVisibility: sr.orgVisibility } : {}), ...(Array.isArray(sr.visibleRoles) && sr.visibleRoles.length > 0 ? { visibleRoles: sr.visibleRoles } : {}) })),
                 tags: space.tags ?? [],
                 visibility: space.visibility ?? 'private',
                 appearance,
@@ -1067,25 +1076,15 @@ export function useInboxListener(args: InboxListenerArgs) {
                 const myMemberForPosts = identity?.aregolandId ? mergedMembers.find(m => m.aregolandId === identity.aregolandId) : undefined;
                 return myMemberForPosts ? merged.filter(p => canSeeContent(memberRoleList(myMemberForPosts), p)) : merged;
               })(),
-              channels: msg.channels ?? existing[idx]?.channels ?? [],
-              rooms: (() => {
-                const local: any[] = (existing[idx]?.rooms ?? existing[idx]?.subrooms) ?? [];
-                const remote: any[] = (msg.rooms ?? msg.subrooms) ?? [];
-                if (remote.length === 0) return local;
-                const merged = [...local];
-                for (const rSr of remote) {
-                  const li = merged.findIndex((s: any) => s.id === rSr.id);
-                  if (li >= 0) {
-                    const localSr = merged[li];
-                    const useRemote = !localSr.createdAt || rSr.createdAt > localSr.createdAt;
-                    const unionMembers = Array.from(new Set([...(localSr.memberIds ?? []), ...(rSr.memberIds ?? [])]));
-                    merged[li] = { ...(useRemote ? rSr : localSr), memberIds: unionMembers };
-                  } else {
-                    merged.push(rSr);
-                  }
-                }
-                return merged;
-              })(),
+              // 237g: Kanäle per Union mergen (statt voll ersetzen) — ein
+              // lückenhafter Sync kann so nie fremde Kanäle löschen. Den
+              // eingehenden Stand vorab auf das filtern, was ICH laut Rolle sehen
+              // darf (Defense-in-depth gegen alte/manipulierte Sender); der lokale
+              // Bestand bleibt unangetastet (nur Eingehendes wird gefiltert).
+              channels: mergeSpaceChannels(existing[idx]?.channels, filterChannelsForRecipient((msg.channels as any[]) ?? [], identity?.aregolandId, mergedMembers)),
+              // 237g: Räume analog — eingehenden Stand rollen-gefiltert (gleiche
+              // Sicht wie das Organigramm), dann per Union mergen (`mergeSpaceRooms`).
+              rooms: mergeSpaceRooms((existing[idx]?.rooms ?? existing[idx]?.subrooms) ?? [], filterRoomsForRecipient(((msg.rooms ?? (msg as any).subrooms) as any[]) ?? [], identity?.aregolandId, mergedMembers, msg.founderId)),
               customRoles: msg.customRoles ?? [],
               tags: msg.tags ?? [],
               visibility: msg.visibility ?? 'private',
