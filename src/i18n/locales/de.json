@@ -532,6 +532,14 @@
     "unknownPolicyAllow": "Erlauben",
     "unknownPolicyAllowDesc": "Unbekannte erscheinen direkt in deiner Menschen-Liste, deutlich als „Unbekannt“ markiert — du kannst sie blockieren oder zum Kontakt machen.",
     "unknownPolicySaved": "Einstellung gespeichert",
+    "contactRequestPolicy": "Kontakt-Anfragen von Unbekannten",
+    "contactRequestPolicyDesc": "Darf dich jemand als Kontakt anfragen, der nicht in deinen Kontakten steht und dich vorher nicht per QR- oder Kurzcode hinzugefügt hat?",
+    "contactRequestPolicyBlock": "Keine Anfragen",
+    "contactRequestPolicyBlockDesc": "Anfragen von Unbekannten werden abgewiesen. Wer es versucht, sieht offen „nimmt keine Anfragen an“ — kein heimliches Verschlucken.",
+    "contactRequestPolicyAllow": "Anfragen erlauben",
+    "contactRequestPolicyAllowDesc": "Unbekannte können dir eine Kontakt-Anfrage schicken. Du entscheidest dann selbst: annehmen, ablehnen oder blockieren.",
+    "contactRequestPolicySaved": "Einstellung gespeichert",
+    "contactRequestPolicySyncFailed": "Konnte nicht gespeichert werden — bitte gleich nochmal versuchen",
     "profileVisibility": "Profil-Sichtbarkeit",
     "profileVisibilityDesc": "Wer kann deine Profilinformationen (Name, Bild) sehen?",
     "visPublic": "Öffentlich",
@@ -3367,7 +3375,8 @@
     "reject": "Ablehnen",
     "block": "Blockieren",
     "acceptedToast": "Du bist jetzt mit {{name}} verbunden",
-    "acceptedOfflineToast": "{{name}} hinzugefügt — die Verbindung wird hergestellt, sobald die Person online ist"
+    "acceptedOfflineToast": "{{name}} hinzugefügt — die Verbindung wird hergestellt, sobald die Person online ist",
+    "requestsDisabledToast": "{{name}} nimmt keine Anfragen an"
   },
   "contactShare": {
     "title": "Empfehlung",

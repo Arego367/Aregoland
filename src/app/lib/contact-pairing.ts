@@ -34,8 +34,20 @@ type PairingKind = "sym-pairing" | "contact-request" | "contact-share";
 
 const BACKOFF_MS = [500, 1500, 4500];
 
-/** POST mit 3× Retry + exponentiellem Backoff. 4xx ohne Retry (eigener Fehler). */
-async function postWithRetry(url: string, body: string): Promise<boolean> {
+interface PostResult {
+  ok: boolean;
+  /** HTTP-Status der letzten Antwort (0 = nie geantwortet / Netz-Fehler). */
+  status: number;
+  /** Server-`error`-Feld bei 4xx (z.B. `requests_disabled`), sonst null. */
+  error: string | null;
+}
+
+/** POST mit 3× Retry + exponentiellem Backoff. 4xx ohne Retry (eigener Fehler).
+ *  Liefert Status + Server-`error` mit, damit der Aufrufer einen 403
+ *  `requests_disabled` (343c-Schutzschalter) von einem echten Fehler trennen
+ *  kann. */
+async function postWithRetry(url: string, body: string): Promise<PostResult> {
+  let lastStatus = 0;
   for (let attempt = 0; attempt < BACKOFF_MS.length; attempt++) {
     try {
       const res = await fetch(url, {
@@ -43,8 +55,19 @@ async function postWithRetry(url: string, body: string): Promise<boolean> {
         headers: { "Content-Type": "application/json" },
         body,
       });
-      if (res.ok) return true;
-      if (res.status >= 400 && res.status < 500) return false; // Eigener Fehler, Retry zwecklos.
+      if (res.ok) return { ok: true, status: res.status, error: null };
+      if (res.status >= 400 && res.status < 500) {
+        // Eigener Fehler, Retry zwecklos — Server-`error` für den Aufrufer lesen.
+        let error: string | null = null;
+        try {
+          const j = await res.json();
+          if (j && typeof j.error === "string") error = j.error;
+        } catch {
+          /* kein JSON-Body */
+        }
+        return { ok: false, status: res.status, error };
+      }
+      lastStatus = res.status;
     } catch {
       /* Netz-Fehler — retry */
     }
@@ -52,7 +75,7 @@ async function postWithRetry(url: string, body: string): Promise<boolean> {
       await new Promise((r) => setTimeout(r, BACKOFF_MS[attempt]));
     }
   }
-  return false;
+  return { ok: false, status: lastStatus, error: null };
 }
 
 /** Signiert den Eigentümer-Nachweis (306) für einen Lieferweg. null bei Fehler. */
@@ -74,31 +97,46 @@ async function deliverShare(
   kind: "sym-pairing" | "contact-request",
   identity: UserIdentity | null,
   targetAregolandId: string,
-): Promise<boolean> {
-  if (!identity) return false;
+): Promise<PostResult> {
+  if (!identity) return { ok: false, status: 0, error: null };
   const myPayload = createSharePayload(identity, 24 * 60 * 60 * 1000);
   const timestamp = Date.now();
   const signature = await signOwnership(kind, identity, targetAregolandId, timestamp);
-  if (!signature) return false;
+  if (!signature) return { ok: false, status: 0, error: null };
   const body = JSON.stringify({ payload: encodePayload(myPayload), signature, timestamp });
   const url = `${location.protocol}//${location.host}/${kind}/${encodeURIComponent(targetAregolandId)}`;
   return postWithRetry(url, body);
 }
 
 /** Sym-Pairing-Handshake (4.17) — Empfänger wird sofort gegenseitiger Kontakt. */
-export function sendSymPairing(
+export async function sendSymPairing(
   identity: UserIdentity | null,
   targetAregolandId: string,
 ): Promise<boolean> {
-  return deliverShare("sym-pairing", identity, targetAregolandId);
+  return (await deliverShare("sym-pairing", identity, targetAregolandId)).ok;
 }
 
-/** Kontakt-Anfrage (343a) — Empfänger entscheidet Ja / Nein / Blockieren. */
-export function sendContactRequest(
+/** Ergebnis einer Kontakt-Anfrage (343a/343c). `reason: "requests_disabled"`
+ *  bedeutet: der Empfänger nimmt keine Anfragen von Unbekannten an (343c). */
+export interface ContactRequestResult {
+  ok: boolean;
+  reason?: "requests_disabled" | "failed";
+}
+
+/** Kontakt-Anfrage (343a) — Empfänger entscheidet Ja / Nein / Blockieren.
+ *  Bei aktivem 343c-Schutzschalter des Ziels weist der Server mit 403
+ *  `requests_disabled` ab; das wird als `reason` zurückgegeben, damit der
+ *  Absender offen „nimmt keine Anfragen an" angezeigt bekommt. */
+export async function sendContactRequest(
   identity: UserIdentity | null,
   targetAregolandId: string,
-): Promise<boolean> {
-  return deliverShare("contact-request", identity, targetAregolandId);
+): Promise<ContactRequestResult> {
+  const r = await deliverShare("contact-request", identity, targetAregolandId);
+  if (r.ok) return { ok: true };
+  if (r.status === 403 && r.error === "requests_disabled") {
+    return { ok: false, reason: "requests_disabled" };
+  }
+  return { ok: false, reason: "failed" };
 }
 
 /**
@@ -127,5 +165,5 @@ export async function sendContactShare(
     timestamp,
   });
   const url = `${location.protocol}//${location.host}/contact-share/${encodeURIComponent(targetAregolandId)}`;
-  return postWithRetry(url, body);
+  return (await postWithRetry(url, body)).ok;
 }

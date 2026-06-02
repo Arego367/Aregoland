@@ -770,16 +770,19 @@ export default function App() {
   // danach aus der Liste entfernt.
   const handleRequestContactShare = useCallback(async (share: IncomingContactShare) => {
     const me = identity ?? loadIdentity();
-    const ok = await sendContactRequest(me, share.recommendedAregolandId);
+    const result = await sendContactRequest(me, share.recommendedAregolandId);
     removeContactShare(share.recommendedAregolandId);
     setContactShareDetail(null);
     setContactsVersion((v) => v + 1);
     setChatListVersion((v) => v + 1);
+    // 343c: Empfänger nimmt keine Anfragen von Unbekannten an → offen anzeigen.
     setToast({
-      text: ok
+      text: result.ok
         ? i18n.t('contactShare.requestedToast', { name: share.recommendedDisplayName })
-        : i18n.t('contactShare.requestedOfflineToast', { name: share.recommendedDisplayName }),
-      type: ok ? 'info' : 'warning',
+        : result.reason === 'requests_disabled'
+          ? i18n.t('contactRequest.requestsDisabledToast', { name: share.recommendedDisplayName })
+          : i18n.t('contactShare.requestedOfflineToast', { name: share.recommendedDisplayName }),
+      type: result.ok ? 'info' : 'warning',
     });
   }, [identity]);
 

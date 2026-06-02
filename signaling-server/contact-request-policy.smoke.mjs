@@ -1,0 +1,193 @@
+// Smoke-Test für Aufgabe 343c — Schutzschalter „Kontakt-Anfragen von Unbekannten".
+//
+// Pro Nutzer ein server-seitiges Flag (user_auth.accept_unknown_requests):
+//   - GET  /contact-request-policy/:id   liest es (eigentümer-signiert).
+//   - POST /contact-request-policy        setzt es (eigentümer-signiert).
+// Steht es auf aus, weist /contact-request mit 403 `requests_disabled` ab —
+// der Absender bekommt das offen angezeigt (kein Versteckspiel). Server-seitig,
+// weil die Durchsetzung beim Senden passieren muss (Ziel evtl. offline).
+//
+// Geprüft wird:
+//   1. Default ohne Eintrag      → GET accept=true (annehmen).
+//   2. POST unsigniert           → 401 signature_required.
+//   3. POST fremde Signatur      → 401 invalid_signature.
+//   4. POST accept=false (gültig)→ 200, GET spiegelt accept=false.
+//   5. /contact-request ans Ziel → 403 requests_disabled (nicht zugestellt).
+//   6. POST accept=true (gültig) → 200, /contact-request → 202 (buffered).
+//
+// Lauf: `node signaling-server/contact-request-policy.smoke.mjs`.
+
+import { spawn } from 'child_process';
+import { unlinkSync, existsSync } from 'fs';
+import { fileURLToPath } from 'url';
+import { dirname, resolve } from 'path';
+
+const __dirname = dirname(fileURLToPath(import.meta.url));
+const TEST_DB = '/tmp/aregoland-contact-request-policy-smoke.db';
+const TEST_PORT = '33762';
+const BASE = `http://127.0.0.1:${TEST_PORT}`;
+
+for (const p of [TEST_DB, TEST_DB + '-wal', TEST_DB + '-shm']) {
+  try { if (existsSync(p)) unlinkSync(p); } catch {}
+}
+
+let checksOk = 0;
+let checksFail = 0;
+function check(name, fn) {
+  return Promise.resolve()
+    .then(fn)
+    .then(() => { checksOk++; console.log(`✓ ${name}`); })
+    .catch((err) => { checksFail++; console.error(`✗ ${name} — ${err?.message || err}`); });
+}
+function assertEq(actual, expected, label) {
+  if (actual !== expected) throw new Error(`${label}: expected ${JSON.stringify(expected)}, got ${JSON.stringify(actual)}`);
+}
+function assertTrue(cond, label) {
+  if (!cond) throw new Error(`${label}`);
+}
+
+async function signCanonical(privateKey, data) {
+  const sig = await globalThis.crypto.subtle.sign(
+    { name: 'ECDSA', hash: 'SHA-256' },
+    privateKey,
+    new TextEncoder().encode(data),
+  );
+  return Buffer.from(sig).toString('base64');
+}
+async function deriveAregolandId(publicKeyJwk) {
+  const key = await globalThis.crypto.subtle.importKey(
+    'jwk', publicKeyJwk, { name: 'ECDSA', namedCurve: 'P-256' }, true, ['verify'],
+  );
+  const raw = new Uint8Array(await globalThis.crypto.subtle.exportKey('raw', key));
+  const hash = new Uint8Array(await globalThis.crypto.subtle.digest('SHA-256', raw));
+  const toHex = (bytes) => Array.from(bytes).map((b) => b.toString(16).padStart(2, '0').toUpperCase()).join('');
+  return `AC-${toHex(hash.slice(0, 2))}-${toHex(hash.slice(2, 6))}`;
+}
+async function generateIdentity() {
+  const keyPair = await globalThis.crypto.subtle.generateKey(
+    { name: 'ECDSA', namedCurve: 'P-256' }, true, ['sign', 'verify'],
+  );
+  const publicJwk = await globalThis.crypto.subtle.exportKey('jwk', keyPair.publicKey);
+  const publicKeyJwk = { kty: publicJwk.kty, crv: publicJwk.crv, x: publicJwk.x, y: publicJwk.y };
+  const aregolandId = await deriveAregolandId(publicKeyJwk);
+  return { privateKey: keyPair.privateKey, publicKeyJwk, aregolandId };
+}
+function encodeSharePayload(id) {
+  const share = {
+    v: 1, aregolandId: id.aregolandId, displayName: 'Smoke',
+    publicKeyJwk: id.publicKeyJwk, exp: Date.now() + 86_400_000, n: 'smoke-nonce',
+  };
+  return Buffer.from(JSON.stringify(share)).toString('base64');
+}
+
+// Signierter GET — liest das eigene Flag.
+async function getPolicy(id) {
+  const ts = Date.now();
+  const sig = await signCanonical(id.privateKey, `contact-request-policy|${id.aregolandId}|${ts}`);
+  const params = new URLSearchParams({ sig, ts: String(ts), pubkey: JSON.stringify(id.publicKeyJwk) });
+  const res = await fetch(`${BASE}/contact-request-policy/${encodeURIComponent(id.aregolandId)}?${params}`);
+  const data = await res.json().catch(() => ({}));
+  return { status: res.status, data };
+}
+// Signierter POST — setzt das eigene Flag (optional mit fremdem Signierer).
+async function postPolicy(id, accept, { signer = id, signed = true, ts = Date.now() } = {}) {
+  const body = { aregolandId: id.aregolandId, accept, timestamp: ts, publicKeyJwk: id.publicKeyJwk };
+  if (signed) {
+    body.signature = await signCanonical(signer.privateKey, `contact-request-policy|${id.aregolandId}|${accept ? 1 : 0}|${ts}`);
+  }
+  const res = await fetch(`${BASE}/contact-request-policy`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
+  });
+  const data = await res.json().catch(() => ({}));
+  return { status: res.status, data };
+}
+async function sendContactRequest(sender, targetId) {
+  const ts = Date.now();
+  const sig = await signCanonical(sender.privateKey, `contact-request|${sender.aregolandId}|${targetId}|${ts}`);
+  const res = await fetch(`${BASE}/contact-request/${encodeURIComponent(targetId)}`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ payload: encodeSharePayload(sender), signature: sig, timestamp: ts }),
+  });
+  const data = await res.json().catch(() => ({}));
+  return { status: res.status, data };
+}
+
+async function run() {
+  const child = spawn(process.execPath, [resolve(__dirname, 'server.js')], {
+    env: { ...process.env, DB_PATH: TEST_DB, PORT: TEST_PORT, NODE_ENV: 'test', S3_BUCKET: '' },
+    stdio: ['ignore', 'pipe', 'pipe'],
+  });
+  const childOutput = [];
+  child.stdout.on('data', (b) => childOutput.push(['out', b.toString()]));
+  child.stderr.on('data', (b) => childOutput.push(['err', b.toString()]));
+  child.on('exit', (code) => {
+    if (code !== null && code !== 0) {
+      process.stderr.write(`\nserver subprocess exited unexpectedly (code=${code})\n`);
+      for (const [k, v] of childOutput) process.stderr.write(`[${k}] ${v}`);
+    }
+  });
+
+  try {
+    const deadline = Date.now() + 8000;
+    while (Date.now() < deadline) {
+      try { const r = await fetch(`${BASE}/api/health`); if (r.ok) break; } catch {}
+      await new Promise((r) => setTimeout(r, 100));
+    }
+
+    const victim = await generateIdentity();  // Ziel, das das Flag setzt
+    const alice = await generateIdentity();    // der Anfragende
+    const mallory = await generateIdentity();  // fremder Signierer
+
+    await check('Default ohne Eintrag → GET accept=true', async () => {
+      const { status, data } = await getPolicy(victim);
+      assertEq(status, 200, 'status');
+      assertEq(data.accept, true, 'accept default');
+    });
+
+    await check('POST unsigniert → 401 signature_required', async () => {
+      const { status, data } = await postPolicy(victim, false, { signed: false });
+      assertEq(status, 401, 'status');
+      assertEq(data.error, 'signature_required', 'error');
+    });
+
+    await check('POST fremde Signatur → 401 invalid_signature', async () => {
+      const { status, data } = await postPolicy(victim, false, { signer: mallory });
+      assertEq(status, 401, 'status');
+      assertEq(data.error, 'invalid_signature', 'error');
+    });
+
+    await check('POST accept=false → 200, GET spiegelt accept=false', async () => {
+      const post = await postPolicy(victim, false);
+      assertEq(post.status, 200, 'post status');
+      assertEq(post.data.accept, false, 'post accept');
+      const get = await getPolicy(victim);
+      assertEq(get.data.accept, false, 'get accept');
+    });
+
+    await check('/contact-request bei aus → 403 requests_disabled (nicht zugestellt)', async () => {
+      const { status, data } = await sendContactRequest(alice, victim.aregolandId);
+      assertEq(status, 403, 'status');
+      assertEq(data.error, 'requests_disabled', 'error');
+    });
+
+    await check('POST accept=true → 200, /contact-request → 202 (buffered)', async () => {
+      const post = await postPolicy(victim, true);
+      assertEq(post.status, 200, 'post status');
+      assertEq(post.data.accept, true, 'post accept');
+      const req = await sendContactRequest(alice, victim.aregolandId);
+      assertEq(req.status, 202, 'request status');
+      assertTrue(req.data.buffered === true || req.data.delivered === true, 'buffered oder delivered');
+    });
+  } finally {
+    child.kill('SIGTERM');
+    await new Promise((r) => setTimeout(r, 200));
+  }
+
+  console.log(`\n${checksOk} checks passed, ${checksFail} failed.`);
+  process.exit(checksFail === 0 ? 0 : 1);
+}
+
+run().catch((err) => {
+  console.error('smoke runner crashed:', err);
+  process.exit(2);
+});

@@ -1,10 +1,16 @@
 import { useState, useMemo, useEffect } from "react";
-import { Shield, Check, Eye, EyeOff, Users, MapPin, Phone, Link as LinkIcon, Ban, Clock, Baby, Trash2, X, DoorOpen, HardDrive, Loader2 } from "lucide-react";
+import { Shield, Check, Eye, EyeOff, Users, MapPin, Phone, Link as LinkIcon, Ban, Clock, Baby, Trash2, X, DoorOpen, HardDrive, Loader2, UserPlus, UserX } from "lucide-react";
 import { motion, AnimatePresence } from "motion/react";
 import { loadIdentity, signDirectoryRegistration } from "@/app/auth/identity";
 import { loadBlocked, unblockContact, loadContacts } from "@/app/auth/contacts";
 import { markMyProfileDeleted } from "@/app/lib/shared-contact-profiles";
 import { loadUnknownPolicy, setUnknownPolicy, type UnknownPolicy } from "@/app/lib/menschen-unknown";
+import {
+  loadContactRequestPolicy,
+  setContactRequestPolicy,
+  fetchContactRequestPolicy,
+  type ContactRequestPolicy,
+} from "@/app/lib/contact-request-policy";
 import { deleteAccountOnServer, wipeLocalCacheKeepIdentity } from "@/app/auth/account-deletion";
 import {
   BottomSheet,
@@ -103,30 +109,66 @@ export default function PrivacyTab({ onBack, t, onOpenProfile, onOpenQRCode, onO
   const [catPickerKey, setCatPickerKey] = useState<keyof PrivacyVisibility | null>(null);
   const [privacyToast, setPrivacyToast] = useState(false);
   const [privacyToastMsg, setPrivacyToastMsg] = useState("");
+  const [privacyToastError, setPrivacyToastError] = useState(false);
   const [blockedList, setBlockedList] = useState<string[]>(() => loadBlocked());
   const [unknownPolicy, setUnknownPolicyState] = useState<UnknownPolicy>(() => loadUnknownPolicy());
+  // 343c: Schutzschalter „Kontakt-Anfragen von Unbekannten" (server-seitig).
+  const [contactRequestPolicy, setContactRequestPolicyState] = useState<ContactRequestPolicy>(() => loadContactRequestPolicy());
 
   useEffect(() => {
     const refresh = () => {
       setBlockedList(loadBlocked());
       setUnknownPolicyState(loadUnknownPolicy());
+      setContactRequestPolicyState(loadContactRequestPolicy());
     };
     window.addEventListener("aregoland-contacts-changed", refresh);
     window.addEventListener("aregoland-unknown-policy-changed", refresh);
+    window.addEventListener("aregoland-contact-request-policy-changed", refresh);
     window.addEventListener("storage", refresh);
     return () => {
       window.removeEventListener("aregoland-contacts-changed", refresh);
       window.removeEventListener("aregoland-unknown-policy-changed", refresh);
+      window.removeEventListener("aregoland-contact-request-policy-changed", refresh);
       window.removeEventListener("storage", refresh);
     };
   }, []);
 
+  // 343c: Beim Öffnen den server-seitigen Stand holen (Quelle der Wahrheit),
+  // damit der Schalter auch auf einem frischen Gerät den echten Wert zeigt.
+  useEffect(() => {
+    if (isChildAccount) return;
+    let cancelled = false;
+    fetchContactRequestPolicy(identity).then((p) => {
+      if (p && !cancelled) setContactRequestPolicyState(p);
+    });
+    return () => { cancelled = true; };
+  }, [isChildAccount, identity]);
+
+  const showPrivacyToast = (msg: string, isError = false) => {
+    setPrivacyToastMsg(msg);
+    setPrivacyToastError(isError);
+    setPrivacyToast(true);
+    setTimeout(() => setPrivacyToast(false), 2000);
+  };
+
   const updateUnknownPolicy = (policy: UnknownPolicy) => {
     setUnknownPolicy(policy);
     setUnknownPolicyState(policy);
-    setPrivacyToastMsg(t('settings.unknownPolicySaved'));
-    setPrivacyToast(true);
-    setTimeout(() => setPrivacyToast(false), 2000);
+    showPrivacyToast(t('settings.unknownPolicySaved'));
+  };
+
+  // 343c: lokal sofort umschalten + signiert an den Server schieben. Schlägt der
+  // Server-Push fehl, offen melden (der Schalter haftet sonst nur lokal).
+  const updateContactRequestPolicy = async (policy: ContactRequestPolicy) => {
+    setContactRequestPolicyState(policy);
+    const ok = await setContactRequestPolicy(policy, identity);
+    if (ok) {
+      showPrivacyToast(t('settings.contactRequestPolicySaved'));
+    } else {
+      showPrivacyToast(t('settings.contactRequestPolicySyncFailed'), true);
+      // Auf den echten Server-Stand zurückspiegeln.
+      fetchContactRequestPolicy(identity).then((p) => { if (p) setContactRequestPolicyState(p); });
+    }
   };
 
   const visCategories: { key: keyof PrivacyVisibility; label: string; desc: string; icon: typeof Users }[] = [
@@ -182,9 +224,9 @@ export default function PrivacyTab({ onBack, t, onOpenProfile, onOpenQRCode, onO
             initial={{ opacity: 0, y: -20 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -20 }}
-            className="fixed top-4 start-1/2 -translate-x-1/2 rtl:translate-x-1/2 z-50 bg-green-600 text-white px-5 py-2.5 rounded-xl shadow-2xl flex items-center gap-2 text-sm font-medium"
+            className={`fixed top-4 start-1/2 -translate-x-1/2 rtl:translate-x-1/2 z-50 ${privacyToastError ? "bg-red-600" : "bg-green-600"} text-white px-5 py-2.5 rounded-xl shadow-2xl flex items-center gap-2 text-sm font-medium`}
           >
-            <Check size={16} />
+            {privacyToastError ? <Ban size={16} aria-hidden="true" /> : <Check size={16} aria-hidden="true" />}
             {privacyToastMsg || t('settings.profileDeleted')}
           </motion.div>
         )}
@@ -303,6 +345,51 @@ export default function PrivacyTab({ onBack, t, onOpenProfile, onOpenQRCode, onO
             </div>
           )}
 
+          {/* 343c: Schutzschalter „Kontakt-Anfragen von Unbekannten". Default
+                Erlauben (offene Kommunikations-Vision). Steht er auf „Keine
+                Anfragen", weist der Server ab und der Absender bekommt es offen
+                angezeigt. Auf Kind-Konten ausgeblendet (4.9-Hardlock / 343d). */}
+          {!isChildAccount && (
+            <div className="space-y-2">
+              <h3 className="text-sm font-bold text-gray-500 uppercase tracking-wider px-2">{t('settings.contactRequestPolicy')}</h3>
+              <p className="text-xs text-gray-400 px-2 mb-2">{t('settings.contactRequestPolicyDesc')}</p>
+              <SettingsCard padding="none">
+                <button
+                  onClick={() => updateContactRequestPolicy("block")}
+                  aria-pressed={contactRequestPolicy === "block"}
+                  className={`w-full flex items-start gap-3 p-4 text-start transition-colors border-b border-gray-700/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${contactRequestPolicy === "block" ? "bg-blue-600/15" : "hover:bg-gray-800"}`}
+                >
+                  <div className={`p-2 rounded-lg shrink-0 ${contactRequestPolicy === "block" ? "bg-blue-500/20 text-blue-400" : "bg-gray-700/50 text-gray-500"}`}>
+                    <UserX size={18} aria-hidden="true" />
+                  </div>
+                  <div className="flex-1 min-w-0">
+                    <span className={`text-sm font-medium ${contactRequestPolicy === "block" ? "text-blue-400" : "text-white"}`}>{t('settings.contactRequestPolicyBlock')}</span>
+                    <div className="text-xs text-gray-500 mt-0.5">{t('settings.contactRequestPolicyBlockDesc')}</div>
+                  </div>
+                  <div className={`w-5 h-5 rounded-full border-2 flex items-center justify-center shrink-0 mt-1 ${contactRequestPolicy === "block" ? "bg-blue-600 border-blue-600" : "border-gray-600"}`}>
+                    {contactRequestPolicy === "block" && <Check size={12} className="text-white" aria-hidden="true" />}
+                  </div>
+                </button>
+                <button
+                  onClick={() => updateContactRequestPolicy("allow")}
+                  aria-pressed={contactRequestPolicy === "allow"}
+                  className={`w-full flex items-start gap-3 p-4 text-start transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${contactRequestPolicy === "allow" ? "bg-blue-600/15" : "hover:bg-gray-800"}`}
+                >
+                  <div className={`p-2 rounded-lg shrink-0 ${contactRequestPolicy === "allow" ? "bg-blue-500/20 text-blue-400" : "bg-gray-700/50 text-gray-500"}`}>
+                    <UserPlus size={18} aria-hidden="true" />
+                  </div>
+                  <div className="flex-1 min-w-0">
+                    <div className={`text-sm font-medium ${contactRequestPolicy === "allow" ? "text-blue-400" : "text-white"}`}>{t('settings.contactRequestPolicyAllow')}</div>
+                    <div className="text-xs text-gray-500 mt-0.5">{t('settings.contactRequestPolicyAllowDesc')}</div>
+                  </div>
+                  <div className={`w-5 h-5 rounded-full border-2 flex items-center justify-center shrink-0 mt-1 ${contactRequestPolicy === "allow" ? "bg-blue-600 border-blue-600" : "border-gray-600"}`}>
+                    {contactRequestPolicy === "allow" && <Check size={12} className="text-white" aria-hidden="true" />}
+                  </div>
+                </button>
+              </SettingsCard>
+            </div>
+          )}
+
           {/* Profile Visibility */}
           <div className="space-y-2">
             <h3 className="text-sm font-bold text-gray-500 uppercase tracking-wider px-2">{t('settings.profileVisibility')}</h3>
@@ -408,7 +495,7 @@ export default function PrivacyTab({ onBack, t, onOpenProfile, onOpenQRCode, onO
             <h3 className="text-sm font-bold text-gray-500 uppercase tracking-wider px-2">{t('settings.deleteData')}</h3>
             <SettingsCard padding="none">
               <button
-                onClick={() => { localStorage.removeItem("aregoland_profile"); markMyProfileDeleted(); window.dispatchEvent(new Event("aregoland-profile-updated")); setPrivacyToastMsg(t('settings.profileDeleted')); setPrivacyToast(true); setTimeout(() => setPrivacyToast(false), 2500); }}
+                onClick={() => { localStorage.removeItem("aregoland_profile"); markMyProfileDeleted(); window.dispatchEvent(new Event("aregoland-profile-updated")); setPrivacyToastError(false); setPrivacyToastMsg(t('settings.profileDeleted')); setPrivacyToast(true); setTimeout(() => setPrivacyToast(false), 2500); }}
                 className="w-full flex items-center justify-between p-4 hover:bg-gray-800 transition-colors border-b border-gray-700/50 last:border-0"
               >
                 <div className="flex items-center gap-3">
@@ -450,6 +537,7 @@ export default function PrivacyTab({ onBack, t, onOpenProfile, onOpenQRCode, onO
                         onClick={() => {
                           unblockContact(id);
                           setBlockedList(loadBlocked());
+                          setPrivacyToastError(false);
                           setPrivacyToastMsg(t('settings.userUnblocked'));
                           setPrivacyToast(true);
                           setTimeout(() => setPrivacyToast(false), 2500);

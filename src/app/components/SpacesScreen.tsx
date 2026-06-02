@@ -7382,12 +7382,15 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                           size="sm"
                           onClick={async () => {
                             if (!identity) return;
-                            const ok = await sendContactRequest(identity, member.aregolandId);
+                            const result = await sendContactRequest(identity, member.aregolandId);
+                            // 343c: nimmt keine Anfragen an → offen anzeigen.
                             onShowToast?.(
-                              ok
+                              result.ok
                                 ? t('spaces.insertContactSent', { name })
-                                : t('spaces.insertContactFailed', { name }),
-                              ok ? 'info' : 'warning',
+                                : result.reason === 'requests_disabled'
+                                  ? t('contactRequest.requestsDisabledToast', { name })
+                                  : t('spaces.insertContactFailed', { name }),
+                              result.ok ? 'info' : 'warning',
                             );
                           }}
                           block

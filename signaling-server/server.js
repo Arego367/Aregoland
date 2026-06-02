@@ -400,6 +400,13 @@ async function initDb() {
   // Migration: Cloud-Backup Spalten (ARE-307)
   try { db.run(`ALTER TABLE user_auth ADD COLUMN backup_s3_key TEXT DEFAULT NULL`); } catch {}
   try { db.run(`ALTER TABLE user_auth ADD COLUMN backup_updated_at TEXT DEFAULT NULL`); } catch {}
+  // Migration: 343c — Schutzschalter „Kontakt-Anfragen von Unbekannten". 1 =
+  // annehmen (Default, offene Kommunikations-Vision), 0 = ablehnen. Steht er auf
+  // 0, weist /contact-request die Anfrage mit 403 requests_disabled ab und der
+  // Absender bekommt es offen angezeigt — kein Versteckspiel. Spiegelbild zum
+  // clientseitigen „Nachrichten von Unbekannten"-Setting (4.12), aber server-
+  // seitig, weil die Durchsetzung beim Senden passieren muss (Ziel evtl. offline).
+  try { db.run(`ALTER TABLE user_auth ADD COLUMN accept_unknown_requests INTEGER NOT NULL DEFAULT 1`); } catch {}
 
   // Verwalter-Audit-Log (nur Metadaten, keine Hashes — CR-1)
   db.run(`
@@ -5665,6 +5672,19 @@ const server = createServer(async (req, res) => {
       recent.push(now);
       contactRequestRateLimit.set(senderId, recent);
 
+      // 343c: Schutzschalter „Kontakt-Anfragen von Unbekannten". Steht er beim
+      // Ziel auf aus (accept_unknown_requests = 0), wird NICHT zugestellt — der
+      // Absender bekommt es offen angezeigt (403 requests_disabled), statt im
+      // Dunkeln zu tappen. Fehlt ein user_auth-Eintrag, gilt der Default
+      // „annehmen". Kind-Konten bleiben unberührt (Default 1): ihre Anfragen
+      // laufen über die FSK-Treppe/Verwalter-Bridge (4.9 / 343d), nicht hier.
+      const policyRows = db.exec(`SELECT accept_unknown_requests FROM user_auth WHERE aregoland_id = ?`, [targetId]);
+      if (policyRows.length && policyRows[0].values.length && policyRows[0].values[0][0] === 0) {
+        res.writeHead(403, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'requests_disabled' }));
+        return;
+      }
+
       const envelope = JSON.stringify({ type: 'contact_request', payload });
       const result = deliverToInbox(targetId, envelope);
       res.writeHead(202, { 'Content-Type': 'application/json' });
@@ -5676,6 +5696,103 @@ const server = createServer(async (req, res) => {
     } catch {
       res.writeHead(400, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ error: 'invalid_body' }));
+    }
+    return;
+  }
+
+  // 343c: Schutzschalter „Kontakt-Anfragen von Unbekannten" lesen/setzen.
+  //   GET  /contact-request-policy/:id?sig=&ts=&pubkey=  → { accept: bool }
+  //   POST /contact-request-policy  { aregolandId, accept, signature, timestamp, publicKeyJwk? }
+  // Eigentümer-Nachweis wie /join-requests / /whoami: Signatur über
+  //   `contact-request-policy|<id>|<ts>`               (GET, nur lesen)
+  //   `contact-request-policy|<id>|<accept?1:0>|<ts>`  (POST, schreiben)
+  // ±5 min gegen Replay, geprüft via verifyIdentityOwnership (Verzeichnis-
+  // Schlüssel ODER selbst-zertifizierender Public-Key — deckt auch IDs ohne
+  // Verzeichnis-Eintrag ab). Server-seitig, weil /contact-request beim Senden
+  // gegen dieses Flag prüft (der Ziel-Empfänger ist evtl. offline).
+  const crPolicyGetMatch = req.method === 'GET' && req.url?.match(/^\/contact-request-policy\/([^/?]+)(?:\?(.*))?$/);
+  if (crPolicyGetMatch) {
+    try {
+      const id = sanitizeId(decodeURIComponent(crPolicyGetMatch[1]));
+      const qs = new URLSearchParams(crPolicyGetMatch[2] || '');
+      const sig = qs.get('sig');
+      const ts = qs.get('ts');
+      const tsNum = ts != null ? Number(ts) : NaN;
+      if (!id) {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'invalid_id' }));
+        return;
+      }
+      if (!sig || !Number.isFinite(tsNum)) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'signature_required' }));
+        return;
+      }
+      if (Math.abs(Date.now() - tsNum) > 5 * 60 * 1000) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'timestamp_skew' }));
+        return;
+      }
+      let pubkeyJwk = null;
+      const pubkeyRaw = qs.get('pubkey');
+      if (pubkeyRaw) { try { pubkeyJwk = JSON.parse(pubkeyRaw); } catch { pubkeyJwk = null; } }
+      const canonical = `contact-request-policy|${id}|${ts}`;
+      if (!(await verifyIdentityOwnership(id, sig, canonical, pubkeyJwk))) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'invalid_signature' }));
+        return;
+      }
+      const rows = db.exec(`SELECT accept_unknown_requests FROM user_auth WHERE aregoland_id = ?`, [id]);
+      const accept = !(rows.length && rows[0].values.length && rows[0].values[0][0] === 0);
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ accept }));
+    } catch {
+      res.writeHead(500); res.end();
+    }
+    return;
+  }
+  if (req.method === 'POST' && req.url === '/contact-request-policy') {
+    try {
+      const body = await readBody(req);
+      const parsed = JSON.parse(body || '{}');
+      const id = typeof parsed.aregolandId === 'string' ? sanitizeId(parsed.aregolandId) : null;
+      const accept = parsed.accept === true ? 1 : parsed.accept === false ? 0 : null;
+      const signature = typeof parsed.signature === 'string' ? parsed.signature : null;
+      const timestamp = typeof parsed.timestamp === 'number' ? parsed.timestamp : NaN;
+      const publicKeyJwk = parsed.publicKeyJwk && typeof parsed.publicKeyJwk === 'object' ? parsed.publicKeyJwk : null;
+      if (!id || accept === null) {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'invalid_request' }));
+        return;
+      }
+      if (!signature || !Number.isFinite(timestamp)) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'signature_required' }));
+        return;
+      }
+      if (Math.abs(Date.now() - timestamp) > 5 * 60 * 1000) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'timestamp_skew' }));
+        return;
+      }
+      const canonical = `contact-request-policy|${id}|${accept}|${timestamp}`;
+      if (!(await verifyIdentityOwnership(id, signature, canonical, publicKeyJwk))) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'invalid_signature' }));
+        return;
+      }
+      const now = new Date().toISOString();
+      // Upsert: ein Erwachsener ohne user_auth-Eintrag (noch nie per WS
+      // authentifiziert) bekommt hier seinen Eintrag, damit das Flag haftet.
+      db.run(`
+        INSERT INTO user_auth (aregoland_id, accept_unknown_requests, letzter_heartbeat)
+        VALUES (?, ?, ?)
+        ON CONFLICT(aregoland_id) DO UPDATE SET accept_unknown_requests = excluded.accept_unknown_requests
+      `, [id, accept, now]);
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ ok: true, accept: accept === 1 }));
+    } catch {
+      res.writeHead(400); res.end();
     }
     return;
   }
