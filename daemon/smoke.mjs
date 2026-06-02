@@ -37,6 +37,19 @@ function assertTrue(cond, label) {
   if (!cond) throw new Error(`assertion failed: ${label}`);
 }
 
+// Spiegelt server.js deriveAregolandIdFromJwk — die ID ist der Fingerabdruck des
+// Public-Keys, damit der selbst-zertifizierende WS-Auth-Pfad (Aufgabe 283/288)
+// greift und der Schlüssel im user_directory landet.
+async function deriveAregolandId(publicKeyJwk) {
+  const key = await globalThis.crypto.subtle.importKey(
+    'jwk', publicKeyJwk, { name: 'ECDSA', namedCurve: 'P-256' }, true, ['verify'],
+  );
+  const raw = new Uint8Array(await globalThis.crypto.subtle.exportKey('raw', key));
+  const hash = new Uint8Array(await globalThis.crypto.subtle.digest('SHA-256', raw));
+  const toHex = (bytes) => Array.from(bytes).map((b) => b.toString(16).padStart(2, '0').toUpperCase()).join('');
+  return `AC-${toHex(hash.slice(0, 2))}-${toHex(hash.slice(2, 6))}`;
+}
+
 const subprocesses = [];
 const allOutput = [];
 
@@ -152,7 +165,6 @@ async function run() {
 
   // 3. UI-Simulation ruft claim — 1220b: Founder-Pubkey registrieren + signieren
   const SPACE_ID = 'sp-daemon-smoke';
-  const FOUNDER = 'aid-founder-smoke';
   const ROOMS = ['room-test-1'];
 
   const founderKp = await globalThis.crypto.subtle.generateKey(
@@ -160,9 +172,22 @@ async function run() {
   );
   const founderPubJwk = await globalThis.crypto.subtle.exportKey('jwk', founderKp.publicKey);
   const founderPub = { kty: founderPubJwk.kty, crv: founderPubJwk.crv, x: founderPubJwk.x, y: founderPubJwk.y };
+  // Aufgabe 342: FOUNDER muss der Fingerabdruck des Founder-Pubkeys sein, sonst
+  // greift der selbst-zertifizierende WS-Auth-Pfad (288) nicht und der Schlüssel
+  // landet nie im user_directory → die spätere claim-Signaturprüfung scheitert (401).
+  const FOUNDER = await deriveAregolandId(founderPub);
+  // WS-Auth mit Eigentümer-Nachweis: Signatur über `<id>auth<ts>` (Aufgabe 288).
   const wsAuth = new WebSocket(SERVER_WS);
   await new Promise((r) => wsAuth.once('open', r));
-  wsAuth.send(JSON.stringify({ type: 'auth', aregolandId: FOUNDER, publicKeyJwk: founderPub }));
+  const authTs = Date.now();
+  const authSigBuf = await globalThis.crypto.subtle.sign(
+    { name: 'ECDSA', hash: 'SHA-256' }, founderKp.privateKey,
+    new TextEncoder().encode(`${FOUNDER}auth${authTs}`),
+  );
+  const authSig = Buffer.from(authSigBuf).toString('base64');
+  wsAuth.send(JSON.stringify({
+    type: 'auth', aregolandId: FOUNDER, publicKeyJwk: founderPub, signature: authSig, timestamp: authTs,
+  }));
   await new Promise((r) => setTimeout(r, 300));
   wsAuth.close();
   await new Promise((r) => setTimeout(r, 100));
