@@ -3373,7 +3373,16 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
             members: mergedMembers,
             // Aufgabe 213b: Posts aus dem Meta-WS-Sync mit-übernehmen (Union),
             // statt nur die lokalen zu behalten.
-            posts: mergeSpacePosts(existing?.posts, p.posts),
+            // 237e: Defense-in-depth wie bei den Meldungen unten — nach der Union
+            // nur die Beiträge behalten, die ICH laut Rolle sehen darf. Spiegelt
+            // den Sende-Filter (filterPostsForRecipient); ein alter/manipulierter
+            // Voll-Sync kann so keine nicht-öffentlichen Beiträge ablegen. Nur
+            // filtern, wenn die eigene Rolle bekannt ist.
+            posts: (() => {
+              const mergedPosts = mergeSpacePosts(existing?.posts, p.posts);
+              const myMemberForPosts = identity?.aregolandId ? mergedMembers.find(m => m.aregolandId === identity.aregolandId) : undefined;
+              return myMemberForPosts ? mergedPosts.filter(pp => canSeeContent(memberRoleList(myMemberForPosts), pp)) : mergedPosts;
+            })(),
             channels: p.channels ?? existing?.channels ?? [],
             rooms: existing?.rooms ?? [],
             customRoles: p.customRoles ?? [],

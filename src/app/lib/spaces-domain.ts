@@ -702,6 +702,37 @@ export function filterReportsForRecipient(
   return reports.filter(r => r.targetRoleId !== undefined && memberHasRole(recipient, r.targetRoleId));
 }
 
+/**
+ * 237e (Aras): Beiträge (`SpacePost`) gehören nur auf das Gerät eines Empfängers,
+ * der sie laut seiner Rolle auch sehen darf — gleiche Grundregel wie bei den
+ * Meldungen (`filterReportsForRecipient`). Vorher landete der VOLLE Text aller
+ * nicht-öffentlichen Beiträge auf jedem Gast-/Mitglieds-Gerät; nur die UI blendete
+ * sie aus (canSeeContent), die Roh-Daten lagen aber lokal vor.
+ *
+ * Sicher beim Voll-Sync, weil Posts beim Empfänger per Union gemerged werden
+ * (`mergeSpacePosts`) — ein gefilterter (kürzerer) Payload entfernt also NIE
+ * fremde Beiträge, er fügt nur weniger hinzu. (Anders als Kanäle/Räume, die beim
+ * Empfänger voll ersetzt werden und daher hier NICHT pro Rolle gefiltert werden
+ * dürfen, solange ihr Merge keine Union ist.)
+ *
+ * Sicht-Regel exakt wie die Anzeige: `canSeeContent(rolle, post)` (Founder/Admin
+ * sehen alles, `public` für alle, sonst `readRoles`-Treffer). Empfänger, der noch
+ * kein Mitglied ist (z.B. Beitritts-Approve, bevor er in `members` steht), wird
+ * als Gast behandelt → nur öffentliche Beiträge (Wartezimmer). Ohne `recipientId`
+ * (unbekannter Kontext, kein aktueller Aufrufer) bleibt der Bestand unverändert.
+ */
+export function filterPostsForRecipient(
+  posts: SpacePost[] | undefined,
+  recipientId: string | undefined,
+  members: Pick<SpaceMember, "aregolandId" | "role" | "roles">[] | undefined,
+): SpacePost[] {
+  if (!posts || posts.length === 0) return [];
+  if (!recipientId) return posts;
+  const recipient = (members ?? []).find(m => m.aregolandId === recipientId);
+  const roles = recipient ? memberRoleList(recipient) : ["guest"];
+  return posts.filter(p => canSeeContent(roles, p));
+}
+
 export function buildSyncPayload(space: Space, recipientId?: string): SpaceSyncPayload {
   const appearance = loadAppearance(space.id);
   const customEmojis = loadCustomEmojis(space.id).map(e => ({
@@ -731,7 +762,10 @@ export function buildSyncPayload(space: Space, recipientId?: string): SpaceSyncP
     // Aufgabe 213b: Posts (News/Ankündigungen/Events) mit-syncen, sonst sieht
     // jedes Mitglied nur selbst erstellte Beiträge. Merge beim Empfänger via
     // `mergeSpacePosts` (Union per id, Sammel-Felder vereinigt).
-    posts: space.posts ?? [],
+    // 237e: Pro Empfänger auf das filtern, was seine Rolle sehen darf
+    // (canSeeContent) — nicht-öffentliche Beiträge (voller Text) dürfen nicht auf
+    // Geräten landen, die sie laut Rolle nicht sehen (Gast → nur public).
+    posts: filterPostsForRecipient(space.posts, recipientId, space.members),
     // 245b: parentRoomId + orgVisibility mit-syncen (wie der Antwort-Pfad in
     // use-inbox-listener.ts:892). Ohne parentRoomId rutschen verschachtelte
     // Räume beim Empfänger auf die Wurzel (Organigramm-Baum flach); ohne

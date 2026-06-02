@@ -29,7 +29,7 @@ import { loadTemplatesForSpace, replaceTemplates as replaceTaskTemplates } from 
 import { getEntriesBySpace as getTimetableEntriesBySpace, replaceTimetableForSpace } from "@/app/lib/timetable";
 import { getHolidaysBySpace, getConfigsBySpace, replaceHolidaysForSpace, replaceConfigsForSpace } from "@/app/lib/school-schedule";
 import { notifyCancellation } from "@/app/lib/reminder-scheduler";
-import { buildSyncPayload, mergeSpacePosts, mergeSpaceMembers, canSeeContent, DEFAULT_INACTIVITY_SUCCESSION_DAYS, ALL_FEATURES_ON, normalizeFeatures, memberHasRole } from "@/app/lib/spaces-domain";
+import { buildSyncPayload, mergeSpacePosts, mergeSpaceMembers, canSeeContent, DEFAULT_INACTIVITY_SUCCESSION_DAYS, ALL_FEATURES_ON, normalizeFeatures, memberHasRole, memberRoleList, filterPostsForRecipient, filterReportsForRecipient } from "@/app/lib/spaces-domain";
 import { computeAccessChangeNotices } from "@/app/lib/space-access-notify";
 import { getCurrentHeirAtIndex } from "@/app/lib/space-heirs";
 import { handleBookingRelay } from "@/app/lib/booking-sync";
@@ -953,7 +953,11 @@ export function useInboxListener(args: InboxListenerArgs) {
                 customRoles: space.customRoles ?? [],
                 // Aufgabe 213b: Posts mit-syncen (Antwort auf space_sync_request),
                 // sonst sieht das anfragende Mitglied nur selbst erstellte Beiträge.
-                posts: space.posts ?? [],
+                // 237e: Pro Anfrager auf das filtern, was seine Rolle sehen darf
+                // (canSeeContent) — wie buildSyncPayload. Sonst liefe dieser Inline-
+                // Responder am Sende-Filter vorbei und schickte allen Anfragern den
+                // vollen Text auch nicht-öffentlicher Beiträge.
+                posts: filterPostsForRecipient(space.posts, msg.requester_id, space.members),
                 // TODO: Kompat-Pfad entfernen wenn a4 durch — alte Datensätze haben noch `subrooms`.
                 // Aufgabe 1195b: parentRoomId für rekursive Verschachtelung mit übertragen.
                 // Aufgabe 1196b: orgVisibility mit-syncen, fehlend → Default
@@ -968,7 +972,12 @@ export function useInboxListener(args: InboxListenerArgs) {
                   news: true, timetable: true, absence: true, customRoles: true,
                   fsk: true, publicVisibility: true, identityRule: true,
                 },
-                reports: space.reports ?? [],
+                // 237e: Wie buildSyncPayload — Meldungen sind vertraulich, NUR die
+                // mit der Ziel-Rolle des Anfragers senden. Dieser Inline-Responder
+                // verschickte sie bislang roh an jeden Anfrager (nur der Empfangs-
+                // Filter fing es ab); jetzt verlassen fremde Meldungen das Gerät gar
+                // nicht erst.
+                reports: filterReportsForRecipient(space.reports, msg.requester_id, space.members),
                 taskTemplates: loadTemplatesForSpace(space.id),
                 // Aufgabe 214b: Stundenplan-Einträge in die Sync-Antwort, sonst
                 // sieht nur die Lehrkraft den Plan.
@@ -1047,7 +1056,17 @@ export function useInboxListener(args: InboxListenerArgs) {
               members: mergedMembers,
               // Aufgabe 213b: Eingehende Posts mit den lokalen vereinigen statt
               // zu verwerfen — vorher gingen alle fremden Beiträge verloren.
-              posts: mergeSpacePosts(existing[idx]?.posts, (msg as any).posts),
+              // 237e: Defense-in-depth — nach dem Union nur die Beiträge behalten,
+              // die ICH (der Empfänger) laut Rolle sehen darf. Spiegelt den Sende-
+              // Filter (filterPostsForRecipient); ein alter/manipulierter Voll-Sync
+              // kann so keine nicht-öffentlichen Beiträge auf meinem Gerät ablegen.
+              // Nur filtern, wenn die eigene Rolle bekannt ist — sonst Bestand
+              // unangetastet lassen statt ihn zu leeren.
+              posts: (() => {
+                const merged = mergeSpacePosts(existing[idx]?.posts, (msg as any).posts);
+                const myMemberForPosts = identity?.aregolandId ? mergedMembers.find(m => m.aregolandId === identity.aregolandId) : undefined;
+                return myMemberForPosts ? merged.filter(p => canSeeContent(memberRoleList(myMemberForPosts), p)) : merged;
+              })(),
               channels: msg.channels ?? existing[idx]?.channels ?? [],
               rooms: (() => {
                 const local: any[] = (existing[idx]?.rooms ?? existing[idx]?.subrooms) ?? [];
