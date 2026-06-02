@@ -629,6 +629,19 @@ function ApplySheet({
     for (const task of tasks) {
       fanOutRoomTaskUpsert(spaceId, task);
     }
+    // 6.34g: Lokale Ansicht des Anwenders sofort auffrischen. instantiateTemplate
+    // speichert die Aufgaben nur, fanOutRoomTaskUpsert geht nur an Peers (der
+    // Sender überspringt sich selbst). Ohne dieses Event bliebe die Aufgaben-Liste
+    // im Raum und die DayView-Sektion „Aus Räumen" beim Ersteller stale, bis ein
+    // anderes Ereignis ein Refresh auslöst. Ein Event für den spaceId deckt
+    // Manager (RoomTaskManagerSection) und DayView gleichzeitig ab.
+    if (tasks.length > 0) {
+      window.dispatchEvent(
+        new CustomEvent("aregoland:room-tasks-changed", {
+          detail: { spaceId, kind: "apply" },
+        }),
+      );
+    }
     // Award-Logik (1172c) läuft erst beim `done`-Wechsel — die frisch
     // erstellten Aufgaben stehen auf `open`, also hier kein Punkte-Pfad.
     onApplied(tasks.length);
