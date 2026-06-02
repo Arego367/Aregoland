@@ -42,6 +42,47 @@ import type { SigningKey } from '@/app/auth/crypto';
 import type { UserIdentity } from '@/app/auth/identity';
 import { getSigningKey } from '@/app/auth/identity';
 
+const SIGNALING_BASE_URL =
+  (import.meta as unknown as { env?: { VITE_SIGNALING_HTTP_URL?: string } }).env?.VITE_SIGNALING_HTTP_URL ?? '';
+
+/** Konto→Geräte-Auflösung (Aufgabe 340a). In Aregoland ist eine aregolandId
+ *  genau EIN Gerät; mehrere Geräte einer Person sind getrennte aregolandIds
+ *  unter demselben eudi_hash (eudi_identity_link). Ein Raum-Mitglied steht mit
+ *  nur EINER aregolandId in `space.members` — der MLS-Bootstrap muss aber jedes
+ *  Geräte-Konto als eigenes Leaf aufnehmen und je ein Welcome dorthin fanout-en,
+ *  sonst bekommt ein Zweitgerät nie Welcome/Leaf.
+ *
+ *  Diese Auflösung (aregolandId → eudi_hash → Geschwister-aregolandIds) kann
+ *  nur der Server (`POST /mls/account-devices`), weil der eudi_hash ein
+ *  Wallet-Geheimnis ist, das ein fremdes Mitglied nie besitzt. Zurück kommen
+ *  nur die Geräte-aregolandIds, nie der eudi_hash. Abgespaltene Geräte sind
+ *  eigene Konten und werden serverseitig herausgefiltert.
+ *
+ *  Liefert die deduplizierte, flache Liste ALLER Geräte-aregolandIds. Bei
+ *  Server-Fehler Fallback auf die Eingabe-IDs (jede zählt als Single-Device). */
+export async function resolveAccountDevices(aregolandIds: string[]): Promise<string[]> {
+  const unique = Array.from(new Set(aregolandIds.filter(Boolean)));
+  if (unique.length === 0) return [];
+  try {
+    const res = await fetch(`${SIGNALING_BASE_URL}/mls/account-devices`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ aregoland_ids: unique }),
+    });
+    if (!res.ok) return unique;
+    const json = await res.json();
+    const accounts = (json?.accounts ?? {}) as Record<string, unknown>;
+    const out = new Set<string>();
+    for (const id of unique) {
+      const devices = Array.isArray(accounts[id]) ? (accounts[id] as unknown[]) : [id];
+      for (const d of devices) if (typeof d === 'string' && d) out.add(d);
+    }
+    return out.size ? Array.from(out) : unique;
+  } catch {
+    return unique;
+  }
+}
+
 /** Ergebnis eines Switch-Versuchs. */
 export interface MlsSwitchResult {
   triggered: boolean;
@@ -113,11 +154,14 @@ export async function runMlsBootstrap(args: {
     encodedKeyPackage: ownPublic,
   });
 
-  // 3) Server fragen, welche Geräte der anderen Mitglieder KeyPackages
-  //    veröffentlicht haben — wer nichts hat, wird beim nächsten Switch-Tick
-  //    nachgezogen (nicht beim ersten Versuch). Ein Mitglied kann mehrere
-  //    Geräte haben; jedes liefert genau ein KeyPackage je Fetch.
-  const otherMembers = args.memberAregolandIds.filter(id => id !== args.myAregolandId);
+  // 3) Mitgliedschaft auf Konto-Ebene auflösen (Aufgabe 340a): jede
+  //    Mitglieds-aregolandId steht für genau ein Gerät; weitere Geräte derselben
+  //    Person sind getrennte aregolandIds unter demselben eudi_hash. Erst alle
+  //    Geräte-aregolandIds (inkl. eigener Zweitgeräte des Gründers) auflösen,
+  //    dann je Gerät die veröffentlichten KeyPackages holen — wer nichts hat,
+  //    wird beim nächsten Switch-Tick nachgezogen (nicht beim ersten Versuch).
+  const allDeviceIds = await resolveAccountDevices(args.memberAregolandIds);
+  const otherMembers = allDeviceIds.filter(id => id !== args.myAregolandId);
   const adds: Array<{ aregolandId: string; deviceId: number; encodedPublic: string }> = [];
   for (const memberId of otherMembers) {
     try {

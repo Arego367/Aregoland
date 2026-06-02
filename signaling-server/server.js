@@ -17450,6 +17450,58 @@ const server = createServer(async (req, res) => {
     return;
   }
 
+  // ── POST /mls/account-devices — Konto→Geräte-Auflösung für MLS-Fanout (340a) ──
+  // Body: { aregoland_ids: [...] }. Antwort: { accounts: { <input-id>: [<geräte-id>, …] } }.
+  //
+  // Warum: In Aregoland ist eine aregolandId genau EIN Gerät; mehrere Geräte
+  // einer Person sind getrennte aregolandIds unter demselben eudi_hash
+  // (eudi_identity_link). Ein Raum-Mitglied steht mit nur EINER aregolandId in
+  // der Mitglieder-Liste — der MLS-Bootstrap muss aber alle Geräte des Kontos
+  // als Leaf aufnehmen und je ein Welcome dorthin fanout-en. Diese Auflösung
+  // (aregolandId → eudi_hash → Geschwister-aregolandIds) kann nur der Server,
+  // weil der eudi_hash ein Wallet-Geheimnis ist, das ein anderes Mitglied nie hat.
+  //
+  // Datenschutz: Der eudi_hash verlässt den Server NICHT — zurück gehen nur die
+  // Geräte-aregolandIds. Die Konto-Geräte-Verknüpfung muss der Bootstrapper aber
+  // ohnehin erfahren (das KeyPackage-Credential trägt die Geräte-aregolandId);
+  // die Verknüpfung ist dem client-seitigen MLS-Leaf-Aufbau inhärent. Abgespaltene
+  // (`is_separated`) Geräte sind eigene Konten und werden NICHT mit zurückgegeben.
+  // Mechanik analog zur ungesicherten Routing-Fläche von /prekeys u. GET /mls/keypackages.
+  if (req.method === 'POST' && req.url === '/mls/account-devices') {
+    try {
+      const body = await readBody(req);
+      const { aregoland_ids } = JSON.parse(body);
+      if (!Array.isArray(aregoland_ids)) {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'aregoland_ids erforderlich' }));
+        return;
+      }
+      const accounts = {};
+      const seenInput = new Set();
+      for (const raw of aregoland_ids.slice(0, 500)) {
+        const id = sanitizeId(raw);
+        if (!id || seenInput.has(id)) continue;
+        seenInput.add(id);
+        const eudiHash = findEudiHashForAregolandId(id);
+        if (!eudiHash) {
+          // Nicht verknüpft (Single-Device / vor erstem /identity/link) oder
+          // abgespaltenes Konto: das Gerät steht für sich selbst.
+          accounts[id] = [id];
+          continue;
+        }
+        const devices = listLinkedIdentities(eudiHash)
+          .filter(l => !l.is_separated)
+          .map(l => l.aregoland_id);
+        accounts[id] = devices.length ? devices : [id];
+      }
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ accounts }));
+    } catch {
+      res.writeHead(400); res.end();
+    }
+    return;
+  }
+
   // ── POST /identity/link — neues Gerät am EUDI-Hash registrieren ───────────
   // Body: { eudi_hash, aregoland_id, device_name?, attestation?, key_material? }. Erstes Gerät wird primär.
   // attestation (Sub e Phase 1) ist ein optionaler String — Aregoland persistiert ihn wenn vorhanden.
