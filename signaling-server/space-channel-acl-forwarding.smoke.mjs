@@ -1,0 +1,355 @@
+// Smoke-Test für Aufgabe 182l (Weg C, Teil 2) — Kanal-Lese-Gate für
+// weiterleitende Geräte (Knoten/Helfer). Audit 6.4 (Kanal-Rollen-Matrix):
+// Teil 1 (182k) gated den WS-Join echter Mitglieder; ein Weiterleit-Gerät
+// klinkt sich aber nicht in die Kanal-Leitung ein, sondern bekommt haus-/
+// scope-weite Kopien des Raum-Verkehrs. Damit ein beschränkter Kanal (z.B.
+// Moderatoren-Board) NICHT auf dem Gerät eines Gasts landet (keine Rolle →
+// keine Daten, weniger Verkehr), gated der Server die Weiterleitung an
+// Knoten/Helfer gegen die Lese-Allowlist des Kanals — gebunden an die
+// OWNER-Identität des Geräts (Helfer: aregoland_id, Knoten: claimed_by).
+//
+// Geprüft:
+//  * Helfer live: berechtigter Owner bekommt beschränkten Kanal, Gast NICHT.
+//  * Helfer live: offener Kanal (keine ACL) geht an alle (fail-open).
+//  * Helfer Replay-on-Sub: gepufferter beschränkter Kanal nur an Berechtigte.
+//  * Knoten live: berechtigter Claimer bekommt, Gast-Claimer NICHT.
+//  * Knoten live: offener Kanal geht an beide (fail-open).
+//
+// Lauf: `node signaling-server/space-channel-acl-forwarding.smoke.mjs`.
+
+import { spawn } from 'child_process';
+import { unlinkSync, existsSync } from 'fs';
+import { fileURLToPath } from 'url';
+import { dirname, resolve } from 'path';
+import { WebSocket } from 'ws';
+
+const __dirname = dirname(fileURLToPath(import.meta.url));
+const TEST_DB = '/tmp/aregoland-space-channel-acl-forwarding-smoke.db';
+const TEST_PORT = '33762';
+const BASE = `http://127.0.0.1:${TEST_PORT}`;
+const WS_URL = `ws://127.0.0.1:${TEST_PORT}`;
+
+for (const p of [TEST_DB, TEST_DB + '-wal', TEST_DB + '-shm']) {
+  try { if (existsSync(p)) unlinkSync(p); } catch {}
+}
+
+const child = spawn(process.execPath, [resolve(__dirname, 'server.js')], {
+  env: { ...process.env, DB_PATH: TEST_DB, PORT: TEST_PORT, NODE_ENV: 'test', S3_BUCKET: '' },
+  stdio: ['ignore', 'pipe', 'pipe'],
+});
+const childOutput = [];
+child.stdout.on('data', (b) => childOutput.push(['out', b.toString()]));
+child.stderr.on('data', (b) => childOutput.push(['err', b.toString()]));
+child.on('exit', (code) => {
+  if (code !== null && code !== 0) {
+    process.stderr.write(`\nserver subprocess exited unexpectedly (code=${code})\n`);
+    for (const [k, v] of childOutput) process.stderr.write(`[${k}] ${v}`);
+  }
+});
+
+async function waitForReady(timeoutMs = 8000) {
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    try { const res = await fetch(`${BASE}/api/health`); if (res.ok) return; } catch {}
+    await new Promise((r) => setTimeout(r, 100));
+  }
+  throw new Error('server did not become ready in time');
+}
+
+function assertEq(actual, expected, label) {
+  if (actual !== expected) {
+    throw new Error(`assertion failed: ${label} — expected ${JSON.stringify(expected)}, got ${JSON.stringify(actual)}`);
+  }
+}
+function assertTrue(cond, label) { if (!cond) throw new Error(`assertion failed: ${label}`); }
+
+function generateToken() {
+  const bytes = new Uint8Array(32);
+  globalThis.crypto.getRandomValues(bytes);
+  return Buffer.from(bytes).toString('base64url');
+}
+async function deriveAregolandId(publicKeyJwk) {
+  const key = await globalThis.crypto.subtle.importKey(
+    'jwk', publicKeyJwk, { name: 'ECDSA', namedCurve: 'P-256' }, true, ['verify'],
+  );
+  const raw = new Uint8Array(await globalThis.crypto.subtle.exportKey('raw', key));
+  const hash = new Uint8Array(await globalThis.crypto.subtle.digest('SHA-256', raw));
+  const toHex = (bytes) => Array.from(bytes).map((b) => b.toString(16).padStart(2, '0').toUpperCase()).join('');
+  return `AC-${toHex(hash.slice(0, 2))}-${toHex(hash.slice(2, 6))}`;
+}
+async function generateIdentity() {
+  const keyPair = await globalThis.crypto.subtle.generateKey(
+    { name: 'ECDSA', namedCurve: 'P-256' }, true, ['sign', 'verify'],
+  );
+  const publicJwk = await globalThis.crypto.subtle.exportKey('jwk', keyPair.publicKey);
+  const publicKeyJwk = { kty: publicJwk.kty, crv: publicJwk.crv, x: publicJwk.x, y: publicJwk.y };
+  const aregolandId = await deriveAregolandId(publicKeyJwk);
+  return { privateKey: keyPair.privateKey, publicKeyJwk, aregolandId };
+}
+async function sign(privateKey, data) {
+  const sig = await globalThis.crypto.subtle.sign(
+    { name: 'ECDSA', hash: 'SHA-256' }, privateKey, new TextEncoder().encode(data),
+  );
+  return Buffer.from(sig).toString('base64');
+}
+
+// MUSS bit-identisch zu canonicalAclsHash (server.js) sein.
+async function canonicalAclsHashHex(acls) {
+  const norm = acls
+    .map(e => ({ c: String(e.channel_id ?? ''), r: [...(e.reader_ids ?? [])].map(String).sort() }))
+    .filter(e => e.c)
+    .sort((a, b) => (a.c < b.c ? -1 : a.c > b.c ? 1 : 0));
+  const bytes = new TextEncoder().encode(JSON.stringify(norm));
+  const digest = await globalThis.crypto.subtle.digest('SHA-256', bytes);
+  return [...new Uint8Array(digest)].map(b => b.toString(16).padStart(2, '0')).join('');
+}
+
+function openWs() {
+  return new Promise((r, j) => {
+    const ws = new WebSocket(WS_URL);
+    ws.once('open', () => r(ws));
+    ws.once('error', j);
+  });
+}
+function collectMessages(ws, durationMs = 200) {
+  return new Promise((resolve) => {
+    const arr = [];
+    const on = (raw) => { try { arr.push(JSON.parse(raw.toString())); } catch {} };
+    ws.on('message', on);
+    setTimeout(() => { ws.off('message', on); resolve(arr); }, durationMs);
+  });
+}
+function attachRecorder(ws) {
+  const arr = [];
+  ws.on('message', (raw) => { try { arr.push(JSON.parse(raw.toString())); } catch {} });
+  return arr;
+}
+function waitFor(ws, predicate, timeoutMs = 600) {
+  return new Promise((resolve) => {
+    const on = (raw) => {
+      let m; try { m = JSON.parse(raw.toString()); } catch { return; }
+      if (predicate(m)) { ws.off('message', on); resolve(m); }
+    };
+    ws.on('message', on);
+    setTimeout(() => { ws.off('message', on); resolve(null); }, timeoutMs);
+  });
+}
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+async function authUser(aregolandId, identity) {
+  const ws = await openWs();
+  const ts = Date.now();
+  const signature = await sign(identity.privateKey, `${aregolandId}auth${ts}`);
+  ws.send(JSON.stringify({
+    type: 'auth', aregolandId, publicKeyJwk: identity.publicKeyJwk, signature, timestamp: ts,
+  }));
+  await collectMessages(ws, 150);
+  return ws;
+}
+async function helperSub(ws, identity, aregolandId, spaceId) {
+  const ts = Date.now();
+  const sig = await sign(identity.privateKey, `helper-sub|${spaceId}|${aregolandId}|${ts}`);
+  ws.send(JSON.stringify({ type: 'helper_sub', space_id: spaceId, timestamp: ts, signature: sig }));
+}
+async function joinRoom(ws, roomId) {
+  ws.send(JSON.stringify({ type: 'join', roomId }));
+  await sleep(60);
+}
+async function initSubscription(spaceId, founder) {
+  const ts = Date.now();
+  const canonical = `space-sub-init|${spaceId}|${founder.aregolandId}|${ts}`;
+  const signature = await sign(founder.privateKey, canonical);
+  const res = await fetch(`${BASE}/spaces/${encodeURIComponent(spaceId)}/subscription`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ gruender_id: founder.aregolandId, signature, timestamp: ts, gruender_public_key_jwk: founder.publicKeyJwk }),
+  });
+  assertEq(res.status, 200, 'subscription init');
+}
+async function publishAcl(spaceId, founder, acls, version) {
+  const ts = Date.now();
+  const aclsHash = await canonicalAclsHashHex(acls);
+  const canonical = `space-channel-acl|${spaceId}|${founder.aregolandId}|${version}|${aclsHash}|${ts}`;
+  const signature = await sign(founder.privateKey, canonical);
+  const res = await fetch(`${BASE}/space-channel-acl`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      space_id: spaceId, gruender_id: founder.aregolandId, version, timestamp: ts,
+      acls, signature, gruender_public_key_jwk: founder.publicKeyJwk,
+    }),
+  });
+  assertEq(res.status, 200, 'publish acl');
+}
+// Knoten anlegen (announce + claim durch `claimer`) + node_auth.
+async function pairNode({ spaceId, claimerId, claimerIdentity, label = 'haus-weit' }) {
+  const identity = await generateIdentity();
+  const token = generateToken();
+  const announceTs = Date.now();
+  const announceSig = await sign(identity.privateKey, `announce|${token}|${announceTs}`);
+  let res = await fetch(`${BASE}/space-node/announce`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ token, public_key: identity.publicKeyJwk, label, signature: announceSig, timestamp: announceTs }),
+  });
+  assertEq(res.status, 200, 'node announce');
+  const claimTs = Date.now();
+  const claimSig = await sign(claimerIdentity.privateKey, `claim|${token}|${spaceId}|${claimerId}|${claimTs}`);
+  res = await fetch(`${BASE}/space-node/claim`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json', 'x-aregoland-id': claimerId },
+    body: JSON.stringify({ token, space_id: spaceId, scoped_rooms: [], label, claimed_by: claimerId, signature: claimSig, timestamp: claimTs }),
+  });
+  assertEq(res.status, 200, 'node claim');
+  const { node } = await res.json();
+  return { identity, node };
+}
+async function nodeAuth(identity, node) {
+  const ws = await openWs();
+  const ts = Date.now();
+  const sig = await sign(identity.privateKey, `node-auth|${node.id}|${ts}`);
+  ws.send(JSON.stringify({ type: 'node_auth', node_id: node.id, timestamp: ts, signature: sig }));
+  const initial = await collectMessages(ws, 300);
+  if (!initial.find((m) => m.type === 'node_auth_ok')) throw new Error('node_auth_ok missing');
+  return ws;
+}
+
+let passed = 0;
+
+async function run() {
+  await waitForReady();
+
+  const SPACE = 'sp-182l';
+  const MOD_ROOM = `space-chat:${SPACE}:ch-mod`;     // beschränkt
+  const OPEN_ROOM = `space-chat:${SPACE}:ch-open`;    // offen (keine ACL)
+
+  const founder = await generateIdentity();   // Gründer + lese-berechtigt
+  const readerH = await generateIdentity();   // Helfer-Owner, lese-berechtigt
+  const guestH = await generateIdentity();    // Helfer-Owner, NICHT berechtigt
+  const guestNodeClaimer = await generateIdentity(); // Knoten-Setzer, NICHT berechtigt
+
+  // Founder-Anker + Lese-Allowlist für ch-mod (ch-open bleibt ungelistet = offen).
+  await initSubscription(SPACE, founder);
+  await publishAcl(SPACE, founder, [
+    { channel_id: 'ch-mod', reader_ids: [founder.aregolandId, readerH.aregolandId] },
+  ], 1);
+
+  // pubkeys registrieren (verifyEcdsaSignature braucht user_directory-Eintrag).
+  const founderWs = await authUser(founder.aregolandId, founder);
+  await authUser(guestNodeClaimer.aregolandId, guestNodeClaimer);
+
+  // Founder postet in den beschränkten Kanal (182k-Join-Gate lässt ihn rein).
+  await joinRoom(founderWs, MOD_ROOM);
+
+  // ── Helfer-Gate live (noch kein Knoten online) ──────────────────────────────
+  const readerHelperWs = await authUser(readerH.aregolandId, readerH);
+  const guestHelperWs = await authUser(guestH.aregolandId, guestH);
+  const readerHelperLog = attachRecorder(readerHelperWs);
+  const guestHelperLog = attachRecorder(guestHelperWs);
+  await helperSub(readerHelperWs, readerH, readerH.aregolandId, SPACE);
+  await helperSub(guestHelperWs, guestH, guestH.aregolandId, SPACE);
+  await sleep(120);
+
+  readerHelperLog.length = 0; guestHelperLog.length = 0;
+  founderWs.send(JSON.stringify({ _t: 'msg', id: 'm-mod-live', text: 'nur mod' }));
+  await sleep(200);
+  assertTrue(readerHelperLog.find((m) => m.id === 'm-mod-live'),
+    'helper(reader) bekommt beschränkten Kanal');
+  passed++;
+  assertTrue(!guestHelperLog.find((m) => m.id === 'm-mod-live'),
+    'helper(gast) bekommt beschränkten Kanal NICHT (Gate)');
+  passed++;
+
+  // Offener Kanal → fail-open: auch der Gast-Helfer bekommt ihn. Eigener Sender
+  // mit eigener Identität, joint den offenen Kanal (kein Join-Gate).
+  const openSenderId = await generateIdentity();
+  const openSender = await authUser(openSenderId.aregolandId, openSenderId);
+  await joinRoom(openSender, OPEN_ROOM);
+  readerHelperLog.length = 0; guestHelperLog.length = 0;
+  openSender.send(JSON.stringify({ _t: 'msg', id: 'm-open-live', text: 'fuer alle' }));
+  await sleep(200);
+  assertTrue(guestHelperLog.find((m) => m.id === 'm-open-live'),
+    'helper(gast) bekommt offenen Kanal (fail-open)');
+  passed++;
+  assertTrue(readerHelperLog.find((m) => m.id === 'm-open-live'),
+    'helper(reader) bekommt offenen Kanal');
+  passed++;
+
+  // ── Helfer-Gate beim Replay-on-Sub ──────────────────────────────────────────
+  // Founder postet erneut in ch-mod; mangels Knoten/Raum-Peer wird gepuffert.
+  founderWs.send(JSON.stringify({ _t: 'msg', id: 'm-mod-buf', text: 'gepuffert' }));
+  await sleep(150);
+  // frischer berechtigter Helfer → bekommt Replay; frischer Gast-Helfer → nicht.
+  const readerH2 = await generateIdentity();
+  // readerH2 muss lese-berechtigt sein → ACL erweitern (v2).
+  await publishAcl(SPACE, founder, [
+    { channel_id: 'ch-mod', reader_ids: [founder.aregolandId, readerH.aregolandId, readerH2.aregolandId] },
+  ], 2);
+  const readerH2Ws = await authUser(readerH2.aregolandId, readerH2);
+  const readerH2Log = attachRecorder(readerH2Ws);
+  await helperSub(readerH2Ws, readerH2, readerH2.aregolandId, SPACE);
+  await sleep(250);
+  assertTrue(readerH2Log.find((m) => m.id === 'm-mod-buf'),
+    'replay: berechtigter Helfer bekommt gepufferten beschränkten Kanal');
+  passed++;
+
+  const guestH2 = await generateIdentity();
+  const guestH2Ws = await authUser(guestH2.aregolandId, guestH2);
+  const guestH2Log = attachRecorder(guestH2Ws);
+  await helperSub(guestH2Ws, guestH2, guestH2.aregolandId, SPACE);
+  await sleep(250);
+  assertTrue(!guestH2Log.find((m) => m.id === 'm-mod-buf'),
+    'replay: Gast-Helfer bekommt gepufferten beschränkten Kanal NICHT (Gate)');
+  passed++;
+
+  // Helfer abklemmen, damit der Knoten-Test (Knoten-Vorrang) sauber misst.
+  readerHelperWs.close(); guestHelperWs.close(); readerH2Ws.close(); guestH2Ws.close();
+  await sleep(150);
+
+  // ── Knoten-Gate live ────────────────────────────────────────────────────────
+  // Knoten vom Gast geclaimt → darf beschränkten Kanal NICHT bekommen;
+  // Knoten vom Founder geclaimt → bekommt ihn.
+  const guestNode = await pairNode({ spaceId: SPACE, claimerId: guestNodeClaimer.aregolandId, claimerIdentity: guestNodeClaimer });
+  const founderNode = await pairNode({ spaceId: SPACE, claimerId: founder.aregolandId, claimerIdentity: founder });
+  const guestNodeWs = await nodeAuth(guestNode.identity, guestNode.node);
+  const founderNodeWs = await nodeAuth(founderNode.identity, founderNode.node);
+  const guestNodeLog = attachRecorder(guestNodeWs);
+  const founderNodeLog = attachRecorder(founderNodeWs);
+  await sleep(100);
+
+  guestNodeLog.length = 0; founderNodeLog.length = 0;
+  founderWs.send(JSON.stringify({ _t: 'msg', id: 'm-mod-node', text: 'mod an knoten' }));
+  await sleep(200);
+  assertTrue(founderNodeLog.find((m) => m.id === 'm-mod-node'),
+    'knoten(founder-claim) bekommt beschränkten Kanal');
+  passed++;
+  assertTrue(!guestNodeLog.find((m) => m.id === 'm-mod-node'),
+    'knoten(gast-claim) bekommt beschränkten Kanal NICHT (Gate)');
+  passed++;
+
+  // Offener Kanal → beide Knoten bekommen ihn (fail-open).
+  const openSender2Id = await generateIdentity();
+  const openSender2 = await authUser(openSender2Id.aregolandId, openSender2Id);
+  await joinRoom(openSender2, OPEN_ROOM);
+  guestNodeLog.length = 0; founderNodeLog.length = 0;
+  openSender2.send(JSON.stringify({ _t: 'msg', id: 'm-open-node', text: 'offen an knoten' }));
+  await sleep(200);
+  assertTrue(founderNodeLog.find((m) => m.id === 'm-open-node'),
+    'knoten(founder-claim) bekommt offenen Kanal (fail-open)');
+  passed++;
+  assertTrue(guestNodeLog.find((m) => m.id === 'm-open-node'),
+    'knoten(gast-claim) bekommt offenen Kanal (fail-open)');
+  passed++;
+
+  guestNodeWs.close(); founderNodeWs.close(); founderWs.close();
+  openSender.close(); openSender2.close();
+
+  console.log(`OK — space-channel-acl-forwarding.smoke 182l (${passed} Checks)`);
+}
+
+try {
+  await run();
+  child.kill('SIGTERM');
+  process.exit(0);
+} catch (err) {
+  console.error('FAIL:', err.message);
+  for (const [k, v] of childOutput) process.stderr.write(`[${k}] ${v}`);
+  child.kill('SIGTERM');
+  process.exit(1);
+}

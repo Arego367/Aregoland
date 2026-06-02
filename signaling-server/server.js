@@ -3569,6 +3569,37 @@ function memberMayReadChannel(spaceId, channelId, aregolandId) {
   return readers.has(aregolandId);
 }
 
+// ── Aufgabe 182l (Weg C, Teil 2): Gate für weiterleitende Geräte ─────────────
+// Knoten/Helfer sind Weiterleit-Geräte, keine Raum-Peers — der Server beliefert
+// sie zusätzlich (getScopedNodeSocketsForWsRoom / getHelperSocketsForSpace).
+// Teil 1 (182k) gated den WS-Join echter Mitglieder; ein Weiterleit-Gerät
+// klinkt sich aber nicht in die Kanal-Leitung ein, sondern bekommt haus-/
+// scope-weite Kopien. Damit ein z.B. Moderatoren-Kanal NICHT auf dem Gerät
+// eines Gasts landet (keine Rolle → keine Daten, weniger Verkehr), gated der
+// Server die Weiterleitung gegen die Lese-Allowlist des Kanals — gebunden an
+// die OWNER-Identität des Geräts (Helfer: helper.aregoland_id; Knoten:
+// claimed_by). Liefert das Leser-Set des Kanals einer space-chat-roomId — oder
+// null, wenn nicht zu gaten ist (kein space-chat / kein channelId / keine ACL,
+// d.h. global/öffentlich oder unpubliziert → fail-open wie für Mitglieder).
+function channelReaderSetForWsRoom(roomId) {
+  if (typeof roomId !== 'string' || !roomId.startsWith('space-chat:')) return null;
+  const parts = roomId.slice('space-chat:'.length).split(':');
+  const spaceId = parts[0];
+  const channelId = parts[1] || '';
+  if (!spaceId || !channelId) return null;
+  return loadChannelReaderSet(spaceId, channelId);
+}
+
+// Darf das Weiterleit-Gerät mit Owner `ownerId` diesen Kanal lesen/relayen?
+// `readers === null` → Kanal nicht gegated (offen). Ein Knoten ohne bekannten
+// Claimer (Altbestand, claimed_by NULL) bekommt einen beschränkten Kanal NICHT
+// (fail-closed nur für gegatete Kanäle) — „auch nicht über ein selbst
+// aufgebautes Weiterleit-Gerät".
+function forwardOwnerMayRead(readers, ownerId) {
+  if (readers === null) return true;
+  return ownerId != null && readers.has(ownerId);
+}
+
 // Höchste publizierte ACL-Version eines Raums (0 wenn keine). Stale-Schutz.
 function loadSpaceAclVersion(spaceId) {
   if (!db || !spaceId) return 0;
@@ -3862,11 +3893,17 @@ function getScopedNodeSocketsForWsRoom(roomId) {
   if (!spaceId) return [];
   const sockets = nodeSocketsBySpaceId.get(spaceId);
   if (!sockets || sockets.size === 0) return [];
+  // Aufgabe 182l (Weg C, Teil 2): Lese-Allowlist des Kanals einmal laden und den
+  // Knoten gegen seinen Claimer gaten — ein beschränkter Kanal wird nur an
+  // Knoten weitergeleitet, deren Setzer ihn lesen darf. `null` = nicht gegated
+  // (kein channelId / global / unpubliziert → offen, alter Pfad unverändert).
+  const readers = channelReaderSetForWsRoom(roomId);
   const result = [];
   for (const ws of sockets) {
     if (ws.readyState !== 1) continue;
     const session = wsNodeSessions.get(ws);
     if (!session) continue;
+    if (readers !== null && !forwardOwnerMayRead(readers, session.claimed_by)) continue;
     const rooms = session.scoped_rooms;
     if (!Array.isArray(rooms) || rooms.length === 0) {
       // Haus-weit
@@ -3942,6 +3979,16 @@ function replayPendingToNode(ws, spaceId, scopedRooms) {
         || (pChannelId && scopedRooms.includes(pChannelId));
       if (!match) continue;
     }
+    // Aufgabe 182l (Weg C, Teil 2): auch der Replay an einen frisch verbundenen
+    // Knoten gated gegen die Kanal-Lese-Allowlist — sonst flösse ein
+    // beschränkter Kanal beim (Re)connect am Live-Gate vorbei. Owner = Claimer.
+    if (pChannelId) {
+      const readers = loadChannelReaderSet(pSpaceId, pChannelId);
+      if (readers !== null) {
+        const session = wsNodeSessions.get(ws);
+        if (!session || !forwardOwnerMayRead(readers, session.claimed_by)) continue;
+      }
+    }
     for (const { text, expires } of items) {
       if (expires > now && ws.readyState === 1) {
         try { ws.send(text); } catch {}
@@ -3997,16 +4044,27 @@ function fanOutSpaceCallToInfra(spaceId, payloadText, sourceWs) {
 function replayPendingToHelper(ws, spaceId) {
   if (!spaceId) return;
   const now = Date.now();
+  // Aufgabe 182l (Weg C, Teil 2): Owner-Identität des Helfers für das
+  // Kanal-Lese-Gate beim Replay (analog Live-Fan-Out).
+  const helperOwnerId = wsHelperSessions.get(ws)?.aregoland_id ?? null;
   for (const [pendingRoomId, items] of inboxPending) {
     let pSpaceId = null;
+    let pChannelId = null;
     if (pendingRoomId.startsWith('space-chat:')) {
-      pSpaceId = pendingRoomId.slice('space-chat:'.length).split(':')[0];
+      const parts = pendingRoomId.slice('space-chat:'.length).split(':');
+      pSpaceId = parts[0];
+      pChannelId = parts[1] || null;
     } else if (pendingRoomId.startsWith('space-meta:')) {
       pSpaceId = pendingRoomId.slice('space-meta:'.length);
     } else {
       continue;
     }
     if (pSpaceId !== spaceId) continue;
+    // Beschränkter Kanal nur an lese-berechtigte Helfer nachreichen.
+    if (pChannelId) {
+      const readers = loadChannelReaderSet(pSpaceId, pChannelId);
+      if (readers !== null && !forwardOwnerMayRead(readers, helperOwnerId)) continue;
+    }
     for (const { text, expires } of items) {
       if (expires > now && ws.readyState === 1) {
         try { ws.send(text); } catch {}
@@ -21813,6 +21871,10 @@ wss.on('connection', (ws, req) => {
           node_id: node.id,
           space_id: node.space_id,
           scoped_rooms: node.scoped_rooms,
+          // Aufgabe 182l (Weg C, Teil 2): Owner-Identität des Knotens einmalig
+          // beim Auth festhalten — das Kanal-Lese-Gate beim Fan-Out prüft sie
+          // in-memory gegen die Allowlist (kein DB-Hit pro Nachricht).
+          claimed_by: getNodeClaimedBy(node.id),
         };
         wsNodeSessions.set(ws, session);
         if (!nodeSocketsByNodeId.has(node.id)) nodeSocketsByNodeId.set(node.id, new Set());
@@ -22546,7 +22608,15 @@ wss.on('connection', (ws, req) => {
       if (nodeDelivered === 0) {
         const spaceId = parseSpaceIdFromWsRoom(roomId);
         const helperSockets = getHelperSocketsForSpace(spaceId, ws);
+        // Aufgabe 182l (Weg C, Teil 2): Helfer gegen die Kanal-Lese-Allowlist
+        // gaten — ein beschränkter Kanal wird nur an Helfer weitergeleitet,
+        // deren Owner (helper.aregoland_id) ihn lesen darf. `null` = offen.
+        const readers = channelReaderSetForWsRoom(roomId);
         for (const peer of helperSockets) {
+          if (readers !== null) {
+            const hs = wsHelperSessions.get(peer);
+            if (!hs || !forwardOwnerMayRead(readers, hs.aregoland_id)) continue;
+          }
           try { peer.send(text); } catch {}
         }
       }
