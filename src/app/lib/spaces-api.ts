@@ -649,13 +649,23 @@ export interface SpaceSubscriptionState {
   pay_status: 'trial' | 'active' | 'grace' | 'suspended' | 'deleted_pending';
 }
 
+// Aufgabe 338a (Audit 6.59): Die Schreib-Endpoints des Raum-Abos (init, pay,
+// auto-renew) verlangen jetzt einen Gründer-Nachweis (gleiche Mechanik wie
+// 193b, siehe SpaceOwnerAuth) — sonst konnte ein Mitglied, das die gruender_id
+// aus dem Space-Sync kennt, fremde Abo-Daten setzen, und init/pay legten für
+// einen unbekannten Raum implizit eine Zeile mit frei wählbarer gruender_id an
+// (Owner-Squatting). Lesen (fetchSpaceSubscription) bleibt ohne Nachweis.
+
 /** Legt eine Subscription-Zeile an (idempotent — bestehender Stand wird gelesen). */
-export async function initSpaceSubscription(spaceId: string, gruenderId: string): Promise<SpaceSubscriptionState | null> {
+export async function initSpaceSubscription(spaceId: string, gruenderId: string, auth: SpaceOwnerAuth): Promise<SpaceSubscriptionState | null> {
   try {
+    const timestamp = Date.now();
+    const canonical = `space-sub-init|${spaceId}|${gruenderId}|${timestamp}`;
+    const signature = await signData(auth.signingKey, canonical);
     const res = await fetch(`${BASE}/spaces/${encodeURIComponent(spaceId)}/subscription`, {
       method: 'POST',
       headers: JSON_HEADERS,
-      body: JSON.stringify({ gruender_id: gruenderId }),
+      body: JSON.stringify({ gruender_id: gruenderId, signature, timestamp, gruender_public_key_jwk: auth.publicKeyJwk }),
     });
     if (!res.ok) return null;
     return await res.json();
@@ -676,12 +686,15 @@ export async function fetchSpaceSubscription(spaceId: string): Promise<SpaceSubs
 }
 
 /** Top-Up: 1 € auf das Raum-Abo. Gibt den neuen Stand zurück. */
-export async function paySpaceSubscription(spaceId: string, gruenderId: string): Promise<SpaceSubscriptionState | null> {
+export async function paySpaceSubscription(spaceId: string, gruenderId: string, auth: SpaceOwnerAuth): Promise<SpaceSubscriptionState | null> {
   try {
+    const timestamp = Date.now();
+    const canonical = `space-pay|${spaceId}|${gruenderId}|${timestamp}`;
+    const signature = await signData(auth.signingKey, canonical);
     const res = await fetch(`${BASE}/spaces/${encodeURIComponent(spaceId)}/pay`, {
       method: 'POST',
       headers: JSON_HEADERS,
-      body: JSON.stringify({ gruender_id: gruenderId }),
+      body: JSON.stringify({ gruender_id: gruenderId, signature, timestamp, gruender_public_key_jwk: auth.publicKeyJwk }),
     });
     if (!res.ok) return null;
     return await res.json();
@@ -691,12 +704,15 @@ export async function paySpaceSubscription(spaceId: string, gruenderId: string):
 }
 
 /** Regler an/aus für das Raum-Abo. */
-export async function setSpaceAutoRenew(spaceId: string, gruenderId: string, autoRenew: boolean): Promise<SpaceSubscriptionState | null> {
+export async function setSpaceAutoRenew(spaceId: string, gruenderId: string, autoRenew: boolean, auth: SpaceOwnerAuth): Promise<SpaceSubscriptionState | null> {
   try {
+    const timestamp = Date.now();
+    const canonical = `space-autorenew|${spaceId}|${gruenderId}|${timestamp}`;
+    const signature = await signData(auth.signingKey, canonical);
     const res = await fetch(`${BASE}/spaces/${encodeURIComponent(spaceId)}/auto-renew`, {
       method: 'POST',
       headers: JSON_HEADERS,
-      body: JSON.stringify({ gruender_id: gruenderId, auto_renew: autoRenew }),
+      body: JSON.stringify({ gruender_id: gruenderId, auto_renew: autoRenew, signature, timestamp, gruender_public_key_jwk: auth.publicKeyJwk }),
     });
     if (!res.ok) return null;
     return await res.json();

@@ -5821,10 +5821,30 @@ const server = createServer(async (req, res) => {
     const spaceId = decodeURIComponent(subInitMatch[1]);
     try {
       const body = await readBody(req);
-      const { gruender_id } = JSON.parse(body || '{}');
+      const { gruender_id, signature, timestamp, gruender_public_key_jwk } = JSON.parse(body || '{}');
       if (!gruender_id) {
         res.writeHead(400, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'gruender_id erforderlich' }));
+        return;
+      }
+      // Aufgabe 338a: Gründer-Nachweis wie 193b — sonst kann jeder, der eine
+      // space_id kennt, sich vor dem echten Gründer als Abo-Eigentümer eintragen
+      // (Owner-Squatting auf der Pay-Zeile) oder einen fremden Status spoofen.
+      if (!signature || typeof timestamp !== 'number' || !Number.isFinite(timestamp)) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'signature_required' }));
+        return;
+      }
+      if (Math.abs(Date.now() - timestamp) > 5 * 60 * 1000) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'timestamp_skew' }));
+        return;
+      }
+      const subInitCanonical = `space-sub-init|${spaceId}|${gruender_id}|${timestamp}`;
+      const subInitJwk = gruender_public_key_jwk && typeof gruender_public_key_jwk === 'object' ? gruender_public_key_jwk : null;
+      if (!(await verifyIdentityOwnership(gruender_id, signature, subInitCanonical, subInitJwk))) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'invalid_signature' }));
         return;
       }
       const existing = loadSpaceSubscription(spaceId);
@@ -5884,10 +5904,29 @@ const server = createServer(async (req, res) => {
     const spaceId = decodeURIComponent(subPayMatch[1]);
     try {
       const body = await readBody(req);
-      const { gruender_id } = JSON.parse(body || '{}');
+      const { gruender_id, signature, timestamp, gruender_public_key_jwk } = JSON.parse(body || '{}');
       if (!gruender_id) {
         res.writeHead(400, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'gruender_id erforderlich' }));
+        return;
+      }
+      // Aufgabe 338a: Gründer-Nachweis wie 193b — pay legte für einen unbekannten
+      // Raum implizit eine Zeile mit frei wählbarer gruender_id an (Squatting).
+      if (!signature || typeof timestamp !== 'number' || !Number.isFinite(timestamp)) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'signature_required' }));
+        return;
+      }
+      if (Math.abs(Date.now() - timestamp) > 5 * 60 * 1000) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'timestamp_skew' }));
+        return;
+      }
+      const payCanonical = `space-pay|${spaceId}|${gruender_id}|${timestamp}`;
+      const payJwk = gruender_public_key_jwk && typeof gruender_public_key_jwk === 'object' ? gruender_public_key_jwk : null;
+      if (!(await verifyIdentityOwnership(gruender_id, signature, payCanonical, payJwk))) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'invalid_signature' }));
         return;
       }
       const existing = loadSpaceSubscription(spaceId);
@@ -6029,10 +6068,29 @@ const server = createServer(async (req, res) => {
     const spaceId = decodeURIComponent(subAutoRenewMatch[1]);
     try {
       const body = await readBody(req);
-      const { gruender_id, auto_renew } = JSON.parse(body || '{}');
+      const { gruender_id, auto_renew, signature, timestamp, gruender_public_key_jwk } = JSON.parse(body || '{}');
       if (!gruender_id) {
         res.writeHead(400, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'gruender_id erforderlich' }));
+        return;
+      }
+      // Aufgabe 338a: Gründer-Nachweis wie 193b — sonst kann ein Mitglied, das die
+      // gruender_id aus dem Space-Sync kennt, den Auto-Renew-Regler fremd schalten.
+      if (!signature || typeof timestamp !== 'number' || !Number.isFinite(timestamp)) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'signature_required' }));
+        return;
+      }
+      if (Math.abs(Date.now() - timestamp) > 5 * 60 * 1000) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'timestamp_skew' }));
+        return;
+      }
+      const autoRenewCanonical = `space-autorenew|${spaceId}|${gruender_id}|${timestamp}`;
+      const autoRenewJwk = gruender_public_key_jwk && typeof gruender_public_key_jwk === 'object' ? gruender_public_key_jwk : null;
+      if (!(await verifyIdentityOwnership(gruender_id, signature, autoRenewCanonical, autoRenewJwk))) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'invalid_signature' }));
         return;
       }
       const existing = loadSpaceSubscription(spaceId);

@@ -999,7 +999,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     (async () => {
       const owned = spaces.filter(s => s.id !== AREGOLAND_OFFICIAL_ID && s.founderId === identity.aregolandId);
       for (const space of owned) {
-        const state = await initSpaceSubscription(space.id, identity.aregolandId);
+        const state = await initSpaceSubscription(space.id, identity.aregolandId, { signingKey: getSigningKey(identity), publicKeyJwk: identity.publicKeyJwk });
         if (cancelled || !state) continue;
         setSpaces(prev => {
           const next = prev.map(s => s.id === space.id ? {
@@ -2072,7 +2072,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     setSpaces(updated);
     saveSpaces(updated);
     // Server-Registrierung des Raum-Abos (legt space_subscriptions-Zeile an).
-    initSpaceSubscription(spaceId, identity.aregolandId).then(state => {
+    initSpaceSubscription(spaceId, identity.aregolandId, { signingKey: getSigningKey(identity), publicKeyJwk: identity.publicKeyJwk }).then(state => {
       if (!state) return;
       setSpaces(prev => {
         const next = prev.map(s => s.id === spaceId ? {
@@ -9554,7 +9554,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                                     const updated = { ...selectedSpace, autoRenew: next };
                                     updateSpace(updated);
                                     if (identity) {
-                                      const state = await setSpaceAutoRenew(selectedSpace.id, identity.aregolandId, next);
+                                      const state = await setSpaceAutoRenew(selectedSpace.id, identity.aregolandId, next, { signingKey: getSigningKey(identity), publicKeyJwk: identity.publicKeyJwk });
                                       if (state) {
                                         updateSpace({
                                           ...updated,
@@ -9582,7 +9582,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                                     payStatus: local.payStatus,
                                   };
                                   updateSpace(optimistic);
-                                  const state = await paySpaceSubscription(selectedSpace.id, identity.aregolandId);
+                                  const state = await paySpaceSubscription(selectedSpace.id, identity.aregolandId, { signingKey: getSigningKey(identity), publicKeyJwk: identity.publicKeyJwk });
                                   if (state) {
                                     updateSpace({
                                       ...optimistic,
