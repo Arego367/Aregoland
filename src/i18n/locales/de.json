@@ -356,6 +356,9 @@
     "title": "Kontakt hinzufügen",
     "myCode": "Mein Code",
     "add": "Hinzufügen",
+    "addMenu": {
+      "addContact": "+ Kontakt"
+    },
     "shortCode": "Kurzcode",
     "shortCodeDesc": "per Telefon durchsagen",
     "regenerate": "Neu generieren",

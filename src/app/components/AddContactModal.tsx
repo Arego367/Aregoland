@@ -27,10 +27,12 @@ interface AddContactModalProps {
   onClose: () => void;
   identity: UserIdentity | null;
   onContactAdded: (contact: StoredContact) => void;
+  /** 358: Einstiegs-Ansicht aus dem Plus-Dropdown — 'add' (+ Kontakt), 'mycode' (Mein Code), 'search' (Suchen). Default 'add'. */
+  initialView?: MainTab;
 }
 
-type MainTab = 'mycode' | 'add';
-type AddTab = 'shortcode' | 'qr' | 'search';
+type MainTab = 'add' | 'mycode' | 'search';
+type AddTab = 'shortcode' | 'qr';
 
 /** Treffer aus der öffentlichen Verzeichnis-Suche (`GET /directory`). */
 interface DirectoryProfile {
@@ -629,7 +631,6 @@ function AddView({ identity, onContactAdded }: { identity: UserIdentity | null; 
         options={[
           { value: 'shortcode', label: t('addContact.shortCode'), icon: Hash },
           { value: 'qr', label: 'QR-Code', icon: QrCode },
-          { value: 'search', label: t('addContact.searchTab'), icon: Search },
         ]}
       />
 
@@ -716,17 +717,6 @@ function AddView({ identity, onContactAdded }: { identity: UserIdentity | null; 
             )}
           </motion.div>
         )}
-
-        {tab === 'search' && (
-          <motion.div
-            key="search"
-            initial={{ opacity: 0, x: 10 }}
-            animate={{ opacity: 1, x: 0 }}
-            exit={{ opacity: 0, x: -10 }}
-          >
-            <SearchView identity={identity} />
-          </motion.div>
-        )}
       </AnimatePresence>
     </div>
   );
@@ -734,10 +724,15 @@ function AddView({ identity, onContactAdded }: { identity: UserIdentity | null; 
 
 // ── Haupt-Modal ──────────────────────────────────────────────────────────────
 
-export function AddContactModal({ open, onClose, identity, onContactAdded }: AddContactModalProps) {
+export function AddContactModal({ open, onClose, identity, onContactAdded, initialView = 'add' }: AddContactModalProps) {
   const { t } = useTranslation();
-  const [mainTab, setMainTab] = useState<MainTab>('mycode');
+  const [mainTab, setMainTab] = useState<MainTab>(initialView);
   const childLocked = isChildLocked();
+
+  // 358: Beim Öffnen auf die im Plus-Dropdown gewählte Ansicht springen.
+  useEffect(() => {
+    if (open) setMainTab(initialView);
+  }, [open, initialView]);
 
   return (
     <BottomSheet open={open} onClose={onClose}>
@@ -765,15 +760,17 @@ export function AddContactModal({ open, onClose, identity, onContactAdded }: Add
 
           {!childLocked && (<>
 
-          {/* Haupt-Tabs — Tabs-Komponente aus 1356 */}
+          {/* Haupt-Tabs — Tabs-Komponente aus 1356. 358: drei gleichrangige
+              Ansichten passend zum Plus-Dropdown (+ Kontakt / Mein Code / Suchen). */}
           <div className="px-5 pb-3">
             <Tabs<MainTab>
               value={mainTab}
               onChange={setMainTab}
               ariaLabel={t('addContact.title')}
               options={[
+                { value: 'add', label: t('addContact.addMenu.addContact'), icon: UserPlus },
                 { value: 'mycode', label: t('addContact.myCode'), icon: QrCode },
-                { value: 'add', label: t('addContact.add'), icon: UserPlus },
+                { value: 'search', label: t('addContact.searchTab'), icon: Search },
               ]}
             />
           </div>
@@ -781,12 +778,22 @@ export function AddContactModal({ open, onClose, identity, onContactAdded }: Add
           {/* Content */}
           <div className="flex-1 overflow-y-auto px-5 pb-8">
             <AnimatePresence mode="wait">
-              {mainTab === 'mycode' ? (
+              {mainTab === 'add' && (
                 <motion.div
-                  key="mycode"
+                  key="add"
                   initial={{ opacity: 0, x: -15 }}
                   animate={{ opacity: 1, x: 0 }}
                   exit={{ opacity: 0, x: 15 }}
+                >
+                  <AddView identity={identity} onContactAdded={onContactAdded} />
+                </motion.div>
+              )}
+              {mainTab === 'mycode' && (
+                <motion.div
+                  key="mycode"
+                  initial={{ opacity: 0, x: 15 }}
+                  animate={{ opacity: 1, x: 0 }}
+                  exit={{ opacity: 0, x: -15 }}
                 >
                   {identity ? (
                     <MyCodeView identity={identity} onContactAdded={onContactAdded} />
@@ -794,14 +801,15 @@ export function AddContactModal({ open, onClose, identity, onContactAdded }: Add
                     <p className="text-center text-gray-500 py-8">{t('addContact.registerFirst')}</p>
                   )}
                 </motion.div>
-              ) : (
+              )}
+              {mainTab === 'search' && (
                 <motion.div
-                  key="add"
+                  key="search"
                   initial={{ opacity: 0, x: 15 }}
                   animate={{ opacity: 1, x: 0 }}
                   exit={{ opacity: 0, x: -15 }}
                 >
-                  <AddView identity={identity} onContactAdded={onContactAdded} />
+                  <SearchView identity={identity} />
                 </motion.div>
               )}
             </AnimatePresence>
