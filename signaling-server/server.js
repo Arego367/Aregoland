@@ -239,12 +239,18 @@ async function initDb() {
       gruender_id        TEXT NOT NULL,
       erstellt_am        TEXT NOT NULL,
       letzte_aktivitaet  TEXT NOT NULL,
-      oeffentlich        INTEGER DEFAULT 1
+      oeffentlich        INTEGER DEFAULT 1,
+      fsk                INTEGER NOT NULL DEFAULT 18
     )
   `);
   // Aufgabe 1161: opaker Token für read-only iCalendar-Feed an Drittanbieter
   // (Apple Kalender / Google Calendar / Thunderbird). NULL = Toggle aus.
   try { db.run(`ALTER TABLE public_spaces ADD COLUMN caldav_token TEXT DEFAULT NULL`); } catch {}
+  // Aufgabe 193d (Audit 6.15): jeder öffentliche Raum trägt zwingend eine
+  // Altersfreigabe (FSK 0/6/12/16/18). Bestandseinträge ohne Spalte landen auf
+  // 18 — bewusst restriktiv: ein noch nicht (per Heartbeat) re-registrierter
+  // Alt-Raum bleibt für Kinder unsichtbar, bis der Gründer seine echte FSK meldet.
+  try { db.run(`ALTER TABLE public_spaces ADD COLUMN fsk INTEGER NOT NULL DEFAULT 18`); } catch {}
   // Aufgabe 1168 Sub c: Raum-Abo (Pay-as-you-go pro Raum). Eigene Tabelle —
   // unabhängig von public_spaces, damit auch private Räume die 7+30-Mechanik
   // durchlaufen. Server ist die Wahrheit; Client lädt den Stand via
@@ -6749,7 +6755,7 @@ const server = createServer(async (req, res) => {
     try {
       const body = await readBody(req);
       const data = JSON.parse(body);
-      const { space_id, name, beschreibung, sprache, tags, mitgliederzahl, gruender_id, signature, timestamp, gruender_public_key_jwk } = data;
+      const { space_id, name, beschreibung, sprache, tags, mitgliederzahl, gruender_id, fsk, signature, timestamp, gruender_public_key_jwk } = data;
 
       if (!space_id || !name || !gruender_id) {
         res.writeHead(400, { 'Content-Type': 'application/json' });
@@ -6787,19 +6793,24 @@ const server = createServer(async (req, res) => {
 
       const now = new Date().toISOString();
       const tagsJson = JSON.stringify(Array.isArray(tags) ? tags.slice(0, 10) : []);
+      // Aufgabe 193d (Audit 6.15): FSK ist Pflicht. Nur die fünf gültigen Stufen,
+      // sonst restriktiv auf 18 (kein heimliches Unterlaufen der Alters-Schranke
+      // durch einen unbekannten/fehlenden Wert).
+      const fskNum = [0, 6, 12, 16, 18].includes(Number(fsk)) ? Number(fsk) : 18;
 
       // UPSERT: wenn Space existiert → aktualisieren (Heartbeat), sonst → neu anlegen
       db.run(`
-        INSERT INTO public_spaces (space_id, name, beschreibung, sprache, tags, mitgliederzahl, gruender_id, erstellt_am, letzte_aktivitaet, oeffentlich)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1)
+        INSERT INTO public_spaces (space_id, name, beschreibung, sprache, tags, mitgliederzahl, gruender_id, erstellt_am, letzte_aktivitaet, oeffentlich, fsk)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?)
         ON CONFLICT(space_id) DO UPDATE SET
           name = excluded.name,
           beschreibung = excluded.beschreibung,
           sprache = excluded.sprache,
           tags = excluded.tags,
           mitgliederzahl = excluded.mitgliederzahl,
-          letzte_aktivitaet = excluded.letzte_aktivitaet
-      `, [space_id, name.slice(0, 100), (beschreibung ?? '').slice(0, 500), sprache ?? 'de', tagsJson, mitgliederzahl ?? 1, gruender_id, now, now]);
+          letzte_aktivitaet = excluded.letzte_aktivitaet,
+          fsk = excluded.fsk
+      `, [space_id, name.slice(0, 100), (beschreibung ?? '').slice(0, 500), sprache ?? 'de', tagsJson, mitgliederzahl ?? 1, gruender_id, now, now, fskNum]);
 
       // Aufgabe 359 (Schritt P): Jedes öffentlich registrierte Haus bekommt
       // einmalig eine eigene AL-H-ID (eigener Zähler, getrennt von Personen,
@@ -7247,12 +7258,23 @@ const server = createServer(async (req, res) => {
       const sort = url.searchParams.get('sort') ?? 'name';
       const tag = url.searchParams.get('tag');
       const search = url.searchParams.get('q');
+      const maxFsk = url.searchParams.get('max_fsk');
 
       // Aufgabe 359 (Schritt P): AL-H-ID je Haus per LEFT JOIN mitliefern (reiner
       // Leser; die ID-Vergabe macht POST /spaces). Spalten mit ps. qualifiziert,
       // da al_id_registry ebenfalls eine aregoland_id-Spalte hat.
-      let query = 'SELECT ps.space_id, ps.name, ps.beschreibung, ps.sprache, ps.tags, ps.mitgliederzahl, ps.gruender_id, ps.erstellt_am, ps.letzte_aktivitaet, ps.oeffentlich, reg.al_id FROM public_spaces ps LEFT JOIN al_id_registry reg ON reg.aregoland_id = ps.space_id WHERE ps.oeffentlich = 1';
+      // Aufgabe 193d (Audit 6.15): ps.fsk mitliefern, damit der Client die
+      // Alters-Schranke anzeigen und gegen die Konto-FSK prüfen kann.
+      let query = 'SELECT ps.space_id, ps.name, ps.beschreibung, ps.sprache, ps.tags, ps.mitgliederzahl, ps.gruender_id, ps.erstellt_am, ps.letzte_aktivitaet, ps.oeffentlich, ps.fsk, reg.al_id FROM public_spaces ps LEFT JOIN al_id_registry reg ON reg.aregoland_id = ps.space_id WHERE ps.oeffentlich = 1';
       const params = [];
+
+      // Aufgabe 193d: Alters-Obergrenze. Räume über der gewünschten FSK-Stufe
+      // gar nicht erst ausliefern (Server-seitige Vorfilterung; der Client setzt
+      // zusätzlich die Konto-FSK als harte Schranke, da das Listing offen ist).
+      if (maxFsk !== null && [0, 6, 12, 16, 18].includes(Number(maxFsk))) {
+        query += ' AND ps.fsk <= ?';
+        params.push(Number(maxFsk));
+      }
 
       if (sprache) {
         query += ' AND ps.sprache = ?';

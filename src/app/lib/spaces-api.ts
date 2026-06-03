@@ -22,6 +22,10 @@ export interface PublicSpace {
   erstellt_am: string;
   letzte_aktivitaet: string;
   oeffentlich: boolean;
+  // Aufgabe 193d (Audit 6.15): Pflicht-Altersfreigabe des Hauses. Der Server
+  // liefert sie immer mit; fehlt sie (Alt-Eintrag vor dem Deploy), behandelt der
+  // Client sie restriktiv als 18.
+  fsk: 0 | 6 | 12 | 16 | 18;
   // Aufgabe 359: Öffentliche, vom Server vergebene, unveränderliche AL-H-ID des
   // Hauses (Häuser-Zähler, getrennt von Personen). Kann null sein für Häuser,
   // die seit dem Deploy nicht erneut registriert/geheartbeatet wurden.
@@ -50,6 +54,8 @@ export async function registerPublicSpace(data: {
   tags: string[];
   mitgliederzahl: number;
   gruender_id: string;
+  // Aufgabe 193d (Audit 6.15): Pflicht-Altersfreigabe des Hauses (0/6/12/16/18).
+  fsk: number;
 }, auth: SpaceOwnerAuth): Promise<{ ok: boolean; al_id: string | null }> {
   try {
     const timestamp = Date.now();
@@ -149,6 +155,9 @@ export async function searchPublicSpaces(params?: {
   sort?: 'name' | 'mitglieder' | 'neueste' | 'aktivitaet';
   tag?: string;
   q?: string;
+  // Aufgabe 193d (Audit 6.15): Alters-Obergrenze — der Server liefert nur Räume
+  // mit fsk <= maxFsk. Der Client setzt sie auf min(Konto-FSK, gewählter Filter).
+  maxFsk?: number;
 }): Promise<PublicSpace[]> {
   try {
     const url = new URL(`${BASE}/spaces`, window.location.origin);
@@ -156,6 +165,7 @@ export async function searchPublicSpaces(params?: {
     if (params?.sort) url.searchParams.set('sort', params.sort);
     if (params?.tag) url.searchParams.set('tag', params.tag);
     if (params?.q) url.searchParams.set('q', params.q);
+    if (params?.maxFsk !== undefined) url.searchParams.set('max_fsk', String(params.maxFsk));
 
     const res = await fetch(url.toString());
     if (!res.ok) return [];
@@ -283,6 +293,9 @@ export async function maybeHeartbeat(data: {
   tags: string[];
   mitgliederzahl: number;
   gruender_id: string;
+  // Aufgabe 193d (Audit 6.15): Pflicht-Altersfreigabe — wird beim 3-Tage-
+  // Heartbeat mit-aktualisiert, damit eine geänderte FSK im Listing nachzieht.
+  fsk: number;
 }, auth: SpaceOwnerAuth): Promise<string | null> {
   const map = loadHeartbeats();
   const last = map[data.space_id];

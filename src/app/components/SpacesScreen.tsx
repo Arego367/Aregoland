@@ -1059,6 +1059,17 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   const [discoverSearch, setDiscoverSearch] = useState("");
   const [discoverTag, setDiscoverTag] = useState<string | null>(null);
   const [discoverTags, setDiscoverTags] = useState<string[]>([]);
+  // Aufgabe 193d (Audit 6.15): Konto-FSK ist die harte Alters-Schranke der
+  // Raum-Suche (nie ein Haus über der eigenen Freigabe zeigen). Der zusätzliche
+  // FSK-Filter lässt den Nutzer enger stellen — die Auswahl reicht von 0 bis zur
+  // eigenen Konto-Stufe (Standard = volle eigene Stufe = alles Erlaubte zeigen).
+  const accountFsk: FskLevel = (userFsk?.level ?? 0) as FskLevel;
+  const [discoverFsk, setDiscoverFsk] = useState<FskLevel>(() => (loadFsk()?.level ?? 0) as FskLevel);
+  // Konto-Hochstufung darf die gewählte Schranke nachziehen; eine Herabstufung
+  // klemmt den Filter auf die neue (niedrigere) Konto-Stufe.
+  useEffect(() => {
+    setDiscoverFsk(prev => (prev > accountFsk ? accountFsk : prev));
+  }, [accountFsk]);
 
   // Aufgabe 1082: abonnierte Community-Kalender (Set von spaceIds für UI-Feedback)
   const [subscribedSpaceIds, setSubscribedSpaceIds] = useState<Set<string>>(() =>
@@ -1622,6 +1633,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
       tags: selectedSpace.tags ?? [],
       mitgliederzahl: selectedSpace.members.length,
       gruender_id: identity.aregolandId,
+      fsk: selectedSpace.fsk,
     }, { signingKey: getSigningKey(identity), publicKeyJwk: identity.publicKeyJwk }).then(alId => {
       // Aufgabe 359: AL-H-ID lokal nachziehen, falls der Heartbeat eine lieferte
       // und sie noch nicht am Haus hängt (z.B. Häuser von vor dem Deploy).
@@ -1653,15 +1665,21 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
 
   const loadDiscoverSpaces = useCallback(async () => {
     setDiscoverLoading(true);
+    // Aufgabe 193d: effektive Obergrenze = min(Konto-FSK, gewählter Filter).
+    // An den Server als Vorfilter, und nach dem Laden nochmal hart client-seitig
+    // gegen die Konto-FSK gefiltert — das offene Listing ist keine Vertrauens-
+    // grenze, der Client entscheidet endgültig, was ein Konto sehen darf.
+    const effectiveMaxFsk = Math.min(discoverFsk, accountFsk);
     const results = await searchPublicSpaces({
       sprache: discoverLang || undefined,
       sort: discoverSort,
       tag: discoverTag ?? undefined,
       q: discoverSearch.trim() || undefined,
+      maxFsk: effectiveMaxFsk,
     });
-    setDiscoverSpaces(results);
+    setDiscoverSpaces(results.filter(ps => (ps.fsk ?? 18) <= effectiveMaxFsk));
     setDiscoverLoading(false);
-  }, [discoverSort, discoverLang, discoverSearch, discoverTag]);
+  }, [discoverSort, discoverLang, discoverSearch, discoverTag, discoverFsk, accountFsk]);
 
   useEffect(() => {
     if (view === "discover") {
@@ -4575,6 +4593,20 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                 <option value="">Alle Tags</option>
                 {discoverTags.map(tag => <option key={tag} value={tag}>{tag}</option>)}
               </select>
+
+              {/* Aufgabe 193d: Alters-Filter (FSK). Auswahl reicht nur bis zur
+                  eigenen Konto-Stufe — höhere Stufen werden nie angeboten und nie
+                  angezeigt. Standard = volle eigene Stufe (alles Erlaubte). */}
+              <select
+                value={discoverFsk}
+                onChange={e => setDiscoverFsk(Number(e.target.value) as FskLevel)}
+                aria-label="Alters-Filter (FSK)"
+                className="bg-gray-800/50 border border-gray-700/50 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus:border-blue-500 transition-all appearance-none cursor-pointer select-chevron"
+              >
+                {([0, 6, 12, 16, 18] as FskLevel[]).filter(l => l <= accountFsk).map(l => (
+                  <option key={l} value={l}>bis FSK {l}</option>
+                ))}
+              </select>
             </div>
 
             {/* Ergebnisse */}
@@ -4601,6 +4633,13 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                         <div className="font-bold text-sm truncate">{ps.name}</div>
                         {ps.beschreibung && <div className="text-[11px] text-gray-500 truncate">{ps.beschreibung}</div>}
                         <div className="flex items-center gap-2 mt-1">
+                          {/* Aufgabe 193d: Pflicht-Altersfreigabe sichtbar machen. */}
+                          <span
+                            className="text-[10px] font-bold text-amber-300 px-1.5 py-0.5 bg-amber-500/15 rounded"
+                            aria-label={`Altersfreigabe ab ${ps.fsk ?? 18} Jahren`}
+                          >
+                            FSK {ps.fsk ?? 18}
+                          </span>
                           <span className="text-[10px] text-gray-600">{ps.mitgliederzahl} Mitglieder</span>
                           {ps.tags.length > 0 && (
                             <span className="text-[10px] text-gray-600">• {ps.tags.slice(0, 2).join(", ")}</span>
@@ -9179,6 +9218,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                                   tags: selectedSpace.tags ?? [],
                                   mitgliederzahl: selectedSpace.members.length,
                                   gruender_id: identity.aregolandId,
+                                  fsk: selectedSpace.fsk,
                                 }, { signingKey: getSigningKey(identity), publicKeyJwk: identity.publicKeyJwk });
                                 // Aufgabe 359: vergebene AL-H-ID lokal am Haus festhalten
                                 // (server-autoritativ, kein Gossip/Toast nötig → persistSpace).
@@ -9877,6 +9917,21 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                                     if (result) {
                                       const updated = { ...selectedSpace, fsk: result.fsk_stufe as FskLevel };
                                       updateSpace(updated);
+                                      // Aufgabe 193d: bei öffentlichem Raum die neue FSK sofort ins
+                                      // Verzeichnis schreiben, statt bis zum 3-Tage-Heartbeat zu warten —
+                                      // sonst zeigt die Suche kurzzeitig die veraltete Alters-Schranke.
+                                      if ((updated.visibility ?? "private") === "public") {
+                                        registerPublicSpace({
+                                          space_id: updated.id,
+                                          name: updated.name,
+                                          beschreibung: updated.description,
+                                          sprache: localStorage.getItem('aregoland_language') ?? 'de',
+                                          tags: updated.tags ?? [],
+                                          mitgliederzahl: updated.members.length,
+                                          gruender_id: identity.aregolandId,
+                                          fsk: updated.fsk,
+                                        }, { signingKey: getSigningKey(identity), publicKeyJwk: identity.publicKeyJwk }).catch(() => {});
+                                      }
                                       setFskFreischaltcode("");
                                       onShowToast?.(t('spaces.fskActivated'));
                                     } else {

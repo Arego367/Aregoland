@@ -72,10 +72,11 @@ async function generateIdentity() {
   return { privateKey: keyPair.privateKey, publicKeyJwk, aregolandId };
 }
 
-function registerBody(founder, spaceId, ts, name = 'Smoke Raum') {
+function registerBody(founder, spaceId, ts, name = 'Smoke Raum', fsk = 18) {
   return {
     space_id: spaceId, name, beschreibung: 'Test', sprache: 'de',
     tags: ['test'], mitgliederzahl: 1, gruender_id: founder.aregolandId,
+    fsk,
     timestamp: ts,
     gruender_public_key_jwk: founder.publicKeyJwk,
   };
@@ -198,6 +199,54 @@ async function run() {
       assertEq(entry.gruender_id, founder.aregolandId, 'gruender_id bleibt fürs Join enthalten');
       // Aufgabe 359: AL-H-ID kommt im Listing mit (LEFT JOIN al_id_registry).
       assertEq(entry.al_id, assignedAlId, 'AL-H-ID im Listing');
+      // Aufgabe 193d: FSK im Listing (registerBody-Default 18).
+      assertEq(entry.fsk, 18, 'FSK im Listing');
+    });
+
+    // ── FSK-Alters-Schranke (Aufgabe 193d) ────────────────────────────────────
+
+    const kidFounder = await generateIdentity();
+    const kidSpaceId = 'space-smoke-193d-fsk6';
+
+    await check('register: Kinder-Raum mit fsk=6 → 200', async () => {
+      const ts = Date.now();
+      const canonical = `register-space|${kidSpaceId}|${kidFounder.aregolandId}|${ts}`;
+      const signature = await signCanonical(kidFounder.privateKey, canonical);
+      const res = await fetch(`${BASE}/spaces`, {
+        method: 'POST', headers: JSON_H,
+        body: JSON.stringify({ ...registerBody(kidFounder, kidSpaceId, ts, 'Kinder Raum', 6), signature }),
+      });
+      assertEq(res.status, 200, 'status');
+    });
+
+    await check('register: ungültige fsk=7 → restriktiv auf 18 gespeichert', async () => {
+      const bogusId = 'space-smoke-193d-bogus';
+      const bogusFounder = await generateIdentity();
+      const ts = Date.now();
+      const canonical = `register-space|${bogusId}|${bogusFounder.aregolandId}|${ts}`;
+      const signature = await signCanonical(bogusFounder.privateKey, canonical);
+      await fetch(`${BASE}/spaces`, {
+        method: 'POST', headers: JSON_H,
+        body: JSON.stringify({ ...registerBody(bogusFounder, bogusId, ts, 'Bogus FSK', 7), signature }),
+      });
+      const res = await fetch(`${BASE}/spaces`);
+      const entry = ((await res.json()).spaces ?? []).find((s) => s.space_id === bogusId);
+      assertTrue(!!entry, 'Eintrag vorhanden');
+      assertEq(entry.fsk, 18, 'unbekannte FSK fällt auf 18 zurück');
+    });
+
+    await check('list: max_fsk=6 zeigt nur fsk<=6 (Kinder-Raum drin, FSK-18-Raum raus)', async () => {
+      const res = await fetch(`${BASE}/spaces?max_fsk=6`);
+      const spaces = (await res.json()).spaces ?? [];
+      assertTrue(spaces.some((s) => s.space_id === kidSpaceId), 'fsk=6-Raum sichtbar');
+      assertTrue(!spaces.some((s) => s.fsk > 6), 'kein Raum über FSK 6 im Ergebnis');
+      assertTrue(!spaces.some((s) => s.space_id === spaceId), 'FSK-18-Raum ausgeblendet');
+    });
+
+    await check('list: max_fsk=0 blendet auch den fsk=6-Raum aus', async () => {
+      const res = await fetch(`${BASE}/spaces?max_fsk=0`);
+      const spaces = (await res.json()).spaces ?? [];
+      assertTrue(!spaces.some((s) => s.space_id === kidSpaceId), 'fsk=6-Raum bei max_fsk=0 raus');
     });
 
     // ── POST /spaces/:id/caldav-token (Befund 3) ──────────────────────────────
