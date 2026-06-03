@@ -4,14 +4,15 @@ import { motion, AnimatePresence } from 'motion/react';
 import {
   X, QrCode, Hash, RefreshCw, Copy, Check, UserPlus,
   ShieldCheck, AlertCircle, Loader2, Clock, CheckCircle2, Camera,
+  Search, Ban,
 } from 'lucide-react';
 import QRCode from 'react-qr-code';
 import { BottomSheet, DialogTitle, DialogClose } from '@/app/components/ui/AppDialog';
 import { Html5Qrcode } from 'html5-qrcode';
-import { UserIdentity } from '@/app/auth/identity';
-import { StoredContact, saveContact, isNonceUsed, markNonceUsed } from '@/app/auth/contacts';
+import { UserIdentity, buildDirectorySearchUrl } from '@/app/auth/identity';
+import { StoredContact, saveContact, isNonceUsed, markNonceUsed, loadContacts, isBlocked } from '@/app/auth/contacts';
 import { isChildLocked } from '@/app/lib/child-lock';
-import { sendSymPairing } from '@/app/lib/contact-pairing';
+import { sendSymPairing, sendContactRequest } from '@/app/lib/contact-pairing';
 import Button from './Button';
 import Tabs from './Tabs';
 import SettingsCard from './SettingsCard';
@@ -29,7 +30,19 @@ interface AddContactModalProps {
 }
 
 type MainTab = 'mycode' | 'add';
-type AddTab = 'shortcode' | 'qr';
+type AddTab = 'shortcode' | 'qr' | 'search';
+
+/** Treffer aus der öffentlichen Verzeichnis-Suche (`GET /directory`). */
+interface DirectoryProfile {
+  aregolandId: string;
+  displayName: string;
+  firstName: string;
+  lastName: string;
+  nickname: string;
+}
+
+/** Zustand des „Anfragen"-Knopfes pro Such-Treffer. */
+type RequestState = 'idle' | 'sending' | 'sent' | 'disabled' | 'failed';
 
 // ── Hilfsfunktionen ──────────────────────────────────────────────────────────
 
@@ -277,6 +290,184 @@ function MyCodeView({ identity, onContactAdded }: { identity: UserIdentity; onCo
   );
 }
 
+// ── Suchen Tab (öffentliche Verzeichnis-Suche) ───────────────────────────────
+
+function profileName(p: DirectoryProfile): string {
+  return [p.firstName, p.lastName].filter(Boolean).join(' ') || p.displayName || p.nickname || p.aregolandId;
+}
+
+/**
+ * Öffentliche Personen-Suche: findet Menschen, die sich in den Datenschutz-
+ * Einstellungen „öffentlich auffindbar" gemacht haben (Eintrag in `user_directory`).
+ * Die Suche ist nicht anonym — `buildDirectorySearchUrl` signiert die Anfrage mit
+ * der eigenen Identität (344d), der Server trennt zudem nach FSK-Band. Weil das
+ * Signieren je nach Schlüssel-Art einen Hardware-/WebAuthn-Touch auslöst, wird
+ * NICHT pro Tastendruck gesucht, sondern erst beim expliziten Absenden (Knopf /
+ * Enter). Ein Treffer liefert keinen Public-Key — Verbindung entsteht über eine
+ * Kontakt-Anfrage (4.28), die der Gegenüber annehmen muss.
+ */
+function SearchView({ identity }: { identity: UserIdentity | null }) {
+  const { t } = useTranslation();
+  const [query, setQuery] = useState('');
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState('');
+  const [searched, setSearched] = useState(false);
+  const [results, setResults] = useState<DirectoryProfile[]>([]);
+  const [reqState, setReqState] = useState<Record<string, RequestState>>({});
+
+  const runSearch = useCallback(async () => {
+    const q = query.trim();
+    if (q.length < 2 || !identity || isChildLocked()) return;
+    setLoading(true);
+    setError('');
+    setSearched(true);
+    setReqState({});
+    try {
+      const url = await buildDirectorySearchUrl(identity, q);
+      const res = await fetch(url);
+      if (res.ok) {
+        const data = await res.json();
+        const myId = identity.aregolandId;
+        const contactIds = new Set(loadContacts().map((c) => c.aregolandId));
+        const profiles: DirectoryProfile[] = (data.profiles ?? []).filter(
+          (p: DirectoryProfile) => p.aregolandId !== myId && !contactIds.has(p.aregolandId) && !isBlocked(p.aregolandId),
+        );
+        setResults(profiles);
+      } else {
+        setResults([]);
+        setError(t('addContact.searchError'));
+      }
+    } catch {
+      setResults([]);
+      setError(t('addContact.connectionError'));
+    } finally {
+      setLoading(false);
+    }
+  }, [query, identity, t]);
+
+  const sendRequest = async (p: DirectoryProfile) => {
+    if (!identity) return;
+    setReqState((s) => ({ ...s, [p.aregolandId]: 'sending' }));
+    const r = await sendContactRequest(identity, p.aregolandId);
+    setReqState((s) => ({
+      ...s,
+      [p.aregolandId]: r.ok ? 'sent' : r.reason === 'requests_disabled' ? 'disabled' : 'failed',
+    }));
+  };
+
+  if (!identity) {
+    return <p className="text-center text-gray-500 py-8">{t('addContact.registerFirst')}</p>;
+  }
+  const canSearch = query.trim().length >= 2 && !loading;
+
+  return (
+    <div className="space-y-4">
+      <p className="text-sm text-gray-400 text-center">{t('addContact.searchHint')}</p>
+
+      {/* Suchfeld + Knopf */}
+      <div className="flex gap-2">
+        <div className="relative flex-1">
+          <Search size={16} className="absolute start-3 top-1/2 -translate-y-1/2 text-gray-500 pointer-events-none" aria-hidden="true" />
+          <input
+            type="text"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            onKeyDown={(e) => { if (e.key === 'Enter') runSearch(); }}
+            placeholder={t('addContact.searchPlaceholder')}
+            aria-label={t('addContact.searchPlaceholder')}
+            autoFocus
+            className="w-full bg-gray-800/60 border border-gray-700 rounded-xl ps-10 pe-12 py-3 text-sm text-white placeholder-gray-600 outline-none transition-all focus-visible:ring-2 focus-visible:ring-blue-500 focus:border-blue-500"
+          />
+          {query && (
+            <button
+              onClick={() => { setQuery(''); setResults([]); setSearched(false); setError(''); }}
+              className="absolute end-1 top-1/2 -translate-y-1/2 w-11 h-11 flex items-center justify-center rounded-lg text-gray-500 hover:text-white hover:bg-gray-700 focus-visible:ring-2 focus-visible:ring-blue-500 outline-none"
+              aria-label={t('addContact.searchClear')}
+            >
+              <X size={15} aria-hidden="true" />
+            </button>
+          )}
+        </div>
+        <Button onClick={runSearch} disabled={!canSearch} className="px-4 shrink-0">
+          {loading ? <Loader2 size={18} className="animate-spin" aria-hidden="true" /> : <Search size={18} aria-hidden="true" />}
+          <span className="sr-only">{t('addContact.searchBtn')}</span>
+        </Button>
+      </div>
+
+      {error && (
+        <div className="flex items-center gap-2 bg-red-500/10 border border-red-500/20 rounded-xl px-3 py-2">
+          <AlertCircle size={14} className="text-red-400 shrink-0" aria-hidden="true" />
+          <p className="text-xs text-red-300">{error}</p>
+        </div>
+      )}
+
+      {/* Leerer Treffer */}
+      {!loading && !error && searched && results.length === 0 && (
+        <p className="text-xs text-gray-500 text-center py-4">{t('addContact.noProfilesFound')}</p>
+      )}
+
+      {/* Treffer-Liste */}
+      {results.length > 0 && (
+        <div className="space-y-2" role="list">
+          {results.map((p) => {
+            const state = reqState[p.aregolandId] ?? 'idle';
+            return (
+              <div
+                key={p.aregolandId}
+                role="listitem"
+                className="flex items-center justify-between gap-3 p-3 bg-gray-800/50 rounded-xl border border-gray-700/50"
+              >
+                <div className="flex items-center gap-3 min-w-0">
+                  <div className="w-11 h-11 rounded-full bg-gradient-to-br from-blue-600 to-blue-400 flex items-center justify-center text-sm font-bold text-white shrink-0" aria-hidden="true">
+                    {(profileName(p)[0] ?? '?').toUpperCase()}
+                  </div>
+                  <div className="min-w-0">
+                    <div className="text-sm font-medium text-white truncate">{profileName(p)}</div>
+                    {p.nickname && <div className="text-[11px] text-gray-500 truncate">@{p.nickname}</div>}
+                    <div className="text-[11px] text-gray-600 font-mono truncate">{p.aregolandId}</div>
+                  </div>
+                </div>
+
+                {state === 'sent' ? (
+                  <span className="flex items-center gap-1.5 text-xs font-medium text-green-400 shrink-0 px-2">
+                    <Check size={15} aria-hidden="true" />
+                    {t('addContact.requestSent')}
+                  </span>
+                ) : state === 'disabled' ? (
+                  <span className="flex items-center gap-1.5 text-xs font-medium text-gray-500 shrink-0 px-2">
+                    <Ban size={15} aria-hidden="true" />
+                    {t('addContact.requestDisabled')}
+                  </span>
+                ) : (
+                  <Button
+                    onClick={() => sendRequest(p)}
+                    disabled={state === 'sending'}
+                    size="sm"
+                    variant={state === 'failed' ? 'secondary' : 'primary'}
+                    className="shrink-0 min-h-[44px]"
+                    aria-label={t('addContact.requestFrom', { name: profileName(p) })}
+                  >
+                    {state === 'sending'
+                      ? <Loader2 size={15} className="animate-spin" aria-hidden="true" />
+                      : <UserPlus size={15} aria-hidden="true" />}
+                    {state === 'failed' ? t('addContact.requestRetry') : t('addContact.request')}
+                  </Button>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      )}
+
+      {/* Datenschutz-Hinweis */}
+      <div className="flex items-start gap-2 bg-blue-500/10 border border-blue-500/20 rounded-xl p-3">
+        <ShieldCheck size={15} className="text-blue-400 shrink-0 mt-0.5" aria-hidden="true" />
+        <p className="text-xs text-blue-200/80 leading-relaxed">{t('addContact.searchPrivacy')}</p>
+      </div>
+    </div>
+  );
+}
+
 // ── Hinzufügen Tab ───────────────────────────────────────────────────────────
 
 function AddView({ identity, onContactAdded }: { identity: UserIdentity | null; onContactAdded: (c: StoredContact) => void }) {
@@ -438,6 +629,7 @@ function AddView({ identity, onContactAdded }: { identity: UserIdentity | null; 
         options={[
           { value: 'shortcode', label: t('addContact.shortCode'), icon: Hash },
           { value: 'qr', label: 'QR-Code', icon: QrCode },
+          { value: 'search', label: t('addContact.searchTab'), icon: Search },
         ]}
       />
 
@@ -522,6 +714,17 @@ function AddView({ identity, onContactAdded }: { identity: UserIdentity | null; 
                 <p className="text-xs text-red-300">{error}</p>
               </div>
             )}
+          </motion.div>
+        )}
+
+        {tab === 'search' && (
+          <motion.div
+            key="search"
+            initial={{ opacity: 0, x: 10 }}
+            animate={{ opacity: 1, x: 0 }}
+            exit={{ opacity: 0, x: -10 }}
+          >
+            <SearchView identity={identity} />
           </motion.div>
         )}
       </AnimatePresence>

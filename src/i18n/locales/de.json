@@ -386,7 +386,20 @@
     "shortCodeHint": "per Telefon durchsagen",
     "privacyInfo": "Der Code enthält nur deinen Namen und öffentlichen Schlüssel. Kein Server speichert deine Kontakte.",
     "generateNewCodes": "Neue Codes generieren",
-    "pairingDeliveryFailed": "Konnte Gegenstelle nicht erreichen, versuche es gleich nochmal."
+    "pairingDeliveryFailed": "Konnte Gegenstelle nicht erreichen, versuche es gleich nochmal.",
+    "searchTab": "Suchen",
+    "searchHint": "Finde Menschen, die sich öffentlich auffindbar gemacht haben — über Name, Spitzname oder Aregoland-ID.",
+    "searchPlaceholder": "Name, Spitzname oder Aregoland-ID",
+    "searchBtn": "Suchen",
+    "searchClear": "Suche leeren",
+    "searchError": "Suche gerade nicht möglich. Bitte später erneut versuchen.",
+    "noProfilesFound": "Niemand gefunden. Nur öffentlich auffindbare Menschen erscheinen hier.",
+    "searchPrivacy": "Hier erscheint nur, wer sich selbst öffentlich auffindbar gemacht hat. Bist du gefunden worden, entscheidest du über jede Anfrage selbst.",
+    "request": "Anfragen",
+    "requestRetry": "Nochmal",
+    "requestFrom": "Kontakt-Anfrage an {{name}} senden",
+    "requestSent": "Anfrage gesendet",
+    "requestDisabled": "Nimmt keine Anfragen an"
   },
   "contactDetail": {
     "groupDetails": "Gruppen Details",
