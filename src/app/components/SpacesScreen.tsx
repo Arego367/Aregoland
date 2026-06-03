@@ -240,6 +240,14 @@ interface SpacesScreenProps {
    * App.tsx setzt damit den `alltagDeepLink` und schaltet auf den Alltag-Tab.
    */
   onOpenTaskDiscussion?: (containerId: string, messageId: string) => void;
+  /**
+   * 328d: Haus-Einladung von außen — entweder per `?invite=`-Web-Link beim
+   * App-Start oder aus dem allgemeinen QR-Scanner (QRCodeScreen). Roh-Code
+   * (Registry-Kurzcode ODER Base64-space-invite); der Beitritt läuft über
+   * dieselbe Logik wie der Haus-eigene Scanner.
+   */
+  initialInvite?: string | null;
+  onInviteConsumed?: () => void;
 }
 
 // Status-Ton + Textfarbe + Label-Schlüssel je Anfrage-Status (Moderator-Inbox,
@@ -252,7 +260,7 @@ const BOOKING_REQUEST_STATUS_META: Record<BookingRequestStatus, { tone: string; 
   counter:  { tone: "bg-blue-500",  text: "text-blue-400",  labelKey: "spaces.bookingRequestStatusCounter" },
 };
 
-export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOpenSettings, onOpenHelp, onShowToast, deepLink, onDeepLinkConsumed, onOpenTaskDiscussion }: SpacesScreenProps) {
+export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOpenSettings, onOpenHelp, onShowToast, deepLink, onDeepLinkConsumed, onOpenTaskDiscussion, initialInvite, onInviteConsumed }: SpacesScreenProps) {
   const { t } = useTranslation();
   const identity = useMemo(() => loadIdentity(), []);
   // 223b: FSK live halten — saveFsk feuert `aregoland-fsk-updated`. Sonst bleiben
@@ -1791,16 +1799,37 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     } catch { return false; }
   }, [spaces, identity, t]);
 
+  // 328d: Gemeinsame Beitritts-Hilfe — erst Registry-Kurzcode, dann Base64-
+  // Payload. Genutzt vom Code-Eingabefeld, vom Kamera-Scanner UND von einer
+  // Einladung, die von außen reinkommt (Web-Link / allgemeiner QR-Scanner),
+  // damit der Beitritt überall identisch (und identisch kindgeschützt) läuft.
+  const joinFromCode = useCallback(async (code: string): Promise<boolean> => {
+    if (!code.trim()) return false;
+    const redeemed = await redeemInviteCode(code);
+    if (redeemed) return true;
+    return processInvitePayload(code);
+  }, [redeemInviteCode, processInvitePayload]);
+
   const handleScanInvite = async () => {
     if (!scanInput.trim()) return;
-    // Versuche zuerst Registry-Lookup (Kurzcode)
-    const redeemed = await redeemInviteCode(scanInput);
-    if (redeemed) return;
-    // Fallback: altes Base64-Payload-Format
-    if (!processInvitePayload(scanInput)) {
+    if (!(await joinFromCode(scanInput))) {
       setInviteScanError(t('spaces.inviteCodeInvalid'));
     }
   };
+
+  // 328d: Von außen gereichte Einladung (Web-Link `?invite=` oder allgemeiner
+  // QR-Scanner) einmalig einlösen. Bei Erfolg wechselt joinFromCode selbst die
+  // Ansicht (Detail/Liste + Toast); bei Misserfolg eine kurze Meldung.
+  useEffect(() => {
+    if (!initialInvite) return;
+    let cancelled = false;
+    (async () => {
+      const ok = await joinFromCode(initialInvite);
+      if (!cancelled && !ok) onShowToast?.(t('spaces.inviteCodeInvalid'), "warning");
+      if (!cancelled) onInviteConsumed?.();
+    })();
+    return () => { cancelled = true; };
+  }, [initialInvite]);
 
   const startInviteScanner = useCallback(async () => {
     if (inviteScannerRef.current) return;

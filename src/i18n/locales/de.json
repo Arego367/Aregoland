@@ -1560,6 +1560,10 @@
     "childLinkErrGeneric": "Die Verknüpfung hat nicht geklappt (Fehler {{status}}). Bitte versuche es noch einmal.",
     "recoveryDetected": "Wiederherstellungs-Code",
     "recoveryDesc": "Dieser QR-Code enthält private Schlüssel und wird nur beim Einrichten eines neuen Geräts verwendet. Aus Sicherheitsgründen wird der Inhalt hier nicht angezeigt.",
+    "spaceInviteDetected": "Haus-Einladung erkannt",
+    "spaceInviteConfirm": "Möchtest du dem Haus „{{name}}“ beitreten?",
+    "spaceInviteConfirmNoName": "Möchtest du diesem Haus beitreten?",
+    "spaceInviteJoin": "Beitreten",
     "openLink": "Öffnen",
     "scannedContent": "Gescannter Inhalt"
   },

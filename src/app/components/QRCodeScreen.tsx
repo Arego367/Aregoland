@@ -1,4 +1,4 @@
-import { Share2, RotateCcw, Download, Clock, Camera, UserPlus, Baby, Calendar as CalendarIcon, ExternalLink, FileText, X, KeyRound, ShieldCheck } from "lucide-react";
+import { Share2, RotateCcw, Download, Clock, Camera, UserPlus, Baby, Calendar as CalendarIcon, ExternalLink, FileText, X, KeyRound, ShieldCheck, Home } from "lucide-react";
 import AppHeader from "./AppHeader";
 import Button from "./Button";
 import Tabs from "./Tabs";
@@ -22,6 +22,14 @@ interface QRCodeScreenProps {
   onOpenProfile: () => void;
   onOpenSettings: () => void;
   onOpenHelp?: () => void;
+  /**
+   * 328d: Ein gescannter Haus-Einladungs-QR (space-invite). Den eigentlichen
+   * Beitritt erledigt SpacesScreen über dieselbe Logik wie der Haus-eigene
+   * Scanner (redeemInviteCode/processInvitePayload) — wir routen nur den Roh-Code
+   * dorthin, statt die Join-Logik hier zu duplizieren. So gilt automatisch der
+   * gleiche Kinderschutz wie beim normalen Beitritt.
+   */
+  onJoinSpace?: (code: string) => void;
 }
 
 /**
@@ -40,17 +48,19 @@ interface QRCodeScreenProps {
  *  - "contact"     Kontakt-QR — Base64(JSON({v:1, aregolandId, displayName, publicKeyJwk, exp, n})).
  *                  Erkannt durch decodePayload (validiert v=1 + Pflichtfelder).
  *
+ *  - "space-invite" Haus-Einladungs-QR — Base64(JSON({type:"space-invite", spaceId, spaceName, …})).
+ *                  328d: Wird hier erkannt und zum Beitritt an SpacesScreen geroutet.
+ *                  (Registry-Kurzcodes laufen weiterhin über den Haus-eigenen Scanner.)
+ *
  *  - "link"        Beliebige http(s)-URL.
  *
  *  - "unknown"     Alles andere — kontrollierte Fehlanzeige inkl. Roh-Text.
- *
- * Space-Einladungs-QRs werden in SpacesScreen mit eigenem Scanner behandelt und tauchen
- * hier nicht auf.
  */
 type ScanResult =
   | { type: "contact"; payload: ContactSharePayload }
   | { type: "child-link"; parentId: string }
   | { type: "recovery" }
+  | { type: "space-invite"; raw: string; spaceName: string }
   | { type: "link"; url: string }
   | { type: "unknown"; raw: string };
 
@@ -78,6 +88,11 @@ function classifyScan(raw: string): ScanResult {
     if (typeof obj.privateKeyJwk === "object" && obj.privateKeyJwk !== null) {
       return { type: "recovery" };
     }
+    // 328d: Haus-Einladung (space-invite-Payload). Der Beitritt selbst läuft in
+    // SpacesScreen — hier nur erkennen und den Haus-Namen für die Karte ziehen.
+    if (obj.type === "space-invite") {
+      return { type: "space-invite", raw: trimmed, spaceName: typeof obj.spaceName === "string" ? obj.spaceName : "" };
+    }
     const contact = decodePayload(trimmed);
     if (contact && contact.aregolandId) return { type: "contact", payload: contact };
   }
@@ -89,7 +104,7 @@ function classifyScan(raw: string): ScanResult {
   return { type: "unknown", raw: trimmed };
 }
 
-export default function QRCodeScreen({ onBack, initialMode = "display", onOpenProfile, onOpenSettings, onOpenHelp }: QRCodeScreenProps) {
+export default function QRCodeScreen({ onBack, initialMode = "display", onOpenProfile, onOpenSettings, onOpenHelp, onJoinSpace }: QRCodeScreenProps) {
   const { t } = useTranslation();
   const identity = useMemo(() => loadIdentity(), []);
   const [mode, setMode] = useState<"display" | "scan">(initialMode);
@@ -603,6 +618,43 @@ export default function QRCodeScreen({ onBack, initialMode = "display", onOpenPr
                         OK
                       </Button>
                     </div>
+                  )}
+
+                  {/* Space-Einladung (328d) — Beitritt erledigt SpacesScreen */}
+                  {scanResult.type === "space-invite" && (
+                    <SettingsCard padding="lg" className="space-y-4">
+                      <div className="flex items-center gap-4">
+                        <div className="w-14 h-14 rounded-2xl bg-gradient-to-br from-violet-600 to-violet-400 flex items-center justify-center">
+                          <Home size={26} className="text-white" aria-hidden="true" />
+                        </div>
+                        <div className="min-w-0">
+                          <div className="font-bold text-lg truncate">{scanResult.spaceName || t('qrScreen.spaceInviteDetected')}</div>
+                          <div className="text-sm text-gray-400">{t('qrScreen.spaceInviteDetected')}</div>
+                        </div>
+                      </div>
+                      <p className="text-sm text-gray-400">
+                        {scanResult.spaceName
+                          ? t('qrScreen.spaceInviteConfirm', { name: scanResult.spaceName })
+                          : t('qrScreen.spaceInviteConfirmNoName')}
+                      </p>
+                      <div className="flex gap-3">
+                        <Button
+                          onClick={() => onJoinSpace?.(scanResult.raw)}
+                          className="flex-1"
+                        >
+                          <Home size={18} aria-hidden="true" />
+                          {t('qrScreen.spaceInviteJoin')}
+                        </Button>
+                        <Button
+                          variant="secondary"
+                          onClick={resetScan}
+                          className="border border-gray-700"
+                          aria-label={t('common.cancel')}
+                        >
+                          <X size={18} aria-hidden="true" />
+                        </Button>
+                      </div>
+                    </SettingsCard>
                   )}
 
                   {/* URL */}

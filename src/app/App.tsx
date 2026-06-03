@@ -149,6 +149,11 @@ export default function App() {
     focusMessageId?: string;
   } | null>(null);
 
+  // 328d: Haus-Einladung, die von außen reinkommt — per `?invite=`-Web-Link beim
+  // App-Start oder aus dem allgemeinen QR-Scanner. Wird an SpacesScreen gereicht,
+  // das den Beitritt über seine vorhandene Einlöse-Logik abwickelt.
+  const [pendingSpaceInvite, setPendingSpaceInvite] = useState<string | null>(null);
+
   // 1021s: DeepLink in einen Chat zu einer bestimmten Nachricht (von der Menschen-Suche aus)
   const [chatDeepLinkMessageId, setChatDeepLinkMessageId] = useState<string | null>(null);
 
@@ -334,12 +339,21 @@ export default function App() {
     if (!loadIdentity()) return; // Vor dem Onboarding nichts tun — Parameter bleibt erhalten.
     const params = new URLSearchParams(window.location.search);
     const qr = params.get("qr");
-    if (!qr) return;
-    const payload = decodePayload(qr);
+    // 328d: Haus-Einladungs-Link (`https://aregoland.de/?invite=…`). Wie bei `?qr=`
+    // einmalig auslesen, an SpacesScreen geben und den Parameter aus der URL
+    // streichen, damit ein Reload den Beitritt nicht erneut anstößt.
+    const invite = params.get("invite");
+    if (!qr && !invite) return;
+    const payload = qr ? decodePayload(qr) : null;
     params.delete("qr");
+    params.delete("invite");
     const rest = params.toString();
     window.history.replaceState({}, "", window.location.pathname + (rest ? `?${rest}` : "") + window.location.hash);
     if (payload) setLinkContactPayload(payload);
+    if (invite) {
+      setPendingSpaceInvite(invite);
+      setCurrentScreen("spaces");
+    }
   }, []);
 
   // 1311: Wetter-Widget — Standort einmal pushen + Native-Open-Event-Listener.
@@ -1215,6 +1229,12 @@ export default function App() {
           onOpenProfile={() => navigateTo("profile")}
           onOpenSettings={() => navigateTo("settings")}
           onOpenHelp={openHelp}
+          onJoinSpace={(code) => {
+            // 328d: Haus-Einladung aus dem allgemeinen Scanner → SpacesScreen
+            // wickelt den Beitritt über seine eigene Einlöse-Logik ab.
+            setPendingSpaceInvite(code);
+            setCurrentScreen("spaces");
+          }}
         />
       )}
       {currentScreen === "settings" && (
@@ -1441,6 +1461,8 @@ export default function App() {
           onShowToast={(text, type) => setToast({ text, type: type ?? 'info' })}
           deepLink={spaceDeepLink}
           onDeepLinkConsumed={() => setSpaceDeepLink(null)}
+          initialInvite={pendingSpaceInvite}
+          onInviteConsumed={() => setPendingSpaceInvite(null)}
           onOpenTaskDiscussion={(containerId, messageId) => {
             // 1160b — Klick auf eine task_discussion_marker-Pille im Raum-Chat.
             // Springt in den Alltag-Tab und hebt den Kommentar in der
