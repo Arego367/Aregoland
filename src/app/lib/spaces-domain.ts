@@ -1141,6 +1141,23 @@ export function computeRestrictedChannelAcls(
   return out;
 }
 
+// 202g: Reservierter Sentinel-channel_id für die Call-Beitritts-Allowlist. Muss
+// bit-identisch zur Server-Konstante `CALL_ACL_CHANNEL` (signaling-server/
+// server.js) sein. Kollidiert mit keiner echten channelId.
+export const CALL_ACL_CHANNEL = "__call__";
+
+// 202g: Beitritts-Allowlist für den Raum-Call = alle Mitglieder (jeder mit einer
+// Rolle im Haus ist Mitglied; der Call ist haus-weit, nicht pro Kanal). Der
+// Gründer publiziert sie zusammen mit den Kanal-ACLs an `/space-channel-acl`;
+// der Server gated den space-call-Join dagegen — „keine Rolle → nicht mal sehen"
+// (Aras 202g). Zweit-/Drittgeräte (eigene aregolandId) löst der Server über den
+// EUDI-Hash auf die hier gelistete Konto-ID auf.
+export function computeCallAcl(
+  members: Pick<SpaceMember, "aregolandId">[],
+): { channel_id: string; reader_ids: string[] } {
+  return { channel_id: CALL_ACL_CHANNEL, reader_ids: members.map(m => m.aregolandId) };
+}
+
 // 181c: Custom-Rollen sind über ihren NAMEN an alles gebunden
 // (member.role, channel.readRoles/writeRoles, room.channels[].read/writeRoles),
 // nicht über ihre id. Wird eine Rolle umbenannt oder gelöscht, müssen alle

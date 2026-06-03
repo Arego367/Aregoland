@@ -84,6 +84,7 @@ import {
   decryptSpaceChatMessageMls,
 } from "@/app/lib/space-chats";
 import { getSigningKey } from "@/app/auth/identity";
+import { signData } from "@/app/auth/crypto";
 import SpaceCloudTab from "./SpaceCloudTab";
 import {
   isChannelEncryptedReady,
@@ -178,6 +179,7 @@ import {
   canSeeChannel,
   canWriteChannel,
   computeRestrictedChannelAcls,
+  computeCallAcl,
   isHighRole,
   getTemplate,
   renameRoleInSpace,
@@ -1407,6 +1409,24 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     };
   }, [identity]);
 
+  // 202g: Eigentums-Nachweis-Provider für die Call-WS-auth. Der Manager ruft ihn
+  // pro Socket-Öffnung (auch beim Reconnect), damit der ±5-min-Zeitstempel frisch
+  // ist. Signatur über `<id>auth<ts>` — identisch zum allgemeinen WS-auth-Pfad
+  // (use-inbox-listener); der Server akzeptiert die ID dann als bewiesen und
+  // lässt sie durch das Mitglieds-Gate.
+  const buildCallAuthProvider = useCallback(() => {
+    if (!identity) return undefined;
+    return async () => {
+      try {
+        const ts = Date.now().toString();
+        const signature = await signData(getSigningKey(identity), identity.aregolandId + "auth" + ts);
+        return { signature, timestamp: ts, publicKeyJwk: identity.publicKeyJwk };
+      } catch {
+        return null;
+      }
+    };
+  }, [identity]);
+
   const handleJoinSpaceCall = useCallback(async (mediaType: CallMediaType) => {
     if (!selectedSpace || !identity || !callsAllowed) return;
     const mgr = spaceCallManagerRef.current;
@@ -1427,8 +1447,8 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
       } catch { /* Netz-Fehler: Server-Gate faengt es */ }
     }
     setSpaceCallMediaType(mediaType);
-    mgr.join(selectedSpace.id, identity.aregolandId, mediaType, buildCallE2EE(selectedSpace.id));
-  }, [selectedSpace, identity, callsAllowed, maxCallParticipants, onShowToast, t, buildCallE2EE]);
+    mgr.join(selectedSpace.id, identity.aregolandId, mediaType, buildCallE2EE(selectedSpace.id), buildCallAuthProvider());
+  }, [selectedSpace, identity, callsAllowed, maxCallParticipants, onShowToast, t, buildCallE2EE, buildCallAuthProvider]);
 
   const handleLeaveSpaceCall = useCallback(() => {
     spaceCallManagerRef.current?.leave();
@@ -1601,7 +1621,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
           const mgr = spaceCallManagerRef.current;
           if (mgr && mgr.getState() === "idle") {
             setSpaceCallMediaType(mediaType);
-            mgr.join(target.id, identity.aregolandId, mediaType, buildCallE2EE(target.id));
+            mgr.join(target.id, identity.aregolandId, mediaType, buildCallE2EE(target.id), buildCallAuthProvider());
           }
         }, 300);
       }
@@ -3284,7 +3304,14 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     for (const space of spaces) {
       if (space.id === AREGOLAND_OFFICIAL_ID) continue;
       if (space.founderId !== identity.aregolandId) continue;
-      const acls = computeRestrictedChannelAcls(space.members, space.channels);
+      // 202g: zusätzlich zur Kanal-ACL die haus-weite Call-Beitritts-Allowlist
+      // (alle Mitglieder) mitpublizieren — der Server gated den space-call-Join
+      // dagegen. Eine einzige signierte Publikation (der Server ersetzt atomar
+      // alle Zeilen des Raums), darum muss die Call-Zeile hier mit rein.
+      const acls = [
+        ...computeRestrictedChannelAcls(space.members, space.channels),
+        computeCallAcl(space.members),
+      ];
       const sig = JSON.stringify(acls);
       if (publishedAclRef.current.get(space.id) === sig) continue;
       publishedAclRef.current.set(space.id, sig);

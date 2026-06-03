@@ -3601,6 +3601,12 @@ function canonicalAclsHash(acls) {
   return nodeCreateHash('sha256').update(JSON.stringify(norm)).digest('hex');
 }
 
+// 202g: Reservierter Pseudo-Kanal für die Call-Beitritts-Allowlist. Der Raum-Call
+// ist haus-weit (nicht pro Kanal), darum liegt die Mitglieder-Allowlist unter
+// einem Sentinel-channel_id, der mit keiner echten channelId kollidiert. Muss
+// bit-identisch zur Client-Konstante `CALL_ACL_CHANNEL` (spaces-domain.ts) sein.
+const CALL_ACL_CHANNEL = '__call__';
+
 // Lese-Allowlist eines Kanals als Set — oder null, wenn der Kanal nicht gegated
 // ist (keine Zeile = global/öffentlich oder noch nicht publiziert = fail-open).
 function loadChannelReaderSet(spaceId, channelId) {
@@ -3623,6 +3629,21 @@ function memberMayReadChannel(spaceId, channelId, aregolandId) {
   const readers = loadChannelReaderSet(spaceId, channelId);
   if (readers === null) return true;
   return readers.has(aregolandId);
+}
+
+// 202g: Darf diese beitretende Call-ID rein? Geprüft gegen die vom Gründer
+// publizierte Call-Allowlist (`CALL_ACL_CHANNEL`). Die Allowlist enthält die
+// Konto-IDs der Mitglieder; im Call ist aber jedes Gerät ein eigener Mesh-Peer
+// mit eigener aregolandId (Card 6.25). Ein Zweit-/Drittgerät steht daher NICHT
+// direkt in der Liste — wir lösen seine ID über den EUDI-Hash auf die Konto-
+// Geschwister auf und akzeptieren, wenn das in der Mitglieder-Liste eingetragene
+// (Primär-)Gerät erlaubt ist. `readers` ist das bereits geladene Allowlist-Set.
+function callJoinerIsMember(readers, aregolandId) {
+  if (readers.has(aregolandId)) return true;
+  try {
+    const { ids } = collectAregolandIdsForDeletion(aregolandId);
+    return ids.some(id => readers.has(id));
+  } catch { return false; }
 }
 
 // ── Aufgabe 182l (Weg C, Teil 2): Gate für weiterleitende Geräte ─────────────
@@ -21672,6 +21693,42 @@ wss.on('connection', (ws, req) => {
           return;
         }
 
+        // 202g: Mitgliedschafts-Gate. Aras-Entscheid (202g): „natürlich muss
+        // geprüft werden, ob der Beitretende eine Rolle dafür hat — wenn nicht,
+        // sollte er es nicht mal sehen können." Wer keine Rolle im Haus hat (=
+        // nicht in der Mitglieder-Liste), darf dem Call nicht beitreten. Zwei
+        // Riegel, beide nötig:
+        //  (1) Eigentums-Nachweis der beitretenden ID (signierter WS-auth,
+        //      `session.auth_owner`). Ohne ihn ließe sich das Gate umgehen, indem
+        //      man einfach eine bekannte Mitglieds-ID behauptet.
+        //  (2) Die ID (bzw. ihr Konto-Primärgerät, via EUDI-Hash aufgelöst) steht
+        //      in der vom Gründer publizierten Call-Allowlist (`CALL_ACL_CHANNEL`,
+        //      analog 182k Kanal-Gate).
+        // Fail-open, solange (noch) keine Allowlist publiziert ist — analog zum
+        // Kanal-Gate (182k) und damit laufende Calls beim Deploy nicht abbrechen.
+        // Der Sender-Key-E2EE (6.24) schützt Bild/Ton in dem Fenster ohnehin.
+        const callReaders = loadChannelReaderSet(spaceId, CALL_ACL_CHANNEL);
+        if (callReaders !== null) {
+          if (!session.auth_owner) {
+            ws.send(JSON.stringify({
+              type: 'space_call_error',
+              error: 'ownership_required',
+              space_id: spaceId,
+              message: 'Beitritt erfordert einen Eigentums-Nachweis.',
+            }));
+            return;
+          }
+          if (!callJoinerIsMember(callReaders, session.aregoland_id)) {
+            ws.send(JSON.stringify({
+              type: 'space_call_error',
+              error: 'not_a_member',
+              space_id: spaceId,
+              message: 'Nur Mitglieder dieses Hauses können dem Anruf beitreten.',
+            }));
+            return;
+          }
+        }
+
         // Kinderschutz: calls_enabled prüfen + per-User-Teilnehmer-Cap.
         // Beide Caps gelten zusammen: Server gated immer mit dem kleineren Wert
         // aus globalem 8er-Limit (Aufgabe 25) und Kinderschutz-Setting (24d).
@@ -22011,8 +22068,10 @@ wss.on('connection', (ws, req) => {
         }
       }
 
-      // Session speichern
-      const session = { aregoland_id: aregolandId, fsk_stufe: fskStufe };
+      // Session speichern. `auth_owner` (288: Eigentums-Nachweis erbracht) wird
+      // mitgeführt, damit gated Pfade (z.B. 202g Call-Mitgliedschaft) eine
+      // bewiesene ID von einer bloß behaupteten unterscheiden können.
+      const session = { aregoland_id: aregolandId, fsk_stufe: fskStufe, auth_owner: authOwner };
       // 1227c: Aregoland-Desktop-Sessions zusätzlich in desktopSessions
       // registrieren, damit Cross-Device-Bridge-Anfragen die richtige WS
       // finden. Anfragen-Backlog wird im selben Schritt an die Anfrager-Inboxen

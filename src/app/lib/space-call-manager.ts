@@ -61,6 +61,22 @@ export interface SpaceCallE2EE {
   subscribeKeyChanges: (handler: (changedChannelId: string | null) => void) => () => void;
 }
 
+/**
+ * 202g: Eigentums-Nachweis für den Call-WS-auth. Der Server gated den space-call-
+ * Join auf die Mitglieder-Allowlist (`CALL_ACL_CHANNEL`); damit das Gate nicht
+ * durch Angabe einer fremden Mitglieds-ID umgangen werden kann, muss die WS-auth
+ * den Besitz der ID per Signatur (`<id>auth<ts>`) belegen (`session.auth_owner`).
+ * Wird pro Socket-Öffnung frisch geholt (auch beim Reconnect, da der ±5-min-
+ * Zeitstempel sonst veraltet). Liefert der Provider null (Signieren abgebrochen),
+ * meldet sich der Client unsigniert an — der Join scheitert dann am Gate, sobald
+ * eine Allowlist publiziert ist.
+ */
+export interface CallAuthProof {
+  signature: string;
+  timestamp: string;
+  publicKeyJwk?: JsonWebKey;
+}
+
 export interface SpaceCallCallbacks {
   onStateChange: (state: SpaceCallState) => void;
   onParticipantsChange: (participants: SpaceCallParticipant[]) => void;
@@ -130,6 +146,9 @@ export class SpaceCallManager {
   private e2ee: SpaceCallE2EE | null = null;
   private e2eeUnsubscribe: (() => void) | null = null;
 
+  // 202g: liefert den Eigentums-Nachweis für die Call-WS-auth (Mitglieds-Gate).
+  private authProvider: (() => Promise<CallAuthProof | null>) | null = null;
+
   // Screen Sharing
   private screenStream: MediaStream | null = null;
   private screenSharing = false;
@@ -191,8 +210,16 @@ export class SpaceCallManager {
    * @param aregolandId  Eigene Arego-ID
    * @param mediaType  'audio' oder 'video'
    * @param e2ee  Hooks fuer die Sender-Key-Verteilung (synth. Channel call:<spaceId>)
+   * @param authProvider  202g: liefert den Eigentums-Nachweis für die WS-auth
+   *                      (Mitglieds-Gate). Wird pro Socket-Öffnung frisch geholt.
    */
-  async join(spaceId: string, aregolandId: string, mediaType: CallMediaType, e2ee?: SpaceCallE2EE): Promise<void> {
+  async join(
+    spaceId: string,
+    aregolandId: string,
+    mediaType: CallMediaType,
+    e2ee?: SpaceCallE2EE,
+    authProvider?: () => Promise<CallAuthProof | null>,
+  ): Promise<void> {
     if (this.state !== 'idle') {
       console.warn('[SpaceCallManager] join ignoriert — State:', this.state);
       return;
@@ -202,6 +229,7 @@ export class SpaceCallManager {
     this.myAregolandId = aregolandId;
     this.mediaType = mediaType;
     this.e2ee = e2ee ?? null;
+    this.authProvider = authProvider ?? null;
     this.shuttingDown = false;
     this.reconnecting = false;
     this.reconnectAttempt = 0;
@@ -243,10 +271,11 @@ export class SpaceCallManager {
    * beim Reconnect (ohne Promise) verwendet.
    *
    * Ablauf: `auth` direkt vor `join` — der Server gated den space-call-Join auf
-   * eine authentifizierte WS-Session (sonst Close 4001) und verarbeitet beide
-   * Nachrichten auf derselben Verbindung in Reihenfolge, sodass die Session vor
-   * dem Join steht. Eine minimale Auth (nur Arego-ID) genügt; FSK/calls_enabled
-   * liest der Server aus der bestehenden Kontodatenbank.
+   * eine authentifizierte WS-Session (sonst Close 4001). `join` wird ERST nach
+   * `auth_ok` gesendet: die Eigentums-Prüfung des signierten auth (202g) läuft
+   * server-seitig asynchron, ein sofort hinterhergeschicktes `join` könnte die
+   * Session-Erstellung überholen und am Gate scheitern. FSK/calls_enabled liest
+   * der Server aus der bestehenden Kontodatenbank.
    */
   private openSocket(
     spaceId: string,
@@ -256,17 +285,26 @@ export class SpaceCallManager {
     const ws = new WebSocket(SIGNALING_URL);
     this.ws = ws;
 
-    ws.onopen = () => {
-      console.log('[SpaceCallManager] WS offen — auth + join space-call:', spaceId);
-      ws.send(JSON.stringify({ type: 'auth', aregolandId: this.myAregolandId }));
-      ws.send(JSON.stringify({ type: 'join', room: `space-call:${spaceId}` }));
+    ws.onopen = async () => {
+      console.log('[SpaceCallManager] WS offen — auth space-call:', spaceId);
+      // 202g: Eigentums-Nachweis frisch holen (Zeitstempel ±5 min) und in die
+      // auth packen, damit der Server-seitige Mitglieds-Gate die ID als bewiesen
+      // akzeptiert. Schlägt das Signieren fehl, melden wir uns unsigniert an.
+      let proof: CallAuthProof | null = null;
+      try { proof = this.authProvider ? await this.authProvider() : null; } catch { proof = null; }
+      if (ws.readyState !== ws.OPEN) return;
+      ws.send(JSON.stringify({ type: 'auth', aregolandId: this.myAregolandId, ...(proof ?? {}) }));
     };
 
     ws.onmessage = (ev) => {
       let msg: any;
       try { msg = JSON.parse(ev.data); } catch { return; }
 
-      if (msg.type === 'auth_ok') return; // erwartet, keine Aktion nötig
+      // 202g: Session steht — jetzt erst dem Call-Raum beitreten.
+      if (msg.type === 'auth_ok') {
+        if (ws.readyState === ws.OPEN) ws.send(JSON.stringify({ type: 'join', room: `space-call:${spaceId}` }));
+        return;
+      }
       if (msg.type === 'auth_error') {
         console.error('[SpaceCallManager] Auth-Fehler:', msg.error);
         rejectJoin?.(new Error(msg.message ?? 'Anmeldung fehlgeschlagen'));
