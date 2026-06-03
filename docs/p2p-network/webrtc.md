@@ -41,7 +41,7 @@ gesetzt sind (`src/app/lib/p2p-manager.ts`, `if (TURN_SECRET && TURN_HOST)`):
 - `VITE_TURN_SECRET` — coturn `static-auth-secret` (HMAC-SHA1 der zeitlich
   begrenzten Credentials, TTL 1h).
 - `VITE_TURN_HOST` — Hostname, der auf den coturn-Host zeigt (aktuell
-  `app.aregoland.eu` → 46.225.115.51, Ports 3478 UDP/TCP).
+  `app.aregoland.eu` → 46.225.115.51, Ports 3478 UDP/TCP + 5349 TLS/DTLS).
 
 Beide stehen in `/root/Aregoland/.env` (gitignored, serverlokal) und werden beim
 `vite build` (`restart-frontend.sh`) ins Bundle gebacken. **Fehlt `VITE_TURN_HOST`,
@@ -50,8 +50,20 @@ STUN, und P2P scheitert sobald die Peers nicht im selben NAT-freundlichen Netz
 sind (Heim-Browser ↔ Handy im Mobilfunk).** Genau das war der Ausfall in Aufgabe
 358r. Prüfen: `grep -o "turn:" dist-dev/assets/main-*.js` muss Treffer liefern.
 
-`turns:…:5349` (TLS) wird mitgebaut, ist aber inaktiv, solange coturn keinen
-Cert/Pkey (`cert=`/`pkey=` in `/etc/turnserver.conf`) und keinen 5349-Listener
-hat — der Browser verwirft den toten Eintrag und nutzt `turn:…:3478`. Fuer
-UDP-blockierende Netze (nur 443 erlaubt) waere TURN-over-TLS auf 443/5349 ein
-Folge-Ausbau.
+`turns:…:5349` (TURN-over-TLS) ist aktiv (Aufgabe 363b). coturn laedt das
+Let's-Encrypt-Zertifikat (`cert=/etc/coturn/fullchain.pem`,
+`pkey=/etc/coturn/privkey.pem` in `/etc/turnserver.conf`) und oeffnet den
+5349-Listener (TLS/TCP + DTLS/UDP). Das Zertifikat (`/etc/letsencrypt/live/aregoland.de/`,
+SAN enthaelt `app.aregoland.eu`) wird per Deploy-Hook
+`/etc/letsencrypt/renewal-hooks/deploy/coturn.sh` nach jeder Erneuerung in das
+coturn-lesbare `/etc/coturn/` kopiert und coturn neu gestartet. Damit haben
+Netze, die UDP/TCP-3478 blocken, aber TLS zulassen, einen Relay-Fallback.
+
+**Wichtige Betriebs-Falle:** Der systemd-Dienst laeuft als `User=turnserver`.
+`/etc/turnserver.conf` enthaelt das `static-auth-secret` und muss daher
+`root:turnserver 0640` sein (NICHT `root:root`) — sonst kann turnserver die
+Config nicht lesen, faellt still auf Defaults zurueck (bindet alle Interfaces,
+KEIN Auth-Secret, KEIN `denied-peer-ip`, KEIN 5349) und TURN-Auth bricht beim
+naechsten Neustart. Gleiches gilt fuer die Cert-Dateien in `/etc/coturn/`
+(`root:turnserver 0640`, Dir `0750`). Echter `turns:5349` 443/TLS-Fallback waere
+ein Folge-Ausbau (kollidiert mit nginx auf 443).
