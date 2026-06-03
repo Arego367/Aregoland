@@ -22,6 +22,10 @@ export interface PublicSpace {
   erstellt_am: string;
   letzte_aktivitaet: string;
   oeffentlich: boolean;
+  // Aufgabe 359: Öffentliche, vom Server vergebene, unveränderliche AL-H-ID des
+  // Hauses (Häuser-Zähler, getrennt von Personen). Kann null sein für Häuser,
+  // die seit dem Deploy nicht erneut registriert/geheartbeatet wurden.
+  al_id?: string | null;
 }
 
 // Aufgabe 193b (Audit 6.15): Die gründer-seitigen Schreib-Endpoints am
@@ -46,7 +50,7 @@ export async function registerPublicSpace(data: {
   tags: string[];
   mitgliederzahl: number;
   gruender_id: string;
-}, auth: SpaceOwnerAuth): Promise<boolean> {
+}, auth: SpaceOwnerAuth): Promise<{ ok: boolean; al_id: string | null }> {
   try {
     const timestamp = Date.now();
     const canonical = `register-space|${data.space_id}|${data.gruender_id}|${timestamp}`;
@@ -56,9 +60,13 @@ export async function registerPublicSpace(data: {
       headers: JSON_HEADERS,
       body: JSON.stringify({ ...data, signature, timestamp, gruender_public_key_jwk: auth.publicKeyJwk }),
     });
-    return res.ok;
+    if (!res.ok) return { ok: false, al_id: null };
+    // Aufgabe 359: Server liefert die öffentliche AL-H-ID des Hauses zurück.
+    let al_id: string | null = null;
+    try { al_id = (await res.json())?.al_id ?? null; } catch { /* ignore */ }
+    return { ok: true, al_id };
   } catch {
-    return false;
+    return { ok: false, al_id: null };
   }
 }
 
@@ -275,16 +283,18 @@ export async function maybeHeartbeat(data: {
   tags: string[];
   mitgliederzahl: number;
   gruender_id: string;
-}, auth: SpaceOwnerAuth): Promise<void> {
+}, auth: SpaceOwnerAuth): Promise<string | null> {
   const map = loadHeartbeats();
   const last = map[data.space_id];
-  if (last && Date.now() - new Date(last).getTime() < HEARTBEAT_INTERVAL_MS) return;
+  if (last && Date.now() - new Date(last).getTime() < HEARTBEAT_INTERVAL_MS) return null;
 
-  const ok = await registerPublicSpace(data, auth);
+  const { ok, al_id } = await registerPublicSpace(data, auth);
   if (ok) {
     map[data.space_id] = new Date().toISOString();
     saveHeartbeats(map);
   }
+  // Aufgabe 359: AL-H-ID zurückgeben, damit der Aufrufer sie lokal halten kann.
+  return ok ? al_id : null;
 }
 
 // ── Beitrittsanfragen ────────────────────────────────────────────────────────

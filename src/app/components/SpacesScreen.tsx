@@ -1622,7 +1622,13 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
       tags: selectedSpace.tags ?? [],
       mitgliederzahl: selectedSpace.members.length,
       gruender_id: identity.aregolandId,
-    }, { signingKey: getSigningKey(identity), publicKeyJwk: identity.publicKeyJwk });
+    }, { signingKey: getSigningKey(identity), publicKeyJwk: identity.publicKeyJwk }).then(alId => {
+      // Aufgabe 359: AL-H-ID lokal nachziehen, falls der Heartbeat eine lieferte
+      // und sie noch nicht am Haus hängt (z.B. Häuser von vor dem Deploy).
+      if (alId && alId !== selectedSpace.alId) {
+        persistSpace({ ...selectedSpace, alId });
+      }
+    });
   }, [selectedSpace?.id, selectedSpace?.visibility]);
 
   // Stiller FSK-Heartbeat fuer freigeschaltete Spaces (fsk<18), unabhaengig von
@@ -4600,6 +4606,12 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                             <span className="text-[10px] text-gray-600">• {ps.tags.slice(0, 2).join(", ")}</span>
                           )}
                         </div>
+                        {/* Aufgabe 359: öffentliche, einzigartige AL-H-ID des Hauses */}
+                        {ps.al_id && (
+                          <div className="mt-0.5">
+                            <span className="text-[10px] font-mono text-gray-400" aria-label={`Aregoland-ID des Hauses: ${ps.al_id}`}>{ps.al_id}</span>
+                          </div>
+                        )}
                       </div>
                       <div className="flex flex-col items-end gap-1.5 shrink-0">
                         {alreadyJoined ? (
@@ -9146,7 +9158,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                               const updated = { ...selectedSpace, visibility: opt.id };
                               saveSettings(updated);
                               if (opt.id === "public" && identity) {
-                                await registerPublicSpace({
+                                const { al_id } = await registerPublicSpace({
                                   space_id: selectedSpace.id,
                                   name: selectedSpace.name,
                                   beschreibung: selectedSpace.description,
@@ -9155,6 +9167,9 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                                   mitgliederzahl: selectedSpace.members.length,
                                   gruender_id: identity.aregolandId,
                                 }, { signingKey: getSigningKey(identity), publicKeyJwk: identity.publicKeyJwk });
+                                // Aufgabe 359: vergebene AL-H-ID lokal am Haus festhalten
+                                // (server-autoritativ, kein Gossip/Toast nötig → persistSpace).
+                                if (al_id) persistSpace({ ...updated, alId: al_id });
                               } else if (opt.id === "private" && identity) {
                                 await unregisterPublicSpace(selectedSpace.id, identity.aregolandId, { signingKey: getSigningKey(identity), publicKeyJwk: identity.publicKeyJwk });
                               }
@@ -9175,6 +9190,14 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                       {/* Hinweis: welche Daten gemeldet werden */}
                       {(selectedSpace.visibility ?? "private") === "public" && (
                         <div className="space-y-2">
+                          {/* Aufgabe 359: öffentliche, einzigartige AL-H-ID des Hauses */}
+                          {selectedSpace.alId && (
+                            <div className="bg-gray-800/50 border border-gray-700/50 rounded-xl p-3">
+                              <p className="text-[10px] font-bold text-gray-400 uppercase tracking-wider mb-1">Aregoland-ID des Hauses</p>
+                              <p className="text-sm font-mono text-white" aria-label={`Aregoland-ID dieses Hauses: ${selectedSpace.alId}`}>{selectedSpace.alId}</p>
+                              <p className="text-[10px] text-gray-400 mt-1">Einzigartig und fest — so wird dein Haus gefunden.</p>
+                            </div>
+                          )}
                           <div className="bg-blue-500/10 border border-blue-500/20 rounded-xl p-3">
                             <p className="text-[10px] font-bold text-blue-400 uppercase tracking-wider mb-1">Gemeldete Daten</p>
                             <p className="text-[11px] text-blue-300/80 leading-relaxed">

@@ -6777,8 +6777,13 @@ const server = createServer(async (req, res) => {
           letzte_aktivitaet = excluded.letzte_aktivitaet
       `, [space_id, name.slice(0, 100), (beschreibung ?? '').slice(0, 500), sprache ?? 'de', tagsJson, mitgliederzahl ?? 1, gruender_id, now, now]);
 
+      // Aufgabe 359 (Schritt P): Jedes öffentlich registrierte Haus bekommt
+      // einmalig eine eigene AL-H-ID (eigener Zähler, getrennt von Personen,
+      // first-wins/unveränderlich). Die optionale Wunsch-Adresse (space_url_*)
+      // bleibt davon unberührt — die AL-H-ID ist die automatische Kennung DANEBEN.
+      const alId = assignAlIdIfAbsent(space_id, 'space');
       res.writeHead(200, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ ok: true }));
+      res.end(JSON.stringify({ ok: true, al_id: alId }));
     } catch {
       res.writeHead(400); res.end();
     }
@@ -7219,27 +7224,30 @@ const server = createServer(async (req, res) => {
       const tag = url.searchParams.get('tag');
       const search = url.searchParams.get('q');
 
-      let query = 'SELECT space_id, name, beschreibung, sprache, tags, mitgliederzahl, gruender_id, erstellt_am, letzte_aktivitaet, oeffentlich FROM public_spaces WHERE oeffentlich = 1';
+      // Aufgabe 359 (Schritt P): AL-H-ID je Haus per LEFT JOIN mitliefern (reiner
+      // Leser; die ID-Vergabe macht POST /spaces). Spalten mit ps. qualifiziert,
+      // da al_id_registry ebenfalls eine aregoland_id-Spalte hat.
+      let query = 'SELECT ps.space_id, ps.name, ps.beschreibung, ps.sprache, ps.tags, ps.mitgliederzahl, ps.gruender_id, ps.erstellt_am, ps.letzte_aktivitaet, ps.oeffentlich, reg.al_id FROM public_spaces ps LEFT JOIN al_id_registry reg ON reg.aregoland_id = ps.space_id WHERE ps.oeffentlich = 1';
       const params = [];
 
       if (sprache) {
-        query += ' AND sprache = ?';
+        query += ' AND ps.sprache = ?';
         params.push(sprache);
       }
       if (tag) {
-        query += ' AND tags LIKE ?';
+        query += ' AND ps.tags LIKE ?';
         params.push(`%${tag}%`);
       }
       if (search) {
-        query += ' AND (name LIKE ? OR beschreibung LIKE ?)';
+        query += ' AND (ps.name LIKE ? OR ps.beschreibung LIKE ?)';
         params.push(`%${search}%`, `%${search}%`);
       }
 
       switch (sort) {
-        case 'mitglieder': query += ' ORDER BY mitgliederzahl DESC'; break;
-        case 'neueste':    query += ' ORDER BY erstellt_am DESC'; break;
-        case 'aktivitaet': query += ' ORDER BY letzte_aktivitaet DESC'; break;
-        default:           query += ' ORDER BY name COLLATE NOCASE ASC'; break;
+        case 'mitglieder': query += ' ORDER BY ps.mitgliederzahl DESC'; break;
+        case 'neueste':    query += ' ORDER BY ps.erstellt_am DESC'; break;
+        case 'aktivitaet': query += ' ORDER BY ps.letzte_aktivitaet DESC'; break;
+        default:           query += ' ORDER BY ps.name COLLATE NOCASE ASC'; break;
       }
 
       query += ' LIMIT 200';

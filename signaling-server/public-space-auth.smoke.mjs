@@ -143,7 +143,8 @@ async function run() {
       assertEq((await res.json().catch(() => ({}))).error, 'timestamp_skew', 'error');
     });
 
-    await check('register: gültiger Nachweis → 200 ok', async () => {
+    let assignedAlId = null;
+    await check('register: gültiger Nachweis → 200 ok + AL-H-ID (Aufgabe 359)', async () => {
       const ts = Date.now();
       const canonical = `register-space|${spaceId}|${founder.aregolandId}|${ts}`;
       const signature = await signCanonical(founder.privateKey, canonical);
@@ -152,7 +153,24 @@ async function run() {
         body: JSON.stringify({ ...registerBody(founder, spaceId, ts), signature }),
       });
       assertEq(res.status, 200, 'status');
-      assertEq((await res.json()).ok, true, 'ok');
+      const data = await res.json();
+      assertEq(data.ok, true, 'ok');
+      // Aufgabe 359 (Schritt P): Haus bekommt eine eigene AL-H-ID (Crockford-Base32,
+      // ohne I/L/O/U). Erstes Haus dieser frischen DB → seq 1 → "AL-H-1".
+      assertTrue(typeof data.al_id === 'string' && /^AL-H-[0-9A-HJKMNP-TV-Z]+$/.test(data.al_id), `al_id-Format: ${data.al_id}`);
+      assignedAlId = data.al_id;
+    });
+
+    await check('register: erneuter Heartbeat → SELBE AL-H-ID (first-wins)', async () => {
+      const ts = Date.now();
+      const canonical = `register-space|${spaceId}|${founder.aregolandId}|${ts}`;
+      const signature = await signCanonical(founder.privateKey, canonical);
+      const res = await fetch(`${BASE}/spaces`, {
+        method: 'POST', headers: JSON_H,
+        body: JSON.stringify({ ...registerBody(founder, spaceId, ts), signature }),
+      });
+      assertEq(res.status, 200, 'status');
+      assertEq((await res.json()).al_id, assignedAlId, 'AL-H-ID unveränderlich');
     });
 
     await check('register: fremder Gründer überschreibt Eintrag → 403', async () => {
@@ -178,6 +196,8 @@ async function run() {
       assertTrue(!!entry, 'Eintrag enthalten');
       assertTrue(!('caldav_token' in entry), 'caldav_token darf NICHT im Listing stehen');
       assertEq(entry.gruender_id, founder.aregolandId, 'gruender_id bleibt fürs Join enthalten');
+      // Aufgabe 359: AL-H-ID kommt im Listing mit (LEFT JOIN al_id_registry).
+      assertEq(entry.al_id, assignedAlId, 'AL-H-ID im Listing');
     });
 
     // ── POST /spaces/:id/caldav-token (Befund 3) ──────────────────────────────

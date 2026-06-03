@@ -226,6 +226,11 @@ export interface Space {
   //     `getDesiredEncryptionMode` aus Mitgliederzahl. Foundation 1215 schreibt
   //     dieses Feld nicht — Voll-Impl setzt es nach erfolgreichem MLS-Bootstrap.
   encryptionProtocol?: "sender-keys" | "mls";
+  // Aufgabe 359: Öffentliche, vom Server vergebene, unveränderliche AL-H-ID des
+  // Hauses (eigener Häuser-Zähler, getrennt von Personen). Wird beim Registrieren
+  // als öffentliches Haus (POST /spaces) gesetzt; null/undefined bei privaten
+  // Häusern, die nie öffentlich registriert wurden.
+  alId?: string | null;
 }
 
 export type SpaceAppearance = {
