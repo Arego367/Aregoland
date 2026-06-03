@@ -1,7 +1,7 @@
 import { useState, useMemo, useEffect } from "react";
-import { Shield, Check, Eye, EyeOff, Users, MapPin, Phone, Link as LinkIcon, Ban, Clock, Baby, Trash2, X, DoorOpen, HardDrive, Loader2, UserPlus, UserX } from "lucide-react";
+import { Shield, Check, Users, MapPin, Phone, Link as LinkIcon, Ban, Trash2, X, DoorOpen, HardDrive, Loader2, UserPlus, UserX } from "lucide-react";
 import { motion, AnimatePresence } from "motion/react";
-import { loadIdentity, signDirectoryRegistration } from "@/app/auth/identity";
+import { loadIdentity } from "@/app/auth/identity";
 import { loadBlocked, unblockContact, loadContacts } from "@/app/auth/contacts";
 import { markMyProfileDeleted } from "@/app/lib/shared-contact-profiles";
 import { loadUnknownPolicy, setUnknownPolicy, type UnknownPolicy } from "@/app/lib/menschen-unknown";
@@ -12,7 +12,6 @@ import {
   type ContactRequestPolicy,
 } from "@/app/lib/contact-request-policy";
 import { deleteAccountOnServer, wipeLocalCacheKeepIdentity } from "@/app/auth/account-deletion";
-import { loadFskLevel } from "@/app/lib/child-lock";
 import {
   BottomSheet,
   CenteredAlertDialog,
@@ -23,7 +22,6 @@ import {
 } from "@/app/components/ui/AppDialog";
 import AppHeader from "../AppHeader";
 import Button from "../Button";
-import Toggle from "../Toggle";
 import SettingsCard from "../SettingsCard";
 
 
@@ -51,40 +49,6 @@ function loadTabs(): { id: string; label: string }[] {
   ];
 }
 
-async function directoryRegister(aregolandId: string, displayName: string): Promise<boolean> {
-  try {
-    const profile = JSON.parse(localStorage.getItem("aregoland_profile") ?? "{}");
-    const identity = loadIdentity();
-    if (!identity) return false;
-    // Aufgabe 282: Eintrag mit Eigentümer-Nachweis signieren — der Server lehnt
-    // unsignierte/fremde Verzeichnis-Einträge sonst ab (Identitäts-Übernahme).
-    const { signature, timestamp } = await signDirectoryRegistration(identity);
-    const res = await fetch("/directory", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        aregolandId,
-        displayName,
-        firstName: profile.firstName ?? "",
-        lastName: profile.lastName ?? "",
-        nickname: profile.nickname ?? "",
-        publicKeyJwk: identity.publicKeyJwk ?? null,
-        signature,
-        timestamp,
-      }),
-    });
-    if (res.ok) localStorage.setItem("aregoland_directory_last_heartbeat", new Date().toISOString());
-    return res.ok;
-  } catch { return false; }
-}
-async function directoryRemove(aregolandId: string): Promise<boolean> {
-  try {
-    const res = await fetch("/directory", { method: "DELETE", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ aregolandId }) });
-    if (res.ok) localStorage.removeItem("aregoland_directory_last_heartbeat");
-    return res.ok;
-  } catch { return false; }
-}
-
 interface PrivacyTabProps {
   onBack: () => void;
   t: (key: string, opts?: Record<string, unknown>) => string;
@@ -102,16 +66,8 @@ export default function PrivacyTab({ onBack, t, onOpenProfile, onOpenQRCode, onO
     try { const id = JSON.parse(localStorage.getItem("aregoland_identity") ?? "{}"); return id.is_child === true || id.accountType === "child"; }
     catch { return false; }
   }, []);
-  // 344a: Konten unter FSK 16 dürfen sich nicht öffentlich auffindbar machen —
-  // nicht nur Kind-Konten, sondern jede Altersfreigabe unter 16. Sperrt den
-  // „Öffentlich auffindbar"-Schalter; der Server lehnt die Registrierung
-  // zusätzlich ab (POST /directory, under16_not_discoverable).
-  const underFsk16 = useMemo(() => loadFskLevel() < 16, []);
-  const discoverabilityLocked = isChildAccount || underFsk16;
   const availableTabs = useMemo(() => loadTabs(), []);
 
-  const [discoverable, setDiscoverable] = useState(() => localStorage.getItem("aregoland_discoverable") === "true");
-  const [directoryStatus, setDirectoryStatus] = useState<"idle" | "loading" | "success" | "error">("idle");
   const [privacyVis, setPrivacyVis] = useState<PrivacyVisibility>(loadPrivacyVisibility);
   const [catPickerKey, setCatPickerKey] = useState<keyof PrivacyVisibility | null>(null);
   const [privacyToast, setPrivacyToast] = useState(false);
@@ -205,23 +161,6 @@ export default function PrivacyTab({ onBack, t, onOpenProfile, onOpenQRCode, onO
     localStorage.setItem(PRIVACY_KEY, JSON.stringify(updated));
   };
 
-  const handleDiscoverableToggle = async () => {
-    if (discoverabilityLocked) return;
-    const next = !discoverable;
-    setDirectoryStatus("loading");
-    const ok = next
-      ? await directoryRegister(identity?.aregolandId ?? "", identity?.displayName ?? "")
-      : await directoryRemove(identity?.aregolandId ?? "");
-    if (ok) {
-      setDiscoverable(next);
-      localStorage.setItem("aregoland_discoverable", String(next));
-      setDirectoryStatus("success");
-    } else {
-      setDirectoryStatus("error");
-    }
-    setTimeout(() => setDirectoryStatus("idle"), 2000);
-  };
-
   return (
     <div className="flex flex-col h-screen w-full bg-gray-900 text-white font-sans">
       {/* Toast */}
@@ -256,66 +195,8 @@ export default function PrivacyTab({ onBack, t, onOpenProfile, onOpenQRCode, onO
             <p className="text-sm text-yellow-200/80 leading-relaxed">{t('settings.privacyNote')}</p>
           </div>
 
-          {/* Discoverable toggle */}
-          <div className="space-y-2">
-            <h3 className="text-sm font-bold text-gray-500 uppercase tracking-wider px-2">{t('settings.discoverability')}</h3>
-            <SettingsCard className={`space-y-3 ${discoverabilityLocked ? "opacity-60" : ""}`}>
-              <div className="flex items-center justify-between gap-4">
-                <div className="flex items-center gap-3 min-w-0">
-                  <div className={`p-2 rounded-lg shrink-0 ${discoverable && !discoverabilityLocked ? "bg-green-500/20 text-green-400" : "bg-gray-700/50 text-gray-500"}`}>
-                    {discoverable && !discoverabilityLocked ? <Eye size={18} /> : <EyeOff size={18} />}
-                  </div>
-                  <div className="min-w-0">
-                    <div className="font-medium text-sm">{t('settings.publiclyDiscoverable')}</div>
-                    <div className="text-[11px] text-gray-500 mt-0.5">{t('settings.discoverableShort')}</div>
-                  </div>
-                </div>
-                <Toggle
-                  tone="green"
-                  checked={discoverable && !discoverabilityLocked}
-                  onChange={handleDiscoverableToggle}
-                  disabled={discoverabilityLocked || directoryStatus === "loading"}
-                  aria-label={t('settings.publiclyDiscoverable')}
-                />
-              </div>
-
-              <div className="space-y-1.5">
-                <p className="text-[10px] text-gray-500 font-medium">{t('settings.discoverableDataLabel')}</p>
-                <div className="flex flex-wrap gap-1.5">
-                  <span className="px-2 py-0.5 rounded-md text-[10px] font-medium bg-blue-500/15 text-blue-400">Aregoland-ID</span>
-                  <span className="px-2 py-0.5 rounded-md text-[10px] font-medium bg-purple-500/15 text-purple-400">{t('settings.firstName')}</span>
-                  <span className="px-2 py-0.5 rounded-md text-[10px] font-medium bg-purple-500/15 text-purple-400">{t('settings.lastName')}</span>
-                  <span className="px-2 py-0.5 rounded-md text-[10px] font-medium bg-cyan-500/15 text-cyan-400">{t('settings.nickname')}</span>
-                </div>
-                <p className="text-[9px] text-gray-600">{t('settings.discoverableOnlyIfSet')}</p>
-              </div>
-
-              <div className="flex items-start gap-2 bg-amber-500/10 border border-amber-500/20 rounded-lg p-2.5">
-                <Clock size={13} className="text-amber-400 shrink-0 mt-0.5" />
-                <p className="text-[10px] text-amber-300/80 leading-relaxed">{t('settings.discoverableExpiry')}</p>
-              </div>
-
-              {isChildAccount && (
-                <div className="flex items-center gap-2 text-xs text-pink-400 bg-pink-500/10 border border-pink-500/20 rounded-lg p-2">
-                  <Baby size={14} className="shrink-0" />
-                  {t('settings.childNotDiscoverable')}
-                </div>
-              )}
-              {/* 344a: Nicht-Kind-Konten unter FSK 16 — eigene Begründung. */}
-              {!isChildAccount && underFsk16 && (
-                <div className="flex items-center gap-2 text-xs text-amber-400 bg-amber-500/10 border border-amber-500/20 rounded-lg p-2">
-                  <Shield size={14} className="shrink-0" aria-hidden="true" />
-                  {t('settings.under16NotDiscoverable')}
-                </div>
-              )}
-              {directoryStatus === "success" && (
-                <p className="text-xs text-green-400">{discoverable ? t('settings.directoryRegister') : t('settings.directoryRemoved')}</p>
-              )}
-              {directoryStatus === "error" && (
-                <p className="text-xs text-red-400">{t('common.error')}</p>
-              )}
-            </SettingsCard>
-          </div>
+          {/* 358g: „Öffentlich auffindbar" ist nach Einstellungen → Menschen
+                gewandert (MenschenSettingsTab). */}
 
           {/* 1146b: Nachrichten und Anrufe von Unbekannten — Blockieren oder Erlauben.
                 Default Erlauben (offene Kommunikations-Vision). Auf Kind-Konten ausgeblendet,

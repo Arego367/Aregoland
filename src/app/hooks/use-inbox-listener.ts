@@ -36,6 +36,7 @@ import { handleBookingRelay } from "@/app/lib/booking-sync";
 import { handleAbsenceRelay } from "@/app/lib/absence-sync";
 import { SpaceVersionStore } from "@/app/lib/gossip";
 import { notifySpacesChanged } from "@/app/lib/spaces-events";
+import { maybeDirectoryHeartbeat } from "@/app/lib/directory";
 import type { P2PManager } from "@/app/lib/p2p-manager";
 import type { AppToastInfo } from "@/app/components/AppToast";
 import { createChildActionHandlers, type ChildActionsContext } from "@/app/hooks/use-child-actions";
@@ -199,6 +200,10 @@ export function useInboxListener(args: InboxListenerArgs) {
           }).then(() => localStorage.setItem('aregoland_invite_heartbeat', new Date().toISOString())).catch(() => {});
         }
       } catch { /* ignore */ }
+
+      // 358g: Verzeichnis-Heartbeat — hält den „Öffentlich auffindbar"-Eintrag vor
+      // dem 3-Tage-Cutoff des Servers am Leben. No-op wenn der Schalter aus ist.
+      maybeDirectoryHeartbeat();
     };
 
     const handleMessage = (ws: WebSocket, e: MessageEvent) => {

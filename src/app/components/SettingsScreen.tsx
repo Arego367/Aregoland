@@ -26,6 +26,7 @@ import CloudSettingsTab from "./settings/CloudSettingsTab";
 import BackupTab from "./settings/BackupTab";
 import HausSettingsTab from "./settings/HausSettingsTab";
 import WorldSettingsTab from "./settings/WorldSettingsTab";
+import MenschenSettingsTab from "./settings/MenschenSettingsTab";
 
 declare const __GIT_HASH__: string;
 declare const __BUILD_DATE__: string;
@@ -104,6 +105,7 @@ export default function SettingsScreen({ onBack, onResetAccount, onFskUpdated, o
   if (activeSubmenu === "family") return <FamilyTab onBack={goMain} t={t} onFskUpdated={onFskUpdated} {...subHeaderProps} />;
   if (activeSubmenu === "devices") return <DevicesTab onBack={goMain} onNavigateFsk={() => setActiveSubmenu("fsk")} {...subHeaderProps} />;
   if (activeSubmenu === "profiles") return <ProfilesTab onBack={goMain} onNavigateFsk={() => setActiveSubmenu("fsk")} {...subHeaderProps} />;
+  if (activeSubmenu === "module" && moduleSubmenuId === "menschen") return <MenschenSettingsTab onBack={goMain} t={t} {...subHeaderProps} />;
   if (activeSubmenu === "module" && moduleSubmenuId === "calendar") return <CalendarSettingsTab onBack={goMain} {...subHeaderProps} />;
   if (activeSubmenu === "module" && moduleSubmenuId === "cloud") return <CloudSettingsTab onBack={goMain} {...subHeaderProps} />;
   if (activeSubmenu === "module" && moduleSubmenuId === "spaces") return <HausSettingsTab onBack={goMain} {...subHeaderProps} />;
