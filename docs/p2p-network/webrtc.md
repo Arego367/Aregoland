@@ -33,3 +33,25 @@ Verwaltet den Lebenszyklus von WebRTC-Verbindungen zwischen Peers fuer Echtzeit-
 ## Einschraenkungen
 - Server speichert niemals Nachrichten-Inhalte (nur Signaling-Daten)
 - TURN-Server nur als Relay-Fallback, bevorzugt direkte P2P-Verbindung
+
+## Betrieb: TURN-Konfiguration (PFLICHT fuer Cross-NAT)
+`buildIceServers()` haengt die TURN-Relays NUR an, wenn BEIDE Build-Env-Variablen
+gesetzt sind (`src/app/lib/p2p-manager.ts`, `if (TURN_SECRET && TURN_HOST)`):
+
+- `VITE_TURN_SECRET` — coturn `static-auth-secret` (HMAC-SHA1 der zeitlich
+  begrenzten Credentials, TTL 1h).
+- `VITE_TURN_HOST` — Hostname, der auf den coturn-Host zeigt (aktuell
+  `app.aregoland.eu` → 46.225.115.51, Ports 3478 UDP/TCP).
+
+Beide stehen in `/root/Aregoland/.env` (gitignored, serverlokal) und werden beim
+`vite build` (`restart-frontend.sh`) ins Bundle gebacken. **Fehlt `VITE_TURN_HOST`,
+eliminiert der Build den TURN-Block per Dead-Code — das Bundle enthaelt dann nur
+STUN, und P2P scheitert sobald die Peers nicht im selben NAT-freundlichen Netz
+sind (Heim-Browser ↔ Handy im Mobilfunk).** Genau das war der Ausfall in Aufgabe
+358r. Prüfen: `grep -o "turn:" dist-dev/assets/main-*.js` muss Treffer liefern.
+
+`turns:…:5349` (TLS) wird mitgebaut, ist aber inaktiv, solange coturn keinen
+Cert/Pkey (`cert=`/`pkey=` in `/etc/turnserver.conf`) und keinen 5349-Listener
+hat — der Browser verwirft den toten Eintrag und nutzt `turn:…:3478`. Fuer
+UDP-blockierende Netze (nur 443 erlaubt) waere TURN-over-TLS auf 443/5349 ein
+Folge-Ausbau.
