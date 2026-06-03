@@ -333,6 +333,29 @@ async function initDb() {
       created_at      TEXT NOT NULL
     )
   `);
+  // Aufgabe 359: Öffentliche, vom Server vergebene Anzeige-ID „AL-…" (Häuser
+  // „AL-H-…") als Schicht ÜBER dem Krypto-Fingerabdruck (deriveAregolandId).
+  // Der Fingerabdruck bleibt der Sicherheits-Kern (beweist Schlüssel-Besitz,
+  // nicht klaubar, kein Geheimnis auf dem Server); er ist ab jetzt nur noch
+  // intern. Die AL-ID ist ein reines Mapping aregoland_id -> al_id: fortlaufend
+  // hochgezählt (al_id_counters je kind), unveränderlich (first-wins, kein
+  // Setz-/Änder-Endpoint), eindeutig (al_id UNIQUE). Dargestellt als Crockford-
+  // Base32 (ohne I/L/O/U), damit man die ID fehlerfrei vorlesen kann.
+  db.run(`
+    CREATE TABLE IF NOT EXISTS al_id_registry (
+      aregoland_id  TEXT PRIMARY KEY,
+      al_id         TEXT UNIQUE NOT NULL,
+      kind          TEXT NOT NULL,
+      seq           INTEGER NOT NULL,
+      created_at    TEXT NOT NULL
+    )
+  `);
+  db.run(`
+    CREATE TABLE IF NOT EXISTS al_id_counters (
+      kind      TEXT PRIMARY KEY,
+      next_seq  INTEGER NOT NULL
+    )
+  `);
   db.run(`
     CREATE TABLE IF NOT EXISTS invite_registry (
       short_code        TEXT PRIMARY KEY,
@@ -4433,6 +4456,66 @@ function inspectBundleCommitHeader(req) {
 // abgeschnittener ID stimmte nicht). Cap auf 64 (gleich wie der Auth-Handler).
 function sanitizeId(s) {
   return String(s ?? '').slice(0, 64).replace(/[^a-zA-Z0-9\-]/g, '');
+}
+
+// Aufgabe 359: Crockford-Base32 für die öffentliche AL-ID. Alphabet ohne die
+// leicht verwechselbaren Buchstaben I, L, O, U — eine ID lässt sich so
+// fehlerfrei vorlesen. seq (>=1) -> Großbuchstaben/Ziffern: 1..9 -> "1".."9",
+// 10 -> "A", 31 -> "Z", 32 -> "10", …
+const CROCKFORD_BASE32 = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
+const AL_ID_SEQ_START = 1;
+function encodeCrockfordBase32(seq) {
+  let n = Math.max(0, Math.floor(Number(seq) || 0));
+  if (n === 0) return '0';
+  let out = '';
+  while (n > 0) {
+    out = CROCKFORD_BASE32[n % 32] + out;
+    n = Math.floor(n / 32);
+  }
+  return out;
+}
+
+// Aufgabe 359: Vergibt einem Konto/Haus EINMALIG eine öffentliche AL-ID und gibt
+// sie zurück. first-wins: existiert schon eine Zeile, wird deren al_id geliefert
+// (nie neu gezogen) — die AL-ID ist damit unveränderlich. Atomar via
+// BEGIN IMMEDIATE, damit zwei parallele Prozesse (WAL, siehe db.js) nicht
+// dieselbe Sequenz ziehen. kind='space' -> Präfix "AL-H-", sonst "AL-".
+function assignAlIdIfAbsent(aregolandId, kind = 'person') {
+  if (!aregolandId) return null;
+  const normKind = kind === 'space' ? 'space' : 'person';
+  let assigned = null;
+  db.run('BEGIN IMMEDIATE');
+  try {
+    const existing = db.exec(`SELECT al_id FROM al_id_registry WHERE aregoland_id = ?`, [aregolandId]);
+    if (existing.length && existing[0].values.length) {
+      assigned = existing[0].values[0][0];
+    } else {
+      const counterRows = db.exec(`SELECT next_seq FROM al_id_counters WHERE kind = ?`, [normKind]);
+      const seq = (counterRows.length && counterRows[0].values.length)
+        ? counterRows[0].values[0][0]
+        : AL_ID_SEQ_START;
+      const alId = (normKind === 'space' ? 'AL-H-' : 'AL-') + encodeCrockfordBase32(seq);
+      db.run(
+        `INSERT INTO al_id_counters (kind, next_seq) VALUES (?, ?)
+         ON CONFLICT(kind) DO UPDATE SET next_seq = excluded.next_seq`,
+        [normKind, seq + 1]
+      );
+      db.run(
+        `INSERT INTO al_id_registry (aregoland_id, al_id, kind, seq, created_at) VALUES (?, ?, ?, ?, ?)`,
+        [aregolandId, alId, normKind, seq, new Date().toISOString()]
+      );
+      assigned = alId;
+    }
+    db.run('COMMIT');
+  } catch (err) {
+    try { db.run('ROLLBACK'); } catch {}
+    // Race/Unique-Kollision: die bereits geschriebene Zeile gewinnt (first-wins).
+    try {
+      const existing = db.exec(`SELECT al_id FROM al_id_registry WHERE aregoland_id = ?`, [aregolandId]);
+      if (existing.length && existing[0].values.length) assigned = existing[0].values[0][0];
+    } catch {}
+  }
+  return assigned;
 }
 
 function storePending(roomId, raw) {
@@ -16696,8 +16779,11 @@ const server = createServer(async (req, res) => {
            updated_at = excluded.updated_at`,
         [aregolandId, displayName ?? '', firstName ?? '', lastName ?? '', nickname ?? '', publicKeyJwk ? JSON.stringify(publicKeyJwk) : null, dirFsk, new Date().toISOString()]
       );
+      // Aufgabe 359: Bei jedem Bekanntwerden eines Kontos einmalig eine
+      // öffentliche AL-ID vergeben (first-wins, unveränderlich) und mitliefern.
+      const alId = assignAlIdIfAbsent(aregolandId, 'person');
       res.writeHead(200, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ ok: true }));
+      res.end(JSON.stringify({ ok: true, al_id: alId }));
     } catch {
       res.writeHead(400); res.end();
     }
@@ -16861,27 +16947,31 @@ const server = createServer(async (req, res) => {
       let nameFilter = '';
       if (hasQuery) {
         const like = `%${q}%`;
-        nameFilter = '(aregoland_id LIKE ? OR display_name LIKE ? OR first_name LIKE ? OR last_name LIKE ? OR nickname LIKE ?) AND ';
+        nameFilter = '(ud.aregoland_id LIKE ? OR ud.display_name LIKE ? OR ud.first_name LIKE ? OR ud.last_name LIKE ? OR ud.nickname LIKE ?) AND ';
         sqlParams.push(like, like, like, like, like);
       }
       sqlParams.push(searcherIsAdult ? 1 : 0, searcherId);
       const limit = hasQuery ? 20 : 100;
+      // Aufgabe 359: AL-ID je Treffer per LEFT JOIN mitliefern (reiner Leser, die
+      // Suche vergibt keine ID — das tun POST /directory und /whoami). Spalten
+      // mit ud. qualifiziert, da al_id_registry ebenfalls eine aregoland_id hat.
       const rows = db.exec(
-        `SELECT aregoland_id, display_name, first_name, last_name, nickname
-         FROM user_directory
-         WHERE ${nameFilter}((fsk_stufe >= 18) = ?)
-           AND aregoland_id != ?
-           AND aregoland_id NOT IN (
+        `SELECT ud.aregoland_id, ud.display_name, ud.first_name, ud.last_name, ud.nickname, reg.al_id
+         FROM user_directory ud
+         LEFT JOIN al_id_registry reg ON reg.aregoland_id = ud.aregoland_id
+         WHERE ${nameFilter}((ud.fsk_stufe >= 18) = ?)
+           AND ud.aregoland_id != ?
+           AND ud.aregoland_id NOT IN (
              SELECT aregoland_id FROM user_auth
              WHERE (guardian_1 IS NOT NULL AND guardian_1 != '')
                 OR (guardian_2 IS NOT NULL AND guardian_2 != '')
            )
-         ORDER BY display_name COLLATE NOCASE
+         ORDER BY ud.display_name COLLATE NOCASE
          LIMIT ${limit}`,
         sqlParams
       );
       const profiles = (rows[0]?.values ?? []).map(r => ({
-        aregolandId: r[0], displayName: r[1], firstName: r[2], lastName: r[3], nickname: r[4],
+        aregolandId: r[0], displayName: r[1], firstName: r[2], lastName: r[3], nickname: r[4], al_id: r[5] ?? null,
       }));
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ profiles }));
@@ -17892,9 +17982,16 @@ const server = createServer(async (req, res) => {
         );
       } catch {}
 
+      // Aufgabe 359: Lazy-Vergabe der öffentlichen AL-ID — so bekommen auch
+      // Konten ohne Verzeichnis-Eintrag (Kinder, 1186d) und Bestandskonten beim
+      // nächsten Kontakt eine AL-ID, robust mit und ohne DB-Neustart. /whoami ist
+      // der Polling-Endpoint, das Konto existiert hier nachweislich (user_auth).
+      const al_id = assignAlIdIfAbsent(aregolandId, 'person');
+
       // Unsensible Basis-Antwort — immer (FSK + Konto-Einstellungen, keine PII).
       const payload = {
         aregoland_id: aregolandId,
+        al_id,
         fsk_stufe,
         nickname_self_edit: !!nickname_self_edit,
         guardian_settings_allowed: guardian_settings_allowed === null ? true : !!guardian_settings_allowed,
