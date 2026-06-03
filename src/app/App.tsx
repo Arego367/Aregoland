@@ -35,7 +35,7 @@ import {
 } from "@/app/auth/identity";
 import { wipeLocalAccount } from "@/app/auth/account-deletion";
 import { loadFsk, initFsk, saveFsk, type FskLevel, type FskStatus } from "@/app/auth/fsk";
-import { deriveRoomId } from "@/app/auth/share";
+import { deriveRoomId, decodePayload, type ContactSharePayload } from "@/app/auth/share";
 import {
   loadContacts, removeContact, initContactSync, saveContact, blockContact,
 } from "@/app/auth/contacts";
@@ -43,6 +43,7 @@ import { isAppLockActive } from "@/app/auth/app-lock";
 import { getContactNote, saveContactNote } from "@/app/lib/contact-notes";
 import { ContactRequestDialog } from "@/app/components/ContactRequestDialog";
 import { ContactShareDialog } from "@/app/components/ContactShareDialog";
+import { ContactLinkDialog } from "@/app/components/ContactLinkDialog";
 import {
   getContactRequest, removeContactRequest, type IncomingContactRequest,
 } from "@/app/lib/contact-requests";
@@ -113,6 +114,8 @@ export default function App() {
   const [contactRequestDetail, setContactRequestDetail] = useState<IncomingContactRequest | null>(null);
   /** 343b: Offene Kontakt-Empfehlung im Dialog (Anfragen/Verwerfen). */
   const [contactShareDetail, setContactShareDetail] = useState<IncomingContactShare | null>(null);
+  /** 328: Über `?qr=` geöffneter Kontakt-Teilen-Link → Hinzufügen-Dialog. */
+  const [linkContactPayload, setLinkContactPayload] = useState<ContactSharePayload | null>(null);
   const [identity, setIdentity] = useState<UserIdentity | null>(null);
   // 1258 Sub c: App-Sperre (Biometrie/PIN). Beim Cold-Start blockiert, bis
   // entsperrt — wenn keine Sperre aktiv ist, direkt offen.
@@ -321,6 +324,23 @@ export default function App() {
 
   // Big-Bang-Menschen-Welle: Einmal-Migrations-Marker setzen (siehe 1021n)
   useEffect(() => { runMenschenMigrationOnce(); }, []);
+
+  // 328: Kontakt-Teilen-Link (`https://aregoland.de/?qr=…`). Wird der Link aus
+  // einer anderen App (Mail, Messenger) geöffnet, lesen wir die Kontaktkarte hier
+  // einmalig aus und öffnen den Hinzufügen-Dialog. Den Parameter danach aus der
+  // URL streichen, damit ein Reload den Dialog nicht erneut auslöst — andere
+  // Parameter (z.B. cloud_oauth) bleiben unangetastet.
+  useEffect(() => {
+    if (!loadIdentity()) return; // Vor dem Onboarding nichts tun — Parameter bleibt erhalten.
+    const params = new URLSearchParams(window.location.search);
+    const qr = params.get("qr");
+    if (!qr) return;
+    const payload = decodePayload(qr);
+    params.delete("qr");
+    const rest = params.toString();
+    window.history.replaceState({}, "", window.location.pathname + (rest ? `?${rest}` : "") + window.location.hash);
+    if (payload) setLinkContactPayload(payload);
+  }, []);
 
   // 1311: Wetter-Widget — Standort einmal pushen + Native-Open-Event-Listener.
   // 1052: FCM-Token registrieren (No-Op im Browser).
@@ -1473,6 +1493,17 @@ export default function App() {
         onClose={() => setContactShareDetail(null)}
         onRequest={handleRequestContactShare}
         onDismiss={handleDismissContactShare}
+      />
+
+      {/* 328: Dialog auf einen geöffneten Kontakt-Teilen-Link (`?qr=…`). */}
+      <ContactLinkDialog
+        payload={linkContactPayload}
+        onClose={() => setLinkContactPayload(null)}
+        onAdded={(name) => {
+          setContactsVersion((v) => v + 1);
+          setChatListVersion((v) => v + 1);
+          setToast({ text: i18n.t('contactLink.addedToast', { name }), type: 'info' });
+        }}
       />
 
       {/* 343a: Antwort-Dialog auf eine eingehende Kontakt-Anfrage. */}

@@ -3440,6 +3440,11 @@
     "requestedToast": "Anfrage an {{name}} gesendet",
     "requestedOfflineToast": "Anfrage an {{name}} wird zugestellt, sobald die Person online ist"
   },
+  "contactLink": {
+    "title": "Kontakt hinzufügen",
+    "body": "Diese Person hat dir ihren Kontakt-Link geschickt. Du entscheidest selbst, ob du sie hinzufügst.",
+    "addedToast": "{{name}} wurde als Kontakt hinzugefügt"
+  },
   "groupProfile": {
     "title": "Gruppe",
     "notFound": "Gruppe nicht gefunden",
