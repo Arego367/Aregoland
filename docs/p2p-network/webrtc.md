@@ -59,6 +59,15 @@ SAN enthaelt `app.aregoland.eu`) wird per Deploy-Hook
 coturn-lesbare `/etc/coturn/` kopiert und coturn neu gestartet. Damit haben
 Netze, die UDP/TCP-3478 blocken, aber TLS zulassen, einen Relay-Fallback.
 
+**Firewall (Aregoland-Host 46.225.115.51, Hetzner-Cloud-Firewall im Panel — OS-Firewall
+ist aus):** Diese Ports MUESSEN von aussen offen bleiben, sonst brechen App oder
+netzuebergreifende Anrufe: `80/tcp` (HTTP→HTTPS-Redirect), `443/tcp` (App + WSS-Signaling),
+`1612/tcp` (SSH), `3478/udp+tcp` (STUN/TURN), `5349/udp+tcp` (TURN-over-TLS),
+`49152–65535/udp` (coturn Relay-Media, `min-port`/`max-port` in `/etc/turnserver.conf`).
+Alles andere darf gesperrt bleiben. Die UDP-Relay-Spanne ist coturn-Default (~16k Ports);
+bei Bedarf via `min-port`/`max-port` auf eine kleine Spanne eingrenzen, dann nur die in der
+Firewall oeffnen. Der Forgejo-Host (204.168.253.41) braucht nur `80/443/1612` — keine TURN-Ports.
+
 **Wichtige Betriebs-Falle:** Der systemd-Dienst laeuft als `User=turnserver`.
 `/etc/turnserver.conf` enthaelt das `static-auth-secret` und muss daher
 `root:turnserver 0640` sein (NICHT `root:root`) — sonst kann turnserver die
