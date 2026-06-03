@@ -227,3 +227,97 @@ export function notifyGuardiansOfChildCalendarSubscription(d: {
     /* WS-Versand fehlgeschlagen — Hinweis verfällt; das Abo steht lokal bereits */
   }
 }
+
+// ── Kalender-Abo-Anfragen eines FSK-<12-Kindes (Aufgabe 154q) ────────────────
+
+const CALENDAR_INBOX_KEY = "aregoland_parent_calendar_inbox";
+
+/**
+ * 154q — FSK-Treppe (FSK 0/6): Ein Kind unter FSK 12 darf einen fremden/
+ * öffentlichen Raum-Kalender NICHT mehr selbst abonnieren, aber es darf den
+ * Knopf drücken — daraus wird eine Anfrage an die Verwalter (Aras-Entscheidung
+ * 154q, ersetzt den harten Block aus 154o). Diese Anfragen sammelt das
+ * Verwalter-Gerät hier; der Verwalter genehmigt oder verwirft sie in FamilyTab.
+ * Erst nach signierter Verwalter-Freigabe legt das Kind-Gerät das Abo an
+ * (siehe `applyApprovedCalendarSubscription` in calendar-subscriptions.ts).
+ */
+export interface PendingChildCalendarRequest {
+  /** Eindeutige ID der Anfrage. */
+  id: string;
+  /** Aregoland-ID des Kindes, das das Abo wünscht. */
+  childId: string;
+  /** Raum, dessen Kalender das Kind abonnieren möchte. */
+  spaceId: string;
+  /** Anzeigename des Raums (kann leer sein). */
+  spaceName: string;
+  /** Empfangs-Zeitpunkt (Unix-ms). */
+  requestedAt: number;
+}
+
+export function loadPendingChildCalendarRequests(): PendingChildCalendarRequest[] {
+  try {
+    const raw = localStorage.getItem(CALENDAR_INBOX_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+function saveCalendarInbox(list: PendingChildCalendarRequest[]): void {
+  localStorage.setItem(CALENDAR_INBOX_KEY, JSON.stringify(list));
+  window.dispatchEvent(new CustomEvent("aregoland-parent-calendar-inbox-updated"));
+}
+
+/** Fügt eine Kalender-Abo-Anfrage hinzu. Doppel-Anfragen (Kind + Raum) werden zusammengefasst. */
+export function addPendingChildCalendarRequest(
+  req: Omit<PendingChildCalendarRequest, "id" | "requestedAt"> & { id?: string; requestedAt?: number },
+): PendingChildCalendarRequest {
+  const list = loadPendingChildCalendarRequests();
+  const id = req.id ?? `calreq_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
+  const requestedAt = req.requestedAt ?? Date.now();
+  const filtered = list.filter(
+    (r) => !(r.childId === req.childId && r.spaceId === req.spaceId),
+  );
+  const entry: PendingChildCalendarRequest = {
+    id,
+    requestedAt,
+    childId: req.childId,
+    spaceId: req.spaceId,
+    spaceName: req.spaceName,
+  };
+  filtered.push(entry);
+  saveCalendarInbox(filtered);
+  return entry;
+}
+
+export function removePendingChildCalendarRequest(id: string): void {
+  const list = loadPendingChildCalendarRequests().filter((r) => r.id !== id);
+  saveCalendarInbox(list);
+}
+
+/**
+ * 154q — Bridge (Kind-Seite): Ein FSK-<12-Kind möchte einen Raum-Kalender
+ * abonnieren. Statt das Abo selbst anzulegen, schickt das Kind-Gerät eine
+ * Anfrage über die bereits authentifizierte Inbox-WebSocket an den Server, der
+ * sie via pushToGuardianDevices an alle Verwalter-Geräte auffächert. Touch-frei
+ * wie die Stranger-Bridge: child_id liest der Server aus der Sitzung. Best-effort
+ * — ist die WS gerade zu, verfällt die Anfrage (kein Abo entsteht; fail-closed).
+ */
+export function requestCalendarSubscriptionApproval(req: {
+  spaceId: string;
+  spaceName: string;
+}): void {
+  try {
+    const ws: WebSocket | null = (window as unknown as { __aregolandWs?: WebSocket | null }).__aregolandWs ?? null;
+    if (!ws || ws.readyState !== WebSocket.OPEN) return;
+    ws.send(JSON.stringify({
+      type: "calendar_subscription_request",
+      space_id: req.spaceId,
+      space_name: req.spaceName,
+    }));
+  } catch {
+    /* WS-Versand fehlgeschlagen — Anfrage verfällt; fail-closed bleibt gewahrt */
+  }
+}

@@ -11,7 +11,7 @@
 import { signData } from "@/app/auth/crypto";
 import { getSigningKey, type UserIdentity } from "@/app/auth/identity";
 import { isChildAccount, loadFskLevel } from "@/app/lib/child-lock";
-import { notifyGuardiansOfChildCalendarSubscription, type ChildCalendarSubscriptionAction } from "@/app/lib/parent-inbox";
+import { notifyGuardiansOfChildCalendarSubscription, requestCalendarSubscriptionApproval, type ChildCalendarSubscriptionAction } from "@/app/lib/parent-inbox";
 import { joinCalSubRoom } from "@/app/lib/calendar-subscription-socket";
 
 /**
@@ -24,10 +24,36 @@ import { joinCalSubRoom } from "@/app/lib/calendar-subscription-socket";
  * Genehmigungs-Weg (Aras-Entscheidung 154o: „FSK 6 darf gar nicht — keine
  * Anfragen, keine Wünsche"): das Kind sieht ausschließlich die vom Verwalter
  * explizit über `visibleSpaceIds` zugewiesenen Räume-Kalender, keine fremden/
- * öffentlichen. Der harte Block hier ist damit die finale Lösung.
+ * öffentlichen.
+ *
+ * Aufgabe 154q (Aras-Entscheidung, ersetzt 154o): Der DIREKTE Abo-Pfad bleibt
+ * für FSK < 12 gesperrt (diese Funktion) — aber statt eines harten Blocks darf
+ * das Kind den Knopf drücken und daraus wird eine Anfrage an die Verwalter
+ * (`requestCalendarSubscriptionApproval`). Erst nach signierter Verwalter-
+ * Freigabe legt das Kind-Gerät das Abo über `applyApprovedCalendarSubscription`
+ * an (umgeht diesen Riegel bewusst). So bleibt das selbst-initiierte Abo
+ * gesperrt, das genehmigte Abo ist erlaubt.
  */
 export function isChildCalendarSubscribeBlocked(): boolean {
   return isChildAccount() && loadFskLevel() < 12;
+}
+
+/**
+ * 154q — Ein Kind unter FSK 12 darf nicht selbst abonnieren, aber den Knopf als
+ * ANFRAGE an die Verwalter nutzen. Gleiche Schwelle wie der Block; getrennte
+ * Funktion fürs UI, damit der Knopf bei FSK < 12 sichtbar bleibt (als „anfragen").
+ */
+export function isChildCalendarSubscribeRequiresApproval(): boolean {
+  return isChildAccount() && loadFskLevel() < 12;
+}
+
+/**
+ * 154q — Knopf-Handler für ein FSK-<12-Kind: schickt eine Abo-Anfrage an die
+ * Verwalter (kein Abo wird angelegt). Der Verwalter genehmigt in FamilyTab; erst
+ * dann landet das Abo via `applyApprovedCalendarSubscription` auf dem Kind-Gerät.
+ */
+export function requestChildCalendarSubscription(space: { id: string; name: string }): void {
+  requestCalendarSubscriptionApproval({ spaceId: space.id, spaceName: space.name });
 }
 
 /**
@@ -58,6 +84,12 @@ export interface CalendarSubscription {
   subscribedAt: string;
   lastSyncedAt: string | null;
   visible: boolean;
+  /**
+   * 154q: true, wenn dieses Abo von einem Verwalter für ein FSK-<12-Kind
+   * freigegeben wurde. Solche Abos überleben den `clearChildSubscriptions`-
+   * Aufräumlauf (der selbst-angelegte Abos eines Kindes unter FSK 12 abräumt).
+   */
+  guardianApproved?: boolean;
 }
 
 export interface SubscribedEvent {
@@ -139,13 +171,16 @@ export function deleteSubscribedEventsForSpace(spaceId: string): void {
 
 // ── API ──────────────────────────────────────────────────────────────────────
 
-/** Abonniert einen öffentlichen Raum-Kalender. Server vergibt opaken Token. */
-export async function subscribeToSpaceCalendar(space: { id: string; name: string; color?: string }): Promise<CalendarSubscription | null> {
-  // Aufgabe 154k: Kind-Konten unter FSK 12 dürfen keine eigenen Kalender-Abos
-  // anlegen — die Eltern-Freigabe (visibleSpaceIds, 5.30) würde sonst über den
-  // anonymen Abo-Pfad umgangen. Ab FSK 12 darf das Kind selbst abonnieren.
-  // Defensiver Riegel zusätzlich zum FSK-abhängig versteckten UI-Button.
-  if (isChildCalendarSubscribeBlocked()) return null;
+/**
+ * Interner Abo-Kern (ohne FSK-Block, ohne Verwalter-Hinweis). Legt das Abo an,
+ * räumt einen alten Token desselben Raums ab und joint den cal-sub-Room.
+ * Der `guardianApproved`-Flag markiert vom Verwalter freigegebene Kind-Abos
+ * (154q), die `clearChildSubscriptions` nicht abräumt.
+ */
+async function internalSubscribe(
+  space: { id: string; name: string; color?: string },
+  opts?: { guardianApproved?: boolean },
+): Promise<CalendarSubscription | null> {
   try {
     // Vorhandenes Abo desselben Raums merken — beim Re-Subscribe (z.B. nach
     // Cache-Verlust) muss dessen ALTER Token serverseitig gelöscht werden,
@@ -167,6 +202,7 @@ export async function subscribeToSpaceCalendar(space: { id: string; name: string
       subscribedAt: new Date().toISOString(),
       lastSyncedAt: new Date().toISOString(),
       visible: true,
+      guardianApproved: opts?.guardianApproved || undefined,
     };
     const subs = loadSubscriptions().filter(s => s.spaceId !== space.id);
     subs.push(sub);
@@ -188,13 +224,38 @@ export async function subscribeToSpaceCalendar(space: { id: string; name: string
     // und Abo zur Laufzeit nicht mehr verknüpfen (Privacy-Härtung, siehe
     // calendar-subscription-socket.ts). Live-Pushes kommen sofort an.
     joinCalSubRoom(sub.subToken);
-    // 154l: FSK-12-Kind — Verwalter über das neue Abo informieren (rein
-    // informativ; FSK 16+ bleibt still).
-    notifyGuardiansIfFsk12("subscribed", space.id, space.name);
     return sub;
   } catch {
     return null;
   }
+}
+
+/** Abonniert einen öffentlichen Raum-Kalender. Server vergibt opaken Token. */
+export async function subscribeToSpaceCalendar(space: { id: string; name: string; color?: string }): Promise<CalendarSubscription | null> {
+  // Aufgabe 154k: Kind-Konten unter FSK 12 dürfen keine eigenen Kalender-Abos
+  // anlegen — die Eltern-Freigabe (visibleSpaceIds, 5.30) würde sonst über den
+  // anonymen Abo-Pfad umgangen. Ab FSK 12 darf das Kind selbst abonnieren.
+  // Defensiver Riegel zusätzlich zum FSK-abhängigen UI-Button (der bei FSK < 12
+  // stattdessen eine Verwalter-Anfrage auslöst, 154q).
+  if (isChildCalendarSubscribeBlocked()) return null;
+  const sub = await internalSubscribe(space);
+  if (!sub) return null;
+  // 154l: FSK-12-Kind — Verwalter über das neue Abo informieren (rein
+  // informativ; FSK 16+ bleibt still).
+  notifyGuardiansIfFsk12("subscribed", space.id, space.name);
+  return sub;
+}
+
+/**
+ * 154q — Kind-Seite: Eine vom Verwalter signiert freigegebene Abo-Anfrage eines
+ * FSK-<12-Kindes umsetzen. Legt das Abo an (umgeht den FSK-Block bewusst, weil
+ * die Freigabe vom Verwalter kommt) und markiert es als `guardianApproved`,
+ * damit der Aufräumlauf es nicht entfernt. Die Echtheit der Verwalter-Signatur
+ * wird VOR diesem Aufruf geprüft (use-child-actions.ts `handleChildCalendarSubApproved`).
+ * Kein Verwalter-Hinweis — der Verwalter hat das Abo selbst veranlasst.
+ */
+export async function applyApprovedCalendarSubscription(space: { id: string; name: string; color?: string }): Promise<CalendarSubscription | null> {
+  return internalSubscribe(space, { guardianApproved: true });
 }
 
 /** Beendet ein Abo (Server-side + lokal). */
@@ -266,8 +327,13 @@ export async function refreshAllSubscriptions(): Promise<void> {
 export async function clearChildSubscriptions(): Promise<void> {
   if (!isChildCalendarSubscribeBlocked()) return;
   const subs = loadSubscriptions();
-  if (subs.length === 0) return;
-  await Promise.all(subs.map(async (s) => {
+  // 154q: Vom Verwalter freigegebene Abos (guardianApproved) bleiben erhalten —
+  // sie sind die ausdrückliche Eltern-Freigabe und dürfen NICHT abgeräumt werden.
+  // Nur selbst-angelegte (nicht freigegebene) Abos eines FSK-<12-Kindes fliegen raus.
+  const toRemove = subs.filter(s => !s.guardianApproved);
+  const toKeep = subs.filter(s => s.guardianApproved);
+  if (toRemove.length === 0) return;
+  await Promise.all(toRemove.map(async (s) => {
     try {
       await fetch(`${BASE}/spaces/${encodeURIComponent(s.spaceId)}/subscribe/${encodeURIComponent(s.subToken)}`, {
         method: "DELETE",
@@ -275,9 +341,51 @@ export async function clearChildSubscriptions(): Promise<void> {
       });
     } catch { /* ignore — lokale Bereinigung reicht */ }
   }));
-  localStorage.setItem(SUBSCRIPTIONS_KEY, JSON.stringify([]));
-  localStorage.setItem(SUBSCRIBED_EVENTS_KEY, JSON.stringify({}));
+  localStorage.setItem(SUBSCRIPTIONS_KEY, JSON.stringify(toKeep));
+  // Event-Cache der entfernten Räume bereinigen, die behaltenen unangetastet lassen.
+  const events = loadSubscribedEvents();
+  for (const s of toRemove) delete events[s.spaceId];
+  localStorage.setItem(SUBSCRIBED_EVENTS_KEY, JSON.stringify(events));
   notifySubscriptionsChanged();
+}
+
+/**
+ * 154q — Verwalter-Seite: Genehmigt eine Kalender-Abo-Anfrage eines FSK-<12-
+ * Kindes. Mirror des Kontakt-Freigabe-Pfads (`approveContactForChild`): der
+ * Verwalter signiert `child_id + 'approve_calendar_sub' + space_id + timestamp`
+ * mit dem Identitäts-Schlüssel und schickt sie an `/child-settings/approve-
+ * calendar-subscription`. Der Server prüft Signatur + Verwalter-Beziehung und
+ * pusht die signierte Freigabe ans Kind-Gerät (WS oder Offline-Queue). Das Kind
+ * verifiziert die Signatur erneut, bevor es das Abo anlegt — der offene Inbox-
+ * Relay authentifiziert den Absender nicht, die Signatur ist die einzige
+ * Echtheitsgarantie.
+ */
+export async function approveCalendarSubscriptionForChild(args: {
+  identity: UserIdentity;
+  childId: string;
+  spaceId: string;
+  spaceName: string;
+}): Promise<boolean> {
+  const { identity, childId, spaceId, spaceName } = args;
+  try {
+    const ts = new Date().toISOString();
+    const sig = await signData(getSigningKey(identity), childId + "approve_calendar_sub" + spaceId + ts);
+    const res = await fetch(`/child-settings/approve-calendar-subscription`, {
+      method: "POST",
+      headers: JSON_HEADERS,
+      body: JSON.stringify({
+        parent_id: identity.aregolandId,
+        child_id: childId,
+        space_id: spaceId,
+        space_name: spaceName,
+        signature: sig,
+        timestamp: ts,
+      }),
+    });
+    return res.ok;
+  } catch {
+    return false;
+  }
 }
 
 // ── Broadcast (Mitglieder-Seite) ─────────────────────────────────────────────

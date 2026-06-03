@@ -54,7 +54,7 @@ import { listSpaceNodes, claimSpaceNode, revokeSpaceNode, isNodeOnline, type Spa
 import { toDateStr, parseDate } from "@/app/lib/calendar-grid";
 import { getSpaceStorageProvider, type SpaceStorageProviderResponse } from "@/app/lib/space-storage-provider";
 import { PAY_TOP_UP_PRICE, formatDateDE as formatPayDateDE, daysUntilIso } from "@/app/lib/pay-status";
-import { loadSubscriptions, subscribeToSpaceCalendar, unsubscribeFromSpaceCalendar, broadcastSpaceCalendar, subscribeSubscriptionsChanged, isChildCalendarSubscribeBlocked } from "@/app/lib/calendar-subscriptions";
+import { loadSubscriptions, subscribeToSpaceCalendar, unsubscribeFromSpaceCalendar, broadcastSpaceCalendar, subscribeSubscriptionsChanged, isChildCalendarSubscribeRequiresApproval, requestChildCalendarSubscription } from "@/app/lib/calendar-subscriptions";
 import { SeenSet, SpaceVersionStore, MAX_HOP_COUNT, buildDigest, computeBackfill, randomBackfillDelay, type SpaceVersionMeta } from "@/app/lib/gossip";
 import QRCodeSvg from "react-qr-code";
 import ProfileAvatar from "./ProfileAvatar";
@@ -4645,10 +4645,13 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                           </button>
                         )}
                         {/* Aufgabe 1082: Kalender abonnieren — funktioniert auch ohne Beitritt.
-                            Aufgabe 154k: Kind-Konten unter FSK 12 sehen den Abo-Knopf nicht —
-                            Kalender-Abos laufen sonst an der Eltern-Freigabe (5.30) vorbei. Ab
-                            FSK 12 darf das Kind selbst abonnieren (FSK-Treppe, Aras-Regel). */}
-                        {!isChildCalendarSubscribeBlocked() && (subscribedSpaceIds.has(ps.space_id) ? (
+                            Aufgabe 154k/154q: Ab FSK 12 abonniert das Kind selbst (FSK-Treppe).
+                            Unter FSK 12 (FSK 0/6) darf es NICHT direkt abonnieren — der Knopf
+                            wird stattdessen zur Anfrage an die Verwalter; erst nach signierter
+                            Freigabe landet das Abo beim Kind (Aras-Entscheidung 154q, ersetzt den
+                            harten Block aus 154o). Ein bereits freigegebenes Abo kann das Kind
+                            wieder beenden. */}
+                        {subscribedSpaceIds.has(ps.space_id) ? (
                           <button
                             onClick={async () => {
                               await unsubscribeFromSpaceCalendar(ps.space_id);
@@ -4656,6 +4659,16 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                             className="text-[10px] font-bold text-purple-400 px-2 py-1 bg-purple-500/10 rounded-lg hover:bg-purple-500/20 transition-colors flex items-center gap-1"
                           >
                             <Calendar size={10}  aria-hidden="true" /> {t('calendar.unsubscribeCalendar')}
+                          </button>
+                        ) : isChildCalendarSubscribeRequiresApproval() ? (
+                          <button
+                            onClick={() => {
+                              requestChildCalendarSubscription({ id: ps.space_id, name: ps.name });
+                              if (onShowToast) onShowToast(t('calendar.subscribeRequested'), "info");
+                            }}
+                            className="text-[10px] font-bold text-purple-400 px-2 py-1 bg-purple-500/10 rounded-lg hover:bg-purple-500/20 transition-colors flex items-center gap-1"
+                          >
+                            <Calendar size={10}  aria-hidden="true" /> {t('calendar.requestCalendar')}
                           </button>
                         ) : (
                           <button
@@ -4667,7 +4680,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                           >
                             <Calendar size={10}  aria-hidden="true" /> {t('calendar.subscribeCalendar')}
                           </button>
-                        ))}
+                        )}
                       </div>
                     </div>
                   );

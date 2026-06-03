@@ -176,14 +176,21 @@ export function useInboxListener(args: InboxListenerArgs) {
       // laufen über eine getrennte, anonyme WebSocket (calendar-subscription-
       // socket.ts) — so hält der Server zur Laufzeit nie Nutzer-ID und Abo-Token
       // an derselben Verbindung (Privacy-Härtung, Aras-Entscheidung 155i).
-      // Aufgabe 154k: Kind-Konten unter FSK 12 haben keine eigenen Abos —
-      // vorhandene werden einmalig abgeräumt (anonymer Abo-Pfad darf die
-      // Eltern-Freigabe nicht umgehen), keine Abo-Verbindung. Ab FSK 12 verhält
-      // sich das Kind wie ein Erwachsener (Abo-Verbindung an).
+      // Aufgabe 154k/154q: Kind-Konten unter FSK 12 dürfen keine SELBST angelegten
+      // Abos haben (anonymer Abo-Pfad darf die Eltern-Freigabe nicht umgehen) —
+      // diese werden einmalig abgeräumt. Vom Verwalter freigegebene Abos
+      // (`guardianApproved`, 154q) bleiben erhalten und brauchen weiterhin die
+      // Abo-Verbindung. Erst nach dem Abräumen entscheidet der Rest-Bestand, ob
+      // die Verbindung gehalten oder beendet wird. Ab FSK 12 verhält sich das
+      // Kind wie ein Erwachsener (Abo-Verbindung an, sofern Abos vorhanden).
       try {
         if (isChildCalendarSubscribeBlocked()) {
-          clearChildSubscriptions().catch(() => {});
-          stopCalendarSubscriptionSocket();
+          clearChildSubscriptions()
+            .catch(() => {})
+            .finally(() => {
+              if (loadCalendarSubscriptions().length > 0) ensureCalendarSubscriptionSocket();
+              else stopCalendarSubscriptionSocket();
+            });
         } else if (loadCalendarSubscriptions().length > 0) {
           ensureCalendarSubscriptionSocket();
         }
@@ -329,6 +336,12 @@ export function useInboxListener(args: InboxListenerArgs) {
                         try {
                           const parsed = JSON.parse(entry.payload_encrypted);
                           void child.applyApprovedContact(parsed);
+                        } catch { /* ignore */ }
+                      } else if (entry.kategorie === 'calendar_sub_approved' && typeof entry.payload_encrypted === 'string' && entry.payload_encrypted) {
+                        // 154q: Offline freigegebener Kalender-Abo-Wunsch — Signatur prüfen + Abo anlegen.
+                        try {
+                          const parsed = JSON.parse(entry.payload_encrypted);
+                          void child.handleChildCalendarSubApproved(parsed);
                         } catch { /* ignore */ }
                       } else if (typeof entry.payload_encrypted === 'string' && entry.payload_encrypted && identity.privateKeyJwk) {
                         // Aufgabe 80/1083: Sprache, Start-Bildschirm, Benachrichtigungen,
@@ -768,6 +781,13 @@ export function useInboxListener(args: InboxListenerArgs) {
           return;
         }
 
+        // Kind: Verwalter hat einen Kalender-Abo-Wunsch freigegeben (154q). Das
+        // Kind verifiziert die Verwalter-Signatur und legt dann das Abo an.
+        if (msg.type === 'child_calendar_sub_approved' && typeof msg.space_id === 'string') {
+          void child.handleChildCalendarSubApproved(msg);
+          return;
+        }
+
         // Verwalter: Kind-Gerät hat eine fremde Kontaktanfrage weitergereicht (302 — Bridge).
         // Landet in der Verwalter-Inbox (nur für eigene verknüpfte Kinder).
         if (msg.type === 'child_stranger_request' && typeof msg.child_id === 'string') {
@@ -786,6 +806,13 @@ export function useInboxListener(args: InboxListenerArgs) {
         // (154l). Rein informativ — landet im Kalender-Abo-Log.
         if (msg.type === 'child_calendar_subscription' && typeof msg.child_id === 'string') {
           child.handleChildCalendarSubscription(msg);
+          return;
+        }
+
+        // Verwalter: FSK-<12-Kind bittet um Freigabe eines Kalender-Abos (154q).
+        // Landet in der Verwalter-Inbox (nur für eigene verknüpfte Kinder).
+        if (msg.type === 'child_calendar_subscription_request' && typeof msg.child_id === 'string') {
+          child.handleChildCalendarSubscriptionRequest(msg);
           return;
         }
 

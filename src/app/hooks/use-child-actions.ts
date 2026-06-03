@@ -6,7 +6,8 @@ import { savePersistedChat, loadPersistedChats, type ContactStatus } from "@/app
 import { markVerwalterApproved } from "@/app/lib/child-lock";
 import type { P2PManager } from "@/app/lib/p2p-manager";
 import { applyGuardianSettingEncrypted, childSettingToastText } from "@/app/lib/guardian-settings";
-import { addPendingChildRequest } from "@/app/lib/parent-inbox";
+import { addPendingChildRequest, addPendingChildCalendarRequest } from "@/app/lib/parent-inbox";
+import { applyApprovedCalendarSubscription } from "@/app/lib/calendar-subscriptions";
 import { addChildDecisionNotice, type ChildDecisionNotice } from "@/app/lib/child-decision-log";
 import { addChildCalendarNotice } from "@/app/lib/child-calendar-log";
 import { readNotifSettings } from "@/app/lib/app-helpers";
@@ -87,6 +88,8 @@ export interface ChildActionHandlers {
   handleStrangerRequest: (msg: any) => void;
   handleChildRequestDecision: (msg: any) => void;
   handleChildCalendarSubscription: (msg: any) => void;
+  handleChildCalendarSubscriptionRequest: (msg: any) => void;
+  handleChildCalendarSubApproved: (msg: any) => Promise<void>;
 }
 
 /**
@@ -547,6 +550,70 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
     }
   };
 
+  // Verwalter: FSK-<12-Kind bittet um Freigabe eines Kalender-Abos (154q —
+  // Aras-Entscheidung, ersetzt den harten Block aus 154o). Die Anfrage landet in
+  // der Verwalter-Inbox (FamilyTab); der Verwalter genehmigt oder verwirft sie.
+  //
+  // Echtheit: wie bei child_stranger_request authentifiziert der Inbox-Relay den
+  // Absender nicht. Wir nehmen nur Anfragen für EIGENE verknüpfte Kinder an
+  // (isMyChild). Ein durchgereichter Fake bleibt harmlos — er erzeugt höchstens
+  // einen ablehnbaren Inbox-Eintrag; ein Abo entsteht erst über den separat
+  // signierten Freigabe-Pfad (approve-calendar-subscription).
+  const handleChildCalendarSubscriptionRequest: ChildActionHandlers['handleChildCalendarSubscriptionRequest'] = (msg) => {
+    const childId = typeof msg.child_id === 'string' ? msg.child_id : '';
+    const spaceId = typeof msg.space_id === 'string' ? msg.space_id : '';
+    if (!childId || !spaceId || !isMyChild(childId)) return;
+    const spaceName = typeof msg.space_name === 'string' && msg.space_name ? msg.space_name : '';
+    addPendingChildCalendarRequest({ childId, spaceId, spaceName });
+    showFlashToast(
+      `${getChildDisplayName(childId)} möchte einen Kalender abonnieren — in „Familie" prüfen.`,
+      'orange',
+      { wide: true, durationMs: 5000 },
+    );
+  };
+
+  // Kind: Verwalter hat einen Kalender-Abo-Wunsch freigegeben (154q). Sowohl
+  // WS-Push (`child_calendar_sub_approved`) als auch Offline-Queue-Eintrag
+  // (`kategorie === 'calendar_sub_approved'`) landen hier.
+  //
+  // Echtheit (wie 297 bei applyApprovedContact): Der offene Inbox-WS-Relay
+  // authentifiziert den Absender nicht. Das Abo wird NUR angelegt, wenn die
+  // Freigabe kryptografisch von einem tatsächlichen Verwalter signiert ist
+  // (child_id + 'approve_calendar_sub' + space_id + timestamp).
+  const handleChildCalendarSubApproved: ChildActionHandlers['handleChildCalendarSubApproved'] = async (msg) => {
+    if (!identity) return;
+    const spaceId = typeof msg.space_id === 'string' ? msg.space_id : null;
+    if (!spaceId) return;
+    const parentId = typeof msg.parent_id === 'string' ? msg.parent_id : null;
+    const signature = typeof msg.signature === 'string' ? msg.signature : null;
+    const timestamp = typeof msg.timestamp === 'string' ? msg.timestamp : null;
+    if (typeof msg.child_id === 'string' && msg.child_id !== identity.aregolandId) return;
+    if (!parentId || !signature || !timestamp) {
+      console.warn('[154q] child_calendar_sub_approved ohne Signatur verworfen');
+      return;
+    }
+    if (!getVerwalter().includes(parentId)) {
+      console.warn('[154q] child_calendar_sub_approved von Nicht-Verwalter verworfen');
+      return;
+    }
+    const guardianKey = await resolveGuardianPublicKey(parentId);
+    if (!guardianKey) {
+      console.warn('[154q] Verwalter-Public-Key nicht auflösbar — Kalender-Freigabe verworfen');
+      return;
+    }
+    const dataToVerify = identity.aregolandId + 'approve_calendar_sub' + spaceId + timestamp;
+    const valid = await verifyAnyIdentitySignature(guardianKey, signature, dataToVerify);
+    if (!valid) {
+      console.warn('[154q] child_calendar_sub_approved mit ungültiger Signatur verworfen');
+      return;
+    }
+    const spaceName = typeof msg.space_name === 'string' && msg.space_name ? msg.space_name : spaceId;
+    const sub = await applyApprovedCalendarSubscription({ id: spaceId, name: spaceName, color: 'purple' });
+    if (sub) {
+      showFlashToast('Dein Verwalter hat den Kalender freigegeben.', 'green', { wide: true, durationMs: 5000 });
+    }
+  };
+
   // Verwalter: Kind hat Verwalter-Zugriff geaendert (Selbstbestimmung ab FSK 16)
   const handleGuardianAccessChanged: ChildActionHandlers['handleGuardianAccessChanged'] = (msg) => {
     window.dispatchEvent(new CustomEvent('aregoland-guardian-access-changed', { detail: msg }));
@@ -575,5 +642,7 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
     handleStrangerRequest,
     handleChildRequestDecision,
     handleChildCalendarSubscription,
+    handleChildCalendarSubscriptionRequest,
+    handleChildCalendarSubApproved,
   };
 }

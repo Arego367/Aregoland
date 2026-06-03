@@ -1,5 +1,5 @@
 import { useState, useEffect, useMemo, useRef, useCallback } from "react";
-import { Shield, ChevronRight, Baby, Lock, QrCode, X, Phone, PhoneOff, Bell, Eye, EyeOff, Globe, HeartHandshake, Camera, Pencil, Save, ToggleLeft, ToggleRight, Plus, Settings, History, ShieldCheck, Download, AlertTriangle, Check, LayoutGrid, MapPin, Link as LinkIcon, Trash2, MessageSquare, Inbox, Layers, Search } from "lucide-react";
+import { Shield, ChevronRight, Baby, Lock, QrCode, X, Phone, PhoneOff, Bell, Eye, EyeOff, Globe, HeartHandshake, Camera, Pencil, Save, ToggleLeft, ToggleRight, Plus, Settings, History, ShieldCheck, Download, AlertTriangle, Check, LayoutGrid, MapPin, Link as LinkIcon, Trash2, MessageSquare, Inbox, Layers, Search, Calendar } from "lucide-react";
 import { motion, AnimatePresence } from "motion/react";
 import { loadIdentity, createChildLinkPayload, decodeChildLinkPayload, setKindStatus, getSigningKey, buildWhoamiUrl, type LinkedChild } from "@/app/auth/identity";
 import { loadFsk, saveFsk, type FskStatus } from "@/app/auth/fsk";
@@ -11,7 +11,11 @@ import {
   acceptPendingChildRequest,
   rejectPendingChildRequest,
   type PendingChildRequest,
+  loadPendingChildCalendarRequests,
+  removePendingChildCalendarRequest,
+  type PendingChildCalendarRequest,
 } from "@/app/lib/parent-inbox";
+import { approveCalendarSubscriptionForChild } from "@/app/lib/calendar-subscriptions";
 import {
   loadChildDecisionLog,
   removeChildDecisionNotice,
@@ -127,6 +131,17 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
     return () => window.removeEventListener("aregoland-parent-inbox-updated", refresh);
   }, [isChildAccount]);
 
+  // 154q (FSK-Treppe, FSK 0/6): Abo-Wünsche, die ein Kind unter FSK 12 gestellt
+  // hat. Der Verwalter genehmigt (→ Abo landet beim Kind) oder verwirft sie.
+  const [pendingCalendarRequests, setPendingCalendarRequests] = useState<PendingChildCalendarRequest[]>([]);
+  useEffect(() => {
+    if (isChildAccount) return;
+    const refresh = () => setPendingCalendarRequests(loadPendingChildCalendarRequests());
+    refresh();
+    window.addEventListener("aregoland-parent-calendar-inbox-updated", refresh);
+    return () => window.removeEventListener("aregoland-parent-calendar-inbox-updated", refresh);
+  }, [isChildAccount]);
+
   // 343d (FSK-Treppe): Entscheidungen, die FSK-12-Kinder selbst getroffen haben.
   // Rein informativ — der Verwalter greift nicht ein, sieht aber jede Entscheidung.
   const [decisionLog, setDecisionLog] = useState<ChildDecisionNotice[]>([]);
@@ -212,6 +227,25 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
   };
   const handleRejectRequest = (req: PendingChildRequest) => {
     rejectPendingChildRequest(req.id);
+  };
+
+  // 154q: Verwalter genehmigt einen Kalender-Abo-Wunsch eines FSK-<12-Kindes.
+  // Signierter Push ans Kind (approveCalendarSubscriptionForChild); erst dann
+  // legt das Kind-Gerät das Abo an. Inbox-Eintrag wird lokal sofort entfernt.
+  const handleAcceptCalendarRequest = async (req: PendingChildCalendarRequest) => {
+    removePendingChildCalendarRequest(req.id);
+    if (!identity) return;
+    try {
+      await approveCalendarSubscriptionForChild({
+        identity,
+        childId: req.childId,
+        spaceId: req.spaceId,
+        spaceName: req.spaceName,
+      });
+    } catch { /* Server-Sync läuft asynchron; Inbox-Status ist bereits lokal aktuell. */ }
+  };
+  const handleRejectCalendarRequest = (req: PendingChildCalendarRequest) => {
+    removePendingChildCalendarRequest(req.id);
   };
 
   // Parent-Link Scanner State
@@ -1108,6 +1142,44 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
                 })}
               </SettingsCard>
               <p className="text-[11px] text-gray-500 px-2 leading-relaxed">{t('settings.parentInboxHint')}</p>
+            </div>
+          )}
+
+          {!isChildAccount && pendingCalendarRequests.length > 0 && (
+            <div className="space-y-2">
+              <h3 className="text-sm font-bold text-gray-500 uppercase tracking-wider px-2 flex items-center gap-2">
+                <Layers size={14} className="text-pink-400" aria-hidden="true" />
+                {t('settings.calendarRequestTitle')}
+                <span className="ms-1 text-[10px] bg-pink-500/20 text-pink-300 px-1.5 py-0.5 rounded-full font-bold">{pendingCalendarRequests.length}</span>
+              </h3>
+              <SettingsCard padding="none" className="divide-y divide-gray-700/50">
+                {pendingCalendarRequests.map((req) => {
+                  const childName = childIdToName.get(req.childId) ?? req.childId;
+                  const roomLabel = req.spaceName || t('settings.calendarRequestRoomFallback');
+                  return (
+                    <div key={req.id} className="p-4 space-y-3">
+                      <div className="flex items-start gap-3">
+                        <div className="w-10 h-10 rounded-full bg-gradient-to-br from-purple-500 to-pink-500 flex items-center justify-center text-white shrink-0" aria-hidden="true">
+                          <Calendar size={18} />
+                        </div>
+                        <div className="flex-1 min-w-0">
+                          <div className="font-medium text-sm text-white truncate">{roomLabel}</div>
+                          <div className="text-xs text-pink-300/80 mt-1">{t('settings.calendarRequestAttempt', { name: childName })}</div>
+                        </div>
+                      </div>
+                      <div className="flex gap-2">
+                        <button onClick={() => handleAcceptCalendarRequest(req)} className="flex-1 flex items-center justify-center gap-1.5 bg-green-600 hover:bg-green-500 text-white py-2 rounded-xl text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500">
+                          <Check size={14} aria-hidden="true" /> {t('settings.parentInboxAccept')}
+                        </button>
+                        <button onClick={() => handleRejectCalendarRequest(req)} className="flex-1 flex items-center justify-center gap-1.5 bg-gray-700 hover:bg-gray-600 text-gray-200 py-2 rounded-xl text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500">
+                          <X size={14} aria-hidden="true" /> {t('settings.parentInboxReject')}
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}
+              </SettingsCard>
+              <p className="text-[11px] text-gray-500 px-2 leading-relaxed">{t('settings.calendarRequestHint')}</p>
             </div>
           )}
 

@@ -18498,6 +18498,116 @@ const server = createServer(async (req, res) => {
     return;
   }
 
+  // ── POST /child-settings/approve-calendar-subscription — Verwalter gibt Kalender-Abo frei (154q) ──
+  // FSK-<12-Kind hat in FamilyTab einen Abo-Wunsch gestellt; Verwalter drückt
+  // „Annehmen" → signierter POST hierher → Server pusht die Freigabe ans Kind-
+  // Gerät (WS oder Offline-Queue). Das Kind verifiziert die Signatur und legt
+  // dann das anonyme Abo an (`applyApprovedCalendarSubscription`). Spiegelt
+  // /child-settings/approve-contact. „Ablehnen" läuft rein lokal auf dem
+  // Verwalter-Gerät (kein Endpoint — die Anfrage wird nur aus der Inbox entfernt).
+  if (req.method === 'POST' && req.url === '/child-settings/approve-calendar-subscription') {
+    try {
+      const body = await readBody(req);
+      const { parent_id, child_id, space_id, space_name, signature, timestamp } = JSON.parse(body);
+      if (!parent_id || !child_id || !space_id || !signature || !timestamp) {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'parent_id, child_id, space_id, signature, timestamp erforderlich' }));
+        return;
+      }
+      // Timestamp-Validierung (max 5 Min alt)
+      const tsAge = Math.abs(Date.now() - new Date(timestamp).getTime());
+      if (tsAge > 5 * 60 * 1000) {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'timestamp_expired' }));
+        return;
+      }
+      // ECDSA-Signaturverifikation des Verwalters
+      const dataToVerify = child_id + 'approve_calendar_sub' + space_id + timestamp;
+      const valid = await verifyEcdsaSignature(parent_id, signature, dataToVerify);
+      if (!valid) {
+        res.writeHead(403, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'invalid_signature' }));
+        return;
+      }
+      // Verwalter-Berechtigung prüfen — parent_id muss guardian_1 oder guardian_2 des Kindes sein
+      const rows = db.exec(
+        `SELECT guardian_1, guardian_2 FROM user_auth WHERE aregoland_id = ?`,
+        [child_id]
+      );
+      if (!rows.length || !rows[0].values.length) {
+        res.writeHead(404, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'child_not_found' }));
+        return;
+      }
+      const [v1, v2] = rows[0].values[0];
+      if (!isGuardianMatch(parent_id, v1, v2)) {
+        res.writeHead(403, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'not_guardian' }));
+        return;
+      }
+      // Rate Limiting (gemeinsamer Topf mit anderen Verwalter-Aktionen)
+      const rateCheck = checkGuardianRateLimit(parent_id, 'calendar_sub_approval');
+      if (!rateCheck.allowed) {
+        res.writeHead(429, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: rateCheck.reason }));
+        return;
+      }
+      // Audit-Log
+      const now = new Date().toISOString();
+      db.run(
+        `INSERT INTO guardian_audit_log (guardian_id, child_id, aktion, kategorie, zeitstempel) VALUES (?, ?, ?, ?, ?)`,
+        [parent_id, child_id, ('approve_calendar_sub:' + space_id).slice(0, 100), 'calendar_sub_approval', now]
+      );
+      const auditId = db.exec(`SELECT last_insert_rowid()`)[0].values[0][0];
+      // Zustellung ans Kind: WS oder Offline-Queue. Die Verwalter-Signatur
+      // (parent_id + signature + timestamp) wird durchgereicht; das Kind prüft sie
+      // gegen den Public-Key seines Verwalters, bevor es das Abo anlegt.
+      // dataToVerify am Kind = child_id + 'approve_calendar_sub' + space_id + timestamp.
+      const subPayload = JSON.stringify({
+        space_id,
+        space_name: space_name ?? '',
+        parent_id,
+        child_id,
+        signature,
+        timestamp,
+      });
+      const notify = JSON.stringify({
+        type: 'child_calendar_sub_approved',
+        parent_id,
+        child_id,
+        space_id,
+        space_name: space_name ?? '',
+        signature,
+        timestamp,
+      });
+      let delivered = false;
+      const kindSockets = onlineUsers.get(child_id);
+      if (kindSockets) {
+        for (const ws of kindSockets) {
+          if (ws.readyState === 1) { ws.send(notify); delivered = true; }
+        }
+      }
+      if (!delivered) {
+        // Offline → Sync-Queue mit Kategorie 'calendar_sub_approved'; payload = JSON.
+        // Kind holt beim nächsten auth_ok via GET /child-settings/pending/:child_id ab.
+        db.run(
+          `INSERT INTO guardian_settings_sync (child_id, guardian_id, settings_kategorie, payload_encrypted, erstellt_am) VALUES (?, ?, ?, ?, ?)`,
+          [child_id, parent_id, 'calendar_sub_approved', subPayload, now]
+        );
+        // FIFO max 50 Einträge pro Kind
+        db.run(
+          `DELETE FROM guardian_settings_sync WHERE child_id = ? AND id NOT IN (SELECT id FROM guardian_settings_sync WHERE child_id = ? ORDER BY id DESC LIMIT 50)`,
+          [child_id, child_id]
+        );
+      }
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ ok: true, audit_id: auditId, delivered }));
+    } catch {
+      res.writeHead(400); res.end();
+    }
+    return;
+  }
+
   // ── GET /child-settings/audit/:child_id — Audit-Log abrufen ─────────────────
   const auditMatch = req.method === 'GET' && req.url?.match(/^\/child-settings\/audit\/([^?]+)/);
   if (auditMatch) {
@@ -22306,6 +22416,32 @@ wss.on('connection', (ws, req) => {
         space_id: spaceId,
         space_name: String(msg.space_name ?? '').slice(0, 80),
         noticed_at: Date.now(),
+      });
+      for (const parentId of session.guardians) {
+        pushToGuardianDevices(parentId, notify);
+      }
+      return;
+    }
+
+    // ── FSK-<12-Kind bittet um Freigabe eines Kalender-Abos (154q) ───────────
+    // Aras-Entscheidung 154q (ersetzt den harten Block aus 154o): Ein Kind unter
+    // FSK 12 darf den Abo-Knopf drücken — daraus wird eine ANFRAGE an die
+    // Verwalter (kein Abo). Wir fächern sie via pushToGuardianDevices an ALLE
+    // Verwalter-Geräte auf (online WS + Offline-Inbox). child_id stammt aus der
+    // authentifizierten Sitzung — keine Signatur (kein Passkey-Touch) nötig.
+    // Erst die signierte Freigabe (POST /child-settings/approve-calendar-
+    // subscription) lässt das Abo beim Kind entstehen.
+    if (msg.type === 'calendar_subscription_request') {
+      const session = wsSessions.get(ws);
+      if (!session?.is_child || !session.guardians?.length) return;
+      const spaceId = String(msg.space_id ?? '').slice(0, 64);
+      if (!spaceId) return;
+      const notify = JSON.stringify({
+        type: 'child_calendar_subscription_request',
+        child_id: session.aregoland_id,
+        space_id: spaceId,
+        space_name: String(msg.space_name ?? '').slice(0, 80),
+        requested_at: Date.now(),
       });
       for (const parentId of session.guardians) {
         pushToGuardianDevices(parentId, notify);
