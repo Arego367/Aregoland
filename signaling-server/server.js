@@ -373,6 +373,22 @@ async function initDb() {
       expires   INTEGER NOT NULL
     )
   `);
+  // 358p: Multi-Device-Sync-Events (Kontakte/Blocklist/Kalender/Tasks/Welt)
+  // dauerhaft puffern, wenn das Ziel-Gerät gerade offline ist. Vorher lebten sie
+  // nur in der In-Memory-Map `inboxPending` → jeder Deploy/Neustart wischte sie,
+  // und ein auf Gerät A hinzugefügter Kontakt kam nie auf Gerät B an (gleiche
+  // Lehre wie 358n bei den Kurzcodes). Payload ist der bereits Ende-zu-Ende
+  // verschlüsselte WireEnvelope — der Server sieht nur opaken Ciphertext
+  // (Server-weiß-wenig-Prinzip bleibt gewahrt). `expires` ms-Epoch, 24h-TTL.
+  db.run(`
+    CREATE TABLE IF NOT EXISTS pending_device_sync (
+      id        INTEGER PRIMARY KEY AUTOINCREMENT,
+      room_id   TEXT NOT NULL,
+      payload   TEXT NOT NULL,
+      expires   INTEGER NOT NULL
+    )
+  `);
+  db.run(`CREATE INDEX IF NOT EXISTS idx_pending_device_sync_room ON pending_device_sync (room_id)`);
   db.run(`
     CREATE TABLE IF NOT EXISTS invite_registry (
       short_code        TEXT PRIMARY KEY,
@@ -4140,6 +4156,8 @@ setInterval(() => {
   for (const [k, v] of codes)        if (v.expires < now) codes.delete(k);
   // 358n: abgelaufene persistierte Codes mit aufräumen.
   try { db.run(`DELETE FROM pairing_codes WHERE expires < ?`, [now]); } catch {}
+  // 358p: abgelaufene persistierte device-sync-Events (24h-TTL) mit aufräumen.
+  try { db.run(`DELETE FROM pending_device_sync WHERE expires < ?`, [now]); } catch {}
   for (const [k, items] of inboxPending) {
     const fresh = items.filter(i => i.expires > now);
     if (fresh.length === 0) inboxPending.delete(k);
@@ -21837,6 +21855,23 @@ wss.on('connection', (ws, req) => {
             }
           }
         }
+        // 358p: persistierte device-sync-Events aus SQLite nachliefern. KEIN
+        // delete-on-deliver — unter einem EUDI-Hash können mehrere Geräte hängen,
+        // jedes braucht das Event. Mehrfach-Zustellung ist unschädlich: der Client
+        // überspringt eigene Events (`env.sender`), entdoppelt per Envelope-ID
+        // (`seen`) und merged Kontakte/Listen via Last-Write-Wins. Die 24h-TTL
+        // (Cleanup-Interval) räumt die Zeilen ab.
+        if (isDeviceSync) {
+          const dsRows = db.exec(
+            `SELECT payload FROM pending_device_sync WHERE room_id = ? AND expires > ? ORDER BY id ASC`,
+            [roomId, Date.now()]
+          );
+          if (dsRows.length && dsRows[0].values.length) {
+            for (const [payload] of dsRows[0].values) {
+              if (ws.readyState === 1) ws.send(payload);
+            }
+          }
+        }
       }
       return;
     }
@@ -22996,6 +23031,22 @@ wss.on('connection', (ws, req) => {
           }
           return;
         }
+      }
+      // 358p: device-sync dauerhaft (SQLite) statt nur im RAM puffern, damit ein
+      // Deploy/Neustart den Multi-Device-Sync nicht wischt. FIFO 20 pro Channel,
+      // 24h-TTL — analog zur In-Memory-Variante, nur neustart-fest.
+      if (roomId.startsWith('device-sync:')) {
+        try {
+          db.run(
+            `INSERT INTO pending_device_sync (room_id, payload, expires) VALUES (?, ?, ?)`,
+            [roomId, raw.toString(), Date.now() + 24 * 60 * 60 * 1000]
+          );
+          db.run(
+            `DELETE FROM pending_device_sync WHERE room_id = ? AND id NOT IN (SELECT id FROM pending_device_sync WHERE room_id = ? ORDER BY id DESC LIMIT 20)`,
+            [roomId, roomId]
+          );
+        } catch {}
+        return;
       }
       storePending(roomId, raw);
     }
