@@ -179,7 +179,7 @@ export default function DashboardScreen({ onNavigate, onOpenProfile, onOpenQRCod
         }
       />
 
-      {/* Coming-Soon-Toast für disabled-Kacheln (Welt, Geld). Modul-Icon + i18n-Text aus dem TILE_CATALOG. */}
+      {/* Coming-Soon-Toast für die disabled Geld-Kachel. Modul-Icon + i18n-Text aus dem TILE_CATALOG. */}
       <AnimatePresence>
         {comingSoonToast && (
           <motion.div initial={{ opacity: 0, y: -20 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -20 }}
