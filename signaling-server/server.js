@@ -4425,8 +4425,14 @@ function inspectBundleCommitHeader(req) {
   } catch { /* never break the request */ }
 }
 
+// Aregoland-ID-Format ist `AC-` + 6 Hex-Gruppen + 5 Bindestriche = 32 Zeichen
+// (12 Bytes, siehe deriveAregolandId in crypto.ts). Der frühere 20-Zeichen-Cap
+// stammt aus der Zeit kürzerer IDs (16 Zeichen) und schnitt jede neue 32-Zeichen-ID
+// ab — das ließ deliverToInbox in einen abgeschnittenen `inbox:<id>`-Raum puffern
+// (Empfänger sieht nichts) und brach die Eigentümer-Signatur (Kanonisch mit
+// abgeschnittener ID stimmte nicht). Cap auf 64 (gleich wie der Auth-Handler).
 function sanitizeId(s) {
-  return String(s ?? '').slice(0, 20).replace(/[^a-zA-Z0-9\-]/g, '');
+  return String(s ?? '').slice(0, 64).replace(/[^a-zA-Z0-9\-]/g, '');
 }
 
 function storePending(roomId, raw) {

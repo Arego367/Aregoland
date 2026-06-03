@@ -60,7 +60,11 @@ async function deriveAregolandId(publicKeyJwk) {
   const raw = new Uint8Array(await globalThis.crypto.subtle.exportKey('raw', key));
   const hash = new Uint8Array(await globalThis.crypto.subtle.digest('SHA-256', raw));
   const toHex = (bytes) => Array.from(bytes).map((b) => b.toString(16).padStart(2, '0').toUpperCase()).join('');
-  return `AC-${toHex(hash.slice(0, 2))}-${toHex(hash.slice(2, 6))}`;
+  // Echtes Aregoland-ID-Format (crypto.ts): `AC-` + 6 Gruppen à 2 Byte = 32 Zeichen.
+  // (Früher hier eine 16-Zeichen-Kurzform — die verdeckte den sanitizeId-20er-Cap-Bug.)
+  const groups = [];
+  for (let i = 0; i < 12; i += 2) groups.push(toHex(hash.slice(i, i + 2)));
+  return `AC-${groups.join('-')}`;
 }
 async function generateIdentity() {
   const keyPair = await globalThis.crypto.subtle.generateKey(
@@ -118,7 +122,7 @@ async function run() {
 
     const alice = await generateIdentity();   // der Anfragende
     const mallory = await generateIdentity();  // Angreifer ohne Alices Schlüssel
-    const victim = 'AC-SMOKE-VICTIM';          // Ziel-Inbox (offline → buffered)
+    const victim = 'AC-1234-5678-9ABC-DEF0-1234-5678';  // 32-Zeichen-Ziel-ID (offline → buffered)
     const payload = encodeSharePayload(alice);
     const url = `${BASE}/contact-request/${encodeURIComponent(victim)}`;
 
