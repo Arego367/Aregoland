@@ -107,7 +107,12 @@ jobs:
               systemctl is-active --quiet nginx || { echo "Nginx is not running"; exit 1; }
               systemctl is-active --quiet aregoland-signaling || { echo "signaling-prod is not running"; exit 1; }
               systemctl is-active --quiet aregoland-signaling-dev || { echo "signaling-dev is not running"; exit 1; }
-              curl -sf -o /dev/null https://dev.aregoland.eu/ || { echo "dev.aregoland.eu nicht erreichbar"; exit 1; }
+              # dev.aregoland.eu ist seit 363ab per Basic-Auth abgeriegelt (nur
+              # Entwickler/Tester). Ein 401 ist hier der GESUNDE Zustand: nginx
+              # routet den Host und das Auth-Gate steht. 200 hieße Gate fehlt,
+              # 5xx/000 hieße Server weg. Wir prüfen also auf genau 401.
+              DEV_CODE=$(curl -sk -o /dev/null -w "%{http_code}" https://dev.aregoland.eu/)
+              [ "$DEV_CODE" = "401" ] || { echo "dev.aregoland.eu erwartet 401 (Basic-Auth-Gate), bekam $DEV_CODE"; exit 1; }
               curl -sf -o /dev/null https://app.aregoland.eu/ || { echo "app.aregoland.eu nicht erreichbar"; exit 1; }
               curl -sf -o /dev/null http://127.0.0.1:3002/spaces || { echo "signaling-dev API nicht erreichbar"; exit 1; }
               curl -sf -o /dev/null http://127.0.0.1:3001/spaces || { echo "signaling-prod API nicht erreichbar"; exit 1; }
