@@ -6,7 +6,7 @@
  * Room-ID:   sort([aregolandIdA, aregolandIdB]).join(':')  — deterministisch für beide Seiten
  */
 
-import { UserIdentity } from '@/app/auth/identity';
+import { UserIdentity, loadAlId } from '@/app/auth/identity';
 
 export interface ContactSharePayload {
   v: 1;
@@ -15,6 +15,13 @@ export interface ContactSharePayload {
   publicKeyJwk: JsonWebKey;
   exp: number;  // Unix ms — Ablaufzeitpunkt
   n: string;    // Nonce — für einmalige Nutzungskontrolle
+  /**
+   * Aufgabe 359: öffentliche AL-ID des Teilenden (Format „AL-…"). Zusätzlich
+   * zur kryptografischen aregolandId, damit der neue Kontakt die hübsche,
+   * anzeigbare Kennung gespeichert bekommt. Optional — fehlt bei Konten ohne
+   * Server-Kontakt; der Empfänger fällt dann auf den Fingerabdruck zurück.
+   */
+  al_id?: string;
 }
 
 function randomHex(bytes: number): string {
@@ -28,6 +35,7 @@ export function createSharePayload(
   identity: UserIdentity,
   ttlMs = 10 * 60 * 1000
 ): ContactSharePayload {
+  const alId = loadAlId();
   return {
     v: 1,
     aregolandId: identity.aregolandId,
@@ -35,6 +43,7 @@ export function createSharePayload(
     publicKeyJwk: identity.publicKeyJwk,
     exp: Date.now() + ttlMs,
     n: randomHex(8),
+    ...(alId ? { al_id: alId } : {}),
   };
 }
 
@@ -61,6 +70,9 @@ export function decodePayload(encoded: string): ContactSharePayload | null {
       typeof p.n !== 'string'
     )
       return null;
+    // Aufgabe 359: optionale AL-ID nur übernehmen, wenn sie ein nicht-leerer
+    // String ist — sonst verwerfen (alte Payloads ohne Feld bleiben gültig).
+    if (typeof p.al_id !== 'string' || !p.al_id.trim()) delete p.al_id;
     return p;
   } catch {
     return null;

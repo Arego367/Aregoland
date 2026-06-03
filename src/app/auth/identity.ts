@@ -374,6 +374,38 @@ export function deleteIdentity(): void {
   localStorage.removeItem(STORAGE_KEY);
 }
 
+// ── Öffentliche AL-ID (Aufgabe 359) ──────────────────────────────────────────
+//
+// Die AL-ID ist die öffentliche, server-vergebene Anzeige-Kennung (Format
+// „AL-…" für Menschen, „AL-H-…" für Häuser). Sie liegt als Schicht ÜBER dem
+// Krypto-Fingerabdruck (aregolandId, „AC-…"): überall, wo dem Nutzer früher der
+// Fingerabdruck gezeigt wurde, steht jetzt die AL-ID; der Fingerabdruck bleibt
+// intern (macht weiter die Sicherheit). Der Server vergibt sie fortlaufend und
+// unveränderlich (first-wins) und liefert sie über /whoami und POST /directory;
+// der Client hält nur eine Kopie lokal vor. Kann (noch) null sein, solange das
+// Konto seit dem Deploy keinen Server-Kontakt hatte — Anzeige fällt dann auf den
+// Fingerabdruck zurück.
+
+const AL_ID_KEY = "aregoland_al_id";
+
+/** Lädt die lokal gespiegelte eigene AL-ID, oder null wenn noch keine bekannt. */
+export function loadAlId(): string | null {
+  const v = localStorage.getItem(AL_ID_KEY);
+  return v && v.trim() ? v : null;
+}
+
+/**
+ * Spiegelt die vom Server gelieferte eigene AL-ID lokal. No-op bei leer/null
+ * (Konto ohne Server-Kontakt) oder unverändertem Wert. Feuert bei Änderung
+ * `aregoland-al-id-updated`, damit Profil/QR-Anzeige live nachziehen.
+ */
+export function saveAlId(alId: unknown): void {
+  if (typeof alId !== 'string' || !alId.trim()) return;
+  if (localStorage.getItem(AL_ID_KEY) === alId) return;
+  localStorage.setItem(AL_ID_KEY, alId);
+  window.dispatchEvent(new CustomEvent('aregoland-al-id-updated', { detail: { alId } }));
+}
+
 // ── Kind-Konten ──────────────────────────────────────────────────────────────
 
 /** Prüft ob das aktuelle Konto ein Kind-Konto ist */

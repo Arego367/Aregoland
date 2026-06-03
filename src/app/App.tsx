@@ -31,7 +31,7 @@ import AccountLockedModal, { isSelfLocked, setSelfLock } from "@/app/components/
 import LockScreen from "@/app/components/LockScreen";
 
 import {
-  loadIdentity, createIdentity, UserIdentity, initMainDeviceIfMissing, getSigningKey,
+  loadIdentity, createIdentity, UserIdentity, initMainDeviceIfMissing, getSigningKey, saveAlId,
 } from "@/app/auth/identity";
 import { wipeLocalAccount } from "@/app/auth/account-deletion";
 import { loadFsk, initFsk, saveFsk, type FskLevel, type FskStatus } from "@/app/auth/fsk";
@@ -482,6 +482,8 @@ export default function App() {
         })
         .then(data => {
           if (data) {
+            // Aufgabe 359: öffentliche AL-ID aus der /whoami-Antwort lokal spiegeln.
+            saveAlId(data.al_id);
             const serverFsk: FskLevel = [0, 6, 12, 16, 18].includes(data.fsk_stufe) ? data.fsk_stufe : 0;
             const localVerified = fsk?.verified ?? false;
             const updatedFsk: FskStatus = {

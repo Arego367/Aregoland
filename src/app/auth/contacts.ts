@@ -9,6 +9,13 @@ export interface StoredContact {
   displayName: string;
   publicKeyJwk: JsonWebKey;
   addedAt: string;
+  /**
+   * Aufgabe 359: öffentliche AL-ID des Kontakts (Format „AL-…"), falls beim
+   * Hinzufügen bekannt (aus dem Share-Payload / Verzeichnis). Anzeige fällt auf
+   * den Fingerabdruck zurück, wenn nicht gesetzt. Rein additiv — Bestands-
+   * kontakte ohne Feld bleiben gültig.
+   */
+  alId?: string;
 }
 
 const CONTACTS_KEY = 'aregoland_contacts';

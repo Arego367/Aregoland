@@ -282,6 +282,8 @@ export function useInboxListener(args: InboxListenerArgs) {
                   displayName: fc.displayName || fc.aregolandId,
                   publicKeyJwk: fc.publicKeyJwk,
                   addedAt: new Date().toISOString(),
+                  // Aufgabe 359: AL-ID mitführen, falls der Server sie mitschickt.
+                  ...(fc.al_id ? { alId: fc.al_id } : {}),
                 });
                 // Status: mutual (Familie)
                 updateContactStatus(fc.aregolandId, 'mutual');

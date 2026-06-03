@@ -2,7 +2,7 @@ import { useState, useMemo, useRef, useEffect } from "react";
 import { Camera, Copy, Check, User, Info, Phone, Mail, MapPin, Link as LinkIcon, AlertTriangle, X, Plus, Trash2, Pencil, Home, Briefcase, Package, FileText, Smartphone, Printer, Lock } from "lucide-react";
 import { motion, AnimatePresence } from "motion/react";
 import { useTranslation, Trans } from 'react-i18next';
-import { loadIdentity, isChildAccount } from "@/app/auth/identity";
+import { loadIdentity, isChildAccount, loadAlId, saveAlId } from "@/app/auth/identity";
 import Button from "./Button";
 import { loadFsk } from "@/app/auth/fsk";
 import AppHeader from "./AppHeader";
@@ -167,7 +167,16 @@ interface ProfileScreenProps {
 export default function ProfileScreen({ onBack, onOpenQRCode, onOpenSettings, onOpenHelp }: ProfileScreenProps) {
   const { t } = useTranslation();
   const identity = useMemo(() => loadIdentity(), []);
-  const [uniqueId] = useState(identity?.aregolandId ?? "");
+  // Aufgabe 359: öffentliche AL-ID anzeigen statt des Krypto-Fingerabdrucks.
+  // Fallback auf den Fingerabdruck, solange der Server noch keine AL-ID geliefert
+  // hat. Live-Nachzug, falls die AL-ID erst nach dem Öffnen eintrifft.
+  const [alId, setAlId] = useState<string | null>(loadAlId);
+  useEffect(() => {
+    const onUpdate = (e: Event) => setAlId((e as CustomEvent).detail?.alId ?? loadAlId());
+    window.addEventListener('aregoland-al-id-updated', onUpdate);
+    return () => window.removeEventListener('aregoland-al-id-updated', onUpdate);
+  }, []);
+  const uniqueId = alId ?? identity?.aregolandId ?? "";
   const [copied, setCopied] = useState(false);
   const [toast, setToast] = useState(false);
   const [avatarError, setAvatarError] = useState<string | null>(null);
@@ -182,7 +191,7 @@ export default function ProfileScreen({ onBack, onOpenQRCode, onOpenSettings, on
     if (!isChild || !identity) return;
     fetch(`/whoami/${encodeURIComponent(identity.aregolandId)}`)
       .then(r => r.ok ? r.json() : null)
-      .then(data => { if (data) setNickSelfEdit(!!data.nickname_self_edit); })
+      .then(data => { if (data) { setNickSelfEdit(!!data.nickname_self_edit); saveAlId(data.al_id); } })
       .catch(() => {});
   }, [isChild, identity]);
   // Kind: darf Nickname ändern?

@@ -48,6 +48,8 @@ interface DirectoryProfile {
   firstName: string;
   lastName: string;
   nickname: string;
+  /** Aufgabe 359: öffentliche AL-ID des Treffers (vom Server, kann null sein). */
+  al_id?: string | null;
 }
 
 /** Zustand des „Anfragen"-Knopfes pro Such-Treffer. */
@@ -487,7 +489,7 @@ function SearchView({
                   <div className="min-w-0">
                     <div className="text-sm font-medium text-white truncate">{profileName(p)}</div>
                     {p.nickname && <div className="text-[11px] text-gray-500 truncate">@{p.nickname}</div>}
-                    <div className="text-[11px] text-gray-600 font-mono truncate">{p.aregolandId}</div>
+                    <div className="text-[11px] text-gray-600 font-mono truncate">{p.al_id ?? p.aregolandId}</div>
                   </div>
                 </div>
 
@@ -574,6 +576,7 @@ function AddView({ identity, onContactAdded }: { identity: UserIdentity | null; 
       displayName: payload.displayName,
       publicKeyJwk: payload.publicKeyJwk,
       addedAt: new Date().toISOString(),
+      ...(payload.al_id ? { alId: payload.al_id } : {}),
     };
     saveContact(contact);
     setContactStatus(payload.aregolandId, "mutual");
@@ -661,7 +664,7 @@ function AddView({ identity, onContactAdded }: { identity: UserIdentity | null; 
         </div>
         <div>
           <h3 className="text-xl font-bold text-white">{success.displayName}</h3>
-          <p className="text-sm text-gray-400 font-mono mt-1">{success.aregolandId}</p>
+          <p className="text-sm text-gray-400 font-mono mt-1">{success.alId ?? success.aregolandId}</p>
         </div>
         <p className="text-sm text-gray-400">{t('addContact.contactAdded')}</p>
         <div className="flex items-center gap-2 bg-green-500/10 border border-green-500/20 rounded-xl px-4 py-2">

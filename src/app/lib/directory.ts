@@ -8,7 +8,7 @@
 // unsichtbar, obwohl der Schalter lokal noch auf „an" stand. Darum re-registriert
 // `maybeDirectoryHeartbeat` solange der Schalter an ist, vor dem Cutoff erneut
 // (analog zum Invite-Heartbeat in use-inbox-listener).
-import { loadIdentity, signDirectoryRegistration } from "@/app/auth/identity";
+import { loadIdentity, signDirectoryRegistration, saveAlId } from "@/app/auth/identity";
 
 export const DISCOVERABLE_KEY = "aregoland_discoverable";
 const HEARTBEAT_KEY = "aregoland_directory_last_heartbeat";
@@ -37,7 +37,11 @@ export async function directoryRegister(aregolandId: string, displayName: string
         timestamp,
       }),
     });
-    if (res.ok) localStorage.setItem(HEARTBEAT_KEY, new Date().toISOString());
+    if (res.ok) {
+      localStorage.setItem(HEARTBEAT_KEY, new Date().toISOString());
+      // Aufgabe 359: POST /directory liefert die eigene AL-ID zurück — lokal spiegeln.
+      try { saveAlId((await res.json())?.al_id); } catch { /* ignore */ }
+    }
     return res.ok;
   } catch { return false; }
 }
