@@ -356,6 +356,17 @@ async function initDb() {
       next_seq  INTEGER NOT NULL
     )
   `);
+  // 358n: Kurzcodes (Mein Code → + Kontakt) dauerhaft ablegen. Vorher lebten sie
+  // nur in der In-Memory-Map `codes`; jeder Server-Neustart/Deploy wischte alle
+  // offenen Codes → der Empfänger sah „Code nicht gefunden". Jetzt überlebt ein
+  // Code den Neustart bis zu seinem Ablauf (1h). `expires` ist ms-Epoch.
+  db.run(`
+    CREATE TABLE IF NOT EXISTS pairing_codes (
+      code      TEXT PRIMARY KEY,
+      payload   TEXT NOT NULL,
+      expires   INTEGER NOT NULL
+    )
+  `);
   db.run(`
     CREATE TABLE IF NOT EXISTS invite_registry (
       short_code        TEXT PRIMARY KEY,
@@ -4121,6 +4132,8 @@ const MAX_SPACE_CALL_PARTICIPANTS = 8;
 setInterval(() => {
   const now = Date.now();
   for (const [k, v] of codes)        if (v.expires < now) codes.delete(k);
+  // 358n: abgelaufene persistierte Codes mit aufräumen.
+  try { db.run(`DELETE FROM pairing_codes WHERE expires < ?`, [now]); } catch {}
   for (const [k, items] of inboxPending) {
     const fresh = items.filter(i => i.expires > now);
     if (fresh.length === 0) inboxPending.delete(k);
@@ -5839,7 +5852,10 @@ const server = createServer(async (req, res) => {
           res.writeHead(400); res.end(); return;
         }
         const code = generateCode();
-        codes.set(code, { payload, expires: Date.now() + 3_600_000 });
+        const expires = Date.now() + 3_600_000;
+        codes.set(code, { payload, expires });
+        // 358n: auch dauerhaft ablegen, damit ein Deploy den Code nicht wischt.
+        try { db.run(`INSERT OR REPLACE INTO pairing_codes (code, payload, expires) VALUES (?, ?, ?)`, [code, payload, expires]); } catch {}
         res.writeHead(200, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ code }));
       } catch { res.writeHead(400); res.end(); }
@@ -5851,9 +5867,17 @@ const server = createServer(async (req, res) => {
   const codeMatch = req.method === 'GET' && req.url?.match(/^\/code\/([A-Z2-9]{6})$/i);
   if (codeMatch) {
     const code = codeMatch[1].toUpperCase();
-    const entry = codes.get(code);
+    let entry = codes.get(code);
+    // 358n: nach einem Neustart ist die Map leer — dann aus der DB nachladen.
+    if (!entry) {
+      try {
+        const rows = db.exec(`SELECT payload, expires FROM pairing_codes WHERE code = ?`, [code]);
+        if (rows[0]?.values?.length) entry = { payload: rows[0].values[0][0], expires: rows[0].values[0][1] };
+      } catch {}
+    }
     if (!entry || entry.expires < Date.now()) { res.writeHead(404); res.end(); return; }
     codes.delete(code);
+    try { db.run(`DELETE FROM pairing_codes WHERE code = ?`, [code]); } catch {}
     res.writeHead(200, { 'Content-Type': 'application/json' });
     res.end(JSON.stringify({ payload: entry.payload }));
     return;
