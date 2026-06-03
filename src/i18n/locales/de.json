@@ -1544,6 +1544,8 @@
     "noCamera": "Keine Kamera gefunden. Bitte erlaube den Kamerazugriff oder verwende ein Gerät mit Kamera.",
     "addContactQuestion": "Möchtest du diese Person als Kontakt hinzufügen?",
     "scanAnother": "Weiteren Code scannen",
+    "myCodeFskTitle": "Eigener Code ab 12 Jahren",
+    "myCodeFskBlocked": "Deinen eigenen QR-Code und Kurzcode zum Teilen kannst du erst ab 12 Jahren anzeigen. Codes von anderen kannst du aber weiterhin scannen.",
     "childLinkDetected": "Verwalter-Code erkannt",
     "childLinkConfirm": "Dieser QR-Code verknüpft dein Konto als Kind mit dem Verwalter {{parentId}}. Bist du sicher, dass du diese Verknüpfung anlegen möchtest?",
     "childLinkConfirmButton": "Verknüpfen",

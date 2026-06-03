@@ -94,6 +94,12 @@ export default function QRCodeScreen({ onBack, initialMode = "display", onOpenPr
   const identity = useMemo(() => loadIdentity(), []);
   const [mode, setMode] = useState<"display" | "scan">(initialMode);
 
+  // FSK-Gate für „Mein Code" (Aufgabe 328c): Der eigene Kontakt-Code/QR ist erst
+  // ab FSK 12 zum Anzeigen/Teilen freigegeben. Bewusst über loadFsk().level >= 12
+  // (nicht isChildLocked — das sperrt auch FSK-12-Kinder, die hier erlaubt sind).
+  // Der Scan-Tab bleibt für alle Stufen offen.
+  const myCodeBlocked = (loadFsk()?.level ?? 0) < 12;
+
   // ── Display state ──
   const [payload, setPayload] = useState<ContactSharePayload | null>(null);
   const [encoded, setEncoded] = useState("");
@@ -349,8 +355,19 @@ export default function QRCodeScreen({ onBack, initialMode = "display", onOpenPr
 
       <div className="flex-1 flex flex-col items-center p-6 overflow-y-auto">
 
+        {/* ── DISPLAY MODE — bei FSK < 12 gesperrt (328c) ── */}
+        {mode === "display" && myCodeBlocked && (
+          <div className="w-full max-w-sm mx-auto mt-6 bg-pink-500/10 border border-pink-500/30 rounded-2xl p-6 text-center space-y-3">
+            <div className="w-14 h-14 rounded-full bg-pink-500/20 flex items-center justify-center mx-auto">
+              <ShieldCheck size={28} className="text-pink-400" aria-hidden="true" />
+            </div>
+            <h3 className="text-base font-bold text-pink-200">{t('qrScreen.myCodeFskTitle')}</h3>
+            <p className="text-sm text-pink-200/80 leading-relaxed">{t('qrScreen.myCodeFskBlocked')}</p>
+          </div>
+        )}
+
         {/* ── DISPLAY MODE ── */}
-        {mode === "display" && (
+        {mode === "display" && !myCodeBlocked && (
           <motion.div
             initial={{ opacity: 0, x: -20 }}
             animate={{ opacity: 1, x: 0 }}

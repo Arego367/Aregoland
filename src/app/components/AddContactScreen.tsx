@@ -13,6 +13,7 @@ import { Html5Qrcode } from 'html5-qrcode';
 import { UserIdentity, buildDirectorySearchUrl } from '@/app/auth/identity';
 import { StoredContact, saveContact, isNonceUsed, markNonceUsed, loadContacts, isBlocked } from '@/app/auth/contacts';
 import { isChildLocked } from '@/app/lib/child-lock';
+import { loadFsk } from '@/app/auth/fsk';
 import { sendSymPairing, sendContactRequest } from '@/app/lib/contact-pairing';
 import Button from './Button';
 import Tabs from './Tabs';
@@ -147,6 +148,10 @@ function MyCodeView({ identity, onContactAdded }: { identity: UserIdentity; onCo
   const [loading, setLoading] = useState(false);
   const [copied, setCopied] = useState(false);
   const [error, setError] = useState('');
+  // FSK-Gate (328c): Eigenen Code/QR erst ab FSK 12 anzeigen (level >= 12,
+  // nicht isChildLocked — FSK-12-Kinder sind erlaubt). Verhindert auch das
+  // Server-Registrieren des Kurzcodes (registerShortCode) für jüngere Stufen.
+  const myCodeBlocked = (loadFsk()?.level ?? 0) < 12;
   // Hinweis: Gegenseitiger Kontakt-Austausch läuft automatisch über den
   // persistenten Inbox-Listener in App.tsx (inbox:<myAregolandId>).
   // Kein separater WebSocket nötig — funktioniert auch wenn dieses Modal geschlossen ist.
@@ -173,8 +178,8 @@ function MyCodeView({ identity, onContactAdded }: { identity: UserIdentity; onCo
   }, [identity]);
 
   useEffect(() => {
-    generate();
-  }, [generate]);
+    if (!myCodeBlocked) generate();
+  }, [generate, myCodeBlocked]);
 
   // Countdowns
   useEffect(() => {
@@ -187,6 +192,18 @@ function MyCodeView({ identity, onContactAdded }: { identity: UserIdentity; onCo
   }, [qrMs > 0 || codeMs > 0]);
 
   const qrExpired = qrMs <= 0 && qrPayload !== null;
+
+  if (myCodeBlocked) {
+    return (
+      <div className="bg-pink-500/10 border border-pink-500/30 rounded-2xl p-6 text-center space-y-3">
+        <div className="w-14 h-14 rounded-full bg-pink-500/20 flex items-center justify-center mx-auto">
+          <ShieldCheck size={28} className="text-pink-400" aria-hidden="true" />
+        </div>
+        <h3 className="text-base font-bold text-pink-200">{t('qrScreen.myCodeFskTitle')}</h3>
+        <p className="text-sm text-pink-200/80 leading-relaxed">{t('qrScreen.myCodeFskBlocked')}</p>
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-4">
