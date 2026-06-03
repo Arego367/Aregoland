@@ -4,7 +4,7 @@ import { motion, AnimatePresence } from 'motion/react';
 import {
   X, QrCode, Hash, RefreshCw, Copy, Check, UserPlus,
   ShieldCheck, AlertCircle, Loader2, Clock, CheckCircle2, Camera,
-  Search, Ban,
+  Search, Ban, ArrowDownAZ, ArrowDownZA,
 } from 'lucide-react';
 import QRCode from 'react-qr-code';
 import AppHeader from './AppHeader';
@@ -52,6 +52,24 @@ interface DirectoryProfile {
 
 /** Zustand des „Anfragen"-Knopfes pro Such-Treffer. */
 type RequestState = 'idle' | 'sending' | 'sent' | 'disabled' | 'failed';
+
+/** Sortierung der öffentlichen Kontakt-Liste (lokal, ohne erneutes Signieren). */
+type DirectorySort = 'az' | 'za';
+
+/**
+ * 358e: Zustand der „Öffentliche Kontakte"-Liste. Wird im Haupt-Screen gehalten
+ * (nicht in `SearchView`), damit der EINMALIGE signierte Verzeichnis-Abruf das
+ * Auf-/Zuklappen der Karte überlebt — sonst löste jedes Öffnen einen neuen
+ * Hardware-/WebAuthn-Touch aus.
+ */
+interface DirectoryState {
+  loaded: boolean;
+  loading: boolean;
+  error: string;
+  profiles: DirectoryProfile[];
+}
+
+const EMPTY_DIRECTORY: DirectoryState = { loaded: false, loading: false, error: '', profiles: [] };
 
 // ── Hilfsfunktionen ──────────────────────────────────────────────────────────
 
@@ -322,53 +340,24 @@ function profileName(p: DirectoryProfile): string {
 }
 
 /**
- * Öffentliche Personen-Suche: findet Menschen, die sich in den Datenschutz-
+ * Öffentliche Kontakte: listet alle Menschen, die sich in den Datenschutz-
  * Einstellungen „öffentlich auffindbar" gemacht haben (Eintrag in `user_directory`).
- * Die Suche ist nicht anonym — `buildDirectorySearchUrl` signiert die Anfrage mit
+ * Der Abruf ist nicht anonym — `buildDirectorySearchUrl` signiert die Anfrage mit
  * der eigenen Identität (344d), der Server trennt zudem nach FSK-Band. Weil das
  * Signieren je nach Schlüssel-Art einen Hardware-/WebAuthn-Touch auslöst, wird
- * NICHT pro Tastendruck gesucht, sondern erst beim expliziten Absenden (Knopf /
- * Enter). Ein Treffer liefert keinen Public-Key — Verbindung entsteht über eine
- * Kontakt-Anfrage (4.28), die der Gegenüber annehmen muss.
+ * EINMAL beim Öffnen der Karte geladen (Browse-Modus, leere Query) — danach
+ * filtert und sortiert der Nutzer die schon geladene Liste rein lokal, OHNE neu zu
+ * signieren (358e). „Neu laden" löst einen frischen signierten Abruf aus. Ein
+ * Treffer liefert keinen Public-Key — Verbindung entsteht über eine Kontakt-
+ * Anfrage (4.28), die der Gegenüber annehmen muss.
  */
-function SearchView({ identity }: { identity: UserIdentity | null }) {
+function SearchView({
+  identity, dir, onReload,
+}: { identity: UserIdentity | null; dir: DirectoryState; onReload: () => void }) {
   const { t } = useTranslation();
-  const [query, setQuery] = useState('');
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState('');
-  const [searched, setSearched] = useState(false);
-  const [results, setResults] = useState<DirectoryProfile[]>([]);
+  const [filter, setFilter] = useState('');
+  const [sort, setSort] = useState<DirectorySort>('az');
   const [reqState, setReqState] = useState<Record<string, RequestState>>({});
-
-  const runSearch = useCallback(async () => {
-    const q = query.trim();
-    if (q.length < 2 || !identity || isChildLocked()) return;
-    setLoading(true);
-    setError('');
-    setSearched(true);
-    setReqState({});
-    try {
-      const url = await buildDirectorySearchUrl(identity, q);
-      const res = await fetch(url);
-      if (res.ok) {
-        const data = await res.json();
-        const myId = identity.aregolandId;
-        const contactIds = new Set(loadContacts().map((c) => c.aregolandId));
-        const profiles: DirectoryProfile[] = (data.profiles ?? []).filter(
-          (p: DirectoryProfile) => p.aregolandId !== myId && !contactIds.has(p.aregolandId) && !isBlocked(p.aregolandId),
-        );
-        setResults(profiles);
-      } else {
-        setResults([]);
-        setError(t('addContact.searchError'));
-      }
-    } catch {
-      setResults([]);
-      setError(t('addContact.connectionError'));
-    } finally {
-      setLoading(false);
-    }
-  }, [query, identity, t]);
 
   const sendRequest = async (p: DirectoryProfile) => {
     if (!identity) return;
@@ -383,58 +372,107 @@ function SearchView({ identity }: { identity: UserIdentity | null }) {
   if (!identity) {
     return <p className="text-center text-gray-500 py-8">{t('addContact.registerFirst')}</p>;
   }
-  const canSearch = query.trim().length >= 2 && !loading;
+
+  // Lokale Filterung nach Name/Spitzname/ID + Sortierung — kein Server-Roundtrip,
+  // kein erneutes Signieren.
+  const needle = filter.trim().toLowerCase();
+  const visible = dir.profiles
+    .filter((p) => {
+      if (!needle) return true;
+      return (
+        profileName(p).toLowerCase().includes(needle) ||
+        p.nickname.toLowerCase().includes(needle) ||
+        p.aregolandId.toLowerCase().includes(needle)
+      );
+    })
+    .sort((a, b) => {
+      const cmp = profileName(a).localeCompare(profileName(b), 'de', { sensitivity: 'base' });
+      return sort === 'az' ? cmp : -cmp;
+    });
 
   return (
     <div className="space-y-4">
-      <p className="text-sm text-gray-400 text-center">{t('addContact.searchHint')}</p>
+      <p className="text-sm text-gray-400 text-center">{t('addContact.browseHint')}</p>
 
-      {/* Suchfeld + Knopf */}
+      {/* Filter (lokal) + Neu-Laden */}
       <div className="flex gap-2">
         <div className="relative flex-1">
           <Search size={16} className="absolute start-3 top-1/2 -translate-y-1/2 text-gray-500 pointer-events-none" aria-hidden="true" />
           <input
             type="text"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            onKeyDown={(e) => { if (e.key === 'Enter') runSearch(); }}
-            placeholder={t('addContact.searchPlaceholder')}
-            aria-label={t('addContact.searchPlaceholder')}
-            autoFocus
+            value={filter}
+            onChange={(e) => setFilter(e.target.value)}
+            placeholder={t('addContact.filterPlaceholder')}
+            aria-label={t('addContact.filterPlaceholder')}
             className="w-full bg-gray-800/60 border border-gray-700 rounded-xl ps-10 pe-12 py-3 text-sm text-white placeholder-gray-600 outline-none transition-all focus-visible:ring-2 focus-visible:ring-blue-500 focus:border-blue-500"
           />
-          {query && (
+          {filter && (
             <button
-              onClick={() => { setQuery(''); setResults([]); setSearched(false); setError(''); }}
+              onClick={() => setFilter('')}
               className="absolute end-1 top-1/2 -translate-y-1/2 w-11 h-11 flex items-center justify-center rounded-lg text-gray-500 hover:text-white hover:bg-gray-700 focus-visible:ring-2 focus-visible:ring-blue-500 outline-none"
-              aria-label={t('addContact.searchClear')}
+              aria-label={t('addContact.filterClear')}
             >
               <X size={15} aria-hidden="true" />
             </button>
           )}
         </div>
-        <Button onClick={runSearch} disabled={!canSearch} className="px-4 shrink-0">
-          {loading ? <Loader2 size={18} className="animate-spin" aria-hidden="true" /> : <Search size={18} aria-hidden="true" />}
-          <span className="sr-only">{t('addContact.searchBtn')}</span>
+        <Button
+          variant="ghost"
+          onClick={onReload}
+          disabled={dir.loading}
+          className="w-12 px-0 shrink-0 text-gray-400 hover:bg-gray-800"
+          aria-label={t('addContact.reload')}
+        >
+          <RefreshCw size={18} className={dir.loading ? 'animate-spin' : ''} aria-hidden="true" />
         </Button>
       </div>
 
-      {error && (
+      {/* Sortierung — lokal, A–Z / Z–A nach Name */}
+      <Tabs<DirectorySort>
+        value={sort}
+        onChange={setSort}
+        ariaLabel={t('addContact.sortLabel')}
+        options={[
+          { value: 'az', label: t('addContact.sortAz'), icon: ArrowDownAZ },
+          { value: 'za', label: t('addContact.sortZa'), icon: ArrowDownZA },
+        ]}
+      />
+
+      {dir.error && (
         <div className="flex items-center gap-2 bg-red-500/10 border border-red-500/20 rounded-xl px-3 py-2">
           <AlertCircle size={14} className="text-red-400 shrink-0" aria-hidden="true" />
-          <p className="text-xs text-red-300">{error}</p>
+          <p className="text-xs text-red-300">{dir.error}</p>
         </div>
       )}
 
-      {/* Leerer Treffer */}
-      {!loading && !error && searched && results.length === 0 && (
+      {/* Lade-Spinner beim Erst-Abruf */}
+      {dir.loading && !dir.loaded && (
+        <div className="flex justify-center py-6">
+          <Loader2 size={24} className="text-blue-400 animate-spin" aria-hidden="true" />
+        </div>
+      )}
+
+      {/* Treffer-Zähler */}
+      {dir.loaded && !dir.error && dir.profiles.length > 0 && (
+        <p className="text-xs text-gray-500 text-center" aria-live="polite">
+          {t('addContact.browseCount', { count: visible.length })}
+        </p>
+      )}
+
+      {/* Niemand öffentlich auffindbar */}
+      {dir.loaded && !dir.error && dir.profiles.length === 0 && (
         <p className="text-xs text-gray-500 text-center py-4">{t('addContact.noProfilesFound')}</p>
       )}
 
+      {/* Filter ohne Treffer */}
+      {dir.loaded && !dir.error && dir.profiles.length > 0 && visible.length === 0 && (
+        <p className="text-xs text-gray-500 text-center py-4">{t('addContact.noMatch')}</p>
+      )}
+
       {/* Treffer-Liste */}
-      {results.length > 0 && (
+      {visible.length > 0 && (
         <div className="space-y-2" role="list">
-          {results.map((p) => {
+          {visible.map((p) => {
             const state = reqState[p.aregolandId] ?? 'idle';
             return (
               <div
@@ -769,10 +807,44 @@ export function AddContactScreen({
   const [openSection, setOpenSection] = useState<MainTab | null>(initialView);
   const childLocked = isChildLocked();
 
+  // 358e: Öffentliche-Kontakte-Liste wird hier gehalten (nicht in SearchView),
+  // damit der einmalige signierte Verzeichnis-Abruf das Auf-/Zuklappen der Karte
+  // überlebt — sonst löste jedes Öffnen einen neuen WebAuthn-/Hardware-Touch aus.
+  const [dir, setDir] = useState<DirectoryState>(EMPTY_DIRECTORY);
+
+  const loadDirectory = useCallback(async () => {
+    if (!identity || isChildLocked()) return;
+    setDir((d) => ({ ...d, loading: true, error: '' }));
+    try {
+      // Leere Query = Browse-Modus: Server listet alle öffentlich auffindbaren
+      // Profile des eigenen FSK-Bands (signiert, 358e-Server-Zweig).
+      const url = await buildDirectorySearchUrl(identity, '');
+      const res = await fetch(url);
+      if (res.ok) {
+        const data = await res.json();
+        const myId = identity.aregolandId;
+        const contactIds = new Set(loadContacts().map((c) => c.aregolandId));
+        const profiles: DirectoryProfile[] = (data.profiles ?? []).filter(
+          (p: DirectoryProfile) => p.aregolandId !== myId && !contactIds.has(p.aregolandId) && !isBlocked(p.aregolandId),
+        );
+        setDir({ loaded: true, loading: false, error: '', profiles });
+      } else {
+        setDir({ loaded: true, loading: false, error: t('addContact.searchError'), profiles: [] });
+      }
+    } catch {
+      setDir({ loaded: true, loading: false, error: t('addContact.connectionError'), profiles: [] });
+    }
+  }, [identity, t]);
+
   // Beim Öffnen die gewünschte Sektion aufklappen.
   useEffect(() => {
     if (open) setOpenSection(initialView);
   }, [open, initialView]);
+
+  // Erst-Abruf, sobald die „Öffentliche Kontakte"-Karte zum ersten Mal offen ist.
+  useEffect(() => {
+    if (open && openSection === 'search' && !dir.loaded && !dir.loading) loadDirectory();
+  }, [open, openSection, dir.loaded, dir.loading, loadDirectory]);
 
   if (!open) return null;
 
@@ -840,7 +912,7 @@ export function AddContactScreen({
               onToggle={() => toggle('search')}
             >
               <div className="p-4">
-                <SearchView identity={identity} />
+                <SearchView identity={identity} dir={dir} onReload={loadDirectory} />
               </div>
             </CollapsibleSection>
           </div>

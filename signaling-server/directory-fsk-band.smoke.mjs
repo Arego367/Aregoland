@@ -149,6 +149,27 @@ try {
   assert(!teenHits.has(adultB.id), '5 Jugendlicher sieht KEINEN Erwachsenen (B)');
   assert(!teenHits.has(teenC.id), '5 Jugendlicher sieht sich selbst NICHT');
 
+  // 6) Browse-Modus (358e): leere Query listet alle Band-Genossen — auch ohne
+  //    Such-Begriff bleibt der Identitäts-Nachweis Pflicht und das FSK-Band greift.
+  const anonBrowse = await getSearch('');
+  assertEq(anonBrowse.status, 401, '6 anonymes Browsen Status');
+  assertEq(anonBrowse.json?.error, 'auth_required', '6 anonymes Browsen Fehler');
+
+  const adultBrowse = await getSearchSigned(adultA, '');
+  assertEq(adultBrowse.status, 200, '6 Erwachsenen-Browse Status');
+  const adultBrowseHits = ids(adultBrowse.json);
+  assert(adultBrowseHits.has(adultB.id), '6 Erwachsener browst anderen Erwachsenen');
+  assert(!adultBrowseHits.has(teenC.id), '6 Erwachsener browst KEINEN Jugendlichen (C)');
+  assert(!adultBrowseHits.has(teenD.id), '6 Erwachsener browst KEINEN Jugendlichen (D)');
+  assert(!adultBrowseHits.has(adultA.id), '6 Erwachsener browst sich selbst NICHT');
+
+  const teenBrowse = await getSearchSigned(teenC, '');
+  assertEq(teenBrowse.status, 200, '6 Jugendlichen-Browse Status');
+  const teenBrowseHits = ids(teenBrowse.json);
+  assert(teenBrowseHits.has(teenD.id), '6 Jugendlicher browst anderen Jugendlichen');
+  assert(!teenBrowseHits.has(adultA.id), '6 Jugendlicher browst KEINEN Erwachsenen (A)');
+  assert(!teenBrowseHits.has(teenC.id), '6 Jugendlicher browst sich selbst NICHT');
+
   console.log('\nALL PASS');
 } catch (e) {
   failed = true;

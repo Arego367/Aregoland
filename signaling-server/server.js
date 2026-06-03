@@ -16797,12 +16797,13 @@ const server = createServer(async (req, res) => {
     try {
       const params = new URL(req.url, `http://${req.headers.host}`).searchParams;
       const q = (params.get('q') ?? '').trim();
-      if (!q || q.length < 2) {
-        res.writeHead(200, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ profiles: [] }));
-        return;
-      }
-      // Härtung 1: Suchende-Identität ist Pflicht — keine anonyme Suche mehr.
+      // 358e: Leere/zu-kurze Suche ist jetzt der BROWSE-Modus — alle öffentlich
+      // auffindbaren Profile des eigenen FSK-Bands listen (der Client filtert und
+      // sortiert dann lokal nach Name/Spitzname, ohne pro Tastendruck neu zu
+      // signieren). Der Identitäts-Nachweis bleibt für JEDEN Modus Pflicht, damit
+      // das Verzeichnis nicht anonym durchgeblättert werden kann.
+      const hasQuery = q.length >= 2;
+      // Härtung 1: Suchende-Identität ist Pflicht — keine anonyme Suche/Browse.
       const searcherId = (params.get('id') ?? '').trim();
       const sig = params.get('sig');
       const ts = params.get('ts');
@@ -16844,24 +16845,34 @@ const server = createServer(async (req, res) => {
       }
       // Härtung 2: FSK-Band. Suchende-FSK autoritativ server-seitig, nie aus Request.
       const searcherIsAdult = getAccountFsk(searcherId) >= 18;
-      const like = `%${q}%`;
       // Band-Bedingung direkt in SQL: Treffer-FSK auf derselben Seite der
       // 18-Grenze wie die suchende Person. Plus der bestehende Kind-Ausschluss
       // (285): verwaltete Konten erscheinen nie im Verzeichnis. Sich selbst
-      // entdeckt man nicht.
+      // entdeckt man nicht. Im Browse-Modus (358e) entfällt nur der Name/ID-
+      // LIKE-Filter; Browse liefert mehr Treffer (LIMIT 100) als die Tipp-Suche
+      // (LIMIT 20), den finalen Feinschliff macht der Client lokal.
+      const sqlParams = [];
+      let nameFilter = '';
+      if (hasQuery) {
+        const like = `%${q}%`;
+        nameFilter = '(aregoland_id LIKE ? OR display_name LIKE ? OR first_name LIKE ? OR last_name LIKE ? OR nickname LIKE ?) AND ';
+        sqlParams.push(like, like, like, like, like);
+      }
+      sqlParams.push(searcherIsAdult ? 1 : 0, searcherId);
+      const limit = hasQuery ? 20 : 100;
       const rows = db.exec(
         `SELECT aregoland_id, display_name, first_name, last_name, nickname
          FROM user_directory
-         WHERE (aregoland_id LIKE ? OR display_name LIKE ? OR first_name LIKE ? OR last_name LIKE ? OR nickname LIKE ?)
-           AND ((fsk_stufe >= 18) = ?)
+         WHERE ${nameFilter}((fsk_stufe >= 18) = ?)
            AND aregoland_id != ?
            AND aregoland_id NOT IN (
              SELECT aregoland_id FROM user_auth
              WHERE (guardian_1 IS NOT NULL AND guardian_1 != '')
                 OR (guardian_2 IS NOT NULL AND guardian_2 != '')
            )
-         LIMIT 20`,
-        [like, like, like, like, like, searcherIsAdult ? 1 : 0, searcherId]
+         ORDER BY display_name COLLATE NOCASE
+         LIMIT ${limit}`,
+        sqlParams
       );
       const profiles = (rows[0]?.values ?? []).map(r => ({
         aregolandId: r[0], displayName: r[1], firstName: r[2], lastName: r[3], nickname: r[4],
