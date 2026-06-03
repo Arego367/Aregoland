@@ -4,6 +4,7 @@ import { Ban, ShieldCheck, Loader2, UserCheck, XCircle } from 'lucide-react';
 import { CenteredAlertDialog, AlertDialogTitle, AlertDialogDescription } from '@/app/components/ui/AppDialog';
 import Button from './Button';
 import type { IncomingContactRequest } from '@/app/lib/contact-requests';
+import { resolveContactRequestName } from '@/app/lib/app-helpers';
 
 interface ContactRequestDialogProps {
   /** Offene Anfrage, oder null wenn der Dialog geschlossen ist. */
@@ -57,22 +58,27 @@ export function ContactRequestDialog({
       size="sm"
       ariaLabel={t('contactRequest.title')}
     >
-      {request && (
+      {request && (() => {
+        // 363z: Echten Namen zeigen — namenlose Absender tragen die ID als
+        // displayName, dann greift die lokale Namens-Auflösung. Die ID steht
+        // separat in der Mono-Zeile darunter, nicht als Name.
+        const name = resolveContactRequestName(request);
+        return (
         <div className="space-y-5">
           <div className="flex flex-col items-center text-center space-y-3">
             <div className="w-20 h-20 rounded-full overflow-hidden bg-gradient-to-br from-blue-600 to-blue-400 flex items-center justify-center">
               <span className="text-2xl font-bold text-white select-none" aria-hidden="true">
-                {getInitials(request.displayName)}
+                {getInitials(name)}
               </span>
             </div>
             <div>
               <AlertDialogTitle className="text-xl font-bold text-white">
-                {request.displayName}
+                {name}
               </AlertDialogTitle>
               <p className="text-sm text-gray-400 font-mono mt-1 break-all">{request.aregolandId}</p>
             </div>
             <AlertDialogDescription className="text-sm text-gray-300 leading-relaxed">
-              {t('contactRequest.body', { name: request.displayName })}
+              {t('contactRequest.body', { name })}
             </AlertDialogDescription>
           </div>
 
@@ -101,7 +107,8 @@ export function ContactRequestDialog({
             </Button>
           </div>
         </div>
-      )}
+        );
+      })()}
     </CenteredAlertDialog>
   );
 }

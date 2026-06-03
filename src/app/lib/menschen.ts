@@ -7,6 +7,7 @@ import { filterEntriesForChildLock } from "@/app/lib/child-lock";
 import { loadFloatingRoomEntries } from "@/app/lib/menschen-rooms";
 import { loadSharedContactProfiles, loadDeletedAccountContacts } from "@/app/lib/shared-contact-profiles";
 import { loadContactRequests } from "@/app/lib/contact-requests";
+import { resolveContactRequestName } from "@/app/lib/app-helpers";
 import { loadContactShares } from "@/app/lib/contact-shares";
 import i18n from "@/i18n/i18n";
 
@@ -163,7 +164,9 @@ export function buildMenschenEntries(): MenschenEntry[] {
         id: req.aregolandId,
         kind: "person",
         avatar: "",
-        name: req.displayName,
+        // 363z: nie die nackte ID als Namen zeigen — namenlose Absender
+        // tragen die ID als displayName; dann lokale Auflösung nutzen.
+        name: resolveContactRequestName(req),
         unreadCount: 0,
         missedCallCount: 0,
         lastCallAt: 0,

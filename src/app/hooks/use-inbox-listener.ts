@@ -40,7 +40,7 @@ import { maybeDirectoryHeartbeat } from "@/app/lib/directory";
 import type { P2PManager } from "@/app/lib/p2p-manager";
 import type { AppToastInfo } from "@/app/components/AppToast";
 import { createChildActionHandlers, type ChildActionsContext } from "@/app/hooks/use-child-actions";
-import { readNotifSettings } from "@/app/lib/app-helpers";
+import { readNotifSettings, resolveContactRequestName } from "@/app/lib/app-helpers";
 import { applyGuardianSettingEncrypted } from "@/app/lib/guardian-settings";
 
 interface SpaceDeepLink {
@@ -69,6 +69,8 @@ export interface InboxListenerArgs {
   setChatListVersion: (fn: (v: number) => number) => void;
   setSpaceDeepLink: (link: SpaceDeepLink) => void;
   setCurrentScreen: (screen: ScreenName) => void;
+  /** 363z: Öffnet den Antwort-Dialog zu einer eingehenden Kontakt-Anfrage (Toast-Tap). */
+  openContactRequest: (aregolandId: string) => void;
 }
 
 /**
@@ -95,6 +97,7 @@ export function useInboxListener(args: InboxListenerArgs) {
     setChatListVersion,
     setSpaceDeepLink,
     setCurrentScreen,
+    openContactRequest,
   } = args;
 
   useEffect(() => {
@@ -1415,10 +1418,18 @@ export function useInboxListener(args: InboxListenerArgs) {
           setContactsVersion((v) => v + 1);
           setChatListVersion((v) => v + 1);
 
-          setToast({ text: `${p.displayName} möchte sich mit dir verbinden`, type: 'info' });
+          // 363z: Echten Namen zeigen (nie die nackte ID) und den Toast
+          // antippbar machen — Tap öffnet den Antwort-Dialog (vorher passierte
+          // beim Antippen nichts).
+          const reqName = resolveContactRequestName({ aregolandId: p.aregolandId, displayName: p.displayName });
+          setToast({
+            text: `${reqName} möchte sich mit dir verbinden`,
+            type: 'info',
+            onClick: () => openContactRequest(p.aregolandId),
+          });
           if ('Notification' in window && Notification.permission === 'granted' && readNotifSettings().push) {
             new Notification('Kontakt-Anfrage', {
-              body: `${p.displayName} möchte sich mit dir verbinden`,
+              body: `${reqName} möchte sich mit dir verbinden`,
               icon: '/favicon.ico',
               tag: `aregoland-contact-request-${p.aregolandId}`,
             });

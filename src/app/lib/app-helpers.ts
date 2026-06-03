@@ -42,6 +42,23 @@ export function resolveSenderDisplayName(aregolandId: string): string {
   return aregolandId;
 }
 
+/**
+ * 363z: Resolves the best human-readable name for an incoming contact request
+ * (or any peer carrying an own `displayName` candidate). The sender's own name
+ * wins — unless it is just the bare Aregoland-ID (nameless/throwaway account),
+ * in which case we fall back to locally known names (contact store → shared
+ * profile → chat entry) via {@link resolveSenderDisplayName}. The raw ID is only
+ * surfaced when no name exists anywhere (Aras 363z: „ID nur dann wenn keine
+ * Vorname/Name/Spitzname vorhanden ist").
+ */
+export function resolveContactRequestName(req: {
+  aregolandId: string;
+  displayName?: string;
+}): string {
+  if (req.displayName && req.displayName !== req.aregolandId) return req.displayName;
+  return resolveSenderDisplayName(req.aregolandId);
+}
+
 /** Extracts the Aregoland-ID of the peer from a Room-ID (myId:peerId, sorted). */
 export function getPeerIdFromRoomId(roomId: string, myId: string | null | undefined): string | null {
   if (!myId || !roomId.includes(':')) return null;

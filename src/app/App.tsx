@@ -92,7 +92,7 @@ import { migratePendingRequestsOnce } from "@/app/lib/menschen-unknown";
 import { P2PManager, type P2PStatus, type CallSignal } from "@/app/lib/p2p-manager";
 import { sendMessageWakeup } from "@/app/lib/signal/push-wakeup";
 
-import { buildGroupRecipients } from "@/app/lib/app-helpers";
+import { buildGroupRecipients, resolveContactRequestName } from "@/app/lib/app-helpers";
 
 import { usePushRouting } from "@/app/hooks/use-push-routing";
 import { useCalendarSyncOutbox } from "@/app/hooks/use-calendar-sync-outbox";
@@ -541,6 +541,16 @@ export default function App() {
     return () => cleanup();
   }, [identity?.aregolandId]);
 
+  // 363z: Tap auf den eingehenden „Kontakt-Anfrage"-Toast öffnet direkt den
+  // Antwort-Dialog (vorher passierte beim Antippen nichts). Wechselt auf die
+  // Menschen-Liste und öffnet die Anfrage, sofern sie noch offen ist.
+  const openContactRequestById = useCallback((aregolandId: string) => {
+    const req = getContactRequest(aregolandId);
+    if (!req) return;
+    setCurrentScreen("menschen");
+    setContactRequestDetail(req);
+  }, []);
+
   // ── Persistenter Inbox-Listener + Online-Presence ─────────────────────────
   useInboxListener({
     identity,
@@ -555,6 +565,7 @@ export default function App() {
     setChatListVersion,
     setSpaceDeepLink,
     setCurrentScreen,
+    openContactRequest: openContactRequestById,
   });
 
   // ── Netzwerk-Helfer-Relay (Aufgabe 50, Card 2.4.22) ───────────────────────
@@ -788,11 +799,15 @@ export default function App() {
 
     // Sym-Pairing zurück an den Anfragenden — best-effort, der lokale Kontakt
     // steht bereits. Schlägt der Versand fehl, bleibt der Empfänger verbunden.
+    // 363z: Im Toast den echten Namen zeigen, nie die nackte Aregoland-ID.
+    // Namenlose/weggeworfene Absender tragen die ID als displayName — dann
+    // greift die lokale Namens-Auflösung (Kontakt/Profil/Chat).
+    const acceptedName = resolveContactRequestName(req);
     const ok = await sendSymPairing(me, req.aregolandId);
     setToast({
       text: ok
-        ? i18n.t('contactRequest.acceptedToast', { name: req.displayName })
-        : i18n.t('contactRequest.acceptedOfflineToast', { name: req.displayName }),
+        ? i18n.t('contactRequest.acceptedToast', { name: acceptedName })
+        : i18n.t('contactRequest.acceptedOfflineToast', { name: acceptedName }),
       type: ok ? 'info' : 'warning',
     });
   }, [identity, manager, updateContactStatus, notifyGuardianOfDecision]);
