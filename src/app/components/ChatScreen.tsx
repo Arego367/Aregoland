@@ -27,7 +27,6 @@ import type { Contact } from "@/app/types";
 import { loadIdentity, getSigningKey } from "@/app/auth/identity";
 import { sendCallPush } from "@/app/lib/signal/push-wakeup";
 import { getCallPermitFor } from "@/app/lib/call-permits";
-import { getGroupSettings } from "@/app/lib/menschen-groups";
 import { getSharedContactProfile, isDeletedAccountContact } from "@/app/lib/shared-contact-profiles";
 import data from '@emoji-mart/data';
 import Picker from '@emoji-mart/react';
@@ -330,11 +329,6 @@ export default function ChatScreen({
   // 63b: editierbarer Detail-Kontakt mit eigenen lokalen Notiz-Feldern.
   const [contactDetailData, setContactDetailData] = useState<Contact | null>(null);
   const [previewImage, setPreviewImage] = useState<string | null>(null);
-  // 1021t: Pro-Gruppe Anruf-Knöpfe im Header verbergen.
-  const [hideGroupCalls, setHideGroupCalls] = useState<boolean>(() => isGroup ? getGroupSettings(chatId).hideCallButtons : false);
-  useEffect(() => {
-    setHideGroupCalls(isGroup ? getGroupSettings(chatId).hideCallButtons : false);
-  }, [isGroup, chatId]);
   // 1188: Mitglieder-Zähler für Gruppen-Header.
   const [groupMemberCount, setGroupMemberCount] = useState<number>(() => isGroup ? loadGroupMembers(chatId).length : 0);
   useEffect(() => {
@@ -1036,8 +1030,9 @@ export default function ChatScreen({
 
         <div className="flex items-center gap-1">
           {/* 1188: Gruppen-Chat hat (vorerst) keinen Anruf-Knopf — Multi-Party-Audio
-              folgt in einer eigenen Welle. 1:1-Chats wie gehabt mit hideCallButtons-Toggle. */}
-          {!isGroup && !hideGroupCalls && (
+              folgt in einer eigenen Welle. 1:1-Chats: Anruf-Knöpfe immer im Header.
+              (Der Pro-Gruppe-hideCallButtons-Toggle greift erst, wenn der Gruppen-Anruf-Knopf hier gebaut wird.) */}
+          {!isGroup && (
             <>
               {/* 1337: Nicht mehr disabled bei p2pStatus != connected — startCall wirft Toast statt den Klick stumm zu schlucken. */}
               <Button variant="ghost" size="icon" onClick={() => initiateCall('video')} className="text-gray-400" aria-label={t("chat.callVideo")}><Video size={22} aria-hidden="true" /></Button>
@@ -1551,7 +1546,7 @@ export default function ChatScreen({
       {showContactDetail && contactDetailData && (
         <ContactDetailModal
           contact={contactDetailData}
-          onClose={() => { setShowContactDetail(false); setContactDetailData(null); setHideGroupCalls(isGroup ? getGroupSettings(chatId).hideCallButtons : false); }}
+          onClose={() => { setShowContactDetail(false); setContactDetailData(null); }}
           onUpdateContact={(updated) => {
             // 63b: eigene lokale Notiz-Felder persistieren (rein lokal, nur für den Betrachter).
             if (updated.type !== "group") {
