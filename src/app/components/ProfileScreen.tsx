@@ -94,8 +94,19 @@ function getPlatform(id: string) {
   return PLATFORMS.find(p => p.id === id) ?? PLATFORMS[PLATFORMS.length - 1];
 }
 
+// Aufgabe 364: Ein frisch erzeugtes Konto ohne eingegebenen Namen trägt als
+// displayName den Krypto-Fingerabdruck (aregolandId, „AC-…"), weil createIdentity
+// dorthin zurückfällt. Dieser Fingerabdruck darf nicht als Vorname im Profil
+// landen — er ist ein Platzhalter, kein echter Name. Erkennt das AC-Muster und
+// behandelt es wie einen leeren Namen.
+function isAregolandIdFingerprint(name: string): boolean {
+  return /^AC-[0-9A-F]{2,4}(-[0-9A-F]{2,4})+$/i.test(name.trim());
+}
+
 function defaultProfile(identity: { displayName: string } | null): ProfileData {
-  const nameParts = (identity?.displayName ?? "").split(" ");
+  const rawName = identity?.displayName ?? "";
+  const realName = isAregolandIdFingerprint(rawName) ? "" : rawName;
+  const nameParts = realName.split(" ");
   return {
     firstName: nameParts[0] ?? "",
     lastName: nameParts.slice(1).join(" ") ?? "",
