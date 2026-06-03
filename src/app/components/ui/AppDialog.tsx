@@ -15,7 +15,7 @@
  *
  *   - {@link BottomSheet} — Modal kommt von unten und bleibt unten. Für
  *     Mobile-zentrierte Flows wo eine Karte in der Mitte verloren wirkt
- *     (AddContactModal: vollständiger Add-Pfad mit Schritten).
+ *     (AddParticipantSheet: Teilnehmer zu einem Raum hinzufügen).
  *
  *   - {@link AdaptiveSheet} — Bottom-Sheet auf Mobile, zentrierte Karte ab
  *     `sm:`. Für Sheets die auf Desktop besser zentriert lesen

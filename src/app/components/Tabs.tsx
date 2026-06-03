@@ -23,7 +23,7 @@ interface TabsProps<V extends string> {
 }
 
 /**
- * Aregoland-Tab-Wechsler. Aufgabe 1356: vier Eigenbauten (AddContactModal,
+ * Aregoland-Tab-Wechsler. Aufgabe 1356: vier Eigenbauten (AddContactScreen,
  * QRCodeScreen, CloudScreen, PrivacyTab) zusammengelegt. Container mit
  * `bg-gray-800/60`, aktiver Tab `bg-blue-600`, jede Pille mindestens 44 px hoch
  * (EAA-Touch-Ziel).

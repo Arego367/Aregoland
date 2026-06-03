@@ -3,12 +3,12 @@ import { useTranslation } from "react-i18next";
 import {
   Phone, Video, PhoneMissed, MessageSquare, Users, BellOff, X,
   Search, UserPlus, Ban, Plus, MoreVertical, Lock, ArrowDownAZ, Pencil, Check,
-  UsersRound, List, QrCode,
+  UsersRound, List,
 } from "lucide-react";
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
 import AppHeader from "./AppHeader";
 import Button from "./Button";
-import { AddContactModal } from "./AddContactModal";
+import { AddContactScreen } from "./AddContactScreen";
 import { MenschenTabEditor } from "./MenschenTabEditor";
 import { ImageWithFallback } from "@/app/components/ImageWithFallback";
 import { isChildLocked } from "@/app/lib/child-lock";
@@ -58,9 +58,9 @@ interface MenschenScreenProps {
   onCreateGroup?: (groupId: string) => void;
   /** Inkrementiert bei externem Update (neue Nachricht, neuer Anruf) → Live-Refresh */
   entriesVersion?: number;
-  /** Identität für AddContactModal (QR/Shortcode-Generierung). */
+  /** Identität für AddContactScreen (QR/Shortcode-Generierung). */
   identity?: UserIdentity | null;
-  /** Wird nach erfolgreichem Kontakt-Hinzufügen aus AddContactModal aufgerufen. */
+  /** Wird nach erfolgreichem Kontakt-Hinzufügen aus AddContactScreen aufgerufen. */
   onContactAdded?: (contact: StoredContact) => void;
 }
 
@@ -220,16 +220,11 @@ export default function MenschenScreen({
   const [searchQuery, setSearchQuery] = useState("");
   // 1259: Lupe-Toggle im Header — Suchleiste nur sichtbar wenn aufgeklappt oder Query befüllt.
   const [searchOpen, setSearchOpen] = useState(false);
-  // 1143b: Plus-Button öffnet AddContactModal (Kontakt hinzufügen).
-  // 358: Plus-Knopf ist jetzt ein Dropdown (+ Kontakt / Mein Code / Suchen);
-  // die gewählte Ansicht steuert, wo das Modal aufgeht.
+  // 1143b: Plus-Button öffnet die Kontakt-hinzufügen-Seite.
+  // 358c: kein Dropdown und kein Bottom-Sheet mehr — der Plus-Knopf öffnet
+  // direkt eine ganz normale Seite (AddContactScreen) mit drei aufklappbaren
+  // Karten (+ Kontakt / Mein Code / Suchen).
   const [addContactOpen, setAddContactOpen] = useState(false);
-  const [addContactView, setAddContactView] = useState<"add" | "mycode" | "search">("add");
-
-  const openAddContact = useCallback((view: "add" | "mycode" | "search") => {
-    setAddContactView(view);
-    setAddContactOpen(true);
-  }, []);
   // 1146b: aregolandIds der bekannten Kontakte — Listen-Einträge ausserhalb
   // dieser Menge bekommen die „Unbekannt"-Markierung. Refresh bei Kontakt-
   // Änderungen via 'aregoland-contacts-changed'.
@@ -356,10 +351,8 @@ export default function MenschenScreen({
           label: childLocked ? t("menschen.addContactDisabled") : t("menschen.addContactBtn"),
           disabled: childLocked,
           disabledLabel: t("menschen.addContactDisabled"),
-          // 358: kein Direkt-Öffnen mehr — ein Dropdown teilt die drei Wege auf.
-          menuContent: childLocked ? undefined : (
-            <AddContactMenu t={t} onPick={openAddContact} />
-          ),
+          // 358c: Plus öffnet direkt die Kontakt-hinzufügen-Seite (kein Dropdown).
+          onClick: () => setAddContactOpen(true),
         }}
         search={{
           onToggle: () => {
@@ -647,12 +640,16 @@ export default function MenschenScreen({
         )}
       </div>
 
-      {/* 1143b: Plus-Button → AddContactModal (auf Kind-Konten ist der Button disabled — defensiver Child-Lock-Check zusätzlich im Modal selbst, vgl. 4.9) */}
-      <AddContactModal
+      {/* 1143b/358c: Plus-Button → AddContactScreen (Vollbild-Seite). Auf Kind-Konten
+          ist der Button disabled — defensiver Child-Lock-Check zusätzlich im Screen selbst, vgl. 4.9 */}
+      <AddContactScreen
         open={addContactOpen}
         onClose={() => setAddContactOpen(false)}
-        initialView={addContactView}
         identity={identity ?? null}
+        onOpenProfile={onOpenProfile}
+        onOpenQRCode={onOpenQRCode}
+        onOpenSettings={onOpenSettings}
+        onOpenHelp={onOpenHelp}
         onContactAdded={(c) => {
           onContactAdded?.(c);
           setEntries(loadMenschenEntries());
@@ -682,47 +679,6 @@ export default function MenschenScreen({
         />
       )}
     </div>
-  );
-}
-
-// ── 358: Plus-Dropdown — Kontakt hinzufügen ─────────────────────────────────
-// Der Plus-Knopf öffnet kein Modal mehr direkt, sondern dieses kleine Menü mit
-// drei Wegen: „+ Kontakt" (Code/QR einlesen), „Mein Code" (eigener Code/QR),
-// „Suchen" (öffentliche Verzeichnis-Suche). Die Auswahl entscheidet, in welcher
-// Ansicht das AddContactModal aufgeht.
-
-function AddContactMenu({
-  t, onPick,
-}: {
-  t: (k: string, p?: Record<string, unknown>) => string;
-  onPick: (view: "add" | "mycode" | "search") => void;
-}) {
-  const items: { view: "add" | "mycode" | "search"; icon: typeof UserPlus; label: string }[] = [
-    { view: "add", icon: UserPlus, label: t("addContact.addMenu.addContact") },
-    { view: "mycode", icon: QrCode, label: t("addContact.myCode") },
-    { view: "search", icon: Search, label: t("addContact.searchTab") },
-  ];
-  return (
-    <DropdownMenu.Content
-      className="min-w-[200px] max-w-[calc(100vw-24px)] bg-gray-800 rounded-xl shadow-2xl p-2 border border-gray-700 z-50"
-      sideOffset={8}
-      collisionPadding={12}
-      align="end"
-    >
-      <DropdownMenu.Label className="px-2 py-2 text-xs font-semibold text-gray-500 uppercase tracking-wider">
-        {t("addContact.title")}
-      </DropdownMenu.Label>
-      {items.map(({ view, icon: Icon, label }) => (
-        <DropdownMenu.Item
-          key={view}
-          onSelect={() => onPick(view)}
-          className="group flex items-center gap-3 px-3 py-2.5 text-sm text-gray-200 rounded-lg hover:bg-blue-600 hover:text-white outline-none cursor-pointer transition-colors focus-visible:ring-2 focus-visible:ring-blue-500"
-        >
-          <Icon size={16} aria-hidden="true" />
-          <span className="font-medium">{label}</span>
-        </DropdownMenu.Item>
-      ))}
-    </DropdownMenu.Content>
   );
 }
 

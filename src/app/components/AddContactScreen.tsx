@@ -7,7 +7,8 @@ import {
   Search, Ban,
 } from 'lucide-react';
 import QRCode from 'react-qr-code';
-import { BottomSheet, DialogTitle, DialogClose } from '@/app/components/ui/AppDialog';
+import AppHeader from './AppHeader';
+import CollapsibleSection from './CollapsibleSection';
 import { Html5Qrcode } from 'html5-qrcode';
 import { UserIdentity, buildDirectorySearchUrl } from '@/app/auth/identity';
 import { StoredContact, saveContact, isNonceUsed, markNonceUsed, loadContacts, isBlocked } from '@/app/auth/contacts';
@@ -22,13 +23,18 @@ import {
   registerShortCode, redeemShortCode, ContactSharePayload,
 } from '@/app/auth/share';
 
-interface AddContactModalProps {
+interface AddContactScreenProps {
   open: boolean;
   onClose: () => void;
   identity: UserIdentity | null;
   onContactAdded: (contact: StoredContact) => void;
-  /** 358: Einstiegs-Ansicht aus dem Plus-Dropdown — 'add' (+ Kontakt), 'mycode' (Mein Code), 'search' (Suchen). Default 'add'. */
+  /** 358c: Sektion, die beim Öffnen aufgeklappt ist — 'add' (+ Kontakt), 'mycode' (Mein Code), 'search' (Suchen). Default 'add'. */
   initialView?: MainTab;
+  // Account-Menü im AppHeader (durchgereicht von MenschenScreen).
+  onOpenProfile: () => void;
+  onOpenQRCode: () => void;
+  onOpenSettings: () => void;
+  onOpenHelp?: () => void;
 }
 
 type MainTab = 'add' | 'mycode' | 'search';
@@ -722,99 +728,107 @@ function AddView({ identity, onContactAdded }: { identity: UserIdentity | null; 
   );
 }
 
-// ── Haupt-Modal ──────────────────────────────────────────────────────────────
+// ── Sektions-Kachel ──────────────────────────────────────────────────────────
+// 40×40-Tile mit Gradient + Icon als `leading`-Slot der CollapsibleSection,
+// gleiche Optik wie die Haus-Akkordeons in den Einstellungen.
+function SectionTile({ icon: Icon, gradient }: { icon: typeof UserPlus; gradient: string }) {
+  return (
+    <div className={`w-10 h-10 rounded-xl bg-gradient-to-br ${gradient} flex items-center justify-center text-white`}>
+      <Icon size={20} aria-hidden="true" />
+    </div>
+  );
+}
 
-export function AddContactModal({ open, onClose, identity, onContactAdded, initialView = 'add' }: AddContactModalProps) {
+// ── Haupt-Screen ─────────────────────────────────────────────────────────────
+// 358c: Der Plus-Knopf öffnet keine Dropdown-Liste und kein Bottom-Sheet mehr,
+// sondern diese ganz normale Seite mit AppHeader und drei aufklappbaren Karten
+// (wie die Einstellungen): „+ Kontakt", „Mein Code", „Suchen".
+
+export function AddContactScreen({
+  open, onClose, identity, onContactAdded, initialView = 'add',
+  onOpenProfile, onOpenQRCode, onOpenSettings, onOpenHelp,
+}: AddContactScreenProps) {
   const { t } = useTranslation();
-  const [mainTab, setMainTab] = useState<MainTab>(initialView);
+  const [openSection, setOpenSection] = useState<MainTab | null>(initialView);
   const childLocked = isChildLocked();
 
-  // 358: Beim Öffnen auf die im Plus-Dropdown gewählte Ansicht springen.
+  // Beim Öffnen die gewünschte Sektion aufklappen.
   useEffect(() => {
-    if (open) setMainTab(initialView);
+    if (open) setOpenSection(initialView);
   }, [open, initialView]);
 
+  if (!open) return null;
+
+  const toggle = (section: MainTab) =>
+    setOpenSection((cur) => (cur === section ? null : section));
+
   return (
-    <BottomSheet open={open} onClose={onClose}>
-      {/* Header */}
-      <div className="flex items-center justify-between px-5 py-3">
-        <DialogTitle className="text-lg font-bold text-white">{t('addContact.title')}</DialogTitle>
-        <DialogClose asChild>
-          <Button variant="ghost" size="icon" aria-label={t('common.close')}>
-            <X size={20} aria-hidden="true" />
-          </Button>
-        </DialogClose>
-      </div>
+    <div className="fixed inset-0 z-40 flex flex-col bg-gray-900 text-white font-sans">
+      <AppHeader
+        title={t('addContact.title')}
+        onBack={onClose}
+        onOpenProfile={onOpenProfile}
+        onOpenQRCode={onOpenQRCode}
+        onOpenSettings={onOpenSettings}
+        onOpenHelp={onOpenHelp}
+      />
 
-          {childLocked && (
-            <div className="flex-1 overflow-y-auto px-6 py-10">
-              <div className="max-w-sm mx-auto bg-pink-500/10 border border-pink-500/30 rounded-2xl p-6 text-center space-y-3">
-                <div className="w-14 h-14 rounded-full bg-pink-500/20 flex items-center justify-center mx-auto">
-                  <ShieldCheck size={28} className="text-pink-400" />
-                </div>
-                <h3 className="text-base font-bold text-pink-200">{t('childLock.addContactTitle')}</h3>
-                <p className="text-sm text-pink-200/80 leading-relaxed">{t('childLock.addContactBlocked')}</p>
-              </div>
+      <div className="flex-1 overflow-y-auto px-4 py-4">
+        {childLocked ? (
+          <div className="max-w-sm mx-auto mt-6 bg-pink-500/10 border border-pink-500/30 rounded-2xl p-6 text-center space-y-3">
+            <div className="w-14 h-14 rounded-full bg-pink-500/20 flex items-center justify-center mx-auto">
+              <ShieldCheck size={28} className="text-pink-400" aria-hidden="true" />
             </div>
-          )}
-
-          {!childLocked && (<>
-
-          {/* Haupt-Tabs — Tabs-Komponente aus 1356. 358: drei gleichrangige
-              Ansichten passend zum Plus-Dropdown (+ Kontakt / Mein Code / Suchen). */}
-          <div className="px-5 pb-3">
-            <Tabs<MainTab>
-              value={mainTab}
-              onChange={setMainTab}
-              ariaLabel={t('addContact.title')}
-              options={[
-                { value: 'add', label: t('addContact.addMenu.addContact'), icon: UserPlus },
-                { value: 'mycode', label: t('addContact.myCode'), icon: QrCode },
-                { value: 'search', label: t('addContact.searchTab'), icon: Search },
-              ]}
-            />
+            <h3 className="text-base font-bold text-pink-200">{t('childLock.addContactTitle')}</h3>
+            <p className="text-sm text-pink-200/80 leading-relaxed">{t('childLock.addContactBlocked')}</p>
           </div>
+        ) : (
+          <div className="max-w-xl mx-auto space-y-3">
+            {/* + Kontakt — Code/QR von jemandem einlesen */}
+            <CollapsibleSection
+              variant="card"
+              title={t('addContact.addMenu.addContact')}
+              leading={<SectionTile icon={UserPlus} gradient="from-pink-600 to-rose-500" />}
+              isOpen={openSection === 'add'}
+              onToggle={() => toggle('add')}
+            >
+              <div className="p-4">
+                <AddView identity={identity} onContactAdded={onContactAdded} />
+              </div>
+            </CollapsibleSection>
 
-          {/* Content */}
-          <div className="flex-1 overflow-y-auto px-5 pb-8">
-            <AnimatePresence mode="wait">
-              {mainTab === 'add' && (
-                <motion.div
-                  key="add"
-                  initial={{ opacity: 0, x: -15 }}
-                  animate={{ opacity: 1, x: 0 }}
-                  exit={{ opacity: 0, x: 15 }}
-                >
-                  <AddView identity={identity} onContactAdded={onContactAdded} />
-                </motion.div>
-              )}
-              {mainTab === 'mycode' && (
-                <motion.div
-                  key="mycode"
-                  initial={{ opacity: 0, x: 15 }}
-                  animate={{ opacity: 1, x: 0 }}
-                  exit={{ opacity: 0, x: -15 }}
-                >
-                  {identity ? (
-                    <MyCodeView identity={identity} onContactAdded={onContactAdded} />
-                  ) : (
-                    <p className="text-center text-gray-500 py-8">{t('addContact.registerFirst')}</p>
-                  )}
-                </motion.div>
-              )}
-              {mainTab === 'search' && (
-                <motion.div
-                  key="search"
-                  initial={{ opacity: 0, x: 15 }}
-                  animate={{ opacity: 1, x: 0 }}
-                  exit={{ opacity: 0, x: -15 }}
-                >
-                  <SearchView identity={identity} />
-                </motion.div>
-              )}
-            </AnimatePresence>
+            {/* Mein Code — eigener Code + QR zum Zeigen */}
+            <CollapsibleSection
+              variant="card"
+              title={t('addContact.myCode')}
+              leading={<SectionTile icon={QrCode} gradient="from-blue-600 to-cyan-500" />}
+              isOpen={openSection === 'mycode'}
+              onToggle={() => toggle('mycode')}
+            >
+              <div className="p-4">
+                {identity ? (
+                  <MyCodeView identity={identity} onContactAdded={onContactAdded} />
+                ) : (
+                  <p className="text-center text-gray-500 py-8">{t('addContact.registerFirst')}</p>
+                )}
+              </div>
+            </CollapsibleSection>
+
+            {/* Suchen — öffentliche Verzeichnis-Suche */}
+            <CollapsibleSection
+              variant="card"
+              title={t('addContact.searchTab')}
+              leading={<SectionTile icon={Search} gradient="from-indigo-600 to-violet-500" />}
+              isOpen={openSection === 'search'}
+              onToggle={() => toggle('search')}
+            >
+              <div className="p-4">
+                <SearchView identity={identity} />
+              </div>
+            </CollapsibleSection>
           </div>
-          </>)}
-    </BottomSheet>
+        )}
+      </div>
+    </div>
   );
 }
