@@ -10261,9 +10261,15 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                                 {t('spaces.roomSubTopUpNow', { price: PAY_TOP_UP_PRICE })}
                               </Button>
 
-                              {/* Voucher-Stub (9.3) */}
+                              {/* Voucher-Stub (9.3) — 341a: Variante B. Sichtbar,
+                                  aber als "Bald verfügbar" deaktiviert (Eingabe
+                                  und Knopf inaktiv), bis die Einlöse-Funktion
+                                  gebaut ist. Kein toter Knopf mehr. */}
                               <div className="bg-gray-800/50 rounded-xl border border-gray-700/50 p-3 space-y-2">
-                                <p className="text-[10px] font-bold text-gray-500 uppercase tracking-wider">{t('spaces.roomSubVoucher')}</p>
+                                <div className="flex items-center justify-between gap-2">
+                                  <p className="text-[10px] font-bold text-gray-500 uppercase tracking-wider">{t('spaces.roomSubVoucher')}</p>
+                                  <span className="px-2 py-0.5 rounded-full bg-gray-800 border border-gray-700/50 text-[10px] font-medium text-gray-400">{t('spaces.comingSoon')}</span>
+                                </div>
                                 <p className="text-[10px] text-gray-500">{t('spaces.roomSubVoucherDesc')}</p>
                                 <div className="flex gap-2">
                                   <input
@@ -10271,12 +10277,16 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                                     value={roomVoucherCode}
                                     onChange={e => setRoomVoucherCode(e.target.value.toUpperCase())}
                                     placeholder={t('spaces.roomSubVoucherPlaceholder')}
-                                    className="flex-1 bg-gray-900 border border-gray-700 rounded-lg px-3 py-1.5 text-xs text-white placeholder-gray-500 focus:outline-none focus:border-amber-500 font-mono tracking-wider"
+                                    disabled
+                                    aria-label={t('spaces.roomSubVoucher')}
+                                    className="flex-1 bg-gray-900 border border-gray-700 rounded-lg px-3 py-1.5 text-xs text-white placeholder-gray-500 focus:outline-none focus:border-amber-500 font-mono tracking-wider disabled:opacity-50 disabled:cursor-not-allowed"
                                   />
                                   <Button
                                     variant="warn"
                                     size="sm"
-                                    disabled={!roomVoucherCode.trim()}
+                                    disabled
+                                    aria-label={t('spaces.roomSubRedeemSoon')}
+                                    title={t('spaces.roomSubRedeemSoon')}
                                     className="text-xs"
                                   >
                                     {t('spaces.roomSubRedeem')}
